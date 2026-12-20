@@ -27,11 +27,17 @@ binding=()
 termination_failure=${LUMINOR_LAB_RECOVERY_TERMINATION_FAILURE:-0}
 w2_journal=${LUMINOR_LAB_W2_DEFERRED_JOURNAL:-0}
 w2_codec=${LUMINOR_LAB_W2_DEFERRED_CODEC:-PCMA}
+w2_unix_socket=${LUMINOR_LAB_W2_DEFERRED_UNIX_SOCKET:-}
 w2_hep=${LUMINOR_LAB_W2_DEFERRED_HEP:-0}
 [[ $termination_failure == 0 || $termination_failure == 1 ]]
 [[ $w2_journal == 0 || ( $w2_journal == 1 && $mode == deferred && $termination_failure == 0 ) ]]
 [[ $w2_codec == PCMA || ( $w2_codec == PCMU && $w2_journal == 1 ) ]]
 [[ $w2_hep == 0 || ( $w2_hep == 1 && $w2_journal == 1 ) ]]
+if [[ -n $w2_unix_socket ]]; then
+    [[ $w2_hep == 1 && $w2_unix_socket == /* && -S $w2_unix_socket &&
+        $(realpath -e -- "$w2_unix_socket") == "$w2_unix_socket" ]]
+    (( $(printf '%s' "$w2_unix_socket" | wc -c) < 108 ))
+fi
 if [[ $termination_failure == 1 || $w2_journal == 1 ]]; then
     if [[ $termination_failure == 1 ]]; then
         grep -Fxq 'recovery-termination-failure' "$modules/../INSTRUMENTED"
@@ -209,7 +215,12 @@ if [[ $w2_journal == 1 ]]; then
     sed -i "/subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\"/a\    subscribe_event(\"E_LUMINOR_RTCP_WINDOW\", \"flatstore:$out/windows.w2\");" opensips.cfg
     grep -Fxq 'modparam("rtp_relay", "media_rtcp_windows", 2)' opensips.cfg
     grep -Fq "flatstore:$out/windows.w2" opensips.cfg
-    media_options+=(--homer=127.0.0.1:19063 --homer-id=271 --homer-enable-rtcp-monologues)
+    if [[ -n $w2_unix_socket ]]; then
+        media_options+=("--homer-unix=$w2_unix_socket")
+    else
+        media_options+=(--homer=127.0.0.1:19063)
+    fi
+    media_options+=(--homer-id=271 --homer-enable-rtcp-monologues)
 fi
 opensips -C -f opensips.cfg > opensips-parse.log 2>&1
 sha256sum "$engine" "$modules/rtpengine.so" "$modules/rtp_relay.so" > engine-sha256.txt
@@ -224,7 +235,7 @@ cleanup() {
     done
 }
 trap cleanup EXIT
-if [[ $w2_journal == 1 ]]; then
+if [[ $w2_journal == 1 && -z $w2_unix_socket ]]; then
     python3 -B "$here/check-p7-rtcp-hep.py" --discard > hep-listener.log 2>&1 &
     hep_pid=$!
     for _ in {1..60}; do
@@ -287,9 +298,12 @@ if [[ $w2_journal == 1 ]]; then
     sip_pid=
     grep -Fxq '0 packets dropped by kernel' tcpdump.log
     python3 -B "$here/check-p7-w2-deferred-sip-journal.py" call.pcap windows.w2 journal > w2-journal.json
-    if [[ $w2_hep == 1 ]]; then
+    if [[ $w2_hep == 1 && -z $w2_unix_socket ]]; then
         tshark -n -r call.pcap -Y 'udp.dstport == 19063 && udp.payload' -T fields -e udp.payload > windows.hex
         test -s windows.hex
+    elif [[ -n $w2_unix_socket ]]; then
+        # The orchestrator owns Unix datagram evidence and the durable queue.
+        printf 'W2_HEP_TRANSPORT=unix\n'
     fi
 fi
 if [[ $termination_failure == 1 ]]; then

@@ -4,13 +4,16 @@ package cdrspool
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
+	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/mediatrace"
 )
 
@@ -104,47 +107,41 @@ func deferredTimelines(t *testing.T, proof string) map[deferredIncarnation]defer
 	return timelines
 }
 
-func TestPostgresRTCPDeferredSIPJournal(t *testing.T) {
-	proof := os.Getenv("LUMINOR_RTCP_DEFERRED_SIP_PROOF_DIR")
-	if proof == "" {
-		t.Skip("requires the direct deferred SIP HEP and W2 capture")
-	}
-	binary := os.Getenv("LUMINOR_LAB_RTCP_ADMISSION_BINARY")
-	if binary == "" {
-		t.Fatal("set LUMINOR_LAB_RTCP_ADMISSION_BINARY for socket admission")
-	}
+type deferredProjected struct {
+	id       deferredCommercial
+	leg      string
+	observed int64
+	ssrc     int64
+	kind     int16
+}
+
+type deferredAdmissionProof struct {
+	submissions   []string
+	rows          map[deferredProjected]bool
+	firstAccepted int
+	pending       int
+	ignored       int
+	identities    int
+}
+
+func deferredHEPProof(t *testing.T, proof string, packets [][]byte) deferredAdmissionProof {
+	t.Helper()
 	timelines := deferredTimelines(t, proof)
-	type projected struct {
-		id       deferredCommercial
-		leg      string
-		observed int64
-		ssrc     int64
-		kind     int16
-	}
-	type submission struct {
-		frame []byte
-		want  string
-	}
 	type coverage struct {
 		id    deferredCommercial
 		epoch int64
 		leg   string
 	}
-	wantRows := make(map[projected]bool)
+	result := deferredAdmissionProof{rows: make(map[deferredProjected]bool), firstAccepted: -1, identities: len(timelines)}
 	seen := make(map[coverage]bool)
-	var submissions []submission
-	var firstAccepted []byte
-	pending, ignored := 0, 0
-	packets := readRTCPNativePackets(t, proof, "windows.hex")
-	for _, packet := range packets {
+	for index, packet := range packets {
 		observation, err := mediatrace.DecodeRTCPHEP(packet, 271)
 		if err != nil {
 			t.Fatalf("invalid captured HEP observation: %v", err)
 		}
-		frame := encodeRTCPAdmission(t, rtcpAdmissionRequest{Version: 3, Packet: packet})
 		if observation == nil {
-			ignored++
-			submissions = append(submissions, submission{frame, rtcpIgnored})
+			result.ignored++
+			result.submissions = append(result.submissions, rtcpIgnored)
 			continue
 		}
 		path := observation.Path
@@ -168,19 +165,19 @@ func TestPostgresRTCPDeferredSIPJournal(t *testing.T) {
 		}
 		seen[coverage{times.id, path.Epoch, leg}] = true
 		if interval.pending {
-			pending++
-			submissions = append(submissions, submission{frame, rtcpRejected})
+			result.pending++
+			result.submissions = append(result.submissions, rtcpRejected)
 			continue
 		}
 		kind := int16(201)
 		if observation.Sender != nil {
 			kind = 200
 		}
-		wantRows[projected{times.id, leg, observation.ObservedUS, int64(observation.ReporterSSRC), kind}] = true
-		if firstAccepted == nil {
-			firstAccepted = frame
+		result.rows[deferredProjected{times.id, leg, observation.ObservedUS, int64(observation.ReporterSSRC), kind}] = true
+		if result.firstAccepted < 0 {
+			result.firstAccepted = index
 		}
-		submissions = append(submissions, submission{frame, rtcpAccepted})
+		result.submissions = append(result.submissions, rtcpAccepted)
 	}
 	for _, times := range timelines {
 		for epoch, interval := range times.epochs {
@@ -191,7 +188,24 @@ func TestPostgresRTCPDeferredSIPJournal(t *testing.T) {
 			}
 		}
 	}
+	return result
+}
 
+func TestPostgresRTCPDeferredSIPJournal(t *testing.T) {
+	proof := os.Getenv("LUMINOR_RTCP_DEFERRED_SIP_PROOF_DIR")
+	if proof == "" {
+		t.Skip("requires the direct deferred SIP HEP and W2 capture")
+	}
+	binary := os.Getenv("LUMINOR_LAB_RTCP_ADMISSION_BINARY")
+	if binary == "" {
+		t.Fatal("set LUMINOR_LAB_RTCP_ADMISSION_BINARY for socket admission")
+	}
+	packets := readRTCPNativePackets(t, proof, "windows.hex")
+	expected := deferredHEPProof(t, proof, packets)
+	frames := make([][]byte, len(packets))
+	for index, packet := range packets {
+		frames[index] = encodeRTCPAdmission(t, rtcpAdmissionRequest{Version: 3, Packet: packet})
+	}
 	ctx, pool, schema := rtcpPostgresProof(t)
 	installRTCPWindowMigration(t, ctx, pool, schema)
 	var writerRole bool
@@ -203,53 +217,147 @@ func TestPostgresRTCPDeferredSIPJournal(t *testing.T) {
 		t.Fatalf("cannot use the CDR writer role: %v", err)
 	}
 	socket := rtcpAdmissionCommandProof(t, binary, schema, "--w2-journal")
-	if got := rtcpExchange(t, socket, firstAccepted, nil, false); got != rtcpRetry {
+	if got := rtcpExchange(t, socket, frames[expected.firstAccepted], nil, false); got != rtcpRetry {
 		t.Fatalf("expected retry until the captured facts exist, got %q", got)
 	}
 	loadRTCPCaptureProofFacts(t, ctx, pool, writer, schema, proof)
 
-	verifyRows := func() {
-		t.Helper()
-		table := pgx.Identifier{schema, "call_media_rtcp_observation"}.Sanitize()
-		rows, err := pool.Query(ctx, "SELECT node,boot,logical_call,attempt,leg,capture_id,observed_us,reporter_ssrc,packet_type FROM "+table)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer rows.Close()
-		got := make(map[projected]bool)
-		for rows.Next() {
-			var row projected
-			var attempt, captureID int64
-			if err := rows.Scan(&row.id.node, &row.id.boot, &row.id.call, &attempt, &row.leg, &captureID,
-				&row.observed, &row.ssrc, &row.kind); err != nil {
-				t.Fatal(err)
-			}
-			if attempt != 1 || captureID != 271 || !wantRows[row] || got[row] {
-				t.Fatalf("unexpected PostgreSQL attribution: %+v on attempt %d, capture %d", row, attempt, captureID)
-			}
-			got[row] = true
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatal(err)
-		}
-		if !maps.Equal(got, wantRows) {
-			t.Fatalf("stored %d unique observations, want %d from the confirmed windows", len(got), len(wantRows))
-		}
-	}
 	for pass := 0; pass < 2; pass++ {
-		for i, submission := range submissions {
-			if got := rtcpExchange(t, socket, submission.frame, nil, false); got != submission.want {
+		for i, want := range expected.submissions {
+			if got := rtcpExchange(t, socket, frames[i], nil, false); got != want {
 				observation, err := mediatrace.DecodeRTCPHEP(packets[i], 271)
 				if err == nil && observation != nil {
 					err = rtcpW2Sink(writer, schema, "fixture-node")(ctx, *observation, nil)
 					t.Logf("same-role W2 sink diagnostic at observed_us=%d, epoch=%d: %v",
 						observation.ObservedUS, observation.Path.Epoch, err)
 				}
-				t.Fatalf("pass %d packet %d: admission replied %q, want %q", pass+1, i+1, got, submission.want)
+				t.Fatalf("pass %d packet %d: admission replied %q, want %q", pass+1, i+1, got, want)
 			}
 		}
-		verifyRows()
+		verifyDeferredRows(t, ctx, pool, schema, expected.rows)
 	}
 	t.Logf("%d HEP datagrams: %d admitted, %d pending rejected, %d ignored, %d unique PostgreSQL rows across %d CDRs; replay idempotent",
-		len(submissions), len(submissions)-pending-ignored, pending, ignored, len(wantRows), len(timelines))
+		len(packets), len(packets)-expected.pending-expected.ignored, expected.pending, expected.ignored, len(expected.rows), expected.identities)
+}
+
+func verifyDeferredRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool, schema string, want map[deferredProjected]bool) {
+	t.Helper()
+	table := pgx.Identifier{schema, "call_media_rtcp_observation"}.Sanitize()
+	rows, err := pool.Query(ctx, "SELECT node,boot,logical_call,attempt,leg,capture_id,observed_us,reporter_ssrc,packet_type FROM "+table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	got := make(map[deferredProjected]bool)
+	for rows.Next() {
+		var row deferredProjected
+		var attempt, captureID int64
+		if err := rows.Scan(&row.id.node, &row.id.boot, &row.id.call, &attempt, &row.leg, &captureID,
+			&row.observed, &row.ssrc, &row.kind); err != nil {
+			t.Fatal(err)
+		}
+		if attempt != 1 || captureID != 271 || !want[row] || got[row] {
+			t.Fatalf("unexpected PostgreSQL attribution: %+v on attempt %d, capture %d", row, attempt, captureID)
+		}
+		got[row] = true
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("stored %d unique observations, want %d from the confirmed windows", len(got), len(want))
+	}
+}
+
+func TestPostgresRTCPDeferredSIPSystemdSeed(t *testing.T) {
+	proof := os.Getenv("LUMINOR_RTCP_DEFERRED_SIP_PROOF_DIR")
+	if proof == "" {
+		t.Skip("requires the isolated deferred SIP systemd fixture")
+	}
+	_ = deferredTimelines(t, proof)
+	ctx, pool := postgresProofPool(t, os.Getenv("LUMINOR_LAB_CDR_PG_SOCKET"))
+	const schema = "luminor"
+	count := func(name string) int {
+		t.Helper()
+		var rows int
+		query := "SELECT count(*) FROM " + pgx.Identifier{schema, name}.Sanitize()
+		if err := pool.QueryRow(ctx, query).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	for _, name := range []string{"call_media_rtcp_window", "call_media_rtcp_window_conflict",
+		"call_media_rtcp_observation", "call_media_attempt", "cdr_event", "cdr_milestone", "commercial_session"} {
+		if rows := count(name); rows != 0 {
+			t.Fatalf("expected a fresh deferred SIP proof schema, %s has %d rows", name, rows)
+		}
+	}
+	loadRTCPCaptureProofFacts(t, ctx, pool, pool, schema, proof)
+	for _, want := range []struct {
+		table string
+		rows  int
+	}{
+		{"call_media_rtcp_window", 24},
+		{"call_media_attempt", 3},
+		{"commercial_session", 3},
+		{"cdr_milestone", len(deferredProofLines(t, proof, "journal"))},
+	} {
+		if rows := count(want.table); rows != want.rows {
+			t.Fatalf("seeded %d %s rows, want %d", rows, want.table, want.rows)
+		}
+	}
+}
+
+func deferredArchivedPackets(t *testing.T, proof string) [][]byte {
+	t.Helper()
+	archive := filepath.Join(proof, "capture-queue")
+	entries, err := os.ReadDir(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var packets [][]byte
+	for _, entry := range entries {
+		name := entry.Name()
+		if filepath.Ext(name) != ".cdr" || !entry.Type().IsRegular() {
+			t.Fatalf("unexpected archived queue entry %q", name)
+		}
+		raw, err := os.ReadFile(filepath.Join(archive, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		event, err := decode(name, raw)
+		if err != nil {
+			t.Fatalf("invalid archived entry %q: %v", name, err)
+		}
+		var packet []byte
+		if err := json.Unmarshal(event.CDR, &packet); err != nil {
+			t.Fatalf("invalid captured HEP payload in %q: %v", name, err)
+		}
+		expected, err := rtcpCaptureEvent("fixture-node", packet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantName, wantRecord, err := encode(expected)
+		if err != nil || wantName != name || !bytes.Equal(wantRecord, raw) {
+			t.Fatalf("archived entry %q does not match its captured HEP datagram: %v", name, err)
+		}
+		packets = append(packets, packet)
+	}
+	if len(packets) == 0 {
+		t.Fatal("archived capture queue is empty")
+	}
+	return packets
+}
+
+func TestPostgresRTCPDeferredSIPSystemdRows(t *testing.T) {
+	proof := os.Getenv("LUMINOR_RTCP_DEFERRED_SIP_PROOF_DIR")
+	if proof == "" {
+		t.Skip("requires the isolated deferred SIP systemd fixture")
+	}
+	packets := deferredArchivedPackets(t, proof)
+	expected := deferredHEPProof(t, proof, packets)
+	ctx, pool := postgresProofPool(t, os.Getenv("LUMINOR_LAB_CDR_PG_SOCKET"))
+	verifyDeferredRows(t, ctx, pool, "luminor", expected.rows)
+	t.Logf("systemd captured %d HEP datagrams: %d admitted, %d pending rejected, %d ignored, %d unique PostgreSQL rows across %d CDRs",
+		len(packets), len(packets)-expected.pending-expected.ignored, expected.pending, expected.ignored, len(expected.rows), expected.identities)
 }

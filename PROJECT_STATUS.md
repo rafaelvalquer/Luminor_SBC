@@ -1,8 +1,12 @@
 # Estado do projeto
 
+## Coleta Unix autenticada ao vivo no codec-defer
+
+Em Debian 13 descartável com systemd e rede restrita ao loopback, PCMA e PCMU passaram pela captura HEP por socket Unix com UIDs distintos. Em cada codec, o coletor autenticou 88 datagramas, recusou o controle de outro UID e preservou os 88 arquivos byte a byte após reiniciar com a admissão indisponível. Com a admissão ativa, gravou 48 observações em três CDRs, recusou 40 da época pendente e drenou a fila. O verificador conferiu as chaves no PostgreSQL contra os datagramas arquivados. O perfil combinado segue restrito à bancada e a próxima etapa cobre perda de resposta NG, PRACK e falhas de transporte. [Procedimento e evidências](docs/development/call-health-intelligence.md#coleta-unix-autenticada-ao-vivo-no-codec-defer)
+
 ## Admissão HEP do codec-defer em PostgreSQL
 
-O binário do spool recebeu HEP pelo socket Unix no Debian offline com PostgreSQL 17.12 e os journals reais do candidato OpenSIPS. Para cada codec, PCMA e PCMU, o spool recebeu 88 datagramas, gravou 48 observações vinculadas às duas pernas de três CDRs e recusou 40 na época pendente. O replay integral preservou as mesmas chaves. A admissão antes da importação dos fatos retornou RETRY. Permanecem abertas a coleta autenticada ao vivo neste cenário, as falhas de transporte e a homologação da ativação. [Procedimento e evidências](docs/development/call-health-intelligence.md#admissão-hep-do-codec-defer-no-postgresql)
+O binário do spool recebeu HEP pelo socket Unix no Debian offline com PostgreSQL 17.12 e os journals reais do candidato OpenSIPS. Para cada codec, PCMA e PCMU, o spool recebeu 88 datagramas, gravou 48 observações vinculadas às duas pernas de três CDRs e recusou 40 na época pendente. O replay integral preservou as mesmas chaves. A admissão antes da importação dos fatos retornou RETRY. As falhas de transporte e a homologação da ativação seguem abertas. [Procedimento e evidências](docs/development/call-health-intelligence.md#admissão-hep-do-codec-defer-no-postgresql)
 
 ## Journal RTCP W2 com codec-defer no candidato OpenSIPS
 

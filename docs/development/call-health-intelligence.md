@@ -2112,4 +2112,28 @@ O teste importou os journals W2, CDR e fatos terminais de mídia pelos parsers e
 
 O binário do spool tem SHA-256 `55162c12c6422e03b16d80955ec23cf0831173c9b5c0fe1bb6327f8d3852c50d`. Em `.worktrees/p7-w2-deferred/`, os PCAPs de `opensips-deferred-w2-hep-r2` e `opensips-deferred-w2-hep-pcmu-r2` têm SHA-256 `d51e229dd66fa024cb4555f2e2dff95672c8a940897f1c85c54ed288d465b84b` e `3eb3eb1ab64a60b532c6501082a73fd321b911a5e34c0f7622a60d500a62bc99`. O log `deferred-sip-hep-postgres.log` tem SHA-256 `581d561d3b647d1863a0929cba1c92c10d98dec450cb28996fa782639f527e6d`.
 
-Este ensaio cobre replay de PCAP na admissão W2. A coleta autenticada ao vivo pelo par systemd, a perda/reentrega durante uma chamada e a ativação do perfil combinado continuam como provas operacionais distintas.
+Este ensaio cobre replay de PCAP na admissão W2. A coleta autenticada ao vivo é tratada a seguir.
+
+### Coleta Unix autenticada ao vivo no codec-defer
+
+O orquestrador parte das unidades systemd de captura e admissão. No Debian 13 descartável, limita a rede geral ao loopback, instala nomes e diretórios temporários exclusivos e mantém captura, admissão e PostgreSQL em namespaces de rede privados. O processo RTPengine usa UID 101, captura e admissão usam UID 102 e o socket HEP é acessível pelo GID 104. O PostgreSQL 17.12 de prova recebe conexões somente por socket Unix. O script preserva a fila até comprovar a parada das unidades e do cluster.
+
+Em um contêiner Debian descartável com systemd como PID 1, com a fonte OpenSIPS publicada, os binários de bancada pareados e o verificador Go compilado para Linux, execute uma vez por codec:
+
+```bash
+bash lab/verify-p7-w2-deferred-unix-systemd.sh "$opensips" "$rtpengine" \
+    "$spool" "$cdrspool_test" "$prova_pcma" PCMA
+```
+
+Para PCMU, use outra pasta de prova. Durante os três fluxos SIP de cada codec a admissão esteve inativa e seu socket ausente. O coletor recebeu 88 datagramas com a credencial esperada e recusou um controle de outro UID. Registrou 27 erros de transporte com 88 pendentes. As duas invocações, separadas por parada e reinício, preservaram os hashes dos 88 arquivos. Após importar 24 recibos W2 e os CDRs do próprio ensaio, o systemd iniciou a admissão e retomou o coletor. A fila chegou a zero com 48 observações gravadas em janelas confirmadas e 40 recusadas em épocas pendentes. O oráculo decodificou os envelopes arquivados e conferiu todas as chaves gravadas e as duas pernas em cada época.
+
+A preparação inicial identificou a necessidade do diretório privado da admissão antes da captura. A repetição manteve o socket ausente enquanto simulava a indisponibilidade. A inicialização também passou a deixar a primeira migração criar o schema e respeitou a diretiva de migração sem transação. O replay UDP anterior foi repetido nos dois codecs após o compartilhamento do oráculo.
+
+Evidências em `.worktrees/p7-w2-deferred/deferred-unix-pcma-final/` e `.worktrees/p7-w2-deferred/deferred-unix-pcmu-final/`. O PCAP contém SIP e mídia da prova. Os bytes recebidos pelo socket AF_UNIX estão nos envelopes de `call/capture-queue/`.
+
+| Codec | SHA-256 do PCAP SIP e mídia | SHA-256 do inventário de fila antes e depois do reinício |
+| --- | --- | --- |
+| PCMA | `251026f587674cf7901487e598787508ec5127edb12b7e1b13dfe9f16ae4ec37` | `66006beca62ecd37d40118ee129cc850af9b26b4b56173c090ad05315503bf7c` |
+| PCMU | `ea571e4575d271afd426351b9cdaadb0c9a0d2114c0da6c29991b4db4e80af0c` | `d94b91a0194128fc34e6d8f276713a01283e255bdefefcc40c3b063d56315f22` |
+
+A revisão independente aprovou a prova local. Perda de resposta NG, 183 confiável, PRACK e falhas de transporte do perfil combinado seguem para os próximos ensaios. O candidato permanece protegido pelas guardas de empacotamento e ativação.
