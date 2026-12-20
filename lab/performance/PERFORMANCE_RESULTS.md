@@ -695,3 +695,5 @@ O G.722 pass-through local no Ryzen preservou áudio nos degraus de 10, 14, 15 e
 O G.729 pass-through local no Ryzen preservou áudio, PT18, zero transcoders e drenagem nos degraus de 10, 14, 15 e 25 chamadas. Os p99 internos foram 1,167, 1,165, 14,639 e 30,583 ms. Nas duas janelas acima da meta, somente o INVITE de ordem 15 excedeu 5 ms e o maior intervalo foi a espera NG. [Prova](evidence/g729-load-ryzen-p99-refinement.json)
 
 O Standard na Lightsail confirmou 22 chamadas por cinco minutos a 4 CAPS de abertura, p99 de 4,686 ms e áudio íntegro. A janela de 25/5 já havia excedido a meta de 5 ms. A captura a 22/4 foi preservada na retenção privada. [Prova](evidence/rc2-local-lightsail-pcma-22-4-300-reference.json)
+
+Opus pass-through local no Ryzen completou as quatro coortes com áudio íntegro, zero transcoders e portas negociadas por chamada. O p99 interno foi de 1,258, 1,335, 14,163 e 30,262 ms a 10, 14, 15 e 25 chamadas. Nas duas cargas acima da meta, somente o INVITE de ordem 15 excedeu 5 ms na espera NG. PCMU, G.722, G.729 e Opus reproduziram a mesma transição entre 14 e 15 chamadas neste perfil. [Prova](evidence/opus-load-ryzen-p99-refinement.json)

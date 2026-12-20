@@ -105,3 +105,5 @@ No pass-through PCMU Ryzen, a fronteira de p99 observada nas coortes de quatro s
 O G.722 pass-through local no Ryzen cumpriu a meta nas coortes curtas de 10 e 14 chamadas. A 15 e 25, a mídia foi preservada e a espera NG do 15º INVITE excedeu 5 ms. [Prova](evidence/g722-load-ryzen-p99-refinement.json)
 
 O G.729 pass-through local no Ryzen cumpriu a meta até 14 chamadas nas coortes testadas de quatro segundos. A 15/15 e 25/25, apenas a espera NG do 15º INVITE excedeu 5 ms. [Prova](evidence/g729-load-ryzen-p99-refinement.json)
+
+Os quatro pass-through de codec medidos no Ryzen, PCMU, G.722, G.729 e Opus, cumpriram p99 a 14 chamadas e excederam a meta a 15. A cauda apareceu na espera de resposta NG do 15º INVITE. As coortes têm quatro segundos de mídia por chamada. [Prova](evidence/opus-load-ryzen-p99-refinement.json)

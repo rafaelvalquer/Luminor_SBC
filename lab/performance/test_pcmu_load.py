@@ -25,6 +25,7 @@ class LoadTest(unittest.TestCase):
                  (SBC, UAS): {(30002, 22000), (30006, 22002)}}
         _, payload_size, _ = load.PROFILES[codec]
         payloads = {UAC: bytes(payload_size), UAS: b"\x55" * payload_size}
+        timestamp_step = 960 if codec == "OPUS" else 160
         ssrc = 0
         packets = []
         for pair, declared in ports.items():
@@ -35,7 +36,7 @@ class LoadTest(unittest.TestCase):
                 payload = payloads[load.INGRESS[pair]]
                 for index in range(load.FRAMES):
                     body = bytes([34]) * 160 if corrupt and ssrc == 8 and index == 20 else payload
-                    packets.append((1_000_000_000 + index * 20_000_000, pair, key, index, index * 160, ssrc, body))
+                    packets.append((1_000_000_000 + index * 20_000_000, pair, key, index, index * timestamp_step, ssrc, body))
         sip = {"plateau_start_ns": 500_000_000, "plateau_end_ns": 5_500_000_000}
         latency = {"latency_ms": {"ingress_to_egress": {"p99": 4.5}}}
         with tempfile.TemporaryDirectory() as directory:
@@ -49,9 +50,14 @@ class LoadTest(unittest.TestCase):
                   patch.object(load, "sdp_ports", return_value=ports) as negotiated,
                   patch.object(load, "rows", return_value=iter(())),
                   patch.object(load, "media_packets", return_value=iter(packets)),
-                  patch.object(load, "routing_latency", return_value=latency)):
+                  patch.object(load, "routing_latency", return_value=latency),
+                  patch.object(load, "verify_opus_sdp") as opus_sdp):
                 proof = load.inspect_capture(capture, 2, sources, sampled_ns, codec)
-                pt = {"PCMU": 0, "G722": 9, "G729": 18}[codec]
+                pt = {"PCMU": 0, "G722": 9, "G729": 18, "OPUS": 96}[codec]
+                if codec == "OPUS":
+                    opus_sdp.assert_called_once_with(capture)
+                else:
+                    opus_sdp.assert_not_called()
                 negotiated.assert_called_once_with(capture, pt, 2, egress_pt=pt)
                 return proof
 
@@ -64,7 +70,7 @@ class LoadTest(unittest.TestCase):
             self.assertEqual([flow["frames"] for flow in leg], [200, 200])
 
     def test_alternative_codecs_check_the_negotiated_payload_type_and_all_streams(self):
-        for codec in ("G722", "G729"):
+        for codec in ("G722", "G729", "OPUS"):
             with self.subTest(codec=codec):
                 proof = self.inspect(codec=codec)
                 self.assertEqual(len(proof["rtp"]), 4)

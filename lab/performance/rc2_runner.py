@@ -209,13 +209,18 @@ def run_processes(rtpengine, opensips, library, config, env, codec, variant, sou
                                "udp"], trace, env)
         ready(cap, lambda: "listening on" in trace.read_text())
         uas_args = sipp(Path("uas.xml"), "192.168.56.30", 22000, calls, generator_cpus)
+        if codec == "OPUS":
+            uas_args += ["-mp", "22000"]
         uas = start(cleanup, [*uas_args, *uas_sipp_options], Path("uas.log"), env)
         ready(uas, lambda: "192.168.56.30:5060" in subprocess.check_output(["ss", "-H", "-lun"], text=True))
         clock_before = frequencies()
         identity, before = cpu_ticks(media.pid)
         started = time.monotonic()
-        uac = start(cleanup, sipp(Path("uac.xml"), "192.168.56.10", 21000, calls, generator_cpus) +
-                    ["192.168.56.20:5060", "-r", str(caps), "-rp", "1000"], Path("uac.log"), env)
+        uac_args = sipp(Path("uac.xml"), "192.168.56.10", 21000, calls, generator_cpus)
+        if codec == "OPUS":
+            uac_args += ["-mp", "21000"]
+        uac = start(cleanup, uac_args + ["192.168.56.20:5060", "-r", str(caps), "-rp", "1000"],
+                    Path("uac.log"), env)
         if cpus == RYZEN_CPUS:
             # Popen já executou taskset, mas a troca da máscara ainda pode estar pendente.
             ready(uac, lambda: os.sched_getaffinity(uac.pid) == set(generator_cpus))

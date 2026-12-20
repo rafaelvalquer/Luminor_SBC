@@ -1,4 +1,4 @@
-"""Meça coortes de pass-through PCMU, G.722 e G.729 no runtime pareado isolado."""
+"""Meça coortes de pass-through dos codecs no runtime pareado isolado."""
 import argparse
 from datetime import datetime, timezone
 import os
@@ -8,7 +8,8 @@ import time
 
 from bridge_internal_latency import analyze as routing_latency
 from hold_sip import SBC, UAC, UAS, joint_window, verify
-from pcmu_passthrough import FRAMES, PROFILES, SECONDS, prepare, specifications, verify_g722_audio
+from opus_passthrough import CLOCK as OPUS_CLOCK, verify_opus_audio
+from pcmu_passthrough import FRAMES, PROFILES, SECONDS, prepare, specifications, verify_g722_audio, verify_opus_sdp
 from rc2_direction_probe import lightsail_profile
 from rc2_report import rows, sdp_ports
 from rc2_routed_media import Stream, media_packets, verify_audio
@@ -16,7 +17,7 @@ from rc2_runner import (CHOICES, NATIVE_CPUS, RYZEN_CPUS, configure, digest, exc
                         render_rtp_uas, run_processes, ryzen_profile, save, setup, statistics)
 
 VARIANT = "reference"
-CODECS = ("PCMU", "G722", "G729")
+CODECS = ("PCMU", "G722", "G729", "OPUS")
 MAX_CALLS = 150
 WINDOW_SECONDS = 2
 INGRESS = {(UAC, SBC): UAC, (SBC, UAS): UAC, (UAS, SBC): UAS, (SBC, UAC): UAS}
@@ -32,6 +33,13 @@ def configure_pilot(out, runtime, codec, g729_fixtures=None):
     # Retire a fixture provisória criada pelo configurador RC.2.
     (out / "uac.xml").unlink()
     prepare(out, codec, g729_fixtures)
+    if codec == "OPUS":
+        for endpoint in ("uac", "uas"):
+            scenario = out / f"{endpoint}.xml"
+            template = scenario.read_text(encoding="utf8")
+            if template.count("[media_port]") != 1:
+                raise ValueError("Fixture Opus sem uma porta de mídia única no SDP")
+            scenario.write_text(template.replace("[media_port]", "[auto_media_port]"), encoding="utf8")
     uas = out / "uas.xml"
     uas.write_text(render_rtp_uas(uas.read_text(encoding="utf8")), encoding="utf8")
     return config
@@ -50,6 +58,8 @@ def inspect_capture(capture, calls, sources, sampled_ns, codec="PCMU"):
                        verify(capture, calls, WINDOW_SECONDS, "uas"), WINDOW_SECONDS)
     pt = PROFILES[codec][0]
     ports = sdp_ports(capture, pt, calls, egress_pt=pt)
+    if codec == "OPUS":
+        verify_opus_sdp(capture)
     direct = f"udp && ip.addr == {UAC} && ip.addr == {UAS}"
     if next(rows(capture, direct, ("frame.number",)), None) is not None:
         raise ValueError("UDP direto entre endpoints fora do caminho ancorado")
@@ -68,7 +78,8 @@ def inspect_capture(capture, calls, sources, sampled_ns, codec="PCMU"):
     with capture.open("rb", buffering=1024 * 1024) as stream:
         for arrival, pair, key, seq, ts, ssrc, media in media_packets(stream, specs, ports, ethernet=True):
             if key not in streams[pair]:
-                streams[pair][key] = Stream(seq, ts, ssrc, FRAMES)
+                streams[pair][key] = Stream(seq, ts, ssrc, FRAMES,
+                                            clock_rate=OPUS_CLOCK if codec == "OPUS" else 8000)
                 extents[pair, key] = [arrival, arrival]
             extents[pair, key][1] = arrival
             streams[pair][key].add(seq, ts, ssrc, media, arrival, first_ns <= arrival < last_ns)
@@ -128,6 +139,8 @@ def run(out, runtime, inputs, calls, cpus, codec):
     for pair in ((UAC, SBC), (UAS, SBC)):
         if codec == "G722":
             verify_g722_audio(sources[pair[0]], specs[pair])
+        elif codec == "OPUS":
+            verify_opus_audio(sources[pair[0]], specs[pair], FRAMES)
         else:
             verify_audio(sources[pair[0]], specs[pair], SECONDS)
     env = {key: value for key, value in os.environ.items() if not key.startswith("LD_")}
