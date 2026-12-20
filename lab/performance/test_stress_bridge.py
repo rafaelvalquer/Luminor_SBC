@@ -1,5 +1,9 @@
 from copy import deepcopy
+import json
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
 from hold_plan import RYZEN_PCMA_PROFILE, ResourceLimit, SafetyBudget, hold_plan
 from stress_bridge import CAPTURE, GEN, INVALID, NETWORK, PASS, RESOURCE, SBC, classify, classify_local, next_load
@@ -22,6 +26,18 @@ def report():
 
 
 class StressBridgeTest(unittest.TestCase):
+    def test_local_window_is_passed_and_persisted(self):
+        with tempfile.TemporaryDirectory() as private:
+            metadata = Path(private) / "checkpoint.json"
+            command = ["stress_bridge.py", "--diagnostico-local", "--janela-local", "300",
+                       "--sbc-runtime", "index.json", "--evidencias", private]
+            with patch("sys.argv", command), patch("stress_bridge.runtime_index", return_value=b"index"), \
+                    patch("stress_bridge.qualify", return_value=(PASS, "job")) as qualify:
+                from stress_bridge import main
+                self.assertEqual(main(), 0)
+                self.assertEqual(qualify.call_args.args[4], 300)
+            self.assertEqual(json.loads(metadata.read_bytes())["janela_s"], 300)
+
     def test_only_proven_sbc_failure_brackets_refinement(self):
         self.assertEqual(next_load([], 50, 400, 2), (50, 60))
         passed = [{"carga": 50, "status": PASS}, {"carga": 100, "status": PASS}]

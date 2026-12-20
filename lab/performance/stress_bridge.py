@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 from campaign import REFINEMENT_TOLERANCE
-from hold_plan import DEFAULT_BUDGET, ResourceLimit, SafetyBudget, hold_plan
+from hold_plan import DEFAULT_BUDGET, WINDOWS, ResourceLimit, SafetyBudget, hold_plan
 from hold_series import ROOT, atomic_json, controller_lock, digest, executor_alive, now
 from routed_calibration import HOSTS, command, kernel_issues, runtime_index
 
@@ -295,6 +295,7 @@ def main():
     parser.add_argument("--inicio", type=int, default=50)
     parser.add_argument("--teto", type=int)
     parser.add_argument("--diagnostico-local", action="store_true", help="Bridge local sem WireGuard")
+    parser.add_argument("--janela-local", type=int, choices=WINDOWS, help="janela do patamar local, em segundos")
     parser.add_argument("--sbc-vcpus", type=int, choices=(1, 2), help="CPUs do SBC no diagnóstico local")
     parser.add_argument("--caps", type=int, default=10)
     parser.add_argument("--chamadas", type=int, default=50)
@@ -311,6 +312,7 @@ def main():
         if args.sbc == "lightsail" and args.sbc_vcpus not in (None, 1):
             parser.error("O diagnóstico local na Lightsail reserva uma vCPU para cada lado")
         sbc_vcpus = args.sbc_vcpus or (1 if args.sbc == "lightsail" else 2)
+        window = args.janela_local or 60
         path = args.evidencias.resolve(strict=True)
         if not path.is_dir() or path.is_relative_to(ROOT):
             parser.error("Use um diretório privado vazio fora do checkout")
@@ -320,11 +322,11 @@ def main():
                 parser.error("Use um diretório privado vazio fora do checkout")
             job = secrets.token_hex(6)
             result = {"escopo": "diagnostico_local", "job": job, "status": RUNNING,
-                      "chamadas": args.chamadas, "caps": args.caps, "inicio_utc": now()}
+                      "chamadas": args.chamadas, "caps": args.caps, "janela_s": window, "inicio_utc": now()}
             checkpoint = path/"checkpoint.json"
             atomic_json(checkpoint, result)
             try:
-                status, _ = qualify(path, args.sbc, args.chamadas, args.caps, 60, budget,
+                status, _ = qualify(path, args.sbc, args.chamadas, args.caps, window, budget,
                                     local_runtime=runtime_index(args.sbc_runtime), job=job,
                                     local_sbc_vcpus=sbc_vcpus, forwarding=args.forwarding)
             except ResourceLimit as error:
@@ -337,8 +339,8 @@ def main():
             atomic_json(checkpoint, result)
         print(f"{job}: {status}", flush=True)
         return 0 if status == PASS else 1
-    if args.sbc_vcpus is not None:
-        parser.error("--sbc-vcpus exige --diagnostico-local")
+    if args.sbc_vcpus is not None or args.janela_local is not None:
+        parser.error("--sbc-vcpus e --janela-local exigem --diagnostico-local")
     if args.teto is None:
         parser.error("--teto é obrigatório na rampa adaptativa")
     return run(args)
