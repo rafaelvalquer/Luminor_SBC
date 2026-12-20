@@ -243,7 +243,11 @@ import sys
 from routed_calibration import runtime_index
 sys.stdout.buffer.write(runtime_index(Path(sys.argv[1])))
 ' "$INDICE_LIGHTSAIL" > "$PROVA/runtime.index"
-sudo -n systemd-run --wait --pipe --collect   -p RuntimeMaxSec=90s -p TimeoutStopSec=10s -p KillMode=control-group   -p TasksMax=96 -p MemoryMax=275M -p LimitFSIZE=32M -p UMask=0077   flock -w 15 -E75 "$HOME/luminor-lab/aws-suite.lock" /bin/bash   "$PROVA/lab/performance/contact_center_lightsail.sh" "$PROVA"
+sudo -n systemd-run --wait --pipe --collect \
+  -p RuntimeMaxSec=90s -p TimeoutStopSec=10s -p KillMode=control-group \
+  -p TasksMax=96 -p MemoryMax=275M -p LimitFSIZE=32M -p UMask=0077 \
+  flock -w 15 -E75 "$HOME/luminor-lab/aws-suite.lock" /bin/bash \
+  "$PROVA/lab/performance/contact_center_lightsail.sh" "$PROVA"
 ```
 
 Confira `exit-status`, `proof.sha256` e `contact-center.json` na área privada. A sonda executa quatro fluxos intercalados por bloco. O relatório funcional usa três blocos e não mede o limite de taxa do perfil E. [Prova](evidence/contact-center-lightsail.json)

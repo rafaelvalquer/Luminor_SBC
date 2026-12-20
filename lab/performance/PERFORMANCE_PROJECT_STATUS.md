@@ -49,3 +49,5 @@ A Hostinger completou 120 s a 10 CAPS observados no perfil misto C, com 1.200 ch
 O perfil E intercalado passou em duas execuções de 12 tentativas na Lightsail. A política explícita de fallback RC.2 foi recusada no compilador fixado. O painel de controles reproduz CPU e p99 por CAPS, Bridge Kernel/Userspace e publicação EVI. [Prova](evidence/contact-center-lightsail.json) · [Pré-teste](evidence/rc2-fallback-config-preflight.json) · [Painel](evidence/campaign-controls.svg)
 
 Ryzen concluiu a primeira janela Bridge 40/4 por 30 min com p99 interno de 1,940 ms, zero descartes, drenagem NG e sockets finais vazios. A segunda janela está em curso nas mesmas CPUs e com o mesmo runtime. [Prova](evidence/bridge-ryzen-40-4-1800-r1.json)
+
+Três PCAPs antigos da Lightsail foram preservados na retenção privada com SHA-256 verificado. O espaço liberado permitiu iniciar o refinamento Kernel de 36/8 por cinco minutos. [Manifesto](evidence/lightsail-nested-capture-retention.json)
