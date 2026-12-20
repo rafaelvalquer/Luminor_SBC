@@ -154,7 +154,7 @@ def sipp(scenario, addr, port, calls, cpus=NATIVE_CPUS[1]):
             "-m", str(calls), "-l", str(calls), "-timeout", "25s", "-timeout_error"]
 
 
-def round_run(cwd, runtime, inputs, codec, variant, calls, caps, cpus=NATIVE_CPUS):
+def round_run(cwd, runtime, inputs, codec, variant, calls, caps, cpus=NATIVE_CPUS, *, direction_probe=None):
     env = {key: value for key, value in os.environ.items() if not key.startswith("LD_")}
     env["LD_LIBRARY_PATH"] = f"{runtime}/lib:{runtime}/modules"
     config = configure(cwd, runtime / "modules", variant, codec)
@@ -165,18 +165,22 @@ def round_run(cwd, runtime, inputs, codec, variant, calls, caps, cpus=NATIVE_CPU
     (cwd / "uas.g729").symlink_to(source_g729)
     uas_template = (ROOT / "lab/sipp/p0-uas-g729.xml").read_text(encoding="utf-8")
     (cwd / "uas.xml").write_text(render_rtp_uas(uas_template), encoding="utf-8")
+    if direction_probe is not None:
+        direction_probe.configure_endpoints(cwd)
     with (cwd / "parser.log").open("xb") as log:
         subprocess.run([str(opensips), "-C", "-f", str(config)], env=env, stdout=log,
                        stderr=subprocess.STDOUT, check=True)
     old = Path.cwd()
     os.chdir(cwd)
     try:
-        return run_processes(rtpengine, opensips, library, config, env, codec, variant, source_g711, source_g729, calls, caps, cpus)
+        return run_processes(rtpengine, opensips, library, config, env, codec, variant,
+                             source_g711, source_g729, calls, caps, cpus, direction_probe=direction_probe)
     finally:
         os.chdir(old)
 
 
-def run_processes(rtpengine, opensips, library, config, env, codec, variant, source_g711, source_g729, calls, caps, cpus):
+def run_processes(rtpengine, opensips, library, config, env, codec, variant, source_g711, source_g729,
+                  calls, caps, cpus, *, direction_probe=None):
     sbc_cpus, generator_cpus = cpus
     _, ng = CHOICES[variant]
     capture = Path("call.pcap")
@@ -218,6 +222,8 @@ def run_processes(rtpengine, opensips, library, config, env, codec, variant, sou
                 os.sched_getaffinity(p.pid) != set(generator_cpus) for p in (cap, uas)
             ):
                 raise ValueError("Afinidade observada das engines, captura ou SIPp divergente")
+        if direction_probe is not None:
+            direction_probe.sample_call(ng)
         if uac.wait(timeout=27) or uas.wait(timeout=27):
             raise RuntimeError("SIPp encerrou com falha")
         elapsed = time.monotonic() - started
@@ -226,7 +232,8 @@ def run_processes(rtpengine, opensips, library, config, env, codec, variant, sou
         media_status = dict(line.split(":", 1) for line in Path(f"/proc/{media.pid}/status").read_text().splitlines())
         peak_bytes = int(media_status["VmHWM"].split()[0]) * 1024
         threads = int(media_status["Threads"].strip())
-        if end_id != identity or after <= before or mapped_hash(media.pid, library) != mapped:
+        ticks_invalid = after < before or (after == before and direction_probe is None)
+        if end_id != identity or ticks_invalid or mapped_hash(media.pid, library) != mapped:
             raise ValueError("Amostras de CPU ou identidade do ELF sem validade")
         ng_after = statistics(ng)
         sessions = exchange({"command": "list", "limit": 20}, port=ng)
@@ -238,8 +245,12 @@ def run_processes(rtpengine, opensips, library, config, env, codec, variant, sou
         cap.send_signal(signal.SIGINT)
         if cap.wait(timeout=5) or "0 packets dropped by kernel" not in trace.read_text().splitlines():
             raise ValueError("Captura descartou pacotes ou encerrou com erro")
-        verify_ng(ng_after, codec, calls)
-    report = capture_report(capture, codec, calls, source_g711, source_g729)
+        if direction_probe is None:
+            verify_ng(ng_after, codec, calls)
+    if direction_probe is None:
+        report = capture_report(capture, codec, calls, source_g711, source_g729)
+    else:
+        report = direction_probe.validate(capture, codec, ng_after, source_g711, source_g729)
     seconds = (after - before) / CLOCK_TICKS
     return {**report, "perfil_sip_sha256": digest(config), "elf_sha256": mapped, "ng": ng_after, "ng_sessoes_finais": 0,
             "rtpengine_rss_pico_bytes": peak_bytes, "rtpengine_threads": threads,
