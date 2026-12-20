@@ -63,6 +63,34 @@ class HoldTopologyTest(unittest.TestCase):
             command("generator", "2"*12, b"index", (12, 30), "lightsail", warmup=True,
                     **{**controls, "local_bridge": False})
 
+    def test_socket_trace_is_private_pinned_and_scoped_to_short_userspace(self):
+        controls = {"qualify": True, "local_bridge": True, "caps": 12, "local_sbc_vcpus": 1}
+        path = "/var/tmp/luminor-strace.X/usr/bin/strace"
+        trace = {"trace_socket": path, "trace_socket_sha256": "a"*64}
+        ssh, archive = command("generator", "2"*12, b"index", (64, 30), "lightsail", **controls, **trace)
+        self.assertNotIn(path, ssh[-1])
+        self.assertIn("KillMode=control-group", ssh[-1])
+        with tarfile.open(fileobj=io.BytesIO(b64decode(archive))) as bundle:
+            self.assertEqual(bundle.extractfile("socket-trace.index").read().decode(), path + "\n" + "a"*64 + "\n")
+            script = bundle.extractfile("routed_sbc.sh").read().decode()
+            self.assertIn("--kill-on-exit -f -ttt -T", script)
+            self.assertIn("-e trace=socket,bind,epoll_ctl", script)
+            self.assertIn('TracerPid:', script)
+        for host, forwarding, load, options in (
+            ("lightsail", "kernel", (64, 30), trace),
+            ("hostinger", "userspace", (64, 30), trace),
+            ("lightsail", "userspace", (64, 1800), trace),
+            ("lightsail", "userspace", (151, 30), trace),
+            ("lightsail", "userspace", (64, 30), {"trace_socket": path}),
+            ("lightsail", "userspace", (64, 30), {**trace, "trace_socket": "/usr/bin/strace"}),
+            ("lightsail", "userspace", (64, 30), {**trace, "trace_socket": path + ";id"}),
+        ):
+            with self.subTest(host=host, forwarding=forwarding, load=load, options=options), self.assertRaises(ValueError):
+                command("generator", "2"*12, b"index", load, host, forwarding, **controls, **options)
+        _, archive = command("generator", "2"*12, b"index", (64, 30), "lightsail", **controls)
+        with tarfile.open(fileobj=io.BytesIO(b64decode(archive))) as bundle:
+            self.assertNotIn("socket-trace.index", bundle.getnames())
+
     def test_local_kernel_keeps_scope_and_requires_matching_ports(self):
         kwargs = {"qualify": True, "local_bridge": True, "local_sbc_vcpus": 1, "caps": 2}
         ssh, bundle = command("generator", "7"*12, b"index", (10, 60), "lightsail", "kernel", **kwargs)

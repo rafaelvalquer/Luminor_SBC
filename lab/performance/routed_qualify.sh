@@ -42,6 +42,11 @@ if [[ $warmup ]]; then
     disk_min=$((disk_min + 8192))
     lifetime=$((lifetime + 35))
 fi
+if [[ -f socket-trace.index ]]; then
+    [[ $host,$scope,$sbc_vcpus == lightsail,local-bridge,1 && ! $local_rc2 && ! $warmup && ! $capture_sink &&
+       ( $window == 30 || $window == 60 ) && $calls -le 150 ]]
+    disk_min=$((disk_min + 8192))
+fi
 disk=$(df -Pk . | awk 'NR==2 {print $4}')
 ram=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
 if (( disk < disk_min || ram < ram_min )); then
@@ -207,6 +212,14 @@ print(json.dumps(dict(chamadas=1, sessoes_ng_finais=0, sha256=digests, routing=r
         ng_drained
     fi
     ((hold_rc == 0)) || exit "$hold_rc"
+    if [[ -f socket-trace.index ]]; then
+        kill -TERM "$sbc"
+        trace_status=0
+        wait "$sbc" || trace_status=$?
+        sbc=
+        ((trace_status == 0)) || exit "$trace_status"
+        printf "SOCKET TRACE PROOF %s\\n" "$(cat socket-trace/proof.json)"
+    fi
     printf "%s\n" "NG DRAINED"
 ' qualify "$root" "$scope" "$sbc_port_max" "$sbc_vcpus" "$media_s" "$local_rc2" "$lifetime" "$host" "$warmup" "$capture_sink" "$calls" "$caps" "$window" "$@" || rc=$?
 snapshot > host.after

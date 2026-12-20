@@ -29,10 +29,63 @@ port_max=${6:-20199}
 media=
 signaling=
 idle=
+trace_binary=
+traced=
+trace_identity() {
+    [[ $traced =~ ^[1-9][0-9]*$ && /proc/$traced/exe -ef "$runtime/bin/rtpengine" &&
+       $(readlink "/proc/$traced/ns/net") == "$(readlink /proc/self/ns/net)" &&
+       $(awk '$1=="TracerPid:" {print $2}' "/proc/$traced/status") == "$media" ]]
+}
+trace_fdsize() {
+    awk '$1=="FDSize:" && $2>0 {print $2; ok=1} END {exit !ok}' "/proc/$traced/status"
+}
+finish_trace() {
+    local rc=0
+    if ! trace_identity || ! trace_fdsize > socket-trace/fdsize.before-stop || ! kill -TERM "$traced"; then
+        rc=1
+        kill -TERM "$media" 2>/dev/null || true
+    fi
+    for ((attempt=0; attempt<50; attempt++)); do
+        if ! kill -0 "$media" 2>/dev/null; then break; fi
+        sleep .1
+    done
+    if kill -0 "$media" 2>/dev/null; then
+        kill -KILL "$media" 2>/dev/null || true
+        rc=1
+    fi
+    wait "$media" || rc=1
+    ((rc == 0)) && [[ ! /proc/$traced/exe -ef "$runtime/bin/rtpengine" ]] &&
+        grep -Eq '(^|[[:space:]])(socket|bind|epoll_ctl)\(' socket-trace/syscalls.log || return 1
+    python3 -B - "$trace_expected" > socket-trace/proof.json <<'PY2'
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+root = Path("socket-trace")
+names = ("syscalls.log", "processes.txt", "fdsize.ready", "fdsize.before-stop", "strace-version.log")
+hashes = {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in names}
+print(json.dumps({"instrumentacao": "strace_socket_bind_epoll_ctl",
+                  "strace_sha256": sys.argv[1], "sha256": hashes,
+                  "fdsize_ready": int((root / "fdsize.ready").read_text()),
+                  "fdsize_before_stop": int((root / "fdsize.before-stop").read_text())}))
+PY2
+}
 cleanup() {
-    for pid in "$idle" "$signaling" "$media"; do
+    local rc=$?
+    trap - EXIT
+    for pid in "$idle" "$signaling"; do
         if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
+    if [[ $media ]]; then
+        if [[ $trace_binary ]]; then
+            finish_trace || rc=1
+        else
+            kill -TERM "$media" 2>/dev/null || true
+            wait "$media" || true
+        fi
+    fi
+    exit "$rc"
 }
 trap cleanup EXIT
 trap 'exit 0' TERM INT
@@ -57,6 +110,31 @@ if [[ -f rc2/profile.json ]]; then
     ng_port=$(python3 -B lab/performance/routed_rc2.py configure rc2 "$runtime")
     [[ $ng_port =~ ^2223[01]$ ]]
     sip_config="$PWD/opensips.cfg"
+fi
+if [[ -f socket-trace.index ]]; then
+    [[ ${1:-},${2:-},$host,$forwarding == routed,hold,lightsail,userspace && -f runtime.index &&
+       ! $rc2 && ! ${LUMINOR_PERF_CONTAINER:-} && ! ${LUMINOR_PERF_RYZEN_PARTITIONS:-} &&
+       $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" &&
+       $(ip -o link show | wc -l) -eq 1 ]]
+    mapfile -t trace_index < socket-trace.index
+    [[ ${#trace_index[@]} == 2 ]]
+    trace_binary=${trace_index[0]} trace_expected=${trace_index[1]}
+    [[ $trace_binary =~ ^/var/tmp/luminor-[A-Za-z0-9._-]+(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*/strace$ &&
+       $trace_expected =~ ^[0-9a-f]{64}$ && -f $trace_binary && -x $trace_binary &&
+       $(realpath -e -- "$trace_binary") == "$trace_binary" ]]
+    printf '%s  %s\n' "$trace_expected" "$trace_binary" | sha256sum -c --strict - >&2
+    mkdir -m700 -- socket-trace
+    trace_env=(env -u LD_LIBRARY_PATH)
+    if [[ $trace_binary == */usr/bin/strace ]]; then
+        trace_lib="${trace_binary%/usr/bin/strace}/usr/lib/x86_64-linux-gnu"
+        if [[ -e $trace_lib || -L $trace_lib ]]; then
+            [[ -d $trace_lib && $(realpath -e -- "$trace_lib") == "$trace_lib" ]]
+            trace_env=(env "LD_LIBRARY_PATH=$trace_lib")
+        fi
+    fi
+    trace_help=$("${trace_env[@]}" "$trace_binary" --help)
+    grep -Fq -- --kill-on-exit <<< "$trace_help"
+    "${trace_env[@]}" "$trace_binary" --version > socket-trace/strace-version.log
 fi
 "$runtime/bin/opensips" -C -f "$sip_config" > sip-parse.log 2>&1
 media_args=(--config-file=none --interface=192.168.56.20
@@ -96,6 +174,11 @@ EOF
 elif [[ $rc2 ]]; then
     LD_PRELOAD="$PWD/rc2/libbcg729.so.0" "$runtime/bin/rtpengine" "${media_args[@]}" "${forwarding_args[@]}" \
         --foreground --log-stderr > media.log 2>&1 &
+elif [[ $trace_binary ]]; then
+    env -u LD_LIBRARY_PATH prlimit --fsize=8388608:8388608 -- "${trace_env[@]}" \
+        "$trace_binary" --kill-on-exit -f -ttt -T -e trace=socket,bind,epoll_ctl \
+        -E "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" -o socket-trace/syscalls.log -- \
+        "$runtime/bin/rtpengine" "${media_args[@]}" "${forwarding_args[@]}" --foreground --log-stderr > media.log 2>&1 &
 else
     "$runtime/bin/rtpengine" "${media_args[@]}" "${forwarding_args[@]}" --foreground --log-stderr > media.log 2>&1 &
 fi
@@ -136,6 +219,12 @@ signaling=$!
 for ((n=0; n<40; n++)); do
     kill -0 "$signaling" "$media"
     if ss -H -lun 'sport = :5060' | grep -Fq '192.168.56.20:5060'; then
+        if [[ $trace_binary ]]; then
+            read -r traced extra <<< "$(< "/proc/$media/task/$media/children")"
+            [[ ! $extra ]] && trace_identity
+            trace_fdsize > socket-trace/fdsize.ready
+            printf 'strace=%s\nrtpengine=%s\n' "$media" "$traced" > socket-trace/processes.txt
+        fi
         printf 'READY SBC\n'
         if [[ ${1:-} == routed ]]; then
             sleep "${5:-320}" & idle=$!

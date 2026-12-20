@@ -104,6 +104,40 @@ class StressBridgeTest(unittest.TestCase):
                 self.assertEqual(diagnostic["relatorio"]["capture_sink"], evidence)
                 self.assertEqual(diagnostic["status"], expected)
 
+    def test_socket_trace_needs_trace_proof_without_changing_timed_report(self):
+        measured = {"metrics": report()["hold"]["metrics"], "capture_complete": True,
+                    "sip": {"caps_observed": 12}, "caps_configured": 12,
+                    "rtp": {"valid": True}, "uac_status": 0, "uas_status": 0,
+                    "routing": {"latency_ms": {"ingress_to_egress": {"p99": 14}}}}
+        proof = {"instrumentacao": "strace_socket_bind_epoll_ctl", "strace_sha256": "a"*64,
+                 "sha256": {"syscalls.log": "b"*64}, "fdsize_ready": 64, "fdsize_before_stop": 512}
+        for marker, status in ((None, INVALID), (dict(proof, strace_sha256="c"*64), INVALID), (proof, PASS)):
+            with tempfile.TemporaryDirectory() as private:
+                folder = Path(private)
+
+                def fake_process(*args, **options):
+                    lines = [json.dumps({"hold": measured}), "NG DRAINED", "TEARDOWN OK"]
+                    if marker is not None:
+                        lines.append("SOCKET TRACE PROOF " + json.dumps(marker))
+                    options["stdout"].write(("\n".join(lines) + "\n").encode("ascii"))
+                    launcher = MagicMock()
+                    process = launcher.__enter__.return_value
+                    process.wait.return_value = 0
+                    process.poll.return_value = 0
+                    return launcher
+
+                with (patch("stress_bridge.command", return_value=(["ssh"], "payload")),
+                      patch("stress_bridge.subprocess.Popen", side_effect=fake_process)):
+                    actual, _ = qualify(folder, "lightsail", 64, 12, 30, SafetyBudget(), local_runtime=b"index",
+                                        local_sbc_vcpus=1, trace_socket="/var/tmp/luminor-strace.X/strace",
+                                        trace_socket_sha256="a"*64)
+                self.assertEqual(actual, status)
+                if status == PASS:
+                    diagnostics = json.loads((folder / "diagnostico.json").read_bytes())
+                    self.assertEqual(diagnostics["escopo"], "bridge_userspace_local_strace")
+                    self.assertEqual(diagnostics["relatorio"], measured)
+                    self.assertEqual(diagnostics["trace_socket"], proof)
+
     def test_only_proven_sbc_failure_brackets_refinement(self):
         self.assertEqual(next_load([], 50, 400, 2), (50, 60))
         passed = [{"carga": 50, "status": PASS}, {"carga": 100, "status": PASS}]

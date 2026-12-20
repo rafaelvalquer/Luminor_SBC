@@ -53,7 +53,7 @@ WARMUP_RESERVE_SECONDS = 35
 
 def command(role, job, runtime, hold=None, host=None, forwarding="userspace", caps=2, rc2=None,
             budget=DEFAULT_BUDGET, qualify=False, local_bridge=False, local_sbc_vcpus=2, warmup=False,
-            capture_sink=False):
+            capture_sink=False, trace_socket=None, trace_socket_sha256=None):
     host = host or ("hostinger" if role == "sbc" else "lightsail")
     if host == "lightsail" and role == "sbc" and runtime is None:
         raise ValueError("a Lightsail requer seu próprio runtime validado")
@@ -68,6 +68,15 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
     if capture_sink and (role != "generator" or not local_kernel or not hold or not runtime
                          or local_sbc_vcpus != 1 or rc2 or warmup):
         raise ValueError("Capture sink exige diagnóstico local PCMA Kernel na Lightsail")
+    if trace_socket is not None or trace_socket_sha256 is not None:
+        if (not trace_socket or not re.fullmatch(
+                r"/var/tmp/luminor-[A-Za-z0-9._-]+(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*/strace", trace_socket)
+                or not trace_socket_sha256 or not re.fullmatch(r"[0-9a-f]{64}", trace_socket_sha256)):
+            raise ValueError("Trace de sockets exige caminho privado absoluto do strace e SHA-256")
+        if (role != "generator" or not hold or not qualify or not local_bridge or not runtime
+                or (host, forwarding, local_sbc_vcpus) != ("lightsail", "userspace", 1)
+                or rc2 or warmup or capture_sink or hold[0] > 150 or hold[1] not in (30, 60)):
+            raise ValueError("Trace de sockets exige Bridge PCMA Userspace local na Lightsail, 30/60 s e até 150 chamadas")
     local_rc2 = bool(rc2 and local_bridge)
     if local_rc2 and (role != "generator" or not qualify or host not in {"hostinger", "lightsail"}
                       or forwarding != "userspace" or runtime is None):
@@ -134,6 +143,8 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
     contents = {name: file.read_bytes().replace(b"\r\n", b"\n") for name, file in files.items()}
     if rc2:
         contents.update(rc2.files("sbc" if local_rc2 else role))
+    if trace_socket is not None:
+        contents["socket-trace.index"] = f"{trace_socket}\n{trace_socket_sha256}\n".encode("ascii")
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
         for name, data in contents.items():

@@ -106,11 +106,12 @@ def classify_local(report, drained):
 
 
 def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=None, local_sbc_vcpus=2,
-            forwarding="userspace", warmup=False, capture_sink=False):
+            forwarding="userspace", warmup=False, capture_sink=False, trace_socket=None, trace_socket_sha256=None):
     job = job or secrets.token_hex(6)
     ssh, payload = command("generator", job, local_runtime, (calls, window), host, forwarding, caps=caps,
                            budget=budget, qualify=True, local_bridge=local_runtime is not None,
-                           local_sbc_vcpus=local_sbc_vcpus, warmup=warmup, capture_sink=capture_sink)
+                           local_sbc_vcpus=local_sbc_vcpus, warmup=warmup, capture_sink=capture_sink,
+                           trace_socket=trace_socket, trace_socket_sha256=trace_socket_sha256)
     plan = hold_plan(calls, caps, window, budget)
     timeout = plan.runtime_s + 45 + (WARMUP_RESERVE_SECONDS if warmup else 0)
     stdout, stderr = path/"qualify-stdout.log", path/"qualify-stderr.log"
@@ -148,6 +149,19 @@ def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=Non
             if (not isinstance(warmup_proof, dict) or warmup_proof.get("chamadas") != 1
                     or warmup_proof.get("sessoes_ng_finais") != 0 or not warmup_proof.get("sha256")):
                 return INVALID, job
+        trace_proof = None
+        if trace_socket:
+            prefix = "SOCKET TRACE PROOF "
+            markers = [line.removeprefix(prefix) for line in lines if line.startswith(prefix)]
+            if len(markers) != 1:
+                return INVALID, job
+            trace_proof = json.loads(markers[0])
+            if (not isinstance(trace_proof, dict)
+                    or trace_proof.get("instrumentacao") != "strace_socket_bind_epoll_ctl"
+                    or trace_proof.get("strace_sha256") != trace_socket_sha256
+                    or not isinstance(trace_proof.get("sha256"), dict)
+                    or not trace_proof["sha256"].get("syscalls.log")):
+                return INVALID, job
         drained = "NG DRAINED" in lines
         sink_proof = report.get("capture_sink")
         if capture_sink and (not report["capture_complete"] or not isinstance(sink_proof, dict)
@@ -160,11 +174,13 @@ def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=Non
             if forwarding == "kernel" and kernel_issues(report):
                 status = INVALID
         atomic_json(path/"diagnostico.json", {
-            "escopo": f"bridge_{forwarding}_local", "host": host, "job": job, "status": status,
+            "escopo": "bridge_userspace_local_strace" if trace_socket else f"bridge_{forwarding}_local",
+            "host": host, "job": job, "status": status,
             "sessoes_ng_finais": 0 if drained else None, "sha256_runtime_index": sha256(local_runtime).hexdigest(),
             "cpus_sbc": list(range(local_sbc_vcpus)), "cpus_gerador_captura": [1] if host == "lightsail" else [2, 3],
             "relatorio": report,
             **({"aquecimento": warmup_proof} if warmup else {}),
+            **({"trace_socket": trace_proof} if trace_socket else {}),
         })
         return status, job
     if not report["rtp"] or not report["rtp"]["valid"] or report["uac_status"] or report["uas_status"]:
@@ -318,6 +334,9 @@ def main():
                         help="uma chamada PCMA validada antes da coorte local Userspace na Lightsail")
     parser.add_argument("--captura-sink", action="store_true",
                         help="gravador FIFO integral no diagnóstico local Kernel da Lightsail")
+    parser.add_argument("--trace-socket", metavar="STRACE_REMOTO",
+                        help="grave syscalls do novo RTPengine no diagnóstico local PCMA Userspace da Lightsail")
+    parser.add_argument("--trace-socket-sha256", metavar="SHA256", help="SHA-256 verificado do strace remoto")
     parser.add_argument("--janela-local", type=int, choices=WINDOWS, help="janela do patamar local, em segundos")
     parser.add_argument("--sbc-vcpus", type=int, choices=(1, 2), help="CPUs do SBC no diagnóstico local")
     parser.add_argument("--caps", type=int, default=10)
@@ -332,6 +351,10 @@ def main():
         parser.error("--aquecimento exige --diagnostico-local --sbc lightsail --forwarding userspace")
     if args.captura_sink and (not args.diagnostico_local or (args.sbc, args.forwarding) != ("lightsail", "kernel")):
         parser.error("--captura-sink exige --diagnostico-local --sbc lightsail --forwarding kernel")
+    if (args.trace_socket is None) != (args.trace_socket_sha256 is None):
+        parser.error("--trace-socket e --trace-socket-sha256 devem ser usados juntos")
+    if args.trace_socket is not None and not args.diagnostico_local:
+        parser.error("--trace-socket exige --diagnostico-local")
     if args.diagnostico_local:
         if args.teto is not None or (args.forwarding != "userspace" and
                                     (args.sbc, args.forwarding) != ("lightsail", "kernel")):
@@ -354,13 +377,16 @@ def main():
                 result["aquecimento_solicitado"] = True
             if args.captura_sink:
                 result["captura_solicitada"] = "fifo_writeback"
+            if args.trace_socket is not None:
+                result["trace_socket_solicitado"] = True
             checkpoint = path/"checkpoint.json"
             atomic_json(checkpoint, result)
             try:
                 status, _ = qualify(path, args.sbc, args.chamadas, args.caps, window, budget,
                                     local_runtime=runtime_index(args.sbc_runtime), job=job,
                                     local_sbc_vcpus=sbc_vcpus, forwarding=args.forwarding, warmup=args.aquecimento,
-                                    capture_sink=args.captura_sink)
+                                    capture_sink=args.captura_sink, trace_socket=args.trace_socket,
+                                    trace_socket_sha256=args.trace_socket_sha256)
             except ResourceLimit as error:
                 status = RESOURCE
                 result["motivo"] = str(error)
