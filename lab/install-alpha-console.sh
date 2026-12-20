@@ -16,6 +16,10 @@ cluster=postgresql@17-main.service
 api=luminor-sbc-api.service
 agent=luminor-sbc-agent.service
 target=luminor-sbc-alpha.target
+deploy=luminor-sbc-deploy.service
+recover=luminor-sbc-deploy-recover@.service
+deploy_role=luminor_alpha_deploy
+deploy_dsn=/etc/luminor/sbc/deploy-postgres-dsn
 socket=/var/run/postgresql
 db=luminor_alpha
 role=luminor_alpha_api
@@ -29,6 +33,31 @@ for path in bin/goose bin/luminor-admin-bootstrap bin/luminor-management-api bin
 done
 test -d "$source/migrations"
 test -z "$(find "$source" ! -type d ! -type f -print -quit)"
+deploy_available=0
+if [[ -f $source/bin/luminor-config-deploy ]]; then
+    deploy_units=0
+    for unit in "$deploy" "$recover"; do
+        if [[ -f $source/units/$unit || -f /usr/lib/systemd/system/$unit ||
+              -f /etc/systemd/system/$unit ]]; then
+            deploy_units=$((deploy_units + 1))
+        fi
+    done
+    if ((deploy_units == 2)); then
+        deploy_available=1
+    elif ((deploy_units == 1)); then
+        echo 'Instale as duas unidades de deploy e recuperação para completar a configuração do Alpha.' >&2
+        exit 69
+    else
+        echo 'Bundle antigo sem unidades de deploy. A publicação requer o pacote de configuração atualizado.' >&2
+    fi
+fi
+if ((!deploy_available)) && [[ -e /etc/systemd/system/$deploy.d/alpha.conf ||
+    -L /etc/systemd/system/$deploy.d/alpha.conf ||
+    -e /etc/systemd/system/$recover.d/alpha.conf ||
+    -L /etc/systemd/system/$recover.d/alpha.conf ]]; then
+    echo 'O Alpha instalado usa deploy. O bundle selecionado precisa manter binário e unidades de deploy.' >&2
+    exit 69
+fi
 
 launcher=/usr/lib/luminor/sbc/opensips-runtime.sh
 engine_dir=/usr/lib/luminor/sbc/opensips
@@ -211,6 +240,91 @@ fi
 runuser -u "$role" -- psql -XAt -h "$socket" -p 5432 -d "$db" \
     -c 'SELECT count(*) >= 1 FROM luminor.users' | grep -qx t
 
+# The deploy service runs as root because applying a revision can restart signaling.
+# Map only that local OS identity to a dedicated, restricted database role.
+if ((deploy_available)); then
+    deploy_managed=1
+    deploy_connection="host=$socket port=5432 dbname=$db user=$deploy_role sslmode=disable"
+    if [[ -e $deploy_dsn || -L $deploy_dsn ]]; then
+        [[ -f $deploy_dsn && ! -L $deploy_dsn &&
+           $(stat -c '%u:%g:%a' -- "$deploy_dsn") == 0:0:600 ]]
+        if ! printf '%s\n' "$deploy_connection" | cmp -s - "$deploy_dsn"; then
+            deploy_managed=0
+            echo 'Credencial de deploy personalizada preservada; valide sua conectividade e permissões antes da publicação.' >&2
+        fi
+    fi
+    if ((deploy_managed)); then
+        (
+        psql -q <<'SQL'
+SELECT 'CREATE ROLE luminor_alpha_deploy LOGIN'
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'luminor_alpha_deploy') \gexec
+SQL
+        [[ $(psql -At -c "SELECT NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls) AND rolcanlogin AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member = r.oid OR roleid = r.oid) FROM pg_roles r WHERE rolname = 'luminor_alpha_deploy'") == t ]]
+        psql -q -c 'GRANT CONNECT ON DATABASE luminor_alpha TO luminor_alpha_deploy'
+        psql -q --dbname="$db" <<'SQL'
+GRANT USAGE ON SCHEMA luminor TO luminor_alpha_deploy;
+GRANT SELECT ON luminor.configuration_revisions, luminor.configuration_validations, luminor.configuration_deployments TO luminor_alpha_deploy;
+GRANT UPDATE (status, finished_at) ON luminor.configuration_deployments TO luminor_alpha_deploy;
+GRANT INSERT (actor_id, event_type, configuration_revision_id) ON luminor.audit_events TO luminor_alpha_deploy;
+SQL
+        hba=$(psql -At -c 'show hba_file')
+        ident=$(psql -At -c 'show ident_file')
+        for path in "$hba" "$ident"; do
+            [[ -f $path && ! -L $path && $(realpath "$path") == "$path" ]]
+        done
+        [[ $hba == /etc/postgresql/17/main/pg_hba.conf &&
+           $ident == /etc/postgresql/17/main/pg_ident.conf ]]
+        hba_rule='local luminor_alpha luminor_alpha_deploy peer map=luminor_alpha_deploy'
+        ident_rule='luminor_alpha_deploy root luminor_alpha_deploy'
+        mapping_count=$(psql -At -c "SELECT count(*) FROM pg_ident_file_mappings WHERE map_name = 'luminor_alpha_deploy'")
+        [[ $(psql -At -c "SELECT count(*) = 0 FROM pg_ident_file_mappings WHERE map_name = 'luminor_alpha_deploy' AND (sys_name <> 'root' OR pg_username <> 'luminor_alpha_deploy')") == t && $mapping_count -le 1 ]]
+        backup_dir=$(mktemp -d "$config/.deploy-pg.XXXXXXXX")
+        cp -p -- "$hba" "$ident" "$backup_dir/"
+        restore_auth() {
+            local status=$?
+            if ((status != 0)); then
+                if ! { cp -p -- "$backup_dir/pg_hba.conf" "$hba" &&
+                    cp -p -- "$backup_dir/pg_ident.conf" "$ident" &&
+                    systemctl reload "$cluster"; }; then
+                    echo "Falha ao restaurar autenticação PostgreSQL; backup preservado em $backup_dir." >&2
+                    exit 69
+                fi
+            fi
+            rm -f -- "$backup_dir/pg_hba.conf" "$backup_dir/pg_ident.conf"
+            rmdir -- "$backup_dir"
+            exit "$status"
+        }
+        trap restore_auth EXIT
+        if ((mapping_count == 0)); then
+            pending=$(mktemp "$(dirname "$ident")/.luminor-ident.XXXXXXXX")
+            { cat -- "$ident"; printf '\n%s\n' "$ident_rule"; } >"$pending"
+            chmod --reference="$ident" "$pending"
+            chown --reference="$ident" "$pending"
+            mv -Tf -- "$pending" "$ident"
+        fi
+        if [[ $(head -n 1 -- "$hba") != "$hba_rule" ]]; then
+            pending=$(mktemp "$(dirname "$hba")/.luminor-hba.XXXXXXXX")
+            { printf '%s\n' "$hba_rule"; awk -v rule="$hba_rule" '$0 != rule' "$hba"; } >"$pending"
+            chmod --reference="$hba" "$pending"
+            chown --reference="$hba" "$pending"
+            mv -Tf -- "$pending" "$hba"
+        fi
+        [[ $(psql -At -c 'SELECT count(*) = 0 FROM pg_hba_file_rules WHERE error IS NOT NULL') == t ]]
+        [[ $(psql -At -c 'SELECT count(*) = 0 FROM pg_ident_file_mappings WHERE error IS NOT NULL') == t ]]
+        [[ $(psql -At -c "SELECT count(*) = 1 AND bool_and(sys_name = 'root' AND pg_username = 'luminor_alpha_deploy') FROM pg_ident_file_mappings WHERE map_name = 'luminor_alpha_deploy'") == t ]]
+        systemctl reload "$cluster"
+        for attempt in {1..20}; do
+            if /usr/bin/psql -XAt -w -h "$socket" -p 5432 -U "$deploy_role" -d "$db" \
+                -c 'SELECT current_user' 2>/dev/null | grep -Fxq "$deploy_role"; then break; fi
+            sleep .1
+        done
+        /usr/bin/psql -XAt -w -h "$socket" -p 5432 -U "$deploy_role" -d "$db" \
+            -c 'SELECT current_user' | grep -Fxq "$deploy_role"
+        create_if_absent "$deploy_dsn" printf '%s\n' "$deploy_connection"
+        )
+    fi
+fi
+
 cat >/etc/systemd/system/"$target" <<'UNIT'
 [Unit]
 Description=Luminor SBC console Alpha de laboratório
@@ -225,6 +339,27 @@ for unit in "$api" "$agent"; do
     install -m 0644 "$source/units/$unit" "/etc/systemd/system/$unit"
     install -d -m 0755 "/etc/systemd/system/$unit.d"
 done
+if ((deploy_available)); then
+    # Older unit definitions require this file even without custom settings.
+    if [[ ! -e /etc/luminor/sbc/agent.env && ! -L /etc/luminor/sbc/agent.env ]]; then
+        create_if_absent /etc/luminor/sbc/agent.env printf '%s' ''
+    fi
+    for unit in "$deploy" "$recover"; do
+        # Keep locally supplied base units, but allow new Alpha bundles to
+        # provide the units on systems without a configuration package.
+        if [[ ! -f /etc/systemd/system/$unit && ! -f /usr/lib/systemd/system/$unit ]]; then
+            install -m 0644 "$source/units/$unit" "/etc/systemd/system/$unit"
+        fi
+        install -d -m 0755 "/etc/systemd/system/$unit.d"
+        {
+            printf '[Service]\nExecStart=\n'
+            printf 'ExecStart=/opt/luminor/sbc/alpha/current/bin/luminor-config-deploy'
+            if [[ $unit == "$recover" ]]; then printf ' recover %%i'; fi
+            printf '\n'
+        } >"/etc/systemd/system/$unit.d/alpha.conf"
+        chmod 0644 "/etc/systemd/system/$unit.d/alpha.conf"
+    done
+fi
 install -d -m 0755 "/etc/systemd/system/$cluster.d"
 
 cat >/etc/systemd/system/"$cluster.d"/luminor-alpha.conf <<'UNIT'
@@ -269,6 +404,7 @@ chmod 0644 "/etc/systemd/system/$target" "/etc/systemd/system/$api.d/alpha.conf"
 select_release "releases/$release"
 systemctl daemon-reload
 systemd-analyze verify "$agent" "$api" "$target"
+if ((deploy_available)); then systemd-analyze verify "$deploy" luminor-sbc-deploy-recover@1.service; fi
 systemctl stop "$agent"
 systemctl enable "$target"
 systemctl start "$api" "$target"

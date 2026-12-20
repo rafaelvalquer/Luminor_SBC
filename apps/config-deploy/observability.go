@@ -39,12 +39,20 @@ type observabilityPolicy struct {
 	cdrSubscription     string
 	routingSubscription string
 	rtcpWindowJournal   string
+	rtcpDeferredReoffer bool
 	ladder              bool
 	framedCDR           bool
 }
 
 func observabilityRequirements(profile []byte, artifact string) (observabilityPolicy, error) {
 	w2Journal := os.Getenv("LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL")
+	deferred := os.Getenv("LUMINOR_RTCP_W2_DEFERRED")
+	if deferred != "" && deferred != "0" && deferred != "1" {
+		return observabilityPolicy{}, errors.New("invalid RTCP W2 deferred selection")
+	}
+	if deferred == "1" && w2Journal == "" {
+		return observabilityPolicy{}, errors.New("RTCP W2 deferred reoffers require a journal")
+	}
 	var fields struct {
 		Observability json.RawMessage `json:"observability"`
 	}
@@ -96,6 +104,7 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 			return observabilityPolicy{}, errors.New("RTCP W2 journal does not match the observability profile")
 		}
 		policy.rtcpWindowJournal = w2Journal
+		policy.rtcpDeferredReoffer = deferred == "1"
 	}
 	if policy.cdrSubscription == "" || (declared.Level == "standard" && policy.routingSubscription == "") {
 		return observabilityPolicy{}, errors.New("compiled observability subscriptions are missing or invalid")
@@ -291,6 +300,20 @@ func (policy observabilityPolicy) runtimeReady(config []byte) error {
 		if subscriptionPath(subscription, "E_LUMINOR_RTCP_WINDOW") != policy.rtcpWindowJournal ||
 			!strings.Contains("\n"+string(config)+"\n", "\n"+enableW2+"\n") {
 			return errors.New("active OpenSIPS runtime lacks required RTCP W2 emission")
+		}
+	}
+	if policy.rtcpDeferredReoffer {
+		transactions, deferred := 0, 0
+		for _, line := range strings.Split(string(config), "\n") {
+			switch line {
+			case `modparam("rtp_relay", "codec_transactions", 1)`:
+				transactions++
+			case `modparam("rtp_relay", "codec_deferred_reoffers", 1)`:
+				deferred++
+			}
+		}
+		if transactions != 1 || deferred != 1 {
+			return errors.New("active OpenSIPS runtime lacks the required deferred codec configuration")
 		}
 	}
 	if policy.ladder && !ladderEmitting(string(config)) {

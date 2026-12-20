@@ -223,7 +223,7 @@ if ((w2_deferred_pair)); then
 fi
 install -Dm0644 "$root/installer/rtpengine_rc2.py" "$stage/usr/lib/luminor/sbc/rtpengine_rc2.py"
 install -Dm0644 "$root/infrastructure/nftables/render-firewall.py" "$stage/usr/lib/luminor/sbc/render-firewall.py"
-for component in media signaling; do
+for component in media signaling deploy deploy-recover@; do
     unit=luminor-sbc-$component.service
     install -Dm0644 "$root/infrastructure/systemd/$unit" "$stage/usr/lib/systemd/system/$unit"
 done
@@ -258,6 +258,7 @@ Description: Luminor SBC engine configuration and service units
 CONTROL
 if ((w2_deferred_pair)); then
     sed -i '/^Description:/i X-Luminor-RTCP-W2-Deferred: sip-ng-receipts-v1' "$stage/DEBIAN/control"
+    sed -i '/^Description:/i X-Luminor-RTCP-W2-Activation: paired-codec-defer-v1' "$stage/DEBIAN/control"
 fi
 
 package="luminor-sbc-config_${version}_all.deb"

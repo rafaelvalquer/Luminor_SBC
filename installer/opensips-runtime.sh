@@ -30,6 +30,17 @@ fi
 w2_journal=${LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL:-}
 w2_storage=
 deferred_pair_release=0
+w2_deferred=${LUMINOR_RTCP_W2_DEFERRED:-0}
+case "$w2_deferred" in
+    0) ;;
+    1)
+        if [[ ! $w2_journal || $deferred_pair_release != 1 ]]; then
+            echo 'RTCP W2 deferred reoffers require the paired launcher and a W2 journal' >&2
+            exit 69
+        fi
+        ;;
+    *) echo 'LUMINOR_RTCP_W2_DEFERRED must be 0 or 1' >&2; exit 69 ;;
+esac
 if [[ $w2_journal ]]; then
     if [[ ! $w2_journal =~ ^(/[A-Za-z0-9_.-]+)+/rtcp-window/events\.log$ ||
           $w2_journal =~ /\.\.?/ || ( $mode != --check && $mode != --check-w2-artifact && $mode != --activate ) ]]; then
@@ -49,7 +60,7 @@ render_w2() {
         cat -- "$config"
         return
     fi
-    LC_ALL=C awk -v enabled="$enabled" -v journal="$w2_journal" -v storage="$w2_storage" '
+    LC_ALL=C awk -v enabled="$enabled" -v journal="$w2_journal" -v storage="$w2_storage" -v combined="$w2_deferred" '
         BEGIN {
             observations = "modparam(\"rtp_relay\", \"media_observations\", 1)"
             media = "    subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\", \"flatstore:" storage "/routing/events.log\");"
@@ -57,12 +68,19 @@ render_w2() {
         /^[[:space:]]*(include_file|import_file)([^[:alnum:]_]|$)/ { conflict=1 }
         /"codec_deferred_reoffers"/ &&
             $0 != "modparam(\"rtp_relay\", \"codec_deferred_reoffers\", 0)" { deferred=1 }
+        combined && /(^|[^[:alnum:]_])(codec_transactions|codec_deferred_reoffers|codec_recovery_reoffers|codec_reliable_reoffers)([^[:alnum:]_]|$)/ { codec_conflict=1 }
         /"media_rtcp_windows"|"E_LUMINOR_RTCP_WINDOW"/ { conflict=1 }
         $0 == "# luminor-requires: rc2-media-draft-v1" { rc2=1 }
         { print }
         $0 == observations {
             parameters++
-            if (enabled) print "modparam(\"rtp_relay\", \"media_rtcp_windows\", 2)"
+            if (enabled) {
+                print "modparam(\"rtp_relay\", \"media_rtcp_windows\", 2)"
+                if (combined) {
+                    print "modparam(\"rtp_relay\", \"codec_transactions\", 1)"
+                    print "modparam(\"rtp_relay\", \"codec_deferred_reoffers\", 1)"
+                }
+            }
         }
         $0 == media {
             subscriptions++
@@ -71,6 +89,10 @@ render_w2() {
         END {
             if (rc2) {
                 print "RTCP W2 does not support RC.2 media drafts" > "/dev/stderr"
+                exit 69
+            }
+            if (codec_conflict) {
+                print "RTCP W2 deferred reoffers require launcher-owned codec parameters" > "/dev/stderr"
                 exit 69
             }
             if (deferred) {

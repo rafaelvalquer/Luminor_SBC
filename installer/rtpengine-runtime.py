@@ -57,12 +57,52 @@ def unavailable(binary, table, chain, config):
     return None
 
 
+def validate_media_policy(section):
+    for key in ("nftables-start", "nftables-stop", "nftables-status"):
+        if section.getboolean(key, fallback=False):
+            raise ValueError(f"{key} cannot be set on the media service")
+    if section.get("iptables-chain", "").strip():
+        raise ValueError("iptables-chain cannot be set on the media service")
+    if section.getboolean("no-fallback", fallback=False):
+        raise ValueError("select KERNEL with LUMINOR_MEDIA_MODE instead of setting no-fallback")
+    codec_quota = section.get("max-codec-transcoding-sessions")
+    if codec_quota is not None and (
+        not re.fullmatch(r"-1|[0-9]{1,10}", codec_quota) or int(codec_quota) > 2147483647
+    ):
+        raise ValueError("max-codec-transcoding-sessions must be -1 or a nonnegative signed 32-bit integer")
+    return codec_quota
+
+
+def validate_deferred_media(section):
+    if section.get("listen-ng") != "127.0.0.1:2223" or any(
+        section.get(key, "").strip()
+        for key in ("listen-udp", "listen-tcp", "listen-http", "listen-https", "listen-cli",
+                    "listen-ng-tcp", "redis", "redis-write", "redis-subscribe")
+    ):
+        raise ValueError("RTCP W2 deferred reoffers require exclusive local NG media control")
+    limits = section.get("codec-direction-limits", "").split(",")
+    if len(limits) != 4:
+        raise ValueError("RTCP W2 deferred reoffers require four explicit codec-direction-limits")
+    for value in limits:
+        if value == "-1":
+            continue
+        digits = value.lstrip("0") or "0"
+        if not re.fullmatch(r"[0-9]+", value) or len(digits) > 20 or int(digits) > (1 << 64) - 1:
+            raise ValueError("RTCP W2 deferred reoffers require four explicit codec-direction-limits")
+
+
 def command(config, mode, instance=None):
+    deferred = os.environ.get("LUMINOR_RTCP_W2_DEFERRED", "0")
+    capture_id = os.environ.get("LUMINOR_RTCP_CAPTURE_ID")
+    if deferred not in {"0", "1"}:
+        raise ValueError("LUMINOR_RTCP_W2_DEFERRED must be 0 or 1")
+    if deferred == "1" and (not DEFERRED_PAIR_RELEASE or not capture_id or instance is not None):
+        raise ValueError("RTCP W2 deferred reoffers require the paired RTPengine and W2 capture")
     if DEFERRED_PAIR_RELEASE:
         helper = Path(__file__).with_name("verify-w2-deferred-runtime.sh")
         if subprocess.run(["/bin/bash", helper]).returncode:
             raise ValueError("the installed RTCP W2 deferred engine pair did not verify")
-    settings = ConfigParser(interpolation=None, strict=instance is not None)
+    settings = ConfigParser(interpolation=None, strict=instance is not None or deferred == "1")
     with config.open(encoding="utf-8") as stream:
         settings.read_file(stream)
     options = []
@@ -72,16 +112,11 @@ def command(config, mode, instance=None):
         options = media_options(settings, instance)
         daemon_config = "none"
     section = settings["rtpengine"]
-    for key in ("nftables-start", "nftables-stop", "nftables-status"):
-        if section.getboolean(key, fallback=False):
-            raise ValueError(f"{key} cannot be set on the media service")
-    if section.get("iptables-chain", "").strip():
-        raise ValueError("iptables-chain cannot be set on the media service")
-    if section.getboolean("no-fallback", fallback=False):
-        raise ValueError("select KERNEL with LUMINOR_MEDIA_MODE instead of setting no-fallback")
+    codec_quota = validate_media_policy(section)
+    if deferred == "1":
+        validate_deferred_media(section)
     binary = media_binary()
     launch = [binary, f"--config-file={daemon_config}", "--foreground", "--log-stderr", "--nftables-chain=", *options]
-    capture_id = os.environ.get("LUMINOR_RTCP_CAPTURE_ID")
     if capture_id is not None:
         if instance is not None:
             raise ValueError("RTCP W2 capture requires a dedicated ingress for each RC.2 instance")
@@ -93,10 +128,7 @@ def command(config, mode, instance=None):
             raise ValueError("RTCP W2 capture owns all Homer options in the media service")
         launch.extend((f"--homer-unix={RTCP_INGRESS}", f"--homer-id={capture_id}",
                        "--homer-enable-rtcp-monologues"))
-    codec_quota = section.get("max-codec-transcoding-sessions")
     if codec_quota is not None:
-        if not re.fullmatch(r"-1|[0-9]{1,10}", codec_quota) or int(codec_quota) > 2147483647:
-            raise ValueError("max-codec-transcoding-sessions must be -1 or a nonnegative signed 32-bit integer")
         launch.append(f"--max-codec-transcoding-sessions={codec_quota}")
     if mode == "USERSPACE":
         return launch + ["--table=-1"], "userspace requested"

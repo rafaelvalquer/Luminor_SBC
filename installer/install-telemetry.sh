@@ -2,7 +2,7 @@
 # Provision the local CDR writer and optional SIP Ladder for the unified installer.
 set -euo pipefail
 umask 077
-[[ $EUID == 0 && ( $# == 3 || $# == 5 || $# == 6 ) ]]
+((EUID == 0 && ($# == 3 || ($# >= 5 && $# <= 7))))
 node=$1
 listeners=$2
 ladder=$3
@@ -14,17 +14,23 @@ metrics_socket=/run/luminor-cdr-metrics/metrics.sock
 compiler_env=$config/observability-compiler.env
 w2_env=$config/rtcp-w2.env
 w2_capture_id=${6-}
+w2_deferred=0
 w2_journal=''
 die() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
+if (($# == 7)); then
+    [[ $7 == --rtcp-w2-deferred ]] || die 'invalid RTCP W2 deferred selection'
+    w2_deferred=1
+fi
 
 emit_compiler_env() {
     printf 'LUMINOR_OBSERVABILITY_NODE=%s\nLUMINOR_OBSERVABILITY_GENERATION=%s\n' "$node" "$seed"
     printf 'LUMINOR_OBSERVABILITY_CDR_SOCKET=%s\nLUMINOR_OBSERVABILITY_CDR_JOURNAL=%s\n' "$evi_socket" "$cdr_journal"
     printf 'LUMINOR_OBSERVABILITY_ROUTING_JOURNAL=%s\n' "$routing_journal"
     if [[ $w2_journal ]]; then printf 'LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=%s\n' "$w2_journal"; fi
+    if ((w2_deferred)); then printf '%s\n' 'LUMINOR_RTCP_W2_DEFERRED=1'; fi
 }
 
-if (($# == 6)); then
+if (($# >= 6)); then
     [[ $w2_capture_id =~ ^[1-9][0-9]{0,9}$ ]] && (( w2_capture_id <= 2147483647 )) ||
         die 'RTCP W2 requires a positive signed 32-bit capture ID'
 elif [[ -e $w2_env || -L $w2_env ]]; then
@@ -98,6 +104,7 @@ if [[ $w2_journal ]]; then
     emit_w2_env() {
         printf 'LUMINOR_CDR_NODE=%s\nLUMINOR_RTCP_CAPTURE_ID=%s\n' "$node" "$w2_capture_id"
         printf 'LUMINOR_RTCP_PUBLISHER_UID=%s\nLUMINOR_RTCP_PUBLISHER_GID=%s\n' "$media_uid" "$w2_gid"
+        if ((w2_deferred)); then printf '%s\n' 'LUMINOR_RTCP_W2_DEFERRED=1'; fi
     }
     if [[ -e $w2_env || -L $w2_env ]]; then
         [[ -f $w2_env && ! -L $w2_env && $(stat -c '%u:%g:%a:%h' -- "$w2_env") == 0:0:600:1 ]] &&
@@ -185,6 +192,7 @@ if ((durable)); then
         if [[ $w2_journal ]]; then
             printf 'Environment=LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=%s\nReadWritePaths=-%s/rtcp-window\n' "$w2_journal" "$storage"
         fi
+        if ((w2_deferred)); then printf '%s\n' 'Environment=LUMINOR_RTCP_W2_DEFERRED=1'; fi
         cat <<'UNIT'
 ExecStartPre=
 ExecStart=
@@ -278,6 +286,9 @@ if ((durable)); then
         install -d -m 0755 /etc/systemd/system/luminor-sbc-deploy.service.d
         printf '[Service]\nEnvironment=LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=%s\n' "$w2_journal" \
             >/etc/systemd/system/luminor-sbc-deploy.service.d/rtcp-w2.conf
+        if ((w2_deferred)); then
+            printf '%s\n' 'Environment=LUMINOR_RTCP_W2_DEFERRED=1' >>/etc/systemd/system/luminor-sbc-deploy.service.d/rtcp-w2.conf
+        fi
         chmod 0644 /etc/systemd/system/luminor-sbc-deploy.service.d/rtcp-w2.conf
     fi
 fi

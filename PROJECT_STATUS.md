@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Ativação W2 com re-INVITE adiado e deploy sob systemd
+
+O perfil selecionado por `--rtcp-w2-deferred` instalou em Debian 13 limpo e offline, com 1 GiB, duas CPUs e somente loopback. O bundle final com o spool de `a36b8f6` aprovou a validação do Node Agent, 12 chamadas PCMA/PCMU nos dois sentidos, 96 recibos W2, 12 identidades comerciais com 192 observações RTCP persistidas, zero pendências e zero descartes da captura. A publicação de duas revisões pela unidade systemd passou. Na ausência do mount, uma nova publicação falhou, o rollback autorizado foi aplicado e a remontagem restabeleceu as diretivas W2 e de codec. Console HTTP 200. O instalador também passou oito negativos de mídia antes do APT, controles de compatibilidade, cinco recusas do launcher, revisão independente, Go vet, Race Detector e regressões anteriores. A homologação na Lightsail e a campanha de capacidade seguem pendentes. [Comandos, artefatos e logs](docs/installation/config-deb.md#ativação-explícita-dos-recibos-w2-de-re-invite)
+
 ## Admissão W2 com reciclagem da identidade NG
 
 Na bancada Debian descartável com systemd, as 12 chamadas nos dois codecs e sentidos produziram 96 recibos W2 e 12 CDRs comerciais. Todas reutilizaram o mesmo digest NG. A consulta anterior excedeu o limite de 32 recibos históricos e reteve 260 eventos em uma rodada e 352 na outra. A admissão passou a selecionar a geração e o instante de criação da sessão, mantendo a expansão completa da tentativa, os limites e o veto a conflitos. Após atualizar apenas o spool nos dois contêineres, as 24 identidades comerciais tiveram relatórios RTCP no PostgreSQL, somando 380 observações, e as duas filas ficaram vazias, sem expiração. A ativação do perfil combinado ainda requer validar a publicação e o rollback pelo executor administrativo. [Diagnóstico, recuperação e evidências](docs/development/call-health-intelligence.md#admissão-w2-com-reciclagem-do-digest-ng)

@@ -54,7 +54,37 @@ Os launchers do pacote de configuração candidato conferem o estado e a versão
 
 No contêiner Debian descartável, os processos iniciados vieram dos pacotes Luminor. O OpenSIPS escutou em `192.168.56.20:5060` no loopback privado e o RTPengine respondeu `pong` ao ping NG. Ambos recusaram oito controles que cobrem manifesto ausente, em link ou com linha adicional, alteração de cada executável, link no diretório de módulos, versão divergente e estado `reinstreq` no dpkg. Também passaram os controles de hold, restauração do par e quatro testes unitários de encaminhamento. O OpenSIPS recusou `loadmodule` absoluto, `mpath` e `include_file`.
 
-O pacote de configuração usado nesse ensaio tem SHA-256 `948740e96e476f8afda0922e3024d5f09ff2b192b41fe446d7f91d2cd9594564`. Os resultados ficam em `.worktrees/p7-w2-deferred/w2-debian-installed-pair-v5`. Este ensaio verifica os launchers com os binários instalados em contêiner, e o instalador unificado continua bloqueando a instalação do candidato. A ativação explícita, os guards do journal no perfil combinado e o rollback sob systemd estão pendentes.
+O pacote de configuração usado nesse ensaio tem SHA-256 `948740e96e476f8afda0922e3024d5f09ff2b192b41fe446d7f91d2cd9594564`. Os resultados ficam em `.worktrees/p7-w2-deferred/w2-debian-installed-pair-v5`. Este ensaio verificou os launchers com os binários instalados em contêiner, antes da integração da seleção explícita no instalador.
+
+### Ativação explícita dos recibos W2 de re-INVITE
+
+O pacote de configuração compatível declara `X-Luminor-RTCP-W2-Activation: paired-codec-defer-v1`. Para a instalação limpa, acrescente `--rtcp-w2-deferred` ao comando do instalador unificado com captura W2 e montagem provisionada. Valide os três pacotes e o perfil primeiro com `--validate-input`. O pré-requisito inclui Python 3, NG em `127.0.0.1:2223` e os quatro limites explícitos de direção de codec na seção `[rtpengine]`. Os valores de bancada `codec-direction-limits = 2,2,1,1` correspondem a PCMA/G.729, PCMU/G.729, G.729/PCMA e G.729/PCMU, nessa ordem. Os limites de uma implantação dependem da sua política e da homologação de capacidade.
+
+O instalador mantém o SHA-256 do artefato SIP compilado. A seleção é propagada ao agente, à sinalização, à mídia e ao executor de revisão. Os launchers conferem o par instalado e o OpenSIPS acrescenta as duas diretivas de codec junto com W2. Se a montagem ou o journal estiver indisponível, a renderização omite os três parâmetros em conjunto. A publicação detecta a ausência das diretivas e o rollback pode restaurar a sinalização degradada. O valor da seleção e os hashes da configuração persistente foram preservados durante a perda e a retomada da montagem.
+
+Em Debian descartável, a primeira instalação selecionada passou no parser e iniciou os serviços, mas a primeira chamada retornou 503 porque a admissão por direção estava desativada. Após tornar os quatro limites obrigatórios e validar a política de mídia no preflight e na partida, a matriz de chamadas passou. A validação também confirmou o bloqueio de opções incompatíveis de mídia antes do APT. O ensaio de coleta detectou e corrigiu a [reciclagem histórica do digest NG](../development/call-health-intelligence.md#admissão-w2-com-reciclagem-do-digest-ng). Use o spool atualizado no bundle combinado.
+
+Na rodada final, o Debian 13 limpo iniciou systemd como PID 1, com 1 GiB, duas CPUs, sem rede externa e uma montagem privada para o journal. A verificação ocorreu com o spool corrigido de `a36b8f6`, o Alpha de bancada `4d09b71570165d6710b84caa2234456d39fb34f2` e o executor de publicação recompilado para o ensaio.
+
+```bash
+sudo bash lab/verify-installed-rtcp-w2-deferred.sh \
+  /var/lib/luminor-observability /caminho/perfil.json 271 /var/tmp/luminor-w2-prova
+```
+
+O verificador exige um guest descartável sem interfaces externas e usa um diretório de saída novo. A rodada gerou 12 chamadas em PCMA e PCMU, 96 registros W2, 12 identidades comerciais com 192 observações RTCP no PostgreSQL, zero pendências e zero descartes dos capturadores. O Node Agent aprovou o hash do artefato, e o console retornou HTTP 200.
+
+A provisão do executor administrativo passou em instalação limpa e reexecução. O Alpha anterior sem unidades de deploy pôde reutilizar as unidades do pacote de configuração. A conexão peer local e os controles de mapeamento adicional passaram em PostgreSQL 17. O rerun manteve os hashes de HBA, ident, DSN e da configuração ativa, e as 192 observações existentes. O DSN personalizado continua dependente de validação pelo administrador.
+
+Na instalação final, as publicações de duas revisões registraram operações 1 e 2 como aplicadas. Com a montagem de journal removida do caminho ativo, a operação 3 de publicação falhou e o arquivo anterior permaneceu intacto. A operação 4 de rollback foi aplicada em modo degradado, com SHA-256 ativo `23db0cb1c14380ace9a425e821a907efb2c4507d4274f5640a25b492266aed50`. Após a remontagem, as três diretivas de W2 e codec retornaram e o console manteve HTTP 200. O teste anterior também preservou os hashes de arquivos sombra no filesystem raiz.
+
+| Artefato final de bancada | SHA-256 |
+| --- | --- |
+| Manifesto do bundle de instalação | `9e85b12f10c808a7ace825ff547342623216e95bb5cb991efd2ee4a6ee969116` |
+| Pacote de configuração | `ea8cb7f2d15c33eda1d753b929cd764df29089752b833c58ebe01d9fd39d5601` |
+| Pacote CDR/captura | `e827ac3cb8830b6d466752496db17684ed9ef8601c23c3163c74136d4c293a1d` |
+| Executor Go de deploy | `2bff4d623cd5f27e1c01dce8807613fff1a7e5244d2b903b2236fef92e447e87` |
+
+Os registros finais ficam em `.worktrees/p7-w2-deferred/w2-deferred-activation-bundle-v6`, incluindo `installed-matrix/postgres-correlation.txt`, `rollback-degraded.json`, `rollback-degraded.log`, `install.log` e os controles de preflight. O Go vet e o Race Detector dos componentes de revisão e Node Agent, a regressão do launcher W2 anterior e os seis testes Python de encaminhamento também passaram. O perfil está validado funcionalmente no Debian descartável. A homologação do bundle em Lightsail, o reboot de VM e a capacidade de produção continuam abertos.
 
 ### Atualização apenas da configuração
 

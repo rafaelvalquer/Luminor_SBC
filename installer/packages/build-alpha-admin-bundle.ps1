@@ -24,7 +24,7 @@ foreach ($directory in $source, $release) {
 }
 
 $snapshot = Join-Path $work 'source.tar'
-Invoke-Checked git @('-C', $repo, 'archive', '-o', $snapshot, $commit, 'go.mod', 'go.sum', 'apps', 'internal', 'database/migrations', 'engines/opensips', 'installer/opensips-runtime.sh', 'infrastructure/systemd/luminor-sbc-agent.service', 'infrastructure/systemd/luminor-sbc-api.service')
+Invoke-Checked git @('-C', $repo, 'archive', '-o', $snapshot, $commit, 'go.mod', 'go.sum', 'apps', 'internal', 'database/migrations', 'engines/opensips', 'installer/opensips-runtime.sh', 'infrastructure/systemd/luminor-sbc-agent.service', 'infrastructure/systemd/luminor-sbc-api.service', 'infrastructure/systemd/luminor-sbc-deploy.service', 'infrastructure/systemd/luminor-sbc-deploy-recover@.service')
 Invoke-Checked tar.exe @('-xf', $snapshot, '-C', $source)
 
 Push-Location (Join-Path $source 'apps/web-console')
@@ -55,7 +55,7 @@ Copy-Item "$source/engines/opensips/*.py" "$release/opensips"
 Copy-Item "$source/installer/opensips-runtime.sh" "$release/opensips"
 Copy-Item "$source/engines/opensips/templates" "$release/opensips" -Recurse
 Copy-Item "$source/engines/opensips/templates/p1-trunks.example.json" "$release/fixtures"
-Copy-Item "$source/infrastructure/systemd/luminor-sbc-agent.service", "$source/infrastructure/systemd/luminor-sbc-api.service" "$release/units"
+Copy-Item "$source/infrastructure/systemd/luminor-sbc-agent.service", "$source/infrastructure/systemd/luminor-sbc-api.service", "$source/infrastructure/systemd/luminor-sbc-deploy.service", "$source/infrastructure/systemd/luminor-sbc-deploy-recover@.service" "$release/units"
 [IO.File]::WriteAllText("$release/COMMIT", "$commit`n")
 $entries = Get-ChildItem -LiteralPath $release -File -Recurse | Sort-Object FullName | ForEach-Object {
     $relative = [IO.Path]::GetRelativePath($release, $_.FullName).Replace('\', '/')

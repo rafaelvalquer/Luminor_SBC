@@ -121,6 +121,42 @@ func TestRTCPWindowDeploymentReadiness(t *testing.T) {
 	}
 }
 
+func TestDeferredRTCPWindowDeploymentReadiness(t *testing.T) {
+	const profile = `{"observability":{"level":"standard"}}`
+	const journal = "/var/lib/luminor-observability/rtcp-window/events.log"
+	const transactions = `modparam("rtp_relay", "codec_transactions", 1)`
+	const deferred = `modparam("rtp_relay", "codec_deferred_reoffers", 1)`
+	artifact := testCdrSubscription + "\n" + testRoutingSubscription
+	t.Setenv("LUMINOR_RTCP_W2_DEFERRED", "1")
+	t.Setenv("LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL", "")
+	if _, err := observabilityRequirements([]byte(profile), artifact); err == nil {
+		t.Fatal("deferred selection without W2 journal was accepted")
+	}
+	t.Setenv("LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL", journal)
+	policy, err := observabilityRequirements([]byte(profile), artifact)
+	if err != nil || !policy.rtcpDeferredReoffer {
+		t.Fatalf("expected deferred W2 policy, got %+v, error %v", policy, err)
+	}
+	base := artifact + "\n" + `modparam("rtp_relay", "media_rtcp_windows", 2)` +
+		"\n" + `    subscribe_event("E_LUMINOR_RTCP_WINDOW", "flatstore:` + journal + `");`
+	if err := policy.runtimeReady([]byte(base + "\n" + transactions + "\n" + deferred)); err != nil {
+		t.Fatal(err)
+	}
+	for _, incomplete := range []string{
+		base, base + "\n" + transactions, base + "\n" + deferred,
+		base + "\n" + transactions + "\n" + deferred + "\n" + deferred,
+		artifact + "\n" + transactions + "\n" + deferred,
+	} {
+		if err := policy.runtimeReady([]byte(incomplete)); err == nil {
+			t.Fatal("readiness accepted an incomplete or ambiguous deferred W2 runtime")
+		}
+	}
+	t.Setenv("LUMINOR_RTCP_W2_DEFERRED", "yes")
+	if _, err := observabilityRequirements([]byte(profile), artifact); err == nil {
+		t.Fatal("invalid deferred selection was accepted")
+	}
+}
+
 func TestJournalFileReady(t *testing.T) {
 	dir := t.TempDir()
 	active := filepath.Join(dir, "events.log")

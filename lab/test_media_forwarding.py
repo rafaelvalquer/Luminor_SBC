@@ -2,6 +2,7 @@
 
 import hashlib
 import importlib.util
+from configparser import ConfigParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -90,6 +91,25 @@ class MediaForwardingTest(unittest.TestCase):
                 with patch.object(runtime, "media_binary", return_value=runtime.RTPENGINE):
                     with self.assertRaisesRegex(ValueError, "packaged Luminor"):
                         runtime.command(config, "USERSPACE")
+
+    def test_deferred_w2_requires_explicit_direction_admission(self):
+        base = {"listen-ng": "127.0.0.1:2223"}
+        for valid in ("0,0,0,0", "2,2,1,1", "-1,0,18446744073709551615,1", "00000000000000000000001,2,1,1"):
+            runtime.validate_deferred_media({**base, "codec-direction-limits": valid})
+        for invalid in ("", "1,2,3", "1,2,-2,0", "1,2,3,18446744073709551616", "1,2,3, 4"):
+            with self.subTest(limits=invalid), self.assertRaisesRegex(ValueError, "four explicit"):
+                runtime.validate_deferred_media({**base, "codec-direction-limits": invalid})
+        for key in ("listen-ng", "listen-ng-tcp", "listen-cli", "redis"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "exclusive local NG"):
+                runtime.validate_deferred_media({**base, "codec-direction-limits": "0,0,0,0", key: "192.0.2.1:2223"})
+
+    def test_media_policy_rejects_incompatible_settings_before_launch(self):
+        for key, value in (("nftables-start", "yes"), ("iptables-chain", "INPUT"),
+                           ("no-fallback", "true"), ("max-codec-transcoding-sessions", "2147483648")):
+            settings = ConfigParser()
+            settings["rtpengine"] = {key: value}
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                runtime.validate_media_policy(settings["rtpengine"])
 
     def test_kernel_flag_requires_packet_evidence(self):
         stream = {"flags": ["RTP", "kernelized"], "stats": {"packets": 100}}

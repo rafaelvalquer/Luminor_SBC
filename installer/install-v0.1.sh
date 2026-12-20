@@ -8,17 +8,18 @@ die() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
 usage() {
     printf '%s\n' 'Usage: install-v0.1.sh --release-dir DIR --manifest-sha256 HEX' \
         '       --profile FILE --media FILE --private-ip IPv4 --node NAME' \
-        '       [--sip-ladder-trunk NAME] [--observability-storage MOUNT] [--rtcp-w2-capture-id ID] [--offline] [--validate-input]'
+        '       [--sip-ladder-trunk NAME] [--observability-storage MOUNT] [--rtcp-w2-capture-id ID] [--rtcp-w2-deferred] [--offline] [--validate-input]'
 }
 
 bundle='' digest='' profile='' media='' private_ip='' node='' observability_storage=''
-offline=0 validate_only=0 w2_capture_id='' w2_journal=''
+offline=0 validate_only=0 w2_deferred=0 w2_capture_id='' w2_journal=''
 trunks=()
 while (($#)); do
     case $1 in
         --help|-h) usage; exit 0 ;;
         --offline) offline=1; shift ;;
         --validate-input) validate_only=1; shift ;;
+        --rtcp-w2-deferred) w2_deferred=1; shift ;;
         --release-dir|--manifest-sha256|--profile|--media|--private-ip|--node|--sip-ladder-trunk|--observability-storage|--rtcp-w2-capture-id)
             (($# >= 2)) || die "missing value for $1"
             case $1 in
@@ -58,6 +59,7 @@ if [[ $w2_capture_id ]]; then
     [[ $observability_storage ]] || die 'RTCP W2 requires --observability-storage'
     w2_journal=$observability_storage/rtcp-window/events.log
 fi
+if ((w2_deferred)) && [[ ! $w2_capture_id ]]; then die 'RTCP W2 deferred selection requires --rtcp-w2-capture-id'; fi
 bundle=$(realpath -e -- "$bundle")
 installer=$(cd -- "$(dirname -- "$0")" && pwd -P)
 helper=$installer/../lab/install-alpha-console.sh
@@ -147,7 +149,9 @@ if ((deferred_pair)); then
            ${release_versions[$package]} == "$pair_version" ]] ||
             die "RTCP W2 deferred pair marker or version mismatch for $package"
     done
-    ((validate_only)) || die 'the RTCP W2 deferred pair requires a paired launcher for installation'
+    ((validate_only || w2_deferred)) || die 'installation of the candidate pair requires --rtcp-w2-deferred'
+elif ((w2_deferred)); then
+    die 'RTCP W2 deferred selection requires the candidate package pair'
 fi
 opensips_version=$(dpkg-deb -f "${packages[opensips]}" Version)
 [[ $opensips_version == "$(dpkg-deb -f "${packages[opensips-auth-modules]}" Version)" ]] || die 'OpenSIPS modules version mismatch'
@@ -173,6 +177,9 @@ if ((deferred_pair)); then
     sip_deb=${packages[luminor-sbc-opensips-modules]}
     rtp_deb=${packages[luminor-sbc-rtpengine]}
     config_deb=${packages[luminor-sbc-config]}
+    if ((w2_deferred)) && [[ $(dpkg-deb -f "$config_deb" X-Luminor-RTCP-W2-Activation) != paired-codec-defer-v1 ]]; then
+        die 'RTCP W2 deferred selection requires an activation-capable configuration package'
+    fi
     [[ $(dpkg-deb -f "$sip_deb" Architecture) == amd64 &&
        $(dpkg-deb -f "$rtp_deb" Architecture) == amd64 &&
        $(dpkg-deb -f "$config_deb" Architecture) == all &&
@@ -187,7 +194,7 @@ if ((deferred_pair)); then
     dpkg-deb -x "$config_deb" "$work/w2-config"
     config_runtime="$work/w2-config/usr/lib/luminor/sbc"
     pair_manifest="$config_runtime/rtcp-w2-deferred-pair-v1.manifest"
-    for artifact in "$pair_manifest" "$config_runtime/opensips-runtime.sh"; do
+    for artifact in "$pair_manifest" "$config_runtime/opensips-runtime.sh" "$config_runtime/rtpengine-runtime.py"; do
         [[ -f $artifact && $(realpath -e -- "$artifact") == "$artifact" ]] ||
             die 'invalid RTCP W2 deferred configuration artifact path'
     done
@@ -209,8 +216,9 @@ if ((deferred_pair)); then
             die 'invalid RTCP W2 deferred OpenSIPS artifact path'
     done
     artifact="$rtp_root/rtpengine/rtpengine"
-    [[ -x $sip_root/opensips/opensips && -x $artifact && -f $artifact &&
-       $(realpath -e -- "$artifact") == "$artifact" ]] ||
+    [[ -f $artifact && $(realpath -e -- "$artifact") == "$artifact" &&
+       $(stat -c %a -- "$sip_root/opensips/opensips") == 755 &&
+       $(stat -c %a -- "$artifact") == 755 ]] ||
         die 'invalid RTCP W2 deferred engine executable'
     (cd -- "$sip_root" && sha256sum -- "${sip_artifacts[@]}") >> "$work/w2-pair.expected"
     (cd -- "$rtp_root" && sha256sum -- rtpengine/rtpengine) >> "$work/w2-pair.expected"
@@ -240,7 +248,7 @@ if ((offline)); then
     apt_options+=(-o Acquire::Retries=0)
 fi
 if ! command -v python3 >/dev/null; then
-    ((!validate_only)) || die 'RTCP W2 input verification requires python3'
+    ((!validate_only && !w2_deferred)) || die 'RTCP W2 input verification requires python3 before APT'
     "${apt_runner[@]}" apt-get install "${apt_options[@]}" python3
 fi
 python3 - "$work/alpha.tar.gz" <<'PY'
@@ -290,10 +298,11 @@ fi
 
 if [[ $w2_journal ]]; then
     if ((!deferred_pair)); then dpkg-deb -x "${packages[luminor-sbc-config]}" "$work/w2-config"; fi
-    LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL="$w2_journal" \
+    LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL="$w2_journal" LUMINOR_RTCP_W2_DEFERRED="$w2_deferred" \
         bash "$work/w2-config/usr/lib/luminor/sbc/opensips-runtime.sh" --check-w2-artifact "$work/config/opensips.cfg"
-    python3 - "$work/config/rtpengine.conf" <<'PY'
+    python3 - "$work/config/rtpengine.conf" "$w2_deferred" "$work/w2-config/usr/lib/luminor/sbc/rtpengine-runtime.py" <<'PY'
 from configparser import ConfigParser
+import runpy
 import sys
 
 settings = ConfigParser(interpolation=None)
@@ -304,10 +313,55 @@ if any(key == "homer" or key.startswith("homer-") for key in section):
     sys.exit("RTCP W2 capture owns all Homer options in the media service")
 if any(section.get(key, "").strip() for key in ("listen-udp", "listen-tcp", "listen-http", "listen-https")):
     sys.exit("RTCP W2 requires exclusive local NG media control")
+if sys.argv[2] == "1":
+    try:
+        validators = runpy.run_path(sys.argv[3])
+        validators["validate_media_policy"](section)
+        validators["validate_deferred_media"](section)
+    except ValueError as error:
+        sys.exit(str(error))
 PY
 fi
+validate_bindings() {
+    python3 - "$work/config/rtpengine.conf" "$work/config/opensips.cfg" "$private_ip" "$validate_only" <<'PY'
+import configparser
+import ipaddress
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+media, signaling, private, validate_only = sys.argv[1:]
+address = str(ipaddress.IPv4Address(private))
+settings = configparser.ConfigParser(interpolation=None)
+with open(media, encoding="utf-8") as stream:
+    settings.read_file(stream)
+if settings["rtpengine"].get("interface") != address:
+    sys.exit("media interface does not match --private-ip")
+if settings["rtpengine"].get("listen-ng") != "127.0.0.1:2223":
+    sys.exit("NG must use the local control socket")
+if validate_only == "0":
+    interfaces = json.loads(subprocess.check_output(["ip", "-j", "-4", "address", "show"]))
+    if not any(item["local"] == address for link in interfaces for item in link.get("addr_info", [])):
+        sys.exit("private IP must already be configured")
+bindings = []
+for line in Path(signaling).read_text().splitlines():
+    match = re.match(r"^socket=(?:udp|tcp|tls):(.+?:[0-9]+)(?:\s|$)", line)
+    if match:
+        bindings.append(match[1])
+if not any(item.rsplit(":", 1)[0] == address for item in bindings):
+    sys.exit("no SIP socket uses --private-ip")
+print(",".join(dict.fromkeys(bindings)))
+PY
+}
+if ((w2_deferred)); then
+    listeners=$(validate_bindings)
+fi
 if ((validate_only)); then
-    if ((deferred_pair)); then
+    if ((w2_deferred)); then
+        printf '%s\n' 'RTCP W2 deferred package pair and selected input verified'
+    elif ((deferred_pair)); then
         printf '%s\n' 'RTCP W2 deferred package pair and base input verified; activation remains disabled'
     else
         printf '%s\n' 'RTCP W2 release artifacts and input profile verified'
@@ -326,42 +380,12 @@ chmod 0755 "$policy"
 systemctl disable opensips.service rtpengine-daemon.service
 restore_policy
 [[ -z $(dpkg --audit) ]] || die 'Debian packages are not fully configured'
-
-python3 - "$work/config/rtpengine.conf" "$private_ip" <<'PY'
-import configparser
-import ipaddress
-import subprocess
-import sys
-
-media, private = sys.argv[1:]
-settings = configparser.ConfigParser(interpolation=None)
-with open(media, encoding='utf-8') as stream:
-    settings.read_file(stream)
-assert settings['rtpengine']['interface'] == private, 'media interface does not match --private-ip'
-assert settings['rtpengine']['listen-ng'] == '127.0.0.1:2223', 'NG must use the local control socket'
-addresses = __import__('json').loads(subprocess.check_output(['ip', '-j', '-4', 'address', 'show']))
-assert any(item['local'] == str(ipaddress.IPv4Address(private)) for link in addresses for item in link.get('addr_info', [])), 'private IP must already be configured'
-PY
-listeners=$(python3 - "$work/config/opensips.cfg" "$private_ip" <<'PY'
-import re
-import sys
-from pathlib import Path
-
-lines = Path(sys.argv[1]).read_text().splitlines()
-bindings = []
-for line in lines:
-    match = re.match(r'^socket=(?:udp|tcp|tls):(.+?:[0-9]+)(?:\s|$)', line)
-    if match:
-        bindings.append(match[1])
-assert any(item.rsplit(':', 1)[0] == sys.argv[2] for item in bindings), 'no SIP socket uses --private-ip'
-print(','.join(dict.fromkeys(bindings)))
-PY
-)
+if ((!w2_deferred)); then listeners=$(validate_bindings); fi
 framed_cdr=0
 if grep -Fqx '# luminor-requires: cdr-journal-frame-v2' -- "$work/config/opensips.cfg"; then
     framed_cdr=1
 fi
-LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL="$w2_journal" \
+LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL="$w2_journal" LUMINOR_RTCP_W2_DEFERRED="$w2_deferred" \
     /usr/lib/luminor/sbc/opensips-runtime.sh --check "$work/config/opensips.cfg"
 if [[ ! -d /etc/postgresql/17/main ]]; then pg_createcluster 17 main; fi
 bash "$work/lab/install-alpha-console.sh" "$release" "$work/alpha"
@@ -370,6 +394,7 @@ if ((declared || ${#trunks[@]})); then ladder=1; fi
 telemetry=("$node" "$listeners" "$ladder")
 if ((declared)); then telemetry+=("$observability_storage" "$seed"); fi
 if [[ $w2_capture_id ]]; then telemetry+=("$w2_capture_id"); fi
+if ((w2_deferred)); then telemetry+=(--rtcp-w2-deferred); fi
 bash "$work/installer/install-telemetry.sh" "${telemetry[@]}"
 install -m 0644 -- "$work/config/opensips.cfg" "$work/config/rtpengine.conf" /etc/luminor/sbc/
 config_package=${packages[luminor-sbc-config]}
@@ -392,6 +417,10 @@ installed_ready() {
         [[ -S /run/luminor-rtcp-ingress/hep.sock && -S /run/luminor-rtcp-admission/rtcp.sock ]] &&
             grep -Fqx "    subscribe_event(\"E_LUMINOR_RTCP_WINDOW\", \"flatstore:$w2_journal\");" \
                 /run/luminor-sbc-signaling/opensips.cfg || return 1
+    fi
+    if ((w2_deferred)); then
+        grep -Fqx 'modparam("rtp_relay", "codec_transactions", 1)' /run/luminor-sbc-signaling/opensips.cfg &&
+            grep -Fqx 'modparam("rtp_relay", "codec_deferred_reoffers", 1)' /run/luminor-sbc-signaling/opensips.cfg || return 1
     fi
     curl --max-time 1 -fs -o /dev/null http://127.0.0.1:8080/
 }
