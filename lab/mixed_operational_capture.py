@@ -13,7 +13,7 @@ import time
 
 
 FILE_MIB = 128
-FILE_LIMIT = FILE_MIB * 1024**2
+MAX_FILE_MIB = 1024
 SIP_FILTER = "udp port 5060"
 MEDIA_FILTER = "udp and (port 5060 or portrange 20000-23999)"
 PROFILES = {"sip": SIP_FILTER, "sip-media": MEDIA_FILTER}
@@ -31,7 +31,8 @@ class PacketSummary:
 
 
 def packet_set(path, mode, reference=None):
-    command = ["timeout", "--kill-after=2s", "90s", "tshark", "-n", "-r", str(path), "-Y", "udp",
+    deadline = "150s" if path.stat().st_size > 256 * 1024**2 else "90s"
+    command = ["timeout", "--kill-after=2s", deadline, "tshark", "-n", "-r", str(path), "-Y", "udp",
                "-T", "fields", "-E", "occurrence=f"]
     command.extend(arg for name in FIELDS for arg in ("-e", name))
     sample = PacketSummary(Counter(), Counter())
@@ -87,13 +88,24 @@ def compare_captures(operational, qualification, mode):
             "post_qualification_bye_packets": sample.late_sip, "qualification_packet_multiset_matches": True}
 
 
+def capture_limit_mib(requested):
+    if requested is None:
+        return FILE_MIB
+    if isinstance(requested, str) and re.fullmatch(r"[1-9][0-9]{2,3}", requested):
+        requested = int(requested)
+    if type(requested) is not int or not FILE_MIB <= requested <= MAX_FILE_MIB:
+        raise ValueError(f"operational PCAP quota must be {FILE_MIB}–{MAX_FILE_MIB} MiB")
+    return requested
+
+
 class OperationalCapture:
-    def __init__(self, directory, link, mode):
+    def __init__(self, directory, link, mode, *, file_mib=None):
         self.mode = mode
+        self.file_limit = capture_limit_mib(file_mib) * 1024**2
         self.filter = PROFILES[mode]
         self.path = directory / "operational.pcap"
         self.log = directory / "operational-capture.log"
-        self.command = ["prlimit", f"--fsize={FILE_LIMIT}:{FILE_LIMIT}", "--",
+        self.command = ["prlimit", f"--fsize={self.file_limit}:{self.file_limit}", "--",
                         "tcpdump", "-B", "4096", "-p", "-ni", link, "-w", str(self.path), self.filter]
         self.process = None
 
@@ -133,9 +145,9 @@ class OperationalCapture:
         self.close()
         log = self.log.read_text().splitlines()
         size = self.path.stat().st_size
-        if self.process.returncode != 0 or "0 packets dropped by kernel" not in log or not 24 < size <= FILE_LIMIT:
+        if self.process.returncode != 0 or "0 packets dropped by kernel" not in log or not 24 < size <= self.file_limit:
             raise RuntimeError("operational capture was lost, truncated or did not shut down cleanly")
-        return {"mode": self.mode, "filter": self.filter, "file_limit_bytes": FILE_LIMIT, "bytes": size,
+        return {"mode": self.mode, "filter": self.filter, "file_limit_bytes": self.file_limit, "bytes": size,
                 "peak_rss_bytes": rss, "cpu_ticks_before_stop": ticks, "ticks_per_second": os.sysconf("SC_CLK_TCK"),
                 "packets_dropped_by_kernel": 0}
 

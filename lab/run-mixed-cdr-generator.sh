@@ -25,10 +25,12 @@ fi
     printf 'invalid duration\n' >&2
     exit 2
 }
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+read -r class_calls class_caps _ < <(python3 -B "$here/mixed_workload_budget.py")
 # Each SIPp worker has its own descriptor and port budget.
 for rate in "$bridge_cps" "$transcode_cps"; do
-    [[ $rate =~ ^[1-9][0-9]{0,2}$ ]] && (( rate <= 80 && duration * rate <= 1200 )) || {
-        printf 'invalid class rate: use 1–80 CPS and at most 1200 calls per class\n' >&2
+    [[ $rate =~ ^[1-9][0-9]{0,2}$ ]] && (( rate <= class_caps && duration * rate <= class_calls )) || {
+        printf 'invalid class rate: use 1–%s CPS and at most %s calls per class\n' "$class_caps" "$class_calls" >&2
         exit 2
     }
 done
@@ -43,7 +45,6 @@ if [[ -v LUMINOR_MIXED_MEDIA_SECONDS ]]; then
     fi
 fi
 [[ $rtp_start_delay =~ ^(0|[1-9][0-9]{0,2})$ && $rtp_start_delay -le 250 ]]
-here=$(cd -- "$(dirname -- "$0")" && pwd)
 sip="$here/sipp"
 [[ -z $(ip -4 route show table all default) && -z $(ip -6 route show table all default) ]]
 link=${LUMINOR_MIXED_LINK:-eth0}
@@ -106,7 +107,8 @@ trap 'exit 124' TERM INT
 capture_options=()
 # O perfil longo verifica os BYEs finais no PCAP, mesmo quando o bloco do kernel ainda não está cheio.
 if ((media_seconds)); then capture_options=(--immediate-mode -U); fi
-tcpdump "${capture_options[@]}" -B 16384 -ni "$link" -w mixed.pcap 'udp or icmp' >capture.log 2>&1 &
+capture_bytes=$(PYTHONPATH="$here" python3 -B -c 'from mixed_workload_budget import MIB, qualification_capture_mib; import sys; print(MIB * qualification_capture_mib(int(sys.argv[1])))' "$((duration * (bridge_cps + transcode_cps)))")
+prlimit --fsize="$capture_bytes:$capture_bytes" -- tcpdump "${capture_options[@]}" -B 16384 -ni "$link" -w mixed.pcap 'udp or icmp' >capture.log 2>&1 &
 capture=$!
 for ((i=0; i<30; i++)); do
     if grep -q 'listening on' capture.log; then break; fi
@@ -150,7 +152,9 @@ start_leg() {
         runner=("${trace_options[@]}" -o "socket-trace-$leg" sipp)
     fi
     # SIPp reserves two UDP ports per call. Leave room for bind retries.
-    local max_port=$((port + 2499))
+    local span
+    span=$(PYTHONPATH="$here" python3 -B -c 'from mixed_workload_budget import endpoint_span; import sys; print(endpoint_span(int(sys.argv[1])))' "$calls")
+    local max_port=$((port + span))
     shift 4
     (cd "$scenario"; exec "${runner[@]}" "$@" -sf "$leg.xml" -i "$address" -p 5060 -mi "$address" \
         -min_rtp_port "$port" -max_rtp_port "$max_port" -m "$calls" -l "$concurrent" \

@@ -9,7 +9,7 @@ import sys
 
 LAB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(LAB))
-from mixed_operational_capture import FILE_LIMIT, PROFILES, compare_captures
+from mixed_operational_capture import PROFILES, capture_limit_mib, compare_captures
 
 
 MODES = ("off", "sip", "sip-media", "sip-media", "sip", "off")
@@ -21,6 +21,7 @@ def summarize(root, native_result, *, modes=MODES):
         raise ValueError("o comparativo exige o mesmo número de blocos e modos com a mesma publicação individual")
     rows = []
     signatures = set()
+    capture_limits = set()
     for index, (mode, summary) in enumerate(zip(modes, summaries, strict=True), 1):
         case = root / f"{index}-individual"
         state = case / "state"
@@ -39,9 +40,12 @@ def summarize(root, native_result, *, modes=MODES):
             if path.exists() or data != {"mode": "off"}:
                 raise ValueError(f"PCAP operacional indevido no controle {index}")
         else:
-            if (data["filter"] != PROFILES[mode] or data["file_limit_bytes"] != FILE_LIMIT
+            limit_mib, remainder = divmod(data["file_limit_bytes"], 1024**2)
+            limit = capture_limit_mib(limit_mib) * 1024**2
+            capture_limits.add(limit)
+            if (data["filter"] != PROFILES[mode] or remainder
                     or data["packets_dropped_by_kernel"] != 0
-                    or data["bytes"] != path.stat().st_size or not 24 < data["bytes"] <= FILE_LIMIT
+                    or data["bytes"] != path.stat().st_size or not 24 < data["bytes"] <= limit
                     or data["cpu_ticks_before_stop"] < 0 or data["ticks_per_second"] <= 0
                     or data["peak_rss_bytes"] <= 0):
                 raise ValueError(f"métricas da captura operacional inválidas no bloco {index}")
@@ -56,7 +60,7 @@ def summarize(root, native_result, *, modes=MODES):
             if any(data.get(key) != value for key, value in comparison.items()):
                 raise ValueError(f"pacotes da captura operacional divergem da qualificação no bloco {index}")
         rows.append({"mode": mode, "capture": data, **summary})
-    if len(signatures) != 1:
+    if len(signatures) != 1 or len(capture_limits) > 1:
         raise ValueError("a configuração do SBC ou o perfil de observabilidade variou entre blocos")
     means = {}
     for mode in dict.fromkeys(modes):

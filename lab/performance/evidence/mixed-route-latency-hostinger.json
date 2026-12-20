@@ -191,6 +191,33 @@
       },
       "sip_pcap_sha256": "f8e1c885dee02d046ca600c9ceaf72df49747fce991794e359fe56a9cb770442",
       "ng_pcap_sha256": "c19593d1d937891f15db40f483335b472e9fa62573180a09019746b85bcbfff1"
+    },
+    "perfil_f_22_d300": {
+      "route": {
+        "bridge": {
+          "samples": 3300,
+          "p50_ms": 1.05,
+          "p95_ms": 1.663,
+          "p99_ms": 2.253,
+          "max_ms": 17.875
+        },
+        "transcode": {
+          "samples": 3300,
+          "p50_ms": 0.847,
+          "p95_ms": 1.438,
+          "p99_ms": 2.049,
+          "max_ms": 11.469
+        },
+        "total": {
+          "samples": 6600,
+          "p50_ms": 0.947,
+          "p95_ms": 1.575,
+          "p99_ms": 2.178,
+          "max_ms": 17.875
+        }
+      },
+      "sip_pcap_sha256": "1eabc9c97689954585931746871c07a282d5d37b8d109a437c80ffd0d769ba2f",
+      "ng_pcap_sha256": "ea3e75253a081f17dfc86f658a562d027d8b2e0488271cba6abff7aca901e5a0"
     }
   }
 }

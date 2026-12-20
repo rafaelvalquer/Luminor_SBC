@@ -6,6 +6,8 @@ import math
 from pathlib import Path
 import subprocess
 
+from mixed_workload_budget import MAX_CALLS_PER_CLASS, MAX_CAPS_PER_CLASS
+
 
 SBC = "192.168.57.20"
 INGRESS = {"192.168.57.10": "pcma", "192.168.57.11": "pcma_g729"}
@@ -121,11 +123,11 @@ def summarize(root, *, diagnostic=False, health_abba=False):
         configuration += (sampler, media_seconds, rates)
         if rates is not None:
             if not isinstance(rates, dict) or set(rates) != set(CLASS_CODEC) or any(
-                type(rate) is not int or not 1 <= rate <= 80 for rate in rates.values()
+                type(rate) is not int or not 1 <= rate <= MAX_CAPS_PER_CLASS for rate in rates.values()
             ):
                 raise RuntimeError(f"invalid class rates in block {index}")
             count_by_class = {key: report["seconds_per_class"] * rate for key, rate in rates.items()}
-            if any(not 1 <= count <= 1200 for count in count_by_class.values()):
+            if any(not 1 <= count <= MAX_CALLS_PER_CLASS for count in count_by_class.values()):
                 raise RuntimeError(f"invalid call budget in block {index}")
             verify_class_report(report, count_by_class, index)
             if media_seconds:

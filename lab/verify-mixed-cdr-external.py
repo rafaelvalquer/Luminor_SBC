@@ -19,7 +19,7 @@ SSH = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-
        "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=4", "luminor-sbc-lab"]
 FILES = (
     "lab/mixed-cdr-ssh-edge.py", "lab/run-mixed-cdr-generator.sh", "lab/sample-mixed-udp.py",
-    "lab/verify-mixed-cdr-rtp.py", "lab/sipp/check-pcma-tones.py", "lab/sipp/p0-uac.xml",
+    "lab/verify-mixed-cdr-rtp.py", "lab/mixed_workload_budget.py", "lab/sipp/check-pcma-tones.py", "lab/sipp/p0-uac.xml",
     "lab/sipp/p0-uas.xml", "lab/sipp/p0-uas-g729.xml",
 )
 OUTPUTS = ("summary.json", "ended-utc.txt", "capture.log", "mixed.pcap", "udp-sockets.jsonl", "sipp-exits.tsv",

@@ -1,10 +1,11 @@
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from mixed_operational_capture import compare_captures
+from mixed_operational_capture import capture_limit_mib, compare_captures
 
 
 def row(source, destination, payload, nanos):
@@ -22,6 +23,21 @@ def results(*captures):
 
 
 class OperationalCaptureTest(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.operational = Path(temporary.name) / "operational.pcap"
+        self.generator = Path(temporary.name) / "generator.pcap"
+        for capture in (self.operational, self.generator):
+            capture.touch()
+
+    def test_limits_capture_quota(self):
+        self.assertEqual(capture_limit_mib(None), 128)
+        self.assertEqual(capture_limit_mib("768"), 768)
+        for invalid in ("0", 127, 1025, True):
+            with self.assertRaisesRegex(ValueError, "operational PCAP quota"):
+                capture_limit_mib(invalid)
+
     def test_reconciles_reference_packets_and_separates_late_bye(self):
         sip = row(5060, 5060, b"INVITE sip:7000 SIP/2.0", 100)
         media = row(31010, 20000, b"rtp", 200)
@@ -29,7 +45,7 @@ class OperationalCaptureTest(unittest.TestCase):
         response = row(5060, 5060, b"SIP/2.0 200 OK\r\nCSeq: 2 BYE\r\n", 301)
         with patch("mixed_operational_capture.subprocess.Popen", side_effect=results(
                 (sip, media), (media, sip, bye, response))):
-            self.assertEqual(compare_captures(Path("operational.pcap"), Path("generator.pcap"), "sip-media"),
+            self.assertEqual(compare_captures(self.operational, self.generator, "sip-media"),
                              {"sip_packets": 3, "media_packets": 1, "post_qualification_bye_packets": 2,
                               "qualification_packet_multiset_matches": True})
 
@@ -41,13 +57,13 @@ class OperationalCaptureTest(unittest.TestCase):
             with self.subTest(packets=packets), patch("mixed_operational_capture.subprocess.Popen", side_effect=results(
                     (invite, bye), packets)):
                 with self.assertRaises(RuntimeError):
-                    compare_captures(Path("operational.pcap"), Path("generator.pcap"), "sip")
+                    compare_captures(self.operational, self.generator, "sip")
 
     def test_selected_packets_require_udp_payload(self):
         empty = row(5060, 5060, b"", 100)
         with patch("mixed_operational_capture.subprocess.Popen", side_effect=results((empty,))):
             with self.assertRaisesRegex(RuntimeError, "missing its UDP payload"):
-                compare_captures(Path("operational.pcap"), Path("generator.pcap"), "sip")
+                compare_captures(self.operational, self.generator, "sip")
 
 
 if __name__ == "__main__":

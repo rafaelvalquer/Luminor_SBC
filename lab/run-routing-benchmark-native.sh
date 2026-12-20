@@ -28,10 +28,11 @@ fi
     printf 'invalid duration\n' >&2
     exit 2
 }
+read -r class_calls class_caps extended_calls extended_analysis_s < <(python3 -B "$here/mixed_workload_budget.py")
 # Each SIPp worker has its own descriptor and port budget.
 for rate in "$bridge_cps" "$transcode_cps"; do
-    [[ $rate =~ ^[1-9][0-9]{0,2}$ ]] && (( rate <= 80 && seconds * rate <= 1200 )) || {
-        printf 'invalid class rate: use 1–80 CPS and at most 1200 calls per class\n' >&2
+    [[ $rate =~ ^[1-9][0-9]{0,2}$ ]] && (( rate <= class_caps && seconds * rate <= class_calls )) || {
+        printf 'invalid class rate: use 1–%s CPS and at most %s calls per class\n' "$class_caps" "$class_calls" >&2
         exit 2
     }
 done
@@ -107,7 +108,14 @@ elif [[ $health_agent ]]; then
     health_plan=(on)
 fi
 packet_capture=()
+file_mib=
+if [[ -v LUMINOR_MIXED_PACKET_CAPTURE_MIB && ! -v LUMINOR_MIXED_PACKET_CAPTURE ]]; then
+    printf 'capture quota requires an operational capture profile\n' >&2
+    exit 2
+fi
 if [[ -v LUMINOR_MIXED_PACKET_CAPTURE ]]; then
+    file_mib=$(PYTHONPATH="$here" python3 -B -c 'from mixed_operational_capture import capture_limit_mib; import os; print(capture_limit_mib(os.environ.get("LUMINOR_MIXED_PACKET_CAPTURE_MIB")))')
+    observability_options+=(--packet-capture-mib "$file_mib")
     [[ -v LUMINOR_MIXED_BRIDGE_CPS && -v LUMINOR_MIXED_TRANSCODE_CPS ]]
     case "$LUMINOR_MIXED_PACKET_CAPTURE" in
         off|sip|sip-media) [[ $# == 1 ]] ;;
@@ -119,20 +127,32 @@ if [[ -v LUMINOR_MIXED_PACKET_CAPTURE ]]; then
     IFS=, read -r -a packet_capture <<< "$LUMINOR_MIXED_PACKET_CAPTURE"
 fi
 python3 -c 'import os; assert {0, 1, 2, 3} <= os.sched_getaffinity(0), "reference topology requires CPUs 0–3"'
-pg_seconds=$((90 + $# * (seconds + media_seconds + browser_seconds + 120)))
-if ((media_seconds || ${#packet_capture[@]})); then
+calls_total=$((seconds * (bridge_cps + transcode_cps)))
+analysis_extra=0
+extended_memory=()
+if ((calls_total > extended_calls)); then
+    analysis_extra=$extended_analysis_s
+    available_ram=$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)
+    [[ $available_ram =~ ^[0-9]+$ ]] && ((available_ram >= 6291456)) || {
+        printf 'extended workload requires 6 GiB available RAM before launch\n' >&2
+        exit 2
+    }
+    extended_memory=(-p MemoryMax=2G)
+fi
+pg_seconds=$((90 + $# * (seconds + media_seconds + browser_seconds + 120 + analysis_extra)))
+if ((media_seconds || ${#packet_capture[@]} || analysis_extra)); then
+    qualification_kib=$(PYTHONPATH="$here" python3 -B -c 'from mixed_workload_budget import qualification_capture_mib; import sys; print(1024 * qualification_capture_mib(int(sys.argv[1])))' "$calls_total")
     available_kib=$(df --output=avail -k -- "$base" | tail -1)
     operational_kib=0
     if ((${#packet_capture[@]})); then
-        file_mib=$(PYTHONPATH="$here" python3 -B -c 'from mixed_operational_capture import FILE_MIB; print(FILE_MIB)')
         for selection in "${packet_capture[@]}"; do
             if [[ $selection != off ]]; then
                 operational_kib=$((operational_kib + file_mib * 1024))
             fi
         done
     fi
-    ((available_kib >= 524288 + $# * 262144 + operational_kib)) || {
-        printf 'reserve 512 MiB, 256 MiB per qualification block and the operational capture allowance\n' >&2
+    ((available_kib >= 524288 + $# * qualification_kib + operational_kib)) || {
+        printf 'reserve 512 MiB plus the planned qualification and operational capture allowances\n' >&2
         exit 2
     }
 fi
@@ -300,7 +320,7 @@ run_case() {
         owned_health_slice=$health_slice
         active_units+=("$health_slice")
     fi
-    "${service[@]}" --unit="$sbc_unit" "${health_options[@]}" -p AllowedCPUs=0,1 -p "RuntimeMaxSec=$((seconds + media_seconds + browser_seconds + 105))" \
+    "${service[@]}" --unit="$sbc_unit" "${health_options[@]}" "${extended_memory[@]}" -p AllowedCPUs=0,1 -p "RuntimeMaxSec=$((seconds + media_seconds + browser_seconds + 105 + analysis_extra))" \
         nsenter -t "$sbc_ns" -n env "${sbc_toolchain[@]}" "LD_LIBRARY_PATH=$engines/lib" "LUMINOR_BENCH_PG_CGROUP=${pg_config[2]}" \
         python3 -B "$here/verify-mixed-cdr.py" "$engines/modules" "$dir/state" "$engines/bin/luminor-cdr-spool" "${pg_config[1]}" \
         "$dir/generator/summary.json" "$dir/result.json" --seconds "$seconds" "${sbc_rates[@]}" --link sbcv --pg-socket "${pg_config[0]}" \
@@ -311,7 +331,7 @@ run_case() {
     active_runners=("$sbc_runner")
     await_file "$dir/result.ready" "$sbc_runner" "$readiness_seconds"
     active_units+=("$gen_unit")
-    "${service[@]}" --unit="$gen_unit" -p AllowedCPUs=3 -p "RuntimeMaxSec=$((seconds + media_seconds + 60))" \
+    "${service[@]}" --unit="$gen_unit" "${extended_memory[@]}" -p AllowedCPUs=3 -p "RuntimeMaxSec=$((seconds + media_seconds + 60 + analysis_extra))" \
         nsenter -t "$gen_ns" -n env "PATH=$generator/path:$PATH" LUMINOR_MIXED_LINK=genv LUMINOR_MIXED_UDP_OBSERVE=1 "LUMINOR_MIXED_CPS=$cps" "${generator_rates[@]}" \
         bash -eu -c '
             cpu=$(sed -n "s/^Cpus_allowed_list:[[:space:]]*//p" /proc/self/status)

@@ -17,6 +17,7 @@ import time
 import mixed_sip_ladder as ladder
 from routing_benchmark_collector import Collector, PG_SOCKET
 from rtpengine_ng import exchange
+from mixed_workload_budget import EXTENDED_ANALYSIS_S, EXTENDED_CALLS, MAX_CALLS_PER_CLASS, MAX_CAPS_PER_CLASS
 
 
 LAB = Path(__file__).resolve().parent
@@ -174,10 +175,10 @@ def per_class_rates(default, bridge, transcode, seconds):
     if explicit and (bridge is None or transcode is None):
         raise ValueError("--bridge-cps and --transcode-cps must be used together")
     rates = dict(zip(CLASSES, (bridge, transcode) if explicit else (default, default), strict=True))
-    if any(not 1 <= rate <= 80 for rate in rates.values()):
-        raise ValueError("each class must be between 1 and 80 CPS")
-    if any(seconds * rate > 1200 for rate in rates.values()):
-        raise ValueError("rate and duration must produce between 1 and 1200 calls per class")
+    if any(not 1 <= rate <= MAX_CAPS_PER_CLASS for rate in rates.values()):
+        raise ValueError(f"each class must be between 1 and {MAX_CAPS_PER_CLASS} CPS")
+    if any(seconds * rate > MAX_CALLS_PER_CLASS for rate in rates.values()):
+        raise ValueError(f"rate and duration must produce between 1 and {MAX_CALLS_PER_CLASS} calls per class")
     return rates, explicit
 
 
@@ -300,6 +301,7 @@ def main():
     parser.add_argument("--observability-profile", choices=ladder.PROFILE_LEVELS)
     parser.add_argument("--sip-trace-collector", type=Path)
     parser.add_argument("--packet-capture", choices=("off", "sip", "sip-media"))
+    parser.add_argument("--packet-capture-mib", type=int)
     parser.add_argument("--native-sip-metrics", action="store_true")
     parser.add_argument("--operational-queries", type=Path, help="offline build of the management API and CLI")
     parser.add_argument("--operational-web-root", type=Path, help="pinned built Console assets")
@@ -323,6 +325,7 @@ def main():
         parser.error("class-level CDR reconciliation needs routing attempts")
     expected = {key: args.seconds * rate for key, rate in rates.items()}
     total = sum(expected.values())
+    analysis_extra = EXTENDED_ANALYSIS_S if total > EXTENDED_CALLS else 0
     if args.media_seconds and (
         not explicit or not 30 <= args.media_seconds <= 60 or max(rates.values()) > 4
         or total * args.media_seconds * 200 > 600000
@@ -335,6 +338,15 @@ def main():
         parser.error("--observability-profile and --sip-trace-collector must be supplied together")
     if (args.media_observations or args.measure_media_writer) and args.observability_profile != "standard":
         parser.error("media observation options require --observability-profile standard")
+    if args.packet_capture_mib is not None:
+        from mixed_operational_capture import capture_limit_mib
+
+        if args.packet_capture is None:
+            parser.error("--packet-capture-mib requires an operational capture profile")
+        try:
+            capture_limit_mib(args.packet_capture_mib)
+        except ValueError as error:
+            parser.error(str(error))
     if args.packet_capture is not None and (not explicit or args.link != "sbcv"):
         parser.error("operational capture requires explicit class rates on the private SBC interface")
     if args.operational_browser and args.operational_web_root is None:
@@ -353,7 +365,7 @@ def main():
         from mixed_health_units import HealthUnits
 
         health_units = HealthUnits(args.health_units, args.seconds + args.media_seconds
-                                   + (45 if args.operational_browser else 0) + 105)
+                                   + (45 if args.operational_browser else 0) + 105 + analysis_extra)
     native_metrics = runpy.run_path(str(LAB / "verify-opensips-native-prometheus.py")) if args.native_sip_metrics else None
     cgroup = health_units.cgroup if health_units is not None else current_cgroup()
     pg_cgroup = os.environ.get("LUMINOR_BENCH_PG_CGROUP")
@@ -442,7 +454,7 @@ def main():
         if args.packet_capture in ("sip", "sip-media"):
             from mixed_operational_capture import OperationalCapture
 
-            operational = stack.enter_context(OperationalCapture(directory, args.link, args.packet_capture))
+            operational = stack.enter_context(OperationalCapture(directory, args.link, args.packet_capture, file_mib=args.packet_capture_mib))
             processes.append(operational.process)
         queries = browser_result = health_socket = health_baseline = None
         if args.health_agent:
@@ -463,7 +475,8 @@ def main():
         start_cpu = counters(cgroup / "cpu.stat")
         start_memory_events = counters(cgroup / "memory.events")
         args.report.with_suffix(".ready").touch(exist_ok=False)
-        usage = await_mix(args.generator_summary, processes, collector, cgroup, args.seconds + args.media_seconds + 65,
+        usage = await_mix(args.generator_summary, processes, collector, cgroup,
+                          args.seconds + args.media_seconds + 65 + analysis_extra,
                           native_scrape=native_metrics["scrape"] if native_metrics else None,
                           native_samples=native_samples, operational_queries=queries,
                           health=(health_units, health_baseline) if health_baseline is not None else None)
@@ -499,7 +512,6 @@ def main():
         # Keep verification work (including the v2 SHA-256 checks) outside
         # the CPU window that measures the SBC and collector.
         end_cpu = counters(cgroup / "cpu.stat")
-        end_memory_events = counters(cgroup / "memory.events")
         end_wal = collector.wal_bytes()
         if native_metrics:
             native_after = native_metrics["wait_idle"]()[1]
@@ -565,8 +577,9 @@ GROUP BY ingress
             mix_metrics["cdr_milestones_by_class"] = {key: count * 5 for key, count in expected.items()}
         if args.media_seconds:
             mix_metrics["media_seconds"] = args.media_seconds
-        if any(end_memory_events[key] != start_memory_events[key] for key in ("oom", "oom_kill")):
-            raise RuntimeError("SBC cgroup recorded an OOM during the regression")
+        observed_memory_events = counters(cgroup / "memory.events")
+        if any(observed_memory_events[key] != start_memory_events[key] for key in ("oom", "oom_kill")):
+            raise RuntimeError("SBC cgroup recorded an OOM during the workload or verification")
         usage["cpu_usage_usec"] = end_cpu["usage_usec"] - start_cpu["usage_usec"]
         usage["postgres_wal_bytes"] = end_wal - start_wal
         usage["cdr_journal_bytes"] = cdr.stat().st_size

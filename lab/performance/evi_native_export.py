@@ -6,9 +6,11 @@ import json
 from pathlib import Path
 import runpy
 from statistics import mean
+import sys
 
 
 NATIVE_INSPECTOR = Path(__file__).resolve().parents[1] / "inspect-routing-benchmark-native.py"
+sys.path.insert(0, str(NATIVE_INSPECTOR.parent))
 ORDER = ("individual", "batch", "batch", "individual")
 DOCUMENTED_COUNTERS = ("postgres_wal_bytes", "cdr_journal_bytes", "routing_journal_bytes")
 OBSERVABILITY = ("cdr_format", "observability_profile", "media_observations", "measure_media_writer", "link")

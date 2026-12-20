@@ -623,3 +623,5 @@ O gerador isolado verificou 480/96 por 60 s nas vCPUs 2–3, com margem de 20% s
 | 2 | 3,358 e 2,598 ms | 0,873 núcleo |
 
 O cgroup inclui o gerador, a captura e os coletores. O p99 ficou dentro da meta nas duas rodadas com 2 vCPUs. O máximo e a eficiência de escalabilidade permanecem em aberto. As duas outras vCPUs do host permaneceram reservadas para o gerador e a captura. [Resultados, afinidades e hashes](evidence/hostinger-p5-pcma-400-abba.json)
+
+O Perfil F da Hostinger completou 6.600 chamadas a 22 CAPS por cinco minutos. O p99 interno foi de 2,178 ms. SIP, mídia, as 33.000 projeções CDR e as 33.000 mensagens do SIP Ladder conferiram. O Health registrou 30 amostras com mídia ativa, o NG drenou e a captura operacional de 550.427.847 bytes preservou 2.640.000 pacotes RTP. O teto operacional configurado foi de 768 MiB. [Prova do bloco](evidence/observability-full-profile-22-caps-300s-hostinger.json) · [Gráfico e latências](evidence/mixed-route-latency-hostinger.svg)

@@ -8,6 +8,8 @@ from types import ModuleType
 import unittest
 from unittest.mock import patch
 
+from mixed_workload_budget import endpoint_span, qualification_capture_mib
+
 HERE = Path(__file__).resolve().parent
 # Only the unused PostgreSQL collector imports this POSIX module on Windows.
 if os.name == "nt":
@@ -26,7 +28,11 @@ class MixedClassTests(unittest.TestCase):
         for bridge, transcode in ((8, 2), (2, 8), (5, 5)):
             self.assertEqual(rates(4, bridge, transcode, 10), ({"bridge": bridge, "transcode": transcode}, True))
             self.assertEqual(10 * (bridge + transcode), 100)
-        for bridge, transcode, duration in ((8, None, 10), (0, 8, 10), (1, 81, 10), (8, 2, 151)):
+        self.assertEqual(rates(4, 11, 11, 300), ({"bridge": 11, "transcode": 11}, True))
+        self.assertGreaterEqual(endpoint_span(3300), 6600)
+        self.assertEqual(endpoint_span(1200), 2499)
+        self.assertEqual(qualification_capture_mib(6600), 889)
+        for bridge, transcode, duration in ((8, None, 10), (0, 8, 10), (1, 81, 10), (16, 2, 282)):
             with self.assertRaises(ValueError):
                 rates(4, bridge, transcode, duration)
 
@@ -149,7 +155,7 @@ class MixedClassTests(unittest.TestCase):
             cwd = Path.cwd()
             try:
                 os.chdir(root)
-                with patch.dict(RTP["main"].__globals__, {"capture_streams": lambda: traces}), patch("builtins.print"):
+                with patch.dict(RTP["main"].__globals__, {"capture_streams": lambda call_counts: traces}), patch("builtins.print"):
                     self.assertEqual(RTP["main"](3, 2), 0)
                     self.assertEqual(RTP["main"](3, 3), 1)
             finally:

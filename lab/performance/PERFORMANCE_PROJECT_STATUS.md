@@ -125,3 +125,5 @@ O Perfil F de 22 CAPS passou a janela de 60 s na Hostinger. Foram 1.320 chamadas
 A Hostinger qualificou o gerador isolado a 480/96 nas CPUs 2–3 e completou o ABBA Bridge PCMA 400/80 com 1–2–2–1 vCPUs de SBC. SIP, RTP e drenagem passaram nas quatro janelas. Os p99 internos foram 5,895, 3,358, 2,598 e 3,245 ms. [ABBA de afinidade](evidence/hostinger-p5-pcma-400-abba.json)
 
 O inventário nativo do Ryzen encontrou 16 pares SMT e dois domínios L3 de 32 MiB. O guest Docker/WSL2 expôs um domínio único de L3. A correspondência entre afinidade do guest e topologia física segue pendente. [Inventário](evidence/ryzen-windows-topology.json)
+
+O refinamento do Perfil F na Hostinger passou cinco minutos a 22 CAPS, com 6.600 chamadas, 33.000 marcos CDR v2, p99 interno de 2,178 ms e 30 amostras Health em mídia ativa. A captura operacional de 550.427.847 bytes conferiu com a qualificação. O orçamento de portas, arquivo e análise foi ampliado no executor da bancada. [Rodada](evidence/observability-full-profile-22-caps-300s-hostinger.json) · [Latência](evidence/mixed-route-latency-hostinger.json)

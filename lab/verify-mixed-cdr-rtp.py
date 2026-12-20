@@ -37,10 +37,14 @@ def prepare_media(seconds):
         path.write_bytes((content * ((seconds + 1) // 2))[:seconds * bytes_per_second])
 
 
-def capture_streams(measure_duration=False):
+def capture_streams(expected, *, measure_duration=False):
+    from mixed_workload_budget import endpoint_span
+
+    port_spans = {base: endpoint_span(expected[group]) for (group, _), (base, _, _, _) in CASES.items()}
+    upper_port = max(base + span for base, span in port_spans.items())
     command = ["tshark", "-n", "-r", "mixed.pcap", "-Y",
-               "!icmp && ((ip.src == 192.168.57.20 && udp.dstport >= 31000 && udp.dstport <= 36499) || "
-               "(ip.dst == 192.168.57.20 && udp.srcport >= 31000 && udp.srcport <= 36499))",
+               f"!icmp && ((ip.src == 192.168.57.20 && udp.dstport >= 31000 && udp.dstport <= {upper_port}) || "
+               f"(ip.dst == 192.168.57.20 && udp.srcport >= 31000 && udp.srcport <= {upper_port}))",
                "-T", "fields", "-e", "ip.src", "-e", "udp.srcport", "-e", "ip.dst", "-e", "udp.dstport",
                "-e", "udp.payload"]
     if measure_duration:
@@ -69,7 +73,7 @@ def capture_streams(measure_duration=False):
             group, codec = endpoints[address]
             if packet[1] & 0x7f != codec:
                 continue
-            if not group <= port <= group + 2499:
+            if not group <= port <= group + port_spans[group]:
                 raise RuntimeError(f"RTP used port outside the endpoint range: {address}:{port}")
             sequence, timestamp = struct.unpack_from("!HI", packet, 2)
             stream = port, packet[8:12]
@@ -154,17 +158,19 @@ def duration_metrics(port, count, media_seconds, rx, tx, arrivals):
 
 
 def main(bridge, transcode=None, media_seconds=0):
+    from mixed_workload_budget import MAX_CALLS_PER_CLASS
+
     explicit = transcode is not None
     expected = {"bridge": bridge, "transcode": transcode if explicit else bridge}
-    if any(not 1 <= count <= 1200 for count in expected.values()):
+    if any(not 1 <= count <= MAX_CALLS_PER_CLASS for count in expected.values()):
         raise ValueError("expected call count outside the supported class budget")
     tone_fraction = runpy.run_path(str(Path(__file__).with_name("sipp") / "check-pcma-tones.py"))["tone_fraction"]
     if media_seconds:
         if not explicit or not 30 <= media_seconds <= 60 or sum(expected.values()) * media_seconds * 200 > 600000:
             raise ValueError("invalid long media proof budget")
-        flows, sent, duplicates, samples, tx, arrivals = capture_streams(measure_duration=True)
+        flows, sent, duplicates, samples, tx, arrivals = capture_streams(expected, measure_duration=True)
     else:
-        flows, sent, duplicates, samples = capture_streams()
+        flows, sent, duplicates, samples = capture_streams(expected)
     frames_per_call = media_seconds * 50 if media_seconds else 100
     summary = {}
     failures = []
