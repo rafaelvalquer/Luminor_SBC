@@ -527,3 +527,9 @@ A janela Userspace de 30 min a 12/4 manteve SIP, mídia e drenagem íntegros e t
 A reanálise SIP/NG confirmou os percentis originais e a ordem de ingresso de cada INVITE. O primeiro foi o mais lento nos quatro ensaios. Entre as chamadas seguintes de cada uma das três janelas de 30 min, a maior latência interna variou de 1,019 a 1,197 ms. O primeiro INVITE de cada uma dessas janelas ficou entre 10,079 e 10,812 ms. O resultado localiza a diferença na abertura da coorte e a maior parcela medida antes da oferta NG, sem determinar uma causa física. [Ordem dos INVITEs e latências](evidence/lightsail-bridge-first-invite-p99.json)
 
 Na Lightsail, as coortes PCMU de 10 e 25 chamadas completaram quatro segundos de mídia com 200 quadros por fluxo, payload íntegro e zero transcoders durante a chamada. Não houve sessões residuais. Os p99 internos foram 13,532 e 16,231 ms. [Provas PCMU](evidence/pcmu-load-lightsail.json)
+
+### Ryzen · margem local de 20%
+
+A janela de 30 min a 32 chamadas e 4 CAPS de abertura completou com p99 interno de 1,966 ms, 2.908.800 quadros por perna, zero descartes, zero OOM e zero sessões residuais. O mesmo runtime, afinidade e captura integral das três janelas a 40 foram preservados. Foram observados 31,81 MB de swap no guest. A faixa local com margem fica comprovada a 32 chamadas no perfil Docker/WSL2. A aplicação comercial exige qualificação da rede e do gerador externo, além da confirmação térmica. [Prova da margem](evidence/bridge-ryzen-32-4-1800-margin.json)
+
+Na Lightsail, as coortes pass-through PCMU a 50, 75, 100, 125 e 150 chamadas passaram SIP, áudio e drenagem. Cada fluxo de quatro segundos conservou 200 pacotes PT0 com payload íntegro e zero transcoders ativos. Os p99 internos ficaram entre 16,118 e 20,777 ms nesses cinco degraus. O degrau de 150 foi o maior executado nessa série. [Provas](evidence/pcmu-load-lightsail-stress.json)

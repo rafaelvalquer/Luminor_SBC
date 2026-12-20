@@ -63,3 +63,5 @@ Na composição privada usada no benchmark nativo da Hostinger, foram encontrado
 ### Journal v2 no pacote nativo já montado
 
 O primeiro bloco v1 passou. No primeiro bloco v2, o gerador terminou e o PostgreSQL mostrou 500 marcos CDR, 100 chamadas e 100 tentativas projetadas. A validação de replay reprovou porque o cursor não chegou ao fim. O spool usado registrou `malformed_record` no offset zero. A leitura independente validou a estrutura e o checksum dos 500 frames v2 gravados. A série ABBA parou após essa tentativa. O próximo controle usa um CDR Spool compilado do Core fixado e preserva as demais condições. [Prova da tentativa](evidence/observability-journal-native-v2-invalid.json)
+
+O CDR Spool e o coletor Ladder foram compilados do fonte fixado usando imagem local Go 1.26.12 e cache de módulos, sem acesso à rede. Foram verificados os hashes do arquivo de entrada e dos dois executáveis Linux amd64. O replay v2 e a coleta Ladder ainda aguardam ensaio com esses binários na Hostinger. [Proveniência do build](evidence/observability-pinned-go-build.json)

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "status": "BUILD_OFFLINE_VERIFICADO",
+  "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+  "imagem_sha256": "3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff",
+  "go": "1.26.12 linux/amd64",
+  "cgo_enabled": 0,
+  "goamd64": "v1",
+  "flags": [
+    "-mod=readonly",
+    "-p 1",
+    "-buildvcs=false",
+    "-trimpath"
+  ],
+  "sha256_src_tar": "b73c4e886e26e012e3f9b1d4bbb6480ca85065d9c4ba6365c318ea7effff5edd",
+  "sha256_binarios": {
+    "luminor-sip-trace-collector": "18a5d5b69c89d8d309c940891f05615f457344752201a9f78b2bc3ea5fa7d46c",
+    "luminor-cdr-spool": "4c10f6754aa27045a0c2cdc3bd02f6b52d8b0cb0580d8f8830f945a977437031"
+  }
+}
