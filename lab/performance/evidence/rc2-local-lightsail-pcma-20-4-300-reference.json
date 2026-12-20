@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "job": "56ddd70db7fd",
+  "status": "PASS_REFINAMENTO",
+  "escopo": "Standard PCMA ↔ G.729 local na Lightsail por cinco minutos",
+  "codec": "PCMA",
+  "engine": "reference",
+  "chamadas": 20,
+  "caps_configurados": 4,
+  "janela_s": 300,
+  "midia_s": 315,
+  "caps_observados": 3.998234884515194,
+  "cps_estabelecidos": 4.001978241033673,
+  "p99_invite_200_ms": 5.725,
+  "jitter_rtp_max_ms": 19.38567021527307,
+  "quadros_por_perna": 315000,
+  "ng_sessoes_finais": 0,
+  "rtpengine_cpu_nucleos_equivalentes": 0.13387397110024138,
+  "rtpengine_cpu_por_chamada": 0.006693698555012069,
+  "rtpengine_rss_max_bytes": 74117120,
+  "rtpengine_cpus": [
+    0
+  ],
+  "sbc_frequencia_mediana_mhz": 2499.996,
+  "sha256_elf": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+  "sha256_conf_sip": "1571d768ea455d4642dd026f31fbb9fbc15570f77ba92b36c0d39be0e3d0a824",
+  "sha256_indice_runtime_no_executor": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a",
+  "sha256_pcap_local": "a4a255278229f439144af3014a299b256f70620a545246e5d829a16979dd1f9c",
+  "sha256_audio_g711": "d3e7940324a3de44764820dd1dc67672a05083ccd58927eb767777bccb882b8f",
+  "sha256_audio_g729": "91722a0f3bcdf18fb1433a22347979d1717c13af9d3fa5b1dd1c3a2d1583975f",
+  "g711_saida_janelas_de_tom_validas": 29940,
+  "g711_saida_janelas_de_tom_total": 31500,
+  "g729_saida_janelas_de_tom_validas": 31500,
+  "g729_saida_janelas_de_tom_total": 31500,
+  "roteamento": {
+    "calls": 20,
+    "latency_ms": {
+      "ingress_to_offer": {
+        "p50": 0.367,
+        "p95": 0.552,
+        "p99": 4.159
+      },
+      "offer_to_ng_response": {
+        "p50": 0.367,
+        "p95": 0.446,
+        "p99": 0.559
+      },
+      "ng_response_to_egress": {
+        "p50": 0.08,
+        "p95": 0.168,
+        "p99": 0.187
+      },
+      "ingress_to_egress": {
+        "p50": 0.824,
+        "p95": 1.124,
+        "p99": 4.81
+      }
+    },
+    "meta_p99_ms": 5,
+    "p99_dentro_da_meta": true
+  },
+  "sha256_relatorio_privado": "03e95031f713527b39a69373bfc510e860d0eaaca9ad1fc272ed303a4a94fb52"
+}

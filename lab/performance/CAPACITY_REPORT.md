@@ -108,3 +108,5 @@ No Perfil F completo da Hostinger, 32 CAPS foi o maior degrau local que cumpriu 
 A Lightsail preservou mídia no RC.2 local a 50 chamadas PCMA ↔ G.729 com as duas engines. A janela de 60 s passou a meta de p99 em Standard, com 4,985 ms, e excedeu em Optimized, com 17,399 ms. [Prova](evidence/rc2-local-lightsail-pcma-50-10-60.json)
 
 No Standard Lightsail, a maior concorrência com mídia validada em cinco minutos foi de 30 chamadas neste refinamento. O p99 de 12,315 ms excedeu 5 ms. As janelas de 50 e 57 chamadas tiveram pausas nas saídas e ficaram inválidas. [Prova](evidence/rc2-local-lightsail-pcma-30-6-300-reference.json)
+
+A 20/4, o Standard Lightsail cumpriu os critérios de SIP, áudio e p99 por cinco minutos. O maior degrau com mídia integral nessa duração continua a 30, com p99 acima de 5 ms. [Prova](evidence/rc2-local-lightsail-pcma-20-4-300-reference.json)

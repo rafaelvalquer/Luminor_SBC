@@ -179,3 +179,5 @@ A janela Standard da Lightsail a 50/10 por cinco minutos também ficou inválida
 O Standard Lightsail recuperou mídia integral a 30/6 por cinco minutos, com drenagem válida. O p99 interno de 12,315 ms ainda excedeu a meta. O controle de cinco minutos a 20/4 está em execução. [Prova](evidence/rc2-local-lightsail-pcma-30-6-300-reference.json)
 
 A rampa RC.2 Ryzen confirmou mídia e sinalização nos oito blocos a 300/150, com todos os p99 internos acima de 5 ms. A 350/175, dois blocos passaram em mídia e o terceiro ficou invalidado por inversão SIP de 13 µs entre diálogos. O controle curto refinou a fronteira de p99 entre 14 e 15 chamadas para 7 e 8 CAPS. Nos 16 blocos a 15, só a chamada de ordem 15 excedeu 5 ms, com predominância do intervalo de espera NG. [Provas por bloco](evidence/rc2-ryzen-capacity-local.json) · [Métricas CSV](evidence/rc2-ryzen-capacity-local.csv)
+
+O Standard Lightsail passou 20/4 por 300 s com áudio e drenagem válidos e p99 interno de 4,810 ms. A faixa atual de p99 em cinco minutos está entre 20 e 30 chamadas. A janela intermediária de 25/5 foi iniciada. [Prova](evidence/rc2-local-lightsail-pcma-20-4-300-reference.json)
