@@ -12,12 +12,17 @@ import subprocess
 import time
 
 
+from mixed_workload_budget import EXTENDED_ANALYSIS_S, MAX_DURATION_S
+
+
 UNITS = ("luminor-sbc-signaling.service", "luminor-sbc-media.service")
 REASONS = ("sip_metrics_ok", "ng_pong")
 SYSTEMCTL = "/usr/bin/systemctl"
 PROPERTY = "--property=LoadState,ActiveState,SubState,MainPID,InvocationID,StatusText"
 HEALTH_PATH = "/api/v1/system/health/history"
 PREFIX = re.compile(r"luminor_p8_[A-Za-z0-9]{8}_[1-6]")
+# Long windows can use the browser allowance and extended post-run analysis.
+MAX_RUNTIME_S = MAX_DURATION_S + 45 + 105 + EXTENDED_ANALYSIS_S
 
 
 def process_cgroup(pid):
@@ -57,7 +62,7 @@ def verified_health(snapshot, units):
 
 class HealthUnits:
     def __init__(self, name, runtime_s):
-        if not PREFIX.fullmatch(name) or not 100 <= runtime_s <= 600:
+        if not PREFIX.fullmatch(name) or not 100 <= runtime_s <= MAX_RUNTIME_S:
             raise ValueError("unexpected Health benchmark unit prefix")
         self.name = name
         self.runtime_s = runtime_s

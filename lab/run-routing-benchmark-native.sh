@@ -24,11 +24,11 @@ else
     bridge_cps=$cps
     transcode_cps=$cps
 fi
-[[ $seconds =~ ^[1-9][0-9]{1,2}$ && $seconds -le 300 ]] || {
+read -r class_calls class_caps extended_calls extended_analysis_s large_capture_calls max_duration < <(python3 -B "$here/mixed_workload_budget.py")
+[[ $seconds =~ ^[1-9][0-9]{1,3}$ && $seconds -le $max_duration ]] || {
     printf 'invalid duration\n' >&2
     exit 2
 }
-read -r class_calls class_caps extended_calls extended_analysis_s large_capture_calls < <(python3 -B "$here/mixed_workload_budget.py")
 # Each SIPp worker has its own descriptor and port budget.
 for rate in "$bridge_cps" "$transcode_cps"; do
     [[ $rate =~ ^[1-9][0-9]{0,2}$ ]] && (( rate <= class_caps && seconds * rate <= class_calls )) || {
@@ -136,8 +136,8 @@ if ((calls_total > extended_calls)); then
     ready_ram_gib=6
     generator_memory=(-p MemoryMax=2G)
     verifier_memory=(-p MemoryMax=2G)
-    if ((calls_total > large_capture_calls)); then
-        # Reserve extra headroom for the post-run tshark reconciliation of two captures.
+    if ((calls_total > large_capture_calls || seconds > 300)); then
+        # Reserve extra headroom for long windows and post-run tshark reconciliation.
         ready_ram_gib=7
         verifier_memory=(-p MemoryMax=2560M)
     fi

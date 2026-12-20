@@ -41,6 +41,16 @@ class MixedClassTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rates(4, bridge, transcode, duration)
 
+    def test_thirty_minute_balanced_workload_respects_class_and_capture_budgets(self):
+        rates = SBC["per_class_rates"]
+        self.assertEqual(rates(4, 2, 2, 1800), ({"bridge": 2, "transcode": 2}, True))
+        self.assertEqual(endpoint_span(3600), 7299)
+        self.assertEqual(qualification_capture_mib(7200), 964)
+        with self.assertRaisesRegex(ValueError, "--seconds"):
+            rates(4, 2, 2, 1801)
+        with self.assertRaisesRegex(ValueError, "calls per class"):
+            rates(4, 3, 2, 1800)
+
     def test_ng_counts_class_registration_and_drain_independently(self):
         responses = []
         for call, ingress, egress in (("a", 10, 30), ("b", 11, 31), ("c", 10, 30)):

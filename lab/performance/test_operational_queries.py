@@ -1,8 +1,10 @@
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
 import sys
 import unittest
 from unittest.mock import call, patch
+from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mixed_operational_queries import LOGOUT, OperationalQueries
@@ -13,6 +15,15 @@ def sessions(count, *, limit=64):
 
 
 class OperationalQueriesTest(unittest.TestCase):
+    def test_call_search_window_covers_the_complete_workload(self):
+        for workload, expected in ((300, timedelta(minutes=25)), (1800, timedelta(minutes=40))):
+            with self.subTest(workload=workload):
+                operations = OperationalQueries(Path("/binaries"), Path("/state"), workload_seconds=workload)
+                intervals = parse_qs(urlsplit(operations.path).query)
+                start = datetime.fromisoformat(intervals["from"][0])
+                end = datetime.fromisoformat(intervals["to"][0])
+                self.assertEqual(end - start, expected)
+
     def test_read_proven_only_after_actual_activity_and_logout(self):
         operations = OperationalQueries(Path("/binaries"), Path("/state"))
         operations.token = "fixture"

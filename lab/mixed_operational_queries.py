@@ -32,12 +32,13 @@ LOGOUT = "/api/v1/auth/logout"
 
 
 class OperationalQueries:
-    def __init__(self, binaries, directory):
+    def __init__(self, binaries, directory, *, workload_seconds=0):
         self.binaries = binaries
         self.directory = directory
         now = datetime.now(timezone.utc)
+        forward_seconds = max(20 * 60, workload_seconds + 5 * 60)
         interval = {"from": (now - timedelta(minutes=5)).isoformat(timespec="seconds"),
-                    "to": (now + timedelta(minutes=20)).isoformat(timespec="seconds"),
+                    "to": (now + timedelta(seconds=forward_seconds)).isoformat(timespec="seconds"),
                     "node": "fixture-node"}
         self.path = "/api/v1/call-intelligence/calls?" + urlencode(interval)
         self.token = None
@@ -199,8 +200,9 @@ def browser_evidence(path):
 
 
 @contextmanager
-def start_operational_queries(directory, binaries, collector, service, web_root=None, browser=False, agent=None):
-    operator = OperationalQueries(binaries, directory)
+def start_operational_queries(directory, binaries, collector, service, web_root=None, browser=False, agent=None,
+                              *, workload_seconds=0):
+    operator = OperationalQueries(binaries, directory, workload_seconds=workload_seconds)
     collector.query(ACCESS_SQL)
     private = directory / "operator"
     private.mkdir(mode=0o700)

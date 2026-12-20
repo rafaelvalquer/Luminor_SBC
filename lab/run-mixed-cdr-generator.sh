@@ -21,12 +21,12 @@ else
     bridge_cps=$cps
     transcode_cps=$cps
 fi
-[[ $duration =~ ^[1-9][0-9]{1,2}$ && $duration -le 300 ]] || {
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+read -r class_calls class_caps _extended_calls _extended_analysis_s _large_capture_calls max_duration < <(python3 -B "$here/mixed_workload_budget.py")
+[[ $duration =~ ^[1-9][0-9]{1,3}$ && $duration -le $max_duration ]] || {
     printf 'invalid duration\n' >&2
     exit 2
 }
-here=$(cd -- "$(dirname -- "$0")" && pwd)
-read -r class_calls class_caps _ < <(python3 -B "$here/mixed_workload_budget.py")
 # Each SIPp worker has its own descriptor and port budget.
 for rate in "$bridge_cps" "$transcode_cps"; do
     [[ $rate =~ ^[1-9][0-9]{0,2}$ ]] && (( rate <= class_caps && duration * rate <= class_calls )) || {

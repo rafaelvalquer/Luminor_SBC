@@ -17,7 +17,8 @@ import time
 import mixed_sip_ladder as ladder
 from routing_benchmark_collector import Collector, PG_SOCKET
 from rtpengine_ng import exchange
-from mixed_workload_budget import EXTENDED_ANALYSIS_S, EXTENDED_CALLS, MAX_CALLS_PER_CLASS, MAX_CAPS_PER_CLASS
+from mixed_workload_budget import (EXTENDED_ANALYSIS_S, EXTENDED_CALLS, MAX_CALLS_PER_CLASS,
+                                   MAX_CAPS_PER_CLASS, MAX_DURATION_S)
 
 
 LAB = Path(__file__).resolve().parent
@@ -171,6 +172,8 @@ def current_media_sessions():
 
 
 def per_class_rates(default, bridge, transcode, seconds):
+    if not 10 <= seconds <= MAX_DURATION_S:
+        raise ValueError(f"--seconds must be between 10 and {MAX_DURATION_S} per class")
     explicit = bridge is not None or transcode is not None
     if explicit and (bridge is None or transcode is None):
         raise ValueError("--bridge-cps and --transcode-cps must be used together")
@@ -315,8 +318,6 @@ def main():
     parser.add_argument("--opensips", type=Path, default=Path("/usr/sbin/opensips"))
     parser.add_argument("--rtpengine", type=Path, default=Path("/usr/bin/rtpengine"))
     args = parser.parse_args()
-    if not 10 <= args.seconds <= 300:
-        parser.error("--seconds must be between 10 and 300 per class")
     try:
         rates, explicit = per_class_rates(args.cps_per_class, args.bridge_cps, args.transcode_cps, args.seconds)
     except ValueError as error:
@@ -466,7 +467,8 @@ def main():
             web_root = args.operational_web_root.resolve(strict=True) if args.operational_web_root else None
             queries, api, browser_result = stack.enter_context(start_operational_queries(
                 directory, args.operational_queries.resolve(strict=True), collector, service,
-                web_root=web_root, browser=args.operational_browser, agent=health_socket))
+                web_root=web_root, browser=args.operational_browser, agent=health_socket,
+                workload_seconds=args.seconds + args.media_seconds))
             processes.append(api)
         native_before = native_metrics["wait_ready"](sip)[1] if native_metrics else None
         native_samples = []

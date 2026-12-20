@@ -3,10 +3,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from mixed_health_units import HealthUnits, REASONS, UNITS, verified_health
+from mixed_health_units import HealthUnits, MAX_RUNTIME_S, REASONS, UNITS, verified_health
 
 
 class HealthUnitsTest(unittest.TestCase):
@@ -21,6 +21,15 @@ class HealthUnitsTest(unittest.TestCase):
                                                       "through": "2026-12-20T08:00:10Z", "available_ms": 10000}
                                                      for unit in (*UNITS, "optional-rc2.service")]},
                      "history": []}
+
+    def test_thirty_minute_runtime_is_bounded(self):
+        self.assertEqual(MAX_RUNTIME_S, 2070)
+        name = "luminor_p8_ABCDEF12_1"
+        with patch("mixed_health_units.process_cgroup", return_value="unexpected"):
+            with self.assertRaisesRegex(RuntimeError, "declared slice"):
+                HealthUnits(name, MAX_RUNTIME_S)
+        with self.assertRaisesRegex(ValueError, "unexpected Health"):
+            HealthUnits(name, MAX_RUNTIME_S + 1)
 
     def test_base_units_match_the_real_invocations(self):
         self.assertEqual(len(verified_health(self.snap, self.units)["availability"]), 2)
