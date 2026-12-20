@@ -1,11 +1,17 @@
 #!/bin/bash
-# Execute este worker em uma unidade transitÃƒÂ³ria sob a trava da Lightsail.
+# Execute este worker em uma unidade transitÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ria sob a trava da Lightsail.
 set -euo pipefail
 umask 077
 [[ ${INVOCATION_ID:-} && $EUID == 0 && ( $# == 1 || $# == 2 ) ]]
 self=$(realpath -e -- "$0")
 [[ "$1" =~ ^/home/[a-z_][a-z0-9_-]*/luminor-lab/contact-center\.[A-Za-z0-9]{8}$ ]]
 [[ $(realpath -e -- "$1") == "$1" && -d "$1" && $(stat -c '%a' "$1") == 700 ]]
+case "${LUMINOR_CONTACT_CENTER_PERIODO_MS:-}" in
+    "") probe_options=(--rodadas 3) ;;
+    500) probe_options=(--rodadas 20 --periodo-ms 500) ;;
+    750) probe_options=(--rodadas 14 --periodo-ms 750) ;;
+    *) echo "PerÃ­odo Contact Center fora da matriz" >&2; exit 2 ;;
+esac
 cd -- "$1"
 if [[ "$#" == 1 ]]; then
     test "$(df -Pk . | awk 'NR==2{print $4}')" -ge 1081344
@@ -85,7 +91,7 @@ for _ in {1..70}; do
     sleep .1
 done
 ss -Hlun 'sport = :5060' | grep -q '192.168.56.20:5060'
-taskset -c 1 python3 -B lab/performance/contact_center_probe.py --rodadas 3 > contact-center.json 2> probe.log
+taskset -c 1 python3 -B lab/performance/contact_center_probe.py "${probe_options[@]}" > contact-center.json 2> probe.log
 python3 -B lab/rtpengine_ng.py list > ng-after.json
 kill -INT "$cap_pid"
 wait "$cap_pid"
@@ -97,6 +103,6 @@ import json
 from pathlib import Path
 ng = json.loads(Path("ng-after.json").read_bytes())
 if ng.get("result") != "ok" or ng.get("calls") != [] or ng.get("limit_reached"):
-    raise SystemExit("Sessões NG residuais no Contact Center")
+    raise SystemExit("SessÃƒÂµes NG residuais no Contact Center")
 '
 sha256sum call.pcap capture.log contact-center.json ng-after.json profile.json sip.cfg > proof.sha256
