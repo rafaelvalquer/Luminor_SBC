@@ -54,6 +54,9 @@ if [[ $partitions ]]; then
     read -r hold media timeout_s <<< "${table%%$'\n'*}"
     mapfile -t load_table <<< "${table#*$'\n'}"
     sip_filter="udp portrange 5060-$((5059 + partitions))"
+    if [[ $sip_leg == both ]]; then
+        sip_filter="($sip_filter) or udp port 2223"
+    fi
 else
     limits=$(python3 -B "$tools/hold_plan.py" load "$calls" "$cps" "$window" "$@")
     read -r hold media timeout_s uac_rtp_max uas_rtp_max <<< "$limits"
@@ -66,13 +69,12 @@ if [[ -f $root/rc2/profile.json ]]; then
     python3 -B "$tools/routed_rc2.py" generator "$root/rc2" "$hold" "$media"
 else
     sed "s/5500/$((hold*1000))/" p0-uac.xml > hold-uac.xml
-    uas_edits=(-e "s/12000/$(((hold+20)*1000))/")
-    if [[ $partitions ]]; then
-        # Um ACK repetido fica no mesmo diálogo, sem reiniciar a mídia nem substituir o 200 BYE.
-        uas_edits+=(-e '/<recv request="BYE"/i\  <recv request="ACK" optional="true" advance_state="false"/>')
-    fi
-    sed "${uas_edits[@]}" p0-uas.xml > hold-uas.xml
+    sed "s/12000/$(((hold+20)*1000))/" p0-uas.xml > hold-uas.xml
     python3 -B "$tools/hold_rtp.py" generate "$media"
+fi
+if [[ $partitions || ( $rc2_codec && ${rtp_args[*]} == --ethernet ) ]]; then
+    # Receba novamente o ACK sem reiniciar a mídia ou avançar a espera pelo BYE.
+    sed -i '/<recv request="BYE"/i\  <recv request="ACK" optional="true" advance_state="false"/>' hold-uas.xml
 fi
 
 capture=
@@ -181,12 +183,16 @@ if [[ $capture_path != hold.pcap ]]; then
     rm -- "$capture_path"
     printf '%s\n' "$((SECONDS - copy_started))" > capture-ram-persist-s.txt
 fi
-sip_status=0 rtp_status=0 metrics_status=1
+sip_status=0 rtp_status=0 metrics_status=1 routing_status=-1
 tcpdump -nr hold.pcap -w hold-sip.pcap "$sip_filter" > sip-capture.log 2>&1 || sip_status=$?
 if ((sip_status == 0)); then
     if [[ $partitions ]]; then
         python3 -B "$tools/pcma_shard_plan.py" "${partition_args[@]}" --sip-capture hold-sip.pcap --output . \
             > sip.json || sip_status=$?
+        if [[ $sip_leg == both ]]; then
+            routing_status=0
+            python3 -B "$tools/bridge_internal_latency.py" hold-sip.pcap --calls "$calls" > routing.json || routing_status=$?
+        fi
     else
         python3 -B "$tools/hold_sip.py" hold-sip.pcap --calls "$calls" --window "$window" --leg "$sip_leg" \
             > sip.json || sip_status=$?
@@ -215,13 +221,13 @@ else
     python3 -B "$tools/hold_rtp.py" inspect hold.pcap --calls "$calls" --seconds "$media" "${sip_window[@]}" "${rtp_args[@]}" \
         > rtp.json || rtp_status=$?
 fi
-python3 - "$calls" "$cps" "$window" "$media" "$uac_status" "$uas_status" "$capture_status" "$sip_status" "$rtp_status" "$metrics_status" "$((SECONDS - analysis_started))" <<'PY'
+python3 - "$calls" "$cps" "$window" "$media" "$uac_status" "$uas_status" "$capture_status" "$sip_status" "$rtp_status" "$metrics_status" "$routing_status" "$((SECONDS - analysis_started))" <<'PY'
 import json
 from hashlib import file_digest
 from pathlib import Path
 import sys
 
-calls, caps, window, media, uac, uas, capture, sip, rtp, metrics, analysis_s = map(int, sys.argv[1:])
+calls, caps, window, media, uac, uas, capture, sip, rtp, metrics, routing_status, analysis_s = map(int, sys.argv[1:])
 with Path("capture.log").open() as log:
     complete = any(line.strip() == "0 packets dropped by kernel" for line in log)
 sip_data = json.loads(Path("sip.json").read_text()) if sip == 0 else None
@@ -229,7 +235,13 @@ rtp_data = json.loads(Path("rtp.json").read_text()) if rtp == 0 else None
 with Path("samples.jsonl").open("rb") as file:
     sampler_hash = file_digest(file, "sha256").hexdigest()
 counts = Path("rc2-counts.json")
-print(json.dumps({"hold": {"rc2_counts": json.loads(counts.read_bytes()) if counts.is_file() and counts.stat().st_size else None,
+routing = Path("routing.json")
+routing_data = json.loads(routing.read_bytes()) if routing.is_file() and routing.stat().st_size else None
+if routing_data:
+    routing_data["meta_p99_ms"] = 5
+    routing_data["p99_dentro_da_meta"] = routing_data["latency_ms"]["ingress_to_egress"]["p99"] <= 5
+print(json.dumps({"hold": {"routing": routing_data, "routing_status": routing_status if routing_status >= 0 else None,
+                           "rc2_counts": json.loads(counts.read_bytes()) if counts.is_file() and counts.stat().st_size else None,
                            "calls": calls, "caps_configured": caps, "window_s": window, "media_s": media,
                            "uac_status": uac, "uas_status": uas, "capture_complete": complete and capture == 0,
                            "sip": sip_data, "rtp": rtp_data, "samples_sha256": sampler_hash,

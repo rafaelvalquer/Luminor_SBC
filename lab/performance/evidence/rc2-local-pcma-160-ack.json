@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "status": "INVALIDO_SCENARIO_SIPP",
+  "host": "hostinger",
+  "codec": "PCMA",
+  "engine": "optimized",
+  "job": "3729a8861035",
+  "chamadas_ofertadas": 160,
+  "chamadas_com_invite_200_ack": 160,
+  "chamadas_com_bye_200": 155,
+  "caps_configurados": 32,
+  "janela_planejada_s": 60,
+  "captura_completa_sem_descartes": true,
+  "uas_dialogos_sem_200_bye_com_ack_repetido": 5,
+  "prova_ng_residual_valida": false,
+  "unidades_encerradas": true,
+  "trava_liberada": true,
+  "pcap_sha256": "d1f14a29829e48cbad0ef62de20950ed7e16cd38b931ba006cabca1cf1fd0f43",
+  "host_antes_e_depois_sha256": "2aad7b550388d08c7031f3bf6effdc86581b510ef97588606215d70ad81485a7",
+  "sha256_arquivos": {
+    "provisorio": "156ad9a5c21fee764158bc609213d0be9880fd2e9cb8d23a3471452399e4f85e",
+    "transacoes_sip": "a43c2d7e1d5020be8ee55070471520f0756a5acdcde5ba598a10f4630a70c763",
+    "stdout": "e572eb5c05798c641c950d3bd81336d7cfeca6ca116b70996a184ff920dea9a3",
+    "stderr": "fc2d67cd2d349108dbec27f0235cf3abe1b5759e845152867a18ae4489e1172b"
+  }
+}

@@ -29,6 +29,7 @@ generator_cpus=${LUMINOR_PERF_RYZEN_GENERATOR_CPUS:-20,22}
 case "$generator_cpus" in
     20,22) ;;
     20,22,24,26) [[ $partitions && $sbc_cpus != 16,18,24,26 ]] ;;
+    12,14,20,22,24,26) [[ $partitions && $sbc_cpus != 16,18,24,26 ]] ;;
     *) echo "Afinidade do gerador fora da matriz Ryzen" >&2; exit 2 ;;
 esac
 [[ ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv && $(ip -o link show | wc -l) -eq 1 ]]

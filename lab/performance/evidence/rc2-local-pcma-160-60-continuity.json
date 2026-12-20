@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "status": "INVALIDO_CONTINUIDADE_RTP",
+  "job": "7e52f7203475",
+  "host": "hostinger",
+  "codec": "PCMA",
+  "engine": "optimized",
+  "chamadas": 160,
+  "chamadas_concluidas": 160,
+  "caps_configurados": 32,
+  "caps_observados": 31.98283949683551,
+  "janela_sip_s": 60,
+  "media_s": 75,
+  "captura_completa_sem_descartes": true,
+  "pcap_bytes": 385615508,
+  "pcap_sha256": "c0acd5b4adc9be3c6fdf1be06fc770cd0ea91716eb748208855eed43731ff022",
+  "quadros_por_direcao": {
+    "g711_entrada": 600000,
+    "g729_entrada": 600000,
+    "g711_saida": 600000,
+    "g729_saida": 600000
+  },
+  "quadros_minimos_por_fluxo_na_janela": 2998,
+  "continuidade_medida_por_direcao": {
+    "g711_entrada": {
+      "fluxos": 160,
+      "min_quadros_janela": 2999,
+      "max_intervalo_ms": 48.871,
+      "fluxos_intervalo_acima_250_ms": 0,
+      "pior_borda_ms": 20.528
+    },
+    "g729_entrada": {
+      "fluxos": 160,
+      "min_quadros_janela": 3000,
+      "max_intervalo_ms": 46.82,
+      "fluxos_intervalo_acima_250_ms": 0,
+      "pior_borda_ms": 24.249
+    },
+    "g711_saida": {
+      "fluxos": 160,
+      "min_quadros_janela": 2997,
+      "max_intervalo_ms": 67.532,
+      "fluxos_intervalo_acima_250_ms": 0,
+      "pior_borda_ms": 23.509
+    },
+    "g729_saida": {
+      "fluxos": 160,
+      "min_quadros_janela": 2998,
+      "max_intervalo_ms": 82.358,
+      "fluxos_intervalo_acima_250_ms": 0,
+      "pior_borda_ms": 23.613
+    }
+  },
+  "prova_ng": {
+    "variant": "optimized",
+    "codec": "PCMA",
+    "ng_port": 22231,
+    "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+    "perfil_sip_sha256": "7a33cf3dae9efc92c59ed0bf989a62dde70cd328f83f5061ac68f60f9c1bc018",
+    "cpu_affinity": [
+      0,
+      1
+    ],
+    "chains": [
+      {
+        "chain": "PCMA/8000 -> G729/8000",
+        "num": 0,
+        "packets": 600000,
+        "bytes": 96000000,
+        "samples": 96000000
+      },
+      {
+        "chain": "G729/8000 -> PCMA/8000",
+        "num": 0,
+        "packets": 600000,
+        "bytes": 12000000,
+        "samples": 96000000
+      }
+    ],
+    "sessions_after": 0
+  },
+  "runtime_index_sha256": "7c3e71030a5c5f6c1ac37e3526590d0a92668f890690b68d5bfe142b576ec8ea",
+  "unidades_encerradas": true,
+  "trava_liberada": true,
+  "host_antes_e_depois_sha256": "2aad7b550388d08c7031f3bf6effdc86581b510ef97588606215d70ad81485a7",
+  "sha256_arquivos": {
+    "provisorio": "a760b2e33accf5afac57fb0c98f2d1791e36e9b6a5bcfa7c6bc98f239e107fdf",
+    "diagnostico": "477f6954925c5b3921423a58fef323b988460ffeed248e0197b47d3b01a59af3",
+    "stdout": "e8ac316fe0de8f3197527c58257fb6756f3635cc8df3435f7eb6dbeb032c2d41"
+  }
+}

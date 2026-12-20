@@ -29,7 +29,10 @@ luminor-perf-ryzen-pcma-pairs-bridge-2000-cpu4-ram,bridge,FAIL_SBC_SHM,2000,400,
 luminor-perf-ryzen-pcma-pairs-bridge-1800-cpu4-ram,bridge,PASS_EXPLORATORIO,1800,360,359.7136711223627,60,96,4,136.641,3.0239569630312597,0,0,True,30e5abb92c5060b25951281deb65ed9cd887c074ab00ca9fba9b7981b5c55502
 luminor-perf-ryzen-pcma-pairs-bridge-1900-cpu4-ram,bridge,PASS_EXPLORATORIO,1900,380,379.84459627988696,60,96,4,33.945,3.125291658005575,0,0,True,659880a87609b681eebffbf69a46b2786ab6ce34dd8bf58a8d329e2d18286406
 luminor-perf-ryzen-pcma-pairs-bridge-2000-cpu4-shm128,bridge,PASS_EXPLORATORIO,2000,400,399.4754782898287,60,128,4,79.856,3.3798666314112853,0,0,True,98c7357173d0acf4323e9e2ffda30fc4e5f1bcd62dd075db2f4048987afbe178
+luminor-perf-ryzen-pcma-pairs-bridge-2200-cpu4-shm128,bridge,FAIL_SBC_SIP,2200,440,,60,128,4,,,0,0,True,
 luminor-perf-ryzen-pcma-pairs-generator-1440,gerador,PASS_CONTROLE_GERADOR,1440,290,289.8930540575956,60,,,,,0,,False,bc932b1b4b72cc853bd6bcc9bfc2d4d6388166c49ac7251c34f7cae4851f834d
 luminor-perf-ryzen-pcma-pairs-generator-1920,gerador,FAIL_GENERATOR,1920,386,386.11321088968094,60,,,,,0,,False,432da91d144fdb3ed4a0bc6969594090b6ce63962c216439e25ab2c23e56881a
 luminor-perf-ryzen-pcma-pairs-generator-1920-r2,gerador,PASS_CONTROLE_GERADOR,1920,386,386.0342548039427,60,,,,,0,,False,ea5684eb662f9d0f6dce3ee2152c161b5c796a44a9748b8ef12e8ebfbed8e46b
 luminor-perf-ryzen-pcma-pairs-generator-2400-ram,gerador,PASS_CONTROLE_GERADOR,2400,484,484.17685388104326,60,,,,,0,,True,d616453e3395a226c909931953399e1848dda2f2f04ad9bd21da7bdcea025a6e
+luminor-perf-ryzen-pcma-pairs-generator-2640-ram,gerador,FAIL_GENERATOR,2640,532,529.3607446876662,60,,,,,0,,True,056743126f558b55febcc76bdee1d348db61b7738fadbcc30f2a27ae75aa519e
+luminor-perf-ryzen-pcma-pairs-generator-2640-ram-cpu6,gerador,PASS_CONTROLE_GERADOR,2640,532,531.7930969786042,60,,,,,0,,True,1a8f1f7459b58ad330ec65066b88b248eac7e1f294389f7b19724f800997c590

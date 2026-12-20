@@ -73,6 +73,80 @@
       "sha256_pcap_original": "64c6cfa80dba20e26fcba0dd9ee096e064d85b2a6aebd7be5ff4eb4a09f02950",
       "sha256_pcap_filtrado": "af045d05f1058be86d391f28c505d41302a93637d9be199f06160b21f842f215",
       "commit_analisador": "31a64d8d5d984fb2f7f047b491402d6abf8feea8"
+    },
+    {
+      "container": "luminor-perf-ryzen-pcma-pairs-bridge-1900-cpu4-ram",
+      "cpus_sbc": [
+        16,
+        18,
+        28,
+        30
+      ],
+      "caps_configurados": 380,
+      "status_midia": "PASS_EXPLORATORIO",
+      "calls": 1900,
+      "latency_ms": {
+        "ingress_to_offer": {
+          "p50": 0.764,
+          "p95": 6.745,
+          "p99": 15.478
+        },
+        "offer_to_ng_response": {
+          "p50": 0.286,
+          "p95": 0.854,
+          "p99": 3.914
+        },
+        "ng_response_to_egress": {
+          "p50": 0.092,
+          "p95": 0.839,
+          "p99": 3.636
+        },
+        "ingress_to_egress": {
+          "p50": 1.256,
+          "p95": 9.213,
+          "p99": 20.57
+        }
+      },
+      "sha256_pcap_original": "659880a87609b681eebffbf69a46b2786ab6ce34dd8bf58a8d329e2d18286406",
+      "sha256_pcap_filtrado": "39c57b1d5d1a75b60350151f4c9e7ec6b95f22d997990f1b039788d27a8b16ae",
+      "commit_analisador": "31a64d8d5d984fb2f7f047b491402d6abf8feea8"
+    },
+    {
+      "container": "luminor-perf-ryzen-pcma-pairs-bridge-1600-cpu4-ram",
+      "cpus_sbc": [
+        16,
+        18,
+        28,
+        30
+      ],
+      "caps_configurados": 320,
+      "status_midia": "PASS_EXPLORATORIO",
+      "calls": 1600,
+      "latency_ms": {
+        "ingress_to_offer": {
+          "p50": 0.508,
+          "p95": 18.052,
+          "p99": 44.582
+        },
+        "offer_to_ng_response": {
+          "p50": 0.301,
+          "p95": 1.028,
+          "p99": 3.498
+        },
+        "ng_response_to_egress": {
+          "p50": 0.098,
+          "p95": 1.626,
+          "p99": 4.423
+        },
+        "ingress_to_egress": {
+          "p50": 1.086,
+          "p95": 20.193,
+          "p99": 45.079
+        }
+      },
+      "sha256_pcap_original": "b0ea1d751a951a6fdd2472348174b2228d4171eb4499fb46e8d68bfbef167541",
+      "sha256_pcap_filtrado": "01ca0a80b1978c2669e51d6a1fe4b6021732078b58dc74720e175e527ab60b90",
+      "commit_analisador": "31a64d8d5d984fb2f7f047b491402d6abf8feea8"
     }
   ]
 }
