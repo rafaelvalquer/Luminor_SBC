@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from rc2_runner import BINARIES, NATIVE_CPUS, RYZEN_CPUS, RYZEN_SIPP_SHA256, check_network, mapped_hash_overlay, ryzen_profile, setup, sipp
+from rc2_runner import BINARIES, NATIVE_CPUS, RYZEN_CPUS, RYZEN_SIPP_SHA256, check_network, mapped_hash_overlay, render_rtp_uas, ryzen_profile, setup, sipp
 
 
 class RyzenRunnerTest(TestCase):
@@ -21,6 +21,14 @@ class RyzenRunnerTest(TestCase):
             with patch("rc2_runner.mmap.mmap"), patch("rc2_runner.Path.read_text", side_effect=[mapping, changed]):
                 with self.assertRaisesRegex(RuntimeError, "exclusivamente"):
                     mapped_hash_overlay(100, library)
+
+    def test_rtp_uas_accepts_duplicate_ack_without_advancing(self):
+        original = '<nop/>\n  <recv request="BYE" timeout="20000"/>\n'
+        rendered = render_rtp_uas(original)
+        self.assertEqual(rendered, '<nop/>\n  <recv request="ACK" optional="true" advance_state="false"/>\n'
+                                  '  <recv request="BYE" timeout="20000"/>\n')
+        with self.assertRaisesRegex(ValueError, "única"):
+            render_rtp_uas(original * 2)
 
     def test_native_and_ryzen_sipp_affinities(self):
         native = sipp(Path("uac.xml"), "192.168.56.10", 21000, 10)

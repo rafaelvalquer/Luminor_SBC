@@ -139,6 +139,15 @@ def cpu_list(cpus):
     return ",".join(map(str, cpus))
 
 
+def render_rtp_uas(original):
+    # A retransmitted final SIP response may cause the SBC to repeat the ACK.
+    marker = '  <recv request="BYE"'
+    if original.count(marker) != 1:
+        raise ValueError("A fixture G.729 deve conter uma única recepção de BYE")
+    optional_ack = '  <recv request="ACK" optional="true" advance_state="false"/>\n'
+    return original.replace(marker, optional_ack + marker, 1)
+
+
 def sipp(scenario, addr, port, calls, cpus=NATIVE_CPUS[1]):
     return ["taskset", "-c", cpu_list(cpus), "prlimit", "--nofile=1024:1024", "--", "sipp", "-sf", str(scenario), "-i", addr, "-p", "5060", "-mi", addr,
             "-min_rtp_port", str(port), "-max_rtp_port", str(port + max(200, 2*calls) - 1),
@@ -154,6 +163,8 @@ def round_run(cwd, runtime, inputs, codec, variant, calls, caps, cpus=NATIVE_CPU
     source_g711, source_g729 = inputs / codec / "source.g711", inputs / "source.g729"
     (cwd / "uac.g711").symlink_to(source_g711)
     (cwd / "uas.g729").symlink_to(source_g729)
+    uas_template = (ROOT / "lab/sipp/p0-uas-g729.xml").read_text(encoding="utf-8")
+    (cwd / "uas.xml").write_text(render_rtp_uas(uas_template), encoding="utf-8")
     with (cwd / "parser.log").open("xb") as log:
         subprocess.run([str(opensips), "-C", "-f", str(config)], env=env, stdout=log,
                        stderr=subprocess.STDOUT, check=True)
@@ -193,7 +204,7 @@ def run_processes(rtpengine, opensips, library, config, env, codec, variant, sou
                                "-w", str(capture),
                                "udp"], trace, env)
         ready(cap, lambda: "listening on" in trace.read_text())
-        uas = start(cleanup, sipp(ROOT / "lab/sipp/p0-uas-g729.xml", "192.168.56.30", 22000, calls, generator_cpus), Path("uas.log"), env)
+        uas = start(cleanup, sipp(Path("uas.xml"), "192.168.56.30", 22000, calls, generator_cpus), Path("uas.log"), env)
         ready(uas, lambda: "192.168.56.30:5060" in subprocess.check_output(["ss", "-H", "-lun"], text=True))
         clock_before = frequencies()
         identity, before = cpu_ticks(media.pid)
