@@ -7,17 +7,20 @@ set -euo pipefail
 umask 077
 export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-[[ ( $# == 3 || ( $# == 4 && ( $4 == pcmu || $4 == g722 || $4 == g729 || $4 == opus ) ) ) && $1 =~ ^(1|3)$ &&
+[[ ( $# == 3 || ( $# == 4 && $4 =~ ^(pcmu|g722|g729|opus|standard-(pcmu|g722|opus)|direction-(pcma|pcmu)-(encoder|decoder)-(reference|optimized))$ ) ) && $1 =~ ^(1|3)$ &&
    $2 =~ ^[1-9][0-9]{0,2}$ && $3 =~ ^[1-9][0-9]{0,2}$ ]] || {
-    echo "uso: rc2_ryzen.sh <séries 1 ou 3> <chamadas> <CAPS> [pcmu, g722, g729 ou opus]" >&2
+    echo "uso: rc2_ryzen.sh <séries 1 ou 3> <chamadas> <CAPS> [codec, standard-<codec> ou direction-<codec>-<sentido>-<engine>]" >&2
     exit 2
 }
 series=$1 calls=$2 caps=$3
 (( calls <= 496 && caps <= calls && calls <= 3*caps ))
 mode=${4:-rc2}
-if [[ $mode == pcmu || $mode == g722 || $mode == g729 || $mode == opus ]]; then
-    (( series == 1 && calls >= 2 && calls == caps ))
-fi
+case "$mode" in
+    rc2) ;;
+    standard-*) (( series == 1 && calls >= 2 && calls <= 50 && calls == caps )) ;;
+    direction-*) (( series == 1 && calls <= 25 && calls == caps )) ;;
+    *) (( series == 1 && calls >= 2 && calls == caps )) ;;
+esac
 [[ -f /.dockerenv && $(cat /proc/self/cgroup) == 0::/ ]]
 [[ $(readlink /proc/self/ns/net) == "$(readlink /proc/1/ns/net)" ]]
 [[ $(ip -o link show | wc -l) -eq 1 ]]
@@ -38,7 +41,7 @@ memory_bytes=$(python3 -B /suite/lab/performance/routed_resource.py effective-me
 pids=$(cat /sys/fs/cgroup/pids.max)
 [[ $memory_bytes =~ ^[1-9][0-9]{8,9}$ && $pids =~ ^[1-9][0-9]{1,2}$ ]]
 (( memory_bytes >= 350*1024*1024 && memory_bytes <= 2*1024*1024*1024 && pids >= 96 && pids <= 512 ))
-if [[ $mode == opus ]] && (( calls > 176 || 2*calls + 160 > pids )); then
+if [[ $mode == opus || $mode == standard-opus ]] && (( calls > 176 || 2*calls + 160 > pids )); then
     echo "FAIL_RESOURCE_LIMIT orçamento de processos para reprodução PCAP Opus" >&2
     exit 1
 fi
@@ -71,18 +74,37 @@ tar --no-same-owner -xzf /bundle/paired-runtime.tar.gz -C /tmp/luminor-rc2-ryzen
 tar --no-same-owner -xzf /bundle/inputs.tar.gz -C /tmp/luminor-rc2-ryzen/inputs
 (cd /tmp/luminor-rc2-ryzen/inputs; sha256sum -c --strict SHA256SUMS) > fixtures-verificadas.log
 
+record_teardown() {
+    local status=$?
+    trap - EXIT
+    ss -H -lun > sockets.after || status=1
+    if grep -Eq "192\.168\.56\.(10|20|30):|127\.0\.0\.1:2223[01]" sockets.after; then
+        echo "Socket SIP ou NG residual no namespace RC.2 Ryzen" >&2
+        status=1
+    fi
+    exit "$status"
+}
+trap record_teardown EXIT
+
 if [[ $mode == pcmu || $mode == g722 || $mode == g729 || $mode == opus ]]; then
     python3 -B -u /suite/lab/performance/pcmu_load.py --docker-ryzen --runtime /bundle/runtime-index.json \
         --inputs /tmp/luminor-rc2-ryzen/inputs --codec "${mode^^}" --chamadas "$calls" --evidencias /evidence/rodadas
+    result=rodadas/piloto.json
+elif [[ $mode == standard-* ]]; then
+    codec=${mode#standard-}
+    python3 -B -u /suite/lab/performance/standard_transcoding_load.py --docker-ryzen \
+        --runtime /bundle/runtime-index.json --inputs /tmp/luminor-rc2-ryzen/inputs \
+        --codec-destino "${codec^^}" --chamadas "$calls" --evidencias /evidence/rodadas
+    result=rodadas/piloto.json
+elif [[ $mode == direction-* ]]; then
+    IFS=- read -r _ codec sense engine <<< "$mode"
+    python3 -B -u /suite/lab/performance/rc2_direction_probe.py --docker-ryzen \
+        --runtime /bundle/runtime-index.json --inputs /tmp/luminor-rc2-ryzen/inputs \
+        --codec "${codec^^}" --sentido "$sense" --engine "$engine" --chamadas "$calls" --evidencias /evidence/rodadas
     result=rodadas/piloto.json
 else
     python3 -B -u /suite/lab/performance/rc2_runner.py --docker-ryzen --runtime /bundle/runtime-index.json \
         --inputs /tmp/luminor-rc2-ryzen/inputs --series "$series" --calls "$calls" --caps "$caps" --evidencias /evidence/rodadas
     result=rodadas/comparacao.json
-fi
-ss -H -lun > sockets.after
-if grep -Eq "192\\.168\\.56\\.(10|20|30):|127\\.0\\.0\\.1:2223[01]" sockets.after; then
-    echo "Socket SIP ou NG residual no namespace RC.2 Ryzen" >&2
-    exit 1
 fi
 sha256sum "$result" > resultado.sha256

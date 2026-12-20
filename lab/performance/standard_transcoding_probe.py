@@ -106,7 +106,7 @@ def sdp_port(body, sender, codec):
     return int(header[1])
 
 
-def negotiation(capture, callee_codec, uac, uas):
+def negotiated_dialogs(capture, callee_codec, uac, uas):
     fields = ("ip.src", "ip.dst", "sip.Method", "sip.Status-Code", "sip.Call-ID", "udp.payload")
     query = 'sdp && sip.CSeq.method == "INVITE" && (sip.Method == "INVITE" || sip.Status-Code == 200)'
     messages = {}
@@ -124,11 +124,20 @@ def negotiation(capture, callee_codec, uac, uas):
         raw_message = bytes.fromhex(raw.replace(":", ""))
         body = raw_message.split(b"\r\n\r\n", 1)[1].decode("ascii")
         record = {"call_id": dialog, "codec": codec, "porta": sdp_port(body, src, codec)}
-        if messages.setdefault(pair, record) != record:
+        if messages.setdefault(pair, {}).setdefault(dialog, record) != record:
             raise ValueError("SDP divergiu na retransmissão")
     if messages.keys() != pairs:
         raise ValueError("Oferta e resposta incompletas nas duas pernas")
+    for pair, records in messages.items():
+        endpoint = UAC if UAC in pair else UAS
+        if set(records) != set(dialogs[endpoint]) or len({r["porta"] for r in records.values()}) != len(records):
+            raise ValueError("SDP sem uma porta distinta por diálogo")
     return messages
+
+
+def negotiation(capture, callee_codec, uac, uas):
+    groups = negotiated_dialogs(capture, callee_codec, uac, uas)
+    return {pair: next(iter(group.values())) for pair, group in groups.items()}
 
 
 def read_frames(capture, descriptions):
@@ -181,7 +190,7 @@ def verify_opus(payloads, tone):
         opus.opus_decoder_destroy(decoder)
 
 
-def verify_chains(stats, callee_codec, media):
+def verify_chains(stats, callee_codec, media, calls=1):
     expected = {("PCMA", callee_codec): media[(UAC, SBC)]["bytes"],
                 (callee_codec, "PCMA"): media[(UAS, SBC)]["bytes"]}
     for row in stats:
@@ -195,11 +204,42 @@ def verify_chains(stats, callee_codec, media):
         if "G722" in (source, target):
             sample_rates.add(16_000)
         if (size is None or int(rate) != codec_clock(source) or int(target_rate) != codec_clock(target)
-                or (row["num"], row["packets"], row["bytes"]) != (0, FRAMES, size)
-                or row["samples"] not in {FRAMES * rate // 50 for rate in sample_rates}):
+                or (row["num"], row["packets"], row["bytes"]) != (0, calls * FRAMES, size)
+                or row["samples"] not in {calls * FRAMES * rate // 50 for rate in sample_rates}):
             raise ValueError(f"Contadores NG divergem dos pacotes capturados: {row}")
     if expected:
         raise ValueError(f"Cadeias NG ausentes: {sorted(expected)}")
+
+
+def verify_flow(capture, pair, codec, captured, hashes, window, suffix=""):
+    if len(captured) != FRAMES:
+        raise ValueError(f"Contagem RTP divergente em {pair}: {len(captured)}")
+    src, dst = pair
+    pt, _, kind = PROTOCOLS[codec]
+    _, seq, stamp, ssrc, _ = captured[0]
+    stream = Stream(seq, stamp, ssrc, FRAMES, clock_rate=codec_clock(codec))
+    for index, (arrival, seq, stamp, ssrc, payload) in enumerate(captured):
+        if seq != (stream.seq + index) % 65536:
+            raise ValueError(f"RTP reordenado ou com lacuna em {pair}")
+        stream.add(seq, stamp, ssrc, payload, arrival, window[0] <= arrival < window[1])
+    result = stream.finish(window)
+    payloads = [f[-1] for f in captured]
+    result.update(pt=pt, codec=codec, bytes=sum(map(len, payloads)))
+    if src != SBC:
+        if result["payload_sha256"] != hashes[src]:
+            raise ValueError(f"A entrada RTP diverge da fonte em {pair}")
+    else:
+        tone = TONE[UAC if dst == UAS else UAS]
+        spec = Leg(f"saida_{dst}", pt, PROTOCOLS[codec][1], kind, tone, True)
+        if codec == "OPUS":
+            good, total = verify_opus(payloads, tone)
+        else:
+            audio = capture.with_name(f"saida-{dst}{suffix}.{kind}")
+            audio.write_bytes(b"".join(payloads))
+            good, total = (verify_g722_audio(audio, spec) if codec == "G722"
+                           else verify_audio(audio, spec, SECONDS))
+        result.update(tom_hz=tone, janelas_tom=good, janelas_total=total)
+    return result
 
 
 class StandardProbe:
@@ -241,44 +281,22 @@ class StandardProbe:
         window = sip["window_start_ns"], sip["window_end_ns"]
         media = {}
         for pair, captured in frames.items():
-            if len(captured) != FRAMES:
-                raise ValueError(f"Contagem RTP divergente em {pair}: {len(captured)}")
-            src, dst = pair
-            codec = descriptions[pair]["codec"]
-            pt, _, kind = PROTOCOLS[codec]
-            _, seq, stamp, ssrc, _ = captured[0]
-            stream = Stream(seq, stamp, ssrc, FRAMES, clock_rate=codec_clock(codec))
-            for index, (arrival, seq, stamp, ssrc, payload) in enumerate(captured):
-                if seq != (stream.seq + index) % 65536:
-                    raise ValueError(f"RTP reordenado ou com lacuna em {pair}")
-                stream.add(seq, stamp, ssrc, payload, arrival, window[0] <= arrival < window[1])
-            result = stream.finish(window)
-            payloads = [f[-1] for f in captured]
-            result.update(pt=pt, codec=codec, bytes=sum(map(len, payloads)))
-            if src != SBC:
-                if result["payload_sha256"] != hashes[src]:
-                    raise ValueError(f"A entrada RTP diverge da fonte em {pair}")
-            else:
-                tone = TONE[UAC if dst == UAS else UAS]
-                spec = Leg(f"saida_{dst}", pt, PROTOCOLS[codec][1], kind, tone, True)
-                if codec == "OPUS":
-                    good, total = verify_opus(payloads, tone)
-                else:
-                    audio = capture.with_name(f"saida-{dst}.{kind}")
-                    audio.write_bytes(b"".join(payloads))
-                    good, total = (verify_g722_audio(audio, spec) if codec == "G722"
-                                   else verify_audio(audio, spec, SECONDS))
-                result.update(tom_hz=tone, janelas_tom=good, janelas_total=total)
-            media[pair] = result
+            media[pair] = verify_flow(capture, pair, descriptions[pair]["codec"], captured, hashes, window)
         verify_chains(stats, self.callee_codec, media)
         return {"sip": sip, "sdp": {f"{a}>{b}": v for (a, b), v in descriptions.items()},
                 "rtp": {f"{a}>{b}": v for (a, b), v in media.items()},
                 "fontes_sha256": hashes, "pcap_sha256": digest(capture)}
 
 
-def run(out, runtime, inputs, codec, cpus):
+def run(out, runtime, inputs, codec, cpus, calls=1, probe=None):
     config = configure_pair(out, runtime, codec)
     sources = prepare_sources(out, codec)
+    if codec == "OPUS" and calls > 1:
+        scenario = out / "uas.xml"
+        template = scenario.read_text(encoding="utf8")
+        if template.count("[media_port]") != 1:
+            raise ValueError("Fixture Opus sem uma porta de mídia única no SDP")
+        scenario.write_text(template.replace("[media_port]", "[auto_media_port]"), encoding="utf8")
     env = {key: value for key, value in os.environ.items() if not key.startswith("LD_")}
     env["LD_LIBRARY_PATH"] = f"{runtime}/lib:{runtime}/modules"
     engine = runtime / "bin/rtpengine"
@@ -291,8 +309,8 @@ def run(out, runtime, inputs, codec, cpus):
     os.chdir(out)
     try:
         return run_processes(engine, sip, inputs / VARIANT / "lib/libbcg729.so.0", config, env,
-                             "PCMA", VARIANT, sources[UAC], sources[UAS], 1, 1, cpus,
-                             direction_probe=StandardProbe(codec), uas_sipp_options=uas_options)
+                             "PCMA", VARIANT, sources[UAC], sources[UAS], calls, calls, cpus,
+                             direction_probe=probe if probe is not None else StandardProbe(codec), uas_sipp_options=uas_options)
     finally:
         os.chdir(old)
 

@@ -51,7 +51,7 @@ def parse_sdp(body, sender, codec, direction):
     return int(words[1])
 
 
-def negotiation(capture, codec, encoder):
+def cohort_negotiation(capture, codec, encoder, calls):
     fields = ("ip.src", "ip.dst", "sip.Method", "sip.Status-Code", "sip.Call-ID", "udp.payload")
     query = 'sdp && sip.CSeq.method == "INVITE" && (sip.Method == "INVITE" || sip.Status-Code == 200)'
     messages = {}
@@ -67,15 +67,28 @@ def negotiation(capture, codec, encoder):
         leg_codec = codec if UAC in pair else "G729"
         port = parse_sdp(body, src, leg_codec, direction)
         record = {"call_id": dialog, "codec": leg_codec, "direcao": direction, "porta": port}
-        if messages.setdefault(pair, record) != record:
+        group = messages.setdefault(pair, {})
+        if group.setdefault(dialog, record) != record:
             raise ValueError("SDP divergiu na retransmissão")
-    if messages.keys() != pairs or any(messages[p]["call_id"] != messages[p[::-1]]["call_id"] for p in offers):
-        raise ValueError("Oferta e resposta incompletas por diálogo")
-    ports = {p: {(v["porta"], messages[p[::-1]]["porta"])} for p, v in messages.items()}
+    if messages.keys() != pairs:
+        raise ValueError("SDP ausente em uma das pernas")
+    ports = {}
+    for pair, group in messages.items():
+        reverse = messages[pair[::-1]]
+        if len(group) != calls or group.keys() != reverse.keys():
+            raise ValueError("Oferta e resposta incompletas por diálogo")
+        if len({record["porta"] for record in group.values()}) != calls:
+            raise ValueError("Porta SDP reutilizada entre diálogos da coorte")
+        ports[pair] = {(record["porta"], reverse[dialog]["porta"]) for dialog, record in group.items()}
     return messages, ports
 
 
-def check_chains(stats, codec, encoder):
+def negotiation(capture, codec, encoder):
+    messages, ports = cohort_negotiation(capture, codec, encoder, 1)
+    return {pair: next(iter(group.values())) for pair, group in messages.items()}, ports
+
+
+def check_chains(stats, codec, encoder, calls=1):
     forward, reverse = f"{codec}/8000 -> G729/8000", f"G729/8000 -> {codec}/8000"
     active = forward if encoder else reverse
     seen = set()
@@ -84,7 +97,7 @@ def check_chains(stats, codec, encoder):
         if name not in (forward, reverse) or name in seen:
             raise ValueError("Cadeia NG duplicada ou desconhecida")
         seen.add(name)
-        packets = FRAMES if name == active else 0
+        packets = calls * FRAMES if name == active else 0
         expected = (0, packets, packets * (160 if name == forward else 20), packets * 160)
         if tuple(row[k] for k in ("num", "packets", "bytes", "samples")) != expected:
             raise ValueError(f"Contadores NG incompatíveis com a direção: {row}")
@@ -169,6 +182,106 @@ class DirectionProbe:
                 "rtp": result, "ng_call": self.ng_call, "pcap_sha256": digest(capture)}
 
 
+@dataclass
+class DirectionCohortProbe(DirectionProbe):
+    calls: int
+    ng_port: int
+
+    def sample_call(self, ng):
+        time.sleep(1.3)
+        reply = exchange({"command": "list", "limit": self.calls + 1}, port=ng)
+        calls = reply.get("calls", [])
+        if (reply.get("result") != "ok" or not isinstance(calls, list) or len(calls) != self.calls
+                or not all(isinstance(cid, str) and cid for cid in calls) or len(set(calls)) != self.calls):
+            raise ValueError("Coorte NG incompleta ou com identificadores repetidos")
+        self.samples = {}
+        for cid in calls:
+            query = exchange({"command": "query", "call-id": cid}, port=ng)
+            if query.get("result") != "ok":
+                raise ValueError("Consulta NG de sessão falhou")
+            self.samples[cid] = {"portas": query_streams(query), "captured_ns": time.time_ns()}
+        save(Path("ng-active.json"), self.samples)
+
+    def validate(self, capture, codec, stats, g711, g729):
+        from bridge_internal_latency import analyze
+        from cohort_ng import verify_ng_lifecycle
+
+        reports = {host: verify(capture, self.calls, 2, leg, capture_skew_ns=1000, include_extents=True)
+                   for host, leg in ((UAC, "uac"), (UAS, "uas"))}
+        sip = joint_window(reports[UAC], reports[UAS], 2)
+        messages, ports = cohort_negotiation(capture, codec, self.encoder, self.calls)
+        for host, report in reports.items():
+            if set(report["establishment_extents"]["call_ids"]) != messages[host, SBC].keys():
+                raise ValueError("Call-IDs do SDP divergem dos diálogos SIP completos")
+
+        source, target = (UAC, UAS) if self.encoder else (UAS, UAC)
+        active_pairs = {(source, SBC), (SBC, target)}
+        relays = {host: dict(ports[host, SBC]) for host in (UAC, UAS)}
+        dialogs = verify_ng_lifecycle(capture, self.ng_port, relays[UAC], relays[UAS],
+                                      {cid: set(sample["portas"]) for cid, sample in self.samples.items()})
+        sip_ids = {host: {record["porta"]: cid for cid, record in messages[host, SBC].items()}
+                   for host in (UAC, UAS)}
+        samples = {}
+        for cid, sample in self.samples.items():
+            counts = sample["portas"]
+            dialog = dialogs[cid]
+            dialog["sip_uac_id"] = sip_ids[UAC][dialog["porta_uac"]]
+            dialog["sip_uas_id"] = sip_ids[UAS][dialog["porta_uas"]]
+            relay = {UAC: dialog["relay_uac"], UAS: dialog["relay_uas"]}
+            active_port, silent_port = relay[source], relay[target]
+            if counts[active_port] <= 0 or counts[silent_port] != 0 or set(counts) & samples.keys():
+                raise ValueError("Amostra NG divergente da direção ou da identidade da sessão")
+            for port in counts:
+                samples[port] = (cid, sample["captured_ns"])
+        if len(samples) != 2 * self.calls:
+            raise ValueError("Amostras NG não cobrem as duas portas de todos os diálogos")
+        if next(rows(capture, f"udp && ip.addr == {UAC} && ip.addr == {UAS}", ("frame.number",)), None):
+            raise ValueError("UDP direto entre endpoints fora do caminho ancorado")
+
+        # A mídia dura quatro segundos e o BYE ocorre depois da reprodução.
+        start = sip["plateau_start_ns"] + 100_000_000
+        end = start + 2_000_000_000
+        if end > sip["plateau_end_ns"]:
+            raise ValueError("Janela de áudio fora do patamar SIP")
+        sip.update(window_start_ns=start, window_end_ns=end)
+        specs = legs(codec)
+        flows = {pair: {} for pair in active_pairs}
+        with capture.open("rb") as stream:
+            for arrival, pair, key, seq, ts, ssrc, media in media_packets(stream, specs, ports, ethernet=True):
+                if pair not in active_pairs:
+                    raise ValueError("RTP indevido no sentido silencioso")
+                flows[pair].setdefault(key, []).append((arrival, seq, ts, ssrc, media))
+
+        result = {spec.name: [] for spec in specs.values()}
+        source_hash = digest(g711 if self.encoder else g729)
+        for pair, streams in flows.items():
+            if streams.keys() != ports[pair]:
+                raise ValueError("Fluxos RTP divergem das portas negociadas")
+            spec = specs[pair]
+            expected = OUTPUT[codec][1 if self.encoder else 0] if spec.output else source_hash
+            for key, frames in sorted(streams.items()):
+                cid, sample_time = samples[key[0] if spec.output else key[1]]
+                jitter = validate_stream(frames, spec.payload_bytes, expected)
+                window = [f[0] for f in frames if start <= f[0] < end]
+                if (not frames[0][0] <= sample_time <= frames[-1][0] or len(window) < 98
+                        or any(b[0] < a[0] or (b[1] - a[1]) % 65536 != 1 for a, b in zip(frames, frames[1:]))
+                        or max(b - a for a, b in zip([start, *window], [*window, end])) > 250_000_000):
+                    raise ValueError("RTP fora da janela, da ordem ou da amostra NG")
+                flow = {"portas": key, "ng_call": cid, "pacotes": len(frames), "pt": spec.pt,
+                        "audio_sha256": expected, "jitter_max_ms": jitter, "pacotes_janela": len(window)}
+                if spec.output:
+                    audio = capture.with_name(f"destino-{key[0]}.raw")
+                    audio.write_bytes(b"".join(f[-1] for f in frames))
+                    good, total = verify_audio(audio, spec, 4)
+                    flow.update(tom_hz=spec.tone, janelas_tom=good, janelas_total=total)
+                result[spec.name].append(flow)
+        check_chains(stats, codec, self.encoder, self.calls)
+        with capture.open("rb") as stream:
+            latency = analyze(stream, self.calls, ng_port=self.ng_port)
+        return {"sip": sip, "sdp": {f"{a}>{b}": group for (a, b), group in messages.items()},
+                "rtp": result, "dialogos_ng": dialogs, "latencia_interna": latency, "pcap_sha256": digest(capture)}
+
+
 def lightsail_profile():
     namespace = check_network(False)
     for family in ("-4", "-6"):
@@ -187,6 +300,7 @@ def main():
     parser.add_argument("--codec", choices=CODECS, default="PCMA")
     parser.add_argument("--sentido", choices=("encoder", "decoder"), required=True)
     parser.add_argument("--engine", choices=CHOICES, default="optimized")
+    parser.add_argument("--chamadas", type=int, choices=range(1, 26), metavar="1-25", default=1)
     machine = parser.add_mutually_exclusive_group()
     machine.add_argument("--docker-ryzen", action="store_true")
     machine.add_argument("--lightsail-local", action="store_true")
@@ -203,13 +317,19 @@ def main():
     out.mkdir(mode=0o700)
     result = {**platform, "codec": args.codec, "sentido_g729": args.sentido, "engine": args.engine,
               "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
-              "runtime_sha256": binaries, "chamadas": 1, "midia_s": 4, "status": "EM_ANDAMENTO",
+              "runtime_sha256": binaries, "chamadas": args.chamadas, "caps_configurados": args.chamadas, "midia_s": 4, "status": "EM_ANDAMENTO",
               "inicio_utc": datetime.now(timezone.utc).isoformat(), "cpus_sbc": cpus[0], "cpus_gerador": cpus[1]}
     target = out/"piloto.json"
     save(target, result)
     try:
-        result.update(round_run(out, runtime, inputs, args.codec, args.engine, 1, 1, cpus,
-                                direction_probe=DirectionProbe(args.sentido == "encoder")), status="PASS_FUNCIONAL")
+        encoder = args.sentido == "encoder"
+        probe = (DirectionProbe(encoder) if args.chamadas == 1 else
+                 DirectionCohortProbe(encoder, args.chamadas, CHOICES[args.engine][1]))
+        result.update(round_run(out, runtime, inputs, args.codec, args.engine, args.chamadas, args.chamadas,
+                                cpus, direction_probe=probe), status="PASS_FUNCIONAL")
+        if args.chamadas > 1:
+            result["status"] = ("PASS_EXPLORATORIO" if result["latencia_interna"]["latency_ms"]["ingress_to_egress"]["p99"] <= 5
+                                else "FAIL_P99_INTERNO")
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
         result.update(status="INVALIDO", motivo=str(error))
         save(target, result)
