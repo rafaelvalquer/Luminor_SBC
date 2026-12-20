@@ -3,6 +3,7 @@
 set -Eeuo pipefail
 umask 077
 export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
+trap 'status=$?; printf "R2_DOWNGRADE_FAIL line=%s status=%s\n" "$LINENO" "$status" >&2' ERR
 [[ $# == 5 && $EUID == 0 && $(cat /proc/1/comm) == systemd ]]
 [[ $(systemd-detect-virt) == qemu && $(cat /sys/class/dmi/id/sys_vendor) == QEMU ]]
 [[ $(ip -o link show | cut -d: -f2 | xargs) == lo ]]

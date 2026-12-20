@@ -34,6 +34,7 @@ finish() {
     exit "$status"
 }
 trap finish EXIT
+trap 'status=$?; printf "R2_GUEST_FAIL line=%s status=%s\n" "$LINENO" "$status" >&2' ERR
 (cd "$input" && sha256sum --check --strict --quiet SHA256SUMS)
 printf 'boot_id=%s\n' "$(cat /proc/sys/kernel/random/boot_id)"
 bash "$input/lab/verify-systemd-native-credentials.sh" >"$evidence/$mode-credential.log" 2>&1

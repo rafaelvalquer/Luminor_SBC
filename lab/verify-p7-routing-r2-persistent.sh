@@ -3,6 +3,7 @@
 set -Eeuo pipefail
 umask 077
 export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
+trap 'status=$?; printf "R2_VALIDATION_FAIL line=%s status=%s\n" "$LINENO" "$status" >&2' ERR
 [[ $# == 4 && $EUID == 0 && $(cat /proc/1/comm) == systemd ]]
 [[ $(systemd-detect-virt) == qemu && $(cat /sys/class/dmi/id/sys_vendor) == QEMU ]]
 [[ $(ip -o link show | cut -d: -f2 | xargs) == lo ]]
@@ -67,7 +68,7 @@ snapshot_identity() {
     sha256sum /etc/luminor/sbc/{opensips.cfg,rtpengine.conf,observability-compiler.env} "$profile"
 }
 service_identity() {
-    local unit=$1 expected=$2 pid effective
+    local unit=$1 expected=$2 pid effective credential
     shift 2
     [[ $(systemctl show -p User --value "$unit") == "$expected" ]]
     pid=$(systemctl show -p MainPID --value "$unit")
@@ -76,7 +77,11 @@ service_identity() {
     [[ $effective == "$(id -u "$expected")" ]]
     printf '%s uid=%s\n' "$unit" "$effective"
     if (($#)); then
-        systemctl show -p LoadCredential --value "$unit" | grep -Fq "$1"
+        # `systemctl show` formats structured properties for display. Verify
+        # the installed declaration and the real credential of the process.
+        for credential in "$@"; do
+            systemctl cat "$unit" | grep -Fx "LoadCredential=$credential" >/dev/null
+        done
         python3 - "$pid" "$unit" "$@" <<'PYTHON'
 from pathlib import Path
 import stat
