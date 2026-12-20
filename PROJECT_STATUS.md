@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Resultado SIP terminal para a admissão RTCP v3
+
+O spool exige CDR terminal 2xx da mesma tentativa de egresso e mantém sem inserção relatórios com CDR ausente, 503 ou perda registrada. Na prova com a captura da Lightsail, o binário retornou `RETRY` antes do CDR, gravou 20 relatórios após a importação, recusou os oito de revisão pendente e atribuiu zero aos 503. Vet, Race Detector, restauração PostgreSQL e revisão independente passaram. O próximo checkpoint precisa detectar perdas de prefixo dos recibos e manter estado e cursor duráveis antes da ativação. [Contrato e evidências](docs/development/call-health-intelligence.md#prova-do-resultado-sip-para-admissão-rtcp-v3)
+
 ## Composição dos recibos RTCP no spool
 
 O parser Go lê o journal bruto da candidata `d903294` e reconstrói quatro intervalos confirmados em duas chamadas com re-INVITE, comparados ao oráculo independente da captura. O binário gravou 20 relatórios e recusou os oito da revisão pendente, com zero linhas para 503. Vet, Race Detector, restauração PostgreSQL e revisão independente passaram no escopo local. O próximo checkpoint do P7 deve provar continuidade dos recibos e desfecho SIP por tentativa antes de ativar um consumidor persistente. [Contrato e evidências](docs/development/call-health-intelligence.md#leitura-e-composição-dos-recibos-w1)

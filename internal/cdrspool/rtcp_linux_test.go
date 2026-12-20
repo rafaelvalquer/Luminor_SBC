@@ -68,6 +68,9 @@ func rtcpWriterProof(t *testing.T, ctx context.Context, pool *pgxpool.Pool, sche
 		if _, err := pool.Exec(ctx, "GRANT USAGE ON SCHEMA "+pgx.Identifier{schema}.Sanitize()+" TO luminor_cdr_writer"); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := pool.Exec(ctx, "GRANT SELECT ON "+pgx.Identifier{schema, "cdr_milestone"}.Sanitize()+" TO luminor_cdr_writer"); err != nil {
+			t.Fatal(err)
+		}
 		config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
 			_, err := conn.Exec(ctx, "SET ROLE luminor_cdr_writer")
 			return err
@@ -93,6 +96,70 @@ func insertRTCPParent(t *testing.T, ctx context.Context, pool *pgxpool.Pool, sch
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestPostgresRTCPV3RequiresTerminalSIP(t *testing.T) {
+	t.Run("logical call loss", func(t *testing.T) {
+		checkRTCPV3SIPOutcome(t, "", 0)
+	})
+	t.Run("egress attempt loss", func(t *testing.T) {
+		checkRTCPV3SIPOutcome(t, eviEgressLeg, 2)
+	})
+}
+
+func checkRTCPV3SIPOutcome(t *testing.T, lossLeg string, lossAttempt uint32) {
+	t.Helper()
+	ctx, pool, schema := rtcpPostgresProof(t)
+	ref := mediatrace.RTCPAttemptRef{Node: "fixture-node", Boot: [16]byte{1}, LogicalCall: [32]byte{2},
+		Attempt: 2, Leg: mediatrace.RTCPIngress}
+	session := sha256.Sum256([]byte("terminal-cdr-rtcp"))
+	path := mediatrace.RTCPMonologuePath{Generation: [16]byte{3}, Epoch: 4, CreatedUS: 1, Source: 0, Destination: 1}
+	binding, err := mediatrace.NewRTCPMonologueInterval(ref, 271, session, path, 10, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	insertRTCPParent(t, ctx, pool, schema, ref, session)
+	observation := mediatrace.RTCPObservation{ObservedUS: 15, CaptureID: 271, SessionKey: session, ReporterSSRC: 8, Path: &path}
+	deliver := RTCPObservationSink(rtcpWriterProof(t, ctx, pool, schema), schema)
+	history := pgx.Identifier{schema, "call_media_rtcp_observation"}.Sanitize()
+	assertDelivery := func(want error, count int) {
+		t.Helper()
+		if err := deliver(ctx, observation, []mediatrace.RTCPAttemptInterval{binding}); !errors.Is(err, want) {
+			t.Fatalf("delivered RTCP with %v, want %v", err, want)
+		}
+		var rows int
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM "+history).Scan(&rows); err != nil || rows != count {
+			t.Fatalf("history size %d, want %d: %v", rows, count, err)
+		}
+	}
+	cdr := PostgresSink(pool, schema)
+	save := func(sequence uint64, kind string, seconds int, leg string, attempt uint32, code int16) {
+		t.Helper()
+		event := observedExample(t, sequence, kind, seconds, leg, attempt, code)
+		event.Identity.Node = ref.Node
+		event.Identity.Boot = hex.EncodeToString(ref.Boot[:])
+		event.Identity.Call = hex.EncodeToString(ref.LogicalCall[:])
+		if err := cdr(ctx, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertDelivery(ErrRTCPParentUnverified, 0)
+	save(1, cdrEnded, 8, eviEgressLeg, 1, 200)
+	save(2, cdrEnded, 9, "", 0, 200)
+	save(3, cdrAnswered, 10, eviEgressLeg, ref.Attempt, 200)
+	assertDelivery(ErrRTCPParentUnverified, 0)
+	save(4, cdrEnded, 11, eviEgressLeg, ref.Attempt, 503)
+	assertDelivery(ErrRTCPParentUnverified, 0)
+	// Replaying an earlier projected event may correct the terminal result.
+	save(5, cdrEnded, 7, eviEgressLeg, ref.Attempt, 200)
+	save(6, cdrObservationLost, 12, eviEgressLeg, 1, 0)
+	assertDelivery(nil, 1)
+	assertDelivery(nil, 1)
+	// A later loss also prevents ACK on a previously written report.
+	save(7, cdrObservationLost, 13, lossLeg, lossAttempt, 0)
+	assertDelivery(ErrRTCPParentUnverified, 1)
+	observation.ObservedUS++
+	assertDelivery(ErrRTCPParentUnverified, 1)
 }
 
 func TestPostgresRTCPObservationIdentity(t *testing.T) {

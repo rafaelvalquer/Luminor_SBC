@@ -14,11 +14,12 @@ import (
 	"github.com/rafaelvalquer/Luminor_SBC/internal/mediatrace"
 )
 
-var ErrRTCPParentUnverified = errors.New("RTCP observation has no matching final media fact")
+var ErrRTCPParentUnverified = errors.New("RTCP observation has no matching terminal evidence")
 
 // RTCPObservationSink persists a normalized observation only after it resolves
-// against a verified media interval and its final attempt exists. The caller
-// authenticates the producer and supplies the complete candidate set.
+// against a verified media interval and its final media attempt exists. Native
+// HEP v3 also requires a successful CDR outcome for that SIP attempt.
+// The caller authenticates the producer and supplies the complete candidate set.
 func RTCPObservationSink(pool *pgxpool.Pool, schema string) func(context.Context, mediatrace.RTCPObservation, []mediatrace.RTCPAttemptInterval) error {
 	attempt := pgx.Identifier{schema, "call_media_attempt"}.Sanitize()
 	history := pgx.Identifier{schema, "call_media_rtcp_observation"}.Sanitize()
@@ -26,13 +27,27 @@ func RTCPObservationSink(pool *pgxpool.Pool, schema string) func(context.Context
 	const parentMatch = " p WHERE (p.node,p.boot,p.logical_call,p.attempt)=($1,$2,$3,$4)" +
 		" AND p.observed_us >= $7 AND p.facts->>'ng_session_sha256' = $11" +
 		" AND ($12::text IS NULL OR COALESCE(p.facts->>'ng_branch','') = $12)"
-	insert := "INSERT INTO " + history + " (node,boot,logical_call,attempt,leg,capture_id,observed_us,reporter_ssrc,packet_type,facts)" +
-		" SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb FROM " + attempt + parentMatch +
-		" ON CONFLICT DO NOTHING"
-	compare := "SELECT facts=$10::jsonb FROM " + history +
-		" WHERE " + key + "=($1,$2,$3,$4)" +
-		" AND (leg,capture_id,observed_us,reporter_ssrc,packet_type)=($5,$6,$7,$8,$9)" +
-		" AND EXISTS (SELECT FROM " + attempt + parentMatch + ")"
+	queries := func(match string) (insert, compare string) {
+		insert = "INSERT INTO " + history + " (node,boot,logical_call,attempt,leg,capture_id,observed_us,reporter_ssrc,packet_type,facts)" +
+			" SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb FROM " + attempt + match +
+			" ON CONFLICT DO NOTHING"
+		compare = "SELECT facts=$10::jsonb FROM " + history +
+			" WHERE " + key + "=($1,$2,$3,$4)" +
+			" AND (leg,capture_id,observed_us,reporter_ssrc,packet_type)=($5,$6,$7,$8,$9)" +
+			" AND EXISTS (SELECT FROM " + attempt + match + ")"
+		return insert, compare
+	}
+	milestones := pgx.Identifier{schema, "cdr_milestone"}.Sanitize()
+	const milestoneKey = " WHERE (node,boot,logical_call)=($1,$2,$3)"
+	const egressAttempt = "leg='egress' AND attempt=$4"
+	// The attempt's final INVITE response may precede every RTCP report.
+	// The media fact and interval supply the observation's time bounds.
+	sipOutcome := " AND EXISTS (SELECT FROM " + milestones + milestoneKey +
+		" AND " + egressAttempt + " AND phase='" + cdrEnded + "' AND sip_response BETWEEN 200 AND 299)" +
+		" AND NOT EXISTS (SELECT FROM " + milestones + milestoneKey +
+		" AND phase='" + cdrObservationLost + "' AND ((" + egressAttempt + ") OR (leg='' AND attempt=0)))"
+	insertLegacy, compareLegacy := queries(parentMatch)
+	insertV3, compareV3 := queries(parentMatch + sipOutcome)
 	return func(ctx context.Context, observation mediatrace.RTCPObservation, intervals []mediatrace.RTCPAttemptInterval) error {
 		ref, err := mediatrace.ResolveRTCPAttempt(observation, intervals)
 		if err != nil {
@@ -64,9 +79,13 @@ func RTCPObservationSink(pool *pgxpool.Pool, schema string) func(context.Context
 		if err != nil {
 			return err
 		}
+		insert, compare := insertLegacy, compareLegacy
 		var nativeBranch any
 		if observation.Path != nil {
 			nativeBranch = ref.NGBranch
+			if observation.Path.Epoch > 0 {
+				insert, compare = insertV3, compareV3
+			}
 		}
 		err = persistRoutingFact(ctx, pool, insert, compare,
 			ref.Node, hex.EncodeToString(ref.Boot[:]), hex.EncodeToString(ref.LogicalCall[:]),

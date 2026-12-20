@@ -56,6 +56,18 @@ func encodeRTCPAdmission(t *testing.T, request rtcpAdmissionRequest) []byte {
 	return raw
 }
 
+// Older packet fixtures do not carry a CDR journal. Seed their known outcome.
+func persistRTCPFixtureOutcome(t *testing.T, ctx context.Context, cdr Sink, ref mediatrace.RTCPAttemptRef) {
+	t.Helper()
+	event := observedExample(t, 1, cdrEnded, 1, eviEgressLeg, ref.Attempt, 200)
+	event.Identity.Node = ref.Node
+	event.Identity.Boot = hex.EncodeToString(ref.Boot[:])
+	event.Identity.Call = hex.EncodeToString(ref.LogicalCall[:])
+	if err := cdr(ctx, event); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPostgresRTCPNativeAdmission(t *testing.T) {
 	dir := os.Getenv("LUMINOR_RTCP_NATIVE_PROOF_DIR")
 	if dir == "" {
@@ -77,6 +89,7 @@ func TestPostgresRTCPNativeAdmission(t *testing.T) {
 		}
 		bySession[binding.Session] = binding
 		insertRTCPParent(t, ctx, pool, schema, ref, session)
+		persistRTCPFixtureOutcome(t, ctx, PostgresSink(pool, schema), ref)
 		ref.Attempt, ref.NGBranch = 1, ""
 		insertRTCPParent(t, ctx, pool, schema, ref, session)
 	}
@@ -275,6 +288,7 @@ func TestPostgresRTCPEpochTransitions(t *testing.T) {
 		}
 		if index == 0 {
 			insertRTCPParent(t, ctx, pool, schema, ref, event.SessionKey)
+			persistRTCPFixtureOutcome(t, ctx, PostgresSink(pool, schema), ref)
 		}
 		open := fixture.Opened
 		binding := rtcpAdmissionBinding{
@@ -396,6 +410,26 @@ func TestPostgresRTCPWindowJournalReinvite(t *testing.T) {
 	} else {
 		socket, _, _ = rtcpAdmissionProof(t, ctx, deliver)
 	}
+	terminalRows, err := os.ReadFile(filepath.Join(dir, "journal"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	terminalLines, complete := bytes.CutSuffix(terminalRows, []byte{'\n'})
+	if !complete {
+		t.Fatal("CDR journal ends with a partial record")
+	}
+	var cdrEvents []Event
+	for _, line := range bytes.Split(terminalLines, []byte{'\n'}) {
+		event, err := parseJournalLine(line, "fixture-node")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cdrEvents = append(cdrEvents, event)
+	}
+	if len(cdrEvents) != 14 {
+		t.Fatalf("expected 14 CDR records, got %d", len(cdrEvents))
+	}
+	cdr := PostgresSink(pool, schema)
 	accepted, pending := 0, 0
 	for _, packet := range readRTCPNativePackets(t, dir, "windows.hex") {
 		observation, err := mediatrace.DecodeRTCPHEP(packet, 271)
@@ -413,6 +447,16 @@ func TestPostgresRTCPWindowJournalReinvite(t *testing.T) {
 			}
 		}
 		frame := encodeRTCPAdmission(t, rtcpAdmissionRequest{Version: 2, Packet: packet, Bindings: &bindings})
+		if want == rtcpAccepted && accepted == 0 {
+			if got := rtcpExchange(t, socket, frame, nil, false); got != rtcpRetry {
+				t.Fatalf("expected retry before the CDR was committed, got %q", got)
+			}
+			for _, event := range cdrEvents {
+				if err := cdr(ctx, event); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
 		if got := rtcpExchange(t, socket, frame, nil, false); got != want {
 			t.Fatalf("epoch %d: got %q, want %q", observation.Path.Epoch, got, want)
 		}
@@ -429,6 +473,7 @@ func TestPostgresRTCPWindowJournalReinvite(t *testing.T) {
 		t.Fatalf("expected 20 accepted and 8 pending reports, got accepted=%d pending=%d persisted=%d refused=%d: %v",
 			accepted, pending, persisted, refused, err)
 	}
+	t.Logf("after CDR replay: %d accepted, %d pending revisions rejected, %d rows attributed to failed attempts", persisted, pending, refused)
 }
 
 func compareRTCPFixtureBinding(a, b rtcpAdmissionBinding) int {
