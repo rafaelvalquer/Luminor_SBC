@@ -48,3 +48,5 @@
 As linhas de capacidade exigem a qualificação P2 e verificação da disponibilidade de cada modo no candidato. Um modo incompleto recebe `NÃO SUPORTADO` somente após inspeção do candidato. Em função da ocupação do Ryzen, a ordem de ensaio por máquina pode variar dentro da fase.
 
 As calibrações Ryzen de 200 chamadas a 16 e 4 CAPS passaram em SIP e RTP por 60 s. Os p99 internos excederam 5 ms nos dois casos. [Dados](evidence/bridge-ryzen-200-ramp-refinement.json)
+
+A série Ryzen de quatro e oito CPUs a 2.600/520 ficou incompleta. O primeiro teste de quatro CPUs repetiu a falha nas saídas. Os testes de oito CPUs ficaram inválidos por continuidade de entrada e relógio da captura SIP. [Provas](evidence/bridge-ryzen-affinity-2600.json)

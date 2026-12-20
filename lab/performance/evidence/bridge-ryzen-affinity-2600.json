@@ -1,0 +1,371 @@
+{
+  "schema": 1,
+  "status": "ABBA_INCOMPLETO",
+  "chamadas": 2600,
+  "caps": 520,
+  "janela_s": 60,
+  "opensips_shm_mib": 128,
+  "cpuset_contêiner": [
+    0,
+    2,
+    4,
+    6,
+    12,
+    14,
+    16,
+    18,
+    20,
+    22,
+    24,
+    26,
+    28,
+    30
+  ],
+  "ordem_planejada": [
+    4,
+    8,
+    8,
+    4
+  ],
+  "rodadas": [
+    {
+      "rodada": 1,
+      "status": "FAIL_SBC_MEDIA",
+      "container": "luminor-perf-ryzen-scale-2600-abba-r1",
+      "cpu_sbc": [
+        16,
+        18,
+        28,
+        30
+      ],
+      "cpu_gerador": [
+        12,
+        14,
+        20,
+        22,
+        24,
+        26
+      ],
+      "certificacao_afinidade": true,
+      "captura_descartes_kernel": 0,
+      "pcap_bytes": 8995795509,
+      "pcap_sip_ng_sha256": "ae8f6499800aded91ac3a1bbfc245dde8d4c2187ee5182ad18e66a67a1dd714a",
+      "sessoes_ng_finais": 0,
+      "roteamento": {
+        "calls": 2600,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 1.888,
+            "p95": 310.906,
+            "p99": 403.394
+          },
+          "offer_to_ng_response": {
+            "p50": 0.281,
+            "p95": 1.392,
+            "p99": 8.924
+          },
+          "ng_response_to_egress": {
+            "p50": 0.103,
+            "p95": 2.382,
+            "p99": 7.631
+          },
+          "ingress_to_egress": {
+            "p50": 2.992,
+            "p95": 313.694,
+            "p99": 411.639
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "sip_validado": true,
+      "pcap_sha256": "e2ea99cfa9e41e8d393db1ef44f89a483886e08acdc630a37b7004ff5940a462",
+      "p99_sip_ms": 1053.993,
+      "cpu_rtpengine": 3.828230503493699,
+      "threads_rtpengine": 136,
+      "swap_pico_bytes": 174518272,
+      "rtp": {
+        "uac_sbc": {
+          "flows": 2600,
+          "frames": 9750000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 210.26,
+          "max_jitter_ms": 18.157671906477443,
+          "sequence_gaps": 0,
+          "sequence_sha256": "62beadb625c69612e84a8c73486c2ebcd6b68a76a1ffeac125c011ec63a51965",
+          "window_frames": 7800296,
+          "window_min_frames_per_flow": 2999,
+          "window_boundary_gap_ms": 27.055,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        },
+        "uas_sbc": {
+          "flows": 2600,
+          "frames": 9750000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 197.224,
+          "max_jitter_ms": 20.132385273674615,
+          "sequence_gaps": 0,
+          "sequence_sha256": "4b0a1e74fc2ca632a0ba293cb5f80678c0d75847535e7d5695f891616759a63a",
+          "window_frames": 7800196,
+          "window_min_frames_per_flow": 2998,
+          "window_boundary_gap_ms": 34.634,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        },
+        "sbc_uac": {
+          "flows": 2600,
+          "frames": 9750000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 303.361,
+          "max_jitter_ms": 33.472738989464446,
+          "sequence_gaps": 0,
+          "sequence_sha256": "1c3d4a365ad1a53d8662ba90befe06c3694fe25aba4061780aeb3dbb19686d4e",
+          "window_frames": 7800217,
+          "window_min_frames_per_flow": 2998,
+          "window_boundary_gap_ms": 49.036,
+          "window_continuous": false,
+          "sdp_ports_match": true
+        },
+        "sbc_uas": {
+          "flows": 2600,
+          "frames": 9750000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 306.365,
+          "max_jitter_ms": 32.36424177849149,
+          "sequence_gaps": 0,
+          "sequence_sha256": "321f6b90bcfe163cd56c4bccfdc0a995ec7d16341318b0594446af568dd37a5a",
+          "window_frames": 7800356,
+          "window_min_frames_per_flow": 2999,
+          "window_boundary_gap_ms": 43.089,
+          "window_continuous": false,
+          "sdp_ports_match": true
+        }
+      }
+    },
+    {
+      "rodada": 2,
+      "status": "INVALIDO_CONTINUIDADE_ENTRADA",
+      "container": "luminor-perf-ryzen-scale-2600-abba-r2",
+      "cpu_sbc": [
+        0,
+        2,
+        4,
+        6,
+        16,
+        18,
+        28,
+        30
+      ],
+      "cpu_gerador": [
+        12,
+        14,
+        20,
+        22,
+        24,
+        26
+      ],
+      "certificacao_afinidade": true,
+      "captura_descartes_kernel": 0,
+      "pcap_bytes": 8995431488,
+      "pcap_sip_ng_sha256": "2c0137a1befa86ad3a45b0e8dff4b2853bf7dfe5a5aada5300d2c32d2bb8061c",
+      "sessoes_ng_finais": 0,
+      "roteamento": {
+        "calls": 2600,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.845,
+            "p95": 48.337,
+            "p99": 84.586
+          },
+          "offer_to_ng_response": {
+            "p50": 0.336,
+            "p95": 0.95,
+            "p99": 2.609
+          },
+          "ng_response_to_egress": {
+            "p50": 0.096,
+            "p95": 1.351,
+            "p99": 2.523
+          },
+          "ingress_to_egress": {
+            "p50": 1.51,
+            "p95": 50.255,
+            "p99": 87.403
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "sip_validado": true,
+      "pcap_sha256": "832179c63db2753698bfde8c439633844ca7c1e2668e4987e63f3341c9ca31ce",
+      "p99_sip_ms": 144.316,
+      "cpu_rtpengine": 6.931821720604104,
+      "threads_rtpengine": 136,
+      "swap_pico_bytes": 199835648,
+      "rtp": {
+        "uac_sbc": {
+          "flows": 2600,
+          "frames": 9750000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 625.436,
+          "max_jitter_ms": 52.61165402847889,
+          "sequence_gaps": 0,
+          "sequence_sha256": "faf40a24f73361ab5560a6351c51b1d4482e47894ca232b354c7793bcc1edc67",
+          "window_frames": 7800453,
+          "window_min_frames_per_flow": 2999,
+          "window_boundary_gap_ms": 32.3935,
+          "window_continuous": false,
+          "sdp_ports_match": true
+        },
+        "uas_sbc": {
+          "flows": 2600,
+          "frames": 9750000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 444.184,
+          "max_jitter_ms": 42.08056982702805,
+          "sequence_gaps": 0,
+          "sequence_sha256": "6e54cce8b394ebe692171f68eae8133b4d87d9a326c9398e4eea17eb7ba3f5ca",
+          "window_frames": 7799839,
+          "window_min_frames_per_flow": 2998,
+          "window_boundary_gap_ms": 45.4465,
+          "window_continuous": false,
+          "sdp_ports_match": true
+        },
+        "sbc_uac": {
+          "flows": 2600,
+          "frames": 9750000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 445.482,
+          "max_jitter_ms": 42.299272648925495,
+          "sequence_gaps": 0,
+          "sequence_sha256": "8fd5471a7cacf4a8dd76962f2ccdb49207ed5e1c43a32f9051a03a0bbb454390",
+          "window_frames": 7799840,
+          "window_min_frames_per_flow": 2998,
+          "window_boundary_gap_ms": 45.5415,
+          "window_continuous": false,
+          "sdp_ports_match": true
+        },
+        "sbc_uas": {
+          "flows": 2600,
+          "frames": 9750000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 625.354,
+          "max_jitter_ms": 52.67159518404895,
+          "sequence_gaps": 0,
+          "sequence_sha256": "4078571b91c534e78dd1397b70d91e0f0a38c345184c97249f8e76705f882844",
+          "window_frames": 7800452,
+          "window_min_frames_per_flow": 2999,
+          "window_boundary_gap_ms": 32.3335,
+          "window_continuous": false,
+          "sdp_ports_match": true
+        }
+      }
+    },
+    {
+      "rodada": 3,
+      "status": "INVALIDO_METROLOGIA_SIP",
+      "container": "luminor-perf-ryzen-scale-2600-abba-r3",
+      "cpu_sbc": [
+        0,
+        2,
+        4,
+        6,
+        16,
+        18,
+        28,
+        30
+      ],
+      "cpu_gerador": [
+        12,
+        14,
+        20,
+        22,
+        24,
+        26
+      ],
+      "certificacao_afinidade": true,
+      "captura_descartes_kernel": 0,
+      "pcap_bytes": 8995442325,
+      "pcap_sip_ng_sha256": "a99d1fea8779058526054ef0892e4918bee4b6b0297c66dc96ecb6cdb10553e2",
+      "sessoes_ng_finais": 0,
+      "roteamento": {
+        "calls": 2600,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 1.082,
+            "p95": 53.337,
+            "p99": 62.626
+          },
+          "offer_to_ng_response": {
+            "p50": 0.352,
+            "p95": 1.084,
+            "p99": 2.786
+          },
+          "ng_response_to_egress": {
+            "p50": 0.107,
+            "p95": 1.284,
+            "p99": 2.385
+          },
+          "ingress_to_egress": {
+            "p50": 1.94,
+            "p95": 54.631,
+            "p99": 63.776
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "sip_validado": false,
+      "motivo": "Validador SIP detectou retrocesso no relógio da captura."
+    }
+  ]
+}

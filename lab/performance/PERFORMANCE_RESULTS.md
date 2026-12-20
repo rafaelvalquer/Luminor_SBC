@@ -319,3 +319,7 @@ As duas calibrações Ryzen mantiveram 200 chamadas e variaram a rampa por 60 s.
 ### Interoperabilidade TLS/SRTP na Lightsail
 
 O runtime pareado do OpenSIPS e o RTPengine com SHA-256 coincidente com o candidato completaram uma chamada por perfil com TLS mútuo 1.3 nas duas pernas. Passaram SRTP nas duas pernas, SRTP no ingresso com RTP no egresso e RTP no ingresso com SRTP no egresso. Cada perna SRTP autenticou 200 quadros PCMA. As três chamadas terminaram com zero sessões NG e zero descartes da captura. Os cenários rejeitaram a ausência de certificado de cliente e uma CA de cliente não confiável. A tentativa inicial usou os módulos instalados e parou na validação da configuração SDES. As medições são funcionais. [Provas e hashes](evidence/secure-media-lightsail.json)
+
+### Comparação de afinidade Ryzen a 2.600 chamadas
+
+A primeira rodada com quatro CPUs repetiu a falha nas saídas RTP, com entradas válidas. Na rodada com oito CPUs, o p99 interno observado caiu de 411,639 para 87,403 ms. As entradas também excederam o limite de continuidade, com intervalos de até 625,436 ms, e a rodada ficou inválida para atribuição de capacidade do SBC. A terceira rodada, novamente com oito CPUs, foi interrompida pela validação do relógio SIP. A série ABBA ficou incompleta após três tentativas. As três confirmaram as máscaras dos processos e não perderam pacotes na captura. [Resultados e proveniência](evidence/bridge-ryzen-affinity-2600.json)
