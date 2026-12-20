@@ -86,6 +86,27 @@ Na instalação final, as publicações de duas revisões registraram operaçõe
 
 Os registros finais ficam em `.worktrees/p7-w2-deferred/w2-deferred-activation-bundle-v6`, incluindo `installed-matrix/postgres-correlation.txt`, `rollback-degraded.json`, `rollback-degraded.log`, `install.log` e os controles de preflight. O Go vet e o Race Detector dos componentes de revisão e Node Agent, a regressão do launcher W2 anterior e os seis testes Python de encaminhamento também passaram. O perfil está validado funcionalmente no Debian descartável. A homologação do bundle em Lightsail, o reboot de VM e a capacidade de produção continuam abertos.
 
+#### Preflight do bundle final na Lightsail
+
+O arquivo de 67.869.158 bytes foi preparado a partir do bundle de bancada da revisão `1ac52da`, com perfil e configuração de mídia usados no ensaio local. A transferência via SSH preservou seu SHA-256. A revisão da rotina corrigiu o registro do status em falhas de propriedade das evidências e de criação do diretório temporário. A repetição usou um staging novo, mantendo o arquivo original por hardlink para evitar duplicar espaço no SSD.
+
+Em um diretório novo sob `~/luminor-lab/packages`, copie o bundle como `bundle.tgz` e o executor `lab/verify-p7-w2-deferred-preflight-lightsail.sh` como `run.sh`. Confira os SHA-256 e execute sob a fila exclusiva:
+
+```bash
+flock -w 55 -E 73 "$HOME/luminor-lab/aws-suite.lock" \
+  sudo -n bash ./run.sh "$PWD" "$BUNDLE_SHA256"
+```
+
+As duas execuções retornaram código zero com a confirmação `RTCP W2 deferred package pair and selected input verified`. O isolamento usou namespace de rede sem rota padrão e montagem privada, com MemoryHigh de 96 MiB, MemoryMax de 128 MiB, 48 tarefas, CPUQuota de 50% e prazo de 120 segundos. O snapshot do host permaneceu igual, incluindo rede, rotas, listeners, hashes da configuração e inventário dpkg, estados das unidades e firewall. O Alpha respondeu HTTP 200. O SSD tinha cerca de 1,3 GiB livres e a memória disponível variou entre 174 e 196 MiB nas medições. O preflight foi concluído sem instalar pacotes ou reiniciar serviços.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `bundle.tgz` | `64c02f562a27de56ae2d339cc86999c5045ed3cd05ed502f5d57fdc34109cb5d` |
+| Executor revisado | `2d2c97fe590c6635a3c7038d4bdf169440fbad0100499b37b46d8ee7197a5bc8` |
+| `before.txt` e `after.txt` | `e2b9b35080bc03abd8a0500e866106089e766abac8d19b96968e9c0c54541e19` |
+
+Os diretórios de prova na VM são `~/luminor-lab/packages/p7-w2-deferred-preflight-1ac52da-20261220` e sua repetição `-r2`. As evidências da rodada revisada estão em `.worktrees/p7-w2-deferred/w2-lightsail-preflight-1ac52da/r2/evidence`. A validação funcional instalada e a campanha de capacidade continuam em aberto na VM.
+
 ### Atualização apenas da configuração
 
 O empacotador aceita versões independentes das engines e grava ambas como dependências exatas. Para produzir a atualização da Lightsail com as engines lab18.1 já qualificadas, use:

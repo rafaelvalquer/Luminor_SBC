@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Preflight do bundle W2 deferido na Lightsail
+
+O bundle final de laboratório da revisão `1ac52da` foi conferido por SHA-256 e passou duas vezes em `--validate-input --rtcp-w2-deferred`, pela fila exclusiva da Lightsail. O executor usou namespaces de rede e montagem próprios, limite de 128 MiB, 48 tarefas e 50% de CPU. O snapshot do host permaneceu idêntico, incluindo rede, rotas, listeners, configuração, inventário dpkg e serviços. O Alpha permaneceu HTTP 200. A prova não instalou novos serviços na VM. Com 1,3 GiB livres no disco e cerca de 185 MiB disponíveis de RAM, o ensaio funcional do par deve respeitar a reserva de recursos. [Evidências e procedimento](docs/installation/config-deb.md#preflight-do-bundle-final-na-lightsail)
+
 ## Ativação W2 com re-INVITE adiado e deploy sob systemd
 
 O perfil selecionado por `--rtcp-w2-deferred` instalou em Debian 13 limpo e offline, com 1 GiB, duas CPUs e somente loopback. O bundle final com o spool de `a36b8f6` aprovou a validação do Node Agent, 12 chamadas PCMA/PCMU nos dois sentidos, 96 recibos W2, 12 identidades comerciais com 192 observações RTCP persistidas, zero pendências e zero descartes da captura. A publicação de duas revisões pela unidade systemd passou. Na ausência do mount, uma nova publicação falhou, o rollback autorizado foi aplicado e a remontagem restabeleceu as diretivas W2 e de codec. Console HTTP 200. O instalador também passou oito negativos de mídia antes do APT, controles de compatibilidade, cinco recusas do launcher, revisão independente, Go vet, Race Detector e regressões anteriores. A homologação na Lightsail e a campanha de capacidade seguem pendentes. [Comandos, artefatos e logs](docs/installation/config-deb.md#ativação-explícita-dos-recibos-w2-de-re-invite)
