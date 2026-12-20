@@ -13,7 +13,7 @@ from rtpengine_ng import request
 from sip_cancel import CALLER, SBC, invite, reply_fields, wire
 
 
-POINTS = ("nonce", "top-context", "context", "bind-shm", "request-register", "reply-shm", "reply-register")
+POINTS = ("nonce", "top-context", "context", "bind-shm", "request-register", "reply-shm", "reply-register", "peer-after-engage")
 
 
 def require(condition, message):

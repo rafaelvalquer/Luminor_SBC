@@ -1,0 +1,102 @@
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -2718,8 +2718,12 @@
+ 	} else {
+ 		tuple = get_ctx_tuple(&locked);
+ 
+-		if (tuple && !locked)
++		if (tuple && !locked) {
++			/* local_ctx_tuple is installed by the bucket owner. Pair
++			 * AUX operations on every exit, including partial copies. */
+ 			B2BL_LOCK_GET_AUX(tuple->hash_index);
++			locked = 1;
++		}
+ 	}
+ 	if (!tuple)
+ 		return -2;
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -102,6 +102,9 @@
+ 	rtp_relay_flags flags;
+ 	struct list_head list;
+ 	struct rtp_relay_leg *peer;
++	/* Non-owning within ctx->legs (each leg has a context reference).
++	 * The ingress peer template must survive branch/session replacement. */
++	struct rtp_relay_leg *b2b_peer_defaults;
+ };
+ 
+ /* A TM cell or one RTP session owns the allocation. The NG key is frozen
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -529,6 +529,10 @@
+ 					return NULL;
+ 				}
+ 			}
++			if (set && rtp_relay_b2b_ng_context_identity && route_type == REQUEST_ROUTE &&
++					leg->tag.len && leg->index == RTP_RELAY_ALL_BRANCHES &&
++					!peer->tag.len && peer->index == RTP_RELAY_ALL_BRANCHES)
++				leg->b2b_peer_defaults = peer;
+ 			leg->peer = peer;
+ 			leg = peer;
+ 		}
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -1121,8 +1121,13 @@
+ 		int leg = rtp_relay_dlg.get_direction() == DLG_DIR_UPSTREAM ? DLG_CALLER_LEG : callee_idx(dlg);
+ 		return pkg_str_dup(tag, &dlg->legs[leg].tag);
+ 	}
+-	if (rtp_relay_b2b_ctx_idx < 0 || rtp_relay_b2b.get_entity_info(NULL, msg, -2, &info) < 0)
+-		return -1;
++	if (rtp_relay_b2b_ctx_idx < 0)
++		return -1;
++	if (rtp_relay_b2b.get_entity_info(NULL, msg, -2, &info) < 0) {
++		/* get_entity_info zeroes info and may populate only a prefix. */
++		rtp_relay_b2b.release_entity_info(&info);
++		return -1;
++	}
+ 	*tag = info.fromtag;
+ 	info.fromtag = (str)STR_NULL;
+ 	rtp_relay_b2b.release_entity_info(&info);
+@@ -1443,6 +1448,19 @@
+ 		LM_INFO("P7_MEDIA_BIND node=%s generation=%s call=%s attempt=%d ng_sha256=%s branch=%d\n",
+ 				snapshot.node, snapshot.generation, snapshot.call, snapshot.attempt, hex, branch);
+ 	}
++}
++
++/* Both legs belong to the held ctx. Copy the prepared destination policy
++ * before the first offer, also for retries. An explicit branch value wins. */
++static int inherit_b2b_delete(struct rtp_relay_leg *branch, struct rtp_relay_leg *origin)
++{
++	struct rtp_relay_leg *defaults = origin->b2b_peer_defaults;
++
++	if (branch->flags[RTP_RELAY_FLAGS_DELETE].s || !defaults ||
++			!defaults->flags[RTP_RELAY_FLAGS_DELETE].s)
++		return 0;
++	return shm_str_dup(&branch->flags[RTP_RELAY_FLAGS_DELETE],
++			&defaults->flags[RTP_RELAY_FLAGS_DELETE]);
+ }
+ 
+ static void rtp_relay_b2b_tm_req(struct cell* t, int type, struct tmcb_params *p)
+@@ -1543,6 +1561,9 @@
+ 				goto failed_locked;
+ 			}
+ 		}
++		if (rtp_relay_b2b_ng_context_identity && !ctx->established &&
++				p->req->REQ_METHOD == METHOD_INVITE && inherit_b2b_delete(leg, peer_leg) < 0)
++			goto failed_locked;
+ 	}
+ 	if (ctx->established) {
+ 		sess = ctx->established;
+@@ -1683,8 +1704,10 @@
+ failed_locked:
+ 	RTP_RELAY_CTX_UNLOCK(ctx);
+ failed:
+-	/* An INVITE for an anchored call must never carry the original SDP. */
+-	if (anchored_invite)
++	/* This callback belongs to a B2B context. Late offers also require
++	 * the identity and response callback before the INVITE leaves. */
++	if (anchored_invite || (rtp_relay_b2b_ng_context_identity &&
++			p->req->REQ_METHOD == METHOD_INVITE))
+ 		p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
+ }
+ 

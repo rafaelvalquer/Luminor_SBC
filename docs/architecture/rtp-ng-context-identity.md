@@ -206,3 +206,50 @@ Os treze recortes abaixo passaram na fixture `verify-p7-failover-rtp-delete-dela
 A prova inicial de re-INVITE com 503 e proposta sendonly no build6 registrou RTP 8/8 antes, 0/8 durante a negociação e 8/8 após a recusa, tanto v1 (PCAP `1380999a66490fc6ecafd1ed882680d43ef7f0519eb6ddf48820814afb7e398e`) quanto legado (`adf2f868fb651c80f5337f5d89f1119d4b5ab17b4fb91316909ce6a50e07587b`). No cenário separado com direção sendrecv preservada, houve 8/8 em todas as fases, BYE com retenção e zero sessão final no build6 (`f77e188100f8afdbc93aad25e6336a24d4f227cd420de60f490e54d8f59cc183`) e build7. A falha comum aos dois modos no controle sendonly deve constar da continuidade P2; não substitui o cenário positivo de regressão do delete seletivo.
 
 A revisão independente validou o caminho do snapshot TM, o lock e a confirmação estrita, mas identificou dois caminhos de falha no helper alterado: liberar cópia parcial retornada por get_entity_info e bloquear o INVITE B2B sem SDP se a segunda consulta do peer falhar. A perna wildcard configurada antes de engage é substituída pela perna indexada, que perde a política delete. A herança documentada de flags precisa ser preservada sem apagar override específico. O build7 é preliminar enquanto esses gates estiverem abertos.
+
+## Oitavo build preliminar
+
+O delta `8744bf289c0a284b7f9f29d7c2608783f1f1c52d0418e3b4925a83487510c5f4` libera cópias parciais do peer, equilibra o lock auxiliar e bloqueia falhas antes de offer inclusive sem SDP. Cada branch herda a política de delete do template de origem, com cópia SHM separada e precedência do override da perna. A aplicação `patch -F0` nas três variantes e o build Debian 13 passaram. Os harnesses `inherit.c`, `partial.c` e `snapshot.c` foram compilados com `gcc -std=c11 -Wall -Wextra -Werror` e executados com sucesso, SHA-256 respectivamente `48e098dd37e9f2c1f1596f1114f39a5b4abdb13f53aa11bac9d5751f6c3fb4c8`, `25c3fc133e47720b6afd52776b80e1d5ad10a03b2f1105f81fca809593ec594c`, `b2b57981b45218013f5b1f0ac82af2988e7635986c52c889e911e28fda0ecda6`. A revisão independente aprovou os paths de erro, lifetime, herança, override e simetria de locks por inspeção.
+
+Build normal `0.1.0+w2runtime+ngid8`, SHA-256 módulos `37c943684fc7cfe1280cebdb97712f7974b97e43e8380e8de1f73fcc15e44238`, configuração `6efb6d77971edbb7ca68e5e59e39e937c6caf115ca2dae00f613869f14226b76`, manifesto do conjunto de bancada `a247d0ad26e29968ae5553e79beaa2e428e4bc7e0362b6863bc8d8d3b3421ce9`. Os 19 cenários da fixture `verify-p7-failover-rtp-delete-delay.sh` em modo default/v1 passaram. O recorte W2 concorrente foi aprovado com RTP 8/8, 14 CDR, 8 routing, 4 tentativas, 8 janelas, zero descarte e zero sessões NG, hashes de PCAP `1edee5385604207f4aa2833776fb07266ff5b62b9e35787b69d7203011ae9bf8`, `windows.w2` `f83555af7995657194d0d3312143c79ab705aeb7776f31b13f257e2cbbc827b1`, `attempts.r1` `c46c5ee69da106c6fbfdf97360d6062157ec21e1426211cedf87d238a332cf28`. Artefatos no volume `luminor-p2-ng-identity-v010`.
+
+| Cenário PASS | SHA-256 `call.pcap` |
+| --- | --- |
+| delay-global | `3f174a083dff5dc4ef64f9e082a6062d21bafa2656265364c86b684fd4bdf767` |
+| delay-leg | `7d4185d5e9dc5dff798a2149760e2b47a3831470b5aa717be02a38cede4911f6` |
+| delay-both-positive | `22a580a177a221c4bcfd08db1db17d2334c3514c76a34bd45bb75dc163e089ee` |
+| delay-both-zero | `5fcc2b2eefb679d4b75cd0feab038bbc53fabbd361a84197f9b52efb002a4a52` |
+| delay-indexed-leg | `6d817976969c97b8fbc5479e27a61703cad2b457044c64c75485b141c3c66029` |
+| delay-indexed-positive | `b3b72c73cda3b0fdae4e0ce808adef5dd05244d92c3570439fce19aafa6abf11` |
+| delay-indexed-zero | `cb9d6e8c1c041270724af1b3bb11d8d5f6d044eab0ce738138092fee1b6c5c8b` |
+| drop-ack | `c5182f8c009f7971ef68abfae5449c7be6d0b0e935c1415cfe08877cbde4f847` |
+| ok-warning | `4a89cff1271c41f829f7b52983a60af7cfc6b99c52eb0fe0a2c7d72841b0b6b7` |
+| admin-cancel | `30764228603b1f229556deac310ced8064f6cdc0cbe8b778f11810fc491c19ce` |
+| timeout-direct | `acfeb285f17ad927afb028c2aa533e355305dfad2766c3cf10ef7a3322cbe316` |
+| timeout-cancel | `9d6ca35847ba10db1865a653930039ba0771cd4a34cb4301c70c7f83791ad46e` |
+| early-503 | `f22aebe3eb3534b042a1da74ac2ee2d1f28f52154ca7d3180b07817fc616bf6e` |
+| remote-503 | `32dacf3894622ec98d9e36c977bd2e41ead0c49901b299f77969248bd8167f87` |
+| no-200 | `314d4042c06b22b410196472ddf12d225e27aab7c09333ba28b61986fea15029` |
+| non-b2b | `ea5e802f94d6de2ec6f81d48da142c716ea1569bd967d9d2babcc8fbcc70ad8c` |
+| retained-failover | `3f5fe8a1a8c744f9f27e98018921d8b59aa41ea71cc7aca5d755f4014ddc47ce` |
+| identity | `3b429cf604a21efb3b113ab1906cf1d006e056ec01acbba290b3c9c8fa51f866` |
+| reinvite-503-same | `967736bb1362257e6f65528bbf1af35081ddec2263849e2dbf374263a4eb3848` |
+
+A variante `instrumented-8`, manifesto `d0842a5851a57bae454f722f1152eebb72cc82cf8a652ed0514c488493045dc4`, foi recusada na tentativa de empacotamento. Os dez casos abaixo receberam erro 503, ACK, zero oferta NG, zero INVITE de egresso e zero tupla em MI após limpeza. O novo ponto `peer-after-engage-late` injetado após engage foi provado sem SDP.
+
+| Fault PASS | SHA-256 `call.pcap` |
+| --- | --- |
+| bind-shm | `6b7524ef0954dda130b87e825bc35adb4acceed06cebc33b4089da22ddbf944d` |
+| context | `9f9da233375ea6f0139c190fcbb87d873c20e5a8c84b685b6febaf32551e332f` |
+| nonce | `027551218c63aa99dfa28046d7fde3ae2fb536d3ed3249aeaaa933f08f3931aa` |
+| peer-after-engage-late | `67c81f0a04fb5dcbaafd8373cd5108fca130fd5d57b42dbb4000d0c5fd203e0e` |
+| reply-register | `305bc780ce7e7ba5ad0dc094d6909d56e00d72bc197ad7d2626dd10781aa9c7a` |
+| reply-register-late | `8d593834644ac61f33233bb56dbf32ebcaed57809ce98db12813e25d0c3601ea` |
+| reply-shm | `71a6e70971474aa1ea6ffcb397c6a67dcc538f63372546d9dd2d41d54cc6c285` |
+| reply-shm-late | `363e95ac5da422c43b3d03f1a3b6df1c64875ddc3b5b6e21d565d2a9bde5d79d` |
+| request-register | `1795e0e5809d5e2735036dde3d98d8c36fd918062bad51f5ce21f8e96d3e7ce8` |
+| top-context | `b481577e94be845df4a12b855de864203e07fe138d4a24f525ba1849dfae194b` |
+
+A nova fixture QEMU seleciona prazo padrão apenas para dois pacotes com metadata v1, verifica seleção persistente root 0600, permite all-legacy com prazo zero e sem manifesto/env, aguarda a expiração terminal em cada chamada e inclui a flag de compilação NG na transição r2→r1→r2 do spool. Revisão independente identificou e o Lead corrigiu a necessidade de verificar status realmente instalado e ausência de manifesto no modo legado. Quatro scripts passaram Bash syntax. O próximo gate é o bundle Alpha integral, preflight e VM com discos novos a partir de `clean-root-kernel-cache.tar`, SHA-256 `5a59d4d591bdbdf571d49a64470a9aba4c5c8c66780d5ca208dfbe1045a3b285`. A homologação P7 ainda depende do resultado do reboot, replay, downgrade e controles externos previstos no plano.
+
+Os dois controles DTMF misto passaram em namespace privado com bind explícito do RTPengine empacotado e os módulos do build8. O primeiro comando de bancada foi recusado pela guarda de namespace (PID1), e o teste subsequente com RTPengine padrão passou sem servir de prova do par. Após manter PID1 fora do namespace e selecionar `LUMINOR_LAB_RTPENGINE_BINARY` do `.deb`, repetiram-se caller e callee com INFO/RFC 4733, dígito 5 (120 ms) e 9 (240 ms), áudio dentro do limiar do teste (19/20 janelas nas duas pontas caller e 18/20, 20/20 nas pontas callee), zero duplicatas e zero sessões NG finais. A reconstrução de áudio registrou até 1.920 amostras ausentes; o resultado é do recorte funcional e não equivale a zero perda. PCAPs `dtmf-candidate-8-caller-paired/call.pcap` SHA-256 `cbbb0f743e3b55bd9283b6f1b7e007f6512951e0c5e37eed3230a002f045713e`, `dtmf-candidate-8-callee-paired/call.pcap` `88f445b84bb1a796d78ca4175342f91f8b617ab7881de28978df2489f07d11fc`.

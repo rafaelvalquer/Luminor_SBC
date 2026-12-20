@@ -49,6 +49,9 @@ static inline int luminor_ng_lab_fault(const char *point)
     files[relay] = replace_once(files[relay], "!ctx->callid.len && shm_str_sync(&ctx->callid, &id)",
                                 '!ctx->callid.len && !luminor_ng_lab_fault("bind-shm")'
                                 ' && shm_str_sync(&ctx->callid, &id)')
+    files[relay] = replace_once(files[relay], "\t\trtp_relay_peer_tag(p->req, &peer_tag);",
+                                '\t\tif (!luminor_ng_lab_fault("peer-after-engage"))\n'
+                                '\t\t\trtp_relay_peer_tag(p->req, &peer_tag);')
     for point, operation in (
         ("reply-shm", "param = shm_malloc(sizeof *param);"),
         ("request-register", "if (rtp_relay_tmb.register_tmcb(ps->req, t, TMCB_LOCAL_REQUEST_OUT,"),

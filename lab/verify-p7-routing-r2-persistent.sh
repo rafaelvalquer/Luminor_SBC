@@ -22,6 +22,7 @@ evidence_uuid=$(findmnt -n -o UUID -T "$(dirname "$out")")
 [[ $root_uuid && $storage_uuid && $evidence_uuid && $root_uuid != "$storage_uuid" &&
    $root_uuid != "$evidence_uuid" && $storage_uuid != "$evidence_uuid" ]]
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
+source "$here/check-p7-routing-ng-selection.sh"
 cdr_state=/var/lib/luminor-cdr-spool
 routing_state=/var/lib/luminor-cdr-routing
 cdr=$storage/cdr/events.log
@@ -66,6 +67,7 @@ snapshot_identity() {
     dpkg-query -W -f='${Package} ${Version}\n' luminor-sbc-config luminor-sbc-opensips-modules \
         luminor-sbc-rtpengine luminor-sbc-cdr-spool luminor-sbc-sip-trace
     sha256sum /etc/luminor/sbc/{opensips.cfg,rtpengine.conf,observability-compiler.env} "$profile"
+    if ((ng_selection)); then sha256sum "$ng_env"; fi
 }
 service_identity() {
     local unit=$1 expected=$2 pid effective credential
@@ -162,7 +164,8 @@ call() (
         sleep .05
     done
     grep -Fq 'listening on' "$directory/tcpdump.log"
-    LUMINOR_FAILOVER_MEDIA=1 timeout 60 python3 -E -B "$here/check-cdr-evi-failure.py" failover >"$directory/endpoints.json" 2>&1
+    LUMINOR_FAILOVER_MEDIA=1 LUMINOR_FAILOVER_TERMINAL_RETENTION="$ng_selection" timeout 60 \
+        python3 -E -B "$here/check-cdr-evi-failure.py" failover >"$directory/endpoints.json" 2>&1
     sleep .2
     kill -INT "$cap"
     wait "$cap"

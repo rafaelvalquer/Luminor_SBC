@@ -24,6 +24,7 @@ evidence_uuid=$(findmnt -n -o UUID -T "$(dirname "$out")")
 [[ $(findmnt -n -o OPTIONS -T "$legacy") =~ (^|,)ro(,|$) ]]
 [[ $(findmnt -n -o OPTIONS -T "$current") =~ (^|,)ro(,|$) ]]
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
+source "$here/check-p7-routing-ng-selection.sh"
 cdr_state=/var/lib/luminor-cdr-spool
 route_state=/var/lib/luminor-cdr-routing
 route_dir=$storage/routing
@@ -109,7 +110,8 @@ assert_empty_media() {
     python3 -B "$here/rtpengine_ng.py" list | python3 -c 'import json,sys; assert not json.load(sys.stdin)["calls"]'
 }
 call() {
-    LUMINOR_FAILOVER_MEDIA=1 timeout 60 python3 -E -B "$here/check-cdr-evi-failure.py" failover >"$out/$1.json" 2>&1
+    LUMINOR_FAILOVER_MEDIA=1 LUMINOR_FAILOVER_TERMINAL_RETENTION="$ng_selection" timeout 60 \
+        python3 -E -B "$here/check-cdr-evi-failure.py" failover >"$out/$1.json" 2>&1
     grep -Fxq '{"primary": 503, "alternate": 200, "bye": 200}' "$out/$1.json"
     assert_empty_media
 }
@@ -275,9 +277,12 @@ PYTHON
     set -a
     source /etc/luminor/sbc/observability-compiler.env
     set +a
-    python3 -B /opt/luminor/sbc/alpha/current/opensips/compile-trunks.py "$out/profile-r1.json" --out "$out/opensips-r1.cfg"
+    python3 -B /opt/luminor/sbc/alpha/current/opensips/compile-trunks.py "$out/profile-r1.json" --out "$out/opensips-r1.cfg" "${ng_compile[@]}"
 )
 ! grep -Fq 'routing-provenance-v2' "$out/opensips-r1.cfg"
+if ((ng_selection)); then
+    LUMINOR_B2B_NG_CONTEXT_IDENTITY=1 /usr/lib/luminor/sbc/opensips-runtime.sh --check-ng-identity-artifact "$out/opensips-r1.cfg"
+fi
 install -m 0644 "$out/opensips-r1.cfg" "$config"
 install -m 0644 "$out/spool-original.conf" "$spool_dropin"
 install_package "$legacy" "$legacy_version" legacy

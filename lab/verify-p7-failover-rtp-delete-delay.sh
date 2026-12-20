@@ -17,7 +17,7 @@ case "$scenario" in
     failover) ;;
     identity|retained-failover|remote-503|early-503|no-200|timeout-cancel|timeout-direct|admin-cancel|non-b2b|reinvite-503|reinvite-503-same|delay-global|delay-leg|delay-both-positive|delay-both-zero|delay-indexed-leg|delay-indexed-positive|delay-indexed-zero) [[ $mode == default ]] ;;
     drop-ack|ok-warning) [[ $mode == default ]]; ng_fault=$scenario ;;
-    fault-nonce|fault-top-context|fault-context|fault-bind-shm|fault-request-register|fault-reply-shm|fault-reply-register|fault-reply-shm-late|fault-reply-register-late)
+    fault-nonce|fault-top-context|fault-context|fault-bind-shm|fault-request-register|fault-reply-shm|fault-reply-register|fault-reply-shm-late|fault-reply-register-late|fault-peer-after-engage-late)
         [[ $mode == default ]]
         fault=${scenario#fault-}
         if [[ $fault == *-late ]]; then fault=${fault%-late}; late_args=(--without-sdp); fi

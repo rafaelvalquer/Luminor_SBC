@@ -21,13 +21,18 @@ if [[ $mode == --routing-r2 ]]; then
     (cd "$legacy/packages" && sha256sum --check --strict --quiet SHA256SUMS)
     legacy_debs=("$legacy/packages/"luminor-sbc-cdr-spool_*.deb)
     [[ ${#legacy_debs[@]} == 1 && -f ${legacy_debs[0]} ]]
+    modules_debs=("$release/packages/"luminor-sbc-opensips-modules_*.deb)
+    config_debs=("$release/packages/"luminor-sbc-config_*.deb)
+    [[ ${#modules_debs[@]} == 1 && ${#config_debs[@]} == 1 && -f ${modules_debs[0]} && -f ${config_debs[0]} ]]
+    identity=$(dpkg-deb -f "${modules_debs[0]}" X-Luminor-B2B-NG-Identity)
+    [[ $identity == "$(dpkg-deb -f "${config_debs[0]}" X-Luminor-B2B-NG-Identity)" && ( ! $identity || $identity == v1 ) ]]
     fixture_name=r2
     guest=run-p7-routing-r2-reboot-guest.sh
     scripts=("$guest" verify-p7-routing-r2-persistent.sh verify-systemd-native-credentials.sh
         verify-p7-routing-r2-persistent-downgrade.sh check-cdr-evi-failure.py
-        check-p2-deferred-reinvite-sip.py rtpengine_ng.py sip_cancel.py)
+        check-p2-deferred-reinvite-sip.py rtpengine_ng.py sip_cancel.py check-p7-routing-ng-selection.sh)
     shell_scripts=("$guest" verify-p7-routing-r2-persistent.sh verify-systemd-native-credentials.sh
-        verify-p7-routing-r2-persistent-downgrade.sh)
+        verify-p7-routing-r2-persistent-downgrade.sh check-p7-routing-ng-selection.sh)
 else
     [[ $# == 3 || $# == 4 ]]
     [[ -d $release/bundle && -f $release/profile.json && -f $release/rtpengine.conf ]]
@@ -81,8 +86,8 @@ interface = 192.168.56.20
 listen-ng = 127.0.0.1:2223
 port-min = 20000
 port-max = 20199
-delete-delay = 0
 MEDIA
+    if [[ ! $identity ]]; then printf '%s\n' 'delete-delay = 0' >>"$input/rtpengine.conf"; fi
 else
     cp -a "$release/bundle" "$release/profile.json" "$release/rtpengine.conf" "$input/"
 fi

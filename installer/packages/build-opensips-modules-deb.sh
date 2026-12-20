@@ -89,6 +89,7 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-immediate-b2b-setup-failu
 install -m 0644 "$root/engines/opensips/patches/3.6.10-serialize-b2b-setup-failure-delete.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-scope-non-b2b-mi-uac-context.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-confirm-b2b-setup-delete-and-own-session.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-inherit-b2b-delete-policy-and-close-peer-errors.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-validate-rtpengine-notification-json.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-require-strict-rtp-payload-confirmation.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reserve-b2b-session.patch" "$doc/"
