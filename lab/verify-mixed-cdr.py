@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 from contextlib import ExitStack
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -230,16 +231,21 @@ def begin_ng_capture(stack, directory, service):
 
 
 def await_mix(summary, processes, collector, cgroup, timeout, *, native_scrape=None, native_samples=None,
-              operational_queries=None):
+              operational_queries=None, health=None):
     deadline = time.monotonic() + timeout
     poll_projection_at = poll_native_at = poll_operator_at = time.monotonic()
     peak_sessions = 0
     peak_memory = 0
     projected_while_active = 0
+    health_samples = []
+    active_since = None
     while time.monotonic() < deadline:
         if any(process.poll() is not None for process in processes):
             raise RuntimeError("one of the SBC processes exited during the mixed regression")
         active = current_media_sessions()
+        active_probe_at = datetime.now(timezone.utc) if active and health is not None else None
+        if active_probe_at is not None and active_since is None:
+            active_since = active_probe_at
         peak_sessions = max(peak_sessions, active)
         peak_memory = max(peak_memory, int((cgroup / "memory.current").read_text()))
         if active and not (summary.parent / "ended-utc.txt").exists() and time.monotonic() >= poll_projection_at:
@@ -250,13 +256,24 @@ def await_mix(summary, processes, collector, cgroup, timeout, *, native_scrape=N
             poll_native_at = time.monotonic() + 2
         if active and operational_queries is not None and time.monotonic() >= poll_operator_at:
             operational_queries.sample()
+            if health is not None:
+                units, baseline = health
+                sample = units.active_sample(operational_queries, baseline, active_since, active_probe_at)
+                if sample is not None and (not health_samples or health_samples[-1]["observed_at"] != sample["observed_at"]):
+                    health_samples.append(sample)
             poll_operator_at = time.monotonic() + 3
         if summary.is_file():
             if projected_while_active == 0:
                 raise RuntimeError("no CDR projection was observed during active media")
-            return {"peak_sessions": peak_sessions, "media_session_sampler": "ng-statistics-sessionstotal",
-                    "peak_memory_bytes": peak_memory,
-                    "cdr_events_while_media_active": projected_while_active}
+            result = {"peak_sessions": peak_sessions, "media_session_sampler": "ng-statistics-sessionstotal",
+                      "peak_memory_bytes": peak_memory, "cdr_events_while_media_active": projected_while_active}
+            if health is not None:
+                if not health_samples or active_since is None:
+                    raise RuntimeError("Health Intelligence did not record a fresh sample during active media")
+                result["health_intelligence"] = {"before": baseline, "active_since": active_since.isoformat(),
+                                                 "active_samples": health_samples, "units": units.identities,
+                                                 "slice": units.slice}
+            return result
         time.sleep(.5)
     raise TimeoutError("SIPp generator did not finish the mixed regression")
 
@@ -288,6 +305,8 @@ def main():
     parser.add_argument("--operational-web-root", type=Path, help="pinned built Console assets")
     parser.add_argument("--operational-browser", action="store_true",
                         help="wait for the private browser fixture over its Unix relay")
+    parser.add_argument("--health-units", help="dedicated per-block systemd name prefix")
+    parser.add_argument("--health-agent", type=Path, help="pinned Node Agent executable")
     parser.add_argument("--link", default="eth0", help="private interface already configured in the lab namespace")
     parser.add_argument("--pg-socket", type=Path, default=os.environ.get("LUMINOR_BENCH_PG_SOCKET", PG_SOCKET))
     parser.add_argument("--publisher-user", default="opensips")
@@ -324,9 +343,19 @@ def main():
         parser.error("--operational-web-root requires --operational-queries")
     if (args.native_sip_metrics or args.operational_queries) and (not explicit or args.link != "sbcv"):
         parser.error("native metrics and operational queries require explicit rates on the private SBC interface")
+    if bool(args.health_units) != bool(args.health_agent) or (
+        args.health_units and (not args.operational_queries or not args.native_sip_metrics)
+    ):
+        parser.error("Health requires separate engines, the pinned Node Agent, native metrics and the management API")
     check_network(args.link)
+    health_units = None
+    if args.health_units:
+        from mixed_health_units import HealthUnits
+
+        health_units = HealthUnits(args.health_units, args.seconds + args.media_seconds
+                                   + (45 if args.operational_browser else 0) + 105)
     native_metrics = runpy.run_path(str(LAB / "verify-opensips-native-prometheus.py")) if args.native_sip_metrics else None
-    cgroup = current_cgroup()
+    cgroup = health_units.cgroup if health_units is not None else current_cgroup()
     pg_cgroup = os.environ.get("LUMINOR_BENCH_PG_CGROUP")
     if pg_cgroup:
         if not pg_cgroup.startswith("/"):
@@ -364,10 +393,12 @@ def main():
         subprocess.run([*prefix, str(opensips), "-C", "-f", str(config)],
                        stdout=parse, stderr=subprocess.STDOUT, check=True)
     with ExitStack() as stack:
-        media = stack.enter_context(service([str(rtpengine), "--config-file=none", "--table=-1",
-                                             "--foreground", "--log-stderr", "--interface=" + SBC,
-                                             "--listen-ng=127.0.0.1:2223", "--port-min=20000",
-                                             "--port-max=23999", "--delete-delay=0"], directory / "media.log"))
+        media_command = [str(rtpengine), "--config-file=none", "--table=-1", "--foreground", "--log-stderr",
+                         "--interface=" + SBC, "--listen-ng=127.0.0.1:2223", "--port-min=20000",
+                         "--port-max=23999", "--delete-delay=0"]
+        media_context = (health_units.service("media", media_command, directory / "media.log", rtpengine)
+                         if health_units else service(media_command, directory / "media.log"))
+        media = stack.enter_context(media_context)
         subprocess.run([sys.executable, "-B", str(LAB / "rtpengine_ng.py"), "--wait", "5", "ping"],
                        stdout=subprocess.DEVNULL, check=True)
         spool_env = {key: value for key, value in os.environ.items() if not key.startswith("LUMINOR_CDR_")}
@@ -379,8 +410,10 @@ def main():
             trace_env = {key: value for key, value in os.environ.items() if not key.startswith("LUMINOR_SIP_TRACE_")}
             trace_process = stack.enter_context(service(trace_command, ladder_log, env=trace_env))
             processes.append(trace_process)
-        sip = stack.enter_context(service([*prefix, str(opensips), "-F", "-m", "128", "-f", str(config)],
-                                           directory / "sip.log"))
+        sip_command = [*prefix, str(opensips), "-F", "-m", "128", "-f", str(config)]
+        sip_context = (health_units.service("sip", sip_command, directory / "sip.log", opensips)
+                       if health_units else service(sip_command, directory / "sip.log"))
+        sip = stack.enter_context(sip_context)
         processes.append(sip)
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
@@ -400,7 +433,8 @@ def main():
             raise RuntimeError("SBC and spool did not become ready")
         writer_pid = None
         if mi is not None:
-            writer_pid = media_writer_pid(prefix, mi, sip.pid, args.media_observations)
+            sip_pid = health_units.identities["sip"]["pid"] if health_units else sip.pid
+            writer_pid = media_writer_pid(prefix, mi, sip_pid, args.media_observations)
         if explicit:
             ng_stack = stack.enter_context(ExitStack())
             ng_capture, ng_log = begin_ng_capture(ng_stack, directory, service)
@@ -410,14 +444,17 @@ def main():
 
             operational = stack.enter_context(OperationalCapture(directory, args.link, args.packet_capture))
             processes.append(operational.process)
-        queries = browser_result = None
+        queries = browser_result = health_socket = health_baseline = None
+        if health_units:
+            agent, health_socket, health_baseline = stack.enter_context(health_units.agent(directory, args.health_agent))
+            processes.append(agent)
         if args.operational_queries:
             from mixed_operational_queries import browser_evidence, start_operational_queries
 
             web_root = args.operational_web_root.resolve(strict=True) if args.operational_web_root else None
             queries, api, browser_result = stack.enter_context(start_operational_queries(
                 directory, args.operational_queries.resolve(strict=True), collector, service,
-                web_root=web_root, browser=args.operational_browser))
+                web_root=web_root, browser=args.operational_browser, agent=health_socket))
             processes.append(api)
         native_before = native_metrics["wait_ready"](sip)[1] if native_metrics else None
         native_samples = []
@@ -428,7 +465,8 @@ def main():
         args.report.with_suffix(".ready").touch(exist_ok=False)
         usage = await_mix(args.generator_summary, processes, collector, cgroup, args.seconds + args.media_seconds + 65,
                           native_scrape=native_metrics["scrape"] if native_metrics else None,
-                          native_samples=native_samples, operational_queries=queries)
+                          native_samples=native_samples, operational_queries=queries,
+                          health=(health_units, health_baseline) if health_units else None)
         if operational is not None:
             usage["operational_capture"] = operational.stop_and_sample(process_cpu_ticks)
         elif args.packet_capture == "off":
@@ -540,6 +578,8 @@ GROUP BY ingress
         binaries.extend(args.modules / f"{name}.so" for name in ("tm", "b2b_logic", "b2b_entities", "rtp_relay", "rtpengine"))
         if args.operational_queries:
             binaries.extend(args.operational_queries / name for name in ("admin-bootstrap", "management-api", "luminorctl"))
+        if args.health_agent:
+            binaries.append(args.health_agent)
         if native_metrics:
             binaries.extend(args.modules / name for name in native_metrics["NATIVE_MODULES"])
         if trace_collector:

@@ -47,6 +47,12 @@ if [[ -v LUMINOR_MIXED_MEDIA_SECONDS ]]; then
 fi
 observability_options=()
 pg_operational_options=()
+health_agent=
+if [[ -v LUMINOR_MIXED_HEALTH_AGENT ]]; then
+    health_agent=$(realpath -e -- "$LUMINOR_MIXED_HEALTH_AGENT")
+    [[ -f $health_agent && -x $health_agent && -v LUMINOR_MIXED_NATIVE_SIP_METRICS &&
+       -v LUMINOR_MIXED_OPERATIONS_BIN_DIR ]]
+fi
 if [[ -v LUMINOR_MIXED_OPERATIONS_BIN_DIR ]]; then
     operators=$(realpath -e -- "$LUMINOR_MIXED_OPERATIONS_BIN_DIR")
     [[ -d $operators ]]
@@ -91,6 +97,7 @@ shift 6
 (( EUID == 0 ))
 (( $# > 0 )) || set -- individual batch batch individual
 for mode; do [[ $mode == individual || $mode == batch ]]; done
+if [[ $health_agent ]]; then [[ $# == 1 && $1 == individual ]]; fi
 packet_capture=()
 if [[ -v LUMINOR_MIXED_PACKET_CAPTURE ]]; then
     [[ -v LUMINOR_MIXED_BRIDGE_CPS && -v LUMINOR_MIXED_TRANSCODE_CPS ]]
@@ -143,6 +150,19 @@ sbc_ns=
 gen_ns=
 active_units=()
 active_runners=()
+owned_health_slice=
+
+stop_owned_unit() {
+    if systemctl stop "$1" >/dev/null 2>&1; then return 0; fi
+    local state
+    state=$(systemctl show --value --property=ActiveState -- "$1")
+    [[ $state == inactive || $state == failed ]]
+}
+
+health_slice_empty() {
+    local events="/sys/fs/cgroup/$1/cgroup.events"
+    [[ ! -f $events ]] || grep -qx 'populated 0' "$events"
+}
 
 snapshot() {
     ip -br addr show | LC_ALL=C sort
@@ -158,7 +178,8 @@ print(json.dumps(routes, sort_keys=True))
 }
 cleanup() {
     local rc=$?
-    for unit in "${active_units[@]}"; do systemctl stop "$unit" || rc=1; done
+    for unit in "${active_units[@]}"; do stop_owned_unit "$unit" || rc=1; done
+    if [[ $owned_health_slice ]]; then health_slice_empty "$owned_health_slice" || rc=1; fi
     for runner in "${active_runners[@]}"; do wait "$runner" || true; done
     if [[ $pg_runner ]]; then
         if ! touch "$out/pg.stop"; then
@@ -235,6 +256,15 @@ run_case() {
     local mode=$1 index=$2
     local dir="$out/$index-$mode" sbc_runner gen_runner sbc_rc=0 gen_rc=0
     local sbc_unit="luminor-p7-sbc-$job-$index" gen_unit="luminor-p7-gen-$job-$index"
+    local health_prefix= health_slice=
+    local -a health_units=() health_options=()
+    if [[ $health_agent ]]; then
+        health_prefix="luminor_p8_${job}_${index}"
+        health_slice="$health_prefix.slice"
+        sbc_unit="${health_prefix}_bench"
+        health_units=("${health_prefix}_agent.service" "${health_prefix}_sip.service" "${health_prefix}_media.service")
+        health_options=("--slice=$health_slice")
+    fi
     local -a batch=() generator_rates=() sbc_toolchain=() sbc_rates=(--cps-per-class "$cps")
     if (("${#mixed_options[@]}")); then
         generator_rates=("LUMINOR_MIXED_BRIDGE_CPS=$bridge_cps" "LUMINOR_MIXED_TRANSCODE_CPS=$transcode_cps")
@@ -248,10 +278,17 @@ run_case() {
     if ((${#packet_capture[@]})); then
         sbc_rates+=(--packet-capture "${packet_capture[index - 1]}")
     fi
+    if [[ $health_agent ]]; then
+        sbc_rates+=(--health-units "$health_prefix" --health-agent "$health_agent")
+    fi
     mkdir -m 0711 -- "$dir"
     [[ $mode == individual ]] || batch=(--evi-batch)
-    active_units=("$sbc_unit")
-    "${service[@]}" --unit="$sbc_unit" -p AllowedCPUs=0,1 -p "RuntimeMaxSec=$((seconds + media_seconds + browser_seconds + 105))" \
+    active_units=("$sbc_unit" "${health_units[@]}")
+    if [[ $health_slice ]]; then
+        owned_health_slice=$health_slice
+        active_units+=("$health_slice")
+    fi
+    "${service[@]}" --unit="$sbc_unit" "${health_options[@]}" -p AllowedCPUs=0,1 -p "RuntimeMaxSec=$((seconds + media_seconds + browser_seconds + 105))" \
         nsenter -t "$sbc_ns" -n env "${sbc_toolchain[@]}" "LD_LIBRARY_PATH=$engines/lib" "LUMINOR_BENCH_PG_CGROUP=${pg_config[2]}" \
         python3 -B "$here/verify-mixed-cdr.py" "$engines/modules" "$dir/state" "$engines/bin/luminor-cdr-spool" "${pg_config[1]}" \
         "$dir/generator/summary.json" "$dir/result.json" --seconds "$seconds" "${sbc_rates[@]}" --link sbcv --pg-socket "${pg_config[0]}" \
@@ -276,6 +313,17 @@ run_case() {
     active_runners+=("$gen_runner")
     wait "$gen_runner" || gen_rc=$?
     wait "$sbc_runner" || sbc_rc=$?
+    if [[ $health_slice ]]; then
+        local sibling
+        for sibling in "${health_units[@]}"; do stop_owned_unit "$sibling" || sbc_rc=1; done
+        stop_owned_unit "$health_slice" || sbc_rc=1
+        if ! health_slice_empty "$health_slice"; then
+            printf 'Health benchmark slice still populated\n' >&2
+            return 1
+        fi
+        if ((sbc_rc == 0)); then printf '%s\n' "$health_slice" >"$dir/health-teardown.ok"; fi
+        owned_health_slice=
+    fi
     active_runners=()
     active_units=()
     printf '%s\t%s\t%s\n' "$mode" "$gen_rc" "$sbc_rc" | tee -a "$out/results.tsv"

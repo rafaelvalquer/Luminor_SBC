@@ -196,7 +196,7 @@ def browser_evidence(path):
 
 
 @contextmanager
-def start_operational_queries(directory, binaries, collector, service, web_root=None, browser=False):
+def start_operational_queries(directory, binaries, collector, service, web_root=None, browser=False, agent=None):
     operator = OperationalQueries(binaries, directory)
     collector.query(ACCESS_SQL)
     private = directory / "operator"
@@ -213,7 +213,7 @@ def start_operational_queries(directory, binaries, collector, service, web_root=
         subprocess.run([str(binaries / "admin-bootstrap"), "--username", "lab-admin"], env=env,
                        input=(password + "\n").encode(), stdout=subprocess.DEVNULL, check=True, timeout=12)
         args = [str(binaries / "management-api"), "--db-url-file", str(dsn), "--totp-key-file", str(key),
-                "--agent-socket", str(private / "agent-not-enabled.sock")]
+                "--agent-socket", str(agent if agent is not None else private / "agent-not-enabled.sock")]
         if web_root is not None:
             args += ["--web-root", str(web_root)]
         api_env = {k: v for k, v in os.environ.items() if k not in ("CREDENTIALS_DIRECTORY", "LUMINOR_SBC_CDR_METRICS_SOCKET")}

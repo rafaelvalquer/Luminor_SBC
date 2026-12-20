@@ -116,4 +116,10 @@ A composição validada cobre CDR v2, Routing Trace, SIP Ladder, Prometheus, cap
 
 A versão fixada do Console foi compilada offline e servida pela Management API isolada. A prova conferiu o SHA-256 do HTML e do JavaScript nas respostas HTTP. O Chrome headless autenticou no Console, acionou cinco consultas reais de Call Intelligence e renderizou 58 chamadas. A saída pelo Console recebeu HTTP 204. Na mesma janela passaram CDR v2, Routing Trace, SIP Ladder, Prometheus TM, captura SIP com mídia, Management API e CLI. A integração de navegador usou um socket Unix privado com encaminhamento SSH no loopback local. O ensaio verificou a remoção do socket, do FIFO e dos arquivos temporários da API. [Prova P8 com Console](evidence/observability-browser-hostinger.json)
 
-O componente pendente do perfil F é Health Intelligence amostrado simultaneamente e associado às duas unidades descartáveis da bancada. A configuração combinada medida usa o Node Agent ausente para a API e os endpoints de chamada consultam o banco real da rodada.
+### Perfil F completo na Hostinger
+
+A rodada nativa de 30 s ofertou 5 CAPS PCMA Bridge e 5 CAPS PCMA ↔ G.729. Estabeleceu 300 chamadas, reconciliou 1.500 marcos CDR v2 e preservou 150 traces do SIP Ladder com 1.500 mensagens. Routing Trace, Prometheus TM, captura SIP com mídia, API, CLI e Console executaram no mesmo bloco. A captura operacional confirmou equivalência com a captura de qualificação, zero descartes e zero sessões NG residuais. O p99 de estabelecimento foi 3,848 ms no Bridge e 3,294 ms no transcode.
+
+O Node Agent emitiu três observações novas de sinalização e mídia saudáveis enquanto havia sessões NG ativas. Os identificadores de invocação conferiram com as unidades systemd reais de OpenSIPS e RTPengine. Os checkpoints de saúde e operação foram verificados após o teste, assim como o encerramento das unidades e do slice temporário. [Perfil F completo](evidence/observability-full-profile-hostinger.json)
+
+A prova qualifica a composição funcional no patamar de 10 CAPS. O custo incremental do Health Intelligence ainda requer uma comparação com a mesma topologia de unidades e afinidades. O limite de capacidade para o perfil completo segue pendente.
