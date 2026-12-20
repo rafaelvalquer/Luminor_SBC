@@ -6,11 +6,27 @@ export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
 self=$(realpath -e -- "$0")
 repo=$(cd -- "$(dirname -- "$self")/../.." && pwd -P)
 
+machine=${3:-lightsail}
+case "$machine" in
+    lightsail) ;;
+    hostinger)
+        [[ $repo =~ ^/var/tmp/luminor-perf-cohort[.][A-Za-z0-9]{8}$ && $(stat -c %a "$repo") == 700 ]]
+        tool_stage=/var/tmp/luminor-p7-sipp377.RvuCFBmY
+        [[ -x $tool_stage/path/tshark && -x $tool_stage/path/tcpdump ]]
+        export PATH="$tool_stage/path:$PATH"
+        ;;
+    *) exit 2 ;;
+esac
+
 if [[ ${1:-} != --worker && ${1:-} != --namespace ]]; then
-    [[ $# == 2 ]] || { echo "uso: bash sip_only_probe.sh <raiz privada> <índice runtime JSON>" >&2; exit 2; }
+    [[ $# == 2 || $# == 3 ]] || { echo "uso: bash sip_only_probe.sh <raiz privada> <índice runtime JSON> [lightsail|hostinger]" >&2; exit 2; }
     base=$(realpath -e -- "$1")
     index=$(realpath -e -- "$2")
     lock="$HOME/luminor-lab/aws-suite.lock"
+    if [[ $machine == hostinger ]]; then
+        [[ $base == "$repo" ]]
+        lock=/run/luminor-p7-native.lock
+    fi
     [[ -d $base && -O $base && $(stat -c %a "$base") == 700 && -f $lock ]]
     for tool in ip ss tcpdump tshark systemd-run unshare python3 taskset; do command -v "$tool" >/dev/null; done
     out=$(mktemp -d "$base/sip-only.XXXXXXXX")
@@ -27,11 +43,15 @@ sys.stdout.buffer.write(runtime_index(Path(sys.argv[1])))
     exec "${privilege[@]}" systemd-run --unit="$unit" --wait --pipe --collect \
         -p RuntimeMaxSec=120s -p TimeoutStopSec=12s -p KillMode=control-group -p TasksMax=96 \
         -p MemoryMax=275M -p LimitFSIZE=16M -p UMask=0077 \
-        /usr/bin/flock -n -E 75 "$lock" /bin/bash "$self" --worker "$out"
+        /usr/bin/flock -n -E 75 "$lock" /bin/bash "$self" --worker "$out" "$machine"
 fi
 
-[[ $# == 2 && -n ${INVOCATION_ID:-} ]]
+[[ ( $# == 2 || $# == 3 ) && -n ${INVOCATION_ID:-} ]]
 cd -- "$2"
+if [[ $machine == hostinger ]]; then
+    [[ $EUID == 0 && $PWD == "$repo"/sip-only.* && $(dirname -- "$PWD") == "$repo" &&
+       $PWD =~ /sip-only[.][A-Za-z0-9]{8}$ && $(stat -c %a "$PWD") == 700 ]]
+fi
 if [[ $1 == --worker ]]; then
     [[ $(df --output=avail -k . | tail -1) -ge 1081344 ]]
     [[ $(awk '/^MemAvailable:/ {print $2}' /proc/meminfo) -ge 163840 ]]
@@ -42,6 +62,14 @@ if [[ $1 == --worker ]]; then
         ip -4 route show default
         ip -6 route show default | sed -E 's/ expires [0-9]+sec//g'
         ss -H -lntu | awk '{print $1, $5}' | sort
+        if [[ $machine == hostinger ]]; then
+            if command -v nft >/dev/null; then
+                nft -s -j list ruleset | sha256sum
+            else
+                iptables-save | sed '/^#/d' | sha256sum
+                ip6tables-save | sed '/^#/d' | sha256sum
+            fi
+        fi
     }
     finish() {
         local status=$?
@@ -55,7 +83,7 @@ if [[ $1 == --worker ]]; then
     snapshot > host.before
     trap finish EXIT
     trap 'exit 124' TERM INT HUP
-    unshare --net /bin/bash "$self" --namespace "$PWD"
+    unshare --net /bin/bash "$self" --namespace "$PWD" "$machine"
     exit
 fi
 
@@ -79,7 +107,7 @@ for probe in sem-m porta-zero; do
             done
         }
         trap cleanup EXIT
-        taskset -c 0 /bin/bash "$repo/lab/performance/routed_sbc.sh" routed hold userspace lightsail 45 20199 > sbc.log 2>&1 &
+        taskset -c 0 /bin/bash "$repo/lab/performance/routed_sbc.sh" routed hold userspace "$machine" 45 20199 > sbc.log 2>&1 &
         engine=$!
         for ((n=0;n<60;n++)); do
             kill -0 "$engine"
@@ -117,8 +145,9 @@ for probe in sem-m porta-zero; do
 done
 python3 -B -c '
 import json
+import sys
 from pathlib import Path
 sondas = [json.loads(Path(mode, "probe.json").read_bytes()) for mode in ("sem-m", "porta-zero")]
-print(json.dumps({"schema": 1, "escopo": "sondas SIP Only no runtime pareado Lightsail",
+print(json.dumps({"schema": 1, "escopo": "sondas SIP Only no runtime pareado " + {"lightsail": "Lightsail", "hostinger": "Hostinger"}[sys.argv[1]],
                   "transporte": "UDP IPv4", "sondas": sondas}, ensure_ascii=False, indent=2))
-' > sip-only.json.tmp
+' "$machine" > sip-only.json.tmp
