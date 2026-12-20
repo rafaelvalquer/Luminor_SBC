@@ -28,3 +28,5 @@ No Bridge Ryzen a 2.200 chamadas por 60 s, o PCAP integral ocupou 7.611.518.935 
 ### Referência histórica de publicação EVI
 
 Na série nativa Hostinger a 48 CAPS, quatro blocos de 960 chamadas reconciliaram 19.200 marcos do CDR e drenaram as sessões de mídia. A ordem individual, lote, lote, individual registrou 28, 0, 0 e 45 relatos de EAGAIN. Esses registros medem contrapressão de publicação EVI. Uma série histórica complementar a 48 CAPS com Standard, Journal v2 e Ladder registrou CPU mediana de 25,158 s em individual e 25,178 s em lote. Os volumes medianos de WAL foram 16,715 MB e 17,367 MB. Cada série usou o seu próprio runtime e perfil. [Séries históricas](../../docs/development/call-health-intelligence.md)
+
+Para exportar um novo ABBA nativo de EVI individual e lote, execute o runner misto com os argumentos `individual batch batch individual` e passe a raiz resultante para `python3 lab/performance/evi_native_export.py "$RAIZ_DA_SERIE"`. O exportador verifica a igualdade da configuração do SBC e do perfil entre os blocos, os hashes das capturas, a falta de descartes e os resultados SIP, RTP, NG e CDR já validados pelo runner.
