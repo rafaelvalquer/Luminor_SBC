@@ -170,6 +170,13 @@ func persistRoutingFact(ctx context.Context, pool *pgxpool.Pool, insert, compare
 	if _, err := tx.Exec(ctx, "SET LOCAL synchronous_commit = on"); err != nil {
 		return err
 	}
+	if err := writeImmutableFact(ctx, tx, insert, compare, args...); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func writeImmutableFact(ctx context.Context, tx pgx.Tx, insert, compare string, args ...any) error {
 	tag, err := tx.Exec(ctx, insert, args...)
 	if err != nil {
 		return err
@@ -183,5 +190,5 @@ func persistRoutingFact(ctx context.Context, pool *pgxpool.Pool, insert, compare
 			return ErrConflict
 		}
 	}
-	return tx.Commit(ctx)
+	return nil
 }

@@ -226,16 +226,18 @@ func TestRTCPWindowJournalRestartAndRotation(t *testing.T) {
 
 func installRTCPWindowMigration(t *testing.T, ctx context.Context, executor *pgxpool.Pool, schema string) {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "database", "migrations", "00019_call_media_rtcp_window.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	up, _, found := strings.Cut(string(data), "-- +goose Down")
-	if !found {
-		t.Fatal("missing RTCP window migration boundary")
-	}
-	if _, err := executor.Exec(ctx, strings.ReplaceAll(up, "luminor.", pgx.Identifier{schema}.Sanitize()+".")); err != nil {
-		t.Fatal(err)
+	for _, migration := range []string{"00019_call_media_rtcp_window.sql", "00020_call_media_rtcp_window_conflict.sql"} {
+		data, err := os.ReadFile(filepath.Join("..", "..", "database", "migrations", migration))
+		if err != nil {
+			t.Fatal(err)
+		}
+		up, _, found := strings.Cut(string(data), "-- +goose Down")
+		if !found {
+			t.Fatal("missing RTCP window migration boundary")
+		}
+		if _, err := executor.Exec(ctx, strings.ReplaceAll(up, "luminor.", pgx.Identifier{schema}.Sanitize()+".")); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -264,8 +266,24 @@ func TestPostgresRTCPWindowReceiptsAreImmutable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := sink(ctx, conflict); !errors.Is(err, ErrConflict) {
-		t.Fatalf("expected immutable serial conflict, got %v", err)
+	queue := openExample(t, exampleDir(t), Limits{Events: 4, Bytes: 8192})
+	previous, err := parseRTCPWindowEvent([]byte(open), "fixture-node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous.Identity.Call = previous.Identity.Call[:64] // A durable record from migration 19.
+	for _, event := range []Event{previous, conflict, conflict} {
+		if err := queue.Put(event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := queue.Replay(ctx, sink); err != nil {
+		t.Fatal(err)
+	}
+	var variants int
+	conflictTable := pgx.Identifier{schema, "call_media_rtcp_window_conflict"}.Sanitize()
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM "+conflictTable).Scan(&variants); err != nil || variants != 1 {
+		t.Fatalf("expected exactly one retained variant, got %d: %v", variants, err)
 	}
 	conflict.Attempt++
 	if err := sink(ctx, conflict); !errors.Is(err, ErrInvalid) {
@@ -279,6 +297,32 @@ func TestPostgresRTCPWindowReceiptsAreImmutable(t *testing.T) {
 	records, err := pgx.CollectRows(result, pgx.RowTo[string])
 	if err != nil || len(records) != 2 || records[0] != open || records[1] != closeRecord {
 		t.Fatalf("conflict or replay changed the records: count=%d, err=%v", len(records), err)
+	}
+
+	parallelCall := strings.Repeat("e", 64)
+	newOpen := strings.Replace(open, strings.Repeat("b", 64), parallelCall, 1)
+	start, resultErr := make(chan struct{}), make(chan error, 2)
+	for _, line := range []string{newOpen, strings.Replace(newOpen, "|1000001|", "|1000002|", 1)} {
+		event, err := parseRTCPWindowEvent([]byte(line), "fixture-node")
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			<-start
+			resultErr <- sink(ctx, event)
+		}()
+	}
+	close(start)
+	for range 2 {
+		if err := <-resultErr; err != nil {
+			t.Fatal(err)
+		}
+	}
+	var canonicals int
+	if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM "+table+" WHERE logical_call=$1),"+
+		" (SELECT count(*) FROM "+conflictTable+" WHERE logical_call=$1)", parallelCall).Scan(&canonicals, &variants); err != nil ||
+		canonicals != 1 || variants != 1 {
+		t.Fatalf("expected one original and one variant from concurrent writers, got %d + %d: %v", canonicals, variants, err)
 	}
 }
 

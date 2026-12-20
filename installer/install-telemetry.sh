@@ -102,6 +102,8 @@ SELECT 'GRANT SELECT, INSERT ON luminor.call_media_rtcp_observation TO luminor_c
 WHERE to_regclass('luminor.call_media_rtcp_observation') IS NOT NULL \gexec
 SELECT 'GRANT SELECT, INSERT ON luminor.call_media_rtcp_window TO luminor_cdr_writer'
 WHERE to_regclass('luminor.call_media_rtcp_window') IS NOT NULL \gexec
+SELECT 'GRANT SELECT, INSERT ON luminor.call_media_rtcp_window_conflict TO luminor_cdr_writer'
+WHERE to_regclass('luminor.call_media_rtcp_window_conflict') IS NOT NULL \gexec
 GRANT SELECT, INSERT ON luminor.routing_admission TO luminor_cdr_writer;
 GRANT UPDATE (observed_us,sip_response,producer_sequence) ON luminor.cdr_milestone TO luminor_cdr_writer;
 GRANT SELECT, INSERT, UPDATE (first_us,last_us,partial), DELETE ON luminor.sip_trace TO luminor_sip_trace_writer;

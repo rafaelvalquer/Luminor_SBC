@@ -8,6 +8,8 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/mediatrace"
 )
 
@@ -415,12 +418,42 @@ func TestPostgresRTCPWindowJournalReinvite(t *testing.T) {
 	if len(rows) != 4 || len(bySession) != 2 {
 		t.Fatal("expected four verified epochs across two sessions")
 	}
-	deliver := RTCPObservationSink(rtcpWriterProof(t, ctx, pool, schema), schema)
+	writer := rtcpWriterProof(t, ctx, pool, schema)
+	packets := readRTCPNativePackets(t, dir, "windows.hex")
 	var socket string
-	if binary := os.Getenv("LUMINOR_LAB_RTCP_ADMISSION_BINARY"); binary != "" {
+	if sequenced {
+		installRTCPWindowMigration(t, ctx, pool, schema)
+		binary := os.Getenv("LUMINOR_LAB_RTCP_ADMISSION_BINARY")
+		if binary == "" {
+			t.Skip("requires the Linux spool executable to verify packet-only W2 admission")
+		}
+		socket = rtcpAdmissionCommandProof(t, binary, schema, "--w2-journal")
+		frame := encodeRTCPAdmission(t, rtcpAdmissionRequest{Version: 3, Packet: packets[0]})
+		if got := rtcpExchange(t, socket, frame, nil, false); got != rtcpRetry {
+			t.Fatalf("expected retry before W2 import, got %q", got)
+		}
+		write := RTCPWindowSink(writer, schema)
+		for _, line := range bytes.Split(lines, []byte{'\n'}) {
+			event, err := parseRTCPWindowEvent(line, "fixture-node")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := write(ctx, event); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, request := range []rtcpAdmissionRequest{
+			{Version: 2, Packet: packets[0], Bindings: &rows},
+			{Version: 3, Packet: packets[0], Bindings: &rows},
+		} {
+			if got := rtcpExchange(t, socket, encodeRTCPAdmission(t, request), nil, false); got != rtcpRejected {
+				t.Fatalf("W2 socket accepted external binding: %q", got)
+			}
+		}
+	} else if binary := os.Getenv("LUMINOR_LAB_RTCP_ADMISSION_BINARY"); binary != "" {
 		socket = rtcpAdmissionCommandProof(t, binary, schema)
 	} else {
-		socket, _, _ = rtcpAdmissionProof(t, ctx, deliver)
+		socket, _, _ = rtcpAdmissionProof(t, ctx, RTCPObservationSink(writer, schema))
 	}
 	terminalRows, err := os.ReadFile(filepath.Join(dir, "journal"))
 	if err != nil {
@@ -443,7 +476,8 @@ func TestPostgresRTCPWindowJournalReinvite(t *testing.T) {
 	}
 	cdr := PostgresSink(pool, schema)
 	accepted, pending := 0, 0
-	for _, packet := range readRTCPNativePackets(t, dir, "windows.hex") {
+	acceptedFrames := make(map[string][]byte)
+	for _, packet := range packets {
 		observation, err := mediatrace.DecodeRTCPHEP(packet, 271)
 		if err != nil || observation == nil || observation.Path == nil {
 			t.Fatalf("invalid captured observation: %v", err)
@@ -458,7 +492,11 @@ func TestPostgresRTCPWindowJournalReinvite(t *testing.T) {
 				want = rtcpAccepted
 			}
 		}
-		frame := encodeRTCPAdmission(t, rtcpAdmissionRequest{Version: 2, Packet: packet, Bindings: &bindings})
+		request := rtcpAdmissionRequest{Version: 2, Packet: packet, Bindings: &bindings}
+		if sequenced {
+			request = rtcpAdmissionRequest{Version: 3, Packet: packet}
+		}
+		frame := encodeRTCPAdmission(t, request)
 		if want == rtcpAccepted && accepted == 0 {
 			if got := rtcpExchange(t, socket, frame, nil, false); got != rtcpRetry {
 				t.Fatalf("expected retry before the CDR was committed, got %q", got)
@@ -474,6 +512,7 @@ func TestPostgresRTCPWindowJournalReinvite(t *testing.T) {
 		}
 		if want == rtcpAccepted {
 			accepted++
+			acceptedFrames[hex.EncodeToString(observation.SessionKey[:])] = frame
 		} else {
 			pending++
 		}
@@ -486,6 +525,114 @@ func TestPostgresRTCPWindowJournalReinvite(t *testing.T) {
 			accepted, pending, persisted, refused, err)
 	}
 	t.Logf("after CDR replay: %d accepted, %d pending revisions rejected, %d rows attributed to failed attempts", persisted, pending, refused)
+	if !sequenced {
+		return
+	}
+
+	// Keep the already persisted observation, but withdraw the ACK when a
+	// later CDR observation-loss marker or conflicting W2 variant is known.
+	first := strings.Split(string(bytes.SplitN(lines, []byte{'\n'}, 2)[0]), "|")
+	originalDigest := first[5]
+	checkRTCPW2CandidateBounds(t, ctx, pool, writer, schema, socket, first, acceptedFrames[originalDigest])
+	other := rows[len(rows)-1]
+	if other.Session == originalDigest {
+		other = rows[0]
+	}
+	lost := observedExample(t, 99, cdrObservationLost, 20, "", 0, 0)
+	lost.Identity.Node, lost.Identity.Boot, lost.Identity.Call = "fixture-node", other.Boot, other.LogicalCall
+	if err := cdr(ctx, lost); err != nil {
+		t.Fatal(err)
+	}
+	if got := rtcpExchange(t, socket, acceptedFrames[other.Session], nil, false); got != rtcpRetry {
+		t.Fatalf("replay after a late loss: %q, want RETRY", got)
+	}
+
+	// An additional incomplete series with the same digest could become a
+	// competitor. The complete first attempt may not win prematurely.
+	windowTable := pgx.Identifier{schema, "call_media_rtcp_window"}.Sanitize()
+	receipt := append([]string(nil), first...)
+	incompleteCall := strings.Repeat("f", 64)
+	receipt[3] = incompleteCall
+	event, err := parseRTCPWindowEvent([]byte(strings.Join(receipt, "|")), "fixture-node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := RTCPWindowSink(writer, schema)
+	if err := write(ctx, event); err != nil {
+		t.Fatal(err)
+	}
+	if got := rtcpExchange(t, socket, acceptedFrames[originalDigest], nil, false); got != rtcpRetry {
+		t.Fatalf("replay with a competing incomplete series: %q, want RETRY", got)
+	}
+	if _, err := pool.Exec(ctx, "DELETE FROM "+windowTable+" WHERE logical_call=$1", incompleteCall); err != nil {
+		t.Fatal(err)
+	}
+
+	var alternate [32]byte
+	alternate[0] = 0xee
+	receipt = append([]string(nil), first...)
+	receipt[5] = hex.EncodeToString(alternate[:])
+	variant, err := parseRTCPWindowEvent([]byte(strings.Join(receipt, "|")), "fixture-node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := write(ctx, variant); err != nil {
+		t.Fatal(err)
+	}
+	if got := rtcpExchange(t, socket, acceptedFrames[originalDigest], nil, false); got != rtcpConflict {
+		t.Fatalf("replay after W2 conflict: %q, want CONFLICT", got)
+	}
+	observation, err := mediatrace.DecodeRTCPHEP(packets[0], 271)
+	if err != nil || observation == nil {
+		t.Fatalf("invalid capture for alternate digest check: %v", err)
+	}
+	observation.SessionKey = alternate
+	if err := rtcpW2Sink(writer, schema, "fixture-node")(ctx, *observation, nil); !errors.Is(err, ErrConflict) {
+		t.Fatalf("alternate conflict digest escaped the veto: %v", err)
+	}
+	var after int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&after); err != nil || after != 20 {
+		t.Fatalf("late evidence changed the persisted history: %d %v", after, err)
+	}
+	t.Log("late CDR loss, competing incomplete series, and both conflict digests vetoed re-attribution")
+}
+
+func checkRTCPW2CandidateBounds(t *testing.T, ctx context.Context, pool, writer *pgxpool.Pool,
+	schema, socket string, first []string, frame []byte,
+) {
+	t.Helper()
+	write := RTCPWindowSink(writer, schema)
+	var candidates []string
+	for i := 1; i <= 15; i++ {
+		line := slices.Clone(first)
+		line[3] = fmt.Sprintf("%064x", i)
+		candidates = append(candidates, line[3])
+		line[7], line[9], line[10], line[11], line[12] = "open", "1", "0", "1000000", "1000001"
+		line[13], line[14], line[15] = "0", "1", "1"
+		open := strings.Join(line, "|")
+		line[7], line[12], line[14], line[15] = "close", "1000002", "0", "2"
+		for _, record := range []string{open, strings.Join(line, "|")} {
+			event, err := parseRTCPWindowEvent([]byte(record), "fixture-node")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := write(ctx, event); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if i == 14 {
+			if got := rtcpExchange(t, socket, frame, nil, false); got != rtcpAccepted {
+				t.Fatalf("32 candidate rows: got %q, want ACCEPTED", got)
+			}
+		}
+	}
+	if got := rtcpExchange(t, socket, frame, nil, false); got != rtcpRetry {
+		t.Fatalf("candidate query overflow: got %q, want RETRY", got)
+	}
+	table := pgx.Identifier{schema, "call_media_rtcp_window"}.Sanitize()
+	if _, err := pool.Exec(ctx, "DELETE FROM "+table+" WHERE logical_call=ANY($1::text[])", candidates); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func compareRTCPFixtureBinding(a, b rtcpAdmissionBinding) int {

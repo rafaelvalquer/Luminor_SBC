@@ -5,6 +5,8 @@ package cdrspool
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -24,9 +26,10 @@ func parseRTCPWindowEvent(line []byte, node string) (Event, error) {
 	if err != nil {
 		return Event{}, err
 	}
+	fingerprint := sha256.Sum256(line)
 	return Event{
 		Identity: Identity{
-			Node: node, Boot: row.identity.boot, Call: row.identity.call,
+			Node: node, Boot: row.identity.boot, Call: row.identity.call + hex.EncodeToString(fingerprint[:]),
 			Sequence: uint64(row.identity.attempt)<<32 | uint64(row.sequence),
 		},
 		Leg: eviEgressLeg, Attempt: row.identity.attempt, Kind: rtcpWindowReceiptKind, CDR: payload,
@@ -39,19 +42,48 @@ func parseRTCPWindowEvent(line []byte, node string) (Event, error) {
 func RTCPWindowSink(pool *pgxpool.Pool, schema string) Sink {
 	table := pgx.Identifier{schema, "call_media_rtcp_window"}.Sanitize()
 	insert := "INSERT INTO " + table + " (node,boot,logical_call,attempt,serial,record) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING"
-	compare := "SELECT record=$6 FROM " + table + " WHERE (node,boot,logical_call,attempt,serial)=($1,$2,$3,$4,$5)"
+	conflicts := pgx.Identifier{schema, "call_media_rtcp_window_conflict"}.Sanitize()
+	markConflict := "INSERT INTO " + conflicts + " (node,boot,logical_call,attempt,serial,record)" +
+		" SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS (SELECT FROM " + table +
+		" WHERE (node,boot,logical_call,attempt,serial)=($1,$2,$3,$4,$5) AND record COLLATE \"C\"=$6) ON CONFLICT DO NOTHING"
 	return func(ctx context.Context, event Event) error {
 		var line string
 		if event.Kind != rtcpWindowReceiptKind || len(event.CDR) > maxEventBytes || json.Unmarshal(event.CDR, &line) != nil {
 			return ErrInvalid
 		}
 		canonical, err := parseRTCPWindowEvent([]byte(line), event.Identity.Node)
-		if err != nil || canonical.Identity != event.Identity || canonical.Leg != event.Leg ||
+		if err != nil {
+			return err
+		}
+		// Old queued files use the logical call alone. New files also include
+		// the record digest, so the local queue can retain either variant.
+		legacy := canonical.Identity
+		legacy.Call = legacy.Call[:64]
+		if (canonical.Identity != event.Identity && legacy != event.Identity) || canonical.Leg != event.Leg ||
 			canonical.Attempt != event.Attempt || !bytes.Equal(canonical.CDR, event.CDR) {
 			return ErrInvalid
 		}
-		return persistRoutingFact(ctx, pool, insert, compare, event.Identity.Node, event.Identity.Boot,
-			event.Identity.Call, int64(event.Attempt), int64(uint32(event.Identity.Sequence)), line)
+		args := []any{legacy.Node, legacy.Boot, legacy.Call, int64(event.Attempt), int64(uint32(legacy.Sequence)), line}
+		tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(ctx)
+		if _, err := tx.Exec(ctx, "SET LOCAL synchronous_commit = on"); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, insert, args...)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			// A new snapshot sees the winner if the insert waited on another
+			// writer. An identical retry never creates a conflict record.
+			if _, err := tx.Exec(ctx, markConflict, args...); err != nil {
+				return err
+			}
+		}
+		return tx.Commit(ctx)
 	}
 }
 

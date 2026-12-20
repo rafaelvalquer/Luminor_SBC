@@ -149,6 +149,7 @@ func serveRTCP(args []string) error {
 	path := options.String("socket", "", "socket path in a private runtime directory")
 	node := options.String("node", os.Getenv("LUMINOR_CDR_NODE"), "stable CDR node name")
 	capture := options.Uint64("capture-id", 0, "Capture ID configured for the trusted producer")
+	w2 := options.Bool("w2-journal", false, "derive native RTCP bindings from the durable W2 journal")
 	schema := options.String("db-schema", "luminor", "PostgreSQL schema containing the RTCP migration")
 	dsn := options.String("db-url-file", "", "PostgreSQL DSN file or systemd cdr-postgres-dsn credential")
 	if err := options.Parse(args); err != nil {
@@ -164,6 +165,9 @@ func serveRTCP(args []string) error {
 		return err
 	}
 	defer pool.Close()
+	if *w2 {
+		return cdrspool.ServeRTCPJournalAdmission(ctx, *path, *node, uint32(*capture), pool, *schema)
+	}
 	return cdrspool.ServeRTCPAdmission(ctx, *path, *node, uint32(*capture), cdrspool.RTCPObservationSink(pool, *schema))
 }
 

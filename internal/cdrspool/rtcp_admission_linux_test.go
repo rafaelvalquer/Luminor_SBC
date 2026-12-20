@@ -56,7 +56,7 @@ func waitRTCPReady(t *testing.T, path string) {
 	t.Fatal("RTCP admission socket did not appear")
 }
 
-func rtcpAdmissionCommandProof(t *testing.T, binary, schema string) string {
+func rtcpAdmissionCommandProof(t *testing.T, binary, schema string, extra ...string) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "rtcp-cli-")
 	if err != nil {
@@ -69,8 +69,9 @@ func rtcpAdmissionCommandProof(t *testing.T, binary, schema string) string {
 	if err := os.WriteFile(credentials, []byte(dsn), 0600); err != nil {
 		t.Fatal(err)
 	}
-	command := exec.Command(binary, "serve-rtcp", "--socket", path, "--node", "fixture-node",
-		"--capture-id", "271", "--db-schema", schema, "--db-url-file", credentials)
+	args := []string{"serve-rtcp", "--socket", path, "--node", "fixture-node",
+		"--capture-id", "271", "--db-schema", schema, "--db-url-file", credentials}
+	command := exec.Command(binary, append(args, extra...)...)
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
 	}

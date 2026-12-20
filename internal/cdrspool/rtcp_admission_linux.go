@@ -67,6 +67,10 @@ type rtcpObservationStore func(context.Context, mediatrace.RTCPObservation, []me
 // The adapter supplies complete, verified bindings within the capture domain.
 // Legacy HEP uses endpoint intervals. Native HEP requires monologue bindings.
 func ServeRTCPAdmission(ctx context.Context, path, node string, captureID uint32, store rtcpObservationStore) error {
+	return serveRTCPAdmission(ctx, path, node, captureID, store, false)
+}
+
+func serveRTCPAdmission(ctx context.Context, path, node string, captureID uint32, store rtcpObservationStore, requireW2 bool) error {
 	if !mediatrace.ValidRTCPNode(node) || captureID == 0 || store == nil {
 		return ErrInvalid
 	}
@@ -94,13 +98,13 @@ func ServeRTCPAdmission(ctx context.Context, path, node string, captureID uint32
 			}
 			return err
 		}
-		serveRTCPPacket(ctx, conn, uid, node, captureID, packet, store)
+		serveRTCPPacket(ctx, conn, uid, node, captureID, packet, store, requireW2)
 	}
 	return nil
 }
 
 func serveRTCPPacket(ctx context.Context, conn *net.UnixConn, uid uint32, node string,
-	captureID uint32, packet []byte, store rtcpObservationStore,
+	captureID uint32, packet []byte, store rtcpObservationStore, requireW2 bool,
 ) {
 	defer conn.Close()
 	if err := requireLocalProducer(conn, uid); err != nil {
@@ -121,17 +125,20 @@ func serveRTCPPacket(ctx context.Context, conn *net.UnixConn, uid uint32, node s
 	defer clear(packet[:n])
 	reply := rtcpRejected
 	if flags&(syscall.MSG_TRUNC|syscall.MSG_CTRUNC) == 0 {
-		reply = admitRTCPPacket(ctx, packet[:n], node, captureID, store)
+		reply = admitRTCPPacket(ctx, packet[:n], node, captureID, store, requireW2)
 	}
 	// If this write is lost, the adapter can redeliver the original packet.
 	_, _ = conn.Write([]byte(reply))
 }
 
-func admitRTCPPacket(ctx context.Context, raw []byte, node string, captureID uint32, store rtcpObservationStore) string {
+func admitRTCPPacket(ctx context.Context, raw []byte, node string, captureID uint32, store rtcpObservationStore, requireW2 bool) string {
 	var request rtcpAdmissionRequest
 	err := json.Unmarshal(raw, &request)
 	defer clear(request.Packet)
 	if err != nil || len(request.Packet) > hepframe.MaxDatagram {
+		return rtcpRejected
+	}
+	if requireW2 != (request.Version == 3) {
 		return rtcpRejected
 	}
 	switch request.Version {
@@ -141,6 +148,10 @@ func admitRTCPPacket(ctx context.Context, raw []byte, node string, captureID uin
 		}
 	case 2:
 		if request.Intervals != nil || request.Bindings == nil || len(*request.Bindings) > maxRTCPAdmissionWindows/2 {
+			return rtcpRejected
+		}
+	case 3:
+		if request.Intervals != nil || request.Bindings != nil {
 			return rtcpRejected
 		}
 	default:
@@ -161,13 +172,13 @@ func admitRTCPPacket(ctx context.Context, raw []byte, node string, captureID uin
 	if observation == nil {
 		return rtcpIgnored
 	}
-	if (request.Version == 2) != (observation.Path != nil) {
+	if (request.Version != 1) != (observation.Path != nil) || (requireW2 && observation.Path.Epoch <= 0) {
 		return rtcpRejected
 	}
 	var intervals []mediatrace.RTCPAttemptInterval
 	if request.Intervals != nil {
 		intervals, err = rtcpEndpointIntervals(*request.Intervals, *observation, node)
-	} else {
+	} else if request.Bindings != nil {
 		intervals, err = rtcpMonologueIntervals(*request.Bindings, *observation, node)
 	}
 	if err != nil {

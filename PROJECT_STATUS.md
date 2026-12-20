@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Admissão HEP com journal W2 persistido
+
+O socket do spool em modo W2 recebe apenas o pacote HEP nativo v3 e reconstrói as janelas no PostgreSQL. O replay offline e na Lightsail gravou 20 relatórios, recusou oito da revisão pendente e atribuiu zero aos 503. Série concorrente incompleta, perda tardia e os dois digests de uma variante conflitante bloquearam a reentrega. O próximo checkpoint é a recepção e reentrega durável de HEP, acompanhada de retenção e visibilidade do histórico afetado por evidência tardia. [Contrato e evidências](docs/development/call-health-intelligence.md#admissão-hep-com-recibos-w2-persistidos)
+
 ## Ingestão durável do journal RTCP W2
 
 O binário do spool lê W2 pela entrada normal opt-in e persiste cada recibo com cursor e fila próprios. Na Lightsail, uma unidade transitória com UID distinto do OpenSIPS recuperou oito recibos em duas séries completas após reinício e rotação do inode. A regressão local confirmou admissão de CDR durante falha no destino W2 e recusa de conteúdo divergente no mesmo serial. O próximo checkpoint deve consumir as séries persistidas pela admissão HEP com proteção contra conflito e perda tardia. [Contrato e evidências](docs/development/call-health-intelligence.md#ingestão-durável-do-journal-rtcp-w2)

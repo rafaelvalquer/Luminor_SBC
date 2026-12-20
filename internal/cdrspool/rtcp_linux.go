@@ -20,7 +20,19 @@ var ErrRTCPParentUnverified = errors.New("RTCP observation has no matching termi
 // against a verified media interval and its final media attempt exists. Native
 // HEP v3 also requires a successful CDR outcome for that SIP attempt.
 // The caller authenticates the producer and supplies the complete candidate set.
-func RTCPObservationSink(pool *pgxpool.Pool, schema string) func(context.Context, mediatrace.RTCPObservation, []mediatrace.RTCPAttemptInterval) error {
+func RTCPObservationSink(pool *pgxpool.Pool, schema string) rtcpObservationStore {
+	write := func(ctx context.Context, insert, compare string, args ...any) error {
+		return persistRoutingFact(ctx, pool, insert, compare, args...)
+	}
+	project := rtcpObservationProjector(schema, false)
+	return func(ctx context.Context, observation mediatrace.RTCPObservation, intervals []mediatrace.RTCPAttemptInterval) error {
+		return project(ctx, observation, intervals, write)
+	}
+}
+
+type rtcpFactWriter func(context.Context, string, string, ...any) error
+
+func rtcpObservationProjector(schema string, requireW2 bool) func(context.Context, mediatrace.RTCPObservation, []mediatrace.RTCPAttemptInterval, rtcpFactWriter) error {
 	attempt := pgx.Identifier{schema, "call_media_attempt"}.Sanitize()
 	history := pgx.Identifier{schema, "call_media_rtcp_observation"}.Sanitize()
 	const key = "(node,boot,logical_call,attempt)"
@@ -47,8 +59,14 @@ func RTCPObservationSink(pool *pgxpool.Pool, schema string) func(context.Context
 		" AND NOT EXISTS (SELECT FROM " + milestones + milestoneKey +
 		" AND phase='" + cdrObservationLost + "' AND ((" + egressAttempt + ") OR (leg='' AND attempt=0)))"
 	insertLegacy, compareLegacy := queries(parentMatch)
+	if requireW2 {
+		sipOutcome += " AND NOT " + rtcpWindowConflictPredicate(schema, "$1", "$11")
+	}
 	insertV3, compareV3 := queries(parentMatch + sipOutcome)
-	return func(ctx context.Context, observation mediatrace.RTCPObservation, intervals []mediatrace.RTCPAttemptInterval) error {
+	return func(ctx context.Context, observation mediatrace.RTCPObservation, intervals []mediatrace.RTCPAttemptInterval, write rtcpFactWriter) error {
+		if requireW2 && (observation.Path == nil || observation.Path.Epoch <= 0) {
+			return ErrInvalid
+		}
 		ref, err := mediatrace.ResolveRTCPAttempt(observation, intervals)
 		if err != nil {
 			return err
@@ -87,7 +105,7 @@ func RTCPObservationSink(pool *pgxpool.Pool, schema string) func(context.Context
 				insert, compare = insertV3, compareV3
 			}
 		}
-		err = persistRoutingFact(ctx, pool, insert, compare,
+		err = write(ctx, insert, compare,
 			ref.Node, hex.EncodeToString(ref.Boot[:]), hex.EncodeToString(ref.LogicalCall[:]),
 			int64(ref.Attempt), leg, int64(observation.CaptureID), observation.ObservedUS,
 			int64(observation.ReporterSSRC), packetType, facts, hex.EncodeToString(observation.SessionKey[:]), nativeBranch)
