@@ -67,6 +67,12 @@ class HoldSipTest(unittest.TestCase):
         self.assertEqual(report["capture_max_skew_ns"], 1000)
         with self.assertRaisesRegex(ValueError, "retrocedeu"):
             analyze(ordered, 2, 1, capture_skew_ns=999)
+        bounded = [first[0], first[1], replace(second[0], at=first[1].at - 10_000), *ordered[3:]]
+        self.assertEqual(analyze(bounded, 2, 1, capture_skew_ns=10_000)["capture_max_skew_ns"], 10_000)
+        too_far = [*bounded]
+        too_far[2] = replace(too_far[2], at=too_far[2].at - 1)
+        with self.assertRaisesRegex(ValueError, "retrocedeu"):
+            analyze(too_far, 2, 1, capture_skew_ns=10_000)
         same_dialog = [first[0], first[1], replace(first[2], at=first[1].at - 1), *first[3:]]
         with self.assertRaisesRegex(ValueError, "retrocedeu"):
             analyze(same_dialog, 1, 1, capture_skew_ns=1000)

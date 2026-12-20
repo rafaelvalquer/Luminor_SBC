@@ -25,6 +25,17 @@ class CaptureSinkTest(unittest.TestCase):
             self.assertEqual([call.args[1:3] for call in advise.call_args_list], [(0, MIB), (MIB, 4)])
 
 
+    def test_failed_sync_cannot_report_a_persisted_capture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "capture-in-ram.pcap"
+            source.write_bytes(b"original")
+            partial = Path(directory) / "capture.pcap.tmp"
+            with source.open("rb") as stream, patch("capture_sink.sync_range", side_effect=OSError("sync")):
+                with self.assertRaisesRegex(OSError, "sync"):
+                    capture_sink(stream, partial)
+            self.assertEqual(source.read_bytes(), b"original")
+            self.assertFalse((Path(directory) / "capture.pcap").exists())
+
     def test_effective_queue_budget_respects_tightest_cgroup(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

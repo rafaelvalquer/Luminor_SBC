@@ -37,6 +37,7 @@
 <polygon points="412.8,184.7 418.8,196.7 406.8,196.7" fill="#167357" stroke="white" stroke-width="1.25"><title>1200 chamadas · 64 MiB · dois pares · 1,659</title></polygon>
 <polygon points="439.6,176.2 446.6,183.2 439.6,190.2 432.6,183.2" fill="#a64411" stroke="white" stroke-width="1.25"><title>1300 chamadas · 96 MiB · captura em RAM · 1,748</title></polygon>
 <polygon points="466.4,175.9 473.4,182.9 466.4,189.9 459.4,182.9" fill="#a64411" stroke="white" stroke-width="1.25"><title>1400 chamadas · 96 MiB · captura em RAM · 1,751</title></polygon>
+<path d="M488.2,158.0l10,10 M488.2,168.0l10,-10" fill="none" stroke="#a32226" stroke-width="3"><title>1500 chamadas · Falha de continuidade RTP · 1,958</title></path>
 <path d="M515.0,159.4l10,10 M515.0,169.4l10,-10" fill="none" stroke="#a32226" stroke-width="3"><title>1600 chamadas · Falha de continuidade RTP · 1,944</title></path>
 <rect x="577" y="102" width="524" height="301" rx="12" fill="#fff" stroke="#dbe5ef"/>
 <text x="600.0" y="136.0" font-size="16" text-anchor="start" font-weight="650" fill="#172c41">p99 INVITE → 200 OK em milissegundos</text>
@@ -76,6 +77,7 @@
 <polygon points="959.8,339.3 965.8,351.3 953.8,351.3" fill="#167357" stroke="white" stroke-width="1.25"><title>1200 chamadas · 64 MiB · dois pares · 36,896</title></polygon>
 <polygon points="986.6,311.9 993.6,318.9 986.6,325.9 979.6,318.9" fill="#a64411" stroke="white" stroke-width="1.25"><title>1300 chamadas · 96 MiB · captura em RAM · 250,727</title></polygon>
 <polygon points="1013.4,298.8 1020.4,305.8 1013.4,312.8 1006.4,305.8" fill="#a64411" stroke="white" stroke-width="1.25"><title>1400 chamadas · 96 MiB · captura em RAM · 352,807</title></polygon>
+<path d="M1035.2,239.5l10,10 M1035.2,249.5l10,-10" fill="none" stroke="#a32226" stroke-width="3"><title>1500 chamadas · Falha de continuidade RTP · 831,652</title></path>
 <path d="M1062.0,184.8l10,10 M1062.0,194.8l10,-10" fill="none" stroke="#a32226" stroke-width="3"><title>1600 chamadas · Falha de continuidade RTP · 1259,351</title></path>
 <circle cx="41.0" cy="435.0" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>32 MiB · 60 s</title></circle>
 <text x="56.0" y="440.0" font-size="14" text-anchor="start" font-weight="400" fill="#172c41">32 MiB · 60 s</text>

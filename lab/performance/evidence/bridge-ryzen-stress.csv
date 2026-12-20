@@ -22,6 +22,7 @@ luminor-perf-ryzen-pcma-pairs-bridge-1600-shm96-ack,bridge,INVALIDO_CAPTURA,1600
 luminor-perf-ryzen-pcma-pairs-bridge-1400-shm96-ram,bridge,PASS_EXPLORATORIO,1400,280,279.7514574390575,60,96,352.807,1.7509162953255053,0,0,True,64c6cfa80dba20e26fcba0dd9ee096e064d85b2a6aebd7be5ff4eb4a09f02950
 luminor-perf-ryzen-pcma-pairs-bridge-1600-shm96-ram,bridge,FAIL_SBC_MEDIA,1600,320,319.80256294336834,60,96,1259.351,1.9435871822677186,0,0,True,d18fe2614b19300f9eae4b0717e707a17be750fb3ab3323eee78b4538b949e82
 luminor-perf-ryzen-pcma-pairs-bridge-1300-shm96-ram,bridge,PASS_EXPLORATORIO,1300,260,259.79162230060894,60,96,250.727,1.7481684668602853,0,0,True,752694c669d544a17b44ff0d3c75c7eaaeafd22d04ef40ac963ece3218f523f1
+luminor-perf-ryzen-pcma-pairs-bridge-1500-shm96-ram,bridge,FAIL_SBC_MEDIA,1500,300,300.06804613836664,60,96,831.652,1.9579200342900374,0,0,True,b7ed57544fb939fc49c18836ca392aa7df436fedf324dcf4ae263bf4c5d11c78
 luminor-perf-ryzen-pcma-pairs-generator-1440,gerador,PASS_CONTROLE_GERADOR,1440,290,289.8930540575956,60,,,,0,,False,bc932b1b4b72cc853bd6bcc9bfc2d4d6388166c49ac7251c34f7cae4851f834d
 luminor-perf-ryzen-pcma-pairs-generator-1920,gerador,FAIL_GENERATOR,1920,386,386.11321088968094,60,,,,0,,False,432da91d144fdb3ed4a0bc6969594090b6ce63962c216439e25ab2c23e56881a
 luminor-perf-ryzen-pcma-pairs-generator-1920-r2,gerador,PASS_CONTROLE_GERADOR,1920,386,386.0342548039427,60,,,,0,,False,ea5684eb662f9d0f6dce3ee2152c161b5c796a44a9748b8ef12e8ebfbed8e46b
