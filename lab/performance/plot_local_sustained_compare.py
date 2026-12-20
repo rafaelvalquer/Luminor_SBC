@@ -80,16 +80,13 @@ def main():
     assert all(row["sessoes_ng_finais"] == row["descartes_captura_kernel"] == 0 for row in light_long)
     tail_light = "p99 de " + " a ".join(number(p99(row), 3) for row in light_long) + " ms · pendente"
     ryzen_margin = read("bridge-ryzen-36-4-1800-margin-from-48")
-    host_margin_32 = read("rc2-local-pcma-32-4-1800-margin")
-    assert p99(ryzen_margin) <= 5 < p99(host_margin_32)
+    host_margin = read("rc2-local-pcma-35-4-1800-margin-from-44")
+    assert p99(ryzen_margin) <= 5 and p99(host_margin) <= 5
+    assert host_margin["chamadas"] / host_margin["patamar_sustentado"] <= 0.8
     margin_caption = (
         f"Margem local · Ryzen 36 chamadas, p99 {number(p99(ryzen_margin), 3)} ms · "
-        f"Hostinger 32 chamadas, p99 {number(p99(host_margin_32), 3)} ms"
+        f"Hostinger 35 chamadas, p99 {number(p99(host_margin), 3)} ms"
     )
-    host_margin_28 = EVIDENCE / "rc2-local-pcma-28-4-1800-margin.json"
-    if host_margin_28.is_file():
-        result = read(host_margin_28.stem)
-        margin_caption += f" · Hostinger 28 chamadas, p99 {number(p99(result), 3)} ms"
     ryzen_windows = ("bridge-ryzen-48-4-1800", "bridge-ryzen-48-4-1800-r2", "bridge-ryzen-48-4-1800-r3")
     host_windows = [f"rc2-local-pcma-44-4-1800-r{index}" for index in (1, 2, 3)]
     proof_ryzen, tail_ryzen, baseline_ryzen = repeated(ryzen_windows, 48)

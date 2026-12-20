@@ -54,7 +54,7 @@
 <a href="rc2-local-pcma-44-4-1800-r2.json"><text x="842" y="392" font-size="13" fill="#205f91" font-weight="700">R2 · JSON</text></a>
 <a href="rc2-local-pcma-44-4-1800-r3.json"><text x="928" y="392" font-size="13" fill="#205f91" font-weight="700">R3 · JSON</text></a>
 <text x="22" y="591" font-size="15" fill="#495e70">A barra indica a duração de cada janela na escala de 0 a 30 min. CAPS descrevem a abertura da coorte.</text>
-<text x="22" y="618" font-size="15" fill="#495e70">Margem local · Ryzen 36 chamadas, p99 1,755 ms · Hostinger 32 chamadas, p99 6,286 ms · Hostinger 28 chamadas, p99 1,806 ms</text>
+<text x="22" y="618" font-size="15" fill="#495e70">Margem local · Ryzen 36 chamadas, p99 1,755 ms · Hostinger 35 chamadas, p99 2,085 ms</text>
 <text x="22" y="647" font-size="13" fill="#495e70">Core de referência 9ce3c1744d85bc00feae68e2681fae94373be468</text>
 <text x="22" y="670" font-size="13" fill="#495e70">Ryzen · manifesto legado 1da06592b930…  ·  Hostinger · ELF Optimized 0e681d9805e7…  ·  Lightsail · índice de runtime fd6c39607f9c…</text>
 </g></svg>
