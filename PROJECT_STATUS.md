@@ -1,4 +1,8 @@
 # Estado do projeto
+## Sexto build: controles individuais e regressão W2 concorrente
+
+Os patches `e8fd4966` e `93975e31` serializam o snapshot TM, protegem callbacks finais e criam escopo temporário para UAC de MI legítimo. O pacote `0.1.0+w2runtime+ngid6` e a configuração pareada foram compilados; os oito ensaios individuais passaram, corrigindo o timeout 408 e o INVITE local em v1. O ensaio W2 concorrente falhou antes da alternativa de uma chamada após delete NG respondido com ok. Revisão independente apontou tratamento de warning NG, atraso explícito duplicado, ownership da sessão no request e CANCEL administrativo. O contrato de configuração (`faeb118`, integrado em `77c850c`) passou revisão estática final, testes Go com race e vet e controles offline; falta a VM. P7 continua PENDING. [Evidências](docs/architecture/rtp-ng-context-identity.md#sexto-build-preliminar).
+
 ## Controle de INVITE local sem B2B
 
 O build `0.1.0+w2runtime+ngid4` passou dois INVITEs locais (com e sem SDP) por MI privado no modo legado. Ativando identidade NG, o primeiro INVITE não saiu e a engine registrou ausência de contexto de processamento. QG5 permanece FAIL até distinguir UAC não B2B de falhas de contexto obrigatório em B2B. [Prova A/B](docs/architecture/rtp-ng-context-identity.md#controle-de-invite-local-sem-b2b).

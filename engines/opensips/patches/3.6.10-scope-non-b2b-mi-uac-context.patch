@@ -1,0 +1,43 @@
+--- a/modules/tm/mi.c
++++ b/modules/tm/mi.c
+@@ -26,6 +26,8 @@
+  */
+ 
+ #include <stdlib.h>
++#include "../../context.h"
++#include "../../error.h"
+ #include "../../parser/parse_from.h"
+ #include "../../str_list.h"
+ 
+@@ -382,7 +384,7 @@
+ 	str callid = {0,0};
+ 	int sip_error;
+ 	int cseq = 0;
+-	int n;
++	int n, own_context;
+ 	mi_response_t *resp;
+ 
+ 	if (get_mi_string_param(params, "method", &method.s, &method.len) < 0)
+@@ -466,12 +468,21 @@
+ 	dlg.hooks.next_hop = (nexthop ? nexthop : &ruri);
+ 	dlg.send_sock = sock;
+ 
++	/* TM runs LOCAL_TRANS_NEW inside t_uac(), including for async MI. */
++	own_context = (current_processing_ctx == NULL);
++	if (own_context && !push_new_global_context()) {
++		n = E_UNSPEC;
++		goto done;
++	}
+ 	if (async_hdl==NULL)
+ 		n = t_uac( &method, &s, body, &dlg, 0, 0, 0);
+ 	else
+ 		n = t_uac( &method, &s, body, &dlg, mi_uac_dlg_hdl,
+ 				(void*)async_hdl, 0);
+-
++	if (own_context)
++		pop_pushed_global_context();
++
++done:
+ 	pkg_free(s.s);
+ 	if (tmp_msg.headers) free_hdr_field_lst(tmp_msg.headers);
+ 

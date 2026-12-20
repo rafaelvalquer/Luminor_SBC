@@ -138,3 +138,26 @@ Com o conjunto de teste 4 e `verify-p7-failover-rtp-delete-delay.sh`, cenário `
 | --- | --- | --- |
 | `non-b2b-candidate-4-legacy` | PASS | `58bd8d05be4c77f31eebcd49c4840c02ed9cca29e9a2382f0846e18ac0e1dd42` |
 | `non-b2b-candidate-4` | FAIL | `174e44b654dc0f422ed4b8cff7dc17f25a6d8420b62720f20e7983cc0c1661fa` |
+
+## Sexto build preliminar
+
+O delta `e8fd4966c6b219e64cfe8b14fbdaf388f82a70e5396376491403580108651c89` registra fatos de final, provisória, FR e CANCEL no TM e valida a geração da sessão antes de callbacks. O harness C do snapshot tem SHA-256 `189900814f6173fc2ca76e4c61062a7d849ec7a98ccf6f04d8fc72f8d17c3183`. O patch `93975e3186bb1684af48e437ddd2990b9b7ae46981b60918dc25b6ae497935ea` cria escopo de processamento apenas para UAC MI sem escopo existente, liberando-o após criação síncrona da transação, com falha local se alocação não ocorrer. Ambos foram compilados com o pacote `0.1.0+w2runtime+ngid6` e configuração pareada; SHA-256 módulos `77c5f5bd3450302037aeba1112bb2daf0698881ae0593c91558165a12e4eb345`, configuração `66b392c96c359d1285bea9812087d535775da0f457bc0fb62ef88b767264fb57`, manifesto de bancada `c10e04fe5c41251caeeeb3880ceb89c6eebe82539bef5d8df6dc34db41c48cd4`. A configuração declara `X-Luminor-B2B-NG-Identity: v1`. O conjunto de teste ainda usa o Alpha da fixture anterior.
+
+Oito execuções da fixture `verify-p7-failover-rtp-delete-delay.sh` em Docker sem rede com identidade explícita e atraso padrão passaram. Todos os PCAPs do volume `luminor-p2-ng-identity-v010`, diretórios `/proof/<cenário>-candidate-6`, têm hashes:
+
+| Cenário | SHA-256 de `call.pcap` |
+| --- | --- |
+| identity | `b348893418df124d23383d75202a9bfdf7dd1e6ca5b22c1582278cc9b10d35fb` |
+| retained-failover | `97a92d5ba58fb1f84b3967f8015858b716e094214513b0592c3a678a2ae04138` |
+| non-b2b | `e0f765d5ae870b3bbd6be9d72de0ae4ba62f50203a66d705561368959d558b2c` |
+| remote-503 | `efb6d32691542e275e25d49d8b8fa3b8df80fc6387949ac94d2cf6a6592d08f8` |
+| early-503 | `9d1b28c56178191a9b3daae1e6e26ae01ee6c24026a1e6ee8d3a85edb131a95d` |
+| no-200 | `e063d33e4f7154943989eec89ca8f2485bab3a440fadd149d20629bc71c49e6f` |
+| timeout-cancel | `929c2bde364ac3efabecc898aacdf36b89645b23dbd1fc768884d896ea7b23b5` |
+| timeout-direct | `42cc51027289c96075cf873d933492b93d1bc87564a485221b5410cb77c70d11` |
+
+O ensaio `verify-p7-media-concurrent.sh`, com observações/RTCP nativo/troca de fonte/HEP/monólogos/recibos/journal W2/re-INVITE, falhou ao iniciar a alternativa de A após sucesso de retry B. A captura `/proof/w2-candidate-6/call.pcap` SHA-256 `19718313a7b213208a517901f4dbd7b978092a8b8ec855b07542d83f9add3243`, 44 pacotes e zero descarte, comprova offer A (quadro 19), offer B (28), delete B com zero e ok (35), offer B alternativo (37), delete A com zero e ok (42). A segunda oferta de A não saiu e A recebeu 503 local. Ambos os deletes retornaram sem warning. A hipótese de falha no gating/lifecycle local ainda exige instrumentação, e a candidata permanece bloqueada.
+
+A nova revisão estática independente confirmou o snapshot e o selo das callbacks de resposta, mas encontrou quatro pendências residuais: resposta NG `ok` com warning, `delete-delay` repetido quando contexto e perna definem prazo, acesso ao ponteiro de sessão no request fora do trecho protegido, e CANCEL administrativo que usa `cancel_uacs` diretamente. A prova futura precisa preservar delay explícito, rejeitar ambiguidade, bloquear retry após remoção inconclusiva e manter W2 concorrente.
+
+A integração do contrato em `77c850c` (origem `faeb118`) passou `go test -race ./internal/configuration ./apps/node-agent ./apps/config-deploy` e `go vet` nos mesmos pacotes em Docker Go 1.26.12 offline. Log do teste SHA-256 `76141dde305f781fdcf0b03ee3ee2fcf9b823826998412aeb598048a8d494d37`, vet sem diagnóstico. Revisão independente aprovou estaticamente capability pareada, divergência de versão igual, guardas de diretiva, fresh install, rollback e restore. Os mocks offline incluíram env ausente/assimétrico, rollback sem prova, smoke pós-start falho, restore com marcador inválido e artefato alterado. O gate de instalação/credenciais systemd nativas em VM e recuperação do bundle integral ainda é obrigatório.

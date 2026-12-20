@@ -1,0 +1,383 @@
+--- a/modules/rtp_relay/rtp_relay.h
++++ b/modules/rtp_relay/rtp_relay.h
+@@ -42,2 +42,3 @@
+ #define RTP_RELAY_SESS_FAILED_SETUP_DELETE (1U << 6)
++#define RTP_RELAY_SESS_SETUP_DELETE_CONFIRMED (1U << 7)
+ 
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -1218,2 +1218,4 @@
+ 	sess->media_attempt = NULL;
++	sess->live_id = 0;
++	sess->setup_transactions = 0;
+ 	sess->codec_generation = 0;
+@@ -1236,3 +1238,4 @@
+ 	struct rtp_relay_sess *sess;
+-	int type, offered_initial;
++	int type, offered_initial, final_seen;
++	unsigned long long live_id;
+ };
+@@ -1281,3 +1284,3 @@
+  * A wildcard delete is safe only for the sole session and no copies. */
+-static int failed_setup_delete(struct cell *t, int type, struct tmcb_params *p,
++static int failed_setup_delete(int type, struct tmcb_params *p,
+ 		struct rtp_relay_b2b_reply *reply)
+@@ -1286,15 +1289,4 @@
+ 	struct rtp_relay_sess *sess = reply->sess;
+-	int code = p->code;
+-
+-	if (!reply->offered_initial || type != TMCB_LOCAL_COMPLETED ||
+-			!is_invite(t) || was_cancelled(t) || t->nr_of_outgoings != 1 ||
+-			t->uac[0].local_cancel.buffer.s ||
+-			(code != 408 && code != 500 && code != 502 && code != 503 && code != 504))
+-		return 0;
+-	if (p->rpl == FAKED_REPLY) {
+-		/* Only TM's own timeout for this INVITE, not a CANCEL or a
+-		 * synthetic status belonging to another local operation. */
+-		if (code != 408 || t->uas.status != (unsigned int)code)
+-			return 0;
+-	} else if (!p->rpl || p->rpl->REPLY_STATUS != code)
++
++	if (!reply->offered_initial || type != TMCB_LOCAL_COMPLETED || !p->setup_final_eligible)
+ 		return 0;
+@@ -1315,2 +1307,20 @@
+ 
++/* Validate the callback's association before touching the session pointer.
++ * The sequence belongs to the context; reallocation at the same address
++ * cannot turn an old callback into the owner of a new attempt. */
++static struct rtp_relay_sess *live_reply_sess(struct rtp_relay_ctx *ctx,
++		struct rtp_relay_sess *address, unsigned long long id)
++{
++	struct list_head *it;
++	struct rtp_relay_sess *sess;
++	if (ctx->established && ctx->established == address && (!id || ctx->established->live_id == id))
++		return ctx->established;
++	list_for_each(it, &ctx->sessions) {
++		sess = list_entry(it, struct rtp_relay_sess, list);
++		if (sess == address && (!id || sess->live_id == id))
++			return sess;
++	}
++	return NULL;
++}
++
+ static void rtp_relay_b2b_tm_reply(struct cell* t, int type, struct tmcb_params *p)
+@@ -1321,2 +1331,10 @@
+ 	RTP_RELAY_CTX_LOCK(ctx);
++	if (rtp_relay_b2b_ng_context_identity) {
++		if (rpl->final_seen || !rpl->live_id || !live_reply_sess(ctx, rpl->sess, rpl->live_id)) {
++			RTP_RELAY_CTX_UNLOCK(ctx);
++			return;
++		}
++		if (type == TMCB_LOCAL_COMPLETED)
++			rpl->final_seen = 1;
++	}
+ 	if (ctx->established == rpl->sess &&
+@@ -1334,3 +1352,3 @@
+ 	} else {
+-		int immediate = failed_setup_delete(t, type, p, rpl);
++		int immediate = failed_setup_delete(type, p, rpl);
+ 		if (type == TMCB_LOCAL_COMPLETED || (rpl->offered_initial && p->rpl &&
+@@ -1597,2 +1615,27 @@
+ 	param->offered_initial = 0;
++	param->final_seen = 0;
++	param->live_id = 0;
++	if (rtp_relay_b2b_ng_context_identity) {
++		RTP_RELAY_CTX_LOCK(ctx);
++		/* Outgoing requests run before TM starts response processing.
++		 * Refuse a context that cannot represent a unique session ID. */
++		struct rtp_relay_sess *live = live_reply_sess(ctx, sess, 0);
++		if (live) {
++			if (!live->live_id && ctx->last_session_id != ~0ULL)
++				live->live_id = ++ctx->last_session_id;
++			param->live_id = live->live_id;
++			if (!ctx->established && live->setup_transactions < 2)
++				live->setup_transactions++;
++		}
++		if (!param->live_id ||
++				(ctx->setup_retirement_uncertain && p->req->REQ_METHOD == METHOD_INVITE)) {
++			RTP_RELAY_CTX_UNLOCK(ctx);
++			RTP_RELAY_CTX_UNREF(ctx);
++			shm_free(param);
++			if (p->req->REQ_METHOD == METHOD_INVITE)
++				p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
++			goto failed;
++		}
++		RTP_RELAY_CTX_UNLOCK(ctx);
++	}
+ 	if (rtp_relay_tmb.register_tmcb(p->req, t, TMCB_LOCAL_RESPONSE_OUT|TMCB_LOCAL_COMPLETED,
+@@ -1610,8 +1653,2 @@
+ 	info.body = body;
+-	if (rtp_relay_b2b_ng_context_identity) {
+-		RTP_RELAY_CTX_LOCK(ctx);
+-		if (!ctx->established && sess->setup_transactions < 2)
+-			sess->setup_transactions++;
+-		RTP_RELAY_CTX_UNLOCK(ctx);
+-	}
+ 	if (!info.body || !info.body->len) {
+@@ -1625,2 +1662,8 @@
+ 	RTP_RELAY_CTX_LOCK(ctx);
++	if (rtp_relay_b2b_ng_context_identity &&
++			(ctx->setup_retirement_uncertain || !live_reply_sess(ctx, sess, param->live_id))) {
++		RTP_RELAY_CTX_UNLOCK(ctx);
++		p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
++		goto failed;
++	}
+ 	if (codec_mode && (rtp_sess_late(sess) || rtp_sess_ongoing(sess))) {
+@@ -1692,3 +1735,3 @@
+ 	RTP_RELAY_CTX_LOCK(ctx);
+-	if (rtp_relay_ctx_b2b(ctx) && str_match(&ctx->callid, &id)) {
++	if (!ctx->setup_retirement_uncertain && rtp_relay_ctx_b2b(ctx) && str_match(&ctx->callid, &id)) {
+ 		RTP_RELAY_CTX_REF_UNSAFE(ctx, 1);
+@@ -2022,2 +2065,6 @@
+ 	if (rtp_relay_b2b_ng_context_identity) {
++		typedef int (*init_snapshot_f)(void);
++		init_snapshot_f init_snapshot = (init_snapshot_f)find_export("tm_init_b2b_setup_v1", 0);
++		if (!init_snapshot || init_snapshot() < 0)
++			return -1;
+ 		b2bl_attach_ng = (b2bl_ng_attach_v1_f)find_export("b2bl_attach_ng_v1", 0);
+@@ -2560,3 +2607,3 @@
+ 	ret = sess->relay->funcs.delete(info, &sess->server,
+-			(ctx && ctx->delete.s?&ctx->flags:NULL),
++			(ctx && ctx->delete.s?&ctx->delete:NULL),
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_DELETE));
+@@ -3036,4 +3083,7 @@
+ 			}
+-			if (rtp_relay_delete(&info, ctx, sess, type,
+-					rtp_relay_ctx_b2b(ctx) && !rtp_relay_ctx_established(ctx)) < 0 &&
++			int rc = rtp_relay_delete(&info, ctx, sess, type,
++					rtp_relay_ctx_b2b(ctx) && !rtp_relay_ctx_established(ctx));
++			if (failed_setup && (rc < 0 || !(info.flags & RTP_RELAY_SESS_SETUP_DELETE_CONFIRMED)))
++				ctx->setup_retirement_uncertain = 1;
++			if (rc < 0 &&
+ 					ctx->codec_pending_generation &&
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -128,3 +128,2 @@
+ 	/* Number of local setup transactions on this session, saturated at two. */
+-	unsigned char setup_transactions;
+ 	int index;
+@@ -136,2 +135,4 @@
+ 	long long codec_generation;
++	unsigned char setup_transactions;
++	unsigned long long live_id;
+ };
+@@ -162,2 +163,4 @@
+ 	int b2b_offer_leg, b2b_proposed_leg;
++	unsigned long long last_session_id;
++	unsigned int setup_retirement_uncertain;
+ 	long long codec_generation, codec_pending_generation; /* under lock, for the B2B NG call-id */
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -3030,3 +3030,3 @@
+ 	struct rtpe_set *set, str *snode, bencode_item_t *extra_dict, int pinned_delete,
+-	struct rtp_relay_media_exchange *media, int capture_window, const str *failed_setup_id)
++	struct rtp_relay_media_exchange *media, int capture_window, const str *failed_setup_id, int *zero_delay)
+ {
+@@ -3052,5 +3052,8 @@
+ 		 * Keep an explicit operator delay and never append a duplicate key. */
+-		if (op == OP_DELETE && bencode_dictionary_get_str(ng_flags.dict, "call-id", &wire_id) &&
+-				str_match(&wire_id, failed_setup_id) &&
+-				!bencode_dictionary_get(ng_flags.dict, "delete-delay") &&
++		if (op != OP_DELETE || !bencode_dictionary_get_str(ng_flags.dict, "call-id", &wire_id) ||
++				!str_match(&wire_id, failed_setup_id)) {
++			err = "failed setup delete does not address the owned call";
++			goto error;
++		}
++		if (!bencode_dictionary_get(ng_flags.dict, "delete-delay") &&
+ 				!bencode_dictionary_add_integer(ng_flags.dict, "delete-delay", 0)) {
+@@ -3059,2 +3062,3 @@
+ 		}
++		*zero_delay = bencode_dictionary_get_integer(ng_flags.dict, "delete-delay", -1) == 0;
+ 	}
+@@ -3275,3 +3279,3 @@
+ 		struct rtp_relay_media_exchange *media, int capture_quality, int capture_window,
+-		const str *failed_setup_id)
++		const str *failed_setup_id, int *zero_delay)
+ {
+@@ -3284,3 +3288,3 @@
+ 
+-	ret = rtpe_function_call(&bencbuf, msg, op, flags_str, NULL, spvar, set, node, NULL, pinned_delete, media, capture_window, failed_setup_id);
++	ret = rtpe_function_call(&bencbuf, msg, op, flags_str, NULL, spvar, set, node, NULL, pinned_delete, media, capture_window, failed_setup_id, zero_delay);
+ 	if (!ret)
+@@ -3325,3 +3329,3 @@
+ {
+-	return rtpe_function_call_simple_target(msg, op, flags_str, set, node, spvar, 0, NULL, 0, 0, NULL);
++	return rtpe_function_call_simple_target(msg, op, flags_str, set, node, spvar, 0, NULL, 0, 0, NULL, NULL);
+ }
+@@ -3334,3 +3338,3 @@
+ 
+-	ret = rtpe_function_call(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, 0, media, capture_window, NULL);
++	ret = rtpe_function_call(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, 0, media, capture_window, NULL, NULL);
+ 	if (!ret)
+@@ -5528,2 +5532,3 @@
+ 	static str no_from_tag = str_init("no-from-tag");
++	int zero_delay = 0;
+ 	struct sip_msg *msg;
+@@ -5547,3 +5552,5 @@
+ 			sess->flags & RTP_RELAY_SESS_RTCP_QUALITY, sess->flags & RTP_RELAY_SESS_RTCP_WINDOW,
+-			(sess->flags & RTP_RELAY_SESS_FAILED_SETUP_DELETE) ? sess->callid : NULL);
++			(sess->flags & RTP_RELAY_SESS_FAILED_SETUP_DELETE) ? sess->callid : NULL, &zero_delay);
++	if (ret >= 0 && zero_delay)
++		sess->flags |= RTP_RELAY_SESS_SETUP_DELETE_CONFIRMED;
+ 	if (is_dummy_sip_msg(msg) == 0)
+--- /dev/null
++++ b/modules/tm/b2b_setup_snapshot.h
+@@ -0,0 +1,12 @@
++/* Paired TM/rtp_relay contract. No change to the tm_binds prefix. */
++#ifndef TM_B2B_SETUP_SNAPSHOT_H
++#define TM_B2B_SETUP_SNAPSHOT_H
++
++struct cell;
++struct sip_msg;
++enum { TM_SETUP_CANCEL = 1, TM_SETUP_FR_TIMEOUT = 2, TM_SETUP_EARLY = 4,
++       TM_SETUP_FINAL = 8 };
++int tm_init_b2b_setup_v1(void);
++void tm_setup_mark_locked(struct cell *t, int flags);
++int tm_setup_snapshot_locked(struct cell *t, struct sip_msg *rpl, int code);
++#endif
+--- a/modules/tm/t_hooks.c
++++ b/modules/tm/t_hooks.c
+@@ -191,3 +191,3 @@
+ static void run_any_trans_callbacks(struct tmcb_head_list *list, unsigned int type,
+-		struct cell *trans, struct sip_msg *req, struct sip_msg *rpl, int code)
++		struct cell *trans, struct sip_msg *req, struct sip_msg *rpl, int code, int eligible)
+ {
+@@ -201,2 +201,3 @@
+ 	params.code = code;
++	params.setup_final_eligible = eligible;
+ 	params.extra1 = tmcb_extra1;
+@@ -229,2 +230,9 @@
+ 
++void run_setup_completed(struct cell *trans, struct sip_msg *req,
++		struct sip_msg *rpl, int code, int eligible)
++{
++	run_any_trans_callbacks(&trans->tmcb_hl, TMCB_LOCAL_COMPLETED, trans,
++			req, rpl, code, eligible);
++}
++
+ void run_trans_callbacks( int type , struct cell *trans,
+@@ -232,3 +240,3 @@
+ {
+-	run_any_trans_callbacks(&trans->tmcb_hl, type, trans, req, rpl, code);
++	run_any_trans_callbacks(&trans->tmcb_hl, type, trans, req, rpl, code, 0);
+ }
+@@ -237,3 +245,3 @@
+ {
+-	run_any_trans_callbacks(new_tran_tmcb_hl, TMCB_LOCAL_TRANS_NEW, trans, req, NULL, code);
++	run_any_trans_callbacks(new_tran_tmcb_hl, TMCB_LOCAL_TRANS_NEW, trans, req, NULL, code, 0);
+ }
+@@ -242,3 +250,3 @@
+ {
+-	run_any_trans_callbacks(new_tran_tmcb_hl, TMCB_REQUEST_IN, trans, req, NULL, code);
++	run_any_trans_callbacks(new_tran_tmcb_hl, TMCB_REQUEST_IN, trans, req, NULL, code, 0);
+ }
+--- a/modules/tm/t_hooks.h
++++ b/modules/tm/t_hooks.h
+@@ -209,2 +209,4 @@
+ 	void *extra2;
++	/* Appended ABI field; paired consumers require tm_init_b2b_setup_v1. */
++	int setup_final_eligible;
+ };
+@@ -267,2 +269,4 @@
+ /* run all transaction callbacks for an event type */
++void run_setup_completed(struct cell *trans, struct sip_msg *req,
++		struct sip_msg *rpl, int code, int eligible);
+ void run_trans_callbacks( int type , struct cell *trans,
+--- a/modules/tm/t_reply.c
++++ b/modules/tm/t_reply.c
+@@ -87,2 +87,4 @@
+ #include "t_reply.h"
++#include "b2b_setup_snapshot.h"
++#include "t_ctx.h"
+ #include "t_cancel.h"
+@@ -437,2 +439,4 @@
+ 	trans->relaied_reply_branch=-2;
++	if (code >= 200)
++		tm_setup_mark_locked(trans, TM_SETUP_FINAL);
+ 	if (lock) UNLOCK_REPLIES( trans );
+@@ -1497,2 +1501,46 @@
+ */
++static int setup_slot = -1;
++
++/* Called at module initialization before any transaction is allocated. */
++int tm_init_b2b_setup_v1(void)
++{
++	if (setup_slot < 0)
++		setup_slot = t_ctx_register_int(NULL);
++	return setup_slot;
++}
++
++void tm_setup_mark_locked(struct cell *t, int flags)
++{
++	if (setup_slot >= 0 && is_local(t) && is_invite(t))
++		t_ctx_put_int(t, setup_slot, t_ctx_get_int(t, setup_slot) | flags);
++}
++
++/* Capture the selected result before REPLY_LOCK is released. The timer's
++ * own cancel I/O is distinct from B2BE's explicit t_cancel_trans(). */
++int tm_setup_snapshot_locked(struct cell *t, struct sip_msg *rpl, int code)
++{
++	int state;
++	str body;
++	if (setup_slot < 0 || !is_local(t) || !is_invite(t) || t->nr_of_outgoings != 1)
++		return 0;
++	state = t_ctx_get_int(t, setup_slot);
++	if (state & TM_SETUP_FINAL)
++		return 0;
++	if (code < 200) {
++		/* Unknown bodies (including malformed or multipart) veto the
++		 * override instead of assuming the provisional had no media. */
++		if (rpl != FAKED_REPLY && rpl &&
++				(get_body(rpl, &body) < 0 || body.len > 0))
++			t_ctx_put_int(t, setup_slot, state | TM_SETUP_EARLY);
++		return 0;
++	}
++	t_ctx_put_int(t, setup_slot, state | TM_SETUP_FINAL);
++	if ((state & (TM_SETUP_CANCEL | TM_SETUP_EARLY)) || was_cancelled(t))
++		return 0;
++	if (rpl == FAKED_REPLY)
++		return code == 408 && (state & TM_SETUP_FR_TIMEOUT);
++	return rpl && (int)rpl->REPLY_STATUS == code &&
++		(code == 408 || code == 500 || code == 502 || code == 503 || code == 504);
++}
++
+ enum rps local_reply( struct cell *t, struct sip_msg *p_msg, int branch,
+@@ -1504,3 +1552,3 @@
+ 	struct sip_msg *winning_msg;
+-	int winning_code;
++	int winning_code, setup_eligible = 0;
+ 	int totag_retr;
+@@ -1533,2 +1581,3 @@
+ 		t->uas.status = winning_code;
++		setup_eligible = tm_setup_snapshot_locked(t, winning_msg, winning_code);
+ 		stats_trans_rpl( winning_code, (winning_msg==FAKED_REPLY)?1:0 );
+@@ -1554,4 +1603,3 @@
+ 			if (!totag_retr && has_tran_tmcbs(t,TMCB_LOCAL_COMPLETED) ) {
+-				run_trans_callbacks( TMCB_LOCAL_COMPLETED, t, t->uas.request,
+-					winning_msg, winning_code );
++				run_setup_completed(t, t->uas.request, winning_msg, winning_code, setup_eligible);
+ 			}
+--- a/modules/tm/timer.c
++++ b/modules/tm/timer.c
+@@ -112,2 +112,3 @@
+ #include "t_reply.h"
++#include "b2b_setup_snapshot.h"
+ #include "t_cancel.h"
+@@ -429,2 +430,3 @@
+ 	LM_DBG("Cancel sent out, sending 408 (%p)\n", t);
++	tm_setup_mark_locked(t, TM_SETUP_FR_TIMEOUT);
+ 	fake_reply(t, r_buf->branch, 408 );
+--- a/modules/tm/tm.c
++++ b/modules/tm/tm.c
+@@ -77,2 +77,3 @@
+ #include "t_ctx.h"
++#include "b2b_setup_snapshot.h"
+ #include "async.h"
+@@ -337,2 +338,3 @@
+ 		ONREPLY_ROUTE|BRANCH_ROUTE|FAILURE_ROUTE},
++	{"tm_init_b2b_setup_v1", (cmd_function)tm_init_b2b_setup_v1, {{0,0,0}}, 0},
+ 	{"load_tm", (cmd_function)load_tm, {{0,0,0}}, 0},
+@@ -1458,2 +1460,3 @@
+ 	LOCK_REPLIES(t);
++	tm_setup_mark_locked(t, TM_SETUP_CANCEL);
+ 	which_cancel( t, &cancel_bitmap );

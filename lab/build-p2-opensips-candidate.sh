@@ -119,6 +119,8 @@ if [[ $recovery == 1 ]]; then
 fi
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-bind-b2b-ng-context-identity.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-immediate-b2b-setup-failure-delete.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-serialize-b2b-setup-failure-delete.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-scope-non-b2b-mi-uac-context.patch"
 if [[ $ng_identity_faults == 1 ]]; then
     python3 -B "$repo/lab/inject-p2-ng-context-identity-faults.py" "$PWD"
 fi
