@@ -83,3 +83,5 @@ O aquecimento de uma chamada no Bridge Kernel da Lightsail não garantiu p99 de 
 O Perfil F local da Hostinger a 32 CAPS por 300 s cumpriu 5 ms no agregado e nas duas classes, com 4,503 ms de p99 agregado. Esse degrau permanece na fase de refinamento. [Prova](evidence/observability-full-profile-32-caps-300s-hostinger.json) · [Latências](evidence/mixed-route-latency-hostinger.json)
 
 O Bridge PCMA Ryzen sustentou 48 chamadas a 4 CAPS de abertura nas três janelas locais de 30 min. Uma margem de pelo menos 20% admite até 38 chamadas inteiras. O controle usa 36 chamadas, redução de 25%, para distribuir nove por par SIPp sob a mesma afinidade. [R1](evidence/bridge-ryzen-48-4-1800.json) · [R2](evidence/bridge-ryzen-48-4-1800-r2.json) · [R3](evidence/bridge-ryzen-48-4-1800-r3.json)
+
+A fronteira de p99 observada no Perfil F local da Hostinger por 300 s fica entre 32 CAPS, com p99 total de 4,503 ms, e 34 CAPS, com 5,025 ms no agregado e 5,257 ms em Bridge. A fronteira medida antecede qualquer falha de mídia ou reconciliação nesse perfil. [Prova](evidence/observability-full-profile-34-caps-300s-hostinger.json) · [Latências](evidence/mixed-route-latency-hostinger.json)
