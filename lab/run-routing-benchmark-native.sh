@@ -44,6 +44,11 @@ pg_seconds=$((90 + $# * (seconds + 120)))
 for item in "$engines/bin/opensips" "$engines/bin/rtpengine" "$engines/bin/luminor-cdr-spool" "$generator/path/sipp"; do
     [[ -x $item ]]
 done
+if ((${#mixed_options[@]})); then
+    for tool in tcpdump tshark; do
+        PATH="$generator/path:$PATH" command -v "$tool" >/dev/null
+    done
+fi
 printf '%s  %s\n' 72a2726e6d5cab97ee5c9450d8a6db31a965b0c80279dcbafad97b7f0c632a19 "$tone" | sha256sum -c -
 exec 9>/run/luminor-p7-native.lock
 flock -n 9
@@ -151,16 +156,17 @@ run_case() {
     local mode=$1 index=$2
     local dir="$out/$index-$mode" sbc_runner gen_runner sbc_rc=0 gen_rc=0
     local sbc_unit="luminor-p7-sbc-$job-$index" gen_unit="luminor-p7-gen-$job-$index"
-    local -a batch=() generator_rates=() sbc_rates=(--cps-per-class "$cps")
+    local -a batch=() generator_rates=() sbc_toolchain=() sbc_rates=(--cps-per-class "$cps")
     if (("${#mixed_options[@]}")); then
         generator_rates=("LUMINOR_MIXED_BRIDGE_CPS=$bridge_cps" "LUMINOR_MIXED_TRANSCODE_CPS=$transcode_cps")
         sbc_rates=("${mixed_options[@]}")
+        sbc_toolchain=("PATH=$generator/path:$PATH")
     fi
     mkdir -m 0711 -- "$dir"
     [[ $mode == individual ]] || batch=(--evi-batch)
     active_units=("$sbc_unit")
     "${service[@]}" --unit="$sbc_unit" -p AllowedCPUs=0,1 -p "RuntimeMaxSec=$((seconds + 105))" \
-        nsenter -t "$sbc_ns" -n env "LD_LIBRARY_PATH=$engines/lib" "LUMINOR_BENCH_PG_CGROUP=${pg_config[2]}" \
+        nsenter -t "$sbc_ns" -n env "${sbc_toolchain[@]}" "LD_LIBRARY_PATH=$engines/lib" "LUMINOR_BENCH_PG_CGROUP=${pg_config[2]}" \
         python3 -B "$here/verify-mixed-cdr.py" "$engines/modules" "$dir/state" "$engines/bin/luminor-cdr-spool" "${pg_config[1]}" \
         "$dir/generator/summary.json" "$dir/result.json" --seconds "$seconds" "${sbc_rates[@]}" --link sbcv --pg-socket "${pg_config[0]}" \
         --publisher-user daemon --opensips "$engines/bin/opensips" --rtpengine "$engines/bin/rtpengine" "${batch[@]}" \
