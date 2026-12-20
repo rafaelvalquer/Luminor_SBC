@@ -214,3 +214,5 @@ Em Ryzen, 32 rodadas ABBA unidirecionais cobriram PCMA e PCMU ↔ G.729, encoder
 | PCMU | encoder | 25/25 | 14,066–42,785 | 30,200–34,427 | 0,455 / 0,440 |
 | PCMU | decoder | 10/10 | 1,540–1,621 | 1,494–1,527 | 0,170 / 0,175 |
 | PCMU | decoder | 25/25 | 30,606–38,749 | 18,782–39,112 | 0,345 / 0,330 |
+
+No Ryzen, a fronteira exploratória de uma chamada foi reproduzida em 36 coortes Standard PCMA ↔ PCMU/Opus e RC.2 unidirecional Standard/Optimized. As 18 rodadas de 14 chamadas cumpriram p99 de 1,313 a 4,773 ms, as 18 de 15 preservaram mídia e excederam a meta, de 14,063 a 38,247 ms. Todas as 18 capturas de 15 identificaram um único atraso acima de 5 ms no ordinal 15; em cada uma o maior intervalo desse diálogo foi da oferta NG à resposta. A resolução da fronteira é uma chamada, 7,14% de 14. O fenômeno ocorreu em codecs sem G.729, encoder e decoder e ambas engines. As otimizações de codec não eliminam essa espera de sinalização no cenário medido. [Refinamento e caudas SIP/NG](evidence/ryzen-standard-direction-p99-refinement.json)
