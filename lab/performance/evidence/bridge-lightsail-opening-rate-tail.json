@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "escopo": "Bridge PCMA local lightsail, comparação de taxas de abertura",
+  "rodadas": {
+    "4": {
+      "job": "a38c5184d31b",
+      "janela_s": 1800,
+      "totais": 28,
+      "roteamento": {
+        "calls": 28,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.386,
+            "p95": 0.576,
+            "p99": 8.435
+          },
+          "offer_to_ng_response": {
+            "p50": 0.319,
+            "p95": 1.032,
+            "p99": 4.448
+          },
+          "ng_response_to_egress": {
+            "p50": 0.071,
+            "p95": 0.133,
+            "p99": 0.182
+          },
+          "ingress_to_egress": {
+            "p50": 0.802,
+            "p95": 1.426,
+            "p99": 12.983
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "rtp_integral": true,
+      "acima_de_5_ms": [
+        {
+          "ordinal": 1,
+          "ingress_offset_ns": 0,
+          "durations_ns": {
+            "ingress_to_offer": 8435000,
+            "offer_to_ng_response": 4448000,
+            "ng_response_to_egress": 100000,
+            "ingress_to_egress": 12983000
+          },
+          "maior_intervalo": "ingress_to_offer"
+        }
+      ],
+      "sha256_relatorio_privado": "25eb419d561eb55695ce57fc9d5b253b986fdb5fa980cc4098783000ef87a505"
+    },
+    "2": {
+      "job": "bace51e4a9e3",
+      "janela_s": 1800,
+      "totais": 28,
+      "roteamento": {
+        "calls": 28,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.331,
+            "p95": 0.497,
+            "p99": 21.026
+          },
+          "offer_to_ng_response": {
+            "p50": 0.347,
+            "p95": 0.809,
+            "p99": 5.05
+          },
+          "ng_response_to_egress": {
+            "p50": 0.069,
+            "p95": 0.139,
+            "p99": 0.891
+          },
+          "ingress_to_egress": {
+            "p50": 0.726,
+            "p95": 1.198,
+            "p99": 26.967
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "rtp_integral": false,
+      "acima_de_5_ms": [
+        {
+          "ordinal": 1,
+          "ingress_offset_ns": 0,
+          "durations_ns": {
+            "ingress_to_offer": 21026000,
+            "offer_to_ng_response": 5050000,
+            "ng_response_to_egress": 891000,
+            "ingress_to_egress": 26967000
+          },
+          "maior_intervalo": "ingress_to_offer"
+        }
+      ],
+      "sha256_relatorio_privado": "793d680a15bef2b8b445fae08e053a3a233aedb68a0bea7a78ddbff69de39538"
+    }
+  }
+}

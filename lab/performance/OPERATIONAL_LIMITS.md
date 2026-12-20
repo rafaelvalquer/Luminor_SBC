@@ -75,3 +75,5 @@ As duas primeiras janelas Ryzen a 48/4 por 30 min mediram p99 de 1,445 e 1,278 m
 O p99 da janela Hostinger Bridge PCMA a 400/80 por cinco minutos foi de 10,860 ms. As duas janelas de 60 s com duas vCPUs no SBC tiveram p99 abaixo de 5 ms. A janela mais longa preservou mídia e drenagem e ficou fora dos critérios operacionais. [Prova](evidence/bridge-hostinger-400-80-300.json)
 
 As duas aberturas investigadas, 80 e 40 CAPS, deixaram o Bridge PCMA local da Hostinger a 400 chamadas fora da meta de p99 após cinco minutos. SIP, mídia e drenagem passaram nas duas. O controle ainda não qualifica sustentação. [Prova](evidence/bridge-hostinger-400-40-300.json) · [Cauda SIP/NG](evidence/bridge-hostinger-opening-rate-tail.json)
+
+Reduzir a abertura da Lightsail Kernel de 4 para 2 CAPS, mantendo 28 chamadas e 30 min, não habilitou a faixa sustentável. A janela de 2 CAPS reprovou continuidade temporal, com pausas já na entrada. O primeiro INVITE foi o único acima de 5 ms nas duas janelas. A telemetria de créditos permanece indisponível. [Capturas verificadas](evidence/discovery-gzip-lightsail.json) · [Cauda SIP/NG](evidence/bridge-lightsail-opening-rate-tail.json)
