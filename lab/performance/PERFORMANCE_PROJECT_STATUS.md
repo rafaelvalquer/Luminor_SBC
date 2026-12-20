@@ -71,3 +71,5 @@ A Lightsail completou Userspace 20/4 por 30 min com SIP, RTP e drenagem válidos
 Contact Center passou duas execuções com cadência de 500 ms na Lightsail, com 80 tentativas e 40 estabelecimentos por execução. Após os blocos, iniciou-se a janela Userspace de 30 min a 12/4. [Provas](evidence/contact-center-paced-lightsail.json)
 
 O Ryzen concluiu os seis perfis P5 a 1.200/240 com SIP e RTP válidos e p99 acima da meta nos seis blocos. A vCPU mais ocupada do gerador atingiu 90,25% no perfil de 24 threads do SBC. A janela de 30 min para verificar a margem de 32 chamadas foi iniciada. As regressões adicionais de carga mista também passaram, com oito testes. [Provas por perfil](evidence/ryzen-p5-scale-1200.json) · [CSV](evidence/ryzen-p5-scale-1200.csv)
+
+O painel P5 foi reproduzido a partir do JSON e do CSV das seis rodadas. A configuração do ensaio nativo passou a aceitar Journal v1/v2 e o coletor SIP Ladder privado. A próxima prova de observabilidade usa as mesmas engines e as mesmas taxas de carga. [Painel P5](evidence/ryzen-p5-scale-profile.svg)

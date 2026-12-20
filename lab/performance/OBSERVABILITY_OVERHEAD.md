@@ -57,3 +57,5 @@ Cada bloco ofereceu 600 chamadas Bridge PCMA e 600 de PCMA ↔ G.729 com o mesmo
 | Lote | 16,838 CPU-s | 104,52 MB | 11,27 MB | 0 |
 
 Os 15 relatos de EAGAIN da primeira execução individual não reapareceram nos quatro blocos. A série não demonstra diferença de contrapressão nessa carga. As médias descrevem duas repetições por modo, com caminhos de publicação distintos e os demais hashes de configuração equivalentes. [Provas](evidence/observability-evi-native-hostinger-c120.json)
+
+Na composição privada usada no benchmark nativo da Hostinger, foram encontrados os executáveis OpenSIPS, RTPengine e CDR Spool, além de `tracer.so` e `proto_hep.so`. O coletor SIP Ladder precisa ser preparado em separado. O perfil F completo também requer API e Console autenticados, consultas reais da CLI e uma configuração de Health Intelligence vinculada às unidades isoladas. Os módulos `httpd.so` e `prometheus.so` estavam ausentes do runtime testado. O scrape de CDR pode usar o socket privado do spool após configurar o receptor autorizado. A prova de sobrecarga de captura operacional exige uma janela adicional, mantendo constante a captura de qualificação.

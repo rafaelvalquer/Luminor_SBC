@@ -6,7 +6,7 @@ Esta bancada mede o produto existente. O checkout de referência do Core é `9ce
 - [Inventário](HARDWARE_INVENTORY.md) e [metodologia](BENCHMARK_METHODOLOGY.md)
 - [Resultados](PERFORMANCE_RESULTS.md), [capacidade](CAPACITY_REPORT.md) e [limites operacionais](OPERATIONAL_LIMITS.md)
 - [Comparação das engines](ENGINE_COMPARISON.md), [custo da observabilidade](OBSERVABILITY_OVERHEAD.md) e [painel de ensaios](evidence/campaign-controls.svg)
-- [p99 nas janelas de 30 minutos](evidence/long-window-p99.svg)
+- [p99 nas janelas de 30 minutos](evidence/long-window-p99.svg) e [afinidades Ryzen a carga fixa](evidence/ryzen-p5-scale-profile.svg)
 
 ## Planejar e analisar
 
@@ -279,3 +279,5 @@ python3 -B lab/performance/pcmu_load.py --runtime "$INDICE" --inputs "$ENTRADAS_
 As chamadas têm quatro segundos de mídia, com a mesma quantidade de CAPS configurados na abertura da coorte. [Evidências](evidence/pcmu-load-hostinger.json)
 
 Para medir as rajadas de 500 ms na mesma unidade, acrescente `--setenv=LUMINOR_CONTACT_CENTER_PERIODO_MS=500` aos argumentos de `systemd-run`. A sonda agenda 20 blocos de quatro tentativas em 10 s e registra taxa oferecida e CPS de estabelecimento separadamente. A opção `750` agenda 14 blocos em 10,5 s. [Provas](evidence/contact-center-paced-lightsail.json)
+
+O executor misto nativo também aceita `LUMINOR_MIXED_CDR_FORMAT=v1` ou `v2` para uma execução completa. Para ativar o Ladder no perfil Standard, use `LUMINOR_MIXED_SIP_TRACE_COLLECTOR` com o caminho absoluto do binário verificado no diretório privado. Compare as variantes com a mesma carga e o mesmo modo EVI.
