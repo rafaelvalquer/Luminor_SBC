@@ -5,8 +5,12 @@ umask 077
 job=$1 host=$2 scope=$3 sbc_vcpus=$4 calls=$5 caps=$6 window=$7
 shift 7
 [[ $sbc_vcpus == 1 || $sbc_vcpus == 2 ]]
-[[ $scope == direct || ( $scope == local-bridge && -f runtime.index &&
-    ( $host == hostinger || ( $host == lightsail && $sbc_vcpus == 1 ) ) ) ]]
+[[ $scope == direct || ( -f runtime.index &&
+    ( ( $scope == local-bridge && $host == hostinger ) ||
+      ( ( $scope == local-bridge || $scope == local-kernel ) && $host == lightsail && $sbc_vcpus == 1 ) ) ) ]]
+if [[ $scope == local-kernel ]]; then
+    [[ -w /proc/rtpengine/control && ! -e /proc/rtpengine/42 ]]
+fi
 [[ $job =~ ^[a-f0-9]{12}$ && $host =~ ^(hostinger|lightsail)$ ]]
 if [[ $host == hostinger ]]; then
     export PATH="/var/tmp/luminor-p7-sipp377.RvuCFBmY/path:$PATH"
@@ -54,6 +58,10 @@ snapshot() {
     ip -4 route show default
     ip -6 route show default | sed -E 's/ expires [0-9]+sec//g'
     ss -H -lntu | awk '{ print $1, $5, $6 }' | sort
+    if [[ $scope == local-kernel ]]; then
+        [[ ! -e /proc/rtpengine/42 ]]
+        nft -s -j list ruleset | sha256sum
+    fi
 }
 snapshot > host.before
 sha256sum "$(command -v sipp)" > sipp.sha256
@@ -73,7 +81,9 @@ unshare --net /bin/bash -c '
     ip addr add 192.168.56.20/32 dev lo
     generator_cpus=2,3
     if [[ $host == lightsail ]]; then generator_cpus=1; fi
-    taskset -c "0-$((sbc_vcpus-1))" /bin/bash "$root/routed_sbc.sh" routed hold userspace "$host" "$sbc_lifetime" "$port_max" > local-sbc.log 2>&1 &
+    forwarding=userspace
+    if [[ $scope == local-kernel ]]; then forwarding=kernel; fi
+    taskset -c "0-$((sbc_vcpus-1))" /bin/bash "$root/routed_sbc.sh" routed hold "$forwarding" "$host" "$sbc_lifetime" "$port_max" > local-sbc.log 2>&1 &
     sbc=$!
     hold_pid=
     stop_children() {
@@ -96,24 +106,34 @@ unshare --net /bin/bash -c '
     proof_rc=0
     hold_command=(taskset -c "$generator_cpus" prlimit --nofile="$7:$7" -- /bin/bash
                   "$root/routed_hold.sh" "$1" "$2" "$3" local-bridge "${@:4}")
-    if [[ $local_rc2 && $host == lightsail ]]; then
-        LUMINOR_PERF_RC2_DEFER_VALIDATION=1 "${hold_command[@]}" &
+    ng_drained() {
+        python3 -B lab/rtpengine_ng.py list > local-ng.json &&
+            python3 -c "import json; r=json.load(open(\"local-ng.json\")); assert r[\"result\"]==\"ok\" and r[\"calls\"]==[] and not r.get(\"limit_reached\")"
+    }
+    if [[ ( $local_rc2 && $host == lightsail ) || $forwarding == kernel ]]; then
+        if [[ $forwarding == kernel ]]; then export LUMINOR_PERF_LOCAL_KERNEL_PORT_MAX=$port_max; fi
+        LUMINOR_PERF_DEFER_LOCAL_VALIDATION=1 "${hold_command[@]}" &
         hold_pid=$!
-        while [[ ! -f rc2-capture.ready ]] && kill -0 "$hold_pid" 2>/dev/null; do sleep .1; done
+        while [[ ! -f capture.ready ]] && kill -0 "$hold_pid" 2>/dev/null; do sleep .1; done
         proof_rc=1
-        if [[ -f rc2-capture.ready ]]; then
+        if [[ -f capture.ready ]]; then
             if kill -0 "$sbc" 2>/dev/null; then
                 proof_rc=0
-                python3 -B lab/performance/routed_rc2.py after rc2 "$1" "$media_s" > rc2-after.json || proof_rc=$?
+                if [[ $local_rc2 ]]; then
+                    python3 -B lab/performance/routed_rc2.py after rc2 "$1" "$media_s" > rc2-after.json || proof_rc=$?
+                else
+                    ng_drained || proof_rc=$?
+                fi
                 kill -TERM "$sbc" 2>/dev/null || true
             fi
             wait "$sbc" || true
             sbc=
-            if ss -H -lntu | awk "{print \$5}" | grep -Eq "^(192\.168\.56\.20:5060|127\.0\.0\.1:2223[01])$"; then
-                echo "FAIL_RESOURCE_LIMIT listeners das engines ainda ativos antes da análise RC.2" >&2
+            if ( [[ $forwarding == kernel && -e /proc/rtpengine/42 ]] ||
+                 ss -H -lntu | awk "{print \$5}" | grep -Eq "^(192\.168\.56\.20:|127\.0\.0\.1:2223)" ); then
+                echo "FAIL_RESOURCE_LIMIT listeners ou tabela das engines ainda ativos antes da análise" >&2
                 proof_rc=1
             else
-                : > rc2-validation.ready
+                : > validation.ready
             fi
         fi
         wait "$hold_pid" || hold_rc=$?
@@ -124,22 +144,23 @@ unshare --net /bin/bash -c '
             python3 -B lab/performance/routed_rc2.py after rc2 "$1" "$media_s" > rc2-after.json || proof_rc=$?
         fi
     fi
+    ((proof_rc == 0)) || exit "$proof_rc"
     if [[ $local_rc2 ]]; then
-        ((proof_rc == 0)) || exit "$proof_rc"
         printf "RC2 PROOF %s\n" "$(cat rc2-after.json)"
-    elif ((hold_rc == 0)); then
-        python3 -B lab/rtpengine_ng.py list > local-ng.json
-        python3 -c "import json; assert json.load(open(\"local-ng.json\"))[\"calls\"] == []"
+    elif [[ $forwarding != kernel ]] && ((hold_rc == 0)); then
+        ng_drained
     fi
     ((hold_rc == 0)) || exit "$hold_rc"
     printf "%s\n" "NG DRAINED"
 ' qualify "$root" "$scope" "$sbc_port_max" "$sbc_vcpus" "$media_s" "$local_rc2" "$sbc_lifetime" "$host" "$calls" "$caps" "$window" "$@" || rc=$?
 snapshot > host.after
 cmp host.before host.after
-if [[ $local_rc2 && $host == lightsail ]]; then
+if [[ $host == lightsail && ( $local_rc2 || $scope == local-kernel ) ]]; then
+    memory=rc2-memory-final.txt
+    if [[ $scope == local-kernel ]]; then memory=kernel-memory-final.txt; fi
     cgroup=$(awk -F: '$1 == "0" {print $3}' /proc/self/cgroup)
-    if [[ ! $cgroup ]] || ! cat "/sys/fs/cgroup$cgroup/memory.events" > rc2-memory-final.txt ||
-        ! awk '$1 ~ /^(oom|oom_kill|oom_group_kill)$/ {n++; if ($2 != 0) bad=1} END {exit(bad || n != 3)}' rc2-memory-final.txt; then
+    if [[ ! $cgroup ]] || ! cat "/sys/fs/cgroup$cgroup/memory.events" > "$memory" ||
+        ! awk '$1 ~ /^(oom|oom_kill|oom_group_kill)$/ {n++; if ($2 != 0) bad=1} END {exit(bad || n != 3)}' "$memory"; then
         echo "FAIL_RESOURCE_LIMIT análise RC.2 sem comprovação de memória íntegra" >&2
         rc=1
     fi

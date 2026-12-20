@@ -190,3 +190,11 @@ A opção --local de rc2_routed_series.py executa a série ABBA na Hostinger com
 Para comparar duas e quatro CPUs no Bridge particionado, LUMINOR_PERF_RYZEN_SBC_CPUS=16,18,28,30 amplia somente a afinidade do SBC. Mantenha LUMINOR_PERF_RYZEN_GENERATOR_CPUS=20,22,24,26 e inclua as oito CPUs em --cpuset-cpus. Verifique a topologia SMT registrada e preserve a mesma carga, a duração e a captura nas rodadas comparadas.
 
 O Bridge particionado inclui a porta UDP NG na captura de controle e registra as latências internas, separadas do tempo INVITE → 200 OK. O relatório indica se o p99 de travessia ficou dentro da meta de 5 ms. A configuração LUMINOR_PERF_RYZEN_GENERATOR_CPUS=12,14,20,22,24,26 reserva seis CPUs para o gerador e exige cpuset sem sobreposição com o SBC.
+
+O diagnóstico local Kernel na Lightsail requer o módulo já disponível, a tabela 42 livre, um runtime pareado e a reserva exclusiva da VM. A topologia limita o SBC à vCPU 0 e o SIPp e a captura à vCPU 1. O controle comprova as portas Kernel negociadas e compara a rede e o firewall antes e depois. Use um diretório privado já criado para as evidências.
+
+```bash
+python3 lab/performance/stress_bridge.py --sbc lightsail --diagnostico-local \
+  --sbc-vcpus 1 --forwarding kernel --chamadas 36 --caps 8 \
+  --sbc-runtime "$INDICE_LIGHTSAIL" --evidencias "$EVIDENCIAS_PRIVADAS"
+```

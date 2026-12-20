@@ -44,6 +44,11 @@ elif [[ ${5:-} == rc2-local ]]; then
 fi
 partitions=${LUMINOR_PERF_RYZEN_PARTITIONS:-}
 sip_filter='udp port 5060'
+kernel_port_max=${LUMINOR_PERF_LOCAL_KERNEL_PORT_MAX:-}
+if [[ $kernel_port_max ]]; then
+    [[ ${rtp_args[*]} == --ethernet && ! $local_rc2 && ! $partitions && $kernel_port_max =~ ^[0-9]{5}$ ]]
+    sip_filter="($sip_filter) or udp port 2223"
+fi
 if [[ $partitions ]]; then
     [[ $partitions =~ ^[2-8]$ && ${5:-} == ryzen-pcma-sipp373 &&
        ( ${rtp_args[*]} == --ethernet || ${rtp_args[*]} == --direct ) && -f pcma-shard/partitions.json ]]
@@ -131,8 +136,9 @@ for ((attempt=0; attempt<30; attempt++)); do
 done
 grep -q 'listening on' capture.log
 sampler_args=()
+if [[ $kernel_port_max ]]; then sampler_args+=(--kernel-table 42); fi
 if [[ ${LUMINOR_PERF_SAMPLE_WORKERS:-} == 1 && ${LUMINOR_PERF_CONTAINER:-} == 1 ]]; then
-    sampler_args=(--workers)
+    sampler_args+=(--workers)
 fi
 python3 -B "$tools/hold_sampler.py" samples.jsonl "${sampler_args[@]}" &
 sampler=$!
@@ -188,17 +194,17 @@ if [[ $capture_path != hold.pcap ]]; then
     rm -- "$capture_path"
     printf '%s\n' "$((SECONDS - copy_started))" > capture-ram-persist-s.txt
 fi
-if [[ ${LUMINOR_PERF_RC2_DEFER_VALIDATION:-0} == 1 ]]; then
-    [[ $local_rc2 && ! -e rc2-capture.ready && ! -e rc2-validation.ready ]]
-    : > rc2-capture.ready
+if [[ ${LUMINOR_PERF_DEFER_LOCAL_VALIDATION:-0} == 1 ]]; then
+    [[ ( $local_rc2 || $kernel_port_max ) && ! -e capture.ready && ! -e validation.ready ]]
+    : > capture.ready
     deadline=$((SECONDS+30))
-    while [[ ! -f rc2-validation.ready && $SECONDS -lt $deadline ]]; do sleep .1; done
-    if [[ ! -f rc2-validation.ready ]]; then
-        echo "FAIL_RESOURCE_LIMIT análise RC.2 não foi liberada após a captura" >&2
+    while [[ ! -f validation.ready && $SECONDS -lt $deadline ]]; do sleep .1; done
+    if [[ ! -f validation.ready ]]; then
+        echo "FAIL_RESOURCE_LIMIT análise local não foi liberada após a captura" >&2
         exit 1
     fi
 fi
-sip_status=0 rtp_status=0 metrics_status=1 routing_status=-1
+sip_status=0 rtp_status=0 metrics_status=1 routing_status=-1 kernel_status=-1
 tcpdump -nr hold.pcap -w hold-sip.pcap "$sip_filter" > sip-capture.log 2>&1 || sip_status=$?
 if ((sip_status == 0)); then
     if [[ $partitions ]]; then
@@ -211,10 +217,10 @@ if ((sip_status == 0)); then
     else
         python3 -B "$tools/hold_sip.py" hold-sip.pcap --calls "$calls" --window "$window" --leg "$sip_leg" \
             > sip.json || sip_status=$?
-        if [[ $rc2_ng_port ]]; then
+        if [[ $rc2_ng_port || $kernel_port_max ]]; then
             routing_status=0
             python3 -B "$tools/bridge_internal_latency.py" hold-sip.pcap --calls "$calls" \
-                --ng-port "$rc2_ng_port" > routing.json || routing_status=$?
+                --ng-port "${rc2_ng_port:-2223}" > routing.json || routing_status=$?
         fi
     fi
 fi
@@ -224,8 +230,27 @@ if ((sip_status == 0)); then
     metrics_status=0
     python3 -B "$tools/hold_metrics.py" samples.jsonl --sip sip.json > metrics.json || metrics_status=$?
 fi
+if [[ $kernel_port_max && $sip_status == 0 ]]; then
+    kernel_status=0
+    python3 -B "$tools/hold_kernel.py" samples.jsonl --sip sip.json --calls "$calls" --max-port "$kernel_port_max" \
+        > kernel.json || kernel_status=$?
+    python3 -B - "$tools" "$calls" > sdp-ports.json <<'PY_PORTS' || rtp_status=$?
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from hold_sip import SBC, UAC, UAS
+from rc2_report import sdp_ports
+
+roles = {SBC: "sbc", UAC: "uac", UAS: "uas"}
+ports = sdp_ports(Path("hold-sip.pcap"), 8, int(sys.argv[2]), egress_pt=8)
+print(json.dumps({f"{roles[src]}_{roles[dst]}": sorted(pairs) for (src, dst), pairs in ports.items()}))
+PY_PORTS
+    rtp_args+=(--sdp-ports sdp-ports.json)
+fi
 analysis_started=$SECONDS
-if ((capture_status != 0)) || ! grep -Fxq '0 packets dropped by kernel' capture.log ||
+if ((capture_status != 0 || rtp_status != 0)) || ! grep -Fxq '0 packets dropped by kernel' capture.log ||
    [[ $partitions && $sip_status != 0 ]]; then
     rtp_status=1
 elif [[ $rc2_codec ]]; then
@@ -241,13 +266,13 @@ else
     python3 -B "$tools/hold_rtp.py" inspect hold.pcap --calls "$calls" --seconds "$media" "${sip_window[@]}" "${rtp_args[@]}" \
         > rtp.json || rtp_status=$?
 fi
-python3 - "$calls" "$cps" "$window" "$media" "$uac_status" "$uas_status" "$capture_status" "$sip_status" "$rtp_status" "$metrics_status" "$routing_status" "$((SECONDS - analysis_started))" <<'PY'
+python3 - "$calls" "$cps" "$window" "$media" "$uac_status" "$uas_status" "$capture_status" "$sip_status" "$rtp_status" "$metrics_status" "$routing_status" "$kernel_status" "$((SECONDS - analysis_started))" <<'PY'
 import json
 from hashlib import file_digest
 from pathlib import Path
 import sys
 
-calls, caps, window, media, uac, uas, capture, sip, rtp, metrics, routing_status, analysis_s = map(int, sys.argv[1:])
+calls, caps, window, media, uac, uas, capture, sip, rtp, metrics, routing_status, kernel_status, analysis_s = map(int, sys.argv[1:])
 with Path("capture.log").open() as log:
     complete = any(line.strip() == "0 packets dropped by kernel" for line in log)
 sip_data = json.loads(Path("sip.json").read_text()) if sip == 0 else None
@@ -260,7 +285,11 @@ routing_data = json.loads(routing.read_bytes()) if routing.is_file() and routing
 if routing_data:
     routing_data["meta_p99_ms"] = 5
     routing_data["p99_dentro_da_meta"] = routing_data["latency_ms"]["ingress_to_egress"]["p99"] <= 5
-print(json.dumps({"hold": {"routing": routing_data, "routing_status": routing_status if routing_status >= 0 else None,
+kernel_path = Path("kernel.json")
+kernel = {"kernel_status": kernel_status,
+          "kernel": json.loads(kernel_path.read_bytes()) if kernel_path.is_file() and kernel_path.stat().st_size else None}
+print(json.dumps({"hold": {**(kernel if kernel_status >= 0 else {}),
+                           "routing": routing_data, "routing_status": routing_status if routing_status >= 0 else None,
                            "rc2_counts": json.loads(counts.read_bytes()) if counts.is_file() and counts.stat().st_size else None,
                            "calls": calls, "caps_configured": caps, "window_s": window, "media_s": media,
                            "uac_status": uac, "uas_status": uas, "capture_complete": complete and capture == 0,

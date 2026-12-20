@@ -11,7 +11,7 @@ import sys
 from campaign import REFINEMENT_TOLERANCE
 from hold_plan import DEFAULT_BUDGET, ResourceLimit, SafetyBudget, hold_plan
 from hold_series import ROOT, atomic_json, controller_lock, digest, executor_alive, now
-from routed_calibration import HOSTS, command, runtime_index
+from routed_calibration import HOSTS, command, kernel_issues, runtime_index
 
 
 PASS = "PASS"
@@ -104,9 +104,10 @@ def classify_local(report, drained):
     return PASS if rtp["valid"] else INVALID
 
 
-def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=None, local_sbc_vcpus=2):
+def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=None, local_sbc_vcpus=2,
+            forwarding="userspace"):
     job = job or secrets.token_hex(6)
-    ssh, payload = command("generator", job, local_runtime, (calls, window), host, caps=caps,
+    ssh, payload = command("generator", job, local_runtime, (calls, window), host, forwarding, caps=caps,
                            budget=budget, qualify=True, local_bridge=local_runtime is not None,
                            local_sbc_vcpus=local_sbc_vcpus)
     plan = hold_plan(calls, caps, window, budget)
@@ -138,8 +139,10 @@ def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=Non
     if local_runtime is not None:
         drained = "NG DRAINED" in lines
         status = classify_local(report, drained)
+        if forwarding == "kernel" and kernel_issues(report):
+            status = INVALID
         atomic_json(path/"diagnostico.json", {
-            "escopo": "bridge_userspace_local", "host": host, "job": job, "status": status,
+            "escopo": f"bridge_{forwarding}_local", "host": host, "job": job, "status": status,
             "sessoes_ng_finais": 0 if drained else None, "sha256_runtime_index": sha256(local_runtime).hexdigest(),
             "cpus_sbc": list(range(local_sbc_vcpus)), "cpus_gerador_captura": [1] if host == "lightsail" else [2, 3],
             "relatorio": report,
@@ -291,7 +294,7 @@ def main():
     parser.add_argument("--eixo", choices=("concorrencia", "caps"), default="concorrencia")
     parser.add_argument("--inicio", type=int, default=50)
     parser.add_argument("--teto", type=int)
-    parser.add_argument("--diagnostico-local", action="store_true", help="Bridge Userspace local sem WireGuard")
+    parser.add_argument("--diagnostico-local", action="store_true", help="Bridge local sem WireGuard")
     parser.add_argument("--sbc-vcpus", type=int, choices=(1, 2), help="CPUs do SBC no diagnóstico local")
     parser.add_argument("--caps", type=int, default=10)
     parser.add_argument("--chamadas", type=int, default=50)
@@ -302,8 +305,9 @@ def main():
     parser.add_argument("--generator-fds", type=int, default=DEFAULT_BUDGET.generator_fds)
     args = parser.parse_args()
     if args.diagnostico_local:
-        if args.forwarding != "userspace" or args.teto is not None:
-            parser.error("Use Userspace e um único patamar local (--chamadas e --caps)")
+        if args.teto is not None or (args.forwarding != "userspace" and
+                                    (args.sbc, args.forwarding) != ("lightsail", "kernel")):
+            parser.error("Use um patamar local, com Kernel disponível apenas na Lightsail")
         if args.sbc == "lightsail" and args.sbc_vcpus not in (None, 1):
             parser.error("O diagnóstico local na Lightsail reserva uma vCPU para cada lado")
         sbc_vcpus = args.sbc_vcpus or (1 if args.sbc == "lightsail" else 2)
@@ -322,7 +326,7 @@ def main():
             try:
                 status, _ = qualify(path, args.sbc, args.chamadas, args.caps, 60, budget,
                                     local_runtime=runtime_index(args.sbc_runtime), job=job,
-                                    local_sbc_vcpus=sbc_vcpus)
+                                    local_sbc_vcpus=sbc_vcpus, forwarding=args.forwarding)
             except ResourceLimit as error:
                 status = RESOURCE
                 result["motivo"] = str(error)

@@ -52,8 +52,9 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
     host = host or ("hostinger" if role == "sbc" else "lightsail")
     if host == "lightsail" and role == "sbc" and runtime is None:
         raise ValueError("a Lightsail requer seu próprio runtime validado")
+    local_kernel = local_bridge and qualify and host == "lightsail" and forwarding == "kernel"
     if forwarding not in {"userspace", "kernel", "auto"} or (
-        forwarding != "userspace" and (role != "sbc" or hold is None or runtime is None)
+        forwarding != "userspace" and (hold is None or runtime is None or (role != "sbc" and not local_kernel))
     ) or (forwarding == "kernel" and host != "lightsail"):
         raise ValueError("AUTO e Kernel exigem rodada curta e runtime pareado do SBC. Kernel exige Lightsail.")
     local_rc2 = bool(rc2 and local_bridge)
@@ -117,6 +118,10 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
         files["lab/performance/routed_resource.py"] = HERE / "routed_resource.py"
     if local_bridge:
         files["routed_sbc.sh"] = HERE / "routed_sbc.sh"
+    if local_kernel:
+        for name in ("rc2_report.py", "bridge_internal_latency.py"):
+            files[f"lab/performance/{name}"] = HERE / name
+        files["lab/check-p7-media-call-correlation.py"] = ROOT / "lab/check-p7-media-call-correlation.py"
     contents = {name: file.read_bytes().replace(b"\r\n", b"\n") for name, file in files.items()}
     if rc2:
         contents.update(rc2.files("sbc" if local_rc2 else role))
@@ -141,7 +146,7 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
     unit = f"luminor-perf-{role}-{job}"
     lock = "/run/luminor-p7-native.lock" if host == "hostinger" else '"$HOME/luminor-lab/aws-suite.lock"'
     sudo = "" if host == "hostinger" else "sudo -n "
-    scope = "local-bridge" if local_bridge else "direct"
+    scope = "local-kernel" if local_kernel else ("local-bridge" if local_bridge else "direct")
     entry = (f"{root}/routed_qualify.sh {job} {host} {scope} {local_sbc_vcpus}{hold_args}" if qualify else
              f"{root}/routed_node.sh {role} {job} {mode} {host} {forwarding}{hold_args}")
     memory_mib = 1024 if local_bridge and host == "hostinger" else 275
@@ -200,19 +205,24 @@ def hold_issues(summary, forwarding="userspace", sbc_host="hostinger"):
         if sbc_host == "hostinger" and not auto_userspace_carries_rtp(sbc["metrics"], generator["calls"]):
             issues.append("AUTO sem evidência do tráfego PCMA nos sockets UDP do SBC")
     if forwarding == "kernel" or (forwarding == "auto" and sbc_host == "lightsail"):
-        kernel = sbc.get("kernel")
-        if not kernel or not kernel["valid"] or sbc["kernel_status"] != 0:
-            issues.append("encaminhamento kernel sem evidência válida por porta")
-        elif sbc["rtp"] is not None:
-            media_ports = {port for leg in ("uac_sbc", "uas_sbc")
-                           for port in sbc["rtp"]["legs"][leg]["destination_ports"]}
-            if media_ports != set(kernel["ports"]):
-                issues.append("portas RTP capturadas divergem da tabela de kernel")
+        issues.extend(kernel_issues(sbc))
     if generator["rtp"] is not None and sbc["rtp"] is not None:
         for name, data in generator["rtp"]["legs"].items():
             if data["sequence_sha256"] != sbc["rtp"]["legs"][name]["sequence_sha256"]:
                 issues.append(f"sequências diferentes nas capturas de {name}")
     return issues
+
+
+def kernel_issues(report):
+    kernel = report.get("kernel")
+    if not kernel or not kernel["valid"] or report["kernel_status"] != 0:
+        return ["encaminhamento kernel sem evidência válida por porta"]
+    if report["rtp"] is not None:
+        ports = {port for leg in ("uac_sbc", "uas_sbc")
+                 for port in report["rtp"]["legs"][leg]["destination_ports"]}
+        if ports != set(kernel["ports"]):
+            return ["portas RTP capturadas divergem da tabela de kernel"]
+    return []
 
 
 def rc2_link_deficits(generator, sbc):

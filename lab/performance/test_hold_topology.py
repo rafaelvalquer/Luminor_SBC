@@ -1,8 +1,11 @@
+from base64 import b64decode
+import io
+import tarfile
 import unittest
 
 from hold_plan import hold_plan
 from hold_sip import joint_window, NANOSECONDS
-from routed_calibration import auto_userspace_carries_rtp, command
+from routed_calibration import auto_userspace_carries_rtp, command, kernel_issues
 
 
 class HoldTopologyTest(unittest.TestCase):
@@ -29,10 +32,29 @@ class HoldTopologyTest(unittest.TestCase):
         self.assertIn("lightsail local-bridge 1 50 10 60", ssh[-1])
         self.assertTrue(archive)
         for runtime, vcpus, mode in ((None, 1, "userspace"), (b"index", 2, "userspace"),
-                                      (b"index", 1, "kernel"), (b"index", 1, "auto")):
+                                      (b"index", 2, "kernel"), (b"index", 1, "auto")):
             with self.subTest(runtime=runtime, vcpus=vcpus, mode=mode), self.assertRaises(ValueError):
                 command("generator", "2"*12, runtime, (50, 60), "lightsail", mode,
                         local_sbc_vcpus=vcpus, **kwargs)
+
+    def test_local_kernel_keeps_scope_and_requires_matching_ports(self):
+        kwargs = {"qualify": True, "local_bridge": True, "local_sbc_vcpus": 1, "caps": 2}
+        ssh, bundle = command("generator", "7"*12, b"index", (10, 60), "lightsail", "kernel", **kwargs)
+        self.assertIn("lightsail local-kernel 1 10 2 60", ssh[-1])
+        self.assertIn("aws-suite.lock", ssh[-1])
+        with tarfile.open(fileobj=io.BytesIO(b64decode(bundle))) as archive:
+            self.assertIn("lab/performance/hold_kernel.py", archive.getnames())
+            self.assertIn("lab/performance/rc2_report.py", archive.getnames())
+        with self.assertRaises(ValueError):
+            command("generator", "7"*12, b"index", (10, 60), "hostinger", "kernel", **kwargs)
+        report = {"kernel": {"valid": True, "ports": [20000, 20002]}, "kernel_status": 0,
+                  "rtp": {"legs": {"uac_sbc": {"destination_ports": [20000]},
+                                   "uas_sbc": {"destination_ports": [20002]}}}}
+        self.assertEqual(kernel_issues(report), [])
+        report["kernel"]["ports"] = [20000, 20004]
+        self.assertTrue(kernel_issues(report))
+        report["kernel"]["valid"] = False
+        self.assertTrue(kernel_issues(report))
 
     def test_lightsail_refuses_sbc_without_runtime(self):
         with self.assertRaises(ValueError):
