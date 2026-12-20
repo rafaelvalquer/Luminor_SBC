@@ -74,3 +74,5 @@ No Ryzen local, PCMU teve mídia íntegra a 150 chamadas e 149,641 CPS estabelec
 As repetições FIFO a 100 e 125 na Lightsail passaram SIP e RTP e excederam a meta de p99 por 0,270 e 0,266 ms. A 131, o p99 chegou a 14,528 ms. A fronteira exploratória de 125–131 ocorreu em janelas curtas e inclui uma repetição acima da meta no próprio degrau de 125. [Rampa](evidence/bridge-kernel-lightsail-150-capture-sink.json)
 
 O mix local Hostinger atingiu 74,026 CAPS de oferta e 74,033 CPS de estabelecimento na maior janela de 30 s validada. As taxas têm denominadores de medição próprios, do primeiro ao último INVITE ou 200. [Prova CAPS e CPS](evidence/mixed-caps-cps-hostinger.json)
+
+O perfil Discovery com gzip permitiu executar 125 chamadas Kernel por cinco minutos, com mídia íntegra e p99 de 6,757 ms. O teste anterior da mesma concorrência havia sido limitado a 60 s pelo orçamento de captura. O p99 reprovou o refinamento de cinco minutos. O teto físico foi de 640 MiB com reserva de disco de 1 GiB, e o arquivo resultante ocupou 169 MB. A condição de crédito de CPU permanece sem evidência. [Prova Discovery](evidence/discovery-gzip-lightsail.json)

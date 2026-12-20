@@ -583,3 +583,9 @@ A Hostinger também validou PCMU até 150 chamadas em coortes de quatro segundos
 ### Hostinger · fronteira do mix refinada entre 74 e 76 CAPS
 
 Os degraus de 70 e 74 CAPS passaram SIP, mídia, drenagem NG e reconciliação. A 74, foram 74,026 CAPS observados, 74,033 CPS estabelecidos, 2.220 chamadas, 270 sessões NG no pico amostrado, 1.182 relatos de EAGAIN e 11.100 marcos CDR reconciliados. A 76, SIPp concluiu 2.280 chamadas e o journal conservou os 11.400 marcos. O PostgreSQL projetou 11.366 no prazo, e as capturas do gerador e do NG registraram zero descartes. A fronteira do cenário misto com publicação individual fica entre 74 e 76 CAPS nas janelas de 30 s. O p99 interno de roteamento da carga mista permanece sem qualificação. [Prova das rodadas](evidence/mixed-caps-stress-hostinger.json) · [CAPS e CPS no PCAP](evidence/mixed-caps-cps-hostinger.json)
+
+### Lightsail · Discovery com gzip
+
+O Bridge PCMA Kernel a 100/20 por 60 s e 125/25 por 300 s validou todos os fluxos, a sinalização, as portas do módulo e a drenagem. A rodada de cinco minutos preservou 1.968.750 quadros em cada uma das quatro pernas, zero descartes e zero OOM. A captura de 1.812.440.229 bytes ocupou 168.908.652 bytes no teto físico de 640 MiB, com tamanho e SHA-256 do original conferidos após descompactação. O p99 interno foi de 5,489 ms a 100/20 e 6,757 ms a 125/25. Ambos excederam a meta de 5 ms.
+
+A reanálise local do mesmo PCAP real de 100 chamadas produziu métricas idênticas entre a forma original e gzip. O controle de teto de 32 MiB encerrou com falha do gravador, captura inválida e prova independente de drenagem NG e teardown. As três provas usaram a fila e o namespace descartável da Lightsail. [Provas e hashes](evidence/discovery-gzip-lightsail.json)

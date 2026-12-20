@@ -1,3 +1,5 @@
+import gzip
+from hashlib import sha256
 import io
 from pathlib import Path
 import tempfile
@@ -48,6 +50,23 @@ class CaptureSinkTest(unittest.TestCase):
                           dict(result, pico_fila_lotes=9), None):
                 self.assertFalse(valid_lightsail_capture(wrong, len(payload)))
             self.assertFalse(valid_lightsail_capture(result, len(payload) + 1))
+
+    def test_gzip_verifies_original_size_and_digest_and_honors_raw_ceiling(self):
+        payload = b"pcap-data" * (MIB // 4)
+        with tempfile.TemporaryDirectory() as directory, patch("capture_sink.sync_range", return_value=123):
+            path = Path(directory) / "capture.pcap.gz"
+            result = capture_sink(io.BytesIO(payload), path, run_bytes=LIGHTSAIL_BATCH_MIB * MIB,
+                                  gzip_mode=True, raw_limit=len(payload))
+            compressed = path.read_bytes()
+            self.assertLess(len(compressed), len(payload) // 10)
+            self.assertEqual(gzip.decompress(compressed), payload)
+            decoded = {"pcap_bytes": len(payload), "pcap_sha256": sha256(payload).hexdigest()}
+            self.assertTrue(valid_lightsail_capture(result, len(compressed), decoded=decoded))
+            self.assertFalse(valid_lightsail_capture(result, len(compressed), decoded={**decoded, "pcap_bytes": 0}))
+            self.assertFalse(valid_lightsail_capture(result, len(compressed), decoded={**decoded, "pcap_sha256": "a"*64}))
+            with self.assertRaisesRegex(OSError, "teto"):
+                capture_sink(io.BytesIO(payload), path.with_name("overflow.gz"), gzip_mode=True,
+                             raw_limit=len(payload) - 1)
 
     def test_effective_queue_budget_respects_tightest_cgroup(self):
         with tempfile.TemporaryDirectory() as directory:

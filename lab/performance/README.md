@@ -286,3 +286,16 @@ O executor misto nativo também aceita `LUMINOR_MIXED_CDR_FORMAT=v1` ou `v2` par
 No diagnóstico local PCMA Userspace da Lightsail, `stress_bridge.py --diagnostico-local --sbc lightsail --forwarding userspace --aquecimento` valida uma chamada anterior no mesmo SBC. A coorte principal começa após a drenagem dessa sessão e mantém o cálculo de p99. O relatório preserva a prova em `aquecimento`. [Provas por INVITE](evidence/lightsail-bridge-warm-control.json)
 
 O launcher Ryzen aceita o modo opcional `pcmu` com uma série e CAPS iguais ao total de chamadas, de 2 a 150. Reutilize as reservas do RC.2 e os mounts privados. O comando `bash /suite/lab/performance/rc2_ryzen.sh 1 150 150 pcmu` produz uma coorte PCMU de quatro segundos por fluxo. A prova confere os dois SDP, a fonte de mídia nas quatro pernas, zero transcoders na janela e drenagem ao final. [Resultados](evidence/pcmu-load-ryzen.json)
+
+### Discovery com gzip
+
+Na Lightsail use o perfil local Bridge PCMA Kernel quando precisar de evidência integral com menor ocupação de disco. Prepare a pasta privada e o índice de runtime como no diagnóstico Kernel padrão. O exemplo mantém a reserva de 1 GiB, reserva mais 32 MiB para a extração SIP/NG e usa um teto físico de 640 MiB para o PCAP compactado.
+
+```bash
+python -B lab/performance/stress_bridge.py --diagnostico-local --sbc lightsail \
+  --forwarding kernel --chamadas 125 --caps 25 --janela-local 300 \
+  --sbc-runtime "$INDICE_RUNTIME" --evidencias "$EVIDENCIAS_PRIVADAS" \
+  --captura-compacta --teto-compactado-mib 640
+```
+
+A prova expõe o tamanho e o SHA-256 do arquivo compactado e do PCAP descompactado. O diagnóstico mantém as verificações SIP, RTP, Kernel, drenagem NG e a meta de p99 interno. Os demais modos de carga continuam com seus perfis de captura já validados.

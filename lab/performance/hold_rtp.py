@@ -4,6 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from functools import lru_cache
 from hashlib import file_digest, sha256
+import gzip
 import ipaddress
 import json
 import math
@@ -171,15 +172,35 @@ class Stream:
                 hex(int.from_bytes(self.bits, "little") >> (self.low + 16)))
 
 
-def inspect(path, calls, seconds, window=None, direct=False, ethernet=False, *, allowed_ports=None):
+class CaptureDigest:
+    def __init__(self, stream, limit):
+        self.stream = stream
+        self.limit = limit
+        self.digest = sha256()
+        self.count = 0
+
+    def read(self, size):
+        block = self.stream.read(size)
+        self.count += len(block)
+        if self.limit is not None and self.count > self.limit:
+            raise ValueError("PCAP descompactado excedeu o limite de bytes")
+        self.digest.update(block)
+        return block
+
+
+def inspect(path, calls, seconds, window=None, direct=False, ethernet=False, *, allowed_ports=None,
+            max_pcap_bytes=None):
     groups = defaultdict(dict)
     leg_config = configured_legs(calls, direct)
     if allowed_ports is not None and set(allowed_ports) != {value[0] for value in leg_config.values()}:
         raise ValueError("prova de portas SDP precisa cobrir todas as pernas RTP")
     tones = {hz: tone_frames(hz) for hz in (440, 880)}
     expected = seconds * 50
-    with path.open("rb", buffering=1024 * 1024) as capture:
-        for clock, raw in packets(capture, ethernet=direct or ethernet):
+    compressed = path.suffix == ".gz"
+    stream = gzip.open(path, "rb") if compressed else path.open("rb", buffering=1024 * 1024)
+    with stream as capture:
+        source = CaptureDigest(capture, max_pcap_bytes) if compressed else capture
+        for clock, raw in packets(source, ethernet=direct or ethernet):
             media = routed_pcma(raw, leg_config)
             if media is None:
                 continue
@@ -190,9 +211,14 @@ def inspect(path, calls, seconds, window=None, direct=False, ethernet=False, *, 
                     raise ValueError(f"quantidade inesperada de fluxos {name}")
                 streams[flow] = Stream(seq, ts, tones[hz].index(payload) if payload in tones[hz] else 0, expected)
             streams[flow].add(seq, ts, payload, tones[hz], clock, window is None or window[0] <= clock < window[1])
-        capture.seek(0)
-        digest = file_digest(capture, "sha256").hexdigest()
+        if compressed:
+            digest = source.digest.hexdigest()
+        else:
+            capture.seek(0)
+            digest = file_digest(capture, "sha256").hexdigest()
     result = {"pcap_sha256": digest, "expected_frames_per_flow": expected, "legs": {}}
+    if compressed:
+        result["pcap_bytes"] = source.count
     valid = True
     for name, *_ in leg_config.values():
         streams = groups[name]
@@ -251,6 +277,7 @@ def main():
     check.add_argument("--seconds", type=int, required=True)
     check.add_argument("--sip", type=Path)
     check.add_argument("--sdp-ports", type=Path)
+    check.add_argument("--max-pcap-bytes", type=int, help="Teto descompactado para a evidência gzip")
     check.add_argument("--direct", action="store_true")
     check.add_argument("--ethernet", action="store_true")
     args = parser.parse_args()
@@ -271,8 +298,10 @@ def main():
     if args.sdp_ports:
         allowed = {name: {tuple(ports) for ports in pairs}
                    for name, pairs in json.loads(args.sdp_ports.read_bytes()).items()}
+    if args.max_pcap_bytes is not None and (args.capture.suffix != ".gz" or args.max_pcap_bytes < 24):
+        parser.error("O teto descompactado exige evidência gzip e ao menos 24 bytes")
     result = inspect(args.capture, args.calls, args.seconds, window, direct=args.direct, ethernet=args.ethernet,
-                     allowed_ports=allowed)
+                     allowed_ports=allowed, max_pcap_bytes=args.max_pcap_bytes)
     print(json.dumps(result, indent=2))
     return 0
 

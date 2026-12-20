@@ -112,7 +112,10 @@ trap cleanup EXIT
 trap 'exit 124' TERM INT HUP
 capture_path=hold.pcap
 native_capture_sink=${LUMINOR_PERF_LIGHTSAIL_KERNEL_CAPTURE_SINK:-0}
+capture_gzip=${LUMINOR_PERF_CAPTURE_GZIP:-0}
 [[ $native_capture_sink == 0 || $native_capture_sink == 1 ]]
+[[ $capture_gzip == 0 || ( $capture_gzip == 1 && $native_capture_sink == 1 ) ]]
+capture_file=hold.pcap
 if [[ ${LUMINOR_PERF_RYZEN_CAPTURE_RAM:-0} == 1 ]]; then
     [[ $partitions && ${LUMINOR_PERF_CAPTURE_SINK:-0} == 0 && $native_capture_sink == 0 && -f capture-ram-budget.kib &&
        $(findmnt -n -o FSTYPE --mountpoint /capture-ram) == tmpfs ]]
@@ -127,6 +130,12 @@ if [[ $native_capture_sink == 1 ]]; then
        $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" ]]
     # A fila nativa usa lotes menores sob o limite de 275 MiB da unidade.
     capture_sink_args=(--queue-batches 8 --batch-mib 8)
+    if [[ $capture_gzip == 1 ]]; then
+        raw_capture_limit=${LUMINOR_PERF_CAPTURE_RAW_BYTES:-}
+        [[ $raw_capture_limit =~ ^[1-9][0-9]+$ && $raw_capture_limit -ge 24 ]]
+        capture_sink_args+=(--gzip --raw-limit "$raw_capture_limit")
+        capture_file=hold.pcap.gz
+    fi
 elif [[ ${LUMINOR_PERF_CAPTURE_SINK:-} == 1 ]]; then
     [[ ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv && $device == lo ]]
     queue_batches=${LUMINOR_PERF_RYZEN_CAPTURE_QUEUE_BATCHES:-8}
@@ -142,7 +151,7 @@ elif [[ ${LUMINOR_PERF_CAPTURE_SINK:-} == 1 ]]; then
 fi
 if ((${#capture_sink_args[@]})); then
     mkfifo -m 600 capture.pipe
-    python3 -B "$tools/capture_sink.py" hold.pcap "${capture_sink_args[@]}" < capture.pipe > capture-sink.json &
+    python3 -B "$tools/capture_sink.py" "$capture_file" "${capture_sink_args[@]}" < capture.pipe > capture-sink.json &
     capture_writer=$!
     tcpdump -B "$buffer_kib" -ni "$device" -w - udp > capture.pipe 2> capture.log &
 else
@@ -226,8 +235,17 @@ if [[ ${LUMINOR_PERF_DEFER_LOCAL_VALIDATION:-0} == 1 ]]; then
         exit 1
     fi
 fi
-sip_status=0 rtp_status=0 metrics_status=1 routing_status=-1 kernel_status=-1
-tcpdump -nr hold.pcap -w hold-sip.pcap "$sip_filter" > sip-capture.log 2>&1 || sip_status=$?
+sip_extract_status=0 rtp_status=0 metrics_status=1 routing_status=-1 kernel_status=-1
+if [[ $capture_gzip == 1 ]]; then
+    sip_capture_bytes=$(PYTHONPATH="$tools" python3 -B -c 'from hold_plan import GZIP_SIP_CAPTURE_MIB, MIB; print(GZIP_SIP_CAPTURE_MIB * MIB)')
+    gzip -dc -- "$capture_file" | head -c "$raw_capture_limit" |
+        prlimit --fsize="$sip_capture_bytes:$sip_capture_bytes" -- tcpdump -nr - -w hold-sip.pcap "$sip_filter" \
+        > sip-capture.log 2>&1 || sip_extract_status=$?
+    rtp_args+=(--max-pcap-bytes "$raw_capture_limit")
+else
+    tcpdump -nr "$capture_file" -w hold-sip.pcap "$sip_filter" > sip-capture.log 2>&1 || sip_extract_status=$?
+fi
+sip_status=$sip_extract_status
 if ((sip_status == 0)); then
     if [[ $partitions ]]; then
         python3 -B "$tools/pcma_shard_plan.py" "${partition_args[@]}" --sip-capture hold-sip.pcap --output . \
@@ -285,18 +303,20 @@ elif [[ $rc2_codec ]]; then
     fi
 else
     if [[ $partitions ]]; then rtp_args+=(--sdp-ports sdp-ports.json); fi
-    python3 -B "$tools/hold_rtp.py" inspect hold.pcap --calls "$calls" --seconds "$media" "${sip_window[@]}" "${rtp_args[@]}" \
+    python3 -B "$tools/hold_rtp.py" inspect "$capture_file" --calls "$calls" --seconds "$media" "${sip_window[@]}" "${rtp_args[@]}" \
         > rtp.json || rtp_status=$?
 fi
-python3 - "$calls" "$cps" "$window" "$media" "$uac_status" "$uas_status" "$capture_status" "$sip_status" "$rtp_status" "$metrics_status" "$routing_status" "$kernel_status" "$((SECONDS - analysis_started))" "$native_capture_sink" "$writer_status" "$tools" <<'PY'
+python3 - "$calls" "$cps" "$window" "$media" "$uac_status" "$uas_status" "$capture_status" "$sip_status" "$rtp_status" "$metrics_status" "$routing_status" "$kernel_status" "$((SECONDS - analysis_started))" "$native_capture_sink" "$writer_status" "$capture_gzip" "$sip_extract_status" "${raw_capture_limit:-0}" "$capture_file" "$tools" <<'PY'
 import json
 from hashlib import file_digest
 from pathlib import Path
 import sys
 
-calls, caps, window, media, uac, uas, capture, sip, rtp, metrics, routing_status, kernel_status, analysis_s, native, writer = map(int, sys.argv[1:-1])
-pcap = Path("hold.pcap")
-pcap_bytes = pcap.stat().st_size if pcap.is_file() else None
+calls, caps, window, media, uac, uas, capture, sip, rtp, metrics, routing_status, kernel_status, analysis_s, native, writer, compressed, sip_extract, raw_limit = map(int, sys.argv[1:-2])
+pcap = Path(sys.argv[-2])
+stored_bytes = pcap.stat().st_size if pcap.is_file() else None
+rtp_data = json.loads(Path("rtp.json").read_text()) if rtp == 0 else None
+pcap_bytes = (rtp_data or {}).get("pcap_bytes") if compressed else stored_bytes
 capture_sink = {}
 if native:
     sys.path.insert(0, sys.argv[-1])
@@ -305,15 +325,23 @@ if native:
         stats = json.loads(Path("capture-sink.json").read_bytes()) if writer == 0 else None
     except (OSError, ValueError):
         stats = None
-    verified = writer == 0 and valid_lightsail_capture(stats, pcap_bytes)
-    capture_sink["capture_sink"] = {"method": "fifo_writeback", "writer_status": writer,
-                                    "bytes_verified": verified, "stats": stats}
+    verified = (writer == 0 and (not compressed or (sip_extract == 0 and rtp_data is not None))
+                and valid_lightsail_capture(stats, stored_bytes, decoded=rtp_data if compressed else None))
+    capture_sink["capture_sink"] = {"method": "fifo_gzip" if compressed else "fifo_writeback",
+                                    "writer_status": writer, "bytes_verified": verified, "stats": stats}
+    if compressed and stored_bytes is not None:
+        from resource import RLIMIT_FSIZE, getrlimit
+
+        with pcap.open("rb") as file:
+            capture_sink["capture_sink"].update(stored_bytes=stored_bytes,
+                                                stored_limit_bytes=getrlimit(RLIMIT_FSIZE)[0],
+                                                raw_limit_bytes=raw_limit,
+                                                stored_sha256=file_digest(file, "sha256").hexdigest())
     if not verified:
         capture = capture or 1
 with Path("capture.log").open() as log:
     complete = any(line.strip() == "0 packets dropped by kernel" for line in log)
 sip_data = json.loads(Path("sip.json").read_text()) if sip == 0 else None
-rtp_data = json.loads(Path("rtp.json").read_text()) if rtp == 0 else None
 with Path("samples.jsonl").open("rb") as file:
     sampler_hash = file_digest(file, "sha256").hexdigest()
 counts = Path("rc2-counts.json")

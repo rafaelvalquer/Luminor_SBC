@@ -53,7 +53,7 @@ WARMUP_RESERVE_SECONDS = 35
 
 def command(role, job, runtime, hold=None, host=None, forwarding="userspace", caps=2, rc2=None,
             budget=DEFAULT_BUDGET, qualify=False, local_bridge=False, local_sbc_vcpus=2, warmup=False,
-            capture_sink=False, trace_socket=None, trace_socket_sha256=None):
+            capture_sink=False, trace_socket=None, trace_socket_sha256=None, stored_capture_mib=None):
     host = host or ("hostinger" if role == "sbc" else "lightsail")
     if host == "lightsail" and role == "sbc" and runtime is None:
         raise ValueError("a Lightsail requer seu próprio runtime validado")
@@ -65,6 +65,8 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
     if warmup and (role != "generator" or not hold or not qualify or not local_bridge or not runtime
                    or (host, forwarding, local_sbc_vcpus) != ("lightsail", "userspace", 1) or rc2):
         raise ValueError("Aquecimento exige diagnóstico local PCMA Userspace na Lightsail")
+    if capture_sink not in (False, True, "gzip"):
+        raise ValueError("Modo de captura local desconhecido")
     if capture_sink and (role != "generator" or not local_kernel or not hold or not runtime
                          or local_sbc_vcpus != 1 or rc2 or warmup):
         raise ValueError("Capture sink exige diagnóstico local PCMA Kernel na Lightsail")
@@ -83,6 +85,10 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
         raise ValueError("RC.2 local exige host de bancada, runtime pareado e Userspace")
     profile = "rc2-local" if local_rc2 else f"rc2-routed-{role}" if rc2 else None
     plan = hold_plan(hold[0], caps, hold[1], budget, profile=profile) if hold is not None else None
+    if stored_capture_mib is not None and (
+        capture_sink != "gzip" or type(stored_capture_mib) is not int or not 32 <= stored_capture_mib <= plan.file_mib
+    ):
+        raise ValueError("Teto compactado exige gzip e 32 MiB até o teto original do plano")
     if plan and plan.window > 60 and role == "sbc" and (runtime is None or forwarding != "userspace"):
         raise ValueError("Janelas longas exigem SBC Userspace e runtime pareado")
     if rc2 and (not plan or forwarding != "userspace" or (role == "sbc" and runtime is None)):
@@ -173,7 +179,10 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
         entry += " --aquecimento"
         seconds += WARMUP_RESERVE_SECONDS
     if capture_sink:
-        entry += " --captura-sink"
+        entry += " --captura-compacta" if capture_sink == "gzip" else " --captura-sink"
+    if stored_capture_mib is not None:
+        entry += f" {stored_capture_mib}"
+        fsize = f"{stored_capture_mib}M"
     memory_mib = 1024 if local_bridge and host == "hostinger" else 275
     queue_wait = 30 if local_rc2 and host == "lightsail" else 0
     lock_option = f"-w {queue_wait}" if queue_wait else "-n"

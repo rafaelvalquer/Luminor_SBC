@@ -142,3 +142,10 @@ A Hostinger estendeu as coortes de pass-through PCMU a 150 chamadas. SIP, RTP e 
 | --- | --- |
 | 70 e 74 CAPS durante 30 s | PASS exploratório em SIP, RTP, NG e CDR. O degrau de 74 atingiu 74,026 CAPS e 74,033 CPS observados. [Rodadas](evidence/mixed-caps-stress-hostinger.json) · [Taxas](evidence/mixed-caps-cps-hostinger.json) |
 | 76 CAPS durante 30 s | Reprovou no prazo de projeção, com 11.366 de 11.400 marcos. Journal íntegro e gerador com 2.280 chamadas concluídas. [Rodada](evidence/mixed-caps-stress-hostinger.json) |
+
+| Discovery gzip Lightsail Kernel | Resultado |
+| --- | --- |
+| 100/20 por 60 s | Captura integral, SIP, RTP, Kernel e NG passaram. p99 interno 5,489 ms. [Prova](evidence/discovery-gzip-lightsail.json) |
+| 125/25 por 300 s, teto físico 640 MiB | Captura integral e 1.968.750 quadros por perna. p99 interno 6,757 ms. [Prova](evidence/discovery-gzip-lightsail.json) |
+| 125/25 por 60 s, controle negativo no teto de 32 MiB | FAIL_CAPTURE com falha comprovada do gravador. Limite de arquivo, drenagem e teardown passaram. [Controle](evidence/discovery-gzip-lightsail.json) |
+| Mesmo PCAP real no leitor normal e no leitor gzip | Mesmas métricas RTP, SHA-256 e quadros por perna. As regressões também cobrem perda, duplicação, cadência, conteúdo incorreto, rajada e corrupção do gzip. [Prova](evidence/discovery-gzip-lightsail.json) |

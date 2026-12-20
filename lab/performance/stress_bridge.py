@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from math import ceil
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import sys
@@ -105,13 +106,36 @@ def classify_local(report, drained):
     return PASS if rtp["valid"] else INVALID
 
 
+def capture_proof_valid(report, plan, mode, stored_capture_mib):
+    proof = report.get("capture_sink")
+    if (not report["capture_complete"] or not isinstance(proof, dict)
+            or proof.get("writer_status") != 0 or proof.get("bytes_verified") is not True):
+        return False
+    if mode != "gzip":
+        return (proof.get("method") == "fifo_writeback"
+                and valid_lightsail_capture(proof.get("stats"), report.get("pcap_bytes")))
+    decoded, original = report.get("rtp"), report.get("pcap_bytes")
+    stored, stored_sha = proof.get("stored_bytes"), proof.get("stored_sha256")
+    raw_limit = plan.file_mib * 1024**2
+    stored_limit = (stored_capture_mib if stored_capture_mib is not None else plan.file_mib) * 1024**2
+    return (proof.get("method") == "fifo_gzip" and proof.get("raw_limit_bytes") == raw_limit
+            and proof.get("stored_limit_bytes") == stored_limit
+            and isinstance(decoded, dict) and decoded.get("pcap_bytes") == original
+            and type(original) is int and 24 <= original <= raw_limit
+            and type(stored) is int and 24 <= stored <= stored_limit
+            and isinstance(stored_sha, str) and re.fullmatch(r"[0-9a-f]{64}", stored_sha) is not None
+            and valid_lightsail_capture(proof.get("stats"), stored, decoded=decoded))
+
+
 def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=None, local_sbc_vcpus=2,
-            forwarding="userspace", warmup=False, capture_sink=False, trace_socket=None, trace_socket_sha256=None):
+            forwarding="userspace", warmup=False, capture_sink=False, trace_socket=None, trace_socket_sha256=None,
+            stored_capture_mib=None):
     job = job or secrets.token_hex(6)
     ssh, payload = command("generator", job, local_runtime, (calls, window), host, forwarding, caps=caps,
                            budget=budget, qualify=True, local_bridge=local_runtime is not None,
                            local_sbc_vcpus=local_sbc_vcpus, warmup=warmup, capture_sink=capture_sink,
-                           trace_socket=trace_socket, trace_socket_sha256=trace_socket_sha256)
+                           trace_socket=trace_socket, trace_socket_sha256=trace_socket_sha256,
+                           stored_capture_mib=stored_capture_mib)
     plan = hold_plan(calls, caps, window, budget)
     timeout = plan.runtime_s + 45 + (WARMUP_RESERVE_SECONDS if warmup else 0)
     stdout, stderr = path/"qualify-stdout.log", path/"qualify-stderr.log"
@@ -133,11 +157,14 @@ def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=Non
     if "FAIL_RESOURCE_LIMIT" in stderr.read_text(encoding="utf-8", errors="replace"):
         return RESOURCE, job
     report = next((json.loads(line)["hold"] for line in lines if line.startswith('{"hold":')), None)
-    if result or "TEARDOWN OK" not in lines or not report or not report.get("metrics"):
+    if result or "TEARDOWN OK" not in lines or not report:
+        return INVALID, job
+    metrics = report.get("metrics")
+    if not metrics and (not capture_sink or report["capture_complete"]):
         return INVALID, job
     if not capture_sink and not report["capture_complete"]:
         return CAPTURE, job
-    if oom(report["metrics"]):
+    if metrics and oom(metrics):
         return RESOURCE, job
     if local_runtime is not None:
         warmup_proof = None
@@ -163,11 +190,7 @@ def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=Non
                     or not trace_proof["sha256"].get("syscalls.log")):
                 return INVALID, job
         drained = "NG DRAINED" in lines
-        sink_proof = report.get("capture_sink")
-        if capture_sink and (not report["capture_complete"] or not isinstance(sink_proof, dict)
-                             or sink_proof.get("method") != "fifo_writeback" or sink_proof.get("writer_status") != 0
-                             or sink_proof.get("bytes_verified") is not True
-                             or not valid_lightsail_capture(sink_proof.get("stats"), report.get("pcap_bytes"))):
+        if capture_sink and not capture_proof_valid(report, plan, capture_sink, stored_capture_mib):
             status = CAPTURE
         else:
             status = classify_local(report, drained)
@@ -332,8 +355,13 @@ def main():
     parser.add_argument("--diagnostico-local", action="store_true", help="Bridge local sem WireGuard")
     parser.add_argument("--aquecimento", action="store_true",
                         help="uma chamada PCMA validada antes da coorte local Userspace na Lightsail")
-    parser.add_argument("--captura-sink", action="store_true",
+    capture_mode = parser.add_mutually_exclusive_group()
+    capture_mode.add_argument("--captura-sink", action="store_true",
                         help="gravador FIFO integral no diagnóstico local Kernel da Lightsail")
+    capture_mode.add_argument("--captura-compacta", action="store_true",
+                              help="Discovery PCMA com captura integral gzip e validação em fluxo")
+    parser.add_argument("--teto-compactado-mib", type=int,
+                        help="Limite de disco opcional para Discovery gzip")
     parser.add_argument("--trace-socket", metavar="STRACE_REMOTO",
                         help="grave syscalls do novo RTPengine no diagnóstico local PCMA Userspace da Lightsail")
     parser.add_argument("--trace-socket-sha256", metavar="SHA256", help="SHA-256 verificado do strace remoto")
@@ -349,8 +377,11 @@ def main():
     args = parser.parse_args()
     if args.aquecimento and (not args.diagnostico_local or (args.sbc, args.forwarding) != ("lightsail", "userspace")):
         parser.error("--aquecimento exige --diagnostico-local --sbc lightsail --forwarding userspace")
-    if args.captura_sink and (not args.diagnostico_local or (args.sbc, args.forwarding) != ("lightsail", "kernel")):
-        parser.error("--captura-sink exige --diagnostico-local --sbc lightsail --forwarding kernel")
+    capture_sink = "gzip" if args.captura_compacta else args.captura_sink
+    if args.teto_compactado_mib is not None and not args.captura_compacta:
+        parser.error("--teto-compactado-mib exige --captura-compacta")
+    if capture_sink and (not args.diagnostico_local or (args.sbc, args.forwarding) != ("lightsail", "kernel")):
+        parser.error("O gravador opcional exige --diagnostico-local --sbc lightsail --forwarding kernel")
     if (args.trace_socket is None) != (args.trace_socket_sha256 is None):
         parser.error("--trace-socket e --trace-socket-sha256 devem ser usados juntos")
     if args.trace_socket is not None and not args.diagnostico_local:
@@ -375,8 +406,10 @@ def main():
                       "chamadas": args.chamadas, "caps": args.caps, "janela_s": window, "inicio_utc": now()}
             if args.aquecimento:
                 result["aquecimento_solicitado"] = True
-            if args.captura_sink:
-                result["captura_solicitada"] = "fifo_writeback"
+            if capture_sink:
+                result["captura_solicitada"] = "fifo_gzip" if capture_sink == "gzip" else "fifo_writeback"
+            if args.teto_compactado_mib is not None:
+                result["teto_compactado_mib"] = args.teto_compactado_mib
             if args.trace_socket is not None:
                 result["trace_socket_solicitado"] = True
             checkpoint = path/"checkpoint.json"
@@ -385,8 +418,9 @@ def main():
                 status, _ = qualify(path, args.sbc, args.chamadas, args.caps, window, budget,
                                     local_runtime=runtime_index(args.sbc_runtime), job=job,
                                     local_sbc_vcpus=sbc_vcpus, forwarding=args.forwarding, warmup=args.aquecimento,
-                                    capture_sink=args.captura_sink, trace_socket=args.trace_socket,
-                                    trace_socket_sha256=args.trace_socket_sha256)
+                                    capture_sink=capture_sink, trace_socket=args.trace_socket,
+                                    trace_socket_sha256=args.trace_socket_sha256,
+                                    stored_capture_mib=args.teto_compactado_mib)
             except ResourceLimit as error:
                 status = RESOURCE
                 result["motivo"] = str(error)

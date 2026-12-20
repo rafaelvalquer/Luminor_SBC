@@ -1,3 +1,4 @@
+import gzip
 import struct
 import tempfile
 from pathlib import Path
@@ -6,7 +7,7 @@ import unittest
 from hold_rtp import LEGS, Stream, inspect, tone_frames
 
 
-def write_capture(path, *, crowded=False, dropped=False):
+def write_capture(path, *, crowded=False, dropped=False, duplicate=False, corrupt=False, cadence=False):
     header = struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 101)
     with path.open("wb") as out:
         out.write(header)
@@ -20,10 +21,17 @@ def write_capture(path, *, crowded=False, dropped=False):
                 ip = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 200, 0, 0, 64, 17, 0, source, destination)
                 datagram = ip + udp + struct.pack("!BBHII", 128, 8, seq, rtp_time, 1000 + leg)
                 datagram += tone_frames(hz)[i % 5]
+                if leg == 0 and i == 23:
+                    if corrupt:
+                        datagram = datagram[:-1] + bytes([datagram[-1] ^ 1])
+                    if cadence:
+                        datagram = datagram[:32] + struct.pack("!I", rtp_time + 1) + datagram[36:]
                 delta_us = 1000 * i if crowded else 20000 * i
-                out.write(struct.pack("<IIII", 10 + delta_us // 1_000_000, delta_us % 1_000_000,
-                                      len(datagram), len(datagram)))
-                out.write(datagram)
+                record = struct.pack("<IIII", 10 + delta_us // 1_000_000, delta_us % 1_000_000,
+                                     len(datagram), len(datagram)) + datagram
+                out.write(record)
+                if duplicate and leg == 0 and i == 23:
+                    out.write(record)
 
 
 class HoldRtpTest(unittest.TestCase):
@@ -35,6 +43,35 @@ class HoldRtpTest(unittest.TestCase):
             self.assertTrue(result["valid"])
             self.assertEqual(result["legs"]["uac_sbc"]["max_arrival_gap_ms"], 20)
             self.assertEqual(result["legs"]["uac_sbc"]["max_jitter_ms"], 0)
+
+    def test_gzip_preserves_all_rtp_detector_results(self):
+        cases = (None, "dropped", "duplicate", "corrupt", "cadence", "crowded")
+        for case in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                capture = Path(directory) / "media.pcap"
+                archive = capture.with_suffix(".pcap.gz")
+                write_capture(capture, **({case: True} if case else {}))
+                raw = capture.read_bytes()
+                archive.write_bytes(gzip.compress(raw))
+                window = (10_000_000_000, 12_000_000_000)
+                baseline = inspect(capture, 1, 2, window)
+                compressed = inspect(archive, 1, 2, window)
+                self.assertEqual(compressed.pop("pcap_bytes"), len(raw))
+                self.assertEqual(compressed, baseline)
+                self.assertEqual(compressed["valid"], case is None)
+                with self.assertRaisesRegex(ValueError, "limite de bytes"):
+                    inspect(archive, 1, 2, window, max_pcap_bytes=len(raw) - 1)
+
+    def test_gzip_requires_integral_trailer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "media.pcap"
+            archive = capture.with_suffix(".pcap.gz")
+            write_capture(capture)
+            payload = gzip.compress(capture.read_bytes())
+            for corrupt in (payload[:-1], payload[:-8] + b"\x00" * 8):
+                archive.write_bytes(corrupt)
+                with self.assertRaises((EOFError, gzip.BadGzipFile)):
+                    inspect(archive, 1, 2)
 
     def test_distinguishes_packets_across_multiple_sequence_cycles(self):
         expected = 131_100

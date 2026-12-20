@@ -29,15 +29,31 @@ if [[ $# == 5 && $5 == --aquecimento ]]; then
     set -- "${@:1:4}"
 fi
 capture_sink=
-unset LUMINOR_PERF_LIGHTSAIL_KERNEL_CAPTURE_SINK
-if [[ $# == 5 && $5 == --captura-sink ]]; then
+stored_capture_mib=
+raw_capture_limit=
+unset LUMINOR_PERF_LIGHTSAIL_KERNEL_CAPTURE_SINK LUMINOR_PERF_CAPTURE_GZIP LUMINOR_PERF_CAPTURE_RAW_BYTES
+if [[ ( $# == 5 && $5 == --captura-sink ) || ( ( $# == 5 || $# == 6 ) && $5 == --captura-compacta ) ]]; then
     [[ $host,$scope,$sbc_vcpus == lightsail,local-kernel,1 && ! $local_rc2 && ! $warmup &&
        -f lab/performance/capture_sink.py ]]
-    capture_sink=yes
+    capture_sink=$5
+    stored_capture_mib=${6:-}
     set -- "${@:1:4}"
 fi
 limits=$(python3 -B lab/performance/hold_plan.py node "$calls" "$caps" "$window" "$@")
 read -r lifetime idle_min disk_min media_s ram_min sbc_port_max watch <<< "$limits"
+if [[ $capture_sink == --captura-compacta ]]; then
+    # O plano normal inclui somente o PCAP PCMA e a reserva nesta topologia.
+    raw_capture_mib=$((disk_min / 1024 - $2))
+    raw_capture_limit=$((raw_capture_mib * 1024 * 1024))
+    if [[ $stored_capture_mib ]]; then
+        [[ $stored_capture_mib =~ ^[1-9][0-9]{1,6}$ ]] &&
+            ((stored_capture_mib >= 32 && stored_capture_mib <= raw_capture_mib))
+        actual_limit=$(python3 -B -c 'import resource as r; print(r.getrlimit(r.RLIMIT_FSIZE)[0])')
+        [[ $actual_limit == "$((stored_capture_mib * 1024 * 1024))" ]]
+        sip_capture_mib=$(PYTHONPATH=lab/performance python3 -B -c 'from hold_plan import GZIP_SIP_CAPTURE_MIB; print(GZIP_SIP_CAPTURE_MIB)')
+        disk_min=$(((stored_capture_mib + sip_capture_mib + $2) * 1024))
+    fi
+fi
 if [[ $warmup ]]; then
     disk_min=$((disk_min + 8192))
     lifetime=$((lifetime + 35))
@@ -96,8 +112,8 @@ unshare --net /bin/bash -c '
     ip link set lo up
     ip addr add 192.168.56.10/32 dev lo
     ip addr add 192.168.56.30/32 dev lo
-    root=$1 scope=$2 port_max=$3 sbc_vcpus=$4 media_s=$5 local_rc2=$6 sbc_lifetime=$7 host=$8 warmup=$9 capture_sink=${10}
-    shift 10
+    root=$1 scope=$2 port_max=$3 sbc_vcpus=$4 media_s=$5 local_rc2=$6 sbc_lifetime=$7 host=$8 warmup=$9 capture_sink=${10} raw_capture_limit=${11}
+    shift 11
     if [[ $scope == direct ]]; then
         exec /bin/bash "$root/routed_hold.sh" "$1" "$2" "$3" lo "${@:4}"
     fi
@@ -174,6 +190,9 @@ print(json.dumps(dict(chamadas=1, sessoes_ng_finais=0, sha256=digests, routing=r
     if [[ ( $local_rc2 && $host == lightsail ) || $forwarding == kernel ]]; then
         if [[ $forwarding == kernel ]]; then export LUMINOR_PERF_LOCAL_KERNEL_PORT_MAX=$port_max; fi
         if [[ $capture_sink ]]; then export LUMINOR_PERF_LIGHTSAIL_KERNEL_CAPTURE_SINK=1; fi
+        if [[ $capture_sink == --captura-compacta ]]; then
+            export LUMINOR_PERF_CAPTURE_GZIP=1 LUMINOR_PERF_CAPTURE_RAW_BYTES="$raw_capture_limit"
+        fi
         LUMINOR_PERF_DEFER_LOCAL_VALIDATION=1 "${hold_command[@]}" &
         hold_pid=$!
         while [[ ! -f capture.ready ]] && kill -0 "$hold_pid" 2>/dev/null; do sleep .1; done
@@ -222,7 +241,7 @@ print(json.dumps(dict(chamadas=1, sessoes_ng_finais=0, sha256=digests, routing=r
         printf "SOCKET TRACE PROOF %s\\n" "$(cat socket-trace/proof.json)"
     fi
     printf "%s\n" "NG DRAINED"
-' qualify "$root" "$scope" "$sbc_port_max" "$sbc_vcpus" "$media_s" "$local_rc2" "$lifetime" "$host" "$warmup" "$capture_sink" "$calls" "$caps" "$window" "$@" || rc=$?
+' qualify "$root" "$scope" "$sbc_port_max" "$sbc_vcpus" "$media_s" "$local_rc2" "$lifetime" "$host" "$warmup" "$capture_sink" "$raw_capture_limit" "$calls" "$caps" "$window" "$@" || rc=$?
 snapshot > host.after
 cmp host.before host.after
 if [[ $host == lightsail && ( $local_rc2 || $scope == local-kernel ) ]]; then

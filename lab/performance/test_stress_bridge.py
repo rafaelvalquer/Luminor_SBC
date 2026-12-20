@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from hold_plan import RYZEN_PCMA_PROFILE, ResourceLimit, SafetyBudget, hold_plan
-from stress_bridge import CAPTURE, GEN, INVALID, NETWORK, PASS, RESOURCE, SBC, classify, classify_local, next_load, qualify
+from stress_bridge import CAPTURE, GEN, INVALID, NETWORK, PASS, RESOURCE, SBC, capture_proof_valid, classify, classify_local, next_load, qualify
 
 
 def leg():
@@ -103,6 +103,42 @@ class StressBridgeTest(unittest.TestCase):
                 diagnostic = json.loads((folder / "diagnostico.json").read_bytes())
                 self.assertEqual(diagnostic["relatorio"]["capture_sink"], evidence)
                 self.assertEqual(diagnostic["status"], expected)
+
+    def test_gzip_proof_matches_both_planned_limits_and_original_capture(self):
+        mib = 1024**2
+        plan = hold_plan(125, 25, 300)
+        decoded = {"pcap_bytes": 120*mib, "pcap_sha256": "a"*64}
+        raw_limit = plan.file_mib*mib
+        proof = {"method": "fifo_gzip", "writer_status": 0, "bytes_verified": True, "stored_bytes": 12*mib,
+                 "stored_sha256": "b"*64, "stored_limit_bytes": 640*mib, "raw_limit_bytes": raw_limit,
+                 "stats": {"pcap_sha256": "a"*64, "bytes": 12*mib, "bytes_recebidos": 120*mib,
+                           "bytes_por_lote": 8*mib, "limite_lotes_pendentes": 8, "pico_fila_lotes": 8}}
+        result = {"capture_complete": True, "pcap_bytes": 120*mib, "rtp": decoded, "capture_sink": proof}
+        self.assertTrue(capture_proof_valid(result, plan, "gzip", 640))
+        self.assertFalse(capture_proof_valid(result, plan, "gzip", None))
+        for key, invalid in (("raw_limit_bytes", raw_limit + 1), ("stored_limit_bytes", 639*mib),
+                             ("stored_sha256", ("b"*64,)), ("writer_status", 1)):
+            self.assertFalse(capture_proof_valid({**result, "capture_sink": {**proof, key: invalid}},
+                                                 plan, "gzip", 640))
+        broken = {**result, "capture_complete": False, "metrics": None, "rtp": None}
+        for teardown, expected in ((True, CAPTURE), (False, INVALID)):
+            with tempfile.TemporaryDirectory() as private:
+                def fake_process(*args, **options):
+                    lines = [json.dumps({"hold": broken}), "NG DRAINED"]
+                    if teardown:
+                        lines.append("TEARDOWN OK")
+                    options["stdout"].write(("\n".join(lines) + "\n").encode("ascii"))
+                    launcher = MagicMock()
+                    process = launcher.__enter__.return_value
+                    process.wait.return_value = process.poll.return_value = 0
+                    return launcher
+
+                with (patch("stress_bridge.command", return_value=(["ssh"], "payload")),
+                      patch("stress_bridge.subprocess.Popen", side_effect=fake_process)):
+                    status, _ = qualify(Path(private), "lightsail", 125, 25, 300, SafetyBudget(),
+                                        local_runtime=b"index", local_sbc_vcpus=1, forwarding="kernel",
+                                        capture_sink="gzip", stored_capture_mib=640)
+                self.assertEqual(status, expected)
 
     def test_socket_trace_needs_trace_proof_without_changing_timed_report(self):
         measured = {"metrics": report()["hold"]["metrics"], "capture_complete": True,

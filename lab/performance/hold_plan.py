@@ -10,6 +10,7 @@ CAPS = (2, 4, 5, 8)  # Taxas do piloto fixo; o executor de patamares recebe inte
 WINDOWS = (30, 60, 300, 420, 600, 1800, 3600)
 MAX_MEDIA_SECONDS = 4320
 MIB = 1024 * 1024
+GZIP_SIP_CAPTURE_MIB = 32
 SIPP_SELECT_FDS = 1024
 SIPP_FD_HEADROOM = 32
 RYZEN_PCMA_PROFILE = "ryzen-pcma-sipp373"

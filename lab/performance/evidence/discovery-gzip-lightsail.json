@@ -1,0 +1,349 @@
+{
+  "schema": 1,
+  "escopo": "Bridge PCMA Kernel local Lightsail com uma vCPU para SBC e outra para geração/captura",
+  "offline": {
+    "job_original": "707b9a8ea933",
+    "escopo": "Reanálise offline local Windows do mesmo PCAP produzido na Lightsail",
+    "bytes_pcap": 345949642,
+    "bytes_gzip": 32586495,
+    "pcap_sha256": "192eda233d103f1c67e037d382645cde83a196df728cb0b959481cda02c35655",
+    "gzip_sha256": "4f0b157c5a14df590f27e12db9ef47f3ee25acf50627ef690992cecc027b51eb",
+    "metricas_rtp_identicas": true,
+    "frames_por_perna": {
+      "uac_sbc": 375000,
+      "uas_sbc": 375000,
+      "sbc_uac": 375000,
+      "sbc_uas": 375000
+    },
+    "segundos_pcap": 5.273,
+    "segundos_gzip": 6.84
+  },
+  "rodadas": [
+    {
+      "job": "47cab3b7dfd4",
+      "chamadas": 100,
+      "caps_configurados": 20,
+      "janela_s": 60,
+      "status": "FAIL_P99_INTERNO",
+      "rtp_integral": true,
+      "teardown": true,
+      "descartes_captura_kernel": 0,
+      "sessoes_ng_finais": 0,
+      "roteamento": {
+        "calls": 100,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.375,
+            "p95": 0.489,
+            "p99": 0.545
+          },
+          "offer_to_ng_response": {
+            "p50": 0.331,
+            "p95": 0.4,
+            "p99": 0.441
+          },
+          "ng_response_to_egress": {
+            "p50": 0.072,
+            "p95": 0.099,
+            "p99": 0.145
+          },
+          "ingress_to_egress": {
+            "p50": 0.782,
+            "p95": 0.974,
+            "p99": 5.489
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "sip": {
+        "window_start_ns": 1797754604497847000,
+        "window_end_ns": 1797754664497847000,
+        "plateau_start_ns": 1797754597971267000,
+        "plateau_end_ns": 1797754671024427000,
+        "min_established": 100,
+        "max_established": 100,
+        "attempts": 100,
+        "completed": 100,
+        "failed": 0,
+        "retransmissions": 0,
+        "invite_200_ms": {
+          "p50": 1.249,
+          "p95": 1.597,
+          "p99": 6.354
+        },
+        "caps_observed": 19.98978703607793,
+        "cps_established_observed": 20.009410486386326,
+        "uas": {
+          "window_start_ns": 1797754604497927000,
+          "window_end_ns": 1797754664497927000,
+          "plateau_start_ns": 1797754597971267000,
+          "plateau_end_ns": 1797754671024587000,
+          "min_established": 100,
+          "max_established": 100,
+          "attempts": 100,
+          "completed": 100,
+          "failed": 0,
+          "retransmissions": 0,
+          "invite_200_ms": {
+            "p50": 0.179,
+            "p95": 0.281,
+            "p99": 0.946
+          },
+          "caps_observed": 20.00837926671109,
+          "cps_established_observed": 20.00871086301208
+        }
+      },
+      "portas_kernel": 200,
+      "quadros_por_perna": {
+        "uac_sbc": 375000,
+        "uas_sbc": 375000,
+        "sbc_uac": 375000,
+        "sbc_uas": 375000
+      },
+      "analise_rtp_segundos": 10,
+      "cpu_por_vcpu": {
+        "cpu0": {
+          "execucao_pct": 4.80377788633773,
+          "steal_pct": 0.211691906855561,
+          "iowait_pct": 0.09770395701025891,
+          "delta_ticks": {
+            "user": 28,
+            "nice": 0,
+            "system": 55,
+            "idle": 5827,
+            "iowait": 6,
+            "irq": 0,
+            "softirq": 212,
+            "steal": 13
+          }
+        },
+        "cpu1": {
+          "execucao_pct": 16.12169959783179,
+          "steal_pct": 0.7693652736492393,
+          "iowait_pct": 0.0699422976044763,
+          "delta_ticks": {
+            "user": 428,
+            "nice": 0,
+            "system": 290,
+            "idle": 4749,
+            "iowait": 4,
+            "irq": 0,
+            "softirq": 204,
+            "steal": 44
+          }
+        }
+      },
+      "eventos_memoria": {
+        "low": 0,
+        "high": 0,
+        "max": 45,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0
+      },
+      "prova_gravador": {
+        "method": "fifo_gzip",
+        "writer_status": 0,
+        "bytes_verified": true,
+        "stats": {
+          "bytes": 32517896,
+          "bytes_recebidos": 345949468,
+          "bytes_por_lote": 8388608,
+          "sincronizacoes": 4,
+          "maior_sincronizacao_ms": 9.188689,
+          "limite_lotes_pendentes": 8,
+          "pico_fila_lotes": 4,
+          "maior_espera_fila_ms": 0.0,
+          "pcap_sha256": "d32416ca32ddab8fe2584a2b8a9ccb88e7fceb853427fff26303285d9ea67bc0"
+        },
+        "stored_bytes": 32517896,
+        "stored_sha256": "c1cc9c462eb5e4ad747411c7523c5acc268fa4ceb79077d33f416d67e62fa52f"
+      },
+      "retencao": {
+        "arquivo_retido": "47cab3b7dfd4-hold.pcap.gz",
+        "sha256_suite_remota": "07e8711502523211c32898f2fb91f8e6b5255876c7198417d16dfd4e2f733f6e",
+        "bytes_pcap": 345949468,
+        "sha256_pcap": "d32416ca32ddab8fe2584a2b8a9ccb88e7fceb853427fff26303285d9ea67bc0",
+        "bytes_gzip": 32517896,
+        "sha256_gzip": "c1cc9c462eb5e4ad747411c7523c5acc268fa4ceb79077d33f416d67e62fa52f"
+      },
+      "sha256_relatorio_privado": "897c121a94a946559502f3e287a00ff2973391b7a61f365d241ae05dad2880db",
+      "sha256_indice_runtime": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a"
+    },
+    {
+      "job": "fded03c969c9",
+      "chamadas": 125,
+      "caps_configurados": 25,
+      "janela_s": 300,
+      "status": "FAIL_P99_INTERNO",
+      "rtp_integral": true,
+      "teardown": true,
+      "descartes_captura_kernel": 0,
+      "sessoes_ng_finais": 0,
+      "roteamento": {
+        "calls": 125,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.377,
+            "p95": 0.459,
+            "p99": 1.03
+          },
+          "offer_to_ng_response": {
+            "p50": 0.307,
+            "p95": 0.43,
+            "p99": 0.886
+          },
+          "ng_response_to_egress": {
+            "p50": 0.072,
+            "p95": 0.108,
+            "p99": 0.12
+          },
+          "ingress_to_egress": {
+            "p50": 0.768,
+            "p95": 0.946,
+            "p99": 6.757
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "sip": {
+        "window_start_ns": 1797754837491498500,
+        "window_end_ns": 1797755137491498500,
+        "plateau_start_ns": 1797754830966288000,
+        "plateau_end_ns": 1797755144016709000,
+        "min_established": 125,
+        "max_established": 125,
+        "attempts": 125,
+        "completed": 125,
+        "failed": 0,
+        "retransmissions": 0,
+        "invite_200_ms": {
+          "p50": 1.244,
+          "p95": 1.489,
+          "p99": 7.685
+        },
+        "caps_observed": 25.000735908758603,
+        "cps_established_observed": 25.0331083045318,
+        "uas": {
+          "window_start_ns": 1797754837491610000,
+          "window_end_ns": 1797755137491610000,
+          "plateau_start_ns": 1797754830966288000,
+          "plateau_end_ns": 1797755144016932000,
+          "min_established": 125,
+          "max_established": 125,
+          "attempts": 125,
+          "completed": 125,
+          "failed": 0,
+          "retransmissions": 0,
+          "invite_200_ms": {
+            "p50": 0.179,
+            "p95": 0.293,
+            "p99": 0.369
+          },
+          "caps_observed": 25.030662561638007,
+          "cps_established_observed": 25.031663035056845
+        }
+      },
+      "portas_kernel": 250,
+      "quadros_por_perna": {
+        "uac_sbc": 1968750,
+        "uas_sbc": 1968750,
+        "sbc_uac": 1968750,
+        "sbc_uas": 1968750
+      },
+      "analise_rtp_segundos": 55,
+      "cpu_por_vcpu": {
+        "cpu0": {
+          "execucao_pct": 4.1510662542731565,
+          "steal_pct": 0.28650496500081396,
+          "iowait_pct": 0.11069510011395084,
+          "delta_ticks": {
+            "user": 140,
+            "nice": 0,
+            "system": 305,
+            "idle": 29318,
+            "iowait": 34,
+            "irq": 0,
+            "softirq": 830,
+            "steal": 88
+          }
+        },
+        "cpu1": {
+          "execucao_pct": 14.60648927809588,
+          "steal_pct": 1.2087870962913065,
+          "iowait_pct": 0.04490849893342315,
+          "delta_ticks": {
+            "user": 2132,
+            "nice": 0,
+            "system": 1170,
+            "idle": 22483,
+            "iowait": 12,
+            "irq": 0,
+            "softirq": 601,
+            "steal": 323
+          }
+        }
+      },
+      "eventos_memoria": {
+        "low": 0,
+        "high": 0,
+        "max": 187,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0
+      },
+      "prova_gravador": {
+        "method": "fifo_gzip",
+        "writer_status": 0,
+        "bytes_verified": true,
+        "stats": {
+          "bytes": 168908652,
+          "bytes_recebidos": 1812440229,
+          "bytes_por_lote": 8388608,
+          "sincronizacoes": 21,
+          "maior_sincronizacao_ms": 11.458681,
+          "limite_lotes_pendentes": 8,
+          "pico_fila_lotes": 8,
+          "maior_espera_fila_ms": 0.01273,
+          "pcap_sha256": "ec702f7c1e04fb005fa11babe46768628e35ae96840263395350e9de8bd8adc4"
+        },
+        "stored_bytes": 168908652,
+        "stored_limit_bytes": 671088640,
+        "raw_limit_bytes": 1990197248,
+        "stored_sha256": "fa453dde6bfdd30d6f192153fbcd1db086873399df14ebe164b2daff9c274d47"
+      },
+      "retencao": {
+        "arquivo_retido": "fded03c969c9-hold.pcap.gz",
+        "sha256_suite_remota": "9ba07f86f827b41379c4c1351435894c610bca2f367e04028bcc4ee1505b7647",
+        "bytes_pcap": 1812440229,
+        "sha256_pcap": "ec702f7c1e04fb005fa11babe46768628e35ae96840263395350e9de8bd8adc4",
+        "bytes_gzip": 168908652,
+        "sha256_gzip": "fa453dde6bfdd30d6f192153fbcd1db086873399df14ebe164b2daff9c274d47"
+      },
+      "sha256_relatorio_privado": "ba7f3acb44c0caa1c972b99a36c1f704823fe9b6d1bcc96bbadf4d905fcbfa6c",
+      "sha256_indice_runtime": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a"
+    }
+  ],
+  "controle_negativo": {
+    "job": "365568c3bb73",
+    "status": "FAIL_CAPTURE",
+    "chamadas": 125,
+    "caps": 25,
+    "janela_s": 60,
+    "teardown_confirmado": true,
+    "sessoes_ng_finais": 0,
+    "prova_arquivo_parcial": {
+      "method": "fifo_gzip",
+      "writer_status": 1,
+      "bytes_verified": false,
+      "stats": null,
+      "stored_bytes": 33554432,
+      "stored_limit_bytes": 33554432,
+      "raw_limit_bytes": 500170752,
+      "stored_sha256": "1573d5e00ff5cb34aecbb2de206e99cebb319e6dedfd9e52caf147b72f364499"
+    },
+    "sha256_relatorio_privado": "3b20177f7a84b9c69bde1c0c46850e38f802f3a56b036005f1bcd9d051a4e811"
+  }
+}

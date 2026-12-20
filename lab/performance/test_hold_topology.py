@@ -117,6 +117,19 @@ class HoldTopologyTest(unittest.TestCase):
         sink, enabled_bundle = command(*args, capture_sink=True, **controls)
         self.assertNotIn("--captura-sink", base[-1])
         self.assertIn("--captura-sink", sink[-1])
+        gzip_command, gzip_bundle = command(*args, capture_sink="gzip", **controls)
+        self.assertIn("--captura-compacta", gzip_command[-1])
+        self.assertEqual(gzip_bundle, enabled_bundle)
+        limited, _ = command(*args, capture_sink="gzip", stored_capture_mib=32, **controls)
+        self.assertIn("--captura-compacta 32", limited[-1])
+        self.assertIn("LimitFSIZE=32M", limited[-1])
+        for options in (dict(capture_sink=True, stored_capture_mib=32),
+                        dict(capture_sink="gzip", stored_capture_mib=31),
+                        dict(capture_sink="gzip", stored_capture_mib=8192)):
+            with self.assertRaises(ValueError):
+                command(*args, **controls, **options)
+        with self.assertRaises(ValueError):
+            command(*args[:4], "hostinger", "userspace", capture_sink="gzip", **controls)
         plan = hold_plan(150, 30, 60)
         for argv in (base, sink):
             self.assertIn("MemoryMax=275M", argv[-1])
