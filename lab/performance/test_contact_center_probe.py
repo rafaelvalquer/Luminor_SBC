@@ -10,6 +10,18 @@ from unittest.mock import Mock, patch
 import contact_center_probe as probe
 
 
+class Clock:
+    def __init__(self, oversleep_ns=0):
+        self.now = 100_000_000_000
+        self.oversleep_ns = oversleep_ns
+
+    def monotonic_ns(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += round(seconds * 1_000_000_000) + self.oversleep_ns
+
+
 class ContactCenterTest(unittest.TestCase):
     def test_compiled_profile_has_four_independent_ingress_and_only_one_failover_group(self):
         profile = probe.profile()
@@ -66,6 +78,54 @@ class ContactCenterTest(unittest.TestCase):
             summary = probe.drive(2)
         self.assertEqual([summary[name] for name in ("tentativas", "estabelecidas", "rejeitadas", "canceladas")],
                          [8, 4, 2, 2])
+
+
+    def test_paced_bursts_use_absolute_deadlines_and_separate_observed_rates(self):
+        clock = Clock()
+        starts = []
+
+        def batch():
+            index = len(starts)
+            starts.append(clock.now)
+            clock.now += 200_000_000 + 10_000_000 * (index % 3)
+            return {key: {"ingresso_sha256": f"{key}-{index}"} for key in probe.LANES}
+
+        with (patch.object(probe, "check_namespace"), patch.object(probe, "wait_sessions"),
+              patch.object(probe, "batch", side_effect=batch), patch.object(probe, "time", clock)):
+            result = probe.drive(20, period_ms=500)
+        self.assertEqual(starts, [100_000_000_000 + index * 500_000_000 for index in range(20)])
+        self.assertEqual(result["duracao_s"], 10)
+        self.assertEqual(result["tentativas"], 80)
+        self.assertEqual(result["estabelecidas"], 40)
+        self.assertEqual(result["cadencia"]["tipo"], "rajadas_periodicas")
+        self.assertEqual(result["cadencia"]["tentativas_por_s"], 8)
+        self.assertEqual(result["cadencia"]["estabelecimentos_por_s"], 4)
+        self.assertEqual([row["duracao_ms"] for row in result["cadencia"]["rajadas"][:3]], [200, 210, 220])
+
+    def test_paced_series_stops_before_admitting_a_late_burst(self):
+        clock = Clock(oversleep_ns=30_000_000)
+        with patch.object(probe, "time", clock), patch.object(probe, "batch") as batch:
+            with self.assertRaisesRegex(ValueError, "Rajada 2 perdeu"):
+                probe.paced_batches(20, 500)
+        batch.assert_called_once()
+
+    def test_paced_series_stops_after_batch_overruns_its_window(self):
+        clock = Clock()
+
+        def slow_batch():
+            clock.sleep(.501)
+
+        with patch.object(probe, "time", clock), patch.object(probe, "batch", side_effect=slow_batch) as batch:
+            with self.assertRaisesRegex(ValueError, "Rajada 1 terminou"):
+                probe.paced_batches(20, 500)
+        batch.assert_called_once()
+
+    def test_rejects_short_or_unbounded_paced_window_before_namespace_setup(self):
+        for rounds, period in ((19, 500), (13, 5000), (30, 400)):
+            with (patch.object(probe, "check_namespace") as namespace,
+                  self.assertRaises(ValueError)):
+                probe.drive(rounds, period_ms=period)
+            namespace.assert_not_called()
 
 
 if __name__ == "__main__":

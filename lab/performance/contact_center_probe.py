@@ -184,30 +184,90 @@ def batch():
         }
 
 
-def drive(rounds):
+def paced_parameters(rounds, period_ms):
+    if not 500 <= period_ms <= 5000:
+        raise ValueError("O período entre rajadas deve estar entre 500 e 5000 ms")
+    if not 10_000 <= rounds * period_ms <= 60_000:
+        raise ValueError("A janela com cadência deve durar entre 10 e 60 s")
+
+
+def paced_batches(rounds, period_ms):
+    period = period_ms * 1_000_000
+    tolerance = min(25_000_000, period // 20)
+    origin = time.monotonic_ns()
+    records, timing = [], []
+    for index in range(rounds):
+        deadline = origin + index * period
+        remaining = deadline - time.monotonic_ns()
+        if remaining > 0:
+            time.sleep(remaining / 1_000_000_000)
+        started = time.monotonic_ns()
+        late = started - deadline
+        if not 0 <= late <= tolerance:
+            raise ValueError(f"Rajada {index + 1} perdeu a janela de partida ({late / 1_000_000:.3f} ms)")
+        records.append(batch())
+        finished = time.monotonic_ns()
+        if finished >= deadline + period:
+            raise ValueError(f"Rajada {index + 1} terminou após a próxima janela")
+        timing.append({"atraso_inicio_ms": late / 1_000_000, "duracao_ms": (finished - started) / 1_000_000})
+    deadline = origin + rounds * period
+    remaining = deadline - time.monotonic_ns()
+    if remaining > 0:
+        time.sleep(remaining / 1_000_000_000)
+    end = time.monotonic_ns()
+    if not 0 <= end - deadline <= tolerance:
+        raise ValueError("A duração observada da janela divergiu da cadência planejada")
+    elapsed = (end - origin) / 1_000_000_000
+    return records, elapsed, {"tipo": "rajadas_periodicas", "tentativas_por_rajada": len(LANES),
+                              "periodo_ms": period_ms, "janela_planejada_s": rounds * period_ms / 1000,
+                              "tolerancia_partida_ms": tolerance / 1_000_000, "rajadas": timing}
+
+
+def drive(rounds, period_ms=None):
+    if period_ms is not None:
+        paced_parameters(rounds, period_ms)
     check_namespace()
     wait_sessions(set())
-    start = time.monotonic()
-    records = [batch() for _ in range(rounds)]
-    elapsed = time.monotonic() - start
+    if period_ms is None:
+        start = time.monotonic()
+        records = [batch() for _ in range(rounds)]
+        elapsed = time.monotonic() - start
+    else:
+        records, elapsed, timing = paced_batches(rounds, period_ms)
     ingress = [row["ingresso_sha256"] for record in records for row in record.values()]
     if len(set(ingress)) != 4 * rounds:
         raise ValueError("Call-ID de ingresso reaproveitado na série")
-    return {"rodadas": records, "tentativas": len(ingress), "estabelecidas": 2 * rounds,
-            "rejeitadas": rounds, "canceladas": rounds,
-            "duracao_s": elapsed, "sessoes_ng_finais": 0}
+    result = {"rodadas": records, "tentativas": len(ingress), "estabelecidas": 2 * rounds,
+              "rejeitadas": rounds, "canceladas": rounds,
+              "duracao_s": elapsed, "sessoes_ng_finais": 0}
+    if period_ms is not None:
+        result["cadencia"] = {**timing, "tentativas_por_s": result["tentativas"] / elapsed,
+                              "estabelecimentos_por_s": result["estabelecidas"] / elapsed}
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--perfil", type=Path)
-    parser.add_argument("--rodadas", type=int, choices=range(1, 17), default=1)
+    parser.add_argument("--rodadas", type=int, default=1, metavar="1-32")
+    parser.add_argument("--periodo-ms", type=int,
+                        help="intervalo entre rajadas de quatro tentativas, para uma janela de 10 a 60 s")
     args = parser.parse_args()
+    max_rounds = 16 if args.periodo_ms is None else 32
+    if not 1 <= args.rodadas <= max_rounds:
+        parser.error(f"--rodadas exige de 1 a {max_rounds} nesse modo")
+    if args.periodo_ms is not None:
+        if args.perfil:
+            parser.error("--periodo-ms exige execução do gerador")
+        try:
+            paced_parameters(args.rodadas, args.periodo_ms)
+        except ValueError as error:
+            parser.error(str(error))
     if args.perfil:
         with args.perfil.open("x", encoding="utf8") as output:
             print(json.dumps(profile(), indent=2), file=output)
     else:
-        print(json.dumps(drive(args.rodadas), indent=2))
+        print(json.dumps(drive(args.rodadas, args.periodo_ms), indent=2))
 
 
 if __name__ == "__main__":
