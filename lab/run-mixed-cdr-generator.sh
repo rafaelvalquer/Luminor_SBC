@@ -103,7 +103,10 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 124' TERM INT
-tcpdump -B 16384 -ni "$link" -w mixed.pcap 'udp or icmp' >capture.log 2>&1 &
+capture_options=()
+# O perfil longo verifica os BYEs finais no PCAP, mesmo quando o bloco do kernel ainda não está cheio.
+if ((media_seconds)); then capture_options=(--immediate-mode -U); fi
+tcpdump "${capture_options[@]}" -B 16384 -ni "$link" -w mixed.pcap 'udp or icmp' >capture.log 2>&1 &
 capture=$!
 for ((i=0; i<30; i++)); do
     if grep -q 'listening on' capture.log; then break; fi
