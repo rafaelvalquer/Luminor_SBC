@@ -1,6 +1,6 @@
 # Capacidade por máquina
 
-Ryzen Bridge PCMA e Hostinger RC.2 Optimized sustentaram 40 chamadas em três janelas locais de 30 min. As margens validadas foram 32 e 28 chamadas, respectivamente. Na Lightsail, as janelas de 30 min ultrapassaram o p99 interno de 5 ms. Os números de carga máxima curta nas tabelas abaixo descrevem os perfis medidos e distinguem continuidade de mídia, latência, sustentação e limites da bancada. [Janelas e margens](evidence/local-sustained-compare.svg) · [Limites operacionais](OPERATIONAL_LIMITS.md)
+Ryzen Bridge PCMA e Hostinger RC.2 Optimized sustentaram 40 chamadas em três janelas locais de 30 min. As margens validadas foram 32 e 28 chamadas, respectivamente. Na Lightsail, apenas a primeira janela Kernel de 30 min a 36/8 cumpriu o p99 interno até esta etapa. A repetição a 36/8 ultrapassou 5 ms na reanálise e ficou inválida por OOM pós-captura. Os números de carga máxima curta nas tabelas abaixo descrevem os perfis medidos e distinguem continuidade de mídia, latência, sustentação e limites da bancada. [Janelas e margens](evidence/local-sustained-compare.svg) · [Limites operacionais](OPERATIONAL_LIMITS.md)
 
 | Modo | Ryzen 5950X | Hostinger 4 vCPUs | Lightsail 2 vCPUs |
 | --- | --- | --- | --- |
@@ -82,3 +82,5 @@ Na Lightsail Kernel, a primeira janela a 36/8 por 30 min passou com p99 de 1,291
 Na Hostinger, 74 CAPS no mix individual e 60 CAPS no Perfil F completo preservaram SIP, RTP e CDR nas janelas curtas, com p99 interno de 6,137 e 25,116 ms. No Perfil F, 34 CAPS também ultrapassaram a meta com 7,187 ms, e 10 CAPS por 30 s cumpriram a meta com 2,571 ms. A fronteira de latência do Perfil F ficou entre os degraus exploratórios de 10 e 34 CAPS. [Latências correlacionadas](evidence/mixed-route-latency-hostinger.json) · [Perfil F a 60 CAPS](evidence/observability-full-profile-60-caps-hostinger.json)
 
 O Perfil F na Hostinger passou o p99 interno a 22 CAPS por 20 s e excedeu a meta a 28 CAPS na mesma duração. Isso delimita a primeira transição observada com a composição completa. A alternativa Ryzen como gerador externo reproduziu perda entre capturas já a 10 chamadas. [Gráfico de latência](evidence/mixed-route-latency-hostinger.svg) · [Provas da rota alternativa](evidence/ryzen-hostinger-routed-pcma.json)
+
+Na Hostinger, o ABBA local a 400/80 por 60 s confirmou SIP e mídia com 1 ou 2 vCPUs no SBC. Os dois p99 de 2 vCPUs ficaram abaixo de 5 ms. A série de 1 vCPU teve uma reprovação por latência. O gerador local foi qualificado a 480/96 nas vCPUs restantes. A escala de 3 a 4 vCPUs exige outro gerador com enlace qualificado. [Controle e ABBA](evidence/hostinger-p5-pcma-400-abba.json)

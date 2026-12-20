@@ -121,3 +121,5 @@ O Ryzen com Docker/WSL2 estabeleceu o túnel privado para a Hostinger e completo
 O Perfil F a 22 CAPS por 20 s cumpriu o p99 interno com 3,190 ms após 440 chamadas e 2.200 marcos CDR. A 28 CAPS, 560 chamadas e 2.800 marcos reconciliaram, e o p99 subiu a 13,960 ms. [22 CAPS](evidence/observability-full-profile-22-caps-hostinger.json) · [28 CAPS](evidence/observability-full-profile-28-caps-hostinger.json)
 
 O Perfil F de 22 CAPS passou a janela de 60 s na Hostinger. Foram 1.320 chamadas completas, 6.600 marcos CDR, seis amostras Health durante mídia, zero relatos EVI e p99 interno de 3,791 ms. [Prova](evidence/observability-full-profile-22-caps-60s-hostinger.json) · [Gráfico](evidence/mixed-route-latency-hostinger.svg)
+
+A Hostinger qualificou o gerador isolado a 480/96 nas CPUs 2–3 e completou o ABBA Bridge PCMA 400/80 com 1–2–2–1 vCPUs de SBC. SIP, RTP e drenagem passaram nas quatro janelas. Os p99 internos foram 5,895, 3,358, 2,598 e 3,245 ms. [ABBA de afinidade](evidence/hostinger-p5-pcma-400-abba.json)

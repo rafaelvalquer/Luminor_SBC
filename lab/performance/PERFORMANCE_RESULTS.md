@@ -612,3 +612,14 @@ O refinamento curto do Perfil F a 22 e 28 CAPS registrou p99 interno de 3,190 e 
 O Ryzen com Docker/WSL2 estabeleceu o túnel privado para a Hostinger e completou a sinalização a 10/2 e 25/5 por 60 s. A 10/2, o Ryzen deixou de receber 25 e 10 quadros presentes nas duas saídas capturadas da Hostinger. A 25/5, houve ainda 18 e 23 quadros ausentes na entrada da Hostinger, e 106 e 80 ausentes entre a saída da Hostinger e a recepção no Ryzen. As duas capturas ficaram sem descartes e o NG drenou. Essa rota permanece inapta para atribuir capacidade ao SBC. [Provas](evidence/ryzen-hostinger-routed-pcma.json)
 
 A repetição do Perfil F de 22 CAPS por 60 s completou 1.320 chamadas e 6.600 marcos CDR. O p99 interno foi de 3,791 ms. O NG atingiu 80 sessões no pico e drenou a zero. A captura operacional preservou 528.000 pacotes RTP e ocupou 110.058.669 bytes. A rodada também registrou seis observações Health sob mídia ativa e zero relatos de contrapressão EVI. [Prova de 60 s](evidence/observability-full-profile-22-caps-60s-hostinger.json) · [Latência por classe](evidence/mixed-route-latency-hostinger.json)
+
+### Hostinger · Bridge PCMA a 400 chamadas com uma e duas vCPUs
+
+O gerador isolado verificou 480/96 por 60 s nas vCPUs 2–3, com margem de 20% sobre a oferta testada no SBC. A comparação manteve os mesmos binários e executou 400/80 por 60 s nas quatro rodadas de 1–2–2–1 vCPUs. Todos os diálogos completaram, as quatro pernas tiveram 1.500.000 quadros cada, e a drenagem e os snapshots passaram.
+
+| vCPUs para o SBC | p99 internos | CPU média do cgroup da rodada |
+| --- | --- | ---: |
+| 1 | 5,895 e 3,245 ms | 0,725 núcleo |
+| 2 | 3,358 e 2,598 ms | 0,873 núcleo |
+
+O cgroup inclui o gerador, a captura e os coletores. O p99 ficou dentro da meta nas duas rodadas com 2 vCPUs. O máximo e a eficiência de escalabilidade permanecem em aberto. As duas outras vCPUs do host permaneceram reservadas para o gerador e a captura. [Resultados, afinidades e hashes](evidence/hostinger-p5-pcma-400-abba.json)

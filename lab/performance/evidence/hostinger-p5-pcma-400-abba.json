@@ -1,0 +1,496 @@
+{
+  "schema": 1,
+  "escopo": "Hostinger nativa PCMA Bridge Userspace com gerador local nas vCPUs 2 e 3",
+  "status": "PASS_MIDIA_EXPLORATORIO",
+  "gerador": {
+    "chamadas": 480,
+    "caps_configurados": 96,
+    "caps_observados": 95.95081549179,
+    "cps_observados": 95.95354486248895,
+    "janela_s": 60,
+    "p99_fim_a_fim_ms": 0.276,
+    "cpu_vcpu": {
+      "cpu0": {
+        "execucao_pct": 4.542504866969501,
+        "steal_pct": 0.16223231667748214,
+        "iowait_pct": 0.04866969500324465,
+        "delta_ticks": {
+          "user": 8,
+          "nice": 0,
+          "system": 15,
+          "idle": 5871,
+          "iowait": 3,
+          "irq": 0,
+          "softirq": 257,
+          "steal": 10
+        }
+      },
+      "cpu1": {
+        "execucao_pct": 0.5575266092245311,
+        "steal_pct": 0.08447372867038351,
+        "iowait_pct": 0.11826322013853692,
+        "delta_ticks": {
+          "user": 7,
+          "nice": 0,
+          "system": 18,
+          "idle": 5874,
+          "iowait": 7,
+          "irq": 0,
+          "softirq": 8,
+          "steal": 5
+        }
+      },
+      "cpu2": {
+        "execucao_pct": 15.966241818808129,
+        "steal_pct": 1.0850843954529796,
+        "iowait_pct": 0.01722356183258698,
+        "delta_ticks": {
+          "user": 305,
+          "nice": 0,
+          "system": 523,
+          "idle": 4815,
+          "iowait": 1,
+          "irq": 0,
+          "softirq": 99,
+          "steal": 63
+        }
+      },
+      "cpu3": {
+        "execucao_pct": 15.752120477756621,
+        "steal_pct": 1.1251514626969015,
+        "iowait_pct": 0.017310022503029255,
+        "delta_ticks": {
+          "user": 301,
+          "nice": 0,
+          "system": 519,
+          "idle": 4801,
+          "iowait": 1,
+          "irq": 0,
+          "softirq": 90,
+          "steal": 65
+        }
+      }
+    },
+    "cpu_por_programa": {
+      "tcpdump": 0.019779730486535457,
+      "sipp": 0.3262810242650721
+    },
+    "cpu_cgroup_nucleos": 0.3485407103108053,
+    "pico_ram_bytes": 288358400,
+    "pps": {
+      "InDatagrams": 48002.68406466059,
+      "OutDatagrams": 48002.83621643356
+    },
+    "pcap_sha256": "93a3034b4b8186cb3f06a0baf9072587a84015bb679b7dc2f2f5e9b1350a0489",
+    "quadros_por_perna": {
+      "uac_uas": 1800000,
+      "uas_uac": 1800000
+    },
+    "job": "f51e5f6cf2bd",
+    "sha256_relatorio_privado": "7285d8ae699e0c92d68e375654b7a84e4fb4e3774a65a71d915236bbf778e307"
+  },
+  "medias": {
+    "1": {
+      "p99_interno_ms": 4.57,
+      "cpu_cgroup_nucleos": 0.7245646306732803,
+      "pico_ram_bytes": 1073741824
+    },
+    "2": {
+      "p99_interno_ms": 2.9779999999999998,
+      "cpu_cgroup_nucleos": 0.8725818503616515,
+      "pico_ram_bytes": 1073741824
+    }
+  },
+  "rodadas": [
+    {
+      "chamadas": 400,
+      "caps_configurados": 80,
+      "caps_observados": 80.00046516561198,
+      "cps_observados": 80.01859479726717,
+      "janela_s": 60,
+      "p99_fim_a_fim_ms": 15.023,
+      "cpu_vcpu": {
+        "cpu0": {
+          "execucao_pct": 31.462184873949578,
+          "steal_pct": 0.13445378151260504,
+          "iowait_pct": 0.01680672268907563,
+          "delta_ticks": {
+            "user": 886,
+            "nice": 0,
+            "system": 766,
+            "idle": 4069,
+            "iowait": 1,
+            "irq": 0,
+            "softirq": 220,
+            "steal": 8
+          }
+        },
+        "cpu1": {
+          "execucao_pct": 3.928920769481578,
+          "steal_pct": 0.06521030322791001,
+          "iowait_pct": 0.04890772742093251,
+          "delta_ticks": {
+            "user": 2,
+            "nice": 0,
+            "system": 24,
+            "idle": 5886,
+            "iowait": 3,
+            "irq": 0,
+            "softirq": 215,
+            "steal": 4
+          }
+        },
+        "cpu2": {
+          "execucao_pct": 20.29310344827586,
+          "steal_pct": 0.6896551724137931,
+          "iowait_pct": 0.08620689655172414,
+          "delta_ticks": {
+            "user": 262,
+            "nice": 0,
+            "system": 785,
+            "idle": 4578,
+            "iowait": 5,
+            "irq": 0,
+            "softirq": 130,
+            "steal": 40
+          }
+        },
+        "cpu3": {
+          "execucao_pct": 20.758928571428573,
+          "steal_pct": 0.6353021978021978,
+          "iowait_pct": 0.13736263736263737,
+          "delta_ticks": {
+            "user": 261,
+            "nice": 0,
+            "system": 806,
+            "idle": 4570,
+            "iowait": 8,
+            "irq": 0,
+            "softirq": 142,
+            "steal": 37
+          }
+        }
+      },
+      "cpu_por_programa": {
+        "rtpengine": 0.3096057828505909,
+        "opensips": 0.0018519106097642745,
+        "tcpdump": 0.14461738307159194,
+        "sipp": 0.2846891673737625
+      },
+      "cpu_cgroup_nucleos": 0.7464506364462968,
+      "pico_ram_bytes": 1073741824,
+      "pps": {
+        "InDatagrams": 79977.26817976886,
+        "OutDatagrams": 79977.31868642186
+      },
+      "pcap_sha256": "66d6a14796b57e26a7245d70639399c8c7798308a562405c3e0fb0af1b8dad47",
+      "quadros_por_perna": {
+        "uac_sbc": 1500000,
+        "uas_sbc": 1500000,
+        "sbc_uac": 1500000,
+        "sbc_uas": 1500000
+      },
+      "ordem": 1,
+      "job": "dfbf50858126",
+      "cpus_sbc": [
+        0
+      ],
+      "p99_interno_ms": 5.895,
+      "sha256_relatorio_privado": "42fbdda3a5c3808ce85719067702d75e47141b394546e9bf058151467d9e57a1",
+      "sha256_runtime_index": "7c3e71030a5c5f6c1ac37e3526590d0a92668f890690b68d5bfe142b576ec8ea"
+    },
+    {
+      "chamadas": 400,
+      "caps_configurados": 80,
+      "caps_observados": 79.98574289214413,
+      "cps_observados": 80.0147756608288,
+      "janela_s": 60,
+      "p99_fim_a_fim_ms": 19.571,
+      "cpu_vcpu": {
+        "cpu0": {
+          "execucao_pct": 22.94853963838665,
+          "steal_pct": 0.38247566063977745,
+          "iowait_pct": 0.08692628650904033,
+          "delta_ticks": {
+            "user": 513,
+            "nice": 0,
+            "system": 673,
+            "idle": 4405,
+            "iowait": 5,
+            "irq": 0,
+            "softirq": 134,
+            "steal": 22
+          }
+        },
+        "cpu1": {
+          "execucao_pct": 21.72231985940246,
+          "steal_pct": 0.47451669595782076,
+          "iowait_pct": 0.070298769771529,
+          "delta_ticks": {
+            "user": 506,
+            "nice": 0,
+            "system": 634,
+            "idle": 4423,
+            "iowait": 4,
+            "irq": 0,
+            "softirq": 96,
+            "steal": 27
+          }
+        },
+        "cpu2": {
+          "execucao_pct": 21.558843771507227,
+          "steal_pct": 0.9979353062629044,
+          "iowait_pct": 0.034411562284927734,
+          "delta_ticks": {
+            "user": 276,
+            "nice": 0,
+            "system": 609,
+            "idle": 4499,
+            "iowait": 2,
+            "irq": 0,
+            "softirq": 368,
+            "steal": 58
+          }
+        },
+        "cpu3": {
+          "execucao_pct": 21.41498010724788,
+          "steal_pct": 1.003286628610967,
+          "iowait_pct": 0.05189413596263622,
+          "delta_ticks": {
+            "user": 268,
+            "nice": 0,
+            "system": 623,
+            "idle": 4482,
+            "iowait": 3,
+            "irq": 0,
+            "softirq": 347,
+            "steal": 58
+          }
+        }
+      },
+      "cpu_por_programa": {
+        "rtpengine": 0.4770626739045212,
+        "opensips": 0.0023575282155535817,
+        "tcpdump": 0.043445877115201724,
+        "sipp": 0.4075155915456905
+      },
+      "cpu_cgroup_nucleos": 0.9362368952150649,
+      "pico_ram_bytes": 1073741824,
+      "pps": {
+        "InDatagrams": 79985.20692806668,
+        "OutDatagrams": 79985.20692806668
+      },
+      "pcap_sha256": "bca9473738147880bf35814e6bdc5b659d45e03ae57134d23174a37a8fe2c01e",
+      "quadros_por_perna": {
+        "uac_sbc": 1500000,
+        "uas_sbc": 1500000,
+        "sbc_uac": 1500000,
+        "sbc_uas": 1500000
+      },
+      "ordem": 2,
+      "job": "b1de929906cf",
+      "cpus_sbc": [
+        0,
+        1
+      ],
+      "p99_interno_ms": 3.358,
+      "sha256_relatorio_privado": "e71b4d22ea2b6e878f9d4bff82d1bf2982a4ba4bf09b0471bdec94f23a83a47b",
+      "sha256_runtime_index": "7c3e71030a5c5f6c1ac37e3526590d0a92668f890690b68d5bfe142b576ec8ea"
+    },
+    {
+      "chamadas": 400,
+      "caps_configurados": 80,
+      "caps_observados": 79.98514962435044,
+      "cps_observados": 79.99079404194886,
+      "janela_s": 60,
+      "p99_fim_a_fim_ms": 15.006,
+      "cpu_vcpu": {
+        "cpu0": {
+          "execucao_pct": 18.096377306903623,
+          "steal_pct": 0.8544087491455913,
+          "iowait_pct": 0.05126452494873548,
+          "delta_ticks": {
+            "user": 497,
+            "nice": 0,
+            "system": 432,
+            "idle": 4740,
+            "iowait": 3,
+            "irq": 0,
+            "softirq": 130,
+            "steal": 50
+          }
+        },
+        "cpu1": {
+          "execucao_pct": 17.67841788478074,
+          "steal_pct": 0.7566638005159071,
+          "iowait_pct": 0.051590713671539126,
+          "delta_ticks": {
+            "user": 486,
+            "nice": 0,
+            "system": 449,
+            "idle": 4740,
+            "iowait": 3,
+            "irq": 0,
+            "softirq": 93,
+            "steal": 44
+          }
+        },
+        "cpu2": {
+          "execucao_pct": 17.914529914529915,
+          "steal_pct": 1.0085470085470085,
+          "iowait_pct": 0.06837606837606838,
+          "delta_ticks": {
+            "user": 288,
+            "nice": 0,
+            "system": 534,
+            "idle": 4739,
+            "iowait": 4,
+            "irq": 0,
+            "softirq": 226,
+            "steal": 59
+          }
+        },
+        "cpu3": {
+          "execucao_pct": 21.216821785591176,
+          "steal_pct": 1.2581868321268528,
+          "iowait_pct": 0.08617718028266115,
+          "delta_ticks": {
+            "user": 259,
+            "nice": 0,
+            "system": 809,
+            "idle": 4493,
+            "iowait": 5,
+            "irq": 0,
+            "softirq": 163,
+            "steal": 73
+          }
+        }
+      },
+      "cpu_por_programa": {
+        "rtpengine": 0.38607762551611435,
+        "opensips": 0.002019586532778279,
+        "tcpdump": 0.10973086828095314,
+        "sipp": 0.3046209686940571
+      },
+      "cpu_cgroup_nucleos": 0.808926805508238,
+      "pico_ram_bytes": 1073741824,
+      "pps": {
+        "InDatagrams": 80002.9247759879,
+        "OutDatagrams": 80002.95843576344
+      },
+      "pcap_sha256": "36b95177dbc2b16fdfde7b7f07f9c6cbf8ac5cc96ff42157b546394939c6e191",
+      "quadros_por_perna": {
+        "uac_sbc": 1500000,
+        "uas_sbc": 1500000,
+        "sbc_uac": 1500000,
+        "sbc_uas": 1500000
+      },
+      "ordem": 3,
+      "job": "f2e5b371da3e",
+      "cpus_sbc": [
+        0,
+        1
+      ],
+      "p99_interno_ms": 2.598,
+      "sha256_relatorio_privado": "204167f16dcc8db65ce46610eac6e3e2e02a5572cfc30c5a7ba673613116d910",
+      "sha256_runtime_index": "7c3e71030a5c5f6c1ac37e3526590d0a92668f890690b68d5bfe142b576ec8ea"
+    },
+    {
+      "chamadas": 400,
+      "caps_configurados": 80,
+      "caps_observados": 80.00105866062589,
+      "cps_observados": 80.0,
+      "janela_s": 60,
+      "p99_fim_a_fim_ms": 15.183,
+      "cpu_vcpu": {
+        "cpu0": {
+          "execucao_pct": 32.98015472586613,
+          "steal_pct": 0.16818028927009754,
+          "iowait_pct": 0.0,
+          "delta_ticks": {
+            "user": 929,
+            "nice": 0,
+            "system": 802,
+            "idle": 3975,
+            "iowait": 0,
+            "irq": 0,
+            "softirq": 230,
+            "steal": 10
+          }
+        },
+        "cpu1": {
+          "execucao_pct": 4.238389087366028,
+          "steal_pct": 0.0974342318934719,
+          "iowait_pct": 0.04871711594673595,
+          "delta_ticks": {
+            "user": 2,
+            "nice": 0,
+            "system": 26,
+            "idle": 5888,
+            "iowait": 3,
+            "irq": 0,
+            "softirq": 233,
+            "steal": 6
+          }
+        },
+        "cpu2": {
+          "execucao_pct": 17.76866564155134,
+          "steal_pct": 0.6834102169827438,
+          "iowait_pct": 0.15376729882111737,
+          "delta_ticks": {
+            "user": 266,
+            "nice": 0,
+            "system": 629,
+            "idle": 4764,
+            "iowait": 9,
+            "irq": 0,
+            "softirq": 145,
+            "steal": 40
+          }
+        },
+        "cpu3": {
+          "execucao_pct": 18.136582017844887,
+          "steal_pct": 0.6863417982155113,
+          "iowait_pct": 0.06863417982155114,
+          "delta_ticks": {
+            "user": 270,
+            "nice": 0,
+            "system": 665,
+            "idle": 4727,
+            "iowait": 4,
+            "irq": 0,
+            "softirq": 122,
+            "steal": 40
+          }
+        }
+      },
+      "cpu_por_programa": {
+        "rtpengine": 0.3254121265334925,
+        "opensips": 0.0023580588879238587,
+        "tcpdump": 0.06653094719499458,
+        "sipp": 0.30351586543134235
+      },
+      "cpu_cgroup_nucleos": 0.7026786249002638,
+      "pico_ram_bytes": 1073741824,
+      "pps": {
+        "InDatagrams": 79985.3574783773,
+        "OutDatagrams": 79985.3574783773
+      },
+      "pcap_sha256": "80acc7a71c354f63d53973469d7853d13face7188efe1afc391498f6b60b1c3e",
+      "quadros_por_perna": {
+        "uac_sbc": 1500000,
+        "uas_sbc": 1500000,
+        "sbc_uac": 1500000,
+        "sbc_uas": 1500000
+      },
+      "ordem": 4,
+      "job": "f55d18646cf9",
+      "cpus_sbc": [
+        0
+      ],
+      "p99_interno_ms": 3.245,
+      "sha256_relatorio_privado": "77e0373deeec19ce5b0219a90c555cea7e03d6b5b26067d694b816e4b4eb0d72",
+      "sha256_runtime_index": "7c3e71030a5c5f6c1ac37e3526590d0a92668f890690b68d5bfe142b576ec8ea"
+    }
+  ]
+}
