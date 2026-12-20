@@ -1,0 +1,140 @@
+{
+  "schema": 1,
+  "escopo": "Ryzen Docker/WSL2 com gerador SIPp e Hostinger nativa via WireGuard privado",
+  "rodadas": [
+    {
+      "status": "FAIL_NETWORK",
+      "job": "b606ca447bb6",
+      "imagem_ryzen": "sha256:a70db9490845c2923fda466d6f7b4f326924966b41a915920abe5f23a6e32953",
+      "ferramentas": {
+        "wg": {
+          "sha256": "37dca4cf6f81fa76da5ae36c4cff0207920bc279684a66a0326530c241f99432",
+          "bytes": 97456
+        },
+        "ping": {
+          "sha256": "b51f3f92619a4ba05a66cb432c970ab275d0a5cf4b9b8cada543e4bcc1aa22dd",
+          "bytes": 156136
+        }
+      },
+      "afinidade_gerador": [
+        20,
+        22
+      ],
+      "runtime_hostinger": "sandbox roteado de referência 25375d0",
+      "janela_s": 60,
+      "media_s": 75,
+      "chamadas": 10,
+      "caps_configurados": 2,
+      "caps_medidos": 2.000056890507108,
+      "cps_medidos": 1.9958247346551015,
+      "sessoes_ng_finais": 0,
+      "capturas_integrais": true,
+      "teardown": true,
+      "pernas": {
+        "uac_sbc": {
+          "ryzen": 37500,
+          "hostinger": 37500,
+          "deficit_entre_capturas": 0,
+          "sha256_sequencia_ryzen": "5854d7eb36c6d854c44a02aa37332e9e5799f26b366e86aa0ebc0b859323fd31",
+          "sha256_sequencia_hostinger": "5854d7eb36c6d854c44a02aa37332e9e5799f26b366e86aa0ebc0b859323fd31"
+        },
+        "uas_sbc": {
+          "ryzen": 37500,
+          "hostinger": 37500,
+          "deficit_entre_capturas": 0,
+          "sha256_sequencia_ryzen": "b58bc244e8087392cca95a5112d309c2b3a8cc9f751ed700df239c519e56bad7",
+          "sha256_sequencia_hostinger": "b58bc244e8087392cca95a5112d309c2b3a8cc9f751ed700df239c519e56bad7"
+        },
+        "sbc_uac": {
+          "ryzen": 37475,
+          "hostinger": 37500,
+          "deficit_entre_capturas": 25,
+          "sha256_sequencia_ryzen": "ca7476d768a05408ac6e871a62269a172bf9a4af17fe908ddbcb8a5dc6d20272",
+          "sha256_sequencia_hostinger": "e48e5d91cc1a4e97c510d12ca553f5badfeb5548687d7de496b61580feeab906"
+        },
+        "sbc_uas": {
+          "ryzen": 37490,
+          "hostinger": 37500,
+          "deficit_entre_capturas": 10,
+          "sha256_sequencia_ryzen": "10d8106a2b8022a55e0dc59ef280f0a3afb10e43898cff8c6f643d93fc817b63",
+          "sha256_sequencia_hostinger": "6db003c2e0e874b855c124d0dccde8d74935809de42e3055dd75f9f7b8388795"
+        }
+      },
+      "sha256_pcap_ryzen": "e9c16a8db0c80264d66dd6a1763c60a2f38c763b7c52edd340dc8cf7c829c9a8",
+      "sha256_pcap_hostinger": "18871aeed438e7dc6006ee43a15050a9bdab56948e2999f805554c6deef6055b",
+      "sha256_relatorio_privado": "15ab26986904416df30aed8726c5dc787a270a02e235b8e0311e575fe5e430d4",
+      "sha256_artefatos_locais": {
+        "host.before": "40813f29aa45c49595e60baa5db229de7352de28847c26eaf3950a811b140480",
+        "host.after": "40813f29aa45c49595e60baa5db229de7352de28847c26eaf3950a811b140480",
+        "suite.tar.gz": "bff5d6807921c05436fc4643b4cac91dec37779de3c83bf360dbcdd96af58f4f"
+      }
+    },
+    {
+      "status": "FAIL_NETWORK",
+      "job": "38accb45dcb7",
+      "imagem_ryzen": "sha256:a70db9490845c2923fda466d6f7b4f326924966b41a915920abe5f23a6e32953",
+      "ferramentas": {
+        "wg": {
+          "sha256": "37dca4cf6f81fa76da5ae36c4cff0207920bc279684a66a0326530c241f99432",
+          "bytes": 97456
+        },
+        "ping": {
+          "sha256": "b51f3f92619a4ba05a66cb432c970ab275d0a5cf4b9b8cada543e4bcc1aa22dd",
+          "bytes": 156136
+        }
+      },
+      "afinidade_gerador": [
+        20,
+        22
+      ],
+      "runtime_hostinger": "sandbox roteado de referência 25375d0",
+      "janela_s": 60,
+      "media_s": 75,
+      "chamadas": 25,
+      "caps_configurados": 5,
+      "caps_medidos": 5.000210425522074,
+      "cps_medidos": 4.985701423791684,
+      "sessoes_ng_finais": 0,
+      "capturas_integrais": true,
+      "teardown": true,
+      "pernas": {
+        "uac_sbc": {
+          "ryzen": 93750,
+          "hostinger": 93732,
+          "deficit_entre_capturas": 18,
+          "sha256_sequencia_ryzen": "61f0aa37908e8ba5fc8e0003411385ea9859ea5dd59581fd04f9acab67e363f6",
+          "sha256_sequencia_hostinger": "a5de3101cadb69b56756f2390ef9c98f3a53c30fe599d2782ccebc0db0e7475f"
+        },
+        "uas_sbc": {
+          "ryzen": 93750,
+          "hostinger": 93727,
+          "deficit_entre_capturas": 23,
+          "sha256_sequencia_ryzen": "e3caa8d71685b4f8a7f29c2c4eda714df06d77496fe7e7b940f801dcddcffc5e",
+          "sha256_sequencia_hostinger": "a5ba8046c494ff0dece296be9040907c850cc9d706a8c6b9333c0516daabd9bb"
+        },
+        "sbc_uac": {
+          "ryzen": 93621,
+          "hostinger": 93727,
+          "deficit_entre_capturas": 106,
+          "sha256_sequencia_ryzen": "0c3203327cb36d2bc31bf86ab31955ee85d246a71dabfdd68595df96fa6b453b",
+          "sha256_sequencia_hostinger": "f985ebe457f30c472a7d85b0aa11c8869a0cc125b53db1864f718797919df3d3"
+        },
+        "sbc_uas": {
+          "ryzen": 93652,
+          "hostinger": 93732,
+          "deficit_entre_capturas": 80,
+          "sha256_sequencia_ryzen": "cc072983f86a3e7ebfbf401d46113eff5841bc5a9f7f454cd9b78b931c78717d",
+          "sha256_sequencia_hostinger": "d9ffa3fa4a87c4a481a112aad6736f5874ee761b9a172c44859c01bbf74a9b2a"
+        }
+      },
+      "sha256_pcap_ryzen": "5070ce3e715cfbfb948c7cf1a5affd471d19fb263c60ef7c004ecf0926d2af9e",
+      "sha256_pcap_hostinger": "bc2fec5b7ac920db3729d8a45a68e39eab2b4a0b75f4d96a433cd258a0fd9cd7",
+      "sha256_relatorio_privado": "81fd536aa0d250f3181cad4367e56cb07eb3e5c668c6ab1649fe9915718cbab4",
+      "sha256_artefatos_locais": {
+        "host.before": "5e073b5db3890c0b055ad54f4e913844792d40ef9f05303d31b22e45502ee783",
+        "host.after": "5e073b5db3890c0b055ad54f4e913844792d40ef9f05303d31b22e45502ee783",
+        "suite.tar.gz": "b7306f8c53a7310f4213d73598fdccc9728c4211b72e8e28cf40290c31359879"
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+perfil,caps,janela_s,chamadas,p99_total_ms,p99_bridge_ms,p99_transcoding_ms
+Perfil F,10,30,300,2.571,3.102,2.571
+Perfil F,22,20,440,3.19,3.06,3.191
+Perfil F,28,20,560,13.96,12.382,16.805
+Perfil F,34,20,680,7.187,6.573,7.882
+Perfil F,60,20,1200,25.116,25.116,20.975
+Mix individual,74,30,2220,6.137,6.169,5.984

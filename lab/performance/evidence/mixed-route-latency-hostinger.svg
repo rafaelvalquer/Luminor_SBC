@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="970" height="459" viewBox="0 0 970 459" role="img" aria-labelledby="title desc">
+<title id="title">Hostinger · p99 interno sob carga mista</title>
+<desc id="desc">Latência do INVITE recebido ao encaminhado. Círculos mostram o Perfil F completo. O quadrado indica mix individual. A linha tracejada indica 5 milissegundos.</desc>
+<rect width="970" height="459" fill="#f4f7fa"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<text x="40" y="47" font-size="28" fill="#11283a" font-weight="700">Hostinger · p99 interno sob carga mista</text>
+<text x="40" y="75" font-size="15" fill="#495e70">Do INVITE recebido ao INVITE encaminhado, com pareamento pela oferta NG</text>
+<text x="41" y="109" font-size="14" fill="#11283a" font-weight="700">p99 (ms)</text>
+<path d="M82 361.00H894" stroke="#dce5ed"/>
+<text x="48" y="366.0" font-size="13" fill="#495e70">0</text>
+<path d="M82 322.00H894" stroke="#a34a29" stroke-dasharray="6 4"/>
+<text x="48" y="327.0" font-size="13" fill="#495e70">5</text>
+<path d="M82 283.00H894" stroke="#dce5ed"/>
+<text x="48" y="288.0" font-size="13" fill="#495e70">10</text>
+<path d="M82 244.00H894" stroke="#dce5ed"/>
+<text x="48" y="249.0" font-size="13" fill="#495e70">15</text>
+<path d="M82 205.00H894" stroke="#dce5ed"/>
+<text x="48" y="210.0" font-size="13" fill="#495e70">20</text>
+<path d="M82 166.00H894" stroke="#dce5ed"/>
+<text x="48" y="171.0" font-size="13" fill="#495e70">25</text>
+<path d="M82 127.00H894" stroke="#dce5ed"/>
+<text x="48" y="132.0" font-size="13" fill="#495e70">30</text>
+<text x="75.0" y="382" font-size="13" fill="#495e70">0</text>
+<text x="176.5" y="382" font-size="13" fill="#495e70">10</text>
+<text x="278.0" y="382" font-size="13" fill="#495e70">20</text>
+<text x="379.5" y="382" font-size="13" fill="#495e70">30</text>
+<text x="481.0" y="382" font-size="13" fill="#495e70">40</text>
+<text x="582.5" y="382" font-size="13" fill="#495e70">50</text>
+<text x="684.0" y="382" font-size="13" fill="#495e70">60</text>
+<text x="785.5" y="382" font-size="13" fill="#495e70">70</text>
+<text x="887.0" y="382" font-size="13" fill="#495e70">80</text>
+<polyline points="183.50,340.95 305.30,336.12 366.20,252.11 427.10,304.94 691.00,165.10" fill="none" stroke="#205f91" stroke-width="2"/>
+<g><title>Perfil F · 10 CAPS · 30 s · 2,571 ms</title>
+<circle cx="183.50" cy="340.95" r="5.5" fill="#205f91"/>
+<text x="163.5" y="329.9462" font-size="13" fill="#11283a" font-weight="700">2,571</text>
+</g>
+<g><title>Perfil F · 22 CAPS · 20 s · 3,190 ms</title>
+<circle cx="305.30" cy="336.12" r="5.5" fill="#205f91"/>
+<text x="285.3" y="325.118" font-size="13" fill="#11283a" font-weight="700">3,190</text>
+</g>
+<g><title>Perfil F · 28 CAPS · 20 s · 13,960 ms</title>
+<circle cx="366.20" cy="252.11" r="5.5" fill="#205f91"/>
+<text x="346.2" y="241.112" font-size="13" fill="#11283a" font-weight="700">13,960</text>
+</g>
+<g><title>Perfil F · 34 CAPS · 20 s · 7,187 ms</title>
+<circle cx="427.10" cy="304.94" r="5.5" fill="#205f91"/>
+<text x="407.1" y="293.9414" font-size="13" fill="#11283a" font-weight="700">7,187</text>
+</g>
+<g><title>Perfil F · 60 CAPS · 20 s · 25,116 ms</title>
+<circle cx="691.00" cy="165.10" r="5.5" fill="#205f91"/>
+<text x="671.0" y="154.0952" font-size="13" fill="#11283a" font-weight="700">25,116</text>
+</g>
+<g><title>Mix individual · 74 CAPS · 30 s · 6,137 ms</title>
+<rect x="828.10" y="308.13" width="10" height="10" fill="#11283a"/>
+<text x="813.1" y="302.1314" font-size="13" fill="#11283a" font-weight="700">6,137</text>
+</g>
+<text x="704" y="407" font-size="14" fill="#11283a" font-weight="700">CAPS configurados</text>
+<circle cx="48" cy="428" r="5.5" fill="#205f91"/>
+<text x="62" y="433" font-size="14" fill="#495e70">Perfil F completo</text>
+<rect x="253" y="423" width="10" height="10" fill="#11283a"/>
+<text x="273" y="433" font-size="14" fill="#495e70">Mix individual</text>
+<path d="M439 428h28" stroke="#a34a29" stroke-dasharray="6 4"/>
+<text x="479" y="433" font-size="14" fill="#495e70">Meta de 5 ms</text>
+</g></svg>
