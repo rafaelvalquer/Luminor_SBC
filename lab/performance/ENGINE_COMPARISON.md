@@ -178,3 +178,16 @@ Na repetição a 400/200, os quatro blocos PCMA passaram. No primeiro PCMU Stand
 A análise pareada de Bridge PCMA local na Lightsail encontrou a maior latência no 63º INVITE tanto no Kernel quanto no Userspace nos degraus de 100 e 125. A maior parcela foi o intervalo entre oferta e resposta NG. No Kernel os p99 foram 4,653 e 4,370 ms. No Userspace os p99 foram 3,549 e 4,490 ms. São janelas curtas com a mesma separação de vCPU entre SBC e gerador. [Kernel](evidence/bridge-kernel-lightsail-capacity-growth.json) · [Userspace](evidence/lightsail-bridge-userspace-ingress-order-100-125.json)
 
 O diagnóstico Userspace do RTPengine associou a espera NG dos INVITEs 15, 31 e 63 às operações socket() que retornaram os descritores 64, 128 e 256. Os degraus Kernel e Userspace compartilham a queda observada no 63º INVITE. O diagnóstico traça somente o processo Userspace e não inclui coleta de função interna do kernel. [Diagnóstico](evidence/lightsail-ng-ordinal-threshold.json) · [Gráfico](evidence/lightsail-ng-ordinal.svg)
+
+### Hostinger · SIMD observado na ABI dinâmica
+
+A série diagnóstica repetiu a ordem Reference–Optimized–Optimized–Reference em PCMA e PCMU, com 100 chamadas a 50 CAPS por bloco e quatro segundos de mídia. O RTPengine carregou os ELFs fixados e passou os mesmos controles de SDP, RTP, áudio, contadores NG e drenagem. A coleta usou o evento de software `cpu-clock:u` do perf a 997 Hz. Os endereços amostrados foram associados ao segmento executável do ELF carregado e à instrução desassemblada. [Método de amostragem](https://docs.kernel.org/admin-guide/workload-tracing.html)
+
+| Codec | Variante | Amostras no codec | Amostras em endereços de instruções com YMM |
+| --- | --- | ---: | ---: |
+| PCMA ↔ G.729 | Reference | 1.401 | 0 |
+| PCMA ↔ G.729 | Optimized | 1.189 | 21 |
+| PCMU ↔ G.729 | Reference | 1.505 | 0 |
+| PCMU ↔ G.729 | Optimized | 1.225 | 19 |
+
+As amostras confirmam o caminho vetorizado da ABI dinâmica na Optimized nos dois codecs. A unidade da tabela é amostra de tempo de CPU. O uso e a ocupação da API estática em lote exigem uma integração que exercite essa interface. [Amostras por rodada, hashes e pacotes](evidence/rc2-hostinger-ymm-runtime.json)

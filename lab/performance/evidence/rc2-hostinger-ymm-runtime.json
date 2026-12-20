@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "escopo": "Hostinger nativa, amostragem em execução diagnóstica das duas variantes dinâmicas G.729",
+  "chamadas": 100,
+  "caps_configurados": 50,
+  "series": {
+    "PCMA": [
+      {
+        "engine": "reference",
+        "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+        "perfilamento": {
+          "event": "cpu-clock:u",
+          "frequency_hz": 997,
+          "returncode_after_sigint": -2,
+          "samples_total": 1284,
+          "samples_codec": 701,
+          "samples_ymm": 0,
+          "offsets_ymm_distintos": 0,
+          "sha256_perf_data": "4c873a4fd074cc6ac7005d4315e92accfd4dce3af981e94b2dcb166ff3e25ead"
+        }
+      },
+      {
+        "engine": "optimized",
+        "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+        "perfilamento": {
+          "event": "cpu-clock:u",
+          "frequency_hz": 997,
+          "returncode_after_sigint": -2,
+          "samples_total": 1060,
+          "samples_codec": 590,
+          "samples_ymm": 13,
+          "offsets_ymm_distintos": 12,
+          "sha256_perf_data": "34a710c89f79f4b5dbf9ba494974527163573727605722beca77f303017223fb"
+        }
+      },
+      {
+        "engine": "optimized",
+        "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+        "perfilamento": {
+          "event": "cpu-clock:u",
+          "frequency_hz": 997,
+          "returncode_after_sigint": -2,
+          "samples_total": 1124,
+          "samples_codec": 599,
+          "samples_ymm": 8,
+          "offsets_ymm_distintos": 8,
+          "sha256_perf_data": "579250619c23fb71ea431ea29e469ff4cf4740c3c982a1a03f8c4a3216559286"
+        }
+      },
+      {
+        "engine": "reference",
+        "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+        "perfilamento": {
+          "event": "cpu-clock:u",
+          "frequency_hz": 997,
+          "returncode_after_sigint": -2,
+          "samples_total": 1233,
+          "samples_codec": 700,
+          "samples_ymm": 0,
+          "offsets_ymm_distintos": 0,
+          "sha256_perf_data": "8830b1cd722613f3b55bbb5e577a7d9f0b1f042fd064145230a4c7f30e086a88"
+        }
+      }
+    ],
+    "PCMU": [
+      {
+        "engine": "reference",
+        "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+        "perfilamento": {
+          "event": "cpu-clock:u",
+          "frequency_hz": 997,
+          "returncode_after_sigint": -2,
+          "samples_total": 1208,
+          "samples_codec": 680,
+          "samples_ymm": 0,
+          "offsets_ymm_distintos": 0,
+          "sha256_perf_data": "4c8c17b57aa55afdeb41181415f40ce509afc367ff4e6d6cb69cd3cb3a014cce"
+        }
+      },
+      {
+        "engine": "optimized",
+        "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+        "perfilamento": {
+          "event": "cpu-clock:u",
+          "frequency_hz": 997,
+          "returncode_after_sigint": -2,
+          "samples_total": 1123,
+          "samples_codec": 591,
+          "samples_ymm": 11,
+          "offsets_ymm_distintos": 11,
+          "sha256_perf_data": "7a322ea7a2019e23e32ea940b16e31eb988c5a6b6444e5cdb7f7304afad798eb"
+        }
+      },
+      {
+        "engine": "optimized",
+        "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+        "perfilamento": {
+          "event": "cpu-clock:u",
+          "frequency_hz": 997,
+          "returncode_after_sigint": -2,
+          "samples_total": 1194,
+          "samples_codec": 634,
+          "samples_ymm": 8,
+          "offsets_ymm_distintos": 8,
+          "sha256_perf_data": "4c37ab8a627c669f0b288212109d393f6b08319af44864b2c4ad88c69d89958b"
+        }
+      },
+      {
+        "engine": "reference",
+        "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+        "perfilamento": {
+          "event": "cpu-clock:u",
+          "frequency_hz": 997,
+          "returncode_after_sigint": -2,
+          "samples_total": 1461,
+          "samples_codec": 825,
+          "samples_ymm": 0,
+          "offsets_ymm_distintos": 0,
+          "sha256_perf_data": "8aeea20c78166f80230c0d68e0a48f31fde2261c27505f13be10c50515b74ce2"
+        }
+      }
+    ]
+  },
+  "runtime_sha256": {
+    "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+    "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+    "opensips-example.cfg": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e"
+  },
+  "pacotes_sha256": {
+    "libsframe1_2.44-3_amd64.deb": "38f625dfdc582717029ac3a3e97c51d994ec2e7a0e9b230c6b44e40d1276311f",
+    "binutils-common_2.44-3_amd64.deb": "002da5d23f8757dee97a2c0a40e0e1d4d85a43da094488ee2ee7068d4d3691f9",
+    "linux-perf_6.12.122-1_amd64.deb": "71018214ae5933ee301e65583f2b5420ce530fb15830eef42a4a206474d04419",
+    "binutils-x86-64-linux-gnu_2.44-3_amd64.deb": "e6741ce95ff0f7a131c8d9faa3528ccbbc453078bbc62a97da81340ed7462c53",
+    "libbinutils_2.44-3_amd64.deb": "4f4664c8a8f0ad0c8631c39fab02e3d8d86ccc6f4436a1d59f059dbcb0492679",
+    "libctf-nobfd0_2.44-3_amd64.deb": "e280b2be3db6e584500e865c251605b95c346767d87ccb2524e44992048fc657",
+    "libctf0_2.44-3_amd64.deb": "120cafcd93132a276fa92a8fb4cf39b23d14e5a3e348f4f5580638d71ca95ac5",
+    "libbabeltrace1_1.5.11-4+b2_amd64.deb": "ae7119a21627f296fa28a46ece67b01b1cbc87e32e971f8fd7629d0f42d1d4b1",
+    "libpython3.13_3.13.5-2+deb13u5_amd64.deb": "aa4cdb7e15f5f445ab268160d428518a4daf2a086ee3e6ea30f6082785236dea",
+    "libtraceevent1_1%3a1.8.4-2_amd64.deb": "94e6599aefb87b1ef4b514a748e4b1af66a198523352aca1fb6ff19f7506d0d4",
+    "libunwind8_1.8.1-0.1_amd64.deb": "db21a86dd05c93413f0ef36282a9c64d32410d240f332273a53be1408bec1f62",
+    "libdebuginfod1t64_0.192-4_amd64.deb": "399d156a8a631889c71b1fdeb853d8effc40f812870a0b7b0eb09e04eb0dfa5e",
+    "libopencsd1_1.5.5-1_amd64.deb": "0e6e124ab5834da932d93082b326dbbaf034249e522bddb214ca2bc85808c398",
+    "libperl5.40_5.40.1-6+deb13u1_amd64.deb": "e44777ff47ad248d1debd57e1f96ab5e89061a341008ae39880ba3b5fc15f273",
+    "libdw1t64_0.192-4_amd64.deb": "6b41d3895b40eff429dd8013f0c13b6e26371a26491f414dbf66ba86c4c2c3f1",
+    "libcurl3t64-gnutls_8.14.1-2+deb13u7_amd64.deb": "9475c591b338b81859ee6d06bf2a9fbb01b52f184c235afa7f6e7f1652136e55",
+    "libngtcp2-16_1.11.0-1+deb13u1_amd64.deb": "627eec81ebbd48c4e6091f5cd9dc5070b792b7075000eed60ab08c7daa961caf",
+    "libngtcp2-crypto-gnutls8_1.11.0-1+deb13u1_amd64.deb": "2a7f109c0c4db6a800e4661c5e5e34e1f1f83c8162482276183d1ada9da7c96c"
+  },
+  "teardown": true,
+  "sha256_suite": "8beeeb73cef6a6015ac0a54e1b8be2467848b15b0c9c6c82d3876820759fa8d6",
+  "sha256_relatorio_privado": "5388b501386bcd755751fea5ab6b16e3bd129b4625f123105e8286c08ec24821"
+}
