@@ -19,6 +19,8 @@ if [[ -f rc2/profile.json ]]; then
 fi
 limits=$(python3 -B lab/performance/hold_plan.py node "$calls" "$caps" "$window" "$@")
 read -r lifetime idle_min disk_min media_s ram_min sbc_port_max watch <<< "$limits"
+sbc_lifetime=1800
+if [[ $local_rc2 && $window == 1800 ]]; then sbc_lifetime=$lifetime; fi
 disk=$(df -Pk . | awk 'NR==2 {print $4}')
 ram=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
 if (( disk < disk_min || ram < ram_min )); then
@@ -62,13 +64,13 @@ unshare --net /bin/bash -c '
     ip link set lo up
     ip addr add 192.168.56.10/32 dev lo
     ip addr add 192.168.56.30/32 dev lo
-    root=$1 scope=$2 port_max=$3 sbc_vcpus=$4 media_s=$5 local_rc2=$6
-    shift 6
+    root=$1 scope=$2 port_max=$3 sbc_vcpus=$4 media_s=$5 local_rc2=$6 sbc_lifetime=$7
+    shift 7
     if [[ $scope == direct ]]; then
         exec /bin/bash "$root/routed_hold.sh" "$1" "$2" "$3" lo "${@:4}"
     fi
     ip addr add 192.168.56.20/32 dev lo
-    taskset -c "0-$((sbc_vcpus-1))" /bin/bash "$root/routed_sbc.sh" routed hold userspace hostinger 1800 "$port_max" > local-sbc.log 2>&1 &
+    taskset -c "0-$((sbc_vcpus-1))" /bin/bash "$root/routed_sbc.sh" routed hold userspace hostinger "$sbc_lifetime" "$port_max" > local-sbc.log 2>&1 &
     sbc=$!
     trap "kill -TERM $sbc 2>/dev/null || true; wait $sbc || true" EXIT
     for ((attempt=0; attempt<60; attempt++)); do
@@ -88,7 +90,7 @@ unshare --net /bin/bash -c '
     fi
     ((hold_rc == 0)) || exit "$hold_rc"
     printf "%s\n" "NG DRAINED"
-' qualify "$root" "$scope" "$sbc_port_max" "$sbc_vcpus" "$media_s" "$local_rc2" "$calls" "$caps" "$window" "$@" || rc=$?
+' qualify "$root" "$scope" "$sbc_port_max" "$sbc_vcpus" "$media_s" "$local_rc2" "$sbc_lifetime" "$calls" "$caps" "$window" "$@" || rc=$?
 snapshot > host.after
 cmp host.before host.after
 if ((rc == 0)); then printf 'TEARDOWN OK\n'; fi

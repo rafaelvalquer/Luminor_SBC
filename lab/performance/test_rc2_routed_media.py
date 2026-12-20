@@ -139,6 +139,23 @@ class RoutedRc2Test(unittest.TestCase):
                     caps=20, rc2=rc2, qualify=True, local_bridge=True,
                     budget=SafetyBudget(capture_mib=remote.file_mib))
 
+    def test_local_rc2_30_minute_launch_uses_planned_limits(self):
+        from rc2_routed_series import local_budget
+
+        rc2 = RoutedRc2("PCMA", "reference", b"g711", b"g729", b"ELF")
+        budget = local_budget(1800)
+        plan = hold_plan(150, 30, 1800, budget, profile="rc2-local")
+        launch, _ = command("generator", "5"*12, b"runtime", (150, 1800), host="hostinger",
+                            caps=30, rc2=rc2, budget=budget, qualify=True, local_bridge=True)
+        self.assertIn(f"RuntimeMaxSec={plan.runtime_s}s", launch[-1])
+        self.assertIn(f"LimitFSIZE={plan.file_mib}M", launch[-1])
+        self.assertIn("MemoryMax=1024M", launch[-1])
+        self.assertIn("hostinger local-bridge 2 150 30 1800 12288 1024 64 1024", launch[-1])
+        self.assertGreater(plan.runtime_s, plan.sipp_timeout_s)
+        self.assertGreater(plan.free_kib, plan.file_mib * 1024)
+        for window in (300, 3600):
+            self.assertEqual(local_budget(window), SafetyBudget())
+
     def test_local_rc2_rejects_unapproved_topologies(self):
         rc2 = RoutedRc2("PCMA", "reference", b"g711", b"g729", b"ELF")
         options = dict(host="hostinger", caps=5, rc2=rc2, qualify=True, local_bridge=True)

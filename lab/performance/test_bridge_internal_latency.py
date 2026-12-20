@@ -66,6 +66,17 @@ class BridgeInternalLatencyTest(unittest.TestCase):
         report = analyze(pcap(events() + alternate), 2)
         self.assertEqual(report["latency_ms"]["offer_to_ng_response"], {"p50": 2, "p95": 5, "p99": 5})
 
+    def test_local_rc2_uses_the_selected_ng_port(self):
+        for port in (22230, 22231):
+            actual = [(ms, pair, port if source == 2223 else source,
+                       port if destination == 2223 else destination, payload)
+                      for ms, pair, source, destination, payload in events()]
+            with self.subTest(port=port):
+                report = analyze(pcap(actual), 1, ng_port=port)
+                self.assertEqual(report["latency_ms"]["ingress_to_egress"]["p99"], 7)
+                with self.assertRaisesRegex(ValueError, "Cobertura"):
+                    analyze(pcap(actual), 1)
+
     def test_missing_or_ambiguous_matches_are_rejected(self):
         cases = (
             (events(answer_cookie=b"b"), "Resposta NG ausente"),

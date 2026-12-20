@@ -7,7 +7,7 @@ from pathlib import Path
 import secrets
 import subprocess
 
-from hold_plan import hold_plan
+from hold_plan import DEFAULT_BUDGET, SafetyBudget, hold_plan
 from hold_series import ROOT, atomic_json, controller_lock, digest, local_attempt, now, read_json
 from rc2_report import CODECS
 from rc2_runner import ORDER
@@ -16,10 +16,15 @@ from routed_calibration import command, run, runtime_index
 from routed_rc2 import read_profile
 
 
+def local_budget(window):
+    return SafetyBudget(capture_mib=12288) if window == 1800 else DEFAULT_BUDGET
+
+
 def run_local(job, evidence, calls, caps, window, runtime, profile):
-    plan = hold_plan(calls, caps, window, profile="rc2-local")
+    budget = local_budget(window)
+    plan = hold_plan(calls, caps, window, budget, profile="rc2-local")
     ssh, payload = command("generator", job, runtime, (calls, window), host="hostinger",
-                           caps=caps, rc2=profile, qualify=True, local_bridge=True)
+                           caps=caps, rc2=profile, budget=budget, qualify=True, local_bridge=True)
     output, errors = evidence / "local-stdout.log", evidence / "local-stderr.log"
     with output.open("xb") as stdout, errors.open("xb") as stderr:
         with subprocess.Popen(ssh, stdin=subprocess.PIPE, stdout=stdout, stderr=stderr) as process:
@@ -76,8 +81,9 @@ def series(args):
     if local and args.sbc != "hostinger":
         raise ValueError("O diagnóstico RC.2 local usa o runtime pareado da Hostinger")
     plan_profiles = ("rc2-local",) if local else ("rc2-routed-generator", "rc2-routed-sbc")
+    budget = local_budget(args.window) if local else DEFAULT_BUDGET
     for profile in plan_profiles:
-        hold_plan(args.calls, args.caps, args.window, profile=profile)
+        hold_plan(args.calls, args.caps, args.window, budget, profile=profile)
     runtime = runtime_index(args.runtime)
     profiles = {variant: read_profile(args.codec, variant, args.inputs) for variant in set(ORDER)}
     dimensions = args.calls, args.caps, args.window, args.codec
@@ -88,6 +94,8 @@ def series(args):
     }
     if local:
         config["topologia"] = "local-bridge"
+        if budget != DEFAULT_BUDGET:
+            config["captura_teto_mib"] = budget.capture_mib
     checkpoint = base / ("serie-rc2-local.json" if local else "serie-rc2-roteada.json")
     packaged_index = sha256(runtime).hexdigest()
     with controller_lock(base / ".serie-rc2.lock"):

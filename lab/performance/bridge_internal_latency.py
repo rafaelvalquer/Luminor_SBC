@@ -1,4 +1,4 @@
-"""Correlacione INVITEs e NG em uma captura Ethernet local do Bridge."""
+"""Correlacione INVITEs e NG em uma captura Ethernet local do SBC."""
 
 import argparse
 from dataclasses import dataclass
@@ -17,6 +17,7 @@ EGRESS = ENDPOINTS[20], ENDPOINTS[30]
 LOCAL = LOOPBACK, LOOPBACK
 SIP_PORTS = range(5060, 5068)
 NG_PORT = 2223
+LOCAL_NG_PORTS = (NG_PORT, 22230, 22231)
 
 
 @dataclass
@@ -85,7 +86,7 @@ def invite(payload, host):
     return fields[b"call-id"], sdp_port(body, host)
 
 
-def collect(stream):
+def collect(stream, ng_port):
     ingress, egress, requests, replies = {}, {}, {}, {}
     for frame, (time_ns, data) in enumerate(packets(stream, ethernet=True)):
         when = (time_ns, frame)
@@ -94,12 +95,12 @@ def collect(stream):
             continue
         pair, source, target, payload = parsed
         if pair == LOCAL:
-            if (source == NG_PORT) == (target == NG_PORT):
+            if (source == ng_port) == (target == ng_port):
                 continue
             cookie, separator, body = payload.partition(b" ")
             if not cookie or not separator or not body:
                 raise ValueError("Cookie NG ausente")
-            if target == NG_PORT:
+            if target == ng_port:
                 record(requests, (source, cookie), when, body)
             else:
                 record(replies, (target, cookie), when, body)
@@ -128,12 +129,14 @@ def percentiles(values):
             for p in (50, 95, 99)}
 
 
-def analyze(stream, calls):
+def analyze(stream, calls, *, ng_port=NG_PORT):
     if calls <= 0:
         raise ValueError("A quantidade de chamadas deve ser positiva")
+    if ng_port not in LOCAL_NG_PORTS:
+        raise ValueError("Porta NG sem perfil local reconhecido")
     decode = runpy.run_path(str(Path(__file__).resolve().parents[1] /
                                "check-p7-media-call-correlation.py"))["decode"]
-    sip_in, sip_out, requests, replies = collect(stream)
+    sip_in, sip_out, requests, replies = collect(stream, ng_port)
     incoming, outgoing = by_port(sip_in, calls), by_port(sip_out, calls)
     segments = {name: [] for name in
                 ("ingress_to_offer", "offer_to_ng_response", "ng_response_to_egress", "ingress_to_egress")}
@@ -171,10 +174,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path)
     parser.add_argument("--calls", type=int, required=True)
+    parser.add_argument("--ng-port", type=int, choices=LOCAL_NG_PORTS, default=NG_PORT)
     args = parser.parse_args()
     try:
         with args.capture.open("rb") as stream:
-            report = analyze(stream, args.calls)
+            report = analyze(stream, args.calls, ng_port=args.ng_port)
     except (OSError, ValueError) as error:
         parser.exit(1, f"Falha ao correlacionar SIP/NG: {error}\n")
     print(json.dumps(report, indent=2))

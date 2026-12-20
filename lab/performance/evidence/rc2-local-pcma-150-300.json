@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "escopo": "refinamento_rc2_pcma_local_hostinger",
-  "status": "PASS_REFINAMENTO",
+  "status": "AMOSTRAS_DE_REFINAMENTO",
   "rodadas": [
     {
       "job": "a7c670631957",
@@ -35,7 +35,86 @@
       "g711_saida_janelas_de_tom_total": 236250,
       "g729_saida_janelas_de_tom_validas": 236250,
       "g729_saida_janelas_de_tom_total": 236250,
-      "sha256_relatorio": "2177a8ad7295ccfb24cb5980cbc553db1a8a29de3300531194de03c28717b1ec"
+      "sha256_relatorio": "2177a8ad7295ccfb24cb5980cbc553db1a8a29de3300531194de03c28717b1ec",
+      "roteamento": {
+        "calls": 150,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.377,
+            "p95": 0.822,
+            "p99": 1.471
+          },
+          "offer_to_ng_response": {
+            "p50": 0.352,
+            "p95": 0.776,
+            "p99": 13.727
+          },
+          "ng_response_to_egress": {
+            "p50": 0.077,
+            "p95": 0.236,
+            "p99": 0.569
+          },
+          "ingress_to_egress": {
+            "p50": 0.823,
+            "p95": 1.563,
+            "p99": 14.462
+          }
+        },
+        "sha256_pcap_sip_ng": "27441e3be1b359c2b3d33dbc65a2c45cde449521527103f5e82794df47a98d90",
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "status": "PASS_REFINAMENTO"
+    },
+    {
+      "job": "b6a9ff5d0405",
+      "engine": "reference",
+      "status": "INVALIDO_CONTINUIDADE_RTP",
+      "chamadas": 150,
+      "caps_configurados": 30,
+      "janela_s": 300,
+      "midia_s": 315,
+      "caps_observados": 29.997696821129974,
+      "p99_invite_200_ms": 22.785,
+      "captura_descartes_kernel": 0,
+      "ng_sessoes_finais": 0,
+      "quadros_por_perna": {
+        "g711_entrada": 2362500,
+        "g729_entrada": 2362500,
+        "g711_saida": 2362500,
+        "g729_saida": 2362500
+      },
+      "motivo": "O validador rejeitou áudio RTP insuficiente em pelo menos um fluxo dentro da janela SIP.",
+      "sha256_pcap_local": "d407259249ac972d6d84a0d844de79adc2cd3f575b9a173d992484a1aee65b39",
+      "sha256_relatorio_provisorio": "e0449fb061a5b7a9dad083b645652f709a52e78f0cd98397006b375c479599d6",
+      "roteamento": {
+        "calls": 150,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.391,
+            "p95": 1.336,
+            "p99": 2.875
+          },
+          "offer_to_ng_response": {
+            "p50": 0.36,
+            "p95": 3.784,
+            "p99": 19.305
+          },
+          "ng_response_to_egress": {
+            "p50": 0.086,
+            "p95": 0.381,
+            "p99": 1.457
+          },
+          "ingress_to_egress": {
+            "p50": 0.868,
+            "p95": 6.605,
+            "p99": 21.603
+          }
+        },
+        "sha256_pcap_sip_ng": "7f025572943fc17d29f88c4eff33e647b60d6520a992308ea454d073ad292ab8",
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      }
     }
   ],
   "captura_descartes_kernel": 0,

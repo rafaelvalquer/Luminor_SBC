@@ -17,7 +17,8 @@
 | RC2-PCMU local 60 s | ABBA PCMU ↔ G.729 a 100/20 | Pendente | Quatro rodadas válidas, áudio e NG conferidos. [Dados](evidence/rc2-local-pcmu-100-60.json) | Pendente |
 | RC2-PCMA local 160/32 | ABBA PCMA ↔ G.729 por 60 s | Pendente | INVÁLIDO após correção SIP, por continuidade RTP na saída PCMA. [Dados](evidence/rc2-local-pcma-160-60-continuity.json) | Pendente |
 | RC2-PCMA local 150/30 | ABBA PCMA ↔ G.729 por 60 s | Pendente | Quatro rodadas válidas. [Prova](evidence/rc2-local-pcma-150-60.json) | Pendente |
-| RC2-PCMA local 150/30 · 300 s | PCMA Optimized ↔ G.729 por 5 min | Pendente | Uma janela local válida com 2.362.500 quadros por perna e drenagem NG. [Prova](evidence/rc2-local-pcma-150-300.json) | Pendente |
+| RC2-PCMA local 150/30 · 300 s | PCMA ↔ G.729 por 5 min | Pendente | Optimized passou em SIP e mídia. Standard ficou inválida por continuidade. Os dois p99 internos excederam 5 ms. [Prova](evidence/rc2-local-pcma-150-300.json) | Pendente |
+| RC2-PCMA local 150/30 · 1.800 s | PCMA Optimized ↔ G.729 por 30 min | Pendente | Primeira janela em execução, com guarda de espaço e de cgroup | Pendente |
 | RC2-PCMA local 200/40 | ABBA PCMA ↔ G.729 por 60 s | Pendente | INVÁLIDO na terceira rodada por descontinuidade nas saídas. [Prova](evidence/rc2-local-pcma-200-60-continuity.json) | Pendente |
 | RC2-PCMA local 60 s | ABBA PCMA ↔ G.729 a 100/20 | Pendente | Quatro rodadas válidas, áudio e NG conferidos. [Dados](evidence/rc2-local-pcma-100-60.json) | Pendente |
 | RC2-PCMA-1800 | PCMA Optimized ↔ G.729, 10 chamadas e 2 CAPS por 30 min | Pendente | INVÁLIDO por perda entre o gerador e o SBC, com captura sem descartes. [Prova](evidence/rc2-routed-pcma-1800-network.json) | Gerador concluiu a janela SIP de 30 min |
