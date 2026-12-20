@@ -19,6 +19,7 @@
 | RC2-PCMA local 150/30 | ABBA PCMA ↔ G.729 por 60 s | Pendente | Quatro rodadas válidas. [Prova](evidence/rc2-local-pcma-150-60.json) · [Trânsito por quadro em duas rodadas](evidence/rc2-local-frame-latency-150-60.json) | Pendente |
 | RC2-PCMA local 150/30 · 300 s | PCMA ↔ G.729 por 5 min | Pendente | Optimized passou em SIP e mídia. Standard ficou inválida por continuidade. Os dois p99 internos excederam 5 ms. [Prova](evidence/rc2-local-pcma-150-300.json) | Pendente |
 | RC2-PCMA local 150/30 · 1.800 s | PCMA Optimized ↔ G.729 por 30 min | Pendente | SIP completou os 30 min. Ensaio inválido por sequência RTP. Drenagem NG confirmada. [Prova](evidence/rc2-local-pcma-150-1800.json) | Pendente |
+| RC2-PCMA local 100/8 · 1.800 s | PCMA Optimized ↔ G.729 por 30 min | Pendente | Em execução após piloto de 60 s com p99 interno de 2,916 ms. [Calibração](evidence/rc2-local-pcma-100-caps-refinement.json) | Pendente |
 | RC2-PCMA local 200/40 | ABBA PCMA ↔ G.729 por 60 s | Pendente | INVÁLIDO na terceira rodada por descontinuidade nas saídas. [Prova](evidence/rc2-local-pcma-200-60-continuity.json) | Pendente |
 | RC2-PCMA local 60 s | ABBA PCMA ↔ G.729 a 100/20 | Pendente | Quatro rodadas válidas, áudio e NG conferidos. [Dados](evidence/rc2-local-pcma-100-60.json) | Pendente |
 | RC2-PCMA-1800 | PCMA Optimized ↔ G.729, 10 chamadas e 2 CAPS por 30 min | Pendente | INVÁLIDO por perda entre o gerador e o SBC, com captura sem descartes. [Prova](evidence/rc2-routed-pcma-1800-network.json) | Gerador concluiu a janela SIP de 30 min |
@@ -36,7 +37,8 @@
 | Bridge Ryzen PCMA 30 min | PCMA Userspace a 200/40 com captura integral | SIP e RTP válidos em uma rodada de 30 min. O p99 interno de 18,904 ms excedeu a meta. [Prova](evidence/bridge-ryzen-200-1800.json) | Pendente | Pendente |
 | Bridge Ryzen SHM | PCMA/UDP local, controle de 32 e 64 MiB | 610/122 passou por 300 s com 32 MiB. 640/128 falhou por SHM com 32 MiB. 800/160 e 1.200/240 passaram por 60 s com 64 MiB. A 1.400 e 1.600 houve erros SHM e descartes da captura. [Dados](evidence/bridge-ryzen-shm.json) | Pendente | Pendente |
 | RC2-ROUTED | ABBA externo, 10/2 por 60 s, identidade ELF, áudio, NG e drenagem | Pendente | PCMA passou quatro rodadas a 10/2 e uma janela Optimized de cinco minutos. PCMA e PCMU registraram perdas de rede a 25/5, e PCMU também a 10/2 | Gerador externo nas duas séries |
-| EXTRA | Forced, Secure, RTP/SRTP, SRTP/SRTP, Intelligent Media, NAT, failover, renegociação | Pendente | Pendente | Pendente |
+| Secure | TLS 1.3 e SDES Userspace, uma chamada por perfil | Pendente | Pendente | PASS funcional em RTP/SRTP, SRTP/RTP e SRTP/SRTP. [Provas](evidence/secure-media-lightsail.json) |
+| EXTRA | Forced, Intelligent Media, NAT, failover, renegociação | Pendente | Pendente | Pendente |
 | CPU | Afinidade, escalas de CPU, threads e workers | Pendente | Bridge local a 400/80 passou com 1 e 2 vCPUs do SBC. Escala dos demais modos e eficiência multicore pendentes. [Dados](evidence/bridge-affinity.json) | Pendente |
 | RATE | CAPS, CPS, concorrência estável e recuperação | Pendente | Pendente | Pendente |
 | MIX | Perfis A–F | Pendente | Pendente | Pendente |
@@ -44,3 +46,5 @@
 | LIMIT | Descoberta, refinamento, 3 repetições sustentadas e verificação da margem | Pendente | Pendente | Pendente |
 
 As linhas de capacidade exigem a qualificação P2 e verificação da disponibilidade de cada modo no candidato. Um modo incompleto recebe `NÃO SUPORTADO` somente após inspeção do candidato. Em função da ocupação do Ryzen, a ordem de ensaio por máquina pode variar dentro da fase.
+
+As calibrações Ryzen de 200 chamadas a 16 e 4 CAPS passaram em SIP e RTP por 60 s. Os p99 internos excederam 5 ms nos dois casos. [Dados](evidence/bridge-ryzen-200-ramp-refinement.json)

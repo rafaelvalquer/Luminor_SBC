@@ -27,6 +27,7 @@ sbc_cpus=${LUMINOR_PERF_RYZEN_SBC_CPUS:-16,18}
 case "$sbc_cpus" in
     16|16,18|16,18,24,26) ;;
     16,18,28,30) [[ $partitions && $topology == bridge ]] ;;
+    0,2,4,6,16,18,28,30) [[ $partitions && $topology == bridge ]] ;;
     *) echo "Afinidade do SBC fora da matriz Ryzen" >&2; exit 2 ;;
 esac
 generator_cpus=${LUMINOR_PERF_RYZEN_GENERATOR_CPUS:-20,22}
@@ -38,6 +39,33 @@ case "$generator_cpus" in
 esac
 [[ ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv && $(ip -o link show | wc -l) -eq 1 ]]
 [[ -z $(ip route show default) && -z $(ip -6 route show default) ]]
+if [[ $sbc_cpus == 0,2,4,6,16,18,28,30 ]]; then
+    [[ $generator_cpus == 12,14,20,22,24,26 ]]
+fi
+check_affinity() {
+    local expected=$1 actual
+    actual=$(taskset -c "$expected" awk '/^Cpus_allowed_list:/ { print $2 }' /proc/self/status)
+    if [[ $actual != "$expected" ]]; then
+        echo "FAIL_RESOURCE_LIMIT afinidade efetiva $actual divergiu de $expected" >&2
+        return 1
+    fi
+}
+check_affinity "$generator_cpus"
+if [[ $topology == bridge ]]; then
+    check_affinity "$sbc_cpus"
+    if [[ $partitions ]]; then
+        read -r -a benchmark_cpus <<< "${sbc_cpus//,/ } ${generator_cpus//,/ }"
+        declare -A sibling_groups=()
+        for cpu in "${benchmark_cpus[@]}"; do
+            siblings=$(<"/sys/devices/system/cpu/cpu$cpu/topology/thread_siblings_list")
+            if [[ ! $siblings || ${sibling_groups[$siblings]:-} ]]; then
+                echo "FAIL_RESOURCE_LIMIT CPUs compartilham núcleo na topologia exposta" >&2
+                exit 2
+            fi
+            sibling_groups[$siblings]=1
+        done
+    fi
+fi
 [[ -d /reservation ]]
 exec 9>/reservation/bridge.lock
 flock -n -E 75 9

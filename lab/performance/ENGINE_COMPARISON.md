@@ -133,3 +133,5 @@ Uma rodada válida de cada variante do mesmo ABBA foi reanalisada a 150 chamadas
 | Optimized | G.729 → PCMA | 450.000 | 5,124 ms | 40,514 ms | 43,702 ms |
 
 A Optimized teve menor p99 nos dois sentidos nessas amostras. Falta repetir a medição para caracterizar a variabilidade entre rodadas. [Dados e hashes](evidence/rc2-local-frame-latency-150-60.json)
+
+Nas calibrações locais Optimized com 100 chamadas, a mídia passou por 60 s a 16 e 8 CAPS. O p99 interno foi de 5,076 ms a 16 CAPS e 2,916 ms a 8 CAPS. A segunda rampa foi usada para a próxima janela de 30 min. [Dados](evidence/rc2-local-pcma-100-caps-refinement.json)

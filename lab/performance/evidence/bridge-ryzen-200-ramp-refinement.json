@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "escopo": "Bridge PCMA Userspace, Ryzen Docker/WSL2, quatro pares",
+  "cpus_sbc": [
+    16,
+    18,
+    28,
+    30
+  ],
+  "cpus_gerador_captura": [
+    12,
+    14,
+    20,
+    22,
+    24,
+    26
+  ],
+  "opensips_shm_mib": 128,
+  "rodadas": [
+    {
+      "chamadas": 200,
+      "caps_configurados": 16,
+      "caps_observados": 15.997004316089706,
+      "janela_s": 60,
+      "p99_sip_ms": 31.316,
+      "quadros_por_perna": {
+        "uac_sbc": 830000,
+        "uas_sbc": 830000,
+        "sbc_uac": 830000,
+        "sbc_uas": 830000
+      },
+      "sessoes_ng_finais": 0,
+      "captura_descartes_kernel": 0,
+      "rtp_validado": true,
+      "pcap_sha256": "79cef5befe4297a65575ebdb833096c91cc6f8249ac6b88373bfc22ba8991f16",
+      "pcap_sip_ng_sha256": "ac8ce49d7aea76858f2870a6436a379f952a74df411b9fcb5b6cc24102accced",
+      "roteamento": {
+        "calls": 200,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.452,
+            "p95": 1.317,
+            "p99": 2.856
+          },
+          "offer_to_ng_response": {
+            "p50": 0.279,
+            "p95": 0.62,
+            "p99": 29.819
+          },
+          "ng_response_to_egress": {
+            "p50": 0.076,
+            "p95": 0.152,
+            "p99": 0.448
+          },
+          "ingress_to_egress": {
+            "p50": 0.86,
+            "p95": 2.639,
+            "p99": 30.388
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      }
+    },
+    {
+      "chamadas": 200,
+      "caps_configurados": 4,
+      "caps_observados": 3.9997529132230953,
+      "janela_s": 60,
+      "p99_sip_ms": 14.731,
+      "quadros_por_perna": {
+        "uac_sbc": 1200000,
+        "uas_sbc": 1200000,
+        "sbc_uac": 1200000,
+        "sbc_uas": 1200000
+      },
+      "sessoes_ng_finais": 0,
+      "captura_descartes_kernel": 0,
+      "rtp_validado": true,
+      "pcap_sha256": "5951176b6d2599200a990738c0f185da11789437cca273f1ef7684cc5f3e2d5a",
+      "pcap_sip_ng_sha256": "1f2a415320ee9a6c683da3df5b34839ff54fdf89b761e53cba5fcfa29f0e454b",
+      "roteamento": {
+        "calls": 200,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.278,
+            "p95": 0.791,
+            "p99": 1.075
+          },
+          "offer_to_ng_response": {
+            "p50": 0.267,
+            "p95": 0.534,
+            "p99": 13.441
+          },
+          "ng_response_to_egress": {
+            "p50": 0.064,
+            "p95": 0.117,
+            "p99": 0.211
+          },
+          "ingress_to_egress": {
+            "p50": 0.653,
+            "p95": 1.327,
+            "p99": 14.32
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      }
+    }
+  ]
+}

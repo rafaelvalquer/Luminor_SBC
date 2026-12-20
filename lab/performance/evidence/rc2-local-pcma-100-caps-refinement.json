@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "escopo": "calibração local Optimized PCMA ↔ G.729, Hostinger",
+  "meta_p99_interno_ms": 5,
+  "rodadas": [
+    {
+      "job": "a424b9c2c442",
+      "codec": "PCMA",
+      "engine": "optimized",
+      "chamadas": 100,
+      "caps_configurados": 16,
+      "janela_s": 60,
+      "midia_s": 77,
+      "caps_observados": 15.998730444178086,
+      "cps_estabelecidos": 16.001668052669732,
+      "p99_invite_200_ms": 5.619,
+      "jitter_rtp_max_ms": 13.806226114206485,
+      "quadros_por_perna": 385000,
+      "ng_sessoes_finais": 0,
+      "rtpengine_cpu_nucleos_equivalentes": 0.44453708335409886,
+      "rtpengine_cpu_por_chamada": 0.0044453708335409885,
+      "rtpengine_rss_max_bytes": 92356608,
+      "rtpengine_cpus": [
+        0,
+        1
+      ],
+      "sbc_frequencia_mediana_mhz": 3544.672,
+      "sha256_elf": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "sha256_conf_sip": "7a33cf3dae9efc92c59ed0bf989a62dde70cd328f83f5061ac68f60f9c1bc018",
+      "sha256_indice_runtime_no_executor": "7c3e71030a5c5f6c1ac37e3526590d0a92668f890690b68d5bfe142b576ec8ea",
+      "sha256_pcap_local": "f1f95e9e5f4d00ad8f83d8780716a93ca4972092f5a726f7f4407aaf93c0e61e",
+      "sha256_audio_g711": "d9e904c3e973e5984674c196724685aa954fa9c6e63d6141b3e600c5ea7fb548",
+      "sha256_audio_g729": "883042497e03ff63947f4c606708d62c42073da7afa2970e12e05758ba99107e",
+      "g711_saida_janelas_de_tom_validas": 36600,
+      "g711_saida_janelas_de_tom_total": 38500,
+      "g729_saida_janelas_de_tom_validas": 38500,
+      "g729_saida_janelas_de_tom_total": 38500,
+      "sha256_relatorio": "7c49628b345433fa7b7f42b5b0d1c8718f07d200db5a76b5911c1e914b14a538",
+      "roteamento": {
+        "calls": 100,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.398,
+            "p95": 0.548,
+            "p99": 1.195
+          },
+          "offer_to_ng_response": {
+            "p50": 0.397,
+            "p95": 0.728,
+            "p99": 4.607
+          },
+          "ng_response_to_egress": {
+            "p50": 0.087,
+            "p95": 0.159,
+            "p99": 0.403
+          },
+          "ingress_to_egress": {
+            "p50": 0.897,
+            "p95": 1.498,
+            "p99": 5.076
+          }
+        },
+        "sha256_pcap_sip_ng": "9af42ab38c3be4d8730d7f97d13ca35c73a63b1fce5f4acd6c8c816a82428a83"
+      }
+    },
+    {
+      "job": "bf6a78681d21",
+      "codec": "PCMA",
+      "engine": "optimized",
+      "chamadas": 100,
+      "caps_configurados": 8,
+      "janela_s": 60,
+      "midia_s": 83,
+      "caps_observados": 7.9995332797553145,
+      "cps_estabelecidos": 8.00049198985085,
+      "p99_invite_200_ms": 6.239,
+      "jitter_rtp_max_ms": 15.492742553015075,
+      "quadros_por_perna": 415000,
+      "ng_sessoes_finais": 0,
+      "rtpengine_cpu_nucleos_equivalentes": 0.43760687506856283,
+      "rtpengine_cpu_por_chamada": 0.0043760687506856286,
+      "rtpengine_rss_max_bytes": 96497664,
+      "rtpengine_cpus": [
+        0,
+        1
+      ],
+      "sbc_frequencia_mediana_mhz": 3544.672,
+      "sha256_elf": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "sha256_conf_sip": "7a33cf3dae9efc92c59ed0bf989a62dde70cd328f83f5061ac68f60f9c1bc018",
+      "sha256_indice_runtime_no_executor": "7c3e71030a5c5f6c1ac37e3526590d0a92668f890690b68d5bfe142b576ec8ea",
+      "sha256_pcap_local": "289d892c9242b7318870bf6e536be37ce6610c86b6ea0e4a12e3a385debb1ffd",
+      "sha256_audio_g711": "92aa10756540d3a0d53030af95c33b71c3838b8cfa08abd97da78a289585ed8c",
+      "sha256_audio_g729": "b19c43a4dc69e43fd6c8f7c31a020e5be5886a3c3baf5dd81525ea0fc07080b6",
+      "g711_saida_janelas_de_tom_validas": 39500,
+      "g711_saida_janelas_de_tom_total": 41500,
+      "g729_saida_janelas_de_tom_validas": 41500,
+      "g729_saida_janelas_de_tom_total": 41500,
+      "sha256_relatorio": "de788a0d27eda58796112a500bce21961d93961d0b9469f4a96596af9af8bf07",
+      "roteamento": {
+        "calls": 100,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.377,
+            "p95": 0.793,
+            "p99": 1.223
+          },
+          "offer_to_ng_response": {
+            "p50": 0.379,
+            "p95": 0.653,
+            "p99": 1.578
+          },
+          "ng_response_to_egress": {
+            "p50": 0.076,
+            "p95": 0.173,
+            "p99": 0.307
+          },
+          "ingress_to_egress": {
+            "p50": 0.853,
+            "p95": 1.568,
+            "p99": 2.916
+          }
+        },
+        "sha256_pcap_sip_ng": "690a03b007e9071091039daf30fa01372e9e93f00f91c9057f73e8fb92571d2d"
+      }
+    }
+  ]
+}

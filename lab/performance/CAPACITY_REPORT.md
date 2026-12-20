@@ -12,7 +12,7 @@ Os degraus exploratórios de Bridge Userspace chegaram a 25 diálogos simultâne
 | Transcoding Standard | Em reserva pelo soak | PCMA/PCMU ↔ G.729, 400 a 200 CAPS, ABBA local de 4 s | Pendente |
 | Transcoding Luminor Optimized | Pendente | PCMA/PCMU ↔ G.729, 400 a 200 CAPS, ABBA local de 4 s. PCMA ↔ G.729, 150 a 30 CAPS por 300 s em uma janela local. [Prova](evidence/rc2-local-pcma-150-300.json) | Pendente |
 | Forced Transcoding | Pendente | Pendente | Pendente |
-| Secure Media | Pendente | Pendente | Pendente |
+| Secure Media | Pendente | Pendente | Uma chamada funcional em cada direção RTP/SRTP e em SRTP/SRTP com TLS 1.3. Capacidade pendente. [Provas](evidence/secure-media-lightsail.json) |
 | CAPS sustentáveis | Pendente | Pendente | Pendente |
 
 A exportação de limites depende de carga válida, três repetições por degrau sustentado e verificação de margem. O diagnóstico RC.2 apresenta CPU, RSS, latência SIP e jitter por carga. A escala multicore, saturação e faixas operacionais ainda aguardam séries comparáveis. [Gráfico RC.2](evidence/rc2-load.svg) O pico NG da calibração permanece um contador de execução e pode incluir sessões em estabelecimento.
