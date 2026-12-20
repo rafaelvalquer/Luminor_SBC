@@ -2773,6 +2773,8 @@ Executar o desenvolvimento em fases.
 
 Call Intelligence e Health Intelligence integram a P7. O [plano de execução](docs/development/call-health-intelligence.md) estabelece correlação por chave do CDR, observação assíncrona pelo Node Agent, histórico persistente e gates de integração e performance.
 
+A persistência RTCP W2 do Call Intelligence já tem prova de recuperação de backup após corte abrupto da VM, com arquivos frios e filas restaurados. A [evidência da P8](docs/installation/restored-clean-debian13.md#corte-de-energia-do-restore-rtcp-w2) complementa a validação funcional dos módulos na P7.
+
 Quando o snapshot final do RTPengine mistura amostras de mais de uma fonte, a projeção conserva os contadores por tentativa e deixa a qualidade por direção indisponível. O próximo incremento depende de uma fonte que preserve o vínculo entre emissor RTCP, fonte reportada e intervalo. [Prova em failover SIP e PostgreSQL](docs/development/call-health-intelligence.md#troca-de-ssrc-em-failover-sip-concorrente)
 
 ## P8 — Security & Reliability

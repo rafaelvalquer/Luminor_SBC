@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Corte de energia do restore RTCP W2 em QEMU
+
+Três guests Debian 13 offline retomaram a restauração após SIGKILL do QEMU na preparação, na publicação e após o commit. As 15 unidades ficaram bloqueadas em cada reboot. As duas primeiras retomadas preservaram o destino vazio. A terceira conservou o arquivo frio de 2.111 bytes com recibo, oito entradas W2, 28 entradas HEP e as sete contagens do PostgreSQL. UID, GID, modos, bytes e idempotência também passaram. A revisão independente e as 108 regressões Python foram aprovadas. Continuam pendentes o disparo agendado da retenção W2 após reboot e a combinação W2 com codec-defer. [Procedimento, contagens e hashes](docs/installation/restored-clean-debian13.md#corte-de-energia-do-restore-rtcp-w2)
+
 ## Backup e restauração transacional RTCP W2
 
 O formato 2 preserva o journal, os recibos de arquivo, a fila de recibos W2 e a captura HEP, com verificação do mesmo nó e capture ID no destino. A prova em Debian 13 descartável recuperou uma interrupção antes do commit e outra depois do commit PostgreSQL. Durante a primeira retomada, uma observação de uma encarnação posterior foi recusada antes de chegarem os seus recibos. Com a correção de admissão, o mesmo snapshot recuperou 20 relatórios, esvaziou ambas as filas e chegou a 60 observações após chamadas novas. O formato 1 continua disponível em instalações legadas. [Procedimento e evidências](docs/installation/restored-clean-debian13.md#backup-e-restauração-do-rtcp-w2)

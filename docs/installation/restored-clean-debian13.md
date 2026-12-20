@@ -143,4 +143,40 @@ A prova usou dois Debian 13 descartáveis com systemd, volumes ext4 independente
 
 Na primeira retomada, 19 relatórios foram aceitos e nove recusados. A repetição dos mesmos bytes após a chegada dos recibos gravou a observação faltante. A correção permite reentrega de uma encarnação posterior quando a criação sucede as janelas conhecidas e há avanço de época na mesma geração. A atribuição continua exigindo os recibos correspondentes. Com o pacote `luminor-sbc-cdr-spool_0.1.0+w2snapshot_amd64.deb`, SHA-256 `94ba355f917e6daa7c26b8d7857f027a655a731d99b640e9068fe2bf467612bf`, a restauração da mesma origem recuperou 20 observações e esvaziou as duas filas. Chamadas novas repetiram failover e re-INVITE nos dois sentidos, elevaram o total para 60 e deixaram zero sessões NG. O console respondeu HTTP 200.
 
-A preparação do volume de prova precisou de nós loop adicionais no contêiner e de ext4 para a configuração e os drop-ins, pois o overlay não ofereceu a criação atômica exigida pela recuperação. A prova PostgreSQL cobriu 20 migrações, divergência individual nas três contagens W2, reversão e privilégios locais. Passaram 108 testes Python, Go vet, Race Detector e revisão independente. Logs em `.worktrees/p7-w2-snapshot/` e `.worktrees/p7-w2-snapshot-sql/`. O corte de energia em QEMU e a transferência de arquivos frios W2 não vazios permanecem pendentes no ensaio do formato 2.
+A preparação do volume de prova precisou de nós loop adicionais no contêiner e de ext4 para a configuração e os drop-ins, pois o overlay não ofereceu a criação atômica exigida pela recuperação. A prova PostgreSQL cobriu 20 migrações, divergência individual nas três contagens W2, reversão e privilégios locais. Passaram 108 testes Python, Go vet, Race Detector e revisão independente. Logs em `.worktrees/p7-w2-snapshot/` e `.worktrees/p7-w2-snapshot-sql/`.
+
+### Corte de energia do restore RTCP W2
+
+Use um Debian QEMU descartável sem NIC. Prepare um destino vazio com o perfil W2, PostgreSQL e as unidades de retenção instaladas e deixe os serviços de observabilidade parados. Anexe, em ordem, o disco do sistema, o de evidências, o de journals, o de arquivos frios e o de backup. Use `cache=none` e anexe o backup como somente leitura. O backup deve conter um arquivo frio W2 com recibo, o cursor forense W2 e entradas nas duas filas W2. Cada cenário parte da mesma imagem vazia e usa discos graváveis independentes.
+
+Monte `/dev/vdb` em `/mnt/proof-evidence`. Mantenha os helpers de backup e restore juntos. O verificador monta os três volumes restantes. Com `fase` igual a `preparation`, `publication` ou `commit`, execute no guest:
+
+```bash
+evidencias=/mnt/proof-evidence
+digest=$(cat "$evidencias/manifest.sha256")
+sudo bash lab/verify-observability-restore-recovery.sh \
+    "$evidencias" "$evidencias/baseline" baseline "$digest"
+sudo python3 -B lab/restore-unified-observability.py \
+    /mnt/proof-backup/complete "$digest" /mnt/proof-archive --pause-after "$fase"
+```
+
+Ao receber `P8 RESTORE HARD CUT` com a fase esperada no serial, encerre o processo daquela VM descartável com SIGKILL e confirme o status 137. Reinicie com os mesmos discos, monte apenas `/dev/vdb` em `/mnt/proof-evidence` e rode a verificação pós-reboot:
+
+```bash
+evidencias=/mnt/proof-evidence
+digest=$(cat "$evidencias/manifest.sha256")
+sudo bash lab/verify-observability-restore-recovery.sh \
+    "$evidencias" "$evidencias/recovery" "$fase" "$digest"
+```
+
+A prova usou QEMU 10.0.13, Debian 13 amd64, kernel 6.12.122, 2 vCPUs e 1 GiB de RAM. O snapshot `d29a687c67e169a99a50cfe6892f692c3d08a6a484197f6fc26fb7a6fb431c42` foi capturado em Debian descartável a partir de chamadas reais de laboratório. Continha oito recibos W2 pendentes, 28 relatórios HEP e um arquivo frio de 2.111 bytes com SHA-256 `f308c4e88b4b824a62bb59d3cf366e9dfd3c94065efc97384b6f0349dba058c2`. A primeira execução identificou que a imagem de teste estava sem as duas unidades de retenção W2. As três provas foram repetidas com as unidades do repositório instaladas.
+
+O ID de boot mudou e as 15 unidades ficaram bloqueadas pelo systemd em cada caso. O corte na preparação descartou o temporário parcial. O corte na publicação recuperou os inodes, hashes e permissões originais. As sete contagens ficaram em zero nos dois casos. Após o commit, a recuperação conservou as contagens `[6, 42, 102, 12, 12, 0, 26]`, o journal, o arquivo frio com seu recibo e ambas as filas, com bytes, UID, GID e permissões conferidos. Repetir a recuperação deixou o inventário intacto e encerrou sem operação pendente. Esta prova termina com filas de teste restauradas e serviços parados. A drenagem após restauração foi verificada na prova anterior em contêiner. A revisão independente e os 108 testes Python passaram.
+
+Os seriais e `verified-results.log` estão no diretório local de evidências `.worktrees/p8-w2-qemu/` do worktree da P7.
+
+| Cenário | SHA-256 do serial do corte | SHA-256 do serial da recuperação |
+| --- | --- | --- |
+| `preparation-r2` | `2d653bbb6e93ec753ef7fba82b46a987d47cd191edf622955d9332902fa2096e` | `25735a392fed62cbf6d4384f8195df41bcc2695f1a021d5ce2d160ce2f73a747` |
+| `publication-r2` | `91a31e347d485e60fcdaf252d310e06cb71de744d912998be1d22309425b32e2` | `aaebb3b0fa0976d707ae767af758d5ba6c172e8d4f6057c043d9756f3ba0370f` |
+| `commit-r2` | `250070761353aca2fabe99b67d96ac24a5fa6f3b4fa24dbba568cce74931f971` | `6b5fe1dc50c78ec42cc569a12f092c7601a57077f1c4f2cc1bca6677bb15e5e6` |
