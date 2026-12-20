@@ -79,6 +79,7 @@ if [[ $recovery == 1 ]]; then
 fi
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-select-deferred-codec-transition.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-defer-ng-node-health-until-retry.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-skip-empty-b2b-context-copy.patch"
 if [[ $recovery == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-finish-pending-reinvite-on-bye-recovery.patch"
 else

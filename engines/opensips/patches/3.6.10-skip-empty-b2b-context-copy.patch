@@ -1,0 +1,6 @@
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -2230 +2230,2 @@ int fetch_ctx_value(struct b2b_ctx_val *vals, const str *name, str *out_val)
+-			memcpy(out_val->s, v->val.s, v->val.len);
++			if (v->val.len)
++				memcpy(out_val->s, v->val.s, v->val.len);

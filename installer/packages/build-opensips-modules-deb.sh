@@ -70,6 +70,7 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-reserve-b2b-session.patch
 install -m 0644 "$root/engines/opensips/patches/3.6.10-release-unpublished-tm-buffer.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-select-deferred-codec-transition.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-defer-ng-node-health-until-retry.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-skip-empty-b2b-context-copy.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-finish-pending-reinvite-on-bye.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-finish-pending-reinvite-on-bye-recovery.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-"{bind-media-attempt,publish-media-observation,capture-media-observation,capture-rtcp-quality,publish-rtcp-windows,sequence-rtcp-windows}.patch "$doc/"
