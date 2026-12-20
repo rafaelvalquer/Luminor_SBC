@@ -1,0 +1,267 @@
+{
+  "schema": 1,
+  "status": "PASS_PRIMEIRA_JANELA",
+  "escopo": "RC.2 Optimized PCMA ↔ G.729, Hostinger local",
+  "job": "92693952c0f3",
+  "chamadas": 50,
+  "caps_configurados": 4,
+  "janela_s": 1800,
+  "sip": {
+    "window_start_ns": 1797735928104274500,
+    "window_end_ns": 1797737728104274500,
+    "plateau_start_ns": 1797735921223277000,
+    "plateau_end_ns": 1797737734985272000,
+    "min_established": 50,
+    "max_established": 50,
+    "attempts": 50,
+    "completed": 50,
+    "failed": 0,
+    "retransmissions": 0,
+    "invite_200_ms": {
+      "p50": 1.351,
+      "p95": 2.395,
+      "p99": 2.967
+    },
+    "caps_observed": 3.9993431282959895,
+    "cps_established_observed": 3.9997198563561835,
+    "uas": {
+      "window_start_ns": 1797735928104659500,
+      "window_end_ns": 1797737728104659500,
+      "plateau_start_ns": 1797735921223277000,
+      "plateau_end_ns": 1797737734986042000,
+      "min_established": 50,
+      "max_established": 50,
+      "attempts": 50,
+      "completed": 50,
+      "failed": 0,
+      "retransmissions": 0,
+      "invite_200_ms": {
+        "p50": 0.168,
+        "p95": 0.551,
+        "p99": 0.677
+      },
+      "caps_observed": 3.999646072135331,
+      "cps_established_observed": 3.9996287691501613
+    }
+  },
+  "roteamento": {
+    "calls": 50,
+    "latency_ms": {
+      "ingress_to_offer": {
+        "p50": 0.36,
+        "p95": 0.628,
+        "p99": 1.034
+      },
+      "offer_to_ng_response": {
+        "p50": 0.391,
+        "p95": 0.647,
+        "p99": 1.002
+      },
+      "ng_response_to_egress": {
+        "p50": 0.079,
+        "p95": 0.249,
+        "p99": 0.691
+      },
+      "ingress_to_egress": {
+        "p50": 0.851,
+        "p95": 1.624,
+        "p99": 1.879
+      }
+    },
+    "meta_p99_ms": 5,
+    "p99_dentro_da_meta": true
+  },
+  "rtp": {
+    "valid": true,
+    "sip": {
+      "window_start_ns": 1797735928104274500,
+      "window_end_ns": 1797737728104274500,
+      "plateau_start_ns": 1797735921223277000,
+      "plateau_end_ns": 1797737734985272000,
+      "min_established": 50,
+      "max_established": 50,
+      "attempts": 50,
+      "completed": 50,
+      "failed": 0,
+      "retransmissions": 0,
+      "invite_200_ms": {
+        "p50": 1.351,
+        "p95": 2.395,
+        "p99": 2.967
+      },
+      "caps_observed": 3.9993431282959895,
+      "cps_established_observed": 3.9997198563561835,
+      "uas": {
+        "window_start_ns": 1797735928104659500,
+        "window_end_ns": 1797737728104659500,
+        "plateau_start_ns": 1797735921223277000,
+        "plateau_end_ns": 1797737734986042000,
+        "min_established": 50,
+        "max_established": 50,
+        "attempts": 50,
+        "completed": 50,
+        "failed": 0,
+        "retransmissions": 0,
+        "invite_200_ms": {
+          "p50": 0.168,
+          "p95": 0.551,
+          "p99": 0.677
+        },
+        "caps_observed": 3.999646072135331,
+        "cps_established_observed": 3.9996287691501613
+      }
+    },
+    "pcap_sha256": "bf028c9364790c1da799548b2cadc49945f42833bcc8cdf32121731a3e5d62a5",
+    "legs": {
+      "g711_entrada": {
+        "pt": 8,
+        "fluxos": 50,
+        "pacotes": 4557500,
+        "sequence_sha256": "aa8779e00e75b362c13af3c5954a539ecbb68699fdc5b207d2b1eaa1a2d0f1d3",
+        "audio_sha256": "4b615816422b260279e78f343e3dcbe784fb5924cc6377ba3a5066f7f55f78ce",
+        "janela_min_pacotes_por_fluxo": 90000,
+        "max_arrival_gap_ms": 44.249,
+        "max_jitter_ms": 12.361541686750817,
+        "janelas_de_tom_validas": null,
+        "janelas_de_tom_total": null
+      },
+      "g729_entrada": {
+        "pt": 18,
+        "fluxos": 50,
+        "pacotes": 4557500,
+        "sequence_sha256": "23f9df76072abe16831a1e3aa4718eb950c1daaed0085811220df521dceac4ea",
+        "audio_sha256": "33a85422d0ecbc70034a32385f02cbe9b20cab8df5966a12713357f4bf8ca507",
+        "janela_min_pacotes_por_fluxo": 90000,
+        "max_arrival_gap_ms": 51.368,
+        "max_jitter_ms": 13.725061373486112,
+        "janelas_de_tom_validas": null,
+        "janelas_de_tom_total": null
+      },
+      "g711_saida": {
+        "pt": 8,
+        "fluxos": 50,
+        "pacotes": 4557500,
+        "sequence_sha256": "510aff160d58fad7750ca9c33cebe20abcf8d948fdc9cd7e4c1b38bb0a507915",
+        "audio_sha256": "15746371591ad254cdea472d31ae22e37537d39518d1c9599e37db9668db96dc",
+        "janela_min_pacotes_por_fluxo": 89999,
+        "max_arrival_gap_ms": 37.115,
+        "max_jitter_ms": 4.052587278682275,
+        "janelas_de_tom_validas": 433000,
+        "janelas_de_tom_total": 455750
+      },
+      "g729_saida": {
+        "pt": 18,
+        "fluxos": 50,
+        "pacotes": 4557500,
+        "sequence_sha256": "7a1efe5e3638e1732529c12ac952cab23099592a55cdcf8d8d7327d833ab7257",
+        "audio_sha256": "accab7afe1f3e1edd2c917d56ac77776d59251c3fe950d44a74af7881a8a13aa",
+        "janela_min_pacotes_por_fluxo": 89999,
+        "max_arrival_gap_ms": 46.975,
+        "max_jitter_ms": 5.078600004058616,
+        "janelas_de_tom_validas": 455450,
+        "janelas_de_tom_total": 455750
+      }
+    }
+  },
+  "rc2": {
+    "variant": "optimized",
+    "codec": "PCMA",
+    "ng_port": 22231,
+    "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+    "perfil_sip_sha256": "7a33cf3dae9efc92c59ed0bf989a62dde70cd328f83f5061ac68f60f9c1bc018",
+    "cpu_affinity": [
+      0,
+      1
+    ],
+    "chains": [
+      {
+        "chain": "PCMA/8000 -> G729/8000",
+        "num": 0,
+        "packets": 4557500,
+        "bytes": 729200000,
+        "samples": 729200000
+      },
+      {
+        "chain": "G729/8000 -> PCMA/8000",
+        "num": 0,
+        "packets": 4557500,
+        "bytes": 91150000,
+        "samples": 729200000
+      }
+    ],
+    "sessions_after": 0
+  },
+  "pcap_bytes": 2917312535,
+  "eventos_cgroup_memoria": {
+    "low": 0,
+    "high": 0,
+    "max": 7587,
+    "oom": 0,
+    "oom_kill": 0,
+    "oom_group_kill": 0
+  },
+  "cpu_cgroup": {
+    "equivalentes_de_nucleo": 0.29739881428984344,
+    "uso_percentual_do_teto_local": null,
+    "delta_cpu_stat": {
+      "usage_usec": 534977358,
+      "user_usec": 316026649,
+      "system_usec": 218950709,
+      "nice_usec": 0,
+      "nr_periods": 0,
+      "nr_throttled": 0,
+      "throttled_usec": 0,
+      "nr_bursts": 0,
+      "burst_usec": 0
+    },
+    "limite": {
+      "cpu_max_observado": true,
+      "quota_us": null,
+      "periodo_us": 100000,
+      "quota_em_nucleos": null,
+      "cpus_efetivas": null,
+      "teto_local_em_nucleos": null
+    }
+  },
+  "memoria_cgroup": {
+    "limite_bytes": 1073741824,
+    "bytes": {
+      "inicio": 135999488,
+      "fim": 1073565696,
+      "maximo_amostrado": 1073741824
+    },
+    "pico_historico_cgroup_bytes": {
+      "inicio": 136925184,
+      "fim": 1073741824,
+      "maximo_amostrado": 1073741824
+    },
+    "swap_bytes": {
+      "inicio": 0,
+      "fim": 0,
+      "maximo_amostrado": 0
+    },
+    "anon_bytes": {
+      "inicio": 83894272,
+      "fim": 85045248,
+      "maximo_amostrado": 85045248
+    },
+    "file_bytes": {
+      "inicio": 43433984,
+      "fim": 948879360,
+      "maximo_amostrado": 953540608
+    },
+    "delta_eventos": {
+      "low": 0,
+      "high": 0,
+      "max": 7587,
+      "oom": 0,
+      "oom_kill": 0,
+      "oom_group_kill": 0
+    }
+  },
+  "sessoes_ng_finais": 0,
+  "sha256_relatorio_privado": "1271e9b6d822e928fc1bc97304253ae06aa330a579fec936052ffe2023bd16ab",
+  "sha256_amostras": "43e207839f55bc8ba1250244b9c2d54968760f627f4b5c305674bf986347b1af",
+  "captura_descartes_kernel": 0,
+  "teardown_confirmado": true
+}

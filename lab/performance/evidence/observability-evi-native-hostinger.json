@@ -1,0 +1,195 @@
+{
+  "schema": 1,
+  "escopo": "comparaÃ§Ã£o da publicaÃ§Ã£o EVI em trÃ¡fego misto nativo local",
+  "status": "PASS_EXPLORATORIO",
+  "perfil": {
+    "cdr_format": "v1",
+    "observability_profile": null,
+    "media_observations": false,
+    "measure_media_writer": false,
+    "link": "sbcv"
+  },
+  "perfil_sha256": "7b6c11a684af2fc8bc464fe7a1b8be98a3e6d7a8d830c8162844d128846e558a",
+  "opensips_sha256_config_normalizada": "3e167862c394b2117f52e2ae0b1accb9d2d6823bc8008627da0ebce5ac8a4489",
+  "host_snapshot_sha256": "750505c3a61c5d8440af419d992a54c9626554249e99f7294099e49b4f90755d",
+  "medias_por_modo": {
+    "individual": {
+      "cpu_usage_usec": 1142192,
+      "peak_memory_bytes": 75278336,
+      "evi_backpressure_reports": 0,
+      "postgres_wal_bytes": 337132,
+      "cdr_journal_bytes": 46800,
+      "routing_journal_bytes": 7430,
+      "relatos_contrapressao_evi": 0
+    },
+    "batch": {
+      "cpu_usage_usec": 909869,
+      "peak_memory_bytes": 76904448,
+      "evi_backpressure_reports": 0,
+      "postgres_wal_bytes": 332964,
+      "cdr_journal_bytes": 46830,
+      "routing_journal_bytes": 7440,
+      "relatos_contrapressao_evi": 0
+    }
+  },
+  "seconds_per_class": 10,
+  "cps_per_class": 2,
+  "blocks": [
+    {
+      "block": 1,
+      "evi": "individual",
+      "calls": 40,
+      "cdr": 200,
+      "pcap_sha256": "1b68bab7d385ef96b408b9676226aeb2854c2c18c505146fc29614a49322c930",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 1.91,
+          "p95_ms": 11.605,
+          "p99_ms": 19.714,
+          "measured_cps": 2.0
+        },
+        "pcma_g729": {
+          "p50_ms": 2.106,
+          "p95_ms": 16.279,
+          "p99_ms": 19.274,
+          "measured_cps": 2.0
+        }
+      },
+      "cpu_usage_usec": 1000212,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 76132352,
+      "peak_sessions": 16,
+      "cdr_events_while_media_active": 186,
+      "evi_backpressure_reports": 0,
+      "postgres_wal_bytes": 339488,
+      "cdr_journal_bytes": 46760,
+      "routing_journal_bytes": 7420,
+      "sha256_relatorio_original": "d5af81d80c887330a0d25bd1e8e972403d81ebc25b8ebaa0cb163ee4378e70e9",
+      "descartes_captura_kernel": 0,
+      "ng_sessoes_finais": 0
+    },
+    {
+      "block": 2,
+      "evi": "batch",
+      "calls": 40,
+      "cdr": 200,
+      "pcap_sha256": "bc19bb2584207384f9539c095fc56df371abc2fd1ee403652cb43985bedceb08",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 1.967,
+          "p95_ms": 3.272,
+          "p99_ms": 19.271,
+          "measured_cps": 2.0
+        },
+        "pcma_g729": {
+          "p50_ms": 1.99,
+          "p95_ms": 4.697,
+          "p99_ms": 19.368,
+          "measured_cps": 2.0
+        }
+      },
+      "cpu_usage_usec": 958308,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 76902400,
+      "peak_sessions": 16,
+      "cdr_events_while_media_active": 186,
+      "evi_backpressure_reports": 0,
+      "postgres_wal_bytes": 331216,
+      "cdr_journal_bytes": 46820,
+      "routing_journal_bytes": 7440,
+      "sha256_relatorio_original": "1bc7ba44065b5997ee8dfd16e269ea8475fa7ee5e7e4f975a8b014bc428fb454",
+      "descartes_captura_kernel": 0,
+      "ng_sessoes_finais": 0
+    },
+    {
+      "block": 3,
+      "evi": "batch",
+      "calls": 40,
+      "cdr": 200,
+      "pcap_sha256": "9f8b9771933990f45bd40b9f2b9754be5efa5c8ffa617b82351e4fbe83116636",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 1.85,
+          "p95_ms": 3.183,
+          "p99_ms": 15.51,
+          "measured_cps": 2.0
+        },
+        "pcma_g729": {
+          "p50_ms": 1.824,
+          "p95_ms": 3.017,
+          "p99_ms": 15.356,
+          "measured_cps": 2.0
+        }
+      },
+      "cpu_usage_usec": 861430,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 76906496,
+      "peak_sessions": 16,
+      "cdr_events_while_media_active": 186,
+      "evi_backpressure_reports": 0,
+      "postgres_wal_bytes": 334712,
+      "cdr_journal_bytes": 46840,
+      "routing_journal_bytes": 7440,
+      "sha256_relatorio_original": "4ba8debf912845d7efcce71461581340fe07fa2ddc7a7fa5d024662e526da562",
+      "descartes_captura_kernel": 0,
+      "ng_sessoes_finais": 0
+    },
+    {
+      "block": 4,
+      "evi": "individual",
+      "calls": 40,
+      "cdr": 200,
+      "pcap_sha256": "bdf3f891b0ddbaa881b1e46a8a20f45f9e97977d03f25f9dac3bca3e5a46fb74",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 2.149,
+          "p95_ms": 12.211,
+          "p99_ms": 18.994,
+          "measured_cps": 2.0
+        },
+        "pcma_g729": {
+          "p50_ms": 2.127,
+          "p95_ms": 12.681,
+          "p99_ms": 20.012,
+          "measured_cps": 2.0
+        }
+      },
+      "cpu_usage_usec": 1284172,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 74424320,
+      "peak_sessions": 16,
+      "cdr_events_while_media_active": 186,
+      "evi_backpressure_reports": 0,
+      "postgres_wal_bytes": 334776,
+      "cdr_journal_bytes": 46840,
+      "routing_journal_bytes": 7440,
+      "sha256_relatorio_original": "2e1b622ea0d6187cbded70aab4d9aff92c60b84f3baf18e672530d102e5ac075",
+      "descartes_captura_kernel": 0,
+      "ng_sessoes_finais": 0
+    }
+  ],
+  "maquina": "hostinger",
+  "raiz_privada": "luminor-p7-native.VdaHRBR2",
+  "identidade_toolchain": {
+    "sipp": "0e5f7d9d62a4082284a998db52a18490ccb04cbb0e2e2f6bd31d09872e55a4ac",
+    "fixture_g729": "72a2726e6d5cab97ee5c9450d8a6db31a965b0c80279dcbafad97b7f0c632a19",
+    "manifesto_pacotes_postgres": "82178717afc4c3f31358bc6d8bdf41c3eec81188708dd00d3fdec2e7843a8678",
+    "opensips": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+    "rtpengine": "79c51373dcb442aa3b0b20d90797a09ab08359c71d626f975faf73a0292455e5",
+    "spool": "85514777ece6c799647c543d6f9f30e213c3f6639cbb13225233de1f6ad0a6cc"
+  },
+  "tentativas_antes_do_abba": [
+    {
+      "registro": "luminor-p7-native.kKPYc8yY",
+      "evento": "Falha de startup no endereço do socket AF_UNIX, sem carga"
+    },
+    {
+      "registro": "luminor-p7-native.oJCjLxLM",
+      "evento": "Gerador encerrou antes do SIPp por PATH sem FFmpeg, sem carga"
+    }
+  ]
+}

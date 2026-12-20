@@ -59,3 +59,11 @@ Com uma CPU no Ryzen e SHM de 128 MiB, o Bridge PCMA local passou a 700/140 por 
 O Bridge local Kernel na Lightsail passou a 10/2, 25/5, 36/8, 64/12 e 80/16 por 60 s com a prova das portas do módulo. A 36/8, p99 interno de 4,642 ms. [Provas](evidence/bridge-kernel-lightsail-local.json)
 
 Os ABBA locais da Lightsail passaram em SIP, áudio e drenagem para PCMA e PCMU ↔ G.729 a 10/2 por 60 s. Sete dos oito p99 internos superaram 5 ms. [PCMA](evidence/rc2-local-lightsail-pcma-10-60.json) · [PCMU](evidence/rc2-local-lightsail-pcmu-10-60.json)
+
+A janela Hostinger RC.2 Optimized 50/4 por 30 min passou em SIP, áudio, drenagem e p99 interno. Uma de três repetições exigidas foi concluída. [Prova](evidence/rc2-local-pcma-50-4-1800.json)
+
+A janela Ryzen Bridge 52/4 por 30 min passou SIP, RTP e p99 interno. O resumo offline recuperou as métricas disponíveis, e o executor original encerrou antes de gerar o arquivo final de sockets. [Prova](evidence/bridge-ryzen-52-4-1800.json)
+
+O Ryzen passou dois ABBA locais de RC.2 a 10/5 com PCMA e PCMU ↔ G.729, quatro segundos de mídia por chamada. [Provas](evidence/rc2-ryzen-abba-10.json)
+
+O ABBA EVI da Hostinger completou quatro blocos de 40 chamadas no mix 50% Bridge PCMA e 50% PCMA ↔ G.729. [Provas](evidence/observability-evi-native-hostinger.json)

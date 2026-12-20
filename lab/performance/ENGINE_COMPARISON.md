@@ -149,3 +149,11 @@ As quatro rodadas ABBA locais de 10 chamadas a 2 CAPS e 60 s completaram SIP, á
 ### PCMA ↔ G.729 por 30 minutos a 100 chamadas na Hostinger
 
 A Optimized completou os 100 diálogos a 8 CAPS e registrou p99 interno de 2,284 ms. A captura sem descartes contabilizou 9.115.000 quadros nas quatro pernas. As duas saídas ultrapassaram o limite de 250 ms entre quadros, com máximos de 425,683 ms em PCMA e 433,135 ms em G.729. Os máximos nas entradas foram 68,547 e 56,661 ms. A rodada reprovou a continuidade de áudio. [Contagens e prova de latência](evidence/rc2-local-pcma-100-8-1800.json)
+
+### Ryzen · runtime pareado no Docker/WSL2
+
+Dois ABBA locais executaram dez chamadas a 5 CAPS por bloco, com quatro segundos de mídia por chamada e os mesmos ELF das variantes usados nos ensaios VPS. Nas 80 chamadas, SIP, mídia bidirecional, contadores das duas cadeias G.729 e drenagem passaram. O tempo médio de CPU do RTPengine por chamada foi 0,0370 s Standard e 0,0365 s Optimized em PCMA, e 0,0375 s e 0,0370 s em PCMU. A resolução do contador foi 0,01 s por processo em cada rodada, com duas amostras por engine e codec. [Evidências](evidence/rc2-ryzen-abba-10.json)
+
+A comparação inicial parou antes da carga porque o OverlayFS apresentou o dispositivo virtual do arquivo em `stat` e o dispositivo subjacente em `/proc/maps`. A repetição verificou o mapeamento nos dois processos, exigiu igualdade de caminho, dispositivo e inode e conferiu o hash da biblioteca carregada.
+
+Na Hostinger, a primeira prova a 50 chamadas e 4 CAPS por 30 min completou 4.557.500 quadros por perna. O p99 interno foi de 1,879 ms, e os intervalos máximos nas saídas PCMA e G.729 foram 37,115 ms e 46,975 ms. [Evidência](evidence/rc2-local-pcma-50-4-1800.json)

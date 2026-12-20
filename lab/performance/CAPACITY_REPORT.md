@@ -10,8 +10,8 @@ Os degraus exploratórios de Bridge Userspace chegaram a 25 diálogos simultâne
 | Pass-through G.711 | PCMA verificado no Bridge local. PCMU pendente. | PCMA verificado no Bridge externo e local. PCMU pendente. | PCMA verificado no Bridge externo e local. PCMU/PT0 validado em uma chamada. [Prova](evidence/passthrough-pcmu-lightsail.json) |
 | Pass-through G.729 | Pendente | Pendente | Uma chamada PT18 em Userspace com payload íntegro nas quatro pernas. [Prova](evidence/passthrough-g729-lightsail.json) |
 | Pass-through G.722 e Opus | Pendente | Pendente | Uma chamada por codec em Userspace, com payload e áudio verificados. [G.722](evidence/passthrough-g722-lightsail.json) · [Opus](evidence/passthrough-opus-lightsail.json) |
-| Transcoding Standard | Pendente | PCMA/PCMU ↔ G.729, 400 a 200 CAPS, ABBA local de 4 s | PCMA/PCMU ↔ G.729, 10 a 2 CAPS por 60 s em ABBA local. [PCMA](evidence/rc2-local-lightsail-pcma-10-60.json) · [PCMU](evidence/rc2-local-lightsail-pcmu-10-60.json) |
-| Transcoding Luminor Optimized | Pendente | PCMA/PCMU ↔ G.729, 400 a 200 CAPS, ABBA local de 4 s. PCMA ↔ G.729, 150 a 30 CAPS por 300 s em uma janela local. [Prova](evidence/rc2-local-pcma-150-300.json) | PCMA/PCMU ↔ G.729, 10 a 2 CAPS por 60 s em ABBA local. [PCMA](evidence/rc2-local-lightsail-pcma-10-60.json) · [PCMU](evidence/rc2-local-lightsail-pcmu-10-60.json) |
+| Transcoding Standard | PCMA/PCMU ↔ G.729 a 10/5, ABBA local de 4 s. [Provas](evidence/rc2-ryzen-abba-10.json) | PCMA/PCMU ↔ G.729, 400 a 200 CAPS, ABBA local de 4 s | PCMA/PCMU ↔ G.729, 10 a 2 CAPS por 60 s em ABBA local. [PCMA](evidence/rc2-local-lightsail-pcma-10-60.json) · [PCMU](evidence/rc2-local-lightsail-pcmu-10-60.json) |
+| Transcoding Luminor Optimized | PCMA/PCMU ↔ G.729 a 10/5, ABBA local de 4 s. [Provas](evidence/rc2-ryzen-abba-10.json) | PCMA/PCMU ↔ G.729, 400 a 200 CAPS, ABBA local de 4 s. PCMA ↔ G.729, 150 a 30 CAPS por 300 s em uma janela local. [Prova](evidence/rc2-local-pcma-150-300.json) | PCMA/PCMU ↔ G.729, 10 a 2 CAPS por 60 s em ABBA local. [PCMA](evidence/rc2-local-lightsail-pcma-10-60.json) · [PCMU](evidence/rc2-local-lightsail-pcmu-10-60.json) |
 | Forced Transcoding | Pendente | Pendente | Pendente |
 | Secure Media | Pendente | Pendente | Uma chamada funcional em cada direção RTP/SRTP e em SRTP/SRTP com TLS 1.3. Capacidade pendente. [Provas](evidence/secure-media-lightsail.json) |
 | CAPS sustentáveis | Pendente | Pendente | Pendente |
@@ -42,3 +42,5 @@ No Ryzen de uma CPU, o intervalo de transição de continuidade no Bridge PCMA f
 | Lightsail, RC.2 PCMA/PCMU ↔ G.729 local | Quatro blocos válidos por codec a 10/2 por 60 s | Sete de oito rodadas registraram p99 interno acima de 5 ms. [PCMA](evidence/rc2-local-lightsail-pcma-10-60.json) · [PCMU](evidence/rc2-local-lightsail-pcmu-10-60.json) |
 
 Os pares nas tabelas indicam chamadas simultâneas e CAPS configurados. Compare variantes a partir da mesma topologia e classe de tráfego. As fronteiras de continuidade e de p99 podem ocorrer em patamares distintos.
+
+A Hostinger cumpriu a meta de p99 e os critérios de SIP, RTP e drenagem na primeira execução de 30 min a 50 chamadas e 4 CAPS em RC.2 Optimized. A afirmação de capacidade sustentável depende das outras repetições. [Evidência](evidence/rc2-local-pcma-50-4-1800.json)

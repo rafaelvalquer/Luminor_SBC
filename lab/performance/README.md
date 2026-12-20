@@ -218,3 +218,7 @@ Para G.722, o launcher gera as duas fontes localmente com o FFmpeg. Use `bash la
 O diagnóstico Bridge local aceita `--janela-local` para selecionar uma das janelas previstas em `hold_plan.py`. O padrão é 60 s. Cada janela usa o mesmo dimensionamento de captura, RAM, disco, descritores e tempo de execução.
 
 A sonda Opus usa o SIPp compilado com suporte ao replay PCAP, o text2pcap e a biblioteca libopus disponíveis no host. Execute `bash lab/performance/pcmu_passthrough.sh "$EVIDENCIAS_PRIVADAS" "$INDICE_LIGHTSAIL" --opus`. O relatório inclui o estado NG durante a janela comum de mídia e depois do BYE.
+
+O diagnóstico RC.2 Ryzen reutiliza o runtime pareado e as fixtures RC.2 verificadas. Monte o checkout em `/suite:ro` e o conjunto privado em `/bundle:ro` com `paired-runtime.tar.gz`, `archive-sha256.txt`, `runtime-sha256sums.txt`, `runtime-index.json` e `inputs.tar.gz`. Grave os manifestos de texto com final de linha LF. Preserve a trava Linux em `/reservation` e as evidências em `/evidence`.
+
+Crie o contêiner com `--network none --cgroupns private --cpuset-cpus 16,18,20,22 --memory 1g --memory-swap 1g --pids-limit 512`. Preserve o namespace PID padrão e as permissões mínimas do diagnóstico Ryzen. Verifique os modos com `docker inspect` antes de iniciar. Use um prazo externo e chame `bash /suite/lab/performance/rc2_ryzen.sh 1 10 5` para um ABBA por codec a 10 chamadas e 5 CAPS. [Referência do Docker](https://docs.docker.com/reference/cli/docker/container/run/#pid-settings---pid)

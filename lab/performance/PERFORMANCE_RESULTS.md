@@ -359,3 +359,12 @@ O piloto de Bridge Userspace com quatro CPUs reservadas registrou p99 interno de
 ### Lightsail · pass-through Opus
 
 O Bridge Userspace negociou Opus/PT96 com clock RTP de 48 kHz nas duas pernas SIP. As duas fontes geraram pacotes de 80 bytes por 20 ms. As quatro pernas confirmaram 200 pacotes com payload idêntico às fontes por sentido e as saídas passaram nas 20 janelas de áudio. A prova NG registrou uma sessão ativa e zero transcoders dentro da janela das quatro pernas, seguida de zero sessões após BYE. A primeira tentativa parou antes da carga porque o SIPp 3.7.3 devolve código 99 ao imprimir sua versão com suporte a PCAP. A repetição manteve as guardas e confirmou a mídia. [Evidência](evidence/passthrough-opus-lightsail.json)
+
+### Janelas de 30 min a 50 e 52 chamadas
+
+| Máquina e perfil | Chamadas | p99 interno | Quadros por perna | Estado da prova |
+| --- | ---: | ---: | ---: | --- |
+| Hostinger, RC.2 Optimized PCMA ↔ G.729 | 50 | 1,879 ms | 4.557.500 | SIP e RTP válidos, captura sem descartes e zero sessões NG. Primeira repetição. [Evidência](evidence/rc2-local-pcma-50-4-1800.json) |
+| Ryzen Docker/WSL2, Bridge PCMA, quatro CPUs no SBC | 52 | 3,574 ms | 4.739.800 | SIP, RTP e drenagem NG válidos. Telemetria reprocessada, com I/O indisponível e sem o arquivo final de sockets do executor original. [Evidência](evidence/bridge-ryzen-52-4-1800.json) |
+
+No Ryzen, uma linha do dispositivo 8:32 em `io.stat` apareceu sem contadores. O resumo abortou depois de validar SIP, RTP e p99 interno. O reprocessamento usou o mesmo conjunto de amostras e gerou CPU, memória e rede. O cgroup e o contêiner terminaram sem OOM. [Interface de I/O do cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html#io-interface-files)
