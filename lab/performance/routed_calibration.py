@@ -63,8 +63,9 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
     ) or (forwarding == "kernel" and host != "lightsail"):
         raise ValueError("AUTO e Kernel exigem rodada curta e runtime pareado do SBC. Kernel exige Lightsail.")
     if warmup and (role != "generator" or not hold or not qualify or not local_bridge or not runtime
-                   or (host, forwarding, local_sbc_vcpus) != ("lightsail", "userspace", 1) or rc2):
-        raise ValueError("Aquecimento exige diagnóstico local PCMA Userspace na Lightsail")
+                   or host != "lightsail" or forwarding not in {"userspace", "kernel"}
+                   or local_sbc_vcpus != 1 or rc2):
+        raise ValueError("Aquecimento exige diagnóstico Bridge PCMA local na Lightsail")
     if capture_sink not in (False, True, "gzip"):
         raise ValueError("Modo de captura local desconhecido")
     if capture_sink and (role != "generator" or not local_kernel or not hold or not runtime

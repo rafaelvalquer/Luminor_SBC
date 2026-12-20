@@ -24,7 +24,8 @@ if [[ -f rc2/profile.json ]]; then
 fi
 warmup=
 if [[ $# == 5 && $5 == --aquecimento ]]; then
-    [[ ( $host,$scope,$sbc_vcpus == lightsail,local-bridge,1 ) && ! $local_rc2 ]]
+    [[ $host == lightsail && $sbc_vcpus == 1 && ! $local_rc2 &&
+       ( $scope == local-bridge || $scope == local-kernel ) ]]
     warmup=yes
     set -- "${@:1:4}"
 fi

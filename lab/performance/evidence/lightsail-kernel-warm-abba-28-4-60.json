@@ -1,0 +1,251 @@
+{
+  "schema": 1,
+  "escopo": "Bridge PCMA Kernel local Lightsail, uma vCPU por lado, ABBA",
+  "chamadas": 28,
+  "caps_configurados": 4,
+  "janela_s": 60,
+  "rodadas": [
+    {
+      "ordem": 1,
+      "aquecimento_solicitado": false,
+      "status_executor": "PASS",
+      "job": "f48021f6ccc1",
+      "roteamento": {
+        "calls": 28,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.346,
+            "p95": 0.621,
+            "p99": 4.049
+          },
+          "offer_to_ng_response": {
+            "p50": 0.323,
+            "p95": 0.526,
+            "p99": 0.622
+          },
+          "ng_response_to_egress": {
+            "p50": 0.082,
+            "p95": 0.215,
+            "p99": 0.215
+          },
+          "ingress_to_egress": {
+            "p50": 0.752,
+            "p95": 1.16,
+            "p99": 4.511
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": true
+      },
+      "rtp_integral": true,
+      "kernel_valido": true,
+      "portas_kernel": 56,
+      "captura_integral": true,
+      "sessoes_ng_finais": 0,
+      "pcap_sha256": "8dce27ae9e16a2bddd4b0622c657768a418cbc5915da65e4123862ee7426ddc3",
+      "sha256_relatorio_privado": "b8ba7b30f74a0a782028168d6aa433da3fa6ab214c951414826a92ea92c2e1e0",
+      "sha256_runtime_index": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a"
+    },
+    {
+      "ordem": 2,
+      "aquecimento_solicitado": true,
+      "status_executor": "PASS",
+      "job": "9c4c8c676781",
+      "roteamento": {
+        "calls": 28,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.346,
+            "p95": 1.519,
+            "p99": 43.009
+          },
+          "offer_to_ng_response": {
+            "p50": 0.314,
+            "p95": 11.403,
+            "p99": 17.853
+          },
+          "ng_response_to_egress": {
+            "p50": 0.072,
+            "p95": 0.134,
+            "p99": 0.156
+          },
+          "ingress_to_egress": {
+            "p50": 0.732,
+            "p95": 19.482,
+            "p99": 54.568
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "rtp_integral": true,
+      "kernel_valido": true,
+      "portas_kernel": 56,
+      "captura_integral": true,
+      "sessoes_ng_finais": 0,
+      "pcap_sha256": "be3947d7d617877899329b8d3915e4f6bc241ad73d93708c2f171596de45b482",
+      "sha256_relatorio_privado": "ab024ab95cfba44f7428739078b5c271a83b62aac2474b6b184020a9545c77cc",
+      "sha256_runtime_index": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a",
+      "aquecimento": {
+        "chamadas": 1,
+        "sessoes_ng_finais": 0,
+        "sha256": {
+          "pilot.pcap": "6775f27d8fe8841f491e7151ee306fd43c0e1ae0643d5668248fd25342eb6cd1",
+          "capture.log": "2dc39656892595f739bc6603524c1506bea412c718bb3558588f0f1bb76d9fca",
+          "generator.json": "c5a057570efde91b1bd07081c345fb41ff40a09fb5a407454a140b4f4b761f20",
+          "rtp.json": "dbd31bc1287a5bce5caa49ac87a4371530a43cbb06e67db5571093ef349bce41",
+          "sip.json": "1c7ee79b390ae530f96949de6c87a4542c585ad070d754eedf9c6b320eae4b52",
+          "ng-before.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+          "ng-after.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+          "routing.json": "1bd3d143f4a523c9a1c44bbc7211b6a58b1719e128a912ef8063ffb1c267bc1f"
+        },
+        "routing": {
+          "calls": 1,
+          "latency_ms": {
+            "ingress_to_offer": {
+              "p50": 8.785,
+              "p95": 8.785,
+              "p99": 8.785
+            },
+            "offer_to_ng_response": {
+              "p50": 3.035,
+              "p95": 3.035,
+              "p99": 3.035
+            },
+            "ng_response_to_egress": {
+              "p50": 0.107,
+              "p95": 0.107,
+              "p99": 0.107
+            },
+            "ingress_to_egress": {
+              "p50": 11.927,
+              "p95": 11.927,
+              "p99": 11.927
+            }
+          }
+        }
+      }
+    },
+    {
+      "ordem": 3,
+      "aquecimento_solicitado": true,
+      "status_executor": "PASS",
+      "job": "44a5eabca2d2",
+      "roteamento": {
+        "calls": 28,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.345,
+            "p95": 1.531,
+            "p99": 42.399
+          },
+          "offer_to_ng_response": {
+            "p50": 0.315,
+            "p95": 8.672,
+            "p99": 18.79
+          },
+          "ng_response_to_egress": {
+            "p50": 0.072,
+            "p95": 0.138,
+            "p99": 5.224
+          },
+          "ingress_to_egress": {
+            "p50": 0.738,
+            "p95": 19.224,
+            "p99": 51.184
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "rtp_integral": true,
+      "kernel_valido": true,
+      "portas_kernel": 56,
+      "captura_integral": true,
+      "sessoes_ng_finais": 0,
+      "pcap_sha256": "b067e4a4af35532e67098ca5b68eec0e636aade130d05d9c917f16eb243869d7",
+      "sha256_relatorio_privado": "740ba906cbb955ff08d8319c27bdda1d18562e1a046622067b450c7687e91511",
+      "sha256_runtime_index": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a",
+      "aquecimento": {
+        "chamadas": 1,
+        "sessoes_ng_finais": 0,
+        "sha256": {
+          "pilot.pcap": "3525ebdee2610ec0c8cfbcfcb8aa2e163baada65518dc7d89c839290b1a7ded6",
+          "capture.log": "2dc39656892595f739bc6603524c1506bea412c718bb3558588f0f1bb76d9fca",
+          "generator.json": "d19e8c97db43312a1b1f0c44ee61e9ec4ec15eb50bbe9de2fda4b5c403fd54a5",
+          "rtp.json": "879d28f74b41f496223840aa6af63ac18ed1d8d3cf4946959a9cfcb88d8e37e1",
+          "sip.json": "22a648a4b8f641b83442c10b21a9e117dbd70ce99e2abe9962fa6eb04fea1e83",
+          "ng-before.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+          "ng-after.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+          "routing.json": "61e94804b0a39e4f6d513bedfc0d933c7a331ccc78029f7329b3d1f41026282a"
+        },
+        "routing": {
+          "calls": 1,
+          "latency_ms": {
+            "ingress_to_offer": {
+              "p50": 8.81,
+              "p95": 8.81,
+              "p99": 8.81
+            },
+            "offer_to_ng_response": {
+              "p50": 0.375,
+              "p95": 0.375,
+              "p99": 0.375
+            },
+            "ng_response_to_egress": {
+              "p50": 0.743,
+              "p95": 0.743,
+              "p99": 0.743
+            },
+            "ingress_to_egress": {
+              "p50": 9.928,
+              "p95": 9.928,
+              "p99": 9.928
+            }
+          }
+        }
+      }
+    },
+    {
+      "ordem": 4,
+      "aquecimento_solicitado": false,
+      "status_executor": "PASS",
+      "job": "d3e6c892d87f",
+      "roteamento": {
+        "calls": 28,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.349,
+            "p95": 0.464,
+            "p99": 4.319
+          },
+          "offer_to_ng_response": {
+            "p50": 0.311,
+            "p95": 0.434,
+            "p99": 0.454
+          },
+          "ng_response_to_egress": {
+            "p50": 0.071,
+            "p95": 0.094,
+            "p99": 0.113
+          },
+          "ingress_to_egress": {
+            "p50": 0.733,
+            "p95": 0.879,
+            "p99": 4.867
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": true
+      },
+      "rtp_integral": true,
+      "kernel_valido": true,
+      "portas_kernel": 56,
+      "captura_integral": true,
+      "sessoes_ng_finais": 0,
+      "pcap_sha256": "02eb995f556fb4cc41d60a4035038f373459f168eee1f081100db00071c199c0",
+      "sha256_relatorio_privado": "6cc89bd49c82caa139111952214644dc3a3457fff4c94b7bd432aa29a60e1465",
+      "sha256_runtime_index": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a"
+    }
+  ]
+}

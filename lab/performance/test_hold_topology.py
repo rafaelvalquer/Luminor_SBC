@@ -39,7 +39,7 @@ class HoldTopologyTest(unittest.TestCase):
                 command("generator", "2"*12, runtime, (50, 60), "lightsail", mode,
                         local_sbc_vcpus=vcpus, **kwargs)
 
-    def test_warmup_only_extends_local_lightsail_userspace_and_retains_safety_controls(self):
+    def test_warmup_only_extends_local_lightsail_bridge_and_retains_safety_controls(self):
         plan = hold_plan(12, 4, 30)
         controls = {"qualify": True, "local_bridge": True, "caps": 4, "local_sbc_vcpus": 1}
         cold, _ = command("generator", "2"*12, b"index", (12, 30), "lightsail", **controls)
@@ -56,7 +56,14 @@ class HoldTopologyTest(unittest.TestCase):
             self.assertIn(f"lifetime + {WARMUP_RESERVE_SECONDS}", script)
             self.assertLess(script.index("ng_drained warmup/ng-after.json"),
                             script.index('LUMINOR_PERF_DEFER_LOCAL_VALIDATION=1 "${hold_command[@]}"'))
-        for host, mode in (("hostinger", "userspace"), ("lightsail", "kernel"), ("lightsail", "auto")):
+        kernel, _ = command("generator", "2"*12, b"index", (12, 30), "lightsail", "kernel", warmup=True, **controls)
+        self.assertIn("lightsail local-kernel 1 12 4 30", kernel[-1])
+        self.assertIn(f"RuntimeMaxSec={plan.runtime_s + WARMUP_RESERVE_SECONDS}s", kernel[-1])
+        self.assertIn("--aquecimento", kernel[-1])
+        with self.assertRaises(ValueError):
+            command("generator", "2"*12, b"index", (12, 30), "lightsail", "kernel",
+                    warmup=True, capture_sink=True, **controls)
+        for host, mode in (("hostinger", "userspace"), ("lightsail", "auto")):
             with self.subTest(host=host, mode=mode), self.assertRaises(ValueError):
                 command("generator", "2"*12, b"index", (12, 30), host, mode, warmup=True, **controls)
         with self.assertRaises(ValueError):

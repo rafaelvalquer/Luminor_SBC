@@ -77,3 +77,5 @@ O p99 da janela Hostinger Bridge PCMA a 400/80 por cinco minutos foi de 10,860 m
 As duas aberturas investigadas, 80 e 40 CAPS, deixaram o Bridge PCMA local da Hostinger a 400 chamadas fora da meta de p99 após cinco minutos. SIP, mídia e drenagem passaram nas duas. O controle ainda não qualifica sustentação. [Prova](evidence/bridge-hostinger-400-40-300.json) · [Cauda SIP/NG](evidence/bridge-hostinger-opening-rate-tail.json)
 
 Reduzir a abertura da Lightsail Kernel de 4 para 2 CAPS, mantendo 28 chamadas e 30 min, não habilitou a faixa sustentável. A janela de 2 CAPS reprovou continuidade temporal, com pausas já na entrada. O primeiro INVITE foi o único acima de 5 ms nas duas janelas. A telemetria de créditos permanece indisponível. [Capturas verificadas](evidence/discovery-gzip-lightsail.json) · [Cauda SIP/NG](evidence/bridge-lightsail-opening-rate-tail.json)
+
+O aquecimento de uma chamada no Bridge Kernel da Lightsail não garantiu p99 de até 5 ms na coorte de 28/4. Os controles a frio passaram em 60 s, e as duas coortes aquecidas excederam 50 ms. O patamar de 30 min segue sem qualificação. [Prova ABBA](evidence/lightsail-kernel-warm-abba-28-4-60.json)

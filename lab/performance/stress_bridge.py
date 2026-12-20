@@ -354,7 +354,7 @@ def main():
     parser.add_argument("--teto", type=int)
     parser.add_argument("--diagnostico-local", action="store_true", help="Bridge local sem WireGuard")
     parser.add_argument("--aquecimento", action="store_true",
-                        help="uma chamada PCMA validada antes da coorte local Userspace na Lightsail")
+                        help="uma chamada PCMA validada antes da coorte Bridge local na Lightsail")
     capture_mode = parser.add_mutually_exclusive_group()
     capture_mode.add_argument("--captura-sink", action="store_true",
                         help="gravador FIFO integral no diagnóstico local Kernel da Lightsail")
@@ -375,8 +375,10 @@ def main():
     parser.add_argument("--reserve-ram-mib", type=int, default=DEFAULT_BUDGET.reserve_ram_mib)
     parser.add_argument("--generator-fds", type=int, default=DEFAULT_BUDGET.generator_fds)
     args = parser.parse_args()
-    if args.aquecimento and (not args.diagnostico_local or (args.sbc, args.forwarding) != ("lightsail", "userspace")):
-        parser.error("--aquecimento exige --diagnostico-local --sbc lightsail --forwarding userspace")
+    if args.aquecimento and (not args.diagnostico_local or args.sbc != "lightsail"
+                             or args.forwarding not in {"userspace", "kernel"}
+                             or args.captura_sink or args.captura_compacta):
+        parser.error("--aquecimento exige Bridge local na Lightsail com captura regular")
     capture_sink = "gzip" if args.captura_compacta else args.captura_sink
     if args.teto_compactado_mib is not None and not args.captura_compacta:
         parser.error("--teto-compactado-mib exige --captura-compacta")
