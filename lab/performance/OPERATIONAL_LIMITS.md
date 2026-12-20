@@ -71,3 +71,5 @@ A janela Lightsail Kernel a 28/4 por 30 min preservou mídia e drenagem, com p99
 O Perfil F completo passou a 30 CAPS por cinco minutos na Hostinger, com p99 interno de 3,849 ms e as duas classes abaixo de 5 ms. Esse resultado é um refinamento local. A capacidade recomendada de CAPS com observabilidade completa segue em aberto. [Prova](evidence/observability-full-profile-30-caps-300s-hostinger.json) · [Latências](evidence/mixed-route-latency-hostinger.json)
 
 As duas primeiras janelas Ryzen a 48/4 por 30 min mediram p99 de 1,445 e 1,278 ms com SIP e mídia válidos. A referência de três janelas continua em 40/4. A terceira janela a 48/4 está em execução. [R2](evidence/bridge-ryzen-48-4-1800-r2.json)
+
+O p99 da janela Hostinger Bridge PCMA a 400/80 por cinco minutos foi de 10,860 ms. As duas janelas de 60 s com duas vCPUs no SBC tiveram p99 abaixo de 5 ms. A janela mais longa preservou mídia e drenagem e ficou fora dos critérios operacionais. [Prova](evidence/bridge-hostinger-400-80-300.json)
