@@ -67,6 +67,11 @@ case "$profile" in
         entry=transport_tls.py
         args=()
         ;;
+    sdes-ingress|sdes-egress|sdes-both)
+        (( calls <= 25 ))
+        entry=secure_cohort.py
+        args=(--perfil "$profile")
+        ;;
     direction-*)
         [[ $profile =~ ^direction-(pcma|pcmu)-(encoder|decoder)-(reference|optimized)$ ]]
         (( calls <= 25 ))
@@ -97,7 +102,7 @@ if [[ $mode == launch ]]; then
         worker_locks=(/usr/bin/flock -n -E 75 "$lock" "${worker_locks[@]}")
     fi
     unit_options=()
-    if [[ $profile == tls-pcma ]]; then
+    if [[ $profile == tls-pcma || $profile == sdes-* ]]; then
         unit_options=(-p "RuntimeDirectory=${unit%.service}" -p RuntimeDirectoryMode=0700)
     fi
     exec "${privilege[@]}" systemd-run --unit="$unit" --wait --pipe --collect \

@@ -7,7 +7,7 @@ set -euo pipefail
 umask 077
 export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-[[ ( $# == 3 || ( $# == 4 && $4 =~ ^(pcmu|g722|g729|opus|tcp-pcma|standard-(pcmu|g722|opus)|direction-(pcma|pcmu)-(encoder|decoder)-(reference|optimized))$ ) ) && $1 =~ ^(1|3)$ &&
+[[ ( $# == 3 || ( $# == 4 && $4 =~ ^(pcmu|g722|g729|opus|tcp-pcma|sdes-(ingress|egress|both)|standard-(pcmu|g722|opus)|direction-(pcma|pcmu)-(encoder|decoder)-(reference|optimized))$ ) ) && $1 =~ ^(1|3)$ &&
    $2 =~ ^[1-9][0-9]{0,2}$ && $3 =~ ^[1-9][0-9]{0,2}$ ]] || {
     echo "uso: rc2_ryzen.sh <séries 1 ou 3> <chamadas> <CAPS> [codec, standard-<codec> ou direction-<codec>-<sentido>-<engine>]" >&2
     exit 2
@@ -20,6 +20,7 @@ case "$mode" in
     standard-*) (( series == 1 && calls >= 2 && calls <= 150 && calls == caps )) ;;
     direction-*) (( series == 1 && calls <= 25 && calls == caps )) ;;
     tcp-pcma) (( series == 1 && calls <= 50 && calls == caps )) ;;
+    sdes-*) (( series == 1 && calls <= 25 && calls == caps )) ;;
     *) (( series == 1 && calls >= 2 && calls == caps )) ;;
 esac
 [[ -f /.dockerenv && $(cat /proc/self/cgroup) == 0::/ ]]
@@ -75,6 +76,7 @@ tar --no-same-owner -xzf /bundle/paired-runtime.tar.gz -C /tmp/luminor-rc2-ryzen
 tar --no-same-owner -xzf /bundle/inputs.tar.gz -C /tmp/luminor-rc2-ryzen/inputs
 (cd /tmp/luminor-rc2-ryzen/inputs; sha256sum -c --strict SHA256SUMS) > fixtures-verificadas.log
 
+runtime_private=
 record_teardown() {
     local status=$?
     trap - EXIT
@@ -84,9 +86,33 @@ record_teardown() {
         echo "Socket SIP ou NG residual no namespace RC.2 Ryzen" >&2
         status=1
     fi
+    if [[ $runtime_private ]]; then rmdir -- "$runtime_private" || status=1; fi
     exit "$status"
 }
 trap record_teardown EXIT
+
+if [[ $mode == sdes-* ]]; then
+    [[ $(findmnt -n -o FSTYPE --mountpoint /run) == tmpfs ]]
+    runtime_private="/run/luminor-perf-generator-$(python3 -B -c 'import secrets; print(secrets.token_hex(6))')"
+    mkdir -m 700 -- "$runtime_private"
+    export RUNTIME_DIRECTORY="$runtime_private"
+fi
+if [[ $mode == sdes-* ]]; then
+    options=$(findmnt -nr -o OPTIONS --mountpoint /wheels)
+    [[ ,$options, == *,ro,* ]]
+    cat > wheels.sha256 <<'HASHES'
+b62ce867176a75d03a665bad002af8e6d54644fad99a3c70905c543130e39d93  /wheels/cffi-1.17.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+c3702b6d3dd8c7abc1afa565d7e63d53a1d0bd86cdc24edd75470f4de499cfcc  /wheels/pycparser-2.22-py3-none-any.whl
+33e3e223102989b71f07e1deeb804170ed53fb4e1b283762eb031bd45bb425d4  /wheels/pylibsrtp-0.12.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+HASHES
+    sha256sum -c --strict wheels.sha256 > wheels-verificados.log
+    python3 -B -m pip install --no-index --no-deps --no-cache-dir --disable-pip-version-check \
+        --target /tmp/luminor-sdes-python \
+        /wheels/cffi-1.17.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl \
+        /wheels/pycparser-2.22-py3-none-any.whl \
+        /wheels/pylibsrtp-0.12.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl > wheels-install.log
+    export PYTHONPATH=/tmp/luminor-sdes-python
+fi
 
 if [[ $mode == pcmu || $mode == g722 || $mode == g729 || $mode == opus ]]; then
     python3 -B -u /suite/lab/performance/pcmu_load.py --docker-ryzen --runtime /bundle/runtime-index.json \
@@ -102,6 +128,11 @@ elif [[ $mode == tcp-pcma ]]; then
     python3 -B -u /suite/lab/performance/transport_cohort.py --docker-ryzen \
         --runtime /bundle/runtime-index.json --inputs /tmp/luminor-rc2-ryzen/inputs \
         --chamadas "$calls" --evidencias /evidence/rodadas
+    result=rodadas/piloto.json
+elif [[ $mode == sdes-* ]]; then
+    python3 -B -u /suite/lab/performance/secure_cohort.py --docker-ryzen \
+        --runtime /bundle/runtime-index.json --inputs /tmp/luminor-rc2-ryzen/inputs \
+        --perfil "$mode" --chamadas "$calls" --evidencias /evidence/rodadas
     result=rodadas/piloto.json
 elif [[ $mode == direction-* ]]; then
     IFS=- read -r _ codec sense engine <<< "$mode"
