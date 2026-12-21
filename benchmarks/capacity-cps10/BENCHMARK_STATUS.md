@@ -15,15 +15,15 @@
 - Reinstalação limpa da Lightsail executada com backup completo preservado localmente; SSH/DNS mantidos; runtime e bundle frescos em `/var/tmp/luminor-cps10`.
 - Código da campanha sincronizado e validado (`py_compile`) em Hostinger e Lightsail.
 - Smoke Bridge c20 PASS em Hostinger (steal ~0,9%) e Lightsail (steal 0%).
-- Exploração de capacidade Ryzen Bridge: c500 PASS (RTPengine ~146% de um núcleo) e c1000 PASS (RTPengine ~274,8% de um núcleo; 1612 chamadas, 0 falhas, RTP sem perda).
+- Exploração de capacidade Ryzen Bridge: c500 PASS (RTPengine ~146% de um núcleo), c1000 PASS (~274,8%) e c2000 PASS (~321,3%; 2612 chamadas, 0 falhas, RTP sem perda); c3000 em execução.
 
 ## 2. Em andamento / próximos passos
 
-1. Concluir a escada exploratória Ryzen Bridge (c2000 em execução) e identificar o limite por modo.
+1. Concluir a escada exploratória Ryzen Bridge (c3000 em execução) e identificar o limite por modo.
 2. Estender a exploração aos demais modos (pass-through G.711/G.729, Standard RC.2, Luminor RC.2) e executar os patamares oficiais (≥ 5 min; 10–15 min perto do limite; 3 repetições; ≥ 30 min no limite estável).
 3. Hostinger: executar qualificação e campanha em namespace isolado, registrando steal.
 4. Lightsail: executar qualificação e campanha em namespace isolado, com saída em `/var/tmp/luminor-cps10/runs` e cópia de resultados de volta.
-5. Gerar 10 gráficos obrigatórios com dados reais, preencher resultados oficiais, comparação, limites, matriz e respostas finais.
+5. Regenerar os 10 gráficos obrigatórios a cada novo dado real (gerados em `results/graphs/` com manifesto), preencher resultados oficiais, comparação, limites, matriz e respostas finais.
 
 ## 3. Bloqueios e pendências
 

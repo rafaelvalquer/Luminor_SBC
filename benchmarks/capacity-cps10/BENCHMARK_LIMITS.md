@@ -44,5 +44,6 @@
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
 | 500 | 1112 | 0 | 10,0 | 500,3 | 146,0 | 89,2 | 0/0 | PASS | SBC |
 | 1000 | 1612 | 0 | 10,0 | 1000,3 | 274,8 | 89,3 | 0/0 | PASS | SBC |
+| 2000 | 2612 | 0 | 10,017 | 2000,0 | 321,3 | 81,8 | 0/0 | PASS | SBC |
 
 Esses valores são apenas smoke funcional; não representam capacidade. Os limites reais serão atualizados após a descoberta e os patamares oficiais.
