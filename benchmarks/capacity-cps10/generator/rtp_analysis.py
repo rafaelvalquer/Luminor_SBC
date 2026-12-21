@@ -1,0 +1,362 @@
+"""Análise de RTP em PCAP de amostragem para a campanha CAPS 10 (sem dependências externas).
+
+Lê um PCAP curto capturado durante a janela de medição, identifica os fluxos RTP
+das quatro pernas (UAC<->SBC<->UAS), calcula perdas por sequência, jitter RFC 3550,
+SSRCs, payloads e atraso de encaminhamento por fluxo (casando SSRC/sequência entre
+a entrada e a saída correspondente do RTPengine).
+"""
+from __future__ import annotations
+
+import math
+import struct
+from collections import defaultdict
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+
+@dataclass
+class RtpPacket:
+    at: float
+    src: str
+    dst: str
+    sport: int
+    dport: int
+    seq: int
+    ts: int
+    ssrc: int
+    pt: int
+    marker: bool
+    payload_len: int
+    total_len: int
+
+
+@dataclass
+class Flow:
+    key: tuple[str, int, str, int]
+    ssrc: int
+    pt: int
+    packets: list[RtpPacket] = field(default_factory=list)
+
+
+def _iter_pcap(path: Path):
+    with path.open("rb") as stream:
+        header = stream.read(24)
+        if len(header) != 24:
+            raise ValueError("PCAP truncado no cabeçalho")
+        magic = header[:4]
+        if magic == b"\xd4\xc3\xb2\xa1":
+            endian, frac_mult = "<", 1000
+        elif magic == b"\xa1\xb2\xc3\xd4":
+            endian, frac_mult = ">", 1000
+        elif magic == b"\x4d\x3c\xb2\xa1":
+            endian, frac_mult = "<", 1
+        elif magic == b"\xa1\xb2\x3c\x4d":
+            endian, frac_mult = ">", 1
+        else:
+            raise ValueError("PCAP com magic desconhecido")
+        linktype = struct.unpack_from(endian + "I", header, 20)[0]
+        record = struct.Struct(endian + "IIII")
+        while True:
+            fields = stream.read(record.size)
+            if not fields:
+                break
+            if len(fields) != record.size:
+                break
+            sec, fraction, incl, _orig = record.unpack(fields)
+            data = stream.read(incl)
+            if len(data) != incl:
+                break
+            yield sec + fraction * frac_mult / 1_000_000_000, data, linktype
+
+
+def _ipv4_udp(data: bytes, linktype: int):
+    if linktype == 1:
+        if len(data) < 14 or data[12:14] != b"\x08\x00":
+            return None
+        off = 14
+        while len(data) >= off + 4 and data[off - 2:off] in (b"\x81\x00", b"\x88\xa8"):
+            off += 4
+    elif linktype == 113:
+        if len(data) < 16 or data[14:16] != b"\x08\x00":
+            return None
+        off = 16
+    elif linktype == 276:
+        if len(data) < 20 or data[0:2] != b"\x08\x00":
+            return None
+        off = 20
+    elif linktype == 101:
+        off = 0
+    else:
+        raise ValueError(f"linktype {linktype} não suportado")
+    ip = data[off:]
+    if len(ip) < 20 or ip[0] >> 4 != 4 or ip[9] != 17:
+        return None
+    ihl = (ip[0] & 15) * 4
+    total = struct.unpack_from("!H", ip, 2)[0]
+    if total < ihl + 8 or ihl + 8 > len(ip):
+        return None
+    end = min(total, len(ip))
+    sport, dport = struct.unpack_from("!HH", ip, ihl)
+    src = ".".join(str(b) for b in ip[12:16])
+    dst = ".".join(str(b) for b in ip[16:20])
+    return src, dst, sport, dport, ip[ihl + 8:end], total
+
+
+def _percentiles(values: list[float]) -> dict[str, float | None]:
+    if not values:
+        return {"min": None, "avg": None, "p50": None, "p95": None, "p99": None, "max": None}
+    vals = sorted(values)
+
+    def pick(p: float) -> float:
+        index = max(0, min(len(vals) - 1, math.ceil(len(vals) * p) - 1))
+        return vals[index]
+
+    return {
+        "min": round(vals[0], 3),
+        "avg": round(sum(vals) / len(vals), 3),
+        "p50": round(pick(0.50), 3),
+        "p95": round(pick(0.95), 3),
+        "p99": round(pick(0.99), 3),
+        "max": round(vals[-1], 3),
+    }
+
+
+def _extend_seq(prev: int, cur: int, cycle: int) -> tuple[int, int]:
+    if prev is None:
+        return cur, cycle
+    diff = cur - prev
+    if diff < -32768:
+        cycle += 65536
+    elif diff > 32768:
+        pass
+    return cur + cycle, cycle
+
+
+def analyze_flow(flow: Flow) -> dict[str, Any]:
+    pkts = sorted(flow.packets, key=lambda p: p.at)
+    if not pkts:
+        return {}
+    seen: dict[int, int] = {}
+    duplicates = 0
+    for p in pkts:
+        if p.seq in seen:
+            duplicates += 1
+        seen[p.seq] = seen.get(p.seq, 0) + 1
+    # Extensão da sequência considerando ordem de chegada.
+    last_seq = pkts[0].seq
+    cycle = 0
+    extended: list[int] = []
+    for p in pkts:
+        delta = p.seq - last_seq
+        if delta < -32768:
+            cycle += 65536
+        elif delta > 32768:
+            cycle -= 65536
+        extended.append(p.seq + cycle)
+        last_seq = p.seq
+    span = max(extended) - min(extended) + 1 if extended else 0
+    received_unique = len(seen)
+    lost = max(0, span - received_unique) if span else 0
+    out_of_order = sum(1 for a, b in zip(extended, extended[1:]) if b < a)
+    # Jitter RFC 3550 (ms)
+    jitters_ms: list[float] = []
+    jitter = 0.0
+    prev_arrival = None
+    prev_ts = None
+    for p in pkts:
+        if prev_arrival is not None and prev_ts is not None:
+            arrival_diff = p.at - prev_arrival
+            ts_diff = (p.ts - prev_ts) & 0xFFFFFFFF
+            if ts_diff > 0x80000000:
+                ts_diff -= 0x100000000
+            d = arrival_diff - ts_diff / 8000.0
+            jitter += (abs(d) - jitter) / 16.0
+            jitters_ms.append(jitter * 1000.0)
+        prev_arrival = p.at
+        prev_ts = p.ts
+    duration = max(1e-6, pkts[-1].at - pkts[0].at)
+    return {
+        "src": pkts[0].src,
+        "dst": pkts[0].dst,
+        "sport": pkts[0].sport,
+        "dport": pkts[0].dport,
+        "ssrc": flow.ssrc,
+        "pt": flow.pt,
+        "packets": len(pkts),
+        "bytes": sum(p.total_len for p in pkts),
+        "payload_bytes": sum(p.payload_len for p in pkts),
+        "duration_s": round(duration, 3),
+        "pps": round(len(pkts) / duration, 2),
+        "bitrate_bps": round(sum(p.total_len for p in pkts) * 8 / duration, 1),
+        "seq_first": pkts[0].seq,
+        "seq_last": pkts[-1].seq,
+        "seq_span": span,
+        "received_unique": received_unique,
+        "lost_estimate": lost,
+        "duplicates": duplicates,
+        "out_of_order": out_of_order,
+        "jitter_ms": _percentiles(jitters_ms),
+    }
+
+
+def analyze_rtp(path: Path, *, uac_ip: str, sbc_ip: str, uas_ip: str,
+                window: tuple[float, float] | None = None) -> dict[str, Any]:
+    grouped: dict[tuple, Flow] = {}
+    total_packets = 0
+    non_rtp = 0
+    first_at = last_at = None
+    for at, data, linktype in _iter_pcap(path):
+        if window and not (window[0] <= at <= window[1]):
+            continue
+        parsed = _ipv4_udp(data, linktype)
+        if not parsed:
+            continue
+        src, dst, sport, dport, payload, total = parsed
+        if {src, dst} == {uac_ip, sbc_ip} or {src, dst} == {sbc_ip, uas_ip}:
+            pass
+        else:
+            continue
+        if sport in (5060,) or dport in (5060,):
+            continue
+        total_packets += 1
+        if len(payload) < 12 or payload[0] >> 6 != 2:
+            non_rtp += 1
+            continue
+        first = payload[0]
+        second = payload[1]
+        pt = second & 0x7F
+        marker = bool(second & 0x80)
+        seq, ts, ssrc = struct.unpack_from("!HII", payload, 2)
+        if first_at is None:
+            first_at = at
+        last_at = at
+        key = (src, sport, dst, dport, ssrc, pt)
+        flow = grouped.get(key)
+        if flow is None:
+            flow = Flow(key=(src, sport, dst, dport), ssrc=ssrc, pt=pt)
+            grouped[key] = flow
+        flow.packets.append(RtpPacket(at=at, src=src, dst=dst, sport=sport, dport=dport,
+                                      seq=seq, ts=ts, ssrc=ssrc, pt=pt, marker=marker,
+                                      payload_len=len(payload) - 12, total_len=total))
+    directions = ("uac_to_sbc", "sbc_to_uas", "uas_to_sbc", "sbc_to_uac")
+    flows_by_direction: dict[str, list[Flow]] = {d: [] for d in directions}
+    for flow in grouped.values():
+        src, _sp, dst, _dp = flow.key
+        if src == uac_ip and dst == sbc_ip:
+            flows_by_direction["uac_to_sbc"].append(flow)
+        elif src == sbc_ip and dst == uas_ip:
+            flows_by_direction["sbc_to_uas"].append(flow)
+        elif src == uas_ip and dst == sbc_ip:
+            flows_by_direction["uas_to_sbc"].append(flow)
+        elif src == sbc_ip and dst == uac_ip:
+            flows_by_direction["sbc_to_uac"].append(flow)
+
+    flow_metrics: dict[str, list[dict[str, Any]]] = {}
+    direction_summary: dict[str, Any] = {}
+    for direction in directions:
+        metrics = [analyze_flow(f) for f in flows_by_direction[direction]]
+        metrics = [m for m in metrics if m]
+        flow_metrics[direction] = metrics
+        packets = sum(m["packets"] for m in metrics)
+        bytes_ = sum(m["bytes"] for m in metrics)
+        duration = 0.0
+        jitter_values: list[float] = []
+        for m in metrics:
+            duration = max(duration, m["duration_s"])
+            # cada fluxo contribui com seu jitter final
+            if m["jitter_ms"]["p99"] is not None:
+                jitter_values.append(m["jitter_ms"]["p99"])
+        direction_summary[direction] = {
+            "flows": len(metrics),
+            "ssrcs": len({m["ssrc"] for m in metrics}),
+            "payload_types": sorted({m["pt"] for m in metrics}),
+            "packets": packets,
+            "bytes": bytes_,
+            "pps": round(packets / max(duration, 1e-6), 2),
+            "bitrate_bps": round(bytes_ * 8 / max(duration, 1e-6), 1),
+            "lost_estimate": sum(m["lost_estimate"] for m in metrics),
+            "duplicates": sum(m["duplicates"] for m in metrics),
+            "out_of_order": sum(m["out_of_order"] for m in metrics),
+            "jitter_ms_max_per_flow": round(max(jitter_values), 3) if jitter_values else None,
+            "jitter_ms_avg_per_flow": round(sum(jitter_values) / len(jitter_values), 3) if jitter_values else None,
+        }
+
+    # Atraso de encaminhamento: casa SSRC/seq entre a entrada e a saída do RTPengine.
+    delays_ms: list[float] = []
+    matched_packets = 0
+    unmatched_ssrc = 0
+    loss_forward = 0
+    loss_reverse = 0
+    tail_forward = 0
+    tail_reverse = 0
+    for ingress_dir, egress_dir, loss_key in (
+        ("uac_to_sbc", "sbc_to_uas", "forward"),
+        ("uas_to_sbc", "sbc_to_uac", "reverse"),
+    ):
+        egress_index: dict[tuple[int, int], RtpPacket] = {}
+        egress_ssrcs: set[int] = set()
+        egress_seqs_by_ssrc: dict[int, set[int]] = defaultdict(set)
+        for flow in flows_by_direction[egress_dir]:
+            for p in flow.packets:
+                egress_index.setdefault((p.ssrc, p.seq), p)
+                egress_ssrcs.add(p.ssrc)
+                egress_seqs_by_ssrc[p.ssrc].add(p.seq)
+        loss_here = 0
+        tail_here = 0
+        for flow in flows_by_direction[ingress_dir]:
+            if flow.ssrc not in egress_ssrcs:
+                unmatched_ssrc += 1
+                continue
+            ingress_seqs = [p.seq for p in flow.packets]
+            egress_seqs = egress_seqs_by_ssrc[flow.ssrc]
+            # Perda no interior do fluxo: sequências ausentes entre o menor e o
+            # maior seq observados na saída (evita contar o corte de cauda no BYE).
+            if egress_seqs:
+                lo, hi = min(egress_seqs), max(egress_seqs)
+                # considerando wrap simples (amostras curtas)
+                interior = {seq for seq in ingress_seqs if lo <= seq <= hi}
+                missing = interior - egress_seqs
+                loss_here += len(missing)
+                ingress_set = set(ingress_seqs)
+                tail_here += len({seq for seq in ingress_seqs if seq > hi} | {seq for seq in ingress_seqs if seq < lo})
+            for p in flow.packets:
+                q = egress_index.get((p.ssrc, p.seq))
+                if q is None:
+                    continue
+                delta_ms = (q.at - p.at) * 1000.0
+                if delta_ms >= -1.0:  # ignora casamentos fora de ordem/negativos
+                    delays_ms.append(max(0.0, delta_ms))
+                    matched_packets += 1
+        if loss_key == "forward":
+            loss_forward = loss_here
+            tail_forward = tail_here
+        else:
+            loss_reverse = loss_here
+            tail_reverse = tail_here
+
+    summary = {
+        "available": True,
+        "packets_analyzed": total_packets,
+        "non_rtp_packets": non_rtp,
+        "first_at": first_at,
+        "last_at": last_at,
+        "directions": direction_summary,
+        "forwarding_delay_ms": _percentiles(delays_ms),
+        "matched_packets": matched_packets,
+        "unmatched_ingress_ssrcs": unmatched_ssrc,
+        "forward_loss_estimate": loss_forward,
+        "reverse_loss_estimate": loss_reverse,
+        "forward_tail_missing": tail_forward,
+        "reverse_tail_missing": tail_reverse,
+        "flows_sample": {
+            direction: [
+                {k: m[k] for k in ("src", "sport", "dst", "dport", "ssrc", "pt", "packets", "bytes",
+                                   "pps", "seq_span", "received_unique", "lost_estimate", "duplicates",
+                                   "out_of_order", "jitter_ms")}
+                for m in metrics[:8]
+            ]
+            for direction, metrics in flow_metrics.items()
+        },
+    }
+    return summary

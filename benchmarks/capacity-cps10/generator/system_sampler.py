@@ -1,0 +1,547 @@
+"""Amostragem de sistema para a campanha CAPS 10 (Linux /proc, sem dependências externas)."""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from pathlib import Path
+from typing import Any, Iterable
+
+import ng
+
+PROC_NAMES = ("opensips", "rtpengine", "sipp", "tcpdump", "tshark")
+CPU_FIELDS = ("user", "nice", "system", "idle", "iowait", "irq", "softirq", "steal", "guest", "guest_nice")
+UDP_FIELDS = ("InDatagrams", "NoPorts", "InErrors", "OutDatagrams", "RcvbufErrors", "SndbufErrors", "InCsumErrors")
+NG_CURRENT_FIELDS = (
+    "sessionsown", "sessionsforeign", "sessionstotal", "transcodedmedia", "packetrate_user", "byterate_user",
+    "errorrate_user", "packetrate", "byterate", "errorrate", "media_userspace", "media_kernel", "media_mixed",
+)
+NG_TOTAL_FIELDS = (
+    "managedsessions", "rejectedsessions", "timeoutsessions", "silenttimeoutsessions", "finaltimeoutsessions",
+    "offertimeoutsessions", "regularterminatedsessions", "forcedterminatedsessions",
+    "relayedpackets_user", "relayedpacketerrors_user", "relayedbytes_user",
+    "relayedpackets", "relayedpacketerrors", "relayedbytes",
+    "zerowaystreams", "onewaystreams", "totalcallsduration",
+)
+
+
+def _read_cpu_times() -> dict[str, list[int]]:
+    result: dict[str, list[int]] = {}
+    for line in Path("/proc/stat").read_text().splitlines():
+        if not line.startswith("cpu"):
+            continue
+        parts = line.split()
+        name = parts[0]
+        if name == "cpu" or name[3:].isdigit():
+            values = [int(x) for x in parts[1:]]
+            if len(values) < 1 + len(CPU_FIELDS):
+                values += [0] * (1 + len(CPU_FIELDS) - len(values))
+            key = "cpu" if name == "cpu" else name[3:]
+            result[key] = values[:1 + len(CPU_FIELDS)]
+    return result
+
+
+def _read_meminfo() -> dict[str, int]:
+    result: dict[str, int] = {}
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        key, _, rest = line.partition(":")
+        parts = rest.split()
+        if parts and parts[0].isdigit():
+            result[key] = int(parts[0])
+            if len(parts) > 1 and parts[1] == "kB":
+                result[key] *= 1024
+    return result
+
+
+def _read_udp() -> dict[str, int]:
+    lines = Path("/proc/net/snmp").read_text().splitlines()
+    result: dict[str, int] = {}
+    for i, line in enumerate(lines):
+        if line.startswith("Udp: InDatagrams") and i + 1 < len(lines):
+            keys = line.split()[1:]
+            values = [int(x) for x in lines[i + 1].split()[1:]]
+            result = dict(zip(keys, values))
+            break
+    return {key: result.get(key, 0) for key in UDP_FIELDS}
+
+
+def _read_net_dev() -> dict[str, dict[str, int]]:
+    result: dict[str, dict[str, int]] = {}
+    for line in Path("/proc/net/dev").read_text().splitlines()[2:]:
+        iface, sep, rest = line.partition(":")
+        if not sep:
+            continue
+        values = [int(x) for x in rest.split()]
+        if len(values) < 16:
+            continue
+        result[iface.strip()] = {
+            "rx_bytes": values[0], "rx_packets": values[1], "rx_errs": values[2], "rx_drop": values[3],
+            "tx_bytes": values[8], "tx_packets": values[9], "tx_errs": values[10], "tx_drop": values[11],
+        }
+    return result
+
+
+def _read_frequencies() -> dict[str, float]:
+    current = None
+    result: dict[str, float] = {}
+    for line in Path("/proc/cpuinfo").read_text().splitlines():
+        if line.startswith("processor"):
+            current = line.split(":", 1)[1].strip()
+        elif line.startswith("cpu MHz") and current is not None:
+            try:
+                result[current] = round(float(line.split(":", 1)[1].strip()), 3)
+            except ValueError:
+                pass
+    return result
+
+
+def _read_cgroup() -> dict[str, int]:
+    result: dict[str, int] = {}
+    path = Path("/sys/fs/cgroup/cpu.stat")
+    if path.exists():
+        for line in path.read_text().splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[1].isdigit():
+                result[parts[0]] = int(parts[1])
+    return result
+
+
+def _proc_info(pid: int) -> dict[str, Any] | None:
+    base = Path(f"/proc/{pid}")
+    try:
+        comm = (base / "comm").read_text().strip()
+        cmdline = (base / "cmdline").read_bytes().replace(b"\x00", b" ").decode("utf-8", "replace").strip()
+        stat = (base / "stat").read_text()
+        fields = stat.rsplit(") ", 1)[1].split()
+        start_ticks = int(fields[19])
+        ticks = int(fields[11]) + int(fields[12])
+        status = (base / "status").read_text().splitlines()
+        info: dict[str, Any] = {
+            "pid": pid, "comm": comm, "cmdline": cmdline[:200], "start_ticks": start_ticks,
+            "cpu_ticks": ticks, "rss_bytes": 0, "vm_hwm_bytes": 0, "threads": 0, "fds": 0,
+        }
+        for line in status:
+            key, _, value = line.partition(":")
+            if key in ("VmRSS", "VmHWM"):
+                parts = value.split()
+                if parts:
+                    info["rss_bytes" if key == "VmRSS" else "vm_hwm_bytes"] = int(parts[0]) * 1024
+            elif key == "Threads":
+                info["threads"] = int(value.strip())
+        try:
+            info["fds"] = len(os.listdir(base / "fd"))
+        except OSError:
+            pass
+        return info
+    except (OSError, ValueError, IndexError, ProcessLookupError):
+        return None
+
+
+def read_processes() -> list[dict[str, Any]]:
+    result = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            comm = (entry / "comm").read_text().strip()
+        except OSError:
+            continue
+        if comm in PROC_NAMES:
+            info = _proc_info(int(entry.name))
+            if info:
+                result.append(info)
+    result.sort(key=lambda item: (item["comm"], item["pid"]))
+    return result
+
+
+def _read_proc_stat() -> dict[str, int]:
+    result: dict[str, int] = {}
+    for line in Path("/proc/stat").read_text().splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] in ("ctxt", "processes", "procs_running", "procs_blocked"):
+            try:
+                result[parts[0]] = int(parts[1])
+            except ValueError:
+                pass
+    return result
+
+
+def _compact_ng(port: int) -> dict[str, Any]:
+    stats = ng.statistics(port=port, timeout=0.5)
+    current = stats.get("currentstatistics", {}) if isinstance(stats, dict) else {}
+    total = stats.get("totalstatistics", {}) if isinstance(stats, dict) else {}
+    result: dict[str, Any] = {
+        "current": {k: current.get(k) for k in NG_CURRENT_FIELDS if k in current},
+        "total": {k: total.get(k) for k in NG_TOTAL_FIELDS if k in total},
+        "transcoders": stats.get("transcoders"),
+        "voip_metrics": stats.get("voip_metrics"),
+        "mos": stats.get("mos"),
+    }
+    return result
+
+
+def take_sample(cpus: Iterable[int], ng_port: int | None = None) -> dict[str, Any]:
+    cpu_times = _read_cpu_times()
+    cpu_ids = [str(c) for c in cpus]
+    selected = {cid: cpu_times[cid] for cid in cpu_ids if cid in cpu_times}
+    freq = _read_frequencies()
+    load = Path("/proc/loadavg").read_text().split()
+    sample: dict[str, Any] = {
+        "ts_wall": time.time(),
+        "ts_mono": time.monotonic(),
+        "cpu_all": cpu_times.get("cpu"),
+        "cpu_selected": selected,
+        "cpu_freq_mhz": {cid: freq.get(cid) for cid in cpu_ids if cid in freq},
+        "proc_stat": _read_proc_stat(),
+        "load": {"1": float(load[0]), "5": float(load[1]), "15": float(load[2]),
+                 "running": int(load[3].split("/")[0]), "last_pid": int(load[4])},
+        "meminfo": _read_meminfo(),
+        "net_dev": _read_net_dev(),
+        "udp": _read_udp(),
+        "cgroup_cpu": _read_cgroup(),
+        "processes": read_processes(),
+    }
+    if ng_port:
+        try:
+            sample["ng"] = _compact_ng(ng_port)
+        except (OSError, ValueError) as exc:
+            sample["ng_error"] = str(exc)
+    return sample
+
+
+class Sampler(threading.Thread):
+    def __init__(self, path: Path, cpus: Iterable[int], interval: float = 1.0,
+                 ng_port: int | None = None) -> None:
+        super().__init__(name="system-sampler", daemon=True)
+        self.path = path
+        self.cpus = sorted(set(int(c) for c in cpus))
+        self.interval = interval
+        self.ng_port = ng_port
+        self.stop_event = threading.Event()
+        self.samples = 0
+        self.errors = 0
+
+    def run(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.path.open("w", encoding="utf-8") as out:
+            next_at = time.monotonic()
+            while not self.stop_event.is_set():
+                try:
+                    sample = take_sample(self.cpus, self.ng_port)
+                except (OSError, ValueError) as exc:
+                    sample = {"ts_wall": time.time(), "ts_mono": time.monotonic(), "error": str(exc)}
+                    self.errors += 1
+                out.write(json.dumps(sample, separators=(",", ":")) + "\n")
+                out.flush()
+                self.samples += 1
+                next_at += self.interval
+                delay = next_at - time.monotonic()
+                if delay < 0:
+                    next_at = time.monotonic()
+                    delay = 0
+                self.stop_event.wait(delay)
+
+    def stop(self) -> None:
+        self.stop_event.set()
+        self.join(timeout=5)
+
+
+def _delta(a: int | float | None, b: int | float | None) -> float | None:
+    if a is None or b is None:
+        return None
+    return b - a
+
+
+def _transcoder_delta(first: Any, last: Any) -> list[dict[str, Any]]:
+    def as_map(value: Any) -> dict[str, dict[str, Any]]:
+        if isinstance(value, dict):
+            return {str(k): v for k, v in value.items() if isinstance(v, dict)}
+        if isinstance(value, list):
+            out = {}
+            for index, item in enumerate(value):
+                if isinstance(item, dict):
+                    out[str(item.get("chain") or item.get("codec") or index)] = item
+            return out
+        return {}
+    first_map, last_map = as_map(first), as_map(last)
+    if not first_map or not last_map:
+        return []
+    result = []
+    chains = sorted(set(first_map) & set(last_map))
+    for chain in chains:
+        a, b = first_map.get(chain) or {}, last_map.get(chain) or {}
+        if not isinstance(a, dict) or not isinstance(b, dict):
+            continue
+        entry: dict[str, Any] = {"chain": chain}
+        for key in ("num", "packets", "bytes", "samples"):
+            av, bv = a.get(key), b.get(key)
+            if isinstance(av, (int, float)) and isinstance(bv, (int, float)):
+                entry[f"{key}_start"] = av
+                entry[f"{key}_end"] = bv
+                entry[f"{key}_delta"] = bv - av
+        for key in ("packetrate", "byterate", "samplerate"):
+            if key in b:
+                entry[f"{key}_last"] = b[key]
+        result.append(entry)
+    return result
+
+
+def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int = 100,
+              window_epoch: tuple[float, float] | None = None) -> dict[str, Any]:
+    """Calcula deltas entre amostras consecutivas e estatísticas por grupo de processo.
+
+    Quando window_epoch é informado, usa somente o intervalo de medição estável.
+    """
+    samples = []
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            line = line.strip()
+            if line:
+                samples.append(json.loads(line))
+    if len(samples) < 2:
+        return {"valid": False, "reason": "menos de duas amostras", "samples": len(samples)}
+    if window_epoch is not None:
+        ws, we = window_epoch
+        selected_samples = [s for s in samples if "error" not in s and ws <= s.get("ts_wall", 0) <= we]
+    else:
+        selected_samples = [s for s in samples if "error" not in s]
+    if len(selected_samples) < 2:
+        return {"valid": False, "reason": "menos de duas amostras na janela", "samples": len(samples),
+                "window_samples": len(selected_samples)}
+    totals: dict[str, dict[str, float]] = {
+        "all": {"wall_s": 0.0, "cpu_busy_s": 0.0, "user_s": 0.0, "system_s": 0.0, "iowait_s": 0.0,
+                "steal_s": 0.0, "idle_s": 0.0, "periods": 0.0},
+        "sbc": {"cpu_s": 0.0}, "rtpengine": {"cpu_s": 0.0}, "opensips": {"cpu_s": 0.0},
+        "generator": {"cpu_s": 0.0}, "sipp": {"cpu_s": 0.0},
+    }
+    peak: dict[str, Any] = {
+        "cpu_busy_pct": 0.0, "cpu_steal_pct": 0.0, "rss_total_bytes": 0,
+        "rtpengine_rss_bytes": 0, "opensips_rss_bytes": 0, "sipp_rss_bytes": 0,
+        "threads_total": 0, "fds_total": 0, "load1": 0.0, "ng_calls": 0,
+        "cpu_freq_min_mhz": None, "cpu_freq_max_mhz": None,
+        "mem_available_min_bytes": None, "swap_used_max_bytes": 0,
+    }
+    per_cpu_busy: dict[str, list[float]] = {}
+    proc_identity: dict[str, set[tuple[int, int]]] = {}
+    ng_series: list[dict[str, Any]] = []
+    intervals = []
+    for prev, cur in zip(selected_samples, selected_samples[1:]):
+        if prev.get("ts_mono") is None or cur.get("ts_mono") is None:
+            continue
+        dt = cur["ts_mono"] - prev["ts_mono"]
+        if dt > 0:
+            intervals.append((prev, cur, dt))
+    if not intervals:
+        return {"valid": False, "reason": "sem intervalos válidos na janela", "samples": len(samples)}
+    for prev, cur, dt in intervals:
+        pc, cc = prev.get("cpu_selected", {}), cur.get("cpu_selected", {})
+        busy_delta = idle_delta = user_d = system_d = iowait_d = steal_d = 0.0
+        total_d = 0.0
+        for cid, c in cc.items():
+            p = pc.get(cid)
+            if not p:
+                continue
+            d = [max(0, c[i] - p[i]) for i in range(min(len(c), len(p)))]
+            total = sum(d)
+            if total <= 0:
+                continue
+            total_d += total
+            idle = d[3] + d[4]
+            idle_delta += idle
+            user_d += d[0] + d[1]
+            system_d += d[2] + d[5] + d[6]
+            iowait_d += d[4]
+            steal_d += d[7]
+            busy_delta += total - idle
+            per_cpu_busy.setdefault(cid, []).append(round(100.0 * (total - idle) / total, 3))
+        if total_d > 0:
+            busy_pct = 100.0 * busy_delta / total_d
+            totals["all"]["wall_s"] += dt
+            totals["all"]["cpu_busy_s"] += busy_pct / 100.0 * dt
+            totals["all"]["user_s"] += 100.0 * user_d / total_d / 100.0 * dt
+            totals["all"]["system_s"] += 100.0 * system_d / total_d / 100.0 * dt
+            totals["all"]["iowait_s"] += 100.0 * iowait_d / total_d / 100.0 * dt
+            totals["all"]["steal_s"] += 100.0 * steal_d / total_d / 100.0 * dt
+            totals["all"]["idle_s"] += 100.0 * idle_delta / total_d / 100.0 * dt
+            totals["all"]["periods"] += 1
+            peak["cpu_busy_pct"] = max(peak["cpu_busy_pct"], round(busy_pct, 3))
+            peak["cpu_steal_pct"] = max(peak["cpu_steal_pct"], round(100.0 * steal_d / total_d, 3))
+        mem = cur.get("meminfo", {})
+        avail = mem.get("MemAvailable")
+        if avail is not None:
+            peak["mem_available_min_bytes"] = avail if peak["mem_available_min_bytes"] is None else min(peak["mem_available_min_bytes"], avail)
+        swap_used = max(0, mem.get("SwapTotal", 0) - mem.get("SwapFree", 0))
+        peak["swap_used_max_bytes"] = max(peak["swap_used_max_bytes"], swap_used)
+        peak["load1"] = max(peak["load1"], cur.get("load", {}).get("1", 0))
+        prev_procs = {(p["pid"], p["start_ticks"]): p for p in prev.get("processes", [])}
+        cur_procs = {(p["pid"], p["start_ticks"]): p for p in cur.get("processes", [])}
+        for key, p in cur_procs.items():
+            proc_identity.setdefault(p["comm"], set()).add(key)
+            rss = p.get("rss_bytes", 0)
+            if p["comm"] == "rtpengine":
+                peak["rtpengine_rss_bytes"] = max(peak["rtpengine_rss_bytes"], rss)
+            elif p["comm"] == "opensips":
+                peak["opensips_rss_bytes"] = max(peak["opensips_rss_bytes"], rss)
+            elif p["comm"] == "sipp":
+                peak["sipp_rss_bytes"] = max(peak["sipp_rss_bytes"], rss)
+        if cur_procs:
+            peak["rss_total_bytes"] = max(peak["rss_total_bytes"], sum(p["rss_bytes"] for p in cur_procs.values()))
+            peak["threads_total"] = max(peak["threads_total"], sum(p["threads"] for p in cur_procs.values()))
+            peak["fds_total"] = max(peak["fds_total"], sum(p["fds"] for p in cur_procs.values()))
+            sbc_rss = sum(p["rss_bytes"] for p in cur_procs.values() if p["comm"] in ("opensips", "rtpengine"))
+            peak["sbc_rss_bytes"] = max(peak.get("sbc_rss_bytes", 0), sbc_rss)
+        for key, p in cur_procs.items():
+            if key not in prev_procs:
+                continue
+            dtick = p["cpu_ticks"] - prev_procs[key]["cpu_ticks"]
+            if dtick < 0:
+                continue
+            cpu_s = dtick / clk_tck
+            if p["comm"] == "rtpengine":
+                totals["rtpengine"]["cpu_s"] += cpu_s
+            elif p["comm"] == "opensips":
+                totals["opensips"]["cpu_s"] += cpu_s
+            elif p["comm"] == "sipp":
+                totals["sipp"]["cpu_s"] += cpu_s
+            if p["comm"] in ("opensips", "rtpengine", "sipp"):
+                totals["generator" if p["comm"] == "sipp" else "sbc"]["cpu_s"] += cpu_s
+        ng_item = cur.get("ng")
+        if isinstance(ng_item, dict):
+            current = ng_item.get("current", {})
+            ng_series.append({
+                "ts_wall": cur["ts_wall"],
+                "sessions": current.get("sessionsown"),
+                "transcodedmedia": current.get("transcodedmedia"),
+                "packetrate": current.get("packetrate"),
+                "byterate": current.get("byterate"),
+                "errorrate": current.get("errorrate"),
+                "media_userspace": current.get("media_userspace"),
+                "relayedpackets": (ng_item.get("total") or {}).get("relayedpackets"),
+                "relayedbytes": (ng_item.get("total") or {}).get("relayedbytes"),
+                "relayedpacketerrors": (ng_item.get("total") or {}).get("relayedpacketerrors"),
+                "transcoders": ng_item.get("transcoders"),
+                "voip_metrics": ng_item.get("voip_metrics"),
+            })
+            if current.get("sessionsown") is not None:
+                peak["ng_calls"] = max(peak["ng_calls"], current["sessionsown"])
+    wall = totals["all"]["wall_s"]
+    if wall <= 0.0:
+        return {"valid": False, "reason": "sem dados de CPU selecionados na janela",
+                "samples": len(samples), "window_samples": len(selected_samples), "intervals": len(intervals)}
+    n_all = max(1, len(set(sbc_cpus) | set(gen_cpus)))
+    n_sbc = max(1, len(set(sbc_cpus)))
+    n_gen = max(1, len(set(gen_cpus)))
+    cpu_summary = {
+        "cpus_allowed": sorted(set(sbc_cpus) | set(gen_cpus)),
+        "cpus_sbc": sorted(set(sbc_cpus)),
+        "cpus_generator": sorted(set(gen_cpus)),
+        "allocated_wall_s": round(wall, 3),
+        "host_selected_avg_busy_pct": round(100.0 * totals["all"]["cpu_busy_s"] / wall, 3),
+        "host_selected_avg_user_pct": round(100.0 * totals["all"]["user_s"] / wall, 3),
+        "host_selected_avg_system_pct": round(100.0 * totals["all"]["system_s"] / wall, 3),
+        "host_selected_avg_iowait_pct": round(100.0 * totals["all"]["iowait_s"] / wall, 3),
+        "host_selected_avg_steal_pct": round(100.0 * totals["all"]["steal_s"] / wall, 3),
+        "peak_busy_pct": peak["cpu_busy_pct"],
+        "peak_steal_pct": peak["cpu_steal_pct"],
+        "per_cpu_busy_avg_pct": {cid: round(sum(v) / len(v), 3) for cid, v in sorted(per_cpu_busy.items(), key=lambda kv: int(kv[0]))},
+        "sbc_process_cpu_avg_pct_of_allocated": round(100.0 * totals["sbc"]["cpu_s"] / (wall * n_sbc), 3),
+        "sbc_process_cpu_s": round(totals["sbc"]["cpu_s"], 4),
+        "rtpengine_process_cpu_avg_pct_of_allocated": round(100.0 * totals["rtpengine"]["cpu_s"] / (wall * n_sbc), 3),
+        "rtpengine_process_cpu_s": round(totals["rtpengine"]["cpu_s"], 4),
+        "opensips_process_cpu_avg_pct_of_allocated": round(100.0 * totals["opensips"]["cpu_s"] / (wall * n_sbc), 3),
+        "opensips_process_cpu_s": round(totals["opensips"]["cpu_s"], 4),
+        "generator_process_cpu_avg_pct_of_allocated": round(100.0 * totals["generator"]["cpu_s"] / (wall * n_gen), 3),
+        "sipp_process_cpu_s": round(totals["sipp"]["cpu_s"], 4),
+        "sipp_single_core_avg_pct": round(100.0 * totals["sipp"]["cpu_s"] / wall, 3),
+        "sbc_processes_observed": bool(proc_identity.get("opensips") and proc_identity.get("rtpengine")),
+        "process_pids": {name: [list(x) for x in sorted(ids)] for name, ids in sorted(proc_identity.items())},
+    }
+    first = selected_samples[0]
+    last = selected_samples[-1]
+    dt_all = max(1e-9, last["ts_mono"] - first["ts_mono"])
+    network = {}
+    for key in ("lo",):
+        a = first.get("net_dev", {}).get(key, {})
+        b = last.get("net_dev", {}).get(key, {})
+        network[key] = {
+            "rx_bytes": b.get("rx_bytes", 0) - a.get("rx_bytes", 0),
+            "tx_bytes": b.get("tx_bytes", 0) - a.get("tx_bytes", 0),
+            "rx_packets": b.get("rx_packets", 0) - a.get("rx_packets", 0),
+            "tx_packets": b.get("tx_packets", 0) - a.get("tx_packets", 0),
+            "rx_errs": b.get("rx_errs", 0) - a.get("rx_errs", 0),
+            "tx_errs": b.get("tx_errs", 0) - a.get("tx_errs", 0),
+            "rx_drop": b.get("rx_drop", 0) - a.get("rx_drop", 0),
+            "tx_drop": b.get("tx_drop", 0) - a.get("tx_drop", 0),
+            "rx_bytes_per_s": round((b.get("rx_bytes", 0) - a.get("rx_bytes", 0)) / dt_all, 2),
+            "tx_bytes_per_s": round((b.get("tx_bytes", 0) - a.get("tx_bytes", 0)) / dt_all, 2),
+        }
+    udp = {k: last.get("udp", {}).get(k, 0) - first.get("udp", {}).get(k, 0) for k in UDP_FIELDS}
+    ps_first = first.get("proc_stat", {})
+    ps_last = last.get("proc_stat", {})
+    context = {
+        "ctxt_delta": ps_last.get("ctxt", 0) - ps_first.get("ctxt", 0),
+        "ctxt_per_s": round((ps_last.get("ctxt", 0) - ps_first.get("ctxt", 0)) / dt_all, 3),
+        "processes_created_delta": ps_last.get("processes", 0) - ps_first.get("processes", 0),
+        "procs_running_peak": max((s.get("proc_stat", {}).get("procs_running", 0) for s in selected_samples), default=0),
+        "procs_blocked_peak": max((s.get("proc_stat", {}).get("procs_blocked", 0) for s in selected_samples), default=0),
+        "mem_total_bytes": first.get("meminfo", {}).get("MemTotal"),
+        "swap_total_bytes": first.get("meminfo", {}).get("SwapTotal"),
+    }
+    freqs = [v for s in selected_samples for v in (s.get("cpu_freq_mhz") or {}).values() if v]
+    if freqs:
+        peak["cpu_freq_min_mhz"] = min(freqs)
+        peak["cpu_freq_max_mhz"] = max(freqs)
+    transcoders_first = ng_series[0].get("transcoders") if ng_series else None
+    transcoders_last = ng_series[-1].get("transcoders") if ng_series else None
+    ng_total_first = next((s.get("ng", {}).get("total") for s in selected_samples if isinstance(s.get("ng"), dict)), None)
+    ng_total_last = next((s.get("ng", {}).get("total") for s in reversed(selected_samples) if isinstance(s.get("ng"), dict)), None)
+    ng_total_delta = {}
+    if isinstance(ng_total_first, dict) and isinstance(ng_total_last, dict):
+        for key in ("relayedpackets", "relayedbytes", "relayedpacketerrors", "managedsessions",
+                    "rejectedsessions", "timeoutsessions", "silenttimeoutsessions", "finaltimeoutsessions",
+                    "offertimeoutsessions", "regularterminatedsessions", "forcedterminatedsessions"):
+            a, b = ng_total_first.get(key), ng_total_last.get(key)
+            if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+                ng_total_delta[key] = b - a
+    ng_max = {
+        "sessions_max": max((s.get("sessions") or 0 for s in ng_series), default=0),
+        "transcodedmedia_max": max((s.get("transcodedmedia") or 0 for s in ng_series), default=0),
+        "packetrate_max": max((s.get("packetrate") or 0 for s in ng_series), default=0),
+        "byterate_max": max((s.get("byterate") or 0 for s in ng_series), default=0),
+        "media_userspace_max": max((s.get("media_userspace") or 0 for s in ng_series), default=0),
+    }
+    voip = ng_series[-1].get("voip_metrics") if ng_series else None
+    sbc_rss_first = next((sum(p["rss_bytes"] for p in s.get("processes", []) if p["comm"] in ("opensips", "rtpengine"))
+                          for s in selected_samples), 0)
+    sbc_rss_last = sum(p["rss_bytes"] for p in selected_samples[-1].get("processes", []) if p["comm"] in ("opensips", "rtpengine"))
+    return {
+        "valid": len(intervals) >= 2,
+        "context": context,
+        "ng_transcoders_last": transcoders_last,
+        "ng_total_delta": ng_total_delta,
+        "ng_max": ng_max,
+        "ng_transcoder_delta": _transcoder_delta(transcoders_first, transcoders_last),
+        "voip_metrics_last": voip,
+        "samples": len(samples),
+        "window_samples": len(selected_samples),
+        "intervals": len(intervals),
+        "cpu": cpu_summary,
+        "peak": peak,
+        "network_lo": network,
+        "udp_delta": udp,
+        "ng_intervals": len(ng_series),
+        "ng_calls_peak": peak["ng_calls"],
+        "total_rss_peak_bytes": peak["rss_total_bytes"],
+        "sbc_rss_peak_bytes": peak.get("sbc_rss_bytes", 0),
+        "sbc_rss_first_bytes": sbc_rss_first,
+        "sbc_rss_last_bytes": sbc_rss_last,
+        "sbc_rss_growth_bytes": sbc_rss_last - sbc_rss_first,
+        "threads_peak": peak["threads_total"],
+        "fds_peak": peak["fds_total"],
+        "mem_available_min_bytes": peak["mem_available_min_bytes"],
+        "swap_used_max_bytes": peak["swap_used_max_bytes"],
+        "load1_peak": peak["load1"],
+        "cpu_freq_min_mhz": peak["cpu_freq_min_mhz"],
+        "cpu_freq_max_mhz": peak["cpu_freq_max_mhz"],
+    }

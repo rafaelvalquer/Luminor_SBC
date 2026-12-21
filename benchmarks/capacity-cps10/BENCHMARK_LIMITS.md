@@ -1,0 +1,40 @@
+# Limites e Restrições Conhecidas
+
+> Documento vivo. Limites oficiais só serão declarados com evidência das rodadas completas; abaixo estão as restrições de infraestrutura/metodologia já observadas e os limites provisórios de qualificação.
+
+## 1. Limites de infraestrutura
+
+### Ryzen local (compartilhado)
+- Máquina compartilhada com containers de outros projetos; possível interferência de CPU/RAM. Afinidade fixa SBC `16,18,20,22` e gerador `24,26,28,30`; baseline e contaminação registrados por rodada.
+- Gerador SIPp é composto por dois processos (UAC e UAS), cada um em um núcleo lógico (`24` e `26`). A capacidade do gerador é o primeiro teto a qualificar; acima dele a falha será atribuída ao gerador, não ao SBC.
+- Volume Docker e host Windows podem adicionar jitter de agendamento; atraso RTP p99 de encaminhamento em bridge na qualificação foi ~0,112 ms, indicando ambiente adequado para baixa carga.
+
+### Hostinger
+- 4 vCPUs sem SMT; SBC e gerador compartilham os 4 núcleos (previsão 2+2). Sem `sipp` nativo nem `libgsl`, `libgslcblas`, `libwolfssl`, `libsctp`; dependência de bundle SIPp do container Debian 13.
+- `ulimit -n` soft 1024 (a ajustar via `prlimit`/shell no namespace, se permitido, sem alterar configuração persistente do host).
+- Runtime disponível em `/tmp/luminor-25375d0-runtime` (hashes a verificar antes do uso); runtimes antigos em `/var/tmp` não devem ser usados sem verificação.
+
+### AWS Lightsail
+- 2 vCPUs / 939 MiB RAM / sem swap / disco 97% ocupado (`/tmp` tmpfs 470M, ~14M livres): inadequada para homologação comercial de alta capacidade; espera-se limite baixo por CPU/memória/disco.
+- Instalação existente `lab18.1`; reinstalação limpa bloqueada até backup completo + autorização explícita.
+- Créditos burst/throttling sem telemetria (`AccessDeniedException`); conclusões de sustentabilidade na Lightsail ficam condicionadas a essa limitação.
+
+## 2. Limites de metodologia
+
+- A campanha mede com CAPS contínuo fixo em 10; portanto a duração da chamada cresce linearmente com a concorrência (`D = concorrência/10`). Patamares altos exigem janelas longas (rampa + janela + drenagem). Qualquer redução de janela será registrada e o patamar não será tratado como homologado.
+- A análise RTP usa amostra curta de PCAP na janela (1–2 s) para limitar volume; perda/jitter/atraso são representativos da janela, com validação adicional por contadores NG e logs do RTPengine. Truncamento de captura invalida a estimativa de perda da amostra.
+- `voip_metrics` do NG (perda/jitter/RTT por RTCP) não teve amostras porque o SIPp não envia RTCP; jitter/perda RTP são calculados diretamente dos pacotes capturados.
+- Latência de mídia é medida como atraso de encaminhamento entrada→saída do RTPengine no mesmo relógio local; não substitui latência de rede real entre hosts distintos.
+- Fixtures G.729 são geradas com a biblioteca RC.2 privada fornecida no ambiente, sem armazenar segredos no Git.
+
+## 3. Limites provisórios já verificados (qualificação)
+
+| Modo | Limite de qualificação (não homologado) | Observações |
+| --- | --- | --- |
+| Bridge | ≥ 10 chamadas sustentadas em 15 s, PASS | CPU SBC 1,43% de 4 CPUs; gerador 1,16% |
+| Pass-through G.711 | ≥ 5 chamadas em 12 s, PASS | CPU SBC 1,11%; gerador 1,00% |
+| Pass-through G.729 | ≥ 5 chamadas em 12 s, PASS | CPU SBC 1,02%; gerador 0,98% |
+| Standard RC.2 | ≥ 5 chamadas em 12 s, PASS | CPU SBC 1,93%; RTPengine 1,66%; transcoding 10 pernas |
+| Luminor RC.2 | ≥ 5 chamadas em 12 s, PASS | CPU SBC 2,09%; RTPengine 1,73%; transcoding 10 pernas |
+
+Esses valores são apenas smoke funcional; não representam capacidade. Os limites reais serão atualizados após a descoberta e os patamares oficiais.
