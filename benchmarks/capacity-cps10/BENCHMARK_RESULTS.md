@@ -52,15 +52,20 @@ Rodadas em `results/ryzen/bridge/`, container isolado, SBC em CPUs `16,18,20,22`
 | `c500/w60-explore1` | 500 | 1 | 1112 | 0 | 10,0 | 500,3 | 5,689 | 146,0 | 1,814 | 89,2 | 3378/2006 | 0/0 | PASS | SBC |
 | `c1000/w60-explore1` | 1000 | 2 | 1612 | 0 | 10,0 | 1000,3 | 22,97 | 274,8 | 2,305 | 89,3 | 6393/4006 | 0/0 | PASS | SBC |
 | `c2000/w60-explore1` | 2000 | 3 | 2612 | 0 | 10,017 | 2000,0 | 46,678 | 321,3 | 2,119 | 81,8 | 12407/8006 | 0/0 | PASS | SBC |
+| `c3000/w60-explore1` | 3000 | 4 | 3612 | 3292 | 10,0 | 2928,8 | 154,118 | 384,1 | 13,508 | 65,39 | 12022 | 4/3 (captura) | FAIL | Gerador+SBC |
 
-As três rodadas sustentaram CAPS 10 e concorrência exata, sem perda RTP mensurável e sem falhas SIP; o processo de mídia (RTPengine) é o recurso limitante nessa faixa, com 146% / 274,8% / 321,3% de um núcleo em 500 / 1000 / 2000 chamadas. A c1000 registrou 3 avisos de checagem interna de mídia do SIPp (`rc=-3`) e a c2000 registrou 1, tratados como aviso e decididos pela amostra RTP independente.
+As três primeiras rodadas sustentaram CAPS 10 e concorrência exata, sem perda RTP mensurável e sem falhas SIP; o processo de mídia (RTPengine) é o recurso limitante nessa faixa, com 146% / 274,8% / 321,3% de um núcleo em 500 / 1000 / 2000 chamadas. A c1000 registrou 3 avisos de checagem interna de mídia do SIPp (`rc=-3`) e a c2000 registrou 1, tratados como aviso e decididos pela amostra RTP independente.
+
+A c3000 falhou: o SBC atingiu **99,4% das 4 CPUs alocadas** (RTPengine 384% de um núcleo + OpenSIPS 13,5%) e houve 3292 chamadas falhas com timeouts SIP e atraso RTP p99 de 129 ms. O processo `uac_0` encerrou com `rc=1` no teardown (erro de epoll) depois de consumir todo o orçamento de chamadas, então a classificação automática registra `generator_and_sbc`; a saturação do SBC é, porém, a fronteira observada. A rodada c2500 está em execução para localizar o joelho entre 2000 (PASS) e 3000 (FAIL).
 
 ### 3.1 Hostinger e Lightsail (exploração curta, CAPS 10, janela 60 s; não homologa)
 
 | Rodada | Máquina | Alvo | Chamadas criadas | Falhas | CAPS obs. | Conc. média | SIP p99 (ms) | RTPengine (% de núcleo) | SIPp máx./processo (%) | FDs/processo | RTP perda fwd/rev | Atraso RTP p99 (ms) | Steal (%) | Classe |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | `hostinger/bridge/c100/w60-explore2` | Hostinger | 100 | 712 | 0 | 10,0 | 100,0 | 9,198 | 16,237 | 6,373 | 410 | 0/0 | 0,754 | 3,0 | PASS |
+| `hostinger/passthrough_g711/c100/w60-explore1` | Hostinger | 100 | 712 | 0 | 10,0 | 100,0 | 5,064 | 16,22 | 6,39 | 406 | 0/0 | 0,326 | 2,857 | PASS |
 | `lightsail/bridge/c50/w60-explore2` | Lightsail | 50 | 662 | 0 | 10,0 | 50,0 | 21,742 | 10,407 | 4,525 | 206 | 0/0 | 2,244 | 1,276 | PASS |
+| `lightsail/passthrough_g711/c50/w60-explore1` | Lightsail | 50 | 662 | 0 | 10,0 | 50,008 | 14,748 | 10,136 | 4,525 | 210 | 0/0 | 0,425 | 1,106 | PASS |
 
 As primeiras tentativas (`w60-capture-failed`) não têm PCAP por conflito de `libpcap` no `LD_LIBRARY_PATH` do runtime e não são usadas como evidência de capacidade; o executor foi corrigido e as rodadas acima foram reexecutadas com captura válida.
 
