@@ -1,8 +1,8 @@
 # Status da Campanha CAPS 10
 
 **Data de referência:** 2026-12-21  
-**Branch:** `benchmark/capacity-cps10` (base `origin/main` `55daf2c`)  
-**Estado geral:** em andamento — qualificação funcional local concluída; campanhas oficiais e Hostinger pendentes; Lightsail bloqueada por autorização.
+**Branch:** `benchmark/capacity-cps10` (base `origin/main` `55daf2c`; HEAD `29b9801` publicado)  
+**Estado geral:** em andamento — qualificação funcional concluída nas três máquinas (smoke c20 em Hostinger/Lightsail); exploração de capacidade Ryzen em curso (c500/c1000 PASS, c2000 em execução); patamares oficiais, repetições e gráficos pendentes.
 
 ## 1. Concluído
 
@@ -10,23 +10,27 @@
 - Inventário inicial das três máquinas (Ryzen, Hostinger, Lightsail) e baselines registrados em `BENCHMARK_INFRASTRUCTURE.md`.
 - Executor de rodada (`generator/experiment.py`), cenários/fixtures, análise SIP, análise RTP em amostra, amostragem de sistema, cliente NG e sumarizador.
 - Qualificação funcional local nos cinco modos (Bridge, pass-through G.711, pass-through G.729, Standard RC.2, Luminor Engine RC.2), com CAPS efetivo 10, RTP real nos quatro sentidos, zero perda, transcoding confirmado no NG e drenagem limpa. Evidências em `results/qualification/`.
-- Primeira consolidação em `results/summary.csv`/`summary.json` (5 rodadas de qualificação, 5 PASS).
+- Qualificação do gerador UAC→UAS direto: c100, c500 e c1000 PASS; c1500 FAIL por `FD_SETSIZE` (~1014 descritores/processo); c2000 PASS com sharding de 3 shards.
+- Sharding do gerador implementado e validado em rodada real com SBC (c300, 2 shards, concorrência exata, RTP casado).
+- Reinstalação limpa da Lightsail executada com backup completo preservado localmente; SSH/DNS mantidos; runtime e bundle frescos em `/var/tmp/luminor-cps10`.
+- Código da campanha sincronizado e validado (`py_compile`) em Hostinger e Lightsail.
+- Smoke Bridge c20 PASS em Hostinger (steal ~0,9%) e Lightsail (steal 0%).
+- Exploração de capacidade Ryzen Bridge: c500 PASS (RTPengine ~146% de um núcleo) e c1000 PASS (RTPengine ~274,8% de um núcleo; 1612 chamadas, 0 falhas, RTP sem perda).
 
 ## 2. Em andamento / próximos passos
 
-1. Qualificação do gerador em concorrência crescente e teste direto UAC→UAS para estabelecer o teto do gerador.
-2. Campanha Ryzen: descoberta progressiva (janela curta), depois patamares oficiais (≥ 5 min; 10–15 min perto do limite; 3 repetições; ≥ 30 min no limite estável) para os 5 modos.
-3. Hostinger: empacotar SIPp 3.7.3 + bibliotecas para Debian 13, validar runtime `/tmp/luminor-25375d0-runtime` e RC.2 em namespace isolado, executar qualificação e campanha.
-4. Lightsail: preparar plano de backup e remoção/reinstalação, solicitar autorização explícita; somente então executar.
+1. Concluir a escada exploratória Ryzen Bridge (c2000 em execução) e identificar o limite por modo.
+2. Estender a exploração aos demais modos (pass-through G.711/G.729, Standard RC.2, Luminor RC.2) e executar os patamares oficiais (≥ 5 min; 10–15 min perto do limite; 3 repetições; ≥ 30 min no limite estável).
+3. Hostinger: executar qualificação e campanha em namespace isolado, registrando steal.
+4. Lightsail: executar qualificação e campanha em namespace isolado, com saída em `/var/tmp/luminor-cps10/runs` e cópia de resultados de volta.
 5. Gerar 10 gráficos obrigatórios com dados reais, preencher resultados oficiais, comparação, limites, matriz e respostas finais.
 
 ## 3. Bloqueios e pendências
 
-- **BLOCKED — Lightsail:** reinstalação limpa/remoção de instalação existente exige backup completo e autorização explícita do usuário. Nenhuma operação destrutiva foi feita.
 - **Limitação conhecida — créditos AWS Lightsail:** `AccessDeniedException` impede telemetria de créditos/throttling; registrar como limitação se persistir.
-- **Pendente — confirmação de bundle oficial:** artefatos locais encontrados são de commits antigos (`8aad674`/`4d09`); origem `main` está em `55daf2c`. Confirmar com o responsável qual artefato usar na reinstalação Lightsail/Hostinger (ou usar runtime verificado local para bancada sem instalar pacotes).
+- **Pendência operacional — Lightsail:** slice residual `system-luminor\x2dsbc\x2dmedia\x2drc2.slice` e unidades mascaradas após o purge; arquivos/runtime antigos em `/var/tmp` ocupam disco (~2,9 GB livres). Preservar por segurança e monitorar espaço.
 - **Risco — Ryzen compartilhado:** containers de outros projetos podem consumir CPU/RAM; monitorar baseline e contaminação por rodada.
-- **Dependência — Hostinger:** sem `sipp` nativo e sem quatro bibliotecas; empacotar do container Debian 13 antes da campanha.
+- **Escopo temporal:** a campanha completa (5 modos × 3 máquinas × repetições) não cabe no tempo disponível; priorizar rodadas reais faseadas e registrar honestamente o que não foi homologado.
 
 ## 4. Artefatos e referências
 
@@ -45,3 +49,5 @@
 | Data | Checkpoint |
 | --- | --- |
 | 2026-12-21 | Estrutura da campanha, executor, análise SIP/RTP/sistema e qualificação local dos 5 modos concluídos; resultados publicados em `results/qualification/` e consolidados em `results/summary.*`. |
+| 2026-12-21 | Gerador qualificado com sharding (c2000 local PASS; c1500 limitado por FD_SETSIZE sem sharding); código publicado em `f463952`. |
+| 2026-12-21 | Lightsail reinstalada com backup, smokes c20 PASS em Hostinger/Lightsail, exploração Ryzen Bridge c500/c1000 PASS; evidências publicadas em `29b9801`. |

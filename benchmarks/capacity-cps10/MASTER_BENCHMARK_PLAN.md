@@ -12,7 +12,7 @@ Esta campanha **não altera código nem configuração de produção do SBC**. S
 - Nenhuma chave privada, senha, token ou segredo no Git. Acesso às máquinas somente por aliases SSH já configurados e em modo `BatchMode` / não interativo.
 - Rede de teste isolada em `lo` dentro de container Docker (Ryzen) ou namespace de rede próprio (Hostinger), com endereços `192.168.56.10` (UAC), `192.168.56.20` (SBC) e `192.168.56.30` (UAS), sem rota padrão. SSH, firewall, interfaces, rotas e discos dos hosts não são alterados.
 - Destinos SIP/RTP restritos ao laboratório; nenhuma configuração de open relay.
-- Na Lightsail, qualquer remoção/reinstalação da instalação existente `lab18.1` exige **backup completo e autorização explícita** do responsável. Enquanto não houver autorização, a frente permanece `BLOCKED` e as demais frentes continuam.
+- Na Lightsail, qualquer remoção/reinstalação da instalação existente `lab18.1` exige **backup completo e autorização explícita** do responsável. A autorização foi registrada e a reinstalação limpa concluída em 2026-12-21, com backup preservado fora da instância.
 - Métricas de créditos/throttling da AWS Lightsail estão indisponíveis por `AccessDeniedException`; isso será registrado como limitação se persistir.
 
 ## 3. Topologia de referência
@@ -32,9 +32,9 @@ SIPp UAC 192.168.56.10:5060  <-->  OpenSIPS 192.168.56.20:5060  <-->  SIPp UAS 1
 
 | Máquina | Hardware | SO / kernel | vCPUs visíveis | RAM | Alocação SBC / gerador | Estado |
 | --- | --- | --- | --- | --- | --- | --- |
-| Ryzen local | AMD Ryzen 9 5950X 16C/32T | Windows 11 + Docker Desktop (Linux 28.4.0) | 32 threads, SMT 2 por núcleo | 24 GiB no container | SBC: CPUs `16,18,20,22`; gerador: `24,26,28,30` (UAC `24`, UAS `26`) | Frente ativa |
-| Hostinger (`luminor-hostinger-vps`) | 4 vCPUs AMD EPYC 9355P, sem SMT | Debian 13, kernel 6.12.118 | 4 | 16 GB, sem swap | SBC 2 vCPUs, gerador 2 vCPUs (a fixar no launcher) | Limpa de pacotes Luminor; runtime em `/tmp/luminor-25375d0-runtime` |
-| AWS Lightsail (`luminor-sbc-lab`) | 2 vCPUs Intel Xeon Platinum 8259CL | Debian 13, kernel 6.12.116 | 2 | 939 MiB, sem swap | 1 vCPU por lado (referência) | Instalação `lab18.1` existente; reinstalação bloqueada até backup + autorização |
+| Ryzen local | AMD Ryzen 9 5950X 16C/32T | Windows 11 + Docker Desktop (Linux 28.4.0) | 32 threads, SMT 2 por núcleo | 24 GiB no container | SBC: CPUs `16,18,20,22`; gerador: 12 núcleos físicos `0,2,4,6,8,10,12,14,24,26,28,30` (UAC `0,2,4,6,8,10`, UAS `12,14,24,26,28,30`) | Frente ativa |
+| Hostinger (`luminor-hostinger-vps`) | 4 vCPUs AMD EPYC 9355P, sem SMT | Debian 13, kernel 6.12.118 | 4 | 16 GB, sem swap | SBC 2 vCPUs, gerador 2 vCPUs (a fixar no launcher) | Limpa de pacotes Luminor; runtime em `/tmp/luminor-25375d0-runtime`; smoke c20 PASS |
+| AWS Lightsail (`luminor-sbc-lab`) | 2 vCPUs Intel Xeon Platinum 8259CL | Debian 13, kernel 6.12.116 | 2 | 939 MiB, sem swap | 1 vCPU por lado (referência) | Reinstalada limpa em 2026-12-21; smoke c20 PASS; campanha pendente |
 
 ## 5. Modelo de carga (CAPS contínuo 10)
 
@@ -71,7 +71,7 @@ SIPp UAC 192.168.56.10:5060  <-->  OpenSIPS 192.168.56.20:5060  <-->  SIPp UAS 1
 ## 9. Critérios de conclusão da missão (seção 17)
 
 1. Infraestrutura e scripts versionados e reproduzíveis por máquina/modo.
-2. Inventário/baseline das três máquinas e backups antes de operação destrutiva; autorização explícita registrada para a reinstalação Lightsail.
+2. Inventário/baseline das três máquinas e backups antes de operação destrutiva; autorização explícita registrada para a reinstalação Lightsail (concluída em 2026-12-21).
 3. Gerador qualificado (CAPS 10, concorrência, RTP real, CPU, sockets, perdas, drenagem) e primeiro limite registrado incluindo eventual limite do gerador.
 4. Patamares progressivos executados com durações reais registradas; patamares oficiais com ≥ 5 min; limite com 10–15 min; sustentado ≥ 30 min; repetições nos patamares relevantes.
 5. Evidências reais de SIP, RTP, CPU, memória, rede, NG e transcoding para cada patamar oficial.
@@ -83,11 +83,11 @@ SIPp UAC 192.168.56.10:5060  <-->  OpenSIPS 192.168.56.20:5060  <-->  SIPp UAS 1
 
 | Fase | Conteúdo | Estado inicial |
 | --- | --- | --- |
-| F0 | Inventário, baseline e documentação das máquinas | Em andamento (Ryzen e Hostinger inventariados; Lightsail mapeada) |
+| F0 | Inventário, baseline e documentação das máquinas | Concluída: Ryzen, Hostinger e Lightsail inventariadas; Lightsail reinstalada limpa com backup |
 | F1 | Executor, cenários, análise SIP/RTP/NG e qualificação funcional local | Qualificação local concluída nos 5 modos (ver `BENCHMARK_RESULTS.md`) |
-| F2 | Qualificação do gerador (incluindo teste direto UAC→UAS) e limites do gerador | Pendente |
-| F3 | Descoberta progressiva Ryzen | Pendente |
+| F2 | Qualificação do gerador (incluindo teste direto UAC→UAS) e limites do gerador | Parcial: c100/c500/c1000 PASS; c1500 FAIL por FD_SETSIZE; c2000 PASS com 3 shards |
+| F3 | Descoberta progressiva Ryzen | Em andamento: Bridge c500/c1000 PASS; c2000 em execução |
 | F4 | Patamares oficiais, repetições e sustentado Ryzen | Pendente |
-| F5 | Hostinger: runtime/SIPp isolado, qualificação e campanha | Pendente |
-| F6 | Lightsail: backup, autorização, reinstalação limpa e campanha | BLOQUEADO até autorização |
+| F5 | Hostinger: runtime/SIPp isolado, qualificação e campanha | Parcial: ambiente validado e smoke c20 PASS; campanha pendente |
+| F6 | Lightsail: backup, autorização, reinstalação limpa e campanha | Reinstalação e smoke c20 PASS; campanha pendente |
 | F7 | Consolidação, 10 gráficos, documentos finais e respostas | Pendente |

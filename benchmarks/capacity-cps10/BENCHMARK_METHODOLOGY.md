@@ -37,9 +37,9 @@ Cada chamada tem fase de estabelecimento SIP (INVITE/100/200/ACK), toca RTP real
 - Endereços de teste exclusivamente em `lo`: `192.168.56.10` (UAC), `192.168.56.20` (SBC), `192.168.56.30` (UAS).
 - Verificação obrigatória de ausência de rota padrão dentro do container/namespace de carga.
 - Ryzen: container Docker `--network none --cap-add NET_ADMIN`, imagem `luminor-sbc-lab:candidate-20261129`, runtime `/assets` do volume read-only `luminor-ngfix-assets` e bibliotecas privadas RC.2 montadas read-only em `/rc2`.
-- Alocação Ryzen: SBC nas CPUs `16,18,20,22`; gerador em `24,26,28,30`; UAC em `24`, UAS em `26`. CPUs pares evitam irmãos SMT.
-- Hostinger: namespace de rede próprio (`unshare -n`), runtime verificado em `/tmp/luminor-25375d0-runtime`, SIPp 3.7.3 + bibliotecas empacotadas do container Debian 13; sem alteração de SSH, firewall, interfaces, rotas ou discos do host.
-- Lightsail: reinstalação limpa bloqueada até backup completo e autorização explícita; campanha não inicia antes disso.
+- Alocação Ryzen: SBC nas CPUs `16,18,20,22`; gerador em 12 núcleos físicos `0,2,4,6,8,10,12,14,24,26,28,30` (UAC `0,2,4,6,8,10`, UAS `12,14,24,26,28,30`). CPUs pares evitam irmãos SMT.
+- Hostinger: namespace de rede próprio (`unshare -n`), runtime verificado em `/tmp/luminor-25375d0-runtime`, código em `/tmp/luminor-cps10-src`, SIPp 3.7.3 + bibliotecas empacotadas do container Debian 13; sem alteração de SSH, firewall, interfaces, rotas ou discos do host.
+- Lightsail: namespace de rede próprio via `sudo -n unshare -n`, código em `/var/tmp/luminor-cps10/src`, saídas em `/var/tmp/luminor-cps10/runs`; SSH, firewall, interfaces e rotas preservados.
 
 ## 3. Execução de uma rodada
 

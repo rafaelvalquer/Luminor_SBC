@@ -25,11 +25,40 @@ Evidências por rodada: `result.json` (SIP, RTP, sistema, NG, classificação), 
 - A rodada antiga `local_bridge_smoke1` foi descartada por bug de unidade na consolidação de CPU (sampler sem dados de CPU por núcleo antes da correção); não integra os resultados.
 - A classificação de limite/desempenho ainda depende das rodadas oficiais (patamares longos, repetições e sustentado).
 
-## 2. Resultados oficiais
+## 2. Qualificação do gerador (UAC→UAS direto, sem SBC)
+
+Rodadas em `results/qualification/generator_direct/`, SIPp em namespace isolado, CAPS 10, sem SBC. Objetivo: estabelecer o teto do próprio gerador antes de atribuir limites ao SBC.
+
+| Rodada | Alvo (conc.) | Shards | Chamadas criadas | Falhas | CAPS obs. | Conc. média | SIPp máx. por processo (%) | FDs pico/processo | Classe | Observação |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| `bridge_c100_w30_explore1` (Ryzen) | 100 | 1 | 432 | 0 | 10,0 | 100 | 6,333 | — | PASS | — |
+| `bridge_c500_w30_explore1` (Ryzen) | 500 | 1 | 832 | 0 | 10,0 | 500 | 23,966 | — | PASS | — |
+| `bridge_c1000_w30_explore1` (Ryzen) | 1000 | 1 | 1332 | 0 | 10,0 | 1000 | 46,586 | — | PASS | — |
+| `bridge_c1500_w30_explore1` (Ryzen) | 1500 | 1 | 1013 | 0 | 0,0 | 1018 | — | ~1014 | FAIL | `FD_SETSIZE` por processo |
+| `hostinger_bridge_c100_w30_q1` | 100 | 1 | 432 | 0 | 10,0 | 100 | 5,69 | — | PASS | 4 vCPUs |
+| `hostinger_bridge_c500_w30_q1` | 500 | 1 | 832 | 0 | 10,0 | 500 | 22,379 | — | PASS | 4 vCPUs |
+| `hostinger_bridge_c1000_w30_q1` | 1000 | 1 | 1332 | 0 | 10,0 | 1000 | 41,656 | — | PASS | 4 vCPUs |
+| `hostinger_bridge_c1500_w30_q1` | 1500 | 1 | 1014 | 0 | 0,0 | 1018 | — | ~1014 | FAIL | `FD_SETSIZE` por processo |
+| `bridge_c2000_w5_q1` (Ryzen) | 2000 | 3 | 2062 | 0 | 10,0 | 2000 | 73,499 | 674 | PASS | 4 processos SIPp |
+
+O teto de ~1014 descritores por processo do SIPp foi contornado com sharding (um processo por shard). O gerador passou a suportar c2000 com folga; o limite medido nas rodadas com SBC passa a ser atribuível ao SBC.
+
+## 3. Exploração de capacidade Ryzen (Bridge, CAPS 10)
+
+Rodadas em `results/ryzen/bridge/`, container isolado, SBC em CPUs `16,18,20,22`, gerador em 12 núcleos físicos, janela de 60 s, duração de chamada `D = concorrência/10`. Classificação automática PASS/DEGRADED/FAIL com causa (`generator`, `sbc` ou externa).
+
+| Rodada | Alvo (conc.) | Shards | Chamadas criadas | Falhas | CAPS obs. | Conc. média | SIP p99 (ms) | RTPengine (% de núcleo) | OpenSIPS (% de núcleo) | SIPp máx./processo (%) | FDs pico/processo | RTP perda fwd/rev | Classe | Causa |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| `c500/w60-explore1` | 500 | 1 | 1112 | 0 | 10,0 | 500,3 | 5,689 | 146,0 | 1,814 | 89,2 | 3378/2006 | 0/0 | PASS | SBC |
+| `c1000/w60-explore1` | 1000 | 2 | 1612 | 0 | 10,0 | 1000,3 | 22,97 | 274,8 | 2,305 | 89,3 | 6393/4006 | 0/0 | PASS | SBC |
+
+Ambas as rodadas sustentaram CAPS 10 e concorrência exata, sem perda RTP mensurável; o processo de mídia (RTPengine) cresce ~0,13 núcleo por 1000 chamadas ativas e é o recurso limitante nessa faixa. A c1000 registrou 3 avisos de checagem interna de mídia do SIPp (`rc=-3`), tratados como aviso e decididos pela amostra RTP independente.
+
+## 4. Resultados oficiais
 
 Pendentes de execução. Serão preenchidos somente com rodadas `qualification=false`, janelas ≥ 5 min e evidências correspondentes em `results/<máquina>/<modo>/`.
 
-## 3. Consolidação
+## 5. Consolidação
 
 - `results/summary.csv` e `results/summary.json`: todas as rodadas com métricas e classificação.
 - `results/groups.csv`: agregação por máquina/modo/concorrência/janela (média/mediana/mín/máx) para rodadas oficiais.

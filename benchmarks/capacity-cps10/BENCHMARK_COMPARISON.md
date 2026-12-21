@@ -16,11 +16,11 @@
 | Hostinger 4 vCPU | Pass-through G.729 | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | |
 | Hostinger 4 vCPU | Transcoding padrão | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | |
 | Hostinger 4 vCPU | Luminor Engine | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | |
-| Lightsail 2 vCPU/1 GB | Bridge | Pendente (bloqueado) | Pendente | Pendente | Pendente | Pendente | Pendente | Reinstalação exige autorização |
-| Lightsail 2 vCPU/1 GB | Pass-through G.711 | Pendente (bloqueado) | Pendente | Pendente | Pendente | Pendente | Pendente | |
-| Lightsail 2 vCPU/1 GB | Pass-through G.729 | Pendente (bloqueado) | Pendente | Pendente | Pendente | Pendente | Pendente | |
-| Lightsail 2 vCPU/1 GB | Transcoding padrão | Pendente (bloqueado) | Pendente | Pendente | Pendente | Pendente | Pendente | |
-| Lightsail 2 vCPU/1 GB | Luminor Engine | Pendente (bloqueado) | Pendente | Pendente | Pendente | Pendente | Pendente | |
+| Lightsail 2 vCPU/1 GB | Bridge | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | Reinstalação exige autorização |
+| Lightsail 2 vCPU/1 GB | Pass-through G.711 | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | |
+| Lightsail 2 vCPU/1 GB | Pass-through G.729 | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | |
+| Lightsail 2 vCPU/1 GB | Transcoding padrão | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | |
+| Lightsail 2 vCPU/1 GB | Luminor Engine | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | |
 
 ## 2. Comparação entre modos (mesma máquina)
 

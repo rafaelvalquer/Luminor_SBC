@@ -5,18 +5,19 @@
 ## 1. Limites de infraestrutura
 
 ### Ryzen local (compartilhado)
-- Máquina compartilhada com containers de outros projetos; possível interferência de CPU/RAM. Afinidade fixa SBC `16,18,20,22` e gerador `24,26,28,30`; baseline e contaminação registrados por rodada.
-- Gerador SIPp é composto por dois processos (UAC e UAS), cada um em um núcleo lógico (`24` e `26`). A capacidade do gerador é o primeiro teto a qualificar; acima dele a falha será atribuída ao gerador, não ao SBC.
+- Máquina compartilhada com containers de outros projetos; possível interferência de CPU/RAM. Afinidade fixa SBC `16,18,20,22` e gerador em 12 núcleos físicos (`0,2,4,6,8,10,12,14,24,26,28,30`, UAC `0,2,4,6,8,10`, UAS `12,14,24,26,28,30`); baseline e contaminação registrados por rodada.
+- Gerador SIPp com sharding (um processo UAC e um UAS por shard). O teto de descritores do SIPp (~1014 por processo, `FD_SETSIZE`) é o primeiro limite do gerador; com sharding ele passa a suportar c2000. Acima dele a falha será atribuída ao gerador, não ao SBC.
 - Volume Docker e host Windows podem adicionar jitter de agendamento; atraso RTP p99 de encaminhamento em bridge na qualificação foi ~0,112 ms, indicando ambiente adequado para baixa carga.
 
 ### Hostinger
-- 4 vCPUs sem SMT; SBC e gerador compartilham os 4 núcleos (previsão 2+2). Sem `sipp` nativo nem `libgsl`, `libgslcblas`, `libwolfssl`, `libsctp`; dependência de bundle SIPp do container Debian 13.
+- 4 vCPUs sem SMT; SBC e gerador compartilham os 4 núcleos (previsão 2+2). Código da campanha em `/tmp/luminor-cps10-src`; smoke c20 executado em namespace isolado (Bridge PASS, steal médio ~0,9%).
 - `ulimit -n` soft 1024 (a ajustar via `prlimit`/shell no namespace, se permitido, sem alterar configuração persistente do host).
 - Runtime disponível em `/tmp/luminor-25375d0-runtime` (hashes a verificar antes do uso); runtimes antigos em `/var/tmp` não devem ser usados sem verificação.
 
 ### AWS Lightsail
-- 2 vCPUs / 939 MiB RAM / sem swap / disco 97% ocupado (`/tmp` tmpfs 470M, ~14M livres): inadequada para homologação comercial de alta capacidade; espera-se limite baixo por CPU/memória/disco.
-- Instalação existente `lab18.1`; reinstalação limpa bloqueada até backup completo + autorização explícita.
+- 2 vCPUs / 939 MiB RAM / sem swap: inadequada para homologação comercial de alta capacidade; espera-se limite baixo por CPU/memória.
+- Instância `luminor-sbc-lab` reinstalada limpa em 2026-12-21 com backup completo preservado fora da instância; SSH/DNS mantidos. Código em `/var/tmp/luminor-cps10/src`, execução em namespace via `sudo -n unshare -n`, saídas em `/var/tmp/luminor-cps10/runs`.
+- Slice residual `system-luminor\x2dsbc\x2dmedia\x2drc2.slice` e unidades mascaradas (`opensips.service`, `rtpengine*.service`, `system-postgresql.slice`) após purge; arquivos antigos em `/var/tmp` ocupam disco (~2,9 GB livres). Preservados por segurança.
 - Créditos burst/throttling sem telemetria (`AccessDeniedException`); conclusões de sustentabilidade na Lightsail ficam condicionadas a essa limitação.
 
 ## 2. Limites de metodologia
@@ -36,5 +37,12 @@
 | Pass-through G.729 | ≥ 5 chamadas em 12 s, PASS | CPU SBC 1,02%; gerador 0,98% |
 | Standard RC.2 | ≥ 5 chamadas em 12 s, PASS | CPU SBC 1,93%; RTPengine 1,66%; transcoding 10 pernas |
 | Luminor RC.2 | ≥ 5 chamadas em 12 s, PASS | CPU SBC 2,09%; RTPengine 1,73%; transcoding 10 pernas |
+
+### Exploração de capacidade Ryzen Bridge (CAPS 10, janela 60 s; não homologa)
+
+| Alvo | Chamadas criadas | Falhas | CAPS obs. | Conc. média | RTPengine (% de núcleo) | SIPp máx./processo | RTP perda fwd/rev | Classe | Causa |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 500 | 1112 | 0 | 10,0 | 500,3 | 146,0 | 89,2 | 0/0 | PASS | SBC |
+| 1000 | 1612 | 0 | 10,0 | 1000,3 | 274,8 | 89,3 | 0/0 | PASS | SBC |
 
 Esses valores são apenas smoke funcional; não representam capacidade. Os limites reais serão atualizados após a descoberta e os patamares oficiais.

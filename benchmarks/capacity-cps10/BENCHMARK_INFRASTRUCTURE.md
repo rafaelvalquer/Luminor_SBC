@@ -33,12 +33,12 @@
 ### 1.3 AWS Lightsail (`luminor-sbc-lab`)
 
 - Debian 13, kernel `6.12.116+deb13-cloud-amd64`.
-- 2 vCPUs Intel Xeon Platinum 8259CL, 939 MiB RAM, sem swap, disco 40G com ~1,3G livres (97% usado), `/tmp` tmpfs 470M (~14M livres).
-- Instalação Luminor existente `lab18.1`: OpenSIPS `3.6.10-1`, `luminor-sbc-config`, `luminor-sbc-opensips-modules`, `luminor-sbc-rtpengine`, RTPengine `12.5.1.31-1`, PostgreSQL 17; serviços `luminor-sbc-agent`, `luminor-sbc-api`, `postgresql@17-main`; API em `127.0.0.1:8080`; `sipp` v3.7.3 no host.
+- 2 vCPUs Intel Xeon Platinum 8259CL, 939 MiB RAM, sem swap, disco 40G com ~2,9G livres após a reinstalação.
+- Reinstalação limpa executada em 2026-12-21 sobre a instalação `lab18.1`, com backup completo preservado fora da instância e SSH/DNS mantidos. Runtime, bundle SIPp 3.7.3 e código da campanha em `/var/tmp/luminor-cps10` (`src/` para código, `runs/` para saídas); execução em namespace isolado via `sudo -n unshare -n`.
+- Resíduos após o purge: slice `system-luminor\x2dsbc\x2dmedia\x2drc2.slice` e unidades mascaradas (`opensips.service`, `rtpengine*.service`, `system-postgresql.slice`); diretórios e tarballs antigos em `/var/tmp` preservados por segurança.
 - Endereço interno de laboratório `172.26.18.109`; acesso exclusivamente por alias SSH `luminor-sbc-lab`.
-- Processos residuais `observer.py`/`rtpengine`; sem WireGuard ativo. Instalação em `/home/admin/luminor-lab` e runs em `/home/admin/luminor-transcoding-lab/runs`.
 - Créditos/throttling AWS sem telemetria (`AccessDeniedException` em `GetInstance`/`GetInstanceMetricData`).
-- **Qualquer remoção/reinstalação exige backup completo e autorização explícita**; estado atual `BLOCKED`.
+- Smoke Bridge c20 PASS em namespace isolado (CAPS 10, RTP sem perda, steal 0%); campanha completa pendente.
 
 ## 2. Topologia isolada de teste
 
@@ -90,7 +90,8 @@ docker run --rm --network none --cap-add NET_ADMIN \
   --entrypoint /bin/bash luminor-sbc-lab:candidate-20261129 \
   /repo/benchmarks/capacity-cps10/scripts/local_experiment.sh \
   --machine ryzen --mode bridge --calls 250 --caps 10 --window 300 --settle 3 \
-  --sbc-cpus 16,18,20,22 --gen-cpus 24,26,28,30 --uac-cpus 24 --uas-cpus 26 \
+  --sbc-cpus 16,18,20,22 --gen-cpus 0,2,4,6,8,10,12,14,24,26,28,30 \
+  --uac-cpus 0,2,4,6,8,10 --uas-cpus 12,14,24,26,28,30 \
   --out /repo/benchmarks/capacity-cps10/results/ryzen/bridge/c250/w300-r1
 ```
 
@@ -99,4 +100,4 @@ docker run --rm --network none --cap-add NET_ADMIN \
 - Sem segredos, chaves ou credenciais no repositório; somente hashes e metadados públicos.
 - Nenhuma alteração de SSH, firewall, interfaces, rotas ou discos dos hosts.
 - Container/namespace de carga sem rota padrão; endereços restritos ao loopback.
-- Backups e reinstalação Lightsail somente após autorização explícita.
+- Reinstalação Lightsail somente com backup completo e autorização explícita (autorização registrada e reinstalação concluída em 2026-12-21; backup preservado fora da instância).

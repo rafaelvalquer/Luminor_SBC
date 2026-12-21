@@ -16,12 +16,20 @@ Legenda: PASS / DEGRADED / FAIL conforme metodologia; `QUALIF` indica smoke func
 
 | Teste | Máquina | Alvo | Janela | Resultado | Evidência |
 | --- | --- | ---: | ---: | --- | --- |
-| GEN-QUAL-DIRECT | Ryzen | — | — | PENDENTE | |
-| GEN-QUAL-HOSTINGER | Hostinger | — | — | PENDENTE | |
+| GEN-QUAL-DIRECT-C100 | Ryzen | 100 | 30 s | PASS (432 chamadas, CAPS 10) | `results/qualification/generator_direct/bridge_c100_w30_explore1/` |
+| GEN-QUAL-DIRECT-C500 | Ryzen | 500 | 30 s | PASS (832 chamadas, CAPS 10) | `results/qualification/generator_direct/bridge_c500_w30_explore1/` |
+| GEN-QUAL-DIRECT-C1000 | Ryzen | 1000 | 30 s | PASS (1332 chamadas, CAPS 10) | `results/qualification/generator_direct/bridge_c1000_w30_explore1/` |
+| GEN-QUAL-DIRECT-C1500 | Ryzen | 1500 | 30 s | FAIL (FD_SETSIZE ~1014/processo) | `results/qualification/generator_direct/bridge_c1500_w30_explore1/` |
+| GEN-QUAL-DIRECT-C2000-SHARDS3 | Ryzen | 2000 | 5 s | PASS (2062 chamadas, 3 shards, 674 FDs/processo) | `results/qualification/generator_direct/bridge_c2000_w5_q1/` |
+| GEN-QUAL-HOSTINGER-C1000 | Hostinger | 1000 | 30 s | PASS (1332 chamadas, CAPS 10) | `results/qualification/generator_direct/hostinger_bridge_c1000_w30_q1/` |
+| GEN-QUAL-HOSTINGER-C1500 | Hostinger | 1500 | 30 s | FAIL (FD_SETSIZE ~1014/processo) | `results/qualification/generator_direct/hostinger_bridge_c1500_w30_q1/` |
+| GEN-QUAL-LIGHTSAIL | Lightsail | 20 | 10 s | QUALIF PASS via SBC (smoke Bridge, namespace isolado) | `results/qualification/lightsail_bridge_c20_w10_smoke/` |
 
 ## 3. Patamares de capacidade (janelas oficiais)
 
 Preenchimento incremental conforme execução. Colunas: `PASS/DEGRADED/FAIL`, janela real, nº repetições, evidência.
+
+> Exploração Ryzen Bridge (CAPS 10, janela 60 s, não homologa): c500 e c1000 PASS com causa `sbc`; detalhes em `BENCHMARK_RESULTS.md`.
 
 ### Ryzen 9 5950X
 
@@ -47,11 +55,11 @@ Preenchimento incremental conforme execução. Colunas: `PASS/DEGRADED/FAIL`, ja
 
 | Modo | 100 | 250 | 500 | Observação |
 | --- | --- | --- | --- | --- |
-| Bridge | BLOCKED | BLOCKED | BLOCKED | Reinstalação exige backup + autorização explícita |
-| Pass-through G.711 | BLOCKED | BLOCKED | BLOCKED | |
-| Pass-through G.729 | BLOCKED | BLOCKED | BLOCKED | |
-| Transcoding padrão | BLOCKED | BLOCKED | BLOCKED | |
-| Luminor Engine | BLOCKED | BLOCKED | BLOCKED | |
+| Bridge | PENDENTE | PENDENTE | PENDENTE | Reinstalada limpa; smoke c20 PASS; campanha pendente |
+| Pass-through G.711 | PENDENTE | PENDENTE | PENDENTE | |
+| Pass-through G.729 | PENDENTE | PENDENTE | PENDENTE | |
+| Transcoding padrão | PENDENTE | PENDENTE | PENDENTE | |
+| Luminor Engine | PENDENTE | PENDENTE | PENDENTE | |
 
 ## 4. Sustentado (≥ 30 min), repetições e margem
 
@@ -62,4 +70,4 @@ Preenchimento incremental conforme execução. Colunas: `PASS/DEGRADED/FAIL`, ja
 | Sustentado Ryzen Standard | Ryzen/standard | PENDENTE | ≥ 30 min | 3 | PENDENTE | |
 | Sustentado Ryzen Luminor | Ryzen/luminor | PENDENTE | ≥ 30 min | 3 | PENDENTE | |
 | Sustentado Hostinger | Hostinger/* | PENDENTE | ≥ 30 min | 3 | PENDENTE | |
-| Sustentado Lightsail | Lightsail/* | BLOCKED | ≥ 30 min | 3 | BLOCKED | |
+| Sustentado Lightsail | Lightsail/* | PENDENTE | ≥ 30 min | 3 | PENDENTE | |
