@@ -503,6 +503,11 @@ def main() -> int:
     env = os.environ.copy()
     env["LD_LIBRARY_PATH"] = f"{args.runtime / 'lib'}:{args.runtime / 'modules'}"
     env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    # tcpdump usa a libpcap do sistema; o runtime do SBC pode trazer uma
+    # libpcap incompatível que quebra a captura quando LD_LIBRARY_PATH aponta
+    # para o diretório de bibliotecas do runtime.
+    capture_env = env.copy()
+    capture_env.pop("LD_LIBRARY_PATH", None)
     sipp_env = {"LD_LIBRARY_PATH": env["LD_LIBRARY_PATH"]}
     if args.sipp_lib_dir:
         sipp_env["LD_LIBRARY_PATH"] += f":{args.sipp_lib_dir}"
@@ -605,7 +610,7 @@ def main() -> int:
                 tcpdump_cmd = ["taskset", "-c", str(args.tcpdump_cpu)] + tcpdump_cmd
             cap_start_epoch = time.time()
             tcpdump_proc = subprocess.Popen(tcpdump_cmd, stdout=(out / "capture.log").open("wb"),
-                                            stderr=subprocess.STDOUT, env=env, start_new_session=True)
+                                            stderr=subprocess.STDOUT, env=capture_env, start_new_session=True)
             processes["tcpdump"] = tcpdump_proc
             time.sleep(0.4)
 
@@ -722,7 +727,7 @@ def main() -> int:
                 rtp_log = out / "rtp_capture.log"
                 rtp_tcpdump_proc = subprocess.Popen(
                     rtp_cmd, stdout=rtp_log.open("wb"), stderr=subprocess.STDOUT,
-                    env=env, start_new_session=True)
+                    env=capture_env, start_new_session=True)
                 processes["rtp_tcpdump"] = rtp_tcpdump_proc
                 rtp_sample_start_epoch = now_epoch
                 result["events"].append("rtp_capture_start")
@@ -888,7 +893,8 @@ def main() -> int:
             sample_path = out / "sample.pcap"
             try:
                 run_cmd(["tcpdump", "-r", str(pcap_path), "-c", str(args.pcap_sample_packets),
-                         "-w", str(sample_path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                         "-w", str(sample_path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        env=capture_env)
                 if sample_path.exists():
                     result["sample_pcap"] = {"path": "sample.pcap", "bytes": sample_path.stat().st_size,
                                              "sha256": digest(sample_path)}
@@ -1057,6 +1063,12 @@ def main() -> int:
     if row.get("setup_p99_ms") is not None and row["setup_p99_ms"] > 200:
         classification = "DEGRADED" if classification == "PASS" else classification
         reasons.append(f"p99 INVITE->200 {row['setup_p99_ms']} ms > 200 ms")
+    if args.capture != "none" and not result.get("sip_pcap"):
+        classification = "DEGRADED" if classification == "PASS" else classification
+        reasons.append("captura/análise SIP indisponível; CAPS e concorrência não verificados")
+    if args.rtp_capture == "sample" and not rtp.get("available"):
+        classification = "DEGRADED" if classification == "PASS" else classification
+        reasons.append("amostra RTP indisponível; perda de mídia não verificada")
     if row.get("ng_relayedpacketerrors_delta", 0) and row["ng_relayedpacketerrors_delta"] > 0:
         classification = "FAIL"
         reasons.append(f"erros de pacote no relay NG: {row['ng_relayedpacketerrors_delta']}")

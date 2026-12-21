@@ -22,6 +22,8 @@
 
 ## 2. Limites de metodologia
 
+- Captura SIP/RTP em máquinas remotas: o runtime do SBC inclui um `libpcap.so.0.8` incompatível com o `tcpdump` do sistema; quando `LD_LIBRARY_PATH` do runtime é herdado pelo `tcpdump`, a captura falha (“failed to map segment from shared object”). O executor passou a remover `LD_LIBRARY_PATH` apenas nos processos de captura e a classificar como DEGRADED rodadas sem dados SIP/RTP verificáveis. As duas rodadas afetadas ficam preservadas como `w60-capture-failed` e não são usadas como evidência de capacidade.
+
 - A campanha mede com CAPS contínuo fixo em 10; portanto a duração da chamada cresce linearmente com a concorrência (`D = concorrência/10`). Patamares altos exigem janelas longas (rampa + janela + drenagem). Qualquer redução de janela será registrada e o patamar não será tratado como homologado.
 - A análise RTP usa amostra curta de PCAP na janela (1–2 s) para limitar volume; perda/jitter/atraso são representativos da janela, com validação adicional por contadores NG e logs do RTPengine. Truncamento de captura invalida a estimativa de perda da amostra.
 - `voip_metrics` do NG (perda/jitter/RTT por RTCP) não teve amostras porque o SIPp não envia RTCP; jitter/perda RTP são calculados diretamente dos pacotes capturados.

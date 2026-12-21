@@ -64,3 +64,20 @@ Pendentes de execução. Serão preenchidos somente com rodadas `qualification=f
 - `results/summary.csv` e `results/summary.json`: todas as rodadas com métricas e classificação.
 - `results/groups.csv`: agregação por máquina/modo/concorrência/janela (média/mediana/mín/máx) para rodadas oficiais.
 - Atualizar com `python scripts/summarize.py`.
+
+## 6. Gráficos obrigatórios
+
+Gerados por `python scripts/generate_graphs.py` somente a partir de `results/summary.csv` (SVG puro, sem dependências externas), em `results/graphs/`, com `manifest.json` registrando o SHA-256 da fonte e as séries de cada gráfico:
+
+1. `01_caps_observado.svg` — CAPS observado por rodada vs plano CAPS 10.
+2. `02_concorrencia_ativa.svg` — concorrência ativa média vs alvo.
+3. `03_sucesso_sip.svg` — razão de sucesso SIP.
+4. `04_setup_p99.svg` — latência de setup SIP p99.
+5. `05_cpu_sbc.svg` — CPU de RTPengine/OpenSIPS vs concorrência.
+6. `06_cpu_gerador.svg` — CPU do gerador SIPp vs concorrência.
+7. `07_perda_rtp.svg` — perda RTP estimada por sentido.
+8. `08_fds_processo.svg` — descritores por processo vs `FD_SETSIZE`.
+9. `09_atraso_rtp.svg` — atraso de encaminhamento RTP p99 por modo.
+10. `10_capacidade_por_maquina.svg` — maior concorrência PASS explorada por máquina.
+
+`results/graphs/index.html` permite visualizar todos os SVGs. Os gráficos são regenerados a cada rodada nova.

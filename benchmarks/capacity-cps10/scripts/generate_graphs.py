@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -91,12 +92,12 @@ def nice_ticks(vmin: float, vmax: float, count: int = 5) -> list[float]:
         vmax = vmin + 1.0
     span = vmax - vmin
     raw = span / max(count - 1, 1)
-    exp = 10 ** __import__("math").floor(__import__("math").log10(raw))
+    exp = 10 ** math.floor(math.log10(raw))
     for mult in (1, 2, 2.5, 5, 10):
         step = mult * exp
         if step >= raw:
             break
-    start = __import__("math").floor(vmin / step) * step
+    start = math.floor(vmin / step) * step
     ticks = []
     value = start
     while value <= vmax + step * 0.5:
