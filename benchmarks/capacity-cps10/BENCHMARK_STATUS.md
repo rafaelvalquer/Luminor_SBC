@@ -29,6 +29,7 @@
 
 - **Resolvido em 2026-12-21 — captura remota:** `LD_LIBRARY_PATH` do runtime carregava um `libpcap` incompatível no `tcpdump`; capturas de Hostinger/Lightsail falhavam. Executor corrigido para remover `LD_LIBRARY_PATH` só nos processos de captura; rodadas afetadas preservadas como `w60-capture-failed` e não usadas como capacidade.
 - **Limitação conhecida — créditos AWS Lightsail:** `AccessDeniedException` impede telemetria de créditos/throttling; registrar como limitação se persistir.
+- **Pendência — inputs RC.2:** as bibliotecas privadas RC.2 (reference/optimized) não estão versionadas e o diretório temporário usado na qualificação não existe mais; para rodadas de capacidade em Standard/Luminor é preciso repor os inputs (a qualificação funcional a c5 já está registrada).
 - **Pendência operacional — Lightsail:** slice residual `system-luminor\x2dsbc\x2dmedia\x2drc2.slice` e unidades mascaradas após o purge; arquivos/runtime antigos em `/var/tmp` ocupam disco (~2,9 GB livres). Preservar por segurança e monitorar espaço.
 - **Risco — Ryzen compartilhado:** containers de outros projetos podem consumir CPU/RAM; monitorar baseline e contaminação por rodada.
 - **Escopo temporal:** a campanha completa (5 modos × 3 máquinas × repetições) não cabe no tempo disponível; priorizar rodadas reais faseadas e registrar honestamente o que não foi homologado.
