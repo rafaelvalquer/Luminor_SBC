@@ -17,11 +17,17 @@
 <line x1="95.0" y1="152.0" x2="965.0" y2="152.0" class="grid"/>
 <text x="83.0" y="156.0" class="tick" text-anchor="end">2,000</text>
 <text x="24" y="285.0" class="axis" text-anchor="middle" transform="rotate(-90 24 285.0)">Conc. media ativa (chamadas)</text>
-<rect x="214.6" y="152.0" width="195.8" height="313.0" fill="#1f77b4" opacity="0.9"/>
-<text x="312.5" y="146.0" class="tick" text-anchor="middle">2,000</text>
-<text x="312.5" y="483.0" class="tick" text-anchor="middle">generator-direct</text>
-<rect x="649.6" y="152.0" width="195.8" height="313.0" fill="#1f77b4" opacity="0.9"/>
-<text x="747.5" y="146.0" class="tick" text-anchor="middle">2,000</text>
-<text x="747.5" y="483.0" class="tick" text-anchor="middle">ryzen</text>
+<rect x="154.8" y="152.0" width="97.9" height="313.0" fill="#1f77b4" opacity="0.9"/>
+<text x="203.8" y="146.0" class="tick" text-anchor="middle">2,000</text>
+<text x="203.8" y="483.0" class="tick" text-anchor="middle">generator-direct</text>
+<rect x="372.3" y="449.3" width="97.9" height="15.7" fill="#1f77b4" opacity="0.9"/>
+<text x="421.2" y="443.3" class="tick" text-anchor="middle">100.0</text>
+<text x="421.2" y="483.0" class="tick" text-anchor="middle">hostinger</text>
+<rect x="589.8" y="457.2" width="97.9" height="7.8" fill="#1f77b4" opacity="0.9"/>
+<text x="638.8" y="451.2" class="tick" text-anchor="middle">50.0</text>
+<text x="638.8" y="483.0" class="tick" text-anchor="middle">lightsail</text>
+<rect x="807.3" y="152.0" width="97.9" height="313.0" fill="#1f77b4" opacity="0.9"/>
+<text x="856.2" y="146.0" class="tick" text-anchor="middle">2,000</text>
+<text x="856.2" y="483.0" class="tick" text-anchor="middle">ryzen</text>
 <text x="530.0" y="542.0" class="axis" text-anchor="middle">Maquina</text>
 </svg>

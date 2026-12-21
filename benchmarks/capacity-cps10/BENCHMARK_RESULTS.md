@@ -55,6 +55,15 @@ Rodadas em `results/ryzen/bridge/`, container isolado, SBC em CPUs `16,18,20,22`
 
 As três rodadas sustentaram CAPS 10 e concorrência exata, sem perda RTP mensurável e sem falhas SIP; o processo de mídia (RTPengine) é o recurso limitante nessa faixa, com 146% / 274,8% / 321,3% de um núcleo em 500 / 1000 / 2000 chamadas. A c1000 registrou 3 avisos de checagem interna de mídia do SIPp (`rc=-3`) e a c2000 registrou 1, tratados como aviso e decididos pela amostra RTP independente.
 
+### 3.1 Hostinger e Lightsail (exploração curta, CAPS 10, janela 60 s; não homologa)
+
+| Rodada | Máquina | Alvo | Chamadas criadas | Falhas | CAPS obs. | Conc. média | SIP p99 (ms) | RTPengine (% de núcleo) | SIPp máx./processo (%) | FDs/processo | RTP perda fwd/rev | Atraso RTP p99 (ms) | Steal (%) | Classe |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `hostinger/bridge/c100/w60-explore2` | Hostinger | 100 | 712 | 0 | 10,0 | 100,0 | 9,198 | 16,237 | 6,373 | 410 | 0/0 | 0,754 | 3,0 | PASS |
+| `lightsail/bridge/c50/w60-explore2` | Lightsail | 50 | 662 | 0 | 10,0 | 50,0 | 21,742 | 10,407 | 4,525 | 206 | 0/0 | 2,244 | 1,276 | PASS |
+
+As primeiras tentativas (`w60-capture-failed`) não têm PCAP por conflito de `libpcap` no `LD_LIBRARY_PATH` do runtime e não são usadas como evidência de capacidade; o executor foi corrigido e as rodadas acima foram reexecutadas com captura válida.
+
 ## 4. Resultados oficiais
 
 Pendentes de execução. Serão preenchidos somente com rodadas `qualification=false`, janelas ≥ 5 min e evidências correspondentes em `results/<máquina>/<modo>/`.
