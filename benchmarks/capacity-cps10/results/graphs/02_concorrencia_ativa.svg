@@ -15,58 +15,61 @@
 <line x1="95.0" y1="143.6" x2="965.0" y2="143.6" class="grid"/>
 <text x="83.0" y="147.6" class="tick" text-anchor="end">3,000</text>
 <text x="24" y="285.0" class="axis" text-anchor="middle" transform="rotate(-90 24 285.0)">Chamadas ativas (chamadas)</text>
-<rect x="118.5" y="462.9" width="15.3" height="2.1" fill="#ff7f0e" opacity="0.9"/>
-<text x="117.9" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 117.9 481.0)">hs br 20</text>
-<rect x="164.3" y="454.3" width="15.3" height="10.7" fill="#ff7f0e" opacity="0.9"/>
-<text x="163.7" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 163.7 481.0)">hs br 100</text>
-<rect x="193.6" y="454.3" width="15.3" height="10.7" fill="#1f77b4" opacity="0.9"/>
-<rect x="210.1" y="454.3" width="15.3" height="10.7" fill="#ff7f0e" opacity="0.9"/>
-<text x="209.5" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 209.5 481.0)">hs br 100</text>
-<rect x="239.4" y="454.3" width="15.3" height="10.7" fill="#1f77b4" opacity="0.9"/>
-<rect x="255.9" y="454.3" width="15.3" height="10.7" fill="#ff7f0e" opacity="0.9"/>
-<text x="255.3" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 255.3 481.0)">hs g711 100</text>
-<rect x="301.7" y="462.9" width="15.3" height="2.1" fill="#ff7f0e" opacity="0.9"/>
-<text x="301.1" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 301.1 481.0)">ls br 20</text>
-<rect x="347.4" y="459.6" width="15.3" height="5.4" fill="#ff7f0e" opacity="0.9"/>
-<text x="346.8" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 346.8 481.0)">ls br 50</text>
-<rect x="376.7" y="459.6" width="15.3" height="5.4" fill="#1f77b4" opacity="0.9"/>
-<rect x="393.2" y="459.6" width="15.3" height="5.4" fill="#ff7f0e" opacity="0.9"/>
-<text x="392.6" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 392.6 481.0)">ls br 50</text>
-<rect x="422.5" y="459.6" width="15.3" height="5.4" fill="#1f77b4" opacity="0.9"/>
-<rect x="439.0" y="459.6" width="15.3" height="5.4" fill="#ff7f0e" opacity="0.9"/>
-<text x="438.4" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 438.4 481.0)">ls g711 50</text>
-<rect x="468.3" y="463.9" width="15.3" height="1.1" fill="#1f77b4" opacity="0.9"/>
-<rect x="484.8" y="463.9" width="15.3" height="1.1" fill="#ff7f0e" opacity="0.9"/>
-<text x="484.2" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 484.2 481.0)">rz br 10</text>
-<rect x="514.1" y="454.3" width="15.3" height="10.7" fill="#1f77b4" opacity="0.9"/>
-<rect x="530.6" y="454.3" width="15.3" height="10.7" fill="#ff7f0e" opacity="0.9"/>
-<text x="530.0" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 530.0 481.0)">rz br 100 e</text>
-<rect x="559.9" y="432.9" width="15.3" height="32.1" fill="#1f77b4" opacity="0.9"/>
-<rect x="576.4" y="432.9" width="15.3" height="32.1" fill="#ff7f0e" opacity="0.9"/>
-<text x="575.8" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 575.8 481.0)">rz br 300</text>
-<rect x="605.7" y="411.4" width="15.3" height="53.6" fill="#1f77b4" opacity="0.9"/>
-<rect x="622.2" y="411.4" width="15.3" height="53.6" fill="#ff7f0e" opacity="0.9"/>
-<text x="621.6" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 621.6 481.0)">rz br 500</text>
-<rect x="651.5" y="357.8" width="15.3" height="107.2" fill="#1f77b4" opacity="0.9"/>
-<rect x="668.0" y="357.9" width="15.3" height="107.1" fill="#ff7f0e" opacity="0.9"/>
-<text x="667.4" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 667.4 481.0)">rz br 1000</text>
-<rect x="697.3" y="250.7" width="15.3" height="214.3" fill="#1f77b4" opacity="0.9"/>
-<rect x="713.8" y="250.7" width="15.3" height="214.3" fill="#ff7f0e" opacity="0.9"/>
-<text x="713.2" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 713.2 481.0)">rz br 2000</text>
-<rect x="743.1" y="151.2" width="15.3" height="313.8" fill="#1f77b4" opacity="0.9"/>
-<rect x="759.5" y="143.6" width="15.3" height="321.4" fill="#ff7f0e" opacity="0.9"/>
-<text x="758.9" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 758.9 481.0)">rz br 3000</text>
-<rect x="788.9" y="464.5" width="15.3" height="0.5" fill="#1f77b4" opacity="0.9"/>
-<rect x="805.3" y="464.5" width="15.3" height="0.5" fill="#ff7f0e" opacity="0.9"/>
-<text x="804.7" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 804.7 481.0)">rz lum 5</text>
-<rect x="834.6" y="464.5" width="15.3" height="0.5" fill="#1f77b4" opacity="0.9"/>
-<rect x="851.1" y="464.5" width="15.3" height="0.5" fill="#ff7f0e" opacity="0.9"/>
-<text x="850.5" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 850.5 481.0)">rz g711 5</text>
-<rect x="880.4" y="464.5" width="15.3" height="0.5" fill="#1f77b4" opacity="0.9"/>
-<rect x="896.9" y="464.5" width="15.3" height="0.5" fill="#ff7f0e" opacity="0.9"/>
-<text x="896.3" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 896.3 481.0)">rz g729 5</text>
-<rect x="926.2" y="464.5" width="15.3" height="0.5" fill="#1f77b4" opacity="0.9"/>
-<rect x="942.7" y="464.5" width="15.3" height="0.5" fill="#ff7f0e" opacity="0.9"/>
-<text x="942.1" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 942.1 481.0)">rz std 5</text>
+<rect x="117.3" y="462.9" width="14.5" height="2.1" fill="#ff7f0e" opacity="0.9"/>
+<text x="116.8" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 116.8 481.0)">hs br 20</text>
+<rect x="160.8" y="454.3" width="14.5" height="10.7" fill="#ff7f0e" opacity="0.9"/>
+<text x="160.2" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 160.2 481.0)">hs br 100</text>
+<rect x="188.7" y="454.3" width="14.5" height="10.7" fill="#1f77b4" opacity="0.9"/>
+<rect x="204.3" y="454.3" width="14.5" height="10.7" fill="#ff7f0e" opacity="0.9"/>
+<text x="203.8" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 203.8 481.0)">hs br 100</text>
+<rect x="232.2" y="454.3" width="14.5" height="10.7" fill="#1f77b4" opacity="0.9"/>
+<rect x="247.8" y="454.3" width="14.5" height="10.7" fill="#ff7f0e" opacity="0.9"/>
+<text x="247.2" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 247.2 481.0)">hs g711 100</text>
+<rect x="291.4" y="462.9" width="14.5" height="2.1" fill="#ff7f0e" opacity="0.9"/>
+<text x="290.8" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 290.8 481.0)">ls br 20</text>
+<rect x="334.9" y="459.6" width="14.5" height="5.4" fill="#ff7f0e" opacity="0.9"/>
+<text x="334.2" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 334.2 481.0)">ls br 50</text>
+<rect x="362.7" y="459.6" width="14.5" height="5.4" fill="#1f77b4" opacity="0.9"/>
+<rect x="378.4" y="459.6" width="14.5" height="5.4" fill="#ff7f0e" opacity="0.9"/>
+<text x="377.8" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 377.8 481.0)">ls br 50</text>
+<rect x="406.2" y="459.6" width="14.5" height="5.4" fill="#1f77b4" opacity="0.9"/>
+<rect x="421.9" y="459.6" width="14.5" height="5.4" fill="#ff7f0e" opacity="0.9"/>
+<text x="421.2" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 421.2 481.0)">ls g711 50</text>
+<rect x="449.7" y="463.9" width="14.5" height="1.1" fill="#1f77b4" opacity="0.9"/>
+<rect x="465.4" y="463.9" width="14.5" height="1.1" fill="#ff7f0e" opacity="0.9"/>
+<text x="464.8" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 464.8 481.0)">rz br 10</text>
+<rect x="493.2" y="454.3" width="14.5" height="10.7" fill="#1f77b4" opacity="0.9"/>
+<rect x="508.9" y="454.3" width="14.5" height="10.7" fill="#ff7f0e" opacity="0.9"/>
+<text x="508.2" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 508.2 481.0)">rz br 100 e</text>
+<rect x="536.7" y="432.9" width="14.5" height="32.1" fill="#1f77b4" opacity="0.9"/>
+<rect x="552.4" y="432.9" width="14.5" height="32.1" fill="#ff7f0e" opacity="0.9"/>
+<text x="551.8" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 551.8 481.0)">rz br 300</text>
+<rect x="580.2" y="411.4" width="14.5" height="53.6" fill="#1f77b4" opacity="0.9"/>
+<rect x="595.9" y="411.4" width="14.5" height="53.6" fill="#ff7f0e" opacity="0.9"/>
+<text x="595.2" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 595.2 481.0)">rz br 500</text>
+<rect x="623.7" y="357.8" width="14.5" height="107.2" fill="#1f77b4" opacity="0.9"/>
+<rect x="639.4" y="357.9" width="14.5" height="107.1" fill="#ff7f0e" opacity="0.9"/>
+<text x="638.8" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 638.8 481.0)">rz br 1000</text>
+<rect x="667.2" y="250.7" width="14.5" height="214.3" fill="#1f77b4" opacity="0.9"/>
+<rect x="682.9" y="250.7" width="14.5" height="214.3" fill="#ff7f0e" opacity="0.9"/>
+<text x="682.2" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 682.2 481.0)">rz br 2000</text>
+<rect x="710.7" y="197.1" width="14.5" height="267.9" fill="#1f77b4" opacity="0.9"/>
+<rect x="726.4" y="197.1" width="14.5" height="267.9" fill="#ff7f0e" opacity="0.9"/>
+<text x="725.8" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 725.8 481.0)">rz br 2500</text>
+<rect x="754.2" y="151.2" width="14.5" height="313.8" fill="#1f77b4" opacity="0.9"/>
+<rect x="769.9" y="143.6" width="14.5" height="321.4" fill="#ff7f0e" opacity="0.9"/>
+<text x="769.2" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 769.2 481.0)">rz br 3000</text>
+<rect x="797.7" y="464.5" width="14.5" height="0.5" fill="#1f77b4" opacity="0.9"/>
+<rect x="813.4" y="464.5" width="14.5" height="0.5" fill="#ff7f0e" opacity="0.9"/>
+<text x="812.8" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 812.8 481.0)">rz lum 5</text>
+<rect x="841.2" y="464.5" width="14.5" height="0.5" fill="#1f77b4" opacity="0.9"/>
+<rect x="856.9" y="464.5" width="14.5" height="0.5" fill="#ff7f0e" opacity="0.9"/>
+<text x="856.2" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 856.2 481.0)">rz g711 5</text>
+<rect x="884.7" y="464.5" width="14.5" height="0.5" fill="#1f77b4" opacity="0.9"/>
+<rect x="900.4" y="464.5" width="14.5" height="0.5" fill="#ff7f0e" opacity="0.9"/>
+<text x="899.8" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 899.8 481.0)">rz g729 5</text>
+<rect x="928.2" y="464.5" width="14.5" height="0.5" fill="#1f77b4" opacity="0.9"/>
+<rect x="943.9" y="464.5" width="14.5" height="0.5" fill="#ff7f0e" opacity="0.9"/>
+<text x="943.2" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 943.2 481.0)">rz std 5</text>
 <text x="530.0" y="542.0" class="axis" text-anchor="middle">Rodada (maquina, modo e concorrencia alvo; e = exploratoria)</text>
 </svg>

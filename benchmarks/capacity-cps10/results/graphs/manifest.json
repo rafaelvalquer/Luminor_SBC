@@ -1,18 +1,18 @@
 {
   "source": "results/summary.csv",
-  "source_sha256": "0788421b4d3a06bbedc400a34a0992a9dedb3f30e3575181594e0da65207587d",
-  "runs_total": 29,
+  "source_sha256": "47d7cefe304bb76e0073714198ac3a07bb7826426ca0126329a10c9974a888c7",
+  "runs_total": 30,
   "graphs": [
     {
       "file": "01_caps_observado.svg",
-      "runs": 19,
+      "runs": 20,
       "series": [
         "CAPS observado"
       ]
     },
     {
       "file": "02_concorrencia_ativa.svg",
-      "runs": 19,
+      "runs": 20,
       "series": [
         "Concorrencia media",
         "Alvo"
@@ -20,21 +20,21 @@
     },
     {
       "file": "03_sucesso_sip.svg",
-      "runs": 19,
+      "runs": 20,
       "series": [
         "Sucesso"
       ]
     },
     {
       "file": "04_setup_p99.svg",
-      "runs": 19,
+      "runs": 20,
       "series": [
         "p99"
       ]
     },
     {
       "file": "05_cpu_sbc.svg",
-      "runs": 19,
+      "runs": 20,
       "series": [
         "RTPengine",
         "OpenSIPS"
@@ -42,7 +42,7 @@
     },
     {
       "file": "06_cpu_gerador.svg",
-      "runs": 29,
+      "runs": 30,
       "series": [
         "Gerador (soma)",
         "Pico por processo"
@@ -50,7 +50,7 @@
     },
     {
       "file": "07_perda_rtp.svg",
-      "runs": 15,
+      "runs": 16,
       "series": [
         "UAC->UAS",
         "UAS->UAC"
@@ -58,21 +58,21 @@
     },
     {
       "file": "08_fds_processo.svg",
-      "runs": 14,
+      "runs": 15,
       "series": [
         "FDs pico/processo"
       ]
     },
     {
       "file": "09_atraso_rtp.svg",
-      "runs": 15,
+      "runs": 16,
       "series": [
         "p99"
       ]
     },
     {
       "file": "10_capacidade_por_maquina.svg",
-      "runs": 26,
+      "runs": 27,
       "series": [
         "Maximo PASS"
       ],
@@ -80,7 +80,7 @@
         "generator-direct": 2000.0,
         "hostinger": 100.0,
         "lightsail": 50.008,
-        "ryzen": 2000.033
+        "ryzen": 2500.025
       }
     }
   ],

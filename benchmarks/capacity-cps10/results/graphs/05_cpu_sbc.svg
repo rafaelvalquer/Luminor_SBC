@@ -36,6 +36,7 @@
 <circle cx="279.0" cy="324.8" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="404.2" cy="231.0" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="654.6" cy="197.2" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="779.8" cy="175.1" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="905.0" cy="151.4" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="158.8" cy="429.7" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="158.8" cy="430.2" r="4.2" fill="#ff7f0e" opacity="0.92"/>
@@ -50,6 +51,7 @@
 <circle cx="279.0" cy="429.7" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="404.2" cy="429.4" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="654.6" cy="429.5" r="4.2" fill="#ff7f0e" opacity="0.92"/>
+<circle cx="779.8" cy="429.0" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="905.0" cy="421.2" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <text x="530.0" y="542.0" class="axis" text-anchor="middle">Concorrencia alvo (chamadas)</text>
 </svg>

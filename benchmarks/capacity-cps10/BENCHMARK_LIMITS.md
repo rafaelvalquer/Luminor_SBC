@@ -47,6 +47,7 @@
 | 500 | 1112 | 0 | 10,0 | 500,3 | 146,0 | 89,2 | 0/0 | PASS | SBC |
 | 1000 | 1612 | 0 | 10,0 | 1000,3 | 274,8 | 89,3 | 0/0 | PASS | SBC |
 | 2000 | 2612 | 0 | 10,017 | 2000,0 | 321,3 | 81,8 | 0/0 | PASS | SBC |
+| 2500 | 3112 | 0 | 10,0 | 2500,0 | 351,6 | 56,9 | 0/0 | PASS | SBC |
 | 3000 | 3612 | 3292 | 10,0 | 2928,8 | 384,1 | 65,39 | 4/3 (captura) | FAIL | Gerador+SBC (SBC a 99,4% das 4 CPUs) |
 
 Esses valores são apenas smoke funcional; não representam capacidade. Os limites reais serão atualizados após a descoberta e os patamares oficiais.

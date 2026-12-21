@@ -50,6 +50,8 @@ lo (sem rota padrão):
   127.0.0.1         NG / controle local (não capturado no PCAP SIP)
 ```
 
+Com sharding (necessário acima do teto de descritores do SIPp), cada shard usa um par próprio de IPs `192.168.56.{100+i}` (UAC) e `192.168.56.{150+i}` (UAS) — o shard 0 usa `.10`/`.30` —, número chamado `7000+i` e trunks `pbx_i`/`operator_i`. O SBC permanece em `192.168.56.20`.
+
 - Bridge/pass-through: perfil `voz` com `caller=rtp`, `callee=rtp`, sem flags de codec; `$rtp_relay = "replace-origin replace-session-connection"`.
 - RC.2 Standard/Optimized: `transcoding_engine=standard|luminor_optimized`, `--rc2-affinity` (set 43→22230 Standard, 44→22231 Optimized), `mpath="/assets/modules/"`, `$rtp_relay = "... codec-mask-PCMA codec-transcode-G729"`, `LD_PRELOAD` da biblioteca privada no RTPengine.
 

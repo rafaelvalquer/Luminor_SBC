@@ -15,7 +15,7 @@
 - Reinstalação limpa da Lightsail executada com backup completo preservado localmente; SSH/DNS mantidos; runtime e bundle frescos em `/var/tmp/luminor-cps10`.
 - Código da campanha sincronizado e validado (`py_compile`) em Hostinger e Lightsail.
 - Smoke Bridge c20 PASS em Hostinger (steal ~0,9%) e Lightsail (steal 0%); exploração curta reexecutada com captura válida: Hostinger c100 PASS (steal 3,0%) e Lightsail c50 PASS (steal 1,276%).
-- Exploração de capacidade Ryzen Bridge: c500, c1000 e c2000 PASS (RTPengine 146% / 274,8% / 321,3% de um núcleo); c3000 FAIL com SBC a 99,4% das 4 CPUs e timeouts SIP; c2500 em execução para localizar o joelho.
+- Exploração de capacidade Ryzen Bridge: c500–c2500 PASS (RTPengine 146%→351,6% de um núcleo); c3000 FAIL com SBC a 99,4% das 4 CPUs e timeouts SIP. Joelho observado entre 2500 (PASS, 88,6% das 4 CPUs) e 3000 (FAIL).
 
 ## 2. Em andamento / próximos passos
 
