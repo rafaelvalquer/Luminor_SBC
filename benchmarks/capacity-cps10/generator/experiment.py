@@ -253,6 +253,8 @@ def main() -> int:
     parser.add_argument("--runtime", type=Path, required=True)
     parser.add_argument("--compile-trunks", type=Path, required=True)
     parser.add_argument("--sipp", type=Path, default=Path("/usr/bin/sipp"))
+    parser.add_argument("--sipp-lib-dir", type=Path, default=None,
+                        help="diretório extra de bibliotecas do SIPp (ex.: bundle Debian 13)")
     parser.add_argument("--sbc-cpus", required=True)
     parser.add_argument("--gen-cpus", required=True)
     parser.add_argument("--uac-cpus", default=None)
@@ -265,13 +267,17 @@ def main() -> int:
                         help="amostra curta de RTP durante a janela para perda/jitter/atraso")
     parser.add_argument("--rtp-sample-seconds", type=float, default=None,
                         help="duração da amostra RTP (padrão: 2 s até 250 chamadas, 1 s acima)")
-    parser.add_argument("--rtp-sample-packets", type=int, default=400000)
+    parser.add_argument("--rtp-sample-packets", type=int, default=800000)
+    parser.add_argument("--tcpdump-cpu", type=int, default=None,
+                        help="CPU dedicada para o tcpdump (evita contaminar SBC/gerador)")
     parser.add_argument("--keep-full-pcap", action="store_true")
     parser.add_argument("--pcap-sample-packets", type=int, default=1000)
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--qualification", action="store_true",
                         help="rodada curta de qualificação do gerador (não homologa capacidade)")
+    parser.add_argument("--exploration", action="store_true",
+                        help="sondagem curta de fronteira; não conta como patamar oficial")
     parser.add_argument("--tag", default="")
     args = parser.parse_args()
 
@@ -299,6 +305,7 @@ def main() -> int:
         "machine": args.machine,
         "mode": mode,
         "qualification": args.qualification,
+        "exploration": args.exploration,
         "parameters": {
             "target_calls": args.calls,
             "caps": args.caps,
@@ -309,6 +316,10 @@ def main() -> int:
             "sbc_cpus": parse_cpus(args.sbc_cpus),
             "gen_cpus": parse_cpus(args.gen_cpus),
             "capture": args.capture,
+            "rtp_capture": args.rtp_capture,
+            "rtp_sample_seconds": args.rtp_sample_seconds,
+            "tcpdump_cpu": args.tcpdump_cpu,
+            "sipp_lib_dir": str(args.sipp_lib_dir) if args.sipp_lib_dir else None,
             "runtime": str(args.runtime),
             "rc2_lib": str(args.rc2_lib) if args.rc2_lib else None,
         },
@@ -398,6 +409,9 @@ def main() -> int:
     env = os.environ.copy()
     env["LD_LIBRARY_PATH"] = f"{args.runtime / 'lib'}:{args.runtime / 'modules'}"
     env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    sipp_env = {"LD_LIBRARY_PATH": env["LD_LIBRARY_PATH"]}
+    if args.sipp_lib_dir:
+        sipp_env["LD_LIBRARY_PATH"] += f":{args.sipp_lib_dir}"
 
     processes: dict[str, subprocess.Popen] = {}
 
@@ -444,7 +458,13 @@ def main() -> int:
     rtp_tcpdump_proc: subprocess.Popen | None = None
     rtp_sample_start_epoch: float | None = None
     rtp_sample_end_epoch: float | None = None
-    rtp_sample_duration = args.rtp_sample_seconds or (2.0 if args.calls <= 250 else 1.0)
+    if args.rtp_sample_seconds:
+        rtp_sample_duration = args.rtp_sample_seconds
+    else:
+        # Alvo ~300k pacotes RTP na amostra (4 pernas x 50 pps x concorrência),
+        # limitado entre 0,25 s e 2 s para manter memória/análise sob controle.
+        rate = max(1.0, 4.0 * 50.0 * args.calls)
+        rtp_sample_duration = min(2.0, max(0.25, 300000.0 / rate))
     cap_start_epoch = None
     cap_end_epoch = None
     launch_start_epoch = None
@@ -486,6 +506,8 @@ def main() -> int:
         if args.capture != "none":
             proto_filter = "udp" if args.capture == "all" else f"udp port {SIP_PORT}"
             tcpdump_cmd = ["tcpdump", "-i", "lo", "-s", "0", "-B", "16384", "-U", "-w", str(pcap_path), proto_filter]
+            if args.tcpdump_cpu is not None:
+                tcpdump_cmd = ["taskset", "-c", str(args.tcpdump_cpu)] + tcpdump_cmd
             cap_start_epoch = time.time()
             tcpdump_proc = subprocess.Popen(tcpdump_cmd, stdout=(out / "capture.log").open("wb"),
                                             stderr=subprocess.STDOUT, env=env, start_new_session=True)
@@ -503,7 +525,7 @@ def main() -> int:
             "-trace_stat", "-stf", str(out / "uas.csv"), "-fd", "1",
             "-trace_err", "-error_file", str(out / "uas_errors.log"),
         ]
-        uas = spawn("uas", uas_cmd, "uas.log", uas_cpus)
+        uas = spawn("uas", uas_cmd, "uas.log", uas_cpus, extra_env=sipp_env)
         time.sleep(0.6)
         if uas.poll() is not None:
             raise RuntimeError(f"UAS encerrou na partida (rc={uas.returncode})")
@@ -526,7 +548,7 @@ def main() -> int:
         ]
         launch_start_epoch = time.time()
         result["events"].append("uac_launch_start")
-        uac = spawn("uac", uac_cmd, "uac.log", uac_cpus)
+        uac = spawn("uac", uac_cmd, "uac.log", uac_cpus, extra_env=sipp_env)
         rtp_sample_requested_at = None
         if args.rtp_capture == "sample":
             rtp_sample_requested_at = (launch_start_epoch + call_duration_s + settle
@@ -546,8 +568,10 @@ def main() -> int:
                     and rtp_tcpdump_proc is None and now_epoch >= rtp_sample_requested_at):
                 rtp_pcap = out / "rtp_sample.pcap"
                 rtp_filter = ("udp and not port 5060 and not port 15060 and not net 127.0.0.0/8")
-                rtp_cmd = ["tcpdump", "-i", "lo", "-s", "256", "-B", "16384", "-U",
+                rtp_cmd = ["tcpdump", "-i", "lo", "-n", "-s", "256", "-B", "65536", "-U",
                            "-c", str(args.rtp_sample_packets), "-w", str(rtp_pcap), rtp_filter]
+                if args.tcpdump_cpu is not None:
+                    rtp_cmd = ["taskset", "-c", str(args.tcpdump_cpu)] + rtp_cmd
                 rtp_log = out / "rtp_capture.log"
                 rtp_tcpdump_proc = subprocess.Popen(
                     rtp_cmd, stdout=rtp_log.open("wb"), stderr=subprocess.STDOUT,
@@ -714,7 +738,7 @@ def main() -> int:
         "caps": args.caps, "window_s": args.window, "call_duration_s": round(call_duration_s, 3),
         "total_calls_created": total_created, "successful_calls": successful, "failed_calls": failed,
         "success_ratio": round(successful / total_created, 6) if total_created else None,
-        "qualification": args.qualification, "tag": title,
+        "qualification": args.qualification, "exploration": args.exploration, "tag": title,
     }
     sip_pcap = result.get("sip_pcap", {}).get("pairs", {})
     if sip_pcap:
@@ -743,8 +767,13 @@ def main() -> int:
         row["sbc_cpu_avg_pct"] = system["cpu"]["sbc_process_cpu_avg_pct_of_allocated"]
         row["rtpengine_cpu_avg_pct"] = system["cpu"]["rtpengine_process_cpu_avg_pct_of_allocated"]
         row["opensips_cpu_avg_pct"] = system["cpu"]["opensips_process_cpu_avg_pct_of_allocated"]
+        row["rtpengine_core_avg_pct"] = system["cpu"].get("rtpengine_process_core_avg_pct")
+        row["opensips_core_avg_pct"] = system["cpu"].get("opensips_process_core_avg_pct")
         row["gen_sipp_cpu_avg_pct"] = system["cpu"]["generator_process_cpu_avg_pct_of_allocated"]
         row["sipp_single_core_pct"] = system["cpu"]["sipp_single_core_avg_pct"]
+        row["sipp_uac_core_avg_pct"] = system["cpu"].get("sipp_uac_core_avg_pct")
+        row["sipp_uas_core_avg_pct"] = system["cpu"].get("sipp_uas_core_avg_pct")
+        row["sipp_max_process_core_pct"] = system["cpu"].get("sipp_max_process_core_avg_pct")
         row["host_steal_avg_pct"] = system["cpu"]["host_selected_avg_steal_pct"]
         row["host_busy_avg_pct"] = system["cpu"]["host_selected_avg_busy_pct"]
         row["sbc_rss_peak_mb"] = round((system.get("sbc_rss_peak_bytes") or 0) / 1048576, 2)
@@ -808,13 +837,19 @@ def main() -> int:
     if row.get("ng_relayedpacketerrors_delta", 0) and row["ng_relayedpacketerrors_delta"] > 0:
         classification = "FAIL"
         reasons.append(f"erros de pacote no relay NG: {row['ng_relayedpacketerrors_delta']}")
-    # Saturação do processo gerador em um núcleo é causa externa/gerador.
-    if row.get("sipp_single_core_pct") is not None and row["sipp_single_core_pct"] >= 95:
-        reasons.append(f"possível saturação de CPU do SIPp ({row['sipp_single_core_pct']}% de um núcleo)")
+    # Saturação de processo é causa externa/gerador ou do próprio SBC.
+    gen_process = row.get("sipp_max_process_core_pct")
+    if gen_process is None:
+        gen_process = row.get("sipp_single_core_pct")
+    if gen_process is not None and gen_process >= 95:
+        reasons.append(f"possível saturação de processo SIPp ({gen_process}% de um núcleo)")
     if row.get("gen_sipp_cpu_avg_pct") is not None and row["gen_sipp_cpu_avg_pct"] >= 90:
         reasons.append(f"CPU do gerador {row['gen_sipp_cpu_avg_pct']}% do alocado")
+    sbc_process = max(row.get("rtpengine_core_avg_pct") or 0, row.get("opensips_core_avg_pct") or 0)
     if row.get("sbc_cpu_avg_pct") is not None and row["sbc_cpu_avg_pct"] >= 95:
         reasons.append(f"CPU do SBC {row['sbc_cpu_avg_pct']}% do alocado")
+    elif sbc_process >= 95:
+        reasons.append(f"saturação de processo do SBC ({sbc_process}% de um núcleo)")
     rtp_problem_capture = bool(rtp.get("packet_cap_hit") or (rtp.get("capture_log_dropped") not in (None, "0 packets dropped by kernel")))
     if rtp.get("available"):
         any_rtp_direction_empty = any((value.get("packets") or 0) == 0 for value in rtp.get("directions", {}).values())
@@ -832,9 +867,19 @@ def main() -> int:
             reasons.append("amostra RTP limitada pela captura (cap/drop); perda não atribuída ao SBC")
     result["classification"] = classification
     result["classification_reasons"] = reasons
-    result["limit_cause"] = ("generator" if any("SIPp" in r or "gerador" in r for r in reasons) else
-                             "sbc" if any("SBC" in r or "relay NG" in r or "sucesso SIP" in r or "RTP" in r for r in reasons) else
-                             "external_or_none")
+    gen_saturated = any("SIPp" in r or "CPU do gerador" in r for r in reasons)
+    sbc_saturated = any("SBC" in r and ("CPU do SBC" in r or "saturação de processo do SBC" in r) for r in reasons)
+    if gen_saturated and sbc_saturated:
+        limit_cause = "generator_and_sbc"
+    elif gen_saturated:
+        limit_cause = "generator"
+    elif sbc_saturated:
+        limit_cause = "sbc"
+    elif any("sucesso SIP" in r or "relay NG" in r or "RTP" in r for r in reasons):
+        limit_cause = "sbc"
+    else:
+        limit_cause = "external_or_none"
+    result["limit_cause"] = limit_cause
     save_json(out / "result.json", result)
 
     # Manifesto de arquivos mantidos (sem PCAP integral removido)

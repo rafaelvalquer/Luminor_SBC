@@ -314,6 +314,7 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
                 "steal_s": 0.0, "idle_s": 0.0, "periods": 0.0},
         "sbc": {"cpu_s": 0.0}, "rtpengine": {"cpu_s": 0.0}, "opensips": {"cpu_s": 0.0},
         "generator": {"cpu_s": 0.0}, "sipp": {"cpu_s": 0.0},
+        "sipp_uac": {"cpu_s": 0.0}, "sipp_uas": {"cpu_s": 0.0},
     }
     peak: dict[str, Any] = {
         "cpu_busy_pct": 0.0, "cpu_steal_pct": 0.0, "rss_total_bytes": 0,
@@ -404,6 +405,11 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
                 totals["opensips"]["cpu_s"] += cpu_s
             elif p["comm"] == "sipp":
                 totals["sipp"]["cpu_s"] += cpu_s
+                cmdline = p.get("cmdline", "")
+                if "uac.xml" in cmdline:
+                    totals["sipp_uac"]["cpu_s"] += cpu_s
+                elif "uas.xml" in cmdline:
+                    totals["sipp_uas"]["cpu_s"] += cpu_s
             if p["comm"] in ("opensips", "rtpengine", "sipp"):
                 totals["generator" if p["comm"] == "sipp" else "sbc"]["cpu_s"] += cpu_s
         ng_item = cur.get("ng")
@@ -448,12 +454,21 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
         "sbc_process_cpu_avg_pct_of_allocated": round(100.0 * totals["sbc"]["cpu_s"] / (wall * n_sbc), 3),
         "sbc_process_cpu_s": round(totals["sbc"]["cpu_s"], 4),
         "rtpengine_process_cpu_avg_pct_of_allocated": round(100.0 * totals["rtpengine"]["cpu_s"] / (wall * n_sbc), 3),
+        "rtpengine_process_core_avg_pct": round(100.0 * totals["rtpengine"]["cpu_s"] / wall, 3),
         "rtpengine_process_cpu_s": round(totals["rtpengine"]["cpu_s"], 4),
         "opensips_process_cpu_avg_pct_of_allocated": round(100.0 * totals["opensips"]["cpu_s"] / (wall * n_sbc), 3),
+        "opensips_process_core_avg_pct": round(100.0 * totals["opensips"]["cpu_s"] / wall, 3),
         "opensips_process_cpu_s": round(totals["opensips"]["cpu_s"], 4),
         "generator_process_cpu_avg_pct_of_allocated": round(100.0 * totals["generator"]["cpu_s"] / (wall * n_gen), 3),
         "sipp_process_cpu_s": round(totals["sipp"]["cpu_s"], 4),
         "sipp_single_core_avg_pct": round(100.0 * totals["sipp"]["cpu_s"] / wall, 3),
+        "sipp_uac_core_avg_pct": round(100.0 * totals["sipp_uac"]["cpu_s"] / wall, 3),
+        "sipp_uas_core_avg_pct": round(100.0 * totals["sipp_uas"]["cpu_s"] / wall, 3),
+        "sipp_max_process_core_avg_pct": round(max(
+            100.0 * totals["sipp_uac"]["cpu_s"] / wall,
+            100.0 * totals["sipp_uas"]["cpu_s"] / wall,
+        ) if (totals["sipp_uac"]["cpu_s"] or totals["sipp_uas"]["cpu_s"])
+            else 100.0 * totals["sipp"]["cpu_s"] / wall, 3),
         "sbc_processes_observed": bool(proc_identity.get("opensips") and proc_identity.get("rtpengine")),
         "process_pids": {name: [list(x) for x in sorted(ids)] for name, ids in sorted(proc_identity.items())},
     }

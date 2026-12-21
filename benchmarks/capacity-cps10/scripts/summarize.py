@@ -15,13 +15,15 @@ RESULTS = ROOT / "results"
 
 FIELDS = [
     "run_id", "machine", "mode", "target_calls", "caps", "window_s", "call_duration_s",
-    "qualification", "tag", "classification", "limit_cause", "classification_reasons",
+    "qualification", "exploration", "tag", "classification", "limit_cause", "classification_reasons",
     "total_calls_created", "successful_calls", "failed_calls", "success_ratio",
     "caps_observed", "cps_observed", "active_avg", "active_min", "active_max",
     "setup_p99_ms", "setup_p95_ms", "setup_p50_ms", "setup_avg_ms", "setup_max_ms",
     "uac_sbc_retrans", "sbc_uas_retrans",
     "sbc_cpu_avg_pct", "rtpengine_cpu_avg_pct", "opensips_cpu_avg_pct",
+    "rtpengine_core_avg_pct", "opensips_core_avg_pct",
     "gen_sipp_cpu_avg_pct", "sipp_single_core_pct",
+    "sipp_uac_core_avg_pct", "sipp_uas_core_avg_pct", "sipp_max_process_core_pct",
     "host_steal_avg_pct", "host_busy_avg_pct",
     "sbc_rss_peak_mb", "sbc_rss_growth_mb", "mem_available_min_mb", "swap_used_max_mb",
     "ctxt_per_s", "ng_sessions_max", "ng_transcoded_max", "ng_packetrate_max", "ng_byterate_max",
@@ -49,6 +51,7 @@ def flatten(row: dict, result: dict, path: Path) -> dict:
             out[key] = row[key]
     out["classification"] = result.get("classification", "")
     out["limit_cause"] = result.get("limit_cause", "")
+    out["exploration"] = bool(result.get("exploration")) or str(result.get("tag", "")).startswith("explore-")
     reasons = result.get("classification_reasons") or []
     out["classification_reasons"] = " | ".join(str(r) for r in reasons)
     out["started_utc"] = result.get("started_utc", "")
@@ -89,7 +92,7 @@ def numeric(value):
 def aggregate(rows: list[dict]) -> list[dict]:
     groups: dict[tuple, list[dict]] = defaultdict(list)
     for row in rows:
-        if row.get("qualification"):
+        if row.get("qualification") or row.get("exploration"):
             continue
         key = (row["machine"], row["mode"], str(row["target_calls"]), str(row["window_s"]))
         groups[key].append(row)
@@ -142,7 +145,8 @@ def main() -> int:
         "generated_utc": datetime.now(timezone.utc).isoformat(),
         "runs": len(rows),
         "qualification_runs": sum(1 for r in rows if r.get("qualification")),
-        "official_runs": sum(1 for r in rows if not r.get("qualification")),
+        "exploration_runs": sum(1 for r in rows if r.get("exploration")),
+        "official_runs": sum(1 for r in rows if not r.get("qualification") and not r.get("exploration")),
         "classifications": {c: sum(1 for r in rows if r["classification"] == c)
                             for c in sorted({r["classification"] for r in rows})},
         "groups": groups,
@@ -151,6 +155,7 @@ def main() -> int:
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n",
                                           encoding="utf-8")
     print(json.dumps({"runs": summary["runs"], "qualification_runs": summary["qualification_runs"],
+                      "exploration_runs": summary["exploration_runs"],
                       "official_runs": summary["official_runs"],
                       "classifications": summary["classifications"]}, ensure_ascii=False))
     return 0
