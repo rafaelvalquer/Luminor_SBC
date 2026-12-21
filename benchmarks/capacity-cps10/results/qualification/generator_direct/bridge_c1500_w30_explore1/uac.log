@@ -1,0 +1,2 @@
+Resolving remote host '192.168.56.30'... Done.
+*** bit out of range 0 - FD_SETSIZE on fd_set ***: terminated
