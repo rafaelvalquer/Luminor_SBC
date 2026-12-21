@@ -22,13 +22,17 @@
 | Lightsail 2 vCPU/1 GB | Transcoding padrão | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | |
 | Lightsail 2 vCPU/1 GB | Luminor Engine | Pendente | Pendente | Pendente | Pendente | Pendente | Pendente | |
 
-### Exploração Bridge Ryzen (não homologada; janela 60 s)
+### Exploração Ryzen (não homologada; janela 60 s)
 
 | Concorrência | CAPS obs. | Chamadas criadas | Falhas | RTP perda fwd/rev | RTPengine (% de núcleo) | SIP p99 (ms) | FDs pico/processo | Classe |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| 500 | 10,0 | 1112 | 0 | 0/0 | 146,0 | 5,689 | 3378/2006 | PASS |
+| 500 (Bridge) | 10,0 | 1112 | 0 | 0/0 | 146,0 | 5,689 | 3378/2006 | PASS |
+| 500 (G.711) | 10,0 | 1112 | 0 | 0/0 | 142,6 | 8,373 | 3378/2006 | PASS |
+| 500 (G.729) | 10,0 | 1112 | 0 | 0/0 | 143,0 | 3,842 | 3378/2006 | PASS |
 | 1000 | 10,0 | 1612 | 0 | 0/0 | 274,8 | 22,97 | 6393/4006 | PASS |
 | 2000 | 10,017 | 2612 | 0 | 0/0 | 321,3 | 46,678 | 12407/8006 | PASS |
+| 2500 | 10,0 | 3112 | 0 | 0/0 | 351,6 | 76,92 | 10010 | PASS |
+| 3000 | 10,0 | 3612 | 3292 | 4/3 (captura) | 384,1 | 154,118 | 12022 | FAIL |
 
 ## 2. Comparação entre modos (mesma máquina)
 
