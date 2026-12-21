@@ -74,7 +74,14 @@ As primeiras tentativas (`w60-capture-failed`) não têm PCAP por conflito de `l
 
 ## 4. Resultados oficiais
 
-Pendentes de execução. Serão preenchidos somente com rodadas `qualification=false`, janelas ≥ 5 min e evidências correspondentes em `results/<máquina>/<modo>/`.
+Rodadas `qualification=false`, janela de 300 s, CAPS 10. Ainda sem as 3 repetições exigidas nem o sustentado de 30 min; não homologam sozinhas.
+
+| Rodada | Máquina | Modo | Alvo | Janela (s) | Chamadas criadas | Falhas | CAPS obs. | Conc. média | SIP p99 (ms) | RTPengine (% núcleo) | SIPp máx./processo (%) | RTP perda fwd/rev | Classe |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `bridge/c500/w300-r1` | Ryzen | Bridge | 500 | 300 | 3532 | 0 | 10,003 | 500,416 | 3,459 | 142,344 | 85,46 | 0/0 | PASS |
+| `bridge/c1000/w300-r1` | Ryzen | Bridge | 1000 | 300 | 4032 | 0 | 10,003 | 1000,216 | 14,736 | 244,682 | 82,311 | 0/0 | PASS |
+
+Evidências em `results/ryzen/bridge/c500/w300-r1/` e `results/ryzen/bridge/c1000/w300-r1/`.
 
 ## 5. Consolidação
 
