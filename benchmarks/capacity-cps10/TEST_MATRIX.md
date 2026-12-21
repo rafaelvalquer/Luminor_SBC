@@ -29,7 +29,7 @@ Legenda: PASS / DEGRADED / FAIL conforme metodologia; `QUALIF` indica smoke func
 
 Preenchimento incremental conforme execução. Colunas: `PASS/DEGRADED/FAIL`, janela real, nº repetições, evidência.
 
-> Exploração Ryzen Bridge (CAPS 10, janela 60 s, não homologa): c500, c1000 e c2000 PASS com causa `sbc`; detalhes em `BENCHMARK_RESULTS.md`.
+> Exploração Ryzen (CAPS 10, janela 60 s, não homologa): Bridge c500–c2500 PASS e c3000 FAIL por saturação do SBC; G.711 e G.729 c500 PASS. Detalhes em `BENCHMARK_RESULTS.md`.
 
 ### Ryzen 9 5950X
 

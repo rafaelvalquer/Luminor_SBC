@@ -43,13 +43,15 @@ Rodadas em `results/qualification/generator_direct/`, SIPp em namespace isolado,
 
 O teto de ~1014 descritores por processo do SIPp foi contornado com sharding (um processo por shard). O gerador passou a suportar c2000 com folga; o limite medido nas rodadas com SBC passa a ser atribuível ao SBC.
 
-## 3. Exploração de capacidade Ryzen (Bridge, CAPS 10)
+## 3. Exploração de capacidade Ryzen (CAPS 10)
 
 Rodadas em `results/ryzen/bridge/`, container isolado, SBC em CPUs `16,18,20,22`, gerador em 12 núcleos físicos, janela de 60 s, duração de chamada `D = concorrência/10`. Classificação automática PASS/DEGRADED/FAIL com causa (`generator`, `sbc` ou externa).
 
 | Rodada | Alvo (conc.) | Shards | Chamadas criadas | Falhas | CAPS obs. | Conc. média | SIP p99 (ms) | RTPengine (% de núcleo) | OpenSIPS (% de núcleo) | SIPp máx./processo (%) | FDs pico/processo | RTP perda fwd/rev | Classe | Causa |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
 | `c500/w60-explore1` | 500 | 1 | 1112 | 0 | 10,0 | 500,3 | 5,689 | 146,0 | 1,814 | 89,2 | 3378/2006 | 0/0 | PASS | SBC |
+| `g711/c500/w60-explore1` | 500 | 1 | 1112 | 0 | 10,0 | 500,0 | 8,373 | 142,6 | 1,695 | 85,7 | 3378/2006 | 0/0 | PASS | SBC |
+| `g729/c500/w60-explore1` | 500 | 1 | 1112 | 0 | 10,0 | 500,0 | 3,842 | 143,0 | 1,678 | 85,3 | 3378/2006 | 0/0 | PASS | SBC |
 | `c1000/w60-explore1` | 1000 | 2 | 1612 | 0 | 10,0 | 1000,3 | 22,97 | 274,8 | 2,305 | 89,3 | 6393/4006 | 0/0 | PASS | SBC |
 | `c2000/w60-explore1` | 2000 | 3 | 2612 | 0 | 10,017 | 2000,0 | 46,678 | 321,3 | 2,119 | 81,8 | 12407/8006 | 0/0 | PASS | SBC |
 | `c2500/w60-explore1` | 2500 | 4 | 3112 | 0 | 10,0 | 2500,0 | 76,92 | 351,6 | 2,814 | 56,9 | 10010 | 0/0 | PASS | SBC |
