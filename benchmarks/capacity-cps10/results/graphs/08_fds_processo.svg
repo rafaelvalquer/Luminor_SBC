@@ -19,19 +19,23 @@
 <text x="24" y="285.0" class="axis" text-anchor="middle" transform="rotate(-90 24 285.0)">Descritores (fds)</text>
 <line x1="95.0" y1="424.3" x2="965.0" y2="424.3" class="ref"/>
 <text x="961.0" y="419.3" class="reflabel" text-anchor="end">FD_SETSIZE ~1014</text>
-<rect x="113.0" y="437.9" width="88.3" height="27.1" fill="#1f77b4" opacity="0.9"/>
-<text x="157.1" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 157.1 481.0)">gen br 2000</text>
-<rect x="237.3" y="461.5" width="88.3" height="3.5" fill="#1f77b4" opacity="0.9"/>
-<text x="281.4" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 281.4 481.0)">hs br 20</text>
-<rect x="361.6" y="461.5" width="88.3" height="3.5" fill="#1f77b4" opacity="0.9"/>
-<text x="405.7" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 405.7 481.0)">ls br 20</text>
-<rect x="485.9" y="416.6" width="88.3" height="48.4" fill="#1f77b4" opacity="0.9"/>
-<text x="530.0" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 530.0 481.0)">rz br 300</text>
-<rect x="610.1" y="384.5" width="88.3" height="80.5" fill="#1f77b4" opacity="0.9"/>
-<text x="654.3" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 654.3 481.0)">rz br 500</text>
-<rect x="734.4" y="304.2" width="88.3" height="160.8" fill="#1f77b4" opacity="0.9"/>
-<text x="778.6" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 778.6 481.0)">rz br 1000</text>
-<rect x="858.7" y="143.6" width="88.3" height="321.4" fill="#1f77b4" opacity="0.9"/>
-<text x="902.9" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 902.9 481.0)">rz br 2000</text>
+<rect x="109.1" y="437.9" width="68.4" height="27.1" fill="#1f77b4" opacity="0.9"/>
+<text x="143.3" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 143.3 481.0)">gen br 2000</text>
+<rect x="205.8" y="461.5" width="68.4" height="3.5" fill="#1f77b4" opacity="0.9"/>
+<text x="240.0" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 240.0 481.0)">hs br 20</text>
+<rect x="302.5" y="448.7" width="68.4" height="16.3" fill="#1f77b4" opacity="0.9"/>
+<text x="336.7" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 336.7 481.0)">hs br 100</text>
+<rect x="399.1" y="461.5" width="68.4" height="3.5" fill="#1f77b4" opacity="0.9"/>
+<text x="433.3" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 433.3 481.0)">ls br 20</text>
+<rect x="495.8" y="456.7" width="68.4" height="8.3" fill="#1f77b4" opacity="0.9"/>
+<text x="530.0" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 530.0 481.0)">ls br 50</text>
+<rect x="592.5" y="416.6" width="68.4" height="48.4" fill="#1f77b4" opacity="0.9"/>
+<text x="626.7" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 626.7 481.0)">rz br 300</text>
+<rect x="689.1" y="384.5" width="68.4" height="80.5" fill="#1f77b4" opacity="0.9"/>
+<text x="723.3" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 723.3 481.0)">rz br 500</text>
+<rect x="785.8" y="304.2" width="68.4" height="160.8" fill="#1f77b4" opacity="0.9"/>
+<text x="820.0" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 820.0 481.0)">rz br 1000</text>
+<rect x="882.5" y="143.6" width="68.4" height="321.4" fill="#1f77b4" opacity="0.9"/>
+<text x="916.7" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 916.7 481.0)">rz br 2000</text>
 <text x="530.0" y="542.0" class="axis" text-anchor="middle">Rodada (maquina, modo e concorrencia alvo; e = exploratoria)</text>
 </svg>
