@@ -68,16 +68,16 @@ def sdp_lines(codec: str, ip_expr: str, port_expr: str) -> str:
     return "\r\n".join(lines)
 
 
-def render_uac(codec: str) -> str:
+def render_uac(codec: str, called_number: str = "7000") -> str:
     profile = CODEC_PROFILE[codec]
     sdp = sdp_lines(codec, "[media_ip]", "[rtpstream_audio_port]")
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <scenario name="Luminor CPS10 UAC {codec}">
   <send retrans="500"><![CDATA[
-INVITE sip:7000@[remote_ip]:[remote_port] SIP/2.0
+INVITE sip:{called_number}@[remote_ip]:[remote_port] SIP/2.0
 Via: SIP/2.0/[transport] [local_ip]:[local_port];branch=[branch]
 From: <sip:6000@[local_ip]>;tag=uac-[call_number]
-To: <sip:7000@[remote_ip]>
+To: <sip:{called_number}@[remote_ip]>
 Call-ID: [call_id]
 CSeq: 1 INVITE
 Contact: <sip:6000@[local_ip]:[local_port];transport=[transport]>
@@ -155,13 +155,25 @@ Content-Length: 0
 """
 
 
-def write_scenarios(directory: Path, mode: str, call_duration_s: float) -> dict[str, Path]:
+def write_scenarios(directory: Path, mode: str, call_duration_s: float,
+                    called_numbers: list[str] | None = None) -> dict[str, Path]:
     canonical = canonical_mode(mode)
     spec = MODES[canonical]
     directory.mkdir(parents=True, exist_ok=True)
+    timeout_ms = int(round((call_duration_s + 60.0) * 1000))
+    uas_text = render_uas(spec["uas_codec"], timeout_ms)
+    if called_numbers:
+        result: dict[str, Path] = {}
+        for index, number in enumerate(called_numbers):
+            uac = directory / f"uac_{index}.xml"
+            uas = directory / f"uas_{index}.xml"
+            uac.write_text(render_uac(spec["uac_codec"], number), encoding="utf-8", newline="\n")
+            uas.write_text(uas_text, encoding="utf-8", newline="\n")
+            result[f"uac_{index}"] = uac
+            result[f"uas_{index}"] = uas
+        return result
     uac = directory / "uac.xml"
     uas = directory / "uas.xml"
-    timeout_ms = int(round((call_duration_s + 60.0) * 1000))
     uac.write_text(render_uac(spec["uac_codec"]), encoding="utf-8", newline="\n")
-    uas.write_text(render_uas(spec["uas_codec"], timeout_ms), encoding="utf-8", newline="\n")
+    uas.write_text(uas_text, encoding="utf-8", newline="\n")
     return {"uac": uac, "uas": uas}

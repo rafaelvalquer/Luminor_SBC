@@ -8,9 +8,9 @@ if [[ -z "${CPS10_IN_NS:-}" ]]; then
 fi
 ip link set lo up
 ulimit -n 65535 2>/dev/null || true
-exec python3 /tmp/luminor-cps10-src/generator/experiment.py \
+exec python3 /tmp/luminor-cps10-src/benchmarks/capacity-cps10/generator/experiment.py \
     --runtime /tmp/luminor-25375d0-runtime \
-    --compile-trunks /tmp/luminor-cps10-src/compile-trunks.py \
+    --compile-trunks /tmp/luminor-cps10-src/engines/opensips/compile-trunks.py \
     --sipp /tmp/luminor-cps10-gen/sipp \
     --sipp-lib-dir /tmp/luminor-cps10-gen/lib \
     --g729-lib /tmp/luminor-25375d0-runtime/lib/libbcg729.so.0 \

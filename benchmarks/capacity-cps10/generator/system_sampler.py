@@ -253,6 +253,23 @@ def _delta(a: int | float | None, b: int | float | None) -> float | None:
     return b - a
 
 
+def _sipp_role(cmdline: str) -> str:
+    tokens = cmdline.split()
+    for index, token in enumerate(tokens):
+        if token == "-sf" and index + 1 < len(tokens):
+            name = Path(tokens[index + 1]).name.lower()
+            if name.startswith("uac"):
+                return "uac"
+            if name.startswith("uas"):
+                return "uas"
+    lower = cmdline.lower()
+    if "uac" in lower:
+        return "uac"
+    if "uas" in lower:
+        return "uas"
+    return "sipp"
+
+
 def _transcoder_delta(first: Any, last: Any) -> list[dict[str, Any]]:
     def as_map(value: Any) -> dict[str, dict[str, Any]]:
         if isinstance(value, dict):
@@ -319,12 +336,17 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
     peak: dict[str, Any] = {
         "cpu_busy_pct": 0.0, "cpu_steal_pct": 0.0, "rss_total_bytes": 0,
         "rtpengine_rss_bytes": 0, "opensips_rss_bytes": 0, "sipp_rss_bytes": 0,
+        "sipp_rss_total_bytes": 0, "sipp_processes_peak": 0,
         "threads_total": 0, "fds_total": 0, "load1": 0.0, "ng_calls": 0,
+        "fds_per_process": 0, "sipp_fds_per_process": 0,
+        "threads_per_process": 0, "rss_per_process": 0,
         "cpu_freq_min_mhz": None, "cpu_freq_max_mhz": None,
         "mem_available_min_bytes": None, "swap_used_max_bytes": 0,
     }
     per_cpu_busy: dict[str, list[float]] = {}
     proc_identity: dict[str, set[tuple[int, int]]] = {}
+    proc_cpu: dict[tuple[int, int], float] = {}
+    proc_meta: dict[tuple[int, int], dict[str, str]] = {}
     ng_series: list[dict[str, Any]] = []
     intervals = []
     for prev, cur in zip(selected_samples, selected_samples[1:]):
@@ -377,15 +399,26 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
         peak["load1"] = max(peak["load1"], cur.get("load", {}).get("1", 0))
         prev_procs = {(p["pid"], p["start_ticks"]): p for p in prev.get("processes", [])}
         cur_procs = {(p["pid"], p["start_ticks"]): p for p in cur.get("processes", [])}
+        sipp_count = 0
+        sipp_rss_total = 0
         for key, p in cur_procs.items():
             proc_identity.setdefault(p["comm"], set()).add(key)
             rss = p.get("rss_bytes", 0)
+            fds = p.get("fds", 0)
+            peak["fds_per_process"] = max(peak["fds_per_process"], fds)
+            peak["threads_per_process"] = max(peak["threads_per_process"], p.get("threads", 0))
+            peak["rss_per_process"] = max(peak["rss_per_process"], rss)
             if p["comm"] == "rtpengine":
                 peak["rtpengine_rss_bytes"] = max(peak["rtpengine_rss_bytes"], rss)
             elif p["comm"] == "opensips":
                 peak["opensips_rss_bytes"] = max(peak["opensips_rss_bytes"], rss)
             elif p["comm"] == "sipp":
+                sipp_count += 1
+                sipp_rss_total += rss
+                peak["sipp_fds_per_process"] = max(peak["sipp_fds_per_process"], fds)
                 peak["sipp_rss_bytes"] = max(peak["sipp_rss_bytes"], rss)
+        peak["sipp_processes_peak"] = max(peak["sipp_processes_peak"], sipp_count)
+        peak["sipp_rss_total_bytes"] = max(peak["sipp_rss_total_bytes"], sipp_rss_total)
         if cur_procs:
             peak["rss_total_bytes"] = max(peak["rss_total_bytes"], sum(p["rss_bytes"] for p in cur_procs.values()))
             peak["threads_total"] = max(peak["threads_total"], sum(p["threads"] for p in cur_procs.values()))
@@ -406,9 +439,12 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
             elif p["comm"] == "sipp":
                 totals["sipp"]["cpu_s"] += cpu_s
                 cmdline = p.get("cmdline", "")
-                if "uac.xml" in cmdline:
+                role = _sipp_role(cmdline)
+                proc_cpu[key] = proc_cpu.get(key, 0.0) + cpu_s
+                proc_meta[key] = {"comm": p["comm"], "cmdline": cmdline[:200], "role": role}
+                if role == "uac":
                     totals["sipp_uac"]["cpu_s"] += cpu_s
-                elif "uas.xml" in cmdline:
+                elif role == "uas":
                     totals["sipp_uas"]["cpu_s"] += cpu_s
             if p["comm"] in ("opensips", "rtpengine", "sipp"):
                 totals["generator" if p["comm"] == "sipp" else "sbc"]["cpu_s"] += cpu_s
@@ -435,9 +471,21 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
     if wall <= 0.0:
         return {"valid": False, "reason": "sem dados de CPU selecionados na janela",
                 "samples": len(samples), "window_samples": len(selected_samples), "intervals": len(intervals)}
+    sipp_proc_rates = {
+        key: 100.0 * cpu_s / wall
+        for key, cpu_s in proc_cpu.items()
+        if proc_meta.get(key, {}).get("comm") == "sipp"
+    }
+    sipp_max_proc_key = max(sipp_proc_rates, key=sipp_proc_rates.get) if sipp_proc_rates else None
+    sipp_max_proc_core = round(sipp_proc_rates[sipp_max_proc_key], 3) if sipp_max_proc_key else None
+    sipp_max_proc_meta = proc_meta.get(sipp_max_proc_key, {}) if sipp_max_proc_key else {}
     n_all = max(1, len(set(sbc_cpus) | set(gen_cpus)))
     n_sbc = max(1, len(set(sbc_cpus)))
     n_gen = max(1, len(set(gen_cpus)))
+    fallback_max_proc = max(
+        100.0 * totals["sipp_uac"]["cpu_s"] / wall,
+        100.0 * totals["sipp_uas"]["cpu_s"] / wall,
+    ) if (totals["sipp_uac"]["cpu_s"] or totals["sipp_uas"]["cpu_s"]) else 100.0 * totals["sipp"]["cpu_s"] / wall
     cpu_summary = {
         "cpus_allowed": sorted(set(sbc_cpus) | set(gen_cpus)),
         "cpus_sbc": sorted(set(sbc_cpus)),
@@ -464,11 +512,15 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
         "sipp_single_core_avg_pct": round(100.0 * totals["sipp"]["cpu_s"] / wall, 3),
         "sipp_uac_core_avg_pct": round(100.0 * totals["sipp_uac"]["cpu_s"] / wall, 3),
         "sipp_uas_core_avg_pct": round(100.0 * totals["sipp_uas"]["cpu_s"] / wall, 3),
-        "sipp_max_process_core_avg_pct": round(max(
-            100.0 * totals["sipp_uac"]["cpu_s"] / wall,
-            100.0 * totals["sipp_uas"]["cpu_s"] / wall,
-        ) if (totals["sipp_uac"]["cpu_s"] or totals["sipp_uas"]["cpu_s"])
-            else 100.0 * totals["sipp"]["cpu_s"] / wall, 3),
+        "sipp_processes_peak": peak["sipp_processes_peak"],
+        "sipp_process_count": len(proc_identity.get("sipp", set())),
+        "sipp_process_core_avg_pct": {
+            f"{key[0]}-{key[1]}": round(rate, 3)
+            for key, rate in sorted(sipp_proc_rates.items(), key=lambda item: -item[1])
+        },
+        "sipp_max_process_core_avg_pct": sipp_max_proc_core if sipp_max_proc_core is not None else round(fallback_max_proc, 3),
+        "sipp_max_process_pid": sipp_max_proc_key[0] if sipp_max_proc_key else None,
+        "sipp_max_process_cmdline": sipp_max_proc_meta.get("cmdline"),
         "sbc_processes_observed": bool(proc_identity.get("opensips") and proc_identity.get("rtpengine")),
         "process_pids": {name: [list(x) for x in sorted(ids)] for name, ids in sorted(proc_identity.items())},
     }
@@ -553,7 +605,12 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
         "sbc_rss_last_bytes": sbc_rss_last,
         "sbc_rss_growth_bytes": sbc_rss_last - sbc_rss_first,
         "threads_peak": peak["threads_total"],
+        "threads_peak_per_process": peak["threads_per_process"],
         "fds_peak": peak["fds_total"],
+        "fds_peak_per_process": peak["fds_per_process"],
+        "sipp_fds_peak_per_process": peak["sipp_fds_per_process"],
+        "sipp_processes_peak": peak["sipp_processes_peak"],
+        "sipp_rss_total_peak_bytes": peak["sipp_rss_total_bytes"],
         "mem_available_min_bytes": peak["mem_available_min_bytes"],
         "swap_used_max_bytes": peak["swap_used_max_bytes"],
         "load1_peak": peak["load1"],

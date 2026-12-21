@@ -15,7 +15,7 @@ RESULTS = ROOT / "results"
 
 FIELDS = [
     "run_id", "machine", "mode", "target_calls", "caps", "window_s", "call_duration_s",
-    "qualification", "exploration", "tag", "classification", "limit_cause", "classification_reasons",
+    "qualification", "exploration", "tag", "shard_count", "classification", "limit_cause", "classification_reasons",
     "total_calls_created", "successful_calls", "failed_calls", "success_ratio",
     "caps_observed", "cps_observed", "active_avg", "active_min", "active_max",
     "setup_p99_ms", "setup_p95_ms", "setup_p50_ms", "setup_avg_ms", "setup_max_ms",
@@ -24,6 +24,9 @@ FIELDS = [
     "rtpengine_core_avg_pct", "opensips_core_avg_pct",
     "gen_sipp_cpu_avg_pct", "sipp_single_core_pct",
     "sipp_uac_core_avg_pct", "sipp_uas_core_avg_pct", "sipp_max_process_core_pct",
+    "sipp_processes_peak", "sipp_process_count", "fds_peak", "fds_peak_per_process",
+    "sipp_fds_peak_per_process", "sipp_rtpcheck_warnings", "threads_peak", "threads_peak_per_process",
+    "sipp_rss_peak_mb", "sipp_rss_total_peak_mb",
     "host_steal_avg_pct", "host_busy_avg_pct",
     "sbc_rss_peak_mb", "sbc_rss_growth_mb", "mem_available_min_mb", "swap_used_max_mb",
     "ctxt_per_s", "ng_sessions_max", "ng_transcoded_max", "ng_packetrate_max", "ng_byterate_max",
@@ -33,6 +36,7 @@ FIELDS = [
     "rtp_uas_to_sbc_flows", "rtp_sbc_to_uac_flows",
     "rtp_uac_to_sbc_packets", "rtp_sbc_to_uas_packets", "rtp_uas_to_sbc_packets", "rtp_sbc_to_uac_packets",
     "rtp_forward_loss_est", "rtp_reverse_loss_est", "rtp_unmatched_ingress_ssrcs",
+    "rtp_forward_tail_missing", "rtp_reverse_tail_missing",
     "rtp_forward_matched_packets", "rtp_forward_delay_p50_ms", "rtp_forward_delay_p95_ms",
     "rtp_forward_delay_p99_ms", "rtp_forward_delay_max_ms",
     "rtp_uac_to_sbc_jitter_avg_ms", "rtp_sbc_to_uas_jitter_avg_ms",
@@ -99,7 +103,11 @@ def aggregate(rows: list[dict]) -> list[dict]:
     out = []
     metrics = ["success_ratio", "caps_observed", "active_avg", "setup_p99_ms",
                "sbc_cpu_avg_pct", "rtpengine_cpu_avg_pct", "opensips_cpu_avg_pct",
-               "gen_sipp_cpu_avg_pct", "sipp_single_core_pct", "rtp_forward_delay_p99_ms",
+               "rtpengine_core_avg_pct", "opensips_core_avg_pct",
+               "gen_sipp_cpu_avg_pct", "sipp_single_core_pct", "sipp_max_process_core_pct",
+               "host_steal_avg_pct", "host_busy_avg_pct",
+               "sbc_rss_peak_mb", "sbc_rss_growth_mb", "ng_sessions_max", "ng_transcoded_max",
+               "rtp_forward_delay_p99_ms", "rtp_forward_delay_max_ms",
                "rtp_forward_loss_est", "rtp_reverse_loss_est", "ng_relayedpacketerrors_delta"]
     for key, items in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1], int(kv[0][2]), float(kv[0][3]))):
         entry = {"machine": key[0], "mode": key[1], "target_calls": int(key[2]),

@@ -200,8 +200,14 @@ def analyze_flow(flow: Flow) -> dict[str, Any]:
     }
 
 
-def analyze_rtp(path: Path, *, uac_ip: str, sbc_ip: str, uas_ip: str,
-                window: tuple[float, float] | None = None) -> dict[str, Any]:
+def analyze_rtp(path: Path, *, uac_ip: str | list[str] | set[str],
+                sbc_ip: str | list[str] | set[str],
+                uas_ip: str | list[str] | set[str],
+                window: tuple[float, float] | None = None,
+                shard_pairs: list[tuple[str, str]] | None = None) -> dict[str, Any]:
+    uac_set = {uac_ip} if isinstance(uac_ip, str) else set(uac_ip)
+    sbc_set = {sbc_ip} if isinstance(sbc_ip, str) else set(sbc_ip)
+    uas_set = {uas_ip} if isinstance(uas_ip, str) else set(uas_ip)
     grouped: dict[tuple, Flow] = {}
     total_packets = 0
     non_rtp = 0
@@ -213,9 +219,8 @@ def analyze_rtp(path: Path, *, uac_ip: str, sbc_ip: str, uas_ip: str,
         if not parsed:
             continue
         src, dst, sport, dport, payload, total = parsed
-        if {src, dst} == {uac_ip, sbc_ip} or {src, dst} == {sbc_ip, uas_ip}:
-            pass
-        else:
+        if not ((src in uac_set and dst in sbc_set) or (src in sbc_set and dst in uac_set)
+                or (src in sbc_set and dst in uas_set) or (src in uas_set and dst in sbc_set)):
             continue
         if sport in (5060,) or dport in (5060,):
             continue
@@ -243,13 +248,13 @@ def analyze_rtp(path: Path, *, uac_ip: str, sbc_ip: str, uas_ip: str,
     flows_by_direction: dict[str, list[Flow]] = {d: [] for d in directions}
     for flow in grouped.values():
         src, _sp, dst, _dp = flow.key
-        if src == uac_ip and dst == sbc_ip:
+        if src in uac_set and dst in sbc_set:
             flows_by_direction["uac_to_sbc"].append(flow)
-        elif src == sbc_ip and dst == uas_ip:
+        elif src in sbc_set and dst in uas_set:
             flows_by_direction["sbc_to_uas"].append(flow)
-        elif src == uas_ip and dst == sbc_ip:
+        elif src in uas_set and dst in sbc_set:
             flows_by_direction["uas_to_sbc"].append(flow)
-        elif src == sbc_ip and dst == uac_ip:
+        elif src in sbc_set and dst in uac_set:
             flows_by_direction["sbc_to_uac"].append(flow)
 
     flow_metrics: dict[str, list[dict[str, Any]]] = {}
@@ -283,6 +288,9 @@ def analyze_rtp(path: Path, *, uac_ip: str, sbc_ip: str, uas_ip: str,
         }
 
     # Atraso de encaminhamento: casa SSRC/seq entre a entrada e a saída do RTPengine.
+    # Cada shard SIPp gera a mesma sequência determinística de SSRC; por isso o
+    # casamento é restrito ao par de IPs (UAC, UAS) do shard, evitando colisões
+    # entre fluxos distintos de shards diferentes.
     delays_ms: list[float] = []
     matched_packets = 0
     unmatched_ssrc = 0
@@ -290,23 +298,29 @@ def analyze_rtp(path: Path, *, uac_ip: str, sbc_ip: str, uas_ip: str,
     loss_reverse = 0
     tail_forward = 0
     tail_reverse = 0
-    for ingress_dir, egress_dir, loss_key in (
-        ("uac_to_sbc", "sbc_to_uas", "forward"),
-        ("uas_to_sbc", "sbc_to_uac", "reverse"),
-    ):
+    if shard_pairs:
+        pairs = list(shard_pairs)
+    elif len(uac_set) == 1 and len(uas_set) == 1:
+        pairs = [(next(iter(uac_set)), next(iter(uas_set)))]
+    else:
+        pairs = [(u, v) for u in sorted(uac_set) for v in sorted(uas_set)]
+
+    def match_path(ingress_flows: list[Flow], egress_flows: list[Flow]) -> tuple[int, int, int, int]:
         egress_index: dict[tuple[int, int], RtpPacket] = {}
         egress_ssrcs: set[int] = set()
         egress_seqs_by_ssrc: dict[int, set[int]] = defaultdict(set)
-        for flow in flows_by_direction[egress_dir]:
+        for flow in egress_flows:
             for p in flow.packets:
                 egress_index.setdefault((p.ssrc, p.seq), p)
                 egress_ssrcs.add(p.ssrc)
                 egress_seqs_by_ssrc[p.ssrc].add(p.seq)
+        matched_here = 0
+        unmatched_here = 0
         loss_here = 0
         tail_here = 0
-        for flow in flows_by_direction[ingress_dir]:
+        for flow in ingress_flows:
             if flow.ssrc not in egress_ssrcs:
-                unmatched_ssrc += 1
+                unmatched_here += 1
                 continue
             ingress_seqs = [p.seq for p in flow.packets]
             egress_seqs = egress_seqs_by_ssrc[flow.ssrc]
@@ -318,7 +332,6 @@ def analyze_rtp(path: Path, *, uac_ip: str, sbc_ip: str, uas_ip: str,
                 interior = {seq for seq in ingress_seqs if lo <= seq <= hi}
                 missing = interior - egress_seqs
                 loss_here += len(missing)
-                ingress_set = set(ingress_seqs)
                 tail_here += len({seq for seq in ingress_seqs if seq > hi} | {seq for seq in ingress_seqs if seq < lo})
             for p in flow.packets:
                 q = egress_index.get((p.ssrc, p.seq))
@@ -327,13 +340,24 @@ def analyze_rtp(path: Path, *, uac_ip: str, sbc_ip: str, uas_ip: str,
                 delta_ms = (q.at - p.at) * 1000.0
                 if delta_ms >= -1.0:  # ignora casamentos fora de ordem/negativos
                     delays_ms.append(max(0.0, delta_ms))
-                    matched_packets += 1
-        if loss_key == "forward":
-            loss_forward = loss_here
-            tail_forward = tail_here
-        else:
-            loss_reverse = loss_here
-            tail_reverse = tail_here
+                    matched_here += 1
+        return matched_here, unmatched_here, loss_here, tail_here
+
+    for uac_addr, uas_addr in pairs:
+        fwd_ingress = [f for f in flows_by_direction["uac_to_sbc"] if f.key[0] == uac_addr and f.key[2] in sbc_set]
+        fwd_egress = [f for f in flows_by_direction["sbc_to_uas"] if f.key[0] in sbc_set and f.key[2] == uas_addr]
+        m, u, l, t = match_path(fwd_ingress, fwd_egress)
+        matched_packets += m
+        unmatched_ssrc += u
+        loss_forward += l
+        tail_forward += t
+        rev_ingress = [f for f in flows_by_direction["uas_to_sbc"] if f.key[0] == uas_addr and f.key[2] in sbc_set]
+        rev_egress = [f for f in flows_by_direction["sbc_to_uac"] if f.key[0] in sbc_set and f.key[2] == uac_addr]
+        m, u, l, t = match_path(rev_ingress, rev_egress)
+        matched_packets += m
+        unmatched_ssrc += u
+        loss_reverse += l
+        tail_reverse += t
 
     summary = {
         "available": True,
@@ -349,6 +373,7 @@ def analyze_rtp(path: Path, *, uac_ip: str, sbc_ip: str, uas_ip: str,
         "reverse_loss_estimate": loss_reverse,
         "forward_tail_missing": tail_forward,
         "reverse_tail_missing": tail_reverse,
+        "shard_pairs": [[u, v] for u, v in pairs],
         "flows_sample": {
             direction: [
                 {k: m[k] for k in ("src", "sport", "dst", "dport", "ssrc", "pt", "packets", "bytes",

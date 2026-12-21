@@ -1,0 +1,43 @@
+Resolving remote host '192.168.56.151'... Done.
+2026-12-21	20:39:36.514004	1797885576.514004: Failed to delete FD from epoll, errno = 1 (Operation not permitted)
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Call rate (length)   Port   Total-time  Total-calls  Remote-host
+  1.0(200000 ms)/0.300s   5060     406.10 s          687  192.168.56.151:5060(UDP)
+
+  Call limit 687 hit, 184467440737095520  18446744073709551516 ms scheduler res
+  0 calls (limit 883)                     Peak was 667 calls, after 200 s
+  0 Running, 113 Paused, 3764 Woken up
+  0 dead call msg (discarded)             0 out-of-call msg (discarded)
+  0 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :      INVITE ---------->         687       0         0                            
+1 :         100 <----------         0         0         0         0                  
+2 :         200 <----------         687       0         0         0                  
+3 :         ACK ---------->         687       0                                      
+4 :              [ NOP ]              
+5 :       Pause [     3:20]         687                           0        
+6 :         BYE ---------->         687       0         0                            
+7 :         200 <----------         687       0         0         0                  
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-21	20:32:50.321450	1797885170.321450         
+  Last Reset Time        | 2026-12-21	20:39:36.514274	1797885576.514274         
+  Current Time           | 2026-12-21	20:39:36.514347	1797885576.514347         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:000000           | 00:00:00:000000          
+  Call Rate              |    0.000 cps              |    1.691 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |        0                 
+  Outgoing calls created |        0                  |      687                 
+  Total Calls created    |                           |      687                 
+  Current Calls          |        0                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |      687                 
+  Failed call            |        0                  |        0                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------

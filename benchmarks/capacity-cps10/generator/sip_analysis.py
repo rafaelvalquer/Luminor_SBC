@@ -154,14 +154,21 @@ def _parse_sip(at: float, src: str, dst: str, sport: int, dport: int, payload: b
                       raw_len=len(payload))
 
 
-def read_messages(path: Path, a_ip: str, b_ip: str) -> list[SipMessage]:
+def _as_set(value: str | list[str] | tuple[str, ...] | set[str]) -> set[str]:
+    return {value} if isinstance(value, str) else set(value)
+
+
+def read_messages(path: Path, a_ip: str | list[str] | set[str],
+                  b_ip: str | list[str] | set[str]) -> list[SipMessage]:
+    a_set = _as_set(a_ip)
+    b_set = _as_set(b_ip)
     messages: list[SipMessage] = []
     for at, data, linktype in _parse_pcap(path):
         parsed = _ipv4_udp(data, linktype)
         if not parsed:
             continue
         src, dst, sport, dport, payload = parsed
-        if {src, dst} != {a_ip, b_ip}:
+        if not ((src in a_set and dst in b_set) or (src in b_set and dst in a_set)):
             continue
         msg = _parse_sip(at, src, dst, sport, dport, payload)
         if msg:
@@ -182,16 +189,19 @@ def _percentiles(values: list[float]) -> dict[str, float | None]:
             "p99": round(pick(0.99), 3), "max": round(vals[-1], 3)}
 
 
-def analyze_leg(messages: list[SipMessage], a_ip: str, b_ip: str, window: tuple[float, float] | None) -> dict[str, Any]:
+def analyze_leg(messages: list[SipMessage], a_ip: str | list[str] | set[str],
+                b_ip: str | list[str] | set[str], window: tuple[float, float] | None) -> dict[str, Any]:
     """Analisa uma perna SIP A->B (A=chamador, B=atendente/SBC)."""
+    a_set = _as_set(a_ip)
+    b_set = _as_set(b_ip)
     dialogs: dict[str, dict[str, Any]] = {}
     response_codes: Counter[str] = Counter()
     retransmissions = 0
     total_messages = len(messages)
     for msg in messages:
-        if msg.src == a_ip:
+        if msg.src in a_set and msg.dst in b_set:
             direction = "a_to_b"
-        elif msg.src == b_ip:
+        elif msg.src in b_set and msg.dst in a_set:
             direction = "b_to_a"
         else:
             continue
@@ -267,9 +277,21 @@ def analyze_leg(messages: list[SipMessage], a_ip: str, b_ip: str, window: tuple[
     # amostras de concorrência a cada 0,5 s na janela
     active_values = []
     steps = max(1, int(width / 0.5))
+    events: list[tuple[float, int]] = []
+    for start, end in intervals:
+        events.append((start, 1))
+        if end is not None:
+            events.append((end, -1))
+    # Em empate temporal, encerra antes de abrir para manter [start, end).
+    events.sort(key=lambda item: (item[0], item[1]))
+    cursor = 0
+    active = 0
     for i in range(steps + 1):
         t = ws + width * i / steps
-        active_values.append(sum(1 for start, end in intervals if start <= t and (end is None or t < end)))
+        while cursor < len(events) and events[cursor][0] <= t:
+            active += events[cursor][1]
+            cursor += 1
+        active_values.append(active)
     # CAPS/CPS na janela
     inv_window = [d["invite"].at for d in dialogs.values() if d["invite"] and ws <= d["invite"].at < we]
     ans_window = [d["answer"].at for d in dialogs.values() if d["answer"] and ws <= d["answer"].at < we]
@@ -284,8 +306,11 @@ def analyze_leg(messages: list[SipMessage], a_ip: str, b_ip: str, window: tuple[
             per_second[int(d["bye"].at - capture_start)]["byes"] += 1
     total_in_window = len(inv_window)
     answers_in_window = len(ans_window)
+    a_ips = sorted(a_set)
+    b_ips = sorted(b_set)
     return {
-        "a_ip": a_ip, "b_ip": b_ip,
+        "a_ip": a_ip if isinstance(a_ip, str) else a_ips, "b_ip": b_ip if isinstance(b_ip, str) else b_ips,
+        "a_ips": a_ips, "b_ips": b_ips,
         "messages": total_messages,
         "attempts_total": attempts,
         "established_total": established,
@@ -310,7 +335,8 @@ def analyze_leg(messages: list[SipMessage], a_ip: str, b_ip: str, window: tuple[
     }
 
 
-def analyze_pcap(path: Path, pairs: dict[str, tuple[str, str]], window: tuple[float, float] | None) -> dict[str, Any]:
+def analyze_pcap(path: Path, pairs: dict[str, tuple[str | list[str] | set[str], str | list[str] | set[str]]],
+                 window: tuple[float, float] | None) -> dict[str, Any]:
     result = {"pairs": {}, "path": str(path)}
     all_messages: dict[tuple[str, str], list[SipMessage]] = {}
     for name, (a, b) in pairs.items():

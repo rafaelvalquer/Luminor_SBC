@@ -2,7 +2,8 @@
 """Qualificação direta do gerador SIPp (UAC -> UAS, sem SBC), em loopback isolado.
 
 Usa os mesmos cenários, fixtures, taxa CAPS 10 e modelo de duração da campanha
-para estabelecer o teto do próprio gerador (dois processos SIPp, um por núcleo).
+para estabelecer o teto do próprio gerador. Para patamares acima do limite de
+FD_SETSIZE do `select()` do SIPp, divide UAC e UAS em shards com IPs dedicados.
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ import experiment  # noqa: E402
 import media  # noqa: E402
 import rtp_analysis  # noqa: E402
 import scenarios  # noqa: E402
+import sharding  # noqa: E402
 import sip_analysis  # noqa: E402
 import system_sampler  # noqa: E402
 
@@ -51,6 +53,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--keep-full-pcap", action="store_true")
     p.add_argument("--tag", default="")
     p.add_argument("--run-id", default=None)
+    p.add_argument("--shards", type=int, default=None,
+                   help="número fixo de shards SIPp (padrão: automático)")
+    p.add_argument("--max-calls-per-shard", type=int,
+                   default=sharding.DEFAULT_MAX_CALLS_PER_SHARD)
     return p.parse_args()
 
 
@@ -64,12 +70,19 @@ def main() -> int:
     gen_cpus = experiment.parse_cpus(args.gen_cpus)
     uac_cpus = experiment.parse_cpus(args.uac_cpus)
     uas_cpus = experiment.parse_cpus(args.uas_cpus)
+    all_gen_cpus = sorted(set(gen_cpus) | set(uac_cpus) | set(uas_cpus))
     spec = scenarios.MODES[args.mode]
+    shards = sharding.plan_shards(args.calls, args.shards, args.max_calls_per_shard)
+    shard_count = len(shards)
+    rate = sharding.rate_parameters(args.caps, shard_count)
     call_duration_s = args.calls / args.caps
     d_ms = int(round(call_duration_s * 1000))
     launch_span_s = call_duration_s + args.settle + args.window
     total_calls = int(math.ceil(args.caps * launch_span_s)) + 2
-    total_runtime_s = launch_span_s + call_duration_s + 60.0
+    calls_per_shard = sharding.distribute_calls(total_calls, shard_count)
+    if min(calls_per_shard) < 1:
+        raise SystemExit(f"shards ({shard_count}) excedem total_calls ({total_calls})")
+    total_runtime_s = launch_span_s + rate["stagger_last_s"] + call_duration_s + 60.0
     result: dict = {
         "schema": 1, "run_id": run_id, "tag": args.tag or run_id,
         "started_utc": experiment.now_utc(), "machine": "generator-direct",
@@ -78,10 +91,18 @@ def main() -> int:
             "target_calls": args.calls, "caps": args.caps, "window_s": args.window,
             "settle_s": args.settle, "gen_cpus": gen_cpus, "uac_cpus": uac_cpus,
             "uas_cpus": uas_cpus, "tcpdump_cpu": args.tcpdump_cpu,
+            "shard_count": shard_count, "max_calls_per_shard": args.max_calls_per_shard,
+            "shards": [
+                {"index": s.index, "uac_ip": s.uac_ip, "uas_ip": s.uas_ip,
+                 "called_number": s.called_number}
+                for s in shards
+            ],
         },
         "schedule": {
             "call_duration_s": round(call_duration_s, 3), "pause_ms": d_ms,
             "total_calls": total_calls, "launch_span_s": round(launch_span_s, 3),
+            "shard_count": shard_count, "calls_per_shard": calls_per_shard,
+            "rate": rate, "stagger_s": rate["stagger_last_s"],
             "planned_total_s": round(total_runtime_s, 3),
         },
         "events": [], "errors": [],
@@ -101,8 +122,13 @@ def main() -> int:
     result["hashes_inputs"] = {label: experiment.digest(path)
                                for label, path in (("sipp", args.sipp),) if path.exists()}
 
-    experiment.configure_loopback()
-    sc = scenarios.write_scenarios(out, args.mode, call_duration_s)
+    experiment.configure_loopback(
+        [addr for s in shards for addr in (s.uac_ip, s.uas_ip) if addr not in (UAC_IP, UAS_IP)])
+    if shard_count == 1:
+        sc = scenarios.write_scenarios(out, args.mode, call_duration_s)
+    else:
+        sc = scenarios.write_scenarios(out, args.mode, call_duration_s,
+                                       called_numbers=[s.called_number for s in shards])
     g729_lib = args.g729_lib
     if g729_lib is None:
         default_g729 = Path("/usr/lib/x86_64-linux-gnu/libbcg729.so.0")
@@ -111,7 +137,7 @@ def main() -> int:
         out, spec["uac_codec"], spec["uas_codec"], call_duration_s + 15.0, g729_lib)
     result["scenarios"] = {k: {"path": v.name, "sha256": experiment.digest(v)} for k, v in sc.items()}
 
-    uac_min, uac_max, uas_min, uas_max = experiment.cap_appendix(args.calls)
+    uac_min, uac_max, uas_min, uas_max = experiment.cap_appendix(args.calls, shard_count)
     env = experiment.os.environ.copy()
     env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     processes: dict[str, subprocess.Popen] = {}
@@ -150,7 +176,10 @@ def main() -> int:
     rtp_pcap = out / "rtp_sample.pcap"
     rtp_start_epoch = rtp_end_epoch = None
     launch_start_epoch = None
-    uac_rc = uas_rc = None
+    uac_rcs: dict[str, int | None] = {}
+    uas_rcs: dict[str, int | None] = {}
+    sipp_rtpcheck_warnings: list[str] = []
+    uas_names: list[str] = []
     try:
         if args.capture != "none":
             cap_cmd = ["tcpdump", "-i", "lo", "-s", "0", "-B", "32768", "-U", "-w", str(pcap_path),
@@ -163,44 +192,92 @@ def main() -> int:
             processes["tcpdump"] = tcpdump_proc
             time.sleep(0.4)
 
-        uas_cmd = [
-            str(args.sipp), "-sf", str(sc["uas"]), "-i", UAS_IP, "-p", str(SIP_PORT), "-mi", UAS_IP,
-            "-min_rtp_port", str(uas_min), "-max_rtp_port", str(uas_max),
-            "-m", str(total_calls), "-l", str(max(100, int(args.calls * 1.5) + 100)),
-            "-timeout", f"{int(total_runtime_s + 180)}s",
-            "-trace_stat", "-stf", str(out / "uas.csv"), "-fd", "1",
-            "-trace_err", "-error_file", str(out / "uas_errors.log"),
-        ]
-        uas = spawn("uas", uas_cmd, "uas.log", uas_cpus)
+        per_shard_target = int(math.ceil(args.calls / shard_count))
+        shard_limit = str(max(100, min(900, int(per_shard_target * 1.25) + 50)))
+        for shard in shards:
+            uas_label = shard.label("uas", shard_count)
+            uas_names.append(uas_label)
+            uas_cmd = [
+                str(args.sipp), "-sf", str(sc[shard.xml_key("uas", shard_count)]),
+                "-i", shard.uas_ip, "-p", str(SIP_PORT), "-mi", shard.uas_ip,
+                "-min_rtp_port", str(uas_min), "-max_rtp_port", str(uas_max),
+                "-m", str(calls_per_shard[shard.index]), "-l", shard_limit,
+                "-timeout", f"{int(total_runtime_s + 180)}s",
+                "-trace_stat", "-stf", str(out / f"{uas_label}.csv"), "-fd", "1",
+                "-trace_err", "-error_file", str(out / f"{uas_label}_errors.log"),
+            ]
+            spawn(uas_label, uas_cmd, f"{uas_label}.log", uas_cpus)
         time.sleep(0.6)
-        if uas.poll() is not None:
-            raise RuntimeError(f"UAS encerrou na partida (rc={uas.returncode})")
-        sampler = system_sampler.Sampler(out / "sampler.jsonl", sorted(set(gen_cpus)), interval=1.0,
+        for name in uas_names:
+            proc = processes[name]
+            if proc.poll() is not None:
+                raise RuntimeError(f"UAS SIPp {name} encerrou na partida (rc={proc.returncode})")
+        sampler = system_sampler.Sampler(out / "sampler.jsonl", all_gen_cpus, interval=1.0,
                                          ng_port=None)
         sampler.start()
-        uac_cmd = [
-            str(args.sipp), f"{UAS_IP}:{SIP_PORT}", "-sf", str(sc["uac"]),
-            "-i", UAC_IP, "-p", str(SIP_PORT), "-mi", UAC_IP,
-            "-min_rtp_port", str(uac_min), "-max_rtp_port", str(uac_max),
-            "-r", "1", "-rp", str(max(1, int(round(1000.0 / args.caps)))),
-            "-d", str(d_ms), "-m", str(total_calls),
-            "-l", str(max(100, int(args.calls * 1.5) + 100)),
-            "-timeout", f"{int(total_runtime_s + 120)}s",
-            "-trace_stat", "-stf", str(out / "uac.csv"), "-fd", "1",
-            "-trace_err", "-error_file", str(out / "uac_errors.log"),
-        ]
+        launch_mono_base = time.monotonic()
         launch_start_epoch = time.time()
         result["events"].append("uac_launch_start")
-        uac = spawn("uac", uac_cmd, "uac.log", uac_cpus)
+        launch_records: list[dict] = []
+        for shard in shards:
+            uac_label = shard.label("uac", shard_count)
+            offset_s = shard.index * rate["offset_step_s"]
+            wait_s = (launch_mono_base + offset_s) - time.monotonic()
+            if wait_s > 0:
+                time.sleep(wait_s)
+            uac_cmd = [
+                str(args.sipp), f"{shard.uas_ip}:{SIP_PORT}",
+                "-sf", str(sc[shard.xml_key("uac", shard_count)]),
+                "-i", shard.uac_ip, "-p", str(SIP_PORT), "-mi", shard.uac_ip,
+                "-min_rtp_port", str(uac_min), "-max_rtp_port", str(uac_max),
+                "-r", "1", "-rp", str(rate["rp_ms"]),
+                "-d", str(d_ms), "-m", str(calls_per_shard[shard.index]),
+                "-l", shard_limit,
+                "-timeout", f"{int(total_runtime_s + 120)}s",
+                "-trace_stat", "-stf", str(out / f"{uac_label}.csv"), "-fd", "1",
+                "-trace_err", "-error_file", str(out / f"{uac_label}_errors.log"),
+            ]
+            spawn(uac_label, uac_cmd, f"{uac_label}.log", uac_cpus)
+            actual_epoch = time.time()
+            launch_records.append({
+                "shard": shard.index, "name": uac_label, "calls": calls_per_shard[shard.index],
+                "planned_offset_s": round(offset_s, 6),
+                "actual_offset_s": round(actual_epoch - launch_start_epoch, 6),
+                "uac_ip": shard.uac_ip, "uas_ip": shard.uas_ip,
+                "called_number": shard.called_number,
+            })
+            if shard_count > 1:
+                result["events"].append(f"{uac_label}_launched")
+        result["uac_launch_records"] = launch_records
+        uac_procs = {record["name"]: processes[record["name"]] for record in launch_records}
         rtp_requested_at = None
         if args.rtp_sample_seconds > 0:
-            rtp_requested_at = launch_start_epoch + call_duration_s + args.settle + 1.0
+            rtp_requested_at = launch_start_epoch + call_duration_s + rate["stagger_last_s"] + args.settle + 1.0
         deadline = time.monotonic() + total_runtime_s + 120
-        while uac.poll() is None:
+        uac_done: set[str] = set()
+        uas_done: set[str] = set()
+        while any(proc.poll() is None for proc in uac_procs.values()):
             if time.monotonic() > deadline:
                 raise RuntimeError("timeout global aguardando UAC")
-            if uas.poll() is not None:
-                raise RuntimeError(f"UAS encerrou durante a carga (rc={uas.returncode})")
+            for name, proc in uac_procs.items():
+                rc = proc.poll()
+                if rc is not None and name not in uac_done:
+                    uac_done.add(name)
+                    result["events"].append(f"{name}_finished_rc_{rc}")
+                    if rc != 0 and not experiment.is_rtpcheck_exit(rc):
+                        raise RuntimeError(f"gerador SIPp {name} encerrou com rc={rc}")
+                    if experiment.is_rtpcheck_exit(rc):
+                        sipp_rtpcheck_warnings.append(name)
+            for name in uas_names:
+                proc = processes[name]
+                rc = proc.poll()
+                if rc is not None and name not in uas_done:
+                    uas_done.add(name)
+                    result["events"].append(f"{name}_finished_rc_{rc}")
+                    if rc != 0 and not experiment.is_rtpcheck_exit(rc):
+                        raise RuntimeError(f"UAS SIPp {name} encerrou com rc={rc}")
+                    if experiment.is_rtpcheck_exit(rc):
+                        sipp_rtpcheck_warnings.append(name)
             now = time.time()
             if (rtp_requested_at is not None and rtp_proc is None and now >= rtp_requested_at):
                 rtp_cmd = ["tcpdump", "-i", "lo", "-n", "-s", "256", "-B", "65536", "-U",
@@ -222,51 +299,108 @@ def main() -> int:
         if rtp_proc is not None and rtp_end_epoch is None:
             rtp_end_epoch = time.time()
             stop("rtp_tcpdump", signal.SIGINT, wait_s=6)
-        uac_rc = uac.returncode
+        uac_rcs = {record["name"]: processes[record["name"]].poll() for record in launch_records}
+        for name, rc in uac_rcs.items():
+            if rc != 0 and not experiment.is_rtpcheck_exit(rc):
+                raise RuntimeError(f"gerador SIPp {name} encerrou com rc={rc}")
+            if experiment.is_rtpcheck_exit(rc) and name not in sipp_rtpcheck_warnings:
+                sipp_rtpcheck_warnings.append(name)
         result["events"].append("uac_finished")
-        uas_deadline = time.monotonic() + max(10.0, call_duration_s + 20.0)
-        while uas.poll() is None and time.monotonic() < uas_deadline:
+        uas_deadline = time.monotonic() + max(10.0, call_duration_s + rate["stagger_last_s"] + 20.0)
+        while (any(processes[name].poll() is None for name in uas_names)
+               and time.monotonic() < uas_deadline):
+            for name in uas_names:
+                rc = processes[name].poll()
+                if (rc is not None and rc != 0 and not experiment.is_rtpcheck_exit(rc)
+                        and name not in uas_done):
+                    raise RuntimeError(f"UAS SIPp {name} encerrou com rc={rc}")
+                if experiment.is_rtpcheck_exit(rc) and name not in sipp_rtpcheck_warnings:
+                    sipp_rtpcheck_warnings.append(name)
             time.sleep(0.25)
-        uas_rc = uas.poll()
-        if uas_rc is None:
-            result["events"].append("uas_forced_stop")
-        stop("uas", signal.SIGTERM, wait_s=5)
+        for name in uas_names:
+            proc = processes[name]
+            if proc.poll() is None:
+                result["events"].append("uas_forced_stop" if shard_count == 1 else f"{name}_forced_stop")
+                stop(name, signal.SIGTERM, wait_s=5)
+            uas_rcs[name] = proc.returncode
+        for name in uas_names:
+            rc = uas_rcs[name]
+            if rc != 0 and not experiment.is_rtpcheck_exit(rc):
+                raise RuntimeError(f"UAS SIPp {name} encerrou com rc={rc}")
+            if experiment.is_rtpcheck_exit(rc) and name not in sipp_rtpcheck_warnings:
+                sipp_rtpcheck_warnings.append(name)
         time.sleep(0.5)
     except Exception as exc:
         result["errors"].append(f"{type(exc).__name__}: {exc}")
         result["failed"] = True
     finally:
-        for name in ("uac", "uas", "rtp_tcpdump", "tcpdump"):
+        for name in list(processes):
             stop(name)
         if sampler:
             sampler.stop()
     result["ended_utc"] = experiment.now_utc()
-    result["process_rc"] = {"uac": uac_rc, "uas": uas_rc}
+    result["process_rc"] = {
+        **{name: uac_rcs.get(name) for name in experiment.sipp_names("uac", shard_count)},
+        **{name: uas_rcs.get(name) for name in experiment.sipp_names("uas", shard_count)},
+    }
+    result["sipp_rtpcheck_warnings"] = sorted(set(sipp_rtpcheck_warnings))
     if launch_start_epoch is not None:
-        ws = launch_start_epoch + call_duration_s + args.settle
+        ws = launch_start_epoch + call_duration_s + rate["stagger_last_s"] + args.settle
         we = ws + args.window
         result["window"] = {"start_epoch": ws, "end_epoch": we, "duration_s": args.window}
     else:
         ws = we = None
 
-    result["sipp"] = {"uac": experiment.parse_sipp_csv(out / "uac.csv"),
-                      "uas": experiment.parse_sipp_csv(out / "uas.csv")}
-    for label in ("uac", "uas"):
-        err = out / f"{label}_errors.log"
-        if err.exists():
-            lines = err.read_text(errors="replace").splitlines()
-            result["sipp"][label]["error_log_lines"] = len(lines)
-            result["sipp"][label]["error_log_sample"] = lines[:15]
+    result["sipp"] = {
+        "uac": experiment.parse_sipp_role(out, "uac", shard_count),
+        "uas": experiment.parse_sipp_role(out, "uas", shard_count),
+    }
+    result["sipp_logs_tail"] = {}
+    fd_setsize_errors: list[str] = []
+    for role in ("uac", "uas"):
+        names = experiment.sipp_names(role, shard_count)
+        if shard_count == 1:
+            result["sipp_logs_tail"][role] = experiment.last_lines(out / f"{role}.log", 12)
+        else:
+            result["sipp_logs_tail"][role] = {
+                name: experiment.last_lines(out / f"{name}.log", 12) for name in names}
+        total_error_lines = 0
+        error_sample: list[str] = []
+        fd_hit = False
+        for name in names:
+            log_path = out / f"{name}.log"
+            log_text = log_path.read_text(errors="replace") if log_path.exists() else ""
+            if "FD_SETSIZE" in log_text or "bit out of range" in log_text:
+                fd_hit = True
+                fd_setsize_errors.append(name)
+            err = out / f"{name}_errors.log"
+            if err.exists():
+                lines = err.read_text(errors="replace").splitlines()
+                total_error_lines += len(lines)
+                prefix = f"[{name}] " if shard_count > 1 else ""
+                error_sample.extend(prefix + line for line in lines[:15])
+        stats = result["sipp"][role]
+        stats["error_log_lines"] = total_error_lines
+        stats["error_log_sample"] = error_sample[:30]
+        stats["fd_setsize_error"] = fd_hit
+    if fd_setsize_errors:
+        result["errors"].append(
+            "gerador SIPp FD_SETSIZE/select: " + ", ".join(sorted(set(fd_setsize_errors))))
+
     if (out / "sampler.jsonl").exists():
         try:
             result["system"] = system_sampler.summarize(
-                out / "sampler.jsonl", [], gen_cpus, window_epoch=(ws, we) if ws else None)
+                out / "sampler.jsonl", [], all_gen_cpus, window_epoch=(ws, we) if ws else None)
         except Exception as exc:
             result["errors"].append(f"sampler: {type(exc).__name__}: {exc}")
+    uac_ips = [s.uac_ip for s in shards]
+    uas_ips = [s.uas_ip for s in shards]
     if pcap_path.exists() and pcap_path.stat().st_size > 24:
         try:
+            uac_arg = uac_ips[0] if shard_count == 1 else uac_ips
+            uas_arg = uas_ips[0] if shard_count == 1 else uas_ips
             result["sip_pcap"] = sip_analysis.analyze_pcap(
-                pcap_path, {"uac_uas": (UAC_IP, UAS_IP)}, (ws, we) if ws else None)
+                pcap_path, {"uac_uas": (uac_arg, uas_arg)}, (ws, we) if ws else None)
         except Exception as exc:
             result["errors"].append(f"sip_analysis: {type(exc).__name__}: {exc}")
         result["capture_file"] = {"path": "capture.pcap", "bytes": pcap_path.stat().st_size,
@@ -280,7 +414,7 @@ def main() -> int:
         try:
             result["rtp_sample"] = analyze_direct_rtp(
                 rtp_pcap, (rtp_start_epoch - 0.05, rtp_end_epoch + 0.05)
-                if rtp_start_epoch and rtp_end_epoch else None)
+                if rtp_start_epoch and rtp_end_epoch else None, uac_ips, uas_ips)
             result["rtp_capture_file"] = {"path": "rtp_sample.pcap",
                                           "bytes": rtp_pcap.stat().st_size,
                                           "sha256": experiment.digest(rtp_pcap)}
@@ -299,6 +433,7 @@ def main() -> int:
         "run_id": run_id, "machine": "generator-direct", "mode": args.mode,
         "target_calls": args.calls, "caps": args.caps, "window_s": args.window,
         "call_duration_s": round(call_duration_s, 3), "qualification": True,
+        "shard_count": shard_count,
         "tag": result["tag"], "total_calls_created": created,
         "successful_calls": successful, "failed_calls": uac_stats.get("failed_cumulative", 0) or 0,
         "success_ratio": round(successful / created, 6) if created else None,
@@ -326,8 +461,14 @@ def main() -> int:
         row["swap_used_max_mb"] = round((system.get("swap_used_max_bytes") or 0) / 1048576, 2)
         row["ctxt_per_s"] = system.get("context", {}).get("ctxt_per_s")
         row["sipp_rss_peak_mb"] = round((system.get("peak", {}).get("sipp_rss_bytes") or 0) / 1048576, 2)
+        row["sipp_rss_total_peak_mb"] = round((system.get("sipp_rss_total_peak_bytes") or 0) / 1048576, 2)
         row["fds_peak"] = system.get("fds_peak")
+        row["fds_peak_per_process"] = system.get("fds_peak_per_process")
         row["threads_peak"] = system.get("threads_peak")
+        row["threads_peak_per_process"] = system.get("threads_peak_per_process")
+        row["sipp_processes_peak"] = system.get("sipp_processes_peak")
+        row["sipp_fds_peak_per_process"] = system.get("sipp_fds_peak_per_process")
+        row["sipp_rtpcheck_warnings"] = len(result.get("sipp_rtpcheck_warnings") or [])
     if result.get("rtp_sample"):
         r = result["rtp_sample"]
         row["rtp_direct_uac_to_uas_packets"] = r["uac_to_uas"]["packets"]
@@ -358,9 +499,17 @@ def main() -> int:
         reasons.append(f"possível saturação de processo SIPp ({gen_process}% de um núcleo)")
     if (row.get("gen_sipp_cpu_avg_pct") or 0) >= 90:
         reasons.append(f"CPU do gerador {row['gen_sipp_cpu_avg_pct']}% do alocado")
+    if result.get("sipp_rtpcheck_warnings"):
+        reasons.append(
+            "aviso de checagem interna de mídia (rc=-3) em "
+            f"{len(result['sipp_rtpcheck_warnings'])} processo(s); decisão pela amostra RTP independente")
     result["classification"] = classification
     result["classification_reasons"] = reasons
-    result["limit_cause"] = "generator" if any("SIPp" in r or "gerador" in r for r in reasons) else "none"
+    result["limit_cause"] = (
+        "generator"
+        if any(("SIPp" in r or "gerador" in r or "FD_SETSIZE" in r) for r in reasons)
+        else "none"
+    )
     experiment.save_json(out / "result.json", result)
     manifest = []
     for path in sorted(out.iterdir()):
@@ -373,8 +522,11 @@ def main() -> int:
     return 0 if classification in ("PASS", "DEGRADED") else 1
 
 
-def analyze_direct_rtp(path: Path, window: tuple[float, float] | None) -> dict:
+def analyze_direct_rtp(path: Path, window: tuple[float, float] | None,
+                       uac_ips: list[str], uas_ips: list[str]) -> dict:
     """Resumo simples do RTP direto UAC<->UAS na amostra (sem SBC)."""
+    uac_set = set(uac_ips)
+    uas_set = set(uas_ips)
     flows: dict[tuple, dict] = {}
     payload_types: set[int] = set()
     first = last = None
@@ -386,7 +538,9 @@ def analyze_direct_rtp(path: Path, window: tuple[float, float] | None) -> dict:
         if not parsed:
             continue
         src, dst, sport, dport, payload, total_len = parsed
-        if {src, dst} != {UAC_IP, UAS_IP}:
+        direct = ((src in uac_set and dst in uas_set)
+                  or (src in uas_set and dst in uac_set))
+        if not direct:
             continue
         if sport == SIP_PORT or dport == SIP_PORT:
             continue
@@ -399,12 +553,16 @@ def analyze_direct_rtp(path: Path, window: tuple[float, float] | None) -> dict:
         seq, ts, ssrc = rtp_analysis.struct.unpack_from("!HII", payload, 2)
         payload_types.add(pt)
         key = (src, sport, dst, dport, ssrc, pt)
-        flow = flows.setdefault(key, {"packets": 0, "bytes": 0, "dir": "uac_to_uas" if src == UAC_IP else "uas_to_uac"})
+        flow = flows.setdefault(key, {
+            "packets": 0, "bytes": 0,
+            "dir": "uac_to_uas" if src in uac_set else "uas_to_uac",
+        })
         flow["packets"] += 1
         flow["bytes"] += total_len
     duration = max(1e-6, (last or 0) - (first or 0))
     out: dict = {"available": True, "packets_total": total,
                  "payload_types": sorted(payload_types), "duration_s": round(duration, 3),
+                 "uac_ips": sorted(uac_set), "uas_ips": sorted(uas_set),
                  "uac_to_uas": {"flows": 0, "packets": 0, "bytes": 0, "pps": 0.0},
                  "uas_to_uac": {"flows": 0, "packets": 0, "bytes": 0, "pps": 0.0}}
     for flow in flows.values():
