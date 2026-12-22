@@ -1,0 +1,156 @@
+Dec 22 02:47:54 [358859] WARNING:core:warn: warning in config file /tmp/luminor-cps10-out/hostinger/bridge/c3000/w60-explore1/opensips.cfg, line 7, column 2-5: 'log_stderror' is deprecated, use 'stderror_enabled' and/or'syslog_enabled' instead
+Dec 22 02:47:54 [358859] WARNING:core:solve_module_dependencies: module b2b_entities depends on module uac_auth, but it was not loaded!
+Listening on 
+             udp: 192.168.56.20 [192.168.56.20]:5060
+             udp: 127.0.0.1 [127.0.0.1]:15060
+Aliases: 
+
+Dec 22 02:47:54 [358859] NOTICE:core:main: version: opensips 3.6.10 (x86_64/linux)
+Dec 22 02:47:54 [358859] NOTICE:core:main: using 2048 MB of shared memory, allocator: F_MALLOC
+Dec 22 02:47:54 [358859] NOTICE:core:main: using 16 MB of private process memory, allocator: F_MALLOC
+Dec 22 02:47:54 [358859] WARNING:core:init_reactor_size: shrinking reactor size from 65535 (autodetected via rlimit) to 41943 (limited by memory of 10% from 16Mb)
+Dec 22 02:47:54 [358859] WARNING:core:init_reactor_size: use 'open_files_limit' to enforce other limit or increase pkg memory
+Dec 22 02:47:54 [358859] NOTICE:signaling:mod_init: initializing module ...
+Dec 22 02:56:14 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 99610 ms ago (now 500160 ms), delaying execution
+Dec 22 02:56:15 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 100600 ms ago (now 501150 ms), delaying execution
+Dec 22 02:56:16 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 101590 ms ago (now 502140 ms), delaying execution
+Dec 22 02:56:17 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 102510 ms ago (now 503060 ms), delaying execution
+Dec 22 02:56:18 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 103390 ms ago (now 503940 ms), delaying execution
+Dec 22 02:56:19 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 104250 ms ago (now 504800 ms), delaying execution
+Dec 22 02:56:20 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 105180 ms ago (now 505730 ms), delaying execution
+Dec 22 02:56:21 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 106040 ms ago (now 506590 ms), delaying execution
+Dec 22 02:56:22 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 106870 ms ago (now 507420 ms), delaying execution
+Dec 22 02:56:23 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 107810 ms ago (now 508360 ms), delaying execution
+Dec 22 02:56:24 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 108800 ms ago (now 509350 ms), delaying execution
+Dec 22 02:56:24 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 109970 ms ago (now 510520 ms), delaying execution
+Dec 22 02:56:25 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 110780 ms ago (now 511330 ms), delaying execution
+Dec 22 02:56:26 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 111770 ms ago (now 512320 ms), delaying execution
+Dec 22 02:56:27 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 112760 ms ago (now 513310 ms), delaying execution
+Dec 22 02:56:28 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 113740 ms ago (now 514290 ms), delaying execution
+Dec 22 02:56:29 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 114730 ms ago (now 515280 ms), delaying execution
+Dec 22 02:56:30 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 115720 ms ago (now 516270 ms), delaying execution
+Dec 22 02:56:31 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 116710 ms ago (now 517260 ms), delaying execution
+Dec 22 02:56:32 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 117690 ms ago (now 518240 ms), delaying execution
+Dec 22 02:56:33 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 118670 ms ago (now 519220 ms), delaying execution
+Dec 22 02:56:34 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 119660 ms ago (now 520210 ms), delaying execution
+Dec 22 02:56:35 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 120650 ms ago (now 521200 ms), delaying execution
+Dec 22 02:56:36 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 121650 ms ago (now 522200 ms), delaying execution
+Dec 22 02:56:37 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 122620 ms ago (now 523170 ms), delaying execution
+Dec 22 02:56:38 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 123610 ms ago (now 524160 ms), delaying execution
+Dec 22 02:56:39 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 124600 ms ago (now 525150 ms), delaying execution
+Dec 22 02:56:40 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 125590 ms ago (now 526140 ms), delaying execution
+Dec 22 02:56:41 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 126520 ms ago (now 527070 ms), delaying execution
+Dec 22 02:56:42 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 127500 ms ago (now 528050 ms), delaying execution
+Dec 22 02:56:43 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 128440 ms ago (now 528990 ms), delaying execution
+Dec 22 02:56:44 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 129390 ms ago (now 529940 ms), delaying execution
+Dec 22 02:56:45 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 130370 ms ago (now 530920 ms), delaying execution
+Dec 22 02:56:46 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 131340 ms ago (now 531890 ms), delaying execution
+Dec 22 02:56:47 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 132330 ms ago (now 532880 ms), delaying execution
+Dec 22 02:56:48 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 133320 ms ago (now 533870 ms), delaying execution
+Dec 22 02:56:49 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 134310 ms ago (now 534860 ms), delaying execution
+Dec 22 02:56:50 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 135270 ms ago (now 535820 ms), delaying execution
+Dec 22 02:56:51 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 136260 ms ago (now 536810 ms), delaying execution
+Dec 22 02:56:52 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 137250 ms ago (now 537800 ms), delaying execution
+Dec 22 02:56:53 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 138230 ms ago (now 538780 ms), delaying execution
+Dec 22 02:56:54 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 139220 ms ago (now 539770 ms), delaying execution
+Dec 22 02:56:55 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 140220 ms ago (now 540770 ms), delaying execution
+Dec 22 02:56:56 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 141210 ms ago (now 541760 ms), delaying execution
+Dec 22 02:56:57 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 142200 ms ago (now 542750 ms), delaying execution
+Dec 22 02:56:58 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 143170 ms ago (now 543720 ms), delaying execution
+Dec 22 02:56:59 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 144100 ms ago (now 544650 ms), delaying execution
+Dec 22 02:56:59 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 145080 ms ago (now 545630 ms), delaying execution
+Dec 22 02:57:00 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 146070 ms ago (now 546620 ms), delaying execution
+Dec 22 02:57:01 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 147040 ms ago (now 547590 ms), delaying execution
+Dec 22 02:57:02 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 148040 ms ago (now 548590 ms), delaying execution
+Dec 22 02:57:03 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 149030 ms ago (now 549580 ms), delaying execution
+Dec 22 02:57:04 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 150000 ms ago (now 550550 ms), delaying execution
+Dec 22 02:57:05 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 151000 ms ago (now 551550 ms), delaying execution
+Dec 22 02:57:06 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 151990 ms ago (now 552540 ms), delaying execution
+Dec 22 02:57:07 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 152970 ms ago (now 553520 ms), delaying execution
+Dec 22 02:57:08 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 153960 ms ago (now 554510 ms), delaying execution
+Dec 22 02:57:09 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 154960 ms ago (now 555510 ms), delaying execution
+Dec 22 02:57:10 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 155940 ms ago (now 556490 ms), delaying execution
+Dec 22 02:57:11 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 156940 ms ago (now 557490 ms), delaying execution
+Dec 22 02:57:12 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 157930 ms ago (now 558480 ms), delaying execution
+Dec 22 02:57:13 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 158930 ms ago (now 559480 ms), delaying execution
+Dec 22 02:57:14 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 159920 ms ago (now 560470 ms), delaying execution
+Dec 22 02:57:15 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 160920 ms ago (now 561470 ms), delaying execution
+Dec 22 02:57:16 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 161910 ms ago (now 562460 ms), delaying execution
+Dec 22 02:57:17 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 162900 ms ago (now 563450 ms), delaying execution
+Dec 22 02:57:18 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 163900 ms ago (now 564450 ms), delaying execution
+Dec 22 02:57:19 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 164890 ms ago (now 565440 ms), delaying execution
+Dec 22 02:57:20 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 165870 ms ago (now 566420 ms), delaying execution
+Dec 22 02:57:21 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 166830 ms ago (now 567380 ms), delaying execution
+Dec 22 02:57:22 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 167820 ms ago (now 568370 ms), delaying execution
+Dec 22 02:57:23 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 168800 ms ago (now 569350 ms), delaying execution
+Dec 22 02:57:24 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 169800 ms ago (now 570350 ms), delaying execution
+Dec 22 02:57:25 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 170780 ms ago (now 571330 ms), delaying execution
+Dec 22 02:57:26 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 171770 ms ago (now 572320 ms), delaying execution
+Dec 22 02:57:27 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 172770 ms ago (now 573320 ms), delaying execution
+Dec 22 02:57:28 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 173760 ms ago (now 574310 ms), delaying execution
+Dec 22 02:57:29 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 174750 ms ago (now 575300 ms), delaying execution
+Dec 22 02:57:30 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 175740 ms ago (now 576290 ms), delaying execution
+Dec 22 02:57:31 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 176740 ms ago (now 577290 ms), delaying execution
+Dec 22 02:57:32 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 177730 ms ago (now 578280 ms), delaying execution
+Dec 22 02:57:33 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 178730 ms ago (now 579280 ms), delaying execution
+Dec 22 02:57:34 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 179720 ms ago (now 580270 ms), delaying execution
+Dec 22 02:57:35 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 180720 ms ago (now 581270 ms), delaying execution
+Dec 22 02:57:36 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 181710 ms ago (now 582260 ms), delaying execution
+Dec 22 02:57:37 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 182710 ms ago (now 583260 ms), delaying execution
+Dec 22 02:57:38 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 183700 ms ago (now 584250 ms), delaying execution
+Dec 22 02:57:39 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 184700 ms ago (now 585250 ms), delaying execution
+Dec 22 02:57:40 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 185690 ms ago (now 586240 ms), delaying execution
+Dec 22 02:57:41 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 186690 ms ago (now 587240 ms), delaying execution
+Dec 22 02:57:42 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 187680 ms ago (now 588230 ms), delaying execution
+Dec 22 02:57:43 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 188680 ms ago (now 589230 ms), delaying execution
+Dec 22 02:57:44 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 189670 ms ago (now 590220 ms), delaying execution
+Dec 22 02:57:45 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 190670 ms ago (now 591220 ms), delaying execution
+Dec 22 02:57:46 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 191660 ms ago (now 592210 ms), delaying execution
+Dec 22 02:57:47 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 192660 ms ago (now 593210 ms), delaying execution
+Dec 22 02:57:48 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 193650 ms ago (now 594200 ms), delaying execution
+Dec 22 02:57:49 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 194650 ms ago (now 595200 ms), delaying execution
+Dec 22 02:57:50 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 195640 ms ago (now 596190 ms), delaying execution
+Dec 22 02:57:51 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 196640 ms ago (now 597190 ms), delaying execution
+Dec 22 02:57:52 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 197630 ms ago (now 598180 ms), delaying execution
+Dec 22 02:57:53 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 198630 ms ago (now 599180 ms), delaying execution
+Dec 22 02:57:54 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 199620 ms ago (now 600170 ms), delaying execution
+Dec 22 02:57:55 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 200620 ms ago (now 601170 ms), delaying execution
+Dec 22 02:57:56 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 201610 ms ago (now 602160 ms), delaying execution
+Dec 22 02:57:57 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 202610 ms ago (now 603160 ms), delaying execution
+Dec 22 02:57:58 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 203600 ms ago (now 604150 ms), delaying execution
+Dec 22 02:57:59 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 204600 ms ago (now 605150 ms), delaying execution
+Dec 22 02:58:00 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 205600 ms ago (now 606150 ms), delaying execution
+Dec 22 02:58:01 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 206590 ms ago (now 607140 ms), delaying execution
+Dec 22 02:58:02 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 207580 ms ago (now 608130 ms), delaying execution
+Dec 22 02:58:03 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 208580 ms ago (now 609130 ms), delaying execution
+Dec 22 02:58:04 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 209570 ms ago (now 610120 ms), delaying execution
+Dec 22 02:58:05 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 210570 ms ago (now 611120 ms), delaying execution
+Dec 22 02:58:06 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 211560 ms ago (now 612110 ms), delaying execution
+Dec 22 02:58:07 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 212560 ms ago (now 613110 ms), delaying execution
+Dec 22 02:58:08 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 213550 ms ago (now 614100 ms), delaying execution
+Dec 22 02:58:09 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 214550 ms ago (now 615100 ms), delaying execution
+Dec 22 02:58:10 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 215540 ms ago (now 616090 ms), delaying execution
+Dec 22 02:58:11 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 216540 ms ago (now 617090 ms), delaying execution
+Dec 22 02:58:12 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 217530 ms ago (now 618080 ms), delaying execution
+Dec 22 02:58:13 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 218530 ms ago (now 619080 ms), delaying execution
+Dec 22 02:58:14 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 219550 ms ago (now 620100 ms), delaying execution
+Dec 22 02:58:15 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 220520 ms ago (now 621070 ms), delaying execution
+Dec 22 02:58:16 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 221510 ms ago (now 622060 ms), delaying execution
+Dec 22 02:58:17 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 222510 ms ago (now 623060 ms), delaying execution
+Dec 22 02:58:18 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 223500 ms ago (now 624050 ms), delaying execution
+Dec 22 02:58:19 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 224540 ms ago (now 625090 ms), delaying execution
+Dec 22 02:58:20 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 225500 ms ago (now 626050 ms), delaying execution
+Dec 22 02:58:21 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 226490 ms ago (now 627040 ms), delaying execution
+Dec 22 02:58:22 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 227490 ms ago (now 628040 ms), delaying execution
+Dec 22 02:58:23 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 228480 ms ago (now 629030 ms), delaying execution
+Dec 22 02:58:24 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 229510 ms ago (now 630060 ms), delaying execution
+Dec 22 02:58:25 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 230470 ms ago (now 631020 ms), delaying execution
+Dec 22 02:58:26 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 231470 ms ago (now 632020 ms), delaying execution
+Dec 22 02:58:27 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 232460 ms ago (now 633010 ms), delaying execution
+Dec 22 02:58:28 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 233460 ms ago (now 634010 ms), delaying execution
+Dec 22 02:58:29 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 234480 ms ago (now 635030 ms), delaying execution
+Dec 22 02:58:30 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 235450 ms ago (now 636000 ms), delaying execution
+Dec 22 02:58:31 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 236440 ms ago (now 636990 ms), delaying execution
+Dec 22 02:58:32 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 237440 ms ago (now 637990 ms), delaying execution
+Dec 22 02:58:33 [358861] WARNING:core:timer_ticker: timer task <b2bl-clean> already scheduled 238440 ms ago (now 638990 ms), delaying execution
+Thank you for running opensips

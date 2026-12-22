@@ -1,0 +1,44 @@
+Resolving remote host '192.168.56.20'... Done.
+2026-12-22	02:58:33.212389	1797908313.212389: Call-Id: 815-358876@192.168.56.103, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+There were more errors, see '/tmp/luminor-cps10-out/hostinger/bridge/c3000/w60-explore1/uac_3_errors.log' file
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Call rate (length)   Port   Total-time  Total-calls  Remote-host
+  1.0(300000 ms)/0.400s   5060     636.05 s          903  192.168.56.20:5060(UDP)
+
+  Call limit 903 hit, 184467440737095520  18446744073709551514 ms scheduler res
+  0 calls (limit 900)                     Peak was 776 calls, after 336 s
+  0 Running, 85 Paused, 9667 Woken up
+  4 dead call msg (discarded)             0 out-of-call msg (discarded)
+  0 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :      INVITE ---------->         903       435       87                           
+1 :         100 <----------         816       0         0         0                  
+2 :         200 <----------         815       0         1         0                  
+3 :         ACK ---------->         815       0                                      
+4 :              [ NOP ]              
+5 :       Pause [     5:00]         815                           0        
+6 :         BYE ---------->         815       3005      0                            
+7 :         200 <----------         65        0         750       0                  
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	02:47:57.161741	1797907677.161741         
+  Last Reset Time        | 2026-12-22	02:58:33.315435	1797908313.315435         
+  Current Time           | 2026-12-22	02:58:33.324673	1797908313.324673         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:009000           | 00:00:00:009000          
+  Call Rate              |    0.000 cps              |    1.419 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |        0                 
+  Outgoing calls created |        0                  |      903                 
+  Total Calls created    |                           |      903                 
+  Current Calls          |        0                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |       65                 
+  Failed call            |        0                  |      838                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------

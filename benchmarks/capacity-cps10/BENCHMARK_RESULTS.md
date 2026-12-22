@@ -96,6 +96,37 @@ A c3000 falhou: o SBC atingiu **99,4% das 4 CPUs alocadas** (RTPengine 384% de u
 
 As primeiras tentativas (`w60-capture-failed`) não têm PCAP por conflito de `libpcap` no `LD_LIBRARY_PATH` do runtime e não são usadas como evidência de capacidade; o executor foi corrigido e as rodadas acima foram reexecutadas com captura válida.
 
+### 3.2 Escada Bridge das VPS (CAPS 10, janela 60 s; não homologa)
+
+SIPp 3.7.9 a partir das rodadas indicadas; as anteriores usaram 3.7.3. SBC e gerador compartilham as vCPUs da VPS (Hostinger: SBC `0,1`, gerador `2,3`; Lightsail: SBC `0`, gerador `1`).
+
+| Máquina | Alvo | Classe | CAPS obs. | SIP p99 (ms) | CPU SBC (% alocado) | RTPengine (% núcleo) | Steal (%) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Hostinger | 100 | PASS | 10,0 | 9,198 | 9,1 | 16,2 | 3,0 |
+| Hostinger | 250 | PASS | 10,0 | 10,452 | 15,7 | 29,5 | 1,918 |
+| Hostinger | 500 | PASS | 10,0 | 11,074 | 32,5 | 63,0 | 1,907 |
+| Hostinger | 750 | PASS | 10,0 | 24,502 | 47,0 | 91,8 | 3,103 |
+| Hostinger | 1000 | DEGRADED (SIPp 3.7.3) | 10,0 | 170,078 | 62,1 | 120,7 | 13,592 |
+| Hostinger | 1250 | PASS | 10,0 | 28,71 | 69,4 | 136,1 | 5,207 |
+| Hostinger | 1500 | DEGRADED (SIPp 3.7.3) | 10,0 | 58,409 | 77,7 | 152,8 | 2,446 |
+| Hostinger | 2000 | PASS (3.7.9) | 10,0 | 40,269 | 93,0 | 183,6 | 1,649 |
+| Hostinger | 2500 | PASS (3.7.9) | 10,0 | 124,446 | 99,1 | 194,8 | 1,539 |
+| Hostinger | 3000 | FAIL (3.7.9) | 10,0 | 210,018 | 98,7 | 195,5 | 0,316 |
+| Lightsail | 50 | PASS | 10,0 | 21,742 | 12,1 | 10,4 | 1,276 |
+| Lightsail | 75 | PASS | 10,0 | 11,338 | 14,9 | 13,4 | 0,566 |
+| Lightsail | 100 | PASS | 10,0 | 23,868 | 20,1 | 18,4 | 1,676 |
+| Lightsail | 150 | PASS | 10,0 | 19,968 | 26,8 | 25,2 | 0,952 |
+| Lightsail | 200 | PASS | 10,0 | 118,186 | 35,2 | 33,5 | 1,955 |
+| Lightsail | 250 | PASS | 10,0 | 15,286 | 41,1 | 39,5 | 0,821 |
+| Lightsail | 275 | PASS | 10,0 | 104,415 | 44,1 | 42,5 | 0,666 |
+| Lightsail | 300 | PASS (r2; r1 DEGRADED) | 10,0 | 16,433 | 48,3 | 46,6 | 0,674 |
+| Lightsail | 400 | PASS | 10,0 | 72,362 | 62,9 | 61,1 | 1,733 |
+| Lightsail | 500 | PASS | 10,0 | 24,499 | 75,2 | 73,4 | 0,317 |
+| Lightsail | 625 | PASS (3.7.9) | 10,0 | 44,589 | 90,6 | 88,4 | 0,35 |
+| Lightsail | 750 | DEGRADED (3.7.9) | 10,0 | 199,139 | 98,2 | 95,4 | 0,257 |
+
+Fronteiras exploratórias: Hostinger Bridge PASS até 2500 (99,1% das 4 vCPUs) e FAIL em 3000 (98,7% e sucesso SIP 263/3612); Lightsail Bridge PASS até 625 (90,6% das 2 vCPUs) e DEGRADED em 750 (98,2%). Os picos de latência em patamares intermediários são intermitentes e coincidem com steal/ruído do host.
+
 ## 4. Resultados oficiais
 
 Rodadas `qualification=false`, janela de 300 s, CAPS 10.

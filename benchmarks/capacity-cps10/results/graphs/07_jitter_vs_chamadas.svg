@@ -75,6 +75,7 @@
 <circle cx="794.9" cy="356.2" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="795.0" cy="368.8" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="795.0" cy="361.5" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="897.4" cy="350.7" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="905.0" cy="331.2" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="155.0" cy="402.5" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="155.0" cy="410.9" r="4.2" fill="#ff7f0e" opacity="0.92"/>
@@ -134,6 +135,7 @@
 <circle cx="794.9" cy="354.5" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="795.0" cy="385.8" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="795.0" cy="360.5" r="4.2" fill="#ff7f0e" opacity="0.92"/>
+<circle cx="897.4" cy="353.5" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="905.0" cy="335.8" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <text x="530.0" y="542.0" class="axis" text-anchor="middle">Chamadas simultaneas (media ativa)</text>
 </svg>
