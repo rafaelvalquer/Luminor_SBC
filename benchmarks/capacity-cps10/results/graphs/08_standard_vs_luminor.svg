@@ -8,17 +8,17 @@
 <line x1="95.0" y1="105.0" x2="95.0" y2="465.0" stroke="#48525c" stroke-width="1.2"/>
 <line x1="95.0" y1="465.0" x2="965.0" y2="465.0" class="grid"/>
 <text x="83.0" y="469.0" class="tick" text-anchor="end">0.000</text>
-<line x1="95.0" y1="371.9" x2="965.0" y2="371.9" class="grid"/>
-<text x="83.0" y="375.9" class="tick" text-anchor="end">0.500</text>
-<line x1="95.0" y1="278.9" x2="965.0" y2="278.9" class="grid"/>
-<text x="83.0" y="282.9" class="tick" text-anchor="end">1.00</text>
-<line x1="95.0" y1="185.8" x2="965.0" y2="185.8" class="grid"/>
-<text x="83.0" y="189.8" class="tick" text-anchor="end">1.50</text>
+<line x1="95.0" y1="354.1" x2="965.0" y2="354.1" class="grid"/>
+<text x="83.0" y="358.1" class="tick" text-anchor="end">20.0</text>
+<line x1="95.0" y1="243.3" x2="965.0" y2="243.3" class="grid"/>
+<text x="83.0" y="247.3" class="tick" text-anchor="end">40.0</text>
+<line x1="95.0" y1="132.4" x2="965.0" y2="132.4" class="grid"/>
+<text x="83.0" y="136.4" class="tick" text-anchor="end">60.0</text>
 <text x="24" y="285.0" class="axis" text-anchor="middle" transform="rotate(-90 24 285.0)">CPU de midia (% de um nucleo)</text>
-<text x="95.0" y="93.0" class="note">Atraso RTP p99: padrao 20.1 ms | Luminor 20.1 ms (mesma carga de qualificacao)</text>
-<rect x="156.5" y="156.2" width="312.0" height="308.8" fill="#1f77b4" opacity="0.9"/>
+<text x="95.0" y="93.0" class="note">Atraso RTP p99: padrao 64.1 ms | Luminor 20.1 ms (mesma carga de qualificacao)</text>
+<rect x="156.5" y="143.6" width="312.0" height="321.4" fill="#1f77b4" opacity="0.9"/>
 <text x="312.5" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 312.5 481.0)">Transcoding padrao</text>
-<rect x="591.5" y="143.6" width="312.0" height="321.4" fill="#1f77b4" opacity="0.9"/>
+<rect x="591.5" y="455.4" width="312.0" height="9.6" fill="#1f77b4" opacity="0.9"/>
 <text x="747.5" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 747.5 481.0)">Luminor Engine</text>
 <text x="530.0" y="542.0" class="axis" text-anchor="middle">Cenario</text>
 </svg>
