@@ -21,6 +21,7 @@
 - Escada VPS (Bridge, 60 s): Hostinger c100/c250/c500 PASS; Lightsail c50/c75/c100/c150 PASS, CAPS 10 e RTP sem perda.
 - Sustentado de 30 min (Bridge c500): r1 com janela completa mas SIPp com SIGSEGV no encerramento; r2 PASS (0 falhas, CAPS 10,0006, RTP sem perda, 38,5% das 4 CPUs).
 - VPS em janelas de 5 min: Hostinger Bridge c2000 PASS (91,5% das 4 CPUs) e c2500 FAIL (99,7%, SIP 7/5532); Lightsail Bridge c500 PASS (73,2% das 2 CPUs) e c625 DEGRADED (90,9%).
+- Nível C Hostinger Bridge c2000: **3/3 repetições de 30 min PASS** (CAPS 10, RTP bidirecional sem perda, 86,1% médio das 4 vCPUs, 308 MB de RSS médio).
 
 ## 2. Em andamento / próximos passos
 

@@ -1,0 +1,54 @@
+2026-12-22	05:00:05.864706	1797915605.864706: Dead call B2B.402.4338286.1797915402.1337769184 (successful), received 'BYE sip:7000@192.168.56.152:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bKa6.de648626.0
+To: <sip:7002@192.168.56.152:5060>;tag=uas-1363
+From: <sip:6000@192.168.56.102>;tag=47c3edd0626a51da6f7c4835dd91070d
+CSeq: 3 BYE
+Call-ID: B2B.402.4338286.1797915402.1337769184
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 1363-361193@192.168.56.102
+Contact: <sip:192.168.56.20>
+
+'
+There were more errors, see '/tmp/luminor-cps10-out/hostinger/bridge/c2000/w1800-r3/uas_2_errors.log' file
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Port   Total-time  Total-calls  Transport
+  5060    2203.91 s         6677  UDP
+
+  Call limit 6677 hit, 18446744073709552  18446744073709551514 ms scheduler res
+  0 calls                                 Peak was 677 calls, after 811 s
+  1 Running, 113 Paused, 16466 Woken up
+  6 dead call msg (discarded)           
+  0 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :  ----------> INVITE             6677      5         0         0                  
+1 :  <---------- 200                6677      19        0                            
+2 :  ----------> ACK                6677      0         0         0                  
+3 :              [ NOP ]              
+4 :  ----------> ACK                7         0         0         0                  
+5 :  ----------> BYE                6677      0         0         0                  
+6 :  <---------- 200                6677      0                                      
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	04:49:53.774562	1797914993.774562         
+  Last Reset Time        | 2026-12-22	05:26:37.790309	1797917197.790309         
+  Current Time           | 2026-12-22	05:26:37.790491	1797917197.790491         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:000000           | 00:00:00:000000          
+  Call Rate              |    0.000 cps              |    3.029 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |     6677                 
+  Outgoing calls created |        0                  |        0                 
+  Total Calls created    |                           |     6677                 
+  Current Calls          |        0                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |     6677                 
+  Failed call            |        0                  |        0                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------

@@ -180,6 +180,16 @@ Evidências em `results/ryzen/bridge/c500/w300-*/` e `results/ryzen/bridge/c1000
 
 As duas rodadas cumpriram a janela de 30 min com 0 falhas SIP, CAPS ~10 e RTP sem perda. A r1 terminou com SIGSEGV do SIPp no teardown; a r2 (PASS) confirma o comportamento sustentado. No sustentado PASS, o SBC usou 38,5% das 4 CPUs (RTPengine 152,1% de um núcleo), RSS de pico 238 MB e atraso RTP p99 de 0,077 ms.
 
+### 4.4 Sustentado nas VPS (30 min, Hostinger Bridge c2000)
+
+| Rodada | Chamadas | Falhas | CAPS obs. | Conc. média | SIP p99 (ms) | RTPengine (% núcleo) | CPU SBC (%) | RTP perda fwd/rev | RSS (MB) | Classe |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `hostinger/bridge/c2000/w1800-r1` | 20032 | 0 | 10,0 | 2000,03 | 137,038 | 171,895 | 87,347 | 0/0 | 316,69 | PASS |
+| `hostinger/bridge/c2000/w1800-r2` | 20032 | 0 | 10,0 | 2000,0 | 38,217 | 173,959 | 88,143 | 0/0 | 301,76 | PASS |
+| `hostinger/bridge/c2000/w1800-r3` | 20032 | 0 | 10,0 | 1999,997 | 30,473 | 163,405 | 82,776 | 0/0 | 306,86 | PASS |
+
+Agregado das 3 repetições: SIP p99 média 68,576 / mediana 38,217 / mín 30,473 / máx 137,038 ms; RTPengine média 169,753% de um núcleo; CPU do SBC média 86,089% das 4 vCPUs; RSS médio 308,44 MB. As 3 repetições independentes de 30 min passaram com CAPS 10, concorrência de 2000 chamadas, RTP bidirecional sem perda e drenagem limpa.
+
 ## 5. Consolidação
 
 - `results/summary.csv` e `results/summary.json`: todas as rodadas com métricas e classificação.
@@ -257,7 +267,7 @@ Gerados por `python scripts/generate_graphs.py` somente a partir de `results/sum
 
 | Máquina | Modo | CAPS | Máximo exploratório | Máximo 5 min | Máximo homologado 30 min | Saturação | CPU | RAM |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Hostinger | Bridge | 10 | 2500 PASS | 2000 PASS | 2000 PASS (r1, r2; falta r3) | 2500 FAIL em 5 min (SBC 99,7%, SIP 7/5532); 3000 FAIL em 60 s | 99,1% das 4 vCPUs (2500 em 60 s); 91,5% (2000 em 5 min); 87,7% médio (2000 em 30 min); 99,7% (2500 em 5 min) | 336 MB; 300 MB (2000 em 5 min); 317/302 MB (2000 em 30 min) |
+| Hostinger | Bridge | 10 | 2500 PASS | 2000 PASS | 2000 PASS (3/3) | 2500 FAIL em 5 min (SBC 99,7%, SIP 7/5532); 3000 FAIL em 60 s | 99,1% das 4 vCPUs (2500 em 60 s); 91,5% (2000 em 5 min); 86,1% médio (2000 em 30 min); 99,7% (2500 em 5 min) | 336 MB; 300 MB (2000 em 5 min); 308 MB médio (2000 em 30 min) |
 | Hostinger | Pass-through G.711 | 10 | 100 PASS | não executado | não executado | não testada | 9,1% das 4 vCPUs | 163 MB |
 | Hostinger | Pass-through G.729 | 10 | 100 PASS | não executado | não executado | não testada | 8,6% das 4 vCPUs | 150 MB |
 | Hostinger | Standard | 10 | 100 (r1 DEGRADED, r2 PASS) | não executado | não executado | não testada | 24,6% médio das 4 vCPUs | 186–223 MB |
