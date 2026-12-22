@@ -49,11 +49,20 @@ OpenSIPS: perfil separado em `pertop-opensips.txt` (sinalização; <3% do CPU do
 ## 4. Limitações
 
 - `perf record` falhou no kernel WSL2 (eventos BPF incompatíveis); foi usado `perf top --stdio`.
-- Símbolos de userspace não resolvidos (binário do runtime sem tabela de símbolos exposta);
-  sem nomes de funções do engine.
+- Símbolos de userspace não resolvidos no relatório: o binário do RTPengine **não** está
+  stripped (tem `.symtab` e seções `.debug_*`); as entradas `[unknown]` decorrem do
+  mapeamento de DSOs (libc do container do SBC ausente no container de profiling), não da
+  ausência de símbolos. Próximo passo: executar o perf dentro da própria imagem do SBC.
 - `LLC-load-misses` não suportado em virtude da virtualização; demais contadores com
   multiplexação (~75% de tempo habilitado).
 - 1 execução, host compartilhado; valores indicativos, não capacidade.
+
+## 4.1 Rodada de profiling (Bridge c1000, janela 120 s)
+
+Classificação do harness: **PASS** (`run_id ryzen-bridge-c1000-w120-r1-82116bc8`):
+1.000 chamadas ativas, 0 perda RTP estimada nos dois sentidos, jitter médio 16 ms,
+  atraso de encaminhamento p99 0,495 ms, RTPengine a 302,9% de um núcleo.
+  O profiling do perf foi executado dentro dessa janela.
 
 ## 5. Próximos passos
 
