@@ -23,8 +23,8 @@
 | Bridge | 1600 | 2000 (3 × 30 min) | hipótese superada |
 | G.711 | 1000 | 1000 (3 × 30 min) | hipótese confirmada |
 | G.729 | 1000 | 1000 (3 × 30 min) | hipótese confirmada |
-| Standard | 350 | 100 (3 × 30 min) | 350 ainda NÃO HOMOLOGADO em 30 min |
-| Luminor | 350 | 100 (3 × 30 min) | 350 ainda NÃO HOMOLOGADO em 30 min |
+| Standard | 350 | 100 (3 × 30 min) | 350 NÃO HOMOLOGADO: r1 DEGRADED (setup 925 ms, RSS 1,47 GB) |
+| Luminor | 350 | 100 (3 × 30 min) | 350 NÃO HOMOLOGADO: r1 FAIL (stall do OpenSIPS, 195,9% de um núcleo) |
 
 ## 3. Por que os números comerciais são conservadores
 
