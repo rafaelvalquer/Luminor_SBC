@@ -87,6 +87,7 @@ Rodadas `qualification=false`, janela de 300 s, CAPS 10.
 | `bridge/c1000/w300-r2` | Ryzen | Bridge | 1000 | 4032 | 0 | 10,003 | 1000,286 | 15,08 | 244,769 | 1,89 | 82,254 | 0/0 | FAIL (gerador: SIGSEGV do SIPp no teardown; métricas SIP/RTP válidas) |
 | `bridge/c1000/w300-r2b` | Ryzen | Bridge | 1000 | 4032 | 2134 | 10,003 | 789,163 | 15,664 | 193,983 | 84,95 | 67,097 | 0/0 | FAIL (stall do OpenSIPS; host load 17) |
 | `bridge/c1000/w300-r3` | Ryzen | Bridge | 1000 | 4032 | 0 | 10,003 | 1000,226 | 15,19 | 242,779 | 1,86 | 81,943 | 0/0 | PASS |
+| `bridge/c2000/w300-r1` | Ryzen | Bridge | 2000 | 5032 | 0 | 10,0 | 2000,098 | 58,664 | 322,255 | 2,05 | 82,104 | 0/0 | PASS |
 
 ### 4.2 Agregação por patamar (somente rodadas PASS limpas)
 
@@ -121,3 +122,49 @@ Gerados por `python scripts/generate_graphs.py` somente a partir de `results/sum
 10. `10_escalabilidade_por_nucleos.svg` — escalabilidade conforme o número de núcleos disponíveis.
 
 `results/graphs/index.html` permite visualizar todos os SVGs. Os gráficos são regenerados a cada rodada nova.
+
+## 7. Relatório final
+
+> Em 2026-12-21/22, com 3 máquinas e 10 cenários obrigatórios. Nenhum cenário completou todos os critérios de homologação (repetições, sustentado ≥ 30 min e máximo estável). O que segue separa o que está homologado do que é a melhor evidência real.
+
+### 7.1 Tabela consolidada (somente resultados homologados)
+
+| Máquina | Modo | CAPS | Máximo estável | Máximo de saturação | CPU | RAM |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Ryzen 9 5950X | Bridge | 10 (comprovado) | NÃO HOMOLOGADO | NÃO HOMOLOGADO | — | — |
+| Ryzen 9 5950X | Pass-through | 10 (comprovado) | NÃO HOMOLOGADO | NÃO HOMOLOGADO | — | — |
+| Ryzen 9 5950X | Transcoding padrão | 10 (qualificação) | NÃO HOMOLOGADO | NÃO HOMOLOGADO | — | — |
+| Ryzen 9 5950X | Luminor Engine | 10 (qualificação) | NÃO HOMOLOGADO | NÃO HOMOLOGADO | — | — |
+| Hostinger | Bridge | 10 (comprovado) | NÃO HOMOLOGADO | NÃO HOMOLOGADO | — | — |
+| Hostinger | Pass-through | 10 (comprovado) | NÃO HOMOLOGADO | NÃO HOMOLOGADO | — | — |
+| Hostinger | Transcoding padrão | PENDENTE | NÃO HOMOLOGADO | NÃO HOMOLOGADO | — | — |
+| Hostinger | Luminor Engine | PENDENTE | NÃO HOMOLOGADO | NÃO HOMOLOGADO | — | — |
+| Lightsail | Bridge | 10 (comprovado) | NÃO HOMOLOGADO | NÃO HOMOLOGADO | — | — |
+| Lightsail | Pass-through | 10 (comprovado) | NÃO HOMOLOGADO | NÃO HOMOLOGADO | — | — |
+| Lightsail | Transcoding padrão | PENDENTE | NÃO HOMOLOGADO | NÃO HOMOLOGADO | — | — |
+| Lightsail | Luminor Engine | PENDENTE | NÃO HOMOLOGADO | NÃO HOMOLOGADO | — | — |
+
+### 7.2 Melhor evidência real (não homologada)
+
+| Máquina | Modo | Maior concorrência PASS | Janela / reps | Maior concorrência que falhou | CPU no maior PASS | RAM no maior PASS |
+| --- | --- | ---: | --- | ---: | --- | --- |
+| Ryzen 9 5950X | Bridge | 2500 (exploração); 2000 (oficial) | 60 s / 1; 300 s / 1 | 3000 (SBC 99,4% das 4 CPUs) | 351,6% de núcleo (~88,6% das 4 CPUs) | 385 MB |
+| Ryzen 9 5950X | Pass-through G.711 | 500 | 60 s / 1 | não testado | 142,6% de núcleo | 223 MB |
+| Ryzen 9 5950X | Pass-through G.729 | 500 | 60 s / 1 | não testado | 143,0% de núcleo | 225 MB |
+| Ryzen 9 5950X | Transcoding padrão | 5 | 12 s / 1 | não testado | 1,93% da alocação (c5) | 172 MB |
+| Ryzen 9 5950X | Luminor Engine | 5 | 12 s / 1 | não testado | 2,09% da alocação (c5) | 171 MB |
+| Hostinger | Bridge | 100 | 60 s / 1 | não testado | 16,2% de núcleo | 148 MB |
+| Hostinger | Pass-through G.711 | 100 | 60 s / 1 | não testado | 16,2% de núcleo | 163 MB |
+| Lightsail | Bridge | 50 | 60 s / 1 | não testado | 10,4% de núcleo | 137 MB |
+| Lightsail | Pass-through G.711 | 50 | 60 s / 1 | não testado | 10,1% de núcleo | 125 MB |
+
+### 7.3 Respostas aos 8 itens finais
+
+1. **Quantas chamadas simultâneas cada máquina suporta em cada modo?** Não há número homologado. Com dados reais: Ryzen Bridge sustenta ≥ 2500 em 60 s (PASS) e falha em 3000; em janela oficial de 300 s, 2000 PASS (1 rep), 1000 PASS em 2 de 3 rodadas limpas, 500 PASS em 3 de 3. G.711 e G.729 sustentaram 500 (60 s). Hostinger sustentou 100 (Bridge e G.711) e Lightsail 50, ambas em 60 s. Transcoding padrão/Luminor só têm qualificação a 5 chamadas (inputs RC.2 não estão disponíveis para rodadas maiores).
+2. **Qual máquina apresentou a maior capacidade?** Ryzen 9 5950X, com folga (2500 chamadas PASS contra 100 na Hostinger e 50 na Lightsail).
+3. **Qual modo consome mais CPU?** Transcoding (Standard/Luminor). A 5 chamadas, o RTPengine consumiu ~1,7% da alocação de 4 CPUs (~0,33%/chamada por perna), contra ~0,29% de núcleo por chamada em Bridge/G.711/G.729 a 500 chamadas. Bridge, G.711 e G.729 ficaram praticamente empatados (142–146% de núcleo a 500). A comparação em regime alto de transcoding não foi executada.
+4. **Qual é o maior gargalo do SBC?** O RTPengine (mídia). Em c3000, o SBC chegou a 99,4% das 4 CPUs, sendo 384,1% de um núcleo no RTPengine e apenas 13,5% no OpenSIPS. Em seguida vêm os descritores de arquivo (8006 FDs por processo do SBC em c2000) e, em uma rodada isolada, um stall do plano SIP do OpenSIPS sob carga do host.
+5. **Quanto a Luminor Engine melhora a capacidade de transcoding?** Não foi possível medir: faltam os inputs privados RC.2. Na qualificação a 5 chamadas não houve ganho (CPU 1,727% da alocação no Luminor contra 1,659% no Standard; atraso RTP p99 20,08 ms contra 20,05 ms).
+6. **Qual é a capacidade recomendada para produção?** Nenhuma capacidade está homologada. Recomendação preliminar conservadora: dimensionar Bridge no Ryzen com no máximo 1250–1750 chamadas (50–70% da maior concorrência PASS explorada, 2500) até que o sustentado de 30 min seja executado. Para Hostinger/Lightsail, tratar 100/50 como meros pisos funcionais, não como capacidade.
+7. **Qual margem de segurança devemos utilizar?** 30–50%; usar 50% enquanto não houver teste sustentado, porque a falha entre 2500 e 3000 chamadas foi abrupta (de 88,6% para 99,4% das 4 CPUs) e não há repetições em todos os patamares.
+8. **Quais limitações ainda existem?** (a) inputs RC.2 privados ausentes, bloqueando capacidade de transcoding; (b) sustentado ≥ 30 min e máximo estável não executados; (c) repetições incompletas (c1000 com 2 de 3 limpas); (d) Lightsail com 2 vCPUs/939 MiB e créditos AWS sem telemetria; (e) Ryzen compartilhado com outros containers (stall observado com load 17); (f) Hostinger divide 4 vCPUs entre SBC e gerador; (g) amostra RTP curta, sem RTCP; (h) janelas de 60 s nas explorações; (i) SIPp instável no teardown (SIGSEGV observado).

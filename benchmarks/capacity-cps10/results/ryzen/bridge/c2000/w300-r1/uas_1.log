@@ -1,0 +1,41 @@
+2026-12-22	00:48:16.680714	1797900496.680714: Failed to delete FD from epoll, errno = 1 (Operation not permitted)
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Port   Total-time  Total-calls  Transport
+  5060     703.81 s         1677  UDP
+
+  Call limit 1677 hit, 18446744073709552  18446744073709551516 ms scheduler res
+  0 calls                                 Peak was 668 calls, after 415 s
+  0 Running, 113 Paused, 4711 Woken up
+  0 dead call msg (discarded)           
+  0 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :  ----------> INVITE             1677      0         0         0                  
+1 :  <---------- 200                1677      0         0                            
+2 :  ----------> ACK                1677      0         0         0                  
+3 :              [ NOP ]              
+4 :  ----------> ACK                0         0         0         0                  
+5 :  ----------> BYE                1677      0         0         0                  
+6 :  <---------- 200                1677      0                                      
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	00:36:32.795149	1797899792.795149         
+  Last Reset Time        | 2026-12-22	00:48:16.680822	1797900496.680822         
+  Current Time           | 2026-12-22	00:48:16.680925	1797900496.680925         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:000000           | 00:00:00:000000          
+  Call Rate              |    0.000 cps              |    2.382 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |     1677                 
+  Outgoing calls created |        0                  |        0                 
+  Total Calls created    |                           |     1677                 
+  Current Calls          |        0                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |     1677                 
+  Failed call            |        0                  |        0                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------
