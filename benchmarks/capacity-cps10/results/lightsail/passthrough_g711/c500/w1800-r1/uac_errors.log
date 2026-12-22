@@ -1,0 +1,4 @@
+The following events occurred:
+2026-12-22	10:29:11.792481	1797935351.792481: Call-Id: 37-721532@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMU:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:29:12.173871	1797935352.173871: Could not bind port for RTP streaming after 1200 tries
+2026-12-22	10:29:12.174998	1797935352.174998: cannot assign a free audio port to this call - using 0 for [rtpstream_audio_port]
