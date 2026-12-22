@@ -33,11 +33,36 @@ Kernel: WSL2 `6.6.87.2-microsoft-standard-WSL2`. Host compartilhado.
 
 OpenSIPS: perfil separado em `pertop-opensips.txt` (sinalização; <3% do CPU do SBC em Bridge).
 
+### 2.1 Userspaces do RTPengine (perf dentro da imagem do SBC, Bridge c1000)
+
+| Amostra (self) | Símbolo |
+| ---: | --- |
+| 2,59% | `stream_packet` |
+| 1,52% | `__timerthread_queue_free` |
+| 1,27% | `__send_timer_send_common` |
+| 1,13% | `codec_handler_get_rtp` |
+| 1,11% | `poller_loop` |
+| 1,09% | `__stream_ssrc_inout` |
+| 0,89% | `pthread_rwlock_rdlock` (libc) |
+| 0,66% | `media_packet_rtp_out` |
+| 0,57% | `__free_ssrc_entry_call` |
+| 0,55% | `stream_fd_readable` |
+| 0,47% | `g_free` (glib) |
+| 0,44% | `pthread_mutex_lock` (libc) |
+| 0,40% | `__call_free` |
+| 0,31% | `bufferpool_unref` |
+
+Nenhuma função de userspace isolada excede ~2,6%: o custo userspace é difuso (pacote,
+timers, SSRC, codec dispatch, alocação). O subsistema de timers soma ~3,2%.
+
+Arquivo completo: `inside/perf-rtpengine-inside.txt` (rodada `bridge_c1000_w120_inside`,
+PASS, RTPengine 258,6% de um núcleo, 0 perda RTP).
+
 ## 3. Interpretação
 
 - Em Bridge, o custo do processo de mídia é dominado pelo **kernel**: entrada de syscall
   (~81%), com `epoll_wait` (~44%) e `sendmsg`/UDP (~24%) como maiores componentes. O
-  userspace do engine responde por ~17-20%.
+  userspace do engine responde por ~17-20%, sem hotspot único (maior função ~2,6%).
 - IPC de 0,31 com 12,6% de branch-misses e 21% de cache-misses indica execução limitada
   por memória e por branches difíceis de prever (dispatch de pacotes, lookups).
 - Consequência para a engine: priorizar redução de syscalls por pacote (batching,
