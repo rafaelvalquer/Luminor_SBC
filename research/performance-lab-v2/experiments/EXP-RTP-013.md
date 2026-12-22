@@ -17,14 +17,19 @@ Versão do kernel: documentar no ambiente de execução
 Versão do SBC: baseline 55daf2c
 Metodologia: comparar builds com diferentes flags em microbenchmarks e benchmarks; validar
 portabilidade (fallback genérico) e regressões.
-Resultados: PENDENTE
-Ganho de CPU: PENDENTE
-Ganho de capacidade: PENDENTE
-Impacto na latência: PENDENTE
-Impacto na qualidade: PENDENTE
-Regressões: PENDENTE
-Classificação: PENDING
-Próxima ação: medir ganho de PGO/LTO em microbenchmarks; manter fallback genérico.
+Resultados: microbenchmark executado em 2026-12-22 (Ryzen 9 5950X, container Linux, SPSC
+1P/1C, 5 repetições de 2 s, medianas de Mops/s): base `-O2` 159,48; LTO (`-flto`)
+142,27; PGO (`-fprofile-generate` treinado no próprio workload + `-fprofile-use`)
+144,77. Nenhum ganho reproduzível; LTO/PGO ficaram ~9-11% abaixo da base (dentro da
+variância entre execuções, mas sem benefício). Dados em `results/pgo-lto/queue_pgo_lto_raw.csv`.
+Ganho de CPU: nenhum (0%); possível regressão não significativa.
+Ganho de capacidade: PENDENTE (benchmark integrado).
+Impacto na latência: não medido neste experimento.
+Impacto na qualidade: PENDENTE.
+Regressões: Nenhuma funcional; desempenho sem ganho.
+Classificação: NEUTRAL
+Próxima ação: não adotar LTO/PGO sem evidência; repetir com workload representativo do
+SBC real (não spin-loop) antes de descartar definitivamente.
 
 ## Local do experimento
 
