@@ -142,6 +142,19 @@ SIPp 3.7.9 a partir das rodadas indicadas; as anteriores usaram 3.7.3. SBC e ger
 
 Fronteiras exploratórias: Hostinger Bridge PASS até 2500 (99,1% das 4 vCPUs) e FAIL em 3000 (98,7% e sucesso SIP 263/3612); Lightsail Bridge PASS até 625 (90,6% das 2 vCPUs) e DEGRADED em 750 (98,2%). Os picos de latência em patamares intermediários são intermitentes e coincidem com steal/ruído do host.
 
+### 3.3 Escada de transcoding nas VPS (G.711↔G.729, CAPS 10, janela 60 s; não homologa)
+
+Resumo por nível (todas as repetições válidas; `p99` = INVITE→200):
+
+| Máquina | Engine | 100 chamadas | nível seguinte | nível superior |
+| --- | --- | --- | --- | --- |
+| Hostinger | Standard | 3 PASS + 1 DEGRADED (p99 2,9–464 ms; 19–28% das 4 vCPUs) | 250 PASS (p99 14,5 ms; 44,8%) | 500: 1 PASS + 1 DEGRADED (p99 134–332 ms; 85–87%) |
+| Hostinger | Luminor | 5 PASS (p99 2,9–3,7 ms; 18–20%) | 250 PASS (p99 16,6 ms; 43,5%) | 500 PASS (p99 67,8 ms; 82,9%) |
+| Lightsail | Standard | 1 PASS + 4 DEGRADED (p99 21,6–1419 ms; 57–60% das 2 vCPUs) | 150: 2 DEGRADED (p99 160/2243 ms; 83–85%) | 200 FAIL (p99 15,5 s; 98,6%); 250 FAIL |
+| Lightsail | Luminor | 1 PASS + 2 DEGRADED + 1 FAIL (p99 16–667 ms; 55%) | 150: 2 DEGRADED (p99 492/1665 ms; 80%) | 200 FAIL (99,97% das 2 vCPUs); 250 FAIL |
+
+Leitura: a Hostinger sustenta 500 chamadas de transcoding com CPU abundante, embora a latência de setup fique na fronteira dos 200 ms; a Lightsail degrada já em 150 e falha em 200. Não há ganho de capacidade consistente entre as engines: as diferenças por amostra (ex.: c500 Luminor PASS × Standard DEGRADED) não se repetem de forma sistemática e a economia de CPU medida é modesta (~6–21%). A RAM cresce com a concorrência (186 MB a 100 chamadas → 300–315 MB a 500 na Hostinger; 178–295 MB a 100 na Lightsail, com picos de stall).
+
 ## 4. Resultados oficiais
 
 Rodadas `qualification=false`, janela de 300 s, CAPS 10.
