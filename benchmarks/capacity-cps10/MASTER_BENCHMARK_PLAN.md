@@ -87,7 +87,7 @@ SIPp UAC 192.168.56.10:5060  <-->  OpenSIPS 192.168.56.20:5060  <-->  SIPp UAS 1
 | F1 | Executor, cenários, análise SIP/RTP/NG e qualificação funcional local | Qualificação local concluída nos 5 modos (ver `BENCHMARK_RESULTS.md`) |
 | F2 | Qualificação do gerador (incluindo teste direto UAC→UAS) e limites do gerador | Parcial: c100/c500/c1000 PASS; c1500 FAIL por FD_SETSIZE; c2000 PASS com 3 shards |
 | F3 | Descoberta progressiva Ryzen | Em andamento: Bridge c500–c2500 PASS e c3000 FAIL; G.711/G.729 c500 PASS; Standard/Luminor pendentes de inputs RC.2 |
-| F4 | Patamares oficiais, repetições e sustentado Ryzen | Em andamento: Bridge c500 e c1000 com janela 300 s PASS (r1 de 3) |
+| F4 | Patamares oficiais, repetições e sustentado Ryzen | Em andamento: Bridge c500 3/3 PASS, c1000 2/3 limpas, c2000-w300 em execução; sustentado pendente |
 | F5 | Hostinger: runtime/SIPp isolado, qualificação e campanha | Parcial: ambiente validado e smoke c20 PASS; campanha pendente |
 | F6 | Lightsail: backup, autorização, reinstalação limpa e campanha | Reinstalação e smoke c20 PASS; campanha pendente |
 | F7 | Consolidação, 10 gráficos, documentos finais e respostas | Pendente |

@@ -74,14 +74,30 @@ As primeiras tentativas (`w60-capture-failed`) não têm PCAP por conflito de `l
 
 ## 4. Resultados oficiais
 
-Rodadas `qualification=false`, janela de 300 s, CAPS 10. Ainda sem as 3 repetições exigidas nem o sustentado de 30 min; não homologam sozinhas.
+Rodadas `qualification=false`, janela de 300 s, CAPS 10.
 
-| Rodada | Máquina | Modo | Alvo | Janela (s) | Chamadas criadas | Falhas | CAPS obs. | Conc. média | SIP p99 (ms) | RTPengine (% núcleo) | SIPp máx./processo (%) | RTP perda fwd/rev | Classe |
+### 4.1 Rodadas oficiais
+
+| Rodada | Máquina | Modo | Alvo | Chamadas criadas | Falhas | CAPS obs. | Conc. média | SIP p99 (ms) | RTPengine (% núcleo) | OpenSIPS (% núcleo) | SIPp máx./processo (%) | RTP perda fwd/rev | Classe |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `bridge/c500/w300-r1` | Ryzen | Bridge | 500 | 300 | 3532 | 0 | 10,003 | 500,416 | 3,459 | 142,344 | 85,46 | 0/0 | PASS |
-| `bridge/c1000/w300-r1` | Ryzen | Bridge | 1000 | 300 | 4032 | 0 | 10,003 | 1000,216 | 14,736 | 244,682 | 82,311 | 0/0 | PASS |
+| `bridge/c500/w300-r1` | Ryzen | Bridge | 500 | 3532 | 0 | 10,003 | 500,416 | 3,459 | 142,344 | 1,717 | 85,46 | 0/0 | PASS |
+| `bridge/c500/w300-r2` | Ryzen | Bridge | 500 | 3532 | 0 | 10,003 | 500,378 | 3,364 | 141,398 | 1,679 | 84,666 | 0/0 | PASS |
+| `bridge/c500/w300-r3` | Ryzen | Bridge | 500 | 3532 | 0 | 10,003 | 500,329 | 3,899 | 136,171 | 1,702 | 84,171 | 0/0 | PASS |
+| `bridge/c1000/w300-r1` | Ryzen | Bridge | 1000 | 4032 | 0 | 10,003 | 1000,216 | 14,736 | 244,682 | 1,886 | 82,311 | 0/0 | PASS |
+| `bridge/c1000/w300-r2` | Ryzen | Bridge | 1000 | 4032 | 0 | 10,003 | 1000,286 | 15,08 | 244,769 | 1,89 | 82,254 | 0/0 | FAIL (gerador: SIGSEGV do SIPp no teardown; métricas SIP/RTP válidas) |
+| `bridge/c1000/w300-r2b` | Ryzen | Bridge | 1000 | 4032 | 2134 | 10,003 | 789,163 | 15,664 | 193,983 | 84,95 | 67,097 | 0/0 | FAIL (stall do OpenSIPS; host load 17) |
+| `bridge/c1000/w300-r3` | Ryzen | Bridge | 1000 | 4032 | 0 | 10,003 | 1000,226 | 15,19 | 242,779 | 1,86 | 81,943 | 0/0 | PASS |
 
-Evidências em `results/ryzen/bridge/c500/w300-r1/` e `results/ryzen/bridge/c1000/w300-r1/`.
+### 4.2 Agregação por patamar (somente rodadas PASS limpas)
+
+| Patamar | Repetições limpas | SIP p99 (ms) média/mediana/mín/máx | RTPengine (% núcleo) média/mediana/mín/máx | CPU SBC (% das 4 CPUs) média | Observações |
+| ---: | ---: | --- | --- | ---: | --- |
+| 500 | 3 | 3,574 / 3,459 / 3,364 / 3,899 | 139,971 / 141,398 / 136,171 / 142,344 | 35,417 | RTP sem perda |
+| 1000 | 2 | 14,963 / 14,963 / 14,736 / 15,190 | 243,731 / 243,731 / 242,779 / 244,682 | 61,401 | r2 com SIGSEGV do gerador no teardown; r2b com stall do OpenSIPS (excluída) |
+
+A rodada `c1000/w300-r2` teve 0 falhas SIP, CAPS 10,003 e RTP sem perda, mas o processo SIPp `uac_0` terminou com SIGSEGV no teardown. A `c1000/w300-r2b` teve 2134 falhas por timeouts SIP e OpenSIPS consumindo 84,95% de um núcleo (ante ~1,9% nas rodadas limpas), com `b2bl-clean` atrasado por mais de 2 minutos e carga do host em 17; a causa é um stall do plano SIP sob contenção externa do host (Ryzen compartilhado), não saturação de CPU do SBC (69,7% das 4 CPUs). Nenhuma das duas é usada na agregação.
+
+Evidências em `results/ryzen/bridge/c500/w300-*/` e `results/ryzen/bridge/c1000/w300-*/`.
 
 ## 5. Consolidação
 

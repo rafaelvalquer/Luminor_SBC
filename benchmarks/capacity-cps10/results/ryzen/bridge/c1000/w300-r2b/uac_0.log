@@ -1,0 +1,44 @@
+Resolving remote host '192.168.56.20'... Done.
+2026-12-22	00:35:00.187527	1797899700.187527: Failed to delete FD from epoll, errno = 1 (Operation not permitted)
+There were more errors, see '/tmp/luminor-runs/run-1-1797899261840870167/uac_0_errors.log' file
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Call rate (length)   Port   Total-time  Total-calls  Remote-host
+  1.0(100000 ms)/0.200s   5060     434.72 s         2016  192.168.56.20:5060(UDP)
+
+  Call limit 2016 hit, 18446744073709552  18446744073709551516 ms scheduler res
+  0 calls (limit 675)                     Peak was 551 calls, after 300 s
+  0 Running, 167 Paused, 13156 Woken up
+  0 dead call msg (discarded)             0 out-of-call msg (discarded)
+  0 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :      INVITE ---------->         2016      2830      566                          
+1 :         100 <----------         1450      0         0         0                  
+2 :         200 <----------         1449      0         1         0                  
+3 :         ACK ---------->         1449      0                                      
+4 :              [ NOP ]              
+5 :       Pause [     1:40]         1449                          0        
+6 :         BYE ---------->         1449      2000      0                            
+7 :         200 <----------         949       0         500       0                  
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	00:27:45.383206	1797899265.383206         
+  Last Reset Time        | 2026-12-22	00:35:00.187568	1797899700.187568         
+  Current Time           | 2026-12-22	00:35:00.187647	1797899700.187647         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:000000           | 00:00:00:000000          
+  Call Rate              |    0.000 cps              |    4.637 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |        0                 
+  Outgoing calls created |        0                  |     2016                 
+  Total Calls created    |                           |     2016                 
+  Current Calls          |        0                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |      949                 
+  Failed call            |        0                  |     1067                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------
