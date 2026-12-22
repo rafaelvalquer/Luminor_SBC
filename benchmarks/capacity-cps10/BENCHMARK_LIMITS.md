@@ -12,7 +12,8 @@
 - Volume Docker e host Windows podem adicionar jitter de agendamento; atraso RTP p99 de encaminhamento em bridge na qualificação foi ~0,112 ms, indicando ambiente adequado para baixa carga.
 
 ### Hostinger
-- 4 vCPUs sem SMT; SBC e gerador compartilham os 4 núcleos (previsão 2+2). Código da campanha em `/tmp/luminor-cps10-src`; smoke c20 executado em namespace isolado (Bridge PASS, steal médio ~0,9%).
+- 4 vCPUs AMD EPYC 9355P sem SMT (`0-3`); SBC e gerador compartilham os 4 núcleos: **SBC `0,1` e gerador `2,3`** (UAC `2`, UAS `3`). Essa é a configuração dos resultados de 2026-12-21/22 e deve ser citada junto de qualquer número comparativo. Uma campanha com 4 vCPUs para o SBC exige gerador externo e ainda não foi validada.
+- Código da campanha em `/tmp/luminor-cps10-src`; SIPp 3.7.9 em `/tmp/luminor-cps10-gen/sipp` (`d903da29…`); smoke c20 executado em namespace isolado (Bridge PASS, steal médio ~0,9%).
 - `ulimit -n` soft 1024 (a ajustar via `prlimit`/shell no namespace, se permitido, sem alterar configuração persistente do host).
 - Runtime disponível em `/tmp/luminor-25375d0-runtime` (hashes a verificar antes do uso); runtimes antigos em `/var/tmp` não devem ser usados sem verificação.
 

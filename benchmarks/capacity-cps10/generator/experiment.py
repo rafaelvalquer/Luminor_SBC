@@ -726,7 +726,7 @@ def main() -> int:
                     and rtp_tcpdump_proc is None and now_epoch >= rtp_sample_requested_at):
                 rtp_pcap = out / "rtp_sample.pcap"
                 rtp_filter = ("udp and not port 5060 and not port 15060 and not net 127.0.0.0/8")
-                rtp_cmd = ["tcpdump", "-i", "lo", "-n", "-s", "256", "-B", "65536", "-U",
+                rtp_cmd = ["tcpdump", "-i", "lo", "-n", "-s", "256", "-B", "131072", "-U",
                            "-c", str(args.rtp_sample_packets), "-w", str(rtp_pcap), rtp_filter]
                 if args.tcpdump_cpu is not None:
                     rtp_cmd = ["taskset", "-c", str(args.tcpdump_cpu)] + rtp_cmd
