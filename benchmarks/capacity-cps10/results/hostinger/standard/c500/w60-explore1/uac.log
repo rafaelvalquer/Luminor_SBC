@@ -1,0 +1,66 @@
+Resolving remote host '192.168.56.20'... Done.
+2026-12-22	10:04:30.139650	1797933870.139650: Dead call 721-362900@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-362900-721-0
+To: <sip:7000@192.168.56.20>;tag=B2B.13.173.1797933841.494799656
+From: <sip:6000@192.168.56.10>;tag=uac-721
+Call-ID: 721-362900@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6184204.1797933841.661391600
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 14718 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:14719
+a=ptime:20
+'
+There were more errors, see '/tmp/luminor-cps10-out/hostinger/standard/c500/w60-explore1/uac_errors.log' file
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Call rate (length)   Port   Total-time  Total-calls  Remote-host
+  1.0(50000 ms)/0.100s   5060     161.21 s         1112  192.168.56.20:5060(UDP)
+
+  Call limit 1112 hit, 18446744073709552  18446744073709551515 ms scheduler res
+  0 calls (limit 675)                     Peak was 511 calls, after 73 s
+  0 Running, 332 Paused, 3743 Woken up
+  13 dead call msg (discarded)            0 out-of-call msg (discarded)
+  0 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :      INVITE ---------->         1112      6         0                            
+1 :         100 <----------         1112      6         0         0                  
+2 :         200 <----------         1111      1         0         1                  
+3 :         ACK ---------->         1111      1                                      
+4 :              [ NOP ]              
+5 :       Pause [    50.0s]         1111                          0        
+6 :         BYE ---------->         1111      10        0                            
+7 :         200 <----------         1111      0         0         0                  
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	10:02:49.022757	1797933769.022757         
+  Last Reset Time        | 2026-12-22	10:05:30.336671	1797933930.336671         
+  Current Time           | 2026-12-22	10:05:30.336996	1797933930.336996         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:000000           | 00:00:00:000000          
+  Call Rate              |    0.000 cps              |    6.893 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |        0                 
+  Outgoing calls created |        0                  |     1112                 
+  Total Calls created    |                           |     1112                 
+  Current Calls          |        0                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |     1111                 
+  Failed call            |        0                  |        1                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------

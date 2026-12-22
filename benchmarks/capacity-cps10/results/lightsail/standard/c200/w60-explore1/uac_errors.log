@@ -1,0 +1,3199 @@
+The following events occurred:
+2026-12-22	10:03:03.438798	1797933783.438798: Dead call 9-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-9-6
+To: <sip:7000@192.168.56.20>;tag=B2B.342.434.1797933759.1612093026
+From: <sip:6000@192.168.56.10>;tag=uac-9
+Call-ID: 9-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2604848.1797933759.136071856
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:04.074918	1797933784.074918: Dead call 10-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-10-6
+To: <sip:7000@192.168.56.20>;tag=B2B.39.28.1797933759.1918353302
+From: <sip:6000@192.168.56.10>;tag=uac-10
+Call-ID: 10-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.625632.1797933759.92977909
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:04.305702	1797933784.305702: Dead call 11-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-11-6
+To: <sip:7000@192.168.56.20>;tag=B2B.75.63.1797933759.1603614880
+From: <sip:6000@192.168.56.10>;tag=uac-11
+Call-ID: 11-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1624577.1797933759.695229232
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:04.307907	1797933784.307907: Dead call 12-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-12-6
+To: <sip:7000@192.168.56.20>;tag=B2B.479.470.1797933759.1407449496
+From: <sip:6000@192.168.56.10>;tag=uac-12
+Call-ID: 12-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4327582.1797933759.417169097
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:05.054994	1797933785.054994: Dead call 10-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-10-6
+To: <sip:7000@192.168.56.20>;tag=B2B.39.28.1797933759.1918353302
+From: <sip:6000@192.168.56.10>;tag=uac-10
+Call-ID: 10-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.625632.1797933759.92977909
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:05.096521	1797933785.096521: Dead call 11-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-11-6
+To: <sip:7000@192.168.56.20>;tag=B2B.75.63.1797933759.1603614880
+From: <sip:6000@192.168.56.10>;tag=uac-11
+Call-ID: 11-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1624577.1797933759.695229232
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:05.250614	1797933785.250614: Dead call 12-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-12-6
+To: <sip:7000@192.168.56.20>;tag=B2B.479.470.1797933759.1407449496
+From: <sip:6000@192.168.56.10>;tag=uac-12
+Call-ID: 12-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4327582.1797933759.417169097
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:05.294119	1797933785.294119: Dead call 13-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-13-6
+To: <sip:7000@192.168.56.20>;tag=B2B.3.505.1797933759.591803173
+From: <sip:6000@192.168.56.10>;tag=uac-13
+Call-ID: 13-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3649507.1797933759.610511611
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:05.548741	1797933785.548741: Aborting call on unexpected message for Call-Id '207-721053@192.168.56.10': while pausing (index 5), received 'SIP/2.0 503 Call Setup Unavailable
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-207-0
+To: <sip:7000@192.168.56.20>;tag=6d3f.b8d2879eb7ef092e966d0a706a72d15e
+From: <sip:6000@192.168.56.10>;tag=uac-207
+Call-ID: 207-721053@192.168.56.10
+CSeq: 1 INVITE
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.057593	1797933786.057593: Dead call 13-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-13-6
+To: <sip:7000@192.168.56.20>;tag=B2B.3.505.1797933759.591803173
+From: <sip:6000@192.168.56.10>;tag=uac-13
+Call-ID: 13-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3649507.1797933759.610511611
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.094518	1797933786.094518: Dead call 14-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-14-6
+To: <sip:7000@192.168.56.20>;tag=B2B.407.400.1797933760.1905775374
+From: <sip:6000@192.168.56.10>;tag=uac-14
+Call-ID: 14-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.127211.1797933760.1784829865
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.132806	1797933786.132806: Dead call 15-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-15-6
+To: <sip:7000@192.168.56.20>;tag=B2B.443.435.1797933760.90782942
+From: <sip:6000@192.168.56.10>;tag=uac-15
+Call-ID: 15-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2433211.1797933760.1278627296
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.262574	1797933786.262574: Dead call 16-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-16-6
+To: <sip:7000@192.168.56.20>;tag=B2B.335.330.1797933760.1028432607
+From: <sip:6000@192.168.56.10>;tag=uac-16
+Call-ID: 16-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7920490.1797933760.932757365
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.331232	1797933786.331232: Dead call 17-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-17-6
+To: <sip:7000@192.168.56.20>;tag=B2B.371.365.1797933760.372494339
+From: <sip:6000@192.168.56.10>;tag=uac-17
+Call-ID: 17-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5816583.1797933760.1486646856
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.336579	1797933786.336579: Dead call 18-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-18-6
+To: <sip:7000@192.168.56.20>;tag=B2B.408.388.1797933760.429694515
+From: <sip:6000@192.168.56.10>;tag=uac-18
+Call-ID: 18-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1489514.1797933760.1577088142
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.340829	1797933786.340829: Dead call 19-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-19-6
+To: <sip:7000@192.168.56.20>;tag=B2B.362.343.1797933760.515824233
+From: <sip:6000@192.168.56.10>;tag=uac-19
+Call-ID: 19-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.19162.1797933760.2054339233
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.488143	1797933786.488143: Dead call 20-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-20-6
+To: <sip:7000@192.168.56.20>;tag=B2B.130.25.1797933760.621438670
+From: <sip:6000@192.168.56.10>;tag=uac-20
+Call-ID: 20-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.699873.1797933760.629089706
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.492559	1797933786.492559: Dead call 21-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-21-6
+To: <sip:7000@192.168.56.20>;tag=B2B.166.60.1797933760.968216691
+From: <sip:6000@192.168.56.10>;tag=uac-21
+Call-ID: 21-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5837314.1797933760.1191721928
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.516691	1797933786.516691: Aborting call on unexpected message for Call-Id '235-721053@192.168.56.10': while expecting '200' (index 2), received 'SIP/2.0 503 Call Setup Unavailable
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-235-0
+To: <sip:7000@192.168.56.20>;tag=6d3f.d8a39a0f88b2a6bb86821c69f43069c4
+From: <sip:6000@192.168.56.10>;tag=uac-235
+Call-ID: 235-721053@192.168.56.10
+CSeq: 1 INVITE
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.518986	1797933786.518986: Dead call 22-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-22-6
+To: <sip:7000@192.168.56.20>;tag=B2B.58.467.1797933760.1002639292
+From: <sip:6000@192.168.56.10>;tag=uac-22
+Call-ID: 22-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2289949.1797933760.1755996140
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.600646	1797933786.600646: Dead call 23-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-23-6
+To: <sip:7000@192.168.56.20>;tag=B2B.94.502.1797933760.870256687
+From: <sip:6000@192.168.56.10>;tag=uac-23
+Call-ID: 23-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2703588.1797933760.1714878305
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.747058	1797933786.747058: Dead call 24-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-24-6
+To: <sip:7000@192.168.56.20>;tag=B2B.498.397.1797933761.197958707
+From: <sip:6000@192.168.56.10>;tag=uac-24
+Call-ID: 24-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1026444.1797933761.1283901254
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.765743	1797933786.765743: Dead call 207-721053@192.168.56.10 (aborted at index 5), received 'SIP/2.0 405 Method Not Allowed
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-207-4
+To: <sip:7000@192.168.56.20>;tag=6d3f.b8d2879eb7ef092e966d0a706a72d15e
+From: <sip:6000@192.168.56.10>;tag=uac-207
+Call-ID: 207-721053@192.168.56.10
+CSeq: 2 BYE
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.773738	1797933786.773738: Dead call 25-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-25-6
+To: <sip:7000@192.168.56.20>;tag=B2B.22.432.1797933761.440272312
+From: <sip:6000@192.168.56.10>;tag=uac-25
+Call-ID: 25-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4454454.1797933761.1038579955
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.859181	1797933786.859181: Dead call 26-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-26-6
+To: <sip:7000@192.168.56.20>;tag=B2B.426.327.1797933761.943633425
+From: <sip:6000@192.168.56.10>;tag=uac-26
+Call-ID: 26-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3128242.1797933761.1451147411
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.888162	1797933786.888162: Dead call 27-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-27-6
+To: <sip:7000@192.168.56.20>;tag=B2B.462.362.1797933761.1571711351
+From: <sip:6000@192.168.56.10>;tag=uac-27
+Call-ID: 27-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3955547.1797933761.162349264
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:06.972309	1797933786.972309: Dead call 28-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-28-6
+To: <sip:7000@192.168.56.20>;tag=B2B.499.385.1797933761.716560031
+From: <sip:6000@192.168.56.10>;tag=uac-28
+Call-ID: 28-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4922501.1797933761.832517379
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.164490	1797933787.164490: Dead call 29-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-29-6
+To: <sip:7000@192.168.56.20>;tag=B2B.453.340.1797933761.852631887
+From: <sip:6000@192.168.56.10>;tag=uac-29
+Call-ID: 29-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6245074.1797933761.762982992
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.226791	1797933787.226791: Dead call 30-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-30-6
+To: <sip:7000@192.168.56.20>;tag=B2B.100.26.1797933761.945609797
+From: <sip:6000@192.168.56.10>;tag=uac-30
+Call-ID: 30-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2156466.1797933761.2017062501
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.317043	1797933787.317043: Dead call 31-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-31-6
+To: <sip:7000@192.168.56.20>;tag=B2B.136.61.1797933761.1362778894
+From: <sip:6000@192.168.56.10>;tag=uac-31
+Call-ID: 31-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.8354079.1797933761.1785313371
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.361398	1797933787.361398: Dead call 32-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-32-6
+To: <sip:7000@192.168.56.20>;tag=B2B.28.468.1797933761.792383388
+From: <sip:6000@192.168.56.10>;tag=uac-32
+Call-ID: 32-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7330282.1797933761.882815578
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.489555	1797933787.489555: Dead call 53-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-53-6
+To: <sip:7000@192.168.56.20>;tag=B2B.124.501.1797933763.208715091
+From: <sip:6000@192.168.56.10>;tag=uac-53
+Call-ID: 53-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.262934.1797933763.58991096
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.489591	1797933787.489591: Dead call 33-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-33-6
+To: <sip:7000@192.168.56.20>;tag=B2B.64.503.1797933761.1533354744
+From: <sip:6000@192.168.56.10>;tag=uac-33
+Call-ID: 33-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.19057.1797933761.1071081281
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.498137	1797933787.498137: Dead call 235-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-235-0
+To: <sip:7000@192.168.56.20>;tag=B2B.229.282.1797933784.1321979579
+From: <sip:6000@192.168.56.10>;tag=uac-235
+Call-ID: 235-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6070064.1797933784.1856012791
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 12594 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:12595
+a=ptime:20
+'
+2026-12-22	10:03:07.570545	1797933787.570545: Dead call 54-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-54-6
+To: <sip:7000@192.168.56.20>;tag=B2B.16.396.1797933764.322518415
+From: <sip:6000@192.168.56.10>;tag=uac-54
+Call-ID: 54-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6892001.1797933764.170072539
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.570586	1797933787.570586: Dead call 34-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-34-6
+To: <sip:7000@192.168.56.20>;tag=B2B.468.398.1797933762.1421473094
+From: <sip:6000@192.168.56.10>;tag=uac-34
+Call-ID: 34-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7673877.1797933762.2097741522
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.664219	1797933787.664219: Dead call 55-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-55-6
+To: <sip:7000@192.168.56.20>;tag=B2B.52.431.1797933764.794670794
+From: <sip:6000@192.168.56.10>;tag=uac-55
+Call-ID: 55-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7703271.1797933764.1942544778
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.664260	1797933787.664260: Dead call 35-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-35-6
+To: <sip:7000@192.168.56.20>;tag=B2B.504.433.1797933762.541663926
+From: <sip:6000@192.168.56.10>;tag=uac-35
+Call-ID: 35-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5206188.1797933762.2027130164
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.757909	1797933787.757909: Dead call 56-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-56-6
+To: <sip:7000@192.168.56.20>;tag=B2B.456.326.1797933764.1123953539
+From: <sip:6000@192.168.56.10>;tag=uac-56
+Call-ID: 56-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.8118210.1797933764.1852865334
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.757954	1797933787.757954: Dead call 36-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-36-6
+To: <sip:7000@192.168.56.20>;tag=B2B.396.328.1797933762.1236893159
+From: <sip:6000@192.168.56.10>;tag=uac-36
+Call-ID: 36-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3316675.1797933762.2045625886
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.820567	1797933787.820567: Dead call 37-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-37-6
+To: <sip:7000@192.168.56.20>;tag=B2B.432.363.1797933762.1847404770
+From: <sip:6000@192.168.56.10>;tag=uac-37
+Call-ID: 37-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5190440.1797933762.1658783342
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.820986	1797933787.820986: Dead call 57-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-57-6
+To: <sip:7000@192.168.56.20>;tag=B2B.492.361.1797933764.1355990705
+From: <sip:6000@192.168.56.10>;tag=uac-57
+Call-ID: 57-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6569848.1797933764.2104734511
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.884034	1797933787.884034: Dead call 58-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-58-6
+To: <sip:7000@192.168.56.20>;tag=B2B.17.384.1797933764.483239292
+From: <sip:6000@192.168.56.10>;tag=uac-58
+Call-ID: 58-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4996539.1797933764.1061751928
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:07.912990	1797933787.912990: Dead call 59-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-59-6
+To: <sip:7000@192.168.56.20>;tag=B2B.483.339.1797933764.424052602
+From: <sip:6000@192.168.56.10>;tag=uac-59
+Call-ID: 59-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1922130.1797933764.964379142
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:08.025895	1797933788.025895: Dead call 235-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-235-0
+To: <sip:7000@192.168.56.20>;tag=B2B.229.282.1797933784.1321979579
+From: <sip:6000@192.168.56.10>;tag=uac-235
+Call-ID: 235-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6070064.1797933784.1856012791
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 12594 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:12595
+a=ptime:20
+'
+2026-12-22	10:03:08.033373	1797933788.033373: Dead call 60-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-60-6
+To: <sip:7000@192.168.56.20>;tag=B2B.250.21.1797933764.438396483
+From: <sip:6000@192.168.56.10>;tag=uac-60
+Call-ID: 60-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1782613.1797933764.82301602
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:08.074662	1797933788.074662: Dead call 61-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-61-6
+To: <sip:7000@192.168.56.20>;tag=B2B.286.56.1797933764.955965450
+From: <sip:6000@192.168.56.10>;tag=uac-61
+Call-ID: 61-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2709591.1797933764.2140091099
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:08.152838	1797933788.152838: Dead call 62-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-62-6
+To: <sip:7000@192.168.56.20>;tag=B2B.178.463.1797933764.450714525
+From: <sip:6000@192.168.56.10>;tag=uac-62
+Call-ID: 62-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2018858.1797933764.1324386394
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:08.212627	1797933788.212627: Dead call 63-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-63-6
+To: <sip:7000@192.168.56.20>;tag=B2B.214.498.1797933764.2078572048
+From: <sip:6000@192.168.56.10>;tag=uac-63
+Call-ID: 63-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1404082.1797933764.370022239
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:08.221406	1797933788.221406: Dead call 64-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-64-6
+To: <sip:7000@192.168.56.20>;tag=B2B.106.393.1797933765.1382235811
+From: <sip:6000@192.168.56.10>;tag=uac-64
+Call-ID: 64-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.250225.1797933765.814041315
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:08.311112	1797933788.311112: Dead call 65-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-65-6
+To: <sip:7000@192.168.56.20>;tag=B2B.142.428.1797933765.2038344047
+From: <sip:6000@192.168.56.10>;tag=uac-65
+Call-ID: 65-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4778550.1797933765.974393064
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:08.444317	1797933788.444317: Dead call 66-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-66-6
+To: <sip:7000@192.168.56.20>;tag=B2B.34.323.1797933765.279042364
+From: <sip:6000@192.168.56.10>;tag=uac-66
+Call-ID: 66-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7595048.1797933765.698623601
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:08.525250	1797933788.525250: Dead call 67-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-67-6
+To: <sip:7000@192.168.56.20>;tag=B2B.70.358.1797933765.338033461
+From: <sip:6000@192.168.56.10>;tag=uac-67
+Call-ID: 67-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6996646.1797933765.64472662
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:08.666450	1797933788.666450: Dead call 68-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-68-6
+To: <sip:7000@192.168.56.20>;tag=B2B.107.381.1797933765.508106000
+From: <sip:6000@192.168.56.10>;tag=uac-68
+Call-ID: 68-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5260331.1797933765.110520202
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:08.741863	1797933788.741863: Dead call 69-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-69-6
+To: <sip:7000@192.168.56.20>;tag=B2B.61.336.1797933765.213487686
+From: <sip:6000@192.168.56.10>;tag=uac-69
+Call-ID: 69-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1102455.1797933765.999115485
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:08.891949	1797933788.891949: Dead call 70-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-70-6
+To: <sip:7000@192.168.56.20>;tag=B2B.221.22.1797933765.305833444
+From: <sip:6000@192.168.56.10>;tag=uac-70
+Call-ID: 70-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6311331.1797933765.714191623
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:08.934868	1797933788.934868: Dead call 71-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-71-6
+To: <sip:7000@192.168.56.20>;tag=B2B.257.57.1797933765.185479961
+From: <sip:6000@192.168.56.10>;tag=uac-71
+Call-ID: 71-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1315904.1797933765.1206145105
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:09.041864	1797933789.041864: Dead call 235-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-235-0
+To: <sip:7000@192.168.56.20>;tag=B2B.229.282.1797933784.1321979579
+From: <sip:6000@192.168.56.10>;tag=uac-235
+Call-ID: 235-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6070064.1797933784.1856012791
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 12594 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:12595
+a=ptime:20
+'
+2026-12-22	10:03:09.051692	1797933789.051692: Dead call 72-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-72-6
+To: <sip:7000@192.168.56.20>;tag=B2B.149.464.1797933765.170738550
+From: <sip:6000@192.168.56.10>;tag=uac-72
+Call-ID: 72-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1372791.1797933765.1415292242
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:09.168154	1797933789.168154: Dead call 73-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-73-6
+To: <sip:7000@192.168.56.20>;tag=B2B.185.499.1797933765.1232490478
+From: <sip:6000@192.168.56.10>;tag=uac-73
+Call-ID: 73-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6666741.1797933765.2122033466
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:09.216643	1797933789.216643: Dead call 74-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-74-6
+To: <sip:7000@192.168.56.20>;tag=B2B.77.394.1797933766.49385973
+From: <sip:6000@192.168.56.10>;tag=uac-74
+Call-ID: 74-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7410767.1797933766.841434362
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:09.307677	1797933789.307677: Dead call 75-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-75-6
+To: <sip:7000@192.168.56.20>;tag=B2B.113.429.1797933766.131687575
+From: <sip:6000@192.168.56.10>;tag=uac-75
+Call-ID: 75-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5538557.1797933766.1506291950
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:09.339916	1797933789.339916: Dead call 76-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-76-6
+To: <sip:7000@192.168.56.20>;tag=B2B.5.324.1797933766.124295026
+From: <sip:6000@192.168.56.10>;tag=uac-76
+Call-ID: 76-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5004580.1797933766.704454511
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:09.420114	1797933789.420114: Dead call 77-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-77-6
+To: <sip:7000@192.168.56.20>;tag=B2B.41.359.1797933766.1448681420
+From: <sip:6000@192.168.56.10>;tag=uac-77
+Call-ID: 77-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4490617.1797933766.533663569
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:09.430115	1797933789.430115: Dead call 78-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-78-6
+To: <sip:7000@192.168.56.20>;tag=B2B.78.382.1797933766.83622199
+From: <sip:6000@192.168.56.10>;tag=uac-78
+Call-ID: 78-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4306981.1797933766.1456390313
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:10.138815	1797933790.138815: Dead call 95-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-95-6
+To: <sip:7000@192.168.56.20>;tag=B2B.203.442.1797933768.2131943158
+From: <sip:6000@192.168.56.10>;tag=uac-95
+Call-ID: 95-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4580760.1797933768.1032417095
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:10.393493	1797933790.393493: Dead call 98-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-98-6
+To: <sip:7000@192.168.56.20>;tag=B2B.168.395.1797933768.306635387
+From: <sip:6000@192.168.56.10>;tag=uac-98
+Call-ID: 98-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.788502.1797933768.44977809
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:10.752305	1797933790.752305: Dead call 102-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-102-6
+To: <sip:7000@192.168.56.20>;tag=B2B.57.66.1797933768.149542879
+From: <sip:6000@192.168.56.10>;tag=uac-102
+Call-ID: 102-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6565377.1797933768.774580174
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:10.809370	1797933790.809370: Dead call 103-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-103-6
+To: <sip:7000@192.168.56.20>;tag=B2B.282.101.1797933768.36526097
+From: <sip:6000@192.168.56.10>;tag=uac-103
+Call-ID: 103-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1261797.1797933768.1880232182
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:10.944542	1797933790.944542: Dead call 104-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-104-6
+To: <sip:7000@192.168.56.20>;tag=B2B.118.508.1797933769.217923435
+From: <sip:6000@192.168.56.10>;tag=uac-104
+Call-ID: 104-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.532618.1797933769.1821180265
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:10.983344	1797933790.983344: Dead call 105-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-105-6
+To: <sip:7000@192.168.56.20>;tag=B2B.343.31.1797933769.1697108638
+From: <sip:6000@192.168.56.10>;tag=uac-105
+Call-ID: 105-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4707314.1797933769.1063326121
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:10.985012	1797933790.985012: Aborting call on unexpected message for Call-Id '304-721053@192.168.56.10': while expecting '200' (index 2), received 'SIP/2.0 503 Call Setup Unavailable
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-304-0
+To: <sip:7000@192.168.56.20>;tag=6d3f.1ba80ecf6b7cb81504dea3a936bf0956
+From: <sip:6000@192.168.56.10>;tag=uac-304
+Call-ID: 304-721053@192.168.56.10
+CSeq: 1 INVITE
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:10.990329	1797933790.990329: Dead call 106-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-106-6
+To: <sip:7000@192.168.56.20>;tag=B2B.180.438.1797933769.963584194
+From: <sip:6000@192.168.56.10>;tag=uac-106
+Call-ID: 106-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3338550.1797933769.1954003012
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:11.130394	1797933791.130394: Dead call 107-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-107-6
+To: <sip:7000@192.168.56.20>;tag=B2B.405.473.1797933769.69974809
+From: <sip:6000@192.168.56.10>;tag=uac-107
+Call-ID: 107-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1563016.1797933769.581062814
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:11.154746	1797933791.154746: Dead call 108-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-108-6
+To: <sip:7000@192.168.56.20>;tag=B2B.261.496.1797933769.2058015255
+From: <sip:6000@192.168.56.10>;tag=uac-108
+Call-ID: 108-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5839766.1797933769.1073013944
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:11.166163	1797933791.166163: Dead call 235-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-235-0
+To: <sip:7000@192.168.56.20>;tag=B2B.229.282.1797933784.1321979579
+From: <sip:6000@192.168.56.10>;tag=uac-235
+Call-ID: 235-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6070064.1797933784.1856012791
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 12594 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:12595
+a=ptime:20
+'
+2026-12-22	10:03:11.220774	1797933791.220774: Dead call 304-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-304-0
+To: <sip:7000@192.168.56.20>;tag=B2B.44.506.1797933789.299883436
+From: <sip:6000@192.168.56.10>;tag=uac-304
+Call-ID: 304-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6779252.1797933789.455966356
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 13572 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:13573
+a=ptime:20
+'
+2026-12-22	10:03:11.347523	1797933791.347523: Dead call 109-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-109-6
+To: <sip:7000@192.168.56.20>;tag=B2B.484.451.1797933769.1556812495
+From: <sip:6000@192.168.56.10>;tag=uac-109
+Call-ID: 109-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6824412.1797933769.456168525
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:11.379640	1797933791.379640: Dead call 110-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-110-6
+To: <sip:7000@192.168.56.20>;tag=B2B.254.394.1797933769.1221956176
+From: <sip:6000@192.168.56.10>;tag=uac-110
+Call-ID: 110-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7646766.1797933769.988530408
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:11.470442	1797933791.470442: Dead call 111-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-111-6
+To: <sip:7000@192.168.56.20>;tag=B2B.479.429.1797933769.1677775817
+From: <sip:6000@192.168.56.10>;tag=uac-111
+Call-ID: 111-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2301734.1797933769.75351713
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:11.497127	1797933791.497127: Dead call 112-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-112-6
+To: <sip:7000@192.168.56.20>;tag=B2B.316.324.1797933769.736437274
+From: <sip:6000@192.168.56.10>;tag=uac-112
+Call-ID: 112-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5605199.1797933769.44105184
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:11.620136	1797933791.620136: Dead call 113-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-113-6
+To: <sip:7000@192.168.56.20>;tag=B2B.29.359.1797933769.45343939
+From: <sip:6000@192.168.56.10>;tag=uac-113
+Call-ID: 113-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.60893.1797933769.1497609643
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:11.787906	1797933791.787906: Dead call 304-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-304-0
+To: <sip:7000@192.168.56.20>;tag=B2B.44.506.1797933789.299883436
+From: <sip:6000@192.168.56.10>;tag=uac-304
+Call-ID: 304-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6779252.1797933789.455966356
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 13572 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:13573
+a=ptime:20
+'
+2026-12-22	10:03:11.824638	1797933791.824638: Dead call 114-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-114-6
+To: <sip:7000@192.168.56.20>;tag=B2B.377.254.1797933770.1266933985
+From: <sip:6000@192.168.56.10>;tag=uac-114
+Call-ID: 114-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4290619.1797933770.1521731430
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:11.902495	1797933791.902495: Dead call 115-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-115-6
+To: <sip:7000@192.168.56.20>;tag=B2B.91.289.1797933770.1862484472
+From: <sip:6000@192.168.56.10>;tag=uac-115
+Call-ID: 115-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5246900.1797933770.1323580184
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:11.985340	1797933791.985340: Dead call 117-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-117-6
+To: <sip:7000@192.168.56.20>;tag=B2B.152.219.1797933770.2009709944
+From: <sip:6000@192.168.56.10>;tag=uac-117
+Call-ID: 117-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.8010165.1797933770.1645788358
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:12.106427	1797933792.106427: Dead call 118-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-118-6
+To: <sip:7000@192.168.56.20>;tag=B2B.8.242.1797933770.1742458478
+From: <sip:6000@192.168.56.10>;tag=uac-118
+Call-ID: 118-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5819443.1797933770.218906794
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:12.275014	1797933792.275014: Dead call 119-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-119-6
+To: <sip:7000@192.168.56.20>;tag=B2B.231.197.1797933770.1842762403
+From: <sip:6000@192.168.56.10>;tag=uac-119
+Call-ID: 119-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3744264.1797933770.1419525090
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:12.278110	1797933792.278110: Dead call 120-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-120-6
+To: <sip:7000@192.168.56.20>;tag=B2B.501.132.1797933770.1416155096
+From: <sip:6000@192.168.56.10>;tag=uac-120
+Call-ID: 120-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4613235.1797933770.1087403606
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:12.672259	1797933792.672259: Dead call 304-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-304-0
+To: <sip:7000@192.168.56.20>;tag=B2B.44.506.1797933789.299883436
+From: <sip:6000@192.168.56.10>;tag=uac-304
+Call-ID: 304-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6779252.1797933789.455966356
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 13572 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:13573
+a=ptime:20
+'
+2026-12-22	10:03:14.689306	1797933794.689306: Dead call 304-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-304-0
+To: <sip:7000@192.168.56.20>;tag=B2B.44.506.1797933789.299883436
+From: <sip:6000@192.168.56.10>;tag=uac-304
+Call-ID: 304-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6779252.1797933789.455966356
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 13572 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:13573
+a=ptime:20
+'
+2026-12-22	10:03:15.094872	1797933795.094872: Dead call 235-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-235-0
+To: <sip:7000@192.168.56.20>;tag=B2B.229.282.1797933784.1321979579
+From: <sip:6000@192.168.56.10>;tag=uac-235
+Call-ID: 235-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6070064.1797933784.1856012791
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 12594 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:12595
+a=ptime:20
+'
+2026-12-22	10:03:18.661050	1797933798.661050: Dead call 304-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-304-0
+To: <sip:7000@192.168.56.20>;tag=B2B.44.506.1797933789.299883436
+From: <sip:6000@192.168.56.10>;tag=uac-304
+Call-ID: 304-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6779252.1797933789.455966356
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 13572 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:13573
+a=ptime:20
+'
+2026-12-22	10:03:19.070484	1797933799.070484: Dead call 235-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-235-0
+To: <sip:7000@192.168.56.20>;tag=B2B.229.282.1797933784.1321979579
+From: <sip:6000@192.168.56.10>;tag=uac-235
+Call-ID: 235-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6070064.1797933784.1856012791
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 12594 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:12595
+a=ptime:20
+'
+2026-12-22	10:03:22.663013	1797933802.663013: Dead call 304-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-304-0
+To: <sip:7000@192.168.56.20>;tag=B2B.44.506.1797933789.299883436
+From: <sip:6000@192.168.56.10>;tag=uac-304
+Call-ID: 304-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6779252.1797933789.455966356
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 13572 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:13573
+a=ptime:20
+'
+2026-12-22	10:03:23.069462	1797933803.069462: Dead call 235-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-235-0
+To: <sip:7000@192.168.56.20>;tag=B2B.229.282.1797933784.1321979579
+From: <sip:6000@192.168.56.10>;tag=uac-235
+Call-ID: 235-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6070064.1797933784.1856012791
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 12594 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:12595
+a=ptime:20
+'
+2026-12-22	10:03:26.695811	1797933806.695811: Dead call 304-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-304-0
+To: <sip:7000@192.168.56.20>;tag=B2B.44.506.1797933789.299883436
+From: <sip:6000@192.168.56.10>;tag=uac-304
+Call-ID: 304-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6779252.1797933789.455966356
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 13572 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:13573
+a=ptime:20
+'
+2026-12-22	10:03:27.082214	1797933807.082214: Dead call 211-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-211-6
+To: <sip:7000@192.168.56.20>;tag=B2B.112.426.1797933779.192189460
+From: <sip:6000@192.168.56.10>;tag=uac-211
+Call-ID: 211-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4184119.1797933779.1261709165
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:27.101281	1797933807.101281: Dead call 235-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-235-0
+To: <sip:7000@192.168.56.20>;tag=B2B.229.282.1797933784.1321979579
+From: <sip:6000@192.168.56.10>;tag=uac-235
+Call-ID: 235-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6070064.1797933784.1856012791
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 12594 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:12595
+a=ptime:20
+'
+2026-12-22	10:03:27.838581	1797933807.838581: Dead call 212-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-212-6
+To: <sip:7000@192.168.56.20>;tag=B2B.461.321.1797933779.1188958842
+From: <sip:6000@192.168.56.10>;tag=uac-212
+Call-ID: 212-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1684168.1797933779.1200541783
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:30.717223	1797933810.717223: Dead call 304-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-304-0
+To: <sip:7000@192.168.56.20>;tag=B2B.44.506.1797933789.299883436
+From: <sip:6000@192.168.56.10>;tag=uac-304
+Call-ID: 304-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6779252.1797933789.455966356
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 13572 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:13573
+a=ptime:20
+'
+2026-12-22	10:03:31.203865	1797933811.203865: Dead call 235-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-235-0
+To: <sip:7000@192.168.56.20>;tag=B2B.229.282.1797933784.1321979579
+From: <sip:6000@192.168.56.10>;tag=uac-235
+Call-ID: 235-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6070064.1797933784.1856012791
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 12594 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:12595
+a=ptime:20
+'
+2026-12-22	10:03:34.648333	1797933814.648333: Dead call 304-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-304-0
+To: <sip:7000@192.168.56.20>;tag=B2B.44.506.1797933789.299883436
+From: <sip:6000@192.168.56.10>;tag=uac-304
+Call-ID: 304-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6779252.1797933789.455966356
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 13572 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:13573
+a=ptime:20
+'
+2026-12-22	10:03:35.156919	1797933815.156919: Dead call 235-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-235-0
+To: <sip:7000@192.168.56.20>;tag=B2B.229.282.1797933784.1321979579
+From: <sip:6000@192.168.56.10>;tag=uac-235
+Call-ID: 235-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6070064.1797933784.1856012791
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 12594 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:12595
+a=ptime:20
+'
+2026-12-22	10:03:35.443537	1797933815.443537: Dead call 215-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-215-6
+To: <sip:7000@192.168.56.20>;tag=B2B.236.286.1797933783.628564907
+From: <sip:6000@192.168.56.10>;tag=uac-215
+Call-ID: 215-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6553374.1797933783.1078000189
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:35.719747	1797933815.719747: Call-Id: 214-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.142192	1797933816.142192: Call-Id: 218-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.178937	1797933816.178937: Call-Id: 219-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.190922	1797933816.190922: Call-Id: 220-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.299536	1797933816.299536: Call-Id: 221-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.383996	1797933816.383996: Call-Id: 222-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.387275	1797933816.387275: Call-Id: 223-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.405794	1797933816.405794: Call-Id: 224-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.434714	1797933816.434714: Call-Id: 225-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.483966	1797933816.483966: Call-Id: 226-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.508084	1797933816.508084: Call-Id: 227-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.581312	1797933816.581312: Call-Id: 229-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.616402	1797933816.616402: Call-Id: 230-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.693856	1797933816.693856: Call-Id: 231-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.751447	1797933816.751447: Call-Id: 232-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.755299	1797933816.755299: Call-Id: 233-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.770514	1797933816.770514: Call-Id: 234-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.799107	1797933816.799107: Call-Id: 236-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.839244	1797933816.839244: Call-Id: 237-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.877341	1797933816.877341: Call-Id: 238-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.885077	1797933816.885077: Call-Id: 239-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.892551	1797933816.892551: Call-Id: 240-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.896507	1797933816.896507: Call-Id: 228-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.900896	1797933816.900896: Call-Id: 241-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.942871	1797933816.942871: Call-Id: 242-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:36.998254	1797933816.998254: Call-Id: 243-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.019242	1797933817.019242: Call-Id: 244-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.023640	1797933817.023640: Call-Id: 245-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.068094	1797933817.068094: Call-Id: 246-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.130105	1797933817.130105: Call-Id: 247-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.206097	1797933817.206097: Call-Id: 248-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.252570	1797933817.252570: Call-Id: 249-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.290178	1797933817.290178: Call-Id: 250-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.337535	1797933817.337535: Call-Id: 251-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.408383	1797933817.408383: Call-Id: 252-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.417076	1797933817.417076: Call-Id: 253-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.436695	1797933817.436695: Call-Id: 254-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.559794	1797933817.559794: Call-Id: 255-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.578004	1797933817.578004: Call-Id: 256-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.629321	1797933817.629321: Call-Id: 257-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.696466	1797933817.696466: Dead call 236-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-236-6
+To: <sip:7000@192.168.56.20>;tag=B2B.66.177.1797933784.1041348258
+From: <sip:6000@192.168.56.10>;tag=uac-236
+Call-ID: 236-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7226960.1797933784.1511092665
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:37.721419	1797933817.721419: Call-Id: 258-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.762077	1797933817.762077: Dead call 237-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-237-6
+To: <sip:7000@192.168.56.20>;tag=B2B.291.212.1797933784.283296314
+From: <sip:6000@192.168.56.10>;tag=uac-237
+Call-ID: 237-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3910473.1797933784.427837477
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:37.798467	1797933817.798467: Call-Id: 260-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.832129	1797933817.832129: Call-Id: 261-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.854433	1797933817.854433: Call-Id: 262-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.897404	1797933817.897404: Call-Id: 263-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:37.970056	1797933817.970056: Dead call 238-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-238-6
+To: <sip:7000@192.168.56.20>;tag=B2B.147.235.1797933784.1997586694
+From: <sip:6000@192.168.56.10>;tag=uac-238
+Call-ID: 238-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4594382.1797933784.1374649152
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.009502	1797933818.009502: Call-Id: 259-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:38.056108	1797933818.056108: Call-Id: 264-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:38.090368	1797933818.090368: Call-Id: 265-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:38.142140	1797933818.142140: Dead call 239-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-239-6
+To: <sip:7000@192.168.56.20>;tag=B2B.370.190.1797933784.1648327751
+From: <sip:6000@192.168.56.10>;tag=uac-239
+Call-ID: 239-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.898949.1797933784.156651786
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.149829	1797933818.149829: Dead call 240-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-240-6
+To: <sip:7000@192.168.56.20>;tag=B2B.127.126.1797933784.223306235
+From: <sip:6000@192.168.56.10>;tag=uac-240
+Call-ID: 240-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3148039.1797933784.891635271
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.154014	1797933818.154014: Dead call 228-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-228-6
+To: <sip:7000@192.168.56.20>;tag=B2B.400.489.1797933784.167895667
+From: <sip:6000@192.168.56.10>;tag=uac-228
+Call-ID: 228-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7928779.1797933784.1801922162
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.163968	1797933818.163968: Call-Id: 266-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:38.173504	1797933818.173504: Dead call 241-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-241-6
+To: <sip:7000@192.168.56.20>;tag=B2B.352.161.1797933784.936823222
+From: <sip:6000@192.168.56.10>;tag=uac-241
+Call-ID: 241-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2923244.1797933784.1470838829
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.180632	1797933818.180632: Dead call 242-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-242-6
+To: <sip:7000@192.168.56.20>;tag=B2B.189.56.1797933784.1514535443
+From: <sip:6000@192.168.56.10>;tag=uac-242
+Call-ID: 242-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7603901.1797933784.38113039
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.184955	1797933818.184955: Call-Id: 267-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:38.196592	1797933818.196592: Dead call 213-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-213-6
+To: <sip:7000@192.168.56.20>;tag=B2B.174.356.1797933780.1203678563
+From: <sip:6000@192.168.56.10>;tag=uac-213
+Call-ID: 213-721053@192.168.56.10
+CSeq: 2 BYE
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.247599	1797933818.247599: Call-Id: 268-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:38.286786	1797933818.286786: Call-Id: 269-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:38.334640	1797933818.334640: Dead call 255-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-255-6
+To: <sip:7000@192.168.56.20>;tag=B2B.223.279.1797933785.410100536
+From: <sip:6000@192.168.56.10>;tag=uac-255
+Call-ID: 255-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2835383.1797933785.1078070349
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.340216	1797933818.340216: Dead call 256-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-256-6
+To: <sip:7000@192.168.56.20>;tag=B2B.60.174.1797933785.1154839678
+From: <sip:6000@192.168.56.10>;tag=uac-256
+Call-ID: 256-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3706671.1797933785.1666396606
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.340253	1797933818.340253: Call-Id: 270-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:38.348995	1797933818.348995: Dead call 257-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-257-6
+To: <sip:7000@192.168.56.20>;tag=B2B.285.209.1797933785.200211170
+From: <sip:6000@192.168.56.10>;tag=uac-257
+Call-ID: 257-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.289290.1797933785.2104825909
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.379628	1797933818.379628: Dead call 258-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-258-6
+To: <sip:7000@192.168.56.20>;tag=B2B.141.232.1797933785.29624247
+From: <sip:6000@192.168.56.10>;tag=uac-258
+Call-ID: 258-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5341637.1797933785.2044099315
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.391445	1797933818.391445: Dead call 260-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-260-6
+To: <sip:7000@192.168.56.20>;tag=B2B.121.122.1797933785.1212831023
+From: <sip:6000@192.168.56.10>;tag=uac-260
+Call-ID: 260-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3142059.1797933785.1543754530
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.393036	1797933818.393036: Dead call 261-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-261-6
+To: <sip:7000@192.168.56.20>;tag=B2B.346.157.1797933785.2067691324
+From: <sip:6000@192.168.56.10>;tag=uac-261
+Call-ID: 261-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.503060.1797933785.1817653325
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.464520	1797933818.464520: Call-Id: 271-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:38.470806	1797933818.470806: Dead call 255-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-255-6
+To: <sip:7000@192.168.56.20>;tag=B2B.223.279.1797933785.410100536
+From: <sip:6000@192.168.56.10>;tag=uac-255
+Call-ID: 255-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2835383.1797933785.1078070349
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.470842	1797933818.470842: Dead call 256-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-256-6
+To: <sip:7000@192.168.56.20>;tag=B2B.60.174.1797933785.1154839678
+From: <sip:6000@192.168.56.10>;tag=uac-256
+Call-ID: 256-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3706671.1797933785.1666396606
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.476117	1797933818.476117: Dead call 257-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-257-6
+To: <sip:7000@192.168.56.20>;tag=B2B.285.209.1797933785.200211170
+From: <sip:6000@192.168.56.10>;tag=uac-257
+Call-ID: 257-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.289290.1797933785.2104825909
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.476154	1797933818.476154: Dead call 258-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-258-6
+To: <sip:7000@192.168.56.20>;tag=B2B.141.232.1797933785.29624247
+From: <sip:6000@192.168.56.10>;tag=uac-258
+Call-ID: 258-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5341637.1797933785.2044099315
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.499789	1797933818.499789: Dead call 260-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-260-6
+To: <sip:7000@192.168.56.20>;tag=B2B.121.122.1797933785.1212831023
+From: <sip:6000@192.168.56.10>;tag=uac-260
+Call-ID: 260-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3142059.1797933785.1543754530
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.499923	1797933818.499923: Dead call 261-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-261-6
+To: <sip:7000@192.168.56.20>;tag=B2B.346.157.1797933785.2067691324
+From: <sip:6000@192.168.56.10>;tag=uac-261
+Call-ID: 261-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.503060.1797933785.1817653325
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.567615	1797933818.567615: Dead call 260-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-260-6
+To: <sip:7000@192.168.56.20>;tag=B2B.121.122.1797933785.1212831023
+From: <sip:6000@192.168.56.10>;tag=uac-260
+Call-ID: 260-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3142059.1797933785.1543754530
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.568104	1797933818.568104: Dead call 261-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-261-6
+To: <sip:7000@192.168.56.20>;tag=B2B.346.157.1797933785.2067691324
+From: <sip:6000@192.168.56.10>;tag=uac-261
+Call-ID: 261-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.503060.1797933785.1817653325
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.595592	1797933818.595592: Call-Id: 272-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:38.614051	1797933818.614051: Dead call 271-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-271-6
+To: <sip:7000@192.168.56.20>;tag=B2B.93.415.1797933786.1716161244
+From: <sip:6000@192.168.56.10>;tag=uac-271
+Call-ID: 271-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.8368979.1797933786.963871863
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.664418	1797933818.664418: Call-Id: 273-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:38.677730	1797933818.677730: Dead call 298-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-298-6
+To: <sip:7000@192.168.56.20>;tag=B2B.178.253.1797933788.613518222
+From: <sip:6000@192.168.56.10>;tag=uac-298
+Call-ID: 298-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1174350.1797933788.217874010
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.687231	1797933818.687231: Dead call 304-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-304-0
+To: <sip:7000@192.168.56.20>;tag=B2B.44.506.1797933789.299883436
+From: <sip:6000@192.168.56.10>;tag=uac-304
+Call-ID: 304-721053@192.168.56.10
+CSeq: 1 INVITE
+Content-Type: application/sdp
+X-Luminor-Inbound-Call-ID: B2B.473.6779252.1797933789.455966356
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 171
+
+v=0
+o=sipp 1 1 IN IP4 192.168.56.30
+s=Luminor CPS10
+c=IN IP4 192.168.56.20
+t=0 0
+m=audio 13572 RTP/AVP 8
+a=rtpmap:8 PCMA/8000
+a=sendrecv
+a=rtcp:13573
+a=ptime:20
+'
+2026-12-22	10:03:38.702445	1797933818.702445: Call-Id: 274-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:38.746266	1797933818.746266: Dead call 277-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-277-6
+To: <sip:7000@192.168.56.20>;tag=B2B.279.205.1797933787.123003164
+From: <sip:6000@192.168.56.10>;tag=uac-277
+Call-ID: 277-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6231784.1797933787.1301080086
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.773900	1797933818.773900: Dead call 299-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-299-6
+To: <sip:7000@192.168.56.20>;tag=B2B.401.208.1797933789.2078122612
+From: <sip:6000@192.168.56.10>;tag=uac-299
+Call-ID: 299-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7436774.1797933789.599445178
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.781568	1797933818.781568: Dead call 272-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-272-6
+To: <sip:7000@192.168.56.20>;tag=B2B.442.310.1797933786.1224861598
+From: <sip:6000@192.168.56.10>;tag=uac-272
+Call-ID: 272-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4184601.1797933786.1929816716
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.814785	1797933818.814785: Dead call 273-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-273-6
+To: <sip:7000@192.168.56.20>;tag=B2B.155.345.1797933786.1786104850
+From: <sip:6000@192.168.56.10>;tag=uac-273
+Call-ID: 273-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7755109.1797933786.1680104982
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.817643	1797933818.817643: Dead call 300-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-300-6
+To: <sip:7000@192.168.56.20>;tag=B2B.433.134.1797933789.813445976
+From: <sip:6000@192.168.56.10>;tag=uac-300
+Call-ID: 300-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4505954.1797933789.1223860832
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.883863	1797933818.883863: Dead call 274-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-274-6
+To: <sip:7000@192.168.56.20>;tag=B2B.504.240.1797933787.1010454075
+From: <sip:6000@192.168.56.10>;tag=uac-274
+Call-ID: 274-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4153480.1797933787.1489322436
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:38.943786	1797933818.943786: Call-Id: 278-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:38.979191	1797933818.979191: Call-Id: 279-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:39.087539	1797933819.087539: Call-Id: 280-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:39.150421	1797933819.150421: Dead call 351-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-351-6
+To: <sip:7000@192.168.56.20>;tag=B2B.393.420.1797933793.842621304
+From: <sip:6000@192.168.56.10>;tag=uac-351
+Call-ID: 351-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6360117.1797933793.571235740
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.150460	1797933819.150460: Dead call 352-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-352-6
+To: <sip:7000@192.168.56.20>;tag=B2B.229.315.1797933793.639268010
+From: <sip:6000@192.168.56.10>;tag=uac-352
+Call-ID: 352-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4891401.1797933793.1233037677
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.150659	1797933819.150659: Dead call 271-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-271-6
+To: <sip:7000@192.168.56.20>;tag=B2B.93.415.1797933786.1716161244
+From: <sip:6000@192.168.56.10>;tag=uac-271
+Call-ID: 271-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.8368979.1797933786.963871863
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.184345	1797933819.184345: Call-Id: 281-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:39.192984	1797933819.192984: Dead call 353-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-353-6
+To: <sip:7000@192.168.56.20>;tag=B2B.454.350.1797933793.780380769
+From: <sip:6000@192.168.56.10>;tag=uac-353
+Call-ID: 353-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6537590.1797933793.237592343
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.245389	1797933819.245389: Dead call 272-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-272-6
+To: <sip:7000@192.168.56.20>;tag=B2B.442.310.1797933786.1224861598
+From: <sip:6000@192.168.56.10>;tag=uac-272
+Call-ID: 272-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4184601.1797933786.1929816716
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.252503	1797933819.252503: Dead call 308-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-308-6
+To: <sip:7000@192.168.56.20>;tag=B2B.187.494.1797933789.94965194
+From: <sip:6000@192.168.56.10>;tag=uac-308
+Call-ID: 308-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7542173.1797933789.1799772331
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.252752	1797933819.252752: Dead call 273-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-273-6
+To: <sip:7000@192.168.56.20>;tag=B2B.155.345.1797933786.1786104850
+From: <sip:6000@192.168.56.10>;tag=uac-273
+Call-ID: 273-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7755109.1797933786.1680104982
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.252775	1797933819.252775: Dead call 354-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-354-6
+To: <sip:7000@192.168.56.20>;tag=B2B.291.245.1797933794.848797053
+From: <sip:6000@192.168.56.10>;tag=uac-354
+Call-ID: 354-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3043851.1797933794.444179367
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.268808	1797933819.268808: Dead call 274-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-274-6
+To: <sip:7000@192.168.56.20>;tag=B2B.504.240.1797933787.1010454075
+From: <sip:6000@192.168.56.10>;tag=uac-274
+Call-ID: 274-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4153480.1797933787.1489322436
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.270359	1797933819.270359: Dead call 309-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-309-6
+To: <sip:7000@192.168.56.20>;tag=B2B.410.449.1797933789.589107556
+From: <sip:6000@192.168.56.10>;tag=uac-309
+Call-ID: 309-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1765398.1797933789.94023681
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.281361	1797933819.281361: Call-Id: 282-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:39.296319	1797933819.296319: Dead call 355-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-355-6
+To: <sip:7000@192.168.56.20>;tag=B2B.4.280.1797933794.813256043
+From: <sip:6000@192.168.56.10>;tag=uac-355
+Call-ID: 355-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4506658.1797933794.359376385
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.305858	1797933819.305858: Dead call 356-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-356-6
+To: <sip:7000@192.168.56.20>;tag=B2B.353.175.1797933794.1067205734
+From: <sip:6000@192.168.56.10>;tag=uac-356
+Call-ID: 356-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3222812.1797933794.1128454147
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.306008	1797933819.306008: Dead call 310-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-310-6
+To: <sip:7000@192.168.56.20>;tag=B2B.180.392.1797933789.1106876867
+From: <sip:6000@192.168.56.10>;tag=uac-310
+Call-ID: 310-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3046371.1797933789.1942751115
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.306053	1797933819.306053: Dead call 375-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-375-6
+To: <sip:7000@192.168.56.20>;tag=B2B.510.276.1797933796.150838605
+From: <sip:6000@192.168.56.10>;tag=uac-375
+Call-ID: 375-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1946885.1797933796.854171032
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.306066	1797933819.306066: Dead call 311-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-311-6
+To: <sip:7000@192.168.56.20>;tag=B2B.405.427.1797933790.1734941030
+From: <sip:6000@192.168.56.10>;tag=uac-311
+Call-ID: 311-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5626127.1797933790.657602969
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.307304	1797933819.307304: Dead call 312-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-312-6
+To: <sip:7000@192.168.56.20>;tag=B2B.242.322.1797933790.989481554
+From: <sip:6000@192.168.56.10>;tag=uac-312
+Call-ID: 312-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6577699.1797933790.1500992899
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.333606	1797933819.333606: Aborting call on unexpected message for Call-Id '419-721053@192.168.56.10': while pausing (index 5), received 'SIP/2.0 100 Giving it a try
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-419-0
+To: <sip:7000@192.168.56.20>
+From: <sip:6000@192.168.56.10>;tag=uac-419
+Call-ID: 419-721053@192.168.56.10
+CSeq: 1 INVITE
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.366797	1797933819.366797: Dead call 376-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-376-6
+To: <sip:7000@192.168.56.20>;tag=B2B.347.171.1797933796.1237328890
+From: <sip:6000@192.168.56.10>;tag=uac-376
+Call-ID: 376-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3125977.1797933796.1779897517
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.413333	1797933819.413333: Call-Id: 284-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:39.440262	1797933819.440262: Call-Id: 285-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:39.468047	1797933819.468047: Call-Id: 283-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:39.469237	1797933819.469237: Call-Id: 286-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:39.508330	1797933819.508330: Dead call 391-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-391-6
+To: <sip:7000@192.168.56.20>;tag=B2B.430.441.1797933797.2083613371
+From: <sip:6000@192.168.56.10>;tag=uac-391
+Call-ID: 391-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1291581.1797933797.803407071
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.509690	1797933819.509690: Dead call 419-721053@192.168.56.10 (aborted at index 5), received 'SIP/2.0 405 Method Not Allowed
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-419-4
+To: <sip:7000@192.168.56.20>;tag=6d3f.214777b7d5b1df8399071176727f372e
+From: <sip:6000@192.168.56.10>;tag=uac-419
+Call-ID: 419-721053@192.168.56.10
+CSeq: 2 BYE
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.548594	1797933819.548594: Call-Id: 287-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:39.581629	1797933819.581629: Call-Id: 288-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:39.598927	1797933819.598927: Dead call 392-721053@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-392-6
+To: <sip:7000@192.168.56.20>;tag=B2B.267.336.1797933797.1705645795
+From: <sip:6000@192.168.56.10>;tag=uac-392
+Call-ID: 392-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1268099.1797933797.287437693
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.754401	1797933819.754401: Call-Id: 289-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:39.829844	1797933819.829844: Call-Id: 290-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:39.835846	1797933819.835846: Call-Id: 291-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:39.923581	1797933819.923581: Call-Id: 292-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:39.924404	1797933819.924404: Dead call 292-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-292-6
+To: <sip:7000@192.168.56.20>;tag=B2B.486.335.1797933788.1275371021
+From: <sip:6000@192.168.56.10>;tag=uac-292
+Call-ID: 292-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7674821.1797933788.431813009
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:39.992414	1797933819.992414: Call-Id: 293-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:39.993152	1797933819.993152: Dead call 293-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-293-6
+To: <sip:7000@192.168.56.20>;tag=B2B.199.370.1797933788.1057704089
+From: <sip:6000@192.168.56.10>;tag=uac-293
+Call-ID: 293-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3813949.1797933788.1090543333
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:40.014209	1797933820.014209: Call-Id: 294-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:40.014793	1797933820.014793: Dead call 294-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-294-6
+To: <sip:7000@192.168.56.20>;tag=B2B.35.265.1797933788.590325424
+From: <sip:6000@192.168.56.10>;tag=uac-294
+Call-ID: 294-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.8267879.1797933788.1402024172
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:40.090715	1797933820.090715: Call-Id: 295-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:40.100223	1797933820.100223: Dead call 295-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-295-6
+To: <sip:7000@192.168.56.20>;tag=B2B.260.300.1797933788.2079647860
+From: <sip:6000@192.168.56.10>;tag=uac-295
+Call-ID: 295-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4761213.1797933788.740839567
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:40.786911	1797933820.786911: Call-Id: 303-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:40.884901	1797933820.884901: Call-Id: 305-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:40.957097	1797933820.957097: Call-Id: 306-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:41.836601	1797933821.836601: Call-Id: 307-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:42.298425	1797933822.298425: Call-Id: 323-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:42.387071	1797933822.387071: Call-Id: 324-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:42.412447	1797933822.412447: Call-Id: 325-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:42.500112	1797933822.500112: Call-Id: 326-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:42.514649	1797933822.514649: Call-Id: 327-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:44.813224	1797933824.813224: Call-Id: 465-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:44.813492	1797933824.813492: Dead call 465-721053@192.168.56.10 (aborted at index 2), received 'SIP/2.0 200 canceling
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-465-0
+To: <sip:7000@192.168.56.20>;tag=1769-02f91d16a7b4ccc73eb8e684c43b4da7
+From: <sip:6000@192.168.56.10>;tag=uac-465
+Call-ID: 465-721053@192.168.56.10
+CSeq: 1 CANCEL
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:03:58.286716	1797933838.286716: Call-Id: 444-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:03:59.816696	1797933839.816696: Call-Id: 446-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:00.605095	1797933840.605095: Call-Id: 447-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:00.607371	1797933840.607371: Call-Id: 448-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:01.236304	1797933841.236304: Call-Id: 449-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:01.892279	1797933841.892279: Call-Id: 450-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:02.098883	1797933842.098883: Call-Id: 451-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:02.856088	1797933842.856088: Call-Id: 452-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:02.856202	1797933842.856202: Call-Id: 453-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:03.143999	1797933843.143999: Call-Id: 454-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:03.333180	1797933843.333180: Call-Id: 455-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:03.642047	1797933843.642047: Call-Id: 456-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:04.319502	1797933844.319502: Call-Id: 457-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:04.425940	1797933844.425940: Call-Id: 458-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:04.625194	1797933844.625194: Call-Id: 459-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:04.888863	1797933844.888863: Call-Id: 463-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:05.258458	1797933845.258458: Call-Id: 461-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:05.832703	1797933845.832703: Call-Id: 464-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:06.327101	1797933846.327101: Call-Id: 462-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:07.703593	1797933847.703593: Call-Id: 472-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:07.962009	1797933847.962009: Call-Id: 460-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.000825	1797933848.000825: Call-Id: 470-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.040623	1797933848.040623: Call-Id: 467-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.109124	1797933848.109124: Call-Id: 471-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.149889	1797933848.149889: Call-Id: 473-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.200751	1797933848.200751: Call-Id: 468-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.259230	1797933848.259230: Call-Id: 469-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.269999	1797933848.269999: Call-Id: 476-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.303563	1797933848.303563: Call-Id: 466-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.341610	1797933848.341610: Call-Id: 479-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.354258	1797933848.354258: Call-Id: 477-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.354371	1797933848.354371: Call-Id: 480-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.386347	1797933848.386347: Call-Id: 481-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.396683	1797933848.396683: Call-Id: 482-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.416071	1797933848.416071: Call-Id: 478-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.416192	1797933848.416192: Call-Id: 474-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.450497	1797933848.450497: Call-Id: 483-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.476709	1797933848.476709: Call-Id: 484-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.504779	1797933848.504779: Call-Id: 498-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.512236	1797933848.512236: Call-Id: 501-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.514467	1797933848.514467: Call-Id: 496-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.542390	1797933848.542390: Call-Id: 486-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.683351	1797933848.683351: Call-Id: 489-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.729380	1797933848.729380: Call-Id: 502-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.747901	1797933848.747901: Call-Id: 509-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.757407	1797933848.757407: Call-Id: 497-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.781939	1797933848.781939: Call-Id: 490-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.785262	1797933848.785262: Call-Id: 510-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.787491	1797933848.787491: Call-Id: 500-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.827096	1797933848.827096: Call-Id: 511-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.846968	1797933848.846968: Call-Id: 491-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.893157	1797933848.893157: Call-Id: 487-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.899633	1797933848.899633: Call-Id: 512-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.955193	1797933848.955193: Call-Id: 495-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.959892	1797933848.959892: Call-Id: 485-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.961077	1797933848.961077: Call-Id: 506-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.967572	1797933848.967572: Call-Id: 507-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:08.980124	1797933848.980124: Call-Id: 508-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.170497	1797933849.170497: Call-Id: 516-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.201222	1797933849.201222: Call-Id: 536-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.203465	1797933849.203465: Call-Id: 521-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.216432	1797933849.216432: Call-Id: 531-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.250537	1797933849.250537: Call-Id: 492-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.258749	1797933849.258749: Call-Id: 513-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.258852	1797933849.258852: Call-Id: 537-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.265344	1797933849.265344: Call-Id: 532-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.269756	1797933849.269756: Call-Id: 522-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.275546	1797933849.275546: Call-Id: 514-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.308878	1797933849.308878: Call-Id: 538-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.310072	1797933849.310072: Call-Id: 533-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.310144	1797933849.310144: Call-Id: 523-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.327507	1797933849.327507: Call-Id: 539-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.336934	1797933849.336934: Call-Id: 541-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.337058	1797933849.337058: Call-Id: 493-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.338182	1797933849.338182: Call-Id: 526-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.355741	1797933849.355741: Call-Id: 499-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.371717	1797933849.371717: Call-Id: 542-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.371838	1797933849.371838: Call-Id: 527-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.397030	1797933849.397030: Call-Id: 503-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.397139	1797933849.397139: Call-Id: 543-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.398269	1797933849.398269: Call-Id: 528-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.404745	1797933849.404745: Call-Id: 494-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.418602	1797933849.418602: Call-Id: 488-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.437962	1797933849.437962: Call-Id: 544-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.439152	1797933849.439152: Call-Id: 529-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.488471	1797933849.488471: Call-Id: 545-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.494502	1797933849.494502: Call-Id: 540-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.497088	1797933849.497088: Call-Id: 530-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.513442	1797933849.513442: Call-Id: 546-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.515707	1797933849.515707: Call-Id: 547-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.523487	1797933849.523487: Call-Id: 548-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.525740	1797933849.525740: Call-Id: 549-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.542276	1797933849.542276: Call-Id: 534-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.604238	1797933849.604238: Call-Id: 550-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.604367	1797933849.604367: Call-Id: 535-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.627856	1797933849.627856: Call-Id: 551-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.659065	1797933849.659065: Call-Id: 517-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.673256	1797933849.673256: Call-Id: 552-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.673372	1797933849.673372: Call-Id: 518-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.719192	1797933849.719192: Call-Id: 553-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.738610	1797933849.738610: Call-Id: 554-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.740875	1797933849.740875: Call-Id: 519-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.777691	1797933849.777691: Call-Id: 520-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.797714	1797933849.797714: Call-Id: 556-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.801735	1797933849.801735: Call-Id: 555-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.886923	1797933849.886923: Call-Id: 557-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:09.992123	1797933849.992123: Call-Id: 558-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:10.096815	1797933850.096815: Call-Id: 559-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:10.099070	1797933850.099070: Call-Id: 524-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:10.170601	1797933850.170601: Discarding message which can't be mapped to a known SIPp call:
+SIP/2.0 408 Timeout
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-214-6
+To: <sip:7000@192.168.56.20>;tag=B2B.10.251.1797933782.1455390661
+From: <sip:6000@192.168.56.10>;tag=uac-214
+Call-ID: 214-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3804374.1797933782.1937971977
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+
+2026-12-22	10:04:10.182012	1797933850.182012: Aborting call on unexpected message for Call-Id '664-721053@192.168.56.10': while pausing (index 5), received 'SIP/2.0 100 Giving it a try
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-664-0
+To: <sip:7000@192.168.56.20>
+From: <sip:6000@192.168.56.10>;tag=uac-664
+Call-ID: 664-721053@192.168.56.10
+CSeq: 1 INVITE
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.195082	1797933850.195082: Call-Id: 560-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:10.195181	1797933850.195181: Call-Id: 525-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:10.235102	1797933850.235102: Dead call 472-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-472-6
+To: <sip:7000@192.168.56.20>;tag=B2B.369.308.1797933810.1740100643
+From: <sip:6000@192.168.56.10>;tag=uac-472
+Call-ID: 472-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1014247.1797933810.1204622850
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.254758	1797933850.254758: Dead call 470-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-470-6
+To: <sip:7000@192.168.56.20>;tag=B2B.307.378.1797933810.2141523473
+From: <sip:6000@192.168.56.10>;tag=uac-470
+Call-ID: 470-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7012821.1797933810.852546104
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.258876	1797933850.258876: Dead call 467-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-467-6
+To: <sip:7000@192.168.56.20>;tag=B2B.459.457.1797933809.1497217144
+From: <sip:6000@192.168.56.10>;tag=uac-467
+Call-ID: 467-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2779154.1797933809.707024262
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.272540	1797933850.272540: Dead call 471-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-471-6
+To: <sip:7000@192.168.56.20>;tag=B2B.20.413.1797933810.597796810
+From: <sip:6000@192.168.56.10>;tag=uac-471
+Call-ID: 471-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.924995.1797933810.272285465
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.280139	1797933850.280139: Dead call 473-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-473-6
+To: <sip:7000@192.168.56.20>;tag=B2B.82.343.1797933811.977474673
+From: <sip:6000@192.168.56.10>;tag=uac-473
+Call-ID: 473-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.872699.1797933811.362492832
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.287656	1797933850.287656: Dead call 484-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-484-6
+To: <sip:7000@192.168.56.20>;tag=B2B.295.9.1797933813.371693125
+From: <sip:6000@192.168.56.10>;tag=uac-484
+Call-ID: 484-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1106649.1797933813.835248332
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.288557	1797933850.288557: Dead call 545-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-545-6
+To: <sip:7000@192.168.56.20>;tag=B2B.183.20.1797933818.566794180
+From: <sip:6000@192.168.56.10>;tag=uac-545
+Call-ID: 545-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1630293.1797933818.557873944
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.289334	1797933850.289334: Dead call 558-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-558-6
+To: <sip:7000@192.168.56.20>;tag=B2B.360.231.1797933819.20669056
+From: <sip:6000@192.168.56.10>;tag=uac-558
+Call-ID: 558-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1176211.1797933819.383544385
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.291078	1797933850.291078: Dead call 540-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-540-6
+To: <sip:7000@192.168.56.20>;tag=B2B.346.125.1797933818.446240300
+From: <sip:6000@192.168.56.10>;tag=uac-540
+Call-ID: 540-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7604818.1797933818.2103588116
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.294391	1797933850.294391: Call-Id: 561-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:10.295146	1797933850.295146: Dead call 530-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-530-6
+To: <sip:7000@192.168.56.20>;tag=B2B.100.386.1797933818.411081288
+From: <sip:6000@192.168.56.10>;tag=uac-530
+Call-ID: 530-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1066403.1797933818.965974585
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.301846	1797933850.301846: Dead call 498-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-498-6
+To: <sip:7000@192.168.56.20>;tag=B2B.105.251.1797933814.119825257
+From: <sip:6000@192.168.56.10>;tag=uac-498
+Call-ID: 498-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5645372.1797933814.1122620534
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.305473	1797933850.305473: Dead call 546-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-546-6
+To: <sip:7000@192.168.56.20>;tag=B2B.20.427.1797933818.1172260221
+From: <sip:6000@192.168.56.10>;tag=uac-546
+Call-ID: 546-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3361293.1797933818.823498771
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.307585	1797933850.307585: Dead call 501-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-501-6
+To: <sip:7000@192.168.56.20>;tag=B2B.73.167.1797933815.1746769059
+From: <sip:6000@192.168.56.10>;tag=uac-501
+Call-ID: 501-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.8169173.1797933815.172597368
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.309982	1797933850.309982: Dead call 547-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-547-6
+To: <sip:7000@192.168.56.20>;tag=B2B.245.462.1797933818.1614882738
+From: <sip:6000@192.168.56.10>;tag=uac-547
+Call-ID: 547-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6868651.1797933818.108055033
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.312608	1797933850.312608: Dead call 496-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-496-6
+To: <sip:7000@192.168.56.20>;tag=B2B.24.193.1797933816.440272246
+From: <sip:6000@192.168.56.10>;tag=uac-496
+Call-ID: 496-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1957185.1797933816.1538481431
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.320286	1797933850.320286: Dead call 548-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-548-6
+To: <sip:7000@192.168.56.20>;tag=B2B.100.485.1797933818.530998946
+From: <sip:6000@192.168.56.10>;tag=uac-548
+Call-ID: 548-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2407013.1797933818.627914243
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.325436	1797933850.325436: Dead call 549-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-549-6
+To: <sip:7000@192.168.56.20>;tag=B2B.323.440.1797933818.1359660015
+From: <sip:6000@192.168.56.10>;tag=uac-549
+Call-ID: 549-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1276960.1797933818.131089089
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.327322	1797933850.327322: Dead call 534-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-534-6
+To: <sip:7000@192.168.56.20>;tag=B2B.223.246.1797933818.1582471990
+From: <sip:6000@192.168.56.10>;tag=uac-534
+Call-ID: 534-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5498656.1797933818.546683938
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.328920	1797933850.328920: Dead call 486-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-486-6
+To: <sip:7000@192.168.56.20>;tag=B2B.357.451.1797933816.2035630849
+From: <sip:6000@192.168.56.10>;tag=uac-486
+Call-ID: 486-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1098256.1797933816.321646212
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.334077	1797933850.334077: Dead call 559-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-559-6
+To: <sip:7000@192.168.56.20>;tag=B2B.70.186.1797933819.803847559
+From: <sip:6000@192.168.56.10>;tag=uac-559
+Call-ID: 559-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7205627.1797933819.1616319652
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.344109	1797933850.344109: Dead call 524-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-524-6
+To: <sip:7000@192.168.56.20>;tag=B2B.476.500.1797933819.978872573
+From: <sip:6000@192.168.56.10>;tag=uac-524
+Call-ID: 524-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4459741.1797933819.151873433
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.345021	1797933850.345021: Dead call 550-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-550-6
+To: <sip:7000@192.168.56.20>;tag=B2B.93.383.1797933818.1841409429
+From: <sip:6000@192.168.56.10>;tag=uac-550
+Call-ID: 550-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5229641.1797933818.1870133012
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.345761	1797933850.345761: Dead call 535-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-535-6
+To: <sip:7000@192.168.56.20>;tag=B2B.448.281.1797933818.879943077
+From: <sip:6000@192.168.56.10>;tag=uac-535
+Call-ID: 535-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6043745.1797933818.66004507
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.346333	1797933850.346333: Dead call 551-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-551-6
+To: <sip:7000@192.168.56.20>;tag=B2B.319.418.1797933818.1048815297
+From: <sip:6000@192.168.56.10>;tag=uac-551
+Call-ID: 551-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3818057.1797933818.1908456758
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.347007	1797933850.347007: Dead call 517-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-517-6
+To: <sip:7000@192.168.56.20>;tag=B2B.5.215.1797933818.1606689241
+From: <sip:6000@192.168.56.10>;tag=uac-517
+Call-ID: 517-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3654844.1797933818.958203517
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.349423	1797933850.349423: Dead call 552-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-552-6
+To: <sip:7000@192.168.56.20>;tag=B2B.155.313.1797933818.1562793710
+From: <sip:6000@192.168.56.10>;tag=uac-552
+Call-ID: 552-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.3979710.1797933818.1625106332
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.354734	1797933850.354734: Dead call 518-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-518-6
+To: <sip:7000@192.168.56.20>;tag=B2B.373.238.1797933818.381284647
+From: <sip:6000@192.168.56.10>;tag=uac-518
+Call-ID: 518-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5956390.1797933818.1876452562
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.357282	1797933850.357282: Dead call 489-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-489-6
+To: <sip:7000@192.168.56.20>;tag=B2B.149.464.1797933816.227280714
+From: <sip:6000@192.168.56.10>;tag=uac-489
+Call-ID: 489-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2100942.1797933816.1459787971
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.363721	1797933850.363721: Call-Id: 475-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:10.382473	1797933850.382473: Dead call 560-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-560-6
+To: <sip:7000@192.168.56.20>;tag=B2B.340.121.1797933819.541846307
+From: <sip:6000@192.168.56.10>;tag=uac-560
+Call-ID: 560-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1231641.1797933819.1178134259
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.384300	1797933850.384300: Dead call 525-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-525-6
+To: <sip:7000@192.168.56.20>;tag=B2B.189.23.1797933819.1364710212
+From: <sip:6000@192.168.56.10>;tag=uac-525
+Call-ID: 525-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5181948.1797933819.2092531474
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.390272	1797933850.390272: Call-Id: 562-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:10.390368	1797933850.390368: Dead call 559-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-559-6
+To: <sip:7000@192.168.56.20>;tag=B2B.70.186.1797933819.803847559
+From: <sip:6000@192.168.56.10>;tag=uac-559
+Call-ID: 559-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7205627.1797933819.1616319652
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.390396	1797933850.390396: Dead call 524-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-524-6
+To: <sip:7000@192.168.56.20>;tag=B2B.476.500.1797933819.978872573
+From: <sip:6000@192.168.56.10>;tag=uac-524
+Call-ID: 524-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4459741.1797933819.151873433
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.390799	1797933850.390799: Dead call 553-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-553-6
+To: <sip:7000@192.168.56.20>;tag=B2B.380.348.1797933818.1204783419
+From: <sip:6000@192.168.56.10>;tag=uac-553
+Call-ID: 553-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5207407.1797933818.402801855
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.398979	1797933850.398979: Call-Id: 515-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:10.401363	1797933850.401363: Dead call 502-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-502-6
+To: <sip:7000@192.168.56.20>;tag=B2B.422.62.1797933816.723395533
+From: <sip:6000@192.168.56.10>;tag=uac-502
+Call-ID: 502-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2208591.1797933816.2054428112
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.404441	1797933850.404441: Dead call 554-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-554-6
+To: <sip:7000@192.168.56.20>;tag=B2B.217.243.1797933818.1312838452
+From: <sip:6000@192.168.56.10>;tag=uac-554
+Call-ID: 554-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2761383.1797933818.611485863
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.408024	1797933850.408024: Dead call 519-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-519-6
+To: <sip:7000@192.168.56.20>;tag=B2B.84.193.1797933818.1940752695
+From: <sip:6000@192.168.56.10>;tag=uac-519
+Call-ID: 519-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1154180.1797933818.1945147337
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.409341	1797933850.409341: Dead call 509-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-509-6
+To: <sip:7000@192.168.56.20>;tag=B2B.337.447.1797933817.1363159947
+From: <sip:6000@192.168.56.10>;tag=uac-509
+Call-ID: 509-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1666817.1797933817.1202888086
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.417401	1797933850.417401: Dead call 497-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-497-6
+To: <sip:7000@192.168.56.20>;tag=B2B.249.228.1797933816.1846016067
+From: <sip:6000@192.168.56.10>;tag=uac-497
+Call-ID: 497-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.2153432.1797933816.352033770
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.429929	1797933850.429929: Dead call 520-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-520-6
+To: <sip:7000@192.168.56.20>;tag=B2B.353.128.1797933818.471042074
+From: <sip:6000@192.168.56.10>;tag=uac-520
+Call-ID: 520-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.609966.1797933818.1623592238
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.434742	1797933850.434742: Dead call 490-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-490-6
+To: <sip:7000@192.168.56.20>;tag=B2B.351.403.1797933817.1147347925
+From: <sip:6000@192.168.56.10>;tag=uac-490
+Call-ID: 490-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.493811.1797933817.1898049293
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.439731	1797933850.439731: Dead call 510-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-510-6
+To: <sip:7000@192.168.56.20>;tag=B2B.107.390.1797933817.1319945293
+From: <sip:6000@192.168.56.10>;tag=uac-510
+Call-ID: 510-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1529850.1797933817.454927146
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.444343	1797933850.444343: Dead call 500-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-500-6
+To: <sip:7000@192.168.56.20>;tag=B2B.360.132.1797933815.327689122
+From: <sip:6000@192.168.56.10>;tag=uac-500
+Call-ID: 500-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1369835.1797933815.937883648
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.447591	1797933850.447591: Dead call 561-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-561-6
+To: <sip:7000@192.168.56.20>;tag=B2B.53.156.1797933819.456495257
+From: <sip:6000@192.168.56.10>;tag=uac-561
+Call-ID: 561-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.5981237.1797933819.1092462703
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.448263	1797933850.448263: Dead call 556-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-556-6
+To: <sip:7000@192.168.56.20>;tag=B2B.279.173.1797933818.193691438
+From: <sip:6000@192.168.56.10>;tag=uac-556
+Call-ID: 556-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7359884.1797933818.2115289165
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.448988	1797933850.448988: Dead call 555-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-555-6
+To: <sip:7000@192.168.56.20>;tag=B2B.442.278.1797933818.2071841784
+From: <sip:6000@192.168.56.10>;tag=uac-555
+Call-ID: 555-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.854263.1797933818.584692946
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.449848	1797933850.449848: Dead call 511-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-511-6
+To: <sip:7000@192.168.56.20>;tag=B2B.332.425.1797933817.710943076
+From: <sip:6000@192.168.56.10>;tag=uac-511
+Call-ID: 511-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4289057.1797933817.1530981772
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.454832	1797933850.454832: Dead call 491-721053@192.168.56.10 (aborted at index 7), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721053-491-6
+To: <sip:7000@192.168.56.20>;tag=B2B.64.438.1797933817.1032589288
+From: <sip:6000@192.168.56.10>;tag=uac-491
+Call-ID: 491-721053@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.7462158.1797933817.579378007
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:04:10.491478	1797933850.491478: Call-Id: 563-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:10.597420	1797933850.597420: Call-Id: 564-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:10.689607	1797933850.689607: Call-Id: 565-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:10.787747	1797933850.787747: Call-Id: 566-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:10.890209	1797933850.890209: Call-Id: 567-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:10.987742	1797933850.987742: Call-Id: 568-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:11.087750	1797933851.087750: Call-Id: 569-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:11.194915	1797933851.194915: Call-Id: 570-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:11.289057	1797933851.289057: Call-Id: 571-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:11.396625	1797933851.396625: Call-Id: 572-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:11.512057	1797933851.512057: Call-Id: 573-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:11.598384	1797933851.598384: Call-Id: 574-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:11.695221	1797933851.695221: Call-Id: 575-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:11.790115	1797933851.790115: Call-Id: 576-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:11.892095	1797933851.892095: Call-Id: 577-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:11.990370	1797933851.990370: Call-Id: 578-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:12.088702	1797933852.088702: Call-Id: 579-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:12.200014	1797933852.200014: Call-Id: 580-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:12.287799	1797933852.287799: Call-Id: 581-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:12.389772	1797933852.389772: Call-Id: 582-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:12.486499	1797933852.486499: Call-Id: 583-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:12.602388	1797933852.602388: Call-Id: 584-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:12.686340	1797933852.686340: Call-Id: 585-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:12.790513	1797933852.790513: Call-Id: 586-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:12.896106	1797933852.896106: Call-Id: 587-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:12.990644	1797933852.990644: Call-Id: 588-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:13.066685	1797933853.066685: Call-Id: 700-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:13.086545	1797933853.086545: Call-Id: 589-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:13.191917	1797933853.191917: Call-Id: 590-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:13.296655	1797933853.296655: Call-Id: 591-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:13.358761	1797933853.358761: Call-Id: 701-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:13.389641	1797933853.389641: Call-Id: 592-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:13.488569	1797933853.488569: Call-Id: 593-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:13.611715	1797933853.611715: Call-Id: 594-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:13.692956	1797933853.692956: Call-Id: 595-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:13.788334	1797933853.788334: Call-Id: 596-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:13.893020	1797933853.893020: Call-Id: 597-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:13.996484	1797933853.996484: Call-Id: 598-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:14.089062	1797933854.089062: Call-Id: 599-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:14.186457	1797933854.186457: Call-Id: 600-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:14.290398	1797933854.290398: Call-Id: 601-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:14.390626	1797933854.390626: Call-Id: 602-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:14.496217	1797933854.496217: Call-Id: 603-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:14.612606	1797933854.612606: Call-Id: 604-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:14.701044	1797933854.701044: Call-Id: 605-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:14.790215	1797933854.790215: Call-Id: 606-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:14.887187	1797933854.887187: Call-Id: 607-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:14.961107	1797933854.961107: Call-Id: 706-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:14.991480	1797933854.991480: Call-Id: 608-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:15.092791	1797933855.092791: Call-Id: 609-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:15.187778	1797933855.187778: Call-Id: 610-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:15.290736	1797933855.290736: Call-Id: 611-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:15.389233	1797933855.389233: Call-Id: 612-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:15.490193	1797933855.490193: Call-Id: 613-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:15.497046	1797933855.497046: Call-Id: 504-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:15.627337	1797933855.627337: Call-Id: 614-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:15.635075	1797933855.635075: Call-Id: 505-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:15.690334	1797933855.690334: Call-Id: 615-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:15.759823	1797933855.759823: Call-Id: 707-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:15.789026	1797933855.789026: Call-Id: 616-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:15.888570	1797933855.888570: Call-Id: 617-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:15.989219	1797933855.989219: Call-Id: 618-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:15.993577	1797933855.993577: Call-Id: 708-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:16.013356	1797933856.013356: Call-Id: 709-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:16.091397	1797933856.091397: Call-Id: 619-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:16.191789	1797933856.191789: Call-Id: 620-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:16.288806	1797933856.288806: Call-Id: 621-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:16.396087	1797933856.396087: Call-Id: 622-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:16.494079	1797933856.494079: Call-Id: 623-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:16.601569	1797933856.601569: Call-Id: 624-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:16.724949	1797933856.724949: Call-Id: 625-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:16.790781	1797933856.790781: Call-Id: 626-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:16.891441	1797933856.891441: Call-Id: 627-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:16.998192	1797933856.998192: Call-Id: 628-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:17.107381	1797933857.107381: Call-Id: 629-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:17.196474	1797933857.196474: Call-Id: 630-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:17.308084	1797933857.308084: Call-Id: 631-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:17.444818	1797933857.444818: Call-Id: 632-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:17.518412	1797933857.518412: Call-Id: 633-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:17.681957	1797933857.681957: Call-Id: 634-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:17.747005	1797933857.747005: Call-Id: 635-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:17.811597	1797933857.811597: Call-Id: 636-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:17.934994	1797933857.934994: Call-Id: 637-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:18.075876	1797933858.075876: Call-Id: 638-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:18.127482	1797933858.127482: Call-Id: 639-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:18.260499	1797933858.260499: Call-Id: 640-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:18.364691	1797933858.364691: Call-Id: 641-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:18.410744	1797933858.410744: Call-Id: 642-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:18.544963	1797933858.544963: Call-Id: 643-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:18.640456	1797933858.640456: Call-Id: 644-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:18.769107	1797933858.769107: Call-Id: 645-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:18.840356	1797933858.840356: Call-Id: 646-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:18.970208	1797933858.970208: Call-Id: 712-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:19.003476	1797933859.003476: Call-Id: 647-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:19.064618	1797933859.064618: Call-Id: 648-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:19.191915	1797933859.191915: Call-Id: 649-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:19.250995	1797933859.250995: Call-Id: 650-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:19.367091	1797933859.367091: Call-Id: 651-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:19.502626	1797933859.502626: Call-Id: 652-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:19.542204	1797933859.542204: Call-Id: 653-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:19.655076	1797933859.655076: Call-Id: 654-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:19.769202	1797933859.769202: Call-Id: 655-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:19.876285	1797933859.876285: Call-Id: 656-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:19.975426	1797933859.975426: Call-Id: 713-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:20.039905	1797933860.039905: Call-Id: 657-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:20.058169	1797933860.058169: Call-Id: 658-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:20.132048	1797933860.132048: Call-Id: 659-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:20.287546	1797933860.287546: Call-Id: 660-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:20.372457	1797933860.372457: Call-Id: 661-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:20.522584	1797933860.522584: Call-Id: 662-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:20.598472	1797933860.598472: Call-Id: 714-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:20.611355	1797933860.611355: Call-Id: 715-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:20.764037	1797933860.764037: Call-Id: 663-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:20.855071	1797933860.855071: Call-Id: 665-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:21.006194	1797933861.006194: Call-Id: 666-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:21.088455	1797933861.088455: Call-Id: 667-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:21.483195	1797933861.483195: Call-Id: 668-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:21.788071	1797933861.788071: Call-Id: 669-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:22.039794	1797933862.039794: Call-Id: 670-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:22.138381	1797933862.138381: Call-Id: 671-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:22.505484	1797933862.505484: Call-Id: 672-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:22.629719	1797933862.629719: Call-Id: 673-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:22.642626	1797933862.642626: Call-Id: 674-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:23.067224	1797933863.067224: Call-Id: 675-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:23.265616	1797933863.265616: Call-Id: 676-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:23.306350	1797933863.306350: Call-Id: 720-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:23.601764	1797933863.601764: Call-Id: 677-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:23.736219	1797933863.736219: Call-Id: 678-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:23.808846	1797933863.808846: Call-Id: 721-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:24.157836	1797933864.157836: Call-Id: 679-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:24.303900	1797933864.303900: Call-Id: 680-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:24.586460	1797933864.586460: Call-Id: 723-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:24.666848	1797933864.666848: Call-Id: 724-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:24.677626	1797933864.677626: Call-Id: 725-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:24.689484	1797933864.689484: Call-Id: 726-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:24.734379	1797933864.734379: Call-Id: 727-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:24.761085	1797933864.761085: Call-Id: 728-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:24.854712	1797933864.854712: Call-Id: 681-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:24.858091	1797933864.858091: Call-Id: 682-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.107593	1797933865.107593: Call-Id: 747-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.129063	1797933865.129063: Call-Id: 748-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.133465	1797933865.133465: Call-Id: 763-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.153808	1797933865.153808: Call-Id: 765-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.170963	1797933865.170963: Call-Id: 764-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.171323	1797933865.171323: Call-Id: 758-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.184325	1797933865.184325: Call-Id: 766-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.186595	1797933865.186595: Call-Id: 759-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.186680	1797933865.186680: Call-Id: 767-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.188859	1797933865.188859: Call-Id: 768-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.191064	1797933865.191064: Call-Id: 760-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.201773	1797933865.201773: Call-Id: 785-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.204058	1797933865.204058: Call-Id: 780-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.206283	1797933865.206283: Call-Id: 770-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.247995	1797933865.247995: Call-Id: 786-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.248160	1797933865.248160: Call-Id: 781-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.251423	1797933865.251423: Call-Id: 771-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.386993	1797933865.386993: Call-Id: 787-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.387164	1797933865.387164: Call-Id: 782-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.390429	1797933865.390429: Call-Id: 772-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:2 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:25.902203	1797933865.902203: Call-Id: 683-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:26.092339	1797933866.092339: Call-Id: 684-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:26.366457	1797933866.366457: Call-Id: 685-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:26.502023	1797933866.502023: Call-Id: 686-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:27.318117	1797933867.318117: Call-Id: 687-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:29.510067	1797933869.510067: Call-Id: 688-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:29.787915	1797933869.787915: Aborting call on UDP retransmission timeout for Call-ID '741-721053@192.168.56.10'
+2026-12-22	10:04:29.887098	1797933869.887098: Aborting call on UDP retransmission timeout for Call-ID '742-721053@192.168.56.10'
+2026-12-22	10:04:30.764205	1797933870.764205: Call-Id: 689-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:32.288331	1797933872.288331: Aborting call on UDP retransmission timeout for Call-ID '749-721053@192.168.56.10'
+2026-12-22	10:04:32.786657	1797933872.786657: Aborting call on UDP retransmission timeout for Call-ID '750-721053@192.168.56.10'
+2026-12-22	10:04:32.842096	1797933872.842096: Call-Id: 690-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:32.846453	1797933872.846453: Call-Id: 691-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:33.488574	1797933873.488574: Aborting call on UDP retransmission timeout for Call-ID '751-721053@192.168.56.10'
+2026-12-22	10:04:33.686784	1797933873.686784: Aborting call on UDP retransmission timeout for Call-ID '752-721053@192.168.56.10'
+2026-12-22	10:04:34.387225	1797933874.387225: Aborting call on UDP retransmission timeout for Call-ID '753-721053@192.168.56.10'
+2026-12-22	10:04:34.488553	1797933874.488553: Aborting call on UDP retransmission timeout for Call-ID '754-721053@192.168.56.10'
+2026-12-22	10:04:34.686530	1797933874.686530: Aborting call on UDP retransmission timeout for Call-ID '755-721053@192.168.56.10'
+2026-12-22	10:04:34.890006	1797933874.890006: Aborting call on UDP retransmission timeout for Call-ID '756-721053@192.168.56.10'
+2026-12-22	10:04:35.188017	1797933875.188017: Aborting call on UDP retransmission timeout for Call-ID '757-721053@192.168.56.10'
+2026-12-22	10:04:35.603512	1797933875.603512: Call-Id: 692-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:36.488457	1797933876.488457: Aborting call on UDP retransmission timeout for Call-ID '761-721053@192.168.56.10'
+2026-12-22	10:04:36.786533	1797933876.786533: Aborting call on UDP retransmission timeout for Call-ID '762-721053@192.168.56.10'
+2026-12-22	10:04:38.309982	1797933878.309982: Call-Id: 693-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:38.310107	1797933878.310107: Call-Id: 694-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:39.233996	1797933879.233996: Call-Id: 695-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:39.739807	1797933879.739807: Call-Id: 696-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:39.739940	1797933879.739940: Call-Id: 697-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:39.786686	1797933879.786686: Aborting call on UDP retransmission timeout for Call-ID '769-721053@192.168.56.10'
+2026-12-22	10:04:39.971594	1797933879.971594: Call-Id: 698-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.007980	1797933880.007980: Call-Id: 699-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.029358	1797933880.029358: Call-Id: 705-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.106918	1797933880.106918: Call-Id: 702-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.107045	1797933880.107045: Call-Id: 703-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.134712	1797933880.134712: Call-Id: 704-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.138073	1797933880.138073: Call-Id: 718-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.153078	1797933880.153078: Call-Id: 710-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.155343	1797933880.155343: Call-Id: 711-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.157546	1797933880.157546: Call-Id: 717-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.174656	1797933880.174656: Call-Id: 719-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.186448	1797933880.186448: Aborting call on UDP retransmission timeout for Call-ID '773-721053@192.168.56.10'
+2026-12-22	10:04:40.190782	1797933880.190782: Call-Id: 716-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.202578	1797933880.202578: Call-Id: 729-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.215428	1797933880.215428: Call-Id: 730-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.219790	1797933880.219790: Call-Id: 731-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.235912	1797933880.235912: Call-Id: 732-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.237099	1797933880.237099: Call-Id: 733-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.239419	1797933880.239419: Call-Id: 734-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.243741	1797933880.243741: Call-Id: 735-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.250182	1797933880.250182: Call-Id: 736-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.250255	1797933880.250255: Call-Id: 737-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.260905	1797933880.260905: Call-Id: 738-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.279052	1797933880.279052: Call-Id: 739-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.285546	1797933880.285546: Aborting call on UDP retransmission timeout for Call-ID '774-721053@192.168.56.10'
+2026-12-22	10:04:40.294111	1797933880.294111: Call-Id: 740-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.294223	1797933880.294223: Call-Id: 743-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.340923	1797933880.340923: Call-Id: 744-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.364429	1797933880.364429: Call-Id: 745-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.387970	1797933880.387970: Aborting call on UDP retransmission timeout for Call-ID '775-721053@192.168.56.10'
+2026-12-22	10:04:40.395542	1797933880.395542: Call-Id: 722-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.442312	1797933880.442312: Call-Id: 746-721053@192.168.56.10, receive timeout on message Luminor CPS10 UAC PCMA:7 without label to jump to (ontimeout attribute): aborting call
+2026-12-22	10:04:40.488189	1797933880.488189: Aborting call on UDP retransmission timeout for Call-ID '776-721053@192.168.56.10'
+2026-12-22	10:04:40.588435	1797933880.588435: Aborting call on UDP retransmission timeout for Call-ID '777-721053@192.168.56.10'
+2026-12-22	10:04:40.686227	1797933880.686227: Aborting call on UDP retransmission timeout for Call-ID '778-721053@192.168.56.10'
+2026-12-22	10:04:40.787086	1797933880.787086: Aborting call on UDP retransmission timeout for Call-ID '779-721053@192.168.56.10'
+2026-12-22	10:04:41.187322	1797933881.187322: Aborting call on UDP retransmission timeout for Call-ID '783-721053@192.168.56.10'
+2026-12-22	10:04:41.286206	1797933881.286206: Aborting call on UDP retransmission timeout for Call-ID '784-721053@192.168.56.10'
+2026-12-22	10:04:41.688723	1797933881.688723: Aborting call on UDP retransmission timeout for Call-ID '788-721053@192.168.56.10'
+2026-12-22	10:04:41.787535	1797933881.787535: Aborting call on UDP retransmission timeout for Call-ID '789-721053@192.168.56.10'
+2026-12-22	10:04:41.886213	1797933881.886213: Aborting call on UDP retransmission timeout for Call-ID '790-721053@192.168.56.10'
+2026-12-22	10:04:41.986081	1797933881.986081: Aborting call on UDP retransmission timeout for Call-ID '791-721053@192.168.56.10'
+2026-12-22	10:04:42.087002	1797933882.087002: Aborting call on UDP retransmission timeout for Call-ID '792-721053@192.168.56.10'
+2026-12-22	10:04:42.185844	1797933882.185844: Aborting call on UDP retransmission timeout for Call-ID '793-721053@192.168.56.10'
+2026-12-22	10:04:42.292183	1797933882.292183: Aborting call on UDP retransmission timeout for Call-ID '794-721053@192.168.56.10'
+2026-12-22	10:04:42.385684	1797933882.385684: Aborting call on UDP retransmission timeout for Call-ID '795-721053@192.168.56.10'
+2026-12-22	10:04:42.489824	1797933882.489824: Aborting call on UDP retransmission timeout for Call-ID '796-721053@192.168.56.10'
+2026-12-22	10:04:42.586359	1797933882.586359: Aborting call on UDP retransmission timeout for Call-ID '797-721053@192.168.56.10'
+2026-12-22	10:04:42.689337	1797933882.689337: Aborting call on UDP retransmission timeout for Call-ID '798-721053@192.168.56.10'
+2026-12-22	10:04:42.788058	1797933882.788058: Aborting call on UDP retransmission timeout for Call-ID '799-721053@192.168.56.10'
+2026-12-22	10:04:42.887230	1797933882.887230: Aborting call on UDP retransmission timeout for Call-ID '800-721053@192.168.56.10'
+2026-12-22	10:04:42.985988	1797933882.985988: Aborting call on UDP retransmission timeout for Call-ID '801-721053@192.168.56.10'
+2026-12-22	10:04:43.090082	1797933883.090082: Aborting call on UDP retransmission timeout for Call-ID '802-721053@192.168.56.10'
+2026-12-22	10:04:43.189062	1797933883.189062: Aborting call on UDP retransmission timeout for Call-ID '803-721053@192.168.56.10'
+2026-12-22	10:04:43.287841	1797933883.287841: Aborting call on UDP retransmission timeout for Call-ID '804-721053@192.168.56.10'
+2026-12-22	10:04:43.387609	1797933883.387609: Aborting call on UDP retransmission timeout for Call-ID '805-721053@192.168.56.10'
+2026-12-22	10:04:43.486303	1797933883.486303: Aborting call on UDP retransmission timeout for Call-ID '806-721053@192.168.56.10'
+2026-12-22	10:04:43.588340	1797933883.588340: Aborting call on UDP retransmission timeout for Call-ID '807-721053@192.168.56.10'
+2026-12-22	10:04:43.689053	1797933883.689053: Aborting call on UDP retransmission timeout for Call-ID '808-721053@192.168.56.10'
+2026-12-22	10:04:43.789948	1797933883.789948: Aborting call on UDP retransmission timeout for Call-ID '809-721053@192.168.56.10'
+2026-12-22	10:04:43.888804	1797933883.888804: Aborting call on UDP retransmission timeout for Call-ID '810-721053@192.168.56.10'
+2026-12-22	10:04:43.987670	1797933883.987670: Aborting call on UDP retransmission timeout for Call-ID '811-721053@192.168.56.10'
+2026-12-22	10:04:44.088584	1797933884.088584: Aborting call on UDP retransmission timeout for Call-ID '812-721053@192.168.56.10'
