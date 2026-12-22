@@ -10,8 +10,7 @@
 | G.711 | 2 | 1400 PASS | 500 PASS (3 × 30 min) | **500** | **250** | 10 (não medido acima) |
 | G.729 | 2 | 1500 PASS | 500 (2 PASS, 1 FAIL, 1 DEGRADED) | NÃO HOMOLOGADO | NÃO HOMOLOGADO | 10 |
 | Standard | 2 | 500 (1 PASS + 1 DEGRADED) | 100 PASS (3 × 30 min) | **100** | **50** | 10 (não medido acima) |
-| Luminor | 2 | 500 PASS | 100 PASS (3 × 30 min) | **100** | **50** | 10 (não medido acima) |
-| Bridge | 4 | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO |
+| Luminor | 2 | 500 PASS | 100 PASS (3 × 30 min) | **100** | **50** | 10 (não medido acima) || Bridge | 4 | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO |
 | G.711 | 4 | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO |
 | G.729 | 4 | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO |
 | Standard | 4 | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO |

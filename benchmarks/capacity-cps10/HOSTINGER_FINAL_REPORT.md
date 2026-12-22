@@ -17,10 +17,10 @@
 | Bridge | 2500 (60 s, 99,1% das 4 vCPUs) | 2500 em 5 min (FAIL, 99,7%) | **2000 PASS (3/3)** |
 | G.711 | 1400 (60 s, 73,4%) | 1450 (DEGRADED, 80,0%) | 500 PASS (3/3) |
 | G.729 | 1500 (60 s, 85,4%) | 1750 (DEGRADED, 93,0%) | 500 (2 PASS, 1 FAIL, 1 DEGRADED) |
-| Standard | 500 (1 PASS + 1 DEGRADED) | 600 (FAIL) | 100 PASS (3/3) |
-| Luminor | 500 PASS | 600 (FAIL) | 100 PASS (3/3) |
+| Standard | 500 (1 PASS + 1 DEGRADED) | 525 (DEGRADED, RSS 1,27 GB) | 100 PASS (3/3) |
+| Luminor | 500 PASS | 525 (FAIL, RSS 1,52 GB) | 100 PASS (3/3) |
 
-Em transcoding c600: RSS de pico 990 MB (Standard) e 1125 MB (Luminor), setup p99 13,2/13,9 s, CPU 84,8%/87,2% das 4 vCPUs. O gargalo é latência/memória antes de CPU total.
+Em transcoding c525–600: RSS de pico 990–1521 MB, setup p99 1,6–13,9 s, CPU 83,8–97,5% das 4 vCPUs. O gargalo é latência/memória antes de CPU total.
 
 ## 3. Standard versus Luminor
 
