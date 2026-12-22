@@ -109,3 +109,13 @@ Acesso SSH validado com `BatchMode=yes` (sem credenciais armazenadas).
 - Nenhum reset, checkout destrutivo, clean ou alteração no diretório do desenvolvimento atual.
 - Baseline congelada registrada em `BASELINE.md` e `BASELINE_MANIFEST.json`.
 - Worktrees de pesquisa criados em diretórios independentes.
+
+## 10. Binários e bibliotecas pré-compilados
+
+- Nos diretórios do repositório (`apps`, `engines`, `installer`) não há binários Go,
+  OpenSIPS ou RTPengine pré-compilados; `engines/opensips` contém fontes, patches e
+  templates; `engines/rtpengine` contém patches e templates.
+- Bibliotecas privadas do transcoding (por exemplo, artefatos RC.2 fora do Git) não são
+  versionadas.
+- Logo, não foi possível registrar hashes de binários/bibliotecas neste ambiente; registrar
+  hashes quando houver builds reproduzíveis.
