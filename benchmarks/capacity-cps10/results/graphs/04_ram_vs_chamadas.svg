@@ -22,9 +22,11 @@
 <text x="666.7" y="481.0" class="tick" text-anchor="middle">2,000</text>
 <text x="923.3" y="481.0" class="tick" text-anchor="middle">3,000</text>
 <circle cx="155.0" cy="335.1" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="155.0" cy="333.6" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="155.0" cy="364.6" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="155.0" cy="368.6" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="155.0" cy="334.0" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="155.0" cy="336.5" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="156.3" cy="359.1" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="166.5" cy="360.6" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="166.5" cy="364.2" r="4.2" fill="#1f77b4" opacity="0.92"/>
@@ -36,6 +38,7 @@
 <circle cx="179.4" cy="355.8" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="179.4" cy="318.2" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="192.2" cy="344.7" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="205.0" cy="344.1" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="217.8" cy="339.6" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="230.7" cy="309.8" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="282.0" cy="317.5" r="4.2" fill="#1f77b4" opacity="0.92"/>

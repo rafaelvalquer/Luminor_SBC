@@ -25,6 +25,17 @@ Evidências por rodada: `result.json` (SIP, RTP, sistema, NG, classificação), 
 - A rodada antiga `local_bridge_smoke1` foi descartada por bug de unidade na consolidação de CPU (sampler sem dados de CPU por núcleo antes da correção); não integra os resultados.
 - A classificação de limite/desempenho ainda depende das rodadas oficiais (patamares longos, repetições e sustentado).
 
+### 1.1 Recuperação RC.2 (2026-12-22)
+
+O artefato interno `luminor-transcoding-engine-1.0.0-rc.2-linux-x86-64-internal.tar.gz` foi recuperado localmente e extraído em diretório persistente fora do Git; as bibliotecas foram verificadas contra o `SHA256SUMS`/manifesto oficial e copiadas para Hostinger e Lightsail (hashes conferidos em cada máquina).
+
+| Rodada | Modo | Biblioteca/hash | Chamadas | Pernas transcodificadas | Payloads | Perda RTP fwd/rev | Atraso RTP p99 (ms) | Classe |
+| --- | --- | --- | ---: | ---: | --- | ---: | ---: | --- |
+| `rc2_recovery_standard_c5` | Standard | reference `d710246a...` | 157 | 10 | `[8,18]` | 0/0 | 62,812 | PASS |
+| `rc2_recovery_luminor_c5` | Luminor | optimized `0e681d98...` | 157 | 10 | `[8,18]` | 0/0 | 20,051 | PASS |
+
+Os hashes carregados em runtime coincidem com os registrados; ambas as engines transcodificaram PCMA↔G.729 nos dois sentidos, sem perda. O atraso entre as duas rodadas não é comparável (execuções isoladas, carga do host distinta); a comparação de capacidade Standard × Luminor exige rodadas equivalentes.
+
 ## 2. Qualificação do gerador (UAC→UAS direto, sem SBC)
 
 Rodadas em `results/qualification/generator_direct/`, SIPp em namespace isolado, CAPS 10, sem SBC. Objetivo: estabelecer o teto do próprio gerador antes de atribuir limites ao SBC.
