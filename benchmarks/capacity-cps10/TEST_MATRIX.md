@@ -30,6 +30,7 @@ Legenda: PASS / DEGRADED / FAIL conforme metodologia; `QUALIF` indica smoke func
 Preenchimento incremental conforme execução. Colunas: `PASS/DEGRADED/FAIL`, janela real, nº repetições, evidência.
 
 > Exploração Ryzen (CAPS 10, janela 60 s, não homologa): Bridge c500–c2500 PASS e c3000 FAIL por saturação do SBC; G.711 e G.729 c500 PASS. Detalhes em `BENCHMARK_RESULTS.md`.
+> Hostinger e Lightsail têm apenas explorações de 60 s (100/50 chamadas, três modos simples) e smoke; não são patamares oficiais.
 
 ### Ryzen 9 5950X
 

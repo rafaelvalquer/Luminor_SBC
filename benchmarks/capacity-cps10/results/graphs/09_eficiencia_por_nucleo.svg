@@ -22,9 +22,11 @@
 <text x="663.0" y="481.0" class="tick" text-anchor="middle">2,000</text>
 <text x="923.6" y="481.0" class="tick" text-anchor="middle">3,000</text>
 <circle cx="155.0" cy="262.5" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="155.0" cy="247.2" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="155.0" cy="257.0" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="168.0" cy="205.4" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="168.0" cy="205.1" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="168.0" cy="194.3" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="168.1" cy="311.5" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="220.1" cy="309.7" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="272.2" cy="317.2" r="4.2" fill="#1f77b4" opacity="0.92"/>

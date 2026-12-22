@@ -67,8 +67,10 @@ A c3000 falhou: o SBC atingiu **99,4% das 4 CPUs alocadas** (RTPengine 384% de u
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | `hostinger/bridge/c100/w60-explore2` | Hostinger | 100 | 712 | 0 | 10,0 | 100,0 | 9,198 | 16,237 | 6,373 | 410 | 0/0 | 0,754 | 3,0 | PASS |
 | `hostinger/passthrough_g711/c100/w60-explore1` | Hostinger | 100 | 712 | 0 | 10,0 | 100,0 | 5,064 | 16,22 | 6,39 | 406 | 0/0 | 0,326 | 2,857 | PASS |
+| `hostinger/passthrough_g729/c100/w60-explore1` | Hostinger | 100 | 712 | 0 | 10,0 | 100,0 | 8,218 | 15,576 | 6,0 | 410 | 0/0 | 0,511 | 1,826 | PASS |
 | `lightsail/bridge/c50/w60-explore2` | Lightsail | 50 | 662 | 0 | 10,0 | 50,0 | 21,742 | 10,407 | 4,525 | 206 | 0/0 | 2,244 | 1,276 | PASS |
 | `lightsail/passthrough_g711/c50/w60-explore1` | Lightsail | 50 | 662 | 0 | 10,0 | 50,008 | 14,748 | 10,136 | 4,525 | 210 | 0/0 | 0,425 | 1,106 | PASS |
+| `lightsail/passthrough_g729/c50/w60-explore1` | Lightsail | 50 | 662 | 0 | 10,0 | 50,0 | 6,403 | 9,678 | 4,492 | 206 | 0/0 | 0,695 | 0,581 | PASS |
 
 As primeiras tentativas (`w60-capture-failed`) não têm PCAP por conflito de `libpcap` no `LD_LIBRARY_PATH` do runtime e não são usadas como evidência de capacidade; o executor foi corrigido e as rodadas acima foram reexecutadas com captura válida.
 
@@ -155,8 +157,10 @@ Gerados por `python scripts/generate_graphs.py` somente a partir de `results/sum
 | Ryzen 9 5950X | Luminor Engine | 5 | 12 s / 1 | não testado | 2,09% da alocação (c5) | 171 MB |
 | Hostinger | Bridge | 100 | 60 s / 1 | não testado | 16,2% de núcleo | 148 MB |
 | Hostinger | Pass-through G.711 | 100 | 60 s / 1 | não testado | 16,2% de núcleo | 163 MB |
+| Hostinger | Pass-through G.729 | 100 | 60 s / 1 | não testado | 15,6% de núcleo | 150 MB |
 | Lightsail | Bridge | 50 | 60 s / 1 | não testado | 10,4% de núcleo | 137 MB |
 | Lightsail | Pass-through G.711 | 50 | 60 s / 1 | não testado | 10,1% de núcleo | 125 MB |
+| Lightsail | Pass-through G.729 | 50 | 60 s / 1 | não testado | 9,7% de núcleo | 132 MB |
 
 ### 7.3 Respostas aos 8 itens finais
 
