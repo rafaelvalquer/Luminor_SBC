@@ -30,13 +30,14 @@ Legenda: PASS / DEGRADED / FAIL conforme metodologia; `QUALIF` indica smoke func
 Preenchimento incremental conforme execução. Colunas: `PASS/DEGRADED/FAIL`, janela real, nº repetições, evidência.
 
 > Exploração Ryzen (CAPS 10, janela 60 s, não homologa): Bridge c500–c2500 PASS e c3000 FAIL por saturação do SBC; G.711 e G.729 c500 PASS. Detalhes em `BENCHMARK_RESULTS.md`.
+> Patamar oficial de 300 s: c2500 PASS com o SBC a 97,5% das 4 CPUs (janela oficial mais alta até agora), sem coluna própria na tabela acima.
 > Hostinger e Lightsail têm apenas explorações de 60 s (100/50 chamadas, três modos simples) e smoke; não são patamares oficiais.
 
 ### Ryzen 9 5950X
 
 | Modo | 100 | 250 | 500 | 750 | 1000 | 1500 | 2000 | 3000 | 4000 | 5000 | 7500 | 10000 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Bridge | PENDENTE | PENDENTE | PASS (3/3) | PENDENTE | PASS (2/3 limpas; 2 inconclusivas) | PENDENTE | PASS (1 rep) | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
+| Bridge | PENDENTE | PENDENTE | PASS (3/3) | PENDENTE | PASS (2/3 limpas; 2 inconclusivas) | PENDENTE | PASS (1 rep) | FAIL (SBC 99,4%) | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
 | Pass-through G.711 | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
 | Pass-through G.729 | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
 | Transcoding padrão | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE |

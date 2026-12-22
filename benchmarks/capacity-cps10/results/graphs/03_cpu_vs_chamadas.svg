@@ -30,9 +30,12 @@
 <circle cx="179.4" cy="419.4" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="179.4" cy="419.4" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="179.4" cy="419.8" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="179.4" cy="417.8" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="179.4" cy="411.2" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="192.2" cy="412.9" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="217.8" cy="409.7" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="230.7" cy="371.9" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="282.0" cy="385.3" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="282.0" cy="327.3" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="282.0" cy="327.0" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="282.0" cy="320.4" r="4.2" fill="#1f77b4" opacity="0.92"/>
@@ -48,6 +51,7 @@
 <circle cx="410.3" cy="231.0" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="666.8" cy="197.2" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="666.8" cy="196.5" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="794.9" cy="149.9" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="795.0" cy="175.1" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="905.0" cy="151.4" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="166.5" cy="430.0" r="4.2" fill="#ff7f0e" opacity="0.92"/>
@@ -57,9 +61,12 @@
 <circle cx="179.4" cy="429.8" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="179.4" cy="429.8" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="179.4" cy="430.0" r="4.2" fill="#ff7f0e" opacity="0.92"/>
+<circle cx="179.4" cy="430.0" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="179.4" cy="430.2" r="4.2" fill="#ff7f0e" opacity="0.92"/>
+<circle cx="192.2" cy="430.0" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="217.8" cy="429.8" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="230.7" cy="430.1" r="4.2" fill="#ff7f0e" opacity="0.92"/>
+<circle cx="282.0" cy="429.8" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="282.0" cy="430.0" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="282.0" cy="430.0" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="282.0" cy="429.8" r="4.2" fill="#ff7f0e" opacity="0.92"/>
@@ -75,6 +82,7 @@
 <circle cx="410.3" cy="429.5" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="666.8" cy="429.6" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="666.8" cy="429.7" r="4.2" fill="#ff7f0e" opacity="0.92"/>
+<circle cx="794.9" cy="428.3" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="795.0" cy="429.1" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="905.0" cy="421.3" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <text x="530.0" y="542.0" class="axis" text-anchor="middle">Chamadas simultaneas (media ativa)</text>

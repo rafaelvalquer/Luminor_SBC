@@ -16,7 +16,8 @@
 - Código da campanha sincronizado e validado (`py_compile`) em Hostinger e Lightsail.
 - Smoke Bridge c20 PASS em Hostinger (steal ~0,9%) e Lightsail (steal 0%); exploração curta reexecutada com captura válida: Hostinger c100 PASS (steal 3,0%) e Lightsail c50 PASS (steal 1,276%).
 - Exploração de capacidade Ryzen: Bridge c500–c2500 PASS (RTPengine 146%→351,6% de um núcleo); c3000 FAIL com SBC a 99,4% das 4 CPUs e timeouts SIP. Joelho observado entre 2500 (PASS, 88,6% das 4 CPUs) e 3000 (FAIL). Pass-through G.711 e G.729 a c500 PASS (RTPengine ~142,6%/143,0%, RTP sem perda).
-- Primeiros patamares oficiais Ryzen Bridge (janela 300 s): c500 com 3/3 PASS; c1000 com 2/3 PASS limpas, 1 SIGSEGV do gerador no teardown e 1 stall do OpenSIPS sob carga do host; c2000 com 1/1 PASS (81,1% das 4 CPUs, RTP sem perda).
+- Primeiros patamares oficiais Ryzen Bridge (janela 300 s): c500 com 3/3 PASS; c1000 com 2/3 PASS limpas, 1 SIGSEGV do gerador no teardown e 1 stall do OpenSIPS sob carga do host; c2000 com 1/1 PASS; c2500 com 1/1 PASS com o SBC a 97,5% das 4 CPUs (joelho confirmado entre 2500 e 3000).
+- Escada VPS (Bridge, 60 s): Hostinger c100/c250/c500 PASS; Lightsail c50/c75/c100/c150 PASS, CAPS 10 e RTP sem perda.
 - Sustentado de 30 min (Bridge c500): r1 com janela completa mas SIPp com SIGSEGV no encerramento; r2 PASS (0 falhas, CAPS 10,0006, RTP sem perda, 38,5% das 4 CPUs).
 
 ## 2. Em andamento / próximos passos

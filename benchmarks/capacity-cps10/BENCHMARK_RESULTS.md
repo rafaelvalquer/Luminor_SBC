@@ -90,6 +90,7 @@ Rodadas `qualification=false`, janela de 300 s, CAPS 10.
 | `bridge/c1000/w300-r2b` | Ryzen | Bridge | 1000 | 4032 | 2134 | 10,003 | 789,163 | 15,664 | 193,983 | 84,95 | 67,097 | 0/0 | FAIL (stall do OpenSIPS; host load 17) |
 | `bridge/c1000/w300-r3` | Ryzen | Bridge | 1000 | 4032 | 0 | 10,003 | 1000,226 | 15,19 | 242,779 | 1,86 | 81,943 | 0/0 | PASS |
 | `bridge/c2000/w300-r1` | Ryzen | Bridge | 2000 | 5032 | 0 | 10,0 | 2000,098 | 58,664 | 322,255 | 2,05 | 82,104 | 0/0 | PASS |
+| `bridge/c2500/w300-r1` | Ryzen | Bridge | 2500 | 5532 | 0 | 10,0 | 2499,443 | 180,21 | 386,193 | 3,953 | 62,15 | 0/0 (captura limitada) | PASS (SBC a 97,5%) |
 
 ### 4.2 Agregação por patamar (somente rodadas PASS limpas)
 

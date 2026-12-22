@@ -16,10 +16,10 @@
 <text x="95.0" y="481.0" class="tick" text-anchor="middle">0.000</text>
 <text x="417.2" y="481.0" class="tick" text-anchor="middle">2.00</text>
 <text x="739.4" y="481.0" class="tick" text-anchor="middle">4.00</text>
-<circle cx="417.2" cy="433.7" r="5" fill="#1f77b4"/>
-<text x="425.2" y="425.7" class="tick">Hostinger 4 vCPU: 250.0</text>
-<circle cx="256.1" cy="455.6" r="5" fill="#1f77b4"/>
-<text x="264.1" y="447.6" class="tick">Lightsail 2 vCPU: 75.0</text>
+<circle cx="417.2" cy="402.4" r="5" fill="#1f77b4"/>
+<text x="425.2" y="394.4" class="tick">Hostinger 4 vCPU: 500.0</text>
+<circle cx="256.1" cy="446.2" r="5" fill="#1f77b4"/>
+<text x="264.1" y="438.2" class="tick">Lightsail 2 vCPU: 150.0</text>
 <circle cx="739.4" cy="152.0" r="5" fill="#1f77b4"/>
 <text x="747.4" y="144.0" class="tick">Ryzen 9 5950X: 2,500</text>
 <text x="530.0" y="542.0" class="axis" text-anchor="middle">vCPUs alocadas ao SBC</text>
