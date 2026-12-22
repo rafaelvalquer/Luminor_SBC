@@ -79,6 +79,19 @@ profiling Linux (perf, bpftrace, valgrind, sysctl de afinidade) e microbenchmark
 estão bloqueados neste ambiente; devem ser registrados como limitação e executados em
 ambiente Linux autorizado quando disponível.
 
+### 7.1 Topologia detalhada (lscpu em container WSL2)
+
+- Arquitetura: x86_64; Vendor: AuthenticAMD; Model: AMD Ryzen 9 5950X (family 25, model 33)
+- CPU(s): 32 on-line (0-31); Thread(s) per core: 2; Core(s) per socket: 16; Socket(s): 1
+- SMT: 2 threads por núcleo
+- L1d cache: 512 KiB (16 instances); L1i cache: 512 KiB (16 instances)
+- L2 cache: 8 MiB (16 instances); L3 cache: 32 MiB (1 instance)
+- NUMA node(s): 1
+- Flags incluem AVX2; não incluem AVX-512
+- Virtualização: AMD-V; hypervisor vendor: Microsoft; tipo: full
+- Vulnerabilidades com mitigação observada: Meltdown/Md/Mmio (sem mitigação adicional no
+  host), Spectre v1/v2 mitigados por retpoline/IBP (status pode variar).
+
 ## 8. Ambiente — Hostinger (via SSH)
 
 - Hostname: `srv2250218` (resolução do nome de host `luminor-hostinger-vps`)
