@@ -53,6 +53,14 @@ Segunda rodada: Bridge c1000 → **FAIL estrito** (`hostinger-bridge-c1000-w60-r
 - A sinalização permaneceu íntegra; a reprovação vem de 1 pacote de perda estimada na
   amostra (fronteira de medição) e não de degradação de CPU (RTPengine em ~1 núcleo de 4).
 - O SBC na Hostinger usa 2 vCPUs; mesmo em c1000 o custo fica em ~1 núcleo.
+
+### Repetição c1000 (r2)
+
+`hostinger-bridge-c1000-w60-r1-5e143908`: **PASS** (0 perda RTP, RTPengine 115,4% de 1
+núcleo, steal 6,1%, p99 SIP 23,5 ms, jitter ~10,5 ms, RSS 1.141 MB).
+Conclusão: a r1 (FAIL por 1 pacote) está na fronteira de ruído de amostragem; o patamar
+c1000 é sustentável na Hostinger com 2 vCPUs para o SBC, sem saturação de CPU
+(~1,1 núcleo de 4 vCPUs).
 - Comparado ao Ryzen (c500 Bridge: RTPengine 129,7% de núcleo, RSS 223 MB,
   jitter 5,1 ms, p99 SIP 13,6 ms), a Hostinger mostra: menor custo por chamada no
   RTPengine (66,7%), maior p99 SIP (60,7 ms), maior jitter (10,5 ms), maior RSS
