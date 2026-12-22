@@ -15,7 +15,7 @@
 <text x="24" y="285.0" class="axis" text-anchor="middle" transform="rotate(-90 24 285.0)">Chamadas simultaneas (chamadas)</text>
 <rect x="120.0" y="143.6" width="124.1" height="321.4" fill="#1f77b4" opacity="0.9"/>
 <text x="182.0" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 182.0 481.0)">Bridge</text>
-<rect x="294.0" y="304.3" width="124.1" height="160.7" fill="#1f77b4" opacity="0.9"/>
+<rect x="294.0" y="285.0" width="124.1" height="180.0" fill="#1f77b4" opacity="0.9"/>
 <text x="356.0" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 356.0 481.0)">Pass-through G.711</text>
 <rect x="468.0" y="400.7" width="124.1" height="64.3" fill="#1f77b4" opacity="0.9"/>
 <text x="530.0" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 530.0 481.0)">Pass-through G.729</text>
