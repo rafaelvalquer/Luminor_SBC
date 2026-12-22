@@ -246,7 +246,7 @@ Gerados por `python scripts/generate_graphs.py` somente a partir de `results/sum
 | Hostinger | Pass-through G.711 | 10 | 100 PASS | não executado | não executado | não testada | 9,1% das 4 vCPUs | 163 MB |
 | Hostinger | Pass-through G.729 | 10 | 100 PASS | não executado | não executado | não testada | 8,6% das 4 vCPUs | 150 MB |
 | Hostinger | Standard | 10 | 100 DEGRADED (setup 464 ms) | não executado | não executado | não testada | 27,7% das 4 vCPUs | 223 MB |
-| Hostinger | Luminor | 10 | em execução | não executado | não executado | não testada | — | — |
+| Hostinger | Luminor | 10 | 100 PASS | não executado | não executado | não testada | 19,1% das 4 vCPUs | 185 MB |
 | AWS | Bridge | 10 | 625 PASS | não executado | não executado | 750 (DEGRADED, SBC 98,2%) | 90,6% das 2 vCPUs (em 625) | 179 MB |
 | AWS | Pass-through G.711 | 10 | 50 PASS | não executado | não executado | não testada | 11,7% das 2 vCPUs | 125 MB |
 | AWS | Pass-through G.729 | 10 | 50 PASS | não executado | não executado | não testada | 11,2% das 2 vCPUs | 132 MB |
