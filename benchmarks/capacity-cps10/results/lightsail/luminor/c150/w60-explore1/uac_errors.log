@@ -1,0 +1,13 @@
+The following events occurred:
+2026-12-22	10:01:03.094660	1797933663.094660: Dead call 70-720940@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-720940-70-6
+To: <sip:7000@192.168.56.20>;tag=B2B.413.95.1797933645.1408029685
+From: <sip:6000@192.168.56.10>;tag=uac-70
+Call-ID: 70-720940@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6650074.1797933645.831816256
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
