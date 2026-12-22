@@ -13,6 +13,13 @@ Host AMD Ryzen 9 5950X (WSL2/Docker, host compartilhado).
 | 1000 | PASS | 1652/1652 | 251,7% | 63,4% | 265,4 MB | 13,8 ms | 0,337 ms | 0 |
 | 2000 | FAIL (estrito) | 2652/2652 | 336,9% | 84,8% | 345,3 MB | 19,0 ms | 0,241 ms | 2 pkt (reverso, estimado) |
 
+## Pass-through (500 chamadas, 60 s)
+
+| Modo | Classe | SIP | RTPengine (de 4 CPUs) | SBC total | RSS | Jitter médio | Perda RTP |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| G.711 | PASS | 1152/1152 | 147,2% | 37,3% | 226,6 MB | 4,7 ms | 0 |
+| G.729 | PASS | 1152/1152 | 135,5% | 34,4% | 225,4 MB | 6,2 ms | 0 |
+
 ## Observações
 
 - Escalabilidade quase linear: ~0,045% das 4 CPUs por chamada Bridge (10 CAPS,
