@@ -26,7 +26,33 @@ Classificação: **PASS** (`run_id hostinger-bridge-c500-w60-r1-f192832f`).
 ## Observações
 
 - Primeira validação da linha de pesquisa em hardware comercial virtualizado (EPYC):
-  funcionalmente PASS com 0 perda RTP e sem retransmissões.
+  funcionalmente PASS com 0 perda RTP e sem retransmissões na rodada c500.
+- Comparado ao Ryzen (c500 Bridge: RTPengine 129,7% de núcleo, RSS 223 MB, jitter 5,1 ms,
+  p99 SIP 13,6 ms), a Hostinger mostra menor custo por chamada no RTPengine (66,7%),
+  maior p99 SIP (60,7 ms), maior jitter (10,5 ms), maior RSS (1.096 MB) e steal de 6,8%.
+  Diferenças atribuíveis a virtualização/KVM, modelo de CPU e configuração do runtime
+  (na Hostinger o SBC usa 2 vCPUs, contra 4 no Ryzen); não interpretar como capacidade
+  superior/inferior sem repetições.
+
+## Patamar c1000 (mesma janela de 60 s)
+
+Segunda rodada: Bridge c1000 → **FAIL estrito** (`hostinger-bridge-c1000-w60-r1-fd5b860a`).
+
+| Métrica | Valor |
+| --- | ---: |
+| Chamadas | 1.652/1.652 (SIP 100%, 0 retransmissões) |
+| RTPengine | 103,2% de 1 núcleo (SBC 52,8% das 4 vCPUs) |
+| Perda RTP estimada | 1 pacote (forward) |
+| Cauda ausente | 76 (forward) / 29 (reverse) |
+| Jitter médio | ~10,5 ms |
+| Atraso de encaminhamento p99 | 3,572 ms |
+| RSS do SBC | 1.138 MB |
+| Steal | 5,95% |
+| p99 SIP setup | 34,3 ms |
+
+- A sinalização permaneceu íntegra; a reprovação vem de 1 pacote de perda estimada na
+  amostra (fronteira de medição) e não de degradação de CPU (RTPengine em ~1 núcleo de 4).
+- O SBC na Hostinger usa 2 vCPUs; mesmo em c1000 o custo fica em ~1 núcleo.
 - Comparado ao Ryzen (c500 Bridge: RTPengine 129,7% de núcleo, RSS 223 MB,
   jitter 5,1 ms, p99 SIP 13,6 ms), a Hostinger mostra: menor custo por chamada no
   RTPengine (66,7%), maior p99 SIP (60,7 ms), maior jitter (10,5 ms), maior RSS
