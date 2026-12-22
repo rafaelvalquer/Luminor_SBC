@@ -28,6 +28,13 @@ Regressões: PENDENTE
 Classificação: PENDING
 Próxima ação: medir gargalo de rede; se não houver, classificar como REJECTED/BLOCKED.
 
+## Observação de ambiente
+
+- Hostinger (2026-12-22): nenhum módulo XDP/eBPF carregado (`lsmod`, `/sys/module`);
+  suporte do kernel não verificado (pode estar embutido). Interfaces são `virtio_net`.
+- Ryzen (WSL2): sem distro Linux; desenvolvimento de XDP exige ambiente Linux com headers
+  e ferramentas clang/llvm/libbpf.
+
 ## Local do experimento
 
 - Diretório: `rtp-fastpath/xdp`

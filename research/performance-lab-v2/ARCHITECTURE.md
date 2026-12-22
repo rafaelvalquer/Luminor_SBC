@@ -9,7 +9,7 @@ O SBC é composto por:
 - **OpenSIPS 3.6 LTS** (B2BUA) — processamento de SIP, sinalização, SDP, admission control e
   controle de chamadas.
 - **RTPengine** — processamento de RTP/RTCP, encaminhamento de mídia, codecs (G.711, G.729,
-  Standard, Luminant) e possibilidade de kernel forwarding do encaminhamento RTP.
+  Standard, Luminor) e possibilidade de kernel forwarding do encaminhamento RTP.
 - **Plano de controle (Go)** — aplicativos: `admin-bootstrap`, `cdr-spool`, `config-deploy`,
   `luminorctl`, `management-api`, `node-agent`, `sip-trace-collector`, `web-console`.
 - **Banco de dados** — identity e configuration (PostgreSQL via pgx/sqlc conforme o plano).
@@ -21,7 +21,7 @@ O SBC é composto por:
 - Pass-through G.711.
 - Pass-through G.729.
 - Transcoding Standard (codecs externos).
-- Transcoding Luminant (engine interna RC).
+- Transcoding Luminor (engine interna RC).
 
 ## 3. Kernel Fast Path
 
