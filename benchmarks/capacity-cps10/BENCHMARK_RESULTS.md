@@ -260,7 +260,7 @@ Gerados por `python scripts/generate_graphs.py` somente a partir de `results/sum
 | Hostinger | Pass-through G.729 | 10 | 100 PASS | não executado | não executado | não testada | 8,6% das 4 vCPUs | 150 MB |
 | Hostinger | Standard | 10 | 100 (r1 DEGRADED, r2 PASS) | não executado | não executado | não testada | 24,6% médio das 4 vCPUs | 186–223 MB |
 | Hostinger | Luminor | 10 | 100 (2/2 PASS) | não executado | não executado | não testada | 19,4% médio das 4 vCPUs | 185–202 MB |
-| AWS | Bridge | 10 | 625 PASS | 500 PASS (625 DEGRADED em 5 min) | 500 DEGRADED (r1; SBC válido, SIPp rc=1 no teardown; r2 em execução) | 750 (DEGRADED, SBC 98,2%) | 90,6% das 2 vCPUs (em 625); 73,2% (500 em 5 min); 72,7% (500 em 30 min) | 179 MB; 178 MB (5 min); 188 MB (30 min) |
+| AWS | Bridge | 10 | 625 PASS | 500 PASS (625 DEGRADED em 5 min) | 500 DEGRADED (r1 e r2; SBC válido, SIPp rc=1 no teardown) | 750 (DEGRADED, SBC 98,2%) | 90,6% das 2 vCPUs (em 625); 73,2% (500 em 5 min); 73,2% médio (500 em 30 min) | 179 MB; 178 MB (5 min); 188 MB (30 min) |
 | AWS | Pass-through G.711 | 10 | 50 PASS | não executado | não executado | não testada | 11,7% das 2 vCPUs | 125 MB |
 | AWS | Pass-through G.729 | 10 | 50 PASS | não executado | não executado | não testada | 11,2% das 2 vCPUs | 132 MB |
 | AWS | Standard | 10 | 100 (r1 DEGRADED, r2 PASS) | não executado | não executado | não testada | 58,3% médio das 2 vCPUs | 178–221 MB |
