@@ -255,7 +255,7 @@ Gerados por `python scripts/generate_graphs.py` somente a partir de `results/sum
 
 | Máquina | Modo | CAPS | Máximo exploratório | Máximo 5 min | Máximo homologado 30 min | Saturação | CPU | RAM |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Hostinger | Bridge | 10 | 2500 PASS | 2000 PASS | não executado | 2500 FAIL em 5 min (SBC 99,7%, SIP 7/5532); 3000 FAIL em 60 s | 99,1% das 4 vCPUs (2500 em 60 s); 91,5% (2000 em 5 min); 99,7% (2500 em 5 min) | 336 MB; 300 MB (2000 em 5 min); 325 MB (2500 em 5 min) |
+| Hostinger | Bridge | 10 | 2500 PASS | 2000 PASS | 2000 PASS (r1; 3 repetições pendentes) | 2500 FAIL em 5 min (SBC 99,7%, SIP 7/5532); 3000 FAIL em 60 s | 99,1% das 4 vCPUs (2500 em 60 s); 91,5% (2000 em 5 min); 87,3% (2000 em 30 min); 99,7% (2500 em 5 min) | 336 MB; 300 MB (2000 em 5 min); 317 MB (2000 em 30 min) |
 | Hostinger | Pass-through G.711 | 10 | 100 PASS | não executado | não executado | não testada | 9,1% das 4 vCPUs | 163 MB |
 | Hostinger | Pass-through G.729 | 10 | 100 PASS | não executado | não executado | não testada | 8,6% das 4 vCPUs | 150 MB |
 | Hostinger | Standard | 10 | 100 (r1 DEGRADED, r2 PASS) | não executado | não executado | não testada | 24,6% médio das 4 vCPUs | 186–223 MB |
