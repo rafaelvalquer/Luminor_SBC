@@ -190,6 +190,15 @@ As duas rodadas cumpriram a janela de 30 min com 0 falhas SIP, CAPS ~10 e RTP se
 
 Agregado das 3 repetições: SIP p99 média 68,576 / mediana 38,217 / mín 30,473 / máx 137,038 ms; RTPengine média 169,753% de um núcleo; CPU do SBC média 86,089% das 4 vCPUs; RSS médio 308,44 MB. As 3 repetições independentes de 30 min passaram com CAPS 10, concorrência de 2000 chamadas, RTP bidirecional sem perda e drenagem limpa.
 
+### 4.5 Sustentado de transcoding nas VPS (30 min)
+
+| Rodada | Máquina | Engine | Janela (s) | Chamadas | Falhas | CAPS obs. | Conc. média | SIP p99 (ms) | RTPengine (% núcleo) | OpenSIPS (% núcleo) | CPU SBC (%) | RTP perda fwd/rev | Classe |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `hostinger/standard/c100/w1800-r1` | Hostinger | Standard | 1800 | 18132 | 0 | 10,0 | 100,0 | 2,876 | 36,001 | 1,33 | 18,666 | 0/0 | PASS |
+| `lightsail/luminor/c100/w1800-r1` | Lightsail | Luminor | 1800 | 11289 | 10951 | 5,6167 | 1,997 | 20,523 | 1,455 | 97,758 | 99,212 | 0/0 | FAIL |
+
+A rodada da Lightsail expôs um stall do plano SIP: OpenSIPS consumiu 97,758% de um núcleo enquanto o RTPengine ficou em 1,455%, com tarefas de timer atrasadas em ~34 min (`tm-utimer`, `b2bl-clean`, `rtpengine-timer`) e 10951 chamadas falhas; o steal foi de apenas 0,599%. É uma anomalia do SBC sob transcoding nas 2 vCPUs, registrada com evidências e não corrigida (fora do escopo do benchmark). A rodada Standard c100 da Hostinger sustentou os 30 min com CAPS 10 e RTP sem perda.
+
 ## 5. Consolidação
 
 - `results/summary.csv` e `results/summary.json`: todas as rodadas com métricas e classificação.
@@ -276,6 +285,6 @@ Gerados por `python scripts/generate_graphs.py` somente a partir de `results/sum
 | AWS | Pass-through G.711 | 10 | 625 DEGRADED (60 s; 50 PASS) | não executado | não executado | não testada | 89,3% das 2 vCPUs (em 625) | 125 MB (c50) |
 | AWS | Pass-through G.729 | 10 | 500 PASS | não executado | não executado | não testada | 72,9% das 2 vCPUs (em 500) | 132 MB (c50) |
 | AWS | Standard | 10 | 100 (r1 DEGRADED, r2 PASS) | não executado | não executado | não testada | 58,3% médio das 2 vCPUs | 178–221 MB |
-| AWS | Luminor | 10 | 100 (r1 PASS, r2 DEGRADED) | não executado | não executado | não testada | 55,0% médio das 2 vCPUs | 195–234 MB |
+| AWS | Luminor | 10 | 100 (r1 PASS, r2 DEGRADED) | não executado | 100 FAIL (r1: stall do OpenSIPS a 97,8% de um núcleo) | não testada | 55,0% médio das 2 vCPUs (60 s); 99,2% (30 min) | 195–234 MB; 186 MB (30 min) |
 
 Motivos dos campos vazios: janelas de 5 e 30 min nas VPS não foram executadas até o fechamento desta atualização; transcoding medido apenas em c100; Hostinger e Lightsail compartilham vCPUs entre SBC e gerador (Hostinger SBC `0,1`/gerador `2,3`; Lightsail SBC `0`/gerador `1`).
