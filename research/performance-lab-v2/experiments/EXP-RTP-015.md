@@ -28,6 +28,16 @@ Regressões: PENDENTE
 Classificação: PENDING
 Próxima ação: aguardar resultados dos experimentos vencedores; desenvolver RC.1 isolada.
 
+## Resultado (2026-12-22) — protótipo do núcleo
+
+Implementado `rtp-fastpath/hybrid-dataplane/src/fastpath.c` integrando shard por Call-ID,
+SPSC por worker, pool por worker, hot/cold e lote adaptativo, com testes de correção
+(todos passaram) e benchmark contra implementação ingênua (mutex + AoS + pool global +
+lote fixo): ganho de **2,8× (1 worker), 5,3× (2) e 7,9× (4)** em pps (medianas de 3
+repetições); escalabilidade 3,37× vs 1,20× do ingênuo. Dois bugs reais corrigidos (piso do
+lote e invariante do pool). Classificação: WINNER (protótipo); validação no SBC real
+pendente. Detalhes em `rtp-fastpath/hybrid-dataplane/RESULTS-EXP-RTP-015.md`.
+
 ## Local do experimento
 
 - Diretório: `rtp-fastpath/hybrid-dataplane`
