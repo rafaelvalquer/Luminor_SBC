@@ -36,6 +36,17 @@ O artefato interno `luminor-transcoding-engine-1.0.0-rc.2-linux-x86-64-internal.
 
 Os hashes carregados em runtime coincidem com os registrados; ambas as engines transcodificaram PCMA↔G.729 nos dois sentidos, sem perda. O atraso entre as duas rodadas não é comparável (execuções isoladas, carga do host distinta); a comparação de capacidade Standard × Luminor exige rodadas equivalentes.
 
+### 1.2 Standard versus Luminor (Lightsail, transcoding c100, janela 60 s)
+
+| Engine | Hash da lib | Rodada | Classe | Setup p99 (ms) | CPU SBC (%) | Pernas transcodificadas | RTP perda fwd/rev | Atraso RTP p99 (ms) |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Standard | `d710246a…` | r1 | DEGRADED | 1419,658 | 59,424 | 228 | 0/0 | 64,064 |
+| Standard | `d710246a…` | r2 | PASS | 21,612 | 57,237 | 200 | 0/0 | 63,389 |
+| Luminor | `0e681d98…` | r1 | PASS | 16,454 | 54,644 | 200 | 0/0 | 63,338 |
+| Luminor | `0e681d98…` | r2 | DEGRADED | 667,241 | 55,356 | 202 | 0/0 | 63,152 |
+
+Mesma máquina, mesmas 2 vCPUs, mesmo CAPS e concorrência (100), codecs e duração. Não há ganho de capacidade demonstrado: as duas engines alternam PASS/DEGRADED por picos de latência de setup nas 2 vCPUs, o atraso RTP p99 é equivalente (~63 ms) e a economia média de CPU do Luminor é de ~5,7% (58,3% → 55,0%), pequena para duas amostras. Nenhuma diferença deve ser declarada sem mais repetições.
+
 ## 2. Qualificação do gerador (UAC→UAS direto, sem SBC)
 
 Rodadas em `results/qualification/generator_direct/`, SIPp em namespace isolado, CAPS 10, sem SBC. Objetivo: estabelecer o teto do próprio gerador antes de atribuir limites ao SBC.
