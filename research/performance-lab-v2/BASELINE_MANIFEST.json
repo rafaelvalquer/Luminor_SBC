@@ -11,19 +11,19 @@
     "benchmark/capacity-cps10": "f1199856783d83824b46d8afa18bb8b3c331aa1c"
   },
   "branches_pesquisa": {
-    "research/performance-lab-v2": "55daf2c190dffe94be1d90b7129c36ad043c922e",
-    "research/perf-rtp-fastpath": "55daf2c190dffe94be1d90b7129c36ad043c922e"
+    "research/performance-lab-v2": "6266bb0482f75b6e989e6fefbde7d2fcae28dc03",
+    "research/perf-rtp-fastpath": "6a8cee62ee05bfcfe80739c028f2bfdaabe5acb2"
   },
   "worktrees": [
     {
       "path": "D:\\Projetos\\Luminor_SBC_Performance_Lab",
       "branch": "research/performance-lab-v2",
-      "commit": "55daf2c190dffe94be1d90b7129c36ad043c922e"
+      "commit": "6266bb0482f75b6e989e6fefbde7d2fcae28dc03"
     },
     {
       "path": "D:\\Projetos\\Luminor_SBC_RTP_Lab",
       "branch": "research/perf-rtp-fastpath",
-      "commit": "55daf2c190dffe94be1d90b7129c36ad043c922e"
+      "commit": "6a8cee62ee05bfcfe80739c028f2bfdaabe5acb2"
     }
   ],
   "ambiente": {
