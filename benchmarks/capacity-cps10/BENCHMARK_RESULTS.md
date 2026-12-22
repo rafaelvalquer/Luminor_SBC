@@ -211,10 +211,11 @@ Agregado das 3 repetições: SIP p99 média 68,576 / mediana 38,217 / mín 30,47
 | `lightsail/luminor/c100/w1800-r1` | Lightsail | Luminor | 1800 | 11289 | 10951 | 5,6167 | 1,997 | 20,523 | 1,455 | 97,758 | 99,212 | 0/0 | FAIL |
 | `lightsail/standard/c100/w1800-r1` | Lightsail | Standard | 1800 | 18132 | 1 | 10,0 | 100,616 | 160,666 | 56,282 | 1,496 | 57,778 | 0/0 | DEGRADED |
 | `lightsail/passthrough_g711/c500/w1800-r1` | Lightsail | G.711 | 1800 | 641 | 1 | 0,0617 | 400,352 | 36,639 | 22,705 | 76,92 | 99,625 | 0/0 | FAIL |
+| `lightsail/passthrough_g711/c500/w1800-r2` | Lightsail | G.711 | 1800 | 1510 | 0 | 0,5444 | 405,179 | 41,321 | 46,514 | 40,08 | 86,594 | 0/0 | FAIL |
 
 A rodada da Lightsail com Luminor expôs um stall do plano SIP: OpenSIPS consumiu 97,758% de um núcleo enquanto o RTPengine ficou em 1,455%, com tarefas de timer atrasadas em ~34 min (`tm-utimer`, `b2bl-clean`, `rtpengine-timer`) e 10951 chamadas falhas; o steal foi de apenas 0,599%. É uma anomalia do SBC sob transcoding nas 2 vCPUs, registrada com evidências e não corrigida (fora do escopo do benchmark). A repetição `lightsail/luminor/c100/w1800-r2` NÃO reproduziu o stall: OpenSIPS 1,502%, 100 chamadas ativas, CAPS 10, RTP sem perda, DEGRADED apenas pelo `rc=1` do SIPp no teardown. A anomalia fica registrada como intermitente. A rodada Standard c100 da Hostinger sustentou os 30 min com CAPS 10 e RTP sem perda (3/3 repetições).
 
-O mesmo stall reapareceu na janela de 30 min de pass-through G.711 c500 na Lightsail: OpenSIPS a 76,92% de um núcleo, CAPS colapsando para 0,0617, sucesso SIP 39/641 e steal de apenas 1,787%. Ou seja, não é exclusivo do transcoding nem do Luminor. O log registra redução do reactor para 41943 FDs por limite de memória de pacote e atraso de `tm-utimer`. r2 em execução para medir recorrência.
+O mesmo stall reapareceu na janela de 30 min de pass-through G.711 c500 na Lightsail: OpenSIPS a 76,92% de um núcleo, CAPS colapsando para 0,0617, sucesso SIP 39/641 e steal de apenas 1,787%. Ou seja, não é exclusivo do transcoding nem do Luminor. O log registra redução do reactor para 41943 FDs por limite de memória de pacote e atraso de `tm-utimer`. A repetição r2 também falhou: CAPS observado 0,5444, concorrência média 405 de 500, OpenSIPS 40,08% de um núcleo e gerador com `rc255/rc1`, sem perda RTP. Duas janelas consecutivas de 30 min em c500 não se sustentaram na Lightsail; c300 em execução para verificar dependência de carga.
 
 ## 5. Consolidação
 
@@ -299,7 +300,7 @@ Gerados por `python scripts/generate_graphs.py` somente a partir de `results/sum
 | Hostinger | Standard | 10 | 500 (1 PASS + 1 DEGRADED); 750 FAIL | não executado | 100 PASS (3/3) | não testada | 24,6% médio das 4 vCPUs (60 s); 19,2% médio (30 min) | 186–223 MB; 195–212 MB (30 min) |
 | Hostinger | Luminor | 10 | 500 PASS; 750 FAIL | não executado | 100 PASS (3/3) | não testada | 19,4% médio das 4 vCPUs (60 s); 18,3% médio (30 min) | 185–202 MB; 208 MB médio (30 min) |
 | AWS | Bridge | 10 | 625 PASS | 500 PASS (625 DEGRADED em 5 min) | 500 DEGRADED (r1 e r2; SBC válido, SIPp rc=1 no teardown) | 750 (DEGRADED, SBC 98,2%) | 90,6% das 2 vCPUs (em 625); 73,2% (500 em 5 min); 73,2% médio (500 em 30 min) | 179 MB; 178 MB (5 min); 188 MB (30 min) |
-| AWS | Pass-through G.711 | 10 | 625 DEGRADED (60 s; 50 PASS) | não executado | 500 FAIL (r1: stall do OpenSIPS); r2 em execução | não testada | 89,3% das 2 vCPUs (em 625); 99,6% (30 min r1) | 125 MB (c50); 164 MB (30 min r1) |
+| AWS | Pass-through G.711 | 10 | 625 DEGRADED (60 s; 50 PASS) | não executado | 500: r1 FAIL (stall), r2 FAIL (CAPS 0,54) | não testada | 89,3% das 2 vCPUs (em 625); 99,6% / 86,6% (30 min) | 125 MB (c50); 164/175 MB (30 min) |
 | AWS | Pass-through G.729 | 10 | 500 PASS | não executado | não executado | não testada | 72,9% das 2 vCPUs (em 500) | 132 MB (c50) |
 | AWS | Standard | 10 | 150 DEGRADED; 200 FAIL | não executado | 100 DEGRADED (r1–r3; SBC válido, SIPp rc=1) | não testada | 58,3% médio das 2 vCPUs (60 s); 58,5% médio (30 min) | 178–221 MB; 281–295 MB (30 min) |
 | AWS | Luminor | 10 | 150 DEGRADED; 200 FAIL | não executado | 100: r1 FAIL (stall do OpenSIPS), r2 DEGRADED (SBC válido) | não testada | 55,0% médio das 2 vCPUs (60 s); 99,2% (r1) / 54,6% (r2) em 30 min | 195–234 MB; 186/268 MB (30 min) |
