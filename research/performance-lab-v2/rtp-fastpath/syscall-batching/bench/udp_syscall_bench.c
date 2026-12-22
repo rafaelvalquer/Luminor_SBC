@@ -56,6 +56,8 @@ typedef struct {
     int adaptive;
     int batch_min;
     int batch_max;
+    int lat_target_us;
+    int rate_pps;
     double batch_mean;
     int batch_final;
     int fwd_cpu;
@@ -130,12 +132,25 @@ static void *sender_main(void *arg)
     }
 
     long sent = 0;
+    uint64_t t_start = now_ns();
     while (!c->stop) {
         int n = sendmmsg(c->send_fd, msgs, SND_BATCH, 0);
         if (n > 0)
             sent += n;
         else if (errno != EAGAIN && errno != EWOULDBLOCK)
             break;
+        if (c->rate_pps > 0) {
+            /* limita a taxa: dorme o tempo necessario para nao exceder o alvo */
+            double alvo_ns = (double)sent * 1e9 / (double)c->rate_pps;
+            double decorrido = (double)(now_ns() - t_start);
+            if (alvo_ns > decorrido) {
+                struct timespec ts;
+                double restante = alvo_ns - decorrido;
+                ts.tv_sec = (time_t)(restante / 1e9);
+                ts.tv_nsec = (long)(restante - (double)ts.tv_sec * 1e9);
+                nanosleep(&ts, NULL);
+            }
+        }
     }
     __atomic_fetch_add(&c->sent, sent, __ATOMIC_RELAXED);
     return NULL;
@@ -185,12 +200,14 @@ static void *forwarder_main(void *arg)
 
     while (!c->stop) {
         int n;
+        uint64_t w0 = now_ns();
         if (batch == 1) {
             int r = recvmsg(c->ingest_fd, &msgs[0].msg_hdr, 0);
             n = r >= 0 ? 1 : -1;
         } else {
             n = recvmmsg(c->ingest_fd, msgs, batch, 0, NULL);
         }
+        uint64_t wait_ns = now_ns() - w0;
         if (n <= 0)
             continue;
 
@@ -208,11 +225,14 @@ static void *forwarder_main(void *arg)
         s1 = now_tsc();
 
         if (c->adaptive) {
-            /* backlog indica que a fila estava cheia: sobe; ociosidade: desce */
-            if (n == batch && batch < c->batch_max)
+            /* orcamento de latencia: se a espera excedeu o alvo, reduz;
+               backlog sem espera indica folga: aumenta */
+            if (wait_ns > (uint64_t)c->lat_target_us * 1000ull) {
+                if (batch > c->batch_min)
+                    batch -= 2;
+            } else if (n == batch && batch < c->batch_max) {
                 batch += 2;
-            else if (n < batch / 2 && batch > c->batch_min)
-                batch -= 2;
+            }
             if (batch > c->batch_max)
                 batch = c->batch_max;
             if (batch < c->batch_min)
@@ -257,6 +277,7 @@ int main(int argc, char **argv)
     c.senders = 1;
     c.batch_min = 1;
     c.batch_max = 32;
+    c.lat_target_us = 200;
     int reps = 5;
     c.fwd_cpu = 0;
     c.snd_cpu = 2;
@@ -277,6 +298,10 @@ int main(int argc, char **argv)
             c.batch_min = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--batch-max") && i + 1 < argc)
             c.batch_max = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--lat-target-us") && i + 1 < argc)
+            c.lat_target_us = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--rate-pps") && i + 1 < argc)
+            c.rate_pps = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--fwd-cpu") && i + 1 < argc)
             c.fwd_cpu = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--snd-cpu") && i + 1 < argc)
@@ -358,10 +383,11 @@ int main(int argc, char **argv)
         double ns_per_pkt = c.forwarded > 0 ? (double)c.duration_ns / (double)c.forwarded : 0.0;
         double tsc_per_pkt = c.forwarded > 0 ? (double)c.tsc_delta / (double)c.forwarded : 0.0;
 
-        printf("%d,%d,%d,%ld,%ld,%llu,%.2f,%.0f,%.2f,%.3f,%s,%.2f,%d\n", c.senders, c.batch, rep,
+        printf("%d,%d,%d,%ld,%ld,%llu,%.2f,%.0f,%.2f,%.3f,%s,%.2f,%d,%d,%d\n", c.senders, c.batch, rep,
                c.forwarded, c.sent, (unsigned long long)c.duration_ns,
                ns_per_pkt, pps, tsc_per_pkt, ghz,
-               c.adaptive ? "adaptive" : "fixed", c.batch_mean, c.batch_final);
+               c.adaptive ? "adaptive" : "fixed", c.batch_mean, c.batch_final,
+               c.lat_target_us, c.rate_pps);
         fflush(stdout);
         usleep(200 * 1000);
     }
