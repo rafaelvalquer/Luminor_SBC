@@ -107,8 +107,9 @@ Evidências em `results/ryzen/bridge/c500/w300-*/` e `results/ryzen/bridge/c1000
 | Rodada | Alvo | Janela (s) | Chamadas | Falhas | CAPS obs. | Conc. média | SIP p99 (ms) | RTPengine (% núcleo) | CPU SBC (% das 4 CPUs) | RTP perda fwd/rev | SIPp máx./processo (%) | Classe |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | `bridge/c500/w1800-r1` | 500 | 1800 | 18532 | 0 | 10,001 | 500,087 | 3,93 | 138,591 | 35,08 | 0/0 | 85,105 | FAIL (SIGSEGV do SIPp no encerramento; janela sustentada válida) |
+| `bridge/c500/w1800-r2` | 500 | 1800 | 18532 | 0 | 10,0006 | 500,049 | 4,467 | 152,109 | 38,494 | 0/0 | 89,198 | PASS |
 
-A janela de 30 min foi cumprida com 0 falhas SIP, CAPS 10,001, concorrência 500,087 e RTP sem perda; o processo SIPp `uac` terminou com SIGSEGV no teardown. Retry `w1800-r2` em execução para obter uma rodada sustentada PASS limpa.
+As duas rodadas cumpriram a janela de 30 min com 0 falhas SIP, CAPS ~10 e RTP sem perda. A r1 terminou com SIGSEGV do SIPp no teardown; a r2 (PASS) confirma o comportamento sustentado. No sustentado PASS, o SBC usou 38,5% das 4 CPUs (RTPengine 152,1% de um núcleo), RSS de pico 238 MB e atraso RTP p99 de 0,077 ms.
 
 ## 5. Consolidação
 
