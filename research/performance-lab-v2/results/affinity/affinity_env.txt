@@ -1,0 +1,5 @@
+== irmaos SMT ==
+cpu2: 2-3
+cpu3: 2-3
+cpu20: 20-21
+cpu21: 20-21

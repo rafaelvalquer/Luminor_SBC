@@ -42,6 +42,7 @@ typedef struct {
     int seconds;
     int reps;
     int latency;
+    int prod_base, cons_base;
     volatile int stop;
 
     /* mutex ring */
@@ -231,8 +232,8 @@ typedef struct {
 static void *worker_main(void *arg)
 {
     thread_arg_t *ta = (thread_arg_t *)arg;
-    /* produtores em CPUs pares (2,4,...), consumidores depois (20,22,...) */
-    int cpu = ta->is_producer ? 2 + 2 * ta->idx : 20 + 2 * ta->idx;
+    /* produtores na base de prod, consumidores na base de cons */
+    int cpu = ta->is_producer ? g->prod_base + 2 * ta->idx : g->cons_base + 2 * ta->idx;
     pin_cpu(cpu);
 
     uint64_t local = 0;
@@ -309,6 +310,8 @@ int main(int argc, char **argv)
     c.seconds = 2;
     c.reps = 5;
     c.latency = 0;
+    c.prod_base = 2;
+    c.cons_base = 20;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--queue") && i + 1 < argc) {
@@ -324,6 +327,10 @@ int main(int argc, char **argv)
             c.reps = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--latency") && i + 1 < argc)
             c.latency = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--prod-base") && i + 1 < argc)
+            c.prod_base = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--cons-base") && i + 1 < argc)
+            c.cons_base = atoi(argv[++i]);
     }
     if (c.producers > MAX_THREADS || c.consumers > MAX_THREADS)
         return 1;
@@ -379,9 +386,9 @@ int main(int argc, char **argv)
             p99 = c.samples[(long)(c.nsamples * 0.99)];
             mops = 0;
         }
-        printf("%s,%d,%d,%d,%llu,%.2f,%llu,%llu,%.3f\n", qname, c.producers, c.consumers,
+        printf("%s,%d,%d,%d,%llu,%.2f,%llu,%llu,%.3f,%d,%d\n", qname, c.producers, c.consumers,
                rep, (unsigned long long)ops, mops, (unsigned long long)p50,
-               (unsigned long long)p99, g_ghz);
+               (unsigned long long)p99, g_ghz, c.prod_base, c.cons_base);
         fflush(stdout);
         usleep(200 * 1000);
     }
