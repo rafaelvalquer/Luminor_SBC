@@ -1,0 +1,96 @@
+Dec 22 10:18:12 [363518] WARNING:core:warn: warning in config file /tmp/luminor-cps10-out/hostinger/luminor/c750/w60-explore1/opensips.cfg, line 7, column 2-5: 'log_stderror' is deprecated, use 'stderror_enabled' and/or'syslog_enabled' instead
+Dec 22 10:18:12 [363518] WARNING:core:solve_module_dependencies: module b2b_entities depends on module uac_auth, but it was not loaded!
+Listening on 
+             udp: 192.168.56.20 [192.168.56.20]:5060
+             udp: 127.0.0.1 [127.0.0.1]:15060
+Aliases: 
+
+Dec 22 10:18:12 [363518] NOTICE:core:main: version: opensips 3.6.10 (x86_64/linux)
+Dec 22 10:18:12 [363518] NOTICE:core:main: using 512 MB of shared memory, allocator: F_MALLOC
+Dec 22 10:18:12 [363518] NOTICE:core:main: using 16 MB of private process memory, allocator: F_MALLOC
+Dec 22 10:18:12 [363518] WARNING:core:init_reactor_size: shrinking reactor size from 65535 (autodetected via rlimit) to 41943 (limited by memory of 10% from 16Mb)
+Dec 22 10:18:12 [363518] WARNING:core:init_reactor_size: use 'open_files_limit' to enforce other limit or increase pkg memory
+Dec 22 10:18:12 [363518] NOTICE:signaling:mod_init: initializing module ...
+Dec 22 10:18:12 [363518] WARNING:rtpengine:mod_init: there is no rtpengine engine in the default set 0!if you are not specifying sets in your rtpproxy_*()commands, rtpproxy will not be used!
+Dec 22 10:18:12 [363521] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:18:12 [363521] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:18:12 [363521] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 10:18:12 [363521] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 10:18:12 [363521] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 10:18:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:18:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:18:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 10:18:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 10:18:12 [363522] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 10:18:12 [363523] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:18:12 [363523] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:18:12 [363523] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 10:18:12 [363523] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 10:18:12 [363523] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 10:18:12 [363524] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:18:12 [363524] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:18:12 [363524] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 10:18:12 [363524] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 10:18:12 [363524] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 10:18:12 [363525] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:18:12 [363525] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:18:12 [363525] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 10:18:12 [363525] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 10:18:12 [363525] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 10:19:12 [363524] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:19:12 [363524] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:19:12 [363524] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:19:12 [363524] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 10:19:12 [363524] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 10:19:12 [363524] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 10:19:24 [363522] ERROR:b2b_logic:create_top_hiding_entities: failed to create new b2b server instance
+Dec 22 10:19:43 [363521] ERROR:b2b_logic:create_top_hiding_entities: failed to create new b2b server instance
+Dec 22 10:19:46 [363522] ERROR:b2b_logic:create_top_hiding_entities: failed to create new b2b server instance
+Dec 22 10:19:50 [363521] ERROR:b2b_logic:create_top_hiding_entities: failed to create new b2b server instance
+Dec 22 10:19:56 [363522] ERROR:b2b_logic:create_top_hiding_entities: failed to create new b2b server instance
+Dec 22 10:19:57 [363522] ERROR:b2b_logic:create_top_hiding_entities: failed to create new b2b server instance
+Dec 22 10:20:06 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 100 ms ago (now 114340 ms), delaying execution
+Dec 22 10:20:06 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 210 ms ago (now 114450 ms), delaying execution
+Dec 22 10:20:06 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 300 ms ago (now 114540 ms), delaying execution
+Dec 22 10:20:07 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 400 ms ago (now 114640 ms), delaying execution
+Dec 22 10:20:07 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 500 ms ago (now 114740 ms), delaying execution
+Dec 22 10:20:07 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 590 ms ago (now 114830 ms), delaying execution
+Dec 22 10:20:07 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 690 ms ago (now 114930 ms), delaying execution
+Dec 22 10:20:07 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 890 ms ago (now 115130 ms), delaying execution
+Dec 22 10:20:07 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 890 ms ago (now 115130 ms), delaying execution
+Dec 22 10:20:07 [363520] WARNING:core:timer_ticker: timer task <tm-timer> already scheduled 990 ms ago (now 115130 ms), delaying execution
+Dec 22 10:20:07 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 990 ms ago (now 115230 ms), delaying execution
+Dec 22 10:20:07 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1090 ms ago (now 115330 ms), delaying execution
+Dec 22 10:20:07 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1190 ms ago (now 115430 ms), delaying execution
+Dec 22 10:20:07 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1280 ms ago (now 115520 ms), delaying execution
+Dec 22 10:20:07 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1380 ms ago (now 115620 ms), delaying execution
+Dec 22 10:20:08 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1480 ms ago (now 115720 ms), delaying execution
+Dec 22 10:20:08 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1580 ms ago (now 115820 ms), delaying execution
+Dec 22 10:20:08 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1680 ms ago (now 115920 ms), delaying execution
+Dec 22 10:20:08 [363520] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1780 ms ago (now 116020 ms), delaying execution
+Dec 22 10:20:08 [363523] NOTICE:tm:timer_routine: time spent: 1.854s now at 75%+ capacity, inuse_transactions: 173
+Dec 22 10:20:08 [363524] NOTICE:tm:utimer_routine: time spent: 1.751s now at 75%+ capacity, inuse_transactions: 173
+Dec 22 10:20:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:20:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:20:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:20:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 10:20:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 10:20:12 [363522] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 10:21:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:21:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:21:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 10:21:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 10:21:12 [363522] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 10:22:12 [363523] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:22:12 [363523] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:22:12 [363523] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:22:12 [363523] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 10:22:12 [363523] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 10:22:12 [363523] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 10:23:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:23:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:23:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 10:23:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 10:23:12 [363522] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 10:23:12 [363522] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Thank you for running opensips

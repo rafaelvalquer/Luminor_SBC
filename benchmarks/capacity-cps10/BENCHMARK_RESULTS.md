@@ -149,11 +149,11 @@ Resumo por nível (todas as repetições válidas; `p99` = INVITE→200):
 | Máquina | Engine | 100 chamadas | nível seguinte | nível superior |
 | --- | --- | --- | --- | --- |
 | Hostinger | Standard | 3 PASS + 1 DEGRADED (p99 2,9–464 ms; 19–28% das 4 vCPUs) | 250 PASS (p99 14,5 ms; 44,8%) | 500: 1 PASS + 1 DEGRADED (p99 134–332 ms; 85–87%); 750 FAIL (p99 13,3 s; 78,3%) |
-| Hostinger | Luminor | 5 PASS (p99 2,9–3,7 ms; 18–20%) | 250 PASS (p99 16,6 ms; 43,5%) | 500 PASS (p99 67,8 ms; 82,9%) |
+| Hostinger | Luminor | 5 PASS (p99 2,9–3,7 ms; 18–20%) | 250 PASS (p99 16,6 ms; 43,5%) | 500 PASS (p99 67,8 ms; 82,9%); 750 FAIL (p99 10,2 s; 80,0%) |
 | Lightsail | Standard | 1 PASS + 4 DEGRADED (p99 21,6–1419 ms; 57–60% das 2 vCPUs) | 150: 2 DEGRADED (p99 160/2243 ms; 83–85%) | 200 FAIL (p99 15,5 s; 98,6%); 250 FAIL |
 | Lightsail | Luminor | 1 PASS + 2 DEGRADED + 1 FAIL (p99 16–667 ms; 55%) | 150: 2 DEGRADED (p99 492/1665 ms; 80%) | 200 FAIL (99,97% das 2 vCPUs); 250 FAIL |
 
-Leitura: a Hostinger sustenta 500 chamadas de transcoding com CPU abundante, embora a latência de setup fique na fronteira dos 200 ms; a Lightsail degrada já em 150 e falha em 200. Não há ganho de capacidade consistente entre as engines: as diferenças por amostra (ex.: c500 Luminor PASS × Standard DEGRADED) não se repetem de forma sistemática e a economia de CPU medida é modesta (~6–21%). A RAM cresce com a concorrência (186 MB a 100 chamadas → 300–315 MB a 500 na Hostinger; 178–295 MB a 100 na Lightsail, com picos de stall).
+Leitura: a Hostinger sustenta 500 chamadas de transcoding com CPU abundante, embora a latência de setup fique na fronteira dos 200 ms; em 750 as duas engines falham por latência (p99 10–13 s), com o Luminor mantendo 1294/1362 chamadas SIP contra 414/1362 do Standard nessa amostra. A Lightsail degrada já em 150 e falha em 200. Não há ganho de capacidade consistente entre as engines: as diferenças por amostra não se repetem de forma sistemática e a economia de CPU medida é modesta (~6–21%). A RAM cresce com a concorrência (186 MB a 100 chamadas → 300–315 MB a 500 na Hostinger; 178–295 MB a 100 na Lightsail, com picos de stall).
 
 ## 4. Resultados oficiais
 
@@ -293,12 +293,12 @@ Gerados por `python scripts/generate_graphs.py` somente a partir de `results/sum
 | Hostinger | Bridge | 10 | 2500 PASS | 2000 PASS | 2000 PASS (3/3) | 2500 FAIL em 5 min (SBC 99,7%, SIP 7/5532); 3000 FAIL em 60 s | 99,1% das 4 vCPUs (2500 em 60 s); 91,5% (2000 em 5 min); 86,1% médio (2000 em 30 min); 99,7% (2500 em 5 min) | 336 MB; 300 MB (2000 em 5 min); 308 MB médio (2000 em 30 min) |
 | Hostinger | Pass-through G.711 | 10 | 100 PASS | não executado | não executado | não testada | 9,1% das 4 vCPUs | 163 MB |
 | Hostinger | Pass-through G.729 | 10 | 100 PASS | não executado | não executado | não testada | 8,6% das 4 vCPUs | 150 MB |
-| Hostinger | Standard | 10 | 100 (r1 DEGRADED, r2 PASS) | não executado | 100 PASS (3/3) | não testada | 24,6% médio das 4 vCPUs (60 s); 19,2% médio (30 min) | 186–223 MB; 195–212 MB (30 min) |
-| Hostinger | Luminor | 10 | 100 (2/2 PASS) | não executado | 100 PASS (3/3) | não testada | 19,4% médio das 4 vCPUs (60 s); 18,3% médio (30 min) | 185–202 MB; 208 MB médio (30 min) |
+| Hostinger | Standard | 10 | 500 (1 PASS + 1 DEGRADED); 750 FAIL | não executado | 100 PASS (3/3) | não testada | 24,6% médio das 4 vCPUs (60 s); 19,2% médio (30 min) | 186–223 MB; 195–212 MB (30 min) |
+| Hostinger | Luminor | 10 | 500 PASS; 750 FAIL | não executado | 100 PASS (3/3) | não testada | 19,4% médio das 4 vCPUs (60 s); 18,3% médio (30 min) | 185–202 MB; 208 MB médio (30 min) |
 | AWS | Bridge | 10 | 625 PASS | 500 PASS (625 DEGRADED em 5 min) | 500 DEGRADED (r1 e r2; SBC válido, SIPp rc=1 no teardown) | 750 (DEGRADED, SBC 98,2%) | 90,6% das 2 vCPUs (em 625); 73,2% (500 em 5 min); 73,2% médio (500 em 30 min) | 179 MB; 178 MB (5 min); 188 MB (30 min) |
 | AWS | Pass-through G.711 | 10 | 625 DEGRADED (60 s; 50 PASS) | não executado | não executado | não testada | 89,3% das 2 vCPUs (em 625) | 125 MB (c50) |
 | AWS | Pass-through G.729 | 10 | 500 PASS | não executado | não executado | não testada | 72,9% das 2 vCPUs (em 500) | 132 MB (c50) |
-| AWS | Standard | 10 | 100 (r1 DEGRADED, r2 PASS) | não executado | 100 DEGRADED (r1–r3; SBC válido, SIPp rc=1) | não testada | 58,3% médio das 2 vCPUs (60 s); 58,5% médio (30 min) | 178–221 MB; 281–295 MB (30 min) |
-| AWS | Luminor | 10 | 100 (r1 PASS, r2 DEGRADED) | não executado | 100: r1 FAIL (stall do OpenSIPS), r2 DEGRADED (SBC válido) | não testada | 55,0% médio das 2 vCPUs (60 s); 99,2% (r1) / 54,6% (r2) em 30 min | 195–234 MB; 186/268 MB (30 min) |
+| AWS | Standard | 10 | 150 DEGRADED; 200 FAIL | não executado | 100 DEGRADED (r1–r3; SBC válido, SIPp rc=1) | não testada | 58,3% médio das 2 vCPUs (60 s); 58,5% médio (30 min) | 178–221 MB; 281–295 MB (30 min) |
+| AWS | Luminor | 10 | 150 DEGRADED; 200 FAIL | não executado | 100: r1 FAIL (stall do OpenSIPS), r2 DEGRADED (SBC válido) | não testada | 55,0% médio das 2 vCPUs (60 s); 99,2% (r1) / 54,6% (r2) em 30 min | 195–234 MB; 186/268 MB (30 min) |
 
 Motivos dos campos vazios: janelas de 5 e 30 min nas VPS não foram executadas até o fechamento desta atualização; transcoding medido apenas em c100; Hostinger e Lightsail compartilham vCPUs entre SBC e gerador (Hostinger SBC `0,1`/gerador `2,3`; Lightsail SBC `0`/gerador `1`).
