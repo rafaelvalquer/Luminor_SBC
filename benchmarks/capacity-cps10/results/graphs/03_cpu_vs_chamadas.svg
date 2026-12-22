@@ -37,6 +37,9 @@
 <circle cx="192.2" cy="412.8" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="205.0" cy="406.7" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="217.8" cy="409.7" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="217.8" cy="402.4" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="224.3" cy="400.2" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="230.5" cy="395.9" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="230.7" cy="371.8" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="282.0" cy="385.2" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="282.0" cy="327.3" r="4.2" fill="#1f77b4" opacity="0.92"/>
@@ -47,7 +50,9 @@
 <circle cx="282.1" cy="332.0" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="282.1" cy="328.2" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="282.1" cy="327.5" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="346.1" cy="364.3" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="356.2" cy="289.9" r="4.2" fill="#1f77b4" opacity="0.92"/>
+<circle cx="410.2" cy="343.2" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="410.3" cy="253.0" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="410.3" cy="254.3" r="4.2" fill="#1f77b4" opacity="0.92"/>
 <circle cx="410.3" cy="252.9" r="4.2" fill="#1f77b4" opacity="0.92"/>
@@ -71,6 +76,9 @@
 <circle cx="192.2" cy="430.0" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="205.0" cy="429.9" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="217.8" cy="429.8" r="4.2" fill="#ff7f0e" opacity="0.92"/>
+<circle cx="217.8" cy="430.0" r="4.2" fill="#ff7f0e" opacity="0.92"/>
+<circle cx="224.3" cy="430.0" r="4.2" fill="#ff7f0e" opacity="0.92"/>
+<circle cx="230.5" cy="429.9" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="230.7" cy="430.0" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="282.0" cy="429.8" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="282.0" cy="429.9" r="4.2" fill="#ff7f0e" opacity="0.92"/>
@@ -81,7 +89,9 @@
 <circle cx="282.1" cy="429.9" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="282.1" cy="429.9" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="282.1" cy="429.9" r="4.2" fill="#ff7f0e" opacity="0.92"/>
+<circle cx="346.1" cy="429.5" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="356.2" cy="369.3" r="4.2" fill="#ff7f0e" opacity="0.92"/>
+<circle cx="410.2" cy="428.7" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="410.3" cy="429.8" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="410.3" cy="429.8" r="4.2" fill="#ff7f0e" opacity="0.92"/>
 <circle cx="410.3" cy="429.8" r="4.2" fill="#ff7f0e" opacity="0.92"/>

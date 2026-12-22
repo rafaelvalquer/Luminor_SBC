@@ -1,0 +1,57 @@
+The following events occurred:
+2026-12-22	02:15:02.924693	1797905702.924693: Dead call 158-717191@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-717191-158-6
+To: <sip:7000@192.168.56.20>;tag=B2B.404.111.1797905671.1116161591
+From: <sip:6000@192.168.56.10>;tag=uac-158
+Call-ID: 158-717191@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.4898017.1797905671.1736148251
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	02:15:02.941848	1797905702.941848: Dead call 159-717191@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-717191-159-6
+To: <sip:7000@192.168.56.20>;tag=B2B.115.66.1797905671.1387412478
+From: <sip:6000@192.168.56.10>;tag=uac-159
+Call-ID: 159-717191@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.8229239.1797905671.853429477
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	02:15:03.066749	1797905703.066749: Dead call 168-717191@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-717191-168-6
+To: <sip:7000@192.168.56.20>;tag=B2B.139.362.1797905672.1612520308
+From: <sip:6000@192.168.56.10>;tag=uac-168
+Call-ID: 168-717191@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1284330.1797905672.1115169666
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	02:15:03.113637	1797905703.113637: Aborting call on unexpected message for Call-Id '459-717191@192.168.56.10': while pausing (index 5), received 'SIP/2.0 503 Call Setup Unavailable
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-717191-459-0
+To: <sip:7000@192.168.56.20>;tag=6d3f.179fd6f7578378b25864cd4afca9aab4
+From: <sip:6000@192.168.56.10>;tag=uac-459
+Call-ID: 459-717191@192.168.56.10
+CSeq: 1 INVITE
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	02:15:03.113914	1797905703.113914: Dead call 459-717191@192.168.56.10 (aborted at index 5), received 'SIP/2.0 405 Method Not Allowed
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-717191-459-4
+To: <sip:7000@192.168.56.20>;tag=6d3f.179fd6f7578378b25864cd4afca9aab4
+From: <sip:6000@192.168.56.10>;tag=uac-459
+Call-ID: 459-717191@192.168.56.10
+CSeq: 2 BYE
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
