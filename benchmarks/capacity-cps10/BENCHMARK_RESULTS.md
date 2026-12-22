@@ -93,15 +93,15 @@ Evidências em `results/ryzen/bridge/c500/w300-r1/` e `results/ryzen/bridge/c100
 
 Gerados por `python scripts/generate_graphs.py` somente a partir de `results/summary.csv` (SVG puro, sem dependências externas), em `results/graphs/`, com `manifest.json` registrando o SHA-256 da fonte e as séries de cada gráfico:
 
-1. `01_caps_observado.svg` — CAPS observado por rodada vs plano CAPS 10.
-2. `02_concorrencia_ativa.svg` — concorrência ativa média vs alvo.
-3. `03_sucesso_sip.svg` — razão de sucesso SIP.
-4. `04_setup_p99.svg` — latência de setup SIP p99.
-5. `05_cpu_sbc.svg` — CPU de RTPengine/OpenSIPS vs concorrência.
-6. `06_cpu_gerador.svg` — CPU do gerador SIPp vs concorrência.
-7. `07_perda_rtp.svg` — perda RTP estimada por sentido.
-8. `08_fds_processo.svg` — descritores por processo vs `FD_SETSIZE`.
-9. `09_atraso_rtp.svg` — atraso de encaminhamento RTP p99 por modo.
-10. `10_capacidade_por_maquina.svg` — maior concorrência PASS explorada por máquina.
+1. `01_chamadas_maximas_por_maquina.svg` — chamadas simultâneas máximas por máquina.
+2. `02_chamadas_por_modo.svg` — chamadas simultâneas por modo de processamento.
+3. `03_cpu_vs_chamadas.svg` — CPU versus chamadas simultâneas.
+4. `04_ram_vs_chamadas.svg` — RAM versus chamadas simultâneas.
+5. `05_caps_vs_chamadas.svg` — CAPS efetivo versus chamadas simultâneas.
+6. `06_perda_rtp_vs_chamadas.svg` — perda RTP versus chamadas simultâneas.
+7. `07_jitter_vs_chamadas.svg` — jitter versus chamadas simultâneas.
+8. `08_standard_vs_luminor.svg` — comparação transcoding padrão versus Luminor Engine.
+9. `09_eficiencia_por_nucleo.svg` — eficiência por núcleo.
+10. `10_escalabilidade_por_nucleos.svg` — escalabilidade conforme o número de núcleos disponíveis.
 
 `results/graphs/index.html` permite visualizar todos os SVGs. Os gráficos são regenerados a cada rodada nova.

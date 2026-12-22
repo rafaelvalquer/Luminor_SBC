@@ -4,52 +4,43 @@
   "runs_total": 34,
   "graphs": [
     {
-      "file": "01_caps_observado.svg",
-      "runs": 24,
+      "file": "01_chamadas_maximas_por_maquina.svg",
+      "runs": 3,
       "series": [
-        "CAPS observado"
+        "Maximo PASS"
       ]
     },
     {
-      "file": "02_concorrencia_ativa.svg",
-      "runs": 24,
+      "file": "02_chamadas_por_modo.svg",
+      "runs": 5,
       "series": [
-        "Concorrencia media",
-        "Alvo"
+        "Maximo PASS"
       ]
     },
     {
-      "file": "03_sucesso_sip.svg",
-      "runs": 24,
-      "series": [
-        "Sucesso"
-      ]
-    },
-    {
-      "file": "04_setup_p99.svg",
-      "runs": 24,
-      "series": [
-        "p99"
-      ]
-    },
-    {
-      "file": "05_cpu_sbc.svg",
-      "runs": 24,
+      "file": "03_cpu_vs_chamadas.svg",
+      "runs": 20,
       "series": [
         "RTPengine",
         "OpenSIPS"
       ]
     },
     {
-      "file": "06_cpu_gerador.svg",
-      "runs": 34,
+      "file": "04_ram_vs_chamadas.svg",
+      "runs": 20,
       "series": [
-        "Gerador (soma)",
-        "Pico por processo"
+        "RSS do SBC"
       ]
     },
     {
-      "file": "07_perda_rtp.svg",
+      "file": "05_caps_vs_chamadas.svg",
+      "runs": 20,
+      "series": [
+        "CAPS observado"
+      ]
+    },
+    {
+      "file": "06_perda_rtp_vs_chamadas.svg",
       "runs": 20,
       "series": [
         "UAC->UAS",
@@ -57,31 +48,33 @@
       ]
     },
     {
-      "file": "08_fds_processo.svg",
-      "runs": 19,
-      "series": [
-        "FDs pico/processo"
-      ]
-    },
-    {
-      "file": "09_atraso_rtp.svg",
+      "file": "07_jitter_vs_chamadas.svg",
       "runs": 20,
       "series": [
-        "p99"
+        "UAC->SBC",
+        "UAS->SBC"
       ]
     },
     {
-      "file": "10_capacidade_por_maquina.svg",
-      "runs": 31,
+      "file": "08_standard_vs_luminor.svg",
+      "runs": 2,
+      "series": [
+        "RTPengine (% de nucleo)"
+      ]
+    },
+    {
+      "file": "09_eficiencia_por_nucleo.svg",
+      "runs": 15,
+      "series": [
+        "Chamadas por nucleo"
+      ]
+    },
+    {
+      "file": "10_escalabilidade_por_nucleos.svg",
+      "runs": 3,
       "series": [
         "Maximo PASS"
-      ],
-      "machines": {
-        "generator-direct": 2000.0,
-        "hostinger": 100.0,
-        "lightsail": 50.008,
-        "ryzen": 2500.025
-      }
+      ]
     }
   ],
   "note": "SVG gerado por scripts/generate_graphs.py; apenas dados reais do summary.csv."

@@ -1,11 +1,20 @@
 #!/usr/bin/env python3
 """Gera os 10 graficos obrigatorios da campanha CAPS 10 em SVG puro.
 
-Le somente ``results/summary.csv`` (dados reais coletados) e nao inventa
-valores: series/rodadas sem metrica ficam de fora do grafico correspondente.
+Lista obrigatoria (secao 13 da missao):
+ 1. chamadas simultaneas maximas por maquina;
+ 2. chamadas simultaneas por modo de processamento;
+ 3. CPU versus chamadas simultaneas;
+ 4. RAM versus chamadas simultaneas;
+ 5. CAPS efetivo versus chamadas simultaneas;
+ 6. perda RTP versus chamadas simultaneas;
+ 7. jitter versus chamadas simultaneas;
+ 8. transcoding padrao versus Luminor Engine;
+ 9. eficiencia por nucleo;
+10. escalabilidade conforme o numero de nucleos disponiveis.
 
-Uso:
-    python scripts/generate_graphs.py
+Le somente ``results/summary.csv`` (dados reais coletados) e nao inventa
+valores: rodadas sem a metrica ficam de fora do grafico correspondente.
 """
 from __future__ import annotations
 
@@ -30,6 +39,16 @@ PALETTE = [
     "#8c564b", "#e377c2", "#17becf", "#bcbd22", "#393b79",
 ]
 
+MODE_LABELS = {
+    "bridge": "Bridge",
+    "passthrough_g711": "Pass-through G.711",
+    "passthrough_g729": "Pass-through G.729",
+    "standard": "Transcoding padrao",
+    "luminor": "Luminor Engine",
+}
+MACHINE_LABELS = {"ryzen": "Ryzen 9 5950X", "hostinger": "Hostinger 4 vCPU", "lightsail": "Lightsail 2 vCPU"}
+MACHINE_CORES = {"ryzen": 4, "hostinger": 2, "lightsail": 1}
+
 NUMERIC = {
     "target_calls", "caps", "window_s", "call_duration_s", "total_calls_created",
     "successful_calls", "failed_calls", "success_ratio", "caps_observed", "cps_observed",
@@ -40,6 +59,8 @@ NUMERIC = {
     "sipp_processes_peak", "fds_peak", "fds_peak_per_process",
     "sipp_fds_peak_per_process", "threads_peak", "host_steal_avg_pct",
     "rtp_forward_loss_est", "rtp_reverse_loss_est", "rtp_forward_delay_p99_ms",
+    "rtp_uac_to_sbc_jitter_avg_ms", "rtp_uas_to_sbc_jitter_avg_ms",
+    "rtp_sbc_to_uas_jitter_avg_ms", "rtp_sbc_to_uac_jitter_avg_ms",
     "rtp_uac_to_sbc_packets", "rtp_sbc_to_uas_packets", "rtp_uas_to_sbc_packets",
     "rtp_sbc_to_uac_packets", "ng_transcoded_max", "ng_sessions_max",
     "sbc_rss_peak_mb", "sipp_rss_total_peak_mb", "ctxt_per_s",
@@ -107,6 +128,26 @@ def nice_ticks(vmin: float, vmax: float, count: int = 5) -> list[float]:
     return ticks
 
 
+def yscale(value: float, ymin: float, ymax: float) -> float:
+    if ymax <= ymin:
+        ymax = ymin + 1.0
+    return MT + PH - (value - ymin) / (ymax - ymin) * PH
+
+
+def xscale(value: float, xmin: float, xmax: float) -> float:
+    if xmax <= xmin:
+        xmax = xmin + 1.0
+    return ML + (value - xmin) / (xmax - xmin) * PW
+
+
+def category_slots(n: int) -> list[float]:
+    return [ML + (i + 0.5) * PW / max(n, 1) for i in range(n)]
+
+
+def short_label(text: str, limit: int = 22) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "..."
+
+
 class Chart:
     def __init__(self, title: str, subtitle: str = ""):
         self.title = title
@@ -137,6 +178,7 @@ class Chart:
             '.grid{stroke:#dfe4ea;stroke-width:1}'
             '.ref{stroke:#c0392b;stroke-width:1.4;stroke-dasharray:6 4}'
             '.reflabel{font-size:11px;fill:#c0392b}'
+            '.note{font-size:11px;fill:#5a6673}'
             '</style>',
             f'<rect x="0" y="0" width="{W:.0f}" height="{H:.0f}" fill="#ffffff"/>',
             f'<text x="{ML:.0f}" y="34" class="title">{esc(self.title)}</text>',
@@ -169,34 +211,25 @@ class Chart:
             self.add(f'<line x1="{ML}" y1="{y:.1f}" x2="{ML + PW:.1f}" y2="{y:.1f}" class="ref"/>')
             self.add(f'<text x="{ML + PW - 4:.1f}" y="{y - 5:.1f}" class="reflabel" text-anchor="end">{esc(text)}</text>')
 
+    def note(self, text: str) -> None:
+        self.add(f'<text x="{ML}" y="{MT - 12:.1f}" class="note">{esc(text)}</text>')
 
-def yscale(value: float, ymin: float, ymax: float) -> float:
-    if ymax <= ymin:
-        ymax = ymin + 1.0
-    return MT + PH - (value - ymin) / (ymax - ymin) * PH
-
-
-def category_slots(n: int) -> list[float]:
-    return [ML + (i + 0.5) * PW / max(n, 1) for i in range(n)]
-
-
-def short_label(text: str, limit: int = 22) -> str:
-    return text if len(text) <= limit else text[: limit - 1] + "…"
+    def save(self, filename: str) -> None:
+        (GRAPHS / filename).write_text(self.render(), encoding="utf-8")
 
 
 def grouped_bars(
     title: str,
     subtitle: str,
+    labels: list[str],
     rows: list[dict],
     series: list[tuple[str, str]],
     ylabel: str,
     unit: str,
     filename: str,
     ref: tuple[float, str] | None = None,
-    ymin_force: float | None = None,
+    note: str | None = None,
 ) -> dict:
-    """series: [(nome, chave do summary.csv)]. Barras agrupadas por rodada."""
-    labels = [short_label(label(r), 20) for r in rows]
     present = [(name, key) for name, key in series if any(r.get(key) is not None for r in rows)]
     chart = Chart(title, subtitle)
     for name, _ in present:
@@ -206,12 +239,14 @@ def grouped_bars(
     if ref:
         vmax = max(vmax, ref[0])
     vmax *= 1.12
-    ymin = ymin_force if ymin_force is not None else 0.0
+    ymin = 0.0
     if ref and ref[0] < 0:
-        ymin = min(ymin, ref[0] * 1.2)
+        ymin = ref[0] * 1.2
     chart.axes(ymin, vmax, ylabel, unit)
     if ref:
         chart.reference(ref[0], ymin, vmax, ref[1])
+    if note:
+        chart.note(note)
     slots = category_slots(len(rows))
     group_w = PW / max(len(rows), 1) * 0.72
     bar_w = group_w / max(len(present), 1)
@@ -233,9 +268,8 @@ def grouped_bars(
                       f'width="{max(bar_w - 1.2, 0.8):.1f}" height="{height:.1f}" fill="{color}" opacity="0.9"/>')
         chart.add(f'<text x="{slots[i]:.1f}" y="{MT + PH + 16:.1f}" class="tick" '
                   f'text-anchor="end" transform="rotate(-35 {slots[i]:.1f} {MT + PH + 16:.1f})">{esc(labels[i])}</text>')
-    chart.xlabel("Rodada (maquina, modo e concorrencia alvo; e = exploratoria)")
-    path = GRAPHS / filename
-    path.write_text(chart.render(), encoding="utf-8")
+    chart.xlabel("Cenario")
+    chart.save(filename)
     return {"file": filename, "runs": len(rows), "series": [n for n, _ in present]}
 
 
@@ -273,125 +307,149 @@ def points_chart(
         chart.reference(ref_y[0], ylo, yhi, ref_y[1])
     for tick in nice_ticks(xlo, xhi, 6):
         if xlo <= tick <= xhi:
-            x = ML + (tick - xlo) / (xhi - xlo) * PW
-            chart.add(f'<text x="{x:.1f}" y="{MT + PH + 16:.1f}" class="tick" text-anchor="middle">{esc(fmt(tick))}</text>')
+            chart.add(f'<text x="{xscale(tick, xlo, xhi):.1f}" y="{MT + PH + 16:.1f}" class="tick" '
+                      f'text-anchor="middle">{esc(fmt(tick))}</text>')
     for j, (name, key) in enumerate(present):
         color = PALETTE[j % len(PALETTE)]
         for row in sorted(pairs, key=lambda r: r[xkey]):
             value = row.get(key)
             if value is None:
                 continue
-            x = ML + (row[xkey] - xlo) / (xhi - xlo) * PW
+            x = xscale(row[xkey], xlo, xhi)
             y = yscale(value, ylo, yhi)
             chart.add(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.2" fill="{color}" opacity="0.92"/>')
     chart.xlabel(xlabel)
-    path = GRAPHS / filename
-    path.write_text(chart.render(), encoding="utf-8")
+    chart.save(filename)
     return {"file": filename, "runs": len(pairs), "series": [n for n, _ in present]}
+
+
+def best_pass(rows: list[dict], value_key: str = "active_avg") -> dict:
+    candidates = [r for r in rows if r.get("classification") == "PASS" and r.get(value_key) is not None]
+    return max(candidates, key=lambda r: r[value_key]) if candidates else {}
 
 
 def main() -> int:
     GRAPHS.mkdir(parents=True, exist_ok=True)
     runs = load_runs()
     sbc = [r for r in runs if (r.get("machine") or "") != "generator-direct" and r.get("classification")]
+    machines = sorted({r.get("machine") for r in sbc if r.get("machine")})
+    modes = [m for m in MODE_LABELS if any(r.get("mode") == m for r in sbc)]
     manifest: list[dict] = []
 
     def add(entry: dict) -> None:
         manifest.append(entry)
 
-    # 1. CAPS observado por rodada (plano fixo de 10).
+    # 1. Chamadas simultaneas maximas por maquina.
+    rows = [best_pass([r for r in sbc if r.get("machine") == m]) for m in machines]
+    rows = [r for r in rows if r]
     add(grouped_bars(
-        "CAPS observado por rodada", "Plano CAPS 10 continuo; barras = CAPS medido no PCAP SIP. Somente rodadas reais.",
-        sbc, [("CAPS observado", "caps_observed")], "CAPS", "chamadas/s",
-        "01_caps_observado.svg", ref=(10.0, "plano CAPS 10")))
+        "Chamadas simultaneas maximas por maquina",
+        "Maior concorrencia media ativa em rodada PASS real; nao homologa capacidade.",
+        [MACHINE_LABELS.get(r.get("machine"), r.get("machine")) for r in rows],
+        rows, [("Maximo PASS", "active_avg")], "Chamadas simultaneas", "chamadas",
+        "01_chamadas_maximas_por_maquina.svg"))
 
-    # 2. Concorrencia ativa media vs alvo.
+    # 2. Chamadas simultaneas por modo de processamento.
+    rows = [best_pass([r for r in sbc if r.get("mode") == m]) for m in modes]
+    rows = [r for r in rows if r]
     add(grouped_bars(
-        "Concorrencia ativa media vs alvo", "Dialogos SIP ativos na janela; alvo = patamar configurado.",
-        sbc, [("Concorrencia media", "active_avg"), ("Alvo", "target_calls")], "Chamadas ativas", "chamadas",
-        "02_concorrencia_ativa.svg"))
+        "Chamadas simultaneas por modo de processamento",
+        "Maior concorrencia media ativa em rodada PASS real, por modo.",
+        [MODE_LABELS.get(r.get("mode"), r.get("mode")) for r in rows],
+        rows, [("Maximo PASS", "active_avg")], "Chamadas simultaneas", "chamadas",
+        "02_chamadas_por_modo.svg"))
 
-    # 3. Razao de sucesso SIP.
-    add(grouped_bars(
-        "Razao de sucesso SIP", "Chamadas estabelecidas/completadas sobre tentativas (UAC->SBC e SBC->UAS).",
-        sbc, [("Sucesso", "success_ratio")], "Razao", "", "03_sucesso_sip.svg",
-        ref=(1.0, "alvo 1,0"), ymin_force=0.0))
-
-    # 4. Latencia de setup p99.
-    add(grouped_bars(
-        "Latencia de setup SIP p99", "INVITE->200 OK por rodada, em milissegundos.",
-        sbc, [("p99", "setup_p99_ms")], "Latencia", "ms", "04_setup_p99.svg"))
-
-    # 5. CPU do SBC vs concorrencia.
+    # 3. CPU versus chamadas simultaneas.
     add(points_chart(
-        "CPU dos processos do SBC vs concorrencia", "RTPengine e OpenSIPS em % de um nucleo logico; 100% = 1 nucleo.",
-        sbc, "target_calls",
+        "CPU versus chamadas simultaneas",
+        "CPU dos processos do SBC em % de um nucleo logico (100% = 1 nucleo).",
+        sbc, "active_avg",
         [("RTPengine", "rtpengine_core_avg_pct"), ("OpenSIPS", "opensips_core_avg_pct")],
-        "Concorrencia alvo (chamadas)", "CPU", "% de um nucleo", "05_cpu_sbc.svg",
-        ref_y=(400.0, "4 CPUs alocadas (400%)")))
+        "Chamadas simultaneas (media ativa)", "CPU", "% de um nucleo", "03_cpu_vs_chamadas.svg",
+        ref_y=(400.0, "4 CPUs alocadas no Ryzen (400%)")))
 
-    # 6. CPU do gerador vs concorrencia.
+    # 4. RAM versus chamadas simultaneas.
     add(points_chart(
-        "CPU do gerador SIPp vs concorrencia", "Soma do gerador e pico por processo; 100% por processo = saturacao.",
-        [r for r in runs if r.get("target_calls") is not None], "target_calls",
-        [("Gerador (soma)", "gen_sipp_cpu_avg_pct"), ("Pico por processo", "sipp_max_process_core_pct")],
-        "Concorrencia alvo (chamadas)", "CPU", "% de um nucleo", "06_cpu_gerador.svg",
-        ref_y=(100.0, "saturacao por processo (100%)")))
+        "RAM versus chamadas simultaneas",
+        "RSS de pico dos processos do SBC (RTPS/OpenSIPS).",
+        sbc, "active_avg", [("RSS do SBC", "sbc_rss_peak_mb")],
+        "Chamadas simultaneas (media ativa)", "RAM", "MiB", "04_ram_vs_chamadas.svg"))
 
-    # 7. Perda RTP por sentido.
-    add(grouped_bars(
-        "Perda RTP estimada por sentido", "Contagem de sequencia na amostra RTP independente; 0 = sem lacunas.",
-        [r for r in runs if r.get("rtp_forward_loss_est") is not None],
+    # 5. CAPS efetivo versus chamadas simultaneas.
+    add(points_chart(
+        "CAPS efetivo versus chamadas simultaneas",
+        "CAPS medido no PCAP SIP; o plano e CAPS 10 continuo.",
+        sbc, "active_avg", [("CAPS observado", "caps_observed")],
+        "Chamadas simultaneas (media ativa)", "CAPS", "chamadas/s", "05_caps_vs_chamadas.svg",
+        ref_y=(10.0, "plano CAPS 10")))
+
+    # 6. Perda RTP versus chamadas simultaneas.
+    add(points_chart(
+        "Perda RTP versus chamadas simultaneas",
+        "Perda estimada por contagem de sequencia na amostra RTP independente.",
+        sbc, "active_avg",
         [("UAC->UAS", "rtp_forward_loss_est"), ("UAS->UAC", "rtp_reverse_loss_est")],
-        "Pacotes perdidos", "pacotes", "07_perda_rtp.svg"))
+        "Chamadas simultaneas (media ativa)", "Perda", "pacotes", "06_perda_rtp_vs_chamadas.svg"))
 
-    # 8. FDs por processo vs limite do SIPp.
-    fd_rows = []
-    for row in runs:
-        fd = row.get("fds_peak_per_process") or row.get("sipp_fds_peak_per_process")
-        if fd is not None:
+    # 7. Jitter versus chamadas simultaneas.
+    add(points_chart(
+        "Jitter versus chamadas simultaneas",
+        "Jitter medio por direcao na amostra RTP (ms).",
+        sbc, "active_avg",
+        [("UAC->SBC", "rtp_uac_to_sbc_jitter_avg_ms"), ("UAS->SBC", "rtp_uas_to_sbc_jitter_avg_ms")],
+        "Chamadas simultaneas (media ativa)", "Jitter", "ms", "07_jitter_vs_chamadas.svg"))
+
+    # 8. Transcoding padrao versus Luminor Engine.
+    std = next((r for r in sbc if r.get("mode") == "standard"), None)
+    lum = next((r for r in sbc if r.get("mode") == "luminor"), None)
+    rows = [r for r in (std, lum) if r]
+    note = None
+    if std and lum:
+        note = (f"Atraso RTP p99: padrao {fmt(std.get('rtp_forward_delay_p99_ms') or 0)} ms | "
+                f"Luminor {fmt(lum.get('rtp_forward_delay_p99_ms') or 0)} ms (mesma carga de qualificacao)")
+    add(grouped_bars(
+        "Transcoding padrao versus Luminor Engine",
+        "Qualificacao funcional a 5 chamadas; compara CPU de midia e atraso. Nao homologa capacidade.",
+        [MODE_LABELS.get(r.get("mode"), r.get("mode")) for r in rows],
+        rows, [("RTPengine (% de nucleo)", "rtpengine_cpu_avg_pct")],
+        "CPU de midia", "% de um nucleo", "08_standard_vs_luminor.svg", note=note))
+
+    # 9. Eficiencia por nucleo.
+    eff_rows = []
+    for row in sbc:
+        core = row.get("rtpengine_core_avg_pct")
+        if row.get("active_avg") is not None and core:
             row = dict(row)
-            row["_fd_pp"] = fd
-            fd_rows.append(row)
-    add(grouped_bars(
-        "Descritores por processo vs FD_SETSIZE", "Pico de FDs por processo (SBC ou SIPp); limite classico do SIPp ~1014.",
-        fd_rows, [("FDs pico/processo", "_fd_pp")], "Descritores", "fds", "08_fds_processo.svg",
-        ref=(1014.0, "FD_SETSIZE ~1014")))
+            row["_calls_per_core"] = row["active_avg"] / (core / 100.0)
+            eff_rows.append(row)
+    add(points_chart(
+        "Eficiencia por nucleo",
+        "Chamadas simultaneas por nucleo de RTPengine consumido (media ativa / CPU de midia).",
+        eff_rows, "active_avg", [("Chamadas por nucleo", "_calls_per_core")],
+        "Chamadas simultaneas (media ativa)", "Eficiencia", "chamadas/nucleo", "09_eficiencia_por_nucleo.svg"))
 
-    # 9. Atraso de encaminhamento RTP p99 por modo.
-    delay_rows = [r for r in sbc if r.get("rtp_forward_delay_p99_ms") is not None]
-    add(grouped_bars(
-        "Atraso de encaminhamento RTP p99", "Entrada->saida no RTPengine, por modo; transcoding G.729 tende a elevar o atraso.",
-        delay_rows, [("p99", "rtp_forward_delay_p99_ms")], "Atraso", "ms", "09_atraso_rtp.svg"))
-
-    # 10. Capacidade explorada por maquina (maximo PASS real).
-    machines: dict[str, float] = {}
-    for row in runs:
-        if row.get("classification") != "PASS" or row.get("active_avg") is None:
-            continue
-        name = row.get("machine") or "?"
-        machines[name] = max(machines.get(name, 0.0), row["active_avg"])
-    chart = Chart("Capacidade maxima explorada por maquina",
-                  "Maior concorrencia media ativa em rodada PASS real; nao homologa capacidade.")
+    # 10. Escalabilidade conforme o numero de nucleos disponiveis.
+    rows = [r for r in (best_pass([x for x in sbc if x.get("machine") == m]) for m in machines) if r]
+    chart = Chart("Escalabilidade conforme nucleos disponiveis",
+                  "Maximo PASS explorado versus vCPUs alocadas ao SBC; nao representa limite homologado.")
     chart.legend.append(("Maximo PASS", PALETTE[0]))
-    names = sorted(machines)
-    values = [machines[n] for n in names]
-    vmax = (max(values) if values else 1.0) * 1.15
-    chart.axes(0.0, vmax, "Conc. media ativa", "chamadas")
-    slots = category_slots(len(names))
-    bar_w = PW / max(len(names), 1) * 0.45
-    for i, name in enumerate(names):
-        yv = yscale(machines[name], 0.0, vmax)
-        base = yscale(0.0, 0.0, vmax)
-        chart.add(f'<rect x="{slots[i] - bar_w / 2:.1f}" y="{yv:.1f}" width="{bar_w:.1f}" '
-                  f'height="{base - yv:.1f}" fill="{PALETTE[0]}" opacity="0.9"/>')
-        chart.add(f'<text x="{slots[i]:.1f}" y="{yv - 6:.1f}" class="tick" text-anchor="middle">{esc(fmt(machines[name]))}</text>')
-        chart.add(f'<text x="{slots[i]:.1f}" y="{MT + PH + 18:.1f}" class="tick" text-anchor="middle">{esc(name)}</text>')
-    chart.xlabel("Maquina")
-    path = GRAPHS / "10_capacidade_por_maquina.svg"
-    path.write_text(chart.render(), encoding="utf-8")
-    add({"file": path.name, "runs": sum(1 for r in runs if r.get("classification") == "PASS"),
-         "series": ["Maximo PASS"], "machines": machines})
+    xs = [MACHINE_CORES.get(r.get("machine"), 1) for r in rows]
+    ys = [r["active_avg"] for r in rows]
+    xlo, xhi = 0.0, (max(xs) if xs else 1) * 1.3 + 0.2
+    ylo, yhi = 0.0, (max(ys) if ys else 1) * 1.15
+    chart.axes(ylo, yhi, "Chamadas simultaneas", "chamadas")
+    for tick in nice_ticks(xlo, xhi, 6):
+        if xlo <= tick <= xhi:
+            chart.add(f'<text x="{xscale(tick, xlo, xhi):.1f}" y="{MT + PH + 16:.1f}" class="tick" '
+                      f'text-anchor="middle">{esc(fmt(tick))}</text>')
+    for row, x, y in zip(rows, xs, ys):
+        px, py = xscale(x, xlo, xhi), yscale(y, ylo, yhi)
+        chart.add(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="5" fill="{PALETTE[0]}"/>')
+        chart.add(f'<text x="{px + 8:.1f}" y="{py - 8:.1f}" class="tick">'
+                  f'{esc(MACHINE_LABELS.get(row.get("machine"), row.get("machine")))}: {esc(fmt(y))}</text>')
+    chart.xlabel("vCPUs alocadas ao SBC")
+    chart.save("10_escalabilidade_por_nucleos.svg")
+    add({"file": "10_escalabilidade_por_nucleos.svg", "runs": len(rows), "series": ["Maximo PASS"]})
 
     digest = hashlib.sha256(SUMMARY.read_bytes()).hexdigest()
     manifest_doc = {
