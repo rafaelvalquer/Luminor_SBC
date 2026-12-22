@@ -1,0 +1,21 @@
+The following events occurred:
+2026-12-22	09:59:02.225290	1797933542.225290: Aborting call on unexpected message for Call-Id '587-720814@192.168.56.10': while pausing (index 5), received 'SIP/2.0 503 Call Setup Unavailable
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-720814-587-0
+To: <sip:7000@192.168.56.20>;tag=6d3f.a530c3c830a1d8a495f17a8ab24a4a21
+From: <sip:6000@192.168.56.10>;tag=uac-587
+Call-ID: 587-720814@192.168.56.10
+CSeq: 1 INVITE
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	09:59:02.225495	1797933542.225495: Dead call 587-720814@192.168.56.10 (aborted at index 5), received 'SIP/2.0 405 Method Not Allowed
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-720814-587-4
+To: <sip:7000@192.168.56.20>;tag=6d3f.a530c3c830a1d8a495f17a8ab24a4a21
+From: <sip:6000@192.168.56.10>;tag=uac-587
+Call-ID: 587-720814@192.168.56.10
+CSeq: 2 BYE
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
