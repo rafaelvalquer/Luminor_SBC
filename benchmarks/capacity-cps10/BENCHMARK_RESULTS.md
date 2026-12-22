@@ -231,7 +231,26 @@ Gerados por `python scripts/generate_graphs.py` somente a partir de `results/sum
 2. **Qual máquina apresentou a maior capacidade?** Ryzen 9 5950X, com folga (2500 chamadas PASS contra 100 na Hostinger e 50 na Lightsail).
 3. **Qual modo consome mais CPU?** Transcoding (Standard/Luminor). A 5 chamadas, o RTPengine consumiu 1,659%/1,727% da alocação de 4 CPUs (≈6,6%/6,9% de um núcleo, ≈1,3% de núcleo por chamada), contra ≈0,29% de núcleo por chamada em Bridge/G.711/G.729 a 500 chamadas — cerca de 4,5× mais caro por chamada. Bridge, G.711 e G.729 ficaram praticamente empatados (142–146% de núcleo a 500). A comparação em regime alto de transcoding não foi executada.
 4. **Qual é o maior gargalo do SBC?** O RTPengine (mídia). Em c3000, o SBC chegou a 99,4% das 4 CPUs, sendo 384,1% de um núcleo no RTPengine e apenas 13,5% no OpenSIPS. Em seguida vêm os descritores de arquivo (8006 FDs por processo do SBC em c2000) e, em uma rodada isolada, um stall do plano SIP do OpenSIPS sob carga do host.
-5. **Quanto a Luminor Engine melhora a capacidade de transcoding?** Não foi possível medir: faltam os inputs privados RC.2. Na qualificação a 5 chamadas não houve ganho (CPU 1,727% da alocação no Luminor contra 1,659% no Standard; atraso RTP p99 20,08 ms contra 20,05 ms).
+5. **Quanto a Luminor Engine melhora a capacidade de transcoding?** Não há ganho demonstrado. Com as bibliotecas RC.2 recuperadas e verificadas, Standard e Luminor foram medidas a c100 na Lightsail (2 rodadas cada): CPU média 58,3% vs 55,0% (~5,7% de economia) e atraso RTP p99 equivalente (~63 ms), com picos de setup alternando PASS/DEGRADED nas duas engines. Um ganho de capacidade só pode ser declarado com patamares maiores e mais repetições.
 6. **Qual é a capacidade recomendada para produção?** Nenhuma capacidade está homologada. Recomendação preliminar conservadora: dimensionar Bridge no Ryzen com no máximo 1250–1750 chamadas (50–70% da maior concorrência PASS explorada, 2500) até que o sustentado de 30 min seja executado. Para Hostinger/Lightsail, tratar 100/50 como meros pisos funcionais, não como capacidade.
 7. **Qual margem de segurança devemos utilizar?** 30–50%; usar 50% enquanto não houver teste sustentado, porque a falha entre 2500 e 3000 chamadas foi abrupta (de 88,6% para 99,4% das 4 CPUs) e não há repetições em todos os patamares.
-8. **Quais limitações ainda existem?** (a) inputs RC.2 privados ausentes, bloqueando capacidade de transcoding; (b) sustentado ≥ 30 min e máximo estável não executados; (c) repetições incompletas (c1000 com 2 de 3 limpas); (d) Lightsail com 2 vCPUs/939 MiB e créditos AWS sem telemetria; (e) Ryzen compartilhado com outros containers (stall observado com load 17); (f) Hostinger divide 4 vCPUs entre SBC e gerador; (g) amostra RTP curta, sem RTCP; (h) janelas de 60 s nas explorações; (i) SIPp instável no teardown (SIGSEGV observado).
+8. **Quais limitações ainda existem?** (a) inputs RC.2 recuperados, mas medidos apenas em c100 nas VPS; (b) sustentado ≥ 30 min e máximo estável das VPS não executados; (c) repetições incompletas (c1000 com 2 de 3 limpas); (d) Lightsail com 2 vCPUs/939 MiB e créditos AWS sem telemetria; (e) Ryzen compartilhado com outros containers (stall observado com load 17); (f) Hostinger divide 4 vCPUs entre SBC e gerador; (g) amostra RTP curta, sem RTCP; (h) janelas de 60 s nas explorações das VPS; (i) SIPp 3.7.3 instável no teardown (SIGSEGV), corrigido upstream e 3.7.9 já validado e em uso.
+
+## 8. Tabela de capacidade VPS (missão de continuidade)
+
+> Somente dados reais. "Não executado" indica ausência de rodada, nunca estimativa. CPU/RAM referem-se ao maior patamar exploratório PASS ou à rodada indicada.
+
+| Máquina | Modo | CAPS | Máximo exploratório | Máximo 5 min | Máximo homologado 30 min | Saturação | CPU | RAM |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Hostinger | Bridge | 10 | 2500 PASS | não executado | não executado | 3000 (FAIL, SBC 98,7% e SIP 263/3612) | 99,1% das 4 vCPUs (em 2500) | 336 MB |
+| Hostinger | Pass-through G.711 | 10 | 100 PASS | não executado | não executado | não testada | 9,1% das 4 vCPUs | 163 MB |
+| Hostinger | Pass-through G.729 | 10 | 100 PASS | não executado | não executado | não testada | 8,6% das 4 vCPUs | 150 MB |
+| Hostinger | Standard | 10 | 100 DEGRADED (setup 464 ms) | não executado | não executado | não testada | 27,7% das 4 vCPUs | 223 MB |
+| Hostinger | Luminor | 10 | em execução | não executado | não executado | não testada | — | — |
+| AWS | Bridge | 10 | 625 PASS | não executado | não executado | 750 (DEGRADED, SBC 98,2%) | 90,6% das 2 vCPUs (em 625) | 179 MB |
+| AWS | Pass-through G.711 | 10 | 50 PASS | não executado | não executado | não testada | 11,7% das 2 vCPUs | 125 MB |
+| AWS | Pass-through G.729 | 10 | 50 PASS | não executado | não executado | não testada | 11,2% das 2 vCPUs | 132 MB |
+| AWS | Standard | 10 | 100 (r1 DEGRADED, r2 PASS) | não executado | não executado | não testada | 58,3% médio das 2 vCPUs | 178–221 MB |
+| AWS | Luminor | 10 | 100 (r1 PASS, r2 DEGRADED) | não executado | não executado | não testada | 55,0% médio das 2 vCPUs | 195–234 MB |
+
+Motivos dos campos vazios: janelas de 5 e 30 min nas VPS não foram executadas até o fechamento desta atualização; transcoding medido apenas em c100; Hostinger e Lightsail compartilham vCPUs entre SBC e gerador (Hostinger SBC `0,1`/gerador `2,3`; Lightsail SBC `0`/gerador `1`).
