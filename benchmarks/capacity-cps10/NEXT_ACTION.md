@@ -4,17 +4,16 @@
 
 **Atualizado em:** 2026-12-22 (UTC)
 
-- **Último commit publicado:** `76c3f02` (G.729 c500 r4 DEGRADED; 2/4 PASS na Hostinger).
-- **Últimas rodadas concluídas:** Hostinger G.729 c500 w1800 r4 DEGRADED; Hostinger G.711 c500 w1800 r3 PASS; Hostinger G.729 c500 w1800 r3 PASS; Hostinger G.711 c500 w1800 r1/r2 PASS.
-- **Rodadas em andamento:** nenhuma.
-- **Homologados (30 min, 3/3 repetições PASS, Hostinger):** Bridge c2000, Standard c100, Luminor c100 e Pass-through G.711 c500.
-- **Quase homologado:** Pass-through G.729 c500 (r1 PASS, r2 FAIL por 1 pacote RTP, r3 PASS, r4 DEGRADED).
-- **Maior patamar PASS:** Ryzen Bridge 2500 em 300 s (97,5% das 4 CPUs); Hostinger Bridge 2500 em 60 s (99,1%); Lightsail Bridge 625 em 60 s (90,6%).
-- **Primeiro patamar DEGRADED/FAIL:** Hostinger Bridge 2500 em 5 min (99,7%, SIP 7/5532); Hostinger transcoding 750 FAIL; Lightsail Bridge 750 DEGRADED; Lightsail transcoding 200 FAIL.
-- **Confundidor corrigido:** faixa de portas RTP do gerador ampliada (`4*C+4000`); as janelas longas da Lightsail passaram a completar sem o “stall” de OpenSIPS atribuído anteriormente ao SBC.
-- **Próximo teste exato:** repetir G.729 c500 w1800 na Hostinger para obter 3 PASS limpos; depois sustentados de 30 min para Standard/Luminor na Lightsail.
-- **Comando reproduzível:** `scripts/hostinger_experiment.sh` / `scripts/lightsail_experiment.sh`; SIPp 3.7.9 em `D:\Projetos\Luminor_SIPp_Runtime\sipp-3.7.9` (sha256 `d903da29…`); RC.2 em `D:\Projetos\Luminor_RC2_Runtime` (Hostinger `/root/luminor-rc2`, Lightsail `/home/admin/luminor-rc2`).
-- **Automação de continuidade:** plugin `@azumag/opencode-rate-limit-fallback@2.2.0` carregado; supervisor em `D:\Projetos\opencode-continuity` (config `config.luminor.json`, selftest PASS).
-- **Bloqueios:** créditos/throttling AWS sem telemetria; Lightsail 2 vCPUs/939 MiB; Ryzen compartilhado.
-- **Pendências:** G.729 3/3, sustentados de transcoding na Lightsail, repetições dos DEGRADED/FAIL, gráficos/relatório finais.
-- **Critérios de conclusão restantes:** seção 17 da missão de continuidade.
+- **Último commit publicado:** `c273eb9` (Luminor c600 FAIL e consolidação das escadas de pass-through).
+- **Últimas rodadas concluídas:** Hostinger G.711 c1450 DEGRADED; G.729 c1500 PASS e c1750 DEGRADED; Standard c600 FAIL; Luminor c600 FAIL.
+- **Rodadas em andamento:** nenhuma. A rodada Standard c550 abortou na partida (health-check do socket RC.2 não utilizado) e foi descartada sem `result.json`.
+- **Máximos estáveis identificados (Hostinger, SBC 2 vCPUs):** G.711 1400; G.729 1500; transcoding Standard/Luminor 500 (600 FAIL nas duas, RSS ~1 GB).
+- **Homologados (30 min, 3/3 PASS):** Hostinger Bridge c2000, Standard c100, Luminor c100 e G.711 c500.
+- **Maior patamar PASS:** Ryzen Bridge 2500 (300 s, 97,5% das 4 CPUs); Hostinger G.729 1500 e Bridge 2500 (60 s).
+- **Primeiro patamar DEGRADED/FAIL:** Hostinger G.711 1450 DEGRADED; G.729 1750 DEGRADED; transcoding 600 FAIL; Bridge 3000 FAIL.
+- **Próximo teste exato:** corrigir o health-check RC.2 (iniciar as duas instâncias ou socket único), repetir Standard/Luminor 550 e concluir o ABBA em 600; depois homologar 5 min e 30 min no maior patamar estável de pass-through.
+- **Comando reproduzível:** `scripts/hostinger_experiment.sh`; SIPp 3.7.9 em `D:\Projetos\Luminor_SIPp_Runtime\sipp-3.7.9` (`d903da29…`); RC.2 em `D:\Projetos\Luminor_RC2_Runtime` e `/root/luminor-rc2` na Hostinger.
+- **Automação de continuidade:** plugin `@azumag/opencode-rate-limit-fallback@2.2.0` carregado; supervisor em `D:\Projetos\opencode-continuity` (selftest PASS).
+- **Bloqueios:** créditos/throttling AWS sem telemetria; Lightsail 2 vCPUs/939 MiB; Ryzen compartilhado; SSH das VPS cai antes do fim das rodadas longas (usar observador ou `nohup`).
+- **Pendências:** ABBA de transcoding, janelas de 5/30 min nos máximos de pass-through, cenário de 4 vCPUs com gerador externo (não validado), gráficos/relatório finais.
+- **Critérios de conclusão restantes:** seção 19 da missão prioritária da Hostinger.
