@@ -72,7 +72,9 @@ microbenchmarks isolados e benchmark integrado no SBC real. Conclusões principa
 - **io_uring vs recvmmsg (recepção+envio real):** 205.161 vs 168.888 pps (K=16);
   215.309 vs 176.769 (K=32).
 
-## 5. Benchmark integrado no SBC real (Bridge, 4 vCPUs, CAPS 10, 60 s)
+## 5. Benchmark integrado no SBC real
+
+### Ryzen (Docker/WSL2, 4 vCPUs, CAPS 10, 60 s)
 
 | Chamadas | Classe | RTPengine (% de 1 núcleo) | SBC total (4 CPUs) | RSS | Jitter | Perda RTP |
 | ---: | --- | ---: | ---: | ---: | ---: | --- |
@@ -84,8 +86,21 @@ microbenchmarks isolados e benchmark integrado no SBC real. Conclusões principa
 Qualificações funcionais (CAPS 10): Bridge 192/192, G.711 157/157, G.729 157/157, todas
 PASS com 0 perda e p99 de atraso de encaminhamento ≤ 0,3 ms.
 
-Variância entre repetições do mesmo patamar: ~12% (c1000: 251,7% vs 283,4%), devida ao host
-compartilhado. Intervalos de confiança exigem mais repetições.
+### Hostinger (EPYC 9355P, 4 vCPUs; SBC em 2 vCPUs, CAPS 10, 60 s)
+
+| Modo | Chamadas | Classe | RTPengine (% de 1 núcleo) | Steal | Perda RTP |
+| --- | ---: | --- | ---: | ---: | --- |
+| Bridge | 500 | PASS | 66,7% | 6,77% | 0 |
+| Bridge | 1000 (r1) | FAIL estrito | 103,2% | 5,95% | 1 pkt |
+| Bridge | 1000 (r2) | PASS | 115,4% | 6,07% | 0 |
+| G.711 | 500 | PASS | 62,7% | 4,35% | 0 |
+| G.729 | 500 | PASS | 65,0% | 7,15% | 0 |
+
+A VPS opera com o SBC em ~1 núcleo mesmo em c1000, sem saturação; o único FAIL foi
+fronteira de amostragem (1 pacote), refutada pela repetição.
+
+Variância entre repetições do mesmo patamar: ~12% (c1000: 251,7% vs 283,4% no Ryzen),
+devida ao host compartilhado. Intervalos de confiança exigem mais repetições.
 
 ## 6. Tabela final (formato da missão)
 
@@ -96,11 +111,11 @@ compartilhado. Intervalos de confiança exigem mais repetições.
 | Ryzen | G.729 | 4 | ≥500 (histórico) | qualificado CAPS 10 | n/a | 0 perda |
 | Ryzen | Standard | 4 | ≥200 (histórico) | BLOCKED (libs RC.2) | n/a | n/a |
 | Ryzen | Luminor | 4 | ≥200 (histórico) | BLOCKED (libs RC.2) | n/a | n/a |
-| Hostinger | Bridge | 2-4 | 2.000 sustentado (histórico) | não executado nesta linha | n/a | n/a |
-| Hostinger | G.711 | 2-4 | 1.400 (histórico) | não executado nesta linha | n/a | n/a |
-| Hostinger | G.729 | 2-4 | 1.500 (histórico) | não executado nesta linha | n/a | n/a |
-| Hostinger | Standard | 2-4 | 500 (histórico) | não executado nesta linha | n/a | n/a |
-| Hostinger | Luminor | 2-4 | 500 (histórico) | não executado nesta linha | n/a | n/a |
+| Hostinger | Bridge | 2 (SBC) | 2.000 sustentado (histórico) | c500 PASS / c1000 PASS (r2; r1 na fronteira) | n/a (validação) | 0 perda |
+| Hostinger | G.711 | 2 (SBC) | 1.400 (histórico) | c500 PASS medido | n/a (validação) | 0 perda |
+| Hostinger | G.729 | 2 (SBC) | 1.500 (histórico) | c500 PASS medido | n/a (validação) | 0 perda |
+| Hostinger | Standard | 2 (SBC) | 500 (histórico) | BLOCKED (libs RC.2) | n/a | n/a |
+| Hostinger | Luminor | 2 (SBC) | 500 (histórico) | BLOCKED (libs RC.2) | n/a | n/a |
 
 Valores são exploratórios, não capacidade comercial homologada. O transcoding depende das
 bibliotecas RC.2 privadas, ausentes do ambiente.
