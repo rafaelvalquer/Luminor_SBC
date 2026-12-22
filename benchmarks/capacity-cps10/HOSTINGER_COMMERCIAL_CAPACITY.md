@@ -7,7 +7,7 @@
 | Modo | vCPUs SBC | Máximo exploratório | Máximo sustentado | Comercial homologado | Chamadas comerciais/vCPU | CAPS comercial |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Bridge | 2 | 2500 PASS (60 s) | 2000 PASS (3 × 30 min) | **2000** | **1000** | 10 (não medido acima) |
-| G.711 | 2 | 1400 PASS | 500 PASS (3 × 30 min) | **500** | **250** | 10 (não medido acima) |
+| G.711 | 2 | 1400 PASS | 1000 PASS (3 × 30 min) | **1000** | **500** | 10 (não medido acima) |
 | G.729 | 2 | 1500 PASS | 500 (2 PASS, 1 FAIL, 1 DEGRADED) | NÃO HOMOLOGADO | NÃO HOMOLOGADO | 10 |
 | Standard | 2 | 500 (1 PASS + 1 DEGRADED) | 100 PASS (3 × 30 min) | **100** | **50** | 10 (não medido acima) |
 | Luminor | 2 | 500 PASS | 100 PASS (3 × 30 min) | **100** | **50** | 10 (não medido acima) || Bridge | 4 | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO |
@@ -21,7 +21,7 @@
 | Modo | Hipótese (2 vCPUs) | Medido homologado | Situação |
 | --- | ---: | ---: | --- |
 | Bridge | 1600 | 2000 (3 × 30 min) | hipótese superada |
-| G.711 | 1000 | 500 (3 × 30 min) | 1000 ainda NÃO HOMOLOGADO em 30 min |
+| G.711 | 1000 | 1000 (3 × 30 min) | hipótese confirmada |
 | G.729 | 1000 | NÃO HOMOLOGADO | 1000 ainda NÃO HOMOLOGADO em 30 min |
 | Standard | 350 | 100 (3 × 30 min) | 350 ainda NÃO HOMOLOGADO em 30 min |
 | Luminor | 350 | 100 (3 × 30 min) | 350 ainda NÃO HOMOLOGADO em 30 min |
@@ -30,7 +30,7 @@
 
 - O máximo exploratório é medido em 60 s; o comercial exigido pela missão é 3 × 30 min.
 - Bridge c2000: 86,1% médio das 4 vCPUs, acima da meta comercial de CPU média ≤ 70%. O número 2000 é o maior homologado em 30 min, não o maior com margem comercial; o maior sustentado com CPU média ≤ 70% ainda não foi estabelecido.
-- G.711 c500: 31,1% médio das 4 vCPUs → atende a meta de CPU.
+- G.711 c1000: 52,4% médio das 4 vCPUs → atende à meta de CPU média ≤ 70%.
 - Standard/Luminor c100: 19,2% / 18,3% → atendem a meta de CPU.
 
 ## 4. Recomendação operacional preliminar
