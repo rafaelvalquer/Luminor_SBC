@@ -39,3 +39,11 @@ resultados pendentes são explicitamente registrados como pendentes.
 ## Próximo passo
 
 Ver `NEXT_ACTION.md`.
+
+## Checkpoints
+
+| Data | Checkpoint | Commit | Próximo passo | Evidências |
+| --- | --- | --- | --- | --- |
+| 2026-12-22 | Auditoria do repositório, baseline congelada em `55daf2c`, branches e worktrees de pesquisa criados | baseline `55daf2c` | Concluir leitura da arquitetura e dos benchmarks | `INTEGRITY_AUDIT.md`, `BASELINE.md`, `BASELINE_MANIFEST.json` |
+| 2026-12-22 | Estrutura do laboratório criada em `research/performance-lab-v2/` (AGENTS, MASTER_RESEARCH_PLAN, BASELINE, EXPERIMENT_REGISTRY, RESEARCH_REFERENCES, TEST_MATRIX, INTEGRITY_AUDIT, 15 experimentos EXP-RTP-001..015, diretórios profiling/mathematical-models/rtp-fastpath/tools/benchmarks/experiments/results/flamegraphs/reports/regression-tests/integration) | `c16d8cc` (central) / `b8247fb` (experimental) | Execução dos experimentos | 46 arquivos, 1211 linhas |
+
