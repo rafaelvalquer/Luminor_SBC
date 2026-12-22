@@ -6,7 +6,7 @@
 
 - **Último commit publicado:** `eb3f397` (sustentado 30 min Bridge c500 PASS r2) + commits de G.729 remoto e relatório final.
 - **Última rodada concluída:** `ryzen/bridge/c500/w1800-r2` — PASS (30 min, CAPS 10,0006, RTP sem perda).
-- **Rodada em andamento:** `ryzen/bridge/c2500/w300-r1` (patamar oficial de 5 min; container SIPp em execução no Ryzen).
+- **Rodada em andamento:** `ryzen/bridge/c2500/w300-r1`; `hostinger/bridge/c500/w60-explore1`; `lightsail/bridge/c100/w60-explore1`.
 - **Máquina atual:** Ryzen (Windows/Docker Desktop).
 - **Modo atual:** Bridge PCMA.
 - **Maior patamar PASS:** Bridge 2500 (60 s, exploratório) / 2000 (300 s, oficial, 1 rep) / 500 (30 min sustentado PASS).
