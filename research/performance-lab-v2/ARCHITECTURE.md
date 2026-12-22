@@ -41,6 +41,20 @@ convencional; ela busca reduzir o custo computacional de encaminhamento RTP sem 
 conteúdo do áudio nem as responsabilidades de um Session Border Controller (segurança,
 routing, sessões, SDP, DTMF, RTCP, renegociação, fallback, observabilidade e encerramento).
 
+## 4.1 Estrutura do código na baseline
+
+- `apps/`: `admin-bootstrap`, `cdr-spool`, `config-deploy`, `luminorctl`, `management-api`,
+  `node-agent`, `sip-trace-collector`, `web-console` (plano de controle em Golang).
+- `engines/opensips/`: fontes, patches e templates do OpenSIPS 3.6 LTS (trunks e rotas).
+- `engines/rtpengine/`: patches e templates do RTPengine.
+- `database/migrations/`: migrações do banco administrativo (identity e configuration).
+- `infrastructure/systemd/`: unidades systemd do SBC (signaling, media, rtcp, routing,
+  cdr-spool, deploy, etc.).
+- `internal/`, `lab/`, `docs/`, `installer/`: utilitários, scripts de laboratório, documentação
+  e instalação.
+- `MASTER_DEVELOPMENT_PLAN.md.txt`, `PROJECT_STATUS.md`, `TEST_MATRIX.md`: documentos de
+  referência do plano e matriz de testes.
+
 ## 5. Fontes
 
 - `MASTER_DEVELOPMENT_PLAN.md.txt` (seção 8 e 17.5).
