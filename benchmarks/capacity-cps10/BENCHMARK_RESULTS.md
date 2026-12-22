@@ -51,6 +51,8 @@ Os hashes carregados em runtime coincidem com os registrados; ambas as engines t
 
 Mesma máquina, mesmas vCPUs por par (SBC/gerador), mesmo CAPS e concorrência (100), codecs e duração, com duas amostras por engine. Não há ganho de capacidade demonstrado (ambas sustentaram 100 chamadas com RTP bidirecional e sem perda): as engines alternam PASS/DEGRADED na Lightsail por picos de setup, enquanto na Hostinger o Luminor ficou consistentemente abaixo em setup (3,4–3,7 ms contra 4,5 ms e 464 ms). A economia média de CPU foi de ~5,7% na Lightsail (58,3% → 55,0%) e de ~21,1% na Hostinger (24,6% → 19,4%). O atraso RTP p99 é equivalente (~63 ms na Lightsail; 45–54 ms na Hostinger). A diferença de CPU é real mas pequena e não autoriza declarar ganho de capacidade sem patamares maiores e mais repetições.
 
+A c250 na Lightsail excedeu a capacidade das duas engines (2 vCPUs): Standard FAIL com sucesso SIP 75/597, CAPS 5,6, setup p99 22,3 s e atraso RTP 633 ms; Luminor FAIL com 136/584, CAPS 5,4, setup p99 14,0 s, atraso RTP 789 ms e perda RTP reversa estimada em 101 pacotes. Ambas saturam a máquina; uma amostra por engine não permite afirmar qual é melhor.
+
 ### 1.3 Standard versus Luminor (Ryzen, transcoding c200, janela 60 s)
 
 | Engine | Hash da lib | Classe | Setup p99 (ms) | CPU SBC (%) | RTPengine (% núcleo) | Pernas transcodificadas | RTP perda fwd/rev | Atraso RTP p99 (ms) | RSS (MB) |
