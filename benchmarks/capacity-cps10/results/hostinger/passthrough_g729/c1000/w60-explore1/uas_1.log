@@ -1,0 +1,40 @@
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Port   Total-time  Total-calls  Transport
+  5060     261.91 s          806  UDP
+
+  Call limit 806 hit, 184467440737095520  18446744073709551515 ms scheduler res
+  0 calls                                 Peak was 501 calls, after 100 s
+  0 Running, 169 Paused, 1815 Woken up
+  0 dead call msg (discarded)           
+  0 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :  ----------> INVITE             806       0         0         0                  
+1 :  <---------- 200                806       2         0                            
+2 :  ----------> ACK                806       0         0         0                  
+3 :              [ NOP ]              
+4 :  ----------> ACK                0         0         0         0                  
+5 :  ----------> BYE                806       0         0         0                  
+6 :  <---------- 200                806       0                                      
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	15:08:25.490833	1797952105.490833         
+  Last Reset Time        | 2026-12-22	15:12:47.507296	1797952367.507296         
+  Current Time           | 2026-12-22	15:12:47.507407	1797952367.507407         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:000000           | 00:00:00:000000          
+  Call Rate              |    0.000 cps              |    3.076 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |      806                 
+  Outgoing calls created |        0                  |        0                 
+  Total Calls created    |                           |      806                 
+  Current Calls          |        0                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |      806                 
+  Failed call            |        0                  |        0                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------
