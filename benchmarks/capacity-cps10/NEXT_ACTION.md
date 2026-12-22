@@ -4,16 +4,16 @@
 
 **Atualizado em:** 2026-12-22 (UTC)
 
-- **Último commit publicado:** `171337e` (checkpoint; antes `878ee86`: RC2 recuperado, revisão do teardown do SIPp, Hostinger c250 e Lightsail c75).
-- **Última rodada concluída:** `hostinger/bridge/c250/w60-explore1` PASS; `lightsail/bridge/c75/w60-explore1` PASS.
-- **Rodadas em andamento:** `ryzen/bridge/c2500/w300-r1` (oficial 300 s); `hostinger/bridge/c500/w60-explore1`; `lightsail/bridge/c100/w60-explore1`.
-- **Máquina atual:** Hostinger e Lightsail (prioridade da missão), com Ryzen apenas na rodada já iniciada.
+- **Último commit publicado:** `cecc6a1` (Lightsail Bridge c400/c500 PASS).
+- **Última rodada concluída:** `lightsail/bridge/c500/w60-explore1` PASS; `hostinger/bridge/c1500/w60-explore1` DEGRADED (SIGSEGV do SIPp 3.7.3 no teardown, métricas válidas).
+- **Rodadas em andamento:** `hostinger/bridge/c2000/w60-explore1` (já com SIPp 3.7.9); `lightsail/bridge/c750/w60-explore1` (SIPp 3.7.3 até a troca).
+- **Máquina atual:** Hostinger e Lightsail (prioridade da missão).
 - **Modo atual:** Bridge PCMA.
-- **Maior patamar PASS:** Ryzen Bridge 2500 (60 s) / 2000 (300 s oficial, 1 rep) / 500 (30 min sustentado PASS). Hostinger Bridge 250. Lightsail Bridge 75.
-- **Primeiro patamar FAIL:** Bridge 3000 no Ryzen (SBC 99,4% das 4 CPUs e falhas SIP).
-- **Próximo teste exato:** ao concluir c500 na Hostinger, testar c750; ao concluir c100 na Lightsail, testar c150. Depois executar RC.2 Standard e Luminor nas VPS com `--rc2-lib`.
-- **Comando reproduzível:** `scripts/hostinger_experiment.sh` e `scripts/lightsail_experiment.sh` (ver `BENCHMARK_INFRASTRUCTURE.md`), SBC `0,1` (Hostinger) / `0` (Lightsail), gerador nas CPUs restantes.
-- **Processos em andamento:** três containers/SSH de rodada (um por máquina).
-- **Bloqueios:** créditos/throttling AWS sem telemetria (`AnswerDetails`); Lightsail 2 vCPUs/939 MiB; Ryzen compartilhado com outros containers. RC.2 recuperado em `D:\Projetos\Luminor_RC2_Runtime` e copiado para Hostinger (`/root/luminor-rc2`) e Lightsail (`/home/admin/luminor-rc2`), hashes verificados.
-- **Pendências:** SIGSEGV/erros de epoll do SIPp (mitigados por classificação DEGRADED, causa raiz ainda observável); escadas acima dos patamares atuais; transcoding nas VPS; sustentados de 30 min com 3 repetições.
+- **Maior patamar PASS:** Ryzen Bridge 2500 (oficial 300 s, PASS com 97,5% das 4 CPUs). Hostinger Bridge 1250 (c1500 DEGRADED). Lightsail Bridge 500.
+- **Primeiro patamar FAIL:** Ryzen Bridge 3000 (SBC 99,4% das 4 CPUs e falhas SIP).
+- **Próximo teste exato:** ao concluir c2000 na Hostinger, rodar RC.2 Standard c50 (`--rc2-lib /root/luminor-rc2/reference/lib/libbcg729.so.0`) e Luminor c50 (`/root/luminor-rc2/optimized/...`). Na Lightsail, ao concluir c750, trocar o SIPp do bundle para 3.7.9 e continuar a escada até o limite, depois RC.2 (`/home/admin/luminor-rc2/...`).
+- **Comando reproduzível:** `scripts/hostinger_experiment.sh` / `scripts/lightsail_experiment.sh`; SIPp 3.7.9 em `D:\Projetos\Luminor_SIPp_Runtime\sipp-3.7.9` (sha256 `d903da29…`); RC.2 em `D:\Projetos\Luminor_RC2_Runtime`.
+- **Processos em andamento:** dois SSH de rodada (Hostinger c2000, Lightsail c750).
+- **Bloqueios:** créditos/throttling AWS sem telemetria; Lightsail 2 vCPUs/939 MiB; Ryzen compartilhado.
+- **Pendências:** escada até o limite nas VPS; transcoding nas VPS; sustentados de 30 min com 3 repetições; atualizar gráficos e relatório.
 - **Critérios de conclusão restantes:** seção 17 da missão de continuidade.
