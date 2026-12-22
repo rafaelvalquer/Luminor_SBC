@@ -48,6 +48,17 @@ Arquivo bruto: `../../results/syscall-batching/udp_syscall_bench_s8_raw.csv`.
 - Host compartilhado com outros serviços; ruído mitigado por pinning e medianas.
 - Este microbenchmark não inclui parsing RTP, busca de sessão, SDP/NAT nem políticas do SBC.
 
+## 4.1 Correção metodológica (2026-12-22)
+
+O socket de egresso desta primeira versão não era conectado e não tinha destino
+(`msg_name` nulo): o `sendmmsg` de encaminhamento falhava silenciosamente
+(`EDESTADDRREQ`), de modo que os números acima medem apenas o lado de **recepção** (o
+batching do recv), não o encaminhamento completo. A conclusão relativa do batching de
+recepção permanece válida; os valores absolutos de encaminhamento real são medidos no
+harness corrigido do EXP-RTP-009 (`uring_udp_bench.c`, egresso conectado), que obtém
+~170–220 mil pps com lote 16–64 (ordem de grandeza menor). A comparação de batching com
+envio real deve ser refeita no harness corrigido.
+
 ## 5. Conclusão
 
 O batching de syscalls reduz substancialmente o custo por pacote no encaminhamento UDP

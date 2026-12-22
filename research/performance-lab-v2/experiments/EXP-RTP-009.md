@@ -25,6 +25,26 @@ Regressões: PENDENTE
 Classificação: PENDING
 Próxima ação: implementar variante io_uring (IORING_OP_RECV com anéis SQ/CQ) e comparar com recvmmsg/sendmmsg no mesmo harness; avançar somente se houver ganho mensurável.
 
+## Resultados (2026-12-22)
+
+Microbenchmark `uring_udp_bench.c` (container com `seccomp=unconfined`, Ryzen 9 5950X,
+8 senders, forwarder em 1 núcleo, 5 repetições de 3 s, medianas de pps):
+recvmmsg 16 = 168.888; recvmmsg 32 = 176.769; io_uring K=16 = 205.161 (+21% vs 16);
+io_uring K=32 = 215.309 (+22% vs 32); io_uring K=64 = 216.445.
+- Ganho de CPU: ns/pacote 5.921 (mmsg 16) → 4.873 (uring 16); 5.657 → 4.540 (lote 32).
+- Ganho de capacidade: +21 a +22% em pps no harness de recepção+encaminhamento.
+- Impacto na latência: não medido (limitação).
+- Impacto na qualidade: não aplicável ao microbenchmark.
+- Regressões: nenhuma observada após corrigir duas falhas do protótipo (corrida de
+  reuso de buffer e vazamento de recv pendentes entre repetições).
+- Limitações: execução exige seccomp desativado; repetições não randomizadas (ordem
+  fixa mmsg→uring); sem PMU; números absolutos incluem o caminho de envio real.
+- Classificação: PROMISING
+- Próxima ação: repetir com ordem ABBA e medir latência; avaliar em ambiente de
+  implantação (io_uring exige seccomp permissivo).
+
+Dados brutos: `results/io-uring/uring_udp_bench_raw.csv`.
+
 ## Observação de ambiente (2026-12-22)
 
 - Kernel do host (WSL2 6.6.87.2) com io_uring habilitado (`/proc/sys/kernel/io_uring_disabled` = 0).
