@@ -13,7 +13,7 @@ latência, Impacto na qualidade, Regressões, Classificação e Próxima ação.
 | EXP-RTP-002 | Redução de chamadas de sistema | Batch de syscalls (recvmmsg/sendmmsg/batching adaptativo) reduz syscalls por pacote e por sessão. | PROMISING (microbenchmark: +154,5% pps no lote 16; integrado pendente) |
 | EXP-RTP-003 | Redução de cópias de memória | Eliminação de cópias kernel/userspace e cópias intermediárias aumenta IPC e reduz cache misses. | PENDING |
 | EXP-RTP-004 | Memory pools especializados | Pools por worker reduzem custo de malloc/free no caminho crítico. | PENDING |
-| EXP-RTP-005 | Cache-aware RTP processing | Hot/cold separation, SoA/AoS e alinhamento de cache lines reduzem misses por pacote. | PENDING |
+| EXP-RTP-005 | Cache-aware RTP processing | Hot/cold separation, SoA/AoS e alinhamento de cache lines reduzem misses por pacote. | PROMISING (hot/cold -37% vs AoS em 64K sessões; SoA não supera) |
 | EXP-RTP-006 | Session sharding | Sharding determinístico por sessão reduz migração, contenção e locks compartilhados. | PENDING |
 | EXP-RTP-007 | Arquitetura de filas | SPSC/MPSC/MPMC e ring buffers com baixa contenção melhoram latência/throughput. | PROMISING (SPSC 5× mutex 1P/1C; MPMC CAS perde para mutex em 4P/4C) |
 | EXP-RTP-008 | Afinidade e topologia do processador | Pinning e distribuição por CCD/threads SMT melhoram escalabilidade e eficiência por vCPU. | PENDING |
