@@ -15,10 +15,10 @@
 <line x1="95.0" y1="132.4" x2="965.0" y2="132.4" class="grid"/>
 <text x="83.0" y="136.4" class="tick" text-anchor="end">60.0</text>
 <text x="24" y="285.0" class="axis" text-anchor="middle" transform="rotate(-90 24 285.0)">CPU de midia (% de um nucleo)</text>
-<text x="95.0" y="93.0" class="note">Atraso RTP p99: padrao 64.1 ms | Luminor 20.1 ms (mesma carga de qualificacao)</text>
+<text x="95.0" y="93.0" class="note">Atraso RTP p99: padrao 64.1 ms | Luminor 63.3 ms (mesma carga de qualificacao)</text>
 <rect x="156.5" y="143.6" width="312.0" height="321.4" fill="#1f77b4" opacity="0.9"/>
 <text x="312.5" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 312.5 481.0)">Transcoding padrao</text>
-<rect x="591.5" y="455.4" width="312.0" height="9.6" fill="#1f77b4" opacity="0.9"/>
+<rect x="591.5" y="170.3" width="312.0" height="294.7" fill="#1f77b4" opacity="0.9"/>
 <text x="747.5" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 747.5 481.0)">Luminor Engine</text>
 <text x="530.0" y="542.0" class="axis" text-anchor="middle">Cenario</text>
 </svg>

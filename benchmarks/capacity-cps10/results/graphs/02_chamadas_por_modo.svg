@@ -21,7 +21,7 @@
 <text x="530.0" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 530.0 481.0)">Pass-through G.729</text>
 <rect x="642.0" y="464.4" width="124.1" height="0.6" fill="#1f77b4" opacity="0.9"/>
 <text x="704.0" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 704.0 481.0)">Transcoding padrao</text>
-<rect x="816.0" y="464.4" width="124.1" height="0.6" fill="#1f77b4" opacity="0.9"/>
+<rect x="816.0" y="452.1" width="124.1" height="12.9" fill="#1f77b4" opacity="0.9"/>
 <text x="878.0" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 878.0 481.0)">Luminor Engine</text>
 <text x="530.0" y="542.0" class="axis" text-anchor="middle">Cenario</text>
 </svg>
