@@ -1,0 +1,14 @@
+Dec 22 21:02:13 [158] WARNING:core:warn: warning in config file /tmp/luminor-runs/run-1-1797973332149961087/opensips.cfg, line 7, column 2-5: 'log_stderror' is deprecated, use 'stderror_enabled' and/or'syslog_enabled' instead
+Dec 22 21:02:13 [158] WARNING:core:solve_module_dependencies: module b2b_entities depends on module uac_auth, but it was not loaded!
+Listening on 
+             udp: 192.168.56.20 [192.168.56.20]:5060
+             udp: 127.0.0.1 [127.0.0.1]:15060
+Aliases: 
+
+Dec 22 21:02:13 [158] NOTICE:core:main: version: opensips 3.6.10 (x86_64/linux)
+Dec 22 21:02:13 [158] NOTICE:core:main: using 512 MB of shared memory, allocator: F_MALLOC
+Dec 22 21:02:13 [158] NOTICE:core:main: using 16 MB of private process memory, allocator: F_MALLOC
+Dec 22 21:02:13 [158] WARNING:core:init_reactor_size: shrinking reactor size from 1048576 (autodetected via rlimit) to 41943 (limited by memory of 10% from 16Mb)
+Dec 22 21:02:13 [158] WARNING:core:init_reactor_size: use 'open_files_limit' to enforce other limit or increase pkg memory
+Dec 22 21:02:13 [158] NOTICE:signaling:mod_init: initializing module ...
+Thank you for running opensips
