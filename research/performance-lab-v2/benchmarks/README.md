@@ -9,7 +9,7 @@ Reuso da infraestrutura de benchmark existente (`benchmark/capacity-cps10`), sem
 - Status da campanha (`BENCHMARK_STATUS.md` na branch) registra base `origin/main 55daf2c`;
   HEAD da campanha publicada: `29b9801`.
 - Modos executados: Bridge, Pass-through G.711, Pass-through G.729, Transcoding Standard,
-  Transcoding Luminant (engine RC.2).
+  Transcoding Luminor (engine RC.2).
 - CAPS da campanha: 10 CAPS para isolar o custo de mídia; testes de sinalização adicionais
   (10, 25, 50, 100, 200 CAPS) conforme `TEST_MATRIX.md`.
 - Evidências de resultados, gráficos e reprodução permanecem na branch `benchmark/capacity-cps10`

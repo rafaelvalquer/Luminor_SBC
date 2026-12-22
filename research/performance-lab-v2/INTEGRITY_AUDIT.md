@@ -96,10 +96,14 @@ ambiente Linux autorizado quando disponível.
 
 - Hostname: `srv2250218` (resolução do nome de host `luminor-hostinger-vps`)
 - Kernel: `6.12.118+deb13-amd64` (Debian 13)
-- vCPUs: 4
+- vCPUs: 4 (cpu0–cpu3; `online` = 0-3)
 - RAM: 15 GiB
-- Flags de CPU incluem AVX2 e AVX-512 (EPYC 9355P)
+- NUMA: 1 nó (`node0`)
+- SMT: controle presente (`/sys/devices/system/cpu/smt/control`)
+- Flags de CPU incluem AVX2 e AVX-512 (EPYC 9355P), conforme `/proc/cpuinfo` (vendor AMD)
 - Memória swap: 0 B
+- Módulos: nenhum módulo XDP/eBPF carregado (`lsmod` e `/sys/module`); suporte pode estar
+  embutido no kernel e não foi verificado
 
 Acesso SSH validado com `BatchMode=yes` (sem credenciais armazenadas).
 - Diretório de módulos do kernel presente (`/lib/modules/6.12.118+deb13-amd64`);
