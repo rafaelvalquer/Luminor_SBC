@@ -1,0 +1,21 @@
+PerfTop:    1834 irqs/sec  kernel:83.4%  exact:  0.0% lost: 0/0 drop: 0/99914 [4000Hz cycles:P],  (target_pid: 23)
+    82.29%     0.01%  [kernel]          [k] 0xffffffff9b200134
+    79.57%     0.01%  [kernel]          [k] 0xffffffff9b0785aa
+    48.45%     0.03%  [unknown]         [k] 0x0000783484ca672e
+    47.30%     0.00%  [kernel]          [k] 0xffffffff9a0045d1
+    46.73%     0.00%  [kernel]          [k] 0xffffffff9a4b8764
+    34.28%     0.07%  [unknown]         [k] 0x0000783484c9b3a7
+    23.04%     0.00%  [kernel]          [k] 0xffffffff9a005546
+    23.03%     0.00%  [kernel]          [k] 0xffffffff9ada95e1
+    22.32%     0.00%  [kernel]          [k] 0xffffffff9ada9559
+    21.40%     0.00%  [kernel]          [k] 0xffffffff9ada9418
+    21.17%     0.00%  [kernel]          [k] 0xffffffff9a4b6f94
+    20.98%     0.00%  [kernel]          [k] 0xffffffff9b08844c
+    20.97%     0.00%  [kernel]          [k] 0xffffffff9b0883f3
+    20.33%     0.00%  [kernel]          [k] 0xffffffff9ada6744
+    20.19%     0.00%  [kernel]          [k] 0xffffffff9af324d1
+    14.70%     0.00%  [kernel]          [k] 0xffffffff9af1c8fe
+    14.24%     0.00%  [kernel]          [k] 0xffffffff9aede7d0
+    13.41%     0.00%  [kernel]          [k] 0xffffffff9aedc10d
+    13.36%     0.00%  [kernel]          [k] 0xffffffff9aedbfe7
+    13.07%     0.00%  [kernel]          [k] 0xffffffff9aedaf92

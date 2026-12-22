@@ -1,0 +1,15 @@
+
+ Performance counter stats for process id '23':
+
+       64792982469      cycles                                                                  (74.69%)
+       20031825267      instructions                     #    0.31  insn per cycle              (74.82%)
+        4797430591      branches                                                                (75.07%)
+         604509449      branch-misses                    #   12.60% of all branches             (75.22%)
+        1992494398      cache-references                                                        (75.77%)
+         417460368      cache-misses                     #   20.95% of all cache refs           (75.70%)
+         330429690      L1-dcache-load-misses                                                   (74.53%)
+   <not supported>      LLC-load-misses                                                       
+          13846814      dTLB-load-misses                                                        (74.33%)
+
+      10.013268484 seconds time elapsed
+

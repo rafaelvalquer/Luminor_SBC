@@ -1,0 +1,15 @@
+
+ Performance counter stats for process id '160':
+
+     <not counted>      cycles                                                                
+     <not counted>      instructions                                                          
+     <not counted>      branches                                                              
+     <not counted>      branch-misses                                                         
+     <not counted>      cache-references                                                      
+     <not counted>      cache-misses                                                          
+     <not counted>      L1-dcache-load-misses                                                 
+   <not supported>      LLC-load-misses                                                       
+     <not counted>      dTLB-load-misses                                                      
+
+      10.001822658 seconds time elapsed
+
