@@ -1,0 +1,45 @@
+2026-12-22	10:06:46.314659	1797934006.314659: Call-Id: B2B.473.3605980.1797933995.1880441670, receive timeout on message Luminor CPS10 UAS G729:2 without label to jump to (ontimeout attribute): aborting call
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Port   Total-time  Total-calls  Transport
+  5060     155.25 s          248  UDP
+
+  0 new calls during 0.002 s period       1 ms scheduler resolution            
+  200 calls                               Peak was 202 calls, after 23 s
+  0 Running, 203 Paused, 749 Woken up
+  0 dead call msg (discarded)           
+  3 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+  397227 Total AUDIO RTP pckts sent       6355632.000 kB/s AUDIO RTP OUT
+  0 Total VIDEO RTP pckts sent            0.000 KB/s VIDEO RTP OUT
+  11 RTP sending threads active           5547840.000 kB/s AUDIO RTP IN
+  11 RTP sending threads active           0.000 KB/s VIDEO RTP IN
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :  ----------> INVITE             248       0         0         0                  
+1 :  <---------- 200                248       4         0                            
+2 :  ----------> ACK                247       0         1         0                  
+3 :              [ NOP ]              
+4 :  ----------> ACK                0         0         0         0                  
+5 :  ----------> BYE                47        0         0         0                  
+6 :  <---------- 200                47        0                                      
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	10:06:10.878584	1797933970.878584         
+  Last Reset Time        | 2026-12-22	10:08:46.127270	1797934126.127270         
+  Current Time           | 2026-12-22	10:08:46.130591	1797934126.130591         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:003000           | 00:00:00:003000          
+  Call Rate              |    0.000 cps              |    1.597 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |      248                 
+  Outgoing calls created |        0                  |        0                 
+  Total Calls created    |                           |      248                 
+  Current Calls          |      200                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |       47                 
+  Failed call            |        0                  |        1                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------
