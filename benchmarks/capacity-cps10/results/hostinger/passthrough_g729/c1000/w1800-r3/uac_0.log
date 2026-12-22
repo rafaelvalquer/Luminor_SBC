@@ -1,0 +1,55 @@
+Resolving remote host '192.168.56.20'... Done.
+2026-12-22	19:30:04.162762	1797967804.162762: Dead call 6065-370124@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-370124-6065-6
+To: <sip:7000@192.168.56.20>;tag=B2B.214.48.1797967702.1940694222
+From: <sip:6000@192.168.56.10>;tag=uac-6065
+Call-ID: 6065-370124@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6326712.1797967702.1190644575
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+There were more errors, see '/tmp/luminor-cps10-out/hostinger/passthrough_g729/c1000/w1800-r3/uac_0_errors.log' file
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Call rate (length)   Port   Total-time  Total-calls  Remote-host
+  1.0(100000 ms)/0.200s   5060    2003.21 s         9516  192.168.56.20:5060(UDP)
+
+  Call limit 9516 hit, 18446744073709552  18446744073709551514 ms scheduler res
+  0 calls (limit 675)                     Peak was 505 calls, after 412 s
+  1 Running, 168 Paused, 37373 Woken up
+  6 dead call msg (discarded)             0 out-of-call msg (discarded)
+  0 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :      INVITE ---------->         9516      1         0                            
+1 :         100 <----------         9516      1         0         0                  
+2 :         200 <----------         9516      1         0         0                  
+3 :         ACK ---------->         9516      1                                      
+4 :              [ NOP ]              
+5 :       Pause [     1:40]         9516                          0        
+6 :         BYE ---------->         9516      8         0                            
+7 :         200 <----------         9516      0         0         0                  
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	19:08:10.594045	1797966490.594045         
+  Last Reset Time        | 2026-12-22	19:41:33.908332	1797968493.908332         
+  Current Time           | 2026-12-22	19:41:33.908496	1797968493.908496         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:000000           | 00:00:00:000000          
+  Call Rate              |    0.000 cps              |    4.750 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |        0                 
+  Outgoing calls created |        0                  |     9516                 
+  Total Calls created    |                           |     9516                 
+  Current Calls          |        0                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |     9516                 
+  Failed call            |        0                  |        0                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------
