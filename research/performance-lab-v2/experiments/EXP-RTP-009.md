@@ -23,8 +23,16 @@ Impacto na latência: PENDENTE
 Impacto na qualidade: PENDENTE
 Regressões: PENDENTE
 Classificação: PENDING
-Próxima ação: medir disponibilidade de io_uring no kernel de execução; descartar se sem
-ganho mensurável ou incompatibilidade com o ambiente de implantação.
+Próxima ação: implementar variante io_uring (IORING_OP_RECV com anéis SQ/CQ) e comparar com recvmmsg/sendmmsg no mesmo harness; avançar somente se houver ganho mensurável.
+
+## Observação de ambiente (2026-12-22)
+
+- Kernel do host (WSL2 6.6.87.2) com io_uring habilitado (`/proc/sys/kernel/io_uring_disabled` = 0).
+- No container Docker, `io_uring_setup` retorna EPERM com o perfil seccomp padrão; com
+  `--security-opt seccomp=unconfined` a sonda obteve `io_uring_setup OK`
+  (sq_entries=8, cq_entries=16). Ver `rtp-fastpath/io-uring/bench/probe.c`.
+- Implicação: experimentos io_uring exigem container com seccomp desativado; registrar essa
+  exigência ao avaliar implantação em produção.
 
 ## Local do experimento
 
