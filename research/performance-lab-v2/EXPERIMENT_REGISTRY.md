@@ -16,7 +16,7 @@ latência, Impacto na qualidade, Regressões, Classificação e Próxima ação.
 | EXP-RTP-005 | Cache-aware RTP processing | Hot/cold separation, SoA/AoS e alinhamento de cache lines reduzem misses por pacote. | PROMISING (hot/cold -37% vs AoS em 64K sessões; SoA não supera) |
 | EXP-RTP-006 | Session sharding | Sharding determinístico por sessão reduz migração, contenção e locks compartilhados. | PENDING |
 | EXP-RTP-007 | Arquitetura de filas | SPSC/MPSC/MPMC e ring buffers com baixa contenção melhoram latência/throughput. | PROMISING (SPSC 5× mutex 1P/1C; MPMC CAS perde para mutex em 4P/4C) |
-| EXP-RTP-008 | Afinidade e topologia do processador | Pinning e distribuição por CCD/threads SMT melhoram escalabilidade e eficiência por vCPU. | PENDING |
+| EXP-RTP-008 | Afinidade e topologia do processador | Pinning e distribuição por CCD/threads SMT melhoram escalabilidade e eficiência por vCPU. | NEUTRAL (SMT emparelhado não supera núcleos distintos; p50 8% menor dentro da variância) |
 | EXP-RTP-009 | io_uring | Multishot/provided buffers e completion queues reduzem syscalls sem sacrificar latência. | PROMISING (+21-22% pps vs recvmmsg; exige seccomp permissivo) |
 | EXP-RTP-010 | eBPF/XDP Fast Path | Encaminhamento de fluxos elegíveis antes da pilha tradicional (com validação de origem/destino e fallback). | PENDING |
 | EXP-RTP-011 | AF_XDP | UMEM, rings e zero-copy melhoram throughput só se a rede for gargalo; caso contrário REJECTED. | PENDING |
