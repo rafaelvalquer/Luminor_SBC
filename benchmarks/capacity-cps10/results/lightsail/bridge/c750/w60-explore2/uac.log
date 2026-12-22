@@ -1,0 +1,53 @@
+Resolving remote host '192.168.56.20'... Done.
+2026-12-22	02:37:28.739273	1797907048.739273: Dead call 784-718194@192.168.56.10 (aborted at index 5), received 'SIP/2.0 405 Method Not Allowed
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-718194-784-4
+To: <sip:7000@192.168.56.20>;tag=6d3f.4fe8ae92ff92d69d5653ec27a456df85
+From: <sip:6000@192.168.56.10>;tag=uac-784
+Call-ID: 784-718194@192.168.56.10
+CSeq: 2 BYE
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+There were more errors, see '/var/tmp/luminor-cps10/runs/lightsail/bridge/c750/w60-explore2/uac_errors.log' file
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Call rate (length)   Port   Total-time  Total-calls  Remote-host
+  1.0(75000 ms)/0.100s   5060     211.25 s         1362  192.168.56.20:5060(UDP)
+
+  Call limit 1362 hit, 18446744073709552  18446744073709551515 ms scheduler res
+  0 calls (limit 900)                     Peak was 755 calls, after 79 s
+  0 Running, 332 Paused, 4703 Woken up
+  1 dead call msg (discarded)             0 out-of-call msg (discarded)
+  0 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :      INVITE ---------->         1362      1         0                            
+1 :         100 <----------         1362      0         0         0                  
+2 :         200 <----------         1362      1         0         0                  
+3 :         ACK ---------->         1362      1                                      
+4 :              [ NOP ]              
+5 :       Pause [     1:15]         1362                          1        
+6 :         BYE ---------->         1361      1         0                            
+7 :         200 <----------         1361      0         0         0                  
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	02:36:09.052587	1797906969.052587         
+  Last Reset Time        | 2026-12-22	02:39:40.404502	1797907180.404502         
+  Current Time           | 2026-12-22	02:39:40.404622	1797907180.404622         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:000000           | 00:00:00:000000          
+  Call Rate              |    0.000 cps              |    6.444 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |        0                 
+  Outgoing calls created |        0                  |     1362                 
+  Total Calls created    |                           |     1362                 
+  Current Calls          |        0                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |     1361                 
+  Failed call            |        0                  |        1                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------
