@@ -55,6 +55,22 @@ O algoritmo agora reduz o lote quando a espera do recvmmsg excede `--lat-target-
 - Próxima ação: instrumentar timestamp por pacote para medir p99 do atraso de batching e
   repetir em ordem ABBA.
 
+## v3 (2026-12-22) — atraso por pacote com SO_TIMESTAMPNS
+
+Instrumentado o harness com timestamp de chegada do kernel (`SO_TIMESTAMPNS`) e histograma
+de 1 µs. Resultado: p50 e p99 ≈ 1 µs tanto em 50k pps quanto saturado (fixo 16 e
+adaptativo), ou seja, o atraso pós-timestamp é desprezível.
+- Ressalva metodológica: com fila saturada, o atraso de enfileiramento deveria aparecer no
+  p99 se o timestamp fosse da chegada; o resultado sugere que, no loopback, o kernel
+  carimba o pacote na dequeue. Portanto **não é possível concluir** que o atraso de
+  batching/fila foi medido: INCONCLUSIVO para essa questão até validar a semântica do
+  timestamp em NIC real.
+- Classificação do experimento: PROMISING mantida pela evidência de lote médio (16 a
+  50k pps vs 32 saturado); a medição p99 fica pendente de NIC real.
+
+Dados: `results/syscall-batching/udp_syscall_bench_latency_raw.csv` (bucket 10 µs) e
+`udp_syscall_bench_latency_1us_raw.csv` (bucket 1 µs).
+
 Dados: `results/syscall-batching/udp_syscall_bench_adaptive_v2_raw.csv` e
 `udp_syscall_bench_adaptive_v2b_raw.csv`.
 
