@@ -4,16 +4,16 @@
 
 **Atualizado em:** 2026-12-22 (UTC)
 
-- **Último commit publicado:** `cecc6a1` (Lightsail Bridge c400/c500 PASS).
-- **Última rodada concluída:** `lightsail/bridge/c500/w60-explore1` PASS; `hostinger/bridge/c1500/w60-explore1` DEGRADED (SIGSEGV do SIPp 3.7.3 no teardown, métricas válidas).
-- **Rodadas em andamento:** `hostinger/bridge/c2000/w60-explore1` (já com SIPp 3.7.9); `lightsail/bridge/c750/w60-explore1` (SIPp 3.7.3 até a troca).
-- **Máquina atual:** Hostinger e Lightsail (prioridade da missão).
+- **Último commit publicado:** `a120cc4` (Hostinger c2000 janela 300 s PASS).
+- **Última rodada concluída:** `hostinger/bridge/c2000/w300-r1` PASS (91,5% das 4 vCPUs, setup p99 137,9 ms, RTP sem perda); `lightsail/bridge/c500/w300-r1` PASS (73,2% das 2 vCPUs); `lightsail/bridge/c625/w300-r1` DEGRADED (90,9% das 2 vCPUs, setup p99 383 ms).
+- **Rodada em andamento:** `hostinger/bridge/c2500/w300-r1` (janela oficial de 5 min).
+- **Máquina atual:** Hostinger (janela oficial), com Lightsail já consolidada.
 - **Modo atual:** Bridge PCMA.
-- **Maior patamar PASS:** Ryzen Bridge 2500 (oficial 300 s, PASS com 97,5% das 4 CPUs). Hostinger Bridge 1250 (c1500 DEGRADED). Lightsail Bridge 500.
-- **Primeiro patamar FAIL:** Ryzen Bridge 3000 (SBC 99,4% das 4 CPUs e falhas SIP).
-- **Próximo teste exato:** ao concluir c2000 na Hostinger, rodar RC.2 Standard c50 (`--rc2-lib /root/luminor-rc2/reference/lib/libbcg729.so.0`) e Luminor c50 (`/root/luminor-rc2/optimized/...`). Na Lightsail, ao concluir c750, trocar o SIPp do bundle para 3.7.9 e continuar a escada até o limite, depois RC.2 (`/home/admin/luminor-rc2/...`).
+- **Maior patamar PASS:** Ryzen Bridge 2500 (oficial 300 s, 97,5% das 4 CPUs) e sustentado de 30 min em c500 PASS (r2). Hostinger 2000 em 5 min (91,5%). Lightsail 500 em 5 min (73,2%).
+- **Primeiro patamar DEGRADED/FAIL:** Hostinger c3000 FAIL (98,7% + SIP 263/3612); Lightsail c750 DEGRADED (98,2%).
+- **Próximo teste exato:** concluir `hostinger/bridge/c2500/w300-r1`; depois executar a janela oficial de 30 min (Nível C) no maior patamar estável da Hostinger e repetir nas VPS conforme capacidade.
 - **Comando reproduzível:** `scripts/hostinger_experiment.sh` / `scripts/lightsail_experiment.sh`; SIPp 3.7.9 em `D:\Projetos\Luminor_SIPp_Runtime\sipp-3.7.9` (sha256 `d903da29…`); RC.2 em `D:\Projetos\Luminor_RC2_Runtime`.
-- **Processos em andamento:** dois SSH de rodada (Hostinger c2000, Lightsail c750).
+- **Processos em andamento:** SSH de rodada Hostinger c2500 w300.
 - **Bloqueios:** créditos/throttling AWS sem telemetria; Lightsail 2 vCPUs/939 MiB; Ryzen compartilhado.
-- **Pendências:** escada até o limite nas VPS; transcoding nas VPS; sustentados de 30 min com 3 repetições; atualizar gráficos e relatório.
+- **Pendências:** sustentados de 30 min com 3 repetições, repetições dos patamares oficiais das VPS, atualização final dos gráficos/relatório.
 - **Critérios de conclusão restantes:** seção 17 da missão de continuidade.
