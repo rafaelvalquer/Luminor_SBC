@@ -1,0 +1,68 @@
+# TEST_MATRIX.md — Matriz de testes da Performance Lab 2.0
+
+## 1. Escada de testes (Parte VII)
+
+Primeiramente, manter 10 CAPS para isolar o custo de mídia.
+
+### Hostinger (Bridge e Pass-through)
+
+- 500, 1000, 1250, 1500, 1750, 2000, 2250, 2500, 3000, patamares superiores quando aprovados.
+
+### Hostinger (Transcoding)
+
+- 100, 250, 350, 500, 550, 600, 750, patamares superiores quando aprovados.
+
+### Ryzen (Bridge e Pass-through)
+
+- 500, 1000, 2000, 3000, 4000, 5000, 7500, 10000, patamares superiores quando aprovados.
+
+### Ryzen (Transcoding)
+
+- 100, 250, 500, 750, 1000, 1500, 2000, patamares superiores quando aprovados.
+
+## 2. Testes adicionais de sinalização
+
+Após identificar ganhos em RTP, executar com:
+
+- 10 CAPS, 25 CAPS, 50 CAPS, 100 CAPS, 200 CAPS, patamares superiores quando aprovados.
+- Comparar cenários de baixa e alta concorrência.
+
+## 3. Validação de qualidade de áudio (restrição absoluta)
+
+Para Bridge e Pass-through:
+
+- Comparar payload RTP de entrada e saída.
+- Verificar integridade, sequência e timestamps.
+- Verificar ausência de perda, corrupção, áudio unilateral, reordenação indevida, duplicação e
+  jitter adicional.
+- Verificar continuidade da mídia.
+
+Para transcoding:
+
+- Vetores de referência, comparação de sinais decodificados, conformidade, ViSQOL ou
+  equivalente; PESQ/POLQA somente com implementação e licença apropriadas.
+
+## 4. Regressão funcional (Parte IV, seção 40)
+
+Validar: estabelecimento SIP, encerramento, CANCEL, BYE, Re-INVITE, renegociação de SDP,
+early media, NAT traversal, alteração de endereço RTP, DTMF, RTCP, fallback, retry,
+múltiplos trunks, múltiplas interfaces, Bridge, Pass-through, Transcoding,
+chamadas simultâneas com modos diferentes, encerramento abrupto, recuperação, limpeza de
+sessões, CDR, observabilidade e políticas de segurança.
+
+## 5. Critérios de aprovação por experimento
+
+Um experimento só é classificado como WINNER quando:
+
+1. Ganho reproduzível.
+2. Qualidade de áudio preservada.
+3. Funcionalidades preservadas.
+4. Segurança preservada (anti open relay, validação de origem/destino no Fast Path).
+5. Sem instabilidade.
+6. Sem crescimento indevido de memória.
+7. Sem race conditions.
+8. Sem aumento excessivo de latência.
+9. Implementação sustentável.
+10. Evidência suficiente para reprodução.
+
+Classificações: WINNER, PROMISING, NEUTRAL, REGRESSION, REJECTED, BLOCKED, INCONCLUSIVE.

@@ -1,0 +1,31 @@
+# EXPERIMENT_REGISTRY.md — Registro dos experimentos
+
+Cada experimento deve conter, no mínimo: ID, Título, Hipótese, Fundamentação científica,
+Commit baseline, Commit candidato, Hardware, Configuração, Afinidade, Versão do kernel,
+Versão do SBC, Metodologia, Resultados, Ganho de CPU, Ganho de capacidade, Impacto na
+latência, Impacto na qualidade, Regressões, Classificação e Próxima ação.
+
+## Registro
+
+| ID | Título | Hipótese resumida | Classificação |
+| --- | --- | --- | --- |
+| EXP-RTP-001 | Kernel forwarding existente | O encaminhamento RTP via kernel (rtpengine) reduz custos de syscall/cópia em relação ao userspace puro. | PENDING |
+| EXP-RTP-002 | Redução de chamadas de sistema | Batch de syscalls (recvmmsg/sendmmsg/batching adaptativo) reduz syscalls por pacote e por sessão. | PENDING |
+| EXP-RTP-003 | Redução de cópias de memória | Eliminação de cópias kernel/userspace e cópias intermediárias aumenta IPC e reduz cache misses. | PENDING |
+| EXP-RTP-004 | Memory pools especializados | Pools por worker reduzem custo de malloc/free no caminho crítico. | PENDING |
+| EXP-RTP-005 | Cache-aware RTP processing | Hot/cold separation, SoA/AoS e alinhamento de cache lines reduzem misses por pacote. | PENDING |
+| EXP-RTP-006 | Session sharding | Sharding determinístico por sessão reduz migração, contenção e locks compartilhados. | PENDING |
+| EXP-RTP-007 | Arquitetura de filas | SPSC/MPSC/MPMC e ring buffers com baixa contenção melhoram latência/throughput. | PENDING |
+| EXP-RTP-008 | Afinidade e topologia do processador | Pinning e distribuição por CCD/threads SMT melhoram escalabilidade e eficiência por vCPU. | PENDING |
+| EXP-RTP-009 | io_uring | Multishot/provided buffers e completion queues reduzem syscalls sem sacrificar latência. | PENDING |
+| EXP-RTP-010 | eBPF/XDP Fast Path | Encaminhamento de fluxos elegíveis antes da pilha tradicional (com validação de origem/destino e fallback). | PENDING |
+| EXP-RTP-011 | AF_XDP | UMEM, rings e zero-copy melhoram throughput só se a rede for gargalo; caso contrário REJECTED. | PENDING |
+| EXP-RTP-012 | DPDK | Comparar custo de reserva de núcleos e ganho por vCPU; tratar como alto risco/custo. | PENDING |
+| EXP-RTP-013 | Especialização por arquitetura de CPU | PGO/LTO/inlining/SIMD específicos para Zen 3 e EPYC; fallback genérico obrigatório. | PENDING |
+| EXP-RTP-014 | Batching adaptativo inteligente | Algoritmo próprio de tamanho de lote baseado em PPS, ocupação, latência e jitter. | PENDING |
+| EXP-RTP-015 | Luminor Hybrid Media Dataplane | Seleção de caminho (kernel/userspace/convenção) por sessão conforme exigências da sessão. | PENDING |
+
+## Decisões
+
+Classificações permitidas: WINNER, PROMISING, NEUTRAL, REGRESSION, REJECTED, BLOCKED, INCONCLUSIVE.
+Nenhum experimento é aprovado sem evidência reproduzível e preservação da qualidade de áudio.
