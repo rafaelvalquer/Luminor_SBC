@@ -148,7 +148,7 @@ Resumo por nível (todas as repetições válidas; `p99` = INVITE→200):
 
 | Máquina | Engine | 100 chamadas | nível seguinte | nível superior |
 | --- | --- | --- | --- | --- |
-| Hostinger | Standard | 3 PASS + 1 DEGRADED (p99 2,9–464 ms; 19–28% das 4 vCPUs) | 250 PASS (p99 14,5 ms; 44,8%) | 500: 1 PASS + 1 DEGRADED (p99 134–332 ms; 85–87%) |
+| Hostinger | Standard | 3 PASS + 1 DEGRADED (p99 2,9–464 ms; 19–28% das 4 vCPUs) | 250 PASS (p99 14,5 ms; 44,8%) | 500: 1 PASS + 1 DEGRADED (p99 134–332 ms; 85–87%); 750 FAIL (p99 13,3 s; 78,3%) |
 | Hostinger | Luminor | 5 PASS (p99 2,9–3,7 ms; 18–20%) | 250 PASS (p99 16,6 ms; 43,5%) | 500 PASS (p99 67,8 ms; 82,9%) |
 | Lightsail | Standard | 1 PASS + 4 DEGRADED (p99 21,6–1419 ms; 57–60% das 2 vCPUs) | 150: 2 DEGRADED (p99 160/2243 ms; 83–85%) | 200 FAIL (p99 15,5 s; 98,6%); 250 FAIL |
 | Lightsail | Luminor | 1 PASS + 2 DEGRADED + 1 FAIL (p99 16–667 ms; 55%) | 150: 2 DEGRADED (p99 492/1665 ms; 80%) | 200 FAIL (99,97% das 2 vCPUs); 250 FAIL |
