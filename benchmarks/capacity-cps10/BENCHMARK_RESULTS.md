@@ -36,16 +36,20 @@ O artefato interno `luminor-transcoding-engine-1.0.0-rc.2-linux-x86-64-internal.
 
 Os hashes carregados em runtime coincidem com os registrados; ambas as engines transcodificaram PCMA↔G.729 nos dois sentidos, sem perda. O atraso entre as duas rodadas não é comparável (execuções isoladas, carga do host distinta); a comparação de capacidade Standard × Luminor exige rodadas equivalentes.
 
-### 1.2 Standard versus Luminor (Lightsail, transcoding c100, janela 60 s)
+### 1.2 Standard versus Luminor (VPS, transcoding c100, janela 60 s)
 
-| Engine | Hash da lib | Rodada | Classe | Setup p99 (ms) | CPU SBC (%) | Pernas transcodificadas | RTP perda fwd/rev | Atraso RTP p99 (ms) |
-| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Standard | `d710246a…` | r1 | DEGRADED | 1419,658 | 59,424 | 228 | 0/0 | 64,064 |
-| Standard | `d710246a…` | r2 | PASS | 21,612 | 57,237 | 200 | 0/0 | 63,389 |
-| Luminor | `0e681d98…` | r1 | PASS | 16,454 | 54,644 | 200 | 0/0 | 63,338 |
-| Luminor | `0e681d98…` | r2 | DEGRADED | 667,241 | 55,356 | 202 | 0/0 | 63,152 |
+| Máquina | Engine | Hash da lib | Rodada | Classe | Setup p99 (ms) | CPU SBC (%) | Pernas transcodificadas | RTP perda fwd/rev | Atraso RTP p99 (ms) |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Lightsail | Standard | `d710246a…` | r1 | DEGRADED | 1419,658 | 59,424 | 228 | 0/0 | 64,064 |
+| Lightsail | Standard | `d710246a…` | r2 | PASS | 21,612 | 57,237 | 200 | 0/0 | 63,389 |
+| Lightsail | Luminor | `0e681d98…` | r1 | PASS | 16,454 | 54,644 | 200 | 0/0 | 63,338 |
+| Lightsail | Luminor | `0e681d98…` | r2 | DEGRADED | 667,241 | 55,356 | 202 | 0/0 | 63,152 |
+| Hostinger | Standard | `d710246a…` | r1 | DEGRADED | 463,535 | 27,703 | 212 | 0/0 | 45,492 |
+| Hostinger | Standard | `d710246a…` | r2 | PASS | 4,47 | 21,525 | 202 | 0/0 | 45,401 |
+| Hostinger | Luminor | `0e681d98…` | r1 | PASS | 3,741 | 19,144 | 202 | 0/0 | 54,165 |
+| Hostinger | Luminor | `0e681d98…` | r2 | PASS | 3,419 | 19,695 | 202 | 0/0 | 44,955 |
 
-Mesma máquina, mesmas 2 vCPUs, mesmo CAPS e concorrência (100), codecs e duração. Não há ganho de capacidade demonstrado: as duas engines alternam PASS/DEGRADED por picos de latência de setup nas 2 vCPUs, o atraso RTP p99 é equivalente (~63 ms) e a economia média de CPU do Luminor é de ~5,7% (58,3% → 55,0%), pequena para duas amostras. Nenhuma diferença deve ser declarada sem mais repetições.
+Mesma máquina, mesmas vCPUs por par (SBC/gerador), mesmo CAPS e concorrência (100), codecs e duração, com duas amostras por engine. Não há ganho de capacidade demonstrado (ambas sustentaram 100 chamadas com RTP bidirecional e sem perda): as engines alternam PASS/DEGRADED na Lightsail por picos de setup, enquanto na Hostinger o Luminor ficou consistentemente abaixo em setup (3,4–3,7 ms contra 4,5 ms e 464 ms). A economia média de CPU foi de ~5,7% na Lightsail (58,3% → 55,0%) e de ~21,1% na Hostinger (24,6% → 19,4%). O atraso RTP p99 é equivalente (~63 ms na Lightsail; 45–54 ms na Hostinger). A diferença de CPU é real mas pequena e não autoriza declarar ganho de capacidade sem patamares maiores e mais repetições.
 
 ## 2. Qualificação do gerador (UAC→UAS direto, sem SBC)
 
@@ -245,8 +249,8 @@ Gerados por `python scripts/generate_graphs.py` somente a partir de `results/sum
 | Hostinger | Bridge | 10 | 2500 PASS | não executado | não executado | 3000 (FAIL, SBC 98,7% e SIP 263/3612) | 99,1% das 4 vCPUs (em 2500) | 336 MB |
 | Hostinger | Pass-through G.711 | 10 | 100 PASS | não executado | não executado | não testada | 9,1% das 4 vCPUs | 163 MB |
 | Hostinger | Pass-through G.729 | 10 | 100 PASS | não executado | não executado | não testada | 8,6% das 4 vCPUs | 150 MB |
-| Hostinger | Standard | 10 | 100 DEGRADED (setup 464 ms) | não executado | não executado | não testada | 27,7% das 4 vCPUs | 223 MB |
-| Hostinger | Luminor | 10 | 100 PASS | não executado | não executado | não testada | 19,1% das 4 vCPUs | 185 MB |
+| Hostinger | Standard | 10 | 100 (r1 DEGRADED, r2 PASS) | não executado | não executado | não testada | 24,6% médio das 4 vCPUs | 186–223 MB |
+| Hostinger | Luminor | 10 | 100 (2/2 PASS) | não executado | não executado | não testada | 19,4% médio das 4 vCPUs | 185–202 MB |
 | AWS | Bridge | 10 | 625 PASS | não executado | não executado | 750 (DEGRADED, SBC 98,2%) | 90,6% das 2 vCPUs (em 625) | 179 MB |
 | AWS | Pass-through G.711 | 10 | 50 PASS | não executado | não executado | não testada | 11,7% das 2 vCPUs | 125 MB |
 | AWS | Pass-through G.729 | 10 | 50 PASS | não executado | não executado | não testada | 11,2% das 2 vCPUs | 132 MB |
