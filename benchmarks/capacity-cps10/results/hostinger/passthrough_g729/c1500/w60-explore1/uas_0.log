@@ -1,0 +1,40 @@
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Port   Total-time  Total-calls  Transport
+  5060     361.88 s         1056  UDP
+
+  Call limit 1056 hit, 18446744073709552  18446744073709551515 ms scheduler res
+  0 calls                                 Peak was 752 calls, after 184 s
+  1 Running, 167 Paused, 2512 Woken up
+  0 dead call msg (discarded)           
+  0 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :  ----------> INVITE             1056      0         0         0                  
+1 :  <---------- 200                1056      0         0                            
+2 :  ----------> ACK                1056      0         0         0                  
+3 :              [ NOP ]              
+4 :  ----------> ACK                0         0         0         0                  
+5 :  ----------> BYE                1056      0         0         0                  
+6 :  <---------- 200                1056      0                                      
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	15:23:57.904273	1797953037.904273         
+  Last Reset Time        | 2026-12-22	15:29:59.887199	1797953399.887199         
+  Current Time           | 2026-12-22	15:29:59.887464	1797953399.887464         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:000000           | 00:00:00:000000          
+  Call Rate              |    0.000 cps              |    2.917 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |     1056                 
+  Outgoing calls created |        0                  |        0                 
+  Total Calls created    |                           |     1056                 
+  Current Calls          |        0                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |     1056                 
+  Failed call            |        0                  |        0                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------
