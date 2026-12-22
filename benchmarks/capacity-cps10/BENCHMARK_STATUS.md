@@ -31,7 +31,7 @@
 
 - **Resolvido em 2026-12-21 — captura remota:** `LD_LIBRARY_PATH` do runtime carregava um `libpcap` incompatível no `tcpdump`; capturas de Hostinger/Lightsail falhavam. Executor corrigido para remover `LD_LIBRARY_PATH` só nos processos de captura; rodadas afetadas preservadas como `w60-capture-failed` e não usadas como capacidade.
 - **Limitação conhecida — créditos AWS Lightsail:** `AccessDeniedException` impede telemetria de créditos/throttling; registrar como limitação se persistir.
-- **Pendência — inputs RC.2:** as bibliotecas privadas RC.2 (reference/optimized) não estão versionadas e o diretório temporário usado na qualificação não existe mais; para rodadas de capacidade em Standard/Luminor é preciso repor os inputs (a qualificação funcional a c5 já está registrada).
+- **Resolvido em 2026-12-22 — inputs RC.2:** o artefato interno `luminor-transcoding-engine-1.0.0-rc.2-linux-x86-64-internal.tar.gz` (SHA-256 `63792ebd...`) foi recuperado e extraído em diretório persistente fora do Git. As bibliotecas foram verificadas contra o `SHA256SUMS`/manifesto oficial: reference `d710246a...` e optimized `0e681d98...`. As bibliotecas privadas não são publicadas no GitHub.
 - **Pendência operacional — Lightsail:** slice residual `system-luminor\x2dsbc\x2dmedia\x2drc2.slice` e unidades mascaradas após o purge; arquivos/runtime antigos em `/var/tmp` ocupam disco (~2,9 GB livres). Preservar por segurança e monitorar espaço.
 - **Risco — Ryzen compartilhado:** containers de outros projetos podem consumir CPU/RAM; monitorar baseline e contaminação por rodada.
 - **Escopo temporal:** a campanha completa (5 modos × 3 máquinas × repetições) não cabe no tempo disponível; priorizar rodadas reais faseadas e registrar honestamente o que não foi homologado.
@@ -55,3 +55,4 @@
 | 2026-12-21 | Estrutura da campanha, executor, análise SIP/RTP/sistema e qualificação local dos 5 modos concluídos; resultados publicados em `results/qualification/` e consolidados em `results/summary.*`. |
 | 2026-12-21 | Gerador qualificado com sharding (c2000 local PASS; c1500 limitado por FD_SETSIZE sem sharding); código publicado em `f463952`. |
 | 2026-12-21 | Lightsail reinstalada com backup, smokes c20 PASS em Hostinger/Lightsail, exploração Ryzen Bridge c500/c1000 PASS; evidências publicadas em `29b9801`. |
+| 2026-12-22 | RC.2 recuperado e verificado nas três máquinas; escada Hostinger/Lightsail iniciada; tratamento de teardown do SIPp revisado (DEGRADED com causa `generator`, sem FAIL automático do SBC). |

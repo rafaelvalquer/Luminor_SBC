@@ -1,0 +1,2836 @@
+{
+  "schema": 1,
+  "run_id": "lightsail-bridge-c75-w60-r1-19f0ae16",
+  "uuid": "85766ed5-81c2-42d7-b7e1-d0faa17ad0f5",
+  "tag": "lightsail-bridge-c75-w60",
+  "started_utc": "2026-12-22T02:03:10.628792+00:00",
+  "machine": "lightsail",
+  "mode": "bridge",
+  "qualification": true,
+  "exploration": false,
+  "parameters": {
+    "target_calls": 75,
+    "caps": 10.0,
+    "window_s": 60.0,
+    "settle_s": 1.0,
+    "repeat": 1,
+    "mode_spec": {
+      "uac_codec": "PCMA",
+      "uas_codec": "PCMA",
+      "ng_port": 2223,
+      "rc2_engine": null,
+      "relay_policy": "bridge"
+    },
+    "sbc_cpus": [
+      0
+    ],
+    "gen_cpus": [
+      1
+    ],
+    "shard_count": 1,
+    "max_calls_per_shard": 800,
+    "shards": [
+      {
+        "index": 0,
+        "uac_ip": "192.168.56.10",
+        "uas_ip": "192.168.56.30",
+        "called_number": "7000"
+      }
+    ],
+    "capture": "sip",
+    "rtp_capture": "sample",
+    "rtp_sample_seconds": 1.0,
+    "tcpdump_cpu": null,
+    "sipp_lib_dir": "/var/tmp/luminor-cps10/bundle/gen/lib",
+    "runtime": "/var/tmp/luminor-cps10/runtime",
+    "rc2_lib": null,
+    "opensips_shm_mib": 128
+  },
+  "environment": {
+    "hostname": "ip-172-26-18-109",
+    "kernel": "6.12.116+deb13-cloud-amd64",
+    "python": "3.13.5",
+    "nproc": 2,
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8259CL CPU @ 2.50GHz",
+    "mem_total_bytes": 985370624,
+    "dockerenv": false,
+    "uname": {
+      "system": "Linux",
+      "node": "ip-172-26-18-109",
+      "release": "6.12.116+deb13-cloud-amd64",
+      "version": "#1 SMP PREEMPT_DYNAMIC Debian 6.12.116-1 (2026-11-07)",
+      "machine": "x86_64",
+      "processor": ""
+    }
+  },
+  "events": [
+    "uac_launch_start",
+    "rtp_capture_start",
+    "rtp_capture_end",
+    "uac_finished"
+  ],
+  "errors": [],
+  "hashes_inputs": {
+    "opensips": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+    "rtpengine": "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8",
+    "sipp": "172f9e32572897911d335bb5e2d926291bd7d91230f100245a6d26f64c215a0d",
+    "compile_trunks": "670f718ca20256db325f84e68fbc912ddc186515cca36921682be485eeb8d187",
+    "g729_encoder_lib": "3c8586e46fc25e4cfb5a7d4ad76c0861e45116e8960c8541005dda8c29810c2d"
+  },
+  "schedule": {
+    "call_duration_s": 7.5,
+    "pause_ms": 7500,
+    "settle_s": 1.0,
+    "launch_span_s": 68.5,
+    "total_calls": 687,
+    "shard_count": 1,
+    "calls_per_shard": [
+      687
+    ],
+    "rate": {
+      "period_s": 0.1,
+      "offset_step_s": 0.1,
+      "rp_ms": 100,
+      "stagger_last_s": 0.0,
+      "nominal_caps": 10.0
+    },
+    "stagger_s": 0.0,
+    "planned_ramp_s": 7.5,
+    "planned_window_offset_s": 8.5,
+    "planned_window_s": 60.0,
+    "planned_total_s": 136.0
+  },
+  "fixtures": {
+    "uac": {
+      "codec": "PCMA",
+      "frequency_hz": 440,
+      "file": "uac.alaw",
+      "bytes": 180000,
+      "sha256": "8e14fdcecc6622ff8c8619fc1052b1e2da935e6c50c2cec271839d92ef0627bd"
+    },
+    "uas": {
+      "codec": "PCMA",
+      "frequency_hz": 880,
+      "file": "uas.alaw",
+      "bytes": 180000,
+      "sha256": "ed5646fd6e0d8175199cd021ff868cc397cfecdf1a56de8df51e6b709cdac372"
+    }
+  },
+  "scenarios": {
+    "uac": {
+      "path": "uac.xml",
+      "sha256": "dab82514e8942535f01e34bfa18f2953c9182425a36adecc3be2dcc053090e6b"
+    },
+    "uas": {
+      "path": "uas.xml",
+      "sha256": "b942f62ed83e5c765adea1f5045687a3ffee4f1292e07e868f4626ddca7d8bca"
+    }
+  },
+  "config_sha256": "776a35c1280020ed0661b97a7c0723b7790647396614c78fb461a94319dacdf9",
+  "uac_launch_records": [
+    {
+      "shard": 0,
+      "name": "uac",
+      "calls": 687,
+      "planned_offset_s": 0.0,
+      "actual_offset_s": 0.001037,
+      "uac_ip": "192.168.56.10",
+      "uas_ip": "192.168.56.30",
+      "called_number": "7000"
+    }
+  ],
+  "drain": {
+    "ng_ping": true,
+    "ng_calls_after_bye": 0,
+    "ng_ping_after_stop": false
+  },
+  "ng_final": {
+    "currentstatistics": {
+      "sessionsown": 0,
+      "sessionsforeign": 0,
+      "sessionstotal": 0,
+      "transcodedmedia": 0,
+      "packetrate_user": 0,
+      "byterate_user": 0,
+      "errorrate_user": 0,
+      "packetrate_kernel": 0,
+      "byterate_kernel": 0,
+      "errorrate_kernel": 0,
+      "packetrate": 0,
+      "byterate": 0,
+      "errorrate": 0,
+      "media_userspace": 0,
+      "media_kernel": 0,
+      "media_mixed": 0
+    },
+    "totalstatistics": {
+      "uptime": "81",
+      "managedsessions": 687,
+      "rejectedsessions": 0,
+      "timeoutsessions": 0,
+      "silenttimeoutsessions": 0,
+      "finaltimeoutsessions": 0,
+      "offertimeoutsessions": 0,
+      "regularterminatedsessions": 687,
+      "forcedterminatedsessions": 0,
+      "relayedpackets_user": 514674,
+      "relayedpacketerrors_user": 0,
+      "relayedbytes_user": 88523928,
+      "relayedpackets_kernel": 0,
+      "relayedpacketerrors_kernel": 0,
+      "relayedbytes_kernel": 0,
+      "relayedpackets": 514674,
+      "relayedpacketerrors": 0,
+      "relayedbytes": 88523928,
+      "zerowaystreams": 0,
+      "onewaystreams": 0,
+      "avgcallduration": "7.507730",
+      "totalcallsduration": "5157.811072",
+      "totalcallsduration2": "38718.174769",
+      "totalcallsduration_stddev": "0.087617"
+    },
+    "mos": {
+      "mos_total": "0.000000",
+      "mos2_total": "0.000000",
+      "mos_samples_total": 0,
+      "mos_average": "0.000000",
+      "mos_stddev": "0.000000"
+    },
+    "voip_metrics": {
+      "jitter_total": "0.000000",
+      "jitter2_total": "0.000000",
+      "jitter_samples_total": 0,
+      "jitter_average": "0.000000",
+      "jitter_stddev": "0.000000",
+      "rtt_e2e_total": "0.000000",
+      "rtt_e2e2_total": "0.000000",
+      "rtt_e2e_samples_total": 0,
+      "rtt_e2e_average": "0.000000",
+      "rtt_e2e_stddev": "0.000000",
+      "rtt_dsct_total": "0.000000",
+      "rtt_dsct2_total": "0.000000",
+      "rtt_dsct_samples_total": 0,
+      "rtt_dsct_average": "0.000000",
+      "rtt_dsct_stddev": "0.000000",
+      "packetloss_total": "0.000000",
+      "packetloss2_total": "0.000000",
+      "packetloss_samples_total": 0,
+      "packetloss_average": "0.000000",
+      "packetloss_stddev": "0.000000",
+      "jitter_measured_total": "0.000000",
+      "jitter_measured2_total": "0.000000",
+      "jitter_measured_samples_total": 0,
+      "jitter_measured_average": "0.000000",
+      "jitter_measured_stddev": "0.000000",
+      "packets_lost": 0,
+      "rtp_duplicates": 0,
+      "rtp_skips": 0,
+      "rtp_seq_resets": 0,
+      "rtp_reordered": 0
+    },
+    "controlstatistics": {
+      "proxies": [
+        {
+          "proxy": "127.0.0.1",
+          "pingcount": 7,
+          "pingduration": "0.000001",
+          "offercount": 687,
+          "offerduration": "0.204099",
+          "answercount": 687,
+          "answerduration": "0.053531",
+          "deletecount": 687,
+          "deleteduration": "0.125536",
+          "querycount": 0,
+          "queryduration": "0.000000",
+          "listcount": 1,
+          "listduration": "0.000002",
+          "startreccount": 0,
+          "startrecduration": "0.000000",
+          "stopreccount": 0,
+          "stoprecduration": "0.000000",
+          "pausereccount": 0,
+          "pauserecduration": "0.000000",
+          "startfwdcount": 0,
+          "startfwdduration": "0.000000",
+          "stopfwdcount": 0,
+          "stopfwdduration": "0.000000",
+          "blkdtmfcount": 0,
+          "blkdtmfduration": "0.000000",
+          "unblkdtmfcount": 0,
+          "unblkdtmfduration": "0.000000",
+          "blkmediacount": 0,
+          "blkmediaduration": "0.000000",
+          "unblkmediacount": 0,
+          "unblkmediaduration": "0.000000",
+          "playmediacount": 0,
+          "playmediaduration": "0.000000",
+          "stopmediacount": 0,
+          "stopmediaduration": "0.000000",
+          "playdtmfcount": 0,
+          "playdtmfduration": "0.000000",
+          "statscount": 79,
+          "statsduration": "0.028310",
+          "slnmediacount": 0,
+          "slnmediaduration": "0.000000",
+          "unslnmediacount": 0,
+          "unslnmediaduration": "0.000000",
+          "pubcount": 0,
+          "pubduration": "0.000000",
+          "subreqcount": 0,
+          "subreqduration": "0.000000",
+          "subanscount": 0,
+          "subansduration": "0.000000",
+          "unsubcount": 0,
+          "unsubduration": "0.000000",
+          "codecabortcount": 0,
+          "codecabortduration": "0.000000",
+          "errorcount": 0
+        }
+      ],
+      "totalpingcount": 7,
+      "totaloffercount": 687,
+      "totalanswercount": 687,
+      "totaldeletecount": 687,
+      "totalquerycount": 0,
+      "totallistcount": 1,
+      "totalstartreccount": 0,
+      "totalstopreccount": 0,
+      "totalpausereccount": 0,
+      "totalstartfwdcount": 0,
+      "totalstopfwdcount": 0,
+      "totalblkdtmfcount": 0,
+      "totalunblkdtmfcount": 0,
+      "totalblkmediacount": 0,
+      "totalunblkmediacount": 0,
+      "totalplaymediacount": 0,
+      "totalstopmediacount": 0,
+      "totalplaydtmfcount": 0,
+      "totalstatscount": 79,
+      "totalslnmediacount": 0,
+      "totalunslnmediacount": 0,
+      "totalpubcount": 0,
+      "totalsubreqcount": 0,
+      "totalsubanscount": 0,
+      "totalunsubcount": 0,
+      "totalcodecabortcount": 0
+    },
+    "interfaces": [
+      {
+        "name": "default",
+        "address": "192.168.56.20",
+        "ports": {
+          "min": 12000,
+          "max": 14300,
+          "used": 0,
+          "used_pct": "0.00",
+          "free": 2301,
+          "totals": 2301
+        },
+        "packets_lost": 0,
+        "duplicates": 0,
+        "voip_metrics": {
+          "mos_total": "0.000000",
+          "mos2_total": "0.000000",
+          "mos_samples_total": 0,
+          "mos_average": "0.000000",
+          "mos_stddev": "0.000000",
+          "jitter_total": "0.000000",
+          "jitter2_total": "0.000000",
+          "jitter_samples_total": 0,
+          "jitter_average": "0.000000",
+          "jitter_stddev": "0.000000",
+          "rtt_e2e_total": "0.000000",
+          "rtt_e2e2_total": "0.000000",
+          "rtt_e2e_samples_total": 0,
+          "rtt_e2e_average": "0.000000",
+          "rtt_e2e_stddev": "0.000000",
+          "rtt_dsct_total": "0.000000",
+          "rtt_dsct2_total": "0.000000",
+          "rtt_dsct_samples_total": 0,
+          "rtt_dsct_average": "0.000000",
+          "rtt_dsct_stddev": "0.000000",
+          "packetloss_total": "0.000000",
+          "packetloss2_total": "0.000000",
+          "packetloss_samples_total": 0,
+          "packetloss_average": "0.000000",
+          "packetloss_stddev": "0.000000",
+          "jitter_measured_total": "0.000000",
+          "jitter_measured2_total": "0.000000",
+          "jitter_measured_samples_total": 0,
+          "jitter_measured_average": "0.000000",
+          "jitter_measured_stddev": "0.000000"
+        },
+        "ingress": {
+          "packets": 514674,
+          "bytes": 88523928,
+          "errors": 0
+        },
+        "egress": {
+          "packets": 514674,
+          "bytes": 88523928,
+          "errors": 0
+        }
+      }
+    ],
+    "transcoders": []
+  },
+  "ended_utc": "2026-12-22T02:04:32.072070+00:00",
+  "process_rc": {
+    "uac": 0,
+    "uas": 0
+  },
+  "sipp_rtpcheck_warnings": [],
+  "window": {
+    "start_epoch": 1797905002.0224016,
+    "end_epoch": 1797905062.0224016,
+    "duration_s": 60.0
+  },
+  "capture_window": {
+    "start_epoch": 1797904992.516586,
+    "end_epoch": 1797905070.885003
+  },
+  "sipp": {
+    "uac": {
+      "present": true,
+      "rows": 78,
+      "elapsed_s": "00:01:16",
+      "total_created": 687,
+      "successful_cumulative": 687,
+      "failed_cumulative": 0,
+      "failed_timeout_recv": 0,
+      "failed_timeout_send": 0,
+      "failed_unexpected": 0,
+      "failed_cannot_send": 0,
+      "failed_max_retrans": 0,
+      "retransmissions": 0,
+      "current_call_peak": 76,
+      "current_call_last": 0,
+      "outgoing_cumulative": 687,
+      "incoming_cumulative": 0,
+      "call_rate_last": 9.00877,
+      "target_rate": 1.0,
+      "error_log_lines": 0,
+      "error_log_sample": [],
+      "fd_setsize_error": false
+    },
+    "uas": {
+      "present": true,
+      "rows": 79,
+      "elapsed_s": "00:01:16",
+      "total_created": 687,
+      "successful_cumulative": 687,
+      "failed_cumulative": 0,
+      "failed_timeout_recv": 0,
+      "failed_timeout_send": 0,
+      "failed_unexpected": 0,
+      "failed_cannot_send": 0,
+      "failed_max_retrans": 0,
+      "retransmissions": 0,
+      "current_call_peak": 76,
+      "current_call_last": 0,
+      "outgoing_cumulative": 0,
+      "incoming_cumulative": 687,
+      "call_rate_last": 8.93124,
+      "target_rate": 10.0,
+      "error_log_lines": 0,
+      "error_log_sample": [],
+      "fd_setsize_error": false
+    }
+  },
+  "sipp_logs_tail": {
+    "uac": [
+      "  Call Rate              |    0.000 cps              |    9.009 cps             ",
+      "-------------------------+---------------------------+--------------------------",
+      "  Incoming calls created |        0                  |        0                 ",
+      "  Outgoing calls created |        0                  |      687                 ",
+      "  Total Calls created    |                           |      687                 ",
+      "  Current Calls          |        0                  |                          ",
+      "-------------------------+---------------------------+--------------------------",
+      "  Successful call        |        0                  |      687                 ",
+      "  Failed call            |        0                  |        0                 ",
+      "-------------------------+---------------------------+--------------------------",
+      "  Call Length            | 00:00:00:000000           | 00:00:00:000000          ",
+      "------------------------------ Test Terminated --------------------------------"
+    ],
+    "uas": [
+      "  Call Rate              |    0.000 cps              |    8.931 cps             ",
+      "-------------------------+---------------------------+--------------------------",
+      "  Incoming calls created |        0                  |      687                 ",
+      "  Outgoing calls created |        0                  |        0                 ",
+      "  Total Calls created    |                           |      687                 ",
+      "  Current Calls          |        0                  |                          ",
+      "-------------------------+---------------------------+--------------------------",
+      "  Successful call        |        0                  |      687                 ",
+      "  Failed call            |        0                  |        0                 ",
+      "-------------------------+---------------------------+--------------------------",
+      "  Call Length            | 00:00:00:000000           | 00:00:00:000000          ",
+      "------------------------------ Test Terminated --------------------------------"
+    ]
+  },
+  "system": {
+    "valid": true,
+    "context": {
+      "ctxt_delta": 337112,
+      "ctxt_per_s": 5713.765,
+      "processes_created_delta": 1,
+      "procs_running_peak": 7,
+      "procs_blocked_peak": 0,
+      "mem_total_bytes": 985370624,
+      "swap_total_bytes": 0
+    },
+    "ng_transcoders_last": [],
+    "ng_total_delta": {
+      "relayedpackets": 442069,
+      "relayedbytes": 76035868,
+      "relayedpacketerrors": 0,
+      "managedsessions": 590,
+      "rejectedsessions": 0,
+      "timeoutsessions": 0,
+      "silenttimeoutsessions": 0,
+      "finaltimeoutsessions": 0,
+      "offertimeoutsessions": 0,
+      "regularterminatedsessions": 590,
+      "forcedterminatedsessions": 0
+    },
+    "ng_max": {
+      "sessions_max": 76,
+      "transcodedmedia_max": 0,
+      "packetrate_max": 7622,
+      "byterate_max": 1311067,
+      "media_userspace_max": 150
+    },
+    "ng_transcoder_delta": [],
+    "voip_metrics_last": {
+      "jitter_total": "0.000000",
+      "jitter2_total": "0.000000",
+      "jitter_samples_total": 0,
+      "jitter_average": "0.000000",
+      "jitter_stddev": "0.000000",
+      "rtt_e2e_total": "0.000000",
+      "rtt_e2e2_total": "0.000000",
+      "rtt_e2e_samples_total": 0,
+      "rtt_e2e_average": "0.000000",
+      "rtt_e2e_stddev": "0.000000",
+      "rtt_dsct_total": "0.000000",
+      "rtt_dsct2_total": "0.000000",
+      "rtt_dsct_samples_total": 0,
+      "rtt_dsct_average": "0.000000",
+      "rtt_dsct_stddev": "0.000000",
+      "packetloss_total": "0.000000",
+      "packetloss2_total": "0.000000",
+      "packetloss_samples_total": 0,
+      "packetloss_average": "0.000000",
+      "packetloss_stddev": "0.000000",
+      "jitter_measured_total": "0.000000",
+      "jitter_measured2_total": "0.000000",
+      "jitter_measured_samples_total": 0,
+      "jitter_measured_average": "0.000000",
+      "jitter_measured_stddev": "0.000000",
+      "packets_lost": 0,
+      "rtp_duplicates": 0,
+      "rtp_skips": 0,
+      "rtp_seq_resets": 0,
+      "rtp_reordered": 0
+    },
+    "samples": 79,
+    "window_samples": 60,
+    "intervals": 59,
+    "cpu": {
+      "cpus_allowed": [
+        0,
+        1
+      ],
+      "cpus_sbc": [
+        0
+      ],
+      "cpus_generator": [
+        1
+      ],
+      "allocated_wall_s": 59.0,
+      "host_selected_avg_busy_pct": 11.998,
+      "host_selected_avg_user_pct": 4.706,
+      "host_selected_avg_system_pct": 6.726,
+      "host_selected_avg_iowait_pct": 0.061,
+      "host_selected_avg_steal_pct": 0.566,
+      "peak_busy_pct": 32.558,
+      "peak_steal_pct": 18.605,
+      "per_cpu_busy_avg_pct": {
+        "0": 13.371,
+        "1": 10.615
+      },
+      "sbc_process_cpu_avg_pct_of_allocated": 14.915,
+      "sbc_process_cpu_s": 8.8,
+      "rtpengine_process_cpu_avg_pct_of_allocated": 13.424,
+      "rtpengine_process_core_avg_pct": 13.424,
+      "rtpengine_process_cpu_s": 7.92,
+      "opensips_process_cpu_avg_pct_of_allocated": 1.492,
+      "opensips_process_core_avg_pct": 1.492,
+      "opensips_process_cpu_s": 0.88,
+      "generator_process_cpu_avg_pct_of_allocated": 11.78,
+      "sipp_process_cpu_s": 6.95,
+      "sipp_single_core_avg_pct": 11.78,
+      "sipp_uac_core_avg_pct": 5.949,
+      "sipp_uas_core_avg_pct": 5.831,
+      "sipp_processes_peak": 2,
+      "sipp_process_count": 2,
+      "sipp_process_core_avg_pct": {
+        "716601-182700108": 5.949,
+        "716599-182700047": 5.831
+      },
+      "sipp_max_process_core_avg_pct": 5.949,
+      "sipp_max_process_pid": 716601,
+      "sipp_max_process_cmdline": "/var/tmp/luminor-cps10/bundle/gen/sipp 192.168.56.20:5060 -sf /var/tmp/luminor-cps10/runs/lightsail/bridge/c75/w60-explore1/uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 -min_rtp_port 21000 -max_",
+      "sbc_processes_observed": true,
+      "process_pids": {
+        "opensips": [
+          [
+            716590,
+            182699847
+          ],
+          [
+            716591,
+            182699848
+          ],
+          [
+            716592,
+            182699848
+          ],
+          [
+            716593,
+            182699848
+          ],
+          [
+            716594,
+            182699848
+          ],
+          [
+            716595,
+            182699848
+          ],
+          [
+            716596,
+            182699849
+          ],
+          [
+            716597,
+            182699849
+          ]
+        ],
+        "rtpengine": [
+          [
+            716565,
+            182699837
+          ]
+        ],
+        "sipp": [
+          [
+            716599,
+            182700047
+          ],
+          [
+            716601,
+            182700108
+          ]
+        ],
+        "tcpdump": [
+          [
+            716598,
+            182700007
+          ],
+          [
+            716610,
+            182701159
+          ]
+        ]
+      }
+    },
+    "peak": {
+      "cpu_busy_pct": 32.558,
+      "cpu_steal_pct": 18.605,
+      "rss_total_bytes": 248520704,
+      "rtpengine_rss_bytes": 59285504,
+      "opensips_rss_bytes": 16896000,
+      "sipp_rss_bytes": 12046336,
+      "sipp_rss_total_bytes": 23949312,
+      "sipp_processes_peak": 2,
+      "threads_total": 44,
+      "fds_total": 828,
+      "load1": 0.71,
+      "ng_calls": 76,
+      "fds_per_process": 306,
+      "sipp_fds_per_process": 83,
+      "threads_per_process": 24,
+      "rss_per_process": 72982528,
+      "cpu_freq_min_mhz": 2499.996,
+      "cpu_freq_max_mhz": 2499.996,
+      "mem_available_min_bytes": 431984640,
+      "swap_used_max_bytes": 0,
+      "sbc_rss_bytes": 146010112
+    },
+    "network_lo": {
+      "lo": {
+        "rx_bytes": 182731577,
+        "tx_bytes": 182731577,
+        "rx_packets": 894364,
+        "tx_packets": 894364,
+        "rx_errs": 0,
+        "tx_errs": 0,
+        "rx_drop": 0,
+        "tx_drop": 0,
+        "rx_bytes_per_s": 3097146.49,
+        "tx_bytes_per_s": 3097146.49
+      }
+    },
+    "udp_delta": {
+      "InDatagrams": 893753,
+      "NoPorts": 0,
+      "InErrors": 0,
+      "OutDatagrams": 894364,
+      "RcvbufErrors": 0,
+      "SndbufErrors": 0,
+      "InCsumErrors": 0
+    },
+    "ng_intervals": 59,
+    "ng_calls_peak": 76,
+    "total_rss_peak_bytes": 248520704,
+    "sbc_rss_peak_bytes": 146010112,
+    "sbc_rss_first_bytes": 127303680,
+    "sbc_rss_last_bytes": 146010112,
+    "sbc_rss_growth_bytes": 18706432,
+    "threads_peak": 44,
+    "threads_peak_per_process": 24,
+    "fds_peak": 828,
+    "fds_peak_per_process": 306,
+    "sipp_fds_peak_per_process": 83,
+    "sipp_processes_peak": 2,
+    "sipp_rss_total_peak_bytes": 23949312,
+    "mem_available_min_bytes": 431984640,
+    "swap_used_max_bytes": 0,
+    "load1_peak": 0.71,
+    "cpu_freq_min_mhz": 2499.996,
+    "cpu_freq_max_mhz": 2499.996
+  },
+  "system_full": {
+    "valid": true,
+    "context": {
+      "ctxt_delta": 431182,
+      "ctxt_per_s": 5527.965,
+      "processes_created_delta": 9,
+      "procs_running_peak": 7,
+      "procs_blocked_peak": 0,
+      "mem_total_bytes": 985370624,
+      "swap_total_bytes": 0
+    },
+    "ng_transcoders_last": [],
+    "ng_total_delta": {
+      "relayedpackets": 514674,
+      "relayedbytes": 88523928,
+      "relayedpacketerrors": 0,
+      "managedsessions": 687,
+      "rejectedsessions": 0,
+      "timeoutsessions": 0,
+      "silenttimeoutsessions": 0,
+      "finaltimeoutsessions": 0,
+      "offertimeoutsessions": 0,
+      "regularterminatedsessions": 687,
+      "forcedterminatedsessions": 0
+    },
+    "ng_max": {
+      "sessions_max": 76,
+      "transcodedmedia_max": 0,
+      "packetrate_max": 7622,
+      "byterate_max": 1311067,
+      "media_userspace_max": 150
+    },
+    "ng_transcoder_delta": [],
+    "voip_metrics_last": {
+      "jitter_total": "0.000000",
+      "jitter2_total": "0.000000",
+      "jitter_samples_total": 0,
+      "jitter_average": "0.000000",
+      "jitter_stddev": "0.000000",
+      "rtt_e2e_total": "0.000000",
+      "rtt_e2e2_total": "0.000000",
+      "rtt_e2e_samples_total": 0,
+      "rtt_e2e_average": "0.000000",
+      "rtt_e2e_stddev": "0.000000",
+      "rtt_dsct_total": "0.000000",
+      "rtt_dsct2_total": "0.000000",
+      "rtt_dsct_samples_total": 0,
+      "rtt_dsct_average": "0.000000",
+      "rtt_dsct_stddev": "0.000000",
+      "packetloss_total": "0.000000",
+      "packetloss2_total": "0.000000",
+      "packetloss_samples_total": 0,
+      "packetloss_average": "0.000000",
+      "packetloss_stddev": "0.000000",
+      "jitter_measured_total": "0.000000",
+      "jitter_measured2_total": "0.000000",
+      "jitter_measured_samples_total": 0,
+      "jitter_measured_average": "0.000000",
+      "jitter_measured_stddev": "0.000000",
+      "packets_lost": 0,
+      "rtp_duplicates": 0,
+      "rtp_skips": 0,
+      "rtp_seq_resets": 0,
+      "rtp_reordered": 0
+    },
+    "samples": 79,
+    "window_samples": 79,
+    "intervals": 78,
+    "cpu": {
+      "cpus_allowed": [
+        0,
+        1
+      ],
+      "cpus_sbc": [
+        0
+      ],
+      "cpus_generator": [
+        1
+      ],
+      "allocated_wall_s": 78.0,
+      "host_selected_avg_busy_pct": 10.412,
+      "host_selected_avg_user_pct": 4.117,
+      "host_selected_avg_system_pct": 5.854,
+      "host_selected_avg_iowait_pct": 0.046,
+      "host_selected_avg_steal_pct": 0.441,
+      "peak_busy_pct": 32.558,
+      "peak_steal_pct": 18.605,
+      "per_cpu_busy_avg_pct": {
+        "0": 11.602,
+        "1": 9.211
+      },
+      "sbc_process_cpu_avg_pct_of_allocated": 13.179,
+      "sbc_process_cpu_s": 10.28,
+      "rtpengine_process_cpu_avg_pct_of_allocated": 11.859,
+      "rtpengine_process_core_avg_pct": 11.859,
+      "rtpengine_process_cpu_s": 9.25,
+      "opensips_process_cpu_avg_pct_of_allocated": 1.321,
+      "opensips_process_core_avg_pct": 1.321,
+      "opensips_process_cpu_s": 1.03,
+      "generator_process_cpu_avg_pct_of_allocated": 10.564,
+      "sipp_process_cpu_s": 8.24,
+      "sipp_single_core_avg_pct": 10.564,
+      "sipp_uac_core_avg_pct": 5.346,
+      "sipp_uas_core_avg_pct": 5.218,
+      "sipp_processes_peak": 2,
+      "sipp_process_count": 2,
+      "sipp_process_core_avg_pct": {
+        "716601-182700108": 5.346,
+        "716599-182700047": 5.218
+      },
+      "sipp_max_process_core_avg_pct": 5.346,
+      "sipp_max_process_pid": 716601,
+      "sipp_max_process_cmdline": "/var/tmp/luminor-cps10/bundle/gen/sipp 192.168.56.20:5060 -sf /var/tmp/luminor-cps10/runs/lightsail/bridge/c75/w60-explore1/uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 -min_rtp_port 21000 -max_",
+      "sbc_processes_observed": true,
+      "process_pids": {
+        "opensips": [
+          [
+            716590,
+            182699847
+          ],
+          [
+            716591,
+            182699848
+          ],
+          [
+            716592,
+            182699848
+          ],
+          [
+            716593,
+            182699848
+          ],
+          [
+            716594,
+            182699848
+          ],
+          [
+            716595,
+            182699848
+          ],
+          [
+            716596,
+            182699849
+          ],
+          [
+            716597,
+            182699849
+          ]
+        ],
+        "rtpengine": [
+          [
+            716565,
+            182699837
+          ]
+        ],
+        "sipp": [
+          [
+            716599,
+            182700047
+          ],
+          [
+            716601,
+            182700108
+          ]
+        ],
+        "tcpdump": [
+          [
+            716598,
+            182700007
+          ],
+          [
+            716610,
+            182701159
+          ]
+        ]
+      }
+    },
+    "peak": {
+      "cpu_busy_pct": 32.558,
+      "cpu_steal_pct": 18.605,
+      "rss_total_bytes": 248520704,
+      "rtpengine_rss_bytes": 59305984,
+      "opensips_rss_bytes": 16896000,
+      "sipp_rss_bytes": 12046336,
+      "sipp_rss_total_bytes": 23949312,
+      "sipp_processes_peak": 2,
+      "threads_total": 44,
+      "fds_total": 828,
+      "load1": 0.71,
+      "ng_calls": 76,
+      "fds_per_process": 306,
+      "sipp_fds_per_process": 83,
+      "threads_per_process": 24,
+      "rss_per_process": 72982528,
+      "cpu_freq_min_mhz": 2499.996,
+      "cpu_freq_max_mhz": 2499.996,
+      "mem_available_min_bytes": 431984640,
+      "swap_used_max_bytes": 0,
+      "sbc_rss_bytes": 146161664
+    },
+    "network_lo": {
+      "lo": {
+        "rx_bytes": 212771451,
+        "tx_bytes": 212771451,
+        "rx_packets": 1041183,
+        "tx_packets": 1041183,
+        "rx_errs": 0,
+        "tx_errs": 0,
+        "rx_drop": 0,
+        "tx_drop": 0,
+        "rx_bytes_per_s": 2727834.7,
+        "tx_bytes_per_s": 2727834.7
+      }
+    },
+    "udp_delta": {
+      "InDatagrams": 1040475,
+      "NoPorts": 0,
+      "InErrors": 0,
+      "OutDatagrams": 1041183,
+      "RcvbufErrors": 0,
+      "SndbufErrors": 0,
+      "InCsumErrors": 0
+    },
+    "ng_intervals": 78,
+    "ng_calls_peak": 76,
+    "total_rss_peak_bytes": 248520704,
+    "sbc_rss_peak_bytes": 146161664,
+    "sbc_rss_first_bytes": 87576576,
+    "sbc_rss_last_bytes": 146161664,
+    "sbc_rss_growth_bytes": 58585088,
+    "threads_peak": 44,
+    "threads_peak_per_process": 24,
+    "fds_peak": 828,
+    "fds_peak_per_process": 306,
+    "sipp_fds_peak_per_process": 83,
+    "sipp_processes_peak": 2,
+    "sipp_rss_total_peak_bytes": 23949312,
+    "mem_available_min_bytes": 431984640,
+    "swap_used_max_bytes": 0,
+    "load1_peak": 0.71,
+    "cpu_freq_min_mhz": 2499.996,
+    "cpu_freq_max_mhz": 2499.996
+  },
+  "sip_pcap": {
+    "pairs": {
+      "uac_sbc": {
+        "a_ip": "192.168.56.10",
+        "b_ip": "192.168.56.20",
+        "a_ips": [
+          "192.168.56.10"
+        ],
+        "b_ips": [
+          "192.168.56.20"
+        ],
+        "messages": 4122,
+        "attempts_total": 687,
+        "established_total": 687,
+        "completed_total": 687,
+        "failed_total": 0,
+        "failed_reasons": {},
+        "response_codes": {
+          "100": 687,
+          "200": 1374
+        },
+        "retransmissions_total": 0,
+        "setup_latency_ms": {
+          "min": 1.018,
+          "avg": 1.433,
+          "p50": 1.168,
+          "p95": 2.061,
+          "p99": 11.338,
+          "max": 24.787
+        },
+        "window_start_epoch": 1797905002.0224016,
+        "window_end_epoch": 1797905062.0224016,
+        "window_s": 60.0,
+        "invites_in_window": 600,
+        "answers_in_window": 600,
+        "caps_observed": 10.0,
+        "cps_established_observed": 10.0,
+        "active_calls": {
+          "avg": 75.0,
+          "min": 75,
+          "max": 75,
+          "samples": 121
+        },
+        "first_invite_epoch": 1797904993.637351,
+        "last_invite_epoch": 1797905062.232998,
+        "capture_start_epoch": 1797904993.637351,
+        "capture_end_epoch": 1797905069.741205,
+        "timeline": {
+          "0": {
+            "invites": 11,
+            "answers": 10,
+            "byes": 0
+          },
+          "1": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 0
+          },
+          "2": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 0
+          },
+          "3": {
+            "invites": 9,
+            "answers": 10,
+            "byes": 0
+          },
+          "4": {
+            "invites": 11,
+            "answers": 10,
+            "byes": 0
+          },
+          "5": {
+            "invites": 9,
+            "answers": 10,
+            "byes": 0
+          },
+          "6": {
+            "invites": 11,
+            "answers": 10,
+            "byes": 0
+          },
+          "7": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 5
+          },
+          "8": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "9": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "10": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "11": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "12": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "13": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "14": {
+            "invites": 9,
+            "answers": 10,
+            "byes": 10
+          },
+          "15": {
+            "invites": 11,
+            "answers": 10,
+            "byes": 10
+          },
+          "16": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "17": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "18": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "19": {
+            "invites": 9,
+            "answers": 10,
+            "byes": 10
+          },
+          "20": {
+            "invites": 11,
+            "answers": 10,
+            "byes": 10
+          },
+          "21": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "22": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "23": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "24": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "25": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "26": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "27": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "28": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "29": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "30": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "31": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "32": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "33": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "34": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "35": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "36": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "37": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "38": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "39": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "40": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "41": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "42": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "43": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "44": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "45": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "46": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "47": {
+            "invites": 9,
+            "answers": 10,
+            "byes": 10
+          },
+          "48": {
+            "invites": 11,
+            "answers": 10,
+            "byes": 10
+          },
+          "49": {
+            "invites": 9,
+            "answers": 10,
+            "byes": 10
+          },
+          "50": {
+            "invites": 11,
+            "answers": 10,
+            "byes": 10
+          },
+          "51": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "52": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "53": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "54": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "55": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "56": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "57": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "58": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "59": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "60": {
+            "invites": 10,
+            "answers": 11,
+            "byes": 10
+          },
+          "61": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "62": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "63": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "64": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "65": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "66": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "67": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "68": {
+            "invites": 6,
+            "answers": 6,
+            "byes": 10
+          },
+          "69": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 10
+          },
+          "70": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 10
+          },
+          "71": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 10
+          },
+          "72": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 10
+          },
+          "73": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 10
+          },
+          "74": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 10
+          },
+          "75": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 10
+          },
+          "76": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 2
+          }
+        }
+      },
+      "sbc_uas": {
+        "a_ip": "192.168.56.20",
+        "b_ip": "192.168.56.30",
+        "a_ips": [
+          "192.168.56.20"
+        ],
+        "b_ips": [
+          "192.168.56.30"
+        ],
+        "messages": 3435,
+        "attempts_total": 687,
+        "established_total": 687,
+        "completed_total": 687,
+        "failed_total": 0,
+        "failed_reasons": {},
+        "response_codes": {
+          "200": 1374
+        },
+        "retransmissions_total": 0,
+        "setup_latency_ms": {
+          "min": 0.14,
+          "avg": 0.215,
+          "p50": 0.163,
+          "p95": 0.225,
+          "p99": 0.405,
+          "max": 15.222
+        },
+        "window_start_epoch": 1797905002.0224016,
+        "window_end_epoch": 1797905062.0224016,
+        "window_s": 60.0,
+        "invites_in_window": 600,
+        "answers_in_window": 600,
+        "caps_observed": 10.0,
+        "cps_established_observed": 10.0,
+        "active_calls": {
+          "avg": 75.0,
+          "min": 75,
+          "max": 75,
+          "samples": 121
+        },
+        "first_invite_epoch": 1797904993.63858,
+        "last_invite_epoch": 1797905062.233669,
+        "capture_start_epoch": 1797904993.63858,
+        "capture_end_epoch": 1797905069.741134,
+        "timeline": {
+          "0": {
+            "invites": 11,
+            "answers": 11,
+            "byes": 0
+          },
+          "1": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 0
+          },
+          "2": {
+            "invites": 9,
+            "answers": 9,
+            "byes": 0
+          },
+          "3": {
+            "invites": 11,
+            "answers": 11,
+            "byes": 0
+          },
+          "4": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 0
+          },
+          "5": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 0
+          },
+          "6": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 0
+          },
+          "7": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 5
+          },
+          "8": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "9": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "10": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "11": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "12": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "13": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "14": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "15": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "16": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "17": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "18": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "19": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "20": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "21": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "22": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "23": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "24": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "25": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "26": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "27": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "28": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "29": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "30": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "31": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "32": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "33": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "34": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "35": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "36": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "37": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "38": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "39": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "40": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "41": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "42": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "43": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "44": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "45": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "46": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "47": {
+            "invites": 9,
+            "answers": 9,
+            "byes": 10
+          },
+          "48": {
+            "invites": 11,
+            "answers": 11,
+            "byes": 10
+          },
+          "49": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "50": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "51": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "52": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "53": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "54": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "55": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "56": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "57": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "58": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "59": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "60": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "61": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "62": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "63": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "64": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "65": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "66": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "67": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "68": {
+            "invites": 6,
+            "answers": 6,
+            "byes": 10
+          },
+          "69": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 10
+          },
+          "70": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 10
+          },
+          "71": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 10
+          },
+          "72": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 10
+          },
+          "73": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 10
+          },
+          "74": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 10
+          },
+          "75": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 10
+          },
+          "76": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 2
+          }
+        }
+      }
+    },
+    "path": "/var/tmp/luminor-cps10/runs/lightsail/bridge/c75/w60-explore1/capture.pcap",
+    "first_invite_epoch": 1797904993.637351
+  },
+  "capture_file": {
+    "path": "capture.pcap",
+    "bytes": 3722615,
+    "sha256": "117d02107e226f82f6b6c438e7b719f993017edde92ff391e2287284aa2270aa"
+  },
+  "sample_pcap": {
+    "path": "sample.pcap",
+    "bytes": 513414,
+    "sha256": "d9b3c505d730068b0a44da44ce6d65ffe3588a0f8c476b068551746df7ffd3ee"
+  },
+  "rtp_sample": {
+    "available": true,
+    "packets_analyzed": 14223,
+    "non_rtp_packets": 0,
+    "first_at": 1797905004.071795,
+    "last_at": 1797905005.014846,
+    "directions": {
+      "uac_to_sbc": {
+        "flows": 84,
+        "ssrcs": 84,
+        "payload_types": [
+          8
+        ],
+        "packets": 3591,
+        "bytes": 718200,
+        "pps": 3808.06,
+        "bitrate_bps": 6092895.0,
+        "lost_estimate": 0,
+        "duplicates": 0,
+        "out_of_order": 0,
+        "jitter_ms_max_per_flow": 2.655,
+        "jitter_ms_avg_per_flow": 1.711
+      },
+      "sbc_to_uas": {
+        "flows": 84,
+        "ssrcs": 84,
+        "payload_types": [
+          8
+        ],
+        "packets": 3582,
+        "bytes": 716400,
+        "pps": 3798.52,
+        "bitrate_bps": 6077624.6,
+        "lost_estimate": 0,
+        "duplicates": 0,
+        "out_of_order": 0,
+        "jitter_ms_max_per_flow": 2.672,
+        "jitter_ms_avg_per_flow": 1.714
+      },
+      "uas_to_sbc": {
+        "flows": 84,
+        "ssrcs": 84,
+        "payload_types": [
+          8
+        ],
+        "packets": 3525,
+        "bytes": 705000,
+        "pps": 3819.07,
+        "bitrate_bps": 6110509.2,
+        "lost_estimate": 0,
+        "duplicates": 0,
+        "out_of_order": 0,
+        "jitter_ms_max_per_flow": 2.583,
+        "jitter_ms_avg_per_flow": 2.017
+      },
+      "sbc_to_uac": {
+        "flows": 84,
+        "ssrcs": 84,
+        "payload_types": [
+          8
+        ],
+        "packets": 3525,
+        "bytes": 705000,
+        "pps": 3819.07,
+        "bitrate_bps": 6110509.2,
+        "lost_estimate": 0,
+        "duplicates": 0,
+        "out_of_order": 0,
+        "jitter_ms_max_per_flow": 2.889,
+        "jitter_ms_avg_per_flow": 2.023
+      }
+    },
+    "forwarding_delay_ms": {
+      "min": 0.008,
+      "avg": 0.127,
+      "p50": 0.103,
+      "p95": 0.257,
+      "p99": 0.686,
+      "max": 4.503
+    },
+    "matched_packets": 7107,
+    "unmatched_ingress_ssrcs": 0,
+    "forward_loss_estimate": 0,
+    "reverse_loss_estimate": 0,
+    "forward_tail_missing": 9,
+    "reverse_tail_missing": 0,
+    "shard_pairs": [
+      [
+        "192.168.56.10",
+        "192.168.56.30"
+      ]
+    ],
+    "flows_sample": {
+      "uac_to_sbc": [
+        {
+          "src": "192.168.56.10",
+          "sport": 21120,
+          "dst": "192.168.56.20",
+          "dport": 13174,
+          "ssrc": 619417411,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 51.0,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.021,
+            "avg": 0.435,
+            "p50": 0.489,
+            "p95": 0.653,
+            "p99": 0.687,
+            "max": 0.687
+          }
+        },
+        {
+          "src": "192.168.56.10",
+          "sport": 21122,
+          "dst": "192.168.56.20",
+          "dport": 12530,
+          "ssrc": 619417413,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 51.0,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.02,
+            "avg": 0.887,
+            "p50": 0.49,
+            "p95": 2.313,
+            "p99": 2.586,
+            "max": 2.586
+          }
+        },
+        {
+          "src": "192.168.56.10",
+          "sport": 21124,
+          "dst": "192.168.56.20",
+          "dport": 12276,
+          "ssrc": 619417415,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 51.0,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.02,
+            "avg": 0.887,
+            "p50": 0.49,
+            "p95": 2.314,
+            "p99": 2.587,
+            "max": 2.587
+          }
+        },
+        {
+          "src": "192.168.56.10",
+          "sport": 21126,
+          "dst": "192.168.56.20",
+          "dport": 13158,
+          "ssrc": 619417417,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 51.0,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.02,
+            "avg": 0.887,
+            "p50": 0.49,
+            "p95": 2.315,
+            "p99": 2.588,
+            "max": 2.588
+          }
+        },
+        {
+          "src": "192.168.56.10",
+          "sport": 21128,
+          "dst": "192.168.56.20",
+          "dport": 12790,
+          "ssrc": 619417419,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 51.0,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.02,
+            "avg": 0.887,
+            "p50": 0.488,
+            "p95": 2.315,
+            "p99": 2.588,
+            "max": 2.588
+          }
+        },
+        {
+          "src": "192.168.56.10",
+          "sport": 21130,
+          "dst": "192.168.56.20",
+          "dport": 12934,
+          "ssrc": 619417421,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 51.0,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.02,
+            "avg": 0.887,
+            "p50": 0.488,
+            "p95": 2.315,
+            "p99": 2.589,
+            "max": 2.589
+          }
+        },
+        {
+          "src": "192.168.56.10",
+          "sport": 21132,
+          "dst": "192.168.56.20",
+          "dport": 12742,
+          "ssrc": 619417423,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 51.0,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.02,
+            "avg": 0.887,
+            "p50": 0.488,
+            "p95": 2.316,
+            "p99": 2.59,
+            "max": 2.59
+          }
+        },
+        {
+          "src": "192.168.56.10",
+          "sport": 21134,
+          "dst": "192.168.56.20",
+          "dport": 13574,
+          "ssrc": 619417425,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 51.0,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.02,
+            "avg": 0.888,
+            "p50": 0.49,
+            "p95": 2.317,
+            "p99": 2.591,
+            "max": 2.591
+          }
+        }
+      ],
+      "sbc_to_uas": [
+        {
+          "src": "192.168.56.20",
+          "sport": 12072,
+          "dst": "192.168.56.30",
+          "dport": 21572,
+          "ssrc": 619417413,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 50.99,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.019,
+            "avg": 0.881,
+            "p50": 0.487,
+            "p95": 2.3,
+            "p99": 2.589,
+            "max": 2.589
+          }
+        },
+        {
+          "src": "192.168.56.20",
+          "sport": 12300,
+          "dst": "192.168.56.30",
+          "dport": 21574,
+          "ssrc": 619417415,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 50.99,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.019,
+            "avg": 0.88,
+            "p50": 0.486,
+            "p95": 2.299,
+            "p99": 2.588,
+            "max": 2.588
+          }
+        },
+        {
+          "src": "192.168.56.20",
+          "sport": 12644,
+          "dst": "192.168.56.30",
+          "dport": 21576,
+          "ssrc": 619417417,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 50.99,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.018,
+            "avg": 0.883,
+            "p50": 0.488,
+            "p95": 2.303,
+            "p99": 2.571,
+            "max": 2.571
+          }
+        },
+        {
+          "src": "192.168.56.20",
+          "sport": 12734,
+          "dst": "192.168.56.30",
+          "dport": 21578,
+          "ssrc": 619417419,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 50.99,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.019,
+            "avg": 0.883,
+            "p50": 0.488,
+            "p95": 2.304,
+            "p99": 2.573,
+            "max": 2.573
+          }
+        },
+        {
+          "src": "192.168.56.20",
+          "sport": 13830,
+          "dst": "192.168.56.30",
+          "dport": 21580,
+          "ssrc": 619417421,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 50.99,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.019,
+            "avg": 0.883,
+            "p50": 0.487,
+            "p95": 2.305,
+            "p99": 2.574,
+            "max": 2.574
+          }
+        },
+        {
+          "src": "192.168.56.20",
+          "sport": 12670,
+          "dst": "192.168.56.30",
+          "dport": 21582,
+          "ssrc": 619417423,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 50.99,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.019,
+            "avg": 0.883,
+            "p50": 0.487,
+            "p95": 2.305,
+            "p99": 2.575,
+            "max": 2.575
+          }
+        },
+        {
+          "src": "192.168.56.20",
+          "sport": 13186,
+          "dst": "192.168.56.30",
+          "dport": 21584,
+          "ssrc": 619417425,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 50.99,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.019,
+            "avg": 0.884,
+            "p50": 0.488,
+            "p95": 2.307,
+            "p99": 2.577,
+            "max": 2.577
+          }
+        },
+        {
+          "src": "192.168.56.20",
+          "sport": 12350,
+          "dst": "192.168.56.30",
+          "dport": 21586,
+          "ssrc": 619417427,
+          "pt": 8,
+          "packets": 48,
+          "bytes": 9600,
+          "pps": 50.99,
+          "seq_span": 48,
+          "received_unique": 48,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.019,
+            "avg": 0.884,
+            "p50": 0.488,
+            "p95": 2.308,
+            "p99": 2.578,
+            "max": 2.578
+          }
+        }
+      ],
+      "uas_to_sbc": [
+        {
+          "src": "192.168.56.30",
+          "sport": 21528,
+          "dst": "192.168.56.20",
+          "dport": 13420,
+          "ssrc": 1994442349,
+          "pt": 8,
+          "packets": 47,
+          "bytes": 9400,
+          "pps": 50.93,
+          "seq_span": 47,
+          "received_unique": 47,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.016,
+            "avg": 0.908,
+            "p50": 0.374,
+            "p95": 2.236,
+            "p99": 2.477,
+            "max": 2.477
+          }
+        },
+        {
+          "src": "192.168.56.30",
+          "sport": 21526,
+          "dst": "192.168.56.20",
+          "dport": 13612,
+          "ssrc": 1994442347,
+          "pt": 8,
+          "packets": 44,
+          "bytes": 8800,
+          "pps": 51.04,
+          "seq_span": 44,
+          "received_unique": 44,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.016,
+            "avg": 0.896,
+            "p50": 0.369,
+            "p95": 2.237,
+            "p99": 2.48,
+            "max": 2.48
+          }
+        },
+        {
+          "src": "192.168.56.30",
+          "sport": 21524,
+          "dst": "192.168.56.20",
+          "dport": 12982,
+          "ssrc": 1994442345,
+          "pt": 8,
+          "packets": 39,
+          "bytes": 7800,
+          "pps": 51.28,
+          "seq_span": 39,
+          "received_unique": 39,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.016,
+            "avg": 0.342,
+            "p50": 0.364,
+            "p95": 0.631,
+            "p99": 0.648,
+            "max": 0.648
+          }
+        },
+        {
+          "src": "192.168.56.30",
+          "sport": 21522,
+          "dst": "192.168.56.20",
+          "dport": 13652,
+          "ssrc": 1994442343,
+          "pt": 8,
+          "packets": 34,
+          "bytes": 6800,
+          "pps": 51.33,
+          "seq_span": 34,
+          "received_unique": 34,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.015,
+            "avg": 0.722,
+            "p50": 0.361,
+            "p95": 2.346,
+            "p99": 2.484,
+            "max": 2.484
+          }
+        },
+        {
+          "src": "192.168.56.30",
+          "sport": 21520,
+          "dst": "192.168.56.20",
+          "dport": 12438,
+          "ssrc": 1994442341,
+          "pt": 8,
+          "packets": 29,
+          "bytes": 5800,
+          "pps": 51.72,
+          "seq_span": 29,
+          "received_unique": 29,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.016,
+            "avg": 0.51,
+            "p50": 0.353,
+            "p95": 2.346,
+            "p99": 2.484,
+            "max": 2.484
+          }
+        },
+        {
+          "src": "192.168.56.30",
+          "sport": 21650,
+          "dst": "192.168.56.20",
+          "dport": 13878,
+          "ssrc": 1994442471,
+          "pt": 8,
+          "packets": 47,
+          "bytes": 9400,
+          "pps": 50.93,
+          "seq_span": 47,
+          "received_unique": 47,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.016,
+            "avg": 0.904,
+            "p50": 0.374,
+            "p95": 2.241,
+            "p99": 2.485,
+            "max": 2.485
+          }
+        },
+        {
+          "src": "192.168.56.30",
+          "sport": 21652,
+          "dst": "192.168.56.20",
+          "dport": 12908,
+          "ssrc": 1994442473,
+          "pt": 8,
+          "packets": 47,
+          "bytes": 9400,
+          "pps": 50.93,
+          "seq_span": 47,
+          "received_unique": 47,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.016,
+            "avg": 0.904,
+            "p50": 0.374,
+            "p95": 2.241,
+            "p99": 2.486,
+            "max": 2.486
+          }
+        },
+        {
+          "src": "192.168.56.30",
+          "sport": 21654,
+          "dst": "192.168.56.20",
+          "dport": 14112,
+          "ssrc": 1994442475,
+          "pt": 8,
+          "packets": 47,
+          "bytes": 9400,
+          "pps": 50.93,
+          "seq_span": 47,
+          "received_unique": 47,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.016,
+            "avg": 0.904,
+            "p50": 0.374,
+            "p95": 2.242,
+            "p99": 2.486,
+            "max": 2.486
+          }
+        }
+      ],
+      "sbc_to_uac": [
+        {
+          "src": "192.168.56.20",
+          "sport": 13698,
+          "dst": "192.168.56.10",
+          "dport": 21076,
+          "ssrc": 1994442347,
+          "pt": 8,
+          "packets": 44,
+          "bytes": 8800,
+          "pps": 51.01,
+          "seq_span": 44,
+          "received_unique": 44,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.015,
+            "avg": 0.895,
+            "p50": 0.376,
+            "p95": 2.239,
+            "p99": 2.485,
+            "max": 2.485
+          }
+        },
+        {
+          "src": "192.168.56.20",
+          "sport": 14164,
+          "dst": "192.168.56.10",
+          "dport": 21074,
+          "ssrc": 1994442345,
+          "pt": 8,
+          "packets": 39,
+          "bytes": 7800,
+          "pps": 51.28,
+          "seq_span": 39,
+          "received_unique": 39,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.016,
+            "avg": 0.345,
+            "p50": 0.372,
+            "p95": 0.627,
+            "p99": 0.645,
+            "max": 0.645
+          }
+        },
+        {
+          "src": "192.168.56.20",
+          "sport": 12188,
+          "dst": "192.168.56.10",
+          "dport": 21072,
+          "ssrc": 1994442343,
+          "pt": 8,
+          "packets": 34,
+          "bytes": 6800,
+          "pps": 51.34,
+          "seq_span": 34,
+          "received_unique": 34,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.027,
+            "avg": 0.727,
+            "p50": 0.371,
+            "p95": 2.338,
+            "p99": 2.476,
+            "max": 2.476
+          }
+        },
+        {
+          "src": "192.168.56.20",
+          "sport": 12136,
+          "dst": "192.168.56.10",
+          "dport": 21070,
+          "ssrc": 1994442341,
+          "pt": 8,
+          "packets": 29,
+          "bytes": 5800,
+          "pps": 51.72,
+          "seq_span": 29,
+          "received_unique": 29,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.016,
+            "avg": 0.516,
+            "p50": 0.358,
+            "p95": 2.338,
+            "p99": 2.477,
+            "max": 2.477
+          }
+        },
+        {
+          "src": "192.168.56.20",
+          "sport": 13756,
+          "dst": "192.168.56.10",
+          "dport": 21200,
+          "ssrc": 1994442471,
+          "pt": 8,
+          "packets": 47,
+          "bytes": 9400,
+          "pps": 50.93,
+          "seq_span": 47,
+          "received_unique": 47,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.016,
+            "avg": 0.905,
+            "p50": 0.386,
+            "p95": 2.234,
+            "p99": 2.479,
+            "max": 2.479
+          }
+        },
+        {
+          "src": "192.168.56.20",
+          "sport": 14126,
+          "dst": "192.168.56.10",
+          "dport": 21202,
+          "ssrc": 1994442473,
+          "pt": 8,
+          "packets": 47,
+          "bytes": 9400,
+          "pps": 50.93,
+          "seq_span": 47,
+          "received_unique": 47,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.016,
+            "avg": 0.905,
+            "p50": 0.385,
+            "p95": 2.235,
+            "p99": 2.48,
+            "max": 2.48
+          }
+        },
+        {
+          "src": "192.168.56.20",
+          "sport": 12026,
+          "dst": "192.168.56.10",
+          "dport": 21204,
+          "ssrc": 1994442475,
+          "pt": 8,
+          "packets": 47,
+          "bytes": 9400,
+          "pps": 50.93,
+          "seq_span": 47,
+          "received_unique": 47,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.016,
+            "avg": 0.905,
+            "p50": 0.385,
+            "p95": 2.236,
+            "p99": 2.481,
+            "max": 2.481
+          }
+        },
+        {
+          "src": "192.168.56.20",
+          "sport": 12660,
+          "dst": "192.168.56.10",
+          "dport": 21206,
+          "ssrc": 1994442477,
+          "pt": 8,
+          "packets": 47,
+          "bytes": 9400,
+          "pps": 50.93,
+          "seq_span": 47,
+          "received_unique": 47,
+          "lost_estimate": 0,
+          "duplicates": 0,
+          "out_of_order": 0,
+          "jitter_ms": {
+            "min": 0.016,
+            "avg": 0.905,
+            "p50": 0.384,
+            "p95": 2.236,
+            "p99": 2.481,
+            "max": 2.481
+          }
+        }
+      ]
+    },
+    "sample_window_s": 1.001,
+    "packet_cap": 800000,
+    "packet_cap_hit": false,
+    "capture_log_dropped": "0 packets dropped by kernel"
+  },
+  "rtp_capture_file": {
+    "path": "rtp_sample.pcap",
+    "bytes": 3271314,
+    "sha256": "9adc4317def7efb8ea8285f07157f7c8e6d681eed6ddbac3a85a14145be95b93"
+  },
+  "metrics_row": {
+    "run_id": "lightsail-bridge-c75-w60-r1-19f0ae16",
+    "machine": "lightsail",
+    "mode": "bridge",
+    "target_calls": 75,
+    "caps": 10.0,
+    "window_s": 60.0,
+    "call_duration_s": 7.5,
+    "total_calls_created": 687,
+    "successful_calls": 687,
+    "failed_calls": 0,
+    "success_ratio": 1.0,
+    "shard_count": 1,
+    "qualification": true,
+    "exploration": false,
+    "tag": "lightsail-bridge-c75-w60",
+    "uac_sbc_attempts": 687,
+    "uac_sbc_established": 687,
+    "uac_sbc_completed": 687,
+    "uac_sbc_caps_obs": 10.0,
+    "uac_sbc_active_avg": 75.0,
+    "uac_sbc_active_min": 75,
+    "uac_sbc_active_max": 75,
+    "uac_sbc_setup_p99_ms": 11.338,
+    "uac_sbc_retrans": 0,
+    "sbc_uas_attempts": 687,
+    "sbc_uas_established": 687,
+    "sbc_uas_completed": 687,
+    "sbc_uas_caps_obs": 10.0,
+    "sbc_uas_active_avg": 75.0,
+    "sbc_uas_active_min": 75,
+    "sbc_uas_active_max": 75,
+    "sbc_uas_setup_p99_ms": 0.405,
+    "sbc_uas_retrans": 0,
+    "caps_observed": 10.0,
+    "cps_observed": 10.0,
+    "active_avg": 75.0,
+    "active_min": 75,
+    "active_max": 75,
+    "setup_p99_ms": 11.338,
+    "sbc_cpu_avg_pct": 14.915,
+    "rtpengine_cpu_avg_pct": 13.424,
+    "opensips_cpu_avg_pct": 1.492,
+    "rtpengine_core_avg_pct": 13.424,
+    "opensips_core_avg_pct": 1.492,
+    "gen_sipp_cpu_avg_pct": 11.78,
+    "sipp_single_core_pct": 11.78,
+    "sipp_uac_core_avg_pct": 5.949,
+    "sipp_uas_core_avg_pct": 5.831,
+    "sipp_max_process_core_pct": 5.949,
+    "sipp_processes_peak": 2,
+    "sipp_process_count": 2,
+    "host_steal_avg_pct": 0.566,
+    "host_busy_avg_pct": 11.998,
+    "sbc_rss_peak_mb": 139.25,
+    "sbc_rss_growth_mb": 17.84,
+    "sipp_rss_peak_mb": 11.49,
+    "sipp_rss_total_peak_mb": 22.84,
+    "fds_peak": 828,
+    "fds_peak_per_process": 306,
+    "sipp_fds_peak_per_process": 83,
+    "sipp_rtpcheck_warnings": 0,
+    "threads_peak": 44,
+    "threads_peak_per_process": 24,
+    "ng_sessions_max": 76,
+    "ng_transcoded_max": 0,
+    "ng_packetrate_max": 7622,
+    "ng_byterate_max": 1311067,
+    "ng_relayedpackets_delta": 442069,
+    "ng_relayedpacketerrors_delta": 0,
+    "ng_timeoutsessions_delta": 0,
+    "ng_managed_delta": 590,
+    "mem_available_min_mb": 411.97,
+    "swap_used_max_mb": 0.0,
+    "ctxt_per_s": 5713.765,
+    "ng_calls_after_bye": 0,
+    "rtp_uac_to_sbc_flows": 84,
+    "rtp_uac_to_sbc_packets": 3591,
+    "rtp_uac_to_sbc_pps": 3808.06,
+    "rtp_uac_to_sbc_lost_est": 0,
+    "rtp_uac_to_sbc_jitter_avg_ms": 1.711,
+    "rtp_uac_to_sbc_jitter_max_ms": 2.655,
+    "rtp_sbc_to_uas_flows": 84,
+    "rtp_sbc_to_uas_packets": 3582,
+    "rtp_sbc_to_uas_pps": 3798.52,
+    "rtp_sbc_to_uas_lost_est": 0,
+    "rtp_sbc_to_uas_jitter_avg_ms": 1.714,
+    "rtp_sbc_to_uas_jitter_max_ms": 2.672,
+    "rtp_uas_to_sbc_flows": 84,
+    "rtp_uas_to_sbc_packets": 3525,
+    "rtp_uas_to_sbc_pps": 3819.07,
+    "rtp_uas_to_sbc_lost_est": 0,
+    "rtp_uas_to_sbc_jitter_avg_ms": 2.017,
+    "rtp_uas_to_sbc_jitter_max_ms": 2.583,
+    "rtp_sbc_to_uac_flows": 84,
+    "rtp_sbc_to_uac_packets": 3525,
+    "rtp_sbc_to_uac_pps": 3819.07,
+    "rtp_sbc_to_uac_lost_est": 0,
+    "rtp_sbc_to_uac_jitter_avg_ms": 2.023,
+    "rtp_sbc_to_uac_jitter_max_ms": 2.889,
+    "rtp_payload_types": [
+      8
+    ],
+    "rtp_forward_loss_est": 0,
+    "rtp_reverse_loss_est": 0,
+    "rtp_forward_tail_missing": 9,
+    "rtp_reverse_tail_missing": 0,
+    "rtp_unmatched_ingress_ssrcs": 0,
+    "rtp_forward_matched_packets": 7107,
+    "rtp_forward_delay_p50_ms": 0.103,
+    "rtp_forward_delay_p95_ms": 0.257,
+    "rtp_forward_delay_p99_ms": 0.686,
+    "rtp_forward_delay_max_ms": 4.503,
+    "rtp_packet_cap_hit": false,
+    "rtp_capture_dropped": "0 packets dropped by kernel"
+  },
+  "classification": "PASS",
+  "classification_reasons": [],
+  "limit_cause": "external_or_none"
+}

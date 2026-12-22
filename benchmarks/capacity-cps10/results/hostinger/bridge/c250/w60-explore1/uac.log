@@ -1,0 +1,42 @@
+Resolving remote host '192.168.56.20'... Done.
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Call rate (length)   Port   Total-time  Total-calls  Remote-host
+  1.0(25000 ms)/0.100s   5060     111.21 s          862  192.168.56.20:5060(UDP)
+
+  Call limit 862 hit, 184467440737095520  18446744073709551564 ms scheduler res
+  0 calls (limit 362)                     Peak was 251 calls, after 25 s
+  0 Running, 333 Paused, 2751 Woken up
+  0 dead call msg (discarded)             0 out-of-call msg (discarded)
+  0 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :      INVITE ---------->         862       0         0                            
+1 :         100 <----------         862       0         0         0                  
+2 :         200 <----------         862       0         0         0                  
+3 :         ACK ---------->         862       0                                      
+4 :              [ NOP ]              
+5 :       Pause [    25.0s]         862                           0        
+6 :         BYE ---------->         862       0         0                            
+7 :         200 <----------         862       0         0         0                  
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	02:03:14.142851	1797904994.142851         
+  Last Reset Time        | 2026-12-22	02:05:05.404726	1797905105.404726         
+  Current Time           | 2026-12-22	02:05:05.405089	1797905105.405089         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:000000           | 00:00:00:000000          
+  Call Rate              |    0.000 cps              |    7.747 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |        0                 
+  Outgoing calls created |        0                  |      862                 
+  Total Calls created    |                           |      862                 
+  Current Calls          |        0                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |      862                 
+  Failed call            |        0                  |        0                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------

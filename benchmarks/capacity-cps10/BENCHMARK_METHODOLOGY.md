@@ -86,6 +86,7 @@ Cada chamada tem fase de estabelecimento SIP (INVITE/100/200/ACK), toca RTP real
 - `DEGRADED`: violação de um critério não fatal (CAPS/concorrência/latência) sem falha de estabelecimento ou perda RTP atribuível ao SBC.
 - `FAIL`: falha de execução/processo, sucesso SIP < 99,5%, erros NG, perda RTP interna atribuível ao SBC, perna RTP sem tráfego, drenagem residual.
 - Saturação de CPU do SBC ≥ 95% ou do gerador ≥ 90% (ou SIPp ≥ 95% de um núcleo) é registrada como causa provável de fronteira. A classificação final do limite separa `generator`, `sbc` e `external_or_none`.
+- **Revisão 2026-12-22:** falha de teardown do SIPp (SIGSEGV/`rc≠0`) após a janela não é mais FAIL automático do SBC; com sucesso SIP ≥ 99,5% a rodada fica `DEGRADED` e a causa `generator` é registrada. Processo multithread do SBC acima de 100% de um núcleo não é tratado como saturação: a saturação exige ≥ 95% da alocação total de CPUs. Classificações históricas em `result.json` são preservadas.
 
 ## 6. Repetições e agregação
 

@@ -14,7 +14,7 @@
   - `/assets/lib/libbcg729.so.0` — SHA-256 `3c8586e46fc25e4cfb5a7d4ad76c0861e45116e8960c8541005dda8c29810c2d`
   - 9 módulos custom em `/assets/modules`: `b2b_entities`, `b2b_logic`, `maxfwd`, `rtp_relay`, `rtpengine`, `signaling`, `sipmsgops`, `sl`, `tm`.
 - SiPp `/usr/bin/sipp` na imagem — SHA-256 `172f9e32572897911d335bb5e2d926291bd7d91230f100245a6d26f64c215a0d` (v3.7.3-TLS-SCTP-PCAP-SHA256).
-- Bibliotecas privadas RC.2 (não versionadas no Git, fornecidas somente em tempo de execução):
+- Bibliotecas privadas RC.2 (não versionadas no Git, fornecidas somente em tempo de execução; recuperadas em 2026-12-22 do artefato interno e verificadas contra o manifesto oficial):
   - Standard/reference: `d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d`
   - Optimized: `0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b`
 - Alocação da campanha: SBC nas CPUs `16,18,20,22`; gerador em `24,26,28,30`; UAC `24`, UAS `26`.
