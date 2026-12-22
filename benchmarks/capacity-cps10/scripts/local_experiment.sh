@@ -27,7 +27,7 @@ run_python() {
     python3 /repo/benchmarks/capacity-cps10/generator/experiment.py \
         --runtime /assets \
         --compile-trunks /repo/engines/opensips/compile-trunks.py \
-        --sipp /usr/bin/sipp \
+        --sipp "${SIPP_BIN:-/usr/bin/sipp}" \
         "$@"
 }
 
@@ -67,5 +67,5 @@ fi
 exec python3 /repo/benchmarks/capacity-cps10/generator/experiment.py \
     --runtime /assets \
     --compile-trunks /repo/engines/opensips/compile-trunks.py \
-    --sipp /usr/bin/sipp \
+    --sipp "${SIPP_BIN:-/usr/bin/sipp}" \
     "$@"

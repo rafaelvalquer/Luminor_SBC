@@ -12,6 +12,7 @@
 - Qualificação funcional local nos cinco modos (Bridge, pass-through G.711, pass-through G.729, Standard RC.2, Luminor Engine RC.2), com CAPS efetivo 10, RTP real nos quatro sentidos, zero perda, transcoding confirmado no NG e drenagem limpa. Evidências em `results/qualification/`.
 - Qualificação do gerador UAC→UAS direto: c100, c500 e c1000 PASS; c1500 FAIL por `FD_SETSIZE` (~1014 descritores/processo); c2000 PASS com sharding de 3 shards.
 - Sharding do gerador implementado e validado em rodada real com SBC (c300, 2 shards, concorrência exata, RTP casado).
+- SIPp: causa raiz dos SIGSEGV no teardown identificada no upstream (correção de crash do thread RTP na v3.7.5, #755, além de regressões do RTPCHECK #798 e melhoria de encerramento #788). SIPp 3.7.9 compilado do tarball oficial (`764f4f06…`, binário `d903da29…`) e validado em teste direto c100 e com SBC c50 (PASS, sem avisos de mídia).
 - Reinstalação limpa da Lightsail executada com backup completo preservado localmente; SSH/DNS mantidos; runtime e bundle frescos em `/var/tmp/luminor-cps10`.
 - Código da campanha sincronizado e validado (`py_compile`) em Hostinger e Lightsail.
 - Smoke Bridge c20 PASS em Hostinger (steal ~0,9%) e Lightsail (steal 0%); exploração curta reexecutada com captura válida: Hostinger c100 PASS (steal 3,0%) e Lightsail c50 PASS (steal 1,276%).
