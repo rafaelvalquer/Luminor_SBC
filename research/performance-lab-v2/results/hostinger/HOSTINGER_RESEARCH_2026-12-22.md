@@ -76,6 +76,13 @@ Tabela consolidada da Hostinger nesta linha:
 | r1 | Bridge | 1000 | FAIL estrito | 103,2% | 5,95% | 1 pkt |
 | r2 | Bridge | 1000 | PASS | 115,4% | 6,07% | 0 |
 | r1 | G.711 | 500 | PASS | 62,7% | 4,35% | 0 |
+| r1 | G.729 | 500 | PASS | 65,0% | 7,15% | 0 |
+
+## Pass-through G.729 c500
+
+`hostinger-passthrough_g729-c500-w60-r1-97b030a1`: **PASS** (0 perda RTP, RTPengine
+65,0% de 1 núcleo, steal 7,15%, jitter 10,9 ms, atraso fwd p99 1,271 ms, p99 SIP 16,8 ms,
+RSS 1.112 MB).
 - Comparado ao Ryzen (c500 Bridge: RTPengine 129,7% de núcleo, RSS 223 MB,
   jitter 5,1 ms, p99 SIP 13,6 ms), a Hostinger mostra: menor custo por chamada no
   RTPengine (66,7%), maior p99 SIP (60,7 ms), maior jitter (10,5 ms), maior RSS
