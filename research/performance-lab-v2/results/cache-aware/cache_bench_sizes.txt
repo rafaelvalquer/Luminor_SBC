@@ -1,0 +1,1 @@
+sizeof aos=64 hot=24 cold=32
