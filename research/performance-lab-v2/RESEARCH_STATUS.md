@@ -19,6 +19,8 @@ resultados pendentes são explicitamente registrados como pendentes.
 - Criação da estrutura do laboratório em `research/performance-lab-v2/`.
 - Inventário parcial do Ryzen (Ryzen 9 5950X, 16 núcleos / 32 threads, Zen 3, AVX2) e da
   Hostinger (4 vCPUs, 15 GiB, Debian 13, kernel 6.12.118, AVX2/AVX-512).
+- Modelo matemático de processamento (`mathematical-models/MODEL.md`) e resumo da leitura
+  dos benchmarks (`benchmarks/README.md`).
 - Registro de limites do ambiente (WSL2 sem distro Linux; profiling Linux bloqueado no
   host local).
 

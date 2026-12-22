@@ -10,3 +10,5 @@ Modelos previstos:
 - `CPU_codec ≈ frames_por_segundo × ciclos_por_frame`
 - Lei de Amdahl para estimar o benefício máximo de cada otimização.
 - Modelos de fila para latência próxima da saturação.
+
+Documento consolidado dos modelos: `MODEL.md`.
