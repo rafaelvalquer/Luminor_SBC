@@ -13,7 +13,7 @@
 <line x1="95.0" y1="207.9" x2="965.0" y2="207.9" class="grid"/>
 <text x="83.0" y="211.9" class="tick" text-anchor="end">2,000</text>
 <text x="24" y="285.0" class="axis" text-anchor="middle" transform="rotate(-90 24 285.0)">Chamadas simultaneas (chamadas)</text>
-<rect x="136.2" y="207.9" width="207.6" height="257.1" fill="#1f77b4" opacity="0.9"/>
+<rect x="136.2" y="143.6" width="207.6" height="321.4" fill="#1f77b4" opacity="0.9"/>
 <text x="240.0" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 240.0 481.0)">Hostinger 4 vCPU</text>
 <rect x="426.2" y="384.6" width="207.6" height="80.4" fill="#1f77b4" opacity="0.9"/>
 <text x="530.0" y="481.0" class="tick" text-anchor="end" transform="rotate(-35 530.0 481.0)">Lightsail 2 vCPU</text>

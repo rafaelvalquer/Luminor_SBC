@@ -16,8 +16,8 @@
 <text x="95.0" y="481.0" class="tick" text-anchor="middle">0.000</text>
 <text x="417.2" y="481.0" class="tick" text-anchor="middle">2.00</text>
 <text x="739.4" y="481.0" class="tick" text-anchor="middle">4.00</text>
-<circle cx="417.2" cy="214.6" r="5" fill="#1f77b4"/>
-<text x="425.2" y="206.6" class="tick">Hostinger 4 vCPU: 2,000</text>
+<circle cx="417.2" cy="152.0" r="5" fill="#1f77b4"/>
+<text x="425.2" y="144.0" class="tick">Hostinger 4 vCPU: 2,500</text>
 <circle cx="256.1" cy="386.7" r="5" fill="#1f77b4"/>
 <text x="264.1" y="378.7" class="tick">Lightsail 2 vCPU: 625.0</text>
 <circle cx="739.4" cy="152.0" r="5" fill="#1f77b4"/>
