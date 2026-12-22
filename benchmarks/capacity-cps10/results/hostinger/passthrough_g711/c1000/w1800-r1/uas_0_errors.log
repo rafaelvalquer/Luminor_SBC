@@ -1,0 +1,14 @@
+The following events occurred:
+2026-12-22	16:46:01.502822	1797957961.502822: Dead call B2B.473.312984.1797957860.669336727 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bK0ac7.620dd813.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-8814
+From: <sip:6000@192.168.56.10>;tag=8d16afe12dd2bbe77e97e8fabace7240
+CSeq: 3 BYE
+Call-ID: B2B.473.312984.1797957860.669336727
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 8814-368834@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
