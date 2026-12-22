@@ -37,6 +37,27 @@ Próxima ação: implementar o orçamento máximo de latência (reduzir lote qua
 entre lotes exceder o alvo) e medir latência p99 em carga baixa/média; comparar com lote
 fixo 16 no benchmark integrado.
 
+## v2 (2026-12-22) — orçamento de latência
+
+O algoritmo agora reduz o lote quando a espera do recvmmsg excede `--lat-target-us`
+(padrão 200 us) e aumenta quando há backlog sem espera.
+
+- Carga saturada (8 senders) e 1 sender (≈300k pps, quase saturação do forwarder):
+  lote médio convergiu a 32; throughput equivalente ao lote fixo 16 (mediana 1.365.048
+  vs 1.444.499 pps, dentro da variância). O orçamento não chegou a atuar.
+- Carga baixa real (1 sender limitado a 50k pps): lote médio ≈ 16,05 (vs 32 sob
+  saturação), evidenciando adaptação à carga; throughput iguais ao fixo 16
+  (50k pps oferecidos).
+- Limitação: o atraso de batching por pacote (tempo chegada→envio) não é medido
+  diretamente; p99 exige timestamp por pacote no harness.
+- Classificação v2: PROMISING (mecanismo responde à carga); ganho de throughput não
+  comprovado.
+- Próxima ação: instrumentar timestamp por pacote para medir p99 do atraso de batching e
+  repetir em ordem ABBA.
+
+Dados: `results/syscall-batching/udp_syscall_bench_adaptive_v2_raw.csv` e
+`udp_syscall_bench_adaptive_v2b_raw.csv`.
+
 ## Local do experimento
 
 - Diretório: `rtp-fastpath/queues`
