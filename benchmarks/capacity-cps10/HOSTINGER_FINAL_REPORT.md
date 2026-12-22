@@ -16,7 +16,7 @@
 | --- | ---: | ---: | ---: |
 | Bridge | 2500 (60 s, 99,1% das 4 vCPUs) | 2500 em 5 min (FAIL, 99,7%) | **2000 PASS (3/3)** |
 | G.711 | 1400 (60 s, 73,4%) | 1450 (DEGRADED, 80,0%) | 1000 PASS (3/3) |
-| G.729 | 1500 (60 s, 85,4%) | 1750 (DEGRADED, 93,0%) | 500 (2 PASS, 1 FAIL, 1 DEGRADED) |
+| G.729 | 1500 (60 s, 85,4%) | 1750 (DEGRADED, 93,0%) | 1000 PASS (3/3: r3–r5; r1 DEGRADED, r2 FAIL) |
 | Standard | 500 (1 PASS + 1 DEGRADED) | 525 (DEGRADED, RSS 1,27 GB) | 100 PASS (3/3) |
 | Luminor | 500 PASS | 525 (FAIL, RSS 1,52 GB) | 100 PASS (3/3) |
 

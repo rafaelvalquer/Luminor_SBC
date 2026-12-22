@@ -8,7 +8,7 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Bridge | 2 | 2500 PASS (60 s) | 2000 PASS (3 × 30 min) | **2000** | **1000** | 10 (não medido acima) |
 | G.711 | 2 | 1400 PASS | 1000 PASS (3 × 30 min) | **1000** | **500** | 10 (não medido acima) |
-| G.729 | 2 | 1500 PASS | 500 (2 PASS, 1 FAIL, 1 DEGRADED) | NÃO HOMOLOGADO | NÃO HOMOLOGADO | 10 |
+| G.729 | 2 | 1500 PASS | 1000 PASS (3 × 30 min; r1 DEGRADED e r2 FAIL documentados) | **1000** | **500** | 10 (não medido acima) |
 | Standard | 2 | 500 (1 PASS + 1 DEGRADED) | 100 PASS (3 × 30 min) | **100** | **50** | 10 (não medido acima) |
 | Luminor | 2 | 500 PASS | 100 PASS (3 × 30 min) | **100** | **50** | 10 (não medido acima) || Bridge | 4 | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO |
 | G.711 | 4 | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO | NÃO HOMOLOGADO |
@@ -22,7 +22,7 @@
 | --- | ---: | ---: | --- |
 | Bridge | 1600 | 2000 (3 × 30 min) | hipótese superada |
 | G.711 | 1000 | 1000 (3 × 30 min) | hipótese confirmada |
-| G.729 | 1000 | NÃO HOMOLOGADO | 1000 ainda NÃO HOMOLOGADO em 30 min |
+| G.729 | 1000 | 1000 (3 × 30 min) | hipótese confirmada |
 | Standard | 350 | 100 (3 × 30 min) | 350 ainda NÃO HOMOLOGADO em 30 min |
 | Luminor | 350 | 100 (3 × 30 min) | 350 ainda NÃO HOMOLOGADO em 30 min |
 
