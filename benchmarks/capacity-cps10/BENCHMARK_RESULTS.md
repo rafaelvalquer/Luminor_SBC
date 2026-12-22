@@ -212,6 +212,11 @@ Agregado das 3 repetições: SIP p99 média 68,576 / mediana 38,217 / mín 30,47
 | `lightsail/standard/c100/w1800-r1` | Lightsail | Standard | 1800 | 18132 | 1 | 10,0 | 100,616 | 160,666 | 56,282 | 1,496 | 57,778 | 0/0 | DEGRADED |
 | `lightsail/passthrough_g711/c500/w1800-r1` | Lightsail | G.711 | 1800 | 641 | 1 | 0,0617 | 400,352 | 36,639 | 22,705 | 76,92 | 99,625 | 0/0 | FAIL |
 | `lightsail/passthrough_g711/c500/w1800-r2` | Lightsail | G.711 | 1800 | 1510 | 0 | 0,5444 | 405,179 | 41,321 | 46,514 | 40,08 | 86,594 | 0/0 | FAIL |
+| `hostinger/passthrough_g711/c500/w1800-r1` | Hostinger | G.711 | 1800 | 18532 | 0 | 10,0 | 500,0 | 9,266 | 57,792 | 1,869 | 29,83 | 0/0 | PASS |
+| `hostinger/passthrough_g711/c500/w1800-r2` | Hostinger | G.711 | 1800 | 18532 | 0 | 10,0 | 500,0 | 30,682 | 62,594 | 2,248 | 32,421 | 0/0 | PASS |
+| `hostinger/passthrough_g729/c500/w1800-r1` | Hostinger | G.729 | 1800 | 18532 | 0 | 10,0 | 500,001 | 26,796 | 64,56 | 2,429 | 33,494 | 0/0 | PASS |
+| `hostinger/passthrough_g729/c500/w1800-r2` | Hostinger | G.729 | 1800 | 18532 | 0 | 10,0 | 500,0 | 7,831 | 55,614 | 1,987 | 28,8 | 1/0 | FAIL (1 pacote RTP) |
+| `lightsail/passthrough_g729/c500/w1800-r1` | Lightsail | G.729 | 1800 | 18532 | 3 | 10,0 | 499,924 | 309,661 | 70,375 | 1,962 | 72,337 | 0/0 | DEGRADED |
 
 A rodada da Lightsail com Luminor expôs um stall do plano SIP: OpenSIPS consumiu 97,758% de um núcleo enquanto o RTPengine ficou em 1,455%, com tarefas de timer atrasadas em ~34 min (`tm-utimer`, `b2bl-clean`, `rtpengine-timer`) e 10951 chamadas falhas; o steal foi de apenas 0,599%. É uma anomalia do SBC sob transcoding nas 2 vCPUs, registrada com evidências e não corrigida (fora do escopo do benchmark); posteriormente, o esgotamento de portas RTP do gerador foi identificado como confundidor em rodadas longas. A repetição `lightsail/luminor/c100/w1800-r2` NÃO reproduziu o stall: OpenSIPS 1,502%, 100 chamadas ativas, CAPS 10, RTP sem perda, DEGRADED apenas pelo `rc=1` do SIPp no teardown. A anomalia fica registrada como intermitente. A rodada Standard c100 da Hostinger sustentou os 30 min com CAPS 10 e RTP sem perda (3/3 repetições).
 
@@ -295,13 +300,13 @@ Gerados por `python scripts/generate_graphs.py` somente a partir de `results/sum
 | Máquina | Modo | CAPS | Máximo exploratório | Máximo 5 min | Máximo homologado 30 min | Saturação | CPU | RAM |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Hostinger | Bridge | 10 | 2500 PASS | 2000 PASS | 2000 PASS (3/3) | 2500 FAIL em 5 min (SBC 99,7%, SIP 7/5532); 3000 FAIL em 60 s | 99,1% das 4 vCPUs (2500 em 60 s); 91,5% (2000 em 5 min); 86,1% médio (2000 em 30 min); 99,7% (2500 em 5 min) | 336 MB; 300 MB (2000 em 5 min); 308 MB médio (2000 em 30 min) |
-| Hostinger | Pass-through G.711 | 10 | 100 PASS | não executado | não executado | não testada | 9,1% das 4 vCPUs | 163 MB |
-| Hostinger | Pass-through G.729 | 10 | 100 PASS | não executado | não executado | não testada | 8,6% das 4 vCPUs | 150 MB |
+| Hostinger | Pass-through G.711 | 10 | 100 PASS | não executado | 500: r1/r2 PASS (r3 em execução) | não testada | 9,1% das 4 vCPUs (c100); 31,1% médio (500 em 30 min) | 163 MB; 186 MB (30 min) |
+| Hostinger | Pass-through G.729 | 10 | 100 PASS | não executado | 500: r1 PASS, r2 FAIL (1 pacote RTP) | não testada | 8,6% das 4 vCPUs (c100); 31,1% médio (500 em 30 min) | 150 MB; 192 MB (30 min) |
 | Hostinger | Standard | 10 | 500 (1 PASS + 1 DEGRADED); 750 FAIL | não executado | 100 PASS (3/3) | não testada | 24,6% médio das 4 vCPUs (60 s); 19,2% médio (30 min) | 186–223 MB; 195–212 MB (30 min) |
 | Hostinger | Luminor | 10 | 500 PASS; 750 FAIL | não executado | 100 PASS (3/3) | não testada | 19,4% médio das 4 vCPUs (60 s); 18,3% médio (30 min) | 185–202 MB; 208 MB médio (30 min) |
 | AWS | Bridge | 10 | 625 PASS | 500 PASS (625 DEGRADED em 5 min) | 500 DEGRADED (r1 e r2; SBC válido, SIPp rc=1 no teardown) | 750 (DEGRADED, SBC 98,2%) | 90,6% das 2 vCPUs (em 625); 73,2% (500 em 5 min); 73,2% médio (500 em 30 min) | 179 MB; 178 MB (5 min); 188 MB (30 min) |
 | AWS | Pass-through G.711 | 10 | 625 DEGRADED (60 s; 50 PASS) | não executado | 500: r1/r2 FAIL (portas RTP do gerador), r3 DEGRADED (CAPS 10, 500 ativas) | não testada | 89,3% das 2 vCPUs (em 625); 72,9% (30 min r3) | 125 MB (c50); 191 MB (30 min r3) |
-| AWS | Pass-through G.729 | 10 | 500 PASS | não executado | não executado | não testada | 72,9% das 2 vCPUs (em 500) | 132 MB (c50) |
+| AWS | Pass-through G.729 | 10 | 500 PASS | não executado | 500 DEGRADED (r1) | não testada | 72,9% das 2 vCPUs (em 500); 72,3% (30 min) | 132 MB (c50); 189 MB (30 min) |
 | AWS | Standard | 10 | 150 DEGRADED; 200 FAIL | não executado | 100 DEGRADED (r1–r3; SBC válido, SIPp rc=1) | não testada | 58,3% médio das 2 vCPUs (60 s); 58,5% médio (30 min) | 178–221 MB; 281–295 MB (30 min) |
 | AWS | Luminor | 10 | 150 DEGRADED; 200 FAIL | não executado | 100: r1 FAIL (stall do OpenSIPS), r2 DEGRADED (SBC válido) | não testada | 55,0% médio das 2 vCPUs (60 s); 99,2% (r1) / 54,6% (r2) em 30 min | 195–234 MB; 186/268 MB (30 min) |
 
