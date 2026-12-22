@@ -1,0 +1,98 @@
+# INTEGRITY_AUDIT.md — Auditoria inicial do repositório
+
+Data da auditoria: 2026-12-22
+Escopo: branches, worktrees, alterações locais, baseline e ambiente.
+
+## 1. Branches existentes (antes da criação das branches de pesquisa)
+
+Branches locais e remotas identificadas:
+
+- `main`
+- `feature/luminor-sbc-v0.1`
+- `integration/luminor-sbc-v0.1`
+- `benchmark/capacity-cps10`
+- dezenas de branches `codex/*`, `feature/*`, `lab/*`, entre outras.
+
+Branches protegidas (não devem ser modificadas):
+
+- `main`
+- `feature/luminor-sbc-v0.1`
+- `integration/luminor-sbc-v0.1`
+- `benchmark/capacity-cps10`
+
+## 2. Commits atuais das branches protegidas
+
+| Branch | Commit |
+| --- | --- |
+| `main` | `2f6d866d96b34f7828786eb12a12d7c026e0e57b` |
+| `feature/luminor-sbc-v0.1` | `1f9e42ff8bce572ff9709c2a98b2c0983d3226dd` |
+| `integration/luminor-sbc-v0.1` | `615a2f00243ab98ab8f88b25e2d86498b906a692` |
+| `benchmark/capacity-cps10` | `f1199856783d83824b46d8afa18bb8b3c331aa1c` |
+
+## 3. Worktrees existentes antes da pesquisa
+
+Muitos worktrees já estavam registrados em `.git/worktrees`, incluindo:
+
+- `D:/Users/Asus/.codex/worktrees/*` (várias)
+- `D:/Projetos/Luminor_SBC/.worktrees/*` (várias)
+- `C:/Users/Asus/AppData/Local/Temp/opencode/perf-ref` (detached)
+
+Nenhum deles foi alterado por esta pesquisa.
+
+## 4. Alterações locais
+
+Antes da criação das branches de pesquisa, o diretório principal
+(`D:\Projetos\Luminor_SBC`) estava em branch `benchmark/capacity-cps10` com working tree
+limpo (`nothing to commit, working tree clean`). Nenhuma alteração local foi feita.
+
+## 5. Baseline efetiva dos benchmarks
+
+O status da campanha `benchmark/capacity-cps10` registra: `base origin/main 55daf2c`.
+Logo, a baseline congelada é `55daf2c190dffe94be1d90b7129c36ad043c922e`
+(ver `BASELINE.md`). O commit de referência informado na missão
+(`55daf2c190dffe94be1d90b7129c36ad043c922e`) é idêntico a esse commit.
+
+## 6. Criação das branches e worktrees de pesquisa
+
+Branches criadas:
+
+- `research/performance-lab-v2` (central) — worktree `D:\Projetos\Luminor_SBC_Performance_Lab`
+- `research/perf-rtp-fastpath` (experimental) — worktree `D:\Projetos\Luminor_SBC_RTP_Lab`
+
+Base de criação: baseline `55daf2c190dffe94be1d90b7129c36ad043c922e`.
+
+Branches protegidas permanecem intactas.
+
+## 7. Ambiente — Ryzen (host local Windows com WSL2)
+
+Inventário parcial (via Win32_Processor):
+
+- Modelo: AMD Ryzen 9 5950X
+- Núcleos físicos: 16
+- Threads lógicas: 32
+- Arquitetura: Zen 3
+- AVX2 disponível (suportado pela arquitetura)
+- AVX-512: não suportado
+
+WSL2: apenas `docker-desktop` registrado; nenhuma distro Linux utilizável. Consequência:
+profiling Linux (perf, bpftrace, valgrind, sysctl de afinidade) e microbenchmarks em VM Linux
+estão bloqueados neste ambiente; devem ser registrados como limitação e executados em
+ambiente Linux autorizado quando disponível.
+
+## 8. Ambiente — Hostinger (via SSH)
+
+- Hostname: `srv2250218` (resolução do nome de host `luminor-hostinger-vps`)
+- Kernel: `6.12.118+deb13-amd64` (Debian 13)
+- vCPUs: 4
+- RAM: 15 GiB
+- Flags de CPU incluem AVX2 e AVX-512 (EPYC 9355P)
+- Memória swap: 0 B
+
+Acesso SSH validado com `BatchMode=yes` (sem credenciais armazenadas).
+
+## 9. Conclusão da auditoria
+
+- Nenhuma alteração foi feita nas branches protegidas.
+- Nenhum reset, checkout destrutivo, clean ou alteração no diretório do desenvolvimento atual.
+- Baseline congelada registrada em `BASELINE.md` e `BASELINE_MANIFEST.json`.
+- Worktrees de pesquisa criados em diretórios independentes.
