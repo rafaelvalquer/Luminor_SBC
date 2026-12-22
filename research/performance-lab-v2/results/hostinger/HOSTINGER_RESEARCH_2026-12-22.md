@@ -61,6 +61,21 @@ núcleo, steal 6,1%, p99 SIP 23,5 ms, jitter ~10,5 ms, RSS 1.141 MB).
 Conclusão: a r1 (FAIL por 1 pacote) está na fronteira de ruído de amostragem; o patamar
 c1000 é sustentável na Hostinger com 2 vCPUs para o SBC, sem saturação de CPU
 (~1,1 núcleo de 4 vCPUs).
+
+## Pass-through G.711 c500
+
+`hostinger-passthrough_g711-c500-w60-r1-0b524d72`: **PASS** (0 perda RTP, RTPengine
+62,7% de 1 núcleo, SBC 32,5% das 4 vCPUs, steal 4,35%, jitter 10,9 ms, atraso fwd p99
+0,852 ms, p99 SIP 15,4 ms, RSS 1.099 MB).
+
+Tabela consolidada da Hostinger nesta linha:
+
+| Rodada | Modo | Chamadas | Classe | RTPengine (% de 1 núcleo) | Steal | Perda RTP |
+| --- | --- | ---: | --- | ---: | ---: | --- |
+| r1 | Bridge | 500 | PASS | 66,7% | 6,77% | 0 |
+| r1 | Bridge | 1000 | FAIL estrito | 103,2% | 5,95% | 1 pkt |
+| r2 | Bridge | 1000 | PASS | 115,4% | 6,07% | 0 |
+| r1 | G.711 | 500 | PASS | 62,7% | 4,35% | 0 |
 - Comparado ao Ryzen (c500 Bridge: RTPengine 129,7% de núcleo, RSS 223 MB,
   jitter 5,1 ms, p99 SIP 13,6 ms), a Hostinger mostra: menor custo por chamada no
   RTPengine (66,7%), maior p99 SIP (60,7 ms), maior jitter (10,5 ms), maior RSS
