@@ -1,0 +1,208 @@
+Dec 22 06:30:27 [720121] WARNING:core:warn: warning in config file /var/tmp/luminor-cps10/runs/lightsail/standard/c100/w1800-r1/opensips.cfg, line 7, column 2-5: 'log_stderror' is deprecated, use 'stderror_enabled' and/or'syslog_enabled' instead
+Dec 22 06:30:27 [720121] WARNING:core:solve_module_dependencies: module b2b_entities depends on module uac_auth, but it was not loaded!
+Listening on 
+             udp: 192.168.56.20 [192.168.56.20]:5060
+             udp: 127.0.0.1 [127.0.0.1]:15060
+Aliases: 
+
+Dec 22 06:30:27 [720121] NOTICE:core:main: version: opensips 3.6.10 (x86_64/linux)
+Dec 22 06:30:27 [720121] NOTICE:core:main: using 128 MB of shared memory, allocator: F_MALLOC
+Dec 22 06:30:27 [720121] NOTICE:core:main: using 16 MB of private process memory, allocator: F_MALLOC
+Dec 22 06:30:27 [720121] WARNING:core:init_reactor_size: shrinking reactor size from 65535 (autodetected via rlimit) to 41943 (limited by memory of 10% from 16Mb)
+Dec 22 06:30:27 [720121] WARNING:core:init_reactor_size: use 'open_files_limit' to enforce other limit or increase pkg memory
+Dec 22 06:30:27 [720121] NOTICE:signaling:mod_init: initializing module ...
+Dec 22 06:30:27 [720121] WARNING:rtpengine:mod_init: there is no rtpengine engine in the default set 0!if you are not specifying sets in your rtpproxy_*()commands, rtpproxy will not be used!
+Dec 22 06:30:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:30:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:30:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:30:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:30:27 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:30:27 [720125] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:30:27 [720125] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:30:27 [720125] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:30:27 [720125] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:30:27 [720125] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:30:27 [720126] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:30:27 [720126] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:30:27 [720126] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:30:27 [720126] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:30:27 [720126] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:30:27 [720127] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:30:27 [720127] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:30:27 [720127] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:30:27 [720127] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:30:27 [720127] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:30:27 [720128] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:30:27 [720128] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:30:27 [720128] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:30:27 [720128] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:30:27 [720128] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:31:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:31:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:31:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:31:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:31:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:31:27 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:32:27 [720126] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:32:27 [720126] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:32:27 [720126] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:32:27 [720126] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:32:27 [720126] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:32:27 [720126] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:33:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:33:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:33:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:33:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:33:27 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:34:27 [720126] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:34:27 [720126] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:34:27 [720126] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:34:27 [720126] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:34:27 [720126] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:35:27 [720125] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:35:27 [720125] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:35:27 [720125] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:35:27 [720125] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:35:27 [720125] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:35:27 [720125] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:36:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:36:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:36:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:36:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:36:27 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:36:27 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:37:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:37:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:37:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:37:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:37:28 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:38:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:38:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:38:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:38:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:38:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:38:28 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:39:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:39:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:39:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:39:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:39:28 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:40:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:40:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:40:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:40:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:40:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:40:28 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:41:28 [720127] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:41:28 [720127] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:41:28 [720127] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:41:28 [720127] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:41:28 [720127] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:41:28 [720127] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:42:03 [720125] ERROR:b2b_logic:create_top_hiding_entities: failed to create new b2b server instance
+Dec 22 06:42:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:42:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:42:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:42:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:42:28 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:43:28 [720128] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:43:28 [720128] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:43:28 [720128] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:43:28 [720128] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:43:28 [720128] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:43:28 [720128] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:44:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:44:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:44:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:44:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:44:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:44:28 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:45:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:45:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:45:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:45:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:45:28 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:46:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:46:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:46:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:46:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:46:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:46:29 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:47:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:47:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:47:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:47:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:47:29 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:48:29 [720126] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:48:29 [720126] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:48:29 [720126] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:48:29 [720126] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:48:29 [720126] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:48:29 [720126] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:49:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:49:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:49:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:49:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:49:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:49:29 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:50:29 [720126] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:50:29 [720126] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:50:29 [720126] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:50:29 [720126] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:50:29 [720126] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:51:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:51:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:51:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:51:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:51:29 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:52:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:52:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:52:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:52:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:52:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:52:29 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:53:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:53:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:53:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:53:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:53:29 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:54:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:54:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:54:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:54:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:54:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:54:29 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:55:28 [720127] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:55:28 [720127] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:55:28 [720127] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:55:28 [720127] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:55:28 [720127] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:56:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:56:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:56:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:56:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:56:29 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:57:28 [720126] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:57:28 [720126] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:57:28 [720126] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:57:28 [720126] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:57:28 [720126] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:57:28 [720126] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:58:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:58:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:58:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:58:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:58:28 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:58:28 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 06:59:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:59:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 06:59:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 06:59:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 06:59:29 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 07:00:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 07:00:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 07:00:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 07:00:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 07:00:29 [720124] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22231> does not respond, disable it
+Dec 22 07:00:29 [720124] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Thank you for running opensips
