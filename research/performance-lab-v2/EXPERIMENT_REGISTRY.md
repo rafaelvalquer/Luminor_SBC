@@ -10,7 +10,7 @@ latência, Impacto na qualidade, Regressões, Classificação e Próxima ação.
 | ID | Título | Hipótese resumida | Classificação |
 | --- | --- | --- | --- |
 | EXP-RTP-001 | Kernel forwarding existente | O encaminhamento RTP via kernel (rtpengine) reduz custos de syscall/cópia em relação ao userspace puro. | PENDING |
-| EXP-RTP-002 | Redução de chamadas de sistema | Batch de syscalls (recvmmsg/sendmmsg/batching adaptativo) reduz syscalls por pacote e por sessão. | PENDING |
+| EXP-RTP-002 | Redução de chamadas de sistema | Batch de syscalls (recvmmsg/sendmmsg/batching adaptativo) reduz syscalls por pacote e por sessão. | PROMISING (microbenchmark: +154,5% pps no lote 16; integrado pendente) |
 | EXP-RTP-003 | Redução de cópias de memória | Eliminação de cópias kernel/userspace e cópias intermediárias aumenta IPC e reduz cache misses. | PENDING |
 | EXP-RTP-004 | Memory pools especializados | Pools por worker reduzem custo de malloc/free no caminho crítico. | PENDING |
 | EXP-RTP-005 | Cache-aware RTP processing | Hot/cold separation, SoA/AoS e alinhamento de cache lines reduzem misses por pacote. | PENDING |

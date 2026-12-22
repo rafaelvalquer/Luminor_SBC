@@ -1,0 +1,21 @@
+== ambiente ==
+Linux 0181cadd8969 6.6.87.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun  5 18:30:46 UTC 2025 x86_64 GNU/Linux
+gcc (Debian 12.2.0-14+deb12u1) 12.2.0
+CPU(s):                               32
+On-line CPU(s) list:                  0-31
+Model name:                           AMD Ryzen 9 5950X 16-Core Processor
+Thread(s) per core:                   2
+Core(s) per socket:                   16
+Socket(s):                            1
+L1d cache:                            512 KiB (16 instances)
+L2 cache:                             8 MiB (16 instances)
+L3 cache:                             32 MiB (1 instance)
+NUMA node(s):                         1
+NUMA node0 CPU(s):                    0-31
+== irmaos SMT (0..5) ==
+cpu0: 0-1
+cpu1: 0-1
+cpu2: 2-3
+cpu3: 2-3
+cpu4: 4-5
+cpu5: 4-5
