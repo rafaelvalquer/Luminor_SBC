@@ -53,6 +53,11 @@ typedef struct {
     int batch;
     int seconds;
     int senders;
+    int adaptive;
+    int batch_min;
+    int batch_max;
+    double batch_mean;
+    int batch_final;
     int fwd_cpu;
     int snd_cpu;
     int sink_cpu;
@@ -175,6 +180,8 @@ static void *forwarder_main(void *arg)
     long forwarded = 0;
     uint64_t t0 = 0, t1 = 0, s0 = 0, s1 = 0;
     int batch = c->batch;
+    long iters = 0;
+    double bsum = 0.0;
 
     while (!c->stop) {
         int n;
@@ -199,11 +206,27 @@ static void *forwarder_main(void *arg)
         forwarded += n;
         t1 = now_ns();
         s1 = now_tsc();
+
+        if (c->adaptive) {
+            /* backlog indica que a fila estava cheia: sobe; ociosidade: desce */
+            if (n == batch && batch < c->batch_max)
+                batch += 2;
+            else if (n < batch / 2 && batch > c->batch_min)
+                batch -= 2;
+            if (batch > c->batch_max)
+                batch = c->batch_max;
+            if (batch < c->batch_min)
+                batch = c->batch_min;
+            bsum += batch;
+            iters++;
+        }
     }
 
     c->forwarded = forwarded;
     c->duration_ns = t1 > t0 ? t1 - t0 : 0;
     c->tsc_delta = s1 > s0 ? s1 - s0 : 0;
+    c->batch_mean = iters > 0 ? bsum / (double)iters : (double)batch;
+    c->batch_final = batch;
     return NULL;
 }
 
@@ -232,6 +255,8 @@ int main(int argc, char **argv)
     c.batch = 16;
     c.seconds = 3;
     c.senders = 1;
+    c.batch_min = 1;
+    c.batch_max = 32;
     int reps = 5;
     c.fwd_cpu = 0;
     c.snd_cpu = 2;
@@ -246,6 +271,12 @@ int main(int argc, char **argv)
             reps = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--senders") && i + 1 < argc)
             c.senders = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--adaptive") && i + 1 < argc)
+            c.adaptive = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--batch-min") && i + 1 < argc)
+            c.batch_min = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--batch-max") && i + 1 < argc)
+            c.batch_max = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--fwd-cpu") && i + 1 < argc)
             c.fwd_cpu = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--snd-cpu") && i + 1 < argc)
@@ -293,6 +324,13 @@ int main(int argc, char **argv)
 
     double ghz = tsc_ghz();
 
+    if (c.adaptive) {
+        if (c.batch < c.batch_min)
+            c.batch = c.batch_min;
+        if (c.batch > c.batch_max)
+            c.batch = c.batch_max;
+    }
+
     for (int rep = 0; rep < reps; rep++) {
         c.stop = 0;
         c.forwarded = 0;
@@ -320,9 +358,10 @@ int main(int argc, char **argv)
         double ns_per_pkt = c.forwarded > 0 ? (double)c.duration_ns / (double)c.forwarded : 0.0;
         double tsc_per_pkt = c.forwarded > 0 ? (double)c.tsc_delta / (double)c.forwarded : 0.0;
 
-        printf("%d,%d,%d,%ld,%ld,%llu,%.2f,%.0f,%.2f,%.3f\n", c.senders, c.batch, rep,
+        printf("%d,%d,%d,%ld,%ld,%llu,%.2f,%.0f,%.2f,%.3f,%s,%.2f,%d\n", c.senders, c.batch, rep,
                c.forwarded, c.sent, (unsigned long long)c.duration_ns,
-               ns_per_pkt, pps, tsc_per_pkt, ghz);
+               ns_per_pkt, pps, tsc_per_pkt, ghz,
+               c.adaptive ? "adaptive" : "fixed", c.batch_mean, c.batch_final);
         fflush(stdout);
         usleep(200 * 1000);
     }

@@ -22,7 +22,7 @@ latência, Impacto na qualidade, Regressões, Classificação e Próxima ação.
 | EXP-RTP-011 | AF_XDP | UMEM, rings e zero-copy melhoram throughput só se a rede for gargalo; caso contrário REJECTED. | PENDING |
 | EXP-RTP-012 | DPDK | Comparar custo de reserva de núcleos e ganho por vCPU; tratar como alto risco/custo. | PENDING |
 | EXP-RTP-013 | Especialização por arquitetura de CPU | PGO/LTO/inlining/SIMD específicos para Zen 3 e EPYC; fallback genérico obrigatório. | PENDING |
-| EXP-RTP-014 | Batching adaptativo inteligente | Algoritmo próprio de tamanho de lote baseado em PPS, ocupação, latência e jitter. | PENDING |
+| EXP-RTP-014 | Batching adaptativo inteligente | Algoritmo próprio de tamanho de lote baseado em PPS, ocupação, latência e jitter. | PROMISING (AIMD converge ao máximo sob saturação; +18% vs fixo 8; orçamento de latência pendente) |
 | EXP-RTP-015 | Luminor Hybrid Media Dataplane | Seleção de caminho (kernel/userspace/convenção) por sessão conforme exigências da sessão. | PENDING |
 
 ## Decisões
