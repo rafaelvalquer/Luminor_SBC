@@ -42,6 +42,16 @@
 #define BUF_SIZE 2048
 #define SND_BATCH 32
 #define SOCK_BUF (4 * 1024 * 1024)
+#define TS_BUCKET_US 1
+#define TS_BUCKETS 1024
+
+static uint64_t ts_hist[TS_BUCKETS];
+static uint64_t ts_overflow;
+
+typedef union {
+    char buf[CMSG_SPACE(sizeof(struct timespec))];
+    struct cmsghdr align;
+} cmsg_t;
 
 typedef struct {
     int ingest_fd; /* forwarder le daqui */
@@ -60,6 +70,7 @@ typedef struct {
     int rate_pps;
     double batch_mean;
     int batch_final;
+    double p50_us, p99_us;
     int fwd_cpu;
     int snd_cpu;
     int sink_cpu;
@@ -183,6 +194,7 @@ static void *forwarder_main(void *arg)
     struct mmsghdr msgs[MAX_BATCH];
     struct iovec iov[MAX_BATCH];
     char bufs[MAX_BATCH][BUF_SIZE];
+    static cmsg_t cmsgbuf[MAX_BATCH];
     memset(msgs, 0, sizeof(msgs));
 
     for (int i = 0; i < MAX_BATCH; i++) {
@@ -200,6 +212,10 @@ static void *forwarder_main(void *arg)
 
     while (!c->stop) {
         int n;
+        for (int i = 0; i < batch && i < MAX_BATCH; i++) {
+            msgs[i].msg_hdr.msg_control = &cmsgbuf[i];
+            msgs[i].msg_hdr.msg_controllen = sizeof(cmsg_t);
+        }
         uint64_t w0 = now_ns();
         if (batch == 1) {
             int r = recvmsg(c->ingest_fd, &msgs[0].msg_hdr, 0);
@@ -219,6 +235,23 @@ static void *forwarder_main(void *arg)
             sendmsg(c->egress_fd, &msgs[0].msg_hdr, 0);
         else
             sendmmsg(c->egress_fd, msgs, n, 0);
+
+        /* atraso por pacote: chegada (kernel) -> envio concluido */
+        uint64_t tnow = now_ns();
+        for (int j = 0; j < n; j++) {
+            struct cmsghdr *cm = CMSG_FIRSTHDR(&msgs[j].msg_hdr);
+            if (cm && cm->cmsg_level == SOL_SOCKET && cm->cmsg_type == SCM_TIMESTAMPNS) {
+                struct timespec ts;
+                memcpy(&ts, CMSG_DATA(cm), sizeof(ts));
+                uint64_t arr = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+                uint64_t d = tnow > arr ? tnow - arr : 0;
+                uint64_t b = d / (TS_BUCKET_US * 1000ull);
+                if (b < TS_BUCKETS)
+                    ts_hist[b]++;
+                else
+                    ts_overflow++;
+            }
+        }
 
         forwarded += n;
         t1 = now_ns();
@@ -247,6 +280,24 @@ static void *forwarder_main(void *arg)
     c->tsc_delta = s1 > s0 ? s1 - s0 : 0;
     c->batch_mean = iters > 0 ? bsum / (double)iters : (double)batch;
     c->batch_final = batch;
+
+    uint64_t total = ts_overflow;
+    for (int i = 0; i < TS_BUCKETS; i++)
+        total += ts_hist[i];
+    uint64_t acc = 0;
+    int got50 = 0, got99 = 0;
+    for (int i = 0; i < TS_BUCKETS && total > 0; i++) {
+        acc += ts_hist[i];
+        if (!got50 && acc * 100 >= total * 50) {
+            c->p50_us = (double)((i + 1) * TS_BUCKET_US);
+            got50 = 1;
+        }
+        if (!got99 && acc * 100 >= total * 99) {
+            c->p99_us = (double)((i + 1) * TS_BUCKET_US);
+            got99 = 1;
+            break;
+        }
+    }
     return NULL;
 }
 
@@ -333,6 +384,8 @@ int main(int argc, char **argv)
     struct timeval tv = {0, 100 * 1000};
     setsockopt(ingest_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(sink_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    int one_ts = 1;
+    setsockopt(ingest_fd, SOL_SOCKET, SO_TIMESTAMPNS, &one_ts, sizeof(one_ts));
 
     c.ingest_fd = ingest_fd;
     c.egress_fd = egress_fd;
@@ -362,6 +415,10 @@ int main(int argc, char **argv)
         c.sent = 0;
         c.duration_ns = 0;
         c.tsc_delta = 0;
+        c.p50_us = 0;
+        c.p99_us = 0;
+        memset(ts_hist, 0, sizeof(ts_hist));
+        ts_overflow = 0;
 
         pthread_t th_snd[8], th_fwd, th_sink;
         pthread_create(&th_sink, NULL, sink_main, &c);
@@ -383,11 +440,11 @@ int main(int argc, char **argv)
         double ns_per_pkt = c.forwarded > 0 ? (double)c.duration_ns / (double)c.forwarded : 0.0;
         double tsc_per_pkt = c.forwarded > 0 ? (double)c.tsc_delta / (double)c.forwarded : 0.0;
 
-        printf("%d,%d,%d,%ld,%ld,%llu,%.2f,%.0f,%.2f,%.3f,%s,%.2f,%d,%d,%d\n", c.senders, c.batch, rep,
+        printf("%d,%d,%d,%ld,%ld,%llu,%.2f,%.0f,%.2f,%.3f,%s,%.2f,%d,%d,%d,%.0f,%.0f\n", c.senders, c.batch, rep,
                c.forwarded, c.sent, (unsigned long long)c.duration_ns,
                ns_per_pkt, pps, tsc_per_pkt, ghz,
                c.adaptive ? "adaptive" : "fixed", c.batch_mean, c.batch_final,
-               c.lat_target_us, c.rate_pps);
+               c.lat_target_us, c.rate_pps, c.p50_us, c.p99_us);
         fflush(stdout);
         usleep(200 * 1000);
     }
