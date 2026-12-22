@@ -20,6 +20,7 @@
 - Primeiros patamares oficiais Ryzen Bridge (janela 300 s): c500 com 3/3 PASS; c1000 com 2/3 PASS limpas, 1 SIGSEGV do gerador no teardown e 1 stall do OpenSIPS sob carga do host; c2000 com 1/1 PASS; c2500 com 1/1 PASS com o SBC a 97,5% das 4 CPUs (joelho confirmado entre 2500 e 3000).
 - Escada VPS (Bridge, 60 s): Hostinger c100/c250/c500 PASS; Lightsail c50/c75/c100/c150 PASS, CAPS 10 e RTP sem perda.
 - Sustentado de 30 min (Bridge c500): r1 com janela completa mas SIPp com SIGSEGV no encerramento; r2 PASS (0 falhas, CAPS 10,0006, RTP sem perda, 38,5% das 4 CPUs).
+- VPS em janelas de 5 min: Hostinger Bridge c2000 PASS (91,5% das 4 CPUs) e c2500 FAIL (99,7%, SIP 7/5532); Lightsail Bridge c500 PASS (73,2% das 2 CPUs) e c625 DEGRADED (90,9%).
 
 ## 2. Em andamento / próximos passos
 

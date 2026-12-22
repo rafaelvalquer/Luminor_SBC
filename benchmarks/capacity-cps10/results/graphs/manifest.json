@@ -1,7 +1,7 @@
 {
   "source": "results/summary.csv",
-  "source_sha256": "3b6f7914f4dad1c665d65d75d0564cff6455524b21c6191fdd492d5ffb7f2d2c",
-  "runs_total": 82,
+  "source_sha256": "1cdbdd8f66ec9733fde9eb1e05e94c5a3738a32e612e1bc1eaa6180d865bcbb4",
+  "runs_total": 83,
   "graphs": [
     {
       "file": "01_chamadas_maximas_por_maquina.svg",
@@ -19,7 +19,7 @@
     },
     {
       "file": "03_cpu_vs_chamadas.svg",
-      "runs": 67,
+      "runs": 68,
       "series": [
         "RTPengine",
         "OpenSIPS"
@@ -27,21 +27,21 @@
     },
     {
       "file": "04_ram_vs_chamadas.svg",
-      "runs": 67,
+      "runs": 68,
       "series": [
         "RSS do SBC"
       ]
     },
     {
       "file": "05_caps_vs_chamadas.svg",
-      "runs": 67,
+      "runs": 68,
       "series": [
         "CAPS observado"
       ]
     },
     {
       "file": "06_perda_rtp_vs_chamadas.svg",
-      "runs": 67,
+      "runs": 68,
       "series": [
         "UAC->UAS",
         "UAS->UAC"
@@ -49,7 +49,7 @@
     },
     {
       "file": "07_jitter_vs_chamadas.svg",
-      "runs": 67,
+      "runs": 68,
       "series": [
         "UAC->SBC",
         "UAS->SBC"
@@ -64,7 +64,7 @@
     },
     {
       "file": "09_eficiencia_por_nucleo.svg",
-      "runs": 62,
+      "runs": 63,
       "series": [
         "Chamadas por nucleo"
       ]
