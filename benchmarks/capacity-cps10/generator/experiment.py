@@ -260,10 +260,16 @@ def rtpengine_extra_args(port: int, calls: int, timeout_s: int) -> list[str]:
 def cap_appendix(calls: int, shard_count: int = 1) -> tuple[int, int, int, int]:
     per_shard_calls = int(math.ceil(calls / max(1, shard_count)))
     uac_min = 21000
-    uac_max = uac_min + 2 * per_shard_calls + 200
-    uas_min = uac_max + 100
-    uas_max = uas_min + 2 * per_shard_calls + 200
-    if uas_max > 65535:
+    # Margem ampla: as portas RTP ficam ocupadas durante a troca de chamadas e
+    # a faixa 2*C+200 esgotava em janelas longas ("Could not bind port for RTP
+    # streaming after 800 tries"). Cai para a margem antiga se nao couber.
+    for multiplier, margin in ((4, 4000), (2, 200)):
+        uac_max = uac_min + multiplier * per_shard_calls + margin
+        uas_min = uac_max + 100
+        uas_max = uas_min + multiplier * per_shard_calls + margin
+        if uas_max <= 65535:
+            break
+    else:
         raise ValueError(f"faixa de portas RTP excede 65535 para {calls} chamadas em {shard_count} shards")
     return uac_min, uac_max, uas_min, uas_max
 

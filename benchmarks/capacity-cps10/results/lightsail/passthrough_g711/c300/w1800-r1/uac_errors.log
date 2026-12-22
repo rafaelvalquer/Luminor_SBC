@@ -1,0 +1,39 @@
+The following events occurred:
+2026-12-22	10:36:02.597810	1797935762.597810: Dead call 211-721819@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721819-211-6
+To: <sip:7000@192.168.56.20>;tag=B2B.498.280.1797935730.1526269780
+From: <sip:6000@192.168.56.10>;tag=uac-211
+Call-ID: 211-721819@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1477530.1797935730.64136642
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:36:02.972971	1797935762.972971: Dead call 210-721819@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721819-210-6
+To: <sip:7000@192.168.56.20>;tag=B2B.273.245.1797935730.302666299
+From: <sip:6000@192.168.56.10>;tag=uac-210
+Call-ID: 210-721819@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.6097605.1797935730.2143188328
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:36:02.985806	1797935762.985806: Dead call 222-721819@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-721819-222-6
+To: <sip:7000@192.168.56.20>;tag=B2B.69.425.1797935731.1085374354
+From: <sip:6000@192.168.56.10>;tag=uac-222
+Call-ID: 222-721819@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1888508.1797935731.709418787
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	10:37:12.160443	1797935832.160443: Could not bind port for RTP streaming after 800 tries
+2026-12-22	10:37:12.160637	1797935832.160637: cannot assign a free audio port to this call - using 0 for [rtpstream_audio_port]
