@@ -498,6 +498,19 @@ def main() -> int:
                       f'codec-mask-PCMA codec-transcode-G729";')
     compile_sbc_config(args.compile_trunks, profile_path, out / "opensips.raw.cfg", out / "opensips.cfg",
                        modules_dir, rc2, relay_line)
+    if rc2:
+        # O modulo rtpengine faz health-check de todos os sockets declarados.
+        # Remove o socket RC.2 nao utilizado nesta rodada para nao desabilitar
+        # o modulo quando a instancia inativa nao responde.
+        active_port = 22230 if spec["rc2_engine"] == "reference" else 22231
+        idle_port = 22231 if active_port == 22230 else 22230
+        cfg_path = out / "opensips.cfg"
+        original_lines = cfg_path.read_text(encoding="utf-8").splitlines(keepends=True)
+        kept_lines = [line for line in original_lines
+                      if not ("rtpengine_sock" in line and f":{idle_port}" in line)]
+        if len(kept_lines) != len(original_lines):
+            cfg_path.write_text("".join(kept_lines), encoding="utf-8")
+            result["events"].append(f"rc2_unused_socket_removed:{idle_port}")
     result["config_sha256"] = digest(out / "opensips.cfg")
 
     # NG: RC.2 associa o perfil voz ao conjunto 43 (Standard, 22230) ou
