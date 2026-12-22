@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.tmp
+**/capture.pcap
+**/rtp_sample.pcap
+**/sample.pcap
