@@ -102,6 +102,8 @@ ambiente Linux autorizado quando disponível.
 - Memória swap: 0 B
 
 Acesso SSH validado com `BatchMode=yes` (sem credenciais armazenadas).
+- Diretório de módulos do kernel presente (`/lib/modules/6.12.118+deb13-amd64`);
+  disponibilidade de módulos de kernel não verificada.
 
 ## 9. Conclusão da auditoria
 

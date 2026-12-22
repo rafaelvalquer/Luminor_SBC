@@ -28,6 +28,14 @@ Classificação: PENDING
 Próxima ação: medir disponibilidade do módulo de kernel no Hostinger; se indisponível,
 classificar como BLOCKED e manter linha userspace compatível com VPS.
 
+## Observação de ambiente
+
+- Hostinger: binários `rtpengine`/`opensips` não presentes no PATH; diretório de módulos
+  do kernel presente (`/lib/modules/6.12.118+deb13-amd64`); disponibilidade do módulo de
+  kernel RTPengine não verificada (sem `dpkg`/`modinfo` de kernel-headers).
+- Ryzen (WSL2): sem distro Linux; kernel WSL2 `6.6.87.2-microsoft-standard-WSL2`; ambiente
+  para teste de kernel forwarding indisponível neste host.
+
 ## Local do experimento
 
 - Diretório: `rtp-fastpath/kernel-forwarding`
