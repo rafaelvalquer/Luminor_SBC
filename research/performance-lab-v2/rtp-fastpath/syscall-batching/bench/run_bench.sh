@@ -22,7 +22,7 @@ gcc -O2 -pthread -o /tmp/udp_syscall_bench "$SRC"
   done
 } | tee "$(dirname "$OUT")/udp_syscall_bench_env.txt"
 
-echo "senders,batch,rep,forwarded,sent,duration_ns,ns_per_pkt,pps,tsc_per_pkt,tsc_ghz" > "$OUT"
+echo "senders,batch,rep,forwarded,sent,duration_ns,ns_per_pkt,pps,tsc_per_pkt,tsc_ghz,mode,batch_mean,batch_final" > "$OUT"
 for b in 1 2 4 8 16 32 64; do
   /tmp/udp_syscall_bench --batch "$b" --seconds 3 --reps 5 --senders "$SENDERS" \
     --fwd-cpu 0 --snd-cpu 2 --sink-cpu 20 >> "$OUT"

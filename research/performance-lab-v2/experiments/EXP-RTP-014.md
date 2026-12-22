@@ -17,15 +17,25 @@ Versão do kernel: documentar no ambiente de execução
 Versão do SBC: baseline 55daf2c
 Metodologia: comparar tamanhos fixos (1, 2, 4, 8, 16, 32, 64) com o algoritmo adaptativo;
 medir ciclos por pacote, syscalls por pacote, PPS, latência p50/p95/p99, jitter.
-Resultados: PENDENTE
-Ganho de CPU: PENDENTE
-Ganho de capacidade: PENDENTE
-Impacto na latência: PENDENTE
-Impacto na qualidade: PENDENTE
-Regressões: PENDENTE
-Classificação: PENDING
-Próxima ação: medir custo do algoritmo; garantir que ele consuma menos recursos do que
-economiza; validar em baixa e alta carga.
+Resultados: microbenchmark executado em 2026-12-22 (Ryzen 9 5950X, container Linux, 8
+senders, 5 repetições de 3 s, medianas de pps): fixo 8 = 1.216.107; fixo 16 = 1.356.970;
+fixo 32 = 1.354.617; adaptativo AIMD 1..32 = 1.392.053; adaptativo AIMD 8..32 =
+1.434.686. O adaptativo convergiu para o lote máximo (média 32) sob saturação (backlog
+persistente), como previsto pelo algoritmo. As diferenças vs. lotes fixos 16/32 ficam
+dentro da variância entre execuções (±10%); o ganho frente ao fixo 8 é consistente
+(+18% no adaptativo 8..32). Dados brutos em
+`results/syscall-batching/udp_syscall_bench_adaptive_raw.csv`.
+Ganho de CPU: PENDENTE (ns/pacote ~650–750 em todos os casos com lote efetivo ≥ 16).
+Ganho de capacidade: +18% vs lote fixo 8 (microbenchmark); +5,7% vs lote 16 (dentro da
+variância).
+Impacto na latência: PENDENTE — o orçamento de latência ainda não foi imposto no protótipo;
+sob carga baixa o algoritmo reduz o lote (a validar com teste de latência).
+Impacto na qualidade: PENDENTE.
+Regressões: Nenhuma observada no microbenchmark.
+Classificação: PROMISING
+Próxima ação: implementar o orçamento máximo de latência (reduzir lote quando o tempo
+entre lotes exceder o alvo) e medir latência p99 em carga baixa/média; comparar com lote
+fixo 16 no benchmark integrado.
 
 ## Local do experimento
 
