@@ -285,7 +285,7 @@ Gerados por `python scripts/generate_graphs.py` somente a partir de `results/sum
 | AWS | Bridge | 10 | 625 PASS | 500 PASS (625 DEGRADED em 5 min) | 500 DEGRADED (r1 e r2; SBC válido, SIPp rc=1 no teardown) | 750 (DEGRADED, SBC 98,2%) | 90,6% das 2 vCPUs (em 625); 73,2% (500 em 5 min); 73,2% médio (500 em 30 min) | 179 MB; 178 MB (5 min); 188 MB (30 min) |
 | AWS | Pass-through G.711 | 10 | 625 DEGRADED (60 s; 50 PASS) | não executado | não executado | não testada | 89,3% das 2 vCPUs (em 625) | 125 MB (c50) |
 | AWS | Pass-through G.729 | 10 | 500 PASS | não executado | não executado | não testada | 72,9% das 2 vCPUs (em 500) | 132 MB (c50) |
-| AWS | Standard | 10 | 100 (r1 DEGRADED, r2 PASS) | não executado | 100 DEGRADED (r1; SBC válido, SIPp rc=1) | não testada | 58,3% médio das 2 vCPUs (60 s); 57,8% (30 min) | 178–221 MB; 281 MB (30 min) |
+| AWS | Standard | 10 | 100 (r1 DEGRADED, r2 PASS) | não executado | 100 DEGRADED (r1–r3; SBC válido, SIPp rc=1) | não testada | 58,3% médio das 2 vCPUs (60 s); 58,5% médio (30 min) | 178–221 MB; 281–295 MB (30 min) |
 | AWS | Luminor | 10 | 100 (r1 PASS, r2 DEGRADED) | não executado | 100: r1 FAIL (stall do OpenSIPS), r2 DEGRADED (SBC válido) | não testada | 55,0% médio das 2 vCPUs (60 s); 99,2% (r1) / 54,6% (r2) em 30 min | 195–234 MB; 186/268 MB (30 min) |
 
 Motivos dos campos vazios: janelas de 5 e 30 min nas VPS não foram executadas até o fechamento desta atualização; transcoding medido apenas em c100; Hostinger e Lightsail compartilham vCPUs entre SBC e gerador (Hostinger SBC `0,1`/gerador `2,3`; Lightsail SBC `0`/gerador `1`).
