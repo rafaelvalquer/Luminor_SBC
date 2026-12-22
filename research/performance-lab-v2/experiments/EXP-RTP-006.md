@@ -18,15 +18,22 @@ Versão do SBC: baseline 55daf2c
 Metodologia: comparar distribuição atual vs sharding; medir migração de sessões, contenção,
 latência, PPS, ciclos por pacote e validar regressões (re-INVITE, renegociação, NAT,
 encerramento).
-Resultados: PENDENTE
-Ganho de CPU: PENDENTE
-Ganho de capacidade: PENDENTE
-Impacto na latência: PENDENTE
-Impacto na qualidade: PENDENTE
-Regressões: PENDENTE
-Classificação: PENDING
-Próxima ação: validar hash e distribuição; garantir associação correta entre as duas pernas de
-cada chamada; fallback seguro.
+Resultados: teste de correção/balanceamento executado em 2026-12-22 (1 M de chamadas
+sintéticas, duas pernas por chamada): shard por 5-tuple de cada pacote (naive) separa as
+pernas da mesma chamada em 50,0% (W=2), 75,0% (W=4), 87,5% (W=8) e 93,7% (W=16) das
+chamadas (≈ 1 - 1/W, consistente com hashes independentes). Shard por identidade de sessão
+(Call-ID) tem 0% de separação por construção, com max/média ≤ 1,007 e chi² abaixo do valor
+crítico a 95% para W-1 graus de liberdade (splitmix64 e fnv1a64). Dados em
+`results/session-sharding/shard_bench_raw.csv`.
+Ganho de CPU: PENDENTE (benchmark integrado).
+Ganho de capacidade: PENDENTE (benchmark integrado).
+Impacto na latência: PENDENTE.
+Impacto na qualidade: PENDENTE.
+Regressões: Nenhuma observada no teste de correção.
+Classificação: WINNER (decisão de arquitetura: shard sempre por identidade de sessão;
+capacidade integrada pendente)
+Próxima ação: implementar sharding por Call-ID no worker de mídia e validar renegociação,
+NAT e encerramento no benchmark integrado.
 
 ## Local do experimento
 
