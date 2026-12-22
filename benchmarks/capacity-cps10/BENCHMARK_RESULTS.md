@@ -198,7 +198,7 @@ Agregado das 3 repetições: SIP p99 média 68,576 / mediana 38,217 / mín 30,47
 | `lightsail/luminor/c100/w1800-r1` | Lightsail | Luminor | 1800 | 11289 | 10951 | 5,6167 | 1,997 | 20,523 | 1,455 | 97,758 | 99,212 | 0/0 | FAIL |
 | `lightsail/standard/c100/w1800-r1` | Lightsail | Standard | 1800 | 18132 | 1 | 10,0 | 100,616 | 160,666 | 56,282 | 1,496 | 57,778 | 0/0 | DEGRADED |
 
-A rodada da Lightsail com Luminor expôs um stall do plano SIP: OpenSIPS consumiu 97,758% de um núcleo enquanto o RTPengine ficou em 1,455%, com tarefas de timer atrasadas em ~34 min (`tm-utimer`, `b2bl-clean`, `rtpengine-timer`) e 10951 chamadas falhas; o steal foi de apenas 0,599%. É uma anomalia do SBC sob transcoding nas 2 vCPUs, registrada com evidências e não corrigida (fora do escopo do benchmark). A rodada Standard c100 da Hostinger sustentou os 30 min com CAPS 10 e RTP sem perda (3/3 repetições). Na Lightsail, o Standard c100 completou a janela com OpenSIPS normal (1,496%), enquanto o Luminor travou o OpenSIPS em 97,758%; a diferença (uma amostra por engine) motivou a repetição do Luminor.
+A rodada da Lightsail com Luminor expôs um stall do plano SIP: OpenSIPS consumiu 97,758% de um núcleo enquanto o RTPengine ficou em 1,455%, com tarefas de timer atrasadas em ~34 min (`tm-utimer`, `b2bl-clean`, `rtpengine-timer`) e 10951 chamadas falhas; o steal foi de apenas 0,599%. É uma anomalia do SBC sob transcoding nas 2 vCPUs, registrada com evidências e não corrigida (fora do escopo do benchmark). A repetição `lightsail/luminor/c100/w1800-r2` NÃO reproduziu o stall: OpenSIPS 1,502%, 100 chamadas ativas, CAPS 10, RTP sem perda, DEGRADED apenas pelo `rc=1` do SIPp no teardown. A anomalia fica registrada como intermitente. A rodada Standard c100 da Hostinger sustentou os 30 min com CAPS 10 e RTP sem perda (3/3 repetições).
 
 ## 5. Consolidação
 
@@ -281,11 +281,11 @@ Gerados por `python scripts/generate_graphs.py` somente a partir de `results/sum
 | Hostinger | Pass-through G.711 | 10 | 100 PASS | não executado | não executado | não testada | 9,1% das 4 vCPUs | 163 MB |
 | Hostinger | Pass-through G.729 | 10 | 100 PASS | não executado | não executado | não testada | 8,6% das 4 vCPUs | 150 MB |
 | Hostinger | Standard | 10 | 100 (r1 DEGRADED, r2 PASS) | não executado | 100 PASS (3/3) | não testada | 24,6% médio das 4 vCPUs (60 s); 19,2% médio (30 min) | 186–223 MB; 195–212 MB (30 min) |
-| Hostinger | Luminor | 10 | 100 (2/2 PASS) | não executado | não executado | não testada | 19,4% médio das 4 vCPUs | 185–202 MB |
+| Hostinger | Luminor | 10 | 100 (2/2 PASS) | não executado | 100 PASS (r1; faltam r2/r3) | não testada | 19,4% médio das 4 vCPUs (60 s); 18,5% (30 min) | 185–202 MB; 210 MB (30 min) |
 | AWS | Bridge | 10 | 625 PASS | 500 PASS (625 DEGRADED em 5 min) | 500 DEGRADED (r1 e r2; SBC válido, SIPp rc=1 no teardown) | 750 (DEGRADED, SBC 98,2%) | 90,6% das 2 vCPUs (em 625); 73,2% (500 em 5 min); 73,2% médio (500 em 30 min) | 179 MB; 178 MB (5 min); 188 MB (30 min) |
 | AWS | Pass-through G.711 | 10 | 625 DEGRADED (60 s; 50 PASS) | não executado | não executado | não testada | 89,3% das 2 vCPUs (em 625) | 125 MB (c50) |
 | AWS | Pass-through G.729 | 10 | 500 PASS | não executado | não executado | não testada | 72,9% das 2 vCPUs (em 500) | 132 MB (c50) |
 | AWS | Standard | 10 | 100 (r1 DEGRADED, r2 PASS) | não executado | 100 DEGRADED (r1; SBC válido, SIPp rc=1) | não testada | 58,3% médio das 2 vCPUs (60 s); 57,8% (30 min) | 178–221 MB; 281 MB (30 min) |
-| AWS | Luminor | 10 | 100 (r1 PASS, r2 DEGRADED) | não executado | 100 FAIL (r1: stall do OpenSIPS a 97,8% de um núcleo) | não testada | 55,0% médio das 2 vCPUs (60 s); 99,2% (30 min) | 195–234 MB; 186 MB (30 min) |
+| AWS | Luminor | 10 | 100 (r1 PASS, r2 DEGRADED) | não executado | 100: r1 FAIL (stall do OpenSIPS), r2 DEGRADED (SBC válido) | não testada | 55,0% médio das 2 vCPUs (60 s); 99,2% (r1) / 54,6% (r2) em 30 min | 195–234 MB; 186/268 MB (30 min) |
 
 Motivos dos campos vazios: janelas de 5 e 30 min nas VPS não foram executadas até o fechamento desta atualização; transcoding medido apenas em c100; Hostinger e Lightsail compartilham vCPUs entre SBC e gerador (Hostinger SBC `0,1`/gerador `2,3`; Lightsail SBC `0`/gerador `1`).

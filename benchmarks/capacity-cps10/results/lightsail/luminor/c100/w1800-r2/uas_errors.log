@@ -1,0 +1,157 @@
+The following events occurred:
+2026-12-22	07:12:02.235534	1797923522.235534: Dead call B2B.473.36775.1797923510.2032123650 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bK76ec.42f6f733.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-5967
+From: <sip:6000@192.168.56.10>;tag=ed4a0041dd2d7f91eeb223bafda449b5
+CSeq: 3 BYE
+Call-ID: B2B.473.36775.1797923510.2032123650
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 5967-720369@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	07:12:02.440325	1797923522.440325: Dead call B2B.473.316628.1797923510.467115775 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bK5fbb.73049382.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-5968
+From: <sip:6000@192.168.56.10>;tag=535e06ebb82fd35039bcf57a2d28c0bd
+CSeq: 3 BYE
+Call-ID: B2B.473.316628.1797923510.467115775
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 5968-720369@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	07:13:02.382505	1797923582.382505: Dead call B2B.473.5707718.1797923571.659414277 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bKec53.e821c213.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-6576
+From: <sip:6000@192.168.56.10>;tag=285dcf5ffc75e989fc2cd228deb787e5
+CSeq: 3 BYE
+Call-ID: B2B.473.5707718.1797923571.659414277
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 6576-720369@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	07:15:03.297590	1797923703.297590: Dead call B2B.473.7973216.1797923690.1429674250 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bKd78f.b04ca427.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-7767
+From: <sip:6000@192.168.56.10>;tag=129635ff12f79d0e6293a0db7758401f
+CSeq: 3 BYE
+Call-ID: B2B.473.7973216.1797923690.1429674250
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 7767-720369@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	07:15:03.297686	1797923703.297686: Dead call B2B.473.2328068.1797923690.2129230492 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bK50e8.1d23c4c5.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-7768
+From: <sip:6000@192.168.56.10>;tag=f9c33fa372250edbcdff9189f3cea3f1
+CSeq: 3 BYE
+Call-ID: B2B.473.2328068.1797923690.2129230492
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 7768-720369@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	07:15:03.297734	1797923703.297734: Dead call B2B.473.1355715.1797923690.1492410146 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bK59f8.670b3973.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-7769
+From: <sip:6000@192.168.56.10>;tag=1d0dd50d358458a609c614d7a73fd9ca
+CSeq: 3 BYE
+Call-ID: B2B.473.1355715.1797923690.1492410146
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 7769-720369@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	07:15:03.401460	1797923703.401460: Dead call B2B.473.6421197.1797923690.1258021399 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bK2011.eadd7b43.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-7770
+From: <sip:6000@192.168.56.10>;tag=559ef566f8db2a89002eb0f9543a8c66
+CSeq: 3 BYE
+Call-ID: B2B.473.6421197.1797923690.1258021399
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 7770-720369@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	07:20:02.412675	1797924002.412675: Dead call B2B.473.6888486.1797923990.1228289686 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bK2f89.e51b6a3.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-10772
+From: <sip:6000@192.168.56.10>;tag=3227d298886e24aa9ec7ef690ed06c13
+CSeq: 3 BYE
+Call-ID: B2B.473.6888486.1797923990.1228289686
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 10772-720369@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	07:25:02.424844	1797924302.424844: Dead call B2B.473.231747.1797924290.1281615457 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bKed59.9e664e56.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-13769
+From: <sip:6000@192.168.56.10>;tag=6161d123726bc9b60ba05616643b308b
+CSeq: 3 BYE
+Call-ID: B2B.473.231747.1797924290.1281615457
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 13769-720369@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	07:25:02.425015	1797924302.425015: Dead call B2B.473.1695115.1797924290.335527350 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bKc793.b1d62444.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-13770
+From: <sip:6000@192.168.56.10>;tag=60ecb8331368c5033ee1cd9089352948
+CSeq: 3 BYE
+Call-ID: B2B.473.1695115.1797924290.335527350
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 13770-720369@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	07:30:02.635112	1797924602.635112: Dead call B2B.473.1713913.1797924590.373442427 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bK2492.6191d6a3.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-16767
+From: <sip:6000@192.168.56.10>;tag=485e3a5024f02ab314ae9ddfe89f2988
+CSeq: 3 BYE
+Call-ID: B2B.473.1713913.1797924590.373442427
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 16767-720369@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	07:30:03.696576	1797924603.696576: Dead call B2B.473.1713913.1797924590.373442427 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bK2492.6191d6a3.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-16767
+From: <sip:6000@192.168.56.10>;tag=485e3a5024f02ab314ae9ddfe89f2988
+CSeq: 3 BYE
+Call-ID: B2B.473.1713913.1797924590.373442427
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 16767-720369@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
