@@ -18,13 +18,17 @@ Versão do kernel: documentar no ambiente de execução
 Versão do SBC: baseline 55daf2c
 Metodologia: microbenchmark de throughput/latência para cada arquitetura; benchmark
 integrado; validar segurança de memória e ausência de perda de pacotes.
-Resultados: PENDENTE
-Ganho de CPU: PENDENTE
-Ganho de capacidade: PENDENTE
-Impacto na latência: PENDENTE
-Impacto na qualidade: PENDENTE
-Regressões: PENDENTE
-Classificação: PENDING
+Resultados: microbenchmark executado em 2026-12-22 (Ryzen 9 5950X, container Linux;
+medianas de 5 repetições de 2 s): throughput SPSC 1P/1C 150,53 Mops/s; MPMC CAS 1P/1C
+57,86; mutex 1P/1C 29,99; mutex 4P/4C 14,15; MPMC CAS 4P/4C 11,77. Latência ping-pong
+1P/1C: SPSC p50 442 / p99 578 ciclos; mutex p50 1.530 / p99 3.808 ciclos. Análise em
+`rtp-fastpath/queues/RESULTS-EXP-RTP-007.md`.
+Ganho de CPU: SPSC ~5× o mutex em 1P/1C; p99 6,6× menor.
+Ganho de capacidade: PENDENTE (benchmark integrado).
+Impacto na latência: medido no microbenchmark: p50 442 vs 1.530 ciclos (1P/1C).
+Impacto na qualidade: PENDENTE (benchmark integrado).
+Regressões: PENDENTE.
+Classificação: PROMISING
 Próxima ação: comparar custos reais; adotar apenas se houver evidência de ganho e sem
 regressões.
 
