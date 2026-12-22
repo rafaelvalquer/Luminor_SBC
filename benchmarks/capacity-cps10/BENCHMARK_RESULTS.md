@@ -102,6 +102,14 @@ A rodada `c1000/w300-r2` teve 0 falhas SIP, CAPS 10,003 e RTP sem perda, mas o p
 
 Evidências em `results/ryzen/bridge/c500/w300-*/` e `results/ryzen/bridge/c1000/w300-*/`.
 
+### 4.3 Sustentado (janela de 30 min)
+
+| Rodada | Alvo | Janela (s) | Chamadas | Falhas | CAPS obs. | Conc. média | SIP p99 (ms) | RTPengine (% núcleo) | CPU SBC (% das 4 CPUs) | RTP perda fwd/rev | SIPp máx./processo (%) | Classe |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `bridge/c500/w1800-r1` | 500 | 1800 | 18532 | 0 | 10,001 | 500,087 | 3,93 | 138,591 | 35,08 | 0/0 | 85,105 | FAIL (SIGSEGV do SIPp no encerramento; janela sustentada válida) |
+
+A janela de 30 min foi cumprida com 0 falhas SIP, CAPS 10,001, concorrência 500,087 e RTP sem perda; o processo SIPp `uac` terminou com SIGSEGV no teardown. Retry `w1800-r2` em execução para obter uma rodada sustentada PASS limpa.
+
 ## 5. Consolidação
 
 - `results/summary.csv` e `results/summary.json`: todas as rodadas com métricas e classificação.
