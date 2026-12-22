@@ -301,7 +301,7 @@ Gerados por `python scripts/generate_graphs.py` somente a partir de `results/sum
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Hostinger | Bridge | 10 | 2500 PASS | 2000 PASS | 2000 PASS (3/3) | 2500 FAIL em 5 min (SBC 99,7%, SIP 7/5532); 3000 FAIL em 60 s | 99,1% das 4 vCPUs (2500 em 60 s); 91,5% (2000 em 5 min); 86,1% médio (2000 em 30 min); 99,7% (2500 em 5 min) | 336 MB; 300 MB (2000 em 5 min); 308 MB médio (2000 em 30 min) |
 | Hostinger | Pass-through G.711 | 10 | 100 PASS | não executado | 500 PASS (3/3) | não testada | 9,1% das 4 vCPUs (c100); 31,1% médio (500 em 30 min) | 163 MB; 186 MB médio (30 min) |
-| Hostinger | Pass-through G.729 | 10 | 100 PASS | não executado | 500: r1 PASS, r2 FAIL (1 pacote RTP) | não testada | 8,6% das 4 vCPUs (c100); 31,1% médio (500 em 30 min) | 150 MB; 192 MB (30 min) |
+| Hostinger | Pass-through G.729 | 10 | 100 PASS | não executado | 500: r1 PASS, r2 FAIL (1 pacote RTP), r3 PASS | não testada | 8,6% das 4 vCPUs (c100); 31,0% médio (500 em 30 min) | 150 MB; 191 MB médio (30 min) |
 | Hostinger | Standard | 10 | 500 (1 PASS + 1 DEGRADED); 750 FAIL | não executado | 100 PASS (3/3) | não testada | 24,6% médio das 4 vCPUs (60 s); 19,2% médio (30 min) | 186–223 MB; 195–212 MB (30 min) |
 | Hostinger | Luminor | 10 | 500 PASS; 750 FAIL | não executado | 100 PASS (3/3) | não testada | 19,4% médio das 4 vCPUs (60 s); 18,3% médio (30 min) | 185–202 MB; 208 MB médio (30 min) |
 | AWS | Bridge | 10 | 625 PASS | 500 PASS (625 DEGRADED em 5 min) | 500 DEGRADED (r1 e r2; SBC válido, SIPp rc=1 no teardown) | 750 (DEGRADED, SBC 98,2%) | 90,6% das 2 vCPUs (em 625); 73,2% (500 em 5 min); 73,2% médio (500 em 30 min) | 179 MB; 178 MB (5 min); 188 MB (30 min) |
