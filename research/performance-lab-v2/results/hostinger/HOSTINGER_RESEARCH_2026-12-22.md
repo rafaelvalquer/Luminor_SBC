@@ -87,6 +87,17 @@ medição; a perda de 1 pacote da r1 não se reproduziu. No Ryzen (4 vCPUs), c10
 251,7% e 261,2% de 1 núcleo em janelas de 60 s (e 283,4% em 120 s) - ~2,5× o custo da
 Hostinger, coerente com o dobro de vCPUs dedicadas e thread count maior.
 
+## Bridge c2000
+
+`hostinger-bridge-c2000-w60-r1-bc88955b`: **PASS** (2.652/2.652 chamadas, 0 perda RTP
+estimada, RTPengine 176,9% de 1 núcleo = ~88% das 2 vCPUs do SBC, steal 1,02%,
+atraso fwd p99 **55,5 ms**, jitter médio 3,3 ms, RSS 1.214 MB).
+
+- O atraso p99 saltou de ~4,5 ms (c1000) para 55,5 ms (c2000): assinatura clássica de
+  fila antes da saturação, consistente com a análise de fila do modelo (M/M/1).
+- Capacidade: c1000 confortável, c2000 no limite; joelho da Hostinger entre 2.000 e 2.500
+  chamadas com 2 vCPUs para o SBC.
+
 ## Pass-through G.729 c500
 
 `hostinger-passthrough_g729-c500-w60-r1-97b030a1`: **PASS** (0 perda RTP, RTPengine

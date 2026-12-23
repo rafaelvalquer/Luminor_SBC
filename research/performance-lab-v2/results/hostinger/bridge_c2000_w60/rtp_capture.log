@@ -1,0 +1,4 @@
+tcpdump: listening on lo, link-type EN10MB (Ethernet), snapshot length 256 bytes
+40889 packets captured
+393127 packets received by filter
+0 packets dropped by kernel
