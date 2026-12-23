@@ -38,3 +38,16 @@ Host AMD Ryzen 9 5950X (WSL2/Docker, host compartilhado).
 - Sem PMU; CPU por cgroup/proc.
 - 1 repetição por patamar; valores são exploratórios, não capacidade comercial.
 - Transcoding não qualificável (falta o par de libs RC.2).
+
+## Custo de sinalização por CAPS (Bridge c1000, 60 s)
+
+| CAPS | Chamadas criadas | OpenSIPS (% de 1 núcleo) | RTPengine (% de 1 núcleo) | p99 SIP | Classe |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 10 | 1.652 | ~2,0% | 251,7-283,4% | 16,6-47,0 ms | PASS |
+| 25 | 2.627 | 4,49% | 263,4% | 14,7 ms | PASS |
+
+- Chamadas criadas crescem 2,5× (razão do CAPS): a duração da chamada é
+  `chamadas-alvo / CAPS`.
+- OpenSIPS cresce proporcionalmente ao CAPS (~4,5% de um núcleo em 25 CAPS), enquanto
+  o custo de mídia do RTPengine depende das chamadas simultâneas e permanece ~estável.
+- Sinalização segue barata frente à mídia nesta escala.
