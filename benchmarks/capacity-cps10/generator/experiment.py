@@ -259,6 +259,9 @@ def rtpengine_extra_args(port: int, calls: int, timeout_s: int) -> list[str]:
     uring = os.environ.get("LUMINOR_RTPENGINE_IO_URING_BUFFERS")
     if uring:
         args.append(f"--io-uring-buffers={uring}")
+    extra = os.environ.get("LUMINOR_RTPENGINE_EXTRA_ARGS")
+    if extra:
+        args.extend(extra.split())
     return args
 
 

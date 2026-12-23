@@ -51,3 +51,17 @@ Host AMD Ryzen 9 5950X (WSL2/Docker, host compartilhado).
 - OpenSIPS cresce proporcionalmente ao CAPS (~4,5% de um núcleo em 25 CAPS), enquanto
   o custo de mídia do RTPengine depende das chamadas simultâneas e permanece ~estável.
 - Sinalização segue barata frente à mídia nesta escala.
+
+## Pollers do RTPengine (`--num-threads`, Bridge c1000, 60 s)
+
+| num-threads | Classe | RTPengine (% de 1 núcleo) | Jitter médio | Atraso fwd p99 |
+| ---: | --- | ---: | ---: | ---: |
+| 2 | PASS | 255,5% | 18,7 ms | 2,465 ms |
+| 4 (padrão) | PASS | 261,0% | 7,3 ms | 0,166 ms |
+| 8 | PASS | 256,6% | 5,1 ms | 0,168 ms |
+
+- CPU praticamente insensível à contagem de pollers (<3%, dentro da variância de ~12%).
+- Menos pollers (2) piorou claramente o jitter (18,7 ms) e o p99 (2,5 ms): a fila por
+  poller cresce. O padrão de 4 é um bom equilíbrio; 8 não trouxe ganho de CPU.
+- O gargalo em Bridge não é a contagem de threads de mídia, e sim o custo por pacote no
+  kernel (ver PROFILING_RESULTS.md).
