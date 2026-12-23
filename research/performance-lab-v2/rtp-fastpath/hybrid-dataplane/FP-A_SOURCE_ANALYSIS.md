@@ -55,6 +55,23 @@ Medido 266,7% de um núcleo vs 261,0% no padrão (dentro da variância de ~12%),
 reduziu CPU: a contenção de 19% em `__mutex_lock_slowpath` provavelmente não é o lock do
 poller (pode ser o lock do socket no caminho de envio do kernel). Hipótese A3-config
 rejeitada como ganho; permanece apenas como opção de isolamento futuro.
+
+### 3.3 Resultado A2 (patch `fp-a-poller-batch.patch`, Bridge c1000): INCONCLUSIVE
+
+Mesmo build (Debian 13, liburing), com e sem o patch:
+
+| Execução | RTPengine (% de 1 núcleo) | Jitter | p99 fwd | Perda RTP |
+| --- | ---: | ---: | ---: | --- |
+| Controle (sem patch) | 261,0% | 7,3 ms | 0,166 ms | 0 |
+| A2 r1 | 238,0% | 19,8 ms | 0,554 ms | 0 |
+| A2 r2 | 251,5% | 7,6 ms | 0,159 ms | 0 |
+
+- Média A2 ≈ 244,8% vs ~261% do controle: ~6% menor em média (acima do critério de 5%),
+  porém a r2 (251,5%) se sobrepõe à faixa do controle (251,7-283,4% em rodadas da
+  baseline): **não significativo com n=2**.
+- Sem perda RTP; jitter instável entre execuções.
+- Classificação: INCONCLUSIVE (PROMISING). Próxima ação: 3-5 repetições pareadas
+  A2/controle para intervalo de confiança antes de qualquer decisão.
 | A4: ajustar `thread_sleep_time`/scheduling | menos latência de wakeup | baixo |
 
 ## 4. Dados já obtidos que orientam
