@@ -176,4 +176,5 @@ Execuções feitas com a máquina ociosa, sem benchmark concorrente.
 | 2026-12-22 | SBC real local: qualificação Bridge/G.711/G.729 (`f66064c`, `4f61870`) | 3× PASS, 0 perda | Escada de carga |
 | 2026-12-22 | Escada integrada Bridge c500/c1000/c2000 (`8114814`) | c500/c1000 PASS; c2000 FAIL estrito (84,8% das 4 CPUs) | Repetição c1000 r2 PASS (`db28834`); relatório final publicado |
 | 2026-12-22 | Relatório final `LUMINOR_MEDIA_FASTPATH_RESEARCH_REPORT.md` (`db28834`) | Linha documentada; não homologada (falta Hostinger e RC.1) | Próximos passos da seção 9 |
-| 2026-12-23 | FP-A event loop RTPengine: A3-config NEUTRAL (`23ce7b3`), A2 INCONCLUSIVE 238,0/251,5 vs 261,0% (`3154319`) | ~6% menos CPU em média, não significativo com n=2 | 3-5 repetições pareadas A2/controle quando o Docker do host voltar |
+| 2026-12-23 | FP-A event loop RTPengine: A3-config NEUTRAL (`23ce7b3`), A2 INCONCLUSIVE 238,0/251,5 vs 261,0/255,4% (`3154319`, `a13a1be`) | ~5% menos CPU em média, não significativo com n=2 | Revisão estática achou risco de dupla entrega no A2; A2b (revalidação) pronto em `61fa374`/`59b3693` |
+| 2026-12-23 | Docker/WSL do host travado (HTTP 500 no engine; wsl.exe pendurado) | Ambiente de benchmark indisponível | Reinício do Docker Desktop em andamento; A2b aguarda build e A/B pareado |
