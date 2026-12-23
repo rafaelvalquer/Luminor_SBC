@@ -181,7 +181,8 @@ static void *worker_main(void *arg)
                     msgs[k].msg_hdr.msg_iov[0].iov_len = sizeof(bufs[k]);
                     msgs[k].msg_len = 0;
                 }
-                int r = recvmmsg(fd, msgs, MMSG_BATCH, 0, NULL);
+                /* MSG_WAITFORONE: nao esperar o lote encher (socket bloqueante) */
+                int r = recvmmsg(fd, msgs, MMSG_BATCH, MSG_WAITFORONE, NULL);
                 for (int k = 0; k < r; k++)
                     session_process(fd);
                 if (r > 0)

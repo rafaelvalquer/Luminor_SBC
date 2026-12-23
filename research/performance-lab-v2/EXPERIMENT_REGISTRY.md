@@ -24,6 +24,7 @@ latência, Impacto na qualidade, Regressões, Classificação e Próxima ação.
 | EXP-RTP-013 | Especialização por arquitetura de CPU | PGO/LTO/inlining/SIMD específicos para Zen 3 e EPYC; fallback genérico obrigatório. | NEUTRAL (LTO/PGO sem ganho no microbenchmark) |
 | EXP-RTP-014 | Batching adaptativo inteligente | Algoritmo próprio de tamanho de lote baseado em PPS, ocupação, latência e jitter. | PROMISING (v2 com orçamento de latência: lote médio 16 a 50k pps vs 32 saturado; throughput equivalente ao fixo 16) |
 | EXP-RTP-015 | Luminor Hybrid Media Dataplane | Seleção de caminho (kernel/userspace/convenção) por sessão conforme exigências da sessão. | WINNER (protótipo integrado: 2,8-7,9× vs ingênuo; SBC real pendente) |
+| EXP-RTP-016 | MultiSocket RTP Benchmark | Com milhares de sockets de baixa taxa, o batching por socket não ajuda; o custo é o despacho de eventos. | NEUTRAL (mmsg sem ganho a 50 pps/socket; +1,9% só no saturado) |
 
 ## Decisões
 
