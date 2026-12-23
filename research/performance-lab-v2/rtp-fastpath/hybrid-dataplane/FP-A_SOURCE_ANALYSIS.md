@@ -33,11 +33,20 @@ também não é viável no desenho atual.
 
 ## 3. Hipóteses de otimização (FP-A)
 
+### 3.1 Origem da contenção confirmada por código (FP-A3)
+
+`daemon/main.c` (mr12.5.1.31): sem `--poller-per-thread`, `num_media_pollers = 1` e
+`num_poller_threads = num_threads` (4 no SBC) → **quatro threads de poller compartilham o
+mesmo epoll e o mesmo `p->lock`**. Isso explica os 19,25% em `__mutex_lock_slowpath`.
+Com `--poller-per-thread`, há um poller por thread (4 pollers, sem compartilhamento).
+`--poller-per-thread` é uma opção de linha de comando já existente (PRIORIDADE 1 do teste).
+Observação: o io_uring força `poller_per_thread = true` automaticamente.
+
 | Hipotese | Mecanismo | Risco |
 | --- | --- | --- |
-| A1: drenar vários pacotes por evento (`recvmmsg`) | reduz epoll_wait/callback por pacote | médio (ordem/integridade, timers) |
+| A1: drenar vários pacotes por evento (`recvmmsg`) | reduz epoll_wait/callback por pacote | **descartada: já existe upstream** |
 | A2: reduzir churn do lock do poller | evita 2 lock/unlock por evento e a contenção | médio-alto (correção de concorrência) |
-| A3: separar sockets de media por worker com afinidade | menos migração, melhor cache | alto (arquitetura) |
+| A3: `--poller-per-thread` / sockets por worker | elimina lock compartilhado, melhora cache | baixo (config) / alto (arquitetura) |
 | A4: ajustar `thread_sleep_time`/scheduling | menos latência de wakeup | baixo |
 
 ## 4. Dados já obtidos que orientam
