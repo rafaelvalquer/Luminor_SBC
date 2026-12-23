@@ -17,7 +17,7 @@ latência, Impacto na qualidade, Regressões, Classificação e Próxima ação.
 | EXP-RTP-006 | Session sharding | Sharding determinístico por sessão reduz migração, contenção e locks compartilhados. | WINNER (decisão: shard por Call-ID; naive separa pernas em 1-1/W; capacidade integrada pendente) |
 | EXP-RTP-007 | Arquitetura de filas | SPSC/MPSC/MPMC e ring buffers com baixa contenção melhoram latência/throughput. | PROMISING (SPSC 5× mutex 1P/1C; MPMC CAS perde para mutex em 4P/4C) |
 | EXP-RTP-008 | Afinidade e topologia do processador | Pinning e distribuição por CCD/threads SMT melhoram escalabilidade e eficiência por vCPU. | NEUTRAL (SMT emparelhado não supera núcleos distintos; p50 8% menor dentro da variância) |
-| EXP-RTP-009 | io_uring | Multishot/provided buffers e completion queues reduzem syscalls sem sacrificar latência. | PROMISING (micro: +21-22%) / **REJECTED** no SBC real (WSL2: +6,5% CPU, p99 7×, perda) |
+| EXP-RTP-009 | io_uring | Multishot/provided buffers e completion queues reduzem syscalls sem sacrificar latência. | PROMISING (micro: +21-22%) / **REJECTED** no SBC real (WSL2 +6,5% CPU; KVM +16%) |
 | EXP-RTP-010 | eBPF/XDP Fast Path | Encaminhamento de fluxos elegíveis antes da pilha tradicional (com validação de origem/destino e fallback). | BLOCKED (sem evidência de gargalo de rede; falta ambiente Linux com headers/clang) |
 | EXP-RTP-011 | AF_XDP | UMEM, rings e zero-copy melhoram throughput só se a rede for gargalo; caso contrário REJECTED. | BLOCKED (condicionado ao EXP-RTP-010) |
 | EXP-RTP-012 | DPDK | Comparar custo de reserva de núcleos e ganho por vCPU; tratar como alto risco/custo. | BLOCKED (condicionado; alto risco/custo) |

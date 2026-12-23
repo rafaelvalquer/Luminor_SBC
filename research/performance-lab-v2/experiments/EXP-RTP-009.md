@@ -60,6 +60,20 @@ montado sobre `/assets/bin`; mesmo binário nos dois braços:
 - Ressalva: virtualização WSL2 pode distorcer custos de io_uring; revalidar na Hostinger
   antes de rejeição definitiva. O ganho sintético (+21-22%) não se transferiu ao SBC.
 
+### Revalidação em KVM (Hostinger, 2026-12-23)
+
+Mesmo binário com liburing, runtime copiado em `/tmp/luminor-research/runtime`:
+
+| Braço | Config | Classe | RTPengine | p99 SIP | Jitter | Perda RTP |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| B0 | sem io_uring | DEGRADED (amostra RTP indisponível) | 102,0% | 29,2 ms | n/a | não verificada |
+| B1 | `--io-uring-buffers=16384` | PASS | 118,5% | 51,4 ms | 10,2 ms | 0 |
+
+- Em KVM o io_uring também consumiu **mais** CPU (+16%) e elevou o p99 SIP.
+- Com os dois ambientes (WSL2 e KVM) apontando na mesma direção, FP-E é
+  **REJECTED** para o RTPengine mr12.5.1.31 nesta configuração. O ganho do microbenchmark
+  isolado não se transferiu ao SBC.
+
 ## Observação de ambiente (2026-12-22)
 
 - Kernel do host (WSL2 6.6.87.2) com io_uring habilitado (`/proc/sys/kernel/io_uring_disabled` = 0).
