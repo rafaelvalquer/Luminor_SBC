@@ -2,12 +2,13 @@
 # Uso: python analyze_fp_a2b_pairs.py <dir_dos_resultados>
 # Le ctrl-pN/a2b-pN (result.json) e calcula deltas pareados de CPU do RTPengine.
 # Pares com concorrencia media < 90% do alvo sao marcados invalidos (nao entram nas estatisticas).
+# Uso: python analyze_fp_a2b_pairs.py <dir> [alvo_de_chamadas]
 import json
 import statistics
 import sys
 from pathlib import Path
 
-TARGET_CALLS = 1000
+TARGET_CALLS = int(sys.argv[2]) if len(sys.argv) > 2 else 1000
 
 
 def load(run_dir: Path) -> dict | None:

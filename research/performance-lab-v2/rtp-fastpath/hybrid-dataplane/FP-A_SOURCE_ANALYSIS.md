@@ -138,6 +138,23 @@ Bridge c1000; CAPS 10; janela 60 s), controle e A2b compilados na mesma máquina
 - SMT emparelhado sem ganho (EXP-RTP-008): manter workers em núcleos físicos.
 - io_uring no poller: rejeitado no SBC real (EXP-RTP-009).
 
+### 4.1 Investigação do mutex do kernel (2026-12-23): dono ainda não identificado
+
+Fatos levantados no fonte mr12.5.1.31:
+- Com `--poller-per-thread`, `rtpe_get_poller()` distribui as chamadas em round-robin
+  por poller (`include/main.h`), ou seja, as duas pernas de uma chamada ficam no mesmo
+  thread e cada fd tem um único thread leitor. Nesse modo não há compartilhamento de
+  epoll nem de leitor por socket - e ainda assim o CPU não caiu (A3-config NEUTRAL).
+- Logo, os 19,25% em `__mutex_lock_slowpath` provavelmente NÃO são o lock do poller
+  (userspace) nem a disputa de leitura do mesmo socket; candidatos restantes:
+  sk_lock no par recv/send do mesmo socket (envio para a perna oposta), locks de epoll
+  internos, ou o subsistema de timers/futex.
+- Resolver exige `perf record -g` com call graph no Ryzen e inspeção dos chamadores de
+  `__mutex_lock` (kernel), algo bloqueado até o Docker do host voltar.
+
+Decisão: nenhuma cirurgia de A3-arquitetura (sockets por worker) antes de identificar o
+dono do mutex; implementar SO_REUSEPORT sem essa evidência seria especulativo.
+
 ## 5. Próximo candidato mínimo recomendado
 
 A1 foi descartada (já existe upstream). A2 (reduzir churn do lock do poller) permanece a
