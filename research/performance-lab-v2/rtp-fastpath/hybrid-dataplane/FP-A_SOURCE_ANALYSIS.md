@@ -47,6 +47,7 @@ Observação: o io_uring força `poller_per_thread = true` automaticamente.
 | A1: drenar vários pacotes por evento (`recvmmsg`) | reduz epoll_wait/callback por pacote | **descartada: já existe upstream** |
 | A2: reduzir churn do lock do poller | evita 2 lock/unlock por evento e a contenção | médio-alto (correção de concorrência) |
 | A3: `--poller-per-thread` / sockets por worker | elimina lock compartilhado, melhora cache | baixo (config) / alto (arquitetura) |
+| A4: ajustar `thread_sleep_time`/scheduling | menos latência de wakeup | baixo |
 
 ### 3.2 Resultado A3 (`--poller-per-thread`, Bridge c1000): NEUTRAL
 
@@ -72,7 +73,6 @@ Mesmo build (Debian 13, liburing), com e sem o patch:
 - Sem perda RTP; jitter instável entre execuções.
 - Classificação: INCONCLUSIVE (PROMISING). Próxima ação: 3-5 repetições pareadas
   A2/controle para intervalo de confiança antes de qualquer decisão.
-| A4: ajustar `thread_sleep_time`/scheduling | menos latência de wakeup | baixo |
 
 ## 4. Dados já obtidos que orientam
 
@@ -91,6 +91,13 @@ ganho esperado é limitado ao overhead de sincronização.
 
 Critério de aceitação: redução ≥ 5% no CPU do RTPengine sem aumento de perda/jitter;
 caso contrário, REJECTED.
+
+**Bloqueio ambiental**: benchmark integrado no SBC real requer container Docker com
+acesso NET_ADMIN e binários patcheados. O motor Docker do host Windows ficou indisponível
+(HTTP 500) durante as repetições pareadas. Próximo passo: com o Docker restaurado,
+executar 3-5 repetições pareadas A2/controle (script pronto em
+`research/performance-lab-v2/tools/fp-a2_paired_runs.ps1`) antes de decidir WINNER vs
+REJECTED.
 
 ## 6. Conclusão da fase de otimização do RTPengine
 
