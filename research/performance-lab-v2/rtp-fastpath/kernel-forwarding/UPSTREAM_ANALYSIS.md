@@ -44,7 +44,11 @@ validar em VM própria e, só então, propor medição na Hostinger.
 ## 4. Próximos passos técnicos
 
 1. Recompilar o RTPengine com liburing em container e comparar com o binário atual no SBC
-   real (mesma versão mr12.5.1.31).
+   real (mesma versão mr12.5.1.31). **Atenção:** o runtime é Debian 13; compilar em
+   bookworm produz binário incompatível (glibc 2.38+ exigida pelas libs do runtime e
+   sonames divergentes - `libhiredis.so.0.14` vs `..so.1.1.0`, `libwebsockets.so.17` vs
+   `..so.19`, `libavcodec.so.59` vs `..so.61`). O build deve usar a mesma base Debian 13
+   do runtime.
 2. Para o kernel module: obter headers correspondentes em ambiente isolado e compilar;
    carregar apenas em VM dedicada.
 3. Só depois buscar otimizações além do que o upstream já oferece.

@@ -255,6 +255,11 @@ def rtpengine_extra_args(port: int, calls: int, timeout_s: int) -> list[str]:
         "--foreground",
         "--log-stderr",
     ]
+    # extensao da pesquisa: habilita io_uring quando solicitado por ambiente
+    uring = os.environ.get("LUMINOR_RTPENGINE_IO_URING_BUFFERS")
+    if uring:
+        args.append(f"--io-uring-buffers={uring}")
+    return args
 
 
 def cap_appendix(calls: int, shard_count: int = 1) -> tuple[int, int, int, int]:
@@ -899,6 +904,8 @@ def main() -> int:
             result["errors"].append(f"sampler: {type(exc).__name__}: {exc}")
 
     # Análise SIP do PCAP
+    # correcao local da pesquisa: pcap_path pode nao ter sido atribuido se a captura nao iniciou
+    pcap_path = out / "capture.pcap"
     if pcap_path.exists() and pcap_path.stat().st_size > 24:
         cap_size = pcap_path.stat().st_size
         cap_hash = digest(pcap_path)

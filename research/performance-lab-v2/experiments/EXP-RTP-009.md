@@ -45,6 +45,21 @@ io_uring K=32 = 215.309 (+22% vs 32); io_uring K=64 = 216.445.
 
 Dados brutos: `results/io-uring/uring_udp_bench_raw.csv`.
 
+## A/B no SBC real (2026-12-22/23) — FP-E integrado
+
+Build próprio do RTPengine mr12.5.1.31 **com liburing** em Debian 13 (mesmo runtime),
+montado sobre `/assets/bin`; mesmo binário nos dois braços:
+
+| Braço | Config | Classe | RTPengine (% de 1 núcleo) | p99 SIP | Jitter médio | Perda RTP |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| B0 | sem io_uring | PASS | 261,0% | 15,0 ms | 7,3 ms | 0 |
+| B1 | `--io-uring-buffers=16384` | **FAIL** | 277,9% | 109,9 ms | 28,9 ms | 3+3 pkt |
+
+- Resultado: io_uring **piorou** CPU (+6,5%), latência (7×), jitter (4×) e introduziu perda.
+- Classificação integrada: **REJECTED** neste ambiente (WSL2/Docker).
+- Ressalva: virtualização WSL2 pode distorcer custos de io_uring; revalidar na Hostinger
+  antes de rejeição definitiva. O ganho sintético (+21-22%) não se transferiu ao SBC.
+
 ## Observação de ambiente (2026-12-22)
 
 - Kernel do host (WSL2 6.6.87.2) com io_uring habilitado (`/proc/sys/kernel/io_uring_disabled` = 0).

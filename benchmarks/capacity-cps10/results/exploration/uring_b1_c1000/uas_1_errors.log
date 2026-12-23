@@ -1,0 +1,7 @@
+The following events occurred:
+2026-12-23	02:58:03.085479	1797994683.085479: Overload warning: the minor watchdog timer 500ms has been tripped (628), 119 trips remaining.
+2026-12-23	02:58:36.017650	1797994716.017650: Overload warning: the minor watchdog timer 500ms has been tripped (552), 118 trips remaining.
+2026-12-23	02:58:36.559184	1797994716.559184: Overload warning: the minor watchdog timer 500ms has been tripped (540), 117 trips remaining.
+2026-12-23	02:59:22.141787	1797994762.141787: Overload warning: the minor watchdog timer 500ms has been tripped (1084), 116 trips remaining.
+2026-12-23	03:00:25.592231	1797994825.592231: Overload warning: the minor watchdog timer 500ms has been tripped (768), 115 trips remaining.
+2026-12-23	03:01:14.098435	1797994874.098435: Failed to delete FD from epoll, errno = 1 (Operation not permitted)

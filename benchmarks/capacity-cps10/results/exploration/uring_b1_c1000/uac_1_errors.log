@@ -1,0 +1,31 @@
+The following events occurred:
+2026-12-23	02:58:02.866399	1797994682.866399: Overload warning: the minor watchdog timer 500ms has been tripped (548), 119 trips remaining.
+2026-12-23	02:58:49.541940	1797994729.541940: Overload warning: the minor watchdog timer 500ms has been tripped (824), 118 trips remaining.
+2026-12-23	02:58:49.588031	1797994729.588031: Dead call 100-173@192.168.56.101 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.101:5060;branch=z9hG4bK-173-100-6
+To: <sip:7001@192.168.56.20>;tag=B2B.162.214.1797994628.196598683
+From: <sip:6000@192.168.56.101>;tag=uac-100
+Call-ID: 100-173@192.168.56.101
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.56.3910664.1797994628.6037929
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-23	02:59:22.160517	1797994762.160517: Overload warning: the minor watchdog timer 500ms has been tripped (664), 117 trips remaining.
+2026-12-23	02:59:22.374314	1797994762.374314: Dead call 264-173@192.168.56.101 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.101:5060;branch=z9hG4bK-173-264-6
+To: <sip:7001@192.168.56.20>;tag=B2B.412.383.1797994660.55203635
+From: <sip:6000@192.168.56.101>;tag=uac-264
+Call-ID: 264-173@192.168.56.101
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.56.5698241.1797994660.1195139630
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-23	02:59:50.255848	1797994790.255848: Overload warning: the minor watchdog timer 500ms has been tripped (1024), 116 trips remaining.
+2026-12-23	03:00:25.263656	1797994825.263656: Overload warning: the minor watchdog timer 500ms has been tripped (664), 115 trips remaining.
+2026-12-23	03:01:14.097200	1797994874.097200: Failed to delete FD from epoll, errno = 1 (Operation not permitted)

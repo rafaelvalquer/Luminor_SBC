@@ -12,8 +12,8 @@ RTP ingress
             └─ pool de buffers por worker (EXP-RTP-004: 2,1x malloc; compartilhado nao escala)
                  └─ tabela de sessoes hot/cold (EXP-RTP-005: -37% ns/pacote em 64K sessoes)
                       └─ batching adaptativo com orcamento de latencia (EXP-RTP-014)
-                           └─ recepcao opcional via io_uring (EXP-RTP-009: +21-22% pps,
-                              somente se o ambiente permitir seccomp permissivo)
+                           └─ recepcao via epoll/recvmmsg (io_uring REJEITADO no SBC real:
+                              +6,5% CPU, p99 7x, perda; revalidar so em bare metal)
 ```
 
 ## 2. Evidências por componente
