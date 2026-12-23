@@ -99,6 +99,17 @@ PASS com 0 perda e p99 de atraso de encaminhamento ≤ 0,3 ms.
 A VPS opera com o SBC em ~1 núcleo mesmo em c1000, sem saturação; o único FAIL foi
 fronteira de amostragem (1 pacote), refutada pela repetição.
 
+### Transcoding RC.2 (Ryzen, c100, 60 s): Standard vs Luminor
+
+| Engine | Amostras de RTPengine (% de 1 núcleo) | Média (mediana) |
+| --- | --- | --- |
+| Standard (reference) | 60,75 · 61,37 · 64,81 | 62,31 (61,37) |
+| Luminor (optimized) | 59,72 · 59,49 · 59,22 | **59,48 (59,49)** |
+
+Com n=3 por engine, as 6 comparações pareadas favorecem a Luminor (separação completa;
+teste de postos p≈0,1 bicaudal): evidência consistente de ~3-4,5% menos CPU, ainda sem
+p<0,05. Todas PASS (752/752, ~200 fluxos transcodificados, 0 perda RTP, p99 24-47 ms).
+
 Variância entre repetições do mesmo patamar: ~12% (c1000: 251,7% vs 283,4% no Ryzen),
 devida ao host compartilhado. Intervalos de confiança exigem mais repetições.
 
