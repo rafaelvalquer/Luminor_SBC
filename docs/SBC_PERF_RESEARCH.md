@@ -1,0 +1,179 @@
+# SBC_PERF_RESEARCH.md
+
+Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de continuidade:
+deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
+ao final dela.
+
+## Hipótese atual
+
+O dataplane RTP se beneficia de: batching de syscalls (joelho no lote 8), filas SPSC por
+worker em vez de MPMC compartilhado, lote adaptativo com orçamento de latência, separação
+hot/cold na tabela de sessões e io_uring para recepção. Evidência de microbenchmark obtida;
+benchmark integrado pendente.
+
+**Atualização 2026-12-22 (profiling real):** em Bridge, ~83% das amostras do processo
+RTPengine estão no kernel (epoll_wait ~44%, sendmsg/UDP ~24%, mutex de kernel ~19%),
+com IPC 0,31, 12,6% de branch-misses e 21% de cache-misses. O gargalo é o caminho de
+syscall/rede e memória, não cópias. Detalhes em
+`research/performance-lab-v2/results/profiling/PROFILING_RESULTS.md` (commit `d71a57b`).
+
+**Atualização 2026-12-23 (FP-A):** a contenção de ~19% no mutex do kernel **não** é o
+lock do poller do RTPengine: `--poller-per-thread` não reduziu CPU (NEUTRAL). Um patch
+que reduz o churn de lock no `poller_poll` mediu ~6% menos CPU em média (238,0/251,5 vs
+261,0% de um núcleo), ainda INCONCLUSIVO com n=2. O custo dominante segue sendo
+recv/send UDP no kernel.
+
+## Baseline
+
+| Item | Valor |
+| --- | --- |
+| Commit baseline | `55daf2c190dffe94be1d90b7129c36ad043c922e` |
+| Bridge sustentado (Hostinger, 2 vCPUs SBC) | 2.000 chamadas, 3 rodadas de 30 min aprovadas (histórico) |
+| Bridge máximo exploratório (Hostinger) | 2.500, com ressalvas de captura (histórico) |
+| Pass-through G.711 (Hostinger) | 1.400 exploratório; 1.000 homologado (3 × 30 min, 52,4% médio das 4 vCPUs) |
+| Pass-through G.729 (Hostinger) | 1.500 exploratório; 1.000 em 30 min com r1 DEGRADED, r2 FAIL (5 pacotes RTP) e r3/r4 PASS (r5 em execução) |
+| Transcoding Standard (Hostinger) | 500 marginal; 525 DEGRADED (RSS 1,27 GB) |
+| Transcoding Luminor (Hostinger) | 500 PASS; 525 FAIL (RSS 1,52 GB) |
+| Ryzen Bridge (4 CPUs lógicas) | 2.500 aprovadas em exploração (histórico) |
+| Fwd UDP loopback recepção-só, lote 1 | 550.813 pps / 1.815 ns por pacote (medido) |
+| Fwd UDP loopback recepção-só, lote 16 | 1.401.657 pps / 713 ns por pacote (medido) |
+| Fwd UDP loopback recepção-só, lote 64 | 1.473.309 pps / 679 ns por pacote (medido) |
+| Fwd UDP loopback recepção-só, lote 64 | 1.473.309 pps / 679 ns por pacote (medido) |
+| Fila SPSC 1P/1C | 150,53 Mops/s; p50 442 / p99 578 ciclos (medido) |
+| Fila MPMC CAS 1P/1C | 57,86 Mops/s (medido) |
+| Fila mutex 1P/1C | 29,99 Mops/s; p50 1.530 / p99 3.808 ciclos (medido) |
+| Fila mutex 4P/4C | 14,15 Mops/s (medido) |
+| Fila MPMC CAS 4P/4C | 11,77 Mops/s (medido) |
+| Sessões AoS 64K | 7,14 ns/pacote (medido) |
+| Sessões hot/cold 64K | 4,47 ns/pacote (medido) |
+| Sessões SoA 64K | 4,69 ns/pacote (medido) |
+| Sessões AoS 1M | 16,51 ns/pacote (medido) |
+| Sessões hot/cold 1M | 13,19 ns/pacote (medido) |
+| Sessões SoA 1M | 15,01 ns/pacote (medido) |
+| Recepção+envio real, recvmmsg 16 | 168.888 pps (medido) |
+| Recepção+envio real, recvmmsg 32 | 176.769 pps (medido) |
+| Recepção+envio real, io_uring K=16 | 205.161 pps (medido) |
+| Recepção+envio real, io_uring K=32 | 215.309 pps (medido) |
+| Recepção+envio real, io_uring K=64 | 216.445 pps (medido) |
+| Latência / jitter / CPU / RAM do SBC | A medir no benchmark integrado |
+
+Os valores históricos vêm da campanha `benchmark/capacity-cps10` e da missão de pesquisa;
+não substituem a reprodução da baseline no SBC real. Os valores de microbenchmark vêm de
+`research/performance-lab-v2/results/` (branches de pesquisa publicadas em origin).
+
+## Testes realizados
+
+- EXP-RTP-002 (2026-12-22, `6ee286a`): microbenchmark de batching UDP; PROMISING,
+  +154,5% pps no lote 16 vs 1; joelho no lote 8. **Correção (2026-12-22):** o envio de
+  egresso do harness original falhava silenciosamente; os números são de recepção apenas.
+- EXP-RTP-007 (2026-12-22, `358d556`): filas; PROMISING. SPSC ~5× mutex em 1P/1C e p99
+  6,6× menor; MPMC CAS perde para mutex em 4P/4C (não adotar lock-free automaticamente).
+- EXP-RTP-014 (2026-12-22, `283f30b`): batching adaptativo AIMD; PROMISING. Converge ao
+  máximo sob saturação; +18% vs fixo 8; orçamento de latência ainda não imposto.
+- EXP-RTP-005 (2026-12-22, `525e63a`): layouts de sessão; PROMISING. Hot/cold -37% vs AoS
+  em 64K sessões e -20% em 1M; SoA não supera hot/cold; AoS suficiente quando cabe em L2.
+- EXP-RTP-009 (2026-12-22, `bf07d7f`): io_uring vs recvmmsg; PROMISING. +21% (K=16 vs 16)
+  e +22% (K=32 vs 32) em recepção+envio real; exige seccomp permissivo no container.
+- EXP-RTP-008 (2026-12-22, `5a2074b`): afinidade; NEUTRAL. SPSC 154,97 Mops/s em núcleos
+  distintos vs 158,47 em irmãos SMT; p50 de latência 442 vs 408 ciclos (dentro da variância).
+  Não emparelhar threads quentes de mídia no mesmo núcleo SMT.
+- EXP-RTP-013 (2026-12-22, `f06f50e`): PGO/LTO; NEUTRAL. Base 159,48 Mops/s vs LTO 142,27
+  e PGO 144,77: sem ganho reproduzível.
+- EXP-RTP-014 v2 (2026-12-22, `fa2bb0c`): batching adaptativo com orçamento de latência
+  (200 us). Lote médio ≈16,05 a 50k pps vs 32 saturado; throughput equivalente ao fixo 16.
+- EXP-RTP-014 v3 (2026-12-22, `47b49b2`): atraso por pacote com `SO_TIMESTAMPNS`.
+  p50/p99 ≈ 1 µs em todos os cenários; como a fila saturada deveria elevar o p99 se o
+  timestamp fosse de chegada, a semântica do timestamp no loopback é incerta (provável
+  dequeue) → **INCONCLUSIVO** para atraso de batching; exige NIC real.
+- EXP-RTP-006 (2026-12-22, `7da657b`): sharding; **WINNER** de arquitetura. Shard por
+  5-tuple por pacote separa as duas pernas da mesma chamada em 50% (W=2) a 93,7% (W=16);
+  shard por Call-ID: 0% e balanceamento max/média ≤ 1,007 (chi² abaixo do crítico).
+  Regra: nunca shardar por pacote; sempre por identidade de sessão.
+- EXP-RTP-003 (2026-12-22, `6734ee3`): cópias de memória; NEUTRAL. 0,51 ns/pacote sem cópia,
+  2,94 com 1, 6,58 com 2, 11,63 com 3: cada cópia custa ~2,4-5 ns, muito abaixo do custo de
+  syscall (~700-2.000 ns). Cópias não são o gargalo dominante.
+- EXP-RTP-004 (2026-12-22, `6734ee3`): pools; PROMISING. Pool por thread 3,62 ns/op vs
+  malloc 7,76 (1 thread) e escala a 0,92 ns/op com 4 threads; pools compartilhados com
+  mutex/atômico não escalam (59-68 ns/op). False sharing da instrumentação detectado e
+  corrigido (thread-local).
+- FP-A (2026-12-23, `23ce7b3`, `3154319`): otimização do event loop do RTPengine
+  mr12.5.1.31. A1 (drenar lote por evento) descartada: `stream_fd_readable` já drena até
+  EAGAIN upstream. A3-config (`--poller-per-thread`) NEUTRAL: 266,7% de um núcleo vs
+  261,0% (não reduz CPU; a contenção de 19% no slowpath não é do lock do poller). A2
+  (patch do churn de lock no `poller_poll`) INCONCLUSIVE/PROMISING: r1 238,0%, r2 251,5%
+  vs controle 261,0% (~6% menor em média, mas sobreposição de faixa com n=2).
+  Faltam 3-5 repetições pareadas (script `tools/fp-a2_paired_runs.ps1`); Docker do host
+  ficou indisponível (HTTP 500) durante a execução.
+- Ambiente: WSL2 sem distro Linux nativa (Docker Desktop disponível); Hostinger via SSH
+  (4 vCPUs, Debian 13, kernel 6.12.118) sem binários do SBC no PATH.
+
+## Próximo passo atômico
+
+Quadro dos 15 experimentos: com dados/decididos 002, 003, 004, 005, 006, 007, 008, 009,
+013 e 014 (10); bloqueados por ambiente 001, 010, 011 e 012 (exigem RTPengine real,
+gargalo de rede comprovado ou headers/privilegios de XDP/AF_XDP/DPDK); 015 depende dos
+vencedores e do benchmark integrado.
+
+**Kernel forwarding (EXP-RTP-001) — BLOCKED (evidência 2026-12-22):** o runtime do
+laboratório não inclui o módulo de kernel do RTPengine nem seu código-fonte; o kernel WSL2
+não permite módulos; na Hostinger `modprobe -n xt_RTPENGINE` falha (módulo ausente) e não há
+headers em `/lib/modules/6.12.118+deb13-amd64/build`. Carregar módulo em máquina
+compartilhada exigiria autorização explícita.
+
+**RC.2 recuperada (2026-12-22):** runtime completo com as engines reference
+(`d710246a…`) e optimized (`0e681d98…`) em `D:\Projetos\Luminor_RC2_Runtime` e
+`/root/luminor-rc2` da Hostinger; hashes verificados. ABBA fechado a c100 (Ryzen, % de 1
+núcleo do RTPengine): Standard 60,75/61,37/64,81 (mediana 61,37) vs Luminor
+59,72/59,49/59,22 (mediana 59,49) → Luminor ~3,1% menor na mediana, com separação
+completa das 6 comparações pareadas (p≈0,1 bicaudal); requer mais amostras para p<0,05.
+
+**Marco 2026-12-22:** o SBC real rodou localmente (container `luminor-sbc-lab` + volume
+`luminor-ngfix-assets`), permitindo o benchmark integrado. Qualificações PASS no SBC real:
+Bridge (192/192 chamadas, 0 perda, p99 0,176 ms, 1,77% CPU), Pass-through G.711 (157/157,
+0 perda, p99 0,296 ms, 1,25% CPU) e G.729 (157/157, 0 perda, p99 0,283 ms, 1,25% CPU).
+Commits `f66064c` e `4f61870` na branch experimental. `perf_event_paranoid=2` limita
+contadores PMU no container (perf indisponível na imagem).
+
+**Escada integrada Bridge (4 vCPUs, CAPS 10, 60 s)** (`8114814`, análise em
+`research/performance-lab-v2/benchmarks/INTEGRATED_EXPLORATION_2026-12-22.md`): c500 PASS
+(32,9% das 4 CPUs; RTPengine 129,7%), c1000 PASS (63,4%; 251,7%), c2000 FAIL estrito
+(84,8%; 336,9%) por 2 pacotes de perda reversa estimada, com SIP 100% e 0 retransmissões.
+Escala ~0,045% das 4 CPUs por chamada; saturação extrapolada em ~2.200-2.400 chamadas,
+consistente com o joelho histórico (2500/3000).
+
+**Pass-through c500 no SBC real** (`5933203`): G.711 PASS (RTPengine 147,2%; jitter 4,7 ms)
+e G.729 PASS (135,5%; jitter 6,2 ms), ambos com 0 perda RTP.
+
+**Hostinger (2026-12-22):** primeira rodada da linha de pesquisa na VPS comercial
+(`ed6e116`): Bridge c500 → **PASS** (EPYC 9355P, 4 vCPUs; 1.152/1.152 chamadas, 0 perda
+RTP, RTPengine 66,7% de 1 núcleo, SBC 34,6% das 4 vCPUs, steal 6,8%, jitter 10,5 ms,
+p99 SIP 60,7 ms, RSS 1.096 MB). Patamar c1000 (`f76da7f`): SIP 100% (1.652/1.652, 0
+retransmissões) mas **FAIL estrito** por 1 pacote de perda estimada (RTPengine 103,2% de 1
+núcleo; steal 5,9%). Análise em
+`research/performance-lab-v2/results/hostinger/HOSTINGER_RESEARCH_2026-12-22.md`.
+Execuções feitas com a máquina ociosa, sem benchmark concorrente.
+
+1. Qualificar Pass-through G.711 e G.729 no SBC real (transcoding bloqueado: apenas uma
+   variante de libbcg729 disponível).
+2. Profiling do SBC real (perf) durante carga; se o container permitir contadores.
+3. Benchmark integrado com escada de carga e comparação baseline vs candidatos.
+4. EXP-RTP-015 (híbrido) somente após evidência integrada.
+
+## Registro de iterações
+
+| Data | Iteração | Resultado | Próximo passo |
+| --- | --- | --- | --- |
+| 2026-12-22 | Configuração do OpenCode (plugin de fallback de modelos) e criação deste arquivo | Concluída | Executar profiling da baseline quando houver Linux |
+| 2026-12-22 | EXP-RTP-002: microbenchmark de batching de syscalls UDP (`6ee286a`) | PROMISING (recepção); correção metodológica registrada | Refazer com envio real |
+| 2026-12-22 | EXP-RTP-007: filas SPSC/MPMC/mutex (`358d556`) | PROMISING: SPSC 5× mutex; MPMC CAS perde em 4P/4C | Priorizar sharding/SPSC |
+| 2026-12-22 | EXP-RTP-014: batching adaptativo AIMD (`283f30b`) | PROMISING: +18% vs fixo 8; converge ao máximo sob saturação | Impor orçamento de latência |
+| 2026-12-22 | EXP-RTP-005: layouts de sessão (`525e63a`) | PROMISING: hot/cold -37% vs AoS em 64K | Validar no benchmark integrado |
+| 2026-12-22 | EXP-RTP-009: sonda io_uring (`833bfff`) | Disponível só com seccomp unconfined | Implementar bench comparativo |
+| 2026-12-22 | EXP-RTP-009: io_uring vs recvmmsg (`bf07d7f`) | PROMISING: +21-22% pps | ABBA + latência |
+| 2026-12-22 | EXP-RTP-008: afinidade/SMT (`5a2074b`) | NEUTRAL: SMT não supera núcleos distintos | Evitar SMT para threads quentes |
+| 2026-12-22 | EXP-RTP-013: PGO/LTO (`f06f50e`) | NEUTRAL: sem ganho | Repetir em workload real |
+| 2026-12-22 | EXP-RTP-014 v2: orçamento de latência (`fa2bb0c`) | PROMISING: lote médio 16 a 50k pps vs 32 saturado | Instrumentar p99 por pacote |
+| 2026-12-22 | SBC real local: qualificação Bridge/G.711/G.729 (`f66064c`, `4f61870`) | 3× PASS, 0 perda | Escada de carga |
+| 2026-12-22 | Escada integrada Bridge c500/c1000/c2000 (`8114814`) | c500/c1000 PASS; c2000 FAIL estrito (84,8% das 4 CPUs) | Repetição c1000 r2 PASS (`db28834`); relatório final publicado |
+| 2026-12-22 | Relatório final `LUMINOR_MEDIA_FASTPATH_RESEARCH_REPORT.md` (`db28834`) | Linha documentada; não homologada (falta Hostinger e RC.1) | Próximos passos da seção 9 |
+| 2026-12-23 | FP-A event loop RTPengine: A3-config NEUTRAL (`23ce7b3`), A2 INCONCLUSIVE 238,0/251,5 vs 261,0% (`3154319`) | ~6% menos CPU em média, não significativo com n=2 | 3-5 repetições pareadas A2/controle quando o Docker do host voltar |
