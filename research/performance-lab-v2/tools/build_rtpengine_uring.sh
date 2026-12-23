@@ -27,7 +27,9 @@ cd /work/rtpengine
 # aplica o patch candidato FP-A (se presente)
 PATCH=/repo/research/performance-lab-v2/rtp-fastpath/hybrid-dataplane/patches/fp-a-poller-batch.patch
 if [ -f "$PATCH" ]; then
-    git apply "$PATCH" && echo "== patch FP-A aplicado ==" || echo "== aviso: patch FP-A nao aplicado =="
+    sed 's/\r$//' "$PATCH" > /tmp/fp-a.patch
+    git apply --whitespace=nowarn /tmp/fp-a.patch && echo "== patch FP-A aplicado ==" \
+        || echo "== aviso: patch FP-A nao aplicado =="
 fi
 
 make -j"$(nproc)"

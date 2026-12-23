@@ -47,6 +47,14 @@ Observação: o io_uring força `poller_per_thread = true` automaticamente.
 | A1: drenar vários pacotes por evento (`recvmmsg`) | reduz epoll_wait/callback por pacote | **descartada: já existe upstream** |
 | A2: reduzir churn do lock do poller | evita 2 lock/unlock por evento e a contenção | médio-alto (correção de concorrência) |
 | A3: `--poller-per-thread` / sockets por worker | elimina lock compartilhado, melhora cache | baixo (config) / alto (arquitetura) |
+
+### 3.2 Resultado A3 (`--poller-per-thread`, Bridge c1000): NEUTRAL
+
+Medido 266,7% de um núcleo vs 261,0% no padrão (dentro da variância de ~12%), com jitter
+11,3 ms vs 7,3 ms e p99 0,204 vs 0,166 ms. Eliminar o compartilhamento do poller não
+reduziu CPU: a contenção de 19% em `__mutex_lock_slowpath` provavelmente não é o lock do
+poller (pode ser o lock do socket no caminho de envio do kernel). Hipótese A3-config
+rejeitada como ganho; permanece apenas como opção de isolamento futuro.
 | A4: ajustar `thread_sleep_time`/scheduling | menos latência de wakeup | baixo |
 
 ## 4. Dados já obtidos que orientam
