@@ -101,11 +101,16 @@ não substituem a reprodução da baseline no SBC real. Os valores de microbench
   EAGAIN upstream. A3-config (`--poller-per-thread`) NEUTRAL: 266,7% de um núcleo vs
   261,0% (não reduz CPU; a contenção de 19% no slowpath não é do lock do poller). A2
   (patch do churn de lock no `poller_poll`) INCONCLUSIVE/PROMISING: r1 238,0%, r2 251,5%
-  vs controle 261,0% (~6% menor em média, mas sobreposição de faixa com n=2).
-  Faltam 3-5 repetições pareadas (script `tools/fp-a2_paired_runs.ps1`); Docker do host
-  ficou indisponível (HTTP 500) durante a execução.
-- Ambiente: WSL2 sem distro Linux nativa (Docker Desktop disponível); Hostinger via SSH
-  (4 vCPUs, Debian 13, kernel 6.12.118) sem binários do SBC no PATH.
+  vs controle 261,0/255,4% (~5% menor em média, mas sobreposição de faixa com n=2).
+- FP-A2b na Hostinger (2026-12-23): A/B pareado de 12 pares (11 válidos) no SBC real
+  (EPYC, 4 vCPUs), controle e A2b compilados na mesma máquina, hash verificado por rodada:
+  delta médio de CPU do RTPengine −3,87% (mediana −2,97%), IC95 [−10,31%, +2,58%],
+  7/11 pares a favor. **INCONCLUSIVO**: a VPS compartilhada (steal 15-40%) tem ruído
+  (±10%) maior que o efeito. Evidências em
+  `research/performance-lab-v2/results/hostinger/fp-a2b-runs/`.
+- Ambiente: WSL2 sem distro Linux nativa (Docker Desktop indisponível desde 23/dez:
+  engine HTTP 500, exige reboot do Windows); Hostinger via SSH (4 vCPUs, Debian 13,
+  kernel 6.12.118).
 
 ## Próximo passo atômico
 
@@ -177,4 +182,5 @@ Execuções feitas com a máquina ociosa, sem benchmark concorrente.
 | 2026-12-22 | Escada integrada Bridge c500/c1000/c2000 (`8114814`) | c500/c1000 PASS; c2000 FAIL estrito (84,8% das 4 CPUs) | Repetição c1000 r2 PASS (`db28834`); relatório final publicado |
 | 2026-12-22 | Relatório final `LUMINOR_MEDIA_FASTPATH_RESEARCH_REPORT.md` (`db28834`) | Linha documentada; não homologada (falta Hostinger e RC.1) | Próximos passos da seção 9 |
 | 2026-12-23 | FP-A event loop RTPengine: A3-config NEUTRAL (`23ce7b3`), A2 INCONCLUSIVE 238,0/251,5 vs 261,0/255,4% (`3154319`, `a13a1be`) | ~5% menos CPU em média, não significativo com n=2 | Revisão estática achou risco de dupla entrega no A2; A2b (revalidação) pronto em `61fa374`/`59b3693` |
-| 2026-12-23 | Docker/WSL do host travado (HTTP 500 no engine; wsl.exe pendurado) | Ambiente de benchmark indisponível | Bloqueio persiste mesmo após reiniciar Docker Desktop/WSL/serviço: exige reboot do Windows. A2b aguarda build e A/B pareado |
+| 2026-12-23 | Docker/WSL do host travado (HTTP 500 no engine; wsl.exe pendurado) | Ambiente de benchmark indisponível | Bloqueio persiste mesmo após reiniciar Docker Desktop/WSL/serviço: exige reboot do Windows |
+| 2026-12-23 | FP-A2b na Hostinger: 12 pares A/B no SBC real (11 válidos) | INCONCLUSIVO: −3,87% médio, IC95 [−10,3%, +2,6%], 7/11 a favor | Repetir na bancada Ryzen quando o Docker voltar; VPS não resolve ~5% |
