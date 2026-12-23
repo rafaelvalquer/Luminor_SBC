@@ -49,8 +49,27 @@ Dados: `../../results/hybrid-dataplane/fastpath_bench_raw.csv`.
 - Ganho combinado não é soma dos ganhos individuais; esta medição é conjunta no mesmo
   protótipo.
 
-## 5. Conclusão
+## 5. Controle negativo: UDP real com I/O de sockets
+
+Mesmo pipeline, mas com pacotes UDP reais (dispatcher `recvmmsg(16)` → filas → 4 workers →
+`sendmmsg`, 4 senders, 5 repetições de 3 s):
+
+| Implementação | pps (mediana) |
+| --- | ---: |
+| Ingênuo | 1.076.064 |
+| FastPath | 1.082.025 |
+
+Ganho de +0,5% (dentro do ruído). Conclusão importante: quando o I/O de sockets reais domina
+(83% do custo no kernel, conforme o profiling), as otimizações de fila/sessão/pool ficam
+mascaradas. Para o RC.1 isso significa: o ganho real vem de reduzir travessias de kernel
+(io_uring +21-22%, batching), enquanto o layout de filas/sessões importa quando o CPU de
+userspace é o gargalo (ex.: transcoding).
+
+## 6. Conclusão
 
 O protótipo integrado é reproduzível, testado e sustenta ganho conjunto de 2,8× a 7,9×
-sobre uma implementação ingênua em carga sintética multicore. Classificação: WINNER
-(protótipo), com validação no SBC real pendente.
+sobre uma implementação ingênua em carga sintética multicore. Em UDP real o ganho
+desaparece (+0,5%), pois o kernel domina o I/O. Classificação: WINNER (protótipo), com
+validação no SBC real pendente.
+
+Dados UDP real: `../../results/hybrid-dataplane/fastpath_udp_raw.csv`.

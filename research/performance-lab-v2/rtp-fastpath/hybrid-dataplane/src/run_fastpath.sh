@@ -13,5 +13,6 @@ gcc -O2 -pthread -o /tmp/fastpath "$SRC"
 /tmp/fastpath test | tee "$OUT/fastpath_test.txt"
 
 /tmp/fastpath bench 3 > "$OUT/fastpath_bench_raw.csv"
+/tmp/fastpath udp 5 > "$OUT/fastpath_udp_raw.csv"
 
 echo "concluido: $OUT"

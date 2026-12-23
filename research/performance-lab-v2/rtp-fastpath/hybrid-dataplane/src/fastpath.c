@@ -18,6 +18,9 @@
  * Compilar: gcc -O2 -pthread -o fastpath fastpath.c
  */
 #define _GNU_SOURCE
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
 #include <pthread.h>
 #include <sched.h>
 #include <stdatomic.h>
@@ -25,7 +28,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/types.h>
 #include <time.h>
+#include <unistd.h>
 
 #define RING_CAP 4096
 #define RING_MASK (RING_CAP - 1)
@@ -373,6 +379,249 @@ static void bench_one(int impl, int workers, int rep)
     fflush(stdout);
 }
 
+/* ================= modo UDP real (I/O + pipeline) ================= */
+
+#define UDP_PKT 172
+
+typedef struct {
+    int ingest_fd, egress_fd, sink_fd, send_fd;
+    struct sockaddr_in ingest_addr;
+    int workers, seconds, impl, senders;
+    volatile int stop;
+    ring_t rings[MAX_WORKERS];
+    mring_t nring;
+    shard_t *shards;
+    _Atomic uint64_t forwarded;
+} uctx_t;
+
+static uctx_t *u;
+
+static void *udp_sender(void *arg)
+{
+    int idx = ((targ_t *)arg)->idx;
+    pin_cpu(20 + 2 * idx);
+    struct mmsghdr msgs[32];
+    struct iovec iov[32];
+    char payload[32][UDP_PKT];
+    memset(payload, 0xB7, sizeof(payload));
+    memset(msgs, 0, sizeof(msgs));
+    for (int i = 0; i < 32; i++) {
+        iov[i].iov_base = payload[i];
+        iov[i].iov_len = UDP_PKT;
+        msgs[i].msg_hdr.msg_iov = &iov[i];
+        msgs[i].msg_hdr.msg_iovlen = 1;
+        msgs[i].msg_hdr.msg_name = &u->ingest_addr;
+        msgs[i].msg_hdr.msg_namelen = sizeof(u->ingest_addr);
+    }
+    uint64_t seed = 0x1234 + (uint64_t)idx;
+    while (!u->stop) {
+        for (int i = 0; i < 32; i++) {
+            seed = mix64(seed);
+            uint64_t cid = (seed & 7) ? (mix64(seed) % HOT_SET) + 1
+                                     : mix64(seed + 1) + HOT_SET + 1;
+            memcpy(payload[i], &cid, sizeof(cid));
+        }
+        sendmmsg(u->send_fd, msgs, 32, 0);
+    }
+    return NULL;
+}
+
+static void *udp_dispatcher(void *arg)
+{
+    (void)arg;
+    pin_cpu(0);
+    struct mmsghdr msgs[16];
+    struct iovec iov[16];
+    char bufs[16][2048];
+    memset(msgs, 0, sizeof(msgs));
+    for (int i = 0; i < 16; i++) {
+        iov[i].iov_base = bufs[i];
+        iov[i].iov_len = sizeof(bufs[i]);
+        msgs[i].msg_hdr.msg_iov = &iov[i];
+        msgs[i].msg_hdr.msg_iovlen = 1;
+    }
+    while (!u->stop) {
+        int n = recvmmsg(u->ingest_fd, msgs, 16, 0, NULL);
+        for (int j = 0; j < n; j++) {
+            pkt_t p;
+            memset(&p, 0, sizeof(p));
+            memcpy(&p.call_id, bufs[j], sizeof(p.call_id));
+            p.seq = (uint32_t)j;
+            if (u->impl == 0) {
+                while (!mring_push(&u->nring, p) && !u->stop) {
+                }
+            } else {
+                int w = (int)(mix64(p.call_id) % (uint64_t)u->workers);
+                while (!ring_push(&u->rings[w], p) && !u->stop) {
+                }
+            }
+        }
+    }
+    return NULL;
+}
+
+static void *udp_worker(void *arg)
+{
+    int idx = ((targ_t *)arg)->idx;
+    pin_cpu(2 + 2 * idx);
+    struct mmsghdr out[64];
+    struct iovec oiov[64];
+    char *scratch = malloc(64 * UDP_PKT);
+    memset(out, 0, sizeof(out));
+    long fwd = 0;
+    int ab = 8;
+
+    while (!u->stop) {
+        int n = 0;
+        int limit = u->impl == 0 ? 16 : ab;
+        while (n < limit) {
+            pkt_t p;
+            int r = u->impl == 0 ? mring_pop(&u->nring, &p) : ring_pop(&u->rings[idx], &p);
+            if (!r)
+                break;
+            if (u->impl == 0)
+                naive_process(p);
+            else
+                shard_process(&u->shards[idx], p);
+            memcpy(scratch + n * UDP_PKT, &p.call_id, sizeof(p.call_id));
+            oiov[n].iov_base = scratch + n * UDP_PKT;
+            oiov[n].iov_len = UDP_PKT;
+            out[n].msg_hdr.msg_iov = &oiov[n];
+            out[n].msg_hdr.msg_iovlen = 1;
+            n++;
+        }
+        if (n > 0) {
+            int s = sendmmsg(u->egress_fd, out, n, 0);
+            if (s > 0)
+                fwd += s;
+        }
+        if (u->impl == 1) {
+            if (n == ab && ab < 32)
+                ab += 2;
+            else if (n < ab / 2 && ab > 1) {
+                ab -= 2;
+                if (ab < 1)
+                    ab = 1;
+            }
+        }
+        if (n == 0)
+            sched_yield();
+    }
+    __atomic_fetch_add(&u->forwarded, (uint64_t)fwd, __ATOMIC_RELAXED);
+    free(scratch);
+    return NULL;
+}
+
+static int bind_udp_sock(int *fd, struct sockaddr_in *addr)
+{
+    *fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (*fd < 0)
+        return -1;
+    int buf = 4 * 1024 * 1024;
+    setsockopt(*fd, SOL_SOCKET, SO_RCVBUF, &buf, sizeof(buf));
+    setsockopt(*fd, SOL_SOCKET, SO_SNDBUF, &buf, sizeof(buf));
+    memset(addr, 0, sizeof(*addr));
+    addr->sin_family = AF_INET;
+    addr->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr->sin_port = 0;
+    if (bind(*fd, (struct sockaddr *)addr, sizeof(*addr)) != 0)
+        return -1;
+    socklen_t len = sizeof(*addr);
+    return getsockname(*fd, (struct sockaddr *)addr, &len);
+}
+
+static void *udp_sink(void *arg)
+{
+    (void)arg;
+    pin_cpu(30);
+    char buf[2048];
+    while (!u->stop)
+        recv(u->sink_fd, buf, sizeof(buf), 0);
+    return NULL;
+}
+
+static void udp_one(int impl, int rep)
+{
+    static uctx_t c;
+    memset(&c, 0, sizeof(c));
+    c.impl = impl;
+    c.workers = 4;
+    c.senders = 4;
+    c.seconds = 3;
+    u = &c;
+
+    int ingest_fd, sink_fd;
+    struct sockaddr_in ingest_addr, sink_addr;
+    if (bind_udp_sock(&ingest_fd, &ingest_addr) || bind_udp_sock(&sink_fd, &sink_addr)) {
+        perror("bind");
+        exit(1);
+    }
+    c.ingest_fd = ingest_fd;
+    c.sink_fd = sink_fd;
+    c.ingest_addr = ingest_addr;
+    c.send_fd = socket(AF_INET, SOCK_DGRAM, 0);
+    c.egress_fd = socket(AF_INET, SOCK_DGRAM, 0);
+    connect(c.egress_fd, (struct sockaddr *)&sink_addr, sizeof(sink_addr));
+    struct timeval tv = {0, 100 * 1000};
+    setsockopt(ingest_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(sink_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    int flags = fcntl(c.send_fd, F_GETFL, 0);
+    fcntl(c.send_fd, F_SETFL, flags | O_NONBLOCK);
+
+    pthread_mutex_init(&c.nring.m, NULL);
+    c.shards = malloc(sizeof(shard_t) * MAX_WORKERS);
+    for (int w = 0; w < MAX_WORKERS; w++)
+        shard_init(&c.shards[w]);
+
+    pthread_t th_w[MAX_WORKERS], th_snd[4], th_disp, th_sink;
+    targ_t aw[MAX_WORKERS], as[4];
+
+    pthread_create(&th_sink, NULL, udp_sink, NULL);
+    pthread_create(&th_disp, NULL, udp_dispatcher, NULL);
+    for (int w = 0; w < c.workers; w++) {
+        aw[w].idx = w;
+        pthread_create(&th_w[w], NULL, udp_worker, &aw[w]);
+    }
+    for (int s = 0; s < c.senders; s++) {
+        as[s].idx = s;
+        pthread_create(&th_snd[s], NULL, udp_sender, &as[s]);
+    }
+
+    struct timespec dur = {c.seconds, 0};
+    nanosleep(&dur, NULL);
+    c.stop = 1;
+    for (int s = 0; s < c.senders; s++)
+        pthread_join(th_snd[s], NULL);
+    pthread_join(th_disp, NULL);
+    for (int w = 0; w < c.workers; w++)
+        pthread_join(th_w[w], NULL);
+    pthread_join(th_sink, NULL);
+
+    char drain[2048];
+    while (recv(sink_fd, drain, sizeof(drain), 0) > 0) {
+    }
+
+    uint64_t fwd = atomic_load(&c.forwarded);
+    printf("%s,4,%d,%llu,%.0f\n", impl == 0 ? "naive" : "fastpath", rep,
+           (unsigned long long)fwd, (double)fwd / (double)c.seconds);
+    fflush(stdout);
+
+    free(c.shards);
+    close(ingest_fd);
+    close(sink_fd);
+    close(c.send_fd);
+    close(c.egress_fd);
+}
+
+static void fastpath_udp(int reps)
+{
+    printf("impl,workers,rep,forwarded,pps\n");
+    for (int rep = 0; rep < reps; rep++) {
+        udp_one(0, rep);
+        udp_one(1, rep);
+    }
+}
+
 /* ================= testes de correcao ================= */
 
 #define CHECK(cond, msg)                                                       \
@@ -488,6 +737,14 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    fprintf(stderr, "uso: %s test|bench [reps]\n", argv[0]);
+    if (argc > 1 && !strcmp(argv[1], "udp")) {
+        int reps = 3;
+        if (argc > 2)
+            reps = atoi(argv[2]);
+        fastpath_udp(reps);
+        return 0;
+    }
+
+    fprintf(stderr, "uso: %s test|bench|udp [reps]\n", argv[0]);
     return 1;
 }
