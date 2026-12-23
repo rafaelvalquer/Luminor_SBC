@@ -98,6 +98,16 @@ atraso fwd p99 **55,5 ms**, jitter médio 3,3 ms, RSS 1.214 MB).
 - Capacidade: c1000 confortável, c2000 no limite; joelho da Hostinger entre 2.000 e 2.500
   chamadas com 2 vCPUs para o SBC.
 
+## Bridge c2500 (saturação)
+
+`hostinger-bridge-c2500-w60-r1-07cc97f2`: **FAIL**.
+- SBC a **99,2%** das vCPUs alocadas; OpenSIPS subiu para 34,1% de um núcleo (era ~2%);
+  p99 SIP **197,9 ms**; 15.220 retransmissões; apenas 107/3.152 chamadas concluídas;
+  gerador SIPp encerrou com rc=1; captura com drops (9 pacotes).
+- Conclusão: saturação confirmada. O joelho da Hostinger (2 vCPUs para o SBC) está entre
+  **2.000 (PASS, ~88%) e 2.500 (FAIL, 99,2%)**, coerente com o histórico da campanha
+  (2.000 sustentado; 2.500 apenas exploratório).
+
 ## Pass-through G.729 c500
 
 `hostinger-passthrough_g729-c500-w60-r1-97b030a1`: **PASS** (0 perda RTP, RTPengine
