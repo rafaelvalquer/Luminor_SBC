@@ -30,6 +30,18 @@ RTP ingress
 Componentes descartados/adiados: LTO/PGO (NEUTRAL), SMT emparelhado (NEUTRAL),
 eliminação de cópias como prioridade (NEUTRAL - baixo ganho), XDP/AF_XDP/DPDK (BLOCKED).
 
+## 2.1 Atualização 2026-12-22 (upstream e MultiSocket)
+
+- **io_uring já existe no RTPengine upstream** (mr12.5.1.31: `uring_poller_loop`,
+  `--io-uring-buffers`); o runtime do SBC foi compilado sem liburing. FP-E = habilitar e
+  medir, não inventar. Não reivindicar como inovação.
+- **Kernel forwarding já existe upstream** (`kernel-module/xt_RTPENGINE.c`); bloqueado por
+  headers/ambiente e por exigir autorização para carregar módulo.
+- **MultiSocket (EXP-RTP-016):** em milhares de sockets a 50 pps, `recvmmsg` por socket não
+  traz ganho (1,00 pacote/evento); o custo é o despacho de eventos. Priorizar event loop por
+  worker (epoll único ou io_uring multishot) sobre batching por socket. Pitfall: `recvmmsg`
+  sem `MSG_WAITFORONE` espera o lote encher em socket bloqueante.
+
 ## 3. Riscos de integração
 
 - Interações entre sharding e renegociação/NAT: validar re-INVITE, alteração de endereço,

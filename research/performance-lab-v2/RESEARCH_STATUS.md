@@ -17,14 +17,16 @@ resultados pendentes são explicitamente registrados como pendentes.
 - Criação da branch experimental `research/perf-rtp-fastpath` (worktree
   `D:\Projetos\Luminor_SBC_RTP_Lab`).
 - Criação da estrutura do laboratório em `research/performance-lab-v2/`.
-- Inventário parcial do Ryzen (Ryzen 9 5950X, 16 núcleos / 32 threads, Zen 3, AVX2) e da
-  Hostinger (4 vCPUs, 15 GiB, Debian 13, kernel 6.12.118, AVX2/AVX-512).
-- Modelo matemático de processamento (`mathematical-models/MODEL.md`) e resumo da leitura
-  dos benchmarks (`benchmarks/README.md`).
-- EXP-RTP-002 (batching de syscalls) com microbenchmark executado no Ryzen via container
-  Linux: pps mediano 550.813 (lote 1) → 1.401.657 (lote 16) → 1.473.309 (lote 64);
-  joelho no lote 8. Classificação PROMISING; análise em
-  `rtp-fastpath/syscall-batching/RESULTS.md`.
+- Inventário do Ryzen (Ryzen 9 5950X, 16 núcleos / 32 threads, Zen 3, AVX2, SMT em pares
+  consecutivos) e da Hostinger (4 vCPUs, EPYC 9355P, AVX2/AVX-512, steal 1-7%).
+- Microbenchmarks: batching, filas, pools, hot/cold, sharding, io_uring, cópias.
+- Profiling do SBC real: ~83% do custo do RTPengine no kernel (epoll_wait 44%,
+  sendmsg 24%); IPC 0,31; branch-misses 12,6%.
+- Benchmark integrado no SBC real: qualificações (Bridge/G.711/G.729), escada Bridge
+  (c500/c1000/c2000/c2500) nas duas máquinas, CAPS 25.
+- RC.2 recuperada e comparada (ABBA c100): Luminor ~3,1% menos CPU que Standard.
+- MultiSocket RTP Benchmark (EXP-RTP-016): batching por socket sem ganho a 50 pps.
+- Análise upstream mr12.5.1.31: io_uring e kernel module já existem; runtime sem liburing.
 - Registro de limites do ambiente (WSL2 sem distro Linux; profiling Linux bloqueado no
   host local).
 
