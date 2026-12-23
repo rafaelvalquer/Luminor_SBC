@@ -24,6 +24,12 @@ if [ ! -d rtpengine ]; then
 fi
 cd /work/rtpengine
 
+# aplica o patch candidato FP-A (se presente)
+PATCH=/repo/research/performance-lab-v2/rtp-fastpath/hybrid-dataplane/patches/fp-a-poller-batch.patch
+if [ -f "$PATCH" ]; then
+    git apply "$PATCH" && echo "== patch FP-A aplicado ==" || echo "== aviso: patch FP-A nao aplicado =="
+fi
+
 make -j"$(nproc)"
 mkdir -p /out
 BIN=$(find /work/rtpengine -maxdepth 3 -type f -name rtpengine -perm -u+x | head -1)
