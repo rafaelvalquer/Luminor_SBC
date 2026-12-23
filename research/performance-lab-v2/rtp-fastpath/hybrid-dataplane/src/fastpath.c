@@ -19,7 +19,9 @@
  */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
+#include <errno.h>
 #include <fcntl.h>
+#include <linux/io_uring.h>
 #include <netinet/in.h>
 #include <pthread.h>
 #include <sched.h>
@@ -28,7 +30,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/syscall.h>
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
@@ -540,6 +544,140 @@ static void *udp_sink(void *arg)
     return NULL;
 }
 
+/* ---- io_uring minimo para o dispatcher (EXP-RTP-009/015) ---- */
+
+struct fp_uring {
+    int fd;
+    unsigned *sq_head, *sq_tail, *sq_mask, *sq_entries, *sq_array;
+    struct io_uring_sqe *sqes;
+    unsigned *cq_head, *cq_tail, *cq_mask;
+    struct io_uring_cqe *cqes;
+    void *sq_ptr, *cq_ptr;
+    unsigned to_submit;
+};
+static struct fp_uring g_ring;
+
+static int uring_setup2(struct fp_uring *r, unsigned entries)
+{
+    struct io_uring_params p;
+    memset(&p, 0, sizeof(p));
+    r->fd = (int)syscall(__NR_io_uring_setup, entries, &p);
+    if (r->fd < 0)
+        return -1;
+    size_t sq_sz = p.sq_off.array + p.sq_entries * sizeof(unsigned);
+    size_t cq_sz = p.cq_off.cqes + p.cq_entries * sizeof(struct io_uring_cqe);
+    if (p.features & IORING_FEAT_SINGLE_MMAP) {
+        if (cq_sz > sq_sz)
+            sq_sz = cq_sz;
+        r->sq_ptr = mmap(0, sq_sz, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE,
+                         r->fd, IORING_OFF_SQ_RING);
+        if (r->sq_ptr == MAP_FAILED)
+            return -1;
+        r->cq_ptr = r->sq_ptr;
+    } else {
+        r->sq_ptr = mmap(0, sq_sz, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE,
+                         r->fd, IORING_OFF_SQ_RING);
+        r->cq_ptr = mmap(0, cq_sz, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE,
+                         r->fd, IORING_OFF_CQ_RING);
+        if (r->sq_ptr == MAP_FAILED || r->cq_ptr == MAP_FAILED)
+            return -1;
+    }
+    r->sqes = mmap(0, p.sq_entries * sizeof(struct io_uring_sqe), PROT_READ | PROT_WRITE,
+                   MAP_SHARED | MAP_POPULATE, r->fd, IORING_OFF_SQES);
+    if (r->sqes == MAP_FAILED)
+        return -1;
+    r->sq_head = (unsigned *)((char *)r->sq_ptr + p.sq_off.head);
+    r->sq_tail = (unsigned *)((char *)r->sq_ptr + p.sq_off.tail);
+    r->sq_mask = (unsigned *)((char *)r->sq_ptr + p.sq_off.ring_mask);
+    r->sq_entries = (unsigned *)((char *)r->sq_ptr + p.sq_off.ring_entries);
+    r->sq_array = (unsigned *)((char *)r->sq_ptr + p.sq_off.array);
+    r->cq_head = (unsigned *)((char *)r->cq_ptr + p.cq_off.head);
+    r->cq_tail = (unsigned *)((char *)r->cq_ptr + p.cq_off.tail);
+    r->cq_mask = (unsigned *)((char *)r->cq_ptr + p.cq_off.ring_mask);
+    r->cqes = (struct io_uring_cqe *)((char *)r->cq_ptr + p.cq_off.cqes);
+    r->to_submit = 0;
+    return 0;
+}
+
+static struct io_uring_sqe *uring_get_sqe2(struct fp_uring *r)
+{
+    unsigned tail = __atomic_load_n(r->sq_tail, __ATOMIC_RELAXED);
+    unsigned head = __atomic_load_n(r->sq_head, __ATOMIC_ACQUIRE);
+    if (tail - head >= *r->sq_entries)
+        return NULL;
+    unsigned idx = tail & *r->sq_mask;
+    struct io_uring_sqe *sqe = &r->sqes[idx];
+    memset(sqe, 0, sizeof(*sqe));
+    r->sq_array[idx] = idx;
+    __atomic_store_n(r->sq_tail, tail + 1, __ATOMIC_RELEASE);
+    r->to_submit++;
+    return sqe;
+}
+
+static int uring_enter2(struct fp_uring *r, unsigned wait_nr)
+{
+    int ret = (int)syscall(__NR_io_uring_enter, r->fd, r->to_submit, wait_nr,
+                           wait_nr ? IORING_ENTER_GETEVENTS : 0, NULL, 0);
+    r->to_submit = 0;
+    return ret;
+}
+
+static int uring_post_recv2(struct fp_uring *r, int fd, void *buf, size_t len, uint64_t tag)
+{
+    struct io_uring_sqe *sqe = uring_get_sqe2(r);
+    if (!sqe)
+        return -1;
+    sqe->opcode = IORING_OP_RECV;
+    sqe->fd = fd;
+    sqe->addr = (uint64_t)(uintptr_t)buf;
+    sqe->len = (uint32_t)len;
+    sqe->user_data = tag;
+    return 0;
+}
+
+static void *udp_dispatcher_uring(void *arg)
+{
+    (void)arg;
+    pin_cpu(0);
+    struct fp_uring *r = &g_ring;
+    if (uring_setup2(r, 128) != 0) {
+        perror("io_uring_setup");
+        return NULL;
+    }
+    enum { K = 32 };
+    static char bufs[K][2048];
+    for (int i = 0; i < K; i++)
+        uring_post_recv2(r, u->ingest_fd, bufs[i], sizeof(bufs[i]), (uint64_t)i);
+    uring_enter2(r, 0);
+
+    while (!u->stop) {
+        int ret = uring_enter2(r, 1);
+        if (ret < 0 && errno != EINTR)
+            break;
+        unsigned head = __atomic_load_n(r->cq_head, __ATOMIC_RELAXED);
+        unsigned tail = __atomic_load_n(r->cq_tail, __ATOMIC_ACQUIRE);
+        while (head != tail) {
+            struct io_uring_cqe *cqe = &r->cqes[head & *r->cq_mask];
+            int idx = (int)cqe->user_data;
+            int n = cqe->res;
+            head++;
+            if (n > 0) {
+                pkt_t p;
+                memset(&p, 0, sizeof(p));
+                memcpy(&p.call_id, bufs[idx], sizeof(p.call_id));
+                int w = (int)(mix64(p.call_id) % (uint64_t)u->workers);
+                while (!ring_push(&u->rings[w], p) && !u->stop) {
+                }
+            }
+            uring_post_recv2(r, u->ingest_fd, bufs[idx], 2048, (uint64_t)idx);
+        }
+        __atomic_store_n(r->cq_head, head, __ATOMIC_RELEASE);
+        uring_enter2(r, 0);
+    }
+    close(r->fd);
+    return NULL;
+}
+
 static void udp_one(int impl, int rep)
 {
     static uctx_t c;
@@ -577,7 +715,10 @@ static void udp_one(int impl, int rep)
     targ_t aw[MAX_WORKERS], as[4];
 
     pthread_create(&th_sink, NULL, udp_sink, NULL);
-    pthread_create(&th_disp, NULL, udp_dispatcher, NULL);
+    if (impl == 2)
+        pthread_create(&th_disp, NULL, udp_dispatcher_uring, NULL);
+    else
+        pthread_create(&th_disp, NULL, udp_dispatcher, NULL);
     for (int w = 0; w < c.workers; w++) {
         aw[w].idx = w;
         pthread_create(&th_w[w], NULL, udp_worker, &aw[w]);
@@ -602,7 +743,8 @@ static void udp_one(int impl, int rep)
     }
 
     uint64_t fwd = atomic_load(&c.forwarded);
-    printf("%s,4,%d,%llu,%.0f\n", impl == 0 ? "naive" : "fastpath", rep,
+    const char *name = impl == 0 ? "naive" : impl == 1 ? "fastpath-mmsg" : "fastpath-uring";
+    printf("%s,4,%d,%llu,%.0f\n", name, rep,
            (unsigned long long)fwd, (double)fwd / (double)c.seconds);
     fflush(stdout);
 
@@ -619,6 +761,7 @@ static void fastpath_udp(int reps)
     for (int rep = 0; rep < reps; rep++) {
         udp_one(0, rep);
         udp_one(1, rep);
+        udp_one(2, rep);
     }
 }
 

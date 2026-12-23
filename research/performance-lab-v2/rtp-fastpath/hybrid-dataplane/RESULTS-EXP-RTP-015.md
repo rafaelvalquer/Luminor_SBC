@@ -51,25 +51,30 @@ Dados: `../../results/hybrid-dataplane/fastpath_bench_raw.csv`.
 
 ## 5. Controle negativo: UDP real com I/O de sockets
 
-Mesmo pipeline, mas com pacotes UDP reais (dispatcher `recvmmsg(16)` → filas → 4 workers →
-`sendmmsg`, 4 senders, 5 repetições de 3 s):
+Mesmo pipeline, mas com pacotes UDP reais (dispatcher → filas → 4 workers → `sendmmsg`,
+4 senders, 5 repetições de 3 s). Três variantes:
 
-| Implementação | pps (mediana) |
-| --- | ---: |
-| Ingênuo | 1.076.064 |
-| FastPath | 1.082.025 |
+| Implementação | pps (mediana) | vs ingênuo |
+| --- | ---: | ---: |
+| Ingênuo (mutex + AoS + pool global) | 1.057.557 | — |
+| FastPath, dispatcher `recvmmsg` | **1.124.371** | **+6,3%** |
+| FastPath, dispatcher io_uring | 1.069.251 | +1,1% |
 
-Ganho de +0,5% (dentro do ruído). Conclusão importante: quando o I/O de sockets reais domina
-(83% do custo no kernel, conforme o profiling), as otimizações de fila/sessão/pool ficam
-mascaradas. Para o RC.1 isso significa: o ganho real vem de reduzir travessias de kernel
-(io_uring +21-22%, batching), enquanto o layout de filas/sessões importa quando o CPU de
-userspace é o gargalo (ex.: transcoding).
+Conclusões:
+- Sob I/O de sockets reais, o ganho do pipeline Fast Path é modesto (+6,3%): o kernel domina
+  (~83% do custo, conforme o profiling), mascarando as otimizações de fila/sessão/pool.
+- io_uring como dispatcher **não** trouxe ganho neste desenho (recvmmsg foi melhor); não
+  adotar io_uring apenas por ser moderno. O ganho de io_uring no EXP-RTP-009 ocorreu no
+  desenho de recepção com K recvs pré-postados em um único thread, não neste papel.
+- Para o RC.1: o maior retorno está em reduzir travessias de kernel no caminho de
+  recepção/entrega (batching, desenho de event loop) e em cenários CPU-bound (transcoding),
+  onde o layout de filas/sessões importa.
 
 ## 6. Conclusão
 
 O protótipo integrado é reproduzível, testado e sustenta ganho conjunto de 2,8× a 7,9×
-sobre uma implementação ingênua em carga sintética multicore. Em UDP real o ganho
-desaparece (+0,5%), pois o kernel domina o I/O. Classificação: WINNER (protótipo), com
-validação no SBC real pendente.
+sobre uma implementação ingênua em carga sintética multicore. Em UDP real o ganho cai para
++6,3% (recvmmsg) e +1,1% (io_uring no dispatcher), pois o kernel domina o I/O.
+Classificação: WINNER (protótipo), com validação no SBC real pendente.
 
 Dados UDP real: `../../results/hybrid-dataplane/fastpath_udp_raw.csv`.
