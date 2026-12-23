@@ -101,6 +101,30 @@ caminho de remoção + revalidação no laço de callbacks). Build e A/B pendent
 Cuidado conhecido: a leitura sem lock de `p->items` adiciona exposição apenas no
 encerramento (mesma classe da corrida já existente do upstream, que não trava o
 `poller_free`).
+
+### 3.5 Resultado A2b na Hostinger (2026-12-23): INCONCLUSIVE
+
+A/B pareado no SBC real da Hostinger (EPYC 9355P, 4 vCPUs; SBC 0,1 / gerador 2,3;
+Bridge c1000; CAPS 10; janela 60 s), controle e A2b compilados na mesma máquina
+(mr12.5.1.31, mesmas dependências), hash do binário verificado antes de cada rodada:
+
+| Estatística | Valor |
+| --- | ---: |
+| Pares válidos (concorrência ≥ 90%) | 11 de 12 |
+| Delta médio de CPU do RTPengine | −3,87% |
+| Mediana | −2,97% |
+| IC95 (t, gl=10) | [−10,31%, +2,58%] |
+| Pares a favor do A2b | 7 de 11 |
+
+- Sem ganho significativo: o IC cruza zero e o teste de sinal não é significativo.
+- Nos pares finais (steal ≈ 40%) o delta some (+2,8, +1,2, −6,7, +11,1): a VPS
+  compartilhada tem ruído maior que o efeito procurado (rodadas com o mesmo binário
+  variaram 107-141% de núcleo, ±10%).
+- Não houve crash nem perda sistemática de RTP com o A2b (1 perda isolada em 2 rodadas,
+  dentro do ruído de amostragem).
+- Classificação: INCONCLUSIVE (PROMISING). A decisão final exige a bancada Ryzen
+  (steal ≈ 0, CPUs dedicadas) quando o Docker do host voltar; a correção de
+  concorrência do A2b permanece pré-requisito independentemente do número de CPU.
 - Sem perda RTP; jitter instável entre execuções.
 - Classificação: INCONCLUSIVE (PROMISING). Próxima ação: 3-5 repetições pareadas
   A2/controle para intervalo de confiança antes de qualquer decisão.
