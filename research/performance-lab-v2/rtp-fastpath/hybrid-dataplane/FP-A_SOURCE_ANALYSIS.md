@@ -9,10 +9,19 @@ Fonte: clone da tag `mr12.5.1.31` (mesma versão do runtime do SBC).
 - `poller-size` (máx. de eventos por iteração) tem padrão **128** — não é lote pequeno.
 - Por evento, o loop:
   1. `mutex_lock(&p->lock)`;
-  2. para cada evento: `obj_hold`, `mutex_unlock`, callback (`stream_fd_readable` →
-     `recvmsg` de **um** pacote), `obj_put`, `mutex_lock` de novo.
+  2. para cada evento: `obj_hold`, `mutex_unlock`, callback (`stream_fd_readable`),
+     `obj_put`, `mutex_lock` de novo.
 - Threads de poller = `num_threads` (padrão = núcleos disponíveis; 4 no SBC).
 - `thread_sleep_time` controla o timeout do `epoll_wait`.
+
+## 1.1 Correção da análise inicial (2026-12-23)
+
+`stream_fd_readable` (`daemon/media_socket.c`) **já drena** o socket em loop até EAGAIN,
+com contador `active_read_events`, limite `MAX_RECV_ITERS` e contabilidade de strikes.
+Logo a hipótese A1 (drenar lote por evento) **já está implementada upstream** e não é um
+candidato válido. O envio é 1 `sendmsg` por pacote, mas cada fluxo tem socket próprio
+(~50 pps), então `sendmmsg` não agruparia pacotes do mesmo socket: a batching de envio
+também não é viável no desenho atual.
 
 ## 2. Evidência de profiling (SBC real)
 
@@ -42,10 +51,22 @@ Fonte: clone da tag `mr12.5.1.31` (mesma versão do runtime do SBC).
 
 ## 5. Próximo candidato mínimo recomendado
 
-A2 + A1 em um patch pequeno e reversível: no `poller_poll`, manter o lock apenas para
-localizar/segurar o item e, no callback de media, drenar com `recvmmsg` limitado
-(MSG_WAITFORONE) respeitando o orçamento de latência. Medir com o mesmo A/B (binário
-patcheado vs atual) no SBC real, 3 repetições, verificando perda/SSRC/sequência.
+A1 foi descartada (já existe upstream). A2 (reduzir churn do lock do poller) permanece a
+única otimização de baixo risco com evidência de contenção (19,25% em slowpath), porém o
+ganho esperado é limitado ao overhead de sincronização.
 
 Critério de aceitação: redução ≥ 5% no CPU do RTPengine sem aumento de perda/jitter;
 caso contrário, REJECTED.
+
+## 6. Conclusão da fase de otimização do RTPengine
+
+- O caminho por pacote é dominado pelo kernel (recv/send UDP); o engine já drena eventos
+  e não há batching de envio possível no desenho de socket por fluxo.
+- Ganhos estruturais exigiriam A3 (sockets por worker/afinidade) ou kernel forwarding -
+  ambos bloqueados neste ambiente (A3 requer cirurgia profunda; kernel forwarding requer
+  módulo/headers/autorização).
+- Candidatos de configuração já medidos: `num-threads` (neutro em CPU; 2 piora jitter) e
+  io_uring (REJECTED no SBC real).
+- Estado: otimização incremental do RTPengine sem candidato de baixo risco restante;
+  registrar e direcionar o esforço para integração da arquitetura Fast Path quando houver
+  build do SBC.
