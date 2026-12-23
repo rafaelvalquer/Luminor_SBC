@@ -6,8 +6,10 @@ Fase FP-A (otimização do event loop do RTPengine mr12.5.1.31):
 - A1 (drenar lote por evento): descartada, já existe upstream.
 - A3-config (`--poller-per-thread`): NEUTRAL (266,7% vs 261,0%; não reduz CPU).
 - A2 (patch do churn de lock no `poller_poll`): INCONCLUSIVE (PROMISING) —
-  r1 238,0%, r2 251,5% vs controle 261,0% (~6% menor em média, sobreposição de faixa).
-  Faltam 3-5 repetições pareadas para decidir WINNER vs REJECTED.
+  r1 238,0%, r2 251,5% vs controles 261,0/255,4% (~5% menor em média, sobreposição de
+  faixa) **e com risco de correção na revisão estática** (dupla entrega de eventos no
+  mesmo lote pode causar duplo `call_destroy`). Próxima: variante A2b com revalidação
+  `pdata[fd] == it` antes do callback, rebuild e A/B pareado.
 
 EXP-RTP-002 (batching de syscalls) concluído no microbenchmark: PROMISING
 (pps mediano 550.813 no lote 1 → 1.401.657 no lote 16 → 1.473.309 no lote 64; joelho no

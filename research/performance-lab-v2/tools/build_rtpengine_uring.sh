@@ -24,11 +24,12 @@ if [ ! -d rtpengine ]; then
 fi
 cd /work/rtpengine
 
-# aplica o patch candidato FP-A (se presente)
-PATCH=/repo/research/performance-lab-v2/rtp-fastpath/hybrid-dataplane/patches/fp-a-poller-batch.patch
+# aplica o patch candidato FP-A (se presente). FP_A_PATCH permite alternar entre
+# fp-a-poller-batch.patch (A2) e fp-a-poller-batch-revalidate.patch (A2b).
+PATCH=${FP_A_PATCH:-/repo/research/performance-lab-v2/rtp-fastpath/hybrid-dataplane/patches/fp-a-poller-batch-revalidate.patch}
 if [ -f "$PATCH" ]; then
     sed 's/\r$//' "$PATCH" > /tmp/fp-a.patch
-    git apply --whitespace=nowarn /tmp/fp-a.patch && echo "== patch FP-A aplicado ==" \
+    git apply --whitespace=nowarn /tmp/fp-a.patch && echo "== patch FP-A aplicado: $PATCH ==" \
         || echo "== aviso: patch FP-A nao aplicado =="
 fi
 

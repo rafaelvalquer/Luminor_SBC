@@ -63,13 +63,44 @@ Mesmo build (Debian 13, liburing), com e sem o patch:
 
 | Execução | RTPengine (% de 1 núcleo) | Jitter | p99 fwd | Perda RTP |
 | --- | ---: | ---: | ---: | --- |
-| Controle (sem patch) | 261,0% | 7,3 ms | 0,166 ms | 0 |
+| Controle r1 (sem patch) | 261,0% | 7,3 ms | 0,166 ms | 0 |
+| Controle r2 (sem patch) | 255,4% | 14,8 ms máx/fluxo | 24,963 ms (SIP) | 0 |
 | A2 r1 | 238,0% | 19,8 ms | 0,554 ms | 0 |
 | A2 r2 | 251,5% | 7,6 ms | 0,159 ms | 0 |
 
-- Média A2 ≈ 244,8% vs ~261% do controle: ~6% menor em média (acima do critério de 5%),
-  porém a r2 (251,5%) se sobrepõe à faixa do controle (251,7-283,4% em rodadas da
-  baseline): **não significativo com n=2**.
+- Controles: média 258,2% (261,0; 255,4). A2: média 244,8% (238,0; 251,5) → ~5,2% menor
+  em média (no limite do critério de 5%), porém as faixas ainda se sobrepõem:
+  **não significativo com n=2 por lado**.
+
+### 3.4 Revisão estática do patch A2 (2026-12-23): RISCO DE CORREÇÃO
+
+O laço original re-consulta `p->items->pdata[fd]` sob o lock após cada callback; se um
+callback removeu outro item, o evento pendente daquele item é descartado. O patch A2 faz
+todos os `obj_hold` de uma vez e depois invoca os callbacks sem revalidar. Isso muda a
+semântica num caso concreto:
+
+- `stream_fd_closed` (`daemon/media_socket.c:1321`) chama `call_destroy(c)` - derruba a
+  chamada inteira, fechando **as duas pernas** e removendo os dois itens do poller.
+- Se as duas pernas tiverem eventos no mesmo lote (`POLLHUP/POLLERR` simultâneos), o A2
+  invoca `closed()` da segunda perna que o original descartaria → segundo
+  `call_destroy` sobre a mesma chamada (dupla liberação / uso após liberação) e
+  `close(fd)` duplicado.
+
+O upstream master mantém o lock por evento e ainda valida uma geração por item
+(`it->item.u.u64 != u64.u64`), ou seja: não há evidência upstream a favor do batch-hold.
+O benchmark não travou nas 2 execuções, mas o caminho de erro (`closed`) raramente é
+exercitado em teardown limpo - ausência de crash não é evidência de correção.
+
+**Veredito: A2 tal como medido NÃO é adotável.** O ~5% de CPU continua válido como sinal do
+custo do churn de lock, mas o patch exige revalidação. Variante proposta (A2b): guardar o
+fd no hold e, antes de cada callback, revalidar `p->items->pdata[fd] == it` (carga atômica);
+em caso de remoção anterior, `obj_put` e descarte. No caso comum não há lock extra.
+
+A2b implementado em `patches/fp-a-poller-batch-revalidate.patch` (store atômico no
+caminho de remoção + revalidação no laço de callbacks). Build e A/B pendentes do Docker.
+Cuidado conhecido: a leitura sem lock de `p->items` adiciona exposição apenas no
+encerramento (mesma classe da corrida já existente do upstream, que não trava o
+`poller_free`).
 - Sem perda RTP; jitter instável entre execuções.
 - Classificação: INCONCLUSIVE (PROMISING). Próxima ação: 3-5 repetições pareadas
   A2/controle para intervalo de confiança antes de qualquer decisão.

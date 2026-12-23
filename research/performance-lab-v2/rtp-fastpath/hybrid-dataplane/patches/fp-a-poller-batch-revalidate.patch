@@ -1,0 +1,112 @@
+diff --git a/lib/poller.c b/lib/poller.c
+index 064a532..dae710f 100644
+--- a/lib/poller.c
++++ b/lib/poller.c
+@@ -160,7 +160,8 @@ bool poller_del_item_callback(struct poller *p, int fd, void (*callback)(void *)
+ 	if (epoll_ctl(p->fd, EPOLL_CTL_DEL, fd, NULL))
+ 		return false;
+ 
+-	p->items->pdata[fd] = NULL; /* stealing the ref */
++	// FP-A (A2b): store atomico para casar com a revalidacao sem lock no poller_poll
++	__atomic_store_n(&p->items->pdata[fd], NULL, __ATOMIC_RELEASE); /* stealing the ref */
+ 
+ 	} // unlock
+ 
+@@ -179,7 +180,7 @@ bool poller_del_item(struct poller *p, int fd) {
+ 
+ 
+ static int poller_poll(struct poller *p, int timeout, struct epoll_event *evs, int poller_size) {
+-	int ret, i;
++	int ret, i, j;
+ 	struct poller_item_int *it;
+ 	struct epoll_event *ev, e;
+ 
+@@ -191,36 +192,55 @@ static int poller_poll(struct poller *p, int timeout, struct epoll_event *evs, i
+ 	ret = epoll_wait(p->fd, evs, poller_size, timeout);
+ 	thread_cancel_disable();
+ 
+-	mutex_lock(&p->lock);
+-
+ 	if (errno == EINTR)
+ 		ret = 0;
+-	if (ret == 0)
+-		ret = 0;
+ 	if (ret <= 0)
+-		goto out;
++		return ret;
+ 
+ 	gettimeofday(&rtpe_now, NULL);
+ 
++	// FP-A (A2): sob o lock, apenas localiza e segura referencias - 2 lock/unlock
++	// por lote em vez de 2 por evento. A semantica e a mesma: obj_hold mantem o
++	// item vivo durante o callback, que pode mexer livremente na lista do poller.
++	struct poller_item_int **held = g_alloca(sizeof(*held) * ret);
++	struct epoll_event **hevs = g_alloca(sizeof(*hevs) * ret);
++	int nh = 0;
++
++	mutex_lock(&p->lock);
+ 	for (i = 0; i < ret; i++) {
+ 		ev = &evs[i];
+-
+ 		if (ev->data.fd < 0)
+ 			continue;
+-
+ 		it = (ev->data.fd < p->items->len) ? p->items->pdata[ev->data.fd] : NULL;
+ 		if (!it)
+ 			continue;
+-
+ 		obj_hold(it);
+-		mutex_unlock(&p->lock);
++		held[nh] = it;
++		hevs[nh] = ev;
++		nh++;
++	}
++	mutex_unlock(&p->lock);
++
++	for (j = 0; j < nh; j++) {
++		it = held[j];
++		ev = hevs[j];
++
++		// FP-A (A2b): o callback de um evento anterior do lote pode ter removido
++		// este item (ex.: stream_fd_closed derruba a chamada inteira). O original
++		// re-consultava pdata[fd] sob o lock; aqui revalidamos sem lock: o
++		// obj_hold mantem o item vivo e a escrita em pdata[fd] e atomica.
++		int fd = it->item.fd;
++		if (!p->items || fd < 0 || fd >= p->items->len ||
++		    __atomic_load_n(&p->items->pdata[fd], __ATOMIC_ACQUIRE) != it) {
++			obj_put(it);
++			log_info_reset();
++			continue;
++		}
+ 
+ 		if (it->error) {
+ 			it->item.closed(it->item.fd, it->item.obj);
+-			goto next;
+ 		}
+-
+-		if ((ev->events & (POLLERR | POLLHUP)))
++		else if ((ev->events & (POLLERR | POLLHUP)))
+ 			it->item.closed(it->item.fd, it->item.obj);
+ 		else if ((ev->events & POLLOUT)) {
+ 			mutex_lock(&p->lock);
+@@ -238,20 +258,11 @@ static int poller_poll(struct poller *p, int timeout, struct epoll_event *evs, i
+ 		}
+ 		else if ((ev->events & POLLIN))
+ 			it->item.readable(it->item.fd, it->item.obj);
+-		else if (!ev->events)
+-			goto next;
+-		else
+-			goto next;
+ 
+-next:
+ 		obj_put(it);
+ 		log_info_reset();
+-		mutex_lock(&p->lock);
+ 	}
+ 
+-
+-out:
+-	mutex_unlock(&p->lock);
+ 	return ret;
+ }
+ 
