@@ -109,16 +109,19 @@ devida ao host compartilhado. Intervalos de confiança exigem mais repetições.
 | Ryzen | Bridge | 4 | c1000 PASS (histórico) | c1000 PASS medido | 0% (confirmado) | 0 perda |
 | Ryzen | G.711 | 4 | ≥500 (histórico) | qualificado CAPS 10 | n/a | 0 perda |
 | Ryzen | G.729 | 4 | ≥500 (histórico) | qualificado CAPS 10 | n/a | 0 perda |
-| Ryzen | Standard | 4 | ≥200 (histórico) | BLOCKED (libs RC.2) | n/a | n/a |
-| Ryzen | Luminor | 4 | ≥200 (histórico) | BLOCKED (libs RC.2) | n/a | n/a |
+| Ryzen | Standard | 4 | ≥200 (histórico) | qualificado funcionalmente (1 lib disponível) | n/a | 0 perda (157/157) |
+| Ryzen | Luminor | 4 | ≥200 (histórico) | qualificado funcionalmente (1 lib disponível) | n/a | 0 perda (157/157) |
 | Hostinger | Bridge | 2 (SBC) | 2.000 sustentado (histórico) | c500 PASS / c1000 PASS (r2; r1 na fronteira) | n/a (validação) | 0 perda |
 | Hostinger | G.711 | 2 (SBC) | 1.400 (histórico) | c500 PASS medido | n/a (validação) | 0 perda |
 | Hostinger | G.729 | 2 (SBC) | 1.500 (histórico) | c500 PASS medido | n/a (validação) | 0 perda |
-| Hostinger | Standard | 2 (SBC) | 500 (histórico) | BLOCKED (libs RC.2) | n/a | n/a |
-| Hostinger | Luminor | 2 (SBC) | 500 (histórico) | BLOCKED (libs RC.2) | n/a | n/a |
+| Hostinger | Standard | 2 (SBC) | 500 (histórico) | qualificado funcionalmente no Ryzen (1 lib) | n/a | 0 perda |
+| Hostinger | Luminor | 2 (SBC) | 500 (histórico) | qualificado funcionalmente no Ryzen (1 lib) | n/a | 0 perda |
 
-Valores são exploratórios, não capacidade comercial homologada. O transcoding depende das
-bibliotecas RC.2 privadas, ausentes do ambiente.
+Valores são exploratórios, não capacidade comercial homologada. O transcoding foi
+qualificado funcionalmente no Ryzen usando a única `libbcg729.so.0` disponível
+(`ng_transcoded=10`, 157/157 chamadas, 0 perda em ambos os modos, atraso fwd p99 ~20-24 ms);
+a comparação Standard vs Luminor permanece bloqueada porque o par de bibliotecas RC.2
+(reference/optimized) não está no ambiente.
 
 ## 7. Limitações
 
