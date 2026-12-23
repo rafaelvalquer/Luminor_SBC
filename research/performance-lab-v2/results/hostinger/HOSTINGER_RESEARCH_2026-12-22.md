@@ -75,8 +75,17 @@ Tabela consolidada da Hostinger nesta linha:
 | r1 | Bridge | 500 | PASS | 66,7% | 6,77% | 0 |
 | r1 | Bridge | 1000 | FAIL estrito | 103,2% | 5,95% | 1 pkt |
 | r2 | Bridge | 1000 | PASS | 115,4% | 6,07% | 0 |
+| r3 | Bridge | 1000 | PASS | 90,2% | 3,08% | 0 |
 | r1 | G.711 | 500 | PASS | 62,7% | 4,35% | 0 |
 | r1 | G.729 | 500 | PASS | 65,0% | 7,15% | 0 |
+
+### Repetições do c1000 (conclusão)
+
+3 execuções: 2 PASS + 1 FAIL estrito por 1 pacote. RTPengine entre 90,2% e 115,4% de 1
+núcleo (mediana 103,2%), steal 3,1-6,1%. O patamar c1000 é sustentável no limite de
+medição; a perda de 1 pacote da r1 não se reproduziu. No Ryzen (4 vCPUs), c1000 mediu
+251,7% e 261,2% de 1 núcleo em janelas de 60 s (e 283,4% em 120 s) - ~2,5× o custo da
+Hostinger, coerente com o dobro de vCPUs dedicadas e thread count maior.
 
 ## Pass-through G.729 c500
 
