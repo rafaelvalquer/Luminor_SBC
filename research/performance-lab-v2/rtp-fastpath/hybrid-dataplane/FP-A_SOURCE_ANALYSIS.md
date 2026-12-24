@@ -151,9 +151,32 @@ média ≥ 90% do alvo em todos os pares (1993-1999 de 2000).
 - Sem crash, sem perda RTP (0/0 em todos os pares) e sem dupla entrega (A2b revalida
   `pdata[fd] == it` antes de cada callback).
 - Ressalvas: n=4 (muito pequeno para decisão robusta), VPS compartilhada (steal ~15-34%)
-  e o efeito se mantém quando a contagem de chamadas é maior; a decisão de adoção
-  permanece pendente da bancada Ryzen (Docker do host indisponível) e exige repetição
-  pareada com mais pares.
+  e o efeito não se reproduziu na bancada Ryzen dedicada (ver §3.7); a decisão de
+  adoção permanece pendente da bancada Ryzen e exige repetição pareada com mais pares.
+
+### 3.7 Resultado A2b na Ryzen local (Docker, c1000, n=3)
+
+A/B pareado no laboratório local (Docker Desktop no host; imagem
+`luminor-sbc-lab:candidate-20261129`), SBC real com afunção nas CPUs 16,18,20,22
+(gerador 24,26,28,30), Bridge c1000 (CAPS 10; janela 60 s), 3 pares
+(ctrl-p1..p3 vs a2b-p1..p3), binários hash-verificados (controle `3fedb790…`,
+A2b `82f99f5f…`).
+
+| Par | ctrl core% | a2b core% | delta% | loss c/a | ativo c/a |
+| --- | ---: | ---: | ---: | --- | --- |
+| 1 | 159,6 | 158,0 | −1,05 | 0/0 0/1 | 1000/1000 |
+| 2 | 162,8 | 163,7 | +0,60 | 0/0 0/0 | 1000/1000 |
+| 3 | 170,8 | 169,5 | −0,79 | 0/0 0/0 | 1000/1000 |
+
+- delta médio = −0,41% (mediana −0,79%, sd 0,89, ep 0,51); IC95 ~ [−2,62%, +1,79%]
+  (t gl=2); sinal: 2 de 3 pares favorecem A2b.
+- O critério de aceitação (redução ≥ 5% e IC95 inteiro abaixo de 0) **não** foi
+  atendido: o IC cruza zero.
+- Sem ganho reproduzível na bancada Ryzen dedicada: o efeito observado no c2000
+  (Hostinger, VPS compartilhada) não se reproduz com steal ≈ 0.
+- Ressalva: no par 1 o A2b classificou FAIL com 1 perda reversa estimada (0/1)
+  contra 0/0 do controle; nos pares 2 e 3 não houve perda (0/0). Com n=3 não é
+  possível concluir regressão sistemática.
 
 ## 4. Dados já obtidos que orientam
 
@@ -186,7 +209,8 @@ dono do mutex; implementar SO_REUSEPORT sem essa evidência seria especulativo.
 A1 foi descartada (já existe upstream). A2 (reduzir churn do lock do poller) permanece a
 única otimização de baixo risco com evidência de contenção (19,25% em slowpath), porém o
 ganho esperado é limitado ao overhead de sincronização; A2b (revalidação) é a variante de
-baixo risco da correção do A2 e atende o critério estatístico na Hostinger c2000 (ver §3.6).
+baixo risco da correção do A2 e atende o critério estatístico na Hostinger c2000
+(ver §3.6); na bancada Ryzen dedicada (ver §3.7) o critério não se reproduziu.
 
 Critério de aceitação: redução ≥ 5% no CPU do RTPengine sem aumento de perda/jitter;
 caso contrário, REJECTED.
@@ -207,8 +231,9 @@ REJECTED.
   módulo/headers/autorização).
 - Candidatos de configuração já medidos: `num-threads` (neutro em CPU; 2 piora jitter) e
   io_uring (REJECTED no SBC real).
-- A2b (revalidação atômica) é a única candidata de baixo risco com sinal no c2000
-  (critério atendido, ver §3.6); a adoção exige bancada Ryzen e repetição pareada.
+- A2b (revalidação atômica) foi a única candidata de baixo risco com sinal no c2000
+  (critério atendido na VPS compartilhada, ver §3.6), mas não se reproduziu na
+  bancada Ryzen dedicada (ver §3.7); a adoção permanece pendente.
 - Estado: otimização incremental do RTPengine; A2b permanece como única candidata de
 baixo risco, aguardando bancada Ryzen; registrar e direcionar o esforço para integração
 da arquitetura Fast Path quando houver build do SBC.

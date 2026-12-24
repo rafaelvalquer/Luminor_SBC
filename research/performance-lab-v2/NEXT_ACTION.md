@@ -15,7 +15,10 @@ Fase FP-A (otimização do event loop do RTPengine mr12.5.1.31):
   Na c2000 (4 pares, todos válidos) o critério foi atendido: delta médio −7,59%,
   IC95 [−11,31%, −3,87%], 4/4 a favor; sem crash e sem perda RTP. Porém n=4 e VPS
   compartilhada, a decisão de adoção permanece pendente da bancada Ryzen (Docker do
-  host pendente de reboot do Windows).
+  host pendente de reboot do Windows). Na rodada local na Ryzen (Docker, n=3) o
+  critério **não** se reproduziu (delta médio −0,41%, IC95 [−2,62%, +1,79%],
+  cruzando zero) e houve 1 perda reversa estimada no par 1 do A2b; a adoção
+  permanece INCONCLUSIVE.
 
 EXP-RTP-002 (batching de syscalls) concluído no microbenchmark: PROMISING
 (pps mediano 550.813 no lote 1 → 1.401.657 no lote 16 → 1.473.309 no lote 64; joelho no
