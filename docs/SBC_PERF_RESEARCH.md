@@ -23,6 +23,12 @@ que reduz o churn de lock no `poller_poll` mediu ~6% menos CPU em média (238,0/
 261,0% de um núcleo), ainda INCONCLUSIVO com n=2. O custo dominante segue sendo
 recv/send UDP no kernel.
 
+**Atualização 2026-12-23 (FP-A2b, c2000):** na Hostinger, o A/B pareado no SBC real
+(Bridge c2000, 4 pares, todos válidos) atendeu o critério de redução ≥ 5% com IC95
+inteiro abaixo de 0: delta médio de CPU do RTPengine −7,59% (IC95 [−11,31%, −3,87%]),
+4/4 pares a favor, 0 perda RTP e sem crash; no entanto n=4 e a VPS compartilhada
+(steal ~15-34%) dominam o ruído, então a adoção permanece pendente da bancada Ryzen.
+
 ## Baseline
 
 | Item | Valor |
@@ -108,6 +114,14 @@ não substituem a reprodução da baseline no SBC real. Os valores de microbench
   7/11 pares a favor. **INCONCLUSIVO**: a VPS compartilhada (steal 15-40%) tem ruído
   (±10%) maior que o efeito. Evidências em
   `research/performance-lab-v2/results/hostinger/fp-a2b-runs/`.
+- FP-A2b na Hostinger (c2000, 2026-12-23): A/B pareado de 4 pares (4 válidos) no SBC
+  real (EPYC, 4 vCPUs), mesma configuração (CALLS=2000), controle e A2b compilados na
+  mesma máquina, hash verificado por rodada: delta médio de CPU do RTPengine −7,59%
+  (mediana −8,53%), IC95 [−11,31%, −3,87%], 4/4 pares a favor, 0 perda RTP em todos.
+  O critério de redução ≥ 5% com IC95 inteiro abaixo de 0 foi atendido; porém n=4 e a
+  VPS compartilhada dominam o ruído, a decisão de adoção permanece pendente da bancada
+  Ryzen. Evidências em
+  `research/performance-lab-v2/results/hostinger/fp-a2b-runs-c2000/`.
 - Ambiente: WSL2 sem distro Linux nativa (Docker Desktop indisponível desde 23/dez:
   engine HTTP 500, exige reboot do Windows); Hostinger via SSH (4 vCPUs, Debian 13,
   kernel 6.12.118).
@@ -184,3 +198,4 @@ Execuções feitas com a máquina ociosa, sem benchmark concorrente.
 | 2026-12-23 | FP-A event loop RTPengine: A3-config NEUTRAL (`23ce7b3`), A2 INCONCLUSIVE 238,0/251,5 vs 261,0/255,4% (`3154319`, `a13a1be`) | ~5% menos CPU em média, não significativo com n=2 | Revisão estática achou risco de dupla entrega no A2; A2b (revalidação) pronto em `61fa374`/`59b3693` |
 | 2026-12-23 | Docker/WSL do host travado (HTTP 500 no engine; wsl.exe pendurado) | Ambiente de benchmark indisponível | Bloqueio persiste mesmo após reiniciar Docker Desktop/WSL/serviço: exige reboot do Windows |
 | 2026-12-23 | FP-A2b na Hostinger: 12 pares A/B no SBC real (11 válidos) | INCONCLUSIVO: −3,87% médio, IC95 [−10,3%, +2,6%], 7/11 a favor | Repetir na bancada Ryzen quando o Docker voltar; VPS não resolve ~5% |
+| 2026-12-23 | FP-A2b na Hostinger (c2000): 4 pares A/B (4 válidos) | Critério de redução ≥ 5% com IC95 inteiro abaixo de 0 atendido (delta médio −7,59%, IC95 [−11,31%, −3,87%]); n=4 | Repetição pareada com mais pares; adoção pendente da bancada Ryzen |
