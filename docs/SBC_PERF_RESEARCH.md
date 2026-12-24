@@ -27,7 +27,9 @@ recv/send UDP no kernel.
 (Bridge c2000, 4 pares, todos válidos) atendeu o critério de redução ≥ 5% com IC95
 inteiro abaixo de 0: delta médio de CPU do RTPengine −7,59% (IC95 [−11,31%, −3,87%]),
 4/4 pares a favor, 0 perda RTP e sem crash; no entanto n=4 e a VPS compartilhada
-(steal ~15-34%) dominam o ruído, então a adoção permanece pendente da bancada Ryzen.
+(steal ~15-34%) dominam o ruído. Na bancada Ryzen dedicada (rodada local, n=3) o
+critério não se reproduziu (IC95 [−2,62%, +1,79%], cruzando zero) e houve 1
+perda reversa estimada no par 1 do A2b; a adoção permanece pendente/INCONCLUSIVE.
 
 ## Baseline
 
@@ -122,6 +124,11 @@ não substituem a reprodução da baseline no SBC real. Os valores de microbench
   VPS compartilhada dominam o ruído, a decisão de adoção permanece pendente da bancada
   Ryzen. Evidências em
   `research/performance-lab-v2/results/hostinger/fp-a2b-runs-c2000/`.
+- FP-A2b na Ryzen local (Docker, c1000, n=3): delta médio −0,41% (mediana −0,79%,
+  IC95 [−2,62%, +1,79%], cruzando zero) → INCONCLUSIVE; 1 perda reversa estimada
+  no par 1 do A2b (classificação FAIL a2b-p1), demais pares 0/0. O efeito do c2000
+  não se reproduziu na bancada Ryzen dedicada. Evidências em
+  `research/performance-lab-v2/results/ryzen/fp-a2b-runs/`.
 - Ambiente: WSL2 sem distro Linux nativa (Docker Desktop indisponível desde 23/dez:
   engine HTTP 500, exige reboot do Windows); Hostinger via SSH (4 vCPUs, Debian 13,
   kernel 6.12.118).
@@ -199,3 +206,4 @@ Execuções feitas com a máquina ociosa, sem benchmark concorrente.
 | 2026-12-23 | Docker/WSL do host travado (HTTP 500 no engine; wsl.exe pendurado) | Ambiente de benchmark indisponível | Bloqueio persiste mesmo após reiniciar Docker Desktop/WSL/serviço: exige reboot do Windows |
 | 2026-12-23 | FP-A2b na Hostinger: 12 pares A/B no SBC real (11 válidos) | INCONCLUSIVO: −3,87% médio, IC95 [−10,3%, +2,6%], 7/11 a favor | Repetir na bancada Ryzen quando o Docker voltar; VPS não resolve ~5% |
 | 2026-12-23 | FP-A2b na Hostinger (c2000): 4 pares A/B (4 válidos) | Critério de redução ≥ 5% com IC95 inteiro abaixo de 0 atendido (delta médio −7,59%, IC95 [−11,31%, −3,87%]); n=4 | Repetição pareada com mais pares; adoção pendente da bancada Ryzen |
+| 2026-12-24 | FP-A2b na Ryzen local (Docker, c1000, n=3) | INCONCLUSIVE: delta médio −0,41%, IC95 [−2,62%, +1,79%]; 1 perda reversa estimada em 1 par | Mais repetições pareadas na bancada Ryzen; adoção permanece INCONCLUSIVE |
