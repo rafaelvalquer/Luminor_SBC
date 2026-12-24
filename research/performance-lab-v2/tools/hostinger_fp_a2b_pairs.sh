@@ -5,9 +5,10 @@
 set -uo pipefail
 RT=/tmp/luminor-25375d0-runtime
 SRC=/tmp/luminor-cps10-src
-OUT=/tmp/fp-a2-runs
+OUT=${OUT:-/tmp/fp-a2-runs}
 PAIRS=${PAIRS:-4}
 FIRST=${FIRST:-1}
+CALLS=${CALLS:-1000}
 mkdir -p "$OUT"
 
 [ -f "$RT/bin/rtpengine.orig" ] || cp "$RT/bin/rtpengine" "$RT/bin/rtpengine.orig"
@@ -22,7 +23,7 @@ run_one() { # $1 = binario, $2 = tag
     fi
     echo "== inicio $2 bin=${want:0:16} $(date -u) =="
     bash "$SRC/benchmarks/capacity-cps10/scripts/hostinger_experiment.sh" \
-        --machine hostinger --mode bridge --calls 1000 --caps 10 --window 60 --settle 5 \
+        --machine hostinger --mode bridge --calls "$CALLS" --caps 10 --window 60 --settle 5 \
         --sbc-cpus 0,1 --gen-cpus 2,3 --uac-cpus 2 --uas-cpus 3 \
         --out "$OUT/$2" --tag "$2" --force 2>&1 | tail -5
     echo "== fim $2 rc=$? $(date -u) =="

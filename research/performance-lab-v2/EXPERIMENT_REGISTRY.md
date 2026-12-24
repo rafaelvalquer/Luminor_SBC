@@ -26,6 +26,15 @@ latência, Impacto na qualidade, Regressões, Classificação e Próxima ação.
 | EXP-RTP-015 | Luminor Hybrid Media Dataplane | Seleção de caminho (kernel/userspace/convenção) por sessão conforme exigências da sessão. | WINNER (protótipo integrado: 2,8-7,9× vs ingênuo; SBC real pendente) |
 | EXP-RTP-016 | MultiSocket RTP Benchmark | Com milhares de sockets de baixa taxa, o batching por socket não ajuda; o custo é o despacho de eventos. | NEUTRAL (mmsg sem ganho a 50 pps/socket; +1,9% só no saturado) |
 
+## FP-A (event loop do RTPengine)
+
+| ID | Título | Hipótese resumida | Classificação |
+| --- | --- | --- | --- |
+| A1 | Drenar lote por evento | O loop já drena o socket até EAGAIN por evento. | DESCARTADA (upstream) |
+| A2 | Reduzir churn de lock no `poller_poll` (batch-hold) | Menos lock/unlock por evento e contenção. | INCONCLUSIVE (n=2; risco de dupla entrega) |
+| A2b | Revalidação atômica `pdata[fd] == it` | Evita dupla entrega de itens removidos do laço de callbacks. | c1000 INCONCLUSIVE (11/12 pares); c2000 critério atendido (4/4, delta médio −7,59%, IC95 [−11,31%, −3,87%], n=4) |
+| A3-config | `--poller-per-thread` | Isolar epoll/lock por thread de poller. | NEUTRAL |
+
 ## Decisões
 
 Classificações permitidas: WINNER, PROMISING, NEUTRAL, REGRESSION, REJECTED, BLOCKED, INCONCLUSIVE.

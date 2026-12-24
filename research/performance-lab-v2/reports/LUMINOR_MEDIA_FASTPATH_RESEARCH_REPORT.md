@@ -99,6 +99,20 @@ PASS com 0 perda e p99 de atraso de encaminhamento ≤ 0,3 ms.
 A VPS opera com o SBC em ~1 núcleo mesmo em c1000, sem saturação; o único FAIL foi
 fronteira de amostragem (1 pacote), refutada pela repetição.
 
+### FP-A2b (event loop RTPengine) — Hostinger (c1000/c2000)
+
+A/B pareado no SBC real (EPYC 9355P, 4 vCPUs; SBC 0,1 / gerador 2,3), controle e A2b
+compilados na mesma máquina (sha256 `3fedb790…` / `82f99f5f…`, runtime original
+`702e6f7f…`), Bridge c1000 (12 pares, 11 válidos) e c2000 (4 pares, todos válidos).
+
+- c1000: delta médio de CPU do RTPengine −3,87% (mediana −2,97%), IC95 [−10,31%, +2,58%],
+  7/11 pares a favor → INCONCLUSIVE (ruído da VPS compartilhada domina).
+- c2000: delta médio −7,59% (mediana −8,53%), IC95 [−11,31%, −3,87%] (inteiramente
+  abaixo de 0), 4/4 pares a favor → critério de redução ≥ 5% atendido (n=4; decisão de
+  adoção pendente da bancada Ryzen).
+- Sem crash, sem perda RTP (0/0 em todos os pares) e sem dupla entrega (A2b revalida
+  `pdata[fd] == it` antes de cada callback).
+
 ### Transcoding RC.2 (Ryzen, c100, 60 s): Standard vs Luminor
 
 | Engine | Amostras de RTPengine (% de 1 núcleo) | Média (mediana) |

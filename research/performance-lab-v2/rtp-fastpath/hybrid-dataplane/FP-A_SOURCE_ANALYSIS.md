@@ -97,12 +97,13 @@ fd no hold e, antes de cada callback, revalidar `p->items->pdata[fd] == it` (car
 em caso de remoção anterior, `obj_put` e descarte. No caso comum não há lock extra.
 
 A2b implementado em `patches/fp-a-poller-batch-revalidate.patch` (store atômico no
-caminho de remoção + revalidação no laço de callbacks). Build e A/B pendentes do Docker.
+caminho de remoção + revalidação no laço de callbacks). Build e A/B concluídos na
+Hostinger (c1000: INCONCLUSIVE; c2000: critério estatístico atendido; ver §3.6).
 Cuidado conhecido: a leitura sem lock de `p->items` adiciona exposição apenas no
 encerramento (mesma classe da corrida já existente do upstream, que não trava o
 `poller_free`).
 
-### 3.5 Resultado A2b na Hostinger (2026-12-23): INCONCLUSIVE
+### 3.5 Resultado A2b na Hostinger (c1000): INCONCLUSIVE
 
 A/B pareado no SBC real da Hostinger (EPYC 9355P, 4 vCPUs; SBC 0,1 / gerador 2,3;
 Bridge c1000; CAPS 10; janela 60 s), controle e A2b compilados na mesma máquina
@@ -128,6 +129,31 @@ Bridge c1000; CAPS 10; janela 60 s), controle e A2b compilados na mesma máquina
 - Sem perda RTP; jitter instável entre execuções.
 - Classificação: INCONCLUSIVE (PROMISING). Próxima ação: 3-5 repetições pareadas
   A2/controle para intervalo de confiança antes de qualquer decisão.
+
+### 3.6 Resultado A2b na Hostinger (c2000): critério estatístico atendido (n=4)
+
+A/B pareado no SBC real da Hostinger (EPYC 9355P, 4 vCPUs; SBC 0,1 / gerador 2,3;
+Bridge c2000; CAPS 10; janela 60 s), 4 pares (ctrl-p1..p4 vs a2b-p1..p4), binários
+control (sha256 prefixo `3fedb790…`) e A2b (`82f99f5f…`) hash-verificados antes de
+cada rodada; runtime restaurado ao original (`702e6f7f…`) ao final. Concorrência
+média ≥ 90% do alvo em todos os pares (1993-1999 de 2000).
+
+| Par | ctrl core% | a2b core% | delta% | loss c/a | steal c/a | ativo c/a |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| 1 | 144,6 | 132,7 | −8,28 | 0/0 0/0 | 29,7/22,5 | 1999/2000 |
+| 2 | 145,7 | 132,4 | −9,17 | 0/0 0/0 | 29,9/19,4 | 1999/1998 |
+| 3 | 135,7 | 123,8 | −8,78 | 0/0 0/0 | 33,6/13,5 | 1993/2000 |
+| 4 | 125,7 | 120,5 | −4,12 | 0/0 0/0 | 15,0/11,3 | 1999/2000 |
+
+- delta médio = −7,59% (mediana −8,53%, sd 2,34, ep 1,17); IC95 ~ [−11,31%, −3,87%]
+  (t gl=3); sinal: 4 de 4 pares favorecem A2b.
+- O critério de aceitação (redução ≥ 5% e IC95 inteiro abaixo de 0) foi atendido.
+- Sem crash, sem perda RTP (0/0 em todos os pares) e sem dupla entrega (A2b revalida
+  `pdata[fd] == it` antes de cada callback).
+- Ressalvas: n=4 (muito pequeno para decisão robusta), VPS compartilhada (steal ~15-34%)
+  e o efeito se mantém quando a contagem de chamadas é maior; a decisão de adoção
+  permanece pendente da bancada Ryzen (Docker do host indisponível) e exige repetição
+  pareada com mais pares.
 
 ## 4. Dados já obtidos que orientam
 
@@ -159,7 +185,8 @@ dono do mutex; implementar SO_REUSEPORT sem essa evidência seria especulativo.
 
 A1 foi descartada (já existe upstream). A2 (reduzir churn do lock do poller) permanece a
 única otimização de baixo risco com evidência de contenção (19,25% em slowpath), porém o
-ganho esperado é limitado ao overhead de sincronização.
+ganho esperado é limitado ao overhead de sincronização; A2b (revalidação) é a variante de
+baixo risco da correção do A2 e atende o critério estatístico na Hostinger c2000 (ver §3.6).
 
 Critério de aceitação: redução ≥ 5% no CPU do RTPengine sem aumento de perda/jitter;
 caso contrário, REJECTED.
@@ -180,6 +207,8 @@ REJECTED.
   módulo/headers/autorização).
 - Candidatos de configuração já medidos: `num-threads` (neutro em CPU; 2 piora jitter) e
   io_uring (REJECTED no SBC real).
-- Estado: otimização incremental do RTPengine sem candidato de baixo risco restante;
-  registrar e direcionar o esforço para integração da arquitetura Fast Path quando houver
-  build do SBC.
+- A2b (revalidação atômica) é a única candidata de baixo risco com sinal no c2000
+  (critério atendido, ver §3.6); a adoção exige bancada Ryzen e repetição pareada.
+- Estado: otimização incremental do RTPengine; A2b permanece como única candidata de
+baixo risco, aguardando bancada Ryzen; registrar e direcionar o esforço para integração
+da arquitetura Fast Path quando houver build do SBC.

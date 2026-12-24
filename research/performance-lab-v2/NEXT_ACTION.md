@@ -12,7 +12,10 @@ Fase FP-A (otimização do event loop do RTPengine mr12.5.1.31):
 - A2b (revalidação `pdata[fd] == it`): INCONCLUSIVE na Hostinger após 12 pares
   (11 válidos): delta médio −3,87%, IC95 [−10,3%, +2,6%], 7/11 a favor; sem crash e sem
   perda sistemática. A VPS compartilhada (steal até 40%) tem ruído maior que o efeito.
-  Decisão final exige a bancada Ryzen (Docker do host pendente de reboot do Windows).
+  Na c2000 (4 pares, todos válidos) o critério foi atendido: delta médio −7,59%,
+  IC95 [−11,31%, −3,87%], 4/4 a favor; sem crash e sem perda RTP. Porém n=4 e VPS
+  compartilhada, a decisão de adoção permanece pendente da bancada Ryzen (Docker do
+  host pendente de reboot do Windows).
 
 EXP-RTP-002 (batching de syscalls) concluído no microbenchmark: PROMISING
 (pps mediano 550.813 no lote 1 → 1.401.657 no lote 16 → 1.473.309 no lote 64; joelho no

@@ -74,7 +74,7 @@ Classificações: WINNER, PROMISING, NEUTRAL, REGRESSION, REJECTED, BLOCKED, INC
 | A1: drenar lote por evento | Leitura do fonte mr12.5.1.31 (`stream_fd_readable`) | Já drena até EAGAIN upstream | DESCARTADA (já existe) |
 | A3-config: `--poller-per-thread` | Bridge c1000 no SBC real, % de 1 núcleo | 266,7% vs 261,0%; jitter 11,3 vs 7,3 ms | NEUTRAL |
 | A2: batch-hold no `poller_poll` | Bridge c1000 pareado, mesmo build com/sem patch | A2 238,0/251,5% vs controle 261,0/255,4% | INCONCLUSIVE (n=2) + risco de correção |
-| A2b: revalidação `pdata[fd] == it` | Build e A/B pareado | Pendente (Docker do host indisponível) | PENDING |
+| A2b: revalidação `pdata[fd] == it` | Build e A/B pareado (Hostinger c1000/c2000) | c1000: INCONCLUSIVE (12 pares, 11 válidos); c2000: critério atendido (4 pares, delta médio −7,59%, IC95 [−11,31%, −3,87%]) | INCONCLUSIVE (c1000) / critério atendido (c2000, n=4; decisão pendente da bancada Ryzen) |
 
 Critério do A2/A2b: redução ≥ 5% no CPU do RTPengine sem perda/jitter adicional e sem
 corrida introduzida (revisão: dupla entrega de eventos do mesmo lote deve ser descartada).
