@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+**Checkpoint de integração P7.** O bundle `d09edc0` passou dois boots funcionalmente em Debian 13 QEMU, com seis chamadas PCMA, replay e downgrade do spool. O ensaio não coletou CPS, latência, jitter, CPU ou RAM comparáveis. As referências históricas da tabela continuam válidas para suas respectivas topologias. A confirmação da hipótese sobre a disputa em `ep->mtx` segue pendente. Próximo passo da pesquisa: repetir Bridge c1000 na bancada Ryzen com `--poller-per-thread`, comparando a contagem de `sys_enter_epoll_ctl` e a atribuição do lock com o perfil anterior. Para QG7 da candidata P7, usar o mesmo gerador e topologia nos dois builds. [Evidência funcional](architecture/rtp-ng-context-identity.md#resultado-dos-dois-boots).
+
 O dataplane RTP se beneficia de: batching de syscalls (joelho no lote 8), filas SPSC por
 worker em vez de MPMC compartilhado, lote adaptativo com orçamento de latência, separação
 hot/cold na tabela de sessões e io_uring para recepção. Evidência de microbenchmark obtida;
