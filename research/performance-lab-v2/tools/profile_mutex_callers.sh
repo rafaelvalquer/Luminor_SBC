@@ -1,24 +1,99 @@
-# Perfil do RTPengine com call graph para identificar o dono do __mutex_lock (kernel).
-# Executar no Ryzen com o SBC real sob Bridge c1000 (mesma config do profiling anterior).
-# Requer: container luminor-sbc-lab + perf com permissao (perf_event_paranoid adequado).
-# Saida: perf.data + relatorio dos chamadores de mutex_lock.
+# Perfil do RTPengine com call graph para identificar o dono de __mutex_lock (kernel).
+# Metodo "inside": o perf roda no proprio container do SBC (imagem derivada
+# luminor-sbc-prof:local = candidate + linux-perf), sem container anexado — a
+# topologia anexada (--pid=container:) morreu ~2 s apos iniciar o record
+# (evidencia em results/profiling/mutex-callers/attempt1-attached/).
+# Uso (container com caps NET_ADMIN, SYS_ADMIN e SYSLOG):
+#   docker run -d --name sbcprof --network none \
+#     --cap-add NET_ADMIN --cap-add SYS_ADMIN --cap-add SYSLOG \
+#     -v <lab>:/repo -v luminor-ngfix-assets:/assets:ro \
+#     --entrypoint /bin/bash luminor-sbc-prof:local \
+#     /repo/research/performance-lab-v2/tools/profile_mutex_callers.sh \
+#     /repo/benchmarks/capacity-cps10/scripts/local_experiment.sh <args da rodada...>
+# Espera a rampa terminar (fds do rtpengine estaveis) com carga ativa
+# (>= 100% de um nucleo), grava 60 s de perf record -g e gera os relatorios
+# dos chamadores de __mutex_lock. Saida: results/profiling/mutex-callers/.
 set -uo pipefail
 OUT=${OUT:-/repo/research/performance-lab-v2/results/profiling/mutex-callers}
 mkdir -p "$OUT"
+LOG="$OUT/exec.log"
+BENCH_LOG="$OUT/bench.log"
+echo "inicio $(date -u +%FT%TZ)" > "$LOG"
 
-# 1) sobe o SBC e a carga (mesmo fluxo do benchmark local, sem captura pesada)
-#    -> use o local_experiment.sh com --tag perf-mutex e capture a janela de carga
-# 2) durante a janela estavel, coleta o perfil do processo rtpengine:
-PID=$(pgrep -f 'bin/rtpengine' | head -1)
+# 1) executa a rodada em background
+"$@" > "$BENCH_LOG" 2>&1 &
+BENCH=$!
+
+# 2) espera o rtpengine subir (ate 300 s)
+PID=""
+for _ in $(seq 1 150); do
+    PID=$(pgrep -o rtpengine || true)
+    [ -n "$PID" ] && break
+    sleep 2
+done
 if [ -z "$PID" ]; then
-    echo "rtpengine nao encontrado - rode o benchmark primeiro"
+    echo "rtpengine nao encontrado" >> "$LOG"
+    wait "$BENCH"
     exit 1
 fi
+echo "rtpengine pid=$PID" >> "$LOG"
 
-perf record -F 999 -g --call-graph dwarf -p "$PID" -o "$OUT/perf.data" -- sleep 30
-perf report -i "$OUT/perf.data" --stdio --call-graph=caller \
-    -S __mutex_lock 2>/dev/null > "$OUT/mutex-callers.txt" || \
-perf report -i "$OUT/perf.data" --stdio --call-graph=caller > "$OUT/full-report.txt"
+# 3) espera a rampa terminar (contagem de fds estavel por 10 s) E carga ativa
+#    (>= 500 ticks/5s = 100% de um nucleo); durante a rampa os fds crescem
+#    ~200 a cada 5 s e param exatamente no inicio da janela de medição.
+STABLE=0
+ACTIVE=0
+PREV_TICKS=$(awk '{print $14+$15}' "/proc/$PID/stat")
+PREV_FD=$(ls "/proc/$PID/fd" 2>/dev/null | wc -l)
+for _ in $(seq 1 36); do
+    sleep 5
+    if [ ! -d "/proc/$PID" ]; then
+        echo "rtpengine saiu antes da carga" >> "$LOG"
+        wait "$BENCH"
+        exit 1
+    fi
+    CUR_TICKS=$(awk '{print $14+$15}' "/proc/$PID/stat")
+    CUR_FD=$(ls "/proc/$PID/fd" 2>/dev/null | wc -l)
+    DELTA=$((CUR_TICKS - PREV_TICKS))
+    PREV_TICKS=$CUR_TICKS
+    if [ "$DELTA" -ge 500 ]; then
+        ACTIVE=1
+    fi
+    if [ "$CUR_FD" = "$PREV_FD" ] && [ "$CUR_FD" -gt 500 ]; then
+        STABLE=$((STABLE + 1))
+    else
+        STABLE=0
+    fi
+    PREV_FD=$CUR_FD
+    if [ "$ACTIVE" = 1 ] && [ "$STABLE" -ge 2 ]; then
+        break
+    fi
+done
+echo "carga_ativa=$ACTIVE fd_estavel=$STABLE fds=$PREV_FD record_inicio=$(date -u +%FT%TZ)" >> "$LOG"
 
-echo "== chamadores de mutex_lock =="
-grep -A6 -m5 'mutex_lock' "$OUT/mutex-callers.txt" 2>/dev/null || tail -40 "$OUT/full-report.txt"
+# 4) grava 60 s com call graph dwarf (stdbuf para a saida chegar ao log mesmo
+#    se o perf morrer sem descarregar o buffer); valida e, se os dados forem
+#    invalidos, repete com fp (modo comprovado na rodada inside de 22/12).
+timeout 240 stdbuf -oL -eL perf record -F 999 -g --call-graph dwarf,4096 \
+    -o /tmp/perf-rtpengine.data -p "$PID" -- sleep 60 >> "$LOG" 2>&1
+echo "record_dwarf_rc=$? fim=$(date -u +%FT%TZ)" >> "$LOG"
+perf report -i /tmp/perf-rtpengine.data --stdio > /tmp/val.txt 2>&1
+if grep -Eq "data size field is 0|no samples|failed to process" /tmp/val.txt; then
+    echo "dados dwarf invalidos; repetindo com fp" >> "$LOG"
+    timeout 240 stdbuf -oL -eL perf record -F 999 -g --call-graph fp \
+        -o /tmp/perf-rtpengine.data -p "$PID" -- sleep 60 >> "$LOG" 2>&1
+    echo "record_fp_rc=$? fim=$(date -u +%FT%TZ)" >> "$LOG"
+fi
+
+# 5) relatorios dos chamadores de __mutex_lock
+perf report -i /tmp/perf-rtpengine.data --stdio --call-graph=caller \
+    -S __mutex_lock > "$OUT/mutex-callers.txt" 2>&1 || true
+perf report -i /tmp/perf-rtpengine.data --stdio --call-graph=caller \
+    --percent-limit 0.2 > "$OUT/full-report.txt" 2>&1 || true
+echo "relatorios gerados $(date -u +%FT%TZ)" >> "$LOG"
+
+# 6) aguarda a rodada e herda o codigo de saida
+wait "$BENCH"
+RC=$?
+echo "benchmark_rc=$RC concluido $(date -u +%FT%TZ)" >> "$LOG"
+exit "$RC"

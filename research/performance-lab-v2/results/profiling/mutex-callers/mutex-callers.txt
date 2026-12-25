@@ -1,0 +1,22 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+# symbol: __mutex_lock
+Warning:
+Processed 768461 events and lost 18 chunks!
+
+Check IO/CPU overload!
+
+#
+# Total Lost Samples: 5148
+#
+# Samples: 743K of event 'cycles:P'
+# Event count (approx.): 697481499178
+#
+# Children      Self  Command  Shared Object
+# ........  ........  .......  .............
+#
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#

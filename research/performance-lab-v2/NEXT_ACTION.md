@@ -26,10 +26,13 @@ lote 8). Ver `rtp-fastpath/syscall-batching/RESULTS.md`.
 
 ## Ordem imediata
 
-1. **FP-A2b: concluir a investigação do mutex** — executar `perf record -g`
-   (`tools/profile_mutex_callers.sh`) para identificar o dono de
-   `__mutex_lock_slowpath` (19,25%) e, com essa evidência e os 4 pares da Ryzen
-   (INCONCLUSIVE), decidir WINNER (≥5% com IC) ou REJECTED.
+1. **FP-A: discriminar o contendente do `ep->mtx`** — a investigação do mutex foi
+   CONCLUÍDA em 25/12 (`perf record -g`, dono = `ep->mtx` do epoll, 22,02% + rwlock
+   irmão 14,49%; ver `results/profiling/mutex-callers/README.md`): repetir o perfil com
+   `--poller-per-thread` (`LUMINOR_RTPENGINE_EXTRA_ARGS`, mesmo script) e contar
+   `syscalls:sys_enter_epoll_ctl` para decidir entre os 32 irmãos poller e o
+   `epoll_ctl` de outras threads. Em paralelo, com os 4 pares da Ryzen (INCONCLUSIVE),
+   decidir WINNER (≥5% com IC) ou REJECTED para o A2b.
 2. EXP-RTP-014 (batching adaptativo): prototipar algoritmo determinístico de baixo custo
    que ajuste o lote entre 8 e 32 respeitando orçamento de latência; comparar com lotes
    fixos no microbenchmark.

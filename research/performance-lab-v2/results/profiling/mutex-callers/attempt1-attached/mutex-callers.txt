@@ -1,0 +1,7 @@
+WARNING: The /tmp/perf-rtpengine.data file's data size field is 0 which is unexpected.
+Was the 'perf record' command properly terminated?
+Error:
+failed to process sample
+# To display the perf.data header info, please use --header/--header-only options.
+#
+# symbol: __mutex_lock

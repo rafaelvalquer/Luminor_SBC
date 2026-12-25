@@ -1,0 +1,213 @@
+# mutex-subtree.txt — Extrato da arvore de chamadas do perf (2026-12-25)
+#
+# Fonte: full-report.txt (mesmo diretorio), linhas 1-156 — o trecho que contem a
+# subarvore de epoll_wait/mutex do processo rtpengine (dominada pelos threads
+# poller). full-report.txt (6.341 linhas de
+# arvore, repetida por simbolo de topo) e a evidencia bruta; este extrato e a
+# leitura focalizada do dono de __mutex_lock_slowpath.
+#
+# Cadeia confirmada (percentuais = % das amostras do PROCESSO; 743.626
+# amostras, 999 Hz, 60 s, gravados DENTRO da janela de medição da rodada
+# bridge_c1000_w120_mutexcallers2, PASS; 99,9% das amostras (742.678) vêm dos
+# 32 threads "poller" — processo inteiro amostrado, 40 tids no total):
+#
+#   poller_loop                       99,60% (children) / 0,87% (self)
+#     -> poller_poll (inlined)        98,73%
+#       -> epoll_wait (libc)          53,42%
+#         -> __x64_sys_epoll_wait     52,10%
+#           -> do_epoll_wait          51,42%  (0,78% self)
+#             -> mutex_lock           22,02%
+#                -> __mutex_lock_slowpath     21,84%
+#                   -> __mutex_lock.constprop.0  21,74%
+#                      -> mutex_spin_on_owner    11,99%
+#                      -> osq_lock               8,49%
+#             -> _raw_write_lock_irq  14,61%
+#                -> queued_write_lock_slowpath   14,49%
+#             -> schedule_hrtimeout_range 10,11%   (sono do poller no epoll_wait)
+#             -> mutex_unlock          1,34%  (-> wake_up_q 1,11%: acorda quem
+#                                          disputava o mutex — prova de espera
+#                                          cross-thread)
+#             -> ep_item_poll.isra.0   1,31%  (trabalho real sob ep->mtx)
+#             -> ep_done_scan          0,70%
+#             -> _raw_write_lock_irq   0,25%  (2o sitio: fila de espera)
+#
+# Soma dos filhos de do_epoll_wait ≈ 51,1% ≈ 51,42% (consistente: os valores da
+# arvore sao % do total de amostras, nao % do pai).
+#
+# Identificacao (fonte do kernel 6.6, fs/eventpoll.c):
+#   - o MUTEX e ep->mtx, tomado por ep_send_events() no caminho
+#     do_epoll_wait -> ep_poll -> ep_send_events (ep_poll e ep_send_events sao
+#     static e aparecem inlined: nao ha frame proprio na arvore);
+#   - o RWLOCK e ep->lock (ep_start_scan/ep_done_scan fazem write_lock_irq),
+#     disputado com ep_poll_callback(), executado em contexto de IRQ/softirq
+#     na chegada de cada pacote RTP;
+#   - topologia: sem --poller-per-thread, num_media_pollers=1 e num_threads
+#     default num_cpu_cores(4)=32 no Ryzen -> 32 threads "poller" compartilham
+#     UM epoll (32 tids distintos no perf.data), pinados em 4 CPUs;
+#   - quem disputa ep->mtx (duas HIPÓTESES, nao medidas diretamente):
+#     (1) os proprios 32 pollers em ep_send_events (wake_up_q sob
+#     mutex_unlock prova espera cross-thread); (2) outras threads em epoll_ctl
+#     (rtpengine lib/poller.c: poller_add_item/poller_del_item_callback/
+#     poller_blocked chamam epoll_ctl de qualquer thread sob p->lock).
+#     O relatorio nao tem NENHUM frame de do_epoll_ctl/ep_insert/ep_remove/
+#     ep_modify (limite 0,2%) e os fds estavam estaveis (4006) durante o
+#     record -> sem churn de ADD/DEL na janela; pesa para a hipotese (1).
+#
+# ---- extrato bruto: linhas 1-156 de full-report.txt ----
+
+# To display the perf.data header info, please use --header/--header-only options.
+#
+Warning:
+Processed 768461 events and lost 18 chunks!
+
+Check IO/CPU overload!
+
+#
+# Total Lost Samples: 5148
+#
+# Samples: 743K of event 'cycles:P'
+# Event count (approx.): 697481499178
+#
+# Children      Self  Command        Shared Object          Symbol                                        
+# ........  ........  .............  .....................  ..............................................
+#
+    99.60%     0.87%  poller         rtpengine              [.] poller_loop
+            |          
+            |--98.73%--poller_loop
+            |          |          
+            |           --98.72%--poller_poll (inlined)
+            |                     |          
+            |                     |--53.42%--epoll_wait
+            |                     |          |          
+            |                     |           --53.38%--0x72154e7853cc
+            |                     |                     |          
+            |                     |                      --53.28%--0x72154e785387
+            |                     |                                |          
+            |                     |                                 --53.27%--0x72154e79072e
+            |                     |                                           |          
+            |                     |                                            --53.17%--entry_SYSCALL_64_after_hwframe
+            |                     |                                                      |          
+            |                     |                                                       --53.06%--do_syscall_64
+            |                     |                                                                 |          
+            |                     |                                                                 |--52.20%--x64_sys_call
+            |                     |                                                                 |          |          
+            |                     |                                                                 |           --52.10%--__x64_sys_epoll_wait
+            |                     |                                                                 |                     |          
+            |                     |                                                                 |                      --51.42%--do_epoll_wait
+            |                     |                                                                 |                                |          
+            |                     |                                                                 |                                |--22.02%--mutex_lock
+            |                     |                                                                 |                                |          |          
+            |                     |                                                                 |                                |           --21.84%--__mutex_lock_slowpath
+            |                     |                                                                 |                                |                     |          
+            |                     |                                                                 |                                |                      --21.74%--__mutex_lock.constprop.0
+            |                     |                                                                 |                                |                                |          
+            |                     |                                                                 |                                |                                |--11.99%--mutex_spin_on_owner
+            |                     |                                                                 |                                |                                |          |          
+            |                     |                                                                 |                                |                                |          |--1.87%--__raw_callee_save_hv_vcpu_is_preempted
+            |                     |                                                                 |                                |                                |          |          
+            |                     |                                                                 |                                |                                |           --0.36%--hv_vcpu_is_preempted
+            |                     |                                                                 |                                |                                |          
+            |                     |                                                                 |                                |                                |--8.49%--osq_lock
+            |                     |                                                                 |                                |                                |          |          
+            |                     |                                                                 |                                |                                |          |--1.25%--__raw_callee_save_hv_vcpu_is_preempted
+            |                     |                                                                 |                                |                                |          |          
+            |                     |                                                                 |                                |                                |           --0.33%--hv_vcpu_is_preempted
+            |                     |                                                                 |                                |                                |          
+            |                     |                                                                 |                                |                                 --0.50%--schedule_preempt_disabled
+            |                     |                                                                 |                                |                                           |          
+            |                     |                                                                 |                                |                                            --0.50%--schedule
+            |                     |                                                                 |                                |                                                      |          
+            |                     |                                                                 |                                |                                                       --0.49%--__schedule
+            |                     |                                                                 |                                |          
+            |                     |                                                                 |                                |--14.61%--_raw_write_lock_irq
+            |                     |                                                                 |                                |          |          
+            |                     |                                                                 |                                |           --14.26%--queued_write_lock_slowpath
+            |                     |                                                                 |                                |                     |          
+            |                     |                                                                 |                                |                      --0.30%--__pv_queued_spin_lock_slowpath
+            |                     |                                                                 |                                |          
+            |                     |                                                                 |                                |--10.11%--schedule_hrtimeout_range
+            |                     |                                                                 |                                |          |          
+            |                     |                                                                 |                                |           --10.06%--schedule_hrtimeout_range_clock
+            |                     |                                                                 |                                |                     |          
+            |                     |                                                                 |                                |                     |--8.96%--schedule
+            |                     |                                                                 |                                |                     |          |          
+            |                     |                                                                 |                                |                     |           --8.74%--__schedule
+            |                     |                                                                 |                                |                     |                     |          
+            |                     |                                                                 |                                |                     |                     |--3.05%--__perf_event_task_sched_out
+            |                     |                                                                 |                                |                     |                     |          |          
+            |                     |                                                                 |                                |                     |                     |           --2.81%--perf_ctx_disable
+            |                     |                                                                 |                                |                     |                     |                     |          
+            |                     |                                                                 |                                |                     |                     |                      --2.57%--x86_pmu_disable
+            |                     |                                                                 |                                |                     |                     |                                |          
+            |                     |                                                                 |                                |                     |                     |                                 --2.50%--amd_pmu_disable_all
+            |                     |                                                                 |                                |                     |                     |                                           |          
+            |                     |                                                                 |                                |                     |                     |                                           |--1.86%--x86_pmu_disable_all
+            |                     |                                                                 |                                |                     |                     |                                           |          |          
+            |                     |                                                                 |                                |                     |                     |                                           |           --1.78%--native_read_msr
+            |                     |                                                                 |                                |                     |                     |                                           |          
+            |                     |                                                                 |                                |                     |                     |                                            --0.56%--native_write_msr
+            |                     |                                                                 |                                |                     |                     |          
+            |                     |                                                                 |                                |                     |                     |--1.73%--dequeue_task_fair
+            |                     |                                                                 |                                |                     |                     |          |          
+            |                     |                                                                 |                                |                     |                     |          |--0.94%--dequeue_entity
+            |                     |                                                                 |                                |                     |                     |          |          |          
+            |                     |                                                                 |                                |                     |                     |          |           --0.44%--update_curr
+            |                     |                                                                 |                                |                     |                     |          |          
+            |                     |                                                                 |                                |                     |                     |           --0.28%--update_cfs_group
+            |                     |                                                                 |                                |                     |                     |                     |          
+            |                     |                                                                 |                                |                     |                     |                      --0.25%--reweight_entity
+            |                     |                                                                 |                                |                     |                     |          
+            |                     |                                                                 |                                |                     |                     |--1.22%--pick_next_task_fair
+            |                     |                                                                 |                                |                     |                     |          |          
+            |                     |                                                                 |                                |                     |                     |          |--0.37%--set_next_entity
+            |                     |                                                                 |                                |                     |                     |          |          |          
+            |                     |                                                                 |                                |                     |                     |          |           --0.20%--__dequeue_entity
+            |                     |                                                                 |                                |                     |                     |          |          
+            |                     |                                                                 |                                |                     |                     |           --0.32%--pick_next_entity.constprop.0
+            |                     |                                                                 |                                |                     |                     |                     |          
+            |                     |                                                                 |                                |                     |                     |                      --0.25%--__pick_eevdf
+            |                     |                                                                 |                                |                     |                     |          
+            |                     |                                                                 |                                |                     |                     |--0.95%--psi_task_switch
+            |                     |                                                                 |                                |                     |                     |          |          
+            |                     |                                                                 |                                |                     |                     |           --0.72%--psi_group_change
+            |                     |                                                                 |                                |                     |                     |          
+            |                     |                                                                 |                                |                     |                     |--0.21%--finish_task_switch.isra.0
+            |                     |                                                                 |                                |                     |                     |          
+            |                     |                                                                 |                                |                     |                      --0.20%--set_next_buddy
+            |                     |                                                                 |                                |                     |          
+            |                     |                                                                 |                                |                      --0.71%--hrtimer_start_range_ns
+            |                     |                                                                 |                                |                                |          
+            |                     |                                                                 |                                |                                 --0.22%--enqueue_hrtimer
+            |                     |                                                                 |                                |          
+            |                     |                                                                 |                                |--1.34%--mutex_unlock
+            |                     |                                                                 |                                |          |          
+            |                     |                                                                 |                                |           --1.25%--__mutex_unlock_slowpath.constprop.0
+            |                     |                                                                 |                                |                     |          
+            |                     |                                                                 |                                |                      --1.11%--wake_up_q
+            |                     |                                                                 |                                |                                |          
+            |                     |                                                                 |                                |                                 --1.08%--try_to_wake_up
+            |                     |                                                                 |                                |                                           |          
+            |                     |                                                                 |                                |                                            --0.63%--_raw_spin_lock_irqsave
+            |                     |                                                                 |                                |                                                      |          
+            |                     |                                                                 |                                |                                                       --0.56%--__pv_queued_spin_lock_slowpath
+            |                     |                                                                 |                                |          
+            |                     |                                                                 |                                |--1.31%--ep_item_poll.isra.0
+            |                     |                                                                 |                                |          |          
+            |                     |                                                                 |                                |           --0.91%--sock_poll
+            |                     |                                                                 |                                |                     |          
+            |                     |                                                                 |                                |                      --0.28%--udp_poll
+            |                     |                                                                 |                                |                                |          
+            |                     |                                                                 |                                |                                 --0.21%--datagram_poll
+            |                     |                                                                 |                                |          
+            |                     |                                                                 |                                 --0.70%--ep_done_scan
+            |                     |                                                                 |                                           |          
+            |                     |                                                                 |                                            --0.35%--_raw_write_lock_irq
+            |                     |                                                                 |                                                      |          
+            |                     |                                                                 |                                                       --0.22%--queued_write_lock_slowpath
+            |                     |                                                                 |          
+            |                     |                                                                  --0.73%--syscall_exit_to_user_mode
+            |                     |                                                                            |          
+            |                     |                                                                             --0.60%--exit_to_user_mode_prepare
+            |                     |                                                                                       |          
+            |                     |                                                                                        --0.21%--switch_fpu_return
+            |                     |          

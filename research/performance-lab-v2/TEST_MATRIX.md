@@ -75,6 +75,7 @@ Classificações: WINNER, PROMISING, NEUTRAL, REGRESSION, REJECTED, BLOCKED, INC
 | A3-config: `--poller-per-thread` | Bridge c1000 no SBC real, % de 1 núcleo | 266,7% vs 261,0%; jitter 11,3 vs 7,3 ms | NEUTRAL |
 | A2: batch-hold no `poller_poll` | Bridge c1000 pareado, mesmo build com/sem patch | A2 238,0/251,5% vs controle 261,0/255,4% | INCONCLUSIVE (n=2) + risco de correção |
 | A2b: revalidação `pdata[fd] == it` | Build e A/B pareado (Hostinger c1000/c2000; Ryzen local n=4) | c1000: INCONCLUSIVE (12 pares, 11 válidos); c2000: critério atendido (4 pares, delta médio −7,59%, IC95 [−11,31%, −3,87%]); Ryzen local: INCONCLUSIVE (n=4, IC95 [−1,73%, +1,70%]; perda reversa do par 1 confirmada como flaky no re-teste) | INCONCLUSIVE (c1000; Ryzen local) / critério atendido (c2000, n=4; decisão pendente) |
+| Investigação do mutex: `perf record -g` (60 s na janela, rodada `bridge_c1000_w120_mutexcallers2` PASS, 743.626 amostras) + fonte kernel 6.6 `fs/eventpoll.c` | Cadeia `do_epoll_wait → mutex_lock → __mutex_lock_slowpath` 22,02% (irmão `queued_write_lock_slowpath` 14,49%) = **`ep->mtx`** do epoll em `ep_send_events`; 1 epoll único com 32 threads `poller` (default `num_cpu_cores(4)` = 32 no Ryzen) em 4 CPUs; contender (irmãos poller vs `epoll_ctl`) hipótese não medida (nenhum frame `epoll_ctl` no relatório) | IDENTIFICADO (dono); contendente PENDENTE |
 
 Critério do A2/A2b: redução ≥ 5% no CPU do RTPengine sem perda/jitter adicional e sem
 corrida introduzida (revisão: dupla entrega de eventos do mesmo lote deve ser descartada).
