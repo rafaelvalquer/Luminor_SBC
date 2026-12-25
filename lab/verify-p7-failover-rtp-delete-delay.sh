@@ -15,7 +15,7 @@ late_args=()
 ng_fault=
 case "$scenario" in
     failover) ;;
-    identity|retained-failover|remote-503|early-503|no-200|timeout-cancel|timeout-direct|admin-cancel|non-b2b|reinvite-503|reinvite-503-same|delay-global|delay-leg|delay-both-positive|delay-both-zero|delay-indexed-leg|delay-indexed-positive|delay-indexed-zero) [[ $mode == default ]] ;;
+    identity|retained-failover|remote-503|early-503|no-200|timeout-cancel|timeout-direct|admin-cancel|non-b2b|reinvite-503|reinvite-503-same|reinvite-bye|delay-global|delay-leg|delay-both-positive|delay-both-zero|delay-indexed-leg|delay-indexed-positive|delay-indexed-zero) [[ $mode == default ]] ;;
     drop-ack|ok-warning) [[ $mode == default ]]; ng_fault=$scenario ;;
     fault-nonce|fault-top-context|fault-context|fault-bind-shm|fault-request-register|fault-reply-shm|fault-reply-register|fault-reply-shm-late|fault-reply-register-late|fault-peer-after-engage-late)
         [[ $mode == default ]]
@@ -76,7 +76,7 @@ ip link set lo up
 for address in 192.168.56.{10,20,30,31}; do ip addr add "$address/32" dev lo; done
 profile_scenario=failover
 case "$scenario" in
-    fault-top-context|remote-503|early-503|no-200|timeout-cancel|timeout-direct|admin-cancel|reinvite-503*|delay-*) profile_scenario=bye-481 ;;
+    fault-top-context|remote-503|early-503|no-200|timeout-cancel|timeout-direct|admin-cancel|reinvite-503*|reinvite-bye|delay-*) profile_scenario=bye-481 ;;
 esac
 python3 -B "$repo/lab/check-sip-ladder-native.py" profile "$repo" "$out/profile.json" "$profile_scenario"
 python3 - "$out/profile.json" <<'PYTHON'
@@ -169,6 +169,8 @@ elif [[ $scenario == reinvite-503* ]]; then
     proposed=sendonly
     if [[ $scenario == reinvite-503-same ]]; then proposed=sendrecv; fi
     timeout 100 python3 -E -B "$repo/lab/check-p7-ng-reinvite-reject.py" "$proposed" >"$out/endpoints.log" 2>&1 || status=$?
+elif [[ $scenario == reinvite-bye ]]; then
+    timeout 100 python3 -E -B "$repo/lab/check-p7-ng-overlap-bye.py" >"$out/endpoints.log" 2>&1 || status=$?
 elif [[ $scenario == retained-failover ]]; then
     LUMINOR_FAILOVER_MEDIA=1 LUMINOR_FAILOVER_TERMINAL_RETENTION=1 timeout 100 \
         python3 -E -B "$repo/lab/check-cdr-evi-failure.py" failover >"$out/endpoints.log" 2>&1 || status=$?

@@ -19,6 +19,8 @@ As frentes de mídia, rede, roteamento e console podem avançar em paralelo quan
 
 ## Retomada de homologação persistente P7
 
+A fixture Debian 13 do bundle `d09edc0` passou instalação com credenciais systemd nativas, retenção padrão, reboot, replay idempotente e downgrade do spool. A próxima validação de P7 é repetir o bundle no laboratório funcional externo autorizado e obter baseline comparável para QG7. [Resultado](docs/architecture/rtp-ng-context-identity.md#resultado-dos-dois-boots).
+
 O bundle local `d09edc0` integra identidade NG por contexto e remoção imediata somente da tentativa inicial exclusiva com confirmação. O build8 passou os controles de fio, fault injection, W2 concorrente e DTMF. A configuração pareada exige preservar a seleção v1 na instalação e na recuperação. O próximo gate é a instalação com systemd nativo e prazo padrão na fixture QEMU, seguida de reboot, replay idempotente e transição coordenada do spool r2→r1→r2. Os resultados de laboratório não encerram a P7. A lacuna de mídia observada durante proposta sendonly recusada em ambos os modos permanece em P2; o controle sendrecv recusado passou. Após o gate local, permanecem a validação funcional externa autorizada, QG7, cenário integral da matriz e soak de 72 horas em bancada adequada. [Checkpoint](docs/architecture/rtp-ng-context-identity.md#bundle-integral-e-fixture-p7).
 
 ## Retomada sobre `5c6649d`

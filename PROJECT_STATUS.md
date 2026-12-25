@@ -1,4 +1,8 @@
 # Estado do projeto
+## Persistência r2 comprovada com retenção padrão
+
+Os dois boots do bundle `d09edc0` passaram em Debian 13 QEMU sem NIC. O segundo boot recuperou sete CDRs e duas tentativas da fila offline, confirmou replay idempotente e concluiu a transição r2 → r1 → r2 do spool preservando a seleção NG v1. O oráculo reconciliou seis chamadas PCMA, 42 eventos CDR, 42 marcos e 12 tentativas com os journals nativos e o PostgreSQL, com filas vazias. O controle de BYE durante re-INVITE passou separadamente. A persistência local está comprovada. A homologação da P7 segue pendente da validação funcional externa e do gate de desempenho QG7. [Evidências](docs/architecture/rtp-ng-context-identity.md#resultado-dos-dois-boots).
+
 ## Bundle integral P7 do checkpoint d09edc0
 
 O Alpha do commit local `d09edc0` foi compilado com lockfile e cache npm, Go 1.26.12 e frontend estático. Bundle `integrated-bundle-8` montado com os pacotes pareados build8 e spool r2. Onze controles de preflight passaram, com inventário Debian inalterado. A primeira tentativa de preflight recusou o tmpfs com permissão ampla; após usar 0750, a mesma candidata passou. A nova fixture Debian com prazo padrão foi construída a partir da raiz imutável verificada, entrada `c5c308bc…`; primeiro boot `prepare` passou com status 0, desligamento normal e prova host da fila offline status 0. Segundo boot iniciado no container `luminor-p7-r2-ngid8-check`, ainda pendente. [Artefatos](docs/architecture/rtp-ng-context-identity.md#bundle-integral-e-fixture-p7).
