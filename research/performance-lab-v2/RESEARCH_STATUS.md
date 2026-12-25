@@ -36,8 +36,8 @@ resultados pendentes são explicitamente registrados como pendentes.
 - RC.2 recuperada e comparada (ABBA c100): Luminor ~3,1% menos CPU que Standard.
 - MultiSocket RTP Benchmark (EXP-RTP-016): batching por socket sem ganho a 50 pps.
 - Análise upstream mr12.5.1.31: io_uring e kernel module já existem; runtime sem liburing.
-- Registro de limites do ambiente (WSL2 sem distro Linux; profiling Linux bloqueado no
-  host local).
+- Registro de limites do ambiente (profiling Linux nativo bloqueado no host; suporte
+  via método "inside" a partir de 2026-12-25).
 
 ## Em andamento
 
@@ -47,8 +47,9 @@ resultados pendentes são explicitamente registrados como pendentes.
 
 ## Bloqueios conhecidos
 
-- WSL2 sem distro Linux no host de desenvolvimento: profiling Linux (perf, bpftrace,
-  valgrind), contadores PMU e afinidade exigem ambiente Linux autorizado.
+- WSL2 sem distro Linux no host de desenvolvimento: profiling Linux nativo (perf,
+  bpftrace, valgrind) continua indisponível no host; o método "inside" (container
+  Linux com perf, usado em 2026-12-25) é o suporte disponível.
 - XDP, AF_XDP, DPDK e eBPF: avaliar apenas se os experimentos anteriores demonstrarem
   gargalo de rede; caso contrário, classificar como BLOCKED/INCONCLUSIVE.
 - Hostinger acessível via SSH; não há evidência de contagem de créditos de processamento.
