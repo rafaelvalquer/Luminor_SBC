@@ -1,0 +1,92 @@
+The following events occurred:
+2026-12-22	03:06:02.955363	1797908762.955363: Dead call B2B.473.6966754.1797908698.1227804299 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bK141a.08a651.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-1365
+From: <sip:6000@192.168.56.10>;tag=38afb2095051d9be16d0172548449939
+CSeq: 3 BYE
+Call-ID: B2B.473.6966754.1797908698.1227804299
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 1365-718769@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	03:06:02.955585	1797908762.955585: Dead call B2B.473.4192223.1797908698.1003939496 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bKcd38.d0185a32.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-1366
+From: <sip:6000@192.168.56.10>;tag=16fde1045149dd6d2b365b303242a0b8
+CSeq: 3 BYE
+Call-ID: B2B.473.4192223.1797908698.1003939496
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 1366-718769@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	03:06:03.059436	1797908763.059436: Dead call B2B.473.4940021.1797908698.899995999 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bKa9ba.d7620f42.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-1367
+From: <sip:6000@192.168.56.10>;tag=e9be2ead9f2c55e72d7df4e9583a7b97
+CSeq: 3 BYE
+Call-ID: B2B.473.4940021.1797908698.899995999
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 1367-718769@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	03:06:03.163245	1797908763.163245: Dead call B2B.473.394505.1797908699.1172357249 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bKff78.2385a516.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-1368
+From: <sip:6000@192.168.56.10>;tag=0f879a81fffd65bb80d3f0ff5d8c8099
+CSeq: 3 BYE
+Call-ID: B2B.473.394505.1797908699.1172357249
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 1368-718769@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	03:06:03.263531	1797908763.263531: Dead call B2B.473.5300133.1797908699.1256582497 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bKf66.36496447.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-1369
+From: <sip:6000@192.168.56.10>;tag=bcd35b225184b0ebf8cc4fbb21dd5819
+CSeq: 3 BYE
+Call-ID: B2B.473.5300133.1797908699.1256582497
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 1369-718769@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	03:06:03.367457	1797908763.367457: Dead call B2B.473.5323446.1797908699.835027897 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bKed09.5e8f8221.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-1370
+From: <sip:6000@192.168.56.10>;tag=c994d2e3c35793ac0f8a7ca14df62094
+CSeq: 3 BYE
+Call-ID: B2B.473.5323446.1797908699.835027897
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 1370-718769@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	03:06:03.367542	1797908763.367542: Dead call B2B.473.4789646.1797908699.2026584461 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bK9e73.8fd80ff.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-1371
+From: <sip:6000@192.168.56.10>;tag=c63117855b345666b67c236787f7663e
+CSeq: 3 BYE
+Call-ID: B2B.473.4789646.1797908699.2026584461
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 1371-718769@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'

@@ -1,0 +1,42 @@
+2026-12-22	04:05:02.304534	1797912302.304534: Resetting watchdog timer trigger counts, as it has not been triggered in over 600349ms.
+There were more errors, see '/tmp/luminor-cps10-out/hostinger/bridge/c2000/w1800-r1/uas_2_errors.log' file
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Port   Total-time  Total-calls  Transport
+  5060    2203.94 s         6677  UDP
+
+  Call limit 6677 hit, 18446744073709552  18446744073709551464 ms scheduler res
+  0 calls                                 Peak was 671 calls, after 1395 s
+  1 Running, 112 Paused, 16334 Woken up
+  2 dead call msg (discarded)           
+  0 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :  ----------> INVITE             6677      2         0         0                  
+1 :  <---------- 200                6677      8         0                            
+2 :  ----------> ACK                6677      0         0         0                  
+3 :              [ NOP ]              
+4 :  ----------> ACK                2         0         0         0                  
+5 :  ----------> BYE                6677      0         0         0                  
+6 :  <---------- 200                6677      0                                      
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	03:35:07.195961	1797910507.195961         
+  Last Reset Time        | 2026-12-22	04:11:51.289552	1797912711.289552         
+  Current Time           | 2026-12-22	04:11:51.289685	1797912711.289685         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:000000           | 00:00:00:000000          
+  Call Rate              |    0.000 cps              |    3.029 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |     6677                 
+  Outgoing calls created |        0                  |        0                 
+  Total Calls created    |                           |     6677                 
+  Current Calls          |        0                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |     6677                 
+  Failed call            |        0                  |        0                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------

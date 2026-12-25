@@ -1,0 +1,25 @@
+The following events occurred:
+2026-12-22	14:46:02.164799	1797950762.164799: Dead call 9-365572@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-365572-9-6
+To: <sip:7000@192.168.56.20>;tag=B2B.161.387.1797950611.50932480
+From: <sip:6000@192.168.56.10>;tag=uac-9
+Call-ID: 9-365572@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.1066005.1797950611.1058705807
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	14:46:02.557747	1797950762.557747: Dead call 10-365572@192.168.56.10 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-365572-10-6
+To: <sip:7000@192.168.56.20>;tag=B2B.500.492.1797950611.1663921005
+From: <sip:6000@192.168.56.10>;tag=uac-10
+Call-ID: 10-365572@192.168.56.10
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.473.8099838.1797950611.776406316
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'

@@ -1,0 +1,16 @@
+The following events occurred:
+2026-12-22	04:00:02.761294	1797912002.761294: Overload warning: the minor watchdog timer 500ms has been tripped (683), 119 trips remaining.
+2026-12-22	04:05:02.493201	1797912302.493201: Dead call B2B.56.8153096.1797912101.1269741071 (successful), received 'BYE sip:7000@192.168.56.151:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bKbfe7.d8b582e2.0
+To: <sip:7001@192.168.56.151:5060>;tag=uas-5313
+From: <sip:6000@192.168.56.101>;tag=ae55b55fa92bb6687af97755414ceddb
+CSeq: 3 BYE
+Call-ID: B2B.56.8153096.1797912101.1269741071
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 5313-360391@192.168.56.101
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	04:10:03.048726	1797912603.048726: Resetting watchdog timer trigger counts, as it has not been triggered in over 600288ms.

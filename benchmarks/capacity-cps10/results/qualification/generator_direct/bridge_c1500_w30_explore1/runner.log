@@ -1,0 +1,33 @@
+{
+  "run_id": "direct-bridge-c1500-w30-d4ed1188",
+  "classification": "FAIL",
+  "limit_cause": "none",
+  "metrics": {
+    "run_id": "direct-bridge-c1500-w30-d4ed1188",
+    "machine": "generator-direct",
+    "mode": "bridge",
+    "target_calls": 1500,
+    "caps": 10.0,
+    "window_s": 30.0,
+    "call_duration_s": 150.0,
+    "qualification": true,
+    "tag": "explore-generator-direct-bridge-c1500-w30",
+    "total_calls_created": 1013,
+    "successful_calls": 0,
+    "failed_calls": 0,
+    "success_ratio": 0.0,
+    "caps_observed": 0.0,
+    "cps_observed": 0.0,
+    "active_avg": 1018.0,
+    "active_min": 1018,
+    "active_max": 1018,
+    "setup_p99_ms": 2.214,
+    "retransmissions_total": 0
+  },
+  "reasons": [
+    "RuntimeError: UAS encerrou durante a carga (rc=-6)",
+    "sucesso SIP 0/1013",
+    "CAPS observado 0.0 diverge de 10.0",
+    "concorrência média 1018.0 abaixo de 90% de 1500"
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "listener": "192.168.56.20",
+  "trunks": [
+    {
+      "id": "pbx_0",
+      "direction": "inbound",
+      "address": "192.168.56.10",
+      "port": 5060
+    },
+    {
+      "id": "operator_0",
+      "direction": "outbound",
+      "address": "192.168.56.30",
+      "port": 5060
+    },
+    {
+      "id": "pbx_1",
+      "direction": "inbound",
+      "address": "192.168.56.101",
+      "port": 5060
+    },
+    {
+      "id": "operator_1",
+      "direction": "outbound",
+      "address": "192.168.56.151",
+      "port": 5060
+    },
+    {
+      "id": "pbx_2",
+      "direction": "inbound",
+      "address": "192.168.56.102",
+      "port": 5060
+    },
+    {
+      "id": "operator_2",
+      "direction": "outbound",
+      "address": "192.168.56.152",
+      "port": 5060
+    },
+    {
+      "id": "pbx_3",
+      "direction": "inbound",
+      "address": "192.168.56.103",
+      "port": 5060
+    },
+    {
+      "id": "operator_3",
+      "direction": "outbound",
+      "address": "192.168.56.153",
+      "port": 5060
+    }
+  ],
+  "routes": [
+    {
+      "inbound": "pbx_0",
+      "outbound": "operator_0",
+      "number": "7000",
+      "media_profile": "voz"
+    },
+    {
+      "inbound": "pbx_1",
+      "outbound": "operator_1",
+      "number": "7001",
+      "media_profile": "voz"
+    },
+    {
+      "inbound": "pbx_2",
+      "outbound": "operator_2",
+      "number": "7002",
+      "media_profile": "voz"
+    },
+    {
+      "inbound": "pbx_3",
+      "outbound": "operator_3",
+      "number": "7003",
+      "media_profile": "voz"
+    }
+  ],
+  "media_profiles": {
+    "voz": {
+      "caller": "rtp",
+      "callee": "rtp"
+    }
+  }
+}

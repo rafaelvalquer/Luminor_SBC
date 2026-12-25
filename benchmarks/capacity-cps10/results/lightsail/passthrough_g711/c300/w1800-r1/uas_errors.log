@@ -1,0 +1,15 @@
+The following events occurred:
+2026-12-22	10:36:02.933027	1797935762.933027: Dead call B2B.473.4871140.1797935730.730290058 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bK4d71.33d34b95.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-213
+From: <sip:6000@192.168.56.10>;tag=d6f6717a29420f1638ccb1a3f6c786d9
+CSeq: 3 BYE
+Call-ID: B2B.473.4871140.1797935730.730290058
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 213-721819@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+2026-12-22	10:37:12.181757	1797935832.181757: Call-Id: B2B.473.1424945.1797935821.1203582130, receive timeout on message Luminor CPS10 UAS PCMU:2 without label to jump to (ontimeout attribute): aborting call

@@ -1,0 +1,48 @@
+Resolving remote host '192.168.56.20'... Done.
+2026-12-22	04:45:35.277017	1797914735.277017: cannot assign a free audio port to this call - using 0 for [rtpstream_audio_port]
+There were more errors, see '/var/tmp/luminor-cps10/runs/lightsail/luminor/c250/w60-explore1/uac_errors.log' file
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Call rate (length)   Port   Total-time  Total-calls  Remote-host
+  1.0(25000 ms)/0.100s   5060      58.40 s          584  192.168.56.20:5060(UDP)
+
+  3 new calls during 0.296 s period       1 ms scheduler resolution            
+  351 calls (limit 362)                   Peak was 351 calls, after 58 s
+  0 Running, 585 Paused, 2959 Woken up
+  100 dead call msg (discarded)           0 out-of-call msg (discarded)
+  3 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+  562840 Total AUDIO RTP pckts sent       327055.676 kB/s AUDIO RTP OUT
+  0 Total VIDEO RTP pckts sent            0.000 KB/s VIDEO RTP OUT
+  18 RTP sending threads active           273964.622 kB/s AUDIO RTP IN
+  18 RTP sending threads active           0.000 KB/s VIDEO RTP IN
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :      INVITE ---------->         583       877       0                            
+1 :         100 <----------         528       282       0         0                  
+2 :         200 <----------         477       550       0         3                  
+3 :         ACK ---------->         477       550                                    
+4 :              [ NOP ]              
+5 :       Pause [    25.0s]         477                           0        
+6 :         BYE ---------->         285       858       0                            
+7 :         200 <----------         136       0         94        0                  
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	04:44:36.872215	1797914676.872215         
+  Last Reset Time        | 2026-12-22	04:45:34.980254	1797914734.980254         
+  Current Time           | 2026-12-22	04:45:35.277141	1797914735.277141         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:296000           | 00:00:00:296000          
+  Call Rate              |   10.135 cps              |    9.999 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |        0                 
+  Outgoing calls created |        3                  |      584                 
+  Total Calls created    |                           |      584                 
+  Current Calls          |      351                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |      136                 
+  Failed call            |        0                  |       97                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------

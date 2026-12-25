@@ -1,0 +1,44 @@
+Resolving remote host '192.168.56.20'... Done.
+2026-12-22	21:55:46.204871	1797976546.204871: Aborting call on UDP retransmission timeout for Call-ID '18382-370959@192.168.56.10'
+There were more errors, see '/tmp/luminor-cps10-out/hostinger/luminor/c350/w1800-r1/uac_errors.log' file
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Call rate (length)   Port   Total-time  Total-calls  Remote-host
+  1.0(35000 ms)/0.100s   5060    1869.71 s        18382  192.168.56.20:5060(UDP)
+
+  Call limit 18382 hit, 1844674407370955  18446744073709551513 ms scheduler res
+  0 calls (limit 487)                     Peak was 451 calls, after 63 s
+  0 Running, 333 Paused, 154198 Woken up
+  0 dead call msg (discarded)             0 out-of-call msg (discarded)
+  0 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :      INVITE ---------->         18382     89245     17849                        
+1 :         100 <----------         533       0         0         0                  
+2 :         200 <----------         532       0         1         0                  
+3 :         ACK ---------->         532       0                                      
+4 :              [ NOP ]              
+5 :       Pause [    35.0s]         532                           0        
+6 :         BYE ---------->         532       1400      0                            
+7 :         200 <----------         182       0         350       0                  
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	21:24:36.492086	1797974676.492086         
+  Last Reset Time        | 2026-12-22	21:55:46.308424	1797976546.308424         
+  Current Time           | 2026-12-22	21:55:46.310551	1797976546.310551         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:002000           | 00:00:00:002000          
+  Call Rate              |    0.000 cps              |    9.831 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |        0                 
+  Outgoing calls created |        0                  |    18382                 
+  Total Calls created    |                           |    18382                 
+  Current Calls          |        0                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |      182                 
+  Failed call            |        0                  |    18200                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------

@@ -1,0 +1,58 @@
+2026-12-22	15:47:03.571835	1797954423.571835: Dead call B2B.473.600561.1797954326.1340820771 (successful), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bK0e0b.78a68ce6.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-383
+From: <sip:6000@192.168.56.10>;tag=cab6515d134508e17a116f8f8cde9204
+CSeq: 3 BYE
+Call-ID: B2B.473.600561.1797954326.1340820771
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 383-368090@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+There were more errors, see '/tmp/luminor-cps10-out/hostinger/luminor/c600/w60-explore1/uas_errors.log' file
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Port   Total-time  Total-calls  Transport
+  5060     262.20 s         1212  UDP
+
+  Call limit 1212 hit, 7.5 s period       1 ms scheduler resolution            
+  6 calls                                 Peak was 603 calls, after 74 s
+  0 Running, 9 Paused, 3413 Woken up
+  1154 dead call msg (discarded)        
+  3 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+  3616341 Total AUDIO RTP pckts sent      154916.884 kB/s AUDIO RTP OUT
+  0 Total VIDEO RTP pckts sent            0.000 KB/s VIDEO RTP OUT
+  31 RTP sending threads active           124280.203 kB/s AUDIO RTP IN
+  31 RTP sending threads active           0.000 KB/s VIDEO RTP IN
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :  ----------> INVITE             1212      674       0         0                  
+1 :  <---------- 200                1212      1689      0                            
+2 :  ----------> ACK                1191      0         21        0                  
+3 :              [ NOP ]              
+4 :  ----------> ACK                147       0         0         0                  
+5 :  ----------> BYE                1185      0         0         0                  
+6 :  <---------- 200                1185      0                                      
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	15:44:48.918338	1797954288.918338         
+  Last Reset Time        | 2026-12-22	15:49:10.377480	1797954550.377480         
+  Current Time           | 2026-12-22	15:49:11.125769	1797954551.125769         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:748000           | 00:00:00:748000          
+  Call Rate              |    0.000 cps              |    4.622 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |     1212                 
+  Outgoing calls created |        0                  |        0                 
+  Total Calls created    |                           |     1212                 
+  Current Calls          |        6                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |     1185                 
+  Failed call            |        0                  |       21                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------

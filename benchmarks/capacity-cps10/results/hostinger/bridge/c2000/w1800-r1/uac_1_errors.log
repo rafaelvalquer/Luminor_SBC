@@ -1,0 +1,63 @@
+The following events occurred:
+2026-12-22	03:55:03.131423	1797911703.131423: Dead call 3315-360391@192.168.56.101 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.101:5060;branch=z9hG4bK-360391-3315-6
+To: <sip:7001@192.168.56.20>;tag=B2B.43.454.1797911502.1498699782
+From: <sip:6000@192.168.56.101>;tag=uac-3315
+Call-ID: 3315-360391@192.168.56.101
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.56.7917696.1797911502.1831469280
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	04:00:02.684520	1797912002.684520: Dead call 4312-360391@192.168.56.101 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.101:5060;branch=z9hG4bK-360391-4312-6
+To: <sip:7001@192.168.56.20>;tag=B2B.34.163.1797911801.1744183101
+From: <sip:6000@192.168.56.101>;tag=uac-4312
+Call-ID: 4312-360391@192.168.56.101
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.56.53947.1797911801.189556268
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	04:00:03.227473	1797912003.227473: Dead call 4315-360391@192.168.56.101 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.101:5060;branch=z9hG4bK-360391-4315-6
+To: <sip:7001@192.168.56.20>;tag=B2B.32.451.1797911802.204983780
+From: <sip:6000@192.168.56.101>;tag=uac-4315
+Call-ID: 4315-360391@192.168.56.101
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.56.533979.1797911802.263604292
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	04:00:05.247399	1797912005.247399: Dead call 4322-360391@192.168.56.101 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.101:5060;branch=z9hG4bK-360391-4322-6
+To: <sip:7001@192.168.56.20>;tag=B2B.225.58.1797911804.521857301
+From: <sip:6000@192.168.56.101>;tag=uac-4322
+Call-ID: 4322-360391@192.168.56.101
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.56.448649.1797911804.117962551
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	04:00:54.447367	1797912054.447367: Overload warning: the minor watchdog timer 500ms has been tripped (556), 119 trips remaining.
+2026-12-22	04:05:02.811470	1797912302.811470: Dead call 5313-360391@192.168.56.101 (successful), received 'SIP/2.0 200 OK
+Via: SIP/2.0/UDP 192.168.56.101:5060;branch=z9hG4bK-360391-5313-6
+To: <sip:7001@192.168.56.20>;tag=B2B.40.388.1797912101.390956795
+From: <sip:6000@192.168.56.101>;tag=uac-5313
+Call-ID: 5313-360391@192.168.56.101
+CSeq: 2 BYE
+X-Luminor-Inbound-Call-ID: B2B.56.8153096.1797912101.1269741071
+Contact: <sip:192.168.56.20>
+Server: OpenSIPS (3.6.10 (x86_64/linux))
+Content-Length: 0
+
+'
+2026-12-22	04:10:54.787348	1797912654.787348: Resetting watchdog timer trigger counts, as it has not been triggered in over 600340ms.

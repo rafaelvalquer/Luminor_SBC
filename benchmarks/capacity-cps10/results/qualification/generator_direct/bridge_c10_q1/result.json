@@ -1,0 +1,512 @@
+{
+  "schema": 1,
+  "run_id": "direct-bridge-c10-w15-3bafa760",
+  "tag": "generator-direct-bridge-c10-q1",
+  "started_utc": "2026-12-21T19:28:53.029327+00:00",
+  "machine": "generator-direct",
+  "mode": "bridge",
+  "qualification": true,
+  "parameters": {
+    "target_calls": 10,
+    "caps": 10.0,
+    "window_s": 15.0,
+    "settle_s": 3.0,
+    "gen_cpus": [
+      24,
+      26,
+      28,
+      30
+    ],
+    "uac_cpus": [
+      24
+    ],
+    "uas_cpus": [
+      26
+    ],
+    "tcpdump_cpu": 31
+  },
+  "schedule": {
+    "call_duration_s": 1.0,
+    "pause_ms": 1000,
+    "total_calls": 192,
+    "launch_span_s": 19.0,
+    "planned_total_s": 80.0
+  },
+  "events": [
+    "uac_launch_start",
+    "rtp_capture_start",
+    "rtp_capture_end",
+    "uac_finished"
+  ],
+  "errors": [],
+  "environment": {
+    "hostname": "da4482349272",
+    "kernel": "6.6.87.2-microsoft-standard-WSL2",
+    "nproc": 32,
+    "python": "3.12.15",
+    "cpu_model": "AMD Ryzen 9 5950X 16-Core Processor"
+  },
+  "hashes_inputs": {
+    "sipp": "172f9e32572897911d335bb5e2d926291bd7d91230f100245a6d26f64c215a0d"
+  },
+  "fixtures": {
+    "uac": {
+      "codec": "PCMA",
+      "frequency_hz": 440,
+      "file": "uac.alaw",
+      "bytes": 128000,
+      "sha256": "16e8b09d87ccd361ff268e6771f204d475731fa521940cb6be8269b7b27bcbc8"
+    },
+    "uas": {
+      "codec": "PCMA",
+      "frequency_hz": 880,
+      "file": "uas.alaw",
+      "bytes": 128000,
+      "sha256": "4c5403391f9bff3f7e93776a7e652d5a5d73174424f88abbe716a9ee39d013cc"
+    }
+  },
+  "scenarios": {
+    "uac": {
+      "path": "uac.xml",
+      "sha256": "dab82514e8942535f01e34bfa18f2953c9182425a36adecc3be2dcc053090e6b"
+    },
+    "uas": {
+      "path": "uas.xml",
+      "sha256": "ed82720caf1f733fbbdb32ee81fb963ed13d32b5b70aad84563ea388a5dc9930"
+    }
+  },
+  "ended_utc": "2026-12-21T19:29:14.939158+00:00",
+  "process_rc": {
+    "uac": 0,
+    "uas": 0
+  },
+  "window": {
+    "start_epoch": 1797881338.0494268,
+    "end_epoch": 1797881353.0494268,
+    "duration_s": 15.0
+  },
+  "sipp": {
+    "uac": {
+      "present": true,
+      "rows": 23,
+      "elapsed_s": "00:00:20",
+      "total_created": 192,
+      "successful_cumulative": 192,
+      "failed_cumulative": 0,
+      "failed_timeout_recv": 0,
+      "failed_timeout_send": 0,
+      "failed_unexpected": 0,
+      "failed_cannot_send": 0,
+      "failed_max_retrans": 0,
+      "retransmissions": 0,
+      "current_call_peak": 11,
+      "current_call_last": 0,
+      "outgoing_cumulative": 192,
+      "incoming_cumulative": 0,
+      "call_rate_last": 9.4754,
+      "target_rate": 1.0,
+      "error_log_lines": 2,
+      "error_log_sample": [
+        "The following events occurred:",
+        "2026-12-21\t19:29:14.317006\t1797881354.317006: Failed to delete FD from epoll, errno = 1 (Operation not permitted)"
+      ]
+    },
+    "uas": {
+      "present": true,
+      "rows": 23,
+      "elapsed_s": "00:00:20",
+      "total_created": 192,
+      "successful_cumulative": 192,
+      "failed_cumulative": 0,
+      "failed_timeout_recv": 0,
+      "failed_timeout_send": 0,
+      "failed_unexpected": 0,
+      "failed_cannot_send": 0,
+      "failed_max_retrans": 0,
+      "retransmissions": 0,
+      "current_call_peak": 11,
+      "current_call_last": 0,
+      "outgoing_cumulative": 0,
+      "incoming_cumulative": 192,
+      "call_rate_last": 9.20201,
+      "target_rate": 10.0,
+      "error_log_lines": 2,
+      "error_log_sample": [
+        "The following events occurred:",
+        "2026-12-21\t19:29:14.318036\t1797881354.318036: Failed to delete FD from epoll, errno = 1 (Operation not permitted)"
+      ]
+    }
+  },
+  "system": {
+    "valid": true,
+    "context": {
+      "ctxt_delta": 268449,
+      "ctxt_per_s": 19174.979,
+      "processes_created_delta": 189,
+      "procs_running_peak": 8,
+      "procs_blocked_peak": 0,
+      "mem_total_bytes": 25147064320,
+      "swap_total_bytes": 6442450944
+    },
+    "ng_transcoders_last": null,
+    "ng_total_delta": {},
+    "ng_max": {
+      "sessions_max": 0,
+      "transcodedmedia_max": 0,
+      "packetrate_max": 0,
+      "byterate_max": 0,
+      "media_userspace_max": 0
+    },
+    "ng_transcoder_delta": [],
+    "voip_metrics_last": null,
+    "samples": 21,
+    "window_samples": 15,
+    "intervals": 14,
+    "cpu": {
+      "cpus_allowed": [
+        24,
+        26,
+        28,
+        30
+      ],
+      "cpus_sbc": [],
+      "cpus_generator": [
+        24,
+        26,
+        28,
+        30
+      ],
+      "allocated_wall_s": 14.0,
+      "host_selected_avg_busy_pct": 4.855,
+      "host_selected_avg_user_pct": 3.116,
+      "host_selected_avg_system_pct": 1.739,
+      "host_selected_avg_iowait_pct": 0.0,
+      "host_selected_avg_steal_pct": 0.0,
+      "peak_busy_pct": 13.198,
+      "peak_steal_pct": 0.0,
+      "per_cpu_busy_avg_pct": {
+        "24": 2.596,
+        "26": 3.219,
+        "28": 2.019,
+        "30": 10.786
+      },
+      "sbc_process_cpu_avg_pct_of_allocated": 0.0,
+      "sbc_process_cpu_s": 0.0,
+      "rtpengine_process_cpu_avg_pct_of_allocated": 0.0,
+      "rtpengine_process_core_avg_pct": 0.0,
+      "rtpengine_process_cpu_s": 0.0,
+      "opensips_process_cpu_avg_pct_of_allocated": 0.0,
+      "opensips_process_core_avg_pct": 0.0,
+      "opensips_process_cpu_s": 0.0,
+      "generator_process_cpu_avg_pct_of_allocated": 0.982,
+      "sipp_process_cpu_s": 0.55,
+      "sipp_single_core_avg_pct": 3.929,
+      "sipp_uac_core_avg_pct": 2.0,
+      "sipp_uas_core_avg_pct": 1.929,
+      "sipp_max_process_core_avg_pct": 2.0,
+      "sbc_processes_observed": false,
+      "process_pids": {
+        "sipp": [
+          [
+            19,
+            279108
+          ],
+          [
+            21,
+            279168
+          ]
+        ],
+        "tcpdump": [
+          [
+            18,
+            279068
+          ],
+          [
+            24,
+            279668
+          ]
+        ]
+      }
+    },
+    "peak": {
+      "cpu_busy_pct": 13.198,
+      "cpu_steal_pct": 0.0,
+      "rss_total_bytes": 127664128,
+      "rtpengine_rss_bytes": 0,
+      "opensips_rss_bytes": 0,
+      "sipp_rss_bytes": 7864320,
+      "threads_total": 6,
+      "fds_total": 46,
+      "load1": 1.68,
+      "ng_calls": 0,
+      "cpu_freq_min_mhz": 3393.656,
+      "cpu_freq_max_mhz": 3393.656,
+      "mem_available_min_bytes": 20888207360,
+      "swap_used_max_bytes": 0,
+      "sbc_rss_bytes": 0
+    },
+    "network_lo": {
+      "lo": {
+        "rx_bytes": 3020820,
+        "tx_bytes": 3020820,
+        "rx_packets": 14462,
+        "tx_packets": 14462,
+        "rx_errs": 0,
+        "tx_errs": 0,
+        "rx_drop": 0,
+        "tx_drop": 0,
+        "rx_bytes_per_s": 215773.42,
+        "tx_bytes_per_s": 215773.42
+      }
+    },
+    "udp_delta": {
+      "InDatagrams": 14319,
+      "NoPorts": 0,
+      "InErrors": 0,
+      "OutDatagrams": 14462,
+      "RcvbufErrors": 0,
+      "SndbufErrors": 0,
+      "InCsumErrors": 0
+    },
+    "ng_intervals": 0,
+    "ng_calls_peak": 0,
+    "total_rss_peak_bytes": 127664128,
+    "sbc_rss_peak_bytes": 0,
+    "sbc_rss_first_bytes": 0,
+    "sbc_rss_last_bytes": 0,
+    "sbc_rss_growth_bytes": 0,
+    "threads_peak": 6,
+    "fds_peak": 46,
+    "mem_available_min_bytes": 20888207360,
+    "swap_used_max_bytes": 0,
+    "load1_peak": 1.68,
+    "cpu_freq_min_mhz": 3393.656,
+    "cpu_freq_max_mhz": 3393.656
+  },
+  "sip_pcap": {
+    "pairs": {
+      "uac_uas": {
+        "a_ip": "192.168.56.10",
+        "b_ip": "192.168.56.30",
+        "messages": 960,
+        "attempts_total": 192,
+        "established_total": 192,
+        "completed_total": 192,
+        "failed_total": 0,
+        "failed_reasons": {},
+        "response_codes": {
+          "200": 384
+        },
+        "retransmissions_total": 0,
+        "setup_latency_ms": {
+          "min": 0.122,
+          "avg": 0.158,
+          "p50": 0.146,
+          "p95": 0.231,
+          "p99": 0.339,
+          "max": 0.379
+        },
+        "window_start_epoch": 1797881338.0494268,
+        "window_end_epoch": 1797881353.0494268,
+        "window_s": 15.0,
+        "invites_in_window": 150,
+        "answers_in_window": 150,
+        "caps_observed": 10.0,
+        "cps_established_observed": 10.0,
+        "active_calls": {
+          "avg": 10.0,
+          "min": 10,
+          "max": 10,
+          "samples": 31
+        },
+        "first_invite_epoch": 1797881334.160171,
+        "last_invite_epoch": 1797881353.258695,
+        "capture_start_epoch": 1797881334.160171,
+        "capture_end_epoch": 1797881354.26671,
+        "timeline": {
+          "0": {
+            "invites": 11,
+            "answers": 11,
+            "byes": 0
+          },
+          "1": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "2": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "3": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "4": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "5": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 11
+          },
+          "6": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 9
+          },
+          "7": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "8": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "9": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "10": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "11": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "12": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "13": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "14": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "15": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "16": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "17": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "18": {
+            "invites": 10,
+            "answers": 10,
+            "byes": 10
+          },
+          "19": {
+            "invites": 1,
+            "answers": 1,
+            "byes": 10
+          },
+          "20": {
+            "invites": 0,
+            "answers": 0,
+            "byes": 2
+          }
+        }
+      }
+    },
+    "path": "/tmp/luminor-direct/run-1-1797881332664810313/capture.pcap",
+    "first_invite_epoch": 1797881334.160171
+  },
+  "capture_file": {
+    "path": "capture.pcap",
+    "bytes": 396564,
+    "sha256": "74d56b08306cd26e2a53900d1afc771b4af4e86b0f95b55e0fb5f2358e876349"
+  },
+  "rtp_sample": {
+    "available": true,
+    "packets_total": 862,
+    "payload_types": [
+      8
+    ],
+    "duration_s": 0.858,
+    "uac_to_uas": {
+      "flows": 18,
+      "packets": 430,
+      "bytes": 86000,
+      "pps": 501.03
+    },
+    "uas_to_uac": {
+      "flows": 18,
+      "packets": 432,
+      "bytes": 86400,
+      "pps": 503.36
+    }
+  },
+  "rtp_capture_file": {
+    "path": "rtp_sample.pcap",
+    "bytes": 198284,
+    "sha256": "c9b8e043e7337f4b274bc733441dfc75f24176ec6f383cd73565fdfaf47c8196"
+  },
+  "metrics_row": {
+    "run_id": "direct-bridge-c10-w15-3bafa760",
+    "machine": "generator-direct",
+    "mode": "bridge",
+    "target_calls": 10,
+    "caps": 10.0,
+    "window_s": 15.0,
+    "call_duration_s": 1.0,
+    "qualification": true,
+    "tag": "generator-direct-bridge-c10-q1",
+    "total_calls_created": 192,
+    "successful_calls": 192,
+    "failed_calls": 0,
+    "success_ratio": 1.0,
+    "caps_observed": 10.0,
+    "cps_observed": 10.0,
+    "active_avg": 10.0,
+    "active_min": 10,
+    "active_max": 10,
+    "setup_p99_ms": 0.339,
+    "retransmissions_total": 0,
+    "gen_sipp_cpu_avg_pct": 0.982,
+    "sipp_single_core_pct": 3.929,
+    "sipp_uac_core_avg_pct": 2.0,
+    "sipp_uas_core_avg_pct": 1.929,
+    "sipp_max_process_core_pct": 2.0,
+    "host_steal_avg_pct": 0.0,
+    "host_busy_avg_pct": 4.855,
+    "mem_available_min_mb": 19920.55,
+    "swap_used_max_mb": 0.0,
+    "ctxt_per_s": 19174.979,
+    "sipp_rss_peak_mb": 7.5,
+    "fds_peak": 46,
+    "threads_peak": 6,
+    "rtp_direct_uac_to_uas_packets": 430,
+    "rtp_direct_uas_to_uac_packets": 432,
+    "rtp_direct_flows": 18,
+    "rtp_direct_payload_types": [
+      8
+    ]
+  },
+  "classification": "PASS",
+  "classification_reasons": [],
+  "limit_cause": "none"
+}

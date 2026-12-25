@@ -1,0 +1,44 @@
+Resolving remote host '192.168.56.20'... Done.
+2026-12-22	06:01:41.250297	1797919301.250297: Aborted call with Call-ID '11289-720010@192.168.56.10'
+There were more errors, see '/var/tmp/luminor-cps10/runs/lightsail/luminor/c100/w1800-r1/uac_errors.log' file
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Call rate (length)   Port   Total-time  Total-calls  Remote-host
+  1.0(10000 ms)/0.100s   5060    2003.00 s        11289  192.168.56.20:5060(UDP)
+
+  0 new calls during 18446744073709551.5  18446744073709551561 ms scheduler res
+  0 calls (limit 175)                     Peak was 175 calls, after 51 s
+  0 Running, 354 Paused, 105769 Woken up
+  12 dead call msg (discarded)            0 out-of-call msg (discarded)
+  0 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :      INVITE ---------->         11289     54208     10675                        
+1 :         100 <----------         439       0         0         0                  
+2 :         200 <----------         436       12        3         0                  
+3 :         ACK ---------->         436       12                                     
+4 :              [ NOP ]              
+5 :       Pause [    10.0s]         436                           0        
+6 :         BYE ---------->         436       396       0                            
+7 :         200 <----------         338       0         98        0                  
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	05:28:18.245204	1797917298.245204         
+  Last Reset Time        | 2026-12-22	06:01:41.300590	1797919301.300590         
+  Current Time           | 2026-12-22	06:01:41.301771	1797919301.301771         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:001000           | 00:00:00:001000          
+  Call Rate              |    0.000 cps              |    5.636 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |        0                 
+  Outgoing calls created |        0                  |    11289                 
+  Total Calls created    |                           |    11289                 
+  Current Calls          |        0                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |      338                 
+  Failed call            |        0                  |    10951                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------

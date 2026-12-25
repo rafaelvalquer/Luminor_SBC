@@ -1,0 +1,44 @@
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Port   Total-time  Total-calls  Transport
+  5060     648.60 s          830  UDP
+
+  0 new calls during 0.164 s period       1 ms scheduler resolution            
+  750 calls                               Peak was 751 calls, after 301 s
+  0 Running, 753 Paused, 2977 Woken up
+  0 dead call msg (discarded)           
+  3 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+  13012591 Total AUDIO RTP pckts sent     13647351.537 kB/s AUDIO RTP OUT
+  0 Total VIDEO RTP pckts sent            0.000 KB/s VIDEO RTP OUT
+  38 RTP sending threads active           13450173.463 kB/s AUDIO RTP IN
+  38 RTP sending threads active           0.000 KB/s VIDEO RTP IN
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :  ----------> INVITE             830       0         0         0                  
+1 :  <---------- 200                830       0         0                            
+2 :  ----------> ACK                830       0         0         0                  
+3 :              [ NOP ]              
+4 :  ----------> ACK                0         0         0         0                  
+5 :  ----------> BYE                80        0         0         0                  
+6 :  <---------- 200                80        0                                      
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-21	23:08:28.711280	1797894508.711280         
+  Last Reset Time        | 2026-12-21	23:19:17.113111	1797895157.113111         
+  Current Time           | 2026-12-21	23:19:17.279590	1797895157.279590         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:166000           | 00:00:00:166000          
+  Call Rate              |    0.000 cps              |    1.280 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |      830                 
+  Outgoing calls created |        0                  |        0                 
+  Total Calls created    |                           |      830                 
+  Current Calls          |      750                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |       80                 
+  Failed call            |        0                  |        0                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------

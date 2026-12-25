@@ -1,0 +1,81 @@
+{
+  "source": "results/summary.csv",
+  "source_sha256": "3b9254a3c6371a80d4c91f91fa32be980e6b076cd96f6ff8eb0810e731af30db",
+  "runs_total": 158,
+  "graphs": [
+    {
+      "file": "01_chamadas_maximas_por_maquina.svg",
+      "runs": 3,
+      "series": [
+        "Maximo PASS"
+      ]
+    },
+    {
+      "file": "02_chamadas_por_modo.svg",
+      "runs": 5,
+      "series": [
+        "Maximo PASS"
+      ]
+    },
+    {
+      "file": "03_cpu_vs_chamadas.svg",
+      "runs": 143,
+      "series": [
+        "RTPengine",
+        "OpenSIPS"
+      ]
+    },
+    {
+      "file": "04_ram_vs_chamadas.svg",
+      "runs": 143,
+      "series": [
+        "RSS do SBC"
+      ]
+    },
+    {
+      "file": "05_caps_vs_chamadas.svg",
+      "runs": 143,
+      "series": [
+        "CAPS observado"
+      ]
+    },
+    {
+      "file": "06_perda_rtp_vs_chamadas.svg",
+      "runs": 143,
+      "series": [
+        "UAC->UAS",
+        "UAS->UAC"
+      ]
+    },
+    {
+      "file": "07_jitter_vs_chamadas.svg",
+      "runs": 143,
+      "series": [
+        "UAC->SBC",
+        "UAS->SBC"
+      ]
+    },
+    {
+      "file": "08_standard_vs_luminor.svg",
+      "runs": 2,
+      "series": [
+        "RTPengine (% de nucleo)"
+      ]
+    },
+    {
+      "file": "09_eficiencia_por_nucleo.svg",
+      "runs": 138,
+      "series": [
+        "Chamadas por nucleo"
+      ]
+    },
+    {
+      "file": "10_escalabilidade_por_nucleos.svg",
+      "runs": 3,
+      "series": [
+        "Maximo PASS"
+      ]
+    }
+  ],
+  "note": "SVG gerado por scripts/generate_graphs.py; apenas dados reais do summary.csv."
+}

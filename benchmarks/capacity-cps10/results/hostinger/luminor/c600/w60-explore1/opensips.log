@@ -1,0 +1,192 @@
+Dec 22 15:44:46 [368079] WARNING:core:warn: warning in config file /tmp/luminor-cps10-out/hostinger/luminor/c600/w60-explore1/opensips.cfg, line 7, column 2-5: 'log_stderror' is deprecated, use 'stderror_enabled' and/or'syslog_enabled' instead
+Dec 22 15:44:46 [368079] WARNING:core:solve_module_dependencies: module b2b_entities depends on module uac_auth, but it was not loaded!
+Listening on 
+             udp: 192.168.56.20 [192.168.56.20]:5060
+             udp: 127.0.0.1 [127.0.0.1]:15060
+Aliases: 
+
+Dec 22 15:44:46 [368079] NOTICE:core:main: version: opensips 3.6.10 (x86_64/linux)
+Dec 22 15:44:46 [368079] NOTICE:core:main: using 512 MB of shared memory, allocator: F_MALLOC
+Dec 22 15:44:46 [368079] NOTICE:core:main: using 16 MB of private process memory, allocator: F_MALLOC
+Dec 22 15:44:46 [368079] WARNING:core:init_reactor_size: shrinking reactor size from 65535 (autodetected via rlimit) to 41943 (limited by memory of 10% from 16Mb)
+Dec 22 15:44:46 [368079] WARNING:core:init_reactor_size: use 'open_files_limit' to enforce other limit or increase pkg memory
+Dec 22 15:44:46 [368079] NOTICE:signaling:mod_init: initializing module ...
+Dec 22 15:44:46 [368079] WARNING:rtpengine:mod_init: there is no rtpengine engine in the default set 0!if you are not specifying sets in your rtpproxy_*()commands, rtpproxy will not be used!
+Dec 22 15:44:46 [368082] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:44:46 [368082] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:44:46 [368082] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 15:44:46 [368082] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 15:44:46 [368082] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 15:44:46 [368083] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:44:46 [368083] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:44:46 [368083] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 15:44:46 [368083] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 15:44:46 [368083] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 15:44:46 [368084] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:44:46 [368084] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:44:46 [368084] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 15:44:46 [368084] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 15:44:46 [368084] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 15:44:46 [368086] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:44:46 [368086] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:44:46 [368086] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 15:44:46 [368086] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 15:44:46 [368086] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 15:44:46 [368085] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:44:46 [368085] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:44:46 [368085] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 15:44:46 [368085] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 15:44:46 [368085] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 15:45:47 [368082] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:45:47 [368082] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:45:47 [368082] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:45:47 [368082] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 15:45:47 [368082] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 15:45:47 [368082] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 15:45:50 [368083] ERROR:b2b_logic:create_top_hiding_entities: failed to create new b2b server instance
+Dec 22 15:45:54 [368083] ERROR:b2b_logic:create_top_hiding_entities: failed to create new b2b server instance
+Dec 22 15:45:59 [368083] ERROR:b2b_logic:create_top_hiding_entities: failed to create new b2b server instance
+Dec 22 15:46:26 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 90 ms ago (now 99670 ms), delaying execution
+Dec 22 15:46:26 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 190 ms ago (now 99770 ms), delaying execution
+Dec 22 15:46:26 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 290 ms ago (now 99870 ms), delaying execution
+Dec 22 15:46:27 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 390 ms ago (now 99970 ms), delaying execution
+Dec 22 15:46:27 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 650 ms ago (now 100230 ms), delaying execution
+Dec 22 15:46:27 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 650 ms ago (now 100230 ms), delaying execution
+Dec 22 15:46:27 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 690 ms ago (now 100270 ms), delaying execution
+Dec 22 15:46:27 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 790 ms ago (now 100370 ms), delaying execution
+Dec 22 15:46:27 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 890 ms ago (now 100470 ms), delaying execution
+Dec 22 15:46:27 [368081] WARNING:core:timer_ticker: timer task <tm-timer> already scheduled 990 ms ago (now 100470 ms), delaying execution
+Dec 22 15:46:27 [368082] WARNING:core:handle_timer_job: timer job <b2be-ua-dlg-timer> has a 30000 us delay in execution: trigger_time=100470000 ijiffies=100500000 ijiffies_extra=0
+Dec 22 15:46:27 [368082] WARNING:core:handle_timer_job: timer job <blcore-expire> has a 30000 us delay in execution: trigger_time=100470000 ijiffies=100500000 ijiffies_extra=0
+Dec 22 15:46:27 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 990 ms ago (now 100570 ms), delaying execution
+Dec 22 15:46:27 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1080 ms ago (now 100660 ms), delaying execution
+Dec 22 15:46:27 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1180 ms ago (now 100760 ms), delaying execution
+Dec 22 15:46:27 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1280 ms ago (now 100860 ms), delaying execution
+Dec 22 15:46:27 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1380 ms ago (now 100960 ms), delaying execution
+Dec 22 15:46:27 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1480 ms ago (now 101060 ms), delaying execution
+Dec 22 15:46:28 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1570 ms ago (now 101150 ms), delaying execution
+Dec 22 15:46:28 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1670 ms ago (now 101250 ms), delaying execution
+Dec 22 15:46:28 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1770 ms ago (now 101350 ms), delaying execution
+Dec 22 15:46:28 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1870 ms ago (now 101450 ms), delaying execution
+Dec 22 15:46:28 [368081] WARNING:core:timer_ticker: timer task <tm-timer> already scheduled 1970 ms ago (now 101450 ms), delaying execution
+Dec 22 15:46:28 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1970 ms ago (now 101550 ms), delaying execution
+Dec 22 15:46:28 [368082] WARNING:core:handle_timer_job: timer job <b2bl-bridge-retry> has a 130000 us delay in execution: trigger_time=101450000 ijiffies=101580000 ijiffies_extra=0
+Dec 22 15:46:28 [368082] WARNING:core:handle_timer_job: timer job <b2be-ua-dlg-timer> has a 130000 us delay in execution: trigger_time=101450000 ijiffies=101580000 ijiffies_extra=0
+Dec 22 15:46:28 [368082] WARNING:core:handle_timer_job: timer job <blcore-expire> has a 130000 us delay in execution: trigger_time=101450000 ijiffies=101580000 ijiffies_extra=0
+Dec 22 15:46:28 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 2060 ms ago (now 101640 ms), delaying execution
+Dec 22 15:46:28 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 2160 ms ago (now 101740 ms), delaying execution
+Dec 22 15:46:28 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 2260 ms ago (now 101840 ms), delaying execution
+Dec 22 15:46:28 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 2360 ms ago (now 101940 ms), delaying execution
+Dec 22 15:46:28 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 2460 ms ago (now 102040 ms), delaying execution
+Dec 22 15:46:29 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 2560 ms ago (now 102140 ms), delaying execution
+Dec 22 15:46:29 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 2660 ms ago (now 102240 ms), delaying execution
+Dec 22 15:46:29 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 2750 ms ago (now 102330 ms), delaying execution
+Dec 22 15:46:29 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 2850 ms ago (now 102430 ms), delaying execution
+Dec 22 15:46:29 [368081] WARNING:core:timer_ticker: timer task <tm-timer> already scheduled 2950 ms ago (now 102430 ms), delaying execution
+Dec 22 15:46:29 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 2950 ms ago (now 102530 ms), delaying execution
+Dec 22 15:46:29 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 3050 ms ago (now 102630 ms), delaying execution
+Dec 22 15:46:29 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 3140 ms ago (now 102720 ms), delaying execution
+Dec 22 15:46:29 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 3240 ms ago (now 102820 ms), delaying execution
+Dec 22 15:46:29 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 3330 ms ago (now 102910 ms), delaying execution
+Dec 22 15:46:29 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 3430 ms ago (now 103010 ms), delaying execution
+Dec 22 15:46:30 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 3530 ms ago (now 103110 ms), delaying execution
+Dec 22 15:46:30 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 3630 ms ago (now 103210 ms), delaying execution
+Dec 22 15:46:30 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 3730 ms ago (now 103310 ms), delaying execution
+Dec 22 15:46:30 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 3820 ms ago (now 103400 ms), delaying execution
+Dec 22 15:46:30 [368081] WARNING:core:timer_ticker: timer task <b2bl-bridge-retry> already scheduled 970 ms ago (now 103400 ms), skipping execution
+Dec 22 15:46:30 [368081] WARNING:core:timer_ticker: timer task <b2be-ua-dlg-timer> already scheduled 970 ms ago (now 103400 ms), delaying execution
+Dec 22 15:46:30 [368081] WARNING:core:timer_ticker: timer task <tm-timer> already scheduled 3920 ms ago (now 103400 ms), delaying execution
+Dec 22 15:46:30 [368081] WARNING:core:timer_ticker: timer task <blcore-expire> already scheduled 970 ms ago (now 103400 ms), skipping execution
+Dec 22 15:46:30 [368082] WARNING:core:handle_timer_job: timer job <b2bl-bridge-retry> has a 1040000 us delay in execution: trigger_time=102430000 ijiffies=103470000 ijiffies_extra=0
+Dec 22 15:46:30 [368082] WARNING:core:handle_timer_job: timer job <b2be-ua-dlg-timer> has a 1040000 us delay in execution: trigger_time=102430000 ijiffies=103470000 ijiffies_extra=0
+Dec 22 15:46:30 [368082] WARNING:core:handle_timer_job: timer job <blcore-expire> has a 1040000 us delay in execution: trigger_time=102430000 ijiffies=103470000 ijiffies_extra=0
+Dec 22 15:46:30 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 3920 ms ago (now 103500 ms), delaying execution
+Dec 22 15:46:30 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 4020 ms ago (now 103600 ms), delaying execution
+Dec 22 15:46:30 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 4120 ms ago (now 103700 ms), delaying execution
+Dec 22 15:46:30 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 4210 ms ago (now 103790 ms), delaying execution
+Dec 22 15:46:30 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 4310 ms ago (now 103890 ms), delaying execution
+Dec 22 15:46:30 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 4410 ms ago (now 103990 ms), delaying execution
+Dec 22 15:46:31 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 4510 ms ago (now 104090 ms), delaying execution
+Dec 22 15:46:31 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 4600 ms ago (now 104180 ms), delaying execution
+Dec 22 15:46:31 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 4690 ms ago (now 104270 ms), delaying execution
+Dec 22 15:46:31 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 4790 ms ago (now 104370 ms), delaying execution
+Dec 22 15:46:31 [368081] WARNING:core:timer_ticker: timer task <tm-timer> already scheduled 4890 ms ago (now 104370 ms), delaying execution
+Dec 22 15:46:31 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 4890 ms ago (now 104470 ms), delaying execution
+Dec 22 15:46:31 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 4980 ms ago (now 104560 ms), delaying execution
+Dec 22 15:46:31 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 5080 ms ago (now 104660 ms), delaying execution
+Dec 22 15:46:31 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 5180 ms ago (now 104760 ms), delaying execution
+Dec 22 15:46:31 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 5280 ms ago (now 104860 ms), delaying execution
+Dec 22 15:46:32 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 5370 ms ago (now 104950 ms), delaying execution
+Dec 22 15:46:32 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 5590 ms ago (now 105170 ms), delaying execution
+Dec 22 15:46:32 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 5590 ms ago (now 105170 ms), delaying execution
+Dec 22 15:46:32 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 5670 ms ago (now 105250 ms), delaying execution
+Dec 22 15:46:32 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 5770 ms ago (now 105350 ms), delaying execution
+Dec 22 15:46:32 [368081] WARNING:core:timer_ticker: timer task <b2bl-bridge-retry> already scheduled 980 ms ago (now 105350 ms), skipping execution
+Dec 22 15:46:32 [368081] WARNING:core:timer_ticker: timer task <b2be-ua-dlg-timer> already scheduled 980 ms ago (now 105350 ms), delaying execution
+Dec 22 15:46:32 [368081] WARNING:core:timer_ticker: timer task <tm-timer> already scheduled 5870 ms ago (now 105350 ms), delaying execution
+Dec 22 15:46:32 [368081] WARNING:core:timer_ticker: timer task <blcore-expire> already scheduled 980 ms ago (now 105350 ms), skipping execution
+Dec 22 15:46:32 [368082] WARNING:core:handle_timer_job: timer job <b2bl-bridge-retry> has a 920000 us delay in execution: trigger_time=104370000 ijiffies=105420000 ijiffies_extra=130000
+Dec 22 15:46:32 [368082] WARNING:core:handle_timer_job: timer job <b2be-ua-dlg-timer> has a 920000 us delay in execution: trigger_time=104370000 ijiffies=105420000 ijiffies_extra=130000
+Dec 22 15:46:32 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 5870 ms ago (now 105450 ms), delaying execution
+Dec 22 15:46:32 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 5970 ms ago (now 105550 ms), delaying execution
+Dec 22 15:46:32 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 6070 ms ago (now 105650 ms), delaying execution
+Dec 22 15:46:32 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 6160 ms ago (now 105740 ms), delaying execution
+Dec 22 15:46:32 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 6260 ms ago (now 105840 ms), delaying execution
+Dec 22 15:46:32 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 6360 ms ago (now 105940 ms), delaying execution
+Dec 22 15:46:32 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 6450 ms ago (now 106030 ms), delaying execution
+Dec 22 15:46:33 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 6550 ms ago (now 106130 ms), delaying execution
+Dec 22 15:46:33 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 6650 ms ago (now 106230 ms), delaying execution
+Dec 22 15:46:33 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 6740 ms ago (now 106320 ms), delaying execution
+Dec 22 15:46:33 [368081] WARNING:core:timer_ticker: timer task <tm-timer> already scheduled 6840 ms ago (now 106320 ms), delaying execution
+Dec 22 15:46:33 [368081] WARNING:core:timer_ticker: timer task <blcore-expire> already scheduled 1950 ms ago (now 106320 ms), skipping execution
+Dec 22 15:46:33 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 6830 ms ago (now 106410 ms), delaying execution
+Dec 22 15:46:33 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 6930 ms ago (now 106510 ms), delaying execution
+Dec 22 15:46:33 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 7030 ms ago (now 106610 ms), delaying execution
+Dec 22 15:46:33 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 7130 ms ago (now 106710 ms), delaying execution
+Dec 22 15:46:33 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 7220 ms ago (now 106800 ms), delaying execution
+Dec 22 15:46:33 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 7320 ms ago (now 106900 ms), delaying execution
+Dec 22 15:46:33 [368085] WARNING:core:handle_timer_job: timer job <blcore-expire> has a 2410000 us delay in execution: trigger_time=104370000 ijiffies=106910000 ijiffies_extra=130000
+Dec 22 15:46:33 [368085] WARNING:core:handle_timer_job: timer job <rtpengine-timer> has a 1560000 us delay in execution: trigger_time=105350000 ijiffies=106910000 ijiffies_extra=0
+Dec 22 15:46:33 [368085] WARNING:core:handle_timer_job: timer job <b2bl-bridge-retry> has a 590000 us delay in execution: trigger_time=106320000 ijiffies=106910000 ijiffies_extra=0
+Dec 22 15:46:33 [368085] WARNING:core:handle_timer_job: timer job <b2be-ua-dlg-timer> has a 590000 us delay in execution: trigger_time=106320000 ijiffies=106910000 ijiffies_extra=0
+Dec 22 15:46:33 [368084] NOTICE:tm:timer_routine: time spent: 7.350s now at 75%+ capacity, inuse_transactions: 599
+Dec 22 15:46:33 [368086] NOTICE:tm:utimer_routine: time spent: 7.249s now at 75%+ capacity, inuse_transactions: 600
+Dec 22 15:46:34 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 190 ms ago (now 107590 ms), delaying execution
+Dec 22 15:46:34 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 290 ms ago (now 107690 ms), delaying execution
+Dec 22 15:46:34 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 390 ms ago (now 107790 ms), delaying execution
+Dec 22 15:46:34 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 490 ms ago (now 107890 ms), delaying execution
+Dec 22 15:46:34 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 590 ms ago (now 107990 ms), delaying execution
+Dec 22 15:46:35 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 690 ms ago (now 108090 ms), delaying execution
+Dec 22 15:46:35 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 790 ms ago (now 108190 ms), delaying execution
+Dec 22 15:46:35 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 880 ms ago (now 108280 ms), delaying execution
+Dec 22 15:46:35 [368081] WARNING:core:timer_ticker: timer task <tm-timer> already scheduled 980 ms ago (now 108280 ms), delaying execution
+Dec 22 15:46:35 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 980 ms ago (now 108380 ms), delaying execution
+Dec 22 15:46:35 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1070 ms ago (now 108470 ms), delaying execution
+Dec 22 15:46:35 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1170 ms ago (now 108570 ms), delaying execution
+Dec 22 15:46:35 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1270 ms ago (now 108670 ms), delaying execution
+Dec 22 15:46:35 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1370 ms ago (now 108770 ms), delaying execution
+Dec 22 15:46:35 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1470 ms ago (now 108870 ms), delaying execution
+Dec 22 15:46:35 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1560 ms ago (now 108960 ms), delaying execution
+Dec 22 15:46:36 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1660 ms ago (now 109060 ms), delaying execution
+Dec 22 15:46:36 [368081] WARNING:core:utimer_ticker: utimer task <tm-utimer> already scheduled 1750 ms ago (now 109150 ms), delaying execution
+Dec 22 15:46:36 [368086] NOTICE:tm:timer_routine: time spent: 1.957s now at 75%+ capacity, inuse_transactions: 581
+Dec 22 15:46:36 [368084] NOTICE:tm:utimer_routine: time spent: 1.857s now at 75%+ capacity, inuse_transactions: 581
+Dec 22 15:46:47 [368084] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:46:47 [368084] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:46:47 [368084] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:46:47 [368084] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 15:46:47 [368084] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 15:46:47 [368084] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 15:47:47 [368086] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:47:47 [368086] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:47:47 [368086] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:47:47 [368086] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 15:47:47 [368086] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 15:47:47 [368086] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Dec 22 15:48:47 [368085] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:48:47 [368085] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:48:47 [368085] ERROR:rtpengine:send_rtpe_command_with_health: can't send (#7 iovec buffers) command to a RTP proxy (111:Connection refused)
+Dec 22 15:48:47 [368085] ERROR:rtpengine:send_rtpe_command_with_health: timeout waiting reply from a RTP proxy
+Dec 22 15:48:47 [368085] ERROR:rtpengine:send_rtpe_command_with_health: proxy <udp:127.0.0.1:22230> does not respond, disable it
+Dec 22 15:48:47 [368085] ERROR:rtpengine:rtpe_test: proxy did not respond to ping
+Thank you for running opensips

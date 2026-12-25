@@ -1,0 +1,58 @@
+2026-12-22	04:43:52.662876	1797914632.662876: Dead call B2B.473.7429805.1797914570.1854239228 (aborted at index 2), received 'BYE sip:7000@192.168.56.30:5060;transport=UDP SIP/2.0
+Via: SIP/2.0/UDP 192.168.56.20:5060;branch=z9hG4bK6121.39ca8ca5.0
+To: <sip:7000@192.168.56.30:5060>;tag=uas-240
+From: <sip:6000@192.168.56.10>;tag=f96a131974bd19a1db551c7c430b3814
+CSeq: 3 BYE
+Call-ID: B2B.473.7429805.1797914570.1854239228
+Max-Forwards: 69
+Content-Length: 0
+User-Agent: OpenSIPS (3.6.10 (x86_64/linux))
+X-Luminor-Inbound-Call-ID: 240-719447@192.168.56.10
+Contact: <sip:192.168.56.20>
+
+'
+There were more errors, see '/var/tmp/luminor-cps10/runs/lightsail/standard/c250/w60-explore1/uas_errors.log' file
+------------------------------ Scenario Screen -------- [1-9]: Change Screen --
+  Port   Total-time  Total-calls  Transport
+  5060     105.46 s          573  UDP
+
+  0 new calls during 0.303 s period       1 ms scheduler resolution            
+  207 calls                               Peak was 312 calls, after 60 s
+  0 Running, 252 Paused, 2150 Woken up
+  1278 dead call msg (discarded)        
+  3 open sockets                          0/0/0 UDP errors (send/recv/cong)
+  0 Total RTP pckts sent                  0.000 last period RTP rate (kB/s)
+  741664 Total AUDIO RTP pckts sent       78327.551 kB/s AUDIO RTP OUT
+  0 Total VIDEO RTP pckts sent            0.000 KB/s VIDEO RTP OUT
+  16 RTP sending threads active           50216.977 kB/s AUDIO RTP IN
+  16 RTP sending threads active           0.000 KB/s VIDEO RTP IN
+
+                                 Messages  Retrans   Timeout   Unexpected-Msg
+0 :  ----------> INVITE             573       660       0         0                  
+1 :  <---------- 200                573       1861      0                            
+2 :  ----------> ACK                418       0         155       0                  
+3 :              [ NOP ]              
+4 :  ----------> ACK                75        0         0         0                  
+5 :  ----------> BYE                211       0         0         0                  
+6 :  <---------- 200                211       0                                      
+------------------------------ Test Terminated --------------------------------
+----------------------------- Statistics Screen ------- [1-9]: Change Screen --
+  Start Time             | 2026-12-22	04:42:24.745841	1797914544.745841         
+  Last Reset Time        | 2026-12-22	04:44:09.912964	1797914649.912964         
+  Current Time           | 2026-12-22	04:44:10.215578	1797914650.215578         
+-------------------------+---------------------------+--------------------------
+  Counter Name           | Periodic value            | Cumulative value
+-------------------------+---------------------------+--------------------------
+  Elapsed Time           | 00:00:00:302000           | 00:00:00:302000          
+  Call Rate              |    0.000 cps              |    5.433 cps             
+-------------------------+---------------------------+--------------------------
+  Incoming calls created |        0                  |      573                 
+  Outgoing calls created |        0                  |        0                 
+  Total Calls created    |                           |      573                 
+  Current Calls          |      207                  |                          
+-------------------------+---------------------------+--------------------------
+  Successful call        |        0                  |      211                 
+  Failed call            |        0                  |      155                 
+-------------------------+---------------------------+--------------------------
+  Call Length            | 00:00:00:000000           | 00:00:00:000000          
+------------------------------ Test Terminated --------------------------------
