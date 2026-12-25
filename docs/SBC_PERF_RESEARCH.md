@@ -27,9 +27,28 @@ recv/send UDP no kernel.
 (Bridge c2000, 4 pares, todos válidos) atendeu o critério de redução ≥ 5% com IC95
 inteiro abaixo de 0: delta médio de CPU do RTPengine −7,59% (IC95 [−11,31%, −3,87%]),
 4/4 pares a favor, 0 perda RTP e sem crash; no entanto n=4 e a VPS compartilhada
-(steal ~15-34%) dominam o ruído. Na bancada Ryzen dedicada (rodada local, n=3) o
-critério não se reproduziu (IC95 [−2,62%, +1,79%], cruzando zero) e houve 1
-perda reversa estimada no par 1 do A2b; a adoção permanece pendente/INCONCLUSIVE.
+(steal ~15-34%) dominam o ruído. Na bancada Ryzen dedicada (rodada local, n=4 —
+3 pares iniciais + re-teste do par 1) o critério não se reproduziu (delta médio
+−0,01%, IC95 [−1,73%, +1,70%], cruzando zero) e a 1 perda reversa do par 1 não se
+repetiu no re-teste (flaky); a adoção permanece pendente/INCONCLUSIVE.
+
+**Atualização 2026-12-25 (mutex do kernel — dono IDENTIFICADO):** `perf record -g`
+(60 s dentro da janela, rodada `bridge_c1000_w120_mutexcallers2` PASS, 743.626 amostras,
+método inside) mostrou a cadeia `do_epoll_wait → mutex_lock → __mutex_lock_slowpath`
+(22,02% do processo) + rwlock irmão `queued_write_lock_slowpath` (14,49%). Pela fonte do
+kernel 6.6 (`fs/eventpoll.c`) o lock é o **`ep->mtx`** do epoll, tomado em
+`ep_send_events` — ou seja, **não** é o lock do poller nem sk_lock/timers/futex
+(descartados: sem frame na árvore). Topologia: **1 epoll único compartilhado por 32
+threads `poller`** (default `num_cpu_cores(4)` = 32 núcleos online no Ryzen, não 4),
+pinadas em 4 CPUs — o oversubscription amplifica o spin (`mutex_spin_on_owner` 11,99%).
+Contender (irmãos poller vs `epoll_ctl` de outras threads) é **hipótese não medida**;
+nenhum frame `epoll_ctl` no relatório e fds estáveis (4006) durante o record pesam para
+disputa entre os irmãos poller. **Tensão:** o A3-config (`--poller-per-thread`, NEUTRAL)
+deveria ter reduzido CPU se a disputa fosse entre irmãos — reavaliar com n≥3 ou
+repetir o perfil com a flag. Consequência: A2/A2b atacam `p->lock` (userspace), **lock
+distinto** — não endereçam os ~22% + 14,6% do kernel. Evidências em
+`research/performance-lab-v2/results/profiling/mutex-callers/` (RTP_Lab, commit
+`187e042`); ver `PROFILING_RESULTS.md` §5 e `FP-A_SOURCE_ANALYSIS.md` §4.1/§5.
 
 ## Baseline
 
@@ -124,14 +143,24 @@ não substituem a reprodução da baseline no SBC real. Os valores de microbench
   VPS compartilhada dominam o ruído, a decisão de adoção permanece pendente da bancada
   Ryzen. Evidências em
   `research/performance-lab-v2/results/hostinger/fp-a2b-runs-c2000/`.
-- FP-A2b na Ryzen local (Docker, c1000, n=3): delta médio −0,41% (mediana −0,79%,
-  IC95 [−2,62%, +1,79%], cruzando zero) → INCONCLUSIVE; 1 perda reversa estimada
-  no par 1 do A2b (classificação FAIL a2b-p1), demais pares 0/0. O efeito do c2000
-  não se reproduziu na bancada Ryzen dedicada. Evidências em
-  `research/performance-lab-v2/results/ryzen/fp-a2b-runs/`.
-- Ambiente: WSL2 sem distro Linux nativa (Docker Desktop indisponível desde 23/dez:
-  engine HTTP 500, exige reboot do Windows); Hostinger via SSH (4 vCPUs, Debian 13,
-  kernel 6.12.118).
+- FP-A2b na Ryzen local (Docker, c1000, n=4): delta médio −0,01% (mediana −0,10%,
+  IC95 [−1,73%, +1,70%], cruzando zero) → INCONCLUSIVE; a 1 perda reversa do par 1
+  do A2b (FAIL 0/1) não se reproduziu no re-teste (`fa?-c1000-p1r2`, PASS 0/0 nos
+  dois lados) e foi confirmada como flaky. O efeito do c2000 não se reproduziu na
+  bancada Ryzen dedicada. Evidências em
+  `research/performance-lab-v2/results/ryzen/fp-a2b-runs/` (commit `96824cc`).
+- FP-A — dono do mutex do kernel identificado (2026-12-25): `perf record -g` na rodada
+  `bridge_c1000_w120_mutexcallers2` (PASS) com 743.626 amostras (dwarf, 999 Hz, 60 s
+  dentro da janela) + fonte do kernel 6.6 → `__mutex_lock_slowpath` (22,02%) é o
+  **`ep->mtx`** do epoll em `ep_send_events`; rwlock irmão `ep->lock` 14,61%. Topologia
+  real: 32 threads `poller` (default `num_cpu_cores(4)`) em 1 epoll, 4 CPUs. Contender
+  hipótese não medida (nenhum frame `epoll_ctl` no relatório); A3-config NEUTRAL criou
+  tension a resolver (reavaliar A3 com n≥3). Evidências em
+  `research/performance-lab-v2/results/profiling/mutex-callers/` (commit `187e042`).
+- Ambiente: WSL2 sem distro Linux nativa; Docker Desktop restaurado em 24/dez (as
+  execuções locais voltaram a funcionar após o bloqueio HTTP 500 de 23/dez); Hostinger
+  via SSH (4 vCPUs, Debian 13, kernel 6.12.118). Profiling com perf na imagem derivada
+  `luminor-sbc-prof:local` (linux-perf instalado por `profiling/install-perf.sh`).
 
 ## Próximo passo atômico
 
@@ -207,3 +236,5 @@ Execuções feitas com a máquina ociosa, sem benchmark concorrente.
 | 2026-12-23 | FP-A2b na Hostinger: 12 pares A/B no SBC real (11 válidos) | INCONCLUSIVO: −3,87% médio, IC95 [−10,3%, +2,6%], 7/11 a favor | Repetir na bancada Ryzen quando o Docker voltar; VPS não resolve ~5% |
 | 2026-12-23 | FP-A2b na Hostinger (c2000): 4 pares A/B (4 válidos) | Critério de redução ≥ 5% com IC95 inteiro abaixo de 0 atendido (delta médio −7,59%, IC95 [−11,31%, −3,87%]); n=4 | Repetição pareada com mais pares; adoção pendente da bancada Ryzen |
 | 2026-12-24 | FP-A2b na Ryzen local (Docker, c1000, n=3) | INCONCLUSIVE: delta médio −0,41%, IC95 [−2,62%, +1,79%]; 1 perda reversa estimada em 1 par | Mais repetições pareadas na bancada Ryzen; adoção permanece INCONCLUSIVE |
+| 2026-12-24 | Re-teste do par 1 do A2b na Ryzen (`fa?-c1000-p1r2`, `96824cc`) | PASS 0/0 nos dois lados → perda reversa era flaky; análise n=4 INCONCLUSIVE (−0,01%, IC95 [−1,73%, +1,70%]) | `perf record -g` para identificar o dono de `__mutex_lock_slowpath` |
+| 2026-12-25 | Perf record -g do mutex (rodada `bridge_c1000_w120_mutexcallers2` PASS, 743.626 amostras, `187e042`) | Dono IDENTIFICADO: `ep->mtx` do epoll (`ep_send_events`), 1 epoll com 32 threads `poller` em 4 CPUs; contender = hipótese não medida | Discriminar contender: perfil com `--poller-per-thread` + contagem de `sys_enter_epoll_ctl`; reavaliar A3 com n≥3 |
