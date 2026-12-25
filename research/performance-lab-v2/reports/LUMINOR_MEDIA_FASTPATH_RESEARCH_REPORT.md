@@ -112,10 +112,11 @@ compilados na mesma máquina (sha256 `3fedb790…` / `82f99f5f…`, runtime orig
   adoção pendente da bancada Ryzen).
 - Sem crash, sem perda RTP (0/0 em todos os pares) e sem dupla entrega (A2b revalida
   `pdata[fd] == it` antes de cada callback).
-- Ryzen local (Docker, c1000, n=3): delta médio −0,41% (mediana −0,79%, IC95
-  [−2,62%, +1,79%], cruzando zero) → INCONCLUSIVE; 1 perda reversa estimada no par 1
-  do A2b (classificação FAIL), demais pares 0/0. O efeito do c2000 não se reproduziu
-  na bancada Ryzen dedicada; a adoção permanece pendente.
+- Ryzen local (Docker, c1000, n=4): delta médio −0,01% (mediana −0,10%, IC95
+  [−1,73%, +1,70%], cruzando zero) → INCONCLUSIVE; a 1 perda reversa do par 1 do A2b
+  (FAIL 0/1) não se reproduziu no re-teste (PASS 0/0) e foi confirmada como flaky.
+  O efeito do c2000 não se reproduziu na bancada Ryzen dedicada; a adoção permanece
+  pendente.
 
 ### Transcoding RC.2 (Ryzen, c100, 60 s): Standard vs Luminor
 

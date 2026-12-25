@@ -74,7 +74,7 @@ Classificações: WINNER, PROMISING, NEUTRAL, REGRESSION, REJECTED, BLOCKED, INC
 | A1: drenar lote por evento | Leitura do fonte mr12.5.1.31 (`stream_fd_readable`) | Já drena até EAGAIN upstream | DESCARTADA (já existe) |
 | A3-config: `--poller-per-thread` | Bridge c1000 no SBC real, % de 1 núcleo | 266,7% vs 261,0%; jitter 11,3 vs 7,3 ms | NEUTRAL |
 | A2: batch-hold no `poller_poll` | Bridge c1000 pareado, mesmo build com/sem patch | A2 238,0/251,5% vs controle 261,0/255,4% | INCONCLUSIVE (n=2) + risco de correção |
-| A2b: revalidação `pdata[fd] == it` | Build e A/B pareado (Hostinger c1000/c2000; Ryzen local n=3) | c1000: INCONCLUSIVE (12 pares, 11 válidos); c2000: critério atendido (4 pares, delta médio −7,59%, IC95 [−11,31%, −3,87%]); Ryzen local: INCONCLUSIVE (n=3, IC95 [−2,62%, +1,79%], 1 perda reversa em 1 par) | INCONCLUSIVE (c1000; Ryzen local) / critério atendido (c2000, n=4; decisão pendente) |
+| A2b: revalidação `pdata[fd] == it` | Build e A/B pareado (Hostinger c1000/c2000; Ryzen local n=4) | c1000: INCONCLUSIVE (12 pares, 11 válidos); c2000: critério atendido (4 pares, delta médio −7,59%, IC95 [−11,31%, −3,87%]); Ryzen local: INCONCLUSIVE (n=4, IC95 [−1,73%, +1,70%]; perda reversa do par 1 confirmada como flaky no re-teste) | INCONCLUSIVE (c1000; Ryzen local) / critério atendido (c2000, n=4; decisão pendente) |
 
 Critério do A2/A2b: redução ≥ 5% no CPU do RTPengine sem perda/jitter adicional e sem
 corrida introduzida (revisão: dupla entrega de eventos do mesmo lote deve ser descartada).

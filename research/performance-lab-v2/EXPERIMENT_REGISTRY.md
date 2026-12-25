@@ -32,7 +32,7 @@ latência, Impacto na qualidade, Regressões, Classificação e Próxima ação.
 | --- | --- | --- | --- |
 | A1 | Drenar lote por evento | O loop já drena o socket até EAGAIN por evento. | DESCARTADA (upstream) |
 | A2 | Reduzir churn de lock no `poller_poll` (batch-hold) | Menos lock/unlock por evento e contenção. | INCONCLUSIVE (n=2; risco de dupla entrega) |
-| A2b | Revalidação atômica `pdata[fd] == it` | Evita dupla entrega de itens removidos do laço de callbacks. | c1000 INCONCLUSIVE (11/12 pares); c2000 critério atendido (4/4, delta médio −7,59%, IC95 [−11,31%, −3,87%], n=4); Ryzen local INCONCLUSIVE (n=3, IC95 [−2,62%, +1,79%], 1 perda reversa em 1 par) |
+| A2b | Revalidação atômica `pdata[fd] == it` | Evita dupla entrega de itens removidos do laço de callbacks. | c1000 INCONCLUSIVE (11/12 pares); c2000 critério atendido (4/4, delta médio −7,59%, IC95 [−11,31%, −3,87%], n=4); Ryzen local INCONCLUSIVE (n=4, IC95 [−1,73%, +1,70%]; perda reversa do par 1 flaky, não reproduzida no re-teste) |
 | A3-config | `--poller-per-thread` | Isolar epoll/lock por thread de poller. | NEUTRAL |
 
 ## Decisões

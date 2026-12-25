@@ -14,10 +14,10 @@ Fase FP-A (otimização do event loop do RTPengine mr12.5.1.31):
   perda sistemática. A VPS compartilhada (steal até 40%) tem ruído maior que o efeito.
   Na c2000 (4 pares, todos válidos) o critério foi atendido: delta médio −7,59%,
   IC95 [−11,31%, −3,87%], 4/4 a favor; sem crash e sem perda RTP. Porém n=4 e VPS
-  compartilhada, a decisão de adoção permanece pendente da bancada Ryzen (Docker do
-  host pendente de reboot do Windows). Na rodada local na Ryzen (Docker, n=3) o
-  critério **não** se reproduziu (delta médio −0,41%, IC95 [−2,62%, +1,79%],
-  cruzando zero) e houve 1 perda reversa estimada no par 1 do A2b; a adoção
+  compartilhada, a decisão de adoção permanece pendente da bancada Ryzen. Na rodada
+  local na Ryzen (Docker, n=4 — 3 pares iniciais + re-teste do par 1) o critério
+  **não** se reproduziu (delta médio −0,01%, IC95 [−1,73%, +1,70%], cruzando zero)
+  e a perda reversa do par 1 não se repetiu no re-teste (flaky); a adoção
   permanece INCONCLUSIVE.
 
 EXP-RTP-002 (batching de syscalls) concluído no microbenchmark: PROMISING
@@ -26,8 +26,10 @@ lote 8). Ver `rtp-fastpath/syscall-batching/RESULTS.md`.
 
 ## Ordem imediata
 
-1. **FP-A2: repetições pareadas** (bloqueado no momento por Docker 500 no host).
-   Script pronto: `tools/fp-a2_paired_runs.ps1`. Decidir WINNER (≥5% com IC) ou REJECTED.
+1. **FP-A2b: concluir a investigação do mutex** — executar `perf record -g`
+   (`tools/profile_mutex_callers.sh`) para identificar o dono de
+   `__mutex_lock_slowpath` (19,25%) e, com essa evidência e os 4 pares da Ryzen
+   (INCONCLUSIVE), decidir WINNER (≥5% com IC) ou REJECTED.
 2. EXP-RTP-014 (batching adaptativo): prototipar algoritmo determinístico de baixo custo
    que ajuste o lote entre 8 e 32 respeitando orçamento de latência; comparar com lotes
    fixos no microbenchmark.

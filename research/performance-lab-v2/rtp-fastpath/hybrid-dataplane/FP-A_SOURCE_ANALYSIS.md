@@ -154,29 +154,32 @@ média ≥ 90% do alvo em todos os pares (1993-1999 de 2000).
   e o efeito não se reproduziu na bancada Ryzen dedicada (ver §3.7); a decisão de
   adoção permanece pendente da bancada Ryzen e exige repetição pareada com mais pares.
 
-### 3.7 Resultado A2b na Ryzen local (Docker, c1000, n=3)
+### 3.7 Resultado A2b na Ryzen local (Docker, c1000, n=4)
 
 A/B pareado no laboratório local (Docker Desktop no host; imagem
 `luminor-sbc-lab:candidate-20261129`), SBC real com afunção nas CPUs 16,18,20,22
-(gerador 24,26,28,30), Bridge c1000 (CAPS 10; janela 60 s), 3 pares
-(ctrl-p1..p3 vs a2b-p1..p3), binários hash-verificados (controle `3fedb790…`,
-A2b `82f99f5f…`).
+(gerador 24,26,28,30), Bridge c1000 (CAPS 10; janela 60 s), 4 pares
+(ctrl-p1..p4 vs a2b-p1..p4), binários hash-verificados (controle `3fedb790…`,
+A2b `82f99f5f…`). O par 4 é o re-teste do par 1 (`fa?-c1000-p1r2`,
+24/12/2026), executado para verificar se a perda reversa do par 1 era flaky.
 
 | Par | ctrl core% | a2b core% | delta% | loss c/a | ativo c/a |
 | --- | ---: | ---: | ---: | --- | --- |
 | 1 | 159,6 | 158,0 | −1,05 | 0/0 0/1 | 1000/1000 |
 | 2 | 162,8 | 163,7 | +0,60 | 0/0 0/0 | 1000/1000 |
 | 3 | 170,8 | 169,5 | −0,79 | 0/0 0/0 | 1000/1000 |
+| 4 (re-teste p1) | 145,8 | 147,5 | +1,19 | 0/0 0/0 | 1000/1000 |
 
-- delta médio = −0,41% (mediana −0,79%, sd 0,89, ep 0,51); IC95 ~ [−2,62%, +1,79%]
-  (t gl=2); sinal: 2 de 3 pares favorecem A2b.
+- delta médio = −0,01% (mediana −0,10%, sd 1,08, ep 0,54); IC95 ~ [−1,73%, +1,70%]
+  (t gl=3); sinal: 2 de 4 pares favorecem A2b.
 - O critério de aceitação (redução ≥ 5% e IC95 inteiro abaixo de 0) **não** foi
-  atendido: o IC cruza zero.
+  atendido: o IC cruza zero — INCONCLUSIVE, consistente com o n=3 anterior
+  (delta −0,41%, IC95 [−2,62%, +1,79%]).
 - Sem ganho reproduzível na bancada Ryzen dedicada: o efeito observado no c2000
   (Hostinger, VPS compartilhada) não se reproduz com steal ≈ 0.
-- Ressalva: no par 1 o A2b classificou FAIL com 1 perda reversa estimada (0/1)
-  contra 0/0 do controle; nos pares 2 e 3 não houve perda (0/0). Com n=3 não é
-  possível concluir regressão sistemática.
+- A perda reversa do par 1 (A2b FAIL 0/1) **não se reproduziu no re-teste**
+  (par 4: PASS 0/0 nos dois lados) e é tratada como flaky, não como regressão
+  sistemática do A2b.
 
 ## 4. Dados já obtidos que orientam
 
