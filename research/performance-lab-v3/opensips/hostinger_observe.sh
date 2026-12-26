@@ -4,9 +4,28 @@ set -Eeuo pipefail
 umask 077
 root=$(realpath -e -- "${1:?informe o diretório do ensaio}")
 [[ $root == /tmp/luminor-codex-p2.* && -d $root && ! -e $root/result ]]
+identity_count=${2:-}
+seed=${3:-}
+identity_args=()
+window=60
+case "$identity_count" in
+    '')
+        [[ -z $seed ]]
+        ;;
+    1|10|100|1024)
+        # 65 s de janela permitem programar as 1024 origens a 10 CAPS.
+        window=65
+        identity_args=(--uac-identity-count "$identity_count")
+        if [[ -n $seed ]]; then
+            [[ $seed =~ ^[0-9]{1,10}$ ]]
+            identity_args+=(--uac-identity-seed "$seed")
+        fi
+        ;;
+    *) exit 2 ;;
+esac
 if [[ ${LAB_P2_LOCKED:-0} == 0 ]]; then
     exec flock -n /tmp/luminor-codex-v3-hostinger.lock \
-        env LAB_P2_LOCKED=1 /bin/bash "$0" "$root"
+        env LAB_P2_LOCKED=1 /bin/bash "$0" "$root" "$identity_count" "$seed"
 fi
 for process in opensips rtpengine sipp; do
     if pgrep -x "$process" >/dev/null; then
@@ -26,11 +45,11 @@ unshare -n -- python3 -B "$root/benchmarks/capacity-cps10/generator/experiment.p
     --runtime /tmp/luminor-25375d0-runtime \
     --compile-trunks /tmp/luminor-cps10-src/engines/opensips/compile-trunks.py \
     --sipp /tmp/luminor-cps10-gen/sipp --sipp-lib-dir /tmp/luminor-cps10-gen/lib \
-    --machine hostinger --mode luminor --calls 350 --caps 10 --window 60 \
+    --machine hostinger --mode luminor --calls 350 --caps 10 --window "$window" \
     --rc2-lib "$library" --g729-lib "$ref_library" \
     --sbc-cpus 0,1 --gen-cpus 2,3 --uac-cpus 2 --uas-cpus 3 --tcpdump-cpu 3 \
     --rtpengine-threads 4 --rtp-sample-count 3 --keep-full-pcap \
-    --exploration --out "$root/result" > "$root/bench.log" 2>&1 &
+    --exploration --out "$root/result" "${identity_args[@]}" > "$root/bench.log" 2>&1 &
 benchmark=$!
 
 anchor_line=$(python3 - "$root/result/sampler.jsonl" <<'PY'

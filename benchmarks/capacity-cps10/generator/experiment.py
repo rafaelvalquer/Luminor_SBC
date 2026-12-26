@@ -445,6 +445,10 @@ def main() -> int:
     parser.add_argument("--gen-cpus", required=True)
     parser.add_argument("--uac-cpus", default=None)
     parser.add_argument("--uas-cpus", default=None)
+    parser.add_argument("--uac-identity-count", type=int, choices=(1, 10, 100, 1024),
+                        help="varia somente o usuário From em um ensaio com um shard")
+    parser.add_argument("--uac-identity-seed", type=int,
+                        help="semente para permutar a ordem das identidades")
     parser.add_argument("--rc2-lib", type=Path, default=None)
     parser.add_argument("--g729-lib", type=Path, default=None)
     parser.add_argument("--opensips-shm-mib", type=int, default=None)
@@ -509,6 +513,10 @@ def main() -> int:
     spec = scenarios.MODES[mode]
     shards = sharding.plan_shards(args.calls, args.shards, args.max_calls_per_shard)
     shard_count = len(shards)
+    if args.uac_identity_count is not None and shard_count != 1:
+        parser.error("o ensaio de identidades exige um único shard")
+    if args.uac_identity_seed is not None and args.uac_identity_count is None:
+        parser.error("a semente exige --uac-identity-count")
     rate = sharding.rate_parameters(args.caps, shard_count)
     rc2 = spec["rc2_engine"] is not None
     if rc2 and args.rc2_lib is None:
@@ -600,6 +608,8 @@ def main() -> int:
     settle = max(0.0, args.settle)
     launch_span_s = call_duration_s + settle + args.window
     total_calls = int(math.ceil(args.caps * launch_span_s)) + 2
+    if args.uac_identity_count is not None and args.uac_identity_count > total_calls:
+        raise SystemExit("o plano tem menos chamadas que identidades")
     calls_per_shard = sharding.distribute_calls(total_calls, shard_count)
     if min(calls_per_shard) < 1:
         raise SystemExit(f"shards ({shard_count}) excedem total_calls ({total_calls})")
@@ -621,8 +631,15 @@ def main() -> int:
     }
 
     # Cenários e fixtures
+    caller_file = None
+    if args.uac_identity_count is not None:
+        caller_file = scenarios.write_callers(out, args.uac_identity_count, args.uac_identity_seed)
+        result["parameters"]["uac_identities"] = {
+            "count": args.uac_identity_count, "seed": args.uac_identity_seed,
+            "path": caller_file.name, "sha256": digest(caller_file),
+        }
     if shard_count == 1:
-        sc = scenarios.write_scenarios(out, mode, call_duration_s)
+        sc = scenarios.write_scenarios(out, mode, call_duration_s, caller_from_csv=caller_file is not None)
     else:
         sc = scenarios.write_scenarios(out, mode, call_duration_s,
                                        called_numbers=[s.called_number for s in shards])
@@ -865,6 +882,8 @@ def main() -> int:
                 "-trace_stat", "-stf", str(out / f"{uac_label}.csv"), "-fd", "1",
                 "-trace_err", "-error_file", str(out / f"{uac_label}_errors.log"),
             ]
+            if caller_file is not None:
+                uac_cmd.extend(("-inf", str(caller_file)))
             spawn(uac_label, uac_cmd, f"{uac_label}.log", uac_cpus, extra_env=sipp_env)
             actual_epoch = time.time()
             launch_records.append({

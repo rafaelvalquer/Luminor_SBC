@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from random import Random
 
 MODES = {
     "bridge": {
@@ -68,15 +69,26 @@ def sdp_lines(codec: str, ip_expr: str, port_expr: str) -> str:
     return "\r\n".join(lines)
 
 
-def render_uac(codec: str, called_number: str = "7000") -> str:
+def write_callers(directory: Path, count: int, seed: int | None) -> Path:
+    callers = list(range(6000, 6000 + count))
+    if seed is not None:
+        Random(seed).shuffle(callers)
+    path = directory / "uac-callers.csv"
+    path.write_text("SEQUENTIAL\n" + "".join(f"{caller}\n" for caller in callers),
+                    encoding="ascii", newline="\n")
+    return path
+
+
+def render_uac(codec: str, called_number: str = "7000", *, caller_from_csv: bool = False) -> str:
     profile = CODEC_PROFILE[codec]
     sdp = sdp_lines(codec, "[media_ip]", "[rtpstream_audio_port]")
+    from_user = "[field0]" if caller_from_csv else "6000"
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <scenario name="Luminor CPS10 UAC {codec}">
   <send retrans="500"><![CDATA[
 INVITE sip:{called_number}@[remote_ip]:[remote_port] SIP/2.0
 Via: SIP/2.0/[transport] [local_ip]:[local_port];branch=[branch]
-From: <sip:6000@[local_ip]>;tag=uac-[call_number]
+From: <sip:{from_user}@[local_ip]>;tag=uac-[call_number]
 To: <sip:{called_number}@[remote_ip]>
 Call-ID: [call_id]
 CSeq: 1 INVITE
@@ -92,7 +104,7 @@ Content-Length: [len]
   <send><![CDATA[
 ACK [next_url] SIP/2.0
 Via: SIP/2.0/[transport] [local_ip]:[local_port];branch=[branch]
-From: <sip:6000@[local_ip]>;tag=uac-[call_number]
+From: <sip:{from_user}@[local_ip]>;tag=uac-[call_number]
 [last_To:]
 Call-ID: [call_id]
 CSeq: 1 ACK
@@ -105,7 +117,7 @@ Content-Length: 0
   <send retrans="500"><![CDATA[
 BYE [next_url] SIP/2.0
 Via: SIP/2.0/[transport] [local_ip]:[local_port];branch=[branch]
-From: <sip:6000@[local_ip]>;tag=uac-[call_number]
+From: <sip:{from_user}@[local_ip]>;tag=uac-[call_number]
 [last_To:]
 Call-ID: [call_id]
 CSeq: 2 BYE
@@ -156,7 +168,8 @@ Content-Length: 0
 
 
 def write_scenarios(directory: Path, mode: str, call_duration_s: float,
-                    called_numbers: list[str] | None = None) -> dict[str, Path]:
+                    called_numbers: list[str] | None = None, *,
+                    caller_from_csv: bool = False) -> dict[str, Path]:
     canonical = canonical_mode(mode)
     spec = MODES[canonical]
     directory.mkdir(parents=True, exist_ok=True)
@@ -167,13 +180,15 @@ def write_scenarios(directory: Path, mode: str, call_duration_s: float,
         for index, number in enumerate(called_numbers):
             uac = directory / f"uac_{index}.xml"
             uas = directory / f"uas_{index}.xml"
-            uac.write_text(render_uac(spec["uac_codec"], number), encoding="utf-8", newline="\n")
+            uac.write_text(render_uac(spec["uac_codec"], number, caller_from_csv=caller_from_csv),
+                           encoding="utf-8", newline="\n")
             uas.write_text(uas_text, encoding="utf-8", newline="\n")
             result[f"uac_{index}"] = uac
             result[f"uas_{index}"] = uas
         return result
     uac = directory / "uac.xml"
     uas = directory / "uas.xml"
-    uac.write_text(render_uac(spec["uac_codec"]), encoding="utf-8", newline="\n")
+    uac.write_text(render_uac(spec["uac_codec"], caller_from_csv=caller_from_csv),
+                   encoding="utf-8", newline="\n")
     uas.write_text(uas_text, encoding="utf-8", newline="\n")
     return {"uac": uac, "uas": uas}
