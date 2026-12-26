@@ -14,6 +14,21 @@ Os pacotes OpenSIPS e RTPengine com projeção de payload negociado declaram `X-
 
 Para retornar a um par W2 anterior, publique ou restaure primeiro uma revisão compatível e confirme a ativação. Depois, reinstale em conjunto os três pacotes da versão anterior e confira os hashes. O launcher anterior recusa a partida com código 78 se a revisão ativa ainda exigir conversão fixa em W2 diferido.
 
+### Rollback e retorno do par W2 em VM
+
+Em Debian 13 QEMU sem NIC, o manifesto `289a6fc3` publicou a revisão compatível, publicou a conversão fixa e executou rollback pela API. O executor restaurou o SHA-256 `50043ea6f5f93cecbdc5c7a5376828e1dd035b3d68a674adabc2f6792a60512d`. Com a lista NG vazia, o ensaio trocou OpenSIPS, RTPengine e configuração juntos para o trio `0.1.0~ngid8defer10+w2deferred1`, do manifesto `21ecd5d2`.
+
+A validação da revisão fixa devolveu HTTP 422 e a publicação devolveu 409. A chamada em curso manteve RTP e RTCP bilaterais em 17 janelas durante a recusa. O artefato, a revisão ativa e os PIDs das duas engines conferiram após a solicitação. A reinstalação do trio `0.1.0~ngid8defer13+w2deferred1` e a republicação recuperaram a conversão PCMA/G.729, inclusive após re-INVITE. Houve 40 pacotes por ponta em cada amostra de conversão e zero sessões NG no encerramento.
+
+O primeiro ensaio fez a sonda antes de o OpenSIPS abrir a porta. O roteiro usa agora uma espera limitada pelo listener, além do estado informado pelo systemd. Rode a prova apenas dentro de uma VM descartável sem NIC com os dois conjuntos de pacotes verificados e montados em leitura. A execução usa o perfil Standard/r2 e os tons de laboratório.
+
+```bash
+python3 -B lab/check-w2-fixed-package-rollback.py "$profile" "$legacy_packages" \
+  "$candidate_packages" "$tone_input" "$evidence/rollback.json"
+```
+
+O roteiro da VM e as evidências ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-projection-e444050e-v3/rollback-v2`. O SHA-256 de `qualification.sha256` é `5495ef41c75d34cfcc8421880b96719bed321dc629f291c18d5a64e268ea199d`. O de `evidence/rollback.json` é `c3115d5c30f8ce85d69d2da91a237051baaa3be21ac3028d5434440a4503d2f9`. O ensaio inicial está no diretório irmão `rollback-v1`.
+
 ## Preflight W2 em VM com pouca memória
 
 O instalador unificado usa `mktemp -d /var/tmp/luminor-unified.XXXXXXXX` para preparar os artefatos no filesystem em disco. O lock continua em `/run/lock/luminor-sbc-unified.lock`. Reserve espaço suficiente em `/var/tmp` para os pacotes comprimidos, as extrações das engines e o Alpha. O diretório é privado, criado com `umask 077`, e removido pelo trap existente ao concluir ou recusar uma entrada. Após queda abrupta ou SIGKILL, pode restar um diretório privado em disco com material da instalação. A manutenção deve identificar o diretório específico, verificar que nenhuma instalação está ativa e remover os resíduos conforme a política de temporários do host e a proteção dos dados.
