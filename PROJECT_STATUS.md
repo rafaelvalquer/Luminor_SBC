@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Re-INVITE após failover no bundle W2 diferido
+
+A prova dos itens 36 e 37 da seção 50 usou o manifesto já validado na P7 e P8. O re-INVITE `sendrecv` depois de 503 → 200 recebeu 503 local tanto durante a suspensão como com o backend ativo. O RTPengine recusou preparar a transação diferida sobre o diálogo com branch do failover. Pela primária, passaram re-INVITE, RTP/RTCP, BYE e drenagem após a retomada do backend. A correção precisa vincular os recibos da negociação diferida à tentativa vencedora. [Prova da candidata](docs/architecture/rtp-ng-context-identity.md#re-invite-após-failover-com-w2-diferido).
+
 ## Reboot P7 e cortes P8 no mesmo manifesto
 
 Em `0.1.0~ngid8defer5+restore2+w2deferred1`, a P7 repetiu a prova local com dois boots, 11 itens offline, replay e ciclo r2 → r1 → r2. Seis chamadas geraram 42 CDRs e 12 tentativas, com RTCP confirmado em r1 e no retorno a r2. Na P8, três cortes do restore confirmaram rollback antes do commit e preservação do snapshot depois do commit. Os 15 guardas systemd e a segunda recuperação idempotente passaram em cada caso. O próximo passo é executar a prova funcional externa da P7 em Debian 13 autorizado com ext4 dedicado. QG7, cenário integral e soak permanecem pendentes. [Reboot P7](docs/architecture/rtp-ng-context-identity.md#reboot-e-downgrade-no-manifesto-usado-pela-p8) · [Cortes P8](docs/installation/restored-clean-debian13.md#cortes-abruptos-no-mesmo-backup-w2r2).

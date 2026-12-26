@@ -33,6 +33,8 @@ O fechamento W2 com retenção padrão passou nos controles de fio e nos dois bo
 
 O bundle `0.1.0~ngid8defer5+restore2+w2deferred1` passou reboot, replay, downgrade e retorno da P7, além de captura, restauração, chamada de continuidade e os três cortes abruptos da P8 no QEMU. No laboratório externo autorizado, confirme uma montagem ext4 separada de `/` e `/var/lib`, reserve a fila exclusiva e repita instalação, failover, reboot, replay e rollback com o mesmo manifesto. Reserve ambiente e gerador comparáveis para QG7 e para a campanha integrada de 72 horas. [Reboot P7](docs/architecture/rtp-ng-context-identity.md#reboot-e-downgrade-no-manifesto-usado-pela-p8) · [Cortes P8](docs/installation/restored-clean-debian13.md#cortes-abruptos-no-mesmo-backup-w2r2).
 
+A prova da seção 50 expôs a recusa do re-INVITE após failover, com administração ativa e suspensa. O controle pela primária passou durante a suspensão. O próximo incremento P2 é definir e revisar a identidade da tentativa vencedora no contrato de recibos W2 diferidos. Valide CUT, OPEN, CLOSE, aborto e replay da tentativa 2 antes de repetir os itens 36 e 37 na nova candidata. [Diagnóstico e controles](docs/architecture/rtp-ng-context-identity.md#re-invite-após-failover-com-w2-diferido).
+
 ## Retomada sobre `5c6649d`
 
 A prioridade de retomada P0 é engenharia convencional da classe A. A recusa de um final estabelecido sem stream utilizável reutiliza o seletor do próprio plano da chamada e evita atingir a aplicação. A revisão de arquitetura confirmou a ordem de validação de geração e tags, e exigiu excluir fragmentos e finais do estabelecimento inicial. A preparação antecipada dos bytes de ofertas permanece no recorte já validado. [Checkpoint e gates](TEST_MATRIX.md#checkpoint-rtpengine-em-13122026)
