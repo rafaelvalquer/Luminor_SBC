@@ -39,3 +39,7 @@ latência, Impacto na qualidade, Regressões, Classificação e Próxima ação.
 
 Classificações permitidas: WINNER, PROMISING, NEUTRAL, REGRESSION, REJECTED, BLOCKED, INCONCLUSIVE.
 Nenhum experimento é aprovado sem evidência reproduzível e preservação da qualidade de áudio.
+
+| EXP-EPOLL-001 | Dimensionamento de pollers no SBC real | Flags aplicadas e verificação em execução, CPU sustentada e ordem randomizada | INCONCLUSIVE até completar a nova matriz |
+
+A conclusão histórica de A3-config e a rejeição integrada de io_uring ficam INCONCLUSIVE após a auditoria do gerador. A decisão sintética de cada microbenchmark mantém seu escopo.

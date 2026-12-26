@@ -4,7 +4,7 @@
 # topologia anexada (--pid=container:) morreu ~2 s apos iniciar o record
 # (evidencia em results/profiling/mutex-callers/attempt1-attached/).
 # Uso (container com caps NET_ADMIN, SYS_ADMIN e SYSLOG):
-#   docker run -d --name sbcprof --network none \
+#   docker run -d --name sbcprof --network none -e OUT=/repo/benchmarks/capacity-cps10/results/perf-new \
 #     --cap-add NET_ADMIN --cap-add SYS_ADMIN --cap-add SYSLOG \
 #     -v <lab>:/repo -v luminor-ngfix-assets:/assets:ro \
 #     --entrypoint /bin/bash luminor-sbc-prof:local \
@@ -12,10 +12,18 @@
 #     /repo/benchmarks/capacity-cps10/scripts/local_experiment.sh <args da rodada...>
 # Espera a rampa terminar (fds do rtpengine estaveis) com carga ativa
 # (>= 100% de um nucleo), grava 60 s de perf record -g e gera os relatorios
-# dos chamadores de __mutex_lock. Saida: results/profiling/mutex-callers/.
+# dos chamadores de __mutex_lock. Informe OUT com um diretório novo.
+# PROFILE_MODE=stat mede contadores em rodada separada.
 set -uo pipefail
-OUT=${OUT:-/repo/research/performance-lab-v2/results/profiling/mutex-callers}
-mkdir -p "$OUT"
+OUT=${OUT:?informe um diretório de evidência novo}
+PROFILE_MODE=${PROFILE_MODE:-record}
+if [[ "$PROFILE_MODE" != record && "$PROFILE_MODE" != stat ]]; then
+    echo "PROFILE_MODE inválido" >&2
+    exit 2
+fi
+mkdir -- "$OUT" || exit 1
+WORK=$(mktemp -d) || exit 1
+trap 'rm -r -- "$WORK"' EXIT
 LOG="$OUT/exec.log"
 BENCH_LOG="$OUT/bench.log"
 echo "inicio $(date -u +%FT%TZ)" > "$LOG"
@@ -70,30 +78,50 @@ for _ in $(seq 1 36); do
     fi
 done
 echo "carga_ativa=$ACTIVE fd_estavel=$STABLE fds=$PREV_FD record_inicio=$(date -u +%FT%TZ)" >> "$LOG"
-
-# 4) grava 60 s com call graph dwarf (stdbuf para a saida chegar ao log mesmo
-#    se o perf morrer sem descarregar o buffer); valida e, se os dados forem
-#    invalidos, repete com fp (modo comprovado na rodada inside de 22/12).
-timeout 240 stdbuf -oL -eL perf record -F 999 -g --call-graph dwarf,4096 \
-    -o /tmp/perf-rtpengine.data -p "$PID" -- sleep 60 >> "$LOG" 2>&1
-echo "record_dwarf_rc=$? fim=$(date -u +%FT%TZ)" >> "$LOG"
-perf report -i /tmp/perf-rtpengine.data --stdio > /tmp/val.txt 2>&1
-if grep -Eq "data size field is 0|no samples|failed to process" /tmp/val.txt; then
-    echo "dados dwarf invalidos; repetindo com fp" >> "$LOG"
-    timeout 240 stdbuf -oL -eL perf record -F 999 -g --call-graph fp \
-        -o /tmp/perf-rtpengine.data -p "$PID" -- sleep 60 >> "$LOG" 2>&1
-    echo "record_fp_rc=$? fim=$(date -u +%FT%TZ)" >> "$LOG"
+if [[ "$ACTIVE" != 1 || "$STABLE" -lt 2 ]]; then
+    echo "carga sustentada não reconhecida antes da coleta" >> "$LOG"
+    wait "$BENCH"
+    exit 1
 fi
 
-# 5) relatorios dos chamadores de __mutex_lock
-perf report -i /tmp/perf-rtpengine.data --stdio --call-graph=caller \
-    -S __mutex_lock > "$OUT/mutex-callers.txt" 2>&1 || true
-perf report -i /tmp/perf-rtpengine.data --stdio --call-graph=caller \
-    --percent-limit 0.2 > "$OUT/full-report.txt" 2>&1 || true
-echo "relatorios gerados $(date -u +%FT%TZ)" >> "$LOG"
+if [[ "$PROFILE_MODE" == stat ]]; then
+    events=task-clock,context-switches,cpu-migrations
+    if perf stat -e cycles,instructions,cache-misses -- true >> "$LOG" 2>&1; then
+        events+=,cycles,instructions,cache-misses
+    fi
+    if perf stat -e syscalls:sys_enter_epoll_ctl -- true >> "$LOG" 2>&1; then
+        events+=,syscalls:sys_enter_epoll_ctl
+    fi
+    start=$(date +%s.%N)
+    timeout 75 perf stat -x, -o "$OUT/stat.csv" -p "$PID" -e "$events" -- sleep 60
+    profile_rc=$?
+    printf '%s %s %s\n' "$start" "$(date +%s.%N)" "$profile_rc" > "$OUT/collection.stat"
+    echo "contadores=$events" >> "$LOG"
+    wait "$BENCH"
+    bench_rc=$?
+    [[ "$profile_rc" == 0 && "$bench_rc" == 0 ]]
+    exit $?
+fi
 
-# 6) aguarda a rodada e herda o codigo de saida
+# 4) A coleta usa uma janela por rodada. O método fp pode ser selecionado
+#    numa rodada nova caso o unwind DWARF falhe.
+start=$(date +%s.%N)
+timeout 75 stdbuf -oL -eL perf record -F 999 -g --call-graph "${PROFILE_CALLGRAPH:-dwarf,4096}" \
+    -o "$WORK/perf.data" -p "$PID" -- sleep 60 >> "$LOG" 2>&1
+profile_rc=$?
+printf '%s %s %s\n' "$start" "$(date +%s.%N)" "$profile_rc" > "$OUT/collection.stat"
+
+# 5) relatorios dos chamadores de __mutex_lock
 wait "$BENCH"
 RC=$?
+if [[ -s "$WORK/perf.data" ]]; then
+    mv -- "$WORK/perf.data" "$OUT/perf.data" || exit 1
+    perf report -i "$OUT/perf.data" --stdio --call-graph=caller \
+        -S __mutex_lock > "$OUT/mutex-callers.txt" 2>&1 || profile_rc=1
+    perf report -i "$OUT/perf.data" --stdio --call-graph=caller \
+        --percent-limit 0.2 > "$OUT/full-report.txt" 2>&1 || profile_rc=1
+else
+    profile_rc=1
+fi
 echo "benchmark_rc=$RC concluido $(date -u +%FT%TZ)" >> "$LOG"
-exit "$RC"
+[[ "$profile_rc" == 0 && "$RC" == 0 ]]

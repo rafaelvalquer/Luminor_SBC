@@ -164,10 +164,16 @@ def analyze_flow(flow: Flow) -> dict[str, Any]:
     jitter = 0.0
     prev_arrival = None
     prev_ts = None
+    prev_seq = None
+    adjacent_packets = 0
+    adjacent_160_ticks = 0
     for p in pkts:
         if prev_arrival is not None and prev_ts is not None:
             arrival_diff = p.at - prev_arrival
             ts_diff = (p.ts - prev_ts) & 0xFFFFFFFF
+            if (p.seq - prev_seq) & 0xFFFF == 1:
+                adjacent_packets += 1
+                adjacent_160_ticks += ts_diff == 160
             if ts_diff > 0x80000000:
                 ts_diff -= 0x100000000
             d = arrival_diff - ts_diff / 8000.0
@@ -175,6 +181,7 @@ def analyze_flow(flow: Flow) -> dict[str, Any]:
             jitters_ms.append(jitter * 1000.0)
         prev_arrival = p.at
         prev_ts = p.ts
+        prev_seq = p.seq
     duration = max(1e-6, pkts[-1].at - pkts[0].at)
     return {
         "src": pkts[0].src,
@@ -196,6 +203,8 @@ def analyze_flow(flow: Flow) -> dict[str, Any]:
         "lost_estimate": lost,
         "duplicates": duplicates,
         "out_of_order": out_of_order,
+        "adjacent_packets": adjacent_packets,
+        "adjacent_160_ticks": adjacent_160_ticks,
         "jitter_ms": _percentiles(jitters_ms),
     }
 
@@ -283,6 +292,8 @@ def analyze_rtp(path: Path, *, uac_ip: str | list[str] | set[str],
             "lost_estimate": sum(m["lost_estimate"] for m in metrics),
             "duplicates": sum(m["duplicates"] for m in metrics),
             "out_of_order": sum(m["out_of_order"] for m in metrics),
+            "adjacent_packets": sum(m["adjacent_packets"] for m in metrics),
+            "adjacent_160_ticks": sum(m["adjacent_160_ticks"] for m in metrics),
             "jitter_ms_max_per_flow": round(max(jitter_values), 3) if jitter_values else None,
             "jitter_ms_avg_per_flow": round(sum(jitter_values) / len(jitter_values), 3) if jitter_values else None,
         }

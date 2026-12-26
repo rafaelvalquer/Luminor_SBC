@@ -14,6 +14,7 @@ import json
 import math
 import os
 import platform
+import shlex
 import shutil
 import signal
 import socket
@@ -241,7 +242,7 @@ def parse_ng_transcoders(value: object) -> dict:
 def rtpengine_extra_args(port: int, calls: int, timeout_s: int) -> list[str]:
     pmin = 12000
     pmax = min(65000, pmin + 4 * calls + 2000)
-    return [
+    args = [
         "--config-file=none",
         f"--interface={SBC_IP}",
         f"--listen-ng=127.0.0.1:{port}",
@@ -261,8 +262,30 @@ def rtpengine_extra_args(port: int, calls: int, timeout_s: int) -> list[str]:
         args.append(f"--io-uring-buffers={uring}")
     extra = os.environ.get("LUMINOR_RTPENGINE_EXTRA_ARGS")
     if extra:
-        args.extend(extra.split())
+        args.extend(shlex.split(extra))
     return args
+
+
+def poller_snapshot(pid: int, epoll_fds: list[str] | None = None) -> dict:
+    proc = Path("/proc") / str(pid)
+    if epoll_fds is None:
+        epoll_fds = sorted(fd.name for fd in (proc / "fd").iterdir()
+                           if os.readlink(fd) == "anon_inode:[eventpoll]")
+    tasks = sorted((proc / "task").iterdir(), key=lambda task: int(task.name))
+    pollers = [
+        {"tid": int(task.name), "cpus": sorted(os.sched_getaffinity(int(task.name)))}
+        for task in tasks if (task / "comm").read_text().strip() == "poller"
+    ]
+    return {
+        "epoch": time.time(),
+        "argv": os.fsdecode((proc / "cmdline").read_bytes()).rstrip("\0").split("\0"),
+        "task_count": len(tasks),
+        "pollers": pollers,
+        "epoll_watches": {
+            fd: sum(line.startswith("tfd:") for line in (proc / "fdinfo" / fd).read_text().splitlines())
+            for fd in epoll_fds
+        },
+    }
 
 
 def cap_appendix(calls: int, shard_count: int = 1) -> tuple[int, int, int, int]:
@@ -352,6 +375,10 @@ def main() -> int:
     parser.add_argument("--rtp-sample-packets", type=int, default=800000)
     parser.add_argument("--tcpdump-cpu", type=int, default=None,
                         help="CPU dedicada para o tcpdump (evita contaminar SBC/gerador)")
+    parser.add_argument("--expect-poller-threads", type=int, default=None,
+                        help="exige esta quantidade de threads poller do RTPengine")
+    parser.add_argument("--expect-media-epolls", type=int, default=None,
+                        help="exige esta quantidade de epolls com sockets de mídia na janela")
     parser.add_argument("--keep-full-pcap", action="store_true")
     parser.add_argument("--pcap-sample-packets", type=int, default=1000)
     parser.add_argument("--force", action="store_true")
@@ -367,6 +394,10 @@ def main() -> int:
                         default=sharding.DEFAULT_MAX_CALLS_PER_SHARD,
                         help="teto de chamadas concorrentes por processo SIPp (FD_SETSIZE)")
     args = parser.parse_args()
+    if (args.expect_poller_threads is None) != (args.expect_media_epolls is None):
+        parser.error("informe as duas expectativas de topologia ou omita ambas")
+    if args.expect_poller_threads is not None and min(args.expect_poller_threads, args.expect_media_epolls) < 1:
+        parser.error("as expectativas de topologia devem ser positivas")
 
     mode = scenarios.canonical_mode(args.mode)
     spec = scenarios.MODES[mode]
@@ -614,6 +645,19 @@ def main() -> int:
         rtp_env = {"LD_PRELOAD": str(args.rc2_lib)} if rc2 else None
         rtp = spawn("rtpengine", rtp_cmd, "rtpengine.log", parse_cpus(args.sbc_cpus), rtp_env)
         wait_ping(ng_port, rtp)
+        if args.expect_poller_threads is not None:
+            startup = poller_snapshot(rtp.pid)
+            result["rtpengine_topology"] = {
+                "expected_poller_threads": args.expect_poller_threads,
+                "expected_media_epolls": args.expect_media_epolls,
+                "executable_sha256": digest(Path(f"/proc/{rtp.pid}/exe")),
+                "startup": startup,
+            }
+            if (startup["argv"] != rtp_cmd
+                    or result["rtpengine_topology"]["executable_sha256"] != hashes_inputs.get("rtpengine")
+                    or len(startup["pollers"]) != args.expect_poller_threads
+                    or any(p["cpus"] != sorted(parse_cpus(args.sbc_cpus)) for p in startup["pollers"])):
+                raise RuntimeError("argv, contagem ou afinidade dos pollers diverge na partida")
         shm = args.opensips_shm_mib or (128 if args.calls <= 250 else 512 if args.calls <= 1000 else 2048)
         result["parameters"]["opensips_shm_mib"] = shm
         sip_cmd = [str(args.runtime / "bin/opensips"), "-m", str(shm), "-F", "-P", str(out / "opensips.pid"),
@@ -708,8 +752,11 @@ def main() -> int:
         result["uac_launch_records"] = launch_records
         uac_procs = {record["name"]: processes[record["name"]] for record in launch_records}
         rtp_sample_requested_at = None
+        window_offset = call_duration_s + rate["stagger_last_s"] + settle
+        topology_at = launch_start_epoch + window_offset + args.window / 2
+        topology = result.get("rtpengine_topology")
         if args.rtp_capture == "sample":
-            rtp_sample_requested_at = (launch_start_epoch + call_duration_s + rate["stagger_last_s"] + settle
+            rtp_sample_requested_at = (launch_start_epoch + window_offset
                                        + min(2.0, max(0.5, args.window * 0.2)))
 
         # Acompanha com guarda de segurança; também impede execução indefinida.
@@ -743,6 +790,21 @@ def main() -> int:
                     if is_rtpcheck_exit(rc):
                         sipp_rtpcheck_warnings.append(name)
             now_epoch = time.time()
+            if topology is not None and "sustained" not in topology and now_epoch >= topology_at:
+                startup = topology["startup"]
+                sustained = poller_snapshot(rtp.pid, list(startup["epoll_watches"]))
+                topology["sustained"] = sustained
+                # Os epolls de mídia ganham registros quando as chamadas enchem o relay.
+                # Acima de 32 registros, os descritores auxiliares da engine são excluídos.
+                media_epolls = [fd for fd, count in sustained["epoll_watches"].items()
+                                if count - startup["epoll_watches"][fd] > 32]
+                topology["media_epolls"] = media_epolls
+                topology["verified"] = (
+                    sustained["epoch"] < launch_start_epoch + window_offset + args.window
+                    and sustained["argv"] == startup["argv"]
+                    and sustained["pollers"] == startup["pollers"]
+                    and len(media_epolls) == args.expect_media_epolls
+                )
             if (args.rtp_capture == "sample" and rtp_sample_requested_at is not None
                     and rtp_tcpdump_proc is None and now_epoch >= rtp_sample_requested_at):
                 rtp_pcap = out / "rtp_sample.pcap"
@@ -854,6 +916,13 @@ def main() -> int:
         window_end_epoch = window_start_epoch + args.window
         result["window"] = {"start_epoch": window_start_epoch, "end_epoch": window_end_epoch,
                             "duration_s": args.window}
+        result["measurement_phases"] = {
+            "ramp": {"start_epoch": launch_start_epoch, "end_epoch": window_start_epoch - settle},
+            "settle": {"start_epoch": window_start_epoch - settle, "end_epoch": window_start_epoch},
+            "sustained": result["window"],
+            "drain": {"start_epoch": window_end_epoch,
+                      "end_epoch": datetime.fromisoformat(result["ended_utc"]).timestamp()},
+        }
     if cap_start_epoch and cap_end_epoch:
         result["capture_window"] = {"start_epoch": cap_start_epoch, "end_epoch": cap_end_epoch}
 
@@ -1088,6 +1157,9 @@ def main() -> int:
     if result.get("failed") or result.get("errors") and any(not str(e).startswith("sampler") for e in result["errors"]):
         classification = "FAIL"
         reasons.extend(result.get("errors") or [])
+    if args.expect_poller_threads is not None and not result.get("rtpengine_topology", {}).get("verified"):
+        classification = "FAIL"
+        reasons.append("topologia de pollers não verificada na janela sustentada")
     if not total_created or successful / max(1, total_created) < 0.995:
         classification = "FAIL" if classification != "FAIL" else classification
         reasons.append(f"sucesso SIP {successful}/{total_created}")

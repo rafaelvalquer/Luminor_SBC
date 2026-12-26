@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "phase": "P1",
+  "experiment": "EXP-EPOLL-001",
+  "branch": "research/perf-rtp-fastpath",
+  "base_commit": "972de0d59e2fa8926203b30bd51f916a3e337788",
+  "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-epoll-codex",
+  "hypothesis": "A CPU sustentada pode cair ao reduzir a disputa de pollers por epoll ou ao separar os epolls de mídia.",
+  "last_completed": "Matriz OpenCode recuperada e invalidada para comparação de topologia. Qualificação H c128 concluída com topologia aplicada.",
+  "next_action": "Acompanhar a matriz serial. Validar cada bloco com analyze_epoll_matrix.py e executar ABBA confirmatório e perfil P1.2 quando a bancada liberar.",
+  "processes": [{
+    "container": "luminor-expoll-codex-matrix",
+    "id": "cf5aeac9ccb19d93af13772de64e5d60bc753c21da037d6f8c6eb5ffc0ba7af4",
+    "lock": "luminor-benchmark-ryzen-lock:/lock/lock",
+    "output": "benchmarks/capacity-cps10/results/profiling/expoll-codex-matrix"
+  }],
+  "results": [
+    "results/ryzen/expoll001-recovered/rounds.csv",
+    "benchmarks/capacity-cps10/results/profiling/expoll-codex-pilot-h"
+  ],
+  "dependencies": ["Resultados verificáveis da triagem para escolher finalistas", "Gerador externo para escala 16c/32t", "Dataplane vencedor para a matriz RC.2"],
+  "blockers": ["Hostinger sem xt_RTPENGINE e headers", "Nenhum guest dedicado com módulo localizado para P3"],
+  "completion_criteria": "COMPLETION_CRITERIA.md"
+}

@@ -1,0 +1,9 @@
+# EXP-EPOLL-001 — Rodadas recuperadas de 25 de dezembro de 2026
+
+[rounds.csv](rounds.csv) contém a extração de 30 rodadas em ordem de início UTC, com três repetições por cenário. A origem é o diretório `benchmarks/capacity-cps10/results/profiling/expoll001/<source_round>/` do worktree local `Luminor_SBC_RTP_Lab` (HEAD encontrado em `972de0d`). O SHA-256 de cada `result.json` coincide com o manifesto da rodada. Os arquivos brutos permanecem no diretório de origem.
+
+As rodadas usaram o Ryzen 9 5950X no Docker/WSL2, com Bridge PCMA, alvo de 1.000 chamadas, 10 CAPS e 120 s sustentados. Os hashes dos três binários são os mesmos nas 30 rodadas. A coluna `rtpengine_sustained_core_pct` vem de `metrics_row.rtpengine_core_avg_pct`. A coluna `rtpengine_full_core_pct` vem de `system_full.cpu.rtpengine_process_core_avg_pct` e usa aproximadamente 327 s, incluindo rampa e drenagem. Ambas são expressas em porcentagem de uma CPU lógica. A utilização total do SBC usa as quatro CPUs lógicas alocadas.
+
+**Classificação do experimento: INCONCLUSIVE.** O `PASS` em `legacy_classification` registra a classificação original de cada rodada. A campanha foi executada em blocos consecutivos por cenário, sem pareamento. O retorno prematuro de `rtpengine_extra_args` ignorava as opções passadas pelo ambiente. O `sampler.jsonl` registrou 136 threads totais do processo em todas as rodadas e truncou os argumentos antes das opções em avaliação. As colunas `requested_threads` e `requested_pollers` representam o desenho experimental. As diferenças de CPU observadas servem para estimar a variabilidade da bancada.
+
+O SDP anunciava ptime de 20 ms e os resumos RTP registraram cerca de 50 pacotes/s por chamada. As estimativas de perda e jitter cobrem aproximadamente 1,4 s por rodada. O PCAP bruto de RTP referenciado em `result.json` está ausente dos diretórios recuperados. Os contadores de borda e avisos de mídia do SIPp foram mantidos no CSV para delimitar a evidência.

@@ -5,8 +5,7 @@ Data: 2026-12-25
 ## Estado geral
 
 A primeira linha tecnológica (**Luminor Media Fast Path — High Performance RTP Dataplane**)
-está em fase de **setup e planejamento**. Nenhum experimento foi executado ainda; os
-resultados pendentes são explicitamente registrados como pendentes.
+está em P1, com experimentos sintéticos concluídos e triagem do SBC real em execução.
 
 ## Concluído
 
@@ -70,4 +69,9 @@ Ver `NEXT_ACTION.md`.
 | 2026-12-24 | FP-A2b na Ryzen local (Docker, c1000, n=3): INCONCLUSIVE (delta médio −0,41%, IC95 [−2,62%, +1,79%]); 1 perda reversa estimada no par 1 do A2b | ver `FP-A_SOURCE_ANALYSIS.md` §3.7 | Mais repetições pareadas na bancada Ryzen; adoção permanece INCONCLUSIVE | `results/ryzen/fp-a2b-runs/` |
 | 2026-12-24 | Re-teste do par 1 do A2b na Ryzen (`fa?-c1000-p1r2`): perda reversa não se reproduziu (PASS 0/0 nos dois lados) — confirmada como flaky; análise n=4 INCONCLUSIVE (delta médio −0,01%, IC95 [−1,73%, +1,70%]) | ver `results/ryzen/fp-a2b-runs/ANALYSIS.txt` | `perf record -g` para identificar o dono de `__mutex_lock_slowpath`; decidir A2b | `results/ryzen/fp-a2b-runs/` (par 4), `results/exploration/fa?-c1000-p1r2/` |
 | 2026-12-25 | Dono de `__mutex_lock_slowpath` identificado: `ep->mtx` do epoll (`do_epoll_wait → ep_send_events`), disputado em um epoll único por 32 threads `poller` (4 CPUs); rwlock irmão `ep->lock` 14,61%; contender (pollers vs `epoll_ctl`) é hipótese não medida | ver `results/profiling/mutex-callers/README.md` | Discriminar o contendente: perfil com `--poller-per-thread` + contagem de `sys_enter_epoll_ctl`; depois decidir A2b | `results/profiling/mutex-callers/` (full-report.txt, mutex-subtree.txt), `PROFILING_RESULTS.md` §5 |
+
+
+## Retomada Codex
+
+Pesquisa em P1, com protocolo corrigido e matriz em execução serial no Ryzen. A recuperação encontrou 30 rodadas agrupadas com flags ignoradas pelo gerador. A nova qualificação confirmou quatro pollers e quatro epolls de mídia em execução. **Nenhum candidato homologado.** [Transferência](CODEX_HANDOVER.md) · [Estado persistente](EXECUTION_STATE.json)
 

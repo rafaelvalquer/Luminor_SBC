@@ -1,86 +1,155 @@
-# Analise pareada dos resultados FP-A2b na Hostinger.
-# Uso: python analyze_fp_a2b_pairs.py <dir_dos_resultados>
-# Le ctrl-pN/a2b-pN (result.json) e calcula deltas pareados de CPU do RTPengine.
-# Pares com concorrencia media < 90% do alvo sao marcados invalidos (nao entram nas estatisticas).
-# Uso: python analyze_fp_a2b_pairs.py <dir> [alvo_de_chamadas]
+"""Replay diagnóstico dos pares históricos FP-A2b.
+
+Uso: python analyze_fp_a2b_pairs.py <dir> [alvo_de_chamadas]
+"""
+
+import argparse
 import json
+import math
+import re
 import statistics
-import sys
 from pathlib import Path
 
-TARGET_CALLS = int(sys.argv[2]) if len(sys.argv) > 2 else 1000
+
+MIN_ACTIVE_FRACTION = 0.90
+MAX_STEAL_PCT = 5.0
+GENERATOR_ALLOCATED_LIMIT_PCT = 90.0
+GENERATOR_PROCESS_LIMIT_PCT = 95.0
+PAIR_DIR = re.compile(r"(ctrl|a2b)-p([1-9][0-9]*)")
 
 
-def load(run_dir: Path) -> dict | None:
-    f = run_dir / "result.json"
-    if not f.exists():
-        return None
-    d = json.loads(f.read_text(encoding="utf-8"))
-    cpu = (d.get("system_full") or d.get("system") or {}).get("cpu", {})
-    row = d.get("metrics_row") or {}
-    return {
-        "classification": d.get("classification"),
-        "active_avg": row.get("active_avg"),
-        "rtpengine_core_pct": cpu.get("rtpengine_process_core_avg_pct"),
-        "sbc_pct_of_allocated": cpu.get("sbc_process_cpu_avg_pct_of_allocated"),
-        "jitter_fwd_max": ((d.get("rtp_sample") or {}).get("directions") or {})
-        .get("uac_to_sbc", {}).get("jitter_ms_max_per_flow"),
-        "loss_fwd": (d.get("rtp_sample") or {}).get("forward_loss_estimate"),
-        "loss_rev": (d.get("rtp_sample") or {}).get("reverse_loss_estimate"),
-        "steal": cpu.get("host_selected_avg_steal_pct"),
-    }
+def number(value):
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+        return value
+    return None
+
+
+def mapping(value):
+    return value if isinstance(value, dict) else {}
+
+
+def load(run_dir: Path, target: int) -> tuple[float | None, list[str]]:
+    try:
+        result = json.loads((run_dir / "result.json").read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        return None, ["result.json ausente ou ilegível"]
+    if not isinstance(result, dict):
+        return None, ["result.json não contém um objeto"]
+    return sustained_cpu(result, target)
+
+
+def sustained_cpu(result: dict, target: int) -> tuple[float | None, list[str]]:
+    reasons = []
+    if result.get("classification") != "PASS":
+        reasons.append(f"classificação {result.get('classification') or 'ausente'}")
+
+    window = mapping(result.get("window"))
+    start = number(window.get("start_epoch"))
+    end = number(window.get("end_epoch"))
+    if start is None or end is None or end <= start:
+        reasons.append("janela sustentada ausente ou inválida")
+
+    system = mapping(result.get("system"))
+    cpu = mapping(system.get("cpu"))
+    row = mapping(result.get("metrics_row"))
+    core_pct = number(cpu.get("rtpengine_process_core_avg_pct"))
+    if system.get("valid") is not True or core_pct is None or core_pct <= 0:
+        reasons.append("CPU sustentada ausente ou inválida")
+    elif core_pct != number(row.get("rtpengine_core_avg_pct")):
+        reasons.append("CPU sustentada diverge entre system e metrics_row")
+
+    active = number(row.get("active_avg"))
+    if number(row.get("target_calls")) != target or active is None or active < target * MIN_ACTIVE_FRACTION:
+        reasons.append(f"alvo divergente ou atividade abaixo de {MIN_ACTIVE_FRACTION:.0%} do alvo")
+
+    steal = number(cpu.get("host_selected_avg_steal_pct"))
+    if steal is None or not 0 <= steal <= MAX_STEAL_PCT:
+        reasons.append(f"steal fora de [0, {MAX_STEAL_PCT:g}]% ou ausente")
+
+    gen_allocated = number(cpu.get("generator_process_cpu_avg_pct_of_allocated"))
+    gen_process = number(cpu.get("sipp_max_process_core_avg_pct"))
+    if gen_allocated is None or not 0 <= gen_allocated < GENERATOR_ALLOCATED_LIMIT_PCT:
+        reasons.append(f"CPU do gerador ≥ {GENERATOR_ALLOCATED_LIMIT_PCT:g}% do alocado ou inválida")
+    if gen_process is None or not 0 <= gen_process < GENERATOR_PROCESS_LIMIT_PCT:
+        reasons.append(f"CPU do processo SIPp ≥ {GENERATOR_PROCESS_LIMIT_PCT:g}% de um núcleo ou inválida")
+
+    return core_pct, reasons
+
+
+def paired_interval(deltas):
+    mean = statistics.mean(deltas)
+    degrees = len(deltas) - 1
+    # Quantis de Student t bilateral de 95%, arredondados para cima.
+    critical = (12.707, 4.303, 3.183, 2.777, 2.571, 2.447, 2.365)[min(degrees, 7) - 1]
+    margin = critical * statistics.stdev(deltas) / math.sqrt(len(deltas))
+    return mean, mean - margin, mean + margin
 
 
 def main() -> int:
-    base = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/fp-a2-runs")
-    pairs = []
-    i = 1
-    while (base / f"ctrl-p{i}").exists() and (base / f"a2b-p{i}").exists():
-        pairs.append((i, load(base / f"ctrl-p{i}"), load(base / f"a2b-p{i}")))
-        i += 1
-    if not pairs:
-        print("nenhum par encontrado em", base)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("base", nargs="?", type=Path, default=Path("/tmp/fp-a2-runs"))
+    parser.add_argument("target", nargs="?", type=int, default=1000)
+    parser.add_argument("--first-pair", type=int, help="primeiro índice esperado")
+    parser.add_argument("--last-pair", type=int, help="último índice esperado")
+    args = parser.parse_args()
+    if args.target <= 0:
+        parser.error("o alvo de chamadas deve ser positivo")
+    if not args.base.is_dir():
+        print(f"diretório de resultados ausente: {args.base}")
         return 1
 
-    print(f"{'par':>3} | {'ctrl core%':>10} {'a2b core%':>10} {'delta%':>7} | "
-          f"{'ctrl jit':>8} {'a2b jit':>8} | {'ctrl loss':>9} {'a2b loss':>9} | "
-          f"{'steal c/a':>11} | {'ativo c/a':>13}")
-    deltas = []
-    for i, c, a in pairs:
-        if not c or not a or c["rtpengine_core_pct"] is None or a["rtpengine_core_pct"] is None:
-            print(f"{i:>3} | dados incompletos")
-            continue
-        d = 100.0 * (a["rtpengine_core_pct"] - c["rtpengine_core_pct"]) / c["rtpengine_core_pct"]
-        av = (c["active_avg"] or 0, a["active_avg"] or 0)
-        valid = av[0] >= 0.9 * TARGET_CALLS and av[1] >= 0.9 * TARGET_CALLS
-        if valid:
-            deltas.append(d)
-        else:
-            mark = " INV"
-            print(f"{i:>3} | {c['rtpengine_core_pct']:>10.1f} {a['rtpengine_core_pct']:>10.1f} "
-                  f"{d:>+7.2f}{mark} | {c['jitter_fwd_max'] or 0:>8.2f} {a['jitter_fwd_max'] or 0:>8.2f} | "
-                  f"{c['loss_fwd']}/{c['loss_rev']} {a['loss_fwd']}/{a['loss_rev']} | "
-                  f"{c['steal'] or 0:>5.1f}/{a['steal'] or 0:<5.1f} | {av[0]:>6.0f}/{av[1]:<6.0f}")
-            continue
-        print(f"{i:>3} | {c['rtpengine_core_pct']:>10.1f} {a['rtpengine_core_pct']:>10.1f} "
-              f"{d:>+7.2f} | {c['jitter_fwd_max'] or 0:>8.2f} {a['jitter_fwd_max'] or 0:>8.2f} | "
-              f"{c['loss_fwd']}/{c['loss_rev']} {a['loss_fwd']}/{a['loss_rev']} | "
-              f"{c['steal'] or 0:>5.1f}/{a['steal'] or 0:<5.1f} | {av[0]:>6.0f}/{av[1]:<6.0f}")
+    discovered = {}
+    for run_dir in args.base.iterdir():
+        match = PAIR_DIR.fullmatch(run_dir.name)
+        if match and run_dir.is_dir():
+            side, index = match.groups()
+            discovered.setdefault(int(index), {})[side] = run_dir
+    if not discovered:
+        print(f"nenhum par encontrado em {args.base}")
+        return 1
 
-    print(f"\npares validos: {len(deltas)}")
+    first = args.first_pair if args.first_pair is not None else min(discovered)
+    last = args.last_pair if args.last_pair is not None else max(discovered)
+    if not 1 <= first <= min(discovered) <= max(discovered) <= last:
+        parser.error("os limites precisam incluir todos os índices encontrados e começar em 1 ou mais")
+
+    print("Replay diagnóstico. CPU média do RTPengine na janela sustentada (% de um núcleo).")
+    print("A proveniência e a ordem exigidas para homologação devem ser verificadas fora deste replay.")
+    print(f"Índices avaliados: {first}–{last}. Use --first-pair e --last-pair para detectar lacunas nas pontas.")
+    deltas = []
+    incomplete = False
+    for index in range(first, last + 1):
+        pair = discovered.get(index, {})
+        missing = [side for side in ("ctrl", "a2b") if side not in pair]
+        if missing:
+            print(f"{index:>3} | excluído | diretório ausente ({', '.join(missing)})")
+            incomplete = True
+            continue
+
+        control, control_reasons = load(pair["ctrl"], args.target)
+        candidate, candidate_reasons = load(pair["a2b"], args.target)
+        if control_reasons or candidate_reasons:
+            reasons = [f"ctrl: {reason}" for reason in control_reasons]
+            reasons.extend(f"a2b: {reason}" for reason in candidate_reasons)
+            print(f"{index:>3} | excluído | {' / '.join(reasons)}")
+            continue
+
+        delta = 100.0 * (candidate - control) / control
+        deltas.append(delta)
+        print(f"{index:>3} | ctrl {control:>7.2f} | a2b {candidate:>7.2f} | delta {delta:+.2f}%")
+
+    print()
+    print(f"Pares elegíveis para o replay: {len(deltas)}/{last - first + 1}")
     if len(deltas) >= 2:
-        m = statistics.mean(deltas)
-        med = statistics.median(deltas)
-        sd = statistics.stdev(deltas)
-        se = sd / (len(deltas) ** 0.5)
-        # t de Student 95% bicaudal para gl pequenos
-        t95 = {1: 12.71, 2: 4.30, 3: 3.18, 4: 2.78, 5: 2.57, 6: 2.45, 7: 2.36}[min(len(deltas) - 1, 7)]
-        print(f"delta medio = {m:+.2f}%  mediana = {med:+.2f}%  sd = {sd:.2f}  ep = {se:.2f}")
-        print(f"IC95 ~ [{m - t95 * se:+.2f}%, {m + t95 * se:+.2f}%] (t gl={len(deltas)-1})")
-        print("criterio: reducao >= 5% com IC95 inteiro abaixo de 0 => WINNER")
-        print("sinal: %d de %d pares favorecem A2b" %
-              (sum(1 for d in deltas if d < 0), len(deltas)))
-    return 0
+        mean, lower, upper = paired_interval(deltas)
+        median = statistics.median(deltas)
+        degrees = len(deltas) - 1
+        print(f"Delta médio {mean:+.2f}% | mediana {median:+.2f}%")
+        print(f"IC bilateral ≥95% nominal, t pareado (gl real {degrees}, quantil gl={min(degrees, 7)}): "
+              f"[{lower:+.2f}%, {upper:+.2f}%]")
+    else:
+        print("Amostra insuficiente para estimar o intervalo de confiança.")
+    return 1 if incomplete or not deltas else 0
 
 
 if __name__ == "__main__":
