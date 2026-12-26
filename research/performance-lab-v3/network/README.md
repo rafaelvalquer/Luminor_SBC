@@ -705,6 +705,89 @@ Os manifestos e os replays de Bridge, cadência, pausa e
 drenagem das duas rodadas conferiram. O replay do c10
 histórico e 180 regressões também passaram.
 
+#### Bloco pareado com e sem intervalo de drenagem
+
+Os braços A usam `c128`, e os braços B usam `c128-drain`
+com 160 ms nominais. A ordem é A → B → B → A. A comparação
+exige paridade TAP/guest reproduzida, hashes comuns de engines,
+kernel, initrd base, SIPp, configuração SIP e versão QEMU,
+drenagem NG e diferença de até 1% no volume de ingressos PCMA
+da janela sustentada dentro de cada par. A sonda de processos
+QEMU amostra a bancada durante o ciclo NG de cada braço.
+Um intervalo amostral superior a 2,5 s ou outra VM observada
+nesse período torna o par inelegível para a comparação.
+O braço B combina áudio de duração finita e o intervalo
+nominal antes de BYE. A comparação exercita esse controle
+completo. Os hashes das fixtures e o prefixo dos primeiros
+640 quadros por direção são verificados no replay.
+
+~~~bash
+python3 -B research/performance-lab-v3/network/audit_virtio_delete_window.py "$REPLAY"
+~~~
+
+O auditor compara identidade e payload no TAP, associa a
+tupla RTP ao OFFER e ao ANSWER NG e classifica ingressos
+sem par antes do pedido, entre pedido e confirmação e
+após a confirmação. Quadros com o mesmo timestamp de
+captura do pedido ou da confirmação têm contagem própria.
+O auditor usa o horário do ingresso para atribuir quadros
+à janela sustentada e o do egresso para órfãos. Os contadores
+dos quadros que ingressaram durante DELETE indicam a
+exposição, inclusive quando todos os quadros têm par.
+
+Os dois pares foram elegíveis para a comparação. As quatro
+rodadas concluíram 480 chamadas a 10 CAPS cada. A maior
+diferença de ingressos na janela sustentada entre braços
+pareados foi de +0,089%. A maior lacuna entre amostras
+QEMU foi de 1,014 s, sem outra VM observada durante os ciclos
+NG. Os quatro replays preservaram os resultados, os hashes
+comuns e a paridade TAP/guest.
+
+| Braço | Ingressos PCMA na janela | Ingressos durante DELETE | Sem egresso durante DELETE | Veredito combinado |
+| --- | ---: | ---: | ---: | --- |
+| 1-A | 383.729 | 5 | 3 | FAIL no pareamento |
+| 2-B | 384.021 | 0 | 0 | FAIL na duração integral |
+| 3-B | 384.027 | 0 | 0 | FAIL na duração integral |
+| 4-A | 383.686 | 9 | 8 | FAIL no pareamento |
+
+Nos braços A, 20 quadros ingressaram entre o pedido e a
+confirmação no conjunto das chamadas completas, e 14 ficaram
+sem egresso. Outros 104 chegaram após a confirmação.
+Nos braços B, todos os 1.228.800 quadros tiveram par e o
+intervalo mínimo até o pedido DELETE foi de 61,098 ms.
+Cada B teve três direções abaixo do limite de 12.680 ms de
+duração. A menor duração foi de 12.660,547 ms. O maior hiato
+entre ingressos consecutivos de um fluxo foi de 95,158 ms no
+guest e 95,523 ms no TAP. O maior hiato agregado de egresso
+foi de 8,326 ms no bloco.
+
+O controle B retirou a exposição RTP ao DELETE nas duas
+repetições. A comparação não estima a taxa de perda sob
+exposição com o perfil B, pois nenhum quadro ingressou no
+intervalo. O gate de cadência integral continua aberto.
+O replay do c10 e 182 regressões passaram.
+
+O resumo e os PCAPs estão em
+`E:/Luminor-SBC-evidence/P5-VirtIO-c128-delete-ABBA.zZ8mumrG`.
+
+| Braço | SHA-256 de `trial.tar.gz` |
+| --- | --- |
+| 1-A | `ebdaedf33386f39c8f27427f4781b82c51f8926d92140e2d329587b4683fdf3c` |
+| 2-B | `7f2fb7f109446fd373b6ae77e0ae4f52414ba666b7860c1b36c9a46d766c34a5` |
+| 3-B | `5d207d1ee82f47cfcbb69c214206060f08f810f45be50fafddc77437653b44b8` |
+| 4-A | `eba8bede7b43c7673e65cc3a4cb3bef93759b9a986154930441c3dd549a98a43` |
+
+Para a comparação entre enlaces, o plano de quatro shards do
+veth fornece 120 diálogos por shard, fases de 0, 100, 200 e
+300 ms, pares SIP e faixas RTP por IP. O guest VirtIO ainda
+usa um par SIP. O próximo perfil de comparação deve consumir
+o plano compartilhado, validar os quatro listeners antes da
+carga e aplicar a mesma âncora de janela. As auditorias PCMA,
+RTP e de paridade já aceitam múltiplos pares. A leitura SIP e
+o mapeamento de pares na cadência e no SDP NG exigem adaptação.
+A comparação deve ainda alinhar a faixa RTP do relay e
+registrar a distribuição das CPUs do gerador no guest.
+
 ## Sequência P5
 
 1. Reaproveite a matriz local com --network none e endereços no loopback como
