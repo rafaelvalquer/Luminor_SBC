@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+**Publicação e rollback com W2.** Em QEMU, a recusa de uma ERE inválida conservou a chamada durante nove janelas RTP e RTCP. O simulador corrigido conferiu o hash e o rollback restaurou A/B e o artefato original no clone. A prova funcional não atualiza CPS, latência, jitter, CPU ou RAM. A próxima medição segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Prova de configuração](architecture/routing-manager-v2.md#paridade-do-simulador-em-standard-r2-com-w2).
+
 **Consulta pós-reboot em defer7.** O Console e a API reais passaram a consulta de CDR, Ladder e tentativas de roteamento no mesmo clone. O ensaio funcional não coletou CPS, latência, jitter, CPU ou RAM comparáveis. O próximo teste segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Evidência funcional](installation/v0.1.0-debian13-validation.md#consulta-do-failover-defer7-no-console-instalado).
 
 **Recuperação da prova defer7.** A prova persistente local passou os dois boots em QEMU com replay, Ladder e downgrade. Nas 36 amostras do writer no segundo boot não houve espera de lock. O ensaio funcional não mediu CPS, latência, jitter, CPU ou RAM comparáveis. O próximo teste de performance segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Fixture e manifestos](architecture/rtp-ng-context-identity.md#recuperação-do-bundle-e-retomada-da-vm-em-wsl-separado).

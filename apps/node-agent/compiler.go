@@ -109,18 +109,19 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "compiler unavailable"})
 		return
 	}
-	compileArgs := []string{"-I", compilerPath, input, "--rc2-draft", "--out", output}
+	flags := []string{"--rc2-draft"}
 	ngIdentity, err := configuration.NGIdentityRequired()
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "B2B NG identity compiler contract unavailable"})
 		return
 	}
 	if ngIdentity {
-		compileArgs = append(compileArgs, "--ng-context-identity")
+		flags = append(flags, "--ng-context-identity")
 	}
 	if os.Getenv("LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL") != "" {
-		compileArgs = append(compileArgs, "--media-observations")
+		flags = append(flags, "--media-observations")
 	}
+	compileArgs := append([]string{"-I", compilerPath, input, "--out", output}, flags...)
 	command := exec.CommandContext(ctx, "/usr/bin/python3", compileArgs...)
 	var diagnostics compilerDiagnosticsBuffer
 	if operation == "compile" {
@@ -164,10 +165,7 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		if callID != "" {
 			args = append(args, "--call-id="+callID)
 		}
-		args = append(args, "--rc2-draft")
-		if ngIdentity {
-			args = append(args, "--ng-context-identity")
-		}
+		args = append(args, flags...)
 		command = exec.CommandContext(ctx, "/usr/bin/python3", args...)
 		command.Stdout = file
 	}

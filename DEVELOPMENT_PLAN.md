@@ -19,6 +19,8 @@ As frentes de mídia, rede, roteamento e console podem avançar em paralelo quan
 
 Na próxima montagem da release, executar o inventário offline do mesmo manifesto usado pela instalação e agregar o CycloneDX npm aos metadados Go e à árvore Debian efetivamente instalada. Cobrir as ferramentas de build e a composição dos chunks no SBOM final. [Recorte npm validado](docs/installation/unified-debian13.md#inventário-npm-do-console).
 
+Incluir a paridade da simulação Standard r2 com W2 no novo Alpha. Repetir instalação, persistência P7, publicação, rollback e recuperação P8 com o novo manifesto. A prova desta correção já passou com as duas peças substituídas em um clone defer7. [Evidência da correção](docs/architecture/routing-manager-v2.md#paridade-do-simulador-em-standard-r2-com-w2).
+
 ## Retomada de homologação persistente P7
 
 O bundle defer7 e a raiz Debian foram recuperados do VHDX em modo somente leitura. A prova local passou os dois boots no QEMU 10.0.13, incluindo verificação da fila offline, replay, Ladder pós-reboot e downgrade. A próxima prova P7 exige laboratório externo autorizado, montagem ext4 dedicada e fila exclusiva no caso da Lightsail. Preservar o mesmo manifesto e as capturas HEP e SQL para investigar a falha anterior em caso de recorrência. [Prova local](docs/architecture/rtp-ng-context-identity.md#recuperação-do-bundle-e-retomada-da-vm-em-wsl-separado).

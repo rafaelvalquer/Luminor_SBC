@@ -15,6 +15,12 @@ import time
 from prometheus_ingestion import verify_prometheus_ingestion
 
 
+class UnexpectedStatus(RuntimeError):
+    def __init__(self, method, path, status, expected):
+        super().__init__(f"{method} {path}: HTTP {status}, expected {expected}")
+        self.status = status
+
+
 def call(method, path, expected, payload=None, token=None):
     headers = {"Content-Type": "application/json"}
     if token:
@@ -25,7 +31,7 @@ def call(method, path, expected, payload=None, token=None):
         response = connection.getresponse()
         body = response.read()
         if response.status != expected:
-            raise RuntimeError(f"{method} {path}: HTTP {response.status}, expected {expected}")
+            raise UnexpectedStatus(method, path, response.status, expected)
         return json.loads(body) if body else None
     finally:
         connection.close()

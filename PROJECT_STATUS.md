@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Simulação e publicação compatíveis com Standard r2 e W2
+
+O bundle defer7 recusou a ERE inválida mantendo uma chamada ativa. A simulação válida revelou hash divergente quando W2 estava ligado. A correção reutiliza as opções de compilação no simulador. Em um clone com o Node Agent e o compilador corrigidos, passaram simulação, publicação, números A/B no fio, rollback e áudio. Falta incorporar a correção ao pacote Alpha e conferir a próxima candidata pelo manifesto. [Diagnóstico e QEMU](docs/architecture/routing-manager-v2.md#paridade-do-simulador-em-standard-r2-com-w2).
+
 ## Console consultou o failover persistido da P7 na candidata defer7
 
 O Chrome consultou a chamada pós-reboot pela API instalada em um clone dos discos da P7. A sessão mostrou quatro entradas CDR, 13 mensagens do Ladder e exatamente duas tentativas no Routing Trace, com SIP 503 da primária e 200 da alternativa. A consulta sem sessão retornou 401. O clone e a porta de teste foram encerrados. [Prova no Console](docs/installation/v0.1.0-debian13-validation.md#consulta-do-failover-defer7-no-console-instalado).

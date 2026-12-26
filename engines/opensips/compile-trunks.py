@@ -3342,8 +3342,6 @@ def main():
     parser.add_argument("--caller-number", help="original caller for V2 response header preview")
     args = parser.parse_args()
     cdr = (args.cdr_socket, args.cdr_node, args.cdr_generation)
-    if args.media_observations and args.out is None:
-        parser.error("--media-observations requires --out")
     if args.media_attempt_binding and args.out is None:
         parser.error("--media-attempt-binding requires --out")
     if args.cdr_journal is not None and not all(cdr):

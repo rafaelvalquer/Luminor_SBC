@@ -125,6 +125,38 @@ class CDRCompilerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIsNone(artifact)
 
+    def test_media_observation_simulations_attest_the_compiled_r2_artifact(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        profile["observability"] = {"level": "standard", "routing_journal_format": "r2"}
+        flags = ["--media-observations", "--ng-context-identity", "--rc2-draft"]
+        result, artifact = self.compile(flags, profile, OBSERVABILITY_RUNTIME)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        digest = sha256(artifact.encode("utf-8")).hexdigest()
+        with TemporaryDirectory() as directory:
+            request = Path(directory) / "invite.sip"
+            request.write_bytes(
+                b"INVITE sip:7000@192.168.56.20 SIP/2.0\r\n"
+                b"From: <sip:6000@192.168.56.10>;tag=fixture\r\n"
+                b"To: <sip:7000@192.168.56.20>\r\nCSeq: 1 INVITE\r\n"
+                b"Call-ID: fixture\r\nContent-Length: 0\r\n\r\n"
+            )
+            response = Path(directory) / "response.sip"
+            response.write_bytes(
+                b"SIP/2.0 200 OK\r\nFrom: <sip:6000@192.168.56.10>;tag=fixture\r\n"
+                b"To: <sip:7000@192.168.56.20>;tag=peer\r\nCSeq: 1 INVITE\r\n"
+                b"Call-ID: fixture\r\nContent-Length: 0\r\n\r\n"
+            )
+            for mode in (["--simulate", "pbx", "7000"], ["--simulate-headers", "pbx", request],
+                         ["--simulate-response-headers", "pbx", "7000", response]):
+                with self.subTest(mode=mode[0]):
+                    result = self.invoke(directory, [*mode, *flags], profile, OBSERVABILITY_RUNTIME)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout)["artifact_sha256"], digest)
+            profile["observability"] = {"level": "essential"}
+            result = self.invoke(directory, ["--simulate", "pbx", "7000", *flags], profile, OBSERVABILITY_RUNTIME)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("requires a declared Standard profile", result.stderr)
+
     def test_declared_cdr_formats_preserve_legacy_and_only_change_the_journal(self):
         profile = json.loads(PROFILE.read_text(encoding="utf-8"))
         for policy in ({"level": "essential"}, {"level": "standard", "sip_ladder_trunks": ["pbx"]}):

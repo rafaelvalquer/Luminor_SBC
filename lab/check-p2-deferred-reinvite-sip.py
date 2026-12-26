@@ -175,9 +175,10 @@ class Call:
         self.payload_type = 8
 
     def setup(self, codec="PCMA"):
-        self.establish(codec)
+        invite = self.establish(codec)
         self.session_ids = request("list")["calls"]
         assert len(self.session_ids) == 1, self.session_ids
+        return invite
 
     def establish(self, codec="PCMA"):
         caller, callee = self.legs
@@ -200,6 +201,7 @@ class Call:
         caller.route = response.fields.get("record-route")
         caller.send_request("ACK", cseq=cseq)
         expect(callee.sip, "ACK", cseq=invite.fields["cseq"].replace("INVITE", "ACK"), call_id=callee.call_id)
+        return invite
 
     def source_id(self, side):
         return self.ssrc_base + side

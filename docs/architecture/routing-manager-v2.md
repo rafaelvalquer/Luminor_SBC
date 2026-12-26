@@ -138,6 +138,18 @@ O ensaio usou o bundle `b6c4828`, os módulos lab26 e RTPengine lab18.1 na Light
 | `rollback/call.pcap` | `6ab2d481342206edd2607e5473f61dca4984ae4975ad13952291ab91b24db4df` |
 | `deployment-state.json` | `25b8f72ab1a5c3513824d45a5f577b0cc463478bfe9760a1722d9c9572acfffc` |
 
+### Paridade do simulador em Standard r2 com W2
+
+No Debian 13 QEMU com o bundle defer7 instalado, o executor aplicou a revisão base Standard r2. Um rascunho com ERE inválida recebeu HTTP 422 em `routing_v2.routes[0].b.filter.pattern`. O ID ativo, a lista de revisões, os bytes de `opensips.cfg` e os PIDs e invocações das engines conferiram. A chamada estabelecida antes da operação recebeu 8/8 pacotes PCMA por ponta em nove janelas durante a recusa, além das janelas anterior e posterior, com RTCP nas duas direções e zero sessões NG ao final.
+
+O rascunho válido foi criado e aprovado, mas o simulador respondeu HTTP 409 no manifesto defer7. O Node Agent passava `--media-observations` à compilação Standard r2 quando o journal W2 estava configurado. A simulação recompilava o mesmo perfil sem a opção e devolvia um hash de artefato diferente. A evidência do bundle original está em `.worktrees/p7-defer7-offline-recovery/publication-ready-evidence`, manifesto SHA-256 `700eec8518cdfd061156e8c7670f40c91630f321119f5323fe487d81d8f502fe`.
+
+A correção reaproveita as opções de compilação em todos os modos do Node Agent. O compilador permite as observações de mídia nas simulações e previews, mantendo a exigência de perfil Standard. A comparação de hashes da API continua ativa. A revisão independente confirmou igualdade dos hashes para simulação legada, V2 e previews de requisição e resposta, com e sem W2. Essential permanece disponível sem W2.
+
+Um segundo clone instalou somente o Node Agent e o compilador corrigidos, preservando as engines e a API do defer7. O Node Agent Linux, compilado com Go 1.26.12, tem SHA-256 `e75a1b31e824bc7717f13a19a15c5d7e79aa998ecec2c1cc2c1be3319a3f97d5` e o compilador tem `dd54a4138fc509e54a29eff6803101292dd28242259912fa0e10ff086af3c7e5`. Com `python3 -B lab/verify-defer7-config-publication.py /mnt/luminor-proof-input/profile.json`, passaram a recusa durante uma chamada ativa, a simulação V2 com os hashes da revisão e a publicação pelo executor systemd. O INVITE de egresso conferiu A/B `6100/97000` em `operator_b`. O rollback com precondição obsoleta recebeu 409 e preservou o estado ativo. O rollback autorizado restaurou o hash base `bebbc0d2f0592ba4a3601be94f88c98c966045325c20f6b441dd424379d3d744` e A/B `6000/7000` em `operator_a`. As três chamadas tiveram RTP/RTCP bidirecional e zero sessões NG após o prazo padrão.
+
+O manifesto de `.worktrees/p7-defer7-offline-recovery/publication-fixed-evidence` tem SHA-256 `31cefe434eca3a873e5aa19269b718bdf65ff02c0bf4e4eeb6c2b8e9153cae86`. O `run.log`, SHA-256 `9aa0571b24246c8459f1de819d435d0a5bcce159905dfac27c13ff06c3bc04ad`, registra `DEFER7_CONFIG_PUBLICATION=PASS` e o serial registra código 0. Passaram 122 regressões offline Linux, cinco de SIPp, testes Go de Node Agent e Management API e `go vet` nesses dois serviços. A prova corrigida usa componentes substituídos no clone. O próximo pacote Alpha precisa incorporá-los e repetir as provas com o novo manifesto.
+
 ### Publicação e restauração pelo navegador
 
 O ensaio `run-04` usou o bundle de `1172fe9` com as duas flags do editor, OpenSIPS 3.6.10 com módulos lab26, RTPengine lab18.1 e PostgreSQL 17 descartável na Lightsail. O Chromium no Windows entrou pelo SSH, com um socket Unix de modo 0600 no servidor e o túnel restrito a `127.0.0.1:19090`. O banco e a API de teste rodaram no namespace sem rota padrão. O ensaio usou uma senha aleatória descartável em memória.
