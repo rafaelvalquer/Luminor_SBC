@@ -143,6 +143,156 @@ static void test_udp_payload(void)
     assert(!read_udp_payload(packet, sizeof(packet), &decoded));
 }
 
+enum { FIXTURE_SESSIONS = 3, FIXTURE_LEGS = 2, FIXTURE_FRAMES = 4 };
+static const struct {
+    uint64_t id;
+    uint16_t sequence[FIXTURE_LEGS];
+} sessions[FIXTURE_SESSIONS] = {
+    {0, {UINT16_MAX - 1, 179}},
+    {80350, {1997, UINT16_MAX}},
+    {1, {801, 1997}},
+};
+
+typedef struct {
+    unsigned seen;
+    unsigned next_offset;
+} fixture_stream_t;
+
+typedef struct {
+    fixture_stream_t stream[FIXTURE_SESSIONS][FIXTURE_LEGS];
+    unsigned duplicates, reordered, invalid_payload, unexpected, missing;
+} fixture_audit_t;
+
+typedef enum {
+    CLEAN, DUPLICATE, MISSING_TAIL, MISSING_LEG, REORDERED, CORRUPTED,
+} fixture_fault_t;
+
+static void audit_frame(fixture_audit_t *audit, int worker, int leg, pkt_t frame,
+                        const unsigned char payload[UDP_PKT])
+{
+    uint64_t id;
+    if (!read_udp_payload(payload, UDP_PKT, &id) || id != frame.call_id) {
+        audit->invalid_payload++;
+        return;
+    }
+    int session = 0;
+    while (session < FIXTURE_SESSIONS && sessions[session].id != id)
+        session++;
+    if (session == FIXTURE_SESSIONS || frame.seq > UINT16_MAX
+        || worker != worker_for(id, MAX_WORKERS)) {
+        audit->unexpected++;
+        return;
+    }
+    /* A sequência fornecida pela fixture é de 16 bits e pode dar a volta. */
+    unsigned offset = (uint16_t)(frame.seq - sessions[session].sequence[leg]);
+    if (offset >= FIXTURE_FRAMES) {
+        audit->unexpected++;
+        return;
+    }
+    fixture_stream_t *stream = &audit->stream[session][leg];
+    unsigned bit = 1u << offset;
+    if (stream->seen & bit) {
+        audit->duplicates++;
+        return;
+    }
+    if (offset < stream->next_offset)
+        audit->reordered++;
+    else
+        stream->next_offset = offset + 1;
+    stream->seen |= bit;
+}
+
+static fixture_audit_t run_session_fixture(fixture_fault_t fault)
+{
+    const unsigned shard_capacity = SESS_CAP / MAX_WORKERS;
+    const unsigned mask = shard_capacity - 1;
+    assert(worker_for(sessions[0].id, MAX_WORKERS) == worker_for(sessions[1].id, MAX_WORKERS));
+    assert((mix64(sessions[0].id) & mask) == (mix64(sessions[1].id) & mask));
+    assert(worker_for(sessions[0].id, MAX_WORKERS) != worker_for(sessions[2].id, MAX_WORKERS));
+
+    ring_t (*routes)[MAX_WORKERS] = malloc(sizeof(*routes) * FIXTURE_LEGS);
+    shard_t *shards = malloc(sizeof(*shards) * MAX_WORKERS);
+    assert(routes && shards);
+    for (int worker = 0; worker < MAX_WORKERS; worker++) {
+        shard_init(&shards[worker], shard_capacity);
+        for (int leg = 0; leg < FIXTURE_LEGS; leg++)
+            ring_init(&routes[leg][worker]);
+    }
+    for (unsigned n = 0; n < FIXTURE_FRAMES; n++) {
+        for (int session = 0; session < FIXTURE_SESSIONS; session++) {
+            const uint64_t id = sessions[session].id;
+            int worker = worker_for(id, MAX_WORKERS);
+            for (int leg = 0; leg < FIXTURE_LEGS; leg++) {
+                if (session == 0 && leg == 1
+                    && (fault == MISSING_LEG || (fault == MISSING_TAIL && n == FIXTURE_FRAMES - 1)))
+                    continue;
+                unsigned seq = fault == REORDERED && session == 0 && leg == 0 && n < 2 ? 1 - n : n;
+                pkt_t frame = {id, (uint16_t)(sessions[session].sequence[leg] + seq)};
+                assert(ring_push(&routes[leg][worker], frame));
+                if (fault == DUPLICATE && session == 0 && leg == 0 && n == 1)
+                    assert(ring_push(&routes[leg][worker], frame));
+            }
+        }
+    }
+
+    fixture_audit_t audit = {0};
+    /* Drena as duas pernas em ordem alternada. A sequência é um marcador
+     * do teste em pkt_t e fica fora do formato UDP usado pelo benchmark. */
+    bool pending;
+    do {
+        pending = false;
+        for (int worker = 0; worker < MAX_WORKERS; worker++) {
+            for (int leg = FIXTURE_LEGS - 1; leg >= 0; leg--) {
+                pkt_t frame;
+                if (!ring_pop(&routes[leg][worker], &frame))
+                    continue;
+                pending = true;
+                assert(!shard_process(&shards[worker], frame));
+                unsigned char payload[UDP_PKT];
+                write_udp_payload(payload, frame.call_id);
+                if (fault == CORRUPTED && frame.call_id == sessions[0].id && leg == 0
+                    && frame.seq == sessions[0].sequence[0])
+                    payload[UDP_PKT - 1] ^= 1;
+                audit_frame(&audit, worker, leg, frame, payload);
+            }
+        }
+    } while (pending);
+
+    for (int session = 0; session < FIXTURE_SESSIONS; session++)
+        for (int leg = 0; leg < FIXTURE_LEGS; leg++)
+            for (unsigned offset = 0; offset < FIXTURE_FRAMES; offset++)
+                audit.missing += !(audit.stream[session][leg].seen & (1u << offset));
+    free(shards);
+    free(routes);
+    return audit;
+}
+
+static void test_session_integrity(void)
+{
+    for (fixture_fault_t fault = CLEAN; fault <= CORRUPTED; fault++) {
+        fixture_audit_t audit = run_session_fixture(fault);
+        assert(!audit.unexpected);
+        assert(audit.duplicates == (unsigned)(fault == DUPLICATE));
+        assert(audit.reordered == (unsigned)(fault == REORDERED));
+        assert(audit.invalid_payload == (unsigned)(fault == CORRUPTED));
+        unsigned missing = fault == MISSING_LEG ? FIXTURE_FRAMES : fault == MISSING_TAIL || fault == CORRUPTED;
+        assert(audit.missing == missing);
+        const unsigned all_frames = (1u << FIXTURE_FRAMES) - 1;
+        for (int session = 0; session < FIXTURE_SESSIONS; session++) {
+            for (int leg = 0; leg < FIXTURE_LEGS; leg++) {
+                unsigned expected = all_frames;
+                if (session == 0 && leg == 1 && fault == MISSING_LEG)
+                    expected = 0;
+                if (session == 0 && leg == 1 && fault == MISSING_TAIL)
+                    expected &= ~(1u << (FIXTURE_FRAMES - 1));
+                if (session == 0 && leg == 0 && fault == CORRUPTED)
+                    expected &= ~1u;
+                assert(audit.stream[session][leg].seen == expected);
+            }
+        }
+    }
+}
+
 #ifdef __linux__
 typedef struct {
     start_gate_t *gate;
@@ -209,6 +359,7 @@ int main(void)
     test_control_concurrency();
     test_batches_and_ring();
     test_udp_payload();
+    test_session_integrity();
 #ifdef __linux__
     test_start_gate();
     test_partial_udp_send();
