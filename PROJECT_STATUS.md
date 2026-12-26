@@ -2,6 +2,10 @@
 
 O [relatório parcial da candidata ec6c1daa](docs/installation/v0.1.0-qualification-report.md) reúne a cobertura atual dos critérios do plano mestre, o pacote, os comandos e os gates pendentes.
 
+## HMR publicado passou em ec6c1daa
+
+A prévia autenticada coincidiu com os cabeçalhos observados no INVITE e no 200 OK. A chamada completou com RTP e RTCP. A regra para `Call-ID` foi recusada antes da publicação. [Prova e hashes](docs/installation/v0.1.0-debian13-validation.md#hmr-publicado-e-observado-no-sip-em-ec6c1daa).
+
 ## Três cortes de restore passaram em ec6c1daa
 
 A preparação interrompida foi descartada e a publicação incompleta foi revertida. Após o commit, o destino preservou o snapshot e as duas recusas originais. Os 15 guardas de recuperação passaram em cada reboot e o SHA-256 do backup conferiu após os testes. [Comandos e hashes](docs/installation/restored-clean-debian13.md#três-cortes-de-restore-no-manifesto-ec6c1daa).
