@@ -252,8 +252,12 @@
     "shared_forward_media": "E:/Luminor-SBC-evidence/P10-pair-media.nO7MoFaa",
     "shared_forward_media_manifest_sha256": "41be9ff04c4fd048e9cfab24a3f2f32b0fc41477794efbda96a46464eb5e8828",
     "shared_forward_result": "3.679 chamadas e DELETEs confirmados, 1.019.363 pares PCMA íntegros. QEMU apareceu durante c1250 em 275 de 634 amostras de ocupação. c1125 registrou 19,362 µs de CPU RTPengine por pacote na janela livre.",
-    "queued_forward_pair": "E:/Luminor-SBC-evidence/P10-frontier-forward-queue.OiUu4GyF",
-    "next": "Acompanhar a fila atual. Selar o par direto quando concluir e repetir a ordem inversa na mesma bancada antes de reexecutar o auditor."
+    "second_shared_forward_pair": "E:/Luminor-SBC-evidence/P10-frontier-forward-queue.OiUu4GyF/pair",
+    "second_shared_forward_manifest_sha256": "c429f1b0b38ccb27e3dc0453c44d1b6d18c8c359288e90f55708ea93500ce2d6",
+    "second_shared_forward_media": "E:/Luminor-SBC-evidence/P10-pair-media.BYS0Az08",
+    "second_shared_forward_media_manifest_sha256": "a66693042e02684ab7359783d5a306ca60b5484acc37493a903133486e8c1d7d",
+    "second_shared_forward_result": "3.679 chamadas e DELETEs, 1.040.690 pares PCMA íntegros. QEMU em 264 de 635 amostras no c1250. c1125 individual em janela livre: 16,897 µs de CPU RTPengine por pacote.",
+    "next": "Qualificar a coleta de CPU lógica no Windows e correlacioná-la ao sampler do guest por relógio. Reservar uma janela inteira antes de retomar os pares P10."
   },
   "processes": [
     {
@@ -440,7 +444,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Acompanhar o par P10 c1125/c1250 na fila já lançada e reservar a ordem inversa após seu encerramento. Em P3, qualificar o gerador externo e o enlace em Linux nativo para comparar kernel e userspace.",
+  "next_action": "Qualificar a telemetria do host Windows para explicar a variação do c1125 e reservar uma janela completa para novos pares P10. Em P3, qualificar o gerador externo e o enlace em Linux nativo para comparar kernel e userspace.",
   "results": [
     "results/P4-BRIDGE-NATIVE-AND-EIGHT.md",
     "results/RC2-MEDIA-LAYOUT.md",

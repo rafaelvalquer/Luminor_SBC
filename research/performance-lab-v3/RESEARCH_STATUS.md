@@ -8,6 +8,8 @@ A tentativa de repetição direta anterior ficou sem resultado após o reinício
 
 A repetição direta completou 3.679 chamadas e 3.679 DELETEs, com 1.019.363 pares PCMA íntegros. O monitor detectou QEMU no c1250 e o par ficou inelegível para a comparação de custo. O c1125 individual registrou 19,362 µs de CPU RTPengine por pacote na janela livre. [Medições e evidências](capacity/README.md#repetição-direta-após-o-reinício)
 
+A segunda repetição direta voltou a passar funcionalmente com 3.679 chamadas, 3.679 DELETEs e 1.040.690 pares PCMA íntegros. O QEMU voltou a atravessar a janela c1250 e o par permanece fora da série de custo. Os quatro braços c1125 com janela livre e mesmo dimensionamento mostram variação de 15,87% em CPU por pacote, com volume NG variando 0,022%. [Repetibilidade c1125](mathematical-models/MODEL.md#variação-do-c1125-em-janelas-sem-qemu-observado)
+
 ## Auditoria de retomada sobre 4ce263b4
 
 A consulta ao GitHub confirmou `4ce263b4`, 24 commits após a referência histórica `c5ca53a5`. O worktree de pesquisa iniciou sem alterações rastreadas e com 9.363 arquivos não rastreados preexistentes. Na raiz `benchmark/capacity-cps10` em `3dc39222`, havia uma alteração em `AGENTS.md` e quatro arquivos não rastreados. As listas completas e o diff da raiz foram preservados em `.work/resume-audit-27d562f30bfd4dd9b4e88dcb8c47b419` no worktree de pesquisa. A lista da pesquisa inclui a listagem da raiz gravada pela própria auditoria. Excluída essa entrada, os inventários anteriores e posteriores conferiram.

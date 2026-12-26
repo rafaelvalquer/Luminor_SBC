@@ -80,3 +80,18 @@ O replay dos dois pares publicados reproduziu +9,19% na ordem direta e −5,24% 
 python3 -B research/performance-lab-v3/mathematical-models/audit_bridge_order_series.py \
     /caminho/par-direto /caminho/par-inverso
 ```
+
+### Variação do c1125 em janelas sem QEMU observado
+
+Os quatro braços c1125 usaram o dimensionamento da fronteira c1250, a mesma proveniência e 10 CAPS. Os dois braços mais recentes encerraram antes do QEMU observado nos respectivos c1250. A tabela descreve a repetibilidade de um patamar fixo e mantém os dois pares compartilhados fora da estimativa por ordem.
+
+| Execução c1125 | Pacotes NG alinhados | CPU RTPengine por pacote | CPU do gerador sobre CPUs reservadas |
+| --- | ---: | ---: | ---: |
+| Primeiro par direto | 6.636.584 | 18,223 µs | 48,538% |
+| Primeiro par inverso | 6.637.014 | 19,578 µs | 58,313% |
+| Repetição após o reinício | 6.637.724 | 19,362 µs | 54,555% |
+| Segunda repetição direta | 6.638.017 | 16,897 µs | 46,559% |
+
+A amplitude relativa ao menor valor foi de 15,87% no custo por pacote e 0,022% na contagem NG. O WSL reportou 0% de steal e aproximadamente 3.393,65 MHz fixos em cada janela. Uma consulta posterior ao Windows retornou percentuais de desempenho distintos por CPU lógica, entre 118% e 122% nas primeiras quatro instâncias. Ela demonstra disponibilidade do contador. Ainda falta uma série de host alinhada às janelas medidas, de modo que a origem da variação permanece aberta. [Repetições e artefatos](../capacity/README.md#segunda-repetição-direta)
+
+A coleta preliminar registrou cinco amostras de 32 CPUs lógicas, com início e fim de cada consulta em UTC e duração máxima de 325 ms. Foi executada sem carga SIP. O arquivo é `E:/Luminor-SBC-evidence/P10-host-counter-d348dc008eda4d2a9ed04f1f769f0bcf/host-cpu.jsonl`, SHA-256 `56e47f1adf75218b682cfae5e23024bab89478e007de1e5b57063da047a45067`. Antes do ensaio pareado, falta verificar o custo do coletor e sua correspondência temporal com o sampler do guest.

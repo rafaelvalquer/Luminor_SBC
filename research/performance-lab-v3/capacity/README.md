@@ -333,6 +333,14 @@ O monitor detectou o QEMU em 275 de 634 amostras. A primeira observação ocorre
 
 A evidência está em `E:/Luminor-SBC-evidence/P10-frontier-forward-queue.9ycsvZi1/pair`, com SHA-256 do manifesto `60ba442017551270e2b65d15a5f1a3746edecf333607f4ff12c6d1995c7e137c`. O replay de mídia está em `E:/Luminor-SBC-evidence/P10-pair-media.nO7MoFaa`, com SHA-256 do manifesto `41be9ff04c4fd048e9cfab24a3f2f32b0fc41477794efbda96a46464eb5e8828`.
 
+### Segunda repetição direta
+
+O par concluiu 3.679 chamadas a 10 CAPS e 3.679 DELETEs, com zero sessões NG residuais e sem retransmissões de DELETE. O replay de seis capturas comparou 1.040.690 pares PCMA sem alteração de payload ou quadro sem par no interior dos trechos observados. Passaram 217 regressões gerais.
+
+O monitor encontrou QEMU em 264 de 635 amostras. A primeira observação ocorreu 67,371 s antes da janela sustentada c1250 e a atividade atravessou toda essa janela. O par recebeu `BANCADA_COMPARTILHADA_OU_SEM_AMOSTRAS`. O c1125 individual encerrou antes da atividade observada e registrou 16,897 µs de CPU RTPengine por pacote em 60 amostras.
+
+A evidência está em `E:/Luminor-SBC-evidence/P10-frontier-forward-queue.OiUu4GyF/pair`, com SHA-256 do manifesto `c429f1b0b38ccb27e3dc0453c44d1b6d18c8c359288e90f55708ea93500ce2d6`. O replay de mídia está em `E:/Luminor-SBC-evidence/P10-pair-media.BYS0Az08`, com SHA-256 do manifesto `a66693042e02684ab7359783d5a306ca60b5484acc37493a903133486e8c1d7d`.
+
 Evidência em `E:/Luminor-SBC-evidence/P10-frontier-reverse-94be8076`, SHA-256 de `pair-evidence.sha256` `b45ed93308db40380fefbf085d1f80b0c803e077b0108bd8257d7eab914162c5`. Replay de mídia em `E:/Luminor-SBC-evidence/P10-pair-media.BdaEPKUV`, SHA-256 de `manifest.sha256` `ccd1f2e576f156d8a80bafe7876a0aa5f3d3100466a09fcde1a6d57e32d49dea`. As 217 regressões passaram.
 
 #### Ordem inversa em bancada livre
