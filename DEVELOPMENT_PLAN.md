@@ -25,6 +25,8 @@ A comparação HEP/SQL confirmou 18 perdas por falha de gravação e `partial=fa
 
 A revisão QG1 confirmou a política fail-open do SIP Ladder. O incremento proposto é expor perdas conhecidas no histórico já persistido. A indicação deve permanecer após a reconciliação de ACK, respeitar identidade e retenção e ser aplicada após a volta do banco mesmo sem novo HEP. Limitar o buffer de marcadores e contar saturação. A prova deve cobrir cessação, banco indisponível, reentrega idempotente, tombstones, retomada e tráfego SIP inalterado. Um replay de mensagens exige identidade estável por datagrama admitido e controle de duplicação quando o resultado de um commit é incerto.
 
+O opt-in `observability.routing_admission` integra recusas de quota e taxa anteriores ao B2BUA ao perfil Standard/r2. Restaurar o laboratório Debian, repetir a prova de quota com o launcher atualizado e confirmar o replay e o backup da candidata. Descarte de candidatos e quotas dentro de uma chamada admitida continuam no escopo do Routing Trace por chamada. [Gates e diagnóstico](docs/development/call-health-intelligence.md#opt-in-de-recusas-no-perfil-standard-com-routing-trace-r2).
+
 ## Retomada de homologação persistente P7
 
 O bundle defer7 e a raiz Debian foram recuperados do VHDX em modo somente leitura. A prova local passou os dois boots no QEMU 10.0.13, incluindo verificação da fila offline, replay, Ladder pós-reboot e downgrade. A próxima prova P7 exige laboratório externo autorizado, montagem ext4 dedicada e fila exclusiva no caso da Lightsail. Preservar o mesmo manifesto e as capturas HEP e SQL para investigar a falha anterior em caso de recorrência. [Prova local](docs/architecture/rtp-ng-context-identity.md#recuperação-do-bundle-e-retomada-da-vm-em-wsl-separado).

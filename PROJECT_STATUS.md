@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Opt-in de recusas passou nas verificações estáticas do Standard/r2
+
+A alteração local ativa o produtor a1 de recusas pré-B2BUA no perfil Standard/r2, com travas no instalador, na publicação e no launcher. A prova em VM terminou com erro de E/S no WSL antes de exportar os resultados. A homologação funcional e o reempacotamento permanecem pendentes. [Contrato e evidências](docs/development/call-health-intelligence.md#opt-in-de-recusas-no-perfil-standard-com-routing-trace-r2).
+
 ## Console confirmou o failover pós-reboot da candidata 7275913d
 
 O Chrome autenticou na API instalada e correlacionou quatro entradas CDR, 13 linhas do SIP Ladder e duas tentativas para a mesma chamada pós-reboot. O clone encerrou por ACPI, fechou a porta local e preservou os discos originais. [Comandos, diagnósticos e hashes](docs/installation/v0.1.0-debian13-validation.md#consulta-do-failover-pós-reboot-na-candidata-7275913d).

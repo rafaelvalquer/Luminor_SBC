@@ -81,7 +81,7 @@ from pathlib import Path
 import sys
 repo, work = map(Path, sys.argv[1:])
 profile = json.loads((repo / "engines/opensips/templates/p1-trunks.example.json").read_bytes())
-profile["observability"] = {"level": "standard", "routing_journal_format": "r2"}
+profile["observability"] = {"level": "standard", "routing_journal_format": "r2", "routing_admission": True}
 (work / "profile.json").write_text(json.dumps(profile), encoding="utf-8")
 PY
 python3 -B "$repo/engines/opensips/compile-trunks.py" "$work/profile.json" --out "$work/probe.cfg" "${ng_flags[@]}"
@@ -105,6 +105,9 @@ sed 's/"r2|/"r1|/' "$work/probe.cfg" >"$work/wrong-version.cfg"
 reject "$work/wrong-version.cfg" --check
 sed 's/    subscribe_event("E_LUMINOR_ROUTING_ATTEMPT"/    subscribe_event( "E_LUMINOR_ROUTING_ATTEMPT"/' "$work/probe.cfg" >"$work/uncanonical.cfg"
 reject "$work/uncanonical.cfg" --check
+sed '/subscribe_event("E_LUMINOR_ROUTING_ADMISSION"/s|/routing/events.log|/routing/other.log|' \
+    "$work/probe.cfg" >"$work/wrong-admission-path.cfg"
+reject "$work/wrong-admission-path.cfg" --check
 sed 's/|$var(trace_egress)|/|$var(trace_host)|/' "$work/probe.cfg" >"$work/wrong-fields.cfg"
 reject "$work/wrong-fields.cfg" --check
 echo 'PASS unmarked, invalid signature and unguarded-start controls'
@@ -133,6 +136,7 @@ if [[ $# -ge 2 ]]; then
     timeout 8 bash "$runtime" --activate "$work/probe.cfg" "$work/runtime-capable.cfg" >"$work/capable.log" 2>&1 || code=$?
     [[ $code == 124 ]]
     grep -Fxq "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:$LUMINOR_OBSERVABILITY_ROUTING_JOURNAL\");" "$work/runtime-capable.cfg"
+    grep -Fxq "    subscribe_event(\"E_LUMINOR_ROUTING_ADMISSION\", \"flatstore:$LUMINOR_OBSERVABILITY_ROUTING_JOURNAL\");" "$work/runtime-capable.cfg"
     ! grep -Fq 'r2 publication disabled' "$work/capable.log"
     kill "$reader_pid"
     wait "$reader_pid"
@@ -173,9 +177,15 @@ for condition in absent-reader absent-lock wrong-path dirty-tail dirty-tail-medi
     wait "$service" || code=$?
     if [[ $code != 124 || $listening != 1 || ! -s $runtime_cfg ]]; then cat "$work/$condition.log" >&2; exit 1; fi
     grep -Fq 'Routing provenance r2 journal or active reader unavailable; r2 publication disabled' "$work/$condition.log"
-    ! grep -Fq 'subscribe_event("E_LUMINOR_ROUTING_ATTEMPT"' "$runtime_cfg"
+    if grep -Eq 'subscribe_event\("E_LUMINOR_ROUTING_(ATTEMPT|ADMISSION)"' "$runtime_cfg"; then
+        echo "Routing journal subscription survived degraded activation: $condition" >&2
+        exit 1
+    fi
     if [[ $condition == dirty-tail-media ]]; then
-        ! grep -Fq 'subscribe_event("E_LUMINOR_MEDIA_OBSERVATION"' "$runtime_cfg"
+        if grep -Fq 'subscribe_event("E_LUMINOR_MEDIA_OBSERVATION"' "$runtime_cfg"; then
+            echo 'Media observation subscription survived an unusable journal' >&2
+            exit 1
+        fi
         [[ $(cat "$LUMINOR_OBSERVABILITY_ROUTING_JOURNAL") == partial ]]
     fi
     grep -Fq 'subscribe_event("E_LUMINOR_P7_CDR"' "$runtime_cfg"

@@ -250,6 +250,46 @@ class CDRCompilerTests(unittest.TestCase):
         self.assertIsNone(artifact)
         self.assertIn("cannot combine a declared profile with instrumentation options", result.stderr)
 
+    def test_standard_r2_can_enable_admission_without_replacing_attempts(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        profile["trunks"][0]["max_sessions"] = 1
+        policy = profile["observability"] = {"level": "standard", "routing_journal_format": "r2"}
+        result, baseline = self.compile([], profile, OBSERVABILITY_RUNTIME)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for admission in (False, True):
+            policy["routing_admission"] = admission
+            result, artifact = self.compile([], profile, OBSERVABILITY_RUNTIME)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('"r2|fixture-node|', artifact)
+            if not admission:
+                source_hash = lambda value: sha256(json.dumps(value).encode("utf-8")).hexdigest()
+                original = dict(profile, observability={"level": "standard", "routing_journal_format": "r2"})
+                self.assertEqual(artifact.replace(source_hash(profile), source_hash(original)), baseline)
+                continue
+            self.assertIn("# luminor-requires: routing-admission-a1", artifact)
+            self.assertIn('"a1|fixture-node|', artifact)
+            self.assertIn('route(luminor_routing_admission, "session", "trunk", "reservation_denied");', artifact)
+            self.assertEqual(artifact.count('subscribe_event("E_LUMINOR_ROUTING_ADMISSION", '
+                                            '"flatstore:/var/lib/luminor/routing.log");'), 1)
+            with TemporaryDirectory() as directory:
+                simulated = self.invoke(directory, ["--simulate", "pbx", "7000"], profile, OBSERVABILITY_RUNTIME)
+                self.assertEqual(simulated.returncode, 0, simulated.stderr)
+                self.assertEqual(json.loads(simulated.stdout)["artifact_sha256"],
+                                 sha256(artifact.encode("utf-8")).hexdigest())
+
+    def test_routing_admission_rejects_invalid_policies(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        for level, format, value in (("standard", "r2", None), ("standard", "r2", "true"),
+                                     ("standard", "r2", 1), ("standard", "r1", True),
+                                     ("essential", "r1", True)):
+            with self.subTest(level=level, format=format, value=value):
+                profile["observability"] = {"level": level, "routing_journal_format": format,
+                                            "routing_admission": value}
+                result, artifact = self.compile([], profile, OBSERVABILITY_RUNTIME)
+                self.assertEqual(result.returncode, 1)
+                self.assertIsNone(artifact)
+                self.assertIn("observability.routing_admission", result.stderr)
+
     def test_observability_rejects_invalid_policies_without_an_artifact(self):
         profile = json.loads(PROFILE.read_text(encoding="utf-8"))
         for policy in (None, [], {}, {"level": "diagnostic"}, {"level": []},

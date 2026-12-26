@@ -3213,9 +3213,9 @@ class ObservabilityRuntimeUnavailable(RuntimeError):
 
 
 def read_observability(policy):
-    allowed = {"level", "sip_ladder_trunks", "cdr_journal_format", "routing_journal_format"}
+    allowed = {"level", "sip_ladder_trunks", "cdr_journal_format", "routing_journal_format", "routing_admission"}
     if not isinstance(policy, dict) or not {"level"} <= policy.keys() <= allowed:
-        raise ObservabilityPolicyError("observability", "expected level and optional sip_ladder_trunks, cdr_journal_format and routing_journal_format")
+        raise ObservabilityPolicyError("observability", "expected level and optional SIP Ladder, journal formats and routing_admission")
     level = policy["level"]
     if level not in ("essential", "standard"):
         raise ObservabilityPolicyError("observability.level", "expected essential or standard")
@@ -3233,7 +3233,12 @@ def read_observability(policy):
         raise ObservabilityPolicyError("observability.routing_journal_format", "expected r1 or r2")
     if routing_format == "r2" and level != "standard":
         raise ObservabilityPolicyError("observability.routing_journal_format", "r2 requires standard")
-    return level, trunks, journal_format, routing_format
+    routing_admission = policy.get("routing_admission", False)
+    if not isinstance(routing_admission, bool):
+        raise ObservabilityPolicyError("observability.routing_admission", "expected a boolean")
+    if routing_admission and (level != "standard" or routing_format != "r2"):
+        raise ObservabilityPolicyError("observability.routing_admission", "requires standard observability and routing journal r2")
+    return level, trunks, journal_format, routing_format, routing_admission
 
 
 def validate_routing_journal(path, socket, cdr_journal):
@@ -3255,7 +3260,7 @@ def observability_journal_paths(path):
     return {path, path + ".pending", path + ".sealed"}
 
 
-def apply_observability(config, profile, level, ladder_trunks, journal_format, routing_format, *, profile_sha256=None,
+def apply_observability(config, profile, level, ladder_trunks, journal_format, routing_format, routing_admission, *, profile_sha256=None,
                         media_attempt_binding=False, media_observations=False):
     keys = ("CDR_SOCKET", "NODE", "GENERATION", "CDR_JOURNAL")
     if level == "standard":
@@ -3284,8 +3289,10 @@ def apply_observability(config, profile, level, ladder_trunks, journal_format, r
         if trace_journal is not None:
             if routing_format == "r2" and profile_sha256 is None:
                 raise ValueError("routing provenance requires a profile SHA-256")
-            config = enable_routing_attempts(config, node, journal, trace_journal,
+            config = enable_routing_attempts(config, node, journal, trace_journal, admission=routing_admission,
                                              profile_sha256=profile_sha256 if routing_format == "r2" else None)
+        if routing_admission:
+            config = "# luminor-requires: routing-admission-a1\n" + config
         if media_observations:
             relay = 'loadmodule "rtp_relay.so"\n'
             routing = f'    subscribe_event("E_LUMINOR_ROUTING_ATTEMPT", "flatstore:{trace_journal}");\n'
@@ -3414,7 +3421,7 @@ def main():
                                  ng_context_identity=args.ng_context_identity,
                                  engine_session_limits=engine_session_limits,
                                  routing_trace=args.routing_trace or (observability is not None and observability[0] == "standard"),
-                                 routing_admission=args.routing_trace_admission,
+                                 routing_admission=args.routing_trace_admission or (observability is not None and observability[4]),
                                  routing_unmatched=args.routing_trace_unmatched,
                                  routing_availability=args.routing_trace_availability,
                                  trace_provenance=args.routing_trace_provenance or (observability is not None and observability[3] == "r2"))

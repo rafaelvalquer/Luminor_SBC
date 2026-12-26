@@ -57,12 +57,19 @@ if grep -Fqx '# luminor-requires: cdr-journal-frame-v2' -- "$config"; then cdr_f
 if ! routing_r2_path=$(LC_ALL=C awk '
     BEGIN {
         marker = "# luminor-requires: routing-provenance-v2"
+        admission_marker = "# luminor-requires: routing-admission-a1"
+        admission_subscription = "    subscribe_event(\042E_LUMINOR_ROUTING_ADMISSION\042, \042flatstore:"
         row_prefix = "    pv_printf($avp(trace_attempt_row), \"r2|"
         row_body = "|$shv(cdr_generation)|$var(cdr_call)|$var(cdr_attempt)|$var(cdr_sec)|$var(cdr_usec)|$b2b_logic.ctx(trace_ingress)|$b2b_logic.ctx(trace_route)|$b2b_logic.ctx(trace_group)|$b2b_logic.ctx(trace_strategy)|$var(trace_host)|$var(trace_port)|$var(trace_profile)|$var(trace_engine)|$var(trace_retry_code)|$var(trace_egress)|"
         subscription = "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:"
         raise = "    raise_event(\"E_LUMINOR_ROUTING_ATTEMPT\", , $avp(trace_attempt_row));"
     }
     $0 == marker { markers++ }
+    $0 == admission_marker { admission_markers++ }
+    /^[[:space:]]*subscribe_event[[:space:]]*\([[:space:]]*"E_LUMINOR_ROUTING_ADMISSION"[[:space:]]*,/ {
+        admission_subscriptions++
+        admission_line = $0
+    }
     index($0, "r2|") && (index($0, "trace_attempt_row") || index($0, "E_LUMINOR_ROUTING_ATTEMPT")) {
         emitters++
         split($0, fields, "|")
@@ -90,13 +97,16 @@ if ! routing_r2_path=$(LC_ALL=C awk '
     /^[[:space:]]*#/ { next }
     /(^|[^[:alnum:]_])(include_file|import_file)([^[:alnum:]_]|$)/ { imports=1 }
     END {
+        if (admission_markers && (admission_markers != 1 || markers != 1 || admission_subscriptions != 1 ||
+            admission_line != admission_subscription path "\042);"))
+            exit 69
         if (markers == 0 && emitters == 0) exit 0
         if (markers != 1 || emitters != 1 || canonical_emitters != 1 || raises != 1 || subscriptions != 1 || conflict || imports)
             exit 69
         print path
     }
 ' "$config"); then
-    echo 'Routing provenance r2 requires one canonical marked emitter and subscription' >&2
+    echo 'Routing provenance r2 or admission requires canonical marked journal subscriptions' >&2
     exit 69
 fi
 if [[ $routing_r2_path && $mode != --check && $mode != --check-w2-artifact && $mode != --activate ]]; then
@@ -374,13 +384,14 @@ write_artifact() {
             routing = "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:" storage "/routing/events.log\");"
             routing_r2 = "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:" routing_r2_path "\");"
             admission = "    subscribe_event(\"E_LUMINOR_ROUTING_ADMISSION\", \"flatstore:" storage "/routing/events.log\");"
+            admission_r2 = "    subscribe_event(\"E_LUMINOR_ROUTING_ADMISSION\", \"flatstore:" routing_r2_path "\");"
             media = "    subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\", \"flatstore:" storage "/routing/events.log\");"
         }
         (drop_cdr && ($0 == cdr || (cdr_format == "v2" &&
             $0 ~ /^[[:space:]]*subscribe_event\("E_LUMINOR_CDR_JOURNAL",/))) ||
             (drop_routing && $0 == routing) ||
             (drop_routing && routing_r2_path != "" && $0 == admission) ||
-            (drop_routing_r2 && $0 == routing_r2) ||
+            (drop_routing_r2 && ($0 == routing_r2 || $0 == admission_r2)) ||
             ($0 ~ /^[[:space:]]*subscribe_event[[:space:]]*\([[:space:]]*"E_LUMINOR_MEDIA_OBSERVATION"[[:space:]]*,/ &&
                 (drop_routing || $0 != media)) { suppressed=1; next }
         { print }
@@ -483,6 +494,9 @@ while IFS= read -r requirement; do
                 echo 'Unsupported routing provenance r2 artifact' >&2
                 exit 69
             fi
+            ;;
+        '# luminor-requires: routing-admission-a1')
+            [[ $routing_r2_path ]] || exit 69
             ;;
         '# luminor-requires: b2b-ng-context-identity-v1')
             [[ $ng_identity == 1 ]] || exit 69

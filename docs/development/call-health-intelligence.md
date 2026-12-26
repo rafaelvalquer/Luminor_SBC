@@ -605,6 +605,18 @@ O lote `~/luminor-lab/packages/p7-routing-admission-4f41bda/admission-matrix-v1`
 
 Passaram `go vet ./...`, `go test -race ./...`, 15 testes dos compiladores e a inclusão do template no pacote Debian. A revisão independente confirmou a saída idêntica no perfil de referência com a opção desligada. QG1, QG2, QG3, QG5, QG6, QG8, QG9 e QG10 têm evidência para os cenários de admissão exercitados. QG4 fica fora da alteração, que reutiliza os módulos sem patch C novo. QG7 continua pendente.
 
+##### Opt-in de recusas no perfil Standard com Routing Trace r2
+
+O campo JSON `observability.routing_admission` aceita um booleano. O valor `true` exige nível `standard` e `routing_journal_format: "r2"`. Ausência ou `false` conserva a emissão anterior. Em r2, editar o JSON do perfil altera seu SHA de procedência, mesmo quando a emissão é igual.
+
+O compilador reutiliza o evento a1 para negativas de taxa e reserva antes do B2BUA e vincula a subscrição ao mesmo journal das tentativas r2. O instalador e a publicação exigem o pacote de configuração com `X-Luminor-Routing-Admission: a1`. O launcher exige uma subscrição de admissão no caminho r2 canônico. Sem confirmação do leitor r2, a ativação mantém a telefonia e suprime as duas subscrições de Routing Trace. A decisão a1 continua acessível na consulta de recusas por período, identificada pelo digest da transação TM. A avaliação de quotas e o descarte de candidatos dentro de uma chamada admitida ainda exigem evidência por `logical_call`.
+
+Antes de reinstalar um leitor sem a1 ou r2, drene com o leitor atual e preserve juntos o journal misto, a fila e o cursor. Use um journal r1 e seu cursor compatível no retorno. O dump PostgreSQL inclui `routing_admission`. A conferência explícita dessas linhas no backup e no replay da candidata continua pendente.
+
+Passaram 25 testes de `test_cdr_event_compiler.py`, as suítes Go focadas de `config-deploy`, `cdrspool` e `routingtrace`, `go vet ./...`, a sintaxe Bash e os cinco controles do guardião AWK com artefatos compilados. Os controles verificaram subscrição válida, ausente, duplicada, divergente e sem guarda r2. A revisão independente passou no contrato e no diff. A prova no pacote instalado foi interrompida por `SIGBUS` no QEMU e erros de E/S no WSL. O detector de corrida em `cdrspool` também perdeu acesso a `/tmp`. A suíte Python ampla exige ambiente POSIX e a tentativa nesse Debian parou com o mesmo erro de E/S.
+
+A evidência local está em `.worktrees/p7-defer7-offline-recovery/release-capture-gap-5bd5a8c5/routing-admission`. `awk-guard.log` tem SHA-256 `ac8296dfead471b1c09cd52673049fd158bda4b482008357d3b34033aef8845e` e `go-regressions.log` tem `203c1e580815ff9c0cd8bd5c44800f64b12e15d399212f603a0dd6426ff56fc3`. Após restaurar o laboratório, executar `unshare --mount --propagation private bash routing-admission-v2/run.sh` para confirmar quota ocupada, retransmissão, ausência de tentativa na recusa, readmissão e a consulta da API. Reempacotar e repetir a prova com o pacote final antes da homologação.
+
 #### Rollback coordenado do Routing Trace
 
 O lote `~/luminor-lab/packages/p7-routing-admission-4f41bda/rollback-v2` alternou o coletor atualizado, o coletor da prova anterior à admissão e o atualizado de novo. Os módulos OpenSIPS e o banco permaneceram os mesmos. Cada troca ocorreu com o gravador encerrado e o spool drenado. O procedimento preservou o journal misto e seu cursor, entregou ao coletor anterior um arquivo separado com registros `r1` e restaurou o par de journal e cursor original na retomada. O ensaio verificou o digest esperado do coletor anterior, o executável em execução e os cursores de ambos os fluxos no EOF com filas vazias.

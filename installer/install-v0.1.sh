@@ -337,6 +337,10 @@ elif grep -Eq '^# luminor-requires: b2b-ng-context-identity|^[[:space:]]*modpara
     die 'legacy packages cannot activate a B2B NG identity artifact'
 fi
 routing_r2=0
+if grep -Fqx '# luminor-requires: routing-admission-a1' -- "$work/config/opensips.cfg"; then
+    [[ $(dpkg-deb -f "${packages[luminor-sbc-config]}" X-Luminor-Routing-Admission) == a1 ]] ||
+        die 'routing admission requires a compatible configuration package'
+fi
 if grep -Fqx '# luminor-requires: routing-provenance-v2' -- "$work/config/opensips.cfg"; then
     routing_r2=1
     [[ $observability_storage &&

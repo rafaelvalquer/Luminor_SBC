@@ -315,6 +315,52 @@ func TestDeclaredCDRFrameRequiresMatchingArtifact(t *testing.T) {
 	}
 }
 
+func TestDeclaredRoutingAdmissionRequiresSameJournalInArtifactAndRuntime(t *testing.T) {
+	const profile = `{"observability":{"level":"standard","routing_journal_format":"r2","routing_admission":true}}`
+	const disabled = `{"observability":{"level":"standard","routing_journal_format":"r2","routing_admission":false}}`
+	base := routingR2Requirement + "\n" + testCdrSubscription + "\n" + testRoutingSubscription + "\n" +
+		routingR2Emitter + "fixture-node|\n"
+	admissionSubscription := strings.Replace(testRoutingSubscription, "E_LUMINOR_ROUTING_ATTEMPT", routingAdmissionEvent, 1)
+	admission := base + routingAdmissionRequirement + "\n" +
+		`pv_printf($avp(admission_trace_row), "a1|fixture-node|");` + "\n" +
+		`raise_event("E_LUMINOR_ROUTING_ADMISSION", , $avp(admission_trace_row));` + "\n" + admissionSubscription + "\n"
+	policy, err := observabilityRequirements([]byte(profile), admission)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := policy.runtimeReady([]byte(admission)); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{
+		base,
+		strings.ReplaceAll(admission, admissionSubscription, ""),
+		strings.ReplaceAll(admission, admissionSubscription, strings.ReplaceAll(admissionSubscription, "flatstore:/", "flatstore:/other/")),
+		admission + admissionSubscription + "\n",
+		strings.ReplaceAll(admission, "a1|", "a2|"),
+	} {
+		if _, err := observabilityRequirements([]byte(profile), invalid); err == nil {
+			t.Fatal("invalid admission artifact accepted")
+		}
+		if err := policy.runtimeReady([]byte(invalid)); err == nil {
+			t.Fatal("invalid admission runtime accepted")
+		}
+	}
+	for _, invalid := range []string{
+		disabled,
+		strings.ReplaceAll(profile, ":true", ":null"),
+		strings.ReplaceAll(profile, ":true", `:"true"`),
+		strings.ReplaceAll(profile, `"r2"`, `"r1"`),
+		strings.ReplaceAll(profile, `"standard"`, `"essential"`),
+	} {
+		if _, err := observabilityRequirements([]byte(invalid), admission); err == nil {
+			t.Fatalf("admission artifact accepted for incompatible policy %s", invalid)
+		}
+	}
+	if _, err := observabilityRequirements([]byte(disabled), base); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDeclaredRoutingR2RequiresMatchingArtifact(t *testing.T) {
 	const r1 = `{"observability":{"level":"standard","routing_journal_format":"r1"}}`
 	const r2 = `{"observability":{"level":"standard","routing_journal_format":"r2"}}`
