@@ -1679,6 +1679,12 @@ Em 26/12/2026 às 19:15:58 UTC, o alias `luminor-sbc-lab` respondeu em modo batc
 
 A saída está em `qualification-audit-20261226T191558Z/external-preflight.log` na raiz de evidências de `213a9e3e`. [Localização e hash do índice](../installation/v0.1.0-qualification-report.md#candidata-e-ambiente).
 
+##### Validação do ponto de montagem externo
+
+Sob a fila exclusiva da Lightsail, registre `lsblk` para identificar o volume provisionado e execute `bash lab/check-p7-external-storage.sh /var/lib/luminor-observability` no host que receberá a candidata. O preflight consulta o ponto de montagem exato. Exige a raiz de um ext4 em leitura e escrita e compara o identificador MAJ:MIN com `/` e `/var/lib`. Saída 1 e `P7_EXTERNAL_STORAGE=BLOCKED` interrompem o procedimento antes da instalação. Saída 0 registra os dispositivos e `P7_EXTERNAL_STORAGE=PASS`. A aceitação confirma a montagem naquele instante. Confirme a origem do volume no inventário do host, repita o preflight após o reboot e complete os testes de persistência com o manifesto `213a9e3e`. [Prova local da candidata](../installation/unified-debian13.md#persistência-p7-na-candidata-213a9e3e).
+
+A alteração de classe A partiu de `e0931b4f`. Passaram a revisão independente do QG10, `bash -n` e seis testes do comando, incluídos na suíte `python3 -B -m unittest discover -s lab -p test_*.py`. O controle de kernel com `unshare --mount --propagation private` e util-linux 2.41.5 aceitou um ext4 efêmero em loop e recusou diretório sem montagem própria, bind de subdiretório, ext4 somente leitura e o dispositivo raiz. Os logs ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4/external-storage-preflight`. O índice `final-evidence.sha256` tem SHA-256 `c26a896c90bae068f2e317990cfcaeb63c92f2cbd00de0423ec4fbcbfbda435d`. Esse controle local comprova o preflight. A P7 externa continua bloqueada pelo volume dedicado.
+
 ### Oferta de 16 chamadas por segundo
 
 A série de 36 segundos por classe com SIPp 3.7.3 ofereceu 8 CPS de ponte e 8 CPS de transcoding. Cada bloco completou 576 chamadas SIP e reconciliou 2.880 marcos CDR e 576 tentativas no PostgreSQL, com pico observado de 58 sessões RTPengine e zero residuais. A1, B2 e A2 reprovaram. Os relatórios registraram respectivamente quatro, três e três processos SIPp com código 253. B1 passou. O código indica falha da verificação RTP do SIPp. Os logs sobre remoção de descritor do epoll também apareceram em B1, cuja saída foi zero. [Códigos de saída do SIPp](https://manpages.debian.org/trixie/sip-tester/sipp.1.en.html)

@@ -2,6 +2,10 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Preflight do armazenamento externo da P7
+
+A checagem em leitura agora exige o ponto de montagem ext4 gravável e compara os dispositivos com `/` e `/var/lib`. A aceitação do ext4 efêmero e as recusas passaram com montagens reais em namespace isolado. A prova externa ainda exige um volume provisionado na Lightsail e a validação após reboot. [Comando e evidências](docs/development/call-health-intelligence.md#validação-do-ponto-de-montagem-externo).
+
 ## Encerramento coordenado do soak
 
 A falha simulada do OpenSIPS encerrou os quatro processos de carga e o gerador registrou saída 75. Os 12 testes do soak e as 127 regressões de laboratório passaram. O inventário Lightsail de 26/12 às 21:02 UTC confirmou que o ext4 dedicado ainda falta para a P7 externa. [Reprodução, inventário e hashes](docs/development/soak-ng-recovery.md#encerramento-coordenado-do-gerador).

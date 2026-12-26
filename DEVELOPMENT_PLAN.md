@@ -39,6 +39,8 @@ O manifesto `ec6c1daa` repetiu a persistência P7, o replay e o restore P8 de a1
 
 O launcher do gerador passou a seguir o marcador de falha do SBC quando recebe o volume de evidências em leitura. Validar o encerramento coordenado em um piloto com os dois launchers antes do soak integral. Em paralelo, disponibilizar o ext4 dedicado e repetir o preflight da P7 externa sob a fila Lightsail. [Reprodução e verificação do armazenamento](docs/development/soak-ng-recovery.md#encerramento-coordenado-do-gerador).
 
+Após provisionar o ext4 da P7 externa, executar o preflight do ponto de montagem sob a fila da Lightsail, conferir a origem com lsblk e repetir a checagem após reboot no ensaio do mesmo manifesto. [Comando e controles](docs/development/call-health-intelligence.md#validação-do-ponto-de-montagem-externo).
+
 ## Retomada de homologação persistente P7
 
 O bundle defer7 e a raiz Debian foram recuperados do VHDX em modo somente leitura. A prova local passou os dois boots no QEMU 10.0.13, incluindo verificação da fila offline, replay, Ladder pós-reboot e downgrade. A próxima prova P7 exige laboratório externo autorizado, montagem ext4 dedicada e fila exclusiva no caso da Lightsail. Preservar o mesmo manifesto e as capturas HEP e SQL para investigar a falha anterior em caso de recorrência. [Prova local](docs/architecture/rtp-ng-context-identity.md#recuperação-do-bundle-e-retomada-da-vm-em-wsl-separado).
