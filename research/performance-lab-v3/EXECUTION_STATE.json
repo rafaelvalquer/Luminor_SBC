@@ -3,10 +3,10 @@
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",
   "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-dev",
-  "phase": "P1 diagnóstico e controle, P2 mitigação inconclusiva, P3.2 reancoragem, P4 Bridge c128 exploratório, P5 Bridge c10 e c128 em veth, P8 e P10 preparação",
+  "phase": "P1 diagnóstico e controle, P2 mitigação inconclusiva, P3.2 reancoragem, P4 Bridge c128 exploratório, P5 Bridge c10/c128 em veth e pré-flight VirtIO, P8 e P10 preparação",
   "experiment": "P1.2 poller-size c1000",
   "hypothesis": "Em c1000 32/1, reduzir de 128 para 16 eventos por espera pode alterar CPU e cauda de encaminhamento. O ABBA mede o efeito sem o observador.",
-  "last_completed": "P5 Bridge c128 em veth passou em duas rodadas com 960 chamadas e 767.100 pares PCMA. Último arquivo em .work/wsl-p5-veth-bridge-c128-repeat-20261226/trial.tar.gz. P4 c128 passou em quatro braços de oito vCPUs, com 1.920 chamadas, 5.760 operações NG e 225.805 pares PCMA. CANCEL e re-INVITE passaram em 2×2 e 4×1 no Debian. O firewall RC.2 descartou o peer recusado e a sonda atestou quatro processos reais em userspace.",
+  "last_completed": "P5 pré-flight VirtIO confirmou 100 ecos e 200 datagramas por captura em .work/wsl-p5-virtio-probe-serial-20261226. Bridge c128 em veth passou em duas rodadas com 960 chamadas e 767.100 pares PCMA. Último arquivo em .work/wsl-p5-veth-bridge-c128-repeat-20261226/trial.tar.gz. P4 c128 passou em quatro braços de oito vCPUs, com 1.920 chamadas, 5.760 operações NG e 225.805 pares PCMA. CANCEL e re-INVITE passaram em 2×2 e 4×1 no Debian. O firewall RC.2 descartou o peer recusado e a sonda atestou quatro processos reais em userspace.",
   "processes": [
     {
       "exec_session": 86928,
@@ -192,7 +192,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Qualificar um enlace virtio-net privado na VM local antes de aplicar o controle Bridge P5 já validado em veth. A matriz 1×8/2×4/4×2/8×1 e o ciclo SIP 2×2/4×1 passaram. RC.2 confirmou firewall com UDP real e argv das faixas históricas em userspace. Falta atestar pool legado, revisão, invocação e namespace no systemd. O ABBA de tamanho de lote fechou um bloco elegível; faltam dois blocos e espaço de captura para confirmar ganho.",
+  "next_action": "Aplicar Bridge PCMA c10 nas pontas do TAP privado já qualificado em QEMU, com NG em loopback e capturas nas duas pontas. A matriz 1×8/2×4/4×2/8×1 e o ciclo SIP 2×2/4×1 passaram. RC.2 confirmou firewall com UDP real e argv das faixas históricas em userspace. Falta atestar pool legado, revisão, invocação e namespace no systemd. O ABBA de tamanho de lote fechou um bloco elegível; faltam dois blocos e espaço de captura para confirmar ganho.",
   "results": [
     "results/P4-BRIDGE-NATIVE-AND-EIGHT.md",
     "results/RC2-MEDIA-LAYOUT.md",

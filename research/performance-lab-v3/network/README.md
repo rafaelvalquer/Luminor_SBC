@@ -191,6 +191,52 @@ O arquivo da primeira rodada ocupou 52.339.373 bytes e o da repetição
 A variação de CPU entre rodadas mede repetibilidade nesta bancada. A primeira medição de virtio-net e a comparação com
 interface física exigem controles próprios.
 
+## Pré-flight VirtIO no QEMU
+
+A VM Debian 13 usa kernel `6.12.122+deb13-amd64`, QEMU 10.0.13
+com TCG e uma interface `virtio-net-pci` ligada ao TAP `p5tap`.
+O executor roda em namespace de rede e PID descartável, sem NAT
+ou bridge e sem rota padrão IPv4 ou IPv6. O host mantém suas
+interfaces, endereços e rotas. O guest atesta `virtio_net` pelo
+sysfs e o barramento `virtio` pelo inventário da interface.
+
+~~~bash
+sudo bash research/performance-lab-v3/network/run_virtio_probe.sh "$EVIDENCE"
+(cd "$EVIDENCE" && sha256sum -c --quiet manifest.sha256)
+python3 -B research/performance-lab-v3/network/audit_virtio_probe.py "$EVIDENCE"
+~~~
+
+O executor usa a imagem de kernel e o initramfs Debian em `/boot`,
+com `ip`, `tcpdump`, Go e QEMU do ambiente local. Uma extensão
+descartável do initramfs inicia a sonda e encerra a VM após a captura.
+Um nonce de 128 bits identifica o ensaio. A auditoria exige a mesma
+porta cliente nas pontas, 100 requisições e respostas alternadas em
+ordem, payload idêntico em ambas as capturas e zero descartes. O RTT
+usa o relógio monotônico do cliente no host e inclui o eco dentro do
+guest. Os PCAPs são comparados por fluxo e conteúdo. Os relógios do
+host e do guest têm origens próprias.
+
+A primeira execução funcional e a execução final confirmaram 100 ecos
+e 200 datagramas em cada PCAP. Uma rodada intermediária completou o
+eco, mas o console compartilhado intercalou mensagens do kernel nos
+bytes da captura serial. A auditoria rejeitou esse artefato. O executor
+final reserva `ttyS0` ao kernel e `ttyS1` à prova. A repetição confirmou
+a exportação mesmo com mensagens de relógio no console do kernel.
+
+A rodada final registrou zero descartes em ambas as capturas e zero
+erros ou descartes nos contadores do TAP e da interface VirtIO. O RTT
+de eco teve p99 de 1,533 ms e máximo de 9,267 ms. O QEMU desligou
+normalmente, o inventário do host conferiu e os dois arquivos de
+status retornaram zero. Os 22 arquivos passaram no manifesto, o
+replay reproduziu o JSON byte a byte e as 151 regressões passaram.
+
+Artefatos em `.work/wsl-p5-virtio-probe-serial-20261226`. O SHA-256 de
+`audit.json` é `9b8ae63096407f279bfa8473b3ce427c69c83d7b41bd6a5fcb7789702a5bd24a`.
+O SHA-256 de `manifest.sha256` é
+`e549613c784b37b7aaafea5fd354b5613677e364f2fd1df294ede45490493f43`.
+A prova qualifica o enlace e a coleta de PCAP da VM. O próximo ensaio
+é Bridge PCMA c10 usando o mesmo TAP com captura nas duas pontas.
+
 ## Sequência P5
 
 1. Reaproveite a matriz local com --network none e endereços no loopback como
