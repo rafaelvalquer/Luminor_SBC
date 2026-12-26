@@ -937,6 +937,67 @@ O SHA-256 de `01/trial.tar.gz` é
 O resultado veth novo e o histórico foram reproduzidos
 byte a byte. As 188 regressões passaram.
 
+#### Comparação pareada veth e VirtIO
+
+O bloco executa veth → VirtIO → VirtIO → veth e compara
+os pares 1/2 e 4/3. Cada braço usa quatro shards, 480
+chamadas e a janela de 30 s ancorada no primeiro INVITE
+do shard 0. A coleta registra os hashes dos insumos e
+amostra processos QEMU e transações apt/dpkg durante os
+ciclos NG. A janela de cada braço VirtIO exige um único PID
+QEMU estável no worktree. A janela veth exige ausência de
+QEMU. Outra atividade monitorada ou lacuna amostral superior
+a 2,5 s exclui o par da comparação.
+
+O par também exige os gates integrados aprovados, a mesma
+identidade de carga, 614.400 pares PCMA integrais por braço
+e diferença de até 1% no número de pares da janela
+sustentada. A análise compara p99 de SIP e RTP, jitter,
+consumo de RTPengine na escala de um núcleo, RSS e
+desvio de período do gerador. O contraste inclui a
+execução nativa em namespace e o guest QEMU TCG.
+
+Os quatro braços completaram 480 chamadas cada a 9,933 CAPS
+medidos. Cada captura de ponta teve 1.234.080 datagramas e
+cada braço validou 614.400 pares PCMA integrais, sem perdas
+durante a transição de DELETE. A simultaneidade média ficou
+entre 129,721 e 129,918 chamadas na janela sustentada.
+
+| Braço | SIP p99 (ms) | RTP p99 (ms) | Jitter máx. por fluxo (ms) | CPU RTPengine (% de uma CPU) | RSS SBC pico (MiB) | Pares PCMA na janela | Mínimo até DELETE (ms) | Erro máx. de período (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1-V · veth | 7,023 | 0,197 | 6,380 | 37,276 | 115,14 | 384.036 | 63,394 | 2,094 |
+| 2-Q · VirtIO | 11,686 | 0,060 | 15,702 | 27,414 | 119,64 | 383.986 | 67,121 | 10,461 |
+| 3-Q · VirtIO | 15,372 | 0,060 | 15,782 | 28,310 | 120,08 | 384.076 | 69,751 | 8,882 |
+| 4-V · veth | 6,598 | 0,111 | 4,994 | 36,138 | 120,39 | 384.027 | 69,137 | 1,007 |
+
+Os dois pares ficaram elegíveis. Os hashes de OpenSIPS, RTPengine,
+SIPp, módulo OpenSIPS `rtpengine.so` e fixtures coincidiram. A maior
+diferença de pares PCMA na janela foi 0,013%. As 251 amostras em
+torno dos 1.920 ciclos NG tiveram lacuna máxima de 1,016 s, sem
+concorrência monitorada. Cada braço VirtIO teve um único PID QEMU.
+As transações de pacotes observadas terminaram antes do primeiro braço.
+
+| VirtIO menos veth | SIP p99 (ms) | RTP p99 (ms) | Jitter máx. (ms) | CPU RTPengine (p.p. de uma CPU) | RSS SBC pico (MiB) | Erro máx. de período (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2-Q − 1-V | +4,663 | −0,137 | +9,322 | −9,862 | +4,50 | +8,367 |
+| 3-Q − 4-V | +8,774 | −0,051 | +10,788 | −7,828 | −0,31 | +7,875 |
+
+O p99 RTP mede o intervalo de encaminhamento observado na
+captura da interface do SBC. O consumo de CPU cobre o
+processo RTPengine no host. O RSS cobre o SBC. As medições
+descrevem as duas topologias locais com os geradores usados
+neste bloco. Atribuir custo à interface física exige medir
+o enlace e a CPU total em bancada nativa com gerador externo.
+
+Evidência em `E:/Luminor-SBC-evidence/P5-link-drain-ABBA.l2ZUvaGU`.
+Os manifestos internos e externos dos quatro braços conferiram,
+os replays reproduziram os resultados arquivados e 192 regressões passaram.
+O SHA-256 do manifesto geral é
+`5b856b729aced618b30813b3cbae92d4c801291c6d8a81790b8c6eedf931585b`.
+`summary.json` contém as métricas, as diferenças e os filtros de
+elegibilidade, com SHA-256
+`a697bc76a628110f77c8a0769cbf8b33d999415ff32b3232f896df041e4b040e`.
+
 ## Sequência P5
 
 1. Reaproveite a matriz local com --network none e endereços no loopback como
