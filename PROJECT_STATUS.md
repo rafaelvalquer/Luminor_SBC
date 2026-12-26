@@ -2,6 +2,14 @@
 
 O [relatório parcial da candidata ec6c1daa](docs/installation/v0.1.0-qualification-report.md) reúne a cobertura atual dos critérios do plano mestre, o pacote, os comandos e os gates pendentes.
 
+## Persistência local da P7 passou em 1b420a3f
+
+Os dois boots recuperaram os 11 arquivos verificados da fila offline. A chamada pós-reboot, o replay e r2 → r1 → r2 fecharam com seis sessões, 42 CDRs, 12 tentativas e fila vazia. A P7 externa mantém o requisito do volume ext4 separado. [Pacote e evidências](docs/installation/unified-debian13.md#persistência-p7-na-candidata-1b420a3f).
+
+## Compatibilidade do perfil G.729 com W2 diferido
+
+Em `1b420a3f`, a publicação via API e o áudio da chamada inicial passaram. O primeiro re-INVITE recebeu 503 antes de chegar ao tronco ou ao RTPengine. O launcher passou a recusar essa combinação antes de ativar o artefato. A próxima correção deve preservar o grafo negociado no caminho diferido e projetar o SDP misto nos codecs da perna. [Falha, controles e hashes](docs/development/media-p2.md#publicação-e-reoffer-no-modo-w2-diferido).
+
 ## Conversão G.711 e G.729 por perna passou em bancada
 
 O opt-in `transcode_to` usa PCMA ou PCMU na origem e G.729 no tronco. O B2BUA passou failover, renegociação nas duas pontas, quota, CANCEL e recusa de resposta incompatível com limpeza NG. Os tons passaram usando o core e o RTPengine de `ec6c1daa` com o módulo B2BUA recompilado. O próximo passo é montar um novo bundle e executar a publicação autenticada e o cenário instalado. [Evidências](docs/development/media-p2.md#evidência-do-b2bua-e-do-rtpengine).

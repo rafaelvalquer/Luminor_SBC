@@ -141,6 +141,11 @@ case "$w2_deferred" in
         ;;
     *) echo 'LUMINOR_RTCP_W2_DEFERRED must be 0 or 1' >&2; exit 69 ;;
 esac
+if [[ $w2_deferred == 1 ]] && LC_ALL=C grep -Eq \
+    '^# luminor-requires: fixed-transcode-policy-v1$|^[[:space:]]*b2b_reject_policy_answer\(\);[[:space:]]*$' -- "$config"; then
+    echo 'Fixed transcoding profiles require support in RTCP W2 deferred reoffers' >&2
+    exit 78
+fi
 if [[ $w2_journal ]]; then
     if [[ ! $w2_journal =~ ^(/[A-Za-z0-9_.-]+)+/rtcp-window/events\.log$ ||
           $w2_journal =~ /\.\.?/ || ( $mode != --check && $mode != --check-w2-artifact && $mode != --activate ) ]]; then

@@ -47,6 +47,7 @@ RETRY_CALLER_ID_REQUIREMENT = "# luminor-requires: retry-caller-id-v1"
 NG_CONTEXT_IDENTITY_REQUIREMENT = "# luminor-requires: b2b-ng-context-identity-v1"
 RC2_DRAFT_REQUIREMENT = "# luminor-requires: rc2-media-draft-v1"
 CDR_JOURNAL_V2_REQUIREMENT = "# luminor-requires: cdr-journal-frame-v2"
+FIXED_TRANSCODE_REQUIREMENT = "# luminor-requires: fixed-transcode-policy-v1"
 
 MAPPABLE_REASONS = {500: "Server Internal Error", 502: "Bad Gateway",
                     503: "Service Unavailable", 504: "Server Time-out"}
@@ -2995,6 +2996,8 @@ event_route[E_RTPENGINE_NOTIFICATION] {
         config = f"{NG_CONTEXT_IDENTITY_REQUIREMENT}\n{config}"
     if retry_caller_id:
         config = f"{RETRY_CALLER_ID_REQUIREMENT}\n{config}"
+    if any(profile.transcode_to for profile in profiles.values()):
+        config = f"{FIXED_TRANSCODE_REQUIREMENT}\n{config}"
     check_v2_artifact_size(profile, config)
     return config
 

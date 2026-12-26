@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -50,6 +51,47 @@ def legacy_secure_failover_profile():
 
 
 class RoutingCompilerTest(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "OpenSIPS launcher requires POSIX")
+    def test_w2_deferred_runtime_refuses_fixed_transcode_activation(self):
+        launcher = OPEN_SIPS.parents[1] / "installer/opensips-runtime.sh"
+        env = {
+            "PATH": os.environ["PATH"],
+            "LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL": "/var/lib/luminor/rtcp-window/events.log",
+            "LUMINOR_RTCP_W2_DEFERRED": "1",
+        }
+        baseline = (
+            'modparam("rtp_relay", "media_observations", 1)\n'
+            'startup_route {\n'
+            '    subscribe_event("E_LUMINOR_MEDIA_OBSERVATION", "flatstore:/var/lib/luminor/routing/events.log");\n'
+            '}\n'
+        )
+        with TemporaryDirectory() as folder:
+            work = Path(folder)
+            runtime = work / launcher.name
+            runtime.write_text(launcher.read_text(encoding="utf-8").replace(
+                "deferred_pair_release=0", "deferred_pair_release=1", 1,
+            ), encoding="utf-8")
+            artifact = work / "draft.cfg"
+            command = ["bash", str(runtime)]
+            preflight = ["--check-w2-artifact", str(artifact)]
+            artifact.write_text(baseline, encoding="utf-8")
+            subprocess.run([*command, *preflight], env=env, check=True)
+            for addition in (
+                "# luminor-requires: fixed-transcode-policy-v1\n",
+                "route {\n    b2b_reject_policy_answer();\n}\n",
+            ):
+                with self.subTest(addition=addition):
+                    artifact.write_text(addition + baseline, encoding="utf-8")
+                    active = work / "active.cfg"
+                    active.write_text(baseline, encoding="utf-8")
+                    for options in (preflight, ["--check", str(artifact)],
+                                    ["--activate", str(artifact), str(active)]):
+                        result = subprocess.run([*command, *options], env=env, capture_output=True)
+                        self.assertEqual(result.returncode, 78, result.stderr)
+                        self.assertIn(b"Fixed transcoding profiles require support", result.stderr)
+                        self.assertEqual(active.read_text(encoding="utf-8"), baseline)
+                    subprocess.run([*command, *preflight], env={**env, "LUMINOR_RTCP_W2_DEFERRED": "0"}, check=True)
+
     def test_transcode_policy_is_directional_and_fails_closed(self):
         profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         transcode = {"caller": "rtp", "callee": "rtp", "allowed_codecs": ["PCMU"],
@@ -63,6 +105,7 @@ class RoutingCompilerTest(unittest.TestCase):
             source.write_text(json.dumps(profile), encoding="utf-8")
             subprocess.run(command, check=True)
             generated = artifact.read_text(encoding="utf-8")
+            self.assertTrue(generated.startswith("# luminor-requires: fixed-transcode-policy-v1\n"))
             self.assertIn('codec-strip-full codec-except-PCMU codec-mask-PCMU codec-transcode-G729"', generated)
             self.assertIn('codec-strip-full codec-except-G729 codec-mask-G729 codec-transcode-PCMU"', generated)
             self.assertIn('$rtp_relay = $b2b_logic.ctx(transcode_callee_flags);', generated)

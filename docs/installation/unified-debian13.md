@@ -266,6 +266,26 @@ O build com mapa oculto reproduziu byte a byte os três arquivos web distribuíd
 
 O SBOM, as provas de extração e o controle negativo ficam em `E:/Luminor-SBC-console-3d69e0d9/qualification/sbom`. O inventário dpkg e a saída do APT ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-active-console-3d69e0d9-v2/sbom-debian-graph`.
 
+### Candidata 1b420a3f com perfil G.711 e G.729
+
+A montagem local parte de `ec6c1daa` e do código `c7f5f5212dfc81920b8f4436e50facc5c172a2b4`. Os pacotes de configuração, OpenSIPS e RTPengine usam a versão pareada `0.1.0~ngid8defer9+w2deferred1`. O módulo `b2b_logic.so` foi compilado e validado em bancada antes de entrar no pacote. Os cinco demais ELF do runtime OpenSIPS e todos os bytes do payload RTPengine foram conferidos contra a candidata anterior. No Alpha, apenas o compilador, o identificador da revisão e o manifesto interno mudaram. A montagem executou os scripts de configuração, distribuição e inventário do repositório.
+
+O módulo novo tem Build ID `3374bb3325c9d47453f7c8799ce1eabd734f03dd` e GCC Debian 14.2.0-19. O pacote inclui o patch e mantém o copyright da edição Debian do OpenSIPS. A fonte usada foi a tag 3.6.10 com SHA-256 `3c1efc45ba181eda6a4e65cb9fb74eb9d9b12872f29ef95ffa615b05dd83dbce`.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `luminor-sbc-v0.1.0-debian13-amd64-c7f5f521.tar.gz` | `84c7cc1ee4e8af5222ecddbeb2741980d7f1f8a91435a14f094837376072df96` |
+| `bundle/SHA256SUMS` | `1b420a3f1bcf5f942d546742634707db58124344542528f820e76594e0dcb241` |
+| `inventory/SHA256SUMS` | `0d36a735d3283ecffe37c769eb8a0b9314a2c6baecf7e530e7c0a24af1c37375` |
+
+A distribuição foi copiada e verificada em `E:/Luminor-SBC-transcode-c7f5f521`. A montagem e o inventário ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-transcode-c7f5f521-v1`. O roteiro `assemble-codec-v1.sh` fica em `E:/Luminor-SBC-console-3d69e0d9/qualification/codec-perfil-base`.
+
+#### Persistência P7 na candidata 1b420a3f
+
+`unshare --mount --propagation private bash qualification/codec-c7f5f521-vm/run-p7.sh` passou as fases `prepare` e `check` da fixture Debian 13. Os boots `bbde5150-726f-4456-835f-420f4e214ade` e `da2f2289-472d-450d-9f4f-cd2d426acfb8` usaram systemd nativo, NIC desabilitada e volumes ext4 separados. O host verificou 11 arquivos da fila offline. O segundo boot confirmou a persistência e reconciliou seis sessões, 42 CDRs e 12 tentativas depois de replay e r2 → r1 → r2. A fila ficou vazia.
+
+O manifesto de evidências `p7/SHA256SUMS` tem SHA-256 `8cf53971e52cd1ef5b8348b219360bc308bb2a84e25b98076a3477057179b1c5`. A prova usou o perfil de P7 sem a conversão fixa. A publicação desse perfil de conversão em ensaio separado revelou uma falha do re-INVITE W2 diferido. O laboratório externo, QG7 e o soak continuam pendentes. [Diagnóstico do perfil fixo](../development/media-p2.md#publicação-e-reoffer-no-modo-w2-diferido).
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.

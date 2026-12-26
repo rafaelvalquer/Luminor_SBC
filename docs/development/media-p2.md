@@ -430,7 +430,27 @@ Execução em namespace de rede local isolado, com `opensips -C` e `lab/check-tr
 | `b2b_logic.so` | `0135d0136151fc5366f3a7ce6a33160abfe6d17eb9faa44a0f902ab83af6d6a0` |
 | `results.json` com os controles | `45db20a13686454abbc28cadb02bcb3cf118469d001536b351b6e49e2d099b0c` |
 
-A revisão independente conferiu a orientação das pernas, o encerramento nativo e a contabilização de 488. A prova mantém pendentes os codecs com PT remapeado, o 183 incompatível com `100rel` e a corrida entre CANCEL e um 2xx tardio. A configuração e o módulo recompilado ainda precisam passar pela montagem de um novo bundle, publicação pela API no Debian instalado e cenário integral. A bancada não repetiu a carga e o soak.
+A revisão independente conferiu a orientação das pernas, o encerramento nativo e a contabilização de 488. Uma sonda posterior recebeu um 200 com G.729 em PT 96. O tronco recebeu 60 pacotes PT 96 a cada rodada. Na direção contrária, o originador recebeu 60 pacotes PCMA quando o tronco enviou PT 96 e zero quando ele enviou PT 18. A sonda verifica o RTP da chamada inicial, com lista NG vazia após BYE. O resultado fica em `codec-profile-dynamic-payload/results.json`, com SHA-256 `c1d5df6c2b7ccec98bd2663278ea24b0f8ceec3820cb218af09ad5c34014b7cf`.
+
+Permanecem pendentes o 183 incompatível com `100rel`, a corrida entre CANCEL e um 2xx tardio e o cenário integral. [Montagem do bundle](../installation/unified-debian13.md#candidata-1b420a3f-com-perfil-g711-e-g729).
+
+### Publicação e reoffer no modo W2 diferido
+
+O instalador e o systemd subiram o manifesto `1b420a3f` em QEMU Debian 13 isolado. A revisão 1 Standard/r2 foi autenticada, validada e publicada pela API. Um draft com destino Opus recebeu HTTP 422. A primeira chamada PCMA/G.729 entregou 200 pacotes por ponta, com os dois tons em 20/20 janelas de quatro segundos. A recusa de uma segunda chamada com quota preenchida preservou a chamada inicial. Depois, o primeiro re-INVITE da chamada ativa recebeu SIP 503. A consulta aos logs confirmou que o relay bloqueou a requisição antes de gerar a oferta NG.
+
+O mesmo 503 ocorreu no laboratório com uma única chamada, sem concorrência por quota. O guard nativo do caminho diferido só aceita os tokens `replace-origin` e `replace-session-connection`. A política fixa da chamada usa `strict-payloads` e opções de codec por perna. No controle NG direto, uma ponte PCMA, o perfil histórico de conversão e a oferta inicial PCMA simples do perfil novo passaram PREPARE e COMMIT. Depois de uma oferta inicial mista, o PREPARE partindo da origem foi recusado com SDP simples ou misto. Partindo do tronco, o PREPARE passou e o COMMIT foi recusado. O RTPengine informou `Codec defer requires unchanged supported codecs and RTP endpoints`.
+
+O launcher recusa a configuração antes de ativá-la sob W2 diferido. O código 78 identifica incompatibilidade de configuração e é tratado como recusa de validação pelo Node Agent. O controle preservou o perfil anterior e conferiu os modos `--check`, `--check-w2-artifact` e `--activate` para artefatos com o marcador e para artefatos do compilador anterior com a chamada nativa. O perfil base em W2 e a variante fixa no preflight com defer desativado passaram. A integração da recusa por API com o pacote atualizado permanece pendente.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `codec-c7f5f521-vm/evidence/deployment.json` | `477c36951c7cc51f4f536789d42cb4a657509206ee981b819fe402ce449617a6` |
+| `codec-c7f5f521-vm/evidence/capture.log` | `a00482a27f7d36fbc8baf537dbe28b357f414b23dbde15968b7be482e05c29ec` |
+| `codec-c7f5f521-vm/evidence/systemd.log` | `fd4a21ce740c6b332a3b671ca5fad56fe098b64d23970771c2d68d5df819e996` |
+| `installed-first-call/tones.log` | `9d85663783413a9a35b54af15055adff80446f5470d2371e0488a7627608f7fe` |
+| `codec-fixed-deferred-ng-v2/cases.json` | `2916dd33b4c7aaed3037b7f902aea079fc931af7e39d8c6ec9d9a9ea0727e162` |
+
+Os roteiros `run.sh`, `run-profile-sip-deferred-v2.sh`, `ng-fixed-deferred-sdp-v2.sh` e `verify-deferred-publish-guard-v3.sh` ficam em `E:/Luminor-SBC-console-3d69e0d9/qualification/codec-c7f5f521-vm`. Execute os ensaios do RTPengine e do OpenSIPS em namespace de rede isolado. Execute a VM com `unshare --mount --propagation private`. O diagnóstico preserva a falha da candidata `1b420a3f`.
 
 ## Limites e contadores do relay
 
