@@ -175,3 +175,18 @@ O primeiro par, na ordem 128 → 16, concluiu 1.652 chamadas e DELETEs por braç
 O delta de CPU foi −3,63% no primeiro par. O auditor registrou `INCONCLUSIVE` com 1/2 pares elegíveis no bloco. O executor interrompeu a primeira tentativa de `size16-b` antes da carga, com 325.169.152 bytes livres no destino. O log está preservado em `attempt-size16-b-storage-20261226`, com SHA-256 `928ca13ddd6719d007d9bc41855cebac0bf83a49156045e4cb90f5a91f6a3d4b`.
 
 Durante a interrupção, a prova funcional Bridge 4×1 usou a mesma trava da bancada e encerrou antes da retomada. A compactação de 100 PCAPs e logs de campanhas encerradas recuperou 394.928.128 bytes sem alterar os hashes. O recibo fica em `closed-evidence-ntfs.json` na campanha. A retomada verifica os hashes do primeiro par, mantém sua evidência e executa apenas os braços 16 → 128.
+
+### Resultado do primeiro bloco sem observador
+
+O terceiro braço passou na retomada. A checagem de espaço interrompeu a primeira tentativa do último controle antes da carga, com 383.070.208 bytes livres. O log arquivado em `attempt-size128-b-storage-20261226` tem SHA-256 `80ca42aea853339c2d55c336209d4a6f7e75e3dc265e4df5da7e32d5a01eb1e5`. A prova P4 com quatro diálogos iguais encerrou durante esse intervalo. A compactação de 25 arquivos de profiling recuperou 97.062.912 bytes sem mudança de hash. A sessão final executou somente o último controle após conferir os hashes dos três braços anteriores.
+
+| Braço | CPU RTPengine (% de um núcleo) | p99 SIP (ms) | Maior p99 RTP interno (ms) | Maior p95 por SSRC (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 128 A | 231,323 | 2,433 | 0,780 | 0,587 |
+| 16 A | 222,932 | 3,315 | 0,692 | 0,715 |
+| 16 B | 193,441 | 4,191 | 1,772 | 2,362 |
+| 128 B | 218,525 | 2,020 | 0,270 | 0,393 |
+
+Os quatro braços passaram nos gates exploratórios com 6.608 chamadas e DELETEs confirmados por identidade, zero sessões residuais e 1.750.129 pares PCMA sem alteração de bytes ou lacuna interna nas amostras. O limite 16 mediu −3,63% de CPU no par A e −11,48% no B, média de −7,55%. Os controles variaram −5,53% entre si. Os deltas de p99 RTP foram −0,088 ms e +1,502 ms. As pausas para recuperar espaço e a execução funcional entre pares devem acompanhar a interpretação do bloco.
+
+O auditor emitiu `PASS_EXPLORATORIO` para o bloco elegível. A confirmação permanece pendente de dois blocos adicionais em uma reserva de bancada que comporte as capturas. O limite 128 permanece como referência. O laudo `abba-audit-final.json` tem SHA-256 `dd3b58581fd27d23449b27923da75f1970005ec71811050deb59aa207b177eb2`.
