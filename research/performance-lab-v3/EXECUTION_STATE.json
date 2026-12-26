@@ -6,7 +6,7 @@
   "phase": "P1 diagnóstico e controle, P2 mitigação inconclusiva, P3.2 reancoragem, P4 Bridge funcional, P8 e P10 preparação",
   "experiment": "EXP-EPOLL-001",
   "hypothesis": "Dois pollers reduzem a disputa de epoll no Bridge c1000 sob quatro CPUs, com qualidade preservada.",
-  "last_completed": "Replay c1250 correlacionou os 1902 diálogos, os BYEs nas duas pernas e os 674 IDs sem delete recebido na falha. Artefatos em .work/c1250-fail-sip-ng-teardown.json e .work/c1250-control-sip-ng-teardown.json.",
+  "last_completed": "Canário Bridge c16 WSL2 correlacionou 46 diálogos em capturas SIP/NG sem descartes. Artefatos em .work/wsl-bridge-diagnostic-20261226-020112. Rodada GENERATOR_LIMITED.",
   "processes": [
     {
       "container": "luminor-expoll-codex-matrix",
@@ -167,7 +167,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Reproduzir c1250 com captura NG e SIP simultâneas para localizar o primeiro timeout. Recuperar espaço no Windows e reservar o Ryzen antes de comparar sobrecarga e repetir P1.2 em diretório novo.",
+  "next_action": "Qualificar as afinidades UAC e UAS no caminho diagnóstico e reproduzir c1250 com captura NG e SIP simultâneas. Recuperar espaço no Windows e reservar o Ryzen antes de comparar sobrecarga e repetir P1.2 em diretório novo.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",

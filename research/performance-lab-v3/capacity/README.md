@@ -51,6 +51,20 @@ Na falha, 82 das 674 sessões tiveram o primeiro BYE durante a lacuna NG de 8,12
 
 Na falha, os quadros SIP 8597 e 8599 ligam um diálogo residual e os quadros 18233/18440 e 18276/18303 confirmam BYE/200 nas duas pernas. Os relatórios em `.work/c1250-fail-sip-ng-teardown.json` e `.work/c1250-control-sip-ng-teardown.json` têm SHA-256 `a8027f4a63b7bad9ce2d88fd967ae75b33f27f3049d599f3ef567dada4be140b` e `900d6da0eacf6166a4eed5373dfca78d55e634fa820ad3ffb8cda116254e421b`.
 
+### Janela de desativação e preparo da captura
+
+Na falha c1250, o OpenSIPS registrou timeout às 03:25:54 UTC e desativação às 03:25:58, com resolução de um segundo. O último BYE entrou às 03:26:57,250927, cerca de 58–59 s após a desativação. O arquivo efetivo de configuração define o socket NG e omite `rtpengine_disable_tout`. A cópia local do fonte 3.6.10 define 60 s. Esse valor é compatível com a ausência de DELETE até o fim da drenagem. O resultado histórico guardou o hash do executável OpenSIPS e deixou o módulo carregado sem identificação. As consultas de ping e inventário ao fim vieram de portas diferentes das que enviaram DELETEs durante a carga e não demonstram reativação pelo OpenSIPS.
+
+O executor agora registra o SHA-256 do `rtpengine.so` depois de conferir caminho, dispositivo e inode do mapeamento do processo. No canário WSL2 o módulo mapeado teve SHA-256 `bd7c0905ff968eda013a856676ab2d81fd2b45a914dd1f21bc758dd5e11fd116`. Identificar esse módulo no canário não retroage ao ensaio histórico.
+
+O canário Bridge c16 valida a captura simultânea com namespaces privados, saídas temporárias em RAM e cópia final para o volume de evidências. Na rodada inicial, 46/46 chamadas completaram as duas pernas e receberam 46 respostas de DELETE, sem sessões residuais. A classificação foi `GENERATOR_LIMITED` com SIPp compartilhando uma CPU lógica. As capturas SIP e NG reportaram zero descartes. O primeiro ensaio de preparação parou antes de gerar chamadas porque o tcpdump não conseguiu alterar o dono do PCAP no disco montado do Windows.
+
+Os dados estão em `.work/wsl-bridge-diagnostic-20261226-020112`. O replay correlacionou os 46 IDs às duas pernas SIP e a captura NG verificou 328 datagramas sem respostas órfãs. O próximo teste do gerador precisa separar CPUs lógicas por papel e comprovar margem antes de repetir c1250 nesse ambiente.
+
+```bash
+bash research/performance-lab-v3/capacity/run_local_bridge_diagnostic.sh /lab/runtime /lab/evidence/c16
+```
+
 ## Degrau intermediário c1125
 
 O controle c1125 concluiu 1.777/1.777, com 10 CAPS, média ativa de 1.124,777 e zero sessões residuais. O SIP p99 foi 415,429 ms, acima de 200 ms, com zero descartes do PCAP SIP. RTPengine em 205,661% de um núcleo e RSS SBC de 274,14 MiB. A primeira captura RTP não confirmou prontidão em três segundos e o executor registrou INVALID_MEASUREMENT. Entre as duas amostras conservadas, a segunda da janela teve p99 interno de 9,075 ms no pior sentido e a terceira de 4,907 ms. O degrau segue fora da faixa qualificada.

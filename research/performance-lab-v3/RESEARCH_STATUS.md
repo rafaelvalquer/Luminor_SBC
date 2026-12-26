@@ -62,4 +62,6 @@ A reconciliação P2 passou em duas rodadas no Debian WSL2, com 32 regressões m
 
 O replay c1250 passou com 28 regressões OpenSIPS no Debian e confirmou BYE/200 nas duas pernas dos 674 diálogos sem DELETE recebido. O timeout inicial segue em investigação e requer uma nova reprodução com captura simultânea SIP/NG. [Correlação por diálogo](capacity/README.md#correlação-dos-byes-com-ng-em-c1250)
 
+O canário Bridge c16 no WSL2 verificou capturas simultâneas SIP e NG, 46 diálogos, 46 deletes confirmados e zero sessões residuais. O executor identificou o módulo `rtpengine.so` mapeado no OpenSIPS. A rodada ficou em `GENERATOR_LIMITED` pela CPU compartilhada. [Canário](capacity/README.md#janela-de-desativação-e-preparo-da-captura)
+
 O observador P1.2 passou no Debian local já ativo no WSL2. O teste cobriu a falha de ciclo de vida identificada na revisão e rejeitou o rascunho. O canário RTP verificou 160 pacotes PCMA por braço. Um poller de mídia e o cpoller registraram prontidão no braço observado, com cinco TIDs verificados e zero omissões. A comparação de sobrecarga e a triagem com carga aguardam a reserva da bancada. [Prova PCMA](profiling/epoll-observer/README.md#canário-pcma-bidirecional)

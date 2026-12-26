@@ -4,14 +4,18 @@ set -Eeuo pipefail
 umask 077
 out=${1:?informe a saída da observação}
 shift
-[[ $# -gt 0 && $(ls /sys/class/net) == lo ]]
+[[ $# -gt 0 && $(ip -o link show | awk -F': ' '{print $2}') == lo ]]
 for family in -4 -6; do
     [[ -z $(ip "$family" route show table all default) ]]
 done
 mkdir -- "$out"
 ss -V > "$out/ss.version"
 readlink /proc/self/ns/net /proc/self/ns/pid > "$out/namespaces"
-tcpdump -i lo -n -s 0 -B 4096 -U -c 50000 -w "$out/ng.pcap" 'udp port 2223' \
+capture_user=()
+if [[ -n ${LUMINOR_NG_TCPDUMP_USER:-} ]]; then
+    capture_user=(-Z "$LUMINOR_NG_TCPDUMP_USER")
+fi
+tcpdump "${capture_user[@]}" -i lo -n -s 0 -B 4096 -U -c 50000 -w "$out/ng.pcap" 'udp port 2223' \
     > "$out/tcpdump.log" 2>&1 &
 capture=$!
 monitor=

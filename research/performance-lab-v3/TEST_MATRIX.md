@@ -19,4 +19,5 @@
 | P8 | ABI e accounting PASS, coortes históricas auditadas | 32 ensaios PCMA/PCMU por direção. Todos passaram a c10/c14 e excederam o gate SIP interno a c15/c25. Ryzen 3.0 passou 8/8 coortes c10, p99 SIP interno 1,446–1,941 ms. Hostinger 3.0 pendente. |
 | P9.1 | Chegadas medidas | 12 amostras íntegras analisadas. A comparação causal das fases da carga segue pendente. |
 | P10 | c1000 PASS exploratório, c1250 FAIL na drenagem | c1000 com 1.652/1.652 e 10 CAPS. Replay c1250 confirmou BYE/200 nas duas pernas dos 674 diálogos sem DELETE recebido na falha. A repetição instrumentada recebeu os 1.902 deletes. c1125 inválido para comparação. [Fronteira Bridge](capacity/README.md) |
+| P10 c16 WSL2 | Capturas SIP/NG válidas, GENERATOR_LIMITED | 46/46 chamadas completas, 46 deletes respondidos, zero resíduos e zero descartes de captura. SIPp saturou a CPU compartilhada. [Canário](capacity/README.md#janela-de-desativação-e-preparo-da-captura) |
 | RC.1 | Pendente | Ver os critérios em ../performance-lab-v2/COMPLETION_CRITERIA.md. |

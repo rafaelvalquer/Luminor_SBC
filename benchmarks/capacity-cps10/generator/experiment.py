@@ -505,6 +505,8 @@ def main() -> int:
                         help="distribui esta quantidade de amostras na janela estável")
     parser.add_argument("--tcpdump-cpu", type=int, default=None,
                         help="CPU dedicada para o tcpdump (evita contaminar SBC/gerador)")
+    parser.add_argument("--tcpdump-user", default=None,
+                        help="usuário mapeado da captura em namespace de usuário privado")
     parser.add_argument("--expect-poller-threads", type=int, default=None,
                         help="exige esta quantidade de threads poller do RTPengine")
     parser.add_argument("--expect-media-epolls", type=int, default=None,
@@ -720,6 +722,9 @@ def main() -> int:
     # para o diretório de bibliotecas do runtime.
     capture_env = env.copy()
     capture_env.pop("LD_LIBRARY_PATH", None)
+    capture_command = ["tcpdump"]
+    if args.tcpdump_user:
+        capture_command.extend(["-Z", args.tcpdump_user])
     sipp_env = {"LD_LIBRARY_PATH": env["LD_LIBRARY_PATH"]}
     if args.sipp_lib_dir:
         sipp_env["LD_LIBRARY_PATH"] += f":{args.sipp_lib_dir}"
@@ -842,6 +847,21 @@ def main() -> int:
         time.sleep(1.0)
         if sip.poll() is not None:
             raise RuntimeError("OpenSIPS encerrou após iniciar")
+        module = (modules_dir / "rtpengine.so").resolve()
+        try:
+            info = module.stat()
+            device = os.major(info.st_dev), os.minor(info.st_dev)
+            for line in Path(f"/proc/{sip.pid}/maps").read_text().splitlines():
+                fields = line.split(maxsplit=5)
+                if len(fields) != 6 or fields[5] != str(module):
+                    continue
+                mapped_device = tuple(int(part, 16) for part in fields[3].split(":"))
+                if mapped_device == device and int(fields[4]) == info.st_ino:
+                    result["opensips_rtpengine_module"] = {"sha256": digest(module),
+                                                          "mapped_path": str(module), "inode": info.st_ino}
+                    break
+        except (OSError, ValueError) as exc:
+            result["events"].append(f"falha ao coletar identidade de rtpengine.so: {exc}")
         if rtp.poll() is not None:
             raise RuntimeError("RTPengine encerrou após iniciar")
         # estabiliza health-check do relay
@@ -851,7 +871,8 @@ def main() -> int:
         pcap_path = out / "capture.pcap"
         if args.capture != "none":
             proto_filter = "udp" if args.capture == "all" else f"udp port {SIP_PORT}"
-            tcpdump_cmd = ["tcpdump", "-i", "lo", "-s", "0", "-B", "16384", "-U", "-w", str(pcap_path), proto_filter]
+            tcpdump_cmd = [*capture_command, "-i", "lo", "-s", "0", "-B", "16384", "-U",
+                           "-w", str(pcap_path), proto_filter]
             if args.tcpdump_cpu is not None:
                 tcpdump_cmd = ["taskset", "-c", str(args.tcpdump_cpu)] + tcpdump_cmd
             cap_start_epoch = time.time()
@@ -1005,7 +1026,7 @@ def main() -> int:
                 rtp_pcap = out / f"rtp_sample{suffix}.pcap"
                 rtp_filter = ("udp and not port 5060 and not port 15060 and not net 127.0.0.0/8")
                 buffer_kib = min(131072, max(16384, 128 * args.calls))
-                rtp_cmd = ["tcpdump", "-i", "lo", "-n", "-s", "256", "-B", str(buffer_kib), "-U",
+                rtp_cmd = [*capture_command, "-i", "lo", "-n", "-s", "256", "-B", str(buffer_kib), "-U",
                            "-c", str(args.rtp_sample_packets), "-w", str(rtp_pcap), rtp_filter]
                 if args.tcpdump_cpu is not None:
                     rtp_cmd = ["taskset", "-c", str(args.tcpdump_cpu)] + rtp_cmd
