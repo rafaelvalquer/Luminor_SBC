@@ -2,6 +2,10 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Diálogo único após recusa da primária
+
+A auditoria do manifesto `213a9e3e` correlacionou quatro PCAPs com o Routing Trace e o SQL. Cada chamada teve uma sessão comercial e um único diálogo de saída confirmado após o 503 da primária. Falta testar o 2xx tardio na candidata e repetir no cenário integral. [Quadros, comando e hashes](docs/installation/v0.1.0-debian13-validation.md#diálogo-único-no-failover-de-213a9e3e).
+
 ## Preflight do armazenamento externo da P7
 
 A checagem em leitura agora exige o ponto de montagem ext4 gravável e compara os dispositivos com `/` e `/var/lib`. A aceitação do ext4 efêmero e as recusas passaram com montagens reais em namespace isolado. A prova externa ainda exige um volume provisionado na Lightsail e a validação após reboot. [Comando e evidências](docs/development/call-health-intelligence.md#validação-do-ponto-de-montagem-externo).
