@@ -78,7 +78,16 @@ def reject(call, law, side, control):
     return {"law": law, "offerer": side, "control": control, "invite_status": 488, "sessions_remaining": 0}
 
 
-def probe(law, side, crossed, tones):
+def cancel_pending(origin, peer, cseq, branch, invite):
+    origin.send_request("CANCEL", cseq=cseq, branch=branch)
+    cancel = SIP["expect"](peer.sip, "CANCEL", cseq=invite.fields["cseq"].replace("INVITE", "CANCEL"),
+                           call_id=peer.call_id)
+    assert cancel.fields["via"] == invite.fields["via"]
+    peer.send_reply(cancel, "200 OK")
+    SIP["expect"](origin.sip, "SIP/2.0", cseq=f"{cseq} CANCEL", status=200, call_id=origin.call_id)
+
+
+def probe(law, side, crossed, tones, *, cancel_accepted=False):
     payloads = (law, 18)
     codecs = ("alaw" if law == 8 else "mulaw", "g729")
     audio = [(tones / f"input.{codec}").read_bytes() for codec in codecs]
@@ -98,7 +107,7 @@ def probe(law, side, crossed, tones):
             windows[label] = [row["packets"] for row in result]
 
         sample("before")
-        origin, peer, cseq, _, invite = begin(call, law, side)
+        origin, peer, cseq, branch, invite = begin(call, law, side)
         sample("pending")
         rseq = 1801 + side
         early = provisional(origin, peer, cseq, invite, payloads[1 - side], rseq)
@@ -109,6 +118,9 @@ def probe(law, side, crossed, tones):
         else:
             prack_reply(origin, peer, cseq, invite, early, rseq)
             sample("after-prack")
+            if cancel_accepted:
+                cancel_pending(origin, peer, cseq, branch, invite)
+                sample("cancel-pending")
             peer.send_reply(invite, "200 OK")
             final = SIP["expect"](origin.sip, "SIP/2.0", cseq=f"{cseq} INVITE",
                                    status=200, call_id=origin.call_id)
@@ -118,18 +130,28 @@ def probe(law, side, crossed, tones):
             SIP["expect"](peer.sip, "ACK", cseq=invite.fields["cseq"].replace("INVITE", "ACK"),
                           call_id=peer.call_id)
         sample("settled")
-        if crossed:
+        if crossed or cancel_accepted:
             call.finish()
         else:
             print(json.dumps(reject(call, law, side, "same-rseq-without-sdp")), flush=True)
-    return {"law": law, "offerer": side, "final_before_prack": crossed, "invite_status": 200,
-            "windows": windows, "rtcp_bidirectional": True, "sessions_remaining": 0}
+    result = {"law": law, "offerer": side, "final_before_prack": crossed, "invite_status": 200,
+              "windows": windows, "rtcp_bidirectional": True, "sessions_remaining": 0}
+    if cancel_accepted:
+        result["cancel_status"] = 200
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tones", type=Path)
+    parser.add_argument("--cancel-accepted", action="store_true",
+                        help="send CANCEL after PRACK and let the peer accept the INVITE")
     args = parser.parse_args()
+    if args.cancel_accepted:
+        for law in (8, 0):
+            for side in (0, 1):
+                print(json.dumps(probe(law, side, False, args.tones, cancel_accepted=True)), flush=True)
+        return
     for law in (8, 0):
         for side in (0, 1):
             for crossed in (False, True):

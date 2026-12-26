@@ -542,7 +542,7 @@ O B2BUA grava a prova após o envio do 183 com SDP ancorado e COMMIT confirmado.
 
 O roteiro `python3 -B lab/check-p2-fixed-reliable-final.py "$tone_input"` passou em namespace com `passthru_prack=1` e `codec_reliable_reoffers=1`. Oito chamadas PCMA/PCMU ↔ G.729 receberam o 200 sem SDP, nos dois sentidos e nas duas ordens entre o 200 e o PRACK. As 28 janelas passaram com 12 pacotes RTP por ponta e RTCP bilateral. Dez controles devolveram 488, incluindo a reutilização de RSeq em outro INVITE, ausência de provisória, porta alterada com COMMIT recusado e payload final inválido. Todas as chamadas terminaram sem sessões NG.
 
-Uma build de teste com atraso de 250 ms mediu quatro chegadas do 200 depois da emissão do 183 e antes da gravação da prova. Os quatro finais foram retidos e completaram após o PRACK. O modo diferido anterior também passou a regressão de áudio, failover, quota, CANCEL inicial e respostas incompatíveis. A aplicação de toda a pilha conferiu na fonte upstream fixada, e os cinco arquivos modificados coincidiram com os que foram compilados. A corrida entre CANCEL e 2xx no perfil fixo permanece pendente.
+Uma build de teste com atraso de 250 ms mediu quatro chegadas do 200 depois da emissão do 183 e antes da gravação da prova. Os quatro finais foram retidos e completaram após o PRACK. O modo diferido anterior também passou a regressão de áudio, failover, quota, CANCEL inicial e respostas incompatíveis. A aplicação de toda a pilha conferiu na fonte upstream fixada, e os cinco arquivos modificados coincidiram com os que foram compilados.
 
 As evidências ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-projection-e444050e-v3/bodyless-v1`.
 
@@ -552,6 +552,19 @@ As evidências ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-project
 | `net-suppressed-provisional/runtime.sha256` | `035ac045c4cc23ed4ddb920e6963bd601f33229daa3f818524459efb25a3f172` |
 | `pristine-apply.log` | `1e1f597c7c0b243ca343beae518ebb2624425a128411b633c4abb75bdb540304` |
 | `race/interleaving.json` | `f269c1782ff6765c99a3cf8948bc0b6478cc2503eb1648dc5bf44038c363d796` |
+
+### Prova W2 do final sem SDP em VM
+
+O manifesto de qualificação `1a89c0c4b8e59d037b90e6f2a6e980b9418448832b1cb2be648eaf17726b3b12` instalou o trio com os módulos corrigidos em Debian 13 QEMU sem NIC. O launcher de qualificação habilitou `passthru_prack` e `codec_reliable_reoffers` junto de W2 diferido. A API publicou o perfil fixo. Nas quatro combinações PCMA/PCMU e originador, o 200 final sem SDP chegou antes do PRACK. O verificador conciliou 16 registros W2 com SIP, NG e CDR, com 12 janelas RTP/RTCP e zero sessões residuais. A primeira execução instalou e publicou o perfil, mas o executor da captura encerrou antes da primeira chamada confiável por falha de importação do Python. A segunda execução corrigiu o caminho dos módulos e usou o mesmo manifesto.
+
+```bash
+python3 -B lab/check-w2-fixed-reliable-receipts.py "$evidence"
+python3 -B lab/check-p2-fixed-reliable-final.py "$tone_input" --cancel-accepted
+```
+
+O segundo comando passou em namespace nas duas leis e nos dois sentidos. Após PRACK, o CANCEL recebeu seu próprio 200, com branch e CSeq de egresso conferidos. O destino aceitou o INVITE com outro 200 sem SDP. As 20 janelas de RTP/RTCP passaram e o teardown deixou zero sessões NG. Esse recorte cobre o 2xx após um CANCEL já respondido.
+
+A VM fica em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-91d9d64f-qa-v1/vm-reliable-v2`. O resumo `versioned-receipts.json` tem SHA-256 `50a066984f392b11c2b9a60ba0f6162fa560194341c364aab6dc328cd561c61a`, e `w2-qualified.sha256` tem SHA-256 `96adb213d69d41062cfb348ea6a60df286fd803eea218e41ce9d89e40a1d0b0b`. O teste CANCEL fica em `bodyless-v1/net-cancel-versioned/results.json`, com SHA-256 `516eedf11ced862ad839eb421349869f0473fd24106a8d409690cc009c920315`. A seleção no launcher de distribuição precisa identificar a capacidade do par e preservar a compatibilidade dos pacotes anteriores.
 
 ## Limites e contadores do relay
 
