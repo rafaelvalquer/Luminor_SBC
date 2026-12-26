@@ -35,6 +35,8 @@ def inspect(directory, target, *, scenario="control", plan=PLAN):
     result, cpu, reasons = load_round(directory, scenario, {**plan, "calls": target, "finalist": True})
     if result is None:
         return {"target": target, "status": "UNAVAILABLE", "reasons": reasons}
+    if result.get("bridge_engine_sched_diagnostic") or result.get("rtpengine_p6_diagnostic"):
+        reasons.append("rodada com tracefs diagnóstico, inelegível para a fronteira de capacidade")
     caps = number(result.get("metrics_row", {}).get("caps_observed"))
     if caps is None or abs(caps - plan["caps"]) > 0.02 * plan["caps"]:
         reasons.append("CAPS observado fora de 2% do plano ou indisponível")

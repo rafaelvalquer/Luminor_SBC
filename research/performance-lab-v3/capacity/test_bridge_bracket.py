@@ -29,6 +29,14 @@ class BridgeBracketTest(unittest.TestCase):
                       "window": {"start_epoch": 0, "end_epoch": 60}}
             with patch("bridge_bracket.load_round", side_effect=lambda *args: (result, 100, [])):
                 self.assertEqual(inspect(root, 1000)["status"], "PASS_EXPLORATORIO")
+                for diagnostic in ("bridge_engine_sched_diagnostic", "rtpengine_p6_diagnostic"):
+                    result[diagnostic] = True
+                    rejected = inspect(root, 1000)
+                    self.assertEqual(rejected["status"], "REVISAR")
+                    self.assertEqual(rejected["reasons"], [
+                        "rodada com tracefs diagnóstico, inelegível para a fronteira de capacidade"
+                    ])
+                    del result[diagnostic]
                 result["rtp_samples"] = samples[1:]
                 missing = inspect(root, 1000)
                 self.assertEqual(missing["status"], "REVISAR")

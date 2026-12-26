@@ -184,6 +184,12 @@ O coletor registra a referência monotônica de lançamento, o alvo, a ativaçã
 
 O canário c16 iniciou 0,144 ms após o alvo de dois segundos, completou o recorte de três segundos e teve 5.009 eventos validados sem perda, para as duas engines. Os testes cobriram offset divergente e encerramento antecipado. As 211 regressões passaram. Evidência em `E:/Luminor-SBC-evidence/P10-Bridge-sched.3FcEDTvo`, SHA-256 de `verification.sha256` `c8e29100402042c4bc453a8a6ad3c9f525d973abe466e6f7ee92ac9544b00866`. O recorte aguarda a repetição em c1125 com bancada reservada.
 
+### Elegibilidade do controle
+
+O auditor da fronteira Bridge verifica os marcadores de tracefs das duas engines e de recepção em lote. O replay do c1000 sem observador manteve `PASS_EXPLORATORIO`. O c1125 instrumentado manteve o `PASS` funcional registrado pelo executor e recebeu `REVISAR` na fronteira de capacidade por causa do modo diagnóstico. Os dois artefatos de origem e o replay conferiram com seus manifestos. As 211 regressões passaram. Evidências em `E:/Luminor-SBC-evidence/P10-bracket-controls.YbvzDV6M`, SHA-256 de `manifest.sha256` `51c76ceed4be15686e24cbb1f0664d8d78264fa72f3c6f1d4a089edfe3a4fc4e`.
+
+A fila para o c1125 com recorte registrou o mesmo QEMU nas 37 verificações ao longo de 180,328 s e terminou com status de bancada ocupada. Nenhum braço foi iniciado. Log em `E:/Luminor-SBC-evidence/P10-slice-queue.giJuPFpL/queue.log`, SHA-256 `d3a595716f292a3a15612f98b9c7bab5bdb3cd47d3e43ae343a33128f2f7dd1c`.
+
 ## Auditoria PCMA dos trechos capturados
 
 O auditor verificou o SHA-256 de oito PCAPs e comparou os bytes dos pares por shard, direção, SSRC, sequência e timestamp RTP. A posição dos pacotes sem par foi calculada em cada lado, entre o primeiro e o último pacote pareado do mesmo SSRC.
