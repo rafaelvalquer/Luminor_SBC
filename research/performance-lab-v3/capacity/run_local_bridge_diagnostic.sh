@@ -222,9 +222,15 @@ run_id=wsl-bridge-diagnostic-$profile-$layout
 if [[ $profile == c1000 || $profile == c1125 || $profile == c128-epoll || $profile == c1000-epoll ]]; then
     run_id=$(basename -- "$out")
 fi
-if [[ ${LUMINOR_BRIDGE_PAIR_RESOURCES:-} == 1 ]]; then
-    [[ $layout == bridge-no-stdin && $profile =~ ^(c1000|c1125)$ && ${#observer_args[@]} == 0 ]]
-    resource_args=(--opensips-shm-mib 2048 --rtpengine-sizing-calls 1125)
+if [[ ${LUMINOR_BRIDGE_PAIR_RESOURCES:-} ]]; then
+    [[ $layout == bridge-no-stdin && ${#observer_args[@]} == 0 ]]
+    case $LUMINOR_BRIDGE_PAIR_RESOURCES/$profile in
+        1125/c1000|1125/c1125|1250/c1125|1250/c1250) ;;
+        *) exit 2 ;;
+    esac
+    run_id=$(basename -- "$out")
+    strict=(--strict-measurement --opensips-startup-timeout 45)
+    resource_args=(--opensips-shm-mib 2048 --rtpengine-sizing-calls "$LUMINOR_BRIDGE_PAIR_RESOURCES")
 fi
 taskset -c "$support_cpu" bash "$here/../network/observe_ng.sh" "$scratch/ng" \
     python3 -B "$repo/benchmarks/capacity-cps10/generator/experiment.py" \

@@ -286,6 +286,19 @@ O PCAP NG confirmou também 3.429 `OFFER` e 3.429 `ANSWER` respondidos, sem retr
 
 Os relatórios RTP/NG e as 217 regressões estão em `E:/Luminor-SBC-evidence/P10-pair-media.1WbrRjKb`, SHA-256 de `manifest.sha256` `d8a2dc2627ab9d027e8f634cd543a957bfd781054f4df50a5006a6d973454774`. O replay SIP está em `E:/Luminor-SBC-evidence/P10-SIP-setup.qJiwHnbq`, SHA-256 de `manifest.sha256` `62f581673873f8b38e0a592e59d0670d50590b996cd7b1b56112fa0720675b22`.
 
+#### Extensão até c1250
+
+`--frontier` seleciona c1125/c1250 e fixa nos dois braços o dimensionamento do relay para 1.250 chamadas, OpenSIPS com 2.048 MiB de memória compartilhada e timeout de partida de 45 s. `--reverse` troca a ordem de execução e o auditor continua identificando os resultados pelo patamar. O padrão continua c1000 seguido de c1125. O arquivo `plan.txt` registra os dois patamares e a ordem antes do pré-teste.
+
+```bash
+bash research/performance-lab-v3/capacity/run_local_bridge_pair.sh "$runtime" "$saida_nova" --frontier
+bash research/performance-lab-v3/capacity/run_local_bridge_pair.sh "$runtime" "$outra_saida" --frontier --reverse
+```
+
+O preflight retorna `VOLUME_SISTEMA_CHEIO` quando o sistema de arquivos de C: informa zero bytes disponíveis. A tentativa `--frontier --reverse --preflight-only` registrou esse estado sem criar diretórios de rodada, em `E:/Luminor-SBC-evidence/P10-frontier-preflight-88a959bd`. O ensaio histórico c1250 conserva seus resultados exploratórios individuais. A comparação de c1250 com c1125 sob recursos comuns aguarda a carga.
+
+As fixtures passaram nas duas ordens da extensão, no fluxo padrão e nos casos de interferência, recusa do auditor e volume cheio. As 217 regressões passaram. Evidência em `E:/Luminor-SBC-evidence/P10-local-pair-check.C5UwNeR6`, SHA-256 de `manifest.sha256` `5536c39db510ba8dec151f8c2aab7707f646d8d2bd4791a069d3f82ccd4e1411`.
+
 ## Auditoria PCMA dos trechos capturados
 
 O auditor verificou o SHA-256 de oito PCAPs e comparou os bytes dos pares por shard, direção, SSRC, sequência e timestamp RTP. A posição dos pacotes sem par foi calculada em cada lado, entre o primeiro e o último pacote pareado do mesmo SSRC.

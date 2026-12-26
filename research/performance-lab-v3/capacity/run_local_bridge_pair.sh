@@ -1,16 +1,32 @@
 #!/usr/bin/env bash
-# Executa c1000 e c1125 na mesma reserva do Ryzen, sem instrumentação das engines.
+# Executa dois patamares na mesma reserva do Ryzen, sem instrumentação das engines.
 set -euo pipefail
 umask 077
 
-if [[ $# -lt 2 || $# -gt 3 || ( $# == 3 && $3 != --preflight-only ) ]]; then
-    printf 'Uso: %s RUNTIME SAIDA_NOVA [--preflight-only]\n' "$0" >&2
+usage() {
+    printf 'Uso: %s RUNTIME SAIDA_NOVA [--frontier] [--reverse] [--preflight-only]\n' "$0" >&2
     exit 2
-fi
+}
+[[ $# -ge 2 ]] || usage
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 runtime=$(realpath -e -- "$1")
 out=$2
+shift 2
+lower=1000
+upper=1125
+reverse=0
+preflight_only=0
+for option; do
+    case $option in
+        --frontier) lower=1125; upper=1250 ;;
+        --reverse) reverse=1 ;;
+        --preflight-only) preflight_only=1 ;;
+        *) usage ;;
+    esac
+done
+profiles=("c$lower" "c$upper")
+if [[ $reverse == 1 ]]; then profiles=("c$upper" "c$lower"); fi
 mkdir -- "$out"
 out=$(realpath -e -- "$out")
 monitor=
@@ -33,6 +49,12 @@ scan() {
 }
 
 df -PB1 -- /mnt/c /dev/shm "$out" > "$out/space.txt"
+printf 'lower=%s\nupper=%s\nfirst=%s\nsecond=%s\n' \
+    "$lower" "$upper" "${profiles[@]}" > "$out/plan.txt"
+if [[ $(awk 'NR == 2 { print $4 }' "$out/space.txt") == 0 ]]; then
+    status VOLUME_SISTEMA_CHEIO
+    exit 3
+fi
 exec 9>>/dev/shm/luminor-epoll-abba.lock
 if ! flock -n 9; then
     status BANCADA_OCUPADA
@@ -47,9 +69,9 @@ fi
 runner=$here/run_local_bridge_diagnostic.sh
 auditor=$here/bridge_bracket.py
 (cd -- "$runtime" && sha256sum -c --strict --quiet SHA256SUMS)
-sha256sum -- "$runtime/SHA256SUMS" "$runner" "$auditor" "$here/../../../benchmarks/capacity-cps10/generator/experiment.py" \
+sha256sum -- "$runtime/SHA256SUMS" "$0" "$runner" "$auditor" "$here/../../../benchmarks/capacity-cps10/generator/experiment.py" \
     > "$out/inputs.sha256"
-if [[ ${3:-} == --preflight-only ]]; then
+if [[ $preflight_only == 1 ]]; then
     status PRE_TESTE_APROVADO
     exit 0
 fi
@@ -68,14 +90,14 @@ unset LUMINOR_BRIDGE_TRACEFS LUMINOR_BRIDGE_TID_HELPER LUMINOR_BRIDGE_TRACE_INST
 monitor=$!
 status EM_EXECUCAO
 
-for profile in c1000 c1125; do
+for profile in "${profiles[@]}"; do
     scan 1 > "$out/$profile.preflight.log"
     if [[ -s $out/$profile.preflight.log ]] || ! kill -0 "$monitor" || contention_observed; then
         status BANCADA_OCUPADA_OU_MONITOR_INDISPONIVEL
         exit 3
     fi
     rc=0
-    LUMINOR_BRIDGE_PAIR_RESOURCES=1 bash "$runner" "$runtime" "$out/$profile" bridge-no-stdin "$profile" \
+    LUMINOR_BRIDGE_PAIR_RESOURCES=$upper bash "$runner" "$runtime" "$out/$profile" bridge-no-stdin "$profile" \
         > "$out/$profile.log" 2>&1 || rc=$?
     printf '%s\n' "$rc" > "$out/$profile.exit-code"
     if [[ $rc != 0 ]]; then
@@ -92,8 +114,8 @@ fi
 stop_monitor
 
 rc=0
-python3 -B "$auditor" "$out/c1000/bridge" 1000 1125 --audit-existing \
-    --compare-with "$out/c1125/bridge" > "$out/pair.json" || rc=$?
+python3 -B "$auditor" "$out/c$lower/bridge" "$lower" "$upper" --audit-existing \
+    --compare-with "$out/c$upper/bridge" > "$out/pair.json" || rc=$?
 if [[ -s $out/postflight.log || ! -s $out/occupancy.log ]] || contention_observed; then
     status BANCADA_COMPARTILHADA_OU_SEM_AMOSTRAS
     exit 3
