@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## SBOM da candidata classificou as 46 cláusulas Debian restantes
+
+O APT offline confirmou 44 cláusulas com provedor único e duas com mais de um provedor. O grafo da candidata `7275913d` passou de 1.478 para 1.515 vínculos Debian. O CycloneDX foi validado e reproduzido. Restam a auditoria de licenças e a procedência das ferramentas de build das engines. [Método e hashes](docs/installation/unified-debian13.md#resolução-das-cláusulas-debian-restantes).
+
 ## Três cortes P8 passaram na candidata 7275913d
 
 Os testes descartaram a preparação interrompida, reverteram a publicação e preservaram o snapshot após o commit. O pós-commit manteve a marca do Ladder, 17 itens pendentes e as sete contagens SQL. P7 externa continua bloqueada pelo volume ext4 separado na Lightsail. QG7, o cenário integral e o soak de 72 horas continuam pendentes. [Cortes e hashes](docs/installation/restored-clean-debian13.md#recuperação-após-três-cortes-no-manifesto-7275913d).

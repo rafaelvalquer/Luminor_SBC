@@ -136,9 +136,21 @@ O build offline da mesma árvore com `vite build --sourcemap hidden` reproduziu 
 
 O status dpkg foi extraído em leitura do disco desligado da origem P8. A simulação `apt-get --simulate check` sem listas externas confirmou consistência. A consulta conferiu os sete pacotes distribuídos por nome, versão e arquitetura entre os 464 instalados. A comparação de `go version -m` preservou as dependências dos oito executáveis em relação ao manifesto anterior.
 
-A consolidação CycloneDX 1.5 combinou a instalação Debian, os oito binários Go e os componentes npm medidos no manifesto `7275913d`. A revisão com o grafo Debian preservou 517 componentes e 462 blocos de dependência, incluindo 1.478 vínculos Debian diretos. As 46 cláusulas de resolução em aberto e a auditoria de licenças permanecem na agenda. O documento mantém a indicação de composição incompleta.
+A consolidação CycloneDX 1.5 combinou a instalação Debian, os oito binários Go e os componentes npm medidos no manifesto `7275913d`. A revisão com o grafo Debian preservou 517 componentes e 462 blocos de dependência, incluindo 1.478 vínculos Debian diretos. A revisão v2 deixou 46 cláusulas de resolução para a auditoria a seguir.
 
 `release-capture-gap-5bd5a8c5/console-evidence/luminor-sbc-7275913d-v2.cdx.json` passou na validação de schema e tem SHA-256 `55f892274beaa66ee5dc2476f7bc08a821bee6bcdae1abbef6ca44dabbf15219`. O grafo Debian em `/root/luminor-p7/candidate-capture-gap-5bd5a8c5-v2/sbom-debian-graph/installed-debian-graph.json` tem SHA-256 `f00dad30769d56036655d675fdb7240b48db52e09c387b9686f8eb2ec089d13a`.
+
+##### Resolução das cláusulas Debian restantes
+
+Sobre o status dpkg congelado da P8, `python3 -B resolve-remaining-debian-relations.py <inventário> installed-debian-graph-v3.json` cruzou nome, arquitetura, `Depends`, `Pre-Depends`, `Provides` e versões. O APT simulou cada alternativa com `apt-get --simulate --no-remove satisfy`, usando apenas esse status e sem listas externas. As 46 cláusulas foram classificadas. Quarenta e quatro tinham um único pacote instalado compatível e produziram 37 vínculos novos únicos. Dois casos tinham dois provedores instalados. O APT admite `base-passwd` ou `adduser` para a primeira cláusula e `adduser` ou `systemd` para a cláusula de `dbus-system-bus-common`. O SBOM registra as duas opções de cada caso como propriedade. Os controles para pacote inexistente e versão virtual incompatível foram recusados.
+
+`python -B merge-debian-graph-v3.py <console-evidence> luminor-sbc-7275913d-v3.cdx.json` gerou o CycloneDX 1.5 com 517 componentes, 468 blocos de dependências e 1.515 vínculos Debian observados. Duas gerações iguais foram validadas com jsonschema 4.25.1 e o schema local CycloneDX. A composição permanece incompleta até a revisão de licenças e da procedência das ferramentas de build das engines.
+
+| Evidência em `.worktrees/p7-defer7-offline-recovery/release-capture-gap-5bd5a8c5/console-evidence` | SHA-256 |
+| --- | --- |
+| `SHA256SUMS.debian-v3` | `5edd4541415b02c6dedd02366d5a67f4f3e687937ca868896fc271fa7ac5d1ab` |
+| `installed-debian-graph-v3.json` | `12a2414da768090164d54c6fa84a3c375db422fb7ba61432b14d803703307ade` |
+| `luminor-sbc-7275913d-v3.cdx.json` | `ea55bd4b84c8c4b33454a699a9747c7cabe0b2328b6099556ab346b8922d4a7b` |
 
 ## Executar a instalação
 
