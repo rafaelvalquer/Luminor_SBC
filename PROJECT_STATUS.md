@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## SIP Ladder deixou de indicar a lacuna durante a queda do PostgreSQL
+
+A comparação do manifesto `210732ab` conciliou 27 datagramas HEP com 27 registros SQL no controle. Durante a queda do PostgreSQL, 27 chegaram ao coletor e nove foram gravados. As 18 ausências coincidiram com erros de persistência e o trace ficou com `partial=false`. O verificador guarda a regressão e rejeitou tanto a indicação de parcialidade ausente quanto a declaração de replay integral. [Comandos, hashes e revisão](docs/installation/v0.1.0-debian13-validation.md#comparação-hep-e-sql-durante-indisponibilidade-do-postgresql).
+
 ## Candidata manteve telefonia durante a suspensão do backend
 
 O manifesto `210732ab` completou failover, recusa, re-INVITE e BYE em Debian 13 descartável. RTP/RTCP continuaram, 31 itens pendentes drenaram e uma sessão, sete CDRs e duas tentativas foram reconciliados. O Ladder guardou apenas o estabelecimento e registrou 18 erros de persistência. A recuperação das mensagens SIP emitidas durante a suspensão do PostgreSQL permanece aberta. [Sinalização, mídia e evidências](docs/installation/v0.1.0-debian13-validation.md#continuidade-da-telefonia-sem-backend-no-manifesto-210732ab).
