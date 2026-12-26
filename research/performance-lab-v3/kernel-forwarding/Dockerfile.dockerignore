@@ -10,6 +10,7 @@
 !research/performance-lab-v3/kernel-forwarding/verify_additional_media.py
 !research/performance-lab-v3/kernel-forwarding/verify_hybrid_reoffer.py
 !research/performance-lab-v3/kernel-forwarding/verify_kernel_cohort.py
+!research/performance-lab-v3/kernel-forwarding/verify_kernel_cpu_control.py
 !benchmarks/
 !benchmarks/capacity-cps10/
 !benchmarks/capacity-cps10/results/

@@ -51,3 +51,16 @@ Sobre `f6623824`, o guest Debian 13 com kernel `6.12.122+deb13-amd64` e RTPengin
 O verificador comparou **8.640 pacotes RTP** e **96 pacotes RTCP** com os bytes enviados e o endereço de origem esperado. A sonda NG confirmou o isolamento de Call-IDs e a retirada dos fluxos das oito sessões removidas antes de retomar a mídia. Os dois daemons encerraram, as tabelas deixaram de existir e as regras do guest conferiram antes e depois. PCMA, PCMU, pass-through G.729 e a reoferta kernel → userspace → kernel também passaram na mesma inicialização. São 217 regressões gerais e três testes offline do diretório P3 aprovados.
 
 Os 112 arquivos do guest conferiram com o manifesto em `E:/Luminor-SBC-evidence/P3-kernel-cohort.bTEque0k/kernel-proof.m9Uycjel`. SHA-256 de `manifest.sha256` `afedadbb375190c8851a22a401aa3f55d115447e2a781606aa476f228280b771` e de `guest/cohort/result.json` `52fe9301c4a48a6226f0a1b704e38010fe40bf46bbb33c38c12aa845e4ae4719f`. A prova mede a correção do encaminhamento, dos contadores e da drenagem em QEMU TCG. Capacidade e custo por pacote em kernel exigem execução nativa com gerador qualificado.
+
+## Controle userspace/kernel e contadores de CPU
+
+Sobre `ff20c142`, o guest Debian 13 sem NIC executou oito sessões PCMA por braço, com a mesma build do daemon. O controle usou `table=-1`, socket NG 22232 e portas RTP numa faixa própria. O braço kernel usou a tabela 43 no mesmo guest. Os dois braços entregaram 1.920 pacotes RTP cada com payload e origem verificados, zero erros e zero sessões residuais. Os contadores NG atribuíram todos os pacotes de cada braço exclusivamente ao caminho esperado. No braço kernel, os contadores por porta e o estado por perna também confirmaram o modo.
+
+| Braço | Janela | Pacotes userspace/kernel | Ticks RTPengine | Ticks ocupados no guest | Ticks de softirq do guest |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Userspace | 3,115 s | 1.920 / 0 | 24 | 86 | 5 |
+| Kernel | 3,003 s | 0 / 1.920 | 0 | 58 | 7 |
+
+O coletor preservou os snapshots brutos com `SC_CLK_TCK=100`. O processo RTPengine armou os fluxos em kernel durante o aquecimento. A ausência de ticks do processo na janela medida tem resolução de 10 ms e coexistiu com 58 ticks ocupados no guest. A carga do gerador compartilhou o guest e está incluída nesses 58 ticks. Assim, o teste qualifica as fontes de contagem e os limites da janela. Os tempos TCG e a CPU total dessa montagem ficam fora da estimativa de capacidade e de ganho nativo.
+
+A fila iniciou a execução após o QEMU anterior sair da bancada. PCMA, PCMU, pass-through G.729, reoferta e a coorte de 16 chamadas passaram no mesmo boot. O manifesto verificou 134 arquivos em `E:/Luminor-SBC-evidence/P3-kernel-cohort.hZaIaKx1/kernel-proof.KWwNmfKA`, com SHA-256 `a4f140c349893de67ca812a75833a33511b48bbe314146e46a74dbcc5ff61bdf`. O SHA-256 de `guest/cpu-control/result.json` é `70dd19ee8a93a4ebc908521c889f4f2090a2ce9767a143bfc3be106d97f43e27`. As 217 regressões gerais e os cinco testes P3 passaram.

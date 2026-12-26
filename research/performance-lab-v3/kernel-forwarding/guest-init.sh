@@ -56,6 +56,7 @@ sha256sum -- "$binary" "$(modinfo -n xt_RTPENGINE)" \
     "$proof/rtpengine_ng.py" "$proof/verify-rc2-kernel-flows.py" \
     "$proof/verify_additional_media.py" "$proof/verify_hybrid_reoffer.py" \
     "$proof/verify_kernel_cohort.py" \
+    "$proof/verify_kernel_cpu_control.py" \
     "$proof/uac.g729" > "$out/inputs.sha256"
 modprobe xt_RTPENGINE
 [[ -w /proc/rtpengine/control ]]
@@ -106,5 +107,29 @@ python3 -B "$proof/verify_additional_media.py" "$out/g729" --codec g729 \
     > "$out/g729-console.json"
 python3 -B "$proof/verify_hybrid_reoffer.py" "$out/hybrid-reoffer"
 python3 -B "$proof/verify_kernel_cohort.py" "$out/cohort" > "$out/cohort-console.json"
+user_args=(--config-file=none --foreground --log-stderr --interface=127.0.0.1
+           --listen-ng=127.0.0.1:22232 --port-min=30200 --port-max=30299
+           --delete-delay=0 --table=-1 --nftables-chain=)
+printf '%s\n' "$binary" "${user_args[@]}" > "$out/userspace.argv"
+"$binary" "${user_args[@]}" > "$out/userspace.log" 2>&1 &
+user_pid=$!
+pids+=("$user_pid")
+PYTHONPATH="$proof" python3 -B - <<'PYTHON'
+import time
+from rtpengine_ng import exchange
+
+deadline = time.monotonic() + 15
+while time.monotonic() < deadline:
+    try:
+        if exchange({"command": "ping"}, port=22232).get("result") == "pong":
+            break
+    except OSError:
+        pass
+    time.sleep(0.25)
+else:
+    raise SystemExit("NG userspace indisponível")
+PYTHON
+python3 -B "$proof/verify_kernel_cpu_control.py" "$out/cpu-control" "${pids[0]}" "$user_pid" \
+    > "$out/cpu-control-console.json"
 nft -s list ruleset > "$out/rules-after.txt"
 cmp -- "$out/rules-before.txt" "$out/rules-after.txt"

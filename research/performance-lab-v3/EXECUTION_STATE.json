@@ -13,6 +13,13 @@
     "result": "Guest Debian 13 em QEMU TCG sem NIC. 16 sessões PCMA distribuídas pelas tabelas 43 e 44, 8.640 RTP e 96 RTCP íntegros. Oito sessões sobreviveram ao DELETE seletivo e zero sessões ficaram ao final. 112 hashes verificados, 217 regressões gerais e três testes P3.",
     "next": "Qualificar CPU por pacote e capacidade do encaminhamento kernel em host Linux nativo com gerador e rede isolados."
   },
+  "kernel_cpu_control_checkpoint": {
+    "base": "ff20c142",
+    "evidence": "E:/Luminor-SBC-evidence/P3-kernel-cohort.hZaIaKx1/kernel-proof.KWwNmfKA",
+    "manifest_sha256": "a4f140c349893de67ca812a75833a33511b48bbe314146e46a74dbcc5ff61bdf",
+    "result": "Guest TCG Linux sem NIC. 1.920 pacotes PCMA por modo userspace/kernel, contadores NG exatos e zero erros ou resíduos. CPU RTPengine 24/0 ticks e guest ocupado 86/58 ticks, incluindo 5/7 de softirq. 134 hashes verificados. 217 regressões e cinco testes P3.",
+    "next": "Transferir a metodologia para host Linux nativo reservado com gerador externo e separar CPU de processo, IRQ/softirq e atividade do gerador."
+  },
   "lifecycle_checkpoint": {
     "base": "c5ca53a5",
     "workspace_inventory": "E:/Luminor-SBC-evidence/P6-resume-audit-20261226-164754-582",
