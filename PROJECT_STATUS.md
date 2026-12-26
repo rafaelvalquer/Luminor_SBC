@@ -1,5 +1,13 @@
 # Estado do projeto
 
+## Candidata manteve telefonia durante a suspensão do backend
+
+O manifesto `210732ab` completou failover, recusa, re-INVITE e BYE em Debian 13 descartável. RTP/RTCP continuaram, 31 itens pendentes drenaram e uma sessão, sete CDRs e duas tentativas foram reconciliados. O Ladder guardou apenas o estabelecimento e registrou 18 erros de persistência. A recuperação das mensagens SIP emitidas durante a suspensão do PostgreSQL permanece aberta. [Sinalização, mídia e evidências](docs/installation/v0.1.0-debian13-validation.md#continuidade-da-telefonia-sem-backend-no-manifesto-210732ab).
+
+## SBOM da candidata ganhou vínculos Debian e cobertura de documentos de licença
+
+O APT offline confirmou consistência do Debian instalado e a auditoria ligou 1.478 dependências diretas. Quarenta e seis cláusulas ficaram explícitas para análise. A extração mapeou documentos copyright a 460 dos 464 pacotes. O CycloneDX atualizado passou na validação e teve SHA-256 reproduzido. [Escopo e hashes](docs/installation/unified-debian13.md#dependências-debian-e-cobertura-de-evidências-de-licença).
+
 ## Console confirmou o failover da candidata e a Lightsail segue sem ext4 independente
 
 O Chrome headless consultou CDR, Ladder e Routing Trace da mesma chamada pós-reboot no manifesto `210732ab`. O preflight da Lightsail em 26/12 confirmou que `/` e `/var/lib` ainda usam o único dispositivo ext4. A prova externa continua aguardando volume separado em VM autorizada. [Prova no Console](docs/installation/v0.1.0-debian13-validation.md#consulta-do-failover-depois-do-reboot-no-manifesto-210732ab) · [Inventário da Lightsail](docs/development/call-health-intelligence.md#preflight-externo-do-manifesto-210732ab-em-26122026).
@@ -10,7 +18,7 @@ Cada QEMU descartável encerrou com 137 após o marcador da fase. O reboot confe
 
 ## Inventário do manifesto 210732ab reconciliado com a instalação
 
-A auditoria confirmou 464 pacotes no Debian restaurado da P8 e conferiu os sete distribuídos. O build com mapa isolado reproduziu os três assets do Alpha e identificou React, React DOM e Scheduler no JavaScript entregue. O CycloneDX 1.5 consolidou Debian, Go e npm e passou na validação de schema. A expansão das dependências Debian, a cobertura de licenças e a evidência das ferramentas das engines permanecem pendentes. [Comandos e hashes](docs/installation/unified-debian13.md#inventário-consolidado-do-manifesto-210732ab).
+A auditoria confirmou 464 pacotes no Debian restaurado da P8 e conferiu os sete distribuídos. O build com mapa isolado reproduziu os três assets do Alpha e identificou React, React DOM e Scheduler no JavaScript entregue. O CycloneDX 1.5 consolidou Debian, Go e npm e passou na validação de schema. Uma auditoria posterior expandiu as relações Debian e conferiu a cobertura dos documentos copyright. A revisão de licenças e as ferramentas das engines permanecem pendentes. [Comandos e hashes](docs/installation/unified-debian13.md#inventário-consolidado-do-manifesto-210732ab).
 
 ## Captura e restauração P8 passaram no Alpha com paridade W2
 

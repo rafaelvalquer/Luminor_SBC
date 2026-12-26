@@ -75,7 +75,7 @@ A auditoria leu `/var/lib/dpkg/status` do disco desligado do destino P8 com `deb
 
 Em um checkout de arquivos da revisão `6e5b0e17`, `npm ci --offline --no-audit --no-fund` e `npm run build -- --sourcemap hidden` usaram Node 22.17.0, npm 10.9.2, TypeScript 5.9.3, Vite 7.3.8 e as flags `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`. Os três arquivos de produção foram comparados com os bytes extraídos do `alpha.tar.gz` verificado. O mapa de fontes do JavaScript idêntico confirmou React 19.2.9, React DOM 19.2.9 e Scheduler 0.27.0. `npm sbom --sbom-format=cyclonedx` registrou 24 componentes instalados, incluindo as ferramentas de build e teste. Os mapas e a árvore de build permanecem na área local de evidências.
 
-A consolidação `consolidate-inventory.py` validou o manifesto do inventário original dos oito binários Go, integrou 16 módulos Go versionados, os 464 pacotes Debian, os 24 componentes npm e os três arquivos do Console. O documento tem 517 componentes e 38 entradas de dependências observadas. A validação do JSON usou `jsonschema 4.25.1` com o schema oficial CycloneDX 1.5. A composição declarada no SBOM é incompleta. A auditoria ainda precisa expandir as relações Debian, revisar a cobertura de licenças e incluir a evidência de build das engines. [Referência CycloneDX 1.5](https://cyclonedx.org/docs/1.5/json/).
+A consolidação `consolidate-inventory.py` validou o manifesto do inventário original dos oito binários Go, integrou 16 módulos Go versionados, os 464 pacotes Debian, os 24 componentes npm e os três arquivos do Console. O documento tem 517 componentes e 38 entradas de dependências observadas. A validação do JSON usou `jsonschema 4.25.1` com o schema oficial CycloneDX 1.5. A composição declarada no SBOM é incompleta. A seção seguinte registra a expansão das relações Debian e a cobertura de documentos. A interpretação das licenças e a evidência de build das engines ainda precisam ser concluídas. [Referência CycloneDX 1.5](https://cyclonedx.org/docs/1.5/json/).
 
 Os arquivos ficam em `.worktrees/p7-defer7-offline-recovery/console-composition-6e5b0e17`. Em `consolidation-controls`, uma segunda geração reproduziu o mesmo SHA-256 e o manifesto incorreto retornou 1 antes de produzir um SBOM.
 
@@ -84,6 +84,14 @@ Os arquivos ficam em `.worktrees/p7-defer7-offline-recovery/console-composition-
 | `composition.json` | `467ab6a1587286e7b25d55224f7a47d7f2e84c6010a8d006e89d93ada054d0d6` |
 | `npm-all.cdx.json` | `314487b6471e08ad11c165432bb5cd182c64dd30a3be9c65bc33dbec5291bf31` |
 | `luminor-sbc-210732ab.cdx.json` | `44bb2e1b4154a97d69061fc1ac835603a1ff1cf84b91d2dde662281d639e13a8` |
+
+#### Dependências Debian e cobertura de evidências de licença
+
+A simulação `apt-get --simulate check` usou o status dpkg extraído do guest P8, com cache e listas de repositórios desabilitados. O APT concluiu sem inconsistências e `apt-cache --installed --important depends` produziu 464 blocos e 1.521 linhas de dependência. `dpkg-query` preservou as declarações originais. O resolver aceitou 1.478 vínculos diretos únicos entre pacotes instalados por nome e versão, com comparação do `dpkg`, e manteve outras 46 cláusulas explícitas para alternativas, qualificadores ou provedores não expandidos. O manifesto em `/root/luminor-p7/sbom-debian-graph-210732ab` tem SHA-256 `b233e16f2942e6b3f03e58b89fc2ca8bb97c34141c75b308b39b6460551537c9`. O JSON de relações tem `dff18665c3ef5298e8eb57b4e8cea7f6015d7dd18eae76618dd1c44d1f074eac`.
+
+A extração em leitura de `/usr/share/doc` mapeou arquivos `copyright` a 460 dos 464 pacotes. Desses, 351 têm cabeçalho DEP-5 1.0 e 109 permanecem sem classificação de formato. A coleta ficou sem documento mapeado para `luminor-sbc-cdr-spool`, `luminor-sbc-config`, `luminor-sbc-rtpengine` e `luminor-sbc-sip-trace`. O arquivo `license-evidence-coverage.json` tem SHA-256 `93c3869d930498117131329983e931ec8beb0e0f1abb6059bf56c89baec04d61`. A classificação registra presença e procedência dos documentos. A interpretação das licenças e a comprovação das ferramentas de build das engines ainda estão abertas.
+
+Em `console-composition-6e5b0e17`, `merge-debian-graph.py` e `merge-license-evidence.py` geraram `luminor-sbc-210732ab-v3.cdx.json`, com 517 componentes e 462 blocos de dependência. A validação pelo schema CycloneDX 1.5 e a reprodução byte a byte passaram. O SHA-256 é `e4c4bf517d8b222203ca8daa97a0acbfbf71fb9b3f79815fc02ed41c97963711`. A composição do SBOM permanece marcada como incompleta.
 
 ## Executar a instalação
 
