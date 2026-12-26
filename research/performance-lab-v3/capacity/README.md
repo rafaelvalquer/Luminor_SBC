@@ -117,6 +117,14 @@ A captura NG reteve 12.071 datagramas e zero descartes. Os 1.902 offers, answers
 
 Artefatos em `.work/wsl-c1250-bridge-20261226-024119`. SHA-256 de `bridge/result.json` `0ec2ef7092653802e5bdb66393803647b27b5b4d0c6eefdcb9a3d86268c60c61`, de `bracket-audited.json` `23875feb2dfce44f682fd6a7e87209d1c2aaf2f3a1a03e4a28f574d51b2ee7c9` e de `ng/ng.pcap` `96763cce3f27d46c03d0adc0933e1a4d1235430d5673aa44203c8389ac3724b5`. A falha histórica segue intermitente e não reapareceu nesta rodada. A comparação de eficiência com a rodada histórica exige execução pareada no mesmo ambiente e com as mesmas opções do gerador.
 
+### Repetição com a mesma configuração
+
+A repetição manteve os argumentos, as afinidades, os hashes dos binários, o módulo `rtpengine.so` carregado e a configuração OpenSIPS. O bracket voltou a classificar como `PASS_EXPLORATORIO`. Foram 1.902/1.902 chamadas a 10 CAPS durante o ciclo completo, 1.250 simultâneas na janela e zero resíduos na drenagem. Os 1.902 DELETEs receberam resposta sem novas tentativas. O p99 de DELETE foi 0,424 ms e o SIP p99 de 6,723 ms. As três amostras RTP deram p99 interno de 0,537/0,541, 1,042/1,071 e 0,526/0,573 ms em ida/volta. A auditoria confirmou 542.673 pares PCMA sem alteração de payload e nenhuma lacuna interior na amostra, com 45 ocorrências de borda e 295 em SSRCs sem par.
+
+Em 59 s cobertos por rodada, o RTPengine passou de 198,933% para 248,186% de uma CPU lógica, aumento relativo de 24,76% sem alteração deliberada no ensaio. O SIPp também passou de 48,030% para 61,296% da reserva, e o contador de trocas de contexto da máquina virtual passou de 192.392 para 271.450 por segundo. A frequência visível no WSL saiu idêntica. Os contadores disponíveis não permitem atribuir a variação a uma causa. As duas rodadas verificam a drenagem nessa configuração, e a falha histórica segue intermitente.
+
+Artefatos em `.work/wsl-c1250-repeat-20261226-025000`. SHA-256 de `bridge/result.json` `733e7cb7ddf5e20ac08a0094755a7c202637ac3e57c07ae912e0570dfbbf50e6`, de `ng/ng.pcap` `e3c98f2e33c87e22c0bab7ede9c79a3797920c947081848a18e1eaa60b1ee730` e de `bracket-audited.json` `6a871fb5c2874f41c0a1ed53c48cfa8a9a8b5a7808f75bc1acd24703cc4139b9`.
+
 ## Degrau intermediário c1125
 
 O controle c1125 concluiu 1.777/1.777, com 10 CAPS, média ativa de 1.124,777 e zero sessões residuais. O SIP p99 foi 415,429 ms, acima de 200 ms, com zero descartes do PCAP SIP. RTPengine em 205,661% de um núcleo e RSS SBC de 274,14 MiB. A primeira captura RTP não confirmou prontidão em três segundos e o executor registrou INVALID_MEASUREMENT. Entre as duas amostras conservadas, a segunda da janela teve p99 interno de 9,075 ms no pior sentido e a terceira de 4,907 ms. O degrau segue fora da faixa qualificada.

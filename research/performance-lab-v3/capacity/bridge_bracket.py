@@ -31,8 +31,8 @@ def verified_digest(directory, metadata):
     return digest if digest == metadata.get("sha256") else None
 
 
-def inspect(directory, target):
-    result, cpu, reasons = load_round(directory, "control", {**PLAN, "calls": target, "finalist": True})
+def inspect(directory, target, *, scenario="control"):
+    result, cpu, reasons = load_round(directory, scenario, {**PLAN, "calls": target, "finalist": True})
     if result is None:
         return {"target": target, "status": "UNAVAILABLE", "reasons": reasons}
     caps = number(result.get("metrics_row", {}).get("caps_observed"))
