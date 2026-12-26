@@ -1,5 +1,7 @@
 # Próxima ação
 
+Nota: a matriz EXP-EPOLL-001 (10 cenários × 3 repetições: Controle 32/1, A 16/1, B 8/1, C 4/1, D 2/1, E 32/32, F 16/16, G 8/8, H 4/4, I 2/2) está concluída; evidências em `benchmarks/capacity-cps10/results/profiling/expoll001/` (README.md no diretório). A matriz `expoll-codex-matrix` segue em execução.
+
 ## Matriz em execução
 
 Consulte o contêiner luminor-expoll-codex-matrix com docker logs e docker inspect. A saída durável está em benchmarks/capacity-cps10/results/profiling/expoll-codex-matrix. plan.json fixa a ordem. Cada rodada tem result.json, sampler.jsonl, capturas e manifest.sha256. Preserve os brutos no ambiente de teste.
