@@ -627,7 +627,12 @@ typedef struct {
 } udp_inventory_t;
 
 typedef struct {
-    uint64_t *batch_tx_ns, *packet_rx_ns;
+    uint64_t deadline_ns, wake_ns, tx_ns, done_ns;
+} udp_batch_timing_t;
+
+typedef struct {
+    udp_batch_timing_t *batches;
+    uint64_t *packet_rx_ns;
     uint64_t first_cpu_ns, last_cpu_ns;
 } udp_timing_t;
 
@@ -670,11 +675,14 @@ static unsigned dump_udp_timing(FILE *output, const char *impl, int rep, const u
 {
     unsigned errors = 0;
     for (uint32_t ordinal = 0; ordinal < c->pace->expected; ordinal++) {
-        uint64_t tx = c->timing.batch_tx_ns[batch_timing_index(c->pace->batches, ordinal)];
+        const udp_batch_timing_t *batch = &c->timing.batches[batch_timing_index(c->pace->batches, ordinal)];
+        uint64_t tx = batch->tx_ns;
         uint64_t rx = c->timing.packet_rx_ns[ordinal];
         errors += !valid_datagram_timing(tx, rx);
-        if (fprintf(output, "%s,%d,%u,%llu,%llu\n", impl, rep, ordinal,
-                    (unsigned long long)tx, (unsigned long long)rx) < 0)
+        if (fprintf(output, "%s,%d,%u,%llu,%llu,%llu,%llu,%llu\n", impl, rep, ordinal,
+                    (unsigned long long)tx, (unsigned long long)rx,
+                    (unsigned long long)batch->deadline_ns, (unsigned long long)batch->wake_ns,
+                    (unsigned long long)batch->done_ns) < 0)
             break;
     }
     if (ferror(output) || fflush(output) != 0) {
@@ -777,14 +785,21 @@ static void *udp_sender(void *arg)
         }
         if (pace)
             sleep_until(deadline);
-        if (u->timing.batch_tx_ns) {
+        udp_batch_timing_t *timing = NULL;
+        if (u->timing.batches) {
+            timing = &u->timing.batches[(size_t)idx * pace->batches + batch];
+            timing->wake_ns = now_ns();
+            timing->deadline_ns = deadline;
             if (idx == 0 && batch == 0)
                 u->timing.first_cpu_ns = clock_ns(CLOCK_PROCESS_CPUTIME_ID);
-            u->timing.batch_tx_ns[(size_t)idx * pace->batches + batch] = now_ns();
+            timing->tx_ns = now_ns();
         }
         unsigned count = udp_send_batch(u->send_fd, msgs, BATCH_MAX, pace ? NULL : &u->stop);
         if (pace) {
-            uint64_t late = now_ns() - deadline;
+            uint64_t done = now_ns();
+            if (timing)
+                timing->done_ns = done;
+            uint64_t late = done - deadline;
             if (late > max_late)
                 max_late = late;
             deadline += pace->period_ns;
@@ -1238,14 +1253,14 @@ static bool udp_one(int impl, int rep, const udp_pace_t *pace, FILE *samples)
     size_t timing_bytes = 0;
     if (samples) {
         size_t batch_count = (size_t)pace->batches * UDP_SENDERS;
-        timing_bytes = (batch_count + pace->expected) * sizeof(uint64_t);
-        c.timing.batch_tx_ns = mmap(NULL, timing_bytes, PROT_READ | PROT_WRITE,
+        timing_bytes = batch_count * sizeof(*c.timing.batches) + pace->expected * sizeof(uint64_t);
+        c.timing.batches = mmap(NULL, timing_bytes, PROT_READ | PROT_WRITE,
                                    MAP_PRIVATE | MAP_ANONYMOUS | MAP_POPULATE, -1, 0);
-        if (c.timing.batch_tx_ns == MAP_FAILED) {
+        if (c.timing.batches == MAP_FAILED) {
             perror("mmap amostras UDP");
             exit(EXIT_FAILURE);
         }
-        c.timing.packet_rx_ns = c.timing.batch_tx_ns + batch_count;
+        c.timing.packet_rx_ns = (uint64_t *)(c.timing.batches + batch_count);
     }
     c.dispatcher_error = 0;
     c.impl = impl;
@@ -1388,7 +1403,7 @@ static bool udp_one(int impl, int rep, const udp_pace_t *pace, FILE *samples)
             printf(",%u,", timing_errors);
             if (paced_ok)
                 printf("%llu,%llu", (unsigned long long)(c.timing.last_cpu_ns - c.timing.first_cpu_ns),
-                       (unsigned long long)(c.last_sink_ns - c.timing.batch_tx_ns[0]));
+                       (unsigned long long)(c.last_sink_ns - c.timing.batches[0].tx_ns));
             else
                 putchar(',');
         }
@@ -1403,7 +1418,7 @@ static bool udp_one(int impl, int rep, const udp_pace_t *pace, FILE *samples)
     free(c.ingress_inventory.seen);
     free(c.sink_inventory.seen);
     if (samples)
-        munmap(c.timing.batch_tx_ns, timing_bytes);
+        munmap(c.timing.batches, timing_bytes);
     if (impl == 0) {
         naive_destroy(&c.naive);
         mutex_checked(pthread_mutex_destroy(&c.nring.m));
@@ -1438,7 +1453,7 @@ static bool fastpath_udp(int reps, const udp_pace_t *pace, FILE *samples)
                "max_late_sender2_us,max_late_sender3_us,sink_drain_us,gate");
     if (samples) {
         printf(",timing_errors,process_cpu_ns,completion_wall_ns");
-        fputs("impl,rep,ordinal,tx_ns,rx_ns\n", samples);
+        fputs("impl,rep,ordinal,tx_ns,rx_ns,deadline_ns,wake_ns,done_ns\n", samples);
     }
     putchar('\n');
     static const int balanced[6][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};

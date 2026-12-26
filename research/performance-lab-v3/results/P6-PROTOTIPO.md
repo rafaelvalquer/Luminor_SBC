@@ -104,6 +104,14 @@ Os quatro PCAPs, o inventário por chamada e perna, os relatórios de NG, os con
 
 Quality First cobriu isolamento e peers autorizados, ciclo de geração, ownership de fila, captura e regressões no escopo do relay externo. O ensaio usa NG real e verifica RTP bidirecional. A etapa seguinte cobre o caminho interno ao RTPengine.
 
+## Cadência observada por lote
+
+O CSV de `udp-measure` registra prazo, retorno da espera após preparar o lote, início e fim do helper de envio. O auditor confere a fase nominal dos quatro produtores, a ordem temporal por produtor, a identidade dos timestamps entre datagramas do mesmo lote e o máximo publicado no resumo. O retorno da espera pode incluir o atraso de preparo quando o prazo já passou. O fim do helper pode incluir vários `sendmmsg`.
+
+A 12.800 datagramas/s, passaram os 18 braços do controle e os 36 braços dos dois blocos instrumentados. Foram 691.200 datagramas, dos quais 460.800 tiveram timestamps auditados de 14.400 lotes. Os retornos da espera chegaram a 232,80 e 281,03 µs após o prazo em cada bloco. A preparação entre o retorno e a chamada do helper atingiu 4,31 µs. O envio levou até 383,66 µs. Os dois blocos atenderam ao gate de 1.250 µs, com 22 amostras de ocupação por bloco e nenhum processo concorrente monitorado.
+
+Nesse fluxo UDP sintético, a mediana do custo adicional de `fastpath-mmsg` foi 541 e 299 ns por datagrama nos dois blocos. A de `fastpath-uring` foi 1.653 e 1.899 ns. São medições do protótipo de relay. O custo do caminho nativo do RTPengine tem comparação própria. ASan/UBSan, TSan, controles de erro e 206 regressões passaram. Evidência em `E:/Luminor-SBC-evidence/P6-udp-measure.49xH3bo4`, SHA-256 de `verification.sha256` `db23515ea92acf3d45bf3c7049b8f550f2151938a89ae515635dded5f5da738c`.
+
 ## Recepção em lote dentro do RTPengine
 
 O patch experimental `12.5.1.31-p6-recv-batch.patch` adiciona `--luminor-p6-recv-batch` ao callback epoll do RTPengine. O modo exige `--table=-1` e recusa io_uring, que já dispõe de recepção multishot na fonte upstream. A opção opera na entrada do socket, antes da classificação do datagrama. Cada item conserva a origem, o timestamp auxiliar e um buffer com o headroom padrão. O callback mantém o processamento serial e revalida o descritor da sessão sob o lock existente antes de entregar cada item. Se o descritor mudou, libera os buffers restantes. A interpretação de payload, a negociação, a criptografia e o egresso continuam no pipeline do daemon.

@@ -14,6 +14,9 @@ from statistics import median
 VARIANTS = ("naive", "fastpath-mmsg", "fastpath-uring")
 ORDER = tuple((rep, variant) for rep, triplet in enumerate(permutations(VARIANTS)) for variant in triplet)
 METRICS = ("cpu_ns_per_datagram", "latency_p50_us", "latency_p95_us", "latency_p99_us")
+RELEASE_FIELDS = ("deadline_ns", "wake_ns", "done_ns")
+SENDERS = 4
+BATCH_SIZE = 32
 
 
 def read_csv(path):
@@ -40,14 +43,45 @@ def source_gate(row, expected, period_us):
             and max(float(row[f"max_late_sender{i}_us"]) for i in range(4)) <= period_us / 8)
 
 
+def audit_releases(batches, row, period_ns):
+    maxima = [0] * SENDERS
+    previous_done = [0] * SENDERS
+    late_batches = []
+    first_deadline = batches[0][0]
+    for group, (deadline, wake, tx, done) in batches.items():
+        batch, sender = divmod(group, SENDERS)
+        if deadline != first_deadline + batch * period_ns + sender * period_ns // SENDERS:
+            raise ValueError(f"cadência nominal divergente no lote {group} do braço {arm_key(row)}")
+        if wake < previous_done[sender]:
+            raise ValueError(f"lotes sobrepostos no produtor {sender} do braço {arm_key(row)}")
+        previous_done[sender] = done
+        maxima[sender] = max(maxima[sender], done - deadline)
+        if done - deadline > period_ns / 8:
+            late_batches.append({"batch": batch, "sender": sender, "wake_delay_us": (wake - deadline) / 1000,
+                                 "presend_us": (tx - wake) / 1000, "send_us": (done - tx) / 1000})
+    for sender, maximum in enumerate(maxima):
+        if int(round(float(row[f"max_late_sender{sender}_us"]) * 1000)) != maximum:
+            raise ValueError(f"atraso máximo divergente no produtor {sender} do braço {arm_key(row)}")
+    return {"batches": len(batches), "max_wake_delay_us": max(b[1] - b[0] for b in batches.values()) / 1000,
+            "max_presend_us": max(b[2] - b[1] for b in batches.values()) / 1000,
+            "max_send_us": max(b[3] - b[2] for b in batches.values()) / 1000, "late_batches": late_batches}
+
+
 def audit_arm(row, samples, expected, period_us):
     delays = []
+    batches = {}
     first_tx_ns = earliest_tx_ns = last_rx_ns = None
     missing = 0
     for ordinal, sample in enumerate(samples):
         if int(sample["ordinal"]) != ordinal:
             raise ValueError(f"ordinal inesperado no braço {arm_key(row)}")
         tx_ns, rx_ns = int(sample["tx_ns"]), int(sample["rx_ns"])
+        if any(field in sample for field in RELEASE_FIELDS):
+            deadline, wake, done = (int(sample[field]) for field in RELEASE_FIELDS)
+            group = ordinal // BATCH_SIZE
+            record = (deadline, wake, tx_ns, done)
+            if not 0 < deadline <= wake <= tx_ns <= done or batches.setdefault(group, record) != record:
+                raise ValueError(f"timestamps de liberação divergentes no lote {group} do braço {arm_key(row)}")
         if ordinal == 0:
             first_tx_ns = earliest_tx_ns = tx_ns
         earliest_tx_ns = min(earliest_tx_ns, tx_ns)
@@ -59,6 +93,10 @@ def audit_arm(row, samples, expected, period_us):
     if len(delays) + missing != expected or missing != int(row["timing_errors"]):
         raise ValueError(f"inventário de timestamps divergente no braço {arm_key(row)}")
     result = {"rep": int(row["rep"]), "impl": row["impl"], "samples": len(delays), "gate": row["gate"]}
+    if batches:
+        if len(batches) * BATCH_SIZE != expected:
+            raise ValueError(f"inventário de lotes incompleto no braço {arm_key(row)}")
+        result["release"] = audit_releases(batches, row, round(period_us * 1000))
     if row["gate"] != "PASS":
         if row["process_cpu_ns"] or row["completion_wall_ns"]:
             raise ValueError(f"métricas presentes em braço reprovado {arm_key(row)}")
@@ -138,7 +176,8 @@ def audit(root, functional=False):
         observed = occupancy(samples, windows[label])
         eligible = control_ok and observed["eligible"] and all(arm["gate"] == "PASS" for arm in arms)
         if functional:
-            arms = [{key: arm[key] for key in ("rep", "impl", "samples", "gate")} for arm in arms]
+            arms = [{key: value for key, value in arm.items()
+                     if key in ("rep", "impl", "samples", "gate", "release")} for arm in arms]
         output["blocks"][label] = {"eligible": eligible, "occupancy": observed, "arms": arms}
         if eligible:
             output["blocks"][label]["variant_minus_naive"] = comparisons(arms)
