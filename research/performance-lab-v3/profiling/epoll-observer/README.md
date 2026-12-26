@@ -129,3 +129,13 @@ Os resultados dos limites 64, 32 e 256 estão em `.work/wsl-p1-2-poller-matrix-2
 A compactação NTFS dos nove PCAPs RTP da triagem preservou todos os hashes e recuperou 58.060.800 bytes. O recibo `capture-storage-ntfs.json` registrou 728.793.088 bytes livres no destino após a operação.
 
 O perfil `c1000-epoll` testa a incidência de lotes cheios no c1000, começando pelo limite 16. O desenho usa os mesmos 32 pollers em um epoll, 10 CAPS, dois shards SIPp e 60 s de janela com três amostras RTP. O braço observado confirma o limite e os contadores. A latência e a CPU comparáveis exigem controles pareados sem o interpositor. Tempo de processamento por lote, espera por pacote, justiça entre sessões e saturação por worker seguem como medidas próprias.
+
+Para uma rodada instrumentada do perfil c1000, passe `--calls 1000 --size 16 --single` a `capacity/audit_epoll_observer_bridge.py`. A opção `--stream-delays` de `regression-tests/audit_pcma_payload.py` resume o p95 de encaminhamento de cada SSRC dentro do shard e da direção. O relatório indica quantos SSRCs têm pelo menos 20 pares na amostra e apresenta a distribuição de p95 entre esses fluxos. Assim cada fluxo elegível tem peso igual no resumo, e trechos com poucos pares ficam identificados na cobertura. O resultado descreve a dispersão na janela observada.
+
+### Limite de 16 eventos em c1000
+
+O canário de 60 s manteve 1.000 chamadas PCMA a 10 CAPS e conferiu 1.652 diálogos com as duas transações BYE/200 e seus DELETEs NG. Ao final ficaram zero sessões. A CPU instrumentada do RTPengine foi de 212,237% de um núcleo e o p99 SIP foi 4,248 ms. O p99 RTP interno máximo foi 0,734 ms. Dois processos SIPp sinalizaram aviso interno de mídia. A captura independente verificou 433.344 pares de payload PCMA, sem alteração de bytes ou lacunas internas nas amostras.
+
+Os 32 pollers reportaram 16.523.283 eventos e 10.201.819 esperas, com 33.056 lotes cheios e pico de 16 eventos. A amostra inclui toda a vida do daemon. O número de eventos por worker variou de 490.653 a 552.649. Nos três trechos RTP, 6.035 das 6.079 observações de SSRC por direção, shard e amostra tiveram pelo menos 20 pacotes pareados. O maior p95 de encaminhamento entre elas foi 1,461 ms.
+
+A auditoria ficou em `.work/wsl-p1-2-poller16-c1000-20261226/observer-audit.json`, SHA-256 `a8e0ac23103f2d8a539a75b4c665a69eb3a92365a79a08aa7f3cc016e87b0ca4`. O SHA-256 de `bridge/result.json` é `e6c17b0f27952ca49ded52f73ddc7f4a1f1a36721aa6c421ccbe8fed6bcd9af4`. Os hashes dos três PCAPs foram preservados após compactação, que recuperou 143.560.704 bytes. O braço de limite 128 usa o mesmo perfil e serve para comparar o tamanho dos lotes de forma descritiva. Ganhos de CPU ou latência precisam de pareamento com a instrumentação desativada.

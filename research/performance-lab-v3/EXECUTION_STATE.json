@@ -4,9 +4,9 @@
   "instrumentation_checkpoint": "5bdf3376",
   "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-dev",
   "phase": "P1 diagnóstico e controle, P2 mitigação inconclusiva, P3.2 reancoragem, P4 Bridge funcional, P8 e P10 preparação",
-  "experiment": "EXP-EPOLL-001",
-  "hypothesis": "Dois pollers reduzem a disputa de epoll no Bridge c1000 sob quatro CPUs, com qualidade preservada.",
-  "last_completed": "Primeiro par c1000 32/1 e F 16/16 elegível no WSL2. CPU RTPengine de 203,305% e 179,694% de uma CPU. Campanha em .work/wsl-p1-abba-f-20261226-030013.",
+  "experiment": "P1.2 poller-size c1000",
+  "hypothesis": "O limite de 16 produz lotes cheios em c1000 com topologia 32/1. O braço a 128 mede a distribuição sem o teto de 16.",
+  "last_completed": "Canário observado c1000 com limite 16 elegível. 1.652 chamadas e DELETEs por identidade e 33.056 lotes cheios. A campanha ABBA anterior de F permanece NO_CONFIRMED_GAIN.",
   "processes": [
     {
       "container": "luminor-expoll-codex-matrix",
@@ -167,7 +167,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Preparar ensaio c1000 com poller-size 16 para medir a incidência de lotes cheios. A triagem WSL2 de c128 passou nos cinco tamanhos, com sobrecarga de CPU inconclusiva.",
+  "next_action": "Colher o braço c1000 observado de limite 128 e comparar os lotes com o canário de limite 16. A sobrecarga de CPU do observador segue inconclusiva.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",

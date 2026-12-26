@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audita um bloco de sobrecarga do observador epoll no Bridge c128."""
+"""Audita uma rodada instrumentada ou um bloco de sobrecarga epoll no Bridge."""
 
 import argparse
 import csv
@@ -70,15 +70,45 @@ def observer_summary(directory, result, size):
     return {"sha256": info["sha256"], "report_sha256": report_sha, "media": media}
 
 
-def audit(root, size):
+def audit_round(root, size, calls, *, observed):
+    directory = root / "bridge"
+    entry = inspect(directory, calls, plan=DESIGN if calls == 128 else PLAN)
+    if entry["status"] != "PASS_EXPLORATORIO":
+        raise ValueError(f"{root.name}: " + "; ".join(entry["reasons"]))
+    result = json.loads((directory / "result.json").read_bytes())
+    topology = result["rtpengine_topology"]
+    if (f"--poller-size={size}" not in topology["sustained"]["argv"]
+            or not result["parameters"]["sipp_no_stdin"]):
+        raise ValueError(f"{root.name}: parâmetros do poller ou do gerador divergentes.")
+
+    ng = root / "ng"
+    verified_files(ng)
+    wire = ng_commands(ng / "ng.pcap", (ng / "tcpdump.log").read_text())
+    deletes = wire["commands"]["delete"]
+    if (wire["orphan_reply_cookies"]
+            or not deletes["ok"] == deletes["requests"] == entry["metrics"]["successful_calls"]):
+        raise ValueError(f"{root.name}: cobertura dos DELETEs NG divergente.")
+    teardown = audit_sip_ng(directory, "192.168.56.20")
+    if (not teardown["full_identity_coverage"] or teardown["ng_residual_count"] != 0
+            or teardown["counts"]["with_delete"] != deletes["ok"]):
+        raise ValueError(f"{root.name}: diálogo SIP ou identidade NG sem comprovação de encerramento.")
+    entry["sip_ng_teardown"] = teardown
+    if observed:
+        entry["observer"] = observer_summary(directory, result, size)
+    elif "rtpengine_epoll_observer" in result or (directory / "epoll-observer.tsv").exists():
+        raise ValueError(f"{root.name}: relatório inesperado no controle.")
+    entry["rtp_internal_p99_max_ms"] = max(
+        p99 for capture in entry["captures"] for p99 in capture["rtp_internal_p99_ms"].values()
+    )
+    return result, entry
+
+
+def audit(root, size, calls=128):
     rounds = {}
     identity, observer_identity, prev_end = None, None, ""
     for arm in ORDER:
-        directory = root / arm / "bridge"
-        entry = inspect(directory, 128, plan=DESIGN)
-        if entry["status"] != "PASS_EXPLORATORIO":
-            raise ValueError(f"{arm}: " + "; ".join(entry["reasons"]))
-        result = json.loads((directory / "result.json").read_bytes())
+        observed = arm.startswith("observed-")
+        result, entry = audit_round(root / arm, size, calls, observed=observed)
         if result["run_id"] != arm or not prev_end < result["started_utc"] < result["ended_utc"]:
             raise ValueError(f"{arm}: ordem ou identificação da rodada divergente.")
         prev_end = result["ended_utc"]
@@ -94,33 +124,14 @@ def audit(root, size):
                       libraries, environment)
         if identity is None:
             identity = provenance
-        if (provenance != identity or f"--poller-size={size}" not in argv
-                or not result["parameters"]["sipp_no_stdin"]):
-            raise ValueError(f"{arm}: entradas, configuração ou tamanho do poller divergentes.")
-        ng = root / arm / "ng"
-        verified_files(ng)
-        wire = ng_commands(ng / "ng.pcap", (ng / "tcpdump.log").read_text())
-        deletes = wire["commands"]["delete"]
-        if (wire["orphan_reply_cookies"]
-                or not deletes["ok"] == deletes["requests"] == entry["metrics"]["successful_calls"]):
-            raise ValueError(f"{arm}: cobertura dos DELETEs NG divergente.")
-        teardown = audit_sip_ng(directory, "192.168.56.20")
-        if (not teardown["full_identity_coverage"] or teardown["ng_residual_count"] != 0
-                or teardown["counts"]["with_delete"] != deletes["ok"]):
-            raise ValueError(f"{arm}: diálogo SIP ou identidade NG sem comprovação de encerramento.")
-        entry["sip_ng_teardown"] = teardown
-        if arm.startswith("observed-"):
-            entry["observer"] = observer_summary(directory, result, size)
+        if provenance != identity:
+            raise ValueError(f"{arm}: entradas ou configuração divergentes.")
+        if observed:
             library = info["library"], info["sha256"]
             if observer_identity is None:
                 observer_identity = library
             if library != observer_identity:
                 raise ValueError("As bibliotecas dos braços observados divergem.")
-        elif "rtpengine_epoll_observer" in result or (directory / "epoll-observer.tsv").exists():
-            raise ValueError(f"{arm}: relatório inesperado no controle.")
-        entry["rtp_internal_p99_max_ms"] = max(
-            p99 for capture in entry["captures"] for p99 in capture["rtp_internal_p99_ms"].values()
-        )
         rounds[arm] = entry
     cpu = {arm: row["cpu_single_core_pct"] for arm, row in rounds.items()}
     return {"status": "PASS_EXPLORATORIO", "size": size, "rounds": rounds,
@@ -136,8 +147,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--size", required=True, type=int, choices=(16, 32, 64, 128, 256))
+    parser.add_argument("--calls", type=int, choices=(128, 1000), default=128)
+    parser.add_argument("--single", action="store_true", help="audita uma rodada instrumentada")
     args = parser.parse_args()
     try:
-        print(json.dumps(audit(args.root, args.size), indent=2, ensure_ascii=False))
+        if args.single:
+            _, report = audit_round(args.root, args.size, args.calls, observed=True)
+        else:
+            report = audit(args.root, args.size, args.calls)
+        print(json.dumps(report, indent=2, ensure_ascii=False))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.exit(1, f"Evidência do observador inválida: {exc}\n")

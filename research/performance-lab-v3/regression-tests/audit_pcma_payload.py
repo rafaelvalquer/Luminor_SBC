@@ -2,7 +2,7 @@
 """Compara o payload PCMA observado nos dois lados de uma amostra Bridge."""
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 import hashlib
 import json
 from pathlib import Path
@@ -11,7 +11,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks/capacity-cps10/generator"))
 from experiment import SBC_IP
-from rtp_analysis import _ipv4_udp, _iter_pcap
+from rtp_analysis import _ipv4_udp, _iter_pcap, _percentiles
 
 
 def rtp_frame(data):
@@ -51,7 +51,23 @@ def unmatched_positions(side, matched):
     return counts
 
 
-def audit(path, shards):
+def stream_delay_summary(ingress, egress, matched):
+    delays_by_ssrc = defaultdict(list)
+    for key in matched:
+        before, after = ingress[key][0], egress[key][0]
+        delays_by_ssrc[key[2]].append((after - before) * 1000)
+    min_pairs = 20
+    stream_p95 = [_percentiles(delays)["p95"] for delays in delays_by_ssrc.values() if len(delays) >= min_pairs]
+    return {
+        "matched_ssrcs": len(delays_by_ssrc),
+        "evaluated_ssrcs": len(stream_p95),
+        "minimum_pairs_per_ssrc": min_pairs,
+        "distribution_of_ssrc_p95_ms": _percentiles(stream_p95),
+        "ssrcs_with_p95_above_5ms": sum(p95 > 5 for p95 in stream_p95),
+    }
+
+
+def audit(path, shards, *, stream_delays=False):
     paths = {}
     for index, shard in enumerate(shards):
         uac, uas = shard["uac_ip"], shard["uas_ip"]
@@ -84,7 +100,7 @@ def audit(path, shards):
             ingress = packets[("ingress", index, direction)]
             egress = packets[("egress", index, direction)]
             matched = ingress.keys() & egress.keys()
-            rows.append({
+            row = {
                 "shard": index, "direction": direction, "matched": len(matched),
                 "payload_mismatches": sum(ingress[key][1] != egress[key][1] for key in matched),
                 "time_inversions": sum(egress[key][0] < ingress[key][0] for key in matched),
@@ -93,7 +109,10 @@ def audit(path, shards):
                 "egress_only_positions": unmatched_positions(egress, matched),
                 "duplicate_ingress_candidates": duplicates[(index, direction, "ingress")],
                 "duplicate_egress_candidates": duplicates[(index, direction, "egress")],
-            })
+            }
+            if stream_delays:
+                row["stream_delays"] = stream_delay_summary(ingress, egress, matched)
+            rows.append(row)
     return rows
 
 
@@ -101,6 +120,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("--sample", required=True, type=int)
+    parser.add_argument("--stream-delays", action="store_true",
+                        help="resume a distribuição de atraso p95 entre SSRCs verificados")
     args = parser.parse_args()
     result = json.loads((args.run / "result.json").read_text())
     samples = result.get("rtp_samples", [])
@@ -118,7 +139,7 @@ def main():
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     if digest != metadata["sha256"] or path.stat().st_size != metadata["bytes"]:
         parser.error("SHA-256 ou tamanho do PCAP divergente")
-    rows = audit(path, result["parameters"]["shards"])
+    rows = audit(path, result["parameters"]["shards"], stream_delays=args.stream_delays)
     verified = bool(rows) and all(row["matched"] and not any(row[key] for key in (
         "payload_mismatches", "time_inversions", "duplicate_ingress_candidates", "duplicate_egress_candidates",
     )) for row in rows)
