@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -84,12 +85,42 @@ func (child *bridgeProcess) ready(label string, check func() (bool, error)) erro
 	}
 }
 
-func sippBridgeArgs(role, addr, minimum, maximum string) []string {
+type bridgeLoad struct {
+	Profile      string `json:"load_profile"`
+	Calls        int    `json:"expected_calls"`
+	CallMS       int    `json:"call_ms"`
+	CallPeriodMS int    `json:"call_period_ms"`
+}
+
+func readBridgeLoad() (bridgeLoad, error) {
+	load := bridgeLoad{Profile: "c10", Calls: 142, CallMS: 5000, CallPeriodMS: 500}
+	raw, err := os.ReadFile(filepath.Join(bridgeInputs, "load.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return load, nil
+	}
+	if err != nil {
+		return bridgeLoad{}, err
+	}
+	var selected bridgeLoad
+	if err := json.Unmarshal(raw, &selected); err != nil {
+		return bridgeLoad{}, err
+	}
+	if selected.Profile != "c128" || selected.Calls <= 0 || selected.CallMS <= 0 || selected.CallPeriodMS <= 0 {
+		return bridgeLoad{}, fmt.Errorf("perfil de carga do guest inválido")
+	}
+	return selected, nil
+}
+
+func sippBridgeArgs(load bridgeLoad, role, addr, minimum, maximum string) []string {
+	limit := "100"
+	if load.Profile == "c128" {
+		limit = "160"
+	}
 	return []string{
 		"-sf", filepath.Join(bridgeInputs, role+".xml"),
 		"-i", addr, "-p", "5060", "-mi", addr,
 		"-min_rtp_port", minimum, "-max_rtp_port", maximum,
-		"-m", "142", "-l", "100", "-timeout", "115s", "-nostdin",
+		"-m", strconv.Itoa(load.Calls), "-l", limit, "-timeout", "115s", "-nostdin",
 		"-trace_stat", "-stf", filepath.Join(bridgeEvidence, role+".csv"), "-fd", "1",
 		"-trace_err", "-error_file", filepath.Join(bridgeEvidence, role+"_errors.log"),
 	}
@@ -209,6 +240,10 @@ func collectBridge(proof io.Writer) (resultErr error) {
 			return fmt.Errorf("entrada Bridge vazia ou irregular: %s", name)
 		}
 	}
+	load, err := readBridgeLoad()
+	if err != nil {
+		return err
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 125*time.Second)
 	defer cancel()
@@ -219,8 +254,19 @@ func collectBridge(proof io.Writer) (resultErr error) {
 	}
 	defer os.RemoveAll(ram)
 	ramPCAP := filepath.Join(ram, "guest.pcap")
+	captureBuffer := "16384"
+	if load.Profile == "c128" {
+		captureBuffer = "65536"
+		var evidence syscall.Statfs_t
+		if err := syscall.Statfs(bridgeEvidence, &evidence); err != nil {
+			return err
+		}
+		if evidence.Bavail*uint64(evidence.Bsize) < 340*1024*1024 {
+			return fmt.Errorf("disco do guest abaixo da reserva de 340 MiB")
+		}
+	}
 	capture, err := startBridgeProcess(ctx, "guest-tcpdump.log", "tcpdump",
-		"-Z", "root", "-i", ifaceName, "-n", "--immediate-mode", "-B", "16384", "-s", "0",
+		"-Z", "root", "-i", ifaceName, "-n", "--immediate-mode", "-B", captureBuffer, "-s", "0",
 		"-w", ramPCAP, "ip and udp and host "+bridgeSBC)
 	if err != nil {
 		return err
@@ -235,7 +281,7 @@ func collectBridge(proof io.Writer) (resultErr error) {
 		return err
 	}
 
-	uas, err := startBridgeProcess(ctx, "uas.log", "/usr/bin/sipp", sippBridgeArgs("uas", bridgeUAS, "25140", "29180")...)
+	uas, err := startBridgeProcess(ctx, "uas.log", "/usr/bin/sipp", sippBridgeArgs(load, "uas", bridgeUAS, "25140", "29180")...)
 	if err != nil {
 		return err
 	}
@@ -246,12 +292,13 @@ func collectBridge(proof io.Writer) (resultErr error) {
 	if err := snapshot(proof, "BEFORE"); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(proof, "LUMINOR_GUEST_READY=1\nLUMINOR_GUEST_START=%d\n", time.Now().UnixNano()); err != nil {
+	if _, err := fmt.Fprintf(proof, "LUMINOR_GUEST_LOAD_PROFILE=%s\nLUMINOR_GUEST_READY=1\nLUMINOR_GUEST_START=%d\n",
+		load.Profile, time.Now().UnixNano()); err != nil {
 		return err
 	}
 
-	args := append([]string{fmt.Sprintf("%s:%d", bridgeSBC, bridgeSIPPort)}, sippBridgeArgs("uac", bridgeUAC, "21000", "25040")...)
-	args = append(args, "-r", "1", "-rp", "500", "-d", "5000")
+	args := append([]string{fmt.Sprintf("%s:%d", bridgeSBC, bridgeSIPPort)}, sippBridgeArgs(load, "uac", bridgeUAC, "21000", "25040")...)
+	args = append(args, "-r", "1", "-rp", strconv.Itoa(load.CallPeriodMS), "-d", strconv.Itoa(load.CallMS))
 	uac, err := startBridgeProcess(ctx, "uac.log", "/usr/bin/sipp", args...)
 	if err != nil {
 		return err

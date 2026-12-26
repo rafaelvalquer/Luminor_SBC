@@ -13,10 +13,12 @@ from audit_virtio_bridge import SBC_IP, verify_load
 from audit_virtio_cadence import extract
 
 
-def longest_gap(host, window):
+def longest_gap(host, window, *, include_edges=False):
     start, stop = (round(value * 1_000_000) for value in window)
     ingress = sorted(at for key, at in host.items() if key[1] == SBC_IP and start <= at < stop)
     egress = sorted({at for key, at in host.items() if key[0] == SBC_IP and start <= at < stop})
+    if include_edges:
+        egress = [start, *egress, stop]
     result = None
     duration = 0
     for before, after in pairwise(egress):
@@ -31,6 +33,8 @@ def longest_gap(host, window):
                 "duration_ms": duration / 1000,
                 "ingress_packets_between_egress": incoming,
             }
+            if include_edges:
+                result["boundary_limited"] = before == start or after == stop
     return result
 
 
@@ -49,10 +53,10 @@ def sampler_overlap(path, start, stop):
     return max(gaps, key=lambda gap: gap["wall_ms"], default=None)
 
 
-def audit(root):
+def audit(root, *, include_edges=False):
     host, _, count = capture(root, "host")
     window, _, _ = verify_load(root, host)
-    gap = longest_gap(extract(host, count), window)
+    gap = longest_gap(extract(host, count), window, include_edges=include_edges)
     report = {"host_window": window, "longest_egress_gap_with_ingress": gap}
     if gap is not None:
         interval = gap["start_epoch"], gap["end_epoch"]
@@ -65,11 +69,16 @@ def audit(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("evidence", type=Path)
+    parser.add_argument("--max-gap-ms", type=float)
     options = parser.parse_args()
     try:
-        print(json.dumps(audit(options.evidence), indent=2))
+        report = audit(options.evidence, include_edges=options.max_gap_ms is not None)
     except (KeyError, OSError, TypeError, ValueError) as error:
-        parser.exit(1, f"{error}\n")
+        parser.exit(2, f"{error}\n")
+    print(json.dumps(report, indent=2))
+    gap = report["longest_egress_gap_with_ingress"]
+    if options.max_gap_ms is not None and gap is not None and gap["duration_ms"] > options.max_gap_ms:
+        parser.exit(1, f"pausa de egresso de {gap['duration_ms']} ms excede {options.max_gap_ms} ms\n")
 
 
 if __name__ == "__main__":

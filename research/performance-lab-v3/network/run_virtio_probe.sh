@@ -7,12 +7,28 @@ trace=${LUMINOR_VIRTIO_SCHED_TRACE:-0}
 [[ $trace == 0 || $trace == 1 ]]
 trial=$(realpath -m -- "${1:?informe um diretório novo de evidências}")
 if [[ ${2:-} != --inner ]]; then
-    [[ $# -ge 1 && $# -le 2 && $EUID == 0 ]]
-    runtime= deadline_seconds=120
-    if [[ $# == 2 ]]; then
+    [[ $# -ge 1 && $# -le 3 && $EUID == 0 ]]
+    runtime= deadline_seconds=120 profile=${3:-c10} evidence_size=96M
+    if [[ $# -ge 2 ]]; then
         runtime=$(realpath -e -- "$2")
         deadline_seconds=180
     fi
+    case $profile in
+        c10) ;;
+        c128)
+            [[ $runtime ]]
+            [[ $(df -Pk /dev/shm | awk 'END {print $4}') -ge 2097152 ]] || {
+                printf 'c128 requer 2048 MiB livres em /dev/shm\n' >&2
+                exit 2
+            }
+            [[ $(awk '$1 == "MemAvailable:" {print $2}' /proc/meminfo) -ge 4194304 ]] || {
+                printf 'c128 requer 4096 MiB de RAM disponível no host\n' >&2
+                exit 2
+            }
+            evidence_size=512M
+            ;;
+        *) printf 'Perfil VirtIO inválido: %s\n' "$profile" >&2; exit 2 ;;
+    esac
     if [[ $trace == 1 ]]; then
         [[ $runtime ]]
     fi
@@ -31,8 +47,8 @@ if [[ ${2:-} != --inner ]]; then
     tools=(/usr/sbin/ip /usr/bin/tcpdump)
     if [[ $runtime ]]; then
         tools+=(/usr/bin/sipp)
-        python3 -B "$here/virtio_bridge_host.py" prepare "$trial" "$stage/bridge" "$runtime"
-        truncate -s 96M "$scratch/evidence.raw"
+        python3 -B "$here/virtio_bridge_host.py" prepare "$trial" "$stage/bridge" "$runtime" "$profile"
+        truncate -s "$evidence_size" "$scratch/evidence.raw"
         mkfs.ext4 -q -F "$scratch/evidence.raw"
     fi
     for tool in "${tools[@]}"; do
@@ -63,7 +79,7 @@ if [[ ${2:-} != --inner ]]; then
     snapshot_host > "$trial/host-before.jsonl"
     rc=0
     timeout --kill-after=10 "$deadline_seconds" unshare --net --pid --fork --kill-child --mount-proc \
-        bash "$script" "$trial" --inner "$scratch" "$kversion" "$before" "$runtime" || rc=$?
+        bash "$script" "$trial" --inner "$scratch" "$kversion" "$before" "$runtime" "$profile" || rc=$?
     if [[ $runtime ]]; then
         if [[ -f $scratch/host.pcap ]]; then cp -- "$scratch/host.pcap" "$trial/host.pcap"; fi
         mkdir -- "$trial/guest"
@@ -85,12 +101,19 @@ if [[ ${2:-} != --inner ]]; then
             rc=1
         fi
     fi
+    if [[ $profile == c128 ]]; then
+        gap_rc=0
+        python3 -B "$here/audit_virtio_egress_gap.py" "$trial" --max-gap-ms 100 \
+            > "$trial/egress-gap.json" 2> "$trial/egress-gap-errors.log" || gap_rc=$?
+        printf '%s\n' "$gap_rc" > "$trial/egress-gap-status"
+        if [[ $rc == 0 && $gap_rc != 0 ]]; then rc=$gap_rc; fi
+    fi
     printf '%s\n' "$rc" > "$trial/result-status"
     (cd "$trial" && find . -type f ! -path ./manifest.sha256 -print0 | sort -z | xargs -0 sha256sum > manifest.sha256)
     exit "$rc"
 fi
-[[ $# == 6 && $$ == 1 && $(readlink /proc/self/ns/net) != "$5" ]]
-scratch=$3 kversion=$4 runtime=$6
+[[ $# == 7 && $$ == 1 && $(readlink /proc/self/ns/net) != "$5" ]]
+scratch=$3 kversion=$4 runtime=$6 profile=$7
 tap_address=192.168.58.10
 wire_filter='udp port 23876'
 guest_drives=()
@@ -99,7 +122,7 @@ vcpus=2
 guest_memory=256
 wire_path="$trial/host.pcap"
 capture_command=(tcpdump)
-capture_options=(-U)
+capture_options=(--immediate-mode -U)
 if [[ $runtime ]]; then
     tap_address=192.168.56.20
     wire_filter='ip and udp and host 192.168.56.20'
@@ -109,7 +132,11 @@ if [[ $runtime ]]; then
     guest_memory=512
     wire_path="$scratch/host.pcap"
     capture_command=(taskset -c 12 tcpdump)
-    capture_options=(-B 32768)
+    capture_options=(--immediate-mode -B 32768)
+    if [[ $profile == c128 ]]; then
+        guest_memory=1536
+        capture_options=(-B 65536)
+    fi
 fi
 ip tuntap add dev p5tap mode tap
 ip addr add "$tap_address/24" dev p5tap
@@ -119,7 +146,7 @@ ip -j -d link show > "$trial/namespace-links.json"
 ip -j -4 route show table all > "$trial/namespace-routes.json"
 ip -j -6 route show table all > "$trial/namespace-routes-ipv6.json"
 readlink /proc/self/ns/net > "$trial/namespace-id"
-"${capture_command[@]}" -Z root -i p5tap -n --immediate-mode "${capture_options[@]}" -s 0 -w "$wire_path" "$wire_filter" > "$trial/host-tcpdump.log" 2>&1 &
+"${capture_command[@]}" -Z root -i p5tap -n "${capture_options[@]}" -s 0 -w "$wire_path" "$wire_filter" > "$trial/host-tcpdump.log" 2>&1 &
 capture=$!
 guest= rtp= opensips= ng_capture= sampler= sched_observer=
 cleanup() {

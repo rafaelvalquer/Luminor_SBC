@@ -4,13 +4,13 @@
 import argparse
 from collections import defaultdict
 import json
+import math
 from pathlib import Path
 import sys
 
 from audit_virtio_probe import counters, field, verify_topology
 from audit_veth_bridge import capture, datagrams
-from virtio_bridge_host import EXPECTED_CALLS, WINDOW_SECONDS, CALL_SECONDS, SETTLE_SECONDS, TARGET_CAPS
-from virtio_bridge_host import SBC_CPUS, QEMU_CPUS
+from virtio_bridge_host import SBC_CPUS, QEMU_CPUS, recorded_load
 from audit_pcma_payload import audit as audit_payload
 from analyze_ng_capture import ng_commands
 from bridge_capture import media_address, read_ng
@@ -120,30 +120,42 @@ def closed_ingress(cycles):
 
 
 def verify_load(root, capture_path):
+    profile, load = recorded_load(root)
+    expected = load.expected_calls
+    target = round(load.target_caps * load.call_seconds)
     pairs = {"ingress": (UAC_IP, SBC_IP), "egress": (SBC_IP, UAS_IP)}
     messages = {leg: sip_analysis.read_messages(capture_path, *endpoints) for leg, endpoints in pairs.items()}
     invites = [msg.at for msg in messages["ingress"] if msg.src == UAC_IP and msg.method == "INVITE" and not msg.to_tag]
     if not invites:
         raise ValueError("captura no TAP sem INVITE")
-    start = min(invites) + CALL_SECONDS + SETTLE_SECONDS
-    window = start, start + WINDOW_SECONDS
+    start = min(invites) + load.call_seconds + load.settle_seconds
+    window = start, start + load.window_seconds
     observed = {leg: sip_analysis.analyze_leg(messages[leg], *endpoints, window) for leg, endpoints in pairs.items()}
     exits = data(root / "guest/sipp-status.json")
     for leg, role in (("ingress", "uac"), ("egress", "uas")):
         stats = parse_sipp_csv(root / f"guest/{role}.csv")
         wire = observed[leg]
         wire["confirmed_dialogues"] = sip_dialogues(messages[leg], *pairs[leg])
-        if (exits[role + "_exit"] not in (0, 253) or stats.get("successful_cumulative") != EXPECTED_CALLS
+        active = wire["active_calls"]
+        sustained = active["avg"] >= 9 if profile == "c10" else (
+            abs(active["avg"] - target) <= 2 and active["min"] >= math.ceil(0.9 * target)
+        )
+        if (exits[role + "_exit"] not in (0, 253) or stats.get("successful_cumulative") != expected
                 or stats.get("failed_cumulative") != 0
-                or any(wire[key] != EXPECTED_CALLS for key in ("attempts_total", "established_total", "completed_total"))
-                or not TARGET_CAPS - 0.1 <= wire["caps_observed"] <= TARGET_CAPS + 0.1
-                or wire["active_calls"]["avg"] < 9 or wire["confirmed_dialogues"] != EXPECTED_CALLS):
+                or any(wire[key] != expected for key in ("attempts_total", "established_total", "completed_total"))
+                or not load.target_caps - 0.1 <= wire["caps_observed"] <= load.target_caps + 0.1
+                or not sustained
+                or wire["confirmed_dialogues"] != expected):
             raise ValueError(f"carga ou ciclo SIP divergente na perna {leg}")
     return window, observed, exits
 
 
 def analyze(root):
     proof = verify_topology(root)
+    profile, load = recorded_load(root)
+    if profile != "c10" and field(proof, "LOAD_PROFILE") != profile:
+        raise ValueError("perfil informado pelo guest diverge do host")
+    expected = load.expected_calls
     host_path, _, host_count = capture(root, "host")
     guest_path, _, guest_count = capture(root / "guest", "guest")
     window, sip, sipp = verify_load(root, host_path)
@@ -158,11 +170,11 @@ def analyze(root):
     control = ng_commands(ng_path, ng_log, window=window)
     cycles = ng_dialogues(ng_path)
     control["confirmed_call_ids"] = len(cycles)
-    if (control["confirmed_call_ids"] != EXPECTED_CALLS or control["orphan_reply_cookies"]
+    if (control["confirmed_call_ids"] != expected or control["orphan_reply_cookies"]
             or control["unanswered_in_window"]
             or any(row.get("no_reply") for op, row in control["commands"].items() if op != "ping")
-            or any(control["commands"].get(op, {}).get("requests") != EXPECTED_CALLS
-                   or control["commands"].get(op, {}).get("ok") != EXPECTED_CALLS
+            or any(control["commands"].get(op, {}).get("requests") != expected
+                   or control["commands"].get(op, {}).get("ok") != expected
                    for op in ("offer", "answer", "delete"))):
         raise ValueError("ciclo NG incompleto")
     if (data(root / "ng-drain.json") != {"calls": [], "count": 0, "limit_reached": False}
@@ -192,10 +204,10 @@ def analyze(root):
     if int(field(proof, "END_NS")) <= int(field(proof, "START")):
         raise ValueError("execução SIPp sem intervalo positivo no relógio do guest")
     system = system_sampler.summarize(root / "sampler.jsonl", list(SBC_CPUS), list(QEMU_CPUS), window_epoch=window)
-    if not system["valid"] or system["window_samples"] < WINDOW_SECONDS - 5:
+    if not system["valid"] or system["window_samples"] < load.window_seconds - 5:
         raise ValueError("amostragem do SBC insuficiente na janela")
     return {
-        "status": "PASS", "calls": EXPECTED_CALLS, "SIPp_exit_codes": sipp,
+        "status": "PASS", "calls": expected, "SIPp_exit_codes": sipp,
         "host_window_start": window[0], "host_window_end": window[1],
         "capture_packets_each_side": host_count, "host_window_packets": records,
         "sip": sip, "ng": control, "pcma": pcma, "rtp": rtp,

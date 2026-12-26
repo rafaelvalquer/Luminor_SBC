@@ -24,6 +24,19 @@ class EgressGapTest(unittest.TestCase):
     def test_no_gap_when_no_egress_closes_the_interval(self):
         host = {(SBC_IP, "peer", 1): 1_000, ("peer", SBC_IP, 1): 3_000}
         self.assertIsNone(longest_gap(host, (0, 1)))
+        self.assertEqual(longest_gap(host, (0, 1), include_edges=True), {
+            "start_epoch": 0.001, "end_epoch": 1.0, "duration_ms": 999,
+            "ingress_packets_between_egress": 1, "boundary_limited": True,
+        })
+
+    def test_gated_gap_can_start_at_window_boundary(self):
+        host = {
+            ("peer", SBC_IP, 1): 10_000, (SBC_IP, "peer", 1): 110_000,
+            (SBC_IP, "peer", 2): 120_000,
+        }
+        gap = longest_gap(host, (0, 0.125), include_edges=True)
+        self.assertEqual(gap["duration_ms"], 110)
+        self.assertTrue(gap["boundary_limited"])
 
     def test_ng_reports_completed_operations_intersecting_interval(self):
         host = "127.0.0.1"

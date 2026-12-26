@@ -1,12 +1,55 @@
+from dataclasses import asdict
+import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 import audit_virtio_bridge as bridge
 from sip_analysis import SipMessage
+from virtio_bridge_host import LOADS, recorded_load
 
 
 class VirtioBridgeAuditTest(unittest.TestCase):
+    def test_archived_c10_without_profile_still_replays(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "bridge-inputs.json").write_text(json.dumps(asdict(LOADS["c10"])))
+            self.assertEqual(recorded_load(root), ("c10", LOADS["c10"]))
+
+    def test_c128_requires_consistent_recorded_window(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            inputs = root / "bridge-inputs.json"
+            recorded = {**asdict(LOADS["c128"]), "load_profile": "c128"}
+            inputs.write_text(json.dumps(recorded))
+            self.assertEqual(recorded_load(root), ("c128", LOADS["c128"]))
+            inputs.write_text(json.dumps({**recorded, "window_seconds": 60}))
+            with self.assertRaisesRegex(ValueError, "perfil Bridge VirtIO divergente"):
+                recorded_load(root)
+
+    def test_c128_rejects_underfilled_and_intermittent_load(self):
+        wire = {
+            "attempts_total": 480, "established_total": 480, "completed_total": 480,
+            "caps_observed": 10, "active_calls": {"avg": 116, "min": 116},
+        }
+        frames = [self.sip(1, "INVITE", 1, tag=None)]
+        with patch.object(bridge, "recorded_load", return_value=("c128", LOADS["c128"])), patch.object(
+            bridge.sip_analysis, "read_messages", return_value=frames
+        ), patch.object(bridge.sip_analysis, "analyze_leg", return_value=wire), patch.object(
+            bridge, "data", return_value={"uac_exit": 0, "uas_exit": 0}
+        ), patch.object(bridge, "parse_sipp_csv", return_value={"successful_cumulative": 480, "failed_cumulative": 0}), patch.object(
+            bridge, "sip_dialogues", return_value=480
+        ):
+            with self.assertRaisesRegex(ValueError, "carga ou ciclo SIP"):
+                bridge.verify_load(Path("."), Path("fixture.pcap"))
+            wire["active_calls"] = {"avg": 128, "min": 110}
+            with self.assertRaisesRegex(ValueError, "carga ou ciclo SIP"):
+                bridge.verify_load(Path("."), Path("fixture.pcap"))
+            wire["active_calls"] = {"avg": 128, "min": 127}
+            window, _, _ = bridge.verify_load(Path("."), Path("fixture.pcap"))
+            self.assertEqual(window, (18.8, 48.8))
+
     def sip(self, at, method, sequence, response=False, tag="callee", branch=None):
         caller, callee = bridge.UAC_IP, bridge.SBC_IP
         return SipMessage(

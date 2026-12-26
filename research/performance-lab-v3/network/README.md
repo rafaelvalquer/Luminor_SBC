@@ -534,6 +534,81 @@ Os manifestos internos e externos, os quatro replays e as
 | 3-B | `53d3a669647f83246b0e771af47a5ff705f20855d3595042a72c88e924c21d83` |
 | 4-A | `a5e414e514d39434b798cae504b5ac3328fdd4ff31844ecb5ffb82455f543c30` |
 
+### Bridge PCMA c128 em VirtIO
+
+~~~bash
+sudo bash research/performance-lab-v3/network/run_virtio_bridge_archive.sh \
+  "$EVIDENCE" "$RUNTIME" c128
+~~~
+
+O perfil usa 480 chamadas de 12,8 s a 10 CAPS com 30 s
+sustentados. Há um SIPp por ponta em um guest de quatro vCPUs.
+O ensaio funcional em VirtIO usa essa topologia e o controle
+veth anterior tem quatro shards. A comparação causal entre
+enlaces exige a mesma geração de carga.
+
+A estimativa de captura é de 283 MB por ponta. O guest tem
+1.536 MiB de RAM, imagem ext4 de 512 MiB e exige 340 MiB livres
+na imagem montada. O executor exige 2.048 MiB livres em tmpfs,
+4.096 MiB de RAM disponível no host e 256 MiB livres no destino
+do arquivo compactado. A coleta grava os PCAPs em RAM durante
+a carga, com buffers de captura de 64 MiB por ponta.
+
+O perfil verifica de 126 a 130 chamadas simultâneas na média
+por perna, mínimo amostrado de 116, intervalos e identidades
+SIP, paridade dos dois PCAPs, mídia PCMA e drenagem NG. O
+auditor também rejeita uma pausa agregada de egresso maior
+que 100 ms com ingressos no TAP, inclusive na borda da janela.
+O manifesto interno preserva o relatório de pausa com o
+código de saída. O manifesto externo inclui o arquivo
+compactado e as auditorias de mídia e cadência.
+
+Na primeira rodada, 480 chamadas completaram nas duas pernas
+e a média foi 128,656 chamadas a 10 CAPS. O filtro de captura
+do guest contou os 1.233.393 datagramas vistos no TAP. O PCAP
+do guest registrou 1.232.878. Os 515 ausentes estavam depois
+do último datagrama pareado e mais de 12 s após o fim da
+janela. Nenhuma das capturas relatou descarte de kernel. O
+executor rejeitou o braço por falta de paridade e preservou
+o arquivo e a análise em
+`E:/Luminor-SBC-evidence/P5-VirtIO-c128.UEBfgg93`.
+As repetições ativaram captura imediata no guest para evitar a
+retenção do bloco final antes do encerramento do tcpdump.
+
+Na repetição, os dois PCAPs coincidiram e o maior intervalo
+sem egresso agregado com ingressos foi de 9,495 ms. Os 480
+ciclos NG foram confirmados. Dois pacotes, um por direção e
+em diálogos distintos, chegaram 62 e 77 µs após o pedido
+NG DELETE, 227 e 213 µs antes da resposta. A auditoria
+preservou a falha e os dados em
+`E:/Luminor-SBC-evidence/P5-VirtIO-c128.dQ799rZC`.
+O limite de comparação continua sendo o DELETE confirmado.
+
+A terceira rodada repetiu a divergência na mesma transição.
+Os dois PCAPs registraram 1.233.083 datagramas cada, sem
+descartes. Dois pacotes de diálogos diferentes ingressaram
+128 e 163 µs após o pedido e 173 e 59 µs antes da confirmação
+NG. O maior intervalo agregado com ingresso foi de 9,720 ms.
+Os rastros disponíveis medem o intervalo no fio. O instante
+interno de remoção da sessão no daemon permanece em aberto.
+O c128 segue reprovado no gate de mídia. O próximo controle
+deve separar o fim do RTP do início do DELETE, mantendo a
+mesma carga de mídia e os gates.
+
+| Rodada | Resultado | SHA-256 de `trial.tar.gz` |
+| --- | --- | --- |
+| `UEBfgg93` | Captura do guest incompleta | `9569b984ec3fad08e44ccb8a9bbca8f4757db47571256059e3f4c60e14c3cf6e` |
+| `dQ799rZC` | PCAPs íntegros, dois ingressos sem egresso | `f4b47cde23ac53f493fbecf2b6413925095d35a86156d9277d7572fac4a4ad9a` |
+| `GbH2SoXD` | PCAPs íntegros, dois ingressos sem egresso | `d7d9de4cb1d0cafb9f76b873410ca4e4cb086c4018b5054f4cfda7a90bb25b22` |
+
+Os três arquivos e seus manifestos conferiram no Debian de
+recuperação. O último está em
+`E:/Luminor-SBC-evidence/P5-VirtIO-c128.GbH2SoXD`.
+O replay c10 original preservou os resultados de Bridge,
+cadência e escalonamento. As 174 regressões passaram.
+As rodadas ocorreram em QEMU TCG, com outra VM detectada no
+pré-flight. Os dados não qualificam capacidade da NIC.
+
 ## Sequência P5
 
 1. Reaproveite a matriz local com --network none e endereços no loopback como

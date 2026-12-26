@@ -2,17 +2,30 @@
 # Preserva a rodada Bridge VirtIO em volumes sem espaço para dois PCAPs brutos.
 set -euo pipefail
 umask 077
-[[ $# == 2 && $EUID == 0 ]] || { printf 'Uso (root): %s SAÍDA RUNTIME\n' "$0" >&2; exit 2; }
+[[ $# -ge 2 && $# -le 3 && $EUID == 0 ]] || { printf 'Uso (root): %s SAÍDA RUNTIME [c10|c128]\n' "$0" >&2; exit 2; }
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 out=$(realpath -m -- "$1")
 runtime=$(realpath -e -- "$2")
+profile=${3:-c10}
+[[ $profile == c10 || $profile == c128 ]]
+if [[ $profile == c128 && $(df -Pk -- "$(dirname -- "$out")" | awk 'END {print $4}') -lt 262144 ]]; then
+    printf 'c128 requer 256 MiB livres no destino do arquivo\n' >&2
+    exit 2
+fi
 mkdir -- "$out"
 scratch=$(mktemp -d /dev/shm/luminor-virtio-archive.XXXXXXXX)
 printf '%s\n' "$scratch" > "$out/scratch"
 run="$scratch/run"
 rc=0
-bash "$here/run_virtio_probe.sh" "$run" "$runtime" > "$out/launcher.log" 2>&1 || rc=$?
+bash "$here/run_virtio_probe.sh" "$run" "$runtime" "$profile" > "$out/launcher.log" 2>&1 || rc=$?
 printf '%s\n' "$rc" > "$out/launcher-status"
+if [[ ! -s $run/manifest.sha256 ]]; then
+    if [[ $rc == 0 ]]; then rc=1; fi
+    printf '%s\n' "$rc" > "$out/archive-status"
+    rmdir -- "$scratch" 2>/dev/null || true
+    printf 'Executor encerrou sem manifesto. Consulte %s/launcher.log\n' "$out" >&2
+    exit "$rc"
+fi
 (cd -- "$run" && sha256sum -c --quiet manifest.sha256)
 cadence_rc=0
 if python3 -B "$here/audit_virtio_cadence.py" "$run" > "$scratch/cadence.json" 2> "$out/cadence-errors.log"; then
@@ -41,7 +54,7 @@ free_kib=$(df -Pk -- "$out" | awk 'END {print $4}')
 cp -- "$archive" "$out/trial.tar.gz.tmp"
 cmp -- "$archive" "$out/trial.tar.gz.tmp"
 mv -- "$out/trial.tar.gz.tmp" "$out/trial.tar.gz"
-for name in audit.json result-status run-status; do
+for name in audit.json result-status run-status egress-gap.json egress-gap-errors.log egress-gap-status; do
     if [[ -f $run/$name ]]; then cp -- "$run/$name" "$out/"; fi
 done
 printf '%s\n' "$rc" > "$out/archive-status"

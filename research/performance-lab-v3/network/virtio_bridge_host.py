@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Preparação do SBC e coleta local durante o Bridge em QEMU."""
 from argparse import ArgumentParser
+from dataclasses import asdict, dataclass
+import json
 from pathlib import Path
 import os
 import signal
@@ -18,22 +20,44 @@ import system_sampler
 
 SBC_CPUS = (16, 18, 20, 22)
 QEMU_CPUS = (24, 26, 28, 30)
-EXPECTED_CALLS = 142
-CALL_SECONDS = 5
-SETTLE_SECONDS = 5
-WINDOW_SECONDS = 60
-TARGET_CAPS = 2
+@dataclass(frozen=True)
+class Load:
+    expected_calls: int
+    call_seconds: float
+    settle_seconds: int
+    window_seconds: int
+    target_caps: int
 
 
-def prepare(out, stage, runtime):
-    scenarios.write_scenarios(stage, "bridge", CALL_SECONDS)
-    media.prepare_fixtures(stage, "PCMA", "PCMA", CALL_SECONDS + 15)
+LOADS = {"c10": Load(142, 5, 5, 60, 2), "c128": Load(480, 12.8, 5, 30, 10)}
+
+
+def recorded_load(root):
+    inputs = json.loads((root / "bridge-inputs.json").read_text())
+    profile = inputs.get("load_profile", "c10")
+    load = LOADS.get(profile)
+    if load is None or any(inputs.get(key) != value for key, value in asdict(load).items()):
+        raise ValueError("perfil Bridge VirtIO divergente dos insumos declarados")
+    return profile, load
+
+
+def prepare(out, stage, runtime, load_profile):
+    load = LOADS[load_profile]
+    scenarios.write_scenarios(stage, "bridge", load.call_seconds)
+    media.prepare_fixtures(stage, "PCMA", "PCMA", load.call_seconds + 15)
+    profile_fields = {}
+    if load_profile != "c10":
+        profile_fields["load_profile"] = load_profile
+        save_json(stage / "load.json", {
+            **profile_fields, "expected_calls": load.expected_calls,
+            "call_ms": round(load.call_seconds * 1000),
+            "call_period_ms": 1000 // load.target_caps,
+        })
     write_profile(out / "profile.json", None)
     compile_sbc_config(ROOT / "engines/opensips/compile-trunks.py", out / "profile.json",
                        out / "opensips.raw.cfg", out / "opensips.cfg", runtime / "modules", False, None)
     save_json(out / "bridge-inputs.json", {
-        "expected_calls": EXPECTED_CALLS, "call_seconds": CALL_SECONDS,
-        "settle_seconds": SETTLE_SECONDS, "window_seconds": WINDOW_SECONDS, "target_caps": TARGET_CAPS,
+        **asdict(load), **profile_fields,
         "sbc_cpus": SBC_CPUS, "qemu_cpus": QEMU_CPUS,
         "sha256": {name: digest(path) for name, path in {
             "opensips": runtime / "bin/opensips", "rtpengine": runtime / "bin/rtpengine",
@@ -90,6 +114,7 @@ def main():
     assembly = commands.add_parser("prepare")
     for name in ("out", "stage", "runtime"):
         assembly.add_argument(name, type=Path)
+    assembly.add_argument("load_profile", nargs="?", choices=LOADS, default="c10")
     readiness = commands.add_parser("wait-ng")
     readiness.add_argument("pid", type=int)
     observer = commands.add_parser("sample")

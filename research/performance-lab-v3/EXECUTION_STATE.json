@@ -3,10 +3,10 @@
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",
   "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-dev",
-  "phase": "P1 diagnóstico e controle, P2 mitigação inconclusiva, P3.2 reancoragem, P4 Bridge c128 exploratório, P5 Bridge c10/c128 em veth e c10 funcional em VirtIO, P8 e P10 preparação",
+  "phase": "P1 diagnóstico e controle, P2 mitigação inconclusiva, P3.2 reancoragem, P4 Bridge c128 exploratório, P5 Bridge c10/c128 em veth, c10 funcional em VirtIO e c128 VirtIO reprovado no DELETE, P8 e P10 preparação",
   "experiment": "P1.2 poller-size c1000",
   "hypothesis": "Em c1000 32/1, reduzir de 128 para 16 eventos por espera pode alterar CPU e cauda de encaminhamento. O ABBA mede o efeito sem o observador.",
-  "last_completed": "P5 VirtIO c10 ABBA passou funcionalmente no Debian de recuperação, com 568 chamadas, 239.127 pares PCMA e 417.341 eventos de escalonamento sem perda. A maior pausa com ingresso foi 21,655 ms. CPU do observador inconclusiva com VM concorrente. Evidência em E:/Luminor-SBC-evidence/P5-VirtIO-c10-ABBA.iGqkoZfD. Na falha anterior houve 3,606 s sem egresso RTP e atraso de até 3,903 s no NG, com causa aberta. Bridge c128 em veth passou em duas rodadas com 960 chamadas e 767.100 pares PCMA. Último arquivo em .work/wsl-p5-veth-bridge-c128-repeat-20261226/trial.tar.gz. P4 c128 passou em quatro braços de oito vCPUs, com 1.920 chamadas, 5.760 operações NG e 225.805 pares PCMA. CANCEL e re-INVITE passaram em 2×2 e 4×1 no Debian. O firewall RC.2 descartou o peer recusado e a sonda atestou quatro processos reais em userspace.",
+  "last_completed": "P5 VirtIO c128 teve três rodadas a 10 CAPS. A primeira perdeu evidência na cauda do PCAP do guest. As duas capturas integrais passaram na paridade e falharam no gate PCMA, com quatro ingressos sem egresso entre pedido e confirmação do NG DELETE. Os 960 ciclos NG das duas rodadas foram confirmados, e a maior pausa agregada foi 9,720 ms. Último arquivo em E:/Luminor-SBC-evidence/P5-VirtIO-c128.GbH2SoXD/01/trial.tar.gz. P5 VirtIO c10 ABBA passou funcionalmente no Debian de recuperação, com 568 chamadas, 239.127 pares PCMA e 417.341 eventos de escalonamento sem perda. A maior pausa com ingresso foi 21,655 ms. CPU do observador inconclusiva com VM concorrente. Evidência em E:/Luminor-SBC-evidence/P5-VirtIO-c10-ABBA.iGqkoZfD. Na falha anterior houve 3,606 s sem egresso RTP e atraso de até 3,903 s no NG, com causa aberta. Bridge c128 em veth passou em duas rodadas com 960 chamadas e 767.100 pares PCMA. Último arquivo em .work/wsl-p5-veth-bridge-c128-repeat-20261226/trial.tar.gz. P4 c128 passou em quatro braços de oito vCPUs, com 1.920 chamadas, 5.760 operações NG e 225.805 pares PCMA. CANCEL e re-INVITE passaram em 2×2 e 4×1 no Debian. O firewall RC.2 descartou o peer recusado e a sonda atestou quatro processos reais em userspace.",
   "processes": [
     {
       "exec_session": 86928,
@@ -192,7 +192,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Qualificar o executor VirtIO c128 com orçamento de captura e gates de perda, pausa e drenagem. Repetir o c10 em janela dedicada se for preciso estimar o custo do rastreamento. A matriz 1×8/2×4/4×2/8×1 e o ciclo SIP 2×2/4×1 passaram. RC.2 confirmou firewall com UDP real e argv das faixas históricas em userspace. Falta atestar pool legado, revisão, invocação e namespace no systemd. O ABBA de tamanho de lote fechou um bloco elegível; faltam dois blocos e espaço de captura para confirmar ganho.",
+  "next_action": "Executar controle VirtIO c128 com intervalo verificável entre fim do RTP e pedido DELETE, mantendo a carga de mídia e os gates da referência. Comparar a transição com as duas rodadas reprovadas. A matriz 1×8/2×4/4×2/8×1 e o ciclo SIP 2×2/4×1 passaram. RC.2 confirmou firewall com UDP real e argv das faixas históricas em userspace. Falta atestar pool legado, revisão, invocação e namespace no systemd. O ABBA de tamanho de lote fechou um bloco elegível; faltam dois blocos e espaço de captura para confirmar ganho.",
   "results": [
     "results/P4-BRIDGE-NATIVE-AND-EIGHT.md",
     "results/RC2-MEDIA-LAYOUT.md",
