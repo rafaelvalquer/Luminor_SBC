@@ -2,7 +2,7 @@
 """Resume a trilha NG de encerramento do runtime local em modo somente leitura."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 import hashlib
 import json
 from pathlib import Path
@@ -26,6 +26,7 @@ def audit(directory):
         raise ValueError("estatística final de sessões locais indisponível")
 
     requests, replies = defaultdict(set), defaultdict(set)
+    request_counts, reply_counts = Counter(), Counter()
     all_requests = []
     log = directory / "rtpengine.log"
     with log.open(encoding="utf-8", errors="strict") as stream:
@@ -40,11 +41,29 @@ def audit(directory):
                 seen = replies
             if match["call"]:
                 seen[command].add(match["call"])
+                counts = request_counts if seen is requests else reply_counts
+                counts[command] += 1
 
     answered = requests["offer"] & requests["answer"] & replies["answer"]
     without_delete = answered - requests["delete"]
+    all_requests.sort()
     longest_gap = max(zip(all_requests, all_requests[1:]), key=lambda pair: pair[1] - pair[0], default=None)
-    count_matches = listed_sessions == final_sessions == len(without_delete)
+    controls = summary.get("controlstatistics", {})
+    coverage = {}
+    for command in ("offer", "answer", "delete"):
+        expected = controls.get(f"total{command}count")
+        coverage[command] = {
+            "runtime": expected,
+            "requests": request_counts[command],
+            "replies": reply_counts[command],
+            "same_call_ids": requests[command] == replies[command],
+            "matches": type(expected) is int and expected >= 0
+            and expected == request_counts[command] == reply_counts[command]
+            and requests[command] == replies[command],
+        }
+    log_complete = bool(answered) and all(row["matches"] for row in coverage.values())
+    count_matches = (log_complete and type(listed_sessions) is int
+                     and listed_sessions == final_sessions == len(without_delete))
     with log.open("rb") as stream:
         log_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
     return {
@@ -56,6 +75,8 @@ def audit(directory):
         "answered_without_observed_delete": len(without_delete),
         "retained_calls_listed": listed_sessions,
         "retained_calls_stats": final_sessions,
+        "control_count_coverage": coverage,
+        "control_log_complete_by_count": log_complete,
         "counts_agree": count_matches,
         "candidate_ids_sha256": hashlib.sha256("\n".join(sorted(without_delete)).encode()).hexdigest(),
         "longest_request_gap": {"start_epoch": longest_gap[0], "end_epoch": longest_gap[1],
