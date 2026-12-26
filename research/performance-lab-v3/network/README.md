@@ -471,6 +471,69 @@ com SHA-256
 Os manifestos interno e externo e os replays de Bridge, cadência
 e escalonamento conferiram.
 
+### Auditoria da pausa de egresso
+
+~~~bash
+python3 -B research/performance-lab-v3/network/audit_virtio_egress_gap.py "$REPLAY"
+~~~
+
+Na janela SIP de carga sustentada, o auditor procura o maior
+intervalo entre dois egressos PCMA do TAP com pelo menos um
+ingresso no interior do intervalo. O resultado inclui os
+comandos NG respondidos que cruzam o intervalo e o maior
+intervalo de amostragem sobreposto. Os horários de captura
+vêm do host. A contagem agrega as duas direções e serve para
+localizar a pausa antes de examinar diálogos e threads.
+
+O replay da rodada histórica em RAM reproduziu 3.605,945 ms de
+pausa, 3.604 ingressos, ANSWER de 3.903,244 ms e `statistics`
+de 3.591,745 ms. O intervalo de amostragem foi de 3.594,396 ms
+nos relógios de parede e monotônico.
+
+### Comparação pareada com rastreamento de escalonamento
+
+O Debian principal retornou `Wsl/Service/CreateInstance/E_FAIL`
+antes da carga. O `LuminorP7Recovery` executou o bloco com o
+mesmo kernel do guest, initrd base, SIPp, OpenSIPS, RTPengine
+e perfil de tráfego. Cada braço iniciou uma VM própria e guardou
+os PCAPs em tmpfs antes de arquivá-los em E:. A ordem foi
+A → B → B → A, com rastreamento ativo nos braços B. Cada
+janela sustentada teve 60 s a 2 CAPS.
+
+| Braço | Pares PCMA | SIP p99 (ms) | RTP p99 (ms) | Jitter máximo (ms) | CPU RTPengine (% de um núcleo) | Pico RSS SBC (MiB) | Maior pausa com ingresso (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1-A | 59.772 | 3,675 | 0,110 | 9,043 | 4,203 | 94,11 | 20,675 |
+| 2-B | 59.808 | 2,780 | 0,124 | 9,358 | 4,288 | 93,61 | 21,655 |
+| 3-B | 59.774 | 3,527 | 0,126 | 10,212 | 4,508 | 94,36 | 21,269 |
+| 4-A | 59.773 | 4,895 | 0,124 | 9,964 | 4,746 | 92,11 | 20,493 |
+
+Os quatro braços completaram 568 chamadas e seus ciclos NG,
+com 239.127 pares PCMA, zero descartes e zero sessões residuais.
+O maior ANSWER NG levou 0,259 ms. As duas trilhas somaram
+417.341 eventos sem perda. O coletor usou 0,341–0,343% de um
+núcleo e a espera máxima por CPU dos pollers foi de 0,755 ms.
+
+A CPU do RTPengine variou +2,02% e −5,01% nos dois pares
+instrumentado/controle, e o p99 RTP aumentou 0,014 e 0,002 ms.
+Os controles diferiram 12,92% em CPU. Uma VM concorrente iniciou
+às 08:59:59 com afinidade 0–31, sobrepondo parte do terceiro
+braço e o controle final. O custo do rastreamento segue
+inconclusivo. A pausa histórica não ocorreu nesse bloco.
+
+Os quatro arquivos estão em
+`E:/Luminor-SBC-evidence/P5-VirtIO-c10-ABBA.iGqkoZfD`.
+Cada diretório contém `trial.tar.gz` e o manifesto externo.
+Os manifestos internos e externos, os quatro replays e as
+170 regressões conferiram. O manifesto da raiz tem SHA-256
+`9a0f0515ac7996180f3929fd30ee7b33527b71093ed4abf83179c6ef4e521ea2`.
+
+| Braço | SHA-256 do arquivo |
+| --- | --- |
+| 1-A | `d086773bb45e50dd9f2e790625c48427056f8272ca174c7912ebe69d0fc2c817` |
+| 2-B | `efb5a4676a77b318eb899917f0db77f7aaa34e37e7a5151e0ba8b75d5ee74381` |
+| 3-B | `53d3a669647f83246b0e771af47a5ff705f20855d3595042a72c88e924c21d83` |
+| 4-A | `a5e414e514d39434b798cae504b5ac3328fdd4ff31844ecb5ffb82455f543c30` |
+
 ## Sequência P5
 
 1. Reaproveite a matriz local com --network none e endereços no loopback como
