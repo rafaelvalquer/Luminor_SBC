@@ -1,6 +1,6 @@
 # Próxima ação
 
-Com o [executor local P3](kernel-forwarding/README.md#execução-local-sem-o-servidor-docker), exercite um diálogo SIP via OpenSIPS B2BUA no guest Debian isolado. Verifique SDP negociado, paridade PCMA bidirecional, contadores por fluxo no kernel e zero sessões após BYE. A comparação de capacidade continua condicionada à bancada Linux nativa com gerador externo qualificado.
+A [prova SIP P3](results/P3-KERNEL-QEMU.md#chamada-sip-via-opensips-b2bua) comprovou ancoragem PCMA, incremento de contadores em kernel e drenagem após BYE. Em Linux nativo reservado, confirme kernel, headers, módulo e daemon, qualifique o gerador externo e execute o controle pareado userspace/kernel com a mesma mídia antes de subir concorrência. Registre CPU de processo, CPU do host por núcleo e IRQ/softirq.
 
 As duas ordens c1125/c1250 passaram em bancada livre com recursos iguais. Os deltas de CPU por pacote tiveram sinais opostos. Use blocos adicionais em ordem alternada para estimar a variação entre braços. Preserve runtime, afinidade e três capturas RTP por braço. Se a cauda SIP retornar, concilie a entrada e o retorno da chamada NG no worker OpenSIPS com as etapas após as estatísticas finais no RTPengine. [Ordens comparadas](mathematical-models/MODEL.md#comparação-em-ambas-as-ordens) · [Artefatos](EXECUTION_STATE.json)
 

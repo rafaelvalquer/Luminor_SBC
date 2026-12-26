@@ -28,6 +28,14 @@
     "result": "Executor local reproduziu a prova P3 completa no Debian 13 com QEMU TCG sem NIC. O manifesto do guest e o das fontes conferiram em 134 e 10 entradas. A execução fora do namespace privado foi recusada.",
     "next": "Comprovar em um diálogo SIP B2BUA o encaminhamento PCMA em kernel e a drenagem após BYE."
   },
+  "kernel_sip_checkpoint": {
+    "base": "d4d7e828",
+    "evidence": "E:/Luminor-SBC-evidence/P3-kernel-local.6VEDrbcp/kernel-proof.xI0rBOvR",
+    "manifest_sha256": "16d19e3f6ae60951533f61924ddf44ad976cd44c13d3f3fb1852cb667729f32b",
+    "sources_manifest_sha256": "144fa4ad69de93de80368a1d6289b20e7509d10ee71db433766d47a0809b4082",
+    "result": "OpenSIPS 3.6.10 e RTPengine Debian negociaram uma chamada SIP B2BUA no guest sem NIC. Os dois fluxos da tabela 43 avançaram de 240 para 260 pacotes, com 520 RTP PCMA e quatro RTCP íntegros e zero sessões ou fluxos residuais após BYE. Conferiram 151 entradas de evidência, 20 fontes, 173 arquivos do runtime P10 e 224 testes.",
+    "next": "Qualificar em Linux nativo reservado o controle pareado de CPU e os limites do gerador e do enlace antes de estimar capacidade."
+  },
   "lifecycle_checkpoint": {
     "base": "c5ca53a5",
     "workspace_inventory": "E:/Luminor-SBC-evidence/P6-resume-audit-20261226-164754-582",

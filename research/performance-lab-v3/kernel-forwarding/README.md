@@ -106,3 +106,15 @@ sudo unshare --mount --propagation private bash \
 ```
 
 O APT baixa os pacotes para a raiz descartável. As quatro montagens de dispositivos e a montagem de `/proc` são removidas antes de criar o disco do guest. O QEMU inicia sem NIC. Cada execução mantém pré-teste, logs, hashes das fontes e a pasta `kernel-proof.*` com o manifesto e o veredito. A preparação consulta os repositórios correntes do Debian 13 e fixa a versão do RTPengine e do DKMS. O kernel efetivo consta no resultado do guest.
+
+### Chamada SIP com OpenSIPS B2BUA
+
+Passe como segundo argumento o diretório do runtime OpenSIPS 3.6, com `bin/opensips`, `modules/` e `lib/`. O executor usa o compilador de trunks do repositório, confere a configuração com `opensips -C` e mantém os dois peers SIP no loopback. O OpenSIPS envia NG ao RTPengine Debian da tabela 43.
+
+```bash
+sudo unshare --mount --propagation private bash \
+    research/performance-lab-v3/kernel-forwarding/run-local-guest.sh \
+    /mnt/e/Luminor-SBC-evidence /caminho/do/runtime-opensips
+```
+
+O veredito exige Call-IDs distintos e correlacionados nas duas pernas, SDP ancorado, RTP PCMA e RTCP íntegros, incremento esperado por porta no kernel e esvaziamento da lista NG e da tabela após o BYE. A pasta `guest/sip/` contém configuração, rastros da sinalização recebida, consultas NG, contadores por fluxo e hashes do runtime.

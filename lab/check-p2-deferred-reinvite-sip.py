@@ -87,9 +87,9 @@ def forwarded_invite(origin, peer, call_id=None):
         assert response.status and 100 <= response.status < 200, ("before peer INVITE", response.start)
 
 
-def validate_sdp(body, direction, payload_type=8):
+def validate_sdp(body, direction, payload_type=8, *, relay_host=SBC[0]):
     lines = body.splitlines()
-    assert f"c=IN IP4 {SBC[0]}" in lines, body
+    assert f"c=IN IP4 {relay_host}" in lines, body
     media, = [line.split() for line in lines if line.startswith("m=audio ")]
     assert media[2:] == ["RTP/AVP", str(payload_type)], body
     observed = [line.removeprefix("a=") for line in lines if line in (
@@ -180,13 +180,13 @@ class Call:
         self.session_ids = self.inventory()
         assert len(self.session_ids) == 1, self.session_ids
 
-    def establish(self, codec="PCMA"):
+    def establish(self, codec="PCMA", *, relay_host=SBC[0]):
         caller, callee = self.legs
         self.codec = codec
         self.payload_type = {"PCMA": 8, "PCMU": 0}[codec]
         cseq, _ = caller.send_request("INVITE", body=caller.sdp("sendrecv", codec=codec))
         invite = forwarded_invite(caller, callee)
-        callee.relay_port = validate_sdp(invite.body, "sendrecv", self.payload_type)
+        callee.relay_port = validate_sdp(invite.body, "sendrecv", self.payload_type, relay_host=relay_host)
         callee.call_id = invite.fields["call-id"]
         assert caller.call_id != callee.call_id
         callee.origin = f"{invite.fields['to']};tag={callee.local_tag}"
@@ -195,12 +195,13 @@ class Call:
         callee.route = invite.fields.get("record-route")
         callee.send_reply(invite, "200 OK", body=callee.sdp("sendrecv", codec=codec))
         response = expect(caller.sip, "SIP/2.0", cseq=f"{cseq} INVITE", status=200, call_id=caller.call_id)
-        caller.relay_port = validate_sdp(response.body, "sendrecv", self.payload_type)
+        caller.relay_port = validate_sdp(response.body, "sendrecv", self.payload_type, relay_host=relay_host)
         caller.destination = response.fields["to"]
         caller.uri = contact(response.fields)
         caller.route = response.fields.get("record-route")
         caller.send_request("ACK", cseq=cseq)
-        expect(callee.sip, "ACK", cseq=invite.fields["cseq"].replace("INVITE", "ACK"), call_id=callee.call_id)
+        ack = expect(callee.sip, "ACK", cseq=invite.fields["cseq"].replace("INVITE", "ACK"), call_id=callee.call_id)
+        return invite, response, ack
 
     def source_id(self, side):
         return self.ssrc_base + side
@@ -291,7 +292,8 @@ class Call:
         cseq, _ = origin.send_request("BYE")
         bye = expect(peer.sip, "BYE", call_id=peer.call_id)
         peer.send_reply(bye, "200 OK")
-        expect(origin.sip, "SIP/2.0", cseq=f"{cseq} BYE", status=200, call_id=origin.call_id)
+        response = expect(origin.sip, "SIP/2.0", cseq=f"{cseq} BYE", status=200, call_id=origin.call_id)
+        return bye, response
 
 
 def wait_empty_media():

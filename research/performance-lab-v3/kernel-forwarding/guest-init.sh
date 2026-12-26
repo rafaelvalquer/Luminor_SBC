@@ -131,5 +131,13 @@ else:
 PYTHON
 python3 -B "$proof/verify_kernel_cpu_control.py" "$out/cpu-control" "${pids[0]}" "$user_pid" \
     > "$out/cpu-control-console.json"
+if [[ -d /opt/luminor-sip ]]; then
+    for address in 192.168.56.10 192.168.56.20 192.168.56.30; do
+        ip -4 addr add "$address/32" dev lo
+    done
+    sip=/opt/luminor-sip
+    PYTHONPATH="$proof:$sip/lab" \
+        python3 -B "$sip/research/performance-lab-v3/kernel-forwarding/verify_kernel_sip.py" "$sip" "$out/sip"
+fi
 nft -s list ruleset > "$out/rules-after.txt"
 cmp -- "$out/rules-before.txt" "$out/rules-after.txt"

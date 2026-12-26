@@ -2,8 +2,8 @@
 set -Eeuo pipefail
 umask 077
 
-if (( EUID != 0 || $# != 1 )); then
-    printf 'Uso: unshare --mount --propagation private bash %s DIRETORIO_DE_EVIDENCIAS\n' "$0" >&2
+if (( EUID != 0 || $# < 1 || $# > 2 )); then
+    printf 'Uso: unshare --mount --propagation private bash %s DIRETORIO_DE_EVIDENCIAS [RUNTIME_OPENSIPS]\n' "$0" >&2
     exit 2
 fi
 if [[ $(readlink /proc/self/ns/mnt) == "$(readlink /proc/1/ns/mnt)" ]]; then
@@ -27,6 +27,18 @@ inputs=(
     benchmarks/capacity-cps10/results/qualification/local_passthrough_g729_q1/uac.g729
 )
 version=12.5.1.31-1+deb13u1
+sip_inputs=()
+if (( $# == 2 )); then
+    runtime=$(realpath -e -- "$2")
+    [[ -x $runtime/bin/opensips && -d $runtime/modules && -d $runtime/lib ]]
+    sip_inputs=(
+        lab/check-p2-deferred-reinvite-sip.py
+        lab/sip_cancel.py
+        engines/opensips/{compile-trunks,render_routing_numbers_v2,routing_numbers_v2,routing_plan_v2,routing_v2_egress_policies,simulate_routing_numbers_v2}.py
+        engines/opensips/templates/p0.cfg
+        research/performance-lab-v3/kernel-forwarding/verify_kernel_sip.py
+    )
+fi
 
 run=$(mktemp -d "$output_root/P3-kernel-local.XXXXXXXX")
 printf 'Evidências: %s\n' "$run"
@@ -59,7 +71,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-sha256sum -- "${inputs[@]}" \
+sha256sum -- "${inputs[@]}" "${sip_inputs[@]}" \
     research/performance-lab-v3/kernel-forwarding/{run-local-guest,boot,guest-init}.sh > "$run/sources.sha256"
 cp -- "$source_dir/run-local-guest.sh" "$run/"
 cd -- "$scratch"
@@ -85,5 +97,16 @@ sha256sum --check --quiet "$run/sources.sha256"
 mkdir -p -- "$guest/evidence" "$guest/opt/luminor-proof" "$guest/usr/local/sbin"
 install -m 0755 "$source_dir/guest-init.sh" "$guest/usr/local/sbin/luminor-kernel-proof"
 cp -- "${inputs[@]}" "$guest/opt/luminor-proof/"
+if (( ${#sip_inputs[@]} )); then
+    sip=$guest/opt/luminor-sip
+    mkdir -p -- "$sip/bin"
+    install -m 0755 "$runtime/bin/opensips" "$sip/bin/"
+    cp -a -- "$runtime/modules" "$runtime/lib" "$sip/"
+    cp --parents -- "${sip_inputs[@]}" "$sip/"
+    (
+        cd -- "$sip"
+        find -L bin modules lib -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+    ) > "$sip/runtime.sha256"
+fi
 LUMINOR_KERNEL_GUEST_ROOT="$guest" LUMINOR_KERNEL_OUTPUT_ROOT="$run" TMPDIR="$scratch" \
     bash "$source_dir/boot.sh"
