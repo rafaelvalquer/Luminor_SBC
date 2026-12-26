@@ -55,19 +55,24 @@ def compare(pcap, shards):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
+    parser.add_argument("--all", action="store_true", help="verifica cada captura RTP da rodada")
     args = parser.parse_args()
     result = json.loads((args.run / "result.json").read_text())
     if result.get("mode") != "bridge":
         parser.error("use apenas a captura Bridge PCMA")
-    evidence = result["rtp_capture_file"]
-    capture = args.run / Path(evidence["path"]).name
-    if capture.stat().st_size != evidence["bytes"] or digest(capture) != evidence["sha256"]:
-        raise SystemExit("captura RTP diverge do tamanho ou SHA-256 registrado")
-    comparisons = compare(capture, result["parameters"]["shards"])
-    print(json.dumps(comparisons, indent=2))
+    evidence = [result["rtp_capture_file"]]
+    if args.all and result.get("rtp_samples"):
+        evidence = [sample["capture_file"] for sample in result["rtp_samples"]]
+    verified = {}
+    for item in evidence:
+        capture = args.run / Path(item["path"]).name
+        if capture.stat().st_size != item["bytes"] or digest(capture) != item["sha256"]:
+            raise SystemExit(f"{capture.name} diverge do tamanho ou SHA-256 registrado")
+        verified[capture.name] = compare(capture, result["parameters"]["shards"])
+    print(json.dumps(verified if args.all else next(iter(verified.values())), indent=2))
     print("Comparação de payload amostral para os pacotes pareados. Pacotes sem par exigem inspeção.")
     return int(any(not m["matched"] or m["different_payload"] or m["ambiguous_or_duplicate"]
-                   for m in comparisons.values()))
+                   for comparison in verified.values() for m in comparison.values()))
 
 
 if __name__ == "__main__":

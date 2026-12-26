@@ -254,3 +254,7 @@ Execuções feitas com a máquina ociosa, sem benchmark concorrente.
 A matriz Bridge c1000 corrigida está no contêiner luminor-expoll-codex-matrix. O primeiro controle sustentou 249,305% de um núcleo no RTPengine a 10 CAPS. As observações pareadas iniciais com dois pollers foram 151,915% e 151,746%, cada qual com um único par. A duração, SIP p99, RSS e hashes estão em research/performance-lab-v3/results/exp-epoll-001-primeiro-controle.md. O valor de jitter e perda vem de amostras curtas. A confirmação ABBA e a atribuição da contenção esperam a matriz completa.
 
 O executável de qualificação 3.0 e a VM Debian foram preparados no checkpoint 62a27f23. A fila local aguarda a liberação do Ryzen e usa a mesma trava de exclusividade. Consulte research/performance-lab-v3/EXECUTION_STATE.json.
+
+## Canário 3.0 validado
+
+O reteste funcional na Hostinger passou com Bridge c64, dois pollers, três amostras RTP íntegras no recorte de pacotes pareados, 316/316 chamadas e zero sessões residuais. A matriz de desempenho no Ryzen permanece separada. O Docker local não expõe /dev/kvm. O guest Debian planejado usa TCG para comprovar offload e qualidade funcional.

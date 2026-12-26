@@ -27,3 +27,5 @@ As bibliotecas RC.2 reference e optimized locais conferem com SHA256SUMS. readel
 ## P2 · Diagnóstico offline
 
 O replay alinhado por relógio e processos confirmou suspeita de stall no Luminor c350 após 70 s, com 351 sessões NG. O replay Standard ficou sem alerta e mantém DEGRADED. A causa permanece em investigação. [Cronologia](OPENSIPS_C350.md) · [Verificador](opensips/README.md)
+
+P0 avançou com PASS de unidade e canário nativo epoll e io_uring. P7 tem evidência funcional de ativação, com avaliação comparativa pendente. O Docker Desktop não expõe /dev/kvm, portanto P3 seguirá com TCG para a prova funcional. A matriz Ryzen completou o primeiro bloco, sem vencedor homologado.
