@@ -2,6 +2,10 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Corrida de confirmação reproduzida e preservada em bancada
+
+Com o callback retido após a confirmação no B2BE, o controle recebeu 408 e perdeu a tupla. Na variante de preservação, a origem recebeu 200, as duas pernas completaram ACK e BYE/200 e o RTPengine voltou a zero sessões. A integração continua pendente dos controles de concorrência e validação do destino tardio. [Comando, PCAPs e hashes](docs/development/routing-p5.md#corrida-entre-confirmação-b2be-e-expiração-b2bl).
+
 ## Timeout e CANCEL comum no bundle experimental
 
 O bundle 8d8daf95 armou a retenção apenas no timeout observado. O CANCEL comum encerrou com 200, 487 e ACK. O 2xx de From-tag divergente ficou sem ACK ou BYE e os dois diálogos válidos terminaram. A revisão identificou uma corrida entre a confirmação no B2BE e a atualização da tupla B2BL. [PCAP, comandos e limites](docs/development/routing-p5.md#armamento-explícito-na-expiração-em-bancada).

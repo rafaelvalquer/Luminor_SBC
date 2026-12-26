@@ -636,6 +636,21 @@ O verificador também confirmou 408 e ausência de 2xx de INVITE no ingresso da 
 
 A revisão encontrou uma janela em que o B2BE confirma a perna e libera a referência `uac_tran` antes de o callback atualizar a tupla B2BL. Nessa janela, o helper ainda pode retornar 0 e o cleaner apagar a tupla que pertence ao callback vencedor. A próxima prova deve reter o callback nessa janela e confirmar que o cleaner preserva a chamada. O filtro de identidade também roda depois da atualização do estado no TM. O resultado do quadro 44 comprova a ausência de saída SIP para a identidade divergente. Ainda falta validar antes da atualização da transação e conferir os destinos derivados de Contact e Record-Route conforme a política do trunk. O protótipo permanece restrito à bancada.
 
+#### Corrida entre confirmação B2BE e expiração B2BL
+
+O teste A/B usou o manifesto de bancada `e56f1c4239cca077ba0926b1ff152d7d80c552f29e03e1c090e98ff60484f2a3`, versão pareada `0.1.0~ngid8defer16+racelab1+w2deferred1`. O comando `unshare --net --mount --propagation private bash harness-expiry-race-v1/run.sh` instalou o bundle em Debian 13 QEMU sem NIC e conferiu os três módulos. A primeira perna de saída recebeu 503. A alternativa respondeu 200 antes do timeout. Uma pausa exclusiva da fixture reteve o callback por cinco segundos após a confirmação no B2BE e após soltar o lock da entidade. O cleaner executou durante essa pausa nos dois casos.
+
+| Caso | Resultado SIP e estado |
+| --- | --- |
+| Controle | O 200 da alternativa apareceu no quadro 20. O cleaner removeu a tupla antes de o callback atualizar o B2BL, a origem recebeu 408 no quadro 26 e a perna alternativa foi encerrada. O callback encontrou a tupla ausente ao voltar. |
+| Preservação | O helper reconheceu a entidade confirmada sob lock. Quatro varreduras adiaram a remoção. A origem recebeu 200 no quadro 26. Houve ACK nos quadros 27 e 32, BYE nos quadros 34 e 36 e respostas 200 nos quadros 40 e 37. O RTPengine tinha uma sessão ativa antes do BYE e zero após o encerramento. |
+
+O verificador `lab/check-p5-setup-confirm-race.py` aceitou os PCAPs com `--expect expired` e `--expect preserved`, respectivamente. Ele confere Call-IDs distintos, tags, CSeq, sequência de quadros e encerramento nas duas pernas. Os dois casos tiveram zero descartes no tcpdump. A prova observa sinalização e estado NG. A qualidade do áudio e a capacidade exigem outros ensaios. Os dois controles com expectativas invertidas foram recusados. A suíte offline com 133 testes passou. Os índices negative-controls.sha256 e offline.sha256 têm SHA-256 3c906d07494ccf2befa8a4a5b458f847cabb122bdfd4f2813bfae7be46cd398c e 8cfec140901878d925a5dac5d52788a324a0e1374e5f5555851de174843b8668, respectivamente.
+
+As capturas têm SHA-256 `eaa3915000bf636d900a49c6f1df56ace2ad776f3399e048d4e1aaf279abaa6d` no controle e `136d1663c2f959f503a03c63664b2294d39b52bf40d633f022dd11db67365366` na preservação. O índice `verified-race.sha256` tem SHA-256 `acad432f9a45a34e298cb68907fe28177be38268127372fe81d5bb0009edee3a` e está em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4/setup-expiry-race-evidence-v1`. O arquivo `setup-expiry-race-lab-bundle-v1/bundle-racelab.tar.gz` tem SHA-256 `cb65df029fb262141b3868c72eef79f895deea14ec4fe4c941d5a74110ff11ed`.
+
+A revisão independente confirmou que o callback nativo `b2b_add_dlginfo` já troca o prazo inicial pelo lifetime da chamada. A decisão experimental preserva apenas os estados vivos confirmados e estabelecidos, sem redefinir esse lifetime. Para integração, resta limitar a espera se o callback nunca retornar, verificar a concorrência com CANCEL em outra célula e separar o hook de pausa dos módulos destinados à distribuição. A validação da resposta antes da atualização do TM e a verificação do destino efetivo a partir de Contact e Record-Route também continuam abertas.
+
 ## Prévia HMR no console Alpha
 
 No simulador de rotas, selecione **HMR de INVITE inicial** ou **HMR de resposta ao INVITE**. Informe a revisão, o trunk de ingresso e a mensagem SIP. Para resposta, informe também o número recebido no INVITE. A prévia exibe original, resultado, cabeçalhos alterados, mapeamento de código e hashes da revisão. O conteúdo é exibido como texto. A interface preserva CRLF de uma mensagem colada por inteiro enquanto o texto permanecer intacto.
