@@ -106,3 +106,20 @@ O controle 32/1 sustentou c1000 a 10 CAPS, completou 1.652/1.652 chamadas e cheg
 Durante a saída de um processo, o arquivo `/proc/242/stat` desapareceu entre a checagem de existência e a leitura. O observador detectou o stderr e encerrou antes de produzir o manifesto NG. O auditor marcou o braço como `REVISAR` e excluiu a rodada da comparação. O coletor agora registra a saída do PID e continua a amostragem quando o diretório do processo desapareceu. Erros de leitura com processo ainda presente continuam invalidando a coleta.
 
 A tentativa fica em `attempts/block3-control-ng-stat-20261226-033704`, com o log do lançador e as capturas originais. SHA-256 de `bridge/result.json` `a9f2d432e5fd54280cf9e7f929315eebdd8f2db36ef64008d3c3c8bc2c95496a` e de `ng/ng.pcap` `775d34caa397a18905bf4841a98d918be4ae569b2bb9f0092a0119b189141d0a`.
+
+### Terceiro par AB
+
+Na repetição, os dois braços sustentaram c1000 a 10 CAPS, concluíram 1.652/1.652 chamadas e confirmaram 1.652 DELETEs NG por braço, com zero resíduos. O manifesto NG foi produzido nos dois braços, ambos com stderr vazio. Nenhuma saída de PID durante uma leitura de `stat` ocorreu nesta repetição.
+
+| Braço | CPU RTPengine (% de uma CPU) | p99 SIP (ms) | Maior p99 RTP interno (ms) | Pico de RSS SBC (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Controle 32/1 | 215,085 | 1,987 | 0,490 | 250,41 |
+| F 16/16 | 198,729 | 3,475 | 0,801 | 211,41 |
+
+O delta de CPU foi −7,60%. O replay dos três trechos por braço conferiu 429.252 pares PCMA no controle e 440.298 em F, sem alteração de payload ou pacotes sem par dentro das janelas por SSRC. As respostas ao DELETE registraram 16.518.683 pacotes de entrada e saída no controle e 16.518.414 em F, com os contadores por direção conciliados e zero erros em ambos.
+
+A campanha segue `INCONCLUSIVE`, com 3/6 pares e 1/3 blocos elegíveis. A próxima execução usa `--pairs 4` para completar o segundo bloco na ordem F → controle.
+
+SHA-256 de `block3-control/bridge/result.json` `d277a204ccd6e94064c9750d5ba8d56f3fd9f77d9fb3f203f674fa23bf8241dd`, de `block3-f/bridge/result.json` `344e844ab6162c0574c9bf6d0d04a3c377577854951374373ea06e0d54781356` e de `abba-audit-pair3.json` `85313bb7bfec7ae3c069d4efc87beac04fa35c7ecc8f1b9e9bf492967a92fe4a`.
+
+A compactação NTFS dos nove PCAPs RTP das três rodadas do terceiro par preservou os hashes e recuperou 431.800.320 bytes durante a operação. O registro local `capture-storage-ntfs-pair3.json` informa cerca de 1,86 GiB livres no destino ao final.

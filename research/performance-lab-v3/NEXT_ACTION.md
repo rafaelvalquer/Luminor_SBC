@@ -4,7 +4,7 @@ Consulte [EXECUTION_STATE](EXECUTION_STATE.json) para localizar os artefatos e d
 
 1. Confirme espaço no volume do sistema, resposta do Docker e uma janela sem concorrência das outras cargas antes de iniciar medições no Ryzen.
 2. Compare a sobrecarga do [observador epoll por thread](profiling/epoll-observer/README.md) em janela dedicada antes da triagem P1.2. O unitário Linux e os canários NG e PCMA passaram no Debian local.
-3. Retome a [campanha ABBA c1000](results/EXP-EPOLL-001-RYZEN.md#primeiro-bloco-abba) em `.work/wsl-p1-abba-f-20261226-030013` com `--pairs 3`, após conferir a reserva e o espaço para capturas. Há 2/6 pares elegíveis e o ganho permanece inconclusivo.
+3. Retome a [campanha ABBA c1000](results/EXP-EPOLL-001-RYZEN.md#primeiro-bloco-abba) em `.work/wsl-p1-abba-f-20261226-030013` com `--pairs 4`, após conferir a reserva e o espaço para capturas. Há 3/6 pares elegíveis e o ganho permanece inconclusivo.
 4. Quando houver bancada dedicada, repita o degrau Bridge c1125 com três capturas nas posições planejadas. Use a série para refinar o intervalo de capacidade e mantenha o teste de recuperação do NG separado da comparação de CPU.
 
 A prova QEMU de reoferta PCMA já confirmou kernel → userspace → kernel e preservação de RTCP. Capacidade em kernel exige bancada nativa e gerador qualificado. As oito coortes direcionais RC.2 no Ryzen já passaram. A requalificação na Hostinger depende da autorização da transferência dos insumos.
