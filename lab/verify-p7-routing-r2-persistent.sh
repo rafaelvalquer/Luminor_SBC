@@ -283,19 +283,52 @@ trace_ready() {
                AND EXISTS (SELECT FROM luminor.sip_trace_message m WHERE m.trace_id=t.id AND m.leg='ingress' AND m.method='BYE' AND m.status=200)") == 1 ]]
 }
 trace_proof() {
-    local destination=$1 node boot logical result=0
+    local destination=$1 node boot logical result=0 snapshot_status=0
     IFS='|' read -r node boot logical < <(tail -n 1 "$cdr" | cut -d'|' -f1-3)
     [[ $node =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$ && $boot =~ ^[0-9a-f]{32}$ && $logical =~ ^[0-9a-f]{64}$ ]]
     wait_for trace_ready "$node" "$boot" "$logical" || result=$?
     pg -c "SELECT m.leg,m.direction,m.attempt,m.method,m.status FROM luminor.sip_trace_message m
         JOIN luminor.sip_trace t ON t.id=m.trace_id WHERE (t.node,t.boot,t.id)=('$node','$boot','$logical')
-        ORDER BY m.observed_us,m.id" >"$destination/sip-trace.txt"
+        ORDER BY m.observed_us,m.id" >"$destination/sip-trace.txt" || snapshot_status=$?
+    if ((result == 0)); then result=$snapshot_status; fi
     if ((result)); then
-        journalctl -b --no-pager -u luminor-sbc-sip-trace.service +            >"$destination/sip-trace-service.log"
-        printf 'SIP Ladder did not reconcile the failover and BYE for %s|%s|%s\n' +            "$node" "$boot" "$logical" >&2
+        journalctl -b --no-pager -u luminor-sbc-sip-trace.service \
+            >"$destination/sip-trace-service.log" 2>&1 || true
+        printf 'SIP Ladder proof failed for %s|%s|%s\n' "$node" "$boot" "$logical" >&2
         return "$result"
     fi
 }
+
+verify_after_reboot_call() (
+    local sampler
+    # Amostrar antes do INVITE. O prazo de escrita do coletor é de dois segundos.
+    # Excluir texto das consultas e payloads SIP da amostra.
+    PGOPTIONS='-c statement_timeout=1000' timeout -k 2s 180s runuser -u postgres -- \
+        psql -X -A -F '|' -v ON_ERROR_STOP=1 -d luminor_alpha -f - \
+        >"$out/sip-trace-locks.log" 2>&1 <<'SQL' &
+SELECT clock_timestamp() AS sampled_at, activity.pid AS writer_pid,
+       activity.state, activity.wait_event_type, activity.wait_event,
+       waiting_lock.locktype, waiting_lock.mode, waiting_lock.waitstart,
+       blocker.pid AS blocker_pid, blocker.usename AS blocker_role,
+       blocker.application_name AS blocker_application, blocker.state AS blocker_state,
+       blocker.xact_start AS blocker_xact_start
+FROM pg_stat_activity AS activity
+LEFT JOIN pg_locks AS waiting_lock ON waiting_lock.pid = activity.pid AND NOT waiting_lock.granted
+LEFT JOIN LATERAL unnest(
+    CASE WHEN activity.wait_event_type = 'Lock' THEN pg_blocking_pids(activity.pid)
+         ELSE ARRAY[]::integer[] END
+) AS blocking(pid) ON true
+LEFT JOIN pg_stat_activity AS blocker ON blocker.pid = blocking.pid
+WHERE activity.datname = current_database() AND activity.usename = 'luminor_sip_trace_writer'
+ORDER BY activity.pid, blocker.pid;
+\watch 0.25
+SQL
+    sampler=$!
+    trap 'kill "$sampler" 2>/dev/null || true; wait "$sampler" 2>/dev/null || true' EXIT
+    call "$out/after-reboot-call"
+    reconcile "$out/after-reboot-db" 3
+    trace_proof "$out/after-reboot-db"
+)
 
 if [[ $mode == prepare ]]; then
     mkdir -m 0700 "$out"
@@ -416,9 +449,7 @@ else
     (cd "$storage" && sha256sum --check --strict "$out/journals-before.sha256")
     systemctl start "$signaling"
     wait_for ready
-    call "$out/after-reboot-call"
-    reconcile "$out/after-reboot-db" 3
-    trace_proof "$out/after-reboot-db"
+    verify_after_reboot_call
     [[ -z $(comm -23 "$out/replayed-db/payload-sha256" "$out/after-reboot-db/payload-sha256") ]]
     printf 'R2_PERSISTENT_REBOOT=PASS\n'
 fi

@@ -431,3 +431,20 @@ No primeiro boot de `luminor-p8-w2-defer4:/w2branch-final/p7/fixture`, a instala
 Em `w2branch-final/p7-ladder-diagnosis`, o SQL do clone desligado confirmou a tentativa primária com 503, a ausência das entradas da alternativa e a presença de dois 200 do BYE com perna desconhecida. O coletor somou oito `persist_errors`, sem rejeição de identidade nem fila cheia. O PostgreSQL registrou cancelamentos enquanto inseria no índice de `sip_trace`, em intervalos próximos do prazo de dois segundos do coletor. Esses dados localizam a perda na persistência. A sessão que bloqueou a primeira escrita não foi identificada. O próximo diagnóstico em caso de recorrência deve correlacionar o HEP com `pg_stat_activity`, `pg_locks` e `pg_blocking_pids()` na janela do erro.
 
 No mesmo clone, o downgrade r2 → r1 → r2 executado separadamente passou. O script conferiu 42 CDRs, 42 marcos, seis sessões, 12 tentativas e filas vazias. O SQL admitiu os dois emissores RTCP da tentativa vencedora tanto em r1 como no retorno a r2. O SHA-256 de `failing-call-ladder.tsv` é `22590c90365eb4a7775c07ed5050c2bfd4485c0a48e7c5a1e1c6ba501172f25c`, o de `trace-units.log` é `9f85ab623b2c7fbd7a022e3bb3aa8b035087123762f1a84d47a0c87eecd919db` e o do serial do clone é `8b708df77304402c8f2727ecf196f249ff81c4fb9bf91e67bbd041ea0486482b`. O check integral da P7 permanece separado.
+
+#### Coleta SQL da chamada pós-reboot
+
+O script `lab/verify-p7-routing-r2-persistent.sh` inicia o amostrador antes do INVITE pós-reboot e o encerra na saída da prova, com limite de 180 s. A evidência `/proof/sip-trace-locks.log` no disco do guest registra PID, espera e tipo de lock do writer, além do PID, papel, aplicação e início da transação do bloqueador. A consulta omite texto de instruções e payloads. O fluxo salva o log da unidade se o oráculo falhar, inclusive quando a consulta que registra as linhas do Ladder também falhar.
+
+`bash -n lab/verify-p7-routing-r2-persistent.sh` e `git diff --check` passaram. O teste em Bash com substitutos de `psql`, `journalctl` e chamada SIP emitiu `P7_SAMPLER_MOCK=PASS`. Conferiu sucesso, timeout, erro no snapshot, erro ao registrar o journal, falha da chamada e encerramento do amostrador. Falta executar a consulta no PostgreSQL 17 do guest. A repetição anterior em `w2branch-final/p7-hep/fixture` perdeu o daemon com `unexpected EOF`. A leitura subsequente retornou `Docker Desktop is unable to start` durante `wsl.exe --unmount docker_data.vhdx`. O resultado do guest dessa repetição permanece indeterminado.
+
+Quando o engine voltar, consultar o estado de `luminor-w2branch-final-p7-hep` e ler o serial e o disco de evidências após desligamento do guest. Em seguida, criar uma fixture nova com o bundle defer7 do volume `luminor-p8-w2-defer4`, manifesto SHA-256 `3e0f0b91b9af7df5372ab31efbdcfffbf7f66f40add4b4e03c44474c4a7086b2`. Usar a raiz Debian e o bundle legado da prova anterior.
+
+```bash
+fixture=/proof/w2branch-final/p7-sql-locks/fixture
+bash lab/build-p7-w2-deferred-reboot-fixture.sh "$root_tar" "$bundle" "$fixture" --routing-r2 "$legacy"
+bash lab/run-p7-w2-deferred-reboot-qemu.sh "$fixture" prepare --routing-r2
+bash lab/run-p7-w2-deferred-reboot-qemu.sh "$fixture" check --routing-r2
+```
+
+Cruzar o PCAP HEP, `sip-trace-locks.log`, o journal da unidade e os cancelamentos do PostgreSQL pelo horário. Se a espera reaparecer, identificar a transação bloqueadora antes de alterar o prazo ou a escrita. O oráculo continua exigindo os 503 e 200 nas tentativas de egresso e o 200 do BYE de ingresso.
