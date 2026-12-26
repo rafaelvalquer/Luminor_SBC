@@ -2,6 +2,10 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Fronteira do WAIT no TM
+
+Em 213a9e3e, o 200 enviado 2,019 s após o 487 chegou ao B2BUA sem encontrar a entidade. Aos 8,063 s, o TM já não localizou a transação. O protótipo de retenção por célula compilou. A validação em execução requer bundle de bancada pareado. [PCAP, logs e hashes](docs/development/routing-p5.md#fronteira-do-wait-no-tm).
+
 ## Diagnóstico do encerramento após 2xx tardio
 
 O journal e o PCAP confirmaram que o TM entregou o final ao callback e que a entidade já havia sido apagada. O verificador versionado passou o caso real 487 e detectou a falha real de 2xx tardio. A correção ainda precisa manter o contexto do INVITE de saída durante o encerramento. [Comando, diagnóstico e evidências](docs/development/routing-p5.md#entidade-expirada-e-verificador-do-encerramento).
