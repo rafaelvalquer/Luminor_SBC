@@ -167,7 +167,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Retomar c1000 ABBA com --pairs 2 para executar BA e fechar o primeiro bloco após verificar reserva e espaço em D. Exigir os seis pares para avaliar ganho.",
+  "next_action": "Retomar c1000 ABBA com --pairs 3 para iniciar o segundo bloco após verificar reserva e espaço em C e D. Exigir os seis pares para avaliar ganho.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",

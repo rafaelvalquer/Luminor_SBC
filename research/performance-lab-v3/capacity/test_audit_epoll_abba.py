@@ -57,6 +57,7 @@ class EpollAbbaAuditTest(unittest.TestCase):
                 result = self.exercise(200, 184, **{field: True})
                 self.assertEqual(result["status"], "INCONCLUSIVE")
                 self.assertEqual(result["eligible_pairs"], 5)
+                self.assertEqual([block["block"] for block in result["complete_blocks"]], [1, 3])
                 self.assertNotIn("ci95_pct", result)
 
     def test_campaign_resumes_at_next_pair_in_abba_order(self):

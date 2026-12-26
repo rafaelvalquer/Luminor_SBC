@@ -498,6 +498,8 @@ def main() -> int:
     parser.add_argument("--rc2-lib", type=Path, default=None)
     parser.add_argument("--g729-lib", type=Path, default=None)
     parser.add_argument("--opensips-shm-mib", type=int, default=None)
+    parser.add_argument("--opensips-startup-timeout", type=float, default=15.0,
+                        help="prazo em segundos para confirmar o listener antes da carga")
     parser.add_argument("--capture", choices=("sip", "all", "none"), default="sip")
     parser.add_argument("--rtp-capture", choices=("sample", "off"), default="sample",
                         help="amostra curta de RTP durante a janela para perda/jitter/atraso")
@@ -536,6 +538,8 @@ def main() -> int:
                         default=sharding.DEFAULT_MAX_CALLS_PER_SHARD,
                         help="teto de chamadas concorrentes por processo SIPp (FD_SETSIZE)")
     args = parser.parse_args()
+    if not math.isfinite(args.opensips_startup_timeout) or args.opensips_startup_timeout <= 0:
+        parser.error("--opensips-startup-timeout deve ser finito e positivo")
     try:
         tuning = rtpengine_tuning_args(args)
     except ValueError as exc:
@@ -850,7 +854,13 @@ def main() -> int:
         sip_cmd = [str(args.runtime / "bin/opensips"), "-m", str(shm), "-F", "-P", str(out / "opensips.pid"),
                    "-f", str(out / "opensips.cfg")]
         sip = spawn("opensips", sip_cmd, "opensips.log", parse_cpus(args.sbc_cpus))
-        wait_opensips(sip, out / "opensips.log")
+        startup_started = time.monotonic()
+        result["opensips_startup"] = {"timeout_s": args.opensips_startup_timeout, "listener_confirmed": False}
+        try:
+            wait_opensips(sip, out / "opensips.log", timeout=args.opensips_startup_timeout)
+            result["opensips_startup"]["listener_confirmed"] = True
+        finally:
+            result["opensips_startup"]["wait_s"] = round(time.monotonic() - startup_started, 3)
         time.sleep(1.0)
         if sip.poll() is not None:
             raise RuntimeError("OpenSIPS encerrou após iniciar")

@@ -30,7 +30,7 @@ case $profile in
         [[ $layout == bridge-no-stdin || $layout == f-no-stdin ]]
         calls=1000; caps=10; window=60; settle=5
         shards=2; pollers=32; rtp_samples=3; deadline=600
-        strict=(--strict-measurement)
+        strict=(--strict-measurement --opensips-startup-timeout 45)
         if [[ $layout == f-no-stdin ]]; then
             pollers=16
             poller_args=(--rtpengine-poller-per-thread)

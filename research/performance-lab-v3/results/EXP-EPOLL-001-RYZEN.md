@@ -49,3 +49,30 @@ O delta de CPU foi de −11,61% nesse par. O replay conferiu 428.754 pares de pa
 Dados em `.work/wsl-p1-abba-f-20261226-030013`. SHA-256 de `block1-control/bridge/result.json` `c647d88c23a45e5bba47d200e9a81e4aac95b5ea50439e0e23e43e5495a8d73d`, de `block1-f/bridge/result.json` `57d712c6d0ccdaf1be8d5805f0b1cf149dca8a6d049ab68922f9ce5164b6518b` e de `abba-audit-updated.json` `bb4875caac82a4d24f836ba417be3e3e49ebfdfda45b652f93247799072a0900`.
 
 Na próxima execução, retome com `--pairs 2` para executar BA e fechar o primeiro bloco. O primeiro par ocupou cerca de 443 MiB em evidências. Ao final havia cerca de 3,54 GiB livres no destino, e a disponibilidade precisa ser conferida antes de iniciar os pares restantes.
+
+### Retomada do par BA
+
+A primeira tentativa de F no par inverso encerrou sem oferecer chamadas. O OpenSIPS não confirmou o listener em 15 s, apesar de o RTPengine responder ao ping inicial. O diretório `attempts/block2-f-listener-20261226-031254` preserva o resultado original, de SHA-256 `99f094b550f126570e363757b3abfdb53d67a4dd20410c429343265e8ec447cf`, e o log do lançador. A tentativa pré-carga fica fora da comparação.
+
+O lançador c1000 passou a admitir até 45 s para a confirmação do listener, com tempo observado registrado antes de iniciar o tráfego. A retomada confirmou a prontidão de F em 0,1 s. O novo prazo preserva a evidência de partidas lentas. O motivo da primeira falha de prontidão ainda não está identificado.
+
+Vinte PCAPs RTP de rodadas encerradas foram compactados pelo NTFS no local. Os hashes de conteúdo conferiram antes e depois e o espaço livre em D: aumentou 811.892.736 bytes durante a operação. A verificação está em `.work/wsl-p1-abba-f-20261226-030013/capture-storage-ntfs.json`. A sondagem antes da retomada registrou `/dev/shm` vazio e zero bytes de swap usado.
+
+### Primeiro bloco ABBA
+
+Os dois braços do par inverso sustentaram c1000 a 10 CAPS e concluíram 1.652/1.652 chamadas cada. O PCAP NG confirmou 1.652 respostas ao DELETE por braço. Ambos terminaram com zero sessões residuais, com prontidão do listener observada em 0,1 s.
+
+| Braço na ordem BA | CPU RTPengine (% de uma CPU) | p99 SIP (ms) | Maior p99 RTP interno (ms) |
+| --- | ---: | ---: | ---: |
+| F 16/16 | 198,898 | 2,227 | 0,729 |
+| Controle 32/1 | 215,322 | 2,032 | 0,459 |
+
+O delta de CPU no par BA foi −7,63%. A média do bloco ABBA foi −9,62%. O auditor registrou 2/6 pares elegíveis e 1/3 blocos completos. A campanha segue `INCONCLUSIVE`, sem intervalo de confiança até completar os seis pares.
+
+O replay verificou 431.537 pares de payload PCMA em F e 429.045 no controle, sem divergências de bytes. Em F, a terceira amostra teve um pacote de entrada sem par dentro da janela do mesmo SSRC, no sentido reverso do segundo shard. A observação não permite distinguir perda no encaminhamento de perda na medição. O controlador de cobertura e latência manteve a amostra elegível para a comparação exploratória.
+
+Os seis PCAPs RTP do par BA também foram compactados no NTFS e revalidados por SHA-256. O espaço livre em D: aumentou 285.532.160 bytes durante a operação. O registro está em `capture-storage-ntfs-block2.json` na campanha.
+
+SHA-256 de `block2-f/bridge/result.json` `86e37ec541015ce819fe0e457112dfe850f75009c83e9eb8cf3d80a6bfec6137`, de `block2-control/bridge/result.json` `3bb756cd40066a75243f00a19b062d252e214b4ff3d2ab81e8d919af1dc29873` e de `abba-audit-block1.json` `02967d3db0bafa73e3fa0ce1d40b3eb3780e67307593cd4e9d820a2a776f76c7`.
+
+A próxima rodada começa o segundo bloco com `--pairs 3`. A reserva do Ryzen e o espaço em C: e D: devem ser conferidos antes da carga.

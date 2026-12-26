@@ -92,11 +92,15 @@ def audit(root):
                 pair[arm] = entry["cpu_single_core_pct"]
         if pair.keys() == {"control", "f"} and pair["control"] > 0:
             paired.append({"pair": pair_no, "delta_pct": 100 * (pair["f"] / pair["control"] - 1)})
+    by_number = {entry["pair"]: entry["delta_pct"] for entry in paired}
+    complete_blocks = [
+        {"block": start // 2 + 1, "delta_pct": (by_number[start] + by_number[start + 1]) / 2}
+        for start in range(1, len(BLOCKS) + 1, 2) if {start, start + 1} <= by_number.keys()
+    ]
     summary = {"status": "INCONCLUSIVE", "eligible_pairs": len(paired),
-               "paired_delta_pct": paired, "rounds": results}
+               "paired_delta_pct": paired, "complete_blocks": complete_blocks, "rounds": results}
     if len(paired) == 6:
-        deltas = [pair["delta_pct"] for pair in paired]
-        repetitions = [(a + b) / 2 for a, b in zip(deltas[::2], deltas[1::2], strict=True)]
+        repetitions = [block["delta_pct"] for block in complete_blocks]
         mean, low, high = paired_interval(repetitions)
         summary.update(block_delta_pct=repetitions, mean_delta_pct=mean, ci95_pct=[low, high])
         summary["status"] = "PASS_GAIN_GATE" if mean <= -5 and high < 0 else "NO_CONFIRMED_GAIN"
