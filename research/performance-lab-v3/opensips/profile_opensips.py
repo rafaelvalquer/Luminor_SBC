@@ -81,7 +81,7 @@ def profile(args):
                 if args.out.exists() or args.out.is_symlink():
                     raise ValueError("arquivo perf já existe")
                 argv = [str(perf), "record", "--clockid", "CLOCK_MONOTONIC", "-e", "cpu-clock:u",
-                        "-F", "97", "--call-graph", "dwarf,4096", "--no-inherit",
+                        "-F", "97", "--call-graph", f"dwarf,{args.stack_bytes}", "--no-inherit",
                         "-p", ",".join(str(process.pid) for process in processes),
                         "-o", str(args.out), "--", "/usr/bin/sleep", str(args.duration)]
                 result["argv"] = argv
@@ -116,6 +116,7 @@ if __name__ == "__main__":
     parser.add_argument("--root", type=parse_process, required=True)
     parser.add_argument("--target-mono", type=float, required=True)
     parser.add_argument("--duration", type=int, required=True)
+    parser.add_argument("--stack-bytes", type=int, choices=(4096, 8192, 16384), default=4096)
     parser.add_argument("--opensips-sha256", required=True)
     parser.add_argument("--out", type=Path, required=True)
     arguments = parser.parse_args()

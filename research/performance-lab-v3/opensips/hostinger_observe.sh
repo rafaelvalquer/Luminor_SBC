@@ -32,7 +32,16 @@ ref_library=/root/luminor-rc2/reference/lib/libbcg729.so.0
 observer="$root/research/performance-lab-v3/opensips"
 tar -xf "$root/observer.tar" -C "$root"
 python3 -B "$observer/watch_threads.py" --help >/dev/null
-opensips=/tmp/luminor-25375d0-runtime/bin/opensips
+runtime=/tmp/luminor-25375d0-runtime
+case ${LAB_P2_VARIANT:-standard} in
+    standard) ;;
+    recovery)
+        runtime="$root/runtime"
+        (cd "$runtime" && sha256sum -c --strict "$root/recovery-runtime.sha256")
+        ;;
+    *) exit 2 ;;
+esac
+opensips="$runtime/bin/opensips"
 if [[ -n $perf ]]; then
     [[ $perf == /* && -x $perf ]]
     python3 -B "$observer/profile_opensips.py" --help >/dev/null
@@ -45,7 +54,7 @@ printf '%s  %s\n' 0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b3
     d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d "$ref_library" | sha256sum -c
 tar -xf "$root/runner.tar" -C "$root"
 "${isolate_network[@]}" python3 -B "$root/benchmarks/capacity-cps10/generator/experiment.py" \
-    --runtime /tmp/luminor-25375d0-runtime \
+    --runtime "$runtime" \
     --compile-trunks /tmp/luminor-cps10-src/engines/opensips/compile-trunks.py \
     --sipp /tmp/luminor-cps10-gen/sipp --sipp-lib-dir /tmp/luminor-cps10-gen/lib \
     --machine hostinger --mode luminor --calls 350 --caps 10 --window 60 \
@@ -93,6 +102,7 @@ if [[ -n $anchor_line ]]; then
         taskset -c 3 python3 -B "$observer/profile_opensips.py" \
             --perf "$perf" --sampler "$root/result/sampler.jsonl" \
             --root "$identity" --target-mono "$target" --duration 52 \
+            --stack-bytes "${LAB_P2_DWARF_STACK:-4096}" \
             --opensips-sha256 "$opensips_hash" --out "$root/opensips.data" \
             > "$root/perf.log" 2>&1 &
         profile_pid=$!

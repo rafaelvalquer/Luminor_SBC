@@ -7,9 +7,9 @@
 | P0.3 atribuição e memória | Unidades PASS | PID reciclado, descendentes e cgroup cobertos em fixtures. |
 | P0.4 RTP | PASS amostral | Piloto com 25.209 pares PCMA de payload idêntico. Continuidade integral pendente. |
 | P0.5 classificação | Unidade PASS | Configuração, gerador, ambiente e medição têm estados distintos. |
-| P1.1 | Em execução | Dois blocos completos, 20/20 rodadas elegíveis. Terceiro bloco em execução. |
+| P1.1 | Em execução | Dois blocos completos. No terceiro, D e I preservaram o perfil de CPU, com p99 RTP de 27,407 e 13,086 ms, acima do limite de confirmação. |
 | P1.2–P1.3 | Pendente | Perf, tamanho de poller e afinidade dependem da triagem. |
-| P2 c350 | Stall intermitente, causa em investigação | Série verificada em PCAP. Uma e dez origens tiveram 351 NG residuais. Cem e 1.024 origens sequenciais completaram 1.052/1.052. Perfil simbolizado pendente. |
+| P2 c350 | Hipótese de inversão de locks | Série verificada em PCAP. O perfil simbolizado durante o stall mostra espera por locks B2BL e B2BE em dois workers. Comparação recovery em execução. |
 | P3 kernel | Fila em execução | Guest Debian previsto após a matriz, runtime Hostinger sem módulo. |
 | P4 | Planejamento e fixtures PASS | Orçamento de CPUs e portas disjuntos. Affinity no ciclo SIP ainda exige prova integrada. |
 | P5 | Fixtures e canário Linux PASS | Dez testes e quatro grupos de contadores comparados em netns isolada. Enlace externo e métricas de NIC pendentes. |

@@ -54,9 +54,25 @@
     {
       "host": "luminor-hostinger-vps",
       "exec_session": 34435,
-      "role": "P2 coleta de pilhas userspace de OpenSIPS no namespace privado, perf extraído em diretório temporário",
+      "role": "P2 perfil concluído com stall, 2.218 amostras, espera em B2BL e B2BE",
       "output": ".work/hostinger-p2-perf-20261225-225403",
       "remote_output": "/tmp/luminor-codex-p2.8ilzfL",
+      "runner_commit": "5bdf3376"
+    },
+    {
+      "host": "luminor-hostinger-vps",
+      "exec_session": 62135,
+      "role": "P2 perfil DWARF16K concluído, 2.937 amostras, 351 sessões NG residuais",
+      "output": ".work/hostinger-p2-perf-deep-20261225-230121",
+      "remote_output": "/tmp/luminor-codex-p2.sOUTj7",
+      "runner_commit": "5bdf3376"
+    },
+    {
+      "host": "luminor-hostinger-vps",
+      "exec_session": 65045,
+      "role": "P2 primeira rodada de comparação com a variante recovery 25375d02 e cinco módulos validados",
+      "output": ".work/hostinger-p2-recovery-20261225-230600",
+      "remote_output": "/tmp/luminor-codex-p2.UB40jY",
       "runner_commit": "5bdf3376"
     }
   ],
