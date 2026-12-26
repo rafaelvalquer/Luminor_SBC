@@ -157,3 +157,21 @@ O Bridge usou veth privado, quatro shards, PCMA bidirecional e drenagem antes do
 | 3 ligado | 9,9667 | 1,941 | 0,076 | 4,719 | 38,448 | 132,89 |
 
 A amostragem registrou processos concorrentes no primeiro braço e perto do fim do terceiro. O pré-teste encontrou QEMU ativo e encerrou a série antes do quarto braço. A série fica incompleta e os dois pares são inelegíveis para estimar ganho de CPU ou latência. Os três replays reproduziram as auditorias originais. Arquivos e logs de ocupação em `E:/Luminor-SBC-evidence/P6-native-c128-ABBA.f9itmak3`, SHA-256 de `verification.sha256` `2912576a2622aa5011a3ee7262099485cfa79fdeb7decc11c82f1a597061a6bf`.
+
+### Cadência de ingresso por porta local
+
+O replay dos três PCAPs conciliou 1.152.070 quadros de ingresso na janela publicada do Bridge. Em cada braço, havia 854 tuplas locais de destino ao longo dos 30 segundos. Os intervalos agregados no enlace tiveram mediana de 20–22 µs. Agrupando por endereço e porta UDP do RTPengine, a mediana ficou em 20,481–20,485 ms.
+
+| Braço | Intervalos na mesma tupla | Até 100 µs | Até 1 ms | p95 na mesma tupla |
+| --- | ---: | ---: | ---: | ---: |
+| 1 desligado | 383.173 | 67 | 8.458 | 20,855 ms |
+| 2 ligado | 383.164 | 631 | 36.562 | 40,532 ms |
+| 3 ligado | 383.171 | 59 | 7.348 | 20,816 ms |
+
+Todos os intervalos de até 1 ms ocorreram entre quadros adjacentes da mesma origem e SSRC, com incremento de sequência de um e de timestamp de 160. A frequência desses intervalos variou de 1,92% a 9,54% entre braços. A ligeira variação no volume total coexistiu com uma variação maior na cadência por porta. O próximo bloco deve registrar os dois aspectos. O PCAP mede chegadas no enlace. A distribuição de retornos de `recvmmsg` exige observação do leitor ou das syscalls.
+
+O auditor lê o PCAP completo, atesta os contadores de ingresso por sentido e usa a janela de 30 segundos da auditoria Bridge. A revisão independente alinhou o limite final da janela com a análise RTP de referência. O replay retornou os mesmos três JSONs após o ajuste. O executor offline e os resultados estão em `E:/Luminor-SBC-evidence/P6-socket-cadence.P8Et85fo`, SHA-256 de `manifest.sha256` `9855dc1edf97d9b4e293a7f23bcefb705faaaa030763ac26500305cfd352a10b`.
+
+Uma montagem somente leitura de tracefs confirmou que o Linux `6.6.87.2-microsoft-standard-WSL2` expõe `sys_enter_recvmmsg` com FD e `vlen` e `sys_exit_recvmmsg` com retorno e TID, ambos com interface `hist`. A sonda comprova disponibilidade dos eventos. O diagnóstico deve validar separadamente a filtragem por identidade dos threads do RTPengine e a concordância com o canário de retornos conhecidos. A sonda está em `E:/Luminor-SBC-evidence/P6-recvmmsg-tracefs.gWmdxAkT`.
+
+Um canário em socket Unix confirmou a contagem na instância privada. O filtro com o TID local do WSL registrou zero eventos. O helper já usado na pesquisa mapeou o TID local para o TID do kernel pelo tracepoint de entrada. Com esse mapeamento, o histograma de saída registrou um retorno de dois datagramas, um `-EAGAIN` e zero descartes. A calibração cobre um processo próprio com um thread. O canário NG deve confirmar o mapeamento dos threads do RTPengine e a correlação com seus lotes reais. Evidência em `E:/Luminor-SBC-evidence/P6-recvmmsg-hist.NkavIQqX`, SHA-256 de `manifest.sha256` `5f15e01a55c7ed34dd05e868267324bdc5f445b86b9f139ba1fe0ffeb609d61e`.
