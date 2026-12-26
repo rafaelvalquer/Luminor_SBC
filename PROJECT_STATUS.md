@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Cancelamento da escrita do SIP Ladder
+
+O escritor Go liberou a chave do trace após cancelamento enquanto a tabela de mensagens estava bloqueada no PostgreSQL 17.12. O controle passou em 12 repetições e a reentrega após liberar a tabela gravou uma mensagem. Falta capturar o bloqueador real no Debian 13. A consulta à fixture expirou e os 25 manifestos exportados examinados não incluem o defer7. [Prova e pré-requisito da P7](docs/architecture/rtp-ng-context-identity.md#cancelamento-da-escrita-do-ladder).
+
 ## Inventário npm do Console no pacote Alpha
 
 O fluxo de empacotamento passou a guardar o CycloneDX das dependências de produção do Console no manifesto Alpha. O build estático e a extração do inventário passaram no recorte local, com Go e Debian sintéticos. A prova Debian da P7 aguarda acesso à fixture, que continua sem resposta nas consultas ao engine Docker. [Artefatos e limites](docs/installation/unified-debian13.md#inventário-npm-do-console).

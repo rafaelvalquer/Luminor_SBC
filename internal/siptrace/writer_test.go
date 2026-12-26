@@ -3,6 +3,7 @@ package siptrace
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
@@ -13,6 +14,113 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+func TestPostgresCanceledAppendReleasesTrace(t *testing.T) {
+	dsn := os.Getenv("LUMINOR_SIP_TRACE_TEST_DSN")
+	if dsn == "" {
+		t.Skip("dedicated SIP trace PostgreSQL test database not configured")
+	}
+	ctx, finish := context.WithTimeout(context.Background(), 20*time.Second)
+	defer finish()
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil || config.ConnConfig.Database != "luminor_siptrace_test" {
+		t.Fatal("expected disposable luminor_siptrace_test database")
+	}
+	config.MaxConns = 4
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	store := PostgresStore{Pool: pool}
+	listener := netip.MustParseAddrPort("192.0.2.20:5060")
+	event, err := decodeHEP(packetFor(initial, fixtureID, false), map[netip.AddrPort]bool{listener: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	event.ID = fmt.Sprintf("%x", sha256.Sum256([]byte(t.Name())))
+
+	locker, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer locker.Rollback(ctx)
+	var blocker int32
+	if err := locker.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&blocker); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := locker.Exec(ctx, "LOCK TABLE luminor.sip_trace_message IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	writeCtx, cancelWrite := context.WithCancel(ctx)
+	defer cancelWrite()
+	written := make(chan error, 1)
+	go func() {
+		_, err := store.Append(writeCtx, event)
+		written <- err
+	}()
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		var blocked bool
+		err := pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+			  AND wait_event_type = 'Lock' AND $1 = ANY(pg_blocking_pids(pid))
+		)`, blocker).Scan(&blocked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case err := <-written:
+			t.Fatalf("append completed before reaching the held table lock: %v", err)
+		case <-tick.C:
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	cancelWrite()
+	select {
+	case err := <-written:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("append returned %v after cancellation", err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+
+	// The message table remains locked. A separate transaction can reclaim
+	// the same trace key only if the canceled write released its transaction.
+	probeCtx, finishProbe := context.WithTimeout(ctx, 3*time.Second)
+	defer finishProbe()
+	probe, err := pool.Begin(probeCtx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer probe.Rollback(ctx)
+	if _, err := probe.Exec(probeCtx, `INSERT INTO luminor.sip_trace (id,node,boot,first_us,last_us)
+		VALUES ($1,$2,$3,$4,$4)`, event.ID, event.Node, event.Boot, event.ObservedUS); err != nil {
+		t.Fatalf("canceled append retained trace row or lock: %v", err)
+	}
+	if err := probe.Rollback(probeCtx); err != nil {
+		t.Fatal(err)
+	}
+	if err := locker.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if outcome, err := store.Append(ctx, event); err != nil || outcome != Stored {
+		t.Fatalf("append after cancel returned %q, %v", outcome, err)
+	}
+	var count int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM luminor.sip_trace_message WHERE trace_id = $1`, event.ID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("append after cancel recorded %d messages: %v", count, err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM luminor.sip_trace WHERE id = $1`, event.ID); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestPostgresACKBeforeInviteSuccess(t *testing.T) {
 	dsn := os.Getenv("LUMINOR_SIP_TRACE_TEST_DSN")

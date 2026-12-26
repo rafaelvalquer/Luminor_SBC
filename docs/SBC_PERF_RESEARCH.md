@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+**Cancelamento de escrita do Ladder.** Em PostgreSQL 17.12 no Windows, o escritor liberou a chave bloqueada em 12 repetições e a nova tentativa gravou exatamente uma mensagem. O controle não mediu CPS, latência, jitter, CPU ou RAM e o bloqueador real do Debian 13 segue indeterminado. A próxima coleta de performance segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Regressão](architecture/rtp-ng-context-identity.md#cancelamento-da-escrita-do-ladder).
+
 **Inventário do Console.** O CycloneDX npm foi incluído no empacotamento Alpha. A prova de build e extração não gerou medidas de CPS, latência, jitter, CPU ou RAM. A próxima medição de performance segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Evidência de empacotamento](installation/unified-debian13.md#inventário-npm-do-console).
 
 **Controle da sonda SQL em PostgreSQL 17.12.** A amostra de um segundo identificou uma sessão que bloqueou uma escrita controlada com prazo de dois segundos. Falta medir o bloqueador do Ladder no Debian 13. O teste sintético não atualiza a baseline de CPS, latência, jitter, CPU ou RAM. A próxima coleta de performance segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Evidência SQL](architecture/rtp-ng-context-identity.md#controle-do-bloqueador-em-postgresql-1712).
