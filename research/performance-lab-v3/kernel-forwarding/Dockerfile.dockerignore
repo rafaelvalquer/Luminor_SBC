@@ -1,0 +1,9 @@
+**
+!lab/
+!lab/rtpengine_ng.py
+!lab/verify-rc2-kernel-flows.py
+!research/
+!research/performance-lab-v3/
+!research/performance-lab-v3/kernel-forwarding/
+!research/performance-lab-v3/kernel-forwarding/boot.sh
+!research/performance-lab-v3/kernel-forwarding/guest-init.sh

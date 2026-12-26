@@ -1,0 +1,100 @@
+#!/bin/bash
+set -Eeuo pipefail
+umask 077
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+proof=/opt/luminor-proof
+out=/evidence
+binary=/usr/bin/rtpengine
+pids=()
+
+finish() {
+    local code=$? pid table
+    set +e
+    trap - EXIT
+    for pid in "${pids[@]}"; do
+        kill -TERM "$pid" || code=1
+    done
+    for pid in "${pids[@]}"; do
+        wait "$pid" || code=1
+    done
+    for table in 43 44; do
+        [[ ! -e /proc/rtpengine/$table ]] || code=1
+    done
+    local verdict=FAIL
+    if (( code == 0 )); then verdict=PASS; fi
+    if mountpoint -q "$out"; then
+        printf '%s\n' "$verdict" > "$out/status.tmp" &&
+            mv -- "$out/status.tmp" "$out/status" || verdict=FAIL
+        sync
+    fi
+    printf 'LUMINOR_KERNEL_PROOF=%s\n' "$verdict" > /dev/console
+    busybox poweroff -f
+}
+# A execução avulsa no host ou no contêiner não deve carregar módulos.
+[[ $$ == 1 ]] || exit 2
+mountpoint -q /proc || mount -t proc proc /proc
+grep -Eq '(^| )luminor_kernel_proof=1( |$)' /proc/cmdline || exit 2
+trap finish EXIT
+mountpoint -q /sys || mount -t sysfs sysfs /sys
+mount -t ext4 /dev/vdb "$out"
+exec > "$out/guest.log" 2>&1
+set -x
+
+# QEMU must expose only loopback. Fail closed before loading or configuring media.
+[[ $(ls -1 /sys/class/net) == lo ]]
+ip link set lo up
+ip -4 addr add 192.0.2.10/32 dev lo
+ip -4 addr add 192.0.2.30/32 dev lo
+[[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
+ip -brief address show > "$out/interfaces.txt"
+
+uname -a > "$out/kernel.txt"
+dpkg-query -W rtpengine-daemon rtpengine-kernel-dkms rtpengine-iptables > "$out/packages.tsv"
+modinfo xt_RTPENGINE > "$out/module.txt"
+sha256sum -- "$binary" "$(modinfo -n xt_RTPENGINE)" \
+    "$proof/rtpengine_ng.py" "$proof/verify-rc2-kernel-flows.py" > "$out/inputs.sha256"
+modprobe xt_RTPENGINE
+[[ -w /proc/rtpengine/control ]]
+
+for session in reference:43:22230:30000:30099 optimized:44:22231:30100:30199; do
+    IFS=: read -r name table ng low high <<< "$session"
+    [[ ! -e /proc/rtpengine/$table ]]
+    chain="luminor_$table"
+    rules=(--config-file=none --table="$table" --nftables-chain="$chain"
+           --nftables-base-chain=INPUT --nftables-family=ip)
+    "$binary" "${rules[@]}" --nftables-start
+    iptables-nft -D INPUT -p udp -j "$chain"
+    iptables-nft -A INPUT -p udp --dport "$low:$high" -j "$chain"
+    "$binary" "${rules[@]}" --nftables-status
+    [[ ! -e /proc/rtpengine/$table ]]
+    args=(--config-file=none --foreground --log-stderr --interface=127.0.0.1
+          --listen-ng="127.0.0.1:$ng" --port-min="$low" --port-max="$high"
+          --delete-delay=0 --table="$table" --nftables-chain= --no-fallback)
+    printf '%s\n' "$binary" "${args[@]}" > "$out/$name.argv"
+    "$binary" "${args[@]}" > "$out/$name.log" 2>&1 &
+    pids+=("$!")
+done
+
+PYTHONPATH="$proof" python3 -B - <<'PYTHON'
+import time
+
+from rtpengine_ng import exchange
+
+for port in (22230, 22231):
+    deadline = time.monotonic() + 15
+    while True:
+        try:
+            if exchange({"command": "ping"}, port=port).get("result") == "pong":
+                break
+        except OSError:
+            pass
+        if time.monotonic() >= deadline:
+            raise SystemExit(f"NG indisponível na porta {port}")
+        time.sleep(0.25)
+PYTHON
+
+nft -s list ruleset > "$out/rules-before.txt"
+python3 -B "$proof/verify-rc2-kernel-flows.py" "$proof" "$out" > "$out/kernel-flow.json"
+nft -s list ruleset > "$out/rules-after.txt"
+cmp -- "$out/rules-before.txt" "$out/rules-after.txt"
