@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Re-INVITE W2 recuperado na tentativa vencedora
+
+O bundle `0.1.0~ngid8defer7+w2deferred1` passou a prova instalada do re-INVITE depois de failover com backend suspenso. A recusa e a confirmação mantiveram RTP/RTCP. Os recibos NG e o journal conferiram dois CUT, três OPEN e um CLOSE na tentativa 2, `br2`. Os controles passaram divergência sem mudança de época e replay depois de DELETE retido. A prova P7 e a recuperação P8 precisam ser reconfirmadas neste manifesto. A validação externa, QG7 e o soak de 72 horas seguem pendentes. [Implementação e evidências](docs/architecture/rtp-ng-context-identity.md#recibos-w2-da-tentativa-vencedora).
+
 ## Re-INVITE após failover no bundle W2 diferido
 
 A prova dos itens 36 e 37 da seção 50 usou o manifesto já validado na P7 e P8. O re-INVITE `sendrecv` depois de 503 → 200 recebeu 503 local tanto durante a suspensão como com o backend ativo. O RTPengine recusou preparar a transação diferida sobre o diálogo com branch do failover. Pela primária, passaram re-INVITE, RTP/RTCP, BYE e drenagem após a retomada do backend. A correção precisa vincular os recibos da negociação diferida à tentativa vencedora. [Prova da candidata](docs/architecture/rtp-ng-context-identity.md#re-invite-após-failover-com-w2-diferido).

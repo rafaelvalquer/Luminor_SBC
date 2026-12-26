@@ -33,7 +33,7 @@ O fechamento W2 com retenção padrão passou nos controles de fio e nos dois bo
 
 O bundle `0.1.0~ngid8defer5+restore2+w2deferred1` passou reboot, replay, downgrade e retorno da P7, além de captura, restauração, chamada de continuidade e os três cortes abruptos da P8 no QEMU. No laboratório externo autorizado, confirme uma montagem ext4 separada de `/` e `/var/lib`, reserve a fila exclusiva e repita instalação, failover, reboot, replay e rollback com o mesmo manifesto. Reserve ambiente e gerador comparáveis para QG7 e para a campanha integrada de 72 horas. [Reboot P7](docs/architecture/rtp-ng-context-identity.md#reboot-e-downgrade-no-manifesto-usado-pela-p8) · [Cortes P8](docs/installation/restored-clean-debian13.md#cortes-abruptos-no-mesmo-backup-w2r2).
 
-A prova da seção 50 expôs a recusa do re-INVITE após failover, com administração ativa e suspensa. O controle pela primária passou durante a suspensão. O próximo incremento P2 é definir e revisar a identidade da tentativa vencedora no contrato de recibos W2 diferidos. Valide CUT, OPEN, CLOSE, aborto e replay da tentativa 2 antes de repetir os itens 36 e 37 na nova candidata. [Diagnóstico e controles](docs/architecture/rtp-ng-context-identity.md#re-invite-após-failover-com-w2-diferido).
+A prova da seção 50 expôs a recusa do re-INVITE após failover. O bundle `0.1.0~ngid8defer7+w2deferred1` passou o controle NG da branch vencedora e a prova instalada com administração suspensa. Reconfirme reboot e downgrade P7 e a recuperação composta P8 nesse manifesto antes do ensaio externo, da matriz integrada e do QG7. [Recibos, pacote e regressões](docs/architecture/rtp-ng-context-identity.md#recibos-w2-da-tentativa-vencedora).
 
 ## Retomada sobre `5c6649d`
 

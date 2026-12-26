@@ -131,7 +131,7 @@ if [[ $ordered_shutdown == 1 ]]; then
     printf '%s\n' ' Includes a private OpenSIPS core paired with these modules for ordered media shutdown.' >> "$stage/DEBIAN/control"
 fi
 if [[ $deferred_w2 == 1 ]]; then
-    install -m 0644 "$root/engines/opensips/patches/3.6.10-capture-deferred-rtcp-windows.patch" "$doc/"
+    install -m 0644 "$root/engines/opensips/patches/3.6.10-"{capture-deferred-rtcp-windows,bind-deferred-rtcp-branch}.patch "$doc/"
     sed -i '/^Description:/i X-Luminor-RTCP-W2-Deferred: sip-ng-receipts-v1' "$stage/DEBIAN/control"
 fi
 

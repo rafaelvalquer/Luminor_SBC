@@ -113,6 +113,7 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-publish-rtcp-windows.patc
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-sequence-rtcp-windows.patch"
 if [[ $w2_deferred == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-capture-deferred-rtcp-windows.patch"
+    patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-bind-deferred-rtcp-branch.patch"
 fi
 if [[ $recovery == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-guard-active-recovery-with-w2.patch"

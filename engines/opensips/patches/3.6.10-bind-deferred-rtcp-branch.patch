@@ -1,0 +1,71 @@
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -2986,7 +2986,7 @@
+ 
+ /* The actual request and selected node are still owned at this boundary. */
+ static void rtpe_window_receipt(enum rtpe_operation op, bencode_item_t *request,
+-		const str *node, bencode_item_t *reply, struct rtp_relay_media_exchange *media)
++		const str *node, bencode_item_t *reply, struct rtp_relay_media_exchange *media, int deferred)
+ {
+ 	const struct rtp_relay_media_key *key = media->key;
+ 	unsigned char call_digest[32], node_digest[32];
+@@ -3039,7 +3039,8 @@
+ 	default:
+ 		return;
+ 	}
+-	media->window_decoded = luminor_rtcp_window_from_ng(reply, kind, &from, &to, &expected,
++	media->window_decoded = luminor_rtcp_window_from_ng(reply, kind, &from, &to,
++			kind == LUMINOR_RTCP_WINDOW_CUT && !deferred ? NULL : &expected,
+ 			reverse, media->window) == 0;
+ }
+ 
+@@ -3236,7 +3237,7 @@
+ 		if (!capture_window || op == OP_DELETE)
+ 			rtpe_media_request(op, &ng_flags, &node->rn_url, media);
+ 		if (capture_window)
+-			rtpe_window_receipt(op, ng_flags.dict, &node->rn_url, resp, media);
++			rtpe_window_receipt(op, ng_flags.dict, &node->rn_url, resp, media, 0);
+ 	}
+ 	RTPE_STOP_READ();
+ 	rtpe_free_ignore_node(ignore_list);
+@@ -5336,6 +5337,7 @@
+ 	unsigned int admin_until;
+ 	char *wire;
+ 	str sdp;
++	char rtcp_branch[24];
+ 	int len, result = RTPE_DIRECTION_UNKNOWN;
+ 
+ 	if (media)
+@@ -5369,8 +5371,16 @@
+ 				goto done;
+ 		}
+ 	}
+-	if (op == RTPE_DIRECTION_PREPARE && !bencode_dictionary_add_integer(dict, "codec-defer", 1))
+-		goto done;
++	if (op == RTPE_DIRECTION_PREPARE) {
++		if (!bencode_dictionary_add_integer(dict, "codec-defer", 1))
++			goto done;
++		if (media && media->branch != RTP_RELAY_ALL_BRANCHES) {
++			int length = snprintf(rtcp_branch, sizeof rtcp_branch, "br%d", media->branch);
++			if (length <= 0 || (size_t)length >= sizeof rtcp_branch ||
++					!bencode_dictionary_add_string(dict, "codec-rtcp-branch", rtcp_branch))
++				goto done;
++		}
++	}
+ 
+ 	if (transition != RTPE_CODEC_UNCHANGED) {
+ 		bencode_item_t *codec = bencode_dictionary_add_dictionary(dict, "codec");
+@@ -5425,11 +5435,9 @@
+ 			__atomic_compare_exchange_n(&node->rn_recheck_ticks, &observed, now, 0,
+ 				__ATOMIC_RELAXED, __ATOMIC_RELAXED);
+ 	}
+-	/* The deferred contract represents an established pair without a wire branch. */
+-	if (media && media->branch == RTP_RELAY_ALL_BRANCHES &&
+-			(op != RTPE_DIRECTION_PREPARE || rtpe_direction_pair(media->key, from, to)))
++	if (media && (op != RTPE_DIRECTION_PREPARE || rtpe_direction_pair(media->key, from, to)))
+ 		rtpe_window_receipt(op == RTPE_DIRECTION_PREPARE ? OP_OFFER : OP_ANSWER,
+-				dict, &node->rn_url, response, media);
++				dict, &node->rn_url, response, media, 1);
+ 	result = RTPE_DIRECTION_CONFIRMED;
+ unlock:
+ 	RTPE_STOP_READ();

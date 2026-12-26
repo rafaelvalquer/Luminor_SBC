@@ -69,10 +69,10 @@ static int check(const char *name, const char *wire, const str *in, const str *o
 }
 
 
-static int check_window(const char *wire, enum luminor_rtcp_window_kind kind, int reverse,
+static int check_window_branch(const char *wire, enum luminor_rtcp_window_kind kind, const str *branch, int reverse,
 		int64_t epoch, int64_t next, uint32_t ingress, uint32_t egress)
 {
-	const str from = {"A", 1}, to = {"B", 1}, branch = {"br2", 3};
+	const str from = {"A", 1}, to = {"B", 1};
 	struct luminor_rtcp_window got;
 	unsigned char before[sizeof got];
 	bencode_buffer_t buffer;
@@ -84,7 +84,7 @@ static int check_window(const char *wire, enum luminor_rtcp_window_kind kind, in
 	if (bencode_buffer_init(&buffer))
 		return 1;
 	root = bencode_decode_expect(&buffer, wire, (int)strlen(wire), BENCODE_DICTIONARY);
-	rc = luminor_rtcp_window_from_ng(root, kind, &from, &to, &branch, reverse, &got);
+	rc = luminor_rtcp_window_from_ng(root, kind, &from, &to, branch, reverse, &got);
 	bencode_buffer_free(&buffer);
 	if (epoch == 0)
 		return !(rc < 0 && !memcmp(before, &got, sizeof got));
@@ -92,8 +92,17 @@ static int check_window(const char *wire, enum luminor_rtcp_window_kind kind, in
 			got.ingress == ingress && got.egress == egress && got.generation[0] == '1');
 }
 
+static int check_window(const char *wire, enum luminor_rtcp_window_kind kind, int reverse,
+		int64_t epoch, int64_t next, uint32_t ingress, uint32_t egress)
+{
+	const str branch = {"br2", 3};
+	return check_window_branch(wire, kind, kind == LUMINOR_RTCP_WINDOW_CUT ? NULL : &branch,
+			reverse, epoch, next, ingress, egress);
+}
+
 static int window_unit(void)
 {
+	const str branch = {"br2", 3}, other_branch = {"br1", 3};
 	static const char opened[] =
 		"d19:luminor_rtcp_answerd11:created_seci1700000000e12:created_useci15e5:epochi22e14:fro"
 		"m_monologuei0e8:from_tag1:A10:generation32:1111111111111111111111111111111112:observed"
@@ -102,6 +111,9 @@ static int window_unit(void)
 	static const char cut[] =
 		"d18:luminor_rtcp_offerd5:epochi23e10:generation32:1111111111111111111111111111111112:o"
 		"bserved_seci1700000002e13:observed_useci30e14:previous_epochi22ee6:result2:oke";
+	static const char branched_cut[] =
+		"d18:luminor_rtcp_offerd5:epochi23e10:generation32:1111111111111111111111111111111112:o"
+		"bserved_seci1700000002e13:observed_useci30e14:previous_epochi22e10:via_branch3:br2e6:result2:oke";
 	static const char closed[] =
 		"d7:createdi1700000000e10:created_usi15e23:luminor_rtcp_closed_seci1700000002e24:lumino"
 		"r_rtcp_closed_useci30e18:luminor_rtcp_epochi22e23:luminor_rtcp_generation32:1111111111"
@@ -132,6 +144,10 @@ static int window_unit(void)
 	if (check_window(opened, LUMINOR_RTCP_WINDOW_OPEN, 0, 22, 0, 0, 7) ||
 			check_window(opened, LUMINOR_RTCP_WINDOW_OPEN, 1, 22, 0, 7, 0) ||
 			check_window(cut, LUMINOR_RTCP_WINDOW_CUT, 0, 22, 23, 0, 0) ||
+			check_window_branch(branched_cut, LUMINOR_RTCP_WINDOW_CUT, &branch, 0, 22, 23, 0, 0) ||
+			check_window_branch(branched_cut, LUMINOR_RTCP_WINDOW_CUT, &other_branch, 0, 0, 0, 0, 0) ||
+			check_window_branch(cut, LUMINOR_RTCP_WINDOW_CUT, &branch, 0, 0, 0, 0, 0) ||
+			check_window(branched_cut, LUMINOR_RTCP_WINDOW_CUT, 0, 0, 0, 0, 0) ||
 			check_window(closed, LUMINOR_RTCP_WINDOW_CLOSE, 0, 22, 0, 0, 0) ||
 			check_window(bad_epoch, LUMINOR_RTCP_WINDOW_CUT, 0, 0, 0, 0, 0) ||
 			check_window(bad_time, LUMINOR_RTCP_WINDOW_OPEN, 0, 0, 0, 0, 0) ||

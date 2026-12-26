@@ -18,7 +18,7 @@ def expected_records(exchanges, reliable=False):
     return records_for_phases(exchanges, phases)
 
 
-def records_for_phases(exchanges, phases):
+def records_for_phases(exchanges, phases, *, branch=None):
     observed_us = run_path(str(Path(__file__).with_name("check-p7-rtcp-window-journal.py")))["observed_us"]
     commands = ["offer", "answer"]
     for phase in phases:
@@ -28,8 +28,10 @@ def records_for_phases(exchanges, phases):
     requests = [request for _, request, _, _ in exchanges]
     replies = [reply for _, _, _, reply in exchanges]
     require(all(reply.get("result") == "ok" and "warning" not in reply for reply in replies), "NG error or warning")
-    require(all("via-branch" not in request for request in requests), "the direct call acquired a media branch")
+    require([request.get("via-branch") for request in requests] ==
+            [branch, branch, *([None] * (len(requests) - 2))], "unexpected branch selection in NG lifecycle")
     first = replies[1]["luminor_rtcp_answer"]
+    require(first.get("via_branch") == branch, "initial OPEN names a different branch")
     generation = first["generation"]
     created = observed_us(first, "created_sec", "created_usec")
     tags = (first["from_tag"], first["to_tag"])
@@ -52,6 +54,8 @@ def records_for_phases(exchanges, phases):
         require(oriented in (tags, tags[::-1])
                 and (settle["from-tag"], settle["to-tag"]) == oriented, "NG operation changed the dialog tags")
         cut, opened = prepared["luminor_rtcp_offer"], settled["luminor_rtcp_answer"]
+        require(prepare.get("codec-rtcp-branch") == cut.get("via_branch") == opened.get("via_branch") == branch,
+                "deferred receipts name a different branch")
         stop = observed_us(cut, "observed_sec", "observed_usec")
         restart = observed_us(opened, "observed_sec", "observed_usec")
         require(cut["generation"] == opened["generation"] == generation
@@ -74,7 +78,7 @@ def records_for_phases(exchanges, phases):
     return [tuple(map(str, (*record, serial))) for serial, record in enumerate(records, 1)]
 
 
-def sip_call_digest(frames, lower, exchanges, reliable=False):
+def sip_call_digest(frames, lower, exchanges, reliable=False, *, peer="192.168.56.30"):
     offer_request, _, offer_reply, _ = exchanges[0]
     answer_request, _, answer_reply, _ = exchanges[1]
     prepare_request = exchanges[2][0]
@@ -86,7 +90,7 @@ def sip_call_digest(frames, lower, exchanges, reliable=False):
         require(len(matches) == 1, f"ambiguous SIP {method or status} on {source} → {destination}")
         return matches.pop()
 
-    caller, sbc, peer = "192.168.56.10", "192.168.56.20", "192.168.56.30"
+    caller, sbc = "192.168.56.10", "192.168.56.20"
     inbound = select(lower, offer_request, caller, sbc, "INVITE", "")
     outbound = select(offer_reply, answer_request, sbc, peer, "INVITE", "")
     require(inbound[0] != outbound[0], "initial SIP legs share Call-ID")
@@ -259,6 +263,35 @@ def verify(pcap, journal, cdr, ng_retries=False, reliable=False):
                       "withheld_ng_replies": dropped}))
 
 
+def verify_failover(pcap, journal, cdr):
+    wire = run_path(str(Path(__file__).with_name("check-p7-media-call-correlation.py")))
+    exchanges = sorted(wire["ng_exchanges"](pcap))
+    commands = {"offer", "answer", "codec abort", "delete"}
+    lifecycle = [exchange for exchange in exchanges if exchange[1]["command"] in commands]
+    require(len({request["call-id"] for _, request, _, _ in lifecycle}) == 1, "NG identity changed")
+    require([row[1]["command"] for row in lifecycle[:2]] == ["offer", "delete"] and
+            lifecycle[1][3].get("result") == "ok" and lifecycle[1][1].get("delete-delay") == 0,
+            "primary attempt did not retire before the alternate")
+    winner = lifecycle[2:]
+    expected = records_for_phases(winner, ("aborted", "committed"), branch="br2")
+    digest = sha256(winner[0][1]["call-id"].encode()).hexdigest()
+    sip = wire["fields"](pcap, 'sip.CSeq.method == "INVITE"', "frame.number", "ip.src", "ip.dst",
+                         "sip.Method", "sip.Status-Code", "sip.Call-ID", "sip.CSeq.seq")
+    caller = sip_call_digest(sip, 0, winner, peer="192.168.56.31")
+    rows = [line.split("|") for line in cdr.read_text(encoding="ascii").splitlines()]
+    identity = tuple(rows[0][:3])
+    require(len(rows) == 7 and all(len(row) == 12 and tuple(row[:3]) == identity and row[3] == caller
+                                   for row in rows), "unexpected commercial call identity")
+    require({(row[5], row[9], row[11]) for row in rows if row[11] != "0"} ==
+            {("cdr.started", "0", "1"), ("cdr.ended", "503", "1"),
+             ("cdr.started", "0", "2"), ("cdr.ended", "200", "2")}, "attempt outcomes differ")
+    prefix = ("w2", *identity, "2", digest, "br2")
+    require(journal.read_text(encoding="ascii").splitlines() ==
+            ["|".join((*prefix, *record)) for record in expected],
+            "journal does not match the winning attempt's CUT, OPEN and CLOSE receipts")
+    print(json.dumps({"branch": "br2", "attempt": 2, "cuts": 2, "opens": 3, "closes": 1}))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pcap", type=Path)
@@ -267,8 +300,12 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--ng-retries", action="store_true")
     mode.add_argument("--reliable", action="store_true")
+    mode.add_argument("--failover-branch", action="store_true")
     args = parser.parse_args()
     try:
-        verify(args.pcap, args.journal, args.cdr, args.ng_retries, args.reliable)
+        if args.failover_branch:
+            verify_failover(args.pcap, args.journal, args.cdr)
+        else:
+            verify(args.pcap, args.journal, args.cdr, args.ng_retries, args.reliable)
     except (AssertionError, KeyError, OSError, ValueError) as error:
         parser.exit(1, f"Deferred SIP W2 journal: {error}\n")

@@ -316,7 +316,8 @@ def check_w2_stale_abort():
     answer = exchange(signal("answer", 1))
     assert answer["result"] == "ok", answer
     w2 = W2Receipts(answer)
-    offer = exchange({**signal("offer", 2, direction="sendonly"), "codec-defer": 1})
+    pending = {**signal("offer", 2, direction="sendonly"), "codec-defer": 1}
+    offer = exchange(pending)
     assert offer.get("codec-phase") == "prepared", offer
     w2.cut(offer)
 
@@ -327,6 +328,10 @@ def check_w2_stale_abort():
     changed = w2.query()
     assert changed[1] > w2.snapshot[1] and changed[0] == w2.snapshot[0] and changed[2:] == w2.snapshot[2:], changed
     w2.snapshot = changed
+    late_prepare = exchange(pending)
+    assert late_prepare.get("error-reason") == "Codec defer RTCP window is no longer pending", late_prepare
+    assert "luminor_rtcp_offer" not in late_prepare, late_prepare
+    w2.unchanged()
 
     abort = {"command": "codec abort", "call-id": CALL, "from-tag": TAGS[0], "to-tag": TAGS[1],
              "codec-transaction": 2}
@@ -337,6 +342,52 @@ def check_w2_stale_abort():
     deleted = exchange({"command": "delete", "call-id": CALL, "delete delay": 0})
     assert deleted["result"] == "ok" and request("list")["calls"] == [], deleted
     print(json.dumps({"w2_stale_abort_preserved_epoch": changed[1], "calls_remaining": 0}))
+
+
+def check_w2_branched():
+    assert request("list")["calls"] == []
+    branch = "br2"
+    first = {**signal("offer", 1, initial=True), "via-branch": branch}
+    assert exchange(first)["result"] == "ok"
+    answer = exchange({**signal("answer", 1), "via-branch": branch})
+    assert answer["luminor_rtcp_answer"]["via_branch"] == branch, answer
+    w2 = W2Receipts(answer)
+    ports, reservation = rtp_ports()
+    check_rtcp(ports)
+
+    for generation, side in ((2, 0), (3, 1)):
+        base = {**signal("offer", generation, side=side), "codec-defer": 1}
+        for invalid in (base, {**base, "codec-rtcp-branch": "br1"},
+                        {**base, "to-tag": "unrelated", "codec-rtcp-branch": branch}):
+            rejected = exchange(invalid)
+            assert rejected["result"] == "error", rejected
+            assert not {"luminor_rtcp_offer", "luminor_rtcp_answer"}.intersection(rejected), rejected
+            w2.unchanged()
+        offer = {**base, "codec-rtcp-branch": branch}
+        prepared = replay_after_dropping_reply(offer)
+        assert prepared["codec-phase"] == "prepared" and exchange(offer) == prepared, prepared
+        assert prepared["luminor_rtcp_offer"]["via_branch"] == branch, prepared
+        w2.cut(prepared)
+
+        if side:
+            terminal = {"command": "codec abort", "call-id": CALL, "codec-transaction": generation,
+                        "from-tag": TAGS[side], "to-tag": TAGS[1 - side]}
+            expected = "aborted"
+        else:
+            terminal = signal("answer", generation, side=side)
+            expected = "committed"
+        settled = replay_after_dropping_reply(terminal)
+        assert settled["codec-phase"] == expected and exchange(terminal) == settled, settled
+        assert settled["luminor_rtcp_answer"]["via_branch"] == branch, settled
+        w2.reopened(settled, side, advance=True)
+        assert rtp_ports() == (ports, reservation)
+        check_rtcp(ports)
+
+    deleted = exchange({"command": "delete", "call-id": CALL, "delete delay": 0})
+    assert deleted["result"] == "ok" and request("list")["calls"] == [], deleted
+    assert deleted["luminor_rtcp_epoch"] == w2.snapshot[1], deleted
+    print(json.dumps({"w2_branch": branch, "commit_abort_replayed": True,
+                      "mismatch_preserved_epoch": True, "rtcp_preserved": True, "calls_remaining": 0}))
 
 
 def check_publication_rollback(stage, side, old_direction, new_direction, *, abort=False):
@@ -480,6 +531,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--rtcp-w2", action="store_true", help="require RTCP W2 window receipts on deferred NG")
+    mode.add_argument("--branched-w2", action="store_true", help="verify branch-bound W2 receipts")
     mode.add_argument("--publication-rollback", action="store_true", help="require the sink exchange fault injection")
     mode.add_argument("--publication-delete-race", action="store_true", help="race DELETE against the instrumented final")
     args = parser.parse_args()
@@ -490,6 +542,9 @@ if __name__ == "__main__":
         raise SystemExit("Use an isolated loopback-only network namespace")
     if args.publication_delete_race:
         check_publication_delete_race()
+        raise SystemExit
+    if args.branched_w2:
+        check_w2_branched()
         raise SystemExit
     for side in (0, 1):
         if not args.publication_rollback:

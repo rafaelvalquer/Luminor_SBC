@@ -459,14 +459,17 @@ static int receipt_open(const bencode_item_t *dict, const str *from, const str *
 	return 0;
 }
 
-static int receipt_cut(const bencode_item_t *dict, struct luminor_rtcp_window *out, int *budget)
+static int receipt_cut(const bencode_item_t *dict, const str *branch,
+		struct luminor_rtcp_window *out, int *budget)
 {
 	struct field fields[] = {
 		{"generation", NULL}, {"previous_epoch", NULL}, {"epoch", NULL},
-		{"observed_sec", NULL}, {"observed_usec", NULL},
+		{"observed_sec", NULL}, {"observed_usec", NULL}, {"via_branch", NULL},
 	};
 
 	if (read_fields(dict, fields, sizeof fields / sizeof fields[0], budget) ||
+			(branch && branch->len ? !bytes_equal(fields[5].value, branch->s, branch->len) :
+				fields[5].value != NULL) ||
 			receipt_generation(fields[0].value, out->generation) ||
 			nonnegative(fields[1].value, &out->epoch) || !out->epoch ||
 			nonnegative(fields[2].value, &out->next_epoch) || out->next_epoch <= out->epoch ||
@@ -498,7 +501,7 @@ int luminor_rtcp_window_from_ng(bencode_item_t *reply, enum luminor_rtcp_window_
 			return -1;
 		break;
 	case LUMINOR_RTCP_WINDOW_CUT:
-		if (receipt_cut(fields[4].value, &receipt, &budget))
+		if (receipt_cut(fields[4].value, branch, &receipt, &budget))
 			return -1;
 		break;
 	case LUMINOR_RTCP_WINDOW_CLOSE:

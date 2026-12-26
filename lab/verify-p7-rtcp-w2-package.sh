@@ -2,7 +2,7 @@
 # Exercise the installed P2 + W2 executable in a disposable network namespace.
 set -euo pipefail
 export LC_ALL=C
-[[ ( $# == 1 || ( $# == 2 && ( $2 == --deferred-receipts || $2 == --retained-delete ) ) ) &&
+[[ ( $# == 1 || ( $# == 2 && ( $2 == --deferred-receipts || $2 == --branched-receipts || $2 == --retained-delete ) ) ) &&
     $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" ]]
 [[ $(ip -o link show | wc -l) == 1 && -z $(ip route show default) && -z $(ip -6 route show default) ]]
 binary=$(realpath -e -- "$1")
@@ -20,6 +20,7 @@ ip link set lo up
 for address in 192.168.56.20 192.168.56.30 192.168.56.40; do ip addr add "$address/32" dev lo; done
 modes=(legacy windows)
 if [[ ${2:-} == --retained-delete ]]; then modes=(retained); fi
+if [[ ${2:-} == --branched-receipts ]]; then modes=(windows); fi
 for mode in "${modes[@]}"; do
     options=()
     delay=0
@@ -38,6 +39,8 @@ for mode in "${modes[@]}"; do
         python3 -B "$repo/lab/check-p7-rtcp-retained-delete.py" "$stage/hep.sock"
     elif [[ ${2:-} == --deferred-receipts ]]; then
         python3 -B "$repo/lab/check-p2-deferred-direction.py" --rtcp-w2
+    elif [[ ${2:-} == --branched-receipts ]]; then
+        python3 -B "$repo/lab/check-p2-deferred-direction.py" --branched-w2
     else
         PYTHONPATH="$repo/lab" python3 -B "$repo/lab/check-p7-rtcp-w2-package.py"
     fi
