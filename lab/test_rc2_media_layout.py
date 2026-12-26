@@ -76,3 +76,14 @@ class Rc2MediaLayoutTest(unittest.TestCase):
             stream.write("port-min=32000\n")
         with self.assertRaises(tool["ConfigError"]):
             self.plan()
+
+    def test_layout_revision_is_stable_across_counter_changes_only(self):
+        plan = self.plan()
+        snapshot = {"rendered_policy_sha256": "a" * 64, "ruleset_sha256": "b" * 64}
+        first = tool["bind_snapshot"](plan, snapshot)
+        second = tool["bind_snapshot"](plan, dict(snapshot, ruleset_sha256="c" * 64))
+        self.assertEqual(first["layout_revision_sha256"], second["layout_revision_sha256"])
+        self.assertNotEqual(first["firewall_snapshot"]["ruleset_sha256"], second["firewall_snapshot"]["ruleset_sha256"])
+        self.config("optimized", 22231, 31320, 31641)
+        third = tool["bind_snapshot"](self.plan(), snapshot)
+        self.assertNotEqual(first["layout_revision_sha256"], third["layout_revision_sha256"])

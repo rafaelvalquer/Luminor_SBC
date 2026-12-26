@@ -1,8 +1,47 @@
 """Render an IPv4 signaling and media policy for the standalone SBC."""
 
 import argparse
+from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv4Network, collapse_addresses
 from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Match:
+    protocol: str
+    field: str
+    value: str | int | tuple
+    operator: str = "=="
+    collection: str | None = None
+
+    def text(self) -> str:
+        field = self.field if self.protocol == "meta" else f"{self.protocol} {self.field}"
+        operator = "" if self.operator == "==" else self.operator + " "
+        if self.collection == "set":
+            value = "{ " + ", ".join(map(str, self.value)) + " }"
+        elif self.collection == "range":
+            value = "-".join(map(str, self.value))
+        elif self.protocol == "meta":
+            value = f'"{self.value}"'
+        else:
+            value = str(self.value)
+        return f"{field} {operator}{value}"
+
+
+def input_policy(bind, ports):
+    daddr = Match("ip", "daddr", str(bind))
+    sip_peer = Match("ip", "saddr", "@sip_peers", "!=")
+    if "-" in ports:
+        media = Match("udp", "dport", tuple(map(int, ports.split("-"))), collection="range")
+    else:
+        media = Match("udp", "dport", int(ports))
+    return (
+        (daddr, Match("udp", "dport", 5060), sip_peer),
+        (daddr, Match("tcp", "dport", (5060, 5061), collection="set"), sip_peer),
+        (daddr, media, Match("ip", "saddr", "@media_peers", "!=")),
+        (Match("meta", "iifname", "lo", "!="),
+         Match("ip", "daddr", (str(bind), "127.0.0.1"), collection="set"), Match("udp", "dport", 2223)),
+    )
 
 
 def peer_set(networks):
@@ -27,6 +66,8 @@ def render(bind, sip_peers, media_peers, ports):
         raise ValueError("bind address must be a non-loopback unicast IPv4 address")
     sip = peer_set(sip_peers)
     media = peer_set(media_peers)
+    rules = "\n".join("        " + " ".join(match.text() for match in rule) + " counter drop"
+                      for rule in input_policy(bind, ports))
     return f"""# Managed Luminor SBC policy. Replace this table in a single transaction.
 destroy table inet luminor_sbc
 table inet luminor_sbc {{
@@ -42,10 +83,7 @@ table inet luminor_sbc {{
     }}
     chain input {{
         type filter hook input priority filter; policy accept;
-        ip daddr {bind} udp dport 5060 ip saddr != @sip_peers counter drop
-        ip daddr {bind} tcp dport {{ 5060, 5061 }} ip saddr != @sip_peers counter drop
-        ip daddr {bind} udp dport {ports} ip saddr != @media_peers counter drop
-        iifname != "lo" ip daddr {{ {bind}, 127.0.0.1 }} udp dport 2223 counter drop
+{rules}
     }}
 }}
 """

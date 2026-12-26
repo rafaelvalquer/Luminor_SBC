@@ -4,7 +4,7 @@
 import argparse
 from configparser import ConfigParser, Error as ConfigError
 from hashlib import sha256
-from ipaddress import IPv4Address
+from ipaddress import IPv4Address, IPv4Network
 import json
 from pathlib import Path
 import re
@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "installer"))
 from rtpengine_rc2 import INSTANCES, _media_options
+from rc2_nft_snapshot import compare as compare_ruleset
 
 
 RESERVED = (2223, 22230, 22231, 5060, 5061)
@@ -93,6 +94,12 @@ def build(reference, optimized, *, legacy, policy_bind, policy_range, ephemeral)
                                 "ephemeral_ports": ephemeral}}
 
 
+def bind_snapshot(plan, snapshot):
+    expected = {"plan": plan, "rendered_policy_sha256": snapshot["rendered_policy_sha256"]}
+    encoded = json.dumps(expected, sort_keys=True, separators=(",", ":")).encode()
+    return {**plan, "firewall_snapshot": snapshot, "layout_revision_sha256": sha256(encoded).hexdigest()}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reference", type=Path, required=True)
@@ -103,11 +110,23 @@ def main():
     parser.add_argument("--policy-bind", type=IPv4Address, required=True)
     parser.add_argument("--policy-ports", required=True)
     parser.add_argument("--ephemeral", required=True)
+    parser.add_argument("--ruleset-json", type=Path)
+    parser.add_argument("--sip-peer", type=IPv4Network, action="append")
+    parser.add_argument("--media-peer", type=IPv4Network, action="append")
     args = parser.parse_args()
+    snapshot_parameters = (args.ruleset_json, args.sip_peer, args.media_peer)
+    if any(snapshot_parameters) and not all(snapshot_parameters):
+        parser.error("informe o snapshot completo e os peers SIP e mídia esperados")
     try:
+        ports = port_range(args.policy_ports)
         plan = build(args.reference, args.optimized, legacy=args.legacy, policy_bind=args.policy_bind,
-                     policy_range=port_range(args.policy_ports), ephemeral=port_range(args.ephemeral))
-    except (ConfigError, OSError, ValueError) as exc:
+                     policy_range=ports, ephemeral=port_range(args.ephemeral))
+        if args.ruleset_json:
+            snapshot = compare_ruleset(
+                args.ruleset_json.read_bytes(), bind=args.policy_bind, ports=ports,
+                sip_peers=args.sip_peer, media_peers=args.media_peer)
+            plan = bind_snapshot(plan, snapshot)
+    except (argparse.ArgumentTypeError, ConfigError, OSError, TypeError, ValueError) as exc:
         parser.exit(1, f"FAIL: {exc}\n")
     print(json.dumps(plan, indent=2))
 

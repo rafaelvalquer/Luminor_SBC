@@ -66,3 +66,45 @@ nativa de nftables confirma a existência do alvo e do salto. A ativação
 de faixas alternativas também requer provar o seletor UDP completo e a
 tabela 43 ou 44. Ensaio de systemd e ruleset de um ambiente descartável
 precede qualquer ativação.
+
+## Comparação de snapshot nftables
+
+O pré-flight aceita um snapshot completo no schema JSON 1 e os peers
+esperados de uma fonte independente. A extensão é opcional.
+
+~~~bash
+python3 -B lab/verify-rc2-media-layout.py \
+  --reference "$reference" --optimized "$optimized" --legacy "$legacy" \
+  --policy-bind 192.168.56.20 --policy-ports 10000-39999 --ephemeral 32768-60999 \
+  --ruleset-json "$snapshot" --sip-peer 192.0.2.10/32 --media-peer 198.51.100.0/26
+~~~
+
+O renderizador e o verificador usam as mesmas condições das quatro
+regras gerenciadas. O comparador exige a tabela `inet luminor_sbc`,
+a cadeia `input` com prioridade e política esperadas e os dois sets
+estáticos. Tabelas e ganchos adicionais, NAT, redirecionamentos,
+expiração de elementos, alterações de cobertura e mudanças de peers
+reprovam o perfil. A revisão do layout incorpora as duas INIs, o
+pool legado declarado, os limites efêmeros e o hash da política
+renderizada. Handles e contadores variáveis alteram somente o
+hash bruto da captura. [Referência nftables](https://netfilter.org/projects/nftables/manpage.html)
+
+Fixtures positivas mantiveram a revisão
+`5a83191cfe993a3ca1504a445d4d0997046d11607240862e087ab72f732fb461`
+com contadores diferentes. Um intervalo com uma porta a menos foi
+recusado. A comparação com `010d6fcd` preservou os bytes de três
+políticas renderizadas, incluindo faixa única, intervalo e agregação
+de redes adjacentes. O relatório usa
+`scope=offline_ruleset_snapshot` e `startup_attested=false`.
+Artefatos em `.work/rc2-nft-snapshot-fixtures-20261226`.
+
+| Artefato sintético | SHA-256 |
+| --- | --- |
+| `baseline.report.json` | `75e29f62afbefab3742dd25e481c4262aa9ac06fed55bf990de6967171e5ca40` |
+| `counter-drift.report.json` | `87d515a734baeae08d6b4e0a0ecb3a20667ffffa6913cd75e61706debfba51bf` |
+
+Para a prova ao vivo, a coleta deve usar `nft -j -n list ruleset`
+no namespace da unidade e ser vinculada à revisão e à invocação.
+O teste de tráfego precisa comprovar um peer aceito e outro recusado.
+O gate de partida também precisa verificar fontes externas ao
+ruleset, como roteamento, iptables legado, tc/XDP e identidade do daemon.

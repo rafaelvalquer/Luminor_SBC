@@ -187,7 +187,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Restabelecer o laboratório Linux e repetir 2×4, 4×2 e 8×1. O controle nativo 2×2 e 1×8 passaram. O plano RC.2 e a prova de esgotamento passaram em userspace. Falta atestar o ruleset, pool legado, revisão e namespace na partida. O ABBA de tamanho de lote fechou um bloco elegível; faltam dois blocos e espaço de captura para confirmar ganho.",
+  "next_action": "Restabelecer o laboratório Linux e repetir 2×4, 4×2 e 8×1. O controle nativo 2×2 e 1×8 passaram. O plano RC.2 e a prova de esgotamento passaram em userspace. O comparador nftables passou em fixtures. Falta coletar o ruleset ativo e atestar pool legado, revisão, invocação e namespace na partida. O ABBA de tamanho de lote fechou um bloco elegível; faltam dois blocos e espaço de captura para confirmar ganho.",
   "results": [
     "results/P4-BRIDGE-NATIVE-AND-EIGHT.md",
     "results/RC2-MEDIA-LAYOUT.md",
