@@ -25,3 +25,20 @@ A auditoria recuperou 32 rodadas nativas do executor de 20/12, nos diretórios `
 | 25 | 8 | 16,263–28,162 ms | 8/8 FAIL_P99_INTERNO |
 
 O p99 dessa coorte é da sinalização, entre o INVITE aceito no ingresso e seu egresso. O ensaio em todos os patamares teve zero sessões NG residuais. O executor histórico usa OpenSIPS c6466285…, RTPengine bcd7265c… e SIPp 3.7.7. Os ensaios 3.0 atuais usam os binários 29f2d909… e 702e6f7f… com SIPp 3.7.9. A comparação direcional de custo de CPU e a qualificação com o runtime atual continuam pendentes. [Resultados direcionais e hashes](p8-coortes-hostinger.csv)
+
+## Canário direcional do runtime 3.0 no Ryzen
+
+O canário local com a Reference concluiu uma chamada de encoder PCMA para G.729. O PCAP registrou 200 pacotes PCMA no ingresso e 200 pacotes G.729 no egresso, 440 Hz em 20/20 janelas verificadas e zero descartes de captura. SIP INVITE→200 de 11,088 ms e zero sessões NG residuais. O executável SIPp local foi verificado pelo hash 172f9e32… e a biblioteca mapeada pelo hash d710246a…. SHA-256 de call.pcap 1e0b0e6b2224bf00a215cc830f7ea0869105c0037a6410ec1eb58f8148419673, conferido em piloto.json. Dados em .work/p8-direction-smoke-20261226-001810/PCMA-encoder-reference-c1. A prova autoriza avançar às oito coortes locais c10. A requalificação nativa da Hostinger permanece pendente.
+
+## Coortes direcionais do runtime 3.0 no Ryzen
+
+O reteste local completou 8/8 coortes e 80/80 chamadas. Cada coorte cruzou uma direção e uma biblioteca com dez chamadas, quatro segundos de áudio por chamada, 2.000 pacotes na entrada e 2.000 na saída ativa. Os oito PCAPs passaram em SHA-256, sem descarte do tcpdump. Todos os ciclos NG foram encerrados e as bibliotecas mapeadas conferiram com Reference e Optimized. O p99 SIP interno ficou entre 1,446 e 1,941 ms.
+
+| Codec e sentido | Reference p99 SIP interno ms | Optimized p99 SIP interno ms |
+| --- | ---: | ---: |
+| PCMA encoder | 1,836 | 1,673 |
+| PCMA decoder | 1,801 | 1,870 |
+| PCMU encoder | 1,920 | 1,941 |
+| PCMU decoder | 1,626 | 1,446 |
+
+A primeira série c10 parou porque a suíte arquivada deixou de incluir check-p7-media-call-correlation.py, importado pelo verificador de ciclos NG. A suíte recomposta vem do mesmo commit 2899e98d e tem SHA-256 c005735e8a5ec4a0ad701260be1936a522a166c5c916090524ddc1c18951bc09. A repetição completa foi feita em .work/p8-direction-cohorts-retry-20261226-002850. Há uma repetição por combinação e o custo de CPU variou entre 0,19 e 0,28 s por coorte. A série sustenta a prova direcional e a latência amostral. A comparação de eficiência precisa de repetições pareadas com janela sustentada. [Amostras e hashes](p8-coortes-ryzen.csv)
