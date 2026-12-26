@@ -163,6 +163,21 @@ No inventário verificado do manifesto `7275913d`, `bash verify-distributed-lice
 | `verify-distributed-license-evidence.sh` | `63f277f1119d280757bf8b566e572867b922b0330af1f3c6aef11fa5de967681` |
 | `distributed-license-evidence.tsv` | `feeba23a41ceccd975a8e09d99c26eb8e438065f15368e42ad29467d6c25600f` |
 
+##### Identificadores de compilação das engines distribuídas
+
+A execução local `unshare --mount --propagation private bash engine-build-evidence/run.sh` extraiu os pacotes do manifesto `7275913d` em tmpfs. Conferiu o manifesto externo, os sete pacotes e os hashes internos do RTPengine e dos cinco módulos OpenSIPS do Luminor. O `readelf` Binutils 2.44 registrou Build ID e as bibliotecas ELF declaradas para os sete arquivos amd64. Os cinco módulos e o daemon RTPengine identificaram GCC 14.2.0, pacote Debian 14.2.0-19, na seção `.comment`. O executável OpenSIPS do fornecedor apresentou Build ID e seu ELF veio sem essa seção.
+
+`python -B merge-elf-evidence.py <evidência> <SBOM-v3> <SBOM-v4>` ligou os hashes, identificadores e bibliotecas aos três pacotes do CycloneDX. Duas gerações passaram no schema CycloneDX 1.5 e produziram os mesmos bytes. O inventário registra os metadados presentes nos ELF. Os logs de build, as versões completas das ferramentas de link e as dependências usadas na compilação ainda precisam de comprovação.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `/root/luminor-p7/candidate-capture-gap-5bd5a8c5-v2/engine-build-evidence/SHA256SUMS` | `78b3eee87c612415033d1a9c86b2bdb50c9c597287f30743571f724c3a6633cc` |
+| `engine-build-evidence/run.sh` | `bfa54f9c88fea6cb16834bb9cfafc0fc8d25ff2b16a161f695e731479ad2a08e` |
+| `engine-build-evidence/merge-elf-evidence.py` | `b82e8b1a52bfee062b6eba063a4fccc2f199ff5e8e2e1bfef3e53eadee9e25f1` |
+| `console-evidence/luminor-sbc-7275913d-v4.cdx.json` | `f8dafd116b487d08411d8196e14c36a48b0f588fa0c24a1286144c81a1ce6bbb` |
+
+Os scripts e o SBOM ficam em `.worktrees/p7-defer7-offline-recovery/release-capture-gap-5bd5a8c5`.
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.

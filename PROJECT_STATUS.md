@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## SBOM registra os identificadores ELF das engines da candidata
+
+O manifesto `7275913d` confirmou sete Build IDs, as dependências ELF declaradas e a identificação GCC 14.2.0 em seis arquivos. O CycloneDX v4 passou no schema e foi reproduzido byte a byte. Os logs e o inventário completo do ambiente de compilação continuam pendentes. [Binários, comandos e hashes](docs/installation/unified-debian13.md#identificadores-de-compilação-das-engines-distribuídas).
+
 ## Coletor da candidata marcou a perda após a volta do PostgreSQL
 
 No manifesto `7275913d`, a chamada de controle conciliou 27 mensagens. A queda do PostgreSQL deixou nove de 27 e somente o trace afetado foi marcado como parcial. RTP e RTCP passaram nos dois sentidos. O replay reconciliou duas sessões, 14 CDRs e quatro tentativas. [Comparação e hashes](docs/installation/v0.1.0-debian13-validation.md#marca-de-captura-parcial-na-candidata-completa-7275913d).
