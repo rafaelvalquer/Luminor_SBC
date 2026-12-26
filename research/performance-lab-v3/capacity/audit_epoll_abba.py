@@ -4,12 +4,45 @@
 import argparse
 import json
 from pathlib import Path
+import sys
 
 from bridge_bracket import PLAN, inspect
 from analyze_fp_a2b_pairs import paired_interval
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "network"))
+from analyze_ng_capture import ng_commands, verified_files
+
 ORDER = ("control", "f", "f", "control")
 CALLS = 1000
+BLOCKS = [[ORDER[0], ORDER[1]], [ORDER[2], ORDER[3]]] * 3
+
+
+def round_directory(root, run_id):
+    directory = root / run_id
+    nested = directory / "bridge"
+    return nested if nested.is_dir() else directory
+
+
+def inspect_observed_round(root, run_id, arm):
+    directory = round_directory(root, run_id)
+    entry = inspect(directory, CALLS, scenario=arm)
+    if entry["status"] != "PASS_EXPLORATORIO":
+        return entry
+    try:
+        if directory.name != "bridge":
+            raise ValueError("captura NG simultânea indisponível")
+        ng = directory.parent / "ng"
+        verified_files(ng)
+        report = ng_commands(ng / "ng.pcap", (ng / "tcpdump.log").read_text(encoding="utf-8"))
+        deletes = report["commands"]["delete"]
+        if (report["orphan_reply_cookies"] or deletes.get("ok") != deletes["requests"]
+                or deletes["ok"] < entry["metrics"]["successful_calls"]):
+            raise ValueError("Cobertura dos DELETEs não demonstrada.")
+        entry["ng_delete_replies"] = deletes["ok"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        entry["reasons"].append(f"Evidência NG inválida: {error}")
+        entry["status"] = "REVISAR"
+    return entry
 
 
 def comparison_identity(result):
@@ -24,19 +57,18 @@ def comparison_identity(result):
 
 def audit(root):
     plan = json.loads((root / "plan.json").read_bytes())
-    blocks = [[ORDER[0], ORDER[1]], [ORDER[2], ORDER[3]]] * 3
-    if (plan.get("finalist") != "f" or plan.get("calls") != CALLS or plan.get("blocks") != blocks
+    if (plan.get("finalist") != "f" or plan.get("calls") != CALLS or plan.get("blocks") != BLOCKS
             or any(plan.get(name) != PLAN[name] for name in
                    ("caps", "window", "sbc_cpus", "gen_cpus", "support_cpu", "rtp_samples"))):
         raise ValueError("Plano divergente da confirmação de F.")
     provenance, previous_end = None, ""
     paired, results = [], []
-    for pair_no, order in enumerate(blocks, 1):
+    for pair_no, order in enumerate(BLOCKS, 1):
         pair = {}
         for arm in order:
             run_id = f"block{pair_no}-{arm}"
-            directory = root / run_id
-            entry = inspect(directory, CALLS, scenario=arm)
+            directory = round_directory(root, run_id)
+            entry = inspect_observed_round(root, run_id, arm)
             entry["run_id"] = run_id
             results.append(entry)
             if entry["status"] != "PASS_EXPLORATORIO":
@@ -59,10 +91,12 @@ def audit(root):
             else:
                 pair[arm] = entry["cpu_single_core_pct"]
         if pair.keys() == {"control", "f"} and pair["control"] > 0:
-            paired.append(100 * (pair["f"] / pair["control"] - 1))
-    summary = {"status": "INCONCLUSIVE", "eligible_pairs": len(paired), "rounds": results}
+            paired.append({"pair": pair_no, "delta_pct": 100 * (pair["f"] / pair["control"] - 1)})
+    summary = {"status": "INCONCLUSIVE", "eligible_pairs": len(paired),
+               "paired_delta_pct": paired, "rounds": results}
     if len(paired) == 6:
-        repetitions = [(a + b) / 2 for a, b in zip(paired[::2], paired[1::2], strict=True)]
+        deltas = [pair["delta_pct"] for pair in paired]
+        repetitions = [(a + b) / 2 for a, b in zip(deltas[::2], deltas[1::2], strict=True)]
         mean, low, high = paired_interval(repetitions)
         summary.update(block_delta_pct=repetitions, mean_delta_pct=mean, ci95_pct=[low, high])
         summary["status"] = "PASS_GAIN_GATE" if mean <= -5 and high < 0 else "NO_CONFIRMED_GAIN"

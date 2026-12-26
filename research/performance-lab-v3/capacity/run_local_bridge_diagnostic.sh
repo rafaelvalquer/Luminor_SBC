@@ -11,7 +11,7 @@ out=${2:?informe o diretório de saída novo}
 layout=${3:-shared}
 profile=${4:-c16}
 case $layout in
-    shared|split|split-no-stdin|direct|direct-no-stdin|direct-syscalls|direct-syscalls-no-stdin|bridge-no-stdin) ;;
+    shared|split|split-no-stdin|direct|direct-no-stdin|direct-syscalls|direct-syscalls-no-stdin|bridge-no-stdin|f-no-stdin) ;;
     *) exit 2 ;;
 esac
 shards=1
@@ -19,11 +19,22 @@ pollers=4
 rtp_samples=1
 deadline=130
 strict=()
+poller_args=()
 case $profile in
     c16) calls=16; caps=4; window=5; settle=2 ;;
     c128)
         [[ $layout == direct-no-stdin || $layout == split-no-stdin ]]
         calls=128; caps=10; window=20; settle=5
+        ;;
+    c1000)
+        [[ $layout == bridge-no-stdin || $layout == f-no-stdin ]]
+        calls=1000; caps=10; window=60; settle=5
+        shards=2; pollers=32; rtp_samples=3; deadline=600
+        strict=(--strict-measurement)
+        if [[ $layout == f-no-stdin ]]; then
+            pollers=16
+            poller_args=(--rtpengine-poller-per-thread)
+        fi
         ;;
     c1250)
         [[ $layout == direct-no-stdin || $layout == bridge-no-stdin ]]
@@ -36,11 +47,11 @@ esac
 
 if [[ $# -le 4 ]]; then
     mkdir -- "$out"
-    if [[ $profile == c1250 ]]; then
+    if [[ $profile == c1000 || $profile == c1250 ]]; then
         for location in /dev/shm "$out"; do
             space=$(df -PB1 -- "$location" | awk 'NR==2 {print $4}')
             if [[ $space -lt 419430400 ]]; then
-                printf 'Espaço insuficiente para c1250 em %s: %s bytes\n' "$location" "$space" >&2
+                printf 'Espaço insuficiente para %s em %s: %s bytes\n' "$profile" "$location" "$space" >&2
                 exit 2
             fi
         done
@@ -71,7 +82,7 @@ done
 sipp=$(command -v sipp)
 cpus=$(python3 -B -c 'import os; print(*sorted(os.sched_getaffinity(0)))')
 read -r -a allowed <<< "$cpus"
-if [[ $profile == c1250 ]]; then
+if [[ $profile == c1000 || $profile == c1250 ]]; then
     sbc_cpu=16,18,20,22
     support_cpu=14
     uac_cpus=24,26,28,30
@@ -91,7 +102,7 @@ siblings = {
     for cpu in sorted(required)
 }
 if len(set(siblings.values())) != len(required):
-    sys.exit("A reserva c1250 compartilha irmãos SMT entre CPUs lógicas selecionadas.")
+    sys.exit("A reserva do ensaio compartilha irmãos SMT entre CPUs lógicas selecionadas.")
 Path(sys.argv[1]).write_text(json.dumps({"allowed": sorted(available), "siblings": siblings}, indent=2) + "\n")
 PY
 elif [[ $layout != shared ]]; then
@@ -131,13 +142,17 @@ if [[ $layout == direct* ]]; then
     exit
 fi
 export LUMINOR_NG_TCPDUMP_USER=$capture_user
+run_id=wsl-bridge-diagnostic-$profile-$layout
+if [[ $profile == c1000 ]]; then
+    run_id=$(basename -- "$out")
+fi
 taskset -c "$support_cpu" bash "$here/../network/observe_ng.sh" "$scratch/ng" \
     python3 -B "$repo/benchmarks/capacity-cps10/generator/experiment.py" \
     --runtime "$runtime" --compile-trunks "$repo/engines/opensips/compile-trunks.py" \
-    --sipp "$sipp" --machine ryzen-local-diagnostic --mode bridge --run-id "wsl-bridge-diagnostic-$profile-$layout" \
+    --sipp "$sipp" --machine ryzen-local-diagnostic --mode bridge --run-id "$run_id" \
     --calls "$calls" --caps "$caps" --window "$window" --settle "$settle" --shards "$shards" --sample-sipp-tasks \
     --sbc-cpus "$sbc_cpu" --gen-cpus "$gen_cpus" --uac-cpus "$uac_cpus" --uas-cpus "$uas_cpus" \
     --tcpdump-cpu "$support_cpu" --tcpdump-user "$capture_user" \
     --rtpengine-threads "$pollers" --capture sip --rtp-capture sample \
     --rtp-sample-seconds 1.2 --rtp-sample-count "$rtp_samples" --keep-full-pcap --exploration \
-    "${strict[@]}" "${stdin_args[@]}" --out "$scratch/bridge"
+    "${poller_args[@]}" "${strict[@]}" "${stdin_args[@]}" --out "$scratch/bridge"
