@@ -72,6 +72,8 @@ O gate do par c1000/c1125 foi validado offline. Os dois pares históricos perman
 
 O executor P10 completou 1.652/1.652 e 1.777/1.777 chamadas nos dois braços sem observador, com seis amostras RTP e zero sessões residuais. O auditor retornou `REVISAR` para o par por diferenças de memória compartilhada, portas e timeouts. O executor passou a usar o dimensionamento do c1125 nos dois braços. A comparação com recursos equivalentes segue pendente. [Execução local do par](capacity/README.md#execução-local-do-par)
 
+Com recursos comuns, o P10 obteve `PAR_EXPLORATORIO` em c1000/c1125. Foram 3.429/3.429 chamadas a 10 CAPS, seis capturas RTP válidas, zero resíduos e nenhuma cauda SIP acima de 200 ms. O Windows continuou com `0x80070070` e C: tinha zero bytes livres no encerramento. A repetição e o próximo patamar de capacidade dependem da recuperação de espaço. [Par aprovado](capacity/README.md#resultado-com-recursos-iguais)
+
 O Windows reportou 0x80070070 com cerca de 21 MiB livres em C:. O reinício do Docker recuperou o daemon e outros projetos voltaram a subir. A triagem P1.2 tem uma rodada interrompida antes de produzir evidência válida. A retomada de carga depende de espaço no volume do sistema e de uma reserva exclusiva do Ryzen.
 
 A reconciliação P2 passou em duas rodadas no Debian WSL2, com 32 regressões multi-instance aprovadas. Cada prova confirmou um DELETE para A e 160 pacotes PCMA da sessão B intactos. [Prova no fio](multi-instance/NG_DEFERRED_CLEANUP_WIRE.md)

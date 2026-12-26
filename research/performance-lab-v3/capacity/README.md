@@ -258,6 +258,19 @@ O executor passa a fixar os recursos dos dois braços para c1125, com 2.048 MiB 
 
 O replay SIP do c1125 sem observador registrou zero setups acima de 200 ms, p99 sustentado de 7,183 ms e máximo de 36,501 ms. O primeiro DELETE respondeu em 0,224 ms. Evidência em `E:/Luminor-SBC-evidence/P10-SIP-setup.vvcoobZ8`, SHA-256 de `manifest.sha256` `8cd6949bf7c6cd6664b4378dd0445bd0da0f9d58f7debc3810440ff9c983ca4e`. A fixture que exige o dimensionamento comum e as 217 regressões passaram, com manifesto `b466fbe55560b3fba9704cfc7a0008533110c77825270ef86aedfb4d400c9268` em `E:/Luminor-SBC-evidence/P10-local-pair-check.TiGlpydt`. A rodada de carga com os recursos igualados permanece pendente.
 
+#### Resultado com recursos iguais
+
+Sobre `ff8926d6`, o par sem instrumentação das engines recebeu `PAR_EXPLORATORIO`. Os dois braços usaram 2.048 MiB de memória compartilhada OpenSIPS, portas RTP de 12.000 a 18.500, timeouts de 470/530 s, os mesmos binários e módulo, e os mesmos argumentos efetivos do RTPengine. Foram 587 amostras de ocupação sem os processos concorrentes monitorados. Os dois patamares sustentaram 10 CAPS, com três amostras RTP válidas por braço e zero sessões residuais.
+
+| Braço | Chamadas concluídas | p99 SIP | Maior p99 direcional RTP amostral | Maior jitter amostral | CPU média RTPengine em um núcleo | RSS pico SBC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| c1000 | 1.652/1.652 | 6,987 ms | 0,911 ms | 8,033 ms | 222,559% | 250,66 MiB |
+| c1125 | 1.777/1.777 | 3,203 ms | 0,968 ms | 13,427 ms | 253,859% | 265,91 MiB |
+
+O p99 SIP ficou abaixo de 7 ms nos dois braços e nenhum setup passou de 200 ms. A média de chamadas ativas aumentou 12,5%, de 1.000 para 1.125, e a CPU do RTPengine aumentou 14,06%. As observações equivalem a 449,3 e 443,2 chamadas ativas por núcleo equivalente de CPU do RTPengine. Este é um par exploratório em ordem fixa. Falta repetição para estimar capacidade com margem e confirmar o próximo patamar.
+
+Os manifestos SIP, RTP e NG dos dois braços conferiram. Evidência em `E:/Luminor-SBC-evidence/P10-local-pair-ff8926d6`, SHA-256 de `pair-evidence.sha256` `f1dfa9c997551b2133a8e4df987cf8db917d191a835bd839fcccf551c5648bb7`. O Windows reportou `0x80070070` ao tentar abrir novos processos durante o ensaio. A execução WSL já iniciada terminou com código zero, o relatório foi verificado e C: tinha zero bytes livres ao final. A próxima carga depende de recuperar espaço no volume do sistema.
+
 ## Auditoria PCMA dos trechos capturados
 
 O auditor verificou o SHA-256 de oito PCAPs e comparou os bytes dos pares por shard, direção, SSRC, sequência e timestamp RTP. A posição dos pacotes sem par foi calculada em cada lado, entre o primeiro e o último pacote pareado do mesmo SSRC.

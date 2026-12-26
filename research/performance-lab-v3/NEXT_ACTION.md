@@ -1,8 +1,6 @@
 # Próxima ação
 
-O recorte tracefs de c1125 passou com 32 MiB por CPU e cobriu o primeiro DELETE. A cauda histórica ficou ausente. Após confirmar espaço no volume do sistema, execute c1000 e c1125 sem observador em janela reservada, mantendo binários, afinidade, 10 CAPS e três pontos de captura RTP. Se a cauda retornar, concilie a entrada e o retorno da chamada NG no worker OpenSIPS com as etapas após as estatísticas finais no thread RTPengine. [Marcos do primeiro DELETE](capacity/README.md#primeiro-delete-e-as-duas-pernas-sip) · [Artefatos](EXECUTION_STATE.json)
-
-O primeiro par sem observador completou as chamadas, com `REVISAR` por diferença de dimensionamento. Repita com `run_local_bridge_pair.sh` para aplicar o dimensionamento c1125 a ambos os braços. O executor audita a proveniência e preserva os resultados. [Comando e resultados](capacity/README.md#execução-local-do-par)
+O par c1000/c1125 sem observador passou com recursos iguais. Após recuperar espaço no volume do sistema, repita a comparação em bancada reservada e refine a fronteira no próximo patamar. Se a cauda SIP retornar, concilie a entrada e o retorno da chamada NG no worker OpenSIPS com as etapas após as estatísticas finais no RTPengine. [Par aprovado](capacity/README.md#resultado-com-recursos-iguais) · [Artefatos](EXECUTION_STATE.json)
 
 O diagnóstico Bridge c128 registrou 614.400 datagramas e poupou 38 chamadas de recepção bem-sucedidas por agrupamento. O par exploratório sem observador mediu +2,68% de CPU por quadro com lote ligado. Complete a comparação em uma janela reservada e mantenha o lote experimental até confirmar o efeito. Priorize a investigação de perfis que apresentem rajadas mensuráveis na mesma porta. [Histograma c128](results/P6-PROTOTIPO.md#histograma-do-bridge-c128) [Par sem observador](results/P6-PROTOTIPO.md#par-c128-sem-observador)
 
