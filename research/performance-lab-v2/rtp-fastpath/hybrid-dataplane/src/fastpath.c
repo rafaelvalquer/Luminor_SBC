@@ -26,6 +26,7 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <sched.h>
+#include <semaphore.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
@@ -1567,10 +1568,18 @@ static int run_tests(void)
     return 0;
 }
 
+#include "rtp_wire.inc"
+
 int main(int argc, char **argv)
 {
+    if (argc == 4 && !strcmp(argv[1], "rtp-wire")) {
+        unsigned control = udp_number(argv[2], INT32_MAX);
+        if (control >= 3 && (!strcmp(argv[3], "direct") || !strcmp(argv[3], "sharded")))
+            return rtp_wire((int)control, !strcmp(argv[3], "sharded"));
+        return 2;
+    }
     if (argc > 1 && !strcmp(argv[1], "test"))
-        return run_tests();
+        return wire_test_generation() || run_tests();
 
     if (argc > 1 && !strcmp(argv[1], "bench")) {
         int reps = 3;

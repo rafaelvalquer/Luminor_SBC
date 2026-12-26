@@ -80,3 +80,26 @@ Os tons de 440 Hz e 880 Hz repetem o padrão de payload a cada cinco quadros. A 
 O replay do bloco P5 passou nos quatro braços. Foram 1.920 diálogos e 3.840 direções, com 2.457.600 quadros no ingresso e no egresso. Todos os payloads coincidiram com a fixture do sentido negociado. O menor intervalo entre o último quadro e o pedido DELETE foi 63,394 ms. Os quatro relatórios legados de drenagem permaneceram idênticos e 200 regressões passaram. Os testes negativos cobrem alteração idêntica no ingresso e no egresso, ausência da cauda, fixture truncada ou trocada, plano vazio e contagem NG divergente.
 
 Evidência em `E:/Luminor-SBC-evidence/P6-pcma-origin.g6iJHpLs`, SHA-256 do manifesto `f4b3c6240050f5b450f8ecd722010e16246170a53827c8172127f522222850bc`. A evidência estabelece a referência RTPengine. O canário do candidato precisa instrumentar o caminho ativo por diálogo e perna e demonstrar que uma chamada continua íntegra após o DELETE da outra.
+
+## Canário RTP do relay externo em série com RTPengine
+
+O `rtp-wire` do protótipo liga quatro sockets ao loopback. O RTPengine negocia as portas do relay por NG e cada perna aceita somente os dois peers configurados. O controle encaminha em linha. O candidato usa duas filas SPSC limitadas, `worker_for` e `shard_process`, com uma chamada em cada worker. Cada item copia o datagrama RTP completo. O worker verifica a geração sob o mesmo mutex usado para fechar a chamada e mantém essa proteção até o `sendto` não bloqueante. O comando de fechamento só responde após invalidar a geração. Um autoteste verifica o descarte de item com geração antiga e de item recebido após desativar a chamada.
+
+O canário declara sequência, timestamp, SSRC e payload PCMA na origem. Em cada braço, os endpoints receberam 48 quadros com as duas chamadas ativas e 12 de B após o DELETE de A, com wrap de sequência e timestamp preservados. A sonda de cada perna de A chegou à antiga porta do RTPengine após `DELETE=ok` e `QUERY=Unknown call-id`, e teve zero egresso. Após fechar A no relay, as duas sondas seguintes ficaram no primeiro salto. As negativas de origem fora da lista de peers e de PCMA truncado também ficaram no primeiro salto. O NG confirmou a mesma geração, tags e tuplas de B, e terminou sem sessões.
+
+Controle direto, candidato com shards, candidato sob ASan/UBSan e candidato sob TSan passaram. Cada captura teve 270 registros e zero descartes. O replay conciliou 248 registros RTP por braço com o inventário de saltos, incluindo as sondas. O candidato registrou 122 itens de fila por braço, sem overflow ou erro de envio. O tráfego antes de fechar A foi drenado no ensaio ao vivo. O ramo de geração antiga ficou coberto pelo autoteste. A primeira coleta usou captura com buffer e fechou antes de gravar os registros. A repetição usou modo imediato e rejeitou PCAP vazio, descarte e divergência da contagem de registros. O replay, o autoteste, o CSV legado e 202 regressões passaram.
+
+Use o runtime RTPengine `12.5.1.31` com SHA-256 `702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8`, com `--table=-1`. A partir da raiz do repositório, compile `fastpath.c` e execute a fixture em namespaces privados para cada modo:
+
+```bash
+gcc -std=c11 -O2 -Wall -Wextra -Werror -pthread \
+  research/performance-lab-v2/rtp-fastpath/hybrid-dataplane/src/fastpath.c -o "$BIN"
+outer=$(readlink /proc/self/ns/net)
+unshare --user --map-root-user --net --pid --fork --kill-child --mount-proc \
+  python3 -B research/performance-lab-v3/multi-instance/verify_p6_rtp_wire.py \
+  --runtime "$RUNTIME" --relay "$BIN" --out "$OUTPUT" --mode sharded --outer-netns "$outer"
+```
+
+Os quatro PCAPs, o inventário por chamada e perna, os relatórios de NG, os contadores de fila e os replays estão em `E:/Luminor-SBC-evidence/P6-rtp-wire.fz73m5Cz`. SHA-256 de `manifest.sha256` `123fb55ec37a36e7f74e96b0555069a5c34a8d7f408262d27668bfc8197dc3d5` e de `verification.sha256` `812fb5d9fce1c3b53abd122a9bbf1fea15243983f1716091a55fc2eddb4b7cdf`.
+
+Quality First cobriu isolamento e peers autorizados, ciclo de geração, ownership de fila, captura e regressões no escopo do relay externo. O ensaio usa NG real e verifica RTP bidirecional. A integração interna no RTPengine, a sinalização SIP com o candidato e a comparação de capacidade seguem pendentes.
