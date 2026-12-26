@@ -188,6 +188,10 @@ def snapshot(ports: tuple[int, ...]) -> dict[int, list[str]]:
 
 
 def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
+    if args.lifecycle:
+        from bridge_lifecycle import exercise
+        from bridge_lifecycle_wire import verify_lifecycle
+
     allowed = os.sched_getaffinity(0)
     if (not gen_cpus or len(set(gen_cpus)) != len(gen_cpus)
             or set(cpus) & set(gen_cpus) or not set(cpus + gen_cpus) <= allowed):
@@ -196,7 +200,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
     peers = peers_for(layout, args.dialogs)
     ports = tuple(d.ng_port for d in layout)
     opensips, rtpengine = (args.runtime / "bin" / name for name in ("opensips", "rtpengine"))
-    for binary in (opensips, rtpengine, args.sipp):
+    binaries = (opensips, rtpengine) if args.lifecycle else (opensips, rtpengine, args.sipp)
+    for binary in binaries:
         if not binary.is_file() or not os.access(binary, os.X_OK):
             raise ValueError(f"Executável ausente: {binary}")
     for tool in ("ip", "taskset", "tcpdump", "tshark"):
@@ -204,9 +209,10 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             raise ValueError(f"Executável ausente: {tool}")
     config = prepare(args.out, args.arm, cpus, args.runtime / "modules", dialogs=args.dialogs)
     setup_network(args.parent_netns, args.out, peers)
-    scenarios.write_scenarios(args.out, "bridge", 14, [number for _, _, number in peers])
-    fixtures = media.prepare_fixtures(args.out, "PCMA", "PCMA", 20, None)
-    write_json(args.out / "fixtures.json", fixtures)
+    if not args.lifecycle:
+        scenarios.write_scenarios(args.out, "bridge", 14, [number for _, _, number in peers])
+        fixtures = media.prepare_fixtures(args.out, "PCMA", "PCMA", 20, None)
+        write_json(args.out / "fixtures.json", fixtures)
 
     clean_env = {key: value for key, value in os.environ.items()
                  if key not in ("LD_LIBRARY_PATH", "LD_PRELOAD")}
@@ -292,42 +298,58 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                 raise RuntimeError("Um controle SIP recusado alocou sessão NG.")
             controls_ng[probe.call_id.decode()] = sessions
 
-        def sipp_args(role, index, address, base_rtp):
-            return ["-sf", str(args.out / f"{role}_{index}.xml"), "-i", address, "-p", "5060",
-                    "-mi", address, "-min_rtp_port", str(base_rtp), "-max_rtp_port", str(base_rtp + 99),
-                    "-m", "1", "-l", "1", "-timeout", "27s", "-nostdin"]
+        lanes = None
+        if args.lifecycle:
+            os.sched_setaffinity(0, gen_cpus)
+            try:
+                lanes = exercise(layout, daemons, dialogs=args.dialogs)
+            finally:
+                os.sched_setaffinity(0, allowed)
+            codes = {}
+            drained = snapshot(ports)
+            if any(drained.values()):
+                raise RuntimeError("o inventário final de ciclo SIP contém sessões")
+        else:
+            def sipp_args(role, index, address, base_rtp):
+                return ["-sf", str(args.out / f"{role}_{index}.xml"), "-i", address, "-p", "5060",
+                        "-mi", address, "-min_rtp_port", str(base_rtp), "-max_rtp_port", str(base_rtp + 99),
+                        "-m", "1", "-l", "1", "-timeout", "27s", "-nostdin"]
 
-        uas_processes = []
-        uac_processes = []
-        for index, (_, uas, _) in enumerate(peers):
-            argv = [str(args.sipp), *sipp_args("uas", index, uas, 22000 + 100 * index)]
-            proc = launch(f"uas_{index}", argv, gen_cpus, sipp_env)
-            wait_for(lambda: proc.poll() is None and bound(uas), 5, f"socket UAS {index}")
-            uas_processes.append(proc)
-        for index, (uac, _, _) in enumerate(peers):
-            argv = [str(args.sipp), f"{SBC_IP}:5060", *sipp_args("uac", index, uac, 21000 + 100 * index),
-                    "-r", "1", "-rp", "1000", "-d", ("6000" if index == 0 else "14000")]
-            uac_processes.append(launch(f"uac_{index}", argv, gen_cpus, sipp_env))
+            uas_processes = []
+            uac_processes = []
+            for index, (_, uas, _) in enumerate(peers):
+                argv = [str(args.sipp), *sipp_args("uas", index, uas, 22000 + 100 * index)]
+                proc = launch(f"uas_{index}", argv, gen_cpus, sipp_env)
+                wait_for(lambda: proc.poll() is None and bound(uas), 5, f"socket UAS {index}")
+                uas_processes.append(proc)
+            for index, (uac, _, _) in enumerate(peers):
+                argv = [str(args.sipp), f"{SBC_IP}:5060", *sipp_args("uac", index, uac, 21000 + 100 * index),
+                        "-r", "1", "-rp", "1000", "-d", ("6000" if index == 0 else "14000")]
+                uac_processes.append(launch(f"uac_{index}", argv, gen_cpus, sipp_env))
 
-        def with_count(count):
-            sessions = snapshot(ports)
-            return sessions if sum(map(len, sessions.values())) == count else None
+            def with_count(count):
+                sessions = snapshot(ports)
+                return sessions if sum(map(len, sessions.values())) == count else None
 
-        overlap = wait_for(lambda: with_count(len(peers)), 5, "chamadas concomitantes")
-        first_code = uac_processes[0].wait(timeout=12)
-        survivor = wait_for(lambda: with_count(len(peers) - 1), 4, "chamadas após primeiro BYE")
-        codes = {"uac_0": first_code}
-        for role, processes in (("uac", uac_processes), ("uas", uas_processes)):
-            for index, proc in enumerate(processes):
-                codes[f"{role}_{index}"] = proc.wait(timeout=18)
-        drained = wait_for(lambda: with_count(0), 4, "drenagem depois do último BYE")
+            overlap = wait_for(lambda: with_count(len(peers)), 5, "chamadas concomitantes")
+            first_code = uac_processes[0].wait(timeout=12)
+            survivor = wait_for(lambda: with_count(len(peers) - 1), 4, "chamadas após primeiro BYE")
+            codes = {"uac_0": first_code}
+            for role, processes in (("uac", uac_processes), ("uas", uas_processes)):
+                for index, proc in enumerate(processes):
+                    codes[f"{role}_{index}"] = proc.wait(timeout=18)
+            drained = wait_for(lambda: with_count(0), 4, "drenagem depois do último BYE")
         if any(proc.poll() is not None for proc in (sip, *daemons)):
             raise RuntimeError("Uma engine encerrou antes da drenagem.")
         final_stats = {port: ng.statistics(port=port) for port in ports}
 
-        write_json(args.out / "ng.json", {"before": before, "overlap": overlap, "survivor": survivor,
-                                          "drained": drained, "controls": controls_ng, "initial_stats": initial_stats,
-                                          "final_stats": final_stats, "sipp_exit_codes": codes})
+        ng_evidence = {"before": before, "drained": drained, "controls": controls_ng,
+                       "initial_stats": initial_stats, "final_stats": final_stats, "sipp_exit_codes": codes}
+        if lanes is None:
+            ng_evidence.update(overlap=overlap, survivor=survivor)
+        else:
+            ng_evidence["lifecycle"] = lanes
+        write_json(args.out / "ng.json", ng_evidence)
         marker_port, marker_payload = capture_barrier(cap, capture)
         stop(cap, signal.SIGINT)
         cap_log = (args.out / "tcpdump.log").read_text()
@@ -341,13 +363,16 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         packets = parse_rows(rows)
         capture_tail_at = verify_capture_tail(packets, marker_port, marker_payload)
         verify_controls(packets, controls, ports)
-        evidence = verify_trace(packets, layout, overlap, survivor, dialogs=args.dialogs)
-        result = {"scope": "functional_only", "status": "PASS", "arm": args.arm,
+        if lanes is None:
+            evidence = verify_trace(packets, layout, overlap, survivor, dialogs=args.dialogs)
+        else:
+            evidence = verify_lifecycle(packets, lanes, capture_tail_at)
+        result = {"scope": "functional_only" if lanes is None else "functional_lifecycle",
+                  "status": "PASS", "arm": args.arm,
                   "calls": evidence, "sipp_exit_codes": codes, "capture_tail_at": capture_tail_at,
                   "hashes": {str(path): hashlib.sha256(path.read_bytes()).hexdigest()
                              for path in (config, args.out / "profile.json", args.out / "media-affinity.json",
-                                          args.out / "ng.json", capture,
-                                          opensips, rtpengine, args.sipp)}}
+                                          args.out / "ng.json", capture, *binaries)}}
     verify_teardown(args.out, actions)
     result["teardown"] = "namespace_empty"
     temporary = args.out / "result.json.tmp"
@@ -359,15 +384,22 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arm", choices=ARM_NAMES, required=True)
     parser.add_argument("--runtime", type=Path, required=True)
-    parser.add_argument("--sipp", type=Path, required=True)
+    parser.add_argument("--sipp", type=Path)
     parser.add_argument("--sipp-lib-dir", type=Path)
     parser.add_argument("--cpus", type=cpu_list, required=True)
     parser.add_argument("--gen-cpus", type=cpu_list, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--dialogs", type=int, choices=(2, 4))
+    parser.add_argument("--lifecycle", action="store_true", help="verifica CANCEL e re-INVITE em quatro trunks")
     parser.add_argument("--userns", action="store_true", help="cria também um namespace de usuário")
     parser.add_argument("--parent-netns", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.lifecycle:
+        if args.dialogs not in (None, 4):
+            parser.error("--lifecycle exige quatro trunks")
+        args.dialogs = 4
+    elif args.sipp is None:
+        parser.error("--sipp é obrigatório para o ensaio Bridge SIPp")
     for item in ("runtime", "sipp", "sipp_lib_dir", "out"):
         value = getattr(args, item)
         if value is not None:
@@ -387,7 +419,7 @@ def main() -> None:
             raise ValueError("A execução precisa ocorrer sob o unshare do launcher.")
         signal.signal(signal.SIGTERM, interrupted)
         run(args, args.cpus, args.gen_cpus)
-    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
+    except (AssertionError, ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f"FAIL {error}\n")
 
 

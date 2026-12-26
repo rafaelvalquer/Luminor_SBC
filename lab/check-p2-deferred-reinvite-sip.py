@@ -165,7 +165,7 @@ class Leg:
 
 
 class Call:
-    def __init__(self, stack, endpoints=ENDPOINTS, *, ssrc_base=0x12340000):
+    def __init__(self, stack, endpoints=ENDPOINTS, *, ssrc_base=0x12340000, inventory=None):
         self.legs = [Leg(stack, side, endpoints) for side in range(2)]
         self.ssrc_base = ssrc_base
         self.samples = (0x55 ^ (ssrc_base & 0xff), 0xd5 ^ (ssrc_base & 0xff))
@@ -173,10 +173,11 @@ class Call:
         self.received = {}
         self.codec = "PCMA"
         self.payload_type = 8
+        self.inventory = inventory if inventory is not None else lambda: request("list")["calls"]
 
     def setup(self, codec="PCMA"):
         self.establish(codec)
-        self.session_ids = request("list")["calls"]
+        self.session_ids = self.inventory()
         assert len(self.session_ids) == 1, self.session_ids
 
     def establish(self, codec="PCMA"):
@@ -233,7 +234,7 @@ class Call:
         self.sequence += WIDTH
         self.received[name] = list(map(len, hits))
         self.sample_rtcp(name)
-        assert set(request("list")["calls"]) == set(self.session_ids), name
+        assert set(self.inventory()) == set(self.session_ids), name
 
     def sample_rtcp(self, name):
         for index, leg in enumerate(self.legs):

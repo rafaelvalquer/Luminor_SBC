@@ -27,7 +27,7 @@ def answer(endpoint, packet, address, status, tag=False):
                     address)
 
 
-def invite(number, source, caller_user="lab"):
+def invite(number, source, caller_user="lab", *, media_port=21000):
     token = uuid.uuid4().hex
     uri = f"sip:{number}@{SBC[0]}:{SBC[1]}"
     headers = [
@@ -37,7 +37,7 @@ def invite(number, source, caller_user="lab"):
         "Max-Forwards: 70",
     ]
     body = (f"v=0\r\no=lab 1 1 IN IP4 {source}\r\ns=CAPS\r\nc=IN IP4 {source}\r\n"
-            "t=0 0\r\nm=audio 21000 RTP/AVP 8\r\na=rtpmap:8 PCMA/8000\r\n")
+            f"t=0 0\r\nm=audio {media_port} RTP/AVP 8\r\na=rtpmap:8 PCMA/8000\r\n")
     packet = wire([f"INVITE {uri} SIP/2.0", *headers, f"To: <{uri}>", "CSeq: 1 INVITE",
                    f"Contact: <sip:lab@{source}:5060>", "Content-Type: application/sdp"], body)
     return packet, headers, uri, headers[2]

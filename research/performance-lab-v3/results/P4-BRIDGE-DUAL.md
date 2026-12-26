@@ -54,4 +54,34 @@ Em 1×4 e 2×2, chamadas ativas no mesmo daemon da chamada encerrada mantiveram 
 
 Os dados estão em `.work/wsl-p4-bridge-equal4-20261226`. Os SHA-256 de `result.json` são `c76b914009edfb1fcbee62a77f7bfed23b19e73867de25d8198badbaaee3531b` em 1×4, `f463501bfac1661903d2f3bef0b9602032a6b5bf57f21a3ee12cc861ce7283bb` em 2×2 e `5917b31b2d41bfa3e11cd1947567850aa4a4d93612779508e6832db7b312ff13` em 4×1.
 
-O degrau de carga c128 requer quatro shards SIPp em todas as topologias, atribuição de cada trunk a um set e coleta por socket NG e por identidade de processo. O planejador de portas reserva 640 portas com margem de 25% para 128 chamadas, em pools de 640, 320 + 320 ou 160 × 4. O executor c128 atual usa um daemon e um porto NG. A prova de quatro diálogos qualifica o lifecycle funcional. A comparação de CPU, memória e capacidade depende do executor de carga multi-instância.
+O degrau de carga c128 usa quatro shards SIPp, atribuição de trunk a set e coleta por socket NG e por identidade de processo. O planejador reserva 640 portas com margem de 25% para 128 chamadas, em pools de 640, 320 + 320 ou 160 × 4. [Triagem c128](P4-BRIDGE-C128.md)
+
+## CANCEL e re-INVITE
+
+O modo `--lifecycle` exercita quatro trunks em um namespace descartável.
+Cada trunk estabelece uma chamada PCMA. Uma segunda chamada no mesmo
+trunk chega a 180 sem SDP, com sessão NG já alocada. O driver cancela essa
+tentativa, confirma sua remoção no NG e verifica RTP e RTCP das chamadas
+sobreviventes. Cada sobrevivente recebe um re-INVITE PCMA com nova
+versão de SDP, seguido de BYE. A geração da sessão e o socket do processo
+precisam permanecer estáveis até o encerramento.
+
+O auditor cruza as duas pernas SIP com os ciclos NG da captura.
+O CANCEL precisa produzir 200, 487 e ACK não-2xx, seguidos de DELETE
+confirmado no daemon previsto dentro da janela observada. O re-INVITE
+precisa preservar o diálogo, concluir 200/ACK e confirmar offer/answer
+no mesmo socket e Call-ID NG. O inventário final vazio complementa
+a evidência dos DELETEs em fio.
+
+~~~bash
+python3 -B research/performance-lab-v3/multi-instance/run_bridge.py \
+  --arm 2x2 --lifecycle --runtime "$runtime" --cpus 16,18,20,22 \
+  --gen-cpus 24,26,28,30 --userns --out "$out"
+~~~
+
+Repita com `--arm 4x1` em outro diretório. O runner conserva o PCAP,
+as identidades do NG, as amostras de mídia e a prova de teardown.
+As fixtures offline qualificam os validadores. A execução Linux
+dos dois braços segue pendente.
+
+A revisão independente levou à recusa imediata de inventário que perde ou move sobreviventes, ao vínculo do endereço e da porta SDP ao pool do daemon e à verificação do inventário final antes de selar o resultado. As 56 regressões multi-instância passaram. Entre 139 testes Windows de rede, capacidade, SIP, OpenSIPS e RC.2, 138 passaram e o caso de descritores de /proc requer Linux.
