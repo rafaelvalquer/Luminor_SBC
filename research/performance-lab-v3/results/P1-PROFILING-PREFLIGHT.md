@@ -1,0 +1,7 @@
+# P1 · Preflight de profiling
+
+O relatório histórico (SHA-256 7fb4778a72831a887b455c72e903468364b84a6e7233c7669cd23995e6d8bf0d) tem uma cadeia de envio UDP que passa por __do_softirq, net_rx_action e ep_poll_callback. A fração de 22,02% referente ao caminho de ep_send_events é de amostras atribuídas a cadeias de espera de epoll, em uma árvore que sobrepõe funções. A cadeia de envio mostra que callbacks de rede chegam ao epoll durante o loopback. Sem identificação das instâncias e da trava por evento, ela não quantifica sua participação na contenção. epoll_ctl não aparece acima do limiar do relatório.
+
+A sonda read-only no contêiner luminor-sbc-prof:local, com PERFMON na CPU lógica 0, executou perf stat sobre true. O kernel exposto é 6.6.87.2-microsoft-standard-WSL2 com perf_event_paranoid=2. task-clock, context-switches, cpu-migrations, cycles, instructions e cache-misses retornaram valores numéricos. O tracepoint syscalls:sys_enter_epoll_ctl ficou indisponível porque debugfs/tracefs não estava montado. Isso delimita as evidências disponíveis para a próxima repetição.
+
+Em rodadas separadas do benchmark de CPU, use o mesmo binário e afinidade para perfil de controle e finalista. Colete o perfil dentro da janela validada por check_epoll_profile.py e mantenha as contagens e histogramas de cada ferramenta vinculados ao intervalo efetivo. Quando tracepoints estiverem indisponíveis, preserve a lacuna ao interpretar a disputa.
