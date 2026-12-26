@@ -24,9 +24,11 @@ if [[ -e $evidence/prepare.status ]]; then
     mode=check
 fi
 exec >>"$evidence/$mode.log" 2>&1
+completed=0
 finish() {
     local status=$?
     trap - EXIT
+    if ((status == 0 && !completed)); then status=1; fi
     printf '%s\n' "$status" >"$evidence/$mode.status"
     sync
     printf 'LUMINOR_R2_REBOOT_%s_STATUS=%s\n' "${mode^^}" "$status" >/dev/ttyS0
@@ -34,6 +36,8 @@ finish() {
     exit "$status"
 }
 trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 trap 'status=$?; printf "R2_GUEST_FAIL line=%s status=%s\n" "$LINENO" "$status" >&2' ERR
 (cd "$input" && sha256sum --check --strict --quiet SHA256SUMS)
 printf 'boot_id=%s\n' "$(cat /proc/sys/kernel/random/boot_id)"
@@ -85,3 +89,4 @@ if [[ $mode == check ]]; then
     bash "$input/lab/verify-p7-routing-r2-persistent-downgrade.sh" "$storage" "$input/profile.json" \
         "$evidence/proof/downgrade" "$input/legacy-spool.deb" "${current_debs[0]}"
 fi
+completed=1

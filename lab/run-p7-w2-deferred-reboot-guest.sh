@@ -22,9 +22,11 @@ if [[ -e $evidence/prepare.status ]]; then
     mode=check
 fi
 exec >>"$evidence/$mode.log" 2>&1
+completed=0
 finish() {
     local status=$?
     trap - EXIT
+    if ((status == 0 && !completed)); then status=1; fi
     printf '%s\n' "$status" >"$evidence/$mode.status"
     sync
     printf 'LUMINOR_W2_REBOOT_%s_STATUS=%s\n' "${mode^^}" "$status" >/dev/ttyS0
@@ -32,6 +34,8 @@ finish() {
     exit "$status"
 }
 trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 (cd "$input" && sha256sum --check --strict --quiet SHA256SUMS)
 printf 'boot_id=%s\n' "$(cat /proc/sys/kernel/random/boot_id)"
 # Probe native systemd credential delivery with a synthetic value before the SBC.
@@ -75,3 +79,4 @@ if [[ $mode == prepare ]]; then
     scratch_clean
 fi
 bash "$input/lab/verify-p7-w2-deferred-reboot.sh" "$mode" "$storage" "$input/profile.json" 271 "$evidence/proof"
+completed=1

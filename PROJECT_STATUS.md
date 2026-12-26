@@ -2,7 +2,7 @@
 
 ## Captura limitou o segundo boot do Alpha com paridade W2
 
-O manifesto `210732ab` passou a instalação offline e o primeiro boot P7. No reboot, replay e reentrega passaram até o ponto em que a confirmação do tcpdump chegou depois do prazo. O teste parou antes da chamada pós-reboot. A fixture corrigida passou o controle de prontidão e encerramento em Debian e aguarda os dois boots com o mesmo bundle. [Evidência e reprodução](docs/installation/unified-debian13.md#primeiro-boot-e-ajuste-da-captura-na-p7).
+O manifesto `210732ab` passou a instalação offline e o primeiro boot P7. No reboot, replay e reentrega passaram até a confirmação tardia do tcpdump. O teste parou antes da chamada pós-reboot e o executor antigo emitiu falso zero. Os novos controles verificam prontidão, encerramento e marcadores obrigatórios no disco desligado. A repetição com o mesmo manifesto foi iniciada. [Evidência e reprodução](docs/installation/unified-debian13.md#primeiro-boot-e-ajuste-da-captura-na-p7).
 
 ## Alpha 6e5b0e17 empacotado com a correção do simulador W2
 

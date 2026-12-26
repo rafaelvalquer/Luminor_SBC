@@ -6,7 +6,7 @@ ao final dela.
 
 ## Hipótese atual
 
-**Alpha com simulação W2 empacotada.** A montagem do manifesto `210732ab` conferiu os binários e manteve o conjunto Debian do defer7. A atividade de empacotamento não coletou CPS, latência, jitter, CPU ou RAM. A próxima medida segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Artefatos](installation/unified-debian13.md#alpha-com-paridade-w2-em-6e5b0e17).
+**Alpha com simulação W2 empacotada.** A montagem do manifesto `210732ab` conferiu os binários e manteve o conjunto Debian do defer7. No reboot P7, a captura tardia bloqueou a chamada e o controle de marcadores detectou um falso PASS do host. A repetição com os dois controles está em execução. As atividades funcionais não coletaram CPS, latência, jitter, CPU ou RAM comparáveis. A próxima medida segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Artefatos](installation/unified-debian13.md#alpha-com-paridade-w2-em-6e5b0e17).
 
 **Publicação e rollback com W2.** Em QEMU, a recusa de uma ERE inválida conservou a chamada durante nove janelas RTP e RTCP. O simulador corrigido conferiu o hash e o rollback restaurou A/B e o artefato original no clone. A prova funcional não atualiza CPS, latência, jitter, CPU ou RAM. A próxima medição segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Prova de configuração](architecture/routing-manager-v2.md#paridade-do-simulador-em-standard-r2-com-w2).
 

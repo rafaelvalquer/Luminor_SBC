@@ -43,11 +43,15 @@ O Alpha tem SHA-256 `1581d12932a1178be83bc335d5eccd1f7c1bfd2e32f114ea12968042726
 
 #### Primeiro boot e ajuste da captura na P7
 
-Em QEMU 10.0.13 sem NIC, o primeiro boot de `210732ab` instalou o Alpha, passou `R2_QEMU_PREPARE=PASS` e produziu 11 itens offline conferidos pelos hashes. O serial tem SHA-256 `a13ad35536efd13f46533e94f64257aeecb61f52062b6f375f84d4ede0e4b268`. No segundo boot, o log registrou replay e reentrega com duas sessões, 14 CDRs e quatro tentativas. A fixture registrou `R2_VALIDATION_FAIL line=184 status=1` antes de iniciar a chamada após reboot. A confirmação de escuta do tcpdump apareceu no log depois do prazo de prontidão. O QEMU continuou ativo no encerramento da captura e a prova integral aguarda uma repetição.
+Em QEMU 10.0.13 sem NIC, o primeiro boot de `210732ab` instalou o Alpha, passou `R2_QEMU_PREPARE=PASS` e produziu 11 itens offline conferidos pelos hashes. O serial tem SHA-256 `a13ad35536efd13f46533e94f64257aeecb61f52062b6f375f84d4ede0e4b268`. No segundo boot, o log registrou replay e reentrega com duas sessões, 14 CDRs e quatro tentativas. A fixture registrou `R2_VALIDATION_FAIL line=184 status=1` antes de iniciar a chamada após reboot. A confirmação de escuta do tcpdump apareceu depois do prazo de prontidão.
+
+Ao encerrar, a execução gravou código 0 e o host antigo emitiu `R2_QEMU_CHECK=PASS`. A conferência do disco desligado detectou que os marcadores de reboot e downgrade estavam ausentes, o PCAP continha apenas o cabeçalho e o log terminou em `Terminated`. O resultado da fase é FAIL. O manifesto da evidência original em `wsl-evidence-6e5b0e17` tem SHA-256 `83e6162836ee938fea1a0554e024ef51a48608e927c04241a8dede2cb1a76c0b`.
 
 O verificador passa a aguardar a confirmação de prontidão por até 30 s e usa SIGTERM para obter o resumo da captura. O encerramento tem prazo de 10 s e retorno 124 quando é preciso sinalizar SIGKILL. Os critérios de SIP, mídia, perda de captura, Ladder e downgrade permanecem os mesmos. O controle em namespace de rede Debian no WSL usou o tcpdump real com partida atrasada em 7 s e conferiu um datagrama na captura sem descartes. Um substituto que ignorou SIGTERM ativou o limite de encerramento. Ambos passaram em `/root/luminor-p7/capture-smoke.xLcSX2`.
 
-A repetição usa o mesmo manifesto e a fixture nova `/root/luminor-p7/parity-6e5b0e17/fixture-capture`, com SHA-256 de `input.sha256` `3573f6174207912d246e3942cd5ffca06f29c3f90da67b74107238617e052d5b`. O executor do host está em `.worktrees/p7-defer7-offline-recovery/run-wsl-parity-capture.sh`.
+Os executores guest exigem conclusão explícita e preservam código de erro quando recebem sinais. O host verifica os marcadores de cada fase no log do disco desligado, além dos códigos de saída. O controle em `/root/luminor-p7/boot-status-smoke.430JkX` recusou a evidência de falso zero deste bundle, aceitou os dois boots válidos do defer7 anterior e conferiu EOF prematuro, SIGTERM e conclusão normal nos dois scripts guest.
+
+A repetição iniciou com o mesmo manifesto e com a fixture nova `/root/luminor-p7/parity-6e5b0e17/fixture-capture`, cujo `input.sha256` tem SHA-256 `23955ad90a9a9972070482b28b88f8df5addae812099d2183b2989d2e0ad6552`. O executor está em `.worktrees/p7-defer7-offline-recovery/run-wsl-parity-capture.sh` e exporta os resultados em `wsl-evidence-6e5b0e17-capture`.
 
 ## Executar a instalação
 

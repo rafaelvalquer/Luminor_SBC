@@ -51,6 +51,19 @@ timeout --kill-after=15s 1000s qemu-system-x86_64 \
 grep -Fq "LUMINOR_${fixture_name}_REBOOT_${phase^^}_STATUS=0" "$fixture/$phase.serial.log"
 grep -Eq 'reboot: Power down|Powering off' "$fixture/$phase.serial.log"
 [[ $(debugfs -R "cat /$phase.status" "$fixture/evidence.raw" 2>/dev/null) == 0 ]]
+guest_log=$(debugfs -R "cat /$phase.log" "$fixture/evidence.raw" 2>/dev/null)
+if [[ $mode == --routing-r2 ]]; then
+    if [[ $phase == prepare ]]; then
+        grep -Eq '^R2_PREPARED cdr_pending=7 routing_pending=[0-9]+$' <<<"$guest_log"
+    else
+        grep -Fxq 'R2_PERSISTENT_REBOOT=PASS' <<<"$guest_log"
+        grep -Fxq 'R2_PERSISTENT_DOWNGRADE=PASS sessions=6 cdr=42 routing=12 pending=0' <<<"$guest_log"
+    fi
+elif [[ $phase == prepare ]]; then
+    grep -Eq '^W2_REBOOT_PREPARED queued=[0-9]+$' <<<"$guest_log"
+else
+    grep -Fxq 'W2_PERSISTENT_REBOOT=PASS' <<<"$guest_log"
+fi
 if [[ $phase == prepare ]]; then
     # The guest is fully stopped. Read the queue from its disk, without
     # mounting it or allowing the admission service to drain it first.
