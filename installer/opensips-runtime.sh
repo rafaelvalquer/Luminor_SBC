@@ -142,7 +142,8 @@ case "$w2_deferred" in
         ;;
     *) echo 'LUMINOR_RTCP_W2_DEFERRED must be 0 or 1' >&2; exit 69 ;;
 esac
-if [[ $w2_deferred == 1 && $fixed_codec_deferred_release != 1 ]] && LC_ALL=C grep -Eq \
+if [[ $w2_deferred == 1 && $fixed_codec_deferred_release != 1 && $fixed_codec_deferred_release != 2 ]] &&
+    LC_ALL=C grep -Eq \
     '^# luminor-requires: fixed-transcode-policy-v1$|^[[:space:]]*b2b_reject_policy_answer\(\);[[:space:]]*$' -- "$config"; then
     echo 'Fixed transcoding profiles require support in RTCP W2 deferred reoffers' >&2
     exit 78
@@ -166,8 +167,10 @@ render_w2() {
         cat -- "$config"
         return
     fi
-    LC_ALL=C awk -v enabled="$enabled" -v journal="$w2_journal" -v storage="$w2_storage" -v combined="$w2_deferred" '
+    LC_ALL=C awk -v enabled="$enabled" -v journal="$w2_journal" -v storage="$w2_storage" \
+        -v combined="$w2_deferred" -v codec_release="$fixed_codec_deferred_release" '
         BEGIN {
+            reliable = combined && codec_release == 2
             observations = "modparam(\"rtp_relay\", \"media_observations\", 1)"
             media = "    subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\", \"flatstore:" storage "/routing/events.log\");"
         }
@@ -175,9 +178,14 @@ render_w2() {
         /"codec_deferred_reoffers"/ &&
             $0 != "modparam(\"rtp_relay\", \"codec_deferred_reoffers\", 0)" { deferred=1 }
         combined && /(^|[^[:alnum:]_])(codec_transactions|codec_deferred_reoffers|codec_recovery_reoffers|codec_reliable_reoffers)([^[:alnum:]_]|$)/ { codec_conflict=1 }
+        reliable && /(^|[^[:alnum:]_])(passthru_prack|codec_transition_reoffers)([^[:alnum:]_]|$)/ { codec_conflict=1 }
         /"media_rtcp_windows"|"E_LUMINOR_RTCP_WINDOW"/ { conflict=1 }
         $0 == "# luminor-requires: rc2-media-draft-v1" { rc2=1 }
         { print }
+        reliable && /^[[:space:]]*loadmodule[[:space:]]+"b2b_entities\.so"[[:space:]]*(#.*)?$/ {
+            entities++
+            if (enabled) print "modparam(\"b2b_entities\", \"passthru_prack\", 1)"
+        }
         $0 == observations {
             parameters++
             if (enabled) {
@@ -185,6 +193,7 @@ render_w2() {
                 if (combined) {
                     print "modparam(\"rtp_relay\", \"codec_transactions\", 1)"
                     print "modparam(\"rtp_relay\", \"codec_deferred_reoffers\", 1)"
+                    if (reliable) print "modparam(\"rtp_relay\", \"codec_reliable_reoffers\", 1)"
                 }
             }
         }
@@ -205,7 +214,7 @@ render_w2() {
                 print "RTCP W2 requires codec_deferred_reoffers to be disabled" > "/dev/stderr"
                 exit 69
             }
-            if (conflict || parameters != 1 || subscriptions != 1) {
+            if (conflict || parameters != 1 || subscriptions != 1 || (reliable && entities != 1)) {
                 print "RTCP W2 requires an unambiguous media observation configuration" > "/dev/stderr"
                 exit 69
             }

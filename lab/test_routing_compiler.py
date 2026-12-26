@@ -104,6 +104,39 @@ class RoutingCompilerTest(unittest.TestCase):
                                             capture_output=True)
                     self.assertEqual(result.returncode, 0 if enabled else 78, result.stderr)
 
+    @unittest.skipUnless(os.name == "posix", "OpenSIPS launcher requires POSIX")
+    def test_w2_reliable_activation_owns_prack_parameters(self):
+        launcher = OPEN_SIPS.parents[1] / "installer/opensips-runtime.sh"
+        env = {**os.environ, "LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL": "/var/lib/luminor/rtcp-window/events.log",
+               "LUMINOR_RTCP_W2_DEFERRED": "1", "fixed_codec_deferred_release": "2"}
+        module = 'loadmodule "b2b_entities.so"\n'
+        baseline = ('modparam("rtp_relay", "media_observations", 1)\n'
+                    'startup_route {\n'
+                    '    subscribe_event("E_LUMINOR_MEDIA_OBSERVATION", "flatstore:/var/lib/luminor/routing/events.log");\n'
+                    '}\n')
+        with TemporaryDirectory() as folder:
+            runtime = Path(folder) / launcher.name
+            artifact = runtime.with_name("draft.cfg")
+            source = launcher.read_text(encoding="utf-8").replace("deferred_pair_release=0", "deferred_pair_release=1", 1)
+            for version in (1, 2):
+                runtime.write_text(source.replace("fixed_codec_deferred_release=0",
+                                                  f"fixed_codec_deferred_release={version}", 1), encoding="utf-8")
+                cases = (("canonical module", module, 0),
+                         ("missing module", "", 69 if version == 2 else 0),
+                         ("duplicate module", module * 2, 69 if version == 2 else 0),
+                         ("manual PRACK", module + 'modparam("b2b_entities", "passthru_prack", 0)\n',
+                          69 if version == 2 else 0),
+                         ("codec transition", module + 'modparam("rtp_relay", "codec_transition_reoffers", 1)\n',
+                          69 if version == 2 else 0),
+                         ("manual reliable media", module + 'modparam("rtp_relay", "codec_reliable_reoffers", 1)\n', 69),
+                         ("manual recovery", module + 'modparam("rtp_relay", "codec_recovery_reoffers", 1)\n', 69))
+                for scenario, prefix, expected in cases:
+                    with self.subTest(version=version, scenario=scenario):
+                        artifact.write_text(prefix + baseline, encoding="utf-8")
+                        result = subprocess.run(["bash", str(runtime), "--check-w2-artifact", str(artifact)],
+                                                env=env, capture_output=True)
+                        self.assertEqual(result.returncode, expected, result.stderr)
+
     def test_transcode_policy_is_directional_and_fails_closed(self):
         profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         transcode = {"caller": "rtp", "callee": "rtp", "allowed_codecs": ["PCMU"],

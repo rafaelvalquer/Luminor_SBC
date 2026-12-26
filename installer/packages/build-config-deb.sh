@@ -95,7 +95,7 @@ if ((w2_deferred_pair)) || { (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; }
             exit 1
         fi
         case "$fixed_codec_capability" in
-            ''|negotiated-v1) ;;
+            ''|negotiated-v1|negotiated-v2) ;;
             *) echo 'Unsupported OpenSIPS W2 fixed codec capability' >&2; exit 1 ;;
         esac
     elif [[ $deferred_capability || $fixed_codec_capability ]]; then
@@ -252,7 +252,7 @@ if ((w2_deferred_pair)); then
             echo 'The OpenSIPS launcher lacks the W2 fixed codec selector' >&2
             exit 1
         fi
-        sed -i 's/^fixed_codec_deferred_release=0$/fixed_codec_deferred_release=1/' "$launcher"
+        sed -i "s/^fixed_codec_deferred_release=0$/fixed_codec_deferred_release=${fixed_codec_capability#negotiated-v}/" "$launcher"
     fi
     sed -i 's/^DEFERRED_PAIR_RELEASE = False$/DEFERRED_PAIR_RELEASE = True/' "$media_launcher"
     install -Dm0755 "$root/installer/verify-w2-deferred-runtime.sh" "$release/verify-w2-deferred-runtime.sh"
@@ -306,7 +306,7 @@ if ((w2_deferred_pair)); then
     sed -i '/^Description:/i X-Luminor-RTCP-W2-Deferred: sip-ng-receipts-v1' "$stage/DEBIAN/control"
     sed -i '/^Description:/i X-Luminor-RTCP-W2-Activation: paired-codec-defer-v1' "$stage/DEBIAN/control"
     if [[ $fixed_codec_capability ]]; then
-        sed -i '/^Description:/i X-Luminor-W2-Fixed-Codecs: negotiated-v1' "$stage/DEBIAN/control"
+        sed -i "/^Description:/i X-Luminor-W2-Fixed-Codecs: $fixed_codec_capability" "$stage/DEBIAN/control"
     fi
 fi
 

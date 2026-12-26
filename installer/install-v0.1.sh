@@ -180,7 +180,8 @@ if ((deferred_pair)); then
     pair_version=${release_versions[luminor-sbc-config]}
     fixed_codec_capability=${fixed_codec_markers[luminor-sbc-config]}
     [[ $pair_version == *+w2deferred1 ]] || die 'invalid RTCP W2 deferred pair version'
-    [[ -z $fixed_codec_capability || $fixed_codec_capability == negotiated-v1 ]] ||
+    [[ -z $fixed_codec_capability || $fixed_codec_capability == negotiated-v1 ||
+        $fixed_codec_capability == negotiated-v2 ]] ||
         die 'unsupported W2 fixed codec capability'
     for package in "${deferred_packages[@]}"; do
         [[ ${deferred_markers[$package]} == sip-ng-receipts-v1 &&
@@ -240,7 +241,7 @@ if ((deferred_pair)); then
     done
     fixed_codec_selector=$(sed -n '/^fixed_codec_deferred_release=/p' "$config_runtime/opensips-runtime.sh")
     if [[ $fixed_codec_capability ]]; then
-        [[ $fixed_codec_selector == fixed_codec_deferred_release=1 ]] ||
+        [[ $fixed_codec_selector == "fixed_codec_deferred_release=${fixed_codec_capability#negotiated-v}" ]] ||
             die 'W2 fixed codec launcher selector does not match the package capability'
     else
         [[ -z $fixed_codec_selector || $fixed_codec_selector == fixed_codec_deferred_release=0 ]] ||
@@ -503,6 +504,10 @@ installed_ready() {
     if ((w2_deferred)); then
         grep -Fqx 'modparam("rtp_relay", "codec_transactions", 1)' /run/luminor-sbc-signaling/opensips.cfg &&
             grep -Fqx 'modparam("rtp_relay", "codec_deferred_reoffers", 1)' /run/luminor-sbc-signaling/opensips.cfg || return 1
+        if [[ $fixed_codec_capability == negotiated-v2 ]]; then
+            grep -Fqx 'modparam("b2b_entities", "passthru_prack", 1)' /run/luminor-sbc-signaling/opensips.cfg &&
+                grep -Fqx 'modparam("rtp_relay", "codec_reliable_reoffers", 1)' /run/luminor-sbc-signaling/opensips.cfg || return 1
+        fi
     fi
     curl --max-time 1 -fs -o /dev/null http://127.0.0.1:8080/
 }

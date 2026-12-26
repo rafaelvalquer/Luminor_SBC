@@ -202,6 +202,8 @@ não substituem a reprodução da baseline no SBC real. Os valores de microbench
 
 ## Próximo passo atômico
 
+O manifesto `213a9e3e` passou reboot, replay, PRACK, failover e a prova instalada de mídia. Seu binário RTPengine também passou 24 failovers em bancada com quota. Repetir a P7 funcional no laboratório externo após confirmar ext4 em dispositivo separado de `/` e `/var/lib`. Para QG7, executar a comparação de CPS, latência, jitter, CPU e RAM com gerador independente. Os baselines existentes continuam válidos para as configurações e cargas registradas.
+
 Quadro dos 15 experimentos: com dados/decididos 002, 003, 004, 005, 006, 007, 008, 009,
 013 e 014 (10); bloqueados por ambiente 001, 010, 011 e 012 (exigem RTPengine real,
 gargalo de rede comprovado ou headers/privilegios de XDP/AF_XDP/DPDK); 015 depende dos

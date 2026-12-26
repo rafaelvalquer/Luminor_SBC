@@ -10,9 +10,37 @@ O diretório deve ser novo. O build gera `luminor-sbc-config_0.1.0~dev1_all.deb`
 
 ## Par W2 diferido com perfil de conversão fixa
 
-Os pacotes OpenSIPS e RTPengine com projeção de payload negociado declaram `X-Luminor-W2-Fixed-Codecs: negotiated-v1`. O build de configuração confere a declaração nos dois pacotes identificados pelos SHA-256 aprovados e inclui o seletor correspondente no launcher. O instalador exige a mesma declaração nos três pacotes e confere o manifesto e o seletor antes do APT. O launcher confere os artefatos instalados e valida a configuração com `opensips -C`. Pares W2 anteriores continuam aceitos para perfis compatíveis e recusam a combinação com conversão fixa.
+O cabeçalho `X-Luminor-W2-Fixed-Codecs` identifica a capacidade do trio OpenSIPS, RTPengine e configuração. `negotiated-v1` habilita a projeção do payload negociado. `negotiated-v2` acrescenta a passagem de PRACK no B2BUA e o re-INVITE confiável no relay. O build de configuração confere a versão e os SHA-256 aprovados das duas engines. O instalador exige a mesma declaração nos três pacotes e confere o manifesto e o seletor antes do APT. O launcher confere os artefatos instalados e valida a configuração com `opensips -C`.
 
-Para retornar a um par W2 anterior, publique ou restaure primeiro uma revisão compatível e confirme a ativação. Depois, reinstale em conjunto os três pacotes da versão anterior e confira os hashes. O launcher anterior recusa a partida com código 78 se a revisão ativa ainda exigir conversão fixa em W2 diferido.
+O launcher injeta `passthru_prack=1` e `codec_reliable_reoffers=1` somente com o trio `negotiated-v2` e W2 combinado ativo. Nessa modalidade, o perfil compilado precisa carregar `b2b_entities.so` uma vez e deixar a seleção de PRACK e de re-INVITE a cargo do launcher.
+
+Para retornar a `negotiated-v1`, reinstale em conjunto os três pacotes versionados e confira os hashes. A conversão fixa continua disponível com a projeção negociada. Para voltar a um trio W2 sem o cabeçalho, publique ou restaure antes uma revisão compatível e confirme a ativação. O launcher desse trio recusa a partida com código 78 se a revisão ativa exigir conversão fixa em W2 diferido.
+
+### Preflight da capacidade confiável W2
+
+Com `install-v0.1.sh --offline --rtcp-w2-deferred --validate-input`, o preflight aceitou os trios `negotiated-v2` e `negotiated-v1` com o perfil fixo. O trio sem cabeçalho devolveu 78 para esse perfil. Capacidade desconhecida, seletor divergente, cabeçalho ausente em uma só engine, mistura de `negotiated-v1` e `negotiated-v2` com a mesma versão Debian e engine substituída devolveram 1. O build de configuração também recusou o par com capacidade divergente depois de conferir os SHA-256 dos arquivos de teste.
+
+O manifesto `fffaabeb` usa o trio `0.1.0~ngid8defer15+w2deferred1`. O ensaio usou Debian 13, namespace sem saída de rede e armazenamento temporário privado. Os logs com checksums estão em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v1/{preflight,preflight-mixed}`.
+
+### Failover confiável com limite de uma sessão de transcodificação
+
+Em QEMU Debian 13, o manifesto `fffaabeb` instalou, confirmou PRACK no INVITE inicial e nos dois sentidos de re-INVITE, e publicou o perfil com a API autenticada. Passaram as chamadas diretas PCMA/G.729 e PCMU/G.729. O failover do perfil publicado devolveu SIP 503. O RTPengine respondeu ao DELETE do primeiro ramo e recusou a nova oferta para o mesmo Call-ID 8,439 ms depois, com `Codec transcoding session limit reached`.
+
+O teste de bancada com os mesmos motores reproduziu a recusa na primeira iteração. O log confirmou a remoção de toda a sessão anterior, seguida de uma tentativa de criar outra para o mesmo Call-ID. A vaga do pool de sessões era devolvida no destrutor do objeto. O patch `12.5.1.31-release-session-quota-on-call-destroy.patch` devolve a vaga em `call_destroy()` depois de encerrar a mídia, sob o lock de escrita da sessão. O destrutor ainda libera a vaga dos objetos que não chegaram a esse caminho. A revisão independente conferiu esse ponto do ciclo de vida e a proteção dos limites por direção.
+
+Com o binário corrigido, `python3 -B lab/check-p2-transcode-quota-retry.py` exercita 24 failovers com quota de uma sessão. Cada iteração confirma o 503 para um concorrente enquanto a alternativa está ativa e zero sessões NG após o BYE. A fixture usa loopback em namespace privado. Os seriais, logs NG e PCAPs estão em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v1`.
+
+Uma segunda prova reteve deliberadamente uma referência à sessão original em dois binários exclusivos de bancada. O controle anterior devolveu 503 à alternativa. No corrigido, a alternativa completou com 200 antes de soltar a referência. Depois de soltá-la, o concorrente continuou recebendo 503. O BYE liberou a vaga e a chamada seguinte completou com 200. O índice `quota-evidence.sha256` cobre os roteiros, logs e PCAPs desse controle e da série de 24 chamadas.
+
+### Trio confiável corrigido instalado em Debian 13
+
+O manifesto `213a9e3e3714de674b0c56dc1637092c1cf241ae48fecc767627c9090efa4a2a` foi montado sobre o bundle verificado. A revisão de base é `a028dac2`. O manifesto de fontes identifica o launcher, os builders e o patch de quota atualizados. O trio instalado foi `0.1.0~ngid8defer16+w2deferred1`. O SHA-256 do arquivo `bundle-a028dac2-activated.tar.gz` é `202127a5877e9430de8b817a4ac0497deef2b27215212ff4e9a27a5b87845d4f`.
+
+O QEMU Debian 13 sem NIC repetiu a publicação autenticada, o failover e a quota. O verificador decodificou 18 direções de áudio. O perfil sem conversão confirmou PRACK no INVITE inicial e nos dois re-INVITEs, com quatro janelas de RTP e RTCP bilaterais. O perfil com conversão confirmou quatro casos de final sem SDP antes do PRACK, 16 recibos W2 conciliados com SIP, NG e CDR e 12 janelas de RTP/RTCP. Quatro chamadas adicionais confirmaram ambos os 200 para CANCEL e INVITE nas duas leis e nos dois sentidos, com 20 janelas bilaterais.
+
+A troca de pacotes `negotiated-v2 → negotiated-v1 → negotiated-v2` preservou o deployment 1 e o SHA-256 do perfil ativo `fd01f33f19bdd723f2afa1d2e3cbe336f326712151d21997f008642d09f6cd81`. O runtime apresentou os dois parâmetros de sinalização em v2 e os omitiu em v1. A conversão PCMA/G.729 recebeu 40 pacotes por ponta antes e depois do re-INVITE em ambas as versões, com zero sessões NG ao final.
+
+Os roteiros e as provas estão em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4`. Execute `run-installed.sh` no namespace privado de rede e montagem da bancada e `verify-installed.sh` no host Linux. Consulte `commands.sha256`, `vm-installed/evidence.sha256` e `vm-installed/host-verification.sha256`. O preflight do trio corrigido passou e a fila de patches aplicou em todos os três modos do builder.
 
 ### Rollback e retorno do par W2 em VM
 

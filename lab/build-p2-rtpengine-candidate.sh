@@ -56,6 +56,7 @@ patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-transcoder-wi
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-confirm-bridge-g729-upgrade.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-confirm-g729-bridge-return.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-defer-pcmu-bridge.patch"
+sed 's/\r$//' "$repo/engines/rtpengine/patches/12.5.1.31-release-session-quota-on-call-destroy.patch" | patch -F0 -p1
 if [[ ${3:-} == --rtcp-w2 || ${3:-} == --rtcp-w2-deferred ]]; then
     patches=$repo/engines/rtpengine/patches
     for feature in observe-rtcp-monologues rtcp-lifecycle-receipts rtcp-media-epochs homer-unix-datagrams; do

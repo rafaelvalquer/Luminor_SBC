@@ -300,6 +300,18 @@ O roteiro `recipes/run-p7-candidate.sh` usa `lab/build-p7-w2-deferred-reboot-fix
 
 A cópia local em `E:/Luminor-SBC-w2-projection-289a6fc3` passou a conferência de SHA-256. O mesmo bundle passou a publicação e a renegociação W2 em outra VM. As duas execuções do Quality First passaram no commit da ativação. A P7 externa depende de ext4 dedicado em um Debian 13 autorizado. [Prova W2](../development/media-p2.md#bundle-com-ativação-do-perfil-fixo) · [Execução 1](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/51959536915) · [Execução 2](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/51959536930).
 
+#### Persistência P7 na candidata fffaabeb
+
+O manifesto `fffaabebb23c8031ae1d8fdd5bd06794185c9cb5e9302a68fb7f7ba573cfc5df` passou dois boots em QEMU Debian 13 sem NIC e com ext4 dedicado. A fixture verificou credenciais carregadas pelo systemd nos dois boots, 11 arquivos offline, replay e uma chamada nova. O ciclo de proveniência de roteamento r2 → r1 → r2 terminou com seis sessões, 42 CDRs, 12 tentativas e fila vazia.
+
+A execução chamou `lab/build-p7-w2-deferred-reboot-fixture.sh ... --routing-r2` e `lab/run-p7-w2-deferred-reboot-qemu.sh "$fixture" prepare|check --routing-r2` em namespace privado. O wrapper, o manifesto, os logs e `SHA256SUMS` estão em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v1`, com a prova de reboot no diretório `p7`. O mesmo manifesto expôs uma falha de quota durante failover no ensaio de mídia. [Diagnóstico](config-deb.md#failover-confiável-com-limite-de-uma-sessão-de-transcodificação).
+
+#### Persistência P7 na candidata 213a9e3e
+
+O manifesto corrigido `213a9e3e3714de674b0c56dc1637092c1cf241ae48fecc767627c9090efa4a2a` passou dois boots em QEMU Debian 13 sem NIC com systemd e ext4 dedicado. A prova verificou credenciais nativas nos dois boots, hash dos 11 arquivos offline, replay, chamada pós-reboot e downgrade r2 → r1 → r2. O banco terminou com seis sessões, 42 CDRs, 12 tentativas e fila vazia.
+
+O wrapper `run-p7.sh`, os logs `p7/{prepare,check}.log` e o índice `p7/SHA256SUMS` estão em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4`. Execute o wrapper com `unshare --net --mount --propagation private bash run-p7.sh` no ambiente de recuperação com a raiz Debian verificada. Para a repetição externa, confirme com `findmnt` e `lsblk` que a montagem ext4 de observabilidade usa um dispositivo distinto de `/` e `/var/lib`, sob a fila exclusiva da Lightsail. Use então o mesmo manifesto. [Preflight externo](../development/call-health-intelligence.md#preflight-externo-para-o-manifesto-289a6fc3).
+
 #### Distribuição 21ecd5d2 com a guarda W2
 
 A distribuição da revisão de código `cac2f99090e4c2c1f880c1074142ef499cf50c9c` mantém os executáveis de mídia de `1b420a3f`, acrescenta a proteção do launcher e o marcador do compilador e usa os pacotes pareados `0.1.0~ngid8defer10+w2deferred1`. O resultado instalado cobre o preflight, a recusa pela API e o RTP/RTCP do perfil ativo. A prova P7 de dois boots registrada acima pertence ao manifesto anterior. [Recusa instalada](../development/media-p2.md#recusa-instalada-em-21ecd5d2).

@@ -1,0 +1,13 @@
+Release the codec session quota after media teardown. References retained by
+the poller can outlive a successful NG DELETE, so waiting for __call_free can
+reject the immediate alternative branch. Keep __call_free as a fallback for
+objects that never reached call_destroy.
+
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -4488,4 +4488,5 @@ void call_destroy(call_t *c) {
+ 	__call_cleanup(c);
+ 	g_clear_pointer(&c->codec_direction, call_codec_direction_free);
++	call_release_codec_transcoding(c);
+
+ 	rwlock_unlock_w(&c->master_lock);

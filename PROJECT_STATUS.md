@@ -2,6 +2,12 @@
 
 O [relatório parcial da candidata ec6c1daa](docs/installation/v0.1.0-qualification-report.md) reúne a cobertura atual dos critérios do plano mestre, o pacote, os comandos e os gates pendentes.
 
+## Persistência local e failover no launcher de distribuição
+
+O manifesto `fffaabeb` passou dois boots P7, credenciais nativas, replay e r2 → r1 → r2. O launcher selecionou PRACK e re-INVITE confiável pelo trio `negotiated-v2`. A prova de mídia instalada passou PRACK e conversão direta. O failover devolveu 503 porque a sessão removida ainda ocupava a vaga de transcodificação. O RTPengine corrigido passou 24 failovers e preservou a recusa do concorrente em bancada. [Persistência local](docs/installation/unified-debian13.md#persistência-p7-na-candidata-fffaabeb) · [Diagnóstico e bancada](docs/installation/config-deb.md#failover-confiável-com-limite-de-uma-sessão-de-transcodificação).
+
+O manifesto corrigido `213a9e3e` passou a publicação autenticada, o failover, a quota, 18 direções de áudio, 16 recibos W2 e o ciclo de pacotes v2 → v1 → v2 com a mesma revisão publicada. A P7 local passou novamente em dois boots com 11 arquivos offline, seis sessões, 42 CDRs, 12 tentativas e fila vazia. A homologação externa aguarda um volume ext4 distinto da raiz. [Prova instalada](docs/installation/config-deb.md#trio-confiável-corrigido-instalado-em-debian-13) · [Persistência no manifesto corrigido](docs/installation/unified-debian13.md#persistência-p7-na-candidata-213a9e3e).
+
 ## Persistência local da P7 passou em 289a6fc3
 
 O mesmo bundle que passou a publicação W2 recuperou os 11 arquivos verificados da fila offline em dois boots. A chamada pós-reboot, o replay e r2 → r1 → r2 fecharam com seis sessões, 42 CDRs, 12 tentativas e fila vazia. O preflight externo de `289a6fc3` confirmou que a Lightsail ainda apresenta somente o ext4 da raiz. [Pacote e evidências](docs/installation/unified-debian13.md#persistência-p7-na-candidata-289a6fc3) · [Preflight externo](docs/development/call-health-intelligence.md#preflight-externo-para-o-manifesto-289a6fc3).
@@ -10,7 +16,7 @@ O mesmo bundle que passou a publicação W2 recuperou os 11 arquivos verificados
 
 O manifesto `289a6fc3` passou a publicação autenticada no Debian 13 instalado. Três chamadas confirmaram PCMA, PCMU, G.729, failover, quota e seis re-INVITEs. Em duas chamadas adicionais com SDP misto, 16 recibos W2 conferiram com o NG e o CDR. RTP e RTCP passaram nas 14 janelas antes, com PREPARE pendente e após COMMIT ou ABORT. O rollback pela API restaurou a configuração compatível antes do downgrade do trio W2. A recusa do perfil fixo no legado preservou a chamada ativa nas 17 janelas durante a solicitação. O retorno ao trio novo e a republicação restauraram a conversão. [Pacote, comandos e hashes](docs/development/media-p2.md#bundle-com-ativação-do-perfil-fixo) · [Rollback instalado](docs/installation/config-deb.md#rollback-e-retorno-do-par-w2-em-vm).
 
-O OpenSIPS confirma o 200 sem SDP no perfil fixo quando o 183 confiável foi ancorado e enviado na mesma transação. Oito casos passaram em bancada, e dez controles devolveram 488. O trio de qualificação `1a89c0c4` passou quatro chamadas com final anterior ao PRACK, 16 recibos W2 e 12 janelas RTP/RTCP. A bancada também confirmou o 2xx após o CANCEL respondido nas duas leis e nos dois sentidos. Falta selecionar a capacidade no launcher de distribuição. [Resultados](docs/development/media-p2.md#prova-w2-do-final-sem-sdp-em-vm).
+O OpenSIPS confirma o 200 sem SDP no perfil fixo quando o 183 confiável foi ancorado e enviado na mesma transação. Oito casos passaram em bancada, e dez controles devolveram 488. O trio de qualificação `1a89c0c4` passou quatro chamadas com final anterior ao PRACK, 16 recibos W2 e 12 janelas RTP/RTCP. A bancada também confirmou o 2xx após o CANCEL respondido nas duas leis e nos dois sentidos. [Resultados](docs/development/media-p2.md#prova-w2-do-final-sem-sdp-em-vm).
 
 ## Conversão G.711 e G.729 por perna passou em bancada
 
