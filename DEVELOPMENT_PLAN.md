@@ -31,6 +31,8 @@ O [relatório parcial de homologação](docs/installation/v0.1.0-qualification-r
 
 A Visão geral lista identificadores de sessão do RTPengine e a consulta durante uma chamada passou no Chrome com o backend da candidata. O pacote `ec6c1daa` passou a instalação limpa e a visualização sem montagem de teste. Reunir a consulta de sessão ativa e as demais operações da seção 50 na mesma topologia de homologação. [Evidências](docs/installation/v0.1.0-debian13-validation.md#sessão-de-mídia-observada-durante-chamada-real).
 
+O manifesto `ec6c1daa` repetiu a persistência P7, o replay e o restore P8 de a1, além da consolidação do SBOM. A próxima prova local de recuperação é repetir os três cortes no mesmo manifesto. A repetição externa depende de ext4 separado. [P7 e SBOM](docs/installation/unified-debian13.md#persistência-p7-na-candidata-ec6c1daa) · [P8](docs/installation/restored-clean-debian13.md#backup-e-restore-de-recusas-no-manifesto-ec6c1daa).
+
 ## Retomada de homologação persistente P7
 
 O bundle defer7 e a raiz Debian foram recuperados do VHDX em modo somente leitura. A prova local passou os dois boots no QEMU 10.0.13, incluindo verificação da fila offline, replay, Ladder pós-reboot e downgrade. A próxima prova P7 exige laboratório externo autorizado, montagem ext4 dedicada e fila exclusiva no caso da Lightsail. Preservar o mesmo manifesto e as capturas HEP e SQL para investigar a falha anterior em caso de recorrência. [Prova local](docs/architecture/rtp-ng-context-identity.md#recuperação-do-bundle-e-retomada-da-vm-em-wsl-separado).

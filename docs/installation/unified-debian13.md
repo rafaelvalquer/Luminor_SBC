@@ -241,6 +241,12 @@ O pacote `ec6c1daa` inclui o frontend de `3d69e0d95ffe91649b32d7da4409f1934a2672
 
 A cópia local da distribuição fica em `E:/Luminor-SBC-console-3d69e0d9`. O inventário e os logs da montagem ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-active-console-3d69e0d9-v2`. O SBOM de `ca5c15c8` continua disponível para as evidências daquele manifesto. A seção seguinte identifica o SBOM consolidado de `ec6c1daa`.
 
+#### Persistência P7 na candidata ec6c1daa
+
+`unshare --mount --propagation private bash qualification/run-p7.sh` executou as fases `prepare` e `check` de `lab/run-p7-w2-deferred-reboot-qemu.sh --routing-r2`. O Debian 13 amd64 usou kernel 6.12.122, 2 vCPUs, 1 GiB, rede desabilitada e discos ext4 distintos para raiz, entrada, evidência e journal. As credenciais nativas do systemd passaram nos boots `282573be-1fbb-4b7f-9cab-25c6d797b636` e `a1729c6c-a3e4-4dcc-b616-e469512ff5a8`.
+
+A prova de leitura offline conferiu 11 itens. O replay e a reentrega foram reconciliados na consulta SQL. A chamada pós-reboot completou e o ciclo coordenado r2 → r1 → r2 encerrou com seis sessões, 42 CDRs, 12 tentativas e zero itens pendentes. O manifesto das evidências tem SHA-256 `08893d21f5e34230462e9a553d40f8be10516e614eeaa611252de3f1e2aa75a7`. Os logs ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-active-console-3d69e0d9-v2/p7`, com o runner em `E:/Luminor-SBC-console-3d69e0d9/qualification`. A P7 externa continua pendente do volume ext4 separado no laboratório autorizado.
+
 #### SBOM consolidado da candidata ec6c1daa
 
 `collect-installed-graph.sh` verificou o manifesto da captura P8, extraiu o status dpkg do guest e reconstruiu o grafo APT offline. Dos 464 pacotes instalados, o grafo registrou 1.515 relações. Foram classificadas 46 cláusulas restantes, com um provedor instalado em 44 e duas alternativas instaladas em dois casos. O inventário do pacote associa os oito executáveis Go ao release. A leitura ELF confirmou oito arquivos, incluindo o OpenSIPS pareado e o RTPengine. Os manifestos da engine e da configuração concordaram nos seis hashes do OpenSIPS pareado.

@@ -1,5 +1,25 @@
 # Restauração integrada em Debian 13 limpo
 
+## Backup e restore de recusas no manifesto ec6c1daa
+
+`unshare --mount --propagation private bash qualification/run-p8.sh` instalou `ec6c1daa` em dois guests Debian 13 amd64, sem NIC, com credenciais nativas do systemd e volumes ext4 distintos. O perfil habilitou o produtor a1 em Standard/r2, com quota de ingresso 2 e quota de grupo 1. A captura e o restore usaram os helpers empacotados. Os inventários Debian dos dois guests coincidiram byte a byte.
+
+Na origem, o OpenSIPS manteve a porta SIP com o spool mascarado. O runtime coletado estava presente e sem as duas subscrições de roteamento. O journal confirmou a suspensão da publicação r2. Com o spool de volta, as duas subscrições estavam no journal esperado. O ensaio de quota produziu duas recusas distintas e confirmou 503 na retransmissão, RTP bilateral e readmissão após BYE. O replay misto preservou o cursor, o hash do journal e as linhas SQL.
+
+O destino montou o backup somente leitura. O restore com digest errado foi recusado e manteve a base vazia. Com o digest correto, o destino restaurou duas sessões, duas tentativas e duas recusas. As linhas SQL, a resposta autenticada da API, o journal e a configuração do Alpha corresponderam aos dados da origem. Após a retomada, novas chamadas produziram quatro sessões, quatro tentativas e quatro recusas. Os dois capturadores reportaram zero descartes no kernel e os dois testes SIP terminaram com zero sessões RTPengine residuais. A janela da consulta da API foi de 30 minutos para incluir os boots sequenciais.
+
+O restore registrou avisos do OpenSIPS sobre `log_stderror` e `uac_auth`. Houve também sondagens transitórias do caminho de configuração antes da geração do runtime. A configuração definitiva passou na validação e as duas subscrições foram verificadas antes de iniciar as chamadas. A prova cobre o restore de recusas de quota de grupo. Os ensaios dos três cortes de restauração permanecem com evidência no manifesto anterior `7275913d`.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `p8-admission/SHA256SUMS` | `ddae847a0b0fd61a3b6e4c2496e09beb1a78c86fe57cc02510e867dfd92ee795` |
+| `p8-admission/capture/evidence.sha256` | `5cd5260f601fbcfda7f0248e3ea075d4899e867a03e9c11146405d773b3633bf` |
+| `p8-admission/restore/evidence.sha256` | `9da6a838e06e6f1a37f64903e3644169870c3eadcdf306d0aa383f316fa603f6` |
+| `p8-admission/backup-tested.raw` | `9d4fbec798f8c50a04ea9143214fa3a8bd0a5f24ab11b93091dabd1176dad93c` |
+| `p8-admission/capture/evidence/signaling-degraded.cfg` | `3a401fd07eb0e04b388e8824e183256702e242968211b7dc8ad21914f99b22c2` |
+
+`bash qualification/verify-local-evidence.sh` verificou os manifestos P7 e P8, a preservação do backup, a igualdade entre registros e os resultados do teste SIP. Retornou `EC6C_QUALIFICATION_EVIDENCE=PASS`. Os dados ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-active-console-3d69e0d9-v2`. Os runners ficam em `E:/Luminor-SBC-console-3d69e0d9/qualification`.
+
 ## Backup e restore de recusas no manifesto ca5c15c8
 
 `bash run-p8.sh` instalou o mesmo bundle `ca5c15c8` em dois guests QEMU Debian 13 amd64 sem NIC, com systemd e ext4 separados. O perfil de teste habilitou `observability.routing_admission`, com quota de ingresso 2 e do grupo 1. O pacote de configuração declarou `X-Luminor-Routing-Admission: a1`. Os dois inventários dpkg e as listas de pacotes distribuídos coincidiram byte a byte. As credenciais nativas do systemd passaram nos dois boots.
