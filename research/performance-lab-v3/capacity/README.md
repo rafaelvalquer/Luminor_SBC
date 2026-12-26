@@ -146,6 +146,36 @@ Na chamada mais lenta, quadros SIP 7887, 7933, 7935 e 8004, o setup levou 1.304,
 
 Replay em `E:/Luminor-SBC-evidence/P10-SIP-setup.Gzq4qkIy`, SHA-256 de `manifest.sha256` `5bafc9f9f08d2f1307c3db7539baffb235fb7bf46f3567a6c7bd7adb57e04c8c`. As 206 regressões existentes passaram. O estado de medição RTP c1125 segue inválido pela amostra ausente e o gate SIP segue reprovado.
 
+### CPU durante a espera pelo primeiro SIP 100
+
+O replay alinhou os três intervalos do sampler que se sobrepõem à espera de 1.293,259 ms pelo primeiro `100 Trying` no c1125. As amostras verificam a identidade de cada processo por PID, geração e árvore da rodada. Os deltas são sempre do intervalo completo da amostra, sem rateio pela sobreposição.
+
+| Duração da sobreposição | Ticks OpenSIPS | Ticks do processo OpenSIPS mais ativo | Ticks RTPengine | CPUs SBC ocupadas |
+| ---: | ---: | ---: | ---: | --- |
+| 186,852 ms | 19 | 18 | 177 | 37,3–53,3% |
+| 1.000,016 ms | 96 | 95 | 154 | 100,0% na CPU 16; 42,4–45,1% nas demais |
+| 106,391 ms | 13 | 12 | 173 | 39,5–48,4% |
+
+No intervalo totalmente contido na espera pelo SIP 100, 95 dos 96 ticks de OpenSIPS vieram de um processo. O RTPengine continuou acumulando CPU e os contadores do namespace registraram 224.941 datagramas UDP recebidos, com zero incremento de erro de buffer. A amostragem de um segundo deixa em aberto qual rotina do OpenSIPS ocupou a CPU e quanto tempo o processo passou pronto para rodar. A chamada mais lenta do c1000 esperou 4,182 ms pelo primeiro SIP 100, cobertos por uma única amostra de cerca de um segundo. Esse intervalo serve de verificação da cronologia, com resolução insuficiente para comparar o custo das duas chamadas individuais.
+
+Artefatos em `E:/Luminor-SBC-evidence/P10-SIP-sampler.5xYVnWzJ`, SHA-256 de `manifest.sha256` `ec9656c0e1a66efee34297756ded22b9b24843db16aa16974a2a675a2984779f`.
+
+### Canário de escalonamento das duas engines
+
+O coletor do Bridge usa a árvore registrada no executor, mapeia TIDs para o kernel antes das chamadas e instala os filtros em uma instância tracefs exclusiva. As âncoras de relógio permitem cruzar eventos de escalonamento com a janela de captura. A leitura final reconcilia os TIDs e verifica descartes. O wrapper remove a instância específica da rodada após timeout.
+
+O c16 passou funcionalmente com oito processos OpenSIPS e 24 threads RTPengine mapeados. O replay examinou 26.703 eventos, confirmou atividade de ambas as engines na janela e aprovou os contadores de perda. O primeiro canário registrou somente o líder OpenSIPS e foi substituído pelo recorte da árvore completa. Evidências em `E:/Luminor-SBC-evidence/P10-Bridge-sched.XY2Adk1t`, SHA-256 de `verification.sha256` `17005a81f58b5c813e042e892a5f0e7498a3afdbc21f92de2f7abb19b89ba281`.
+
+### Repetição diagnóstica c1125
+
+A primeira partida com 32 pollers terminou antes do tráfego porque a configuração da coleta retornou `EINVAL`. A repetição reduziu os predicados do filtro com faixas contíguas de TIDs, mantendo exatamente o conjunto de identidades verificadas. A execução mapeou oito processos OpenSIPS e 136 threads RTPengine.
+
+O Bridge aprovou 1.777 de 1.777 chamadas, com 10 CAPS, média de 1.125 chamadas simultâneas, zero sessões residuais e três amostras RTP válidas. O p99 SIP foi 7,153 ms em toda a rodada e 6,539 ms na janela sustentada. A chamada mais lenta levou 30,115 ms. A cauda histórica acima de 200 ms ficou ausente neste braço. O RTP p99 observado foi 2,807 ms, o jitter máximo amostral foi 9,736 ms, a CPU média do RTPengine foi 163,763% de um núcleo e o RSS SBC atingiu 265,16 MiB.
+
+O verificador registrou 25.288.287 sobrescritas nos buffers tracefs em oito CPUs. O gate de escalonamento rejeitou a trilha. Os resultados SIP, NG e RTP amostrais foram preservados, junto com o estado da coleta e o registro de ausência de concorrência monitorada. O próximo diagnóstico deve limitar a duração da captura de escalonamento ou drenar seus eventos durante a execução. Esse braço instrumentado é uma prova funcional e a capacidade comparável ainda exige controle sem observador e repetição.
+
+Evidência em `E:/Luminor-SBC-evidence/P10-Bridge-sched.3E1bxBAN`, SHA-256 de `verification.sha256` `93d762676daa2f75835f7bb73bfc7dfd211238ae0ecafc45bfc8c8037852a95`. As 208 regressões passaram, incluindo testes que verificam a compactação de TIDs sem incluir lacunas.
+
 ## Auditoria PCMA dos trechos capturados
 
 O auditor verificou o SHA-256 de oito PCAPs e comparou os bytes dos pares por shard, direção, SSRC, sequência e timestamp RTP. A posição dos pacotes sem par foi calculada em cada lado, entre o primeiro e o último pacote pareado do mesmo SSRC.

@@ -22,6 +22,12 @@ deadline=130
 strict=()
 poller_args=()
 observer_args=()
+user_namespace=(--user --map-root-user)
+if [[ ${LUMINOR_BRIDGE_TRACEFS:-} || ${LUMINOR_BRIDGE_TID_HELPER:-} || ${LUMINOR_BRIDGE_TRACE_INSTANCE:-} ]]; then
+    [[ $EUID == 0 && $layout == bridge-no-stdin && $profile =~ ^(c16|c1000|c1125)$ ]]
+    observer_args=(--bridge-engine-sched "${LUMINOR_BRIDGE_TRACEFS:?}" "${LUMINOR_BRIDGE_TID_HELPER:?}" "${LUMINOR_BRIDGE_TRACE_INSTANCE:?}")
+    user_namespace=()
+fi
 case $profile in
     p4-c128)
         [[ $layout == p4-* ]]
@@ -58,9 +64,11 @@ case $profile in
             observer_args=(--rtpengine-epoll-observer "${LUMINOR_P1_EPOLL_OBSERVER:?informe o interpositor do laboratório}")
         fi
         ;;
-    c1000)
+    c1000|c1125)
         [[ $layout == bridge-no-stdin || $layout == f-no-stdin ]]
+        [[ $profile != c1125 || $layout == bridge-no-stdin ]]
         calls=1000; caps=10; window=60; settle=5
+        if [[ $profile == c1125 ]]; then calls=1125; fi
         shards=2; pollers=32; rtp_samples=3; deadline=600
         strict=(--strict-measurement --opensips-startup-timeout 45)
         if [[ $layout == f-no-stdin ]]; then
@@ -89,7 +97,7 @@ if [[ $# -le 4 ]]; then
             fi
         done
     fi
-    if [[ $profile == c1000 || $profile == c1250 || $profile == c1000-epoll ]]; then
+    if [[ $profile == c1000 || $profile == c1125 || $profile == c1250 || $profile == c1000-epoll ]]; then
         for location in /dev/shm "$out"; do
             space=$(df -PB1 -- "$location" | awk 'NR==2 {print $4}')
             if [[ $space -lt 419430400 ]]; then
@@ -100,7 +108,7 @@ if [[ $# -le 4 ]]; then
     fi
     scratch=$(mktemp -d /dev/shm/luminor-bridge.XXXXXXXX)
     status=0
-    timeout --kill-after=15 "$deadline" unshare --user --map-root-user --net --pid --fork \
+    timeout --kill-after=15 "$deadline" unshare "${user_namespace[@]}" --net --pid --fork \
         --kill-child --mount-proc bash "$0" "$runtime" "$out" "$layout" "$profile" \
         "$(readlink /proc/self/ns/net)" "$(readlink /proc/self/ns/user)" "$scratch" || status=$?
     if ! cp -a -- "$scratch/." "$out/"; then
@@ -113,7 +121,8 @@ if [[ $# -le 4 ]]; then
     exit "$status"
 fi
 
-[[ $# == 7 && $$ == 1 && $5 != "$(readlink /proc/self/ns/net)" && $6 != "$(readlink /proc/self/ns/user)" ]]
+[[ $# == 7 && $$ == 1 && $5 != "$(readlink /proc/self/ns/net)" ]]
+[[ ${#observer_args[@]} != 0 && ${#user_namespace[@]} == 0 || $6 != "$(readlink /proc/self/ns/user)" ]]
 scratch=$7
 [[ $scratch == /dev/shm/luminor-bridge.* && -d $scratch ]]
 [[ $(ip -o link show | awk -F': ' '{print $2}') == lo ]]
@@ -124,7 +133,7 @@ done
 sipp=$(command -v sipp)
 cpus=$(python3 -B -c 'import os; print(*sorted(os.sched_getaffinity(0)))')
 read -r -a allowed <<< "$cpus"
-if [[ $profile == c1000 || $profile == c1250 || $profile == c128-epoll || $profile == c1000-epoll || $profile == p4-c128 ]]; then
+if [[ $profile == c1000 || $profile == c1125 || $profile == c1250 || $profile == c128-epoll || $profile == c1000-epoll || $profile == p4-c128 ]]; then
     sbc_cpu=16,18,20,22
     if [[ $profile == p4-c128 && $shards == 8 ]]; then
         sbc_cpu=4,6,8,10,$sbc_cpu
@@ -203,7 +212,7 @@ if [[ $layout == direct* ]]; then
 fi
 export LUMINOR_NG_TCPDUMP_USER=$capture_user
 run_id=wsl-bridge-diagnostic-$profile-$layout
-if [[ $profile == c1000 || $profile == c128-epoll || $profile == c1000-epoll ]]; then
+if [[ $profile == c1000 || $profile == c1125 || $profile == c128-epoll || $profile == c1000-epoll ]]; then
     run_id=$(basename -- "$out")
 fi
 taskset -c "$support_cpu" bash "$here/../network/observe_ng.sh" "$scratch/ng" \

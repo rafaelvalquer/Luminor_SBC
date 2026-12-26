@@ -1,6 +1,6 @@
 # Próxima ação
 
-Consulte [EXECUTION_STATE](EXECUTION_STATE.json) para localizar os artefatos e distinguir rodadas encerradas de preparos offline. O replay c1125 localizou a maior parte da cauda SIP antes do INVITE de saída. Para o reensaio c1125, preserve o controle c1000 e alinhe os PCAPs SIP/NG, a espera de escalonamento dos threads OpenSIPS e RTPengine e a prontidão dos três coletores RTP. [Decomposição SIP](capacity/README.md#decomposição-do-setup-sip)
+Consulte [EXECUTION_STATE](EXECUTION_STATE.json) para localizar os artefatos. A repetição c1125 teve três capturas RTP válidas e p99 SIP de 7,153 ms, com sobrescrita dos eventos de escalonamento. Qualifique uma coleta tracefs limitada por janela ou com drenagem contínua. Preserve os três pontos de captura RTP e repita c1125 com referência c1000 e controle sem observador. [Repetição diagnóstica](capacity/README.md#repetição-diagnóstica-c1125)
 
 O diagnóstico Bridge c128 registrou 614.400 datagramas e poupou 38 chamadas de recepção bem-sucedidas por agrupamento. O par exploratório sem observador mediu +2,68% de CPU por quadro com lote ligado. Complete a comparação em uma janela reservada e mantenha o lote experimental até confirmar o efeito. Priorize a investigação de perfis que apresentem rajadas mensuráveis na mesma porta. [Histograma c128](results/P6-PROTOTIPO.md#histograma-do-bridge-c128) [Par sem observador](results/P6-PROTOTIPO.md#par-c128-sem-observador)
 

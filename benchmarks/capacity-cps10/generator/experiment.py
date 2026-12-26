@@ -563,6 +563,8 @@ def main() -> int:
     parser.add_argument("--rtpengine-p6-recv-batch", action="store_true")
     parser.add_argument("--rtpengine-p6-tracefs", nargs=2, type=Path, metavar=("TRACEFS", "TID_HELPER"),
                         help="histograma de recvmmsg no diagnóstico Bridge veth P6")
+    parser.add_argument("--bridge-engine-sched", nargs=3, metavar=("TRACEFS", "TID_HELPER", "INSTANCE"),
+                        help="diagnóstico isolado de escalonamento das duas engines")
     parser.add_argument("--keep-full-pcap", action="store_true")
     parser.add_argument("--pcap-sample-packets", type=int, default=1000)
     parser.add_argument("--force", action="store_true")
@@ -615,6 +617,18 @@ def main() -> int:
         or args.rtpengine_epoll_observer
     ):
         parser.error("--rtpengine-p6-tracefs exige Bridge veth com drenagem, lote P6 e observador epoll desligado")
+    if args.bridge_engine_sched and (
+        mode != "bridge" or not args.exploration or args.qualification or args.veth_generator_netns
+        or args.rtpengine_p6_recv_batch or args.rtpengine_epoll_observer or args.p4_instances
+    ):
+        parser.error("--bridge-engine-sched exige Bridge exploratório em loopback e sem outros observadores")
+    if args.bridge_engine_sched:
+        links = json.loads(run_cmd(["ip", "-j", "link", "show"], capture_output=True).stdout)
+        if {link["ifname"] for link in links} != {"lo"} or any(
+            run_cmd(["ip", family, "route", "show", "table", "all", "default"], capture_output=True).stdout.strip()
+            for family in ("-4", "-6")
+        ):
+            parser.error("--bridge-engine-sched exige somente loopback e ausência de rota padrão")
     observer = args.rtpengine_epoll_observer
     if observer is not None:
         if (mode != "bridge" or not args.exploration or args.qualification
@@ -740,6 +754,8 @@ def main() -> int:
     }
     if args.rtpengine_p6_tracefs:
         result["rtpengine_p6_diagnostic"] = "tracefs_recvmmsg"
+    if args.bridge_engine_sched:
+        result["bridge_engine_sched_diagnostic"] = True
 
     # Identidade e hashes
     try:
@@ -1102,6 +1118,13 @@ def main() -> int:
         verify_engines_during_load(result, opensips=sip, rtpengine=rtp, additional=additional_relays)
         # estabiliza health-check do relay
         time.sleep(0.5)
+        if args.bridge_engine_sched:
+            sys.path.insert(0, str(HERE.parents[2] / "research/performance-lab-v3/network"))
+            import bridge_sched_trace
+            mount, calibration, instance = args.bridge_engine_sched
+            tracefs, helper = (Path(path).resolve(strict=True) for path in (mount, calibration))
+            roots = {"opensips": {sip.pid: process_roots[sip.pid]}, "rtpengine": {rtp.pid: process_roots[rtp.pid]}}
+            trace_stack.enter_context(bridge_sched_trace.observe(roots, tracefs, helper, instance, out))
         if args.rtpengine_p6_tracefs:
             sys.path.insert(0, str(HERE.parents[2] / "research/performance-lab-v3/native-rtp"))
             import recv_tracefs
@@ -1441,7 +1464,7 @@ def main() -> int:
         result.setdefault("drain", {})
         try:
             trace_stack.close()
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             result["errors"].append(f"falha ao fechar instância tracefs: {exc}")
             result["failed"] = True
         cleanup()
