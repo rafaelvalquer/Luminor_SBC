@@ -18,3 +18,4 @@
 | V3-P4-Bridge | PASS funcional | 1×4, 2×2 e 4×1 comprovaram afinidade NG e mídia sobrevivente com o mesmo perfil de quatro diálogos. O c128 requer extensão de carga multi-instância. [Prova](results/P4-BRIDGE-DUAL.md). |
 | V3-P8-RC2 c10 | PASS exploratório | Oito coortes, 80/80 chamadas e zero sessões residuais no Ryzen. [Prova](results/P8-RC2-ABI.md). |
 | V3-P10-Bridge | INCONCLUSIVE para capacidade | c1000 passou exploratoriamente. c1250 teve falha de drenagem e repetição instrumentada aprovada. c1125 perdeu a primeira amostra RTP e excedeu o gate SIP. [Resultados](capacity/README.md). |
+| ENGINE-CANDIDATE-001 | PASS funcional e ganho exploratório em P4 c100 | Sete canários dos cinco modos e controles P4. Bridge de referência c100/c250 PASS em 30 s. Em c100, dois pares P4 elegíveis registraram −27,03% e −35,89% de CPU por pacote em 2×2, com mais memória e maior SIP p99. [Candidata](candidate/README.md) |

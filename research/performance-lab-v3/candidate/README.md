@@ -1,0 +1,87 @@
+# Engine experimental do laboratório
+
+A candidata reúne os executores de laboratório do Luminor em uma configuração que conserva o OpenSIPS 3.6 B2BUA e o RTPengine. A unidade de comparação é uma execução com runtime selado, perfil, afinidade e binário efetivo registrados. O runtime de referência fica disponível para repetir o controle. Instalação, serviços e firewall do produto não participam desta bancada.
+
+## Referência e cópia experimental P6
+
+A referência local usa OpenSIPS `29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087` e RTPengine `702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8`. O runtime está em `D:/Projetos/Luminor_SBC/.worktrees/rtpengine-planner-source/goal-2f6d866-pilot-runtime`. A cópia P6 usa a build sem barreira, com recepção em lote e correção de reoferta. O binário é `0a02fa75827b4ee926fbe13917c7f76eb2c1aa66ce5be0c65e1e16d927a17c82`. A revisão dos patches e as provas de ciclo de vida estão no [relatório P6](../results/P6-PROTOTIPO.md).
+
+```bash
+cand=research/performance-lab-v3/candidate
+ref=/mnt/d/Projetos/Luminor_SBC/.worktrees/rtpengine-planner-source/goal-2f6d866-pilot-runtime
+build=/mnt/e/Luminor-SBC-evidence/P6-native-recv.aZo1oHxn
+p6=/mnt/e/Luminor-SBC-evidence/runtime-p6-novo
+bash "$cand/stage_p6.sh" "$ref" "$build" "$p6"
+```
+
+O estágio verifica os manifestos e grava um novo `SHA256SUMS`. O lote é opt-in e fica desligado em ambos os runtimes por padrão. Seu relançamento exige um perfil com cadência de rajadas comprovada e confirmação no fio. `--batch-evidence` recebe um JSON com `profile` contendo `mode`, `calls`, `caps`, `window` e `shards` iguais aos argumentos desta execução e `cadence` produzido por [audit_socket_cadence.py](../native-rtp/audit_socket_cadence.py). Para o candidato em produção de carga, preserve o caso de reoferta e DELETE com pacotes pendentes e execute a prova de cadência na campanha. O Bridge c128 de referência teve maior custo em ambos os pares com lote ligado.
+
+## Uma rodada userspace
+
+Execute no Linux de laboratório com Bash, Python 3, SIPp, tcpdump, iproute2 e util-linux. O runner adquire a trava local, exige uma pasta nova, verifica o manifesto do runtime e separa SBC, gerador e captura. Ele inicia somente em um namespace descartável com loopback e sem rota padrão. O processo do ensaio é PID 1 desse namespace. Capturas e temporários ficam em RAM quando há margem, e a aquisição temporal de ocupação identifica concorrência local observável. O namespace e a validação de entrada foram herdados dos diagnósticos do laboratório.
+
+```bash
+python3 -B "$cand/run.py" --runtime "$ref" --out /mnt/e/Luminor-SBC-evidence/bridge-c16-novo \
+    --mode bridge --calls 16 --caps 4 --window 30 --settle 2 \
+    --sbc-cpus 16,18,20,22 --gen-cpus 24,26,28,30 --capture-cpu 14
+```
+
+| Comparação | Opções |
+| --- | --- |
+| Bridge PCMA ou pass-through PCMU | `--mode bridge` ou `--mode passthrough_g711` |
+| Pass-through G.729 | `--mode passthrough_g729 --g729-lib "$reference_codec"` |
+| Standard PCMA ↔ G.729 | `--mode standard --rc2-lib "$reference_codec" --g729-lib "$reference_codec"` |
+| Luminor PCMA ↔ G.729 | `--mode luminor --rc2-lib "$optimized_codec" --g729-lib "$reference_codec"` |
+| Topologia simples | `--pollers N`, `--poller-size 16\|32\|64\|128\|256` e `--poller-per-thread` |
+| Controle/alternativas multi-instância | Em Bridge, `--instances 1\|2\|4\|8` com quatro ou oito CPUs SBC e o mesmo total de CPUs. O perfil P4 fixa shards e workers por instância. |
+
+As bibliotecas privadas correspondem aos arquivos `reference/lib/libbcg729.so.0` e `optimized/lib/libbcg729.so.0` da release interna RC.2. A variante é vinculada ao hash conhecido e à biblioteca vista nos mapas do RTPengine de instância simples. A Reference gera exatamente a mesma entrada G.729 nos dois braços de transcoding. Nenhum binário privado é incluído no Git. [Instalação e política de distribuição RC.2](../../../docs/installation/transcoding-rc2.md)
+
+`candidate.json` registra argv, configuração solicitada, afinidade, parentesco SMT, recursos e hashes de fontes e binários. `bridge/result.json` registra carga, mídia, CPU, memória, topologia e configuração observadas. Em P4, o resultado registra processos, sockets e afinidade por daemon. Os mapas por daemon ainda não fazem parte da prova P4. `occupancy.jsonl` e `execution.json` registram atividade de outros processos durante a execução. O código 3 com resultado funcional preservado indica bancada compartilhada.
+
+## Kernel e provas complementares
+
+Use o [executor P3](../kernel-forwarding/README.md#execução-local-sem-o-servidor-docker) para selecionar o caminho de kernel no guest Debian 13. Ele exerce userspace e as tabelas 43/44 com contadores por fluxo, SIP, RTCP, PCMA, PCMU e G.729. O modo é funcional em QEMU TCG. A comparação de custo e capacidade exige Linux nativo com gerador externo qualificado. O executor userspace inicia com `--table=-1`. A combinação de kernel com P4 exige revalidar roteamento, tabelas e CPU na mesma bancada.
+
+O [canário direcional P8](../results/P8-RC2-ABI.md) cobre PCMA e PCMU nos dois sentidos de transcodificação. Use-o junto ao ensaio de carga PCMA/G.729. Os [gates funcionais P4](../results/P4-BRIDGE-DUAL.md) cobrem CANCEL, re-INVITE, RTCP e continuidade do diálogo sobrevivente. A candidata preserva esses executores para verificar regressões nas combinações antes de aumentar a carga. Tráfego misto tem [harness próprio](../../../lab/run-mixed-cdr-generator.sh) e depende da qualificação do gerador. O Fast Path por sessão segue fora da candidata de carga até reunir as provas de ciclo de vida exigidas. A configuração io_uring com abortos em c500 fica fora dos ajustes disponíveis nesta candidata.
+
+## Rampa e seleção
+
+Comece com 16 chamadas a 4 CAPS, compare a referência e a variante sob uma janela livre e confirme negociação, captura, mídia e zero sessões residuais. Suba para 100 na primeira rampa comparável e avance pelos patamares da missão com recursos, runtime, afinidade, estado do host e limites de geração registrados. Use orçamento e shards iguais nos braços P4. Qualifique novamente os modos quando a combinação alterar o codec, o runtime, a seleção de daemon ou o caminho de mídia. A classificação exploratória não representa capacidade sustentada. Registre o maior patamar diretamente aprovado com margem antes de propor soak ou integração.
+
+### Primeiro canário na bancada Ryzen WSL2
+
+A implementação partiu de `6743900a`. O inventário anterior à edição está em `.work/experimental-engine-intake-6e327970c79a4353b653efe92028a10f`, com as listas Git e diffs da raiz e da pesquisa. Na raiz havia duas alterações rastreadas e quatro arquivos não rastreados. O worktree da pesquisa iniciou com 9.377 arquivos não rastreados preexistentes e sem alterações rastreadas. O servidor Linux do Docker estava indisponível. O WSL reportou kernel `6.6.87.2-microsoft-standard-WSL2`, sem `/dev/kvm` e sem tabela RTPengine no procfs. As duas bibliotecas RC.2 estavam presentes no runtime privado.
+
+Cada braço abaixo fez 146 chamadas a 4 CAPS e terminou com zero sessões residuais. Os sete executores registraram PASS e a coleta de ocupação não flagrou concorrência. O p99 RTP é o valor amostral de ida do gerador na rodada indicada.
+
+| Modo | CPU RTPengine, % de um núcleo | RSS SBC pico, MiB | SIP p99, ms | RTP p99 de ida, ms | Jitter amostral máx., ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Bridge PCMA | 4,448 | 93,61 | 6,361 | 0,065 | 0,534 |
+| Pass-through PCMU | 4,448 | 95,11 | 6,328 | 0,079 | 5,313 |
+| Pass-through G.729 | 4,586 | 93,36 | 6,508 | 0,065 | 5,303 |
+| Standard | 7,966 | 119,64 | 9,510 | 66,458 | 4,546 |
+| Luminor | 7,931 | 117,91 | 8,881 | 66,692 | 5,297 |
+| P4 1×4 | 4,103 | 97,91 | 6,356 | 0,083 | 0,498 |
+| P4 2×2 | 3,448 | 129,44 | 1,453 | 0,070 | 5,313 |
+
+O replay verificou bytes idênticos em 6.893 pares Bridge PCMA, 7.109 PCMU, 6.141 G.729, 7.109 PCMA em P4 1×4 e 6.894 PCMA em P4 2×2. A egressão transcodificada é avaliada pela negociação, pelas capturas RTP e pelo mapeamento RC.2, complementados pelos testes de áudio decodificado da prova direcional. A diferença de CPU entre Reference e Optimized em c16 é insuficiente para eleger uma vencedora. O RSS maior de 2×2 neste canário exige comparação com carga e orçamento iguais.
+
+As rodadas estão em `E:/Luminor-SBC-evidence/experimental-engine.gIHPqXiW`. O replay em `E:/Luminor-SBC-evidence/engine-canary-audit.uA1z5VOK` selou quinze amostras de payload de Bridge e pass-through, três testes do launcher e 222 regressões gerais. SHA-256 do manifesto `369fa68b2da4a4c0be04ed8bb80633f1a8b46a5bdc258434b2883594b672b7cd`. A cópia P6 corrigida foi montada em `E:/Luminor-SBC-evidence/P6-experimental-runtime-2fdcb89412834ce794940c0d534141fa`, com SHA-256 de `SHA256SUMS` `a8be9a35779574e659af956dea594c8672b2ee603c1a06adf2039315f7048f1c`.
+
+### Primeira rampa Bridge e controle da ordem P4
+
+O Bridge de referência sustentou a média prevista de 100 e 250 chamadas durante as respectivas janelas de 30 s a 10 CAPS. Terminou 452 e 602 chamadas com zero sessões residuais. Em c100/c250, a CPU média do RTPengine foi 22,069/44,379% de um núcleo, o RSS de pico foi 117,86/128,11 MiB e o SIP p99 foi 7,329/14,676 ms. O RTP de ida registrou p50 de 0,029/0,019 ms, p95 de 0,054/0,035 ms e p99 de 0,082/0,045 ms. As três amostras por braço passaram no replay PCMA.
+
+O bloco P4 manteve quatro CPUs SBC, quatro shards, 100 chamadas simultâneas e 10 CAPS nos quatro braços. Cada braço fez 452 chamadas, drenou todas as sessões e teve monitor sem concorrência observada. As 12 amostras totalizaram 176.896 pares PCMA idênticos sem quadro isolado no interior dos trechos comparados.
+
+| Ordem | Topologia | CPU RTPengine por pacote | RSS SBC pico | SIP p99 | RTP p99 de ida |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Direta | 1×4 | 20,172 µs | 117,16 MiB | 1,545 ms | 0,072 ms |
+| Direta | 2×2 | 14,720 µs | 149,94 MiB | 6,060 ms | 0,104 ms |
+| Inversa | 2×2 | 14,214 µs | 150,94 MiB | 6,392 ms | 0,124 ms |
+| Inversa | 1×4 | 22,170 µs | 115,16 MiB | 2,310 ms | 0,064 ms |
+
+O replay por janela confirmou redução de CPU por pacote de 27,03% e 35,89% para 2×2 nos dois pares. O RSS aumentou 32,78 e 35,78 MiB e o SIP p99 aumentou 4,515 e 4,082 ms. A recomendação experimental é levar 2×2 a degraus maiores com 1×4 como controle e medir o custo de memória e a qualidade de sinalização junto com a capacidade. A rodada c100 não determina o vencedor em outros modos nem o teto sustentado.
+
+As rodadas estão em `E:/Luminor-SBC-evidence/engine-bridge-ramp.TCuO5IuX` e `E:/Luminor-SBC-evidence/engine-p4-reverse.XVLcI8pV`. O [auditor P4](audit_p4.py) reexecuta a agregação CPU/NG dos quatro braços na ordem 1×4, 2×2, 2×2, 1×4. O replay e os PCAPs auditados estão referenciados em `E:/Luminor-SBC-evidence/engine-p4-audit.XJnNQxGM`. SHA-256 do manifesto `d3e036fda621fc7809e8c096ae88becefd74cbd1eb74285eecea07f13e94c2f8`. A fila seguinte começou em c252 para repartir exatamente as chamadas entre os quatro shards.

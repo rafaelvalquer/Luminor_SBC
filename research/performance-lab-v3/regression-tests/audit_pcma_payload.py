@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compara o payload PCMA observado nos dois lados de uma amostra Bridge."""
+"""Compara payloads RTP observados nas duas pernas sem transcodificação."""
 
 import argparse
 from collections import Counter, defaultdict
@@ -13,9 +13,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks/capacit
 from experiment import SBC_IP
 from rtp_analysis import _ipv4_udp, _iter_pcap, _percentiles
 
+FORMATS = {"PCMA": (8, 160), "PCMU": (0, 160), "G729": (18, 20)}
+CODEC_BY_MODE = {"bridge": "PCMA", "passthrough_g711": "PCMU", "passthrough_g729": "G729"}
 
-def rtp_frame(data):
-    if len(data) < 12 or data[0] >> 6 != 2 or data[1] & 127 != 8:
+
+def rtp_frame(data, codec="PCMA"):
+    payload_type, payload_bytes = FORMATS[codec]
+    if len(data) < 12 or data[0] >> 6 != 2 or data[1] & 127 != payload_type:
         return None
     start = 12 + (data[0] & 15) * 4
     end = len(data)
@@ -27,8 +31,8 @@ def rtp_frame(data):
         if data[-1] == 0:
             raise ValueError("padding RTP inválido")
         end -= data[-1]
-    if end - start != 160:
-        raise ValueError("PCMA sem 160 bytes por pacote")
+    if end - start != payload_bytes:
+        raise ValueError(f"{codec} sem {payload_bytes} bytes por pacote")
     return struct.unpack_from("!HII", data, 2), data[start:end]
 
 
@@ -67,7 +71,7 @@ def stream_delay_summary(ingress, egress, matched):
     }
 
 
-def audit(path, shards, *, stream_delays=False, window=None, closed_ingress_ms=None, packet_owner=None):
+def audit(path, shards, *, stream_delays=False, window=None, closed_ingress_ms=None, packet_owner=None, codec="PCMA"):
     paths = {}
     for index, shard in enumerate(shards):
         uac, uas = shard["uac_ip"], shard["uas_ip"]
@@ -87,7 +91,7 @@ def audit(path, shards, *, stream_delays=False, window=None, closed_ingress_ms=N
         udp = _ipv4_udp(data, linktype)
         if udp is None or udp[:2] not in paths:
             continue
-        frame = rtp_frame(udp[4])
+        frame = rtp_frame(udp[4], codec)
         if frame is None:
             continue
         index, direction, side = paths[udp[:2]]
@@ -148,8 +152,9 @@ def main():
     args = parser.parse_args()
     result = json.loads((args.run / "result.json").read_text())
     samples = result.get("rtp_samples", [])
-    if result.get("mode") != "bridge" or not 1 <= args.sample <= len(samples):
-        parser.error("informe o número de uma amostra Bridge")
+    codec = CODEC_BY_MODE.get(result.get("mode"))
+    if codec is None or not 1 <= args.sample <= len(samples):
+        parser.error("informe uma amostra de Bridge ou pass-through")
     sample = samples[args.sample - 1]
     if sample.get("capture_log_dropped") != "0 packets dropped by kernel" or sample.get("packet_cap_hit"):
         parser.error("amostra RTP incompleta")
@@ -162,7 +167,7 @@ def main():
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     if digest != metadata["sha256"] or path.stat().st_size != metadata["bytes"]:
         parser.error("SHA-256 ou tamanho do PCAP divergente")
-    rows = audit(path, result["parameters"]["shards"], stream_delays=args.stream_delays)
+    rows = audit(path, result["parameters"]["shards"], stream_delays=args.stream_delays, codec=codec)
     verified = bool(rows) and all(row["matched"] and not any(row[key] for key in (
         "payload_mismatches", "time_inversions", "duplicate_ingress_candidates", "duplicate_egress_candidates",
     )) for row in rows)

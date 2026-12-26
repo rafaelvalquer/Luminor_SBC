@@ -274,6 +274,20 @@
     "result": "Dois braços funcionais com 292 chamadas, 292 DELETEs e 13.123 pares PCMA íntegros. Consultas Windows cobriram a janela de 30 s com 30 amostras WSL e 16 consultas distintas. A bancada compartilhada invalidou a comparação e o pré-teste recusou o terceiro braço.",
     "next": "Reservar a bancada pelo bloco completo e repetir c16 desligado/ligado/ligado/desligado antes de habilitar a coleta na série de capacidade."
   },
+  "experimental_engine_checkpoint": {
+    "base": "6743900a",
+    "canaries": "E:/Luminor-SBC-evidence/experimental-engine.gIHPqXiW",
+    "audit": "E:/Luminor-SBC-evidence/engine-canary-audit.uA1z5VOK",
+    "audit_manifest_sha256": "369fa68b2da4a4c0be04ed8bb80633f1a8b46a5bdc258434b2883594b672b7cd",
+    "p6_runtime": "E:/Luminor-SBC-evidence/P6-experimental-runtime-2fdcb89412834ce794940c0d534141fa",
+    "p6_runtime_manifest_sha256": "a8be9a35779574e659af956dea594c8672b2ee603c1a06adf2039315f7048f1c",
+    "ramp": "E:/Luminor-SBC-evidence/engine-bridge-ramp.TCuO5IuX",
+    "p4_reverse": "E:/Luminor-SBC-evidence/engine-p4-reverse.XVLcI8pV",
+    "p4_audit": "E:/Luminor-SBC-evidence/engine-p4-audit.XJnNQxGM",
+    "p4_audit_manifest_sha256": "d3e036fda621fc7809e8c096ae88becefd74cbd1eb74285eecea07f13e94c2f8",
+    "p4_c252": "E:/Luminor-SBC-evidence/engine-p4-c252.RgVDBYKI",
+    "result": "Sete canários c16, 15 amostras de payload, três testes da candidata e 222 regressões gerais passaram. Bridge c100/c250 PASS exploratório. P4 c100 2×2 reduziu CPU por pacote em 27,03% e 35,89% nas duas ordens, com maior RSS e SIP p99."
+  },
   "processes": [
     {
       "exec_session": 86928,
