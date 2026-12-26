@@ -42,8 +42,12 @@ INSTANCES = {
 
 
 def media_options(settings, instance):
+    return _media_options(settings, instance, instance.rtp_min, instance.rtp_min + 99)
+
+
+def _media_options(settings, instance, port_min, port_max):
     fixed = {"listen-ng": f"127.0.0.1:{instance.ng_port}",
-             "port-min": str(instance.rtp_min), "port-max": str(instance.rtp_min + 99)}
+             "port-min": str(port_min), "port-max": str(port_max)}
     optional = {"interface", "table", "delete-delay", "max-codec-transcoding-sessions"}
     if settings.sections() != ["rtpengine"] or settings.defaults():
         raise ValueError("RC.2 requires one explicit rtpengine configuration section")
