@@ -393,6 +393,15 @@ def rtp_sample_offsets(window_s: float, duration_s: float, count: int) -> list[f
     return [1 + index * gap for index in range(count)]
 
 
+def mapped_shared_libraries(pid: int) -> list[str]:
+    libraries = set()
+    for line in Path(f"/proc/{pid}/maps").read_text().splitlines():
+        fields = line.split(maxsplit=5)
+        if len(fields) == 6 and fields[5].startswith("/") and ".so" in fields[5]:
+            libraries.add(fields[5])
+    return sorted(libraries)
+
+
 def poller_snapshot(pid: int, descriptors: list[str] | None = None) -> dict:
     proc = Path("/proc") / str(pid)
     if descriptors is None:
@@ -1061,8 +1070,14 @@ def main() -> int:
                 result["p4"]["startup"][port] = poller_snapshot(proc.pid)
             result["p4"]["processes"] = relay_instances
             initial_stats = {}
+            loaded_runtime = {}
             for daemon in p4_layout.daemons:
                 pid, _ = relay_instances[daemon.ng_port]
+                executable_sha256 = digest(Path(f"/proc/{pid}/exe"))
+                if executable_sha256 != hashes_inputs.get("rtpengine"):
+                    raise RuntimeError(f"executável do RTPengine divergente no NG {daemon.ng_port}")
+                loaded_runtime[daemon.ng_port] = {"executable_sha256": executable_sha256,
+                                                  "loaded_libraries": mapped_shared_libraries(pid)}
                 relay_sockets[daemon.ng_port] = socket_inode(pid, daemon.ng_port)
                 startup = result["p4"]["startup"][daemon.ng_port]
                 if (len(startup["pollers"]) != len(daemon.cpus) or startup["io_uring_fds"]
@@ -1074,6 +1089,7 @@ def main() -> int:
                 initial_stats[daemon.ng_port] = ng.statistics(port=daemon.ng_port)
             result["p4"]["socket_inodes"] = relay_sockets
             result["p4"]["initial_statistics"] = initial_stats
+            result["p4"]["loaded_runtime"] = loaded_runtime
             check_p4_relays(check_sockets=True)
         if args.expect_poller_threads is not None:
             startup = poller_snapshot(rtp.pid)
@@ -1081,11 +1097,7 @@ def main() -> int:
             version = subprocess.run([rtp_cmd[0], "--version"], env={**env, **(rtp_env or {})},
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, timeout=5, check=True).stdout.strip()
-            libraries = set()
-            for line in Path(f"/proc/{rtp.pid}/maps").read_text().splitlines():
-                fields = line.split(maxsplit=5)
-                if len(fields) == 6 and fields[5].startswith("/") and ".so" in fields[5]:
-                    libraries.add(fields[5])
+            libraries = mapped_shared_libraries(rtp.pid)
             if observer is not None:
                 observation = result["rtpengine_epoll_observer"]
                 observation["pid"] = rtp.pid
@@ -1097,7 +1109,7 @@ def main() -> int:
                 "expected_media_epolls": args.expect_media_epolls,
                 "executable_sha256": digest(Path(f"/proc/{rtp.pid}/exe")),
                 "version": version,
-                "loaded_libraries": sorted(libraries),
+                "loaded_libraries": libraries,
                 "expect_io_uring": expect_uring,
                 "startup": startup,
                 "verified": False,

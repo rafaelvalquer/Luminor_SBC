@@ -37,7 +37,7 @@ python3 -B "$cand/run.py" --runtime "$ref" --out /mnt/e/Luminor-SBC-evidence/bri
 
 As bibliotecas privadas correspondem aos arquivos `reference/lib/libbcg729.so.0` e `optimized/lib/libbcg729.so.0` da release interna RC.2. A variante é vinculada ao hash conhecido e à biblioteca vista nos mapas do RTPengine de instância simples. A Reference gera exatamente a mesma entrada G.729 nos dois braços de transcoding. Nenhum binário privado é incluído no Git. [Instalação e política de distribuição RC.2](../../../docs/installation/transcoding-rc2.md)
 
-`candidate.json` registra argv, configuração solicitada, afinidade, parentesco SMT, recursos e hashes de fontes e binários. `bridge/result.json` registra carga, mídia, CPU, memória, topologia e configuração observadas. Em P4, o resultado registra processos, sockets e afinidade por daemon. Os mapas por daemon ainda não fazem parte da prova P4. `occupancy.jsonl` e `execution.json` registram atividade de outros processos durante a execução. O código 3 com resultado funcional preservado indica bancada compartilhada.
+`candidate.json` registra argv, configuração solicitada, afinidade, parentesco SMT, recursos e hashes de fontes e binários. `bridge/result.json` registra carga, mídia, CPU, memória, topologia e configuração observadas. Em P4, o resultado registra processos, sockets e afinidade por daemon. A partir do código usado em c752, `p4.loaded_runtime` registra também o hash do executável observado e os caminhos das bibliotecas mapeadas por porta NG. `occupancy.jsonl` e `execution.json` registram atividade de outros processos durante a execução. O código 3 com resultado funcional preservado indica bancada compartilhada.
 
 ## Kernel e provas complementares
 
@@ -138,4 +138,6 @@ As evidências estão em `E:/Luminor-SBC-evidence/engine-decoded-tones.sujVUbE2`
 
 Na ordem direta, 1×4 e 2×2 mantiveram 500 chamadas em média durante 30 s a 10 CAPS e concluíram 852 chamadas cada. Ambos drenaram todas as sessões e o monitor não registrou concorrência. O custo de CPU do RTPengine foi de 18,627 e 12,089 µs por pacote, redução observada de 35,1% no 2×2. O SIP p99 subiu de 16,389 para 18,602 ms, o RTP p99 de ida de 0,060 para 0,272 ms e o RSS SBC de 149,66 para 182,19 MiB.
 
-O par direto está em `E:/Luminor-SBC-evidence/engine-p4-c500.59C5zLec`. O par inverso foi lançado em `E:/Luminor-SBC-evidence/engine-p4-c500-reverse.7akTiQrl`. A repetibilidade em c500 depende do replay dos dois pares.
+No par inverso, 2×2 consumiu 10,752 µs por pacote e 1×4 consumiu 16,213 µs, redução de 33,69%. O RSS foi 181,44/147,16 MiB e o SIP p99 foi 16,261/16,299 ms. O RTP p99 de ida foi 1,192/0,069 ms. Nas duas ordens, os quatro braços totalizaram 3.408 chamadas e 892.834 pares PCMA com payload idêntico. O replay encontrou zero quadros sem par no interior dos trechos comparados. Os quatro braços encerraram sem sessões residuais.
+
+O par direto está em `E:/Luminor-SBC-evidence/engine-p4-c500.59C5zLec` e o inverso em `E:/Luminor-SBC-evidence/engine-p4-c500-reverse.7akTiQrl`. A auditoria das doze amostras e das janelas CPU/NG está em `E:/Luminor-SBC-evidence/engine-p4-c500-audit.lkBVAH6G`, com SHA-256 de manifesto `b160609012f956c11a62bd8e20245a985d017928c903914677c20b166e97c15c`. c500 é o maior patamar P4 verificado nesta candidata em janelas de 30 s. A rampa seguinte c752 preserva quatro shards iguais.
