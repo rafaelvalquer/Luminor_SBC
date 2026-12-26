@@ -30,6 +30,7 @@ está em P1, com experimentos sintéticos concluídos e triagem do SBC real em e
   `num_cpu_cores(4)` = 32 no Ryzen; pinados em 4 CPUs). Contender (irmãos poller vs
   `epoll_ctl`) é hipótese não medida — ver `FP-A_SOURCE_ANALYSIS.md` §4.1/§5 e
   `results/profiling/mutex-callers/`.
+- **Matriz EXP-EPOLL-001 concluída (2026-12-25)**: 30 rodadas (10 cenários × 3 repetições: Controle 32 threads/1 epoll, A 16/1, B 8/1, C 4/1, D 2/1, E 32/32, F 16/16, G 8/8, H 4/4, I 2/2), Bridge c1000, CAPS 10, janela 120 s; todas PASS (2252 chamadas criadas, 2252 bem-sucedidas, 0 falhas; ~1000 chamadas ativas); única perda de RTP estimada em f-r2 (1 pacote). Evidências em `benchmarks/capacity-cps10/results/profiling/expoll001/`.
 - Benchmark integrado no SBC real: qualificações (Bridge/G.711/G.729), escada Bridge
   (c500/c1000/c2000/c2500) nas duas máquinas, CAPS 25.
 - RC.2 recuperada e comparada (ABBA c100): Luminor ~3,1% menos CPU que Standard.

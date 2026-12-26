@@ -87,5 +87,5 @@ corrida introduzida (revisão: dupla entrega de eventos do mesmo lote deve ser d
 | --- | --- | --- |
 | Recuperação | Trinta manifestos e resumo sanitizado, flags inalcançáveis no código histórico | INCONCLUSIVE para comparação |
 | Qualificação | Bridge c128, quatro pollers confirmados, quatro epolls de mídia, 330/330 chamadas e drenagem completa | PASS funcional |
-| Matriz serial | Três blocos completos randomizados com CPU sustentada, topologia, hashes e critérios de exclusão | Em execução |
+| Matriz serial | Três blocos completos randomizados com CPU sustentada, topologia, hashes e critérios de exclusão | CONCLUÍDA (30 rodadas, 10 cenários, mínimo de 3 repetições) |
 | Profiling comparativo | Call graph, epoll_ctl, IRQ/softirq e PMU conforme disponibilidade | Depende da seleção de finalistas |
