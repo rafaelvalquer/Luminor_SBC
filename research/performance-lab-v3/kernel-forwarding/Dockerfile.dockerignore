@@ -8,6 +8,7 @@
 !research/performance-lab-v3/kernel-forwarding/boot.sh
 !research/performance-lab-v3/kernel-forwarding/guest-init.sh
 !research/performance-lab-v3/kernel-forwarding/verify_additional_media.py
+!research/performance-lab-v3/kernel-forwarding/verify_hybrid_reoffer.py
 !benchmarks/
 !benchmarks/capacity-cps10/
 !benchmarks/capacity-cps10/results/

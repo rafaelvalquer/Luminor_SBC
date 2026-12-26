@@ -17,6 +17,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 COPY --from=guest / /guest/
 COPY lab/rtpengine_ng.py lab/verify-rc2-kernel-flows.py /guest/opt/luminor-proof/
 COPY research/performance-lab-v3/kernel-forwarding/verify_additional_media.py /guest/opt/luminor-proof/
+COPY research/performance-lab-v3/kernel-forwarding/verify_hybrid_reoffer.py /guest/opt/luminor-proof/
 COPY benchmarks/capacity-cps10/results/qualification/local_passthrough_g729_q1/uac.g729 /guest/opt/luminor-proof/
 COPY --chmod=0755 research/performance-lab-v3/kernel-forwarding/guest-init.sh /guest/usr/local/sbin/luminor-kernel-proof
 COPY research/performance-lab-v3/kernel-forwarding/boot.sh /usr/local/sbin/luminor-qemu

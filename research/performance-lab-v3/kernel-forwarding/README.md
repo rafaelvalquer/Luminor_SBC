@@ -43,6 +43,32 @@ boot ou divergência na mídia impede a aprovação.
 
 O resultado cobre fluxo PCMA via NG, isolamento funcional entre duas instâncias e
 encerramento de sessões. A comparação de capacidade depende de um host Linux
-dedicado, gerador qualificado e medições pareadas em hardware. A fixture TCG
-também deixa pendentes a sinalização OpenSIPS, métricas com G.729 ou tráfego misto
-e o comparativo com userspace e modo híbrido do EXP-RTP-001.
+dedicado, gerador qualificado e medições pareadas em hardware. A fixture TCG também deixa pendentes a sinalização OpenSIPS, métricas de
+capacidade com G.729 ou tráfego misto e a comparação de desempenho do EXP-RTP-001.
+
+## P3.2 · Reancoragem na mesma sessão
+
+A sonda usa PCMA no set da tabela 43, com a tabela 44 vazia. Após 240 pacotes
+por direção a 20 ms, mede mais 20 no kernel por fluxo. Reoferta no mesmo
+Call-ID e tags e troca as duas portas do endpoint A, preservando o endereço.
+Mantém os sockets antigos abertos e exige recepção apenas nos endpoints
+atualizados. O RTP preserva PT8, sequência, timestamp, SSRC e payload. O RTCP
+SR/RR com SDES preserva os bytes antes e após a reoferta.
+
+Com `endpoint-learning=delayed`, o lote de 20 pacotes por direção e as
+suas consultas devem terminar dentro de 2,5 s contados desde o início da
+reoferta. A evidência exige tabela vazia, incremento por stream no NG e
+delta userspace exato de 40 no daemon exclusivo. Os campos de último pacote
+NG têm resolução de segundos. A chegada de 240 pacotes posteriores por
+direção permite reaprender o endpoint. Outro lote de 20 exige incremento
+por porta PT8 na tabela do kernel. O ensaio termina com DELETE confirmado
+e duas tabelas vazias. O guest confirma a remoção das tabelas após parar
+os daemons e confere que as regras foram preservadas.
+
+Os artefatos em `/evidence/hybrid-reoffer` registram SDP, consultas NG,
+contadores, snapshots da tabela e a duração observada da janela inicial.
+O limite da janela funciona como gate conservador de coleta. Um atraso na
+sinalização ou no guest que exceda o limite impede a aprovação. A prova
+pausa o envio durante a reoferta. Cobre a reancoragem negociada e a retomada
+do offload. A classificação do caminho é restrita a RTP. Áudio perceptual,
+comutação sob mídia contínua e desempenho exigem ensaios próprios.

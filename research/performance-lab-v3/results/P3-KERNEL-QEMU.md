@@ -22,3 +22,17 @@ Os controles RTCP SR e RR com SDES atravessaram as duas pernas com bytes idênti
 Cada DELETE foi confirmado pelo NG. As pernas da sessão removida foram monitoradas durante o lote da sobrevivente, sem datagramas inesperados. As listas NG e as tabelas de fluxos ficaram vazias e as regras do guest conferiram antes e depois.
 
 Os 58 arquivos da prova ampliada conferiram com o manifesto em `.work/p3-qemu-guest-20261225-233340/kernel-proof.Twi9zrws`. A imagem tem ID `sha256:3479be91ed91ca7a6ee08cd6332c58c0633cdda544b1125a161063c735ecaa6b`. Os SHA-256 dos resultados são `29ad524c816a901292743429933362e325d64fb32d5cb84a7a7f76d1dc472dfc` (PCMU) e `753873355ca209808aa50989460d78ef7f399bb167aa8cf2001eb6cf8f5b4366` (G.729).
+
+## Reancoragem do mesmo diálogo
+
+O guest Debian repetiu PCMA, PCMU e G.729 e passou a sonda de reoferta PCMA na tabela 43. A tabela 44 ficou sem sessão e sem fluxo durante a sonda. A reoferta manteve o Call-ID e as tags NG, atualizou a versão SDP e trocou os sockets RTP e RTCP de uma perna. As respostas NG preservaram a sessão. O parceiro recebeu o RTP no endpoint novo com bytes, sequência, timestamp e SSRC verificados. O endpoint antigo permaneceu sem mídia.
+
+| Fase | Evidência de encaminhamento |
+| --- | --- |
+| Kernel estável | 240→260 pacotes PT8 em cada uma das duas portas |
+| Aprendizado após reoferta | 20 pacotes por perna e +40 no contador relayedpackets_user. Nenhum alvo na tabela e ambos os streams sem kernelização nos dois snapshots. |
+| Kernel após reaprendizado | 520→540 pacotes PT8 nas duas portas negociadas após a reoferta |
+
+O intervalo entre o início da reoferta e a leitura final da fase userspace foi de 0,523 s. Essa medida cobre o lote de verificação e não mede o tempo total até reoffload. SR/RR e SDES passaram com bytes exatos antes e após a reoferta. A exclusão encerrou a sessão e removeu os fluxos. A lista de regras do guest permaneceu idêntica.
+
+Evidências em .work/p3-qemu-hybrid-20261226-001713/kernel-proof.ZBHjURyu. Os 77 hashes do manifesto conferiram. SHA-256 de guest/hybrid-reoffer/result.json 4731c7a72958eecf2f7aa9b8d27092e50835fc9eba88ac263ee20e5849329936. A prova isolada usa o daemon Debian 12.5.1.31 e QEMU TCG. Comparação de capacidade e política AUTO de produção continuam pendentes.
