@@ -1667,6 +1667,12 @@ O inventário em leitura executou `ssh -o BatchMode=yes -o ConnectTimeout=8 -o S
 
 A evidência fica em `.worktrees/p7-defer7-offline-recovery/external-p7-preflight-210732ab`. O SHA-256 de `preflight.txt` é `d87ae0c0fb8b316d7cd69fe35d82573c8a787437c60359b80c441f7b01f4cc86`, e o de `SHA256SUMS` é `67123dab06c450f237ad06c7d7f27212421145c20ec8071bcf7611d1b30b58ee`. Após disponibilizar um dispositivo ext4 separado em uma VM autorizada, repetir o preflight em leitura e confirmar que o identificador do volume difere de `/` e `/var/lib` antes da instalação.
 
+#### Preflight externo para o manifesto 289a6fc3
+
+Em 26/12/2026 às 14:23 UTC, o alias `luminor-sbc-lab` respondeu a uma coleta em leitura em SSH BatchMode, com chave do host verificada e sob a trava exclusiva existente. A máquina segue em Debian 13 amd64 com kernel `6.12.116+deb13-cloud-amd64`. A raiz e `/var/lib` resolveram para o mesmo ext4 `259:4`. O inventário exibiu um disco de 40 GB e uma única montagem ext4. A coleta registrou `READ_ONLY_PREFLIGHT=PASS`. A instalação P7 na Lightsail continua bloqueada até haver um ext4 dedicado em dispositivo distinto.
+
+O roteiro e a saída estão em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-projection-e444050e-v3/rollback-v1/external-preflight`. O SHA-256 de `SHA256SUMS` é `1e4023b6670dec99e0d620046f5859c397236fe5f6abe42dad4136179a62ee00`. A prova em VM QEMU continua vinculada ao manifesto `289a6fc3`. [Persistência P7](../installation/unified-debian13.md#persistência-p7-na-candidata-289a6fc3).
+
 ### Oferta de 16 chamadas por segundo
 
 A série de 36 segundos por classe com SIPp 3.7.3 ofereceu 8 CPS de ponte e 8 CPS de transcoding. Cada bloco completou 576 chamadas SIP e reconciliou 2.880 marcos CDR e 576 tentativas no PostgreSQL, com pico observado de 58 sessões RTPengine e zero residuais. A1, B2 e A2 reprovaram. Os relatórios registraram respectivamente quatro, três e três processos SIPp com código 253. B1 passou. O código indica falha da verificação RTP do SIPp. Os logs sobre remoção de descritor do epoll também apareceram em B1, cuja saída foi zero. [Códigos de saída do SIPp](https://manpages.debian.org/trixie/sip-tester/sipp.1.en.html)

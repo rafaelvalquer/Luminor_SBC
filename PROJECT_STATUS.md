@@ -4,11 +4,13 @@ O [relatório parcial da candidata ec6c1daa](docs/installation/v0.1.0-qualificat
 
 ## Persistência local da P7 passou em 289a6fc3
 
-O mesmo bundle que passou a publicação W2 recuperou os 11 arquivos verificados da fila offline em dois boots. A chamada pós-reboot, o replay e r2 → r1 → r2 fecharam com seis sessões, 42 CDRs, 12 tentativas e fila vazia. A P7 externa mantém o requisito do volume ext4 separado. [Pacote e evidências](docs/installation/unified-debian13.md#persistência-p7-na-candidata-289a6fc3).
+O mesmo bundle que passou a publicação W2 recuperou os 11 arquivos verificados da fila offline em dois boots. A chamada pós-reboot, o replay e r2 → r1 → r2 fecharam com seis sessões, 42 CDRs, 12 tentativas e fila vazia. O preflight externo de `289a6fc3` confirmou que a Lightsail ainda apresenta somente o ext4 da raiz. [Pacote e evidências](docs/installation/unified-debian13.md#persistência-p7-na-candidata-289a6fc3) · [Preflight externo](docs/development/call-health-intelligence.md#preflight-externo-para-o-manifesto-289a6fc3).
 
 ## Compatibilidade do perfil G.729 com W2 diferido
 
 O manifesto `289a6fc3` passou a publicação autenticada no Debian 13 instalado. Três chamadas confirmaram PCMA, PCMU, G.729, failover, quota e seis re-INVITEs. Em duas chamadas adicionais com SDP misto, 16 recibos W2 conferiram com o NG e o CDR. RTP e RTCP passaram nas 14 janelas antes, com PREPARE pendente e após COMMIT ou ABORT. A ativação exige a capacidade validada no trio de pacotes. O cenário integral, o rollback da publicação para o par legado e a campanha de carga ainda requerem evidência. [Pacote, comandos e hashes](docs/development/media-p2.md#bundle-com-ativação-do-perfil-fixo).
+
+Com PRACK e re-INVITE confiável habilitados em bancada, o 183 ancorado passou com PCMA e PCMU quando o 200 repetiu o SDP. O 200 original sem SDP devolveu 488 após o PRACK no caso PCMA/G.729. A próxima correção precisa reconhecer a confirmação nativa dessa resposta na mesma transação. [Diagnóstico e controle](docs/development/media-p2.md#resposta-confiável-com-conversão-fixa).
 
 ## Conversão G.711 e G.729 por perna passou em bancada
 

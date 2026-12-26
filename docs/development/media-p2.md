@@ -524,6 +524,16 @@ A validação espera `tcpdump.log`, `windows.w2` e `cdr.journal` no mesmo diret�
 | `vm-v3/w2-receipts.json` | `bdb56875219a0cfbd6624b9293d4591d65e0f73cfb6882627a980ec0ca0de713` |
 | `vm-v3/decoded-tones.json` | `3327325502eaaacc241220db1ba085e9c3d4b5b4eda1b36f73c444726243d48f` |
 
+### Resposta confiável com conversão fixa
+
+Uma bancada sem rota externa usou o mesmo código das engines da candidata `289a6fc3`. Com a seleção atual de W2 diferido, o 183 confiável encaminhado para a origem veio sem SDP. O log NG mostrou o PREPARE sem `answer` nessa etapa. O launcher do bundle habilita apenas as transações e o defer básico.
+
+Em outra execução local, `passthru_prack=1` em `b2b_entities` e `codec_reliable_reoffers=1` em `rtp_relay` habilitaram o caminho confiável. Após o 183 ancorado e o PRACK, um 200 original sem SDP recebeu 488 no re-INVITE PCMA → G.729. O diagnóstico independente apontou a checagem de SDP do perfil fixo antes da conclusão nativa do re-INVITE. Quando o 200 repetiu o SDP do 183, as duas leis e os dois originadores passaram. O B2BUA encaminhou o 200 sem corpo, com 12 pacotes RTP por ponta em cada uma das 16 janelas e zero sessões ao final.
+
+O próximo controle deve aceitar um final sem SDP somente quando o 183 confiável da mesma transação já tiver confirmado a resposta. O 200 sem SDP sem essa confirmação deve seguir recusado. A corrida entre CANCEL e 2xx permanece pendente no perfil fixo.
+
+Os roteiros, as configurações do ensaio, as saídas e os logs ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-projection-e444050e-v3/rollback-v1/reliable`. O SHA-256 de `SHA256SUMS` é `7ae8cc85168128d47786e76b6486dcd937bc3bace778cfe2e421b35af0391ceb`. O de `net-enabled-final-sdp/results.json` é `a60c002991070ccf1dd1fdeff3f50e6c2bd5b320df5a370e1a51078c9bfa9368`.
+
 ## Limites e contadores do relay
 
 Para uma execução dedicada, configure um limite baixo e timeouts explícitos no RTPengine:
