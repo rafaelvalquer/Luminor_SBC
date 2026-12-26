@@ -325,6 +325,92 @@ O modo de eco também passou com o novo binário em
 `.work/wsl-p5-virtio-probe-bridge-regression-20261226`.
 Os dois manifestos conferiram, os replays foram idênticos e as 154 regressões passaram.
 
+### Repetição e origem observada da rajada
+
+Uma segunda rodada aprovada no mesmo perfil, em
+`.work/wsl-p5-virtio-bridge-c10-repro-20261226`, concluiu 142 chamadas,
+com 2,00 CAPS e média de 10,008 simultâneas. As duas capturas
+registraram 143.024 datagramas idênticos por ponta e zero descartes.
+As duas pernas SIP e os 142 ciclos NG conferiram. A janela de 60 s
+reuniu 59.776 pares PCMA, sem perda antes do DELETE confirmado.
+O p99 SIP foi 5,503 ms e o p99 RTP 0,142 ms. O maior jitter por
+fluxo foi 11,002 ms, e o maior atraso de encaminhamento individual,
+20,672 ms. No host o RTPengine usou 4,763% de uma CPU. O pico RSS
+do SBC foi 92,39 MiB.
+
+O auditor de cadência escolhe a janela deslizante mais densa de
+10 ms em cada sentido. Ele verifica a identidade dos datagramas
+nas duas capturas e calcula a duração do mesmo conjunto em cada
+relógio local. Para o egresso do SBC, identifica o ingresso
+correspondente no mesmo PCAP do host por remetente, SSRC, seq,
+timestamp e payload PCMA. As correspondências ambíguas ficam fora
+da medição de atraso. O resultado descreve a cadência e o tempo
+entre os dois pontos no TAP.
+
+~~~bash
+python3 -B research/performance-lab-v3/network/audit_virtio_cadence.py "$EVIDENCE"
+~~~
+
+| Rodada | Pico guest → SBC no TAP | Pico SBC → guest no TAP | Duração do ingresso dos mesmos pacotes do pico de egresso |
+| --- | ---: | ---: | ---: |
+| RAM com perda | 51 | 1.018 | 2.958,606 ms |
+| Faixas veth, perda na transição DELETE | 35 | 35 | 8,914 ms |
+| Primeira aprovada | 35 | 35 | 5,383 ms |
+| Segunda aprovada | 38 | 38 | 8,843 ms |
+
+Na rodada com perda, os 1.018 datagramas do pico de egresso saíram
+em 9,999 ms no TAP e ocuparam 21,246 ms na captura do guest. Antes
+da rajada houve 3.605,945 ms sem egresso PCMA, durante os quais
+3.604 datagramas PCMA chegaram ao TAP. A resposta a um ANSWER NG
+levou 3.903,244 ms e a uma consulta `statistics` 3.591,745 ms,
+com ambas concluídas na retomada do egresso. O sampler teve um
+intervalo de 3.594,396 ms tanto no relógio monotônico quanto no
+realtime. A evidência localiza o acúmulo entre a entrada e a saída
+do SBC. O ponto de bloqueio em userspace ou no kernel permanece
+em investigação.
+
+O manifesto verificado antes da compactação tinha 40 arquivos e SHA-256
+`e9d2cf5f82ed06f2c36037946220e3611282460712917c26b58fd0551765da0e`.
+O `audit.json` tem SHA-256
+`fc2cc17517c1f37f17375d58257a01a36d0cdf0c780c5a19b60da1cb16899650`.
+As cadências estão em `.work/p5-virtio-cadence-{ram,wideports,repeat,repro}.json`.
+Os detalhes da pausa e do NG estão em
+`.work/p5-virtio-egress-gap-diagnostic.json` e
+`.work/p5-virtio-ng-gap-diagnostic.json`.
+
+Durante uma tentativa de compactação com o volume D: cheio, a cópia
+temporária usada na restauração foi removida pelo ambiente. Ficaram
+indisponíveis os PCAPs do guest e do NG da segunda rodada. O PCAP do
+host, os relatórios e os hashes permanecem preservados. O replay
+daquela rodada havia passado antes do incidente. Para preservar a
+captura bruta em um volume com espaço limitado, o executor auxiliar
+grava a rodada inteira em tmpfs e compara o arquivo compactado antes
+de copiá-lo ao workspace.
+
+Os manifestos interno e externo e os replays da rodada arquivada conferiram. As 160 regressões passaram.
+
+A rodada gravada integralmente em tmpfs também passou, com 142
+chamadas, 143.168 datagramas por ponta, zero descartes de captura
+e 59.840 pares PCMA. O p99 SIP foi 4,200 ms e o p99 RTP 0,108 ms.
+O maior jitter por fluxo foi 9,808 ms. O pico de egresso no TAP foi
+de 35 datagramas em 9,935 ms. Os mesmos ingressos ocuparam 9,981 ms.
+Essa execução usou tmpfs também para os logs, uma diferença de
+ambiente em relação aos dois ensaios anteriores no volume montado.
+
+O arquivo integral de 5.087.024 bytes está em
+`.work/wsl-p5-virtio-bridge-c10-archive-20261226/trial.tar.gz` e tem
+SHA-256 `cda39033c4653fb195378efcb8a7092279697b3c0feb915780d09979418c945a`.
+Use o manifesto externo e o manifesto dentro do tar para verificar
+a prova. O auditor ordena as marcas de tempo do PCAP e rejeita
+recuo igual ou maior que a janela de 10 ms. O cálculo de intervalos
+locais preserva pequenas inversões entre fluxos sem inferir atraso
+unidirecional entre a VM e o host.
+
+~~~bash
+sudo bash research/performance-lab-v3/network/run_virtio_bridge_archive.sh "$EVIDENCE" "$RUNTIME"
+(cd "$EVIDENCE" && sha256sum -c --quiet manifest.sha256)
+~~~
+
 ## Sequência P5
 
 1. Reaproveite a matriz local com --network none e endereços no loopback como
