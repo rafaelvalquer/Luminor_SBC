@@ -24,3 +24,20 @@ As quatro janelas abaixo têm 59 s de cobertura atribuída ao RTPengine. O custo
 A taxa observada ficou a menos de 0,02% da previsão de 100.000 pps em c1000 e 125.000 pps em c1250. A distância entre os custos c1000 foi de 22,8% sobre o menor valor. O ajuste de custo marginal exige réplicas com a mesma instrumentação e reserva de CPU. O c1250 inicial entra apenas como observação sustentada antes da falha de drenagem. [Confirmação c1000](../results/P1-EPOLL-ABBA-G.md) · [Patamares P10](../capacity/README.md)
 
 O executor dimensiona a faixa do relay com min=12000 e max=min(65000,12000+4×chamadas+2000). A faixa vai até 19.000 em c1250 e 22.000 em c2000. O snapshot final da falha c1250 mostrou 2.696 portas para 674 sessões, quatro por sessão. O tempo de retenção e os contadores de portas disponíveis entram na análise de saturação junto à CPU e à íntegra dos ciclos NG.
+
+### Referência do par c1000/c1125 com recursos iguais
+
+O replay verificou `result.json` e `sampler.jsonl` pelos manifestos. As 60 amostras de cada braço contêm a mesma identidade RTPengine por PID e início do processo e o contador de pacotes em todas as amostras. A diferença das duas leituras NG extremas usa exatamente os limites da janela de CPU. O replay reproduziu os totais de CPU e NG do resultado original. O maior intervalo entre amostras ficou abaixo de 1,005 s nos dois braços.
+
+| Patamar | Janela medida | Pacotes NG encaminhados | Pacotes/s | CPU RTPengine | µs CPU RTPengine/pacote | µs CPU SBC/pacote |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| c1000 | 59,000 s | 5.899.512 | 99.991,4 | 131,31 s | 22,258 | 22,444 |
+| c1125 | 59,001 s | 6.639.100 | 112.524,9 | 149,78 s | 22,560 | 22,723 |
+
+O custo observado do RTPengine por pacote aumentou 1,36% neste par. O custo SBC soma o tempo dos processos RTPengine e OpenSIPS, com sinalização e processamento de mídia ocorridos na mesma janela. Ele cobre CPU atribuída aos processos. CPU de kernel fora desse contexto e variabilidade entre rodadas exigem medições próprias. Use a referência com a repetição em ordem inversa e depois com o par c1125/c1250 para estimar a variação entre patamares.
+
+```bash
+python3 -B research/performance-lab-v3/mathematical-models/audit_bridge_budget.py "$rodada/bridge"
+```
+
+Replay Debian WSL2 sobre `6596c654`, em `E:/Luminor-SBC-evidence/P10-bridge-budget.3SAGjiIU`, SHA-256 de `manifest.sha256` `800d4738ee0758ca007c7d9005a945f1f9aafa0a9d892c15797d7d9cb5981b30`. Passaram 217 regressões e dois testes específicos do alinhamento.
