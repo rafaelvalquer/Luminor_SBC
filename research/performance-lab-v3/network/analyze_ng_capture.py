@@ -29,31 +29,60 @@ def verified_files(root):
     entries = dict((name, digest) for digest, name in (
         line.split("  ", 1) for line in (root / "manifest.sha256").read_text().splitlines()
     ))
+    ports_path = root / "ng-ports.txt"
+    if ports_path.exists() or "ng-ports.txt" in entries:
+        required.add("ng-ports.txt")
     if entries.keys() != required:
         raise ValueError("manifesto de observação incompleto")
     for name, expected in entries.items():
         with (root / name).open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
                 raise ValueError(f"SHA-256 divergente em {name}")
+    if "ng-ports.txt" not in entries:
+        return (NG_PORT,)
+    lines = ports_path.read_text(encoding="ascii").splitlines()
+    if not lines or any(not re.fullmatch(r"[1-9][0-9]{0,4}", line) for line in lines):
+        raise ValueError("Lista de portas NG inválida")
+    ports = tuple(map(int, lines))
+    if len(set(ports)) != len(ports) or max(ports) > 65535:
+        raise ValueError("Porta NG duplicada ou fora da faixa")
+    return ports
 
 
-def ng_commands(capture, capture_log):
+def ng_commands(capture, capture_log, ports=(NG_PORT,)):
     requests, replies = defaultdict(list), defaultdict(list)
-    packets = 0
+    per_port = Counter()
+    sockets = set(ports)
     for at, data, linktype in _iter_pcap(capture, strict_records=True):
-        packets += 1
         source, dest, sport, dport, payload, _ = _ipv4_udp(data, linktype)
+        if (sport in sockets) == (dport in sockets):
+            raise ValueError("datagrama sem porta NG inequívoca")
         cookie, fields = read_ng(payload)
-        if dport == NG_PORT:
-            requests[(source, sport, dest, cookie)].append((at, fields[b"command"]))
-        elif sport == NG_PORT:
-            replies[(dest, dport, source, cookie)].append((at, fields[b"result"]))
+        if dport in sockets:
+            requests[(source, sport, dest, dport, cookie)].append((at, fields[b"command"]))
+            per_port[dport] += 1
         else:
-            raise ValueError("datagrama fora do canal NG")
+            replies[(dest, dport, source, sport, cookie)].append((at, fields[b"result"]))
+            per_port[sport] += 1
+    packets = sum(per_port.values())
     reported = re.search(r"^(\d+) packets captured$", capture_log, re.M)
     if not reported or packets != int(reported[1]) or "0 packets dropped by kernel" not in capture_log.splitlines():
         raise ValueError("PCAP NG sem cobertura comprovada")
 
+    scoped = sockets != {NG_PORT}
+    report = summarize_commands(requests, replies, packets, scoped)
+    if scoped:
+        report["per_port"] = {
+            str(port): summarize_commands(
+                {key: value for key, value in requests.items() if key[3] == port},
+                {key: value for key, value in replies.items() if key[3] == port},
+                per_port[port], True,
+            ) for port in ports
+        }
+    return report
+
+
+def summarize_commands(requests, replies, packets, scoped):
     counts = defaultdict(Counter)
     delays = defaultdict(list)
     unanswered = []
@@ -66,7 +95,10 @@ def ng_commands(capture, capture_log):
         received = replies.get(endpoint, [])
         if not received:
             counts[command].update(no_reply=1)
-            unanswered.append({"epoch": at, "client_port": endpoint[1], "command": command})
+            entry = {"epoch": at, "client_port": endpoint[1], "command": command}
+            if scoped:
+                entry["ng_port"] = endpoint[3]
+            unanswered.append(entry)
             continue
         when, result = received[0]
         if when < at:
@@ -122,8 +154,8 @@ def main():
     args = parser.parse_args()
     root = args.observation
     try:
-        verified_files(root)
-        summary = ng_commands(root / "ng.pcap", (root / "tcpdump.log").read_text())
+        ports = verified_files(root)
+        summary = ng_commands(root / "ng.pcap", (root / "tcpdump.log").read_text(), ports)
         summary.update(socket_statistics(root / "socket-samples.log"))
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(1, f"Evidência NG inválida: {error}\n")

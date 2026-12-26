@@ -93,3 +93,26 @@ como evidências próprias.
 ~~~powershell
 python -B research/performance-lab-v3/network/test_snapshot_network.py
 ~~~
+
+## Observação multiporta do protocolo NG
+
+Passe `--ports` após o diretório de saída para capturar vários listeners NG
+no mesmo namespace. O coletor sela a lista em `ng-ports.txt` e vincula os
+contadores de socket ao inode. O analisador valida o manifesto e concilia
+comando e resposta por porta do servidor, endereço do cliente e cookie.
+
+~~~bash
+bash network/observe_ng.sh "$evidence/ng" --ports 22250,22251,22252,22253 command args
+python3 network/analyze_ng_capture.py "$evidence/ng" > "$evidence/audit.json"
+~~~
+
+A execução sem `--ports` usa a porta 2223 e conserva o formato legado.
+Em Debian WSL2, quatro processos RTPengine escutaram em 127.0.0.1,
+portas 22250–22253, dentro do namespace do ensaio. Cada porta respondeu a
+dois pings e um list vazio. A captura registrou 24 datagramas, sete amostras
+por socket, zero descartes e zero respostas sem requisição. Artefatos em
+`.work/wsl-p4-ng-multiport-20261226` e SHA-256 de `audit.json`
+`9b2463907eae60d49b1339b0c6fa28715026ad8ffbcff44c8cd7f7ef36435599`.
+O replay da captura legada do ABBA produziu o mesmo SHA-256 do relatório final.
+O ensaio de carga P4 ainda precisa medir oferta, resposta, encerramento e
+drenagem por daemon.
