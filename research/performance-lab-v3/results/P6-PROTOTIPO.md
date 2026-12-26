@@ -203,3 +203,18 @@ O lote desligado observou 36,069% de um núcleo e 28,18 µs de CPU por quadro PC
 O QEMU apareceu 50,10 s depois da resposta NG final do segundo braço, durante a etapa posterior às chamadas. Cada intervalo entre primeira oferta e última confirmação NG teve 62 amostras de ocupação sem concorrência monitorada. A regra de elegibilidade do ensaio original cobre a execução inteira e excluiu o primeiro par. O pré-teste detectou QEMU antes do terceiro braço e impediu o par em ordem inversa. O bloco continua incompleto e o resultado sustenta manter o lote experimental nesse perfil.
 
 Arquivos, replays de cadência e conciliação da envoltória NG em `E:/Luminor-SBC-evidence/P6-native-c128-ABBA.K101NOhp`, SHA-256 de `ng-occupancy.sha256` `923cb929855e26b146e9a7fa0600e608bd3cdda6eb98834051662b14afb48f70`.
+
+### Bloco ABBA c128 completo sem observador
+
+Sobre `8b7857d7`, a primeira tentativa encerrou antes de gerar tráfego porque a chamada externa adquiriu a mesma trava que o runner veth usa. O incidente ficou preservado em `E:/Luminor-SBC-evidence/P6-native-c128-ABBA.OE4jLsXU`. A repetição usou as travas nativas, o mesmo binário RTPengine nos quatro braços, quatro shards, PCMA bidirecional e drenagem antes do DELETE. Os argv efetivos confirmaram que o lote foi a opção alternada, sem tracefs. Os quatro braços verificaram 480 chamadas e 614.400 pares PCMA integrais cada. As duas ordens passaram nos gates de equivalência e ocupação.
+
+| Braço | CPU RTPengine/pacote NG | p99 SIP | p99 RTP | Jitter máximo | RSS SBC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Desligado 1 | 23,298 µs | 1,664 ms | 0,220 ms | 11,728 ms | 123,64 MiB |
+| Ligado 2 | 31,570 µs | 1,744 ms | 0,083 ms | 5,133 ms | 131,89 MiB |
+| Ligado 3 | 30,951 µs | 1,959 ms | 0,079 ms | 6,042 ms | 131,39 MiB |
+| Desligado 4 | 30,229 µs | 2,227 ms | 0,078 ms | 5,524 ms | 125,64 MiB |
+
+Os quatro braços observaram 9,9333 CAPS. O replay usou 29 s de CPU e contadores NG alinhados em cada braço. Ligar o lote aumentou a CPU RTPengine por pacote em 35,51% no primeiro par e 2,39% na ordem inversa. A contagem por quadros pareados no PCAP confirmou a direção do efeito nos dois pares. O primeiro par também variou de 7,06% para 2,04% nos intervalos de até 1 ms na mesma tupla RTP local. A magnitude do custo e o efeito sobre o jitter variaram entre as ordens. Os dados sustentam manter o modo experimental no perfil Bridge c128 PCMA. Qualquer nova confirmação do candidato deve partir de uma oferta que demonstre rajadas na mesma tupla e testar a mídia com o mesmo controle de integridade.
+
+Os quatro replays, os relatórios de cadência e o alinhamento CPU/NG estão em `E:/Luminor-SBC-evidence/P6-native-c128-ABBA.Bv2WHCYC`. SHA-256 de `verification.sha256` `2be20827620b47164bb3ab7ac8ab4f3f9030234e315344c9dc033dda28f13908` e de `ng-occupancy.sha256` `5fd912f28d9f8ab8748785338300edc334508edd5b019f5214be86c30dfe31e0`. As 217 regressões passaram.

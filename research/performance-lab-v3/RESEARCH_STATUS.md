@@ -173,3 +173,5 @@ O canário NG validou o histograma tracefs nos threads do RTPengine. Ligado, dez
 O diagnóstico Bridge c128 aprovou 480 chamadas e 614.400 pares PCMA. O tracefs registrou 614.400 datagramas em 614.362 retornos positivos, dos quais 75 datagramas vieram em lotes com mais de um item. O braço instrumentado fica fora do ABBA. [Histograma c128](results/P6-PROTOTIPO.md#histograma-do-bridge-c128)
 
 O par exploratório c128 sem observador passou com 960 chamadas e dois replays. A CPU por quadro foi de 28,18/28,93 µs com lote desligado/ligado. O QEMU apareceu 50,10 s após o NG final no braço ligado e impediu o par em ordem inversa. O bloco permanece sem pares elegíveis pelo critério de ocupação da execução inteira. [Par c128](results/P6-PROTOTIPO.md#par-c128-sem-observador)
+
+O novo ABBA P6 c128 passou nos quatro braços e em 2/2 pares elegíveis, com 1.920 chamadas e 2.457.600 pares PCMA íntegros. Com lote ligado, o custo RTPengine por pacote NG aumentou 35,51% e 2,39% nas duas ordens. As 217 regressões passaram. O modo segue experimental nesse perfil. [Bloco ABBA completo](results/P6-PROTOTIPO.md#bloco-abba-c128-completo-sem-observador)

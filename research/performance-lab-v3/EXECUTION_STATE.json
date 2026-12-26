@@ -63,6 +63,14 @@
     "blocker": "QEMU apareceu 50,10 s depois do NG final do segundo braço e impediu o terceiro. Zero pares elegíveis pelo critério da execução inteira.",
     "next": "Completar a comparação em janela reservada antes de promover o modo. Reavaliar o lote em perfis que apresentem rajadas medíveis por porta."
   },
+  "native_c128_complete_abba": {
+    "base": "8b7857d7",
+    "evidence": "E:/Luminor-SBC-evidence/P6-native-c128-ABBA.Bv2WHCYC",
+    "verification_sha256": "2be20827620b47164bb3ab7ac8ab4f3f9030234e315344c9dc033dda28f13908",
+    "ng_occupancy_sha256": "5fd912f28d9f8ab8748785338300edc334508edd5b019f5214be86c30dfe31e0",
+    "result": "2/2 pares elegíveis, 1.920 chamadas, 2.457.600 pares PCMA íntegros e 217 regressões. CPU RTPengine por pacote NG aumentou 35,51% e 2,39% com lote ligado.",
+    "next": "Manter o modo experimental no Bridge c128 PCMA. Qualificar oferta com rajadas por tupla antes de nova comparação do batching."
+  },
   "bridge_sip_setup_checkpoint": {
     "base": "d5728a2b",
     "evidence": "E:/Luminor-SBC-evidence/P10-SIP-setup.Gzq4qkIy",

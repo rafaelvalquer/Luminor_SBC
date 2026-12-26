@@ -2,7 +2,7 @@
 
 As duas ordens c1125/c1250 passaram em bancada livre com recursos iguais. Os deltas de CPU por pacote tiveram sinais opostos. Use blocos adicionais em ordem alternada para estimar a variação entre braços. Preserve runtime, afinidade e três capturas RTP por braço. Se a cauda SIP retornar, concilie a entrada e o retorno da chamada NG no worker OpenSIPS com as etapas após as estatísticas finais no RTPengine. [Ordens comparadas](mathematical-models/MODEL.md#comparação-em-ambas-as-ordens) · [Artefatos](EXECUTION_STATE.json)
 
-O diagnóstico Bridge c128 registrou 614.400 datagramas e poupou 38 chamadas de recepção bem-sucedidas por agrupamento. O par exploratório sem observador mediu +2,68% de CPU por quadro com lote ligado. Complete a comparação em uma janela reservada e mantenha o lote experimental até confirmar o efeito. Priorize a investigação de perfis que apresentem rajadas mensuráveis na mesma porta. [Histograma c128](results/P6-PROTOTIPO.md#histograma-do-bridge-c128) [Par sem observador](results/P6-PROTOTIPO.md#par-c128-sem-observador)
+O ABBA Bridge c128 sem observador aprovou os dois pares e registrou maior CPU por pacote com lote ligado nas duas ordens. Mantenha o lote experimental nesse perfil. Para outra comparação do candidato, qualifique primeiro uma oferta com rajadas mensuráveis na mesma tupla local. [ABBA completo](results/P6-PROTOTIPO.md#bloco-abba-c128-completo-sem-observador) · [Histograma c128](results/P6-PROTOTIPO.md#histograma-do-bridge-c128)
 
 O degrau UDP a 12.800 datagramas/s qualificou dois blocos pareados com 54/54 braços aprovados. O auditor conciliou 460.800 amostras dos 14.400 lotes instrumentados. [Cadência observada por lote](results/P6-PROTOTIPO.md#cadência-observada-por-lote)
 
