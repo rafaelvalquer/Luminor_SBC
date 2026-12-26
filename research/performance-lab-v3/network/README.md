@@ -894,6 +894,49 @@ Os manifestos, os replays dos gates, o c10 histórico e
 O SHA-256 de `01/trial.tar.gz` é
 `afb99d0bf40ece452783eaa7da4b174e4b984d0a0444a3dfd8b2bc82966bea60`.
 
+#### Controle veth com drenagem
+
+~~~bash
+sudo bash research/performance-lab-v3/network/run_veth_bridge.sh +  "$EVIDENCE" "$RUNTIME" c128-shards-drain
+~~~
+
+O opt-in veth usa o mesmo plano de quatro shards, 480
+chamadas, 640 quadros PCMA por direção e 160 ms nominais
+antes do BYE. O executor observa o primeiro INVITE inicial
+do shard 0 no PCAP integral `sbc.pcap`, publica a janela
+18,1 s depois desse marco e usa as mesmas bordas para os
+snapshots de rede e a análise SIP e RTP.
+
+Na primeira tentativa, o executor completou 480 chamadas.
+As capturas SIP e integral registraram o mesmo INVITE com
+10,014 µs de diferença, e a auditoria rejeitou a divergência
+de âncora. O arquivo original foi preservado em
+`E:/Luminor-SBC-evidence/P5-veth-c128-shards-drain.57TvYYb0`.
+A repetição usa o PCAP integral tanto para definir a janela
+ao vivo quanto para verificá-la no replay.
+
+A repetição passou em todos os gates. Foram 480 chamadas,
+74 coortes e 1.234.080 datagramas idênticos por ponta. Os
+614.400 quadros PCMA tiveram egresso correspondente e o
+menor intervalo até o pedido DELETE foi de 70,471 ms.
+O maior desvio do período das coortes foi de 1,129 ms.
+O p99 SIP foi de 6,045 ms, o p99 RTP foi de 0,135 ms e
+o jitter máximo por fluxo foi de 5,103 ms. Os snapshots
+da janela foram concluídos em até 69,824 ms após suas
+bordas. A sonda registrou 123 amostras sem outra VM.
+
+As fixtures UAC e UAS e os binários OpenSIPS, RTPengine
+e SIPp têm hashes iguais aos usados no controle VirtIO.
+O controle VirtIO foi colhido com outra VM ativa. O par
+funcional habilita a repetição na mesma janela reservada;
+os números dessas rodadas descrevem cada ambiente.
+A evidência veth está em
+`E:/Luminor-SBC-evidence/P5-veth-c128-shards-drain.z5HOf77g`.
+O SHA-256 de `01/trial.tar.gz` é
+`8ec87959f0eb595f00c8d4e7d4a4523dd5125edd85f523bbb80cb045ea4dbfaf`.
+O resultado veth novo e o histórico foram reproduzidos
+byte a byte. As 188 regressões passaram.
+
 ## Sequência P5
 
 1. Reaproveite a matriz local com --network none e endereços no loopback como

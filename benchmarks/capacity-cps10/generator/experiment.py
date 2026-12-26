@@ -40,6 +40,8 @@ UAC_IP = "192.168.56.10"
 SBC_IP = "192.168.56.20"
 UAS_IP = "192.168.56.30"
 SIP_PORT = 5060
+P5_VETH_DRAIN_MS = 160
+P5_VETH_PCMA_BYTES = 640 * 160
 SIPP_EXIT_RTPCHECK_FAILED = 253  # EXIT_RTPCHECK_FAILED (-3) truncado pelo SO
 SIPP_FAULT_EXIT_CODES = {
     -getattr(signal, name) for name in ("SIGABRT", "SIGBUS", "SIGFPE", "SIGILL", "SIGSEGV")
@@ -475,6 +477,30 @@ def last_lines(path: Path, count: int = 15) -> list[str]:
     return path.read_text(errors="replace").splitlines()[-count:]
 
 
+def wait_p5_first_invite(path: Path, uac_ip: str, tcpdump: subprocess.Popen) -> float:
+    """Localiza o INVITE inicial sem esperar a captura SIP terminar."""
+    partial_eof = {
+        "PCAP SIP truncado no cabeçalho",
+        "PCAP SIP com cabeçalho de registro truncado",
+        "PCAP SIP com dados truncados",
+    }
+    deadline = time.monotonic() + 4.0
+    while time.monotonic() < deadline and tcpdump.poll() is None:
+        try:
+            for at, data, linktype in sip_analysis._parse_pcap(path):
+                packet = sip_analysis._ipv4_udp(data, linktype)
+                if packet is None or packet[0] != uac_ip or packet[1] != SBC_IP or packet[3] != SIP_PORT:
+                    continue
+                msg = sip_analysis._parse_sip(at, *packet)
+                if msg and msg.kind == "request" and msg.method == msg.cseq_method == "INVITE" and not msg.to_tag:
+                    return msg.at
+        except ValueError as exc:
+            if str(exc) not in partial_eof:
+                raise
+        time.sleep(0.025)
+    raise RuntimeError("captura SIP sem INVITE inicial do shard 0 no prazo de ancoragem")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--machine", required=True)
@@ -504,6 +530,8 @@ def main() -> int:
                         help="prazo em segundos para confirmar o listener antes da carga")
     parser.add_argument("--veth-generator-netns", type=Path,
                         help="namespace descartável do gerador para o canário Bridge P5")
+    parser.add_argument("--p5-veth-drain", type=Path,
+                        help="PCAP integral do SBC para ancorar o controle P5 veth c128")
     parser.add_argument("--capture", choices=("sip", "all", "none"), default="sip")
     parser.add_argument("--rtp-capture", choices=("sample", "off"), default="sample",
                         help="amostra curta de RTP durante a janela para perda/jitter/atraso")
@@ -629,6 +657,10 @@ def main() -> int:
         except (OSError, ValueError, subprocess.CalledProcessError) as exc:
             parser.error(f"topologia veth inválida: {exc}")
         capture_device = "sbcv"
+    if args.p5_veth_drain and (
+        not generator_prefix or (args.calls, args.caps, args.window, args.settle, shard_count) != (128, 10, 30, 5, 4)
+    ):
+        parser.error("--p5-veth-drain exige P5 veth Bridge c128 a 10 CAPS, settle de 5 s, 30 s e quatro shards")
     rate = sharding.rate_parameters(args.caps, shard_count)
     rc2 = spec["rc2_engine"] is not None
     if rc2 and args.rc2_lib is None:
@@ -637,6 +669,8 @@ def main() -> int:
         raise SystemExit(f"runtime ausente: {args.runtime}")
 
     out = args.out.resolve()
+    if args.p5_veth_drain and args.p5_veth_drain.resolve() != out.parent / "sbc.pcap":
+        parser.error("--p5-veth-drain exige o sbc.pcap do próprio ensaio veth")
     observer_report = out / "epoll-observer.tsv"
     if observer is not None and (observer_report.exists() or observer_report.is_symlink()):
         parser.error("o relatório do observador já existe no destino")
@@ -724,14 +758,15 @@ def main() -> int:
 
     # Parâmetros derivados
     call_duration_s = args.calls / args.caps
-    d_ms = int(round(call_duration_s * 1000))
+    rtp_quiet_ms = P5_VETH_DRAIN_MS if args.p5_veth_drain else 0
+    d_ms = int(round(call_duration_s * 1000)) + rtp_quiet_ms
     settle = max(0.0, args.settle)
     launch_span_s = call_duration_s + settle + args.window
     total_calls = int(math.ceil(args.caps * launch_span_s)) + 2
     calls_per_shard = sharding.distribute_calls(total_calls, shard_count)
     if min(calls_per_shard) < 1:
         raise SystemExit(f"shards ({shard_count}) excedem total_calls ({total_calls})")
-    total_runtime_s = launch_span_s + rate["stagger_last_s"] + call_duration_s + 60.0
+    total_runtime_s = launch_span_s + rate["stagger_last_s"] + call_duration_s + 60.0 + rtp_quiet_ms / 1000
     result["schedule"] = {
         "call_duration_s": round(call_duration_s, 3),
         "pause_ms": d_ms,
@@ -747,6 +782,8 @@ def main() -> int:
         "planned_window_s": args.window,
         "planned_total_s": round(total_runtime_s, 3),
     }
+    if args.p5_veth_drain:
+        result["schedule"]["rtp_quiet_ms"] = rtp_quiet_ms
 
     # Cenários e fixtures
     if shard_count == 1:
@@ -754,8 +791,10 @@ def main() -> int:
     else:
         sc = scenarios.write_scenarios(out, mode, call_duration_s,
                                        called_numbers=[s.called_number for s in shards])
-    fixture_seconds = call_duration_s + 15.0
+    fixture_seconds = call_duration_s if args.p5_veth_drain else call_duration_s + 15.0
     fixtures = media.prepare_fixtures(out, spec["uac_codec"], spec["uas_codec"], fixture_seconds, g729_lib)
+    if args.p5_veth_drain and any(fixture["bytes"] != P5_VETH_PCMA_BYTES for fixture in fixtures.values()):
+        raise SystemExit("o controle P5 veth exige fixtures PCMA de 640 quadros; use uma saída nova")
     result["fixtures"] = fixtures
     result["scenarios"] = {k: {"path": v.name, "sha256": digest(v)} for k, v in sc.items()}
 
@@ -896,6 +935,7 @@ def main() -> int:
     cap_start_epoch = None
     cap_end_epoch = None
     launch_start_epoch = None
+    wire_window = None
     uac_rcs: dict[str, int | None] = {}
     uas_rcs: dict[str, int | None] = {}
     sipp_rtpcheck_warnings: list[str] = []
@@ -1074,7 +1114,9 @@ def main() -> int:
         uac_cpus = parse_cpus(args.uac_cpus) if args.uac_cpus else parse_cpus(args.gen_cpus)
         per_shard_target = int(math.ceil(args.calls / shard_count))
         # Teto abaixo de FD_SETSIZE=1024 do select() do SIPp por processo.
-        shard_limit = str(max(100, min(900, int(per_shard_target * 1.25) + 50)))
+        shard_limit = "100" if args.p5_veth_drain else str(max(100, min(900, int(per_shard_target * 1.25) + 50)))
+        uas_timeout = "115s" if args.p5_veth_drain else f"{int(total_runtime_s + 180)}s"
+        uac_timeout = "115s" if args.p5_veth_drain else f"{int(total_runtime_s + 120)}s"
         uas_names: list[str] = []
         for shard in shards:
             uas_label = shard.label("uas", shard_count)
@@ -1084,7 +1126,7 @@ def main() -> int:
                 "-i", shard.uas_ip, "-p", str(SIP_PORT), "-mi", shard.uas_ip,
                 "-min_rtp_port", str(uas_min), "-max_rtp_port", str(uas_max),
                 "-m", str(calls_per_shard[shard.index]), "-l", shard_limit,
-                "-timeout", f"{int(total_runtime_s + 180)}s",
+                "-timeout", uas_timeout,
                 "-trace_stat", "-stf", str(out / f"{uas_label}.csv"), "-fd", "1",
                 "-trace_err", "-error_file", str(out / f"{uas_label}_errors.log"),
             ]
@@ -1106,7 +1148,7 @@ def main() -> int:
         sampler.start()
         launch_mono_base = time.monotonic()
         launch_start_epoch = time.time()
-        if generator_prefix:
+        if generator_prefix and not args.p5_veth_drain:
             offset = call_duration_s + rate["stagger_last_s"] + settle
             save_json(out / "veth-window.json",
                       {"start_epoch": launch_start_epoch + offset,
@@ -1127,7 +1169,7 @@ def main() -> int:
                 "-r", "1", "-rp", str(rate["rp_ms"]),
                 "-d", str(d_ms), "-m", str(calls_per_shard[shard.index]),
                 "-l", shard_limit,
-                "-timeout", f"{int(total_runtime_s + 120)}s",
+                "-timeout", uac_timeout,
                 "-trace_stat", "-stf", str(out / f"{uac_label}.csv"), "-fd", "1",
                 "-trace_err", "-error_file", str(out / f"{uac_label}_errors.log"),
             ]
@@ -1147,9 +1189,15 @@ def main() -> int:
         result["uac_launch_records"] = launch_records
         uac_procs = {record["name"]: processes[record["name"]] for record in launch_records}
         window_offset = call_duration_s + rate["stagger_last_s"] + settle
-        topology_at = launch_start_epoch + window_offset + args.window / 2
+        measurement_start = launch_start_epoch + window_offset
+        if args.p5_veth_drain:
+            first_invite = wait_p5_first_invite(args.p5_veth_drain, shards[0].uac_ip, tcpdump_proc)
+            measurement_start = first_invite + window_offset
+            wire_window = {"start_epoch": measurement_start, "end_epoch": measurement_start + args.window}
+            save_json(out / "veth-window.json", wire_window)
+        topology_at = measurement_start + args.window / 2
         topology = result.get("rtpengine_topology")
-        rtp_schedule = [launch_start_epoch + window_offset + offset for offset in
+        rtp_schedule = [measurement_start + offset for offset in
                         rtp_sample_offsets(args.window, rtp_sample_duration, args.rtp_sample_count)
                         ] if args.rtp_capture == "sample" else []
 
@@ -1200,7 +1248,7 @@ def main() -> int:
                     media_epolls = [fd for fd, count in snapshot["epoll_watches"].items()
                                     if count - startup["epoll_watches"].get(fd, 0) > minimum_growth]
                     snapshot["media_epolls"] = media_epolls
-                    if (snapshot["epoch"] >= launch_start_epoch + window_offset + args.window
+                    if (snapshot["epoch"] >= measurement_start + args.window
                             or snapshot["argv"] != startup["argv"] or snapshot["pollers"] != startup["pollers"]
                             or snapshot["io_uring_fds"] or len(media_epolls) != 1):
                         raise RuntimeError(f"topologia sustentada divergente no NG {port}")
@@ -1215,7 +1263,7 @@ def main() -> int:
                                 if count - startup["epoll_watches"][fd] > 32]
                 topology["media_epolls"] = media_epolls
                 topology["verified"] = (
-                    sustained["epoch"] < launch_start_epoch + window_offset + args.window
+                    sustained["epoch"] < measurement_start + args.window
                     and sustained["argv"] == startup["argv"]
                     and sustained["pollers"] == startup["pollers"]
                     and sustained["io_uring_fds"] == startup["io_uring_fds"]
@@ -1402,9 +1450,12 @@ def main() -> int:
     # Janela nominal de medição
     window_start_epoch = None
     window_end_epoch = None
-    if launch_start_epoch is not None:
-        window_start_epoch = launch_start_epoch + call_duration_s + rate["stagger_last_s"] + settle
-        window_end_epoch = window_start_epoch + args.window
+    if launch_start_epoch is not None and (not args.p5_veth_drain or wire_window is not None):
+        if wire_window is None:
+            window_start_epoch = launch_start_epoch + call_duration_s + rate["stagger_last_s"] + settle
+            window_end_epoch = window_start_epoch + args.window
+        else:
+            window_start_epoch, window_end_epoch = wire_window["start_epoch"], wire_window["end_epoch"]
         result["window"] = {"start_epoch": window_start_epoch, "end_epoch": window_end_epoch,
                             "duration_s": args.window}
         result["measurement_phases"] = {

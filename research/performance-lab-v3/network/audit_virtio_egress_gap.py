@@ -60,6 +60,20 @@ def sampler_overlap(path, start, stop):
     return max(gaps, key=lambda gap: gap["wall_ms"], default=None)
 
 
+def shard_gaps(packets, window, shards, *, include_edges=False):
+    gaps = []
+    for shard in shards:
+        pair = shard["uac_ip"], shard["uas_ip"]
+        gaps.append({
+            **{name: shard[name] for name in ("index", "uac_ip", "uas_ip")},
+            "directions": {
+                direction: longest_gap(packets, window, include_edges=include_edges, peers=endpoints)
+                for direction, endpoints in (("forward", pair), ("reverse", pair[::-1]))
+            },
+        })
+    return gaps
+
+
 def audit(root, *, include_edges=False):
     host, _, count = capture(root, "host")
     window, _, _ = verify_load(root, host)
@@ -74,16 +88,7 @@ def audit(root, *, include_edges=False):
         report["completed_ng_overlapping"] = ng_commands(ng, log, overlap=interval)["completed_overlapping"]
         report["longest_sampler_interval_overlapping"] = sampler_overlap(root / "sampler.jsonl", *interval)
     if len(shards) > 1:
-        report["shards"] = []
-        for shard in shards:
-            pair = shard["uac_ip"], shard["uas_ip"]
-            report["shards"].append({
-                **{name: shard[name] for name in ("index", "uac_ip", "uas_ip")},
-                "directions": {
-                    direction: longest_gap(packets, window, include_edges=include_edges, peers=endpoints)
-                    for direction, endpoints in (("forward", pair), ("reverse", pair[::-1]))
-                },
-            })
+        report["shards"] = shard_gaps(packets, window, shards, include_edges=include_edges)
     return report
 
 

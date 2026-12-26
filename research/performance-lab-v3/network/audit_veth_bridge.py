@@ -104,6 +104,45 @@ def network_snapshots(root, window):
     return {**shared, **edges}
 
 
+def drain_signaling(root, pcap, result, window, shards):
+    from audit_virtio_bridge import check_phases, sip_analysis, sip_dialogues, sustained_stagger
+
+    callers = [row["uac_ip"] for row in shards]
+    callees = [row["uas_ip"] for row in shards]
+    inbound = sip_analysis.read_messages(pcap, callers, SBC_IP)
+    outbound = sip_analysis.read_messages(pcap, SBC_IP, callees)
+    invites = {caller: {} for caller in callers}
+    for msg in inbound:
+        if msg.src in invites and msg.kind == "request" and msg.method == msg.cseq_method == "INVITE" and not msg.to_tag:
+            invites[msg.src].setdefault(msg.call_id, msg.at)
+    starts = [list(invites[caller].values()) for caller in callers]
+    if not all(starts) or abs(starts[0][0] + 18.1 - window[0]) > 1e-6:
+        raise ValueError("janela veth diverge da âncora no primeiro INVITE do shard 0")
+    for (caller, callee), row in zip(zip(callers, callees), shards):
+        for messages, peer, endpoints in ((inbound, caller, (caller, SBC_IP)), (outbound, callee, (SBC_IP, callee))):
+            leg = [msg for msg in messages if peer in (msg.src, msg.dst)]
+            wire = sip_analysis.analyze_leg(leg, *endpoints, window)
+            if (sip_dialogues(leg, *endpoints) != row["calls"]
+                    or abs(wire["caps_observed"] - 2.5) > 0.1
+                    or abs(wire["active_calls"]["avg"] - 32) > 1 or wire["active_calls"]["min"] < 29):
+                raise ValueError(f"carga ou ciclo SIP fora do plano no shard {row['index']}: {peer}")
+    for messages, endpoints in ((inbound, (callers, SBC_IP)), (outbound, (SBC_IP, callees))):
+        wire = sip_analysis.analyze_leg(messages, *endpoints, window)
+        if (abs(wire["caps_observed"] - 10) > 0.1
+                or abs(wire["active_calls"]["avg"] - 130) > 2 or wire["active_calls"]["min"] < 117):
+            raise ValueError("carga SIP agregada fora do plano veth")
+    launches = result["uac_launch_records"]
+    if [(item["shard"], item["uac_ip"], item["uas_ip"]) for item in launches] != [
+        (row["index"], row["uac_ip"], row["uas_ip"]) for row in shards
+    ]:
+        raise ValueError("lançamentos veth fora do plano de shards")
+    return {
+        "launch_phase_ms": check_phases([item["actual_offset_s"] * 1000 for item in launches], shards, 25),
+        "first_wire_phase_ms": check_phases([times[0] * 1000 for times in starts], shards, 50),
+        "stagger": sustained_stagger(starts, window, shards),
+    }
+
+
 def analyze(root):
     for status in ("launcher-status", "exit-status"):
         if (root / status).read_text().strip() != "0":
@@ -120,6 +159,7 @@ def analyze(root):
     if not result["drain"].get("ng_calls_after_bye_list_complete") or result["drain"]["ng_calls_after_bye"] != 0:
         raise ValueError("inventário NG incompleto ou com resíduo")
     shards = result["parameters"]["shards"]
+    drain_mode = result["schedule"].get("rtp_quiet_ms") == 160
     callers = [row["uac_ip"] for row in shards]
     callees = [row["uas_ip"] for row in shards]
     peers = set(callers + callees)
@@ -132,6 +172,8 @@ def analyze(root):
                          f"{(gen_full - sbc_full).total()}")
     if not sbc_window or not gen_window:
         raise ValueError("janela sustentada sem tráfego nas duas pontas")
+    if result["schedule"].get("rtp_quiet_ms") == 160:
+        del sbc_full, gen_full
     ng_pcap, ng_log, _ = capture(root, "ng")
     control = ng_commands(ng_pcap, ng_log, window=window)
     expected = result["schedule"]["total_calls"]
@@ -147,7 +189,39 @@ def analyze(root):
     sip = result["metrics_row"]
     if result["classification"] != "PASS" or sip["successful_calls"] != expected:
         raise ValueError("SIP sem confirmação de todas as chamadas")
-    media = audit_payload(sbc_pcap, shards, stream_delays=True, window=window)
+    drain = None
+    media_options = {}
+    if drain_mode:
+        from audit_virtio_bridge import closed_ingress, negotiated_media_owner, ng_dialogues, verify_shard_routes
+        from audit_virtio_cadence import extract
+        from audit_virtio_delete_drain import audit_captures
+        from audit_virtio_egress_gap import longest_gap, shard_gaps, worst_gap
+        from virtio_bridge_host import LOADS, SHARDED_DRAIN_PROFILE, shard_plan
+
+        load = LOADS[SHARDED_DRAIN_PROFILE]
+        plan = shard_plan(load)
+        identity = ("index", "uac_ip", "uas_ip", "called_number")
+        if (shards != [{key: row[key] for key in identity} for row in plan]
+                or result["schedule"]["pause_ms"] != 12960 or expected != load.expected_calls
+                or any(result["fixtures"][role]["bytes"] != 640 * 160 for role in ("uac", "uas"))):
+            raise ValueError("gerador veth diverge do plano de drenagem PCMA")
+        cycles = ng_dialogues(ng_pcap)
+        control["shard_call_ids"] = verify_shard_routes(cycles, plan)
+        phases = drain_signaling(root, sbc_pcap, result, window, plan)
+        media_options = {
+            "packet_owner": negotiated_media_owner(cycles),
+            "closed_ingress_ms": closed_ingress(cycles, list(zip(callers, callees))),
+        }
+        packets = extract(sbc_pcap, sbc_count, peers)
+        pauses = {
+            "longest_egress_gap_with_ingress": longest_gap(packets, window, include_edges=True),
+            "shards": shard_gaps(packets, window, plan, include_edges=True),
+        }
+        del packets
+        _, longest = worst_gap(pauses)
+        drain = audit_captures(sbc_pcap, sbc_count, cycles, load.expected_calls, load.call_seconds)
+        pauses["status"] = "FAIL" if longest and longest["duration_ms"] > 100 else "PASS"
+    media = audit_payload(sbc_pcap, shards, stream_delays=True, window=window, **media_options)
     for row in media:
         if (not row["matched"] or row["payload_mismatches"] or row["time_inversions"]
                 or row["duplicate_ingress_candidates"] or row["duplicate_egress_candidates"]
@@ -163,7 +237,7 @@ def analyze(root):
         for row in rtp["directions"].values()
     ):
         raise ValueError("PCMA a 20 ms sem cobertura ou continuidade nas quatro pernas")
-    return {
+    report = {
         "status": "PASS",
         "window": planned,
         "calls": expected,
@@ -174,6 +248,11 @@ def analyze(root):
         "ng": control, "sip": sip, "pcma": media, "rtp": rtp,
         "network": network_snapshots(root, window),
     }
+    if drain is not None:
+        report.update(phase_proof=phases, egress_pauses=pauses, delete_drain=drain)
+        if drain["status"] != "PASS" or pauses["status"] != "PASS":
+            report["status"] = "FAIL"
+    return report
 
 
 def main():
@@ -185,7 +264,8 @@ def main():
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(report, ensure_ascii=False, indent=2))
+    return int(report["status"] != "PASS")
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

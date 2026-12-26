@@ -6,13 +6,13 @@ repo=$(cd -- "$(dirname -- "$0")/../../.." && pwd)
 cd -- "$repo"
 if [[ ${1:-} != --isolado ]]; then
     [[ $# -ge 2 && $# -le 3 && $EUID == 0 ]] || {
-        printf 'Uso (root): %s SAÍDA RUNTIME [c10|c128]\n' "$0" >&2
+        printf 'Uso (root): %s SAÍDA RUNTIME [c10|c128|c128-shards-drain]\n' "$0" >&2
         exit 2
     }
     profile=${3:-c10}
     case $profile in
         c10) scratch_kib=131072; output_kib=131072 ;;
-        c128) scratch_kib=1310720; output_kib=262144 ;;
+        c128|c128-shards-drain) scratch_kib=1310720; output_kib=262144 ;;
         *) printf 'Patamar desconhecido: %s\n' "$profile" >&2; exit 2 ;;
     esac
     out=$(realpath -m -- "$1")
@@ -41,7 +41,7 @@ if [[ ${1:-} != --isolado ]]; then
         bash "$repo/research/performance-lab-v3/network/run_veth_bridge.sh" --isolado "$scratch/trial" "$runtime" "$profile" \
         > "$out/launcher.log" 2>&1 || rc=$?
     printf '%s\n' "$rc" > "$out/launcher-status"
-    if [[ $profile == c128 ]]; then
+    if [[ $profile != c10 ]]; then
         trial="$scratch/trial"
         cp -- "$out/launcher-status" "$out/launcher.log" "$trial/"
         : > "$trial/audit-errors.log"
@@ -50,7 +50,11 @@ if [[ ${1:-} != --isolado ]]; then
                     > "$trial/audit.tmp" 2> "$trial/audit-errors.log"; then
                 mv -- "$trial/audit.tmp" "$trial/audit.json"
             else
-                rm -f -- "$trial/audit.tmp"
+                if [[ $profile == c128-shards-drain && -s $trial/audit.tmp ]]; then
+                    mv -- "$trial/audit.tmp" "$trial/audit.json"
+                else
+                    rm -f -- "$trial/audit.tmp"
+                fi
                 rc=1
             fi
         fi
@@ -94,11 +98,13 @@ fi
 out=$2
 runtime=$3
 profile=$4
+drain_args=()
 case $profile in
     c10)  calls=10; caps=2; window=60; shards=1; uac=24; uas=26 ;;
-    c128) calls=128; caps=10; window=30; shards=4; uac=24,26; uas=28,30 ;;
+    c128|c128-shards-drain) calls=128; caps=10; window=30; shards=4; uac=24,26; uas=28,30 ;;
     *) exit 2 ;;
 esac
+if [[ $profile == c128-shards-drain ]]; then drain_args=(--p5-veth-drain "$out/sbc.pcap"); fi
 tool=research/performance-lab-v3/network/snapshot_network.py
 mkdir -- "$out"
 host_ns=$(readlink /proc/self/ns/net)
@@ -196,7 +202,7 @@ nsenter -t "$sbc" -n taskset -c 14 python3 -B benchmarks/capacity-cps10/generato
     --sbc-cpus 16,18,20,22 --gen-cpus "$uac,$uas" --uac-cpus "$uac" --uas-cpus "$uas" \
     --tcpdump-cpu 14 --tcpdump-user root --rtpengine-threads 4 \
     --capture sip --rtp-capture off --keep-full-pcap --exploration --sipp-no-stdin \
-    --veth-generator-netns "/proc/$gen/ns/net" --out "$out/bridge" \
+    --veth-generator-netns "/proc/$gen/ns/net" --out "$out/bridge" "${drain_args[@]}" \
     9>&- > "$out/runner.log" 2>&1 &
 runner=$!
 deadline=$((SECONDS + 35))

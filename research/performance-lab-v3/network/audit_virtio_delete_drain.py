@@ -104,11 +104,14 @@ def audit(root):
     if profile not in DRAIN_PROFILES:
         raise ValueError("auditoria de drenagem requer perfil com intervalo antes do DELETE")
     ng, _, _ = capture(root, "ng")
-    cycles = ng_dialogues(ng)
-    if len(cycles) != load.expected_calls:
+    host, _, captured = capture(root, "host")
+    return audit_captures(host, captured, ng_dialogues(ng), load.expected_calls, load.call_seconds)
+
+
+def audit_captures(host, captured, cycles, expected_calls, call_seconds):
+    if len(cycles) != expected_calls:
         raise ValueError("ciclos NG insuficientes na prova de drenagem")
     directions, by_tuple, starts = index_directions(cycles)
-    host, _, captured = capture(root, "host")
     records = unowned = 0
     for at, raw, linktype in _iter_pcap(host, strict_records=True):
         records += 1
@@ -128,7 +131,7 @@ def audit(root):
             by_tuple[key][index][1].append(at_us, *frame)
     if captured != records:
         raise ValueError("PCAP no TAP diverge do total capturado")
-    expected = round(load.call_seconds * 50)
+    expected = round(call_seconds * 50)
     rows = [direction.report(expected) for direction in directions]
     gaps = [row["last_media_to_delete_us"] for row in rows if row["last_media_to_delete_us"] is not None]
     spans = [row["ingress_span_us"] for row in rows if row["ingress_span_us"] is not None]

@@ -289,23 +289,27 @@ def verify_ng(root, window, shards, expected):
             or data(root / "ng-stopped.json") != {"listening": False}):
         raise ValueError("sessões NG ou listener residuais")
     if len(shards) > 1:
-        planned = {(row["uac_ip"], row["uas_ip"]): row for row in shards}
-        counts = Counter()
-        for offer, answer, _ in cycles.values():
-            caller = media_address(offer[2][b"sdp"])
-            callee = media_address(answer[2][b"sdp"])
-            pair = caller[0], callee[0]
-            row = planned.get(pair)
-            relays = [media_address(operation[3][b"sdp"]) for operation in (offer, answer)]
-            if (row is None or not row["uac_rtp_min"] <= caller[1] <= row["uac_rtp_max"]
-                    or not row["uas_rtp_min"] <= callee[1] <= row["uas_rtp_max"]
-                    or any(ip != SBC_IP or not 12000 <= port <= 14512 for ip, port in relays)):
-                raise ValueError(f"par ou faixa RTP fora do plano NG: {caller}, {callee}, {relays}")
-            counts[pair] += 1
-        if any(counts[pair] != row["calls"] for pair, row in planned.items()):
-            raise ValueError("quantidade de ciclos NG por par diverge do plano")
-        control["shard_call_ids"] = [counts[pair] for pair in planned]
+        control["shard_call_ids"] = verify_shard_routes(cycles, shards)
     return control, cycles
+
+
+def verify_shard_routes(cycles, shards):
+    planned = {(row["uac_ip"], row["uas_ip"]): row for row in shards}
+    counts = Counter()
+    for offer, answer, _ in cycles.values():
+        caller = media_address(offer[2][b"sdp"])
+        callee = media_address(answer[2][b"sdp"])
+        pair = caller[0], callee[0]
+        row = planned.get(pair)
+        relays = [media_address(operation[3][b"sdp"]) for operation in (offer, answer)]
+        if (row is None or not row["uac_rtp_min"] <= caller[1] <= row["uac_rtp_max"]
+                or not row["uas_rtp_min"] <= callee[1] <= row["uas_rtp_max"]
+                or any(ip != SBC_IP or not 12000 <= port <= 14512 for ip, port in relays)):
+            raise ValueError(f"par ou faixa RTP fora do plano NG: {caller}, {callee}, {relays}")
+        counts[pair] += 1
+    if any(counts[pair] != row["calls"] for pair, row in planned.items()):
+        raise ValueError("quantidade de ciclos NG por par diverge do plano")
+    return [counts[pair] for pair in planned]
 
 
 def analyze_load(root):
