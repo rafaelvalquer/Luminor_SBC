@@ -1,0 +1,120 @@
+--- a/include/call.h
++++ b/include/call.h
+@@ -773,6 +773,8 @@
+ 	str			callid;
+ 	struct timeval		created;
+ 	uint64_t		luminor_rtcp_epoch;
++	uint64_t		luminor_rtcp_closed_epoch, luminor_rtcp_retained_epoch;
++	struct timeval		luminor_rtcp_cutoff;
+ 	struct timeval		destroyed;
+ 	time_t			last_signal;
+ 	time_t			deleted;
+--- a/include/call_interfaces.h
++++ b/include/call_interfaces.h
+@@ -279,7 +279,7 @@
+ const char *call_stop_media_ng(bencode_item_t *, bencode_item_t *);
+ const char *call_play_dtmf_ng(bencode_item_t *, bencode_item_t *);
+ void ng_luminor_rtcp_advance(call_t *call);
+-void ng_luminor_rtcp_close(bencode_item_t *output);
++bool ng_luminor_rtcp_retire(call_t *, const str *fromtag, const str *totag, bencode_item_t *output);
+ void ng_call_stats(call_t *call, const str *fromtag, const str *totag, bencode_item_t *output,
+ 		struct call_stats *totals);
+ const char *call_publish_ng(ng_buffer *, bencode_item_t *, bencode_item_t *, const char *,
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -5412,13 +5412,15 @@
+ 	goto success_unlock;
+ 
+ del_all:
+-	if (output) {
+-		ng_call_stats(c, fromtag, totag, output, NULL);
+-		if (rtpe_config.homer_rtcp_monologues && !delete_delay && (!fromtag || !fromtag->len))
+-			ng_luminor_rtcp_close(output);
+-	}
+-
+-	ng_luminor_rtcp_advance(c);
++	/* A tagged or branch-specific request can reach del_all after taking
++	 * out the last association. Only a full NG delete seals a W2 window. */
++	if (!output || (branch && branch->len) || (fromtag && fromtag->len)
++			|| !ng_luminor_rtcp_retire(c, fromtag, totag, output))
++	{
++		if (output)
++			ng_call_stats(c, fromtag, totag, output, NULL);
++		ng_luminor_rtcp_advance(c);
++	}
+ 	for (__auto_type i = c->monologues.head; i; i = i->next) {
+ 		ml = i->data;
+ 		monologue_stop(ml, false);
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -4011,20 +4011,9 @@
+ 	g_list_free(ll);
+ }
+ 
+-/* Caller holds the write lock before retiring the full call. This is a
+- * conservative cutoff, sampled while packet workers are excluded. */
+-void ng_luminor_rtcp_close(bencode_item_t *output) {
+-	struct timeval end;
+-
+-	if (gettimeofday(&end, NULL))
+-		return;
+-	bencode_dictionary_add_integer(output, "luminor_rtcp_closed_sec", end.tv_sec);
+-	bencode_dictionary_add_integer(output, "luminor_rtcp_closed_usec", end.tv_usec);
+-}
+-
+ /* call must be locked */
+-void ng_call_stats(call_t *call, const str *fromtag, const str *totag, bencode_item_t *output,
+-		struct call_stats *totals)
++static void ng_call_stats_epoch(call_t *call, const str *fromtag, const str *totag,
++		bencode_item_t *output, struct call_stats *totals, uint64_t epoch)
+ {
+ 	bencode_item_t *tags = NULL, *dict;
+ 	const str *match_tag;
+@@ -4045,7 +4034,7 @@
+ 	bencode_dictionary_add_integer(output, "created_us", call->created.tv_usec);
+ 	if (rtpe_config.homer_rtcp_monologues) {
+ 		bencode_dictionary_add_string(output, "luminor_rtcp_generation", rtpe_config.luminor_rtcp_generation);
+-		bencode_dictionary_add_integer(output, "luminor_rtcp_epoch", call->luminor_rtcp_epoch);
++		bencode_dictionary_add_integer(output, "luminor_rtcp_epoch", epoch);
+ 	}
+ 	bencode_dictionary_add_integer(output, "last signal", call->last_signal);
+ 	bencode_dictionary_add_integer(output, "last redis update", atomic64_get_na(&call->last_redis_update));
+@@ -4099,6 +4088,38 @@
+ 		bencode_dictionary_add_integer(rec, "call recording", !!CALL_ISSET(call, RECORDING_ON));
+ 		bencode_dictionary_add_integer(rec, "forwarding", !!CALL_ISSET(call, REC_FORWARDING));
+ 	}
++}
++
++void ng_call_stats(call_t *call, const str *fromtag, const str *totag, bencode_item_t *output,
++		struct call_stats *totals)
++{
++	ng_call_stats_epoch(call, fromtag, totag, output, totals, call->luminor_rtcp_epoch);
++}
++
++/* The caller holds the write lock. Seal the old observation window while
++ * packet workers are excluded and retain its receipt for DELETE retries.
++ * A resumed or changed graph has a different deadline or observation epoch. */
++bool ng_luminor_rtcp_retire(call_t *call, const str *fromtag, const str *totag, bencode_item_t *output)
++{
++	if (!rtpe_config.homer_rtcp_monologues)
++		return false;
++	if (call->deleted) {
++		if (!call->luminor_rtcp_closed_epoch
++				|| call->luminor_rtcp_retained_epoch != call->luminor_rtcp_epoch)
++			return false;
++	} else {
++		struct timeval cutoff;
++		if (!call->luminor_rtcp_epoch || gettimeofday(&cutoff, NULL))
++			return false;
++		call->luminor_rtcp_closed_epoch = call->luminor_rtcp_epoch;
++		call->luminor_rtcp_cutoff = cutoff;
++		ng_luminor_rtcp_advance(call);
++		call->luminor_rtcp_retained_epoch = call->luminor_rtcp_epoch;
++	}
++	ng_call_stats_epoch(call, fromtag, totag, output, NULL, call->luminor_rtcp_closed_epoch);
++	bencode_dictionary_add_integer(output, "luminor_rtcp_closed_sec", call->luminor_rtcp_cutoff.tv_sec);
++	bencode_dictionary_add_integer(output, "luminor_rtcp_closed_usec", call->luminor_rtcp_cutoff.tv_usec);
++	return true;
+ }
+ 
+ static void ng_list_calls(bencode_item_t *output, long long int limit) {

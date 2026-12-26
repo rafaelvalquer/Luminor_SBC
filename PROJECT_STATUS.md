@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Fechamento W2 confirmado com retenção RTP
+
+O RTPengine agora devolve o recibo de fechamento da janela W2 no delete integral com retenção, mantendo o prazo de expiração do RTP. O bundle `0.1.0~ngid8defer4+w2deferred1` passou dois boots Debian 13 sem NIC, com replay e downgrade r2 → r1 → r2. O journal registrou seis aberturas e seis fechamentos e o PostgreSQL admitiu os dois emissores da tentativa vencedora em r1 e no retorno a r2. A homologação da P7 segue pendente da validação externa e do QG7. A próxima prova local é o backup e restore do mesmo bundle com W2 e r2 ativos. [Provas e hashes](docs/architecture/rtp-ng-context-identity.md#fechamento-w2-durante-a-retenção-rtp).
+
 ## Failover transacional e Routing Trace r2 no par W2
 
 O par W2 com identidade NG devolvia 503 local após a primária recusar a chamada, mesmo com a remoção NG já confirmada. O OpenSIPS corrigido permitiu a oferta alternativa somente após a retirada exclusiva confirmada. O teste de fio validou a nova geração, áudio nos dois sentidos, BYE e os controles de remoção inconclusiva. O coletor SIP Ladder recompilado incorporou a correção de respostas fora de ordem já presente no repositório. Em dois boots, passaram o replay idempotente e a troca r2 → r1 → r2, com 11 arquivos offline conferidos, seis chamadas e 12 tentativas reconciliadas. O check conjunto falhou no fechamento das janelas W2 sob o prazo padrão. O journal apresentou seis aberturas e nenhum fechamento. [Prova e artefatos](docs/architecture/rtp-ng-context-identity.md#downgrade-coordenado-do-spool-com-w2-diferido).

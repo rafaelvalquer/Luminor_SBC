@@ -68,6 +68,7 @@ if [[ ${3:-} == --rtcp-w2 || ${3:-} == --rtcp-w2-deferred ]]; then
     if [[ $3 == --rtcp-w2-deferred ]]; then
         patch -F0 -p1 < "$patches/12.5.1.31-rtcp-w2-deferred-receipts.patch"
     fi
+    patch -F0 -p1 < "$patches/12.5.1.31-rtcp-retained-delete-receipt.patch"
 fi
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
