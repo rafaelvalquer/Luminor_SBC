@@ -165,7 +165,8 @@ def rtp(data: bytes) -> bool:
 
 
 def verify_trace(packets: list[Packet], layout: tuple[Daemon, ...],
-                 overlap: dict[int, list[str]], survivor: dict[int, list[str]]) -> list[dict]:
+                 overlap: dict[int, list[str]], survivor: dict[int, list[str]],
+                 *, dialogs: int | None = None) -> list[dict]:
     known_ports = {daemon.ng_port for daemon in layout}
     replies = {}
     requests = {}
@@ -198,7 +199,7 @@ def verify_trace(packets: list[Packet], layout: tuple[Daemon, ...],
         confirmed, response = min(ack, key=lambda pair: pair[0].time)
         by_call.setdefault(call_id.decode("utf-8"), []).append((packet, msg, response, confirmed.time))
 
-    peers = peers_for(layout)
+    peers = peers_for(layout, dialogs)
     if len(by_call) != len(peers):
         raise ValueError(f"são esperados {len(peers)} Call-IDs NG distintos")
     if overlap.keys() != known_ports or survivor.keys() != known_ports:
@@ -206,7 +207,7 @@ def verify_trace(packets: list[Packet], layout: tuple[Daemon, ...],
     evidence = []
     used_calls = set()
     daemons_by_set = {daemon.set_id: daemon for daemon in layout}
-    trunk_sets = set_by_trunk(layout)
+    trunk_sets = set_by_trunk(layout, dialogs)
     for index, (uac, uas, _) in enumerate(peers):
         daemon = daemons_by_set[trunk_sets[f"pbx_{index}"]]
         to_uac = [p for p in packets if p.src == SBC_IP and p.dst == uac and p.sport == 5060

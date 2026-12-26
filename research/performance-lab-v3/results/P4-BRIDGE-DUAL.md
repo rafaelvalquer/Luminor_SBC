@@ -39,3 +39,19 @@ Os controles retornaram 404 para destino ausente, 403 para origem recusada e 404
 Evidências em `.work/wsl-p4-bridge-4x1-20261226/arm`. SHA-256 de `result.json` `9e9cfbab1459ce0307d4b791f6e93f9ef2151e804204d08f289076e4db836048`, de `bridge.pcap` `9beec26bcae0cae72dd3666df6aade93f42c907cf1c8f4e0d010c1098ae9d5a8` e de `media-affinity.json` `9c2cba0a26f390d777ce29ed7b36aad873ae8c1e7d04f152e071e760acbf7ba2`.
 
 A prova fecha o braço funcional 4×1 com quatro chamadas. A comparação de capacidade exige a mesma concorrência, perfis de chamada, gerador e margem entre 1×4, 2×2 e 4×1. Os validadores de falha ativa, CANCEL, renegociação e RTCP permanecem em etapas próprias.
+
+### Quatro diálogos em cada topologia
+
+O argumento `--dialogs 4` exercita o mesmo perfil nas três topologias. A prova preserva os defaults históricos de dois diálogos em 1×4 e 2×2 e quatro em 4×1. Nas três rodadas WSL2, o perfil compilado antes do overlay, os binários OpenSIPS/RTPengine/SIPp e o orçamento agregado de CPUs e portas conferiram.
+
+| Topologia | Sessões por set na sobreposição | Sessões por set após o primeiro DELETE | Pares PCMA nas oito direções | Pares nas seis direções sobreviventes |
+| --- | --- | --- | ---: | ---: |
+| 1×4 | 4 | 3 | 4.764 | 2.400 |
+| 2×2 | 2 + 2 | 1 + 2 | 4.762 | 2.398 |
+| 4×1 | 1 + 1 + 1 + 1 | 0 + 1 + 1 + 1 | 4.764 | 2.400 |
+
+Em 1×4 e 2×2, chamadas ativas no mesmo daemon da chamada encerrada mantiveram mídia. Os três braços passaram os controles de destino e origem, associaram cada diálogo ao set previsto e terminaram com oito códigos SIPp zero, sem sessões NG ou processos residuais. O replay independente conferiu hashes, máscaras de CPU, ciclos NG e contagens de mídia.
+
+Os dados estão em `.work/wsl-p4-bridge-equal4-20261226`. Os SHA-256 de `result.json` são `c76b914009edfb1fcbee62a77f7bfed23b19e73867de25d8198badbaaee3531b` em 1×4, `f463501bfac1661903d2f3bef0b9602032a6b5bf57f21a3ee12cc861ce7283bb` em 2×2 e `5917b31b2d41bfa3e11cd1947567850aa4a4d93612779508e6832db7b312ff13` em 4×1.
+
+O degrau de carga c128 requer quatro shards SIPp em todas as topologias, atribuição de cada trunk a um set e coleta por socket NG e por identidade de processo. O planejador de portas reserva 640 portas com margem de 25% para 128 chamadas, em pools de 640, 320 + 320 ou 160 × 4. O executor c128 atual usa um daemon e um porto NG. A prova de quatro diálogos qualifica o lifecycle funcional. A comparação de CPU, memória e capacidade depende do executor de carga multi-instância.

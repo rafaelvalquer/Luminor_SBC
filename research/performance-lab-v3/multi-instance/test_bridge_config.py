@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -41,6 +42,18 @@ class BridgeConfigTest(unittest.TestCase):
                              set(range(30000, 30200)))
         with self.assertRaises(ValueError):
             make_layout("2x2", (0, 1, 1, 2))
+
+    def test_same_four_dialogs_in_all_configs(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            base_configs = []
+            for arm, sets in (("1x4", [43] * 4), ("2x2", [43, 44, 43, 44]), ("4x1", [43, 44, 45, 46])):
+                path = prepare(Path(scratch) / arm, arm, (0, 2, 4, 6), dialogs=4)
+                layout = json.loads(path.with_name("layout.json").read_text())
+                self.assertEqual(list(layout["ingress_trunk_sets"].values()), sets)
+                base_configs.append(path.with_name("opensips-base.cfg").read_bytes())
+            self.assertEqual(len(set(base_configs)), 1)
+            with self.assertRaises(ValueError):
+                prepare(Path(scratch) / "invalid", "4x1", (0, 2, 4, 6), dialogs=2)
 
 
 if __name__ == "__main__":

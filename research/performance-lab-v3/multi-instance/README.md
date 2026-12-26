@@ -6,7 +6,7 @@ Exemplo de triagem a 1.000 chamadas. Execute python plan.py --cpus 16,18,20,22 -
 
 O OpenSIPS 3.6 aceita sets em rtpengine_sock. O ensaio deve fixar o set escolhido na identidade do B2BUA e verificar oferta, resposta, re-INVITE, CANCEL, BYE, DTMF, RTCP, NAT, CDR e drenagem na mesma instância. [OpenSIPS RTPengine](https://docs.opensips.org/manual/3-6/modules/rtpengine/)
 
-Os testes offline verificaram orçamento, faixas disjuntas, portas NG e rejeição do pool insuficiente. Falta o teste integrado de sessão. Nenhum launcher do produto foi alterado.
+Os testes offline verificaram orçamento, faixas disjuntas, portas NG e rejeição do pool insuficiente. A prova Bridge de quatro diálogos confirmou afinidade NG, mídia simultânea e drenagem em 1×4, 2×2 e 4×1. O launcher de produção permanece na configuração vigente. [Evidência funcional](../results/P4-BRIDGE-DUAL.md#quatro-diálogos-em-cada-topologia)
 
 ## Contrato para a prova integrada
 
@@ -17,3 +17,19 @@ O layout experimental de 32000–63999 é adequado somente em bancada isolada at
 A seleção do set deve ocorrer uma vez antes do engage e permanecer no contexto B2B até o último delete. O template atual chama o engage antes de criar a chave B2B. A primeira prova com um daemon por set deve instrumentar a decisão de admissão e conservar o set nos dois sentidos e no retry. A passagem para uso comercial exige uma identidade interna apropriada e separação explícita entre classe de engine e set. [Template P0](../../../engines/opensips/templates/p0.cfg) · [Afinidade RC.2](../../../engines/opensips/compile-trunks.py)
 
 Os gates incluem rejeição de layout incompatível antes da partida, validação do OpenSIPS, tráfego NG no set esperado, alocação e drenagem sem sessões residuais por daemon e regressões de 503→200, CANCEL/487, re-INVITE, UPDATE, ACK com SDP, BYE, NAT, DTMF, RTCP e CDR. A reversão com admissão suspensa exige listas NG vazias. O artefato draft atual permanece sujeito ao gate de publicação comercial.
+
+## Primeiro degrau de carga multi-instância
+
+Use c128 a 10 CAPS com quatro shards SIPp iguais em todos os braços. Mantenha quatro workers de mídia e as mesmas CPUs de SBC, gerador e captura. O 1×4 recebe os quatro shards no mesmo set. O 2×2 recebe dois shards por set, intercalados na ordem de lançamento. O 4×1 recebe um shard por set. O Bridge mantém o set fixo para cada diálogo.
+
+O planejador `plan.py` confirmou o mesmo orçamento de 640 portas, entre 32000 e 32639, para as três topologias no cenário de 128 chamadas com reserva de 25%.
+
+| Topologia | Chamadas sustentadas por daemon | Reserva prevista por daemon | Portas por daemon |
+| --- | ---: | ---: | ---: |
+| 1×4 | 128 | 32 | 640 |
+| 2×2 | 64 | 16 | 320 |
+| 4×1 | 32 | 8 | 160 |
+
+O executor atual de carga inicia um único daemon. A ampliação deve usar os sockets NG previstos pelo planejador, correlacionar cada offer, answer e delete por socket e Call-ID, comprovar sobreposição por daemon e exigir drenagem em todos. A CPU e o RSS do RTPengine precisam ser atribuídos pela identidade de cada processo e preservados por daemon e em agregado. O sampler e as capturas devem cobrir a mesma janela dos três braços. A comparação de desempenho exige controle de gerador, áudio PCMA, p99 e ausência de mídia cruzada.
+
+O primeiro ensaio de carga qualifica somente o degrau c128. A escolha de topologia para capacidade exige repetir com cargas crescentes e preservar a margem de admissão. Falha de um daemon e o comportamento de seus diálogos continuam em um ensaio funcional separado com o mesmo contrato de afinidade.

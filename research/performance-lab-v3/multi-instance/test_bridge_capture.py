@@ -16,12 +16,12 @@ def bencode(value):
     return b"d" + b"".join(bencode(key) + bencode(val) for key, val in sorted(value.items())) + b"e"
 
 
-def fixture(arm):
+def fixture(arm, dialogs=None):
     layout = make_layout(arm, (0, 2, 4, 6))
     rows = []
     overlap = {daemon.ng_port: [] for daemon in layout}
     survivor = {daemon.ng_port: [] for daemon in layout}
-    for index, (uac, uas, number) in enumerate(peers_for(layout)):
+    for index, (uac, uas, number) in enumerate(peers_for(layout, dialogs)):
         daemon = layout[index % len(layout)]
         call = f"ng-{index}"
         delete_at = 3.0 + index * 3
@@ -88,6 +88,13 @@ class BridgeCaptureTest(unittest.TestCase):
         packets.extend((replace(request, dport=22232), replace(reply, sport=22232)))
         with self.assertRaisesRegex(ValueError, "mudou de daemon"):
             verify_trace(packets, layout, overlap, survivor)
+
+    def test_same_four_dialogs_on_each_topology(self):
+        for arm, sets in (("1x4", [43] * 4), ("2x2", [43, 44, 43, 44]), ("4x1", [43, 44, 45, 46])):
+            with self.subTest(arm=arm):
+                evidence = verify_trace(*fixture(arm, 4), dialogs=4)
+                self.assertEqual([call["set"] for call in evidence], sets)
+                self.assertTrue(all(leg["after_first_delete"] >= 10 for call in evidence[1:] for leg in call["rtp"]))
 
     def test_rejects_fourth_call_without_delete(self):
         packets, layout, overlap, survivor = fixture("4x1")

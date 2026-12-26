@@ -44,8 +44,11 @@ def make_layout(arm: str, cpus: tuple[int, ...]) -> tuple[Daemon, ...]:
                  for i in range(instances))
 
 
-def peers_for(layout: tuple[Daemon, ...]):
-    return QUAD_PEERS if len(layout) == 4 else PEERS
+def peers_for(layout: tuple[Daemon, ...], dialogs: int | None = None):
+    count = dialogs if dialogs is not None else max(len(layout), 2)
+    if count not in (2, 4) or count % len(layout):
+        raise ValueError("Use dois ou quatro diálogos, distribuídos igualmente pelos sets.")
+    return QUAD_PEERS if count == 4 else PEERS
 
 
 def write_json(path: Path, value: object) -> None:
@@ -67,12 +70,12 @@ def bridge_profile(peers=PEERS) -> dict:
             "media_profiles": {"voz": {"caller": "rtp", "callee": "rtp"}}}
 
 
-def set_by_trunk(layout: tuple[Daemon, ...]) -> dict[str, int]:
+def set_by_trunk(layout: tuple[Daemon, ...], dialogs: int | None = None) -> dict[str, int]:
     return {f"pbx_{index}": layout[index % len(layout)].set_id
-            for index, _ in enumerate(peers_for(layout))}
+            for index, _ in enumerate(peers_for(layout, dialogs))}
 
 
-def render_overlay(config: str, arm: str, cpus: tuple[int, ...]) -> str:
+def render_overlay(config: str, arm: str, cpus: tuple[int, ...], *, dialogs: int | None = None) -> str:
     layout = make_layout(arm, cpus)
     anchors = (SOCKET, "    # END ingress policy\n",
                "    # END destination policy\n", ENGAGE, INIT)
@@ -91,7 +94,7 @@ def render_overlay(config: str, arm: str, cpus: tuple[int, ...]) -> str:
         f'modparam("rtpengine", "rtpengine_sock", "{daemon.set_id} == udp:127.0.0.1:{daemon.ng_port}")'
         for daemon in layout
     )
-    sorted_trunks = list(set_by_trunk(layout).items())
+    sorted_trunks = list(set_by_trunk(layout, dialogs).items())
     selection = []
     for index, (trunk, set_id) in enumerate(sorted_trunks):
         keyword = "if" if index == 0 else "} else if"
@@ -110,18 +113,20 @@ def render_overlay(config: str, arm: str, cpus: tuple[int, ...]) -> str:
     return config.replace(SOCKET, sockets, 1).replace(ENGAGE, "\n".join(selection), 1)
 
 
-def prepare(directory: Path, arm: str, cpus: tuple[int, ...], modules: Path | None = None) -> Path:
+def prepare(directory: Path, arm: str, cpus: tuple[int, ...], modules: Path | None = None,
+            *, dialogs: int | None = None) -> Path:
     layout = make_layout(arm, cpus)
+    peers = peers_for(layout, dialogs)
     if modules is not None:
         modules = modules.resolve()
         if not re.fullmatch(r"/[A-Za-z0-9/_.+\-]+", modules.as_posix()) or not modules.is_dir():
             raise ValueError("Informe um diretório Linux de módulos existente e com caminho simples.")
     directory.mkdir(parents=True, mode=0o700, exist_ok=False)
     profile, raw = directory / "profile.json", directory / "opensips-base.cfg"
-    write_json(profile, bridge_profile(peers_for(layout)))
+    write_json(profile, bridge_profile(peers))
     compiler = REPO / "engines" / "opensips" / "compile-trunks.py"
     subprocess.run([sys.executable, "-B", str(compiler), str(profile), "--out", str(raw)], check=True)
-    config = render_overlay(raw.read_text(encoding="utf-8"), arm, cpus)
+    config = render_overlay(raw.read_text(encoding="utf-8"), arm, cpus, dialogs=dialogs)
     if modules is not None:
         config = f'mpath="{modules.as_posix().rstrip("/")}/"\n' + config
     final = directory / "opensips.cfg"
@@ -129,7 +134,7 @@ def prepare(directory: Path, arm: str, cpus: tuple[int, ...], modules: Path | No
     write_json(directory / "layout.json", {
         "arm": arm, "opensips_cpus": cpus,
         "daemons": [asdict(daemon) for daemon in layout],
-        "ingress_trunk_sets": set_by_trunk(layout),
+        "ingress_trunk_sets": set_by_trunk(layout, dialogs),
     })
     return final
 
@@ -140,9 +145,11 @@ def main() -> None:
     parser.add_argument("--cpus", required=True, help="quatro CPUs separadas por vírgula")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--modules", type=Path)
+    parser.add_argument("--dialogs", type=int, choices=(2, 4))
     args = parser.parse_args()
     try:
-        prepare(args.out.resolve(), args.arm, tuple(map(int, args.cpus.split(","))), args.modules)
+        prepare(args.out.resolve(), args.arm, tuple(map(int, args.cpus.split(","))), args.modules,
+                dialogs=args.dialogs)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"FAIL {error}\n")
 

@@ -193,7 +193,7 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             or set(cpus) & set(gen_cpus) or not set(cpus + gen_cpus) <= allowed):
         raise ValueError("CPUs de SBC e SIPp precisam ser disponíveis e disjuntas.")
     layout = make_layout(args.arm, cpus)
-    peers = peers_for(layout)
+    peers = peers_for(layout, args.dialogs)
     ports = tuple(d.ng_port for d in layout)
     opensips, rtpengine = (args.runtime / "bin" / name for name in ("opensips", "rtpengine"))
     for binary in (opensips, rtpengine, args.sipp):
@@ -202,7 +202,7 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
     for tool in ("ip", "taskset", "tcpdump", "tshark"):
         if not shutil.which(tool):
             raise ValueError(f"Executável ausente: {tool}")
-    config = prepare(args.out, args.arm, cpus, args.runtime / "modules")
+    config = prepare(args.out, args.arm, cpus, args.runtime / "modules", dialogs=args.dialogs)
     setup_network(args.parent_netns, args.out, peers)
     scenarios.write_scenarios(args.out, "bridge", 14, [number for _, _, number in peers])
     fixtures = media.prepare_fixtures(args.out, "PCMA", "PCMA", 20, None)
@@ -341,7 +341,7 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         packets = parse_rows(rows)
         capture_tail_at = verify_capture_tail(packets, marker_port, marker_payload)
         verify_controls(packets, controls, ports)
-        evidence = verify_trace(packets, layout, overlap, survivor)
+        evidence = verify_trace(packets, layout, overlap, survivor, dialogs=args.dialogs)
         result = {"scope": "functional_only", "status": "PASS", "arm": args.arm,
                   "calls": evidence, "sipp_exit_codes": codes, "capture_tail_at": capture_tail_at,
                   "hashes": {str(path): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -364,6 +364,7 @@ def main() -> None:
     parser.add_argument("--cpus", type=cpu_list, required=True)
     parser.add_argument("--gen-cpus", type=cpu_list, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--dialogs", type=int, choices=(2, 4))
     parser.add_argument("--userns", action="store_true", help="cria também um namespace de usuário")
     parser.add_argument("--parent-netns", help=argparse.SUPPRESS)
     args = parser.parse_args()
