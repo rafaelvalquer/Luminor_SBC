@@ -1,6 +1,6 @@
 # Próxima ação
 
-Consulte [EXECUTION_STATE](EXECUTION_STATE.json) para localizar os artefatos. O recorte tracefs passou no c16. Na próxima janela reservada, repita c1125 com sete segundos de trace a partir de 109 s após o lançamento do SIPp, preservando os três pontos de captura RTP. Mantenha c1000 como referência e execute c1125 sem observador para a comparação de capacidade. [Recorte de escalonamento](capacity/README.md#recorte-de-escalonamento-relativo-ao-sipp)
+O recorte tracefs de c1125 passou com 32 MiB por CPU e cobriu o primeiro DELETE. A cauda histórica ficou ausente. Após confirmar espaço no volume do sistema, execute c1000 e c1125 sem observador em janela reservada, mantendo binários, afinidade, 10 CAPS e três pontos de captura RTP. Se a cauda retornar, use a cronologia do primeiro DELETE para posicionar o diagnóstico. [Recorte de escalonamento](capacity/README.md#recorte-de-escalonamento-relativo-ao-sipp) · [Artefatos](EXECUTION_STATE.json)
 
 O diagnóstico Bridge c128 registrou 614.400 datagramas e poupou 38 chamadas de recepção bem-sucedidas por agrupamento. O par exploratório sem observador mediu +2,68% de CPU por quadro com lote ligado. Complete a comparação em uma janela reservada e mantenha o lote experimental até confirmar o efeito. Priorize a investigação de perfis que apresentem rajadas mensuráveis na mesma porta. [Histograma c128](results/P6-PROTOTIPO.md#histograma-do-bridge-c128) [Par sem observador](results/P6-PROTOTIPO.md#par-c128-sem-observador)
 

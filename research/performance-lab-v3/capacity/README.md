@@ -146,6 +146,16 @@ Na chamada mais lenta, quadros SIP 7887, 7933, 7935 e 8004, o setup levou 1.304,
 
 Replay em `E:/Luminor-SBC-evidence/P10-SIP-setup.Gzq4qkIy`, SHA-256 de `manifest.sha256` `5bafc9f9f08d2f1307c3db7539baffb235fb7bf46f3567a6c7bd7adb57e04c8c`. As 206 regressões existentes passaram. O estado de medição RTP c1125 segue inválido pela amostra ausente e o gate SIP segue reprovado.
 
+### Início da drenagem e espera de setup
+
+As 41 chamadas c1125 acima de 200 ms começaram após o primeiro BYE confirmado pelo replay e após o primeiro recebimento de DELETE no log NG. No controle c1000, a primeira resposta a DELETE ocorreu 0,225 ms após seu recebimento. No c1125, esse intervalo foi 1.381,232 ms, com pedido e resposta do mesmo Call-ID.
+
+O pior INVITE c1125 chegou 88,504 ms depois de o RTPengine registrar o primeiro DELETE. Nos 1.293,259 ms até o primeiro `100 Trying` dessa chamada, a captura viu 14 pedidos BYE pareados em uma ou outra perna, com os respectivos 200 OK fora desse intervalo. O log não registrou novo OFFER, ANSWER ou DELETE no intervalo. Dois pedidos `statistics` receberam resposta e a única resposta a DELETE foi a do primeiro comando, 0,531 ms antes do SIP 100. A posição do DELETE e a espera SIP coincidem. Falta provar se o processamento síncrono do teardown atrasou o atendimento dos INVITEs.
+
+No mesmo Call-ID do DELETE, a última linha de estatísticas finais de porta precedeu a resposta NG em 1.082,767 ms. O próximo diagnóstico deve distinguir a espera do thread NG depois das estatísticas finais da espera do OpenSIPS pela resposta, além de preservar o tráfego SIP e os registros NG. A comparação usa os mesmos binários OpenSIPS e RTPengine observados no c1125 posterior que completou as três capturas e teve SIP p99 de 7,153 ms. Os hashes coincidiram.
+
+Replay em `E:/Luminor-SBC-evidence/P10-SIP-setup.ZIz05L6f`, SHA-256 de `manifest.sha256` `37cb65e6f79cdf0256f3f6ff2bd8dc21cda7ecb81ec1ddb454a9eb2921d05f8a`. As 214 regressões passaram.
+
 ### CPU durante a espera pelo primeiro SIP 100
 
 O replay alinhou os três intervalos do sampler que se sobrepõem à espera de 1.293,259 ms pelo primeiro `100 Trying` no c1125. As amostras verificam a identidade de cada processo por PID, geração e árvore da rodada. Os deltas são sempre do intervalo completo da amostra, sem rateio pela sobreposição.
@@ -182,7 +192,17 @@ O primeiro INVITE da pior chamada c1125 histórica ocorreu 112,806 s após a ref
 
 O coletor registra a referência monotônica de lançamento, o alvo, a ativação observada e a conclusão do prazo. O auditor rejeita o plano interrompido, limita os intervalos às âncoras dentro do trace e sinaliza quando a pior espera SIP fica fora desse recorte. Mantém a rejeição de sobrescritas. As medições de CPU do coletor se referem à thread Python que registra as âncoras.
 
-O canário c16 iniciou 0,144 ms após o alvo de dois segundos, completou o recorte de três segundos e teve 5.009 eventos validados sem perda, para as duas engines. Os testes cobriram offset divergente e encerramento antecipado. As 211 regressões passaram. Evidência em `E:/Luminor-SBC-evidence/P10-Bridge-sched.3FcEDTvo`, SHA-256 de `verification.sha256` `c8e29100402042c4bc453a8a6ad3c9f525d973abe466e6f7ee92ac9544b00866`. O recorte aguarda a repetição em c1125 com bancada reservada.
+O canário c16 iniciou 0,144 ms após o alvo de dois segundos, completou o recorte de três segundos e teve 5.009 eventos validados sem perda, para as duas engines. Os testes cobriram offset divergente e encerramento antecipado. As 211 regressões passaram. Evidência em `E:/Luminor-SBC-evidence/P10-Bridge-sched.3FcEDTvo`, SHA-256 de `verification.sha256` `c8e29100402042c4bc453a8a6ad3c9f525d973abe466e6f7ee92ac9544b00866`.
+
+Na primeira repetição c1125, QEMU iniciou cerca de 26 s após a partida. O Bridge completou 1.777 de 1.777 chamadas a 10 CAPS, com as três capturas RTP e zero sessões residuais. O p99 SIP foi 5,854 ms, o maior p99 RTP amostral foi 1,746 ms e o primeiro DELETE respondeu em 0,284 ms. O recorte começou 0,182 ms depois do alvo e completou sete segundos. Com 8 MiB por CPU solicitados, o kernel reteve 755.312 eventos e sobrescreveu 784.377. O auditor rejeitou o trace. Evidência em `E:/Luminor-SBC-evidence/P10-Bridge-sched.YnXtWs4v`, SHA-256 de `verification.sha256` `6ebaa6abc212b8cfafef424e00a6e646f7d1fddac10a871b3dd80d7f0c2aff9`.
+
+O executor permite configurar o buffer por CPU no modo tracefs e registra o tamanho efetivo alocado pelo kernel. Com 32.768 KiB solicitados, o novo canário c16 recebeu 32.771 KiB por CPU, manteve sete segundos e validou 11.777 eventos sem perda. As 214 regressões passaram. Evidência em `E:/Luminor-SBC-evidence/P10-Bridge-sched.BACuAVuc`, SHA-256 de `verification.sha256` `ee3d51a61fa42b2fcbc14d807c8a57acc28f803a42e662acdd76f4506310d4d9`.
+
+Com o buffer maior, c1125 repetiu 1.777 de 1.777 chamadas a 10 CAPS, com zero sessões residuais e três amostras RTP válidas. O replay encontrou SIP p99 de 2,943 ms na rodada e 2,599 ms na janela sustentada, máximo de 35,195 ms e zero setups acima de 200 ms. O maior p99 direcional RTP foi 0,527 ms e o maior jitter amostral foi 9,321 ms. A CPU média do RTPengine atingiu 251,068% de um núcleo e o RSS de pico do SBC foi 265,41 MiB. As 319 verificações de ocupação ficaram sem QEMU, `apt-get` ou `dpkg` observados.
+
+O recorte começou 0,156 ms após o alvo e registrou 1.943.441 eventos em 7,004 s, sem sobrescritas ou descartes. O replay observou execução de sete dos oito processos OpenSIPS e 36 dos 136 threads RTPengine mapeados. O primeiro DELETE ocorreu dentro do recorte e recebeu resposta em 0,124 ms. O `100 Trying` da chamada com maior setup deste braço ocorreu fora da janela. Este resultado qualifica a captura de escalonamento no início da drenagem. A causa da cauda histórica e a capacidade sem observador continuam em aberto.
+
+Evidência em `E:/Luminor-SBC-evidence/P10-Bridge-sched.aAsJgZT3`, SHA-256 de `verification.sha256` `9148c6412551c78bdf9ad9bc6da3a894e815357d49140603080b505ed122bd93`. As 214 regressões passaram.
 
 ### Elegibilidade do controle
 

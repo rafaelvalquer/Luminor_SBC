@@ -567,6 +567,8 @@ def main() -> int:
                         help="diagnóstico isolado de escalonamento das duas engines")
     parser.add_argument("--bridge-sched-slice", nargs=2, type=float, metavar=("OFFSET", "DURATION"),
                         help="janela de escalonamento em segundos a partir do lançamento do SIPp")
+    parser.add_argument("--bridge-sched-buffer-kib", type=int, default=None,
+                        help="buffer tracefs por CPU, em KiB")
     parser.add_argument("--keep-full-pcap", action="store_true")
     parser.add_argument("--pcap-sample-packets", type=int, default=1000)
     parser.add_argument("--force", action="store_true")
@@ -636,6 +638,8 @@ def main() -> int:
         if (not args.bridge_engine_sched or not all(math.isfinite(value) for value in (offset, duration))
                 or offset < 0 or duration < 1):
             parser.error("--bridge-sched-slice exige tracefs, deslocamento não negativo e duração de pelo menos um segundo")
+    if args.bridge_sched_buffer_kib is not None and (not args.bridge_engine_sched or args.bridge_sched_buffer_kib <= 0):
+        parser.error("--bridge-sched-buffer-kib exige tracefs e tamanho positivo")
     observer = args.rtpengine_epoll_observer
     if observer is not None:
         if (mode != "bridge" or not args.exploration or args.qualification
@@ -1132,8 +1136,9 @@ def main() -> int:
             mount, calibration, instance = args.bridge_engine_sched
             tracefs, helper = (Path(path).resolve(strict=True) for path in (mount, calibration))
             roots = {"opensips": {sip.pid: process_roots[sip.pid]}, "rtpengine": {rtp.pid: process_roots[rtp.pid]}}
-            arm_sched_trace = trace_stack.enter_context(
-                bridge_sched_trace.observe(roots, tracefs, helper, instance, out, args.bridge_sched_slice))
+            trace_buffer = args.bridge_sched_buffer_kib or 8192
+            arm_sched_trace = trace_stack.enter_context(bridge_sched_trace.observe(
+                roots, tracefs, helper, instance, out, args.bridge_sched_slice, trace_buffer))
         if args.rtpengine_p6_tracefs:
             sys.path.insert(0, str(HERE.parents[2] / "research/performance-lab-v3/native-rtp"))
             import recv_tracefs

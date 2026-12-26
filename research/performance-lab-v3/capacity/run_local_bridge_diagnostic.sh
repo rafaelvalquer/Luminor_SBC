@@ -29,6 +29,9 @@ if [[ ${LUMINOR_BRIDGE_TRACEFS:-} || ${LUMINOR_BRIDGE_TID_HELPER:-} || ${LUMINOR
     if [[ ${LUMINOR_BRIDGE_TRACE_OFFSET:-} || ${LUMINOR_BRIDGE_TRACE_DURATION:-} ]]; then
         observer_args+=(--bridge-sched-slice "${LUMINOR_BRIDGE_TRACE_OFFSET:?}" "${LUMINOR_BRIDGE_TRACE_DURATION:?}")
     fi
+    if [[ ${LUMINOR_BRIDGE_TRACE_BUFFER_KIB:-} ]]; then
+        observer_args+=(--bridge-sched-buffer-kib "$LUMINOR_BRIDGE_TRACE_BUFFER_KIB")
+    fi
     user_namespace=()
 fi
 case $profile in

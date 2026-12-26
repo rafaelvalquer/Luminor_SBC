@@ -38,7 +38,7 @@ def tid_filter(field, tids):
 
 
 @contextmanager
-def observe(roots, tracefs, helper, instance_name, out, plan=None):
+def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=8192):
     if not re.fullmatch(r"luminor_bridge_[0-9a-f]{12}", instance_name):
         raise ValueError("Nome inválido para a instância tracefs do Bridge.")
     rosters = {role: roster(root) for role, root in roots.items()}
@@ -59,7 +59,10 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None):
     instance.mkdir()
     try:
         setting(instance / "tracing_on", 0)
-        setting(instance / "buffer_size_kb", 8192)
+        setting(instance / "buffer_size_kb", buffer_kib)
+        actual_buffer_kib = int((instance / "buffer_size_kb").read_text().strip())
+        if actual_buffer_kib < buffer_kib:
+            raise ValueError("Tracefs não reservou o buffer solicitado por CPU.")
         setting(instance / "trace_clock", "mono")
         if "[mono]" not in (instance / "trace_clock").read_text():
             raise ValueError("Tracefs sem relógio monotônico comum.")
@@ -155,7 +158,7 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None):
             {"engines": rosters, "tasks": tasks, "calibration_pause_ns": pauses, "clock": "mono",
              "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
              "anchors": anchors, "overruns": loss, "collector_cpu_ns": clock_cpu_ns,
-             "sampling_plan_s": plan, "sampling": sampling,
+             "sampling_plan_s": plan, "sampling": sampling, "buffer_kib_per_cpu": actual_buffer_kib,
              "tracing_start_ns": trace_start, "tracing_end_ns": trace_end},
             indent=2,
         ) + "\n", encoding="utf-8")

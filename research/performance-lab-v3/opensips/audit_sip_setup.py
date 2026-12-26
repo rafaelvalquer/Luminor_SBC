@@ -31,7 +31,8 @@ def ng_intervals(path):
     with path.open(encoding="utf-8") as log:
         for line in log:
             match = WIRE.match(line)
-            if match and match["call"] and match["command"] in {"offer", "answer"}:
+            if match and (match["command"] in {"statistics", "ping"}
+                          or match["call"] and match["command"] in {"offer", "answer", "delete"}):
                 times[match["call"]][match["command"], match["action"]].append(float(match["epoch"]))
     return times
 
@@ -56,6 +57,45 @@ def summarize(rows):
                 max(row["ng"], key=row["ng"].get) for row in slow if row["ng"] is not None))}
 
 
+def count_relative_to_boundary(rows, boundary):
+    counts = Counter({"before": 0, "crossing": 0, "after": 0})
+    for row in rows:
+        if row["at"] >= boundary:
+            counts["after"] += 1
+        elif row["answer_at"] <= boundary:
+            counts["before"] += 1
+        else:
+            counts["crossing"] += 1
+    return dict(counts)
+
+
+def activity_during_trying(row, byes, bye_replies, ng_times):
+    if row["trying_ms"] is None:
+        return None
+    start, stop = row["at"], row["at"] + row["trying_ms"] / 1000
+    sip = {
+        label: sum(start <= msg.time < stop for msg in messages)
+        for label, messages in (("paired_bye_requests", byes), ("paired_bye_replies", bye_replies))
+    }
+    ng = Counter()
+    for events in ng_times.values():
+        for (command, action), epochs in events.items():
+            ng[f"{action} {command}"] += sum(start <= at < stop for at in epochs)
+    return {"epoch": [start, stop], "sip": sip, "ng": dict(ng)}
+
+
+def first_delete_transaction(deleted, ng_times):
+    earliest = min(((at, call) for call, epochs in deleted.items() for at in epochs), default=None)
+    if earliest is None:
+        return None
+    start, call = earliest
+    times = ng_times[call]
+    requests, replies = times["delete", "Received command"], times["delete", "Replying to"]
+    reply = replies[0] if requests == [start] and len(replies) == 1 and replies[0] >= start else None
+    return {"request_epoch": start, "reply_epoch": reply,
+            "duration_ms": None if reply is None else (reply - start) * 1000}
+
+
 def audit(run, sbc):
     result = json.loads((run / "result.json").read_bytes())
     pcap, log = run / "capture.pcap", run / "rtpengine.log"
@@ -78,11 +118,11 @@ def audit(run, sbc):
     if inbound != set(links):
         raise ValueError(f"Vínculos SIP incompletos: {len(inbound)} entradas e {len(links)} vínculos")
     reverse = Counter(call for peers in links.values() for call in peers)
-    confirmed, offered, _, answered = read_peer_log(log)
+    confirmed, offered, deleted, answered = read_peer_log(log)
     ng_times = ng_intervals(log)
     exchanges = [(command, action) for command in ("offer", "answer")
                  for action in ("Received command", "Replying to")]
-    rows, ng_ids = [], set()
+    rows, ng_ids, byes, bye_replies = [], set(), [], []
     for inbound, peers in links.items():
         if len(peers) != 1 or reverse[(outbound := next(iter(peers)))] != 1:
             raise ValueError("Vínculo SIP ambíguo")
@@ -94,9 +134,11 @@ def audit(run, sbc):
         events = [invite.time, forwarded.time, response.time, answer.time]
         if events != sorted(events):
             raise ValueError("Ordem temporal das pernas SIP inválida")
+        byes.extend((left[2], right[2]))
+        bye_replies.extend((left[3], right[3]))
         trying = next((msg for msg in calls[inbound] if msg.method == "INVITE" and msg.code == "100"
                        and msg.transaction() == invite.transaction() and invite.time <= msg.time <= answer.time), None)
-        row = {"at": invite.time, "setup": (answer.time - invite.time) * 1000,
+        row = {"at": invite.time, "answer_at": answer.time, "setup": (answer.time - invite.time) * 1000,
                "sip": milliseconds(events, SIP_FIELDS), "ng": None,
                "trying_ms": None if trying is None else (trying.time - invite.time) * 1000,
                "frames": [msg.frame for msg in (invite, forwarded, response, answer)]}
@@ -124,13 +166,24 @@ def audit(run, sbc):
     tail = sorted(rows, key=lambda row: row["setup"], reverse=True)[:5]
     attempts = result.get("rtp_capture_attempts", [])
     first_attempt = min((attempt["requested"] for attempt in attempts), default=None)
+    bye = min(byes, key=lambda msg: (msg.time, msg.frame))
+    first_delete = first_delete_transaction(deleted, ng_times)
+    slow = [row for row in rows if row["setup"] > 200]
     return {"run_id": result["run_id"], "classification": result["classification"],
             "sip_capture_sha256": capture_hash, "ng_log_sha256": sha256(log),
             "all": complete, "sustained": summarize(sustained),
             "outside_sustained": summarize([row for row in rows if not first <= row["at"] < last]),
             "first_rtp_capture_request": first_attempt,
             "over_200ms_finished_before_first_rtp_capture_request": None if first_attempt is None else sum(
-                row["setup"] > 200 and row["at"] + row["setup"] / 1000 < first_attempt for row in rows),
+                row["answer_at"] < first_attempt for row in slow),
+            "teardown_boundaries": {
+                "first_paired_bye": {"epoch": bye.time, "frame": bye.frame},
+                "first_ng_delete": first_delete,
+                "over_200ms_relative_to_bye": count_relative_to_boundary(slow, bye.time),
+                "over_200ms_relative_to_ng_delete": (
+                    count_relative_to_boundary(slow, first_delete["request_epoch"]) if first_delete else None),
+            },
+            "activity_during_worst_first_trying": activity_during_trying(tail[0], byes, bye_replies, ng_times),
             "worst_examples": tail}
 
 

@@ -62,6 +62,10 @@ O c1125 diagnóstico completou 1.777 chamadas, 10 CAPS, três amostras RTP e zer
 
 O recorte tracefs ancorado no lançamento do SIPp passou no c16. O canário completou três segundos, conciliou 5.009 eventos sem perda e aprovou 211 regressões. O c1125 terá uma janela de sete segundos a partir de 109 s, cobrindo a posição da maior espera histórica. [Recorte](capacity/README.md#recorte-de-escalonamento-relativo-ao-sipp)
 
+O replay histórico confirmou que as 41 chamadas c1125 acima de 200 ms começaram após o primeiro BYE pareado e o primeiro DELETE recebido. A resposta ao primeiro DELETE levou 1.381,232 ms e precedeu o SIP 100 da pior chamada em 0,531 ms. Dois pedidos `statistics` completaram durante essa espera. As 214 regressões passaram. [Drenagem e setup](capacity/README.md#início-da-drenagem-e-espera-de-setup)
+
+O c1125 completou a qualificação do recorte tracefs com 32 MiB por CPU, 1.943.441 eventos sem perda e primeiro DELETE em 0,124 ms dentro da janela. O braço fez 1.777/1.777 chamadas a 10 CAPS, com três capturas RTP e zero resíduos. A cauda de setup acima de 200 ms ficou ausente. O par de capacidade sem observador aguarda espaço no volume do sistema, que tinha cerca de 97 MiB livres após o replay, e uma janela reservada. [Recorte validado](capacity/README.md#recorte-de-escalonamento-relativo-ao-sipp)
+
 O Windows reportou 0x80070070 com cerca de 21 MiB livres em C:. O reinício do Docker recuperou o daemon e outros projetos voltaram a subir. A triagem P1.2 tem uma rodada interrompida antes de produzir evidência válida. A retomada de carga depende de espaço no volume do sistema e de uma reserva exclusiva do Ryzen.
 
 A reconciliação P2 passou em duas rodadas no Debian WSL2, com 32 regressões multi-instance aprovadas. Cada prova confirmou um DELETE para A e 160 pacotes PCMA da sessão B intactos. [Prova no fio](multi-instance/NG_DEFERRED_CLEANUP_WIRE.md)
