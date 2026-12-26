@@ -238,7 +238,7 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             subprocess.run([str(opensips), "-C", "-f", str(config)], env=runtime_env,
                            stdout=log, stderr=subprocess.STDOUT, check=True, timeout=20)
         capture = args.out / "bridge.pcap"
-        capture_cmd = ["tcpdump", "-n", "-i", "lo", "--immediate-mode", "-U", "-s", "0", "-w", str(capture),
+        capture_cmd = ["tcpdump", "-n", "-i", "lo", "--immediate-mode", "-U", "-B", "8192", "-s", "0", "-w", str(capture),
                        "ip and udp"]
         if args.userns:
             capture_cmd[1:1] = ["-Z", command("id", "-un").strip()]

@@ -81,7 +81,24 @@ python3 -B research/performance-lab-v3/multi-instance/run_bridge.py \
 
 Repita com `--arm 4x1` em outro diretório. O runner conserva o PCAP,
 as identidades do NG, as amostras de mídia e a prova de teardown.
-As fixtures offline qualificam os validadores. A execução Linux
-dos dois braços segue pendente.
+Os dois braços passaram no Debian WSL2. Cada um confirmou quatro
+CANCEL iniciais e quatro re-INVITE preservando os diálogos
+sobreviventes. São 28 operações NG confirmadas por braço, com
+448 pacotes RTP PCMA verificados no receptor correto e 56
+observações de RTCP. Cada namespace terminou vazio.
+
+| Braço | CANCEL até DELETE confirmado | SHA-256 de result.json | SHA-256 de bridge.pcap |
+| --- | --- | --- | --- |
+| 2×2 | 2,263–2,378 ms | `8dca73a1fb0548373e001ddb046ad4d83f7c1e49a5c3e449364def2779e89cff` | `bd1a00327daf2b48a12598fbde320c48af79da71b1b04f3491127501a4408b2f` |
+| 4×1 | 2,290–2,579 ms | `31ea68e75c70b7d0ea0009c9c4b14d24e291c4c960fa8069880080197146bca4` | `9aef534a9509643f646acefa64395f9d429ceab4e8804769f68a7dbe851945b5` |
+
+Artefatos em `.work/wsl-p4-lifecycle-live-retry-20261226/2x2` e
+`.work/wsl-p4-lifecycle-4x1-nodrop-20261226`. O primeiro 2×2 após
+a retomada da VM excedeu o prazo de prontidão NG antes dos SIPs.
+A primeira captura 4×1 registrou um descarte e foi excluída. A
+repetição elevou o buffer do tcpdump para 8.192 KiB e registrou
+1.608 datagramas com zero descartes. A prova mede correção do
+ciclo funcional com reoferta PCMA. Capacidade e mudança de
+codec permanecem em ensaios próprios.
 
 A revisão independente levou à recusa imediata de inventário que perde ou move sobreviventes, ao vínculo do endereço e da porta SDP ao pool do daemon e à verificação do inventário final antes de selar o resultado. As 56 regressões multi-instância passaram. Entre 139 testes Windows de rede, capacidade, SIP, OpenSIPS e RC.2, 138 passaram e o caso de descritores de /proc requer Linux.
