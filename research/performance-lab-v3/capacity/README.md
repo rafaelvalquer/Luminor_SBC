@@ -314,6 +314,19 @@ Evidência em `E:/Luminor-SBC-evidence/P10-frontier-d0241095`, SHA-256 de `pair-
 
 O replay verificou 493.148 pares PCMA em c1125 e 550.574 em c1250, todos com payload idêntico, sem ocorrências sem par no interior observado. Nas bordas, houve 158/316 ocorrências e 295/445 em SSRCs sem pares, com continuidade indeterminada. O PCAP NG confirmou 3.679 `OFFER`, 3.679 `ANSWER` e 3.679 `DELETE` respondidos. Os DELETEs tiveram zero retransmissões e p99 de 0,583/0,442 ms. As 217 regressões passaram. Evidência do replay em `E:/Luminor-SBC-evidence/P10-pair-media.XEDSe73t`, SHA-256 de `manifest.sha256` `dd0177963e5068ccc11fb18b7b36ada626008b9bd5e5a88eb6cadc5d0d134096`. [Custo por pacote](../mathematical-models/MODEL.md#orçamento-do-par-c1125c1250)
 
+#### Repetição em ordem inversa
+
+A execução c1250 seguida de c1125, sobre `94be8076`, completou 3.679/3.679 chamadas a 10 CAPS, seis capturas RTP válidas e zero resíduos. O c1250 terminou às 20:30:00,335 UTC antes da primeira presença do QEMU. O PID 28263 apareceu 51,7 s depois e estava presente 81,0 s antes do início da janela sustentada do c1125. Foram 238 registros com QEMU em 634 verificações. O `pair.json` passou nos gates dos artefatos, enquanto o executor registrou `BANCADA_COMPARTILHADA_OU_SEM_AMOSTRAS` pela ocupação durante o segundo braço.
+
+| Braço | Chamadas concluídas | p99 SIP | Maior p99 direcional RTP amostral | Maior jitter amostral | Pares PCMA idênticos | DELETEs NG respondidos |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| c1250 antes do QEMU | 1.902/1.902 | 2,474 ms | 1,140 ms | 9,463 ms | 545.472 | 1.902/1.902 |
+| c1125 com QEMU | 1.777/1.777 | 2,813 ms | 1,513 ms | 8,768 ms | 488.766 | 1.777/1.777 |
+
+O replay encontrou zero ocorrências sem par dentro dos trechos pareados e zero retransmissões de DELETE. O c1250 preserva a repetição individual e registrou 19,312 µs de CPU RTPengine por pacote. O par invertido fica fora da comparação de custo devido à concorrência no c1125. O comparador confirmou a recusa do par pela ocupação.
+
+Evidência em `E:/Luminor-SBC-evidence/P10-frontier-reverse-94be8076`, SHA-256 de `pair-evidence.sha256` `b45ed93308db40380fefbf085d1f80b0c803e077b0108bd8257d7eab914162c5`. Replay de mídia em `E:/Luminor-SBC-evidence/P10-pair-media.BdaEPKUV`, SHA-256 de `manifest.sha256` `ccd1f2e576f156d8a80bafe7876a0aa5f3d3100466a09fcde1a6d57e32d49dea`. As 217 regressões passaram.
+
 ## Auditoria PCMA dos trechos capturados
 
 O auditor verificou o SHA-256 de oito PCAPs e comparou os bytes dos pares por shard, direção, SSRC, sequência e timestamp RTP. A posição dos pacotes sem par foi calculada em cada lado, entre o primeiro e o último pacote pareado do mesmo SSRC.
