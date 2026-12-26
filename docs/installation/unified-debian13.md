@@ -373,6 +373,19 @@ O Goose usa a fonte de `github.com/pressly/goose/v3@v3.30.2` e as sete tags de e
 
 O índice `go-clean-provenance.sha256` tem SHA-256 `e1f00dc517edf70af765859f023f28014771fef3ddfe7514ea06d10cf1ef5183` e inclui o TSV com os oito pares de hashes. O CycloneDX v9 vincula os executáveis às respectivas entradas de build, passou no schema 1.5 e teve duas gerações idênticas. Seu SHA-256 é `c97ec84124367d48e8ff224df17d5798b378e6ff6ce45dd1473f936f91aa5230`. O índice `sbom-go-replay.sha256` tem SHA-256 `34feb849ba1cbb8ebb4db45453fc545d9c48c9279f6bbb5369a26b62843adcfc`. Os arquivos ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4/provenance-audit`. O bundle de instalação preserva o manifesto já testado.
 
+#### Grafos de origem e módulos vinculados ao Go em 213a9e3e
+
+A coleta de `provenance-audit/go-graph/collect.sh` usou o snapshot `e3d4fd36` para Luminor e o módulo `github.com/pressly/goose/v3@v3.30.2` para Goose. O comando `go list -mod=readonly -m -json all` resolveu os metadados restantes pelo proxy público com SumDB ativo e cache separado. `go mod graph` registrou as arestas entre versões e `go mod verify` verificou os módulos em cache. Os hashes de `go.mod` e `go.sum` permaneceram iguais em cada árvore.
+
+| Origem | Módulos selecionados além do principal | Arestas do grafo | Módulos distintos nos registros dos executáveis |
+| --- | --- | --- | --- |
+| Luminor | 20 | 50 | 9 nos sete executáveis |
+| Goose | 208 | 933 | 10 no executável |
+
+`verify-linked.py` comparou caminhos, versões e checksums de todos os registros `dep` de `go version -m` nos oito binários. A versão de teste adulterada para `github.com/go-chi/chi/v5` foi recusada. Os grafos incluem requisitos de origem que não aparecem nos registros dos executáveis compilados para Linux amd64. O SBOM v10 anexa o resumo e os índices dessa evidência e preserva o inventário dos módulos observados nos binários.
+
+Duas gerações do CycloneDX 1.5 foram idênticas. O índice `go-graph/SHA256SUMS` tem SHA-256 `5febccc746a86b74477e992638c32c20f673cb01a97d3f9c4ef267a2f937452e`. O SHA-256 de `luminor-sbc-213a9e3e-v10.cdx.json` é `2a9bdb3b995c510984718c94b2c091fe83d50095e671f43be9cafec2a1b97608`. O índice `sbom-go-graph.sha256` tem SHA-256 `3283e2abfc243af44a886ccb891171be6ca43a217fa8b1fa8f48686abeb6c11b`. Os arquivos estão em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4/provenance-audit`. A composição segue incompleta enquanto houver declarações de distribuição e outros itens de procedência em aberto.
+
 #### Distribuição 21ecd5d2 com a guarda W2
 
 A distribuição da revisão de código `cac2f99090e4c2c1f880c1074142ef499cf50c9c` mantém os executáveis de mídia de `1b420a3f`, acrescenta a proteção do launcher e o marcador do compilador e usa os pacotes pareados `0.1.0~ngid8defer10+w2deferred1`. O resultado instalado cobre o preflight, a recusa pela API e o RTP/RTCP do perfil ativo. A prova P7 de dois boots registrada acima pertence ao manifesto anterior. [Recusa instalada](../development/media-p2.md#recusa-instalada-em-21ecd5d2).
