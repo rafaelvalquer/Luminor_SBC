@@ -9,3 +9,18 @@ Use regressões distintas para CPU do RTPengine, CPU do OpenSIPS e custo de kern
 Para escala, meça capacidade sustentada por número de cores físicos e mantenha SMT como fator explícito. Ajuste Amdahl ou a Universal Scalability Law somente com pontos reais, variância por ponto e resíduos. As frações de amostras de perf podem se sobrepor e não são um orçamento aditivo de CPU. Intervalos de previsão orientam a próxima carga, cuja aprovação exige teste direto.
 
 fit_scalability.py recebe pontos sustentados PASS de uma única bancada, com baseline de um núcleo, no CSV physical_cores,calls_sustained,classification. Ajusta Amdahl e USL com coeficientes não negativos no espaço do custo normalizado. Exibe capacidade observada, speedup, eficiência e resíduos em chamadas. O teste sintético recuperou os parâmetros esperados e rejeitou dados sem baseline. Valores de carga oferecida fixa, incluindo a série histórica Ryzen de 1.200 chamadas, não representam tetos de capacidade. [Gunther 2008](https://arxiv.org/abs/0808.1431)
+
+## Custo observado em Bridge no Ryzen
+
+As quatro janelas abaixo têm 59 s de cobertura atribuída ao RTPengine. O custo de CPU divide o tempo acumulado do processo pelos pacotes encaminhados no intervalo. A métrica inclui processamento de controle no daemon.
+
+| Rodada | Pacotes encaminhados | pps observados | µs de CPU do RTPengine por pacote | NG residuais |
+| --- | ---: | ---: | ---: | ---: |
+| Controle ABBA c1000 elegível | 5.899.915 | 99.998,6 | 19,666 | 0 |
+| P10 c1000 | 5.901.001 | 100.017,0 | 24,155 | 0 |
+| P10 c1250 inicial | 7.375.948 | 125.016,1 | 20,892 | 674 |
+| P10 c1250 instrumentado | 7.374.043 | 124.983,8 | 22,277 | 0 |
+
+A taxa observada ficou a menos de 0,02% da previsão de 100.000 pps em c1000 e 125.000 pps em c1250. A distância entre os custos c1000 foi de 22,8% sobre o menor valor. O ajuste de custo marginal exige réplicas com a mesma instrumentação e reserva de CPU. O c1250 inicial entra apenas como observação sustentada antes da falha de drenagem. [Confirmação c1000](../results/P1-EPOLL-ABBA-G.md) · [Patamares P10](../capacity/README.md)
+
+O executor dimensiona a faixa do relay com min=12000 e max=min(65000,12000+4×chamadas+2000). A faixa vai até 19.000 em c1250 e 22.000 em c2000. O snapshot final da falha c1250 mostrou 2.696 portas para 674 sessões, quatro por sessão. O tempo de retenção e os contadores de portas disponíveis entram na análise de saturação junto à CPU e à íntegra dos ciclos NG.

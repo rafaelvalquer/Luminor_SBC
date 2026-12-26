@@ -49,3 +49,11 @@ A confirmação de G encerrou após quatro rodadas, 1/6 pares e 0/3 blocos eleg�
 A prova Bridge P4 em 1×4 e 2×2 passou no Ryzen. Os braços mantiveram a mesma reserva de CPU e portas. O 2×2 confirmou afinidade NG pelos sets 43/44, sobreposição de mídia, continuidade da chamada sobrevivente e zero sessões no teardown. [Evidência funcional](results/P4-BRIDGE-DUAL.md)
 
 P1 rodou uma sonda NG c1000 com 1.652/1.652 e p99 de offer de 2,986 ms. Nenhum dos sockets NG observados descartou datagramas. O teste não reproduziu o episódio de 503. [Coleta NG](results/P1-NG-DIAGNOSTICO.md)
+
+## Retomada da bancada
+
+P3.2 passou no guest Debian com mudança de endpoint no mesmo diálogo PCMA, encaminhamento kernel → userspace → kernel, RTCP preservado e 77 hashes verificados. P8 passou as oito coortes c10 locais com 80/80 chamadas. Os testes do runtime 3.0 na Hostinger aguardam autorização para transferir a suíte de teste. [Reoferta no guest](results/P3-KERNEL-QEMU.md) · [Coortes RC.2](results/P8-RC2-ABI.md)
+
+P10 passou exploratoriamente em c1000. Em c1250, a primeira rodada deixou 674 sessões NG e a repetição instrumentada drenou todas. c1125 perdeu a primeira amostra RTP e registrou SIP p99 de 415,429 ms. Os três patamares orientam o próximo teste de confiabilidade e os gates de RC.1 seguem pendentes. [Fronteira Bridge](capacity/README.md)
+
+O Windows reportou 0x80070070 com cerca de 21 MiB livres em C:. O reinício do Docker recuperou o daemon e outros projetos voltaram a subir. A triagem P1.2 tem uma rodada interrompida antes de produzir evidência válida. A retomada de carga depende de espaço no volume do sistema e de uma reserva exclusiva do Ryzen. A fixture P2 simulada passou 26 testes com a suíte multi-instance. As sondas P1.2 e P2 aguardam a validação Linux nos diretórios de preparação.

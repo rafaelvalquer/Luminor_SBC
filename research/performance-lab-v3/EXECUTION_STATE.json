@@ -167,7 +167,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Após recuperar espaço no Windows e a reserva exclusiva, repetir P1.2 em diretório novo. Concluir a fixture NG de laboratório em paralelo offline.",
+  "next_action": "Recuperar espaço no Windows e confirmar janela exclusiva. Compilar e validar Linux no draft .worktrees/perf-v3-multi-instance/.work/p1-epoll-observer-draft. Validar o draft .work/p2-ng-real-draft em daemon descartável. Repetir P1.2 em diretório novo após validar a sonda.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",
@@ -188,7 +188,8 @@
     "capacity/README.md",
     "results/p8-coortes-ryzen.csv",
     "multi-instance/NG_DEFERRED_CLEANUP.md",
-    "opensips/audit_ng_drain.py"
+    "opensips/audit_ng_drain.py",
+    "mathematical-models/MODEL.md"
   ],
   "blockers": [
     "P1 G não cumpriu os gates de confirmação. Hostinger sem módulo e headers.",
@@ -198,7 +199,8 @@
     "A transferência de scripts, fixtures e bibliotecas P8 para Hostinger aguarda autorização específica após rejeição do revisor automático. A prova local é independente.",
     "Revisões automáticas do sandbox expiraram nas primeiras tentativas P3.2, P8 local e P10. Nenhuma dessas cargas iniciou por essas tentativas.",
     "Docker Desktop recuperou o daemon. Após a retomada C: ficou com 0,02 GiB livres. O VHD tem 625,89 GiB e D: tem 45,72 GiB livres.",
-    "Os contêineres de outros projetos retomaram sem cpuset exclusivo ao reiniciar o Docker. A próxima série de performance exige uma janela dedicada."
+    "Os contêineres de outros projetos retomaram sem cpuset exclusivo ao reiniciar o Docker. A próxima série de performance exige uma janela dedicada.",
+    "O Windows rejeitou a abertura de novos processos com HRESULT 0x80070070 depois de C: chegar a cerca de 21 MiB livres."
   ],
   "completion_criteria": "../performance-lab-v2/COMPLETION_CRITERIA.md"
 }
