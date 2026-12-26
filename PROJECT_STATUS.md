@@ -2,6 +2,10 @@
 
 O [relatório parcial da candidata ca5c15c8](docs/installation/v0.1.0-qualification-report.md) reúne a cobertura atual dos critérios do plano mestre, o pacote, os comandos e os gates pendentes.
 
+## Console pós-reboot passou na candidata ca5c15c8
+
+A P7 passou novamente em dois boots. O Chrome consultou a mesma chamada de failover no CDR, SIP Ladder e Routing Trace. Os quatro discos de origem conferiram após o desligamento do clone. [Comandos e hashes](docs/installation/v0.1.0-debian13-validation.md#console-pós-reboot-na-candidata-ca5c15c8).
+
 ## Codecs e ACL passaram com os binários da candidata ca5c15c8
 
 A bancada P0 confirmou 200 RTP em cada perna PCMA ↔ G.729 e os tons decodificados. Os controles de origem e destino fora da política não enviaram INVITE de egresso. A verificação do executável pareado ampliou para oito ELF as evidências do SBOM. [Codecs e ACL](docs/installation/v0.1.0-debian13-validation.md#codecs-e-acl-em-bancada-isolada-com-a-candidata-ca5c15c8) · [CycloneDX v5](docs/installation/unified-debian13.md#sbom-com-o-executável-opensips-pareado).
