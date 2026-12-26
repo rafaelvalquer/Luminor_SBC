@@ -534,6 +534,25 @@ O próximo controle deve aceitar um final sem SDP somente quando o 183 confiáve
 
 Os roteiros, as configurações do ensaio, as saídas e os logs ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-projection-e444050e-v3/rollback-v1/reliable`. O SHA-256 de `SHA256SUMS` é `7ae8cc85168128d47786e76b6486dcd937bc3bace778cfe2e421b35af0391ceb`. O de `net-enabled-final-sdp/results.json` é `a60c002991070ccf1dd1fdeff3f50e6c2bd5b320df5a370e1a51078c9bfa9368`.
 
+### Final sem SDP após resposta confiável ancorada
+
+A bancada usa OpenSIPS 3.6.10 fixado e o daemon RTPengine 12.5.1.31 de `289a6fc3`. O parâmetro nativo `passthru_prack` escolhe o encaminhamento do PRACK. O encadeamento da resposta SDP com o INVITE já existe no caminho de mídia confiável. A correção acrescenta uma prova para a política do perfil fixo consultar depois de o registro temporário do PRACK ser removido. [OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/modules/b2b_entities/#passthru_prack-int) · [RFC 3262, seção 5](https://www.rfc-editor.org/rfc/rfc3262.html#section-5).
+
+O B2BUA grava a prova após o envio do 183 com SDP ancorado e COMMIT confirmado. A prova usa hash e label das duas transações TM e o CSeq de egresso. O 2xx só usa a exceção no callback nativo da mesma transação, com o corpo realmente vazio e ambas as pernas confirmadas. A revisão independente conferiu o encadeamento dos locks da tupla e do bucket. O patch preserva o caminho de retenção do final, PRACK e ACK. A condição de retirada é o tratamento equivalente numa versão upstream compatível.
+
+O roteiro `python3 -B lab/check-p2-fixed-reliable-final.py "$tone_input"` passou em namespace com `passthru_prack=1` e `codec_reliable_reoffers=1`. Oito chamadas PCMA/PCMU ↔ G.729 receberam o 200 sem SDP, nos dois sentidos e nas duas ordens entre o 200 e o PRACK. As 28 janelas passaram com 12 pacotes RTP por ponta e RTCP bilateral. Dez controles devolveram 488, incluindo a reutilização de RSeq em outro INVITE, ausência de provisória, porta alterada com COMMIT recusado e payload final inválido. Todas as chamadas terminaram sem sessões NG.
+
+Uma build de teste com atraso de 250 ms mediu quatro chegadas do 200 depois da emissão do 183 e antes da gravação da prova. Os quatro finais foram retidos e completaram após o PRACK. O modo diferido anterior também passou a regressão de áudio, failover, quota, CANCEL inicial e respostas incompatíveis. A aplicação de toda a pilha conferiu na fonte upstream fixada, e os cinco arquivos modificados coincidiram com os que foram compilados. A corrida entre CANCEL e 2xx no perfil fixo permanece pendente.
+
+As evidências ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-projection-e444050e-v3/bodyless-v1`.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `net-suppressed-provisional/results.json` | `6d9dae7d5b176d0e1897570c4d1f5f1718111c982301a9a1b86254fe250e10cb` |
+| `net-suppressed-provisional/runtime.sha256` | `035ac045c4cc23ed4ddb920e6963bd601f33229daa3f818524459efb25a3f172` |
+| `pristine-apply.log` | `1e1f597c7c0b243ca343beae518ebb2624425a128411b633c4abb75bdb540304` |
+| `race/interleaving.json` | `f269c1782ff6765c99a3cf8948bc0b6478cc2503eb1648dc5bf44038c363d796` |
+
 ## Limites e contadores do relay
 
 Para uma execução dedicada, configure um limite baixo e timeouts explícitos no RTPengine:

@@ -128,6 +128,9 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-rearm-codec-after-confirm
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-b2b-policy-answer.patch"
 if [[ $w2_deferred == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-project-fixed-codecs-deferred.patch"
+    if [[ $recovery == 1 ]]; then
+        patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-accept-policy-final-after-anchored-answer.patch"
+    fi
 fi
 if [[ $ng_identity_faults == 1 ]]; then
     python3 -B "$repo/lab/inject-p2-ng-context-identity-faults.py" "$PWD"
