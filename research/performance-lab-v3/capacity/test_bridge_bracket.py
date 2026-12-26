@@ -29,6 +29,11 @@ class BridgeBracketTest(unittest.TestCase):
                       "window": {"start_epoch": 0, "end_epoch": 60}}
             with patch("bridge_bracket.load_round", side_effect=lambda *args: (result, 100, [])):
                 self.assertEqual(inspect(root, 1000)["status"], "PASS_EXPLORATORIO")
+                result["rtp_samples"] = samples[1:]
+                missing = inspect(root, 1000)
+                self.assertEqual(missing["status"], "REVISAR")
+                self.assertEqual(missing["reasons"], ["trechos RTP sem amostra com hash e janela válidos: 1"])
+                result["rtp_samples"] = samples
                 del result["metrics_row"]["caps_observed"]
                 samples[1] = samples[0].copy()
                 report = inspect(root, 1000)

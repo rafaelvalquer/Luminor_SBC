@@ -51,7 +51,7 @@ def main():
             summary["status"] = "PASS_EXPLORATORIO" if rc == 0 and not summary["reasons"] else "REVISAR"
         summary.update(size=size, exit_code=rc)
         (out / f"{name}.audit.json").write_text(json.dumps(summary, indent=2) + "\n")
-        print(json.dumps(summary, ensure_ascii=False), flush=True)
+        print(json.dumps(summary), flush=True)
         if summary["status"] == "UNAVAILABLE":
             return 1
         all_eligible &= summary["status"] == "PASS_EXPLORATORIO"

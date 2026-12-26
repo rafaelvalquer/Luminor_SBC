@@ -1,9 +1,10 @@
 # Próxima ação
 
-Leia [EXECUTION_STATE](EXECUTION_STATE.json) para localizar as duas séries ABBA ativas. A triagem Ryzen terminou com 30 rodadas elegíveis para comparação de CPU. A confirmação de G usa 12 rodadas e três amostras RTP por rodada. Confira as exclusões com analyze_epoll_matrix.py e conserve a prioridade da fila de medição.
+Consulte [EXECUTION_STATE](EXECUTION_STATE.json) para localizar os artefatos e distinguir rodadas encerradas de preparos offline. O replay de c1125 preserva o diagnóstico de medição inválida e identifica o terço inicial da janela como o trecho RTP ausente. O SIP p99 de 415,429 ms segue fora do critério.
 
-O guest Debian 13 em Docker concluiu as provas PCMA, PCMU, G.729 e RTCP. Use o resultado de kernel como base funcional. Comparações de custo e capacidade dependem de bancada nativa com gerador e NIC qualificados. Os casos mistos e transições ficam para a próxima janela do guest.
+1. Confirme espaço no volume do sistema, resposta do Docker e uma janela sem concorrência das outras cargas antes de iniciar medições no Ryzen.
+2. Execute o teste Linux do observador epoll por thread no rascunho `perf-v3-multi-instance/.work/p1-epoll-observer-draft`. Repita a triagem P1.2 em diretório novo e preserve a tentativa interrompida.
+3. Valide a prova P2 de reconciliação NG do rascunho `.work/p2-ng-real-draft` em um daemon descartável. A fixture offline já cobre posse e idempotência. A prova no fio cobre deleção dirigida e mídia da sobrevivente com encerramento SIP simulado.
+4. Quando houver bancada dedicada, repita o degrau Bridge c1125 com três capturas nas posições planejadas. Use a série para refinar o intervalo de capacidade e mantenha o teste de recuperação do NG separado da comparação de CPU.
 
-O stall de OpenSIPS c350 foi observado novamente na Hostinger e o reteste instrumentado passou. A série por identidades usa um worktree dedicado. Verifique as contagens reais no PCAP, a distribuição dos buckets nas offers e as coletas de processos em torno da interrupção de progresso. A investigação do caminho em userspace depende de perfil simbolizado.
-
-O perfil do stall em dois workers mostra espera por locks B2BL e B2BE. O primeiro recovery zerou as sessões. Use analyze_recovery_abba.py na série Hostinger para comparar incidência por bloco. Diferencie ausência de alerta, saúde de SIP e integridade de mídia.
+A prova QEMU de reoferta PCMA já confirmou kernel → userspace → kernel e preservação de RTCP. Capacidade em kernel exige bancada nativa e gerador qualificado. As oito coortes direcionais RC.2 no Ryzen já passaram. A requalificação na Hostinger depende da autorização da transferência dos insumos.

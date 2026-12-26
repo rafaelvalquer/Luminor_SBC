@@ -46,7 +46,9 @@ def inspect(directory, target):
     window = result.get("window", {})
     window_start, window_end = number(window.get("start_epoch")), number(window.get("end_epoch"))
     previous_end = window_start
-    seen_files, seen_digests = set(), set()
+    seen_files, seen_digests, covered_slots = set(), set(), set()
+    slot_count = PLAN["rtp_samples"]
+    slot_width = PLAN["window"] / slot_count
     captures = []
     for index, sample in enumerate(result.get("rtp_samples", []), 1):
         metadata = sample.get("capture_file") or {}
@@ -62,9 +64,12 @@ def inspect(directory, target):
         start, end = number(sample.get("start_epoch")), number(sample.get("end_epoch"))
         if (None in (window_start, window_end, previous_end, start, end)
                 or not previous_end <= start < end <= window_end
-                or not (index - 1) * PLAN["window"] / 3 <= start - window_start < index * PLAN["window"] / 3):
+                or not 0 <= start - window_start < PLAN["window"]):
             reasons.append(f"amostra {index}: posição ou sobreposição incompatível com a janela")
-        previous_end = end
+        else:
+            slot = int((start - window_start) / slot_width)
+            covered_slots.add(slot)
+            previous_end = end
         first_at, last_at = number(sample.get("first_at")), number(sample.get("last_at"))
         if first_at is None or last_at is None or not 1 <= last_at - first_at <= 3:
             reasons.append(f"amostra {index}: duração RTP fora de 1–3 s")
@@ -84,6 +89,10 @@ def inspect(directory, target):
             "forward_tail_missing": sample.get("forward_tail_missing"),
             "reverse_tail_missing": sample.get("reverse_tail_missing"),
         })
+    missing_slots = set(range(slot_count)) - covered_slots
+    if missing_slots:
+        slots = ", ".join(str(slot + 1) for slot in sorted(missing_slots))
+        reasons.append(f"trechos RTP sem amostra com hash e janela válidos: {slots}")
     return {
         "target": target, "status": "PASS_EXPLORATORIO" if not reasons else "REVISAR",
         "runner_classification": result.get("classification"), "start_utc": result.get("started_utc"),
@@ -131,7 +140,7 @@ def main():
         if not args.audit_existing:
             summary["runner_exit_code"] = status
             (out / f"c{target}.audit.json").write_text(json.dumps(summary, indent=2) + "\n")
-        print(json.dumps(summary, ensure_ascii=False), flush=True)
+        print(json.dumps(summary), flush=True)
         if summary["status"] != "PASS_EXPLORATORIO" or (not args.audit_existing and status != 0):
             return 1
     return 0
