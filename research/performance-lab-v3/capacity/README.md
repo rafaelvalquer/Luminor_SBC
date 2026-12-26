@@ -83,7 +83,20 @@ O diagnóstico separado com `strace -f -c` contou 209.665/215.306 chamadas a `ep
 
 Evidências nas pastas `.work/wsl-sipp-direct-20261226-022018`, `.work/wsl-sipp-split-no-stdin-20261226-022354` e `.work/wsl-sipp-direct-no-stdin-20261226-022354`. Os resumos de syscall estão em `.work/wsl-sipp-syscalls-20261226-022224/direct` e `.work/wsl-sipp-direct-syscalls-no-stdin-20261226-022354/direct`. O tracer Debian 6.13 e libunwind8 foram extraídos no workspace e conferidos pelos SHA-256 oficiais. [strace amd64](https://packages.debian.org/trixie/amd64/strace/download) · [libunwind8 amd64](https://packages.debian.org/trixie/amd64/libunwind8/download)
 
-O próximo degrau é c128 a 10 CAPS com `-nostdin` no gerador direto e no Bridge. A capacidade c1250 e a causa do timeout histórico permanecem em investigação.
+### c128 com captura simultânea no WSL2
+
+O gerador direto e o Bridge usaram SIPp com `-nostdin`, 10 CAPS, um shard, PCMA e 20 s sustentados, com 19 s cobertos pelas amostras de CPU. As duas rodadas estabeleceram e completaram 380/380 chamadas, com 128 ativas na janela e sem retransmissão SIP. O maior processo SIPp usou 6,895% de uma CPU no direto e 7,632% no Bridge. O Bridge usou quatro pollers em um epoll e uma CPU lógica para o SBC.
+
+O p99 SIP foi de 0,345 ms no direto e 14,859 ms no Bridge. O p99 interno RTP amostral do Bridge foi de 0,287 ms na ida e 0,283 ms na volta. O replay do PCAP RTP encontrou 18.960 pares PCMA com payload idêntico e oito ocorrências sem par nas bordas. O PCAP NG teve 2.410 datagramas, com 380 DELETEs respondidos e zero descartes de captura. O replay SIP/NG vinculou as 380 sessões e confirmou BYE/200 nas duas pernas, com zero sessões residuais.
+
+```bash
+bash research/performance-lab-v3/capacity/run_local_bridge_diagnostic.sh /lab/runtime /lab/evidence/c128-direct direct-no-stdin c128
+bash research/performance-lab-v3/capacity/run_local_bridge_diagnostic.sh /lab/runtime /lab/evidence/c128-bridge split-no-stdin c128
+```
+
+Os relatórios estão em `.work/wsl-c128-direct-20261226-022739/direct/result.json` e `.work/wsl-c128-bridge-20261226-022739/bridge/result.json`, com SHA-256 `e646bb6fd8c221ced90767c25cdaa3ed5cd4aa50ef86ebbb7daa4665b17f05ca` e `5e16abb2f792551d8ef21ef9458eafff7660ee8d3ede73d3222cd865a9a84dca`.
+
+O resultado verifica o caminho de instrumentação local até c128. O diagnóstico c1250 exige quatro CPUs lógicas para o SBC, quatro para o gerador, dois shards, configuração RTPengine 32/1, três amostras RTP e capturas SIP e NG completas na mesma execução. Reserve pelo menos 400 MiB tanto no tmpfs quanto no destino e preserve os artefatos mesmo quando a rodada atingir o timeout externo.
 
 ## Degrau intermediário c1125
 

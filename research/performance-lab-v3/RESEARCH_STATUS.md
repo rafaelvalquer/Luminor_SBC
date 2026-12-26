@@ -66,6 +66,8 @@ O canário Bridge c16 no WSL2 verificou capturas simultâneas SIP e NG, 46 diál
 
 Separar as afinidades em duas CPUs lógicas por papel preservou os 46 diálogos e a drenagem, mas o c16 continuou `GENERATOR_LIMITED`. A coleta por thread encontrou cerca de uma CPU consumida por cada líder SIPp e menos de 1% por cada auxiliar. O próximo diagnóstico é identificar o caminho quente do líder com perfil por função ou syscall. [Evidências](capacity/README.md#janela-de-desativação-e-preparo-da-captura)
 
-O c16 direto reproduziu o consumo dos líderes sem SBC. Com `-nostdin`, o maior SIPp ficou em 1,750% de uma CPU no direto e no Bridge. Ambos completaram as 46 chamadas e o Bridge confirmou 46 deletes sem resíduos. O próximo patamar no diagnóstico local é c128 a 10 CAPS. [Comparação](capacity/README.md#entrada-interativa-do-sipp-no-wsl2)
+O c16 direto reproduziu o consumo dos líderes sem SBC. Com `-nostdin`, o maior SIPp ficou em 1,750% de uma CPU no direto e no Bridge. Ambos completaram as 46 chamadas e o Bridge confirmou 46 deletes sem resíduos. [Comparação](capacity/README.md#entrada-interativa-do-sipp-no-wsl2)
+
+O c128 local completou 380/380 chamadas no direto e no Bridge com `-nostdin` a 10 CAPS. No Bridge, p99 SIP de 14,859 ms, p99 RTP interno de 0,287/0,283 ms e 380 deletes com resposta. O próximo degrau diagnóstico é c1250 com reserva, prazo e retenção de artefatos compatíveis. [Prova](capacity/README.md#c128-com-captura-simultânea-no-wsl2)
 
 O observador P1.2 passou no Debian local já ativo no WSL2. O teste cobriu a falha de ciclo de vida identificada na revisão e rejeitou o rascunho. O canário RTP verificou 160 pacotes PCMA por braço. Um poller de mídia e o cpoller registraram prontidão no braço observado, com cinco TIDs verificados e zero omissões. A comparação de sobrecarga e a triagem com carga aguardam a reserva da bancada. [Prova PCMA](profiling/epoll-observer/README.md#canário-pcma-bidirecional)

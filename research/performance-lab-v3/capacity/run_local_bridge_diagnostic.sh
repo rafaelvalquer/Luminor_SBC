@@ -9,17 +9,27 @@ repo=$(realpath "$here/../../..")
 runtime=$(realpath "${1:?informe o bundle Linux}")
 out=${2:?informe o diretório de saída novo}
 layout=${3:-shared}
+profile=${4:-c16}
 case $layout in
     shared|split|split-no-stdin|direct|direct-no-stdin|direct-syscalls|direct-syscalls-no-stdin) ;;
     *) exit 2 ;;
 esac
+case $profile in
+    c16) calls=16; caps=4; window=5; settle=2 ;;
+    c128)
+        [[ $layout == direct-no-stdin || $layout == split-no-stdin ]]
+        calls=128; caps=10; window=20; settle=5
+        ;;
+    *) exit 2 ;;
+esac
 
-if [[ $# == 2 || $# == 3 ]]; then
+if [[ $# -le 4 ]]; then
     exec timeout 100 unshare --user --map-root-user --net --pid --fork --kill-child --mount-proc \
-        bash "$0" "$runtime" "$out" "$layout" "$(readlink /proc/self/ns/net)" "$(readlink /proc/self/ns/user)"
+        bash "$0" "$runtime" "$out" "$layout" "$profile" \
+        "$(readlink /proc/self/ns/net)" "$(readlink /proc/self/ns/user)"
 fi
 
-[[ $# == 5 && $$ == 1 && $4 != "$(readlink /proc/self/ns/net)" && $5 != "$(readlink /proc/self/ns/user)" ]]
+[[ $# == 6 && $$ == 1 && $5 != "$(readlink /proc/self/ns/net)" && $6 != "$(readlink /proc/self/ns/user)" ]]
 [[ $(ip -o link show | awk -F': ' '{print $2}') == lo ]]
 for family in -4 -6; do
     [[ -z $(ip "$family" route show table all default) ]]
@@ -69,7 +79,8 @@ if [[ $layout == direct* ]]; then
         trace=(--sipp-syscall-summary)
     fi
     taskset -c "$support_cpu" python3 -B "$repo/benchmarks/capacity-cps10/generator/generator_direct.py" \
-        --sipp "$sipp" --mode bridge --run-id "wsl-$layout-c16" --calls 16 --caps 4 --window 5 --settle 2 \
+        --sipp "$sipp" --mode bridge --run-id "wsl-$layout-$profile" \
+        --calls "$calls" --caps "$caps" --window "$window" --settle "$settle" \
         --shards 1 --sample-sipp-tasks --gen-cpus "$gen_cpus" --uac-cpus "$uac_cpus" --uas-cpus "$uas_cpus" \
         --tcpdump-cpu "$support_cpu" --tcpdump-user "$capture_user" --capture sip --rtp-sample-seconds 1.2 \
         --keep-full-pcap "${trace[@]}" "${stdin_args[@]}" --out "$scratch/direct"
@@ -79,8 +90,8 @@ export LUMINOR_NG_TCPDUMP_USER=$capture_user
 taskset -c "$support_cpu" bash "$here/../network/observe_ng.sh" "$scratch/ng" \
     python3 -B "$repo/benchmarks/capacity-cps10/generator/experiment.py" \
     --runtime "$runtime" --compile-trunks "$repo/engines/opensips/compile-trunks.py" \
-    --sipp "$sipp" --machine ryzen-local-diagnostic --mode bridge --run-id "wsl-bridge-diagnostic-c16-$layout" \
-    --calls 16 --caps 4 --window 5 --settle 2 --shards 1 --sample-sipp-tasks \
+    --sipp "$sipp" --machine ryzen-local-diagnostic --mode bridge --run-id "wsl-bridge-diagnostic-$profile-$layout" \
+    --calls "$calls" --caps "$caps" --window "$window" --settle "$settle" --shards 1 --sample-sipp-tasks \
     --sbc-cpus "$sbc_cpu" --gen-cpus "$gen_cpus" --uac-cpus "$uac_cpus" --uas-cpus "$uas_cpus" \
     --tcpdump-cpu "$support_cpu" --tcpdump-user "$capture_user" \
     --rtpengine-threads 4 --capture sip --rtp-capture sample --rtp-sample-seconds 1.2 \
