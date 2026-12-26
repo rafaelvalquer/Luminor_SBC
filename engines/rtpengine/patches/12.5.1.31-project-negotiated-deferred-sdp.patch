@@ -1,0 +1,349 @@
+--- a/include/sdp.h
++++ b/include/sdp.h
+@@ -64,6 +64,7 @@
+ int sdp_streams(const sdp_sessions_q *sessions, sdp_streams_q *streams, sdp_ng_flags *);
+ void sdp_streams_clear(sdp_streams_q *);
+ void sdp_sessions_clear(sdp_sessions_q *sessions);
++GString *sdp_project_audio_payload(const str *, const sdp_sessions_q *, unsigned int);
+ typedef struct {
+ 	str session_name;
+ 	GString *last_out_sdp;
+--- a/daemon/sdp.c
++++ b/daemon/sdp.c
+@@ -1483,6 +1483,131 @@
+ 
+ 
+ 
++/* Codec attributes skipped by the parser must not survive projection. */
++static bool sdp_projection_gap_clean(const char *start, const char *end)
++{
++	while (start < end) {
++		size_t available = end - start;
++		if ((available >= 9 && !memcmp(start, "a=rtpmap:", 9))
++				|| (available >= 7 && !memcmp(start, "a=fmtp:", 7))
++				|| (available >= 10 && !memcmp(start, "a=rtcp-fb:", 10)))
++			return false;
++		const char *newline = memchr(start, '\n', available);
++		if (!newline)
++			break;
++		start = newline + 1;
++	}
++	return true;
++}
++
++static bool sdp_projection_attribute_payload(const str *line, int offset, int pt)
++{
++	if (line->len <= offset)
++		return false;
++	const char *start = line->s + offset;
++	const char *end = line->s + line->len;
++	if (pt == -1)
++		return end - start > 1 && start[0] == '*' && (start[1] == ' ' || start[1] == '\t');
++	unsigned int parsed = 0;
++	const char *p = start;
++	while (p < end && p - start < 3 && g_ascii_isdigit(*p)) {
++		parsed = parsed * 10 + *p - '0';
++		p++;
++	}
++	return p > start && p < end && (*p == ' ' || *p == '\t') && (int) parsed == pt;
++}
++
++/* For comparison only. The original SDP and parsed session remain owned by its caller. */
++GString *sdp_project_audio_payload(const str *body, const sdp_sessions_q *sessions, unsigned int keep)
++{
++	if (sessions->length != 1 || keep > 127)
++		return NULL;
++	const struct sdp_session *session = sessions->head->data;
++	if (session->media_streams.length != 1)
++		return NULL;
++	const struct sdp_media *media = session->media_streams.head->data;
++	if (str_cmp(&media->media_type_str, "audio") || str_cmp(&media->transport, "RTP/AVP"))
++		return NULL;
++
++	bool formats[128] = {0};
++	const str *retained = NULL;
++	for (const GList *node = media->format_list.head; node; node = node->next) {
++		const str *format = node->data;
++		unsigned int pt = 0;
++		if (format->len < 1 || format->len > 3)
++			return NULL;
++		for (int i = 0; i < format->len; i++) {
++			if (!g_ascii_isdigit(format->s[i]))
++				return NULL;
++			pt = pt * 10 + format->s[i] - '0';
++		}
++		if (pt > 127 || formats[pt])
++			return NULL;
++		formats[pt] = true;
++		if (pt == keep)
++			retained = format;
++	}
++	if (!retained)
++		return NULL;
++
++	const char *end = body->s + body->len;
++	if (media->formats.s < body->s || media->formats.s > end
++			|| media->formats.len > end - media->formats.s
++			|| !sdp_projection_gap_clean(body->s, media->formats.s))
++		return NULL;
++	g_autoptr(GString) projected = g_string_sized_new(body->len);
++	g_string_append_len(projected, body->s, media->formats.s - body->s);
++	g_string_append_len(projected, retained->s, retained->len);
++	const char *cursor = media->formats.s + media->formats.len;
++	bool retained_rtpmap = false, retained_fmtp = false;
++	for (const attributes_list *node = media->attributes.list.head; node; node = node->next) {
++		const struct sdp_attribute *attr = node->data;
++		int pt, offset;
++		switch (attr->attr) {
++			case ATTR_RTPMAP:
++				pt = attr->rtpmap.rtp_pt.payload_type;
++				offset = sizeof("a=rtpmap:") - 1;
++				if (pt == (int) keep) {
++					if (retained_rtpmap)
++						return NULL;
++					retained_rtpmap = true;
++				}
++				break;
++			case ATTR_FMTP:
++				pt = attr->fmtp.payload_type;
++				offset = sizeof("a=fmtp:") - 1;
++				if (pt == (int) keep) {
++					if (retained_fmtp)
++						return NULL;
++					retained_fmtp = true;
++				}
++				break;
++			case ATTR_RTCP_FB:
++				pt = attr->rtcp_fb.payload_type;
++				offset = sizeof("a=rtcp-fb:") - 1;
++				break;
++			default:
++				continue;
++		}
++		if (attr->full_line.s < cursor || attr->full_line.s > end
++				|| attr->full_line.len > end - attr->full_line.s
++				|| !sdp_projection_gap_clean(cursor, attr->full_line.s)
++				|| !sdp_projection_attribute_payload(&attr->full_line, offset, pt))
++			return NULL;
++		if (pt != -1 && (pt < 0 || pt > 127 || !formats[pt]))
++			return NULL;
++		g_string_append_len(projected, cursor, attr->full_line.s - cursor);
++		/* Preserve the retained payload and wildcard feedback. */
++		if (pt == (int) keep || pt == -1)
++			g_string_append_len(projected, attr->full_line.s, attr->full_line.len);
++		cursor = attr->full_line.s + attr->full_line.len;
++	}
++	if (!sdp_projection_gap_clean(cursor, end))
++		return NULL;
++	g_string_append_len(projected, cursor, end - cursor);
++	return g_steal_pointer(&projected);
++}
++
+ static int __rtp_payload_types(struct stream_params *sp, struct sdp_media *media)
+ {
+ 	GHashTable *ht_rtpmap, *ht_fmtp, *ht_rtcp_fb;
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2061,6 +2061,7 @@
+ 		case CSH_LOOKUP("codec-peak"):
+ 		case CSH_LOOKUP("codec-transaction"):
+ 		case CSH_LOOKUP("codec-defer"):
++		case CSH_LOOKUP("codec-project-negotiated"):
+ 		case CSH_LOOKUP("codec-rtcp-branch"):
+ 		case CSH_LOOKUP("codec-final"):
+ 			// Consumed by the offer/answer command handler.
+@@ -2472,6 +2473,7 @@
+ 	char *fingerprint;
+ 	unsigned int sockets[4];
+ 	bool bridge_swap;
++	bool project_negotiated;
+ 	enum bridge_codec_transition bridge_transition;
+ };
+ 
+@@ -2486,8 +2488,9 @@
+ }
+ 
+ /* Reject extensions until their effect on the committed graph can be validated. */
+-static bool deferred_direction_options(const bencode_item_t *input, bool allow_codec, bool allow_branch) {
+-	bool has_branch = false;
++static bool deferred_direction_options(const bencode_item_t *input, bool allow_codec, bool allow_branch,
++		bool allow_projection) {
++	bool has_branch = false, has_projection = false;
+ 	for (const bencode_item_t *key = input->child; key; key = key->sibling->sibling) {
+ 		if (!bencode_strcmp(key, "command") || !bencode_strcmp(key, "call-id")
+ 				|| !bencode_strcmp(key, "from-tag") || !bencode_strcmp(key, "to-tag")
+@@ -2495,6 +2498,13 @@
+ 				|| !bencode_strcmp(key, "codec-final") || !bencode_strcmp(key, "codec-defer")
+ 				|| (allow_codec && !bencode_strcmp(key, "codec")))
+ 			continue;
++		if (!bencode_strcmp(key, "codec-project-negotiated")) {
++			if (!allow_projection || has_projection || key->sibling->type != BENCODE_INTEGER
++					|| key->sibling->value != 1)
++				return false;
++			has_projection = true;
++			continue;
++		}
+ 		if (!bencode_strcmp(key, "codec-rtcp-branch")) {
+ 			if (!allow_branch || has_branch || key->sibling->type != BENCODE_STRING)
+ 				return false;
+@@ -2529,7 +2539,7 @@
+ 	return BRIDGE_CODEC_UNCHANGED;
+ }
+ 
+-static int direction_payload(const struct codec_store *codecs) {
++static int direction_active_payload(const struct codec_store *codecs, bool project_negotiated) {
+ 	if (codecs->codec_prefs.length != 1)
+ 		return -1;
+ 	const rtp_payload_type *pt = codecs->codec_prefs.head->data;
+@@ -2540,11 +2550,17 @@
+ 	if (pt->payload_type == 0 && !str_cmp(&pt->encoding, "PCMU") && !pt->format_parameters.len)
+ 		return 0;
+ 	if (pt->payload_type == 18 && !str_cmp(&pt->encoding, "G729")
+-			&& !str_cmp(&pt->format_parameters, "annexb=no"))
++			&& (!str_cmp(&pt->format_parameters, "annexb=no")
++				|| (project_negotiated && (!pt->format_parameters.len
++					|| !str_cmp(&pt->format_parameters, "annexb=yes")))))
+ 		return 18;
+ 	return -1;
+ }
+ 
++static int direction_payload(const struct codec_store *codecs) {
++	return direction_active_payload(codecs, false);
++}
++
+ static bool direction_sink_matches(const sink_handler_q *sinks, const struct packet_stream *peer,
+ 		bool enabled, bool transcoding)
+ {
+@@ -2661,9 +2677,35 @@
+ 	return baseline && candidate && (!bump || proposed_version > prior_version) && g_string_equal(baseline, candidate);
+ }
+ 
++static bool direction_contains_payload(const struct codec_store *codecs, const rtp_payload_type *active)
++{
++	bool found = false;
++	for (const rtp_pt_list *node = codecs->codec_prefs.head; node; node = node->next) {
++		const rtp_payload_type *pt = node->data;
++		if (pt->payload_type != active->payload_type)
++			continue;
++		if (found || !rtp_payload_type_eq_nf(active, pt))
++			return false;
++		found = true;
++	}
++	return found;
++}
++
++static bool direction_projected_sdp(const struct call_monologue *sender, const str *sdp,
++		const sdp_sessions_q *parsed, unsigned int source_pt)
++{
++	g_autoptr(GString) prior = sdp_project_audio_payload(&sender->last_in_sdp, &sender->last_in_sdp_parsed, source_pt);
++	g_autoptr(GString) proposed = sdp_project_audio_payload(sdp, parsed, source_pt);
++	if (!prior || !proposed)
++		return false;
++	str prior_view = {.s = prior->str, .len = prior->len};
++	str proposed_view = {.s = proposed->str, .len = proposed->len};
++	return direction_only_sdp(&prior_view, &proposed_view, -1, -1, false);
++}
++
+ static bool deferred_direction_pair(const struct call_dialogue_plan *dialogue,
+ 		const struct stream_params *sp, offer_sdp_plan *plan, unsigned int sockets[4], int *source_pt,
+-		bool *bridge_swap, enum bridge_codec_transition transition, bool answering)
++		bool *bridge_swap, enum bridge_codec_transition transition, bool answering, bool project_negotiated)
+ {
+ 	struct call_media *source = dialogue->sender->medias->pdata[0];
+ 	struct call_media *dest = dialogue->recipient->medias->pdata[0];
+@@ -2671,7 +2713,8 @@
+ 	struct packet_stream *dst_rtp = dest->streams.head->data;
+ 	struct packet_stream *src_rtcp = source->streams.head->next->data;
+ 	struct packet_stream *dst_rtcp = dest->streams.head->next->data;
+-	int src_pt = direction_payload(&source->codecs), dst_pt = direction_payload(&dest->codecs);
++	int src_pt = direction_active_payload(&source->codecs, project_negotiated);
++	int dst_pt = direction_active_payload(&dest->codecs, project_negotiated);
+ 	bool transcoding = src_pt != dst_pt;
+ 	bool upgrade = transition == BRIDGE_CODEC_UPGRADE;
+ 	bool downgrade = transition == BRIDGE_CODEC_DOWNGRADE;
+@@ -2679,7 +2722,9 @@
+ #ifdef WITH_TRANSCODING
+ 	*bridge_swap = !transcoding && ((src_pt == 8 && proposed_pt == 0) || (src_pt == 0 && proposed_pt == 8));
+ #endif
+-	if (src_pt < 0 || dst_pt < 0 || (!*bridge_swap && !transition && proposed_pt != src_pt)
++	if (project_negotiated && (!transcoding || transition || *bridge_swap))
++		return false;
++	if (src_pt < 0 || dst_pt < 0 || (!project_negotiated && !*bridge_swap && !transition && proposed_pt != src_pt)
+ 			|| (!*bridge_swap && !transition && !transcoding && src_pt != 8 && src_pt != 0)
+ 			|| (upgrade && (transcoding || (src_pt != 8 && src_pt != 0)
+ 					|| proposed_pt != (answering ? 18 : src_pt)))
+@@ -2709,6 +2754,11 @@
+ 		return false;
+ 
+ 	const struct stream_params *prior = dialogue->sender->last_in_sdp_streams.head->data;
++	if (project_negotiated) {
++		const rtp_payload_type *active = source->codecs.codec_prefs.head->data;
++		if (!direction_contains_payload(&prior->codecs, active) || !direction_contains_payload(&sp->codecs, active))
++			return false;
++	}
+ 	if (sp->ptime != prior->ptime
+ 			|| (sp->ptime > 0 && (sp->ptime != source->ptime || sp->ptime != dest->ptime))
+ 			|| sp->num_ports != prior->num_ports
+@@ -3083,6 +3133,8 @@
+ 		return "Codec transaction does not match the pending offer";
+ 
+ 	struct deferred_codec_offer *offer = state->deferred;
++	bool project_negotiated = offer ? offer->project_negotiated :
++		bencode_dictionary_get(input, "codec-project-negotiated") != NULL;
+ 	enum bridge_codec_transition transition = offer ? offer->bridge_transition
+ 		: streams->length == 1 ? bridge_codec_options(input,
+ 				direction_payload(&streams->head->data->codecs)) : BRIDGE_CODEC_UNCHANGED;
+@@ -3105,7 +3157,8 @@
+ 			|| CALL_ISSET(call, DROP_TRAFFIC) || IS_FOREIGN_CALL(call) || state->lease.pending
+ 			|| !state->last_transaction || parsed->length != 1 || dialogue.initial || !dialogue.known_subscription
+ 			|| streams->length != 1 || !deferred_direction_options(input, transition && !offer,
+-					defer && !offer && rtpe_config.homer_rtcp_monologues)
++					defer && !offer && rtpe_config.homer_rtcp_monologues, defer && !offer)
++			|| (project_negotiated && !CALL_ISSET(call, STRICT_PAYLOADS))
+ 			|| !can_prepare_offer_sdp(&dialogue, streams, flags))
+ 		return "Codec defer requires a stable userspace audio dialogue";
+ 	if (call->medias.length != 2)
+@@ -3119,9 +3172,13 @@
+ 	int source_pt;
+ 	bool bridge_swap = false;
+ 	if (dialogue.sender->deleted || dialogue.recipient->deleted
+-			|| !deferred_direction_pair(&dialogue, sp, &plan, sockets, &source_pt, &bridge_swap, transition, offer != NULL)
+-			|| !direction_only_sdp(&dialogue.sender->last_in_sdp, sdp, bridge_swap || (transition && offer) ? source_pt : -1,
+-				bridge_swap || (transition && offer) ? direction_payload(&sp->codecs) : -1, transition != BRIDGE_CODEC_UNCHANGED))
++			|| !deferred_direction_pair(&dialogue, sp, &plan, sockets, &source_pt, &bridge_swap,
++				transition, offer != NULL, project_negotiated))
++		return "Codec defer requires unchanged supported codecs and RTP endpoints";
++	bool compare_bridge = bridge_swap || (transition && offer);
++	if (project_negotiated ? !direction_projected_sdp(dialogue.sender, sdp, parsed, source_pt)
++			: !direction_only_sdp(&dialogue.sender->last_in_sdp, sdp, compare_bridge ? source_pt : -1,
++				compare_bridge ? direction_payload(&sp->codecs) : -1, transition != BRIDGE_CODEC_UNCHANGED))
+ 		return "Codec defer requires unchanged supported codecs and RTP endpoints";
+ 	const bool transcoding = MEDIA_ISSET(plan.recipient, TRANSCODING);
+ 	struct codec_quota_vector observed;
+@@ -3188,7 +3245,7 @@
+ 			.rtcp_pending_epoch = rtcp_pending_epoch,
+ 			.sdp = *sdp, .parsed = *parsed, .streams = *streams, .rewrite = rewrite,
+ 			.rendered = g_steal_pointer(&rendered), .fingerprint = g_steal_pointer(&fingerprint),
+-			.bridge_swap = bridge_swap, .bridge_transition = transition,
++			.bridge_swap = bridge_swap, .bridge_transition = transition, .project_negotiated = project_negotiated,
+ 		};
+ 		memcpy(state->deferred->sockets, sockets, sizeof(sockets));
+ 		*sdp = STR_NULL;
+@@ -3274,7 +3331,7 @@
+ 	long long generation = bencode_dictionary_get_integer(input, "codec-transaction", 0);
+ 	if (generation <= 0 || !bencode_dictionary_get_str(input, "call-id", &call_id)
+ 			|| !bencode_dictionary_get_str(input, "from-tag", &from)
+-			|| !bencode_dictionary_get_str(input, "to-tag", &to) || !deferred_direction_options(input, false, false))
++			|| !bencode_dictionary_get_str(input, "to-tag", &to) || !deferred_direction_options(input, false, false, false))
+ 		return "Codec abort requires a call, tags and positive generation";
+ 
+ 	g_autoptr(call_t) call = call_get(&call_id);
+@@ -3343,6 +3400,8 @@
+ 	bencode_item_t *defer = bencode_dictionary_get(input, "codec-defer");
+ 	if (defer && (!admission || opmode != OP_OFFER || defer->type != BENCODE_INTEGER || defer->value != 1))
+ 		return "Codec defer requires an enabled offer with value 1";
++	if (!defer && bencode_dictionary_get(input, "codec-project-negotiated"))
++		return "Codec projection requires a deferred offer";
+ 	if (!admission && (bencode_dictionary_get(input, "codec-transaction") ||
+ 				bencode_dictionary_get(input, "codec-final")))
+ 		return "Codec direction admission is disabled";

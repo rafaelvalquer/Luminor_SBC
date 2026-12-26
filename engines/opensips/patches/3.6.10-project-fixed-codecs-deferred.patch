@@ -1,0 +1,128 @@
+--- a/modules/rtpengine/rtpengine_direction.h
++++ b/modules/rtpengine/rtpengine_direction.h
+@@ -29,6 +29,7 @@
+ 
+ #define RTPE_DIRECTION_REPLACE_ORIGIN 1U
+ #define RTPE_DIRECTION_REPLACE_CONNECTION 2U
++#define RTPE_DIRECTION_PROJECT_NEGOTIATED 4U
+ 
+ /* from/to are in the orientation of the offer for every operation.
+  * SDP is output in pkg memory for a confirmed prepare or commit. */
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -5372,7 +5372,9 @@
+ 		}
+ 	}
+ 	if (op == RTPE_DIRECTION_PREPARE) {
+-		if (!bencode_dictionary_add_integer(dict, "codec-defer", 1))
++		if (!bencode_dictionary_add_integer(dict, "codec-defer", 1)
++				|| ((replace_flags & RTPE_DIRECTION_PROJECT_NEGOTIATED)
++					&& !bencode_dictionary_add_integer(dict, "codec-project-negotiated", 1)))
+ 			goto done;
+ 		if (media && media->branch != RTP_RELAY_ALL_BRANCHES) {
+ 			int length = snprintf(rtcp_branch, sizeof rtcp_branch, "br%d", media->branch);
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -623,13 +623,52 @@
+ 	return 0;
+ }
+ 
++/* Match the compiler's precisely bounded profile. Arbitrary relay flags are
++ * still unsupported in the deferred protocol. */
++static int deferred_fixed_codec_options(struct rtp_relay_sess *sess, unsigned int replace_flags[2])
++{
++	static const str types = str_init("RTP/AVP");
++	static const str caller[] = {
++		str_init("replace-origin replace-session-connection codec-strip-full codec-except-PCMA codec-mask-PCMA codec-transcode-G729"),
++		str_init("replace-origin replace-session-connection codec-strip-full codec-except-PCMU codec-mask-PCMU codec-transcode-G729"),
++	};
++	static const str callee[] = {
++		str_init("replace-origin replace-session-connection codec-strip-full codec-except-G729 codec-mask-G729 codec-transcode-PCMA"),
++		str_init("replace-origin replace-session-connection codec-strip-full codec-except-G729 codec-mask-G729 codec-transcode-PCMU"),
++	};
++	for (int leg = RTP_RELAY_CALLER; leg <= RTP_RELAY_CALLEE; leg++) {
++		if (!sess->legs[leg] || rtp_leg_disabled(sess->legs[leg])
++				|| !str_match(&sess->legs[leg]->flags[RTP_RELAY_FLAGS_TYPE], &types))
++			return -1;
++		for (int field = RTP_RELAY_FLAGS_FIRST; field < RTP_RELAY_FLAGS_DELETE; field++) {
++			if (field != RTP_RELAY_FLAGS_SELF && field != RTP_RELAY_FLAGS_TYPE
++					&& sess->legs[leg]->flags[field].len)
++				return -1;
++		}
++	}
++	for (unsigned int law = 0; law < sizeof(caller) / sizeof(caller[0]); law++) {
++		if (str_match(&sess->legs[RTP_RELAY_CALLER]->flags[RTP_RELAY_FLAGS_SELF], &caller[law])
++				&& str_match(&sess->legs[RTP_RELAY_CALLEE]->flags[RTP_RELAY_FLAGS_SELF], &callee[law])) {
++			replace_flags[RTP_RELAY_CALLER] = replace_flags[RTP_RELAY_CALLEE] =
++				RTPE_DIRECTION_REPLACE_ORIGIN | RTPE_DIRECTION_REPLACE_CONNECTION
++				| RTPE_DIRECTION_PROJECT_NEGOTIATED;
++			return 0;
++		}
++	}
++	return -1;
++}
++
+ /* Only the media policy represented by this wire contract may use the pilot. */
+ static int deferred_relay_options(struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess,
+ 		unsigned int replace_flags[2])
+ {
+ 	static str profile = str_init("RTP/AVP");
++	static str strict_payloads = str_init("strict-payloads");
+ 	int leg, field;
+ 
++	if (str_match(&ctx->flags, &strict_payloads))
++		return deferred_fixed_codec_options(sess, replace_flags);
++
+ 	replace_flags[RTP_RELAY_CALLER] = 0;
+ 	if (deferred_replace_options(&ctx->flags, &replace_flags[RTP_RELAY_CALLER]) < 0)
+ 		return -1;
+@@ -2176,9 +2215,38 @@
+ 	return ret;
+ }
+ 
++/* A configured all-branches template can coexist with one concrete attempt.
++ * It has leg settings but no RTPengine state or callback ownership. */
++static int failed_setup_only_attempt(const struct rtp_relay_ctx *ctx,
++		const struct rtp_relay_sess *sess)
++{
++	const struct list_head *head = &ctx->sessions;
++	const struct list_head *entry;
++	const struct rtp_relay_sess *template;
++
++	if (head->next == &sess->list && head->prev == &sess->list)
++		return 1;
++	if (sess->index < 0)
++		return 0;
++	if (head->next == &sess->list)
++		entry = sess->list.next;
++	else if (head->prev == &sess->list)
++		entry = head->next;
++	else
++		return 0;
++	if (entry == head || (entry->next != head && entry->next != &sess->list))
++		return 0;
++
++	template = list_entry(entry, struct rtp_relay_sess, list);
++	return template->index == RTP_RELAY_ALL_BRANCHES && template->relay == sess->relay &&
++		!template->state && !template->server.node.s && !template->server.node.len &&
++		!template->codec_generation && !template->setup_transactions &&
++		!template->live_id && !template->media_attempt;
++}
++
+ /* Called with the relay context locked. The TM final precedes B2BL's
+  * retry decision; the same policy therefore covers finals without an alternate.
+- * A wildcard delete is safe only for the sole session and no copies. */
++ * A wildcard delete is safe only for the sole media attempt and no copies. */
+ static int failed_setup_delete(int type, struct tmcb_params *p,
+ 		struct rtp_relay_b2b_reply *reply)
+ {
+@@ -2188,8 +2256,7 @@
+ 	if (!reply->offered_initial || type != TMCB_LOCAL_COMPLETED || !p->setup_final_eligible)
+ 		return 0;
+ 	if (ctx->established || rtp_relay_ctx_established(ctx) || !rtp_relay_ctx_b2b(ctx) ||
+-			ctx->sessions.next != &sess->list || ctx->sessions.prev != &sess->list ||
+-			!list_empty(&ctx->copy_contexts) || sess->setup_transactions != 1 ||
++			!failed_setup_only_attempt(ctx, sess) || !list_empty(&ctx->copy_contexts) || sess->setup_transactions != 1 ||
+ 			!rtp_sess_pending(sess) || !rtp_sess_ongoing(sess) ||
+ 			rtp_sess_success(sess) || rtp_sess_late(sess) || !sess->server.node.len)
+ 		return 0;

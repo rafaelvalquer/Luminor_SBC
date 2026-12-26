@@ -464,6 +464,36 @@ Os roteiros `installer-preflight.sh` e `run.sh` ficam em `E:/Luminor-SBC-console
 | `evidence/guard.json` | `9c5bbaa95d8ab0d2f0e9fbd055dde6d9dbf43afa4a8fcbb3d1d2683ae32fad02` |
 | `codec-cac2f990-vm/SHA256SUMS` | `a4bdfde272d338d68c6c83d6f2cce220c6131735935a0a744b549cd46c0bf62f` |
 
+### Projeção do payload negociado em bancada
+
+O OpenSIPS envia `codec-project-negotiated=1` no PREPARE quando as duas pernas usam o perfil fixo compilado, com RTP/AVP e payload estrito. O RTPengine vincula a opção à geração e compara o SDP antigo com o novo após projetar ambos no payload ativo. A comparação mantém as verificações de transporte, porta, `fmtp` e tamanho dos pacotes. O COMMIT conserva o grafo de conversão e as reservas da chamada. O ABORT descarta a proposta. A revisão independente identificou casos de atributos de payload malformados e confirmou os campos de ownership do molde de pernas usado pelo failover. O ramo alternativo só é liberado após DELETE confirmado e quando existe uma única tentativa de mídia.
+
+O daemon foi compilado em chroot Debian 13 com G.729. Os módulos OpenSIPS 3.6.10 foram recompilados sobre a árvore da candidata. Ambos os patches conferiram com `patch --dry-run --reverse -F0` e os três scripts de build alterados passaram `bash -n`.
+
+Execute os roteiros abaixo a partir do worktree, com os binários pareados, os tons de teste e a entrada de pacote disponíveis. Os roteiros usados no ensaio estão em `E:/Luminor-SBC-console-3d69e0d9/qualification/codec-cac2f990-vm`.
+
+```bash
+unshare -n bash "$scripts/run-deferred-projection-ng.sh" "$PWD" "$out/ng-projection-v3" sdp-projection-v3
+env LUMINOR_DEFERRED_DAEMON_BUILD=sdp-projection-v3 LUMINOR_TEST_B2B_POLICY_MODULE="$b2b" \
+  unshare -n bash "$scripts/run-profile-sip-projection.sh" "$out/sip-projection-v3" \
+  "$PWD" "$package_input" "$PWD/lab/check-transcode-profile-sip.py" \
+  "$tone_input" "$out/sip-projection-v3/audio"
+```
+
+O controle NG passou 16 combinações de PCMA e PCMU, uma origem por perna, SDP inicial simples e misto, e Annex B explícito e implícito. PREPARE, COMMIT, ABORT e replay passaram. Mudanças de porta, `fmtp`, opção indevida e atributo inválido foram recusados. O teste SIP passou três chamadas e seis re-INVITEs. Cada troca teve 200 RTP por sentido e tons decodificados. Também passaram failover PCMA após 503, quota 503 com mídia preservada na chamada ativa, CANCEL 487 e quatro recusas 488. Os cenários verificaram limpeza da mídia.
+
+As evidências estão em `LuminorP7Recovery:/root/luminor-p7/candidate-transcode-guard-cac2f990-v1/next-rtpengine-source`.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| Daemon RTPengine | `4ec067ad4d405ab49ace5d3363ac98c3e471cfa22ce9acefc4026936cea4db27` |
+| `rtp_relay.so` | `269cea93548e580c5a8e2b7945315dad2cb6c9a4e8c433988be571c1da71c808` |
+| `rtpengine.so` | `f73275ac3417868df0f3e024de67f8d4c80318dc8e6799e9d2ad55c30441c3f4` |
+| `ng-projection-v3/results.json` | `64b0053f59a8bd1f55ae38cfdf17c3cf2d7d972d282c80e165793d77dc8d0324` |
+| `sip-projection-v3/results.json` | `45db20a13686454abbc28cadb02bcb3cf118469d001536b351b6e49e2d099b0c` |
+
+A bancada habilitou as transações diferidas diretamente. Ainda falta validar o bundle instalado pelo fluxo de publicação autenticada com recibos W2 e continuidade de RTP e RTCP durante a transação. A guarda segue ativa no compilador e no instalador até concluir esse gate.
+
 ## Limites e contadores do relay
 
 Para uma execução dedicada, configure um limite baixo e timeouts explícitos no RTPengine:

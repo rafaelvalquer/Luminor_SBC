@@ -8,7 +8,7 @@ Os dois boots recuperaram os 11 arquivos verificados da fila offline. A chamada 
 
 ## Compatibilidade do perfil G.729 com W2 diferido
 
-Em `1b420a3f`, a publicação via API e o áudio da chamada inicial passaram. O primeiro re-INVITE recebeu 503 antes de chegar ao tronco ou ao RTPengine. O pacote com a guarda `21ecd5d2` recusou a combinação no preflight e na API com HTTP 422/409. A revisão ativa ficou estável, com RTP e RTCP bilaterais nas 19 janelas. A próxima correção deve preservar o grafo negociado no caminho diferido e projetar o SDP misto nos codecs da perna. [Recusa instalada](docs/development/media-p2.md#recusa-instalada-em-21ecd5d2).
+Em `1b420a3f`, a publicação via API e o áudio inicial passaram, mas o primeiro re-INVITE recebeu 503. A guarda `21ecd5d2` passou no preflight e na API, com RTP e RTCP bilaterais nas 19 janelas. A candidata de bancada agora preserva o grafo negociado em 16 casos NG e passou seis re-INVITEs SIP com PCMA, PCMU e failover. O próximo gate é montar os módulos e o daemon no mesmo bundle e provar publicação, recibos W2 e áudio durante PREPARE, COMMIT e ABORT no Debian 13 instalado. [Evidências da bancada](docs/development/media-p2.md#projeção-do-payload-negociado-em-bancada).
 
 ## Conversão G.711 e G.729 por perna passou em bancada
 
