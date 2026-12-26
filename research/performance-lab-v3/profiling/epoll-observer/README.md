@@ -164,3 +164,14 @@ O laudo do braço de 128 fica em `.work/wsl-p1-2-poller128-c1000-20261226/observ
 A hipótese é que reduzir o limite de 128 para 16 altera o custo de CPU e a cauda de encaminhamento sob o mesmo tráfego. A ordem do primeiro bloco é 128 → 16 → 16 → 128. O perfil mantém 32 pollers em um epoll, 1.000 chamadas PCMA a 10 CAPS, uma janela de 60 s, as quatro CPUs lógicas do SBC e três trechos RTP. Os dois braços são controle do mesmo executável, com o observador desativado.
 
 Cada rodada exige os gates do Bridge, cobertura do sampler, mesma proveniência de binários e bibliotecas, confirmação dos DELETEs por identidade e zero resíduos. O bloco inicial estima a diferença pareada de CPU e p99 e registra a variação entre os dois controles de 128. A confirmação de ganho segue o critério P1 de três blocos, redução média de pelo menos 5% e IC95% abaixo de zero. As rodadas WSL2 continuam diagnósticas.
+
+O primeiro par, na ordem 128 → 16, concluiu 1.652 chamadas e DELETEs por braço a 10 CAPS, com zero resíduos. O replay conferiu 873.590 pares PCMA sem alteração de payload ou lacunas internas nas amostras.
+
+| Limite | CPU RTPengine (% de um núcleo) | p99 SIP (ms) | Maior p99 RTP interno (ms) | Maior p95 por SSRC (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 128 | 231,323 | 2,433 | 0,780 | 0,587 |
+| 16 | 222,932 | 3,315 | 0,692 | 0,715 |
+
+O delta de CPU foi −3,63% no primeiro par. O auditor registrou `INCONCLUSIVE` com 1/2 pares elegíveis no bloco. O executor interrompeu a primeira tentativa de `size16-b` antes da carga, com 325.169.152 bytes livres no destino. O log está preservado em `attempt-size16-b-storage-20261226`, com SHA-256 `928ca13ddd6719d007d9bc41855cebac0bf83a49156045e4cb90f5a91f6a3d4b`.
+
+Durante a interrupção, a prova funcional Bridge 4×1 usou a mesma trava da bancada e encerrou antes da retomada. A compactação de 100 PCAPs e logs de campanhas encerradas recuperou 394.928.128 bytes sem alterar os hashes. O recibo fica em `closed-evidence-ntfs.json` na campanha. A retomada verifica os hashes do primeiro par, mantém sua evidência e executa apenas os braços 16 → 128.

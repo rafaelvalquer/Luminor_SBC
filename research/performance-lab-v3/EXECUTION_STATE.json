@@ -6,7 +6,7 @@
   "phase": "P1 diagnóstico e controle, P2 mitigação inconclusiva, P3.2 reancoragem, P4 Bridge funcional, P8 e P10 preparação",
   "experiment": "P1.2 poller-size c1000",
   "hypothesis": "Em c1000 32/1, reduzir de 128 para 16 eventos por espera pode alterar CPU e cauda de encaminhamento. O ABBA mede o efeito sem o observador.",
-  "last_completed": "Braços observados c1000 de 16 e 128 elegíveis. 1.652 chamadas e DELETEs por braço, com 33.056 e dois lotes cheios, respectivamente. A campanha de F permanece NO_CONFIRMED_GAIN.",
+  "last_completed": "Primeiro par c1000 sem observador elegível, delta de CPU de −3,63% para o limite 16. Bridge 4×1 funcional validado com quatro chamadas no WSL2.",
   "processes": [
     {
       "container": "luminor-expoll-codex-matrix",
@@ -167,7 +167,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Colher sessão 95143 do primeiro bloco ABBA c1000 sem o observador, com 128 → 16 → 16 → 128. A comparação instrumentada demonstrou incidência de lotes cheios sob os dois limites.",
+  "next_action": "Colher sessão 10345 dos braços 16 → 128 no mesmo bloco c1000 sem observador. O par 128 → 16 já foi auditado. A primeira tentativa do terceiro braço parou antes da carga por falta de espaço.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",
