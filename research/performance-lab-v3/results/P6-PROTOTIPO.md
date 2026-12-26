@@ -63,6 +63,12 @@ ASan/UBSan e TSan da fixture, o cabeçalho histórico, o autoteste e 195 regress
 
 Na primeira janela reservada, os 36 braços instrumentados a 12.800 datagramas/s passaram e conciliaram 460.800 observações de latência. Os dois blocos tiveram 22 amostras de ocupação cada, sem processos concorrentes monitorados. O controle aprovou 17/18 braços. O primeiro `naive` atingiu 1.614,067 µs de atraso de lote, acima do limite de 1.250 µs. A política do ensaio excluiu os dois blocos da comparação. Evidência em `E:/Luminor-SBC-evidence/P6-udp-measure.A9k3o98n`, SHA-256 de `verification.sha256` `9d1db047f6448c556b6c011cc239da165631c43ad84719fc9a147f8162e39fdd`.
 
+A repetição com a mesma carga confirmou outras 460.800 observações. O controle ficou em 17/18 braços, o primeiro bloco instrumentado em 18/18 e o segundo em 14/18. A sondagem detectou QEMU durante os dois blocos. Nos dois ensaios, zero dos quatro blocos ficaram elegíveis para comparar CPU e latência.
+
+Para cada produtor, o diagnóstico subtraiu do timestamp de envio o primeiro timestamp desse produtor e os períodos nominais decorridos. O atraso residual positivo fornece um limite inferior para o atraso anterior ao primeiro `sendmmsg` do lote. Em três dos quatro braços reprovados do segundo bloco, esse limite foi de 1.449,773 a 3.995,121 µs, acima do gate de 1.250 µs. O quarto braço ficou com limite inferior de 1.119,878 µs e atraso de conclusão de 1.316,770 µs. A próxima medição da cadência deve separar o instante de retorno do sono do início e fim da submissão ao socket.
+
+Evidência da repetição em `E:/Luminor-SBC-evidence/P6-udp-measure.v1rXt84j`, SHA-256 de `verification.sha256` `b0e98ac7809f33a3ddac88ca4f76c5f67b9c05a48008c39fcd3f3ed23d9a484b` e de `diagnosis.sha256` `70e473873cb739ab789b72a3041272a785a22a496629080be703ebace1b94d7a`. As 200 regressões passaram nas auditorias das duas séries UDP.
+
 ## Referência RTP do Bridge por origem
 
 O verificador `audit_pcma_origin.py` lê o PCAP do SBC no braço veth ou o PCAP do TAP no braço VirtIO. Ele vincula as tuplas RTP de ingresso e egresso ao Call-ID e às direções negociadas no NG. A direção direta usa a fixture UAC e a reversa usa a UAS. Cada payload PT 8 de 160 bytes é comparado ao respectivo quadro da fixture finita, desde o primeiro quadro observado. Os gates de sequência, timestamp, SSRC, causalidade e drenagem continuam ativos.
