@@ -531,8 +531,10 @@ def main() -> int:
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--qualification", action="store_true",
                         help="rodada curta de qualificação do gerador (não homologa capacidade)")
-    parser.add_argument("--p4-instances", type=int, choices=(1, 2, 4),
-                        help="triagem Bridge P4 com quatro shards e reserva fixa de mídia")
+    parser.add_argument("--p4-instances", type=int, choices=(1, 2, 4, 8),
+                        help="triagem Bridge P4 com quatro ou oito shards e reserva fixa de mídia")
+    parser.add_argument("--p4-native-selection", action="store_true",
+                        help="agrupa os sockets no mesmo set para seleção nativa do OpenSIPS")
     parser.add_argument("--strict-measurement", action="store_true",
                         help="exige telemetria, mídia e carga verificáveis para PASS")
     parser.add_argument("--exploration", action="store_true",
@@ -578,12 +580,14 @@ def main() -> int:
             parser.error("informe um arquivo de observador sem espaços ou dois-pontos no caminho")
     spec = scenarios.MODES[mode]
     p4_layout = None
+    if args.p4_native_selection and args.p4_instances is None:
+        parser.error("--p4-native-selection exige --p4-instances")
     if args.p4_instances is not None:
         if (mode != "bridge" or not args.exploration or args.qualification or tuning
-                or args.expect_poller_threads is not None or args.shards not in (None, 4)
+                or args.expect_poller_threads is not None
                 or args.capture != "sip" or args.rtp_capture != "sample" or args.rtp_sample_count != 3
                 or not args.keep_full_pcap):
-            parser.error("P4 exige Bridge exploratório, quatro shards, captura SIP integral e três amostras RTP")
+            parser.error("P4 exige Bridge exploratório, captura SIP integral e três amostras RTP")
         p4_dir = HERE.parents[2] / "research/performance-lab-v3/multi-instance"
         sys.path.insert(0, str(p4_dir))
         from capacity_config import capacity_layout, socket_inode
@@ -593,10 +597,13 @@ def main() -> int:
         sys.path.insert(0, str(p4_dir.parent / "regression-tests"))
         from audit_pcma_payload import audit as audit_p4_pcma
         try:
-            p4_layout = capacity_layout(parse_cpus(args.sbc_cpus), args.p4_instances, args.calls)
+            p4_layout = capacity_layout(
+                parse_cpus(args.sbc_cpus), args.p4_instances, args.calls, native=args.p4_native_selection)
         except ValueError as exc:
             parser.error(str(exc))
-        args.shards = 4
+        if args.shards not in (None, p4_layout.shard_count):
+            parser.error("P4 exige um shard por CPU reservada ao SBC")
+        args.shards = p4_layout.shard_count
         if os.getpid() != 1:
             parser.error("P4 exige que o executor seja PID 1 no namespace descartável")
         interfaces = run_cmd(["ip", "-o", "link", "show"], capture_output=True).stdout.splitlines()
@@ -1165,8 +1172,9 @@ def main() -> int:
                     startup = result["p4"]["startup"][port]
                     snapshot = poller_snapshot(pid)
                     sustained_by_port[port] = snapshot
+                    minimum_growth = min(32, 2 * p4_layout.targets[port])
                     media_epolls = [fd for fd, count in snapshot["epoll_watches"].items()
-                                    if count - startup["epoll_watches"].get(fd, 0) > 32]
+                                    if count - startup["epoll_watches"].get(fd, 0) > minimum_growth]
                     snapshot["media_epolls"] = media_epolls
                     if (snapshot["epoch"] >= launch_start_epoch + window_offset + args.window
                             or snapshot["argv"] != startup["argv"] or snapshot["pollers"] != startup["pollers"]
@@ -1793,9 +1801,13 @@ def main() -> int:
             for key in counters.keys() - {"managedsessions", "regularterminatedsessions"}:
                 if type(stats.get(key)) is int and type(before.get(key)) is int and stats[key] > before[key]:
                     known_errors.append(f"NG {port} {key} +{stats[key] - before[key]}")
+            minimum = 1 if p4_layout.native else math.ceil(0.9 * planned)
             counters_ok &= (received.get("ng_sessions_samples", 0) >= 3
                             and received.get("ng_sessions_samples") == received.get("samples")
-                            and (received.get("ng_sessions_min") or 0) >= math.ceil(0.9 * planned))
+                            and (received.get("ng_sessions_min") or 0) >= minimum)
+        if p4_layout.native:
+            observed_min = result.get("system", {}).get("ng_max", {}).get("sessions_min") or 0
+            counters_ok &= observed_min >= math.ceil(0.9 * args.calls)
         proof["counters_verified"] = counters_ok
         positive = any(row.get("count", 0) > 0 or
                        (row.get("statistics", {}).get("currentstatistics", {}).get("sessionsown") or 0) > 0

@@ -9,6 +9,16 @@
   "last_completed": "Primeiro bloco c1000 sem observador elegível com delta de CPU de −7,55% e aumento de p99 RTP no par B. P4 c128 passou duas passagens a 10 CAPS com 1×4, 2×2 e 4×1. A segunda comprovou um epoll por daemon em carga e 170.000 pares RTP conciliados por diálogo.",
   "processes": [
     {
+      "exec_session": 97131,
+      "role": "P4 c128 com seleção por trunk 2×2, nativo 2×2 e 1×8 PASS. 8×1 inválido por SSRC na borda.",
+      "output": ".work/wsl-p4-native-eight-first-20261226"
+    },
+    {
+      "exec_session": 19374,
+      "role": "P4 2×4 interrompido por SIPp SIGBUS e cópia bloqueada por I/O. 4×2 e repetição 8×1 não iniciaram.",
+      "output": ".work/wsl-p4-eight-final-20261226-2x4"
+    },
+    {
       "exec_session": 1955,
       "role": "Matriz c128 P4 encerrada com 3/3 PASS, topologia sustentada e 170.000 pares por diálogo em replay.",
       "output": ".work/wsl-p4-c128-gated-20261226"
@@ -177,8 +187,10 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Validar o controle P4 com distribuição nativa e preparar a reserva equivalente de oito CPUs. Especificar layout RC.2 preservando compatibilidade, cobertura de firewall e fallback AUTO. O ABBA de tamanho de lote fechou um bloco elegível; faltam dois blocos e espaço de captura para confirmar ganho.",
+  "next_action": "Restabelecer o laboratório Linux e repetir 2×4, 4×2 e 8×1. O controle nativo 2×2 e 1×8 passaram. O plano RC.2 e a prova de esgotamento passaram em userspace. Falta atestar o ruleset, pool legado, revisão e namespace na partida. O ABBA de tamanho de lote fechou um bloco elegível; faltam dois blocos e espaço de captura para confirmar ganho.",
   "results": [
+    "results/P4-BRIDGE-NATIVE-AND-EIGHT.md",
+    "results/RC2-MEDIA-LAYOUT.md",
     "results/P4-BRIDGE-C128.md",
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",

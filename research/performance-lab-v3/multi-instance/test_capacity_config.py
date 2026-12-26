@@ -29,3 +29,26 @@ class CapacityLayoutTest(unittest.TestCase):
         plan.trunk_sets['pbx"'] = 50
         with self.assertRaisesRegex(ValueError, "trunk inválido"):
             plan.render("")
+
+    def test_native_shares_a_set_without_changing_pools_or_workers(self):
+        base = "\n".join((SOCKET, "    # END ingress policy", "    # END destination policy",
+                          ENGAGE, INIT, ""))
+        cpus = [16, 18, 20, 22]
+        control = capacity_layout(cpus, 2, 128)
+        native = capacity_layout(cpus, 2, 128, native=True)
+        self.assertEqual([(d.ng_port, d.port_min, d.port_max, d.cpus) for d in control.daemons],
+                         [(d.ng_port, d.port_min, d.port_max, d.cpus) for d in native.daemons])
+        self.assertEqual(set(native.trunk_sets.values()), {50})
+        rendered = native.render(base)
+        self.assertIn("50 == udp:127.0.0.1:22250 udp:127.0.0.1:22251", rendered)
+        self.assertEqual(rendered.count('rtp_relay_engage("rtpengine", 50)'), 1)
+
+    def test_eight_cpu_arms_keep_eight_shards_and_640_ports(self):
+        cpus = [4, 6, 8, 10, 16, 18, 20, 22]
+        for instances in (1, 2, 4, 8):
+            plan = capacity_layout(cpus, instances, 128)
+            with self.subTest(instances=instances):
+                self.assertEqual(plan.shard_count, 8)
+                self.assertEqual([c for daemon in plan.daemons for c in daemon.cpus], cpus)
+                self.assertEqual(sum(d.port_max - d.port_min + 1 for d in plan.daemons), 640)
+                self.assertEqual(plan.daemons[-1].port_max, 32639)

@@ -17,7 +17,6 @@ COMMANDS = (b"offer", b"answer", b"delete")
 def audit(path: Path, layout, shards, expected_by_shard: list[int], marker: bytes,
           *, expected_packets: int) -> dict:
     daemons = {daemon.ng_port: daemon for daemon in layout.daemons}
-    sets = {daemon.set_id: daemon.ng_port for daemon in layout.daemons}
     callers = {shard.uac_ip: shard for shard in shards}
     requests, responses = {}, {}
     sip = defaultdict(list)
@@ -84,6 +83,7 @@ def audit(path: Path, layout, shards, expected_by_shard: list[int], marker: byte
             outbound[dst, invite.sdp, answer.sdp].append(dialogue)
 
     per_shard, per_port = Counter(), Counter()
+    joint = [Counter() for _ in shards]
     used_sip_calls = set()
     media_sessions = []
     for events in sessions.values():
@@ -103,7 +103,7 @@ def audit(path: Path, layout, shards, expected_by_shard: list[int], marker: byte
             raise ValueError("SDP de oferta e resposta não pertence ao mesmo shard")
         port = offer[2]
         daemon = daemons[port]
-        if port != sets[layout.trunk_sets[f"pbx_{shard.index}"]]:
+        if daemon.set_id != layout.trunk_sets[f"pbx_{shard.index}"]:
             raise ValueError("oferta NG encaminhada para o set incorreto")
         relay_addresses = {offer_media, answer_media}
         if len(relay_addresses) != 2 or any(
@@ -131,9 +131,13 @@ def audit(path: Path, layout, shards, expected_by_shard: list[int], marker: byte
         })
         per_shard[shard.index] += 1
         per_port[port] += 1
+        joint[shard.index][port] += 1
     observed = [per_shard[index] for index in range(len(shards))]
     if observed != expected_by_shard:
         raise ValueError(f"ciclos NG por shard {observed} divergem de {expected_by_shard}")
+    if layout.native and any(len(ports) < 2 for ports in joint):
+        raise ValueError("controle nativo sem seleção de mais de um socket em cada shard")
     return {"complete": True, "calls_by_shard": observed, "calls_by_port": dict(per_port),
+            "calls_by_shard_and_port": [dict(sorted(ports.items())) for ports in joint],
             "confirmed_operations": len(requests), "sip_legs_with_bye_200": len(used_sip_calls),
             "capture_tail_at": tail[0], "media_sessions": media_sessions}

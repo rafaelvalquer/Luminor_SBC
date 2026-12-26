@@ -11,7 +11,7 @@ out=${2:?informe o diretório de saída novo}
 layout=${3:-shared}
 profile=${4:-c16}
 case $layout in
-    shared|split|split-no-stdin|direct|direct-no-stdin|direct-syscalls|direct-syscalls-no-stdin|bridge-no-stdin|f-no-stdin|observed-no-stdin|p4-1x4|p4-2x2|p4-4x1) ;;
+    shared|split|split-no-stdin|direct|direct-no-stdin|direct-syscalls|direct-syscalls-no-stdin|bridge-no-stdin|f-no-stdin|observed-no-stdin|p4-1x4|p4-2x2|p4-4x1|p4-native-2x2|p4-1x8|p4-2x4|p4-4x2|p4-8x1) ;;
     *) exit 2 ;;
 esac
 [[ $layout != observed-no-stdin || $profile == c128-epoll || $profile == c1000-epoll ]]
@@ -24,10 +24,13 @@ poller_args=()
 observer_args=()
 case $profile in
     p4-c128)
-        [[ $layout == p4-1x4 || $layout == p4-2x2 || $layout == p4-4x1 ]]
+        [[ $layout == p4-* ]]
+        arm=${layout##*-}
+        instances=${arm%x*}
+        workers=${arm#*x}
         unset LD_PRELOAD LUMINOR_RTPENGINE_EXTRA_ARGS LUMINOR_RTPENGINE_IO_URING_BUFFERS
         calls=128; caps=10; window=30; settle=5
-        shards=4; rtp_samples=3; deadline=160
+        shards=$((instances * workers)); rtp_samples=3; deadline=160
         strict=(--strict-measurement --opensips-startup-timeout 45)
         ;;
     c16) calls=16; caps=4; window=5; settle=2 ;;
@@ -77,6 +80,15 @@ esac
 
 if [[ $# -le 4 ]]; then
     mkdir -- "$out"
+    if [[ $profile == p4-c128 ]]; then
+        for location in /dev/shm "$out" "$runtime"; do
+            space=$(df -PB1 -- "$location" | awk 'NR==2 {print $4}')
+            if [[ ! $space =~ ^[0-9]+$ || $space -lt 104857600 ]]; then
+                printf 'Espaço insuficiente para %s em %s: %s bytes\n' "$profile" "$location" "$space" >&2
+                exit 2
+            fi
+        done
+    fi
     if [[ $profile == c1000 || $profile == c1250 || $profile == c1000-epoll ]]; then
         for location in /dev/shm "$out"; do
             space=$(df -PB1 -- "$location" | awk 'NR==2 {print $4}')
@@ -114,16 +126,19 @@ cpus=$(python3 -B -c 'import os; print(*sorted(os.sched_getaffinity(0)))')
 read -r -a allowed <<< "$cpus"
 if [[ $profile == c1000 || $profile == c1250 || $profile == c128-epoll || $profile == c1000-epoll || $profile == p4-c128 ]]; then
     sbc_cpu=16,18,20,22
+    if [[ $profile == p4-c128 && $shards == 8 ]]; then
+        sbc_cpu=4,6,8,10,$sbc_cpu
+    fi
     support_cpu=14
     uac_cpus=24,26,28,30
     uas_cpus=$uac_cpus
-    python3 -B - "$scratch/affinity.json" <<'PY'
+    python3 -B - "$scratch/affinity.json" "$sbc_cpu" <<'PY'
 import json
 import os
 from pathlib import Path
 import sys
 
-required = {14, 16, 18, 20, 22, 24, 26, 28, 30}
+required = {14, 24, 26, 28, 30} | {int(cpu) for cpu in sys.argv[2].split(",")}
 available = os.sched_getaffinity(0)
 if not required <= available:
     sys.exit(f"CPUs reservadas ausentes do cpuset efetivo: {sorted(required - available)}")
@@ -159,13 +174,17 @@ if [[ $layout == *-no-stdin ]]; then
     stdin_args=(--sipp-no-stdin)
 fi
 if [[ $profile == p4-c128 ]]; then
-    instances=${layout:3:1}
+    selection=()
+    if [[ $layout == p4-native-* ]]; then
+        selection=(--p4-native-selection)
+    fi
     exec taskset -c "$support_cpu" python3 -B "$repo/benchmarks/capacity-cps10/generator/experiment.py" \
         --runtime "$runtime" --compile-trunks "$repo/engines/opensips/compile-trunks.py" \
         --sipp "$sipp" --machine ryzen-local-diagnostic --mode bridge --run-id "wsl-$layout-c128" \
         --calls "$calls" --caps "$caps" --window "$window" --settle "$settle" --shards "$shards" \
         --sbc-cpus "$sbc_cpu" --gen-cpus "$gen_cpus" --uac-cpus "$uac_cpus" --uas-cpus "$uas_cpus" \
         --tcpdump-cpu "$support_cpu" --tcpdump-user "$capture_user" --p4-instances "$instances" \
+        "${selection[@]}" \
         --capture sip --rtp-capture sample --rtp-sample-seconds 1.2 --rtp-sample-count "$rtp_samples" \
         --keep-full-pcap --exploration --sipp-no-stdin "${strict[@]}" --out "$scratch/bridge"
 fi

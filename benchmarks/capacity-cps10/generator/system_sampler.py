@@ -860,6 +860,7 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
             if isinstance(a, (int, float)) and isinstance(b, (int, float)):
                 ng_total_delta[key] = b - a
     ng_max = {
+        "sessions_min": min((s["sessions"] for s in ng_series if s["sessions"] is not None), default=None),
         "sessions_max": max((s.get("sessions") or 0 for s in ng_series), default=0),
         "transcodedmedia_max": max((s.get("transcodedmedia") or 0 for s in ng_series), default=0),
         "packetrate_max": max((s.get("packetrate") or 0 for s in ng_series), default=0),

@@ -98,10 +98,12 @@ def render_sets(config: str, layout: tuple[Daemon, ...], trunk_sets: dict[str, i
             or "rtpengine_block_dtmf(" in config):
         raise ValueError("O cfg Bridge simples precisa de âncoras únicas e ordenadas.")
 
+    socket_groups = {}
+    for daemon in layout:
+        socket_groups.setdefault(daemon.set_id, []).append(f"udp:127.0.0.1:{daemon.ng_port}")
     sockets = "\n".join(
-        f'modparam("rtpengine", "rtpengine_sock", "{daemon.set_id} == udp:127.0.0.1:{daemon.ng_port}")'
-        for daemon in layout
-    )
+        f'modparam("rtpengine", "rtpengine_sock", "{set_id} == {" ".join(endpoints)}")'
+        for set_id, endpoints in socket_groups.items())
     selection = []
     for index, (trunk, set_id) in enumerate(trunk_sets.items()):
         keyword = "if" if index == 0 else "} else if"
@@ -113,8 +115,8 @@ def render_sets(config: str, layout: tuple[Daemon, ...], trunk_sets: dict[str, i
                       '    }',
                       '    $b2b_logic.ctx(p4_set) = $var(p4_set);'))
     engage_conditions = " ||\n          ".join(
-        f'($var(p4_set) == "{daemon.set_id}" && rtp_relay_engage("rtpengine", {daemon.set_id}))'
-        for daemon in layout
+        f'($var(p4_set) == "{set_id}" && rtp_relay_engage("rtpengine", {set_id}))'
+        for set_id in socket_groups
     )
     selection.append(f"    if (!({engage_conditions})) {{")
     return config.replace(SOCKET, sockets, 1).replace(ENGAGE, "\n".join(selection), 1)

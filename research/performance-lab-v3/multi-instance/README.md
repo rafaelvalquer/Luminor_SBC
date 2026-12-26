@@ -32,7 +32,9 @@ O planejador `plan.py` confirmou o mesmo orçamento de 640 portas, entre 32000 e
 
 O executor de carga usa o plano de portas e o mapa de shards nos três braços. A auditoria correlaciona cada offer, answer e delete por socket e Call-ID, comprova sobreposição e drenagem por daemon e confere RTP pelo diálogo. CPU e RSS são atribuídos pela identidade de cada processo. [Triagem c128 no WSL2](../results/P4-BRIDGE-C128.md#repetição-com-topologia-sustentada)
 
-O primeiro ensaio de carga qualifica somente o degrau c128. A escolha de topologia para capacidade exige repetir com cargas crescentes e preservar a margem de admissão. Falha de um daemon e o comportamento de seus diálogos continuam em um ensaio funcional separado com o mesmo contrato de afinidade.
+O controle 2×2 nativo usou os mesmos sockets e pools em um único set, e distribuiu as chamadas de cada shard entre os dois daemons. A extensão de oito CPUs usa oito shards fixos em todos os braços. O 1×8 passou e a matriz segue incompleta. [Seleção nativa e oito CPUs](../results/P4-BRIDGE-NATIVE-AND-EIGHT.md)
+
+Os ensaios de carga qualificam o degrau c128. A escolha de topologia para capacidade exige repetir com cargas crescentes e preservar a margem de admissão. Falha de um daemon e o comportamento de seus diálogos continuam em um ensaio funcional separado com o mesmo contrato de afinidade.
 
 ## Telemetria por daemon
 
