@@ -50,6 +50,19 @@ def original_daemon(tracer, binary, namespace):
     return wait_until(find, "Daemon rastreado sem identidade ou listener NG.")
 
 
+def stop_confirmation(out, pid):
+    marker = "--- stopped by SIGSTOP ---"
+    traces = [out / f"syscall.{task.name}" for task in Path(f"/proc/{pid}/task").iterdir()]
+    previous = {path: path.read_text().count(marker) if path.exists() else 0 for path in traces}
+
+    def confirm():
+        wait_until(lambda: all(path.exists() and path.read_text().count(marker) > old
+                               for path, old in previous.items()),
+                   "O daemon isolado não confirmou a pausa para preencher o lote ou mapear os TIDs.")
+
+    return confirm
+
+
 def syscall_histogram(output, active, ports):
     batch = Counter()
     requests = Counter()
@@ -121,6 +134,12 @@ def exercise(args, binary, namespace):
             ports = []
             sessions = []
             assert_proof(ng("list", limit=8)["calls"] == [], "O daemon não iniciou vazio.")
+            tracefs_event = None
+            if args.tracefs:
+                import recv_tracefs
+                tracefs_event = stack.enter_context(
+                    recv_tracefs.observe(owner.pid, namespace, args.tracefs, args.tid_helper, out,
+                                         stop_confirmation(out, owner.pid)))
             for index in range(2):
                 fields = {"call-id": f"p6-native-{index}", "from-tag": f"left-{index}"}
                 tags = {**fields, "to-tag": f"right-{index}"}
@@ -134,14 +153,10 @@ def exercise(args, binary, namespace):
 
             def burst(legs, start):
                 sent = {leg: [frame(leg, i) for i in range(start, start + 6)] for leg in legs}
-                marker = "--- stopped by SIGSTOP ---"
-                traces = [out / f"syscall.{task.name}" for task in Path(f"/proc/{owner.pid}/task").iterdir()]
-                previous = {path: path.read_text().count(marker) if path.exists() else 0 for path in traces}
+                confirm_stop = stop_confirmation(out, owner.pid)
                 signal.pidfd_send_signal(pidfd, signal.SIGSTOP)
                 try:
-                    wait_until(lambda: all(path.exists() and path.read_text().count(marker) > old
-                                           for path, old in previous.items()),
-                               "O daemon isolado não confirmou a pausa para preencher o lote.")
+                    confirm_stop()
                     for leg, packets in sent.items():
                         for data in packets:
                             peers[leg].sendto(data, (HOST, ports[leg]))
@@ -172,12 +187,16 @@ def exercise(args, binary, namespace):
             assert_proof(observed_session(reply, call_b, peers[2:]) == creation, "B mudou de geração ou tuplas.")
             ng("delete", **{"call-id": call_b.call_id, "delete delay": 0})
             assert_proof(ng("list", limit=8)["calls"] == [], "Há diálogos residuais.")
+            if tracefs_event is not None:
+                result["tracefs_recvmmsg"] = recv_tracefs.finish(owner.pid, tracefs_event, out)
             signal.pidfd_send_signal(pidfd, signal.SIGTERM)
             assert_proof(tracer.wait(timeout=5) == 0 and not ng_socket_inodes(), "Teardown nativo incompleto.")
             capture.send_signal(signal.SIGINT)
             assert_proof(capture.wait(timeout=5) == 0, "Encerramento da captura veio com erro.")
             result["pcma_hops"] = capture_inventory(out / "wire.pcap", (out / "tcpdump.log").read_text(), expected)
             result["syscalls"] = syscall_histogram(out, args.mode == "on", ports)
+            if tracefs_event is not None:
+                recv_tracefs.compare(result["syscalls"], result["tracefs_recvmmsg"])
             result["frames"] = {"both_active": 48, "survivor": 12, "after_delete_probes": 2}
         result["status"] = "PASS"
     except (OSError, ValueError, KeyError, OwnershipError, subprocess.SubprocessError) as exc:
@@ -193,7 +212,11 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--outer-netns", required=True)
     parser.add_argument("--mode", choices=("on", "off"), required=True)
+    parser.add_argument("--tracefs", type=Path)
+    parser.add_argument("--tid-helper", type=Path)
     args = parser.parse_args()
+    if bool(args.tracefs) != bool(args.tid_helper):
+        parser.error("--tracefs e --tid-helper são usados juntos")
     namespace = netns("self")
     assert_proof(os.getpid() == 1 and namespace != args.outer_netns, "A prova exige PID e rede privados.")
     require_loopback()

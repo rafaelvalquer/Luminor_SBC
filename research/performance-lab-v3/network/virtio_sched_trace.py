@@ -34,7 +34,7 @@ def binding(pid):
             "tasks": tasks}
 
 
-def calibrate(pid, roster, mount, helper):
+def calibrate(pid, roster, mount, helper, *, confirm_stop=None):
     event = mount / "events/sched/sched_switch"
     event_id = (event / "id").read_text().strip()
     match = re.search(r"\bprev_pid;\s+offset:(\d+);\s+size:4;", (event / "format").read_text())
@@ -58,11 +58,14 @@ def calibrate(pid, roster, mount, helper):
         pause_start = time.monotonic_ns()
         try:
             signal.pidfd_send_signal(pidfd, signal.SIGSTOP)
-            deadline = time.monotonic() + 1
-            while not all(identity(Path(f"/proc/{pid}/task/{tid}"))[1] == "T" for tid in samplers):
-                if time.monotonic() >= deadline:
-                    raise ValueError("RTPengine não confirmou parada para mapear TIDs")
-                time.sleep(0.005)
+            if confirm_stop is None:
+                deadline = time.monotonic() + 1
+                while not all(identity(Path(f"/proc/{pid}/task/{tid}"))[1] == "T" for tid in samplers):
+                    if time.monotonic() >= deadline:
+                        raise ValueError("RTPengine não confirmou parada para mapear TIDs")
+                    time.sleep(0.005)
+            else:
+                confirm_stop()
         finally:
             signal.pidfd_send_signal(pidfd, signal.SIGCONT)
         pause_ns = time.monotonic_ns() - pause_start

@@ -137,3 +137,5 @@ P6 qualificou a oferta a 12.800 datagramas/s em 54 braços e dois blocos compar�
 Bridge c128 com o RTPengine P6 passou funcionalmente em três braços, com 1.440 chamadas e 1.843.200 pares PCMA integrais. A detecção de QEMU antes do quarto braço encerrou o ABBA. Nenhum par ficou elegível para estimar ganho. [Bridge c128](results/P6-PROTOTIPO.md#bridge-c128-com-recepção-nativa)
 
 O replay c128 conciliou 1.152.070 ingressos PCMA. A mediana entre quadros no enlace foi 20–22 µs e ficou perto de 20,5 ms na mesma tupla local. A parcela de intervalos de até 1 ms na mesma porta variou de 1,92% a 9,54% entre braços. O WSL expõe eventos tracefs de entrada e retorno de `recvmmsg`. Um novo QEMU ocupou a bancada antes da repetição do ABBA. [Cadência de ingresso por porta](results/P6-PROTOTIPO.md#cadência-de-ingresso-por-porta-local)
+
+O canário NG validou o histograma tracefs nos threads do RTPengine. Ligado, dez retornos de seis e dez `EAGAIN` conferiram com strace. Desligado, houve zero chamadas. A repetição c128 reprovou o gate de fases SIPp no primeiro braço e QEMU impediu o segundo. [Histograma e registros](results/P6-PROTOTIPO.md#histograma-do-rtpengine-no-canário-ng)
