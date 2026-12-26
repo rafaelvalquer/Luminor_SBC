@@ -1,0 +1,9 @@
+# Canário 3.0 no Ryzen
+
+Bridge PCMA c128, 10 CAPS, janela sustentada de 20 s, quatro pollers e quatro epolls verificados. O executor 5bdf3376 retornou PASS com 380/380 chamadas, concorrência média de 128, zero retransmissões de entrada, zero sessões NG após drenagem e zero erros de encaminhamento NG. O p99 de setup SIP foi 23,106 ms.
+
+Os três PCAPs RTP tiveram zero descartes de captura e zero perda interna estimada. A comparação independente de payload encontrou 84.469 pares com bytes idênticos e 14 pacotes sem par nas amostras. Cada arquivo conferiu em tamanho e SHA-256 com o resultado. A prova de bytes cobre os pares observados.
+
+O resultado está em `benchmarks/capacity-cps10/results/profiling/v3-canary-20261225-215510`. O SHA-256 de result.json é `41275696538e9ec7087edceca26d87befb29bbafbc31874ef83f91cdd975c254`, conferido com o manifesto.
+
+Na etapa seguinte da fila, a imagem do guest falhou ao solicitar uma versão de rtpengine-iptables. No Debian 13, esse nome designa um pacote virtual fornecido por rtpengine-daemon. O Dockerfile passou a fixar os dois pacotes instaláveis, rtpengine-daemon e rtpengine-kernel-dkms. O novo build e o boot usam diretório de evidência separado. [Pacote virtual no Debian](https://packages.debian.org/trixie/rtpengine-iptables)

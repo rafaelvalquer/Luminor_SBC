@@ -50,7 +50,7 @@ ip -4 addr add 192.0.2.30/32 dev lo
 ip -brief address show > "$out/interfaces.txt"
 
 uname -a > "$out/kernel.txt"
-dpkg-query -W rtpengine-daemon rtpengine-kernel-dkms rtpengine-iptables > "$out/packages.tsv"
+dpkg-query -W rtpengine-daemon rtpengine-kernel-dkms > "$out/packages.tsv"
 modinfo xt_RTPENGINE > "$out/module.txt"
 sha256sum -- "$binary" "$(modinfo -n xt_RTPENGINE)" \
     "$proof/rtpengine_ng.py" "$proof/verify-rc2-kernel-flows.py" > "$out/inputs.sha256"

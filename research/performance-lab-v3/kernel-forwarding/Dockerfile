@@ -5,7 +5,7 @@ RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         linux-image-amd64 linux-headers-amd64 initramfs-tools busybox kmod \
         iproute2 iptables nftables python3-minimal \
-        "rtpengine-daemon=$RTPENGINE_VERSION" "rtpengine-iptables=$RTPENGINE_VERSION" \
+        "rtpengine-daemon=$RTPENGINE_VERSION" \
         "rtpengine-kernel-dkms=$RTPENGINE_VERSION" && \
     rm -rf /var/lib/apt/lists/*
 RUN set -eu; set -- /boot/vmlinuz-*; test "$#" = 1; kernel=${1##*/vmlinuz-}; \
