@@ -28,8 +28,17 @@ class Stream:
     previous: tuple[int, int, int] | None = None
     discontinuities: int = 0
     digest: object = field(default_factory=hashlib.sha256)
+    source_frames: tuple[bytes, ...] | None = None
+    source_mismatches: int = 0
+    first_source_mismatch: int | None = None
 
     def append(self, at_us, identity, payload):
+        if self.source_frames is not None:
+            ordinal = len(self.times_us)
+            if ordinal >= len(self.source_frames) or payload != self.source_frames[ordinal]:
+                self.source_mismatches += 1
+                if self.first_source_mismatch is None:
+                    self.first_source_mismatch = ordinal
         seq, tick, ssrc = identity
         if self.previous is not None:
             before_seq, before_tick, before_ssrc = self.previous
@@ -56,7 +65,7 @@ class Direction:
         sent, relayed = self.ingress.times_us, self.egress.times_us
         quiet = self.delete_us - max(sent[-1], relayed[-1]) if sent and relayed else None
         span = sent[-1] - sent[0] if sent else None
-        return {
+        report = {
             "direction": self.label, "call_id": self.call_id,
             "ingress_packets": len(sent), "egress_packets": len(relayed),
             "last_media_to_delete_us": quiet,
@@ -66,13 +75,23 @@ class Direction:
             and self.ingress.digest.digest() == self.egress.digest.digest()
             and all(after >= before for before, after in zip(sent, relayed)),
         }
+        if self.ingress.source_frames is not None:
+            report.update({
+                "source_matched": len(sent) == len(relayed) == expected
+                and not (self.ingress.source_mismatches or self.egress.source_mismatches),
+                "ingress_source_mismatches": self.ingress.source_mismatches,
+                "egress_source_mismatches": self.egress.source_mismatches,
+                "first_ingress_source_mismatch": self.ingress.first_source_mismatch,
+                "first_egress_source_mismatch": self.egress.first_source_mismatch,
+            })
+        return report
 
 
 def timestamp_us(at):
     return round(at * 1_000_000)
 
 
-def index_directions(cycles):
+def index_directions(cycles, source_frames=None):
     directions = []
     by_tuple = defaultdict(list)
     for call_id, (offer, answer, delete) in cycles.items():
@@ -88,6 +107,8 @@ def index_directions(cycles):
                 label, timestamp_us(offer[0]), timestamp_us(delete[0]), timestamp_us(delete[1]),
                 call_id.decode("ascii", errors="backslashreplace"),
             )
+            if source_frames is not None:
+                direction.ingress.source_frames = direction.egress.source_frames = source_frames[label]
             directions.append(direction)
             by_tuple[sent].append((direction, direction.ingress))
             by_tuple[received].append((direction, direction.egress))
@@ -108,10 +129,15 @@ def audit(root):
     return audit_captures(host, captured, ng_dialogues(ng), load.expected_calls, load.call_seconds)
 
 
-def audit_captures(host, captured, cycles, expected_calls, call_seconds):
+def audit_captures(host, captured, cycles, expected_calls, call_seconds, source_frames=None):
     if len(cycles) != expected_calls:
         raise ValueError("ciclos NG insuficientes na prova de drenagem")
-    directions, by_tuple, starts = index_directions(cycles)
+    expected = round(call_seconds * 50)
+    if source_frames is not None and (
+        set(source_frames) != {"forward", "reverse"} or any(len(frames) != expected for frames in source_frames.values())
+    ):
+        raise ValueError("inventário PCMA incompatível com a carga de cada direção")
+    directions, by_tuple, starts = index_directions(cycles, source_frames)
     records = unowned = 0
     for at, raw, linktype in _iter_pcap(host, strict_records=True):
         records += 1
@@ -131,17 +157,17 @@ def audit_captures(host, captured, cycles, expected_calls, call_seconds):
             by_tuple[key][index][1].append(at_us, *frame)
     if captured != records:
         raise ValueError("PCAP no TAP diverge do total capturado")
-    expected = round(call_seconds * 50)
     rows = [direction.report(expected) for direction in directions]
     gaps = [row["last_media_to_delete_us"] for row in rows if row["last_media_to_delete_us"] is not None]
     spans = [row["ingress_span_us"] for row in rows if row["ingress_span_us"] is not None]
     expected_span = (expected - 1) * 20_000
     failures = [row for row in rows if not (
         row["continuous_media"] and row["full_media_matched"]
+        and row.get("source_matched", True)
         and abs(row["ingress_span_us"] - expected_span) <= SPAN_TOLERANCE_US
         and row["last_media_to_delete_us"] >= MIN_QUIET_US
     )]
-    return {
+    report = {
         "status": "FAIL" if failures or unowned else "PASS",
         "calls": len(cycles), "directions": len(rows), "expected_packets_per_direction": expected,
         "ingress_packets": sum(row["ingress_packets"] for row in rows),
@@ -151,6 +177,13 @@ def audit_captures(host, captured, cycles, expected_calls, call_seconds):
         "minimum_ingress_span_us": min(spans, default=None), "maximum_ingress_span_us": max(spans, default=None),
         "unowned_pcma_packets": unowned, "failed_directions": len(failures), "first_failures": failures[:10],
     }
+    if source_frames is not None:
+        report["source_payload"] = {
+            "matched_directions": sum(row["source_matched"] for row in rows),
+            "ingress_mismatches": sum(row["ingress_source_mismatches"] for row in rows),
+            "egress_mismatches": sum(row["egress_source_mismatches"] for row in rows),
+        }
+    return report
 
 
 def main():

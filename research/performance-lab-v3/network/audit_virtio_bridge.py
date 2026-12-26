@@ -54,11 +54,12 @@ def sip_dialogues(messages, caller, callee):
     return confirmed
 
 
-def ng_dialogues(path):
+def ng_dialogues(path, expected_records=None):
     requests, replies = {}, {}
     cycles = defaultdict(list)
     operations = (b"offer", b"answer", b"delete")
-    for at, raw, linktype in _iter_pcap(path, strict_records=True):
+    records = 0
+    for records, (at, raw, linktype) in enumerate(_iter_pcap(path, strict_records=True), 1):
         packet = _ipv4_udp(raw, linktype)
         if packet is None:
             raise ValueError("captura NG contém datagrama inválido")
@@ -78,6 +79,8 @@ def ng_dialogues(path):
             _, original = replies.setdefault(response_key, (at, message))
             if message != original:
                 raise ValueError("retransmissão de resposta NG divergente")
+    if expected_records is not None and records != expected_records:
+        raise ValueError("contagem do PCAP NG diverge do log de captura")
     for key, (sent, request) in requests.items():
         reply = replies.get(key)
         call_id = request.get(b"call-id")

@@ -171,7 +171,7 @@ class VirtioBridgeAuditTest(unittest.TestCase):
         messages[-1] = self.sip(5, "BYE", 3, response=True, branch="b2")
         self.assertEqual(bridge.sip_dialogues(messages, bridge.UAC_IP, bridge.SBC_IP), 0)
 
-    def ng_trace(self, commands):
+    def ng_trace(self, commands, expected_records=None):
         frames = []
         host = "127.0.0.1"
         for seq, op in enumerate(commands):
@@ -183,12 +183,18 @@ class VirtioBridgeAuditTest(unittest.TestCase):
         with patch.object(bridge, "_iter_pcap", return_value=iter(frames)), patch.object(
             bridge, "_ipv4_udp", side_effect=lambda frame, _: frame
         ), patch.object(bridge, "read_ng", side_effect=lambda payload: payload):
-            return bridge.ng_dialogues(Path("fixture.pcap"))
+            return bridge.ng_dialogues(Path("fixture.pcap"), expected_records=expected_records)
 
     def test_ng_rejects_out_of_order_lifecycle_for_the_same_call(self):
         self.assertEqual(list(self.ng_trace((b"offer", b"answer", b"delete"))), [b"session"])
         with self.assertRaisesRegex(ValueError, "fora de ordem"):
             self.ng_trace((b"offer", b"delete", b"answer"))
+
+    def test_ng_requires_the_full_pcap_when_the_log_count_is_supplied(self):
+        lifecycle = (b"offer", b"answer", b"delete")
+        self.assertEqual(list(self.ng_trace(lifecycle, expected_records=6)), [b"session"])
+        with self.assertRaisesRegex(ValueError, "contagem do PCAP NG"):
+            self.ng_trace(lifecycle, expected_records=7)
 
     def test_tail_is_excluded_only_after_the_last_allocation_delete(self):
         def sdp(ip, port):

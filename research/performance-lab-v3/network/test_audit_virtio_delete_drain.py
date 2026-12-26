@@ -21,6 +21,25 @@ class DeleteDrainAuditTest(unittest.TestCase):
         direction.egress.append(11_000, (3, 0, 17), b"b" * 160)
         self.assertFalse(direction.report(1)["full_media_matched"])
 
+    def test_wrong_source_fails_even_when_ingress_and_egress_match(self):
+        direction = Direction("forward", 0, 90_000, 90_500)
+        direction.ingress.source_frames = direction.egress.source_frames = (b"a" * 160, b"b" * 160)
+        for stream in (direction.ingress, direction.egress):
+            stream.append(10_000, (1, 0, 17), b"a" * 160)
+            stream.append(30_000, (2, 160, 17), b"c" * 160)
+        report = direction.report(2)
+        self.assertTrue(report["full_media_matched"])
+        self.assertFalse(report["source_matched"])
+        self.assertEqual(report["first_ingress_source_mismatch"], 1)
+        self.assertEqual(report["egress_source_mismatches"], 1)
+
+    def test_missing_tail_at_both_ends_fails_source_inventory(self):
+        direction = Direction("reverse", 0, 90_000, 90_500)
+        direction.ingress.source_frames = direction.egress.source_frames = (b"a" * 160, b"b" * 160)
+        for stream in (direction.ingress, direction.egress):
+            stream.append(10_000, (1, 0, 17), b"a" * 160)
+        self.assertFalse(direction.report(2)["source_matched"])
+
     def test_continuity_detects_equal_traces_with_a_missing_frame(self):
         direction = Direction("forward", 0, 90_000, 90_500)
         for stream in (direction.ingress, direction.egress):
