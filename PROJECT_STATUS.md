@@ -2,6 +2,10 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Continuidade após rollback em 213a9e3e
+
+A extensão da sequência SSH confirmou duas chamadas PCMA/G.729 com failover, re-INVITE, BYE e mídia com API, Node Agent e PostgreSQL parados. A retomada drenou 25 arquivos de quatro filas. O backup P8 foi restaurado em outro Debian 13 sem NIC. As dez tabelas e os três arquivos de configuração conferiram com a origem. Uma nova chamada elevou o total de 16 para 17 sessões e preservou os registros restaurados. A homologação externa da P7 continua condicionada ao ext4 em dispositivo separado. [Diagnóstico da execução integrada](docs/installation/restored-clean-debian13.md#continuidade-após-rollback-no-manifesto-213a9e3e).
+
 ## Roteamento, sessão ativa e rollback em 213a9e3e
 
 No mesmo boot da instalação por SSH, o simulador e o PCAP confirmaram a reescrita `6000/7000 → 6100/97000`. O Chromium exibiu o mesmo identificador do RTPengine durante a chamada, registrou `0 → 1 → 0` sessões e mostrou o contador de pacotes crescendo. RTP e RTCP passaram em 53 janelas. A API recusou a precondição obsoleta do rollback e, com a autorização correta, restaurou o hash da revisão 2. Uma nova chamada PCMA/G.729 completou após o retorno. [Prova, capturas e hashes](docs/installation/v0.1.0-debian13-validation.md#roteamento-telemetria-ao-vivo-e-rollback-em-213a9e3e).
