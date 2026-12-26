@@ -2,6 +2,10 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Diagnóstico do encerramento após 2xx tardio
+
+O journal e o PCAP confirmaram que o TM entregou o final ao callback e que a entidade já havia sido apagada. O verificador versionado passou o caso real 487 e detectou a falha real de 2xx tardio. A correção ainda precisa manter o contexto do INVITE de saída durante o encerramento. [Comando, diagnóstico e evidências](docs/development/routing-p5.md#entidade-expirada-e-verificador-do-encerramento).
+
 ## Prazo total de estabelecimento no perfil experimental
 
 O manifesto `213a9e3e` confirmou CANCEL, 487 e ACK na prova isolada. Quando a alternativa respondeu 200 ao INVITE após CANCEL, faltaram ACK e BYE. O RTPengine chegou a zero sessões nos dois casos com `delete-delay=0`. O prazo experimental continua fora do perfil publicado. [Resultados e hashes](docs/development/routing-p5.md#resposta-tardia-em-213a9e3e).

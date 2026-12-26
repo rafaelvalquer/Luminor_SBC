@@ -569,6 +569,14 @@ O diretório de evidências é `LuminorP7Recovery:/root/luminor-p7/candidate-w2-
 
 O prazo global continua fora da configuração publicada. Para integrá-lo, o próximo incremento deve preservar o estado SIP da perna expirada até tratar o 2xx tardio e repetir os controles de encerramento, devolução de reservas, retransmissão e precisão do prazo.
 
+#### Entidade expirada e verificador do encerramento
+
+A linha 274 de `setup-budget-213a-zero-v2/evidence/systemd.log` registra `b2b_tm_cback: No dialog found reply 200 for method INVITE`. O Call-ID é o mesmo do quadro 32, com CSeq 2 e To-tag `lab-callee`. Na árvore que reproduziu os módulos B2BUA de `213a9e3e`, `b2bl_clean` chama `term_entity` e apaga o tuple e as entidades. `b2b_tm_cback` retorna ao falhar na busca da entidade. O TM recebeu o final observado. O 408 pertence a outra transação, na perna de ingresso.
+
+A revisão independente avaliou dois limites. Conservar uma referência à célula do TM não preserva sua entrada na tabela após WAIT. Manter o tuple completo postergaria a destruição do contexto de mídia. A mudança proposta deve manter somente o contexto SIP do INVITE de saída e limitar o prazo de busca da transação específica. A seleção de quem encerra a perna deve ser exclusiva, inclusive se a confirmação chegar durante a expiração. A aceitação exige ACK a cada 2xx e um BYE por diálogo confirmado, usando Contact, Record-Route e transporte da própria perna. No timer, a igualdade entre o tick e o prazo ainda aguarda outra varredura por causa da comparação estrita. A contribuição desse comportamento para o atraso medido precisa de teste dirigido.
+
+Execute `python3 -B lab/check-p5-setup-expiry-wire.py PCAP --alternate-final 487` para o controle normal, ou use `--alternate-final late-2xx` para o encerramento após 2xx. O comando usa TShark, verifica a sinalização e emite JSON com os quadros e as falhas. O controle real de 487 passou e o de 2xx tardio reprovou com ausência de ACK, BYE e 200 do BYE. Seis controles sintéticos derivados dos quadros registrados verificaram retransmissão, uma ou duas tags remotas, ACK ausente e BYE duplicado. As verificações NG e a precisão do timer continuam com evidências próprias. Os resultados estão em `setup-budget-wire-check` na raiz de evidências da candidata. O SHA-256 de `final.sha256` é `466e4fad516db442dcf45754e75733b728e7fea4bf024851512e7a9b6b9b4829`.
+
 ## Prévia HMR no console Alpha
 
 No simulador de rotas, selecione **HMR de INVITE inicial** ou **HMR de resposta ao INVITE**. Informe a revisão, o trunk de ingresso e a mensagem SIP. Para resposta, informe também o número recebido no INVITE. A prévia exibe original, resultado, cabeçalhos alterados, mapeamento de código e hashes da revisão. O conteúdo é exibido como texto. A interface preserva CRLF de uma mensagem colada por inteiro enquanto o texto permanecer intacto.
