@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Dois boots da P7 passaram na candidata completa
+
+O manifesto `7275913d` passou credenciais nativas, verificação de 11 itens offline, replay, reentrega e ciclo r2 → r1 → r2 em Debian 13 QEMU. O fim da prova reconciliou seis sessões, 42 CDRs e 12 tentativas, com fila vazia. A P7 externa mantém o pré-requisito de ext4 separado. [Prova e hashes](docs/installation/unified-debian13.md#persistência-p7-na-candidata-7275913d).
+
 ## Candidata completa com a indicação de captura parcial montada
 
 A revisão `5bd5a8c5` gerou o manifesto `7275913d` com Alpha recompilado, coletor com migração `00021` e helpers de recuperação verificados. As recompilações do coletor e os três assets do Console conferiram, e o inventário verificou oito binários Go. A prova P7/P8 usa esse manifesto. [Pacote e hashes](docs/installation/unified-debian13.md#candidata-completa-com-a-marca-do-sip-ladder).

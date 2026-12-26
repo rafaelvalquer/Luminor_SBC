@@ -114,6 +114,24 @@ O arquivo de distribuição inclui os helpers de captura e restore da mesma revi
 
 O pacote e o inventário ficam em `/root/luminor-p7/candidate-capture-gap-5bd5a8c5-v2` no WSL. A aprovação da montagem cobre a distribuição e o vínculo com a revisão. Os resultados de execução da candidata são registrados separadamente.
 
+#### Persistência P7 na candidata 7275913d
+
+O executor `assemble-and-verify-p7-v2.sh` criou discos ext4 em tmpfs e executou `lab/run-p7-w2-deferred-reboot-qemu.sh` nas fases `prepare --routing-r2` e `check --routing-r2`, no QEMU 10.0.13 sem NIC. O pacote, o kernel e a raiz de origem tiveram seus hashes conferidos. As duas sondas de credenciais nativas passaram. Com o primeiro guest desligado, o host verificou os 11 itens de fila e os journals. O replay e a reentrega conservaram duas sessões, 14 CDRs e quatro tentativas. A chamada pós-reboot ampliou o total para três sessões, 21 CDRs e seis tentativas.
+
+O ciclo r2 → r1 → r2 conferiu seis sessões, 42 CDRs, 12 tentativas e zero pendências. Os quatro códigos de saída de host e guest foram zero, e o `check.log` registrou os marcadores `R2_PERSISTENT_REBOOT=PASS` e `R2_PERSISTENT_DOWNGRADE=PASS`. A exportação `/root/luminor-p7/candidate-capture-gap-5bd5a8c5-v2/p7` passou em `sha256sum --check --strict --quiet SHA256SUMS`.
+
+| Artefato P7 | SHA-256 |
+| --- | --- |
+| `SHA256SUMS` | `f0ad1027aebcb7ec62f47bc8921cdb36f80041cb390bf7c1ae2b862795fe6cbf` |
+| `check.log` | `e9da6c9dbed9df48f283666f073d8bcd791d44fa118225de303b7227180bd97a` |
+| `input.sha256` | `da055db9446b37c41b8e8947934889a16b7d53b1ae5713f07ac5d60aae7759d2` |
+
+A prova externa da P7 exige armazenamento ext4 separado. A capacidade e a estabilidade têm gates próprios de bancada.
+
+#### Composição do Console entregue
+
+O build offline da mesma árvore com `vite build --sourcemap hidden` reproduziu os hashes dos três assets extraídos do Alpha `fd92f10c`. O mapa isolado do JavaScript confirmou React 19.2.9, React DOM 19.2.9 e Scheduler 0.27.0. O CycloneDX npm completo registrou 24 componentes na árvore instalada de build. Em `release-capture-gap-5bd5a8c5/console-evidence`, `composition.json` tem SHA-256 `050690073da5685c25c7bcdcaad2c0394ed08529aaf33d12a233bf25d1d6a36b` e `npm-all.cdx.json` tem `fc3ff1ad93fac7d6e077800fba7eab7e5c5609b385e13bae39bf1cf2b46de603`.
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.
