@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Console confirmou o failover da candidata e a Lightsail segue sem ext4 independente
+
+O Chrome headless consultou CDR, Ladder e Routing Trace da mesma chamada pós-reboot no manifesto `210732ab`. O preflight da Lightsail em 26/12 confirmou que `/` e `/var/lib` ainda usam o único dispositivo ext4. A prova externa continua aguardando volume separado em VM autorizada. [Prova no Console](docs/installation/v0.1.0-debian13-validation.md#consulta-do-failover-depois-do-reboot-no-manifesto-210732ab) · [Inventário da Lightsail](docs/development/call-health-intelligence.md#preflight-externo-do-manifesto-210732ab-em-26122026).
+
 ## Três cortes P8 passaram no manifesto 210732ab
 
 Cada QEMU descartável encerrou com 137 após o marcador da fase. O reboot conferiu 15 guardas systemd e IDs de boot distintos. A preparação descartou o temporário, a publicação restaurou o baseline e o pós-commit conservou as sete contagens SQL e as 17 entradas de fila. A segunda recuperação confirmou ausência de operação pendente e o backup manteve seu hash. [Execução, diagnóstico e hashes](docs/installation/restored-clean-debian13.md#preparação-das-provas-de-corte-do-manifesto-210732ab).

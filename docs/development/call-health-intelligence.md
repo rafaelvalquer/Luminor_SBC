@@ -1629,6 +1629,12 @@ Em 15/12/2026, o inventário por SSH em leitura sob a fila da Lightsail confirmo
 
 A evidência `lightsail-persistent-preflight.txt` está em `.worktrees/routing-qg7/cdr-format-abba-20261215-080501/`. SHA-256 `8915e17b37c3976af522a3a2e08b6a8e433cb7d4ebba79beb1dfe2b2e94388a4`.
 
+#### Preflight externo do manifesto 210732ab em 26/12/2026
+
+O inventário em leitura executou `ssh -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes luminor-sbc-lab` sob a trava exclusiva existente, aberta em leitura para o `flock`. O Debian 13 amd64 respondeu com kernel `6.12.116+deb13-cloud-amd64`. `findmnt` mostrou `/` e `/var/lib` no mesmo dispositivo `259:4`, ext4. `lsblk` confirmou um único NVMe de 40 GB e nenhuma montagem independente. O target Alpha estava inativo no momento da leitura. A coleta saiu com zero e registrou `READ_ONLY_PREFLIGHT=PASS`. O teste persistente da P7 permanece bloqueado por armazenamento. Nenhum pacote foi transferido, e serviços, interfaces e firewall foram preservados.
+
+A evidência fica em `.worktrees/p7-defer7-offline-recovery/external-p7-preflight-210732ab`. O SHA-256 de `preflight.txt` é `d87ae0c0fb8b316d7cd69fe35d82573c8a787437c60359b80c441f7b01f4cc86`, e o de `SHA256SUMS` é `67123dab06c450f237ad06c7d7f27212421145c20ec8071bcf7611d1b30b58ee`. Após disponibilizar um dispositivo ext4 separado em uma VM autorizada, repetir o preflight em leitura e confirmar que o identificador do volume difere de `/` e `/var/lib` antes da instalação.
+
 ### Oferta de 16 chamadas por segundo
 
 A série de 36 segundos por classe com SIPp 3.7.3 ofereceu 8 CPS de ponte e 8 CPS de transcoding. Cada bloco completou 576 chamadas SIP e reconciliou 2.880 marcos CDR e 576 tentativas no PostgreSQL, com pico observado de 58 sessões RTPengine e zero residuais. A1, B2 e A2 reprovaram. Os relatórios registraram respectivamente quatro, três e três processos SIPp com código 253. B1 passou. O código indica falha da verificação RTP do SIPp. Os logs sobre remoção de descritor do epoll também apareceram em B1, cuja saída foi zero. [Códigos de saída do SIPp](https://manpages.debian.org/trixie/sip-tester/sipp.1.en.html)
