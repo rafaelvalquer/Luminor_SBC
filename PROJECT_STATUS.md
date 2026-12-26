@@ -6,7 +6,7 @@ No manifesto `7275913d`, a chamada de controle conciliou 27 mensagens. A queda d
 
 ## SBOM da candidata classificou as 46 cláusulas Debian restantes
 
-O APT offline confirmou 44 cláusulas com provedor único e duas com mais de um provedor. O grafo da candidata `7275913d` passou de 1.478 para 1.515 vínculos Debian. O CycloneDX foi validado e reproduzido. Restam a auditoria de licenças e a procedência das ferramentas de build das engines. [Método e hashes](docs/installation/unified-debian13.md#resolução-das-cláusulas-debian-restantes).
+O APT offline confirmou 44 cláusulas com provedor único e duas com mais de um provedor. O grafo da candidata `7275913d` passou de 1.478 para 1.515 vínculos Debian. O CycloneDX foi validado e reproduzido. A auditoria dos sete pacotes encontrou quatro documentos, incluindo o `LICENSE` do RTPengine. Três pacotes Luminor ainda precisam de declaração de distribuição. Também resta a procedência das ferramentas de build das engines. [Documentos dos pacotes](docs/installation/unified-debian13.md#documentos-de-licença-nos-pacotes-distribuídos). [Método e hashes](docs/installation/unified-debian13.md#resolução-das-cláusulas-debian-restantes).
 
 ## Três cortes P8 passaram na candidata 7275913d
 

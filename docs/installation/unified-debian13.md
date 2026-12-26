@@ -152,6 +152,17 @@ Sobre o status dpkg congelado da P8, `python3 -B resolve-remaining-debian-relati
 | `installed-debian-graph-v3.json` | `12a2414da768090164d54c6fa84a3c375db422fb7ba61432b14d803703307ade` |
 | `luminor-sbc-7275913d-v3.cdx.json` | `ea55bd4b84c8c4b33454a699a9747c7cabe0b2328b6099556ab346b8922d4a7b` |
 
+##### Documentos de licença nos pacotes distribuídos
+
+No inventário verificado do manifesto `7275913d`, `bash verify-distributed-license-evidence.sh > distributed-license-evidence.tsv` cruzou os sete pacotes por nome, versão e arquitetura e verificou os hashes dos documentos. Foram encontrados quatro documentos. Os três pacotes OpenSIPS entregam arquivos `copyright` idênticos. O pacote `luminor-sbc-rtpengine` entrega `usr/share/doc/luminor-sbc-rtpengine/LICENSE` com o texto GPL versão 3, em um caminho que a auditoria anterior por nome `copyright` não mapeava.
+
+`luminor-sbc-cdr-spool`, `luminor-sbc-config` e `luminor-sbc-sip-trace` ainda precisam de uma declaração de distribuição do projeto e de evidência de empacotamento. A coleta verificou a presença e o conteúdo dos documentos. A revisão das obrigações de distribuição e a procedência das ferramentas de build das engines seguem pendentes.
+
+| Evidência em `.worktrees/p7-defer7-offline-recovery/release-capture-gap-5bd5a8c5/console-evidence` | SHA-256 |
+| --- | --- |
+| `verify-distributed-license-evidence.sh` | `63f277f1119d280757bf8b566e572867b922b0330af1f3c6aef11fa5de967681` |
+| `distributed-license-evidence.tsv` | `feeba23a41ceccd975a8e09d99c26eb8e438065f15368e42ad29467d6c25600f` |
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.
