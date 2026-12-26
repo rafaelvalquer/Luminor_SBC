@@ -4,7 +4,7 @@ O relatório parcial reúne as provas das candidatas, os manifestos verificados 
 
 ## Origem dos ELF e rótulo da candidata 213a9e3e
 
-O SBOM v6 vincula oito ELF aos pacotes anteriores ou às saídas de build preservadas. A montagem preservou os seis executáveis Go do Alpha e alterou o rótulo `COMMIT`. O build incremental do RTPengine foi reproduzido byte a byte com a árvore-base e os objetos preservados. [Build e hashes](docs/installation/unified-debian13.md#reprodução-incremental-do-rtpengine-em-213a9e3e). O CycloneDX validado mantém composição incompleta até reunir a procedência integral dos builds e as declarações de distribuição pendentes. [Auditoria e hashes](docs/installation/unified-debian13.md#vínculos-de-origem-dos-elf-em-213a9e3e).
+O SBOM v6 vincula oito ELF aos pacotes anteriores ou às saídas de build preservadas. A montagem preservou os seis executáveis Go do Alpha e alterou o rótulo `COMMIT`. O daemon RTPengine e quatro módulos OpenSIPS foram recompilados sem reutilizar objetos e conferiram com os .deb. O SBOM v7 vincula os cinco resultados. [Reconstrução e hashes](docs/installation/unified-debian13.md#reconstrução-limpa-de-cinco-elf-em-213a9e3e). O build incremental do RTPengine também foi reproduzido byte a byte com os objetos preservados. [Build e hashes](docs/installation/unified-debian13.md#reprodução-incremental-do-rtpengine-em-213a9e3e). O CycloneDX validado mantém composição incompleta até reunir a procedência integral dos builds e as declarações de distribuição pendentes. [Auditoria e hashes](docs/installation/unified-debian13.md#vínculos-de-origem-dos-elf-em-213a9e3e).
 
 ## Recusas no perfil publicado em 213a9e3e
 

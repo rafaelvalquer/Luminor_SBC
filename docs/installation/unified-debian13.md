@@ -340,6 +340,18 @@ O comando `make -C /build/w2-quota-release-a028dac2-v1/daemon -j1 RTPENGINE_VERS
 
 O índice `provenance-audit/rtp-incremental-replay.sha256` registra o script, o log de compilação, o resultado e o índice do SBOM. Seu SHA-256 é `01023fed7104d16aaf618f8ca50805a44f0ced3239aa56661924d13fe37fd624`.
 
+#### Reconstrução limpa de cinco ELF em 213a9e3e
+
+Os ensaios usaram as árvores de fontes preservadas, com os originais montados somente para leitura e a compilação em overlay sem rede. Os roteiros e logs estão em `provenance-audit` na raiz de evidências do manifesto `213a9e3e`.
+
+No RTPengine, `make clean` removeu os objetos, o daemon e os fontes gerados. O roteiro removeu o `config.mk` da cópia, regenerou as opções, recompilou 63 objetos e refez o link no caminho histórico. O daemon-base conferiu byte a byte com o preservado. Em seguida, aplicou o patch de quota, recompilou `call.o` e refez o link. Em duas execuções, o daemon final coincidiu com o extraído do .deb. SHA-256 `7f67b35ec0015d6b759d5cbdbff95d6c51cf424e2f5f51e3591a6a554107238b`, Build ID `d0a02263befdcc801c92505505adb3fbe9670750`.
+
+A primeira execução retornou 1 na comparação adicional dos objetos. Em ambas, 58 dos 63 objetos tiveram hashes distintos dos históricos. A segunda confirmou a igualdade da seção `.text` de `call.o` e observou nomes diferentes nas seções LTO. O critério de igualdade byte a byte passou para o ELF entregue. A divergência dos objetos intermediários ficou registrada.
+
+Para OpenSIPS, os roteiros removeram `.o`, `.d` e `.so` das cópias e executaram `make -j1 modules`. Foram 14 compilações e dois links para `b2b_entities.so` e `b2b_logic.so`, e 11 compilações e dois links para `rtp_relay.so` e `rtpengine.so`. Os quatro módulos conferiram byte a byte com o .deb. O core pareado, `tm.so` e o OpenSIPS Debian continuam cobertos pela comparação com pacotes herdados. As bibliotecas Debian usadas na compilação foram preservadas no ambiente.
+
+O índice `engine-clean-replay.sha256` tem SHA-256 `9592792163062aa92cad042d9aa0b82431a992d5dee4fefb75b7ae14534e3619`. O CycloneDX v7 vincula os cinco ELF, mantém a composição incompleta e passou no esquema 1.5 em duas gerações idênticas. O SHA-256 de `luminor-sbc-213a9e3e-v7.cdx.json` é `cb847b4490916fa2bcbc37c4c2e61cf4e5e4f8ba21c68cd940f21ea38c9c9955`. O índice `sbom-clean-replay.sha256` tem SHA-256 `b563ec00357ef2cd628a32d8b09a709813e5c45bcfff15592ca27e116b48c45c`.
+
 #### Distribuição 21ecd5d2 com a guarda W2
 
 A distribuição da revisão de código `cac2f99090e4c2c1f880c1074142ef499cf50c9c` mantém os executáveis de mídia de `1b420a3f`, acrescenta a proteção do launcher e o marcador do compilador e usa os pacotes pareados `0.1.0~ngid8defer10+w2deferred1`. O resultado instalado cobre o preflight, a recusa pela API e o RTP/RTCP do perfil ativo. A prova P7 de dois boots registrada acima pertence ao manifesto anterior. [Recusa instalada](../development/media-p2.md#recusa-instalada-em-21ecd5d2).
