@@ -134,8 +134,62 @@ O SHA-256 de `audit.json` é
 O manifesto local de 45 arquivos conferiu,
 com SHA-256 `5300183785617e88aead01f08a7025ad630ff810a581500f223cb51832c404bf`.
 O replay no Debian foi idêntico e as 149 regressões passaram.
-O próximo patamar é c128 a 10 CAPS por veth com espaço para as capturas
-integrais. Enlace físico e métricas de NIC seguem pendentes.
+O patamar seguinte, c128 por veth, está descrito abaixo. Enlace físico
+e métricas de NIC seguem pendentes.
+
+## Bridge PCMA c128 em veth
+
+O patamar c128 usa quatro shards SIPp e quatro threads RTPengine, com
+128 chamadas simultâneas, 10 CAPS e 30 s sustentados. As CPUs 24/26
+atendem o UAC e 28/30 atendem o UAS. O SBC e os coletores mantêm as
+reservas do c10. SIP e RTP trafegam entre os namespaces. NG permanece
+no loopback do SBC.
+
+Cada chamada dura 12,8 s. Para as 480 chamadas previstas, 50 quadros/s
+por perna e 230 bytes por registro, a estimativa de RTP é 283 MB em cada
+ponta. O executor exige 1.280 MiB livres em tmpfs para as capturas, o
+arquivo temporário e a auditoria. A compressão é feita depois da carga.
+O manifesto inclui os PCAPs integrais, os logs e o resultado final.
+O arquivo compactado é comparado com os originais e a cópia é conferida
+byte a byte antes de liberar o tmpfs.
+
+~~~bash
+sudo bash research/performance-lab-v3/network/run_veth_bridge.sh "$EVIDENCE" "$RUNTIME" c128
+(cd "$EVIDENCE" && sha256sum -c archive.sha256)
+REPLAY=$(mktemp -d)
+tar -C "$REPLAY" -xzf "$EVIDENCE/trial.tar.gz"
+(cd "$REPLAY" && sha256sum -c --quiet manifest.sha256)
+python3 -B research/performance-lab-v3/network/audit_veth_bridge.py "$REPLAY"
+~~~
+
+O primeiro ensaio passou. Cada ponta registrou 1.232.808 datagramas,
+770.608 na janela comum. A auditoria confirmou 383.654 pares PCMA,
+480/480 chamadas, zero descartes e zero resíduos. O SHA-256 do arquivo
+`.work/wsl-p5-veth-bridge-c128-20261226/trial.tar.gz` é
+`f5e84c7621b14166864d5d6f047cf6f226bb0c5154a104a7ffe3750454003246`.
+
+A repetição também passou. Nas duas rodadas houve 10,00 CAPS e 128
+chamadas simultâneas em média. O NG confirmou 480 OFFER, 480 ANSWER e
+480 DELETE em cada rodada, e o encerramento deixou o inventário vazio.
+A auditoria registrou zero perda de sequência nos quatro caminhos RTP.
+
+| Medida da janela sustentada | Primeira rodada | Repetição |
+| --- | ---: | ---: |
+| Datagramas por ponta na janela | 770.608 | 770.192 |
+| Pares PCMA | 383.654 | 383.446 |
+| SIP p99 (ms) | 7,301 | 6,750 |
+| RTP p99 (ms) | 0,089 | 0,084 |
+| Maior jitter por fluxo (ms) | 4,824 | 5,490 |
+| CPU RTPengine (% de uma CPU) | 35,345 | 38,931 |
+| Pico de RSS do SBC (MiB) | 116,89 | 118,89 |
+
+A repetição gravou 1.232.194 datagramas por ponta com zero descartes.
+O SHA-256 de `.work/wsl-p5-veth-bridge-c128-repeat-20261226/trial.tar.gz`
+é `d2ff6f3a5f7c4f35fbf4b581257f76f0cf32a626153f6cba80efc3108ab80d61`.
+O arquivo da primeira rodada ocupou 52.339.373 bytes e o da repetição
+51.786.216 bytes. Os manifestos de 61 e 64 arquivos conferiram. Os dois replays produziram JSON idêntico e as 149 regressões no Debian passaram.
+A variação de CPU entre rodadas mede repetibilidade nesta bancada. A primeira medição de virtio-net e a comparação com
+interface física exigem controles próprios.
 
 ## Sequência P5
 

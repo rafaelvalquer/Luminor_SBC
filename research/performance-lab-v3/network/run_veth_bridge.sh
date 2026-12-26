@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
-# Canário Bridge PCMA c10 no par veth privado da bancada Ryzen.
+# Patamares Bridge PCMA no par veth privado da bancada Ryzen.
 set -euo pipefail
 umask 077
 repo=$(cd -- "$(dirname -- "$0")/../../.." && pwd)
 cd -- "$repo"
 if [[ ${1:-} != --isolado ]]; then
-    [[ $# == 2 && $EUID == 0 ]] || { printf 'Uso (root): %s SAÍDA RUNTIME\n' "$0" >&2; exit 2; }
+    [[ $# -ge 2 && $# -le 3 && $EUID == 0 ]] || {
+        printf 'Uso (root): %s SAÍDA RUNTIME [c10|c128]\n' "$0" >&2
+        exit 2
+    }
+    profile=${3:-c10}
+    case $profile in
+        c10) scratch_kib=131072; output_kib=131072 ;;
+        c128) scratch_kib=1310720; output_kib=262144 ;;
+        *) printf 'Patamar desconhecido: %s\n' "$profile" >&2; exit 2 ;;
+    esac
     out=$(realpath -m -- "$1")
     runtime=$(realpath -e -- "$2")
     exec 9>>/dev/shm/luminor-epoll-abba.lock
@@ -14,21 +23,57 @@ if [[ ${1:-} != --isolado ]]; then
         printf 'Bancada ocupada.\n' >&2
         exit 1
     fi
-    for volume in /dev/shm "$(dirname -- "$out")"; do
+    check_space() {
+        local volume=$1 needed=$2 blocks
         blocks=$(df -Pk -- "$volume" | awk 'END {print $4}')
-        [[ $blocks =~ ^[0-9]+$ && $blocks -ge 131072 ]] || {
+        [[ $blocks =~ ^[0-9]+$ && $blocks -ge $needed ]] || {
             printf 'Espaço insuficiente em %s.\n' "$volume" >&2
             exit 1
         }
-    done
+    }
+    check_space /dev/shm "$scratch_kib"
+    check_space "$(dirname -- "$out")" "$output_kib"
     mkdir -- "$out"
     scratch=$(mktemp -d /dev/shm/luminor-p5.XXXXXXXX)
     printf '%s\n' "$scratch" > "$out/scratch"
     rc=0
     timeout --kill-after=15 160 unshare --pid --fork --kill-child --mount-proc \
-        bash "$repo/research/performance-lab-v3/network/run_veth_bridge.sh" --isolado "$scratch/trial" "$runtime" \
+        bash "$repo/research/performance-lab-v3/network/run_veth_bridge.sh" --isolado "$scratch/trial" "$runtime" "$profile" \
         > "$out/launcher.log" 2>&1 || rc=$?
     printf '%s\n' "$rc" > "$out/launcher-status"
+    if [[ $profile == c128 ]]; then
+        trial="$scratch/trial"
+        cp -- "$out/launcher-status" "$out/launcher.log" "$trial/"
+        : > "$trial/audit-errors.log"
+        if [[ $rc == 0 ]]; then
+            if python3 -B "$repo/research/performance-lab-v3/network/audit_veth_bridge.py" "$trial" \
+                    > "$trial/audit.tmp" 2> "$trial/audit-errors.log"; then
+                mv -- "$trial/audit.tmp" "$trial/audit.json"
+            else
+                rm -f -- "$trial/audit.tmp"
+                rc=1
+            fi
+        fi
+        printf '%s\n' "$rc" > "$trial/result-status"
+        (cd -- "$trial" && find . -type f ! -path ./manifest.sha256 -print0 |
+            sort -z | xargs -0 sha256sum > manifest.sha256)
+        archive="$scratch/trial.tar.gz"
+        tar -C "$trial" -czf "$archive" .
+        tar -C "$trial" -dzf "$archive"
+        archive_bytes=$(stat -c %s -- "$archive")
+        check_space "$out" "$(( (archive_bytes + 1023) / 1024 + 1024 ))"
+        cp -- "$archive" "$out/trial.tar.gz.tmp"
+        cmp -- "$archive" "$out/trial.tar.gz.tmp"
+        mv -- "$out/trial.tar.gz.tmp" "$out/trial.tar.gz"
+        (cd -- "$out" && sha256sum trial.tar.gz > archive.sha256)
+        cp -- "$trial/audit-errors.log" "$trial/result-status" "$out/"
+        if [[ -f $trial/audit.json ]]; then
+            cp -- "$trial/audit.json" "$out/"
+        fi
+        [[ $scratch == /dev/shm/luminor-p5.* && -d $trial && ! -L $scratch ]]
+        rm -r -- "$scratch"
+        exit "$rc"
+    fi
     cp -a -- "$scratch/trial/." "$out/"
     diff -qr -x scratch -x launcher.log -x launcher-status -- "$scratch/trial" "$out"
     [[ $scratch == /dev/shm/luminor-p5.* && -d $scratch/trial && ! -L $scratch ]]
@@ -45,9 +90,15 @@ if [[ ${1:-} != --isolado ]]; then
     exit "$rc"
 fi
 
-[[ $# == 3 && $$ == 1 && $EUID == 0 ]]
+[[ $# == 4 && $$ == 1 && $EUID == 0 ]]
 out=$2
 runtime=$3
+profile=$4
+case $profile in
+    c10)  calls=10; caps=2; window=60; shards=1; uac=24; uas=26 ;;
+    c128) calls=128; caps=10; window=30; shards=4; uac=24,26; uas=28,30 ;;
+    *) exit 2 ;;
+esac
 tool=research/performance-lab-v3/network/snapshot_network.py
 mkdir -- "$out"
 host_ns=$(readlink /proc/self/ns/net)
@@ -100,6 +151,10 @@ sbc_run ip addr add 192.168.56.20/24 dev sbcv
 gen_run ip addr add 192.168.56.10/24 dev genv
 sbc_run ip link set sbcv up
 gen_run ip addr add 192.168.56.30/32 dev genv
+for ((index=1; index<shards; index++)); do
+    gen_run ip addr add "192.168.56.$((100 + index))/32" dev genv
+    gen_run ip addr add "192.168.56.$((150 + index))/32" dev genv
+done
 gen_run ip link set genv up
 sbc_run ip -j -d link show dev sbcv > "$out/sbc-link.json"
 gen_run ip -j -d link show dev genv > "$out/gen-link.json"
@@ -136,9 +191,9 @@ until grep -q 'listening on lo' "$out/ng-tcpdump.log"; do
 done
 nsenter -t "$sbc" -n taskset -c 14 python3 -B benchmarks/capacity-cps10/generator/experiment.py \
     --runtime "$runtime" --compile-trunks "$PWD/engines/opensips/compile-trunks.py" \
-    --sipp "$(command -v sipp)" --machine ryzen-wsl2-veth --mode bridge --run-id p5-veth-c10 \
-    --calls 10 --caps 2 --window 60 --settle 5 --shards 1 \
-    --sbc-cpus 16,18,20,22 --gen-cpus 24,26 --uac-cpus 24 --uas-cpus 26 \
+    --sipp "$(command -v sipp)" --machine ryzen-wsl2-veth --mode bridge --run-id "p5-veth-$profile" \
+    --calls "$calls" --caps "$caps" --window "$window" --settle 5 --shards "$shards" \
+    --sbc-cpus 16,18,20,22 --gen-cpus "$uac,$uas" --uac-cpus "$uac" --uas-cpus "$uas" \
     --tcpdump-cpu 14 --tcpdump-user root --rtpengine-threads 4 \
     --capture sip --rtp-capture off --keep-full-pcap --exploration --sipp-no-stdin \
     --veth-generator-netns "/proc/$gen/ns/net" --out "$out/bridge" \
