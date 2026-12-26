@@ -4,7 +4,7 @@ O relatório parcial reúne as provas das candidatas, os manifestos verificados 
 
 ## Continuidade após rollback em 213a9e3e
 
-A extensão da sequência SSH confirmou duas chamadas PCMA/G.729 com failover, re-INVITE, BYE e mídia com API, Node Agent e PostgreSQL parados. A retomada drenou 25 arquivos de quatro filas. O backup P8 foi restaurado em outro Debian 13 sem NIC. As dez tabelas e os três arquivos de configuração conferiram com a origem. Uma nova chamada elevou o total de 16 para 17 sessões e preservou os registros restaurados. A homologação externa da P7 continua condicionada ao ext4 em dispositivo separado. [Diagnóstico da execução integrada](docs/installation/restored-clean-debian13.md#continuidade-após-rollback-no-manifesto-213a9e3e).
+A extensão da sequência SSH confirmou duas chamadas PCMA/G.729 com failover, re-INVITE, BYE e mídia com API, Node Agent e PostgreSQL parados. A retomada drenou 25 arquivos de quatro filas. O backup P8 foi restaurado em outro Debian 13 sem NIC. As dez tabelas e os três arquivos de configuração conferiram com a origem. Uma nova chamada elevou o total de 16 para 17 sessões e preservou os registros restaurados. O preflight externo de 26/12 às 19:15 UTC confirmou o ext4 da raiz como único armazenamento disponível. A homologação externa da P7 depende de um volume dedicado. [Inventário externo](docs/development/call-health-intelligence.md#preflight-externo-de-213a9e3e). [Diagnóstico da execução integrada](docs/installation/restored-clean-debian13.md#continuidade-após-rollback-no-manifesto-213a9e3e).
 
 ## Roteamento, sessão ativa e rollback em 213a9e3e
 

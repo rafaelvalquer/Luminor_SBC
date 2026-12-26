@@ -202,7 +202,7 @@ não substituem a reprodução da baseline no SBC real. Os valores de microbench
 
 ## Próximo passo atômico
 
-O manifesto `213a9e3e` passou reboot, replay, PRACK, failover e a prova instalada de mídia. Seu binário RTPengine também passou 24 failovers em bancada com quota. Repetir a P7 funcional no laboratório externo após confirmar ext4 em dispositivo separado de `/` e `/var/lib`. Para QG7, executar a comparação de CPS, latência, jitter, CPU e RAM com gerador independente. Os baselines existentes continuam válidos para as configurações e cargas registradas.
+O manifesto `213a9e3e` passou reboot, replay, PRACK, failover e a prova instalada de mídia. Seu binário RTPengine também passou 24 failovers em bancada com quota. O preflight de 26/12 às 19:15 UTC confirmou um único ext4 no laboratório externo. Repetir a P7 quando houver ext4 em dispositivo separado de `/` e `/var/lib`. [Inventário externo](development/call-health-intelligence.md#preflight-externo-de-213a9e3e). Para QG7, executar a comparação de CPS, latência, jitter, CPU e RAM com gerador independente. Os baselines existentes continuam válidos para as configurações e cargas registradas.
 
 Na mesma candidata, a parada do backend por 6,882 s preservou seis janelas de RTP/RTCP e a retomada reconciliou 31 itens. O backup P8 restaurou duas recusas e confirmou chamadas novas. Nenhum desses ensaios mede CPS, latência, jitter, CPU ou RAM. O Docker Desktop local devolveu acesso negado ao socket na consulta padrão e a consulta autorizada ficou sem resposta. O soak ainda depende de um executor funcional com armazenamento de evidências e perfil comparável.
 

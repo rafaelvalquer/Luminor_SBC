@@ -1673,6 +1673,12 @@ Em 26/12/2026 às 14:23 UTC, o alias `luminor-sbc-lab` respondeu a uma coleta em
 
 O roteiro e a saída estão em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-projection-e444050e-v3/rollback-v1/external-preflight`. O SHA-256 de `SHA256SUMS` é `1e4023b6670dec99e0d620046f5859c397236fe5f6abe42dad4136179a62ee00`. A prova em VM QEMU continua vinculada ao manifesto `289a6fc3`. [Persistência P7](../installation/unified-debian13.md#persistência-p7-na-candidata-289a6fc3).
 
+#### Preflight externo de 213a9e3e
+
+Em 26/12/2026 às 19:15:58 UTC, o alias `luminor-sbc-lab` respondeu em modo batch com verificação da chave do host. A coleta abriu a trava exclusiva existente em leitura e executou `findmnt`, `lsblk` e `systemctl show`. O Debian 13 amd64 reportou kernel `6.12.116+deb13-cloud-amd64`. A raiz e `/var/lib` estavam no ext4 `259:4`. O disco único tem 40 GB e o diretório `/var/lib/luminor-observability` estava ausente. O target Alpha estava inativo. O inventário retornou `READ_ONLY_PREFLIGHT=PASS`. A instalação persistente externa segue bloqueada até o laboratório disponibilizar um ext4 em dispositivo separado.
+
+A saída está em `qualification-audit-20261226T191558Z/external-preflight.log` na raiz de evidências de `213a9e3e`. [Localização e hash do índice](../installation/v0.1.0-qualification-report.md#candidata-e-ambiente).
+
 ### Oferta de 16 chamadas por segundo
 
 A série de 36 segundos por classe com SIPp 3.7.3 ofereceu 8 CPS de ponte e 8 CPS de transcoding. Cada bloco completou 576 chamadas SIP e reconciliou 2.880 marcos CDR e 576 tentativas no PostgreSQL, com pico observado de 58 sessões RTPengine e zero residuais. A1, B2 e A2 reprovaram. Os relatórios registraram respectivamente quatro, três e três processos SIPp com código 253. B1 passou. O código indica falha da verificação RTP do SIPp. Os logs sobre remoção de descritor do epoll também apareceram em B1, cuja saída foi zero. [Códigos de saída do SIPp](https://manpages.debian.org/trixie/sip-tester/sipp.1.en.html)
