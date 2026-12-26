@@ -15,6 +15,10 @@ def cgroup(name):
             (line.split() for line in (Path("/sys/fs/cgroup") / name).read_text().splitlines())}
 
 
+def memory_current():
+    return int(Path("/sys/fs/cgroup/memory.current").read_text())
+
+
 def probe_ng(read=request):
     try:
         result = read("list")
@@ -44,28 +48,37 @@ def process_states(pids):
     return states
 
 
+def traffic_duration(results):
+    try:
+        began = datetime.fromisoformat((results / "started-utc.txt").read_text().strip())
+        ended = datetime.fromisoformat((results / "ended-utc.txt").read_text().strip())
+    except (OSError, ValueError):
+        return None
+    if began.utcoffset() is None or ended.utcoffset() is None or ended < began:
+        return None
+    return (ended - began).total_seconds()
+
+
 def observe(duration, results, pids, *, probe=probe_ng, clock=time.monotonic, sleep=time.sleep,
-            resources=cgroup, record=print):
+            resources=cgroup, read_memory=memory_current, record=print):
     first = clock()
     drain_started = None
     peak_memory = peak_sessions = samples = consecutive = 0
     errors = Counter()
     code = None
-    elapsed = 0
+    elapsed = None
     calls = None
     outcome = results / "run-exit-code.txt"
     while True:
         if code is None and outcome.is_file():
             code = int(outcome.read_text())
             drain_started = clock()
-            if code == 0:
-                began = datetime.fromisoformat((results / "started-utc.txt").read_text().strip())
-                ended = datetime.fromisoformat((results / "ended-utc.txt").read_text().strip())
-                elapsed = (ended - began).total_seconds()
+            elapsed = traffic_duration(results)
+            if code == 0 and elapsed is not None:
                 calls = json.loads((results / "summary.json").read_text())
 
         ng = probe()
-        memory = int(Path("/sys/fs/cgroup/memory.current").read_text())
+        memory = read_memory()
         events = resources("memory.events")
         current = {"epoch": time.time(), "memory": memory, "memory_events": events,
                    "cpu": resources("cpu.stat"), **ng}
@@ -84,6 +97,8 @@ def observe(duration, results, pids, *, probe=probe_ng, clock=time.monotonic, sl
         reason = None
         if code is not None and code != 0:
             reason = "generator_failed"
+        elif code == 0 and elapsed is None:
+            reason = "generator_timing_unavailable"
         elif code == 0 and sessions == 0:
             reason = "drained" if elapsed >= duration and clock() - first >= duration else "short_run"
         elif code == 0 and clock() - drain_started >= 60:

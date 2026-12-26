@@ -50,3 +50,13 @@ O validador do gerador retornou 1 porque os 61.148 completamentos por classe fic
 | Amostras do SBC | `35d6e22773ad8f6facb301429eb76cea1b1ad60c9b8fb943d991a40ee7da98b7` |
 
 Os arquivos brutos permanecem em `.worktrees/soak-ng-recovery-evidence/early-close` no workspace do laboratório.
+
+## Duração preservada nos encerramentos do gerador
+
+O coletor calcula `traffic_seconds` a partir dos horários registrados de início e fim quando o gerador sinaliza sua saída. O código de saída diferente de zero conserva `generator_failed`. Uma duração sem os dois horários válidos fica como `null`. Se o gerador retorna zero sem horários válidos, o coletor registra `generator_timing_unavailable` e reprova a execução. O resultado aprovado continua condicionado à duração configurada, a uma lista NG nova e vazia e aos contadores de OOM.
+
+A reaplicação aos dados originais de 15/12 leu início às 16:54:06 UTC e encerramento do gerador às 21:09:08 UTC. O novo resultado registra 15.302 segundos. A parada da oferta às 21:08:52 UTC consta de um registro separado e mede 15.286 segundos desde o início. A reprodução preservou código 1, `generator_failed`, zero sessões da consulta NG arquivada e `passed=false`. Nenhum desses dados substitui a janela de 72 horas.
+
+Os oito testes passaram com `PYTHONPATH=lab python3 -B -m unittest discover -s lab/soak -p 'test_*.py'`. A primeira execução no WSL obteve erro ao ler `memory.current`. Os testes e a reaplicação usam uma leitura simulada ou arquivada, e a execução real continua lendo cgroup. O CI executa explicitamente a suíte `lab/soak`. O índice `soak-timing-regression/SHA256SUMS` tem SHA-256 `e18c1e52913e9d5ff64775241e98b295754b2174bdd930ae0e3eff7bfe267681`. Os logs e os hashes dos insumos estão em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4/soak-timing-regression`.
+
+As suítes offline também passaram 127 testes de laboratório, cinco de SIPp e quatro do contrato POSIX de roteamento. O índice complementar `regressions.sha256` tem SHA-256 `ff175f39e5501c5ce25bd851af1fe82acc685c6d6b30f7cb78c2c229d203241a`.

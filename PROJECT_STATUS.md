@@ -2,6 +2,10 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Duração do gerador no soak
+
+O coletor preserva os horários em saídas com erro e rejeita encerramentos com sucesso sem horários válidos. A reaplicação ao encerramento de 15/12 registrou 15.302 s e preservou `generator_failed`. A janela integral de 72 horas segue pendente. [Reprodução e hashes](docs/development/soak-ng-recovery.md#duração-preservada-nos-encerramentos-do-gerador).
+
 ## Controles defensivos da candidata instalada
 
 A prova de `213a9e3e` em Debian 13 sem NIC confirmou privilégios efetivos, credenciais, sockets locais, RBAC, MFA e revogação. A chamada autorizada passou no mesmo guest. Os oito executáveis Go passaram a varredura binária da base consultada. [Defesa no pacote instalado](docs/installation/v0.1.0-debian13-validation.md#controles-defensivos-do-pacote-instalado-em-213a9e3e) · [Varredura e hashes](docs/installation/v0.1.0-debian13-validation.md#varredura-dos-executáveis-go-distribuídos).

@@ -11,7 +11,8 @@ spec.loader.exec_module(sampler)
 
 
 class SoakSamplerTest(unittest.TestCase):
-    def run_observer(self, observations, *, exit_at=None, repeat_last=False):
+    def run_observer(self, observations, *, exit_at=None, repeat_last=False, exit_code=0,
+                     ended_at="2026-12-14T00:01:00Z"):
         with tempfile.TemporaryDirectory() as directory:
             results = Path(directory)
             ticks = 0
@@ -23,9 +24,11 @@ class SoakSamplerTest(unittest.TestCase):
                 ticks += seconds
                 if exit_at is not None and ticks >= exit_at and not (results / "run-exit-code.txt").exists():
                     (results / "started-utc.txt").write_text("2026-12-14T00:00:00Z")
-                    (results / "ended-utc.txt").write_text("2026-12-14T00:01:00Z")
-                    (results / "summary.json").write_text("{}")
-                    (results / "run-exit-code.txt").write_text("0")
+                    if ended_at is not None:
+                        (results / "ended-utc.txt").write_text(ended_at)
+                    if exit_code == 0:
+                        (results / "summary.json").write_text("{}")
+                    (results / "run-exit-code.txt").write_text(str(exit_code))
 
             def probe():
                 if repeat_last:
@@ -34,7 +37,7 @@ class SoakSamplerTest(unittest.TestCase):
 
             result = sampler.observe(
                 60, results, {}, probe=probe, clock=lambda: ticks, sleep=sleep,
-                resources=lambda _: {"oom": 0, "oom_kill": 0},
+                resources=lambda _: {"oom": 0, "oom_kill": 0}, read_memory=lambda: 1024,
                 record=lambda raw, **_: observations_seen.append(json.loads(raw)))
             return result, observations_seen
 
@@ -63,6 +66,37 @@ class SoakSamplerTest(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertEqual(result["reason"], "ng_unavailable")
         self.assertIsNone(result["sessions_after"])
+
+    def test_failed_generator_preserves_elapsed_duration(self):
+        result, _ = self.run_observer([{"sessions": 0}] * 3, exit_at=60, exit_code=1,
+                                      ended_at="2026-12-14T00:00:43Z")
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["reason"], "generator_failed")
+        self.assertEqual(result["generator_exit_code"], 1)
+        self.assertEqual(result["traffic_seconds"], 43)
+        self.assertIsNone(result["calls"])
+
+    def test_failed_generator_without_end_timestamp_keeps_duration_unknown(self):
+        result, _ = self.run_observer([{"sessions": 0}] * 3, exit_at=60, exit_code=124,
+                                      ended_at=None)
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["reason"], "generator_failed")
+        self.assertIsNone(result["traffic_seconds"])
+
+    def test_successful_generator_with_invalid_timing_is_rejected(self):
+        for ended_at in (None, "malformed", "2026-12-13T23:59:59Z", "2026-12-14T00:01:00"):
+            with self.subTest(ended_at=ended_at):
+                result, _ = self.run_observer([{"sessions": 0}] * 3, exit_at=60, ended_at=ended_at)
+                self.assertFalse(result["passed"])
+                self.assertEqual(result["reason"], "generator_timing_unavailable")
+                self.assertIsNone(result["traffic_seconds"])
+
+    def test_short_successful_generator_run_is_not_approved(self):
+        result, _ = self.run_observer([{"sessions": 0}] * 3, exit_at=60,
+                                      ended_at="2026-12-14T00:00:59Z")
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["reason"], "short_run")
+        self.assertEqual(result["traffic_seconds"], 59)
 
     def test_last_good_zero_is_not_a_drained_sample(self):
         timeout = {"sessions": None, "ng_error": "TimeoutError", "ng_ping": "TimeoutError"}
