@@ -331,7 +331,7 @@ def rtp_sample_offsets(window_s: float, duration_s: float, count: int) -> list[f
         if first + duration_s >= window_s:
             raise ValueError("a amostra RTP não cabe na janela")
         return [first]
-    gap = (window_s - 2 - duration_s) / (count - 1)
+    gap = (window_s - 3 - duration_s) / (count - 1)
     if gap <= duration_s + 0.5:
         raise ValueError("as amostras RTP não cabem sem sobreposição na janela")
     return [1 + index * gap for index in range(count)]
@@ -932,17 +932,29 @@ def main() -> int:
                     and sustained["io_uring_fds"] == startup["io_uring_fds"]
                     and len(media_epolls) == args.expect_media_epolls
                 )
-            if active_rtp_capture is not None and now_epoch >= active_rtp_capture["start"] + rtp_sample_duration:
-                active_rtp_capture["end"] = now_epoch
-                stop("rtp_tcpdump", signal.SIGINT, wait_s=6)
-                active_rtp_capture = None
+            if active_rtp_capture is not None:
+                capture = active_rtp_capture
+                capture_proc = processes["rtp_tcpdump"]
+                if capture["start"] is None:
+                    capture_log = capture["log"].read_text(errors="replace")
+                    if "listening on " in capture_log:
+                        capture["start"] = now_epoch
+                    elif capture_proc.poll() is not None or now_epoch >= capture["requested"] + 3:
+                        capture["error"] = "tcpdump não confirmou prontidão"
+                if (capture.get("error") or capture_proc.poll() is not None
+                        or (capture["start"] is not None and now_epoch >= capture["start"] + rtp_sample_duration)):
+                    capture["end"] = now_epoch
+                    stop("rtp_tcpdump", signal.SIGINT, wait_s=6)
+                    capture["exit_status"] = capture_proc.returncode
+                    active_rtp_capture = None
             sample_index = len(rtp_captures)
             if (active_rtp_capture is None and sample_index < len(rtp_schedule)
                     and now_epoch >= rtp_schedule[sample_index]):
                 suffix = f"_{sample_index + 1}" if sample_index else ""
                 rtp_pcap = out / f"rtp_sample{suffix}.pcap"
                 rtp_filter = ("udp and not port 5060 and not port 15060 and not net 127.0.0.0/8")
-                rtp_cmd = ["tcpdump", "-i", "lo", "-n", "-s", "256", "-B", "131072", "-U",
+                buffer_kib = min(131072, max(16384, 128 * args.calls))
+                rtp_cmd = ["tcpdump", "-i", "lo", "-n", "-s", "256", "-B", str(buffer_kib), "-U",
                            "-c", str(args.rtp_sample_packets), "-w", str(rtp_pcap), rtp_filter]
                 if args.tcpdump_cpu is not None:
                     rtp_cmd = ["taskset", "-c", str(args.tcpdump_cpu)] + rtp_cmd
@@ -951,11 +963,13 @@ def main() -> int:
                     rtp_tcpdump_proc = subprocess.Popen(rtp_cmd, stdout=stream, stderr=subprocess.STDOUT,
                                                         env=capture_env, start_new_session=True)
                 register("rtp_tcpdump", rtp_tcpdump_proc)
-                active_rtp_capture = {"path": rtp_pcap, "log": rtp_log, "start": now_epoch}
+                active_rtp_capture = {"path": rtp_pcap, "log": rtp_log, "requested": now_epoch,
+                                      "start": None, "buffer_kib": buffer_kib}
                 rtp_captures.append(active_rtp_capture)
             time.sleep(0.25)
         if active_rtp_capture is not None:
             active_rtp_capture["end"] = time.time()
+            active_rtp_capture["error"] = "gerador terminou durante a amostra RTP"
             stop("rtp_tcpdump", signal.SIGINT, wait_s=6)
             result["events"].append("rtp_capture_end_at_uac_exit")
         uac_rcs = {record["name"]: processes[record["name"]].poll() for record in launch_records}
@@ -1148,9 +1162,13 @@ def main() -> int:
 
     # Análise da amostra RTP (perda, jitter, atraso de encaminhamento)
     samples = []
+    result["rtp_capture_attempts"] = [
+        {**capture, "path": capture["path"].name, "log": capture["log"].name} for capture in rtp_captures
+    ]
     for capture in rtp_captures:
         rtp_pcap_path = capture["path"]
-        if not rtp_pcap_path.exists() or rtp_pcap_path.stat().st_size <= 24 or "end" not in capture:
+        if (capture["start"] is None or capture.get("error") or "end" not in capture
+                or not rtp_pcap_path.exists() or rtp_pcap_path.stat().st_size <= 24):
             continue
         rtp_size = rtp_pcap_path.stat().st_size
         rtp_hash = digest(rtp_pcap_path)

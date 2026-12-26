@@ -6,7 +6,7 @@
   "phase": "P0/P1, P2/P3 preparation",
   "experiment": "EXP-EPOLL-001",
   "hypothesis": "Dois pollers reduzem a disputa de epoll no Bridge c1000 sob quatro CPUs, com qualidade preservada.",
-  "last_completed": "Seis rodadas elegíveis no primeiro bloco, incluindo controle. Instrumentação 3.0 e fixture QEMU publicadas.",
+  "last_completed": "Primeiro bloco da matriz com 10 rodadas elegíveis. Canário 3.0 confirmou topologia e escopo de processos; uma captura ausente impediu PASS.",
   "processes": [
     {
       "container": "luminor-expoll-codex-matrix",
@@ -16,7 +16,7 @@
     },
     {
       "exec_session": 46775,
-      "role": "fila ativa bloqueada em docker wait nesta sessão de execução",
+      "role": "Fila 46775 espera a matriz, mas o gate de fonte do canário anterior rejeitará os arquivos corrigidos. Reancorar a fila depois do reteste.",
       "expected_commit": "62a27f235b6ffdaf0190451000459dfc0a7aa97d",
       "output": ".work/p3-qemu-20261225-213151"
     }
@@ -25,12 +25,15 @@
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",
-    "RESEARCH_STATUS.md"
+    "RESEARCH_STATUS.md",
+    "results/exp-epoll-001-bloco1.md",
+    "results/P0-CANARIO-HOSTINGER.md"
   ],
   "blockers": [
     "Matriz concorrente ocupa o Ryzen. Hostinger sem módulo e headers.",
     "P4 com 16c/32t exige gerador externo qualificado.",
-    "Capacidade kernel não é demonstrável via QEMU TCG."
+    "Capacidade kernel não é demonstrável via QEMU TCG.",
+    "Docker Desktop sem /dev/kvm, verificado na sondagem do dispositivo."
   ],
   "completion_criteria": "../performance-lab-v2/COMPLETION_CRITERIA.md"
 }

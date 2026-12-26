@@ -31,7 +31,7 @@ class ConfigurationTest(unittest.TestCase):
                           "--io-uring", "--poller-per-thread"])
 
     def test_samples_span_window_without_overlap(self):
-        self.assertEqual(rtp_sample_offsets(60, 2, 3), [1, 29, 57])
+        self.assertEqual(rtp_sample_offsets(60, 2, 3), [1, 28.5, 56])
         with self.assertRaises(ValueError):
             rtp_sample_offsets(3, 2, 3)
 

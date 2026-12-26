@@ -59,8 +59,8 @@ def main():
     result = json.loads((args.run / "result.json").read_text())
     if result.get("mode") != "bridge":
         parser.error("use apenas a captura Bridge PCMA")
-    capture = args.run / "rtp_sample.pcap"
     evidence = result["rtp_capture_file"]
+    capture = args.run / Path(evidence["path"]).name
     if capture.stat().st_size != evidence["bytes"] or digest(capture) != evidence["sha256"]:
         raise SystemExit("captura RTP diverge do tamanho ou SHA-256 registrado")
     comparisons = compare(capture, result["parameters"]["shards"])
