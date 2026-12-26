@@ -14,6 +14,7 @@
  * Subcomandos:
  *   fastpath test   - testes de correcao
  *   fastpath bench  - benchmark comparativo (CSV)
+ *   fastpath udp-paced LOTES_POR_PRODUTOR PERIODO_US - inventario UDP finito
  *
  * Compilar: gcc -O2 -pthread -o fastpath fastpath.c
  */
@@ -354,12 +355,14 @@ typedef struct {
     pthread_mutex_t mutex;
     pthread_cond_t condition;
     unsigned ready;
+    uint64_t start_ns;
     bool released, failed;
 } start_gate_t;
 
 static void gate_init(start_gate_t *gate)
 {
     gate->ready = 0;
+    gate->start_ns = 0;
     gate->released = gate->failed = false;
     mutex_checked(pthread_mutex_init(&gate->mutex, NULL));
     mutex_checked(pthread_cond_init(&gate->condition, NULL));
@@ -400,6 +403,7 @@ static uint64_t gate_release(start_gate_t *gate, unsigned expected)
     while (gate->ready != expected)
         mutex_checked(pthread_cond_wait(&gate->condition, &gate->mutex));
     uint64_t start = gate->failed ? 0 : now_ns();
+    gate->start_ns = start;
     gate->released = true;
     mutex_checked(pthread_cond_broadcast(&gate->condition));
     mutex_checked(pthread_mutex_unlock(&gate->mutex));
@@ -412,16 +416,20 @@ static void gate_destroy(start_gate_t *gate)
     mutex_checked(pthread_mutex_destroy(&gate->mutex));
 }
 
-static double stop_after(atomic_bool *stop, uint64_t start, int seconds)
+static void sleep_until(uint64_t end)
 {
-    if (!start)
-        return 0;
-    uint64_t end = start + (uint64_t)seconds * 1000000000ull;
     struct timespec deadline = {(time_t)(end / 1000000000ull), (long)(end % 1000000000ull)};
     int rc;
     while ((rc = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &deadline, NULL)) == EINTR) {
     }
     mutex_checked(rc);
+}
+
+static double stop_after(atomic_bool *stop, uint64_t start, int seconds)
+{
+    if (!start)
+        return 0;
+    sleep_until(start + (uint64_t)seconds * 1000000000ull);
     atomic_store_explicit(stop, true, memory_order_release);
     return (now_ns() - start) / 1e9;
 }
@@ -593,6 +601,21 @@ static void bench_one(int impl, int workers, int rep)
 
 /* ================= modo UDP real (I/O + pipeline) ================= */
 
+#define UDP_SENDERS 4
+#define UDP_LEAD_NS 20000000ull
+#define UDP_LATE_DIVISOR 8
+
+typedef struct {
+    unsigned batches;
+    uint64_t period_ns;
+    uint32_t expected;
+} udp_pace_t;
+
+typedef struct {
+    unsigned char *seen;
+    uint32_t duplicates;
+} udp_inventory_t;
+
 typedef struct {
     int ingest_fd, egress_fd, sink_fd, send_fd;
     struct sockaddr_in ingest_addr;
@@ -607,10 +630,57 @@ typedef struct {
     _Atomic uint64_t ingress_sent, ingress_unsent, egress_unsent, evictions;
     uint64_t ingress_valid, ingress_invalid; /* escritos só pelo dispatcher */
     uint64_t sink_received, sink_invalid;    /* escritos só pelo sink */
+    const udp_pace_t *pace;
+    udp_inventory_t ingress_inventory, sink_inventory;
+    uint64_t sender_late_ns[UDP_SENDERS];    /* uma posição por produtor */
+    uint64_t last_sink_ns, sink_after_offer; /* escritos só pelo sink */
     int dispatcher_error;  /* lido apenas depois do join */
 } uctx_t;
 
 static uctx_t *u;
+
+static uint64_t paced_call_id(uint32_t ordinal)
+{
+    uint64_t seed = mix64(0x1234 + (uint64_t)ordinal);
+    return (seed & 7) ? (mix64(seed) % HOT_SET) + 1 : mix64(seed + 1) + HOT_SET + 1;
+}
+
+static void write_datagram(void *bytes, pkt_t packet, bool paced)
+{
+    write_udp_payload(bytes, packet.call_id);
+    if (paced) {
+        uint32_t ordinal[2] = {packet.seq, ~packet.seq};
+        memcpy((unsigned char *)bytes + 2 * sizeof(uint64_t), ordinal, sizeof(ordinal));
+    }
+}
+
+/* Cada inventário tem um escritor e só é lido pela main após o join. */
+static bool observe_datagram(const void *bytes, size_t len, const udp_pace_t *pace,
+                             udp_inventory_t *inventory, pkt_t *packet)
+{
+    if (!pace)
+        return read_udp_payload(bytes, len, &packet->call_id);
+    if (len != UDP_PKT)
+        return false;
+    uint32_t ordinal[2];
+    memcpy(ordinal, (const unsigned char *)bytes + 2 * sizeof(uint64_t), sizeof(ordinal));
+    if (ordinal[0] >= pace->expected || ordinal[1] != ~ordinal[0])
+        return false;
+    pkt_t expected = {.call_id = paced_call_id(ordinal[0]), .seq = ordinal[0]};
+    unsigned char reference[UDP_PKT];
+    write_datagram(reference, expected, true);
+    if (memcmp(bytes, reference, sizeof(reference)))
+        return false;
+    unsigned char mask = (unsigned char)(1u << (ordinal[0] % 8));
+    unsigned char *cell = &inventory->seen[ordinal[0] / 8];
+    if (*cell & mask) {
+        inventory->duplicates++;
+        return false;
+    }
+    *cell |= mask;
+    *packet = expected;
+    return true;
+}
 
 static unsigned udp_send_batch(int fd, struct mmsghdr *messages, unsigned count,
                                const atomic_bool *stop)
@@ -629,11 +699,11 @@ static unsigned udp_send_batch(int fd, struct mmsghdr *messages, unsigned count,
 static void *udp_sender(void *arg)
 {
     int idx = ((targ_t *)arg)->idx;
-    struct mmsghdr msgs[32];
-    struct iovec iov[32];
-    char payload[32][UDP_PKT];
+    struct mmsghdr msgs[BATCH_MAX];
+    struct iovec iov[BATCH_MAX];
+    char payload[BATCH_MAX][UDP_PKT];
     memset(msgs, 0, sizeof(msgs));
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; i < BATCH_MAX; i++) {
         iov[i].iov_base = payload[i];
         iov[i].iov_len = UDP_PKT;
         msgs[i].msg_hdr.msg_iov = &iov[i];
@@ -645,17 +715,34 @@ static void *udp_sender(void *arg)
     uint64_t sent = 0, unsent = 0;
     if (!worker_ready(&u->gate, 20 + 2 * idx))
         return NULL;
-    while (!atomic_load_explicit(&u->stop, memory_order_relaxed)) {
-        for (int i = 0; i < 32; i++) {
-            seed = mix64(seed);
-            uint64_t cid = (seed & 7) ? (mix64(seed) % HOT_SET) + 1
-                                     : mix64(seed + 1) + HOT_SET + 1;
-            write_udp_payload(payload[i], cid);
+    const udp_pace_t *pace = u->pace;
+    uint64_t deadline = pace ? u->gate.start_ns + UDP_LEAD_NS + pace->period_ns * idx / UDP_SENDERS : 0;
+    uint64_t max_late = 0;
+    for (unsigned batch = 0; pace ? batch < pace->batches : !atomic_load_explicit(&u->stop, memory_order_relaxed); batch++) {
+        for (unsigned i = 0; i < BATCH_MAX; i++) {
+            if (pace) {
+                uint32_t ordinal = (batch * UDP_SENDERS + (unsigned)idx) * BATCH_MAX + i;
+                pkt_t packet = {.call_id = paced_call_id(ordinal), .seq = ordinal};
+                write_datagram(payload[i], packet, true);
+            } else {
+                seed = mix64(seed);
+                uint64_t cid = (seed & 7) ? (mix64(seed) % HOT_SET) + 1 : mix64(seed + 1) + HOT_SET + 1;
+                write_udp_payload(payload[i], cid);
+            }
         }
-        unsigned count = udp_send_batch(u->send_fd, msgs, 32, &u->stop);
+        if (pace)
+            sleep_until(deadline);
+        unsigned count = udp_send_batch(u->send_fd, msgs, BATCH_MAX, pace ? NULL : &u->stop);
+        if (pace) {
+            uint64_t late = now_ns() - deadline;
+            if (late > max_late)
+                max_late = late;
+            deadline += pace->period_ns;
+        }
         sent += count;
-        unsent += 32 - count;
+        unsent += BATCH_MAX - count;
     }
+    u->sender_late_ns[idx] = max_late;
     atomic_fetch_add_explicit(&u->ingress_sent, sent, memory_order_relaxed);
     atomic_fetch_add_explicit(&u->ingress_unsent, unsent, memory_order_relaxed);
     return NULL;
@@ -664,7 +751,7 @@ static void *udp_sender(void *arg)
 static void enqueue_datagram(const void *bytes, size_t len)
 {
     pkt_t p = {0};
-    if (!read_udp_payload(bytes, len, &p.call_id)) {
+    if (!observe_datagram(bytes, len, u->pace, &u->ingress_inventory, &p)) {
         u->ingress_invalid++;
         return;
     }
@@ -743,7 +830,7 @@ static void *udp_worker(void *arg)
                 evictions += naive_process(&u->naive, p);
             else
                 evictions += shard_process(&u->shards[idx], p);
-            write_udp_payload(scratch[n], p.call_id);
+            write_datagram(scratch[n], p, u->pace != NULL);
             oiov[n].iov_base = scratch[n];
             oiov[n].iov_len = UDP_PKT;
             out[n].msg_hdr.msg_iov = &oiov[n];
@@ -753,7 +840,7 @@ static void *udp_worker(void *arg)
         if (n > 0) {
             unsigned sent = udp_send_batch(u->egress_fd, out, (unsigned)n, NULL);
             fwd += sent;
-            if (!atomic_load_explicit(&u->stop, memory_order_acquire))
+            if (!u->pace && !atomic_load_explicit(&u->stop, memory_order_acquire))
                 timed += sent;
             unsent += (unsigned)n - sent;
         }
@@ -795,17 +882,23 @@ static void *udp_sink(void *arg)
     (void)arg;
     if (!worker_ready(&u->gate, 30))
         return NULL;
+    uint64_t offer_end = u->pace ? u->gate.start_ns + UDP_LEAD_NS + u->pace->batches * u->pace->period_ns : 0;
     char buf[2048];
     struct pollfd ready = {.fd = u->sink_fd, .events = POLLIN};
     for (;;) {
         bool workers_done = atomic_load_explicit(&u->workers_done, memory_order_acquire);
         ssize_t len = recv(u->sink_fd, buf, sizeof(buf), MSG_DONTWAIT);
         if (len >= 0) {
-            uint64_t id;
-            if (read_udp_payload(buf, (size_t)len, &id))
+            pkt_t packet;
+            if (observe_datagram(buf, (size_t)len, u->pace, &u->sink_inventory, &packet)) {
                 u->sink_received++;
-            else
+                if (u->pace) {
+                    u->last_sink_ns = now_ns();
+                    u->sink_after_offer += u->last_sink_ns > offer_end;
+                }
+            } else {
                 u->sink_invalid++;
+            }
         } else if (errno == EINTR) {
             continue;
         } else if (errno == EAGAIN) {
@@ -1004,6 +1097,8 @@ static void *udp_dispatcher_uring(void *arg)
         if (uring_post_recv2(r, u->ingest_fd, bufs[i], sizeof(bufs[i]), (uint64_t)i) != 0)
             goto setup_fail;
     }
+    if (u->pace && uring_submit2(r) != 0)
+        goto setup_fail;
     struct pollfd ready = {.fd = r->fd, .events = POLLIN};
     if (!worker_ready(&u->gate, 0)) {
         uring_destroy2(r);
@@ -1064,16 +1159,30 @@ setup_fail:
     return NULL;
 }
 
-static void udp_one(int impl, int rep)
+static bool udp_one(int impl, int rep, const udp_pace_t *pace)
 {
     static uctx_t c;
     c.shards = NULL;
     c.ingress_valid = c.ingress_invalid = 0;
     c.sink_received = c.sink_invalid = 0;
+    c.last_sink_ns = c.sink_after_offer = 0;
+    c.pace = pace;
+    c.ingress_inventory = (udp_inventory_t){0};
+    c.sink_inventory = (udp_inventory_t){0};
+    memset(c.sender_late_ns, 0, sizeof(c.sender_late_ns));
+    if (pace) {
+        size_t bytes = (pace->expected + 7u) / 8u;
+        c.ingress_inventory.seen = calloc(bytes, 1);
+        c.sink_inventory.seen = calloc(bytes, 1);
+        if (!c.ingress_inventory.seen || !c.sink_inventory.seen) {
+            perror("calloc UDP inventory");
+            exit(EXIT_FAILURE);
+        }
+    }
     c.dispatcher_error = 0;
     c.impl = impl;
     c.workers = 4;
-    c.senders = 4;
+    c.senders = UDP_SENDERS;
     c.seconds = 3;
     u = &c;
 
@@ -1120,8 +1229,8 @@ static void udp_one(int impl, int rep)
         }
     }
 
-    pthread_t th_w[MAX_WORKERS], th_snd[4], th_disp, th_sink;
-    targ_t aw[MAX_WORKERS], as[4];
+    pthread_t th_w[MAX_WORKERS], th_snd[UDP_SENDERS], th_disp, th_sink;
+    targ_t aw[MAX_WORKERS], as[UDP_SENDERS];
 
     mutex_checked(pthread_create(&th_sink, NULL, udp_sink, NULL));
     mutex_checked(pthread_create(&th_disp, NULL,
@@ -1136,7 +1245,16 @@ static void udp_one(int impl, int rep)
     }
 
     uint64_t start = gate_release(&c.gate, (unsigned)(2 + c.workers + c.senders));
-    double elapsed = stop_after(&c.stop, start, c.seconds);
+    uint64_t offer_start = start;
+    uint64_t offer_end = start + (uint64_t)c.seconds * 1000000000ull;
+    double elapsed = 0;
+    if (pace && start) {
+        offer_start += UDP_LEAD_NS;
+        offer_end = offer_start + pace->batches * pace->period_ns;
+        elapsed = (offer_end - offer_start) / 1e9;
+    } else {
+        elapsed = stop_after(&c.stop, start, c.seconds);
+    }
     for (int s = 0; s < c.senders; s++)
         mutex_checked(pthread_join(th_snd[s], NULL));
     atomic_store_explicit(&c.senders_done, true, memory_order_release);
@@ -1151,28 +1269,53 @@ static void udp_one(int impl, int rep)
     uint64_t fwd = atomic_load(&c.forwarded);
     uint64_t timed = atomic_load(&c.timed_forwarded);
     uint64_t sent = atomic_load(&c.ingress_sent);
+    uint64_t ingress_unsent = atomic_load(&c.ingress_unsent);
     uint64_t unsent = atomic_load(&c.egress_unsent);
     uint64_t ingress_observed = c.ingress_valid + c.ingress_invalid;
     uint64_t sink_observed = c.sink_received + c.sink_invalid;
     bool accounting_ok = sent >= ingress_observed && fwd >= sink_observed
                          && fwd + unsent == c.ingress_valid;
     bool media_ok = timed && c.sink_received && !c.ingress_invalid && !c.sink_invalid;
+    bool paced_ok = true;
+    uint64_t sink_drain_ns = c.last_sink_ns > offer_end ? c.last_sink_ns - offer_end : 0;
+    if (pace) {
+        paced_ok = accounting_ok && sent == pace->expected && c.ingress_valid == pace->expected
+                   && c.sink_received == pace->expected && fwd == pace->expected
+                   && !ingress_unsent && !unsent && !c.ingress_invalid && !c.sink_invalid
+                   && sink_drain_ns <= pace->period_ns;
+        for (int s = 0; s < c.senders; s++)
+            paced_ok &= c.sender_late_ns[s] <= pace->period_ns / UDP_LATE_DIVISOR;
+    }
     const char *name = impl == 0 ? "naive" : impl == 1 ? "fastpath-mmsg" : "fastpath-uring";
-    if (start && !c.dispatcher_error && accounting_ok && media_ok)
-        printf("%s,4,%d,%llu,%.0f,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%.6f,%.6f\n",
-               name, rep, (unsigned long long)timed, (double)timed / elapsed,
+    if (start && !c.dispatcher_error && (pace || (accounting_ok && media_ok))) {
+        uint64_t finished = now_ns();
+        double drain = pace ? (finished > offer_end ? (finished - offer_end) / 1e9 : 0)
+                            : (finished - start) / 1e9 - elapsed;
+        printf("%s,4,%d,%llu,%.0f,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%.6f,%.6f",
+               name, rep, (unsigned long long)(pace ? fwd : timed), (pace ? pace->expected : timed) / elapsed,
                (unsigned long long)sent,
-               (unsigned long long)atomic_load(&c.ingress_unsent),
+               (unsigned long long)ingress_unsent,
                (unsigned long long)unsent,
                (unsigned long long)c.sink_received,
                (unsigned long long)atomic_load(&c.evictions),
-               (unsigned long long)(fwd - timed),
+               (unsigned long long)(pace ? c.sink_after_offer : fwd - timed),
                (unsigned long long)c.ingress_invalid, (unsigned long long)c.sink_invalid,
-               (unsigned long long)(sent - ingress_observed), (unsigned long long)(fwd - sink_observed),
-               elapsed, (now_ns() - start) / 1e9 - elapsed);
+               (unsigned long long)(sent >= ingress_observed ? sent - ingress_observed : 0),
+               (unsigned long long)(fwd >= sink_observed ? fwd - sink_observed : 0),
+               elapsed, drain);
+        if (pace) {
+            printf(",%u,%u,%u", pace->expected, c.ingress_inventory.duplicates, c.sink_inventory.duplicates);
+            for (int s = 0; s < c.senders; s++)
+                printf(",%.3f", c.sender_late_ns[s] / 1e3);
+            printf(",%.3f,%s", sink_drain_ns / 1e3, paced_ok ? "PASS" : "FAIL");
+        }
+        putchar('\n');
+    }
     fflush(stdout);
 
     free(c.shards);
+    free(c.ingress_inventory.seen);
+    free(c.sink_inventory.seen);
     if (impl == 0) {
         naive_destroy(&c.naive);
         mutex_checked(pthread_mutex_destroy(&c.nring.m));
@@ -1182,28 +1325,61 @@ static void udp_one(int impl, int rep)
     close(c.send_fd);
     close(c.egress_fd);
     if (c.dispatcher_error) {
-        fprintf(stderr, "%s: dispatcher falhou: %s\n", name, strerror(c.dispatcher_error));
+        fprintf(stderr, "%s rep=%d: dispatcher falhou: %s\n", name, rep, strerror(c.dispatcher_error));
         exit(EXIT_FAILURE);
     }
-    if (!start || !accounting_ok) {
-        fprintf(stderr, "%s: configuração inválida ou contagem UDP inconsistente\n", name);
+    if (!start || (!pace && !accounting_ok)) {
+        fprintf(stderr, "%s rep=%d: configuração inválida ou contagem UDP inconsistente\n", name, rep);
         exit(EXIT_FAILURE);
     }
-    if (!media_ok) {
+    if (!media_ok && !pace) {
         fprintf(stderr, "%s: sem tráfego válido sustentado ou datagrama sintético inválido\n", name);
         exit(EXIT_FAILURE);
     }
+    return paced_ok;
 }
 
-static void fastpath_udp(int reps)
+static bool fastpath_udp(int reps, const udp_pace_t *pace)
 {
-    printf("impl,workers,rep,forwarded,pps,ingress_sent,ingress_unsent,egress_unsent,"
-           "sink_received,evictions,drained_forwarded,ingress_invalid,sink_invalid,"
-           "ingress_unobserved,egress_unobserved,offer_seconds,drain_seconds\n");
+    printf("impl,workers,rep,forwarded,%s,ingress_sent,ingress_unsent,egress_unsent,"
+           "sink_received,evictions,%s,ingress_invalid,sink_invalid,"
+           "ingress_unobserved,egress_unobserved,offer_seconds,drain_seconds",
+           pace ? "nominal_offered_pps" : "pps", pace ? "sink_after_offer" : "drained_forwarded");
+    if (pace)
+        printf(",expected,ingress_duplicates,sink_duplicates,max_late_sender0_us,max_late_sender1_us,"
+               "max_late_sender2_us,max_late_sender3_us,sink_drain_us,gate");
+    putchar('\n');
+    static const int balanced[6][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
+    bool ok = true;
     for (int rep = 0; rep < reps; rep++) {
-        for (int variant = 0; variant < 3; variant++)
-            udp_one((rep + variant) % 3, rep);
+        for (int variant = 0; variant < 3; variant++) {
+            int impl = pace ? balanced[rep][variant] : (rep + variant) % 3;
+            ok &= udp_one(impl, rep, pace);
+        }
     }
+    return ok;
+}
+
+static unsigned udp_number(const char *argument, unsigned maximum)
+{
+    if (*argument < '0' || *argument > '9')
+        return 0;
+    char *end;
+    errno = 0;
+    unsigned long value = strtoul(argument, &end, 10);
+    if (errno || *end || value > maximum)
+        return 0;
+    return (unsigned)value;
+}
+
+static bool udp_pace_args(const char *batches, const char *period, udp_pace_t *pace)
+{
+    unsigned count = udp_number(batches, 20000);
+    unsigned period_us = udp_number(period, 100000);
+    if (!count || period_us < 100 || (uint64_t)count * period_us > 60000000ull)
+        return false;
+    *pace = (udp_pace_t){count, (uint64_t)period_us * 1000, count * UDP_SENDERS * BATCH_MAX};
+    return true;
 }
 
 /* ================= testes de correcao ================= */
@@ -1323,11 +1499,20 @@ int main(int argc, char **argv)
         int reps = 3;
         if (argc > 2)
             reps = atoi(argv[2]);
-        fastpath_udp(reps);
+        fastpath_udp(reps, NULL);
         return 0;
     }
 
-    fprintf(stderr, "uso: %s test|bench|udp [reps]\n", argv[0]);
+    if (argc > 1 && !strcmp(argv[1], "udp-paced")) {
+        udp_pace_t pace;
+        if (argc != 4 || !udp_pace_args(argv[2], argv[3], &pace)) {
+            fprintf(stderr, "uso: %s udp-paced LOTES_POR_PRODUTOR PERIODO_US (janela até 60 s)\n", argv[0]);
+            return 2;
+        }
+        return fastpath_udp(6, &pace) ? 0 : 1;
+    }
+
+    fprintf(stderr, "uso: %s test|bench|udp [reps]|udp-paced LOTES_POR_PRODUTOR PERIODO_US\n", argv[0]);
     return 1;
 }
 

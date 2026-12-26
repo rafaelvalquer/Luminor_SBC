@@ -350,6 +350,38 @@ static void test_partial_udp_send(void)
     assert(udp_send_batch(99, synthetic_messages, 4, &context.stop) == 0);
     assert(send_attempt == 4);
 }
+
+static void test_paced_inventory(void)
+{
+    udp_pace_t pace;
+    assert(udp_pace_args("1", "10000", &pace));
+    assert(pace.expected == UDP_SENDERS * BATCH_MAX);
+    assert(!udp_pace_args("0", "10000", &pace));
+    assert(!udp_pace_args("20000", "100000", &pace));
+    assert(!udp_pace_args("1", "99", &pace));
+    assert(!udp_pace_args("-18446744073709551615", "10000", &pace));
+    unsigned char ingress[UDP_SENDERS * BATCH_MAX / 8] = {0};
+    unsigned char sink[sizeof(ingress)] = {0};
+    udp_inventory_t dispatcher = {.seen = ingress};
+    udp_inventory_t receiver = {.seen = sink};
+    unsigned char bytes[UDP_PKT];
+    pkt_t packet;
+    for (uint32_t ordinal = pace.expected; ordinal-- > 0;) {
+        pkt_t expected = {.call_id = paced_call_id(ordinal), .seq = ordinal};
+        write_datagram(bytes, expected, true);
+        assert(observe_datagram(bytes, sizeof(bytes), &pace, &dispatcher, &packet));
+        assert(packet.call_id == expected.call_id && packet.seq == ordinal);
+        assert(observe_datagram(bytes, sizeof(bytes), &pace, &receiver, &packet));
+    }
+    assert(!observe_datagram(bytes, sizeof(bytes), &pace, &dispatcher, &packet));
+    assert(!observe_datagram(bytes, sizeof(bytes), &pace, &receiver, &packet));
+    assert(dispatcher.duplicates == 1 && receiver.duplicates == 1);
+    write_datagram(bytes, (pkt_t){.call_id = paced_call_id(0) ^ 1u, .seq = 0}, true);
+    assert(!observe_datagram(bytes, sizeof(bytes), &pace, &receiver, &packet));
+    write_datagram(bytes, (pkt_t){.call_id = paced_call_id(pace.expected), .seq = pace.expected}, true);
+    assert(!observe_datagram(bytes, sizeof(bytes), &pace, &receiver, &packet));
+    assert(receiver.duplicates == 1);
+}
 #endif
 
 int main(void)
@@ -363,6 +395,7 @@ int main(void)
 #ifdef __linux__
     test_start_gate();
     test_partial_udp_send();
+    test_paced_inventory();
 #endif
     puts("invariantes fastpath verificadas");
     return 0;

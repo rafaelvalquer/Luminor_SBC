@@ -24,4 +24,27 @@ O comando `fastpath udp 3` com a build GCC `-O2`, em loopback no mesmo Debian WS
 
 As contagens por etapa somam os três braços de cada variante. Houve zero datagramas inválidos observados. A oferta variável e os datagramas ausentes tornam a comparação de desempenho inconclusiva. Artefatos em `E:/Luminor-SBC-evidence/P6-fastpath-udp-preflight.b5GOUuI4` e SHA-256 do manifesto `71084473347c6526dc69bffedc91a565819ba06fbd425a95e124a28cc448d658`.
 
-O próximo passo é usar oferta UDP finita, cadência idêntica e inventário completo por sessão, com precedência balanceada entre variantes. Estresse pós-correção e continuidade RTP em tráfego real por chamada e perna seguem pendentes.
+## UDP com oferta controlada
+
+O comando `fastpath udp-paced LOTES_POR_PRODUTOR PERIODO_US` roda as seis permutações de `naive`, `fastpath-mmsg` e `fastpath-uring`. Os quatro produtores enviam lotes de 32 com fases nominais de 0, ¼, ½ e ¾ do período. O relógio monotônico comum começa após a prontidão das threads. No modo io_uring, as solicitações iniciais de recepção são submetidas antes desse gate. A conclusão de cada chamada de envio deve ocorrer até ⅛ do período depois do horário planejado. São registrados os máximos por produtor.
+
+Cada datagrama transporta um ordinal e o Call-ID esperado. O dispatcher e o receptor registram os ordinais em dois inventários de escritor único. O braço exige oferta, encaminhamento e recepção integrais, zero duplicatas, inválidos ou envios parciais, e recepção validada até um período após o fim nominal da oferta. O CSV distingue as recepções validadas durante a drenagem do tempo de encerramento, que inclui espera de polling e cancelamento de recepções. O comando `udp` preserva o payload e o cabeçalho históricos.
+
+O limite de cadência se aplica aos lotes na origem. O ordinal permite detectar ausências e duplicatas e admite chegada fora de ordem. Para comparar custo e latência, faltam CPU ou ciclos por pacote, timestamps de entrega por ordinal e uma janela reservada. A prova de continuidade RTP por chamada e perna exige um canário integrado com mídia real.
+
+No Debian WSL2, com GCC 14.2.0-19 e quatro produtores, os dois degraus nominais de um segundo tiveram entrega integral. O teste independente dos CSVs conferiu as seis permutações, os 36 vereditos e a contabilidade nos dois extremos.
+
+| Comando | Oferta nominal (datagramas/s) | Braços aprovados | Datagramas entregues | Maior atraso de lote por braço (µs) | Limite (µs) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `fastpath udp-paced 100 10000` | 12.800 | 18/18 | 230.400 | 285,380–485,636 | 1.250 |
+| `fastpath udp-paced 1000 1000` | 128.000 | 0/18 | 2.304.000 | 343,814–1.693,631 | 125 |
+
+O degrau superior falhou apenas na cadência da origem. As duas séries somaram 2.534.400 datagramas entregues sem duplicatas, inválidos, descartes ou recepções validadas após a oferta. A taxa nominal descreve o gerador deste canário. O degrau de 128.000 datagramas/s permanece inelegível para comparar variantes.
+
+A build otimizada com `-Wall -Wextra -Werror`, o autoteste, a recusa de período inválido, a execução `udp 1` e a fixture ampliada com ASan/UBSan passaram. A fixture verifica duplicatas nos dois inventários, ordem invertida aceita, Call-ID divergente, ordinal fora da faixa e limites dos argumentos. No TSan padrão, duas execuções abortaram por mapeamento incompatível e a terceira encerrou com SIGSEGV antes de produzir saída da fixture. A repetição com `setarch x86_64 -R` no processo da fixture passou com código 0 e stderr vazio.
+
+Artefatos em `E:/Luminor-SBC-evidence/P6-udp-paced.OvJRWi4s`, manifesto `58758ad1141984a9b21e7999f51398cba3753e9921ce7ded47b443ab2023b1da`. Reteste TSan em `E:/Luminor-SBC-evidence/P6-fastpath-tsan.tYqieoXw`, manifesto `fdc7a09b53d21f200e76efef822c469958de02d85df6af36b1a013f78f1e5782`.
+
+A revisão independente confirmou o inventário, a separação entre oferta e drenagem, o balanceamento e a preservação do caminho legado. Falhas fatais de socket e do receptor podem interromper a série com diagnóstico sem variante e repetição. O código de saída e o número de braços permitem detectar a execução incompleta. O próximo ensaio deve medir CPU e latência por ordinal no degrau de 12.800 datagramas/s, em janela reservada e com o mesmo inventário.
+
+Quality First aprovou o contrato experimental e a revisão independente (QG1, QG9, QG10), os controles positivos e negativos do inventário (QG2), os sanitizadores da fixture (QG4, QG5), o vínculo dos sockets ao loopback (QG6) e a regressão legada mais 192 testes de laboratório (QG8). A prova SIP/RTP real e a comparação de desempenho seguem pendentes (QG3, QG7). A conciliação e as regressões foram preservadas em `verification.sha256`, SHA-256 `2b0076defeb55b0e97c7eca489538decf6c24b9c8665037a21ec81007f1ecdd4`.
