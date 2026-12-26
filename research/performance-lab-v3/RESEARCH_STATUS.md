@@ -54,6 +54,8 @@ P1 rodou uma sonda NG c1000 com 1.652/1.652 e p99 de offer de 2,986 ms. Nenhum d
 
 P3.2 passou no guest Debian com mudança de endpoint no mesmo diálogo PCMA, encaminhamento kernel → userspace → kernel, RTCP preservado e 77 hashes verificados. P8 passou as oito coortes c10 locais com 80/80 chamadas. Os testes do runtime 3.0 na Hostinger aguardam autorização para transferir a suíte de teste. [Reoferta no guest](results/P3-KERNEL-QEMU.md) · [Coortes RC.2](results/P8-RC2-ABI.md)
 
+P3.3 passou em guest Debian 13 sem NIC, com 16 sessões PCMA nas tabelas 43/44 e 8.640 RTP/96 RTCP verificados byte a byte. O DELETE de metade das sessões preservou os fluxos restantes nas duas tabelas. O teardown ficou vazio, e a reoferta e os codecs anteriores voltaram a passar. A capacidade no kernel aguarda bancada nativa. [Prova do guest](results/P3-KERNEL-QEMU.md#sessões-simultâneas-e-exclusão-seletiva)
+
 P10 passou exploratoriamente em c1000. Em c1250, a primeira rodada deixou 674 sessões NG e a repetição instrumentada drenou todas. c1125 perdeu a primeira amostra RTP e registrou SIP p99 de 415,429 ms. Os três patamares orientam o próximo teste de confiabilidade e os gates de RC.1 seguem pendentes. [Fronteira Bridge](capacity/README.md)
 
 O replay P10 conciliou 3.429 diálogos c1000/c1125. Das 41 chamadas c1125 acima de 200 ms, 39 tiveram seu maior intervalo SIP antes do INVITE de saída. O pior setup levou 1.304,110 ms e o primeiro SIP 100 saiu aos 1.293,259 ms. Quinze chamadas acima de 200 ms terminaram o setup antes da primeira solicitação de captura RTP. [Decomposição SIP](capacity/README.md#decomposição-do-setup-sip)

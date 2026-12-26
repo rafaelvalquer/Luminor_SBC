@@ -3,23 +3,24 @@ set -Eeuo pipefail
 umask 077
 
 # The container only builds disk images and runs a software-emulated guest.
-output_root=/out
+output_root=${LUMINOR_KERNEL_OUTPUT_ROOT:-/out}
+guest_root=${LUMINOR_KERNEL_GUEST_ROOT:-/guest}
 [[ -d $output_root && -w $output_root ]]
 run=$(mktemp -d "$output_root/kernel-proof.XXXXXXXX")
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 printf 'Evidências: %s\n' "$run"
 
-set -- /guest/boot/vmlinuz-*
+set -- "$guest_root"/boot/vmlinuz-*
 [[ $# == 1 && -f $1 ]]
 kernel=$1
-initrd="/guest/boot/initrd.img-${kernel##*/vmlinuz-}"
-[[ -s $initrd && -x /guest/usr/local/sbin/luminor-kernel-proof ]]
-(cd /guest/boot && sha256sum -- "${kernel##*/}" "${initrd##*/}") > "$run/boot-inputs.sha256"
+initrd="$guest_root/boot/initrd.img-${kernel##*/vmlinuz-}"
+[[ -s $initrd && -x $guest_root/usr/local/sbin/luminor-kernel-proof ]]
+(cd -- "$guest_root/boot" && sha256sum -- "${kernel##*/}" "${initrd##*/}") > "$run/boot-inputs.sha256"
 qemu-system-x86_64 --version > "$run/qemu-version.txt"
 
 truncate -s 4G "$work/root.raw"
-mke2fs -q -t ext4 -F -d /guest "$work/root.raw"
+mke2fs -q -t ext4 -F -d "$guest_root" "$work/root.raw"
 truncate -s 128M "$work/evidence.raw"
 mke2fs -q -t ext4 -F "$work/evidence.raw"
 
@@ -45,6 +46,7 @@ if [[ $qemu_status == 0 && -s $run/guest/kernel-flow.json &&
    grep -Fqx '  "status": "PASS",' "$run/guest/g729/result.json" &&
    grep -Fqx '  "codec": "G729",' "$run/guest/g729/result.json" &&
    grep -Fqx '  "status": "PASS",' "$run/guest/hybrid-reoffer/result.json" &&
+   grep -Fqx '  "status": "PASS",' "$run/guest/cohort/result.json" &&
    grep -Eq '^LUMINOR_KERNEL_PROOF=PASS[[:space:]]*$' "$run/serial.log"; then
     printf 'PASS\n' > "$run/status"
 else

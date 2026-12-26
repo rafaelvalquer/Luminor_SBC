@@ -83,3 +83,9 @@ sinalização ou no guest que exceda o limite impede a aprovação. A prova
 pausa o envio durante a reoferta. Cobre a reancoragem negociada e a retomada
 do offload. A classificação do caminho é restrita a RTP. Áudio perceptual,
 comutação sob mídia contínua e desempenho exigem ensaios próprios.
+
+## P3.3 · Sessões simultâneas e exclusão seletiva
+
+O guest abre 16 diálogos PCMA simultâneos, oito por tabela. Cada diálogo usa SSRCs próprios e portas RTP/RTCP negociadas. O verificador exige que consultas ao socket NG da outra tabela recusem o Call-ID, confere os bytes em ambas as pernas e correlaciona a porta negociada aos contadores NG e do kernel. Após `DELETE` de quatro diálogos por tabela, verifica o inventário ativo antes de retomar a mídia dos sobreviventes. O teardown final exige as duas tabelas vazias e as regras do guest inalteradas.
+
+O teste usa a mesma imagem Debian da fixture P3 quando executado via Docker. O launcher QEMU também aceita as variáveis `LUMINOR_KERNEL_GUEST_ROOT` e `LUMINOR_KERNEL_OUTPUT_ROOT` para uma raiz Debian preparada e um diretório de evidência local. Nesse modo, o guest continua sem placa de rede. O teste demonstra encaminhamento e isolamento sob concorrência funcional. A medição de capacidade depende de uma bancada Linux nativa.

@@ -55,6 +55,7 @@ modinfo xt_RTPENGINE > "$out/module.txt"
 sha256sum -- "$binary" "$(modinfo -n xt_RTPENGINE)" \
     "$proof/rtpengine_ng.py" "$proof/verify-rc2-kernel-flows.py" \
     "$proof/verify_additional_media.py" "$proof/verify_hybrid_reoffer.py" \
+    "$proof/verify_kernel_cohort.py" \
     "$proof/uac.g729" > "$out/inputs.sha256"
 modprobe xt_RTPENGINE
 [[ -w /proc/rtpengine/control ]]
@@ -104,5 +105,6 @@ python3 -B "$proof/verify_additional_media.py" "$out/g729" --codec g729 \
     --g729-sha256 7b8bfbf94c4730cdf8a526119a7b044f521ebbe37d98a520fa19b42a4bf277b4 \
     > "$out/g729-console.json"
 python3 -B "$proof/verify_hybrid_reoffer.py" "$out/hybrid-reoffer"
+python3 -B "$proof/verify_kernel_cohort.py" "$out/cohort" > "$out/cohort-console.json"
 nft -s list ruleset > "$out/rules-after.txt"
 cmp -- "$out/rules-before.txt" "$out/rules-after.txt"

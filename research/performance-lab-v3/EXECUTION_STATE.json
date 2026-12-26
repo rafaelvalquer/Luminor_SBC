@@ -6,6 +6,13 @@
   "phase": "P1 diagnóstico e controle, P2 mitigação inconclusiva, P3.2 reancoragem, P4 Bridge c128 exploratório, P5 comparação local veth/VirtIO c128 com drenagem, P6 recepção nativa em lote com NG e SIP c10, P8 e P10 preparação",
   "experiment": "P6 revisão de mídia nativa sob leitura em lote",
   "hypothesis": "O descritor pode sobreviver à reoferta com uma nova rota. A revisão da mídia sob o lock da chamada preserva a fronteira de descarte dos datagramas retirados pelo recvmmsg antes da oferta ou resposta convencional.",
+  "kernel_cohort_checkpoint": {
+    "base": "f6623824",
+    "evidence": "E:/Luminor-SBC-evidence/P3-kernel-cohort.bTEque0k/kernel-proof.m9Uycjel",
+    "manifest_sha256": "afedadbb375190c8851a22a401aa3f55d115447e2a781606aa476f228280b771",
+    "result": "Guest Debian 13 em QEMU TCG sem NIC. 16 sessões PCMA distribuídas pelas tabelas 43 e 44, 8.640 RTP e 96 RTCP íntegros. Oito sessões sobreviveram ao DELETE seletivo e zero sessões ficaram ao final. 112 hashes verificados, 217 regressões gerais e três testes P3.",
+    "next": "Qualificar CPU por pacote e capacidade do encaminhamento kernel em host Linux nativo com gerador e rede isolados."
+  },
   "lifecycle_checkpoint": {
     "base": "c5ca53a5",
     "workspace_inventory": "E:/Luminor-SBC-evidence/P6-resume-audit-20261226-164754-582",

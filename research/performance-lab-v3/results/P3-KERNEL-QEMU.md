@@ -36,3 +36,18 @@ O guest Debian repetiu PCMA, PCMU e G.729 e passou a sonda de reoferta PCMA na t
 O intervalo entre o início da reoferta e a leitura final da fase userspace foi de 0,523 s. Essa medida cobre o lote de verificação e não mede o tempo total até reoffload. SR/RR e SDES passaram com bytes exatos antes e após a reoferta. A exclusão encerrou a sessão e removeu os fluxos. A lista de regras do guest permaneceu idêntica.
 
 Evidências em .work/p3-qemu-hybrid-20261226-001713/kernel-proof.ZBHjURyu. Os 77 hashes do manifesto conferiram. SHA-256 de guest/hybrid-reoffer/result.json 4731c7a72958eecf2f7aa9b8d27092e50835fc9eba88ac263ee20e5849329936. A prova isolada usa o daemon Debian 12.5.1.31 e QEMU TCG. Comparação de capacidade e política AUTO de produção continuam pendentes.
+
+## Sessões simultâneas e exclusão seletiva
+
+Sobre `f6623824`, o guest Debian 13 com kernel `6.12.122+deb13-amd64` e RTPengine/DKMS `12.5.1.31-1+deb13u1` passou com 16 diálogos simultâneos. O servidor Linux do Docker não respondeu. A execução usou uma raiz Debian descartável preparada em RAM no WSL2 com `debootstrap` e pacotes Debian oficiais. A primeira montagem falhou na configuração de pacotes porque o tmpfs bloqueou dispositivos da raiz temporária. A segunda montagem vinculou apenas `null`, `zero`, `random` e `urandom` durante a instalação num namespace de montagem privado. O launcher executou QEMU TCG sem NIC e o guest confirmou que apenas `lo` estava disponível.
+
+| Fase | Tabela 43 | Tabela 44 | Pacotes RTP registrados em cada fluxo |
+| --- | ---: | ---: | ---: |
+| Aquecimento | 8 sessões, 16 fluxos RTP | 8 sessões, 16 fluxos RTP | 240 |
+| Todas as sessões ativas | 8 sessões, 16 fluxos RTP | 8 sessões, 16 fluxos RTP | 260 |
+| Após `DELETE` seletivo e retomada | 4 sessões, 8 fluxos RTP | 4 sessões, 8 fluxos RTP | 280 |
+| Encerramento | 0 | 0 | Tabelas vazias |
+
+O verificador comparou **8.640 pacotes RTP** e **96 pacotes RTCP** com os bytes enviados e o endereço de origem esperado. A sonda NG confirmou o isolamento de Call-IDs e a retirada dos fluxos das oito sessões removidas antes de retomar a mídia. Os dois daemons encerraram, as tabelas deixaram de existir e as regras do guest conferiram antes e depois. PCMA, PCMU, pass-through G.729 e a reoferta kernel → userspace → kernel também passaram na mesma inicialização. São 217 regressões gerais e três testes offline do diretório P3 aprovados.
+
+Os 112 arquivos do guest conferiram com o manifesto em `E:/Luminor-SBC-evidence/P3-kernel-cohort.bTEque0k/kernel-proof.m9Uycjel`. SHA-256 de `manifest.sha256` `afedadbb375190c8851a22a401aa3f55d115447e2a781606aa476f228280b771` e de `guest/cohort/result.json` `52fe9301c4a48a6226f0a1b704e38010fe40bf46bbb33c38c12aa845e4ae4719f`. A prova mede a correção do encaminhamento, dos contadores e da drenagem em QEMU TCG. Capacidade e custo por pacote em kernel exigem execução nativa com gerador qualificado.

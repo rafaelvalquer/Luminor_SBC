@@ -83,7 +83,7 @@ def ng(instance, command, *, expected="ok", **fields):
 
 
 def calls_on(instance):
-    result = ng(instance, "list", limit=4)
+    result = ng(instance, "list", limit=64)
     calls = result.get("calls")
     if not isinstance(calls, list) or any(not isinstance(call, str) for call in calls):
         raise ValueError(f"{instance.name}: lista NG inválida")
@@ -151,11 +151,12 @@ def relay_endpoints(response, codec, instance):
     return (RELAY, rtp_port), (RELAY, rtcp_port)
 
 
-def open_call(stack, call_cleanup, instance, codec, index, evidence):
+def open_call(stack, call_cleanup, instance, codec, index, evidence, *, suffix=""):
     peers = tuple(tuple(peer(stack, host) for _ in range(2)) for host in PEERS)
     descriptions = [describe(host, [sock.getsockname()[1] for sock in sockets], codec)
                     for host, sockets in zip(PEERS, peers, strict=True)]
-    call_id = f"p3-{codec.name.lower()}-{instance.name}"
+    label = f"{instance.name}{suffix}"
+    call_id = f"p3-{codec.name.lower()}-{label}"
     common = {"call-id": call_id, "from-tag": "p3-left"}
     call_cleanup.callback(delete_call, instance, call_id)
     offer = ng(instance, "offer", sdp=descriptions[0], **common)
@@ -163,7 +164,7 @@ def open_call(stack, call_cleanup, instance, codec, index, evidence):
     endpoints = relay_endpoints(answer, codec, instance), relay_endpoints(offer, codec, instance)
     if endpoints[0][0] == endpoints[1][0]:
         raise ValueError(f"{instance.name}: as pernas receberam a mesma porta RTP")
-    emit(evidence / f"{instance.name}-negotiation.json", {"offer": offer, "answer": answer})
+    emit(evidence / f"{label}-negotiation.json", {"offer": offer, "answer": answer})
     return Call(instance, call_id, peers, endpoints, (0x12000001 + 2 * index, 0x12000002 + 2 * index))
 
 
@@ -217,27 +218,32 @@ def check_quiet(calls):
 
 
 def kernel_counters(table_dump, call, codec):
+    return kernel_counts_for_calls(table_dump, (call,), codec)
+
+
+def kernel_counts_for_calls(table_dump, calls, codec):
+    instance = calls[0].instance
     entries = {}
     for block in re.split(r"(?m)^local inet4 ", table_dump)[1:]:
         header = re.fullmatch(r"127\.0\.0\.1:(\d+)", block.partition("\n")[0].strip())
         if not header:
-            raise ValueError(f"{call.instance.name}: endereço IPv4 inesperado na tabela")
+            raise ValueError(f"{instance.name}: endereço IPv4 inesperado na tabela")
         port = int(header[1])
-        if not call.instance.first <= port <= call.instance.last or port in entries:
-            raise ValueError(f"{call.instance.name}: porta duplicada ou estrangeira na tabela")
+        if not instance.first <= port <= instance.last or port in entries:
+            raise ValueError(f"{instance.name}: porta duplicada ou estrangeira na tabela")
         entries[port] = block
     if re.search(r"(?m)^local (?!inet4 )", table_dump):
-        raise ValueError(f"{call.instance.name}: outra família na tabela exclusiva IPv4")
-    expected = {pair[0][1] for pair in call.endpoints}
-    allowed = {port for pair in call.endpoints for _, port in pair}
+        raise ValueError(f"{instance.name}: outra família na tabela exclusiva IPv4")
+    expected = {pair[0][1] for call in calls for pair in call.endpoints}
+    allowed = {port for call in calls for pair in call.endpoints for _, port in pair}
     if not expected <= entries.keys() <= allowed:
-        raise ValueError(f"{call.instance.name}: portas kernel não pertencem à sessão")
+        raise ValueError(f"{instance.name}: portas kernel não correspondem às sessões negociadas")
     pattern = rf"RTP payload type\s+{codec.payload_type}:\s+\d+ bytes,\s+([1-9]\d*) packets"
     counts = {}
     for port in sorted(expected):
         values = re.findall(pattern, entries[port])
         if len(values) != 1:
-            raise ValueError(f"{call.instance.name}: sem contador kernel PT {codec.payload_type} na porta {port}")
+            raise ValueError(f"{instance.name}: sem contador kernel PT {codec.payload_type} na porta {port}")
         counts[port] = int(values[0])
     return counts
 
