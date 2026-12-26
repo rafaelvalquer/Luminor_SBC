@@ -2,7 +2,7 @@
 
 ## Auditoria de retomada sobre 4ce263b4
 
-A consulta ao GitHub confirmou `4ce263b4`, 24 commits após a referência histórica `c5ca53a5`. O worktree de pesquisa iniciou sem alterações rastreadas e com 9.364 arquivos não rastreados. Na raiz `benchmark/capacity-cps10` em `3dc39222`, havia uma alteração em `AGENTS.md` e quatro arquivos não rastreados. As listas completas e o diff da raiz foram preservados em `.work/resume-audit-27d562f30bfd4dd9b4e88dcb8c47b419` no worktree de pesquisa.
+A consulta ao GitHub confirmou `4ce263b4`, 24 commits após a referência histórica `c5ca53a5`. O worktree de pesquisa iniciou sem alterações rastreadas e com 9.363 arquivos não rastreados preexistentes. Na raiz `benchmark/capacity-cps10` em `3dc39222`, havia uma alteração em `AGENTS.md` e quatro arquivos não rastreados. As listas completas e o diff da raiz foram preservados em `.work/resume-audit-27d562f30bfd4dd9b4e88dcb8c47b419` no worktree de pesquisa. A lista da pesquisa inclui a listagem da raiz gravada pela própria auditoria. Excluída essa entrada, os inventários anteriores e posteriores conferiram.
 
 Os manifestos dos resultados publicados P3.3, P3.4, P6 ABBA e P10 c1125/c1250 conferiram em 368 entradas. O ABBA P6 anterior parou no primeiro braço com arquivo ausente ou inválido e foi substituído pelo bloco de quatro braços publicado. Uma tentativa P3 falhou na preparação dos dispositivos e outra foi recusada pelo pré-teste por QEMU ativo. Os logs dessas tentativas permanecem em `E:/Luminor-SBC-evidence`. Os artefatos brutos e os executores auxiliares em `.work` continuam locais. Durante a auditoria, uma VM da frente P7 ocupava a bancada e saiu antes da nova prova funcional.
 
