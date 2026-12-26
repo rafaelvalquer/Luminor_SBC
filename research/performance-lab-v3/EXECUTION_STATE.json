@@ -32,8 +32,15 @@
     {
       "host": "luminor-hostinger-vps",
       "exec_session": 46847,
-      "role": "P2 c350 Luminor com coleta passiva",
+      "role": "P2 c350 Luminor encerrado (388/1002, 351 NG); watcher indisponível por pacote incompleto",
       "output": "/tmp/luminor-codex-p2.LGQ1be",
+      "runner_commit": "5bdf3376"
+    },
+    {
+      "host": "luminor-hostinger-vps",
+      "exec_session": 32994,
+      "role": "P2 c350 Luminor reteste com pacote completo do watcher",
+      "output": "/tmp/luminor-codex-p2.pk28BR",
       "runner_commit": "5bdf3376"
     }
   ],

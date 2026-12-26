@@ -28,6 +28,8 @@ As bibliotecas RC.2 reference e optimized locais conferem com SHA256SUMS. readel
 
 O replay alinhado por relógio e processos confirmou suspeita de stall no Luminor c350 após 70 s, com 351 sessões NG. O replay Standard ficou sem alerta e mantém DEGRADED. A causa permanece em investigação. [Cronologia](OPENSIPS_C350.md) · [Verificador](opensips/README.md)
 
+A repetição Luminor c350 de 60 s voltou a deixar 351 sessões NG, com 388/1.002 chamadas concluídas. O replay das amostras atribuídas aos PIDs da rodada marcou suspeita de stall aos 90,001 s. A primeira coleta de threads falhou no import. O reteste com o pacote completo está em execução.
+
 P0 avançou com PASS de unidade e canário nativo epoll e io_uring. P7 tem evidência funcional de ativação, com avaliação comparativa pendente. O Docker Desktop não expõe /dev/kvm, portanto P3 seguirá com TCG para a prova funcional. A matriz Ryzen completou o primeiro bloco, sem vencedor homologado.
 
 P7 c500 foi REJECTED para a configuração exercitada após dois SIGABRT em __uring_sendmsg. O canário c64 confirma ativação. A comparação de eficiência ficou INCONCLUSIVE com 0/3 blocos elegíveis. [Relatório ABBA](results/P7-IO-URING-ABBA.md)

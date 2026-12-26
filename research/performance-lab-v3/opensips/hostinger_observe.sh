@@ -16,6 +16,9 @@ for process in opensips rtpengine sipp; do
 done
 library=/root/luminor-rc2/optimized/lib/libbcg729.so.0
 ref_library=/root/luminor-rc2/reference/lib/libbcg729.so.0
+observer="$root/research/performance-lab-v3/opensips"
+tar -xf "$root/observer.tar" -C "$root"
+python3 -B "$observer/watch_threads.py" --help >/dev/null
 printf '%s  %s\n' 0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b "$library" \
     d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d "$ref_library" | sha256sum -c
 tar -xf "$root/runner.tar" -C "$root"
@@ -63,7 +66,7 @@ if [[ -n $anchor_line ]]; then
     printf '%s\n' "$anchor_line" > "$root/anchor.txt"
     read -r anchor identity <<< "$anchor_line"
     watch_status=0
-    taskset -c 3 python3 -B "$root/watch_threads.py" \
+    taskset -c 3 python3 -B "$observer/watch_threads.py" \
         --sampler "$root/result/sampler.jsonl" --out "$root/threads.jsonl" \
         --opensips-root "$identity" --anchor-mono "$anchor" \
         --at 20 --at 36 --at 50 --at 70 --at 90 > "$root/watch.log" 2>&1 || watch_status=$?

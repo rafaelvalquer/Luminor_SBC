@@ -258,3 +258,7 @@ O executável de qualificação 3.0 e a VM Debian foram preparados no checkpoint
 ## Canário 3.0 validado
 
 O reteste funcional na Hostinger passou com Bridge c64, dois pollers, três amostras RTP íntegras no recorte de pacotes pareados, 316/316 chamadas e zero sessões residuais. A matriz de desempenho no Ryzen permanece separada. O Docker local não expõe /dev/kvm. O guest Debian planejado usa TCG para comprovar offload e qualidade funcional.
+
+## Repetição do stall OpenSIPS
+
+Hostinger Luminor c350 a 10 CAPS e janela de 60 s concluiu 388/1.002 chamadas, p99 de setup de 87,393 ms entre estabelecimentos, steal médio de 1,712% e 351 sessões NG após drenagem. O replay por identidade marcou stall suspeito aos 90,001 s. A hipótese de bloqueio de workers B2BUA segue em investigação. O pacote da primeira coleta estava incompleto e o observador falhou antes da janela. Próximo passo é correlacionar as novas coletas por PID com o sampler e os contadores NG. No Ryzen, a configuração D repetiu a redução exploratória de CPU em dois blocos, com delta médio de −40,70% e p99 RTP amostral de 2,910 e 1,240 ms. A matriz e a fila da VM continuam ativas.

@@ -9,7 +9,7 @@
 | P0.5 classificação | Unidade PASS | Configuração, gerador, ambiente e medição têm estados distintos. |
 | P1.1 | Em execução | Primeiro controle e cinco configurações elegíveis no checkpoint. |
 | P1.2–P1.3 | Pendente | Perf, tamanho de poller e afinidade dependem da triagem. |
-| P2 c350 | INCONCLUSIVE | Replay real e cronologia prontos; perfil por PID pendente. |
+| P2 c350 | FAIL de carga, causa em investigação | Repetição Luminor c350 concluiu 388/1.002 chamadas e deixou 351 sessões NG. Nova coleta passiva iniciada após corrigir pacote do observador. |
 | P3 kernel | Fila em execução | Guest Debian previsto após a matriz, runtime Hostinger sem módulo. |
 | P4–P6 | Pendente | Duas instâncias e escala histórica recuperadas. Protótipo sob revisão. |
 | P7 | REJECTED para c500 testado | Canário funcional com rings. c500 abortou duas vezes na fila de submissão; 0/3 blocos elegíveis. |
