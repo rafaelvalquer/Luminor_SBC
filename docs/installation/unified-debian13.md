@@ -6,6 +6,14 @@ O instalador reúne os pacotes de sinalização e mídia, PostgreSQL, migraçõe
 
 Use `installer/packages/build-unified-bundle.sh ALPHA_TAR_GZ PACKAGE_DIR OUTPUT_DIR`. O diretório de pacotes deve conter OpenSIPS 3.6, os módulos de autenticação da mesma versão e os cinco pacotes Luminor de configuração, módulos OpenSIPS, RTPengine, CDR e SIP Ladder. A montagem imprime o SHA-256 do manifesto raiz que será fornecido a `--manifest-sha256`. Distribua o digest por um canal confiável junto com a referência do bundle.
 
+### Inventário dos artefatos distribuídos
+
+Em Debian com `dpkg-deb` e a toolchain Go do projeto, execute `bash installer/packages/inventory-unified-bundle.sh BUNDLE MANIFEST_SHA256 NOVO_DIRETORIO`. O comando verifica o manifesto esperado, os arquivos cobertos e a lista exata de `.deb`. Registra a revisão Alpha, campos de dependências dos pacotes, arquivos de licença entregues e metadados efetivamente embutidos nos binários Go. O manifesto de saída permite revalidar cada arquivo gerado.
+
+Para `0.1.0~ngid8defer7+w2deferred1`, o inventário offline em `luminor-p8-w2-defer4:/w2branch-final/inventory-verified` registrou sete pacotes, oito binários Go e quatro arquivos de licença. Seu manifesto tem SHA-256 `372ed783f7ea815b53cfbe886a5e0d49a06dde94604c915e1a26bed80cab8131`. O controle com digest incorreto recusou o bundle antes de criar o diretório de saída. O inventário cobre os artefatos entregues. A árvore de dependências do Debian instalado, os componentes do frontend e a consolidação do SBOM da release têm evidências próprias.
+
+O clone de diagnóstico da P7 registrou, separadamente, os 464 pacotes efetivamente instalados. `luminor-p8-w2-defer4:/w2branch-final/p7-ladder-diagnosis/evidence/debian-installed.tsv` contém nome, versão, arquitetura e estado Debian. SHA-256 `ecf3a5d502fa8efcc0c2d8b30b7d225823c12b73916088ded25701366262d424`.
+
 O host precisa ter os repositórios Debian Trixie e Debian Security configurados para resolver as dependências. O instalador respeita o pin exato do `rtpengine-daemon` declarado pelo pacote Luminor. Em operação offline, preserve os índices APT e pré-carregue o cache dos pacotes Debian correspondentes. O instalador faz o APT rodar sem acesso à rede nessa modalidade.
 
 ## Executar a instalação

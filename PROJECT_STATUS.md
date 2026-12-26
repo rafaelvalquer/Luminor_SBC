@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Backup defer7 aprovado e divergência isolada no SIP Ladder
+
+O manifesto defer7 passou captura, restore, chamada após drenagem e os três cortes da P8. A P7 conferiu 11 itens offline, replay e projeções após reboot. O check completo parou no Ladder, com oito falhas de persistência e cancelamentos SQL durante escrita em `sip_trace`. A chamada e o downgrade r2 → r1 → r2 passaram como provas independentes. A fixture revisada captura HEP e guarda SQL e logs no timeout para localizar a origem da espera. O inventário de distribuição registrou sete pacotes e oito binários Go. [P8](docs/installation/restored-clean-debian13.md#backup-no-bundle-com-recibos-da-branch-vencedora) · [Diagnóstico P7](docs/architecture/rtp-ng-context-identity.md#prova-persistente-defer7-e-diagnóstico-do-ladder) · [Inventário](docs/installation/unified-debian13.md#inventário-dos-artefatos-distribuídos).
+
 ## Re-INVITE W2 recuperado na tentativa vencedora
 
 O bundle `0.1.0~ngid8defer7+w2deferred1` passou a prova instalada do re-INVITE depois de failover com backend suspenso. A recusa e a confirmação mantiveram RTP/RTCP. Os recibos NG e o journal conferiram dois CUT, três OPEN e um CLOSE na tentativa 2, `br2`. Os controles passaram divergência sem mudança de época e replay depois de DELETE retido. A prova P7 e a recuperação P8 precisam ser reconfirmadas neste manifesto. A validação externa, QG7 e o soak de 72 horas seguem pendentes. [Implementação e evidências](docs/architecture/rtp-ng-context-identity.md#recibos-w2-da-tentativa-vencedora).

@@ -173,7 +173,7 @@ call() (
     local directory=$1 cap
     mkdir -m 0700 "$directory"
     tcpdump --immediate-mode -B 4096 -i lo -U -w "$directory/call.pcap" \
-        'udp and (port 5060 or port 2223 or portrange 20000-22001)' >"$directory/tcpdump.log" 2>&1 &
+        'udp and (port 5060 or port 2223 or port 9060 or portrange 20000-22001)' >"$directory/tcpdump.log" 2>&1 &
     cap=$!
     trap 'kill -INT "$cap" 2>/dev/null || true; wait "$cap" 2>/dev/null || true' EXIT
     for _ in {1..100}; do
@@ -283,13 +283,18 @@ trace_ready() {
                AND EXISTS (SELECT FROM luminor.sip_trace_message m WHERE m.trace_id=t.id AND m.leg='ingress' AND m.method='BYE' AND m.status=200)") == 1 ]]
 }
 trace_proof() {
-    local destination=$1 node boot logical
+    local destination=$1 node boot logical result=0
     IFS='|' read -r node boot logical < <(tail -n 1 "$cdr" | cut -d'|' -f1-3)
     [[ $node =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$ && $boot =~ ^[0-9a-f]{32}$ && $logical =~ ^[0-9a-f]{64}$ ]]
-    wait_for trace_ready "$node" "$boot" "$logical"
+    wait_for trace_ready "$node" "$boot" "$logical" || result=$?
     pg -c "SELECT m.leg,m.direction,m.attempt,m.method,m.status FROM luminor.sip_trace_message m
         JOIN luminor.sip_trace t ON t.id=m.trace_id WHERE (t.node,t.boot,t.id)=('$node','$boot','$logical')
         ORDER BY m.observed_us,m.id" >"$destination/sip-trace.txt"
+    if ((result)); then
+        journalctl -b --no-pager -u luminor-sbc-sip-trace.service +            >"$destination/sip-trace-service.log"
+        printf 'SIP Ladder did not reconcile the failover and BYE for %s|%s|%s\n' +            "$node" "$boot" "$logical" >&2
+        return "$result"
+    fi
 }
 
 if [[ $mode == prepare ]]; then

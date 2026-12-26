@@ -40,6 +40,24 @@ No QEMU 10.0.13, os três cortes retornaram 137. Cada reboot teve ID distinto e 
 | Publicação | `930f20c5f3e4a0dfa74f90e2ebe05602b41137989ff42031946702ba193fbb52` | `f3aba3e0ca6450806f90cb72742d4e22461454a164dbcec8ef30b7eca3e679d1` |
 | Pós-commit | `664b3e075b3d3fd6844165ad33352506352485cc33ef7b388638130fcefdee4b` | `7002fe4e1d823b4d289a1db09a504d2679d7f1912dee5d9ce441f27aca12c415` |
 
+### Backup no bundle com recibos da branch vencedora
+
+O bundle `0.1.0~ngid8defer7+w2deferred1`, manifesto raiz `3e0f0b91b9af7df5372ab31efbdcfffbf7f66f40add4b4e03c44474c4a7086b2`, foi instalado por atualização dos três pacotes pareados em uma cópia do destino vazio. A origem terminou com `P8_W2_CAPTURE=PASS` após as chamadas PCMA, rotação, arquivamento com recibo e parada dos escritores. O snapshot de formato 2 usa o nó `fixture-node` e o capture ID 271. Suas sete contagens SQL são `[2, 14, 26, 4, 4, 0, 8]`. Há 17 itens nas quatro filas e um arquivo frio W2 de 535 bytes com SHA-256 `ae305c42680cdbabafcc67f116f7c303227e8a779bd3c43abe543161f07b14fd`.
+
+As evidências ficam em `luminor-p8-w2-defer4:/w2branch-final/p8/capture`. O SHA-256 do manifesto de backup é `345e514e4188282b4fa288477343eee5036f94f578767161537811b706727c67`. O do disco ext4 é `e786cbffd92bb5e67f8109f59b3ade0ab6dd1ffb44c31184c7981b28fb1bb948`. A CI do commit da correção passou nas duas referências. [Execução 843](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/51889941628) · [Execução 844](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/51889941913).
+
+No destino `w2branch-final/p8/restore`, os três pacotes pareados foram verificados após atualização da instalação vazia. O launcher rejeitou a diretiva de codec que conflita com o W2 diferido e o restore recusou um digest incorreto. A restauração válida conferiu os arquivos, permissões e sete contagens SQL. O replay convergiu a três sessões, 21 CDRs e seis tentativas. A quarta chamada completou com áudio bidirecional e os dois emissores RTCP correlacionados. A reconciliação terminou com quatro sessões, 28 CDRs, oito tentativas r2 e filas vazias. O disco de backup ficou somente leitura, com o mesmo SHA-256 antes e depois.
+
+Os SHA-256 dos seriais de captura e restauração são `cb97f205f7229f706c6df067246d6b38d92a2d45bec86765fff409cb096593f0` e `f0a985c71e828f5bc6ba01cdad95812f3503c30873f2d515014fcf5cc1103c22`. O SHA-256 do PCAP da quarta chamada é `3eae884c1aeaee0d300e1a9b4f9c3bb701da92ef5d3941bf8de9cf5567d7dc44`. Os scripts em `w2branch-final/p8-harness` passaram `bash -n` e têm manifesto SHA-256 `6f38e03a87f39d31bd36d5a67b4f76770930c8656075ec260e8456de258c706b`.
+
+Os três cortes usaram cópias independentes do destino vazio com os três pacotes defer7 instalados e o mesmo backup somente leitura. Todos encerraram o QEMU com 137. Em cada reboot, 15 unidades ficaram condicionadas à recuperação. A preparação descartou o temporário, a publicação reverteu os inodes e bytes originais e o pós-commit preservou as sete contagens SQL, os journals, o arquivo frio com recibo e os 17 itens nas filas. A execução repetida de `--recover` não encontrou pendência. O host verificou os hashes dos discos originais e do backup após a série. Evidências em `w2branch-final/power-cuts`.
+
+| Fase | SHA-256 do serial do corte | SHA-256 do serial do reboot |
+| --- | --- | --- |
+| Preparação | `03129110f734aa0f3bfa94c92244470d0a75b735a1a038bb0123422c42940b11` | `533afbd124c3b200ae4e8f224bb752180115f3307fefce1ee2a2699577d82306` |
+| Publicação | `6d280a9017521a800a0d4ddace62ee1c3ae020abaaa27ee4ebf5b8ae67c8de0b` | `4a3b39b282cd9e1c6ff32f264eb38d70a1a4b12119dbfad82bc472be84d0ecee` |
+| Pós-commit | `a6264df47e41469f3cb09a9d01d01dbee07824237c4fbe2414ea18447c5d45bc` | `baaa3eb76def38d521d9d670d3932181f60dba702776a6d336c8cc06eea3ae87` |
+
 Em 14/12/2026, dois guests distintos em `systemd-nspawn` na Hostinger serviram de origem e destino. O destino foi provisionado do zero com Debian 13.8 amd64 e recebeu os pacotes verificados da [instalação integrada](integrated-clean-debian13.md), com Linux e systemd no guest e somente loopback durante a validação. O bundle Alpha era `21c3645eb3c42979590cebc9cc2af0f6281e948d`. [Geração do backup](../../lab/backup-integrated-clean-debian.sh) · [Restauração e chamada](../../lab/verify-integrated-clean-debian.sh) · [Prova no navegador](../../lab/verify-integrated-clean-console.cjs)
 
 ## Prova da configuração recuperada
