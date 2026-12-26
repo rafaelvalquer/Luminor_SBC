@@ -515,12 +515,56 @@ def _scope_summary(samples: list[dict[str, Any]]) -> dict[str, Any]:
     return {"process_scope": samples[0]["process_scope"], "process_memory": memory, "cgroups": cgroups}
 
 
+def _rtpengine_summary(samples, intervals, instances, clk_tck):
+    expected = set(instances.values())
+    observed = [
+        {(proc["pid"], proc["start_ticks"]): proc for proc in sample.get("processes", [])
+         if proc["comm"] == "rtpengine"}
+        for sample in samples
+    ]
+    by_sample = dict(zip(map(id, samples), observed))
+    unexpected = sorted(set().union(*observed) - expected)
+    window_s = sum(dt for _, _, dt in intervals)
+    per_port = {}
+    for port, identity in sorted(instances.items()):
+        processes = [entries[identity] for entries in observed if identity in entries]
+        deltas = []
+        for previous, current, _ in intervals:
+            left = by_sample[id(previous)].get(identity)
+            right = by_sample[id(current)].get(identity)
+            if left is not None and right is not None:
+                change = right["cpu_ticks"] - left["cpu_ticks"]
+                if change >= 0:
+                    deltas.append(change)
+        complete = len(processes) == len(samples) and len(deltas) == len(intervals)
+        cpu_s = sum(deltas) / clk_tck
+        per_port[str(port)] = {
+            "pid": identity[0], "start_ticks": identity[1],
+            "complete": complete, "samples": len(processes), "intervals": len(deltas),
+            "cpu_s_observed": round(cpu_s, 4),
+            "cpu_core_avg_pct": round(100.0 * cpu_s / window_s, 3) if complete else None,
+            "rss_peak_bytes": max((proc["rss_bytes"] for proc in processes), default=None),
+        }
+    return {
+        "complete": not unexpected and all(row["complete"] for row in per_port.values()),
+        "unexpected_processes": [list(identity) for identity in unexpected],
+        "ports": per_port,
+    }
+
+
 def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int = 100,
-              window_epoch: tuple[float, float] | None = None) -> dict[str, Any]:
+              window_epoch: tuple[float, float] | None = None, *,
+              rtpengine_instances: dict[int, tuple[int, int]] | None = None) -> dict[str, Any]:
     """Calcula deltas entre amostras consecutivas e estatísticas por grupo de processo.
 
     Quando window_epoch é informado, usa somente o intervalo de medição estável.
     """
+    if rtpengine_instances is not None:
+        identities = set(rtpengine_instances.values())
+        if (not rtpengine_instances or len(identities) != len(rtpengine_instances)
+                or any(not 1 <= port <= 65535 for port in rtpengine_instances)
+                or any(pid < 1 or start < 1 for pid, start in identities)):
+            raise ValueError("informe portas NG e identidades RTPengine distintas")
     samples = []
     with path.open(encoding="utf-8") as stream:
         for line in stream:
@@ -793,8 +837,12 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
     sbc_rss_first = next((sum(p["rss_bytes"] for p in s.get("processes", []) if p["comm"] in ("opensips", "rtpengine"))
                           for s in selected_samples), 0)
     sbc_rss_last = sum(p["rss_bytes"] for p in selected_samples[-1].get("processes", []) if p["comm"] in ("opensips", "rtpengine"))
+    instance_summary = {}
+    if rtpengine_instances is not None:
+        instance_summary["rtpengine_instances"] = _rtpengine_summary(
+            selected_samples, intervals, rtpengine_instances, clk_tck)
     return {
-        "valid": len(intervals) >= 2,
+        "valid": len(intervals) >= 2 and instance_summary.get("rtpengine_instances", {}).get("complete", True),
         "context": context,
         "ng_transcoders_last": transcoders_last,
         "ng_total_delta": ng_total_delta,
@@ -827,5 +875,6 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
         "load1_peak": peak["load1"],
         "cpu_freq_min_mhz": peak["cpu_freq_min_mhz"],
         "cpu_freq_max_mhz": peak["cpu_freq_max_mhz"],
+        **instance_summary,
         **_scope_summary(selected_samples),
     }

@@ -6,7 +6,7 @@
   "phase": "P1 diagnóstico e controle, P2 mitigação inconclusiva, P3.2 reancoragem, P4 Bridge funcional, P8 e P10 preparação",
   "experiment": "P1.2 poller-size c1000",
   "hypothesis": "Em c1000 32/1, reduzir de 128 para 16 eventos por espera pode alterar CPU e cauda de encaminhamento. O ABBA mede o efeito sem o observador.",
-  "last_completed": "Primeiro bloco c1000 sem observador elegível com delta de CPU de −7,55% e aumento de p99 RTP no par B. P4 funcional validado com quatro diálogos iguais em 1×4, 2×2 e 4×1. A coleta NG registrou quatro daemons e 24 datagramas sem descartes.",
+  "last_completed": "Primeiro bloco c1000 sem observador elegível com delta de CPU de −7,55% e aumento de p99 RTP no par B. P4 funcional validado com quatro diálogos iguais em 1×4, 2×2 e 4×1. A coleta NG registrou quatro daemons e 24 datagramas sem descartes. O sampler qualificou a telemetria por identidade e conferiu a soma de 0,32 s de CPU.",
   "processes": [
     {
       "container": "luminor-expoll-codex-matrix",

@@ -33,3 +33,22 @@ O planejador `plan.py` confirmou o mesmo orçamento de 640 portas, entre 32000 e
 O executor atual de carga inicia um único daemon. A ampliação deve usar os sockets NG previstos pelo planejador, correlacionar cada offer, answer e delete por socket e Call-ID, comprovar sobreposição por daemon e exigir drenagem em todos. A CPU e o RSS do RTPengine precisam ser atribuídos pela identidade de cada processo e preservados por daemon e em agregado. O sampler e as capturas devem cobrir a mesma janela dos três braços. A comparação de desempenho exige controle de gerador, áudio PCMA, p99 e ausência de mídia cruzada.
 
 O primeiro ensaio de carga qualifica somente o degrau c128. A escolha de topologia para capacidade exige repetir com cargas crescentes e preservar a margem de admissão. Falha de um daemon e o comportamento de seus diálogos continuam em um ensaio funcional separado com o mesmo contrato de afinidade.
+
+## Telemetria por daemon
+
+O resumo de CPU aceita a associação `rtpengine_instances={porta_ng: (pid, start_ticks)}`,
+fornecida pelo executor após iniciar os processos. Cada porta informa número de
+amostras, intervalos com deltas válidos, segundos de CPU observados, CPU média
+em porcentagem de um núcleo e pico de RSS. O resumo só calcula a média da
+instância com cobertura integral e invalida a janela quando falta um daemon,
+há regressão no contador ou aparece outra identidade RTPengine no escopo.
+
+No Debian WSL2 foram cinco amostras e quatro deltas válidos por daemon.
+Uma sequência local de pings NG produziu 0,08 / 0,08 / 0,09 / 0,07 s de CPU
+nas portas 22250–22253. A soma de 0,32 s coincidiu com o agregado.
+O pico de RSS por daemon ficou entre 30,75 e 31,75 MiB. Relatório
+`.work/wsl-p4-process-scope-ng-20261226/probe.json`, SHA-256
+`16228fe7f32573e2463b35feb0e42e04a4ecb30115143811f099b50dc6b22852`.
+A regressão confirmou rejeição de PID reutilizado. O teste exercitou o
+sampler com sinalização sintética. Os resultados de CPU e RSS sob RTP
+continuam a depender da execução c128.

@@ -1,5 +1,6 @@
 """Regressões offline do escopo de processos do sampler Linux."""
 
+import json
 import sys
 import tempfile
 import unittest
@@ -119,6 +120,39 @@ class ProcessScopeTest(unittest.TestCase):
         })
         self.assertEqual(summary["cgroups"]["/bench"]["memory_current_peak_bytes"], 21000)
         self.assertEqual(summary["cgroups"]["/bench"]["memory_events_delta"], {"high": 2, "oom": 0})
+
+    def test_reports_daemon_cpu_by_port_and_rejects_reused_pid(self):
+        self.add_process(20, "rtpengine", 1, 20, 200)
+        self.add_process(21, "rtpengine", 1, 21, 210)
+        processes = sampler.read_processes({20: 200, 21: 210})
+        path = self.proc.parent / "samples.jsonl"
+        ports = {22250: (20, 200), 22251: (21, 210)}
+        samples = []
+        for index in range(3):
+            samples.append({
+                "ts_wall": index, "ts_mono": index,
+                "cpu_selected": {"2": [100 * index, 0, 0, 100 * index, 0, 0, 0, 0]},
+                "processes": [dict(proc, cpu_ticks=(proc["pid"] - 19) * 10 * index)
+                              for proc in processes],
+            })
+
+        def read_summary():
+            path.write_text("".join(json.dumps(row) + "\n" for row in samples))
+            return sampler.summarize(path, [2], [4], rtpengine_instances=ports)
+
+        result = read_summary()
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["cpu"]["rtpengine_process_cpu_s"], 0.6)
+        self.assertEqual(result["rtpengine_instances"]["ports"]["22250"]["cpu_core_avg_pct"], 10)
+        self.assertEqual(result["rtpengine_instances"]["ports"]["22251"]["cpu_core_avg_pct"], 20)
+        self.assertNotIn("rtpengine_instances", sampler.summarize(path, [2], [4]))
+
+        samples[1]["processes"][1]["start_ticks"] = 211
+        result = read_summary()
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["rtpengine_instances"]["unexpected_processes"], [[21, 211]])
+        self.assertEqual(result["rtpengine_instances"]["ports"]["22250"]["intervals"], 2)
+        self.assertIsNone(result["rtpengine_instances"]["ports"]["22251"]["cpu_core_avg_pct"])
 
 
 if __name__ == "__main__":
