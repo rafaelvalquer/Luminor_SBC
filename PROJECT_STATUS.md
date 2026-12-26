@@ -2,6 +2,10 @@
 
 O [relatório parcial da candidata ca5c15c8](docs/installation/v0.1.0-qualification-report.md) reúne a cobertura atual dos critérios do plano mestre, o pacote, os comandos e os gates pendentes.
 
+## Telefonia passou com a administração parada na candidata ca5c15c8
+
+Um guest Debian 13 confirmou a ausência de ambiente gráfico. Após o failover, a chamada manteve RTP e RTCP nos 6,770 s sem API, Node Agent e PostgreSQL. Na retomada, a observabilidade reconciliou 31 itens e o RTPengine encerrou com zero sessões residuais. [Provas, falhas do runner e hashes](docs/installation/v0.1.0-debian13-validation.md#continuidade-sem-backend-administrativo-na-candidata-ca5c15c8).
+
 ## Publicação e rollback passaram na candidata ca5c15c8
 
 A rejeição HTTP 422 preservou a chamada ativa, o artefato e os processos. A revisão válida alterou o destino e os números no INVITE. O rollback restaurou a rota e o hash iniciais. A leitura do runtime confirmou a retirada das duas subscrições r2 sem o spool e sua volta após reativação. [Comandos e hashes](docs/installation/v0.1.0-debian13-validation.md#publicação-e-rollback-na-candidata-ca5c15c8).
