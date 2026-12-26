@@ -25,4 +25,8 @@ O checkout recebido está em benchmark/capacity-cps10 no commit 3dc3922, com AGE
 
 O upstream distingue os epolls de mídia do epoll adicional de controle. [RTPengine mr12.5.1.31](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/main.c#L1278), [Linux 6.6](https://github.com/torvalds/linux/blob/v6.6/fs/eventpoll.c#L1568)
 
-Consulte NEXT_ACTION.md e EXECUTION_STATE.json para retomar.
+## Continuação da pesquisa
+
+O histórico acima registra a transferência inicial do OpenCode. O worktree atual é `.worktrees/perf-v3-dev`, na branch `research/luminor-sbc-performance-v3`. A triagem corrigida e a confirmação ABBA de G já terminaram. O Capítulo 16 da missão continua aberto.
+
+Para retomar, consulte a [próxima ação atual](../performance-lab-v3/NEXT_ACTION.md), o [estado de execução](../performance-lab-v3/EXECUTION_STATE.json) e o [registro de experimentos](../performance-lab-v3/EXPERIMENT_REGISTRY.md).
