@@ -312,6 +312,16 @@ O manifesto corrigido `213a9e3e3714de674b0c56dc1637092c1cf241ae48fecc767627c9090
 
 O wrapper `run-p7.sh`, os logs `p7/{prepare,check}.log` e o índice `p7/SHA256SUMS` estão em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4`. Execute o wrapper com `unshare --net --mount --propagation private bash run-p7.sh` no ambiente de recuperação com a raiz Debian verificada. Para a repetição externa, confirme com `findmnt` e `lsblk` que a montagem ext4 de observabilidade usa um dispositivo distinto de `/` e `/var/lib`, sob a fila exclusiva da Lightsail. Use então o mesmo manifesto. [Preflight externo](../development/call-health-intelligence.md#preflight-externo-para-o-manifesto-289a6fc3).
 
+#### SBOM consolidado da candidata 213a9e3e
+
+O inventário do manifesto `213a9e3e` foi produzido com `installer/packages/inventory-unified-bundle.sh`, os metadados ELF foram extraídos dos .deb verificados e o grafo Debian foi calculado offline a partir do dpkg exportado pela captura P8. O inventário registra 464 pacotes instalados e 1.515 relações. Das 46 cláusulas que exigiram consulta ao APT e ao dpkg, 44 tiveram um provedor instalado e duas tiveram múltiplos provedores. Os seis hashes do runtime OpenSIPS coincidiram entre o pacote de módulos e o de configuração. O SBOM registra oito ELF.
+
+Os três assets web e o SBOM npm de produção coincidiram byte a byte com a candidata `ec6c1daa`. A composição registra a origem dessa evidência. O CycloneDX 1.5 validado pelo schema contém 517 componentes e 468 entradas de dependências. Duas execuções completas da consolidação produziram os mesmos bytes. O controle com um hash do inventário alterado retornou 1 antes de gerar o SBOM.
+
+O inventário confirmou quatro documentos de licença entre os sete .deb. A composição continua marcada como incompleta enquanto faltarem declarações de distribuição para `luminor-sbc-cdr-spool`, `luminor-sbc-config` e `luminor-sbc-sip-trace`, e os registros de compilação das engines.
+
+Os roteiros `build-consolidated.sh` e `resume-consolidated.sh`, entradas e controles ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4/sbom`. O arquivo `luminor-sbc-213a9e3e-v5.cdx.json` tem SHA-256 `15912506314aaa62d5f372c8bd5a2b67d3e5102ced7f7d3e387044f015c2e4fd`.
+
 #### Distribuição 21ecd5d2 com a guarda W2
 
 A distribuição da revisão de código `cac2f99090e4c2c1f880c1074142ef499cf50c9c` mantém os executáveis de mídia de `1b420a3f`, acrescenta a proteção do launcher e o marcador do compilador e usa os pacotes pareados `0.1.0~ngid8defer10+w2deferred1`. O resultado instalado cobre o preflight, a recusa pela API e o RTP/RTCP do perfil ativo. A prova P7 de dois boots registrada acima pertence ao manifesto anterior. [Recusa instalada](../development/media-p2.md#recusa-instalada-em-21ecd5d2).

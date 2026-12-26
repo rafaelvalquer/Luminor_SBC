@@ -24,6 +24,23 @@ Cada caso repetiu `--recover`, recebeu `No pending observability restore` e mant
 
 Os resultados ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-active-console-3d69e0d9-v2/p8-cuts`. Os runners ficam em `E:/Luminor-SBC-console-3d69e0d9/qualification/cuts`.
 
+## Backup e restore de recusas no manifesto 213a9e3e
+
+Dois guests limpos em QEMU Debian 13 amd64 sem NIC instalaram o manifesto `213a9e3e` com credenciais nativas do systemd e seis dispositivos ext4 distintos. O perfil base foi conferido contra a fixture P7 e recebeu o opt-in a1, quota de ingresso 2 e quota de grupo 1. Na origem, a perda do spool suspendeu as subscrições de roteamento. Após retomar o spool, o ensaio produziu duas recusas distintas, conferiu RTP bidirecional e validou replay sem alterar o cursor, o journal ou as linhas SQL.
+
+O destino montou o backup em leitura. Um digest incorreto foi recusado com a base ainda vazia. Com o digest correto, o restore recuperou duas sessões, duas tentativas de roteamento e duas recusas. As respostas da API e as linhas SQL das recusas conferiram byte a byte com a origem. As chamadas posteriores resultaram em quatro sessões, quatro tentativas e quatro recusas. Os inventários Debian dos dois guests coincidiram, as capturas tiveram zero descartes e os testes terminaram com zero sessões NG.
+
+A primeira execução instalou e parou antes da captura porque o runner ainda exigia `ngid8defer8`. A segunda conferiu a versão instalada do trio contra o .deb do manifesto. Os avisos de depreciação de `log_stderror`, dependência de `uac_auth` e leitura transitória do runtime antes da abertura do listener ficaram nos logs. Os controles de configuração e mídia posteriores passaram.
+
+Execute `unshare --net --mount --propagation private bash harness-restore-v2/run-p8.sh` na bancada `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4`. A falha inicial fica em `p8-admission` e a prova final em `p8-admission-v2`.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `p8-admission-v2/SHA256SUMS` | `6596ee59c8a7acb1f798b24f1a902edf2ae331b200ca2ea2be5dc2dc48807d01` |
+| `p8-admission-v2/backup-tested.raw` | `a2106ad09beef5411657ea17f9077804500be4a73d56a9fab402107bca78c0ea` |
+| `p8-admission-v2/capture/evidence.sha256` | `0079af80db7c781df3a09241e66b5e4fccde6faf7f18aaef8be0778d3d78bf70` |
+| `p8-admission-v2/restore/evidence.sha256` | `1f642a0c9de22fe6f8208a125fd7a022d44b018628578af01978e8d63e14f0a3` |
+
 ## Backup e restore de recusas no manifesto ec6c1daa
 
 `unshare --mount --propagation private bash qualification/run-p8.sh` instalou `ec6c1daa` em dois guests Debian 13 amd64, sem NIC, com credenciais nativas do systemd e volumes ext4 distintos. O perfil habilitou o produtor a1 em Standard/r2, com quota de ingresso 2 e quota de grupo 1. A captura e o restore usaram os helpers empacotados. Os inventários Debian dos dois guests coincidiram byte a byte.

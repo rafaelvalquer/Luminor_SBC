@@ -1,6 +1,14 @@
 # Estado do projeto
 
-O [relatório parcial da candidata ec6c1daa](docs/installation/v0.1.0-qualification-report.md) reúne a cobertura atual dos critérios do plano mestre, o pacote, os comandos e os gates pendentes.
+O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
+
+## Continuidade da telefonia na candidata 213a9e3e
+
+O mesmo manifesto da P7 passou em Debian 13 QEMU com API, Node Agent e PostgreSQL parados por 6,882 s. A chamada estabelecida por failover manteve RTP e RTCP, renegociou e encerrou. A retomada reconciliou 31 itens e o RTPengine não reteve sessões. O inventário headless e os hashes da prova foram conferidos. [Resultados e capturas](docs/installation/v0.1.0-debian13-validation.md#continuidade-sem-backend-administrativo-na-candidata-213a9e3e).
+
+O SBOM CycloneDX do mesmo manifesto foi reproduzido byte a byte a partir do inventário dpkg, dos .deb verificados e da composição do Console. O resultado liga 517 componentes e oito ELF à captura P8. [SBOM e lacunas de procedência](docs/installation/unified-debian13.md#sbom-consolidado-da-candidata-213a9e3e).
+
+O backup P8 foi restaurado em um segundo Debian 13 limpo. O restore incorreto por digest foi recusado. A recuperação preservou duas recusas em SQL e API e as chamadas posteriores elevaram o total a quatro. As provas P7, mídia, parada administrativa, P8 e SBOM usam o mesmo manifesto `213a9e3e` em ensaios locais. [Prova P8](docs/installation/restored-clean-debian13.md#backup-e-restore-de-recusas-no-manifesto-213a9e3e).
 
 ## Persistência local e failover no launcher de distribuição
 
