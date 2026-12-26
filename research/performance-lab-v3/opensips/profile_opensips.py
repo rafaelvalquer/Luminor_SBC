@@ -8,12 +8,15 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import subprocess
 import time
 
 from collect_threads import ProcDirectory, identity
 from replay_stall import parse_process
 from watch_threads import SamplerTail, target_processes
+
+SAMPLE = re.compile(r"\s*([0-9]+)\s*/\s*[0-9]+\s+([0-9]+\.[0-9]+):\s+cpu-clock:u:\s*")
 
 
 def validate(proc, processes, executable_hash):
@@ -41,6 +44,30 @@ def next_scope(tail, root, target):
     raise ValueError("janela sem escopo de processos verificado")
 
 
+def check_samples(perf, path, processes, started, ended):
+    env = {**os.environ, "DEBUGINFOD_URLS": "", "LC_ALL": "C"}
+    result = subprocess.run(
+        [str(perf), "script", "--ns", "-F", "pid,tid,time,event", "-i", str(path)],
+        check=True, capture_output=True, text=True, timeout=30, env=env,
+    )
+    counts = {}
+    times = []
+    allowed = {process.pid for process in processes}
+    for line in result.stdout.splitlines():
+        match = SAMPLE.fullmatch(line)
+        if match is None:
+            continue
+        pid, timestamp = int(match[1]), float(match[2])
+        if pid not in allowed or not started <= timestamp <= ended:
+            raise ValueError("amostra de perf fora dos PIDs ou da janela esperada")
+        counts[pid] = counts.get(pid, 0) + 1
+        times.append(timestamp)
+    if not times:
+        raise ValueError("perf gravou um arquivo sem amostras cpu-clock:u verificadas")
+    return {"count": len(times), "first_mono_s": min(times), "last_mono_s": max(times),
+            "per_pid": counts}
+
+
 def profile(args):
     perf = args.perf.resolve(strict=True)
     with args.out.with_suffix(".json").open("x", encoding="utf-8") as evidence:
@@ -59,12 +86,21 @@ def profile(args):
                         "-o", str(args.out), "--", "/usr/bin/sleep", str(args.duration)]
                 result["argv"] = argv
                 result["start_s"] = time.monotonic()
-                completed = subprocess.run(argv, check=False, timeout=args.duration + 30)
-                result["end_s"] = time.monotonic()
+                try:
+                    completed = subprocess.run(argv, check=False, timeout=args.duration + 30)
+                finally:
+                    result["end_s"] = time.monotonic()
+                    if args.out.is_file():
+                        result["file_bytes"] = args.out.stat().st_size
                 result["exit_code"] = completed.returncode
                 validate(proc, processes, args.opensips_sha256)
                 if completed.returncode != 0 or not args.out.is_file() or not args.out.stat().st_size:
                     raise ValueError("perf não produziu um perfil utilizável")
+                with args.out.open("rb") as stream:
+                    result["perf_sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
+                result["samples"] = check_samples(
+                    perf, args.out, processes, result["start_s"], result["end_s"]
+                )
                 result["status"] = "coletado"
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError) as exc:
             result["error"] = f"{type(exc).__name__}: {exc}"

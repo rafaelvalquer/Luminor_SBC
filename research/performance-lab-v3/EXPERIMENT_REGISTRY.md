@@ -2,12 +2,14 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
-| P0-ARGS | PROMISING | Flags corrigidas e topologia verificada no piloto. Canário 3.0 na fila. |
+| P0-ARGS | PASS funcional | Topologia e biblioteca verificadas em canário Hostinger. Qualificação Ryzen 3.0 na fila. |
 | P0-REPLAY-FPA2B | INCONCLUSIVE | Três replays históricos reproduzidos e série estrita sem ganho demonstrado. |
 | EXP-EPOLL-001 legado | INVALIDATED | 30 rodadas com argumentos ignorados. Referência publicada em d85cc9ad. |
-| EXP-EPOLL-001 corrigido | INCONCLUSIVE | Matriz real em andamento. Primeiro controle e cinco cenários em [evidência](results/exp-epoll-001-primeiro-controle.md). |
-| EXP-OPENSIPS-C350 | INCONCLUSIVE | Replay detectou ausência de progresso; falta perfil para atribuir a causa. |
+| EXP-EPOLL-001 corrigido | INCONCLUSIVE | Terceiro bloco em execução. [Segundo bloco](results/exp-epoll-001-bloco2.md). |
+| EXP-OPENSIPS-C350 | INCONCLUSIVE | Stall intermitente reproduzido. A triagem por origens e o replay associam concentração de buckets à falha. [Evidência](OPENSIPS_C350.md). |
 | EXP-RTP-001 | INCONCLUSIVE | Prova PCMA de guest Debian na fila. Prova histórica de funcionalidade recuperada. |
 | EXP-RTP-015 | PROMISING sintético | Corrigir invariantes e repetir comparação antes de reutilizar qualquer delta. |
 | EXP-RTP-009 integrado | INVALIDATED | Reavaliar com descritores io_uring e mesmo binário em condição equivalente. |
+| V3-P7-ABBA-c500 | REJECTED | Dois abortos da configuração testada. O canário io_uring c64 foi funcional. [Evidência](results/P7-IO-URING-ABBA.md). |
+| V3-P5-PROCFS | PASS funcional | Quatro grupos completos no canário Linux, sensibilidade a resets testada offline. [Evidência](network/README.md). |
 | P9.1 chega RTP | PROMISING | Concentração temporal observada em amostra curta; teste causal pendente. |

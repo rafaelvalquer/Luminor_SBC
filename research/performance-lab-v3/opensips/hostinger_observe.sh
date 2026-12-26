@@ -14,12 +14,24 @@ for process in opensips rtpengine sipp; do
         exit 1
     fi
 done
+perf=${LAB_P2_PERF:-}
+isolate_network=(unshare -n --)
+if [[ -n $perf ]]; then
+    pid_ns=$(readlink /proc/self/ns/pid)
+    net_ns=$(readlink /proc/self/ns/net)
+    if [[ -z ${LAB_P2_PARENT_PID_NS:-} ]]; then
+        exec env LAB_P2_PARENT_PID_NS="$pid_ns" LAB_P2_PARENT_NET_NS="$net_ns" \
+            unshare --pid --fork --kill-child --mount-proc --net -- /bin/bash "$0" "$root"
+    fi
+    [[ $pid_ns != "$LAB_P2_PARENT_PID_NS" && $net_ns != "${LAB_P2_PARENT_NET_NS:?}" ]]
+    [[ $(readlink /proc/1/ns/pid) == "$pid_ns" && $(readlink /proc/1/ns/net) == "$net_ns" ]]
+    isolate_network=()
+fi
 library=/root/luminor-rc2/optimized/lib/libbcg729.so.0
 ref_library=/root/luminor-rc2/reference/lib/libbcg729.so.0
 observer="$root/research/performance-lab-v3/opensips"
 tar -xf "$root/observer.tar" -C "$root"
 python3 -B "$observer/watch_threads.py" --help >/dev/null
-perf=${LAB_P2_PERF:-}
 opensips=/tmp/luminor-25375d0-runtime/bin/opensips
 if [[ -n $perf ]]; then
     [[ $perf == /* && -x $perf ]]
@@ -32,7 +44,7 @@ fi
 printf '%s  %s\n' 0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b "$library" \
     d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d "$ref_library" | sha256sum -c
 tar -xf "$root/runner.tar" -C "$root"
-unshare -n -- python3 -B "$root/benchmarks/capacity-cps10/generator/experiment.py" \
+"${isolate_network[@]}" python3 -B "$root/benchmarks/capacity-cps10/generator/experiment.py" \
     --runtime /tmp/luminor-25375d0-runtime \
     --compile-trunks /tmp/luminor-cps10-src/engines/opensips/compile-trunks.py \
     --sipp /tmp/luminor-cps10-gen/sipp --sipp-lib-dir /tmp/luminor-cps10-gen/lib \

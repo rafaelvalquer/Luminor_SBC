@@ -20,7 +20,7 @@ Na rodada hostinger-luminor-c350-w60-r1-853dabfc, foram feitas 1.002 tentativas,
 
 Artefatos em `.work/hostinger-p2-20261225-222442`, origem `/tmp/luminor-codex-p2.LGQ1be`. Os hashes locais de result.json, sampler.jsonl e uac.csv conferiram com o manifesto remoto. A coleta de threads falhou antes da primeira janela por ausência de replay_stall.py no envio. O executor agora extrai os três módulos do observador de um pacote e verifica os imports antes de iniciar a carga. A repetição instrumentada usa `/tmp/luminor-codex-p2.pk28BR`. As 23 fixtures de replay e procfs passaram em Linux antes da rodada inicial.
 
-A rodada instrumentada completou 1.002/1.002 chamadas e drenou todos os diálogos NG. O replay deu NO_STALL_OBSERVED em 135 amostras atribuídas e 1.002 tentativas verificadas. O p99 de setup foi de 20,923 ms. Os p99 de encaminhamento interno em RTP nas três amostras foram 55,940, 31,970 e 64,340 ms. O PASS do executor indica conclusão da carga e drenagem, com cauda RTP acima do objetivo de 5 ms. Os hashes dos três binários, duas bibliotecas, compilador de rotas e configuração coincidem entre as duas rodadas.
+A rodada instrumentada completou 1.002/1.002 chamadas e drenou todos os diálogos NG. O replay deu NO_STALL_OBSERVED em 135 amostras atribuídas e 1.002 tentativas verificadas. O p99 de setup foi de 20,923 ms. Os p99 de encaminhamento interno em RTP nas três amostras foram 55,940, 31,970 e 64,340 ms neste perfil de transcoding. Os hashes dos três binários, duas bibliotecas, compilador de rotas e configuração coincidem entre as duas rodadas.
 
 As cinco coletas instrumentadas abrangeram oito processos OpenSIPS cada. Em cada janela, cinco apareciam em do_epoll_wait, dois em do_select e um em __do_sys_pause. Essas pilhas são do kernel durante uma execução sem stall. O arquivo threads.jsonl tem SHA-256 `75b672f41c4643c73ee88fd54d18df23b224ec8ec9815b339657091ab258758d`. A cópia local está em `.work/hostinger-p2-20261225-223028`. Os hashes de result.json, sampler.jsonl, uac.csv e logs OpenSIPS/RTPengine conferiram com o manifesto.
 
@@ -33,3 +33,17 @@ Na rodada de controle da série P2.1, o PCAP confirmou 1.052 Call-IDs de ingress
 Nas coletas de 70 e 90 s, dois filhos da raiz OpenSIPS, PIDs 399060 e 399061 com start_ticks 158913783, permaneceram em estado R. Ao longo desses 20 s, acumularam respectivamente 1.019 e 1.034 ticks de CPU, sem trocas voluntárias adicionais. Os outros seis estavam adormecidos nas duas coletas. Os dois processos executáveis não forneceram pilha do kernel. É evidência de atividade em CPU durante o stall, com a rotina e o papel dos processos ainda por identificar. O próximo perfil deve capturar pilhas simbolizadas de userspace e correlacionar o instante com progresso NG e as mensagens SIP anteriores à interrupção.
 
 O controle P2.1 está no diretório `.work/p2-identities-20261225-223551/1-` do worktree perf-v3-opensips-identities. A função de análise verificou os hashes de result.json, capture.pcap, uac-callers.csv e rtpengine.log contra o manifesto. A coleta threads.jsonl tem SHA-256 `a36ad7b52dc60ea2f8ea6d63e4c25ce1c5662c31ea21f05bcc034cbb15ae3551`.
+
+### Série concluída
+
+As cinco rodadas tiveram 1.052 INVITEs únicos na captura de ingresso. A contagem e a ordem das origens conferiram com o CSV e o tag de cada diálogo, e as capturas SIP reportaram zero descartes do kernel. Os buckets são os observados no log completo de offers NG.
+
+| Origens | Buckets | Chamadas concluídas | NG residual | p99 SIP (ms) | Steal médio | Resultado |
+| ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | 1 | 281 | 351 | 16,852 | 1,510% | FAIL, stall suspeito aos 81 s |
+| 10 | 10 | 181 | 351 | 596,200 | 1,260% | FAIL, stall suspeito aos 71 s |
+| 1.024 | 725 | 1.052 | 0 | 161,190 | 3,120% | PASS do executor |
+| 100 | 100 | 1.052 | 0 | 13,770 | 2,750% | PASS do executor |
+| 100 permutadas | 100 | 1.052 | 0 | 2.390,254 | 5,798% | ENVIRONMENT_LIMITED |
+
+O replay das rodadas de 100 e 1.024 origens retornou NO_STALL_OBSERVED. O caso de dez origens mostra que há stall mesmo com mais de um bucket. A triagem indica uma associação entre concentração das origens e o stall. Cada cenário tem uma rodada na série e a origem única também passou em um reteste de 60 s. A atribuição causal exige perfil durante o stall e repetição controlada. As amostras de p99 RTP interno ficaram de 29,060 a 63,478 ms nos quatro casos com steal abaixo de 5%. O caso permutado, limitado pelo ambiente, teve amostra de 1.295,657 ms. Esses valores não qualificam áudio nem capacidade.

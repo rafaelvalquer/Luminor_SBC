@@ -1,5 +1,7 @@
 # P5 — Contadores Linux de rede por janela
 
+O canário Linux em Docker com rede desabilitada e CPU 0 passou os dez testes e comparou dois snapshots de lo (ifindex 1) no WSL2 6.6.87.2. Os grupos UDP, interface, softirq e softnet ficaram completos, com 9, 8, 64 e 96 contadores, respectivamente. A distância entre os pontos médios foi 0,212 s. Evidência no worktree perf-v3-dev em `.work/p5-loopback-20261225-224622`. O canário valida a compatibilidade com procfs e sysfs reais em uma netns sem carga RTP.
+
 snapshot_network.py coleta o dispositivo explicitado e o inventário ifindex no
 namespace de rede em que o processo roda. Usa a biblioteca padrão do Python,
 a consulta local de interfaces e leitura de procfs/sysfs. Os arquivos de

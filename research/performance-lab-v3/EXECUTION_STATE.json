@@ -46,10 +46,18 @@
     {
       "host": "luminor-hostinger-vps",
       "exec_session": 44118,
-      "role": "P2.1 série c350 com 1, 10, 1024, 100 e 100 identidades, última ordem permutada",
+      "role": "P2.1 série de cinco rodadas concluída e verificada. Stall com 1 e 10, drenagem com 100 e 1024.",
       "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-opensips-identities",
       "output": ".work/p2-identities-20261225-223551",
       "runner_commit": "edf23416"
+    },
+    {
+      "host": "luminor-hostinger-vps",
+      "exec_session": 34435,
+      "role": "P2 coleta de pilhas userspace de OpenSIPS no namespace privado, perf extraído em diretório temporário",
+      "output": ".work/hostinger-p2-perf-20261225-225403",
+      "remote_output": "/tmp/luminor-codex-p2.8ilzfL",
+      "runner_commit": "5bdf3376"
     }
   ],
   "next_action": "Inspecionar a matriz e o processo da fila. Assim que houver três blocos, revisar exclusões e escolher finalistas para ABBA e perfil. Conferir canary.exit e a prova QEMU antes de executar nova carga.",
