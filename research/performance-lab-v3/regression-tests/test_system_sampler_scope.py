@@ -1,0 +1,107 @@
+"""Regressões offline do escopo de processos do sampler Linux."""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+GENERATOR = Path(__file__).resolve().parents[3] / "benchmarks/capacity-cps10/generator"
+sys.path.insert(0, str(GENERATOR))
+
+import system_sampler as sampler
+
+
+class ProcessScopeTest(unittest.TestCase):
+    def setUp(self):
+        temporary = self.enterContext(tempfile.TemporaryDirectory())
+        self.proc = Path(temporary) / "proc"
+        self.proc.mkdir()
+        self.cgroups = Path(temporary) / "cgroup"
+        self.enterContext(patch.object(sampler, "PROCFS", self.proc))
+        self.enterContext(patch.object(sampler, "CGROUP_FS", self.cgroups))
+
+    def add_process(self, pid, comm, parent, sid, start, group="/bench"):
+        folder = self.proc / str(pid)
+        folder.mkdir()
+        tail = ["0"] * 20
+        tail[0], tail[1], tail[3], tail[11], tail[19] = "S", str(parent), str(sid), "2", str(start)
+        (folder / "stat").write_text(f"{pid} ({comm}) " + " ".join(tail))
+        (folder / "comm").write_text(comm)
+        (folder / "cmdline").write_bytes(f"{comm}\0--lab\0".encode())
+        (folder / "status").write_text("VmRSS: 20 kB\nThreads: 1\nCpus_allowed_list: 2,4\n")
+        (folder / "cgroup").write_text(f"0::{group}\n")
+        (folder / "smaps_rollup").write_text(
+            "Pss: 14 kB\nPrivate_Clean: 2 kB\nPrivate_Dirty: 7 kB\nShared_Clean: 8 kB\nShared_Dirty: 3 kB\n"
+        )
+
+    def test_filters_foreign_and_reused_roots_and_keeps_owned_children(self):
+        self.add_process(20, "rtpengine", 1, 20, 200)
+        self.add_process(30, "opensips", 1, 30, 300)
+        self.add_process(31, "helper) worker", 30, 30, 310)
+        self.add_process(32, "opensips", 31, 94, 320)
+        self.add_process(33, "opensips", 1, 30, 330)
+        self.add_process(50, "opensips", 1, 50, 500, "/other")
+        self.add_process(51, "opensips", 50, 50, 510, "/other")
+        self.add_process(80, "rtpengine", 1, 80, 800, "/other")
+
+        self.assertEqual(sampler.process_start_ticks(30), 300)
+        self.assertEqual(sampler.process_start_ticks(31), 310)
+        self.assertIsNone(sampler.process_start_ticks(999))
+        roots = {20: 200, 30: 300, 50: 400}
+        processes = sampler.read_processes(roots)
+        self.assertEqual({p["pid"]: p["scope_root_pid"] for p in processes},
+                         {20: 20, 30: 30, 32: 30, 33: 30})
+        self.assertEqual({p["scope_root_start_ticks"] for p in processes}, {200, 300})
+        self.assertEqual({p["cpus_allowed_list"] for p in processes}, {"2,4"})
+        self.assertTrue(all("pss_bytes" not in p for p in processes))
+        self.assertEqual(sampler.read_processes({}), [])
+        self.assertEqual({p["pid"] for p in sampler.read_processes()}, {20, 30, 32, 33, 50, 51, 80})
+
+        original_start = sampler.process_start_ticks
+        with patch.object(sampler, "process_start_ticks",
+                          side_effect=lambda pid: 990 if pid == 30 else original_start(pid)):
+            self.assertEqual([p["pid"] for p in sampler.read_processes(roots)], [20])
+
+    def test_reads_scoped_memory_and_does_not_claim_foreign_cgroup(self):
+        self.add_process(20, "rtpengine", 1, 20, 200)
+        self.add_process(30, "opensips", 1, 30, 300)
+        self.add_process(80, "rtpengine", 1, 80, 800, "/other")
+        group = self.cgroups / "bench"
+        group.mkdir(parents=True)
+        for name, value in (
+            ("cpu.max", "400000 100000\n"), ("cpuset.cpus.effective", "2,4\n"),
+            ("memory.current", "16000\n"), ("memory.events", "high 1\noom 0\n"),
+            ("cpu.stat", "usage_usec 2400\n"),
+        ):
+            (group / name).write_text(value)
+        processes = sampler.read_processes({20: 200, 30: 300}, extended_memory=True)
+        self.assertEqual([p["pss_bytes"] for p in processes], [14 * 1024] * 2)
+        self.assertEqual([p["private_bytes"] for p in processes], [9 * 1024] * 2)
+        self.assertEqual([p["shared_bytes"] for p in processes], [11 * 1024] * 2)
+        snapshot = sampler._scoped_cgroups(processes)
+        self.assertEqual(set(snapshot), {"/bench"})
+        self.assertEqual(snapshot["/bench"], {
+            "cpu_max": "400000 100000", "cpuset_cpus_effective": "2,4",
+            "memory_current_bytes": 16000, "memory_events": {"high": 1, "oom": 0},
+            "cpu_stat": {"usage_usec": 2400},
+        })
+        later_group = dict(snapshot["/bench"], memory_current_bytes=21000,
+                           memory_events={"high": 3, "oom": 0})
+        later_processes = [dict(proc, pss_bytes=16 * 1024) for proc in processes]
+        scope = {"process_scope": "pid_start_ticks_tree_session", "process_memory_sampled": True}
+        summary = sampler._scope_summary([
+            dict(scope, processes=processes, cgroups=snapshot),
+            dict(scope, processes=processes[:1], cgroups=snapshot),
+            dict(scope, processes=later_processes, cgroups={"/bench": later_group}),
+        ])
+        self.assertEqual(summary["process_memory"]["sbc"]["pss_bytes"], {
+            "samples": 2, "first": 28 * 1024, "last": 32 * 1024,
+            "peak": 32 * 1024, "growth": 4 * 1024,
+        })
+        self.assertEqual(summary["cgroups"]["/bench"]["memory_current_peak_bytes"], 21000)
+        self.assertEqual(summary["cgroups"]["/bench"]["memory_events_delta"], {"high": 2, "oom": 0})
+
+
+if __name__ == "__main__":
+    unittest.main()

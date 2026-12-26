@@ -11,6 +11,9 @@ from typing import Any, Iterable
 import ng
 
 PROC_NAMES = ("opensips", "rtpengine", "sipp", "tcpdump", "tshark")
+PROCFS = Path("/proc")
+CGROUP_FS = Path("/sys/fs/cgroup")
+PROCESS_MEMORY_FIELDS = ("pss_bytes", "private_bytes", "shared_bytes")
 CPU_FIELDS = ("user", "nice", "system", "idle", "iowait", "irq", "softirq", "steal", "guest", "guest_nice")
 UDP_FIELDS = ("InDatagrams", "NoPorts", "InErrors", "OutDatagrams", "RcvbufErrors", "SndbufErrors", "InCsumErrors")
 NG_CURRENT_FIELDS = (
@@ -96,25 +99,93 @@ def _read_frequencies() -> dict[str, float]:
     return result
 
 
-def _read_cgroup() -> dict[str, int]:
+def _read_counter_file(path: Path) -> dict[str, int]:
     result: dict[str, int] = {}
-    path = Path("/sys/fs/cgroup/cpu.stat")
-    if path.exists():
-        for line in path.read_text().splitlines():
-            parts = line.split()
-            if len(parts) == 2 and parts[1].isdigit():
-                result[parts[0]] = int(parts[1])
+    for line in (_read_optional(path) or "").splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].isdigit():
+            result[parts[0]] = int(parts[1])
     return result
 
 
-def _proc_info(pid: int) -> dict[str, Any] | None:
-    base = Path(f"/proc/{pid}")
+def _read_optional(path: Path) -> str | None:
     try:
-        comm = (base / "comm").read_text().strip()
-        cmdline = (base / "cmdline").read_bytes().replace(b"\x00", b" ").decode("utf-8", "replace").strip()
-        stat = (base / "stat").read_text()
-        fields = stat.rsplit(") ", 1)[1].split()
+        return path.read_text().strip()
+    except OSError:
+        return None
+
+
+def _pid_stat(pid: int) -> list[str] | None:
+    stat = _read_optional(PROCFS / str(pid) / "stat")
+    if stat is None:
+        return None
+    # O comm entre parênteses pode conter espaços e parênteses.
+    fields = stat.rpartition(") ")[2].split()
+    return fields if len(fields) >= 20 else None
+
+
+def process_start_ticks(pid: int) -> int | None:
+    fields = _pid_stat(pid)
+    return int(fields[19]) if fields else None
+
+
+def _process_memory(path: Path) -> dict[str, int]:
+    values = {}
+    for line in (_read_optional(path) or "").splitlines():
+        key, _, data = line.partition(":")
+        fields = data.split()
+        if len(fields) == 2 and fields[0].isdigit() and fields[1] == "kB":
+            values[key] = int(fields[0]) * 1024
+    result = {}
+    if "Pss" in values:
+        result["pss_bytes"] = values["Pss"]
+    for label, name in (("Private", "private_bytes"), ("Shared", "shared_bytes")):
+        clean, dirty = f"{label}_Clean", f"{label}_Dirty"
+        if clean in values and dirty in values:
+            result[name] = values[clean] + values[dirty]
+    return result
+
+
+def _process_cgroup(base: Path) -> str | None:
+    for line in (_read_optional(base / "cgroup") or "").splitlines():
+        if line.startswith("0::/"):
+            path = line[3:]
+            if ".." not in Path(path).parts:
+                return path
+    return None
+
+
+def _scoped_cgroups(processes: list[dict[str, Any]]) -> dict[str, Any]:
+    # O cgroup pode conter também outros processos. Estes contadores têm o
+    # escopo do cgroup real, enquanto CPU e memória do SBC usam o escopo por PID.
+    result = {}
+    for group in sorted({proc["cgroup_v2"] for proc in processes if proc.get("cgroup_v2")}):
+        base = CGROUP_FS / group.lstrip("/")
+        cpu_max = _read_optional(base / "cpu.max")
+        cpuset = _read_optional(base / "cpuset.cpus.effective")
+        current = _read_optional(base / "memory.current")
+        result[group] = {
+            "cpu_max": cpu_max,
+            "cpuset_cpus_effective": cpuset,
+            "cpu_stat": _read_counter_file(base / "cpu.stat"),
+            "memory_current_bytes": int(current) if current is not None and current.isdigit() else None,
+            "memory_events": _read_counter_file(base / "memory.events"),
+        }
+    return result
+
+
+def _proc_info(pid: int, expected_start: int | None = None, *,
+               extended_memory: bool = False, scoped: bool = False) -> dict[str, Any] | None:
+    base = PROCFS / str(pid)
+    try:
+        fields = _pid_stat(pid)
+        if not fields or (expected_start is not None and int(fields[19]) != expected_start):
+            return None
         start_ticks = int(fields[19])
+        comm = (base / "comm").read_text().strip()
+        if comm not in PROC_NAMES:
+            return None
+        cmdline = (base / "cmdline").read_bytes().replace(b"\x00", b" ").decode("utf-8", "replace").strip()
         ticks = int(fields[11]) + int(fields[12])
         status = (base / "status").read_text().splitlines()
         info: dict[str, Any] = {
@@ -129,28 +200,74 @@ def _proc_info(pid: int) -> dict[str, Any] | None:
                     info["rss_bytes" if key == "VmRSS" else "vm_hwm_bytes"] = int(parts[0]) * 1024
             elif key == "Threads":
                 info["threads"] = int(value.strip())
+            elif scoped and key == "Cpus_allowed_list":
+                info["cpus_allowed_list"] = value.strip()
         try:
             info["fds"] = len(os.listdir(base / "fd"))
         except OSError:
             pass
+        if scoped:
+            info["cgroup_v2"] = _process_cgroup(base)
+        if extended_memory:
+            info.update(_process_memory(base / "smaps_rollup"))
+        if scoped and process_start_ticks(pid) != start_ticks:
+            return None
         return info
     except (OSError, ValueError, IndexError, ProcessLookupError):
         return None
 
 
-def read_processes() -> list[dict[str, Any]]:
+def _scope_owners(pids: list[int], roots: dict[int, int]) -> dict[int, tuple[int, int]]:
+    # ppid, sid e starttime vêm do mesmo read de /proc/<pid>/stat.
+    table = {}
+    for pid in pids:
+        fields = _pid_stat(pid)
+        if fields:
+            table[pid] = (int(fields[1]), int(fields[3]), int(fields[19]))
+    verified = {pid for pid, start in roots.items() if pid in table and start == table[pid][2]}
+    owners = {}
+    for pid, (_, sid, start) in table.items():
+        ancestor = pid
+        visited = set()
+        while ancestor in table and ancestor not in visited:
+            if ancestor in verified:
+                owners[pid] = ancestor, start
+                break
+            visited.add(ancestor)
+            parent = table[ancestor][0]
+            # Um PPID cujo PID já foi reutilizado não é um ancestral.
+            if parent not in table or table[parent][2] > table[ancestor][2]:
+                break
+            ancestor = parent
+        if pid not in owners and sid in verified and table[sid][1] == sid and table[sid][2] <= start:
+            # Mantém um descendente reparentado na sessão dedicada enquanto
+            # seu líder registrado ainda existir com a mesma identidade.
+            owners[pid] = sid, start
+    return owners
+
+
+def read_processes(process_roots: dict[int, int] | None = None, *,
+                   extended_memory: bool = False) -> list[dict[str, Any]]:
     result = []
-    for entry in Path("/proc").iterdir():
-        if not entry.name.isdigit():
-            continue
-        try:
-            comm = (entry / "comm").read_text().strip()
-        except OSError:
-            continue
-        if comm in PROC_NAMES:
-            info = _proc_info(int(entry.name))
+    if process_roots is not None and not process_roots:
+        return result
+    pids = [int(entry.name) for entry in PROCFS.iterdir() if entry.name.isdigit()]
+    if process_roots is None:
+        for pid in pids:
+            if _read_optional(PROCFS / str(pid) / "comm") in PROC_NAMES:
+                info = _proc_info(pid, extended_memory=extended_memory)
+                if info:
+                    result.append(info)
+    else:
+        roots = process_roots.copy()
+        for pid, (root, start) in _scope_owners(pids, roots).items():
+            info = _proc_info(pid, start, extended_memory=extended_memory, scoped=True)
             if info:
+                info["scope_root_pid"] = root
+                info["scope_root_start_ticks"] = roots[root]
                 result.append(info)
+        live_roots = {pid for pid, start in roots.items() if process_start_ticks(pid) == start}
+        result = [proc for proc in result if proc["scope_root_pid"] in live_roots]
     result.sort(key=lambda item: (item["comm"], item["pid"]))
     return result
 
@@ -181,7 +298,9 @@ def _compact_ng(port: int) -> dict[str, Any]:
     return result
 
 
-def take_sample(cpus: Iterable[int], ng_port: int | None = None) -> dict[str, Any]:
+def take_sample(cpus: Iterable[int], ng_port: int | None = None, *,
+                process_roots: dict[int, int] | None = None,
+                extended_memory: bool = False) -> dict[str, Any]:
     cpu_times = _read_cpu_times()
     cpu_ids = [str(c) for c in cpus]
     selected = {cid: cpu_times[cid] for cid in cpu_ids if cid in cpu_times}
@@ -199,9 +318,14 @@ def take_sample(cpus: Iterable[int], ng_port: int | None = None) -> dict[str, An
         "meminfo": _read_meminfo(),
         "net_dev": _read_net_dev(),
         "udp": _read_udp(),
-        "cgroup_cpu": _read_cgroup(),
-        "processes": read_processes(),
+        "processes": read_processes(process_roots, extended_memory=extended_memory),
     }
+    if process_roots is None:
+        sample["cgroup_cpu"] = _read_counter_file(CGROUP_FS / "cpu.stat")
+    else:
+        sample["process_scope"] = "pid_start_ticks_tree_session"
+        sample["process_memory_sampled"] = extended_memory
+        sample["cgroups"] = _scoped_cgroups(sample["processes"])
     if ng_port:
         try:
             sample["ng"] = _compact_ng(ng_port)
@@ -212,12 +336,17 @@ def take_sample(cpus: Iterable[int], ng_port: int | None = None) -> dict[str, An
 
 class Sampler(threading.Thread):
     def __init__(self, path: Path, cpus: Iterable[int], interval: float = 1.0,
-                 ng_port: int | None = None) -> None:
+                 ng_port: int | None = None, *, process_roots: dict[int, int] | None = None,
+                 process_memory_interval: float = 10.0) -> None:
         super().__init__(name="system-sampler", daemon=True)
         self.path = path
         self.cpus = sorted(set(int(c) for c in cpus))
         self.interval = interval
         self.ng_port = ng_port
+        if process_memory_interval <= 0:
+            raise ValueError("intervalo de memória dos processos deve ser positivo")
+        self.process_roots = process_roots
+        self.process_memory_interval = process_memory_interval
         self.stop_event = threading.Event()
         self.samples = 0
         self.errors = 0
@@ -226,9 +355,15 @@ class Sampler(threading.Thread):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("w", encoding="utf-8") as out:
             next_at = time.monotonic()
+            next_memory_at = next_at
             while not self.stop_event.is_set():
                 try:
-                    sample = take_sample(self.cpus, self.ng_port)
+                    extended_memory = self.process_roots is not None and time.monotonic() >= next_memory_at
+                    sample = take_sample(
+                        self.cpus, self.ng_port, process_roots=self.process_roots,
+                        extended_memory=extended_memory)
+                    if extended_memory:
+                        next_memory_at = time.monotonic() + self.process_memory_interval
                 except (OSError, ValueError) as exc:
                     sample = {"ts_wall": time.time(), "ts_mono": time.monotonic(), "error": str(exc)}
                     self.errors += 1
@@ -302,6 +437,45 @@ def _transcoder_delta(first: Any, last: Any) -> list[dict[str, Any]]:
                 entry[f"{key}_last"] = b[key]
         result.append(entry)
     return result
+
+
+def _scope_summary(samples: list[dict[str, Any]]) -> dict[str, Any]:
+    if not samples[0].get("process_scope"):
+        return {}
+    memory: dict[str, Any] = {}
+    groups: dict[str, list[dict[str, Any]]] = {}
+    deep_samples = [sample for sample in samples if sample.get("process_memory_sampled")]
+    for name, process_names in (
+        ("sbc", ("rtpengine", "opensips")), ("rtpengine", ("rtpengine",)),
+        ("opensips", ("opensips",)), ("generator", ("sipp",)),
+    ):
+        observations: dict[str, list[int]] = {key: [] for key in PROCESS_MEMORY_FIELDS}
+        for sample in deep_samples:
+            processes = [proc for proc in sample["processes"] if proc["comm"] in process_names]
+            if {proc["comm"] for proc in processes} != set(process_names):
+                continue
+            for key, values in observations.items():
+                if all(key in proc for proc in processes):
+                    values.append(sum(proc[key] for proc in processes))
+        memory[name] = {
+            key: {"samples": len(values), "first": values[0], "last": values[-1],
+                  "peak": max(values), "growth": values[-1] - values[0]}
+            for key, values in observations.items() if values
+        }
+    for sample in samples:
+        for group, current in sample.get("cgroups", {}).items():
+            groups.setdefault(group, []).append(current)
+    cgroups = {}
+    for path, observations in groups.items():
+        first, last = observations[0], observations[-1]
+        peak = max((item["memory_current_bytes"] for item in observations
+                    if item["memory_current_bytes"] is not None), default=None)
+        event_delta = {key: count - first["memory_events"][key]
+                       for key, count in last["memory_events"].items()
+                       if key in first["memory_events"] and count >= first["memory_events"][key]}
+        cgroups[path] = {"samples": len(observations), "first": first, "last": last,
+                         "memory_current_peak_bytes": peak, "memory_events_delta": event_delta}
+    return {"process_scope": samples[0]["process_scope"], "process_memory": memory, "cgroups": cgroups}
 
 
 def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int = 100,
@@ -616,4 +790,5 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
         "load1_peak": peak["load1"],
         "cpu_freq_min_mhz": peak["cpu_freq_min_mhz"],
         "cpu_freq_max_mhz": peak["cpu_freq_max_mhz"],
+        **_scope_summary(selected_samples),
     }

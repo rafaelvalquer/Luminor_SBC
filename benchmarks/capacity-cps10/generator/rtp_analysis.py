@@ -105,7 +105,7 @@ def _ipv4_udp(data: bytes, linktype: int):
 
 def _percentiles(values: list[float]) -> dict[str, float | None]:
     if not values:
-        return {"min": None, "avg": None, "p50": None, "p95": None, "p99": None, "max": None}
+        return {"min": None, "avg": None, "p50": None, "p95": None, "p99": None, "p99_9": None, "max": None}
     vals = sorted(values)
 
     def pick(p: float) -> float:
@@ -118,6 +118,7 @@ def _percentiles(values: list[float]) -> dict[str, float | None]:
         "p50": round(pick(0.50), 3),
         "p95": round(pick(0.95), 3),
         "p99": round(pick(0.99), 3),
+        "p99_9": round(pick(0.999), 3),
         "max": round(vals[-1], 3),
     }
 
@@ -302,7 +303,7 @@ def analyze_rtp(path: Path, *, uac_ip: str | list[str] | set[str],
     # Cada shard SIPp gera a mesma sequência determinística de SSRC; por isso o
     # casamento é restrito ao par de IPs (UAC, UAS) do shard, evitando colisões
     # entre fluxos distintos de shards diferentes.
-    delays_ms: list[float] = []
+    delays_ms: dict[str, list[float]] = {"forward": [], "reverse": []}
     matched_packets = 0
     unmatched_ssrc = 0
     loss_forward = 0
@@ -316,15 +317,19 @@ def analyze_rtp(path: Path, *, uac_ip: str | list[str] | set[str],
     else:
         pairs = [(u, v) for u in sorted(uac_set) for v in sorted(uas_set)]
 
-    def match_path(ingress_flows: list[Flow], egress_flows: list[Flow]) -> tuple[int, int, int, int]:
+    def match_path(ingress_flows: list[Flow], egress_flows: list[Flow],
+                   direction: str) -> tuple[int, int, int, int]:
         egress_index: dict[tuple[int, int], RtpPacket] = {}
         egress_ssrcs: set[int] = set()
         egress_seqs_by_ssrc: dict[int, set[int]] = defaultdict(set)
+        egress_first: dict[int, RtpPacket] = {}
         for flow in egress_flows:
             for p in flow.packets:
                 egress_index.setdefault((p.ssrc, p.seq), p)
                 egress_ssrcs.add(p.ssrc)
                 egress_seqs_by_ssrc[p.ssrc].add(p.seq)
+                if p.ssrc not in egress_first or p.at < egress_first[p.ssrc].at:
+                    egress_first[p.ssrc] = p
         matched_here = 0
         unmatched_here = 0
         loss_here = 0
@@ -333,13 +338,14 @@ def analyze_rtp(path: Path, *, uac_ip: str | list[str] | set[str],
             if flow.ssrc not in egress_ssrcs:
                 unmatched_here += 1
                 continue
-            ingress_seqs = [p.seq for p in flow.packets]
-            egress_seqs = egress_seqs_by_ssrc[flow.ssrc]
+            anchor = egress_first[flow.ssrc].seq
+            # A amostra curta pode cruzar o wrap de 16 bits.
+            ingress_seqs = {((p.seq - anchor + 32768) & 0xFFFF) - 32768 for p in flow.packets}
+            egress_seqs = {((seq - anchor + 32768) & 0xFFFF) - 32768 for seq in egress_seqs_by_ssrc[flow.ssrc]}
             # Perda no interior do fluxo: sequências ausentes entre o menor e o
             # maior seq observados na saída (evita contar o corte de cauda no BYE).
             if egress_seqs:
                 lo, hi = min(egress_seqs), max(egress_seqs)
-                # considerando wrap simples (amostras curtas)
                 interior = {seq for seq in ingress_seqs if lo <= seq <= hi}
                 missing = interior - egress_seqs
                 loss_here += len(missing)
@@ -350,21 +356,21 @@ def analyze_rtp(path: Path, *, uac_ip: str | list[str] | set[str],
                     continue
                 delta_ms = (q.at - p.at) * 1000.0
                 if delta_ms >= -1.0:  # ignora casamentos fora de ordem/negativos
-                    delays_ms.append(max(0.0, delta_ms))
+                    delays_ms[direction].append(max(0.0, delta_ms))
                     matched_here += 1
         return matched_here, unmatched_here, loss_here, tail_here
 
     for uac_addr, uas_addr in pairs:
         fwd_ingress = [f for f in flows_by_direction["uac_to_sbc"] if f.key[0] == uac_addr and f.key[2] in sbc_set]
         fwd_egress = [f for f in flows_by_direction["sbc_to_uas"] if f.key[0] in sbc_set and f.key[2] == uas_addr]
-        m, u, l, t = match_path(fwd_ingress, fwd_egress)
+        m, u, l, t = match_path(fwd_ingress, fwd_egress, "forward")
         matched_packets += m
         unmatched_ssrc += u
         loss_forward += l
         tail_forward += t
         rev_ingress = [f for f in flows_by_direction["uas_to_sbc"] if f.key[0] == uas_addr and f.key[2] in sbc_set]
         rev_egress = [f for f in flows_by_direction["sbc_to_uac"] if f.key[0] in sbc_set and f.key[2] == uac_addr]
-        m, u, l, t = match_path(rev_ingress, rev_egress)
+        m, u, l, t = match_path(rev_ingress, rev_egress, "reverse")
         matched_packets += m
         unmatched_ssrc += u
         loss_reverse += l
@@ -377,7 +383,8 @@ def analyze_rtp(path: Path, *, uac_ip: str | list[str] | set[str],
         "first_at": first_at,
         "last_at": last_at,
         "directions": direction_summary,
-        "forwarding_delay_ms": _percentiles(delays_ms),
+        "forwarding_delay_ms": _percentiles(delays_ms["forward"] + delays_ms["reverse"]),
+        "forwarding_delay_by_direction_ms": {key: _percentiles(value) for key, value in delays_ms.items()},
         "matched_packets": matched_packets,
         "unmatched_ingress_ssrcs": unmatched_ssrc,
         "forward_loss_estimate": loss_forward,

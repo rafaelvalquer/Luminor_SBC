@@ -239,7 +239,8 @@ def parse_ng_transcoders(value: object) -> dict:
     return result
 
 
-def rtpengine_extra_args(port: int, calls: int, timeout_s: int) -> list[str]:
+def rtpengine_extra_args(port: int, calls: int, timeout_s: int,
+                         tuning: list[str] | None = None) -> list[str]:
     pmin = 12000
     pmax = min(65000, pmin + 4 * calls + 2000)
     args = [
@@ -256,31 +257,111 @@ def rtpengine_extra_args(port: int, calls: int, timeout_s: int) -> list[str]:
         "--foreground",
         "--log-stderr",
     ]
-    # extensao da pesquisa: habilita io_uring quando solicitado por ambiente
+    # A opção de tamanho de buffer, por si só, não seleciona io_uring.
     uring = os.environ.get("LUMINOR_RTPENGINE_IO_URING_BUFFERS")
+    extra = shlex.split(os.environ.get("LUMINOR_RTPENGINE_EXTRA_ARGS", ""))
+    if tuning and (uring or extra):
+        raise ValueError("use opções explícitas ou variáveis de ambiente do RTPengine")
     if uring:
+        if int(uring) <= 0:
+            raise ValueError("LUMINOR_RTPENGINE_IO_URING_BUFFERS deve ser positivo")
+        if "--io-uring" not in extra:
+            args.append("--io-uring")
         args.append(f"--io-uring-buffers={uring}")
-    extra = os.environ.get("LUMINOR_RTPENGINE_EXTRA_ARGS")
-    if extra:
-        args.extend(shlex.split(extra))
+    args.extend(tuning or extra)
     return args
 
 
-def poller_snapshot(pid: int, epoll_fds: list[str] | None = None) -> dict:
+def rtpengine_tuning_args(args: argparse.Namespace) -> list[str]:
+    tuning = []
+    for key in ("threads", "poller_size", "io_uring_buffers"):
+        value = getattr(args, f"rtpengine_{key}")
+        if value is not None:
+            if value <= 0:
+                raise ValueError(f"{key} deve ser positivo")
+            flag = "num-threads" if key == "threads" else key.replace("_", "-")
+            tuning.append(f"--{flag}={value}")
+    if args.rtpengine_io_uring_buffers is not None and not args.rtpengine_io_uring:
+        raise ValueError("--rtpengine-io-uring-buffers exige --rtpengine-io-uring")
+    if args.rtpengine_io_uring:
+        tuning.append("--io-uring")
+    if args.rtpengine_poller_per_thread:
+        tuning.append("--poller-per-thread")
+    return tuning
+
+
+def measurement_classification(result, legacy, *, expected_topology, require_sip, require_rtp):
+    if expected_topology and not result.get("rtpengine_topology", {}).get("verified"):
+        return "INVALID_CONFIGURATION", "configuração do RTPengine divergente ou não comprovada"
+    row = result["metrics_row"]
+    if (row.get("host_steal_avg_pct") or 0) > 5:
+        return "ENVIRONMENT_LIMITED", "steal sustentado acima de 5%"
+    if ((row.get("sipp_max_process_core_pct") or 0) >= 95
+            or (row.get("gen_sipp_cpu_avg_pct") or 0) >= 90):
+        return "GENERATOR_LIMITED", "gerador sem margem de CPU para essa carga"
+    system = result.get("system", {})
+    coverage = system.get("cpu", {}).get("allocated_wall_s") or 0
+    if (system.get("process_scope") != "pid_start_ticks_tree_session"
+            or not system.get("valid") or coverage < row["window_s"] - 2.5):
+        return "INVALID_MEASUREMENT", "cobertura insuficiente da CPU dos processos da rodada"
+    if require_sip and not result.get("sip_pcap"):
+        return "INVALID_MEASUREMENT", "análise SIP indisponível"
+    samples = result.get("rtp_samples", [result.get("rtp_sample", {})])
+    expected_samples = result.get("parameters", {}).get("rtp_sample_count", 1)
+    window = result.get("window", {})
+    if require_rtp and (len(samples) != expected_samples or any(
+        not rtp.get("available") or rtp.get("packet_cap_hit")
+        or rtp.get("capture_log_dropped") != "0 packets dropped by kernel"
+        or not window.get("start_epoch", 0) <= rtp.get("start_epoch", -1) < rtp.get("end_epoch", -1) <= window.get("end_epoch", 0)
+        for rtp in samples
+    )):
+        return "INVALID_MEASUREMENT", "amostra RTP indisponível ou truncada pelo coletor"
+    if (row.get("success_ratio") or 0) < 0.999:
+        return "FAIL", "sucesso SIP abaixo de 99,9%"
+    if legacy == "PASS" and row.get("ng_calls_after_bye") != 0:
+        return "INCONCLUSIVE", "drenagem de sessões não comprovada"
+    return legacy, None
+
+
+def rtp_sample_offsets(window_s: float, duration_s: float, count: int) -> list[float]:
+    if count < 1 or duration_s <= 0:
+        raise ValueError("quantidade e duração das amostras devem ser positivas")
+    if count == 1:
+        first = min(2.0, max(0.5, window_s * 0.2))
+        if first + duration_s >= window_s:
+            raise ValueError("a amostra RTP não cabe na janela")
+        return [first]
+    gap = (window_s - 2 - duration_s) / (count - 1)
+    if gap <= duration_s + 0.5:
+        raise ValueError("as amostras RTP não cabem sem sobreposição na janela")
+    return [1 + index * gap for index in range(count)]
+
+
+def poller_snapshot(pid: int, descriptors: list[str] | None = None) -> dict:
     proc = Path("/proc") / str(pid)
-    if epoll_fds is None:
-        epoll_fds = sorted(fd.name for fd in (proc / "fd").iterdir()
-                           if os.readlink(fd) == "anon_inode:[eventpoll]")
+    if descriptors is None:
+        descriptors = sorted(fd.name for fd in (proc / "fd").iterdir())
+    epoll_fds = []
+    rings = []
+    for number in descriptors:
+        try:
+            target = os.readlink(proc / "fd" / number)
+        except FileNotFoundError:
+            continue
+        if target == "anon_inode:[eventpoll]":
+            epoll_fds.append(number)
+        elif target == "anon_inode:[io_uring]":
+            rings.append(number)
     tasks = sorted((proc / "task").iterdir(), key=lambda task: int(task.name))
-    pollers = [
-        {"tid": int(task.name), "cpus": sorted(os.sched_getaffinity(int(task.name)))}
-        for task in tasks if (task / "comm").read_text().strip() == "poller"
-    ]
+    task_info = [{"tid": int(task.name), "name": (task / "comm").read_text().strip(),
+                  "cpus": sorted(os.sched_getaffinity(int(task.name)))} for task in tasks]
     return {
         "epoch": time.time(),
         "argv": os.fsdecode((proc / "cmdline").read_bytes()).rstrip("\0").split("\0"),
         "task_count": len(tasks),
-        "pollers": pollers,
+        "pollers": [{"tid": t["tid"], "cpus": t["cpus"]} for t in task_info if t["name"] == "poller"],
+        "auxiliary_threads": [t for t in task_info if t["name"] != "poller"],
+        "io_uring_fds": rings,
         "epoll_watches": {
             fd: sum(line.startswith("tfd:") for line in (proc / "fdinfo" / fd).read_text().splitlines())
             for fd in epoll_fds
@@ -373,18 +454,27 @@ def main() -> int:
     parser.add_argument("--rtp-sample-seconds", type=float, default=None,
                         help="duração da amostra RTP (padrão: 2 s até 250 chamadas, 1 s acima)")
     parser.add_argument("--rtp-sample-packets", type=int, default=800000)
+    parser.add_argument("--rtp-sample-count", type=int, default=1,
+                        help="distribui esta quantidade de amostras na janela estável")
     parser.add_argument("--tcpdump-cpu", type=int, default=None,
                         help="CPU dedicada para o tcpdump (evita contaminar SBC/gerador)")
     parser.add_argument("--expect-poller-threads", type=int, default=None,
                         help="exige esta quantidade de threads poller do RTPengine")
     parser.add_argument("--expect-media-epolls", type=int, default=None,
                         help="exige esta quantidade de epolls com sockets de mídia na janela")
+    parser.add_argument("--rtpengine-threads", type=int)
+    parser.add_argument("--rtpengine-poller-per-thread", action="store_true")
+    parser.add_argument("--rtpengine-poller-size", type=int)
+    parser.add_argument("--rtpengine-io-uring", action="store_true")
+    parser.add_argument("--rtpengine-io-uring-buffers", type=int)
     parser.add_argument("--keep-full-pcap", action="store_true")
     parser.add_argument("--pcap-sample-packets", type=int, default=1000)
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--qualification", action="store_true",
                         help="rodada curta de qualificação do gerador (não homologa capacidade)")
+    parser.add_argument("--strict-measurement", action="store_true",
+                        help="exige telemetria, mídia e carga verificáveis para PASS")
     parser.add_argument("--exploration", action="store_true",
                         help="sondagem curta de fronteira; não conta como patamar oficial")
     parser.add_argument("--tag", default="")
@@ -394,10 +484,26 @@ def main() -> int:
                         default=sharding.DEFAULT_MAX_CALLS_PER_SHARD,
                         help="teto de chamadas concorrentes por processo SIPp (FD_SETSIZE)")
     args = parser.parse_args()
+    try:
+        tuning = rtpengine_tuning_args(args)
+    except ValueError as exc:
+        parser.error(str(exc))
+    if tuning and args.rtpengine_threads is None:
+        parser.error("os ajustes explícitos exigem --rtpengine-threads")
+    if args.rtpengine_threads is not None:
+        threads = args.rtpengine_threads
+        epolls = 0 if args.rtpengine_io_uring else threads if args.rtpengine_poller_per_thread else 1
+        if (args.expect_poller_threads not in (None, threads)
+                or args.expect_media_epolls not in (None, epolls)):
+            parser.error("a topologia esperada diverge das opções explícitas")
+        args.expect_poller_threads, args.expect_media_epolls = threads, epolls
     if (args.expect_poller_threads is None) != (args.expect_media_epolls is None):
         parser.error("informe as duas expectativas de topologia ou omita ambas")
-    if args.expect_poller_threads is not None and min(args.expect_poller_threads, args.expect_media_epolls) < 1:
-        parser.error("as expectativas de topologia devem ser positivas")
+    if args.expect_poller_threads is not None and (args.expect_poller_threads < 1 or args.expect_media_epolls < 0):
+        parser.error("informe threads positivas e quantidade não negativa de epolls")
+    if (os.environ.get("LUMINOR_RTPENGINE_IO_URING_BUFFERS")
+            or os.environ.get("LUMINOR_RTPENGINE_EXTRA_ARGS")) and args.expect_poller_threads is None:
+        parser.error("ajustes via ambiente exigem expectativas de topologia explícitas")
 
     mode = scenarios.canonical_mode(args.mode)
     spec = scenarios.MODES[mode]
@@ -446,6 +552,7 @@ def main() -> int:
             "capture": args.capture,
             "rtp_capture": args.rtp_capture,
             "rtp_sample_seconds": args.rtp_sample_seconds,
+            "rtp_sample_count": args.rtp_sample_count,
             "tcpdump_cpu": args.tcpdump_cpu,
             "sipp_lib_dir": str(args.sipp_lib_dir) if args.sipp_lib_dir else None,
             "runtime": str(args.runtime),
@@ -571,6 +678,14 @@ def main() -> int:
         sipp_env["LD_LIBRARY_PATH"] += f":{args.sipp_lib_dir}"
 
     processes: dict[str, subprocess.Popen] = {}
+    process_roots: dict[int, int] = {}
+
+    def register(name: str, proc: subprocess.Popen) -> None:
+        processes[name] = proc
+        start_ticks = system_sampler.process_start_ticks(proc.pid)
+        if start_ticks is None:
+            raise RuntimeError(f"sem identidade em /proc para {name} (PID {proc.pid})")
+        process_roots[proc.pid] = start_ticks
 
     def spawn(name: str, cmd: list[str], log_name: str, cpus: list[int] | None = None,
               extra_env: dict | None = None) -> subprocess.Popen:
@@ -586,7 +701,7 @@ def main() -> int:
                                     cwd=str(out), start_new_session=True)
         finally:
             stream.close()
-        processes[name] = proc
+        register(name, proc)
         return proc
 
     def stop(name: str, sig: int = signal.SIGTERM, wait_s: float = 8.0) -> None:
@@ -612,9 +727,8 @@ def main() -> int:
 
     sampler: system_sampler.Sampler | None = None
     tcpdump_proc: subprocess.Popen | None = None
-    rtp_tcpdump_proc: subprocess.Popen | None = None
-    rtp_sample_start_epoch: float | None = None
-    rtp_sample_end_epoch: float | None = None
+    rtp_captures: list[dict] = []
+    active_rtp_capture = None
     if args.rtp_sample_seconds:
         rtp_sample_duration = args.rtp_sample_seconds
     else:
@@ -640,21 +754,34 @@ def main() -> int:
 
     try:
         # SBC: RTPengine + OpenSIPS
-        rtp_cmd = [str(args.runtime / "bin/rtpengine")] + rtpengine_extra_args(ng_port, args.calls,
-                                                                               int(total_runtime_s))
+        rtp_cmd = [str(args.runtime / "bin/rtpengine")] + rtpengine_extra_args(
+            ng_port, args.calls, int(total_runtime_s), tuning)
         rtp_env = {"LD_PRELOAD": str(args.rc2_lib)} if rc2 else None
         rtp = spawn("rtpengine", rtp_cmd, "rtpengine.log", parse_cpus(args.sbc_cpus), rtp_env)
         wait_ping(ng_port, rtp)
         if args.expect_poller_threads is not None:
             startup = poller_snapshot(rtp.pid)
+            expect_uring = "--io-uring" in rtp_cmd
+            version = subprocess.run([rtp_cmd[0], "--version"], env={**env, **(rtp_env or {})},
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     text=True, timeout=5, check=True).stdout.strip()
+            libraries = set()
+            for line in Path(f"/proc/{rtp.pid}/maps").read_text().splitlines():
+                fields = line.split(maxsplit=5)
+                if len(fields) == 6 and fields[5].startswith("/") and ".so" in fields[5]:
+                    libraries.add(fields[5])
             result["rtpengine_topology"] = {
                 "expected_poller_threads": args.expect_poller_threads,
                 "expected_media_epolls": args.expect_media_epolls,
                 "executable_sha256": digest(Path(f"/proc/{rtp.pid}/exe")),
+                "version": version,
+                "loaded_libraries": sorted(libraries),
+                "expect_io_uring": expect_uring,
                 "startup": startup,
             }
             if (startup["argv"] != rtp_cmd
                     or result["rtpengine_topology"]["executable_sha256"] != hashes_inputs.get("rtpengine")
+                    or bool(startup["io_uring_fds"]) != expect_uring
                     or len(startup["pollers"]) != args.expect_poller_threads
                     or any(p["cpus"] != sorted(parse_cpus(args.sbc_cpus)) for p in startup["pollers"])):
                 raise RuntimeError("argv, contagem ou afinidade dos pollers diverge na partida")
@@ -682,7 +809,7 @@ def main() -> int:
             cap_start_epoch = time.time()
             tcpdump_proc = subprocess.Popen(tcpdump_cmd, stdout=(out / "capture.log").open("wb"),
                                             stderr=subprocess.STDOUT, env=capture_env, start_new_session=True)
-            processes["tcpdump"] = tcpdump_proc
+            register("tcpdump", tcpdump_proc)
             time.sleep(0.4)
 
         # UAS SIPp (um processo por shard, cada um em IP dedicado)
@@ -714,7 +841,7 @@ def main() -> int:
         # Amostragem e início do UAC (shards defasados para somar CAPS exato)
         sampler = system_sampler.Sampler(out / "sampler.jsonl",
                                          parse_cpus(args.sbc_cpus) + parse_cpus(args.gen_cpus),
-                                         interval=1.0, ng_port=ng_port)
+                                         interval=1.0, ng_port=ng_port, process_roots=process_roots)
         sampler.start()
         launch_mono_base = time.monotonic()
         launch_start_epoch = time.time()
@@ -751,13 +878,12 @@ def main() -> int:
                 result["events"].append(f"{uac_label}_launched")
         result["uac_launch_records"] = launch_records
         uac_procs = {record["name"]: processes[record["name"]] for record in launch_records}
-        rtp_sample_requested_at = None
         window_offset = call_duration_s + rate["stagger_last_s"] + settle
         topology_at = launch_start_epoch + window_offset + args.window / 2
         topology = result.get("rtpengine_topology")
-        if args.rtp_capture == "sample":
-            rtp_sample_requested_at = (launch_start_epoch + window_offset
-                                       + min(2.0, max(0.5, args.window * 0.2)))
+        rtp_schedule = [launch_start_epoch + window_offset + offset for offset in
+                        rtp_sample_offsets(args.window, rtp_sample_duration, args.rtp_sample_count)
+                        ] if args.rtp_capture == "sample" else []
 
         # Acompanha com guarda de segurança; também impede execução indefinida.
         deadline = time.monotonic() + total_runtime_s + 120
@@ -792,7 +918,7 @@ def main() -> int:
             now_epoch = time.time()
             if topology is not None and "sustained" not in topology and now_epoch >= topology_at:
                 startup = topology["startup"]
-                sustained = poller_snapshot(rtp.pid, list(startup["epoll_watches"]))
+                sustained = poller_snapshot(rtp.pid, [*startup["epoll_watches"], *startup["io_uring_fds"]])
                 topology["sustained"] = sustained
                 # Os epolls de mídia ganham registros quando as chamadas enchem o relay.
                 # Acima de 32 registros, os descritores auxiliares da engine são excluídos.
@@ -803,31 +929,33 @@ def main() -> int:
                     sustained["epoch"] < launch_start_epoch + window_offset + args.window
                     and sustained["argv"] == startup["argv"]
                     and sustained["pollers"] == startup["pollers"]
+                    and sustained["io_uring_fds"] == startup["io_uring_fds"]
                     and len(media_epolls) == args.expect_media_epolls
                 )
-            if (args.rtp_capture == "sample" and rtp_sample_requested_at is not None
-                    and rtp_tcpdump_proc is None and now_epoch >= rtp_sample_requested_at):
-                rtp_pcap = out / "rtp_sample.pcap"
+            if active_rtp_capture is not None and now_epoch >= active_rtp_capture["start"] + rtp_sample_duration:
+                active_rtp_capture["end"] = now_epoch
+                stop("rtp_tcpdump", signal.SIGINT, wait_s=6)
+                active_rtp_capture = None
+            sample_index = len(rtp_captures)
+            if (active_rtp_capture is None and sample_index < len(rtp_schedule)
+                    and now_epoch >= rtp_schedule[sample_index]):
+                suffix = f"_{sample_index + 1}" if sample_index else ""
+                rtp_pcap = out / f"rtp_sample{suffix}.pcap"
                 rtp_filter = ("udp and not port 5060 and not port 15060 and not net 127.0.0.0/8")
                 rtp_cmd = ["tcpdump", "-i", "lo", "-n", "-s", "256", "-B", "131072", "-U",
                            "-c", str(args.rtp_sample_packets), "-w", str(rtp_pcap), rtp_filter]
                 if args.tcpdump_cpu is not None:
                     rtp_cmd = ["taskset", "-c", str(args.tcpdump_cpu)] + rtp_cmd
-                rtp_log = out / "rtp_capture.log"
-                rtp_tcpdump_proc = subprocess.Popen(
-                    rtp_cmd, stdout=rtp_log.open("wb"), stderr=subprocess.STDOUT,
-                    env=capture_env, start_new_session=True)
-                processes["rtp_tcpdump"] = rtp_tcpdump_proc
-                rtp_sample_start_epoch = now_epoch
-                result["events"].append("rtp_capture_start")
-            if (rtp_tcpdump_proc is not None and rtp_sample_end_epoch is None
-                    and now_epoch >= (rtp_sample_start_epoch + rtp_sample_duration)):
-                rtp_sample_end_epoch = now_epoch
-                stop("rtp_tcpdump", signal.SIGINT, wait_s=6)
-                result["events"].append("rtp_capture_end")
+                rtp_log = out / f"rtp_capture{suffix}.log"
+                with rtp_log.open("wb") as stream:
+                    rtp_tcpdump_proc = subprocess.Popen(rtp_cmd, stdout=stream, stderr=subprocess.STDOUT,
+                                                        env=capture_env, start_new_session=True)
+                register("rtp_tcpdump", rtp_tcpdump_proc)
+                active_rtp_capture = {"path": rtp_pcap, "log": rtp_log, "start": now_epoch}
+                rtp_captures.append(active_rtp_capture)
             time.sleep(0.25)
-        if rtp_tcpdump_proc is not None and rtp_sample_end_epoch is None:
-            rtp_sample_end_epoch = time.time()
+        if active_rtp_capture is not None:
+            active_rtp_capture["end"] = time.time()
             stop("rtp_tcpdump", signal.SIGINT, wait_s=6)
             result["events"].append("rtp_capture_end_at_uac_exit")
         uac_rcs = {record["name"]: processes[record["name"]].poll() for record in launch_records}
@@ -878,6 +1006,7 @@ def main() -> int:
         # Amostra final e drenagem NG
         time.sleep(1.0)
         result["drain"] = {"ng_ping": ng.ping(port=ng_port, timeout=1.0)}
+        result["drain"]["processes"] = system_sampler.read_processes(process_roots, extended_memory=True)
         try:
             listed = ng.list_calls(port=ng_port, timeout=2.0)
             result["drain"]["ng_calls_after_bye"] = listed["count"]
@@ -972,6 +1101,12 @@ def main() -> int:
             if win:
                 result["system_full"] = system_sampler.summarize(
                     out / "sampler.jsonl", parse_cpus(args.sbc_cpus), parse_cpus(args.gen_cpus))
+                result["system_phases"] = {"sustained": result["system"], "full": result["system_full"]}
+                for phase in ("ramp", "settle", "drain"):
+                    bounds = result["measurement_phases"][phase]
+                    result["system_phases"][phase] = system_sampler.summarize(
+                        out / "sampler.jsonl", parse_cpus(args.sbc_cpus), parse_cpus(args.gen_cpus),
+                        window_epoch=(bounds["start_epoch"], bounds["end_epoch"]))
         except Exception as exc:
             result["errors"].append(f"sampler: {type(exc).__name__}: {exc}")
 
@@ -1012,13 +1147,15 @@ def main() -> int:
                 pass
 
     # Análise da amostra RTP (perda, jitter, atraso de encaminhamento)
-    rtp_pcap_path = out / "rtp_sample.pcap"
-    if rtp_pcap_path.exists() and rtp_pcap_path.stat().st_size > 24:
+    samples = []
+    for capture in rtp_captures:
+        rtp_pcap_path = capture["path"]
+        if not rtp_pcap_path.exists() or rtp_pcap_path.stat().st_size <= 24 or "end" not in capture:
+            continue
         rtp_size = rtp_pcap_path.stat().st_size
         rtp_hash = digest(rtp_pcap_path)
-        rtp_win = None
-        if rtp_sample_start_epoch and rtp_sample_end_epoch:
-            rtp_win = (rtp_sample_start_epoch - 0.05, rtp_sample_end_epoch + 0.05)
+        rtp_win = (capture["start"] - 0.05, capture["end"] + 0.05)
+        evidence = {"path": rtp_pcap_path.name, "bytes": rtp_size, "sha256": rtp_hash}
         try:
             uac_ips = [s.uac_ip for s in shards]
             uas_ips = [s.uas_ip for s in shards]
@@ -1029,24 +1166,32 @@ def main() -> int:
                 uas_ip=uas_ips[0] if shard_count == 1 else uas_ips,
                 window=rtp_win,
                 shard_pairs=[(s.uac_ip, s.uas_ip) for s in shards])
-            rtp_summary["sample_window_s"] = round(
-                (rtp_sample_end_epoch - rtp_sample_start_epoch), 3) if rtp_sample_start_epoch and rtp_sample_end_epoch else None
+            rtp_summary["sample_window_s"] = round(capture["end"] - capture["start"], 3)
+            rtp_summary["start_epoch"], rtp_summary["end_epoch"] = capture["start"], capture["end"]
+            rtp_summary["capture_file"] = evidence
             rtp_summary["packet_cap"] = args.rtp_sample_packets
             rtp_summary["packet_cap_hit"] = rtp_summary["packets_analyzed"] >= args.rtp_sample_packets
-            capture_log = out / "rtp_capture.log"
+            capture_log = capture["log"]
             if capture_log.exists():
-                dropped = [line for line in capture_log.read_text(errors="replace").splitlines() if "dropped by kernel" in line]
+                log_lines = capture_log.read_text(errors="replace").splitlines()
+                dropped = [line for line in log_lines if "dropped by kernel" in line]
                 rtp_summary["capture_log_dropped"] = dropped[-1] if dropped else None
-            result["rtp_sample"] = rtp_summary
+                packet_counts = [line.split()[0] for line in log_lines if line.endswith(" packets captured")]
+                if packet_counts and packet_counts[-1].isdigit():
+                    rtp_summary["packet_cap_hit"] = int(packet_counts[-1]) >= args.rtp_sample_packets
+            samples.append(rtp_summary)
         except Exception as exc:
             result["errors"].append(f"rtp_analysis: {type(exc).__name__}: {exc}")
-        result["rtp_capture_file"] = {"path": "rtp_sample.pcap", "bytes": rtp_size, "sha256": rtp_hash}
-        keep_rtp = args.keep_full_pcap and rtp_size <= 20 * 1024 * 1024
+        keep_rtp = args.keep_full_pcap
         if not keep_rtp:
             try:
                 rtp_pcap_path.unlink()
             except OSError:
                 pass
+    result["rtp_samples"] = samples
+    if samples:
+        result["rtp_sample"] = samples[0]
+        result["rtp_capture_file"] = samples[0]["capture_file"]
     elif args.rtp_capture == "sample":
         result["events"].append("rtp_sample_ausente")
 
@@ -1221,14 +1366,28 @@ def main() -> int:
                 reasons.append("sem casamento de pacotes RTP entrada/saída")
         else:
             reasons.append("amostra RTP limitada pela captura (cap/drop); perda não atribuída ao SBC")
+    for sample in samples[1:]:
+        if (not sample.get("packet_cap_hit") and sample.get("capture_log_dropped") == "0 packets dropped by kernel"
+                and ((sample.get("forward_loss_estimate") or 0) > 0
+                     or (sample.get("reverse_loss_estimate") or 0) > 0
+                     or any(not direction.get("packets") for direction in sample.get("directions", {}).values()))):
+            classification = "FAIL"
+            reasons.append(f"degradação RTP em {sample['capture_file']['path']}")
     if result.get("sipp_rtpcheck_warnings"):
         reasons.append(
             "aviso de checagem interna de mídia (rc=-3) em "
             f"{len(result['sipp_rtpcheck_warnings'])} processo(s); decisão pela amostra RTP independente")
+    strict_measurement = args.strict_measurement or args.expect_poller_threads is not None
+    if strict_measurement:
+        result["legacy_classification"] = classification
+        classification, measurement_reason = measurement_classification(
+            result, classification, expected_topology=args.expect_poller_threads is not None,
+            require_sip=args.capture != "none", require_rtp=args.rtp_capture == "sample")
+        if measurement_reason:
+            reasons.append(measurement_reason)
     result["classification"] = classification
     result["classification_reasons"] = reasons
-    gen_saturated = any("SIPp" in r or "CPU do gerador" in r or "FD_SETSIZE" in r or "gerador" in r
-                        for r in reasons)
+    gen_saturated = bool(gen_failures) or (gen_process or 0) >= 95 or (row.get("gen_sipp_cpu_avg_pct") or 0) >= 90
     sbc_saturated = any("CPU do SBC" in r for r in reasons)
     if gen_saturated and sbc_saturated:
         limit_cause = "generator_and_sbc"
@@ -1252,7 +1411,7 @@ def main() -> int:
 
     print(json.dumps({"run_id": run_id, "classification": classification, "metrics": row,
                       "reasons": reasons}, ensure_ascii=False, indent=2))
-    return 0 if classification in ("PASS", "DEGRADED") else 1
+    return 0 if classification == "PASS" or (classification == "DEGRADED" and not strict_measurement) else 1
 
 
 if __name__ == "__main__":

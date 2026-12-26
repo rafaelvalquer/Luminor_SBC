@@ -28,13 +28,20 @@ def mapping(value):
     return value if isinstance(value, dict) else {}
 
 
-def load(run_dir: Path, target: int) -> tuple[float | None, list[str]]:
+def load(run_dir: Path, target: int, historical: bool = False) -> tuple[float | None, list[str]]:
     try:
         result = json.loads((run_dir / "result.json").read_text(encoding="utf-8"))
     except (OSError, UnicodeError, ValueError):
         return None, ["result.json ausente ou ilegível"]
     if not isinstance(result, dict):
         return None, ["result.json não contém um objeto"]
+    if historical:
+        row = mapping(result.get("metrics_row"))
+        active = number(row.get("active_avg")) or 0
+        cpu = number(row.get("rtpengine_core_avg_pct")) or 0
+        if active < target * MIN_ACTIVE_FRACTION or cpu <= 0:
+            return None, ["concorrência ou CPU sustentada insuficiente"]
+        return cpu, []
     return sustained_cpu(result, target)
 
 
@@ -80,7 +87,12 @@ def paired_interval(deltas):
     mean = statistics.mean(deltas)
     degrees = len(deltas) - 1
     # Quantis de Student t bilateral de 95%, arredondados para cima.
-    critical = (12.707, 4.303, 3.183, 2.777, 2.571, 2.447, 2.365)[min(degrees, 7) - 1]
+    quantiles = (12.706205, 4.302653, 3.182447, 2.776446, 2.570582, 2.446912,
+                 2.364625, 2.306005, 2.262158, 2.228139, 2.200986, 2.178813,
+                 2.160369, 2.144787, 2.131450, 2.119906, 2.109816, 2.100923,
+                 2.093025, 2.085964, 2.079614, 2.073874, 2.068658, 2.063899,
+                 2.059539, 2.055530, 2.051831, 2.048408, 2.045230, 2.042273)
+    critical = quantiles[min(degrees, len(quantiles)) - 1]
     margin = critical * statistics.stdev(deltas) / math.sqrt(len(deltas))
     return mean, mean - margin, mean + margin
 
@@ -91,6 +103,8 @@ def main() -> int:
     parser.add_argument("target", nargs="?", type=int, default=1000)
     parser.add_argument("--first-pair", type=int, help="primeiro índice esperado")
     parser.add_argument("--last-pair", type=int, help="último índice esperado")
+    parser.add_argument("--historical", action="store_true",
+                        help="replay de sensibilidade com o filtro permissivo histórico")
     args = parser.parse_args()
     if args.target <= 0:
         parser.error("o alvo de chamadas deve ser positivo")
@@ -114,9 +128,12 @@ def main() -> int:
         parser.error("os limites precisam incluir todos os índices encontrados e começar em 1 ou mais")
 
     print("Replay diagnóstico. CPU média do RTPengine na janela sustentada (% de um núcleo).")
+    if args.historical:
+        print("Filtro histórico por concorrência. Inclui rodadas FAIL, DEGRADED ou com ruído.")
     print("A proveniência e a ordem exigidas para homologação devem ser verificadas fora deste replay.")
     print(f"Índices avaliados: {first}–{last}. Use --first-pair e --last-pair para detectar lacunas nas pontas.")
     deltas = []
+    control_rates, candidate_rates, accepted_indices = [], [], []
     incomplete = False
     for index in range(first, last + 1):
         pair = discovered.get(index, {})
@@ -126,8 +143,8 @@ def main() -> int:
             incomplete = True
             continue
 
-        control, control_reasons = load(pair["ctrl"], args.target)
-        candidate, candidate_reasons = load(pair["a2b"], args.target)
+        control, control_reasons = load(pair["ctrl"], args.target, args.historical)
+        candidate, candidate_reasons = load(pair["a2b"], args.target, args.historical)
         if control_reasons or candidate_reasons:
             reasons = [f"ctrl: {reason}" for reason in control_reasons]
             reasons.extend(f"a2b: {reason}" for reason in candidate_reasons)
@@ -136,6 +153,9 @@ def main() -> int:
 
         delta = 100.0 * (candidate - control) / control
         deltas.append(delta)
+        control_rates.append(control)
+        candidate_rates.append(candidate)
+        accepted_indices.append(index)
         print(f"{index:>3} | ctrl {control:>7.2f} | a2b {candidate:>7.2f} | delta {delta:+.2f}%")
 
     print()
@@ -144,8 +164,11 @@ def main() -> int:
         mean, lower, upper = paired_interval(deltas)
         median = statistics.median(deltas)
         degrees = len(deltas) - 1
-        print(f"Delta médio {mean:+.2f}% | mediana {median:+.2f}%")
-        print(f"IC bilateral ≥95% nominal, t pareado (gl real {degrees}, quantil gl={min(degrees, 7)}): "
+        cv = [100 * statistics.stdev(rates) / statistics.mean(rates) for rates in (control_rates, candidate_rates)]
+        slope, _ = statistics.linear_regression(accepted_indices, deltas)
+        print(f"Delta médio {mean:+.2f}% | mediana {median:+.2f}% | DP {statistics.stdev(deltas):.2f} pp")
+        print(f"CV controle {cv[0]:.2f}% | CV candidato {cv[1]:.2f}% | tendência descritiva {slope:+.2f} pp/par")
+        print(f"IC bilateral de 95% nominal, t pareado (gl real {degrees}, quantil gl={min(degrees, 30)}): "
               f"[{lower:+.2f}%, {upper:+.2f}%]")
     else:
         print("Amostra insuficiente para estimar o intervalo de confiança.")
