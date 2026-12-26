@@ -40,6 +40,10 @@ SBC_IP = "192.168.56.20"
 UAS_IP = "192.168.56.30"
 SIP_PORT = 5060
 SIPP_EXIT_RTPCHECK_FAILED = 253  # EXIT_RTPCHECK_FAILED (-3) truncado pelo SO
+SIPP_FAULT_EXIT_CODES = {
+    -getattr(signal, name) for name in ("SIGABRT", "SIGBUS", "SIGFPE", "SIGILL", "SIGSEGV")
+    if hasattr(signal, name)
+}
 
 
 def is_rtpcheck_exit(rc: int | None) -> bool:
@@ -290,14 +294,52 @@ def rtpengine_tuning_args(args: argparse.Namespace) -> list[str]:
     return tuning
 
 
+def verify_engines_during_load(result, *, opensips, rtpengine):
+    exits = {
+        name: rc for name, process in (("opensips", opensips), ("rtpengine", rtpengine))
+        if (rc := process.poll()) is not None
+    }
+    if exits:
+        result["engine_exits_during_load"] = exits
+        labels = {"opensips": "OpenSIPS", "rtpengine": "RTPengine"}
+        descriptions = ", ".join(f"{labels[name]} encerrou durante a carga (rc={rc})"
+                                 for name, rc in exits.items())
+        raise RuntimeError(descriptions)
+
+
+def generator_cpu_limited(row):
+    return ((row.get("sipp_max_process_core_pct") or 0) >= 95
+            or (row.get("gen_sipp_cpu_avg_pct") or 0) >= 90)
+
+
+def limit_cause(result, classification):
+    row = result["metrics_row"]
+    sipp_stats = result.get("sipp") or {}
+    generator_codes = result.get("generator_exit_codes") or {}
+    fd_exhausted = any(stats.get("fd_setsize_error") for stats in sipp_stats.values())
+    generator_fault = any(code in SIPP_FAULT_EXIT_CODES for code in generator_codes.values())
+    generator = generator_cpu_limited(row) or fd_exhausted or generator_fault
+    sbc = (bool(result.get("engine_exits_during_load"))
+           or (row.get("sbc_cpu_avg_pct") or 0) >= 95
+           or (row.get("ng_relayedpacketerrors_delta") or 0) > 0)
+    if generator and sbc:
+        return "generator_and_sbc"
+    if generator:
+        return "generator"
+    if sbc:
+        return "sbc"
+    return "external_or_none" if classification in ("PASS", "ENVIRONMENT_LIMITED") else "unresolved"
+
+
 def measurement_classification(result, legacy, *, expected_topology, require_sip, require_rtp):
+    if result.get("engine_exits_during_load"):
+        return "FAIL", "encerramento de engine observado durante a carga"
     if expected_topology and not result.get("rtpengine_topology", {}).get("verified"):
         return "INVALID_CONFIGURATION", "configuração do RTPengine divergente ou não comprovada"
     row = result["metrics_row"]
     if (row.get("host_steal_avg_pct") or 0) > 5:
         return "ENVIRONMENT_LIMITED", "steal sustentado acima de 5%"
-    if ((row.get("sipp_max_process_core_pct") or 0) >= 95
-            or (row.get("gen_sipp_cpu_avg_pct") or 0) >= 90):
+    if generator_cpu_limited(row):
         return "GENERATOR_LIMITED", "gerador sem margem de CPU para essa carga"
     system = result.get("system", {})
     coverage = system.get("cpu", {}).get("allocated_wall_s") or 0
@@ -778,6 +820,7 @@ def main() -> int:
                 "loaded_libraries": sorted(libraries),
                 "expect_io_uring": expect_uring,
                 "startup": startup,
+                "verified": False,
             }
             if (startup["argv"] != rtp_cmd
                     or result["rtpengine_topology"]["executable_sha256"] != hashes_inputs.get("rtpengine")
@@ -889,19 +932,20 @@ def main() -> int:
         deadline = time.monotonic() + total_runtime_s + 120
         uac_done: set[str] = set()
         uas_done: set[str] = set()
+        generator_exit_codes: dict[str, int] = {}
+        result["generator_exit_codes"] = generator_exit_codes
         while any(proc.poll() is None for proc in uac_procs.values()):
+            verify_engines_during_load(result, opensips=sip, rtpengine=rtp)
             if time.monotonic() > deadline:
                 raise RuntimeError("timeout global do executor aguardando UAC")
-            if sip.poll() is not None:
-                raise RuntimeError(f"OpenSIPS encerrou durante a carga (rc={sip.returncode})")
-            if rtp.poll() is not None:
-                raise RuntimeError(f"RTPengine encerrou durante a carga (rc={rtp.returncode})")
             for name, proc in uac_procs.items():
                 rc = proc.poll()
                 if rc is not None and name not in uac_done:
                     uac_done.add(name)
                     result["events"].append(f"{name}_finished_rc_{rc}")
                     if rc != 0 and not is_rtpcheck_exit(rc):
+                        uac_rcs[name] = rc
+                        generator_exit_codes[name] = rc
                         raise RuntimeError(f"gerador SIPp {name} encerrou com rc={rc}")
                     if is_rtpcheck_exit(rc):
                         sipp_rtpcheck_warnings.append(name)
@@ -912,6 +956,8 @@ def main() -> int:
                     uas_done.add(name)
                     result["events"].append(f"{name}_finished_rc_{rc}")
                     if rc != 0 and not is_rtpcheck_exit(rc):
+                        uas_rcs[name] = rc
+                        generator_exit_codes[name] = rc
                         raise RuntimeError(f"UAS SIPp {name} encerrou com rc={rc}")
                     if is_rtpcheck_exit(rc):
                         sipp_rtpcheck_warnings.append(name)
@@ -972,8 +1018,8 @@ def main() -> int:
             active_rtp_capture["error"] = "gerador terminou durante a amostra RTP"
             stop("rtp_tcpdump", signal.SIGINT, wait_s=6)
             result["events"].append("rtp_capture_end_at_uac_exit")
+        verify_engines_during_load(result, opensips=sip, rtpengine=rtp)
         uac_rcs = {record["name"]: processes[record["name"]].poll() for record in launch_records}
-        generator_exit_codes: dict[str, int] = {}
         for name, rc in uac_rcs.items():
             if rc != 0 and not is_rtpcheck_exit(rc):
                 # Nao aborta aqui: um crash no teardown do SIPp nao e falha do SBC.
@@ -982,7 +1028,6 @@ def main() -> int:
                 result["events"].append(f"{name}_generator_exit_rc_{rc}")
             if is_rtpcheck_exit(rc) and name not in sipp_rtpcheck_warnings:
                 sipp_rtpcheck_warnings.append(name)
-        result["generator_exit_codes"] = generator_exit_codes
         result["events"].append("uac_finished")
         # Aguarda UAS terminar (normalmente encerra após a última chamada).
         uas_deadline = time.monotonic() + max(10.0, call_duration_s + rate["stagger_last_s"] + 20.0)
@@ -1011,7 +1056,6 @@ def main() -> int:
                 result["events"].append(f"{name}_generator_exit_rc_{rc}")
             if is_rtpcheck_exit(rc) and name not in sipp_rtpcheck_warnings:
                 sipp_rtpcheck_warnings.append(name)
-        result["generator_exit_codes"] = generator_exit_codes
         time.sleep(1.0)
         # Encerra captura
         if tcpdump_proc is not None:
@@ -1330,12 +1374,10 @@ def main() -> int:
     if gen_failures:
         codes = ", ".join(f"{name}=rc{code}" for name, code in sorted(gen_failures.items()))
         if total_created and successful / max(1, total_created) >= 0.995:
-            # Falha no teardown do SIPp nao invalida metricas SIP/RTP ja medidas.
             classification = "DEGRADED" if classification == "PASS" else classification
-            reasons.append(f"falha do gerador no teardown ({codes}); metricas SIP/RTP validas")
         else:
             classification = "FAIL"
-            reasons.append(f"gerador SIPp encerrou com falha ({codes}) antes de completar a carga")
+        reasons.append(f"SIPp encerrou com código de falha ({codes})")
     if row.get("caps_observed") is not None and abs(row["caps_observed"] - args.caps) > max(0.5, args.caps * 0.05):
         classification = "DEGRADED" if classification == "PASS" else classification
         reasons.append(f"CAPS observado {row['caps_observed']} diverge de {args.caps}")
@@ -1356,8 +1398,6 @@ def main() -> int:
         reasons.append(f"erros de pacote no relay NG: {row['ng_relayedpacketerrors_delta']}")
     # Saturação de processo é causa externa/gerador ou do próprio SBC.
     gen_process = row.get("sipp_max_process_core_pct")
-    if gen_process is None:
-        gen_process = row.get("sipp_single_core_pct")
     if gen_process is not None and gen_process >= 95:
         reasons.append(f"possível saturação de processo SIPp ({gen_process}% de um núcleo)")
     if row.get("gen_sipp_cpu_avg_pct") is not None and row["gen_sipp_cpu_avg_pct"] >= 90:
@@ -1405,19 +1445,7 @@ def main() -> int:
             reasons.append(measurement_reason)
     result["classification"] = classification
     result["classification_reasons"] = reasons
-    gen_saturated = bool(gen_failures) or (gen_process or 0) >= 95 or (row.get("gen_sipp_cpu_avg_pct") or 0) >= 90
-    sbc_saturated = any("CPU do SBC" in r for r in reasons)
-    if gen_saturated and sbc_saturated:
-        limit_cause = "generator_and_sbc"
-    elif gen_saturated:
-        limit_cause = "generator"
-    elif sbc_saturated:
-        limit_cause = "sbc"
-    elif any("sucesso SIP" in r or "relay NG" in r or "RTP" in r for r in reasons):
-        limit_cause = "sbc"
-    else:
-        limit_cause = "external_or_none"
-    result["limit_cause"] = limit_cause
+    result["limit_cause"] = limit_cause(result, classification)
     save_json(out / "result.json", result)
 
     # Manifesto de arquivos mantidos (sem PCAP integral removido)

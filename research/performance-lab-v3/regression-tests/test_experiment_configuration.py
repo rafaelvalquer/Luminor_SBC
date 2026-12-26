@@ -1,12 +1,16 @@
 import argparse
 import os
 from pathlib import Path
+import signal
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks/capacity-cps10/generator"))
-from experiment import measurement_classification, rtp_sample_offsets, rtpengine_extra_args, rtpengine_tuning_args
+from experiment import (
+    limit_cause, measurement_classification, rtp_sample_offsets, rtpengine_extra_args,
+    rtpengine_tuning_args, verify_engines_during_load,
+)
 
 
 class ConfigurationTest(unittest.TestCase):
@@ -53,6 +57,62 @@ class ConfigurationTest(unittest.TestCase):
         self.assertEqual(classify(), "PASS")
         result["parameters"] = {"rtp_sample_count": 3}
         self.assertEqual(classify(), "INVALID_MEASUREMENT")
+
+    def test_uring_engine_exit_overrides_missing_sustained_topology(self):
+        topology = {"expect_io_uring": True, "startup": {"io_uring_fds": [9]}, "verified": False}
+        result = {"rtpengine_topology": topology, "metrics_row": {}}
+        sip = Mock()
+        sip.poll.return_value = None
+        media = Mock()
+        media.poll.return_value = -signal.SIGSEGV
+
+        with self.assertRaisesRegex(RuntimeError, "RTPengine encerrou durante a carga"):
+            verify_engines_during_load(result, opensips=sip, rtpengine=media)
+
+        self.assertEqual(result["engine_exits_during_load"], {"rtpengine": -signal.SIGSEGV})
+        self.assertIs(result["rtpengine_topology"], topology)
+        self.assertNotIn("sustained", topology)
+        self.assertFalse(topology["verified"])
+        verdict, _ = measurement_classification(result, "FAIL", expected_topology=True,
+                                                require_sip=True, require_rtp=True)
+        self.assertEqual(verdict, "FAIL")
+        self.assertEqual(limit_cause(result, verdict), "sbc")
+
+    def test_reading_teardown_exit_does_not_validate_divergent_topology(self):
+        result = {"process_rc": {"rtpengine": -signal.SIGTERM},
+                  "rtpengine_topology": {"verified": False, "sustained": {"pollers": []}}}
+        alive = Mock()
+        alive.poll.return_value = None
+        verify_engines_during_load(result, opensips=alive, rtpengine=alive)
+        self.assertNotIn("engine_exits_during_load", result)
+        verdict, _ = measurement_classification(result, "FAIL", expected_topology=True,
+                                                require_sip=False, require_rtp=False)
+        self.assertEqual(verdict, "INVALID_CONFIGURATION")
+
+    def test_rc1_with_failed_calls_does_not_attribute_generator_limit(self):
+        result = {"generator_exit_codes": {"uac": 1, "uas": -signal.SIGTERM},
+                  "metrics_row": {"window_s": 60, "success_ratio": 0.8,
+                                  "sipp_single_core_pct": 101},
+                  "system": {"valid": True, "process_scope": "pid_start_ticks_tree_session",
+                             "cpu": {"allocated_wall_s": 60}}}
+        verdict, _ = measurement_classification(result, "FAIL", expected_topology=False,
+                                                require_sip=False, require_rtp=False)
+        self.assertEqual(verdict, "FAIL")
+        self.assertEqual(limit_cause(result, verdict), "unresolved")
+
+    def test_limit_attribution_requires_specific_evidence(self):
+        result = {"generator_exit_codes": {"uac": 1}, "metrics_row": {}}
+        self.assertEqual(limit_cause(result, "FAIL"), "unresolved")
+        self.assertEqual(limit_cause(result, "ENVIRONMENT_LIMITED"), "external_or_none")
+        result["sipp"] = {"uac": {"fd_setsize_error": True}}
+        self.assertEqual(limit_cause(result, "FAIL"), "generator")
+        result["metrics_row"]["sbc_cpu_avg_pct"] = 95
+        self.assertEqual(limit_cause(result, "FAIL"), "generator_and_sbc")
+        result["sipp"] = {}
+        self.assertEqual(limit_cause(result, "FAIL"), "sbc")
+        result["metrics_row"] = {}
+        result["generator_exit_codes"]["uac"] = -signal.SIGSEGV
+        self.assertEqual(limit_cause(result, "DEGRADED"), "generator")
 
 
 if __name__ == "__main__":
