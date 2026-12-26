@@ -1,5 +1,29 @@
 # Restauração integrada em Debian 13 limpo
 
+## Três cortes de restore no manifesto ec6c1daa
+
+`unshare --mount --propagation private bash qualification/cuts/run.sh` instalou um destino-base Debian 13 amd64 QEMU, sem NIC, com discos ext4 separados e o perfil Standard/r2 com a1. Cada caso usou um clone novo desse destino e o mesmo backup somente leitura da prova nominal. O runner conferiu os helpers do pacote contra a revisão `3d69e0d9` e interrompeu o processo QEMU apenas após o marcador da fase em `restore-unified-observability.py --pause-after`. Os três processos saíram com 137. Cada clone retornou com um novo boot ID e os 15 guardas systemd bloquearam a ativação durante a recuperação.
+
+| Corte | Recuperação observada |
+| --- | --- |
+| Preparação | Descartou a preparação interrompida. PostgreSQL, configuração e journals coincidiram com o destino vazio. Zero recusas de admissão. |
+| Publicação | Encontrou alteração publicada, reverteu o restore incompleto e voltou ao mesmo estado inicial. Zero recusas de admissão. |
+| Commit | Preservou a configuração e os journals byte a byte e confirmou as permissões. O SQL conferiu os sete contadores do manifesto, `[2, 10, 20, 2, 4, 0, 4]`, e as duas linhas de admissão originais byte a byte. |
+
+Cada caso repetiu `--recover`, recebeu `No pending observability restore` e manteve o estado. As filas e os arquivos frios estavam vazios no snapshot a1 e permaneceram vazios após recuperar o commit. A prova de cortes com arquivos frios, filas W2 pendentes e marca de captura parcial consta no manifesto `7275913d`. Após os três cortes, os hashes do destino-base e do backup conferiram. `bash qualification/cuts/verify-results.sh` voltou a validar a evidência e retornou `EC6C_P8_CUT_EVIDENCE=PASS`.
+
+| Evidência em `p8-cuts/` | SHA-256 |
+| --- | --- |
+| `SHA256SUMS` | `cb8a6fd5dce8f985bc8689a18cbd899ec1de8d40b5e544efb62cc32e12723870` |
+| `harness.sha256` | `fa9fd2822942d701de5f235a66a9d53e2386139dc6a553558f5a07ce5915200a` |
+| `base/evidence.sha256` | `2e239a85998b29159ae1dbac3c77f09508e9018418dfc24b8362e74a564fc782` |
+| `cases/preparation/evidence.sha256` | `c6fade565745601085b3a7beebe8b31047b112968932a5f7ace4dfd55f49330d` |
+| `cases/publication/evidence.sha256` | `06ce8aee85f847c9662bcd1d921afe8ba0000af052731ddb24a971929cfba45d` |
+| `cases/commit/evidence.sha256` | `134f571df019c493079b1456ad6743419a5c95c46ffd2bcf4e4c43c62b5726b9` |
+| `cases/commit/evidence/admissions-after.tsv` | `129fba3ca08231ad690daab5938c19b500b3a69040251ae55c5d0e810116921d` |
+
+Os resultados ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-active-console-3d69e0d9-v2/p8-cuts`. Os runners ficam em `E:/Luminor-SBC-console-3d69e0d9/qualification/cuts`.
+
 ## Backup e restore de recusas no manifesto ec6c1daa
 
 `unshare --mount --propagation private bash qualification/run-p8.sh` instalou `ec6c1daa` em dois guests Debian 13 amd64, sem NIC, com credenciais nativas do systemd e volumes ext4 distintos. O perfil habilitou o produtor a1 em Standard/r2, com quota de ingresso 2 e quota de grupo 1. A captura e o restore usaram os helpers empacotados. Os inventários Debian dos dois guests coincidiram byte a byte.
@@ -8,7 +32,7 @@ Na origem, o OpenSIPS manteve a porta SIP com o spool mascarado. O runtime colet
 
 O destino montou o backup somente leitura. O restore com digest errado foi recusado e manteve a base vazia. Com o digest correto, o destino restaurou duas sessões, duas tentativas e duas recusas. As linhas SQL, a resposta autenticada da API, o journal e a configuração do Alpha corresponderam aos dados da origem. Após a retomada, novas chamadas produziram quatro sessões, quatro tentativas e quatro recusas. Os dois capturadores reportaram zero descartes no kernel e os dois testes SIP terminaram com zero sessões RTPengine residuais. A janela da consulta da API foi de 30 minutos para incluir os boots sequenciais.
 
-O restore registrou avisos do OpenSIPS sobre `log_stderror` e `uac_auth`. Houve também sondagens transitórias do caminho de configuração antes da geração do runtime. A configuração definitiva passou na validação e as duas subscrições foram verificadas antes de iniciar as chamadas. A prova cobre o restore de recusas de quota de grupo. Os ensaios dos três cortes de restauração permanecem com evidência no manifesto anterior `7275913d`.
+O restore registrou avisos do OpenSIPS sobre `log_stderror` e `uac_auth`. Houve também sondagens transitórias do caminho de configuração antes da geração do runtime. A configuração definitiva passou na validação e as duas subscrições foram verificadas antes de iniciar as chamadas. A prova cobre o restore de recusas de quota de grupo. Os cortes deste snapshot a1 estão na seção anterior. O manifesto `7275913d` guarda a prova de cortes com filas e arquivos frios.
 
 | Evidência | SHA-256 |
 | --- | --- |

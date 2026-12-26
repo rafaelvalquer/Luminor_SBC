@@ -2,6 +2,10 @@
 
 O [relatório parcial da candidata ec6c1daa](docs/installation/v0.1.0-qualification-report.md) reúne a cobertura atual dos critérios do plano mestre, o pacote, os comandos e os gates pendentes.
 
+## Três cortes de restore passaram em ec6c1daa
+
+A preparação interrompida foi descartada e a publicação incompleta foi revertida. Após o commit, o destino preservou o snapshot e as duas recusas originais. Os 15 guardas de recuperação passaram em cada reboot e o SHA-256 do backup conferiu após os testes. [Comandos e hashes](docs/installation/restored-clean-debian13.md#três-cortes-de-restore-no-manifesto-ec6c1daa).
+
 ## Persistência P7 e recuperação P8 passaram localmente em ec6c1daa
 
 A P7 passou os dois boots, replay e r2 → r1 → r2 com seis sessões, 42 CDRs, 12 tentativas e fila vazia. A P8 recusou digest inválido, recuperou duas recusas idênticas e processou mais duas após o restore com RTP bilateral. Os inventários da origem e do destino coincidiram. [Persistência P7](docs/installation/unified-debian13.md#persistência-p7-na-candidata-ec6c1daa) · [Backup e restore P8](docs/installation/restored-clean-debian13.md#backup-e-restore-de-recusas-no-manifesto-ec6c1daa).
