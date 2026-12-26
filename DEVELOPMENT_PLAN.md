@@ -29,7 +29,7 @@ O opt-in `observability.routing_admission` integra recusas de quota e taxa anter
 
 O [relatório parcial de homologação](docs/installation/v0.1.0-qualification-report.md) consolida as provas da candidata e indica quais critérios da seção 50 exigem verificação adicional antes da release.
 
-A Visão geral lista identificadores de sessão do RTPengine e a consulta durante uma chamada passou no Chrome com o backend da candidata. Incluir o build na nova distribuição e repetir a instalação e a visualização sem montagem de teste. [Evidências](docs/installation/v0.1.0-debian13-validation.md#sessão-de-mídia-observada-durante-chamada-real).
+A Visão geral lista identificadores de sessão do RTPengine e a consulta durante uma chamada passou no Chrome com o backend da candidata. O pacote `ec6c1daa` passou a instalação limpa e a visualização sem montagem de teste. Reunir a consulta de sessão ativa e as demais operações da seção 50 na mesma topologia de homologação. [Evidências](docs/installation/v0.1.0-debian13-validation.md#sessão-de-mídia-observada-durante-chamada-real).
 
 ## Retomada de homologação persistente P7
 

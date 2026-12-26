@@ -224,6 +224,23 @@ A regressão G.729 identificou que o CycloneDX v4 registrava o OpenSIPS Debian, 
 | `engine-build-evidence-v2/SHA256SUMS` | `167ab511b18d3cf80d9da6d7a3a8180041b7854fcdc83f4854cb5de04c4c2f01` |
 | `luminor-sbc-ca5c15c8-v5.cdx.json` | `04435668759b94d3ac2f6d89ad230730f58158dead3881fd14d43c02a017f927` |
 
+### Candidata ec6c1daa com sessões individuais no Console
+
+O pacote `ec6c1daa` inclui o frontend de `3d69e0d95ffe91649b32d7da4409f1934a26721a`. Desde `e3d4fd36`, o diff de código contém mudanças apenas no frontend e na sua regressão Playwright. A montagem em `E:/Luminor-SBC-console-3d69e0d9` reproduziu os três arquivos do frontend anterior com Node 22.17.0, Vite 7.3.8, `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`. O build novo usou as mesmas opções e o mesmo lockfile. A suíte Playwright com essas opções aprovou 42 casos. Cinco exigiam fixtures externas e três exigiam o opt-in de publicação.
+
+`unshare --mount --propagation private bash assemble-v2.sh` atualizou os três arquivos web e a identificação do Alpha e refez os manifestos. Os hashes dos 19 arquivos externos ao Alpha e dos 46 arquivos internos preservados conferiram. Isso inclui os sete pacotes Debian, executáveis Go, configuração, helpers de recuperação e CycloneDX npm. O inventário do novo bundle passou. A primeira tentativa de montagem retornou 1 no controle de entrada por um dígito ausente na constante do digest esperado. A repetição usou o digest completo e conferiu os mesmos artefatos.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `luminor-sbc-v0.1.0-debian13-amd64-3d69e0d9.tar.gz` | `a7078f5a55e28f7d44c4746f0c9fbb9011cf6ce839e40b771b5052fbe7032380` |
+| `bundle/SHA256SUMS` | `ec6c1daa60c70d07e830f11b31e732446d00d9265902024e1ed990cfd18f6f6c` |
+| `inventory/SHA256SUMS` | `239662a5f36c4f7b9066533178b70d09b11d207efe91e0e17e515a0ace3623d4` |
+| `bundle-unchanged.sha256` | `97d8ba983dceedc4ca1df019470504ae0abf3d82c0c34b5c154a8c29a2a80eea` |
+| `alpha-unchanged.sha256` | `08247553348da5659856fe9f5f03a9a15923655b541571abe56d7c6c45016` |
+| `web/assets/index-DN4zJGj3.js` | `dc2a12f49c8f24d5df6a95a4a8f436c3a9aa1904d083650a045b0bbb34dba4b3` |
+
+A cópia local da distribuição fica em `E:/Luminor-SBC-console-3d69e0d9`. O inventário e os logs da montagem ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-active-console-3d69e0d9-v2`. O SBOM consolidado anterior continua vinculado a `ca5c15c8`. O inventário do novo bundle e o CycloneDX npm preservado têm evidência própria.
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.

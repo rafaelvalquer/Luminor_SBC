@@ -4,7 +4,7 @@ O [relatório parcial da candidata ca5c15c8](docs/installation/v0.1.0-qualificat
 
 ## Console mostrou uma sessão individual durante chamada real
 
-A Visão geral passou a mostrar os identificadores já consultados no RTPengine. Em um guest instalado com `ca5c15c8` e o frontend em teste, o Chrome conferiu o mesmo identificador do controle NG durante a chamada, observou zero sessões após a drenagem e passou os controles de autenticação. A montagem da nova distribuição ainda precisa incluir o frontend. [Testes, limites e hashes](docs/installation/v0.1.0-debian13-validation.md#sessão-de-mídia-observada-durante-chamada-real).
+A Visão geral passou a mostrar os identificadores já consultados no RTPengine. Em um guest instalado com `ca5c15c8` e o frontend em teste, o Chrome conferiu o mesmo identificador do controle NG durante a chamada, observou zero sessões após a drenagem e passou os controles de autenticação. O pacote `ec6c1daa` incluiu o frontend e repetiu a instalação limpa e a visualização da sessão sem montagem adicional. [Repetição no pacote instalado](docs/installation/v0.1.0-debian13-validation.md#sessão-ativa-no-pacote-ec6c1daa-instalado). [Testes, limites e hashes](docs/installation/v0.1.0-debian13-validation.md#sessão-de-mídia-observada-durante-chamada-real).
 
 ## Console pós-reboot passou na candidata ca5c15c8
 
