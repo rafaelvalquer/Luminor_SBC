@@ -4,6 +4,8 @@
 
 A candidata versiona um executor isolado que verifica runtime, biblioteca RC.2, recursos e topologia. A referência foi preservada e a cópia P6 usa o binário corrigido sem barreira, com lote desligado. Sete canários c16 passaram com 146 chamadas por braço e zero sessões residuais, nas cinco modalidades e nos controles Bridge P4. Quinze amostras dos braços sem transcodificação passaram no replay de payload, assim como três testes da candidata e 222 regressões gerais. Bridge c100/c250 passou exploratoriamente a 10 CAPS. Em dois pares P4 c100 elegíveis, 2×2 reduziu CPU por pacote em 27,03% e 35,89%, com maior RSS e SIP p99. A progressão c252 foi iniciada. Faltam os demais patamares e os gates de capacidade sustentada. [Configuração e resultados](candidate/README.md)
 
+P4 c252 passou nas duas ordens a 10 CAPS. O 2×2 reduziu a CPU por pacote em 37,11% e 3,18%, com maior RSS e variação entre ordens. A sequência de codec c100 foi lançada após o controle P4, começando pelo canário da build P6 com lote desligado. [Controle c252](candidate/README.md#bridge-p4-em-c252)
+
 ## P10 · Replay por patamar e posição
 
 O auditor reproduziu os dois pares c1125/c1250 publicados, com identidades comuns e 1.269 amostras do monitor de ocupação. A decomposição descritiva estimou +1,72% para o custo por pacote em c1250 e +7,34% para a segunda posição. Falta replicar cada ordem para estimar sua variabilidade. Passaram sete testes do modelo, incluindo recusa de manifestos incompletos, lacunas de monitor e reutilização de resultados. [Modelo e artefato](mathematical-models/MODEL.md#decomposição-por-patamar-e-posição)

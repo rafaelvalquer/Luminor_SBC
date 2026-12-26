@@ -85,3 +85,24 @@ O bloco P4 manteve quatro CPUs SBC, quatro shards, 100 chamadas simultâneas e 1
 O replay por janela confirmou redução de CPU por pacote de 27,03% e 35,89% para 2×2 nos dois pares. O RSS aumentou 32,78 e 35,78 MiB e o SIP p99 aumentou 4,515 e 4,082 ms. A recomendação experimental é levar 2×2 a degraus maiores com 1×4 como controle e medir o custo de memória e a qualidade de sinalização junto com a capacidade. A rodada c100 não determina o vencedor em outros modos nem o teto sustentado.
 
 As rodadas estão em `E:/Luminor-SBC-evidence/engine-bridge-ramp.TCuO5IuX` e `E:/Luminor-SBC-evidence/engine-p4-reverse.XVLcI8pV`. O [auditor P4](audit_p4.py) reexecuta a agregação CPU/NG dos quatro braços na ordem 1×4, 2×2, 2×2, 1×4. O replay e os PCAPs auditados estão referenciados em `E:/Luminor-SBC-evidence/engine-p4-audit.XJnNQxGM`. SHA-256 do manifesto `d3e036fda621fc7809e8c096ae88becefd74cbd1eb74285eecea07f13e94c2f8`. A fila seguinte começou em c252 para repartir exatamente as chamadas entre os quatro shards.
+
+### Bridge P4 em c252
+
+Os quatro braços a 10 CAPS completaram 604 chamadas cada, sem sessões residuais ou atividade concorrente observada. O replay das janelas de 30 s confirmou os custos abaixo.
+
+| Ordem | Topologia | CPU RTPengine por pacote | RSS SBC pico | SIP p99 | RTP p99 de ida |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Direta | 1×4 | 17,733 µs | 129,66 MiB | 15,539 ms | 0,119 ms |
+| Direta | 2×2 | 11,152 µs | 162,69 MiB | 16,430 ms | 0,583 ms |
+| Inversa | 2×2 | 13,355 µs | 161,69 MiB | 18,348 ms | 0,143 ms |
+| Inversa | 1×4 | 13,793 µs | 130,66 MiB | 16,308 ms | 0,285 ms |
+
+O 2×2 consumiu 37,11% menos CPU por pacote na ordem direta e 3,18% menos na inversa. O sinal do ganho se manteve, com magnitude sensível à repetição. O RSS aumentou cerca de 31–33 MiB. c252 é o maior patamar P4 medido nesta candidata em janelas de 30 s. O teto sustentado segue em aberto.
+
+As rodadas estão em `E:/Luminor-SBC-evidence/engine-p4-c252.RgVDBYKI` e `E:/Luminor-SBC-evidence/engine-p4-c252-reverse.wGW1PxNl`. O replay de CPU está em `E:/Luminor-SBC-evidence/engine-p4-c252-audit.XRdU7WXP`, SHA-256 do manifesto `994182f0a5d983bc07263a52d2b9bf5577145f694a0cc9f2cae810ef26d12e8d`. A primeira exportação reutilizou nomes de arquivos de mídia entre as duas ordens. Os PCAPs originais e seus manifestos foram preservados. O replay agregado de CPU usa diretórios distintos e contém as quatro rodadas.
+
+### Abertura da rampa de codecs
+
+O canário Bridge c16 da cópia P6 executou o binário `0a02fa75827b4ee926fbe13917c7f76eb2c1aa66ce5be0c65e1e16d927a17c82`, com ausência da opção de lote no argv. Com 5 s de settle, completou 158 chamadas a 4 CAPS, SIP p99 de 7,121 ms e zero sessões residuais. O settle difere do primeiro canário da referência. A rodada qualifica a partida até a drenagem da cópia P6.
+
+O pass-through PCMU c100 terminou 452 chamadas a 10 CAPS, sem sessões residuais nem concorrência monitorada, SIP p99 de 6,374 ms, CPU RTPengine média de 20,621% de um núcleo e RSS SBC pico de 116,61 MiB. Os demais braços c100 da sequência e o replay de payload aguardam conclusão. [Estado da execução](../EXECUTION_STATE.json)

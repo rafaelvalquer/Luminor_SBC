@@ -286,7 +286,12 @@
     "p4_audit": "E:/Luminor-SBC-evidence/engine-p4-audit.XJnNQxGM",
     "p4_audit_manifest_sha256": "d3e036fda621fc7809e8c096ae88becefd74cbd1eb74285eecea07f13e94c2f8",
     "p4_c252": "E:/Luminor-SBC-evidence/engine-p4-c252.RgVDBYKI",
-    "result": "Sete canários c16, 15 amostras de payload, três testes da candidata e 222 regressões gerais passaram. Bridge c100/c250 PASS exploratório. P4 c100 2×2 reduziu CPU por pacote em 27,03% e 35,89% nas duas ordens, com maior RSS e SIP p99."
+    "p4_c252_reverse": "E:/Luminor-SBC-evidence/engine-p4-c252-reverse.wGW1PxNl",
+    "p4_c252_audit": "E:/Luminor-SBC-evidence/engine-p4-c252-audit.XRdU7WXP",
+    "p4_c252_audit_manifest_sha256": "994182f0a5d983bc07263a52d2b9bf5577145f694a0cc9f2cae810ef26d12e8d",
+    "codec_ramp": "E:/Luminor-SBC-evidence/engine-codec-ramp.kN0XZ2x6",
+    "codec_initial_result": "Canário P6 com lote desligado PASS, 158 chamadas e zero NG. PCMU c100 PASS, 452 chamadas, zero NG e banca sem concorrência observada.",
+    "result": "Sete canários c16, 15 amostras de payload, três testes da candidata e 222 regressões gerais passaram. Bridge c100/c250 PASS exploratório. P4 2×2 reduziu CPU por pacote nas duas ordens em c100 (27,03% e 35,89%) e c252 (37,11% e 3,18%), com maior RSS."
   },
   "processes": [
     {
