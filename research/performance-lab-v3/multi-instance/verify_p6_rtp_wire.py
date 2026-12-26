@@ -53,10 +53,11 @@ def close_child(proc):
             proc.wait(timeout=4)
 
 
-def start_capture(stack, output):
+def start_capture(stack, output, *, buffer_kib=None, snapshot=0):
     log = stack.enter_context((output / "tcpdump.log").open("xb"))
-    proc = subprocess.Popen(["tcpdump", "-Z", "root", "-i", "lo", "--immediate-mode", "-n", "-U", "-s", "0",
-                             "-w", str(output / "wire.pcap"), "udp"],
+    options = ["-B", str(buffer_kib)] if buffer_kib is not None else []
+    proc = subprocess.Popen(["tcpdump", "-Z", "root", "-i", "lo", "--immediate-mode", "-n", "-U", "-s", str(snapshot),
+                             *options, "-w", str(output / "wire.pcap"), "udp"],
                             stdout=log, stderr=subprocess.STDOUT)
     stack.callback(close_child, proc)
     until = time.monotonic() + 5

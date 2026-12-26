@@ -1,0 +1,191 @@
+--- a/include/main.h
++++ b/include/main.h
+@@ -194,6 +194,7 @@
+ 	int			cpu_affinity;
+ 	char			*janus_secret;
+ 	int			max_recv_iters;
++	gboolean		luminor_p6_recv_batch;
+ 	str			vsc_start_rec;
+ 	str			vsc_stop_rec;
+ 	str			vsc_start_stop_rec;
+--- a/daemon/main.c
++++ b/daemon/main.c
+@@ -678,6 +678,8 @@
+ #endif
+ 		{ "janus-secret", 0,0,	G_OPTION_ARG_STRING,	&rtpe_config.janus_secret,"Admin secret for Janus protocol","STRING"},
+ 		{ "rtcp-interval", 0,0,	G_OPTION_ARG_INT,	&rtpe_config.rtcp_interval,"Delay in milliseconds between RTCP packets when generate-rtcp flag is on, where random dispersion < 1 sec is added on top","INT"},
++		{ "luminor-p6-recv-batch", 0, 0, G_OPTION_ARG_NONE, &rtpe_config.luminor_p6_recv_batch,
++				"Experimental bounded receive batching (userspace, epoll)", NULL },
+ 		{ "max-recv-iters", 0, 0, G_OPTION_ARG_INT,    &rtpe_config.max_recv_iters,  "Maximum continuous reading cycles in UDP poller loop.", "INT"},
+ 		{ "vsc-start-rec",0,0,	G_OPTION_ARG_STRING,	&rtpe_config.vsc_start_rec.s,"DTMF VSC to start recording.", "STRING"},
+ 		{ "vsc-stop-rec",0,0,	G_OPTION_ARG_STRING,	&rtpe_config.vsc_stop_rec.s,"DTMF VSC to stop recording.", "STRING"},
+@@ -832,6 +834,9 @@
+ 
+ 	if (rtpe_config.control_tos < 0 || rtpe_config.control_tos > 255)
+ 		die("Invalid control-ng TOS value");
++
++	if (rtpe_config.luminor_p6_recv_batch && (rtpe_config.kernel_table != -1 || rtpe_config.common.io_uring))
++		die("luminor-p6-recv-batch requires table=-1 and epoll");
+ 
+ 	if (rtpe_config.max_recv_iters < 1)
+ 		die("Invalid max-recv-iters value");
+--- a/lib/socket.h
++++ b/lib/socket.h
+@@ -174,6 +174,16 @@
+ }
+ #define socket_recvfrom(s,a...) (s)->family->recvfrom((s), a)
+ #define socket_recvfrom_ts(s,a...) (s)->family->recvfrom_ts((s), a)
++
++#define LUMINOR_P6_RECV_MAX 8
++struct luminor_socket_rx {
++	void *data;
++	unsigned int length;
++	endpoint_t endpoint;
++	struct timeval timestamp;
++};
++int luminor_socket_recv_batch(socket_t *, struct luminor_socket_rx *, unsigned int, size_t);
++
+ #define socket_recvfrom_to(s,a...) (s)->family->recvfrom_to((s), a)
+ #define socket_sendmsg(s,a...) (s)->family->sendmsg((s), a)
+ #define socket_sendto(s,a...) (s)->family->sendto((s), a)
+--- a/lib/socket.c
++++ b/lib/socket.c
+@@ -342,6 +342,41 @@
+ 
+ 	return ret;
+ }
++int luminor_socket_recv_batch(socket_t *s, struct luminor_socket_rx *packets,
++		unsigned int count, size_t length)
++{
++	if (!count || count > LUMINOR_P6_RECV_MAX) {
++		errno = EINVAL;
++		return -1;
++	}
++	struct mmsghdr messages[LUMINOR_P6_RECV_MAX] = {0};
++	struct sockaddr_storage sources[LUMINOR_P6_RECV_MAX];
++	struct iovec iovs[LUMINOR_P6_RECV_MAX];
++	union {
++		struct cmsghdr align;
++		char bytes[64];
++	} control[LUMINOR_P6_RECV_MAX];
++	for (unsigned int i = 0; i < count; i++) {
++		iovs[i] = (struct iovec) {.iov_base = packets[i].data, .iov_len = length};
++		messages[i].msg_hdr = (struct msghdr) {
++			.msg_name = &sources[i], .msg_namelen = sizeof(sources[i]),
++			.msg_iov = &iovs[i], .msg_iovlen = 1,
++			.msg_control = control[i].bytes, .msg_controllen = sizeof(control[i].bytes),
++		};
++	}
++	int received = recvmmsg(s->fd, messages, count, MSG_DONTWAIT, NULL);
++	for (int i = 0; i < received; i++) {
++		struct msghdr *msg = &messages[i].msg_hdr;
++		struct timeval *tv = &packets[i].timestamp;
++		sockaddr_t *to = NULL;
++		bool (*parse)(struct cmsghdr *, sockaddr_t *) = NULL;
++		s->family->sockaddr2endpoint(&packets[i].endpoint, &sources[i]);
++		packets[i].length = messages[i].msg_len;
++		socket_recvfrom_parse_cmsg(&tv, &to, parse, msg, CMSG_FIRSTHDR(msg), CMSG_NXTHDR(msg, cm));
++	}
++	return received;
++}
++
+ static ssize_t __ip_recvfrom_ts(socket_t *s, void *buf, size_t len, endpoint_t *ep, struct timeval *tv) {
+ 	return __ip_recvfrom_options(s, buf, len, ep, tv, NULL, NULL);
+ }
+--- a/daemon/media_socket.c
++++ b/daemon/media_socket.c
+@@ -2986,11 +2986,46 @@
+ 		ilog(LOG_WARNING | LOG_FLAG_LIMIT, "Write error on media socket: %s", strerror(-ret));
+ }
+ 
++struct luminor_media_batch {
++	bp_char *buffers[LUMINOR_P6_RECV_MAX];
++	struct luminor_socket_rx packets[LUMINOR_P6_RECV_MAX];
++	int next, count;
++};
++
++static int luminor_media_receive(socket_t *socket, struct luminor_media_batch *batch,
++		unsigned int limit, bp_char **buffer, struct packet_handler_ctx *phc)
++{
++	if (batch->next == batch->count) {
++		for (unsigned int i = 0; i < limit; i++) {
++			if (!batch->buffers[i])
++				batch->buffers[i] = bufferpool_alloc(media_bufferpool, RTP_BUFFER_SIZE);
++			batch->packets[i].data = batch->buffers[i] + RTP_BUFFER_HEAD_ROOM;
++		}
++		int received = luminor_socket_recv_batch(socket, batch->packets, limit, MAX_RTP_PACKET_SIZE);
++		if (received < 0)
++			return received;
++		if (received == 0) {
++			errno = EAGAIN;
++			return -1;
++		}
++		batch->next = 0;
++		batch->count = received;
++	}
++	int item = batch->next++;
++	/* The callback retains unread buffers; the caller takes ownership of this one. */
++	*buffer = g_steal_pointer(&batch->buffers[item]);
++	phc->mp.fsin = batch->packets[item].endpoint;
++	phc->mp.tv = batch->packets[item].timestamp;
++	return batch->packets[item].length;
++}
++
+ static void stream_fd_readable(int fd, void *p) {
+ 	stream_fd *sfd = p;
+ 	int ret, iters;
+ 	bool update = false;
+ 	call_t *ca;
++	struct luminor_media_batch storage;
++	struct luminor_media_batch *batch = NULL;
+ 
+ 	if (sfd->socket.fd != fd)
+ 		return;
+@@ -3001,6 +3036,10 @@
+ 		return;
+ 
+ 	ca = sfd->call ? : NULL;
++	if (rtpe_config.luminor_p6_recv_batch && ca) {
++		ZERO(storage);
++		batch = &storage;
++	}
+ 
+ 	log_info_stream_fd(sfd);
+ 	int strikes = g_atomic_int_get(&sfd->error_strikes);
+@@ -3038,10 +3077,19 @@
+ 			}
+ 		}
+ 
+-		g_autoptr(bp_char) buf = bufferpool_alloc(media_bufferpool, RTP_BUFFER_SIZE);
+-
+-		ret = socket_recvfrom_ts(&sfd->socket, buf + RTP_BUFFER_HEAD_ROOM, MAX_RTP_PACKET_SIZE,
+-				&phc.mp.fsin, &phc.mp.tv);
++		g_autoptr(bp_char) buf = NULL;
++		if (batch) {
++			unsigned int limit = LUMINOR_P6_RECV_MAX;
++#if MAX_RECV_ITERS
++			limit = MIN(limit, (unsigned int) (rtpe_config.max_recv_iters - iters));
++#endif
++			ret = luminor_media_receive(&sfd->socket, batch, limit, &buf, &phc);
++		}
++		else {
++			buf = bufferpool_alloc(media_bufferpool, RTP_BUFFER_SIZE);
++			ret = socket_recvfrom_ts(&sfd->socket, buf + RTP_BUFFER_HEAD_ROOM, MAX_RTP_PACKET_SIZE,
++					&phc.mp.fsin, &phc.mp.tv);
++		}
+ 		if (ca)
+ 			rwlock_unlock_r(&ca->master_lock);
+ 
+@@ -3078,6 +3126,12 @@
+ 		redis_update_onekey(ca, rtpe_redis_write);
+ 	}
+ done:
++	if (batch) {
++		for (unsigned int i = 0; i < LUMINOR_P6_RECV_MAX; i++) {
++			if (batch->buffers[i])
++				bufferpool_unref(batch->buffers[i]);
++		}
++	}
+ 	log_info_pop();
+ }
+ 

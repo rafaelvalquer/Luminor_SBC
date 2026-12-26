@@ -105,6 +105,12 @@ case $profile in
     *) exit 2 ;;
 esac
 if [[ $profile == c128-shards-drain ]]; then drain_args=(--p5-veth-drain "$out/sbc.pcap"); fi
+native_args=()
+case ${LUMINOR_P6_RECV_BATCH:-0} in
+    0) ;;
+    1) native_args=(--rtpengine-p6-recv-batch) ;;
+    *) printf 'LUMINOR_P6_RECV_BATCH exige 0 ou 1.\n' >&2; exit 2 ;;
+esac
 tool=research/performance-lab-v3/network/snapshot_network.py
 mkdir -- "$out"
 host_ns=$(readlink /proc/self/ns/net)
@@ -202,7 +208,7 @@ nsenter -t "$sbc" -n taskset -c 14 python3 -B benchmarks/capacity-cps10/generato
     --sbc-cpus 16,18,20,22 --gen-cpus "$uac,$uas" --uac-cpus "$uac" --uas-cpus "$uas" \
     --tcpdump-cpu 14 --tcpdump-user root --rtpengine-threads 4 \
     --capture sip --rtp-capture off --keep-full-pcap --exploration --sipp-no-stdin \
-    --veth-generator-netns "/proc/$gen/ns/net" --out "$out/bridge" "${drain_args[@]}" \
+    --veth-generator-netns "/proc/$gen/ns/net" --out "$out/bridge" "${drain_args[@]}" "${native_args[@]}" \
     9>&- > "$out/runner.log" 2>&1 &
 runner=$!
 deadline=$((SECONDS + 35))

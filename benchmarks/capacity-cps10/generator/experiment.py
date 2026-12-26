@@ -292,6 +292,10 @@ def rtpengine_tuning_args(args: argparse.Namespace) -> list[str]:
         raise ValueError("--rtpengine-io-uring-buffers exige --rtpengine-io-uring")
     if args.rtpengine_io_uring:
         tuning.append("--io-uring")
+    if getattr(args, "rtpengine_p6_recv_batch", False):
+        if args.rtpengine_io_uring:
+            raise ValueError("--rtpengine-p6-recv-batch exige epoll")
+        tuning.append("--luminor-p6-recv-batch")
     if args.rtpengine_poller_per_thread:
         tuning.append("--poller-per-thread")
     return tuning
@@ -555,6 +559,7 @@ def main() -> int:
                         help="interpositor epoll para diagnóstico Bridge PCMA exploratório")
     parser.add_argument("--rtpengine-io-uring", action="store_true")
     parser.add_argument("--rtpengine-io-uring-buffers", type=int)
+    parser.add_argument("--rtpengine-p6-recv-batch", action="store_true")
     parser.add_argument("--keep-full-pcap", action="store_true")
     parser.add_argument("--pcap-sample-packets", type=int, default=1000)
     parser.add_argument("--force", action="store_true")
@@ -600,6 +605,8 @@ def main() -> int:
         parser.error("ajustes via ambiente exigem expectativas de topologia explícitas")
 
     mode = scenarios.canonical_mode(args.mode)
+    if args.rtpengine_p6_recv_batch and (mode != "bridge" or not args.exploration or args.qualification):
+        parser.error("--rtpengine-p6-recv-batch exige Bridge exploratório")
     observer = args.rtpengine_epoll_observer
     if observer is not None:
         if (mode != "bridge" or not args.exploration or args.qualification

@@ -4,8 +4,8 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 archive=$(realpath -e -- "${1:?provide the RTPengine 12.5.1.31 source archive}")
 out=$(realpath -m -- "${2:?provide a new output directory}")
-if [[ $# -gt 3 || ( $# == 3 && $3 != --test-codec-store && $3 != --rtcp-w2 && $3 != --rtcp-w2-deferred ) ]]; then
-    echo "Usage: $0 ARCHIVE NEW_OUTPUT [--test-codec-store|--rtcp-w2|--rtcp-w2-deferred]" >&2
+if [[ $# -gt 3 || ( $# == 3 && $3 != --test-codec-store && $3 != --rtcp-w2 && $3 != --rtcp-w2-deferred && $3 != --p6-recv-batch ) ]]; then
+    echo "Usage: $0 ARCHIVE NEW_OUTPUT [--test-codec-store|--rtcp-w2|--rtcp-w2-deferred|--p6-recv-batch]" >&2
     exit 2
 fi
 version=$(dpkg-query -W -f='${Version}' rtpengine-daemon)
@@ -68,6 +68,9 @@ if [[ ${3:-} == --rtcp-w2 || ${3:-} == --rtcp-w2-deferred ]]; then
     if [[ $3 == --rtcp-w2-deferred ]]; then
         patch -F0 -p1 < "$patches/12.5.1.31-rtcp-w2-deferred-receipts.patch"
     fi
+fi
+if [[ ${3:-} == --p6-recv-batch ]]; then
+    patch -F0 -p1 < "$repo/research/performance-lab-v3/native-rtp/12.5.1.31-p6-recv-batch.patch"
 fi
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
