@@ -2,6 +2,8 @@
 
 | Test ID | Description | Environment | Expected Result | Actual Result | Status | Evidence | Commit |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| P9-W2-ADMISSION-FULL-PUBLICATION | Publicar pela API, recusar ERE inválida com mídia ativa e reverter a revisão | QEMU Debian 13, manifesto `ca5c15c8`, Standard/r2 com a1 | Artefato e engines intactos na recusa, simulador e fio equivalentes, rollback do estado ativo | HTTP 422, 12 janelas RTP intactas na chamada de controle, nova rota e números no fio, HTTP 409 para estado obsoleto e hash inicial restaurado. Três chamadas RTP/RTCP bilateral e zero NG residual | PASS | [Comandos e hashes](docs/installation/v0.1.0-debian13-validation.md#publicação-e-rollback-na-candidata-ca5c15c8) | `ca5c15c8` |
+| P7-W2-ADMISSION-FULL-FAIL-OPEN-RUNTIME | Inspecionar publicação degradada sem spool | Mesmo guest descartável, spool temporariamente mascarado | OpenSIPS ouvindo com runtime presente e sem as duas subscrições r2 | Runtime capturado, ausências comprovadas e subscrições reativadas no journal esperado, inclusive após rollback | PASS | [Runtime e hashes](docs/installation/v0.1.0-debian13-validation.md#publicação-e-rollback-na-candidata-ca5c15c8) | `ca5c15c8` |
 | P8-W2-ADMISSION-FULL-BACKUP-RESTORE | Provar quota de grupo, replay, backup e restore das recusas com a1 | Dois guests Debian 13 QEMU, ext4, backup somente leitura | Preservar as duas recusas após replay, recusar digest incorreto e processar novas chamadas após restore | Duas recusas SQL e API iguais após restore. Controle negativo deixou a base vazia. O destino fechou com quatro sessões, quatro tentativas, quatro recusas, RTP bilateral e zero sessões de mídia residuais | PASS | [SQL, PCAP e hashes](docs/installation/restored-clean-debian13.md#backup-e-restore-de-recusas-no-manifesto-ca5c15c8) | `ca5c15c8` |
 | P7-W2-ADMISSION-FULL-PERSISTENT-REBOOT | Conferir persistência Standard/r2 na candidata integral | QEMU Debian 13 offline, dois boots, ext4 separado | Confirmar credenciais nativas, replay e r2 → r1 → r2 | Seis sessões, 42 CDRs, 12 tentativas, fila vazia e 11 itens verificados offline | PASS | [Comandos e hashes](docs/installation/unified-debian13.md#persistência-p7-e-sbom-na-candidata-ca5c15c8) | `ca5c15c8` |
 | P9-W2-ADMISSION-FULL-SBOM | Consolidar o SBOM da instalação e vincular os ELF | Captura P8, APT offline e CycloneDX 1.5 | Conferir inventário, schema, reprodução e recusa de hash inválido | 517 componentes, 468 entradas de dependência, 1.515 relações Debian e sete ELF. Duas gerações idênticas e negativa aprovada | PASS | [Comandos e hashes](docs/installation/unified-debian13.md#persistência-p7-e-sbom-na-candidata-ca5c15c8) | `ca5c15c8` |
@@ -876,7 +878,7 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | 13 | Configurar roteamento. | ISOLADO | `P5-ROUTING-V2-WIRE`. Política verificada no fio. |
 | 14 | Configurar manipulação numérica. | ISOLADO | `P5-ROUTING-V2-INVITE-NUMBERS`. Manipulação confirmada no INVITE. |
 | 15 | Configurar HMR. | PARCIAL | `P6-HMR-PREVIEW-LIGHTSAIL`. Repetir a configuração aplicada na chamada integrada. |
-| 16 | Publicar a configuração. | ISOLADO | `P4-DEPLOY-APPLY` · `P6-ROUTING-V2-BROWSER-SYSTEMD`. Executor e publicação pelo navegador em bancada. |
+| 16 | Publicar a configuração. | ISOLADO | `P9-W2-ADMISSION-FULL-PUBLICATION` confirmou API, executor e artefato em `ca5c15c8`. O navegador foi validado separadamente em `P6-ROUTING-V2-BROWSER-SYSTEMD`. |
 | 17 | Realizar uma chamada SIP real. | ISOLADO | `P0-SIP`. Chamada real B2BUA em bancada. |
 | 18 | Validar áudio bidirecional. | ISOLADO | `P0-RTP`. Áudio bidirecional medido. |
 | 19 | Realizar transcoding G.711 para G.729. | ISOLADO | `P0-XCODE` · `RC2-G729-DIRECTIONAL-COUNTERS`. Conversão G.711/G.729 e contadores direcionais observados. |
@@ -893,9 +895,9 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | 30 | Testar limites de capacidade. | PARCIAL | `P2-SIP-CAC-RECOVERY` · `RC2-NG-DIRECTION-ADMISSION` · `AME-PERF`. Medir limites efetivos com carga externa. |
 | 31 | Testar origem SIP não autorizada. | ISOLADO | `P0-ACL` · `P3-NFT`. Negativas de origem e controles de firewall em ambiente autorizado. |
 | 32 | Testar proteção contra open relay. | ISOLADO | `P0-ACL` · `P1-TRUNKS`. Origem ou destino fora da política sem INVITE de egresso. |
-| 33 | Publicar configuração inválida. | ISOLADO | `P4-CONFIG-VALIDATE` · `P6-ROUTING-V2-ERE-SYSTEMD`. Revisão inválida rejeitada na validação. |
-| 34 | Confirmar rejeição sem interrupção operacional. | ISOLADO | `P6-ROUTING-V2-ERE-SYSTEMD` · `P4-DEPLOY-READY`. Confirmar chamada, processo e artefato durante a recusa. |
-| 35 | Executar rollback. | ISOLADO | `P4-DEPLOY-APPLY` · `P6-ROUTING-V2-BROWSER-SYSTEMD`. Rollback em cenários isolados. |
+| 33 | Publicar configuração inválida. | ISOLADO | `P9-W2-ADMISSION-FULL-PUBLICATION` confirmou HTTP 422 e ausência de revisão nova ao submeter a ERE inválida. |
+| 34 | Confirmar rejeição sem interrupção operacional. | ISOLADO | `P9-W2-ADMISSION-FULL-PUBLICATION` confirmou chamada, processos e artefato preservados durante a recusa em `ca5c15c8`. |
+| 35 | Executar rollback. | ISOLADO | `P9-W2-ADMISSION-FULL-PUBLICATION` rejeitou estado obsoleto e recuperou hash e rota originais em `ca5c15c8`. |
 | 36 | Desligar o backend administrativo. | ISOLADO | `P9-W2-PARITY-ADMIN-INDEPENDENCE`. API, Node Agent e PostgreSQL suspensos e retomados no manifesto `210732ab`. `P9-W2-LADDER-OUTAGE-FULL-CANDIDATE` repetiu a interrupção do PostgreSQL em `7275913d`. |
 | 37 | Confirmar continuidade da telefonia. | ISOLADO | `P9-W2-PARITY-ADMIN-INDEPENDENCE` confirmou a alternativa e a renegociação no manifesto `210732ab`. `P9-W2-LADDER-OUTAGE-FULL-CANDIDATE` confirmou a continuidade RTP/RTCP e a indicação de captura parcial na candidata `7275913d`. Repetir na matriz integral. |
 | 38 | Executar backup. | ISOLADO | `P6-ALPHA-UPGRADE` · `P8-ALPHA-V2-EXPRESSION-RELEASE`. Backup real com catálogo verificado. `P8-W2-ADMISSION-FULL-BACKUP-RESTORE` confirmou a captura de configuração, journals e observabilidade no formato 2 em `ca5c15c8`. |

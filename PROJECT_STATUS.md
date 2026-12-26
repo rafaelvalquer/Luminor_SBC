@@ -2,6 +2,10 @@
 
 O [relatório parcial da candidata ca5c15c8](docs/installation/v0.1.0-qualification-report.md) reúne a cobertura atual dos critérios do plano mestre, o pacote, os comandos e os gates pendentes.
 
+## Publicação e rollback passaram na candidata ca5c15c8
+
+A rejeição HTTP 422 preservou a chamada ativa, o artefato e os processos. A revisão válida alterou o destino e os números no INVITE. O rollback restaurou a rota e o hash iniciais. A leitura do runtime confirmou a retirada das duas subscrições r2 sem o spool e sua volta após reativação. [Comandos e hashes](docs/installation/v0.1.0-debian13-validation.md#publicação-e-rollback-na-candidata-ca5c15c8).
+
 ## Restore de recusas passou na candidata ca5c15c8
 
 Em dois guests Debian 13, o pacote completo com a1 preservou RTP e readmissão após duas recusas de quota. Replay e restore mantiveram as duas recusas com identidade e conteúdo iguais. O destino registrou duas novas recusas e terminou com quatro sessões, quatro tentativas e quatro recusas. [Comandos, limites e hashes](docs/installation/restored-clean-debian13.md#backup-e-restore-de-recusas-no-manifesto-ca5c15c8).
