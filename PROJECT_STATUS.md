@@ -2,6 +2,10 @@
 
 O [relatório parcial da candidata ec6c1daa](docs/installation/v0.1.0-qualification-report.md) reúne a cobertura atual dos critérios do plano mestre, o pacote, os comandos e os gates pendentes.
 
+## Perfil G.711 ↔ G.729 reproduzido no controle NG
+
+Na VM com `ec6c1daa`, a preferência G.729 foi publicada pela API. O INVITE de egresso manteve PCMA e o destino que exigia G.729 respondeu 488. No controle direto do RTPengine, 14 casos passaram. O filtro com `strip=full` e exceção para o codec de origem preservou PCMA ou PCMU mesmo quando a oferta já continha G.729. A renegociação iniciada pelo tronco exigiu a política inversa. O próximo incremento é transportar essa orientação pelo B2BUA e pelo retry, com prova de áudio e quota. [Comandos e hashes](docs/installation/v0.1.0-debian13-validation.md#negociação-g711--g729-no-controle-ng-de-ec6c1daa).
+
 ## HMR publicado passou em ec6c1daa
 
 A prévia autenticada coincidiu com os cabeçalhos observados no INVITE e no 200 OK. A chamada completou com RTP e RTCP. A regra para `Call-ID` foi recusada antes da publicação. [Prova e hashes](docs/installation/v0.1.0-debian13-validation.md#hmr-publicado-e-observado-no-sip-em-ec6c1daa).
