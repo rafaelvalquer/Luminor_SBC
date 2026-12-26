@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Console confirmou o failover pós-reboot da candidata 7275913d
+
+O Chrome autenticou na API instalada e correlacionou quatro entradas CDR, 13 linhas do SIP Ladder e duas tentativas para a mesma chamada pós-reboot. O clone encerrou por ACPI, fechou a porta local e preservou os discos originais. [Comandos, diagnósticos e hashes](docs/installation/v0.1.0-debian13-validation.md#consulta-do-failover-pós-reboot-na-candidata-7275913d).
+
 ## SBOM registra os identificadores ELF das engines da candidata
 
 O manifesto `7275913d` confirmou sete Build IDs, as dependências ELF declaradas e a identificação GCC 14.2.0 em seis arquivos. O CycloneDX v4 passou no schema e foi reproduzido byte a byte. Os logs e o inventário completo do ambiente de compilação continuam pendentes. [Binários, comandos e hashes](docs/installation/unified-debian13.md#identificadores-de-compilação-das-engines-distribuídas).
