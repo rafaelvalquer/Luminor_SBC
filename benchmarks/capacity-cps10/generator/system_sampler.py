@@ -284,6 +284,40 @@ def _read_proc_stat() -> dict[str, int]:
     return result
 
 
+def _sipp_tasks(processes: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    observed = {}
+    for process in processes:
+        if process["comm"] != "sipp" or "scope_root_pid" not in process:
+            continue
+        pid, start = process["pid"], process["start_ticks"]
+        if process_start_ticks(pid) != start:
+            continue
+        tasks = []
+        try:
+            for entry in (PROCFS / str(pid) / "task").iterdir():
+                if not entry.name.isdecimal():
+                    continue
+                stat = (_read_optional(entry / "stat") or "").rpartition(") ")[2].split()
+                sched = (_read_optional(entry / "schedstat") or "").split()
+                if len(stat) < 20 or len(sched) != 3:
+                    continue
+                status = (_read_optional(entry / "status") or "").splitlines()
+                affinity = next((line.partition(":")[2].strip() for line in status
+                                 if line.startswith("Cpus_allowed_list:")), None)
+                last_stat = (_read_optional(entry / "stat") or "").rpartition(") ")[2].split()
+                if len(last_stat) < 20 or last_stat[19] != stat[19]:
+                    continue
+                tasks.append({"tid": int(entry.name), "start_ticks": int(stat[19]),
+                              "cpu_ticks": int(stat[11]) + int(stat[12]),
+                              "cpu_ns": int(sched[0]), "run_queue_ns": int(sched[1]),
+                              "cpus_allowed_list": affinity})
+        except (OSError, ValueError):
+            continue
+        if process_start_ticks(pid) == start:
+            observed[f"{pid}-{start}"] = sorted(tasks, key=lambda task: task["tid"])
+    return observed
+
+
 def _compact_ng(port: int) -> dict[str, Any]:
     stats = ng.statistics(port=port, timeout=0.5)
     current = stats.get("currentstatistics", {}) if isinstance(stats, dict) else {}
@@ -300,7 +334,7 @@ def _compact_ng(port: int) -> dict[str, Any]:
 
 def take_sample(cpus: Iterable[int], ng_port: int | None = None, *,
                 process_roots: dict[int, int] | None = None,
-                extended_memory: bool = False) -> dict[str, Any]:
+                extended_memory: bool = False, sipp_tasks: bool = False) -> dict[str, Any]:
     cpu_times = _read_cpu_times()
     cpu_ids = [str(c) for c in cpus]
     selected = {cid: cpu_times[cid] for cid in cpu_ids if cid in cpu_times}
@@ -326,6 +360,8 @@ def take_sample(cpus: Iterable[int], ng_port: int | None = None, *,
         sample["process_scope"] = "pid_start_ticks_tree_session"
         sample["process_memory_sampled"] = extended_memory
         sample["cgroups"] = _scoped_cgroups(sample["processes"])
+        if sipp_tasks:
+            sample["sipp_tasks"] = _sipp_tasks(sample["processes"])
     if ng_port:
         try:
             sample["ng"] = _compact_ng(ng_port)
@@ -337,7 +373,7 @@ def take_sample(cpus: Iterable[int], ng_port: int | None = None, *,
 class Sampler(threading.Thread):
     def __init__(self, path: Path, cpus: Iterable[int], interval: float = 1.0,
                  ng_port: int | None = None, *, process_roots: dict[int, int] | None = None,
-                 process_memory_interval: float = 10.0) -> None:
+                 process_memory_interval: float = 10.0, sipp_tasks: bool = False) -> None:
         super().__init__(name="system-sampler", daemon=True)
         self.path = path
         self.cpus = sorted(set(int(c) for c in cpus))
@@ -347,6 +383,7 @@ class Sampler(threading.Thread):
             raise ValueError("intervalo de memória dos processos deve ser positivo")
         self.process_roots = process_roots
         self.process_memory_interval = process_memory_interval
+        self.sipp_tasks = sipp_tasks
         self.stop_event = threading.Event()
         self.samples = 0
         self.errors = 0
@@ -361,7 +398,7 @@ class Sampler(threading.Thread):
                     extended_memory = self.process_roots is not None and time.monotonic() >= next_memory_at
                     sample = take_sample(
                         self.cpus, self.ng_port, process_roots=self.process_roots,
-                        extended_memory=extended_memory)
+                        extended_memory=extended_memory, sipp_tasks=self.sipp_tasks)
                     if extended_memory:
                         next_memory_at = time.monotonic() + self.process_memory_interval
                 except (OSError, ValueError) as exc:

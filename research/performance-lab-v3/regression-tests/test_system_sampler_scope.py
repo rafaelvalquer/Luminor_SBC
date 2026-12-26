@@ -63,6 +63,24 @@ class ProcessScopeTest(unittest.TestCase):
                           side_effect=lambda pid: 990 if pid == 30 else original_start(pid)):
             self.assertEqual([p["pid"] for p in sampler.read_processes(roots)], [20])
 
+    def test_sipp_tasks_require_owned_process_and_stable_identity(self):
+        self.add_process(20, "sipp", 1, 20, 200)
+        self.add_process(30, "sipp", 1, 30, 300)
+        task = self.proc / "20" / "task" / "20"
+        task.mkdir(parents=True)
+        (task / "stat").write_text((self.proc / "20" / "stat").read_text())
+        (task / "schedstat").write_text("1000 200 3\n")
+        (task / "status").write_text("Cpus_allowed_list:\t2,4\n")
+
+        self.assertEqual(sampler._sipp_tasks(sampler.read_processes()), {})
+        owned = sampler.read_processes({20: 200})
+        self.assertEqual(sampler._sipp_tasks(owned), {
+            "20-200": [{"tid": 20, "start_ticks": 200, "cpu_ticks": 2, "cpu_ns": 1000,
+                        "run_queue_ns": 200, "cpus_allowed_list": "2,4"}],
+        })
+        with patch.object(sampler, "process_start_ticks", side_effect=[200, 301]):
+            self.assertEqual(sampler._sipp_tasks(owned), {})
+
     def test_reads_scoped_memory_and_does_not_claim_foreign_cgroup(self):
         self.add_process(20, "rtpengine", 1, 20, 200)
         self.add_process(30, "opensips", 1, 30, 300)

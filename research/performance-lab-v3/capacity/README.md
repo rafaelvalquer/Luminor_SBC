@@ -61,8 +61,16 @@ O canário Bridge c16 valida a captura simultânea com namespaces privados, saí
 
 Os dados estão em `.work/wsl-bridge-diagnostic-20261226-020112`. O replay correlacionou os 46 IDs às duas pernas SIP e a captura NG verificou 328 datagramas sem respostas órfãs. O próximo teste do gerador precisa separar CPUs lógicas por papel e comprovar margem antes de repetir c1250 nesse ambiente.
 
+O modo `split` repetiu c16 e 4 CAPS com UAC nas CPUs lógicas 1–2, UAS nas 3–4 e captura na 5. Os 46 diálogos e DELETEs foram verificados e não houve descartes no PCAP NG nem sessões residuais. A média agregada caiu para 50,499% da reserva de quatro CPUs, mas cada processo SIPp usou 100,999% de uma CPU, acima do gate de 95%. As CPUs lógicas 1 e 3 ficaram em 100%, enquanto 2 e 4 ficaram abaixo de 2%. O resultado segue `GENERATOR_LIMITED`. Esta rodada mudou também a reserva e a CPU de captura. Uma comparação causal da separação exige manter a mesma reserva e a mesma CPU de captura nas duas configurações.
+
+A repetição `split` com amostragem por thread confirmou 46/46 chamadas e DELETEs. Em cinco amostras cobrindo 4,0 dos 5 s planejados, as threads líderes do UAC e UAS usaram aproximadamente 100% de uma CPU cada. As auxiliares usaram 0,988% e 0,930%, respectivamente. As máscaras efetivas por thread corresponderam ao plano. O maior delta de espera registrado foi 0,094 ms. O diagnóstico localiza o custo nas threads líderes do SIPp. Para confirmar o caminho quente, falta perfil por função ou syscall. Os artefatos estão em `.work/wsl-bridge-split-20261226-021146` e `.work/wsl-bridge-sipp-tasks-20261226-021545`.
+
+Nas janelas sustentadas históricas c1250, a CPU agregada do SIPp foi 64,233% da reserva na falha e 67,017% na repetição. As maiores médias por processo foram 65,848% e 68,881% de uma CPU. O intervalo do sampler que cobre 8,108 s em torno da lacuna NG da falha registrou 43,755% da reserva e 44,279% no maior processo. A baixa resolução de amostragem nesse trecho limita a avaliação de picos dentro do intervalo.
+
 ```bash
 bash research/performance-lab-v3/capacity/run_local_bridge_diagnostic.sh /lab/runtime /lab/evidence/c16
+bash research/performance-lab-v3/capacity/run_local_bridge_diagnostic.sh /lab/runtime /lab/evidence/c16-split split
+python3 -B research/performance-lab-v3/capacity/analyze_sipp_tasks.py /lab/evidence/c16-split/bridge
 ```
 
 ## Degrau intermediário c1125
