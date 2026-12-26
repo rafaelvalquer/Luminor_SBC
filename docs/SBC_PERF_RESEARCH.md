@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+**Inventário do Console.** O CycloneDX npm foi incluído no empacotamento Alpha. A prova de build e extração não gerou medidas de CPS, latência, jitter, CPU ou RAM. A próxima medição de performance segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Evidência de empacotamento](installation/unified-debian13.md#inventário-npm-do-console).
+
 **Controle da sonda SQL em PostgreSQL 17.12.** A amostra de um segundo identificou uma sessão que bloqueou uma escrita controlada com prazo de dois segundos. Falta medir o bloqueador do Ladder no Debian 13. O teste sintético não atualiza a baseline de CPS, latência, jitter, CPU ou RAM. A próxima coleta de performance segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Evidência SQL](architecture/rtp-ng-context-identity.md#controle-do-bloqueador-em-postgresql-1712).
 
 **Coleta de bloqueios no Ladder da P7.** A fixture defer7 ganhou uma amostra SQL limitada à chamada pós-reboot. Os controles simulados passaram. A interrupção do Docker impediu a medida no guest. A iteração não produziu dados de CPS, latência, jitter, CPU ou RAM. A hipótese funcional de contenção SQL depende da amostra do bloqueador. O próximo teste de performance segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Prova funcional pendente](architecture/rtp-ng-context-identity.md#coleta-sql-da-chamada-pós-reboot).

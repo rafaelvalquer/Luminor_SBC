@@ -17,6 +17,8 @@ Os critérios de cada fase e da homologação continuam definidos no plano mestr
 
 As frentes de mídia, rede, roteamento e console podem avançar em paralelo quando trabalham sobre contratos estáveis. Consulte o [registro de integração da Alpha](docs/development/alpha-workstreams.md) para dependências, responsáveis e evidências. A homologação mantém os critérios do plano mestre.
 
+Na próxima montagem da release, executar o inventário offline do mesmo manifesto usado pela instalação e agregar o CycloneDX npm aos metadados Go e à árvore Debian efetivamente instalada. Cobrir as ferramentas de build e a composição dos chunks no SBOM final. [Recorte npm validado](docs/installation/unified-debian13.md#inventário-npm-do-console).
+
 ## Retomada de homologação persistente P7
 
 A fixture Debian 13 do bundle `d09edc0` passou instalação com credenciais systemd nativas, retenção padrão, reboot, replay idempotente e downgrade do spool. A próxima validação de P7 é repetir o bundle no laboratório funcional externo autorizado e obter baseline comparável para QG7. [Resultado](docs/architecture/rtp-ng-context-identity.md#resultado-dos-dois-boots).

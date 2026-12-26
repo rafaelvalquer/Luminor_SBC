@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Inventário npm do Console no pacote Alpha
+
+O fluxo de empacotamento passou a guardar o CycloneDX das dependências de produção do Console no manifesto Alpha. O build estático e a extração do inventário passaram no recorte local, com Go e Debian sintéticos. A prova Debian da P7 aguarda acesso à fixture, que continua sem resposta nas consultas ao engine Docker. [Artefatos e limites](docs/installation/unified-debian13.md#inventário-npm-do-console).
+
 ## Sonda SQL da P7 validada com bloqueador controlado
 
 O PostgreSQL 17.12 portátil rejeitou o intervalo fracionário da coleta. Com intervalo de um segundo, a sonda identificou o PID e a sessão que seguravam a transação antes do timeout de escrita de dois segundos. O controle com uma chave distinta e a escrita após rollback passaram. A primeira repetição com HEP parou no primeiro boot. A fixture seguinte iniciou com o manifesto correto, mas o engine passou a retornar erros de I/O e o estado final do guest ainda precisa ser recuperado. [Evidência do controle](docs/architecture/rtp-ng-context-identity.md#controle-do-bloqueador-em-postgresql-1712).

@@ -14,6 +14,14 @@ Para `0.1.0~ngid8defer7+w2deferred1`, o inventário offline em `luminor-p8-w2-de
 
 O clone de diagnóstico da P7 registrou, separadamente, os 464 pacotes efetivamente instalados. `luminor-p8-w2-defer4:/w2branch-final/p7-ladder-diagnosis/evidence/debian-installed.tsv` contém nome, versão, arquitetura e estado Debian. SHA-256 `ecf3a5d502fa8efcc0c2d8b30b7d225823c12b73916088ded25701366262d424`.
 
+#### Inventário npm do Console
+
+O empacotador Alpha executa `npm sbom --sbom-format=cyclonedx --omit=dev` após `npm ci` e o build do Console. O arquivo `sbom/console-npm.cdx.json` entra no manifesto do tarball, ao lado dos hashes dos assets estáticos. O inventário offline copia o CycloneDX quando ele está presente e inclui o arquivo no manifesto de evidências. Arquivos Alpha antigos continuam aceitos.
+
+O recorte usa a árvore npm instalada de produção, com versões, licenças e relações declaradas pelo npm. A análise de composição dos chunks, ferramentas de build e a consolidação com Debian e Go são gates próprios. Para o Console da revisão `e9acd910`, Node 22.17.0, npm 10.9.2 e Vite 7.3.8 geraram o frontend e o CycloneDX 1.5 com React 19.2.9, React DOM 19.2.9 e Scheduler 0.27.0.
+
+A prova local do empacotador usou binários Go sintéticos e o build real do Console. O arquivo em `.worktrees/p7-frontend-sbom-test/alpha-test/build/release/sbom/console-npm.cdx.json` tem SHA-256 `2d13709938c957fe2a14edd7abdc8d27a5c447c0e60b1dbf029cd91099cd79a2`. A execução do inventário com pacote Debian sintético conferiu arquivo e manifesto, aceitou o tarball legado e recusou digest incorreto antes de criar o diretório de saída. O manifesto de `inventory-test.Bwo88L/with-sbom-inventory` tem SHA-256 `b4f81393430ef7a9f2cb0348453c0fb95cf9cdf29992380fef2767806079aa4f`. A instalação de uma candidata que inclua esse CycloneDX ainda precisa ser verificada em Debian 13.
+
 O host precisa ter os repositórios Debian Trixie e Debian Security configurados para resolver as dependências. O instalador respeita o pin exato do `rtpengine-daemon` declarado pelo pacote Luminor. Em operação offline, preserve os índices APT e pré-carregue o cache dos pacotes Debian correspondentes. O instalador faz o APT rodar sem acesso à rede nessa modalidade.
 
 ## Executar a instalação

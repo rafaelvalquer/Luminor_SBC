@@ -31,6 +31,9 @@ Push-Location (Join-Path $source 'apps/web-console')
 try {
     Invoke-Checked npm.cmd @('ci', '--no-audit', '--no-fund')
     Invoke-Checked npm.cmd @('run', 'build')
+    $consoleSbom = Invoke-Checked npm.cmd @('sbom', '--sbom-format=cyclonedx', '--omit=dev')
+    New-Item -ItemType Directory -Path (Join-Path $release 'sbom') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $release 'sbom/console-npm.cdx.json'), ($consoleSbom -join "`n") + "`n")
 } finally {
     Pop-Location
 }

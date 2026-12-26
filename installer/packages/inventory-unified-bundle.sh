@@ -28,6 +28,12 @@ printf '%s\n' "$digest" >"$out/bundle-manifest.sha256"
 mkdir "$out/debian" "$out/go"
 tar -xzf "$bundle/alpha.tar.gz" --no-same-owner -C "$work" ./COMMIT ./bin
 install -m 0600 -- "$work/COMMIT" "$out/alpha-revision.txt"
+tar -tzf "$bundle/alpha.tar.gz" >"$work/alpha-members"
+if grep -Fxq './sbom/console-npm.cdx.json' "$work/alpha-members"; then
+    tar -xzf "$bundle/alpha.tar.gz" --no-same-owner -C "$work" ./sbom/console-npm.cdx.json
+    [[ -f $work/sbom/console-npm.cdx.json && ! -L $work/sbom/console-npm.cdx.json ]]
+    install -D -m 0600 -- "$work/sbom/console-npm.cdx.json" "$out/sbom/console-npm.cdx.json"
+fi
 shopt -s nullglob
 alpha_bins=("$work/bin/"*)
 (("${#alpha_bins[@]}" > 0))
