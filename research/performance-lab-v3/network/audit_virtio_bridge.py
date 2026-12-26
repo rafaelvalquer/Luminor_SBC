@@ -10,7 +10,7 @@ import sys
 
 from audit_virtio_probe import counters, field, verify_topology
 from audit_veth_bridge import capture, datagrams
-from virtio_bridge_host import DRAIN_PROFILE, SHARDED_PROFILE, SBC_CPUS, QEMU_CPUS, recorded_load, recorded_shards
+from virtio_bridge_host import DRAIN_PROFILES, SHARDED_PROFILES, SBC_CPUS, QEMU_CPUS, recorded_load, recorded_shards
 from audit_pcma_payload import audit as audit_payload
 from analyze_ng_capture import ng_commands
 from bridge_capture import media_address, read_ng
@@ -143,11 +143,11 @@ def negotiated_media_owner(cycles):
 
 def verify_load(root, capture_path):
     profile, load = recorded_load(root)
-    if profile == SHARDED_PROFILE:
-        return verify_sharded_load(root, capture_path, load, recorded_shards(root))
+    if profile in SHARDED_PROFILES:
+        return verify_sharded_load(root, capture_path, profile, load, recorded_shards(root))
     expected = load.expected_calls
     sip_duration = load.call_seconds
-    if profile == DRAIN_PROFILE:
+    if profile in DRAIN_PROFILES:
         sip_duration += data(root / "bridge-inputs.json")["rtp_quiet_ms"] / 1000
     target = round(load.target_caps * sip_duration)
     pairs = {"ingress": (UAC_IP, SBC_IP), "egress": (SBC_IP, UAS_IP)}
@@ -210,7 +210,7 @@ def sustained_stagger(invites, window, shards):
     }
 
 
-def verify_sharded_load(root, capture_path, load, shards):
+def verify_sharded_load(root, capture_path, profile, load, shards):
     callers = [row["uac_ip"] for row in shards]
     callees = [row["uas_ip"] for row in shards]
     pairs = {"ingress": (callers, SBC_IP), "egress": (SBC_IP, callees)}
@@ -224,7 +224,7 @@ def verify_sharded_load(root, capture_path, load, shards):
     invites = [list(initial_invites[caller].values()) for caller in callers]
     wire_offsets = check_phases([times[0] * 1000 for times in invites], shards, 50)
     proof = (root / "guest-proof.log").read_text()
-    if field(proof, "LOAD_PROFILE") != SHARDED_PROFILE:
+    if field(proof, "LOAD_PROFILE") != profile:
         raise ValueError("perfil do guest diverge do manifesto de shards")
     launch = json.loads(field(proof, "SHARD_LAUNCH"))
     if [row["index"] for row in launch] != [row["index"] for row in shards]:
@@ -238,6 +238,9 @@ def verify_sharded_load(root, capture_path, load, shards):
     per_shard = []
     counts = ("attempts_total", "established_total", "completed_total")
     shard_caps = load.target_caps / len(shards)
+    sip_duration = load.call_seconds
+    if profile in DRAIN_PROFILES:
+        sip_duration += data(root / "bridge-inputs.json")["rtp_quiet_ms"] / 1000
     for row in shards:
         index = row["index"]
         report = {"index": index, "wire_phase_ms": wire_offsets[index], "guest_launch_phase_ms": launch_offsets[index]}
@@ -250,7 +253,7 @@ def verify_sharded_load(root, capture_path, load, shards):
             wire["confirmed_dialogues"] = sip_dialogues(shard_messages, start_ip, end_ip)
             label = f"{role}_{index}"
             stats = parse_sipp_csv(root / f"guest/{label}.csv")
-            target = round(shard_caps * load.call_seconds)
+            target = round(shard_caps * sip_duration)
             if (exits[f"{label}_exit"] not in (0, 253) or stats.get("successful_cumulative") != row["calls"]
                     or stats.get("failed_cumulative") != 0 or wire["confirmed_dialogues"] != row["calls"]
                     or any(wire[key] != row["calls"] for key in counts)
@@ -260,7 +263,7 @@ def verify_sharded_load(root, capture_path, load, shards):
                 raise ValueError(f"carga ou ciclo SIP divergente no {label}: {wire['active_calls']}")
             report[leg] = wire
         per_shard.append(report)
-    target = round(load.target_caps * load.call_seconds)
+    target = round(load.target_caps * sip_duration)
     for leg, wire in observed.items():
         if (any(wire[key] != load.expected_calls for key in counts)
                 or abs(wire["caps_observed"] - load.target_caps) > 0.1
@@ -334,7 +337,7 @@ def analyze(root):
     records = active.total()
     del wire, active, guest
     control, cycles = verify_ng(root, window, shards, expected)
-    media_owner = negotiated_media_owner(cycles) if profile == SHARDED_PROFILE else None
+    media_owner = negotiated_media_owner(cycles) if profile in SHARDED_PROFILES else None
     pcma = audit_payload(host_path, shards, window=window, closed_ingress_ms=closed_ingress(cycles, pairs),
                          packet_owner=media_owner)
     for row in pcma:

@@ -15,7 +15,7 @@ if [[ ${2:-} != --inner ]]; then
     fi
     case $profile in
         c10) ;;
-        c128|c128-drain|c128-shards)
+        c128|c128-drain|c128-shards|c128-shards-drain)
             [[ $runtime ]]
             [[ $(df -Pk /dev/shm | awk 'END {print $4}') -ge 2097152 ]] || {
                 printf 'c128 requer 2048 MiB livres em /dev/shm\n' >&2
@@ -47,7 +47,7 @@ if [[ ${2:-} != --inner ]]; then
     tools=(/usr/sbin/ip /usr/bin/tcpdump)
     if [[ $runtime ]]; then
         tools+=(/usr/bin/sipp)
-        if [[ $profile == c128-shards ]]; then tools+=(/usr/bin/taskset); fi
+        if [[ $profile == c128-shards* ]]; then tools+=(/usr/bin/taskset); fi
         python3 -B "$here/virtio_bridge_host.py" prepare "$trial" "$stage/bridge" "$runtime" "$profile"
         truncate -s "$evidence_size" "$scratch/evidence.raw"
         mkfs.ext4 -q -F "$scratch/evidence.raw"
@@ -109,14 +109,14 @@ if [[ ${2:-} != --inner ]]; then
         printf '%s\n' "$gap_rc" > "$trial/egress-gap-status"
         if [[ $rc == 0 && $gap_rc != 0 ]]; then rc=$gap_rc; fi
     fi
-    if [[ $profile == c128-drain ]]; then
+    if [[ $profile == *-drain ]]; then
         drain_rc=0
         python3 -B "$here/audit_virtio_delete_drain.py" "$trial" \
             > "$trial/delete-drain.json" 2> "$trial/delete-drain-errors.log" || drain_rc=$?
         printf '%s\n' "$drain_rc" > "$trial/delete-drain-status"
         if [[ $rc == 0 && $drain_rc != 0 ]]; then rc=$drain_rc; fi
     fi
-    if [[ $profile == c128-shards ]]; then
+    if [[ $profile == c128-shards* ]]; then
         load_rc=0
         python3 -B "$here/audit_virtio_bridge.py" "$trial" --load-only \
             > "$trial/load-audit.json" 2> "$trial/load-audit-errors.log" || load_rc=$?
@@ -139,7 +139,7 @@ wire_path="$trial/host.pcap"
 capture_command=(tcpdump)
 capture_options=(--immediate-mode -U)
 relay_max=14040
-if [[ $profile == c128-shards ]]; then relay_max=14512; fi
+if [[ $profile == c128-shards* ]]; then relay_max=14512; fi
 if [[ $runtime ]]; then
     tap_address=192.168.56.20
     wire_filter='ip and udp and host 192.168.56.20'

@@ -2,12 +2,12 @@
 # Preserva a rodada Bridge VirtIO em volumes sem espaço para dois PCAPs brutos.
 set -euo pipefail
 umask 077
-[[ $# -ge 2 && $# -le 3 && $EUID == 0 ]] || { printf 'Uso (root): %s SAÍDA RUNTIME [c10|c128|c128-drain|c128-shards]\n' "$0" >&2; exit 2; }
+[[ $# -ge 2 && $# -le 3 && $EUID == 0 ]] || { printf 'Uso (root): %s SAÍDA RUNTIME [c10|c128|c128-drain|c128-shards|c128-shards-drain]\n' "$0" >&2; exit 2; }
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 out=$(realpath -m -- "$1")
 runtime=$(realpath -e -- "$2")
 profile=${3:-c10}
-[[ $profile == c10 || $profile == c128 || $profile == c128-drain || $profile == c128-shards ]]
+[[ $profile == c10 || $profile == c128 || $profile == c128-drain || $profile == c128-shards || $profile == c128-shards-drain ]]
 if [[ $profile != c10 && $(df -Pk -- "$(dirname -- "$out")" | awk 'END {print $4}') -lt 262144 ]]; then
     printf 'c128 requer 256 MiB livres no destino do arquivo\n' >&2
     exit 2

@@ -9,10 +9,33 @@ from unittest.mock import patch
 import audit_virtio_bridge as bridge
 import audit_pcma_payload as pcma
 from sip_analysis import SipMessage
-from virtio_bridge_host import DRAIN_PROFILE, SHARDED_PROFILE, LOADS, recorded_load, recorded_shards, shard_plan
+from virtio_bridge_host import (
+    DRAIN_PROFILE, SHARDED_DRAIN_PROFILE, SHARDED_PROFILE, LOADS, prepare, recorded_load, recorded_shards, shard_plan,
+)
 
 
 class VirtioBridgeAuditTest(unittest.TestCase):
+    def test_sharded_drain_preserves_media_duration_and_stagger(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stage = root / "stage"
+            with patch("virtio_bridge_host.compile_sbc_config"), patch("virtio_bridge_host.digest", return_value="stub"):
+                prepare(root, stage, root / "runtime", SHARDED_DRAIN_PROFILE)
+            guest = json.loads((stage / "load.json").read_text())
+            self.assertEqual(guest["call_ms"], 12960)
+            self.assertEqual(guest["expected_calls"], 480)
+            self.assertEqual(guest["shards"], shard_plan(LOADS[SHARDED_PROFILE]))
+            self.assertEqual(recorded_shards(root), guest["shards"])
+            for role in ("uac", "uas"):
+                self.assertEqual((stage / f"{role}.alaw").stat().st_size, 640 * 160)
+                self.assertEqual(len(list(stage.glob(f"{role}_*.xml"))), 4)
+            inputs = root / "bridge-inputs.json"
+            stale = json.loads(inputs.read_text())
+            stale["rtp_quiet_ms"] = 80
+            inputs.write_text(json.dumps(stale))
+            with self.assertRaisesRegex(ValueError, "drenagem RTP por shard"):
+                recorded_load(root)
+
     def test_media_cannot_be_swapped_between_dialogues_of_one_shard(self):
         def sdp(ip, port):
             return f"c=IN IP4 {ip}\r\nm=audio {port} RTP/AVP 8\r\n".encode()

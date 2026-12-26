@@ -36,6 +36,10 @@ DRAIN_MS = 160
 LOADS[DRAIN_PROFILE] = LOADS["c128"]
 SHARDED_PROFILE = "c128-shards"
 LOADS[SHARDED_PROFILE] = LOADS["c128"]
+SHARDED_DRAIN_PROFILE = "c128-shards-drain"
+LOADS[SHARDED_DRAIN_PROFILE] = LOADS["c128"]
+SHARDED_PROFILES = {SHARDED_PROFILE, SHARDED_DRAIN_PROFILE}
+DRAIN_PROFILES = {DRAIN_PROFILE, SHARDED_DRAIN_PROFILE}
 
 
 def shard_plan(load):
@@ -54,7 +58,7 @@ def shard_plan(load):
 
 def recorded_shards(root):
     profile, load = recorded_load(root)
-    if profile != SHARDED_PROFILE:
+    if profile not in SHARDED_PROFILES:
         return [asdict(sharding.plan_shards(1, 1)[0])]
     inputs = json.loads((root / "bridge-inputs.json").read_text())
     planned = shard_plan(load)
@@ -71,18 +75,20 @@ def recorded_load(root):
         raise ValueError("perfil Bridge VirtIO divergente dos insumos declarados")
     if profile == DRAIN_PROFILE and inputs.get("rtp_quiet_ms") not in (80, DRAIN_MS):
         raise ValueError("intervalo de drenagem RTP divergente dos insumos declarados")
+    if profile == SHARDED_DRAIN_PROFILE and inputs.get("rtp_quiet_ms") != DRAIN_MS:
+        raise ValueError("intervalo de drenagem RTP por shard divergente dos insumos declarados")
     return profile, load
 
 
 def prepare(out, stage, runtime, load_profile):
     load = LOADS[load_profile]
-    shards = shard_plan(load) if load_profile == SHARDED_PROFILE else []
+    shards = shard_plan(load) if load_profile in SHARDED_PROFILES else []
     trunks = [sharding.Shard(row["index"], row["uac_ip"], row["uas_ip"], row["called_number"]) for row in shards]
     scenarios.write_scenarios(stage, "bridge", load.call_seconds,
                               called_numbers=[trunk.called_number for trunk in trunks] or None)
     fixture_seconds = load.call_seconds + 15
     quiet_ms = 0
-    if load_profile == DRAIN_PROFILE:
+    if load_profile in DRAIN_PROFILES:
         fixture_seconds = load.call_seconds
         quiet_ms = DRAIN_MS
     media.prepare_fixtures(stage, "PCMA", "PCMA", fixture_seconds)

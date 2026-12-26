@@ -128,7 +128,7 @@ func readBridgeLoad() (bridgeLoad, error) {
 		if len(selected.Shards) != 0 {
 			return bridgeLoad{}, fmt.Errorf("shards inesperados no perfil %s", selected.Profile)
 		}
-	case "c128-shards":
+	case "c128-shards", "c128-shards-drain":
 		if err := validateBridgeShards(selected); err != nil {
 			return bridgeLoad{}, err
 		}

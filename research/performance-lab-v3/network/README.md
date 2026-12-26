@@ -853,6 +853,47 @@ INVITEs por shard, 74 coortes completas e desvio máximo de
 rodadas, incluindo o host compartilhado no VirtIO, deixa
 pendente a comparação de cadência entre os enlaces.
 
+#### Drenagem com quatro shards
+
+~~~bash
+sudo bash research/performance-lab-v3/network/run_virtio_bridge_archive.sh +  "$EVIDENCE" "$RUNTIME" c128-shards-drain
+~~~
+
+O controle conserva o plano de quatro shards, os destinos
+SIP, as faixas RTP e a âncora no primeiro INVITE. As
+fixtures têm 640 quadros PCMA por chamada e direção. O
+diálogo SIP fica aberto mais 160 ms antes do BYE. A janela
+sustentada continua com 30 s e começa 18,1 s depois do
+primeiro INVITE do shard 0.
+
+O veredito exige a prova SIP e NG de 120 diálogos por shard,
+o pareamento PCMA, a paridade de captura, cadência e pausa.
+A auditoria integral de drenagem exige 640 quadros pareados
+em cada direção, duração e continuidade conformes e pelo
+menos 20 ms entre o último quadro e o pedido DELETE.
+
+O primeiro controle passou em todos os gates no Debian de
+recuperação. Foram 480 chamadas, 120 por shard, 74 coortes
+e 9,933 CAPS medidos. Cada ponta registrou 1.234.080
+datagramas idênticos, sem descartes. Na janela houve 383.990
+pares PCMA. As 960 direções tiveram 614.400 pares integrais,
+com o menor intervalo real de 72,866 ms até o DELETE.
+
+O p99 SIP foi de 13,017 ms, o p99 RTP de 0,065 ms e o
+jitter máximo de 16,297 ms. As pausas máximas foram de
+10,492 ms no agregado e 28,374 ms por shard e direção.
+O RTPengine usou 27,793% de um núcleo e o SBC teve pico
+RSS de 120,89 MiB. A sonda observou outra VM em 148 de
+184 amostras. Esta rodada qualifica o funcionamento do
+controle em QEMU TCG. A comparação entre enlaces segue
+pendente da execução pareada em janela reservada.
+
+Os manifestos, os replays dos gates, o c10 histórico e
+188 regressões passaram. A evidência está em
+`E:/Luminor-SBC-evidence/P5-VirtIO-c128-shards-drain.yPh759Zm`.
+O SHA-256 de `01/trial.tar.gz` é
+`afb99d0bf40ece452783eaa7da4b174e4b984d0a0444a3dfd8b2bc82966bea60`.
+
 ## Sequência P5
 
 1. Reaproveite a matriz local com --network none e endereços no loopback como

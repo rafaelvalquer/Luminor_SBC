@@ -15,7 +15,7 @@ from audit_virtio_bridge import ng_dialogues
 from audit_pcma_payload import rtp_frame
 from bridge_capture import media_address
 from rtp_analysis import _ipv4_udp, _iter_pcap
-from virtio_bridge_host import DRAIN_PROFILE, recorded_load
+from virtio_bridge_host import DRAIN_PROFILES, recorded_load
 
 
 MIN_QUIET_US = 20_000
@@ -101,8 +101,8 @@ def index_directions(cycles):
 
 def audit(root):
     profile, load = recorded_load(root)
-    if profile != DRAIN_PROFILE:
-        raise ValueError("auditoria de drenagem requer perfil c128-drain")
+    if profile not in DRAIN_PROFILES:
+        raise ValueError("auditoria de drenagem requer perfil com intervalo antes do DELETE")
     ng, _, _ = capture(root, "ng")
     cycles = ng_dialogues(ng)
     if len(cycles) != load.expected_calls:
