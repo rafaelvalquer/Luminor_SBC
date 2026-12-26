@@ -145,3 +145,15 @@ Na build corrigida com barreira, DELETE e reoferta passaram. A reoferta concilio
 O executável corrigido sem barreira repetiu o canário NG ligado e desligado e as duas recusas de configuração. O manifesto NG em `E:/Luminor-SBC-evidence/P6-native-ng.EqmtbAJ4` tem SHA-256 `bea5cf38fd1febbc4e0ea0ce99da4a98a0b15fc5aea43fba56942175df2f3d97`. No Bridge c10 com 2 CAPS nominais ocorreram 142 chamadas por braço, com 59.890 pares PCMA desligado e 59.826 ligado. O executor confirmou o mesmo binário SHA-256 `0a02fa75827b4ee926fbe13917c7f76eb2c1aa66ce5be0c65e1e16d927a17c82` e as opções dos dois braços. As 205 regressões passaram. Evidências em `E:/Luminor-SBC-evidence/P6-native-sip.fVj003d0`, manifesto SHA-256 `fefe974514b970e3f757023452c23d0d79219e6224c60691ab5e5a282e165d33`. O Bridge c10 confirma funcionamento nesse patamar de carga.
 
 O SIGSEGV anterior à prontidão foi reproduzido em `--version` e também em uma build sem PIE. A fonte fixada desvia dos resolvers IFUNC e da rotina padrão de cancelamento de threads quando `ASAN_BUILD` está ativa. Com essa macro na build `--p6-lifecycle-sanitize`, DELETE e reoferta convencional passaram com ASan e UBSan, sem diagnóstico nos logs. A detecção de vazamentos estava desligada. Os dois casos conciliaram novamente 11 e 15 saltos PCMA. A build está em `E:/Luminor-SBC-evidence/P6-native-recv.NNplBG3l`, manifesto SHA-256 `82797087079178636e3c0239039c03dc3b1d05fe5c30f389a5cfc9c1e2e74d95`. Os resultados estão em `E:/Luminor-SBC-evidence/P6-native-lifecycle.YKGUeaUh`, manifesto SHA-256 `ac914d598e13e0abb6fddd8f722bc597ba0b261330f4750131fb62ef94422452`.
+
+## Bridge c128 com recepção nativa
+
+O Bridge usou veth privado, quatro shards, PCMA bidirecional e drenagem antes do DELETE. O plano ABBA alternou a opção de lote no mesmo RTPengine. A carga nominal foi 10 CAPS e 128 chamadas simultâneas. Cada braço concluído verificou 480 chamadas e 614.400 pares PCMA integrais.
+
+| Braço | CAPS observados | SIP p99 (ms) | RTP p99 (ms) | Jitter máximo por fluxo (ms) | CPU RTPengine (% de um núcleo) | Pico RSS SBC (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 desligado | 9,9333 | 1,779 | 0,074 | 5,148 | 35,719 | 123,64 |
+| 2 ligado | 9,9333 | 2,001 | 0,075 | 12,589 | 36,828 | 131,89 |
+| 3 ligado | 9,9667 | 1,941 | 0,076 | 4,719 | 38,448 | 132,89 |
+
+A amostragem registrou processos concorrentes no primeiro braço e perto do fim do terceiro. O pré-teste encontrou QEMU ativo e encerrou a série antes do quarto braço. A série fica incompleta e os dois pares são inelegíveis para estimar ganho de CPU ou latência. Os três replays reproduziram as auditorias originais. Arquivos e logs de ocupação em `E:/Luminor-SBC-evidence/P6-native-c128-ABBA.f9itmak3`, SHA-256 de `verification.sha256` `2912576a2622aa5011a3ee7262099485cfa79fdeb7decc11c82f1a597061a6bf`.
