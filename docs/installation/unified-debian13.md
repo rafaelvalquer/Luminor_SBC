@@ -69,6 +69,22 @@ A conferência com `sha256sum --check --strict --quiet SHA256SUMS` validou a exp
 
 Este resultado cobre a persistência em VM descartável. A repetição com armazenamento dedicado no laboratório autorizado, a comparação QG7, o cenário integral e o soak de 72 horas permanecem pendentes.
 
+### Inventário consolidado do manifesto 210732ab
+
+A auditoria leu `/var/lib/dpkg/status` do disco desligado do destino P8 com `debugfs -R 'dump /var/lib/dpkg/status …'`, sem montar ou alterar o disco. `dpkg-query --admindir` confirmou 464 pacotes instalados. Os sete distribuídos pelo manifesto conferiram por nome, versão e arquitetura. O inventário e o hash do disco estão em `/root/luminor-p7/sbom-installed-6e5b0e17.RBuc9l` no Debian WSL. O SHA-256 de `SHA256SUMS` é `b51bb25660cb18d86d226ff504a08d91da0536d09cbaa4507e640750ac8b8527`.
+
+Em um checkout de arquivos da revisão `6e5b0e17`, `npm ci --offline --no-audit --no-fund` e `npm run build -- --sourcemap hidden` usaram Node 22.17.0, npm 10.9.2, TypeScript 5.9.3, Vite 7.3.8 e as flags `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`. Os três arquivos de produção foram comparados com os bytes extraídos do `alpha.tar.gz` verificado. O mapa de fontes do JavaScript idêntico confirmou React 19.2.9, React DOM 19.2.9 e Scheduler 0.27.0. `npm sbom --sbom-format=cyclonedx` registrou 24 componentes instalados, incluindo as ferramentas de build e teste. Os mapas e a árvore de build permanecem na área local de evidências.
+
+A consolidação `consolidate-inventory.py` validou o manifesto do inventário original dos oito binários Go, integrou 16 módulos Go versionados, os 464 pacotes Debian, os 24 componentes npm e os três arquivos do Console. O documento tem 517 componentes e 38 entradas de dependências observadas. A validação do JSON usou `jsonschema 4.25.1` com o schema oficial CycloneDX 1.5. A composição declarada no SBOM é incompleta. A auditoria ainda precisa expandir as relações Debian, revisar a cobertura de licenças e incluir a evidência de build das engines. [Referência CycloneDX 1.5](https://cyclonedx.org/docs/1.5/json/).
+
+Os arquivos ficam em `.worktrees/p7-defer7-offline-recovery/console-composition-6e5b0e17`.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `composition.json` | `467ab6a1587286e7b25d55224f7a47d7f2e84c6010a8d006e89d93ada054d0d6` |
+| `npm-all.cdx.json` | `314487b6471e08ad11c165432bb5cd182c64dd30a3be9c65bc33dbec5291bf31` |
+| `luminor-sbc-210732ab.cdx.json` | `44bb2e1b4154a97d69061fc1ac835603a1ff1cf84b91d2dde662281d639e13a8` |
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.

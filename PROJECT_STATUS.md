@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Inventário do manifesto 210732ab reconciliado com a instalação
+
+A auditoria confirmou 464 pacotes no Debian restaurado da P8 e conferiu os sete distribuídos. O build com mapa isolado reproduziu os três assets do Alpha e identificou React, React DOM e Scheduler no JavaScript entregue. O CycloneDX 1.5 consolidou Debian, Go e npm e passou na validação de schema. A expansão das dependências Debian, a cobertura de licenças e a evidência das ferramentas das engines permanecem pendentes. [Comandos e hashes](docs/installation/unified-debian13.md#inventário-consolidado-do-manifesto-210732ab).
+
 ## Captura e restauração P8 passaram no Alpha com paridade W2
 
 Duas instalações limpas em Debian 13 QEMU usaram o manifesto `210732ab`. O backup de formato 2 preservou 17 itens nas quatro filas e o arquivo frio com recibo. O destino recusou o hash incorreto, restaurou o snapshot válido e terminou com quatro sessões, 28 CDRs, oito tentativas e RTCP correlacionado. O disco somente leitura conservou seu hash. Os três cortes abruptos ainda precisam ser repetidos na candidata. [Reprodução e hashes](docs/installation/restored-clean-debian13.md#backup-w2r2-com-o-alpha-empacotado-em-6e5b0e17).
