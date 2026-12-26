@@ -12,10 +12,11 @@ import time
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "benchmarks/capacity-cps10/generator"))
-from experiment import compile_sbc_config, digest, save_json, write_profile
+from experiment import cap_appendix, compile_sbc_config, digest, save_json, write_profile
 import media
 import ng
 import scenarios
+import sharding
 import system_sampler
 
 SBC_CPUS = (16, 18, 20, 22)
@@ -33,6 +34,33 @@ LOADS = {"c10": Load(142, 5, 5, 60, 2), "c128": Load(480, 12.8, 5, 30, 10)}
 DRAIN_PROFILE = "c128-drain"
 DRAIN_MS = 160
 LOADS[DRAIN_PROFILE] = LOADS["c128"]
+SHARDED_PROFILE = "c128-shards"
+LOADS[SHARDED_PROFILE] = LOADS["c128"]
+
+
+def shard_plan(load):
+    active_calls = round(load.call_seconds * load.target_caps)
+    planned = sharding.plan_shards(active_calls, 4)
+    rate = sharding.rate_parameters(load.target_caps, len(planned))
+    counts = sharding.distribute_calls(load.expected_calls, len(planned))
+    uac_min, uac_max, uas_min, uas_max = cap_appendix(active_calls, len(planned))
+    return [{
+        **asdict(shard), "calls": count, "period_ms": rate["rp_ms"],
+        "offset_ms": round(shard.index * rate["offset_step_s"] * 1000),
+        "uac_rtp_min": uac_min, "uac_rtp_max": uac_max,
+        "uas_rtp_min": uas_min, "uas_rtp_max": uas_max, "limit": 100,
+    } for shard, count in zip(planned, counts)]
+
+
+def recorded_shards(root):
+    profile, load = recorded_load(root)
+    if profile != SHARDED_PROFILE:
+        return [asdict(sharding.plan_shards(1, 1)[0])]
+    inputs = json.loads((root / "bridge-inputs.json").read_text())
+    planned = shard_plan(load)
+    if inputs.get("shards") != planned:
+        raise ValueError("manifesto de shards VirtIO diverge do plano veth")
+    return planned
 
 
 def recorded_load(root):
@@ -48,7 +76,10 @@ def recorded_load(root):
 
 def prepare(out, stage, runtime, load_profile):
     load = LOADS[load_profile]
-    scenarios.write_scenarios(stage, "bridge", load.call_seconds)
+    shards = shard_plan(load) if load_profile == SHARDED_PROFILE else []
+    trunks = [sharding.Shard(row["index"], row["uac_ip"], row["uas_ip"], row["called_number"]) for row in shards]
+    scenarios.write_scenarios(stage, "bridge", load.call_seconds,
+                              called_numbers=[trunk.called_number for trunk in trunks] or None)
     fixture_seconds = load.call_seconds + 15
     quiet_ms = 0
     if load_profile == DRAIN_PROFILE:
@@ -60,12 +91,15 @@ def prepare(out, stage, runtime, load_profile):
         profile_fields["load_profile"] = load_profile
         if quiet_ms:
             profile_fields["rtp_quiet_ms"] = quiet_ms
+        if shards:
+            profile_fields["shards"] = shards
         save_json(stage / "load.json", {
             "load_profile": load_profile, "expected_calls": load.expected_calls,
             "call_ms": round(load.call_seconds * 1000) + quiet_ms,
             "call_period_ms": 1000 // load.target_caps,
+            **({"shards": shards} if shards else {}),
         })
-    write_profile(out / "profile.json", None)
+    write_profile(out / "profile.json", None, trunks)
     compile_sbc_config(ROOT / "engines/opensips/compile-trunks.py", out / "profile.json",
                        out / "opensips.raw.cfg", out / "opensips.cfg", runtime / "modules", False, None)
     save_json(out / "bridge-inputs.json", {

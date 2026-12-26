@@ -85,14 +85,29 @@ func snapshot(proof io.Writer, label string) error {
 }
 
 func run() error {
-	_, err := os.Stat("/bridge/uac.xml")
+	_, err := os.Stat(filepath.Join(bridgeInputs, "load.json"))
+	if os.IsNotExist(err) {
+		_, err = os.Stat(filepath.Join(bridgeInputs, "uac.xml"))
+	}
 	bridge := err == nil
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	addresses := []string{address + "/24"}
+	var load bridgeLoad
 	if bridge {
-		addresses = []string{bridgeUAC + "/24", bridgeUAS + "/32"}
+		load, err = readBridgeLoad()
+		if err != nil {
+			return err
+		}
+		addresses = nil
+		for index, shard := range load.endpoints() {
+			prefix := "/32"
+			if index == 0 {
+				prefix = "/24"
+			}
+			addresses = append(addresses, shard.UACIP+prefix, shard.UASIP+"/32")
+		}
 	}
 	if err := setup(addresses...); err != nil {
 		return err
@@ -106,7 +121,7 @@ func run() error {
 		return err
 	}
 	if bridge {
-		return runBridge(proof)
+		return runBridge(proof, load)
 	}
 	return runEcho(proof)
 }

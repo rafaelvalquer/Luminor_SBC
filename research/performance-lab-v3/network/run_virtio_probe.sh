@@ -15,7 +15,7 @@ if [[ ${2:-} != --inner ]]; then
     fi
     case $profile in
         c10) ;;
-        c128|c128-drain)
+        c128|c128-drain|c128-shards)
             [[ $runtime ]]
             [[ $(df -Pk /dev/shm | awk 'END {print $4}') -ge 2097152 ]] || {
                 printf 'c128 requer 2048 MiB livres em /dev/shm\n' >&2
@@ -47,6 +47,7 @@ if [[ ${2:-} != --inner ]]; then
     tools=(/usr/sbin/ip /usr/bin/tcpdump)
     if [[ $runtime ]]; then
         tools+=(/usr/bin/sipp)
+        if [[ $profile == c128-shards ]]; then tools+=(/usr/bin/taskset); fi
         python3 -B "$here/virtio_bridge_host.py" prepare "$trial" "$stage/bridge" "$runtime" "$profile"
         truncate -s "$evidence_size" "$scratch/evidence.raw"
         mkfs.ext4 -q -F "$scratch/evidence.raw"
@@ -115,6 +116,13 @@ if [[ ${2:-} != --inner ]]; then
         printf '%s\n' "$drain_rc" > "$trial/delete-drain-status"
         if [[ $rc == 0 && $drain_rc != 0 ]]; then rc=$drain_rc; fi
     fi
+    if [[ $profile == c128-shards ]]; then
+        load_rc=0
+        python3 -B "$here/audit_virtio_bridge.py" "$trial" --load-only \
+            > "$trial/load-audit.json" 2> "$trial/load-audit-errors.log" || load_rc=$?
+        printf '%s\n' "$load_rc" > "$trial/load-audit-status"
+        if [[ $rc == 0 && $load_rc != 0 ]]; then rc=$load_rc; fi
+    fi
     printf '%s\n' "$rc" > "$trial/result-status"
     (cd "$trial" && find . -type f ! -path ./manifest.sha256 -print0 | sort -z | xargs -0 sha256sum > manifest.sha256)
     exit "$rc"
@@ -130,6 +138,8 @@ guest_memory=256
 wire_path="$trial/host.pcap"
 capture_command=(tcpdump)
 capture_options=(--immediate-mode -U)
+relay_max=14040
+if [[ $profile == c128-shards ]]; then relay_max=14512; fi
 if [[ $runtime ]]; then
     tap_address=192.168.56.20
     wire_filter='ip and udp and host 192.168.56.20'
@@ -196,7 +206,7 @@ if [[ $runtime ]]; then
     done
     env "LD_LIBRARY_PATH=$runtime/lib:$runtime/modules" taskset -c 16,18,20,22 "$runtime/bin/rtpengine" \
         --config-file=none --interface=192.168.56.20 --listen-ng=127.0.0.1:2223 \
-        --port-min=12000 --port-max=14040 --delete-delay=0 --table=-1 \
+        --port-min=12000 --port-max="$relay_max" --delete-delay=0 --table=-1 \
         --foreground --log-stderr --num-threads=4 > "$trial/rtpengine.log" 2>&1 &
     rtp=$!
     python3 -B "$here/virtio_bridge_host.py" wait-ng "$rtp"

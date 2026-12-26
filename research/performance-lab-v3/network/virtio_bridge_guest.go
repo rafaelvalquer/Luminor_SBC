@@ -86,10 +86,25 @@ func (child *bridgeProcess) ready(label string, check func() (bool, error)) erro
 }
 
 type bridgeLoad struct {
-	Profile      string `json:"load_profile"`
-	Calls        int    `json:"expected_calls"`
-	CallMS       int    `json:"call_ms"`
-	CallPeriodMS int    `json:"call_period_ms"`
+	Profile      string        `json:"load_profile"`
+	Calls        int           `json:"expected_calls"`
+	CallMS       int           `json:"call_ms"`
+	CallPeriodMS int           `json:"call_period_ms"`
+	Shards       []bridgeShard `json:"shards"`
+}
+
+type bridgeShard struct {
+	Index     int    `json:"index"`
+	UACIP     string `json:"uac_ip"`
+	UASIP     string `json:"uas_ip"`
+	Calls     int    `json:"calls"`
+	PeriodMS  int    `json:"period_ms"`
+	OffsetMS  int    `json:"offset_ms"`
+	UACRTPMin int    `json:"uac_rtp_min"`
+	UACRTPMax int    `json:"uac_rtp_max"`
+	UASRTPMin int    `json:"uas_rtp_min"`
+	UASRTPMax int    `json:"uas_rtp_max"`
+	Limit     int    `json:"limit"`
 }
 
 func readBridgeLoad() (bridgeLoad, error) {
@@ -105,55 +120,105 @@ func readBridgeLoad() (bridgeLoad, error) {
 	if err := json.Unmarshal(raw, &selected); err != nil {
 		return bridgeLoad{}, err
 	}
-	if (selected.Profile != "c128" && selected.Profile != "c128-drain") ||
-		selected.Calls <= 0 || selected.CallMS <= 0 || selected.CallPeriodMS <= 0 {
+	if selected.Calls <= 0 || selected.CallMS <= 0 || selected.CallPeriodMS <= 0 {
 		return bridgeLoad{}, fmt.Errorf("perfil de carga do guest inválido")
+	}
+	switch selected.Profile {
+	case "c128", "c128-drain":
+		if len(selected.Shards) != 0 {
+			return bridgeLoad{}, fmt.Errorf("shards inesperados no perfil %s", selected.Profile)
+		}
+	case "c128-shards":
+		if err := validateBridgeShards(selected); err != nil {
+			return bridgeLoad{}, err
+		}
+	default:
+		return bridgeLoad{}, fmt.Errorf("perfil de carga do guest desconhecido: %s", selected.Profile)
 	}
 	return selected, nil
 }
 
-func sippBridgeArgs(load bridgeLoad, role, addr, minimum, maximum string) []string {
-	limit := "100"
+func validateBridgeShards(load bridgeLoad) error {
+	if len(load.Shards) != 4 {
+		return fmt.Errorf("esperados quatro shards no guest")
+	}
+	used := map[string]bool{bridgeSBC: true}
+	calls := 0
+	for index, shard := range load.Shards {
+		if shard.Index != index || shard.OffsetMS != index*load.CallPeriodMS ||
+			shard.PeriodMS != len(load.Shards)*load.CallPeriodMS ||
+			shard.Calls <= 0 || shard.Limit <= 0 || shard.UACRTPMin < 1024 ||
+			shard.UACRTPMin >= shard.UACRTPMax || shard.UACRTPMax >= shard.UASRTPMin ||
+			shard.UASRTPMin >= shard.UASRTPMax || shard.UASRTPMax > 65535 {
+			return fmt.Errorf("plano inválido no shard %d", index)
+		}
+		for _, address := range []string{shard.UACIP, shard.UASIP} {
+			ip := net.ParseIP(address).To4()
+			if ip == nil || ip[0] != 192 || ip[1] != 168 || ip[2] != 56 ||
+				ip[3] == 0 || ip[3] == 255 || used[address] {
+				return fmt.Errorf("endereço inválido ou repetido no shard %d: %s", index, address)
+			}
+			used[address] = true
+		}
+		calls += shard.Calls
+	}
+	if calls != load.Calls {
+		return fmt.Errorf("soma de chamadas dos shards diverge da carga")
+	}
+	return nil
+}
+
+func (load bridgeLoad) endpoints() []bridgeShard {
+	if len(load.Shards) != 0 {
+		return load.Shards
+	}
+	limit := 100
 	if load.Profile != "c10" {
-		limit = "160"
+		limit = 160
 	}
+	return []bridgeShard{{
+		UACIP: bridgeUAC, UASIP: bridgeUAS, Calls: load.Calls, PeriodMS: load.CallPeriodMS,
+		UACRTPMin: 21000, UACRTPMax: 25040, UASRTPMin: 25140, UASRTPMax: 29180, Limit: limit,
+	}}
+}
+
+func (load bridgeLoad) label(role string, index int) string {
+	if len(load.Shards) == 0 {
+		return role
+	}
+	return fmt.Sprintf("%s_%d", role, index)
+}
+
+func sippBridgeArgs(label, addr string, calls, limit, minimum, maximum int) []string {
 	return []string{
-		"-sf", filepath.Join(bridgeInputs, role+".xml"),
+		"-sf", filepath.Join(bridgeInputs, label+".xml"),
 		"-i", addr, "-p", "5060", "-mi", addr,
-		"-min_rtp_port", minimum, "-max_rtp_port", maximum,
-		"-m", strconv.Itoa(load.Calls), "-l", limit, "-timeout", "115s", "-nostdin",
-		"-trace_stat", "-stf", filepath.Join(bridgeEvidence, role+".csv"), "-fd", "1",
-		"-trace_err", "-error_file", filepath.Join(bridgeEvidence, role+"_errors.log"),
+		"-min_rtp_port", strconv.Itoa(minimum), "-max_rtp_port", strconv.Itoa(maximum),
+		"-m", strconv.Itoa(calls), "-l", strconv.Itoa(limit), "-timeout", "115s", "-nostdin",
+		"-trace_stat", "-stf", filepath.Join(bridgeEvidence, label+".csv"), "-fd", "1",
+		"-trace_err", "-error_file", filepath.Join(bridgeEvidence, label+"_errors.log"),
 	}
+}
+
+func startBridgeSIPp(ctx context.Context, label, cpus string, args []string) (*bridgeProcess, error) {
+	const sipp = "/usr/bin/sipp"
+	if cpus == "" {
+		return startBridgeProcess(ctx, label+".log", sipp, args...)
+	}
+	return startBridgeProcess(ctx, label+".log", "/usr/bin/taskset",
+		append([]string{"-c", cpus, sipp}, args...)...)
 }
 
 func sippExitAllowed(code int) bool {
 	return code == 0 || code == 253
 }
 
-func waitBridgeCalls(uac, uas *bridgeProcess) (int, int) {
-	// Encerra o processo remanescente se a outra ponta falhar.
-	select {
-	case <-uac.done:
-		if !sippExitAllowed(uac.cmd.ProcessState.ExitCode()) {
-			uas.kill()
-		}
-	case <-uas.done:
-		if !sippExitAllowed(uas.cmd.ProcessState.ExitCode()) {
-			uac.kill()
-		}
-	}
-	<-uac.done
-	<-uas.done
-	return uac.cmd.ProcessState.ExitCode(), uas.cmd.ProcessState.ExitCode()
-}
-
-func bridgeUASListening() (bool, error) {
+func bridgeUASListening(ip string) (bool, error) {
 	table, err := os.ReadFile("/proc/net/udp")
 	if err != nil {
 		return false, err
 	}
-	address := binary.LittleEndian.Uint32(net.ParseIP(bridgeUAS).To4())
+	address := binary.LittleEndian.Uint32(net.ParseIP(ip).To4())
 	endpoint := fmt.Sprintf("%08X:%04X", address, bridgeSIPPort)
 	for _, line := range strings.Split(string(table), "\n") {
 		fields := strings.Fields(line)
@@ -231,8 +296,12 @@ func copyBridgePCAP(ramPCAP string) error {
 	return os.Rename(output.Name(), filepath.Join(bridgeEvidence, "guest.pcap"))
 }
 
-func collectBridge(proof io.Writer) (resultErr error) {
-	for _, name := range []string{"uac.xml", "uas.xml", "uac.alaw", "uas.alaw"} {
+func collectBridge(proof io.Writer, load bridgeLoad) (resultErr error) {
+	names := []string{"uac.alaw", "uas.alaw"}
+	for _, shard := range load.endpoints() {
+		names = append(names, load.label("uac", shard.Index)+".xml", load.label("uas", shard.Index)+".xml")
+	}
+	for _, name := range names {
 		info, err := os.Stat(filepath.Join(bridgeInputs, name))
 		if err != nil {
 			return err
@@ -241,11 +310,6 @@ func collectBridge(proof io.Writer) (resultErr error) {
 			return fmt.Errorf("entrada Bridge vazia ou irregular: %s", name)
 		}
 	}
-	load, err := readBridgeLoad()
-	if err != nil {
-		return err
-	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), 125*time.Second)
 	defer cancel()
 	// A raiz do initramfs reside em RAM, fora do disco virtio de evidência.
@@ -282,31 +346,11 @@ func collectBridge(proof io.Writer) (resultErr error) {
 		return err
 	}
 
-	uas, err := startBridgeProcess(ctx, "uas.log", "/usr/bin/sipp", sippBridgeArgs(load, "uas", bridgeUAS, "25140", "29180")...)
-	if err != nil {
-		return err
+	codes, callsErr := runBridgeCalls(ctx, proof, load)
+	if codes == nil {
+		return callsErr
 	}
-	defer uas.kill()
-	if err := uas.ready("SIPp UAS", bridgeUASListening); err != nil {
-		return err
-	}
-	if err := snapshot(proof, "BEFORE"); err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintf(proof, "LUMINOR_GUEST_LOAD_PROFILE=%s\nLUMINOR_GUEST_READY=1\nLUMINOR_GUEST_START=%d\n",
-		load.Profile, time.Now().UnixNano()); err != nil {
-		return err
-	}
-
-	args := append([]string{fmt.Sprintf("%s:%d", bridgeSBC, bridgeSIPPort)}, sippBridgeArgs(load, "uac", bridgeUAC, "21000", "25040")...)
-	args = append(args, "-r", "1", "-rp", strconv.Itoa(load.CallPeriodMS), "-d", strconv.Itoa(load.CallMS))
-	uac, err := startBridgeProcess(ctx, "uac.log", "/usr/bin/sipp", args...)
-	if err != nil {
-		return err
-	}
-	defer uac.kill()
-	uacExit, uasExit := waitBridgeCalls(uac, uas)
-	status, err := json.Marshal(map[string]int{"uac_exit": uacExit, "uas_exit": uasExit})
+	status, err := json.Marshal(codes)
 	if err != nil {
 		return err
 	}
@@ -319,17 +363,113 @@ func collectBridge(proof io.Writer) (resultErr error) {
 	if err := snapshot(proof, "AFTER"); err != nil {
 		return err
 	}
-	if !sippExitAllowed(uacExit) || !sippExitAllowed(uasExit) {
-		return fmt.Errorf("SIPp encerrou com UAC=%d UAS=%d", uacExit, uasExit)
-	}
-	return nil
+	return callsErr
 }
 
-func runBridge(proof io.Writer) error {
+func runBridgeCalls(ctx context.Context, proof io.Writer, load bridgeLoad) (map[string]int, error) {
+	callCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	shards := load.endpoints()
+	children := make(map[string]*bridgeProcess, 2*len(shards))
+	defer func() {
+		for _, child := range children {
+			child.kill()
+		}
+	}()
+	uacCPUs, uasCPUs := "", ""
+	if len(load.Shards) != 0 {
+		uacCPUs, uasCPUs = "0,1", "2,3"
+	}
+	for _, shard := range shards {
+		label := load.label("uas", shard.Index)
+		args := sippBridgeArgs(label, shard.UASIP, shard.Calls, shard.Limit, shard.UASRTPMin, shard.UASRTPMax)
+		child, err := startBridgeSIPp(callCtx, label, uasCPUs, args)
+		if err != nil {
+			return nil, err
+		}
+		children[label] = child
+	}
+	for _, shard := range shards {
+		label := load.label("uas", shard.Index)
+		if err := children[label].ready(label, func() (bool, error) {
+			return bridgeUASListening(shard.UASIP)
+		}); err != nil {
+			return nil, err
+		}
+	}
+	if err := snapshot(proof, "BEFORE"); err != nil {
+		return nil, err
+	}
+	start := time.Now()
+	if _, err := fmt.Fprintf(proof, "LUMINOR_GUEST_LOAD_PROFILE=%s\nLUMINOR_GUEST_READY=1\nLUMINOR_GUEST_START=%d\n",
+		load.Profile, start.UnixNano()); err != nil {
+		return nil, err
+	}
+	type launch struct {
+		Index    int   `json:"index"`
+		LaunchNS int64 `json:"launch_ns"`
+	}
+	launches := make([]launch, 0, len(shards))
+	for _, shard := range shards {
+		if delay := time.Until(start.Add(time.Duration(shard.OffsetMS) * time.Millisecond)); delay > 0 {
+			timer := time.NewTimer(delay)
+			select {
+			case <-callCtx.Done():
+				timer.Stop()
+				return nil, callCtx.Err()
+			case <-timer.C:
+			}
+		}
+		label := load.label("uac", shard.Index)
+		args := []string{fmt.Sprintf("%s:%d", bridgeSBC, bridgeSIPPort)}
+		args = append(args, sippBridgeArgs(label, shard.UACIP, shard.Calls, shard.Limit, shard.UACRTPMin, shard.UACRTPMax)...)
+		args = append(args, "-r", "1", "-rp", strconv.Itoa(shard.PeriodMS), "-d", strconv.Itoa(load.CallMS))
+		child, err := startBridgeSIPp(callCtx, label, uacCPUs, args)
+		if err != nil {
+			return nil, err
+		}
+		children[label] = child
+		launches = append(launches, launch{Index: shard.Index, LaunchNS: time.Now().UnixNano()})
+	}
+	if len(load.Shards) != 0 {
+		record, err := json.Marshal(launches)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := fmt.Fprintf(proof, "LUMINOR_GUEST_SHARD_LAUNCH=%s\n", record); err != nil {
+			return nil, err
+		}
+	}
+
+	type exit struct {
+		label string
+		code  int
+	}
+	results := make(chan exit, len(children))
+	for label, child := range children {
+		go func() {
+			<-child.done
+			results <- exit{label, child.cmd.ProcessState.ExitCode()}
+		}()
+	}
+	codes := make(map[string]int, len(children))
+	var callErr error
+	for range children {
+		result := <-results
+		codes[result.label+"_exit"] = result.code
+		if !sippExitAllowed(result.code) && callErr == nil {
+			callErr = fmt.Errorf("SIPp %s encerrou com código %d", result.label, result.code)
+			cancel()
+		}
+	}
+	return codes, callErr
+}
+
+func runBridge(proof io.Writer, load bridgeLoad) error {
 	if err := mountBridgeEvidence(); err != nil {
 		return err
 	}
-	collectErr := collectBridge(proof)
+	collectErr := collectBridge(proof, load)
 	syscall.Sync()
 	detachErr := syscall.Unmount(bridgeEvidence, 0)
 	if err := errors.Join(collectErr, detachErr); err != nil {

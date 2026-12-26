@@ -1,7 +1,7 @@
 import unittest
 
 from analyze_ng_capture import summarize_commands
-from audit_virtio_egress_gap import SBC_IP, longest_gap
+from audit_virtio_egress_gap import SBC_IP, longest_gap, worst_gap
 
 
 class EgressGapTest(unittest.TestCase):
@@ -37,6 +37,24 @@ class EgressGapTest(unittest.TestCase):
         gap = longest_gap(host, (0, 0.125), include_edges=True)
         self.assertEqual(gap["duration_ms"], 110)
         self.assertTrue(gap["boundary_limited"])
+
+    def test_other_egress_traffic_cannot_mask_a_single_shard_pause(self):
+        host = {
+            (SBC_IP, "uas0", 1): 1_000,
+            (SBC_IP, "uas0", 2): 121_000,
+            ("uac0", SBC_IP, 1): 56_000,
+            ("uas0", SBC_IP, 1): 65_000,
+        }
+        host.update({(SBC_IP, "uas1", index): at for index, at in enumerate(range(1_000, 122_000, 10_000))})
+        global_gap = longest_gap(host, (0, 0.13))
+        shard_gap = longest_gap(host, (0, 0.13), peers=("uac0", "uas0"))
+        self.assertEqual(global_gap["duration_ms"], 10)
+        self.assertEqual(shard_gap["duration_ms"], 120)
+        self.assertEqual(shard_gap["ingress_packets_between_egress"], 1)
+        self.assertEqual(worst_gap({
+            "longest_egress_gap_with_ingress": global_gap,
+            "shards": [{"index": 0, "directions": {"forward": shard_gap, "reverse": None}}],
+        }), (" no shard 0 (forward)", shard_gap))
 
     def test_ng_reports_completed_operations_intersecting_interval(self):
         host = "127.0.0.1"

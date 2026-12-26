@@ -788,6 +788,71 @@ o mapeamento de pares na cadência e no SDP NG exigem adaptação.
 A comparação deve ainda alinhar a faixa RTP do relay e
 registrar a distribuição das CPUs do gerador no guest.
 
+#### Qualificação VirtIO com quatro shards
+
+~~~bash
+sudo bash research/performance-lab-v3/network/run_virtio_bridge_archive.sh +  "$EVIDENCE" "$RUNTIME" c128-shards
+~~~
+
+O perfil compartilha o plano do veth para 480 diálogos, com
+quatro pares SIP de IPs dedicados, destinos 7000–7003, 120
+diálogos por par, período de 400 ms e fases nominais de 0,
+100, 200 e 300 ms. O guest valida os quatro listeners antes
+de liberar os UACs. A afinidade do gerador é configurada
+nas vCPUs 0–1 para UAC e 2–3 para UAS. O RTPengine usa
+12000–14512 e as pontas reutilizam as faixas do veth em
+IPs distintos.
+
+A janela comum dura 30 s e começa 18,1 s após o primeiro
+INVITE do shard 0 no TAP. A prova combina os horários
+seriais de partida com os INVITEs sem retransmissões do fio.
+Ela verifica o período e as fases das coortes completas
+durante a janela, além de CAPS e ciclos SIP e NG em cada
+par. O pareamento PCMA usa as tuplas negociadas no SDP NG
+para vincular os ingressos e egressos ao mesmo diálogo.
+O arquivo preserva a prova de carga separadamente do
+veredito de mídia. A comparação com veth requer reproduzir
+sua janela usando a mesma âncora no fio.
+
+A primeira execução qualificou a carga em QEMU TCG no Debian
+de recuperação. A fila sem outra VM expirou, e a rodada
+funcional registrou concorrência em todas as amostras.
+Os quatro pares confirmaram 120 diálogos e 120 ciclos NG
+cada. A média foi de 128,574 chamadas simultâneas, 9,933
+CAPS medidos e p99 SIP de 14,407 ms.
+
+O guest registrou fases de 0/98,020/198,047/298,041 ms.
+Os primeiros INVITEs no TAP tiveram fases de
+0/83,733/184,847/288,713 ms. Nas 74 coortes completas da
+janela sustentada, os shards 1, 2 e 3 mantiveram fases de
+89,275–104,012 ms, 191,228–203,925 ms e 294,673–306,522 ms.
+O maior desvio do período de 400 ms foi de 9,903 ms.
+
+As duas capturas registraram 1.233.571 datagramas por ponta,
+sem descartes e com paridade. A maior pausa de egresso foi
+de 9,372 ms no agregado e 27,326 ms por shard e direção.
+A prova de carga passou. O veredito de mídia apontou um
+ingresso sem egresso no forward do shard 0 e reprovou o
+perfil. As capturas estão em
+`E:/Luminor-SBC-evidence/P5-VirtIO-c128-shards-functional.iWYKhDpT`.
+O SHA-256 de `01/trial.tar.gz` é
+`445bd73d3f1b2cff43541cf6742ca76ab6695149b7f5bd38e261e0d4fcc34af2`.
+
+O replay integral contabilizou seis ingressos durante NG
+DELETE na janela, quatro sem egresso. Nas chamadas completas
+foram dez ingressos nessa transição, sete sem egresso. Os
+quadros sem par chegaram 7–188 µs após o pedido DELETE e
+antes da confirmação. O resultado mantém aberto o gate
+PCMA na transição.
+
+No PCAP veth histórico, o primeiro INVITE deslocou a janela
+421,834 ms em relação à âncora de lançamento do executor.
+A reconstrução pela âncora comum no fio encontrou 120
+INVITEs por shard, 74 coortes completas e desvio máximo de
+1,129 ms no período. A diferença de condições entre as
+rodadas, incluindo o host compartilhado no VirtIO, deixa
+pendente a comparação de cadência entre os enlaces.
+
 ## Sequência P5
 
 1. Reaproveite a matriz local com --network none e endereços no loopback como

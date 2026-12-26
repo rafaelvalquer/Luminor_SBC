@@ -1,9 +1,10 @@
 from pathlib import Path
 import struct
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from audit_virtio_cadence import UAC_IP, UAS_IP, SBC_IP, extract, peak_span, relay_ingress, sequence_gaps
+from audit_virtio_cadence import UAC_IP, UAS_IP, SBC_IP, audit, extract, peak_span, relay_ingress, sequence_gaps
 
 
 class CadenceTest(unittest.TestCase):
@@ -73,3 +74,35 @@ class CadenceTest(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, "recuo do relógio"):
                 extract(Path("fixture.pcap"), 2)
+
+    def test_cadence_keeps_parity_and_counterparts_with_identical_rtp_in_two_shards(self):
+        shards = [
+            {"index": 0, "uac_ip": UAC_IP, "uas_ip": UAS_IP},
+            {"index": 1, "uac_ip": "192.168.56.101", "uas_ip": "192.168.56.151"},
+        ]
+        payload = struct.pack("!BBHII", 0x80, 8, 17, 160, 123) + b"A" * 160
+        host = {}
+        for index, shard in enumerate(shards):
+            uac, uas = shard["uac_ip"], shard["uas_ip"]
+            start = 100_000 + 500 * index
+            for caller, callee, offset in ((uac, uas, 0), (uas, uac, 2_000)):
+                host[caller, SBC_IP, 21000, 12000, 17, 160, 123, payload] = start + offset
+                host[SBC_IP, callee, 12000, 21000, 17, 160, 123, payload] = start + offset + 100 * (index + 1)
+        guest = {key: at + 50 for key, at in host.items()}
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "rtpengine.log").touch()
+            with (
+                patch("audit_virtio_cadence.recorded_shards", return_value=shards),
+                patch("audit_virtio_cadence.capture", return_value=(Path("fixture.pcap"), "", len(host))),
+                patch("audit_virtio_cadence.verify_load", return_value=((0, 1), {}, {})),
+                patch("audit_virtio_cadence.extract", side_effect=[host, guest, host, dict(list(guest.items())[:-1])]),
+            ):
+                result = audit(root)
+                self.assertEqual(result["directions"]["sbc_to_guest"]["all"]["packets"], 4)
+                for index, shard in enumerate(result["shards"]):
+                    peak = shard["directions"]["sbc_to_guest"]["uas"]["host"]["peak"]["paired_ingress_on_host"]
+                    self.assertEqual(peak["packets"], 1)
+                    self.assertEqual(peak["forward_delay_ms"]["p99"], 0.1 * (index + 1))
+                with self.assertRaisesRegex(ValueError, "capturas divergem"):
+                    audit(root)

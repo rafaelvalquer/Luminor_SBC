@@ -11,13 +11,15 @@ from audit_virtio_bridge import UAC_IP, UAS_IP, SBC_IP, verify_load
 from audit_veth_bridge import capture
 from audit_pcma_payload import rtp_frame
 from rtp_analysis import _ipv4_udp, _iter_pcap, _percentiles
+from virtio_bridge_host import recorded_shards
 
 BUCKET_US = 10_000
 ROLES = {UAC_IP: "uac", UAS_IP: "uas"}
+COUNTERPARTS = {UAC_IP: UAS_IP, UAS_IP: UAC_IP}
 QUEUE_WARNING = re.compile(r"^\[([\d.]+)\].*Too many packets in UDP receive queue", re.M)
 
 
-def extract(path, expected):
+def extract(path, expected, peers=ROLES):
     packets = {}
     records = 0
     latest_us = 0
@@ -31,7 +33,7 @@ def extract(path, expected):
         if udp is None:
             raise ValueError(f"datagrama inválido em {path.name}")
         src, dst, sport, dport, payload, _ = udp
-        if not ((src in ROLES and dst == SBC_IP) or (src == SBC_IP and dst in ROLES)):
+        if not ((src in peers and dst == SBC_IP) or (src == SBC_IP and dst in peers)):
             continue
         parsed = rtp_frame(payload)
         if parsed is None:
@@ -46,7 +48,7 @@ def extract(path, expected):
     return packets
 
 
-def peak_span(keys, clocks, side, host_ingress=None):
+def peak_span(keys, clocks, side, host_ingress=None, *, counterparts=COUNTERPARTS):
     """Usa a janela mais densa num relógio e mede o mesmo conjunto no outro."""
     local, other = clocks[side], clocks["guest" if side == "host" else "host"]
     ordered = sorted(keys, key=local.__getitem__)
@@ -68,7 +70,7 @@ def peak_span(keys, clocks, side, host_ingress=None):
     if host_ingress is not None:
         pairs = []
         for key in selected:
-            sender = UAC_IP if key[1] == UAS_IP else UAS_IP
+            sender = counterparts[key[1]]
             before = host_ingress.get(relay_key(key, sender))
             if before is not None and before <= clocks["host"][key]:
                 pairs.append((before, clocks["host"][key]))
@@ -86,10 +88,10 @@ def relay_key(key, sender):
     return sender, seq, ts, ssrc, rtp_frame(raw)[1]
 
 
-def relay_ingress(host):
+def relay_ingress(host, peers=ROLES):
     clock = {}
     for key, at in host.items():
-        if key[0] in ROLES:
+        if key[0] in peers:
             identity = relay_key(key, key[0])
             # Qualquer reutilização torna a associação de timestamps ambígua.
             clock[identity] = None if identity in clock else at
@@ -109,41 +111,69 @@ def sequence_gaps(keys, timestamps):
     return {"adjacent_pairs": len(gaps), "gap_ms": _percentiles(gaps)}
 
 
+def cadence(keys, clocks, upstream, counterparts):
+    return {
+        "packets": len(keys),
+        **{side: {
+            "peak": peak_span(keys, clocks, side, upstream, counterparts=counterparts),
+            "sequence": sequence_gaps(keys, clocks[side]),
+        } for side in clocks},
+    }
+
+
 def audit(root):
+    shards = recorded_shards(root)
+    counterparts = {
+        ip: peer for shard in shards
+        for ip, peer in ((shard["uac_ip"], shard["uas_ip"]), (shard["uas_ip"], shard["uac_ip"]))
+    }
     host_path, _, host_count = capture(root, "host")
     guest_path, _, guest_count = capture(root / "guest", "guest")
-    host = extract(host_path, host_count)
-    guest = extract(guest_path, guest_count)
+    host = extract(host_path, host_count, counterparts)
+    guest = extract(guest_path, guest_count, counterparts)
     if host.keys() != guest.keys():
         raise ValueError("as duas capturas divergem no RTP que atravessou a interface")
     window, _, _ = verify_load(root, host_path)
     selected = [key for key in host if window[0] <= host[key] / 1_000_000 < window[1]]
     clocks = {"host": host, "guest": guest}
     directions = {}
+    shard_reports = [
+        {**{name: shard[name] for name in ("index", "uac_ip", "uas_ip")}, "directions": {}}
+        for shard in shards
+    ]
     for direction, peer_index, upstream in (
-        ("guest_to_sbc", 0, None), ("sbc_to_guest", 1, relay_ingress(host)),
+        ("guest_to_sbc", 0, None), ("sbc_to_guest", 1, relay_ingress(host, counterparts)),
     ):
-        cohorts = {role: [key for key in selected if key[peer_index] == ip] for ip, role in ROLES.items()}
-        if not all(cohorts.values()):
-            raise ValueError(f"janela do host sem RTP de um endpoint em {direction}")
+        by_peer = {peer: [] for peer in counterparts}
+        for key in selected:
+            if key[peer_index] in by_peer:
+                by_peer[key[peer_index]].append(key)
+        cohorts = {"uac": [], "uas": []}
+        for shard, report in zip(shards, shard_reports):
+            for role in cohorts:
+                peer = shard[f"{role}_ip"]
+                keys = by_peer[peer]
+                if not keys:
+                    raise ValueError(f"janela do host sem RTP de {peer} em {direction}")
+                cohorts[role].extend(keys)
+                if len(shards) > 1:
+                    report["directions"].setdefault(direction, {})[role] = cadence(
+                        keys, clocks, upstream, counterparts
+                    )
         cohorts["all"] = cohorts["uac"] + cohorts["uas"]
         directions[direction] = {
-            role: {
-                "packets": len(keys),
-                **{side: {
-                    "peak": peak_span(keys, clocks, side, upstream),
-                    "sequence": sequence_gaps(keys, clocks[side]),
-                } for side in clocks},
-            }
-            for role, keys in cohorts.items()
+            role: cadence(keys, clocks, upstream, counterparts) for role, keys in cohorts.items()
         }
     warnings = [float(at) for at in QUEUE_WARNING.findall((root / "rtpengine.log").read_text())]
     offsets = [round(at - window[0], 6) for at in warnings if window[0] <= at < window[1]]
-    return {
+    result = {
         "host_window": window, "sliding_window_ms": BUCKET_US / 1000,
         "matched_rtp_total": len(host), "directions": directions,
         "rtpengine_queue_warning_offsets_host_s": offsets,
     }
+    if len(shards) > 1:
+        result["shards"] = shard_reports
+    return result
 
 
 def main():

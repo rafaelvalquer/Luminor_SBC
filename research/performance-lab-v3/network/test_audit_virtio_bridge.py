@@ -1,16 +1,80 @@
 from dataclasses import asdict
 import json
 from pathlib import Path
+import struct
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 import audit_virtio_bridge as bridge
+import audit_pcma_payload as pcma
 from sip_analysis import SipMessage
-from virtio_bridge_host import DRAIN_PROFILE, LOADS, recorded_load
+from virtio_bridge_host import DRAIN_PROFILE, SHARDED_PROFILE, LOADS, recorded_load, recorded_shards, shard_plan
 
 
 class VirtioBridgeAuditTest(unittest.TestCase):
+    def test_media_cannot_be_swapped_between_dialogues_of_one_shard(self):
+        def sdp(ip, port):
+            return f"c=IN IP4 {ip}\r\nm=audio {port} RTP/AVP 8\r\n".encode()
+
+        cycles = {}
+        records = []
+        for index in range(2):
+            offset = index * 2
+            cycles[bytes([index])] = [
+                (1, 1.1, {b"sdp": sdp(bridge.UAC_IP, 21000 + offset)},
+                 {b"sdp": sdp(bridge.SBC_IP, 12000 + offset)}),
+                (1.2, 1.3, {b"sdp": sdp(bridge.UAS_IP, 25140 + offset)},
+                 {b"sdp": sdp(bridge.SBC_IP, 12004 + offset)}),
+                (3, 3.1, {}, {}),
+            ]
+            payload = struct.pack("!BBHII", 0x80, 8, 1, 160, index + 10) + b"A" * 160
+            records += [
+                (2, (bridge.UAC_IP, bridge.SBC_IP, 21000 + offset, 12004 + offset, payload, 172), 1),
+                (2.1, (bridge.SBC_IP, bridge.UAS_IP, 12002 - offset, 25142 - offset, payload, 172), 1),
+            ]
+        with patch.object(pcma, "_iter_pcap", return_value=records), patch.object(
+            pcma, "_ipv4_udp", side_effect=lambda packet, _: packet
+        ):
+            row = pcma.audit(Path("fixture.pcap"), [{"uac_ip": bridge.UAC_IP, "uas_ip": bridge.UAS_IP}],
+                             packet_owner=bridge.negotiated_media_owner(cycles))[0]
+        self.assertEqual((row["matched"], row["ingress_only"], row["egress_only"]), (0, 2, 2))
+
+    def test_sustained_stagger_detects_cohorts_which_sync_after_start(self):
+        shards = shard_plan(LOADS[SHARDED_PROFILE])
+        starts = [[(400 * ordinal + row["offset_ms"]) / 1000 for ordinal in range(120)] for row in shards]
+        self.assertEqual(bridge.sustained_stagger(starts, (18.1, 48.1), shards)["complete_cohorts"], 74)
+        synchronized = [[times[0], *starts[0][1:]] for times in starts]
+        with self.assertRaisesRegex(ValueError, "fases SIPp"):
+            bridge.sustained_stagger(synchronized, (18.1, 48.1), shards)
+
+    def test_four_shards_use_veth_ports_and_stagger(self):
+        load = LOADS[SHARDED_PROFILE]
+        shards = shard_plan(load)
+        self.assertEqual([(row["uac_ip"], row["uas_ip"], row["called_number"]) for row in shards], [
+            ("192.168.56.10", "192.168.56.30", "7000"),
+            ("192.168.56.101", "192.168.56.151", "7001"),
+            ("192.168.56.102", "192.168.56.152", "7002"),
+            ("192.168.56.103", "192.168.56.153", "7003"),
+        ])
+        self.assertEqual([(row["calls"], row["period_ms"], row["offset_ms"]) for row in shards],
+                         [(120, 400, offset) for offset in (0, 100, 200, 300)])
+        self.assertEqual([shards[0][key] for key in ("uac_rtp_min", "uac_rtp_max", "uas_rtp_min", "uas_rtp_max")],
+                         [21000, 25128, 25228, 29356])
+        self.assertEqual(bridge.check_phases([1000, 1100, 1200, 1300], shards, 25), [0, 100, 200, 300])
+        with self.assertRaisesRegex(ValueError, "fases SIPp divergentes"):
+            bridge.check_phases([1000, 1001, 1002, 1003], shards, 25)
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            inputs = root / "bridge-inputs.json"
+            plan = {**asdict(load), "load_profile": SHARDED_PROFILE, "shards": shards}
+            inputs.write_text(json.dumps(plan))
+            self.assertEqual(recorded_shards(root), shards)
+            shards[0]["uas_ip"] = shards[1]["uas_ip"]
+            inputs.write_text(json.dumps(plan))
+            with self.assertRaisesRegex(ValueError, "manifesto de shards"):
+                recorded_shards(root)
+
     def test_archived_c10_without_profile_still_replays(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)

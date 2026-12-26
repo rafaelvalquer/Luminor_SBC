@@ -67,7 +67,7 @@ def stream_delay_summary(ingress, egress, matched):
     }
 
 
-def audit(path, shards, *, stream_delays=False, window=None, closed_ingress_ms=None):
+def audit(path, shards, *, stream_delays=False, window=None, closed_ingress_ms=None, packet_owner=None):
     paths = {}
     for index, shard in enumerate(shards):
         uac, uas = shard["uac_ip"], shard["uas_ip"]
@@ -93,12 +93,15 @@ def audit(path, shards, *, stream_delays=False, window=None, closed_ingress_ms=N
         index, direction, side = paths[udp[:2]]
         table = packets[(side, index, direction)]
         key, payload = frame
+        flow = (udp[0], udp[2], udp[1], udp[3])
+        if packet_owner is not None:
+            key = (*key, packet_owner(flow, at))
         if key in table:
             duplicates[(index, direction, side)] += 1
         else:
             table[key] = at, payload
             if side == "ingress" and closed_ingress_ms is not None:
-                ingress_tuples[index, direction][key] = (udp[0], udp[2], udp[1], udp[3])
+                ingress_tuples[index, direction][key] = flow
     rows = []
     for index in range(len(shards)):
         for direction in ("forward", "reverse"):

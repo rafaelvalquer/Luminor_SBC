@@ -11,12 +11,19 @@ from analyze_ng_capture import ng_commands
 from audit_veth_bridge import capture
 from audit_virtio_bridge import SBC_IP, verify_load
 from audit_virtio_cadence import extract
+from virtio_bridge_host import recorded_shards
 
 
-def longest_gap(host, window, *, include_edges=False):
+def longest_gap(host, window, *, include_edges=False, peers=None):
     start, stop = (round(value * 1_000_000) for value in window)
-    ingress = sorted(at for key, at in host.items() if key[1] == SBC_IP and start <= at < stop)
-    egress = sorted({at for key, at in host.items() if key[0] == SBC_IP and start <= at < stop})
+    ingress = sorted(
+        at for key, at in host.items()
+        if key[1] == SBC_IP and start <= at < stop and (peers is None or key[0] == peers[0])
+    )
+    egress = sorted({
+        at for key, at in host.items()
+        if key[0] == SBC_IP and start <= at < stop and (peers is None or key[1] == peers[1])
+    })
     if include_edges:
         egress = [start, *egress, stop]
     result = None
@@ -56,14 +63,41 @@ def sampler_overlap(path, start, stop):
 def audit(root, *, include_edges=False):
     host, _, count = capture(root, "host")
     window, _, _ = verify_load(root, host)
-    gap = longest_gap(extract(host, count), window, include_edges=include_edges)
+    shards = recorded_shards(root)
+    peers = {shard[key] for shard in shards for key in ("uac_ip", "uas_ip")}
+    packets = extract(host, count, peers)
+    gap = longest_gap(packets, window, include_edges=include_edges)
     report = {"host_window": window, "longest_egress_gap_with_ingress": gap}
     if gap is not None:
         interval = gap["start_epoch"], gap["end_epoch"]
         ng, log, _ = capture(root, "ng")
         report["completed_ng_overlapping"] = ng_commands(ng, log, overlap=interval)["completed_overlapping"]
         report["longest_sampler_interval_overlapping"] = sampler_overlap(root / "sampler.jsonl", *interval)
+    if len(shards) > 1:
+        report["shards"] = []
+        for shard in shards:
+            pair = shard["uac_ip"], shard["uas_ip"]
+            report["shards"].append({
+                **{name: shard[name] for name in ("index", "uac_ip", "uas_ip")},
+                "directions": {
+                    direction: longest_gap(packets, window, include_edges=include_edges, peers=endpoints)
+                    for direction, endpoints in (("forward", pair), ("reverse", pair[::-1]))
+                },
+            })
     return report
+
+
+def worst_gap(report):
+    gaps = [("", report["longest_egress_gap_with_ingress"])] + [
+        (f" no shard {shard['index']} ({direction})", gap)
+        for shard in report.get("shards", [])
+        for direction, gap in shard["directions"].items()
+    ]
+    return max(
+        ((scope, gap) for scope, gap in gaps if gap is not None),
+        key=lambda item: item[1]["duration_ms"],
+        default=("", None),
+    )
 
 
 def main():
@@ -76,9 +110,9 @@ def main():
     except (KeyError, OSError, TypeError, ValueError) as error:
         parser.exit(2, f"{error}\n")
     print(json.dumps(report, indent=2))
-    gap = report["longest_egress_gap_with_ingress"]
+    scope, gap = worst_gap(report)
     if options.max_gap_ms is not None and gap is not None and gap["duration_ms"] > options.max_gap_ms:
-        parser.exit(1, f"pausa de egresso de {gap['duration_ms']} ms excede {options.max_gap_ms} ms\n")
+        parser.exit(1, f"pausa de egresso{scope} de {gap['duration_ms']} ms excede {options.max_gap_ms} ms\n")
 
 
 if __name__ == "__main__":
