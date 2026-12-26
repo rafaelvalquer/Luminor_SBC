@@ -325,6 +325,14 @@ A execução c1250 seguida de c1125, sobre `94be8076`, completou 3.679/3.679 cha
 
 O replay encontrou zero ocorrências sem par dentro dos trechos pareados e zero retransmissões de DELETE. O c1250 preserva a repetição individual e registrou 19,312 µs de CPU RTPengine por pacote. O par invertido fica fora da comparação de custo devido à concorrência no c1125. O comparador confirmou a recusa do par pela ocupação.
 
+### Repetição direta após o reinício
+
+O par c1125/c1250 completou 1.777/1.902 chamadas a 10 CAPS, com zero sessões residuais. O replay das seis capturas verificou 481.491/537.872 pares PCMA sem alteração de bytes ou quadro sem par no interior dos trechos observados. As duas capturas NG confirmaram 1.777/1.902 DELETEs sem retransmissão. Passaram 217 regressões gerais.
+
+O monitor detectou o QEMU em 275 de 634 amostras. A primeira observação ocorreu 79,285 s antes da janela sustentada c1250 e a atividade monitorada atravessou essa janela. O executor registrou `BANCADA_COMPARTILHADA_OU_SEM_AMOSTRAS`. O c1125 terminou antes da presença observada do QEMU e registrou 19,362 µs de CPU RTPengine por pacote no replay de 60 amostras. O par inteiro fica fora da série de custo.
+
+A evidência está em `E:/Luminor-SBC-evidence/P10-frontier-forward-queue.9ycsvZi1/pair`, com SHA-256 do manifesto `60ba442017551270e2b65d15a5f1a3746edecf333607f4ff12c6d1995c7e137c`. O replay de mídia está em `E:/Luminor-SBC-evidence/P10-pair-media.nO7MoFaa`, com SHA-256 do manifesto `41be9ff04c4fd048e9cfab24a3f2f32b0fc41477794efbda96a46464eb5e8828`.
+
 Evidência em `E:/Luminor-SBC-evidence/P10-frontier-reverse-94be8076`, SHA-256 de `pair-evidence.sha256` `b45ed93308db40380fefbf085d1f80b0c803e077b0108bd8257d7eab914162c5`. Replay de mídia em `E:/Luminor-SBC-evidence/P10-pair-media.BdaEPKUV`, SHA-256 de `manifest.sha256` `ccd1f2e576f156d8a80bafe7876a0aa5f3d3100466a09fcde1a6d57e32d49dea`. As 217 regressões passaram.
 
 #### Ordem inversa em bancada livre
