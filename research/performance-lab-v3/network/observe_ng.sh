@@ -43,8 +43,14 @@ grep -q 'listening on lo' "$out/tcpdump.log"
         sockets=$(ss -HuanmepO '( sport = :2223 or dport = :2223 )')
         printf '%s\n' "$sockets"
         while read -r pid; do
-            if [[ -r /proc/$pid/stat ]]; then
-                cat "/proc/$pid/stat" || true
+            stat_path=/proc/$pid/stat
+            if stat_line=$(cat -- "$stat_path" 2>&1); then
+                printf '%s\n' "$stat_line"
+            elif [[ ! -d /proc/$pid ]]; then
+                printf 'process_exit_during_sample pid=%s\n' "$pid"
+            else
+                printf '%s\n' "$stat_line" >&2
+                exit 1
             fi
         done < <(printf '%s\n' "$sockets" | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -nu)
         grep '^Udp:' /proc/net/snmp

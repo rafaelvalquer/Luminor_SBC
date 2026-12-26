@@ -76,3 +76,33 @@ Os seis PCAPs RTP do par BA também foram compactados no NTFS e revalidados por 
 SHA-256 de `block2-f/bridge/result.json` `86e37ec541015ce819fe0e457112dfe850f75009c83e9eb8cf3d80a6bfec6137`, de `block2-control/bridge/result.json` `3bb756cd40066a75243f00a19b062d252e214b4ff3d2ab81e8d919af1dc29873` e de `abba-audit-block1.json` `02967d3db0bafa73e3fa0ce1d40b3eb3780e67307593cd4e9d820a2a776f76c7`.
 
 A próxima rodada começa o segundo bloco com `--pairs 3`. A reserva do Ryzen e o espaço em C: e D: devem ser conferidos antes da carga.
+
+#### Reconciliação do RTP no primeiro bloco
+
+A terceira amostra de F no par BA contém o pacote PCMA de sequência 4323 e SSRC 184063088 no quadro 51, de `192.168.56.151:27854` para `192.168.56.20:16862`. A saída esperada seria de `192.168.56.20:16372` para `192.168.56.101:21754`. Os quadros 14/42 e 8798/8805 registraram a entrada e a saída dos pacotes imediatamente anterior e posterior. O SHA-256 do PCAP é `2441ed7e7a089ac6febc631ae661e0a61b84a892682783b4927f525c49179370`.
+
+O offer e o answer NG nos quadros 3189–3192 associam as duas portas à sessão `568.377`. O DELETE nos quadros 8487/8488 registra 4.999 pacotes na entrada e na saída desse SSRC, sem erros, com o mesmo último número de sequência e timestamp RTP. Os contadores agregados do RTPengine não identificam o destino de um pacote específico. A lacuna do PCAP segue registrada.
+
+O replay dos quatro braços conciliou os contadores de entrada e saída por direção em 6.608 sessões. O RTPengine registrou 66.074.940 pacotes em cada lado e zero erros nos contadores de stream.
+
+| Braço | Sessões | Pacotes de entrada | Pacotes de saída |
+| --- | ---: | ---: | ---: |
+| AB, controle | 1.652 | 16.518.448 | 16.518.448 |
+| AB, F | 1.652 | 16.518.978 | 16.518.978 |
+| BA, F | 1.652 | 16.518.829 | 16.518.829 |
+| BA, controle | 1.652 | 16.518.685 | 16.518.685 |
+
+Para reproduzir a análise de cada braço com as capturas NG e seus manifestos locais:
+
+```bash
+python3 -B research/performance-lab-v3/network/audit_ng_rtp_counters.py \
+  .work/wsl-p1-abba-f-20261226-030013/block2-f/ng --expected-calls 1652
+```
+
+### Primeira tentativa do terceiro par
+
+O controle 32/1 sustentou c1000 a 10 CAPS, completou 1.652/1.652 chamadas e chegou a zero sessões residuais. O p99 SIP foi 2,631 ms, o maior p99 RTP interno foi 0,679 ms e a CPU do RTPengine foi de 229,562% de uma CPU. O tcpdump NG registrou 10.471 datagramas e zero descartes de captura.
+
+Durante a saída de um processo, o arquivo `/proc/242/stat` desapareceu entre a checagem de existência e a leitura. O observador detectou o stderr e encerrou antes de produzir o manifesto NG. O auditor marcou o braço como `REVISAR` e excluiu a rodada da comparação. O coletor agora registra a saída do PID e continua a amostragem quando o diretório do processo desapareceu. Erros de leitura com processo ainda presente continuam invalidando a coleta.
+
+A tentativa fica em `attempts/block3-control-ng-stat-20261226-033704`, com o log do lançador e as capturas originais. SHA-256 de `bridge/result.json` `a9f2d432e5fd54280cf9e7f929315eebdd8f2db36ef64008d3c3c8bc2c95496a` e de `ng/ng.pcap` `775d34caa397a18905bf4841a98d918be4ae569b2bb9f0092a0119b189141d0a`.
