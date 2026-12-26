@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from analyze_fp_a2b_pairs import paired_interval, sustained_cpu
+from analyze_fp_a2b_pairs import number, paired_interval, sustained_cpu
 from run_epoll_matrix import SCENARIOS
 
 
@@ -18,6 +18,8 @@ def load_round(directory, scenario, plan):
         return None, None, ["rodada pendente ou cópia parcial"]
     except (OSError, ValueError):
         return None, None, ["evidência ilegível"]
+    if not isinstance(result, dict):
+        return None, None, ["result.json inválido"]
     cpu, reasons = sustained_cpu(result, plan["calls"])
     if f"{hashlib.sha256(data).hexdigest()}  result.json" not in manifest:
         reasons.append("hash de result.json diverge do manifesto")
@@ -48,9 +50,10 @@ def load_round(directory, scenario, plan):
         reasons.append("CPU lógica do gerador saturada ou sem amostras")
 
     row = result.get("metrics_row", {})
-    if (row.get("success_ratio", 0) < 0.999 or row.get("active_avg", 0) < 0.99 * plan["calls"]
-            or row.get("active_min", 0) < 0.99 * plan["calls"]
-            or not 0 < row.get("setup_p99_ms", -1) <= 200
+    if ((number(row.get("success_ratio")) or 0) < 0.999
+            or (number(row.get("active_avg")) or 0) < 0.99 * plan["calls"]
+            or (number(row.get("active_min")) or 0) < 0.99 * plan["calls"]
+            or not 0 < (number(row.get("setup_p99_ms")) or 0) <= 200
             or row.get("ng_calls_after_bye") != 0 or row.get("ng_relayedpacketerrors_delta") != 0):
         reasons.append("gates de carga, SIP ou drenagem")
 
@@ -74,20 +77,25 @@ def main():
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     plan = json.loads((args.output / "plan.json").read_text())
-    deltas = {name: [] for name in SCENARIOS if name != "control"}
+    finalist = plan.get("finalist")
+    candidates = [finalist] if finalist else [name for name in SCENARIOS if name != "control"]
+    if finalist and plan["blocks"] != [["control", finalist], [finalist, "control"]] * 3:
+        raise SystemExit("ordem ABBA divergente")
+    deltas = {name: [] for name in candidates}
     previous_end = ""
     campaign_hashes = None
     for block, order in enumerate(plan["blocks"], 1):
-        if sorted(order) != sorted(SCENARIOS):
+        if sorted(order) != sorted(["control", *candidates]):
             raise SystemExit(f"ordem inválida no bloco {block}")
         rounds = {}
         for name in order:
             run_id = f"block{block}-{name}"
             result, cpu, reasons = load_round(args.output / run_id, name, plan)
             if result is not None:
-                if result.get("run_id") != run_id or not previous_end < result["started_utc"] < result["ended_utc"]:
+                started, ended = result.get("started_utc", ""), result.get("ended_utc", "")
+                if result.get("run_id") != run_id or not previous_end < started < ended:
                     reasons.append("ordem de execução divergente")
-                previous_end = result["ended_utc"]
+                previous_end = max(previous_end, ended)
                 if not reasons:
                     hashes = result["hashes_inputs"]
                     if campaign_hashes is None:
@@ -108,14 +116,25 @@ def main():
                 continue
             deltas[name].append(100 * (cpu - control_cpu) / control_cpu)
 
-    print("\nTriagem exploratória com IC95% por configuração, sem ajuste para múltiplas comparações.")
+    if finalist:
+        print("\nConfirmação ABBA. Cada bloco de quatro rodadas é uma unidade para o IC95%.")
+        values = deltas[finalist]
+        if len(values) == 6:
+            # Os pares AB e BA dentro do mesmo bloco podem compartilhar ruído.
+            deltas[finalist] = [(ab + ba) / 2 for ab, ba in zip(values[::2], values[1::2])]
+        else:
+            print(f"Apenas {len(values)}/6 pares elegíveis. Confirmação incompleta.")
+            return 1
+    else:
+        print("\nTriagem exploratória com IC95% por configuração, sem ajuste para múltiplas comparações.")
     for name, values in deltas.items():
         if len(values) < 2:
             print(f"{name}: {len(values)} pares, IC indisponível")
             continue
         mean, lower, upper = paired_interval(values)
-        print(f"{name}: {len(values)} pares, delta médio {mean:+.2f}%, IC95 [{lower:+.2f}%, {upper:+.2f}%]")
+        unit = "blocos ABBA" if finalist else "pares"
+        print(f"{name}: {len(values)} {unit}, delta médio {mean:+.2f}%, IC95 [{lower:+.2f}%, {upper:+.2f}%]")
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

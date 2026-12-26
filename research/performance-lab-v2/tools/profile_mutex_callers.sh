@@ -45,6 +45,8 @@ if [ -z "$PID" ]; then
     exit 1
 fi
 echo "rtpengine pid=$PID" >> "$LOG"
+read -r executable_hash _ < <(sha256sum "/proc/$PID/exe")
+printf '%s %s\n' "$PID" "$executable_hash" > "$OUT/process.stat"
 
 # 3) espera a rampa terminar (contagem de fds estavel por 10 s) E carga ativa
 #    (>= 500 ticks/5s = 100% de um nucleo); durante a rampa os fds crescem

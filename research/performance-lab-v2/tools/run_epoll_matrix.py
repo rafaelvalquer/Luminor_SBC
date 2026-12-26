@@ -1,4 +1,4 @@
-"""Executa blocos randomizados do EXP-EPOLL-001 no contêiner isolado do Ryzen."""
+"""Executa triagem randomizada ou confirmação ABBA no contêiner isolado do Ryzen."""
 
 import argparse
 import hashlib
@@ -31,6 +31,8 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--seed", type=int, default=25001)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--finalist", choices=tuple(name for name in SCENARIOS if name != "control"),
+                        help="executa três blocos ABBA com a configuração selecionada")
     args = parser.parse_args()
     output = args.output.resolve()
     if not output.is_relative_to((BENCH / "results").resolve()):
@@ -41,13 +43,17 @@ def main():
     plan = {"schema": 1, "seed": args.seed, "blocks": blocks, "calls": 1000,
             "caps": 10, "window": 60, "sbc_cpus": "16,18,20,22",
             "gen_cpus": "24,26,28,30", "support_cpu": 14}
+    if args.finalist:
+        # Cada par tem um controle. Dois pares consecutivos formam um ABBA.
+        plan["blocks"] = [["control", args.finalist], [args.finalist, "control"]] * 3
+        plan["finalist"] = args.finalist
     if not args.resume:
         output.mkdir(parents=True, exist_ok=False)
         (output / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
     elif json.loads((output / "plan.json").read_text()) != plan:
         parser.error("o plano persistido diverge da programação solicitada")
 
-    for block, order in enumerate(blocks, 1):
+    for block, order in enumerate(plan["blocks"], 1):
         for scenario in order:
             run_id = f"block{block}-{scenario}"
             out = output / run_id
