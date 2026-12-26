@@ -603,6 +603,22 @@ A captura tem SHA-256 `cdf9f3ffa5705fc0cdbadead1ed929288da67096f168f138b07b36c54
 
 A prova cobre a janela de lookup do TM em uma transação marcada e compara o resultado com o bundle original. O encerramento SIP ainda requer tratar o 2xx antes de buscar a entidade removida, enviar ACK a cada resposta e um BYE por diálogo confirmado. Também faltam a comparação simultânea com uma transação comum no mesmo processo, a perda do 200 de CANCEL e o teste de áudio no bundle experimental. A candidata de distribuição continua sendo `213a9e3e`.
 
+#### ACK e BYE tardios no bundle de bancada
+
+Instalação isolada em Debian 13 QEMU sem NIC com a versão pareada `0.1.0~ngid8defer16+latelab1+w2deferred1`, manifesto `e9cb308491e671153336fdab3a45068c79ec8e4408c0c3a51380c29954767cac`. O arquivo `setup-late-dialog-lab-bundle-v1/bundle-latelab.tar.gz` tem SHA-256 `4f575c1eaf873bf01b3ba05cc020f7926365c8652b20d0c221fcbb0432bb0dc3`. O índice de build tem SHA-256 `317d5517b0cc322e781358a2bef65993c811878a9163bbd54cb5a7cdfe29965a`. O TM carregado conferiu com o Build ID `22012043df71db9ab2d923efda9e9d4b2b62d513`. O protótipo intercepta a seleção de resposta local quando a transação está marcada para encerramento, recompõe o diálogo UDP e reserva um BYE por tag. O envio fica fora do lock de respostas.
+
+O comando `unshare --net --mount --propagation private bash harness-late-dialog-v1/run.sh` executou uma chamada com oferta de SDP no INVITE e dois diálogos tardios simulados pela operadora alternativa. O script `read-close.py` correlacionou Call-ID, tags, CSeq, branch e direção no PCAP. O chamador recebeu 408 e nenhum 2xx de INVITE. O RTPengine apresentou zero sessões no início e no final e o tcpdump registrou zero descartes.
+
+| To-tag | Quadros 200 do INVITE | Quadros ACK | Quadro BYE e resposta 200 |
+| --- | --- | --- | --- |
+| within-wait | 38 e 42 | 39 e 43 | 40 e 41 |
+| after-wait | 44 | 45 | 46 e 47 |
+| after-retention | 48 | Vazio após expiração da transação | Vazio após expiração da transação |
+
+O PCAP tem SHA-256 `e4b54f297588fcf7f884f83a04df9a6edc37d60f8d56d25b5c77cffc30228469`. A evidência fica em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4/setup-late-dialog-evidence-v1`. O índice `verified-close.sha256` tem SHA-256 `b05cdf99f084eef349ae98be16c14ec7fb5bd2205114a1c557f7f67ec57c0762`.
+
+A revisão independente encontrou condições pendentes para integração. O armamento experimental usa o CANCEL genérico e deve passar para o caminho que confirma o abandono do INVITE inicial por expiração. A reconstrução precisa validar a identidade e o CSeq contra o INVITE transmitido e limitar destinos conforme a política do trunk. Falhas de reconstrução, envio ou capacidade da tabela exigem tratamento explícito. Ainda é preciso testar Contact e Record-Route distintos, transporte, CANCEL sem resposta e transação comum concorrente. O protótipo permanece no bundle de bancada, com a candidata de distribuição em `213a9e3e`.
+
 ## Prévia HMR no console Alpha
 
 No simulador de rotas, selecione **HMR de INVITE inicial** ou **HMR de resposta ao INVITE**. Informe a revisão, o trunk de ingresso e a mensagem SIP. Para resposta, informe também o número recebido no INVITE. A prévia exibe original, resultado, cabeçalhos alterados, mapeamento de código e hashes da revisão. O conteúdo é exibido como texto. A interface preserva CRLF de uma mensagem colada por inteiro enquanto o texto permanecer intacto.

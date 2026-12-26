@@ -2,6 +2,10 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Encerramento tardio UDP no bundle experimental
+
+O manifesto e9cb3084 enviou três ACKs para três 2xx tardios dentro da retenção e uma transação BYE por To-tag. A operadora alternativa respondeu 200 aos dois BYEs. O armamento genérico e a validação da identidade original seguem pendentes antes de integrar o protótipo. [PCAP e limites](docs/development/routing-p5.md#ack-e-bye-tardios-no-bundle-de-bancada).
+
 ## Retenção por transação no bundle de bancada
 
 O manifesto experimental abf4a683 instalou o par W2 e conferiu o TM recompilado. O 200 tardio aos 8,059 s chegou ao B2BUA e o de 36,026 s já não encontrou transação no TM. A correção de ACK e BYE continua pendente. [Comandos, quadros e hashes](docs/development/routing-p5.md#bundle-experimental-com-retenção-por-transação).
