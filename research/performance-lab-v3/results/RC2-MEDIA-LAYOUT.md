@@ -103,8 +103,71 @@ Artefatos em `.work/rc2-nft-snapshot-fixtures-20261226`.
 | `baseline.report.json` | `75e29f62afbefab3742dd25e481c4262aa9ac06fed55bf990de6967171e5ca40` |
 | `counter-drift.report.json` | `87d515a734baeae08d6b4e0a0ecb3a20667ffffa6913cd75e61706debfba51bf` |
 
-Para a prova ao vivo, a coleta deve usar `nft -j -n list ruleset`
-no namespace da unidade e ser vinculada à revisão e à invocação.
-O teste de tráfego precisa comprovar um peer aceito e outro recusado.
-O gate de partida também precisa verificar fontes externas ao
+No Debian 13 WSL2, o nftables 1.1.3 extraído dos pacotes Debian
+aplicou a política no namespace descartável. Um datagrama de
+198.51.100.10 chegou à porta 31000. O datagrama de 203.0.113.99
+foi recusado e o contador da regra de mídia aumentou em um.
+A coleta completa por `nft -j -n list ruleset` manteve a mesma
+revisão do layout antes e depois. Os artefatos em
+`.work/wsl-rc2-nft-live-20261226` foram gerados no namespace
+`net:[4026532241]`.
+
+| Artefato do ensaio real | SHA-256 |
+| --- | --- |
+| `before.json` | `3aa17b1e92b580056c28305e3d8aaea12ec6dfc55261a341ffd616a08e64bb5b` |
+| `after.json` | `53dd8d7a55c370c71d42e0cd387a3c44076361f5ea5a715a6e86baef92393826` |
+| `live-proof.json` | `828aebadff801850107d7bb1466f38b5ed2faf508d604c3fa602d1a01e87ff09` |
+
+A partida real da unidade ainda precisa vincular a coleta à
+revisão e à invocação. O gate também verifica fontes externas ao
 ruleset, como roteamento, iptables legado, tc/XDP e identidade do daemon.
+
+## Identidade e recursos na partida histórica
+
+A sonda `ExecStartPost` agora confere as faixas históricas no
+`/proc/MainPID/cmdline`. Também verifica as opções do launcher, o
+modo da unidade, a identidade ELF, o namespace e o inode do socket NG.
+A geração do PID e a configuração observada precisam conferir antes
+e depois do ping. O wrapper inicial pode executar o daemon dentro
+do prazo na mesma geração. Processos substituídos, opções duplicadas
+ou portas fora da atribuição falham na sonda.
+
+| Modo | Tabela permitida no argv | `--no-fallback` |
+| --- | --- | --- |
+| USERSPACE | −1 | Ausente |
+| AUTO | −1 ou tabela da variante | Ausente |
+| KERNEL | 43 em Reference, 44 em Optimized | Presente |
+
+O status conserva os campos do Node Agent e inclui `start_ticks`,
+`port_min`, `port_max` e `table` no limite de 512 bytes. O campo
+`table` registra o argv. O encaminhamento em kernel é comprovado
+pela prova de fluxos e contadores. A sonda usa as faixas atribuídas
+de 30000–30099 e 30100–30199. A ativação de faixas alternativas
+continua condicionada à aprovação do ruleset ativo e à revisão
+comum por invocação da unidade.
+
+Os testes offline conferiram o argv produzido pelo launcher nos três
+modos e o fallback AUTO, a rejeição de duplicatas e desvio de faixa,
+a substituição de PID ou inode, o namespace divergente e o tamanho
+do status. A suíte systemd passou na validação de sintaxe e agora cruza
+o status publicado com `/proc` antes e depois do restart. O ensaio
+systemd real permanece pendente.
+
+Duas execuções no Debian WSL2 iniciaram os processos reais em
+namespaces de rede e montagem distintos. Em cada uma, `/opt` foi
+um tmpfs privado e as duas bibliotecas vieram do pacote RC.2
+verificado. A sonda confirmou as faixas históricas, o modo
+userspace e a geração de cada daemon antes da primeira oferta.
+Depois, cada instância alocou dentro da própria faixa, recusou a
+consulta cruzada e drenou o inventário após DELETE.
+
+| Ensaio | Namespace | `start_ticks` Reference / Optimized | SHA-256 do relatório |
+| --- | --- | --- | --- |
+| Inicial | `net:[4026532241]` | 31510 / 31561 | `13f1b595650051882c691b43c54dd939051c04433adfabdd3b0db5fb911223bf` |
+| Repetição | `net:[4026532302]` | 31641 / 31685 | `0bca157dc06360995ee77420bda3d3074356834871a33ed897dfd0be4fef94c5` |
+
+Os PIDs locais foram 23 e 160 nos dois ensaios. Os ticks e o
+namespace distinguiram as gerações. Artefatos em
+`.work/wsl-rc2-native-startup-proof-retry-20261226`. Esta prova
+executa o parser e o ping contra processos reais. A coleta de
+`StatusText` pelo Node Agent exige uma bancada com systemd PID 1.

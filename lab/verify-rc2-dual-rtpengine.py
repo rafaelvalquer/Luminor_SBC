@@ -150,7 +150,7 @@ def prove_exhaustion(reference, optimized):
             "reference_reallocated": reallocated, "optimized_extra": peer_extra, "error": rejected}
 
 
-def run(archive, sums, installed, *, layout=None, runtime_library_dir=None):
+def run(archive, sums, installed, *, layout=None, runtime_library_dir=None, startup_proof=False):
     verifier = runpy.run_path(str(Path(__file__).resolve().parents[1] / "installer/verify-transcoding-rc2.py"))
     proof, files = verifier["verify"](archive, sums)
     executable = shutil.which("rtpengine")
@@ -171,7 +171,7 @@ def run(archive, sums, installed, *, layout=None, runtime_library_dir=None):
             log = cleanup.enter_context((root / f"{prefix}.log").open("w+"))
             media_ports = (rtp_min, rtp_min + 99)
             options = [
-                "--config-file=none",
+                "--config-file=none", "--nftables-chain=",
                 "--interface=127.0.0.1", f"--listen-ng=127.0.0.1:{port}", "--table=-1",
                 f"--port-min={rtp_min}", f"--port-max={rtp_min + 99}", "--delete-delay=0",
             ]
@@ -199,6 +199,10 @@ def run(archive, sums, installed, *, layout=None, runtime_library_dir=None):
             variant = proof["variants"][prefix]
             if digest != variant["shared_sha256"]:
                 raise RuntimeError(f"{prefix} loaded an unexpected SHA-256")
+            if startup_proof:
+                from rtpengine_rc2 import INSTANCES, wait_ready
+
+                variant["startup_probe"] = wait_ready(process.pid, INSTANCES[prefix], 4, mode="USERSPACE")
             variant.update(pid=process.pid, ng_port=port, mapped_path=str(library),
                            mapped_sha256=digest, media_ports=media_ports,
                            rtp_port=offered_port(request_offer(port, prefix), port, media_ports))
@@ -226,19 +230,25 @@ if __name__ == "__main__":
     parser.add_argument("--installed", action="store_true", help="run from the verified versioned installation")
     parser.add_argument("--isolated-pools", nargs=2, type=Path, metavar=("REFERENCE", "OPTIMIZED"))
     parser.add_argument("--runtime-library-dir", type=Path)
+    parser.add_argument("--startup-proof", action="store_true",
+                        help="confere a sonda de partida das faixas históricas em userspace")
     args = parser.parse_args()
     layout = None
-    if args.isolated_pools:
+    if args.startup_proof and (not args.installed or args.isolated_pools):
+        parser.error("a sonda histórica exige a instalação versionada e as faixas atribuídas")
+    if args.isolated_pools or args.startup_proof:
         links = subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()
         if os.getpid() != 1 or [line.split(": ", 2)[1] for line in links] != ["lo"]:
             parser.error("a prova de pools exige PID 1 e loopback exclusivo")
         if any(subprocess.check_output(["ip", family, "route", "show", "table", "all", "default"]).strip()
                for family in ("-4", "-6")):
             parser.error("a prova de pools exige namespace sem rota padrão")
+    if args.isolated_pools:
         preflight = runpy.run_path(str(Path(__file__).with_name("verify-rc2-media-layout.py")))
         layout = preflight["build"](*args.isolated_pools, legacy=None, policy_bind=IPv4Address("127.0.0.1"),
                                     policy_range=(31000, 31999), ephemeral=(32768, 60999))
         if any(not 4 <= entry["rtp_rtcp_pairs"] <= 16 for entry in layout["instances"].values()):
             parser.error("a prova de esgotamento exige entre 4 e 16 pares de portas por instância")
     print(json.dumps(run(args.archive, args.sha256sums, args.installed,
-                         layout=layout, runtime_library_dir=args.runtime_library_dir), indent=2, sort_keys=True))
+                         layout=layout, runtime_library_dir=args.runtime_library_dir,
+                         startup_proof=args.startup_proof), indent=2, sort_keys=True))

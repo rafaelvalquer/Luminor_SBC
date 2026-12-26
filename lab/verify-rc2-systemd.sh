@@ -2,6 +2,7 @@
 # Run under the lab suite lock on a disposable Debian host or guest.
 set -euo pipefail
 umask 022
+unset PYTHONOPTIMIZE
 if [[ ( $# != 4 && $# != 5 ) || $EUID != 0 ]]; then
     echo "Usage as root: $0 CONFIG_DEB VERIFY_PY ARCHIVE SHA256SUMS [NEW_KERNEL_EVIDENCE_DIR]" >&2
     exit 2
@@ -194,7 +195,7 @@ if [[ -n ${LUMINOR_LAB_RC2_AGENT:-} ]]; then
 fi
 
 check() {
-    local service=$1 pid uid
+    local service=$1 pid uid invocation status
     systemctl is-active --quiet "$service"
     test "$(systemctl show -P DynamicUser "$service")" = yes
     test "$(systemctl show -P NoNewPrivileges "$service")" = yes
@@ -203,8 +204,33 @@ check() {
     uid=$(awk '/^Uid:/ { print $3 }' "/proc/$pid/status")
     test "$uid" -gt 0
     test "$(stat -Lc %i "/proc/$pid/ns/net")" = "$(stat -Lc %i "/run/netns/$ns")"
+    invocation=$(systemctl show -P InvocationID "$service")
+    status=$(systemctl show -P StatusText "$service")
+    python3 -E -B - "$service" "$pid" "$invocation" "$status" "$installed_lib" <<'PY'
+import json
+import os
+from pathlib import Path
+import sys
+
+service, pid, invocation, status, lib = sys.argv[1:]
+sys.path.insert(0, lib)
+from rtpengine_rc2 import INSTANCES, effective_arguments, ng_socket_inode, start_ticks
+
+variant = service.split("@", 1)[1].removesuffix(".service")
+instance = INSTANCES[variant]
+proc = Path("/proc") / pid
+assert 0 < len(status.encode()) <= 512
+evidence = json.loads(status)
+assert evidence["instance"] == variant and evidence["pid"] == int(pid)
+assert evidence["invocation_id"] == invocation and evidence["ng_port"] == instance.ng_port
+assert evidence["port_min"] == instance.rtp_min and evidence["port_max"] == instance.rtp_min + 99
+assert evidence["start_ticks"] == start_ticks(proc)
+assert evidence["network_namespace"] == os.readlink(proc / "ns/net")
+assert evidence["table"] == effective_arguments(proc, instance, None)[1]
+assert ng_socket_inode(proc, instance.ng_port)
+PY
     echo "$service MainPID=$pid UID=$uid"
-    journalctl -b "_SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID "$service")" --no-pager -o cat |
+    journalctl -b "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat |
         grep -F '"sha256":'
 }
 
