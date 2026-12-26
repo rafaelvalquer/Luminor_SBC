@@ -1,5 +1,25 @@
 # Restauração integrada em Debian 13 limpo
 
+## Backup e restore de recusas no manifesto ca5c15c8
+
+`bash run-p8.sh` instalou o mesmo bundle `ca5c15c8` em dois guests QEMU Debian 13 amd64 sem NIC, com systemd e ext4 separados. O perfil de teste habilitou `observability.routing_admission`, com quota de ingresso 2 e do grupo 1. O pacote de configuração declarou `X-Luminor-Routing-Admission: a1`. Os dois inventários dpkg e as listas de pacotes distribuídos coincidiram byte a byte. As credenciais nativas do systemd passaram nos dois boots.
+
+Na origem, a sinalização abriu a porta SIP com o spool mascarado e o journal do systemd confirmou que o launcher desabilitou a publicação r2. A leitura negativa direta do arquivo de runtime encontrou o caminho ausente. Essa leitura fica sem evidência conclusiva. Após religar o spool, a prova exigiu as duas subscrições ativas. Duas transações receberam SIP 503, inclusive na retransmissão, com RTP bilateral e readmissão após BYE. Após remover o cursor e reiniciar o spool, o cursor, o hash do journal e a consulta SQL das duas recusas coincidiram. O capturador empacotado salvou o Alpha e a observabilidade.
+
+O segundo guest montou o backup somente leitura. O restaurador empacotado recusou um digest incorreto e manteve a base vazia. Com o digest correto, restaurou duas sessões, duas tentativas e duas recusas. A configuração do Alpha, o journal de roteamento e as linhas SQL foram conferidos byte a byte. Após retomar o spool, a API retornou exatamente as duas recusas originais. Novas chamadas deixaram quatro sessões, quatro tentativas e quatro recusas no SQL, com os registros anteriores preservados e quatro recusas na API. As duas capturas de tráfego registraram zero descartes no kernel e os dois testes SIP observaram zero sessões RTPengine residuais após a retenção padrão. Os avisos do OpenSIPS sobre `log_stderror` e `uac_auth` ficaram no log do restore. A configuração foi aceita e as chamadas do cenário de quota completaram.
+
+| Evidência em `p8-admission/` | SHA-256 |
+| --- | --- |
+| `SHA256SUMS` | `2ab1791f0106db28d6399fd689d078562abd564cb741ea36e2f40191c4bf2800` |
+| `backup-tested.raw` | `ca45702acfed375b0044029db26c4461479803071af2391a33357dbec2b1fbad` |
+| `capture/evidence/manifest.json` | `9a8deea32e53480fcb8df78dc54a65423e07b7466f47b0049b90702aa5755303` |
+| `capture/evidence.sha256` | `76b3745f80d77530af431983e4de0c0a6e20e80a448a1930f0f6c8bda2b0e9fc` |
+| `restore/evidence.sha256` | `69b31243d5c2832b7073f17c5c5ab84b0afdeacd8d758629594ced6945277322` |
+| `capture/evidence/quota.pcap` | `ba6d9ce9cf649a97f065c6b815a82d7aadd36c61f1ac4559e1914c9b1b6781ed` |
+| `restore/evidence/quota.pcap` | `f28b8ef94229c585dfe20b8b6d5807d11563edd3ace93e6f135fe3a083144678` |
+
+`bash verify-local-evidence.sh` verificou os manifestos, o backup e as comparações entre os dois guests. As evidências ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-admission-e3d4fd36-v2`. Os runners ficam em `.worktrees/p7-defer7-offline-recovery/release-admission-e3d4fd36`. A prova cobre quota de grupo. O cenário integral e a campanha de carga e estabilidade continuam pendentes.
+
 ## Backup e restore com a marca do SIP Ladder no manifesto 7275913d
 
 `run-candidate-p8.sh` aguardou os dois boots da P7, validou os hashes da evidência e abriu o arquivo de distribuição daquele ensaio. Os dois guests Debian 13 em QEMU 10.0.13 instalaram o mesmo manifesto, com seis sistemas ext4 e rede restrita ao loopback. O host conferiu que o perfil e o arquivo de mídia eram idênticos aos da P7. Os scripts estão em `.worktrees/p7-defer7-offline-recovery/release-capture-gap-5bd5a8c5`.

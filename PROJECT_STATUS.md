@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Restore de recusas passou na candidata ca5c15c8
+
+Em dois guests Debian 13, o pacote completo com a1 preservou RTP e readmissão após duas recusas de quota. Replay e restore mantiveram as duas recusas com identidade e conteúdo iguais. O destino registrou duas novas recusas e terminou com quatro sessões, quatro tentativas e quatro recusas. [Comandos, limites e hashes](docs/installation/restored-clean-debian13.md#backup-e-restore-de-recusas-no-manifesto-ca5c15c8).
+
 ## P7 persistente local e SBOM passaram na candidata ca5c15c8
 
 Dois boots com credenciais systemd e ext4 separado passaram no perfil Standard/r2 padrão. O replay e o ciclo r2 → r1 → r2 fecharam com seis sessões, 42 CDRs, 12 tentativas e fila vazia. O CycloneDX da instalação com admissão confirmou 517 componentes e vinculou os sete ELF. P7 externa, QG7, cenário integral e soak permanecem pendentes. [Comandos e hashes](docs/installation/unified-debian13.md#persistência-p7-e-sbom-na-candidata-ca5c15c8).
@@ -10,7 +14,7 @@ O manifesto `ca5c15c8` foi gerado de `e3d4fd36`. Os três pacotes W2 têm versã
 
 ## Quota e replay de recusas Standard/r2 passaram no Debian recuperado
 
-A cópia verificada do Debian iniciou em ext4 com espaço. A base `7275913d` com as alterações de `2b50ada4` confirmou duas recusas de quota, a manutenção do RTP, readmissão e replay misto sem duplicação. O instalador recusou o pacote antigo sem a1 e aceitou o pacote de prova. Falta reempacotar e repetir na candidata integral. [Evidências e limites](docs/development/call-health-intelligence.md#prova-funcional-de-quota-e-replay-de-a1-com-r2).
+A cópia verificada do Debian iniciou em ext4 com espaço. A base `7275913d` com as alterações de `2b50ada4` confirmou duas recusas de quota, a manutenção do RTP, readmissão e replay misto sem duplicação. O instalador recusou o pacote antigo sem a1 e aceitou o pacote de prova. Esse ensaio antecedeu a montagem integral e a repetição no manifesto `ca5c15c8`. [Evidências e limites](docs/development/call-health-intelligence.md#prova-funcional-de-quota-e-replay-de-a1-com-r2).
 
 ## Opt-in de recusas passou nas verificações estáticas do Standard/r2
 
