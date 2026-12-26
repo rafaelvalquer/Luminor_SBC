@@ -206,7 +206,7 @@ O manifesto `213a9e3e` passou reboot, replay, PRACK, failover e a prova instalad
 
 Na mesma candidata, a parada do backend por 6,882 s preservou seis janelas de RTP/RTCP e a retomada reconciliou 31 itens. O backup P8 restaurou duas recusas e confirmou chamadas novas. Nenhum desses ensaios mede CPS, latência, jitter, CPU ou RAM. O Docker Desktop local devolveu acesso negado ao socket na consulta padrão e a consulta autorizada ficou sem resposta. O soak ainda depende de um executor funcional com armazenamento de evidências e perfil comparável.
 
-A bancada funcional executou instalação por SSH, Console em navegador externo à VM, publicação HMR, failover e transcodificação no mesmo boot da candidata `213a9e3e`. A prova usou QEMU TCG e chamadas funcionais, com 18 direções de áudio decodificadas. O próximo passo funcional é observar a sessão ativa e as métricas no Console durante a chamada com manipulação numérica. QG7 continua exigindo comparação em bancada com gerador independente.
+A bancada funcional executou instalação por SSH, Console em navegador externo à VM, publicação HMR, failover e transcodificação no mesmo boot da candidata `213a9e3e`. A extensão confirmou manipulação A/B, o contador de pacotes do RTPengine no Console em 53 janelas de mídia e recuperação após rollback. A prova usou QEMU TCG e uma chamada para a verificação das métricas. O próximo passo funcional é reunir essa sequência com a parada da administração, a reconciliação e o backup/restore. QG7 continua exigindo comparação em bancada com gerador independente.
 
 Quadro dos 15 experimentos: com dados/decididos 002, 003, 004, 005, 006, 007, 008, 009,
 013 e 014 (10); bloqueados por ambiente 001, 010, 011 e 012 (exigem RTPengine real,

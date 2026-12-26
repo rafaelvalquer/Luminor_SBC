@@ -2,6 +2,10 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Roteamento, sessão ativa e rollback em 213a9e3e
+
+No mesmo boot da instalação por SSH, o simulador e o PCAP confirmaram a reescrita `6000/7000 → 6100/97000`. O Chromium exibiu o mesmo identificador do RTPengine durante a chamada, registrou `0 → 1 → 0` sessões e mostrou o contador de pacotes crescendo. RTP e RTCP passaram em 53 janelas. A API recusou a precondição obsoleta do rollback e, com a autorização correta, restaurou o hash da revisão 2. Uma nova chamada PCMA/G.729 completou após o retorno. [Prova, capturas e hashes](docs/installation/v0.1.0-debian13-validation.md#roteamento-telemetria-ao-vivo-e-rollback-em-213a9e3e).
+
 ## Instalação por SSH e Console externo à VM em 213a9e3e
 
 Um mesmo boot do Debian limpo passou provisionamento, acesso por SSH, instalação offline, cadastro inicial, chamada PCMA e consulta no Chromium fora da VM. O Console exibiu dez mensagens SIP e três registros CDR. Depois da consulta, a API publicou HMR e o perfil G.711/G.729. A prévia conferiu com o INVITE e o 200 no fio. Failover, quota e 18 direções de áudio passaram. O host verificou os hashes e o guest preservou endereços e rotas. [Prova no mesmo boot](docs/installation/v0.1.0-debian13-validation.md#instalação-por-ssh-e-console-externo-à-vm-em-213a9e3e).
