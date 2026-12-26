@@ -11,20 +11,39 @@ out=${2:?informe o diretório de saída novo}
 layout=${3:-shared}
 profile=${4:-c16}
 case $layout in
-    shared|split|split-no-stdin|direct|direct-no-stdin|direct-syscalls|direct-syscalls-no-stdin|bridge-no-stdin|f-no-stdin) ;;
+    shared|split|split-no-stdin|direct|direct-no-stdin|direct-syscalls|direct-syscalls-no-stdin|bridge-no-stdin|f-no-stdin|observed-no-stdin) ;;
     *) exit 2 ;;
 esac
+[[ $layout != observed-no-stdin || $profile == c128-epoll ]]
 shards=1
 pollers=4
 rtp_samples=1
 deadline=130
 strict=()
 poller_args=()
+observer_args=()
 case $profile in
     c16) calls=16; caps=4; window=5; settle=2 ;;
     c128)
         [[ $layout == direct-no-stdin || $layout == split-no-stdin ]]
         calls=128; caps=10; window=20; settle=5
+        ;;
+    c128-epoll)
+        [[ $layout == bridge-no-stdin || $layout == observed-no-stdin ]]
+        unset LD_PRELOAD LUMINOR_EPOLL_OBSERVER_EXE LUMINOR_EPOLL_OBSERVER_OUTPUT
+        unset LUMINOR_RTPENGINE_EXTRA_ARGS LUMINOR_RTPENGINE_IO_URING_BUFFERS
+        calls=128; caps=10; window=30; settle=5
+        pollers=32; rtp_samples=3; deadline=160
+        strict=(--strict-measurement --opensips-startup-timeout 45)
+        poller_size=${LUMINOR_P1_POLLER_SIZE:-128}
+        case $poller_size in
+            16|32|64|128|256) ;;
+            *) exit 2 ;;
+        esac
+        poller_args=(--rtpengine-poller-size "$poller_size")
+        if [[ $layout == observed-no-stdin ]]; then
+            observer_args=(--rtpengine-epoll-observer "${LUMINOR_P1_EPOLL_OBSERVER:?informe o interpositor do laboratório}")
+        fi
         ;;
     c1000)
         [[ $layout == bridge-no-stdin || $layout == f-no-stdin ]]
@@ -82,7 +101,7 @@ done
 sipp=$(command -v sipp)
 cpus=$(python3 -B -c 'import os; print(*sorted(os.sched_getaffinity(0)))')
 read -r -a allowed <<< "$cpus"
-if [[ $profile == c1000 || $profile == c1250 ]]; then
+if [[ $profile == c1000 || $profile == c1250 || $profile == c128-epoll ]]; then
     sbc_cpu=16,18,20,22
     support_cpu=14
     uac_cpus=24,26,28,30
@@ -143,7 +162,7 @@ if [[ $layout == direct* ]]; then
 fi
 export LUMINOR_NG_TCPDUMP_USER=$capture_user
 run_id=wsl-bridge-diagnostic-$profile-$layout
-if [[ $profile == c1000 ]]; then
+if [[ $profile == c1000 || $profile == c128-epoll ]]; then
     run_id=$(basename -- "$out")
 fi
 taskset -c "$support_cpu" bash "$here/../network/observe_ng.sh" "$scratch/ng" \
@@ -155,4 +174,4 @@ taskset -c "$support_cpu" bash "$here/../network/observe_ng.sh" "$scratch/ng" \
     --tcpdump-cpu "$support_cpu" --tcpdump-user "$capture_user" \
     --rtpengine-threads "$pollers" --capture sip --rtp-capture sample \
     --rtp-sample-seconds 1.2 --rtp-sample-count "$rtp_samples" --keep-full-pcap --exploration \
-    "${poller_args[@]}" "${strict[@]}" "${stdin_args[@]}" --out "$scratch/bridge"
+    "${poller_args[@]}" "${observer_args[@]}" "${strict[@]}" "${stdin_args[@]}" --out "$scratch/bridge"

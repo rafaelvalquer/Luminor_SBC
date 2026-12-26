@@ -31,12 +31,12 @@ def verified_digest(directory, metadata):
     return digest if digest == metadata.get("sha256") else None
 
 
-def inspect(directory, target, *, scenario="control"):
-    result, cpu, reasons = load_round(directory, scenario, {**PLAN, "calls": target, "finalist": True})
+def inspect(directory, target, *, scenario="control", plan=PLAN):
+    result, cpu, reasons = load_round(directory, scenario, {**plan, "calls": target, "finalist": True})
     if result is None:
         return {"target": target, "status": "UNAVAILABLE", "reasons": reasons}
     caps = number(result.get("metrics_row", {}).get("caps_observed"))
-    if caps is None or abs(caps - PLAN["caps"]) > 0.02 * PLAN["caps"]:
+    if caps is None or abs(caps - plan["caps"]) > 0.02 * plan["caps"]:
         reasons.append("CAPS observado fora de 2% do plano ou indisponível")
     sip_digest = verified_digest(directory, result.get("capture_file") or {})
     sip_log = directory / "capture.log"
@@ -47,8 +47,8 @@ def inspect(directory, target, *, scenario="control"):
     window_start, window_end = number(window.get("start_epoch")), number(window.get("end_epoch"))
     previous_end = window_start
     seen_files, seen_digests, covered_slots = set(), set(), set()
-    slot_count = PLAN["rtp_samples"]
-    slot_width = PLAN["window"] / slot_count
+    slot_count = plan["rtp_samples"]
+    slot_width = plan["window"] / slot_count
     captures = []
     for index, sample in enumerate(result.get("rtp_samples", []), 1):
         metadata = sample.get("capture_file") or {}
@@ -64,7 +64,7 @@ def inspect(directory, target, *, scenario="control"):
         start, end = number(sample.get("start_epoch")), number(sample.get("end_epoch"))
         if (None in (window_start, window_end, previous_end, start, end)
                 or not previous_end <= start < end <= window_end
-                or not 0 <= start - window_start < PLAN["window"]):
+                or not 0 <= start - window_start < plan["window"]):
             reasons.append(f"amostra {index}: posição ou sobreposição incompatível com a janela")
         else:
             slot = int((start - window_start) / slot_width)

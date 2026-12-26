@@ -54,3 +54,50 @@ timeout 70 python3 -B research/performance-lab-v3/profiling/epoll-observer/verif
 ```
 
 Os artefatos da rodada em `.work/p1-epoll-rtp-20261226-014232` têm SHA-256 `0363ed110dbf61b2d0dea007a331464314067cff58af9e3d8cecd5f8eee4bf46` (`result.json`) e `9d625ed2463cb41bed7de6521e8bad516ac99d348317d97b7b36ad0da8f4d7bc` (`observed.tsv`). O verificador rejeitou cópias alteradas com slot omitido, TID divergente e ausência de prontidão de mídia. As tentativas anteriores expuseram a visão incorreta de interfaces via `/sys` e o uso de um argumento ausente no cliente NG. Os dois problemas tiveram regressões adicionadas à suíte multi-instance.
+
+## Sobrecarga com chamadas Bridge
+
+O ensaio diagnóstico usa o mesmo RTPengine 12.5.1.31 com 32 pollers em um epoll, limite de 128 eventos por espera, 128 chamadas PCMA a 10 CAPS e janela de 30 s. Cada braço roda em namespace descartável. Use ordem controle → observado → observado → controle para estimar a variação entre braços e examinar a deriva dos controles. As CPUs de mídia, gerador e coleta seguem a reserva usada na campanha c1000.
+
+Os gates incluem topologia e afinidade observadas, binários e configurações iguais, sucesso SIP, correlação dos BYEs e DELETEs por identidade, inventário NG vazio ao fim e três amostras RTP com captura íntegra e limites do Bridge. No braço observado, valide o hash da biblioteca, o mapeamento no daemon, a identidade do PID medido, todos os pollers presentes na topologia e a cobertura do encerramento. O epoll compartilhado concentra mídia e controle nos mesmos workers. O relatório integral do interpositor informa eventos por espera e por worker ao longo da vida do daemon. Os p99 de mídia e as métricas da janela sustentada vêm do benchmark. Tempo de processamento por lote, justiça entre sessões e espera por pacote exigem evidência adicional.
+
+O diagnóstico estima CPU e p99 com a instrumentação. A magnitude deve ser analisada junto à variação dos controles. Uma rodada WSL2 continua exploratória. Após quantificar a perturbação, use o mesmo desenho para os tamanhos 16, 32, 64, 128 e 256 suportados pelo binário.
+
+```bash
+set -e
+exec 9>>/dev/shm/luminor-epoll-abba.lock
+flock -n 9
+runner=research/performance-lab-v3/capacity/run_local_bridge_diagnostic.sh
+export LUMINOR_P1_EPOLL_OBSERVER=/lab/observer/epoll_observer.so
+export LUMINOR_P1_POLLER_SIZE=128
+bash "$runner" /lab/runtime /lab/evidence/control-a bridge-no-stdin c128-epoll
+bash "$runner" /lab/runtime /lab/evidence/observed-a observed-no-stdin c128-epoll
+bash "$runner" /lab/runtime /lab/evidence/observed-b observed-no-stdin c128-epoll
+bash "$runner" /lab/runtime /lab/evidence/control-b bridge-no-stdin c128-epoll
+python3 -B research/performance-lab-v3/capacity/audit_epoll_observer_bridge.py /lab/evidence --size 128
+```
+
+### Primeiras janelas c128
+
+No diretório `.work/wsl-p1-2-observer-c128-20261226-early`, o primeiro braço observado gerou o TSV, mas o executor falhou ao gravar o metadado de saída do daemon após reusar a variável para a análise RTP. O TSV parcial foi preservado com SHA-256 `f34a8324c23a5908e6192b1131cf9147f28c00d1c3a66099c1dbfab8a925fdfe`. A coleta do código de saída passou para o teardown.
+
+Em `.work/wsl-p1-2-observer-c128-20261226-retry1`, os quatro braços concluíram 380/380 chamadas cada. O replay SIP e NG confirmou as 1.520 identidades, com ambas as transações BYE/200 e DELETE por sessão. Os braços observado B e controle B cobriram 18,995 s e 18,999 s, abaixo dos 19 s exigidos na janela de 20 s. O bloco ficou fora da comparação de CPU. A repetição usa janela de 30 s e preserva a exigência de 95% de cobertura.
+
+### Janela de 30 s no Debian WSL2
+
+Os quatro braços tiveram 29 s de cobertura de CPU na janela sustentada e concluíram 480/480 chamadas a 10 CAPS por rodada. O auditor cruzou 1.920 diálogos com as respectivas duas transações BYE/200 e o DELETE NG. As amostras independentes verificaram 225.170 pares PCMA, sem alteração de payload ou lacuna interna nas janelas dos SSRCs observados.
+
+| Braço | CPU RTPengine (% de um núcleo) | p99 SIP (ms) | Maior p99 RTP interno (ms) |
+| --- | ---: | ---: | ---: |
+| Controle A | 27,828 | 14,803 | 0,102 |
+| Observado A | 29,793 | 14,976 | 0,106 |
+| Observado B | 28,552 | 15,037 | 0,058 |
+| Controle B | 30,104 | 23,327 | 0,059 |
+
+Os deltas de CPU foram +7,06% e −5,16%, com variação de +8,18% entre os controles. Os deltas de p99 RTP foram +0,004 ms e −0,001 ms. A coleta é funcional e a sobrecarga de CPU permanece inconclusiva. Use os contadores instrumentados para diagnóstico de lotes e mantenha a comparação de CPU em braços sem o observador.
+
+Os TSVs tinham 32 TIDs cada, sem omissões ou descartes. Os braços observados registraram 615.209 e 615.245 eventos, com média de 1,054 evento por espera que retornou atividade. Os máximos foram 45 e 18 eventos, com dois retornos acima de 16 por braço e nenhum retorno cheio em 128. O total por worker variou entre 6.349 e 40.112 no braço A e entre 6.944 e 33.112 no B. A distribuição mede os workers, e a justiça entre sessões exige dados por fluxo.
+
+A revisão independente levou à aplicação do preload no comando do RTPengine após `taskset`. O auditor vincula o relatório ao PID usado na amostragem e aos TIDs do snapshot, inclusive quando o observador registra a thread antes da renomeação para `poller`. Os controles negativos rejeitaram um PID estrangeiro e um pico de eventos acima do tamanho configurado, mesmo após recalcular os hashes.
+
+O resultado está em `.work/wsl-p1-2-observer-c128-20261226-w30/overhead-audit.json`, SHA-256 `380213be77fcfa1c0490d6226f78752ad5bea32ecb3b7d0e3ed906705af02957`. A compactação de 27 PCAPs da P1.2 preservou os hashes e recuperou 173.658.112 bytes no destino durante a operação. O próximo canário usa tamanho 16 para medir quantas esperas preenchem o lote e validar o limite aplicado.

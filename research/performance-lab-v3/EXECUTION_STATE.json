@@ -167,7 +167,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Fechar o protocolo de sobrecarga P1.2 do observador epoll no mesmo binário com mídia e controle pareado. A campanha ABBA F WSL2 encerrou com 6 de 6 pares elegíveis e NO_CONFIRMED_GAIN.",
+  "next_action": "Auditar o canário c128 de poller-size 16 e verificar espaço e reserva para a matriz de cinco tamanhos. O bloco a 128 demonstrou coleta por worker, com sobrecarga de CPU inconclusiva.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",

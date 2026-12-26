@@ -519,6 +519,8 @@ def main() -> int:
     parser.add_argument("--rtpengine-threads", type=int)
     parser.add_argument("--rtpengine-poller-per-thread", action="store_true")
     parser.add_argument("--rtpengine-poller-size", type=int)
+    parser.add_argument("--rtpengine-epoll-observer", type=Path,
+                        help="interpositor epoll para diagnóstico Bridge PCMA exploratório")
     parser.add_argument("--rtpengine-io-uring", action="store_true")
     parser.add_argument("--rtpengine-io-uring-buffers", type=int)
     parser.add_argument("--keep-full-pcap", action="store_true")
@@ -562,6 +564,14 @@ def main() -> int:
         parser.error("ajustes via ambiente exigem expectativas de topologia explícitas")
 
     mode = scenarios.canonical_mode(args.mode)
+    observer = args.rtpengine_epoll_observer
+    if observer is not None:
+        if (mode != "bridge" or not args.exploration or args.qualification
+                or args.expect_poller_threads is None or args.rtpengine_io_uring):
+            parser.error("o observador exige Bridge exploratório com topologia epoll explícita")
+        observer = observer.resolve()
+        if not observer.is_file() or any(char.isspace() or char == ":" for char in str(observer)):
+            parser.error("informe um arquivo de observador sem espaços ou dois-pontos no caminho")
     spec = scenarios.MODES[mode]
     shards = sharding.plan_shards(args.calls, args.shards, args.max_calls_per_shard)
     shard_count = len(shards)
@@ -573,6 +583,9 @@ def main() -> int:
         raise SystemExit(f"runtime ausente: {args.runtime}")
 
     out = args.out.resolve()
+    observer_report = out / "epoll-observer.tsv"
+    if observer is not None and (observer_report.exists() or observer_report.is_symlink()):
+        parser.error("o relatório do observador já existe no destino")
     if (out / "result.json").exists() and not args.force:
         raise SystemExit(f"resultado já existe (use --force para reexecutar): {out}")
     out.mkdir(parents=True, exist_ok=True)
@@ -726,6 +739,9 @@ def main() -> int:
         ng_port = 22230 if spec["rc2_engine"] == "reference" else 22231
     uac_min, uac_max, uas_min, uas_max = cap_appendix(args.calls, shard_count)
     env = os.environ.copy()
+    if observer is not None:
+        for key in ("LD_PRELOAD", "LUMINOR_EPOLL_OBSERVER_EXE", "LUMINOR_EPOLL_OBSERVER_OUTPUT"):
+            env.pop(key, None)
     env["LD_LIBRARY_PATH"] = f"{args.runtime / 'lib'}:{args.runtime / 'modules'}"
     env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     # tcpdump usa a libpcap do sistema; o runtime do SBC pode trazer uma
@@ -819,8 +835,19 @@ def main() -> int:
         # SBC: RTPengine + OpenSIPS
         rtp_cmd = [str(args.runtime / "bin/rtpengine")] + rtpengine_extra_args(
             ng_port, args.calls, int(total_runtime_s), tuning)
+        launch_cmd = rtp_cmd
         rtp_env = {"LD_PRELOAD": str(args.rc2_lib)} if rc2 else None
-        rtp = spawn("rtpengine", rtp_cmd, "rtpengine.log", parse_cpus(args.sbc_cpus), rtp_env)
+        if observer is not None:
+            launch_cmd = [
+                "/usr/bin/env", f"LD_PRELOAD={observer}",
+                f"LUMINOR_EPOLL_OBSERVER_EXE={Path(rtp_cmd[0]).resolve()}",
+                f"LUMINOR_EPOLL_OBSERVER_OUTPUT={observer_report}", *rtp_cmd,
+            ]
+            result["rtpengine_epoll_observer"] = {
+                "sha256": digest(observer), "library": str(observer),
+                "report": observer_report.name, "loaded": False,
+            }
+        rtp = spawn("rtpengine", launch_cmd, "rtpengine.log", parse_cpus(args.sbc_cpus), rtp_env)
         wait_ping(ng_port, rtp)
         if args.expect_poller_threads is not None:
             startup = poller_snapshot(rtp.pid)
@@ -833,6 +860,12 @@ def main() -> int:
                 fields = line.split(maxsplit=5)
                 if len(fields) == 6 and fields[5].startswith("/") and ".so" in fields[5]:
                     libraries.add(fields[5])
+            if observer is not None:
+                observation = result["rtpengine_epoll_observer"]
+                observation["pid"] = rtp.pid
+                observation["loaded"] = str(observer) in libraries
+                if not observation["loaded"]:
+                    raise RuntimeError("o observador não foi mapeado pelo RTPengine")
             result["rtpengine_topology"] = {
                 "expected_poller_threads": args.expect_poller_threads,
                 "expected_media_epolls": args.expect_media_epolls,
@@ -1132,6 +1165,11 @@ def main() -> int:
     finally:
         result.setdefault("drain", {})
         cleanup()
+        observation = result.get("rtpengine_epoll_observer")
+        if observation and observation.get("loaded"):
+            observation["daemon_exit_code"] = rtp.returncode
+            if observer_report.is_file():
+                observation["report_sha256"] = digest(observer_report)
         if sampler:
             sampler.stop()
         try:
@@ -1499,6 +1537,12 @@ def main() -> int:
             require_sip=args.capture != "none", require_rtp=args.rtp_capture == "sample")
         if measurement_reason:
             reasons.append(measurement_reason)
+    if observer is not None and result.get("rtpengine_epoll_observer", {}).get("loaded"):
+        observation = result["rtpengine_epoll_observer"]
+        if classification == "PASS" and (observation["daemon_exit_code"] != 0
+                                          or "report_sha256" not in observation):
+            classification = "INVALID_MEASUREMENT"
+            reasons.append("encerramento ou relatório do observador epoll indisponível")
     result["classification"] = classification
     result["classification_reasons"] = reasons
     result["limit_cause"] = limit_cause(result, classification)

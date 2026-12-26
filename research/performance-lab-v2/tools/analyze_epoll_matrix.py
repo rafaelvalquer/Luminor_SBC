@@ -38,7 +38,8 @@ def load_round(directory, scenario, plan):
             or params.get("window_s") != plan["window"]
             or params.get("sbc_cpus") != list(map(int, plan["sbc_cpus"].split(",")))
             or params.get("gen_cpus") != list(map(int, plan["gen_cpus"].split(",")))
-            or params.get("tcpdump_cpu") != plan["support_cpu"] or params.get("shard_count") != 2):
+            or params.get("tcpdump_cpu") != plan["support_cpu"]
+            or params.get("shard_count") != plan.get("shards", 2)):
         reasons.append("parâmetros divergentes do plano")
     cpu_data = result.get("system", {}).get("cpu", {})
     if not 0.95 * plan["window"] <= cpu_data.get("allocated_wall_s", 0) <= plan["window"]:
