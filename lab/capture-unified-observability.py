@@ -22,6 +22,7 @@ STREAMS = {"cdr": ".cdr", "routing": ".r1"}
 W2_STREAMS = {**STREAMS, "rtcp-window": ".r1"}
 W2_CAPTURE_QUEUE = Path("/var/lib/luminor-rtcp-capture")
 W2_JOURNAL_KEY = "LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL"
+W2_DEFERRED_KEY = "LUMINOR_RTCP_W2_DEFERRED"
 WRITERS = ("luminor-sbc-sip-trace.service", "luminor-sbc-api.service",
            "luminor-sbc-agent.service")
 NODE_KEY = "LUMINOR_OBSERVABILITY_NODE"
@@ -184,6 +185,9 @@ def postgres_snapshot(stage, capture_id=None):
 def w2_capture_id(config, tools):
     env = tools["BASE"] / "rtcp-w2.env"
     has_journal = W2_JOURNAL_KEY in config
+    deferred = config.get(W2_DEFERRED_KEY)
+    if W2_DEFERRED_KEY in config and (deferred != "1" or not has_journal):
+        raise RuntimeError("invalid RTCP W2 deferred selection")
     if not has_journal and not os.path.lexists(env):
         return None
     if not has_journal or not os.path.lexists(env) or "rtcp-window" not in tools["STATES"]:
@@ -196,6 +200,10 @@ def w2_capture_id(config, tools):
         values[key] = value
     expected = {"LUMINOR_CDR_NODE", "LUMINOR_RTCP_CAPTURE_ID", "LUMINOR_RTCP_PUBLISHER_UID",
                 "LUMINOR_RTCP_PUBLISHER_GID"}
+    if deferred == "1":
+        expected.add(W2_DEFERRED_KEY)
+    if values.get(W2_DEFERRED_KEY) != deferred:
+        raise RuntimeError("RTCP W2 deferred selection differs between provisioned files")
     if values.keys() != expected or values["LUMINOR_CDR_NODE"] != config[NODE_KEY]:
         raise RuntimeError("RTCP W2 capture configuration does not match the observability node")
     capture_id = values["LUMINOR_RTCP_CAPTURE_ID"]

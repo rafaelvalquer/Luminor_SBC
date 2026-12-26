@@ -174,6 +174,16 @@ def check_ng_recovery(state, required, committed):
         check_ng_artifact(signaling, required)
 
 
+def check_staged_signaling(artifact, required, config, capture_id):
+    env = os.environ.copy()
+    key = CAPTURE["W2_JOURNAL_KEY"]
+    deferred = CAPTURE["W2_DEFERRED_KEY"]
+    env[key] = config[key] if capture_id is not None else ""
+    env[deferred] = config.get(deferred, "0") if capture_id is not None else "0"
+    env[NG_VARIABLE] = "1" if required else "0"
+    subprocess.run([NG_LAUNCHER, "--check", str(artifact)], check=True, env=env)
+
+
 def stage_file(source, temporary, owner, cut=None):
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
     with os.fdopen(os.open(temporary, flags, 0o600), "wb") as out, source.open("rb") as data:
@@ -294,12 +304,7 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                 temporary = destination.parent / Path(entry["reserve"]).name
                 stage_file(source, temporary, owner, cut if index == 0 else None)
                 if destination == CAPTURE["ALPHA_CONFIG"] / "opensips.cfg":
-                    env = os.environ.copy()
-                    key = CAPTURE["W2_JOURNAL_KEY"]
-                    env[key] = config[key] if capture_id is not None else ""
-                    env[NG_VARIABLE] = "1" if required else "0"
-                    subprocess.run([NG_LAUNCHER, "--check", str(temporary)],
-                                   check=True, env=env)
+                    check_staged_signaling(temporary, required, config, capture_id)
                 staged.append((temporary, destination, original))
 
             if installed_ng_context_identity() != required:

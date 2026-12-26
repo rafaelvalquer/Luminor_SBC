@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Contrato de backup para W2 diferido
+
+O leitor de manutenção, a captura e a validação do restore passaram a respeitar a seleção persistida da negociação diferida. O controle A/B reproduziu a recusa do contrato no `.deb` anterior. O guest também revelou um shebang com CRLF, corrigido na montagem do pacote. A execução direta do CLI do bundle `0.1.0~ngid8defer5+restore2+w2deferred1`, os 121 testes Python e a revisão independente passaram. O gate local ainda exige captura e restauração W2 de formato 2 com o mesmo manifesto, arquivo frio e filas pendentes em dois guests. [Provas, pacote e limites](docs/installation/restored-clean-debian13.md#captura-e-restauração-com-w2-diferido-e-routing-trace-r2).
+
 ## Fechamento W2 confirmado com retenção RTP
 
 O RTPengine agora devolve o recibo de fechamento da janela W2 no delete integral com retenção, mantendo o prazo de expiração do RTP. O bundle `0.1.0~ngid8defer4+w2deferred1` passou dois boots Debian 13 sem NIC, com replay e downgrade r2 → r1 → r2. O journal registrou seis aberturas e seis fechamentos e o PostgreSQL admitiu os dois emissores da tentativa vencedora em r1 e no retorno a r2. A homologação da P7 segue pendente da validação externa e do QG7. A próxima prova local é o backup e restore do mesmo bundle com W2 e r2 ativos. [Provas e hashes](docs/architecture/rtp-ng-context-identity.md#fechamento-w2-durante-a-retenção-rtp).

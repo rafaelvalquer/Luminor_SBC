@@ -211,7 +211,10 @@ if [[ -f $stage/usr/lib/luminor/sbc/opensips-runtime-v1.sha256 ]]; then
     sed -i 's/^paired_release=0$/paired_release=1/' "$launcher"
 fi
 install -Dm0644 "$root/installer/journal_rotation_recovery.py" "$stage/usr/lib/luminor/sbc/journal_rotation_recovery.py"
-install -Dm0755 "$root/installer/journal-maintenance.py" "$stage/usr/lib/luminor/sbc/journal-maintenance"
+maintenance="$stage/usr/lib/luminor/sbc/journal-maintenance"
+install -Dm0755 "$root/installer/journal-maintenance.py" "$maintenance"
+# The kernel passes a CR in the shebang to Python as part of the -I option.
+sed -i 's/\r$//' "$maintenance"
 compiler="$stage/opt/luminor/sbc/lib/opensips"
 install -Dm0755 "$root/engines/opensips/compile-trunks.py" "$compiler/compile-trunks.py"
 for module in routing_numbers_v2.py routing_plan_v2.py routing_v2_egress_policies.py render_routing_numbers_v2.py simulate_routing_numbers_v2.py; do

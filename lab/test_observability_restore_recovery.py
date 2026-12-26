@@ -3,6 +3,7 @@ from pathlib import Path
 import runpy
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 class RestoreRecoveryTests(unittest.TestCase):
@@ -45,6 +46,26 @@ class RestoreRecoveryTests(unittest.TestCase):
             check(Path(f"/proc/self/fd/{descriptor}") / artifact.name, True)
         finally:
             os.close(descriptor)
+
+    def test_staged_signaling_uses_provisioned_w2_selection(self):
+        restore = runpy.run_path(str(Path(__file__).with_name("restore-unified-observability.py")))
+        journal_key = restore["CAPTURE"]["W2_JOURNAL_KEY"]
+        deferred_key = restore["CAPTURE"]["W2_DEFERRED_KEY"]
+        artifact = self.root / "opensips.cfg"
+        journal = "/proof/rtcp-window/events.log"
+        for capture_id, config, expected in (
+            (271, {journal_key: journal, deferred_key: "1"}, (journal, "1")),
+            (271, {journal_key: journal}, (journal, "0")),
+            (None, {}, ("", "0")),
+        ):
+            with self.subTest(config=config), patch.dict(os.environ, {journal_key: "/wrong", deferred_key: "invalid"}), \
+                    patch("subprocess.run") as run:
+                restore["check_staged_signaling"](artifact, True, config, capture_id)
+                self.assertEqual(run.call_args.args[0], [restore["NG_LAUNCHER"], "--check", str(artifact)])
+                self.assertTrue(run.call_args.kwargs["check"])
+                env = run.call_args.kwargs["env"]
+                self.assertEqual((env[journal_key], env[deferred_key]), expected)
+                self.assertEqual(env[restore["NG_VARIABLE"]], "1")
 
     def publish(self, item):
         final, reserve = Path(item["final"]), Path(item["reserve"])

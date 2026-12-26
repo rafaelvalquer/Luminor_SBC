@@ -40,6 +40,7 @@ STATES = {
     "rtcp-window": Path("/var/lib/luminor-cdr-rtcp-window"),
 }
 RTCP_WINDOW_JOURNAL = "LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL"
+RTCP_W2_DEFERRED = "LUMINOR_RTCP_W2_DEFERRED"
 
 
 def rename(source, destination, flags):
@@ -66,9 +67,12 @@ def settings(path):
     result = {}
     for line in read_private(path, 0, 4096).decode("ascii").splitlines():
         key, found, value = line.partition("=")
-        if not found or key in result or not key.startswith("LUMINOR_OBSERVABILITY_") or not value:
+        if (not found or key in result or not value
+                or not (key.startswith("LUMINOR_OBSERVABILITY_") or key == RTCP_W2_DEFERRED)):
             raise RuntimeError("invalid provisioned observability contract")
         result[key] = value
+    if RTCP_W2_DEFERRED in result and (result[RTCP_W2_DEFERRED] != "1" or RTCP_WINDOW_JOURNAL not in result):
+        raise RuntimeError("invalid provisioned RTCP W2 deferred selection")
     return result
 
 

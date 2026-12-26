@@ -15,9 +15,42 @@ from unittest.mock import patch
 LAB = Path(__file__).resolve().parent
 CAPTURE = runpy.run_path(str(LAB / "capture-unified-observability.py"))
 RESTORE = runpy.run_path(str(LAB / "restore-unified-observability.py"))
+MAINTENANCE = runpy.run_path(str(LAB.parent / "installer/journal-maintenance.py"))
 
 
 class ObservabilityCaptureContractTest(unittest.TestCase):
+    def test_deferred_selector_must_match_both_provisioned_files(self):
+        selector = CAPTURE["W2_DEFERRED_KEY"]
+        compiler = "LUMINOR_OBSERVABILITY_NODE=fixture\n"
+        compiler += f"{CAPTURE['W2_JOURNAL_KEY']}=/lab/rtcp-window/events.log\n"
+        publisher = ("LUMINOR_CDR_NODE=fixture\nLUMINOR_RTCP_CAPTURE_ID=271\n"
+                     "LUMINOR_RTCP_PUBLISHER_UID=100\nLUMINOR_RTCP_PUBLISHER_GID=101\n")
+        with TemporaryDirectory() as root, patch("pwd.getpwnam", return_value=SimpleNamespace(pw_uid=100)), \
+                patch("grp.getgrnam", return_value=SimpleNamespace(gr_gid=101)):
+            directory = Path(root)
+            settings = MAINTENANCE["settings"]
+            read = lambda path, *_: path.read_bytes()
+            tools = {"BASE": directory, "STATES": {"rtcp-window": directory}, "read_private": read}
+            compiler_file = directory / "observability-compiler.env"
+            publisher_file = directory / "rtcp-w2.env"
+            with patch.dict(settings.__globals__, {"read_private": read}):
+                for compiler_value, publisher_value in (("", ""), ("1", "1"), ("1", ""), ("", "1"), ("1", "0")):
+                    with self.subTest(compiler=compiler_value, publisher=publisher_value):
+                        compiler_file.write_text(compiler + (f"{selector}={compiler_value}\n" if compiler_value else ""))
+                        publisher_file.write_text(publisher + (f"{selector}={publisher_value}\n" if publisher_value else ""))
+                        config = settings(compiler_file)
+                        if compiler_value == publisher_value:
+                            self.assertEqual(CAPTURE["w2_capture_id"](config, tools), 271)
+                        else:
+                            with self.assertRaisesRegex(RuntimeError, "selection differs"):
+                                CAPTURE["w2_capture_id"](config, tools)
+                for invalid in (compiler + f"{selector}=0\n", f"{selector}=1\n",
+                                compiler + f"{selector}=1\n{selector}=1\n",
+                                compiler + f"{selector}_UNKNOWN=1\n"):
+                    compiler_file.write_text(invalid)
+                    with self.assertRaises(RuntimeError):
+                        settings(compiler_file)
+
     def test_selects_only_provisioned_streams_and_locks_capture(self):
         with TemporaryDirectory() as root, patch("pwd.getpwnam", return_value=SimpleNamespace(pw_uid=100)), \
                 patch("grp.getgrnam", return_value=SimpleNamespace(gr_gid=101)):
