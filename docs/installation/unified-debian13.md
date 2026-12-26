@@ -332,6 +332,14 @@ O script `provenance-audit/annotate.py`, com Python 3.13.5 do Debian e jsonschem
 
 Os arquivos ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4/provenance-audit`. O SHA-256 de `luminor-sbc-213a9e3e-v6.cdx.json` é `42f8635ca675f057dbde39cfd445d45e83e571cc7ef398955aa2b663959776dc`. O índice `sbom-provenance.sha256` tem SHA-256 `15ebbada883b0d72f0d9efdbdfbbd13819224895f754863fb559dffcc7e90787`.
 
+#### Reprodução incremental do RTPengine em 213a9e3e
+
+O script `provenance-audit/replay-rtp-incremental-v2.sh` usou o ambiente Debian preservado em overlay, com a árvore original montada somente leitura e sem rede. Ele copiou a árvore-base `sdp-projection-v3` com seus objetos compilados e aplicou o patch de liberação de quota. O patch do build e a versão no repositório diferem no preâmbulo e no contexto do diff. Ambos foram aplicados com `patch -F0 -p1` e produziram arquivos `daemon/call.c` idênticos entre si e ao arquivo preservado no build histórico.
+
+O comando `make -C /build/w2-quota-release-a028dac2-v1/daemon -j1 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine` recompilou `call.o` e fez um link. O binário foi idêntico byte a byte ao daemon distribuído, com SHA-256 `7f67b35ec0015d6b759d5cbdbff95d6c51cf424e2f5f51e3591a6a554107238b` e Build ID `d0a02263befdcc801c92505505adb3fbe9670750`. O resultado cobre a etapa incremental e parte de objetos preservados. A compilação limpa de todas as dependências e os builds do core e dos módulos OpenSIPS ainda precisam de evidência própria.
+
+O índice `provenance-audit/rtp-incremental-replay.sha256` registra o script, o log de compilação, o resultado e o índice do SBOM. Seu SHA-256 é `01023fed7104d16aaf618f8ca50805a44f0ced3239aa56661924d13fe37fd624`.
+
 #### Distribuição 21ecd5d2 com a guarda W2
 
 A distribuição da revisão de código `cac2f99090e4c2c1f880c1074142ef499cf50c9c` mantém os executáveis de mídia de `1b420a3f`, acrescenta a proteção do launcher e o marcador do compilador e usa os pacotes pareados `0.1.0~ngid8defer10+w2deferred1`. O resultado instalado cobre o preflight, a recusa pela API e o RTP/RTCP do perfil ativo. A prova P7 de dois boots registrada acima pertence ao manifesto anterior. [Recusa instalada](../development/media-p2.md#recusa-instalada-em-21ecd5d2).
