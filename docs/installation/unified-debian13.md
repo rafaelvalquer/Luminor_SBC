@@ -77,7 +77,7 @@ Em um checkout de arquivos da revisão `6e5b0e17`, `npm ci --offline --no-audit 
 
 A consolidação `consolidate-inventory.py` validou o manifesto do inventário original dos oito binários Go, integrou 16 módulos Go versionados, os 464 pacotes Debian, os 24 componentes npm e os três arquivos do Console. O documento tem 517 componentes e 38 entradas de dependências observadas. A validação do JSON usou `jsonschema 4.25.1` com o schema oficial CycloneDX 1.5. A composição declarada no SBOM é incompleta. A auditoria ainda precisa expandir as relações Debian, revisar a cobertura de licenças e incluir a evidência de build das engines. [Referência CycloneDX 1.5](https://cyclonedx.org/docs/1.5/json/).
 
-Os arquivos ficam em `.worktrees/p7-defer7-offline-recovery/console-composition-6e5b0e17`.
+Os arquivos ficam em `.worktrees/p7-defer7-offline-recovery/console-composition-6e5b0e17`. Em `consolidation-controls`, uma segunda geração reproduziu o mesmo SHA-256 e o manifesto incorreto retornou 1 antes de produzir um SBOM.
 
 | Artefato | SHA-256 |
 | --- | --- |

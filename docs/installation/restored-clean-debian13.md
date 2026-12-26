@@ -24,7 +24,25 @@ A restauração executou `unshare --mount --propagation private bash p8-host-ver
 | `evidence/restore.log` | `2c343cb86d82db267c0078f86eb411b9c6ba140e63932c64551a7d129ba1ba93` |
 | `evidence/destination-4/call.pcap` | `c71c26a6d7fcd707d2edc36b0820c919764c15394a1c0e14fe18d3bb7462c2de` |
 
-A prova cobre captura e recuperação em VMs descartáveis. Os cortes na preparação, publicação e pós-commit ainda precisam ser repetidos com este snapshot e um destino limpo do mesmo manifesto. A campanha requer espaço para preservar o backup e os discos de evidência.
+A prova cobre captura e recuperação em VMs descartáveis. A recuperação após cortes no mesmo snapshot e manifesto está registrada na seção seguinte.
+
+### Preparação das provas de corte do manifesto 210732ab
+
+O laboratório Windows tinha 2,2 GiB disponíveis na unidade D. O executor fez a instalação limpa e armazenou a raiz de referência e os clones graváveis em tmpfs de 11 GiB, dentro de um namespace de montagem privado do WSL. Uma escrita direta de teste retornou `TMPFS_DIRECT_IO=PASS` antes do QEMU com `cache=none`. O backup original e os arquivos de entrada permaneceram somente leitura. A simulação corta o processo QEMU do guest descartável. O host WSL permanece ativo durante o corte, com as evidências persistidas fora do tmpfs.
+
+Na tentativa `/root/luminor-p7/p8-cut-parity-6e5b0e17`, o baseline não encontrou `/mnt/proof-archive/cdr`. As três VMs encerraram com status 1 no guest antes do marcador de corte, com desligamento normal do QEMU. A nova fixture cria os diretórios vazios `cdr`, `routing` e `rtcp-window` antes do inventário inicial. O `runner.log` da tentativa original tem SHA-256 `fec085dea8235c66cef27a26c8533621df11a5252b4d6a08e33e90cb5e25d986`.
+
+O comando corrigido foi `unshare --mount --propagation private bash run-power-cut-parity-v2.sh` na distribuição `LuminorP7Debian13`. O executor fica em `.worktrees/p7-defer7-offline-recovery/p8-parity-harness-6e5b0e17`. O baseline usou o Alpha instalado do manifesto `210732ab` e confirmou o commit `6e5b0e17`. As três execuções usaram cópias independentes desse destino vazio e o disco de backup verificado `7aaa237bc29d5a6e1044b1518759fb9f3d278df7fda54d5c756d1ff38fa528d1`.
+
+Os QEMU saíram com 137 após os marcadores esperados. Os boots de recuperação tiveram IDs distintos e 15 unidades systemd com `ConditionResult=no` em cada caso. A recuperação da preparação descartou o temporário parcial. O caso de publicação restaurou o baseline com os mesmos inodes, hashes e permissões. As sete contagens SQL e as filas ficaram vazias nesses dois casos. Após o commit, a recuperação preservou as contagens `[2, 14, 26, 4, 4, 0, 8]`, os 17 itens das filas, os journals e o arquivo frio com recibo, todos comparados com o snapshot. Uma segunda execução de `--recover` confirmou ausência de operação pendente nos três casos. Os discos de origem e o backup mantiveram os hashes.
+
+O manifesto de evidências em `/root/luminor-p7/p8-cut-parity-6e5b0e17-v2` passou `sha256sum --check --strict --quiet SHA256SUMS`. O alvo temporário permaneceu ocupado durante a tentativa de desmontagem explícita por causa da montagem filha. A saída do namespace liberou os discos em RAM. A conferência posterior confirmou os dois pontos vazios e nenhum QEMU ativo.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `SHA256SUMS` | `c0f0f872af36f16b480067030b7f12c479b6943308fe82bbb6f7c3f48642fd5c` |
+| `harness.sha256` | `f8d2b6a98169b89995a4ee76270f6dae2129cf085156691568d4c31700ece517` |
+| `runner.log` | `477e0237694262ae8ab4c2f1832a86c3cbd5592e268c9837011995093080ad3a` |
 
 ## Captura e restauração com W2 diferido e Routing Trace r2
 
