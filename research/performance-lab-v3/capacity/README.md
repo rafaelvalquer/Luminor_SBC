@@ -37,3 +37,9 @@ A segunda rodada teve PASS_EXPLORATORIO, 1.902/1.902 a 10 CAPS, média ativa 1.2
 A captura NG tem 12.068 datagramas, 1.902 offers, answers e deletes com resposta, zero descartes do tcpdump e nenhuma resposta sem cookie correspondente. O p99 de offer, answer e delete foi 42,141 / 1,776 / 63,296 ms. O delete mais lento teve 389,642 ms. O maior Recv-Q observado no socket NG do relay foi de 1.280 bytes em amostras de aproximadamente 250 ms, com buffer de 212.992 e zero descartes observados. A falha de drenagem continua intermitente, com um FAIL e um PASS exploratório no patamar. O próximo ensaio usa c1125 para medir a região entre c1000 estável nas rodadas elegíveis e c1250 intermitente.
 
 Dados em .work/p10-c1250-ng-20261226-002952. Os cinco hashes do observador conferiram. SHA-256 de ng.pcap 3f1d4f03eae4dbc4874c8922dc46baa5a3771e5f92b98532c6564bd1929d4086. SHA-256 de result.json 8a23e00ab4033acba7acaa14fe31ae15f72cc003dc8b057da3b43b6baf41c303.
+
+## Degrau intermediário c1125
+
+O controle c1125 concluiu 1.777/1.777, com 10 CAPS, média ativa de 1.124,777 e zero sessões residuais. O SIP p99 foi 415,429 ms, acima de 200 ms, com zero descartes do PCAP SIP. RTPengine em 205,661% de um núcleo e RSS SBC de 274,14 MiB. A primeira captura RTP não confirmou prontidão em três segundos e o executor registrou INVALID_MEASUREMENT. Entre as duas amostras conservadas, a segunda da janela teve p99 interno de 9,075 ms no pior sentido e a terceira de 4,907 ms. O degrau segue fora da faixa qualificada.
+
+Dados em benchmarks/capacity-cps10/results/profiling/v3-p10-bridge-20261226-003823. O log vazio da primeira captura deixa a causa da falha de prontidão em aberto. O reensaio deve registrar o estado do coletor, sua hora de início e a prontidão antes da janela, preservando os mesmos gates de carga e qualidade.
