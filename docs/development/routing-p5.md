@@ -554,6 +554,21 @@ No controle de corrida, o alternativo confirmou o INVITE com 200 durante o encer
 
 A revisão da fonte 3.6.10 identificou dois ciclos de vida. O B2BUA apaga a entidade de saída durante a expiração. O TM também remove a transação da tabela de busca ao sair de WAIT, cujo padrão é 5 s. Aumentar o `wt_timer` atuaria na instância inteira. O desenho a validar mantém o tratamento do INVITE específico no TM durante a janela aplicável e retém somente o estado de encerramento da perna no B2BUA. Mídia e CAC continuam associados ao prazo de estabelecimento. Cada 2xx precisa de ACK, e cada diálogo identificado pela tag remota deve receber um único BYE. Os casos de aceitação incluem retransmissão depois da janela padrão de WAIT, concorrência com CANCEL, mais de uma tag remota e ausência de regressão no CANCEL comum. [RFC 6026 §7.2](https://www.rfc-editor.org/rfc/rfc6026#section-7.2)
 
+### Resposta tardia em 213a9e3e
+
+O controle de compatibilidade usou o manifesto `213a9e3e` e os pacotes `0.1.0~ngid8defer16+w2deferred1` em Debian 13 QEMU sem NIC. O wrapper conferiu o bundle e a raiz verificada, instalou os pacotes e alterou somente a configuração do clone para usar `setup-timeout=3` e `cleanup_period=1`. No ensaio final, o RTPengine usou `delete-delay=0` e foi reiniciado entre as chamadas. As consultas NG partiram de zero sessões e retornaram zero depois de cada chamada.
+
+| Caso | Quadros de referência | Resultado |
+| --- | --- | --- |
+| Alternativa encerra com 487 | 408 no quadro 26, CANCEL no 30, 487 no 33 e ACK no 34 | Sequência SIP confirmada. O probe registrou o 408 aos 4,824 s e saiu com código 1 pelo limite de 4,8 s. |
+| Alternativa confirma tarde com 200 | 408 no quadro 26, CANCEL no 28, 200 do CANCEL no 31 e 200 do INVITE no 32 | Nenhum ACK ou BYE após o 200 do INVITE. Nenhum 200 de INVITE no ingresso. O probe registrou o 408 aos 4,870 s e saiu com código 1. |
+
+O TShark filtrou `sip` e o script `read-wire.py` correlacionou os quadros pelo Call-ID, CSeq e tags. O tcpdump registrou zero descartes nos dois casos. A captura final do controle 487 tem SHA-256 `987bb1ccc322e0d89d263477747376b73dd96240c7fd776649529fbe6172cf7b`. A captura final do 2xx tardio tem SHA-256 `3c3fc53098569300f2c21e6c57bfc454fb8d582fb6c1a2458fa3715a7c74ec3d`.
+
+O diretório de evidências é `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4`. O comando de execução foi `unshare --net --mount --propagation private bash harness-setup-budget-zero-v2/run.sh` a partir dessa raiz. O SHA-256 de `setup-budget-213a-zero-v2/final-checkpoint.sha256` é `e1593b4efb402456946ffc627135ddb3a08055dec8b42d76d4fad1b886cedba1`. O código de saída 0 do wrapper confirma a coleta e o desligamento. A primeira execução, em `setup-budget-213a`, já mostrou a falha SIP e deixou sessões visíveis com a retenção padrão. O wrapper dessa execução saiu 1 por exigir o marcador de uma prova anterior. Uma tentativa intermediária foi recusada antes da instalação por seção RTPengine duplicada. Sua evidência está em `setup-budget-213a-zero/rejected-fixture.sha256`.
+
+O prazo global continua fora da configuração publicada. Para integrá-lo, o próximo incremento deve preservar o estado SIP da perna expirada até tratar o 2xx tardio e repetir os controles de encerramento, devolução de reservas, retransmissão e precisão do prazo.
+
 ## Prévia HMR no console Alpha
 
 No simulador de rotas, selecione **HMR de INVITE inicial** ou **HMR de resposta ao INVITE**. Informe a revisão, o trunk de ingresso e a mensagem SIP. Para resposta, informe também o número recebido no INVITE. A prévia exibe original, resultado, cabeçalhos alterados, mapeamento de código e hashes da revisão. O conteúdo é exibido como texto. A interface preserva CRLF de uma mensagem colada por inteiro enquanto o texto permanecer intacto.
