@@ -271,6 +271,21 @@ O p99 SIP ficou abaixo de 7 ms nos dois braços e nenhum setup passou de 200 ms.
 
 Os manifestos SIP, RTP e NG dos dois braços conferiram. Evidência em `E:/Luminor-SBC-evidence/P10-local-pair-ff8926d6`, SHA-256 de `pair-evidence.sha256` `f1dfa9c997551b2133a8e4df987cf8db917d191a835bd839fcccf551c5648bb7`. O Windows reportou `0x80070070` ao tentar abrir novos processos durante o ensaio. A execução WSL já iniciada terminou com código zero, o relatório foi verificado e C: tinha zero bytes livres ao final. A próxima carga depende de recuperar espaço no volume do sistema.
 
+#### Integridade PCMA e controle NG do par
+
+O replay offline sobre `9b32e5f8` verificou o manifesto do par e o SHA-256 de cada uma das seis capturas RTP. A correspondência usa os endereços do gerador e do SBC, direção, shard, SSRC, sequência e timestamp RTP. O auditor comparou os 160 bytes PCMA de cada par e mediu o atraso entre ingresso e egresso.
+
+| Braço | Pares com payload idêntico | Pacotes sem par dentro do trecho pareado | Pacotes sem par nas bordas | Pacotes em SSRC sem par | DELETEs recebidos e respondidos | p99 de DELETE no fio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| c1000 | 433.593 | 0 | 125 | 288 | 1.652/1.652 | 0,685 ms |
+| c1125 | 489.556 | 0 | 117 | 436 | 1.777/1.777 | 1,081 ms |
+
+O maior p99 dos p95 internos por SSRC foi 0,633 ms no c1000 e 0,733 ms no c1125. Nos 12.818 registros de SSRC por amostra, shard e direção com pelo menos 20 pares, nenhum p95 interno passou de 5 ms. A identidade do payload e a ausência de lacunas se referem aos trechos pareados. A continuidade dos pacotes de borda e dos SSRCs sem par permanece indeterminada.
+
+O PCAP NG confirmou também 3.429 `OFFER` e 3.429 `ANSWER` respondidos, sem retransmissões nesses comandos ou em `DELETE`, sem respostas órfãs e sem aumento de descartes nos sockets observados. Cinco pings por braço ficaram sem resposta fora das respectivas janelas sustentadas. No c1125, o replay SIP encontrou p99 sustentado de 2,600 ms, zero setups acima de 200 ms e o primeiro DELETE em 0,139 ms no log do daemon.
+
+Os relatórios RTP/NG e as 217 regressões estão em `E:/Luminor-SBC-evidence/P10-pair-media.1WbrRjKb`, SHA-256 de `manifest.sha256` `d8a2dc2627ab9d027e8f634cd543a957bfd781054f4df50a5006a6d973454774`. O replay SIP está em `E:/Luminor-SBC-evidence/P10-SIP-setup.qJiwHnbq`, SHA-256 de `manifest.sha256` `62f581673873f8b38e0a592e59d0670d50590b996cd7b1b56112fa0720675b22`.
+
 ## Auditoria PCMA dos trechos capturados
 
 O auditor verificou o SHA-256 de oito PCAPs e comparou os bytes dos pares por shard, direção, SSRC, sequência e timestamp RTP. A posição dos pacotes sem par foi calculada em cada lado, entre o primeiro e o último pacote pareado do mesmo SSRC.

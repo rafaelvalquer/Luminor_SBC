@@ -74,6 +74,8 @@ O executor P10 completou 1.652/1.652 e 1.777/1.777 chamadas nos dois braços sem
 
 Com recursos comuns, o P10 obteve `PAR_EXPLORATORIO` em c1000/c1125. Foram 3.429/3.429 chamadas a 10 CAPS, seis capturas RTP válidas, zero resíduos e nenhuma cauda SIP acima de 200 ms. O Windows continuou com `0x80070070` e C: tinha zero bytes livres no encerramento. A repetição e o próximo patamar de capacidade dependem da recuperação de espaço. [Par aprovado](capacity/README.md#resultado-com-recursos-iguais)
 
+O replay de integridade confirmou 923.149 pares PCMA idênticos e zero pacotes sem par dentro dos trechos pareados. NG respondeu aos 3.429 `DELETE` sem retransmissões. O primeiro DELETE c1125 levou 0,139 ms no log e a cauda SIP histórica ficou ausente. As 217 regressões passaram. [Integridade PCMA e NG](capacity/README.md#integridade-pcma-e-controle-ng-do-par)
+
 O Windows reportou 0x80070070 com cerca de 21 MiB livres em C:. O reinício do Docker recuperou o daemon e outros projetos voltaram a subir. A triagem P1.2 tem uma rodada interrompida antes de produzir evidência válida. A retomada de carga depende de espaço no volume do sistema e de uma reserva exclusiva do Ryzen.
 
 A reconciliação P2 passou em duas rodadas no Debian WSL2, com 32 regressões multi-instance aprovadas. Cada prova confirmou um DELETE para A e 160 pacotes PCMA da sessão B intactos. [Prova no fio](multi-instance/NG_DEFERRED_CLEANUP_WIRE.md)
