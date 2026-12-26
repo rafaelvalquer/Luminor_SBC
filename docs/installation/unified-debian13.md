@@ -239,7 +239,26 @@ O pacote `ec6c1daa` inclui o frontend de `3d69e0d95ffe91649b32d7da4409f1934a2672
 | `alpha-unchanged.sha256` | `08247553348da5659856fe9f5f03a9a15923655b541571abe56d7c6c45016` |
 | `web/assets/index-DN4zJGj3.js` | `dc2a12f49c8f24d5df6a95a4a8f436c3a9aa1904d083650a045b0bbb34dba4b3` |
 
-A cópia local da distribuição fica em `E:/Luminor-SBC-console-3d69e0d9`. O inventário e os logs da montagem ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-active-console-3d69e0d9-v2`. O SBOM consolidado anterior continua vinculado a `ca5c15c8`. O inventário do novo bundle e o CycloneDX npm preservado têm evidência própria.
+A cópia local da distribuição fica em `E:/Luminor-SBC-console-3d69e0d9`. O inventário e os logs da montagem ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-active-console-3d69e0d9-v2`. O SBOM de `ca5c15c8` continua disponível para as evidências daquele manifesto. A seção seguinte identifica o SBOM consolidado de `ec6c1daa`.
+
+#### SBOM consolidado da candidata ec6c1daa
+
+`collect-installed-graph.sh` verificou o manifesto da captura P8, extraiu o status dpkg do guest e reconstruiu o grafo APT offline. Dos 464 pacotes instalados, o grafo registrou 1.515 relações. Foram classificadas 46 cláusulas restantes, com um provedor instalado em 44 e duas alternativas instaladas em dois casos. O inventário do pacote associa os oito executáveis Go ao release. A leitura ELF confirmou oito arquivos, incluindo o OpenSIPS pareado e o RTPengine. Os manifestos da engine e da configuração concordaram nos seis hashes do OpenSIPS pareado.
+
+O build com mapa oculto reproduziu byte a byte os três arquivos web distribuídos. `report-composition.mjs` verificou as versões presentes nos chunks e identificou React 19.2.9, React DOM 19.2.9 e Scheduler 0.27.0 entre os 24 componentes npm instalados para compilação e execução. O CycloneDX npm de produção empacotado manteve o mesmo hash do manifesto anterior. O mapa ficou fora da distribuição.
+
+`consolidate-inventory.py`, `merge-debian-graph-v3.py` e `merge-elf-evidence-v2.py` produziram o CycloneDX 1.5 v5. O schema aceitou 517 componentes e 468 entradas de dependências. Duas gerações conferiram byte a byte. `verify-consolidated.py` confirmou a ligação ao manifesto da candidata e à captura P8. Alterar um hash do inventário fez a consolidação retornar 1 antes de criar o documento. A composição permanece marcada como incompleta enquanto faltarem os registros de build e as declarações de distribuição dos pacotes próprios.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `p8-admission/capture/evidence.sha256` | `5cd5260f601fbcfda7f0248e3ea075d4899e867a03e9c11146405d773b3633bf` |
+| `composition.json` | `7ad3063dfc9170895cf54a1f5679a3b324aebb724485d40ecfc4079735b8e483` |
+| `installed-debian-graph-v3.json` | `0c177ebc17a117d781392e8dd0e68092bbf1cbf8d2bf7a751df108da379425a0` |
+| `inventory/SHA256SUMS` | `239662a5f36c4f7b9066533178b70d09b11d207efe91e0e17e515a0ace3623d4` |
+| `engine-build-evidence-v2/SHA256SUMS` | `92ea09071a52e149b3329cdeeb5abcaefe5019ef9c6bbf00ba4642efae34af60` |
+| `luminor-sbc-ec6c1daa-v5.cdx.json` | `7be048dca060986d38b06863708729a6e776b1558fa13deae145976d0a92fb21` |
+
+O SBOM, as provas de extração e o controle negativo ficam em `E:/Luminor-SBC-console-3d69e0d9/qualification/sbom`. O inventário dpkg e a saída do APT ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-active-console-3d69e0d9-v2/sbom-debian-graph`.
 
 ## Executar a instalação
 
