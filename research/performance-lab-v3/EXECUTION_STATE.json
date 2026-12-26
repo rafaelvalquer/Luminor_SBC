@@ -3,10 +3,10 @@
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",
   "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-dev",
-  "phase": "P1 triagem, P2 diagnóstico, P3 fila funcional, P4/P5 preparação",
+  "phase": "P1 diagnóstico NG, P2 análise de recovery, P3 evidência funcional, P4 reteste e P8 preparação",
   "experiment": "EXP-EPOLL-001",
   "hypothesis": "Dois pollers reduzem a disputa de epoll no Bridge c1000 sob quatro CPUs, com qualidade preservada.",
-  "last_completed": "P1.1 completou 30 rodadas de triagem. G segue para confirmação ABBA. P2 recovery passou rodada inicial e entrou em comparação ABBA.",
+  "last_completed": "P3 funcional em QEMU. ABBA G e recovery OpenSIPS INCONCLUSIVE. Canário NG c128 com 380/380 e captura íntegra.",
   "processes": [
     {
       "container": "luminor-expoll-codex-matrix",
@@ -104,9 +104,24 @@
       "role": "P2 ABBA encerrado, retomado pela sessão 15222 após liberar tmpfs. 12/12, 1/3 bloco elegível.",
       "output": ".work/hostinger-p2-recovery-abba-20261225-231134",
       "runner_commit": "5bdf3376"
+    },
+    {
+      "output": ".work/p1-ng-diag-20261225-235906",
+      "role": "P1 c128 e c1000 PASS. 1.652 ciclos NG completos a c1000, sem novo 503.",
+      "container": "luminor-v3-ng-diag-20261225-235906"
+    },
+    {
+      "output": ".work/p4-bridge-retry-20261226-000117",
+      "role": "P4 2x2 PASS; controle excluído por descarte do tcpdump no volume do Windows.",
+      "container": "luminor-v3-p4-bridge-retry-20261226-000117"
+    },
+    {
+      "output": ".work/p4-bridge-tmp-20261226-000759",
+      "role": "P4 PASS funcional 1x4 e 2x2; zero descartes, zero sessões e processos residuais.",
+      "container": "luminor-v3-p4-bridge-tmp-20261226-000759"
     }
   ],
-  "next_action": "Validar Bridge P4 de duas instâncias no Ryzen liberado e instrumentar a fila NG de P1.",
+  "next_action": "Requalificar P8 no Docker local, preparar reoferta P3.2 em guest e executar o próximo degrau exploratório Bridge.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",
@@ -120,13 +135,17 @@
     "results/P0-CANARIO-HOSTINGER.md",
     "results/P7-IO-URING-INVENTARIO.md",
     "results/P7-IO-URING-ABBA.md",
-    "results/P8-RC2-ABI.md"
+    "results/P8-RC2-ABI.md",
+    "results/P1-NG-DIAGNOSTICO.md",
+    "results/P4-BRIDGE-DUAL.md",
+    "results/p9-chegadas-abba-g.csv"
   ],
   "blockers": [
     "P1 G não cumpriu os gates de confirmação. Hostinger sem módulo e headers.",
     "P4 com 16c/32t exige gerador externo qualificado.",
     "Capacidade kernel não é demonstrável via QEMU TCG.",
-    "Docker Desktop sem /dev/kvm, verificado na sondagem do dispositivo."
+    "Docker Desktop sem /dev/kvm, verificado na sondagem do dispositivo.",
+    "A transferência de scripts, fixtures e bibliotecas P8 para Hostinger aguarda autorização específica após rejeição do revisor automático. A prova local é independente."
   ],
   "completion_criteria": "../performance-lab-v2/COMPLETION_CRITERIA.md"
 }

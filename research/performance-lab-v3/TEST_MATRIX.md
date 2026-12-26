@@ -11,9 +11,10 @@
 | P1.2–P1.3 | Pendente | Perf, tamanho de poller e afinidade dependem da triagem. |
 | P2 c350 | Hipótese de inversão, mitigação INCONCLUSIVE | Dois perfis confirmam espera B2BL/B2BE durante stall. O ABBA recovery teve 1/3 blocos elegíveis. |
 | P3 kernel | Prova funcional PASS | PCMA, PCMU e G.729 em tabelas 43/44 e RTCP bidirecional em fio. Teardown completo. Capacidade e híbrido pendentes. |
-| P4 | Planejamento e fixtures PASS | Orçamento de CPUs e portas disjuntos. Affinity no ciclo SIP ainda exige prova integrada. |
+| P4 | Bridge funcional PASS | 1×4 e 2×2 com duas chamadas, NG no set previsto, mídia sobrevivente e controles 403/404. Capacidade pendente. [Prova](results/P4-BRIDGE-DUAL.md) |
 | P5 | Fixtures e canário Linux PASS | Dez testes e quatro grupos de contadores comparados em netns isolada. Enlace externo e métricas de NIC pendentes. |
 | P6 | Fixtures PASS | Protótipo corrigido, integridade por sessão e perna validada. Comparação UDP e teste integrado pendentes. |
 | P7 | REJECTED para c500 testado | Canário funcional com rings. c500 abortou duas vezes na fila de submissão; 0/3 blocos elegíveis. |
 | P8 | ABI e accounting PASS, coortes históricas auditadas | 32 ensaios PCMA/PCMU por direção. Todos passaram a c10/c14 e excederam o gate SIP interno a c15/c25. Requalificação do runtime 3.0 pendente. |
+| P9.1 | Chegadas medidas | 12 amostras íntegras analisadas. A comparação causal das fases da carga segue pendente. |
 | RC.1 | Pendente | Ver os critérios em ../performance-lab-v2/COMPLETION_CRITERIA.md. |

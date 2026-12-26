@@ -1,0 +1,372 @@
+"""Prova funcional Bridge P4 em dois braços locais de duas chamadas."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+from contextlib import ExitStack
+from dataclasses import dataclass
+from pathlib import Path
+
+from bridge_capture import matches_control, parse_rows, sip_values, verify_capture_tail, verify_controls, verify_trace
+from bridge_config import ARM_NAMES, PEERS, REPO, SBC_IP, make_layout, prepare, write_json
+
+sys.path.insert(0, str(REPO / "benchmarks" / "capacity-cps10" / "generator"))
+import media
+import ng
+import scenarios
+
+
+def cpu_list(value: str) -> tuple[int, ...]:
+    return tuple(int(cpu) for cpu in value.split(","))
+
+
+def command(*argv: str) -> str:
+    return subprocess.check_output(argv, text=True, timeout=20)
+
+
+def wait_for(probe, timeout: float, label: str):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = probe()
+        if value:
+            return value
+        time.sleep(0.10)
+    raise RuntimeError(f"Tempo excedido em {label}")
+
+
+def namespace_processes() -> dict[int, tuple[int, str]]:
+    entries = {}
+    for child in Path("/proc").iterdir():
+        if not child.name.isdecimal() or int(child.name) == os.getpid():
+            continue
+        try:
+            fields = (child / "stat").read_text().rsplit(")", 1)[1].split()
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        entries[int(child.name)] = (int(fields[2]), fields[0])
+    return entries
+
+
+def stop(proc: subprocess.Popen, first=signal.SIGTERM) -> None:
+    for sig in (first, signal.SIGKILL):
+        deadline = time.monotonic() + 3
+        if any(group == proc.pid and state != "Z" for group, state in namespace_processes().values()):
+            try:
+                os.killpg(proc.pid, sig)
+            except ProcessLookupError:
+                pass
+        while time.monotonic() < deadline:
+            if proc.poll() is not None and not any(
+                    group == proc.pid and state != "Z" for group, state in namespace_processes().values()):
+                return
+            time.sleep(0.05)
+    raise RuntimeError(f"Grupo {proc.pid} ainda ativo depois do teardown.")
+
+
+def verify_teardown(directory: Path, actions: dict) -> None:
+    # Como PID 1, o launcher também adota filhos de engines que saíram.
+    while True:
+        try:
+            pid, _ = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError:
+            break
+        if pid == 0:
+            break
+    residual = namespace_processes()
+    write_json(directory / "teardown.json", {"namespace_pid": os.getpid(),
+                                            "owned_groups": [a["pid_namespace_local"] for a in actions.values()],
+                                            "residual_processes": residual})
+    if residual:
+        raise RuntimeError("Ainda há processos no namespace após o teardown.")
+
+def capture_barrier(cap: subprocess.Popen, capture: Path) -> tuple[int, bytes]:
+    # Record a local datagram after a quiet window with both daemons still up.
+    # tcpdump -U flushes each packet after libpcap passes it to tcpdump.
+    time.sleep(0.35)
+    marker = b"luminor-p4-capture-tail:" + secrets.token_hex(16).encode("ascii")
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.settimeout(2)
+        addr = sock.getsockname()
+        sock.sendto(marker, addr)
+        if sock.recvfrom(len(marker) + 1) != (marker, addr):
+            raise RuntimeError("Marcador UDP local não retornou do loopback.")
+
+    def marker_written():
+        if cap.poll() is not None:
+            raise RuntimeError("tcpdump encerrou antes de gravar a barreira de captura.")
+        with capture.open("rb") as file:
+            file.seek(max(0, os.fstat(file.fileno()).st_size - 65536))
+            return marker in file.read()
+
+    wait_for(marker_written, 4, "gravação da barreira de captura")
+    return addr[1], marker
+
+
+def setup_network(parent_netns: str, directory: Path) -> None:
+    if os.getpid() != 1 or os.readlink("/proc/self/ns/net") == parent_netns:
+        raise RuntimeError("A prova exige PID 1 e netns recém-criada pelo launcher.")
+    links = Path("/proc/net/dev").read_text().splitlines()[2:]
+    if {line.partition(":")[0].strip() for line in links} != {"lo"}:
+        raise RuntimeError("A prova exige apenas a interface lo.")
+    command("ip", "link", "set", "lo", "up")
+    addresses = {SBC_IP, ACL_DENIED_IP, *(address for peer in PEERS for address in peer[:2])}
+    for address in sorted(addresses):
+        command("ip", "addr", "add", f"{address}/32", "dev", "lo")
+    if any(command("ip", family, "route", "show", "default").strip() for family in ("-4", "-6")):
+        raise RuntimeError("Rota padrão encontrada na netns de prova.")
+    write_json(directory / "network.json", {
+        "netns": os.readlink("/proc/self/ns/net"),
+        "links": json.loads(command("ip", "-j", "addr", "show")),
+        "ipv4_routes": json.loads(command("ip", "-j", "route", "show")),
+        "ipv6_routes": json.loads(command("ip", "-j", "-6", "route", "show")),
+    })
+
+
+ACL_DENIED_IP = "192.168.56.199"
+
+
+@dataclass(frozen=True)
+class Control:
+    caller: str
+    number: str
+    call_id: bytes
+    status: int
+
+
+CONTROLS = (Control(PEERS[0][0], "7999", b"p4-denied-destination", 404),
+            Control(ACL_DENIED_IP, PEERS[0][2], b"p4-denied-origin", 403))
+
+
+def reject_call(probe: Control) -> None:
+    caller = probe.caller
+    uri = f"sip:{probe.number}@{SBC_IP}:5060"
+    tag = probe.call_id.decode("ascii")
+    sdp = (f"v=0\r\no=p4 1 1 IN IP4 {caller}\r\ns=P4\r\nc=IN IP4 {caller}\r\nt=0 0\r\n"
+           "m=audio 23000 RTP/AVP 8\r\na=rtpmap:8 PCMA/8000\r\na=ptime:20\r\n")
+    headers = (
+        f"INVITE {uri} SIP/2.0",
+        f"Via: SIP/2.0/UDP {caller}:5060;branch=z9hG4bK-{tag}",
+        f"From: <sip:6000@{caller}>;tag={tag}",
+        f"To: <{uri}>",
+        f"Call-ID: {tag}",
+        "CSeq: 1 INVITE",
+        f"Contact: <sip:6000@{caller}:5060>",
+        "Max-Forwards: 70",
+        "Content-Type: application/sdp",
+        f"Content-Length: {len(sdp)}",
+    )
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind((caller, 5060))
+        sock.settimeout(3)
+        sock.sendto(("\r\n".join(headers) + "\r\n\r\n" + sdp).encode(), (SBC_IP, 5060))
+        response, source = sock.recvfrom(32768)
+        if source != (SBC_IP, 5060) or not matches_control(response, probe.call_id, probe.status):
+            raise RuntimeError(f"Recusa SIP não correlacionada para {tag}.")
+        to_values = sip_values(response, rb"To|t")
+        if len(to_values) != 1:
+            raise RuntimeError(f"Recusa SIP sem To válido para {tag}.")
+        ack = list(headers[:-2])
+        ack[0] = f"ACK {uri} SIP/2.0"
+        ack[3] = f"To: {to_values[0].decode('ascii')}"
+        ack[5] = "CSeq: 1 ACK"
+        ack.append("Content-Length: 0")
+        sock.sendto(("\r\n".join(ack) + "\r\n\r\n").encode(), (SBC_IP, 5060))
+
+def snapshot(ports: tuple[int, ...]) -> dict[int, list[str]]:
+    return {port: ng.list_calls(port=port, limit=10)["calls"] for port in ports}
+
+
+def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
+    allowed = os.sched_getaffinity(0)
+    if (not gen_cpus or len(set(gen_cpus)) != len(gen_cpus)
+            or set(cpus) & set(gen_cpus) or not set(cpus + gen_cpus) <= allowed):
+        raise ValueError("CPUs de SBC e SIPp precisam ser disponíveis e disjuntas.")
+    layout = make_layout(args.arm, cpus)
+    ports = tuple(d.ng_port for d in layout)
+    opensips, rtpengine = (args.runtime / "bin" / name for name in ("opensips", "rtpengine"))
+    for binary in (opensips, rtpengine, args.sipp):
+        if not binary.is_file() or not os.access(binary, os.X_OK):
+            raise ValueError(f"Executável ausente: {binary}")
+    for tool in ("ip", "taskset", "tcpdump", "tshark"):
+        if not shutil.which(tool):
+            raise ValueError(f"Executável ausente: {tool}")
+    config = prepare(args.out, args.arm, cpus, args.runtime / "modules")
+    setup_network(args.parent_netns, args.out)
+    scenarios.write_scenarios(args.out, "bridge", 14, [number for _, _, number in PEERS])
+    fixtures = media.prepare_fixtures(args.out, "PCMA", "PCMA", 20, None)
+    write_json(args.out / "fixtures.json", fixtures)
+
+    clean_env = {key: value for key, value in os.environ.items()
+                 if key not in ("LD_LIBRARY_PATH", "LD_PRELOAD")}
+    runtime = args.runtime
+    runtime_env = {**clean_env, "LD_LIBRARY_PATH": f"{runtime / 'lib'}:{runtime / 'modules'}"}
+    sipp_env = dict(runtime_env)
+    if args.sipp_lib_dir is not None:
+        sipp_env["LD_LIBRARY_PATH"] += f":{args.sipp_lib_dir}"
+    actions = {}
+    with ExitStack() as stack:
+        def launch(name, argv, affinity=None, env=None, termination=signal.SIGTERM):
+            if affinity is not None:
+                argv = ["taskset", "-c", ",".join(map(str, affinity)), *argv]
+            with (args.out / f"{name}.log").open("wb") as log:
+                process = subprocess.Popen(argv, cwd=args.out, env=env or clean_env,
+                                           stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            stack.callback(stop, process, termination)
+            actions[name] = {"pid_namespace_local": process.pid, "argv": argv}
+            write_json(args.out / "commands.json", actions)
+            return process
+
+        with (args.out / "opensips-check.log").open("wb") as log:
+            subprocess.run([str(opensips), "-C", "-f", str(config)], env=runtime_env,
+                           stdout=log, stderr=subprocess.STDOUT, check=True, timeout=20)
+        capture = args.out / "bridge.pcap"
+        capture_cmd = ["tcpdump", "-n", "-i", "lo", "--immediate-mode", "-U", "-s", "0", "-w", str(capture),
+                       "ip and udp"]
+        cap = launch("tcpdump", capture_cmd, gen_cpus, termination=signal.SIGINT)
+        wait_for(lambda: cap.poll() is None and "listening on lo" in
+                 (args.out / "tcpdump.log").read_text(errors="replace"), 4, "captura local")
+        daemons = []
+        for daemon in layout:
+            flags = ["--config-file=none", "--foreground", "--log-stderr", "--table=-1",
+                     f"--interface={SBC_IP}", f"--listen-ng=127.0.0.1:{daemon.ng_port}",
+                     f"--port-min={daemon.port_min}", f"--port-max={daemon.port_max}",
+                     f"--num-threads={len(daemon.cpus)}", "--delete-delay=0",
+                     "--timeout=120", "--silent-timeout=120"]
+            proc = launch(f"rtpengine-{daemon.set_id}", [str(rtpengine), *flags], daemon.cpus, runtime_env)
+            daemons.append(proc)
+            wait_for(lambda: proc.poll() is None and ng.ping(port=daemon.ng_port, timeout=0.20),
+                     8, f"ping NG do set {daemon.set_id}")
+        before = snapshot(ports)
+        if any(before.values()):
+            raise RuntimeError("Há sessões NG antes do primeiro diálogo.")
+        initial_stats = {port: ng.statistics(port=port) for port in ports}
+
+        sip = launch("opensips", [str(opensips), "-m", "64", "-F", "-P", str(args.out / "opensips.pid"),
+                                  "-f", str(config)], cpus, runtime_env)
+
+        def bound(address):
+            ip_hex = socket.inet_aton(address)[::-1].hex().upper()
+            local = f"{ip_hex}:13C4"
+            return any(line.split()[1] == local for line in Path("/proc/net/udp").read_text().splitlines()[1:])
+
+        wait_for(lambda: sip.poll() is None and bound(SBC_IP), 8, "socket OpenSIPS")
+        controls_ng = {}
+        for probe in CONTROLS:
+            reject_call(probe)
+            sessions = snapshot(ports)
+            if any(sessions.values()):
+                raise RuntimeError("Um controle SIP recusado alocou sessão NG.")
+            controls_ng[probe.call_id.decode()] = sessions
+
+        def sipp_args(role, index, address, base_rtp):
+            return ["-sf", str(args.out / f"{role}_{index}.xml"), "-i", address, "-p", "5060",
+                    "-mi", address, "-min_rtp_port", str(base_rtp), "-max_rtp_port", str(base_rtp + 99),
+                    "-m", "1", "-l", "1", "-timeout", "27s"]
+
+        uas_processes = []
+        uac_processes = []
+        for index, (_, uas, _) in enumerate(PEERS):
+            argv = [str(args.sipp), *sipp_args("uas", index, uas, 22000 + 100 * index)]
+            proc = launch(f"uas_{index}", argv, gen_cpus, sipp_env)
+            wait_for(lambda: proc.poll() is None and bound(uas), 5, f"socket UAS {index}")
+            uas_processes.append(proc)
+        for index, (uac, _, _) in enumerate(PEERS):
+            argv = [str(args.sipp), f"{SBC_IP}:5060", *sipp_args("uac", index, uac, 21000 + 100 * index),
+                    "-r", "1", "-rp", "1000", "-d", ("6000" if index == 0 else "14000")]
+            uac_processes.append(launch(f"uac_{index}", argv, gen_cpus, sipp_env))
+
+        def with_count(count):
+            sessions = snapshot(ports)
+            return sessions if sum(map(len, sessions.values())) == count else None
+
+        overlap = wait_for(lambda: with_count(2), 5, "duas chamadas concomitantes")
+        first_code = uac_processes[0].wait(timeout=12)
+        survivor = wait_for(lambda: with_count(1), 4, "uma chamada após primeiro BYE")
+        codes = {"uac_0": first_code}
+        for role, processes in (("uac", uac_processes), ("uas", uas_processes)):
+            for index, proc in enumerate(processes):
+                codes[f"{role}_{index}"] = proc.wait(timeout=18)
+        drained = wait_for(lambda: with_count(0), 4, "drenagem depois do segundo BYE")
+        if any(proc.poll() is not None for proc in (sip, *daemons)):
+            raise RuntimeError("Uma engine encerrou antes da drenagem.")
+        final_stats = {port: ng.statistics(port=port) for port in ports}
+
+        write_json(args.out / "ng.json", {"before": before, "overlap": overlap, "survivor": survivor,
+                                          "drained": drained, "controls": controls_ng, "initial_stats": initial_stats,
+                                          "final_stats": final_stats, "sipp_exit_codes": codes})
+        marker_port, marker_payload = capture_barrier(cap, capture)
+        stop(cap, signal.SIGINT)
+        cap_log = (args.out / "tcpdump.log").read_text()
+        if cap.returncode != 0 or re.findall(r"([0-9]+) packets dropped by kernel", cap_log) != ["0"]:
+            raise RuntimeError("O tcpdump não comprovou captura sem descartes.")
+        if any(code != 0 for code in codes.values()):
+            raise RuntimeError(f"SIPp registrou falha de chamada ou mídia: {codes}")
+        fields = ("frame.time_epoch", "ip.src", "ip.dst", "udp.srcport", "udp.dstport", "udp.payload")
+        rows = command("tshark", "-n", "-r", str(capture), "-Y", "ip && udp", "-T", "fields",
+                       "-E", "occurrence=f", *(part for field in fields for part in ("-e", field)))
+        packets = parse_rows(rows)
+        capture_tail_at = verify_capture_tail(packets, marker_port, marker_payload)
+        verify_controls(packets, CONTROLS)
+        evidence = verify_trace(packets, layout, overlap, survivor)
+        result = {"scope": "functional_only", "status": "PASS", "arm": args.arm,
+                  "calls": evidence, "sipp_exit_codes": codes, "capture_tail_at": capture_tail_at,
+                  "hashes": {str(path): hashlib.sha256(path.read_bytes()).hexdigest()
+                             for path in (config, args.out / "profile.json", capture,
+                                          opensips, rtpengine, args.sipp)}}
+    verify_teardown(args.out, actions)
+    result["teardown"] = "namespace_empty"
+    temporary = args.out / "result.json.tmp"
+    write_json(temporary, result)
+    temporary.replace(args.out / "result.json")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arm", choices=ARM_NAMES, required=True)
+    parser.add_argument("--runtime", type=Path, required=True)
+    parser.add_argument("--sipp", type=Path, required=True)
+    parser.add_argument("--sipp-lib-dir", type=Path)
+    parser.add_argument("--cpus", type=cpu_list, required=True)
+    parser.add_argument("--gen-cpus", type=cpu_list, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--parent-netns", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    for item in ("runtime", "sipp", "sipp_lib_dir", "out"):
+        value = getattr(args, item)
+        if value is not None:
+            setattr(args, item, value.resolve())
+    if sys.platform != "linux":
+        parser.exit(1, "A prova ativa requer Linux e unshare.\n")
+    try:
+        if args.parent_netns is None:
+            unshare = shutil.which("unshare")
+            if not unshare:
+                raise ValueError("O util-linux unshare está ausente.")
+            os.execv(unshare, [unshare, "--net", "--pid", "--fork", "--kill-child", "--mount-proc",
+                               sys.executable, "-B", str(Path(__file__).resolve()), *sys.argv[1:],
+                               "--parent-netns", os.readlink("/proc/self/ns/net")])
+        if os.getpid() != 1 or os.readlink("/proc/self/ns/net") == args.parent_netns:
+            raise ValueError("A execução precisa ocorrer sob o unshare do launcher.")
+        signal.signal(signal.SIGTERM, interrupted)
+        run(args, args.cpus, args.gen_cpus)
+    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
+        parser.exit(1, f"FAIL {error}\n")
+
+
+def interrupted(signum, frame):
+    raise RuntimeError("Prova interrompida.")
+
+
+if __name__ == "__main__":
+    main()

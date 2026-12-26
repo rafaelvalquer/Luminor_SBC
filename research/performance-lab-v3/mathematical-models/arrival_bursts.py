@@ -40,12 +40,25 @@ def summarize(bins, start, end):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
+    parser.add_argument("--sample", type=int, default=1,
+                        help="número da amostra RTP, começando em 1")
     args = parser.parse_args()
     result = json.loads((args.run / "result.json").read_text())
     if result.get("mode") != "bridge":
         parser.error("esperava uma rodada Bridge PCMA")
-    capture = args.run / "rtp_sample.pcap"
-    metadata = result["rtp_capture_file"]
+    samples = result.get("rtp_samples") or [
+        {**result["rtp_sample"], "capture_file": result["rtp_capture_file"]}
+    ]
+    if not 1 <= args.sample <= len(samples):
+        parser.error(f"esperava uma amostra de 1 a {len(samples)}")
+    sample = samples[args.sample - 1]
+    if sample.get("capture_log_dropped") != "0 packets dropped by kernel" or sample.get("packet_cap_hit"):
+        raise SystemExit("amostra RTP com descarte ou teto de pacotes")
+    metadata = sample["capture_file"]
+    name = Path(metadata["path"])
+    if name.name != str(name):
+        raise SystemExit("arquivo de captura fora do diretório da rodada")
+    capture = args.run / name
     if capture.stat().st_size != metadata["bytes"] or digest(capture) != metadata["sha256"]:
         raise SystemExit("PCAP não corresponde ao resultado")
     hosts = {}

@@ -45,3 +45,7 @@ P4 tem layout de bancada e contrato de afinidade, gatilhos de validação do lau
 A triagem Ryzen terminou com 30/30 rodadas. A configuração G de oito pollers e oito epolls foi selecionada para ABBA, com −10,28% de CPU no RTPengine, IC95% exploratório [−17,82%, −2,74%] e p99 RTP ≤1,264 ms. D e I ultrapassaram 5 ms e seguem na investigação de cauda. A fila liberou o canário local e a prova de kernel. [Relatório da triagem](results/EXP-EPOLL-001-RYZEN.md)
 
 A confirmação de G encerrou após quatro rodadas, 1/6 pares e 0/3 blocos elegíveis. Um controle excedeu 5 ms de p99 RTP e G teve 741 respostas 503 em uma rodada. No par elegível, G consumiu 17,358% mais CPU. [Confirmação ABBA](results/P1-EPOLL-ABBA-G.md)
+
+A prova Bridge P4 em 1×4 e 2×2 passou no Ryzen. Os braços mantiveram a mesma reserva de CPU e portas. O 2×2 confirmou afinidade NG pelos sets 43/44, sobreposição de mídia, continuidade da chamada sobrevivente e zero sessões no teardown. [Evidência funcional](results/P4-BRIDGE-DUAL.md)
+
+P1 rodou uma sonda NG c1000 com 1.652/1.652 e p99 de offer de 2,986 ms. Nenhum dos sockets NG observados descartou datagramas. O teste não reproduziu o episódio de 503. [Coleta NG](results/P1-NG-DIAGNOSTICO.md)
