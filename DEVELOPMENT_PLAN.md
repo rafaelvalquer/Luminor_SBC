@@ -37,6 +37,8 @@ A Visão geral lista identificadores de sessão do RTPengine e a consulta durant
 
 O manifesto `ec6c1daa` repetiu a persistência P7, o replay e o restore P8 de a1, além da consolidação do SBOM. Os três cortes do restore de recusas passaram no mesmo manifesto, com preservação das duas recusas no commit. [Prova dos cortes](docs/installation/restored-clean-debian13.md#três-cortes-de-restore-no-manifesto-ec6c1daa). A repetição externa depende de ext4 separado. [P7 e SBOM](docs/installation/unified-debian13.md#persistência-p7-na-candidata-ec6c1daa) · [P8](docs/installation/restored-clean-debian13.md#backup-e-restore-de-recusas-no-manifesto-ec6c1daa).
 
+O launcher do gerador passou a seguir o marcador de falha do SBC quando recebe o volume de evidências em leitura. Validar o encerramento coordenado em um piloto com os dois launchers antes do soak integral. Em paralelo, disponibilizar o ext4 dedicado e repetir o preflight da P7 externa sob a fila Lightsail. [Reprodução e verificação do armazenamento](docs/development/soak-ng-recovery.md#encerramento-coordenado-do-gerador).
+
 ## Retomada de homologação persistente P7
 
 O bundle defer7 e a raiz Debian foram recuperados do VHDX em modo somente leitura. A prova local passou os dois boots no QEMU 10.0.13, incluindo verificação da fila offline, replay, Ladder pós-reboot e downgrade. A próxima prova P7 exige laboratório externo autorizado, montagem ext4 dedicada e fila exclusiva no caso da Lightsail. Preservar o mesmo manifesto e as capturas HEP e SQL para investigar a falha anterior em caso de recorrência. [Prova local](docs/architecture/rtp-ng-context-identity.md#recuperação-do-bundle-e-retomada-da-vm-em-wsl-separado).

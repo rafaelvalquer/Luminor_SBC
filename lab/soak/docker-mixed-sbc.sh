@@ -7,7 +7,25 @@ duration=${1:?pass pilot duration or 259200}
 export LD_LIBRARY_PATH="$runtime/lib:$runtime/modules" PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$runtime/lab"
 cd /evidence
 umask 077
-[[ ! -e sbc-ready && ! -e soak-result.json && ! -e /generator-results/run-exit-code.txt ]]
+[[ ! -e sbc-ready && ! -e soak-result.json && ! -e sbc-failed.exit &&
+   ! -e /generator-results/run-exit-code.txt ]]
+media= sip= sample=
+cleanup() {
+    local status=$? pid
+    if ((status != 0)); then
+        if ! { printf '%s\n' "$status" > sbc-failed.exit.tmp && mv -f sbc-failed.exit.tmp sbc-failed.exit; }; then
+            printf 'Failed to publish the SBC exit status\n' >&2
+        fi
+    fi
+    for pid in "$sample" "$sip" "$media"; do
+        if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; fi
+    done
+    for pid in "$sample" "$sip" "$media"; do
+        if [[ $pid ]]; then wait "$pid" || true; fi
+    done
+}
+trap cleanup EXIT
+trap 'exit 124' TERM INT
 python3 - "$runtime" <<'PY'
 from pathlib import Path
 import sys
@@ -22,17 +40,6 @@ config = config.replace(marker, '''    if ($rU == "7001") {
 ''' + marker)
 Path('opensips.cfg').write_text(config)
 PY
-media= sip= sample=
-cleanup() {
-    for pid in "$sample" "$sip" "$media"; do
-        if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; fi
-    done
-    for pid in "$sample" "$sip" "$media"; do
-        if [[ $pid ]]; then wait "$pid" || true; fi
-    done
-}
-trap cleanup EXIT
-trap 'exit 124' TERM INT
 [[ $(getconf _NPROCESSORS_ONLN) -ge 8 ]]
 "$runtime/bin/opensips" -C -f "$PWD/opensips.cfg" > parse.log 2>&1
 "$runtime/bin/rtpengine" --config-file=none --table=-1 --foreground --log-stderr --log-level=4 \

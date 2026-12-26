@@ -1,0 +1,166 @@
+"""Exercise the real soak scripts with simulated processes and isolated paths."""
+
+from contextlib import suppress
+import os
+from pathlib import Path
+import signal
+import subprocess
+import tempfile
+import time
+import unittest
+
+
+HERE = Path(__file__).resolve().parent
+
+
+class SoakPeerExitTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.sbc = self.directory("sbc")
+        self.result = self.directory("generator")
+        fixtures = self.directory("fixtures")
+        sip_input = self.directory("sip")
+        children = self.directory("children")
+        commands = self.directory("commands")
+        self.children = children
+        for name in ("p0-uac.xml", "p0-uas.xml", "p0-uas-g729.xml"):
+            (sip_input / name).write_text("7000 5500\n")
+        (fixtures / "uas.g729").touch()
+        self.script(commands / "ip", "exit 0")
+        self.script(commands / "ffmpeg", 'touch "${!#}"')
+        self.script(commands / "sipp", '''
+trap 'touch "$TEST_CHILDREN/$$.stopped"; exit 0' TERM
+touch "$TEST_CHILDREN/$$.started"
+if [[ $TEST_WAIT == yes ]]; then
+    while true; do sleep 0.05; done
+fi
+''')
+        (self.root / "docker-mixed-summary.py").write_text("pass\n")
+        self.env = dict(os.environ, PATH=f"{commands}{os.pathsep}{os.environ['PATH']}",
+                        SOAK_FIXTURES=str(fixtures), SOAK_SIP_INPUT=str(sip_input),
+                        TEST_CHILDREN=str(children), TEST_WAIT="no")
+        self.env.pop("SOAK_SBC_RESULTS", None)
+
+    def directory(self, name):
+        path = self.root / name
+        path.mkdir()
+        return path
+
+    def script(self, path, body):
+        path.write_text("#!/bin/bash\n" + body + "\n", encoding="utf-8")
+        path.chmod(0o700)
+
+    def copy_launcher(self, name, evidence, replacements=()):
+        code = (HERE / name).read_text(encoding="utf-8")
+        code = code.replace("cd /evidence\n", 'cd "$TEST_EVIDENCE"\n')
+        for old, new in replacements:
+            self.assertIn(old, code)
+            code = code.replace(old, new)
+        script = self.root / name
+        script.write_text(code, encoding="utf-8")
+        return script, dict(self.env, TEST_EVIDENCE=str(evidence))
+
+    def start_generator(self, *, watch, running):
+        script, env = self.copy_launcher("docker-mixed-generator.sh", self.result)
+        if watch:
+            env["SOAK_SBC_RESULTS"] = str(self.sbc)
+        if running:
+            env["TEST_WAIT"] = "yes"
+        process = subprocess.Popen(
+            ["bash", str(script), "259200"], env=env, start_new_session=True,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(self.reap, process)
+        return process
+
+    @staticmethod
+    def reap(process):
+        # Only processes in the new test session receive the cleanup signal.
+        with suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait(timeout=5)
+
+    def test_failed_sbc_signals_all_four_load_children(self):
+        runtime = self.directory("runtime")
+        (runtime / "bin").mkdir()
+        (runtime / "lab").mkdir()
+        (runtime / "opensips-example.cfg").write_text(
+            '    $rtp_relay_peer = "replace-origin replace-session-connection";\n')
+        (runtime / "lab" / "rtpengine_ng.py").write_text('print("{}")\n')
+        (self.root / "docker-mixed-sample.py").write_text("import time\ntime.sleep(60)\n")
+        self.script(self.root / "commands" / "getconf", "echo 8")
+        self.script(self.root / "commands" / "ss", "echo 192.168.56.20:5060")
+        self.script(runtime / "bin" / "rtpengine", "while true; do sleep 0.05; done")
+        self.script(runtime / "bin" / "opensips", """
+if [[ $1 == -C ]]; then exit 0; fi
+while [[ ! -e $TEST_FAIL_SIP ]]; do sleep 0.05; done
+exit 9
+""")
+        script, env = self.copy_sbc(runtime)
+        fail_sip = self.root / "fail-sip"
+        env["TEST_FAIL_SIP"] = str(fail_sip)
+        sbc = subprocess.Popen(
+            ["bash", str(script), "259200"], env=env, start_new_session=True,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(self.reap, sbc)
+        start = time.monotonic()
+        while not (self.sbc / "sbc-ready").is_file():
+            self.assertIsNone(sbc.poll())
+            self.assertLess(time.monotonic() - start, 8)
+            time.sleep(.05)
+        process = self.start_generator(watch=True, running=True)
+        start = time.monotonic()
+        while len(list(self.children.glob("*.started"))) != 4:
+            self.assertIsNone(process.poll())
+            self.assertLess(time.monotonic() - start, 8)
+            time.sleep(.05)
+        fail_sip.touch()
+        self.assertEqual(sbc.wait(timeout=8), 1)
+        self.assertEqual((self.sbc / "sbc-failed.exit").read_text().strip(), "1")
+        self.assertIn('"child":"opensips","exit_code":9', (self.sbc / "child-exit.json").read_text())
+        self.assertEqual(process.wait(timeout=8), 75)
+        self.assertEqual((self.result / "run-exit-code.txt").read_text().strip(), "75")
+        started = {p.stem for p in self.children.glob("*.started")}
+        stopped = {p.stem for p in self.children.glob("*.stopped")}
+        self.assertEqual(started, stopped)
+        with self.assertRaises(ProcessLookupError):
+            os.killpg(process.pid, 0)
+
+    def test_stale_marker_does_not_launch_generator(self):
+        (self.sbc / "sbc-ready").touch()
+        (self.sbc / "sbc-failed.exit").write_text("1\n")
+        process = self.start_generator(watch=True, running=True)
+        self.assertNotEqual(process.wait(timeout=8), 0)
+        self.assertEqual(list(self.children.glob("*.started")), [])
+
+    def test_normal_generator_does_not_wait_for_an_sbc_failure(self):
+        (self.sbc / "sbc-ready").touch()
+        for watch in (False, True):
+            with self.subTest(opt_in=watch):
+                self.result = self.directory(f"generator-{watch}")
+                process = self.start_generator(watch=watch, running=False)
+                self.assertEqual(process.wait(timeout=8), 0)
+                self.assertEqual((self.result / "run-exit-code.txt").read_text().strip(), "0")
+                with self.assertRaises(ProcessLookupError):
+                    os.killpg(process.pid, 0)
+
+    def copy_sbc(self, runtime):
+        return self.copy_launcher("docker-mixed-sbc.sh", self.sbc, (
+            ("runtime=/runtime", f'runtime="{runtime}"'),
+            ("/generator-results/run-exit-code.txt", str(self.result / "run-exit-code.txt")),
+        ))
+
+    def test_sbc_failure_before_ready_publishes_marker(self):
+        runtime = self.directory("runtime")
+        script, env = self.copy_sbc(runtime)
+        result = subprocess.run(
+            ["bash", str(script), "259200"], env=env, capture_output=True, timeout=8)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((self.sbc / "sbc-failed.exit").read_text().strip(), str(result.returncode))
+        self.assertFalse((self.sbc / "sbc-failed.exit.tmp").exists())
+        self.assertFalse((self.sbc / "sbc-ready").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

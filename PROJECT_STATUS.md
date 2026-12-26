@@ -2,6 +2,10 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Encerramento coordenado do soak
+
+A falha simulada do OpenSIPS encerrou os quatro processos de carga e o gerador registrou saída 75. Os 12 testes do soak e as 127 regressões de laboratório passaram. O inventário Lightsail de 26/12 às 21:02 UTC confirmou que o ext4 dedicado ainda falta para a P7 externa. [Reprodução, inventário e hashes](docs/development/soak-ng-recovery.md#encerramento-coordenado-do-gerador).
+
 ## Duração do gerador no soak
 
 O coletor preserva os horários em saídas com erro e rejeita encerramentos com sucesso sem horários válidos. A reaplicação ao encerramento de 15/12 registrou 15.302 s e preservou `generator_failed`. A janela integral de 72 horas segue pendente. [Reprodução e hashes](docs/development/soak-ng-recovery.md#duração-preservada-nos-encerramentos-do-gerador).

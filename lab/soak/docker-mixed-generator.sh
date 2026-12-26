@@ -10,14 +10,23 @@ calls=$((duration*4))
 cd /evidence
 [[ ! -e run-exit-code.txt && ! -e started-utc.txt ]]
 pids=()
-capture=
+capture= watcher=
 cleanup() {
-    for pid in "${pids[@]}" "$capture"; do
-        if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
+    local pid
+    for pid in "$watcher" "${pids[@]}" "$capture"; do
+        if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; fi
+    done
+    for pid in "$watcher" "${pids[@]}" "$capture"; do
+        if [[ $pid ]]; then wait "$pid" || true; fi
     done
 }
 trap 'exit 124' TERM INT
-trap 'status=$?; cleanup; printf "%s\n" "$status" > run-exit-code.tmp; mv -f run-exit-code.tmp run-exit-code.txt' EXIT
+trap 'status=$?; trap "" USR1; cleanup; printf "%s\n" "$status" > run-exit-code.tmp; mv -f run-exit-code.tmp run-exit-code.txt' EXIT
+sbc_failure=
+if [[ ${SOAK_SBC_RESULTS:-} ]]; then
+    sbc_failure=$SOAK_SBC_RESULTS/sbc-failed.exit
+    [[ -r $SOAK_SBC_RESULTS/sbc-ready && ! -e $sbc_failure ]]
+fi
 mkdir -p bridge transcode
 ip addr add 192.168.56.30/32 dev eth0
 ip addr add 192.168.56.31/32 dev eth0
@@ -42,9 +51,20 @@ options=(-m "$calls" -l 24 -timeout "$((duration+25))s" -timeout_error -trace_st
 (cd bridge; exec sipp -sf uas.xml -i 192.168.56.30 -p 5060 -mi 192.168.56.30 -min_rtp_port 32000 -max_rtp_port 32999 "${options[@]}" -stf uas.csv) >bridge/uas.log 2>&1 & pids+=("$!")
 (cd transcode; exec sipp -sf uas.xml -i 192.168.56.31 -p 5060 -mi 192.168.56.31 -min_rtp_port 34000 -max_rtp_port 34999 "${options[@]}" -stf uas.csv) >transcode/uas.log 2>&1 & pids+=("$!")
 sleep .4
+if [[ -n $sbc_failure && -f $sbc_failure ]]; then exit 75; fi
 (cd bridge; exec sipp 192.168.56.20:5060 -sf uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 -min_rtp_port 31000 -max_rtp_port 31999 -r 4 -rp 1000 "${options[@]}" -stf uac.csv) >bridge/uac.log 2>&1 & pids+=("$!")
 (cd transcode; exec sipp 192.168.56.20:5060 -sf uac.xml -i 192.168.56.10 -p 5061 -mi 192.168.56.10 -min_rtp_port 33000 -max_rtp_port 33999 -r 4 -rp 1000 "${options[@]}" -stf uac.csv) >transcode/uac.log 2>&1 & pids+=("$!")
 date -u +%FT%TZ > started-utc.txt
+if [[ $sbc_failure ]]; then
+    trap 'exit 75' USR1
+    supervisor=$BASHPID
+    (
+        trap 'exit 0' TERM
+        while [[ ! -f $sbc_failure ]]; do sleep 1; done
+        kill -USR1 "$supervisor"
+    ) &
+    watcher=$!
+fi
 for pid in "${pids[@]}"; do wait "$pid"; done
 pids=()
 date -u +%FT%TZ > ended-utc.txt
