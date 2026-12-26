@@ -18,5 +18,5 @@
 | P7 | REJECTED para c500 testado | Canário funcional com rings. c500 abortou duas vezes na fila de submissão; 0/3 blocos elegíveis. |
 | P8 | ABI e accounting PASS, coortes históricas auditadas | 32 ensaios PCMA/PCMU por direção. Todos passaram a c10/c14 e excederam o gate SIP interno a c15/c25. Ryzen 3.0 passou 8/8 coortes c10, p99 SIP interno 1,446–1,941 ms. Hostinger 3.0 pendente. |
 | P9.1 | Chegadas medidas | 12 amostras íntegras analisadas. A comparação causal das fases da carga segue pendente. |
-| P10 | c1000 PASS exploratório, c1250 FAIL na drenagem | c1000 com 1.652/1.652 e 10 CAPS. c1250 com uma falha de drenagem e um PASS instrumentado. c1125 inválido para comparação por prontidão de captura e p99 SIP acima do limite. [Fronteira Bridge](capacity/README.md) |
+| P10 | c1000 PASS exploratório, c1250 FAIL na drenagem | c1000 com 1.652/1.652 e 10 CAPS. Replay c1250 confirmou BYE/200 nas duas pernas dos 674 diálogos sem DELETE recebido na falha. A repetição instrumentada recebeu os 1.902 deletes. c1125 inválido para comparação. [Fronteira Bridge](capacity/README.md) |
 | RC.1 | Pendente | Ver os critérios em ../performance-lab-v2/COMPLETION_CRITERIA.md. |

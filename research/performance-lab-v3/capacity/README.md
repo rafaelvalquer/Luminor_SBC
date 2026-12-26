@@ -38,6 +38,19 @@ A captura NG tem 12.068 datagramas, 1.902 offers, answers e deletes com resposta
 
 Dados em .work/p10-c1250-ng-20261226-002952. Os cinco hashes do observador conferiram. SHA-256 de ng.pcap 3f1d4f03eae4dbc4874c8922dc46baa5a3771e5f92b98532c6564bd1929d4086. SHA-256 de result.json 8a23e00ab4033acba7acaa14fe31ae15f72cc003dc8b057da3b43b6baf41c303.
 
+## Correlação dos BYEs com NG em c1250
+
+O [replay SIP/NG](../opensips/audit_sip_ng_teardown.py) confirmou os vínculos recíprocos das pernas pelo cabeçalho `X-Luminor-Inbound-Call-ID`. Associou o diálogo ao ID NG usando as duas tuplas de IP e porta do peer e porta local do relay, extraídas dos SDPs e dos eventos `Confirmed peer address`. Restringiu os eventos à vida do diálogo e deduplicou retransmissões pelo identificador da transação. As duas capturas conferiram com os hashes registrados e o tcpdump reportou zero descartes.
+
+| Rodada | Diálogos com BYE/200 nas duas pernas | Vínculos NG únicos | Com DELETE recebido pelo RTPengine | Sem DELETE recebido |
+| --- | ---: | ---: | ---: | ---: |
+| Falha | 1.902 | 1.902 | 1.228 | 674 |
+| Repetição instrumentada | 1.902 | 1.902 | 1.902 | 0 |
+
+Na falha, 82 das 674 sessões tiveram o primeiro BYE durante a lacuna NG de 8,123 s e 592 após ela. O hash desses 674 IDs coincide com o conjunto com answer e sem delete no log. Na repetição, a captura NG também confirmou as 1.902 respostas de delete. A rodada com falha guarda a captura SIP e o log do receptor NG, de modo que o replay localiza a lacuna antes da recepção pelo RTPengine. A origem do timeout inicial e o destino de eventuais datagramas do OpenSIPS exigem captura NG na reprodução.
+
+Na falha, os quadros SIP 8597 e 8599 ligam um diálogo residual e os quadros 18233/18440 e 18276/18303 confirmam BYE/200 nas duas pernas. Os relatórios em `.work/c1250-fail-sip-ng-teardown.json` e `.work/c1250-control-sip-ng-teardown.json` têm SHA-256 `a8027f4a63b7bad9ce2d88fd967ae75b33f27f3049d599f3ef567dada4be140b` e `900d6da0eacf6166a4eed5373dfca78d55e634fa820ad3ffb8cda116254e421b`.
+
 ## Degrau intermediário c1125
 
 O controle c1125 concluiu 1.777/1.777, com 10 CAPS, média ativa de 1.124,777 e zero sessões residuais. O SIP p99 foi 415,429 ms, acima de 200 ms, com zero descartes do PCAP SIP. RTPengine em 205,661% de um núcleo e RSS SBC de 274,14 MiB. A primeira captura RTP não confirmou prontidão em três segundos e o executor registrou INVALID_MEASUREMENT. Entre as duas amostras conservadas, a segunda da janela teve p99 interno de 9,075 ms no pior sentido e a terceira de 4,907 ms. O degrau segue fora da faixa qualificada.
