@@ -1,0 +1,107 @@
+--- a/include/call.h
++++ b/include/call.h
+@@ -759,6 +759,7 @@
+ 	bool			codec_transcoding_failed; /* protected by master_lock */
+ 
+ 	/* everything below is protected by the master_lock */
++	uint64_t		luminor_p6_media_revision;
+ 	monologues_q		monologues;	/* call_monologue */
+ 	medias_q		medias;		/* call_media */
+ 	tags_ht			tags;
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -3463,6 +3463,10 @@
+ 		ilog(LOG_ERROR, "Incomplete dialogue association");
+ 		return -1;
+ 	}
++
++	/* Retire prefetched packets before modifying the negotiated media. */
++	if (rtpe_config.luminor_p6_recv_batch)
++		other_ml->call->luminor_p6_media_revision++;
+ 
+ 	__call_monologue_init_from_flags(other_ml, monologue, flags);
+ 
+--- a/daemon/media_socket.c
++++ b/daemon/media_socket.c
+@@ -60,6 +60,8 @@
+ 	// inputs:
+ 	str s; // raw input packet
+ 	bool kernel_handled; // parse and read contents but do not forward
++	bool luminor_prefetched;
++	uint64_t luminor_media_revision;
+ 
+ 	sink_handler_q *sinks; // where to send output packets to (forward destination)
+ 	rewrite_func decrypt_func, encrypt_func; // handlers for decrypt/encrypt
+@@ -2638,6 +2640,11 @@
+ 
+ 	rwlock_lock_r(&phc->mp.call->master_lock);
+ 
++	if (phc->luminor_prefetched && phc->luminor_media_revision != phc->mp.call->luminor_p6_media_revision) {
++		rwlock_unlock_r(&phc->mp.call->master_lock);
++		return 0;
++	}
++
+ 	phc->mp.stream = phc->mp.sfd->stream;
+ 	if (G_UNLIKELY(!phc->mp.stream))
+ 		goto out;
+@@ -2988,7 +2995,7 @@
+ 	}
+ 
+ 	int ret;
+-	if (sfd->stream && sfd->stream->jb) {
++	if (!phc->luminor_prefetched && sfd->stream && sfd->stream->jb) {
+ 		ret = buffer_packet(&phc->mp, &phc->s);
+ 		if (ret == 1)
+ 			ret = stream_packet(phc);
+@@ -3004,9 +3011,11 @@
+ 	bp_char *buffers[LUMINOR_P6_RECV_MAX];
+ 	struct luminor_socket_rx packets[LUMINOR_P6_RECV_MAX];
+ 	int next, count;
+-};
+-
+-static int luminor_media_receive(socket_t *socket, struct luminor_media_batch *batch,
++	uint64_t media_revision;
++};
++
++/* The caller holds the call read lock during the nonblocking receive. */
++static int luminor_media_receive(stream_fd *sfd, struct luminor_media_batch *batch,
+ 		unsigned int limit, bp_char **buffer, struct packet_handler_ctx *phc)
+ {
+ 	if (batch->next == batch->count) {
+@@ -3015,7 +3024,7 @@
+ 				batch->buffers[i] = bufferpool_alloc(media_bufferpool, RTP_BUFFER_SIZE);
+ 			batch->packets[i].data = batch->buffers[i] + RTP_BUFFER_HEAD_ROOM;
+ 		}
+-		int received = luminor_socket_recv_batch(socket, batch->packets, limit, MAX_RTP_PACKET_SIZE);
++		int received = luminor_socket_recv_batch(&sfd->socket, batch->packets, limit, MAX_RTP_PACKET_SIZE);
+ 		if (received < 0)
+ 			return received;
+ 		if (received == 0) {
+@@ -3024,8 +3033,11 @@
+ 		}
+ 		batch->next = 0;
+ 		batch->count = received;
++		batch->media_revision = sfd->call->luminor_p6_media_revision;
+ 	}
+ 	int item = batch->next++;
++	phc->luminor_prefetched = true;
++	phc->luminor_media_revision = batch->media_revision;
+ 	/* The callback retains unread buffers; the caller takes ownership of this one. */
+ 	*buffer = g_steal_pointer(&batch->buffers[item]);
+ 	phc->mp.fsin = batch->packets[item].endpoint;
+@@ -3092,12 +3104,13 @@
+ 		}
+ 
+ 		g_autoptr(bp_char) buf = NULL;
+-		if (batch) {
++		/* Leave jitter-buffered streams on the serial receive path. */
++		if (batch && (batch->next < batch->count || (sfd->stream && !sfd->stream->jb))) {
+ 			unsigned int limit = LUMINOR_P6_RECV_MAX;
+ #if MAX_RECV_ITERS
+ 			limit = MIN(limit, (unsigned int) (rtpe_config.max_recv_iters - iters));
+ #endif
+-			ret = luminor_media_receive(&sfd->socket, batch, limit, &buf, &phc);
++			ret = luminor_media_receive(sfd, batch, limit, &buf, &phc);
+ 		}
+ 		else {
+ 			buf = bufferpool_alloc(media_bufferpool, RTP_BUFFER_SIZE);

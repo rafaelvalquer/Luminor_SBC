@@ -4,8 +4,8 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 archive=$(realpath -e -- "${1:?provide the RTPengine 12.5.1.31 source archive}")
 out=$(realpath -m -- "${2:?provide a new output directory}")
-if [[ $# -gt 3 || ( $# == 3 && $3 != --test-codec-store && $3 != --rtcp-w2 && $3 != --rtcp-w2-deferred && $3 != --p6-recv-batch ) ]]; then
-    echo "Usage: $0 ARCHIVE NEW_OUTPUT [--test-codec-store|--rtcp-w2|--rtcp-w2-deferred|--p6-recv-batch]" >&2
+if [[ $# -gt 3 || ( $# == 3 && $3 != --test-codec-store && $3 != --rtcp-w2 && $3 != --rtcp-w2-deferred && $3 != --p6-recv-batch && $3 != --p6-lifecycle-test && $3 != --p6-lifecycle-baseline && $3 != --p6-lifecycle-sanitize ) ]]; then
+    echo "Usage: $0 ARCHIVE NEW_OUTPUT [--test-codec-store|--rtcp-w2|--rtcp-w2-deferred|--p6-recv-batch|--p6-lifecycle-test|--p6-lifecycle-baseline|--p6-lifecycle-sanitize]" >&2
     exit 2
 fi
 version=$(dpkg-query -W -f='${Version}' rtpengine-daemon)
@@ -69,10 +69,23 @@ if [[ ${3:-} == --rtcp-w2 || ${3:-} == --rtcp-w2-deferred ]]; then
         patch -F0 -p1 < "$patches/12.5.1.31-rtcp-w2-deferred-receipts.patch"
     fi
 fi
-if [[ ${3:-} == --p6-recv-batch ]]; then
-    patch -F0 -p1 < "$repo/research/performance-lab-v3/native-rtp/12.5.1.31-p6-recv-batch.patch"
+if [[ ${3:-} == --p6-recv-batch || ${3:-} == --p6-lifecycle-* ]]; then
+    p6=$repo/research/performance-lab-v3/native-rtp
+    patch -F0 -p1 < "$p6/12.5.1.31-p6-recv-batch.patch"
+    if [[ $3 != --p6-lifecycle-baseline ]]; then
+        patch -F0 -p1 < "$p6/12.5.1.31-p6-media-revision.patch"
+    fi
 fi
-if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
+build_env=()
+if [[ ${3:-} == --p6-lifecycle-* ]]; then
+    python3 -B "$repo/research/performance-lab-v3/native-rtp/install_lifecycle_fixture.py"
+fi
+if [[ ${3:-} == --p6-lifecycle-sanitize ]]; then
+    # Upstream disables IFUNC resolvers and pthread cancellation in ASan builds.
+    build_env+=('CFLAGS=-g -Wall -Werror=return-type -fno-omit-frame-pointer -DASAN_BUILD -fsanitize=address,undefined'
+                'LDFLAGS=-fsanitize=address,undefined')
+fi
+if ! env "${build_env[@]}" make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1
 fi
