@@ -30,6 +30,8 @@ O replay alinhado por relógio e processos confirmou suspeita de stall no Lumino
 
 A repetição Luminor c350 de 60 s voltou a deixar 351 sessões NG, com 388/1.002 chamadas concluídas. O replay marcou suspeita de stall aos 90,001 s. O reteste com os mesmos binários e configuração completou 1.002 chamadas, drenou todas as sessões e reuniu cinco coletas. Na triagem de identidades, houve stall com 1 e 10 origens e zero sessões residuais com 100 e 1.024. A repetição com 100 origens permutadas ficou ENVIRONMENT_LIMITED. Perfil de userspace e repetição causal pendentes.
 
+Dois perfis em userspace durante o stall mostram espera por locks B2BL e B2BE, com a mesma concentração dos caminhos em dois workers e atribuição de papéis trocada no segundo ensaio. O pacote recovery de 25375d02 passou a primeira rodada com 1.002/1.002 chamadas e zero NG. A comparação de incidência está em andamento.
+
 P0 avançou com PASS de unidade e canário nativo epoll e io_uring. P7 tem evidência funcional de ativação, com avaliação comparativa pendente. O Docker Desktop não expõe /dev/kvm, portanto P3 seguirá com TCG para a prova funcional. A matriz Ryzen completou o primeiro bloco, sem vencedor homologado.
 
 P7 c500 foi REJECTED para a configuração exercitada após dois SIGABRT em __uring_sendmsg. O canário c64 confirma ativação. A comparação de eficiência ficou INCONCLUSIVE com 0/3 blocos elegíveis. [Relatório ABBA](results/P7-IO-URING-ABBA.md)

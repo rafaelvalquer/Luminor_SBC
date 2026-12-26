@@ -4,6 +4,8 @@ O modo opcional LAB_P2_PERF do executor Hostinger usa um perf local já disponí
 
 O verificador analyze_identities.py interpreta o CSV de origens e a captura produzidos pela branch experimental research/luminor-sbc-performance-v3-p2-identities. Ele valida manifesto, ordem pelo tag da chamada e cobertura de INVITEs, e registra os buckets das offers no log inteiro. Chaves observadas podem ser reutilizadas no teardown e o relatório de buckets é agregado.
 
+O executor run-recovery-abba.ps1 compara a incidência do stall em três blocos controle–recovery–recovery–controle. Ambos os braços usam transcoding Luminor, c350, 10 CAPS, janela de 60 s e uma origem. As cinco bibliotecas do recovery são verificadas e instaladas somente na cópia temporária da rodada. Analyze_recovery_abba.py recebe o diretório de saída, confere manifestos, parâmetros de carga, configuração e arquivos de captura, faz replay por identidade e registra a elegibilidade de cada bloco. O objetivo da série é diagnóstico. A estimativa de incidência com três blocos independentes precisa de intervalo de incerteza.
+
 replay_stall.py usa a biblioteca padrão do Python e lê o sampler.jsonl e os
 CSVs de UAC de uma rodada já encerrada. Os valores de PID e start_ticks vêm
 do executor que iniciou os processos. Passe a identidade exata do RTPengine e
