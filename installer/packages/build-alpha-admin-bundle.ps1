@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)] [string] $OutputDirectory,
-    [string] $Revision = 'HEAD'
+    [string] $Revision = 'HEAD',
+    [string] $WslDistribution
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,14 +44,24 @@ foreach ($directory in 'bin', 'web', 'migrations', 'opensips', 'fixtures', 'unit
     New-Item -ItemType Directory -Path (Join-Path $release $directory) | Out-Null
 }
 $buildGo = @'
-export CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOBIN=/out
+cd "$1"
+export CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOBIN="$2" GOTOOLCHAIN=local
+test "$(go env GOVERSION)" = go1.26.12 || { echo 'Go 1.26.12 is required' >&2; exit 1; }
 for name in admin-bootstrap config-deploy management-api node-agent; do
-    go build -trimpath -o "/out/luminor-$name" "./apps/$name"
+    go build -trimpath -o "$GOBIN/luminor-$name" "./apps/$name"
 done
-go build -trimpath -o /out/luminorctl ./apps/luminorctl
+go build -trimpath -o "$GOBIN/luminorctl" ./apps/luminorctl
 go install -trimpath -tags 'no_clickhouse no_mssql no_mysql no_sqlite3 no_ydb no_vertica no_libsql' github.com/pressly/goose/v3/cmd/goose@v3.30.2
 '@
-Invoke-Checked docker.exe @('run', '--rm', '--platform', 'linux/amd64', '-e', 'GOTOOLCHAIN=local', '-v', "${source}:/src:ro", '-v', "${bin}:/out", '-v', 'luminor-go-modules-1-26:/go/pkg/mod', '-w', '/src', 'golang:1.26.12-alpine', 'sh', '-ec', ($buildGo -replace "`r", ''))
+$buildGo = $buildGo -replace "`r", ''
+if ($WslDistribution) {
+    $wsl = @('-d', $WslDistribution, '--exec')
+    $linuxSource = Invoke-Checked wsl.exe ($wsl + @('wslpath', '-a', $source))
+    $linuxBin = Invoke-Checked wsl.exe ($wsl + @('wslpath', '-a', $bin))
+    Invoke-Checked wsl.exe ($wsl + @('/bin/sh', '-ec', $buildGo, 'build-alpha-go', $linuxSource, $linuxBin))
+} else {
+    Invoke-Checked docker.exe @('run', '--rm', '--platform', 'linux/amd64', '-v', "${source}:/src:ro", '-v', "${bin}:/out", '-v', 'luminor-go-modules-1-26:/go/pkg/mod', 'golang:1.26.12-alpine', 'sh', '-ec', $buildGo, 'build-alpha-go', '/src', '/out')
+}
 
 Copy-Item "$source/apps/web-console/dist/*" "$release/web" -Recurse
 Copy-Item "$source/database/migrations/*.sql" "$release/migrations"

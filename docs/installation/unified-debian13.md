@@ -26,6 +26,21 @@ Para o bundle defer7 recuperado, o build do Console com Node 22.17.0, `VITE_ROUT
 
 O host precisa ter os repositórios Debian Trixie e Debian Security configurados para resolver as dependências. O instalador respeita o pin exato do `rtpengine-daemon` declarado pelo pacote Luminor. Em operação offline, preserve os índices APT e pré-carregue o cache dos pacotes Debian correspondentes. O instalador faz o APT rodar sem acesso à rede nessa modalidade.
 
+### Alpha com paridade W2 em 6e5b0e17
+
+`installer/packages/build-alpha-admin-bundle.ps1 -Revision 6e5b0e17 -OutputDirectory <diretório-novo> -WslDistribution LuminorP7Debian13` usa Node no Windows e Go Linux 1.26.12 na distribuição indicada. O build Docker continua sendo o padrão. Os dois caminhos usam os mesmos comandos, a mesma versão do Goose e alvo Linux amd64 sem CGO. O Go Linux foi conferido pelo SHA-256 `625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f`. [Checksum oficial](https://go.dev/dl/).
+
+O ensaio compilou com `VITE_ROUTING_V2=1`, `VITE_ROUTING_V2_DEPLOY=0`, cache npm e o cache Go local como proxy de arquivos. A primeira tentativa encontrou timeout TLS no WSL. O cache obtido pelo Windows permitiu concluir sem depender da rede do WSL. O Goose requer a consulta de versões para verificar descontinuação do módulo, atendida pelo proxy de arquivos.
+
+O Alpha tem SHA-256 `1581d12932a1178be83bc335d5eccd1f7c1bfd2e32f114ea1296804272686cf0`. Os sete `.deb` e os três assets do Console coincidem com o defer7. O inventário offline conferiu oito binários Go e o CycloneDX npm incorporado. O bundle e as evidências ficam em `.worktrees/p7-defer7-offline-recovery/parity-6e5b0e17`.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `luminor-sbc-v0.1.0-debian13-amd64-w2-parity-6e5b0e17.tar.gz` | `031ad036d0798684609a3625472d7576a4bb80b17ebe28941f2aea0f6c8215ec` |
+| `bundle/SHA256SUMS` | `210732ab2e77fc2bfaf911aca53cecc338d79bbf7b68916485653fa47e34214b` |
+| `inventory/SHA256SUMS` | `58ee98dc0dc77e47ce3c855779aaba733ee4c9ddb87aff4bbe55f4321f5ebce2` |
+| `inventory/sbom/console-npm.cdx.json` | `9c970df9fd5ed63284f5158a14f4f22f44e9d7444b48310400b072c17b3732df` |
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.

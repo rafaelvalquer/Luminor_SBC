@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Alpha 6e5b0e17 empacotado com a correção do simulador W2
+
+O manifesto `210732ab` reúne o Alpha corrigido, o CycloneDX npm e os sete pacotes Debian verificados no defer7. A compilação Linux usa Go 1.26.12 em WSL descartável. Os três assets do Console coincidiram com os bytes anteriores. [Artefatos e hashes](docs/installation/unified-debian13.md#alpha-com-paridade-w2-em-6e5b0e17).
+
 ## Simulação e publicação compatíveis com Standard r2 e W2
 
 O bundle defer7 recusou a ERE inválida mantendo uma chamada ativa. A simulação válida revelou hash divergente quando W2 estava ligado. A correção reutiliza as opções de compilação no simulador. Em um clone com o Node Agent e o compilador corrigidos, passaram simulação, publicação, números A/B no fio, rollback e áudio. Falta incorporar a correção ao pacote Alpha e conferir a próxima candidata pelo manifesto. [Diagnóstico e QEMU](docs/architecture/routing-manager-v2.md#paridade-do-simulador-em-standard-r2-com-w2).
