@@ -310,7 +310,7 @@ A execução chamou `lab/build-p7-w2-deferred-reboot-fixture.sh ... --routing-r2
 
 O manifesto corrigido `213a9e3e3714de674b0c56dc1637092c1cf241ae48fecc767627c9090efa4a2a` passou dois boots em QEMU Debian 13 sem NIC com systemd e ext4 dedicado. A prova verificou credenciais nativas nos dois boots, hash dos 11 arquivos offline, replay, chamada pós-reboot e downgrade r2 → r1 → r2. O banco terminou com seis sessões, 42 CDRs, 12 tentativas e fila vazia.
 
-O wrapper `run-p7.sh`, os logs `p7/{prepare,check}.log` e o índice `p7/SHA256SUMS` estão em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4`. Execute o wrapper com `unshare --net --mount --propagation private bash run-p7.sh` no ambiente de recuperação com a raiz Debian verificada. Para a repetição externa, confirme com `findmnt` e `lsblk` que a montagem ext4 de observabilidade usa um dispositivo distinto de `/` e `/var/lib`, sob a fila exclusiva da Lightsail. Use então o mesmo manifesto. [Preflight externo](../development/call-health-intelligence.md#preflight-externo-para-o-manifesto-289a6fc3).
+O wrapper `run-p7.sh`, os logs `p7/{prepare,check}.log` e o índice `p7/SHA256SUMS` estão em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4`. Execute o wrapper com `unshare --net --mount --propagation private bash run-p7.sh` no ambiente de recuperação com a raiz Debian verificada. Para a repetição externa, confirme com `findmnt` e `lsblk` que a montagem ext4 de observabilidade usa um dispositivo distinto de `/` e `/var/lib`, sob a fila exclusiva da Lightsail. Use então o mesmo manifesto. [Preflight externo](../development/call-health-intelligence.md#preflight-externo-de-213a9e3e).
 
 #### SBOM consolidado da candidata 213a9e3e
 
@@ -321,6 +321,16 @@ Os três assets web e o SBOM npm de produção coincidiram byte a byte com a can
 O inventário confirmou quatro documentos de licença entre os sete .deb. A composição continua marcada como incompleta enquanto faltarem declarações de distribuição para `luminor-sbc-cdr-spool`, `luminor-sbc-config` e `luminor-sbc-sip-trace`, e os registros de compilação das engines.
 
 Os roteiros `build-consolidated.sh` e `resume-consolidated.sh`, entradas e controles ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4/sbom`. O arquivo `luminor-sbc-213a9e3e-v5.cdx.json` tem SHA-256 `15912506314aaa62d5f372c8bd5a2b67d3e5102ced7f7d3e387044f015c2e4fd`.
+
+#### Vínculos de origem dos ELF em 213a9e3e
+
+A auditoria `provenance-audit/verify.py` extraiu os .deb com `dpkg-deb -x` e conferiu oito ELF por SHA-256 e Build ID. O OpenSIPS Debian, o executável OpenSIPS pareado e `tm.so` coincidiram com a distribuição anterior. `b2b_entities.so` e `b2b_logic.so` coincidiram com as saídas preservadas junto ao log do build B2BUA. Os módulos `rtp_relay.so` e `rtpengine.so` coincidiram com as saídas usadas pela receita de montagem. O daemon RTPengine coincidiu com o hash registrado no build incremental. A auditoria também vinculou a lista de pacotes do ambiente de compilação RTPengine e os logs preservados. A substituição de `b2b_logic.so` por outro ELF foi recusada.
+
+Dos sete .deb da distribuição, quatro coincidiram com a candidata anterior. A montagem trocou o trio de configuração e engines. Os dois arquivos Alpha têm os mesmos 51 caminhos. Os hashes de 49 arquivos coincidiram, incluindo os seis executáveis Go. A montagem alterou `COMMIT` e `SHA256SUMS`. O `go version -m` confirmou Go 1.26.12 nos seis executáveis, sem revisão VCS embutida. O campo `COMMIT` identifica a montagem do Alpha.
+
+O script `provenance-audit/annotate.py`, com Python 3.13.5 do Debian e jsonschema 4.19.2, vinculou as origens verificadas ao CycloneDX 1.5. Duas gerações do v6 foram idênticas e um hash ELF adulterado impediu a emissão. O v6 é um artefato de auditoria separado do bundle já testado. Os vínculos de arquivos preservados deixam em aberto a reprodução integral dos builds, o inventário completo dos ambientes que geraram o core e os módulos e as declarações de distribuição dos três pacotes Luminor. A composição do SBOM permanece `incomplete`.
+
+Os arquivos ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4/provenance-audit`. O SHA-256 de `luminor-sbc-213a9e3e-v6.cdx.json` é `42f8635ca675f057dbde39cfd445d45e83e571cc7ef398955aa2b663959776dc`. O índice `sbom-provenance.sha256` tem SHA-256 `15ebbada883b0d72f0d9efdbdfbbd13819224895f754863fb559dffcc7e90787`.
 
 #### Distribuição 21ecd5d2 com a guarda W2
 

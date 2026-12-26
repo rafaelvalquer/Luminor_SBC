@@ -2,6 +2,10 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Origem dos ELF e rótulo da candidata 213a9e3e
+
+O SBOM v6 vincula oito ELF aos pacotes anteriores ou às saídas de build preservadas. A montagem preservou os seis executáveis Go do Alpha e alterou o rótulo `COMMIT`. O CycloneDX validado mantém composição incompleta até reunir a procedência integral dos builds e as declarações de distribuição pendentes. [Auditoria e hashes](docs/installation/unified-debian13.md#vínculos-de-origem-dos-elf-em-213a9e3e).
+
 ## Recusas no perfil publicado em 213a9e3e
 
 No mesmo boot da instalação SSH, a revisão publicada respondeu SIP 403 para origem fora da política e 404 para destino sem rota, sem INVITEs de egresso. A API respondeu HTTP 422 ao rascunho inválido durante uma chamada que manteve mídia bidirecional. O backup desse ensaio foi restaurado em outro Debian limpo. A chamada após o restore elevou o total a 18 sessões e preservou o histórico. [Controles no perfil publicado](docs/installation/v0.1.0-debian13-validation.md#recusas-no-perfil-publicado-com-mídia-ativa-em-213a9e3e).
