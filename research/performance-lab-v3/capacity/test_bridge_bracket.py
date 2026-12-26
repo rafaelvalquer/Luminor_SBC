@@ -1,10 +1,11 @@
 import hashlib
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from bridge_bracket import inspect
+from bridge_bracket import audit_pair, inspect
 
 
 class BridgeBracketTest(unittest.TestCase):
@@ -37,6 +38,9 @@ class BridgeBracketTest(unittest.TestCase):
                         "rodada com tracefs diagnóstico, inelegível para a fronteira de capacidade"
                     ])
                     del result[diagnostic]
+                result["rtpengine_epoll_observer"] = {"loaded": True}
+                self.assertEqual(inspect(root, 1000)["status"], "REVISAR")
+                del result["rtpengine_epoll_observer"]
                 result["rtp_samples"] = samples[1:]
                 missing = inspect(root, 1000)
                 self.assertEqual(missing["status"], "REVISAR")
@@ -49,3 +53,32 @@ class BridgeBracketTest(unittest.TestCase):
         self.assertTrue(any("CAPS" in reason for reason in report["reasons"]))
         self.assertTrue(any("duplicado" in reason for reason in report["reasons"]))
         self.assertTrue(any("sobreposição" in reason for reason in report["reasons"]))
+
+    def test_pair_checks_effective_arguments_and_runtime_provenance(self):
+        first = {
+            "hashes_inputs": {"rtpengine": "binary"}, "config_sha256": "config",
+            "opensips_rtpengine_module": {"sha256": "module"},
+            "environment": {"hostname": "host", "kernel": "kernel", "cpu_model": "Ryzen"},
+            "parameters": {"sipp_no_stdin": True, "settle_s": 5, "mode_spec": "bridge", "capture": "sip",
+                           "rtp_capture": "sample", "rtp_sample_seconds": 1.2, "opensips_shm_mib": 2048},
+            "rtpengine_topology": {"startup": {"argv": ["rtpengine", "--num-threads=32"]}},
+            "started_utc": "2026-12-26T01:00:00+00:00", "ended_utc": "2026-12-26T01:05:00+00:00",
+        }
+        second = deepcopy(first)
+        second.update(started_utc="2026-12-26T01:06:00+00:00", ended_utc="2026-12-26T01:11:00+00:00")
+
+        def compare():
+            with (patch("bridge_bracket.load_round", side_effect=[(first, 100, []), (second, 110, [])]),
+                  patch("bridge_bracket.inspect_result", return_value={"status": "PASS_EXPLORATORIO"})):
+                return audit_pair(Path("c1000"), Path("c1125"), [1000, 1125])
+
+        self.assertEqual(compare()["status"], "PAR_EXPLORATORIO")
+        second["rtpengine_topology"]["startup"]["argv"].append("--poller-per-thread")
+        second["started_utc"] = "2026-12-26T01:04:00+00:00"
+        rejected = compare()
+        self.assertEqual(rejected["status"], "REVISAR")
+        self.assertEqual(rejected["reasons"], ["Build, configuração, argumentos ou ambiente divergem entre os braços",
+                                              "Intervalos de execução sobrepostos"])
+        second["parameters"]["sipp_no_stdin"] = False
+        self.assertIn("c1125: Proveniência do módulo, configuração, ambiente ou -nostdin indisponível.",
+                      compare()["reasons"])

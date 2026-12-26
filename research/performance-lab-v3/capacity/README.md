@@ -224,6 +224,17 @@ O auditor da fronteira Bridge verifica os marcadores de tracefs das duas engines
 
 A fila para o c1125 com recorte registrou o mesmo QEMU nas 37 verificações ao longo de 180,328 s e terminou com status de bancada ocupada. Nenhum braço foi iniciado. Log em `E:/Luminor-SBC-evidence/P10-slice-queue.giJuPFpL/queue.log`, SHA-256 `d3a595716f292a3a15612f98b9c7bab5bdb3cd47d3e43ae343a33128f2f7dd1c`.
 
+#### Comparação entre dois patamares
+
+Para resultados do runner WSL2, passe os diretórios internos `bridge` das rodadas ao auditor. A comparação exige aprovação individual, igualdade dos hashes da build, do módulo RTPengine carregado pelo OpenSIPS e da configuração, além de ambiente, perfil de captura e argumentos efetivos equivalentes. Os intervalos de execução devem ser distintos e sem sobreposição. O auditor rejeita tracefs diagnóstico e o interpositor epoll. O status `PAR_EXPLORATORIO` cobre a comparação dos artefatos. A reserva do Ryzen e a repetição da carga seguem como evidências próprias.
+
+```bash
+python3 -B research/performance-lab-v3/capacity/bridge_bracket.py "$c1000/bridge" 1000 1125 \
+    --audit-existing --compare-with "$c1125/bridge"
+```
+
+O replay offline no Debian WSL2 sobre `11cc3025` conferiu os manifestos de três rodadas e rejeitou os dois pares. O c1000 histórico preservou `PASS_EXPLORATORIO` individual e carece de prova de módulo e `-nostdin` para o par. O c1125 histórico falhou nos gates SIP/RTP e tinha cobertura RTP parcial. O c1125 com recorte permaneceu inelegível para capacidade pelo tracefs. A regressão com fixtures confirmou aceitação de dois braços equivalentes e recusa com argumentos divergentes ou sobreposição. As 217 regressões passaram. Evidência em `E:/Luminor-SBC-evidence/P10-bracket-pair.164INl3w`, SHA-256 de `manifest.sha256` `a4e04b85f0e077c002d19c2bb4ee032d3edd328d9dce375b5833f571ac588dab`.
+
 ## Auditoria PCMA dos trechos capturados
 
 O auditor verificou o SHA-256 de oito PCAPs e comparou os bytes dos pares por shard, direção, SSRC, sequência e timestamp RTP. A posição dos pacotes sem par foi calculada em cada lado, entre o primeiro e o último pacote pareado do mesmo SSRC.

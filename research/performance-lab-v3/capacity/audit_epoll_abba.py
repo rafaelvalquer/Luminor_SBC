@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sys
 
-from bridge_bracket import PLAN, inspect
+from bridge_bracket import PLAN, comparison_identity, inspect
 from analyze_fp_a2b_pairs import paired_interval
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "network"))
@@ -43,16 +43,6 @@ def inspect_observed_round(root, run_id, arm):
         entry["reasons"].append(f"Evidência NG inválida: {error}")
         entry["status"] = "REVISAR"
     return entry
-
-
-def comparison_identity(result):
-    module = result.get("opensips_rtpengine_module", {}).get("sha256")
-    config = result.get("config_sha256")
-    environment = result.get("environment", {})
-    system = tuple(environment.get(key) for key in ("hostname", "kernel", "cpu_model"))
-    if not module or not config or not all(system) or not result.get("parameters", {}).get("sipp_no_stdin"):
-        raise ValueError("Proveniência do módulo, configuração, ambiente ou -nostdin indisponível.")
-    return result["hashes_inputs"], config, module, system
 
 
 def audit(root):

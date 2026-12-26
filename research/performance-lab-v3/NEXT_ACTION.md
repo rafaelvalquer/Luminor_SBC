@@ -2,6 +2,8 @@
 
 O recorte tracefs de c1125 passou com 32 MiB por CPU e cobriu o primeiro DELETE. A cauda histórica ficou ausente. Após confirmar espaço no volume do sistema, execute c1000 e c1125 sem observador em janela reservada, mantendo binários, afinidade, 10 CAPS e três pontos de captura RTP. Se a cauda retornar, concilie a entrada e o retorno da chamada NG no worker OpenSIPS com as etapas após as estatísticas finais no thread RTPengine. [Marcos do primeiro DELETE](capacity/README.md#primeiro-delete-e-as-duas-pernas-sip) · [Artefatos](EXECUTION_STATE.json)
 
+Audite o par de rodadas novas com `bridge_bracket.py --audit-existing --compare-with`. Os dois replays históricos confirmaram que é preciso medir ambos os braços com a mesma proveniência. [Comando e gates](capacity/README.md#comparação-entre-dois-patamares)
+
 O diagnóstico Bridge c128 registrou 614.400 datagramas e poupou 38 chamadas de recepção bem-sucedidas por agrupamento. O par exploratório sem observador mediu +2,68% de CPU por quadro com lote ligado. Complete a comparação em uma janela reservada e mantenha o lote experimental até confirmar o efeito. Priorize a investigação de perfis que apresentem rajadas mensuráveis na mesma porta. [Histograma c128](results/P6-PROTOTIPO.md#histograma-do-bridge-c128) [Par sem observador](results/P6-PROTOTIPO.md#par-c128-sem-observador)
 
 O degrau UDP a 12.800 datagramas/s qualificou dois blocos pareados com 54/54 braços aprovados. O auditor conciliou 460.800 amostras dos 14.400 lotes instrumentados. [Cadência observada por lote](results/P6-PROTOTIPO.md#cadência-observada-por-lote)

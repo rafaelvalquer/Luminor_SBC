@@ -68,6 +68,8 @@ O replay por diálogo confirmou nos três braços que os dois SIP 200 de encerra
 
 O c1125 completou a qualificação do recorte tracefs com 32 MiB por CPU, 1.943.441 eventos sem perda e primeiro DELETE em 0,124 ms dentro da janela. O braço fez 1.777/1.777 chamadas a 10 CAPS, com três capturas RTP e zero resíduos. A cauda de setup acima de 200 ms ficou ausente. O par de capacidade sem observador aguarda espaço no volume do sistema, que tinha cerca de 97 MiB livres após o replay, e uma janela reservada. [Recorte validado](capacity/README.md#recorte-de-escalonamento-relativo-ao-sipp)
 
+O gate do par c1000/c1125 foi validado offline. Os dois pares históricos permaneceram inelegíveis. O c1000 histórico passou individualmente e carece de prova do módulo carregado e de `-nostdin` para a comparação. As 217 regressões passaram. O Ryzen tinha QEMU ativo e cerca de 94 MiB livres no volume do sistema na última verificação. [Gate do par](capacity/README.md#comparação-entre-dois-patamares)
+
 O Windows reportou 0x80070070 com cerca de 21 MiB livres em C:. O reinício do Docker recuperou o daemon e outros projetos voltaram a subir. A triagem P1.2 tem uma rodada interrompida antes de produzir evidência válida. A retomada de carga depende de espaço no volume do sistema e de uma reserva exclusiva do Ryzen.
 
 A reconciliação P2 passou em duas rodadas no Debian WSL2, com 32 regressões multi-instance aprovadas. Cada prova confirmou um DELETE para A e 160 pacotes PCMA da sessão B intactos. [Prova no fio](multi-instance/NG_DEFERRED_CLEANUP_WIRE.md)
