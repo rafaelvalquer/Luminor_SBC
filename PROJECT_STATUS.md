@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Publicação e rollback passaram no Alpha com paridade W2
+
+O Alpha instalado pelo manifesto `210732ab` confirmou a paridade do simulador Standard r2 com W2. A recusa da ERE inválida preservou o artefato e RTP/RTCP. A revisão válida aplicou A/B 6100/97000, a precondição obsoleta retornou 409 e o rollback restaurou A/B 6000/7000. A recuperação P8 no mesmo manifesto é o próximo gate local. [Prova e hashes do binário instalado](docs/architecture/routing-manager-v2.md#publicação-e-rollback-no-alpha-empacotado).
+
 ## Persistência local da P7 passou no Alpha com paridade W2
 
 O manifesto `210732ab` passou os dois boots em Debian 13 QEMU, com credenciais nativas em ambos e 11 itens offline verificados. Replay e reentrega preservaram duas sessões antes da chamada pós-reboot. O ciclo r2 → r1 → r2 encerrou com seis sessões, 42 CDRs, 12 tentativas e fila vazia. A homologação mantém pendentes o laboratório externo com ext4 dedicado, QG7, o cenário integral e o soak de 72 horas. [Reprodução, capturas e hashes](docs/installation/unified-debian13.md#repetição-dos-dois-boots-no-alpha-com-paridade-w2).
@@ -14,7 +18,7 @@ O manifesto `210732ab` reúne o Alpha corrigido, o CycloneDX npm e os sete pacot
 
 ## Simulação e publicação compatíveis com Standard r2 e W2
 
-O bundle defer7 recusou a ERE inválida mantendo uma chamada ativa. A simulação válida revelou hash divergente quando W2 estava ligado. A correção reutiliza as opções de compilação no simulador. Em um clone com o Node Agent e o compilador corrigidos, passaram simulação, publicação, números A/B no fio, rollback e áudio. Falta incorporar a correção ao pacote Alpha e conferir a próxima candidata pelo manifesto. [Diagnóstico e QEMU](docs/architecture/routing-manager-v2.md#paridade-do-simulador-em-standard-r2-com-w2).
+O bundle defer7 recusou a ERE inválida mantendo uma chamada ativa. A simulação válida revelou hash divergente quando W2 estava ligado. A correção reutiliza as opções de compilação no simulador. Em um clone com o Node Agent e o compilador corrigidos, passaram simulação, publicação, números A/B no fio, rollback e áudio. A verificação posterior usou o Alpha empacotado de `6e5b0e17`. [Diagnóstico e QEMU](docs/architecture/routing-manager-v2.md#paridade-do-simulador-em-standard-r2-com-w2).
 
 ## Console consultou o failover persistido da P7 na candidata defer7
 
