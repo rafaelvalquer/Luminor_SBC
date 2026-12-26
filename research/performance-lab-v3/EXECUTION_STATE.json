@@ -6,7 +6,7 @@
   "phase": "P1 diagnóstico e controle, P2 mitigação inconclusiva, P3.2 reancoragem, P4 Bridge funcional, P8 e P10 preparação",
   "experiment": "EXP-EPOLL-001",
   "hypothesis": "Dois pollers reduzem a disputa de epoll no Bridge c1000 sob quatro CPUs, com qualidade preservada.",
-  "last_completed": "P8 c10 local passou todas as oito coortes. P10 c1250 reprovou drenagem com 674 sessões NG residuais.",
+  "last_completed": "P1.2 unitário do observador epoll e controle negativo passaram no Debian WSL2.",
   "processes": [
     {
       "container": "luminor-expoll-codex-matrix",
@@ -167,7 +167,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Recuperar espaço no Windows e confirmar janela exclusiva. Compilar e validar Linux no draft .worktrees/perf-v3-multi-instance/.work/p1-epoll-observer-draft. Validar o draft .work/p2-ng-real-draft em daemon descartável. Repetir P1.2 em diretório novo após validar a sonda.",
+  "next_action": "Executar canário do observador profiling/epoll-observer com RTPengine e comparar sobrecarga. Validar a fixture P2 em daemon descartável. Recuperar espaço no Windows e reservar o Ryzen antes de repetir P1.2 em diretório novo.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",

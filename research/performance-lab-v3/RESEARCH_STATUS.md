@@ -56,4 +56,6 @@ P3.2 passou no guest Debian com mudança de endpoint no mesmo diálogo PCMA, enc
 
 P10 passou exploratoriamente em c1000. Em c1250, a primeira rodada deixou 674 sessões NG e a repetição instrumentada drenou todas. c1125 perdeu a primeira amostra RTP e registrou SIP p99 de 415,429 ms. Os três patamares orientam o próximo teste de confiabilidade e os gates de RC.1 seguem pendentes. [Fronteira Bridge](capacity/README.md)
 
-O Windows reportou 0x80070070 com cerca de 21 MiB livres em C:. O reinício do Docker recuperou o daemon e outros projetos voltaram a subir. A triagem P1.2 tem uma rodada interrompida antes de produzir evidência válida. A retomada de carga depende de espaço no volume do sistema e de uma reserva exclusiva do Ryzen. A fixture P2 simulada passou 26 testes com a suíte multi-instance. As sondas P1.2 e P2 aguardam a validação Linux nos diretórios de preparação.
+O Windows reportou 0x80070070 com cerca de 21 MiB livres em C:. O reinício do Docker recuperou o daemon e outros projetos voltaram a subir. A triagem P1.2 tem uma rodada interrompida antes de produzir evidência válida. A retomada de carga depende de espaço no volume do sistema e de uma reserva exclusiva do Ryzen. A fixture P2 simulada passou 26 testes com a suíte multi-instance. A prova P2 no fio segue pendente.
+
+O observador P1.2 passou no Debian local já ativo no WSL2. O teste cobriu a falha de ciclo de vida identificada na revisão e rejeitou o rascunho. O próximo passo é o canário com RTPengine, seguido pela comparação de sobrecarga. [Observador](profiling/epoll-observer/README.md)
