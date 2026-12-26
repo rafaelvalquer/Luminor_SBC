@@ -58,6 +58,19 @@ separadamente. Softirq conta atendimentos. Time_squeeze indica pressão do
 orçamento de processamento. Os descartes da interface, do backlog e do
 socket são pontos de observação distintos.
 
+## Pré-flight veth no Debian WSL2
+
+O pré-flight usou dois namespaces descartáveis, com `sbcv` e `genv` ligados diretamente. O driver foi confirmado como veth, com MTU 1500 e ifindex 2 em cada namespace. Um eco UDP exercitou 100 datagramas em cada sentido, com 20 ms entre envios e o mesmo namespace de tempo nas duas pontas. Os arquivos de pacotes das duas pontas são idênticos. O inventário de interfaces, endereços e rotas do host conferiu antes e depois.
+
+| Ponta | Janela entre pontos médios | UDP entrada/saída | RX/TX da interface | Descartes da interface ou captura |
+| --- | ---: | ---: | ---: | ---: |
+| SBC | 2,323 s | 100/100 | 104/106 | 0 |
+| Gerador | 2,319 s | 100/100 | 106/104 | 0 |
+
+Os quatro grupos foram comparáveis em cada namespace e os nove contadores UDP estavam disponíveis, com zero erros. Os contadores de softnet e softirq refletiram o kernel compartilhado. No primeiro ensaio, cada captura gravou 134 dos 200 pacotes recebidos pelo filtro, com zero descartes reportados. A repetição usou `--immediate-mode` e uma espera de 250 ms antes de interromper as capturas. Gravou os 200 pacotes em cada lado.
+
+A evidência está em `.work/wsl-p5-veth-preflight-retry-20261226`, com o executor em `run.sh` e SHA-256 `ba3a628e600ec1d6e39cd969112455ef9e26372eca58bf6ce60b37e3e4fc08d2` do TSV de pacotes em ambas as pontas. O próximo ensaio é o Bridge PCMA a c10, 2 CAPS por 60 s, com NG em loopback e janela RTP comum.
+
 ## Sequência P5
 
 1. Reaproveite a matriz local com --network none e endereços no loopback como
