@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## SIP Ladder sinalizou a captura parcial após a volta do PostgreSQL
+
+A derivação local `17f958a2` preservou a telefonia e marcou a chamada afetada com `partial=true`. O controle conciliou 27 mensagens e ficou completo. A chamada sob falha conciliou nove de 27 e foi marcada após a retomada, sem novo HEP. Testes PostgreSQL preservaram a marca na escrita legada e validaram a ponte de restauração 20→21. Falta integrar o coletor à candidata completa e repetir os gates de release. [Prova, hashes e limites](docs/installation/v0.1.0-debian13-validation.md#validação-da-marca-de-captura-parcial).
+
 ## SIP Ladder deixou de indicar a lacuna durante a queda do PostgreSQL
 
 A comparação do manifesto `210732ab` conciliou 27 datagramas HEP com 27 registros SQL no controle. Durante a queda do PostgreSQL, 27 chegaram ao coletor e nove foram gravados. As 18 ausências coincidiram com erros de persistência e o trace ficou com `partial=false`. O verificador guarda a regressão e rejeitou tanto a indicação de parcialidade ausente quanto a declaração de replay integral. [Comandos, hashes e revisão](docs/installation/v0.1.0-debian13-validation.md#comparação-hep-e-sql-durante-indisponibilidade-do-postgresql).

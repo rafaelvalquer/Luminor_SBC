@@ -167,5 +167,41 @@ as_role luminor_cdr_writer -c "CALL luminor.restore_acl_probe_proc('fixture'::lu
 [[ $(as_role luminor_cdr_writer -c "SELECT has_type_privilege('luminor.restore_acl_probe', 'USAGE')") == t ]]
 printf 'P8 POSTGRESQL W2 COUNTS, WITNESS, ROLLBACK AND DESTINATION GRANTS PASS\n'
 
+# Exercise the v20-to-v21 bridge using the exact Goose migration from the source
+# tree. The CRLF copy also covers artifacts produced from a Windows checkout.
+migration_dir=$(realpath "$(dirname -- "${BASH_SOURCE[0]}")/../database/migrations")
+migration=$root/00021_sip_trace_capture_gap.sql
+awk '{sub(/\r$/, ""); printf "%s\r\n", $0}' "$migration_dir/00021_sip_trace_capture_gap.sql" >"$migration"
+dsn="host=$socket port=5432 dbname=luminor_alpha user=postgres sslmode=disable"
+runuser -u postgres -- "$goose" -dir "$migration_dir" postgres "$dsn" down-to 20
+runuser -u postgres -- pg_dump --host="$socket" --no-owner --no-acl --format=custom luminor_alpha >"$root/pre-gap.dump"
+prepare_postgres_restore "$root/pre-gap.dump" "$root/pre-gap.sql"
+runuser -u postgres -- "$goose" -dir "$migration_dir" postgres "$dsn" up-to 21
+pg -c 'GRANT SELECT, UPDATE (partial) ON luminor.sip_trace TO luminor_sip_trace_writer'
+restore_postgres "$root/pre-gap.sql" '1|1|1|1|1|1|1' '' "$migration"
+gap_sql='SELECT partial, capture_gap, first_us, last_us FROM luminor.sip_trace'
+[[ $(pg -c "$gap_sql") == 'f|f|1|1' && $(pg -c "$version_sql") == 21 ]]
+[[ $(as_role luminor_sip_trace_writer -c "SELECT
+    has_column_privilege('luminor.sip_trace', 'capture_gap', 'UPDATE'),
+    has_column_privilege('luminor.sip_trace', 'node', 'UPDATE')") == 't|f' ]]
+as_role luminor_sip_trace_writer -c 'UPDATE luminor.sip_trace SET capture_gap = true'
+as_role luminor_sip_trace_writer -c 'UPDATE luminor.sip_trace SET partial = false'
+[[ $(pg -c "$gap_sql") == 't|t|1|1' ]]
+
+runuser -u postgres -- pg_dump --host="$socket" --no-owner --no-acl --format=custom luminor_alpha >"$root/gap.dump"
+prepare_postgres_restore "$root/gap.dump" "$root/gap.sql"
+pg -c 'DELETE FROM luminor.sip_trace'
+restore_postgres "$root/gap.sql" '1|1|1|1|1|1|1' '' "$migration"
+[[ $(pg -c "$gap_sql") == 't|t|1|1' && $(pg -c "$version_sql") == 21 ]]
+
+pg -c 'INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (22, true)'
+if restore_postgres "$root/pre-gap.sql" '1|1|1|1|1|1|1' '' "$migration" >"$root/gap-future.log" 2>&1; then
+    echo 'accepted the v20 bridge on a newer destination' >&2
+    exit 1
+fi
+grep -Fq 'requires schema 20, destination 21' "$root/gap-future.log"
+[[ $(pg -c "$gap_sql") == 't|t|1|1' && $(pg -c "$version_sql") == 22 ]]
+printf 'P8 POSTGRESQL SIP CAPTURE GAP RESTORE, MIGRATION AND ROLLBACK PASS\n'
+
 postgres --version
 printf 'P8 POSTGRESQL RESTORE TRANSACTION PASS\n'

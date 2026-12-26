@@ -3,6 +3,8 @@ package siptrace
 import (
 	"context"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"testing"
@@ -115,6 +117,8 @@ func (s profileStore) Prune(context.Context, time.Time, time.Duration) (int64, e
 	return 0, nil
 }
 
+func (profileStore) MarkCaptureGaps(context.Context, []CaptureGap) error { return nil }
+
 func TestEssentialCollectorKeepsRetentionWithoutDecoding(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -179,6 +183,8 @@ func (s blockedStore) Append(ctx context.Context, _ Event) (Outcome, error) {
 
 func (blockedStore) Prune(context.Context, time.Time, time.Duration) (int64, error) { return 0, nil }
 
+func (blockedStore) MarkCaptureGaps(context.Context, []CaptureGap) error { return nil }
+
 func TestCollectorBoundsQueueDuringDatabaseFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -231,5 +237,106 @@ func TestCollectorBoundsQueueDuringDatabaseFailure(t *testing.T) {
 	stats := <-outcomes
 	if stats.QueueFull == 0 || stats.Invalid != 1 || stats.Stored != 0 {
 		t.Fatalf("backpressure counters did not distinguish failures: %+v", stats)
+	}
+}
+
+type gapTestStore struct {
+	mark func(context.Context, []CaptureGap) error
+}
+
+func (gapTestStore) Append(context.Context, Event) (Outcome, error) {
+	return "", errors.New("database offline")
+}
+
+func (gapTestStore) Prune(context.Context, time.Time, time.Duration) (int64, error) {
+	return 0, nil
+}
+
+func (s gapTestStore) MarkCaptureGaps(ctx context.Context, gaps []CaptureGap) error {
+	return s.mark(ctx, gaps)
+}
+
+func TestCaptureGapsAreBoundedAndRetried(t *testing.T) {
+	now := time.Now()
+	stats := new(counters)
+	gaps := make(captureGaps)
+	first := Event{Node: "node", Boot: "boot", ID: "first"}
+	gaps.remember(first, now.Add(time.Second), stats)
+	gaps.remember(first, now.Add(time.Hour), stats)
+	for i := 1; i < maxCaptureGaps; i++ {
+		gaps.remember(Event{ID: fmt.Sprint(i)}, now.Add(time.Minute), stats)
+	}
+	gaps.remember(Event{ID: "excess"}, now.Add(time.Minute), stats)
+	if len(gaps) != maxCaptureGaps || stats.snapshot().GapMarkersDropped != 1 {
+		t.Fatalf("unexpected bound: len=%d stats=%+v", len(gaps), stats.snapshot())
+	}
+
+	var batches int
+	store := gapTestStore{mark: func(_ context.Context, batch []CaptureGap) error {
+		batches++
+		if len(batch) != captureGapBatch {
+			t.Fatalf("batch len=%d", len(batch))
+		}
+		for _, gap := range batch {
+			if gap.ID == first.ID {
+				t.Fatal("expired marker was not discarded")
+			}
+		}
+		if batches == 1 {
+			return errors.New("database offline")
+		}
+		return nil
+	}}
+	gaps.flush(context.Background(), now.Add(time.Second), stats, store)
+	if len(gaps) != maxCaptureGaps-1 || stats.snapshot().GapMarkerErrors != 1 {
+		t.Fatalf("failed batch was not retained: len=%d stats=%+v", len(gaps), stats.snapshot())
+	}
+	gaps.flush(context.Background(), now.Add(2*time.Second), stats, store)
+	gaps.flush(context.Background(), now.Add(time.Minute), stats, store)
+	if len(gaps) != 0 || batches != 2 || stats.snapshot().GapMarkersDropped != maxCaptureGaps-captureGapBatch+1 {
+		t.Fatalf("unexpected retry/expiry: len=%d batches=%d stats=%+v", len(gaps), batches, stats.snapshot())
+	}
+}
+
+func TestCollectorMarksFailedAppendWithoutMoreEvents(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	queue := make(chan Event, 1)
+	queue <- Event{Node: "test", Boot: "boot", ID: "trace"}
+	attempts := make(chan CaptureGap, 2)
+	fail := true
+	store := gapTestStore{mark: func(ctx context.Context, gaps []CaptureGap) error {
+		if _, ok := ctx.Deadline(); !ok || len(gaps) != 1 {
+			return errors.New("expected one marker and a bounded query")
+		}
+		attempts <- gaps[0]
+		if fail {
+			fail = false
+			return errors.New("database still offline")
+		}
+		return nil
+	}}
+	reports := make(chan Stats, 1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		storeEvents(ctx, Config{Retention: time.Minute, Report: func(stats Stats) { reports <- stats }},
+			queue, new(counters), store)
+	}()
+	for range 2 {
+		select {
+		case gap := <-attempts:
+			if gap != (CaptureGap{Node: "test", Boot: "boot", ID: "trace"}) {
+				t.Fatalf("unexpected marker: %+v", gap)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("marker was not retried without a new event")
+		}
+	}
+	cancel()
+	<-done
+	if stats := <-reports; stats.Stored != 0 || stats.PersistErrors != 1 ||
+		stats.GapMarkerErrors != 1 || stats.GapMarkersDropped != 0 {
+		t.Fatalf("unexpected collector counters: %+v", stats)
 	}
 }

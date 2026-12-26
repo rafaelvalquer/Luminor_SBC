@@ -22,8 +22,14 @@ const (
 	IdentityReject Outcome = "identity_rejected"
 )
 
+// CaptureGap identifies an already persisted trace whose capture lost an event.
+type CaptureGap struct {
+	Node, Boot, ID string
+}
+
 type Store interface {
 	Append(context.Context, Event) (Outcome, error)
+	MarkCaptureGaps(context.Context, []CaptureGap) error
 	Prune(context.Context, time.Time, time.Duration) (int64, error)
 }
 
@@ -56,6 +62,27 @@ const updateNon2xxACKs = `
           AND (hint.leg, hint.attempt) IS DISTINCT FROM ($5, $6)
       )
 `
+
+func (s PostgresStore) MarkCaptureGaps(ctx context.Context, gaps []CaptureGap) error {
+	if len(gaps) == 0 {
+		return nil
+	}
+	nodes := make([]string, len(gaps))
+	boots := make([]string, len(gaps))
+	ids := make([]string, len(gaps))
+	for i, gap := range gaps {
+		nodes[i], boots[i], ids[i] = gap.Node, gap.Boot, gap.ID
+	}
+	_, err := s.Pool.Exec(ctx, `
+UPDATE luminor.sip_trace AS trace
+SET capture_gap = true
+FROM unnest($1::text[], $2::text[], $3::text[]) AS gap(node, boot, id)
+WHERE (trace.id, trace.node, trace.boot) = (gap.id, gap.node, gap.boot)
+  AND NOT trace.capture_gap
+  AND NOT EXISTS (SELECT 1 FROM luminor.sip_trace_expired AS expired WHERE expired.id = trace.id)`,
+		nodes, boots, ids)
+	return err
+}
 
 func (s PostgresStore) Append(ctx context.Context, event Event) (Outcome, error) {
 	tx, err := s.Pool.Begin(ctx)

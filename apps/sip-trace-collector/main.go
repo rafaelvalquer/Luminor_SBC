@@ -113,5 +113,6 @@ func postgresConfig(path string) *pgxpool.Config {
 func report(s siptrace.Stats) {
 	slog.Info("SIP trace collector counters", "stored", s.Stored, "invalid", s.Invalid, "queue_full", s.QueueFull,
 		"trace_limit", s.TraceLimit, "identity_rejected", s.IdentityRejected, "persist_errors", s.PersistErrors,
-		"prune_errors", s.PruneErrors, "pruned", s.Pruned, "profile_skipped", s.ProfileSkipped)
+		"prune_errors", s.PruneErrors, "pruned", s.Pruned, "profile_skipped", s.ProfileSkipped,
+		"gap_markers_dropped", s.GapMarkersDropped, "gap_marker_errors", s.GapMarkerErrors)
 }

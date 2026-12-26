@@ -20,7 +20,12 @@ type Config struct {
 	Report             func(Stats)
 }
 
-const opensipsHEPPort = 9061
+const (
+	opensipsHEPPort = 9061
+	maxCaptureGaps  = 1024
+	captureGapBatch = 32
+	captureGapTTL   = 5 * time.Minute
+)
 
 type receivePolicy struct {
 	essential bool
@@ -67,12 +72,12 @@ func (p *receivePolicy) diagnosticAt(received time.Time) diagnosticWindow {
 // Stats contains counters only. No labels are derived from packets or call IDs.
 type Stats struct {
 	Stored, Invalid, QueueFull, TraceLimit, IdentityRejected, PersistErrors, PruneErrors, Pruned uint64
-	ProfileSkipped                                                                               uint64
+	ProfileSkipped, GapMarkersDropped, GapMarkerErrors                                           uint64
 }
 
 type counters struct {
 	stored, invalid, queueFull, traceLimit, identityRejected, persistErrors, pruneErrors, pruned atomic.Uint64
-	profileSkipped                                                                               atomic.Uint64
+	profileSkipped, gapMarkersDropped, gapMarkerErrors                                           atomic.Uint64
 }
 
 func (c *counters) snapshot() Stats {
@@ -80,6 +85,7 @@ func (c *counters) snapshot() Stats {
 		Stored: c.stored.Load(), Invalid: c.invalid.Load(), QueueFull: c.queueFull.Load(),
 		TraceLimit: c.traceLimit.Load(), IdentityRejected: c.identityRejected.Load(), PersistErrors: c.persistErrors.Load(),
 		PruneErrors: c.pruneErrors.Load(), Pruned: c.pruned.Load(), ProfileSkipped: c.profileSkipped.Load(),
+		GapMarkersDropped: c.gapMarkersDropped.Load(), GapMarkerErrors: c.gapMarkerErrors.Load(),
 	}
 }
 
@@ -177,12 +183,60 @@ func collect(ctx context.Context, config Config, listeners map[netip.AddrPort]bo
 	return err
 }
 
+// Only the SQL consumer owns this map. It retains trace identities, never SIP packets or messages.
+type captureGaps map[CaptureGap]time.Time
+
+func (gaps captureGaps) remember(event Event, expires time.Time, stats *counters) {
+	key := CaptureGap{Node: event.Node, Boot: event.Boot, ID: event.ID}
+	if _, exists := gaps[key]; exists {
+		return
+	}
+	if len(gaps) >= maxCaptureGaps {
+		stats.gapMarkersDropped.Add(1)
+		return
+	}
+	gaps[key] = expires
+}
+
+func (gaps captureGaps) flush(ctx context.Context, now time.Time, stats *counters, store Store) {
+	if len(gaps) == 0 {
+		return
+	}
+	batch := make([]CaptureGap, 0, min(len(gaps), captureGapBatch))
+	for key, expires := range gaps {
+		if !now.Before(expires) {
+			delete(gaps, key)
+			stats.gapMarkersDropped.Add(1)
+		} else if len(batch) < captureGapBatch {
+			batch = append(batch, key)
+		}
+	}
+	if len(batch) == 0 {
+		return
+	}
+	deadline, cancel := context.WithTimeout(ctx, 2*time.Second)
+	err := store.MarkCaptureGaps(deadline, batch)
+	cancel()
+	if err != nil {
+		stats.gapMarkerErrors.Add(1)
+		return
+	}
+	for _, key := range batch {
+		delete(gaps, key)
+	}
+}
+
 func storeEvents(ctx context.Context, config Config, queue <-chan Event, stats *counters, store Store) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	if config.Report != nil {
-		defer func() { config.Report(stats.snapshot()) }()
-	}
+	gaps := make(captureGaps)
+	ttl := min(captureGapTTL, config.Retention)
+	defer func() {
+		stats.gapMarkersDropped.Add(uint64(len(gaps)))
+		if config.Report != nil {
+			config.Report(stats.snapshot())
+		}
+	}()
 	nextReport := time.Now().Add(time.Minute)
 	nextPrune := time.Time{}
 	for {
@@ -193,6 +247,7 @@ func storeEvents(ctx context.Context, config Config, queue <-chan Event, stats *
 		case <-ctx.Done():
 			return
 		case now := <-tick.C:
+			gaps.flush(ctx, now, stats, store)
 			if config.Report != nil && !now.Before(nextReport) {
 				config.Report(stats.snapshot())
 				nextReport = now.Add(time.Minute)
@@ -219,6 +274,7 @@ func storeEvents(ctx context.Context, config Config, queue <-chan Event, stats *
 			switch {
 			case err != nil:
 				stats.persistErrors.Add(1)
+				gaps.remember(event, time.Now().Add(ttl), stats)
 			case outcome == Stored:
 				stats.stored.Add(1)
 			case outcome == IdentityReject:

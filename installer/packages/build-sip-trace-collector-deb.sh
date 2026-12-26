@@ -25,7 +25,7 @@ EOF
 install -Dm0755 "$binary" "$stage/opt/luminor/sbc/bin/luminor-sip-trace-collector"
 install -Dm0644 "$repo/infrastructure/systemd/luminor-sbc-sip-trace.service" \
     "$stage/usr/lib/systemd/system/luminor-sbc-sip-trace.service"
-for migration in 00009_sip_trace.sql 00012_sip_trace_ack_reconciliation.sql 00015_sip_trace_diagnostic_metadata.sql; do
+for migration in 00009_sip_trace.sql 00012_sip_trace_ack_reconciliation.sql 00015_sip_trace_diagnostic_metadata.sql 00021_sip_trace_capture_gap.sql; do
     install -Dm0644 "$repo/database/migrations/$migration" \
         "$stage/usr/share/luminor/sbc/migrations/$migration"
 done

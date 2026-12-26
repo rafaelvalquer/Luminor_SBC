@@ -133,8 +133,100 @@ END $$;
 SQL
 )
 
+# pg_restore --clean only drops functions named by the archive. Save the
+# destination's capture-gap state before dropping a function absent from v20.
+prepare_restore_capture_gap=$(cat <<'SQL'
+CREATE TEMP TABLE luminor_restore_capture_gap AS
+    SELECT EXISTS (
+        SELECT FROM pg_attribute WHERE attrelid = to_regclass('luminor.sip_trace')
+          AND attname = 'capture_gap' AND NOT attisdropped
+    ) AS enabled, NULL::bigint AS destination_version;
+
+DO $$
+BEGIN
+    IF (SELECT enabled FROM pg_temp.luminor_restore_capture_gap) THEN
+        IF to_regclass('public.goose_db_version') IS NOT NULL THEN
+            UPDATE pg_temp.luminor_restore_capture_gap
+            SET destination_version = (
+                SELECT max(version_id) FROM (
+                    SELECT DISTINCT ON (version_id) version_id, is_applied
+                    FROM public.goose_db_version ORDER BY version_id, id DESC
+                ) AS latest WHERE is_applied
+            );
+        END IF;
+        DROP TRIGGER IF EXISTS sip_trace_preserve_capture_gap ON luminor.sip_trace;
+        DROP FUNCTION IF EXISTS luminor.preserve_sip_trace_capture_gap();
+    END IF;
+END
+$$;
+SQL
+)
+
+restore_capture_gap_sql() {
+    local migration=${1:-/usr/share/luminor/sbc/migrations/00021_sip_trace_capture_gap.sql} ddl=
+    if [[ -f $migration ]]; then
+        ddl=$(awk '
+            { sub(/\r$/, "") }
+            /^-- \+goose Up$/ {
+                if (phase) { bad = 1; exit }
+                phase = 1
+                next
+            }
+            /^-- \+goose Down$/ {
+                if (phase != 1) { bad = 1; exit }
+                phase = 2
+                next
+            }
+            phase == 1 {
+                if ($0 !~ /^[[:space:]]*(--|$)/) statement = 1
+                print
+            }
+            END { if (bad || phase != 2 || !statement) exit 1 }
+        ' "$migration") || return
+    fi
+    cat <<SQL
+DO \$upgrade\$
+DECLARE
+    migration constant text := \$capture_gap\$
+$ddl
+\$capture_gap\$;
+    restored_version bigint;
+BEGIN
+    IF (SELECT enabled FROM pg_temp.luminor_restore_capture_gap) AND NOT EXISTS (
+        SELECT FROM pg_attribute WHERE attrelid = to_regclass('luminor.sip_trace')
+          AND attname = 'capture_gap' AND NOT attisdropped
+    ) THEN
+        IF to_regclass('public.goose_db_version') IS NULL THEN
+            RAISE EXCEPTION 'restored PostgreSQL migration history is missing';
+        END IF;
+        SELECT max(version_id) INTO restored_version FROM (
+            SELECT DISTINCT ON (version_id) version_id, is_applied
+            FROM public.goose_db_version ORDER BY version_id, id DESC
+        ) AS latest WHERE is_applied;
+        IF restored_version IS DISTINCT FROM 20 OR
+           (SELECT destination_version FROM pg_temp.luminor_restore_capture_gap) IS DISTINCT FROM 21 OR
+           migration !~ '[^[:space:]]' THEN
+            RAISE EXCEPTION 'SIP capture gap restore requires schema 20, destination 21 and the installed migration 21';
+        END IF;
+        EXECUTE migration;
+        IF NOT EXISTS (
+            SELECT FROM pg_attribute WHERE attrelid = to_regclass('luminor.sip_trace')
+              AND attname = 'capture_gap' AND NOT attisdropped
+        ) OR NOT EXISTS (
+            SELECT FROM pg_trigger WHERE tgrelid = to_regclass('luminor.sip_trace')
+              AND tgname = 'sip_trace_preserve_capture_gap' AND tgenabled IN ('O', 'A') AND NOT tgisinternal
+        ) THEN
+            RAISE EXCEPTION 'SIP capture gap migration did not install its column and trigger';
+        END IF;
+        INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (21, true);
+    END IF;
+END
+\$upgrade\$;
+SQL
+}
+
 restore_postgres() {
-    local expected=$2 check counters="$counts_sql" fields="sessions, milestones, messages"
+    local expected=$2 check capture_gap counters="$counts_sql" fields="sessions, milestones, messages"
     local -a witness=() receipt=() capture_acl=() apply_acl=()
     if [[ ! $expected =~ ^[0-9]+(\|[0-9]+){2}$ ]]; then
         [[ $expected =~ ^[0-9]+(\|[0-9]+){3}$ || $expected =~ ^[0-9]+(\|[0-9]+){6}$ ]] || return 1
@@ -167,7 +259,9 @@ SQL
             CREATE TABLE IF NOT EXISTS luminor_lab_recovery.observability_commit (token uuid PRIMARY KEY);
             INSERT INTO luminor_lab_recovery.observability_commit VALUES ('$3');")
     fi
-    pg --single-transaction "${witness[@]}" "${capture_acl[@]}" --file=- --command="$check" "${apply_acl[@]}" "${receipt[@]}" <"$1"
+    capture_gap=$(restore_capture_gap_sql "${4:-}") || return
+    pg --single-transaction "${witness[@]}" "${capture_acl[@]}" --command="$prepare_restore_capture_gap" \
+        --file=- --command="$capture_gap" --command="$check" "${apply_acl[@]}" "${receipt[@]}" <"$1"
 }
 
 if [[ ${BASH_SOURCE[0]} != "$0" ]]; then

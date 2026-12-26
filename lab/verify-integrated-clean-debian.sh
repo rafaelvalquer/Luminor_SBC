@@ -141,6 +141,9 @@ GRANT SELECT, INSERT ON luminor.cdr_event, luminor.commercial_session TO luminor
 GRANT SELECT, INSERT ON luminor.cdr_milestone TO luminor_cdr_writer;
 GRANT UPDATE (observed_us,sip_response,producer_sequence) ON luminor.cdr_milestone TO luminor_cdr_writer;
 GRANT SELECT, INSERT, UPDATE (first_us,last_us,partial), DELETE ON luminor.sip_trace TO luminor_sip_trace_writer;
+SELECT 'GRANT UPDATE (capture_gap) ON luminor.sip_trace TO luminor_sip_trace_writer'
+WHERE EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'luminor.sip_trace'::regclass
+              AND attname = 'capture_gap' AND NOT attisdropped) \gexec
 GRANT SELECT, INSERT, UPDATE (expired_us), DELETE ON luminor.sip_trace_expired TO luminor_sip_trace_writer;
 GRANT SELECT, INSERT, UPDATE (leg, attempt) ON luminor.sip_trace_message TO luminor_sip_trace_writer;
 GRANT USAGE ON SEQUENCE luminor.sip_trace_message_id_seq TO luminor_sip_trace_writer;

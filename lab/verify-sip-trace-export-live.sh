@@ -33,6 +33,9 @@ GRANT SELECT (trace_id,id,observed_us,leg,direction,attempt,method,cseq,status,d
 GRANT SELECT,INSERT ON luminor.cdr_event,luminor.commercial_session,luminor.cdr_milestone TO trace_export_spool;
 GRANT UPDATE (observed_us,sip_response,producer_sequence) ON luminor.cdr_milestone TO trace_export_spool;
 GRANT SELECT,INSERT,UPDATE (first_us,last_us,partial),DELETE ON luminor.sip_trace TO trace_export_collector;
+SELECT 'GRANT UPDATE (capture_gap) ON luminor.sip_trace TO trace_export_collector'
+WHERE EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'luminor.sip_trace'::regclass
+              AND attname = 'capture_gap' AND NOT attisdropped) \gexec
 GRANT SELECT,INSERT,UPDATE (expired_us),DELETE ON luminor.sip_trace_expired TO trace_export_collector;
 GRANT SELECT,INSERT,UPDATE (leg,attempt) ON luminor.sip_trace_message TO trace_export_collector;
 GRANT USAGE ON SEQUENCE luminor.sip_trace_message_id_seq TO trace_export_collector;

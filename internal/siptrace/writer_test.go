@@ -654,3 +654,116 @@ SELECT $1,$2,'ingress','in','INVITE',0,$3 FROM generate_series(1, $4::int)`, ent
 		t.Fatal(err)
 	}
 }
+
+func TestPostgresCaptureGap(t *testing.T) {
+	dsn := os.Getenv("LUMINOR_SIP_TRACE_TEST_DSN")
+	if dsn == "" {
+		t.Skip("dedicated SIP trace PostgreSQL test database not configured")
+	}
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil || config.ConnConfig.Database != "luminor_siptrace_test" {
+		t.Fatal("expected disposable luminor_siptrace_test database")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	store := PostgresStore{Pool: pool}
+	traceID := func(suffix string) string {
+		return fmt.Sprintf("%x", sha256.Sum256([]byte(t.Name()+suffix)))
+	}
+	gap := CaptureGap{Node: "lab-a", Boot: strings.Repeat("0", 32), ID: traceID("-main")}
+	neighbor := CaptureGap{Node: "lab-b", Boot: strings.Repeat("1", 32), ID: traceID("-neighbor")}
+	expired := CaptureGap{Node: gap.Node, Boot: gap.Boot, ID: traceID("-expired")}
+	missing := CaptureGap{Node: gap.Node, Boot: gap.Boot, ID: traceID("-missing")}
+	ids := []string{gap.ID, neighbor.ID, expired.ID, missing.ID}
+	defer func() {
+		if _, err := pool.Exec(ctx, "DELETE FROM luminor.sip_trace_expired WHERE id = ANY($1::text[])", ids); err != nil {
+			t.Error(err)
+		}
+		if _, err := pool.Exec(ctx, "DELETE FROM luminor.sip_trace WHERE id = ANY($1::text[])", ids); err != nil {
+			t.Error(err)
+		}
+	}()
+
+	for _, current := range []CaptureGap{gap, neighbor} {
+		if _, err := pool.Exec(ctx, `
+INSERT INTO luminor.sip_trace(id,node,boot,first_us,last_us) VALUES ($1,$2,$3,100,200)`,
+			current.ID, current.Node, current.Boot); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO luminor.sip_trace_expired(id,expired_us) VALUES ($1,300)`, expired.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.MarkCaptureGaps(ctx, []CaptureGap{
+		{Node: neighbor.Node, Boot: gap.Boot, ID: gap.ID},
+		{Node: gap.Node, Boot: neighbor.Boot, ID: gap.ID},
+		{Node: gap.Node, Boot: neighbor.Boot, ID: neighbor.ID},
+		{Node: neighbor.Node, Boot: gap.Boot, ID: neighbor.ID},
+		missing,
+		expired,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(id string, want bool) string {
+		t.Helper()
+		var partial, captureGap bool
+		var first, last int64
+		var version string
+		if err := pool.QueryRow(ctx, `
+SELECT partial, capture_gap, first_us, last_us, xmin::text FROM luminor.sip_trace WHERE id = $1`,
+			id).Scan(&partial, &captureGap, &first, &last, &version); err != nil {
+			t.Fatal(err)
+		}
+		if partial != want || captureGap != want || first != 100 || last != 200 {
+			t.Fatalf("partial=%v, capture_gap=%v, first_us=%d, last_us=%d, want flags=%v and unchanged retention",
+				partial, captureGap, first, last, want)
+		}
+		return version
+	}
+	check(gap.ID, false)
+	check(neighbor.ID, false)
+	if err := store.MarkCaptureGaps(ctx, []CaptureGap{gap, gap, expired}); err != nil {
+		t.Fatal(err)
+	}
+	markedVersion := check(gap.ID, true)
+	if err := store.MarkCaptureGaps(ctx, []CaptureGap{gap}); err != nil {
+		t.Fatal(err)
+	}
+	if check(gap.ID, true) != markedVersion {
+		t.Fatal("repeated capture gap rewrote the row")
+	}
+
+	// Simulate the SQL used by a legacy writer to clear a reconciled partial flag.
+	if _, err := pool.Exec(ctx, "UPDATE luminor.sip_trace SET partial = false WHERE id = $1", gap.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(gap.ID, true)
+	if _, err := pool.Exec(ctx, "UPDATE luminor.sip_trace SET capture_gap = false WHERE id = $1", gap.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(gap.ID, true)
+	check(neighbor.ID, false)
+	var absentRows int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM luminor.sip_trace WHERE id IN ($1,$2)",
+		expired.ID, missing.ID).Scan(&absentRows); err != nil {
+		t.Fatal(err)
+	}
+	if absentRows != 0 {
+		t.Fatalf("created %d traces while marking missing/tombstoned identities", absentRows)
+	}
+	var tombstones int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM luminor.sip_trace_expired WHERE id = $1 AND expired_us = 300",
+		expired.ID).Scan(&tombstones); err != nil {
+		t.Fatal(err)
+	}
+	if tombstones != 1 {
+		t.Fatal("marking a capture gap modified the tombstone")
+	}
+}
