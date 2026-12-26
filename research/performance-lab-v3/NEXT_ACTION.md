@@ -1,6 +1,6 @@
 # Próxima ação
 
-A [engine experimental](candidate/README.md) já executou os cinco modos simples e dois layouts P4 em canário. Bridge c100/c250 passou e P4 2×2 reduziu CPU por pacote nas duas ordens em c100 e c252. Acompanhe a série em `E:/Luminor-SBC-evidence/engine-codec-ramp.kN0XZ2x6`, iniciada pelo canário P6 com lote desligado e seguida pelas referências de pass-through e transcoding a c100. Reexporte as doze amostras P4 c252 com nomes por ordem. Em Bridge, avance P4 para c500 com os mesmos quatro shards. Preserve as provas independentes de kernel, áudio decodificado e tráfego misto antes de ampliar as combinações.
+A [engine experimental](candidate/README.md) executou os cinco modos e dois layouts P4 em canário. P4 2×2 reduziu CPU por pacote nas duas ordens em c100 e c252. A diferença de CPU entre Luminor e Standard mudou de sinal ao inverter a ordem em c100. Preserve Standard como referência e acompanhe c500 na fila `E:/Luminor-SBC-evidence/engine-p4-c500-queue.prrALAN8` antes de iniciar outro ensaio local. Preserve as provas independentes de kernel, áudio decodificado e tráfego misto antes de ampliar as combinações.
 
 A [prova SIP P3](results/P3-KERNEL-QEMU.md#chamada-sip-via-opensips-b2bua) comprovou ancoragem PCMA, incremento de contadores em kernel e drenagem após BYE. Em Linux nativo reservado, confirme kernel, headers, módulo e daemon, qualifique o gerador externo e execute o controle pareado userspace/kernel com a mesma mídia antes de subir concorrência. Registre CPU de processo, CPU do host por núcleo e IRQ/softirq.
 

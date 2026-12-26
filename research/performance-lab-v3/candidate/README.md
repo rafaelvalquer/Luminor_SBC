@@ -99,10 +99,23 @@ Os quatro braços a 10 CAPS completaram 604 chamadas cada, sem sessões residuai
 
 O 2×2 consumiu 37,11% menos CPU por pacote na ordem direta e 3,18% menos na inversa. O sinal do ganho se manteve, com magnitude sensível à repetição. O RSS aumentou cerca de 31–33 MiB. c252 é o maior patamar P4 medido nesta candidata em janelas de 30 s. O teto sustentado segue em aberto.
 
-As rodadas estão em `E:/Luminor-SBC-evidence/engine-p4-c252.RgVDBYKI` e `E:/Luminor-SBC-evidence/engine-p4-c252-reverse.wGW1PxNl`. O replay de CPU está em `E:/Luminor-SBC-evidence/engine-p4-c252-audit.XRdU7WXP`, SHA-256 do manifesto `994182f0a5d983bc07263a52d2b9bf5577145f694a0cc9f2cae810ef26d12e8d`. A primeira exportação reutilizou nomes de arquivos de mídia entre as duas ordens. Os PCAPs originais e seus manifestos foram preservados. O replay agregado de CPU usa diretórios distintos e contém as quatro rodadas.
+As rodadas estão em `E:/Luminor-SBC-evidence/engine-p4-c252.RgVDBYKI` e `E:/Luminor-SBC-evidence/engine-p4-c252-reverse.wGW1PxNl`. O replay agregado de CPU e as 12 amostras de mídia estão em `E:/Luminor-SBC-evidence/engine-p4-c252-audit.vAnH6XRp`, SHA-256 do manifesto `5b46dccd861669cf7a12643233d24bc787d7225e7d7795ce9c9f81a419a93591`. Foram verificados 438.251 pares PCMA idênticos, sem quadro isolado no interior dos trechos comparados. A primeira exportação de mídia reutilizava nomes entre ordens. A reexportação corrigiu os nomes a partir dos PCAPs preservados e confirmou os mesmos valores de CPU.
 
 ### Abertura da rampa de codecs
 
 O canário Bridge c16 da cópia P6 executou o binário `0a02fa75827b4ee926fbe13917c7f76eb2c1aa66ce5be0c65e1e16d927a17c82`, com ausência da opção de lote no argv. Com 5 s de settle, completou 158 chamadas a 4 CAPS, SIP p99 de 7,121 ms e zero sessões residuais. O settle difere do primeiro canário da referência. A rodada qualifica a partida até a drenagem da cópia P6.
 
-O pass-through PCMU c100 terminou 452 chamadas a 10 CAPS, sem sessões residuais nem concorrência monitorada, SIP p99 de 6,374 ms, CPU RTPengine média de 20,621% de um núcleo e RSS SBC pico de 116,61 MiB. Os demais braços c100 da sequência e o replay de payload aguardam conclusão. [Estado da execução](../EXECUTION_STATE.json)
+Os quatro braços c100 seguintes terminaram 452 chamadas a 10 CAPS, sem sessões residuais nem concorrência monitorada. As variantes de transcoding mapearam as bibliotecas esperadas e registraram 200 transcoders ativos.
+
+| Modo c100 | CPU RTPengine, % de um núcleo | RSS SBC pico, MiB | SIP p99, ms | RTP p99 de ida, ms | Jitter amostral máx., ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pass-through PCMU | 20,621 | 116,61 | 6,374 | 0,060 | 4,549 |
+| Pass-through G.729 | 19,345 | 114,11 | 6,020 | 0,050 | 4,548 |
+| Standard | 44,069 | 158,14 | 9,176 | 50,415 | 4,546 |
+| Luminor | 41,862 | 162,66 | 10,796 | 50,244 | 4,548 |
+
+No primeiro par de transcoding, Luminor registrou 5,01% menos CPU média do RTPengine, com 4,52 MiB a mais de RSS e SIP p99 1,620 ms maior. A ordem inversa foi lançada para verificar repetibilidade. Ainda falta qualificar o áudio decodificado da transcodificação nos degraus de carga.
+
+As rodadas estão em `E:/Luminor-SBC-evidence/engine-codec-ramp.kN0XZ2x6`. O replay verificou 6.677 pares PCMA no P6 com lote desligado, 43.742 pares PCMU e 44.224 pares G.729 sem alteração de payload ou quadros isolados dentro dos trechos pareados. SHA-256 do manifesto em `E:/Luminor-SBC-evidence/engine-codec-audit.uh1yX56m` é `494dacfc8227b2e3586216c2f930447bc115b126a47deb1eed2e69d33605daf0`. [Estado da execução](../EXECUTION_STATE.json)
+
+Na ordem inversa, Luminor e Standard completaram 452 chamadas cada a 10 CAPS, com 200 transcoders ativos e zero resíduos. A CPU média do RTPengine foi 43,345% e 35,828% de um núcleo. O Luminor usou 20,98% mais CPU nessa ordem, ante 5,01% menos na direta. O SIP p99 foi de 10,327/9,720 ms e o RSS de 161,66/155,64 MiB. Standard permanece como referência e Luminor como variante experimental. A evidência em `E:/Luminor-SBC-evidence/engine-rc2-reverse.AsZWncML` foi selada junto à ordem direta em `E:/Luminor-SBC-evidence/engine-rc2-audit.CnZniy5K`, SHA-256 do manifesto `cf2ff83c2c585a24395224ba1a73d063e4b0a30bd65784ea8a325f87d619f340`.
