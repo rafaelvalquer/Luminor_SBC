@@ -41,6 +41,14 @@ O Alpha tem SHA-256 `1581d12932a1178be83bc335d5eccd1f7c1bfd2e32f114ea12968042726
 | `inventory/SHA256SUMS` | `58ee98dc0dc77e47ce3c855779aaba733ee4c9ddb87aff4bbe55f4321f5ebce2` |
 | `inventory/sbom/console-npm.cdx.json` | `9c970df9fd5ed63284f5158a14f4f22f44e9d7444b48310400b072c17b3732df` |
 
+#### Primeiro boot e ajuste da captura na P7
+
+Em QEMU 10.0.13 sem NIC, o primeiro boot de `210732ab` instalou o Alpha, passou `R2_QEMU_PREPARE=PASS` e produziu 11 itens offline conferidos pelos hashes. O serial tem SHA-256 `a13ad35536efd13f46533e94f64257aeecb61f52062b6f375f84d4ede0e4b268`. No segundo boot, o log registrou replay e reentrega com duas sessões, 14 CDRs e quatro tentativas. A fixture registrou `R2_VALIDATION_FAIL line=184 status=1` antes de iniciar a chamada após reboot. A confirmação de escuta do tcpdump apareceu no log depois do prazo de prontidão. O QEMU continuou ativo no encerramento da captura e a prova integral aguarda uma repetição.
+
+O verificador passa a aguardar a confirmação de prontidão por até 30 s e usa SIGTERM para obter o resumo da captura. O encerramento tem prazo de 10 s e retorno 124 quando é preciso sinalizar SIGKILL. Os critérios de SIP, mídia, perda de captura, Ladder e downgrade permanecem os mesmos. O controle em namespace de rede Debian no WSL usou o tcpdump real com partida atrasada em 7 s e conferiu um datagrama na captura sem descartes. Um substituto que ignorou SIGTERM ativou o limite de encerramento. Ambos passaram em `/root/luminor-p7/capture-smoke.xLcSX2`.
+
+A repetição usa o mesmo manifesto e a fixture nova `/root/luminor-p7/parity-6e5b0e17/fixture-capture`, com SHA-256 de `input.sha256` `3573f6174207912d246e3942cd5ffca06f29c3f90da67b74107238617e052d5b`. O executor do host está em `.worktrees/p7-defer7-offline-recovery/run-wsl-parity-capture.sh`.
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.

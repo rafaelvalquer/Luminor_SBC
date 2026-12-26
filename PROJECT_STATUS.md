@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Captura limitou o segundo boot do Alpha com paridade W2
+
+O manifesto `210732ab` passou a instalação offline e o primeiro boot P7. No reboot, replay e reentrega passaram até o ponto em que a confirmação do tcpdump chegou depois do prazo. O teste parou antes da chamada pós-reboot. A fixture corrigida passou o controle de prontidão e encerramento em Debian e aguarda os dois boots com o mesmo bundle. [Evidência e reprodução](docs/installation/unified-debian13.md#primeiro-boot-e-ajuste-da-captura-na-p7).
+
 ## Alpha 6e5b0e17 empacotado com a correção do simulador W2
 
 O manifesto `210732ab` reúne o Alpha corrigido, o CycloneDX npm e os sete pacotes Debian verificados no defer7. A compilação Linux usa Go 1.26.12 em WSL descartável. Os três assets do Console coincidiram com os bytes anteriores. [Artefatos e hashes](docs/installation/unified-debian13.md#alpha-com-paridade-w2-em-6e5b0e17).

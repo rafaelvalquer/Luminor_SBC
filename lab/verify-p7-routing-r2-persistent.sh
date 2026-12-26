@@ -170,25 +170,38 @@ counts() {
 }
 
 call() (
-    local directory=$1 cap
+    local directory=$1 cap deadline
     mkdir -m 0700 "$directory"
     tcpdump --immediate-mode -B 4096 -i lo -U -w "$directory/call.pcap" \
         'udp and (port 5060 or port 2223 or port 9060 or portrange 20000-22001)' >"$directory/tcpdump.log" 2>&1 &
     cap=$!
-    trap 'kill -INT "$cap" 2>/dev/null || true; wait "$cap" 2>/dev/null || true' EXIT
-    for _ in {1..100}; do
+    stop_capture() {
+        kill -TERM "$cap" 2>/dev/null || true
+        local stop_deadline=$((SECONDS + 10))
+        while kill -0 "$cap" 2>/dev/null; do
+            if ((SECONDS >= stop_deadline)); then
+                kill -KILL "$cap" 2>/dev/null || true
+                printf 'tcpdump did not stop within ten seconds\n' >&2
+                return 124
+            fi
+            sleep .1
+        done
+        wait "$cap"
+    }
+    trap 'stop_capture || true' EXIT
+    deadline=$((SECONDS + 30))
+    while ((SECONDS < deadline)); do
         if grep -Fqs 'listening on' "$directory/tcpdump.log"; then break; fi
         kill -0 "$cap"
-        sleep .05
+        sleep .1
     done
     grep -Fq 'listening on' "$directory/tcpdump.log"
     LUMINOR_FAILOVER_MEDIA=1 LUMINOR_FAILOVER_TERMINAL_RETENTION="$ng_selection" \
         LUMINOR_FAILOVER_RTCP_REPORTS="$w2_selection" timeout 60 \
         python3 -E -B "$here/check-cdr-evi-failure.py" failover >"$directory/endpoints.json" 2>&1
     sleep .2
-    kill -INT "$cap"
-    wait "$cap"
     trap - EXIT
+    stop_capture
     grep -Fxq '0 packets dropped by kernel' "$directory/tcpdump.log"
     grep -Fxq '{"primary": 503, "alternate": 200, "bye": 200}' "$directory/endpoints.json"
     python3 -B "$here/rtpengine_ng.py" list | python3 -c 'import json,sys; assert not json.load(sys.stdin)["calls"]'
