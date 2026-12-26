@@ -2,6 +2,10 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Recusas no perfil publicado em 213a9e3e
+
+No mesmo boot da instalação SSH, a revisão publicada respondeu SIP 403 para origem fora da política e 404 para destino sem rota, sem INVITEs de egresso. A API respondeu HTTP 422 ao rascunho inválido durante uma chamada que manteve mídia bidirecional. O backup desse ensaio foi restaurado em outro Debian limpo. A chamada após o restore elevou o total a 18 sessões e preservou o histórico. [Controles no perfil publicado](docs/installation/v0.1.0-debian13-validation.md#recusas-no-perfil-publicado-com-mídia-ativa-em-213a9e3e).
+
 ## Continuidade após rollback em 213a9e3e
 
 A extensão da sequência SSH confirmou duas chamadas PCMA/G.729 com failover, re-INVITE, BYE e mídia com API, Node Agent e PostgreSQL parados. A retomada drenou 25 arquivos de quatro filas. O backup P8 foi restaurado em outro Debian 13 sem NIC. As dez tabelas e os três arquivos de configuração conferiram com a origem. Uma nova chamada elevou o total de 16 para 17 sessões e preservou os registros restaurados. O preflight externo de 26/12 às 19:15 UTC confirmou o ext4 da raiz como único armazenamento disponível. A homologação externa da P7 depende de um volume dedicado. [Inventário externo](docs/development/call-health-intelligence.md#preflight-externo-de-213a9e3e). [Diagnóstico da execução integrada](docs/installation/restored-clean-debian13.md#continuidade-após-rollback-no-manifesto-213a9e3e).
