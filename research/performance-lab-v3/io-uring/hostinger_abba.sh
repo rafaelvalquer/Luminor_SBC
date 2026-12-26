@@ -46,6 +46,10 @@ for block in 1 2 3; do
         verdict=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["classification"])' \
             "$root/$tag/result.json")
         printf '%s\t%s\t%s\n' "$tag" "$rc" "$verdict" >> "$root/status.tsv"
+        if grep -Fq 'RTPengine encerrou durante a carga' "$root/$tag/result.json"; then
+            printf 'Interrompido após encerramento do RTPengine em %s\n' "$tag" >&2
+            exit 4
+        fi
         [[ $verdict != INVALID_CONFIGURATION ]]
     done
 done

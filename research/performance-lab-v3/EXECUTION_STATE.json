@@ -6,7 +6,7 @@
   "phase": "P0/P1, P2/P3 preparation",
   "experiment": "EXP-EPOLL-001",
   "hypothesis": "Dois pollers reduzem a disputa de epoll no Bridge c1000 sob quatro CPUs, com qualidade preservada.",
-  "last_completed": "Bloco 1 da matriz com 10 topologias. Canários nativos epoll e io_uring 316/316 chamadas cada. Ativação, escopo e três amostras verificadas.",
+  "last_completed": "P7 canário nativo passou e série ABBA c500 encerrou após dois SIGABRT. Evidências conferidas e preservadas.",
   "processes": [
     {
       "container": "luminor-expoll-codex-matrix",
@@ -24,9 +24,10 @@
     {
       "host": "luminor-hostinger-vps",
       "pid": 397226,
-      "role": "P7 ABBA exploratório c500, 12 rodadas",
+      "role": "P7 ABBA encerrado após dois SIGABRT, nenhum processo de carga restante",
       "output": "/tmp/luminor-codex-uring.ySgpSQ",
-      "runner_commit": "5bdf3376"
+      "runner_commit": "5bdf3376",
+      "result": "REJECTED para c500 io_uring 512; 0/3 blocos para estimativa quantitativa"
     }
   ],
   "next_action": "Inspecionar a matriz e o processo da fila. Assim que houver três blocos, revisar exclusões e escolher finalistas para ABBA e perfil. Conferir canary.exit e a prova QEMU antes de executar nova carga.",
@@ -36,7 +37,8 @@
     "RESEARCH_STATUS.md",
     "results/exp-epoll-001-bloco1.md",
     "results/P0-CANARIO-HOSTINGER.md",
-    "results/P7-IO-URING-INVENTARIO.md"
+    "results/P7-IO-URING-INVENTARIO.md",
+    "results/P7-IO-URING-ABBA.md"
   ],
   "blockers": [
     "Matriz concorrente ocupa o Ryzen. Hostinger sem módulo e headers.",
