@@ -7,8 +7,10 @@ input=${1:?read-only fixture}
 evidence=${2:?evidence directory}
 mode=${3:?capture or restore}
 digest=${4:-}
+routing_format=${5:-r1}
 [[ $EUID == 0 && $(systemd-detect-virt --vm) == qemu && $(ls /sys/class/net) == lo ]]
 [[ $mode == capture || ( $mode == restore && $digest =~ ^[0-9a-f]{64}$ ) ]]
+[[ $routing_format == r1 || $routing_format == r2 ]]
 [[ $(findmnt -n -o OPTIONS -T "$input") =~ (^|,)ro(,|$) ]]
 lab=$(dirname -- "$0")
 node=unified-node
@@ -122,7 +124,7 @@ telemetry "$seed" initial
 source "$lab/restore-unified-clean-debian.sh"
 build_route() {
     local number=$1 output="$work/opensips-$1.cfg"
-    python3 - "$work/alpha/fixtures/p1-trunks.example.json" "$work/profile.json" "$number" <<'PY'
+    python3 - "$work/alpha/fixtures/p1-trunks.example.json" "$work/profile.json" "$number" "$routing_format" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -133,6 +135,8 @@ for rule in profile["routes"]:
     if rule.get("number") == "7000" and rule.get("outbound") == "operator_a":
         rule["number"] = sys.argv[3]
 profile["observability"] = {"level": "standard", "sip_ladder_trunks": ["pbx"]}
+if sys.argv[4] == "r2":
+    profile["observability"]["routing_journal_format"] = "r2"
 output.write_text(json.dumps(profile))
 PY
     (
@@ -154,6 +158,24 @@ stop_writers() {
 call_proof() {
     LUMINOR_CLEAN_VERIFY_ONLY=1 \
         bash "$input/verify-integrated-clean-debian.sh" "$input" "$evidence/call"
+}
+check_active_routing() {
+    if [[ $routing_format == r2 ]]; then
+        /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-routing-r2 "$journal/routing/events.log"
+    fi
+}
+check_routing() {
+    local expected=$1 routing="$journal/routing/events.log"
+    [[ $(wc -l <"$routing") == "$expected" ]]
+    [[ $(grep -c "^$routing_format|" "$routing") == "$expected" ]]
+    if [[ $routing_format == r2 ]]; then
+        # Match both provenance fields to each individual attempt.
+        awk -F'|' 'NF != 18 || $17 != "operator_a" {exit 1}
+            {print $2 "|" $3 "|" $4 "|" $5 "|" $17 "|" $18}' "$routing" | sort >"$work/routing-facts"
+        pg -c "SELECT node,boot,logical_call,attempt,facts->>'egress_trunk',facts->>'profile_sha256' FROM luminor.call_routing_attempt" \
+            | sort | cmp "$work/routing-facts" -
+    fi
+    printf '%s attempts=%s\n' "$routing_format" "$expected"
 }
 check_login() {
     for _ in {1..30}; do
@@ -200,7 +222,13 @@ if [[ $mode == capture ]]; then
     check_login "$root/alpha/initial-admin-password" >"$evidence/login.txt"
     systemctl start luminor-sbc-signaling.service
     call_proof
+    check_active_routing
     stop_writers
+    check_routing 1 >"$evidence/routing.txt"
+    if [[ $routing_format == r2 ]]; then
+        profile_hash=$(sha256sum "$work/profile.json" | cut -d' ' -f1)
+        [[ $(cut -d'|' -f18 "$journal/routing/events.log") == "$profile_hash" ]]
+    fi
     build_route 7042
     python3 -B "$lab/capture-unified-observability.py" --include-alpha "$archive" "$backup/complete"
     sha256sum "$backup/complete/manifest.json" | cut -d' ' -f1 >"$evidence/manifest.sha256"
@@ -259,6 +287,8 @@ alpha_state | cmp "$work/alpha-before" -
 [[ $(systemctl show -p ActiveState --value luminor-sbc-api.service) == inactive ]]
 pg -c 'DROP VIEW public.composed_restore_dependency'
 restore
+check_routing 1 >"$evidence/routing.txt"
+cmp "$backup/complete/routing.journal" "$journal/routing/events.log"
 if ((${#ng_flags[@]})); then
     ng_selection_state | cmp "$work/ng-selection-before" -
     check_ng_fixture "$root/opensips.cfg"
@@ -284,7 +314,9 @@ printf '%s\n' "$revision" >"$work/restored/revision.txt"
 pg -c "$counts_sql" >"$work/restored/counts.txt"
 grep -Fxq '1|5|10' "$work/restored/counts.txt"
 LUMINOR_CLEAN_BACKUP="$work/restored" call_proof
+check_active_routing
 [[ $(pg -c "$counts_sql") == '2|10|20' ]]
 [[ $(pg -c 'SELECT count(*) FROM luminor.call_routing_attempt') == 2 ]]
+check_routing 2 >>"$evidence/routing.txt"
 [[ -z $(find /var/lib/luminor-cdr-spool /var/lib/luminor-cdr-routing -name '*.cdr' -print -quit) ]]
 printf 'P8 COMPOSED ALPHA RESTORE PASS\n' | tee "$evidence/status.txt"

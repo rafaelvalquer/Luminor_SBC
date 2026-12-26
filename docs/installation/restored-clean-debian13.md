@@ -106,6 +106,27 @@ No primeiro destino, a seleção 0 foi recusada com o par v1 instalado. O restor
 
 A revisão independente executou o launcher real em contêiner isolado. O perfil com marcador e modo v1 passou, e a versão sem marcador foi recusada com status 69. A regressão Python completa passou com 119 testes. No segundo destino, `P8 COMPOSED ALPHA RESTORE PASS` confirmou a recusa da seleção 0, a reversão da falha SQL induzida e a manutenção do inode, do modo e do hash da seleção local NG v1. O login recuperado retornou 200, o logout 204 e a senha anterior do destino e o token revogado retornaram 401. A chamada 7042 teve quatro segundos de áudio em cada sentido, 20/20 janelas de tom por ponta e zero sessões NG finais. O PostgreSQL terminou com duas sessões, dez marcos CDR, vinte mensagens Ladder e duas tentativas de roteamento. O hash do disco somente leitura conferiu após o restore. Evidências em `/proof/p8-ngid8-restore-r2`. Serial SHA-256 `0075fea27f399fba4ddd174b6ee1239eacb6d6295cda5d29f1397cf05b44457e`, captura da chamada `d428797c1fedc76b4d98222a7dbe8d25474fcc3e013474066856564e0e9d613f` e log Python `a271f746f86b54df801b5b19212700287c191aa17ee70ef8e1e9af1a7a7c1b1d`. A prova cobre a recuperação composta Standard, com o RTPengine da fixture em prazo zero e a ponte privada de credenciais. A prova P7 separada cobre prazo padrão e credenciais nativas.
 
+### Recuperação composta do journal de roteamento r2
+
+A fixture usa `r1` por padrão. Para testar `r2` no bundle `d09edc0`, passe o formato também no destino. A origem e o destino são guests Debian 13 descartáveis sem NIC. Cada guest monta discos ext4 separados para journal, arquivo e backup. O destino recebe o disco de backup da origem somente leitura e usa o SHA-256 do manifesto publicado na captura.
+
+```bash
+# Na origem
+bash /opt/proof/verify-unified-alpha-observability.sh /opt/proof /mnt/proof-evidence/run capture '' r2
+# No destino, com o hash obtido em manifest.sha256 da origem
+bash /opt/proof/verify-unified-alpha-observability.sh /opt/proof /mnt/proof-evidence/run restore "$digest" r2
+```
+
+A verificação da capacidade r2 consulta o spool ativo depois de cada chamada. A conferência do snapshot em repouso compara os bytes do journal recuperado com os do backup e compara nó, boot, chamada, número da tentativa, trunk de saída e SHA-256 do perfil com o PostgreSQL. A origem compara também o SHA-256 do perfil com o JSON exato entregue ao compilador. O escopo é o journal ativo de roteamento com `delete-delay=0` e entrega privada de credenciais na fixture.
+
+A primeira captura completou a chamada, mas a fixture executou a verificação de capacidade após parar o spool. O comando devolveu `running CDR spool has not confirmed routing provenance r2 on this journal`. A revisão independente identificou a dependência do socket de métricas e verificou o vínculo dos campos com a identidade da tentativa. Com a checagem movida para antes da parada, a repetição retornou `P8 COMPOSED ALPHA CAPTURE PASS` e registrou uma tentativa r2. No volume Docker `luminor-p2-ng-identity-v010`, a prova está em `/proof/p8-ngid8-routing-r2-capture-reviewed`. SHA-256 do manifesto `ff872229646684ac56fda7e09ca0f22d29a2195dba8ed01bb5ec1901e837272b` e do disco `03c3ca029795249ed51de0ac1e159de26800ece888fa8b179a67e48f769c59fa`.
+
+O destino retornou `P8 COMPOSED ALPHA RESTORE PASS`. A tentativa recuperada manteve o journal idêntico ao backup. Após a chamada 7042, as duas tentativas tinham os mesmos campos de proveniência no journal e no PostgreSQL. O Alpha voltou com o login recuperado, a recusa da senha anterior e do token revogado, e o rollback SQL induzido preservou o estado inicial. Houve quatro segundos de áudio por ponta, 20 de 20 janelas de tom em cada sentido, zero sessões NG e filas vazias. O PostgreSQL terminou com duas sessões, dez marcos CDR e vinte mensagens Ladder. O hash do disco somente leitura conferiu após o desligamento.
+
+O destino está em `/proof/p8-ngid8-routing-r2-restore-reviewed` no mesmo volume. O SHA-256 do serial é `ebf81bbced0d4864754a8b1ada26fc6f9be50efbeb1c35f623551690195b8710`, o da captura da chamada é `de65cacdf502f563d44973b014f11386fc4463317c39bcb2e3b4af615653d665` e o do log de rollback SQL é `1043615d36772a06cc4f18fe0013983bdd1f304d4f137df431ee52da6dfa8927`. O executor de host `run.sh` ficou nos dois diretórios de evidência. A verificação `bash -n` da fixture e `python3 -B -m unittest discover -s lab -p 'test_*.py'` passaram em Debian 13 sem rede, com 119 testes Python. No host Windows, a mesma suíte depende de primitivas POSIX ausentes, como `grp` e `O_NOFOLLOW`.
+
+O controle de compatibilidade omitiu o quinto argumento e restaurou o backup r1 anterior em outro guest. O resultado foi `P8 COMPOSED ALPHA RESTORE PASS`, com uma tentativa r1 antes da chamada 7042 e duas depois. O SHA-256 do disco r1 conferiu antes e depois do guest. Evidências em `/proof/p8-ngid8-routing-r1-control`. SHA-256 do serial `7e888db730caa98b656cc1d81370221a4a17fd1ca98b06976edc0986f464282c`.
+
 ## Retomada após queda do guest durante a publicação
 
 O restore grava um plano privado com UUID dos volumes, inodes e hashes antes da primeira publicação. Os arquivos preparados e os diretórios são sincronizados antes do plano. O systemd mantém Alpha, sinalização, spool, SIP Ladder e retenção bloqueados enquanto o plano está presente. A transação do banco grava a testemunha do restore com commit síncrono. A retomada só decide depois de verificar a identidade do cluster e todos os pares de arquivos. A limpeza sincroniza os diretórios antes de retirar o plano.

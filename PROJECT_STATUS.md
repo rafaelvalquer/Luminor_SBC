@@ -1,4 +1,9 @@
 # Estado do projeto
+
+## Recuperação composta do journal r2
+
+O bundle `d09edc0` passou captura e restauração em dois guests Debian 13 sem rede. O destino preservou os bytes da tentativa original e registrou uma segunda pela rota 7042. As duas tentativas conferiram no PostgreSQL por identidade, trunk de saída e hash do perfil. Passaram rollback SQL, login recuperado, quatro segundos de áudio por ponta e zero sessões NG finais. A P7 ainda requer a prova externa em ambiente autorizado com volume persistente dedicado e a medição QG7. [Evidências](docs/installation/restored-clean-debian13.md#recuperação-composta-do-journal-de-roteamento-r2).
+
 ## Captura e restauração composta do bundle ngid8
 
 A origem Debian 13 completou a chamada e publicou o backup do Alpha com os journals e o PostgreSQL. A restauração revelou uma falha na passagem da configuração NG v1 ao launcher filho. Após a correção, outro guest restaurou o mesmo disco somente leitura, preservou a seleção NG do destino e completou a chamada 7042 com quatro segundos de áudio por ponta e zero sessões NG finais. A recusa da seleção 0 e o rollback SQL preservaram o estado do destino. Passaram 119 testes Python e a revisão independente. A CI Quality First de `ca12a39` aprovou os dois workflows disparados pela publicação da P7. [Prova de backup](docs/installation/restored-clean-debian13.md#repetição-com-o-bundle-ngid8) · [CI 823](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/51866836595) · [CI 824](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/51866847629).
