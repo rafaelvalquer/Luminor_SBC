@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+**Consulta pós-reboot em defer7.** O Console e a API reais passaram a consulta de CDR, Ladder e tentativas de roteamento no mesmo clone. O ensaio funcional não coletou CPS, latência, jitter, CPU ou RAM comparáveis. O próximo teste segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Evidência funcional](installation/v0.1.0-debian13-validation.md#consulta-do-failover-defer7-no-console-instalado).
+
 **Recuperação da prova defer7.** A prova persistente local passou os dois boots em QEMU com replay, Ladder e downgrade. Nas 36 amostras do writer no segundo boot não houve espera de lock. O ensaio funcional não mediu CPS, latência, jitter, CPU ou RAM comparáveis. O próximo teste de performance segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Fixture e manifestos](architecture/rtp-ng-context-identity.md#recuperação-do-bundle-e-retomada-da-vm-em-wsl-separado).
 
 **Cancelamento de escrita do Ladder.** Em PostgreSQL 17.12 no Windows, o escritor liberou a chave bloqueada em 12 repetições e a nova tentativa gravou exatamente uma mensagem. O controle não mediu CPS, latência, jitter, CPU ou RAM e o bloqueador real do Debian 13 segue indeterminado. A próxima coleta de performance segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Regressão](architecture/rtp-ng-context-identity.md#cancelamento-da-escrita-do-ladder).

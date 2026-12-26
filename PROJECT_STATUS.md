@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Console consultou o failover persistido da P7 na candidata defer7
+
+O Chrome consultou a chamada pós-reboot pela API instalada em um clone dos discos da P7. A sessão mostrou quatro entradas CDR, 13 mensagens do Ladder e exatamente duas tentativas no Routing Trace, com SIP 503 da primária e 200 da alternativa. A consulta sem sessão retornou 401. O clone e a porta de teste foram encerrados. [Prova no Console](docs/installation/v0.1.0-debian13-validation.md#consulta-do-failover-defer7-no-console-instalado).
+
 ## Prova persistente local da P7 aprovada no bundle defer7
 
 A extração somente leitura do volume Docker recuperou os sete pacotes, a raiz Debian, o spool legado e as evidências originais. Os dois boots QEMU em WSL separado passaram com o mesmo manifesto. A prova verificou 11 itens offline, replay idempotente, SIP Ladder pós-reboot, áudio e downgrade r2 → r1 → r2. A sonda executou no guest, sem amostras de espera por lock. A causa do incidente anterior aguarda recorrência instrumentada. A homologação mantém pendentes a prova funcional externa, QG7, o cenário integral e o soak. O Console do manifesto teve seus três assets reproduzidos e inventariados. [Execução local](docs/architecture/rtp-ng-context-identity.md#recuperação-do-bundle-e-retomada-da-vm-em-wsl-separado) · [Inventário npm](docs/installation/unified-debian13.md#inventário-npm-do-console).
