@@ -5,7 +5,7 @@
 | P0.1 argumentos | Unidades e canário PASS | Canário 3.0 Ryzen confirmou quatro pollers, quatro epolls e 380/380 chamadas. |
 | P0.2 replay | PASS diagnóstico | Três estimativas reproduzidas; A2b INCONCLUSIVE. |
 | P0.3 atribuição e memória | Unidades PASS | PID reciclado, descendentes e cgroup cobertos em fixtures. |
-| P0.4 RTP | PASS amostral | Piloto com 25.209 pares PCMA de payload idêntico. Continuidade integral pendente. |
+| P0.4 RTP | PASS amostral | O replay de oito amostras verificou os pares PCMA e separou lacunas interiores, pacotes fora do trecho pareado e SSRCs sem pares. Continuidade integral pendente. [Resultados](capacity/README.md#auditoria-pcma-dos-trechos-capturados) |
 | P0.5 classificação | Unidade PASS | Configuração, gerador, ambiente e medição têm estados distintos. |
 | P1.1 | Triagem concluída | 30/30 na triagem. ABBA G INCONCLUSIVE, 1/6 pares elegíveis, +17,358% de CPU nesse par. [Confirmação](results/P1-EPOLL-ABBA-G.md) |
 | P1.2–P1.3 | Pendente | Triagem de tamanho interrompida por I/O do Docker antes da primeira rodada válida. Perf e afinidade pendentes. |

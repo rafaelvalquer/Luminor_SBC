@@ -32,6 +32,25 @@ def rtp_frame(data):
     return struct.unpack_from("!HII", data, 2), data[start:end]
 
 
+def unmatched_positions(side, matched):
+    bounds = {}
+    for key in matched:
+        at = side[key][0]
+        start, end = bounds.get(key[2], (at, at))
+        bounds[key[2]] = min(at, start), max(at, end)
+
+    counts = {"inside_matched_span": 0, "outside_matched_span": 0, "without_matched_ssrc": 0}
+    for key in side.keys() - matched:
+        span = bounds.get(key[2])
+        if span is None:
+            counts["without_matched_ssrc"] += 1
+        elif span[0] < side[key][0] < span[1]:
+            counts["inside_matched_span"] += 1
+        else:
+            counts["outside_matched_span"] += 1
+    return counts
+
+
 def audit(path, shards):
     paths = {}
     for index, shard in enumerate(shards):
@@ -70,6 +89,8 @@ def audit(path, shards):
                 "payload_mismatches": sum(ingress[key][1] != egress[key][1] for key in matched),
                 "time_inversions": sum(egress[key][0] < ingress[key][0] for key in matched),
                 "ingress_only": len(ingress) - len(matched), "egress_only": len(egress) - len(matched),
+                "ingress_only_positions": unmatched_positions(ingress, matched),
+                "egress_only_positions": unmatched_positions(egress, matched),
                 "duplicate_ingress_candidates": duplicates[(index, direction, "ingress")],
                 "duplicate_egress_candidates": duplicates[(index, direction, "egress")],
             })

@@ -43,3 +43,18 @@ class PcmaPayloadTest(unittest.TestCase):
                 path.write_bytes(header + tail)
                 with self.assertRaisesRegex(ValueError, "PCAP truncado"):
                     payload.audit(path, [{"uac_ip": "192.168.56.10", "uas_ip": "192.168.56.30"}])
+
+    def test_locates_unmatched_packets_in_each_stream_span(self):
+        first, last = (65535, 0xfffffff0, 123), (1, 304, 123)
+        data = {
+            first: (1.0, b""),
+            last: (1.04, b""),
+            (0, 144, 123): (1.02, b""),
+            (2, 464, 123): (1.06, b""),
+            (0, 144, 124): (1.02, b""),
+        }
+        self.assertEqual(payload.unmatched_positions(data, {first, last}), {
+            "inside_matched_span": 1,
+            "outside_matched_span": 1,
+            "without_matched_ssrc": 1,
+        })

@@ -43,3 +43,15 @@ Dados em .work/p10-c1250-ng-20261226-002952. Os cinco hashes do observador confe
 O controle c1125 concluiu 1.777/1.777, com 10 CAPS, média ativa de 1.124,777 e zero sessões residuais. O SIP p99 foi 415,429 ms, acima de 200 ms, com zero descartes do PCAP SIP. RTPengine em 205,661% de um núcleo e RSS SBC de 274,14 MiB. A primeira captura RTP não confirmou prontidão em três segundos e o executor registrou INVALID_MEASUREMENT. Entre as duas amostras conservadas, a segunda da janela teve p99 interno de 9,075 ms no pior sentido e a terceira de 4,907 ms. O degrau segue fora da faixa qualificada.
 
 Dados em benchmarks/capacity-cps10/results/profiling/v3-p10-bridge-20261226-003823. O log vazio da primeira captura deixa a causa da falha de prontidão em aberto. O reensaio deve registrar o estado do coletor, sua hora de início e a prontidão antes da janela, preservando os mesmos gates de carga e qualidade.
+
+## Auditoria PCMA dos trechos capturados
+
+O auditor verificou o SHA-256 de oito PCAPs e comparou os bytes dos pares por shard, direção, SSRC, sequência e timestamp RTP. A posição dos pacotes sem par foi calculada em cada lado, entre o primeiro e o último pacote pareado do mesmo SSRC.
+
+| Rodada | Amostras | Pares com payload idêntico | Sem par no interior | Sem par nas bordas ou fora do trecho | Pacotes de SSRC sem pares |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Canário c128 | 3 | 84.469 | 0 | 14 | 0 |
+| P10 c1000 | 3 | 477.733 | 0 | 843 | 316 |
+| P10 c1125 | 2 | 373.995 | 0 | 116 | 160 |
+
+As três últimas colunas somam ocorrências nos dois lados da captura. Os pares confirmam a integridade do payload observado. Os pacotes sem par nas bordas e os SSRCs sem pares ficam indeterminados quanto à continuidade. O c1125 continua com uma janela RTP ausente e p99 SIP acima do limite.
