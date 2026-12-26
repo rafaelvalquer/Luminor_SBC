@@ -1,0 +1,39 @@
+# P10 · Fronteira exploratória Bridge PCMA
+
+O controle usa RTPengine com 32 pollers, um epoll, duas partições SIPp, 10 CAPS e 60 segundos de janela sustentada. As afinidades 16,18,20,22 e 24,26,28,30 preservam o orçamento visto no WSL2 para SBC e gerador. A CPU 14 fica com captura e controle. O WSL2 expõe grupos SMT, mas o vínculo com os domínios L3 físicos do Windows segue sem evidência.
+
+Execute no Docker local com a imagem e o volume da triagem e a trava exclusiva compartilhada com as demais campanhas.
+
+~~~powershell
+pwsh -NoProfile -File research/performance-lab-v3/capacity/run_bridge_bracket.ps1
+~~~
+
+A primeira sequência é c1000, c1250 e c1500. O executor avança somente após aprovação exploratória do degrau anterior. As durações planejadas de rampa, janela e drenagem são 265,1, 315,1 e 365,1 segundos. A margem do executor adiciona 60 segundos ao timeout. Os dois controles históricos em c1000 duraram 271,370 e 278,952 segundos de parede e cobriram cerca de 59 segundos da janela de CPU.
+
+Cada degrau preserva os três PCAPs e audita tamanho, SHA-256, duração, quatro pernas PCMA, ptime, descartes, p99 RTP por direção, atividade SIP e drenagem. A auditoria lê os JSONs e manifestos produzidos pelo executor. O teste offline do primeiro controle c1000 reprovou por p99 RTP, embora o executor o tenha marcado PASS. O segundo foi elegível. Sessões sem par e bordas de amostra aparecem na auditoria para limitar a interpretação à mídia observada.
+
+As classes de ambiente, captura e gerador exigem correção ou repetição antes de atribuir uma falha ao SBC. Uma falha elegível delimita o próximo degrau a testar. Um PASS no maior degrau estabelece um piso exploratório. A decisão sobre capacidade exige verificação per-sessão, janelas mais longas, série independente de CAPS, cargas mistas e estabilidade previstas no plano.
+
+## Primeiro degrau
+
+O controle c1000 terminou em PASS_EXPLORATORIO com 1.652/1.652 chamadas, 10 CAPS, zero sessões NG residuais e 271,218 segundos de parede. RTPengine em 241,593% de um núcleo e RSS de pico SBC de 263,64 MiB. O SIP p99 ficou em 17,450 ms. O p99 RTP interno por sentido nas três amostras foi 1,835/1,697, 3,012/3,060 e 4,371/4,994 ms. A última amostra incluiu 331/293 pacotes sem par na borda e não estabelece continuidade integral. O processo SIPp mais ocupado usou 60,847% de um núcleo. O degrau c1250 segue na fila.
+
+Dados em benchmarks/capacity-cps10/results/profiling/v3-p10-bridge-20261226-001543. SHA-256 de c1000.audit.json 61a5d0144afbcb7d6ee4eef29ba2481724babba6ebc45894cab7c3fb43f12eb. SHA-256 de result.json 95083b08e8bc9ac12c3bf6210cc34b9b446b5485c8a69f7697272cec51fc68e3.
+
+## Falha de drenagem em c1250
+
+O runtime original terminou a rodada c1250 em 321,127 s. Estabeleceu 1.902/1.902 chamadas a 10 CAPS, manteve 1.249,843 ativas em média, SIP p99 de 150,607 ms e p99 RTP interno entre 2,666 e 4,516 ms por direção. O RTPengine consumiu 261,187% de um núcleo e o SBC atingiu RSS de 283,14 MiB. O SIPp mais ocupado registrou 65,848% de um núcleo.
+
+A consulta final listou 674 sessões. O RTPengine recebeu 1.902 offers, 1.902 answers e só 1.228 deletes. O log do relay teve intervalo de 8,123 s sem registrar requisição NG entre 03:25:49,942 e 03:25:58,065 UTC. O OpenSIPS registrou timeout às 03:25:54 e desabilitou o relay às 03:25:58. O PCAP registrou 82 BYEs e 82 respostas 200 por perna durante o intervalo, e 592 BYEs e 592 respostas 200 por perna depois. Os contadores UDP observados na netns durante as bordas ficaram com zero RcvbufErrors. Os dados mostram que SIP continuou concluindo diálogos durante o episódio. A causa da lacuna no NG segue unresolved.
+
+O JSON original preserva INCONCLUSIVE. Após corrigir P0.5 para classificar o resíduo positivo como FAIL, o replay do mesmo JSON reprova por 674 sessões observadas. A correção mantém INCONCLUSIVE se a drenagem estiver ausente e a rotina de replay conserva o artefato original. A carga permanece fora da qualificação. A repetição instrumentada em c1250 mede filas NG por socket e cronologia de cookies antes de qualquer subida para c1500.
+
+Dados originais em benchmarks/capacity-cps10/results/profiling/v3-p10-bridge-20261226-002112. SHA-256 de result.json 7d068558f3b93eb0296d91981e5dc51af8e4b9e8bbb85165d858a563390f4ce5. SHA-256 de c1250.audit.json 99b48251add5c5dee70473f887265aa26c4f0366d449ac28ec060d2f08079363.
+
+## Repetição instrumentada em c1250
+
+A segunda rodada teve PASS_EXPLORATORIO, 1.902/1.902 a 10 CAPS, média ativa 1.250,017, zero sessões residuais e 321,413 s de parede. RTPengine em 278,424% de um núcleo, RSS SBC de 280,89 MiB, SIP p99 de 49,926 ms e p99 RTP interno até 3,073 ms por direção. Os três PCAPs RTP e o PCAP SIP passaram na auditoria de hashes, janela, cadência e descartes. A carga de instrumentação impede uma comparação de eficiência direta com a primeira rodada.
+
+A captura NG tem 12.068 datagramas, 1.902 offers, answers e deletes com resposta, zero descartes do tcpdump e nenhuma resposta sem cookie correspondente. O p99 de offer, answer e delete foi 42,141 / 1,776 / 63,296 ms. O delete mais lento teve 389,642 ms. O maior Recv-Q observado no socket NG do relay foi de 1.280 bytes em amostras de aproximadamente 250 ms, com buffer de 212.992 e zero descartes observados. A falha de drenagem continua intermitente, com um FAIL e um PASS exploratório no patamar. O próximo ensaio usa c1125 para medir a região entre c1000 estável nas rodadas elegíveis e c1250 intermitente.
+
+Dados em .work/p10-c1250-ng-20261226-002952. Os cinco hashes do observador conferiram. SHA-256 de ng.pcap 3f1d4f03eae4dbc4874c8922dc46baa5a3771e5f92b98532c6564bd1929d4086. SHA-256 de result.json 8a23e00ab4033acba7acaa14fe31ae15f72cc003dc8b057da3b43b6baf41c303.

@@ -3,10 +3,10 @@
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",
   "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-dev",
-  "phase": "P1 diagnóstico NG, P2 análise de recovery, P3 evidência funcional, P4 reteste e P8 preparação",
+  "phase": "P1 diagnóstico e controle, P2 mitigação inconclusiva, P3.2 reancoragem, P4 Bridge funcional, P8 e P10 preparação",
   "experiment": "EXP-EPOLL-001",
   "hypothesis": "Dois pollers reduzem a disputa de epoll no Bridge c1000 sob quatro CPUs, com qualidade preservada.",
-  "last_completed": "P3 funcional em QEMU. ABBA G e recovery OpenSIPS INCONCLUSIVE. Canário NG c128 com 380/380 e captura íntegra.",
+  "last_completed": "P8 c10 local passou todas as oito coortes. P10 c1250 reprovou drenagem com 674 sessões NG residuais.",
   "processes": [
     {
       "container": "luminor-expoll-codex-matrix",
@@ -119,9 +119,50 @@
       "output": ".work/p4-bridge-tmp-20261226-000759",
       "role": "P4 PASS funcional 1x4 e 2x2; zero descartes, zero sessões e processos residuais.",
       "container": "luminor-v3-p4-bridge-tmp-20261226-000759"
+    },
+    {
+      "container": "luminor-v3-p10-c1000-20261226-001543",
+      "output": "benchmarks/capacity-cps10/results/profiling/v3-p10-bridge-20261226-001543",
+      "role": "Controle P10 c1000 PASS_EXPLORATORIO, 1.652/1.652, 10 CAPS, zero sessões residuais, mídia amostral verificada.",
+      "exec_session": 7382
+    },
+    {
+      "exec_session": 1293,
+      "role": "P3.2 PASS em QEMU TCG. Mesma sessão PCMA passou kernel→userspace→kernel com RTP/RTCP e teardown verificados.",
+      "output": ".work/p3-qemu-hybrid-20261226-001713",
+      "container": "luminor-v3-kernel-hybrid-20261226-001713"
+    },
+    {
+      "exec_session": 21700,
+      "role": "P8 canário local PASS com encoder PCMA→G.729 e 200+200 pacotes; zero NG e descartes.",
+      "output": ".work/p8-direction-smoke-20261226-001810",
+      "container": "luminor-v3-p8-direction-smoke-20261226-001810"
+    },
+    {
+      "container": "luminor-v3-p10-c1250-20261226-002112",
+      "exec_session": 32741,
+      "role": "c1250 reprovou drenagem. 674 residuais. INCONCLUSIVE original e FAIL em replay P0.5. Causa unresolved.",
+      "output": "benchmarks/capacity-cps10/results/profiling/v3-p10-bridge-20261226-002112"
+    },
+    {
+      "role": "P8 oito coortes c10 PASS_EXPLORATORIO, 8 PCAPs verificados, 80/80 e zero NG",
+      "output": ".work/p8-direction-cohorts-retry-20261226-002850",
+      "container": "luminor-v3-p8-direction-retry-20261226-002850"
+    },
+    {
+      "role": "c1250 repetição PASS_EXPLORATORIO com 1.902 deletes NG respondidos. Falha original segue intermitente.",
+      "output": ".work/p10-c1250-ng-20261226-002952",
+      "container": "luminor-v3-p10-c1250-ng-20261226-002952",
+      "exec_session": 37238
+    },
+    {
+      "container": "luminor-v3-p10-c1125-20261226-003823",
+      "exec_session": 45128,
+      "output": "benchmarks/capacity-cps10/results/profiling/v3-p10-bridge-20261226-003823",
+      "role": "Degrau intermediário após c1250 com resultados divergentes"
     }
   ],
-  "next_action": "Requalificar P8 no Docker local, preparar reoferta P3.2 em guest e executar o próximo degrau exploratório Bridge.",
+  "next_action": "Colher c1125 e preparar a fixture de reconciliação somente para sessões sintéticas em namespace isolado.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",
@@ -138,14 +179,17 @@
     "results/P8-RC2-ABI.md",
     "results/P1-NG-DIAGNOSTICO.md",
     "results/P4-BRIDGE-DUAL.md",
-    "results/p9-chegadas-abba-g.csv"
+    "results/p9-chegadas-abba-g.csv",
+    "capacity/README.md",
+    "results/p8-coortes-ryzen.csv"
   ],
   "blockers": [
     "P1 G não cumpriu os gates de confirmação. Hostinger sem módulo e headers.",
     "P4 com 16c/32t exige gerador externo qualificado.",
     "Capacidade kernel não é demonstrável via QEMU TCG.",
     "Docker Desktop sem /dev/kvm, verificado na sondagem do dispositivo.",
-    "A transferência de scripts, fixtures e bibliotecas P8 para Hostinger aguarda autorização específica após rejeição do revisor automático. A prova local é independente."
+    "A transferência de scripts, fixtures e bibliotecas P8 para Hostinger aguarda autorização específica após rejeição do revisor automático. A prova local é independente.",
+    "Revisões automáticas do sandbox expiraram nas primeiras tentativas P3.2, P8 local e P10. Nenhuma dessas cargas iniciou por essas tentativas."
   ],
   "completion_criteria": "../performance-lab-v2/COMPLETION_CRITERIA.md"
 }

@@ -100,6 +100,38 @@ class ConfigurationTest(unittest.TestCase):
         self.assertEqual(verdict, "FAIL")
         self.assertEqual(limit_cause(result, verdict), "unresolved")
 
+    def test_observed_residual_sessions_fail_with_cause_unresolved(self):
+        result = {"metrics_row": {"window_s": 60, "success_ratio": 1, "ng_calls_after_bye": 674},
+                  "system": {"valid": True, "process_scope": "pid_start_ticks_tree_session",
+                             "cpu": {"allocated_wall_s": 59}}}
+        for legacy in ("PASS", "DEGRADED"):
+            verdict, reason = measurement_classification(
+                result, legacy, expected_topology=False, require_sip=False, require_rtp=False,
+            )
+            self.assertEqual(verdict, "FAIL")
+            self.assertIn("674 sessões NG", reason)
+            self.assertEqual(limit_cause(result, verdict), "unresolved")
+
+        del result["metrics_row"]["ng_calls_after_bye"]
+        verdict, _ = measurement_classification(
+            result, "PASS", expected_topology=False, require_sip=False, require_rtp=False,
+        )
+        self.assertEqual(verdict, "INCONCLUSIVE")
+
+    def test_sip_capture_requires_zero_drops_for_current_artifacts(self):
+        result = {"metrics_row": {"window_s": 60, "success_ratio": 1, "ng_calls_after_bye": 0},
+                  "system": {"valid": True, "process_scope": "pid_start_ticks_tree_session",
+                             "cpu": {"allocated_wall_s": 59}},
+                  "sip_pcap": {"uac_sbc": {}}, "sip_capture_dropped": "1 packets dropped by kernel"}
+        for evidence, expected in ((None, "INVALID_MEASUREMENT"),
+                                   ("1 packets dropped by kernel", "INVALID_MEASUREMENT"),
+                                   ("0 packets dropped by kernel", "PASS")):
+            result["sip_capture_dropped"] = evidence
+            verdict, _ = measurement_classification(
+                result, "PASS", expected_topology=False, require_sip=True, require_rtp=False,
+            )
+            self.assertEqual(verdict, expected)
+
     def test_limit_attribution_requires_specific_evidence(self):
         result = {"generator_exit_codes": {"uac": 1}, "metrics_row": {}}
         self.assertEqual(limit_cause(result, "FAIL"), "unresolved")

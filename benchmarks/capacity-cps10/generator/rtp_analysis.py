@@ -39,7 +39,7 @@ class Flow:
     packets: list[RtpPacket] = field(default_factory=list)
 
 
-def _iter_pcap(path: Path):
+def _iter_pcap(path: Path, *, strict_records: bool = False):
     with path.open("rb") as stream:
         header = stream.read(24)
         if len(header) != 24:
@@ -62,10 +62,14 @@ def _iter_pcap(path: Path):
             if not fields:
                 break
             if len(fields) != record.size:
+                if strict_records:
+                    raise ValueError("PCAP truncado no cabeçalho de registro")
                 break
             sec, fraction, incl, _orig = record.unpack(fields)
             data = stream.read(incl)
             if len(data) != incl:
+                if strict_records:
+                    raise ValueError("PCAP truncado nos dados do registro")
                 break
             yield sec + fraction * frac_mult / 1_000_000_000, data, linktype
 

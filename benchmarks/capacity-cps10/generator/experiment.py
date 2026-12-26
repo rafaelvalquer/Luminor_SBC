@@ -348,6 +348,8 @@ def measurement_classification(result, legacy, *, expected_topology, require_sip
         return "INVALID_MEASUREMENT", "cobertura insuficiente da CPU dos processos da rodada"
     if require_sip and not result.get("sip_pcap"):
         return "INVALID_MEASUREMENT", "análise SIP indisponível"
+    if require_sip and result.get("sip_capture_dropped", "0 packets dropped by kernel") != "0 packets dropped by kernel":
+        return "INVALID_MEASUREMENT", "captura SIP sem prova de zero descartes"
     samples = result.get("rtp_samples", [result.get("rtp_sample", {})])
     expected_samples = result.get("parameters", {}).get("rtp_sample_count", 1)
     window = result.get("window", {})
@@ -360,7 +362,10 @@ def measurement_classification(result, legacy, *, expected_topology, require_sip
         return "INVALID_MEASUREMENT", "amostra RTP indisponível ou truncada pelo coletor"
     if (row.get("success_ratio") or 0) < 0.999:
         return "FAIL", "sucesso SIP abaixo de 99,9%"
-    if legacy == "PASS" and row.get("ng_calls_after_bye") != 0:
+    residual = row.get("ng_calls_after_bye")
+    if type(residual) is int and residual > 0:
+        return "FAIL", f"{residual} sessões NG observadas após a drenagem"
+    if legacy == "PASS" and residual != 0:
         return "INCONCLUSIVE", "drenagem de sessões não comprovada"
     return legacy, None
 
@@ -1068,6 +1073,9 @@ def main() -> int:
         try:
             listed = ng.list_calls(port=ng_port, timeout=2.0)
             result["drain"]["ng_calls_after_bye"] = listed["count"]
+            result["drain"]["ng_calls_after_bye_list_complete"] = not listed["limit_reached"]
+            if args.keep_full_pcap:
+                result["drain"]["ng_call_ids_after_bye"] = listed["calls"]
         except Exception as exc:
             result["drain"]["ng_list_error"] = str(exc)
         try:
@@ -1171,6 +1179,11 @@ def main() -> int:
     # Análise SIP do PCAP
     # correcao local da pesquisa: pcap_path pode nao ter sido atribuido se a captura nao iniciou
     pcap_path = out / "capture.pcap"
+    sip_capture_log = out / "capture.log"
+    if args.capture != "none":
+        log_lines = sip_capture_log.read_text(errors="replace").splitlines() if sip_capture_log.exists() else []
+        dropped = [line for line in log_lines if line.endswith(" packets dropped by kernel")]
+        result["sip_capture_dropped"] = dropped[-1] if dropped else None
     if pcap_path.exists() and pcap_path.stat().st_size > 24:
         cap_size = pcap_path.stat().st_size
         cap_hash = digest(pcap_path)
