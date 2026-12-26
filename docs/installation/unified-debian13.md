@@ -178,6 +178,23 @@ A execução local `unshare --mount --propagation private bash engine-build-evid
 
 Os scripts e o SBOM ficam em `.worktrees/p7-defer7-offline-recovery/release-capture-gap-5bd5a8c5`.
 
+### Candidata integral com admissão Standard/r2
+
+O manifesto `ca5c15c84581d49b5cc06a00eacad88fc1cee842a183c45a1b622ccf7189f6cd` foi gerado de `e3d4fd363d9c07b62b738fb16037bfa7edf532d4` com Go 1.26.12 e cache de módulos local. O Alpha, o spool `0.1.0~r2lab2` e o coletor SIP Ladder `0.1.0~unified2+capturegap2` foram recompilados. Os arquivos do Console e o CycloneDX npm empacotado conferiram byte a byte com a versão anterior. A árvore frontend e o lockfile permaneceram iguais entre as revisões.
+
+A configuração, os módulos OpenSIPS e o daemon RTPengine usam a versão pareada `0.1.0~ngid8defer8+w2deferred1`. A primeira montagem detectou que reempacotar a árvore extraída alterava o tar de dados. `unshare --mount --propagation private bash assemble-v2.sh` preservou diretamente o membro de dados original dos dois pacotes de engine e alterou apenas seu controle Debian. A comparação dos fluxos de dados descompactados passou nos dois casos. O builder oficial recompôs o pacote de configuração e as dependências exatas das engines, incluindo a declaração `X-Luminor-Routing-Admission: a1`. O inventário offline conferiu sete pacotes e oito executáveis Go.
+
+| Evidência em `/root/luminor-p7/candidate-admission-e3d4fd36-v2` | SHA-256 |
+| --- | --- |
+| `luminor-sbc-v0.1.0-debian13-amd64-e3d4fd36.tar.gz` | `a09e7e3173209be942f57c4d8603339e6ac6a2f0e647d72e32a31eeb74eba385` |
+| `bundle/SHA256SUMS` | `ca5c15c84581d49b5cc06a00eacad88fc1cee842a183c45a1b622ccf7189f6cd` |
+| `inventory/SHA256SUMS` | `e647b85c0dbf2d8496af0fb5bd97d052e1a7d05388fb4663ec5139b3fbf5915f` |
+| `recovery.sha256` | `c07bdc60fbe472425c37e17dd6446db7bfee31980a3d0b36f6d6acd8910edb58` |
+| `go-buildinfo.txt` | `03570f102a93625805a30a7f30da1edf621e601e238438b2e4a131e7ead33c18` |
+| `console-assets.sha256` | `210797f8a6ae54446796611e781307ac6d14059624f9886008ee0cb4973d1e53` |
+
+Os scripts e o snapshot de compilação ficam em `.worktrees/p7-defer7-offline-recovery/release-admission-e3d4fd36`.
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.

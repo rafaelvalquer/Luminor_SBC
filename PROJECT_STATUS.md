@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Candidata integral com admissão Standard/r2 montada
+
+O manifesto `ca5c15c8` foi gerado de `e3d4fd36`. Os três pacotes W2 têm versão coordenada, com os dados das engines preservados byte a byte. O inventário offline verificou sete pacotes e oito executáveis Go. As provas P7 e P8 usam esse manifesto. [Montagem e hashes](docs/installation/unified-debian13.md#candidata-integral-com-admissão-standardr2).
+
 ## Quota e replay de recusas Standard/r2 passaram no Debian recuperado
 
 A cópia verificada do Debian iniciou em ext4 com espaço. A base `7275913d` com as alterações de `2b50ada4` confirmou duas recusas de quota, a manutenção do RTP, readmissão e replay misto sem duplicação. O instalador recusou o pacote antigo sem a1 e aceitou o pacote de prova. Falta reempacotar e repetir na candidata integral. [Evidências e limites](docs/development/call-health-intelligence.md#prova-funcional-de-quota-e-replay-de-a1-com-r2).
