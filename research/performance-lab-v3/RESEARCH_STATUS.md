@@ -70,4 +70,6 @@ O c16 direto reproduziu o consumo dos líderes sem SBC. Com `-nostdin`, o maior 
 
 O c128 local completou 380/380 chamadas no direto e no Bridge com `-nostdin` a 10 CAPS. No Bridge, p99 SIP de 14,859 ms, p99 RTP interno de 0,287/0,283 ms e 380 deletes com resposta. O próximo degrau diagnóstico é c1250 com reserva, prazo e retenção de artefatos compatíveis. [Prova](capacity/README.md#c128-com-captura-simultânea-no-wsl2)
 
+O c1250 local completou 1.902/1.902 a 10 CAPS no direto e no Bridge. O Bridge manteve 1.250 chamadas durante 60 s, confirmou todos os deletes, passou o bracket exploratório e não reproduziu a falha de drenagem. A auditoria verificou 543.202 pares de payload PCMA nas três amostras. [Evidências](capacity/README.md#diagnóstico-c1250-no-wsl2)
+
 O observador P1.2 passou no Debian local já ativo no WSL2. O teste cobriu a falha de ciclo de vida identificada na revisão e rejeitou o rascunho. O canário RTP verificou 160 pacotes PCMA por braço. Um poller de mídia e o cpoller registraram prontidão no braço observado, com cinco TIDs verificados e zero omissões. A comparação de sobrecarga e a triagem com carga aguardam a reserva da bancada. [Prova PCMA](profiling/epoll-observer/README.md#canário-pcma-bidirecional)

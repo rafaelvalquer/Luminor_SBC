@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canário funcional da captura simultânea, em namespaces Linux descartáveis.
+# Diagnóstico de captura simultânea em namespaces Linux descartáveis.
 set -euo pipefail
 umask 077
 export PYTHONDONTWRITEBYTECODE=1
@@ -11,25 +11,58 @@ out=${2:?informe o diretório de saída novo}
 layout=${3:-shared}
 profile=${4:-c16}
 case $layout in
-    shared|split|split-no-stdin|direct|direct-no-stdin|direct-syscalls|direct-syscalls-no-stdin) ;;
+    shared|split|split-no-stdin|direct|direct-no-stdin|direct-syscalls|direct-syscalls-no-stdin|bridge-no-stdin) ;;
     *) exit 2 ;;
 esac
+shards=1
+pollers=4
+rtp_samples=1
+deadline=130
+strict=()
 case $profile in
     c16) calls=16; caps=4; window=5; settle=2 ;;
     c128)
         [[ $layout == direct-no-stdin || $layout == split-no-stdin ]]
         calls=128; caps=10; window=20; settle=5
         ;;
+    c1250)
+        [[ $layout == direct-no-stdin || $layout == bridge-no-stdin ]]
+        calls=1250; caps=10; window=60; settle=5
+        shards=2; pollers=32; rtp_samples=3; deadline=660
+        strict=(--strict-measurement)
+        ;;
     *) exit 2 ;;
 esac
 
 if [[ $# -le 4 ]]; then
-    exec timeout 100 unshare --user --map-root-user --net --pid --fork --kill-child --mount-proc \
-        bash "$0" "$runtime" "$out" "$layout" "$profile" \
-        "$(readlink /proc/self/ns/net)" "$(readlink /proc/self/ns/user)"
+    mkdir -- "$out"
+    if [[ $profile == c1250 ]]; then
+        for location in /dev/shm "$out"; do
+            space=$(df -PB1 -- "$location" | awk 'NR==2 {print $4}')
+            if [[ $space -lt 419430400 ]]; then
+                printf 'Espaço insuficiente para c1250 em %s: %s bytes\n' "$location" "$space" >&2
+                exit 2
+            fi
+        done
+    fi
+    scratch=$(mktemp -d /dev/shm/luminor-bridge.XXXXXXXX)
+    status=0
+    timeout --kill-after=15 "$deadline" unshare --user --map-root-user --net --pid --fork \
+        --kill-child --mount-proc bash "$0" "$runtime" "$out" "$layout" "$profile" \
+        "$(readlink /proc/self/ns/net)" "$(readlink /proc/self/ns/user)" "$scratch" || status=$?
+    if ! cp -a -- "$scratch/." "$out/"; then
+        printf 'Falha ao copiar evidências. Origem temporária: %s\n' "$scratch" >&2
+        exit 1
+    fi
+    if [[ $scratch == /dev/shm/luminor-bridge.* && -d $scratch ]]; then
+        rm -rf -- "$scratch"
+    fi
+    exit "$status"
 fi
 
-[[ $# == 6 && $$ == 1 && $5 != "$(readlink /proc/self/ns/net)" && $6 != "$(readlink /proc/self/ns/user)" ]]
+[[ $# == 7 && $$ == 1 && $5 != "$(readlink /proc/self/ns/net)" && $6 != "$(readlink /proc/self/ns/user)" ]]
+scratch=$7
+[[ $scratch == /dev/shm/luminor-bridge.* && -d $scratch ]]
 [[ $(ip -o link show | awk -F': ' '{print $2}') == lo ]]
 for family in -4 -6; do
     [[ -z $(ip "$family" route show table all default) ]]
@@ -38,7 +71,30 @@ done
 sipp=$(command -v sipp)
 cpus=$(python3 -B -c 'import os; print(*sorted(os.sched_getaffinity(0)))')
 read -r -a allowed <<< "$cpus"
-if [[ $layout != shared ]]; then
+if [[ $profile == c1250 ]]; then
+    sbc_cpu=16,18,20,22
+    support_cpu=14
+    uac_cpus=24,26,28,30
+    uas_cpus=$uac_cpus
+    python3 -B - "$scratch/affinity.json" <<'PY'
+import json
+import os
+from pathlib import Path
+import sys
+
+required = {14, 16, 18, 20, 22, 24, 26, 28, 30}
+available = os.sched_getaffinity(0)
+if not required <= available:
+    sys.exit(f"CPUs reservadas ausentes do cpuset efetivo: {sorted(required - available)}")
+siblings = {
+    cpu: Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list").read_text().strip()
+    for cpu in sorted(required)
+}
+if len(set(siblings.values())) != len(required):
+    sys.exit("A reserva c1250 compartilha irmãos SMT entre CPUs lógicas selecionadas.")
+Path(sys.argv[1]).write_text(json.dumps({"allowed": sorted(available), "siblings": siblings}, indent=2) + "\n")
+PY
+elif [[ $layout != shared ]]; then
     [[ ${#allowed[@]} -ge 6 ]]
     sbc_cpu=${allowed[0]}
     support_cpu=${allowed[5]}
@@ -52,22 +108,10 @@ else
     uas_cpus=$uac_cpus
 fi
 gen_cpus=$uac_cpus
-if [[ $layout != shared ]]; then
+if [[ $uas_cpus != "$uac_cpus" ]]; then
     gen_cpus+=,$uas_cpus
 fi
-mkdir -- "$out"
 ip link set lo up
-scratch=$(mktemp -d /dev/shm/luminor-bridge.XXXXXXXX)
-finish() {
-    if ! cp -a -- "$scratch/." "$out/"; then
-        printf 'Falha ao copiar evidências. Origem temporária: %s\n' "$scratch" >&2
-        return 1
-    fi
-    if [[ $scratch == /dev/shm/luminor-bridge.* && -d $scratch ]]; then
-        rm -rf -- "$scratch"
-    fi
-}
-trap finish EXIT
 capture_user=$(id -un)
 stdin_args=()
 if [[ $layout == *-no-stdin ]]; then
@@ -81,7 +125,7 @@ if [[ $layout == direct* ]]; then
     taskset -c "$support_cpu" python3 -B "$repo/benchmarks/capacity-cps10/generator/generator_direct.py" \
         --sipp "$sipp" --mode bridge --run-id "wsl-$layout-$profile" \
         --calls "$calls" --caps "$caps" --window "$window" --settle "$settle" \
-        --shards 1 --sample-sipp-tasks --gen-cpus "$gen_cpus" --uac-cpus "$uac_cpus" --uas-cpus "$uas_cpus" \
+        --shards "$shards" --sample-sipp-tasks --gen-cpus "$gen_cpus" --uac-cpus "$uac_cpus" --uas-cpus "$uas_cpus" \
         --tcpdump-cpu "$support_cpu" --tcpdump-user "$capture_user" --capture sip --rtp-sample-seconds 1.2 \
         --keep-full-pcap "${trace[@]}" "${stdin_args[@]}" --out "$scratch/direct"
     exit
@@ -91,8 +135,9 @@ taskset -c "$support_cpu" bash "$here/../network/observe_ng.sh" "$scratch/ng" \
     python3 -B "$repo/benchmarks/capacity-cps10/generator/experiment.py" \
     --runtime "$runtime" --compile-trunks "$repo/engines/opensips/compile-trunks.py" \
     --sipp "$sipp" --machine ryzen-local-diagnostic --mode bridge --run-id "wsl-bridge-diagnostic-$profile-$layout" \
-    --calls "$calls" --caps "$caps" --window "$window" --settle "$settle" --shards 1 --sample-sipp-tasks \
+    --calls "$calls" --caps "$caps" --window "$window" --settle "$settle" --shards "$shards" --sample-sipp-tasks \
     --sbc-cpus "$sbc_cpu" --gen-cpus "$gen_cpus" --uac-cpus "$uac_cpus" --uas-cpus "$uas_cpus" \
     --tcpdump-cpu "$support_cpu" --tcpdump-user "$capture_user" \
-    --rtpengine-threads 4 --capture sip --rtp-capture sample --rtp-sample-seconds 1.2 \
-    --keep-full-pcap --exploration "${stdin_args[@]}" --out "$scratch/bridge"
+    --rtpengine-threads "$pollers" --capture sip --rtp-capture sample \
+    --rtp-sample-seconds 1.2 --rtp-sample-count "$rtp_samples" --keep-full-pcap --exploration \
+    "${strict[@]}" "${stdin_args[@]}" --out "$scratch/bridge"

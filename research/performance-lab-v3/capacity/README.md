@@ -98,6 +98,25 @@ Os relatórios estão em `.work/wsl-c128-direct-20261226-022739/direct/result.js
 
 O resultado verifica o caminho de instrumentação local até c128. O diagnóstico c1250 exige quatro CPUs lógicas para o SBC, quatro para o gerador, dois shards, configuração RTPengine 32/1, três amostras RTP e capturas SIP e NG completas na mesma execução. Reserve pelo menos 400 MiB tanto no tmpfs quanto no destino e preserve os artefatos mesmo quando a rodada atingir o timeout externo.
 
+### Diagnóstico c1250 no WSL2
+
+O perfil `c1250` confere o cpuset e registra os grupos SMT das CPUs lógicas. Usa `16,18,20,22` para o SBC, `24,26,28,30` como reserva comum dos dois papéis SIPp e `14` para a captura. O supervisor externo copia a saída do tmpfs mesmo quando o namespace de teste sai com erro ou timeout. O prazo de cada execução é de 660 s.
+
+O gerador direto completou 1.902/1.902 chamadas com 1.250 ativas a 10 CAPS. O maior SIPp atingiu 48,797% de uma CPU, e o conjunto consumiu 48,246% das quatro CPUs reservadas. O SIPp UAS do shard 0 retornou o aviso interno de mídia `rc=-3`. O PCAP RTP de 34.893.554 bytes foi analisado pelo executor e descartado pelo limite de retenção de 20 MiB. O relatório conserva 75.474/76.237 pacotes PCMA na amostra e a captura reportou zero descartes. A limitação impede reauditar a amostra direta. O Bridge preserva suas três amostras RTP.
+
+```bash
+bash research/performance-lab-v3/capacity/run_local_bridge_diagnostic.sh /lab/runtime /lab/evidence/c1250-direct direct-no-stdin c1250
+bash research/performance-lab-v3/capacity/run_local_bridge_diagnostic.sh /lab/runtime /lab/evidence/c1250-bridge bridge-no-stdin c1250
+```
+
+Relatório direto em `.work/wsl-c1250-direct-20261226-023317/direct/result.json`, SHA-256 `41528d6aa7b2db790e1280ef4bca14f64d22338785ae0d03f7f33ec1db50db0c`.
+
+O Bridge completou 1.902/1.902 chamadas a 10 CAPS, sustentou 1.250 simultâneas na janela de 60 s e terminou sem sessões residuais. O executor e o auditor do bracket classificaram a rodada como PASS e PASS_EXPLORATORIO, respectivamente. Em 59 s medidos, SIPp usou 48,030% da reserva e o RTPengine consumiu 198,933% de uma CPU lógica. RSS de pico do SBC de 270,41 MiB, p99 SIP de 7,530 ms e p99 RTP interno de 1,810/1,660, 2,092/1,761 e 1,913/1,758 ms nas três janelas, em ida/volta. O aviso interno de mídia também apareceu no Bridge.
+
+A captura NG reteve 12.071 datagramas e zero descartes. Os 1.902 offers, answers e deletes receberam resposta, sem tentativas adicionais de delete. O p99 do delete foi de 0,344 ms. Cinco sondas ping sem resposta ocorreram antes ou depois da carga. A fila NG máxima observada no relay foi de 896 bytes, com zero descartes por socket. O replay SIP/NG confirmou BYE/200 nas duas pernas de todos os 1.902 diálogos. A auditoria independente dos três PCAPs RTP verificou 543.202 pares PCMA com payload idêntico, sem lacunas entre os pares observados. Das 576 ocorrências sem par, 140 ficaram nas bordas e 436 em SSRCs sem par verificado.
+
+Artefatos em `.work/wsl-c1250-bridge-20261226-024119`. SHA-256 de `bridge/result.json` `0ec2ef7092653802e5bdb66393803647b27b5b4d0c6eefdcb9a3d86268c60c61`, de `bracket-audited.json` `23875feb2dfce44f682fd6a7e87209d1c2aaf2f3a1a03e4a28f574d51b2ee7c9` e de `ng/ng.pcap` `96763cce3f27d46c03d0adc0933e1a4d1235430d5673aa44203c8389ac3724b5`. A falha histórica segue intermitente e não reapareceu nesta rodada. A comparação de eficiência com a rodada histórica exige execução pareada no mesmo ambiente e com as mesmas opções do gerador.
+
 ## Degrau intermediário c1125
 
 O controle c1125 concluiu 1.777/1.777, com 10 CAPS, média ativa de 1.124,777 e zero sessões residuais. O SIP p99 foi 415,429 ms, acima de 200 ms, com zero descartes do PCAP SIP. RTPengine em 205,661% de um núcleo e RSS SBC de 274,14 MiB. A primeira captura RTP não confirmou prontidão em três segundos e o executor registrou INVALID_MEASUREMENT. Entre as duas amostras conservadas, a segunda da janela teve p99 interno de 9,075 ms no pior sentido e a terceira de 4,907 ms. O degrau segue fora da faixa qualificada.

@@ -6,7 +6,7 @@
   "phase": "P1 diagnóstico e controle, P2 mitigação inconclusiva, P3.2 reancoragem, P4 Bridge funcional, P8 e P10 preparação",
   "experiment": "EXP-EPOLL-001",
   "hypothesis": "Dois pollers reduzem a disputa de epoll no Bridge c1000 sob quatro CPUs, com qualidade preservada.",
-  "last_completed": "Canário c128 a 10 CAPS passou no gerador direto e no Bridge WSL2 com 380/380 chamadas. Artefatos em .work/wsl-c128-direct-20261226-022739 e .work/wsl-c128-bridge-20261226-022739.",
+  "last_completed": "c1250 WSL2 direto e Bridge completaram 1902/1902 chamadas a 10 CAPS. O Bridge passou o bracket exploratório e drenou 1902 sessões. Artefatos em .work/wsl-c1250-direct-20261226-023317 e .work/wsl-c1250-bridge-20261226-024119.",
   "processes": [
     {
       "container": "luminor-expoll-codex-matrix",
@@ -167,7 +167,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Preparar a coleta isolada c1250 com topologia histórica, prazo próprio e retenção de parciais. Qualificar o gerador no patamar e reproduzir com capturas NG e SIP simultâneas.",
+  "next_action": "Repetir o diagnóstico c1250 na mesma configuração para investigar intermitência. Comparar eficiência com reserva dedicada e execuções pareadas.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",

@@ -22,4 +22,5 @@
 | P10 c16 WSL2 | Capturas SIP/NG válidas, GENERATOR_LIMITED | 46/46 chamadas e deletes em cada configuração, zero resíduos e zero descartes. Reserva agregada em 99,998% no compartilhado e processo SIPp em 100,999% de uma CPU no split. [Canário](capacity/README.md#janela-de-desativação-e-preparo-da-captura) |
 | P10 c16 WSL2 `-nostdin` | PASS funcional e CPU no canário | Direto e Bridge 46/46 com maior SIPp em 1,750% de uma CPU. Bridge com 46 deletes respondidos e zero resíduos. [Diagnóstico](capacity/README.md#entrada-interativa-do-sipp-no-wsl2) |
 | P10 c128 WSL2 `-nostdin` | PASS diagnóstico | Direto e Bridge 380/380 a 10 CAPS. Bridge com zero resíduos e p99 RTP interno de 0,287/0,283 ms na amostra. c1250 e capacidade pendentes. [Prova](capacity/README.md#c128-com-captura-simultânea-no-wsl2) |
+| P10 c1250 WSL2 `-nostdin` | PASS exploratório Bridge | 1.902/1.902 a 10 CAPS, 1.902 DELETEs e zero resíduos. P99 SIP 7,530 ms e RTP interno no máximo 2,092 ms nas três amostras. Falha histórica não reproduzida. [Prova](capacity/README.md#diagnóstico-c1250-no-wsl2) |
 | RC.1 | Pendente | Ver os critérios em ../performance-lab-v2/COMPLETION_CRITERIA.md. |
