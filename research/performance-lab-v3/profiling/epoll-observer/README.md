@@ -33,3 +33,9 @@ A duração monotônica inclui espera, desescalonamento e retorno para userspace
 Em 26/12/2026, no Linux WSL2 6.6.87.2 amd64 com GCC 14.2.0, glibc 2.41 e Python 3.12.15, o unitário passou com `TMPDIR=/dev/shm` e `PYTHONOPTIMIZE=1`. O verificador Python usa modo isolado para manter as asserções ativas. A revisão independente identificou que o rascunho permitia escrever depois de publicar o slot. O mesmo teste rejeitou o rascunho por divergência na contagem da thread que executa o destrutor tardio.
 
 O ELF de bancada com SHA-256 `702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8` importa `epoll_wait@GLIBC_2.3.2`. A revisão verificou o ciclo de vida do slot e o unitário cobriu retorno, errno, saída e isolamento de processo. Os gates de mídia e desempenho ficam pendentes até o canário no RTPengine com cobertura dos pollers, `omitted=0`, `dropped=0` e comparação da sobrecarga.
+
+### Canário de controle NG
+
+A segunda tentativa em namespace privado WSL2, com apenas loopback, passou 24 pings NG sem interpositor e 24 com interpositor. Ambos os daemons saíram com código 0. Os quatro TIDs de `poller` e o de `cpoller` coincidiram com a lista de threads do processo observado. O `cpoller` retornou 24 lotes de um evento, sempre com `maxevents=128`. Os pollers de mídia registraram zero retornos, como esperado para o canário sem RTP. Rodapé com cinco threads, `omitted=0` e `dropped=0`. Na primeira tentativa o controle ficou em 0/24 pings, com causa indeterminada. O resultado confirma o caminho NG e a emissão do relatório. Falta exercitar os pollers de mídia com RTP e comparar a sobrecarga.
+
+Artefatos locais em `.work/p1-epoll-daemon-20261226-013636`. SHA-256 de `canary.json` é `1b8bf0fdc77e8ecd86952d89a9d83562442c83dda194367e57d204fb7c246002` e de `observed.tsv` é `f4fefe38c23eee33f5e8990419aae46efd748307207e433df6345ab826f475b7`.

@@ -8,7 +8,7 @@
 | P0.4 RTP | PASS amostral | O replay de oito amostras verificou os pares PCMA e separou lacunas interiores, pacotes fora do trecho pareado e SSRCs sem pares. Continuidade integral pendente. [Resultados](capacity/README.md#auditoria-pcma-dos-trechos-capturados) |
 | P0.5 classificação | Unidade PASS | Configuração, gerador, ambiente e medição têm estados distintos. |
 | P1.1 | Triagem concluída | 30/30 na triagem. ABBA G INCONCLUSIVE, 1/6 pares elegíveis, +17,358% de CPU nesse par. [Confirmação](results/P1-EPOLL-ABBA-G.md) |
-| P1.2–P1.3 | Unitário P1.2 PASS | O observador epoll passou no WSL2, incluindo cancelamento, exclusão do worker ativo e destrutor TLS tardio. Triagem de tamanho interrompida por I/O do Docker antes da primeira rodada válida. Canário, perf e afinidade pendentes. [Observador](profiling/epoll-observer/README.md) |
+| P1.2–P1.3 | Unitário e canário NG PASS | WSL2 registrou 24 pings NG por braço, com zero slots omitidos no braço observado. Triagem de tamanho interrompida por I/O do Docker antes da primeira rodada válida. RTP, sobrecarga, perf e afinidade pendentes. [Observador](profiling/epoll-observer/README.md) |
 | P2 c350 | Hipótese de inversão, mitigação INCONCLUSIVE | Dois perfis confirmam espera B2BL/B2BE durante stall. O ABBA recovery teve 1/3 blocos elegíveis. |
 | P3 kernel | Prova funcional PASS | PCMA, PCMU e G.729 em tabelas 43/44 e RTCP bidirecional em fio. Reoferta PCMA comprovou kernel → userspace → kernel. Capacidade e AUTO de produção pendentes. |
 | P4 | Bridge funcional PASS | 1×4 e 2×2 com duas chamadas, NG no set previsto, mídia sobrevivente e controles 403/404. Capacidade pendente. [Prova](results/P4-BRIDGE-DUAL.md) |
