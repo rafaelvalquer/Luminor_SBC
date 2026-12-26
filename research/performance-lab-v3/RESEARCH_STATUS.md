@@ -64,6 +64,8 @@ O recorte tracefs ancorado no lançamento do SIPp passou no c16. O canário comp
 
 O replay histórico confirmou que as 41 chamadas c1125 acima de 200 ms começaram após o primeiro BYE pareado e o primeiro DELETE recebido. A resposta ao primeiro DELETE levou 1.381,232 ms e precedeu o SIP 100 da pior chamada em 0,531 ms. Dois pedidos `statistics` completaram durante essa espera. As 214 regressões passaram. [Drenagem e setup](capacity/README.md#início-da-drenagem-e-espera-de-setup)
 
+O replay por diálogo confirmou nos três braços que os dois SIP 200 de encerramento antecederam o primeiro DELETE. No c1125 com cauda, 1.082,767 dos 1.381,232 ms de DELETE ocorreram após a última linha de estatísticas de porta. Nos dois controles esse intervalo foi inferior a 0,040 ms. As 216 regressões passaram. [Marcos e quadros](capacity/README.md#primeiro-delete-e-as-duas-pernas-sip)
+
 O c1125 completou a qualificação do recorte tracefs com 32 MiB por CPU, 1.943.441 eventos sem perda e primeiro DELETE em 0,124 ms dentro da janela. O braço fez 1.777/1.777 chamadas a 10 CAPS, com três capturas RTP e zero resíduos. A cauda de setup acima de 200 ms ficou ausente. O par de capacidade sem observador aguarda espaço no volume do sistema, que tinha cerca de 97 MiB livres após o replay, e uma janela reservada. [Recorte validado](capacity/README.md#recorte-de-escalonamento-relativo-ao-sipp)
 
 O Windows reportou 0x80070070 com cerca de 21 MiB livres em C:. O reinício do Docker recuperou o daemon e outros projetos voltaram a subir. A triagem P1.2 tem uma rodada interrompida antes de produzir evidência válida. A retomada de carga depende de espaço no volume do sistema e de uma reserva exclusiva do Ryzen.

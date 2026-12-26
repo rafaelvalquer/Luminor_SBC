@@ -156,6 +156,20 @@ No mesmo Call-ID do DELETE, a última linha de estatísticas finais de porta pre
 
 Replay em `E:/Luminor-SBC-evidence/P10-SIP-setup.ZIz05L6f`, SHA-256 de `manifest.sha256` `37cb65e6f79cdf0256f3f6ff2bd8dc21cda7ecb81ec1ddb454a9eb2921d05f8a`. As 214 regressões passaram.
 
+#### Primeiro DELETE e as duas pernas SIP
+
+O replay uniu o primeiro DELETE ao diálogo pelas duas tuplas SDP, as confirmações de endereço e porta no RTPengine, o OFFER e o ANSWER. As transações UDP SIP na porta 5060 foram conciliadas por Call-ID, CSeq, branch, tags e direção. Os marcos do RTPengine pertencem ao mesmo Call-ID e estão entre o recebimento e a resposta NG. As quatro linhas de porta de cada braço incluem RTP e RTCP. O filtro exige blocos únicos de exclusão e de estatísticas finais.
+
+| Braço | Quadros BYE/200 na perna de entrada | Quadros BYE/200 na perna de saída | DELETE até resposta NG | `Deleting entire call` até `Final packet stats` | Última linha de porta até resposta NG |
+| --- | --- | --- | ---: | ---: | ---: |
+| c1000 histórico | 7008 / 7011 | 7009 / 7010 | 0,225 ms | 0,028 ms | 0,037 ms |
+| c1125 com cauda | 7883 / 7886 | 7884 / 7885 | 1.381,232 ms | 298,271 ms | 1.082,767 ms |
+| c1125 com recorte tracefs | 7883 / 7886 | 7884 / 7885 | 0,124 ms | 0,019 ms | 0,039 ms |
+
+Em todos os braços, as duas respostas SIP 200 antecederam o recebimento NG do primeiro DELETE. No c1125 com cauda, o último SIP 200 desse diálogo saiu 0,109 ms antes do DELETE. Os 14 BYEs observados durante a pior espera pelo `100 Trying` pertencem ao tráfego subsequente. O intervalo após a última linha de porta respondeu por 78,4% do tempo do primeiro DELETE histórico. Os marcos de log delimitam o intervalo, mas a rotina executada ou a espera dentro dele ainda precisam ser identificadas. Se a cauda reaparecer, registre entrada e retorno da chamada NG no worker OpenSIPS e separe as etapas após as estatísticas finais no thread RTPengine, com o mesmo relógio e Call-ID.
+
+Replay offline no Debian WSL2 sobre `5d79afa0`, em `E:/Luminor-SBC-evidence/P10-SIP-setup.7oLjz0aU`. O `inputs.sha256` identifica os três manifestos de origem. O SHA-256 de `manifest.sha256` do replay é `3a10d289d682a4c59c31c0ad4aa959219916431d87bda968b97089aae1a629b6`. As 216 regressões passaram.
+
 ### CPU durante a espera pelo primeiro SIP 100
 
 O replay alinhou os três intervalos do sampler que se sobrepõem à espera de 1.293,259 ms pelo primeiro `100 Trying` no c1125. As amostras verificam a identidade de cada processo por PID, geração e árvore da rodada. Os deltas são sempre do intervalo completo da amostra, sem rateio pela sobreposição.

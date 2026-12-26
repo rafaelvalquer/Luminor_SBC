@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 import hashlib
 import json
 from pathlib import Path
+import re
 
 from audit_sip_ng_teardown import WIRE, candidates, leg, parse_sip, read_peer_log, _ipv4_udp, _iter_pcap
 from sip_analysis import _percentiles
@@ -13,6 +14,8 @@ from sip_analysis import _percentiles
 
 SIP_FIELDS = ("before_outbound_invite", "downstream_setup", "after_downstream_answer")
 NG_FIELDS = ("before_offer", "offer_processing", "after_offer", "before_answer", "answer_processing", "after_answer")
+DELETE_CORE = re.compile(r"^\[(\d+\.\d+)\] \S+: \[([^\]]+)\]: \[core\] "
+                         r"(Deleting entire call|Final packet stats:|--------- Port\s)")
 
 
 def sha256(path):
@@ -92,8 +95,35 @@ def first_delete_transaction(deleted, ng_times):
     times = ng_times[call]
     requests, replies = times["delete", "Received command"], times["delete", "Replying to"]
     reply = replies[0] if requests == [start] and len(replies) == 1 and replies[0] >= start else None
-    return {"request_epoch": start, "reply_epoch": reply,
+    return {"call": call, "request_epoch": start, "reply_epoch": reply,
             "duration_ms": None if reply is None else (reply - start) * 1000}
+
+
+def delete_core_intervals(lines, call, start, stop):
+    if stop is None:
+        return None
+    deleting, stats, ports = [], [], []
+    for line in lines:
+        match = DELETE_CORE.match(line)
+        if match and match[2] == call and start <= (at := float(match[1])) <= stop:
+            target = {"Deleting entire call": deleting, "Final packet stats:": stats}.get(match[3], ports)
+            target.append(at)
+    if len(deleting) != 1 or len(stats) != 1 or not ports or not deleting[0] <= stats[0] <= min(ports):
+        return None
+    return {"port_lines": len(ports), **milliseconds(
+        [start, deleting[0], stats[0], max(ports), stop],
+        ("request_to_deleting", "deleting_to_final_stats", "final_stats_to_last_port", "last_port_to_reply"))}
+
+
+def linked_bye_timing(legs, start, stop):
+    if legs is None:
+        return None
+    return {
+        name: {"request_frame": request.frame, "reply_frame": reply.frame,
+               "request_to_ng_delete_ms": (start - request.time) * 1000,
+               "ng_reply_to_sip_reply_ms": None if stop is None else (reply.time - stop) * 1000}
+        for name, (_, _, request, reply) in zip(("inbound_leg", "outbound_leg"), legs)
+    }
 
 
 def audit(run, sbc):
@@ -122,7 +152,7 @@ def audit(run, sbc):
     ng_times = ng_intervals(log)
     exchanges = [(command, action) for command in ("offer", "answer")
                  for action in ("Received command", "Replying to")]
-    rows, ng_ids, byes, bye_replies = [], set(), [], []
+    rows, ng_legs, byes, bye_replies = [], {}, [], []
     for inbound, peers in links.items():
         if len(peers) != 1 or reverse[(outbound := next(iter(peers)))] != 1:
             raise ValueError("Vínculo SIP ambíguo")
@@ -145,9 +175,9 @@ def audit(run, sbc):
         matches = candidates(left, right, confirmed, offered, sbc) & answered
         if len(matches) == 1:
             call = next(iter(matches))
-            if call in ng_ids:
+            if call in ng_legs:
                 raise ValueError("Identidade NG reutilizada")
-            ng_ids.add(call)
+            ng_legs[call] = left, right
             ng = ng_times[call]
             if all(len(ng[key]) == 1 for key in exchanges):
                 times = [invite.time, ng[exchanges[0]][0], ng[exchanges[1]][0], forwarded.time,
@@ -168,6 +198,12 @@ def audit(run, sbc):
     first_attempt = min((attempt["requested"] for attempt in attempts), default=None)
     bye = min(byes, key=lambda msg: (msg.time, msg.frame))
     first_delete = first_delete_transaction(deleted, ng_times)
+    if first_delete:
+        call = first_delete.pop("call")
+        start, stop = first_delete["request_epoch"], first_delete["reply_epoch"]
+        first_delete["sip_bye_timing"] = linked_bye_timing(ng_legs.get(call), start, stop)
+        with log.open(encoding="utf-8") as lines:
+            first_delete["core_log_intervals_ms"] = delete_core_intervals(lines, call, start, stop)
     slow = [row for row in rows if row["setup"] > 200]
     return {"run_id": result["run_id"], "classification": result["classification"],
             "sip_capture_sha256": capture_hash, "ng_log_sha256": sha256(log),
