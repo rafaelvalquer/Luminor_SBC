@@ -56,3 +56,14 @@ Ao passar de c1125 a c1250, a concorrência cresceu 11,11%, a CPU do RTPengine c
 Replay Debian WSL2 sobre `d0241095`, em `E:/Luminor-SBC-evidence/P10-bridge-budget.sdU2uRhr`, SHA-256 de `manifest.sha256` `e8062f5ad4a9753ac4ac876c4725175aa05728f23387f175f1985bb3303228e2`. Passaram as 217 regressões e os dois testes específicos do alinhamento.
 
 No início da ordem inversa, o c1250 encaminhou 7.372.956 pacotes em 58,996 s e registrou 19,312 µs de CPU RTPengine por pacote e 19,424 µs de CPU SBC por pacote. A observação individual complementa os 19,897 µs/pacote do primeiro c1250 sob os mesmos recursos. Um QEMU apareceu após o c1250 e antes da janela sustentada do c1125. O delta entre os patamares na ordem inversa permanece sem medida elegível. Replay em `E:/Luminor-SBC-evidence/P10-bridge-budget.L2vFS5MQ`, SHA-256 de `manifest.sha256` `19f6adf893174845b13ad909c62a2d2fb5662662989ecdc86a4b1d4dede1e9b4`. [Ocupação e capturas](../capacity/README.md#repetição-em-ordem-inversa)
+
+### Comparação em ambas as ordens
+
+A repetição em fila passou com ambos os braços na mesma reserva. O replay alinhou aproximadamente 59 s de pacotes e CPU por braço. Na ordem inversa, c1250 encaminhou 7.374.040 pacotes a 124.983,6 pps e c1125 encaminhou 6.637.014 a 112.491,5 pps.
+
+| Ordem elegível | CPU RTPengine por pacote em c1125 | CPU RTPengine por pacote em c1250 | Variação de c1250 sobre c1125 |
+| --- | ---: | ---: | ---: |
+| c1125 → c1250 | 18,223 µs | 19,897 µs | +9,19% |
+| c1250 → c1125 | 19,578 µs | 18,553 µs | −5,24% |
+
+O sinal do delta variou mesmo após verificar a proveniência entre os dois pares. As observações sustentam c1250 como patamar exploratório. A atribuição do custo a concorrência, posição da rodada ou variação temporal exige novos blocos pareados. O replay CPU/NG está em `E:/Luminor-SBC-evidence/P10-bridge-budget.xUCpXWrC`, SHA-256 de `manifest.sha256` `1716aa0608026cc77ec43113289908a2155fdc10c2ae1fd163bae0fa738d8e14`. A comparação das duas ordens está em `E:/Luminor-SBC-evidence/P10-frontier-orders.EhGy01U7`, SHA-256 de `manifest.sha256` `8acae991c1391d8bedc430d907fe5a90a40666991fdf194abc6b8ab34c067275`.

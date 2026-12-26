@@ -327,6 +327,19 @@ O replay encontrou zero ocorrências sem par dentro dos trechos pareados e zero 
 
 Evidência em `E:/Luminor-SBC-evidence/P10-frontier-reverse-94be8076`, SHA-256 de `pair-evidence.sha256` `b45ed93308db40380fefbf085d1f80b0c803e077b0108bd8257d7eab914162c5`. Replay de mídia em `E:/Luminor-SBC-evidence/P10-pair-media.BdaEPKUV`, SHA-256 de `manifest.sha256` `ccd1f2e576f156d8a80bafe7876a0aa5f3d3100466a09fcde1a6d57e32d49dea`. As 217 regressões passaram.
 
+#### Ordem inversa em bancada livre
+
+Sobre `b82d64ca`, a fila aguardou a saída de QEMU e registrou três verificações livres antes da partida. O executor registrou 633 amostras sem concorrência monitorada durante o par e retornou `PAR_EXPLORATORIO`. A comparação das duas ordens confirmou os mesmos binários, módulo, configuração OpenSIPS, ambiente, argumentos RTPengine e afinidades.
+
+| Braço em ordem de execução | Chamadas concluídas | p99 SIP | Maior p99 direcional RTP amostral | Maior jitter amostral | CPU média RTPengine em um núcleo | RSS pico SBC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| c1250 | 1.902/1.902 | 5,850 ms | 0,976 ms | 8,278 ms | 231,881% | 269,41 MiB |
+| c1125 | 1.777/1.777 | 2,830 ms | 1,043 ms | 8,581 ms | 220,237% | 265,66 MiB |
+
+Os dois braços sustentaram 10 CAPS e terminaram sem sessões NG residuais. O replay confirmou 1.036.244 pares PCMA idênticos nas seis capturas e zero pacotes observados sem par no interior dos trechos pareados. Houve 116 ocorrências nas bordas e 735 em SSRCs sem pares, onde a continuidade permanece indeterminada. Os 3.679 DELETEs receberam resposta sem retransmissão, com p99 de 0,372 ms em c1250 e 1,220 ms em c1125. As 217 regressões passaram.
+
+O par está em `E:/Luminor-SBC-evidence/P10-frontier-queue.5VzhqQSD/pair`, SHA-256 de `pair-evidence.sha256` `38ecc9ec4a670dcd6dd38adb418a57cb8787c2c33a657ebfd98a46cf0c86f56e`. O replay de mídia está em `E:/Luminor-SBC-evidence/P10-pair-media.nYHaT6sY`, SHA-256 de `manifest.sha256` `65dd7177d0aafbc3ebccf119f61c5e00a7a265616373e2c864fb7f9e8db2da87`. [Comparação de CPU por pacote](../mathematical-models/MODEL.md#comparação-em-ambas-as-ordens)
+
 ## Auditoria PCMA dos trechos capturados
 
 O auditor verificou o SHA-256 de oito PCAPs e comparou os bytes dos pares por shard, direção, SSRC, sequência e timestamp RTP. A posição dos pacotes sem par foi calculada em cada lado, entre o primeiro e o último pacote pareado do mesmo SSRC.

@@ -84,6 +84,8 @@ O primeiro par c1125/c1250 com recursos iguais passou como `PAR_EXPLORATORIO`. O
 
 A repetição c1250/c1125 completou as 3.679 chamadas e passou no replay de áudio e NG. A bancada ficou compartilhada durante o c1125, após o encerramento do c1250. O c1250 individual registrou 19,312 µs/pacote. O delta pareado na ordem inversa ainda requer reserva durante os dois braços. [Repetição executada](capacity/README.md#repetição-em-ordem-inversa)
 
+A repetição c1250/c1125 lançada em fila passou em bancada livre com 3.679 chamadas, zero resíduos, 633 verificações sem concorrência monitorada e 1.036.244 pares PCMA idênticos. A comparação verificou a proveniência comum. O delta de custo por pacote em c1250 mudou de +9,19% na primeira ordem para −5,24% na inversa. [Par em bancada livre](capacity/README.md#ordem-inversa-em-bancada-livre)
+
 O Windows reportou 0x80070070 com cerca de 21 MiB livres em C:. O reinício do Docker recuperou o daemon e outros projetos voltaram a subir. A triagem P1.2 tem uma rodada interrompida antes de produzir evidência válida. A retomada de carga depende de espaço no volume do sistema e de uma reserva exclusiva do Ryzen.
 
 A reconciliação P2 passou em duas rodadas no Debian WSL2, com 32 regressões multi-instance aprovadas. Cada prova confirmou um DELETE para A e 160 pacotes PCMA da sessão B intactos. [Prova no fio](multi-instance/NG_DEFERRED_CLEANUP_WIRE.md)
