@@ -88,3 +88,41 @@ UID e grupo estrangeiros, indisponibilidade e sanitização dos símbolos.
 ~~~powershell
 python -B research/performance-lab-v3/opensips/test_collect_threads.py
 ~~~
+
+## Programar capturas junto a um ensaio
+
+watch_threads.py acompanha samplers append-only no Linux. A automação que
+orquestra a rodada deve registrar MONO_ANCHOR em segundos com time.monotonic()
+no mesmo ambiente do sampler, usando o evento de referência definido para a
+rodada. Passe a identidade da raiz OpenSIPS lançada por esse executor e use um
+caminho novo para sampler e saída. Os offsets abaixo são relativos à âncora.
+O watcher executa sob o mesmo UID efetivo e namespace de PIDs da engine.
+
+~~~bash
+python3 -B research/performance-lab-v3/opensips/watch_threads.py \
+    --sampler "$RUN_DIR/sampler.jsonl" --out "$RUN_DIR/threads.jsonl" \
+    --opensips-root "$OPENSIPS_PID:$OPENSIPS_START_TICKS" \
+    --anchor-mono "$MONO_ANCHOR" --at 30 --at 45 --at 60
+~~~
+
+A ferramenta espera a última linha completa com ts_mono dentro da janela de
+cada offset. A janela padrão tem 2 s de tolerância e se encerra sem captura
+quando a telemetria válida chega tarde. Os limites são 12 offsets no intervalo
+de 0 a 1800 s, com janelas disjuntas. A fonte precisa registrar
+process_scope=pid_start_ticks_tree_session. A raiz e cada processo selecionado
+precisam pertencer à mesma identidade scope_root_pid:scope_root_start_ticks
+indicada pelo executor. A checagem em procfs ocorre antes da coleta e a raiz
+é conferida novamente antes de publicar o snapshot.
+
+A saída JSONL tem uma linha sanitizada por offset, com a hora relativa da
+amostra e a coleta ou o motivo de indisponibilidade. Processos e campos
+indisponíveis no snapshot têm seus próprios estados. Uma substituição, redução
+ou inversão de relógio no arquivo de entrada termina o acompanhamento. Código
+0 indica que cada janela gerou snapshot, 1 indica janela indisponível e 2
+indica erro de entrada ou de gravação. Este watcher apenas lê o sampler e o
+procfs. As janelas disparadas e a coleta de tarefas são independentes do
+veredito de desempenho.
+
+~~~powershell
+python -B research/performance-lab-v3/opensips/test_watch_threads.py
+~~~

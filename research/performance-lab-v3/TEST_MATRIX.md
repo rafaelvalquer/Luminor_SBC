@@ -12,6 +12,6 @@
 | P2 c350 | INCONCLUSIVE | Replay real e cronologia prontos; perfil por PID pendente. |
 | P3 kernel | Fila em execução | Guest Debian previsto após a matriz, runtime Hostinger sem módulo. |
 | P4–P6 | Pendente | Duas instâncias e escala histórica recuperadas. Protótipo sob revisão. |
-| P7 | INVALIDATED | As comparações históricas de io_uring integrado ignoraram as flags. |
-| P8 | ABI estática PASS | Matriz de runtime e áudio por direção pendente. |
+| P7 | REJECTED para c500 testado | Canário funcional com rings. c500 abortou duas vezes na fila de submissão; 0/3 blocos elegíveis. |
+| P8 | ABI e accounting PASS | Ambas as bibliotecas mapeadas no SBC e contadores por direção PCMA ↔ G.729. PCMU e áudio integral pendentes. |
 | RC.1 | Pendente | Ver os critérios em ../performance-lab-v2/COMPLETION_CRITERIA.md. |

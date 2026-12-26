@@ -31,3 +31,5 @@ O replay alinhado por relógio e processos confirmou suspeita de stall no Lumino
 P0 avançou com PASS de unidade e canário nativo epoll e io_uring. P7 tem evidência funcional de ativação, com avaliação comparativa pendente. O Docker Desktop não expõe /dev/kvm, portanto P3 seguirá com TCG para a prova funcional. A matriz Ryzen completou o primeiro bloco, sem vencedor homologado.
 
 P7 c500 foi REJECTED para a configuração exercitada após dois SIGABRT em __uring_sendmsg. O canário c64 confirma ativação. A comparação de eficiência ficou INCONCLUSIVE com 0/3 blocos elegíveis. [Relatório ABBA](results/P7-IO-URING-ABBA.md)
+
+P8 confirmou Reference e Optimized carregadas em processos distintos no canário PCMA ↔ G.729. As duas direções tiveram 64 transcoders ativos e contadores NG crescentes. O sinal de teste G.729 veio da Reference em ambos os casos. [Evidência RC.2](results/P8-RC2-ABI.md)
