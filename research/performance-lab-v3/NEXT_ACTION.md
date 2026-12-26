@@ -1,6 +1,6 @@
 # Próxima ação
 
-A [engine experimental](candidate/README.md) executou os cinco modos e dois layouts P4 em canário. P4 2×2 reduziu CPU por pacote nas duas ordens em c100 e c252. A diferença de CPU entre Luminor e Standard mudou de sinal ao inverter a ordem em c100. Preserve Standard como referência e acompanhe c500 na fila `E:/Luminor-SBC-evidence/engine-p4-c500-queue.prrALAN8` antes de iniciar outro ensaio local. Preserve as provas independentes de kernel, áudio decodificado e tráfego misto antes de ampliar as combinações.
+A [engine experimental](candidate/README.md) executou os cinco modos e dois layouts P4 em canário. P4 2×2 reduziu CPU por pacote nas duas ordens em c100 e c252, e o primeiro par c500 passou. Acompanhe a ordem inversa em `E:/Luminor-SBC-evidence/engine-p4-c500-reverse.7akTiQrl` e audite os quatro braços antes de subir a rampa. Standard permanece como referência de transcoding, pois o delta do Luminor mudou de sinal nas duas ordens. O replay RC.2 c100 confirmou tons sustentados nas amostras. A qualidade do início da chamada, áudio real, kernel em hardware nativo e tráfego misto têm gates próprios.
 
 A [prova SIP P3](results/P3-KERNEL-QEMU.md#chamada-sip-via-opensips-b2bua) comprovou ancoragem PCMA, incremento de contadores em kernel e drenagem após BYE. Em Linux nativo reservado, confirme kernel, headers, módulo e daemon, qualifique o gerador externo e execute o controle pareado userspace/kernel com a mesma mídia antes de subir concorrência. Registre CPU de processo, CPU do host por núcleo e IRQ/softirq.
 

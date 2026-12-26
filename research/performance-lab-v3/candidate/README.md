@@ -119,3 +119,23 @@ No primeiro par de transcoding, Luminor registrou 5,01% menos CPU média do RTPe
 As rodadas estão em `E:/Luminor-SBC-evidence/engine-codec-ramp.kN0XZ2x6`. O replay verificou 6.677 pares PCMA no P6 com lote desligado, 43.742 pares PCMU e 44.224 pares G.729 sem alteração de payload ou quadros isolados dentro dos trechos pareados. SHA-256 do manifesto em `E:/Luminor-SBC-evidence/engine-codec-audit.uh1yX56m` é `494dacfc8227b2e3586216c2f930447bc115b126a47deb1eed2e69d33605daf0`. [Estado da execução](../EXECUTION_STATE.json)
 
 Na ordem inversa, Luminor e Standard completaram 452 chamadas cada a 10 CAPS, com 200 transcoders ativos e zero resíduos. A CPU média do RTPengine foi 43,345% e 35,828% de um núcleo. O Luminor usou 20,98% mais CPU nessa ordem, ante 5,01% menos na direta. O SIP p99 foi de 10,327/9,720 ms e o RSS de 161,66/155,64 MiB. Standard permanece como referência e Luminor como variante experimental. A evidência em `E:/Luminor-SBC-evidence/engine-rc2-reverse.AsZWncML` foi selada junto à ordem direta em `E:/Luminor-SBC-evidence/engine-rc2-audit.CnZniy5K`, SHA-256 do manifesto `cf2ff83c2c585a24395224ba1a73d063e4b0a30bd65784ea8a325f87d619f340`.
+
+### Áudio decodificado em RC.2 c100
+
+O [auditor de áudio](audit_codec_audio.py) verifica hashes, codec de egresso e duração de quadros. Por amostra e direção, escolhe até oito fluxos distribuídos entre os elegíveis e decodifica o maior trecho com sequência e timestamp RTP contíguos. A análise usa as frequências da fixture de origem, 440 Hz para o lado G.729 e 880 Hz para o lado PCMA, com o limiar espectral do verificador P0. Execute em Linux com FFmpeg disponível.
+
+```bash
+python3 -B research/performance-lab-v3/candidate/audit_codec_audio.py RODADA/bridge
+```
+
+O replay dos quatro braços Standard/Luminor observou **192 trechos aprovados e 1.143/1.143 janelas sustentadas** com o tom esperado. Foram 12 amostras de captura, sem datagramas de codec divergente nos egressos observados. Isso qualifica as amostras de áudio sintético em regime sustentado.
+
+Na primeira avaliação sem pré-rolagem, apenas 7 das 96 primeiras janelas G.729 passaram. O decoder é iniciado no meio de um fluxo capturado. No controle com a fixture original, cinco trechos de 200 ms passaram após decodificação contínua e os mesmos cinco falharam ao reiniciar o decoder diretamente nesses trechos. Por isso o replay mantém o resultado dos primeiros 200 ms como diagnóstico e aplica o gate às janelas seguintes. A qualidade do início de uma chamada no receptor e a qualidade perceptual com voz real exigem ensaios próprios.
+
+As evidências estão em `E:/Luminor-SBC-evidence/engine-decoded-tones.sujVUbE2`, SHA-256 de manifesto `ee6ca6accfcc5949ed58b9473d5370475629aca4f2d34d79a5fee0baeb8c82af`. O controle da fixture está em `E:/Luminor-SBC-evidence/engine-decoder-start-7f0393a99165489aabeba613a45cf615/control.json`, SHA-256 `53e7736cd8e2fd9fc885d6c743678571d635f21303a6a3af885269bfe27b35e1`. Passaram seis testes da candidata.
+
+### Bridge P4 em c500
+
+Na ordem direta, 1×4 e 2×2 mantiveram 500 chamadas em média durante 30 s a 10 CAPS e concluíram 852 chamadas cada. Ambos drenaram todas as sessões e o monitor não registrou concorrência. O custo de CPU do RTPengine foi de 18,627 e 12,089 µs por pacote, redução observada de 35,1% no 2×2. O SIP p99 subiu de 16,389 para 18,602 ms, o RTP p99 de ida de 0,060 para 0,272 ms e o RSS SBC de 149,66 para 182,19 MiB.
+
+O par direto está em `E:/Luminor-SBC-evidence/engine-p4-c500.59C5zLec`. O par inverso foi lançado em `E:/Luminor-SBC-evidence/engine-p4-c500-reverse.7akTiQrl`. A repetibilidade em c500 depende do replay dos dois pares.

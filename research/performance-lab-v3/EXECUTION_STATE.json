@@ -296,6 +296,11 @@
     "rc2_audit": "E:/Luminor-SBC-evidence/engine-rc2-audit.CnZniy5K",
     "rc2_audit_manifest_sha256": "cf2ff83c2c585a24395224ba1a73d063e4b0a30bd65784ea8a325f87d619f340",
     "p4_c500_queue": "E:/Luminor-SBC-evidence/engine-p4-c500-queue.prrALAN8",
+    "p4_c500_forward": "E:/Luminor-SBC-evidence/engine-p4-c500.59C5zLec",
+    "p4_c500_reverse": "E:/Luminor-SBC-evidence/engine-p4-c500-reverse.7akTiQrl",
+    "rc2_decoded_audio": "E:/Luminor-SBC-evidence/engine-decoded-tones.sujVUbE2",
+    "rc2_decoded_audio_manifest_sha256": "ee6ca6accfcc5949ed58b9473d5370475629aca4f2d34d79a5fee0baeb8c82af",
+    "rc2_decoded_audio_result": "192 trechos com tom verificado em 1.143 janelas sustentadas. A inicialização de um decoder G.729 no meio da fixture reproduziu o transiente visto nas primeiras janelas dos recortes.",
     "rc2_result": "Quatro braços c100 passaram com 200 transcoders e zero resíduos. A CPU média do Luminor variou de -5,01% a +20,98% frente ao Standard nas duas ordens.",
     "codec_initial_result": "Canário P6 com lote desligado PASS em 158 chamadas. As referências PCMU, G.729, Standard e Luminor passaram em c100 a 10 CAPS, 452 chamadas por braço e zero NG.",
     "result": "Sete canários c16, 15 amostras de payload, três testes da candidata e 222 regressões gerais passaram. Bridge c100/c250 PASS exploratório. P4 2×2 reduziu CPU por pacote nas duas ordens em c100 (27,03% e 35,89%) e c252 (37,11% e 3,18%), com maior RSS."
