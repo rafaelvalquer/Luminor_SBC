@@ -1,8 +1,12 @@
 # Estado do projeto
 
+## Backup W2 diferido com arquivo frio e Routing Trace r2
+
+A origem QEMU capturou um snapshot de formato 2 com o bundle `0.1.0~ngid8defer5+restore2+w2deferred1`, três chamadas PCMA, 17 entradas pendentes e um arquivo frio W2 com recibo. O destino conferiu as sete contagens SQL, os bytes e as permissões. O segundo start rápido atingiu o limite do PostgreSQL no systemd. Em um boot separado dos discos restaurados, o replay preservou os dados sem duplicação e a quarta chamada passou com RTP, RTCP, Ladder e r2. O resultado final reconciliou quatro sessões, 28 CDRs e oito tentativas, com o mesmo hash de backup. O corte de energia no mesmo bundle e os gates externos seguem pendentes. [Prova instalada e limitações](docs/installation/restored-clean-debian13.md#captura-e-restauração-com-w2-diferido-e-routing-trace-r2).
+
 ## Contrato de backup para W2 diferido
 
-O leitor de manutenção, a captura e a validação do restore passaram a respeitar a seleção persistida da negociação diferida. O controle A/B reproduziu a recusa do contrato no `.deb` anterior. O guest também revelou um shebang com CRLF, corrigido na montagem do pacote. A execução direta do CLI do bundle `0.1.0~ngid8defer5+restore2+w2deferred1`, os 121 testes Python e a revisão independente passaram. O gate local ainda exige captura e restauração W2 de formato 2 com o mesmo manifesto, arquivo frio e filas pendentes em dois guests. [Provas, pacote e limites](docs/installation/restored-clean-debian13.md#captura-e-restauração-com-w2-diferido-e-routing-trace-r2).
+O leitor de manutenção, a captura e a validação do restore passaram a respeitar a seleção persistida da negociação diferida. O controle A/B reproduziu a recusa do contrato no `.deb` anterior. O guest também revelou um shebang com CRLF, corrigido na montagem do pacote. A execução direta do CLI do bundle `0.1.0~ngid8defer5+restore2+w2deferred1`, os 121 testes Python e a revisão independente passaram. [Provas do contrato e do pacote](docs/installation/restored-clean-debian13.md#captura-e-restauração-com-w2-diferido-e-routing-trace-r2).
 
 ## Fechamento W2 confirmado com retenção RTP
 
