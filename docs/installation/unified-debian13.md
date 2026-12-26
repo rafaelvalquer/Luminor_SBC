@@ -286,6 +286,20 @@ A distribuição foi copiada e verificada em `E:/Luminor-SBC-transcode-c7f5f521`
 
 O manifesto de evidências `p7/SHA256SUMS` tem SHA-256 `8cf53971e52cd1ef5b8348b219360bc308bb2a84e25b98076a3477057179b1c5`. A prova usou o perfil de P7 sem a conversão fixa. A publicação desse perfil de conversão em ensaio separado revelou uma falha do re-INVITE W2 diferido. O laboratório externo, QG7 e o soak continuam pendentes. [Diagnóstico do perfil fixo](../development/media-p2.md#publicação-e-reoffer-no-modo-w2-diferido).
 
+#### Persistência P7 na candidata 289a6fc3
+
+O manifesto `289a6fc3f4ce890bc2a0452d20626945e4c6209de9abbe53854152f734df2dab` passou a P7 Standard/r2 no Debian 13 QEMU sem NIC, com systemd nativo e volumes ext4 separados. Os dois boot IDs foram registrados e `NATIVE_CREDENTIAL_PROBE=PASS` apareceu nos dois boots. A verificação offline conferiu 11 arquivos. O segundo boot recuperou a fila sem duplicar eventos, estabeleceu nova chamada e passou o ciclo r2 → r1 → r2. A reconciliação final conferiu seis sessões, 42 CDRs, 12 tentativas e fila vazia.
+
+O roteiro `recipes/run-p7-candidate.sh` usa `lab/build-p7-w2-deferred-reboot-fixture.sh` com `--routing-r2` e chama `lab/run-p7-w2-deferred-reboot-qemu.sh` primeiro com `prepare` e depois com `check`, ambos com `--routing-r2`. A execução saiu com status 0. As evidências ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-projection-e444050e-v3/p7`.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `SHA256SUMS` | `a9f1c4157b0c4e966774d2cf25ac2cdc0286332fa62e49d1c342d3505c8c0c45` |
+| `check.log` | `f29f0aeec7097ddf00d9cbc4965ad1287edaba7c9bd4f7fa6647cad9a814ddd1` |
+| `queue-offline.log` | `1f9978001eef6473a2aecfc5a1811461a0f9f93b38308875ba9f35853c105b57` |
+
+A cópia local em `E:/Luminor-SBC-w2-projection-289a6fc3` passou a conferência de SHA-256. O mesmo bundle passou a publicação e a renegociação W2 em outra VM. As duas execuções do Quality First passaram no commit da ativação. A P7 externa depende de ext4 dedicado em um Debian 13 autorizado. [Prova W2](../development/media-p2.md#bundle-com-ativação-do-perfil-fixo) · [Execução 1](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/51959536915) · [Execução 2](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/51959536930).
+
 #### Distribuição 21ecd5d2 com a guarda W2
 
 A distribuição da revisão de código `cac2f99090e4c2c1f880c1074142ef499cf50c9c` mantém os executáveis de mídia de `1b420a3f`, acrescenta a proteção do launcher e o marcador do compilador e usa os pacotes pareados `0.1.0~ngid8defer10+w2deferred1`. O resultado instalado cobre o preflight, a recusa pela API e o RTP/RTCP do perfil ativo. A prova P7 de dois boots registrada acima pertence ao manifesto anterior. [Recusa instalada](../development/media-p2.md#recusa-instalada-em-21ecd5d2).
