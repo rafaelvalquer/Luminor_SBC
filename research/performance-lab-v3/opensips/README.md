@@ -1,5 +1,7 @@
 # P2.2 — Replay de alerta de stall
 
+O modo opcional LAB_P2_PERF do executor Hostinger usa um perf local já disponível e um pacote do observador que inclua profile_opensips.py. Após conferir o evento cpu-clock:u, coleta de 45 a 97 s a partir da primeira amostra de processos. O script revalida PID/start_ticks, usuário e hash do OpenSIPS ao iniciar e ao encerrar. O JSON vincula a janela monotônica ao conjunto de processos, argv e status. O arquivo de dados contém amostras de pilha em userspace por DWARF e deve permanecer no diretório autorizado da rodada. A resolução de símbolos requer os ELFs de build ID idêntico. A rodada instrumentada serve para diagnóstico e pode introduzir overhead. [Perf record no Debian 13](https://manpages.debian.org/trixie/linux-perf/perf-record.1.en.html)
+
 replay_stall.py usa a biblioteca padrão do Python e lê o sampler.jsonl e os
 CSVs de UAC de uma rodada já encerrada. Os valores de PID e start_ticks vêm
 do executor que iniciou os processos. Passe a identidade exata do RTPengine e

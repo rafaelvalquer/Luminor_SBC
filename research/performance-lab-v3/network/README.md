@@ -1,0 +1,93 @@
+# P5 — Contadores Linux de rede por janela
+
+snapshot_network.py coleta o dispositivo explicitado e o inventário ifindex no
+namespace de rede em que o processo roda. Usa a biblioteca padrão do Python,
+a consulta local de interfaces e leitura de procfs/sysfs. Os arquivos de
+evidência são novos e criados com modo 0600 no Linux.
+
+## Coleta e análise
+
+Inicie o coletor no namespace do ensaio com um usuário comum que possa ler
+os arquivos correspondentes. O tipo de caminho em --kind é uma declaração do
+operador. Registre o driver e a topologia separadamente para comprovar o
+caminho veth, virtio-net ou Ethernet ligado a um meio físico. O argumento
+--expect-ifindex permite validar o índice esperado pelo executor.
+
+~~~bash
+python3 -B research/performance-lab-v3/network/snapshot_network.py snapshot \
+    --device "$IFACE" --kind "$CAMINHO" --expect-ifindex "$IFINDEX" \
+    --out "$EVIDENCE/net-inicio.json"
+# Colete o segundo snapshot ao encerrar a mesma janela predefinida.
+python3 -B research/performance-lab-v3/network/snapshot_network.py snapshot \
+    --device "$IFACE" --kind "$CAMINHO" --expect-ifindex "$IFINDEX" \
+    --out "$EVIDENCE/net-fim.json"
+python3 -B research/performance-lab-v3/network/snapshot_network.py compare \
+    "$EVIDENCE/net-inicio.json" "$EVIDENCE/net-fim.json" --out "$EVIDENCE/net-delta.json"
+~~~
+
+| Grupo | Escopo | Contadores |
+| --- | --- | --- |
+| udp | Netns, IPv4 UDP | In/OutDatagrams, NoPorts, InErrors, RcvbufErrors, SndbufErrors, InCsumErrors, IgnoredMulti, MemErrors |
+| netdev | Interface selecionada | bytes, pacotes, erros e descartes RX/TX |
+| softirq | Kernel, por CPU possível | NET_RX, NET_TX |
+| softnet | Kernel, por CPU online | processed, dropped, time_squeeze |
+
+Os dados de softnet conferem o ID da CPU na 13ª coluna com as CPUs online das
+bordas do snapshot. Os três contadores seguem o formato dos kernels alvo. Os
+vetores de softirq seguem os IDs publicados no cabeçalho. [Linux 6.6 net-procfs](https://github.com/torvalds/linux/blob/v6.6/net/core/net-procfs.c#L146-L174) · [Linux 6.12 net-procfs](https://github.com/torvalds/linux/blob/v6.12/net/core/net-procfs.c#L115-L144) · [Linux 6.12 softirqs](https://github.com/torvalds/linux/blob/v6.12/fs/proc/softirqs.c#L10-L24)
+
+Os dois snapshots devem ter o mesmo boot ID, release de kernel, namespaces de
+rede e tempo, inventário e dispositivo. As leituras têm limites monotônicos
+distintos. O intervalo estimado corresponde à diferença entre seus pontos
+médios. Programe snapshots no começo e no fim da janela sustentada e registre
+a duração de cada leitura. A troca de CPU online invalida a comparação dos
+grupos globais. Queda de um contador indica reset ou wrap e invalida o grupo.
+Mudanças transitórias que restaurem toda a identidade e seus contadores entre
+as duas leituras exigem telemetria contínua.
+
+Valores ausentes ficam explícitos. Código 0 indica cobertura completa ou
+deltas em todos os grupos. Código 1 indica evidência parcial ou uma comparação
+incompatível. O JSON indica a causa e conserva deltas dos grupos comparáveis.
+Código 2 indica erro de entrada, coleta de identidade ou gravação.
+
+Os contadores de UDP são agregados da netns e os do kernel incluem atividade
+de outras netns. RcvbufErrors pode compor InErrors. Interprete os dois
+separadamente. Softirq conta atendimentos. Time_squeeze indica pressão do
+orçamento de processamento. Os descartes da interface, do backlog e do
+socket são pontos de observação distintos.
+
+## Sequência P5
+
+1. Reaproveite a matriz local com --network none e endereços no loopback como
+   referência de syscalls e filas da netns. Para o controle veth use a
+   estrutura de lab/run-routing-benchmark-native.sh, que sobe namespaces e
+   cgroups transitórios com restauração do estado do host. O perfil de CDR
+   desse executor tem carga própria.
+2. Separe o controle WireGuard da medição de virtio-net e de Ethernet. A VM
+   P3 usa TCG sem NIC, com VirtIO para discos. O ramo histórico
+   lab/luminor-performance-benchmark em 2899e98 traz hold_sampler.py e
+   routed_calibration.py para observação e calibração do enlace. Os pilotos
+   Ryzen–Hostinger c10 e c25 pelo túnel registraram lacunas RTP. Confirme
+   previamente um enlace privado autorizado e a capacidade do gerador externo.
+3. Comece com Bridge PCMA bidirecional a 20 ms, 10 chamadas simultâneas,
+   2 CAPS e 60 s sustentados. Compare sequência RTP das duas pontas, descartes
+   da captura, SIP e drenagem NG. Avance para c128 e 10 CAPS após qualificar
+   gerador e enlace. Preserve fixos binários, CPUs, caminho e configuração do
+   teste. Use trava exclusiva, diretório novo, estado antes e depois e a
+   integridade RTP como condição para comparações ABBA.
+4. Cruze os deltas com os cgroups e processos já medidos em
+   benchmarks/capacity-cps10/generator/system_sampler.py. Quando necessário,
+   acrescente ss -u -m e rx_queue/drops associados ao inode do socket e à
+   identidade PID/start_ticks do ensaio. Contadores de IRQ e NIC por fila,
+   driver, MTU, qdisc e offloads exigem inventário da interface correspondente.
+   Preserve a configuração como primeiro controle. Compare latência entre
+   hosts apenas após caracterizar seus relógios.
+
+Os testes offline alimentam procfs/sysfs artificiais e um relógio injetado.
+Aprovam o contrato dos dados, cobertura parcial, identidade e rejeição de
+janela inválida. Uma coleta Linux e a rodada P5 com gerador externo continuam
+como evidências próprias.
+
+~~~powershell
+python -B research/performance-lab-v3/network/test_snapshot_network.py
+~~~

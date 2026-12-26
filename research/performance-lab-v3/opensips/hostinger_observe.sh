@@ -19,6 +19,16 @@ ref_library=/root/luminor-rc2/reference/lib/libbcg729.so.0
 observer="$root/research/performance-lab-v3/opensips"
 tar -xf "$root/observer.tar" -C "$root"
 python3 -B "$observer/watch_threads.py" --help >/dev/null
+perf=${LAB_P2_PERF:-}
+opensips=/tmp/luminor-25375d0-runtime/bin/opensips
+if [[ -n $perf ]]; then
+    [[ $perf == /* && -x $perf ]]
+    python3 -B "$observer/profile_opensips.py" --help >/dev/null
+    "$perf" --version > "$root/perf.version"
+    sha256sum "$perf" "$opensips" > "$root/perf.inputs.sha256"
+    "$perf" stat -e cpu-clock:u -- /usr/bin/true > "$root/perf.preflight.log" 2>&1
+    read -r opensips_hash _ < <(sha256sum "$opensips")
+fi
 printf '%s  %s\n' 0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b "$library" \
     d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d "$ref_library" | sha256sum -c
 tar -xf "$root/runner.tar" -C "$root"
@@ -62,9 +72,19 @@ PY
 ) || anchor_line=""
 
 watch_status=2
+profile_pid=
 if [[ -n $anchor_line ]]; then
     printf '%s\n' "$anchor_line" > "$root/anchor.txt"
     read -r anchor identity <<< "$anchor_line"
+    if [[ -n $perf ]]; then
+        target=$(python3 -c 'import sys; print(float(sys.argv[1]) + 45)' "$anchor")
+        taskset -c 3 python3 -B "$observer/profile_opensips.py" \
+            --perf "$perf" --sampler "$root/result/sampler.jsonl" \
+            --root "$identity" --target-mono "$target" --duration 52 \
+            --opensips-sha256 "$opensips_hash" --out "$root/opensips.data" \
+            > "$root/perf.log" 2>&1 &
+        profile_pid=$!
+    fi
     watch_status=0
     taskset -c 3 python3 -B "$observer/watch_threads.py" \
         --sampler "$root/result/sampler.jsonl" --out "$root/threads.jsonl" \
@@ -72,6 +92,11 @@ if [[ -n $anchor_line ]]; then
         --at 20 --at 36 --at 50 --at 70 --at 90 > "$root/watch.log" 2>&1 || watch_status=$?
 fi
 printf '%s\n' "$watch_status" > "$root/watch.status"
+if [[ -n $profile_pid ]]; then
+    profile_status=0
+    wait "$profile_pid" || profile_status=$?
+    printf '%s\n' "$profile_status" > "$root/perf.status"
+fi
 benchmark_status=0
 wait "$benchmark" || benchmark_status=$?
 printf '%s\n' "$benchmark_status" > "$root/bench.status"
