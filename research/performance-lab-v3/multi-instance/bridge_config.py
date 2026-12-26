@@ -1,4 +1,4 @@
-"""Renderização isolada dos dois braços da prova Bridge P4."""
+"""Renderização isolada dos braços da prova Bridge P4."""
 from __future__ import annotations
 
 import argparse
@@ -15,10 +15,14 @@ PEERS = (
     ("192.168.56.10", "192.168.56.30", "7000"),
     ("192.168.56.101", "192.168.56.151", "7001"),
 )
+QUAD_PEERS = PEERS + (
+    ("192.168.56.102", "192.168.56.152", "7002"),
+    ("192.168.56.103", "192.168.56.153", "7003"),
+)
 SOCKET = 'modparam("rtpengine", "rtpengine_sock", "udp:127.0.0.1:2223")'
 ENGAGE = '    if (!rtp_relay_engage("rtpengine")) {'
 INIT = '    if (!b2b_init_request("top hiding")) {'
-ARM_NAMES = ("1x4", "2x2")
+ARM_NAMES = ("1x4", "2x2", "4x1")
 
 
 @dataclass(frozen=True)
@@ -32,11 +36,16 @@ class Daemon:
 
 def make_layout(arm: str, cpus: tuple[int, ...]) -> tuple[Daemon, ...]:
     if arm not in ARM_NAMES or len(cpus) != 4 or len(set(cpus)) != 4 or min(cpus) < 0:
-        raise ValueError("Escolha 1x4 ou 2x2 e quatro CPUs lógicas distintas.")
-    if arm == "1x4":
-        return (Daemon(43, 22230, 30000, 30199, cpus),)
-    return (Daemon(43, 22230, 30000, 30099, cpus[:2]),
-            Daemon(44, 22231, 30100, 30199, cpus[2:]))
+        raise ValueError("Escolha 1x4, 2x2 ou 4x1 e quatro CPUs lógicas distintas.")
+    instances, workers = map(int, arm.split("x"))
+    ports = 200 // instances
+    return tuple(Daemon(43 + i, 22230 + i, 30000 + i * ports, 29999 + (i + 1) * ports,
+                        cpus[i * workers:(i + 1) * workers])
+                 for i in range(instances))
+
+
+def peers_for(layout: tuple[Daemon, ...]):
+    return QUAD_PEERS if len(layout) == 4 else PEERS
 
 
 def write_json(path: Path, value: object) -> None:
@@ -44,9 +53,9 @@ def write_json(path: Path, value: object) -> None:
                     encoding="utf-8", newline="\n")
 
 
-def bridge_profile() -> dict:
+def bridge_profile(peers=PEERS) -> dict:
     trunks, routes = [], []
-    for index, (uac, uas, number) in enumerate(PEERS):
+    for index, (uac, uas, number) in enumerate(peers):
         inbound, outbound = f"pbx_{index}", f"operator_{index}"
         trunks.extend((
             {"id": inbound, "direction": "inbound", "address": uac, "port": 5060},
@@ -59,7 +68,8 @@ def bridge_profile() -> dict:
 
 
 def set_by_trunk(layout: tuple[Daemon, ...]) -> dict[str, int]:
-    return {"pbx_0": layout[0].set_id, "pbx_1": layout[-1].set_id}
+    return {f"pbx_{index}": layout[index % len(layout)].set_id
+            for index, _ in enumerate(peers_for(layout))}
 
 
 def render_overlay(config: str, arm: str, cpus: tuple[int, ...]) -> str:
@@ -108,7 +118,7 @@ def prepare(directory: Path, arm: str, cpus: tuple[int, ...], modules: Path | No
             raise ValueError("Informe um diretório Linux de módulos existente e com caminho simples.")
     directory.mkdir(parents=True, mode=0o700, exist_ok=False)
     profile, raw = directory / "profile.json", directory / "opensips-base.cfg"
-    write_json(profile, bridge_profile())
+    write_json(profile, bridge_profile(peers_for(layout)))
     compiler = REPO / "engines" / "opensips" / "compile-trunks.py"
     subprocess.run([sys.executable, "-B", str(compiler), str(profile), "--out", str(raw)], check=True)
     config = render_overlay(raw.read_text(encoding="utf-8"), arm, cpus)

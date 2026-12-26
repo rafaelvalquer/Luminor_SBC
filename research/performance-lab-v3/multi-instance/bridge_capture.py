@@ -5,7 +5,7 @@ import json
 import re
 from dataclasses import dataclass
 
-from bridge_config import PEERS, SBC_IP, Daemon
+from bridge_config import SBC_IP, Daemon, peers_for, set_by_trunk
 
 
 @dataclass(frozen=True)
@@ -115,7 +115,7 @@ def matches_control(payload: bytes, call_id: bytes, status: int) -> bool:
             and sip_values(payload, b"CSeq") == [b"1 INVITE"])
 
 
-def verify_controls(packets: list[Packet], controls: tuple) -> None:
+def verify_controls(packets: list[Packet], controls: tuple, ng_ports=(22230, 22231)) -> None:
     first_valid = min((p.time for p in packets if p.dst == SBC_IP
                        and p.data.startswith(b"INVITE ")
                        and not any(probe.call_id in sip_ids([p]) for probe in controls)),
@@ -149,7 +149,7 @@ def verify_controls(packets: list[Packet], controls: tuple) -> None:
                for p in packets):
             raise ValueError("controle SIP vazou Call-ID para egresso")
         if any(start <= p.time < first_valid and p.src == p.dst == "127.0.0.1"
-               and p.dport in {22230, 22231}
+               and p.dport in ng_ports
                and read_ng(p.data)[1].get(b"command") in {b"offer", b"answer", b"delete"}
                for p in packets):
             raise ValueError("controle SIP gerou operação NG de sessão")
@@ -198,12 +198,17 @@ def verify_trace(packets: list[Packet], layout: tuple[Daemon, ...],
         confirmed, response = min(ack, key=lambda pair: pair[0].time)
         by_call.setdefault(call_id.decode("utf-8"), []).append((packet, msg, response, confirmed.time))
 
-    if len(by_call) != 2:
-        raise ValueError("são esperados dois Call-IDs NG distintos")
+    peers = peers_for(layout)
+    if len(by_call) != len(peers):
+        raise ValueError(f"são esperados {len(peers)} Call-IDs NG distintos")
+    if overlap.keys() != known_ports or survivor.keys() != known_ports:
+        raise ValueError("snapshot NG omitiu ou acrescentou um daemon")
     evidence = []
     used_calls = set()
-    for index, (uac, uas, _) in enumerate(PEERS):
-        daemon = layout[0] if index == 0 else layout[-1]
+    daemons_by_set = {daemon.set_id: daemon for daemon in layout}
+    trunk_sets = set_by_trunk(layout)
+    for index, (uac, uas, _) in enumerate(peers):
+        daemon = daemons_by_set[trunk_sets[f"pbx_{index}"]]
         to_uac = [p for p in packets if p.src == SBC_IP and p.dst == uac and p.sport == 5060
                   and p.dport == 5060 and p.data.startswith(b"SIP/2.0 200")
                   and re.search(rb"(?im)^CSeq:[ \t]*1[ \t]+INVITE\s*$", p.data)]
@@ -261,7 +266,7 @@ def verify_trace(packets: list[Packet], layout: tuple[Daemon, ...],
         if call_id not in overlap[daemon.ng_port] or any(
                 call_id in calls for port, calls in overlap.items() if port != daemon.ng_port):
             raise ValueError("snapshot NG durante sobreposição diverge da captura")
-        expected_survivor = index == 1
+        expected_survivor = index > 0
         if (call_id in survivor[daemon.ng_port]) != expected_survivor or any(
                 call_id in calls for port, calls in survivor.items() if port != daemon.ng_port):
             raise ValueError("snapshot NG após primeiro delete diverge da captura")
@@ -270,9 +275,15 @@ def verify_trace(packets: list[Packet], layout: tuple[Daemon, ...],
                          "sip_uac_id": uac_id.decode("utf-8"), "sip_uas_id": uas_id.decode("utf-8"),
                          "offer_port": offer_port, "answer_port": answer_port,
                          "answer_at": answer_ready, "delete_at": delete_at,
+                         "delete_confirmed_at": delete[3],
                          "legs": ((uac_media, answer_address, offer_address, uas_media),
                                   (uas_media, offer_address, answer_address, uac_media))})
 
+    if sum(map(len, overlap.values())) != len(peers) or sum(map(len, survivor.values())) != len(peers) - 1:
+        raise ValueError("snapshot NG contém identidades excedentes ou duplicadas")
+    relay_ports = [call[key] for call in evidence for key in ("offer_port", "answer_port")]
+    if len(relay_ports) != len(set(relay_ports)):
+        raise ValueError("chamadas concomitantes reutilizaram porta RTP no SBC")
     windows = verify_media(packets, evidence)
     for call, directions in zip(evidence, windows):
         del call["legs"]
@@ -284,12 +295,13 @@ def verify_media(packets: list[Packet], calls: list[dict]) -> list[list[dict]]:
     streams = {leg: {} for call in calls for leg in call["legs"]}
     incoming_flows = {(leg[0], leg[1]): leg for leg in streams}
     outgoing_flows = {(leg[2], leg[3]): leg for leg in streams}
-    endpoints = {address for peer in PEERS for address in peer[:2]}
+    endpoints = {leg[0][0] for leg in streams}
     incoming = {leg: {} for leg in streams}
     ingress_sequences = {leg: set() for leg in streams}
     egress_sequences = {leg: set() for leg in streams}
     eligible_egress = {leg: set() for leg in streams}
     cutoffs = {leg: (call["answer_at"], call["delete_at"]) for call in calls for leg in call["legs"]}
+    confirmed_deletes = {leg: call["delete_confirmed_at"] for call in calls for leg in call["legs"]}
     for packet in sorted(packets, key=lambda packet: packet.time):
         if packet.src in endpoints and packet.dst in endpoints:
             raise ValueError("UDP direto entre peers da prova")
@@ -315,8 +327,8 @@ def verify_media(packets: list[Packet], calls: list[dict]) -> list[list[dict]]:
             leg = outgoing_flows.get(flow)
             if leg is None:
                 raise ValueError("RTP de egresso cruzado ou fora da tupla SDP")
-            if packet.time >= cutoffs[leg][1]:
-                raise ValueError("RTP de egresso após DELETE NG")
+            if packet.time >= confirmed_deletes[leg]:
+                raise ValueError("RTP de egresso após DELETE NG confirmado")
             if packet.time >= cutoffs[leg][0]:
                 if identity in egress_sequences[leg]:
                     raise ValueError("RTP duplicado no egresso")
@@ -326,9 +338,10 @@ def verify_media(packets: list[Packet], calls: list[dict]) -> list[list[dict]]:
                 streams[leg].setdefault(packet.data, packet.time)
 
     overlap_start = max(call["answer_at"] for call in calls)
-    first_delete, last_delete = (call["delete_at"] for call in calls)
-    if not overlap_start < first_delete < last_delete:
-        raise ValueError("ordem de DELETE incompatível com o diálogo sobrevivente")
+    first_delete = calls[0]["delete_at"]
+    first_confirmed = calls[0]["delete_confirmed_at"]
+    if not overlap_start < first_delete or any(call["delete_at"] <= first_confirmed for call in calls[1:]):
+        raise ValueError("ordem de DELETE incompatível com os diálogos sobreviventes")
     shared = [[at for at in stream.values() if overlap_start <= at < first_delete]
               for stream in streams.values()]
     if any(not times for times in shared):
@@ -347,8 +360,9 @@ def verify_media(packets: list[Packet], calls: list[dict]) -> list[list[dict]]:
             check_cadence(streams[leg], cutoffs[leg])
             times = streams[leg].values()
             simultaneous = sum(active_start <= at <= active_end for at in times)
-            surviving = sum(first_delete < at < last_delete for at in times)
-            if simultaneous < 10 or (index == 1 and surviving < 10):
+            surviving = sum(first_confirmed < incoming[leg][packet] <= at < call["delete_at"]
+                            for packet, at in streams[leg].items())
+            if simultaneous < 10 or (index > 0 and surviving < 10):
                 raise ValueError("RTP PCMA pareado insuficiente durante a janela esperada")
             directions.append({"source": leg[0], "target": leg[3], "matched": len(times),
                                "simultaneous": simultaneous, "after_first_delete": surviving,

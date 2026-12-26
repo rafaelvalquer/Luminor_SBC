@@ -1,4 +1,4 @@
-"""Prova funcional Bridge P4 em dois braços locais de duas chamadas."""
+"""Prova funcional Bridge P4 com uma, duas ou quatro instâncias."""
 from __future__ import annotations
 
 import argparse
@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from bridge_capture import matches_control, parse_rows, sip_values, verify_capture_tail, verify_controls, verify_trace
-from bridge_config import ARM_NAMES, PEERS, REPO, SBC_IP, make_layout, prepare, write_json
+from bridge_config import ARM_NAMES, PEERS, REPO, SBC_IP, make_layout, peers_for, prepare, write_json
 
 sys.path.insert(0, str(REPO / "benchmarks" / "capacity-cps10" / "generator"))
 import media
@@ -113,14 +113,14 @@ def capture_barrier(cap: subprocess.Popen, capture: Path) -> tuple[int, bytes]:
     return addr[1], marker
 
 
-def setup_network(parent_netns: str, directory: Path) -> None:
+def setup_network(parent_netns: str, directory: Path, peers=PEERS) -> None:
     if os.getpid() != 1 or os.readlink("/proc/self/ns/net") == parent_netns:
         raise RuntimeError("A prova exige PID 1 e netns recém-criada pelo launcher.")
     links = Path("/proc/net/dev").read_text().splitlines()[2:]
     if {line.partition(":")[0].strip() for line in links} != {"lo"}:
         raise RuntimeError("A prova exige apenas a interface lo.")
     command("ip", "link", "set", "lo", "up")
-    addresses = {SBC_IP, ACL_DENIED_IP, *(address for peer in PEERS for address in peer[:2])}
+    addresses = {SBC_IP, ACL_DENIED_IP, *(address for peer in peers for address in peer[:2])}
     for address in sorted(addresses):
         command("ip", "addr", "add", f"{address}/32", "dev", "lo")
     if any(command("ip", family, "route", "show", "default").strip() for family in ("-4", "-6")):
@@ -193,6 +193,7 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             or set(cpus) & set(gen_cpus) or not set(cpus + gen_cpus) <= allowed):
         raise ValueError("CPUs de SBC e SIPp precisam ser disponíveis e disjuntas.")
     layout = make_layout(args.arm, cpus)
+    peers = peers_for(layout)
     ports = tuple(d.ng_port for d in layout)
     opensips, rtpengine = (args.runtime / "bin" / name for name in ("opensips", "rtpengine"))
     for binary in (opensips, rtpengine, args.sipp):
@@ -202,8 +203,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         if not shutil.which(tool):
             raise ValueError(f"Executável ausente: {tool}")
     config = prepare(args.out, args.arm, cpus, args.runtime / "modules")
-    setup_network(args.parent_netns, args.out)
-    scenarios.write_scenarios(args.out, "bridge", 14, [number for _, _, number in PEERS])
+    setup_network(args.parent_netns, args.out, peers)
+    scenarios.write_scenarios(args.out, "bridge", 14, [number for _, _, number in peers])
     fixtures = media.prepare_fixtures(args.out, "PCMA", "PCMA", 20, None)
     write_json(args.out / "fixtures.json", fixtures)
 
@@ -233,10 +234,13 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         capture = args.out / "bridge.pcap"
         capture_cmd = ["tcpdump", "-n", "-i", "lo", "--immediate-mode", "-U", "-s", "0", "-w", str(capture),
                        "ip and udp"]
+        if args.userns:
+            capture_cmd[1:1] = ["-Z", command("id", "-un").strip()]
         cap = launch("tcpdump", capture_cmd, gen_cpus, termination=signal.SIGINT)
         wait_for(lambda: cap.poll() is None and "listening on lo" in
                  (args.out / "tcpdump.log").read_text(errors="replace"), 4, "captura local")
         daemons = []
+        affinity = {}
         for daemon in layout:
             flags = ["--config-file=none", "--foreground", "--log-stderr", "--table=-1",
                      f"--interface={SBC_IP}", f"--listen-ng=127.0.0.1:{daemon.ng_port}",
@@ -247,6 +251,22 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             daemons.append(proc)
             wait_for(lambda: proc.poll() is None and ng.ping(port=daemon.ng_port, timeout=0.20),
                      8, f"ping NG do set {daemon.set_id}")
+
+            def media_workers():
+                try:
+                    tasks = (Path("/proc") / str(proc.pid) / "task").iterdir()
+                    workers = [int(task.name) for task in tasks
+                               if (task / "comm").read_text().strip() == "poller"]
+                except FileNotFoundError:
+                    return None
+                return workers if len(workers) == len(daemon.cpus) else None
+
+            workers = wait_for(media_workers, 4, f"workers do set {daemon.set_id}")
+            policy = {pid: sorted(os.sched_getaffinity(pid)) for pid in (proc.pid, *workers)}
+            if any(mask != sorted(daemon.cpus) for mask in policy.values()):
+                raise RuntimeError(f"Afinidade efetiva divergente no set {daemon.set_id}.")
+            affinity[daemon.set_id] = policy
+        write_json(args.out / "media-affinity.json", affinity)
         before = snapshot(ports)
         if any(before.values()):
             raise RuntimeError("Há sessões NG antes do primeiro diálogo.")
@@ -261,8 +281,11 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             return any(line.split()[1] == local for line in Path("/proc/net/udp").read_text().splitlines()[1:])
 
         wait_for(lambda: sip.poll() is None and bound(SBC_IP), 8, "socket OpenSIPS")
+        controls = CONTROLS
+        if len(peers) == 4:
+            controls += (Control(peers[0][0], peers[-1][2], b"p4-denied-other-trunk", 404),)
         controls_ng = {}
-        for probe in CONTROLS:
+        for probe in controls:
             reject_call(probe)
             sessions = snapshot(ports)
             if any(sessions.values()):
@@ -272,16 +295,16 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         def sipp_args(role, index, address, base_rtp):
             return ["-sf", str(args.out / f"{role}_{index}.xml"), "-i", address, "-p", "5060",
                     "-mi", address, "-min_rtp_port", str(base_rtp), "-max_rtp_port", str(base_rtp + 99),
-                    "-m", "1", "-l", "1", "-timeout", "27s"]
+                    "-m", "1", "-l", "1", "-timeout", "27s", "-nostdin"]
 
         uas_processes = []
         uac_processes = []
-        for index, (_, uas, _) in enumerate(PEERS):
+        for index, (_, uas, _) in enumerate(peers):
             argv = [str(args.sipp), *sipp_args("uas", index, uas, 22000 + 100 * index)]
             proc = launch(f"uas_{index}", argv, gen_cpus, sipp_env)
             wait_for(lambda: proc.poll() is None and bound(uas), 5, f"socket UAS {index}")
             uas_processes.append(proc)
-        for index, (uac, _, _) in enumerate(PEERS):
+        for index, (uac, _, _) in enumerate(peers):
             argv = [str(args.sipp), f"{SBC_IP}:5060", *sipp_args("uac", index, uac, 21000 + 100 * index),
                     "-r", "1", "-rp", "1000", "-d", ("6000" if index == 0 else "14000")]
             uac_processes.append(launch(f"uac_{index}", argv, gen_cpus, sipp_env))
@@ -290,14 +313,14 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             sessions = snapshot(ports)
             return sessions if sum(map(len, sessions.values())) == count else None
 
-        overlap = wait_for(lambda: with_count(2), 5, "duas chamadas concomitantes")
+        overlap = wait_for(lambda: with_count(len(peers)), 5, "chamadas concomitantes")
         first_code = uac_processes[0].wait(timeout=12)
-        survivor = wait_for(lambda: with_count(1), 4, "uma chamada após primeiro BYE")
+        survivor = wait_for(lambda: with_count(len(peers) - 1), 4, "chamadas após primeiro BYE")
         codes = {"uac_0": first_code}
         for role, processes in (("uac", uac_processes), ("uas", uas_processes)):
             for index, proc in enumerate(processes):
                 codes[f"{role}_{index}"] = proc.wait(timeout=18)
-        drained = wait_for(lambda: with_count(0), 4, "drenagem depois do segundo BYE")
+        drained = wait_for(lambda: with_count(0), 4, "drenagem depois do último BYE")
         if any(proc.poll() is not None for proc in (sip, *daemons)):
             raise RuntimeError("Uma engine encerrou antes da drenagem.")
         final_stats = {port: ng.statistics(port=port) for port in ports}
@@ -317,12 +340,13 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                        "-E", "occurrence=f", *(part for field in fields for part in ("-e", field)))
         packets = parse_rows(rows)
         capture_tail_at = verify_capture_tail(packets, marker_port, marker_payload)
-        verify_controls(packets, CONTROLS)
+        verify_controls(packets, controls, ports)
         evidence = verify_trace(packets, layout, overlap, survivor)
         result = {"scope": "functional_only", "status": "PASS", "arm": args.arm,
                   "calls": evidence, "sipp_exit_codes": codes, "capture_tail_at": capture_tail_at,
                   "hashes": {str(path): hashlib.sha256(path.read_bytes()).hexdigest()
-                             for path in (config, args.out / "profile.json", capture,
+                             for path in (config, args.out / "profile.json", args.out / "media-affinity.json",
+                                          args.out / "ng.json", capture,
                                           opensips, rtpengine, args.sipp)}}
     verify_teardown(args.out, actions)
     result["teardown"] = "namespace_empty"
@@ -340,6 +364,7 @@ def main() -> None:
     parser.add_argument("--cpus", type=cpu_list, required=True)
     parser.add_argument("--gen-cpus", type=cpu_list, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--userns", action="store_true", help="cria também um namespace de usuário")
     parser.add_argument("--parent-netns", help=argparse.SUPPRESS)
     args = parser.parse_args()
     for item in ("runtime", "sipp", "sipp_lib_dir", "out"):
@@ -353,7 +378,8 @@ def main() -> None:
             unshare = shutil.which("unshare")
             if not unshare:
                 raise ValueError("O util-linux unshare está ausente.")
-            os.execv(unshare, [unshare, "--net", "--pid", "--fork", "--kill-child", "--mount-proc",
+            user_ns = ["--user", "--map-root-user"] if args.userns else []
+            os.execv(unshare, [unshare, *user_ns, "--net", "--pid", "--fork", "--kill-child", "--mount-proc",
                                sys.executable, "-B", str(Path(__file__).resolve()), *sys.argv[1:],
                                "--parent-netns", os.readlink("/proc/self/ns/net")])
         if os.getpid() != 1 or os.readlink("/proc/self/ns/net") == args.parent_netns:

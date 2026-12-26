@@ -15,6 +15,6 @@
 | V3-P7-ABBA-c500 | REJECTED | Dois abortos da configuração testada. O canário io_uring c64 foi funcional. [Evidência](results/P7-IO-URING-ABBA.md). |
 | V3-P5-PROCFS | PASS funcional | Quatro grupos completos no canário Linux, sensibilidade a resets testada offline. [Evidência](network/README.md). |
 | P9.1 chega RTP | PROMISING | Concentração temporal observada em amostra curta; teste causal pendente. |
-| V3-P4-Bridge | PASS funcional | 1×4 e 2×2 comprovaram afinidade NG e mídia da chamada sobrevivente. [Prova](results/P4-BRIDGE-DUAL.md). |
+| V3-P4-Bridge | PASS funcional | 1×4, 2×2 e 4×1 comprovaram afinidade NG e mídia sobrevivente. O novo braço usou quatro chamadas e validou a afinidade dos quatro pollers. [Prova](results/P4-BRIDGE-DUAL.md). |
 | V3-P8-RC2 c10 | PASS exploratório | Oito coortes, 80/80 chamadas e zero sessões residuais no Ryzen. [Prova](results/P8-RC2-ABI.md). |
 | V3-P10-Bridge | INCONCLUSIVE para capacidade | c1000 passou exploratoriamente. c1250 teve falha de drenagem e repetição instrumentada aprovada. c1125 perdeu a primeira amostra RTP e excedeu o gate SIP. [Resultados](capacity/README.md). |

@@ -12,7 +12,7 @@
 | P2 c350 | Hipótese de inversão, mitigação INCONCLUSIVE | Dois perfis confirmam espera B2BL/B2BE durante stall. O ABBA recovery teve 1/3 blocos elegíveis. |
 | P2 reconciliação NG | Fixture no fio PASS | Duas provas WSL2 com um DELETE direcionado por rodada, replay idempotente e 160 pacotes PCMA íntegros da sobrevivente. BYEs reais e comportamento sob carga pendentes. [Prova](multi-instance/NG_DEFERRED_CLEANUP_WIRE.md) |
 | P3 kernel | Prova funcional PASS | PCMA, PCMU e G.729 em tabelas 43/44 e RTCP bidirecional em fio. Reoferta PCMA comprovou kernel → userspace → kernel. Capacidade e AUTO de produção pendentes. |
-| P4 | Bridge funcional PASS | 1×4 e 2×2 com duas chamadas, NG no set previsto, mídia sobrevivente e controles 403/404. Capacidade pendente. [Prova](results/P4-BRIDGE-DUAL.md) |
+| P4 | Bridge funcional PASS | 1×4 e 2×2 com duas chamadas. 4×1 com quatro chamadas, sets 43–46, uma CPU lógica por daemon e 2.400 pares PCMA nas seis direções sobreviventes após o primeiro DELETE confirmado. Controles 403/404 passaram e teardown vazio. Capacidade pendente. [Prova](results/P4-BRIDGE-DUAL.md) |
 | P5 | Fixtures e canário Linux PASS | Dez testes e quatro grupos de contadores comparados em netns isolada. Enlace externo e métricas de NIC pendentes. |
 | P6 | Fixtures PASS | Protótipo corrigido, integridade por sessão e perna validada. Comparação UDP e teste integrado pendentes. |
 | P7 | REJECTED para c500 testado | Canário funcional com rings. c500 abortou duas vezes na fila de submissão; 0/3 blocos elegíveis. |

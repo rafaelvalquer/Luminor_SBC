@@ -14,3 +14,28 @@ A primeira captura de cada braço terminou antes do segundo BYE. O primeiro rete
 Dados finais em .work/p4-bridge-tmp-20261226-000759. Os SHA-256 dos PCAPs conferiram com result.json. 1×4 4acf711a47c981005ca5b92002ac9245080e315cb02dce7bef959ebb088dc908. 2×2 4c59f72d70fb0d62b4642826a61c30f9acc49a0a3c2f3be321bb4bcf1ac99da5.
 
 A prova fecha o roteamento funcional Bridge com duas chamadas e o isolamento nos casos exercitados. Carga comparativa, health check durante falha, CANCEL, renegociação, RTCP e controle de afinidade em configuração de produção seguem com gates próprios.
+
+## Extensão da prova funcional 4×1
+
+O novo braço mantém quatro workers de mídia, quatro CPUs lógicas e 200 portas de relay no total. Cada instância usa uma CPU, um set entre 43 e 46, um socket NG local entre 22230 e 22233 e 50 portas consecutivas exclusivamente suas. O perfil cria quatro pares UAC/UAS e quatro destinos. A configuração derivada do compilador aplica a ACL e a rota antes de selecionar o set, com a seleção retida no contexto B2BUA.
+
+Os gates verificam quatro conjuntos de SDP e tuplas PCMA distintos, com mídia simultânea nas oito direções, um ciclo offer/answer/delete confirmado por diálogo e mídia dos três sobreviventes após a confirmação do primeiro DELETE. O controle ACL inclui um destino válido associado a outro tronco e verifica as quatro portas NG. A prova registra a afinidade efetiva de cada daemon e de seus pollers. O marcador de captura vem depois da drenagem, e o resultado exige namespace de PID vazio.
+
+A configuração compilou offline nas três topologias. A suíte multi-instance passou 35 testes, incluindo desvio de set da quarta chamada, ausência de seu DELETE, operação indevida em uma nova porta NG durante uma recusa SIP e um pacote em trânsito entre a requisição e a confirmação do DELETE. A sobrevivência exige que o ingresso e o egresso ocorram depois da confirmação do primeiro DELETE. O replay dos dois PCAPs históricos preservou as identidades, as contagens pareadas e as contagens após o primeiro DELETE.
+
+### Resultado no Debian WSL2
+
+O braço 4×1 passou em namespace privado, no mesmo bundle OpenSIPS 3.6.10 e RTPengine 12.5.1.31 da pesquisa. Os quatro daemons usaram, respectivamente, as CPUs lógicas 16, 18, 20 e 22. A prova mediu as máscaras efetivas dos quatro processos e de seus pollers. Cada chamada usou um ciclo NG e as duas portas SDP de seu próprio set.
+
+| Set | Socket NG | Portas RTP no SDP de oferta e resposta | PCMA pareado nos dois sentidos | PCMA após o primeiro DELETE confirmado |
+| --- | ---: | --- | --- | --- |
+| 43 | 22230 | 30042 / 30032 | 295 / 295 | 0 / 0 |
+| 44 | 22231 | 30060 / 30074 | 695 / 695 | 400 / 400 |
+| 45 | 22232 | 30100 / 30124 | 695 / 695 | 400 / 400 |
+| 46 | 22233 | 30198 / 30196 | 695 / 695 | 400 / 400 |
+
+Os controles retornaram 404 para destino ausente, 403 para origem recusada e 404 para destino associado a outro tronco. Nenhum controle abriu perna de egresso ou sessão NG. Os oito processos SIPp encerraram com código zero. A captura registrou 9.816 pacotes sem descartes, e o namespace de PID ficou vazio. O replay independente reproduziu integralmente as quatro entradas de mídia e sessão do resultado.
+
+Evidências em `.work/wsl-p4-bridge-4x1-20261226/arm`. SHA-256 de `result.json` `9e9cfbab1459ce0307d4b791f6e93f9ef2151e804204d08f289076e4db836048`, de `bridge.pcap` `9beec26bcae0cae72dd3666df6aade93f42c907cf1c8f4e0d010c1098ae9d5a8` e de `media-affinity.json` `9c2cba0a26f390d777ce29ed7b36aad873ae8c1e7d04f152e071e760acbf7ba2`.
+
+A prova fecha o braço funcional 4×1 com quatro chamadas. A comparação de capacidade exige a mesma concorrência, perfis de chamada, gerador e margem entre 1×4, 2×2 e 4×1. Os validadores de falha ativa, CANCEL, renegociação e RTCP permanecem em etapas próprias.

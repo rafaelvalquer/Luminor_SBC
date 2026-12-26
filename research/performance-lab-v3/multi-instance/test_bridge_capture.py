@@ -6,7 +6,7 @@ from unittest import mock
 from dataclasses import replace
 
 from bridge_capture import Packet, parse_rows, read_ng, verify_capture_tail, verify_controls, verify_trace
-from bridge_config import PEERS, SBC_IP, make_layout
+from bridge_config import PEERS, SBC_IP, make_layout, peers_for
 from run_bridge import CONTROLS, verify_teardown
 
 
@@ -21,8 +21,8 @@ def fixture(arm):
     rows = []
     overlap = {daemon.ng_port: [] for daemon in layout}
     survivor = {daemon.ng_port: [] for daemon in layout}
-    for index, (uac, uas, number) in enumerate(PEERS):
-        daemon = layout[min(index, len(layout) - 1)]
+    for index, (uac, uas, number) in enumerate(peers_for(layout)):
+        daemon = layout[index % len(layout)]
         call = f"ng-{index}"
         delete_at = 3.0 + index * 3
         offer, answer = daemon.port_min + 4 * index, daemon.port_min + 4 * index + 2
@@ -76,8 +76,31 @@ def fixture(arm):
 
 class BridgeCaptureTest(unittest.TestCase):
     def test_branches_affinity_and_survivor(self):
-        for arm in ("1x4", "2x2"):
-            self.assertEqual([call["ng_call_id"] for call in verify_trace(*fixture(arm))], ["ng-0", "ng-1"])
+        for arm, calls in (("1x4", 2), ("2x2", 2), ("4x1", 4)):
+            evidence = verify_trace(*fixture(arm))
+            self.assertEqual([call["ng_call_id"] for call in evidence], [f"ng-{n}" for n in range(calls)])
+            self.assertTrue(all(item["after_first_delete"] >= 10 for call in evidence[1:] for item in call["rtp"]))
+
+    def test_rejects_fourth_call_on_other_daemon(self):
+        packets, layout, overlap, survivor = fixture("4x1")
+        request = next(p for p in packets if p.dport == 22233 and b"5:offer" in p.data)
+        reply = next(p for p in packets if p.sport == 22233 and p.time == request.time + 0.01)
+        packets.extend((replace(request, dport=22232), replace(reply, sport=22232)))
+        with self.assertRaisesRegex(ValueError, "mudou de daemon"):
+            verify_trace(packets, layout, overlap, survivor)
+
+    def test_rejects_fourth_call_without_delete(self):
+        packets, layout, overlap, survivor = fixture("4x1")
+        partial = [p for p in packets if not (p.dport == 22233 and b"6:delete" in p.data)]
+        with self.assertRaisesRegex(ValueError, "lifecycle NG"):
+            verify_trace(partial, layout, overlap, survivor)
+
+    def test_accepts_packet_already_in_transit_before_delete_confirmation(self):
+        packets, layout, overlap, survivor = fixture("4x1")
+        egress = max((p for p in packets if p.src == SBC_IP and p.sport == 30000), key=lambda p: p.time)
+        evidence = verify_trace([replace(p, time=3.005) if p == egress else p for p in packets],
+                                layout, overlap, survivor)
+        self.assertEqual(evidence[0]["rtp"][0]["matched"], 49)
 
     def test_rejects_ng_on_other_daemon_even_on_retransmit(self):
         packets, layout, overlap, survivor = fixture("2x2")
@@ -174,6 +197,9 @@ class BridgeCaptureTest(unittest.TestCase):
                          b"cookie " + bencode({b"command": b"offer"}))
         with self.assertRaisesRegex(ValueError, "operação NG"):
             verify_controls([*packets, *controls, ng_leak], CONTROLS)
+        with self.assertRaisesRegex(ValueError, "operação NG"):
+            verify_controls([*packets, *controls, replace(ng_leak, dport=22233)], CONTROLS,
+                            (22230, 22231, 22232, 22233))
 
     def test_teardown_requires_no_residual_namespace_processes(self):
         with tempfile.TemporaryDirectory() as scratch, mock.patch("run_bridge.os.WNOHANG", 1, create=True):

@@ -8,7 +8,7 @@ from bridge_config import ENGAGE, SOCKET, make_layout, prepare, render_overlay
 class BridgeConfigTest(unittest.TestCase):
     def test_compiles_real_profile_and_overlays_only_affinity(self):
         with tempfile.TemporaryDirectory() as scratch:
-            for arm, sets in (("1x4", (43, 43)), ("2x2", (43, 44))):
+            for arm, sets in (("1x4", (43, 43)), ("2x2", (43, 44)), ("4x1", (43, 44, 45, 46))):
                 with self.subTest(arm=arm):
                     path = prepare(Path(scratch) / arm, arm, (0, 2, 4, 6))
                     base = path.with_name("opensips-base.cfg").read_text()
@@ -33,10 +33,12 @@ class BridgeConfigTest(unittest.TestCase):
 
     def test_worker_and_port_budgets_equal(self):
         cpus = (0, 2, 4, 6)
-        for arm in ("1x4", "2x2"):
+        for arm in ("1x4", "2x2", "4x1"):
             layout = make_layout(arm, cpus)
             self.assertEqual(tuple(i for instance in layout for i in instance.cpus), cpus)
             self.assertEqual(sum(d.port_max - d.port_min + 1 for d in layout), 200)
+            self.assertEqual({port for daemon in layout for port in range(daemon.port_min, daemon.port_max + 1)},
+                             set(range(30000, 30200)))
         with self.assertRaises(ValueError):
             make_layout("2x2", (0, 1, 1, 2))
 
