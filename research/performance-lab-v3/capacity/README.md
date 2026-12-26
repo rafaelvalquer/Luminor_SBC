@@ -299,6 +299,21 @@ O preflight retorna `VOLUME_SISTEMA_CHEIO` quando o sistema de arquivos de C: in
 
 As fixtures passaram nas duas ordens da extensão, no fluxo padrão e nos casos de interferência, recusa do auditor e volume cheio. As 217 regressões passaram. Evidência em `E:/Luminor-SBC-evidence/P10-local-pair-check.C5UwNeR6`, SHA-256 de `manifest.sha256` `5536c39db510ba8dec151f8c2aab7707f646d8d2bd4791a069d3f82ccd4e1411`.
 
+#### Primeiro par com c1250
+
+Sobre `d0241095`, c1125 seguido de c1250 obteve `PAR_EXPLORATORIO`. Os argumentos efetivos conferiram, incluindo portas de 12.000 a 19.000, timeouts de 495/555 s e 2.048 MiB de memória compartilhada OpenSIPS. As 636 verificações de ocupação ficaram sem processos concorrentes monitorados. Ambos sustentaram 10 CAPS, com três amostras RTP válidas por braço e zero sessões NG residuais.
+
+| Braço | Chamadas concluídas | p99 SIP | Maior p99 direcional RTP amostral | Maior jitter amostral | CPU média RTPengine em um núcleo | RSS pico SBC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| c1125 | 1.777/1.777 | 15,270 ms | 2,763 ms | 9,667 ms | 204,983% | 260,41 MiB |
+| c1250 | 1.902/1.902 | 6,547 ms | 2,055 ms | 9,873 ms | 248,598% | 272,16 MiB |
+
+Nenhum setup passou de 200 ms. O c1125 deste par registrou p99 SIP de 15,270 ms, frente a 3,203 ms no par anterior, que usava outro dimensionamento. A comparação c1125/c1250 ainda exige repetição em ordem inversa para avaliar a variabilidade do resultado.
+
+Evidência em `E:/Luminor-SBC-evidence/P10-frontier-d0241095`, SHA-256 de `pair-evidence.sha256` `5459f68fb8ac51fb9d3cbe565b5d502868e55c6bddd8a91d0f14f01671a9c8ef`.
+
+O replay verificou 493.148 pares PCMA em c1125 e 550.574 em c1250, todos com payload idêntico, sem ocorrências sem par no interior observado. Nas bordas, houve 158/316 ocorrências e 295/445 em SSRCs sem pares, com continuidade indeterminada. O PCAP NG confirmou 3.679 `OFFER`, 3.679 `ANSWER` e 3.679 `DELETE` respondidos. Os DELETEs tiveram zero retransmissões e p99 de 0,583/0,442 ms. As 217 regressões passaram. Evidência do replay em `E:/Luminor-SBC-evidence/P10-pair-media.XEDSe73t`, SHA-256 de `manifest.sha256` `dd0177963e5068ccc11fb18b7b36ada626008b9bd5e5a88eb6cadc5d0d134096`. [Custo por pacote](../mathematical-models/MODEL.md#orçamento-do-par-c1125c1250)
+
 ## Auditoria PCMA dos trechos capturados
 
 O auditor verificou o SHA-256 de oito PCAPs e comparou os bytes dos pares por shard, direção, SSRC, sequência e timestamp RTP. A posição dos pacotes sem par foi calculada em cada lado, entre o primeiro e o último pacote pareado do mesmo SSRC.

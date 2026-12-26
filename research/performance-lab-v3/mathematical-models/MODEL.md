@@ -41,3 +41,16 @@ python3 -B research/performance-lab-v3/mathematical-models/audit_bridge_budget.p
 ```
 
 Replay Debian WSL2 sobre `6596c654`, em `E:/Luminor-SBC-evidence/P10-bridge-budget.3SAGjiIU`, SHA-256 de `manifest.sha256` `800d4738ee0758ca007c7d9005a945f1f9aafa0a9d892c15797d7d9cb5981b30`. Passaram 217 regressões e dois testes específicos do alinhamento.
+
+### Orçamento do par c1125/c1250
+
+Com os recursos dimensionados para c1250 nos dois braços e o mesmo replay, as janelas de CPU e NG voltaram a coincidir.
+
+| Patamar | Janela medida | Pacotes NG encaminhados | Pacotes/s | µs CPU RTPengine/pacote | µs CPU SBC/pacote |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| c1125 | 59,000 s | 6.636.584 | 112.484,6 | 18,223 | 18,381 |
+| c1250 | 58,999 s | 7.371.408 | 124.941,6 | 19,897 | 20,027 |
+
+Ao passar de c1125 a c1250, a concorrência cresceu 11,11%, a CPU do RTPengine cresceu 21,28% e o custo por pacote cresceu 9,19%. O c1125 medido no par anterior tinha outro dimensionamento de portas e timeouts e registrou 22,560 µs por pacote. Os dois resultados de c1125 mostram que o nível de CPU varia entre execuções. Faltam medições em ordem inversa para estimar custo marginal de forma repetível.
+
+Replay Debian WSL2 sobre `d0241095`, em `E:/Luminor-SBC-evidence/P10-bridge-budget.sdU2uRhr`, SHA-256 de `manifest.sha256` `e8062f5ad4a9753ac4ac876c4725175aa05728f23387f175f1985bb3303228e2`. Passaram as 217 regressões e os dois testes específicos do alinhamento.

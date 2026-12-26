@@ -80,6 +80,8 @@ O executor P10 aceita c1125/c1250 com o dimensionamento maior nos dois braços e
 
 O replay P9/P10 alinhou 60 amostras de CPU e NG por braço do par c1000/c1125. O RTPengine consumiu 22,258/22,560 µs de CPU por pacote e o SBC 22,444/22,723 µs. A referência vale para o par exploratório e será usada na repetição e no c1250. [Custo por pacote](mathematical-models/MODEL.md#referência-do-par-c1000c1125-com-recursos-iguais)
 
+O primeiro par c1125/c1250 com recursos iguais passou como `PAR_EXPLORATORIO`. Os braços totalizaram 3.679 chamadas concluídas, seis capturas RTP válidas, 1.043.722 pares PCMA idênticos e 3.679 DELETEs respondidos. O RTPengine mediu 18,223/19,897 µs de CPU por pacote. A repetição em ordem inversa segue pendente. [Par c1250](capacity/README.md#primeiro-par-com-c1250)
+
 O Windows reportou 0x80070070 com cerca de 21 MiB livres em C:. O reinício do Docker recuperou o daemon e outros projetos voltaram a subir. A triagem P1.2 tem uma rodada interrompida antes de produzir evidência válida. A retomada de carga depende de espaço no volume do sistema e de uma reserva exclusiva do Ryzen.
 
 A reconciliação P2 passou em duas rodadas no Debian WSL2, com 32 regressões multi-instance aprovadas. Cada prova confirmou um DELETE para A e 160 pacotes PCMA da sessão B intactos. [Prova no fio](multi-instance/NG_DEFERRED_CLEANUP_WIRE.md)
