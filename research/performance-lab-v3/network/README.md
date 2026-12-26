@@ -411,6 +411,66 @@ sudo bash research/performance-lab-v3/network/run_virtio_bridge_archive.sh "$EVI
 (cd "$EVIDENCE" && sha256sum -c --quiet manifest.sha256)
 ~~~
 
+### Escalonamento dos TIDs do RTPengine no c10
+
+O WSL2 expõe os tracepoints `sched_switch` e `sched_wakeup` em
+tracefs. A coleta usa uma instância própria e filtros restritos
+aos TIDs do RTPengine, com buffers por CPU. O processo coletor
+roda na CPU 10, fora das reservas de captura, SBC e QEMU. As
+âncoras de relógio convertem a janela SIP/RTP do host para
+`CLOCK_MONOTONIC`. O auditor exige cobertura da janela e
+ausência de perdas nos buffers.
+
+~~~bash
+sudo env LUMINOR_VIRTIO_SCHED_TRACE=1 bash research/performance-lab-v3/network/run_virtio_bridge_archive.sh "$EVIDENCE" "$RUNTIME"
+(cd "$EVIDENCE" && sha256sum -c --quiet manifest.sha256)
+REPLAY=$(mktemp -d)
+tar -C "$REPLAY" -xzf "$EVIDENCE/trial.tar.gz"
+(cd "$REPLAY" && sha256sum -c --quiet manifest.sha256)
+python3 -B research/performance-lab-v3/network/audit_virtio_sched_trace.py "$REPLAY"
+~~~
+
+Uma amostra perf por TID liga seu ID local ao `prev_pid` global
+do kernel. Para provocar a troca de contexto inclusive em threads
+dormentes, a calibração pausa e retoma o daemon de laboratório
+por pidfd antes da primeira chamada. A geração dos TIDs confere
+antes e depois. O estado de espera provém do switch-out, e os
+wakeups separam o bloqueio observado da espera por CPU. Casos sem
+reconciliação de wakeup ficam como espera indeterminada. Intervalos
+abertos pelos limites do trace ficam fora dos quantis.
+
+A primeira rodada Bridge passou, mas a trilha ficou vazia porque
+os IDs visíveis na montagem original de `/proc` ainda diferiam
+dos IDs globais do tracepoint. A rodada com a calibração registrou
+214.165 eventos, dos quais 71.826 foram sobrescritos em quatro
+CPUs com buffers de 2 MiB por CPU. O Bridge passou novamente,
+e a trilha foi rejeitada para quantificar espera por TID.
+O buffer de 8 MiB por CPU foi definido a partir dessa observação.
+
+
+O c10 instrumentado passou a 2 CAPS. O Bridge verificou 142 chamadas,
+142 ciclos NG e 59.778 pares PCMA. As capturas de cada ponta
+registraram 143.014 datagramas, sem descartes. SIP p99 foi 3,743 ms,
+RTP p99 0,128 ms, jitter máximo por fluxo 10,623 ms, CPU do
+RTPengine 4,407% de um núcleo e pico RSS SBC 91,36 MiB.
+
+A trilha registrou 209.863 eventos sem perda, com incerteza de
+alinhamento de até 0,604 ms nos limites da janela comum. O processo
+coletor consumiu 284,3 ms de CPU, equivalentes a 0,340% de um
+núcleo durante sua execução. O p99 de espera em fila dos quatro
+pollers foi de 10 a 11 µs, o máximo entre eles foi 1,480 ms,
+e cada poller executou de 587,080 a 616,918 ms na janela.
+A pausa histórica permanece sem causa identificada. O próximo
+bloco será pareado para medir o efeito completo da instrumentação
+e procurar recorrência sob a mesma configuração.
+
+A evidência está em
+`.work/wsl-p5-virtio-bridge-c10-sched-full-20261226/trial.tar.gz`
+com SHA-256
+`5d02d99e6781cff156d9cc394e4bcf3977b7360faf25b98462b7ad6a149d6d96`.
+Os manifestos interno e externo e os replays de Bridge, cadência
+e escalonamento conferiram.
+
 ## Sequência P5
 
 1. Reaproveite a matriz local com --network none e endereços no loopback como

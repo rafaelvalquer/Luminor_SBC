@@ -22,6 +22,16 @@ else
 fi
 printf '%s\n' "$cadence_rc" > "$out/cadence-status"
 if [[ $rc == 0 && $cadence_rc != 0 ]]; then rc=$cadence_rc; fi
+if [[ ${LUMINOR_VIRTIO_SCHED_TRACE:-0} == 1 ]]; then
+    sched_rc=0
+    if python3 -B "$here/audit_virtio_sched_trace.py" "$run" > "$scratch/scheduler.json" 2> "$out/scheduler-errors.log"; then
+        cp -- "$scratch/scheduler.json" "$out/scheduler.json"
+    else
+        sched_rc=$?
+    fi
+    printf '%s\n' "$sched_rc" > "$out/scheduler-status"
+    if [[ $rc == 0 && $sched_rc != 0 ]]; then rc=$sched_rc; fi
+fi
 archive="$scratch/trial.tar.gz"
 tar -C "$run" -czf "$archive" .
 tar -C "$run" -dzf "$archive"

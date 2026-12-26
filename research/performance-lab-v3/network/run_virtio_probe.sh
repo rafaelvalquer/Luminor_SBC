@@ -3,6 +3,8 @@ set -euo pipefail
 umask 077
 script=$(realpath -e -- "$0")
 here=$(dirname -- "$script")
+trace=${LUMINOR_VIRTIO_SCHED_TRACE:-0}
+[[ $trace == 0 || $trace == 1 ]]
 trial=$(realpath -m -- "${1:?informe um diretório novo de evidências}")
 if [[ ${2:-} != --inner ]]; then
     [[ $# -ge 1 && $# -le 2 && $EUID == 0 ]]
@@ -10,6 +12,9 @@ if [[ ${2:-} != --inner ]]; then
     if [[ $# == 2 ]]; then
         runtime=$(realpath -e -- "$2")
         deadline_seconds=180
+    fi
+    if [[ $trace == 1 ]]; then
+        [[ $runtime ]]
     fi
     exec 9>>/dev/shm/luminor-epoll-abba.lock
     flock -n 9
@@ -116,13 +121,14 @@ ip -j -6 route show table all > "$trial/namespace-routes-ipv6.json"
 readlink /proc/self/ns/net > "$trial/namespace-id"
 "${capture_command[@]}" -Z root -i p5tap -n --immediate-mode "${capture_options[@]}" -s 0 -w "$wire_path" "$wire_filter" > "$trial/host-tcpdump.log" 2>&1 &
 capture=$!
-guest= rtp= opensips= ng_capture= sampler=
+guest= rtp= opensips= ng_capture= sampler= sched_observer=
 cleanup() {
     if [[ $guest ]]; then
         kill -TERM "$guest" 2>/dev/null || true
         wait "$guest" || true
     fi
-    for pid in "$sampler" "$opensips" "$rtp"; do
+    if [[ $sched_observer && $rtp ]]; then kill -CONT "$rtp" 2>/dev/null || true; fi
+    for pid in "$sched_observer" "$sampler" "$opensips" "$rtp"; do
         if [[ $pid ]]; then
             kill -TERM "$pid" 2>/dev/null || true
             wait "$pid" || true
@@ -172,6 +178,17 @@ if [[ $runtime ]]; then
     done
     python3 -B "$here/virtio_bridge_host.py" sample "$trial" "$rtp" "$opensips" &
     sampler=$!
+    if [[ $trace == 1 ]]; then
+        taskset -c 10 unshare --mount --propagation private python3 -B \
+            "$here/virtio_sched_trace.py" "$trial" "$rtp" > "$trial/rtp-sched.log" 2>&1 &
+        sched_observer=$!
+        deadline=$((SECONDS + 8))
+        until [[ -f $trial/rtp-sched-ready ]]; do
+            ((SECONDS < deadline))
+            kill -0 "$sched_observer"
+            sleep .05
+        done
+    fi
 fi
 if [[ $runtime ]]; then
     ip -j -s link show dev p5tap > "$trial/host-link-before.json"
@@ -222,6 +239,11 @@ guest=
 if [[ $runtime ]]; then
     kill -0 "$rtp" "$opensips"
     python3 -B "$here/virtio_bridge_host.py" drain "$trial"
+    if [[ $sched_observer ]]; then
+        kill -TERM "$sched_observer"
+        wait "$sched_observer"
+        sched_observer=
+    fi
     kill -TERM "$sampler"
     wait "$sampler"
     sampler=
