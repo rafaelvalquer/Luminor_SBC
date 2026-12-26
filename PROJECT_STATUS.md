@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Coletor da candidata marcou a perda após a volta do PostgreSQL
+
+No manifesto `7275913d`, a chamada de controle conciliou 27 mensagens. A queda do PostgreSQL deixou nove de 27 e somente o trace afetado foi marcado como parcial. RTP e RTCP passaram nos dois sentidos. O replay reconciliou duas sessões, 14 CDRs e quatro tentativas. [Comparação e hashes](docs/installation/v0.1.0-debian13-validation.md#marca-de-captura-parcial-na-candidata-completa-7275913d).
+
 ## SBOM da candidata classificou as 46 cláusulas Debian restantes
 
 O APT offline confirmou 44 cláusulas com provedor único e duas com mais de um provedor. O grafo da candidata `7275913d` passou de 1.478 para 1.515 vínculos Debian. O CycloneDX foi validado e reproduzido. Restam a auditoria de licenças e a procedência das ferramentas de build das engines. [Método e hashes](docs/installation/unified-debian13.md#resolução-das-cláusulas-debian-restantes).
