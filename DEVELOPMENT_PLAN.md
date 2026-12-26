@@ -29,6 +29,8 @@ O opt-in `observability.routing_admission` integra recusas de quota e taxa anter
 
 O [relatório parcial de homologação](docs/installation/v0.1.0-qualification-report.md) consolida as provas da candidata e indica quais critérios da seção 50 exigem verificação adicional antes da release.
 
+A Visão geral lista identificadores de sessão do RTPengine e a consulta durante uma chamada passou no Chrome com o backend da candidata. Incluir o build na nova distribuição e repetir a instalação e a visualização sem montagem de teste. [Evidências](docs/installation/v0.1.0-debian13-validation.md#sessão-de-mídia-observada-durante-chamada-real).
+
 ## Retomada de homologação persistente P7
 
 O bundle defer7 e a raiz Debian foram recuperados do VHDX em modo somente leitura. A prova local passou os dois boots no QEMU 10.0.13, incluindo verificação da fila offline, replay, Ladder pós-reboot e downgrade. A próxima prova P7 exige laboratório externo autorizado, montagem ext4 dedicada e fila exclusiva no caso da Lightsail. Preservar o mesmo manifesto e as capturas HEP e SQL para investigar a falha anterior em caso de recorrência. [Prova local](docs/architecture/rtp-ng-context-identity.md#recuperação-do-bundle-e-retomada-da-vm-em-wsl-separado).

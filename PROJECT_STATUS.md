@@ -2,6 +2,10 @@
 
 O [relatório parcial da candidata ca5c15c8](docs/installation/v0.1.0-qualification-report.md) reúne a cobertura atual dos critérios do plano mestre, o pacote, os comandos e os gates pendentes.
 
+## Console mostrou uma sessão individual durante chamada real
+
+A Visão geral passou a mostrar os identificadores já consultados no RTPengine. Em um guest instalado com `ca5c15c8` e o frontend em teste, o Chrome conferiu o mesmo identificador do controle NG durante a chamada, observou zero sessões após a drenagem e passou os controles de autenticação. A montagem da nova distribuição ainda precisa incluir o frontend. [Testes, limites e hashes](docs/installation/v0.1.0-debian13-validation.md#sessão-de-mídia-observada-durante-chamada-real).
+
 ## Console pós-reboot passou na candidata ca5c15c8
 
 A P7 passou novamente em dois boots. O Chrome consultou a mesma chamada de failover no CDR, SIP Ladder e Routing Trace. Os quatro discos de origem conferiram após o desligamento do clone. [Comandos e hashes](docs/installation/v0.1.0-debian13-validation.md#console-pós-reboot-na-candidata-ca5c15c8).

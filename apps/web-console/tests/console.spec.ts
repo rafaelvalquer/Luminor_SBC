@@ -20,6 +20,7 @@ async function simulateAPI(page: Page, settings: {
   callExport?: (route: Route) => Promise<void>;
   routingAdmissions?: (route: Route) => Promise<void>;
   health?: (route: Route) => Promise<void>;
+  mediaSessions?: (route: Route) => Promise<void>;
 } = {}) {
   const role = settings.role ?? "admin";
   await page.route("**/api/v1/**", async (route) => {
@@ -56,6 +57,7 @@ async function simulateAPI(page: Page, settings: {
     } });
     if (path === "/api/v1/media/sessions") {
       if (role === "viewer") return route.fulfill({ status: 403 });
+      if (settings.mediaSessions) return settings.mediaSessions(route);
       return route.fulfill({ json: { calls: ["sessao-de-teste"], limit: 1, limit_reached: true } });
     }
     if (path === "/api/v1/config/versions") {
@@ -1084,6 +1086,34 @@ test("Call Intelligence consulta recusas sob demanda com período e nó", async 
   expect(requests).toBe(3);
 });
 
+
+test("lista sessões individuais de mídia e atualiza a visão ao encerrar", async ({ page }) => {
+  const activeId = "B2B.4718@relay";
+  let calls = [activeId, "B2B.4719@relay"];
+  let unavailable = false;
+  await simulateAPI(page, { mediaSessions: (route) => unavailable
+    ? route.fulfill({ status: 503 })
+    : route.fulfill({ json: { calls, limit: 2, limit_reached: calls.length === 2 } }) });
+  await page.goto("/");
+  await signIn(page);
+
+  const sessions = page.getByRole("region", { name: "Sessões de mídia" });
+  const list = sessions.getByRole("list", { name: "Identificadores de sessão do RTPengine" });
+  await expect(list.getByRole("listitem")).toHaveText([activeId, "B2B.4719@relay"]);
+  await expect(sessions.getByText("Limite de listagem atingido. A contagem é parcial.")).toBeVisible();
+
+  unavailable = true;
+  await page.getByRole("button", { name: "Atualizar", exact: true }).click();
+  await expect(sessions.getByRole("alert")).toBeVisible();
+  await expect(list).toHaveCount(0);
+  await expect(sessions.getByText("Nenhuma sessão de mídia listada.")).toHaveCount(0);
+
+  unavailable = false;
+  calls = [];
+  await page.getByRole("button", { name: "Atualizar", exact: true }).click();
+  await expect(sessions.getByText("Nenhuma sessão de mídia listada.")).toBeVisible();
+  await expect(list).toHaveCount(0);
+});
 
 async function signIn(page: Page) {
   await page.getByLabel("Usuário").fill("operador-teste");

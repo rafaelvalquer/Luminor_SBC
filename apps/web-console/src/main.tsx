@@ -100,6 +100,11 @@ function Overview({ access, refresh, telemetry }: { access: Access; refresh: num
             <>
               <p className="metric">{media.limit_reached ? "≥ " : ""}{media.calls.length}</p>
               {media.limit_reached && <p className="muted">Limite de listagem atingido. A contagem é parcial.</p>}
+              {media.calls.length > 0 ? (
+                <ul className="media-session-list" aria-label="Identificadores de sessão do RTPengine">
+                  {media.calls.map((id) => <li key={id}><code>{id}</code></li>)}
+                </ul>
+              ) : <p className="muted">Nenhuma sessão de mídia listada.</p>}
             </>
           )}</Data>
         </section>
