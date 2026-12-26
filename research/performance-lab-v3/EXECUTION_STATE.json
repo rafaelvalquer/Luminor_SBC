@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "branch": "research/luminor-sbc-performance-v3",
-  "published_checkpoint": "5bdf3376",
+  "instrumentation_checkpoint": "5bdf3376",
   "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-dev",
   "phase": "P1 triagem, P2 diagnóstico, P3 fila funcional, P4/P5 preparação",
   "experiment": "EXP-EPOLL-001",
@@ -24,8 +24,25 @@
     },
     {
       "exec_session": 7723,
-      "role": "retry da imagem Debian 13 e prova QEMU TCG sem NIC",
+      "role": "VM criou tabelas e carregou xt_RTPENGINE. A sonda NG parou por falta do módulo secrets em python3-minimal.",
       "output": ".work/p3-qemu-retry-20261225-231953"
+    },
+    {
+      "exec_session": 4945,
+      "role": "PCMA kernel PASS em QEMU TCG, 240 por fluxo nas tabelas 43/44 e teardown",
+      "output": ".work/p3-qemu-guest-20261225-232412"
+    },
+    {
+      "exec_session": 20318,
+      "role": "PCMA, PCMU, G.729 e RTCP funcional PASS em guest TCG. Manifesto integral conferido.",
+      "output": ".work/p3-qemu-guest-20261225-233340/kernel-proof.Twi9zrws"
+    },
+    {
+      "container": "luminor-v3-epoll-abba-g-20261225-233603",
+      "container_id": "a2c1b4ffdbd5cf9c1b28e71225275dd750518f1b5f15b943fc1fbcf5aac5c0fd",
+      "role": "confirmação ABBA de G em Ryzen, 12 rodadas e três amostras RTP por rodada",
+      "runner_commit": "a69ecfad",
+      "output": "benchmarks/capacity-cps10/results/profiling/v3-epoll-abba-g-20261225-233603"
     },
     {
       "host": "luminor-hostinger-vps",
@@ -89,7 +106,7 @@
       "runner_commit": "5bdf3376"
     }
   ],
-  "next_action": "Conferir boot, manifesto e fluxo da prova QEMU. Após liberar a bancada, confirmar G em ABBA e medir o custo do epoll com perfil separado.",
+  "next_action": "Acompanhar as séries ABBA em Ryzen e Hostinger, conferir manifestos e gates em cada bloco. Após liberar o Ryzen, medir epoll com perfil separado.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",
@@ -98,13 +115,14 @@
     "results/exp-epoll-001-bloco2.md",
     "results/EXP-EPOLL-001-RYZEN.md",
     "results/P0-CANARIO-RYZEN.md",
+    "results/P3-KERNEL-QEMU.md",
     "results/P0-CANARIO-HOSTINGER.md",
     "results/P7-IO-URING-INVENTARIO.md",
     "results/P7-IO-URING-ABBA.md",
     "results/P8-RC2-ABI.md"
   ],
   "blockers": [
-    "O Ryzen está reservado à qualificação do executor e do guest. Hostinger sem módulo e headers.",
+    "O Ryzen está reservado a G até o fim da confirmação ABBA. Hostinger sem módulo e headers.",
     "P4 com 16c/32t exige gerador externo qualificado.",
     "Capacidade kernel não é demonstrável via QEMU TCG.",
     "Docker Desktop sem /dev/kvm, verificado na sondagem do dispositivo."

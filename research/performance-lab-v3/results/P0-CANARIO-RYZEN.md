@@ -7,3 +7,5 @@ Os três PCAPs RTP tiveram zero descartes de captura e zero perda interna estima
 O resultado está em `benchmarks/capacity-cps10/results/profiling/v3-canary-20261225-215510`. O SHA-256 de result.json é `41275696538e9ec7087edceca26d87befb29bbafbc31874ef83f91cdd975c254`, conferido com o manifesto.
 
 Na etapa seguinte da fila, a imagem do guest falhou ao solicitar uma versão de rtpengine-iptables. No Debian 13, esse nome designa um pacote virtual fornecido por rtpengine-daemon. O Dockerfile passou a fixar os dois pacotes instaláveis, rtpengine-daemon e rtpengine-kernel-dkms. O novo build e o boot usam diretório de evidência separado. [Pacote virtual no Debian](https://packages.debian.org/trixie/rtpengine-iptables)
+
+A primeira VM inicializada após essa correção carregou xt_RTPENGINE no kernel Debian 6.12.122, verificou as duas regras e iniciou os dois daemons. A sonda NG parou no import de secrets, ausente de python3-minimal. O teste de encaminhamento permanece pendente até o boot com python3. Os logs dessa tentativa estão em `.work/p3-qemu-retry-20261225-231953/kernel-proof.vNVzhKTu`.

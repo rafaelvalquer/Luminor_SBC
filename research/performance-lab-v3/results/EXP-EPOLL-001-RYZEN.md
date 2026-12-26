@@ -20,3 +20,5 @@ Cada delta é calculado contra o controle do próprio bloco. Os intervalos usam 
 D e I ficam na investigação de cauda. No terceiro bloco, D teve p99 de 27,407 ms e I de 13,086 ms, com 2,498 ms no controle. C e H também ultrapassaram 5 ms em pelo menos uma amostra. O protocolo de confirmação exige três amostras de cada rodada dentro do limite antes de promover qualquer configuração.
 
 Os brutos do ensaio estão em `perf-epoll-codex/benchmarks/capacity-cps10/results/profiling/expoll-codex-matrix`. Os 30 PCAPs SIP foram preservados. O executor congelado removeu os PCAPs RTP após produzir os resumos, por causa do teto de 20 MiB. A confirmação usa o executor 3.0, que retém as três capturas RTP solicitadas. [Dados por rodada e SHA-256](exp-epoll-001-ryzen.csv) · [Método e gates](../METHODOLOGY.md)
+
+[Gráfico de CPU e p99 de encaminhamento por rodada](exp-epoll-001-ryzen.svg) · [Script Matplotlib](plot_epoll_screen.py)

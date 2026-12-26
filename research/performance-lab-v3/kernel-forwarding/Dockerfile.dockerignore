@@ -7,3 +7,10 @@
 !research/performance-lab-v3/kernel-forwarding/
 !research/performance-lab-v3/kernel-forwarding/boot.sh
 !research/performance-lab-v3/kernel-forwarding/guest-init.sh
+!research/performance-lab-v3/kernel-forwarding/verify_additional_media.py
+!benchmarks/
+!benchmarks/capacity-cps10/
+!benchmarks/capacity-cps10/results/
+!benchmarks/capacity-cps10/results/qualification/
+!benchmarks/capacity-cps10/results/qualification/local_passthrough_g729_q1/
+!benchmarks/capacity-cps10/results/qualification/local_passthrough_g729_q1/uac.g729

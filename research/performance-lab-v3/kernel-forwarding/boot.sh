@@ -40,6 +40,10 @@ debugfs -R "rdump / $run/guest" "$work/evidence.raw" > "$run/extract.log" 2>&1
 
 if [[ $qemu_status == 0 && -s $run/guest/kernel-flow.json &&
       -f $run/guest/status && $(cat "$run/guest/status") == PASS ]] &&
+   grep -Fqx '  "status": "PASS",' "$run/guest/pcmu/result.json" &&
+   grep -Fqx '  "codec": "PCMU",' "$run/guest/pcmu/result.json" &&
+   grep -Fqx '  "status": "PASS",' "$run/guest/g729/result.json" &&
+   grep -Fqx '  "codec": "G729",' "$run/guest/g729/result.json" &&
    grep -Eq '^LUMINOR_KERNEL_PROOF=PASS[[:space:]]*$' "$run/serial.log"; then
     printf 'PASS\n' > "$run/status"
 else

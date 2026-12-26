@@ -7,7 +7,7 @@
 | EXP-EPOLL-001 legado | INVALIDATED | 30 rodadas com argumentos ignorados. Referência publicada em d85cc9ad. |
 | EXP-EPOLL-001 corrigido | PROMISING para G | 30 rodadas. Oito pollers e oito epolls com −10,28% e cauda abaixo de 5 ms. Seleção exploratória, confirmação pendente. [Triagem](results/EXP-EPOLL-001-RYZEN.md). |
 | EXP-OPENSIPS-C350 | INCONCLUSIVE | Stall intermitente reproduzido. A triagem por origens e o replay associam concentração de buckets à falha. [Evidência](OPENSIPS_C350.md). |
-| EXP-RTP-001 | INCONCLUSIVE | Prova PCMA de guest Debian na fila. Prova histórica de funcionalidade recuperada. |
+| EXP-RTP-001 | PASS funcional | Guest Debian 13 encaminhou PCMA, PCMU e G.729 em kernel nas duas instâncias e preservou RTCP. Capacidade pendente. [Prova QEMU](results/P3-KERNEL-QEMU.md). |
 | EXP-RTP-015 | PROMISING sintético | Corrigir invariantes e repetir comparação antes de reutilizar qualquer delta. |
 | EXP-RTP-009 integrado | INVALIDATED | Reavaliar com descritores io_uring e mesmo binário em condição equivalente. |
 | V3-P7-ABBA-c500 | REJECTED | Dois abortos da configuração testada. O canário io_uring c64 foi funcional. [Evidência](results/P7-IO-URING-ABBA.md). |

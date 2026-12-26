@@ -37,16 +37,5 @@ docker @canaryArgs
 $LASTEXITCODE | Set-Content -LiteralPath (Join-Path $output 'canary.exit')
 $canaryOut | Set-Content -LiteralPath (Join-Path $output 'canary.path')
 
-$tag = "luminor-p3-qemu:$run"
-docker build --platform linux/amd64 -f "$proofDir/Dockerfile" -t $tag .
-if ($LASTEXITCODE -ne 0) { throw 'Falha ao preparar a imagem do guest.' }
-docker image inspect $tag --format '{{.Id}}' | Set-Content -LiteralPath (Join-Path $output 'image.id')
-$guestArgs = @(
-    'run', '--rm', '--network', 'none', '--cap-drop', 'ALL', '--cap-add', 'DAC_OVERRIDE',
-    '--security-opt', 'no-new-privileges=true',
-    '--mount', "type=bind,source=$output,target=/out",
-    '--mount', 'type=volume,src=luminor-benchmark-ryzen-lock,dst=/lock',
-    '--entrypoint', '/usr/bin/flock', $tag, '-n', '/lock/lock', '/bin/bash', '/usr/local/sbin/luminor-qemu'
-)
-docker @guestArgs
+& (Join-Path $PSScriptRoot 'run-guest.ps1') -Output $output
 exit $LASTEXITCODE
