@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Candidata completa com a indicação de captura parcial montada
+
+A revisão `5bd5a8c5` gerou o manifesto `7275913d` com Alpha recompilado, coletor com migração `00021` e helpers de recuperação verificados. As recompilações do coletor e os três assets do Console conferiram, e o inventário verificou oito binários Go. A prova P7/P8 usa esse manifesto. [Pacote e hashes](docs/installation/unified-debian13.md#candidata-completa-com-a-marca-do-sip-ladder).
+
 ## SIP Ladder sinalizou a captura parcial após a volta do PostgreSQL
 
 A derivação local `17f958a2` preservou a telefonia e marcou a chamada afetada com `partial=true`. O controle conciliou 27 mensagens e ficou completo. A chamada sob falha conciliou nove de 27 e foi marcada após a retomada, sem novo HEP. Testes PostgreSQL preservaram a marca na escrita legada e validaram a ponte de restauração 20→21. Falta integrar o coletor à candidata completa e repetir os gates de release. [Prova, hashes e limites](docs/installation/v0.1.0-debian13-validation.md#validação-da-marca-de-captura-parcial).

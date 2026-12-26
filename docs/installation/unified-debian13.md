@@ -93,6 +93,27 @@ A extração em leitura de `/usr/share/doc` mapeou arquivos `copyright` a 460 do
 
 Em `console-composition-6e5b0e17`, `merge-debian-graph.py` e `merge-license-evidence.py` geraram `luminor-sbc-210732ab-v3.cdx.json`, com 517 componentes e 462 blocos de dependência. A validação pelo schema CycloneDX 1.5 e a reprodução byte a byte passaram. O SHA-256 é `e4c4bf517d8b222203ca8daa97a0acbfbf71fb9b3f79815fc02ed41c97963711`. A composição do SBOM permanece marcada como incompleta.
 
+### Candidata completa com a marca do SIP Ladder
+
+O empacotador `installer/packages/build-alpha-admin-bundle.ps1 -Revision 5bd5a8c5 -OutputDirectory <diretório-novo> -WslDistribution LuminorP7Debian13` gerou o Alpha completo com Go Linux 1.26.12, Node 22.17.0, npm 10.9.2 e Vite 7.3.8. O cache npm foi usado offline, com `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`. O Console manteve os três arquivos byte a byte. Os manifestos do Alpha e do inventário offline passaram.
+
+`assemble-and-verify-p7-v2.sh`, em `.worktrees/p7-defer7-offline-recovery/release-capture-gap-5bd5a8c5`, recompilou o coletor duas vezes com `CGO_ENABLED=0 go build -trimpath -buildvcs=false` a partir da fonte exportada para o Alpha. Os dois binários conferiram. A primeira montagem parou ao exigir o hash do coletor do ensaio derivado. A montagem seguinte fixou o binário recompilado no manifesto da revisão publicada. A migração `00021` é a mesma nos insumos do coletor, no Alpha e na árvore exportada para o ensaio. Os seis demais pacotes conferiram byte a byte com o manifesto anterior.
+
+O arquivo de distribuição inclui os helpers de captura e restore da mesma revisão em `bundle/recovery`, com manifesto próprio. Confira primeiro o hash do arquivo completo e, após a extração, os manifestos `bundle/SHA256SUMS` e `bundle/recovery/SHA256SUMS`. O inventário de distribuição verificou oito binários Go, sete pacotes Debian e o CycloneDX npm. O SBOM consolidado da instalação anterior continua vinculado ao manifesto `210732ab`.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `luminor-sbc-v0.1.0-debian13-amd64-5bd5a8c5.tar.gz` | `2e0f790c46fe48a28e5d7936423910759c24702de4a3d26b534be0b79c05f507` |
+| `bundle/SHA256SUMS` | `7275913dc581d5faf1edda1f65fb5c56dad09e6555b7b27d8d2e4a5a2eacec97` |
+| Alpha | `fd92f10ceded27fe740bb5c0697f73178a5c61aa1959a4793ba1ce5f035f9ff4` |
+| Coletor Linux amd64 | `6a270552eab80d325e81189d3f5386d797b7a59d6168a345e2cccbc2f245ffc7` |
+| `luminor-sbc-sip-trace_0.1.0~unified2+capturegap1_amd64.deb` | `dc6b2a795f085cdf8cab9e3d1f66e8e007cecb0c8d1a140ab7e51765bee3cb6f` |
+| `inventory/SHA256SUMS` | `b1774a708107d440f7c22da74ef145d2062d99439e8f125a4dffad6f93d7a476` |
+| `inventory/sbom/console-npm.cdx.json` | `bc5472f9caecb8b627d1ea000dc80556e571674b12de27988120862b61f2aa1a` |
+| `bundle/recovery/SHA256SUMS` | `c07bdc60fbe472425c37e17dd6446db7bfee31980a3d0b36f6d6acd8910edb58` |
+
+O pacote e o inventário ficam em `/root/luminor-p7/candidate-capture-gap-5bd5a8c5-v2` no WSL. A aprovação da montagem cobre a distribuição e o vínculo com a revisão. Os resultados de execução da candidata são registrados separadamente.
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.
