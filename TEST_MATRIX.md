@@ -2,6 +2,8 @@
 
 | Test ID | Description | Environment | Expected Result | Actual Result | Status | Evidence | Commit |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| P9-213A-SSH-CONSOLE-PUBLICATION | Instalar por SSH, consultar a chamada no Console externo e publicar HMR e mídia no mesmo boot | Debian 13.7 QEMU em rede privada, Chromium no host via túnel, manifesto `213a9e3e` | Validar acesso com chave, recusar túnel ao banco, preservar rede e observar chamada, publicação e mídia | Instalação e administrador passaram. Console mostrou dez mensagens SIP e três registros CDR. HMR conferiu no INVITE e no 200. Failover, quota, 18 direções de áudio e logout passaram | PASS | [Comandos e hashes](docs/installation/v0.1.0-debian13-validation.md#instalação-por-ssh-e-console-externo-à-vm-em-213a9e3e) | `213a9e3e` |
+| P9-213A-SSH-CONSOLE-OFFLINE-BOOTSTRAP | Instalar o servidor SSH sem rede no guest | QEMU Debian 13.7, primeira variante com APT offline | Instalar .deb de entrada e aceitar chave descartável | APT retornou 100 antes de iniciar SSH. A variante corrigida usou dpkg com checagem offline de dependências | FAIL | `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4/ssh-console/evidence-v4/serial.log` | `213a9e3e` |
 | P8-213A-ADMISSION-RESTORE | Capturar, restaurar e retomar chamadas com recusas a1 | Dois guests Debian 13 QEMU sem NIC, backup somente leitura, manifesto `213a9e3e` | Recusar digest errado, restaurar SQL e API e preservar registros após chamadas novas | Duas recusas restauradas e quatro após as novas chamadas. Replay idempotente, inventários iguais, RTP bilateral, zero descartes e zero sessões NG | PASS | [Roteiros e hashes](docs/installation/restored-clean-debian13.md#backup-e-restore-de-recusas-no-manifesto-213a9e3e) | `213a9e3e` |
 | P9-213A-CONSOLIDATED-SBOM | Vincular SBOM e dados do dpkg ao manifesto da P7 e P8 | Captura P8 Debian 13 QEMU, inventário offline do manifesto `213a9e3e` | Verificar assets, hashes, schema, dependências, ELF e controle negativo | 517 componentes, 1.515 relações Debian e oito ELF. Schema aceito, duas gerações coincidiram e controle recusou hash inválido. Lacunas de licenças e procedência registradas | PASS | [Inventário e hash](docs/installation/unified-debian13.md#sbom-consolidado-da-candidata-213a9e3e) | `213a9e3e` |
 | P9-213A-ADMIN-OUTAGE | Conferir instalação headless e continuidade com administração parada | QEMU Debian 13 sem NIC, manifesto `213a9e3e` | Preservar RTP/RTCP, renegociar, encerrar chamada e reconciliar observabilidade | 6,882 s sem API, agente e PostgreSQL. Seis janelas com 50 RTP por ponta e RTCP bilateral, 488 e 200 nos re-INVITEs, BYE 200. 31 itens reconciliados e zero sessões NG | PASS | [Captura e hashes](docs/installation/v0.1.0-debian13-validation.md#continuidade-sem-backend-administrativo-na-candidata-213a9e3e) | `213a9e3e` |
@@ -916,12 +918,12 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | Item | Critério do plano mestre | Evidência atual | Testes e verificação |
 | --- | --- | --- | --- |
 | 1 | Provisionar uma VM Debian Linux Minimal limpa. | ISOLADO | `P8-ALPHA-CLEAN-RECOVERY`. Compor a VM final com os componentes de telefonia e administração. |
-| 2 | Acessar o servidor via SSH. | ISOLADO | `P6-ALPHA-LIGHTSAIL`. SSH e túnel aprovados no laboratório. |
-| 3 | Executar o instalador automatizado. | ISOLADO | `P8-V010-VM-INSTALL`. Comando único instalou o bundle v0.1.0 em uma VM Debian 13.8 limpa. |
+| 2 | Acessar o servidor via SSH. | ISOLADO | `P9-213A-SSH-CONSOLE-PUBLICATION` confirmou autenticação por chave, verificação da chave de host e túnel em rede privada. |
+| 3 | Executar o instalador automatizado. | ISOLADO | `P9-213A-SSH-CONSOLE-PUBLICATION` executou a instalação offline de `213a9e3e` por SSH no Debian 13.7 limpo. |
 | 4 | Instalar todos os componentes necessários. | ISOLADO | `P8-V010-VM-INSTALL`. Engines, plano administrativo, CDR e Ladder ativos na mesma VM. |
 | 5 | Confirmar ausência de ambiente gráfico. | ISOLADO | `P9-213A-ADMIN-OUTAGE` verificou pacotes, executáveis e gerenciador de sessão em `213a9e3e`. Repetir na VM integral. |
-| 6 | Acessar a interface web externamente. | ISOLADO | `P6-ALPHA-LIGHTSAIL`. Acesso pelo navegador com túnel. Repetir na topologia autorizada de homologação. |
-| 7 | Criar administrador. | ISOLADO | `P4-IDENTITY`. Migração e bootstrap do administrador verificados. |
+| 6 | Acessar a interface web externamente. | ISOLADO | `P9-213A-SSH-CONSOLE-PUBLICATION` confirmou login, consulta e logout no Chromium fora da VM por túnel SSH. Existe prova anterior na Lightsail em `P6-ALPHA-LIGHTSAIL`. |
+| 7 | Criar administrador. | ISOLADO | `P9-213A-SSH-CONSOLE-PUBLICATION` confirmou o bootstrap pelo instalador e o login do administrador no Console. |
 | 8 | Configurar endereçamento. | PARCIAL | `P4-NETWORK-INVENTORY`. Comprovar aplicação, persistência e restauração do endereçamento. |
 | 9 | Configurar SIP listeners. | PARCIAL | `P0-CFG` · `P1-TRUNKS`. Configurar listeners no fluxo final. |
 | 10 | Criar um SIP Trunk de entrada. | ISOLADO | `P1-TRUNKS`. Trunk de entrada funcional na configuração de laboratório. |
@@ -929,8 +931,8 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | 12 | Configurar perfis de mídia. | PARCIAL | `RC2-ADMIN-DRAFT` · `RC2-CONSOLE-DRAFT`. Comprovar aplicação do perfil da versão candidata. |
 | 13 | Configurar roteamento. | ISOLADO | `P5-ROUTING-V2-WIRE`. Política verificada no fio. |
 | 14 | Configurar manipulação numérica. | ISOLADO | `P5-ROUTING-V2-INVITE-NUMBERS`. Manipulação confirmada no INVITE. |
-| 15 | Configurar HMR. | ISOLADO | `P6-EC6C-HMR-WIRE-AND-PREVIEW`. Publicação pela API e prévia confirmadas no INVITE e no 200 da chamada em `ec6c1daa`. Repetir no cenário integral. |
-| 16 | Publicar a configuração. | ISOLADO | `P6-EC6C-HMR-WIRE-AND-PREVIEW` confirmou API, executor e artefato em `ec6c1daa`. O navegador foi validado separadamente em `P6-ROUTING-V2-BROWSER-SYSTEMD`. |
+| 15 | Configurar HMR. | ISOLADO | `P9-213A-SSH-CONSOLE-PUBLICATION` confirmou as prévias de HMR e os cabeçalhos observados no INVITE e no 200 em `213a9e3e`. |
+| 16 | Publicar a configuração. | ISOLADO | `P9-213A-SSH-CONSOLE-PUBLICATION` confirmou publicação de HMR e mídia pela API e chamada no mesmo boot que a instalação por SSH. A publicação pelo navegador foi validada em `P6-ROUTING-V2-BROWSER-SYSTEMD`. |
 | 17 | Realizar uma chamada SIP real. | ISOLADO | `P0-SIP`. Chamada real B2BUA em bancada. |
 | 18 | Validar áudio bidirecional. | ISOLADO | `P0-RTP`. Áudio bidirecional medido. |
 | 19 | Realizar transcoding G.711 para G.729. | ISOLADO | `P2-213A-W2-MEDIA` comprovou PCMA e PCMU com G.729 no perfil publicado, failover, quota, re-INVITEs e 16 recibos W2 em VM. Resta executar no cenário integral. |

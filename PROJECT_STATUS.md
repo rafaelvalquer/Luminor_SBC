@@ -2,6 +2,10 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Instalação por SSH e Console externo à VM em 213a9e3e
+
+Um mesmo boot do Debian limpo passou provisionamento, acesso por SSH, instalação offline, cadastro inicial, chamada PCMA e consulta no Chromium fora da VM. O Console exibiu dez mensagens SIP e três registros CDR. Depois da consulta, a API publicou HMR e o perfil G.711/G.729. A prévia conferiu com o INVITE e o 200 no fio. Failover, quota e 18 direções de áudio passaram. O host verificou os hashes e o guest preservou endereços e rotas. [Prova no mesmo boot](docs/installation/v0.1.0-debian13-validation.md#instalação-por-ssh-e-console-externo-à-vm-em-213a9e3e).
+
 ## Continuidade da telefonia na candidata 213a9e3e
 
 O mesmo manifesto da P7 passou em Debian 13 QEMU com API, Node Agent e PostgreSQL parados por 6,882 s. A chamada estabelecida por failover manteve RTP e RTCP, renegociou e encerrou. A retomada reconciliou 31 itens e o RTPengine não reteve sessões. O inventário headless e os hashes da prova foram conferidos. [Resultados e capturas](docs/installation/v0.1.0-debian13-validation.md#continuidade-sem-backend-administrativo-na-candidata-213a9e3e).
