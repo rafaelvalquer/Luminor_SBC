@@ -440,7 +440,7 @@ O instalador e o systemd subiram o manifesto `1b420a3f` em QEMU Debian 13 isolad
 
 O mesmo 503 ocorreu no laboratório com uma única chamada, sem concorrência por quota. O guard nativo do caminho diferido só aceita os tokens `replace-origin` e `replace-session-connection`. A política fixa da chamada usa `strict-payloads` e opções de codec por perna. No controle NG direto, uma ponte PCMA, o perfil histórico de conversão e a oferta inicial PCMA simples do perfil novo passaram PREPARE e COMMIT. Depois de uma oferta inicial mista, o PREPARE partindo da origem foi recusado com SDP simples ou misto. Partindo do tronco, o PREPARE passou e o COMMIT foi recusado. O RTPengine informou `Codec defer requires unchanged supported codecs and RTP endpoints`.
 
-O launcher recusa a configuração antes de ativá-la sob W2 diferido. O código 78 identifica incompatibilidade de configuração e é tratado como recusa de validação pelo Node Agent. O controle preservou o perfil anterior e conferiu os modos `--check`, `--check-w2-artifact` e `--activate` para artefatos com o marcador e para artefatos do compilador anterior com a chamada nativa. O perfil base em W2 e a variante fixa no preflight com defer desativado passaram. A integração da recusa por API com o pacote atualizado permanece pendente.
+O launcher recusa a configuração antes de ativá-la sob W2 diferido. O código 78 identifica incompatibilidade de configuração e é tratado como recusa de validação pelo Node Agent. O controle preservou o perfil anterior e conferiu os modos `--check`, `--check-w2-artifact` e `--activate` para artefatos com o marcador e para artefatos do compilador anterior com a chamada nativa. O perfil base em W2 e a variante fixa no preflight com defer desativado passaram.
 
 | Evidência | SHA-256 |
 | --- | --- |
@@ -451,6 +451,18 @@ O launcher recusa a configuração antes de ativá-la sob W2 diferido. O código
 | `codec-fixed-deferred-ng-v2/cases.json` | `2916dd33b4c7aaed3037b7f902aea079fc931af7e39d8c6ec9d9a9ea0727e162` |
 
 Os roteiros `run.sh`, `run-profile-sip-deferred-v2.sh`, `ng-fixed-deferred-sdp-v2.sh` e `verify-deferred-publish-guard-v3.sh` ficam em `E:/Luminor-SBC-console-3d69e0d9/qualification/codec-c7f5f521-vm`. Execute os ensaios do RTPengine e do OpenSIPS em namespace de rede isolado. Execute a VM com `unshare --mount --propagation private`. O diagnóstico preserva a falha da candidata `1b420a3f`.
+
+### Recusa instalada em 21ecd5d2
+
+O instalador do pacote com a guarda aceitou o perfil Standard/r2 de referência em `--validate-input` e saiu com 78 para a combinação W2 diferida com transcodificação fixa, antes do APT. Em uma VM Debian 13 limpa e sem NIC, a API aplicou a revisão 1. Durante uma chamada PCMA, a revisão 2 recebeu 422 na validação e 409 na publicação. A revisão 1, o SHA-256 do artefato ativo e o PID do OpenSIPS conferiram depois da recusa. RTP e RTCP bilaterais passaram com oito pacotes RTP por ponta em cada janela, 17 durante a recusa, uma antes e uma depois. A lista NG ficou vazia após BYE.
+
+Os roteiros `installer-preflight.sh` e `run.sh` ficam em `E:/Luminor-SBC-console-3d69e0d9/qualification/codec-cac2f990-vm`. O preflight usa `unshare --net --mount --propagation private`. A evidência instalada está em `LuminorP7Recovery:/root/luminor-p7/candidate-transcode-guard-cac2f990-v1/codec-cac2f990-vm`.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `installer-preflight/SHA256SUMS` | `0acea837a5a873bad569c5420acb512367a984bbbdfb4e4b2b9aafa60fba4c63` |
+| `evidence/guard.json` | `9c5bbaa95d8ab0d2f0e9fbd055dde6d9dbf43afa4a8fcbb3d1d2683ae32fad02` |
+| `codec-cac2f990-vm/SHA256SUMS` | `a4bdfde272d338d68c6c83d6f2cce220c6131735935a0a744b549cd46c0bf62f` |
 
 ## Limites e contadores do relay
 

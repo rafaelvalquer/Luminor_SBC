@@ -286,6 +286,18 @@ A distribuição foi copiada e verificada em `E:/Luminor-SBC-transcode-c7f5f521`
 
 O manifesto de evidências `p7/SHA256SUMS` tem SHA-256 `8cf53971e52cd1ef5b8348b219360bc308bb2a84e25b98076a3477057179b1c5`. A prova usou o perfil de P7 sem a conversão fixa. A publicação desse perfil de conversão em ensaio separado revelou uma falha do re-INVITE W2 diferido. O laboratório externo, QG7 e o soak continuam pendentes. [Diagnóstico do perfil fixo](../development/media-p2.md#publicação-e-reoffer-no-modo-w2-diferido).
 
+#### Distribuição 21ecd5d2 com a guarda W2
+
+A distribuição da revisão de código `cac2f99090e4c2c1f880c1074142ef499cf50c9c` mantém os executáveis de mídia de `1b420a3f`, acrescenta a proteção do launcher e o marcador do compilador e usa os pacotes pareados `0.1.0~ngid8defer10+w2deferred1`. O resultado instalado cobre o preflight, a recusa pela API e o RTP/RTCP do perfil ativo. A prova P7 de dois boots registrada acima pertence ao manifesto anterior. [Recusa instalada](../development/media-p2.md#recusa-instalada-em-21ecd5d2).
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `luminor-sbc-v0.1.0-debian13-amd64-cac2f990.tar.gz` | `ad231558b9917b65cdd229195acd084d501e6a108d49651a00e7749ed32412e9` |
+| `bundle/SHA256SUMS` | `21ecd5d2ecaac8e9d82efd2c6667e6b7558a066266ea0d7553801625f81e931b` |
+| `inventory/SHA256SUMS` | `59506d82819ef99a3ab2145e9efc7b76e0c341254ca58877c1423e0c14034cd7` |
+
+A cópia verificada fica em `E:/Luminor-SBC-transcode-guard-cac2f990`.
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.

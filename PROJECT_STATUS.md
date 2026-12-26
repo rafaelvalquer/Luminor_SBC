@@ -8,7 +8,7 @@ Os dois boots recuperaram os 11 arquivos verificados da fila offline. A chamada 
 
 ## Compatibilidade do perfil G.729 com W2 diferido
 
-Em `1b420a3f`, a publicação via API e o áudio da chamada inicial passaram. O primeiro re-INVITE recebeu 503 antes de chegar ao tronco ou ao RTPengine. O launcher passou a recusar essa combinação antes de ativar o artefato. A próxima correção deve preservar o grafo negociado no caminho diferido e projetar o SDP misto nos codecs da perna. [Falha, controles e hashes](docs/development/media-p2.md#publicação-e-reoffer-no-modo-w2-diferido).
+Em `1b420a3f`, a publicação via API e o áudio da chamada inicial passaram. O primeiro re-INVITE recebeu 503 antes de chegar ao tronco ou ao RTPengine. O pacote com a guarda `21ecd5d2` recusou a combinação no preflight e na API com HTTP 422/409. A revisão ativa ficou estável, com RTP e RTCP bilaterais nas 19 janelas. A próxima correção deve preservar o grafo negociado no caminho diferido e projetar o SDP misto nos codecs da perna. [Recusa instalada](docs/development/media-p2.md#recusa-instalada-em-21ecd5d2).
 
 ## Conversão G.711 e G.729 por perna passou em bancada
 
