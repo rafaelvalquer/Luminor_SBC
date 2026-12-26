@@ -7,7 +7,7 @@
 | EXP-EPOLL-001 legado | INVALIDATED | 30 rodadas com argumentos ignorados. Referência publicada em d85cc9ad. |
 | EXP-EPOLL-001 corrigido | INCONCLUSIVE para G | 30 rodadas de triagem com redução exploratória de 10,28%. A confirmação ABBA excluiu um par e o par elegível mostrou aumento de 17,358% de CPU. [Triagem](results/EXP-EPOLL-001-RYZEN.md) · [Confirmação](results/P1-EPOLL-ABBA-G.md). |
 | EXP-EPOLL-001 F c1000 | NO_CONFIRMED_GAIN | 6/6 pares elegíveis e 3/3 blocos. Delta médio de −2,40% e IC95% [−33,51%, +28,71%] no WSL2. Todos os braços drenaram o NG. [Confirmação](results/EXP-EPOLL-001-RYZEN.md#resultado-dos-seis-pares) |
-| P1.2 poller-size | PASS exploratório a 128 para coleta, CPU INCONCLUSIVE | O bloco c128 WSL2 cobriu os 32 pollers. Os deltas de CPU inverteram o sinal. A matriz em cinco tamanhos permanece pendente. [Sobrecarga](profiling/epoll-observer/README.md#janela-de-30-s-no-debian-wsl2) |
+| P1.2 poller-size | Triagem c128 PASS exploratório, CPU INCONCLUSIVE | Limites 16/32/64/128/256 exercitados com 32 pollers. Houve dois lotes cheios no limite 16. Falta verificar efeito sob carga c1000. [Triagem](profiling/epoll-observer/README.md#triagem-dos-cinco-tamanhos-no-c128) |
 | EXP-OPENSIPS-C350 | INCONCLUSIVE | Stall intermitente reproduzido. A triagem por origens e o replay associam concentração de buckets à falha. [Evidência](OPENSIPS_C350.md). |
 | EXP-RTP-001 | PASS funcional | Guest Debian 13 encaminhou PCMA, PCMU e G.729 em kernel nas duas instâncias e preservou RTCP. Capacidade pendente. [Prova QEMU](results/P3-KERNEL-QEMU.md). |
 | EXP-RTP-015 | PROMISING sintético | Corrigir invariantes e repetir comparação antes de reutilizar qualquer delta. |

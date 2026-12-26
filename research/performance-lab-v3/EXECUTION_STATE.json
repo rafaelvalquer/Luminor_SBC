@@ -167,7 +167,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Colher e auditar a triagem c128 de poller-size 64, 32 e 256. Os tamanhos 16 e 128 foram observados no mesmo perfil. A sobrecarga de CPU segue inconclusiva.",
+  "next_action": "Preparar ensaio c1000 com poller-size 16 para medir a incidência de lotes cheios. A triagem WSL2 de c128 passou nos cinco tamanhos, com sobrecarga de CPU inconclusiva.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",

@@ -14,7 +14,7 @@ case $layout in
     shared|split|split-no-stdin|direct|direct-no-stdin|direct-syscalls|direct-syscalls-no-stdin|bridge-no-stdin|f-no-stdin|observed-no-stdin) ;;
     *) exit 2 ;;
 esac
-[[ $layout != observed-no-stdin || $profile == c128-epoll ]]
+[[ $layout != observed-no-stdin || $profile == c128-epoll || $profile == c1000-epoll ]]
 shards=1
 pollers=4
 rtp_samples=1
@@ -28,12 +28,15 @@ case $profile in
         [[ $layout == direct-no-stdin || $layout == split-no-stdin ]]
         calls=128; caps=10; window=20; settle=5
         ;;
-    c128-epoll)
+    c128-epoll|c1000-epoll)
         [[ $layout == bridge-no-stdin || $layout == observed-no-stdin ]]
         unset LD_PRELOAD LUMINOR_EPOLL_OBSERVER_EXE LUMINOR_EPOLL_OBSERVER_OUTPUT
         unset LUMINOR_RTPENGINE_EXTRA_ARGS LUMINOR_RTPENGINE_IO_URING_BUFFERS
         calls=128; caps=10; window=30; settle=5
         pollers=32; rtp_samples=3; deadline=160
+        if [[ $profile == c1000-epoll ]]; then
+            calls=1000; window=60; shards=2; deadline=600
+        fi
         strict=(--strict-measurement --opensips-startup-timeout 45)
         poller_size=${LUMINOR_P1_POLLER_SIZE:-128}
         case $poller_size in
@@ -66,7 +69,7 @@ esac
 
 if [[ $# -le 4 ]]; then
     mkdir -- "$out"
-    if [[ $profile == c1000 || $profile == c1250 ]]; then
+    if [[ $profile == c1000 || $profile == c1250 || $profile == c1000-epoll ]]; then
         for location in /dev/shm "$out"; do
             space=$(df -PB1 -- "$location" | awk 'NR==2 {print $4}')
             if [[ $space -lt 419430400 ]]; then
@@ -101,7 +104,7 @@ done
 sipp=$(command -v sipp)
 cpus=$(python3 -B -c 'import os; print(*sorted(os.sched_getaffinity(0)))')
 read -r -a allowed <<< "$cpus"
-if [[ $profile == c1000 || $profile == c1250 || $profile == c128-epoll ]]; then
+if [[ $profile == c1000 || $profile == c1250 || $profile == c128-epoll || $profile == c1000-epoll ]]; then
     sbc_cpu=16,18,20,22
     support_cpu=14
     uac_cpus=24,26,28,30
@@ -162,7 +165,7 @@ if [[ $layout == direct* ]]; then
 fi
 export LUMINOR_NG_TCPDUMP_USER=$capture_user
 run_id=wsl-bridge-diagnostic-$profile-$layout
-if [[ $profile == c1000 || $profile == c128-epoll ]]; then
+if [[ $profile == c1000 || $profile == c128-epoll || $profile == c1000-epoll ]]; then
     run_id=$(basename -- "$out")
 fi
 taskset -c "$support_cpu" bash "$here/../network/observe_ng.sh" "$scratch/ng" \

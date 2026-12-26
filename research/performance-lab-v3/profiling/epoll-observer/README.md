@@ -109,3 +109,23 @@ O canário c128 no Debian WSL2 concluiu 480 chamadas e confirmou as 480 identida
 Os 32 pollers registraram 587.148 esperas e 615.235 eventos. O maior lote teve 16 eventos e duas esperas preencheram o limite. A medição confirma a aplicação do tamanho pelo daemon e exercita a condição de lote cheio. A comparação de eficiência entre tamanhos exige controles adicionais.
 
 Os artefatos estão em `.work/wsl-p1-2-poller16-c128-20261226`. SHA-256 de `poller16-audit.json` `6059eda53cf6b95f2c86f4ab31a697bb79033cf7a89b9adca94378f6a79b44eb` e de `bridge/result.json` `36524a87b3b51292713ea578e89b5481255b7e7b21fe6089b1ff57bc87a287e9`. A compactação de nove PCAPs verificou os hashes e recuperou 354.099.200 bytes, registrada em `capture-storage-ntfs.json`.
+
+### Triagem dos cinco tamanhos no c128
+
+Os seis braços instrumentados passaram com 480/480 chamadas cada, 10 CAPS, 128 chamadas simultâneas e cobertura de CPU de pelo menos 28,997 s em 30 s. Os seis usaram o mesmo binário, a mesma configuração Bridge, a mesma biblioteca de observação e a mesma afinidade. A lista de bibliotecas mapeadas e os hashes das entradas também conferiram. O limite de lote foi a única diferença no comando do RTPengine.
+
+| Limite de eventos | Maior lote observado | Retornos com lote cheio | CPU observada (% de um núcleo) | Maior p99 RTP interno (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 16 | 16 | 2 | 30,003 | 0,067 |
+| 32 | 15 | 0 | 28,724 | 0,059 |
+| 64 | 13 | 0 | 30,586 | 0,064 |
+| 128 (dois braços) | 18–45 | 0 | 28,552–29,793 | 0,058–0,106 |
+| 256 | 19 | 0 | 28,898 | 0,059 |
+
+A auditoria correlacionou 2.880 encerramentos SIP e DELETEs NG, com zero sessões residuais, e verificou 337.662 pares PCMA sem divergência de payload ou lacuna interna nas amostras. Os histogramas do observador cobrem a vida do daemon. O lote de um evento predominou nas rodadas, e o limite de 16 foi alcançado duas vezes. Os valores de CPU são descritivos porque há uma observação por tamanho fora da referência de 128 e a sobrecarga do interpositor ainda varia entre pares.
+
+Os resultados dos limites 64, 32 e 256 estão em `.work/wsl-p1-2-poller-matrix-20261226`, com SHA-256 dos respectivos relatórios `1fb23b952d7b209f9caf4ed8dcb9bb93bd07cce8a9899a1afe0daeee2027a714`, `b2909f59535aa2d524b48d53c0902704959c8b3a0d0b33c200eb44c045a81f4f` e `e81827742fd14880b11ee5fc129ef570f3cfdb9afefa6e6652bd1dc6ac93e389`.
+
+A compactação NTFS dos nove PCAPs RTP da triagem preservou todos os hashes e recuperou 58.060.800 bytes. O recibo `capture-storage-ntfs.json` registrou 728.793.088 bytes livres no destino após a operação.
+
+O perfil `c1000-epoll` testa a incidência de lotes cheios no c1000, começando pelo limite 16. O desenho usa os mesmos 32 pollers em um epoll, 10 CAPS, dois shards SIPp e 60 s de janela com três amostras RTP. O braço observado confirma o limite e os contadores. A latência e a CPU comparáveis exigem controles pareados sem o interpositor. Tempo de processamento por lote, espera por pacote, justiça entre sessões e saturação por worker seguem como medidas próprias.

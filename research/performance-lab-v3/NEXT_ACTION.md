@@ -3,7 +3,7 @@
 Consulte [EXECUTION_STATE](EXECUTION_STATE.json) para localizar os artefatos e distinguir rodadas encerradas de preparos offline. O replay de c1125 preserva o diagnóstico de medição inválida e identifica o terço inicial da janela como o trecho RTP ausente. O SIP p99 de 415,429 ms segue fora do critério.
 
 1. Confirme espaço no volume do sistema, resposta do Docker e uma janela sem concorrência das outras cargas antes de iniciar medições no Ryzen.
-2. Colha e audite as rodadas c128 de tamanho 64, 32 e 256 em `.work/wsl-p1-2-poller-matrix-20261226`. O [canário de tamanho 16](profiling/epoll-observer/README.md#canário-com-limite-de-16-eventos) já confirmou dois lotes cheios. O [bloco de sobrecarga a 128](profiling/epoll-observer/README.md#janela-de-30-s-no-debian-wsl2) demonstrou coleta por worker, com CPU inconclusiva.
+2. Planeje a rodada c1000 com limite 16 para medir a incidência de lotes cheios sob a carga de referência, após verificar reserva e espaço. A [triagem c128 dos cinco tamanhos](profiling/epoll-observer/README.md#triagem-dos-cinco-tamanhos-no-c128) já passou nos gates exploratórios. O [bloco de sobrecarga a 128](profiling/epoll-observer/README.md#janela-de-30-s-no-debian-wsl2) demonstrou coleta por worker, com CPU inconclusiva.
 3. Mantenha 32/1 como referência de pesquisa. A [campanha F c1000](results/EXP-EPOLL-001-RYZEN.md#resultado-dos-seis-pares) encerrou com 6/6 pares elegíveis e `NO_CONFIRMED_GAIN`. Uma nova confirmação de F exige janela de bancada dedicada e observação da reserva.
 4. Quando houver bancada dedicada, repita o degrau Bridge c1125 com três capturas nas posições planejadas. Use a série para refinar o intervalo de capacidade e mantenha o teste de recuperação do NG separado da comparação de CPU.
 
