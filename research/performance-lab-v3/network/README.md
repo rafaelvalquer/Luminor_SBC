@@ -237,6 +237,94 @@ O SHA-256 de `manifest.sha256` é
 A prova qualifica o enlace e a coleta de PCAP da VM. O próximo ensaio
 é Bridge PCMA c10 usando o mesmo TAP com captura nas duas pontas.
 
+## Bridge PCMA c10 em VirtIO
+
+O modo Bridge do mesmo executor usa OpenSIPS e RTPengine no namespace
+privado do host. As duas pontas SIPp ficam no guest Debian TCG e
+atravessam o TAP na sinalização e nas quatro pernas RTP. O NG fica
+em `127.0.0.1:2223` no namespace do SBC. São 142 chamadas no total,
+2 CAPS, duração de 5 s por chamada e 60 s de janela após a rampa e
+a estabilização.
+
+~~~bash
+sudo bash research/performance-lab-v3/network/run_virtio_probe.sh "$EVIDENCE" "$RUNTIME"
+(cd "$EVIDENCE" && sha256sum -c --quiet manifest.sha256)
+python3 -B research/performance-lab-v3/network/audit_virtio_bridge.py "$EVIDENCE"
+~~~
+
+A auditoria exige INVITE/200, ACK e BYE/200 com tags e CSeq coerentes
+em cada perna, e OFFER, ANSWER e DELETE confirmados por Call-ID no NG.
+A janela parte do primeiro INVITE na captura do host. Os PCAPs integrais
+do TAP e da VM são reconciliados pelo conteúdo dos datagramas e pelas
+tuplas UDP. O atraso de encaminhamento usa somente a captura do host.
+O sampler acompanha os processos do SBC durante a janela, e o CSV do
+guest confirma a carga do SIPp.
+
+No primeiro ensaio a verificação do listener procurava a porta numérica
+em uma saída do `ss` com resolução de nomes. A repetição abriu a VM
+e completou as 142 chamadas, mas as capturas reportaram 1.479 descartes
+no host e 94 na VM. A auditoria rejeitou a evidência de mídia.
+A coleta seguinte gravou em RAM nas duas pontas com buffers maiores,
+reservou a CPU 12 para a captura do host, a 14 para a do NG e usou
+quatro vCPUs QEMU nas CPUs 24/26/28/30. Essas mudanças foram aplicadas
+em conjunto.
+
+A captura em RAM fechou com 145.080 datagramas idênticos por ponta e
+zero descartes nos coletores. Mesmo assim, a auditoria achou 657
+ingressos PCMA sem egresso em oito sessões. As tuplas SDP e o DELETE
+NG confirmaram três ingressos após o fim da sessão, entre 1,686 e
+7,959 ms. Os outros 654 chegaram antes da confirmação. Em 95 casos
+o BYE de ingresso ainda não tinha sido capturado.
+
+Na mesma rodada, a captura do host registrou até 742 pacotes PCMA
+em 10 ms, e a da VM até 653 em seus próprios intervalos de 10 ms.
+O RTPengine emitiu 20 alertas de fila UDP acima de 50 datagramas
+entre 24,893 e 24,912 s da janela. A origem da rajada permanece
+em investigação. Evidência bruta em
+`.work/wsl-p5-virtio-bridge-c10-ram-20261226` e resumo em
+`.work/p5-virtio-bridge-burst-diagnostic.json` (SHA-256
+`598905fead50f80b25d739c2130c97658f0c00effa45a175069e5b5cea060ff1`).
+
+O ensaio com as faixas SIPp do controle veth gravou 143.139 datagramas
+idênticos por ponta, sem descartes ou alertas de fila. A auditoria
+encontrou um único ingresso sem egresso. Ele chegou 0,556 ms depois
+do pedido DELETE e 3,199 ms antes da confirmação. A regra de integridade
+preserva o intervalo inteiro até a confirmação. Consulte
+`.work/wsl-p5-virtio-bridge-c10-wideports-20261226` e
+`.work/p5-virtio-bridge-wideports-diagnostic.json`.
+
+A repetição com o mesmo perfil e as mesmas faixas passou em
+`.work/wsl-p5-virtio-bridge-c10-repeat-20261226`. Os dois SIPp
+concluíram 142/142 chamadas, com 10 simultâneas em média e 2,00 CAPS
+por 60 s. As duas pernas SIP tiveram 142 diálogos confirmados cada.
+O NG confirmou 142 ciclos completos por Call-ID e terminou vazio.
+Os PCAPs integrais tiveram 143.034 datagramas idênticos por ponta,
+120.880 na janela e zero descartes. Foram 29.885 pares PCMA de ida
+e 29.895 de volta, sem divergência de payload ou ingressos sem egresso
+na janela. A repetição tem estes resultados no host.
+
+| Indicador | Resultado |
+| --- | ---: |
+| Estabelecimento SIP de ingresso p99 | 5,093 ms |
+| Encaminhamento RTP p99 | 0,116 ms |
+| Maior jitter por fluxo RTP | 8,848 ms |
+| CPU do RTPengine (% de uma CPU) | 4,237% |
+| Pico de RSS do SBC | 94,14 MiB |
+| Amostras de recursos do SBC na janela | 60 |
+
+A montagem qualifica uma rodada funcional do caminho Bridge sobre
+VirtIO TCG. As ocorrências das rodadas anteriores permanecem na
+matriz. O ensaio mede recursos dos processos SBC no host. O consumo
+dos processos SIPp dentro do guest exige amostragem própria.
+
+O SHA-256 de `audit.json` da rodada aprovada é
+`dd66e8f92ca933803e3aa20a63a2def8978f0e265d6f87c19b8dd244f32eb66c`.
+O manifesto de 40 arquivos tem SHA-256
+`ed2907c08011e6a83cb233b8715d30d192b822d952966dd8039741e763693d9e`.
+O modo de eco também passou com o novo binário em
+`.work/wsl-p5-virtio-probe-bridge-regression-20261226`.
+Os dois manifestos conferiram, os replays foram idênticos e as 154 regressões passaram.
+
 ## Sequência P5
 
 1. Reaproveite a matriz local com --network none e endereços no loopback como

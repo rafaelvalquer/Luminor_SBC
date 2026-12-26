@@ -67,7 +67,7 @@ def stream_delay_summary(ingress, egress, matched):
     }
 
 
-def audit(path, shards, *, stream_delays=False, window=None):
+def audit(path, shards, *, stream_delays=False, window=None, closed_ingress_ms=None):
     paths = {}
     for index, shard in enumerate(shards):
         uac, uas = shard["uac_ip"], shard["uas_ip"]
@@ -80,6 +80,7 @@ def audit(path, shards, *, stream_delays=False, window=None):
         for direction in ("forward", "reverse") for side in ("ingress", "egress")
     }
     duplicates = Counter()
+    ingress_tuples = defaultdict(dict)
     for at, data, linktype in _iter_pcap(path, strict_records=True):
         if window is not None and not window[0] - 0.25 <= at < window[1] + 0.25:
             continue
@@ -96,6 +97,8 @@ def audit(path, shards, *, stream_delays=False, window=None):
             duplicates[(index, direction, side)] += 1
         else:
             table[key] = at, payload
+            if side == "ingress" and closed_ingress_ms is not None:
+                ingress_tuples[index, direction][key] = (udp[0], udp[2], udp[1], udp[3])
     rows = []
     for index in range(len(shards)):
         for direction in ("forward", "reverse"):
@@ -107,6 +110,13 @@ def audit(path, shards, *, stream_delays=False, window=None):
                 ingress = {key: ingress[key] for key in active_keys & ingress.keys()}
                 egress = {key: egress[key] for key in active_keys & egress.keys()}
             matched = ingress.keys() & egress.keys()
+            closed = {}
+            if closed_ingress_ms is not None:
+                for key in ingress.keys() - matched:
+                    elapsed = closed_ingress_ms(ingress_tuples[index, direction][key], ingress[key][0])
+                    if elapsed is not None:
+                        closed[key] = elapsed
+                ingress = {key: record for key, record in ingress.items() if key not in closed}
             row = {
                 "shard": index, "direction": direction, "matched": len(matched),
                 "payload_mismatches": sum(ingress[key][1] != egress[key][1] for key in matched),
@@ -117,6 +127,9 @@ def audit(path, shards, *, stream_delays=False, window=None):
                 "duplicate_ingress_candidates": duplicates[(index, direction, "ingress")],
                 "duplicate_egress_candidates": duplicates[(index, direction, "egress")],
             }
+            if closed_ingress_ms is not None:
+                row["after_confirmed_delete"] = len(closed)
+                row["after_confirmed_delete_ms"] = _percentiles(list(closed.values()))
             if stream_delays:
                 row["stream_delays"] = stream_delay_summary(ingress, egress, matched)
             rows.append(row)

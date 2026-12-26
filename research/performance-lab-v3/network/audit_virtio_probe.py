@@ -65,7 +65,7 @@ def counters(before, after, interface):
     return result
 
 
-def audit(root):
+def verify_topology(root):
     if (root / "run-status").read_text().strip() != "0":
         raise ValueError("execução do QEMU ou teardown falhou")
     if (root / "host-before.jsonl").read_bytes() != (root / "host-after.jsonl").read_bytes():
@@ -87,6 +87,11 @@ def audit(root):
     proof = (root / "guest-proof.log").read_text()
     if field(proof, "STATUS") != "0" or field(proof, "DRIVER") != "virtio_net" or "Power down" not in console:
         raise ValueError("driver, resultado ou poweroff do guest sem prova")
+    return proof
+
+
+def audit(root):
+    proof = verify_topology(root)
     decoded = base64.b64decode(field(proof, "PCAP"), validate=True)
     guest_pcap = root / "guest.pcap"
     if guest_pcap.exists():

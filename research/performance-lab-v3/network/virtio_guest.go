@@ -1,3 +1,5 @@
+//go:build linux
+
 // Sonda de uma interface virtio-net em um initramfs Debian descartável.
 package main
 
@@ -32,7 +34,7 @@ func command(name string, args ...string) ([]byte, error) {
 	return out, nil
 }
 
-func setup() error {
+func setup(addresses ...string) error {
 	if err := os.Setenv("PATH", "/usr/sbin:/usr/bin:/sbin:/bin"); err != nil {
 		return err
 	}
@@ -53,14 +55,16 @@ func setup() error {
 	if err != nil || len(interfaces) != 1 {
 		return fmt.Errorf("esperada uma interface virtio_net: %v (%v)", interfaces, err)
 	}
-	for _, args := range [][]string{
-		{"link", "set", filepath.Base(interfaces[0]), "name", ifaceName},
-		{"addr", "add", address + "/24", "dev", ifaceName},
-		{"link", "set", ifaceName, "up"},
-	} {
-		if _, err := command("ip", args...); err != nil {
+	if _, err := command("ip", "link", "set", filepath.Base(interfaces[0]), "name", ifaceName); err != nil {
+		return err
+	}
+	for _, cidr := range addresses {
+		if _, err := command("ip", "addr", "add", cidr, "dev", ifaceName); err != nil {
 			return err
 		}
+	}
+	if _, err := command("ip", "link", "set", ifaceName, "up"); err != nil {
+		return err
 	}
 	for _, family := range []string{"-4", "-6"} {
 		routes, err := command("ip", family, "route", "show", "table", "all", "default")
@@ -81,7 +85,16 @@ func snapshot(proof io.Writer, label string) error {
 }
 
 func run() error {
-	if err := setup(); err != nil {
+	_, err := os.Stat("/bridge/uac.xml")
+	bridge := err == nil
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	addresses := []string{address + "/24"}
+	if bridge {
+		addresses = []string{bridgeUAC + "/24", bridgeUAS + "/32"}
+	}
+	if err := setup(addresses...); err != nil {
 		return err
 	}
 	proof, err := os.OpenFile("/dev/ttyS1", os.O_WRONLY|syscall.O_NOCTTY, 0)
@@ -92,6 +105,13 @@ func run() error {
 	if _, err := fmt.Fprintln(proof, "LUMINOR_GUEST_DRIVER=virtio_net"); err != nil {
 		return err
 	}
+	if bridge {
+		return runBridge(proof)
+	}
+	return runEcho(proof)
+}
+
+func runEcho(proof io.Writer) error {
 	const pcap = "/virtio.pcap"
 	log, err := os.Create("/tcpdump.log")
 	if err != nil {
