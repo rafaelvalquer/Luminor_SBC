@@ -502,6 +502,8 @@ def main() -> int:
     parser.add_argument("--opensips-shm-mib", type=int, default=None)
     parser.add_argument("--opensips-startup-timeout", type=float, default=15.0,
                         help="prazo em segundos para confirmar o listener antes da carga")
+    parser.add_argument("--veth-generator-netns", type=Path,
+                        help="namespace descartável do gerador para o canário Bridge P5")
     parser.add_argument("--capture", choices=("sip", "all", "none"), default="sip")
     parser.add_argument("--rtp-capture", choices=("sample", "off"), default="sample",
                         help="amostra curta de RTP durante a janela para perda/jitter/atraso")
@@ -614,6 +616,19 @@ def main() -> int:
                 parser.error("P4 exige namespace sem rota padrão")
     shards = sharding.plan_shards(args.calls, args.shards, args.max_calls_per_shard)
     shard_count = len(shards)
+    generator_prefix = []
+    capture_device = "lo"
+    if args.veth_generator_netns:
+        if (mode != "bridge" or not args.exploration or args.qualification or p4_layout
+                or args.capture != "sip" or args.rtp_capture != "off"):
+            parser.error("P5 exige Bridge exploratório e captura RTP externa nas duas pontas")
+        from veth_topology import validate
+        try:
+            generator_namespace = args.veth_generator_netns.open("rb")
+            generator_prefix = validate(generator_namespace, shards)
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            parser.error(f"topologia veth inválida: {exc}")
+        capture_device = "sbcv"
     rate = sharding.rate_parameters(args.caps, shard_count)
     rc2 = spec["rc2_engine"] is not None
     if rc2 and args.rc2_lib is None:
@@ -704,7 +719,8 @@ def main() -> int:
         hashes_inputs["g729_encoder_lib"] = digest(g729_lib)
     result["hashes_inputs"] = hashes_inputs
 
-    configure_loopback([addr for s in shards for addr in (s.uac_ip, s.uas_ip) if addr not in (UAC_IP, UAS_IP)])
+    if not generator_prefix:
+        configure_loopback([addr for s in shards for addr in (s.uac_ip, s.uas_ip) if addr not in (UAC_IP, UAS_IP)])
 
     # Parâmetros derivados
     call_duration_s = args.calls / args.caps
@@ -808,11 +824,12 @@ def main() -> int:
     relay_sockets: dict[int, str] = {}
     p4_capture_marker = None
     owned_groups = set()
+    isolated_groups = bool(p4_layout or generator_prefix)
     interrupted = False
 
     def register(name: str, proc: subprocess.Popen) -> None:
         processes[name] = proc
-        if p4_layout:
+        if isolated_groups:
             owned_groups.add(proc.pid)
         start_ticks = system_sampler.process_start_ticks(proc.pid)
         if start_ticks is None:
@@ -820,10 +837,12 @@ def main() -> int:
         process_roots[proc.pid] = start_ticks
 
     def spawn(name: str, cmd: list[str], log_name: str, cpus: list[int] | None = None,
-              extra_env: dict | None = None) -> subprocess.Popen:
+              extra_env: dict | None = None, *, generator: bool = False) -> subprocess.Popen:
         log_path = out / log_name
         if cpus:
             cmd = ["taskset", "-c", ",".join(str(c) for c in cpus)] + cmd
+        if generator:
+            cmd = generator_prefix + cmd
         use_env = env.copy()
         if extra_env:
             use_env.update(extra_env)
@@ -840,9 +859,9 @@ def main() -> int:
         proc = processes.pop(name, None)
         if not proc:
             return
-        if p4_layout or proc.poll() is None:
+        if isolated_groups or proc.poll() is None:
             try:
-                if p4_layout:
+                if isolated_groups:
                     os.killpg(proc.pid, sig)
                 else:
                     proc.send_signal(sig)
@@ -852,7 +871,7 @@ def main() -> int:
             proc.wait(timeout=wait_s)
         except subprocess.TimeoutExpired:
             try:
-                if p4_layout:
+                if isolated_groups:
                     os.killpg(proc.pid, signal.SIGKILL)
                 else:
                     proc.kill()
@@ -887,7 +906,7 @@ def main() -> int:
         if cleanup_done:
             return
         cleanup_done = True
-        for name in reversed(list(processes)) if p4_layout else list(processes):
+        for name in reversed(list(processes)) if isolated_groups else list(processes):
             stop(name)
 
     def mark_interrupted(_signum, _frame):
@@ -895,16 +914,16 @@ def main() -> int:
         interrupted = True
 
     def check_p4_relays(check_sockets=False):
+        if interrupted:
+            raise RuntimeError("ensaio Bridge interrompido")
         if not p4_layout:
             return
-        if interrupted:
-            raise RuntimeError("ensaio P4 interrompido")
         for port, (pid, start) in relay_instances.items():
             if (system_sampler.process_start_ticks(pid) != start
                     or check_sockets and socket_inode(pid, port) != relay_sockets[port]):
                 raise RuntimeError(f"identidade RTPengine mudou no NG {port}")
 
-    prior_term = signal.signal(signal.SIGTERM, mark_interrupted) if p4_layout else None
+    prior_term = signal.signal(signal.SIGTERM, mark_interrupted) if isolated_groups else None
     try:
         # SBC: RTPengine + OpenSIPS
         relay_binary = str(args.runtime / "bin/rtpengine")
@@ -1031,8 +1050,8 @@ def main() -> int:
             proto_filter = "udp" if args.capture == "all" else f"udp port {SIP_PORT}"
             if p4_layout:
                 proto_filter += "".join(f" or udp port {port}" for port in (*relay_instances, TAIL_PORT))
-            capture_mode = ["--immediate-mode"] if p4_layout else []
-            tcpdump_cmd = [*capture_command, *capture_mode, "-i", "lo", "-s", "0", "-B", "16384", "-U",
+            capture_mode = ["--immediate-mode"] if p4_layout or generator_prefix else []
+            tcpdump_cmd = [*capture_command, *capture_mode, "-i", capture_device, "-s", "0", "-B", "16384", "-U",
                            "-w", str(pcap_path), proto_filter]
             if args.tcpdump_cpu is not None:
                 tcpdump_cmd = ["taskset", "-c", str(args.tcpdump_cpu)] + tcpdump_cmd
@@ -1040,11 +1059,11 @@ def main() -> int:
             tcpdump_proc = subprocess.Popen(tcpdump_cmd, stdout=(out / "capture.log").open("wb"),
                                             stderr=subprocess.STDOUT, env=capture_env, start_new_session=True)
             register("tcpdump", tcpdump_proc)
-            if p4_layout:
+            if p4_layout or generator_prefix:
                 readiness = time.monotonic() + 4
-                while "listening on lo" not in (out / "capture.log").read_text(errors="replace"):
+                while f"listening on {capture_device}" not in (out / "capture.log").read_text(errors="replace"):
                     if tcpdump_proc.poll() is not None or time.monotonic() >= readiness or interrupted:
-                        raise RuntimeError("captura SIP/NG P4 sem prontidão")
+                        raise RuntimeError("captura SIP sem prontidão")
                     time.sleep(0.05)
                 check_p4_relays(check_sockets=True)
             else:
@@ -1071,7 +1090,7 @@ def main() -> int:
             ]
             if args.sipp_no_stdin:
                 uas_cmd.append("-nostdin")
-            spawn(uas_label, uas_cmd, f"{uas_label}.log", uas_cpus, extra_env=sipp_env)
+            spawn(uas_label, uas_cmd, f"{uas_label}.log", uas_cpus, extra_env=sipp_env, generator=True)
         time.sleep(0.6)
         for name in uas_names:
             proc = processes[name]
@@ -1087,6 +1106,11 @@ def main() -> int:
         sampler.start()
         launch_mono_base = time.monotonic()
         launch_start_epoch = time.time()
+        if generator_prefix:
+            offset = call_duration_s + rate["stagger_last_s"] + settle
+            save_json(out / "veth-window.json",
+                      {"start_epoch": launch_start_epoch + offset,
+                       "end_epoch": launch_start_epoch + offset + args.window})
         result["events"].append("uac_launch_start")
         launch_records: list[dict] = []
         for shard in shards:
@@ -1109,7 +1133,7 @@ def main() -> int:
             ]
             if args.sipp_no_stdin:
                 uac_cmd.append("-nostdin")
-            spawn(uac_label, uac_cmd, f"{uac_label}.log", uac_cpus, extra_env=sipp_env)
+            spawn(uac_label, uac_cmd, f"{uac_label}.log", uac_cpus, extra_env=sipp_env, generator=True)
             actual_epoch = time.time()
             launch_records.append({
                 "shard": shard.index, "name": uac_label, "calls": calls_per_shard[shard.index],
@@ -1343,7 +1367,7 @@ def main() -> int:
                 observation["report_sha256"] = digest(observer_report)
         if sampler:
             sampler.stop()
-        if p4_layout:
+        if isolated_groups:
             signal.signal(signal.SIGTERM, prior_term)
             residual = []
             for pid in sorted(owned_groups):
@@ -1356,12 +1380,13 @@ def main() -> int:
                     os.killpg(pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
-            result["p4"]["residual_groups_after_stop"] = residual
+            result.setdefault("p4" if p4_layout else "p5", {})["residual_groups_after_stop"] = residual
+        if p4_layout:
             result["p4"]["listeners_after_stop"] = [
                 daemon.ng_port for daemon in p4_layout.daemons if ng.ping(port=daemon.ng_port, timeout=0.15)]
-            if interrupted:
-                result["failed"] = True
-                result["errors"].append("ensaio P4 interrompido")
+        if interrupted:
+            result["failed"] = True
+            result["errors"].append("ensaio Bridge interrompido")
         try:
             result["drain"]["ng_ping_after_stop"] = ng.ping(port=ng_port, timeout=0.5)
         except Exception:

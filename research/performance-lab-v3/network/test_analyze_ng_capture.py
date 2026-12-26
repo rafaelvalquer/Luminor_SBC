@@ -5,11 +5,11 @@ from analyze_ng_capture import ng_commands
 
 
 class NgCaptureTests(unittest.TestCase):
-    def audit(self, frames, ports):
+    def audit(self, frames, ports, **kwargs):
         with patch("analyze_ng_capture._iter_pcap", return_value=frames), patch(
             "analyze_ng_capture._ipv4_udp", side_effect=lambda frame, _: frame,
         ):
-            return ng_commands(None, f"{len(frames)} packets captured\n0 packets dropped by kernel\n", ports)
+            return ng_commands(None, f"{len(frames)} packets captured\n0 packets dropped by kernel\n", ports, **kwargs)
 
     def test_cookies_are_independent_on_each_server_socket(self):
         host, client = "127.0.0.1", 49100
@@ -43,6 +43,15 @@ class NgCaptureTests(unittest.TestCase):
         self.assertNotIn("per_port", report)
         self.assertEqual(report["first_unanswered"], [{"epoch": 1.0, "client_port": 49100, "command": "ping"}])
 
+    def test_unanswered_window_counts_beyond_preview(self):
+        host = "127.0.0.1"
+        frames = [
+            (float(index), (host, host, 49100, 2223, f"{index} d7:command4:pinge".encode(), 0), 1)
+            for index in range(20)
+        ]
+        report = self.audit(frames, (2223,), window=(15.0, 17.0))
+        self.assertEqual(report["first_unanswered"][-1]["epoch"], 9.0)
+        self.assertEqual(report["unanswered_in_window"], 2)
 
 if __name__ == "__main__":
     unittest.main()

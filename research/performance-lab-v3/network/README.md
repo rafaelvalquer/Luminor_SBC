@@ -71,6 +71,72 @@ Os quatro grupos foram comparáveis em cada namespace e os nove contadores UDP e
 
 A evidência está em `.work/wsl-p5-veth-preflight-retry-20261226`, com o executor em `run.sh` e SHA-256 `ba3a628e600ec1d6e39cd969112455ef9e26372eca58bf6ce60b37e3e4fc08d2` do TSV de pacotes em ambas as pontas. O próximo ensaio é o Bridge PCMA a c10, 2 CAPS por 60 s, com NG em loopback e janela RTP comum.
 
+## Bridge PCMA c10 em veth
+
+Na referência Ryzen com Debian 13 em WSL2, o executor fixa PCMA bidirecional
+a 20 ms, 10 chamadas simultâneas, 2 CAPS e 60 s sustentados. A captura SIP
+fica em `sbcv`, o NG no loopback do SBC e o SIPp em `genv`. O executor
+vincula o endereço de rede do gerador ao descritor do namespace e confere
+o NSID pelo kernel. O namespace de PID descartável encerra os processos
+do ensaio em caso de falha.
+
+~~~bash
+sudo bash research/performance-lab-v3/network/run_veth_bridge.sh "$EVIDENCE" "$RUNTIME"
+python3 -B research/performance-lab-v3/network/audit_veth_bridge.py "$EVIDENCE"
+(cd "$EVIDENCE" && sha256sum -c manifest.sha256)
+~~~
+
+Use um diretório novo em um volume gravável. As CPUs reservadas na
+bancada são 16/18/20/22 para SBC, 24/26 para SIPp, 12/8 para as capturas
+veth e 14 para orquestração, SIP e NG. O executor guarda os PCAPs em tmpfs
+durante a carga e valida a cópia antes de liberar o espaço. A auditoria
+exige captura íntegra, correspondência de datagramas no veth, confirmação
+SIP e NG, PCMA em quatro pernas com 160 ticks por pacote adjacente,
+drenagem e inventário do host conferido. Os deltas são recompostos dos
+snapshots brutos. Cada snapshot tem seus próprios limites monotônicos.
+A janela de 60 s usada nos PCAPs é comum às duas pontas.
+
+O primeiro ensaio gravou diretamente no volume montado do Windows
+e registrou 819 descartes de captura em `sbcv` e 815 em `genv`.
+A repetição em tmpfs e com CPUs de captura distintas verificou 143.054
+datagramas por ponta e 59.793 pares PCMA com zero descartes.
+A alteração combinada qualifica a coleta neste cenário. A causa de cada
+descarte da rodada inicial ficou indeterminada.
+
+A execução final encerrou com `PASS` em
+`.work/wsl-p5-veth-bridge-c10-final-20261226`, com OpenSIPS 3.6,
+RTPengine 12.5.1.31 em userspace e kernel WSL2 6.6.87.2 no Ryzen 9
+5950X. O SIPp concluiu 142/142 chamadas em cada ponta, a 2,00 CAPS
+e com 10 chamadas em média na janela. Cada lado observou 143.114
+datagramas, 120.956 deles na janela comum. Os conteúdos coincidiram
+e nenhum coletor descartou pacotes.
+
+| Indicador | Resultado |
+| --- | ---: |
+| Estabelecimento SIP p99 | 1,694 ms |
+| Encaminhamento RTP p99 | 0,103 ms |
+| Maior jitter por fluxo | 3,95 ms |
+| CPU RTPengine (% de uma CPU) | 4,119% |
+| Pico de RSS do SBC | 89,11 MiB |
+| Pares PCMA | 29.881 ida e 29.937 volta |
+| Confirmações NG | 142 OFFER, 142 ANSWER e 142 DELETE |
+| Sessões e grupos residuais | 0 |
+
+A análise registrou 130 SSRCs pareados em cada sentido, intervalos
+adjacentes de 160 ticks, zero perdas de sequência e payloads idênticos.
+As janelas dos snapshots de rede duraram 59,992 s. As leituras das
+duas pontas ficaram a até 12,799 ms entre si na abertura e 1,556 ms no
+fechamento. Nenhuma interface teve erros ou descartes. Um controle
+Linux confirmou a rejeição de outro par com ifindex coincidente.
+
+O SHA-256 de `audit.json` é
+`5675fb674fd6729c2f6d8c3ca51bbb26b1b918fa77536fbab740100b03343ffb`.
+O manifesto local de 45 arquivos conferiu,
+com SHA-256 `5300183785617e88aead01f08a7025ad630ff810a581500f223cb51832c404bf`.
+O replay no Debian foi idêntico e as 149 regressões passaram.
+O próximo patamar é c128 a 10 CAPS por veth com espaço para as capturas
+integrais. Enlace físico e métricas de NIC seguem pendentes.
+
 ## Sequência P5
 
 1. Reaproveite a matriz local com --network none e endereços no loopback como

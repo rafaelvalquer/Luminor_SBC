@@ -40,7 +40,7 @@ P7 c500 foi REJECTED para a configuração exercitada após dois SIGABRT em __ur
 
 P8 confirmou Reference e Optimized carregadas em processos distintos no canário PCMA ↔ G.729. As duas direções tiveram 64 transcoders ativos e contadores NG crescentes. O sinal de teste G.729 veio da Reference em ambos os casos. [Evidência RC.2](results/P8-RC2-ABI.md)
 
-P4 tem layout de bancada e contrato de afinidade, gatilhos de validação do launcher RC.2 e limites preliminares de portas. P5 tem instrumento passivo para comparar janelas por interface e namespace, com fixtures aprovadas. O pré-flight veth confirmou os dois namespaces e a integridade de 200 datagramas. Faltam o Bridge PCMA por veth e o benchmark com gerador externo em enlace qualificado. [Multi-instância](multi-instance/README.md) · [Rede](network/README.md)
+P4 tem layout de bancada e contrato de afinidade, gatilhos de validação do launcher RC.2 e limites preliminares de portas. P5 tem instrumento passivo para comparar janelas por interface e namespace, com fixtures aprovadas. O Bridge PCMA c10 por veth passou em Debian com 142/142 chamadas, zero descartes, 59.818 pares PCMA e NG drenado. Faltam c128 por veth e o benchmark com gerador externo em enlace qualificado. [Multi-instância](multi-instance/README.md) · [Rede](network/README.md)
 
 A triagem Ryzen terminou com 30/30 rodadas. A configuração G de oito pollers e oito epolls foi selecionada para ABBA, com −10,28% de CPU no RTPengine, IC95% exploratório [−17,82%, −2,74%] e p99 RTP ≤1,264 ms. D e I ultrapassaram 5 ms e seguem na investigação de cauda. A fila liberou o canário local e a prova de kernel. [Relatório da triagem](results/EXP-EPOLL-001-RYZEN.md)
 

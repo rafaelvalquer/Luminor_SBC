@@ -49,7 +49,7 @@ def verified_files(root):
     return ports
 
 
-def ng_commands(capture, capture_log, ports=(NG_PORT,)):
+def ng_commands(capture, capture_log, ports=(NG_PORT,), *, window=None):
     requests, replies = defaultdict(list), defaultdict(list)
     per_port = Counter()
     sockets = set(ports)
@@ -70,7 +70,7 @@ def ng_commands(capture, capture_log, ports=(NG_PORT,)):
         raise ValueError("PCAP NG sem cobertura comprovada")
 
     scoped = sockets != {NG_PORT}
-    report = summarize_commands(requests, replies, packets, scoped)
+    report = summarize_commands(requests, replies, packets, scoped, window=window)
     if scoped:
         report["per_port"] = {
             str(port): summarize_commands(
@@ -82,7 +82,7 @@ def ng_commands(capture, capture_log, ports=(NG_PORT,)):
     return report
 
 
-def summarize_commands(requests, replies, packets, scoped):
+def summarize_commands(requests, replies, packets, scoped, *, window=None):
     counts = defaultdict(Counter)
     delays = defaultdict(list)
     unanswered = []
@@ -106,12 +106,15 @@ def summarize_commands(requests, replies, packets, scoped):
         counts[command].update({result.decode(): 1})
         delays[command].append((when - at) * 1000)
 
-    return {
+    report = {
         "packets": packets, "orphan_reply_cookies": len(replies.keys() - requests.keys()),
         "commands": {command: {**row, "reply_delay_ms": _percentiles(delays[command])}
                      for command, row in counts.items()},
         "first_unanswered": sorted(unanswered, key=lambda row: row["epoch"])[:10],
     }
+    if window is not None:
+        report["unanswered_in_window"] = sum(window[0] <= item["epoch"] < window[1] for item in unanswered)
+    return report
 
 
 def socket_statistics(path):

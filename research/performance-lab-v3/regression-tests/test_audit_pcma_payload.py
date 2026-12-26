@@ -58,3 +58,20 @@ class PcmaPayloadTest(unittest.TestCase):
             "outside_matched_span": 1,
             "without_matched_ssrc": 1,
         })
+
+    def test_window_pairs_boundary_packets_and_exposes_entire_missing_stream(self):
+        uac, uas, sbc = "192.168.56.10", "192.168.56.30", payload.SBC_IP
+        content = self.header + b"A" * 160
+        other_stream = self.header[:-1] + bytes([124]) + b"A" * 160
+        frames = [
+            (0.999, (uac, sbc, 21000, 30000, content, 200), 1),
+            (1.001, (sbc, uas, 30002, 22000, content, 200), 1),
+            (1.100, (uac, sbc, 21002, 30002, other_stream, 200), 1),
+        ]
+        with patch.object(payload, "_iter_pcap", return_value=iter(frames)), patch.object(
+            payload, "_ipv4_udp", side_effect=lambda data, linktype: data
+        ):
+            forward, _ = payload.audit(Path("fixture"), [{"uac_ip": uac, "uas_ip": uas}], window=(1.0, 1.2))
+        self.assertEqual(forward["matched"], 1)
+        self.assertEqual(forward["ingress_only"], 1)
+        self.assertEqual(forward["ingress_only_positions"]["without_matched_ssrc"], 1)

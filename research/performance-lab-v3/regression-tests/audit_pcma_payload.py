@@ -67,7 +67,7 @@ def stream_delay_summary(ingress, egress, matched):
     }
 
 
-def audit(path, shards, *, stream_delays=False):
+def audit(path, shards, *, stream_delays=False, window=None):
     paths = {}
     for index, shard in enumerate(shards):
         uac, uas = shard["uac_ip"], shard["uas_ip"]
@@ -81,6 +81,8 @@ def audit(path, shards, *, stream_delays=False):
     }
     duplicates = Counter()
     for at, data, linktype in _iter_pcap(path, strict_records=True):
+        if window is not None and not window[0] - 0.25 <= at < window[1] + 0.25:
+            continue
         udp = _ipv4_udp(data, linktype)
         if udp is None or udp[:2] not in paths:
             continue
@@ -99,6 +101,11 @@ def audit(path, shards, *, stream_delays=False):
         for direction in ("forward", "reverse"):
             ingress = packets[("ingress", index, direction)]
             egress = packets[("egress", index, direction)]
+            if window is not None:
+                active_keys = {key for packets in (ingress, egress) for key, (at, _) in packets.items()
+                               if window[0] <= at < window[1]}
+                ingress = {key: ingress[key] for key in active_keys & ingress.keys()}
+                egress = {key: egress[key] for key in active_keys & egress.keys()}
             matched = ingress.keys() & egress.keys()
             row = {
                 "shard": index, "direction": direction, "matched": len(matched),
