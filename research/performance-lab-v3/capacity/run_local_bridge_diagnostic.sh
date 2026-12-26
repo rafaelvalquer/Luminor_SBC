@@ -26,6 +26,9 @@ user_namespace=(--user --map-root-user)
 if [[ ${LUMINOR_BRIDGE_TRACEFS:-} || ${LUMINOR_BRIDGE_TID_HELPER:-} || ${LUMINOR_BRIDGE_TRACE_INSTANCE:-} ]]; then
     [[ $EUID == 0 && $layout == bridge-no-stdin && $profile =~ ^(c16|c1000|c1125)$ ]]
     observer_args=(--bridge-engine-sched "${LUMINOR_BRIDGE_TRACEFS:?}" "${LUMINOR_BRIDGE_TID_HELPER:?}" "${LUMINOR_BRIDGE_TRACE_INSTANCE:?}")
+    if [[ ${LUMINOR_BRIDGE_TRACE_OFFSET:-} || ${LUMINOR_BRIDGE_TRACE_DURATION:-} ]]; then
+        observer_args+=(--bridge-sched-slice "${LUMINOR_BRIDGE_TRACE_OFFSET:?}" "${LUMINOR_BRIDGE_TRACE_DURATION:?}")
+    fi
     user_namespace=()
 fi
 case $profile in

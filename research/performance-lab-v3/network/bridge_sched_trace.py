@@ -38,7 +38,7 @@ def tid_filter(field, tids):
 
 
 @contextmanager
-def observe(roots, tracefs, helper, instance_name, out):
+def observe(roots, tracefs, helper, instance_name, out, plan=None):
     if not re.fullmatch(r"luminor_bridge_[0-9a-f]{12}", instance_name):
         raise ValueError("Nome inválido para a instância tracefs do Bridge.")
     rosters = {role: roster(root) for role, root in roots.items()}
@@ -78,31 +78,74 @@ def observe(roots, tracefs, helper, instance_name, out):
             setting(event / "enable", 1)
 
         done = threading.Event()
-        anchors = [anchor()]
+        armed = threading.Event()
+        ready = threading.Event()
+        anchors = []
+        bounds = []
+        failures = []
+        sampling = {}
         clock_cpu_ns = 0
+        origin = None
 
-        def collect_clock():
+        def arm(launch_mono):
+            nonlocal origin
+            if armed.is_set():
+                raise ValueError("A janela tracefs já foi armada.")
+            origin = round(launch_mono * 1e9)
+            armed.set()
+
+        def collect():
             nonlocal clock_cpu_ns
-            start = time.thread_time_ns()
-            while not done.wait(0.5):
-                anchors.append(anchor())
-            clock_cpu_ns = time.thread_time_ns() - start
-
-        clocks = threading.Thread(target=collect_clock, name="bridge-sched-clock")
-        clocks.start()
-        trace_start = time.monotonic_ns()
-        try:
-            setting(instance / "tracing_on", 1)
-            yield
-        finally:
+            cpu_start = time.thread_time_ns()
+            armed.wait()
+            if done.is_set():
+                return
+            if plan is not None:
+                target = origin + round(plan[0] * 1e9)
+                if done.wait(max(0, (target - time.monotonic_ns()) / 1e9)):
+                    return
+            start = time.monotonic_ns()
             try:
-                setting(instance / "tracing_on", 0)
+                setting(instance / "tracing_on", 1)
+                on = time.monotonic_ns()
+                deadline = None if plan is None else on + round(plan[1] * 1e9)
+                try:
+                    anchors.append(anchor())
+                    ready.set()
+                    while deadline is None or time.monotonic_ns() < deadline:
+                        remaining = 0.5 if deadline is None else max(0, (deadline - time.monotonic_ns()) / 1e9)
+                        if done.wait(min(0.5, remaining)):
+                            break
+                        anchors.append(anchor())
+                    if deadline is not None:
+                        sampling.update(armed_ns=origin, target_start_ns=target, tracing_on_ns=on,
+                                        target_end_ns=deadline, complete=time.monotonic_ns() >= deadline)
+                finally:
+                    setting(instance / "tracing_on", 0)
+                bounds.extend((start, time.monotonic_ns()))
+            except (OSError, ValueError) as exc:
+                failures.append(exc)
             finally:
-                trace_end = time.monotonic_ns()
-                done.set()
-                clocks.join()
+                ready.set()
+                clock_cpu_ns = time.thread_time_ns() - cpu_start
 
-        anchors.append(anchor())
+        clocks = threading.Thread(target=collect, name="bridge-sched-clock")
+        clocks.start()
+        try:
+            if plan is None:
+                arm(time.monotonic())
+                if not ready.wait(3) or failures:
+                    raise ValueError("Coleta tracefs sem prontidão.") from (failures[0] if failures else None)
+            yield arm
+        finally:
+            done.set()
+            armed.set()
+            clocks.join()
+        if failures:
+            raise ValueError("Falha da thread de coleta tracefs.") from failures[0]
+        if len(bounds) != 2 or len(anchors) < 2:
+            raise ValueError("Janela tracefs não observada ou incompleta.")
+        trace_start, trace_end = bounds
         if any(roster(root) != rosters[role] for role, root in roots.items()):
             raise ValueError("Identidade ou topologia das engines mudou durante a coleta.")
         loss = overruns(instance)
@@ -112,6 +155,7 @@ def observe(roots, tracefs, helper, instance_name, out):
             {"engines": rosters, "tasks": tasks, "calibration_pause_ns": pauses, "clock": "mono",
              "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
              "anchors": anchors, "overruns": loss, "collector_cpu_ns": clock_cpu_ns,
+             "sampling_plan_s": plan, "sampling": sampling,
              "tracing_start_ns": trace_start, "tracing_end_ns": trace_end},
             indent=2,
         ) + "\n", encoding="utf-8")

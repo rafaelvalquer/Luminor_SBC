@@ -60,6 +60,8 @@ O replay P10 conciliou 3.429 diálogos c1000/c1125. Das 41 chamadas c1125 acima 
 
 O c1125 diagnóstico completou 1.777 chamadas, 10 CAPS, três amostras RTP e zero sessões residuais. O p99 SIP foi 7,153 ms na rodada e 6,539 ms na janela sustentada. O tracefs teve sobrescritas e o auditor rejeitou a trilha de escalonamento. As 208 regressões passaram. [Repetição diagnóstica](capacity/README.md#repetição-diagnóstica-c1125)
 
+O recorte tracefs ancorado no lançamento do SIPp passou no c16. O canário completou três segundos, conciliou 5.009 eventos sem perda e aprovou 211 regressões. O c1125 terá uma janela de sete segundos a partir de 109 s, cobrindo a posição da maior espera histórica. [Recorte](capacity/README.md#recorte-de-escalonamento-relativo-ao-sipp)
+
 O Windows reportou 0x80070070 com cerca de 21 MiB livres em C:. O reinício do Docker recuperou o daemon e outros projetos voltaram a subir. A triagem P1.2 tem uma rodada interrompida antes de produzir evidência válida. A retomada de carga depende de espaço no volume do sistema e de uma reserva exclusiva do Ryzen.
 
 A reconciliação P2 passou em duas rodadas no Debian WSL2, com 32 regressões multi-instance aprovadas. Cada prova confirmou um DELETE para A e 160 pacotes PCMA da sessão B intactos. [Prova no fio](multi-instance/NG_DEFERRED_CLEANUP_WIRE.md)

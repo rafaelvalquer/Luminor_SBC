@@ -176,6 +176,14 @@ O verificador registrou 25.288.287 sobrescritas nos buffers tracefs em oito CPUs
 
 Evidência em `E:/Luminor-SBC-evidence/P10-Bridge-sched.3E1bxBAN`, SHA-256 de `verification.sha256` `93d762676daa2f75835f7bb73bfc7dfd211238ae0ecafc45bfc8c8037852a95`. As 208 regressões passaram, incluindo testes que verificam a compactação de TIDs sem incluir lacunas.
 
+### Recorte de escalonamento relativo ao SIPp
+
+O primeiro INVITE da pior chamada c1125 histórica ocorreu 112,806 s após a referência de lançamento do SIPp. Seu primeiro `100 Trying` saiu aos 114,099 s dessa referência. O próximo diagnóstico agenda sete segundos de trace a partir de 109 s. Os PCAPs e o sampler mantêm a cobertura da rodada.
+
+O coletor registra a referência monotônica de lançamento, o alvo, a ativação observada e a conclusão do prazo. O auditor rejeita o plano interrompido, limita os intervalos às âncoras dentro do trace e sinaliza quando a pior espera SIP fica fora desse recorte. Mantém a rejeição de sobrescritas. As medições de CPU do coletor se referem à thread Python que registra as âncoras.
+
+O canário c16 iniciou 0,144 ms após o alvo de dois segundos, completou o recorte de três segundos e teve 5.009 eventos validados sem perda, para as duas engines. Os testes cobriram offset divergente e encerramento antecipado. As 211 regressões passaram. Evidência em `E:/Luminor-SBC-evidence/P10-Bridge-sched.3FcEDTvo`, SHA-256 de `verification.sha256` `c8e29100402042c4bc453a8a6ad3c9f525d973abe466e6f7ee92ac9544b00866`. O recorte aguarda a repetição em c1125 com bancada reservada.
+
 ## Auditoria PCMA dos trechos capturados
 
 O auditor verificou o SHA-256 de oito PCAPs e comparou os bytes dos pares por shard, direção, SSRC, sequência e timestamp RTP. A posição dos pacotes sem par foi calculada em cada lado, entre o primeiro e o último pacote pareado do mesmo SSRC.

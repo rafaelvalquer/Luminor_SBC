@@ -565,6 +565,8 @@ def main() -> int:
                         help="histograma de recvmmsg no diagnóstico Bridge veth P6")
     parser.add_argument("--bridge-engine-sched", nargs=3, metavar=("TRACEFS", "TID_HELPER", "INSTANCE"),
                         help="diagnóstico isolado de escalonamento das duas engines")
+    parser.add_argument("--bridge-sched-slice", nargs=2, type=float, metavar=("OFFSET", "DURATION"),
+                        help="janela de escalonamento em segundos a partir do lançamento do SIPp")
     parser.add_argument("--keep-full-pcap", action="store_true")
     parser.add_argument("--pcap-sample-packets", type=int, default=1000)
     parser.add_argument("--force", action="store_true")
@@ -629,6 +631,11 @@ def main() -> int:
             for family in ("-4", "-6")
         ):
             parser.error("--bridge-engine-sched exige somente loopback e ausência de rota padrão")
+    if args.bridge_sched_slice:
+        offset, duration = args.bridge_sched_slice
+        if (not args.bridge_engine_sched or not all(math.isfinite(value) for value in (offset, duration))
+                or offset < 0 or duration < 1):
+            parser.error("--bridge-sched-slice exige tracefs, deslocamento não negativo e duração de pelo menos um segundo")
     observer = args.rtpengine_epoll_observer
     if observer is not None:
         if (mode != "bridge" or not args.exploration or args.qualification
@@ -999,6 +1006,7 @@ def main() -> int:
     prior_term = signal.signal(signal.SIGTERM, mark_interrupted) if isolated_groups else None
     trace_stack = ExitStack()
     trace_event = None
+    arm_sched_trace = None
     try:
         # SBC: RTPengine + OpenSIPS
         relay_binary = str(args.runtime / "bin/rtpengine")
@@ -1124,7 +1132,8 @@ def main() -> int:
             mount, calibration, instance = args.bridge_engine_sched
             tracefs, helper = (Path(path).resolve(strict=True) for path in (mount, calibration))
             roots = {"opensips": {sip.pid: process_roots[sip.pid]}, "rtpengine": {rtp.pid: process_roots[rtp.pid]}}
-            trace_stack.enter_context(bridge_sched_trace.observe(roots, tracefs, helper, instance, out))
+            arm_sched_trace = trace_stack.enter_context(
+                bridge_sched_trace.observe(roots, tracefs, helper, instance, out, args.bridge_sched_slice))
         if args.rtpengine_p6_tracefs:
             sys.path.insert(0, str(HERE.parents[2] / "research/performance-lab-v3/native-rtp"))
             import recv_tracefs
@@ -1196,6 +1205,8 @@ def main() -> int:
         sampler.start()
         launch_mono_base = time.monotonic()
         launch_start_epoch = time.time()
+        if arm_sched_trace is not None and args.bridge_sched_slice:
+            arm_sched_trace(launch_mono_base)
         if generator_prefix and not args.p5_veth_drain:
             offset = call_duration_s + rate["stagger_last_s"] + settle
             save_json(out / "veth-window.json",
