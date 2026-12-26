@@ -352,6 +352,19 @@ Para OpenSIPS, os roteiros removeram `.o`, `.d` e `.so` das cópias e executaram
 
 O índice `engine-clean-replay.sha256` tem SHA-256 `9592792163062aa92cad042d9aa0b82431a992d5dee4fefb75b7ae14534e3619`. O CycloneDX v7 vincula os cinco ELF, mantém a composição incompleta e passou no esquema 1.5 em duas gerações idênticas. O SHA-256 de `luminor-sbc-213a9e3e-v7.cdx.json` é `cb847b4490916fa2bcbc37c4c2e61cf4e5e4f8ba21c68cd940f21ea38c9c9955`. O índice `sbom-clean-replay.sha256` tem SHA-256 `b563ec00357ef2cd628a32d8b09a709813e5c45bcfff15592ca27e116b48c45c`.
 
+#### Reconstrução do core pareado e origem APT em 213a9e3e
+
+O roteiro em `provenance-audit/opensips-core-clean` retomou a receita e os patches de `e3d4fd36` com o tarball OpenSIPS 3.6.10 de SHA-256 `3c1efc45ba181eda6a4e65cb9fb74eb9d9b12872f29ef95ffa615b05dd83dbce`. O pacote OpenSIPS base foi extraído em tmpfs como insumo, mantendo seus arquivos de produção fora do build. A receita aplicou os patches da candidata, usou o caminho histórico e fixou `SOURCE_DATE_EPOCH` a partir do horário exibido pelo binário de referência. A compilação executou em Debian sem rede com `make -j2 opensips` e `make -j2 modules`. O core pareado e `tm.so` conferiram byte a byte com os ELF extraídos do .deb de `213a9e3e`.
+
+| ELF | SHA-256 | Build ID |
+| --- | --- | --- |
+| Core OpenSIPS pareado | `1ac19cb89336682c1775a59733d5bb52dcef716bdf7d2270e1f06e1613981583` | `d09abb9fb6956f16646e70e7faeccff7f1437ff8` |
+| `tm.so` | `70628ca521e2765efcf9392f97e338ea80b2a404dfee93cf7cb0fbb1e244fbd2` | `5b53b6cc5ef368babead9a47069f18c623496963` |
+
+Em `provenance-audit/opensips-apt-origin`, `sqv --cleartext` verificou offline o `InRelease` do repositório OpenSIPS Trixie de 24/12/2026 com a chave registrada `6173E83AE3161724CC8A73F781CE21E7049AD65B`. O SHA-256 e o tamanho do índice `3.6-releases/binary-amd64/Packages` conferiram com o conteúdo assinado. As entradas de `opensips` e `opensips-auth-modules` 3.6.10-1 amd64 conferiram com os dois .deb distribuídos. Alterar o campo `Origin` fez a verificação da assinatura falhar. Esta evidência autentica os pacotes de terceiros pelos bytes recebidos. A reconstrução do .deb do fornecedor depende de suas fontes e ambiente de empacotamento.
+
+O CycloneDX v8 registra sete ELF locais reconstruídos e os dois pacotes OpenSIPS autenticados. Passou no schema 1.5 em duas gerações idênticas. O artefato separado `luminor-sbc-213a9e3e-v8.cdx.json` tem SHA-256 `37057b6ab9d2b7efa4e9f6263ada389e442633ecf438d4d2f019509aa0bb0b29`. O índice `sbom-opensips-origin.sha256` tem SHA-256 `b8478add75a6722987f89ce71ec36b847ace2824b4ea5e157bc7e23afa4f1501`. O bundle testado é o mesmo `213a9e3e`. A composição segue incompleta enquanto houver lacunas de procedência e declarações de distribuição em aberto.
+
 #### Distribuição 21ecd5d2 com a guarda W2
 
 A distribuição da revisão de código `cac2f99090e4c2c1f880c1074142ef499cf50c9c` mantém os executáveis de mídia de `1b420a3f`, acrescenta a proteção do launcher e o marcador do compilador e usa os pacotes pareados `0.1.0~ngid8defer10+w2deferred1`. O resultado instalado cobre o preflight, a recusa pela API e o RTP/RTCP do perfil ativo. A prova P7 de dois boots registrada acima pertence ao manifesto anterior. [Recusa instalada](../development/media-p2.md#recusa-instalada-em-21ecd5d2).
