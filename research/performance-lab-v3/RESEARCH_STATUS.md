@@ -56,6 +56,8 @@ P3.2 passou no guest Debian com mudança de endpoint no mesmo diálogo PCMA, enc
 
 P10 passou exploratoriamente em c1000. Em c1250, a primeira rodada deixou 674 sessões NG e a repetição instrumentada drenou todas. c1125 perdeu a primeira amostra RTP e registrou SIP p99 de 415,429 ms. Os três patamares orientam o próximo teste de confiabilidade e os gates de RC.1 seguem pendentes. [Fronteira Bridge](capacity/README.md)
 
-O Windows reportou 0x80070070 com cerca de 21 MiB livres em C:. O reinício do Docker recuperou o daemon e outros projetos voltaram a subir. A triagem P1.2 tem uma rodada interrompida antes de produzir evidência válida. A retomada de carga depende de espaço no volume do sistema e de uma reserva exclusiva do Ryzen. A fixture P2 simulada passou 26 testes com a suíte multi-instance. A prova P2 no fio segue pendente.
+O Windows reportou 0x80070070 com cerca de 21 MiB livres em C:. O reinício do Docker recuperou o daemon e outros projetos voltaram a subir. A triagem P1.2 tem uma rodada interrompida antes de produzir evidência válida. A retomada de carga depende de espaço no volume do sistema e de uma reserva exclusiva do Ryzen.
+
+A reconciliação P2 passou em duas rodadas no Debian WSL2, com 32 regressões multi-instance aprovadas. Cada prova confirmou um DELETE para A e 160 pacotes PCMA da sessão B intactos. Correlacionar BYEs reais e inventário NG no cenário de carga segue pendente. [Prova no fio](multi-instance/NG_DEFERRED_CLEANUP_WIRE.md)
 
 O observador P1.2 passou no Debian local já ativo no WSL2. O teste cobriu a falha de ciclo de vida identificada na revisão e rejeitou o rascunho. O canário RTP verificou 160 pacotes PCMA por braço. Um poller de mídia e o cpoller registraram prontidão no braço observado, com cinco TIDs verificados e zero omissões. A comparação de sobrecarga e a triagem com carga aguardam a reserva da bancada. [Prova PCMA](profiling/epoll-observer/README.md#canário-pcma-bidirecional)

@@ -34,6 +34,7 @@ NG_PORT = 22230
 FIRST_MEDIA, LAST_MEDIA = 30000, 30099
 PROOF_SET = 43  # identificador lógico da fixture, sem tabela no kernel
 LAUNCH_SCOPE = "LUMINOR_P2_WIRE_PARENT_NETNS"
+LAUNCH_USER_SCOPE = "LUMINOR_P2_WIRE_PARENT_USERNS"
 
 
 def netns(pid):
@@ -43,6 +44,10 @@ def netns(pid):
 def identity(pid):
     raw = Path(f"/proc/{pid}/stat").read_text()
     return int(raw.rsplit(") ", 1)[1].split()[19])
+
+
+def namespace_pids():
+    return {int(p.name) for p in Path("/proc").iterdir() if p.name.isdecimal()}
 
 
 def require_loopback():
@@ -148,8 +153,7 @@ class FixtureBackend:
                 or identity(owner.pid) != owner.start_ticks
                 or Path(f"/proc/{owner.pid}/exe").resolve(strict=True) != self.binary):
             raise OwnershipError("Mudou a identidade do daemon ou do namespace.")
-        pids = {int(p.name) for p in Path("/proc").iterdir() if p.name.isdecimal()}
-        if pids != {1, owner.pid}:
+        if namespace_pids() != {1, owner.pid}:
             raise OwnershipError("Há processos alheios no namespace privado.")
         if require_socket:
             inodes = ng_socket_inodes()
@@ -298,11 +302,12 @@ def stop_owned(proc, pidfd):
         raise OwnershipError("O daemon próprio não encerrou com SIGTERM.") from exc
 
 
-def run(binary, output, namespace):
+def run(binary, output, namespace, isolation):
     if ng_socket_inodes():
         raise OwnershipError("Já há um socket NG no namespace da prova.")
     proof = []
     result = {"schema": 1, "scope": "real_ng_and_pcma_no_real_sip", "status": "FAIL",
+              "isolation": isolation,
               "delete_requests": []}
     try:
         with ExitStack() as stack:
@@ -317,20 +322,31 @@ def run(binary, output, namespace):
             result["rtpengine_args"] = argv
             with (output / "rtpengine.log").open("xb") as log:
                 proc = subprocess.Popen(argv, cwd=output, env=env, stdout=log, stderr=subprocess.STDOUT)
-            pidfd = os.pidfd_open(proc.pid)
+            try:
+                pidfd = os.pidfd_open(proc.pid)
+            except OSError:
+                proc.kill()
+                proc.wait(timeout=4)
+                raise
             stack.callback(os.close, pidfd)
             stack.callback(stop_owned, proc, pidfd)
             backend = FixtureBackend(proc, binary, stack, proof, namespace)
             result["daemon"] = asdict(backend.owner)
             result["delete_requests"] = backend.deletes
-            deadline = time.monotonic() + 5
-            while not ng_socket_inodes():
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
                 backend.proof_guard(require_socket=False)
-                if time.monotonic() >= deadline:
-                    raise OwnershipError("Timeout aguardando o listener NG do filho.")
+                if ng_socket_inodes():
+                    try:
+                        if backend.healthy():
+                            break
+                    except TimeoutError:
+                        pass
                 time.sleep(0.05)
-            if not backend.healthy() or backend.list_calls():
-                raise OwnershipError("O daemon recém-iniciado precisa estar saudável e vazio.")
+            else:
+                raise OwnershipError("Timeout aguardando a prontidão NG do filho.")
+            if backend.list_calls():
+                raise OwnershipError("O daemon recém-iniciado precisa estar vazio.")
             target, survivor = backend.create(0), backend.create(1)
             lease = backend.freeze()
             terminal = Terminal(target, True, True, revision=lease.revision)
@@ -346,7 +362,7 @@ def run(binary, output, namespace):
                 raise OwnershipError("A prova não demonstrou deleção única e sobrevivência de B.")
             result.update(first=first, second=second, remaining_calls_before_stop=remaining,
                           bidirectional_pcma_packets=backend.relayed_packets)
-        if ng_socket_inodes() or {p.name for p in Path("/proc").iterdir() if p.name.isdecimal()} != {"1"}:
+        if ng_socket_inodes() or namespace_pids() != {1}:
             raise OwnershipError("Socket ou processo residual após parar o daemon.")
         result["teardown"] = "namespace_empty"
         result["status"] = "PASS"
@@ -362,27 +378,43 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", type=Path, required=True, help="bundle Linux verificado com bin/rtpengine e lib/")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--local-userns", action="store_true",
+                        help="cria namespaces privados de usuário, rede, PID e montagem no Linux local")
     args = parser.parse_args()
     try:
-        if (sys.platform != "linux" or not Path("/.dockerenv").is_file()
-                or not hasattr(os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal")):
-            raise OwnershipError("Use um contêiner Docker Linux isolado com suporte a pidfd.")
-        require_loopback()
+        if (sys.platform != "linux" or not hasattr(os, "pidfd_open")
+                or not hasattr(signal, "pidfd_send_signal")):
+            raise OwnershipError("A prova exige Linux com suporte a pidfd.")
+        if not args.local_userns and not Path("/.dockerenv").is_file():
+            raise OwnershipError("Use um contêiner Docker isolado ou a opção local de namespaces privados.")
         ip = shutil.which("ip")
         if ip is None:
             raise OwnershipError("A prova exige iproute2.")
-        require_no_default(ip)
         namespace = netns("self")
         outer = os.environ.pop(LAUNCH_SCOPE, None)
+        outer_user = os.environ.pop(LAUNCH_USER_SCOPE, None)
+        userns = os.readlink("/proc/self/ns/user")
+        if not args.local_userns or outer is not None:
+            require_loopback()
+            require_no_default(ip)
         if outer is None:
             unshare = shutil.which("unshare")
             if unshare is None:
                 raise OwnershipError("A prova exige util-linux unshare.")
             os.environ[LAUNCH_SCOPE] = namespace
-            os.execv(unshare, [unshare, "--net", "--pid", "--fork", "--kill-child", "--mount-proc",
+            user_flags = []
+            if args.local_userns:
+                os.environ[LAUNCH_USER_SCOPE] = userns
+                user_flags = ["--user", "--map-root-user"]
+            os.execv(unshare, [unshare, *user_flags, "--net", "--pid", "--fork", "--kill-child", "--mount-proc",
                                sys.executable, "-B", str(SCRIPT), *sys.argv[1:]])
         if not re.fullmatch(r"net:\[[0-9]+\]", outer) or outer == namespace or os.getpid() != 1 or netns(1) != namespace:
             raise OwnershipError("A prova precisa ser PID 1 em namespace de rede novo.")
+        if args.local_userns and (not re.fullmatch(r"user:\[[0-9]+\]", outer_user or "")
+                                  or outer_user == userns or os.readlink("/proc/1/ns/user") != userns):
+            raise OwnershipError("A prova local exige namespace de usuário novo.")
+        if namespace_pids() != {1}:
+            raise OwnershipError("O namespace PID precisa conter somente o executor antes da prova.")
         signal.signal(signal.SIGTERM, interrupted)
         runtime = args.runtime.resolve(strict=True)
         binary = (runtime / "bin" / "rtpengine").resolve(strict=True)
@@ -392,7 +424,10 @@ def main():
         output.mkdir(parents=True, mode=0o700, exist_ok=False)
         subprocess.run([ip, "link", "set", "dev", "lo", "up"], check=True, timeout=2)
         require_no_default(ip)
-        return run(binary, output, namespace)
+        isolation = {"mode": "local-userns" if args.local_userns else "docker",
+                     "outer_netns": outer, "netns": namespace,
+                     "outer_userns": outer_user, "userns": userns}
+        return run(binary, output, namespace, isolation)
     except (OSError, OwnershipError, subprocess.SubprocessError) as exc:
         parser.exit(2, f"Precondição da fixture P2: {exc}\n")
 

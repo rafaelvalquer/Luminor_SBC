@@ -4,7 +4,7 @@ Consulte [EXECUTION_STATE](EXECUTION_STATE.json) para localizar os artefatos e d
 
 1. Confirme espaço no volume do sistema, resposta do Docker e uma janela sem concorrência das outras cargas antes de iniciar medições no Ryzen.
 2. Compare a sobrecarga do [observador epoll por thread](profiling/epoll-observer/README.md) em janela dedicada antes da triagem P1.2. O unitário Linux e os canários NG e PCMA passaram no Debian local.
-3. Execute a [fixture P2 de reconciliação NG](multi-instance/NG_DEFERRED_CLEANUP_WIRE.md) em um daemon descartável. Os testes offline cobrem posse, geração, endpoints e idempotência. A execução no fio precisa confirmar a deleção dirigida e a mídia da sobrevivente com encerramento SIP simulado.
+3. Correlacione os diálogos, os BYEs e os comandos NG em uma nova reprodução c1250 instrumentada. A [fixture P2](multi-instance/NG_DEFERRED_CLEANUP_WIRE.md) já confirmou deleção dirigida e mídia sobrevivente no fio com encerramento SIP simulado.
 4. Quando houver bancada dedicada, repita o degrau Bridge c1125 com três capturas nas posições planejadas. Use a série para refinar o intervalo de capacidade e mantenha o teste de recuperação do NG separado da comparação de CPU.
 
 A prova QEMU de reoferta PCMA já confirmou kernel → userspace → kernel e preservação de RTCP. Capacidade em kernel exige bancada nativa e gerador qualificado. As oito coortes direcionais RC.2 no Ryzen já passaram. A requalificação na Hostinger depende da autorização da transferência dos insumos.

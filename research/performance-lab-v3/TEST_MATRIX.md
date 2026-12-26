@@ -10,6 +10,7 @@
 | P1.1 | Triagem concluída | 30/30 na triagem. ABBA G INCONCLUSIVE, 1/6 pares elegíveis, +17,358% de CPU nesse par. [Confirmação](results/P1-EPOLL-ABBA-G.md) |
 | P1.2–P1.3 | Unitário e canários NG e RTP PASS | WSL2 encaminhou 160 pacotes PCMA íntegros por braço. Um dos quatro pollers retornou eventos no canário. Triagem de tamanho interrompida por I/O do Docker antes da primeira rodada válida. Distribuição sob carga, sobrecarga, perf e afinidade pendentes. [Observador](profiling/epoll-observer/README.md) |
 | P2 c350 | Hipótese de inversão, mitigação INCONCLUSIVE | Dois perfis confirmam espera B2BL/B2BE durante stall. O ABBA recovery teve 1/3 blocos elegíveis. |
+| P2 reconciliação NG | Fixture no fio PASS | Duas provas WSL2 com um DELETE direcionado por rodada, replay idempotente e 160 pacotes PCMA íntegros da sobrevivente. BYEs reais e comportamento sob carga pendentes. [Prova](multi-instance/NG_DEFERRED_CLEANUP_WIRE.md) |
 | P3 kernel | Prova funcional PASS | PCMA, PCMU e G.729 em tabelas 43/44 e RTCP bidirecional em fio. Reoferta PCMA comprovou kernel → userspace → kernel. Capacidade e AUTO de produção pendentes. |
 | P4 | Bridge funcional PASS | 1×4 e 2×2 com duas chamadas, NG no set previsto, mídia sobrevivente e controles 403/404. Capacidade pendente. [Prova](results/P4-BRIDGE-DUAL.md) |
 | P5 | Fixtures e canário Linux PASS | Dez testes e quatro grupos de contadores comparados em netns isolada. Enlace externo e métricas de NIC pendentes. |
