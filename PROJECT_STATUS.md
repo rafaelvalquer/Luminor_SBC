@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Três cortes P8 passaram na candidata 7275913d
+
+Os testes descartaram a preparação interrompida, reverteram a publicação e preservaram o snapshot após o commit. O pós-commit manteve a marca do Ladder, 17 itens pendentes e as sete contagens SQL. P7 externa continua bloqueada pelo volume ext4 separado na Lightsail. QG7, o cenário integral e o soak de 72 horas continuam pendentes. [Cortes e hashes](docs/installation/restored-clean-debian13.md#recuperação-após-três-cortes-no-manifesto-7275913d).
+
 ## Restore P8 preservou a marca do Ladder na candidata 7275913d
 
 Origem e destino P8 instalaram os mesmos 464 pacotes Debian. O backup guardou 17 itens pendentes e a indicação de captura parcial. O destino recusou hash incorreto, manteve a marca no restore válido e passou uma nova chamada, chegando a quatro sessões, 28 CDRs e oito tentativas. O SBOM da mesma instalação foi atualizado com 1.478 vínculos Debian. [Backup e restore](docs/installation/restored-clean-debian13.md#backup-e-restore-com-a-marca-do-sip-ladder-no-manifesto-7275913d) · [Inventário](docs/installation/unified-debian13.md#inventário-debian-instalado-no-manifesto-7275913d).

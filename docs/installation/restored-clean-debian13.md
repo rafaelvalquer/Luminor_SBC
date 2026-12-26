@@ -6,7 +6,7 @@
 
 Na origem, o oráculo verificou a marca `capture_gap=true` e `partial=true` em um trace existente após uma atualização autorizada pelo papel do coletor. O backup formato 2 guardou as sete contagens `[2, 14, 26, 4, 4, 0, 8]`, 17 itens de fila e o arquivo frio com recibo. O segundo guest montou o backup somente para leitura, rejeitou o hash incorreto e restaurou o snapshot correto. A marca do mesmo trace estava presente antes de iniciar o replay. O replay reconciliou três sessões e a quarta chamada passou com RTP e RTCP em ambos os sentidos. O destino terminou com quatro sessões, 28 CDRs, oito tentativas, emissores RTCP conferidos e filas drenadas.
 
-O backup original manteve o hash. Os inventários Debian dos dois guests foram iguais por nome, versão e arquitetura, incluindo os sete pacotes entregues. A prova mantém o restore em guests descartáveis. O backup verificado segue disponível para as provas de corte.
+O backup original manteve o hash. Os inventários Debian dos dois guests foram iguais por nome, versão e arquitetura, incluindo os sete pacotes entregues. A prova mantém o restore em guests descartáveis. O mesmo backup foi usado nas provas de corte descritas abaixo.
 
 | Artefato em `/root/luminor-p7/candidate-capture-gap-5bd5a8c5-v2/p8-proof` | SHA-256 |
 | --- | --- |
@@ -15,6 +15,22 @@ O backup original manteve o hash. Os inventários Debian dos dois guests foram i
 | `backup-tested.raw` | `8660e2f417d36b38076910ca636e32be62e73e3dfc938f9023a70b2af9e74b37` |
 | `restore/evidence.sha256` | `6982ad235e6332f31d926fca0250fc002a3c0f7007136adad498adf77ffe2528` |
 | `restore/evidence/destination-4/call.pcap` | `e8227ad7b71742ff8c4b133e4bbba48a40f7417679fdaab9cca07b3963fb8975` |
+
+## Recuperação após três cortes no manifesto 7275913d
+
+No WSL `LuminorP7Debian13`, o comando `unshare --mount --propagation private bash cuts/run.sh` instalou o manifesto `7275913d` em um baseline Debian 13 limpo. O executor conferiu byte a byte os cinco auxiliares de recuperação do pacote com a revisão `5bd5a8c5`. Os três casos usaram clones ext4 independentes do mesmo baseline e o backup P8 somente para leitura. Os scripts ficam em `.worktrees/p7-defer7-offline-recovery/release-capture-gap-5bd5a8c5/cuts`.
+
+O host encerrou o QEMU com SIGKILL imediatamente após o marcador de cada fase. As três saídas foram 137. Cada retomada usou os mesmos discos do caso, registrou um novo ID de boot e confirmou 15 guardas systemd. Na preparação, a recuperação descartou os temporários. Na publicação, reverteu as mudanças. Os dois casos voltaram ao baseline com sete contagens SQL zeradas e filas vazias. Após o commit, o restore preservou as contagens `[2, 14, 26, 4, 4, 0, 8]`, os 17 itens pendentes, o arquivo frio com recibo e a marca do mesmo trace SIP. Uma segunda recuperação confirmou ausência de operação pendente em cada caso. Os discos de referência e o backup conservaram os hashes.
+
+O executor e `bash cuts/verify-results.sh` saíram com código zero. A segunda verificação conferiu o manifesto de evidências, os IDs de boot, os estados SQL e das filas e o marcador `P8_CAPTURE_GAP_AFTER_COMMITTED_CUT=PASS`. A prova simula perda abrupta do guest com o host WSL em execução e os clones em tmpfs.
+
+| Artefato em `/root/luminor-p7/candidate-capture-gap-5bd5a8c5-v2/p8-cuts` | SHA-256 |
+| --- | --- |
+| `SHA256SUMS` | `d3358e05704db2e361229c1239f908d61af239427229327621014cd10e9b9c6d` |
+| `harness.sha256` | `fdc7a9927f6eb33f219f1f18c33c983f4582555a52ef2d792303f71c940e544d` |
+| `runner.log` | `4a846220d67bcef53609be77da86b3f4248c05a062401d295dbf3352939c6e1d` |
+| `base/serial.log` | `e5704e373b79770b582e07357831a5ebff620a5ff8413fff5be7349c3e25d199` |
+| `cases/commit/evidence/gap.txt` | `0d594aaacee37d2c9dec76b0cc05e72136795d3d18a6b209dc01bbb6267750fc` |
 
 ## Backup W2/r2 com o Alpha empacotado em 6e5b0e17
 
