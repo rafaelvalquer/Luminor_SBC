@@ -52,3 +52,39 @@ curtos, identidade de PID trocada, NG ausente e desvios dos relógios. A série
 original Luminor c350 apresentou um alerta com 351 sessões NG, registrado a 70 s
 do início da coleta. A série Standard c350 teve cobertura elegível e ficou sem
 alerta. As duas continuam com seus vereditos originais FAIL e DEGRADED.
+
+## Coleta passiva de tarefas
+
+Quando o executor P2 autorizar uma coleta na bancada Linux, passe os
+PID:start_ticks dos próprios processos OpenSIPS. Repita --opensips para incluir
+os workers iniciados pelo ensaio. O coletor deve executar sob o mesmo UID
+efetivo do OpenSIPS, dentro do namespace de PIDs em que os pares foram
+registrados. Use um arquivo novo a cada captura.
+
+~~~bash
+timeout 5s python3 -B research/performance-lab-v3/opensips/collect_threads.py \
+    --opensips "$OPENSIPS_PID:$OPENSIPS_START_TICKS" > "$NEW_THREAD_EVIDENCE"
+~~~
+
+collect_threads.py ancora os diretórios de processos e tarefas com descritores
+de arquivo e confere PID, start_ticks, nome do processo e UID antes de ler
+wchan e stack. As tarefas também passam por uma conferência de grupo e
+identidade após as leituras. Uma divergência da identidade do processo invalida
+a captura inteira dele. Os resultados registram o relógio monotônico e a
+duração da coleta, ticks de CPU, estado, CPUs permitidas e trocas de contexto.
+wchan e stack usam nomes de símbolos sanitizados. Se o kernel negar acesso ou
+não fornecer esses campos, o resultado indica o motivo da indisponibilidade.
+
+O coletor usa leitura passiva de procfs, sem anexar depuradores e sem sinais aos
+processos do ensaio. O código de saída 0 indica que as identidades dos processos
+foram verificadas. Consulte o estado de cada tarefa e de cada campo para saber
+a cobertura. Código 1 indica processo rejeitado ou indisponível. Código 2
+indica erro de CLI ou indisponibilidade do procfs. O timeout do comando acima
+limita apenas o coletor.
+
+As fixtures com procfs artificial cobrem PID e TID reciclados durante a leitura,
+UID e grupo estrangeiros, indisponibilidade e sanitização dos símbolos.
+
+~~~powershell
+python -B research/performance-lab-v3/opensips/test_collect_threads.py
+~~~
