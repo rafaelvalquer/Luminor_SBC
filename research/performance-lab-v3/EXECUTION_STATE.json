@@ -5,8 +5,8 @@
   "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-dev",
   "phase": "P1 diagnóstico e controle, P2 mitigação inconclusiva, P3.2 reancoragem, P4 Bridge funcional, P8 e P10 preparação",
   "experiment": "P1.2 poller-size c1000",
-  "hypothesis": "O limite de 16 produz lotes cheios em c1000 com topologia 32/1. O braço a 128 mede a distribuição sem o teto de 16.",
-  "last_completed": "Canário observado c1000 com limite 16 elegível. 1.652 chamadas e DELETEs por identidade e 33.056 lotes cheios. A campanha ABBA anterior de F permanece NO_CONFIRMED_GAIN.",
+  "hypothesis": "Em c1000 32/1, reduzir de 128 para 16 eventos por espera pode alterar CPU e cauda de encaminhamento. O ABBA mede o efeito sem o observador.",
+  "last_completed": "Braços observados c1000 de 16 e 128 elegíveis. 1.652 chamadas e DELETEs por braço, com 33.056 e dois lotes cheios, respectivamente. A campanha de F permanece NO_CONFIRMED_GAIN.",
   "processes": [
     {
       "container": "luminor-expoll-codex-matrix",
@@ -167,7 +167,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Colher o braço c1000 observado de limite 128 e comparar os lotes com o canário de limite 16. A sobrecarga de CPU do observador segue inconclusiva.",
+  "next_action": "Colher sessão 95143 do primeiro bloco ABBA c1000 sem o observador, com 128 → 16 → 16 → 128. A comparação instrumentada demonstrou incidência de lotes cheios sob os dois limites.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",

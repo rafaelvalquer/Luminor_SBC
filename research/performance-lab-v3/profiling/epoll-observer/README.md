@@ -139,3 +139,28 @@ O canário de 60 s manteve 1.000 chamadas PCMA a 10 CAPS e conferiu 1.652 diálo
 Os 32 pollers reportaram 16.523.283 eventos e 10.201.819 esperas, com 33.056 lotes cheios e pico de 16 eventos. A amostra inclui toda a vida do daemon. O número de eventos por worker variou de 490.653 a 552.649. Nos três trechos RTP, 6.035 das 6.079 observações de SSRC por direção, shard e amostra tiveram pelo menos 20 pacotes pareados. O maior p95 de encaminhamento entre elas foi 1,461 ms.
 
 A auditoria ficou em `.work/wsl-p1-2-poller16-c1000-20261226/observer-audit.json`, SHA-256 `a8e0ac23103f2d8a539a75b4c665a69eb3a92365a79a08aa7f3cc016e87b0ca4`. O SHA-256 de `bridge/result.json` é `e6c17b0f27952ca49ded52f73ddc7f4a1f1a36721aa6c421ccbe8fed6bcd9af4`. Os hashes dos três PCAPs foram preservados após compactação, que recuperou 143.560.704 bytes. O braço de limite 128 usa o mesmo perfil e serve para comparar o tamanho dos lotes de forma descritiva. Ganhos de CPU ou latência precisam de pareamento com a instrumentação desativada.
+
+### Afinidade visível ao guest e caches do host
+
+No Ryzen 9 5950X da bancada, a API Win32 `GetLogicalProcessorInformation` retornou dois domínios L3 de 32 MiB. Um abrange as CPUs lógicas 0–15 e o outro as CPUs 16–31, na numeração nativa do Windows. A sondagem `lscpu` no Debian WSL2 registrou 16 núcleos, 32 CPUs lógicas e um único identificador L3 compartilhado. [Estrutura Win32 usada na leitura](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-system_logical_processor_information)
+
+A reserva separa SBC, SIPp e captura na topologia observada pelo Linux. A correspondência entre vCPUs e domínios de cache do host precisa ser demonstrada para atribuir efeitos de CCD, afinidade física ou SMT. Os artefatos `host-cpu-native-topology.json` e `guest-cpu-topology.json` estão na campanha c1000 de limite 128, com SHA-256 `fc2e5bad347a4f0c2b681f47d4169529d64016950478ba955d919400b89d3a2a` e `260cf3480514d452067813db7720967feff3597d52b1362fa30261aea0f4d369`.
+
+### Comparação descritiva dos lotes de 16 e 128 em c1000
+
+Os dois braços instrumentados usaram a mesma build, as mesmas bibliotecas, os mesmos parâmetros de tráfego e a mesma afinidade. O limite de lote foi a única diferença nos argumentos do RTPengine. Cada braço completou 1.652 chamadas e DELETEs NG com zero resíduos. A janela útil do sampler foi de 59 s em cada braço, com 5.899.129 e 5.899.624 pacotes encaminhados, respectivamente.
+
+| Limite | Esperas com eventos | Eventos | Lotes cheios | Maior lote | CPU instrumentada (% de um núcleo) | Maior p99 RTP interno (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 10.201.805 | 16.523.283 | 33.056 | 16 | 212,237 | 0,734 |
+| 128 | 11.491.270 | 16.523.670 | 2 | 128 | 228,966 | 0,379 |
+
+No braço de 128, 398 esperas devolveram mais de 16 eventos e duas atingiram o limite. O replay verificou 440.320 pares PCMA nesse braço. Das 6.083 observações de SSRC por direção, shard e amostra, 6.038 tinham pelo menos 20 pares. O maior p95 de encaminhamento por SSRC foi 0,523 ms. Um processo SIPp emitiu aviso interno de mídia, e as capturas independentes verificaram bytes e continuidade na amostra. Os deltas entre braços instrumentados são descritivos.
+
+O laudo do braço de 128 fica em `.work/wsl-p1-2-poller128-c1000-20261226/observer-audit.json`, SHA-256 `04d54d6c422d5ce2756aab099a37c3e46df51f4d2cbcba91f41c152f96ba3fb9`. O SHA-256 de `bridge/result.json` é `e67a2d0f2e99844f68ef02aebe124a419eb963bd166980515be426eb08168a20`. A compactação dos três PCAPs desse braço e de 12 PCAPs históricos de G preservou os hashes, recuperou 686.796.800 bytes e deixou 1.088.872.448 bytes livres em D:.
+
+### Primeiro bloco ABBA sem o observador
+
+A hipótese é que reduzir o limite de 128 para 16 altera o custo de CPU e a cauda de encaminhamento sob o mesmo tráfego. A ordem do primeiro bloco é 128 → 16 → 16 → 128. O perfil mantém 32 pollers em um epoll, 1.000 chamadas PCMA a 10 CAPS, uma janela de 60 s, as quatro CPUs lógicas do SBC e três trechos RTP. Os dois braços são controle do mesmo executável, com o observador desativado.
+
+Cada rodada exige os gates do Bridge, cobertura do sampler, mesma proveniência de binários e bibliotecas, confirmação dos DELETEs por identidade e zero resíduos. O bloco inicial estima a diferença pareada de CPU e p99 e registra a variação entre os dois controles de 128. A confirmação de ganho segue o critério P1 de três blocos, redução média de pelo menos 5% e IC95% abaixo de zero. As rodadas WSL2 continuam diagnósticas.
