@@ -40,7 +40,7 @@
     {
       "container": "luminor-v3-epoll-abba-g-20261225-233603",
       "container_id": "a2c1b4ffdbd5cf9c1b28e71225275dd750518f1b5f15b943fc1fbcf5aac5c0fd",
-      "role": "confirmação ABBA de G em Ryzen, 12 rodadas e três amostras RTP por rodada",
+      "role": "ABBA G encerrado após quatro rodadas. 1/6 pares elegíveis, 0/3 blocos, sem adoção de G",
       "runner_commit": "a69ecfad",
       "output": "benchmarks/capacity-cps10/results/profiling/v3-epoll-abba-g-20261225-233603"
     },
@@ -101,12 +101,12 @@
     {
       "host": "luminor-hostinger-vps",
       "exec_session": 67720,
-      "role": "P2 comparação ABBA de incidência de stall com controle e recovery",
+      "role": "P2 ABBA encerrado, retomado pela sessão 15222 após liberar tmpfs. 12/12, 1/3 bloco elegível.",
       "output": ".work/hostinger-p2-recovery-abba-20261225-231134",
       "runner_commit": "5bdf3376"
     }
   ],
-  "next_action": "Acompanhar as séries ABBA em Ryzen e Hostinger, conferir manifestos e gates em cada bloco. Após liberar o Ryzen, medir epoll com perfil separado.",
+  "next_action": "Validar Bridge P4 de duas instâncias no Ryzen liberado e instrumentar a fila NG de P1.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",
@@ -114,6 +114,7 @@
     "results/exp-epoll-001-bloco1.md",
     "results/exp-epoll-001-bloco2.md",
     "results/EXP-EPOLL-001-RYZEN.md",
+    "results/P1-EPOLL-ABBA-G.md",
     "results/P0-CANARIO-RYZEN.md",
     "results/P3-KERNEL-QEMU.md",
     "results/P0-CANARIO-HOSTINGER.md",
@@ -122,7 +123,7 @@
     "results/P8-RC2-ABI.md"
   ],
   "blockers": [
-    "O Ryzen está reservado a G até o fim da confirmação ABBA. Hostinger sem módulo e headers.",
+    "P1 G não cumpriu os gates de confirmação. Hostinger sem módulo e headers.",
     "P4 com 16c/32t exige gerador externo qualificado.",
     "Capacidade kernel não é demonstrável via QEMU TCG.",
     "Docker Desktop sem /dev/kvm, verificado na sondagem do dispositivo."

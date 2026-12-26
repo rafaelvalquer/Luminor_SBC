@@ -30,7 +30,9 @@ O replay alinhado por relógio e processos confirmou suspeita de stall no Lumino
 
 A repetição Luminor c350 de 60 s voltou a deixar 351 sessões NG, com 388/1.002 chamadas concluídas. O replay marcou suspeita de stall aos 90,001 s. O reteste com os mesmos binários e configuração completou 1.002 chamadas, drenou todas as sessões e reuniu cinco coletas. Na triagem de identidades, houve stall com 1 e 10 origens e zero sessões residuais com 100 e 1.024. A repetição com 100 origens permutadas ficou ENVIRONMENT_LIMITED. Perfil de userspace e repetição causal pendentes.
 
-Dois perfis em userspace durante o stall mostram espera por locks B2BL e B2BE, com a mesma concentração dos caminhos em dois workers e atribuição de papéis trocada no segundo ensaio. O pacote recovery de 25375d02 passou a primeira rodada com 1.002/1.002 chamadas e zero NG. A comparação de incidência está em andamento.
+Dois perfis em userspace durante o stall mostram espera por locks B2BL e B2BE, com a mesma concentração dos caminhos em dois workers e atribuição de papéis trocada no segundo ensaio. O pacote recovery de 25375d02 passou a primeira rodada com 1.002/1.002 chamadas e zero NG.
+
+O ABBA P2 fechou 12 rodadas. Apenas 1/3 blocos ficou elegível, sem stalls nos dois braços desse bloco. Os dois stalls do controle apareceram em bloco excluído por limitações de ambiente em uma rodada recovery. O resultado pareado é INCONCLUSIVE.
 
 P0 avançou com PASS de unidade e canário nativo epoll e io_uring. P7 tem evidência funcional de ativação, com avaliação comparativa pendente. O Docker Desktop não expõe /dev/kvm, portanto P3 seguirá com TCG para a prova funcional. A matriz Ryzen completou o primeiro bloco, sem vencedor homologado.
 
@@ -41,3 +43,5 @@ P8 confirmou Reference e Optimized carregadas em processos distintos no canário
 P4 tem layout de bancada e contrato de afinidade, gatilhos de validação do launcher RC.2 e limites preliminares de portas. P5 tem instrumento passivo para comparar janelas por interface e namespace, com dez fixtures aprovadas. Faltam prova SIP em múltiplos daemons e benchmark de rede com gerador externo em enlace qualificado. [Multi-instância](multi-instance/README.md) · [Rede](network/README.md)
 
 A triagem Ryzen terminou com 30/30 rodadas. A configuração G de oito pollers e oito epolls foi selecionada para ABBA, com −10,28% de CPU no RTPengine, IC95% exploratório [−17,82%, −2,74%] e p99 RTP ≤1,264 ms. D e I ultrapassaram 5 ms e seguem na investigação de cauda. A fila liberou o canário local e a prova de kernel. [Relatório da triagem](results/EXP-EPOLL-001-RYZEN.md)
+
+A confirmação de G encerrou após quatro rodadas, 1/6 pares e 0/3 blocos elegíveis. Um controle excedeu 5 ms de p99 RTP e G teve 741 respostas 503 em uma rodada. No par elegível, G consumiu 17,358% mais CPU. [Confirmação ABBA](results/P1-EPOLL-ABBA-G.md)

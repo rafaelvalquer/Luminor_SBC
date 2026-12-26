@@ -7,13 +7,13 @@
 | P0.3 atribuição e memória | Unidades PASS | PID reciclado, descendentes e cgroup cobertos em fixtures. |
 | P0.4 RTP | PASS amostral | Piloto com 25.209 pares PCMA de payload idêntico. Continuidade integral pendente. |
 | P0.5 classificação | Unidade PASS | Configuração, gerador, ambiente e medição têm estados distintos. |
-| P1.1 | Triagem concluída | 30/30 rodadas elegíveis para CPU. G, 8 pollers e 8 epolls, −10,28% na triagem e p99 RTP até 1,264 ms. ABBA pendente. |
+| P1.1 | Triagem concluída | 30/30 na triagem. ABBA G INCONCLUSIVE, 1/6 pares elegíveis, +17,358% de CPU nesse par. [Confirmação](results/P1-EPOLL-ABBA-G.md) |
 | P1.2–P1.3 | Pendente | Perf, tamanho de poller e afinidade dependem da triagem. |
-| P2 c350 | Hipótese de inversão de locks | Série verificada em PCAP. O perfil simbolizado durante o stall mostra espera por locks B2BL e B2BE em dois workers. Comparação recovery em execução. |
+| P2 c350 | Hipótese de inversão, mitigação INCONCLUSIVE | Dois perfis confirmam espera B2BL/B2BE durante stall. O ABBA recovery teve 1/3 blocos elegíveis. |
 | P3 kernel | Prova funcional PASS | PCMA, PCMU e G.729 em tabelas 43/44 e RTCP bidirecional em fio. Teardown completo. Capacidade e híbrido pendentes. |
 | P4 | Planejamento e fixtures PASS | Orçamento de CPUs e portas disjuntos. Affinity no ciclo SIP ainda exige prova integrada. |
 | P5 | Fixtures e canário Linux PASS | Dez testes e quatro grupos de contadores comparados em netns isolada. Enlace externo e métricas de NIC pendentes. |
 | P6 | Fixtures PASS | Protótipo corrigido, integridade por sessão e perna validada. Comparação UDP e teste integrado pendentes. |
 | P7 | REJECTED para c500 testado | Canário funcional com rings. c500 abortou duas vezes na fila de submissão; 0/3 blocos elegíveis. |
-| P8 | ABI e accounting PASS | Ambas as bibliotecas mapeadas no SBC e contadores por direção PCMA ↔ G.729. PCMU e áudio integral pendentes. |
+| P8 | ABI e accounting PASS, coortes históricas auditadas | 32 ensaios PCMA/PCMU por direção. Todos passaram a c10/c14 e excederam o gate SIP interno a c15/c25. Requalificação do runtime 3.0 pendente. |
 | RC.1 | Pendente | Ver os critérios em ../performance-lab-v2/COMPLETION_CRITERIA.md. |

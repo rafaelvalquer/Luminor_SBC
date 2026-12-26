@@ -63,3 +63,11 @@ A variante recovery já inclui prefetch do contexto de mídia antes do callback 
 O segundo perfil com 16 KiB de pilha coletou 2.937 amostras sem perdas no perf. O controle concluiu 184/1.002 chamadas, deixou 351 NG e o replay identificou stall entre +55,000 e +105,000 s. Os mesmos caminhos apareceram com os PIDs trocados. O unwind de _b2b_send_reply continuou sem o chamador, portanto a propriedade dos locks segue em aberto. A evidência está em `.work/hostinger-p2-perf-deep-20261225-230121`.
 
 O primeiro ensaio recovery concluiu 1.002/1.002, com zero sessões residuais, p99 SIP de 13,301 ms, steal de 2,359% e NO_STALL_OBSERVED no replay. Base e candidata passaram pela verificação dos cinco hashes de módulos de 25375d02. O ensaio recovery fica em `.work/hostinger-p2-recovery-20261225-230600`. A primeira observação confirma execução do pacote e drenagem neste cenário. A incidência de stall será confrontada em três blocos ABBA, com ambos os braços Luminor e a mesma origem fixa.
+
+### Resultado do ABBA recovery
+
+As 12 rodadas foram concluídas. O replay apontou stall em dois controles, com 379 e 380 chamadas concluídas e 351 sessões residuais em cada um. Nenhuma rodada recovery gerou o alerta. Uma delas ficou DEGRADED pelo p99 SIP de 413,770 ms. Outra, limitada por steal, terminou com 1.001/1.002 chamadas e uma sessão residual.
+
+Somente o primeiro bloco ficou elegível por inteiro, com zero stalls nos dois braços. O segundo perdeu uma rodada recovery por steal acima de 5% e cobertura de tentativas. O terceiro perdeu a última recovery e o último controle por steal de 7,500% e 5,820%. A mitigação continua INCONCLUSIVE sob o desenho pareado. Os resultados individuais mantêm a hipótese e justificam repetição em ambiente menos variável.
+
+A primeira tentativa da rodada 11 parou na preparação por falta de espaço no tmpfs. A cópia do runtime foi substituída por cinco módulos privados e referências para os arquivos base conferidos. Foram liberadas sete cópias de runtime reconstruíveis, preservando artefatos e manifestos. As duas posições restantes foram retomadas após a pausa. Os brutos e o registro de exclusões ficam em `.work/hostinger-p2-recovery-abba-20261225-231134`.

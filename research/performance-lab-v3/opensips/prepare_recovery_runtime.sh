@@ -28,8 +28,16 @@ fc78c5308ad0be86cd89c05045d4819f9760495a59a59c8c04e9e79e175a8e81  b2b_entities.s
 5262be3dc84ca6a86aec27f8fd2f9e34b01cb72f09c907714faadfa5ef3ef3ca  rtpengine.so
 EOF
 ) > "$root/recovery-modules.check"
-cp -aL -- "$base" "$root/runtime"
-[[ $(realpath -e "$root/runtime/modules") == "$root/runtime/modules" ]]
+mkdir -m 0700 -- "$root/runtime" "$root/runtime/modules"
+ln -s -- "$base/bin" "$root/runtime/bin"
+ln -s -- "$base/lib" "$root/runtime/lib"
+for stock in "$base"/modules/*.so; do
+    name=${stock##*/}
+    case "$name" in
+        tm.so|rtp_relay.so|b2b_logic.so|b2b_entities.so|rtpengine.so) continue ;;
+    esac
+    ln -s -- "$stock" "$root/runtime/modules/$name"
+done
 for module in "${modules[@]}"; do
     install -m 0755 -- "$root/recovery-modules/$module" "$root/runtime/modules/$module"
 done
