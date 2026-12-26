@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+**Checkpoint da recuperação P8.** O ensaio composto do bundle ngid8 usa QEMU sem NIC para provar captura, consistência e restauração. Esta iteração não mediu CPS, latência, jitter, CPU ou RAM do plano de mídia. Permanecem a baseline histórica por topologia e a hipótese de disputa em `ep->mtx`. O próximo passo de performance é o par Bridge c1000 com e sem `--poller-per-thread` na bancada Ryzen e contagem de `sys_enter_epoll_ctl`. [Evidência funcional](installation/restored-clean-debian13.md#repetição-com-o-bundle-ngid8).
+
 **Checkpoint de integração P7.** O bundle `d09edc0` passou dois boots funcionalmente em Debian 13 QEMU, com seis chamadas PCMA, replay e downgrade do spool. O ensaio não coletou CPS, latência, jitter, CPU ou RAM comparáveis. As referências históricas da tabela continuam válidas para suas respectivas topologias. A confirmação da hipótese sobre a disputa em `ep->mtx` segue pendente. Próximo passo da pesquisa: repetir Bridge c1000 na bancada Ryzen com `--poller-per-thread`, comparando a contagem de `sys_enter_epoll_ctl` e a atribuição do lock com o perfil anterior. Para QG7 da candidata P7, usar o mesmo gerador e topologia nos dois builds. [Evidência funcional](architecture/rtp-ng-context-identity.md#resultado-dos-dois-boots).
 
 O dataplane RTP se beneficia de: batching de syscalls (joelho no lote 8), filas SPSC por

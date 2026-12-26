@@ -27,6 +27,25 @@ class RestoreRecoveryTests(unittest.TestCase):
         return {"final": str(final), "reserve": str(reserve), "volume": "proof-volume",
                 "original": fingerprint(final), "new": fingerprint(reserve)}
 
+    @unittest.skipUnless(os.path.isdir("/proc/self/fd"), "Linux pinned directory required")
+    def test_ng_checker_receives_artifact_from_pinned_snapshot(self):
+        restore = runpy.run_path(str(Path(__file__).with_name("restore-unified-observability.py")))
+        check = restore["check_ng_artifact"]
+        launcher = self.root / "launcher"
+        launcher.write_text('#!/bin/sh\nset -eu\n'
+                            '[ "$1" = --check-ng-identity-artifact ]\n'
+                            '[ "$LUMINOR_B2B_NG_CONTEXT_IDENTITY" = 1 ]\n'
+                            'grep -Fxq "# luminor-requires: b2b-ng-context-identity-v1" "$2"\n')
+        launcher.chmod(0o700)
+        check.__globals__["NG_LAUNCHER"] = str(launcher)
+        artifact = self.root / "opensips.cfg"
+        artifact.write_text("# luminor-requires: b2b-ng-context-identity-v1\n")
+        descriptor = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            check(Path(f"/proc/self/fd/{descriptor}") / artifact.name, True)
+        finally:
+            os.close(descriptor)
+
     def publish(self, item):
         final, reserve = Path(item["final"]), Path(item["reserve"])
         if item["original"] is None:

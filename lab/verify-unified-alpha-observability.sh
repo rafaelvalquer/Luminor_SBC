@@ -211,11 +211,16 @@ fi
 cp "$root/alpha/initial-admin-password" "$work/bootstrap-before"
 stop_writers
 restore() { python3 -B "$lab/restore-unified-observability.py" "$backup/complete" "$digest" "$archive"; }
+ng_selection_state() {
+    stat -c '%d:%i:%a:%u:%g:%h' "$ng_env"
+    sha256sum <"$ng_env"
+}
 alpha_state() {
     for path in "$root/"{opensips.cfg,rtpengine.conf,observability-compiler.env,alpha/totp-key,alpha/initial-admin-password}; do
         stat -c '%d:%i:%a' "$path"
         sha256sum <"$path"
     done
+    if ((${#ng_flags[@]})); then ng_selection_state; fi
 }
 alpha_state >"$work/alpha-before"
 if [[ ${LUMINOR_P8_RESTORE_CUT:-} ]]; then
@@ -233,6 +238,16 @@ if [[ ${LUMINOR_P8_RESTORE_CUT:-} ]]; then
     printf 'hard-cut restore returned unexpectedly\n' >&2
     exit 1
 fi
+if ((${#ng_flags[@]})); then
+    ng_selection_state >"$work/ng-selection-before"
+    if LUMINOR_B2B_NG_CONTEXT_IDENTITY=0 restore >"$evidence/ng-selection-rejected.log" 2>&1; then
+        printf 'restore accepted selection 0 with installed NG v1 pair\n' >&2
+        exit 1
+    fi
+    grep -Fq 'invalid persistent B2B NG identity selection' "$evidence/ng-selection-rejected.log"
+    alpha_state | cmp "$work/alpha-before" -
+    [[ $(pg -c "$counts_sql") == '0|0|0' ]]
+fi
 pg -c 'CREATE VIEW public.composed_restore_dependency AS SELECT * FROM luminor.commercial_session'
 if restore >"$evidence/sql-rollback.log" 2>&1; then
     printf 'composed restore accepted a failed database transaction\n' >&2
@@ -244,6 +259,10 @@ alpha_state | cmp "$work/alpha-before" -
 [[ $(systemctl show -p ActiveState --value luminor-sbc-api.service) == inactive ]]
 pg -c 'DROP VIEW public.composed_restore_dependency'
 restore
+if ((${#ng_flags[@]})); then
+    ng_selection_state | cmp "$work/ng-selection-before" -
+    check_ng_fixture "$root/opensips.cfg"
+fi
 if cmp -s "$work/bootstrap-before" "$root/alpha/initial-admin-password"; then
     printf 'Alpha bootstrap fixture was not replaced\n' >&2
     exit 1
