@@ -6,20 +6,26 @@
   "phase": "P1 triagem, P2 diagnóstico, P3 fila funcional, P4/P5 preparação",
   "experiment": "EXP-EPOLL-001",
   "hypothesis": "Dois pollers reduzem a disputa de epoll no Bridge c1000 sob quatro CPUs, com qualidade preservada.",
-  "last_completed": "P1.1 completou dois blocos com 20/20 elegíveis. P2.2 cinco coletas nativas em reteste sem stall. P8 RC.2 ABI/accounting nativo PASS PCMA↔G.729.",
+  "last_completed": "P1.1 completou 30 rodadas de triagem. G segue para confirmação ABBA. P2 recovery passou rodada inicial e entrou em comparação ABBA.",
   "processes": [
     {
       "container": "luminor-expoll-codex-matrix",
+      "role": "P1 triagem concluída, 30/30 rodadas elegíveis para CPU",
       "source_commit": "bae6fb3",
       "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-epoll-codex",
       "output": "benchmarks/capacity-cps10/results/profiling/expoll-codex-matrix"
     },
     {
       "exec_session": 94209,
-      "role": "fila ativa aguarda docker wait da matriz para qualificação Ryzen e VM",
+      "role": "canário Ryzen PASS com 380/380, build da VM falhou ao fixar pacote virtual",
       "output": ".work/p3-qemu-20261225-215510",
       "expected_commit": "5bdf3376",
       "supersedes": 46775
+    },
+    {
+      "exec_session": 7723,
+      "role": "retry da imagem Debian 13 e prova QEMU TCG sem NIC",
+      "output": ".work/p3-qemu-retry-20261225-231953"
     },
     {
       "host": "luminor-hostinger-vps",
@@ -83,20 +89,22 @@
       "runner_commit": "5bdf3376"
     }
   ],
-  "next_action": "Inspecionar a matriz e o processo da fila. Assim que houver três blocos, revisar exclusões e escolher finalistas para ABBA e perfil. Conferir canary.exit e a prova QEMU antes de executar nova carga.",
+  "next_action": "Conferir boot, manifesto e fluxo da prova QEMU. Após liberar a bancada, confirmar G em ABBA e medir o custo do epoll com perfil separado.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",
     "RESEARCH_STATUS.md",
     "results/exp-epoll-001-bloco1.md",
     "results/exp-epoll-001-bloco2.md",
+    "results/EXP-EPOLL-001-RYZEN.md",
+    "results/P0-CANARIO-RYZEN.md",
     "results/P0-CANARIO-HOSTINGER.md",
     "results/P7-IO-URING-INVENTARIO.md",
     "results/P7-IO-URING-ABBA.md",
     "results/P8-RC2-ABI.md"
   ],
   "blockers": [
-    "Matriz concorrente ocupa o Ryzen. Hostinger sem módulo e headers.",
+    "O Ryzen está reservado à qualificação do executor e do guest. Hostinger sem módulo e headers.",
     "P4 com 16c/32t exige gerador externo qualificado.",
     "Capacidade kernel não é demonstrável via QEMU TCG.",
     "Docker Desktop sem /dev/kvm, verificado na sondagem do dispositivo."
