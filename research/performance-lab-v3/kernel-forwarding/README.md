@@ -48,6 +48,17 @@ capacidade com G.729 ou tráfego misto e a comparação de desempenho do EXP-RTP
 
 ## P3.2 · Reancoragem na mesma sessão
 
+É possível reproduzir a auditoria dos contadores sem iniciar o guest:
+
+```bash
+python3 -B research/performance-lab-v3/kernel-forwarding/audit_hybrid_evidence.py /lab/evidence/kernel-proof.RUN
+```
+
+O replay verifica os hashes dos arquivos usados, a geração NG e os deltas por
+perna antes, durante e após a reoferta. A verificação de RTP e RTCP no fio
+continua vinculada à execução da fixture. O replay também confere o veredito do
+guest e a concordância dos contadores com o resumo dessa execução.
+
 A sonda usa PCMA no set da tabela 43, com a tabela 44 vazia. Após 240 pacotes
 por direção a 20 ms, mede mais 20 no kernel por fluxo. Reoferta no mesmo
 Call-ID e tags e troca as duas portas do endpoint A, preservando o endereço.

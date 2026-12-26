@@ -44,6 +44,7 @@ if [[ $qemu_status == 0 && -s $run/guest/kernel-flow.json &&
    grep -Fqx '  "codec": "PCMU",' "$run/guest/pcmu/result.json" &&
    grep -Fqx '  "status": "PASS",' "$run/guest/g729/result.json" &&
    grep -Fqx '  "codec": "G729",' "$run/guest/g729/result.json" &&
+   grep -Fqx '  "status": "PASS",' "$run/guest/hybrid-reoffer/result.json" &&
    grep -Eq '^LUMINOR_KERNEL_PROOF=PASS[[:space:]]*$' "$run/serial.log"; then
     printf 'PASS\n' > "$run/status"
 else
