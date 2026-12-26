@@ -248,3 +248,9 @@ Execuções feitas com a máquina ociosa, sem benchmark concorrente.
 | 2026-12-24 | FP-A2b na Ryzen local (Docker, c1000, n=3) | INCONCLUSIVE: delta médio −0,41%, IC95 [−2,62%, +1,79%]; 1 perda reversa estimada em 1 par | Mais repetições pareadas na bancada Ryzen; adoção permanece INCONCLUSIVE |
 | 2026-12-24 | Re-teste do par 1 do A2b na Ryzen (`fa?-c1000-p1r2`, `96824cc`) | PASS 0/0 nos dois lados → perda reversa era flaky; análise n=4 INCONCLUSIVE (−0,01%, IC95 [−1,73%, +1,70%]) | `perf record -g` para identificar o dono de `__mutex_lock_slowpath` |
 | 2026-12-25 | Perf record -g do mutex (rodada `bridge_c1000_w120_mutexcallers2` PASS, 743.626 amostras, `187e042`) | Dono IDENTIFICADO: `ep->mtx` do epoll (`ep_send_events`), 1 epoll com 32 threads `poller` em 4 CPUs; contender = hipótese não medida | Discriminar contender: perfil com `--poller-per-thread` + contagem de `sys_enter_epoll_ctl`; reavaliar A3 com n≥3 |
+
+## Checkpoint da continuação 3.0
+
+A matriz Bridge c1000 corrigida está no contêiner luminor-expoll-codex-matrix. O primeiro controle sustentou 249,305% de um núcleo no RTPengine a 10 CAPS. As observações pareadas iniciais com dois pollers foram 151,915% e 151,746%, cada qual com um único par. A duração, SIP p99, RSS e hashes estão em research/performance-lab-v3/results/exp-epoll-001-primeiro-controle.md. O valor de jitter e perda vem de amostras curtas. A confirmação ABBA e a atribuição da contenção esperam a matriz completa.
+
+O executável de qualificação 3.0 e a VM Debian foram preparados no checkpoint 62a27f23. A fila local aguarda a liberação do Ryzen e usa a mesma trava de exclusividade. Consulte research/performance-lab-v3/EXECUTION_STATE.json.

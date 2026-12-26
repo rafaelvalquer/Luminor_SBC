@@ -40,9 +40,9 @@ def main():
 
     rng = random.Random(args.seed)
     blocks = [rng.sample(list(SCENARIOS), len(SCENARIOS)) for _ in range(3)]
-    plan = {"schema": 1, "seed": args.seed, "blocks": blocks, "calls": 1000,
+    plan = {"schema": 2, "seed": args.seed, "blocks": blocks, "calls": 1000,
             "caps": 10, "window": 60, "sbc_cpus": "16,18,20,22",
-            "gen_cpus": "24,26,28,30", "support_cpu": 14}
+            "gen_cpus": "24,26,28,30", "support_cpu": 14, "rtp_samples": 3}
     if args.finalist:
         # Cada par tem um controle. Dois pares consecutivos formam um ABBA.
         plan["blocks"] = [["control", args.finalist], [args.finalist, "control"]] * 3
@@ -68,7 +68,8 @@ def main():
             flags = f"--num-threads={threads}"
             if epolls > 1:
                 flags += " --poller-per-thread"
-            env = dict(os.environ, LUMINOR_RTPENGINE_EXTRA_ARGS=flags)
+            env = dict(os.environ)
+            env.pop("LUMINOR_RTPENGINE_EXTRA_ARGS", None)
             env.pop("LUMINOR_RTPENGINE_IO_URING_BUFFERS", None)
             cmd = ["bash", str(BENCH / "scripts/local_experiment.sh"),
                    "--machine", "ryzen", "--mode", "bridge", "--run-id", run_id,
@@ -76,8 +77,10 @@ def main():
                    "--window", str(plan["window"]), "--shards", "2",
                    "--sbc-cpus", plan["sbc_cpus"], "--gen-cpus", plan["gen_cpus"],
                    "--tcpdump-cpu", str(plan["support_cpu"]), "--keep-full-pcap",
-                   "--expect-poller-threads", str(threads), "--expect-media-epolls", str(epolls),
+                   "--rtpengine-threads", str(threads), "--rtp-sample-count", str(plan["rtp_samples"]),
                    "--out", str(out)]
+            if epolls > 1:
+                cmd.append("--rtpengine-poller-per-thread")
             print(f"{run_id} começando ({flags})", flush=True)
             attempt = output / f"{run_id}-{uuid.uuid4().hex[:8]}.log"
             with attempt.open("xb") as log:

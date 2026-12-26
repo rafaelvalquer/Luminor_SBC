@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "branch": "research/luminor-sbc-performance-v3",
+  "published_checkpoint": "62a27f235b6ffdaf0190451000459dfc0a7aa97d",
+  "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-dev",
+  "phase": "P0/P1, P2/P3 preparation",
+  "experiment": "EXP-EPOLL-001",
+  "hypothesis": "Dois pollers reduzem a disputa de epoll no Bridge c1000 sob quatro CPUs, com qualidade preservada.",
+  "last_completed": "Seis rodadas elegíveis no primeiro bloco, incluindo controle. Instrumentação 3.0 e fixture QEMU publicadas.",
+  "processes": [
+    {
+      "container": "luminor-expoll-codex-matrix",
+      "source_commit": "bae6fb3",
+      "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-epoll-codex",
+      "output": "benchmarks/capacity-cps10/results/profiling/expoll-codex-matrix"
+    },
+    {
+      "exec_session": 46775,
+      "role": "fila ativa bloqueada em docker wait nesta sessão de execução",
+      "expected_commit": "62a27f235b6ffdaf0190451000459dfc0a7aa97d",
+      "output": ".work/p3-qemu-20261225-213151"
+    }
+  ],
+  "next_action": "Inspecionar a matriz e o processo da fila. Assim que houver três blocos, revisar exclusões e escolher finalistas para ABBA e perfil. Conferir canary.exit e a prova QEMU antes de executar nova carga.",
+  "results": [
+    "results/exp-epoll-001-primeiro-controle.md",
+    "OPENSIPS_C350.md",
+    "RESEARCH_STATUS.md"
+  ],
+  "blockers": [
+    "Matriz concorrente ocupa o Ryzen. Hostinger sem módulo e headers.",
+    "P4 com 16c/32t exige gerador externo qualificado.",
+    "Capacidade kernel não é demonstrável via QEMU TCG."
+  ],
+  "completion_criteria": "../performance-lab-v2/COMPLETION_CRITERIA.md"
+}

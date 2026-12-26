@@ -19,3 +19,11 @@ O replay permissivo em system_full reproduziu −3,87%, −7,59% e −0,01%. O r
 A branch research/perf-rtp-fastpath avançou em paralelo de bae6fb3 para 03ada51d. Os commits ffe6c0ec, d85cc9ad e 03ada51d registram e publicam as 30 rodadas recuperadas do OpenCode, com seus dados brutos. Esses dados permanecem INVALIDATED para comparar topologias, pois antecedem a correção do executor. O checkpoint independente a19c3f5 integra esta branch 3.0. O fast-forward sobre 03ada51d foi recusado pelo Git e as duas linhas foram preservadas.
 
 A matriz corrigida mantém o diretório expoll-codex-matrix e o checkpoint de início bae6fb3. O comando docker logs luminor-expoll-codex-matrix acompanha a ordem efetiva. O gerador congelado aplica teto de 20 MiB ao PCAP RTP. Em c1000, um result.json pode registrar o hash de uma captura RTP que excedeu o teto e foi removida. A branch 3.0 preserva a captura quando solicitada. As medições de ptime existentes continuam registradas no resumo decodificado.
+
+## P8 · Artefatos de transcoding
+
+As bibliotecas RC.2 reference e optimized locais conferem com SHA256SUMS. readelf confirmou ELF64 x86-64, dependência libc.so.6, SONAME libbcg729.so.0 e GLIBC_2.2.5 em ambas. A documentação do pacote é de entrega interna. A verificação de caminhos efetivamente mapeados e a matriz por direção de codec ainda dependem dos ensaios do SBC.
+
+## P2 · Diagnóstico offline
+
+O replay alinhado por relógio e processos confirmou suspeita de stall no Luminor c350 após 70 s, com 351 sessões NG. O replay Standard ficou sem alerta e mantém DEGRADED. A causa permanece em investigação. [Cronologia](OPENSIPS_C350.md) · [Verificador](opensips/README.md)

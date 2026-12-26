@@ -57,18 +57,25 @@ def load_round(directory, scenario, plan):
             or row.get("ng_calls_after_bye") != 0 or row.get("ng_relayedpacketerrors_delta") != 0):
         reasons.append("gates de carga, SIP ou drenagem")
 
-    rtp = result.get("rtp_sample", {})
-    directions = rtp.get("directions", {})
-    if (rtp.get("available") is not True or rtp.get("packet_cap_hit") is not False
-            or rtp.get("capture_log_dropped") != "0 packets dropped by kernel"
-            or rtp.get("forward_loss_estimate") != 0 or rtp.get("reverse_loss_estimate") != 0):
-        reasons.append("perda RTP amostral ou captura incompleta")
-    if set(directions) != {"uac_to_sbc", "sbc_to_uas", "uas_to_sbc", "sbc_to_uac"} or any(
-        d.get("payload_types") != [8] or not d.get("adjacent_packets")
-        or d.get("adjacent_160_ticks", 0) / d["adjacent_packets"] < 0.99
-        for d in directions.values()
-    ):
-        reasons.append("PCMA de 20 ms sem confirmação nas quatro pernas")
+    samples = result.get("rtp_samples", [result.get("rtp_sample", {})])
+    if len(samples) != plan.get("rtp_samples", 1):
+        reasons.append("quantidade de amostras RTP divergente do plano")
+    for index, rtp in enumerate(samples, 1):
+        directions = rtp.get("directions", {})
+        if (rtp.get("available") is not True or rtp.get("packet_cap_hit") is not False
+                or rtp.get("capture_log_dropped") != "0 packets dropped by kernel"
+                or rtp.get("forward_loss_estimate") != 0 or rtp.get("reverse_loss_estimate") != 0):
+            reasons.append(f"amostra {index}: perda RTP estimada ou captura incompleta")
+        if set(directions) != {"uac_to_sbc", "sbc_to_uas", "uas_to_sbc", "sbc_to_uac"} or any(
+            d.get("payload_types") != [8] or not d.get("adjacent_packets")
+            or d.get("adjacent_160_ticks", 0) / d["adjacent_packets"] < 0.99
+            for d in directions.values()
+        ):
+            reasons.append(f"amostra {index}: PCMA de 20 ms sem confirmação nas quatro pernas")
+        if plan.get("finalist"):
+            delay = number(rtp.get("forwarding_delay_ms", {}).get("p99"))
+            if delay is None or delay > 5:
+                reasons.append(f"amostra {index}: p99 interno não demonstrado dentro de 5 ms")
     return result, cpu, reasons
 
 
