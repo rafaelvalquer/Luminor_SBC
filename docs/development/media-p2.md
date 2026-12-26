@@ -387,6 +387,51 @@ Este perfil negocia um codec comum sem adicionar um codec ausente da oferta. A v
 
 Para a validação, ofereça PCMU, PCMA e um codec fora da lista e verifique no SDP de saída que somente os permitidos aparecem e PCMA vem primeiro. Repita com apenas um codec fora da lista e espere 488 antes da criação da perna de saída. Confirme a preservação ou remoção de `telephone-event` com os dois valores do perfil. A recusa de uma oferta sem codec permitido dentro de um diálogo SDES foi confirmada na bancada. [Operações de SDP do OpenSIPS](https://docs.opensips.org/manual/3-6/modules/sipmsgops/)
 
+## Perfil de transcodificação G.711 e G.729
+
+Selecione explicitamente uma lei G.711 para o chamador e G.729 para o tronco.
+
+```json
+"g711-g729": {
+  "caller": "rtp",
+  "callee": "rtp",
+  "allowed_codecs": ["PCMA"],
+  "telephone_event": false,
+  "transcode_to": "G729"
+}
+```
+
+Use `["PCMU"]` para μ-law. O perfil exige uma única seção de áudio ativa em RTP/AVP e o codec configurado a 8 kHz. A oferta pode trazer outros formatos. O filtro SDP anuncia G.729 ao tronco e a lei G.711 ao chamador. O tráfego RTP é convertido nos dois sentidos. Uma nova oferta reaplica a filtragem da perna ofertante, incluindo depois do failover. INVITE sem SDP, UPDATE ou PRACK com SDP são recusados nesse perfil. DTMF por `telephone-event` e interop SIP INFO ficam fora deste opt-in.
+
+Um 2xx com codec incompatível gera 488. O B2BUA confirma e termina a perna que enviou o 2xx. Para um diálogo já estabelecido, encerra também a outra perna. Uma resposta provisória com SDP incompatível é descartada. A rejeição local reutiliza o caminho de encerramento do OpenSIPS pareado. O módulo anterior acusa comando ausente ao validar uma configuração com o campo novo.
+
+O campo `transcoding_engine` continua selecionando o daemon. Em RC.2, a configuração preserva o set da rota no retry. `strict_rtp_payloads` mantém a política existente e fica ativo por padrão com `telephone_event: false`.
+
+### Evidência do B2BUA e do RTPengine
+
+Uma configuração experimental com o perfil por perna encaminhou como 200 uma resposta só PCMA para uma oferta que anunciava apenas G.729. O log do RTPengine registrou que a filtragem eliminou toda a lista e que os codecs originais foram restaurados. As flags de filtro, por si, preservam a capacidade do daemon de tratar ofertas genéricas. A regra de validação do perfil fixo pertence ao B2BUA. A ação `b2b_reject_policy_answer()` aciona o encerramento nativo existente sem novos locks ou alocações. Ela pode ser retirada quando a engine pareada oferecer uma forma equivalente de validar a política da resposta e encerrar as pernas. [RFC 3264, seção 6.1](https://www.rfc-editor.org/rfc/rfc3264.html#section-6.1) · [RTPengine NG 12.5.1.31](https://raw.githubusercontent.com/sipwise/rtpengine/mr12.5.1.31/docs/ng_control_protocol.md).
+
+No ensaio final, o daemon e o core OpenSIPS foram os de `ec6c1daa`. O único módulo substituído foi `b2b_logic.so`, compilado no WSL Debian da fonte OpenSIPS 3.6.10 `777caadd07` com a série de patches W2 e o patch de rejeição por política. O controle com módulo anterior recusou a configuração em `opensips -C` por comando ausente. O parser do par com o módulo novo aprovou.
+
+| Prova com um slot de transcodificação | Resultado |
+| --- | --- |
+| PCMA/G.729 e PCMU/G.729 diretos, PCMA/G.729 após failover 503 → 200 | Cada chamada passou o INVITE e duas renegociações, uma por ponta. As 18 direções medidas receberam 200 pacotes RTP em quatro segundos, sem pacotes inesperados ou lacunas depois do aquecimento. Os tons de 440 e 880 Hz passaram em 19 ou 20 das 20 janelas por direção |
+| Egresso responde com G.729 mais PCMU e telephone-event | A origem recebeu apenas PCMA e os tons passaram nos dois sentidos |
+| Segunda chamada concorrente com quota preenchida | SIP 503 sem INVITE no tronco. A sessão original manteve áudio. O BYE liberou a capacidade para a próxima chamada |
+| CANCEL depois do 180 | SIP 200 para CANCEL e 487 para INVITE, ACK no tronco, zero sessões e próxima chamada admitida |
+| 200 com codec incompatível | 488 no inicial direto, depois de retry e nas duas orientações de re-INVITE. A ponta que respondeu recebeu ACK e BYE. Ambos os diálogos foram fechados nos casos estabelecidos e a lista NG ficou vazia |
+
+Execução em namespace de rede local isolado, com `opensips -C` e `lab/check-transcode-profile-sip.py`. A topologia usou os endereços `192.168.56.10` e `.11` para as origens, `.20` para o SBC e `.30` e `.31` para primária e alternativa. O RTPengine rodou em userspace com `--max-codec-transcoding-sessions=1 --delete-delay=0`. O roteiro `run-profile-sip-v4.sh` e o gerador dos tons estão em `E:/Luminor-SBC-console-3d69e0d9/qualification/codec-perfil-base`. Os logs e WAVs foram preservados em `LuminorP7Recovery:/root/luminor-p7/candidate-active-console-3d69e0d9-v2/codec-profile-sip-audio-v3`.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| Perfil JSON | `0adcaf63ed7040f74fce366d7246dd800d8ff40f255faeffe2980f72cb4ca9c4` |
+| Configuração do compilador | `65b9abe8d21cbddd68966d8cda16eff2f52bf60bd24bcaea246f48b73f2f8fbb` |
+| `b2b_logic.so` | `0135d0136151fc5366f3a7ce6a33160abfe6d17eb9faa44a0f902ab83af6d6a0` |
+| `results.json` com os controles | `45db20a13686454abbc28cadb02bcb3cf118469d001536b351b6e49e2d099b0c` |
+
+A revisão independente conferiu a orientação das pernas, o encerramento nativo e a contabilização de 488. A prova mantém pendentes os codecs com PT remapeado, o 183 incompatível com `100rel` e a corrida entre CANCEL e um 2xx tardio. A configuração e o módulo recompilado ainda precisam passar pela montagem de um novo bundle, publicação pela API no Debian instalado e cenário integral. A bancada não repetiu a carga e o soak.
+
 ## Limites e contadores do relay
 
 Para uma execução dedicada, configure um limite baixo e timeouts explícitos no RTPengine:

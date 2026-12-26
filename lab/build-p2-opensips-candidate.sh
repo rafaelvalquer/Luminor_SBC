@@ -125,6 +125,7 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-scope-non-b2b-mi-uac-cont
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-confirm-b2b-setup-delete-and-own-session.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-inherit-b2b-delete-policy-and-close-peer-errors.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-rearm-codec-after-confirmed-setup-delete.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-b2b-policy-answer.patch"
 if [[ $ng_identity_faults == 1 ]]; then
     python3 -B "$repo/lab/inject-p2-ng-context-identity-faults.py" "$PWD"
 fi

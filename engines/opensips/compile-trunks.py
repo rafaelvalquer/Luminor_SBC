@@ -288,6 +288,7 @@ class MediaProfile:
     rtp_to_sip_info: bool
     dtmf_info_leg: str | None
     transcoding_engine: str = "standard"
+    transcode_to: str | None = None
 
     @property
     def uses_sdes(self):
@@ -1633,13 +1634,19 @@ def render_b2b_policy(config, profiles, domain_proxy=False, *, retry_caller_id=F
     start = '    if (!b2b_init_request("top hiding")) {'
     if config.count(start) != 1:
         raise ValueError("missing B2BUA setup in the template")
+    transcode_profiles = {name: profile for name, profile in profiles.items() if profile.transcode_to}
+    save_transcode = '''            if ($b2b_logic.ctx(transcode_source) != NULL) {
+                $b2b_logic.ctx(transcode_caller_flags) = $rtp_relay;
+                $b2b_logic.ctx(transcode_callee_flags) = $rtp_relay_peer;
+            }
+''' if transcode_profiles else ""
     config = config.replace(start, '''    if ($var(b2b_policy) == 1) {
         if ($var(media_profile) != "") {
             $b2b_logic.ctx(media_profile) = $var(media_profile);
             $b2b_logic.ctx(failover_rtp_type) = $rtp_relay(type);
             $b2b_logic.ctx(failover_peer_rtp_type) = $rtp_relay_peer(type);
             $b2b_logic.ctx(failover_rtp_flags) = $rtp_relay_ctx(flags);
-            $b2b_logic.ctx(failover_anchor) = "1";
+''' + save_transcode + '''            $b2b_logic.ctx(failover_anchor) = "1";
         }
         if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||
             !b2b_init_request("luminor_failover", , "luminor_failover_request", "luminor_failover_reply")) {
@@ -1831,6 +1838,53 @@ route[luminor_secure_media_leg] {
     }
 }
 '''
+    if transcode_profiles:
+        request_checks += '''    if ($b2b_logic.ctx(transcode_source) != NULL) {
+        if (is_method("UPDATE|PRACK") && $rb != NULL) {
+            b2b_send_reply(488, "Unsupported Transcoding Offer");
+            exit;
+        }
+        if (is_method("INVITE")) {
+            $var(transcode_offer_codec) = $b2b_logic.ctx(transcode_source);
+            if ($b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) {
+                $var(transcode_offer_codec) = "G729";
+            }
+            if (!route(luminor_transcode_offer)) {
+                b2b_send_reply(488, "Unsupported Transcoding Offer");
+                exit;
+            }
+        }
+    }
+'''
+        reply_checks += '''    if ($rm == "INVITE" && $b2b_logic.ctx(transcode_source) != NULL &&
+        $rs > 100 && $rs < 300 && ($rb != NULL || $rs >= 200)) {
+        $var(transcode_offer_codec) = $b2b_logic.ctx(transcode_source);
+        if ($b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) {
+            $var(transcode_offer_codec) = "G729";
+        }
+        if (!route(luminor_transcode_offer)) {
+            if ($rs >= 200) {
+                b2b_reject_policy_answer();
+            }
+            exit;
+        }
+    }
+'''
+        config += '''
+route[luminor_transcode_offer] {
+    if (!has_body("application/sdp") || !b2b_has_valid_rtp() || $(rb{sdp.line,m,1}) != NULL ||
+        !codec_exists($var(transcode_offer_codec), "8000")) {
+        return(-1);
+    }
+    return(1);
+}
+'''
+    restore_transcode = '''        if ($b2b_logic.ctx(transcode_source) != NULL) {
+            # The local retry route is relative to the new callee.
+            $rtp_relay = $b2b_logic.ctx(transcode_callee_flags);
+            $rtp_relay_peer = $b2b_logic.ctx(transcode_caller_flags);
+        }
+''' if transcode_profiles else ""
     config += '''
 route[luminor_failover_request] {
 ''' + info_requests + request_checks + '''    b2b_pass_request();
@@ -1868,7 +1922,7 @@ local_route {
             $rtp_relay_peer(type) = $b2b_logic.ctx(failover_rtp_type);
             $rtp_relay_ctx(flags) = $b2b_logic.ctx(failover_rtp_flags);
         }
-        rtp_relay_engage("rtpengine");
+''' + restore_transcode + '''        rtp_relay_engage("rtpengine");
     }
 }
 '''
@@ -2026,7 +2080,7 @@ def read_media_profiles(settings, *, rc2_affinity=False):
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
             raise ValueError("media profile names must be lowercase identifiers")
         optional = ("allowed_codecs", "preferred_codecs", "telephone_event", "strict_rtp_payloads", "sip_info_to_rtp",
-                    "rtp_to_sip_info", "dtmf_info_leg")
+                    "rtp_to_sip_info", "dtmf_info_leg", "transcode_to")
         if rc2_affinity:
             optional += ("transcoding_engine",)
         fields = ("caller", "callee")
@@ -2066,8 +2120,14 @@ def read_media_profiles(settings, *, rc2_affinity=False):
         engine = entry.get("transcoding_engine", "standard")
         if engine not in ("standard", "luminor_optimized"):
             raise ValueError(f"{name}: transcoding_engine must be standard or luminor_optimized")
+        transcode_to = entry.get("transcode_to")
+        if "transcode_to" in entry:
+            if transcode_to != "G729":
+                raise ValueError(f"{name}: transcode_to must be G729")
+            if legs != ("rtp", "rtp") or allowed not in (("PCMA",), ("PCMU",)) or telephone_event:
+                raise ValueError(f"{name}: transcode_to requires RTP/RTP, one G.711 codec and telephone_event false")
         profiles[name] = MediaProfile(*legs, allowed, preferred, telephone_event, strict_rtp_payloads,
-                                      sip_info_to_rtp, rtp_to_sip_info, dtmf_info_leg, engine)
+                                      sip_info_to_rtp, rtp_to_sip_info, dtmf_info_leg, engine, transcode_to)
     return profiles
 
 
@@ -2092,7 +2152,21 @@ def render_media_profiles(profiles):
                 '        }',
             ])
         flags = ["DTLS=off", "port-latching"] if profile.uses_sdes else []
-        if profile.allowed:
+        if profile.transcode_to:
+            source, = profile.allowed
+            target = profile.transcode_to
+            flags_for_leg = "replace-origin replace-session-connection codec-strip-full"
+            lines.extend([
+                f'        $var(transcode_offer_codec) = "{source}";',
+                '        if (!route(luminor_transcode_offer)) {',
+                '            send_reply(488, "Unsupported Transcoding Offer");',
+                '            exit;',
+                '        }',
+                f'        $b2b_logic.ctx(transcode_source) = "{source}";',
+                f'        $rtp_relay = "{flags_for_leg} codec-except-{source} codec-mask-{source} codec-transcode-{target}";',
+                f'        $rtp_relay_peer = "{flags_for_leg} codec-except-{target} codec-mask-{target} codec-transcode-{source}";',
+            ])
+        elif profile.allowed:
             checks = " || ".join(f'codec_exists("{codec}")' for codec in profile.allowed)
             lines.extend([
                 f'        if (!stream_exists("^audio$") || !({checks})) {{',
@@ -2604,6 +2678,8 @@ modparam("tracer", "trace_id", "[luminor_ladder]uri=hep:luminor_ladder")
 
     config = re.sub(r'(?m)^( +)b2b_handle_reply\(("(?:map-[0-9]{3}|require-(?:sdes|rtp)-answer)")?\);$',
                     observe_policy, config)
+    config = re.sub(r'(?m)^( +)b2b_reject_policy_answer\(\);$',
+                    r'\1route(luminor_cdr_policy_final, 488);\n\g<0>', config)
     local = "local_route {\n"
     observe = "    route(luminor_cdr_local);\n"
     if local in config:
@@ -2724,7 +2800,8 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
                                 if name in routed_ingresses}
     domain_proxy = any(route.request_domain for route in routes)
     b2b_profiles = {name for name, media in profiles.items()
-                    if media.uses_sdes or media.sip_info_to_rtp or media.rtp_to_sip_info or media.dtmf_info_leg}
+                    if media.uses_sdes or media.sip_info_to_rtp or media.rtp_to_sip_info or
+                    media.dtmf_info_leg or media.transcode_to}
     direction_caps = {name: limits["max_caps"] for name, limits in direction_limits.items() if "max_caps" in limits}
     bucket_count, route_policies, policies = session_admission_policies(
         routes, session_limits, group_limits, direction_limits, profiles, engine_session_limits)

@@ -1,0 +1,52 @@
+--- a/modules/b2b_logic/b2b_logic.h
++++ b/modules/b2b_logic/b2b_logic.h
+@@ -88,6 +88,7 @@
+ #define B2BL_RPL_FLAG_MAP_503                      (1<<5)
+ #define B2BL_RPL_FLAG_MAP_504                      (1<<6)
+ #define B2BL_RPL_FLAG_REQUIRE_RTP_ANSWER           (1<<7)
++#define B2BL_RPL_FLAG_REJECT_POLICY_ANSWER          (1<<8)
+ 
+ /* modes to write in db */
+ #define NO_DB         0
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -331,6 +331,12 @@
+ int b2bl_client_new(struct sip_msg *msg, str *id, str *dest_uri, str *proxy,
+ 	 str *from_dname, str *adv_contact, pv_spec_t *hnames, pv_spec_t *hvals);
+ int b2b_handle_reply(struct sip_msg* msg, unsigned int flags);
++
++static int b2b_reject_policy_answer(struct sip_msg *msg)
++{
++	return b2b_handle_reply(msg, B2BL_RPL_FLAG_REJECT_POLICY_ANSWER);
++}
++
+ int b2b_pass_request(struct sip_msg *msg);
+ int b2b_delete_entity(struct sip_msg *msg);
+ int b2b_end_dlg_leg(struct sip_msg *msg);
+@@ -538,6 +544,8 @@
+ 	{"b2b_handle_reply",(cmd_function)b2b_handle_reply, {
+ 		{CMD_PARAM_STR|CMD_PARAM_OPT, fixup_reply_flags, NULL}, {0,0,0}},
+ 		REQUEST_ROUTE},
++	{"b2b_reject_policy_answer", (cmd_function)b2b_reject_policy_answer,
++		{{0,0,0}}, REQUEST_ROUTE},
+ 	{"b2b_pass_request",(cmd_function)b2b_pass_request, {{0,0,0}},
+ 		REQUEST_ROUTE},
+ 	{"b2b_delete_entity",(cmd_function)b2b_delete_entity, {{0,0,0}},
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -1078,10 +1078,12 @@
+ 
+ 	peer = entity->peer;
+ 
+-	if ((flags & (B2BL_RPL_FLAG_REQUIRE_SDES_ANSWER | B2BL_RPL_FLAG_REQUIRE_RTP_ANSWER)) &&
+-			method_value == METHOD_INVITE && statuscode >= 200 && statuscode < 300 &&
++	if (method_value == METHOD_INVITE && statuscode >= 200 && statuscode < 300 &&
+ 			(entity->type == B2B_CLIENT || entity->state == B2BL_ENT_CONFIRMED) &&
+-			!valid_media_transport(msg, flags & B2BL_RPL_FLAG_REQUIRE_SDES_ANSWER)) {
++			((flags & B2BL_RPL_FLAG_REJECT_POLICY_ANSWER) ||
++			 ((flags & (B2BL_RPL_FLAG_REQUIRE_SDES_ANSWER |
++				    B2BL_RPL_FLAG_REQUIRE_RTP_ANSWER)) &&
++			  !valid_media_transport(msg, flags & B2BL_RPL_FLAG_REQUIRE_SDES_ANSWER)))) {
+ 		if (entity->state == B2BL_ENT_CONFIRMED)
+ 			reject_renegotiation = 1;
+ 		else

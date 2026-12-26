@@ -50,6 +50,48 @@ def legacy_secure_failover_profile():
 
 
 class RoutingCompilerTest(unittest.TestCase):
+    def test_transcode_policy_is_directional_and_fails_closed(self):
+        profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        transcode = {"caller": "rtp", "callee": "rtp", "allowed_codecs": ["PCMU"],
+                     "telephone_event": False, "transcode_to": "G729"}
+        profile["media_profiles"] = {"voice": transcode}
+        profile["routes"][0]["media_profile"] = "voice"
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "profile.json"
+            artifact = Path(folder) / "opensips.cfg"
+            command = [sys.executable, COMPILER, source, "--out", artifact]
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            subprocess.run(command, check=True)
+            generated = artifact.read_text(encoding="utf-8")
+            self.assertIn('codec-strip-full codec-except-PCMU codec-mask-PCMU codec-transcode-G729"', generated)
+            self.assertIn('codec-strip-full codec-except-G729 codec-mask-G729 codec-transcode-PCMU"', generated)
+            self.assertIn('$rtp_relay = $b2b_logic.ctx(transcode_callee_flags);', generated)
+            self.assertIn('$rtp_relay_peer = $b2b_logic.ctx(transcode_caller_flags);', generated)
+            self.assertIn('b2b_reject_policy_answer();', generated)
+            self.assertIn('b2b_init_request("luminor_failover"', generated)
+            invalid = (
+                {"transcode_to": None}, {"transcode_to": "opus"}, {"allowed_codecs": ["PCMU", "PCMA"]},
+                {"allowed_codecs": ["G729"]}, {"telephone_event": True}, {"callee": "sdes"},
+                {"sip_info_to_rtp": True}, {"dtmf_info_leg": "caller"},
+            )
+            for changes in invalid:
+                with self.subTest(changes=changes):
+                    profile["media_profiles"]["voice"] = {**transcode, **changes}
+                    source.write_text(json.dumps(profile), encoding="utf-8")
+                    failed = subprocess.run(command, capture_output=True)
+                    self.assertNotEqual(failed.returncode, 0, failed.stderr)
+                    self.assertEqual(artifact.read_text(encoding="utf-8"), generated)
+            profile["media_profiles"]["voice"] = {**transcode, "transcoding_engine": "luminor_optimized"}
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            instrumented = artifact.with_name("opensips-observed.cfg")
+            subprocess.run([
+                *command[:-1], instrumented, "--rc2-affinity", "--cdr-socket", "/tmp/luminor-cdr.sock",
+                "--cdr-node", "lab", "--cdr-generation", "1" * 32,
+            ], check=True)
+            observed = instrumented.read_text(encoding="utf-8")
+            self.assertIn('route(luminor_cdr_policy_final, 488);\n                b2b_reject_policy_answer();', observed)
+            self.assertIn('if ($var(media_profile) == "voice") { $var(rc2_set) = "44"; }', observed)
+
     def test_rc2_requires_opt_in_and_renders_pinned_retry_and_dtmf_sets(self):
         profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         profile["media_profiles"] = {

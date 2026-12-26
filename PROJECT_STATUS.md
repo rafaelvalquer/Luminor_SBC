@@ -2,6 +2,10 @@
 
 O [relatório parcial da candidata ec6c1daa](docs/installation/v0.1.0-qualification-report.md) reúne a cobertura atual dos critérios do plano mestre, o pacote, os comandos e os gates pendentes.
 
+## Conversão G.711 e G.729 por perna passou em bancada
+
+O opt-in `transcode_to` usa PCMA ou PCMU na origem e G.729 no tronco. O B2BUA passou failover, renegociação nas duas pontas, quota, CANCEL e recusa de resposta incompatível com limpeza NG. Os tons passaram usando o core e o RTPengine de `ec6c1daa` com o módulo B2BUA recompilado. O próximo passo é montar um novo bundle e executar a publicação autenticada e o cenário instalado. [Evidências](docs/development/media-p2.md#evidência-do-b2bua-e-do-rtpengine).
+
 ## Perfil G.711 ↔ G.729 reproduzido no controle NG
 
 Na VM com `ec6c1daa`, a preferência G.729 foi publicada pela API. O INVITE de egresso manteve PCMA e o destino que exigia G.729 respondeu 488. No controle direto do RTPengine, 14 casos passaram. O filtro com `strip=full` e exceção para o codec de origem preservou PCMA ou PCMU mesmo quando a oferta já continha G.729. A renegociação iniciada pelo tronco exigiu a política inversa. O próximo incremento é transportar essa orientação pelo B2BUA e pelo retry, com prova de áudio e quota. [Comandos e hashes](docs/installation/v0.1.0-debian13-validation.md#negociação-g711--g729-no-controle-ng-de-ec6c1daa).
