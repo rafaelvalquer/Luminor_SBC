@@ -14,6 +14,7 @@ import json
 import math
 import os
 import platform
+import re
 import shlex
 import shutil
 import signal
@@ -244,9 +245,9 @@ def parse_ng_transcoders(value: object) -> dict:
 
 
 def rtpengine_extra_args(port: int, calls: int, timeout_s: int,
-                         tuning: list[str] | None = None) -> list[str]:
-    pmin = 12000
-    pmax = min(65000, pmin + 4 * calls + 2000)
+                         tuning: list[str] | None = None, *,
+                         media_ports: tuple[int, int] | None = None) -> list[str]:
+    pmin, pmax = media_ports or (12000, min(65000, 12000 + 4 * calls + 2000))
     args = [
         "--config-file=none",
         f"--interface={SBC_IP}",
@@ -294,15 +295,16 @@ def rtpengine_tuning_args(args: argparse.Namespace) -> list[str]:
     return tuning
 
 
-def verify_engines_during_load(result, *, opensips, rtpengine):
+def verify_engines_during_load(result, *, opensips, rtpengine, additional=None):
     exits = {
-        name: rc for name, process in (("opensips", opensips), ("rtpengine", rtpengine))
+        name: rc for name, process in (("opensips", opensips), ("rtpengine", rtpengine),
+                                      *(additional or {}).items())
         if (rc := process.poll()) is not None
     }
     if exits:
         result["engine_exits_during_load"] = exits
         labels = {"opensips": "OpenSIPS", "rtpengine": "RTPengine"}
-        descriptions = ", ".join(f"{labels[name]} encerrou durante a carga (rc={rc})"
+        descriptions = ", ".join(f"{labels.get(name, name)} encerrou durante a carga (rc={rc})"
                                  for name, rc in exits.items())
         raise RuntimeError(descriptions)
 
@@ -529,6 +531,8 @@ def main() -> int:
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--qualification", action="store_true",
                         help="rodada curta de qualificação do gerador (não homologa capacidade)")
+    parser.add_argument("--p4-instances", type=int, choices=(1, 2, 4),
+                        help="triagem Bridge P4 com quatro shards e reserva fixa de mídia")
     parser.add_argument("--strict-measurement", action="store_true",
                         help="exige telemetria, mídia e carga verificáveis para PASS")
     parser.add_argument("--exploration", action="store_true",
@@ -573,6 +577,34 @@ def main() -> int:
         if not observer.is_file() or any(char.isspace() or char == ":" for char in str(observer)):
             parser.error("informe um arquivo de observador sem espaços ou dois-pontos no caminho")
     spec = scenarios.MODES[mode]
+    p4_layout = None
+    if args.p4_instances is not None:
+        if (mode != "bridge" or not args.exploration or args.qualification or tuning
+                or args.expect_poller_threads is not None or args.shards not in (None, 4)
+                or args.capture != "sip" or args.rtp_capture != "sample" or args.rtp_sample_count != 3
+                or not args.keep_full_pcap):
+            parser.error("P4 exige Bridge exploratório, quatro shards, captura SIP integral e três amostras RTP")
+        p4_dir = HERE.parents[2] / "research/performance-lab-v3/multi-instance"
+        sys.path.insert(0, str(p4_dir))
+        from capacity_config import capacity_layout, socket_inode
+        from capacity_media import verify_flow_bindings
+        from capacity_wire import TAIL_PORT, audit as audit_p4_wire
+        from run_bridge import capture_barrier
+        sys.path.insert(0, str(p4_dir.parent / "regression-tests"))
+        from audit_pcma_payload import audit as audit_p4_pcma
+        try:
+            p4_layout = capacity_layout(parse_cpus(args.sbc_cpus), args.p4_instances, args.calls)
+        except ValueError as exc:
+            parser.error(str(exc))
+        args.shards = 4
+        if os.getpid() != 1:
+            parser.error("P4 exige que o executor seja PID 1 no namespace descartável")
+        interfaces = run_cmd(["ip", "-o", "link", "show"], capture_output=True).stdout.splitlines()
+        if [line.split(": ", 2)[1] for line in interfaces] != ["lo"]:
+            parser.error("P4 exige namespace com interface exclusivamente loopback")
+        for family in ("-4", "-6"):
+            if run_cmd(["ip", family, "route", "show", "table", "all", "default"], capture_output=True).stdout.strip():
+                parser.error("P4 exige namespace sem rota padrão")
     shards = sharding.plan_shards(args.calls, args.shards, args.max_calls_per_shard)
     shard_count = len(shards)
     rate = sharding.rate_parameters(args.caps, shard_count)
@@ -717,6 +749,10 @@ def main() -> int:
                       f'codec-mask-PCMA codec-transcode-G729";')
     compile_sbc_config(args.compile_trunks, profile_path, out / "opensips.raw.cfg", out / "opensips.cfg",
                        modules_dir, rc2, relay_line)
+    if p4_layout:
+        cfg_path = out / "opensips.cfg"
+        cfg_path.write_text(p4_layout.render(cfg_path.read_text(encoding="utf-8")), encoding="utf-8")
+        result["p4"] = p4_layout.evidence()
     if rc2:
         # O modulo rtpengine faz health-check de todos os sockets declarados.
         # Remove o socket RC.2 nao utilizado nesta rodada para nao desabilitar
@@ -737,6 +773,8 @@ def main() -> int:
     ng_port = int(spec["ng_port"])
     if rc2:
         ng_port = 22230 if spec["rc2_engine"] == "reference" else 22231
+    if p4_layout:
+        ng_port = p4_layout.daemons[0].ng_port
     uac_min, uac_max, uas_min, uas_max = cap_appendix(args.calls, shard_count)
     env = os.environ.copy()
     if observer is not None:
@@ -758,9 +796,17 @@ def main() -> int:
 
     processes: dict[str, subprocess.Popen] = {}
     process_roots: dict[int, int] = {}
+    additional_relays: dict[str, subprocess.Popen] = {}
+    relay_instances: dict[int, tuple[int, int]] = {}
+    relay_sockets: dict[int, str] = {}
+    p4_capture_marker = None
+    owned_groups = set()
+    interrupted = False
 
     def register(name: str, proc: subprocess.Popen) -> None:
         processes[name] = proc
+        if p4_layout:
+            owned_groups.add(proc.pid)
         start_ticks = system_sampler.process_start_ticks(proc.pid)
         if start_ticks is None:
             raise RuntimeError(f"sem identidade em /proc para {name} (PID {proc.pid})")
@@ -787,16 +833,22 @@ def main() -> int:
         proc = processes.pop(name, None)
         if not proc:
             return
-        if proc.poll() is None:
+        if p4_layout or proc.poll() is None:
             try:
-                proc.send_signal(sig)
+                if p4_layout:
+                    os.killpg(proc.pid, sig)
+                else:
+                    proc.send_signal(sig)
             except ProcessLookupError:
                 pass
         try:
             proc.wait(timeout=wait_s)
         except subprocess.TimeoutExpired:
             try:
-                proc.kill()
+                if p4_layout:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:
+                    proc.kill()
             except ProcessLookupError:
                 pass
             try:
@@ -828,13 +880,32 @@ def main() -> int:
         if cleanup_done:
             return
         cleanup_done = True
-        for name in list(processes):
+        for name in reversed(list(processes)) if p4_layout else list(processes):
             stop(name)
 
+    def mark_interrupted(_signum, _frame):
+        nonlocal interrupted
+        interrupted = True
+
+    def check_p4_relays(check_sockets=False):
+        if not p4_layout:
+            return
+        if interrupted:
+            raise RuntimeError("ensaio P4 interrompido")
+        for port, (pid, start) in relay_instances.items():
+            if (system_sampler.process_start_ticks(pid) != start
+                    or check_sockets and socket_inode(pid, port) != relay_sockets[port]):
+                raise RuntimeError(f"identidade RTPengine mudou no NG {port}")
+
+    prior_term = signal.signal(signal.SIGTERM, mark_interrupted) if p4_layout else None
     try:
         # SBC: RTPengine + OpenSIPS
-        rtp_cmd = [str(args.runtime / "bin/rtpengine")] + rtpengine_extra_args(
-            ng_port, args.calls, int(total_runtime_s), tuning)
+        relay_binary = str(args.runtime / "bin/rtpengine")
+        lead = p4_layout.daemons[0] if p4_layout else None
+        rtp_cmd = [relay_binary] + rtpengine_extra_args(
+            ng_port, args.calls, int(total_runtime_s),
+            [f"--num-threads={len(lead.cpus)}"] if lead else tuning,
+            media_ports=(lead.port_min, lead.port_max) if lead else None)
         launch_cmd = rtp_cmd
         rtp_env = {"LD_PRELOAD": str(args.rc2_lib)} if rc2 else None
         if observer is not None:
@@ -847,8 +918,39 @@ def main() -> int:
                 "sha256": digest(observer), "library": str(observer),
                 "report": observer_report.name, "loaded": False,
             }
-        rtp = spawn("rtpengine", launch_cmd, "rtpengine.log", parse_cpus(args.sbc_cpus), rtp_env)
+        rtp = spawn("rtpengine", launch_cmd, "rtpengine.log",
+                    list(lead.cpus) if lead else parse_cpus(args.sbc_cpus), rtp_env)
         wait_ping(ng_port, rtp)
+        if p4_layout:
+            relay_instances[ng_port] = (rtp.pid, process_roots[rtp.pid])
+            result["p4"]["startup"] = {ng_port: poller_snapshot(rtp.pid)}
+            for daemon in p4_layout.daemons[1:]:
+                port = daemon.ng_port
+                name = f"rtpengine-{port}"
+                command = [relay_binary] + rtpengine_extra_args(
+                    port, p4_layout.targets[port], int(total_runtime_s),
+                    [f"--num-threads={len(daemon.cpus)}"], media_ports=(daemon.port_min, daemon.port_max))
+                proc = spawn(name, command, name + ".log", list(daemon.cpus))
+                additional_relays[name] = proc
+                wait_ping(port, proc)
+                relay_instances[port] = (proc.pid, process_roots[proc.pid])
+                result["p4"]["startup"][port] = poller_snapshot(proc.pid)
+            result["p4"]["processes"] = relay_instances
+            initial_stats = {}
+            for daemon in p4_layout.daemons:
+                pid, _ = relay_instances[daemon.ng_port]
+                relay_sockets[daemon.ng_port] = socket_inode(pid, daemon.ng_port)
+                startup = result["p4"]["startup"][daemon.ng_port]
+                if (len(startup["pollers"]) != len(daemon.cpus) or startup["io_uring_fds"]
+                        or any(poller["cpus"] != list(daemon.cpus) for poller in startup["pollers"])):
+                    raise RuntimeError(f"topologia inicial divergente no NG {daemon.ng_port}")
+                inventory = ng.list_calls(port=daemon.ng_port)
+                if inventory["count"] or inventory["limit_reached"]:
+                    raise RuntimeError(f"inventário inicial NG não vazio ou truncado na porta {daemon.ng_port}")
+                initial_stats[daemon.ng_port] = ng.statistics(port=daemon.ng_port)
+            result["p4"]["socket_inodes"] = relay_sockets
+            result["p4"]["initial_statistics"] = initial_stats
+            check_p4_relays(check_sockets=True)
         if args.expect_poller_threads is not None:
             startup = poller_snapshot(rtp.pid)
             expect_uring = "--io-uring" in rtp_cmd
@@ -912,8 +1014,7 @@ def main() -> int:
                     break
         except (OSError, ValueError) as exc:
             result["events"].append(f"falha ao coletar identidade de rtpengine.so: {exc}")
-        if rtp.poll() is not None:
-            raise RuntimeError("RTPengine encerrou após iniciar")
+        verify_engines_during_load(result, opensips=sip, rtpengine=rtp, additional=additional_relays)
         # estabiliza health-check do relay
         time.sleep(0.5)
 
@@ -921,7 +1022,10 @@ def main() -> int:
         pcap_path = out / "capture.pcap"
         if args.capture != "none":
             proto_filter = "udp" if args.capture == "all" else f"udp port {SIP_PORT}"
-            tcpdump_cmd = [*capture_command, "-i", "lo", "-s", "0", "-B", "16384", "-U",
+            if p4_layout:
+                proto_filter += "".join(f" or udp port {port}" for port in (*relay_instances, TAIL_PORT))
+            capture_mode = ["--immediate-mode"] if p4_layout else []
+            tcpdump_cmd = [*capture_command, *capture_mode, "-i", "lo", "-s", "0", "-B", "16384", "-U",
                            "-w", str(pcap_path), proto_filter]
             if args.tcpdump_cpu is not None:
                 tcpdump_cmd = ["taskset", "-c", str(args.tcpdump_cpu)] + tcpdump_cmd
@@ -929,7 +1033,15 @@ def main() -> int:
             tcpdump_proc = subprocess.Popen(tcpdump_cmd, stdout=(out / "capture.log").open("wb"),
                                             stderr=subprocess.STDOUT, env=capture_env, start_new_session=True)
             register("tcpdump", tcpdump_proc)
-            time.sleep(0.4)
+            if p4_layout:
+                readiness = time.monotonic() + 4
+                while "listening on lo" not in (out / "capture.log").read_text(errors="replace"):
+                    if tcpdump_proc.poll() is not None or time.monotonic() >= readiness or interrupted:
+                        raise RuntimeError("captura SIP/NG P4 sem prontidão")
+                    time.sleep(0.05)
+                check_p4_relays(check_sockets=True)
+            else:
+                time.sleep(0.4)
 
         # UAS SIPp (um processo por shard, cada um em IP dedicado)
         uas_cpus = parse_cpus(args.uas_cpus) if args.uas_cpus else parse_cpus(args.gen_cpus)
@@ -962,7 +1074,8 @@ def main() -> int:
         # Amostragem e início do UAC (shards defasados para somar CAPS exato)
         sampler = system_sampler.Sampler(out / "sampler.jsonl",
                                          parse_cpus(args.sbc_cpus) + parse_cpus(args.gen_cpus),
-                                         interval=1.0, ng_port=ng_port, process_roots=process_roots,
+                                         interval=1.0, ng_port=None if p4_layout else ng_port,
+                                         ng_ports=tuple(relay_instances), process_roots=process_roots,
                                          sipp_tasks=args.sample_sipp_tasks)
         sampler.start()
         launch_mono_base = time.monotonic()
@@ -1016,7 +1129,8 @@ def main() -> int:
         generator_exit_codes: dict[str, int] = {}
         result["generator_exit_codes"] = generator_exit_codes
         while any(proc.poll() is None for proc in uac_procs.values()):
-            verify_engines_during_load(result, opensips=sip, rtpengine=rtp)
+            verify_engines_during_load(result, opensips=sip, rtpengine=rtp, additional=additional_relays)
+            check_p4_relays()
             if time.monotonic() > deadline:
                 raise RuntimeError("timeout global do executor aguardando UAC")
             for name, proc in uac_procs.items():
@@ -1043,6 +1157,22 @@ def main() -> int:
                     if is_rtpcheck_exit(rc):
                         sipp_rtpcheck_warnings.append(name)
             now_epoch = time.time()
+            if p4_layout and "sustained" not in result["p4"] and now_epoch >= topology_at:
+                check_p4_relays(check_sockets=True)
+                sustained_by_port = {}
+                result["p4"]["sustained"] = sustained_by_port
+                for port, (pid, _) in relay_instances.items():
+                    startup = result["p4"]["startup"][port]
+                    snapshot = poller_snapshot(pid)
+                    sustained_by_port[port] = snapshot
+                    media_epolls = [fd for fd, count in snapshot["epoll_watches"].items()
+                                    if count - startup["epoll_watches"].get(fd, 0) > 32]
+                    snapshot["media_epolls"] = media_epolls
+                    if (snapshot["epoch"] >= launch_start_epoch + window_offset + args.window
+                            or snapshot["argv"] != startup["argv"] or snapshot["pollers"] != startup["pollers"]
+                            or snapshot["io_uring_fds"] or len(media_epolls) != 1):
+                        raise RuntimeError(f"topologia sustentada divergente no NG {port}")
+                result["p4"]["topology_verified"] = True
             if topology is not None and "sustained" not in topology and now_epoch >= topology_at:
                 startup = topology["startup"]
                 sustained = poller_snapshot(rtp.pid, [*startup["epoll_watches"], *startup["io_uring_fds"]])
@@ -1099,7 +1229,7 @@ def main() -> int:
             active_rtp_capture["error"] = "gerador terminou durante a amostra RTP"
             stop("rtp_tcpdump", signal.SIGINT, wait_s=6)
             result["events"].append("rtp_capture_end_at_uac_exit")
-        verify_engines_during_load(result, opensips=sip, rtpengine=rtp)
+        verify_engines_during_load(result, opensips=sip, rtpengine=rtp, additional=additional_relays)
         uac_rcs = {record["name"]: processes[record["name"]].poll() for record in launch_records}
         for name, rc in uac_rcs.items():
             if rc != 0 and not is_rtpcheck_exit(rc):
@@ -1115,6 +1245,9 @@ def main() -> int:
         forced_uas: set[str] = set()
         while (any(processes[name].poll() is None for name in uas_names)
                and time.monotonic() < uas_deadline):
+            if p4_layout:
+                check_p4_relays()
+                verify_engines_during_load(result, opensips=sip, rtpengine=rtp, additional=additional_relays)
             for name in uas_names:
                 rc = processes[name].poll()
                 if rc is not None and rc != 0 and not is_rtpcheck_exit(rc) and name not in uas_done:
@@ -1139,26 +1272,56 @@ def main() -> int:
                 sipp_rtpcheck_warnings.append(name)
         time.sleep(1.0)
         # Encerra captura
-        if tcpdump_proc is not None:
+        if tcpdump_proc is not None and not p4_layout:
             cap_end_epoch = time.time()
             stop("tcpdump", signal.SIGINT, wait_s=8)
         # Amostra final e drenagem NG
         time.sleep(1.0)
         result["drain"] = {"ng_ping": ng.ping(port=ng_port, timeout=1.0)}
         result["drain"]["processes"] = system_sampler.read_processes(process_roots, extended_memory=True)
-        try:
-            listed = ng.list_calls(port=ng_port, timeout=2.0)
-            result["drain"]["ng_calls_after_bye"] = listed["count"]
-            result["drain"]["ng_calls_after_bye_list_complete"] = not listed["limit_reached"]
-            if args.keep_full_pcap:
-                result["drain"]["ng_call_ids_after_bye"] = listed["calls"]
-        except Exception as exc:
-            result["drain"]["ng_list_error"] = str(exc)
-        try:
-            final_stats = ng.statistics(port=ng_port, timeout=2.0)
-            result["ng_final"] = final_stats
-        except Exception as exc:
-            result["ng_final_error"] = str(exc)
+        if p4_layout:
+            check_p4_relays(check_sockets=True)
+            drained = {}
+            result["p4"]["drain_by_port"] = drained
+            for port in relay_instances:
+                evidence = {}
+                drained[port] = evidence
+                try:
+                    evidence.update(ng.list_calls(port=port, timeout=2.0))
+                    evidence["statistics"] = ng.statistics(port=port, timeout=2.0)
+                except (OSError, ValueError) as exc:
+                    evidence["error"] = str(exc)
+            complete = all(
+                "error" not in record and record.get("limit_reached") is False
+                and type(record.get("statistics", {}).get("currentstatistics", {}).get("sessionsown")) is int
+                and record["statistics"]["currentstatistics"]["sessionsown"] == record["count"]
+                for record in drained.values()
+            )
+            if complete:
+                result["drain"]["ng_calls_after_bye"] = sum(record["count"] for record in drained.values())
+            result["drain"]["ng_calls_after_bye_list_complete"] = complete
+            verify_engines_during_load(result, opensips=sip, rtpengine=rtp, additional=additional_relays)
+            check_p4_relays(check_sockets=True)
+            _, p4_capture_marker = capture_barrier(tcpdump_proc, pcap_path, TAIL_PORT)
+            result["p4"]["capture_tail"] = p4_capture_marker.decode("ascii")
+            cap_end_epoch = time.time()
+            stop("tcpdump", signal.SIGINT, wait_s=8)
+            if tcpdump_proc.returncode != 0:
+                raise RuntimeError("captura SIP/NG P4 encerrou com falha")
+        else:
+            try:
+                listed = ng.list_calls(port=ng_port, timeout=2.0)
+                result["drain"]["ng_calls_after_bye"] = listed["count"]
+                result["drain"]["ng_calls_after_bye_list_complete"] = not listed["limit_reached"]
+                if args.keep_full_pcap:
+                    result["drain"]["ng_call_ids_after_bye"] = listed["calls"]
+            except Exception as exc:
+                result["drain"]["ng_list_error"] = str(exc)
+            try:
+                final_stats = ng.statistics(port=ng_port, timeout=2.0)
+                result["ng_final"] = final_stats
+            except Exception as exc:
+                result["ng_final_error"] = str(exc)
     except Exception as exc:
         result["errors"].append(f"{type(exc).__name__}: {exc}")
         result["failed"] = True
@@ -1172,6 +1335,25 @@ def main() -> int:
                 observation["report_sha256"] = digest(observer_report)
         if sampler:
             sampler.stop()
+        if p4_layout:
+            signal.signal(signal.SIGTERM, prior_term)
+            residual = []
+            for pid in sorted(owned_groups):
+                try:
+                    os.killpg(pid, 0)
+                except ProcessLookupError:
+                    continue
+                residual.append(pid)
+                try:
+                    os.killpg(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            result["p4"]["residual_groups_after_stop"] = residual
+            result["p4"]["listeners_after_stop"] = [
+                daemon.ng_port for daemon in p4_layout.daemons if ng.ping(port=daemon.ng_port, timeout=0.15)]
+            if interrupted:
+                result["failed"] = True
+                result["errors"].append("ensaio P4 interrompido")
         try:
             result["drain"]["ng_ping_after_stop"] = ng.ping(port=ng_port, timeout=0.5)
         except Exception:
@@ -1244,7 +1426,7 @@ def main() -> int:
             win = (window_start_epoch, window_end_epoch) if window_start_epoch else None
             result["system"] = system_sampler.summarize(
                 out / "sampler.jsonl", parse_cpus(args.sbc_cpus), parse_cpus(args.gen_cpus),
-                window_epoch=win)
+                window_epoch=win, rtpengine_instances=relay_instances if p4_layout else None)
             if win:
                 result["system_full"] = system_sampler.summarize(
                     out / "sampler.jsonl", parse_cpus(args.sbc_cpus), parse_cpus(args.gen_cpus))
@@ -1281,6 +1463,17 @@ def main() -> int:
         except Exception as exc:
             result["errors"].append(f"sip_analysis: {type(exc).__name__}: {exc}")
         result["capture_file"] = {"path": "capture.pcap", "bytes": cap_size, "sha256": cap_hash}
+        if p4_layout and p4_capture_marker is not None:
+            try:
+                counts = [int(match[1]) for line in log_lines
+                          if (match := re.fullmatch(r"(\d+) packets captured", line))]
+                if len(counts) != 1 or dropped != ["0 packets dropped by kernel"]:
+                    raise ValueError("captura P4 sem contagem e descartes verificáveis")
+                result["p4"]["wire"] = audit_p4_wire(
+                    pcap_path, p4_layout, shards, calls_per_shard, p4_capture_marker,
+                    expected_packets=counts[0])
+            except (OSError, ValueError, TypeError, KeyError) as exc:
+                result["p4"]["wire_error"] = str(exc)
         # Mantém amostra pequena no Git e remove o PCAP integral (ou preserva se pedido).
         if not args.keep_full_pcap:
             sample_path = out / "sample.pcap"
@@ -1345,6 +1538,43 @@ def main() -> int:
             except OSError:
                 pass
     result["rtp_samples"] = samples
+    if p4_layout:
+        media_audits = []
+        result["p4"]["media_audits"] = media_audits
+        window = result.get("window", {})
+        window_start = window.get("start_epoch", 0)
+        third = args.window / 3
+        for index, sample in enumerate(samples):
+            path = sample["capture_file"]["path"]
+            exits = [attempt.get("exit_status") for attempt in result["rtp_capture_attempts"]
+                     if attempt["path"] == path]
+            media_proof = {"capture": path, "complete": False}
+            media_audits.append(media_proof)
+            if (exits != [0] or sample.get("capture_log_dropped") != "0 packets dropped by kernel"
+                    or sample.get("packet_cap_hit")
+                    or not window_start + index * third <= sample["start_epoch"]
+                    < sample["end_epoch"] <= window_start + (index + 1) * third):
+                continue
+            try:
+                rows = audit_p4_pcma(out / path, result["parameters"]["shards"], stream_delays=True)
+                media_proof["rows"] = rows
+                media_proof.update(verify_flow_bindings(
+                    out / path, result["p4"].get("wire", {}).get("media_sessions", [])))
+                min_streams = math.ceil(args.calls / shard_count * 0.9)
+                delay = sample.get("forwarding_delay_by_direction_ms", {})
+                media_proof["complete"] = (media_proof["same_dialogue_pairs"] == sum(row["matched"] for row in rows)
+                    and len(rows) == 2 * shard_count and all(
+                    row["stream_delays"]["evaluated_ssrcs"] >= min_streams
+                    and not any(row[field] for field in (
+                        "payload_mismatches", "time_inversions",
+                        "duplicate_ingress_candidates", "duplicate_egress_candidates"))
+                    and not any(row[side][position] for side in ("ingress_only_positions", "egress_only_positions")
+                                for position in ("inside_matched_span", "without_matched_ssrc"))
+                    for row in rows) and all(
+                    delay.get(direction, {}).get("p99") is not None and delay[direction]["p99"] <= 5
+                    for direction in ("forward", "reverse")))
+            except (OSError, ValueError) as exc:
+                media_proof["error"] = str(exc)
     if samples:
         result["rtp_sample"] = samples[0]
         result["rtp_capture_file"] = samples[0]["capture_file"]
@@ -1529,7 +1759,7 @@ def main() -> int:
         reasons.append(
             "aviso de checagem interna de mídia (rc=-3) em "
             f"{len(result['sipp_rtpcheck_warnings'])} processo(s); decisão pela amostra RTP independente")
-    strict_measurement = args.strict_measurement or args.expect_poller_threads is not None
+    strict_measurement = args.strict_measurement or args.expect_poller_threads is not None or bool(p4_layout)
     if strict_measurement:
         result["legacy_classification"] = classification
         classification, measurement_reason = measurement_classification(
@@ -1543,6 +1773,44 @@ def main() -> int:
                                           or "report_sha256" not in observation):
             classification = "INVALID_MEASUREMENT"
             reasons.append("encerramento ou relatório do observador epoll indisponível")
+    if p4_layout:
+        proof = result["p4"]
+        wire = proof.get("wire", {})
+        counters_ok = bool(wire.get("complete"))
+        known_errors = []
+        for port, planned in p4_layout.targets.items():
+            stats = proof.get("drain_by_port", {}).get(port, {}).get("statistics", {}).get("totalstatistics", {})
+            before = proof.get("initial_statistics", {}).get(port, {}).get("totalstatistics", {})
+            received = result.get("system", {}).get("rtpengine_instances", {}).get("ports", {}).get(str(port), {})
+            expected_for_port = wire.get("calls_by_port", {}).get(port)
+            counters = {
+                "managedsessions": expected_for_port, "regularterminatedsessions": expected_for_port,
+                "relayedpacketerrors": 0, "timeoutsessions": 0, "silenttimeoutsessions": 0,
+                "offertimeoutsessions": 0, "finaltimeoutsessions": 0,
+            }
+            counters_ok &= all(type(stats.get(key)) is int and type(before.get(key)) is int
+                               and stats[key] - before[key] == value for key, value in counters.items())
+            for key in counters.keys() - {"managedsessions", "regularterminatedsessions"}:
+                if type(stats.get(key)) is int and type(before.get(key)) is int and stats[key] > before[key]:
+                    known_errors.append(f"NG {port} {key} +{stats[key] - before[key]}")
+            counters_ok &= (received.get("ng_sessions_samples", 0) >= 3
+                            and received.get("ng_sessions_samples") == received.get("samples")
+                            and (received.get("ng_sessions_min") or 0) >= math.ceil(0.9 * planned))
+        proof["counters_verified"] = counters_ok
+        positive = any(row.get("count", 0) > 0 or
+                       (row.get("statistics", {}).get("currentstatistics", {}).get("sessionsown") or 0) > 0
+                       for row in proof.get("drain_by_port", {}).values())
+        if known_errors or positive or proof["residual_groups_after_stop"] or proof["listeners_after_stop"]:
+            classification = "FAIL"
+            reasons.extend(known_errors)
+            if positive or proof["residual_groups_after_stop"] or proof["listeners_after_stop"]:
+                reasons.append("processos, listeners ou sessões NG residuais em P4")
+        elif classification == "PASS" and (
+                not proof.get("topology_verified") or not counters_ok or len(proof["media_audits"]) != 3
+                or not all(sample["complete"] for sample in proof["media_audits"])
+                or not result["drain"].get("ng_calls_after_bye_list_complete")):
+            classification = "INVALID_MEASUREMENT"
+            reasons.append(proof.get("wire_error") or "evidência incompleta de NG, drenagem ou mídia por shard")
     result["classification"] = classification
     result["classification_reasons"] = reasons
     result["limit_cause"] = limit_cause(result, classification)

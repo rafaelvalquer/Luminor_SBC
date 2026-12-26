@@ -154,6 +154,17 @@ class ProcessScopeTest(unittest.TestCase):
         self.assertEqual(result["rtpengine_instances"]["ports"]["22250"]["intervals"], 2)
         self.assertIsNone(result["rtpengine_instances"]["ports"]["22251"]["cpu_core_avg_pct"])
 
+    def test_ng_aggregate_requires_each_daemon_and_each_counter(self):
+        observations = {
+            "22250": {"current": {"sessionsown": 32}, "total": {"relayedpackets": 140, "relayerrors": 0}},
+            "22251": {"current": {"sessionsown": 32}, "total": {"relayedpackets": 120}},
+        }
+        self.assertEqual(sampler._aggregate_ng(observations), {
+            "current": {"sessionsown": 64}, "total": {"relayedpackets": 260},
+        })
+        observations["22251"] = {"error": "prazo NG excedido"}
+        self.assertIsNone(sampler._aggregate_ng(observations))
+
 
 if __name__ == "__main__":
     unittest.main()

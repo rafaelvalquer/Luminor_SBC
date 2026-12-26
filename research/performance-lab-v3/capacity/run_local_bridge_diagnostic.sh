@@ -11,7 +11,7 @@ out=${2:?informe o diretório de saída novo}
 layout=${3:-shared}
 profile=${4:-c16}
 case $layout in
-    shared|split|split-no-stdin|direct|direct-no-stdin|direct-syscalls|direct-syscalls-no-stdin|bridge-no-stdin|f-no-stdin|observed-no-stdin) ;;
+    shared|split|split-no-stdin|direct|direct-no-stdin|direct-syscalls|direct-syscalls-no-stdin|bridge-no-stdin|f-no-stdin|observed-no-stdin|p4-1x4|p4-2x2|p4-4x1) ;;
     *) exit 2 ;;
 esac
 [[ $layout != observed-no-stdin || $profile == c128-epoll || $profile == c1000-epoll ]]
@@ -23,6 +23,13 @@ strict=()
 poller_args=()
 observer_args=()
 case $profile in
+    p4-c128)
+        [[ $layout == p4-1x4 || $layout == p4-2x2 || $layout == p4-4x1 ]]
+        unset LD_PRELOAD LUMINOR_RTPENGINE_EXTRA_ARGS LUMINOR_RTPENGINE_IO_URING_BUFFERS
+        calls=128; caps=10; window=30; settle=5
+        shards=4; rtp_samples=3; deadline=160
+        strict=(--strict-measurement --opensips-startup-timeout 45)
+        ;;
     c16) calls=16; caps=4; window=5; settle=2 ;;
     c128)
         [[ $layout == direct-no-stdin || $layout == split-no-stdin ]]
@@ -66,6 +73,7 @@ case $profile in
         ;;
     *) exit 2 ;;
 esac
+[[ $layout != p4-* || $profile == p4-c128 ]]
 
 if [[ $# -le 4 ]]; then
     mkdir -- "$out"
@@ -104,7 +112,7 @@ done
 sipp=$(command -v sipp)
 cpus=$(python3 -B -c 'import os; print(*sorted(os.sched_getaffinity(0)))')
 read -r -a allowed <<< "$cpus"
-if [[ $profile == c1000 || $profile == c1250 || $profile == c128-epoll || $profile == c1000-epoll ]]; then
+if [[ $profile == c1000 || $profile == c1250 || $profile == c128-epoll || $profile == c1000-epoll || $profile == p4-c128 ]]; then
     sbc_cpu=16,18,20,22
     support_cpu=14
     uac_cpus=24,26,28,30
@@ -149,6 +157,17 @@ capture_user=$(id -un)
 stdin_args=()
 if [[ $layout == *-no-stdin ]]; then
     stdin_args=(--sipp-no-stdin)
+fi
+if [[ $profile == p4-c128 ]]; then
+    instances=${layout:3:1}
+    exec taskset -c "$support_cpu" python3 -B "$repo/benchmarks/capacity-cps10/generator/experiment.py" \
+        --runtime "$runtime" --compile-trunks "$repo/engines/opensips/compile-trunks.py" \
+        --sipp "$sipp" --machine ryzen-local-diagnostic --mode bridge --run-id "wsl-$layout-c128" \
+        --calls "$calls" --caps "$caps" --window "$window" --settle "$settle" --shards "$shards" \
+        --sbc-cpus "$sbc_cpu" --gen-cpus "$gen_cpus" --uac-cpus "$uac_cpus" --uas-cpus "$uas_cpus" \
+        --tcpdump-cpu "$support_cpu" --tcpdump-user "$capture_user" --p4-instances "$instances" \
+        --capture sip --rtp-capture sample --rtp-sample-seconds 1.2 --rtp-sample-count "$rtp_samples" \
+        --keep-full-pcap --exploration --sipp-no-stdin "${strict[@]}" --out "$scratch/bridge"
 fi
 if [[ $layout == direct* ]]; then
     trace=()

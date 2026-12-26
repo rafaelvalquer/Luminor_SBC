@@ -332,9 +332,24 @@ def _compact_ng(port: int) -> dict[str, Any]:
     return result
 
 
+def _aggregate_ng(daemons: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+    if not daemons or any("error" in row for row in daemons.values()):
+        return None
+    aggregate = {}
+    for section, fields in (("current", NG_CURRENT_FIELDS), ("total", NG_TOTAL_FIELDS)):
+        counters = {}
+        for field in fields:
+            values = [row[section].get(field) for row in daemons.values()]
+            if all(type(value) in (int, float) for value in values):
+                counters[field] = sum(values)
+        aggregate[section] = counters
+    return aggregate
+
+
 def take_sample(cpus: Iterable[int], ng_port: int | None = None, *,
                 process_roots: dict[int, int] | None = None,
-                extended_memory: bool = False, sipp_tasks: bool = False) -> dict[str, Any]:
+                extended_memory: bool = False, sipp_tasks: bool = False,
+                ng_ports: tuple[int, ...] = ()) -> dict[str, Any]:
     cpu_times = _read_cpu_times()
     cpu_ids = [str(c) for c in cpus]
     selected = {cid: cpu_times[cid] for cid in cpu_ids if cid in cpu_times}
@@ -367,18 +382,27 @@ def take_sample(cpus: Iterable[int], ng_port: int | None = None, *,
             sample["ng"] = _compact_ng(ng_port)
         except (OSError, ValueError) as exc:
             sample["ng_error"] = str(exc)
+    if ng_ports:
+        sample["ng_by_port"] = {}
+        for port in ng_ports:
+            try:
+                sample["ng_by_port"][str(port)] = _compact_ng(port)
+            except (OSError, ValueError) as exc:
+                sample["ng_by_port"][str(port)] = {"error": str(exc)}
     return sample
 
 
 class Sampler(threading.Thread):
     def __init__(self, path: Path, cpus: Iterable[int], interval: float = 1.0,
                  ng_port: int | None = None, *, process_roots: dict[int, int] | None = None,
-                 process_memory_interval: float = 10.0, sipp_tasks: bool = False) -> None:
+                 process_memory_interval: float = 10.0, sipp_tasks: bool = False,
+                 ng_ports: tuple[int, ...] = ()) -> None:
         super().__init__(name="system-sampler", daemon=True)
         self.path = path
         self.cpus = sorted(set(int(c) for c in cpus))
         self.interval = interval
         self.ng_port = ng_port
+        self.ng_ports = ng_ports
         if process_memory_interval <= 0:
             raise ValueError("intervalo de memória dos processos deve ser positivo")
         self.process_roots = process_roots
@@ -398,7 +422,7 @@ class Sampler(threading.Thread):
                     extended_memory = self.process_roots is not None and time.monotonic() >= next_memory_at
                     sample = take_sample(
                         self.cpus, self.ng_port, process_roots=self.process_roots,
-                        extended_memory=extended_memory, sipp_tasks=self.sipp_tasks)
+                        extended_memory=extended_memory, sipp_tasks=self.sipp_tasks, ng_ports=self.ng_ports)
                     if extended_memory:
                         next_memory_at = time.monotonic() + self.process_memory_interval
                 except (OSError, ValueError) as exc:
@@ -538,12 +562,18 @@ def _rtpengine_summary(samples, intervals, instances, clk_tck):
                     deltas.append(change)
         complete = len(processes) == len(samples) and len(deltas) == len(intervals)
         cpu_s = sum(deltas) / clk_tck
+        ng_rows = [sample.get("ng_by_port", {}).get(str(port), {}) for sample in samples]
+        sessions = [row.get("current", {}).get("sessionsown") for row in ng_rows]
+        sessions = [value for value in sessions if type(value) is int]
         per_port[str(port)] = {
             "pid": identity[0], "start_ticks": identity[1],
             "complete": complete, "samples": len(processes), "intervals": len(deltas),
             "cpu_s_observed": round(cpu_s, 4),
             "cpu_core_avg_pct": round(100.0 * cpu_s / window_s, 3) if complete else None,
             "rss_peak_bytes": max((proc["rss_bytes"] for proc in processes), default=None),
+            "ng_sessions_samples": len(sessions),
+            "ng_sessions_min": min(sessions, default=None),
+            "ng_sessions_max": max(sessions, default=None),
         }
     return {
         "complete": not unexpected and all(row["complete"] for row in per_port.values()),
@@ -581,6 +611,9 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
     if len(selected_samples) < 2:
         return {"valid": False, "reason": "menos de duas amostras na janela", "samples": len(samples),
                 "window_samples": len(selected_samples)}
+    for sample in selected_samples:
+        if aggregate_ng := _aggregate_ng(sample.get("ng_by_port", {})):
+            sample["ng"] = aggregate_ng
     totals: dict[str, dict[str, float]] = {
         "all": {"wall_s": 0.0, "cpu_busy_s": 0.0, "user_s": 0.0, "system_s": 0.0, "iowait_s": 0.0,
                 "steal_s": 0.0, "idle_s": 0.0, "periods": 0.0},

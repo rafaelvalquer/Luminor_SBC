@@ -77,6 +77,14 @@ def set_by_trunk(layout: tuple[Daemon, ...], dialogs: int | None = None) -> dict
 
 def render_overlay(config: str, arm: str, cpus: tuple[int, ...], *, dialogs: int | None = None) -> str:
     layout = make_layout(arm, cpus)
+    return render_sets(config, layout, set_by_trunk(layout, dialogs))
+
+
+def render_sets(config: str, layout: tuple[Daemon, ...], trunk_sets: dict[str, int]) -> str:
+    if set(trunk_sets.values()) != {daemon.set_id for daemon in layout} or not layout:
+        raise ValueError("cada set precisa estar associado a pelo menos um trunk")
+    if any(not re.fullmatch(r"[a-z0-9_-]+", trunk) for trunk in trunk_sets):
+        raise ValueError("identificador de trunk inválido")
     anchors = (SOCKET, "    # END ingress policy\n",
                "    # END destination policy\n", ENGAGE, INIT)
     if (any(config.count(anchor) != 1 for anchor in anchors)
@@ -94,9 +102,8 @@ def render_overlay(config: str, arm: str, cpus: tuple[int, ...], *, dialogs: int
         f'modparam("rtpengine", "rtpengine_sock", "{daemon.set_id} == udp:127.0.0.1:{daemon.ng_port}")'
         for daemon in layout
     )
-    sorted_trunks = list(set_by_trunk(layout, dialogs).items())
     selection = []
-    for index, (trunk, set_id) in enumerate(sorted_trunks):
+    for index, (trunk, set_id) in enumerate(trunk_sets.items()):
         keyword = "if" if index == 0 else "} else if"
         selection.extend((f'    {keyword} ($var(ingress_trunk) == "{trunk}") {{',
                           f'        $var(p4_set) = "{set_id}";'))

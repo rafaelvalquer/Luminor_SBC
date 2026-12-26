@@ -3,11 +3,21 @@
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",
   "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-dev",
-  "phase": "P1 diagnóstico e controle, P2 mitigação inconclusiva, P3.2 reancoragem, P4 Bridge funcional, P8 e P10 preparação",
+  "phase": "P1 diagnóstico e controle, P2 mitigação inconclusiva, P3.2 reancoragem, P4 Bridge c128 exploratório, P8 e P10 preparação",
   "experiment": "P1.2 poller-size c1000",
   "hypothesis": "Em c1000 32/1, reduzir de 128 para 16 eventos por espera pode alterar CPU e cauda de encaminhamento. O ABBA mede o efeito sem o observador.",
-  "last_completed": "Primeiro bloco c1000 sem observador elegível com delta de CPU de −7,55% e aumento de p99 RTP no par B. P4 funcional validado com quatro diálogos iguais em 1×4, 2×2 e 4×1. A coleta NG registrou quatro daemons e 24 datagramas sem descartes. O sampler qualificou a telemetria por identidade e conferiu a soma de 0,32 s de CPU.",
+  "last_completed": "Primeiro bloco c1000 sem observador elegível com delta de CPU de −7,55% e aumento de p99 RTP no par B. P4 c128 passou duas passagens a 10 CAPS com 1×4, 2×2 e 4×1. A segunda comprovou um epoll por daemon em carga e 170.000 pares RTP conciliados por diálogo.",
   "processes": [
+    {
+      "exec_session": 1955,
+      "role": "Matriz c128 P4 encerrada com 3/3 PASS, topologia sustentada e 170.000 pares por diálogo em replay.",
+      "output": ".work/wsl-p4-c128-gated-20261226"
+    },
+    {
+      "exec_session": 32395,
+      "role": "Canário final c128 P4 4×1 PASS. 480 chamadas, zero resíduos, 56.455 pares PCMA por diálogo.",
+      "output": ".work/wsl-p4-c128-dialogue-4x1-20261226"
+    },
     {
       "container": "luminor-expoll-codex-matrix",
       "role": "P1 triagem concluída, 30/30 rodadas elegíveis para CPU",
@@ -167,8 +177,9 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Integrar quatro shards fixos, telemetria por daemon e drenagem por porta ao executor P4 c128. O ABBA de tamanho de lote fechou um bloco elegível; faltam dois blocos e espaço de captura para confirmar ganho.",
+  "next_action": "Validar o controle P4 com distribuição nativa e preparar a reserva equivalente de oito CPUs. Especificar layout RC.2 preservando compatibilidade, cobertura de firewall e fallback AUTO. O ABBA de tamanho de lote fechou um bloco elegível; faltam dois blocos e espaço de captura para confirmar ganho.",
   "results": [
+    "results/P4-BRIDGE-C128.md",
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",
     "RESEARCH_STATUS.md",

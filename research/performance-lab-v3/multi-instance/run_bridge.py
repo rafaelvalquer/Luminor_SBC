@@ -89,13 +89,13 @@ def verify_teardown(directory: Path, actions: dict) -> None:
     if residual:
         raise RuntimeError("Ainda há processos no namespace após o teardown.")
 
-def capture_barrier(cap: subprocess.Popen, capture: Path) -> tuple[int, bytes]:
+def capture_barrier(cap: subprocess.Popen, capture: Path, port: int = 0) -> tuple[int, bytes]:
     # Record a local datagram after a quiet window with both daemons still up.
     # tcpdump -U flushes each packet after libpcap passes it to tcpdump.
     time.sleep(0.35)
     marker = b"luminor-p4-capture-tail:" + secrets.token_hex(16).encode("ascii")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.bind(("127.0.0.1", 0))
+        sock.bind(("127.0.0.1", port))
         sock.settimeout(2)
         addr = sock.getsockname()
         sock.sendto(marker, addr)
