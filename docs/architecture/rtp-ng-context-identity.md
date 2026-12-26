@@ -380,3 +380,18 @@ bash lab/run-p7-w2-deferred-reboot-qemu.sh "$proof/fixture" check --routing-r2
 ```
 
 SHA-256 de `input.raw` `89dcfbfde16bad4f52a8fe5f703f69add7eb768530624f7cf523e17de39dfba0`, do serial do primeiro boot `99206966ff4a127522e5631a3d1d45b67f537f1c67b7a5975066ec5180f7e762` e do segundo `45fd07ecfe6d97be6ab0b0e47b573f1832485bcbce0eccc90b46d9a9c7a90b74`. O PCAP `/proof/after-reboot-call/call.pcap` dentro de `evidence.raw` tem SHA-256 `e38ab520f59eb56cc604029d4c5f6e20e9b1c08d44780bc06c1a7294f0e4100e`. A correlação RTCP consta em `/proof/downgrade/w2-evidence.txt` na mesma imagem. O pacote RTPengine instalado tem SHA-256 `c6ecbbd628ea674ec3b1fca67fb9c821de23b07180c43d257a916cbd8d386314`. A prova cobre o ciclo persistente local e mantém em aberto a execução funcional externa e o QG7.
+
+### Reboot e downgrade no manifesto usado pela P8
+
+O mesmo ensaio foi repetido com `0.1.0~ngid8defer5+restore2+w2deferred1`, manifesto SHA-256 `ed5c117765865699a7ad442424494fc3e33a5f5e9d27599a89c1dacf2332dce6`, a partir da raiz Debian 13 limpa e verificada. Os dois boots passaram a sonda de credenciais nativas. O primeiro produziu 11 itens offline com hashes conferidos pelo host. O segundo registrou `R2_PERSISTENT_REBOOT=PASS` e `R2_PERSISTENT_DOWNGRADE=PASS`. A fixture reconciliou seis chamadas, 42 CDRs e 12 tentativas, com zero pendências. Os dois emissores RTCP da tentativa vencedora foram admitidos durante a fase r1 e após o retorno a r2. O journal W2 terminou com 12 registros. A retenção terminal permaneceu no prazo padrão.
+
+```bash
+proof=/proof/p8fix3
+bash lab/build-p7-w2-deferred-reboot-fixture.sh \
+  /old/clean-root-kernel-cache.tar "$proof/bundle" "$proof/p7-persistence/fixture" \
+  --routing-r2 /previous/p7-r2-w2-downgrade-composed/legacy
+bash lab/run-p7-w2-deferred-reboot-qemu.sh "$proof/p7-persistence/fixture" prepare --routing-r2
+bash lab/run-p7-w2-deferred-reboot-qemu.sh "$proof/p7-persistence/fixture" check --routing-r2
+```
+
+Os logs e discos estão em `luminor-p8-w2-defer4:/p8fix3/p7-persistence/fixture`. O SHA-256 do disco de entrada é `54198a9f819ac654aec5cf6c8ef744473073e9336d0e92cce3b5a79d9496867e`. Os seriais têm SHA-256 `0bbb8aa3e573d9656546690421ce94b2d80b10e0fc28fd18db2126a0babcfa70` e `9c2559a5922ba7efcd7ae94e53de042732c0c4ab6c9d3448e1d7bc1441e0d817`. A execução funcional externa e o QG7 seguem pendentes para esse manifesto.

@@ -1,8 +1,12 @@
 # Estado do projeto
 
+## Reboot P7 e cortes P8 no mesmo manifesto
+
+Em `0.1.0~ngid8defer5+restore2+w2deferred1`, a P7 repetiu a prova local com dois boots, 11 itens offline, replay e ciclo r2 → r1 → r2. Seis chamadas geraram 42 CDRs e 12 tentativas, com RTCP confirmado em r1 e no retorno a r2. Na P8, três cortes do restore confirmaram rollback antes do commit e preservação do snapshot depois do commit. Os 15 guardas systemd e a segunda recuperação idempotente passaram em cada caso. O próximo passo é executar a prova funcional externa da P7 em Debian 13 autorizado com ext4 dedicado. QG7, cenário integral e soak permanecem pendentes. [Reboot P7](docs/architecture/rtp-ng-context-identity.md#reboot-e-downgrade-no-manifesto-usado-pela-p8) · [Cortes P8](docs/installation/restored-clean-debian13.md#cortes-abruptos-no-mesmo-backup-w2r2).
+
 ## Backup W2 diferido com arquivo frio e Routing Trace r2
 
-A origem QEMU capturou um snapshot de formato 2 com o bundle `0.1.0~ngid8defer5+restore2+w2deferred1`, três chamadas PCMA, 17 entradas pendentes e um arquivo frio W2 com recibo. O destino conferiu as sete contagens SQL, os bytes e as permissões. O segundo start rápido atingiu o limite do PostgreSQL no systemd. Em um boot separado dos discos restaurados, o replay preservou os dados sem duplicação e a quarta chamada passou com RTP, RTCP, Ladder e r2. O resultado final reconciliou quatro sessões, 28 CDRs e oito tentativas, com o mesmo hash de backup. O corte de energia no mesmo bundle e os gates externos seguem pendentes. [Prova instalada e limitações](docs/installation/restored-clean-debian13.md#captura-e-restauração-com-w2-diferido-e-routing-trace-r2).
+A origem QEMU capturou um snapshot de formato 2 com o bundle `0.1.0~ngid8defer5+restore2+w2deferred1`, três chamadas PCMA, 17 entradas pendentes e um arquivo frio W2 com recibo. O destino conferiu as sete contagens SQL, os bytes e as permissões. O segundo start rápido atingiu o limite do PostgreSQL no systemd. Em um boot separado dos discos restaurados, o replay preservou os dados sem duplicação e a quarta chamada passou com RTP, RTCP, Ladder e r2. O resultado final reconciliou quatro sessões, 28 CDRs e oito tentativas, com o mesmo hash de backup. [Prova instalada](docs/installation/restored-clean-debian13.md#captura-e-restauração-com-w2-diferido-e-routing-trace-r2).
 
 ## Contrato de backup para W2 diferido
 
