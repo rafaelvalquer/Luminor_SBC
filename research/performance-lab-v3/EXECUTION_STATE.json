@@ -167,7 +167,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Auditar o canário c128 de poller-size 16 e verificar espaço e reserva para a matriz de cinco tamanhos. O bloco a 128 demonstrou coleta por worker, com sobrecarga de CPU inconclusiva.",
+  "next_action": "Colher e auditar a triagem c128 de poller-size 64, 32 e 256. Os tamanhos 16 e 128 foram observados no mesmo perfil. A sobrecarga de CPU segue inconclusiva.",
   "results": [
     "results/exp-epoll-001-primeiro-controle.md",
     "OPENSIPS_C350.md",

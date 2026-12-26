@@ -101,3 +101,11 @@ Os TSVs tinham 32 TIDs cada, sem omissões ou descartes. Os braços observados r
 A revisão independente levou à aplicação do preload no comando do RTPengine após `taskset`. O auditor vincula o relatório ao PID usado na amostragem e aos TIDs do snapshot, inclusive quando o observador registra a thread antes da renomeação para `poller`. Os controles negativos rejeitaram um PID estrangeiro e um pico de eventos acima do tamanho configurado, mesmo após recalcular os hashes.
 
 O resultado está em `.work/wsl-p1-2-observer-c128-20261226-w30/overhead-audit.json`, SHA-256 `380213be77fcfa1c0490d6226f78752ad5bea32ecb3b7d0e3ed906705af02957`. A compactação de 27 PCAPs da P1.2 preservou os hashes e recuperou 173.658.112 bytes no destino durante a operação. O próximo canário usa tamanho 16 para medir quantas esperas preenchem o lote e validar o limite aplicado.
+
+### Canário com limite de 16 eventos
+
+O canário c128 no Debian WSL2 concluiu 480 chamadas e confirmou as 480 identidades SIP/NG e seus DELETEs, sem sessões residuais. A CPU do RTPengine foi de 30,003% de um núcleo, o p99 SIP foi 22,602 ms e o maior p99 RTP interno foi 0,067 ms. A auditoria verificou 56.458 pares PCMA nas três amostras, sem alteração de payload ou lacuna interna.
+
+Os 32 pollers registraram 587.148 esperas e 615.235 eventos. O maior lote teve 16 eventos e duas esperas preencheram o limite. A medição confirma a aplicação do tamanho pelo daemon e exercita a condição de lote cheio. A comparação de eficiência entre tamanhos exige controles adicionais.
+
+Os artefatos estão em `.work/wsl-p1-2-poller16-c128-20261226`. SHA-256 de `poller16-audit.json` `6059eda53cf6b95f2c86f4ab31a697bb79033cf7a89b9adca94378f6a79b44eb` e de `bridge/result.json` `36524a87b3b51292713ea578e89b5481255b7e7b21fe6089b1ff57bc87a287e9`. A compactação de nove PCAPs verificou os hashes e recuperou 354.099.200 bytes, registrada em `capture-storage-ntfs.json`.
