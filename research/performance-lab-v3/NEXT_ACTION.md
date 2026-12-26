@@ -1,5 +1,7 @@
 # Próxima ação
 
+Com o [executor local P3](kernel-forwarding/README.md#execução-local-sem-o-servidor-docker), exercite um diálogo SIP via OpenSIPS B2BUA no guest Debian isolado. Verifique SDP negociado, paridade PCMA bidirecional, contadores por fluxo no kernel e zero sessões após BYE. A comparação de capacidade continua condicionada à bancada Linux nativa com gerador externo qualificado.
+
 As duas ordens c1125/c1250 passaram em bancada livre com recursos iguais. Os deltas de CPU por pacote tiveram sinais opostos. Use blocos adicionais em ordem alternada para estimar a variação entre braços. Preserve runtime, afinidade e três capturas RTP por braço. Se a cauda SIP retornar, concilie a entrada e o retorno da chamada NG no worker OpenSIPS com as etapas após as estatísticas finais no RTPengine. [Ordens comparadas](mathematical-models/MODEL.md#comparação-em-ambas-as-ordens) · [Artefatos](EXECUTION_STATE.json)
 
 O ABBA Bridge c128 sem observador aprovou os dois pares e registrou maior CPU por pacote com lote ligado nas duas ordens. Mantenha o lote experimental nesse perfil. Para outra comparação do candidato, qualifique primeiro uma oferta com rajadas mensuráveis na mesma tupla local. [ABBA completo](results/P6-PROTOTIPO.md#bloco-abba-c128-completo-sem-observador) · [Histograma c128](results/P6-PROTOTIPO.md#histograma-do-bridge-c128)

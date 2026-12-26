@@ -95,3 +95,14 @@ O teste usa a mesma imagem Debian da fixture P3 quando executado via Docker. O l
 O guest roda o mesmo executável RTPengine no socket NG da instância kernel e no controle userspace com `table=-1`. Cada braço abre oito sessões PCMA e verifica 1.920 pacotes RTP depois do aquecimento. O controle userspace tem uma faixa de portas separada da tabela de kernel. O ensaio verifica payload, origem, contadores por perna, escolha do caminho e ausência de sessões residuais. Aguarda a atualização dos contadores NG antes e depois da janela medida.
 
 O coletor registra separadamente os ticks do processo RTPengine e os ticks ocupados de todo o guest, incluindo `system`, `irq` e `softirq`. A CPU total do guest também contém o gerador. Os dois numeradores não são somados. O relatório retém os snapshots brutos e a frequência `SC_CLK_TCK` para replay. O guest QEMU TCG serve para qualificar o coletor e a distinção dos caminhos. Atribuição de CPU do SBC e comparação de capacidade exigem gerador separado, isolamento de CPUs e IRQs e medições em execução nativa.
+
+## Execução local sem o servidor Docker
+
+Em um Debian amd64 dedicado ao laboratório, inclusive em uma distribuição WSL2 dedicada, o executor local prepara a raiz descartável em `/dev/shm` e reutiliza o mesmo launcher e as mesmas fixtures. O host precisa de Bash, APT com acesso aos repositórios Debian, util-linux, QEMU x86 e e2fsprogs. A preparação requer root em um namespace de montagem privado. A trava da bancada e o pré-teste recusam outra execução de laboratório já visível. Use um volume de evidências existente com espaço livre.
+
+```bash
+sudo unshare --mount --propagation private bash \
+    research/performance-lab-v3/kernel-forwarding/run-local-guest.sh /mnt/e/Luminor-SBC-evidence
+```
+
+O APT baixa os pacotes para a raiz descartável. As quatro montagens de dispositivos e a montagem de `/proc` são removidas antes de criar o disco do guest. O QEMU inicia sem NIC. Cada execução mantém pré-teste, logs, hashes das fontes e a pasta `kernel-proof.*` com o manifesto e o veredito. A preparação consulta os repositórios correntes do Debian 13 e fixa a versão do RTPengine e do DKMS. O kernel efetivo consta no resultado do guest.

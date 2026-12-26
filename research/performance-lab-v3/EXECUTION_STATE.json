@@ -20,6 +20,14 @@
     "result": "Guest TCG Linux sem NIC. 1.920 pacotes PCMA por modo userspace/kernel, contadores NG exatos e zero erros ou resíduos. CPU RTPengine 24/0 ticks e guest ocupado 86/58 ticks, incluindo 5/7 de softirq. 134 hashes verificados. 217 regressões e cinco testes P3.",
     "next": "Transferir a metodologia para host Linux nativo reservado com gerador externo e separar CPU de processo, IRQ/softirq e atividade do gerador."
   },
+  "kernel_local_runner_checkpoint": {
+    "base": "4ce263b4",
+    "evidence": "E:/Luminor-SBC-evidence/P3-kernel-local.myNPom5i/kernel-proof.G2eWZtSh",
+    "manifest_sha256": "77171c50b97b3c07f17fe3ba6418f6051304c5be5ab9a6c12ce16f21f073e5e2",
+    "sources_manifest_sha256": "5f6dbf5ae78b151ccbc6a0f3e9543bc81750bde9ea44cefd7e63fdb1b294ae2e",
+    "result": "Executor local reproduziu a prova P3 completa no Debian 13 com QEMU TCG sem NIC. O manifesto do guest e o das fontes conferiram em 134 e 10 entradas. A execução fora do namespace privado foi recusada.",
+    "next": "Comprovar em um diálogo SIP B2BUA o encaminhamento PCMA em kernel e a drenagem após BYE."
+  },
   "lifecycle_checkpoint": {
     "base": "c5ca53a5",
     "workspace_inventory": "E:/Luminor-SBC-evidence/P6-resume-audit-20261226-164754-582",

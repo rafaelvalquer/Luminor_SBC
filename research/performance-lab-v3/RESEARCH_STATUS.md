@@ -1,5 +1,13 @@
 # Estado da pesquisa 3.0
 
+## Auditoria de retomada sobre 4ce263b4
+
+A consulta ao GitHub confirmou `4ce263b4`, 24 commits após a referência histórica `c5ca53a5`. O worktree de pesquisa iniciou sem alterações rastreadas e com 9.364 arquivos não rastreados. Na raiz `benchmark/capacity-cps10` em `3dc39222`, havia uma alteração em `AGENTS.md` e quatro arquivos não rastreados. As listas completas e o diff da raiz foram preservados em `.work/resume-audit-27d562f30bfd4dd9b4e88dcb8c47b419` no worktree de pesquisa.
+
+Os manifestos dos resultados publicados P3.3, P3.4, P6 ABBA e P10 c1125/c1250 conferiram em 368 entradas. O ABBA P6 anterior parou no primeiro braço com arquivo ausente ou inválido e foi substituído pelo bloco de quatro braços publicado. Uma tentativa P3 falhou na preparação dos dispositivos e outra foi recusada pelo pré-teste por QEMU ativo. Os logs dessas tentativas permanecem em `E:/Luminor-SBC-evidence`. Os artefatos brutos e os executores auxiliares em `.work` continuam locais. Durante a auditoria, uma VM da frente P7 ocupava a bancada e saiu antes da nova prova funcional.
+
+O executor P3 local foi versionado e reproduziu a prova funcional completa no WSL2 com guest Debian 13 em QEMU TCG sem NIC. Conferiram 134 entradas do manifesto do guest e dez entradas de fontes. O próximo gate funcional é uma chamada SIP via OpenSIPS B2BUA com contadores em kernel e drenagem após BYE. [Execução local](results/P3-KERNEL-QEMU.md#repetição-com-o-executor-local-versionado)
+
 P0 e P1 seguem em paralelo em worktrees isolados. O checkpoint publicado bae6fb3 corrigiu argumentos inalcançáveis e qualificou o RTPengine 12.5.1.31 no Ryzen. A matriz de três blocos Bridge c1000 em perf-epoll-codex usa esse gerador. O commit a19c3f5 prepara confirmação ABBA e valida a proveniência de perf e PCAP. A missão não tem candidato homologado.
 
 ## P0.2 · Replay de sensibilidade
