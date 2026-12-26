@@ -134,6 +134,7 @@ fi
 if [[ $deferred_w2 == 1 ]]; then
     install -m 0644 "$root/engines/opensips/patches/3.6.10-"{capture-deferred-rtcp-windows,bind-deferred-rtcp-branch,project-fixed-codecs-deferred}.patch "$doc/"
     sed -i '/^Description:/i X-Luminor-RTCP-W2-Deferred: sip-ng-receipts-v1' "$stage/DEBIAN/control"
+    sed -i '/^Description:/i X-Luminor-W2-Fixed-Codecs: negotiated-v1' "$stage/DEBIAN/control"
 fi
 
 package="luminor-sbc-opensips-modules_${version}_amd64.deb"

@@ -54,6 +54,7 @@ if [[ ${4:-} == --rtcp-w2 || ${4:-} == --rtcp-w2-deferred ]]; then
 fi
 if [[ ${4:-} == --rtcp-w2-deferred ]]; then
     sed -i '/^Description:/i X-Luminor-RTCP-W2-Deferred: sip-ng-receipts-v1' "$stage/DEBIAN/control"
+    sed -i '/^Description:/i X-Luminor-W2-Fixed-Codecs: negotiated-v1' "$stage/DEBIAN/control"
 fi
 
 package="luminor-sbc-rtpengine_${version}_amd64.deb"

@@ -52,7 +52,7 @@ def legacy_secure_failover_profile():
 
 class RoutingCompilerTest(unittest.TestCase):
     @unittest.skipUnless(os.name == "posix", "OpenSIPS launcher requires POSIX")
-    def test_w2_deferred_runtime_refuses_fixed_transcode_activation(self):
+    def test_w2_deferred_runtime_requires_paired_fixed_transcode_capability(self):
         launcher = OPEN_SIPS.parents[1] / "installer/opensips-runtime.sh"
         env = {
             "PATH": os.environ["PATH"],
@@ -91,6 +91,18 @@ class RoutingCompilerTest(unittest.TestCase):
                         self.assertIn(b"Fixed transcoding profiles require support", result.stderr)
                         self.assertEqual(active.read_text(encoding="utf-8"), baseline)
                     subprocess.run([*command, *preflight], env={**env, "LUMINOR_RTCP_W2_DEFERRED": "0"}, check=True)
+            for enabled in (False, True):
+                with self.subTest(fixed_codec_pair=enabled):
+                    if enabled:
+                        runtime.write_text(runtime.read_text(encoding="utf-8").replace(
+                            "fixed_codec_deferred_release=0", "fixed_codec_deferred_release=1", 1,
+                        ), encoding="utf-8")
+                    artifact.write_text("# luminor-requires: fixed-transcode-policy-v1\n" + baseline,
+                                        encoding="utf-8")
+                    result = subprocess.run([*command, *preflight],
+                                            env={**env, "fixed_codec_deferred_release": "1"},
+                                            capture_output=True)
+                    self.assertEqual(result.returncode, 0 if enabled else 78, result.stderr)
 
     def test_transcode_policy_is_directional_and_fails_closed(self):
         profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))

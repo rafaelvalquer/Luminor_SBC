@@ -8,7 +8,7 @@ Os dois boots recuperaram os 11 arquivos verificados da fila offline. A chamada 
 
 ## Compatibilidade do perfil G.729 com W2 diferido
 
-Em `1b420a3f`, a publicação via API e o áudio inicial passaram, mas o primeiro re-INVITE recebeu 503. A guarda `21ecd5d2` passou no preflight e na API, com RTP e RTCP bilaterais nas 19 janelas. A candidata de bancada agora preserva o grafo negociado em 16 casos NG e passou seis re-INVITEs SIP com PCMA, PCMU e failover. O próximo gate é montar os módulos e o daemon no mesmo bundle e provar publicação, recibos W2 e áudio durante PREPARE, COMMIT e ABORT no Debian 13 instalado. [Evidências da bancada](docs/development/media-p2.md#projeção-do-payload-negociado-em-bancada).
+O manifesto `289a6fc3` passou a publicação autenticada no Debian 13 instalado. Três chamadas confirmaram PCMA, PCMU, G.729, failover, quota e seis re-INVITEs. Em duas chamadas adicionais com SDP misto, 16 recibos W2 conferiram com o NG e o CDR. RTP e RTCP passaram nas 14 janelas antes, com PREPARE pendente e após COMMIT ou ABORT. A ativação exige a capacidade validada no trio de pacotes. O cenário integral, o rollback da publicação para o par legado e a campanha de carga ainda requerem evidência. [Pacote, comandos e hashes](docs/development/media-p2.md#bundle-com-ativação-do-perfil-fixo).
 
 ## Conversão G.711 e G.729 por perna passou em bancada
 

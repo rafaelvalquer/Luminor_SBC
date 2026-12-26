@@ -8,6 +8,12 @@ bash installer/packages/build-config-deb.sh 0.1.0~dev1 /tmp/luminor-config-deb
 
 O diretório deve ser novo. O build gera `luminor-sbc-config_0.1.0~dev1_all.deb` e `SHA256SUMS`. O pacote contém o preflight, a sonda NG, exemplos de configuração e unidades systemd. A versão de desenvolvimento abrange as engines SIP e RTP. API, agente e interface administrativa ainda dependem dos seus pacotes.
 
+## Par W2 diferido com perfil de conversão fixa
+
+Os pacotes OpenSIPS e RTPengine com projeção de payload negociado declaram `X-Luminor-W2-Fixed-Codecs: negotiated-v1`. O build de configuração confere a declaração nos dois pacotes identificados pelos SHA-256 aprovados e inclui o seletor correspondente no launcher. O instalador exige a mesma declaração nos três pacotes e confere o manifesto e o seletor antes do APT. O launcher confere os artefatos instalados e valida a configuração com `opensips -C`. Pares W2 anteriores continuam aceitos para perfis compatíveis e recusam a combinação com conversão fixa.
+
+Para retornar a um par W2 anterior, publique ou restaure primeiro uma revisão compatível e confirme a ativação. Depois, reinstale em conjunto os três pacotes da versão anterior e confira os hashes. O launcher anterior recusa a partida com código 78 se a revisão ativa ainda exigir conversão fixa em W2 diferido.
+
 ## Preflight W2 em VM com pouca memória
 
 O instalador unificado usa `mktemp -d /var/tmp/luminor-unified.XXXXXXXX` para preparar os artefatos no filesystem em disco. O lock continua em `/run/lock/luminor-sbc-unified.lock`. Reserve espaço suficiente em `/var/tmp` para os pacotes comprimidos, as extrações das engines e o Alpha. O diretório é privado, criado com `umask 077`, e removido pelo trap existente ao concluir ou recusar uma entrada. Após queda abrupta ou SIGKILL, pode restar um diretório privado em disco com material da instalação. A manutenção deve identificar o diretório específico, verificar que nenhuma instalação está ativa e remover os resíduos conforme a política de temporários do host e a proteção dos dados.

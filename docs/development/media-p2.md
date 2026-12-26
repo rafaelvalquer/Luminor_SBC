@@ -492,7 +492,37 @@ As evidências estão em `LuminorP7Recovery:/root/luminor-p7/candidate-transcode
 | `ng-projection-v3/results.json` | `64b0053f59a8bd1f55ae38cfdf17c3cf2d7d972d282c80e165793d77dc8d0324` |
 | `sip-projection-v3/results.json` | `45db20a13686454abbc28cadb02bcb3cf118469d001536b351b6e49e2d099b0c` |
 
-A bancada habilitou as transações diferidas diretamente. Ainda falta validar o bundle instalado pelo fluxo de publicação autenticada com recibos W2 e continuidade de RTP e RTCP durante a transação. A guarda segue ativa no compilador e no instalador até concluir esse gate.
+A bancada habilitou as transações diferidas diretamente. A prova do bundle instalado segue o fluxo de publicação autenticada e confere os recibos W2 com o tráfego e os journals.
+
+### Bundle com ativação do perfil fixo
+
+O instalador e o launcher aceitam o perfil em W2 diferido quando os dois pacotes de engine e o pacote de configuração identificam a capacidade `negotiated-v1` e correspondem ao manifesto do par. A revisão independente confirmou os gates de hashes, seleção do binário e compatibilidade com pares legados. [Contrato e rollback](../installation/config-deb.md#par-w2-diferido-com-perfil-de-conversão-fixa).
+
+O primeiro ensaio instalado encontrou o manifesto secundário de módulos desatualizado. O segundo, com o manifesto `665535be`, instalou o par, mas a validação autenticada retornou HTTP 503. O launcher aceitava o marcador na guarda W2 e o rejeitava na lista final de requisitos com código 69. A inclusão explícita de `fixed-transcode-policy-v1` nessa lista mantém a guarda antecipada e a validação real via `opensips -C`.
+
+A candidata corrigida tem manifesto `289a6fc3f4ce890bc2a0452d20626945e4c6209de9abbe53854152f734df2dab` e usa os três pacotes da versão `0.1.0~ngid8defer13+w2deferred1`. O preflight em namespace aceitou o conjunto aprovado. O conjunto anterior devolveu 78 com perfil fixo. Capacidade parcial ou desconhecida, divergência do seletor e substituição de um pacote da mesma versão foram recusadas. O builder de configuração também recusou o par assimétrico.
+
+Os artefatos ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-projection-e444050e-v3`. O tar da candidata é `activated/bundle-e444050e-activated.tar.gz`. A montagem usa a base `e444050e` e as mudanças do instalador identificadas em `activation-source.sha256`. As receitas estão em `recipes/`.
+
+No Debian 13 QEMU com systemd, PostgreSQL e ext4 dedicado, a API autenticada aprovou a revisão 1, recusou um codec fora do contrato com 422 e ativou o artefato de SHA-256 `d23524150b355fd0427397ca37602ed3effd80724673b61664e04230e3a79771`. Três chamadas passaram com PCMA ou PCMU e G.729, incluindo retry após 503, quota, seis re-INVITEs e 18 direções de áudio decodificadas. Duas chamadas adicionais com SDP misto produziram seis PREPARE, quatro COMMIT e dois ABORT. O verificador conciliou 16 registros W2 com SIP, NG e CDR. Passaram 14 janelas de RTP e 28 relatórios RTCP recebidos, antes, com PREPARE pendente e após as respostas finais. Os testes verificaram zero sessões após o encerramento.
+
+Depois da publicação autenticada do perfil da fixture, capture UDP de loopback em `wire.pcap` com `tcpdump --immediate-mode -B 4096 -i lo -U`. Durante a captura, execute o teste de mídia no guest. Preservando os bytes acrescentados aos dois journals nesse intervalo, verifique a prova em um host com `tshark`.
+
+```bash
+python3 -B lab/check-w2-fixed-transcode-media.py "$tone_input" >"$evidence/endpoints.jsonl"
+python3 -B lab/check-w2-fixed-transcode-receipts.py "$evidence"
+```
+
+A validação espera `tcpdump.log`, `windows.w2` e `cdr.journal` no mesmo diretório de evidências. O caminho positivo de instalação e publicação cobre a aceitação do marcador na lista final de requisitos. Os nove testes do compilador passaram junto com os controles do seletor no launcher.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Tar da candidata | `cdc2dba683e0746061d7c87fbed67c3a87021f548fd2a18791c1a1cfd0e8d8c3` |
+| `activation-source.sha256` | `bf815b3b3a4a15f8002bf0784615098f937faf8d75e610197cbd74832b1b5b98` |
+| `preflight/SHA256SUMS` | `3761c82f6dc95eb5f64ff26b09f25098f285965ec1cba6801156d646fe735b89` |
+| `vm-v3/evidence.sha256` | `6f73ba0e4da7c499659edf8277caf0867b3a4b172fb5758fa6521b83dccd9496` |
+| `vm-v3/w2-receipts.json` | `bdb56875219a0cfbd6624b9293d4591d65e0f73cfb6882627a980ec0ca0de713` |
+| `vm-v3/decoded-tones.json` | `3327325502eaaacc241220db1ba085e9c3d4b5b4eda1b36f73c444726243d48f` |
 
 ## Limites e contadores do relay
 

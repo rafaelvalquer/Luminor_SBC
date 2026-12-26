@@ -130,6 +130,7 @@ fi
 w2_journal=${LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL:-}
 w2_storage=
 deferred_pair_release=0
+fixed_codec_deferred_release=0
 w2_deferred=${LUMINOR_RTCP_W2_DEFERRED:-0}
 case "$w2_deferred" in
     0) ;;
@@ -141,7 +142,7 @@ case "$w2_deferred" in
         ;;
     *) echo 'LUMINOR_RTCP_W2_DEFERRED must be 0 or 1' >&2; exit 69 ;;
 esac
-if [[ $w2_deferred == 1 ]] && LC_ALL=C grep -Eq \
+if [[ $w2_deferred == 1 && $fixed_codec_deferred_release != 1 ]] && LC_ALL=C grep -Eq \
     '^# luminor-requires: fixed-transcode-policy-v1$|^[[:space:]]*b2b_reject_policy_answer\(\);[[:space:]]*$' -- "$config"; then
     echo 'Fixed transcoding profiles require support in RTCP W2 deferred reoffers' >&2
     exit 78
@@ -505,6 +506,10 @@ while IFS= read -r requirement; do
             ;;
         '# luminor-requires: b2b-ng-context-identity-v1')
             [[ $ng_identity == 1 ]] || exit 69
+            ;;
+        '# luminor-requires: fixed-transcode-policy-v1')
+            # The W2 compatibility gate above checks this marker before rendering.
+            # opensips -C verifies the policy command against the selected modules.
             ;;
         '# luminor-requires:'*)
             echo 'Unsupported Luminor OpenSIPS capability' >&2
