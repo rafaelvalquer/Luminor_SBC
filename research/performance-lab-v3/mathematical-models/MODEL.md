@@ -67,3 +67,16 @@ A repetição em fila passou com ambos os braços na mesma reserva. O replay ali
 | c1250 → c1125 | 19,578 µs | 18,553 µs | −5,24% |
 
 O sinal do delta variou mesmo após verificar a proveniência entre os dois pares. As observações sustentam c1250 como patamar exploratório. A atribuição do custo a concorrência, posição da rodada ou variação temporal exige novos blocos pareados. O replay CPU/NG está em `E:/Luminor-SBC-evidence/P10-bridge-budget.xUCpXWrC`, SHA-256 de `manifest.sha256` `1716aa0608026cc77ec43113289908a2155fdc10c2ae1fd163bae0fa738d8e14`. A comparação das duas ordens está em `E:/Luminor-SBC-evidence/P10-frontier-orders.EhGy01U7`, SHA-256 de `manifest.sha256` `8acae991c1391d8bedc430d907fe5a90a40666991fdf194abc6b8ab34c067275`.
+
+### Decomposição por patamar e posição
+
+O auditor da série reexecuta os gates de fronteira e de CPU/NG de cada par selado. Ele exige os mesmos insumos, topologia e afinidade, rejeita braços repetidos e confere a ordem efetiva com o plano. A cobertura do monitor deve abranger a execução dos dois braços, com até 2 s entre amostras relevantes.
+
+Para cada par, `d` é o logaritmo da razão entre os custos de c1250 e c1125. Seja `d_D` a média dos pares na ordem direta e `d_I` a média na inversa. Sob um modelo aditivo em escala log, `(d_D + d_I)/2` estima a diferença de patamar e `(d_D − d_I)/2` estima a diferença entre a segunda posição e a primeira. Dar o mesmo peso a cada ordem evita que uma repetição extra de uma ordem determine a estimativa. Os valores são descritivos e a segunda posição também pode refletir deriva temporal ou efeitos da rodada anterior.
+
+O replay dos dois pares publicados reproduziu +9,19% na ordem direta e −5,24% na inversa. Ao equilibrar as ordens, a estimativa foi **+1,72% para c1250** e **+7,34% para a segunda posição**. Um único par por ordem deixa a variação dentro de cada ordem sem estimativa. O resultado selado está em `E:/Luminor-SBC-evidence/P10-order-series.YE9dq9IU`, com SHA-256 do manifesto `5aafd6077e26d6aec51d8a09eb912481ced09a3cdd0a4d702bbee590d1cfe6f0`.
+
+```bash
+python3 -B research/performance-lab-v3/mathematical-models/audit_bridge_order_series.py \
+    /caminho/par-direto /caminho/par-inverso
+```
