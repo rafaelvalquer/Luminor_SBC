@@ -9,7 +9,10 @@ repo=$(realpath "$here/../../..")
 runtime=$(realpath "${1:?informe o bundle Linux}")
 out=${2:?informe o diretório de saída novo}
 layout=${3:-shared}
-[[ $layout == shared || $layout == split ]]
+case $layout in
+    shared|split|split-no-stdin|direct|direct-no-stdin|direct-syscalls|direct-syscalls-no-stdin) ;;
+    *) exit 2 ;;
+esac
 
 if [[ $# == 2 || $# == 3 ]]; then
     exec timeout 100 unshare --user --map-root-user --net --pid --fork --kill-child --mount-proc \
@@ -25,7 +28,7 @@ done
 sipp=$(command -v sipp)
 cpus=$(python3 -B -c 'import os; print(*sorted(os.sched_getaffinity(0)))')
 read -r -a allowed <<< "$cpus"
-if [[ $layout == split ]]; then
+if [[ $layout != shared ]]; then
     [[ ${#allowed[@]} -ge 6 ]]
     sbc_cpu=${allowed[0]}
     support_cpu=${allowed[5]}
@@ -39,7 +42,7 @@ else
     uas_cpus=$uac_cpus
 fi
 gen_cpus=$uac_cpus
-if [[ $layout == split ]]; then
+if [[ $layout != shared ]]; then
     gen_cpus+=,$uas_cpus
 fi
 mkdir -- "$out"
@@ -56,6 +59,22 @@ finish() {
 }
 trap finish EXIT
 capture_user=$(id -un)
+stdin_args=()
+if [[ $layout == *-no-stdin ]]; then
+    stdin_args=(--sipp-no-stdin)
+fi
+if [[ $layout == direct* ]]; then
+    trace=()
+    if [[ $layout == direct-syscalls* ]]; then
+        trace=(--sipp-syscall-summary)
+    fi
+    taskset -c "$support_cpu" python3 -B "$repo/benchmarks/capacity-cps10/generator/generator_direct.py" \
+        --sipp "$sipp" --mode bridge --run-id "wsl-$layout-c16" --calls 16 --caps 4 --window 5 --settle 2 \
+        --shards 1 --sample-sipp-tasks --gen-cpus "$gen_cpus" --uac-cpus "$uac_cpus" --uas-cpus "$uas_cpus" \
+        --tcpdump-cpu "$support_cpu" --tcpdump-user "$capture_user" --capture sip --rtp-sample-seconds 1.2 \
+        --keep-full-pcap "${trace[@]}" "${stdin_args[@]}" --out "$scratch/direct"
+    exit
+fi
 export LUMINOR_NG_TCPDUMP_USER=$capture_user
 taskset -c "$support_cpu" bash "$here/../network/observe_ng.sh" "$scratch/ng" \
     python3 -B "$repo/benchmarks/capacity-cps10/generator/experiment.py" \
@@ -65,4 +84,4 @@ taskset -c "$support_cpu" bash "$here/../network/observe_ng.sh" "$scratch/ng" \
     --sbc-cpus "$sbc_cpu" --gen-cpus "$gen_cpus" --uac-cpus "$uac_cpus" --uas-cpus "$uas_cpus" \
     --tcpdump-cpu "$support_cpu" --tcpdump-user "$capture_user" \
     --rtpengine-threads 4 --capture sip --rtp-capture sample --rtp-sample-seconds 1.2 \
-    --keep-full-pcap --exploration --out "$scratch/bridge"
+    --keep-full-pcap --exploration "${stdin_args[@]}" --out "$scratch/bridge"

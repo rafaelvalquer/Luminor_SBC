@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import shutil
 import signal
 import subprocess
 import sys
@@ -50,6 +51,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--rtp-sample-seconds", type=float, default=0.0)
     p.add_argument("--rtp-sample-packets", type=int, default=300000)
     p.add_argument("--tcpdump-cpu", type=int, default=None)
+    p.add_argument("--tcpdump-user", default=None)
+    p.add_argument("--sample-sipp-tasks", action="store_true")
+    p.add_argument("--sipp-no-stdin", action="store_true", help="executa SIPp com -nostdin")
+    p.add_argument("--sipp-syscall-summary", action="store_true",
+                   help="coleta strace -c por papel, para diagnóstico fora da qualificação")
     p.add_argument("--keep-full-pcap", action="store_true")
     p.add_argument("--tag", default="")
     p.add_argument("--run-id", default=None)
@@ -62,6 +68,9 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    strace = shutil.which("strace") if args.sipp_syscall_summary else None
+    if args.sipp_syscall_summary and strace is None:
+        raise SystemExit("A coleta por syscall requer strace.")
     out = args.out.resolve()
     if (out / "result.json").exists():
         raise SystemExit(f"resultado já existe: {out}")
@@ -86,11 +95,14 @@ def main() -> int:
     result: dict = {
         "schema": 1, "run_id": run_id, "tag": args.tag or run_id,
         "started_utc": experiment.now_utc(), "machine": "generator-direct",
-        "mode": args.mode, "qualification": True,
+        "mode": args.mode, "qualification": not args.sipp_syscall_summary,
+        "exploration": args.sipp_syscall_summary,
         "parameters": {
             "target_calls": args.calls, "caps": args.caps, "window_s": args.window,
             "settle_s": args.settle, "gen_cpus": gen_cpus, "uac_cpus": uac_cpus,
             "uas_cpus": uas_cpus, "tcpdump_cpu": args.tcpdump_cpu,
+            "sample_sipp_tasks": args.sample_sipp_tasks, "sipp_syscall_summary": args.sipp_syscall_summary,
+            "sipp_no_stdin": args.sipp_no_stdin,
             "shard_count": shard_count, "max_calls_per_shard": args.max_calls_per_shard,
             "shards": [
                 {"index": s.index, "uac_ip": s.uac_ip, "uas_ip": s.uas_ip,
@@ -121,6 +133,8 @@ def main() -> int:
         result["events"].append(f"ambiente: {exc}")
     result["hashes_inputs"] = {label: experiment.digest(path)
                                for label, path in (("sipp", args.sipp),) if path.exists()}
+    if strace:
+        result["hashes_inputs"]["strace"] = experiment.digest(Path(strace))
 
     experiment.configure_loopback(
         [addr for s in shards for addr in (s.uac_ip, s.uas_ip) if addr not in (UAC_IP, UAS_IP)])
@@ -141,14 +155,25 @@ def main() -> int:
     env = experiment.os.environ.copy()
     env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     processes: dict[str, subprocess.Popen] = {}
+    process_roots: dict[int, int] = {}
+    capture_command = ["tcpdump", "-Z", args.tcpdump_user] if args.tcpdump_user else ["tcpdump"]
 
     def spawn(name: str, cmd: list[str], log_name: str, cpus: list[int]) -> subprocess.Popen:
         log_path = out / log_name
+        if args.sipp_no_stdin:
+            cmd = [*cmd, "-nostdin"]
+        if strace:
+            cmd = [strace, "--kill-on-exit", "-f", "-qq", "-c", "-o", str(out / f"{name}.syscalls"), "--", *cmd]
         full = ["taskset", "-c", ",".join(str(c) for c in cpus)] + cmd
         with log_path.open("wb") as stream:
             proc = subprocess.Popen(full, stdout=stream, stderr=subprocess.STDOUT,
                                     env=env, cwd=str(out), start_new_session=True)
         processes[name] = proc
+        if args.sample_sipp_tasks:
+            start = system_sampler.process_start_ticks(proc.pid)
+            if start is None:
+                raise RuntimeError(f"sem identidade em /proc para {name}")
+            process_roots[proc.pid] = start
         return proc
 
     def stop(name: str, sig: int = signal.SIGTERM, wait_s: float = 8.0) -> None:
@@ -182,7 +207,7 @@ def main() -> int:
     uas_names: list[str] = []
     try:
         if args.capture != "none":
-            cap_cmd = ["tcpdump", "-i", "lo", "-s", "0", "-B", "32768", "-U", "-w", str(pcap_path),
+            cap_cmd = [*capture_command, "-i", "lo", "-s", "0", "-B", "32768", "-U", "-w", str(pcap_path),
                        f"udp port {SIP_PORT}"]
             if args.tcpdump_cpu is not None:
                 cap_cmd = ["taskset", "-c", str(args.tcpdump_cpu)] + cap_cmd
@@ -213,7 +238,8 @@ def main() -> int:
             if proc.poll() is not None:
                 raise RuntimeError(f"UAS SIPp {name} encerrou na partida (rc={proc.returncode})")
         sampler = system_sampler.Sampler(out / "sampler.jsonl", all_gen_cpus, interval=1.0,
-                                         ng_port=None)
+                                         process_roots=process_roots if args.sample_sipp_tasks else None,
+                                         sipp_tasks=args.sample_sipp_tasks)
         sampler.start()
         launch_mono_base = time.monotonic()
         launch_start_epoch = time.time()
@@ -280,7 +306,7 @@ def main() -> int:
                         sipp_rtpcheck_warnings.append(name)
             now = time.time()
             if (rtp_requested_at is not None and rtp_proc is None and now >= rtp_requested_at):
-                rtp_cmd = ["tcpdump", "-i", "lo", "-n", "-s", "256", "-B", "65536", "-U",
+                rtp_cmd = [*capture_command, "-i", "lo", "-n", "-s", "256", "-B", "65536", "-U",
                            "-c", str(args.rtp_sample_packets), "-w", str(rtp_pcap),
                            "udp and not port 5060 and not net 127.0.0.0/8"]
                 if args.tcpdump_cpu is not None:
@@ -432,7 +458,8 @@ def main() -> int:
     row: dict = {
         "run_id": run_id, "machine": "generator-direct", "mode": args.mode,
         "target_calls": args.calls, "caps": args.caps, "window_s": args.window,
-        "call_duration_s": round(call_duration_s, 3), "qualification": True,
+        "call_duration_s": round(call_duration_s, 3), "qualification": result["qualification"],
+        "exploration": result["exploration"],
         "shard_count": shard_count,
         "tag": result["tag"], "total_calls_created": created,
         "successful_calls": successful, "failed_calls": uac_stats.get("failed_cumulative", 0) or 0,
@@ -503,12 +530,19 @@ def main() -> int:
         reasons.append(
             "aviso de checagem interna de mídia (rc=-3) em "
             f"{len(result['sipp_rtpcheck_warnings'])} processo(s); decisão pela amostra RTP independente")
+    if strace and classification != "FAIL":
+        classification = "DIAGNOSTIC_ONLY"
     result["classification"] = classification
     result["classification_reasons"] = reasons
     result["limit_cause"] = (
         "generator"
         if any(("SIPp" in r or "gerador" in r or "FD_SETSIZE" in r) for r in reasons)
         else "none"
+    )
+    result["generator_cpu_gates_passed"] = (
+        not strace and row.get("sipp_max_process_core_pct") is not None
+        and row.get("gen_sipp_cpu_avg_pct") is not None
+        and row["sipp_max_process_core_pct"] < 95 and row["gen_sipp_cpu_avg_pct"] < 90
     )
     experiment.save_json(out / "result.json", result)
     manifest = []
@@ -517,9 +551,11 @@ def main() -> int:
             manifest.append(f"{experiment.digest(path)}  {path.name}")
     (out / "manifest.sha256").write_text("\n".join(manifest) + "\n", encoding="utf-8")
     print(json.dumps({"run_id": run_id, "classification": classification,
-                      "limit_cause": result["limit_cause"], "metrics": row, "reasons": reasons},
+                      "limit_cause": result["limit_cause"],
+                      "generator_cpu_gates_passed": result["generator_cpu_gates_passed"],
+                      "metrics": row, "reasons": reasons},
                      ensure_ascii=False, indent=2))
-    return 0 if classification in ("PASS", "DEGRADED") else 1
+    return 0 if classification in ("PASS", "DEGRADED", "DIAGNOSTIC_ONLY") else 1
 
 
 def analyze_direct_rtp(path: Path, window: tuple[float, float] | None,

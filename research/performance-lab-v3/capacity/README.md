@@ -73,6 +73,18 @@ bash research/performance-lab-v3/capacity/run_local_bridge_diagnostic.sh /lab/ru
 python3 -B research/performance-lab-v3/capacity/analyze_sipp_tasks.py /lab/evidence/c16-split/bridge
 ```
 
+### Entrada interativa do SIPp no WSL2
+
+O cenário direto c16 manteve as afinidades, os codecs, 4 CAPS e a mesma build SIPp v3.7.3 da prova Bridge. Mesmo sem OpenSIPS ou RTPengine, as threads líderes do UAC e UAS consumiram aproximadamente uma CPU cada. O teste direto concluiu 46/46 chamadas, com `limit_cause=generator` apesar do PASS funcional.
+
+Ao adicionar apenas `-nostdin` ao SIPp do mesmo cenário, o maior processo passou de 100,754% para 1,750% de uma CPU no direto e de 101,001% para 1,750% no Bridge. A janela observada teve 4,0 s em ambos os pares. As rodadas com a opção preservaram 16 chamadas ativas e 46/46 completadas. O Bridge obteve PASS do executor, 46 DELETEs com resposta, zero sessões residuais e zero descartes nas capturas. A opção é explícita e mantém a configuração histórica dos demais executores.
+
+O diagnóstico separado com `strace -f -c` contou 209.665/215.306 chamadas a `epoll_wait` no UAC/UAS com stdin e 13.483/14.015 com `-nostdin`. O trace agrega threads e a vida inteira de cada processo e altera o escalonamento. A redução de CPU vem das execuções sem tracer. O fonte dessa versão registra stdin no polling quando a entrada interativa está habilitada. A comparação demonstra o efeito da opção neste canário WSL2. [Fonte SIPp v3.7.3](https://raw.githubusercontent.com/SIPp/sipp/v3.7.3/src/socket.cpp)
+
+Evidências nas pastas `.work/wsl-sipp-direct-20261226-022018`, `.work/wsl-sipp-split-no-stdin-20261226-022354` e `.work/wsl-sipp-direct-no-stdin-20261226-022354`. Os resumos de syscall estão em `.work/wsl-sipp-syscalls-20261226-022224/direct` e `.work/wsl-sipp-direct-syscalls-no-stdin-20261226-022354/direct`. O tracer Debian 6.13 e libunwind8 foram extraídos no workspace e conferidos pelos SHA-256 oficiais. [strace amd64](https://packages.debian.org/trixie/amd64/strace/download) · [libunwind8 amd64](https://packages.debian.org/trixie/amd64/libunwind8/download)
+
+O próximo degrau é c128 a 10 CAPS com `-nostdin` no gerador direto e no Bridge. A capacidade c1250 e a causa do timeout histórico permanecem em investigação.
+
 ## Degrau intermediário c1125
 
 O controle c1125 concluiu 1.777/1.777, com 10 CAPS, média ativa de 1.124,777 e zero sessões residuais. O SIP p99 foi 415,429 ms, acima de 200 ms, com zero descartes do PCAP SIP. RTPengine em 205,661% de um núcleo e RSS SBC de 274,14 MiB. A primeira captura RTP não confirmou prontidão em três segundos e o executor registrou INVALID_MEASUREMENT. Entre as duas amostras conservadas, a segunda da janela teve p99 interno de 9,075 ms no pior sentido e a terceira de 4,907 ms. O degrau segue fora da faixa qualificada.

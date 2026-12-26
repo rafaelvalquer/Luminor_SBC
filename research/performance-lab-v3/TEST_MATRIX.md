@@ -20,4 +20,5 @@
 | P9.1 | Chegadas medidas | 12 amostras íntegras analisadas. A comparação causal das fases da carga segue pendente. |
 | P10 | c1000 PASS exploratório, c1250 FAIL na drenagem | c1000 com 1.652/1.652 e 10 CAPS. Replay c1250 confirmou BYE/200 nas duas pernas dos 674 diálogos sem DELETE recebido na falha. A repetição instrumentada recebeu os 1.902 deletes. c1125 inválido para comparação. [Fronteira Bridge](capacity/README.md) |
 | P10 c16 WSL2 | Capturas SIP/NG válidas, GENERATOR_LIMITED | 46/46 chamadas e deletes em cada configuração, zero resíduos e zero descartes. Reserva agregada em 99,998% no compartilhado e processo SIPp em 100,999% de uma CPU no split. [Canário](capacity/README.md#janela-de-desativação-e-preparo-da-captura) |
+| P10 c16 WSL2 `-nostdin` | PASS funcional e CPU no canário | Direto e Bridge 46/46 com maior SIPp em 1,750% de uma CPU. Bridge com 46 deletes respondidos e zero resíduos. c128 e capacidade pendentes. [Diagnóstico](capacity/README.md#entrada-interativa-do-sipp-no-wsl2) |
 | RC.1 | Pendente | Ver os critérios em ../performance-lab-v2/COMPLETION_CRITERIA.md. |
