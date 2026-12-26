@@ -131,6 +131,21 @@ O controle c1125 concluiu 1.777/1.777, com 10 CAPS, média ativa de 1.124,777 e 
 
 Dados em benchmarks/capacity-cps10/results/profiling/v3-p10-bridge-20261226-003823. O log vazio da primeira captura deixa a causa da falha de prontidão em aberto. O reensaio deve registrar o estado do coletor, sua hora de início e a prontidão antes da janela, preservando os mesmos gates de carga e qualidade.
 
+### Decomposição do setup SIP
+
+O replay conciliou 1.652 diálogos c1000 e 1.777 c1125 com as duas pernas SIP, BYE/200 e eventos NG. O vínculo SIP usa o cabeçalho recíproco `X-Luminor-Inbound-Call-ID`. O vínculo ao log NG usa as tuplas SDP das duas pernas e a identidade do relay durante a vida do diálogo. Os PCAPs conferiram com o SHA-256 publicado e com o registro de zero descartes do tcpdump.
+
+| Perfil | SIP p99 completo | SIP p99 sustentado | INVITE de entrada → INVITE de saída p99 sustentado | INVITE de saída → 200 do destino p99 sustentado | Primeiro `100 Trying` p99 completo |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| c1000 | 17,450 ms | 17,450 ms | 10,177 ms | 0,777 ms | 3,974 ms |
+| c1125 | 415,429 ms | 446,410 ms | 443,704 ms | 1,005 ms | 343,781 ms |
+
+No c1125, 41 chamadas passaram de 200 ms, das quais 29 entre os 600 INVITEs da janela sustentada. Em 39 das 41, o maior intervalo SIP foi anterior ao INVITE de saída. Com os eventos NG da mesma chamada, o maior intervalo foi anterior ao recebimento do OFFER em 29, entre o recebimento e a resposta do OFFER em dez e entre o recebimento e a resposta do ANSWER em duas. Esses intervalos descrevem eventos registrados. O tempo entre eventos NG inclui esperas de processamento e escalonamento.
+
+Na chamada mais lenta, quadros SIP 7887, 7933, 7935 e 8004, o setup levou 1.304,110 ms. O primeiro `100 Trying` saiu aos 1.293,259 ms. O RTPengine registrou o recebimento do OFFER aos 1.293,613 ms e sua resposta 0,335 ms depois. Quinze das 41 chamadas acima de 200 ms já haviam terminado o setup antes da primeira solicitação de captura RTP. O reensaio deve alinhar o PCAP SIP/NG, a espera de escalonamento dos threads OpenSIPS e RTPengine e a prontidão do coletor na mesma janela.
+
+Replay em `E:/Luminor-SBC-evidence/P10-SIP-setup.Gzq4qkIy`, SHA-256 de `manifest.sha256` `5bafc9f9f08d2f1307c3db7539baffb235fb7bf46f3567a6c7bd7adb57e04c8c`. As 206 regressões existentes passaram. O estado de medição RTP c1125 segue inválido pela amostra ausente e o gate SIP segue reprovado.
+
 ## Auditoria PCMA dos trechos capturados
 
 O auditor verificou o SHA-256 de oito PCAPs e comparou os bytes dos pares por shard, direção, SSRC, sequência e timestamp RTP. A posição dos pacotes sem par foi calculada em cada lado, entre o primeiro e o último pacote pareado do mesmo SSRC.
