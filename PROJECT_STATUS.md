@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Continuidade de mídia e reboot com identidade NG, W2 diferido e Routing Trace r2
+
+No ngid8, a negociação diferida manteve RTP e RTCP durante a recusa de re-INVITE sendonly em NG v1 e legado. O par de pacotes `0.1.0~ngid8defer1+w2deferred1` passou preflight e dois boots instalados em Debian 13 isolado, com credenciais nativas. O host conferiu 88 itens offline e a admissão reconciliou 48 relatórios aceitos e 40 recusados pelo oráculo. O journal final teve 27 tentativas r2. A P7 ainda requer validação no laboratório externo autorizado e QG7. [Provas de fio, pacote e reboot](docs/architecture/rtp-ng-context-identity.md#continuidade-de-mídia-com-re-invite-sendonly-recusado).
+
 ## Recuperação composta do journal r2
 
 O bundle `d09edc0` passou captura e restauração em dois guests Debian 13 sem rede. O destino preservou os bytes da tentativa original e registrou uma segunda pela rota 7042. As duas tentativas conferiram no PostgreSQL por identidade, trunk de saída e hash do perfil. Passaram rollback SQL, login recuperado, quatro segundos de áudio por ponta e zero sessões NG finais. A P7 ainda requer a prova externa em ambiente autorizado com volume persistente dedicado e a medição QG7. [Evidências](docs/installation/restored-clean-debian13.md#recuperação-composta-do-journal-de-roteamento-r2).

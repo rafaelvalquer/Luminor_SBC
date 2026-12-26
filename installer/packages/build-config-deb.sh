@@ -226,6 +226,8 @@ install -Dm0644 "$root/lab/rtpengine_ng.py" "$stage/usr/lib/luminor/sbc/rtpengin
 install -Dm0644 "$root/installer/rtpengine-runtime.py" "$stage/usr/lib/luminor/sbc/rtpengine-runtime.py"
 if ((w2_deferred_pair)); then
     media_launcher="$release/rtpengine-runtime.py"
+    # Worktrees on Windows can present this Python file with CRLF.
+    sed -i 's/\r$//' "$media_launcher"
     if [[ $(grep -Fxc 'deferred_pair_release=0' "$launcher") != 1 ||
           $(grep -Fxc 'DEFERRED_PAIR_RELEASE = False' "$media_launcher") != 1 ]]; then
         echo 'The engine launchers lack the W2 deferred release selectors' >&2

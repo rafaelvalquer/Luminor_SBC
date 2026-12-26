@@ -1,6 +1,7 @@
 """Verify NG identity and delete-delay at the native wire boundary of the lab."""
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import runpy
@@ -12,7 +13,8 @@ controls = ("remote-503", "early-503", "no-200", "timeout-cancel", "timeout-dire
 delays = {"delay-global": 7, "delay-leg": 9, "delay-both-positive": 9, "delay-both-zero": 0,
           "delay-indexed-leg": 9, "delay-indexed-positive": 9, "delay-indexed-zero": 0}
 faults = ("drop-ack", "ok-warning")
-assert scenario in ("identity", "retained-failover", "non-b2b", "reinvite-503", "reinvite-503-same", "reinvite-bye", *controls, *delays, *faults)
+reinvites = ("reinvite-503", "reinvite-503-same", "reinvite-503-deferred", "reinvite-bye")
+assert scenario in ("identity", "retained-failover", "non-b2b", *reinvites, *controls, *delays, *faults)
 wire = runpy.run_path(str(Path(__file__).with_name("check-p7-media-call-correlation.py")))
 ng_exchanges = wire["ng_exchanges"]
 
@@ -36,19 +38,60 @@ if scenario in faults:
     assert not wire["fields"](Path(capture), 'ip.dst == 192.168.56.31 && sip.Method == "INVITE"', "frame.number")
     print(json.dumps({"scenario": scenario, "ng_offer_count": len(sent), "upstream_delete": "ok", "wire_contract": "PASS"}))
     sys.exit(0)
+exchanges = ng_exchanges(Path(capture))
 commands = [
-    (frame, message, response) for frame, message, _, response in ng_exchanges(Path(capture))
+    (frame, message, response) for frame, message, _, response in exchanges
     if message.get("command") in ("offer", "answer", "delete")
 ]
 if scenario == "non-b2b":
     assert not commands, "non-B2B local transaction generated media commands"
     print(json.dumps({"scenario": scenario, "ng_media_commands": 0, "wire_contract": "PASS"}))
     sys.exit(0)
-if scenario.startswith("reinvite-503") or scenario == "reinvite-bye":
+if scenario in reinvites:
     assert commands[0][1]["command"] == "offer" and commands[-1][1]["command"] == "delete"
     assert len({message["call-id"] for _, message, _ in commands}) == 1
     assert all("delete-delay" not in message for _, message, _ in commands if message["command"] == "delete")
-    print(json.dumps({"scenario": scenario, "wire_contract": "PASS"}))
+    evidence = {"scenario": scenario, "wire_contract": "PASS"}
+    if scenario == "reinvite-503-deferred":
+        prepared, aborted = [exchange for exchange in exchanges if exchange[1].get("codec-defer") == 1
+                             or exchange[1].get("command") == "codec abort"]
+        prepare_frame, offer, prepare_reply, prepare_result = prepared
+        abort_frame, abort, abort_reply, abort_result = aborted
+        assert [message["command"] for _, message, _ in commands] == ["offer", "answer", "offer", "delete"]
+        assert prepare_frame == commands[2][0]
+        assert offer["command"] == "offer" and abort["command"] == "codec abort"
+        for key in ("call-id", "from-tag", "to-tag", "codec-transaction"):
+            assert offer[key] == abort[key]
+        generation = offer["codec-transaction"]
+        initial_generation = commands[0][1]["codec-transaction"]
+        assert 0 < initial_generation < generation
+        for _, message, response in commands[:2]:
+            assert message["codec-transaction"] == response["codec-transaction"] == initial_generation
+            assert response.get("result") == "ok"
+        ng_id = offer["call-id"]
+        assert ng_id == commands[0][1]["call-id"]
+        identity = os.environ.get("LUMINOR_LAB_NG_CONTEXT_IDENTITY", "0")
+        assert identity in ("0", "1")
+        pattern = r"[0-9]+\.[0-9]+~[0-9a-f]{32}" if identity == "1" else r"[0-9]+\.[0-9]+"
+        assert re.fullmatch(pattern, ng_id)
+        assert "a=sendonly" in offer["sdp"] and "sdp" not in abort
+        for result, phase in ((prepare_result, "prepared"), (abort_result, "aborted")):
+            assert result.get("codec-phase") == phase and result.get("result") == "ok"
+            assert result.get("codec-transaction") == generation and result.get("codec-final") == 0
+        rejected = wire["fields"](Path(capture), 'sip.Status-Code == 503 && sip.CSeq.method == "INVITE"',
+                                  "frame.number", "ip.src")
+        (peer_frame, peer), (caller_frame, sbc) = rejected
+        assert (peer, sbc) == ("192.168.56.30", "192.168.56.20")
+        assert prepare_frame < prepare_reply < int(peer_frame) < abort_frame < abort_reply < int(caller_frame)
+        bye, = wire["fields"](Path(capture), 'ip.src == 192.168.56.10 && sip.Method == "BYE"', "frame.number")
+        bye_frame = int(bye[0])
+        assert int(caller_frame) < bye_frame < commands[-1][0]
+        assert commands[-1][2].get("result") == "ok"
+        evidence.update(identity=identity, initial_generation=initial_generation, generation=generation,
+                        prepare=prepare_frame, prepared=prepare_reply, peer_503=int(peer_frame),
+                        abort=abort_frame, aborted=abort_reply, caller_503=int(caller_frame),
+                        caller_bye=bye_frame, terminal_delete=commands[-1][0])
+    print(json.dumps(evidence))
     sys.exit(0)
 expected = {"identity": ["offer", "answer", "delete"] * 2,
             "retained-failover": ["offer", "delete", "offer", "answer", "delete"],

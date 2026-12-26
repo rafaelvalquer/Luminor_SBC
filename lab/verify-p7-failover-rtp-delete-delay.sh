@@ -16,6 +16,7 @@ ng_fault=
 case "$scenario" in
     failover) ;;
     identity|retained-failover|remote-503|early-503|no-200|timeout-cancel|timeout-direct|admin-cancel|non-b2b|reinvite-503|reinvite-503-same|reinvite-bye|delay-global|delay-leg|delay-both-positive|delay-both-zero|delay-indexed-leg|delay-indexed-positive|delay-indexed-zero) [[ $mode == default ]] ;;
+    reinvite-503-deferred) [[ $mode == default ]] ;;
     drop-ack|ok-warning) [[ $mode == default ]]; ng_fault=$scenario ;;
     fault-nonce|fault-top-context|fault-context|fault-bind-shm|fault-request-register|fault-reply-shm|fault-reply-register|fault-reply-shm-late|fault-reply-register-late|fault-peer-after-engage-late)
         [[ $mode == default ]]
@@ -99,6 +100,11 @@ identity=${LUMINOR_LAB_NG_CONTEXT_IDENTITY:-0}
 compile_args=()
 if [[ $identity == 1 ]]; then compile_args=(--ng-context-identity); fi
 python3 -B "$repo/engines/opensips/compile-trunks.py" "$out/profile.json" --out "$work/sip.cfg" "${compile_args[@]}"
+media_options=()
+if [[ $scenario == reinvite-503-deferred ]]; then
+    sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_transactions", 1)\nmodparam("rtp_relay", "codec_deferred_reoffers", 1)' "$work/sip.cfg"
+    media_options+=(--codec-direction-limits=2,0,1,1)
+fi
 case "$scenario" in
     delay-global) sed -i '/^    if (!rtp_relay_engage("rtpengine"))/i\    $rtp_relay_ctx(delete) = "delete-delay=7";' "$work/sip.cfg" ;;
     delay-leg) sed -i '/^    if (!rtp_relay_engage("rtpengine"))/i\    $rtp_relay(delete) = "delete-delay=9";\n    $rtp_relay_peer(delete) = "delete-delay=9";' "$work/sip.cfg" ;;
@@ -132,7 +138,7 @@ ng_port=2223
 if [[ $ng_fault ]]; then ng_port=2224; fi
 "$media_bin" --config-file=none --foreground --log-stderr --nftables-chain= --table=-1 \
     --interface=192.168.56.20 --listen-ng=127.0.0.1:"$ng_port" --port-min=20000 --port-max=20199 \
-    "${delay[@]}" >"$out/media.log" 2>&1 &
+    "${delay[@]}" "${media_options[@]}" >"$out/media.log" 2>&1 &
 media=$!
 if [[ $ng_fault ]]; then
     python3 -B "$repo/lab/check-p7-ng-cleanup-proxy.py" "$ng_fault" >"$out/proxy.log" 2>&1 &

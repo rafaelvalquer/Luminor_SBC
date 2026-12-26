@@ -275,3 +275,48 @@ O primeiro boot confirmou `LUMINOR_R2_REBOOT_PREPARE_STATUS=0`, `prepare.host-st
 O segundo boot concluiu com `R2_QEMU_CHECK=PASS`, `R2_PERSISTENT_REBOOT=PASS` e `R2_PERSISTENT_DOWNGRADE=PASS sessions=6 cdr=42 routing=12 pending=0`. O SHA-256 de `check.serial.log` é `199891139d5ddf32a5ae682fb6670794c61ed2f44e056e90783bd7c24d05189f`. Os IDs de boot eram distintos e os dois journals conservaram os hashes na recuperação. A reentrega preservou os totais de duas sessões, 14 CDR e quatro tentativas. O downgrade e retorno do spool reconciliaram 42 marcos, 42 eventos CDR, seis sessões e 12 tentativas r1/r2 com os journals. As credenciais nativas foram conferidas com modo 0440 antes e depois. Artefatos em `/proof/r2-fixture-8` no volume `luminor-p2-ng-identity-v010`. Este recorte não mede desempenho.
 
 Em controle separado no mesmo pacote ngid8, `verify-p7-failover-rtp-delete-delay.sh ... default ... reinvite-bye` confirmou CANCEL, final 487, ACK, BYE nas duas pernas, retenção terminal e zero sessões após expiração. A captura `reinvite-bye-candidate-8/call.pcap` registrou 333 pacotes sem descarte, SHA-256 `7bbd8369659e951fb152f9fb70196141f8cafa7551e587252a5138799f9d6096`.
+
+## Continuidade de mídia com re-INVITE sendonly recusado
+
+Em Debian 13 Docker sem rede externa, o mesmo bundle ngid8 de `d09edc0` voltou a falhar com os seletores padrão. Uma reoferta `sendonly` recusada com 503 registrou RTP [8, 8] antes, [0, 8] enquanto aguardava e [8, 8] após a recusa. NG v1 e legado produziram o mesmo resultado. O controle `sendrecv` manteve [8, 8] nas três janelas e confirmou a retenção terminal. Ativando a negociação diferida desde a chamada inicial, `sendonly` preservou [8, 8] nos dois modos e a mesma retenção após BYE. O runner confere RTP e RTCP nos endpoints, e o auditor vincula as operações NG à identidade e à geração da chamada.
+
+```bash
+LUMINOR_LAB_NG_CONTEXT_IDENTITY=1 bash lab/verify-p7-failover-rtp-delete-delay.sh \
+  /proof/integrated-bundle-8 default /proof/p2-reinvite-ngid8-deferred-v1 reinvite-503-deferred
+```
+
+Para o modo legado, use `LUMINOR_LAB_NG_CONTEXT_IDENTITY=0` e um diretório separado. Os controles anteriores usaram `reinvite-503` e `reinvite-503-same`, com os mesmos binários e prazo de exclusão padrão. O cenário diferido usa `codec_transactions=1`, `codec_deferred_reoffers=1` e `--codec-direction-limits=2,0,1,1` na fixture isolada.
+
+| Ensaio em `/proof` | SHA-256 do PCAP |
+| --- | --- |
+| `p2-reinvite-ngid8-sendonly-legacy` | `7e8da7f0043343384247c1115f26fadb36569035047a58a54c139010b8a91c9e` |
+| `p2-reinvite-ngid8-sendonly-v1` | `3cd1d4fc18e87de62c6a6ff1ffa56c06e08217ee8dd4c36e58a810b1a3a5c6ff` |
+| `p2-reinvite-ngid8-sendrecv-v1` | `9dd50d3e6231da55c1fb0bde8c663a3d6a8cfc60410dbbfb3449a7d9c0de6031` |
+| `p2-reinvite-ngid8-deferred-legacy` | `d3cd7a6370afcddab961bfdef7c399fcdcf14dcee49d032b3ab9e912c7ad6cc9` |
+| `p2-reinvite-ngid8-deferred-v1` | `22d2c5da3fc74683202699136f4eb19af6005866cb431709e8098534760b2801` |
+
+Nas duas capturas aprovadas, o 503 do peer no quadro 95 chegou depois da confirmação `prepared` no quadro 55 e antes de `codec abort` no 97. O descarte da geração 2 foi confirmado no quadro 98, antes de o originador receber o 503 no 99. A geração inicial era 1. O BYE no quadro 139 precedeu o único `delete` no quadro 143, com resposta `ok` e sem sobrescrever o prazo. O auditor também conferiu o formato esperado do ID em cada modo. As capturas e os relatórios `wire-reviewed.json` ficaram no volume `luminor-p2-ng-identity-v010`. Passaram a análise sintática Bash e os 119 testes Python em Linux.
+
+### Preflight do par W2 diferido com NG v1 e Routing Trace r2
+
+Compilamos OpenSIPS e RTPengine com `--rtcp-w2-deferred` e a mesma versão base `0.1.0~ngid8defer1`, usando os tarballs fixados e um contêiner Debian 13 sem rede. No checkout Windows, o primeiro build do pacote de configuração recusou o seletor Python porque a cópia tinha CRLF. A correção normaliza a cópia staged para LF antes de verificar e substituir o seletor, preservando a verificação de ocorrência única. A revisão independente conferiu o empacotamento e a ordem dos seletores de lançamento.
+
+O pacote de configuração `0.1.0~ngid8defer1+w2deferred1` fixou os dois binários aprovados e declarou `paired-codec-defer-v1` e NG v1. O instalador passou em `--validate-input --rtcp-w2-capture-id 271 --rtcp-w2-deferred` com perfil de roteamento r2 e a montagem dedicada da fixture. A tentativa de instalação sem opt-in e o preflight sem capture-id foram recusados antes de APT. O inventário dpkg permaneceu idêntico.
+
+O bundle de bancada e os logs estão em `/proof/p2-ngid8-w2deferred-pair` no mesmo volume. SHA-256 do manifesto raiz `2852a50ab0ca1617b5e5821c87af531a9b4089040b740f14a2102e588e793110`. `bundle-input.sha256` registra também o wrapper de instalação e os sete `.deb`. A montagem reutiliza o Alpha e os pacotes de observabilidade de `d09edc0`. A prova em Docker e o preflight não medem capacidade.
+
+### Reboot com o par W2 diferido instalado
+
+O guest Debian 13 sem NIC usou a raiz limpa de SHA-256 `5a59d4d591bdbdf571d49a64470a9aba4c5c8c66780d5ca208dfbe1045a3b285`, com systemd nativo, ext4 separado e a seleção persistente NG v1. A configuração de mídia da fixture manteve `delete-delay=0` e limites direcionais `2,2,1,1`. O teste 503 acima usou o prazo padrão em Docker. No guest, a matriz instalada exercitou PCMA e PCMU, incluindo recusa e CANCEL pelas duas pernas.
+
+```bash
+proof=/proof/p2-ngid8-w2deferred-pair
+bash lab/build-p7-w2-deferred-reboot-fixture.sh \
+  /old/clean-root-kernel-cache.tar "$proof/release" "$proof/fixture" --w2-deferred
+bash lab/run-p7-w2-deferred-reboot-qemu.sh "$proof/fixture" prepare --w2-deferred
+bash lab/run-p7-w2-deferred-reboot-qemu.sh "$proof/fixture" check --w2-deferred
+```
+
+`W2_QEMU_PREPARE`, `W2_QEMU_CHECK` e `W2_PERSISTENT_REBOOT` retornaram PASS. Os boots tiveram IDs distintos e a sonda de credenciais nativas passou nos dois. Cada matriz correlacionou 12 chamadas, 96 janelas W2 e 192 relatórios no PostgreSQL. Entre elas, o host verificou o hash de cada um dos 88 itens da fila desligada. No segundo boot, a admissão confrontou as chaves com a fila original e aceitou 48 relatórios de três chamadas, rejeitou os 40 esperados e terminou com zero pendências. Os três journals conservaram seus hashes antes da nova matriz. A extração offline final do journal Routing Trace contou 27 tentativas r2 e 27 seleções de mídia m1.
+
+O SHA-256 de `input.raw` é `0ef27e2fbfd839bf6d612521a028f063c529d35f0438789f1a7614fe57243359`. Os seriais `prepare.serial.log` e `check.serial.log` têm SHA-256 `206e2aa650472b4b2dcb144ab9a6b390a8b9373331ce1dfdf2e5dcb34c96ff7d` e `7dc933059c911db54e52d80c7bd72c50f7d0ccbed60d2b2604a495bab7b3a679`. A evidência fica em `/proof/p2-ngid8-w2deferred-pair/fixture`, com a reconciliação em `/proof/reboot-replay.json` dentro de `evidence.raw`. A validação externa, a comparação QG7 e o soak da candidata continuam pendentes.
