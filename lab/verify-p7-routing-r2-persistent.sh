@@ -302,6 +302,7 @@ trace_proof() {
 verify_after_reboot_call() (
     local sampler
     # Amostrar antes do INVITE. O prazo de escrita do coletor é de dois segundos.
+    # O psql 17 exige um intervalo inteiro para \watch.
     # Excluir texto das consultas e payloads SIP da amostra.
     PGOPTIONS='-c statement_timeout=1000' timeout -k 2s 180s runuser -u postgres -- \
         psql -X -A -F '|' -v ON_ERROR_STOP=1 -d luminor_alpha -f - \
@@ -321,7 +322,7 @@ LEFT JOIN LATERAL unnest(
 LEFT JOIN pg_stat_activity AS blocker ON blocker.pid = blocking.pid
 WHERE activity.datname = current_database() AND activity.usename = 'luminor_sip_trace_writer'
 ORDER BY activity.pid, blocker.pid;
-\watch 0.25
+\watch 1
 SQL
     sampler=$!
     trap 'kill "$sampler" 2>/dev/null || true; wait "$sampler" 2>/dev/null || true' EXIT

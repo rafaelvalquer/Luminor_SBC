@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Sonda SQL da P7 validada com bloqueador controlado
+
+O PostgreSQL 17.12 portátil rejeitou o intervalo fracionário da coleta. Com intervalo de um segundo, a sonda identificou o PID e a sessão que seguravam a transação antes do timeout de escrita de dois segundos. O controle com uma chave distinta e a escrita após rollback passaram. A primeira repetição com HEP parou no primeiro boot. A fixture seguinte iniciou com o manifesto correto, mas o engine passou a retornar erros de I/O e o estado final do guest ainda precisa ser recuperado. [Evidência do controle](docs/architecture/rtp-ng-context-identity.md#controle-do-bloqueador-em-postgresql-1712).
+
 ## Coleta de bloqueio SQL no reboot da P7
 
 A fixture passou a amostrar o processo do Ladder e os bloqueadores durante a chamada pós-reboot. A sintaxe e os controles com comandos simulados passaram. A execução QEMU anterior com captura HEP perdeu a conexão com o Docker. O Docker Desktop falhou ao desmontar o VHDX do WSL e impediu a leitura do resultado e a execução da nova coleta. A P7 segue pendente de uma prova integral no bundle defer7. [Diagnóstico e reprodução](docs/architecture/rtp-ng-context-identity.md#coleta-sql-da-chamada-pós-reboot).
