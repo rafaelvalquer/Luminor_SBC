@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Quota e replay de recusas Standard/r2 passaram no Debian recuperado
+
+A cópia verificada do Debian iniciou em ext4 com espaço. A base `7275913d` com as alterações de `2b50ada4` confirmou duas recusas de quota, a manutenção do RTP, readmissão e replay misto sem duplicação. O instalador recusou o pacote antigo sem a1 e aceitou o pacote de prova. Falta reempacotar e repetir na candidata integral. [Evidências e limites](docs/development/call-health-intelligence.md#prova-funcional-de-quota-e-replay-de-a1-com-r2).
+
 ## Opt-in de recusas passou nas verificações estáticas do Standard/r2
 
 A alteração local ativa o produtor a1 de recusas pré-B2BUA no perfil Standard/r2, com travas no instalador, na publicação e no launcher. A prova em VM terminou com erro de E/S no WSL antes de exportar os resultados. A homologação funcional e o reempacotamento permanecem pendentes. [Contrato e evidências](docs/development/call-health-intelligence.md#opt-in-de-recusas-no-perfil-standard-com-routing-trace-r2).

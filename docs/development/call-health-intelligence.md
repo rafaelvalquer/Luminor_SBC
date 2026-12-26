@@ -617,6 +617,26 @@ Passaram 25 testes de `test_cdr_event_compiler.py`, as suítes Go focadas de `co
 
 A evidência local está em `.worktrees/p7-defer7-offline-recovery/release-capture-gap-5bd5a8c5/routing-admission`. `awk-guard.log` tem SHA-256 `ac8296dfead471b1c09cd52673049fd158bda4b482008357d3b34033aef8845e` e `go-regressions.log` tem `203c1e580815ff9c0cd8bd5c44800f64b12e15d399212f603a0dd6426ff56fc3`. Após restaurar o laboratório, executar `unshare --mount --propagation private bash routing-admission-v2/run.sh` para confirmar quota ocupada, retransmissão, ausência de tentativa na recusa, readmissão e a consulta da API. Reempacotar e repetir a prova com o pacote final antes da homologação.
 
+###### Prova funcional de quota e replay de a1 com r2
+
+A cópia do VHDX do laboratório em `E:/Luminor_SBC-lab-recovery/ext4.vhdx` conferiu com o original antes de ser registrada como `LuminorP7Recovery`. SHA-256 da cópia antes do primeiro boot `05dd748a7fec2ca57df57226e20f5086d12f0becdc6f645c4c42c692b5d2cf6a`. O ext4 montou em leitura e escrita. Passaram os 124 testes Python no Debian, `go vet ./...` e o detector de corrida em `config-deploy`, `cdrspool` e `routingtrace`. Os logs em `routing-admission-recovery` têm SHA-256 `4e252a7e50866bdca0f25696a7f8b1548395fba1555290e39b52065c5123b055` (Python) e `55e87d8163bb8faa8a55f3d1c62e9f10226a7119ed1acca9a75a65844ee8556a` (Go).
+
+A primeira execução recuperada provou o fail-open sem leitor e as quatro respostas 503 esperadas. O verificador encerrou com falha após esperar dois segundos pela remoção da mídia, apesar do comando NG `delete` confirmado e do prazo padrão de 30 segundos. O `runner.log` dessa tentativa tem SHA-256 `2e65bdff81558c31c08a040e2ff51c57b0ffdb95cdc5e8647b495d6c19916a19`.
+
+A repetição via `unshare --mount --propagation private bash routing-admission-recovery-v2/run.sh` usou Debian 13 QEMU sem NIC, base `7275913d` e o compilador e launcher de `2b50ada4`. O teste manteve o perfil de mídia e esperou até 40 segundos pelo encerramento observado. O launcher anterior recusou o marcador novo e o atual recusou uma subscrição em journal diferente. Com o leitor r2 mascarado, o SIP ficou disponível e as duas subscrições foram suprimidas. Com o leitor ativo, o PCAP confirmou seis INVITEs de entrada, quatro respostas 503 para duas transações e dois INVITEs de saída das chamadas admitidas. As amostras da chamada mantida após as recusas e da readmissão entregaram oito pacotes RTP por direção. As sessões de mídia chegaram a zero após cerca de 30 segundos em cada chamada.
+
+A API respondeu 401 à consulta anônima, retornou duas recusas com digests distintos e revogou a sessão após logout 204. PostgreSQL manteve duas sessões comerciais, duas tentativas r2 e duas recusas a1. Com OpenSIPS parado, o replay reconstruiu o cursor até o EOF, esvaziou a fila, conservou o hash do journal e devolveu o mesmo resultado da API.
+
+O empacotador produziu um `.deb` de configuração de prova, SHA-256 `b7c5f777f05c6975412d0ef895c17fd9311fad3d3cbb5af31d222711bede7d67`. Em um namespace isolado, `verify-installer-preflight.sh` rejeitou o pacote antigo sem capacidade a1 e aceitou o novo com W2 diferido. O inventário dpkg anterior e posterior conferiu. O manifesto desse preflight tem SHA-256 `ef625a4c21195fcb59e273639589731deeeabb137480470d2a7d87133c3cc199`. O pacote de prova reutiliza a versão Debian original somente para exercitar o pareamento W2. A geração e o teste da candidata integral com nova versão coordenada continuam pendentes.
+
+| Artefato no WSL em `/root/luminor-p7/candidate-capture-gap-5bd5a8c5-v2/routing-admission-trial-recovery-v2` | SHA-256 |
+| --- | --- |
+| `evidence.sha256` | `ce562fb72b105ffb0ae957057d3663fc90f8b27a54d3591c7043d348d8623eb2` |
+| `harness.sha256` | `d081a03171b8923e1696396a7f8efbb80760ca3c90cba8d7ebe09904c2d9e08f` |
+| `evidence/quota.pcap` | `84435cdadfd33007d5fd9bad3d4ec634c2c5a117984683a8e9b33447f729efa1` |
+| `evidence/api.json` | `5df5b12c7083ddb9850217ac49e82ee0812e0718a53875a5d2dfa71c02cf6816` |
+| `evidence/cursor-after-replay.json` | `175741a9f5a49148df42627e52135c55dc3000f750929e453a8ff71257b2467f` |
+
 #### Rollback coordenado do Routing Trace
 
 O lote `~/luminor-lab/packages/p7-routing-admission-4f41bda/rollback-v2` alternou o coletor atualizado, o coletor da prova anterior à admissão e o atualizado de novo. Os módulos OpenSIPS e o banco permaneceram os mesmos. Cada troca ocorreu com o gravador encerrado e o spool drenado. O procedimento preservou o journal misto e seu cursor, entregou ao coletor anterior um arquivo separado com registros `r1` e restaurou o par de journal e cursor original na retomada. O ensaio verificou o digest esperado do coletor anterior, o executável em execução e os cursores de ambos os fluxos no EOF com filas vazias.
