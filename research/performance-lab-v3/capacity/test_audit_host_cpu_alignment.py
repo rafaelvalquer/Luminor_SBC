@@ -53,3 +53,12 @@ class AlignmentTests(unittest.TestCase):
         host[-1]["guest_epoch"] = "nan"
         with self.assertRaisesRegex(ValueError, "não finita"):
             align(host, guest)
+
+    def test_experimental_window_must_be_covered_on_both_sides(self):
+        host, guest = traces()
+        result = align(host, guest, window=(1.1, 2.9))
+        self.assertEqual(result["scope"], "sustained_window_queries_only")
+        for window in ((1.0, 2.9), (1.1, 3.2)):
+            with self.subTest(window=window):
+                with self.assertRaisesRegex(ValueError, "Consultas Windows não cobrem"):
+                    align(host, guest, window=window)

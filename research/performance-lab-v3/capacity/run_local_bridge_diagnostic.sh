@@ -47,6 +47,12 @@ case $profile in
         strict=(--strict-measurement --opensips-startup-timeout 45)
         ;;
     c16) calls=16; caps=4; window=5; settle=2 ;;
+    c16-host-cpu)
+        [[ $layout == bridge-no-stdin ]]
+        unset LD_PRELOAD LUMINOR_RTPENGINE_EXTRA_ARGS LUMINOR_RTPENGINE_IO_URING_BUFFERS
+        calls=16; caps=4; window=30; settle=2
+        rtp_samples=3
+        ;;
     c128)
         [[ $layout == direct-no-stdin || $layout == split-no-stdin ]]
         calls=128; caps=10; window=20; settle=5
@@ -219,7 +225,7 @@ if [[ $layout == direct* ]]; then
 fi
 export LUMINOR_NG_TCPDUMP_USER=$capture_user
 run_id=wsl-bridge-diagnostic-$profile-$layout
-if [[ $profile == c1000 || $profile == c1125 || $profile == c128-epoll || $profile == c1000-epoll ]]; then
+if [[ $profile == c1000 || $profile == c1125 || $profile == c128-epoll || $profile == c1000-epoll || $profile == c16-host-cpu ]]; then
     run_id=$(basename -- "$out")
 fi
 if [[ ${LUMINOR_BRIDGE_PAIR_RESOURCES:-} ]]; then

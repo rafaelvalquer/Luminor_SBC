@@ -12,6 +12,8 @@ A segunda repetição direta voltou a passar funcionalmente com 3.679 chamadas, 
 
 O alinhamento Windows/WSL passou na calibração em repouso. Foram 42 amostras WSL associadas a 22 consultas CIM, com 32 CPUs lógicas e 38 ms de incerteza estimada entre relógios. A interferência da coleta sob carga permanece pendente. [Calibração e limites](capacity/README.md#calibração-da-telemetria-do-host-windows)
 
+O canário c16 confirmou a cobertura dos 30 s sustentados e a preservação funcional de SIP e mídia nos dois braços concluídos. O overhead comparativo permanece inconclusivo porque o controle registrou `dpkg`, o braço observado registrou QEMU dentro da janela e o pré-teste recusou o terceiro braço. [Controle c16](capacity/README.md#controle-c16-da-coleta-windows)
+
 ## Auditoria de retomada sobre 4ce263b4
 
 A consulta ao GitHub confirmou `4ce263b4`, 24 commits após a referência histórica `c5ca53a5`. O worktree de pesquisa iniciou sem alterações rastreadas e com 9.363 arquivos não rastreados preexistentes. Na raiz `benchmark/capacity-cps10` em `3dc39222`, havia uma alteração em `AGENTS.md` e quatro arquivos não rastreados. As listas completas e o diff da raiz foram preservados em `.work/resume-audit-27d562f30bfd4dd9b4e88dcb8c47b419` no worktree de pesquisa. A lista da pesquisa inclui a listagem da raiz gravada pela própria auditoria. Excluída essa entrada, os inventários anteriores e posteriores conferiram.

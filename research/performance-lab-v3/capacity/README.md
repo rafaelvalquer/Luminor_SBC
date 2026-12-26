@@ -360,6 +360,16 @@ Sem carga SIP, a cadência de dois segundos alinhou 42 amostras de guest a 22 co
 
 A evidência está em `E:/Luminor-SBC-evidence/P10-host-alignment-8a5b00eeaa124913944bfe6d751907c0`. O SHA-256 de `alignment.json` é `6129934b8b90f9c21328fa7fa4c5493ecc964aa1a986bfe57dc7bdd8868707aa`. Passaram 14 testes da suíte de capacidade, incluindo quatro controles de alinhamento.
 
+### Controle c16 da coleta Windows
+
+O perfil `c16-host-cpu` mantém 16 chamadas Bridge PCMA a 4 CAPS, com janela sustentada de 30 s e três capturas de RTP. O plano foi desligado/ligado/ligado/desligado. Os dois primeiros braços completaram 146 chamadas e DELETEs cada, sem retransmissões ou sessões residuais. O replay verificou 6.675 e 6.448 pares PCMA sem divergência de payload ou quadro sem par no interior dos trechos observados.
+
+O auditor com `--result result.json` confirmou a janela sustentada do braço ligado com 30 amostras WSL e 16 consultas Windows distintas. O maior limite estimado de alinhamento das consultas foi 1.185 ms. O PowerShell consumiu 2,250 s de CPU em 76,280 s de coleta, incluindo o período fora da janela sustentada. A consulta mais longa durou 846 ms.
+
+O controle registrou `dpkg` antes da janela sustentada. O braço ligado registrou QEMU dentro da janela. O pré-teste recusou o terceiro braço por QEMU ativo e o quarto ficou pendente. Os custos observados de 14,690 e 16,146 µs de CPU RTPengine por pacote são dados diagnósticos de dois braços compartilhados. A comparação exige repetir o bloco completo em uma reserva contínua.
+
+As evidências estão em `E:/Luminor-SBC-evidence/P10-host-c16-e0920dae4df9471fa1f70d6aefca61d7`. O replay de mídia, orçamento e alinhamento está em `E:/Luminor-SBC-evidence/P10-host-c16-audit.bBh2wja7`. O manifesto SHA-256 é `3238202d3e7e9360ed21f9521a633920f188c29f9f0a3633002360846775c1a4`. Passaram 15 testes da suíte de capacidade.
+
 Evidência em `E:/Luminor-SBC-evidence/P10-frontier-reverse-94be8076`, SHA-256 de `pair-evidence.sha256` `b45ed93308db40380fefbf085d1f80b0c803e077b0108bd8257d7eab914162c5`. Replay de mídia em `E:/Luminor-SBC-evidence/P10-pair-media.BdaEPKUV`, SHA-256 de `manifest.sha256` `ccd1f2e576f156d8a80bafe7876a0aa5f3d3100466a09fcde1a6d57e32d49dea`. As 217 regressões passaram.
 
 #### Ordem inversa em bancada livre

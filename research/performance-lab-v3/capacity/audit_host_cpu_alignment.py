@@ -23,7 +23,7 @@ def offset_bounds(anchor):
     return guest - end - 0.001, guest - start
 
 
-def align(host, guest):
+def align(host, guest, *, window=None):
     expected = ["clock", *(["sample"] * (len(host) - 3)), "summary", "clock"]
     if [row["kind"] for row in host] != expected or len(host) < 5:
         raise ValueError("Trilha do host incompleta")
@@ -74,9 +74,21 @@ def align(host, guest):
                 or not 0 < wall <= 2 * summary["interval_ms"] or abs(wall - mono) > 20):
             raise ValueError("Hiato ou desvio de relógio entre amostras do host")
 
-    in_window = [row for row in guest if centers[0] <= row["ts_wall"] <= centers[-1]]
+    if window is None:
+        start_epoch, end_epoch = centers[0], centers[-1]
+    else:
+        start_epoch, end_epoch = window
+        if not (math.isfinite(start_epoch) and math.isfinite(end_epoch)
+                and centers[0] + uncertainty <= start_epoch < end_epoch <= centers[-1] - uncertainty):
+            raise ValueError("Consultas Windows não cobrem a janela sustentada")
+    in_window = [row for row in guest if start_epoch <= row["ts_wall"] <= end_epoch]
     if len(in_window) < 2 or any("error" in row for row in in_window):
         raise ValueError("Janela comum sem amostras válidas do guest")
+    if window is not None and (
+        in_window[0]["ts_wall"] - start_epoch > 1.25 or end_epoch - in_window[-1]["ts_wall"] > 1.25
+        or len(in_window) < math.floor(end_epoch - start_epoch) - 1
+    ):
+        raise ValueError("Sampler WSL não cobre a janela sustentada a 1 Hz")
     pairs = []
     for first, second in zip(in_window, in_window[1:]):
         wall = second["ts_wall"] - first["ts_wall"]
@@ -96,7 +108,8 @@ def align(host, guest):
         pairs.append({"guest_epoch": epoch, "host_sample_index": nearest,
                       "host_midpoint_guest_epoch": centers[nearest], "query_alignment_bound_ms": bound_ms})
     return {
-        "scope": "common_window_queries_only",
+        "scope": "common_window_queries_only" if window is None else "sustained_window_queries_only",
+        "guest_window_epoch": [start_epoch, end_epoch],
         "host_samples": len(samples), "host_cpus": len(ids),
         "host_query_max_ms": max(durations),
         "collector_cpu_ms": summary["collector_cpu_ms"],
@@ -114,11 +127,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host", type=Path)
     parser.add_argument("guest", type=Path)
+    parser.add_argument("--result", type=Path, help="result.json com a janela sustentada do ensaio")
     args = parser.parse_args()
     data = {role: getattr(args, role).read_bytes() for role in ("host", "guest")}
     try:
         host, guest = ([json.loads(line) for line in data[role].splitlines()] for role in ("host", "guest"))
-        result = align(host, guest)
+        window = None
+        if args.result:
+            data["result"] = args.result.read_bytes()
+            measured = json.loads(data["result"])["window"]
+            window = (measured["start_epoch"], measured["end_epoch"])
+        result = align(host, guest, window=window)
     except (ValueError, KeyError, TypeError) as exc:
         parser.exit(1, f"{exc}\n")
     result["input_sha256"] = {role: hashlib.sha256(content).hexdigest() for role, content in data.items()}

@@ -266,6 +266,14 @@
     "result": "Calibração em repouso: 42 amostras WSL e 22 consultas Windows de 32 CPUs. Incerteza do offset de 38 ms, maior limite de alinhamento de 948 ms e 1,797 s de CPU do PowerShell em 42,275 s. Quatorze testes da suíte de capacidade.",
     "next": "Medir interferência do coletor em bloco c16 controle/observado nas duas ordens e exigir cobertura temporal da janela sustentada."
   },
+  "windows_host_c16_checkpoint": {
+    "base": "b2f2e613",
+    "evidence": "E:/Luminor-SBC-evidence/P10-host-c16-e0920dae4df9471fa1f70d6aefca61d7",
+    "replay": "E:/Luminor-SBC-evidence/P10-host-c16-audit.bBh2wja7",
+    "manifest_sha256": "3238202d3e7e9360ed21f9521a633920f188c29f9f0a3633002360846775c1a4",
+    "result": "Dois braços funcionais com 292 chamadas, 292 DELETEs e 13.123 pares PCMA íntegros. Consultas Windows cobriram a janela de 30 s com 30 amostras WSL e 16 consultas distintas. A bancada compartilhada invalidou a comparação e o pré-teste recusou o terceiro braço.",
+    "next": "Reservar a bancada pelo bloco completo e repetir c16 desligado/ligado/ligado/desligado antes de habilitar a coleta na série de capacidade."
+  },
   "processes": [
     {
       "exec_session": 86928,
@@ -451,7 +459,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Medir a interferência do coletor Windows em c16 controle/observado nas duas ordens antes de repetir P10. Em P3, qualificar o gerador externo e o enlace em Linux nativo para comparar kernel e userspace.",
+  "next_action": "Reservar a bancada pelo bloco c16 completo de controle do coletor Windows. A cobertura da janela sob carga passou e o overhead comparativo permanece inconclusivo. Em P3, qualificar o gerador externo e o enlace em Linux nativo.",
   "results": [
     "results/P4-BRIDGE-NATIVE-AND-EIGHT.md",
     "results/RC2-MEDIA-LAYOUT.md",
