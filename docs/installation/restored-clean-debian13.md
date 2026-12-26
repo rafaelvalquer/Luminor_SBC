@@ -1,5 +1,31 @@
 # Restauração integrada em Debian 13 limpo
 
+## Backup W2/r2 com o Alpha empacotado em 6e5b0e17
+
+A captura usou o mesmo manifesto `210732ab` aprovado nos [dois boots da P7](unified-debian13.md#repetição-dos-dois-boots-no-alpha-com-paridade-w2) e na [publicação e rollback](../architecture/routing-manager-v2.md#publicação-e-rollback-no-alpha-empacotado). Em `LuminorP7Debian13`, o comando `unshare --mount --propagation private bash p8-host-verified-wsl.sh capture p8-parity-6e5b0e17` instalou o Alpha em um guest Debian 13 limpo, QEMU 10.0.13 sem NIC, com kernel `6.12.122+deb13-amd64` e seis sistemas de arquivos ext4 distintos. O executável fica em `.worktrees/p7-defer7-offline-recovery/p8-parity-harness-6e5b0e17`. A montagem temporária da árvore de construção economiza espaço em disco. As imagens e as evidências ficam em `/root/luminor-p7/p8-parity-6e5b0e17` no WSL.
+
+A origem reconciliou as duas primeiras chamadas, arquivou o journal frio W2 com recibo e fez a terceira chamada com PostgreSQL e admissão RTCP parados. O formato 2 registrou as sete contagens `[2, 14, 26, 4, 4, 0, 8]` e 17 itens nas quatro filas (sete CDR, quatro de roteamento, quatro de captura RTCP e dois de janela RTCP). O arquivo frio tem 535 bytes e SHA-256 `07d3595bcaa722a96f7fe1043834cb279fb90242a522fee9c16a16a2db8c2a23`. O log e o serial registraram conclusão explícita e código zero. A checagem `sha256sum --check --strict --quiet evidence.sha256` conferiu as evidências extraídas do disco desligado.
+
+| Evidência da captura | SHA-256 |
+| --- | --- |
+| `evidence/manifest.json` | `11a1b00d30da52cba0f234b7e112d083eac54a055377bf9ee8591d148a6330bf` |
+| `disks/backup.raw` | `7aaa237bc29d5a6e1044b1518759fb9f3d278df7fda54d5c756d1ff38fa528d1` |
+| `evidence.sha256` | `6319d4a7cb12953cf0426cebb2c794942a6a7c11e9eebafeb7b0b6caab87bc27` |
+| `serial.log` | `ac453147b10c1a5894da048fa3e653e018ca19c8477c201fe33f629c48b75d52` |
+
+O preflight confirmou a montagem temporária isolada. O controle das guardas do guest em `/tmp/luminor-p8-completion.fUiUZa` confirmou códigos 1 para EOF prematuro, 143 para SIGTERM e 0 após conclusão. Em Debian, `/usr/bin/python3 -B -m unittest discover -s lab -p 'test_*.py'` passou 122 testes. O log `/root/luminor-p7/p8-parity-regressions.O8ryRk/unittest.log` tem SHA-256 `d37401286916b8b33ea9114b203803da6c5c1bfc33bf9141c68ac2e53f0ace18`.
+
+A restauração executou `unshare --mount --propagation private bash p8-host-verified-wsl.sh restore p8-parity-6e5b0e17` em outro guest limpo. O backup foi anexado somente para leitura e montado com `ro,noload`. O launcher recusou a diretiva de codec incompatível com W2 diferido. O restore recusou o hash incorreto, preservou o inventário vazio e aplicou o snapshot com o hash correto. Os arquivos, permissões e as sete contagens SQL conferiram. O replay recuperou três sessões, 21 CDRs, seis tentativas e os emissores RTCP históricos. A quarta chamada completou com RTP e RTCP bidirecionais. A reconciliação final confirmou quatro sessões, 28 CDRs, oito tentativas e drenagem das filas W2. O backup manteve o mesmo SHA-256, e os dois executores e o supervisor saíram com zero. As guardas conferiram os marcadores de conclusão após o desligamento.
+
+| Evidência da restauração | SHA-256 |
+| --- | --- |
+| `evidence.sha256` | `87a657de6d58d23a6f8f8cb879abe41b26cc4b33eae609c70081716d736776db` |
+| `serial.log` | `17331d992efdf120cc3febde3ac29083ecd1d0d88bbbf03a108d393fb9b3c7a3` |
+| `evidence/restore.log` | `2c343cb86d82db267c0078f86eb411b9c6ba140e63932c64551a7d129ba1ba93` |
+| `evidence/destination-4/call.pcap` | `c71c26a6d7fcd707d2edc36b0820c919764c15394a1c0e14fe18d3bb7462c2de` |
+
+A prova cobre captura e recuperação em VMs descartáveis. Os cortes na preparação, publicação e pós-commit ainda precisam ser repetidos com este snapshot e um destino limpo do mesmo manifesto. A campanha requer espaço para preservar o backup e os discos de evidência.
+
 ## Captura e restauração com W2 diferido e Routing Trace r2
 
 A inspeção do bundle `0.1.0~ngid8defer4+w2deferred1` identificou duas recusas na captura composta. A manutenção instalada rejeitava `LUMINOR_RTCP_W2_DEFERRED=1` no contrato do compilador. O capturador aceitava apenas as quatro chaves do emissor W2 comum. A restauração também podia validar a configuração SIP com o renderizador W2 comum, pois o launcher recebia o journal e a identidade NG, mas herdava o seletor diferido do shell.

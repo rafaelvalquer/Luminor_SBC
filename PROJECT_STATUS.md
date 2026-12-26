@@ -1,8 +1,12 @@
 # Estado do projeto
 
+## Captura e restauração P8 passaram no Alpha com paridade W2
+
+Duas instalações limpas em Debian 13 QEMU usaram o manifesto `210732ab`. O backup de formato 2 preservou 17 itens nas quatro filas e o arquivo frio com recibo. O destino recusou o hash incorreto, restaurou o snapshot válido e terminou com quatro sessões, 28 CDRs, oito tentativas e RTCP correlacionado. O disco somente leitura conservou seu hash. Os três cortes abruptos ainda precisam ser repetidos na candidata. [Reprodução e hashes](docs/installation/restored-clean-debian13.md#backup-w2r2-com-o-alpha-empacotado-em-6e5b0e17).
+
 ## Publicação e rollback passaram no Alpha com paridade W2
 
-O Alpha instalado pelo manifesto `210732ab` confirmou a paridade do simulador Standard r2 com W2. A recusa da ERE inválida preservou o artefato e RTP/RTCP. A revisão válida aplicou A/B 6100/97000, a precondição obsoleta retornou 409 e o rollback restaurou A/B 6000/7000. A recuperação P8 no mesmo manifesto é o próximo gate local. [Prova e hashes do binário instalado](docs/architecture/routing-manager-v2.md#publicação-e-rollback-no-alpha-empacotado).
+O Alpha instalado pelo manifesto `210732ab` confirmou a paridade do simulador Standard r2 com W2. A recusa da ERE inválida preservou o artefato e RTP/RTCP. A revisão válida aplicou A/B 6100/97000, a precondição obsoleta retornou 409 e o rollback restaurou A/B 6000/7000. A captura e a restauração P8 também passaram nesse manifesto. [Prova e hashes do binário instalado](docs/architecture/routing-manager-v2.md#publicação-e-rollback-no-alpha-empacotado).
 
 ## Persistência local da P7 passou no Alpha com paridade W2
 
