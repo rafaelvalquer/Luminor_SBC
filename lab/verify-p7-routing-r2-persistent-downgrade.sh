@@ -42,6 +42,7 @@ writer_file=/run/lock/luminor-sbc-journal-writer.lock
 postgres=postgresql@17-main.service
 spool=luminor-sbc-cdr-spool.service
 signaling=luminor-sbc-signaling.service
+w2_units=(luminor-sbc-rtcp-capture.service luminor-sbc-rtcp-admission.service)
 for path in "$r2_held_dir" "$r2_held_state" "$r1_saved_dir" "$r1_saved_state"; do
     [[ ! -e $path && ! -L $path ]]
 done
@@ -63,6 +64,7 @@ sha256sum "$legacy" "$current" >"$out/packages.sha256"
 sha256sum "$binary" >"$out/current-binary.sha256"
 cp -a "$config" "$out/opensips-r2.cfg"
 cp -a "$spool_dropin" "$out/spool-original.conf"
+if ((w2_selection)); then sha256sum "$w2_env" >"$out/w2-env.sha256"; fi
 trap 'status=$?; printf "%s\n" "$status" >"$out/status"; sync' EXIT
 
 pg() { runuser -u postgres -- psql -XAtq -v ON_ERROR_STOP=1 -d luminor_alpha "$@"; }
@@ -110,7 +112,8 @@ assert_empty_media() {
     python3 -B "$here/rtpengine_ng.py" list | python3 -c 'import json,sys; assert not json.load(sys.stdin)["calls"]'
 }
 call() {
-    LUMINOR_FAILOVER_MEDIA=1 LUMINOR_FAILOVER_TERMINAL_RETENTION="$ng_selection" timeout 60 \
+    LUMINOR_FAILOVER_MEDIA=1 LUMINOR_FAILOVER_TERMINAL_RETENTION="$ng_selection" \
+        LUMINOR_FAILOVER_RTCP_REPORTS="$w2_selection" timeout 60 \
         python3 -E -B "$here/check-cdr-evi-failure.py" failover >"$out/$1.json" 2>&1
     grep -Fxq '{"primary": 503, "alternate": 200, "bye": 200}' "$out/$1.json"
     assert_empty_media
@@ -178,11 +181,31 @@ retained() {
 }
 install_package() {
     local package=$1 expected=$2 label=$3
+    if ((w2_selection)); then
+        systemctl stop "${w2_units[@]}"
+        for unit in "${w2_units[@]}"; do
+            [[ $(systemctl show -p MainPID --value "$unit") == 0 && $(systemctl show -p ControlPID --value "$unit") == 0 ]]
+        done
+    fi
     dpkg -i "$package" >"$out/dpkg-$label.log" 2>&1
     [[ $(dpkg-query -W -f='${Version}' luminor-sbc-cdr-spool) == "$expected" ]]
     [[ -z $(dpkg --audit) ]]
     ! systemctl is-active --quiet "$spool"
     systemctl daemon-reload
+}
+
+start_w2() {
+    local label=$1 unit pid
+    if ((!w2_selection)); then return 0; fi
+    systemctl start "${w2_units[@]}"
+    for unit in "$spool" "${w2_units[@]}"; do
+        systemctl is-active --quiet "$unit"
+        pid=$(systemctl show -p MainPID --value "$unit")
+        [[ $pid =~ ^[1-9][0-9]*$ && $(readlink "/proc/$pid/exe") == "$binary" ]]
+        [[ $(sha256sum <"/proc/$pid/exe") == "$(sha256sum <"$binary")" ]]
+        printf '%s pid=%s binary=%s\n' "$unit" "$pid" "$(sha256sum <"$binary")"
+    done >"$out/w2-processes-$label.txt"
+    sha256sum --check --strict "$out/w2-env.sha256"
 }
 
 wait_for r2_capable
@@ -222,7 +245,8 @@ pos = json.loads(cursor.read_text())
 if (pos['Device'], pos['Inode']) != (info.st_dev, info.st_ino):
     sys.exit(1)
 rows = journal.read_bytes()[base:].splitlines(keepends=True)
-if len(rows) != 2 or any(not row.startswith(b'r2|') or not row.endswith(b'\n') for row in rows):
+attempts = [row for row in rows if row.startswith(b'r2|')]
+if len(attempts) != 2 or rows[0] != attempts[0] or any(not row.endswith(b'\n') for row in rows):
     sys.exit(1)
 sys.exit(int(pos['Offset'] != base + len(rows[0]) or pos['Offset'] >= info.st_size))
 PYTHON
@@ -231,7 +255,7 @@ wait_for pending_r2
 stop_pair
 pending_r2
 retained "$route_dir" "$route_state" >"$out/r2-held-before.txt"
-tail -c "+$((route_offset + 1))" "$routing" >"$out/queued-and-unread.r2"
+tail -c "+$((route_offset + 1))" "$routing" | awk -F'|' '$1 == "r2"' >"$out/queued-and-unread.r2"
 python3 - "$route_state" "$out/queued-and-unread.r2" <<'PYTHON'
 from hashlib import sha256
 import json
@@ -277,7 +301,9 @@ PYTHON
     set -a
     source /etc/luminor/sbc/observability-compiler.env
     set +a
-    python3 -B /opt/luminor/sbc/alpha/current/opensips/compile-trunks.py "$out/profile-r1.json" --out "$out/opensips-r1.cfg" "${ng_compile[@]}"
+    media_compile=()
+    if ((w2_selection)); then media_compile=(--rc2-draft --media-observations); fi
+    python3 -B /opt/luminor/sbc/alpha/current/opensips/compile-trunks.py "$out/profile-r1.json" --out "$out/opensips-r1.cfg" "${ng_compile[@]}" "${media_compile[@]}"
 )
 ! grep -Fq 'routing-provenance-v2' "$out/opensips-r1.cfg"
 if ((ng_selection)); then
@@ -290,6 +316,7 @@ install_package "$legacy" "$legacy_version" legacy
 unlock_pair
 systemctl start "$postgres"
 systemctl start "$spool"
+start_w2 legacy
 wait_for counts 4 6
 systemctl start "$signaling"
 wait_for signaling_ready
@@ -299,8 +326,12 @@ wait_for drained
 snapshot legacy
 subset before legacy
 [[ $(pg -c "SELECT count(*) FROM luminor.call_routing_attempt WHERE NOT (facts ? 'profile_sha256') AND NOT (facts ? 'egress_trunk')") == 2 ]]
-awk -F'|' 'NF != 16 || $1 != "r1" || ($5 == 1 && $16 != 0) || ($5 == 2 && $16 != 503) {exit 1}
-    {seen[$5]++} END {if (NR != 2 || seen[1] != 1 || seen[2] != 1) exit 1}' "$routing"
+awk -F'|' -v w2="$w2_selection" '$1 == "m1" && w2 {next}
+    NF != 16 || $1 != "r1" || ($5 != 1 && $5 != 2) || ($5 == 1 && $16 != 0) || ($5 == 2 && $16 != 503) {exit 1}
+    {seen[$5]++} END {if (seen[1] != 1 || seen[2] != 1) exit 1}' "$routing"
+if ((w2_selection)); then
+    tail -n 1 "$cdr" | cut -d'|' -f1-3 >"$out/w2-legacy-call.txt"
+fi
 stop_pair
 retained "$r2_held_dir" "$r2_held_state" >"$out/r2-held-after-legacy.txt"
 cmp "$out/r2-held-before.txt" "$out/r2-held-after-legacy.txt"
@@ -317,6 +348,7 @@ cmp "$out/opensips-r2.cfg" "$config"
 cmp "$out/spool-original.conf" "$spool_dropin"
 unlock_pair
 systemctl start "$spool"
+start_w2 current
 wait_for r2_capable
 wait_for counts 5 10
 wait_for drained
@@ -369,14 +401,15 @@ subset returned final
 [[ $(pg -c "SELECT count(*) FROM luminor.call_routing_attempt WHERE facts ? 'profile_sha256' AND facts ? 'egress_trunk'") == 10 ]]
 [[ $(pg -c "SELECT count(*) FROM luminor.call_routing_attempt WHERE NOT (facts ? 'profile_sha256') AND NOT (facts ? 'egress_trunk')") == 2 ]]
 retained "$r1_saved_dir" "$r1_saved_state" | cmp "$out/r1-held-before-return.txt" -
-python3 - "$cdr" "$routing" "$r1_saved_dir/events.log" "$profile" "$out/final" <<'PYTHON'
+python3 - "$cdr" "$routing" "$r1_saved_dir/events.log" "$profile" "$out/final" "$w2_selection" <<'PYTHON'
 from collections import defaultdict
 from hashlib import sha256
 import json
 from pathlib import Path
 import sys
 
-cdr, r2, r1, profile, final = map(Path, sys.argv[1:])
+cdr, r2, r1, profile, final = map(Path, sys.argv[1:6])
+w2 = int(sys.argv[6])
 digest = sha256(profile.read_bytes()).hexdigest()
 routes = {}
 for row in (final / 'attempts').read_text().splitlines():
@@ -385,6 +418,8 @@ for row in (final / 'attempts').read_text().splitlines():
 route_calls = defaultdict(list)
 for journal, expected_version in [(r2, 'r2'), (r1, 'r1')]:
     for row in journal.read_text().splitlines():
+        if w2 and row.startswith('m1|'):
+            continue
         columns = row.split('|')
         version, node, boot, logical, attempt, sec, usec, ingress, route, group, strategy, host, port, media, engine, retry = columns[:16]
         assert version == expected_version and len(columns) == (18 if version == 'r2' else 16)
@@ -420,6 +455,34 @@ assert sorted(milestones) == sorted((final / 'milestones').read_text().splitline
 assert sorted('|'.join(key) for key in cdr_calls) == sorted((final / 'sessions').read_text().splitlines())
 print('All 42 CDR events, 42 milestones, six sessions and twelve r1/r2 attempts reconciled against native journals')
 PYTHON
+python3 -B "$here/check-p7-routing-media.py" "$routing" "$r1_saved_dir/events.log" >"$out/final/media"
+if ((w2_selection)); then
+    awk -F'|' '$4 == 2 {print $1 "|" $2 "|" $3}' "$out/final/media" | cmp "$out/final/sessions" -
+    [[ -z $(comm -23 <(cut -d'|' -f1-4 "$out/final/media" | sort) \
+        <(cut -d'|' -f1-4 "$out/final/attempts" | sort)) ]]
+    tail -n 1 "$cdr" | cut -d'|' -f1-3 >"$out/w2-current-call.txt"
+fi
+pg -c 'SELECT node,boot,logical_call,attempt,observed_us,facts FROM luminor.call_media_attempt' \
+    | python3 -B "$here/check-p7-routing-media.py" --sql | sort | cmp "$out/final/media" -
 systemctl start luminor-sbc-api.service
 wait_for curl -fsS -o /dev/null --max-time 2 http://127.0.0.1:8080/
 printf 'R2_PERSISTENT_DOWNGRADE=PASS sessions=6 cdr=42 routing=12 pending=0\n'
+if ((w2_selection)); then
+    w2_reported() {
+        local node boot logical
+        IFS='|' read -r node boot logical <"$1"
+        [[ $node =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$ && $boot =~ ^[0-9a-f]{32}$ && $logical =~ ^[0-9a-f]{64}$ ]] || return 1
+        [[ $(pg -c "SELECT string_agg(DISTINCT reporter_ssrc::text, ',' ORDER BY reporter_ssrc::text)
+          FROM luminor.call_media_rtcp_observation
+          WHERE (node,boot,logical_call)=('$node','$boot','$logical') AND attempt=2 AND capture_id=271
+            AND packet_type=201") == '305397760,305397761' ]] || return 1
+        [[ $(pg -c "SELECT count(*) FROM luminor.call_media_rtcp_window
+          WHERE (node,boot,logical_call)=('$node','$boot','$logical') AND attempt=2") -gt 0 ]]
+    }
+    w2_drained() { [[ $(pending /var/lib/luminor-rtcp-capture) == 0 ]]; }
+    wait_for w2_reported "$out/w2-legacy-call.txt"
+    printf '%s\n' 'r1: two RTCP reporters correlated with the winning attempt' >"$out/w2-evidence.txt"
+    wait_for w2_reported "$out/w2-current-call.txt"
+    printf '%s\n' 'r2: two RTCP reporters correlated with the winning attempt' >>"$out/w2-evidence.txt"
+    wait_for w2_drained
+fi

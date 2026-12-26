@@ -12,11 +12,17 @@ leg = sip["Leg"]
 expect = sip["expect"]
 scenario = sys.argv[1]
 sample_media = os.getenv("LUMINOR_FAILOVER_MEDIA") == "1"
+sample_rtcp_reports = os.getenv("LUMINOR_FAILOVER_RTCP_REPORTS") == "1"
 terminal_retention = os.getenv("LUMINOR_FAILOVER_TERMINAL_RETENTION") == "1"
 if sample_media and scenario != "failover":
     raise ValueError("media sampling requires the failover fixture")
 if terminal_retention and not sample_media:
     raise ValueError("terminal retention sampling requires the media fixture")
+if sample_rtcp_reports and not sample_media:
+    raise ValueError("RTCP report blocks require the media fixture")
+call_factory = sip["Call"]
+if sample_rtcp_reports:
+    call_factory = runpy.run_path(str(Path(__file__).with_name("check-p7-media-concurrent-fixture.py")))["QualityCall"]
 
 if scenario == "bye-481":
     for index in (0, 1):
@@ -37,7 +43,7 @@ if scenario == "bye-481":
     sys.exit(0)
 
 with ExitStack() as stack:
-    call = sip["Call"](stack)
+    call = call_factory(stack)
     caller, primary = call.legs
     seq, branch = caller.send_request("INVITE", body=caller.sdp("sendrecv"))
     first = sip["forwarded_invite"](caller, primary)

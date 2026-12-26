@@ -49,6 +49,17 @@ if [[ $mode == prepare ]]; then
     args=(--release-dir "$bundle" --manifest-sha256 "$digest" --profile "$input/profile.json"
         --media "$input/rtpengine.conf" --private-ip 192.168.56.20 --node fixture-node --offline
         --observability-storage "$storage")
+    config_debs=("$bundle/packages/"luminor-sbc-config_*.deb)
+    [[ ${#config_debs[@]} == 1 ]]
+    verified_message='Routing provenance r2 release artifacts and input profile verified'
+    case $(dpkg-deb -f "${config_debs[0]}" X-Luminor-RTCP-W2-Activation) in
+        '') ;;
+        paired-codec-defer-v1)
+            args+=(--rtcp-w2-capture-id 271 --rtcp-w2-deferred)
+            verified_message='RTCP W2 deferred package pair and selected input verified'
+            ;;
+        *) exit 69 ;;
+    esac
     scratch_clean() {
         [[ -z $(find /var/tmp -maxdepth 1 -type d -name 'luminor-unified.*' -print -quit) ]]
     }
@@ -59,7 +70,7 @@ if [[ $mode == prepare ]]; then
     grep -Fq 'release manifest digest mismatch' "$evidence/preflight-negative.log"
     scratch_clean
     bash "$bundle/installer/install-v0.1.sh" "${args[@]}" --validate-input >"$evidence/preflight.log" 2>&1
-    grep -Fq 'Routing provenance r2 release artifacts and input profile verified' "$evidence/preflight.log"
+    grep -Fxq "$verified_message" "$evidence/preflight.log"
     scratch_clean
     dpkg-query -W >"$evidence/packages-after-preflight.txt"
     cmp "$evidence/packages-before-preflight.txt" "$evidence/packages-after-preflight.txt"

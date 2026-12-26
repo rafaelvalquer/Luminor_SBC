@@ -42,9 +42,19 @@ wait_for() {
 }
 ready() {
     local unit pid evi_gid metrics_gid groups
-    for unit in signaling media cdr-spool sip-trace api agent; do
+    local -a units=(signaling media cdr-spool sip-trace api agent)
+    if ((w2_selection)); then units+=(rtcp-capture rtcp-admission); fi
+    for unit in "${units[@]}"; do
         systemctl is-active --quiet "luminor-sbc-$unit.service" || return 1
     done
+    if ((w2_selection)); then
+        local directive
+        for directive in 'modparam("rtp_relay", "media_rtcp_windows", 2)' \
+            'modparam("rtp_relay", "codec_transactions", 1)' \
+            'modparam("rtp_relay", "codec_deferred_reoffers", 1)'; do
+            grep -Fxq "$directive" /run/luminor-sbc-signaling/opensips.cfg || return 1
+        done
+    fi
     curl -fsS -o /dev/null --max-time 2 http://127.0.0.1:8080/ || return 1
     ss -Hlun 'sport = :5060' | grep -q '192.168.56.20:5060' || return 1
     pid=$(systemctl show -p MainPID --value "$signaling")
@@ -68,6 +78,7 @@ snapshot_identity() {
         luminor-sbc-rtpengine luminor-sbc-cdr-spool luminor-sbc-sip-trace
     sha256sum /etc/luminor/sbc/{opensips.cfg,rtpengine.conf,observability-compiler.env} "$profile"
     if ((ng_selection)); then sha256sum "$ng_env"; fi
+    if ((w2_selection)); then sha256sum "$w2_env"; fi
 }
 service_identity() {
     local unit=$1 expected=$2 pid effective credential
@@ -115,12 +126,19 @@ identities() {
     service_identity luminor-sbc-api.service luminor_alpha_api \
         db_url:/etc/luminor/sbc/alpha/db-url totp_key:/etc/luminor/sbc/alpha/totp-key
     service_identity luminor-sbc-agent.service luminor-agent
-    [[ $(systemctl show -p DynamicUser --value "$media") == yes ]]
-    media_pid=$(systemctl show -p MainPID --value "$media")
-    [[ $media_pid =~ ^[1-9][0-9]*$ ]]
-    media_uid=$(awk '/^Uid:/ {print $3}' "/proc/$media_pid/status")
-    [[ $media_uid =~ ^[1-9][0-9]*$ ]]
-    printf '%s uid=%s dynamic=yes\n' "$media" "$media_uid"
+    if ((w2_selection)); then
+        service_identity "$media" luminor-rtpengine-hep
+        service_identity luminor-sbc-rtcp-capture.service luminor_cdr_writer
+        service_identity luminor-sbc-rtcp-admission.service luminor_cdr_writer \
+            cdr-postgres-dsn:/etc/luminor/sbc/cdr-postgres-dsn
+    else
+        [[ $(systemctl show -p DynamicUser --value "$media") == yes ]]
+        media_pid=$(systemctl show -p MainPID --value "$media")
+        [[ $media_pid =~ ^[1-9][0-9]*$ ]]
+        media_uid=$(awk '/^Uid:/ {print $3}' "/proc/$media_pid/status")
+        [[ $media_uid =~ ^[1-9][0-9]*$ ]]
+        printf '%s uid=%s dynamic=yes\n' "$media" "$media_uid"
+    fi
     [[ $(id -u opensips) != "$(id -u luminor_cdr_writer)" ]]
     [[ $(stat -c '%u:%g:%a' /run/luminor-cdr-metrics/metrics.sock) == \
         "$(id -u luminor_cdr_writer):$(getent group luminor-cdr-metrics | cut -d: -f3):660" ]]
@@ -144,7 +162,7 @@ for cursor, journal in zip(sys.argv[1::2], sys.argv[2::2]):
 PYTHON
 }
 drained() { [[ $(pending "$cdr_state") == 0 && $(pending "$routing_state") == 0 ]] && cursor_eof; }
-queued() { [[ $(pending "$cdr_state") == 7 && $(pending "$routing_state") == 2 ]] && cursor_eof; }
+queued() { [[ $(pending "$cdr_state") == 7 && $(pending "$routing_state") == "$routing_pending" ]] && cursor_eof; }
 counts() {
     local calls=$1
     [[ $(pg -c 'SELECT (SELECT count(*) FROM luminor.commercial_session), (SELECT count(*) FROM luminor.cdr_event), (SELECT count(*) FROM luminor.cdr_milestone), (SELECT count(*) FROM luminor.call_routing_attempt)') == \
@@ -164,7 +182,8 @@ call() (
         sleep .05
     done
     grep -Fq 'listening on' "$directory/tcpdump.log"
-    LUMINOR_FAILOVER_MEDIA=1 LUMINOR_FAILOVER_TERMINAL_RETENTION="$ng_selection" timeout 60 \
+    LUMINOR_FAILOVER_MEDIA=1 LUMINOR_FAILOVER_TERMINAL_RETENTION="$ng_selection" \
+        LUMINOR_FAILOVER_RTCP_REPORTS="$w2_selection" timeout 60 \
         python3 -E -B "$here/check-cdr-evi-failure.py" failover >"$directory/endpoints.json" 2>&1
     sleep .2
     kill -INT "$cap"
@@ -181,7 +200,7 @@ call() (
 expected_facts() {
     local destination=$1 calls=$2
     mkdir -p "$destination"
-    python3 - "$cdr" "$routing" "$profile" "$destination" "$calls" <<'PYTHON'
+    python3 - "$cdr" "$routing" "$profile" "$destination" "$calls" "$w2_selection" <<'PYTHON'
 from collections import defaultdict
 from hashlib import sha256
 import json
@@ -190,6 +209,7 @@ import sys
 
 cdr, routing, profile, out = map(Path, sys.argv[1:5])
 calls = int(sys.argv[5])
+w2 = int(sys.argv[6])
 digest = sha256(profile.read_bytes()).hexdigest()
 events = defaultdict(list)
 routes = defaultdict(list)
@@ -204,6 +224,8 @@ for line in cdr.read_text().splitlines():
     milestones.append((*identity, 'egress' if attempt else '', str(attempt), kind,
                        str(int(sec) * 1_000_000 + int(usec)), str(status) if status else '', str(seq)))
 for line in routing.read_text().splitlines():
+    if w2 and line.startswith('m1|'):
+        continue
     version, node, boot, call, number, sec, usec, ingress, route, group, strategy, host, port, media, engine, retry, trunk, value = line.split('|')
     assert version == 'r2' and value == digest
     identity = (node, boot, call)
@@ -224,6 +246,14 @@ save('sessions', ['|'.join(row) for row in events])
 save('milestones', ['|'.join(row) for row in milestones])
 save('attempts', ['|'.join(row) for row in attempts])
 PYTHON
+    python3 -B "$here/check-p7-routing-media.py" "$routing" >"$destination/media"
+    if ((w2_selection)); then
+        awk -F'|' '$4 == 2 {print $1 "|" $2 "|" $3}' "$destination/media" | cmp "$destination/sessions" -
+        [[ -z $(comm -23 <(cut -d'|' -f1-4 "$destination/media" | sort) \
+            <(cut -d'|' -f1-4 "$destination/attempts" | sort)) ]]
+    else
+        [[ ! -s $destination/media ]]
+    fi
 }
 reconcile() {
     local destination=$1 calls=$2
@@ -238,6 +268,8 @@ reconcile() {
         facts->>'strategy',facts->>'next_hop_host',facts->>'next_hop_port',facts->>'media_profile',
         facts->>'requested_media_engine',coalesce(facts->>'retry_sip_code','0'),facts->>'egress_trunk',facts->>'profile_sha256'
         FROM luminor.call_routing_attempt" | sort | cmp "$destination/attempts" -
+    pg -c 'SELECT node,boot,logical_call,attempt,observed_us,facts FROM luminor.call_media_attempt' \
+        | python3 -B "$here/check-p7-routing-media.py" --sql | sort | cmp "$destination/media" -
     pg -c "SELECT id,encode(sha256(payload),'hex') FROM luminor.cdr_event" | sort >"$destination/payload-sha256"
     printf 'journal and PostgreSQL reconciled: sessions=%s, CDR=%s, attempts=%s\n' \
         "$calls" "$((calls * 7))" "$((calls * 2))"
@@ -276,6 +308,9 @@ if [[ $mode == prepare ]]; then
     ! systemctl is-active --quiet "$postgres"
     systemctl is-active --quiet "$spool"
     call "$out/offline-call"
+    expected_facts "$out/at-shutdown" 2
+    new_media=$(comm -13 "$out/online-db/media" "$out/at-shutdown/media" | wc -l)
+    routing_pending=$((2 + new_media))
     wait_for queued
     systemctl stop "$signaling" "$media"
     systemctl stop "$spool"
@@ -283,14 +318,15 @@ if [[ $mode == prepare ]]; then
     expected_facts "$out/at-shutdown" 2
     (cd / && find var/lib/luminor-cdr-spool var/lib/luminor-cdr-routing -maxdepth 1 -type f -name '*.cdr' \
         -print0 | sort -z | xargs -0 sha256sum) >"$out/queue-before.sha256"
-    [[ $(wc -l <"$out/queue-before.sha256") == 9 ]]
-    python3 - "$cdr_state" "$routing_state" "$out" <<'PYTHON'
+    [[ $(wc -l <"$out/queue-before.sha256") == $((7 + routing_pending)) ]]
+    python3 - "$cdr_state" "$routing_state" "$out" "$new_media" <<'PYTHON'
 from hashlib import sha256
 import json
 from pathlib import Path
 import sys
 
-cdr, routing, out = map(Path, sys.argv[1:])
+cdr, routing, out = map(Path, sys.argv[1:4])
+media_count = int(sys.argv[4])
 payloads = []
 before = set((out / 'online-db/attempts').read_text().splitlines())
 after = set((out / 'at-shutdown/attempts').read_text().splitlines())
@@ -309,7 +345,16 @@ for line in after - before:
             facts[key] = value
     expected_routes[name] = (identity, facts)
 assert len(expected_routes) == 2
-for state, expected_count in [(cdr, 7), (routing, 2)]:
+media_before = set((out / 'online-db/media').read_text().splitlines())
+media_after = set((out / 'at-shutdown/media').read_text().splitlines())
+expected_media = {}
+for line in media_after - media_before:
+    node, boot, call, number, observed, facts = line.split('|', 5)
+    identity = dict(Node=node, Boot=boot, Call=call, Sequence=(1 << 36) + int(number))
+    key = sha256(json.dumps(identity, separators=(',', ':')).encode()).hexdigest() + '.cdr'
+    expected_media[key] = (identity, int(number), json.loads(facts))
+assert len(expected_media) == media_count
+for state, expected_count in [(cdr, 7), (routing, 2 + media_count)]:
     rows = list(state.glob('*.cdr'))
     assert len(rows) == expected_count
     for row in rows:
@@ -320,12 +365,16 @@ for state, expected_count in [(cdr, 7), (routing, 2)]:
         assert row.name == sha256(identity).hexdigest() + '.cdr'
         if state == cdr:
             payloads.append(f'{row.name}|{sha256(raw[32:]).hexdigest()}')
+        elif event['Kind'] == 'media.finalized':
+            expected_identity, attempt, facts = expected_media.pop(row.name)
+            assert event['Identity'] == expected_identity and event['Attempt'] == attempt
+            assert event['CDR'] == facts and event['Leg'] == 'egress'
         else:
             expected_identity, expected_facts = expected_routes.pop(row.name)
             assert event['Identity'] == expected_identity and event['CDR'] == expected_facts
             assert event['Kind'] == 'routing.attempted' and event['Leg'] == 'egress'
             assert event['Attempt'] == expected_facts['attempt']
-assert not expected_routes
+assert not expected_routes and not expected_media
 (out / 'queued-cdr-payload-sha256').write_text(''.join(line + '\n' for line in sorted(payloads)))
 PYTHON
     cat "$out/online-db/payload-sha256" "$out/queued-cdr-payload-sha256" | sort >"$out/expected-replayed-payloads"
@@ -333,7 +382,7 @@ PYTHON
     (cd "$storage" && sha256sum cdr/events.log routing/events.log) >"$out/journals-before.sha256"
     cat /proc/sys/kernel/random/boot_id >"$out/boot-before.txt"
     sync
-    printf 'R2_PREPARED cdr_pending=7 routing_pending=2\n'
+    printf 'R2_PREPARED cdr_pending=7 routing_pending=%s\n' "$routing_pending"
 else
     [[ -s $out/boot-before.txt && ! -e $out/boot-after.txt ]]
     cat /proc/sys/kernel/random/boot_id >"$out/boot-after.txt"
@@ -344,7 +393,7 @@ else
     (cd "$storage" && sha256sum --check --strict "$out/journals-before.sha256")
     reconcile "$out/replayed-db" 2
     cmp "$out/expected-replayed-payloads" "$out/replayed-db/payload-sha256"
-    for facts in sessions milestones attempts ids; do
+    for facts in sessions milestones attempts ids media; do
         cmp "$out/at-shutdown/$facts" "$out/replayed-db/$facts"
     done
     # Reentrega deliberada do prefixo offline no guest descartável, mantendo

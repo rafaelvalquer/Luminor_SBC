@@ -1,0 +1,26 @@
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -4025,10 +4025,23 @@
+ 				if (failed_setup)
+ 					info.flags |= RTP_RELAY_SESS_FAILED_SETUP_DELETE;
+ 			}
++			int retiring_codec = failed_setup && ctx->codec_request_started &&
++					sess->codec_generation > 0 &&
++					ctx->codec_generation == sess->codec_generation &&
++					ctx->codec_pending_generation == sess->codec_generation;
+ 			int rc = rtp_relay_delete(&info, ctx, sess, type,
+ 					rtp_relay_ctx_b2b(ctx) && !rtp_relay_ctx_established(ctx));
+ 			if (failed_setup && (rc < 0 || !(info.flags & RTP_RELAY_SESS_SETUP_DELETE_CONFIRMED)))
+ 				ctx->setup_retirement_uncertain = 1;
++			/* Same context lock as the initial offer guard. Keep the
++			 * ingress TM owner and the monotonic generation counter. */
++			if (retiring_codec && rc > 0 && (info.flags & RTP_RELAY_SESS_SETUP_DELETE_CONFIRMED) &&
++					!ctx->established && !ctx->setup_retirement_uncertain &&
++					!ctx->codec_pending_generation && ctx->codec_aborting) {
++				ctx->codec_request_started = 0;
++				ctx->codec_aborting = 0;
++				shm_str_clean(&ctx->b2b_proposed);
++			}
+ 			if (rc < 0 &&
+ 					ctx->codec_pending_generation &&
+ 					ctx->codec_pending_generation == sess->codec_generation)

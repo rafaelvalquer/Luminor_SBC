@@ -14,7 +14,7 @@ delays = {"delay-global": 7, "delay-leg": 9, "delay-both-positive": 9, "delay-bo
           "delay-indexed-leg": 9, "delay-indexed-positive": 9, "delay-indexed-zero": 0}
 faults = ("drop-ack", "ok-warning")
 reinvites = ("reinvite-503", "reinvite-503-same", "reinvite-503-deferred", "reinvite-bye")
-assert scenario in ("identity", "retained-failover", "non-b2b", *reinvites, *controls, *delays, *faults)
+assert scenario in ("identity", "retained-failover", "retained-failover-deferred", "non-b2b", *reinvites, *controls, *delays, *faults)
 wire = runpy.run_path(str(Path(__file__).with_name("check-p7-media-call-correlation.py")))
 ng_exchanges = wire["ng_exchanges"]
 
@@ -95,6 +95,7 @@ if scenario in reinvites:
     sys.exit(0)
 expected = {"identity": ["offer", "answer", "delete"] * 2,
             "retained-failover": ["offer", "delete", "offer", "answer", "delete"],
+            "retained-failover-deferred": ["offer", "delete", "offer", "answer", "delete"],
             "early-503": ["offer", "answer", "delete"]}.get(scenario, ["offer", "delete"])
 assert [message["command"] for _, message, _ in commands] == expected
 assert all(response.get("result") == "ok" for _, _, response in commands)
@@ -104,10 +105,20 @@ assert all(re.fullmatch(r"[0-9]+\.[0-9]+~[0-9a-f]{32}", value) for value in ids)
 if scenario == "identity":
     assert len(set(ids[:3])) == len(set(ids[3:])) == 1 and ids[0] != ids[3], "identity changed or was reused"
     assert all("delete-delay" not in commands[index][1] for index in (2, 5)), "terminal delay overridden"
-elif scenario == "retained-failover":
+elif scenario in ("retained-failover", "retained-failover-deferred"):
     assert len(set(ids)) == 1, "the NG identity changed on retry"
     assert commands[1][1].get("delete-delay") == 0, "failed setup did not request immediate deletion"
     assert "delete-delay" not in commands[-1][1], "terminal delay overridden"
+    if scenario == "retained-failover-deferred":
+        _, first_offer, first_prepared = commands[0]
+        _, retry_offer, retry_prepared = commands[2]
+        _, answer, confirmed = commands[3]
+        assert 0 < first_offer["codec-transaction"] < retry_offer["codec-transaction"]
+        assert first_prepared["codec-transaction"] == first_offer["codec-transaction"]
+        assert retry_prepared["codec-transaction"] == answer["codec-transaction"] == retry_offer["codec-transaction"]
+        assert confirmed["codec-transaction"] == retry_offer["codec-transaction"]
+        assert first_prepared["codec-final"] == retry_prepared["codec-final"] == 0
+        assert answer["codec-final"] == confirmed["codec-final"] == 1
 else:
     assert len(set(ids)) == 1, "setup identity changed before the final"
     if scenario in ("remote-503", "timeout-direct"):

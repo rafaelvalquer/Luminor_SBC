@@ -18,3 +18,15 @@ case "$ng_modules" in
     installed:) [[ ! -e $ng_env && ! -L $ng_env && ! -e $ng_manifest && ! -L $ng_manifest ]] ;;
     *) exit 69 ;;
 esac
+
+w2_selection=0
+w2_env=/etc/luminor/sbc/rtcp-w2.env
+case $(dpkg-query -W -f='${X-Luminor-RTCP-W2-Activation}' luminor-sbc-config) in
+    '') ;;
+    paired-codec-defer-v1)
+        [[ -f $w2_env && ! -L $w2_env && $(stat -c '%u:%g:%a:%h' "$w2_env") == 0:0:600:1 ]]
+        grep -Fxq 'LUMINOR_RTCP_W2_DEFERRED=1' "$w2_env"
+        w2_selection=1
+        ;;
+    *) exit 69 ;;
+esac

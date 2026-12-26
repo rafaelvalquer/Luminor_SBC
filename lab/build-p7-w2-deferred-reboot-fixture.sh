@@ -26,11 +26,14 @@ if [[ $mode == --routing-r2 ]]; then
     [[ ${#modules_debs[@]} == 1 && ${#config_debs[@]} == 1 && -f ${modules_debs[0]} && -f ${config_debs[0]} ]]
     identity=$(dpkg-deb -f "${modules_debs[0]}" X-Luminor-B2B-NG-Identity)
     [[ $identity == "$(dpkg-deb -f "${config_debs[0]}" X-Luminor-B2B-NG-Identity)" && ( ! $identity || $identity == v1 ) ]]
+    w2_activation=$(dpkg-deb -f "${config_debs[0]}" X-Luminor-RTCP-W2-Activation)
+    [[ ! $w2_activation || $w2_activation == paired-codec-defer-v1 ]]
     fixture_name=r2
     guest=run-p7-routing-r2-reboot-guest.sh
     scripts=("$guest" verify-p7-routing-r2-persistent.sh verify-systemd-native-credentials.sh
         verify-p7-routing-r2-persistent-downgrade.sh check-cdr-evi-failure.py
-        check-p2-deferred-reinvite-sip.py rtpengine_ng.py sip_cancel.py check-p7-routing-ng-selection.sh)
+        check-p2-deferred-reinvite-sip.py rtpengine_ng.py sip_cancel.py check-p7-routing-ng-selection.sh
+        check-p7-routing-media.py check-p7-media-concurrent-fixture.py)
     shell_scripts=("$guest" verify-p7-routing-r2-persistent.sh verify-systemd-native-credentials.sh
         verify-p7-routing-r2-persistent-downgrade.sh check-p7-routing-ng-selection.sh)
 else
@@ -88,6 +91,7 @@ port-min = 20000
 port-max = 20199
 MEDIA
     if [[ ! $identity ]]; then printf '%s\n' 'delete-delay = 0' >>"$input/rtpengine.conf"; fi
+    if [[ $w2_activation ]]; then printf '%s\n' 'codec-direction-limits = 2,2,1,1' >>"$input/rtpengine.conf"; fi
 else
     cp -a "$release/bundle" "$release/profile.json" "$release/rtpengine.conf" "$input/"
 fi

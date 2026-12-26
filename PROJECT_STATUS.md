@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Failover transacional e Routing Trace r2 no par W2
+
+O par W2 com identidade NG devolvia 503 local após a primária recusar a chamada, mesmo com a remoção NG já confirmada. O OpenSIPS corrigido permitiu a oferta alternativa somente após a retirada exclusiva confirmada. O teste de fio validou a nova geração, áudio nos dois sentidos, BYE e os controles de remoção inconclusiva. O coletor SIP Ladder recompilado incorporou a correção de respostas fora de ordem já presente no repositório. Em dois boots, passaram o replay idempotente e a troca r2 → r1 → r2, com 11 arquivos offline conferidos, seis chamadas e 12 tentativas reconciliadas. O check conjunto falhou no fechamento das janelas W2 sob o prazo padrão. O journal apresentou seis aberturas e nenhum fechamento. [Prova e artefatos](docs/architecture/rtp-ng-context-identity.md#downgrade-coordenado-do-spool-com-w2-diferido).
+
 ## Continuidade de mídia e reboot com identidade NG, W2 diferido e Routing Trace r2
 
 No ngid8, a negociação diferida manteve RTP e RTCP durante a recusa de re-INVITE sendonly em NG v1 e legado. O par de pacotes `0.1.0~ngid8defer1+w2deferred1` passou preflight e dois boots instalados em Debian 13 isolado, com credenciais nativas. O host conferiu 88 itens offline e a admissão reconciliou 48 relatórios aceitos e 40 recusados pelo oráculo. O journal final teve 27 tentativas r2. A P7 ainda requer validação no laboratório externo autorizado e QG7. [Provas de fio, pacote e reboot](docs/architecture/rtp-ng-context-identity.md#continuidade-de-mídia-com-re-invite-sendonly-recusado).

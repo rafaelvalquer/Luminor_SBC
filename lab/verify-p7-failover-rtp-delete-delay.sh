@@ -16,7 +16,7 @@ ng_fault=
 case "$scenario" in
     failover) ;;
     identity|retained-failover|remote-503|early-503|no-200|timeout-cancel|timeout-direct|admin-cancel|non-b2b|reinvite-503|reinvite-503-same|reinvite-bye|delay-global|delay-leg|delay-both-positive|delay-both-zero|delay-indexed-leg|delay-indexed-positive|delay-indexed-zero) [[ $mode == default ]] ;;
-    reinvite-503-deferred) [[ $mode == default ]] ;;
+    reinvite-503-deferred|retained-failover-deferred) [[ $mode == default ]] ;;
     drop-ack|ok-warning) [[ $mode == default ]]; ng_fault=$scenario ;;
     fault-nonce|fault-top-context|fault-context|fault-bind-shm|fault-request-register|fault-reply-shm|fault-reply-register|fault-reply-shm-late|fault-reply-register-late|fault-peer-after-engage-late)
         [[ $mode == default ]]
@@ -53,6 +53,11 @@ for pattern in 'opensips_*.deb' 'opensips-auth-modules_*.deb' 'luminor-sbc-opens
 done
 sip_bin=$work/packages/usr/sbin/opensips
 media_bin=$work/packages/usr/lib/luminor/sbc/rtpengine/rtpengine
+sip_runtime=$work/packages/usr/lib/luminor/sbc/opensips
+if [[ -e $sip_runtime/runtime-sha256.txt ]]; then
+    (cd "$sip_runtime" && sha256sum --check --strict --quiet runtime-sha256.txt)
+    sip_bin=$sip_runtime/opensips
+fi
 [[ -x $sip_bin && -x $media_bin ]]
 for module in "$work/packages/usr/lib/x86_64-linux-gnu/opensips/modules/"*.so; do
     ln -s "$module" "$work/modules/"
@@ -101,7 +106,9 @@ compile_args=()
 if [[ $identity == 1 ]]; then compile_args=(--ng-context-identity); fi
 python3 -B "$repo/engines/opensips/compile-trunks.py" "$out/profile.json" --out "$work/sip.cfg" "${compile_args[@]}"
 media_options=()
-if [[ $scenario == reinvite-503-deferred ]]; then
+codec_deferred=${LUMINOR_LAB_CODEC_DEFERRED:-0}
+[[ $codec_deferred == 0 || $codec_deferred == 1 ]]
+if [[ $codec_deferred == 1 || $scenario == reinvite-503-deferred || $scenario == retained-failover-deferred ]]; then
     sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_transactions", 1)\nmodparam("rtp_relay", "codec_deferred_reoffers", 1)' "$work/sip.cfg"
     media_options+=(--codec-direction-limits=2,0,1,1)
 fi
@@ -177,7 +184,7 @@ elif [[ $scenario == reinvite-503* ]]; then
     timeout 100 python3 -E -B "$repo/lab/check-p7-ng-reinvite-reject.py" "$proposed" >"$out/endpoints.log" 2>&1 || status=$?
 elif [[ $scenario == reinvite-bye ]]; then
     timeout 100 python3 -E -B "$repo/lab/check-p7-ng-overlap-bye.py" >"$out/endpoints.log" 2>&1 || status=$?
-elif [[ $scenario == retained-failover ]]; then
+elif [[ $scenario == retained-failover || $scenario == retained-failover-deferred ]]; then
     LUMINOR_FAILOVER_MEDIA=1 LUMINOR_FAILOVER_TERMINAL_RETENTION=1 timeout 100 \
         python3 -E -B "$repo/lab/check-cdr-evi-failure.py" failover >"$out/endpoints.log" 2>&1 || status=$?
 elif [[ $scenario == non-b2b ]]; then
