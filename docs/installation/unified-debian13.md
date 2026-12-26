@@ -195,6 +195,24 @@ A configuração, os módulos OpenSIPS e o daemon RTPengine usam a versão parea
 
 Os scripts e o snapshot de compilação ficam em `.worktrees/p7-defer7-offline-recovery/release-admission-e3d4fd36`.
 
+#### Persistência P7 e SBOM na candidata ca5c15c8
+
+Em `LuminorP7Recovery`, `bash run-p7.sh` usou a fixture de `e3d4fd36` e instalou o manifesto `ca5c15c8` com o perfil Standard/r2 padrão. `lab/build-p7-w2-deferred-reboot-fixture.sh` criou discos ext4 distintos para raiz, entrada, journal e evidência. `lab/run-p7-w2-deferred-reboot-qemu.sh` executou `prepare` e `check` com `--routing-r2`. Ambos os boots passaram a prova de credenciais nativas do systemd. Os IDs foram `b6f3e927-cbaf-470a-b4bb-03526c6f81fb` e `a98d0e11-868a-4d9f-9b31-1740bf868e34`. A leitura offline conferiu 11 itens. Reboot, replay e ciclo r2 → r1 → r2 passaram com seis sessões, 42 CDRs, 12 tentativas e zero pendências. A repetição externa ainda exige um dispositivo ext4 distinto de `/` e `/var/lib`.
+
+`bash sbom/collect-installed-graph.sh` verificou o manifesto da captura P8 e usou o status dpkg dessa instalação. O grafo offline contém 464 pacotes e 1.515 relações. O APT classificou 46 cláusulas inicialmente abertas, com 44 de provedor único e duas de provedores alternativos. `carry-console-composition.py` confirmou os hashes dos arquivos do Console antes de vincular sua composição à candidata. `consolidate-inventory.py` e `merge-debian-graph-v3.py` validaram 517 componentes e 468 entradas de dependência pelo schema CycloneDX 1.5. Um hash de inventário adulterado retornou 1 antes da emissão.
+
+Os sete ELF das engines foram lidos do próprio pacote da candidata com `unshare --mount --propagation private bash sbom/extract-engine-elf.sh` e vinculados por `merge-elf-evidence.py`. A versão final passou no schema e foi gerada duas vezes com o mesmo hash. A composição segue incompleta enquanto faltarem a declaração de distribuição dos pacotes próprios e os registros completos de compilação das engines.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `p7/SHA256SUMS` | `a7e1b2bcfaf8ccd2358607e79113213cf6a4f718d1458686ed5ed154c8d1872e` |
+| `p8-admission/capture/evidence.sha256` | `76b3745f80d77530af431983e4de0c0a6e20e80a448a1930f0f6c8bda2b0e9fc` |
+| `sbom/installed-debian-graph-v3.json` | `fd8b8f5ea947564575ee5a895240f615fc804003248f6762401e68d1948b9a1f` |
+| `sbom/engine-build-evidence/SHA256SUMS` | `b799cb2fb09c8952c29463b4a6a933074fca06aaee40090bbb7a225ad0225107` |
+| `sbom/luminor-sbc-ca5c15c8-v4.cdx.json` | `ec6615bcd4d9ad0c1274ce890e15990c27beac2e8debd46e0da3f493ada60fdf` |
+
+Os logs P7 e P8 ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-admission-e3d4fd36-v2`. Os runners e o CycloneDX ficam em `.worktrees/p7-defer7-offline-recovery/release-admission-e3d4fd36`.
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.

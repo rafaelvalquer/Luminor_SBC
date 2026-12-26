@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## P7 persistente local e SBOM passaram na candidata ca5c15c8
+
+Dois boots com credenciais systemd e ext4 separado passaram no perfil Standard/r2 padrão. O replay e o ciclo r2 → r1 → r2 fecharam com seis sessões, 42 CDRs, 12 tentativas e fila vazia. O CycloneDX da instalação com admissão confirmou 517 componentes e vinculou os sete ELF. P7 externa, QG7, cenário integral e soak permanecem pendentes. [Comandos e hashes](docs/installation/unified-debian13.md#persistência-p7-e-sbom-na-candidata-ca5c15c8).
+
 ## Candidata integral com admissão Standard/r2 montada
 
 O manifesto `ca5c15c8` foi gerado de `e3d4fd36`. Os três pacotes W2 têm versão coordenada, com os dados das engines preservados byte a byte. O inventário offline verificou sete pacotes e oito executáveis Go. As provas P7 e P8 usam esse manifesto. [Montagem e hashes](docs/installation/unified-debian13.md#candidata-integral-com-admissão-standardr2).
