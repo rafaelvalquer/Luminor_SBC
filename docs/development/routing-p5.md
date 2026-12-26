@@ -619,6 +619,23 @@ O PCAP tem SHA-256 `e4b54f297588fcf7f884f83a04df9a6edc37d60f8d56d25b5c77cffc3022
 
 A revisão independente encontrou condições pendentes para integração. O armamento experimental usa o CANCEL genérico e deve passar para o caminho que confirma o abandono do INVITE inicial por expiração. A reconstrução precisa validar a identidade e o CSeq contra o INVITE transmitido e limitar destinos conforme a política do trunk. Falhas de reconstrução, envio ou capacidade da tabela exigem tratamento explícito. Ainda é preciso testar Contact e Record-Route distintos, transporte, CANCEL sem resposta e transação comum concorrente. O protótipo permanece no bundle de bancada, com a candidata de distribuição em `213a9e3e`.
 
+#### Armamento explícito na expiração em bancada
+
+O bundle de laboratório `8d8daf95979cdb92e89ef959999019e386ddebdb76d3c8eb96e6fa11c2e1751f` reuniu TM, B2B Entities e B2B Logic recompilados. Os pacotes pareados usam `0.1.0~ngid8defer16+ownerlab1+w2deferred1`. O tar `setup-owner-lab-bundle-v1/bundle-ownerlab.tar.gz` tem SHA-256 `420fc02612112aec24e15a50f736760a77ea550c2d98c665e0ba36c205cf3de0`. O comando `unshare --net --mount --propagation private bash harness-late-owner-v1/run.sh` instalou o bundle em Debian 13 QEMU sem NIC e verificou os três módulos instalados.
+
+Na fixture, o armamento saiu da função genérica de CANCEL e passou a ser solicitado pelo cleaner do B2BL, com opt-in de bancada. A marca é decidida na trava de resposta do TM. Quando o TM já selecionou 2xx, o retorno específico indica ao cleaner que preserve a tupla para o callback. Para o diálogo tardio UDP, o verificador do TM compara origem IP e porta, Call-ID, CSeq, URIs e From-tag com o INVITE transmitido.
+
+| Controle | Resultado |
+| --- | --- |
+| CANCEL comum antes do prazo | 200 para CANCEL, 487 para INVITE e ACK na saída. Sem 408 ou BYE. O journal registrou uma única marca de abandono nos dois casos, na chamada que expirou. |
+| 2xx com From-tag divergente | Quadro 44. A validação registrou divergência. Nenhum ACK ou BYE para essa tag. |
+| 2xx válidos dentro da retenção | Quadros 40 e 45 receberam ACK nos quadros 41 e 46 e um BYE no quadro 42 com 200 no 43. A segunda tag recebeu ACK no quadro 48 e BYE no 49 com 200 no 50. |
+| 2xx após a retenção | Quadro 51. A transação já havia saído da tabela do TM. |
+
+O verificador também confirmou 408 e ausência de 2xx de INVITE no ingresso da chamada expirada. As duas capturas registraram zero descartes e o RTPengine iniciou e terminou cada caso com zero sessões. SHA-256 dos PCAPs do CANCEL comum e do timeout, respectivamente, `d1eb23c045f2853cf49f73ce497548b273c373da51a95215f1ae4f4a18146a8f` e `c3cb1e6b443ce7f9c8ad19b2b97130edc75c7d4d004ad4574eaa828223ef5292`. O índice `verified-owner.sha256` está em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4/setup-late-owner-evidence-v1` e tem SHA-256 `3dae54c0f9711d52f70f7c43a7613447b57a7c1b9e9a83c4ddc8822329cb29b4`.
+
+A revisão encontrou uma janela em que o B2BE confirma a perna e libera a referência `uac_tran` antes de o callback atualizar a tupla B2BL. Nessa janela, o helper ainda pode retornar 0 e o cleaner apagar a tupla que pertence ao callback vencedor. A próxima prova deve reter o callback nessa janela e confirmar que o cleaner preserva a chamada. O filtro de identidade também roda depois da atualização do estado no TM. O resultado do quadro 44 comprova a ausência de saída SIP para a identidade divergente. Ainda falta validar antes da atualização da transação e conferir os destinos derivados de Contact e Record-Route conforme a política do trunk. O protótipo permanece restrito à bancada.
+
 ## Prévia HMR no console Alpha
 
 No simulador de rotas, selecione **HMR de INVITE inicial** ou **HMR de resposta ao INVITE**. Informe a revisão, o trunk de ingresso e a mensagem SIP. Para resposta, informe também o número recebido no INVITE. A prévia exibe original, resultado, cabeçalhos alterados, mapeamento de código e hashes da revisão. O conteúdo é exibido como texto. A interface preserva CRLF de uma mensagem colada por inteiro enquanto o texto permanecer intacto.

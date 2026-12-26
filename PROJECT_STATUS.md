@@ -2,6 +2,10 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Timeout e CANCEL comum no bundle experimental
+
+O bundle 8d8daf95 armou a retenção apenas no timeout observado. O CANCEL comum encerrou com 200, 487 e ACK. O 2xx de From-tag divergente ficou sem ACK ou BYE e os dois diálogos válidos terminaram. A revisão identificou uma corrida entre a confirmação no B2BE e a atualização da tupla B2BL. [PCAP, comandos e limites](docs/development/routing-p5.md#armamento-explícito-na-expiração-em-bancada).
+
 ## Encerramento tardio UDP no bundle experimental
 
 O manifesto e9cb3084 enviou três ACKs para três 2xx tardios dentro da retenção e uma transação BYE por To-tag. A operadora alternativa respondeu 200 aos dois BYEs. O armamento genérico e a validação da identidade original seguem pendentes antes de integrar o protótipo. [PCAP e limites](docs/development/routing-p5.md#ack-e-bye-tardios-no-bundle-de-bancada).
