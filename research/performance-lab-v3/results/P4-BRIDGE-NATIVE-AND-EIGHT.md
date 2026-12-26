@@ -72,3 +72,37 @@ conferir 100 MiB livres na área temporária, destino e volume do
 runtime antes de iniciar c128 P4. A conferência foi validada em Bash
 pelo Git para Windows. Das 121 regressões offline, 120 passaram e
 uma de descritores do `/proc` ficou pendente no Windows.
+
+## Matriz completa após recuperação do Debian
+
+Os quatro braços sustentaram 128 chamadas PCMA a 10 CAPS por 30 s
+com oito shards, a mesma reserva de vCPUs e 640 portas de mídia.
+Cada braço completou 480/480 chamadas, confirmou 1.440 operações NG,
+manteve um epoll de mídia por daemon e encerrou com inventários vazios.
+A auditoria verificou 12 amostras RTP, 225.805 pares PCMA no diálogo
+correto e 271 arquivos registrados nos manifestos.
+
+| Braço | CPU RTPengine (% de uma CPU) | RSS SBC (MiB) | SIP p99 (ms) | RTP p99 máx. (ms) | Jitter máx. por fluxo (ms) | Pares PCMA |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1×8 | 43,862 | 130,27 | 6,775 | 0,110 | 4,153 | 56.455 |
+| 2×4 | 30,621 | 161,02 | 14,784 | 0,076 | 4,062 | 56.456 |
+| 4×2 | 20,414 | 228,55 | 22,481 | 0,157 | 3,660 | 56.020 |
+| 8×1 | 16,965 | 360,86 | 19,346 | 0,271 | 3,545 | 56.874 |
+
+O 8×1 apresentou a menor CPU do RTPengine e o maior RSS entre os
+quatro braços. A série em ordem fixa é exploratória. O degrau c128
+fica verificado sob esse perfil. A capacidade limite e a atribuição
+causal de ganho exigem cargas e controles adicionais.
+
+O relatório consolidado está em `.work/wsl-p4-eight-restored-20261226/matrix-audit.json`,
+SHA-256 `b74714ece375c84412a8ac054e63ccabe3aa1ce4ce0ed97d59568b46ef864873`.
+A compactação de 16 PCAPs preservou os hashes e recuperou 91.279.360 bytes.
+
+| Braço | SHA-256 de result.json |
+| --- | --- |
+| 1×8 | `6e8663492a26b5452e490d6156fc4d7fe2573b85ce7b3898c2668a4a84c7e730` |
+| 2×4 | `aebaedf577e681cc71912419fe27fd37cab8897cab10b3a3467faa910417ee51` |
+| 4×2 | `656060d5c443e37088bd82b8c14bead4aa46ee061243d8e0c6e2f43d9a46d61f` |
+| 8×1 | `2d265dc03041645850c49c3eea580e32bd97f4ffeb63664ec67f4ef8c80337f9` |
+
+As 147 regressões de rede, mídia, capacidade, OpenSIPS e RC.2 passaram no Debian. O log está em `.work/wsl-p4-rc2-restored-tests-verified.log`.

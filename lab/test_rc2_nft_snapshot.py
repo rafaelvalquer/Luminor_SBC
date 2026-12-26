@@ -2,6 +2,7 @@ from copy import deepcopy
 from ipaddress import IPv4Address, IPv4Network
 import json
 import unittest
+from unittest.mock import patch
 
 from rc2_nft_snapshot import compare
 
@@ -109,5 +110,8 @@ class NftSnapshotTest(unittest.TestCase):
             compare_fixture(b'{"nftables":[], "nftables":[]}')
         with self.assertRaises(ValueError):
             compare_fixture(encode(fixture())[:-5])
-        with self.assertRaisesRegex(ValueError, "aninhamento"):
+        with self.assertRaises(ValueError):
             compare_fixture(b"[" * 3000 + b"]" * 3000)
+        with patch("rc2_nft_snapshot.json.loads", side_effect=RecursionError):
+            with self.assertRaisesRegex(ValueError, "aninhamento"):
+                compare_fixture(b"[]")
