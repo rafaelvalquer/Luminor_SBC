@@ -53,6 +53,22 @@ Os executores guest exigem conclusão explícita e preservam código de erro qua
 
 A repetição iniciou com o mesmo manifesto e com a fixture nova `/root/luminor-p7/parity-6e5b0e17/fixture-capture`, cujo `input.sha256` tem SHA-256 `23955ad90a9a9972070482b28b88f8df5addae812099d2183b2989d2e0ad6552`. O executor está em `.worktrees/p7-defer7-offline-recovery/run-wsl-parity-capture.sh` e exporta os resultados em `wsl-evidence-6e5b0e17-capture`.
 
+#### Repetição dos dois boots no Alpha com paridade W2
+
+O comando executado na distribuição Debian 13 `LuminorP7Debian13` foi `unshare --mount --propagation private bash run-wsl-parity-capture.sh`, com a fixture `fixture-capture` e o manifesto `210732ab`. O executor chamou `lab/run-p7-w2-deferred-reboot-qemu.sh` nas fases `prepare --routing-r2` e `check --routing-r2`. QEMU 10.0.13 usou discos ext4 dedicados e permaneceu sem interface de rede além do loopback do guest.
+
+Os dois probes de credenciais nativas systemd registraram `NATIVE_CREDENTIAL_PROBE=PASS`. O primeiro boot guardou sete CDRs e quatro registros de roteamento pendentes, conferidos offline nos 11 itens. O segundo conferiu o mesmo total em dois passos de replay e reentrega, com duas sessões, 14 CDRs e quatro tentativas. A chamada pós-reboot elevou a três sessões, 21 CDRs e seis tentativas. O tcpdump registrou 321, 323 e 323 pacotes nas capturas online, offline e pós-reboot, todas com zero descartes pelo kernel. Os dois status de host, os dois status de guest e o status do executor foram zero.
+
+A conferência com `sha256sum --check --strict --quiet SHA256SUMS` validou a exportação em `.worktrees/p7-defer7-offline-recovery/wsl-evidence-6e5b0e17-capture`. O `check.log` contém `R2_PERSISTENT_REBOOT=PASS` e `R2_PERSISTENT_DOWNGRADE=PASS sessions=6 cdr=42 routing=12 pending=0`. O ciclo r2 → r1 → r2 reconciliou os 42 eventos CDR e 42 marcos com os journals nativos.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `SHA256SUMS` da evidência | `9d653c047cfa174fbc27e6b10c5c719e4f58e06dadd03a9e50f8b122739230b8` |
+| `prepare.log` | `0e2cbb0e3fa53401ae099b837d82320eb300d894d07ce7c72534207ce4c95c44` |
+| `check.log` | `b46aa8ea0e8d2a9b9d332531955a3ac6794b8ed86a6b3a7d5831986e15c81813` |
+
+Este resultado cobre a persistência em VM descartável. A repetição com armazenamento dedicado no laboratório autorizado, a comparação QG7, o cenário integral e o soak de 72 horas permanecem pendentes.
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.

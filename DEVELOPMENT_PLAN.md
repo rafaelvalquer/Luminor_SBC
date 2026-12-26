@@ -19,7 +19,7 @@ As frentes de mídia, rede, roteamento e console podem avançar em paralelo quan
 
 Na próxima montagem da release, executar o inventário offline do mesmo manifesto usado pela instalação e agregar o CycloneDX npm aos metadados Go e à árvore Debian efetivamente instalada. Cobrir as ferramentas de build e a composição dos chunks no SBOM final. [Recorte npm validado](docs/installation/unified-debian13.md#inventário-npm-do-console).
 
-Incluir a paridade da simulação Standard r2 com W2 no novo Alpha. Repetir instalação, persistência P7, publicação, rollback e recuperação P8 com o novo manifesto. A prova desta correção já passou com as duas peças substituídas em um clone defer7. [Evidência da correção](docs/architecture/routing-manager-v2.md#paridade-do-simulador-em-standard-r2-com-w2).
+A prova local da P7 com as guardas de captura e conclusão passou no Alpha `6e5b0e17`, manifesto `210732ab`. Usar esse mesmo manifesto para a publicação e o rollback com o Alpha instalado e para a captura e restauração P8. A próxima prova P7 em laboratório autorizado exige uma montagem ext4 dedicada. QG7 e o cenário integral com 72 horas exigem bancada comparável e gerador separado. [Dois boots da candidata](docs/installation/unified-debian13.md#repetição-dos-dois-boots-no-alpha-com-paridade-w2).
 
 ## Retomada de homologação persistente P7
 

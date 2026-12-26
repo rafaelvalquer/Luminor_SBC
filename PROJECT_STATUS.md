@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Persistência local da P7 passou no Alpha com paridade W2
+
+O manifesto `210732ab` passou os dois boots em Debian 13 QEMU, com credenciais nativas em ambos e 11 itens offline verificados. Replay e reentrega preservaram duas sessões antes da chamada pós-reboot. O ciclo r2 → r1 → r2 encerrou com seis sessões, 42 CDRs, 12 tentativas e fila vazia. A homologação mantém pendentes o laboratório externo com ext4 dedicado, QG7, o cenário integral e o soak de 72 horas. [Reprodução, capturas e hashes](docs/installation/unified-debian13.md#repetição-dos-dois-boots-no-alpha-com-paridade-w2).
+
 ## Captura limitou o segundo boot do Alpha com paridade W2
 
 O manifesto `210732ab` passou a instalação offline e o primeiro boot P7. No reboot, replay e reentrega passaram até a confirmação tardia do tcpdump. O teste parou antes da chamada pós-reboot e o executor antigo emitiu falso zero. Os novos controles verificam prontidão, encerramento e marcadores obrigatórios no disco desligado. A repetição com o mesmo manifesto foi iniciada. [Evidência e reprodução](docs/installation/unified-debian13.md#primeiro-boot-e-ajuste-da-captura-na-p7).
