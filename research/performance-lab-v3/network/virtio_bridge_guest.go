@@ -105,7 +105,8 @@ func readBridgeLoad() (bridgeLoad, error) {
 	if err := json.Unmarshal(raw, &selected); err != nil {
 		return bridgeLoad{}, err
 	}
-	if selected.Profile != "c128" || selected.Calls <= 0 || selected.CallMS <= 0 || selected.CallPeriodMS <= 0 {
+	if (selected.Profile != "c128" && selected.Profile != "c128-drain") ||
+		selected.Calls <= 0 || selected.CallMS <= 0 || selected.CallPeriodMS <= 0 {
 		return bridgeLoad{}, fmt.Errorf("perfil de carga do guest inválido")
 	}
 	return selected, nil
@@ -113,7 +114,7 @@ func readBridgeLoad() (bridgeLoad, error) {
 
 func sippBridgeArgs(load bridgeLoad, role, addr, minimum, maximum string) []string {
 	limit := "100"
-	if load.Profile == "c128" {
+	if load.Profile != "c10" {
 		limit = "160"
 	}
 	return []string{
@@ -255,7 +256,7 @@ func collectBridge(proof io.Writer) (resultErr error) {
 	defer os.RemoveAll(ram)
 	ramPCAP := filepath.Join(ram, "guest.pcap")
 	captureBuffer := "16384"
-	if load.Profile == "c128" {
+	if load.Profile != "c10" {
 		captureBuffer = "65536"
 		var evidence syscall.Statfs_t
 		if err := syscall.Statfs(bridgeEvidence, &evidence); err != nil {

@@ -609,6 +609,102 @@ cadência e escalonamento. As 174 regressões passaram.
 As rodadas ocorreram em QEMU TCG, com outra VM detectada no
 pré-flight. Os dados não qualificam capacidade da NIC.
 
+#### Controle de fim de mídia antes do DELETE
+
+~~~bash
+sudo bash research/performance-lab-v3/network/run_virtio_bridge_archive.sh \
+  "$EVIDENCE" "$RUNTIME" c128-drain
+~~~
+
+O perfil de controle mantém 480 chamadas a 10 CAPS e entrega
+640 quadros previstos de PCMA por direção, com 12,8 s de áudio
+por chamada. O SIPp mantém o diálogo aberto por mais 160 ms
+para permitir o término da mídia antes do BYE. O alvo de mídia
+continua c128. O alvo da concorrência de sinalização inclui
+o intervalo adicional.
+
+O auditor do controle associa as quatro tuplas de cada chamada
+ao ciclo NG e compara todos os quadros no TAP. Ele exige 640
+pares contínuos por direção, preservação dos bytes e da ordem
+ingresso → egresso, intervalo de 12.680 a 12.880 ms entre o
+primeiro e o último ingresso da mesma direção e pelo
+menos 20 ms entre o último quadro e o pedido DELETE em todos
+os fluxos. O gate se soma à auditoria Bridge de janela,
+paridade TAP/guest, maior pausa de egresso e drenagem NG.
+
+O piloto com intervalo nominal de 80 ms não produziu a
+separação exigida. Os dois PCAPs continham os mesmos
+1.234.072 datagramas. O auditor de chamadas completas
+registrou 614.397 ingressos e 614.395 egressos PCMA, com
+16 direções reprovadas. O pior intervalo medido foi
+−669 µs, com mídia posterior ao pedido DELETE. A evidência
+está em `E:/Luminor-SBC-evidence/P5-VirtIO-c128-drain.nalTQRIE`.
+O perfil histórico c128 permanece com o gerador e os gates
+originais.
+
+O primeiro ensaio com 160 ms registrou 1.234.075 datagramas
+idênticos por ponta. Houve 614.398 ingressos e 614.397
+egressos PCMA, e 10 direções reprovaram no veredito combinado.
+O pior intervalo entre mídia e DELETE foi −71 µs. Outra VM
+estava ativa no pré-flight desse braço.
+
+Na direção afetada com 638 ingressos e 637 egressos, a maior
+lacuna entre quadros consecutivos foi de 104,685 ms no guest
+e 104,955 ms no TAP, entre as sequências 632 e 633. Os dois
+PCAPs mostraram a última sequência ingressante 637. O último
+ingresso ficou 247 µs antes da confirmação NG. A cadência
+irregular já aparece na saída do guest. A evidência vem de
+`E:/Luminor-SBC-evidence/P5-VirtIO-c128-drain.o1YSFbHP`.
+O manifesto e o replay de drenagem conferiram.
+No relógio do mesmo guest, quatro fluxos UAC de diálogos
+consecutivos tiveram hiatos de 104,587 a 104,809 ms. Seus
+inícios se concentraram em 527 µs e seus fins em 305 µs.
+Essa coincidência localiza a interrupção antes do TAP e
+permite investigar um atraso comum no envio de mídia.
+
+O primeiro ensaio após a saída da outra VM teve 163 amostras
+de processos QEMU e nenhuma VM concorrente observada. O
+Bridge passou com 480 chamadas, 384.039 pares PCMA na
+janela e 1.234.080 datagramas idênticos por ponta. O
+controle integral confirmou 614.400 quadros por ponta.
+O menor intervalo real até o DELETE foi de 42,198 ms.
+Uma direção teve duração de 12.679,560 ms, 0,440 ms abaixo
+do limite de 12.680 ms. Essa direção manteve os 640 quadros
+pareados e a continuidade. O resultado combinado foi
+reprovado pelo gate de duração. A evidência está em
+`E:/Luminor-SBC-evidence/P5-VirtIO-c128-drain-solo.CQTn9wkZ`.
+
+A repetição com os mesmos 160 ms passou em todos os gates.
+Foram 480 chamadas a 10 CAPS, 1.234.080 datagramas idênticos
+por ponta, 384.054 pares PCMA na janela e 614.400 pares nas
+chamadas completas. Os 960 fluxos tiveram ao menos 68,976 ms
+até o pedido DELETE. O menor intervalo entre primeiro e
+último ingresso na mesma direção foi de 12.683,091 ms.
+O maior hiato de egresso agregado foi de 5,771 ms. SIP p99
+de 14,730 ms, RTP p99 de 0,057 ms, jitter máximo de 17,679 ms,
+CPU do RTPengine de 28,241% de um núcleo e pico RSS do SBC
+de 119,61 MiB. Nenhuma outra VM apareceu nas 163 amostras de
+processos QEMU. O pacote está em
+`E:/Luminor-SBC-evidence/P5-VirtIO-c128-drain-solo.qOPxHQJJ`.
+
+| Rodada | Resultado | SHA-256 de `trial.tar.gz` |
+| --- | --- | --- |
+| `nalTQRIE` | FAIL, controle de 80 ms | `8519d9c9cc52042b0ca549fd7fdf079e6130429219c8533bb012fb393ba633a0` |
+| `o1YSFbHP` | FAIL, 160 ms com outra VM no pré-flight | `43bad59846010595ee60537c4864c870cd1515ce7a93cd4fad7fe4a317d30cef` |
+| `CQTn9wkZ` | Bridge PASS, duração integral FAIL | `a24bb7ff58cb753ced4ac9ef47c650b194b5933b0bafe4bd3f04e4270946d032` |
+| `qOPxHQJJ` | PASS, controle de 160 ms | `6a68441b583a43785e8fe62577e06aaf8f85bca6b6a024bfd9906dc0dd51adb0` |
+
+Os dois braços sem outra VM observada preservaram o PCMA
+integral. A aprovação combinada ocorreu em um deles. A
+referência c128 sem intervalo continua reprovada na transição
+DELETE. O próximo teste é parear os dois perfis na mesma
+janela reservada. Capacidade de máquina e NIC física seguem
+fora do escopo desta prova funcional em QEMU TCG.
+
+Os manifestos e os replays de Bridge, cadência, pausa e
+drenagem das duas rodadas conferiram. O replay do c10
+histórico e 180 regressões também passaram.
+
 ## Sequência P5
 
 1. Reaproveite a matriz local com --network none e endereços no loopback como

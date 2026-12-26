@@ -15,7 +15,7 @@ if [[ ${2:-} != --inner ]]; then
     fi
     case $profile in
         c10) ;;
-        c128)
+        c128|c128-drain)
             [[ $runtime ]]
             [[ $(df -Pk /dev/shm | awk 'END {print $4}') -ge 2097152 ]] || {
                 printf 'c128 requer 2048 MiB livres em /dev/shm\n' >&2
@@ -101,12 +101,19 @@ if [[ ${2:-} != --inner ]]; then
             rc=1
         fi
     fi
-    if [[ $profile == c128 ]]; then
+    if [[ $profile != c10 ]]; then
         gap_rc=0
         python3 -B "$here/audit_virtio_egress_gap.py" "$trial" --max-gap-ms 100 \
             > "$trial/egress-gap.json" 2> "$trial/egress-gap-errors.log" || gap_rc=$?
         printf '%s\n' "$gap_rc" > "$trial/egress-gap-status"
         if [[ $rc == 0 && $gap_rc != 0 ]]; then rc=$gap_rc; fi
+    fi
+    if [[ $profile == c128-drain ]]; then
+        drain_rc=0
+        python3 -B "$here/audit_virtio_delete_drain.py" "$trial" \
+            > "$trial/delete-drain.json" 2> "$trial/delete-drain-errors.log" || drain_rc=$?
+        printf '%s\n' "$drain_rc" > "$trial/delete-drain-status"
+        if [[ $rc == 0 && $drain_rc != 0 ]]; then rc=$drain_rc; fi
     fi
     printf '%s\n' "$rc" > "$trial/result-status"
     (cd "$trial" && find . -type f ! -path ./manifest.sha256 -print0 | sort -z | xargs -0 sha256sum > manifest.sha256)
@@ -133,7 +140,7 @@ if [[ $runtime ]]; then
     wire_path="$scratch/host.pcap"
     capture_command=(taskset -c 12 tcpdump)
     capture_options=(--immediate-mode -B 32768)
-    if [[ $profile == c128 ]]; then
+    if [[ $profile != c10 ]]; then
         guest_memory=1536
         capture_options=(-B 65536)
     fi

@@ -30,6 +30,9 @@ class Load:
 
 
 LOADS = {"c10": Load(142, 5, 5, 60, 2), "c128": Load(480, 12.8, 5, 30, 10)}
+DRAIN_PROFILE = "c128-drain"
+DRAIN_MS = 160
+LOADS[DRAIN_PROFILE] = LOADS["c128"]
 
 
 def recorded_load(root):
@@ -38,19 +41,28 @@ def recorded_load(root):
     load = LOADS.get(profile)
     if load is None or any(inputs.get(key) != value for key, value in asdict(load).items()):
         raise ValueError("perfil Bridge VirtIO divergente dos insumos declarados")
+    if profile == DRAIN_PROFILE and inputs.get("rtp_quiet_ms") not in (80, DRAIN_MS):
+        raise ValueError("intervalo de drenagem RTP divergente dos insumos declarados")
     return profile, load
 
 
 def prepare(out, stage, runtime, load_profile):
     load = LOADS[load_profile]
     scenarios.write_scenarios(stage, "bridge", load.call_seconds)
-    media.prepare_fixtures(stage, "PCMA", "PCMA", load.call_seconds + 15)
+    fixture_seconds = load.call_seconds + 15
+    quiet_ms = 0
+    if load_profile == DRAIN_PROFILE:
+        fixture_seconds = load.call_seconds
+        quiet_ms = DRAIN_MS
+    media.prepare_fixtures(stage, "PCMA", "PCMA", fixture_seconds)
     profile_fields = {}
     if load_profile != "c10":
         profile_fields["load_profile"] = load_profile
+        if quiet_ms:
+            profile_fields["rtp_quiet_ms"] = quiet_ms
         save_json(stage / "load.json", {
-            **profile_fields, "expected_calls": load.expected_calls,
-            "call_ms": round(load.call_seconds * 1000),
+            "load_profile": load_profile, "expected_calls": load.expected_calls,
+            "call_ms": round(load.call_seconds * 1000) + quiet_ms,
             "call_period_ms": 1000 // load.target_caps,
         })
     write_profile(out / "profile.json", None)

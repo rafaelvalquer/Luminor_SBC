@@ -10,7 +10,7 @@ import sys
 
 from audit_virtio_probe import counters, field, verify_topology
 from audit_veth_bridge import capture, datagrams
-from virtio_bridge_host import SBC_CPUS, QEMU_CPUS, recorded_load
+from virtio_bridge_host import DRAIN_PROFILE, SBC_CPUS, QEMU_CPUS, recorded_load
 from audit_pcma_payload import audit as audit_payload
 from analyze_ng_capture import ng_commands
 from bridge_capture import media_address, read_ng
@@ -122,7 +122,10 @@ def closed_ingress(cycles):
 def verify_load(root, capture_path):
     profile, load = recorded_load(root)
     expected = load.expected_calls
-    target = round(load.target_caps * load.call_seconds)
+    sip_duration = load.call_seconds
+    if profile == DRAIN_PROFILE:
+        sip_duration += data(root / "bridge-inputs.json")["rtp_quiet_ms"] / 1000
+    target = round(load.target_caps * sip_duration)
     pairs = {"ingress": (UAC_IP, SBC_IP), "egress": (SBC_IP, UAS_IP)}
     messages = {leg: sip_analysis.read_messages(capture_path, *endpoints) for leg, endpoints in pairs.items()}
     invites = [msg.at for msg in messages["ingress"] if msg.src == UAC_IP and msg.method == "INVITE" and not msg.to_tag]

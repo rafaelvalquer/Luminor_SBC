@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import audit_virtio_bridge as bridge
 from sip_analysis import SipMessage
-from virtio_bridge_host import LOADS, recorded_load
+from virtio_bridge_host import DRAIN_PROFILE, LOADS, recorded_load
 
 
 class VirtioBridgeAuditTest(unittest.TestCase):
@@ -26,6 +26,18 @@ class VirtioBridgeAuditTest(unittest.TestCase):
             self.assertEqual(recorded_load(root), ("c128", LOADS["c128"]))
             inputs.write_text(json.dumps({**recorded, "window_seconds": 60}))
             with self.assertRaisesRegex(ValueError, "perfil Bridge VirtIO divergente"):
+                recorded_load(root)
+
+    def test_drain_replay_requires_recorded_interval(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            inputs = root / "bridge-inputs.json"
+            recorded = {**asdict(LOADS[DRAIN_PROFILE]), "load_profile": DRAIN_PROFILE}
+            for milliseconds in (80, 160):
+                inputs.write_text(json.dumps({**recorded, "rtp_quiet_ms": milliseconds}))
+                self.assertEqual(recorded_load(root), (DRAIN_PROFILE, LOADS[DRAIN_PROFILE]))
+            inputs.write_text(json.dumps({**recorded, "rtp_quiet_ms": 0}))
+            with self.assertRaisesRegex(ValueError, "intervalo de drenagem RTP"):
                 recorded_load(root)
 
     def test_c128_rejects_underfilled_and_intermittent_load(self):
