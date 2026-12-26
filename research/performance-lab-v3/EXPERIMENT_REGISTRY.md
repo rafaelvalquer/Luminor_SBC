@@ -6,7 +6,7 @@
 | P0-REPLAY-FPA2B | INCONCLUSIVE | Três replays históricos reproduzidos e série estrita sem ganho demonstrado. |
 | EXP-EPOLL-001 legado | INVALIDATED | 30 rodadas com argumentos ignorados. Referência publicada em d85cc9ad. |
 | EXP-EPOLL-001 corrigido | INCONCLUSIVE para G | 30 rodadas de triagem com redução exploratória de 10,28%. A confirmação ABBA excluiu um par e o par elegível mostrou aumento de 17,358% de CPU. [Triagem](results/EXP-EPOLL-001-RYZEN.md) · [Confirmação](results/P1-EPOLL-ABBA-G.md). |
-| EXP-EPOLL-001 F c1000 | INCONCLUSIVE | 4/6 pares elegíveis e 2/3 blocos completos. Os blocos mostraram −9,62% e −9,64% de CPU no WSL2, com drenagem NG completa. [Confirmação](results/EXP-EPOLL-001-RYZEN.md#segundo-bloco-abba) |
+| EXP-EPOLL-001 F c1000 | NO_CONFIRMED_GAIN | 6/6 pares elegíveis e 3/3 blocos. Delta médio de −2,40% e IC95% [−33,51%, +28,71%] no WSL2. Todos os braços drenaram o NG. [Confirmação](results/EXP-EPOLL-001-RYZEN.md#resultado-dos-seis-pares) |
 | P1.2 poller-size | INCONCLUSIVE | A primeira tentativa terminou por erro de I/O e EOF, antes de um resultado válido. A retomada depende do Docker e da bancada. |
 | EXP-OPENSIPS-C350 | INCONCLUSIVE | Stall intermitente reproduzido. A triagem por origens e o replay associam concentração de buckets à falha. [Evidência](OPENSIPS_C350.md). |
 | EXP-RTP-001 | PASS funcional | Guest Debian 13 encaminhou PCMA, PCMU e G.729 em kernel nas duas instâncias e preservou RTCP. Capacidade pendente. [Prova QEMU](results/P3-KERNEL-QEMU.md). |

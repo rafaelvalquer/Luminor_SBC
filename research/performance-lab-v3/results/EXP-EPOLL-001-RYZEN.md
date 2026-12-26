@@ -142,3 +142,41 @@ O teste isolado do trecho de leitura de `/proc` no Debian confirmou o registro d
 SHA-256 de `block4-f/bridge/result.json` `81f100b5066238948e92e2cf668bc66fa6e69ddb38d412d7fc8fbcd1b60f2b1f`, de `block4-control/bridge/result.json` `341dfb17da7777f437ede70e224bec8f271927516995ea98f24b9b6723e4ed25` e de `abba-audit-pair4.json` `077995a328380e99ad77f8d11c26981583241cbdaf53deb59738ab1dab08c86c`.
 
 A compactação NTFS dos seis PCAPs RTP do quarto par preservou os hashes e recuperou 285.896.704 bytes durante a operação. O registro local `capture-storage-ntfs-pair4.json` informa 1.810.296.832 bytes livres ao final. O terceiro bloco pode ser iniciado com `--pairs 6` após conferir novamente a janela e o espaço.
+
+### Variação de CPU no quinto par
+
+O quinto par sustentou c1000 a 10 CAPS nos dois braços. Cada braço concluiu 1.652 chamadas e confirmou todos os DELETEs NG. A diferença de CPU foi +32,48% para F. A janela útil do sampler foi de 59 s em ambos os braços.
+
+| Rodada | CPU RTPengine (% de uma CPU) | CPU do SIPp por `schedstat` (s) | Espera acumulada do SIPp em fila (s) | Pacotes RTP encaminhados na janela do sampler | Maior p99 RTP interno (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Par 4, controle | 204,119 | 130,272 | 109,410 | 5.898.700 | 0,942 |
+| Par 5, controle | 148,475 | 86,057 | 190,761 | 5.899.409 | 3,488 |
+| Par 5, F | 196,695 | 132,487 | 125,212 | 5.898.707 | 0,705 |
+
+O tempo de CPU do gerador obtido em `/proc/<pid>/stat` ficou a menos de 0,04 s do tempo por thread em `schedstat` nas três rodadas. No controle do quinto par, as trocas de contexto do guest caíram a 126.963/s, ante 266.224/s no controle anterior e 268.816/s no braço F seguinte. Os pollers do controle permaneceram nas mesmas quatro CPUs lógicas. Os dados evidenciam variação nas condições de escalonamento durante a coleta. A origem e a contribuição dessa variação para a diferença de CPU ainda precisam de bancada dedicada.
+
+O par permanece na análise com os critérios originais. O registro `block5-cpu-context.json` guarda os números e os hashes dos três resultados. SHA-256 de `block5-control/bridge/result.json` `e1ac2dc1cb0676044e3fdcb3a6dd0fefa9aa719a14cfeec0243128db66d0e23c` e de `block5-f/bridge/result.json` `dc43371073c016511c64faa1185911825300af9627df44325603b175fe36599e`.
+
+O auditor `capacity/analyze_sipp_tasks.py` revalidou as mesmas 108 threads nas bordas de cada janela e a afinidade por thread. Os totais de CPU reproduzidos diferem em até 0,006 s da soma dos deltas sem arredondamento da tabela. Os tempos em fila coincidem na precisão mostrada.
+
+### Resultado dos seis pares
+
+O sexto par BA completou 1.652 chamadas e DELETEs NG em cada braço a 10 CAPS, com zero sessões residuais. F e controle usaram 198,796% e 216,915% de uma CPU, respectivamente. O delta foi −8,35%.
+
+| Bloco | Delta AB (%) | Delta BA (%) | Média de bloco (%) |
+| --- | ---: | ---: | ---: |
+| 1 | −11,61 | −7,63 | −9,62 |
+| 2 | −7,60 | −11,67 | −9,64 |
+| 3 | +32,48 | −8,35 | +12,06 |
+
+Os seis pares passaram nos gates exploratórios. O delta médio dos três blocos foi **−2,40%**, com IC95% t bilateral de **−33,51% a +28,71%**. O auditor retornou `NO_CONFIRMED_GAIN` porque a redução média ficou abaixo de 5% e o intervalo inclui zero. O controle 32/1 permanece a referência de pesquisa. A configuração F fica sem promoção para a RC.1 com a evidência deste ensaio.
+
+As 19.824 chamadas foram concluídas, com a mesma contagem de respostas a DELETE NG e zero resíduos por rodada. Nas amostras, o p99 SIP máximo foi 5,853 ms, e o p99 RTP interno máximo foi 3,488 ms. A auditoria PCMA confirmou 5.208.695 pares de payload sem alteração de bytes. Ficou registrada uma lacuna interna de um pacote de entrada em F no par 2. Os contadores de stream do RTPengine conciliam 198.224.456 pacotes em cada lado, sem erros, nas respostas NG da campanha.
+
+A grade fixa de CPUs, o gerador e o pareamento temporal foram mantidos. A mudança de escalonamento no controle do quinto par mostra que a reserva WSL2 ainda é sensível ao ambiente. A nova comparação de CPU para eventual promoção de F requer uma bancada dedicada, com observação concomitante da reserva. A campanha atual permanece registrada com todos os pares.
+
+SHA-256 de `block6-f/bridge/result.json` `365d9146238d4bf0733f206f224c3e45d433f10c485bb5c8ff361ecb148a081e`, de `block6-control/bridge/result.json` `1cae10386820ea3ca0f08e3c5c49eccae3f78d241b0ea52d886c63717ae5e41b` e de `abba-audit.json` `5920fa86b2110a4ba509307bff2dead964276e647433b1ad58e51c9af5579d75`.
+
+A compactação NTFS dos 12 PCAPs RTP do terceiro bloco preservou os hashes e recuperou 572.391.424 bytes durante a operação. Os recibos ficam em `capture-storage-ntfs-block3.json` no diretório da campanha.
+
+[Gráfico dos seis pares](exp-epoll-001-abba.svg) · [Dados normalizados](exp-epoll-001-abba-summary.json) · [Script Matplotlib](plot_epoll_confirmation.py)
