@@ -15,6 +15,7 @@
  *   fastpath test   - testes de correcao
  *   fastpath bench  - benchmark comparativo (CSV)
  *   fastpath udp-paced LOTES_POR_PRODUTOR PERIODO_US - inventario UDP finito
+ *   fastpath udp-measure LOTES_POR_PRODUTOR PERIODO_US AMOSTRAS.csv - CPU e latencia
  *
  * Compilar: gcc -O2 -pthread -o fastpath fastpath.c
  */
@@ -344,11 +345,19 @@ static inline bool naive_process(naive_table_t *table, pkt_t p)
 
 #ifndef FASTPATH_CORE_ONLY
 
-static uint64_t now_ns(void)
+static uint64_t clock_ns(clockid_t clock)
 {
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    if (clock_gettime(clock, &ts) != 0) {
+        perror("clock_gettime");
+        exit(EXIT_FAILURE);
+    }
     return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
+static uint64_t now_ns(void)
+{
+    return clock_ns(CLOCK_MONOTONIC);
 }
 
 typedef struct {
@@ -617,6 +626,11 @@ typedef struct {
 } udp_inventory_t;
 
 typedef struct {
+    uint64_t *batch_tx_ns, *packet_rx_ns;
+    uint64_t first_cpu_ns, last_cpu_ns;
+} udp_timing_t;
+
+typedef struct {
     int ingest_fd, egress_fd, sink_fd, send_fd;
     struct sockaddr_in ingest_addr;
     int workers, seconds, impl, senders;
@@ -631,6 +645,7 @@ typedef struct {
     uint64_t ingress_valid, ingress_invalid; /* escritos só pelo dispatcher */
     uint64_t sink_received, sink_invalid;    /* escritos só pelo sink */
     const udp_pace_t *pace;
+    udp_timing_t timing; /* main só lê após os joins */
     udp_inventory_t ingress_inventory, sink_inventory;
     uint64_t sender_late_ns[UDP_SENDERS];    /* uma posição por produtor */
     uint64_t last_sink_ns, sink_after_offer; /* escritos só pelo sink */
@@ -638,6 +653,35 @@ typedef struct {
 } uctx_t;
 
 static uctx_t *u;
+
+static size_t batch_timing_index(unsigned batches, uint32_t ordinal)
+{
+    unsigned group = ordinal / BATCH_MAX;
+    return (size_t)(group % UDP_SENDERS) * batches + group / UDP_SENDERS;
+}
+
+static bool valid_datagram_timing(uint64_t tx_ns, uint64_t rx_ns)
+{
+    return tx_ns && rx_ns >= tx_ns;
+}
+
+static unsigned dump_udp_timing(FILE *output, const char *impl, int rep, const uctx_t *c)
+{
+    unsigned errors = 0;
+    for (uint32_t ordinal = 0; ordinal < c->pace->expected; ordinal++) {
+        uint64_t tx = c->timing.batch_tx_ns[batch_timing_index(c->pace->batches, ordinal)];
+        uint64_t rx = c->timing.packet_rx_ns[ordinal];
+        errors += !valid_datagram_timing(tx, rx);
+        if (fprintf(output, "%s,%d,%u,%llu,%llu\n", impl, rep, ordinal,
+                    (unsigned long long)tx, (unsigned long long)rx) < 0)
+            break;
+    }
+    if (ferror(output) || fflush(output) != 0) {
+        perror("amostras UDP");
+        exit(EXIT_FAILURE);
+    }
+    return errors;
+}
 
 static uint64_t paced_call_id(uint32_t ordinal)
 {
@@ -732,6 +776,11 @@ static void *udp_sender(void *arg)
         }
         if (pace)
             sleep_until(deadline);
+        if (u->timing.batch_tx_ns) {
+            if (idx == 0 && batch == 0)
+                u->timing.first_cpu_ns = clock_ns(CLOCK_PROCESS_CPUTIME_ID);
+            u->timing.batch_tx_ns[(size_t)idx * pace->batches + batch] = now_ns();
+        }
         unsigned count = udp_send_batch(u->send_fd, msgs, BATCH_MAX, pace ? NULL : &u->stop);
         if (pace) {
             uint64_t late = now_ns() - deadline;
@@ -895,6 +944,11 @@ static void *udp_sink(void *arg)
                 if (u->pace) {
                     u->last_sink_ns = now_ns();
                     u->sink_after_offer += u->last_sink_ns > offer_end;
+                    if (u->timing.packet_rx_ns) {
+                        u->timing.packet_rx_ns[packet.seq] = u->last_sink_ns;
+                        if (u->sink_received == u->pace->expected)
+                            u->timing.last_cpu_ns = clock_ns(CLOCK_PROCESS_CPUTIME_ID);
+                    }
                 }
             } else {
                 u->sink_invalid++;
@@ -1159,7 +1213,7 @@ setup_fail:
     return NULL;
 }
 
-static bool udp_one(int impl, int rep, const udp_pace_t *pace)
+static bool udp_one(int impl, int rep, const udp_pace_t *pace, FILE *samples)
 {
     static uctx_t c;
     c.shards = NULL;
@@ -1167,6 +1221,7 @@ static bool udp_one(int impl, int rep, const udp_pace_t *pace)
     c.sink_received = c.sink_invalid = 0;
     c.last_sink_ns = c.sink_after_offer = 0;
     c.pace = pace;
+    c.timing = (udp_timing_t){0};
     c.ingress_inventory = (udp_inventory_t){0};
     c.sink_inventory = (udp_inventory_t){0};
     memset(c.sender_late_ns, 0, sizeof(c.sender_late_ns));
@@ -1178,6 +1233,18 @@ static bool udp_one(int impl, int rep, const udp_pace_t *pace)
             perror("calloc UDP inventory");
             exit(EXIT_FAILURE);
         }
+    }
+    size_t timing_bytes = 0;
+    if (samples) {
+        size_t batch_count = (size_t)pace->batches * UDP_SENDERS;
+        timing_bytes = (batch_count + pace->expected) * sizeof(uint64_t);
+        c.timing.batch_tx_ns = mmap(NULL, timing_bytes, PROT_READ | PROT_WRITE,
+                                   MAP_PRIVATE | MAP_ANONYMOUS | MAP_POPULATE, -1, 0);
+        if (c.timing.batch_tx_ns == MAP_FAILED) {
+            perror("mmap amostras UDP");
+            exit(EXIT_FAILURE);
+        }
+        c.timing.packet_rx_ns = c.timing.batch_tx_ns + batch_count;
     }
     c.dispatcher_error = 0;
     c.impl = impl;
@@ -1264,6 +1331,7 @@ static bool udp_one(int impl, int rep, const udp_pace_t *pace)
         mutex_checked(pthread_join(th_w[w], NULL));
     atomic_store_explicit(&c.workers_done, true, memory_order_release);
     mutex_checked(pthread_join(th_sink, NULL));
+    uint64_t finished = samples ? now_ns() : 0;
     gate_destroy(&c.gate);
 
     uint64_t fwd = atomic_load(&c.forwarded);
@@ -1287,8 +1355,14 @@ static bool udp_one(int impl, int rep, const udp_pace_t *pace)
             paced_ok &= c.sender_late_ns[s] <= pace->period_ns / UDP_LATE_DIVISOR;
     }
     const char *name = impl == 0 ? "naive" : impl == 1 ? "fastpath-mmsg" : "fastpath-uring";
+    unsigned timing_errors = 0;
+    if (samples) {
+        timing_errors = dump_udp_timing(samples, name, rep, &c);
+        paced_ok &= !timing_errors && c.timing.first_cpu_ns && c.timing.last_cpu_ns > c.timing.first_cpu_ns;
+    }
     if (start && !c.dispatcher_error && (pace || (accounting_ok && media_ok))) {
-        uint64_t finished = now_ns();
+        if (!samples)
+            finished = now_ns();
         double drain = pace ? (finished > offer_end ? (finished - offer_end) / 1e9 : 0)
                             : (finished - start) / 1e9 - elapsed;
         printf("%s,4,%d,%llu,%.0f,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%.6f,%.6f",
@@ -1309,13 +1383,26 @@ static bool udp_one(int impl, int rep, const udp_pace_t *pace)
                 printf(",%.3f", c.sender_late_ns[s] / 1e3);
             printf(",%.3f,%s", sink_drain_ns / 1e3, paced_ok ? "PASS" : "FAIL");
         }
+        if (samples) {
+            printf(",%u,", timing_errors);
+            if (paced_ok)
+                printf("%llu,%llu", (unsigned long long)(c.timing.last_cpu_ns - c.timing.first_cpu_ns),
+                       (unsigned long long)(c.last_sink_ns - c.timing.batch_tx_ns[0]));
+            else
+                putchar(',');
+        }
         putchar('\n');
     }
-    fflush(stdout);
+    if ((fflush(stdout) == EOF || ferror(stdout)) && samples) {
+        perror("resumo UDP");
+        exit(EXIT_FAILURE);
+    }
 
     free(c.shards);
     free(c.ingress_inventory.seen);
     free(c.sink_inventory.seen);
+    if (samples)
+        munmap(c.timing.batch_tx_ns, timing_bytes);
     if (impl == 0) {
         naive_destroy(&c.naive);
         mutex_checked(pthread_mutex_destroy(&c.nring.m));
@@ -1339,7 +1426,7 @@ static bool udp_one(int impl, int rep, const udp_pace_t *pace)
     return paced_ok;
 }
 
-static bool fastpath_udp(int reps, const udp_pace_t *pace)
+static bool fastpath_udp(int reps, const udp_pace_t *pace, FILE *samples)
 {
     printf("impl,workers,rep,forwarded,%s,ingress_sent,ingress_unsent,egress_unsent,"
            "sink_received,evictions,%s,ingress_invalid,sink_invalid,"
@@ -1348,13 +1435,17 @@ static bool fastpath_udp(int reps, const udp_pace_t *pace)
     if (pace)
         printf(",expected,ingress_duplicates,sink_duplicates,max_late_sender0_us,max_late_sender1_us,"
                "max_late_sender2_us,max_late_sender3_us,sink_drain_us,gate");
+    if (samples) {
+        printf(",timing_errors,process_cpu_ns,completion_wall_ns");
+        fputs("impl,rep,ordinal,tx_ns,rx_ns\n", samples);
+    }
     putchar('\n');
     static const int balanced[6][3] = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
     bool ok = true;
     for (int rep = 0; rep < reps; rep++) {
         for (int variant = 0; variant < 3; variant++) {
             int impl = pace ? balanced[rep][variant] : (rep + variant) % 3;
-            ok &= udp_one(impl, rep, pace);
+            ok &= udp_one(impl, rep, pace, samples);
         }
     }
     return ok;
@@ -1499,20 +1590,33 @@ int main(int argc, char **argv)
         int reps = 3;
         if (argc > 2)
             reps = atoi(argv[2]);
-        fastpath_udp(reps, NULL);
+        fastpath_udp(reps, NULL, NULL);
         return 0;
     }
 
-    if (argc > 1 && !strcmp(argv[1], "udp-paced")) {
+    if (argc > 1 && (!strcmp(argv[1], "udp-paced") || !strcmp(argv[1], "udp-measure"))) {
+        bool measure = !strcmp(argv[1], "udp-measure");
         udp_pace_t pace;
-        if (argc != 4 || !udp_pace_args(argv[2], argv[3], &pace)) {
-            fprintf(stderr, "uso: %s udp-paced LOTES_POR_PRODUTOR PERIODO_US (janela até 60 s)\n", argv[0]);
+        if (argc != (measure ? 5 : 4) || !udp_pace_args(argv[2], argv[3], &pace)) {
+            fprintf(stderr, "uso: %s %s LOTES_POR_PRODUTOR PERIODO_US%s (janela até 60 s)\n",
+                    argv[0], argv[1], measure ? " AMOSTRAS.csv" : "");
             return 2;
         }
-        return fastpath_udp(6, &pace) ? 0 : 1;
+        FILE *samples = measure ? fopen(argv[4], "wx") : NULL;
+        if (measure && !samples) {
+            perror("amostras UDP");
+            return 2;
+        }
+        bool ok = fastpath_udp(6, &pace, samples);
+        if (samples && fclose(samples) != 0) {
+            perror("amostras UDP");
+            return 2;
+        }
+        return ok ? 0 : 1;
     }
 
-    fprintf(stderr, "uso: %s test|bench|udp [reps]|udp-paced LOTES_POR_PRODUTOR PERIODO_US\n", argv[0]);
+    fprintf(stderr, "uso: %s test|bench|udp [reps]|udp-paced LOTES PERIODO_US|udp-measure LOTES PERIODO_US AMOSTRAS.csv\n",
+            argv[0]);
     return 1;
 }
 

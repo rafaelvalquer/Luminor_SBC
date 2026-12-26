@@ -382,6 +382,24 @@ static void test_paced_inventory(void)
     assert(!observe_datagram(bytes, sizeof(bytes), &pace, &receiver, &packet));
     assert(receiver.duplicates == 1);
 }
+
+static void test_udp_timestamps(void)
+{
+    const unsigned batches = 3;
+    for (unsigned batch = 0; batch < batches; batch++) {
+        for (unsigned producer = 0; producer < UDP_SENDERS; producer++) {
+            uint32_t ordinal = (batch * UDP_SENDERS + producer) * BATCH_MAX;
+            size_t index = producer * batches + batch;
+            assert(batch_timing_index(batches, ordinal) == index);
+            assert(batch_timing_index(batches, ordinal + BATCH_MAX - 1) == index);
+        }
+    }
+    assert(valid_datagram_timing(110, 123));
+    assert(valid_datagram_timing(110, 110));
+    assert(!valid_datagram_timing(0, 123));
+    assert(!valid_datagram_timing(110, 0));
+    assert(!valid_datagram_timing(110, 109));
+}
 #endif
 
 int main(void)
@@ -396,6 +414,7 @@ int main(void)
     test_start_gate();
     test_partial_udp_send();
     test_paced_inventory();
+    test_udp_timestamps();
 #endif
     puts("invariantes fastpath verificadas");
     return 0;
