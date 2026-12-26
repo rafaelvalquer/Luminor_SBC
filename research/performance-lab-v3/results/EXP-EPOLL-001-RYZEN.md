@@ -123,3 +123,22 @@ A campanha segue `INCONCLUSIVE`, com 3/6 pares e 1/3 blocos elegíveis. A próxi
 SHA-256 de `block3-control/bridge/result.json` `d277a204ccd6e94064c9750d5ba8d56f3fd9f77d9fb3f203f674fa23bf8241dd`, de `block3-f/bridge/result.json` `344e844ab6162c0574c9bf6d0d04a3c377577854951374373ea06e0d54781356` e de `abba-audit-pair3.json` `85313bb7bfec7ae3c069d4efc87beac04fa35c7ecc8f1b9e9bf492967a92fe4a`.
 
 A compactação NTFS dos nove PCAPs RTP das três rodadas do terceiro par preservou os hashes e recuperou 431.800.320 bytes durante a operação. O registro local `capture-storage-ntfs-pair3.json` informa cerca de 1,86 GiB livres no destino ao final.
+
+### Segundo bloco ABBA
+
+No quarto par, os dois braços sustentaram c1000 a 10 CAPS, completaram 1.652/1.652 chamadas e confirmaram 1.652 DELETEs NG. Encerraram com zero sessões residuais.
+
+| Braço na ordem BA | CPU RTPengine (% de uma CPU) | p99 SIP (ms) | Maior p99 RTP interno (ms) | Pico de RSS SBC (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| F 16/16 | 180,305 | 3,445 | 0,753 | 211,41 |
+| Controle 32/1 | 204,119 | 3,912 | 0,942 | 253,41 |
+
+O delta do quarto par foi −11,67%. A média do segundo bloco foi −9,64%, ante −9,62% no primeiro. A campanha segue `INCONCLUSIVE` com 4/6 pares e 2/3 blocos elegíveis. O intervalo de confiança depende do terceiro bloco.
+
+Foram verificados 436.942 pares PCMA em F e 432.585 no controle, sem divergência de payload ou pacotes sem par dentro das janelas por SSRC. Os DELETEs reportaram contadores de entrada e saída iguais por direção e SSRC em todas as sessões, com 16.518.946 pacotes por lado em F e 16.518.450 no controle, sem erros nos contadores do RTPengine.
+
+O teste isolado do trecho de leitura de `/proc` no Debian confirmou o registro de um PID ausente, a rejeição de erro de leitura para um PID presente e a preservação de uma leitura bem-sucedida. O script e o log locais da verificação têm SHA-256 `77455c5627dcb0844a07c4853e6c74bb59c53372d813c2e713982b0fe4792cbf` e `e7ecc69567984a2035b277c00d5325ff358e757ea30f30b01dbc720cf27a2560`.
+
+SHA-256 de `block4-f/bridge/result.json` `81f100b5066238948e92e2cf668bc66fa6e69ddb38d412d7fc8fbcd1b60f2b1f`, de `block4-control/bridge/result.json` `341dfb17da7777f437ede70e224bec8f271927516995ea98f24b9b6723e4ed25` e de `abba-audit-pair4.json` `077995a328380e99ad77f8d11c26981583241cbdaf53deb59738ab1dab08c86c`.
+
+A compactação NTFS dos seis PCAPs RTP do quarto par preservou os hashes e recuperou 285.896.704 bytes durante a operação. O registro local `capture-storage-ntfs-pair4.json` informa 1.810.296.832 bytes livres ao final. O terceiro bloco pode ser iniciado com `--pairs 6` após conferir novamente a janela e o espaço.
