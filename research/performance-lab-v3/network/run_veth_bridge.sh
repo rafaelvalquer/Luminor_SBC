@@ -111,6 +111,9 @@ case ${LUMINOR_P6_RECV_BATCH:-0} in
     1) native_args=(--rtpengine-p6-recv-batch) ;;
     *) printf 'LUMINOR_P6_RECV_BATCH exige 0 ou 1.\n' >&2; exit 2 ;;
 esac
+if [[ ${LUMINOR_P6_TRACEFS:-} || ${LUMINOR_P6_TID_HELPER:-} ]]; then
+    native_args+=(--rtpengine-p6-tracefs "${LUMINOR_P6_TRACEFS:?}" "${LUMINOR_P6_TID_HELPER:?}")
+fi
 tool=research/performance-lab-v3/network/snapshot_network.py
 mkdir -- "$out"
 host_ns=$(readlink /proc/self/ns/net)

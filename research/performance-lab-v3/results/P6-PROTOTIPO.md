@@ -185,3 +185,21 @@ Com o lote ligado, tracefs e strace concordaram em dez retornos de seis datagram
 Evidências em `E:/Luminor-SBC-evidence/P6-native-tracefs-ng.SlY6Q2oS`, SHA-256 de `verification.sha256` `706609928e4d53bf41e23ee3d1916b5aaff102da47949937210641e2a3fd2e82`. O canário sem tracefs está em `E:/Luminor-SBC-evidence/P6-native-ng.zJgMluC0`.
 
 A nova tentativa ABBA c128 não produziu par elegível. O primeiro braço encerrou o gerador, mas o auditor reprovou o escalonamento das quatro origens SIPp, com fases observadas de 0,000, 0,102, 72,151 e 172,712 ms. O pré-teste do segundo braço encontrou QEMU e encerrou o bloco. O arquivo do primeiro braço conferiu com o manifesto. Evidências em `E:/Luminor-SBC-evidence/P6-native-c128-ABBA.Ve9Jy4wJ`, SHA-256 de `verification.sha256` `fcec3c3b39d3988db7b4b76c620871a190f4d54eb98c7f0a9b96b1352425544f`.
+
+### Histograma do Bridge c128
+
+Um braço diagnóstico com tracefs passou a 10 CAPS nominais, com 480 chamadas, 614.400 pares PCMA integrais e 24 threads do RTPengine mapeados. A calibração ocorreu antes do tráfego SIPp e a leitura após a confirmação de inventário NG vazio. O contador cobre oferta, janela sustentada e drenagem. Foram 614.325 retornos de um datagrama, 36 retornos de dois e um retorno de três. Houve 614.361 retornos `-EAGAIN` e zero descartes no histograma.
+
+Os 614.362 retornos positivos somaram 614.400 datagramas, a mesma contagem de PCMA encaminhada na captura. O histograma é agregado por TID e a concordância é de inventário. Apenas 75 datagramas (0,0122%) vieram em lotes de mais de um, poupando 38 chamadas de recepção bem-sucedidas em relação a uma chamada por datagrama. A média foi 1,000062 datagrama por retorno positivo nesse perfil. A medição indica pouco espaço para amortizar a recepção nesse c128. O resultado instrumentado fica fora da comparação de CPU e latência.
+
+O arquivo Bridge, a identidade dos TIDs, o histograma bruto, seu replay e as 206 regressões aprovadas estão em `E:/Luminor-SBC-evidence/P6-native-c128-tracefs.5gOi8WRW`, SHA-256 de `verification.sha256` `8a47221e820dda30ca160380054a8639c9afe80b19ca91566bda54451fe678bf`.
+
+### Par c128 sem observador
+
+Em nova execução ABBA, os dois primeiros braços passaram com 480 chamadas cada e 614.400 pares PCMA íntegros por braço. Os replays reproduziram as auditorias. Ambos observaram 9,9333 CAPS. A janela sustentada conciliou 384.017 quadros com lote desligado e 384.028 com lote ligado. Na mesma tupla RTP local, 2,22% e 1,98% dos intervalos de ingresso ficaram em até 1 ms.
+
+O lote desligado observou 36,069% de um núcleo e 28,18 µs de CPU por quadro PCMA encaminhado na janela. Ligado, observou 37,035% e 28,93 µs, respectivamente. A diferença observada foi +0,75 µs por quadro (+2,68%). O RTP p99 foi 0,076 ms desligado e 0,075 ms ligado. Esse par fornece uma observação exploratória.
+
+O QEMU apareceu 50,10 s depois da resposta NG final do segundo braço, durante a etapa posterior às chamadas. Cada intervalo entre primeira oferta e última confirmação NG teve 62 amostras de ocupação sem concorrência monitorada. A regra de elegibilidade do ensaio original cobre a execução inteira e excluiu o primeiro par. O pré-teste detectou QEMU antes do terceiro braço e impediu o par em ordem inversa. O bloco continua incompleto e o resultado sustenta manter o lote experimental nesse perfil.
+
+Arquivos, replays de cadência e conciliação da envoltória NG em `E:/Luminor-SBC-evidence/P6-native-c128-ABBA.K101NOhp`, SHA-256 de `ng-occupancy.sha256` `923cb929855e26b146e9a7fa0600e608bd3cdda6eb98834051662b14afb48f70`.

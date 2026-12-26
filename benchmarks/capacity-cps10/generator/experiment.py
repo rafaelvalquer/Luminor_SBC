@@ -23,6 +23,7 @@ import subprocess
 import sys
 import time
 import uuid
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -560,6 +561,8 @@ def main() -> int:
     parser.add_argument("--rtpengine-io-uring", action="store_true")
     parser.add_argument("--rtpengine-io-uring-buffers", type=int)
     parser.add_argument("--rtpengine-p6-recv-batch", action="store_true")
+    parser.add_argument("--rtpengine-p6-tracefs", nargs=2, type=Path, metavar=("TRACEFS", "TID_HELPER"),
+                        help="histograma de recvmmsg no diagnóstico Bridge veth P6")
     parser.add_argument("--keep-full-pcap", action="store_true")
     parser.add_argument("--pcap-sample-packets", type=int, default=1000)
     parser.add_argument("--force", action="store_true")
@@ -607,6 +610,11 @@ def main() -> int:
     mode = scenarios.canonical_mode(args.mode)
     if args.rtpengine_p6_recv_batch and (mode != "bridge" or not args.exploration or args.qualification):
         parser.error("--rtpengine-p6-recv-batch exige Bridge exploratório")
+    if args.rtpengine_p6_tracefs and (
+        not args.rtpengine_p6_recv_batch or not args.p5_veth_drain or not args.veth_generator_netns
+        or args.rtpengine_epoll_observer
+    ):
+        parser.error("--rtpengine-p6-tracefs exige Bridge veth com drenagem, lote P6 e observador epoll desligado")
     observer = args.rtpengine_epoll_observer
     if observer is not None:
         if (mode != "bridge" or not args.exploration or args.qualification
@@ -730,6 +738,8 @@ def main() -> int:
         "events": [],
         "errors": [],
     }
+    if args.rtpengine_p6_tracefs:
+        result["rtpengine_p6_diagnostic"] = "tracefs_recvmmsg"
 
     # Identidade e hashes
     try:
@@ -971,6 +981,8 @@ def main() -> int:
                 raise RuntimeError(f"identidade RTPengine mudou no NG {port}")
 
     prior_term = signal.signal(signal.SIGTERM, mark_interrupted) if isolated_groups else None
+    trace_stack = ExitStack()
+    trace_event = None
     try:
         # SBC: RTPengine + OpenSIPS
         relay_binary = str(args.runtime / "bin/rtpengine")
@@ -1090,6 +1102,12 @@ def main() -> int:
         verify_engines_during_load(result, opensips=sip, rtpengine=rtp, additional=additional_relays)
         # estabiliza health-check do relay
         time.sleep(0.5)
+        if args.rtpengine_p6_tracefs:
+            sys.path.insert(0, str(HERE.parents[2] / "research/performance-lab-v3/native-rtp"))
+            import recv_tracefs
+            tracefs, helper = (path.resolve(strict=True) for path in args.rtpengine_p6_tracefs)
+            trace_event = trace_stack.enter_context(
+                recv_tracefs.observe(rtp.pid, os.readlink("/proc/self/ns/net"), tracefs, helper, out))
 
         # Captura SIP (e opcionalmente RTP) antes do tráfego.
         pcap_path = out / "capture.pcap"
@@ -1409,11 +1427,23 @@ def main() -> int:
                 result["ng_final"] = final_stats
             except Exception as exc:
                 result["ng_final_error"] = str(exc)
+        if trace_event is not None:
+            if result["drain"].get("ng_calls_after_bye") != 0 or not result["drain"].get("ng_calls_after_bye_list_complete"):
+                raise RuntimeError("inventário NG incompleto na leitura do histograma")
+            histogram = recv_tracefs.finish(rtp.pid, trace_event, out)
+            if not any(ret > 0 for ret in histogram):
+                raise RuntimeError("histograma tracefs sem recepção de datagramas")
+            result["rtpengine_recvmmsg"] = histogram
     except Exception as exc:
         result["errors"].append(f"{type(exc).__name__}: {exc}")
         result["failed"] = True
     finally:
         result.setdefault("drain", {})
+        try:
+            trace_stack.close()
+        except OSError as exc:
+            result["errors"].append(f"falha ao fechar instância tracefs: {exc}")
+            result["failed"] = True
         cleanup()
         observation = result.get("rtpengine_epoll_observer")
         if observation and observation.get("loaded"):

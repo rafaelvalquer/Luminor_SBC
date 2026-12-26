@@ -2,7 +2,7 @@
 
 Consulte [EXECUTION_STATE](EXECUTION_STATE.json) para localizar os artefatos e distinguir rodadas encerradas de preparos offline. O replay de c1125 preserva o diagnóstico de medição inválida e identifica o terço inicial da janela como o trecho RTP ausente. O SIP p99 de 415,429 ms segue fora do critério.
 
-O canário NG validou o histograma tracefs nos threads do RTPengine. Colete a distribuição de retornos em um Bridge c128 diagnóstico com a captura PCMA e homologação de carga próprias. Reserve uma janela para repetir o ABBA completo, com o mesmo binário, perfil e captura. A repetição mais recente reprovou o gate de fases SIPp no primeiro braço e detectou QEMU antes do segundo. Compare a cadência por porta nos dois braços de cada par. [Bridge c128](results/P6-PROTOTIPO.md#bridge-c128-com-recepção-nativa) [Histograma](results/P6-PROTOTIPO.md#histograma-do-rtpengine-no-canário-ng)
+O diagnóstico Bridge c128 registrou 614.400 datagramas e poupou 38 chamadas de recepção bem-sucedidas por agrupamento. O par exploratório sem observador mediu +2,68% de CPU por quadro com lote ligado. Complete a comparação em uma janela reservada e mantenha o lote experimental até confirmar o efeito. Priorize a investigação de perfis que apresentem rajadas mensuráveis na mesma porta. [Histograma c128](results/P6-PROTOTIPO.md#histograma-do-bridge-c128) [Par sem observador](results/P6-PROTOTIPO.md#par-c128-sem-observador)
 
 O degrau UDP a 12.800 datagramas/s qualificou dois blocos pareados com 54/54 braços aprovados. O auditor conciliou 460.800 amostras dos 14.400 lotes instrumentados. [Cadência observada por lote](results/P6-PROTOTIPO.md#cadência-observada-por-lote)
 

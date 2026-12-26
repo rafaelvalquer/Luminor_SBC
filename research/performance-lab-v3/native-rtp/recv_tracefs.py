@@ -31,7 +31,7 @@ def read_histogram(raw):
 
 
 @contextmanager
-def observe(pid, namespace, tracefs, helper, out, confirm_stop):
+def observe(pid, namespace, tracefs, helper, out, confirm_stop=None):
     roster = binding(pid)
     if roster["netns"] != namespace:
         raise ValueError("O daemon saiu da rede de teste.")

@@ -139,3 +139,7 @@ Bridge c128 com o RTPengine P6 passou funcionalmente em três braços, com 1.440
 O replay c128 conciliou 1.152.070 ingressos PCMA. A mediana entre quadros no enlace foi 20–22 µs e ficou perto de 20,5 ms na mesma tupla local. A parcela de intervalos de até 1 ms na mesma porta variou de 1,92% a 9,54% entre braços. O WSL expõe eventos tracefs de entrada e retorno de `recvmmsg`. Um novo QEMU ocupou a bancada antes da repetição do ABBA. [Cadência de ingresso por porta](results/P6-PROTOTIPO.md#cadência-de-ingresso-por-porta-local)
 
 O canário NG validou o histograma tracefs nos threads do RTPengine. Ligado, dez retornos de seis e dez `EAGAIN` conferiram com strace. Desligado, houve zero chamadas. A repetição c128 reprovou o gate de fases SIPp no primeiro braço e QEMU impediu o segundo. [Histograma e registros](results/P6-PROTOTIPO.md#histograma-do-rtpengine-no-canário-ng)
+
+O diagnóstico Bridge c128 aprovou 480 chamadas e 614.400 pares PCMA. O tracefs registrou 614.400 datagramas em 614.362 retornos positivos, dos quais 75 datagramas vieram em lotes com mais de um item. O braço instrumentado fica fora do ABBA. [Histograma c128](results/P6-PROTOTIPO.md#histograma-do-bridge-c128)
+
+O par exploratório c128 sem observador passou com 960 chamadas e dois replays. A CPU por quadro foi de 28,18/28,93 µs com lote desligado/ligado. O QEMU apareceu 50,10 s após o NG final no braço ligado e impediu o par em ordem inversa. O bloco permanece sem pares elegíveis pelo critério de ocupação da execução inteira. [Par c128](results/P6-PROTOTIPO.md#par-c128-sem-observador)
