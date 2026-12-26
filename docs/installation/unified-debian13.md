@@ -213,6 +213,17 @@ Os sete ELF das engines foram lidos do próprio pacote da candidata com `unshare
 
 Os logs P7 e P8 ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-admission-e3d4fd36-v2`. Os runners e o CycloneDX ficam em `.worktrees/p7-defer7-offline-recovery/release-admission-e3d4fd36`.
 
+#### SBOM com o executável OpenSIPS pareado
+
+A regressão G.729 identificou que o CycloneDX v4 registrava o OpenSIPS Debian, os cinco módulos Luminor e o daemon RTPengine, com o executável OpenSIPS pareado ausente das evidências ELF. A extração `unshare --mount --propagation private bash sbom/extract-engine-elf-v2.sh` conferiu o manifesto `runtime-sha256.txt` do pacote de engine contra o manifesto `opensips-runtime-v1.sha256` do pacote de configuração. O executável e os cinco módulos passaram na verificação. O ELF pareado tem SHA-256 `1ac19cb89336682c1775a59733d5bb52dcef716bdf7d2270e1f06e1613981583`, Build ID `d09abb9fb6956f16646e70e7faeccff7f1437ff8` e GCC Debian 14.2.0-19. [Regressão com o binário pareado](v0.1.0-debian13-validation.md#codecs-e-acl-em-bancada-isolada-com-a-candidata-ca5c15c8).
+
+`merge-elf-evidence-v2.py` adicionou o registro ao componente Debian `luminor-sbc-opensips-modules`. O documento resultante cobre oito ELF e passou no schema CycloneDX 1.5, com duas gerações de bytes idênticos. Os registros completos do build e as licenças dos pacotes próprios seguem pendentes.
+
+| Evidência em `sbom/` | SHA-256 |
+| --- | --- |
+| `engine-build-evidence-v2/SHA256SUMS` | `167ab511b18d3cf80d9da6d7a3a8180041b7854fcdc83f4854cb5de04c4c2f01` |
+| `luminor-sbc-ca5c15c8-v5.cdx.json` | `04435668759b94d3ac2f6d89ad230730f58158dead3881fd14d43c02a017f927` |
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.

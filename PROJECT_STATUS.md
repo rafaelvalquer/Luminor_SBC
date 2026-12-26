@@ -2,6 +2,10 @@
 
 O [relatório parcial da candidata ca5c15c8](docs/installation/v0.1.0-qualification-report.md) reúne a cobertura atual dos critérios do plano mestre, o pacote, os comandos e os gates pendentes.
 
+## Codecs e ACL passaram com os binários da candidata ca5c15c8
+
+A bancada P0 confirmou 200 RTP em cada perna PCMA ↔ G.729 e os tons decodificados. Os controles de origem e destino fora da política não enviaram INVITE de egresso. A verificação do executável pareado ampliou para oito ELF as evidências do SBOM. [Codecs e ACL](docs/installation/v0.1.0-debian13-validation.md#codecs-e-acl-em-bancada-isolada-com-a-candidata-ca5c15c8) · [CycloneDX v5](docs/installation/unified-debian13.md#sbom-com-o-executável-opensips-pareado).
+
 ## Telefonia passou com a administração parada na candidata ca5c15c8
 
 Um guest Debian 13 confirmou a ausência de ambiente gráfico. Após o failover, a chamada manteve RTP e RTCP nos 6,770 s sem API, Node Agent e PostgreSQL. Na retomada, a observabilidade reconciliou 31 itens e o RTPengine encerrou com zero sessões residuais. [Provas, falhas do runner e hashes](docs/installation/v0.1.0-debian13-validation.md#continuidade-sem-backend-administrativo-na-candidata-ca5c15c8).
