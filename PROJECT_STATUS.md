@@ -2,6 +2,10 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Retenção por transação no bundle de bancada
+
+O manifesto experimental abf4a683 instalou o par W2 e conferiu o TM recompilado. O 200 tardio aos 8,059 s chegou ao B2BUA e o de 36,026 s já não encontrou transação no TM. A correção de ACK e BYE continua pendente. [Comandos, quadros e hashes](docs/development/routing-p5.md#bundle-experimental-com-retenção-por-transação).
+
 ## Fronteira do WAIT no TM
 
 Em 213a9e3e, o 200 enviado 2,019 s após o 487 chegou ao B2BUA sem encontrar a entidade. Aos 8,063 s, o TM já não localizou a transação. O protótipo de retenção por célula compilou. A validação em execução requer bundle de bancada pareado. [PCAP, logs e hashes](docs/development/routing-p5.md#fronteira-do-wait-no-tm).

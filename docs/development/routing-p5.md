@@ -587,6 +587,22 @@ A revisão pré-diff do QG10 identificou que prolongar o WAIT original também d
 
 O launcher recusou o TM substituído no clone por divergência com o manifesto W2. O índice `setup-wait-boundary-213a-armed/rejected-prototype.sha256` tem SHA-256 `90bc00f14128418649523330d37e2784376473aeb1d9172bf89a3b97703a7cab`. O protótipo passou apenas a compilação. O próximo ensaio exige empacotar o TM experimental com identidade própria pelo fluxo de build coordenado e comparar, na mesma bancada, uma célula marcada e outra comum. Verificar o recebimento depois do WAIT nativo e a remoção após o prazo adicional. O ACK e o BYE do diálogo tardio ainda exigem a integração com o B2BUA.
 
+#### Bundle experimental com retenção por transação
+
+A receita `setup-wait-lab-bundle-v2/build.sh` montou a distribuição `0.1.0~ngid8defer16+waitlab1+w2deferred1` de configuração, OpenSIPS e RTPengine. A versão da primeira tentativa foi recusada pelo empacotador porque o sufixo W2 estava antes do rótulo de laboratório. A versão aceita manteve o sufixo `+w2deferred1`. A receita conferiu os manifestos originais, compareu as bibliotecas dinâmicas do TM e montou os três pacotes pelo contrato W2, com novos hashes. O manifesto experimental tem SHA-256 `abf4a6830cf90465817d5d8693d398b67978f3863cefad8137dfbd1d5238aef5`. O arquivo `bundle-waitlab.tar.gz` tem SHA-256 `bdbd1d7e570693cbbd50116ec036d2f52e568fc408aed4b21c701e78c2b2cd23`. O índice `build-evidence.sha256` tem hash `322623f3f72a1b59490c6b5b78b72891ac5751e3ee0c491c3a8bb2483af89670`.
+
+O comando `unshare --net --mount --propagation private bash harness-setup-wait-paired/run.sh` instalou o bundle em Debian 13 QEMU sem NIC. A validação nativa do par W2 passou, os três pacotes apresentaram a versão de bancada e o SHA-256 do TM instalado conferiu. O hook experimental de CANCEL armou a retenção da transação local pendente. O quadro 34 registrou o 487. As três respostas seguintes tiveram o mesmo Call-ID e CSeq com tags distintas.
+
+| Quadro | Tempo após o 487 | Resultado |
+| --- | --- | --- |
+| 38 | 2,021 s | O TM encontrou a transação e o callback B2BUA registrou entidade ausente. |
+| 39 | 8,059 s | O TM ainda encontrou a transação e o callback B2BUA registrou entidade ausente. No bundle original, a resposta equivalente já falhava no lookup do TM. |
+| 40 | 36,026 s | A busca da transação no TM falhou após o prazo adicional de 32 s configurado no protótipo. |
+
+A captura tem SHA-256 `cdf9f3ffa5705fc0cdbadead1ed929288da67096f168f138b07b36c549323bc2`, com zero descartes registrados pelo tcpdump. O controle confirmou zero sessões RTPengine antes e depois e desligamento normal do guest. Os dados ficam em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4/setup-wait-paired-evidence`. O índice `verified-wait.sha256` tem SHA-256 `2c230dacdbfd82f879828a8f0ebf7f5a908dedaf872a3086773f515d273ca8c7`.
+
+A prova cobre a janela de lookup do TM em uma transação marcada e compara o resultado com o bundle original. O encerramento SIP ainda requer tratar o 2xx antes de buscar a entidade removida, enviar ACK a cada resposta e um BYE por diálogo confirmado. Também faltam a comparação simultânea com uma transação comum no mesmo processo, a perda do 200 de CANCEL e o teste de áudio no bundle experimental. A candidata de distribuição continua sendo `213a9e3e`.
+
 ## Prévia HMR no console Alpha
 
 No simulador de rotas, selecione **HMR de INVITE inicial** ou **HMR de resposta ao INVITE**. Informe a revisão, o trunk de ingresso e a mensagem SIP. Para resposta, informe também o número recebido no INVITE. A prévia exibe original, resultado, cabeçalhos alterados, mapeamento de código e hashes da revisão. O conteúdo é exibido como texto. A interface preserva CRLF de uma mensagem colada por inteiro enquanto o texto permanecer intacto.
