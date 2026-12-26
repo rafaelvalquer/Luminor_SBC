@@ -245,7 +245,9 @@
     "evidence": "E:/Luminor-SBC-evidence/P10-order-series.YE9dq9IU",
     "manifest_sha256": "5aafd6077e26d6aec51d8a09eb912481ced09a3cdd0a4d702bbee590d1cfe6f0",
     "result": "Replay dos dois pares históricos com proveniência comum. Estimativa descritiva de +1,72% para o patamar c1250 e +7,34% para a segunda posição. Sete testes de modelo.",
-    "queued_forward_pair": "E:/Luminor-SBC-evidence/P10-frontier-forward-queue.g9JtdObm",
+    "interrupted_forward_pair": "E:/Luminor-SBC-evidence/P10-frontier-forward-queue.g9JtdObm",
+    "interrupted_forward_pair_status": "Sem resultado ou veredito utilizável após reinício do Windows em 2026-12-26T19:14:06.500-03:00. Artefatos preservados.",
+    "queued_forward_pair": "E:/Luminor-SBC-evidence/P10-frontier-forward-queue.9ycsvZi1",
     "next": "Acompanhar a fila atual. Selar o par direto quando concluir e repetir a ordem inversa na mesma bancada antes de reexecutar o auditor."
   },
   "processes": [

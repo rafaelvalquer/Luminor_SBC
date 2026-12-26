@@ -4,6 +4,8 @@
 
 O auditor reproduziu os dois pares c1125/c1250 publicados, com identidades comuns e 1.269 amostras do monitor de ocupação. A decomposição descritiva estimou +1,72% para o custo por pacote em c1250 e +7,34% para a segunda posição. Falta replicar cada ordem para estimar sua variabilidade. Passaram sete testes do modelo, incluindo recusa de manifestos incompletos, lacunas de monitor e reutilização de resultados. [Modelo e artefato](mathematical-models/MODEL.md#decomposição-por-patamar-e-posição)
 
+A tentativa de repetição direta anterior ficou sem resultado após o reinício do Windows. O OpenSIPS, RTPengine e SIPp da nova execução estavam ativos no patamar c1125 na última conferência. O monitor ainda não registrava concorrência. [Estado e diretórios de evidência](EXECUTION_STATE.json)
+
 ## Auditoria de retomada sobre 4ce263b4
 
 A consulta ao GitHub confirmou `4ce263b4`, 24 commits após a referência histórica `c5ca53a5`. O worktree de pesquisa iniciou sem alterações rastreadas e com 9.363 arquivos não rastreados preexistentes. Na raiz `benchmark/capacity-cps10` em `3dc39222`, havia uma alteração em `AGENTS.md` e quatro arquivos não rastreados. As listas completas e o diff da raiz foram preservados em `.work/resume-audit-27d562f30bfd4dd9b4e88dcb8c47b419` no worktree de pesquisa. A lista da pesquisa inclui a listagem da raiz gravada pela própria auditoria. Excluída essa entrada, os inventários anteriores e posteriores conferiram.
