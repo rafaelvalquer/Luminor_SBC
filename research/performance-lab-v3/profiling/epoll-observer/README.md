@@ -39,3 +39,18 @@ O ELF de bancada com SHA-256 `702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc
 A segunda tentativa em namespace privado WSL2, com apenas loopback, passou 24 pings NG sem interpositor e 24 com interpositor. Ambos os daemons saíram com código 0. Os quatro TIDs de `poller` e o de `cpoller` coincidiram com a lista de threads do processo observado. O `cpoller` retornou 24 lotes de um evento, sempre com `maxevents=128`. Os pollers de mídia registraram zero retornos, como esperado para o canário sem RTP. Rodapé com cinco threads, `omitted=0` e `dropped=0`. Na primeira tentativa o controle ficou em 0/24 pings, com causa indeterminada. O resultado confirma o caminho NG e a emissão do relatório. Falta exercitar os pollers de mídia com RTP e comparar a sobrecarga.
 
 Artefatos locais em `.work/p1-epoll-daemon-20261226-013636`. SHA-256 de `canary.json` é `1b8bf0fdc77e8ecd86952d89a9d83562442c83dda194367e57d204fb7c246002` e de `observed.tsv` é `f4fefe38c23eee33f5e8990419aae46efd748307207e433df6345ab826f475b7`.
+
+### Canário PCMA bidirecional
+
+No Debian local, o mesmo binário com quatro pollers encaminhou 160 pacotes PCMA por braço, 80 em cada direção, com bytes RTP completos e portas de origem verificados. Os dois braços encerraram o daemon com código zero e deixaram o namespace de PID sem processos filhos ou listener NG. As duas sessões sintéticas ainda estavam no inventário antes do encerramento do daemon.
+
+O braço observado comprovou o carregamento da biblioteca em `/proc/<pid>/maps` e relatou os cinco TIDs esperados. Um dos quatro pollers devolveu 160 eventos em 83 chamadas positivas, com até dois eventos por retorno. Os outros três tiveram zero retornos. O cpoller teve 17 eventos. A contagem cobre a vida do daemon e pode agrupar notificações. A prova de integridade do RTP vem da comparação dos datagramas. A sobrecarga e a distribuição dos pollers sob carga exigem ensaio separado.
+
+Em Linux com iproute2, GCC, Python com pidfd e suporte a namespaces de usuário, rode no diretório do repositório com um bundle e um diretório de saída ainda inexistente.
+
+```bash
+timeout 70 python3 -B research/performance-lab-v3/profiling/epoll-observer/verify_rtp_canary.py \
+  --runtime /lab/runtime --out /lab/evidence/epoll-rtp
+```
+
+Os artefatos da rodada em `.work/p1-epoll-rtp-20261226-014232` têm SHA-256 `0363ed110dbf61b2d0dea007a331464314067cff58af9e3d8cecd5f8eee4bf46` (`result.json`) e `9d625ed2463cb41bed7de6521e8bad516ac99d348317d97b7b36ad0da8f4d7bc` (`observed.tsv`). O verificador rejeitou cópias alteradas com slot omitido, TID divergente e ausência de prontidão de mídia. As tentativas anteriores expuseram a visão incorreta de interfaces via `/sys` e o uso de um argumento ausente no cliente NG. Os dois problemas tiveram regressões adicionadas à suíte multi-instance.

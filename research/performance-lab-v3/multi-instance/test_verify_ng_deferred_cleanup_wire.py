@@ -1,13 +1,30 @@
 import copy
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from verify_ng_deferred_cleanup import Daemon, Lease, OwnershipError, Session
-from verify_ng_deferred_cleanup_wire import FixtureBackend, observed_session
+from verify_ng_deferred_cleanup_wire import FixtureBackend, observed_session, require_loopback
 
 
 class DeferredCleanupWireTest(unittest.TestCase):
+    def test_loopback_guard_requires_one_interface_in_the_current_namespace(self):
+        with patch("verify_ng_deferred_cleanup_wire.socket.if_nameindex") as interfaces:
+            interfaces.return_value = [(1, "lo")]
+            require_loopback()
+            interfaces.return_value = [(1, "lo"), (2, "eth0")]
+            with self.assertRaises(OwnershipError):
+                require_loopback()
+
+    def test_request_uses_the_ng_client_signature(self):
+        backend = object.__new__(FixtureBackend)
+        backend.proof_guard = Mock()
+        with patch("verify_ng_deferred_cleanup_wire.exchange", autospec=True,
+                   return_value={"result": "pong"}) as exchange:
+            self.assertTrue(backend.healthy())
+            exchange.assert_called_once_with({"command": "ping"}, port=22230)
+        self.assertEqual(backend.proof_guard.call_count, 2)
+
     def setUp(self):
         daemon = Daemon("net:[100]", 2, 10, 22230, 43)
         self.left = Session(daemon, "fixture-a", 1, "from", "to", None, (30000, 30002))

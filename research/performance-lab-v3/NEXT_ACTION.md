@@ -3,7 +3,7 @@
 Consulte [EXECUTION_STATE](EXECUTION_STATE.json) para localizar os artefatos e distinguir rodadas encerradas de preparos offline. O replay de c1125 preserva o diagnóstico de medição inválida e identifica o terço inicial da janela como o trecho RTP ausente. O SIP p99 de 415,429 ms segue fora do critério.
 
 1. Confirme espaço no volume do sistema, resposta do Docker e uma janela sem concorrência das outras cargas antes de iniciar medições no Ryzen.
-2. Exercite os pollers de mídia do [observador epoll por thread](profiling/epoll-observer/README.md) com RTP bidirecional em daemon e namespace descartáveis. O unitário Linux, o controle negativo e o canário NG passaram no Debian local. Compare a sobrecarga em janela dedicada antes da triagem P1.2.
+2. Compare a sobrecarga do [observador epoll por thread](profiling/epoll-observer/README.md) em janela dedicada antes da triagem P1.2. O unitário Linux e os canários NG e PCMA passaram no Debian local.
 3. Execute a [fixture P2 de reconciliação NG](multi-instance/NG_DEFERRED_CLEANUP_WIRE.md) em um daemon descartável. Os testes offline cobrem posse, geração, endpoints e idempotência. A execução no fio precisa confirmar a deleção dirigida e a mídia da sobrevivente com encerramento SIP simulado.
 4. Quando houver bancada dedicada, repita o degrau Bridge c1125 com três capturas nas posições planejadas. Use a série para refinar o intervalo de capacidade e mantenha o teste de recuperação do NG separado da comparação de CPU.
 

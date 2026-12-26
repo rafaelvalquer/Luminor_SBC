@@ -46,7 +46,8 @@ def identity(pid):
 
 
 def require_loopback():
-    if sorted(p.name for p in Path("/sys/class/net").iterdir()) != ["lo"]:
+    # Consulte o namespace de rede do processo, mesmo se /sys veio do pai.
+    if [name for _, name in socket.if_nameindex()] != ["lo"]:
         raise OwnershipError("A fixture requer somente a interface lo.")
 
 
@@ -170,7 +171,7 @@ class FixtureBackend:
         elif command not in ("ping", "list"):
             raise OwnershipError("Comando NG fora da fixture.")
         self.proof_guard()
-        reply = exchange({"command": command, **fields}, port=NG_PORT, timeout=0.5)
+        reply = exchange({"command": command, **fields}, port=NG_PORT)
         self.proof_guard()
         if command in ("list", "query", "delete"):
             self.proof.append({"command": command, "call_id": fields.get("call-id"),
