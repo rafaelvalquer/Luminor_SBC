@@ -1,5 +1,21 @@
 # Restauração integrada em Debian 13 limpo
 
+## Backup e restore com a marca do SIP Ladder no manifesto 7275913d
+
+`run-candidate-p8.sh` aguardou os dois boots da P7, validou os hashes da evidência e abriu o arquivo de distribuição daquele ensaio. Os dois guests Debian 13 em QEMU 10.0.13 instalaram o mesmo manifesto, com seis sistemas ext4 e rede restrita ao loopback. O host conferiu que o perfil e o arquivo de mídia eram idênticos aos da P7. Os scripts estão em `.worktrees/p7-defer7-offline-recovery/release-capture-gap-5bd5a8c5`.
+
+Na origem, o oráculo verificou a marca `capture_gap=true` e `partial=true` em um trace existente após uma atualização autorizada pelo papel do coletor. O backup formato 2 guardou as sete contagens `[2, 14, 26, 4, 4, 0, 8]`, 17 itens de fila e o arquivo frio com recibo. O segundo guest montou o backup somente para leitura, rejeitou o hash incorreto e restaurou o snapshot correto. A marca do mesmo trace estava presente antes de iniciar o replay. O replay reconciliou três sessões e a quarta chamada passou com RTP e RTCP em ambos os sentidos. O destino terminou com quatro sessões, 28 CDRs, oito tentativas, emissores RTCP conferidos e filas drenadas.
+
+O backup original manteve o hash. Os inventários Debian dos dois guests foram iguais por nome, versão e arquitetura, incluindo os sete pacotes entregues. A prova mantém o restore em guests descartáveis. O backup verificado segue disponível para as provas de corte.
+
+| Artefato em `/root/luminor-p7/candidate-capture-gap-5bd5a8c5-v2/p8-proof` | SHA-256 |
+| --- | --- |
+| `capture/evidence/manifest.json` | `58fee56d45647335b0c6cf25f4759c41a8c36ac1cfb0eb1cdbf0a95289d99501` |
+| `capture/evidence.sha256` | `6d6fd69d7967d328da68eebf468d5f92e337c18d44c8de2dc462fa2acbf8ef3d` |
+| `backup-tested.raw` | `8660e2f417d36b38076910ca636e32be62e73e3dfc938f9023a70b2af9e74b37` |
+| `restore/evidence.sha256` | `6982ad235e6332f31d926fca0250fc002a3c0f7007136adad498adf77ffe2528` |
+| `restore/evidence/destination-4/call.pcap` | `e8227ad7b71742ff8c4b133e4bbba48a40f7417679fdaab9cca07b3963fb8975` |
+
 ## Backup W2/r2 com o Alpha empacotado em 6e5b0e17
 
 A captura usou o mesmo manifesto `210732ab` aprovado nos [dois boots da P7](unified-debian13.md#repetição-dos-dois-boots-no-alpha-com-paridade-w2) e na [publicação e rollback](../architecture/routing-manager-v2.md#publicação-e-rollback-no-alpha-empacotado). Em `LuminorP7Debian13`, o comando `unshare --mount --propagation private bash p8-host-verified-wsl.sh capture p8-parity-6e5b0e17` instalou o Alpha em um guest Debian 13 limpo, QEMU 10.0.13 sem NIC, com kernel `6.12.122+deb13-amd64` e seis sistemas de arquivos ext4 distintos. O executável fica em `.worktrees/p7-defer7-offline-recovery/p8-parity-harness-6e5b0e17`. A montagem temporária da árvore de construção economiza espaço em disco. As imagens e as evidências ficam em `/root/luminor-p7/p8-parity-6e5b0e17` no WSL.

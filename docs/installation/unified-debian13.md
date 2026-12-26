@@ -132,6 +132,14 @@ A prova externa da P7 exige armazenamento ext4 separado. A capacidade e a estabi
 
 O build offline da mesma árvore com `vite build --sourcemap hidden` reproduziu os hashes dos três assets extraídos do Alpha `fd92f10c`. O mapa isolado do JavaScript confirmou React 19.2.9, React DOM 19.2.9 e Scheduler 0.27.0. O CycloneDX npm completo registrou 24 componentes na árvore instalada de build. Em `release-capture-gap-5bd5a8c5/console-evidence`, `composition.json` tem SHA-256 `050690073da5685c25c7bcdcaad2c0394ed08529aaf33d12a233bf25d1d6a36b` e `npm-all.cdx.json` tem `fc3ff1ad93fac7d6e077800fba7eab7e5c5609b385e13bae39bf1cf2b46de603`.
 
+#### Inventário Debian instalado no manifesto 7275913d
+
+O status dpkg foi extraído em leitura do disco desligado da origem P8. A simulação `apt-get --simulate check` sem listas externas confirmou consistência. A consulta conferiu os sete pacotes distribuídos por nome, versão e arquitetura entre os 464 instalados. A comparação de `go version -m` preservou as dependências dos oito executáveis em relação ao manifesto anterior.
+
+A consolidação CycloneDX 1.5 combinou a instalação Debian, os oito binários Go e os componentes npm medidos no manifesto `7275913d`. A revisão com o grafo Debian preservou 517 componentes e 462 blocos de dependência, incluindo 1.478 vínculos Debian diretos. As 46 cláusulas de resolução em aberto e a auditoria de licenças permanecem na agenda. O documento mantém a indicação de composição incompleta.
+
+`release-capture-gap-5bd5a8c5/console-evidence/luminor-sbc-7275913d-v2.cdx.json` passou na validação de schema e tem SHA-256 `55f892274beaa66ee5dc2476f7bc08a821bee6bcdae1abbef6ca44dabbf15219`. O grafo Debian em `/root/luminor-p7/candidate-capture-gap-5bd5a8c5-v2/sbom-debian-graph/installed-debian-graph.json` tem SHA-256 `f00dad30769d56036655d675fdb7240b48db52e09c387b9686f8eb2ec089d13a`.
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.

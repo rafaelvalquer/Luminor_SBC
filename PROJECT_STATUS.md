@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Restore P8 preservou a marca do Ladder na candidata 7275913d
+
+Origem e destino P8 instalaram os mesmos 464 pacotes Debian. O backup guardou 17 itens pendentes e a indicação de captura parcial. O destino recusou hash incorreto, manteve a marca no restore válido e passou uma nova chamada, chegando a quatro sessões, 28 CDRs e oito tentativas. O SBOM da mesma instalação foi atualizado com 1.478 vínculos Debian. [Backup e restore](docs/installation/restored-clean-debian13.md#backup-e-restore-com-a-marca-do-sip-ladder-no-manifesto-7275913d) · [Inventário](docs/installation/unified-debian13.md#inventário-debian-instalado-no-manifesto-7275913d).
+
 ## Dois boots da P7 passaram na candidata completa
 
 O manifesto `7275913d` passou credenciais nativas, verificação de 11 itens offline, replay, reentrega e ciclo r2 → r1 → r2 em Debian 13 QEMU. O fim da prova reconciliou seis sessões, 42 CDRs e 12 tentativas, com fila vazia. A P7 externa mantém o pré-requisito de ext4 separado. [Prova e hashes](docs/installation/unified-debian13.md#persistência-p7-na-candidata-7275913d).
