@@ -22,6 +22,8 @@ O recorte usa a árvore npm instalada de produção, com versões, licenças e r
 
 A prova local do empacotador usou binários Go sintéticos e o build real do Console. O arquivo em `.worktrees/p7-frontend-sbom-test/alpha-test/build/release/sbom/console-npm.cdx.json` tem SHA-256 `2d13709938c957fe2a14edd7abdc8d27a5c447c0e60b1dbf029cd91099cd79a2`. A execução do inventário com pacote Debian sintético conferiu arquivo e manifesto, aceitou o tarball legado e recusou digest incorreto antes de criar o diretório de saída. O manifesto de `inventory-test.Bwo88L/with-sbom-inventory` tem SHA-256 `b4f81393430ef7a9f2cb0348453c0fb95cf9cdf29992380fef2767806079aa4f`. A instalação de uma candidata que inclua esse CycloneDX ainda precisa ser verificada em Debian 13.
 
+Para o bundle defer7 recuperado, o build do Console com Node 22.17.0, `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0` reproduziu byte a byte os três assets do Alpha `d09edc0`. O diretório `.worktrees/p7-defer7-offline-recovery/console-defer7` guarda o CycloneDX npm de produção, o SHA-256 do lockfile, os hashes dos assets e o vínculo com a revisão e o manifesto original. O SHA-256 de seu manifesto é `c59fee452f00faa99929beaac199ca20307e9ae8603dad28d8c0195eaae36efa`. Esse inventário acompanha o bundle externamente.
+
 O host precisa ter os repositórios Debian Trixie e Debian Security configurados para resolver as dependências. O instalador respeita o pin exato do `rtpengine-daemon` declarado pelo pacote Luminor. Em operação offline, preserve os índices APT e pré-carregue o cache dos pacotes Debian correspondentes. O instalador faz o APT rodar sem acesso à rede nessa modalidade.
 
 ## Executar a instalação

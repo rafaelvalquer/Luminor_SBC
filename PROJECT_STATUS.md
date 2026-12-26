@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Prova persistente local da P7 aprovada no bundle defer7
+
+A extração somente leitura do volume Docker recuperou os sete pacotes, a raiz Debian, o spool legado e as evidências originais. Os dois boots QEMU em WSL separado passaram com o mesmo manifesto. A prova verificou 11 itens offline, replay idempotente, SIP Ladder pós-reboot, áudio e downgrade r2 → r1 → r2. A sonda executou no guest, sem amostras de espera por lock. A causa do incidente anterior aguarda recorrência instrumentada. A homologação mantém pendentes a prova funcional externa, QG7, o cenário integral e o soak. O Console do manifesto teve seus três assets reproduzidos e inventariados. [Execução local](docs/architecture/rtp-ng-context-identity.md#recuperação-do-bundle-e-retomada-da-vm-em-wsl-separado) · [Inventário npm](docs/installation/unified-debian13.md#inventário-npm-do-console).
+
 ## Cancelamento da escrita do SIP Ladder
 
 O escritor Go liberou a chave do trace após cancelamento enquanto a tabela de mensagens estava bloqueada no PostgreSQL 17.12. O controle passou em 12 repetições e a reentrega após liberar a tabela gravou uma mensagem. Falta capturar o bloqueador real no Debian 13. A consulta à fixture expirou e os 25 manifestos exportados examinados não incluem o defer7. [Prova e pré-requisito da P7](docs/architecture/rtp-ng-context-identity.md#cancelamento-da-escrita-do-ladder).
