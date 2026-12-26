@@ -341,6 +341,25 @@ O monitor encontrou QEMU em 264 de 635 amostras. A primeira observação ocorreu
 
 A evidência está em `E:/Luminor-SBC-evidence/P10-frontier-forward-queue.OiUu4GyF/pair`, com SHA-256 do manifesto `c429f1b0b38ccb27e3dc0453c44d1b6d18c8c359288e90f55708ea93500ce2d6`. O replay de mídia está em `E:/Luminor-SBC-evidence/P10-pair-media.BYS0Az08`, com SHA-256 do manifesto `a66693042e02684ab7359783d5a306ca60b5484acc37493a903133486e8c1d7d`.
 
+### Calibração da telemetria do host Windows
+
+Em PowerShell no host, o coletor registra o inventário de CPUs lógicas, os contadores CIM e a duração de cada consulta em UTC e no relógio monotônico. Ele seleciona a consulta WSL mais curta de três tentativas em cada fronteira. A primeira sondagem usou uma única consulta e registrou 2,29 s na âncora inicial, que excede o limite de 250 ms do auditor.
+
+```powershell
+./research/performance-lab-v3/capacity/sample_windows_cpu.ps1 `
+    -Distribution LuminorP7Recovery -OutputPath E:/evidencias/host.jsonl -Count 22 -IntervalMs 2000
+```
+
+O replay recebe a trilha do host e o `sampler.jsonl` do guest.
+
+```bash
+python3 -B research/performance-lab-v3/capacity/audit_host_cpu_alignment.py host.jsonl sampler.jsonl
+```
+
+Sem carga SIP, a cadência de dois segundos alinhou 42 amostras de guest a 22 consultas do host com 32 CPUs lógicas. A incerteza estimada do offset foi de 38 ms, o maior limite de alinhamento das consultas foi de 948 ms e a consulta mais longa durou 702 ms. O PowerShell consumiu 1,797 s de CPU em 42,275 s de coleta, cerca de 4,25% de uma CPU lógica. Esse valor cobre o processo PowerShell. As consultas WMI e as chamadas de âncora têm custos próprios. O Windows retornou os timestamps do provedor como nulos. O auditor trabalha na interseção das duas trilhas e estima a proximidade dos horários de consulta. Um benchmark ainda exige cobertura da janela sustentada e um controle pareado de interferência. Os índices de CPU do Windows ficam independentes dos índices WSL.
+
+A evidência está em `E:/Luminor-SBC-evidence/P10-host-alignment-8a5b00eeaa124913944bfe6d751907c0`. O SHA-256 de `alignment.json` é `6129934b8b90f9c21328fa7fa4c5493ecc964aa1a986bfe57dc7bdd8868707aa`. Passaram 14 testes da suíte de capacidade, incluindo quatro controles de alinhamento.
+
 Evidência em `E:/Luminor-SBC-evidence/P10-frontier-reverse-94be8076`, SHA-256 de `pair-evidence.sha256` `b45ed93308db40380fefbf085d1f80b0c803e077b0108bd8257d7eab914162c5`. Replay de mídia em `E:/Luminor-SBC-evidence/P10-pair-media.BdaEPKUV`, SHA-256 de `manifest.sha256` `ccd1f2e576f156d8a80bafe7876a0aa5f3d3100466a09fcde1a6d57e32d49dea`. As 217 regressões passaram.
 
 #### Ordem inversa em bancada livre

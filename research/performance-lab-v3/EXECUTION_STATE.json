@@ -259,6 +259,13 @@
     "second_shared_forward_result": "3.679 chamadas e DELETEs, 1.040.690 pares PCMA íntegros. QEMU em 264 de 635 amostras no c1250. c1125 individual em janela livre: 16,897 µs de CPU RTPengine por pacote.",
     "next": "Qualificar a coleta de CPU lógica no Windows e correlacioná-la ao sampler do guest por relógio. Reservar uma janela inteira antes de retomar os pares P10."
   },
+  "windows_host_alignment_checkpoint": {
+    "base": "265c87d4",
+    "evidence": "E:/Luminor-SBC-evidence/P10-host-alignment-8a5b00eeaa124913944bfe6d751907c0",
+    "report_sha256": "6129934b8b90f9c21328fa7fa4c5493ecc964aa1a986bfe57dc7bdd8868707aa",
+    "result": "Calibração em repouso: 42 amostras WSL e 22 consultas Windows de 32 CPUs. Incerteza do offset de 38 ms, maior limite de alinhamento de 948 ms e 1,797 s de CPU do PowerShell em 42,275 s. Quatorze testes da suíte de capacidade.",
+    "next": "Medir interferência do coletor em bloco c16 controle/observado nas duas ordens e exigir cobertura temporal da janela sustentada."
+  },
   "processes": [
     {
       "exec_session": 86928,
@@ -444,7 +451,7 @@
       "container": "luminor-v3-p1-size-20261226-004207"
     }
   ],
-  "next_action": "Qualificar a telemetria do host Windows para explicar a variação do c1125 e reservar uma janela completa para novos pares P10. Em P3, qualificar o gerador externo e o enlace em Linux nativo para comparar kernel e userspace.",
+  "next_action": "Medir a interferência do coletor Windows em c16 controle/observado nas duas ordens antes de repetir P10. Em P3, qualificar o gerador externo e o enlace em Linux nativo para comparar kernel e userspace.",
   "results": [
     "results/P4-BRIDGE-NATIVE-AND-EIGHT.md",
     "results/RC2-MEDIA-LAYOUT.md",

@@ -10,6 +10,8 @@ A repetição direta completou 3.679 chamadas e 3.679 DELETEs, com 1.019.363 par
 
 A segunda repetição direta voltou a passar funcionalmente com 3.679 chamadas, 3.679 DELETEs e 1.040.690 pares PCMA íntegros. O QEMU voltou a atravessar a janela c1250 e o par permanece fora da série de custo. Os quatro braços c1125 com janela livre e mesmo dimensionamento mostram variação de 15,87% em CPU por pacote, com volume NG variando 0,022%. [Repetibilidade c1125](mathematical-models/MODEL.md#variação-do-c1125-em-janelas-sem-qemu-observado)
 
+O alinhamento Windows/WSL passou na calibração em repouso. Foram 42 amostras WSL associadas a 22 consultas CIM, com 32 CPUs lógicas e 38 ms de incerteza estimada entre relógios. A interferência da coleta sob carga permanece pendente. [Calibração e limites](capacity/README.md#calibração-da-telemetria-do-host-windows)
+
 ## Auditoria de retomada sobre 4ce263b4
 
 A consulta ao GitHub confirmou `4ce263b4`, 24 commits após a referência histórica `c5ca53a5`. O worktree de pesquisa iniciou sem alterações rastreadas e com 9.363 arquivos não rastreados preexistentes. Na raiz `benchmark/capacity-cps10` em `3dc39222`, havia uma alteração em `AGENTS.md` e quatro arquivos não rastreados. As listas completas e o diff da raiz foram preservados em `.work/resume-audit-27d562f30bfd4dd9b4e88dcb8c47b419` no worktree de pesquisa. A lista da pesquisa inclui a listagem da raiz gravada pela própria auditoria. Excluída essa entrada, os inventários anteriores e posteriores conferiram.
