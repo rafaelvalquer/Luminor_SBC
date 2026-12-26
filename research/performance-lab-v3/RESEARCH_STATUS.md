@@ -70,6 +70,8 @@ O c1125 completou a qualificação do recorte tracefs com 32 MiB por CPU, 1.943.
 
 O gate do par c1000/c1125 foi validado offline. Os dois pares históricos permaneceram inelegíveis. O c1000 histórico passou individualmente e carece de prova do módulo carregado e de `-nostdin` para a comparação. As 217 regressões passaram. O Ryzen tinha QEMU ativo e cerca de 94 MiB livres no volume do sistema na última verificação. [Gate do par](capacity/README.md#comparação-entre-dois-patamares)
 
+O executor P10 completou 1.652/1.652 e 1.777/1.777 chamadas nos dois braços sem observador, com seis amostras RTP e zero sessões residuais. O auditor retornou `REVISAR` para o par por diferenças de memória compartilhada, portas e timeouts. O executor passou a usar o dimensionamento do c1125 nos dois braços. A comparação com recursos equivalentes segue pendente. [Execução local do par](capacity/README.md#execução-local-do-par)
+
 O Windows reportou 0x80070070 com cerca de 21 MiB livres em C:. O reinício do Docker recuperou o daemon e outros projetos voltaram a subir. A triagem P1.2 tem uma rodada interrompida antes de produzir evidência válida. A retomada de carga depende de espaço no volume do sistema e de uma reserva exclusiva do Ryzen.
 
 A reconciliação P2 passou em duas rodadas no Debian WSL2, com 32 regressões multi-instance aprovadas. Cada prova confirmou um DELETE para A e 160 pacotes PCMA da sessão B intactos. [Prova no fio](multi-instance/NG_DEFERRED_CLEANUP_WIRE.md)

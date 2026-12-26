@@ -22,6 +22,7 @@ deadline=130
 strict=()
 poller_args=()
 observer_args=()
+resource_args=()
 user_namespace=(--user --map-root-user)
 if [[ ${LUMINOR_BRIDGE_TRACEFS:-} || ${LUMINOR_BRIDGE_TID_HELPER:-} || ${LUMINOR_BRIDGE_TRACE_INSTANCE:-} ]]; then
     [[ $EUID == 0 && $layout == bridge-no-stdin && $profile =~ ^(c16|c1000|c1125)$ ]]
@@ -221,6 +222,10 @@ run_id=wsl-bridge-diagnostic-$profile-$layout
 if [[ $profile == c1000 || $profile == c1125 || $profile == c128-epoll || $profile == c1000-epoll ]]; then
     run_id=$(basename -- "$out")
 fi
+if [[ ${LUMINOR_BRIDGE_PAIR_RESOURCES:-} == 1 ]]; then
+    [[ $layout == bridge-no-stdin && $profile =~ ^(c1000|c1125)$ && ${#observer_args[@]} == 0 ]]
+    resource_args=(--opensips-shm-mib 2048 --rtpengine-sizing-calls 1125)
+fi
 taskset -c "$support_cpu" bash "$here/../network/observe_ng.sh" "$scratch/ng" \
     python3 -B "$repo/benchmarks/capacity-cps10/generator/experiment.py" \
     --runtime "$runtime" --compile-trunks "$repo/engines/opensips/compile-trunks.py" \
@@ -230,4 +235,4 @@ taskset -c "$support_cpu" bash "$here/../network/observe_ng.sh" "$scratch/ng" \
     --tcpdump-cpu "$support_cpu" --tcpdump-user "$capture_user" \
     --rtpengine-threads "$pollers" --capture sip --rtp-capture sample \
     --rtp-sample-seconds 1.2 --rtp-sample-count "$rtp_samples" --keep-full-pcap --exploration \
-    "${poller_args[@]}" "${observer_args[@]}" "${strict[@]}" "${stdin_args[@]}" --out "$scratch/bridge"
+    "${poller_args[@]}" "${observer_args[@]}" "${resource_args[@]}" "${strict[@]}" "${stdin_args[@]}" --out "$scratch/bridge"

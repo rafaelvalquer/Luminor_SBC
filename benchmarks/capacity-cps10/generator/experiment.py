@@ -531,6 +531,8 @@ def main() -> int:
     parser.add_argument("--rc2-lib", type=Path, default=None)
     parser.add_argument("--g729-lib", type=Path, default=None)
     parser.add_argument("--opensips-shm-mib", type=int, default=None)
+    parser.add_argument("--rtpengine-sizing-calls", type=int,
+                        help="dimensiona portas e timeouts do relay para o maior patamar do par")
     parser.add_argument("--opensips-startup-timeout", type=float, default=15.0,
                         help="prazo em segundos para confirmar o listener antes da carga")
     parser.add_argument("--veth-generator-netns", type=Path,
@@ -614,6 +616,11 @@ def main() -> int:
         parser.error("ajustes via ambiente exigem expectativas de topologia explícitas")
 
     mode = scenarios.canonical_mode(args.mode)
+    if args.rtpengine_sizing_calls is not None and (
+        args.rtpengine_sizing_calls < args.calls or mode != "bridge" or not args.exploration
+        or args.qualification or args.p4_instances
+    ):
+        parser.error("--rtpengine-sizing-calls exige Bridge exploratório e patamar pelo menos igual a --calls")
     if args.rtpengine_p6_recv_batch and (mode != "bridge" or not args.exploration or args.qualification):
         parser.error("--rtpengine-p6-recv-batch exige Bridge exploratório")
     if args.rtpengine_p6_tracefs and (
@@ -1015,8 +1022,12 @@ def main() -> int:
         # SBC: RTPengine + OpenSIPS
         relay_binary = str(args.runtime / "bin/rtpengine")
         lead = p4_layout.daemons[0] if p4_layout else None
+        sizing_calls = args.rtpengine_sizing_calls or args.calls
+        sizing_duration_s = sizing_calls / args.caps
+        relay_timeout_s = int(sizing_duration_s + settle + args.window + rate["stagger_last_s"]
+                              + sizing_duration_s + 60.0 + rtp_quiet_ms / 1000)
         rtp_cmd = [relay_binary] + rtpengine_extra_args(
-            ng_port, args.calls, int(total_runtime_s),
+            ng_port, sizing_calls, relay_timeout_s,
             [f"--num-threads={len(lead.cpus)}"] if lead else tuning,
             media_ports=(lead.port_min, lead.port_max) if lead else None)
         launch_cmd = rtp_cmd

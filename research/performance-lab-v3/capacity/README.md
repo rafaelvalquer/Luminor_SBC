@@ -235,6 +235,29 @@ python3 -B research/performance-lab-v3/capacity/bridge_bracket.py "$c1000/bridge
 
 O replay offline no Debian WSL2 sobre `11cc3025` conferiu os manifestos de três rodadas e rejeitou os dois pares. O c1000 histórico preservou `PASS_EXPLORATORIO` individual e carece de prova de módulo e `-nostdin` para o par. O c1125 histórico falhou nos gates SIP/RTP e tinha cobertura RTP parcial. O c1125 com recorte permaneceu inelegível para capacidade pelo tracefs. A regressão com fixtures confirmou aceitação de dois braços equivalentes e recusa com argumentos divergentes ou sobreposição. As 217 regressões passaram. Evidência em `E:/Luminor-SBC-evidence/P10-bracket-pair.164INl3w`, SHA-256 de `manifest.sha256` `a4e04b85f0e077c002d19c2bb4ee032d3edd328d9dce375b5833f571ac588dab`.
 
+#### Execução local do par
+
+No Debian WSL2, use um diretório de evidência novo em E:. A opção `--preflight-only` registra volumes e processos, verifica a trava e confere o runtime quando a bancada está livre. A execução completa mantém a trava compartilhada com as outras campanhas, chama o runner de namespaces para cada patamar e registra processos concorrentes a cada segundo. A amostragem é feita na CPU lógica 4, fora das reservas de SIP, mídia, gerador e captura. Se outro processo monitorado aparecer durante o primeiro braço, o executor preserva esse braço e impede o segundo. Os arquivos `status`, `occupancy.log`, os códigos de saída e `pair.json` documentam o resultado.
+
+```bash
+bash research/performance-lab-v3/capacity/run_local_bridge_pair.sh "$runtime" "$saida_nova"
+```
+
+A fixture de orquestração validou os caminhos de bancada ocupada, pré-teste sem carga, par exploratório, concorrência entre braços e reprovação do auditor. As 217 regressões passaram. Evidência em `E:/Luminor-SBC-evidence/P10-local-pair-check.yp7kg3cB`, SHA-256 de `manifest.sha256` `caa9bd39357323b5d5520ab1f8c1e64e6c6e9cbe75bbaf58ff678083990839b6`.
+
+O primeiro par sem observador executou os dois patamares no Debian WSL2 sobre `f62b76fe`. As 584 amostras de ocupação ficaram sem processos concorrentes monitorados. Cada braço sustentou 10 CAPS, entregou três capturas RTP válidas e terminou sem sessões NG residuais.
+
+| Braço | Chamadas concluídas | p99 SIP | Maior p99 direcional RTP amostral | Maior jitter amostral | CPU média RTPengine em um núcleo | RSS pico SBC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| c1000 | 1.652/1.652 | 16,367 ms | 3,474 ms | 8,138 ms | 207,424% | 254,41 MiB |
+| c1125 | 1.777/1.777 | 14,298 ms | 2,169 ms | 9,175 ms | 243,322% | 263,91 MiB |
+
+Os dois braços passaram individualmente. O gate do par retornou `REVISAR` pela diferença no dimensionamento automático. O c1000 iniciou com 512 MiB de memória compartilhada do OpenSIPS, portas RTP até 18.000 e timeouts do RTPengine de 445/505 s. O c1125 usou 2.048 MiB, portas até 18.500 e timeouts de 470/530 s. A configuração OpenSIPS, os binários, o módulo carregado e o ambiente conferiram. Os valores de CPU permanecem observações individuais; o experimento pareado ainda requer a repetição sob o mesmo dimensionamento.
+
+O executor passa a fixar os recursos dos dois braços para c1125, com 2.048 MiB no OpenSIPS e portas e timeouts dimensionados para 1.125 chamadas no RTPengine. A oferta de tráfego e o tempo de execução de cada braço seguem seu próprio patamar. Evidência da primeira execução em `E:/Luminor-SBC-evidence/P10-local-pair-f62b76fe`, SHA-256 de `pair-evidence.sha256` `e80e5ef4de22d83eb24e6c9d6ffe35eee881804b9eb7eb89b4fde7b045e4fc05`.
+
+O replay SIP do c1125 sem observador registrou zero setups acima de 200 ms, p99 sustentado de 7,183 ms e máximo de 36,501 ms. O primeiro DELETE respondeu em 0,224 ms. Evidência em `E:/Luminor-SBC-evidence/P10-SIP-setup.vvcoobZ8`, SHA-256 de `manifest.sha256` `8cd6949bf7c6cd6664b4378dd0445bd0da0f9d58f7debc3810440ff9c983ca4e`. A fixture que exige o dimensionamento comum e as 217 regressões passaram, com manifesto `b466fbe55560b3fba9704cfc7a0008533110c77825270ef86aedfb4d400c9268` em `E:/Luminor-SBC-evidence/P10-local-pair-check.TiGlpydt`. A rodada de carga com os recursos igualados permanece pendente.
+
 ## Auditoria PCMA dos trechos capturados
 
 O auditor verificou o SHA-256 de oito PCAPs e comparou os bytes dos pares por shard, direção, SSRC, sequência e timestamp RTP. A posição dos pacotes sem par foi calculada em cada lado, entre o primeiro e o último pacote pareado do mesmo SSRC.

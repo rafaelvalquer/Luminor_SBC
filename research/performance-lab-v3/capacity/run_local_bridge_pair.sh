@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Executa c1000 e c1125 na mesma reserva do Ryzen, sem instrumentação das engines.
+set -euo pipefail
+umask 077
+
+if [[ $# -lt 2 || $# -gt 3 || ( $# == 3 && $3 != --preflight-only ) ]]; then
+    printf 'Uso: %s RUNTIME SAIDA_NOVA [--preflight-only]\n' "$0" >&2
+    exit 2
+fi
+
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+runtime=$(realpath -e -- "$1")
+out=$2
+mkdir -- "$out"
+out=$(realpath -e -- "$out")
+monitor=
+stop_monitor() {
+    if [[ $monitor ]]; then
+        kill "$monitor" 2>/dev/null || true
+        wait "$monitor" 2>/dev/null || true
+        monitor=
+    fi
+}
+trap stop_monitor EXIT
+
+status() { printf '%s\n' "$1" > "$out/status"; }
+contention_observed() { awk 'NF > 1 { found=1 } END { exit !found }' "$out/occupancy.log"; }
+scan() {
+    ps --cols 160 -eo pid=,stat=,comm= | awk -v include_sbc="$1" '
+        $2 !~ /^Z/ && ($3 ~ /^(qemu-system-|apt-get$|dpkg$)/ ||
+                     (include_sbc && $3 ~ /^(sipp|opensips|rtpengine)$/)) {print $1 ":" $3}
+    '
+}
+
+df -PB1 -- /mnt/c /dev/shm "$out" > "$out/space.txt"
+exec 9>>/dev/shm/luminor-epoll-abba.lock
+if ! flock -n 9; then
+    status BANCADA_OCUPADA
+    exit 3
+fi
+scan 1 > "$out/preflight.log"
+if [[ -s $out/preflight.log ]]; then
+    status BANCADA_OCUPADA
+    exit 3
+fi
+
+runner=$here/run_local_bridge_diagnostic.sh
+auditor=$here/bridge_bracket.py
+(cd -- "$runtime" && sha256sum -c --strict --quiet SHA256SUMS)
+sha256sum -- "$runtime/SHA256SUMS" "$runner" "$auditor" "$here/../../../benchmarks/capacity-cps10/generator/experiment.py" \
+    > "$out/inputs.sha256"
+if [[ ${3:-} == --preflight-only ]]; then
+    status PRE_TESTE_APROVADO
+    exit 0
+fi
+
+unset LD_PRELOAD LUMINOR_RTPENGINE_EXTRA_ARGS LUMINOR_RTPENGINE_IO_URING_BUFFERS
+unset LUMINOR_BRIDGE_TRACEFS LUMINOR_BRIDGE_TID_HELPER LUMINOR_BRIDGE_TRACE_INSTANCE
+(
+    exec 9>&-
+    taskset -pc 4 "$BASHPID" >/dev/null
+    while :; do
+        seen=$(scan 0 | paste -sd, -)
+        printf '%s %s\n' "$(date +%s.%N)" "$seen"
+        sleep 1
+    done
+) > "$out/occupancy.log" &
+monitor=$!
+status EM_EXECUCAO
+
+for profile in c1000 c1125; do
+    scan 1 > "$out/$profile.preflight.log"
+    if [[ -s $out/$profile.preflight.log ]] || ! kill -0 "$monitor" || contention_observed; then
+        status BANCADA_OCUPADA_OU_MONITOR_INDISPONIVEL
+        exit 3
+    fi
+    rc=0
+    LUMINOR_BRIDGE_PAIR_RESOURCES=1 bash "$runner" "$runtime" "$out/$profile" bridge-no-stdin "$profile" \
+        > "$out/$profile.log" 2>&1 || rc=$?
+    printf '%s\n' "$rc" > "$out/$profile.exit-code"
+    if [[ $rc != 0 ]]; then
+        status RODADA_INTERROMPIDA
+        exit "$rc"
+    fi
+done
+
+scan 0 > "$out/postflight.log"
+if ! kill -0 "$monitor"; then
+    status MONITOR_INDISPONIVEL
+    exit 3
+fi
+stop_monitor
+
+rc=0
+python3 -B "$auditor" "$out/c1000/bridge" 1000 1125 --audit-existing \
+    --compare-with "$out/c1125/bridge" > "$out/pair.json" || rc=$?
+if [[ -s $out/postflight.log || ! -s $out/occupancy.log ]] || contention_observed; then
+    status BANCADA_COMPARTILHADA_OU_SEM_AMOSTRAS
+    exit 3
+fi
+if [[ $rc != 0 ]]; then
+    status REVISAR
+    exit "$rc"
+fi
+status PAR_EXPLORATORIO
