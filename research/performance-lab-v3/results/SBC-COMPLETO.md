@@ -78,6 +78,14 @@ O par 1×4 → 2×2 também passou nos sete gates, no replay monotônico, na con
 
 O 2×2 reduziu 12,95% da CPU dos processos do SBC por pacote, 13,63% no RTPengine e 10,51% no contêiner da rodada. A redução por pacote no SBC se repetiu nas duas ordens. O RSS do SBC aumentou em ambas, entre 8,01% e 9,52%. As diferenças no p99 SIP monotônico, no p99 RTP e na ocupação do guest mudaram de sinal conforme a ordem. O 2×2 segue como candidata de Bridge para o próximo degrau c752. A capacidade acima de c688, a estabilidade de 30 minutos e a comparação 4×1 no perfil completo seguem em aberto. [Artefatos e hashes](../EXECUTION_STATE.json)
 
+#### Primeiro degrau acima de c688
+
+O 2×2 em c752/90 s completou 1.704 chamadas a 10,0111 CAPS, com média de 753,017 sessões e 753 exibidas no Console. O PostgreSQL conciliou 8.520 marcos CDR, o NG terminou sem resíduos e o recorder reteve 25.628.162 registros RTP sem descartes. Foram 127,360 s de CPU dos processos do SBC e 384,28 MiB de RSS. O SIPp usou 34,725% do orçamento do gerador, com 11,461% de um núcleo no processo de maior média. O observador cobriu a janela sem concorrência de laboratório e o contêiner não registrou throttling.
+
+O executor registrou `INVALID_MEASUREMENT`. Os dois primeiros recortes excederam o p95 de 5 ms em 367 e 301 direções de fluxo, respectivamente. O terceiro ficou dentro do limite por fluxo. O p99 RTP agregado dos recortes foi de 8,624, 7,796 e 1,375 ms. A auditoria independente aprovou o manifesto, DELETE, payload dos três recortes e cabeçalhos contínuos, com zero lacunas, duplicação ou reordenação em 3.268 direções estáveis. O resultado original continua excluído por qualidade temporal. A comparação dos timestamps de datagramas de controle em torno das duas amostras reprovadas encontrou variação de offset de 0,270 e 0,052 ms. Essa observação é amostral e cobre o relógio do controle SIP/NG. O p95 de RTP permanece medido pelo PCAP de mídia. O próximo degrau de refinamento é c720. [Caminho e hash](../EXECUTION_STATE.json)
+
+O replay vinculou o sidecar ao PCAP original e confirmou SIP/NG, com p99 SIP monotônico de ingresso de 17,269 ms. O replay suplementar de mídia reprovou os mesmos dois recortes. A auditoria CDR independente conciliou os 1.704 Call-IDs. O refinamento c720 iniciou a 10 CAPS e 90 segundos nas mesmas condições.
+
 ### Ryzen 9 5950X
 
 | Cenário | Referência de concorrência | Limite e ponto de partida |
@@ -215,6 +223,8 @@ Foram pareados 42.001 pacotes Bridge no Standard e 42.000 no Luminor. Os recorte
 A Lightsail é laboratório funcional. A fila exclusiva respondeu livre no preflight. Tinha 2 vCPUs, 939 MiB de RAM total e cerca de 2,1 GB livres em disco. O executor Perfil F pede pelo menos 6 GiB de RAM para carga ampliada. A telemetria histórica de créditos foi negada, e não há comprovação atual de créditos neste checkpoint. Sem infraestrutura adicional, a prova completa e sua capacidade nesse servidor continuam pendentes.
 
 As âncoras da Lightsail registram Intel Xeon Platinum 8259CL, kernel `6.12.116+deb13-cloud-amd64`, CPU 0 para o SBC e CPU 1 para a geração. A topologia permanece restrita ao diagnóstico funcional nas condições atuais.
+
+Em 27/12/2026, a fila exclusiva concedeu a trava para a consulta. O host tinha 2 vCPUs, 939 MiB totais, 639 MiB disponíveis e 2.155.372 KiB livres em disco. A chamada `lightsail:GetInstanceMetricData` para `BurstCapacityPercentage` foi negada pelo papel da instância. A série de créditos permanece indisponível. [Preflight](../EXECUTION_STATE.json)
 
 O inventário sob a trava da Lightsail encontrou o pacote de desempenho `6dd96809…`, com launcher `15e47d3a…`. A árvore instalada desse pacote carece dos binários administrativos, do Console, do Node Agent e do runtime combinado usados no Perfil F. O disco estava a 95% de ocupação, com 2,1 GiB livres, e a RAM disponível era de 631 MiB. A instância Alpha e as evidências retidas continuam no mesmo volume.
 

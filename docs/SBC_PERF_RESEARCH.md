@@ -6,6 +6,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+No Ryzen, o primeiro 2×2 em Bridge completo c752/90 s completou 1.704 chamadas a 10,0111 CAPS e reprovou o gate de p95 de 5 ms por fluxo em dois recortes RTP. A janela teve média de 753,017 sessões, p99 SIP de parede de 24,870 ms, 127,360 s de CPU do SBC e 384,28 MiB de RSS. A captura contínua e os 1.704 Call-IDs do CDR passaram. A fronteira exploratória segue entre c688 e c752. O teste intermediário usa c720 com os mesmos gates. [Evidências](../research/performance-lab-v3/results/SBC-COMPLETO.md#primeiro-degrau-acima-de-c688)
+
 Na Hostinger, a segunda repetição Standard RC.2 corrigida passou mídia e drenagem em 14+14 CAPS por 300 s e reprovou o p99 interno de 5,424 ms no limite de 5 ms. Foram 8.400 chamadas, 197,020 s de CPU e pico de 991.256.576 bytes. A série sob carga mediu cerca de 8% de steal nas vCPUs do SBC e 27% de iowait médio na CPU do PostgreSQL. O par corrigido aguarda controle com qualidade. [Resultado](../research/performance-lab-v3/results/HOSTINGER-RC2-BYE.md#segunda-janela-corrigida-a-28-caps)
 
 O Bridge completo c688/90 s a 10 CAPS passou nas ordens 2×2 → 1×4 e 1×4 → 2×2. Os quatro braços concluíram 1.640 chamadas com mídia auditada, captura monotônica vinculada, CDR conciliado e cobertura da bancada. No par inverso, CPU do SBC por pacote foi de 23,377 para 20,350 µs, RSS de 345,33 para 378,20 MiB, p99 SIP monotônico de ingresso de 9,210 para 7,437 ms e p99 RTP de 1,547 para 1,004 ms. A economia de CPU por pacote se repetiu e o efeito no p99 mudou de sinal. O próximo degrau é 2×2 c752, com os mesmos critérios. [Evidências](../research/performance-lab-v3/results/SBC-COMPLETO.md#repetição-em-ordem-inversa)

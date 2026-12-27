@@ -98,14 +98,33 @@
       "dual_guest_selected_busy_delta_pp": -2.963
     },
     "bridge_c752": {
-      "classification": "EM_EXECUCAO",
+      "classification": "INVALID_MEASUREMENT_EXECUTOR_FAIL_LATENCIA_RTP_AUDITADA",
       "instances": 2,
       "directory": "E:/Luminor-SBC-evidence/p4-full-clock-c752-2x2-20261227-231710",
       "calls_requested": 752,
+      "active_calls_avg": 753.017,
+      "calls_completed": 1704,
+      "result_sha256": "cc096bf36357976124d7cb5fb45316ea51dbb04dc3c7bc1ca89cd9977479cc01",
+      "wire_audit_sha256": "33d103a3e313dace33fc05431adaffc2fa3305dc8d9afe9fa2bf90e3c9c29934",
+      "cdr_sip_origins_sha256": "fb641c75f9b3467bdd869ef34a3cab2e7a502981074071c77a43867e648199ca",
+      "clock_audit_sha256": "75bfd3a2999c7bfb4df8c95e3004d014b2c24df11455629b8e20d651bef77bb8",
+      "observed_caps": 10.0111,
+      "host_observations": 57,
+      "host_observations_in_window": 17,
+      "host_max_gap_seconds": 5.334,
+      "rtp_p95_flow_exceedances_by_sample": [367, 301, 0],
       "caps": 10,
       "seconds": 90
     },
-    "next": "Concluir e auditar c752 em 2x2, com controle 1x4 subsequente se a qualidade passar"
+    "bridge_c720": {
+      "classification": "EM_EXECUCAO",
+      "instances": 2,
+      "directory": "E:/Luminor-SBC-evidence/p4-full-clock-c720-2x2-20261227-232931",
+      "calls_requested": 720,
+      "caps": 10,
+      "seconds": 90
+    },
+    "next": "Concluir e auditar c720 no 2x2, repetir no controle 1x4 se a qualidade passar"
   },
   "hostinger_standard_rc2_repeat": {
     "classification": "FAIL_LATENCIA_INTERNA",
@@ -118,6 +137,8 @@
     "ng_pcap_sha256": "f39485b4daa01f70d720b5ba7c34d18acc83f9e4d019ad430d0b0b00d60aac5f",
     "route_report": ".work/profile-f-rc2-CagPkZ85-route.json",
     "route_report_sha256": "4ea5db8024ed35f6498ca8b68980eb5d6794c7f63b9964ae6ccbc49d035f63ec",
+    "sip_rtp_report": ".work/profile-f-rc2-CagPkZ85-rtp.json",
+    "sip_rtp_report_sha256": "49dd281d0fafd734551d2a5853e98f36ce19bde1f7a04018e05cf5a7ca1bc640",
     "route_p99_ms": {"bridge": 5.837, "transcode": 5.135, "total": 5.424, "limit": 5},
     "calls_completed": 8400,
     "peak_sessions_sampled": 102,
@@ -126,6 +147,18 @@
     "caps_bridge": 14,
     "caps_transcode": 14,
     "seconds": 300
+  },
+  "lightsail_requalification": {
+    "checked_at_utc": "2026-12-27T23:23:51Z",
+    "classification": "DISPONIVEL_FUNCIONAL_E_CAPACIDADE_PENDENTE",
+    "kernel": "6.12.116+deb13-cloud-amd64",
+    "exclusive_queue_available": true,
+    "vcpus": 2,
+    "memory_total_mib": 939,
+    "memory_available_mib": 639,
+    "disk_available_kib": 2155372,
+    "cpu_credit_metric": "BurstCapacityPercentage",
+    "cpu_credit_query": "AccessDeniedException: lightsail:GetInstanceMetricData"
   },
   "p4_administrative_inventory": {
     "classification": "PASS_FUNCIONAL",
