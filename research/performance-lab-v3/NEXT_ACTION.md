@@ -1,6 +1,6 @@
 # Próxima ação
 
-O par direto Docker c252/60 s passou e o 2×2 reduziu o custo de CPU por pacote em 31,13%, com maior RSS e SIP p99. A inversa iniciou em `E:/Luminor-SBC-evidence/docker-bridge-c252-w60-i2.90eb7a3a`. Audite os dois braços da inversa antes de recomendar o layout ou repetir c500. A comparação Standard c150 de tamanho de poller 128/16 ficou incompleta após a interrupção. O desempenho de kernel nativo exige módulo compatível e gerador externo.
+O par direto Docker c252/60 s passou e o 2×2 reduziu o custo de CPU por pacote em 31,13%, com maior RSS e SIP p99. A primeira inversa foi invalidada por uma inconsistência de timestamp na terceira amostra. A repetição iniciou em `E:/Luminor-SBC-evidence/docker-bridge-c252-w60-i2.909e7485`. Audite os dois braços antes de recomendar o layout ou repetir c500. A comparação Standard c150 de tamanho de poller 128/16 ficou incompleta após a interrupção. O desempenho de kernel nativo exige módulo compatível e gerador externo.
 
 A [prova SIP P3](results/P3-KERNEL-QEMU.md#chamada-sip-via-opensips-b2bua) comprovou ancoragem PCMA, incremento de contadores em kernel e drenagem após BYE. Em Linux nativo reservado, confirme kernel, headers, módulo e daemon, qualifique o gerador externo e execute o controle pareado userspace/kernel com a mesma mídia antes de subir concorrência. Registre CPU de processo, CPU do host por núcleo e IRQ/softirq.
 

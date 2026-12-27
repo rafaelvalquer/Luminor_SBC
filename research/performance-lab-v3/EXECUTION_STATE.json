@@ -365,6 +365,8 @@
     "docker_bridge_c252_w60_dual": "E:/Luminor-SBC-evidence/docker-bridge-c252-w60-i2.743acd96",
     "docker_bridge_c252_w60_dual_manifest_sha256": "0cf2405736d6d1ac3040597ebc849b85ec70a3b29a864b1f646b3708e6f6b765",
     "docker_bridge_c252_w60_reverse_dual": "E:/Luminor-SBC-evidence/docker-bridge-c252-w60-i2.90eb7a3a",
+    "docker_bridge_c252_w60_reverse_dual_result": "INVALID_MEASUREMENT. Terceira amostra contém par de payload íntegro, com egresso registrado depois do ingresso no arquivo mas timestamp 7,517 ms anterior. 904 chamadas e contadores internos conciliados.",
+    "docker_bridge_c252_w60_reverse_retry": "E:/Luminor-SBC-evidence/docker-bridge-c252-w60-i2.909e7485",
     "p4_codec_delete_counter_audit": "E:/Luminor-SBC-evidence/engine-p4-codec-delete-counters.C6jSHV6o",
     "p4_codec_delete_counter_manifest_sha256": "e723a7588bceaa07da48b259300880d93a939cf23b7ce58c0f654c0e96e7869b",
     "rc2_decoded_audio": "E:/Luminor-SBC-evidence/engine-decoded-tones.sujVUbE2",
