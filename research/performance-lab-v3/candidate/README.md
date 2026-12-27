@@ -466,6 +466,18 @@ Em c256/30 s, a reserva de 100% passou nos sete gates a 160 CPS e 160 CAPS. Fora
 
 O executor aceita `LUMINOR_DOCKER_P4_PORT_RESERVE_PCT=100` para qualificar uma reserva maior no perfil P4 exploratório. Nesse c128 em 2×2, o plano passa a usar 32000–32511 e 32512–33023. A opção preserva a concorrência, a taxa, as CPUs por papel e os critérios de medição. Use o mesmo controle e documente a reserva efetivamente aplicada na reexecução. [Diretórios](../EXECUTION_STATE.json)
 
+Para reproduzir o c256/30 s, use o comando Docker da [bancada](#bancada-dedicada-para-capacidade) com `--cpuset-cpus 8,10,12,14,16,18,20,22,24,26,28,30`, `--cap-add BPF`, `--tmpfs /clock-bin:rw,exec,nosuid,nodev,size=4m` e os argumentos abaixo. As opções de BPF reservam o mesmo perfil do contêiner original. Mantenha `LUMINOR_DOCKER_CLOCK_CONTROL` ausente. Use um diretório de saída novo e passe o diretório ao auditor após a drenagem.
+
+```text
+--env LUMINOR_DOCKER_WIRE=1
+--env LUMINOR_DOCKER_WIRE_FORMAT=gzip
+--env LUMINOR_DOCKER_P4_RTP_QUIET=1
+--env LUMINOR_DOCKER_P4_SAMPLE_GUARD=1
+--env LUMINOR_DOCKER_P4_PORT_RESERVE_PCT=100
+```
+
+Finalize a invocação do Docker com `/repo/research/performance-lab-v3/candidate/docker-isolated.sh bridge 256 30 2 160`.
+
 #### Pass-through Docker c100 com captura contínua
 
 Em PCMU, o 2×2 completou 452 chamadas a 10 CAPS, manteve 100,0 chamadas em média e drenou todas as sessões. CPU do RTPengine foi de 18,621% de um núcleo, RSS do SBC de 158,66 MiB, SIP p99 de 6,984 ms, RTP p99 de ida de 0,090 ms e jitter de ingresso de 3,519 ms. Os sete gates passaram, com 903.220 registros auditados, 760 direções estáveis, 44.173 pares de payload verificados e 451.609 pacotes conciliados em cada lado. O replay registrou zero descartes e zero ingressos sem par. O SHA-256 do replay é `ffc04140a7d08197513afddc55c6bf3bd9ec2b41ef851167270996960804cf11` e o do manifesto do gravador é `20652eefaae41de9772ccd6bd9a2ba781608bc7299150700d388a0b513f39230`. [Diretórios](../EXECUTION_STATE.json)
