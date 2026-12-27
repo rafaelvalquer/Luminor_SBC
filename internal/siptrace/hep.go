@@ -15,6 +15,9 @@ import (
 const listenerContextOverhead = 21 // :b1:IPv4:mask
 const maxDatagram = hepframe.MaxDatagram + listenerContextOverhead
 const maxLadderCorrelation = 162 + listenerContextOverhead
+const protocolTCP = 6
+const protocolUDP = 17
+const protocolOpenSIPSTLS = 22
 
 var (
 	errDatagram = errors.New("invalid SIP trace datagram")
@@ -43,12 +46,17 @@ func (c listenerContext) matches(endpoint netip.AddrPort, protocol byte) bool {
 	if endpoint.Addr() != c.address {
 		return false
 	}
-	if protocol == 17 {
+	switch protocol {
+	case protocolUDP:
 		return endpoint.Port() == 5060 && c.mask&1 != 0
+	case protocolTCP:
+		// Historical stream events may report TLS as TCP.
+		return c.mask&(2|4) != 0
+	case protocolOpenSIPSTLS:
+		return c.mask&4 != 0
+	default:
+		return false
 	}
-	// OpenSIPS HEP reports the connected endpoint for TCP and TLS, which can
-	// use an ephemeral local port. HEP represents both transports as protocol 6.
-	return c.mask&(2|4) != 0
 }
 
 // Event holds only the metadata which can enter the collector queue or database.
@@ -81,8 +89,19 @@ func decodeHEPWindow(packet []byte, listeners map[netip.AddrPort]bool, window di
 		return event, errDatagram
 	}
 	if len(chunks[1]) != 1 || len(chunks[2]) != 1 || len(chunks[7]) != 2 || len(chunks[8]) != 2 ||
-		len(chunks[9]) != 4 || len(chunks[10]) != 4 || len(chunks[11]) != 1 || chunks[11][0] != 1 ||
-		(chunks[2][0] != 6 && chunks[2][0] != 17) {
+		len(chunks[9]) != 4 || len(chunks[10]) != 4 || len(chunks[11]) != 1 || chunks[11][0] != 1 {
+		return event, errDatagram
+	}
+	protocol := chunks[2][0]
+	var transport string
+	switch protocol {
+	case protocolUDP:
+		transport = "udp"
+	case protocolTCP:
+		transport = "tcp"
+	case protocolOpenSIPSTLS:
+		transport = "tls"
+	default:
 		return event, errDatagram
 	}
 	var srcData, dstData []byte
@@ -128,8 +147,8 @@ func decodeHEPWindow(packet []byte, listeners map[netip.AddrPort]bool, window di
 		if !valid {
 			return event, errDatagram
 		}
-		localSrc = context.matches(src, chunks[2][0])
-		localDst = context.matches(dst, chunks[2][0])
+		localSrc = context.matches(src, protocol)
+		localDst = context.matches(dst, protocol)
 	}
 	msg, ok := decodeSIP(chunks[15])
 	if !ok {
@@ -146,7 +165,7 @@ func decodeHEPWindow(packet []byte, listeners map[netip.AddrPort]bool, window di
 	// Hashing happens before queuing; addresses, Call-ID and Via are never stored or logged.
 	peer := sha256.New()
 	peer.Write(canonicalIdentity)
-	peer.Write([]byte{0, chunks[2][0]})
+	peer.Write([]byte{0, protocol})
 	peer.Write([]byte(remote.String()))
 	peer.Write([]byte{0})
 	peer.Write(msg.callID)
@@ -178,10 +197,6 @@ func decodeHEPWindow(packet []byte, listeners map[netip.AddrPort]bool, window di
 	observedUS := int64(seconds)*1_000_000 + int64(micros)
 	var diagnostic *DiagnosticMetadata
 	if observedUS >= window.startUS && observedUS < window.endUS {
-		transport := "udp"
-		if chunks[2][0] == 6 {
-			transport = "tcp"
-		}
 		diagnostic = &DiagnosticMetadata{Transport: transport, SIPBytes: int32(len(chunks[15]))}
 	}
 	return Event{

@@ -32,7 +32,10 @@ class Message:
 
     @classmethod
     def receive(cls, channel, timeout):
-        ready, _, _ = select.select([channel], [], [], timeout)
+        if isinstance(channel, TCPPeer) and channel.pending():
+            ready = [channel]
+        else:
+            ready, _, _ = select.select([channel], [], [], timeout)
         if not ready:
             raise TimeoutError(f"no SIP message at {channel.getsockname()}")
         head, separator, body = channel.recv(65535).decode("ascii").partition("\r\n\r\n")
@@ -71,12 +74,15 @@ def expect(channel, method, *, cseq=None, status=None, call_id=None):
 
 
 def contact(headers):
-    match = re.search(r"sip:[^>\s]+", headers["contact"])
+    match = re.search(r"sips?:[^>\s]+", headers["contact"])
     assert match, headers["contact"]
     return match.group()
 
 
 def forwarded_invite(origin, peer, call_id=None):
+    # TLS control records can make the caller readable before the peer handshake.
+    if origin.transport == "tls":
+        return expect(peer.sip, "INVITE", call_id=call_id)
     deadline = time.monotonic() + 4
     while True:
         ready, _, _ = select.select([origin.sip, peer.sip], [], [], max(0, deadline - time.monotonic()))
@@ -106,8 +112,9 @@ def validate_sdp(body, direction, payload_type=8, *, relay_address=None):
 class TCPPeer:
     """Fixture endpoint for a single SIP connection."""
 
-    def __init__(self, stack, address, remote=None):
+    def __init__(self, stack, address, remote=None, *, tls_context=None):
         self.stack = stack
+        self.tls_context = tls_context
         self.channel = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_STREAM))
         self.channel.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.channel.bind(address)
@@ -118,18 +125,29 @@ class TCPPeer:
         else:
             self.channel.connect(remote)
             self.connection = self.channel
+            if tls_context:
+                self.connection = stack.enter_context(tls_context.wrap_socket(self.channel, server_hostname="sbc"))
 
     def fileno(self):
         return (self.connection or self.channel).fileno()
 
     def getsockname(self):
-        return self.channel.getsockname()
+        return (self.connection or self.channel).getsockname()
+
+    def pending(self):
+        return self.connection.pending() if self.tls_context and self.connection else 0
 
     def recv(self, limit):
+        deadline = time.monotonic() + 4
         if self.connection is None:
             connection, _ = self.channel.accept()
             self.connection = self.stack.enter_context(connection)
-        deadline = time.monotonic() + 4
+            if self.tls_context:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("no time left for the SIP TLS handshake")
+                connection.settimeout(remaining)
+                self.connection = self.stack.enter_context(self.tls_context.wrap_socket(connection, server_side=True))
 
         def receive(size):
             remaining = deadline - time.monotonic()
@@ -157,20 +175,25 @@ class TCPPeer:
 
 
 class Leg:
-    def __init__(self, stack, side, endpoints=ENDPOINTS, *, signaling=None, transport="udp"):
+    def __init__(self, stack, side, endpoints=ENDPOINTS, *, signaling=None, transport="udp", tls_context=None):
         signaling = signaling or SBC
         self.side = side
         self.address = endpoints[side]
         self.transport = transport
         self.local_tag = secrets.token_hex(6)
         self.origin = f"<sip:lab{side}@{self.address}>;tag={self.local_tag}"
-        self.uri = f"sip:7000@{signaling[0]}:{signaling[1]}"
+        scheme = "sips" if transport == "tls" else "sip"
+        self.uri = f"{scheme}:7000@{signaling[0]}:{signaling[1]}"
         self.destination = f"<{self.uri}>"
         self.call_id = f"{secrets.token_hex(10)}@{self.address}"
         self.cseq = 0
         self.version = 0
         self.route = None
-        if transport == "tcp":
+        if transport == "tls":
+            assert tls_context is not None
+            self.sip = TCPPeer(stack, (self.address, 5061), signaling if side == 0 else None,
+                               tls_context=tls_context)
+        elif transport == "tcp":
             self.sip = TCPPeer(stack, (self.address, 0), signaling) if side == 0 else TCPPeer(stack, (self.address, 5060))
         else:
             self.sip = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
@@ -178,7 +201,7 @@ class Leg:
             self.sip.connect(signaling)
         self.signaling_port = self.sip.getsockname()[1]
         contact_transport = ";transport=tcp" if transport == "tcp" else ""
-        self.contact = f"<sip:lab{side}@{self.address}:{self.signaling_port}{contact_transport}>"
+        self.contact = f"<{scheme}:lab{side}@{self.address}:{self.signaling_port}{contact_transport}>"
         self.rtp = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
         self.rtp.bind((self.address, MEDIA[side]))
         self.rtp.setblocking(False)
@@ -229,15 +252,17 @@ class Leg:
 
 class Call:
     def __init__(self, stack, endpoints=ENDPOINTS, *, ssrc_base=0x12340000, signaling=None,
-                 relay_address=None, transport="udp", caller_netns=None, callee_signaling=None, callee_netns=None):
+                 relay_address=None, transport="udp", caller_netns=None, callee_signaling=None, callee_netns=None,
+                 tls_contexts=(None, None)):
         signaling = signaling or SBC
         def leg_in_namespace(side, target, namespace):
+            options = dict(signaling=target, transport=transport, tls_context=tls_contexts[side])
             if namespace is None:
-                return Leg(stack, side, endpoints, signaling=target, transport=transport)
+                return Leg(stack, side, endpoints, **options)
             with open("/proc/self/ns/net", "rb") as current, open(namespace, "rb") as isolated:
                 os.setns(isolated.fileno(), os.CLONE_NEWNET)
                 try:
-                    return Leg(stack, side, endpoints, signaling=target, transport=transport)
+                    return Leg(stack, side, endpoints, **options)
                 finally:
                     os.setns(current.fileno(), os.CLONE_NEWNET)
         self.legs = [leg_in_namespace(0, signaling, caller_netns),

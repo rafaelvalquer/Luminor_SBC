@@ -11,6 +11,22 @@ CYCLE = run_path(str(Path(__file__).with_name("verify-p4-ladder-package-cycle.py
 
 
 class TCPPeerTest(unittest.TestCase):
+    def test_accepts_secure_contacts(self):
+        self.assertEqual(SIP["contact"]({"contact": "<sips:peer@192.0.2.30:5061>"}), "sips:peer@192.0.2.30:5061")
+
+    def test_bounds_the_handshake_on_an_accepted_socket(self):
+        class Context:
+            def wrap_socket(self, channel, *, server_side):
+                assert server_side and 0 < channel.gettimeout() <= 4
+                return channel
+
+        with ExitStack() as stack:
+            peer = SIP["TCPPeer"](stack, ("127.0.0.1", 0), tls_context=Context())
+            client = stack.enter_context(socket.create_connection(peer.getsockname(), timeout=1))
+            message = b"ACK sips:example.test SIP/2.0\r\nContent-Length: 0\r\n\r\n"
+            client.sendall(message)
+            self.assertEqual(peer.recv(1024), message)
+
     def test_keeps_sequential_messages_on_one_stream(self):
         with ExitStack() as stack:
             peer = SIP["TCPPeer"](stack, ("127.0.0.1", 0))
@@ -28,6 +44,20 @@ class TCPPeerTest(unittest.TestCase):
             client.sendall(b"ACK sip:example.test SIP/2.0\r\nCall-ID: fixture\r\n\r\n")
             with self.assertRaisesRegex(AssertionError, "Content-Length"):
                 SIP["Message"].receive(peer, 1)
+
+
+class TLSLadderTest(unittest.TestCase):
+    def test_matches_hep_to_both_tls_flows_and_rejects_an_unrelated_port(self):
+        ip = "192.168.56.21"
+        ingress = ("192.168.56.10", "5061", ip, "5061")
+        egress = (ip, "45213", "192.168.56.30", "5061")
+        endpoints = [ingress] * 3 + [ingress[2:] + ingress[:2]] * 2
+        endpoints += [egress] * 3 + [egress[2:] + egress[:2]] * 2
+        check = LADDER["check_tls_hep"]
+        check(ip, {ingress, egress}, endpoints)
+        endpoints[-1] = egress[2:] + (ip, "45313")
+        with self.assertRaises(AssertionError):
+            check(ip, {ingress, egress}, endpoints)
 
 
 class TCPPackageCycleTest(unittest.TestCase):

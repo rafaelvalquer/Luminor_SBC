@@ -147,7 +147,11 @@ func TestListenerContextSeparatesSignalingTransports(t *testing.T) {
 	}{
 		{"stream egress on ephemeral port", "3", 6, ephemeral, peer, "out"},
 		{"stream response to ephemeral port", "3", 6, peer, ephemeral, "in"},
-		{"TCP and TLS share the HEP protocol number", "4", 6, peer, ephemeral, "in"},
+		{"historical TLS event marked as TCP", "4", 6, peer, ephemeral, "in"},
+		{"OpenSIPS TLS ingress", "4", 22, peer, netip.MustParseAddrPort("192.0.2.20:5061"), "in"},
+		{"OpenSIPS TLS egress on ephemeral port", "4", 22, ephemeral, peer, "out"},
+		{"OpenSIPS TLS response on ephemeral port", "4", 22, peer, ephemeral, "in"},
+		{"OpenSIPS TLS requires a TLS listener", "2", 22, peer, ephemeral, "unknown"},
 		{"same IP on both stream endpoints", "3", 6, ephemeral, bound, "unknown"},
 		{"UDP listener remains port specific", "3", 17, peer, ephemeral, "unknown"},
 		{"UDP listener matches its declared socket", "3", 17, peer, bound, "in"},

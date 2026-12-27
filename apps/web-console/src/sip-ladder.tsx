@@ -7,7 +7,7 @@ type Message = {
   id: string; observed_us: number; leg: "ingress" | "egress" | "unknown";
   direction: "in" | "out" | "unknown"; attempt: number | null;
   method: string; cseq: number; status: number | null;
-  diagnostic?: { transport: "udp" | "tcp"; sip_bytes: number };
+  diagnostic?: { transport: "udp" | "tcp" | "tls"; sip_bytes: number };
 };
 type Milestone = { attempt: number; phase: string; status: number | null; observed_us: number };
 type TracePage = { traces: Trace[]; next: string };

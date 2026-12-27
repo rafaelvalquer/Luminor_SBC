@@ -194,14 +194,50 @@ pg -c 'DELETE FROM luminor.sip_trace'
 restore_postgres "$root/gap.sql" '1|1|1|1|1|1|1' '' "$migration"
 [[ $(pg -c "$gap_sql") == 't|t|1|1' && $(pg -c "$version_sql") == 21 ]]
 
-pg -c 'INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (22, true)'
+pg -c 'INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (23, true)'
 if restore_postgres "$root/pre-gap.sql" '1|1|1|1|1|1|1' '' "$migration" >"$root/gap-future.log" 2>&1; then
     echo 'accepted the v20 bridge on a newer destination' >&2
     exit 1
 fi
 grep -Fq 'requires schema 20, destination 21' "$root/gap-future.log"
-[[ $(pg -c "$gap_sql") == 't|t|1|1' && $(pg -c "$version_sql") == 22 ]]
+[[ $(pg -c "$gap_sql") == 't|t|1|1' && $(pg -c "$version_sql") == 23 ]]
+pg -c 'DELETE FROM public.goose_db_version WHERE version_id = 23'
 printf 'P8 POSTGRESQL SIP CAPTURE GAP RESTORE, MIGRATION AND ROLLBACK PASS\n'
+
+migration_tls=$migration_dir/00022_sip_trace_tls_diagnostic.sql
+runuser -u postgres -- "$goose" -dir "$migration_dir" postgres "$dsn" up-to 22
+tls_sql="SELECT diagnostic_transport FROM luminor.sip_trace_message WHERE diagnostic_transport IS NOT NULL"
+pg -c "UPDATE luminor.sip_trace_message SET diagnostic_transport = 'tls', diagnostic_sip_bytes = 432"
+cat >"$root/failed-tls.sql" <<'SQL'
+-- +goose Up
+SELECT CAST('fixture migration failure' AS integer);
+-- +goose Down
+SELECT 1;
+SQL
+for bad in "$root/missing-tls.sql" "$root/failed-tls.sql"; do
+    if restore_postgres "$root/pre-gap.sql" '1|1|1|1|1|1|1' '' "$migration" "$bad" >"$root/tls-failed.log" 2>&1; then
+        echo 'accepted missing or failing TLS migration' >&2
+        exit 1
+    fi
+    [[ $(pg -c "$gap_sql") == 't|t|1|1' && $(pg -c "$version_sql") == 22 && $(pg -c "$tls_sql") == tls ]]
+done
+
+restore_postgres "$root/pre-gap.sql" '1|1|1|1|1|1|1' '' "$migration" "$migration_tls"
+[[ $(pg -c "$gap_sql") == 'f|f|1|1' && $(pg -c "$version_sql") == 22 ]]
+[[ $(pg -c 'SELECT count(*) FROM public.goose_db_version WHERE version_id IN (21,22) AND is_applied') == 2 ]]
+restore_postgres "$root/gap.sql" '1|1|1|1|1|1|1' '' "$migration" "$migration_tls"
+[[ $(pg -c "$gap_sql") == 't|t|1|1' && $(pg -c "$version_sql") == 22 ]]
+pg -c "UPDATE luminor.sip_trace_message SET diagnostic_transport = 'tls', diagnostic_sip_bytes = 432"
+runuser -u postgres -- pg_dump --host="$socket" --no-owner --no-acl --format=custom luminor_alpha >"$root/tls.dump"
+prepare_postgres_restore "$root/tls.dump" "$root/tls.sql"
+restore_postgres "$root/tls.sql" '1|1|1|1|1|1|1' '' "$migration" "$migration_tls"
+[[ $(pg -c "$version_sql") == 22 && $(pg -c "$tls_sql") == tls ]]
+if runuser -u postgres -- "$goose" -dir "$migration_dir" postgres "$dsn" down-to 21 >"$root/tls-down.log" 2>&1; then
+    echo 'down migration accepted while TLS diagnostics still exist' >&2
+    exit 1
+fi
+[[ $(pg -c "$version_sql") == 22 && $(pg -c "$tls_sql") == tls ]]
+printf 'P8 POSTGRESQL SIP TLS DIAGNOSTIC RESTORE 20/21/22 PASS\n'
 
 postgres --version
 printf 'P8 POSTGRESQL RESTORE TRANSACTION PASS\n'

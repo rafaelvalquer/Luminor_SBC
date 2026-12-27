@@ -67,6 +67,7 @@ func TestDiagnosticMetadataWindow(t *testing.T) {
 	}{
 		{"UDP in window", start, 17, window, "udp"},
 		{"TCP in window", start.Add(time.Second), 6, window, "tcp"},
+		{"OpenSIPS TLS in window", start.Add(time.Second), 22, window, "tls"},
 		{"buffered before activation", start.Add(-time.Microsecond), 17, window, ""},
 		{"at observed expiry", expiry, 17, window, ""},
 		{"at receipt expiry", start, 17, policy.diagnosticAt(expiry), ""},

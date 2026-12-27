@@ -94,11 +94,36 @@ func run() int {
 		return 1
 	}
 	defer pool.Close()
+	if config.ObservabilityLevel == "diagnostic" && config.DiagnosticUntil.After(time.Now()) {
+		if err := requireTLSDiagnosticSchema(ctx, pool); err != nil {
+			slog.Error("SIP trace diagnostic mode unavailable", "reason", err.Error())
+			return 1
+		}
+	}
 	if err := siptrace.Run(ctx, config, siptrace.PostgresStore{Pool: pool}); err != nil {
 		slog.Error("SIP trace collector stopped", "reason", err.Error())
 		return 1
 	}
 	return 0
+}
+
+func requireTLSDiagnosticSchema(ctx context.Context, pool *pgxpool.Pool) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var available bool
+	err := pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT FROM pg_catalog.pg_constraint
+			WHERE conrelid = to_regclass('luminor.sip_trace_message')
+			  AND conname = 'sip_trace_message_tls_diagnostic_pair' AND convalidated
+		)`).Scan(&available)
+	if err != nil {
+		return errors.New("could not verify SIP Ladder diagnostic schema")
+	}
+	if !available {
+		return errors.New("SIP Ladder diagnostic mode requires database migration 00022")
+	}
+	return nil
 }
 
 func notifyReady(directory, socket string) error {
