@@ -154,6 +154,29 @@ class ProcessScopeTest(unittest.TestCase):
         self.assertEqual(result["rtpengine_instances"]["ports"]["22250"]["intervals"], 2)
         self.assertIsNone(result["rtpengine_instances"]["ports"]["22251"]["cpu_core_avg_pct"])
 
+    def test_full_sbc_totals_include_services_when_requested(self):
+        self.add_process(20, "rtpengine", 1, 20, 200)
+        self.add_process(21, "cdr-spool", 1, 21, 210)
+        processes = sampler.read_processes({20: 200, 21: 210})
+        path = self.proc.parent / "services.jsonl"
+        samples = [{
+            "ts_wall": index, "ts_mono": index,
+            "cpu_selected": {"2": [100 * index, 0, 0, 100 * index, 0, 0, 0, 0]},
+            "processes": [dict(proc, cpu_ticks=(proc["pid"] - 19) * 10 * index) for proc in processes],
+        } for index in range(3)]
+        path.write_text("".join(json.dumps(sample) + "\n" for sample in samples))
+        legacy = sampler.summarize(path, [2], [4])
+        full = sampler.summarize(path, [2], [4], sbc_services=("cdr-spool",))
+        self.assertEqual(full["sbc_services"]["cdr-spool"]["cpu_s"], 0.4)
+        self.assertEqual(full["cpu"]["sbc_process_cpu_s"], 0.6)
+        self.assertEqual(legacy["cpu"]["sbc_process_cpu_s"], 0.2)
+        self.assertFalse(sampler.summarize(path, [2], [4], sbc_services=("node-agent",))["valid"])
+        samples[1]["processes"] = [proc for proc in samples[1]["processes"] if proc["comm"] != "cdr-spool"]
+        path.write_text("".join(json.dumps(sample) + "\n" for sample in samples))
+        partial = sampler.summarize(path, [2], [4], sbc_services=("cdr-spool",))
+        self.assertFalse(partial["valid"])
+        self.assertEqual(partial["sbc_services"]["cdr-spool"]["intervals"], 0)
+
     def test_ng_aggregate_requires_each_daemon_and_each_counter(self):
         observations = {
             "22250": {"current": {"sessionsown": 32}, "total": {"relayedpackets": 140, "relayerrors": 0}},

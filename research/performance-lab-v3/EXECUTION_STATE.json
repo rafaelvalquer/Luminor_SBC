@@ -1,5 +1,26 @@
 {
   "schema": 1,
+  "ryzen_full_bridge_capacity": {
+    "qualifier_c32": {
+      "classification": "INVALID_MEASUREMENT",
+      "directory": ".work/p4-full-load-c32-20261227-220108",
+      "reason": "sampler sem escopo dos processos administrativos, corrigido antes do c688",
+      "result_sha256": "8516d778fddf6c7251bb0f2f0b873e007883294cd75cce55c7e262504632daa3"
+    },
+    "dual_c688": {
+      "classification": "PASS_EXPLORATORIO",
+      "directory": "E:/Luminor-SBC-evidence/p4-full-c688-2x2-20261227-220332",
+      "result_sha256": "9fa93d9100ee9299a1bf37cf3a6a11cbff0a21f9bd1d1f81fce60c110310f962",
+      "wire_audit_sha256": "b52b441a5c737970f4874878712d70c39393abbca61dc7b5d4f9471069fa10f6",
+      "calls_completed": 1640,
+      "caps": 10,
+      "seconds": 90,
+      "sbc_cpu_seconds": 99.83,
+      "console_sessions": 689,
+      "cdr_milestones": 8200
+    },
+    "next": "Auditar 1x4 c688 e repetir 2x2 com o mesmo executor temporal antes da comparação"
+  },
   "p4_administrative_inventory": {
     "classification": "PASS_FUNCIONAL",
     "report": "results/P4-INVENTORY.md",

@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 from run import GENERATOR, digest
-from system_sampler import summarize
+from system_sampler import SBC_SERVICE_NAMES, summarize
 
 
 def replay_window(path, result, expected_instances, *, verify_cgroups=False):
@@ -22,15 +22,24 @@ def replay_window(path, result, expected_instances, *, verify_cgroups=False):
         raise ValueError(f"{path}: verificação SIP/RTP ou topologia P4 reprovada")
     identities = {int(port): (state["pid"], state["start_ticks"]) for port, state in instances["ports"].items()}
     window = result["window"]
+    services = SBC_SERVICE_NAMES if "p4_full_services" in result else ()
     replay = summarize(
         path / "bridge/sampler.jsonl", cpu["cpus_sbc"], cpu["cpus_generator"],
         window_epoch=(window["start_epoch"], window["end_epoch"]), rtpengine_instances=identities,
+        sbc_services=services,
     )
     keys = ("cpu", "rtpengine_instances", "ng_total_delta", "window_samples")
     if verify_cgroups:
         keys += ("cgroups",)
     if not replay["valid"] or any(replay[key] != original[key] for key in keys):
         raise ValueError(f"{path}: replay CPU/NG divergente")
+    if services:
+        recorded = original["sbc_services"]
+        replayed = replay["sbc_services"]
+        if set(recorded) != set(services) or any(
+                replayed[name].get(key) != value for name, metrics in recorded.items()
+                for key, value in metrics.items()):
+            raise ValueError(f"{path}: replay dos serviços SBC divergente")
     if not 0.95 * window["duration_s"] <= cpu["allocated_wall_s"] <= window["duration_s"]:
         raise ValueError(f"{path}: cobertura insuficiente da janela sustentada")
     delta = replay["ng_total_delta"]

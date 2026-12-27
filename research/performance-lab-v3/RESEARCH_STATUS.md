@@ -2,6 +2,8 @@
 
 ## SBC completo
 
+Ryzen Docker. Bridge P4 2×2 PASS exploratório em c688/90 s a 10 CAPS, oito shards. O Console mostrou 689 sessões. PostgreSQL e journal conciliaram 8.200 marcos de 1.640 chamadas com cursor drenado. A captura contínua aprovou 22.566.402 registros e três recortes de payload. O controle e a comparação balanceada ainda estão pendentes. [Evidências](results/SBC-COMPLETO.md#bridge-p4-em-carga-com-cdr-e-console-no-ryzen)
+
 Ryzen Docker. Canário P4 Bridge com Console e CDR passou em 1×4, 2×2 e 4×1. Portal exibiu quatro sessões durante amostras PCMA em ambas as pernas. Por braço, 16 marcos CDR em chamadas ativas e 36 após CANCEL e BYE, com os Call-IDs conciliados. Próximo incremento é manter esses serviços no executor de capacidade. [Evidências](results/P4-INVENTORY.md#canário-com-cdr-e-console)
 
 Ryzen Docker. Estatísticas e disponibilidade NG por set passaram nos três braços P4. As 18 amostras operacionais conciliaram sessões com NG e os deltas de pacotes foram 504 por braço. A perda do set 44 produziu HTTP 503 em métricas e marcou somente esse set indisponível. Console e CDR no mesmo perfil continuam pendentes. [Evidências](results/P4-INVENTORY.md#métricas-e-disponibilidade-ng-por-set)

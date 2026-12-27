@@ -7,6 +7,7 @@ Roda como root dentro de container/namespace sem rota padrão, com endereços
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import csv
 import gzip
 import hashlib
@@ -595,6 +596,8 @@ def main() -> int:
                         help="rodada curta de qualificação do gerador (não homologa capacidade)")
     parser.add_argument("--p4-instances", type=int, choices=(1, 2, 4, 8),
                         help="triagem Bridge P4 com quatro ou oito shards e reserva fixa de mídia")
+    parser.add_argument("--p4-full-services", action="store_true",
+                        help="ativa CDR, Node Agent, Management API e Console no Bridge P4 Docker")
     parser.add_argument("--p4-native-selection", action="store_true",
                         help="agrupa os sockets no mesmo set para seleção nativa do OpenSIPS")
     parser.add_argument("--p4-port-reserve-pct", type=int, default=25,
@@ -678,6 +681,9 @@ def main() -> int:
             parser.error("informe um arquivo de observador sem espaços ou dois-pontos no caminho")
     spec = scenarios.MODES[mode]
     p4_layout = None
+    if args.p4_full_services and (mode != "bridge" or args.p4_instances not in (1, 2, 4)
+                                  or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) != 4):
+        parser.error("--p4-full-services exige Bridge P4 por trunk com quatro CPUs do SBC")
     if args.p4_native_selection and args.p4_instances is None:
         parser.error("--p4-native-selection exige --p4-instances")
     if args.p4_port_reserve_pct != 25 and args.p4_instances is None:
@@ -702,11 +708,9 @@ def main() -> int:
         try:
             p4_layout = capacity_layout(
                 parse_cpus(args.sbc_cpus), args.p4_instances, args.calls, native=args.p4_native_selection,
-                port_reserve_pct=args.p4_port_reserve_pct)
+                port_reserve_pct=args.p4_port_reserve_pct, shards=args.shards)
         except ValueError as exc:
             parser.error(str(exc))
-        if args.shards not in (None, p4_layout.shard_count):
-            parser.error("P4 exige um shard por CPU reservada ao SBC")
         args.shards = p4_layout.shard_count
         if os.getpid() != 1:
             parser.error("P4 exige que o executor seja PID 1 no namespace descartável")
@@ -971,18 +975,22 @@ def main() -> int:
         process_roots[proc.pid] = start_ticks
 
     def spawn(name: str, cmd: list[str], log_name: str, cpus: list[int] | None = None,
-              extra_env: dict | None = None, *, generator: bool = False) -> subprocess.Popen:
+              extra_env: dict | None = None, *, generator: bool = False, stdin=None,
+              clean_libs: bool = False) -> subprocess.Popen:
         log_path = out / log_name
         if cpus:
             cmd = ["taskset", "-c", ",".join(str(c) for c in cpus)] + cmd
         if generator:
             cmd = generator_prefix + cmd
         use_env = env.copy()
+        if clean_libs:
+            use_env.pop("LD_LIBRARY_PATH", None)
+            use_env.pop("LD_PRELOAD", None)
         if extra_env:
             use_env.update(extra_env)
         stream = log_path.open("wb")
         try:
-            proc = subprocess.Popen(cmd, stdout=stream, stderr=subprocess.STDOUT, env=use_env,
+            proc = subprocess.Popen(cmd, stdin=stdin, stdout=stream, stderr=subprocess.STDOUT, env=use_env,
                                     cwd=str(out), start_new_session=True)
         finally:
             stream.close()
@@ -1062,7 +1070,26 @@ def main() -> int:
     trace_stack = ExitStack()
     trace_event = None
     arm_sched_trace = None
+    services = None
+    console_started = False
+    cdr_probes = {}
     try:
+        if args.p4_full_services:
+            from capacity_services import CapacityServices
+            from p4_cdr import read_load_cdr_counts, verify_load_cdr
+            arm = f"{args.p4_instances}x{4 // args.p4_instances}"
+            sbc_cpus = parse_cpus(args.sbc_cpus)
+            services = CapacityServices(p4_layout, out, arm, sbc_cpus, browser_cpu=6)
+            services.configure(out / "opensips.cfg")
+            cdr_reader = trace_stack.enter_context(ThreadPoolExecutor(max_workers=1, thread_name_prefix="p4-cdr"))
+
+            def observe_active_cdr():
+                started = time.time()
+                counts = read_load_cdr_counts(services.credentials)
+                return {**counts, "query_start_epoch": started, "query_end_epoch": time.time()}
+
+            result["config_sha256"] = digest(out / "opensips.cfg")
+            result["p4_full_services"] = services.evidence
         # SBC: RTPengine + OpenSIPS
         relay_binary = str(args.runtime / "bin/rtpengine")
         lead = p4_layout.daemons[0] if p4_layout else None
@@ -1157,8 +1184,16 @@ def main() -> int:
                 raise RuntimeError("argv, contagem ou afinidade dos pollers diverge na partida")
         shm = args.opensips_shm_mib or (128 if args.calls <= 250 else 512 if args.calls <= 1000 else 2048)
         result["parameters"]["opensips_shm_mib"] = shm
-        sip_cmd = [str(args.runtime / "bin/opensips"), "-m", str(shm), "-F", "-P", str(out / "opensips.pid"),
-                   "-f", str(out / "opensips.cfg")]
+        sip_prefix = []
+        sip_pid = out / "opensips.pid"
+        sip_config = out / "opensips.cfg"
+        if services is not None:
+            services.start(spawn)
+            sip_prefix = services.sip_prefix
+            sip_pid = services.sip_pid
+            sip_config = services.sip_config
+        sip_cmd = [*sip_prefix, str(args.runtime / "bin/opensips"), "-m", str(shm), "-F", "-P", str(sip_pid),
+                   "-f", str(sip_config)]
         sip = spawn("opensips", sip_cmd, "opensips.log", parse_cpus(args.sbc_cpus))
         startup_started = time.monotonic()
         result["opensips_startup"] = {"timeout_s": args.opensips_startup_timeout, "listener_confirmed": False}
@@ -1332,6 +1367,8 @@ def main() -> int:
         while any(proc.poll() is None for proc in uac_procs.values()):
             verify_engines_during_load(result, opensips=sip, rtpengine=rtp, additional=additional_relays)
             check_p4_relays()
+            if services is not None:
+                services.check_live()
             if time.monotonic() > deadline:
                 raise RuntimeError("timeout global do executor aguardando UAC")
             for name, proc in uac_procs.items():
@@ -1358,6 +1395,20 @@ def main() -> int:
                     if is_rtpcheck_exit(rc):
                         sipp_rtpcheck_warnings.append(name)
             now_epoch = time.time()
+            if services is not None and measurement_start <= now_epoch <= measurement_start + args.window:
+                if not console_started:
+                    console_started = True
+                    services.evidence["console_start_epoch"] = now_epoch
+                    services.start_console(spawn, max(1, (9 * args.calls) // 10))
+                if services.console.poll() is not None and "console" not in services.evidence:
+                    services.check_console(timeout=0)
+                    services.evidence["console_seen_by_epoch"] = time.time()
+                for phase, scheduled in (("cdr_at_window_start", measurement_start), ("active_cdr", topology_at)):
+                    if phase not in cdr_probes and now_epoch >= scheduled:
+                        cdr_probes[phase] = cdr_reader.submit(observe_active_cdr)
+                    probe = cdr_probes.get(phase)
+                    if probe is not None and probe.done() and phase not in services.evidence:
+                        services.evidence[phase] = probe.result()
             if p4_layout and "sustained" not in result["p4"] and now_epoch >= topology_at:
                 check_p4_relays(check_sockets=True)
                 sustained_by_port = {}
@@ -1511,6 +1562,21 @@ def main() -> int:
             stop("tcpdump", signal.SIGINT, wait_s=8)
             if tcpdump_proc.returncode != 0:
                 raise RuntimeError("captura SIP/NG P4 encerrou com falha")
+            if services is not None:
+                required = ("console_seen_by_epoch", "cdr_at_window_start", "active_cdr")
+                if any(item not in services.evidence for item in required):
+                    raise RuntimeError("perfil completo sem observação de Console e CDR durante a carga")
+                before = services.evidence["cdr_at_window_start"]
+                later = services.evidence["active_cdr"]
+                window_end = measurement_start + args.window
+                if (later["milestones"] <= before["milestones"]
+                        or later["query_end_epoch"] > window_end
+                        or services.evidence["console_seen_by_epoch"] > window_end):
+                    raise RuntimeError("Console e progresso CDR não comprovados na janela sustentada")
+                successful = parse_sipp_role(out, "uac", shard_count)["successful_cumulative"]
+                services.evidence["final_cdr"] = verify_load_cdr(
+                    services.credentials, services.journal, successful, state_dir=services.spool_state)
+                services.management.finish()
         else:
             try:
                 listed = ng.list_calls(port=ng_port, timeout=2.0)
@@ -1543,6 +1609,12 @@ def main() -> int:
             result["errors"].append(f"falha ao fechar instância tracefs: {exc}")
             result["failed"] = True
         cleanup()
+        if services is not None:
+            try:
+                services.close()
+            except OSError as exc:
+                result["errors"].append(f"falha ao encerrar os serviços administrativos P4: {exc}")
+                result["failed"] = True
         observation = result.get("rtpengine_epoll_observer")
         if observation and observation.get("loaded"):
             observation["daemon_exit_code"] = rtp.returncode
@@ -1643,18 +1715,21 @@ def main() -> int:
     if (out / "sampler.jsonl").exists():
         try:
             win = (window_start_epoch, window_end_epoch) if window_start_epoch else None
+            service_names = system_sampler.SBC_SERVICE_NAMES if args.p4_full_services else ()
             result["system"] = system_sampler.summarize(
                 out / "sampler.jsonl", parse_cpus(args.sbc_cpus), parse_cpus(args.gen_cpus),
-                window_epoch=win, rtpengine_instances=relay_instances if p4_layout else None)
+                window_epoch=win, rtpengine_instances=relay_instances if p4_layout else None,
+                sbc_services=service_names)
             if win:
                 result["system_full"] = system_sampler.summarize(
-                    out / "sampler.jsonl", parse_cpus(args.sbc_cpus), parse_cpus(args.gen_cpus))
+                    out / "sampler.jsonl", parse_cpus(args.sbc_cpus), parse_cpus(args.gen_cpus),
+                    sbc_services=service_names)
                 result["system_phases"] = {"sustained": result["system"], "full": result["system_full"]}
                 for phase in ("ramp", "settle", "drain"):
                     bounds = result["measurement_phases"][phase]
                     result["system_phases"][phase] = system_sampler.summarize(
                         out / "sampler.jsonl", parse_cpus(args.sbc_cpus), parse_cpus(args.gen_cpus),
-                        window_epoch=(bounds["start_epoch"], bounds["end_epoch"]))
+                        window_epoch=(bounds["start_epoch"], bounds["end_epoch"]), sbc_services=service_names)
         except Exception as exc:
             result["errors"].append(f"sampler: {type(exc).__name__}: {exc}")
 

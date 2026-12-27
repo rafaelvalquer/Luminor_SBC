@@ -1,9 +1,12 @@
 import json
 import unittest
 from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from p4_cdr import correlate_dialogs, digest, parse_journal, verify_active_projection, verify_snapshot
+from p4_cdr import (LIMIT, correlate_dialogs, digest, parse_journal, summarize_load_journal,
+                    verify_active_projection, verify_load_cdr, verify_snapshot)
 
 
 class P4CDRTests(unittest.TestCase):
@@ -68,3 +71,57 @@ class P4CDRTests(unittest.TestCase):
         projection[0]["observed_us"] += 1
         with self.assertRaisesRegex(ValueError, "marcos PostgreSQL divergem"):
             verify_snapshot(snapshot, rows)
+
+
+class P4LoadCDRTests(unittest.TestCase):
+    def generate(self, path, calls):
+        with path.open("wb") as stream:
+            for index in range(calls):
+                call = digest(f"logical-{index}".encode())
+                origin = digest(f"sip-origin-{index}".encode())
+                phases = ((1, "started", 0, 0), (4, "started", 1, 0), (5, "ended", 1, 200),
+                          (2, "answered", 0, 200), (3, "ended", 0, 200))
+                for seq, phase, attempt, code in phases:
+                    stream.write(f"ryzen|{'a' * 32}|{call}|{origin}|123|cdr.{phase}|{seq}|1|{seq}|{code}|-|{attempt}\n".encode())
+
+    def test_load_larger_than_canary_limit_reconciles_all_commits_and_spool_cursor(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            journal_path = root / "cdr.log"
+            self.generate(journal_path, 400)
+            stat = journal_path.stat()
+            self.assertGreater(stat.st_size, LIMIT)
+            expected, journal, _ = summarize_load_journal(journal_path, 400)
+            self.assertEqual(journal["records"], 2000)
+            self.assertEqual(expected["counts"], {"sessions": 400, "events": 2000, "milestones": 2000})
+            state = root / "state"
+            state.mkdir()
+            cursor = {"Device": stat.st_dev, "Inode": stat.st_ino, "Offset": stat.st_size}
+            (state / ".evi-journal-cursor").write_text(json.dumps(cursor))
+            with patch("p4_cdr.read_snapshot", return_value=expected) as mock:
+                evidence = verify_load_cdr(root, journal_path, 400, state_dir=state)
+            self.assertEqual(mock.call_args.kwargs, {"mode": "summary"})
+            self.assertEqual(evidence["spool"]["pending_events"], 0)
+            self.assertEqual(evidence["sha256_by_relation"], expected["sha256"])
+
+    def test_load_rejects_wrong_sql_digest_even_when_all_counts_match(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "cdr.log"
+            self.generate(path, 1)
+            expected, _, _ = summarize_load_journal(path, 1)
+            expected["sha256"]["events"] = "0" * 64
+            with patch("p4_cdr.read_snapshot", return_value=expected), self.assertRaisesRegex(ValueError, "divergem"):
+                verify_load_cdr(root, path, 1)
+
+    def test_load_rejects_duplicate_event_and_extra_call(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "cdr.log"
+            self.generate(path, 2)
+            with self.assertRaisesRegex(ValueError, "além da contagem"):
+                summarize_load_journal(path, 1)
+            self.generate(path, 1)
+            first, rest = path.read_bytes().split(b"\n", 1)
+            path.write_bytes(first + b"\n" + first + b"\n" + rest)
+            with self.assertRaisesRegex(ValueError, "fase ou sequência"):
+                summarize_load_journal(path, 1)

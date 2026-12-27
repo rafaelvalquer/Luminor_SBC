@@ -109,6 +109,13 @@ def inspect(audit, *, require_host_coverage=False):
         "recorder": {key: recorder.get(key) for key in ("format", "cpu", "compression_cpu", "snaplen", "filter", "argv")},
         "quiet_ms": schedule.get("rtp_quiet_ms", 0), "fixtures": result["fixtures"],
     }
+    if full := result.get("p4_full_services"):
+        if full.get("console", {}).get("status") != "PASS" or full.get("final_cdr", {}).get("status") != "PASS":
+            raise ValueError(f"{audit}: CDR ou Console do perfil completo indisponível")
+        identity["full_services"] = {
+            "components": full["component_sha256"], "web": full["web_sha256"],
+            "cdr_window_observed": "cdr_at_window_start" in full and "active_cdr" in full,
+        }
     row = result["metrics_row"]
     if row["ng_calls_after_bye"] or row["active_avg"] <= 0 or row["caps_observed"] <= 0:
         raise ValueError(f"{audit}: concorrência, CAPS ou drenagem inválidos")
@@ -131,6 +138,7 @@ def inspect(audit, *, require_host_coverage=False):
         "calls": row["successful_calls"], "active_calls_avg": row["active_avg"], "caps": row["caps_observed"],
         "ng_packets": packets, "ng_packets_per_second": packets / cpu["allocated_wall_s"],
         "cpu_us_per_packet": 1e6 * cpu["rtpengine_process_cpu_s"] / packets,
+        "sbc_cpu_us_per_packet": 1e6 * cpu["sbc_process_cpu_s"] / packets,
         "sipp_cpu_us_per_ng_packet": 1e6 * cpu["sipp_process_cpu_s"] / packets,
         "container_cpu_us_per_ng_packet": usage / packets,
         "container_cpu_s": usage / 1e6,

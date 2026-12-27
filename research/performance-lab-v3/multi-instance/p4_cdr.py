@@ -34,31 +34,38 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
+def parse_journal_record(line):
+    if line.startswith(b"@LUMINOR-CDR/2@|"):
+        _, checksum, frame = line.split(b"|", 2)
+        content, end = frame.rsplit(b"|", 1)
+        if end != b"@END!" or checksum != digest(content).encode("ascii"):
+            raise ValueError("checksum do journal CDR v2 divergente")
+        format_name = "v2"
+    else:
+        content = line
+        format_name = "v1"
+    node, boot, call, origin, worker, kind, seq, sec, micros, code, _, attempt = content.decode("ascii").split("|")
+    if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", node)
+            or not re.fullmatch(r"[0-9a-f]{32}", boot)
+            or any(not re.fullmatch(r"[0-9a-f]{64}", value) for value in (call, origin))
+            or any(not value.isdecimal() for value in (worker, seq, sec, micros, code, attempt))
+            or not 0 <= int(micros) < 1_000_000):
+        raise ValueError("identidade ou contador inválido no journal CDR")
+    return format_name, {"node": node, "boot": boot, "logical_call": call, "origin": origin,
+                         "leg": "egress" if int(attempt) else "", "attempt": int(attempt),
+                         "phase": kind, "producer_sequence": int(seq),
+                         "observed_us": int(sec) * 1_000_000 + int(micros), "sip_response": int(code) or None}
+
+
 def parse_journal(raw):
     if not raw or not raw.endswith(b"\n"):
         raise ValueError("journal CDR vazio ou com linha parcial")
     rows = []
     formats = set()
     for line in raw.splitlines():
-        if line.startswith(b"@LUMINOR-CDR/2@|"):
-            _, checksum, frame = line.split(b"|", 2)
-            content, end = frame.rsplit(b"|", 1)
-            if end != b"@END!" or checksum != digest(content).encode("ascii"):
-                raise ValueError("checksum do journal CDR v2 divergente")
-            formats.add("v2")
-        else:
-            content = line
-            formats.add("v1")
-        node, boot, call, origin, worker, kind, seq, sec, micros, code, _, attempt = content.decode("ascii").split("|")
-        if (not re.fullmatch(r"[0-9a-f]{32}", boot)
-                or any(not re.fullmatch(r"[0-9a-f]{64}", value) for value in (call, origin))
-                or any(not value.isdecimal() for value in (worker, seq, sec, micros, code, attempt))
-                or not 0 <= int(micros) < 1_000_000):
-            raise ValueError("identidade ou contador inválido no journal CDR")
-        rows.append({"node": node, "boot": boot, "logical_call": call, "origin": origin,
-                     "leg": "egress" if int(attempt) else "", "attempt": int(attempt),
-                     "phase": kind, "producer_sequence": int(seq),
-                     "observed_us": int(sec) * 1_000_000 + int(micros), "sip_response": int(code) or None})
+        format_name, row = parse_journal_record(line)
+        formats.add(format_name)
+        rows.append(row)
     if len(formats) != 1:
         raise ValueError("formatos misturados no journal CDR")
     return formats.pop(), rows
@@ -114,12 +121,16 @@ def milestone_key(row):
             row["observed_us"], row["sip_response"])
 
 
+def event_id(node, boot, call, sequence):
+    # Ordem de campos do struct Go Identity. Os valores da fixture são ASCII seguros.
+    key = {"Node": node, "Boot": boot, "Call": call, "Sequence": sequence}
+    return digest(json.dumps(key, separators=(",", ":")).encode("ascii")) + ".cdr"
+
+
 def persisted_event(row):
     event = row["event"]
     ids = event["Identity"]
-    # Safe identities here consist only of the configured ASCII node and hashes.
-    key = {name: ids[name] for name in ("Node", "Boot", "Call", "Sequence")}
-    if row["id"] != digest(json.dumps(key, separators=(",", ":")).encode("ascii")) + ".cdr":
+    if row["id"] != event_id(ids["Node"], ids["Boot"], ids["Call"], ids["Sequence"]):
         raise ValueError("hash de identidade do evento PostgreSQL divergente")
     cdr = event["CDR"]
     difference = datetime.fromisoformat(cdr["observed_at"]) - EPOCH
@@ -151,10 +162,10 @@ def read_limited(path):
     return raw
 
 
-def read_snapshot(directory, deadline):
+def read_snapshot(directory, deadline, *, mode="audit"):
     token = secrets.token_hex(16)
-    request = directory / "cdr-audit.request"
-    temporary = directory / f"cdr-audit.{token}"
+    request = directory / f"cdr-{mode}.request"
+    temporary = directory / f"cdr-{mode}.{token}"
     # Ambos os lados publicam por rename no mesmo volume descartável.
     descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(descriptor, "w") as stream:
@@ -162,7 +173,7 @@ def read_snapshot(directory, deadline):
     temporary.replace(request)
     while time.monotonic() < deadline:
         try:
-            response = json.loads(read_limited(directory / "cdr-audit.json"))
+            response = json.loads(read_limited(directory / f"cdr-{mode}.json"))
         except FileNotFoundError:
             response = {}
         if response.get("token") == token:
@@ -217,3 +228,122 @@ def verify_cdr(directory, lanes, journal_path, *, timeout=12):
     return {"status": "PASS", "journal": {"format": format_name, "sha256": digest(journal),
                                             "bytes": len(journal), "records": len(rows)},
             "postgres": counts, "calls": calls}
+
+
+def read_load_cdr_counts(credentials, *, timeout=8):
+    """Amostra os commits do CDR durante a carga sem exportar eventos nem calcular hashes."""
+    snapshot = read_snapshot(Path(credentials), time.monotonic() + timeout, mode="counts")
+    return snapshot["counts"]
+
+
+class IncompleteLoadJournal(ValueError):
+    """O produtor ainda pode publicar eventos ao fim da carga."""
+
+
+def summarize_load_journal(path, completed):
+    phases = {1: ("", 0, "cdr.started", None), 2: ("", 0, "cdr.answered", 200),
+              3: ("", 0, "cdr.ended", 200), 4: ("egress", 1, "cdr.started", None),
+              5: ("egress", 1, "cdr.ended", 200)}
+    expected_events = completed * len(phases)
+    milestones, events = [], []
+    sequences, origins = defaultdict(set), {}
+    formats, nodes = set(), set()
+    journal_hash = hashlib.sha256()
+    bytes_read = 0
+    with path.open("rb") as stream:
+        while line := stream.readline(2048):
+            if not line.endswith(b"\n"):
+                if len(line) == 2048:
+                    raise ValueError("registro longo demais no journal CDR de carga")
+                raise IncompleteLoadJournal("registro CDR parcial ao fim do journal")
+            journal_hash.update(line)
+            bytes_read += len(line)
+            format_name, row = parse_journal_record(line[:-1])
+            formats.add(format_name)
+            key = identity(row)
+            nodes.add(key[:2])
+            seq = row["producer_sequence"]
+            phase = row["leg"], row["attempt"], row["phase"], row["sip_response"]
+            if phases.get(seq) != phase or seq in sequences[key]:
+                raise ValueError(f"fase ou sequência CDR inesperada para o diálogo {key[2]}: {seq}")
+            sequences[key].add(seq)
+            if origins.setdefault(row["origin"], key) != key:
+                raise ValueError("digest Call-ID do journal associado a mais de um CDR lógico")
+            # Mesma serialização do resumo SQL, com campos ASCII delimitados e nulos explícitos.
+            canonical = "|".join("-" if value is None else str(value) for value in milestone_key(row)).encode("ascii")
+            milestones.append(canonical)
+            events.append(event_id(*key, seq).encode("ascii") + b"|" + canonical)
+            if len(events) > expected_events or len(sequences) > completed:
+                raise ValueError("journal CDR contém eventos ou diálogos além da contagem concluída")
+        stat = os.fstat(stream.fileno())
+
+    if len(events) < expected_events:
+        raise IncompleteLoadJournal(f"journal CDR contém {len(events)} de {expected_events} eventos esperados")
+    if bytes_read != stat.st_size:
+        raise IncompleteLoadJournal("journal CDR mudou durante a leitura")
+    if len(formats) != 1 or len(nodes) != 1 or len(origins) != completed or len(sequences) != completed or any(
+            seen != phases.keys() for seen in sequences.values()):
+        raise ValueError("journal CDR não prova um diálogo completo por Call-ID e uma geração OpenSIPS")
+    sessions = ["|".join(key).encode("ascii") for key in sequences]
+    expected = {
+        "counts": {"sessions": completed, "events": expected_events, "milestones": expected_events},
+        "sha256": {"sessions": digest(b"\n".join(sorted(sessions))), "events": digest(b"\n".join(sorted(events))),
+                   "milestones": digest(b"\n".join(sorted(milestones)))},
+    }
+    journal = {"format": next(iter(formats)), "sha256": journal_hash.hexdigest(), "bytes": bytes_read,
+               "records": expected_events, "node": next(iter(nodes))[0], "boot": next(iter(nodes))[1]}
+    return expected, journal, stat
+
+
+def spool_drain(state_dir, journal_stat):
+    try:
+        cursor = json.loads(read_limited(state_dir / ".evi-journal-cursor"))
+    except FileNotFoundError:
+        return None
+    if (cursor["Device"], cursor["Inode"]) != (journal_stat.st_dev, journal_stat.st_ino):
+        raise ValueError("cursor do spool aponta para outro journal CDR")
+    if cursor.get("FrameGaps", 0) or cursor.get("FrameGapBytes", 0) or cursor.get("FrameSeparatorPending"):
+        raise ValueError("cursor do spool registrou lacuna no journal CDR")
+    pending = sum(path.suffix == ".cdr" or path.name == ".staged" for path in state_dir.iterdir())
+    return {"cursor_bytes": cursor["Offset"], "journal_bytes": journal_stat.st_size, "pending_events": pending}
+
+
+def verify_load_cdr(credentials, journal_path, completed, *, timeout=30, state_dir=None):
+    """Reconcilia todos os eventos e marcos Bridge com SQL de resposta de tamanho constante."""
+    if type(completed) is not int or completed < 1:
+        raise ValueError("prova CDR de carga exige contagem positiva de diálogos concluídos")
+    directory, journal_path = Path(credentials), Path(journal_path)
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            expected, journal, stat = summarize_load_journal(journal_path, completed)
+            break
+        except (FileNotFoundError, IncompleteLoadJournal):
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.25)
+    while True:
+        snapshot = read_snapshot(directory, deadline, mode="summary")
+        counts = snapshot["counts"]
+        if any(counts[key] > value for key, value in expected["counts"].items()):
+            raise ValueError(f"PostgreSQL contém CDRs extras: {counts}")
+        if counts == expected["counts"]:
+            if snapshot["sha256"] != expected["sha256"]:
+                raise ValueError("identidades, eventos e marcos do PostgreSQL divergem do journal CDR")
+            break
+        if time.monotonic() + 0.25 >= deadline:
+            raise ValueError(f"PostgreSQL não confirmou todos os CDRs: {counts}")
+        time.sleep(0.25)
+    evidence = {"status": "PASS", "journal": journal, "postgres": counts, "sha256_by_relation": snapshot["sha256"]}
+    if state_dir is not None:
+        while True:
+            spool = spool_drain(Path(state_dir), stat)
+            if spool is not None and spool["cursor_bytes"] == spool["journal_bytes"] and not spool["pending_events"]:
+                evidence["spool"] = spool
+                break
+            if time.monotonic() >= deadline:
+                raise ValueError(f"spool CDR não drenou após o commit PostgreSQL: {spool}")
+            time.sleep(0.25)
+    if (current := journal_path.stat()).st_ino != stat.st_ino or current.st_mtime_ns != stat.st_mtime_ns or current.st_size != stat.st_size:
+        raise ValueError("journal CDR mudou durante a reconciliação")
+    return evidence

@@ -1,5 +1,5 @@
 #!/bin/sh
-# PostgreSQL do canário P4. Execute sem rede, com /shared em volume descartável.
+# PostgreSQL da bancada P4. Execute sem rede, com /shared em volume descartável.
 set -eu
 umask 077
 migrations=${1:?diretório de migrations}
@@ -79,15 +79,21 @@ touch /shared/ready
 # de correlação. O SQL fixo usa o socket local e uma transação somente leitura.
 read_cdr_snapshot() {
     directory="/shared/$1"
-    request="$directory/cdr-audit.request"
+    mode=$2
+    request="$directory/cdr-$mode.request"
     [ ! -L "$request" ] && [ -f "$request" ] || return 0
     token=$(head -c 33 "$request")
     rm -f "$request"
     [ "${#token}" -eq 32 ] || return 0
     case "$token" in *[!0-9a-f]*) return 0 ;; esac
-    response=$(mktemp "$directory/cdr-audit.XXXXXXXX")
-    if PGDATABASE="luminor_p4_$1" PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=2000' \
-        gosu postgres psql -XqAt -v ON_ERROR_STOP=1 -v token="$token" > "$response" <<'SQL'
+    response=$(mktemp "$directory/cdr-$mode.XXXXXXXX")
+    audit=false
+    summary=false
+    case "$mode" in audit) audit=true ;; summary) summary=true ;; esac
+    if PGDATABASE="luminor_p4_$1" PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=5000' \
+        gosu postgres psql -XqAt -v ON_ERROR_STOP=1 -v token="$token" \
+        -v audit="$audit" -v summary="$summary" > "$response" <<'SQL'
+\if :audit
 SELECT json_build_object(
     'token', :'token',
     'counts', json_build_object(
@@ -100,9 +106,45 @@ SELECT json_build_object(
         FROM (SELECT id, payload FROM luminor.cdr_event ORDER BY id LIMIT 128) AS e),
     'milestones', (SELECT coalesce(json_agg(m), '[]') FROM
         (SELECT * FROM luminor.cdr_milestone ORDER BY node, boot, logical_call, producer_sequence LIMIT 128) AS m));
+\elif :summary
+-- Serialização compatível com p4_cdr.py. Delimite todos os campos, use '-' para SIP ausente
+-- e ordene por bytes no locale C. O resultado fica constante em tamanho por braço.
+WITH sessions AS (
+    SELECT concat_ws('|', node, boot, logical_call) AS line FROM luminor.commercial_session
+), milestones AS (
+    SELECT concat_ws('|', node, boot, logical_call, leg, attempt, phase, producer_sequence, observed_us,
+                     coalesce(sip_response::text, '-')) AS line FROM luminor.cdr_milestone
+), events AS (
+    SELECT id, convert_from(payload, 'UTF8')::jsonb AS event FROM luminor.cdr_event
+), persisted AS (
+    SELECT concat_ws('|', id, event#>>'{Identity,Node}', event#>>'{Identity,Boot}', event#>>'{Identity,Call}',
+                     event->>'Leg', event->>'Attempt', event->>'Kind', event#>>'{Identity,Sequence}',
+                     (extract(epoch FROM (event#>>'{CDR,observed_at}')::timestamptz) * 1000000)::bigint,
+                     coalesce(event#>>'{CDR,sip_response}', '-')) AS line FROM events
+), aggregates AS (
+    SELECT 'sessions' AS relation, count(*) AS quantity,
+           encode(sha256(convert_to(coalesce(string_agg(line, E'\n' ORDER BY line COLLATE "C"), ''), 'UTF8')), 'hex') AS digest
+    FROM sessions
+    UNION ALL
+    SELECT 'events', count(*),
+           encode(sha256(convert_to(coalesce(string_agg(line, E'\n' ORDER BY line COLLATE "C"), ''), 'UTF8')), 'hex')
+    FROM persisted
+    UNION ALL
+    SELECT 'milestones', count(*),
+           encode(sha256(convert_to(coalesce(string_agg(line, E'\n' ORDER BY line COLLATE "C"), ''), 'UTF8')), 'hex')
+    FROM milestones
+)
+SELECT json_build_object('token', :'token', 'counts', json_object_agg(relation, quantity),
+                         'sha256', json_object_agg(relation, digest)) FROM aggregates;
+\else
+SELECT json_build_object('token', :'token', 'counts', json_build_object(
+    'sessions', (SELECT count(*) FROM luminor.commercial_session),
+    'events', (SELECT count(*) FROM luminor.cdr_event),
+    'milestones', (SELECT count(*) FROM luminor.cdr_milestone)));
+\endif
 SQL
     then
-        mv -f "$response" "$directory/cdr-audit.json"
+        mv -f "$response" "$directory/cdr-$mode.json"
     else
         rm -f "$response"
         return 1
@@ -110,7 +152,9 @@ SQL
 }
 
 while :; do
-    for arm in 1x4 2x2 4x1; do read_cdr_snapshot "$arm"; done
+    for arm in 1x4 2x2 4x1; do
+        for mode in audit counts summary; do read_cdr_snapshot "$arm" "$mode"; done
+    done
     sleep 0.25 &
     wait "$!"
 done

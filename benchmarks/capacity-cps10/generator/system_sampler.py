@@ -11,6 +11,7 @@ from typing import Any, Iterable
 import ng
 
 PROC_NAMES = ("opensips", "rtpengine", "sipp", "tcpdump", "tshark")
+SBC_SERVICE_NAMES = ("cdr-spool", "node-agent", "management-api")
 PROCFS = Path("/proc")
 CGROUP_FS = Path("/sys/fs/cgroup")
 PROCESS_MEMORY_FIELDS = ("pss_bytes", "private_bytes", "shared_bytes")
@@ -183,7 +184,7 @@ def _proc_info(pid: int, expected_start: int | None = None, *,
             return None
         start_ticks = int(fields[19])
         comm = (base / "comm").read_text().strip()
-        if comm not in PROC_NAMES:
+        if comm not in PROC_NAMES and (not scoped or comm not in SBC_SERVICE_NAMES):
             return None
         cmdline = (base / "cmdline").read_bytes().replace(b"\x00", b" ").decode("utf-8", "replace").strip()
         ticks = int(fields[11]) + int(fields[12])
@@ -500,14 +501,14 @@ def _transcoder_delta(first: Any, last: Any) -> list[dict[str, Any]]:
     return result
 
 
-def _scope_summary(samples: list[dict[str, Any]]) -> dict[str, Any]:
+def _scope_summary(samples: list[dict[str, Any]], sbc_services: tuple[str, ...] = ()) -> dict[str, Any]:
     if not samples[0].get("process_scope"):
         return {}
     memory: dict[str, Any] = {}
     groups: dict[str, list[dict[str, Any]]] = {}
     deep_samples = [sample for sample in samples if sample.get("process_memory_sampled")]
     for name, process_names in (
-        ("sbc", ("rtpengine", "opensips")), ("rtpengine", ("rtpengine",)),
+        ("sbc", ("rtpengine", "opensips", *sbc_services)), ("rtpengine", ("rtpengine",)),
         ("opensips", ("opensips",)), ("generator", ("sipp",)),
     ):
         observations: dict[str, list[int]] = {key: [] for key in PROCESS_MEMORY_FIELDS}
@@ -584,7 +585,8 @@ def _rtpengine_summary(samples, intervals, instances, clk_tck):
 
 def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int = 100,
               window_epoch: tuple[float, float] | None = None, *,
-              rtpengine_instances: dict[int, tuple[int, int]] | None = None) -> dict[str, Any]:
+              rtpengine_instances: dict[int, tuple[int, int]] | None = None,
+              sbc_services: tuple[str, ...] = ()) -> dict[str, Any]:
     """Calcula deltas entre amostras consecutivas e estatísticas por grupo de processo.
 
     Quando window_epoch é informado, usa somente o intervalo de medição estável.
@@ -621,6 +623,10 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
         "generator": {"cpu_s": 0.0}, "sipp": {"cpu_s": 0.0},
         "sipp_uac": {"cpu_s": 0.0}, "sipp_uas": {"cpu_s": 0.0},
     }
+    sbc_names = {"opensips", "rtpengine", *sbc_services}
+    service_cpu = dict.fromkeys(sbc_services, 0.0)
+    service_intervals = dict.fromkeys(sbc_services, 0)
+    service_peak_rss = dict.fromkeys(sbc_services, 0)
     peak: dict[str, Any] = {
         "cpu_busy_pct": 0.0, "cpu_steal_pct": 0.0, "rss_total_bytes": 0,
         "rtpengine_rss_bytes": 0, "opensips_rss_bytes": 0, "sipp_rss_bytes": 0,
@@ -696,6 +702,8 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
             peak["fds_per_process"] = max(peak["fds_per_process"], fds)
             peak["threads_per_process"] = max(peak["threads_per_process"], p.get("threads", 0))
             peak["rss_per_process"] = max(peak["rss_per_process"], rss)
+            if p["comm"] in service_peak_rss:
+                service_peak_rss[p["comm"]] = max(service_peak_rss[p["comm"]], rss)
             if p["comm"] == "rtpengine":
                 peak["rtpengine_rss_bytes"] = max(peak["rtpengine_rss_bytes"], rss)
             elif p["comm"] == "opensips":
@@ -711,7 +719,7 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
             peak["rss_total_bytes"] = max(peak["rss_total_bytes"], sum(p["rss_bytes"] for p in cur_procs.values()))
             peak["threads_total"] = max(peak["threads_total"], sum(p["threads"] for p in cur_procs.values()))
             peak["fds_total"] = max(peak["fds_total"], sum(p["fds"] for p in cur_procs.values()))
-            sbc_rss = sum(p["rss_bytes"] for p in cur_procs.values() if p["comm"] in ("opensips", "rtpengine"))
+            sbc_rss = sum(p["rss_bytes"] for p in cur_procs.values() if p["comm"] in sbc_names)
             peak["sbc_rss_bytes"] = max(peak.get("sbc_rss_bytes", 0), sbc_rss)
         for key, p in cur_procs.items():
             if key not in prev_procs:
@@ -734,7 +742,10 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
                     totals["sipp_uac"]["cpu_s"] += cpu_s
                 elif role == "uas":
                     totals["sipp_uas"]["cpu_s"] += cpu_s
-            if p["comm"] in ("opensips", "rtpengine", "sipp"):
+            if p["comm"] in service_cpu:
+                service_cpu[p["comm"]] += cpu_s
+                service_intervals[p["comm"]] += 1
+            if p["comm"] in sbc_names or p["comm"] == "sipp":
                 totals["generator" if p["comm"] == "sipp" else "sbc"]["cpu_s"] += cpu_s
         ng_item = cur.get("ng")
         if isinstance(ng_item, dict):
@@ -868,15 +879,25 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
         "media_userspace_max": max((s.get("media_userspace") or 0 for s in ng_series), default=0),
     }
     voip = ng_series[-1].get("voip_metrics") if ng_series else None
-    sbc_rss_first = next((sum(p["rss_bytes"] for p in s.get("processes", []) if p["comm"] in ("opensips", "rtpengine"))
+    sbc_rss_first = next((sum(p["rss_bytes"] for p in s.get("processes", []) if p["comm"] in sbc_names)
                           for s in selected_samples), 0)
-    sbc_rss_last = sum(p["rss_bytes"] for p in selected_samples[-1].get("processes", []) if p["comm"] in ("opensips", "rtpengine"))
+    sbc_rss_last = sum(p["rss_bytes"] for p in selected_samples[-1].get("processes", []) if p["comm"] in sbc_names)
     instance_summary = {}
     if rtpengine_instances is not None:
         instance_summary["rtpengine_instances"] = _rtpengine_summary(
             selected_samples, intervals, rtpengine_instances, clk_tck)
+    services_observed = all(len(proc_identity.get(name, ())) == 1 and service_intervals[name] == len(intervals)
+                            for name in sbc_services)
+    if sbc_services:
+        instance_summary["sbc_services"] = {
+            name: {"processes": len(proc_identity.get(name, ())), "cpu_s": round(service_cpu[name], 6),
+                   "intervals": service_intervals[name],
+                   "rss_peak_bytes": service_peak_rss[name]}
+            for name in sbc_services
+        }
     return {
-        "valid": len(intervals) >= 2 and instance_summary.get("rtpengine_instances", {}).get("complete", True),
+        "valid": len(intervals) >= 2 and services_observed
+                 and instance_summary.get("rtpengine_instances", {}).get("complete", True),
         "context": context,
         "ng_transcoders_last": transcoders_last,
         "ng_total_delta": ng_total_delta,
@@ -910,5 +931,5 @@ def summarize(path: Path, sbc_cpus: list[int], gen_cpus: list[int], clk_tck: int
         "cpu_freq_min_mhz": peak["cpu_freq_min_mhz"],
         "cpu_freq_max_mhz": peak["cpu_freq_max_mhz"],
         **instance_summary,
-        **_scope_summary(selected_samples),
+        **_scope_summary(selected_samples, sbc_services),
     }

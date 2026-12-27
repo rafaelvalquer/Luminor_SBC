@@ -35,6 +35,7 @@ async function verify() {
   const { values } = parseArgs({ options: {
     chrome: { type: "string" },
     "expect-sessions": { type: "string", default: "4" },
+    "minimum-sessions": { type: "boolean" },
     "wait-for-baseline": { type: "boolean" },
   } });
   const count = Number(values["expect-sessions"]);
@@ -86,7 +87,20 @@ async function verify() {
       report({ event: "ready", sessions: 0 });
     }
     phase = "live_sample";
-    await observe(count);
+    let observed = count;
+    if (values["minimum-sessions"]) {
+      const group = localeNumber.formatToParts(1000).find((part) => part.type === "group").value;
+      const limit = Date.now() + 15_000;
+      do {
+        const value = (await sessions.innerText()).trim().replaceAll(group, "");
+        observed = /^\d+$/.test(value) ? Number(value) : -1;
+        if (observed >= count) break;
+        await delay(200);
+      } while (Date.now() < limit);
+      if (observed < count) throw new Error();
+    } else {
+      await observe(count);
+    }
 
     phase = "logout";
     const [logout] = await Promise.all([
@@ -96,7 +110,7 @@ async function verify() {
     if (logout.status() !== 204) throw new Error();
     await page.getByText("Sessão encerrada.", { exact: true }).waitFor();
     await telemetry.waitFor({ state: "detached" });
-    return { status: "PASS", login: true, telemetry: "live", sessions: count, logout: true };
+    return { status: "PASS", login: true, telemetry: "live", sessions: observed, logout: true };
   } finally {
     await browser.close();
   }

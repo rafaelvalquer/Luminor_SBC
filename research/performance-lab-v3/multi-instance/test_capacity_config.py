@@ -4,6 +4,15 @@ from bridge_config import ENGAGE, INIT, SOCKET
 from capacity_config import capacity_layout
 
 
+class CapacityShardTests(unittest.TestCase):
+    def test_eight_shards_preserve_four_cpu_media_budget(self):
+        plan = capacity_layout([16, 18, 20, 22], 2, 688, shards=8)
+        self.assertEqual(plan.shard_count, 8)
+        self.assertEqual([daemon.cpus for daemon in plan.daemons], [(16, 18), (20, 22)])
+        self.assertEqual(list(plan.trunk_sets.values()), [50, 51] * 4)
+        self.assertEqual(list(plan.targets.values()), [344, 344])
+
+
 class CapacityLayoutTest(unittest.TestCase):
     def test_same_four_shards_and_media_reservation_in_each_arm(self):
         base = "\n".join((SOCKET, "    # END ingress policy", "    # END destination policy",

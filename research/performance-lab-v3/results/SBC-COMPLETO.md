@@ -10,6 +10,18 @@ As tabelas usam `chamadas a CAPS por janela`. O [CSV legado em 3dc39222](https:/
 
 O [extrato das âncoras legadas](sbc-completo-ancoras-legadas.csv) preserva as 29 rodadas dos 15 patamares selecionados, inclusive repetições reprovadas, com os hashes dos resultados e dos componentes, afinidade, amostragem e medições originais.
 
+### Bridge P4 em carga com CDR e Console no Ryzen
+
+O executor integrado usa oito shards SIPp sobre quatro CPUs SBC e preserva CDR, Node Agent, Management API autenticada e Console. No pré-flight c32/30 s a 10 CAPS, 384 chamadas concluíram, com 1.920 marcos CDR reconciliados e 34 sessões exibidas pelo Console. A auditoria aprovou a captura, o payload e os contadores DELETE. A classificação permaneceu `INVALID_MEASUREMENT` porque o sampler não incluía os três serviços administrativos no escopo de processos. A coleta por PID foi corrigida e revalidada em regressão. Evidência preservada em `.work/p4-full-load-c32-20261227-220108`, resultado SHA-256 `8516d778fddf6c7251bb0f2f0b873e007883294cd75cce55c7e262504632daa3`.
+
+O primeiro braço 2×2 em **c688 a 10 CAPS por 90 s** passou no executor, com 1.640 chamadas concluídas, 689 a 690 sessões simultâneas observadas, média de 689,011, zero falhas e zero resíduos NG. O p99 SIP INVITE→200 foi 19,072 ms. O p99 interno de roteamento é uma medição independente. Os p50/p95/p99 do RTP amostral foram 0,051/0,529/1,681 ms e o maior jitter amostral foi 4,800 ms. O SBC somou 99,830 s de CPU durante a janela amostrada, 28,042% do orçamento de quatro CPUs, e RSS de pico de 378,67 MiB. O replay confirmou 89 intervalos por serviço, com 3,790 s de spool, 0,100 s de API e zero ticks atribuídos ao Agent nessa janela. O SIPp usou 28,795% do orçamento do gerador, com 8,27% de um núcleo no processo de maior média. A coleta de PG em CPU separada mostrou pico de 201.371.648 bytes, com zero períodos de throttling.
+
+O Console exibiu 689 sessões e concluiu login e logout dentro da janela observada. O PostgreSQL tinha 5.215 marcos na leitura intermediária e, na drenagem, conciliou 8.200 marcos de 1.640 chamadas com os hashes do journal. O cursor alcançou o último byte e a fila ficou vazia. O DELETE reconciliou 11.283.200 pacotes nos ingressos e o mesmo total nos egressos do ciclo completo, distribuídos em 820 chamadas por daemon. A captura contínua reteve 22.566.402 registros e zero descartes. Os três recortes de mídia aprovaram o payload. Em 52 observações com intervalo máximo de 5,421 s, o monitor cobriu a janela e não encontrou processos de laboratório no WSL observado além do contêiner do braço. Havia outros contêineres do host fora da campanha.
+
+Os sete gates da auditoria passaram. O replay de 22.566.402 registros encontrou 3.138 direções estáveis, sem perda, duplicação ou reordenação nas direções verificadas. A janela de repouso antes de BYE passou em 416 direções elegíveis, com mínimo de 134,644 ms.
+
+As evidências estão em `E:/Luminor-SBC-evidence/p4-full-c688-2x2-20261227-220332`. O resultado tem SHA-256 `9fa93d9100ee9299a1bf37cf3a6a11cbff0a21f9bd1d1f81fce60c110310f962` e o replay contínuo `audit.atbOw3kk/wire.out` tem SHA-256 `b52b441a5c737970f4874878712d70c39393abbca61dc7b5d4f9471069fa10f6`. C688 é a âncora v3 exploratória com serviços ativos neste braço. O controle 1×4 sob o mesmo orçamento e as repetições balanceadas são necessários para inferir economia ou ganho de capacidade. [Reprodução](../candidate/README.md#bridge-p4-com-cdr-api-e-console-sob-carga)
+
 ### Ryzen 9 5950X
 
 | Cenário | Referência de concorrência | Limite e ponto de partida |
