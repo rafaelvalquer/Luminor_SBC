@@ -330,6 +330,8 @@ Após a rodada, exporte o conteúdo de `/wire` preservando o manifesto. Audite o
 
 Para experimentar a gravação compactada, acrescente `--env LUMINOR_DOCKER_WIRE_FORMAT=gzip` e a CPU 10 ao cpuset. Mantenha `LUMINOR_DOCKER_WIRE=1` e monte um diretório de evidências gravável em `/evidence`. O `tcpdump` usa a CPU 12, o `gzip -1 -n` usa a CPU 10 e a gravação vai para `/evidence/wire/rtp-headers.pcap.gz`. O mesmo auditor lê esse diretório sem expandir o PCAP em disco. Antes de usar o formato em janelas longas, confira em um canário o manifesto, os marcadores, o replay e os descartes. Use o mesmo formato e as mesmas CPUs nos braços de uma comparação.
 
+Para investigar a transição DELETE, execute um bloco próprio com `--env LUMINOR_DOCKER_P4_RTP_QUIET=1` e captura contínua. O Bridge P4 limita as fixtures PCMA à duração nominal de mídia e acrescenta 160 ms à pausa de sinalização do SIPp. O replay exige quadros exatos por perna e pelo menos 20 ms antes do primeiro BYE e do pedido NG DELETE nos diálogos inteiramente observados na janela sustentada. Ele informa o denominador avaliado e mantém os gates existentes da janela. O intervalo acrescenta aproximadamente 1,6 chamadas SIP simultâneas a 10 CAPS. Confira os CAPS, a concorrência observada e o volume RTP por perna antes de comparar os braços.
+
 #### Bridge Docker c500 em cinco minutos
 
 O braço 2×2 em userspace completou 3.552 chamadas a 10,003 CAPS, manteve 500–501 chamadas na janela de 300 s e terminou com zero sessões residuais. O RTPengine usou 83,522% de um núcleo, o SBC chegou a 192,66 MiB de RSS, o SIP p99 foi de 4,520 ms, o RTP p99 de ida na amostra foi de 0,301 ms e o jitter máximo de ingresso foi de 4,548 ms. O recorder na CPU 12 usou 9,58 s de CPU e gravou 3.977.859.716 bytes.

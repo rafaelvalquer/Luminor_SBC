@@ -28,6 +28,7 @@ MAX_RECORD_LAG_S = 1.0
 SEQUENCE_HALF = 32768
 MAX_DIALOGUE_S = SEQUENCE_HALF * 0.02
 BITMAP_BYTES = 65536 // 8
+MIN_QUIET_S = 0.02
 
 
 @dataclass(frozen=True)
@@ -213,7 +214,7 @@ def flow_index(sessions, window):
     return flows, starts, directions
 
 
-def audit(packets, sessions, window, expected_records, recorder_interval):
+def audit(packets, sessions, window, expected_records, recorder_interval, *, quiet_frames=None):
     start, stop = window
     if not all(map(math.isfinite, window)) or not 0 < stop - start <= MAX_WINDOW_S:
         raise ValueError(f"janela RTP inválida ou acima de {MAX_WINDOW_S} s")
@@ -221,13 +222,43 @@ def audit(packets, sessions, window, expected_records, recorder_interval):
     pending = deque(sorted((min(direction.closed, stop + GUARD_S), index)
                            for index, direction in enumerate(directions)))
     rows = [None] * len(directions)
+    if quiet_frames is not None and (type(quiet_frames) is not int or quiet_frames <= 0):
+        raise ValueError("quantidade de quadros de mídia inválida para o perfil pré-BYE")
+    qualified_quiet = 0
+    quiet_failures = 0
+    minimum_bye_s = minimum_delete_s = math.inf
     resident = set()
     peak_resident = retired_before_eof = 0
     latest = -math.inf
 
     def finalize(index):
+        nonlocal qualified_quiet, quiet_failures, minimum_bye_s, minimum_delete_s
         direction = directions[index]
         rows[index] = direction.report(start, stop)
+        if quiet_frames is not None:
+            session = sessions[direction.daemon, direction.call_end]
+            if start <= session["offered"] and session["closed"] <= stop:
+                qualified_quiet += 1
+                incoming, outgoing = direction.ingress, direction.egress
+                bye, delete = session["first_bye"], session["delete_request"]
+                if not session["answered"] <= bye <= delete <= direction.call_end:
+                    raise ValueError("encerramento SIP/NG fora de ordem no perfil pré-BYE")
+                have_both = incoming.last is not None and outgoing.last is not None
+                last_media = max(incoming.last, outgoing.last) if have_both else None
+                before_bye = bye - last_media if have_both else None
+                before_delete = delete - last_media if have_both else None
+                enough_quiet = have_both and before_bye >= MIN_QUIET_S and before_delete >= MIN_QUIET_S
+                exact_frames = incoming.window_packets == outgoing.window_packets == quiet_frames
+                quiet_failures += not (enough_quiet and exact_frames)
+                if have_both:
+                    minimum_bye_s = min(minimum_bye_s, before_bye)
+                    minimum_delete_s = min(minimum_delete_s, before_delete)
+                rows[index]["pre_bye_quiet"] = {
+                    "last_media_to_bye_ms": round(before_bye * 1000, 3) if have_both else None,
+                    "last_media_to_delete_request_ms": round(before_delete * 1000, 3) if have_both else None,
+                    "exact_frames": exact_frames,
+                    "passed": enough_quiet and exact_frames,
+                }
         for stream in (direction.ingress, direction.egress):
             stream.seen = stream.in_window = None
         resident.discard(index)
@@ -290,7 +321,7 @@ def audit(packets, sessions, window, expected_records, recorder_interval):
              "ingress_sequence_gaps", "egress_sequence_gaps",
              "identity_discrepancies", "no_ingress", "no_egress", "coverage_gaps", "long_media_gap")
     totals = Counter({key: sum(row[key] for row in rows) for key in gates})
-    return {
+    report = {
         "scope": "p4_bridge_wire_rtp_headers_only", "status": "FAIL" if unowned or totals.total() else "PASS",
         "window_epoch": window, "matching_guard_s": GUARD_S, "recorder_marker_epochs": [begin[1], end[1]],
         "records": records, "unowned_in_window": unowned, "stable_directions": sum(row["stable_overlap"] for row in rows),
@@ -298,6 +329,20 @@ def audit(packets, sessions, window, expected_records, recorder_interval):
         "peak_resident_directions": peak_resident, "resident_directions_retired_before_eof": retired_before_eof,
         "totals": dict(totals), "directions": rows,
     }
+    if quiet_frames is not None:
+        if not qualified_quiet or quiet_failures:
+            report["status"] = "FAIL"
+        report["pre_bye_quiet"] = {
+            "scope": "directions_in_dialogues_fully_inside_sustained_window",
+            "qualified_directions": qualified_quiet,
+            "excluded_directions": len(rows) - qualified_quiet,
+            "failed_directions": quiet_failures,
+            "expected_frames_per_leg": quiet_frames,
+            "required_quiet_ms": MIN_QUIET_S * 1000,
+            "minimum_to_bye_ms": round(minimum_bye_s * 1000, 3) if math.isfinite(minimum_bye_s) else None,
+            "minimum_to_delete_request_ms": round(minimum_delete_s * 1000, 3) if math.isfinite(minimum_delete_s) else None,
+        }
+    return report
 
 
 def main():
@@ -312,10 +357,13 @@ def main():
         sessions, bridge_hashes, codec = evidence(args.bridge)
         if codec != b"PCMA/8000":
             raise ValueError("este auditor de cabeçalhos exige Bridge PCMA/20 ms")
-        measured = json.loads((args.bridge / "result.json").read_bytes())["window"]
+        result = json.loads((args.bridge / "result.json").read_bytes())
+        measured = result["window"]
         window = (measured["start_epoch"], measured["end_epoch"])
         count, recorder_hashes, interval, capture = recorder_evidence(args.recorder)
-        report = audit(_iter_pcap(capture, strict_records=True), sessions, window, count, interval)
+        quiet_frames = result.get("schedule", {}).get("p4_quiet_media_frames_per_direction")
+        report = audit(_iter_pcap(capture, strict_records=True), sessions, window, count, interval,
+                       quiet_frames=quiet_frames)
     except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
         parser.exit(2, f"Evidência RTP inconclusiva: {error}\n")
     report["inputs_sha256"] = {"bridge": bridge_hashes, "recorder": recorder_hashes}

@@ -48,6 +48,28 @@ def frames(*, dropped=(), reorder=False, duplicate=False, pause=False):
 
 
 class HeaderAuditTests(unittest.TestCase):
+    def replay_quiet(self, *, first_bye=4.8, window=(0.8, 5.5), expected=151):
+        packets = frames()
+        packets[0] = (-0.3, *packets[0][1:])
+        packets[-1] = (6.6, *packets[-1][1:])
+        session = dict(MEDIA, answered=1.2, first_bye=first_bye, delete_request=4.9, deleted=5.09)
+        with patch("audit_p4_rtp_headers._ipv4_udp", side_effect=lambda raw, _: raw):
+            return audit(packets, {(22250, session["deleted"]): session}, window, len(packets), (-0.4, 6.7),
+                         quiet_frames=expected)
+
+    def test_quiet_gate_requires_whole_dialogues_exact_frames_and_both_clocks(self):
+        passed = self.replay_quiet()
+        self.assertEqual(passed["status"], "PASS")
+        self.assertEqual(passed["pre_bye_quiet"]["qualified_directions"], 2)
+        self.assertAlmostEqual(passed["pre_bye_quiet"]["minimum_to_bye_ms"], 194.0)
+        self.assertAlmostEqual(passed["pre_bye_quiet"]["minimum_to_delete_request_ms"], 294.0)
+        for result in (self.replay_quiet(first_bye=4.61), self.replay_quiet(expected=150)):
+            self.assertEqual(result["status"], "FAIL")
+            self.assertEqual(result["pre_bye_quiet"]["failed_directions"], 2)
+        incomplete = self.replay_quiet(window=(1.0, 5.5))
+        self.assertEqual(incomplete["status"], "FAIL")
+        self.assertEqual(incomplete["pre_bye_quiet"]["qualified_directions"], 0)
+
     def replay(self, packets, count=None):
         with patch("audit_p4_rtp_headers._ipv4_udp", side_effect=lambda raw, _: raw):
             return audit(packets, {(22250, 5.1): MEDIA}, WINDOW, count or len(packets), (0.6, 5.5))

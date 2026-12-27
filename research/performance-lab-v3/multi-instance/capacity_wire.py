@@ -130,6 +130,7 @@ def audit(path: Path, layout, shards, expected_by_shard: list[int], marker: byte
             "ng_port": port, "caller": caller_media, "callee": callee_media,
             "offer": offer_media, "answer": answer_media, "offered": offer[0],
             "answered": answer[0], "deleted": delete[1],
+            "first_bye": min(left[2].time, right[2].time), "delete_request": delete[0],
             "closed": max(delete[1], left[3].time, right[3].time) + 0.25,
         })
         per_shard[shard.index] += 1

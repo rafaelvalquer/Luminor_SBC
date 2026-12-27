@@ -3,6 +3,8 @@ set -euo pipefail
 umask 077
 
 profile=${1:?informe standard-c16 ou bridge}
+quiet=${LUMINOR_DOCKER_P4_RTP_QUIET:-0}
+[[ $quiet == 0 || ( $quiet == 1 && $profile == bridge && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 if [[ $profile == standard-c16 && $# == 1 ]]; then
     calls=16
     caps=4
@@ -17,6 +19,7 @@ elif [[ $profile == bridge && $# == 4 ]]; then
     ((calls <= 4000 && calls % 4 == 0 && window >= 30 && window <= 1800))
     caps=10
     mode_args=(--mode bridge --p4-instances "$instances")
+    if [[ $quiet == 1 ]]; then mode_args+=(--p4-rtp-quiet); fi
 else
     printf '%s\n' 'Uso: docker-isolated.sh standard-c16 | bridge CHAMADAS JANELA INSTÂNCIAS' >&2
     exit 2

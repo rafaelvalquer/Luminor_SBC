@@ -44,6 +44,7 @@ SIP_PORT = 5060
 P4_MODES = frozenset(("bridge", "passthrough_g711", "passthrough_g729"))
 P5_VETH_DRAIN_MS = 160
 P5_VETH_PCMA_BYTES = 640 * 160
+P4_RTP_QUIET_MS = 160
 SIPP_EXIT_RTPCHECK_FAILED = 253  # EXIT_RTPCHECK_FAILED (-3) truncado pelo SO
 SIPP_FAULT_EXIT_CODES = {
     -getattr(signal, name) for name in ("SIGABRT", "SIGBUS", "SIGFPE", "SIGILL", "SIGSEGV")
@@ -549,6 +550,8 @@ def main() -> int:
                         help="namespace descartável do gerador para o canário Bridge P5")
     parser.add_argument("--p5-veth-drain", type=Path,
                         help="PCAP integral do SBC para ancorar o controle P5 veth c128")
+    parser.add_argument("--p4-rtp-quiet", action="store_true",
+                        help="Bridge P4 com 160 ms planejados entre o fim do RTP e o BYE")
     parser.add_argument("--capture", choices=("sip", "all", "none"), default="sip")
     parser.add_argument("--rtp-capture", choices=("sample", "off"), default="sample",
                         help="amostra curta de RTP durante a janela para perda/jitter/atraso")
@@ -722,6 +725,17 @@ def main() -> int:
     ):
         parser.error("--p5-veth-drain exige P5 veth Bridge c128 a 10 CAPS, settle de 5 s, 30 s e quatro shards")
     rate = sharding.rate_parameters(args.caps, shard_count)
+    call_duration_s = args.calls / args.caps
+    media_frames = round(call_duration_s * 50)
+    rtp_quiet_ms = 0
+    if args.p5_veth_drain:
+        rtp_quiet_ms = P5_VETH_DRAIN_MS
+    if args.p4_rtp_quiet:
+        if (mode != "bridge" or not p4_layout or args.p5_veth_drain
+                or media_frames < 1 or abs(call_duration_s * 50 - media_frames) > 1e-9
+                or args.window <= call_duration_s + P4_RTP_QUIET_MS / 1000 + 1):
+            parser.error("--p4-rtp-quiet exige Bridge P4, mídia em múltiplos de 20 ms e janela que cubra diálogos completos")
+        rtp_quiet_ms = P4_RTP_QUIET_MS
     rc2 = spec["rc2_engine"] is not None
     if rc2 and args.rc2_lib is None:
         raise SystemExit("modo RC.2 exige --rc2-lib com a biblioteca privada verificada")
@@ -821,8 +835,6 @@ def main() -> int:
         configure_loopback([addr for s in shards for addr in (s.uac_ip, s.uas_ip) if addr not in (UAC_IP, UAS_IP)])
 
     # Parâmetros derivados
-    call_duration_s = args.calls / args.caps
-    rtp_quiet_ms = P5_VETH_DRAIN_MS if args.p5_veth_drain else 0
     d_ms = int(round(call_duration_s * 1000)) + rtp_quiet_ms
     settle = max(0.0, args.settle)
     launch_span_s = call_duration_s + settle + args.window
@@ -846,8 +858,10 @@ def main() -> int:
         "planned_window_s": args.window,
         "planned_total_s": round(total_runtime_s, 3),
     }
-    if args.p5_veth_drain:
+    if rtp_quiet_ms:
         result["schedule"]["rtp_quiet_ms"] = rtp_quiet_ms
+    if args.p4_rtp_quiet:
+        result["schedule"]["p4_quiet_media_frames_per_direction"] = media_frames
 
     # Cenários e fixtures
     if shard_count == 1:
@@ -855,10 +869,12 @@ def main() -> int:
     else:
         sc = scenarios.write_scenarios(out, mode, call_duration_s,
                                        called_numbers=[s.called_number for s in shards])
-    fixture_seconds = call_duration_s if args.p5_veth_drain else call_duration_s + 15.0
+    fixture_seconds = call_duration_s if rtp_quiet_ms else call_duration_s + 15.0
     fixtures = media.prepare_fixtures(out, spec["uac_codec"], spec["uas_codec"], fixture_seconds, g729_lib)
     if args.p5_veth_drain and any(fixture["bytes"] != P5_VETH_PCMA_BYTES for fixture in fixtures.values()):
         raise SystemExit("o controle P5 veth exige fixtures PCMA de 640 quadros; use uma saída nova")
+    if args.p4_rtp_quiet and any(fixture["bytes"] != media_frames * 160 for fixture in fixtures.values()):
+        raise SystemExit("o controle P4 de drenagem exige fixtures PCMA com a duração exata; use uma saída nova")
     result["fixtures"] = fixtures
     result["scenarios"] = {k: {"path": v.name, "sha256": digest(v)} for k, v in sc.items()}
 
