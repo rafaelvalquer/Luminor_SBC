@@ -128,7 +128,7 @@ def cancelled(messages):
                                 "invite_487_at": rejected.packet.time, "ack_at": ack.packet.time}
 
 
-def sdp_identity(body):
+def sdp_identity(body, *, telephone_event=False):
     origins = [line for line in body.splitlines() if line.startswith(b"o=")]
     require(len(origins) == 1, "SDP sem origem única")
     origin = re.fullmatch(rb"o=\S+ ([0-9]{1,20}) ([0-9]{1,20}) IN IP4 [0-9.]+", origins[0])
@@ -136,7 +136,8 @@ def sdp_identity(body):
     directions = {line for line in body.splitlines()
                   if line in (b"a=sendrecv", b"a=sendonly", b"a=recvonly", b"a=inactive")}
     require(not directions or directions == {b"a=sendrecv"}, "SDP Bridge sem mídia bidirecional")
-    return media_address(body), int(origin[1]), int(origin[2])
+    rtpmap = "PCMA/8000" if telephone_event else None
+    return media_address(body, rtpmap=rtpmap, telephone_event=telephone_event), int(origin[1]), int(origin[2])
 
 
 def active(messages):
@@ -192,16 +193,18 @@ def ng_operations(packets, ids, ports):
     return {call: sorted(ops, key=lambda op: op[0].time) for call, ops in operations.items()}
 
 
-def relay(op, origin, forwarded, pool):
+def relay(op, origin, forwarded, pool, *, telephone_event=False):
     request, command, reply, response = op
     require(origin.packet.time <= request.time <= reply.time <= forwarded.packet.time,
             "ordem SIP/NG da reescrita SDP inválida")
     original = command.get(b"sdp", b"")
     rewritten = response.get(b"sdp", b"")
     require(isinstance(original, bytes) and isinstance(rewritten, bytes), "oferta/resposta NG sem SDP")
-    source, target = sdp_identity(original), sdp_identity(rewritten)
+    source = sdp_identity(original, telephone_event=telephone_event)
+    target = sdp_identity(rewritten, telephone_event=telephone_event)
     address, port = target[0]
-    require(source == sdp_identity(origin.body) and target == sdp_identity(forwarded.body)
+    require(source == sdp_identity(origin.body, telephone_event=telephone_event)
+            and target == sdp_identity(forwarded.body, telephone_event=telephone_event)
             and address == SBC_IP and port % 2 == 0,
             "SDP NG não vincula a reescrita à perna SIP")
     require(pool[0] <= port < pool[1], "porta RTP anunciada fora do pool do daemon")

@@ -7,11 +7,11 @@ from unittest.mock import Mock, patch
 
 from bridge_capture import Packet
 from bridge_config import SBC_IP
-from bridge_daemon_failure import stop_owned_daemon, verify_failure
+from bridge_daemon_failure import observe_cleanup, stop_owned_daemon, verify_failure
 from test_bridge_lifecycle_wire import ng, sdp, sip
 
 
-def fixture():
+def fixture(*, cleanup=False):
     evidence = {"fault_marker": {"port": 34000, "payload_hex": b"fault".hex()}}
     packets = [Packet(30, "127.0.0.1", "127.0.0.1", 34000, 34000, b"fault")]
     for index, (name, start, port, relay_port) in enumerate(
@@ -47,6 +47,12 @@ def fixture():
                 packets.append(Packet(31, address, SBC_IP, rtp, target, header + bytes(160)))
                 report = struct.pack("!BBHI", 0x80, 201, 1, ssrc)
                 packets.append(Packet(31.1, address, SBC_IP, rtp + 1, target + 1, report))
+            if cleanup:
+                packets.extend([leg(52, 0, "BYE", 2, "bye", ";tag=dest"),
+                                leg(53, 1, "BYE", 2, "bye", ";tag=dest"),
+                                leg(54, 1, "BYE", 2, "bye", ";tag=dest", 200),
+                                leg(55, 0, "BYE", 2, "bye", ";tag=dest", 200),
+                                ng(53.5, name, "delete", port=port)[0]])
         else:
             bye = 50 + 10 * index
             packets.extend([leg(bye, 0, "BYE", 2, "bye", ";tag=dest"),
@@ -59,6 +65,14 @@ def fixture():
     packets.extend([sip(32, "denied-in", "INVITE", 1, "denied", ""),
                     sip(33, "denied-in", "INVITE", 1, "denied", ";tag=dest", 503),
                     sip(34, "denied-in", "ACK", 1, "denied", ";tag=dest")])
+    if cleanup:
+        def inventory(names):
+            return {"b2be_list": [{"callid": call_id, "logic_key": name} for name in names
+                                 for call_id in evidence[name]["sip_call_ids"]],
+                    "b2b_list": {"Tuples": [{"key": name} for name in names]}}
+
+        evidence["lost"]["sip_cleanup"] = {"before": inventory(("lost", "survivor", "new")),
+                                            "after": inventory(("survivor", "new"))}
     return packets, evidence
 
 
@@ -100,6 +114,54 @@ class DaemonFailureTests(unittest.TestCase):
             clipped = [p for p in packets if not 30 < p.time < 32 or p.sport != port]
             with self.subTest(port=port), self.assertRaisesRegex(ValueError, f"sonda {protocol}"):
                 verify_failure(clipped, evidence, 80)
+
+    def test_proves_affected_bye_and_inventory_without_ok_from_dead_daemon(self):
+        packets, evidence = fixture(cleanup=True)
+        cleanup = verify_failure(packets, evidence, 80)["lost"]["sip_cleanup"]
+        self.assertEqual(cleanup["status"], "PASS")
+        self.assertEqual(cleanup["wire_bye_at"], [52, 53])
+        self.assertEqual(cleanup["ng_delete_attempts_to_failed_daemon"], 1)
+
+    def test_incomplete_affected_bye_remains_a_failure_with_inventory_proof(self):
+        packets, evidence = fixture(cleanup=True)
+        packets = [p for p in packets if p.time != 55]
+        cleanup = verify_failure(packets, evidence, 80)["lost"]["sip_cleanup"]
+        self.assertEqual(cleanup["status"], "FAIL")
+        self.assertEqual(cleanup["wire_final_statuses"], [[], [200]])
+        self.assertIn("wire_error", cleanup)
+
+    def test_inventory_requires_identity_before_and_no_residue_with_survivors_after(self):
+        for case in ("identity", "leg", "tuple", "healthy"):
+            packets, evidence = fixture(cleanup=True)
+            cleanup = evidence["lost"]["sip_cleanup"]
+            before, after = cleanup["before"], cleanup["after"]
+            if case == "identity":
+                before["b2be_list"].pop(0)
+            elif case == "leg":
+                after["b2be_list"].append({"callid": "lost-out", "logic_key": "lost"})
+            elif case == "tuple":
+                after["b2b_list"]["Tuples"].append({"key": "lost"})
+            else:
+                after["b2be_list"].pop()
+            with self.subTest(case=case):
+                result = verify_failure(packets, evidence, 80)["lost"]["sip_cleanup"]
+                self.assertEqual(result["status"], "FAIL")
+                self.assertIn("inventory_error", result)
+                self.assertNotIn("wire_error", result)
+
+    def test_observes_inventory_even_after_bye_timeout(self):
+        _, evidence = fixture(cleanup=True)
+        start = evidence["lost"]["sip_cleanup"]["before"]
+        end = evidence["lost"]["sip_cleanup"]["after"]
+        call = Mock()
+        call.hangup.side_effect = TimeoutError("sem resposta da outra perna")
+        with patch("bridge_daemon_failure.b2b_inventory", side_effect=(start, end)) as snapshot:
+            result = observe_cleanup(call, "/socket", evidence["lost"], (evidence["survivor"], evidence["new"]))
+        self.assertEqual(snapshot.call_count, 2)
+        self.assertEqual(result["sip_error"]["type"], "TimeoutError")
+        self.assertEqual(result["before"], start)
+        self.assertEqual(result["after"], end)
+        self.assertNotIn("inventory_error", result)
 
     def test_signals_only_owned_identity(self):
         proc = Mock(spec=subprocess.Popen)

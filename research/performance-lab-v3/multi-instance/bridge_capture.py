@@ -76,17 +76,19 @@ def read_ng(data: bytes) -> tuple[bytes, dict]:
     return cookie, value
 
 
-def media_address(data: bytes, *, payload_type=8, rtpmap=None) -> tuple[str, int]:
+def media_address(data: bytes, *, payload_type=8, rtpmap=None, telephone_event=False) -> tuple[str, int]:
     # SDP fixture has one audio section and one connection per scope.
     _, separator, body = data.partition(b"\r\n\r\n")
     lines = (body if separator else data).splitlines()
     media = None
     pt = str(payload_type).encode("ascii")
+    payloads = pt + (b" 101" if telephone_event else b"")
     mappings = []
+    event_mappings, event_ranges = [], []
     connections = [[], []]
     for line in lines:
         if line.startswith(b"m="):
-            match = re.fullmatch(rb"m=audio ([0-9]+) RTP/AVP " + pt, line)
+            match = re.fullmatch(rb"m=audio ([0-9]+) RTP/AVP " + payloads, line)
             if media is not None or not match:
                 raise ValueError(f"SDP precisa anunciar uma seção de áudio com PT {payload_type}")
             media = int(match[1])
@@ -97,8 +99,19 @@ def media_address(data: bytes, *, payload_type=8, rtpmap=None) -> tuple[str, int
             connections[media is not None].append(match[1].decode("ascii"))
         if rtpmap is not None and (mapping := re.fullmatch(rb"a=rtpmap:" + pt + rb"(?:[ \t]+(.*))?", line, re.I)):
             mappings.append((mapping[1] or b"").strip().lower().removesuffix(b"/1"))
+        if telephone_event:
+            if mapping := re.fullmatch(rb"a=rtpmap:101(?:[ \t]+(.*))?", line, re.I):
+                if media is None:
+                    raise ValueError("telephone-event anunciado fora da seção de áudio")
+                event_mappings.append((mapping[1] or b"").strip().lower().removesuffix(b"/1"))
+            if event_range := re.fullmatch(rb"a=fmtp:101(?:[ \t]+(.*))?", line, re.I):
+                if media is None:
+                    raise ValueError("telephone-event anunciado fora da seção de áudio")
+                event_ranges.append((event_range[1] or b"").strip())
     if mappings and mappings != [rtpmap.lower().encode("ascii")]:
         raise ValueError(f"SDP redefiniu ou duplicou o mapeamento do PT {payload_type}")
+    if telephone_event and (event_mappings != [b"telephone-event/8000"] or event_ranges != [b"0-15"]):
+        raise ValueError("SDP sem telephone-event PT 101, clock 8000 e faixa 0-15 inequívocos")
     session, audio = connections
     if media is None or not 0 < media < 65535 or len(session) > 1 or len(audio) > 1:
         raise ValueError("SDP sem porta válida ou com conexão ambígua")

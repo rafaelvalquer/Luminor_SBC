@@ -15,7 +15,7 @@ STATISTICS = {
 }
 
 
-def request_mi(directory, method, params=None):
+def request_mi(directory, method, params=None, *, max_response_bytes=4096):
     path = directory / "server.sock"
     server = path.lstat()
     if not stat.S_ISSOCK(server.st_mode) or stat.S_IMODE(server.st_mode) != 0o600 or server.st_uid != os.geteuid():
@@ -33,7 +33,7 @@ def request_mi(directory, method, params=None):
             client.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
             client.bind(str(reply_path))
             client.sendto(json.dumps(request).encode("ascii"), str(path))
-            data, ancillary, flags, _ = client.recvmsg(4096, socket.CMSG_SPACE(creds.size))
+            data, ancillary, flags, _ = client.recvmsg(max_response_bytes, socket.CMSG_SPACE(creds.size))
     finally:
         reply_path.unlink(missing_ok=True)
     if flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC):

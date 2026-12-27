@@ -12,6 +12,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -198,6 +199,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         from bridge_lifecycle_wire import verify_lifecycle
     if args.daemon_failure:
         from bridge_daemon_failure import exercise_failure, verify_failure
+    if args.rfc4733:
+        from bridge_dtmf import exercise_dtmf, verify_dtmf
 
     allowed = os.sched_getaffinity(0)
     if (not gen_cpus or len(set(gen_cpus)) != len(gen_cpus)
@@ -207,7 +210,7 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
     peers = peers_for(layout, args.dialogs)
     ports = tuple(d.ng_port for d in layout)
     opensips, rtpengine = (args.runtime / "bin" / name for name in ("opensips", "rtpengine"))
-    interactive = args.lifecycle or args.daemon_failure
+    interactive = args.lifecycle or args.daemon_failure or args.rfc4733
     binaries = (opensips, rtpengine) if interactive else (opensips, rtpengine, args.sipp)
     for binary in binaries:
         if not binary.is_file() or not os.access(binary, os.X_OK):
@@ -231,6 +234,23 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         sipp_env["LD_LIBRARY_PATH"] += f":{args.sipp_lib_dir}"
     actions = {}
     with ExitStack() as stack:
+        mi_server = None
+        if args.daemon_failure_mi_module is not None:
+            module = args.daemon_failure_mi_module
+            if (not module.is_file() or module.name != "mi_datagram.so"
+                    or not re.fullmatch(r'/[^"\\\x00-\x1f]+', str(module))):
+                raise ValueError("Módulo MI inválido para a fixture.")
+            mi_directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="p4-mi-", dir="/tmp")))
+            mi_server = mi_directory / "server.sock"
+            original = config.read_text()
+            anchor = 'loadmodule "tm.so"'
+            if original.count(anchor) != 1 or "mi_datagram" in original:
+                raise ValueError("A configuração P4 não oferece um ponto único para o socket MI.")
+            config.write_text(original.replace(anchor, anchor + f'\nloadmodule "{module}"\n'
+                                               f'modparam("mi_datagram", "socket_name", "{mi_server}")\n'
+                                               'modparam("mi_datagram", "unix_socket_mode", 0600)', 1))
+            binaries = (*binaries, module)
+
         def launch(name, argv, affinity=None, env=None, termination=signal.SIGTERM):
             if affinity is not None:
                 argv = ["taskset", "-c", ",".join(map(str, affinity)), *argv]
@@ -303,6 +323,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             return any(line.split()[1] == local for line in Path("/proc/net/udp").read_text().splitlines()[1:])
 
         wait_for(lambda: sip.poll() is None and bound(SBC_IP), 8, "socket OpenSIPS")
+        if mi_server is not None:
+            wait_for(lambda: sip.poll() is None and mi_server.is_socket(), 5, "socket MI OpenSIPS")
         controls = CONTROLS
         if len(peers) == 4:
             controls += (Control(peers[0][0], peers[-1][2], b"p4-denied-other-trunk", 404),)
@@ -316,11 +338,15 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
 
         lanes = None
         failure = None
+        dtmf = None
         hold_measurements = {}
+        cleanup_path = args.out / "sip-cleanup.json"
         if args.daemon_failure:
             os.sched_setaffinity(0, gen_cpus)
             try:
-                failure = exercise_failure(layout, daemons, lambda: capture_barrier(cap, capture))
+                failure = exercise_failure(layout, daemons, lambda: capture_barrier(cap, capture),
+                                           mi_server=mi_server,
+                                           record_cleanup=lambda report: write_json(cleanup_path, report))
             finally:
                 os.sched_setaffinity(0, allowed)
             active_daemons = daemons[1:]
@@ -329,6 +355,16 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             drained = snapshot(active_ports)
             if any(drained.values()):
                 raise RuntimeError("set saudável conserva sessões após BYE")
+        elif args.rfc4733:
+            os.sched_setaffinity(0, gen_cpus)
+            try:
+                dtmf = exercise_dtmf(layout)
+            finally:
+                os.sched_setaffinity(0, allowed)
+            codes = {}
+            drained = snapshot(ports)
+            if any(drained.values()):
+                raise RuntimeError("o inventário final RFC4733 contém sessões")
         elif args.lifecycle:
             def observe_hold(edge, rounds):
                 clocks = {name: process_cpu_ticks(value["pid_namespace_local"]) for name, value in actions.items()}
@@ -385,6 +421,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                        "initial_stats": initial_stats, "final_stats": final_stats, "sipp_exit_codes": codes}
         if failure is not None:
             ng_evidence["daemon_failure"] = failure
+        elif dtmf is not None:
+            ng_evidence["rfc4733"] = dtmf
         elif lanes is None:
             ng_evidence.update(overlap=overlap, survivor=survivor)
         else:
@@ -420,14 +458,18 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         if failure is not None:
             evidence = verify_failure(packets, failure, capture_tail_at)
             scope = "functional_daemon_failure"
+        elif dtmf is not None:
+            evidence = verify_dtmf(packets, dtmf, capture_tail_at)
+            scope = "functional_rfc4733"
         elif lanes is None:
             evidence = verify_trace(packets, layout, overlap, survivor, dialogs=args.dialogs)
             scope = "functional_only"
         else:
             evidence = verify_lifecycle(packets, lanes, capture_tail_at)
             scope = "functional_lifecycle"
+        cleanup_failed = (mi_server is not None and evidence["lost"]["sip_cleanup"]["status"] != "PASS")
         result = {"scope": scope,
-                  "status": "PASS", "arm": args.arm,
+                  "status": "FAIL" if cleanup_failed else "PASS", "arm": args.arm,
                   "calls": evidence, "sipp_exit_codes": codes, "capture_tail_at": capture_tail_at,
                   "hashes": {str(path): hashlib.sha256(path.read_bytes()).hexdigest()
                              for path in (config, args.out / "profile.json", args.out / "media-affinity.json",
@@ -445,11 +487,15 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                 result["hashes"][str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
         if hold_path is not None:
             result["hashes"][str(hold_path)] = hashlib.sha256(hold_path.read_bytes()).hexdigest()
+        if mi_server is not None:
+            result["hashes"][str(cleanup_path)] = hashlib.sha256(cleanup_path.read_bytes()).hexdigest()
     verify_teardown(args.out, actions)
     result["teardown"] = "namespace_empty"
     temporary = args.out / "result.json.tmp"
     write_json(temporary, result)
     temporary.replace(args.out / "result.json")
+    if cleanup_failed:
+        raise ValueError("O diálogo SIP afetado não comprovou BYE nas duas pernas e limpeza por MI.")
 
 
 def main() -> None:
@@ -465,6 +511,9 @@ def main() -> None:
     probes = parser.add_mutually_exclusive_group()
     probes.add_argument("--lifecycle", action="store_true", help="verifica CANCEL e re-INVITE em quatro trunks")
     probes.add_argument("--daemon-failure", action="store_true", help="prova falha isolada em um set do P4 2×2")
+    probes.add_argument("--rfc4733", action="store_true", help="verifica eventos DTMF nas duas direções do P4 2×2")
+    parser.add_argument("--daemon-failure-mi-module", type=Path,
+                        help="módulo mi_datagram.so para provar a limpeza B2BUA após BYE no set perdido")
     parser.add_argument("--monotonic-probe", type=Path, help="coletor FULL_DATAGRAM para a prova de relógio")
     parser.add_argument("--media-hold-seconds", "--monotonic-hold-seconds", type=int, default=0,
                         help="tempo adicional de mídia ativa antes de CANCEL e re-INVITE")
@@ -473,10 +522,16 @@ def main() -> None:
     parser.add_argument("--userns", action="store_true", help="cria também um namespace de usuário")
     parser.add_argument("--parent-netns", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.daemon_failure_mi_module and not args.daemon_failure:
+        parser.error("--daemon-failure-mi-module exige --daemon-failure")
     if args.daemon_failure:
         if args.arm != "2x2" or args.dialogs not in (None, 4):
             parser.error("--daemon-failure exige o braço 2x2 e quatro trunks")
         args.dialogs = 4
+    elif args.rfc4733:
+        if args.arm != "2x2" or args.dialogs not in (None, 2):
+            parser.error("--rfc4733 exige o braço 2x2 e dois trunks")
+        args.dialogs = 2
     elif args.lifecycle:
         if args.dialogs not in (None, 4):
             parser.error("--lifecycle exige quatro trunks")
@@ -491,7 +546,7 @@ def main() -> None:
         parser.error("--allow-independent-rtp-ties exige --monotonic-probe")
     if args.monotonic_probe:
         args.monotonic_probe = args.monotonic_probe.resolve()
-    for item in ("runtime", "sipp", "sipp_lib_dir", "out"):
+    for item in ("runtime", "sipp", "sipp_lib_dir", "out", "daemon_failure_mi_module"):
         value = getattr(args, item)
         if value is not None:
             setattr(args, item, value.resolve())

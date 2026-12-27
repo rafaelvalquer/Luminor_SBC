@@ -7,6 +7,7 @@ import select
 import signal
 import struct
 import sys
+import time
 
 from bridge_capture import read_ng, sip_values, verify_capture_tail
 from bridge_config import SBC_IP, peers_for
@@ -54,7 +55,106 @@ def assert_media_stopped(call):
     require(not select.select(sockets, [], [], 0.35)[0], "chamada do set perdido ainda recebeu RTP ou RTCP")
 
 
-def exercise_failure(layout, daemons, mark_failure):
+def b2b_inventory(server):
+    from opensips_statistics import request_mi
+
+    require(server.name == "server.sock", "caminho MI fora da convenção do laboratório")
+    return {command: request_mi(server.parent, command, max_response_bytes=65536)
+            for command in ("b2be_list", "b2b_list")}
+
+
+def inventory_keys(inventory):
+    entities = inventory.get("b2be_list")
+    logic = inventory.get("b2b_list")
+    tuples = logic.get("Tuples") if isinstance(logic, dict) else None
+    require(isinstance(entities, list) and isinstance(tuples, list)
+            and all(isinstance(row, dict) and isinstance(row.get("callid"), str)
+                    and row["callid"] and isinstance(row.get("logic_key"), str) for row in entities)
+            and all(isinstance(row, dict) and isinstance(row.get("key"), str) and row["key"] for row in tuples),
+            "formato de inventário MI B2BUA incompatível")
+    keys = {row["callid"]: row["logic_key"] for row in entities}
+    tuple_keys = {row["key"] for row in tuples}
+    require(len(keys) == len(entities) and len(tuple_keys) == len(tuples),
+            "inventário MI B2BUA contém identidades ambíguas")
+    return keys, tuple_keys
+
+
+def verify_cleanup_inventory(cleanup, lost, healthy):
+    before, before_tuples = inventory_keys(cleanup["before"])
+    after, after_tuples = inventory_keys(cleanup["after"])
+
+    def pair_key(lane):
+        left, right = (before.get(call_id) for call_id in lane["sip_call_ids"])
+        require(left and left == right and left in before_tuples,
+                "MI não confirmou as duas pernas na mesma tupla B2BUA antes do BYE")
+        return left
+
+    lost_key = pair_key(lost)
+    healthy_keys = {pair_key(lane) for lane in healthy}
+    require(lost_key not in healthy_keys and len(healthy_keys) == len(healthy),
+            "diálogos do ensaio compartilham tupla B2BUA")
+    require(not any(call_id in after for call_id in lost["sip_call_ids"])
+            and lost_key not in after_tuples, "diálogo afetado ainda consta no inventário MI B2BUA")
+    require(all(after.get(call_id) == before[call_id] for lane in healthy for call_id in lane["sip_call_ids"])
+            and healthy_keys <= after_tuples, "fechamento da chamada afetada alterou o inventário saudável")
+
+
+def observe_cleanup(call, server, lost, healthy):
+    report = {}
+    try:
+        report["before"] = b2b_inventory(server)
+    except (OSError, RuntimeError, ValueError) as error:
+        report["before_error"] = str(error)
+    try:
+        outgoing_bye, final = call.hangup()
+        report["sip"] = {"status": final.status, "outgoing_cseq": outgoing_bye.fields["cseq"]}
+    except (AssertionError, OSError, ValueError) as error:
+        report["sip_error"] = {"type": type(error).__name__, "detail": str(error)}
+
+    polling_started = time.monotonic()
+    deadline = polling_started + 5
+    while True:
+        try:
+            report["after"] = b2b_inventory(server)
+            require("before" in report, "inventário anterior ao BYE indisponível")
+            verify_cleanup_inventory(report, lost, healthy)
+        except (OSError, RuntimeError, ValueError) as error:
+            report["inventory_error"] = str(error)
+            if time.monotonic() >= deadline or "before" not in report:
+                break
+            time.sleep(0.1)
+        else:
+            report.pop("inventory_error", None)
+            break
+    report["inventory_poll_seconds"] = time.monotonic() - polling_started
+    return report
+
+
+def verify_affected_bye(cleanup, legs, invites, established, fault_at, lost, healthy):
+    report = dict(cleanup)
+    report["wire_final_statuses"] = [sorted({m.status for m in leg if m.method == b"BYE" and m.status >= 200})
+                                     for leg in legs]
+    try:
+        byes = [step(leg, b"BYE", 0) for leg in legs]
+        for leg, bye, invite, reply in zip(legs, byes, invites, established, strict=True):
+            require(bye.tags == reply.tags and bye.cseq > invite.cseq and not bye.body,
+                    "BYE pós-falha fora do diálogo SIP afetado")
+            finals(leg, bye, 200)
+        require(fault_at < byes[0].packet.time <= byes[1].packet.time,
+                "BYEs do diálogo afetado fora da ordem da falha")
+        report["wire_bye_at"] = [bye.packet.time for bye in byes]
+    except ValueError as error:
+        report["wire_error"] = str(error)
+    try:
+        require("before" in cleanup and "after" in cleanup, "inventário MI antes e depois do BYE indisponível")
+        verify_cleanup_inventory(cleanup, lost, healthy)
+    except ValueError as error:
+        report["inventory_error"] = str(error)
+    report["status"] = "FAIL" if any(key in report for key in ("wire_error", "inventory_error", "sip_error")) else "PASS"
+    return report
+
+
+def exercise_failure(layout, daemons, mark_failure, *, mi_server=None, record_cleanup=None):
     require(len(layout) == 2 and tuple(d.set_id for d in layout) == (43, 44),
             "a prova de falha exige P4 2×2 nos sets 43 e 44")
     sys.path.append(str(LAB))
@@ -121,6 +221,10 @@ def exercise_failure(layout, daemons, mark_failure):
         require(daemon_identity(daemons[1], healthy) == identities[healthy]
                 and query_generation(healthy, kept["ng_call_id"]) == kept["generation"],
                 "daemon ou geração da chamada sobrevivente mudou")
+        if mi_server is not None:
+            lost["sip_cleanup"] = observe_cleanup(original, mi_server, lost, (kept, new))
+            if record_cleanup is not None:
+                record_cleanup(lost["sip_cleanup"])
         for call, lane in ((newcomer, new), (survivor, kept)):
             call.hangup()
             expected.update(remove_confirmed(expected, healthy, lane["ng_call_id"]))
@@ -171,7 +275,19 @@ def verify_failure(packets, evidence, tail_at):
     lanes = [evidence[name] for name in ("lost", "survivor", "new")]
     ids = {lane["ng_call_id"].encode() for lane in lanes}
     require(len(ids) == 3, "Call-ID NG reutilizado")
-    operations = ng_operations(trace, ids, {lane["ng_port"] for lane in lanes})
+    lost, *healthy = lanes
+    cleanup = lost.get("sip_cleanup")
+    ng_trace = []
+    failed_deletes = 0
+    for packet in trace:
+        if (cleanup is not None and packet.time > fault_at and packet.src == packet.dst == "127.0.0.1"
+                and packet.dport == lost["ng_port"]):
+            _, body = read_ng(packet.data)
+            if body.get(b"command") == b"delete" and body.get(b"call-id") == lost["ng_call_id"].encode():
+                failed_deletes += 1
+                continue
+        ng_trace.append(packet)
+    operations = ng_operations(ng_trace, ids, {lane["ng_port"] for lane in lanes})
     for name, lane in zip(("lost", "survivor", "new"), lanes, strict=True):
         ops = operations.get(lane["ng_call_id"].encode(), [])
         commands = [op[1][b"command"] for op in ops]
@@ -194,11 +310,14 @@ def verify_failure(packets, evidence, tail_at):
                     "BYEs do set saudável fora da ordem da falha")
             require(left_bye.packet.time <= delete.time <= ok.time,
                     "DELETE NG sem BYE precedente no set saudável")
+        elif cleanup is not None:
+            cleanup = verify_affected_bye(cleanup, (left, right), (ingress, egress), (answered, confirmed),
+                                          fault_at, lost, healthy)
+            cleanup["ng_delete_attempts_to_failed_daemon"] = failed_deletes
         require((ingress.packet.time > fault_at) == (name == "new"), "chamada no lado incorreto da falha")
         relay(ops[0], ingress, egress, lane["pool"])
         relay(ops[1], confirmed, answered, lane["pool"])
 
-    lost = evidence["lost"]
     for address, port, relay_port, ssrc in zip(lost["peer_addresses"], lost["rtp_ports"],
                                               lost["relay_ports"], lost["ssrcs"], strict=True):
         header = struct.pack("!BBHII", 0x80, 8, lost["probe_sequence"], lost["probe_sequence"] * 160, ssrc)
@@ -210,4 +329,7 @@ def verify_failure(packets, evidence, tail_at):
                     for p in trace), "sonda RTCP pós-falha ausente da captura")
         require(not any(p.time > fault_at and p.dst == address and p.dport in (port, port + 1)
                         for p in trace), "RTP ou RTCP de egresso observado após a falha")
-    return {**evidence, "fault_at": fault_at}
+    result = {**evidence, "fault_at": fault_at}
+    if cleanup is not None:
+        result["lost"] = {**lost, "sip_cleanup": cleanup}
+    return result
