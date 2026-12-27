@@ -9,6 +9,7 @@
 | Três topologias com quatro vCPUs em pass-through PCMU e G.729 a c128/30 s | PASS exploratório na primeira ordem por codec | Menor CPU por pacote em 4×1, com maior RSS e SIP p99. 480 chamadas por braço a 10 CAPS e sete gates por braço aprovado. [Matriz Docker](results/DOCKER-P4-TOPOLOGIES.md#pass-through-no-docker) |
 | Pass-through PCMU e G.729 a c128/30 s em 8×1 Docker | PASS exploratório | 480 chamadas por codec a 10 CAPS e 1.228.802 registros contínuos por codec. Compare com os controles do mesmo orçamento nas matrizes por codec. [Matriz Docker](results/DOCKER-P4-TOPOLOGIES.md#pass-through-no-docker) |
 | Quatro topologias com oito vCPUs em PCMU a c128/30 s | PASS exploratório | 480 chamadas a 10 CAPS por braço com sete gates aprovados. 8×1 usou menos CPU e mais memória. 2×4 teve o menor RTP p99. [Resultados](results/DOCKER-P4-TOPOLOGIES.md#pcmu-em-oito-vcpus-sbc) |
+| Quatro topologias com oito vCPUs em G.729 a c128/30 s | PASS exploratório | 480 chamadas a 10 CAPS por braço, sete gates e zero resíduos. 8×1 usou menos CPU e teve RTP p99 mais alto. 2×4 teve o menor RTP p99. [Resultados](results/DOCKER-P4-TOPOLOGIES.md#g729-em-oito-vcpus-sbc) |
 | P0.1 argumentos | Unidades e canário PASS | Canário 3.0 Ryzen confirmou quatro pollers, quatro epolls e 380/380 chamadas. |
 | P0.2 replay | PASS diagnóstico | Três estimativas reproduzidas; A2b INCONCLUSIVE. |
 | P0.3 atribuição e memória | Unidades PASS | PID reciclado, descendentes e cgroup cobertos em fixtures. |
