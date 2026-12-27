@@ -1,5 +1,7 @@
 # Próxima ação
 
+Na worktree `perf-v3-fixed-generator`, o par Bridge c128/30 s 2×2 → 2×4 com oito shards em ambos comparou o orçamento de quatro e oito vCPUs. Os dois passaram a 10 CAPS. A ação atômica nesta worktree é repetir na ordem 2×4 → 2×2 com `-Shards 8` e verificar o comparador `--cpu-budget`. Aguarde a fila atual dos canários de pass-through no Ryzen antes de iniciar carga. [Resultados](results/DOCKER-P4-TOPOLOGIES.md#escala-de-quatro-para-oito-vcpus-com-gerador-fixo)
+
 Na worktree `perf-v3-docker-topologies`, a ordem 4×1 → 1×4 → 2×2 Bridge c128/30 s passou após repetição do terceiro braço. O primeiro 8×1 passou. Audite o controle 1×8 em `E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i1-wire-gzip-quiet160-guard.c9b5be71`, depois execute 2×4 e 4×2 com os mesmos parâmetros. O bloco de quatro vCPUs ainda requer repetição em ordens balanceadas. O executor RC.2 1×8 está em `776e424d` na worktree `perf-v3-docker-rc2`, com canários Standard e Luminor pendentes. [Resultados](results/DOCKER-P4-TOPOLOGIES.md)
 
 O par Bridge pré-BYE c500/300 s passou em ordem 2×2 → 1×4. As duas tentativas do controle na ordem inversa ficaram inválidas por recuos de relógio. A qualificação temporal continua pendente para confirmar latência em janelas longas. O par PCMU c252/60 s passou com −21,20% de CPU RTPengine por pacote em 2×2. G.729 c252/60 s com margem aprovou as duas ordens, com −32,31% e −19,02% de CPU RTPengine por pacote no 2×2, conforme o commit `c799bfd5` da branch principal de pesquisa.

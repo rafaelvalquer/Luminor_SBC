@@ -2,6 +2,8 @@
 
 ## Engine experimental
 
+No primeiro par com oito shards fixos, 2×2 e 2×4 passaram em Bridge c128/30 s a 10 CAPS. O braço de oito vCPUs teve 33,70% mais CPU RTPengine por pacote e RTP p99 de ida 0,224 ms menor. A escala de capacidade aguarda a inversa e a progressão de concorrência. [Matriz Docker](results/DOCKER-P4-TOPOLOGIES.md#escala-de-quatro-para-oito-vcpus-com-gerador-fixo)
+
 No executor Docker da matriz de topologias, Bridge c128/30 s passou a 10 CAPS em 1×4, 2×2 e 4×1. O 2×2 e o 4×1 usaram 35,20% e 48,49% menos CPU RTPengine por pacote no primeiro bloco válido, com mais RSS e SIP p99 maior. A primeira tentativa 2×2 foi invalidada por atraso amostral e a repetição passou. O bloco é exploratório em host compartilhado. [Matriz Docker](results/DOCKER-P4-TOPOLOGIES.md)
 
 No Docker do Ryzen, Bridge 2×2 c500/300 s completou 3.552 chamadas a 10,003 CAPS e drenou todas as sessões. O replay de 35.516.605 registros detectou cinco ingressos sem egresso na captura contínua. A rodada fica reprovada no gate de mídia e fora da comparação de qualidade e capacidade. [Auditoria](candidate/README.md#bridge-docker-c500-em-cinco-minutos)

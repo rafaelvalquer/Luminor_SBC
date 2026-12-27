@@ -1,5 +1,14 @@
 {
   "schema": 1,
+  "fixed_generator_checkpoint": {
+    "branch": "research/luminor-sbc-fixed-generator",
+    "revision": "cad0286e",
+    "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-fixed-generator",
+    "bridge_c128_four_shards8_audit": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc4-i2-shards8-wire-gzip-quiet160-guard.1b834819/audit.gIiLfDhb",
+    "bridge_c128_eight_shards8_audit": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i2-shards8-wire-gzip-quiet160-guard.be434db4/audit.aOxen540",
+    "bridge_c128_cpu_budget_pair": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i2-shards8-wire-gzip-quiet160-guard.be434db4/audit.aOxen540/cpu-budget-comparison.json",
+    "next": "Repetir 2×4 → 2×2 com oito shards fixos e comparar em ordem cronológica."
+  },
   "docker_topology_checkpoint": {
     "branch": "research/luminor-sbc-docker-topologies",
     "revision": "ccf61644",

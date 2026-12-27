@@ -25,3 +25,20 @@ O [bloco anterior no Debian WSL](P4-BRIDGE-NATIVE-AND-EIGHT.md#matriz-completa-a
 O primeiro 8×1 no Docker passou a c128/30 s, com média de 129,033 chamadas ativas, 480 chamadas concluídas a 10 CAPS e zero resíduos. A auditoria aprovou os sete gates, com 1.228.802 registros e 336 direções completas. Cada direção inteira teve 640 quadros por perna, com intervalo mínimo de 143,191 ms até BYE. CPU RTPengine de 18,144 µs por pacote, CPU total do contêiner de 54,458 µs por pacote, RSS do SBC de 369,83 MiB e pico amostrado do cgroup de 260,20 MiB. SIP p99 de 23,122 ms, RTP p95/p99 de 0,205/0,450 ms e jitter máximo de ingresso de 3,961 ms. O orçamento SBC acrescenta as vCPUs 0, 2, 4 e 6 aos quatro grupos iniciais. Os oito daemons permaneceram ativos nas portas NG 22250–22257 com 16 sessões alvo por instância. Evidência em `E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i8-wire-gzip-quiet160-guard.d3662b41/audit.wGMX4YzR`, SHA-256 do replay `07d218de6e855ca5f3b99b2f47ddf413876e4bbe74fdbef7cfe48408dc575803`. Controle 1×8 em execução em `E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i1-wire-gzip-quiet160-guard.c9b5be71`.
 
 Bridge, pass-through PCMU e pass-through G.729 têm suporte no P4. O Standard e o Luminor têm ensaios de capacidade em instância única. Para transcodificação multi-instância, o overlay de seleção de sockets e as verificações de codec/payload precisam compor com a afinidade P4. Cada daemon deve comprovar a biblioteca carregada e preservar a associação RTP por diálogo e a qualidade decodificada nas duas direções. O canário misto existente usa um daemon. A comparação multi-instância precisa oferecer as mesmas classes a cada instância e medir a entrega por classe.
+
+## Escala de quatro para oito vCPUs com gerador fixo
+
+Em `cad0286e`, 2×2 e 2×4 rodaram com oito shards SIPp, 16 processos geradores, as mesmas quatro vCPUs de geração, fixtures, pools RTP, captura e 10 CAPS. Ambos completaram 480 chamadas e sustentaram em média 129,000 sessões SIP por 30 s com alvo c128. Os sete gates de cada braço passaram e a drenagem deixou zero resíduos.
+
+| Métrica no primeiro par 2×2 → 2×4 | 4 vCPUs, 2×2 | 8 vCPUs, 2×4 |
+| --- | ---: | ---: |
+| CPU RTPengine por pacote NG | 20,822 µs | 27,838 µs |
+| CPU RTPengine por chamada ativa e segundo | 2.066,3 µs | 2.764,0 µs |
+| CPU SIPp por pacote NG | 29,845 µs | 30,934 µs |
+| CPU contêiner por pacote NG | 56,672 µs | 64,291 µs |
+| RSS SBC | 160,25 MiB | 168,00 MiB |
+| SIP p95 / p99 | 2,360 / 14,885 ms | 1,724 / 19,246 ms |
+| RTP ida p95 / p99 | 0,151 / 0,286 ms | 0,047 / 0,062 ms |
+| Jitter máx. ingresso / egresso | 3,519 / 3,519 ms | 3,518 / 3,519 ms |
+
+No braço de oito vCPUs, CPU RTPengine por pacote aumentou 33,70%, CPU total do contêiner aumentou 13,44% e custo SIPp aumentou 3,65%. RTP p99 caiu 0,224 ms e SIP p99 subiu 4,361 ms. Houve margem para progredir acima de c128 em ambos os braços. A ordem inversa e a progressão de concorrência são necessárias para julgar a escala em carga maior. O comparativo está em `E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i2-shards8-wire-gzip-quiet160-guard.be434db4/audit.aOxen540/cpu-budget-comparison.json`, SHA-256 `92809f9d6480b63b68a8a38325442605e0b6ea5dab217c7977c95ab47835f5f7`.
