@@ -1,6 +1,6 @@
 # Próxima ação
 
-No Perfil F nativo, correlacione as três respostas SIP 408 observadas após retransmissões de BYE em `/var/tmp/lf.JpamTISq/luminor-p7-native.QssUPiIX/1-individual` com as pernas de saída e o inventário NG nos PCAPs retidos. Antes de repetir Luminor RC.2 a 14+14 CAPS/300 s, confirme drenagem no canário e reserve CPU, I/O e armazenamento de captura com margem. Reaplique o limite histórico de 5 ms e a reconciliação integral de CDR e mídia. O Standard RC.2 repetido é o controle aprovado atual a 28 CAPS. [Reprodução](full-sbc/README.md) · [Evidência](results/SBC-COMPLETO.md)
+No Perfil F nativo, repita Standard e Luminor RC.2 a 14+14 CAPS/300 s com a mesma fixture que aceita o ACK repetido sem consumir o BYE obrigatório. Confirme mídia e drenagem no canário de cada braço e qualifique CPU, I/O e armazenamento de captura antes da carga. Reaplique o limite histórico de 5 ms e a reconciliação integral de CDR e mídia. O Standard RC.2 repetido é o controle histórico aprovado a 28 CAPS com a fixture anterior. [Diagnóstico e reprodução](results/HOSTINGER-RC2-BYE.md)
 
 Para P4 com o SBC completo, quantifique mídia, drenagem, CLI e saúde por daemon e por conjunto. Reserve quatro vCPUs para o SBC além de PostgreSQL e gerador, e confirme os tons das duas direções em Standard e Luminor antes da carga. Na Lightsail, preserve o escopo de regressão funcional. No Ryzen, recupere a bancada exclusiva e qualifique o gerador para comparar com as âncoras legadas.
 

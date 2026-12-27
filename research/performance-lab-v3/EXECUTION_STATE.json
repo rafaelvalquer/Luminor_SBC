@@ -2,6 +2,25 @@
   "schema": 1,
   "hostinger_full_profile_f": {
     "host_alias": "luminor-hostinger-vps",
+    "rc2_ack_fixture": {
+      "diagnostic": "results/HOSTINGER-RC2-BYE.md",
+      "suite": "/var/tmp/lf-a.baMAFgox/reference",
+      "manifest_sha256": "ca2312b5fe1d7f56574a8350eeb319a4da22732bc3f6ecbc48a8741d972a1725",
+      "reference_canary": {
+        "directory": "/var/tmp/lf.fwUR2sl8/luminor-p7-native.okpY0kLU/1-individual",
+        "result_sha256": "b07d61d841e11c8beec219e9178a060f9f1d1f536e45680a8a0b33f5e3ba97fd",
+        "media_process_sha256": "dea11241e7c55cf08470c3241bb7edb951256b6bc89478123f84c372f884c83b"
+      },
+      "optimized_canary": {
+        "directory": "/var/tmp/lf.uJBqeI2u/luminor-p7-native.d1jeI12w/1-individual",
+        "result_sha256": "efee7673b9f0235260282625ec3356be7a8b198bdc71c55c28914234d3bf3c7d",
+        "media_process_sha256": "ac78f1171217717fde7688304642a139937dfdd3b354c107ba672bbd938c5945"
+      },
+      "reference_28": {
+        "directory": "/var/tmp/lf.1meL68l9/luminor-p7-native.fdPQjZle/1-individual",
+        "classification": "RUNNING"
+      }
+    },
     "experiment_source": "2899e98d4136c12284dc0cb519949e9742b5f21a",
     "archive_sha256": "846242e3c4c7e7df0a86d9875321353953c1ce825f8b832f473ca1c3d4f4b4c3",
     "overlay_sha256": "4be2fef133ad56dbb683aaf23e94fedaa45d0a9e52bc08621832d97d90109026",

@@ -52,8 +52,11 @@ mkdir bridge transcode
 hold=$((3600-rtp_start_delay))
 sed "s/5500/$hold/" "$sip/p0-uac.xml" > bridge/uac.xml
 sed -e "s/5500/$hold/" -e 's/7000/7001/g' "$sip/p0-uac.xml" > transcode/uac.xml
-cp -- "$sip/p0-uas.xml" bridge/uas.xml
-cp -- "$sip/p0-uas-g729.xml" transcode/uas.xml
+# A repeated 200 to INVITE can produce another ACK with a new Via branch.
+# Accept it after the required ACK without advancing past the required BYE.
+uas_repeated_ack='/<recv request="BYE"/i\  <recv request="ACK" optional="true" advance_state="false"/>'
+sed "$uas_repeated_ack" "$sip/p0-uas.xml" > bridge/uas.xml
+sed "$uas_repeated_ack" "$sip/p0-uas-g729.xml" > transcode/uas.xml
 if ((rtp_start_delay)); then
     for scenario in bridge/uac.xml bridge/uas.xml transcode/uac.xml transcode/uas.xml; do
         sed -i "/<nop>.*rtp_stream/i\  <pause milliseconds=\"$rtp_start_delay\"/>" "$scenario"
