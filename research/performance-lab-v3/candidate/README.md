@@ -319,6 +319,20 @@ Em c1000, o maior processo SBC abriu 4.006 descritores em 1×4 e 2.006 em 2×2, 
 
 Os blocos de oito vCPUs e suas limitações estão na branch `research/luminor-sbc-docker-topologies`. As medições de escala com o gerador fixo em oito shards usam `research/luminor-sbc-fixed-generator`. A prova de áudio e a comparação de orçamentos do RC.2 ficam em `research/luminor-sbc-docker-rc2`. Para promover um perfil, confirme os ganhos com ordem balanceada, ciclo de chamada completo, capacidade com margem e estabilidade nas janelas do plano.
 
+#### Evidência complementar por máquina
+
+As medições do executor histórico de telefonia estão em `lab/performance/PERFORMANCE_RESULTS.md` e `lab/performance/CAPACITY_REPORT.md` no commit `24aae187`. Os JSONs da tabela pertencem a `lab/performance/evidence/` dessa revisão. Os limites de p99 interno SIP e continuidade do executor histórico são específicos ao ensaio. Use as séries para escolher cargas e condições de reprodução e preserve a série Docker P4 como referência de comparação de topologias.
+
+| Máquina e modo | Evidência diretamente medida | Limite da evidência |
+| --- | --- | --- |
+| Ryzen Docker, Bridge PCMA | 200 chamadas por 30 min a 40,033 CAPS, mídia íntegra e zero resíduos. A 52 chamadas e 4 CAPS, p99 interno de 3,574 ms por 30 min. | Em c200, p99 interno de 18,904 ms acima da meta de 5 ms. Em c52, a telemetria precisou ser reprocessada e o executor ficou sem o arquivo final de sockets. `bridge-ryzen-200-1800.json` e `bridge-ryzen-52-4-1800.json` |
+| Ryzen Docker, Bridge PCMA com quatro CPUs e SHM de 128 MiB | 2.400 chamadas por 60 s a 480,198 CAPS, com SIP e mídia completos. | p99 interno de 96,996 ms. O próximo degrau a 2.600 apresentou quebra de continuidade PCMA. `bridge-ryzen-partitioned.json` |
+| Lightsail, Bridge kernel em uma vCPU | Até 80 chamadas por 60 s com SIP e mídia e contadores de kernel verificados. ABBA local a 36 chamadas e 8 CAPS mediu CPU da vCPU SBC de 6,80%, 3,19%, 3,44% e 6,77% em userspace, kernel, kernel e userspace. | A 80 chamadas, p99 interno de 14,249 ms. No ABBA, dois braços excederam a meta de 5 ms. A oferta foi em loopback, com gerador e captura na outra vCPU da VM. `bridge-kernel-lightsail-local.json` e `bridge-kernel-userspace-lightsail-local-abba.json` |
+| Hostinger, RC.2 Optimized PCMA ↔ G.729 | Duas janelas locais de 30 min em c50 a 4 CAPS passaram SIP, mídia e drenagem, com p99 interno de 1,879 e 2,203 ms. | As duas provas usam uma instância e uma configuração históricas. O c100 a 8 CAPS falhou no gate de continuidade de saída na janela de 30 min. `rc2-local-pcma-50-4-1800.json`, `rc2-local-pcma-50-4-1800-r2.json` e `rc2-local-pcma-100-8-1800.json` |
+| Hostinger, tráfego misto | 100 chamadas oferecidas em 10 s por perfil, com mix Bridge/transcoding de 80/20, 20/80 e 50/50. CPU no cgroup SBC de 1,922 s, 2,533 s e 2,040 s. | Um bloco por perfil, com instrumentação de captura NG no cgroup. A comparação de topologias em tráfego misto sustentado continua pendente. `mixed-profiles-abc-hostinger.json` |
+
+O commit `679c2813` contém o executor histórico de mídia longa por classe. Antes de usá-lo na candidata, preserve as taxas por classe, confirme a associação dos dois fluxos SIP e a integridade de payload por instância e repita a qualificação de gerador e captura no orçamento do P4.
+
 ### Bancada dedicada para capacidade
 
 No Docker do Ryzen, use a imagem local `sha256:d5aa1e34af0b3a8482423b6966c4cda8a2533f18e0961cff359607e8b1e94a71`. O executor [docker-isolated.sh](docker-isolated.sh) exige loopback sem rota padrão e mantém a captura em tmpfs antes de copiar as evidências. No PowerShell, defina `$repo` e `$runtime` com os caminhos absolutos do checkout e do runtime selado. Use em `$out` uma pasta nova e vazia de evidências.
