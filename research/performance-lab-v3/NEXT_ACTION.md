@@ -1,6 +1,6 @@
 # Próxima ação
 
-O controle 1×4 c500/300 s passou com captura SIP/NG monotônica e margem nos recortes RTP. Audite o 2×2 em execução com os mesmos sete gates e o replay monotônico por diálogo. Compare os braços somente depois dos resultados e do controle de proveniência. [Caminhos](EXECUTION_STATE.json) · [Comparação c128](capacity/monotonic/README.md#comparação-do-sidecar-em-bridge-c12830-s)
+O controle 1×4 c500/300 s passou. O 2×2 ficou inválido no gate SIP/NG da base de parede e passou no replay de sinalização monotônico por diálogo. Termine a auditoria suplementar de contadores DELETE e cabeçalhos RTP, com os marcadores cruzados, antes de interpretar o delta. Preserve a classificação original. [Caminhos](EXECUTION_STATE.json) · [Comparação c128](capacity/monotonic/README.md#comparação-do-sidecar-em-bridge-c12830-s)
 
 O canário sintético de captura monotônica no Docker passou com 16 datagramas e três recuos de offset em 90 s. A prova Bridge 2×2 WSL2 conciliou 22.600 datagramas em 96,256 s sob recuos. O perfil explícito de empates entre egressos independentes passou em nova rodada com 22.592 datagramas. O custo observado na prova de baixa taxa foi de 1,90/2,66 s de CPU sem/com coletor. Prepare captura SIP/NG seletiva e RTP compacto para medir sobrecarga antes de retomar Bridge de cinco minutos. [Canário](capacity/monotonic/README.md)
 

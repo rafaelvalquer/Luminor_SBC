@@ -17,6 +17,13 @@ COMMANDS = (b"offer", b"answer", b"delete")
 
 def audit(path: Path, layout, shards, expected_by_shard: list[int], marker: bytes,
           *, expected_packets: int, payload_type=8, rtpmap=None) -> dict:
+    return audit_records(_iter_pcap(path, strict_records=True), layout, shards, expected_by_shard, marker,
+                         expected_packets=expected_packets, payload_type=payload_type, rtpmap=rtpmap)
+
+
+def audit_records(records, layout, shards, expected_by_shard: list[int], marker: bytes,
+                  *, expected_packets: int, payload_type=8, rtpmap=None, marker_port=TAIL_PORT,
+                  marker_source_port=TAIL_PORT, include_bye_times=False) -> dict:
     daemons = {daemon.ng_port: daemon for daemon in layout.daemons}
     media = partial(media_address, payload_type=payload_type, rtpmap=rtpmap)
     sip_media = media if payload_type != 8 or rtpmap is not None else None
@@ -25,7 +32,7 @@ def audit(path: Path, layout, shards, expected_by_shard: list[int], marker: byte
     sip = defaultdict(list)
     tail = []
     frame = 0
-    for frame, (at, raw, kind) in enumerate(_iter_pcap(path, strict_records=True), 1):
+    for frame, (at, raw, kind) in enumerate(records, 1):
         packet = _ipv4_udp(raw, kind)
         if not packet:
             raise ValueError("captura P4 contém datagrama inválido")
@@ -36,7 +43,7 @@ def audit(path: Path, layout, shards, expected_by_shard: list[int], marker: byte
             continue
         if src != "127.0.0.1" or dst != "127.0.0.1":
             continue
-        if sport == dport == TAIL_PORT and data == marker:
+        if dport == marker_port and (marker_source_port is None or sport == marker_source_port) and data == marker:
             tail.append(at)
         if dport in daemons and sport in daemons:
             raise ValueError("direção NG ambígua")
@@ -133,6 +140,9 @@ def audit(path: Path, layout, shards, expected_by_shard: list[int], marker: byte
             "first_bye": min(left[2].time, right[2].time), "delete_request": delete[0],
             "closed": max(delete[1], left[3].time, right[3].time) + 0.25,
         })
+        if include_bye_times:
+            media_sessions[-1]["bye_times"] = (left[2].time, right[2].time)
+            media_sessions[-1]["bye_reply_times"] = (left[3].time, right[3].time)
         per_shard[shard.index] += 1
         per_port[port] += 1
         joint[shard.index][port] += 1

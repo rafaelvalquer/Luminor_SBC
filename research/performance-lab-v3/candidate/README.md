@@ -415,7 +415,11 @@ O controle 1×4 passou nos sete gates, com 3.552 chamadas a 10 CAPS, média de 5
 
 O sidecar conciliou 61.232 datagramas em 427,176 s, sem descartes. A auditoria de sinalização confirmou 10.656 operações NG e 7.104 pernas SIP com BYE/200 no relógio monotônico. O offset de parede teve 12 mudanças negativas e uma positiva acima de 0,25 ms. A captura RTP usou a base temporal do ensaio original com margem nos recortes.
 
-O controle usou 25,470 µs por pacote no RTPengine e 55,232 µs por pacote no cgroup. O SBC chegou a 161,89 MiB de RSS e o cgroup a 412,23 MiB de pico amostrado. SIP p99 foi 5,806 ms. RTP p95 e p99 foram 0,063 e 0,091 ms, e jitter de ingresso máximo foi 5,436 ms. O braço 2×2 iniciou após o replay do controle. [Diretórios e hashes](../EXECUTION_STATE.json)
+O controle usou 25,470 µs por pacote no RTPengine e 55,232 µs por pacote no cgroup. O SBC chegou a 161,89 MiB de RSS e o cgroup a 412,23 MiB de pico amostrado. SIP p99 foi 5,806 ms. RTP p95 e p99 foram 0,063 e 0,091 ms, e jitter de ingresso máximo foi 5,436 ms. [Diretórios e hashes](../EXECUTION_STATE.json)
+
+O 2×2 executado em seguida completou 3.552 chamadas a 10,0033 CAPS e drenou todas as sessões. Os três recortes de payload passaram. A execução permanece `INVALID_MEASUREMENT` por falha de correlação SIP/NG no relógio de parede. Em um diálogo do shard 0, BYE e 200 OK de entrada ficaram invertidos em 0,670 ms nesse relógio. Nos mesmos datagramas, o sidecar mediu o 200 OK 0,822 ms após BYE. O replay monotônico confirmou 10.656 operações NG, 7.104 pernas SIP e 1.776 chamadas por daemon. Usou 62.073 datagramas sem descartes. Na perna SIP de entrada, os p95/p99 monotônicos foram 2,280/5,820 ms no 1×4 e 2,318/5,271 ms no 2×2. [Diagnóstico por evento](../EXECUTION_STATE.json)
+
+Os valores brutos do 2×2 foram 18,909 µs de CPU RTPengine por pacote, 42,480 µs no cgroup e RSS de 194,91 MiB. RTP p99 amostral foi 0,247 ms e jitter máximo de ingresso 4,548 ms. Esses valores podem orientar diagnóstico. A comparação convencional continua inelegível porque os gates de contagem DELETE e captura contínua dependem do inventário SIP/NG que o executor original deixou de emitir.
 
 #### Pass-through Docker c100 com captura contínua
 
