@@ -12,19 +12,7 @@ from run import GENERATOR, digest
 from system_sampler import summarize
 
 
-def inspect(path, expected_instances):
-    subprocess.run(["sha256sum", "--strict", "--quiet", "--check", "manifest.sha256"], cwd=path / "bridge", check=True)
-    execution = json.loads((path / "execution.json").read_bytes())
-    occupancy = [json.loads(line) for line in (path / "occupancy.jsonl").read_bytes().splitlines()]
-    if (execution["exit_code"] != 0 or execution["bench_shared"] or len(occupancy) < 2
-            or len(occupancy) != execution["occupancy_samples"] or any(row["outside"] for row in occupancy)):
-        raise ValueError(f"{path}: rodada compartilhada, incompleta ou sem ocupação válida")
-    result = json.loads((path / "bridge/result.json").read_bytes())
-    begin, end = (datetime.fromisoformat(result[key]) for key in ("started_utc", "ended_utc"))
-    times = [row["epoch"] for row in occupancy]
-    if (times[0] > begin.timestamp() or times[-1] < end.timestamp() - 2
-            or any(not 0 < right - left <= 2 for left, right in zip(times, times[1:]))):
-        raise ValueError(f"{path}: monitor não cobre a execução")
+def replay_window(path, result, expected_instances):
     p4 = result["p4"]
     original = result["system"]
     cpu = original["cpu"]
@@ -46,6 +34,24 @@ def inspect(path, expected_instances):
     delta = replay["ng_total_delta"]
     if delta["relayedpackets"] <= 0 or delta["relayedpacketerrors"] != 0:
         raise ValueError(f"{path}: contagem NG vazia ou com erros")
+    return cpu, instances, delta
+
+
+def inspect(path, expected_instances):
+    subprocess.run(["sha256sum", "--strict", "--quiet", "--check", "manifest.sha256"], cwd=path / "bridge", check=True)
+    execution = json.loads((path / "execution.json").read_bytes())
+    occupancy = [json.loads(line) for line in (path / "occupancy.jsonl").read_bytes().splitlines()]
+    if (execution["exit_code"] != 0 or execution["bench_shared"] or len(occupancy) < 2
+            or len(occupancy) != execution["occupancy_samples"] or any(row["outside"] for row in occupancy)):
+        raise ValueError(f"{path}: rodada compartilhada, incompleta ou sem ocupação válida")
+    result = json.loads((path / "bridge/result.json").read_bytes())
+    begin, end = (datetime.fromisoformat(result[key]) for key in ("started_utc", "ended_utc"))
+    times = [row["epoch"] for row in occupancy]
+    if (times[0] > begin.timestamp() or times[-1] < end.timestamp() - 2
+            or any(not 0 < right - left <= 2 for left, right in zip(times, times[1:]))):
+        raise ValueError(f"{path}: monitor não cobre a execução")
+    cpu, instances, delta = replay_window(path, result, expected_instances)
+    p4 = result["p4"]
     parameters = result["parameters"]
     profile = {key: parameters[key] for key in (
         "target_calls", "caps", "window_s", "settle_s", "shard_count",

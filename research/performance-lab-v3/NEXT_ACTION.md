@@ -1,6 +1,6 @@
 # Próxima ação
 
-Bridge Docker c500/300 s reprovou no replay de ambos os braços sem intervalo pré-BYE. O perfil pré-BYE passou em c100/30 s e em 2×2 c500/60 s, com intervalo mínimo de 145,203 ms até BYE no segundo caso. Colete o braço 2×2 c500/300 s com o mesmo perfil em `E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i2-wire-gzip-quiet160.3a752fe4`, audite cabeçalhos, amostras, DELETEs e janela pré-BYE antes da próxima carga. Compare topologias com gzip e o mesmo perfil pré-BYE. [Auditoria](candidate/README.md#bridge-docker-c50060-s-com-intervalo-pré-bye)
+O 2×2 pré-BYE c500/300 s passou em sete gates com 35.520.002 registros e intervalo mínimo de 139,5 ms até BYE. Colete e audite o controle 1×4 com gzip e o mesmo pré-BYE em `E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i1-wire-gzip-quiet160.2d8ae142`. Se o controle passar, compare o custo CPU/NG dos braços cronologicamente com `candidate/audit_docker_pair.py`. O par permanece exploratório e a ordem inversa continua pendente. [Auditoria](candidate/README.md#bridge-docker-c500300-s-com-intervalo-pré-bye)
 
 Bridge Docker c500/60 s passou na ordem 2×2 → 1×4. A captura contínua de cabeçalhos passou em c100 e c252/60 s. A comparação Standard c150 de tamanho de poller 128/16 ficou incompleta após a interrupção. O desempenho de kernel nativo exige módulo compatível e gerador externo.
 

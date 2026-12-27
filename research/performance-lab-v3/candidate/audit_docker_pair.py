@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Compara topologias Bridge em rodadas Docker com auditoria completa de mídia."""
+
+import argparse
+from datetime import datetime
+import json
+from pathlib import Path
+
+from audit_p4 import replay_window
+from run import digest
+
+
+GATES = {"manifest", "delete", "payload-1", "payload-2", "payload-3", "wire", "result"}
+
+
+def read_json(path):
+    return json.loads(path.read_bytes())
+
+
+def inspect(audit):
+    run = audit.parent
+    gates = (audit / "gates.tsv").read_text().splitlines()
+    if len(gates) != len(GATES) or set(gates) != {f"{name}\t0" for name in GATES}:
+        raise ValueError(f"{audit}: a auditoria completa de mídia precisa passar")
+
+    bridge_path = run / "bridge/result.json"
+    result = read_json(bridge_path)
+    wire = read_json(audit / "wire.out")
+    if (result.get("mode") != "bridge" or not result["environment"]["dockerenv"]
+            or wire["scope"] != "p4_bridge_wire_rtp_headers_only" or wire["status"] != "PASS"
+            or wire["inputs_sha256"]["bridge"]["result.json"] != digest(bridge_path)):
+        raise ValueError(f"{audit}: o replay deve comprovar o mesmo resultado Bridge Docker")
+
+    recorder_path = run / "wire/recorder.json"
+    recorder = read_json(recorder_path)
+    if wire["inputs_sha256"]["recorder"]["recorder.json"] != digest(recorder_path):
+        raise ValueError(f"{audit}: metadados do recorder divergentes do replay")
+
+    runtime = result["p4"]["loaded_runtime"]
+    instances = len(runtime)
+    if instances not in (1, 2):
+        raise ValueError(f"{audit}: topologia fora do controle 1×4/2×2")
+    cpu, observed, delta = replay_window(run, result, instances)
+    libraries = {tuple(row["loaded_libraries"]) for row in runtime.values()}
+    if (runtime.keys() != observed["ports"].keys() or len(libraries) != 1 or () in libraries
+            or any(row["executable_sha256"] != result["hashes_inputs"]["rtpengine"] for row in runtime.values())):
+        raise ValueError(f"{audit}: executáveis e bibliotecas diferentes no inventário RTPengine")
+
+    parameters = result["parameters"]
+    profile = {key: parameters[key] for key in (
+        "target_calls", "caps", "window_s", "settle_s", "shard_count", "sbc_cpus", "gen_cpus", "uac_cpus",
+        "uas_cpus", "tcpdump_cpu", "rtp_sample_count", "rtp_sample_seconds", "sipp_no_stdin", "mode_spec",
+    )}
+    environment = result["environment"]
+    schedule = result["schedule"]
+    limits = {}
+    for line in (run / "environment.txt").read_text().splitlines():
+        key, _, value = line.partition(" ")
+        if key in ("cpu.max", "memory.max", "cpuset.cpus.effective"):
+            limits[key] = value.strip()
+    if len(limits) != 3 or not all(limits.values()):
+        raise ValueError(f"{audit}: faltam limites observados de CPU, cpuset ou memória")
+    identity = {
+        "runtime": result["hashes_inputs"], "libraries": list(libraries.pop()), "profile": profile,
+        "kernel": environment["kernel"], "cpu_model": environment["cpu_model"],
+        "cpuset": cpu["cpus_allowed"], "cgroup": limits, "selection": result["p4"]["selection"],
+        "runner_sha256": digest(run / "runner.sh"),
+        "recorder": {key: recorder.get(key) for key in ("format", "cpu", "compression_cpu", "snaplen", "filter", "argv")},
+        "quiet_ms": schedule.get("rtp_quiet_ms", 0), "fixtures": result["fixtures"],
+    }
+    row = result["metrics_row"]
+    if row["ng_calls_after_bye"] or row["active_avg"] <= 0 or row["caps_observed"] <= 0:
+        raise ValueError(f"{audit}: concorrência, CAPS ou drenagem inválidos")
+    launch_path = run / "launch-profile.json"
+    launch = read_json(launch_path) if launch_path.is_file() else {}
+    packets = delta["relayedpackets"]
+    return {
+        "audit": str(audit), "instances": instances, "start": result["started_utc"], "end": result["ended_utc"],
+        "result_sha256": wire["inputs_sha256"]["bridge"]["result.json"], "wire_audit_sha256": digest(audit / "wire.out"),
+        "docker_image": launch.get("image"), "tested_source_sha256": launch.get("source_sha256"),
+        "calls": row["successful_calls"], "active_calls_avg": row["active_avg"], "caps": row["caps_observed"],
+        "ng_packets": packets, "ng_packets_per_second": packets / cpu["allocated_wall_s"],
+        "cpu_us_per_packet": 1e6 * cpu["rtpengine_process_cpu_s"] / packets,
+        "rtpengine_core_pct": cpu["rtpengine_process_core_avg_pct"],
+        "host_selected_busy_pct": cpu["host_selected_avg_busy_pct"], "rss_mib": row["sbc_rss_peak_mb"],
+        "sip_p99_ms": row["setup_p99_ms"], "rtp_p99_ms": row["rtp_forward_delay_p99_ms"],
+        "ingress_jitter_max_ms": row["rtp_uac_to_sbc_jitter_max_ms"],
+    }, identity
+
+
+def compare(arms):
+    (first, first_identity), (second, second_identity) = arms
+    differences = sorted(key for key in first_identity if first_identity[key] != second_identity[key])
+    if differences:
+        raise ValueError(f"perfis diferentes entre as rodadas: {', '.join(differences)}")
+    for field in ("docker_image", "tested_source_sha256"):
+        if field in first and field in second and first[field] is not None and second[field] is not None:
+            if first[field] != second[field]:
+                raise ValueError(f"proveniência diferente entre as rodadas: {field}")
+    if {first["instances"], second["instances"]} != {1, 2}:
+        raise ValueError("o par exige um braço 1×4 e um braço 2×2")
+    if datetime.fromisoformat(first["end"]) > datetime.fromisoformat(second["start"]):
+        raise ValueError("rodadas sobrepostas ou fora de ordem cronológica")
+    for field in ("active_calls_avg", "caps", "ng_packets_per_second"):
+        if abs(first[field] / second[field] - 1) > 0.01:
+            raise ValueError(f"diferença superior a 1% na carga entregue: {field}")
+    control, dual = sorted((first, second), key=lambda row: row["instances"])
+    return 100 * (dual["cpu_us_per_packet"] / control["cpu_us_per_packet"] - 1)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("audits", nargs="+", type=Path, help="um diretório audit.* ou dois em ordem cronológica")
+    args = parser.parse_args()
+    if len(args.audits) not in (1, 2):
+        parser.error("use um braço para revisar CPU/NG ou dois para comparar topologias")
+    try:
+        arms = [inspect(path.resolve()) for path in args.audits]
+        report = {"scope": "docker_loopback_exploratory", "arms": [row for row, _ in arms]}
+        if len(arms) == 2:
+            report["dual_cpu_delta_percent"] = compare(arms)
+    except (KeyError, OSError, ValueError) as exc:
+        parser.exit(1, f"{exc}\n")
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -390,6 +390,8 @@
     "docker_bridge_wire_gzip_c100_w30_single_quiet160": "E:/Luminor-SBC-evidence/docker-bridge-c100-w30-i1-wire-gzip-quiet160.1dcee1fb",
     "docker_bridge_wire_gzip_c500_w60_dual_quiet160": "E:/Luminor-SBC-evidence/docker-bridge-c500-w60-i2-wire-gzip-quiet160.72c16f75",
     "docker_bridge_wire_gzip_c500_w300_dual_quiet160": "E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i2-wire-gzip-quiet160.3a752fe4",
+    "docker_bridge_wire_gzip_c500_w300_dual_quiet160_audit": "E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i2-wire-gzip-quiet160.3a752fe4/audit.IRHWKZVj",
+    "docker_bridge_wire_gzip_c500_w300_single_quiet160": "E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i1-wire-gzip-quiet160.2d8ae142",
     "p4_codec_delete_counter_audit": "E:/Luminor-SBC-evidence/engine-p4-codec-delete-counters.C6jSHV6o",
     "p4_codec_delete_counter_manifest_sha256": "e723a7588bceaa07da48b259300880d93a939cf23b7ce58c0f654c0e96e7869b",
     "rc2_decoded_audio": "E:/Luminor-SBC-evidence/engine-decoded-tones.sujVUbE2",
