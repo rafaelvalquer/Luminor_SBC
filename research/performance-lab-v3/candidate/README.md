@@ -150,6 +150,24 @@ As evidências estão em `E:/Luminor-SBC-evidence/engine-decoded-tones.sujVUbE2`
 
 ### Bridge P4 em c500
 
+Para repetir as duas ordens com o runtime selado e quatro shards, prepare um diretório novo na bancada Linux.
+
+```bash
+(
+set -e
+root=/mnt/e/Luminor-SBC-evidence/bridge-p4-c500-novo
+mkdir "$root"
+for arm in direto-1 direto-2 inverso-2 inverso-1; do
+    python3 -B "$cand/run.py" --runtime "$ref" --mode bridge \
+        --calls 500 --caps 10 --window 30 --settle 5 --instances "${arm##*-}" \
+        --sbc-cpus 16,18,20,22 --gen-cpus 24,26,28,30 --capture-cpu 14 \
+        --out "$root/$arm"
+done
+python3 -B "$cand/audit_p4.py" "$root/direto-1" "$root/direto-2" \
+    "$root/inverso-2" "$root/inverso-1"
+)
+```
+
 Na ordem direta, 1×4 e 2×2 mantiveram 500 chamadas em média durante 30 s a 10 CAPS e concluíram 852 chamadas cada. Ambos drenaram todas as sessões e o monitor não registrou concorrência. O custo de CPU do RTPengine foi de 18,627 e 12,089 µs por pacote, redução observada de 35,1% no 2×2. O SIP p99 subiu de 16,389 para 18,602 ms, o RTP p99 de ida de 0,060 para 0,272 ms e o RSS SBC de 149,66 para 182,19 MiB.
 
 No par inverso, 2×2 consumiu 10,752 µs por pacote e 1×4 consumiu 16,213 µs, redução de 33,69%. O RSS foi 181,44/147,16 MiB e o SIP p99 foi 16,261/16,299 ms. O RTP p99 de ida foi 1,192/0,069 ms. Nas duas ordens, os quatro braços totalizaram 3.408 chamadas e 892.834 pares PCMA com payload idêntico. O replay encontrou zero quadros sem par no interior dos trechos comparados. Os quatro braços encerraram sem sessões residuais.
@@ -163,15 +181,29 @@ No par inverso, 2×2 consumiu 10,752 µs por pacote e 1×4 consumiu 16,213 µs, 
 
 As quatro rodadas observaram 10 tentativas e 10 estabelecimentos por segundo, zero perdas internas estimadas em ambos os sentidos e zero descartes de captura. O recorte principal do braço inverso 2×2 contou 63 e 81 quadros sem par nas bordas em ida e volta. A estimativa de perda cobre o interior dos recortes.
 
-O par direto está em `E:/Luminor-SBC-evidence/engine-p4-c500.59C5zLec` e o inverso em `E:/Luminor-SBC-evidence/engine-p4-c500-reverse.7akTiQrl`. A auditoria das doze amostras e das janelas CPU/NG está em `E:/Luminor-SBC-evidence/engine-p4-c500-audit.lkBVAH6G`, com SHA-256 de manifesto `b160609012f956c11a62bd8e20245a985d017928c903914677c20b166e97c15c`. c500 é o maior patamar P4 verificado nesta candidata em janelas de 30 s. A rampa seguinte c752 preserva quatro shards iguais.
+O par direto está em `E:/Luminor-SBC-evidence/engine-p4-c500.59C5zLec` e o inverso em `E:/Luminor-SBC-evidence/engine-p4-c500-reverse.7akTiQrl`. A auditoria das doze amostras e das janelas CPU/NG está em `E:/Luminor-SBC-evidence/engine-p4-c500-audit.lkBVAH6G`, com SHA-256 de manifesto `b160609012f956c11a62bd8e20245a985d017928c903914677c20b166e97c15c`. A rampa seguinte c752 preserva quatro shards iguais.
+
+### Bridge P4 em c752
+
+A primeira tentativa foi invalidada por QEMU concorrente em 4 de 206 amostras. A repetição direta passou a 10 CPS/CAPS observados e manteve 752 chamadas ativas por 30 s. Cada braço concluiu 1.104 chamadas e drenou todas as sessões. O replay confirmou 682.634 pares PCMA idênticos, sem quadros sem par no interior das seis amostras.
+
+| Ordem direta | CPU por pacote | CPU RTPengine, % de um núcleo | RSS SBC pico | SIP p99 | RTP de ida p50/p95/p99 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1×4 | 13,202 µs | 99,311 | 167,91 MiB | 15,037 ms | 0,032 / 0,261 / 0,490 ms |
+| 2×2 | 12,302 µs | 92,552 | 201,44 MiB | 16,330 ms | 0,043 / 0,321 / 0,503 ms |
+
+O 2×2 reduziu o custo por pacote em 6,81%. O RSS aumentou 33,53 MiB. O jitter máximo amostral no ingresso de ida foi 5,514/5,528 ms e a estimativa de perda interna foi zero nos dois sentidos. O auditor confirmou o executável e a lista de bibliotecas mapeadas em cada daemon. A ordem inversa está em execução. [Diretórios](../EXECUTION_STATE.json)
 
 ### Configurações para a próxima comparação
 
 | Modo na bancada Ryzen WSL2 | Configuração a levar ao próximo bloco | Maior patamar elegível nesta campanha |
 | --- | --- | --- |
-| Bridge PCMA | P4 2×2 para testar CPU e margem, com P4 1×4 como controle. | 500 a 10 CAPS, 30 s por braço |
+| Bridge PCMA | P4 2×2 para testar CPU e margem, com P4 1×4 como controle. | 752 a 10 CAPS na ordem direta. 500 nas duas ordens. |
 | Pass-through PCMU e G.729 | RTPengine de referência. Comparar alternativas no mesmo orçamento. | 100 a 10 CAPS por codec |
 | PCMA ↔ G.729 | Standard como controle. Manter Luminor na comparação pelo efeito dependente da ordem. | 100 a 10 CAPS por variante |
 | Kernel forwarding | Repetir a prova funcional do guest. Comparar custo em Linux nativo com gerador externo. | Prova funcional, sem patamar de capacidade |
 
-O próximo gate de integração exige encontrar um ponto com margem operacional, repetir em janela prolongada e verificar os fluxos SIP e de mídia do perfil escolhido. Mantenha o lote desligado. A rampa de tamanhos de poller e o ensaio de kernel nativo têm evidências próprias na [matriz](../TEST_MATRIX.md).
+1. Feche a comparação Bridge com as duas ordens, 10 CAPS e quatro shards. Aumente concorrência somente se ambas as classes de evidência, SIP e mídia, passarem com margem de gerador. Preserve perda interna, bordas de captura e p99 por braço.
+2. Em cada modo, confirme separadamente a taxa de estabelecimento e a concorrência. Repita os patamares com janela prolongada e gerador externo qualificado. Em Linux nativo, compare primeiro userspace e kernel com uma instância, depois revalide as tabelas ao combinar filas e instâncias.
+3. Antes de promover um perfil, repita CANCEL, BYE, re-INVITE, failover, DTMF, RTCP, NAT e isolamento entre chamadas nesse perfil. Inclua áudio real nas duas direções aplicáveis, estabilidade em tráfego misto e o soak de 72 horas do plano P9.
+4. Use a configuração registrada como opt-in da homologação. Preserve o perfil de referência para rollback. Mantenha o lote desligado até medir benefício em um cenário de rajadas por tupla. A rampa de tamanhos de poller e o ensaio de kernel nativo têm evidências próprias na [matriz](../TEST_MATRIX.md).

@@ -53,7 +53,18 @@ def inspect(path, expected_instances):
         "sipp_no_stdin", "mode_spec",
     )}
     environment = {key: result["environment"][key] for key in ("hostname", "kernel", "cpu_model")}
-    identity = (result["hashes_inputs"], profile, environment, p4["selection"])
+    runtime = p4.get("loaded_runtime")
+    mapped_libraries = None
+    if runtime is not None:
+        if runtime.keys() != instances["ports"].keys():
+            raise ValueError(f"{path}: inventário de runtime incompleto por porta NG")
+        maps = {tuple(daemon["loaded_libraries"]) for daemon in runtime.values()}
+        if (len(maps) != 1 or () in maps
+                or any(daemon["executable_sha256"] != result["hashes_inputs"]["rtpengine"]
+                       for daemon in runtime.values())):
+            raise ValueError(f"{path}: executáveis ou bibliotecas divergentes entre daemons")
+        mapped_libraries = maps.pop()
+    identity = (result["hashes_inputs"], profile, environment, p4["selection"], mapped_libraries)
     row = result["metrics_row"]
     return {
         "directory": str(path), "instances": expected_instances, "start": begin, "end": end,
