@@ -100,6 +100,15 @@ class ConcurrentExpiryTest(unittest.TestCase):
 
 
 class SetupConfirmRaceTest(unittest.TestCase):
+    def test_cancel_requires_the_invite_reply_to_tag_when_enabled(self):
+        packets = canceled_capture()
+        self.assertTrue(check_capture(packets, "canceled", require_cancel_to_tag=True)["passed"])
+        cancel_ok = next(row for row in packets if row["frame"] == "26")
+        cancel_ok["to"] = "different-tag"
+        result = check_capture(packets, "canceled", require_cancel_to_tag=True)
+        self.assertFalse(result["passed"])
+        self.assertIn("ingress: 200 CANCEL and 487 INVITE have different To tags", result["errors"])
+
     def test_cancel_budget_measures_first_487_after_cancel(self):
         packets = canceled_capture()
         for row in packets:

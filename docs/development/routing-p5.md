@@ -793,6 +793,16 @@ O mesmo bundle `4241873b` passou CANCEL e expiração com outra chamada estabele
 
 Em `LuminorP7Recovery:/root/luminor-p7/p5-unpaused-concurrent.gOOzzz/evidence/evidence`, os PCAPs de expiração e CANCEL têm SHA-256 `5f23639301241ba4c9dcd94625fd782ce657606a5bcba172f26b222b3e5bc08e` e `64c7f77700bbb86ebd4d780cc1347a95d3e6d9663ca3ad484651f413c4dc4559`. O índice `validated-sha256.txt` tem SHA-256 `89dfb7f5a2bebadfccef75780ab9196c71eb452a3810dc799b4d17788096ad78`.
 
+#### To tag no CANCEL inicial
+
+O bundle experimental `64f4de263d4d7457e9560e3f6b488434594aea631d86429f47054444ffbd1320` usa a tag do diálogo de ingresso ao responder 200 ao CANCEL inicial. O verificador com `--require-cancel-to-tag` reprovou o controle `4241873b` com divergência e passou o caso corrigido. No CANCEL comum, a mesma tag não vazia também apareceu no 200/CANCEL e no 487/INVITE.
+
+Na suspensão nativa, o ingresso completou CANCEL/200 e 487/ACK nos quadros 24/26 e 30/31. O 487 saiu 19,395 ms após o CANCEL neste guest. A alternativa concluiu ACK e BYE/200 nos quadros 38/39/40. O failover curto passou. Os três casos terminaram com zero sessões e zero descartes de captura. Os 169 testes de laboratório passaram.
+
+Em `LuminorP7Recovery:/root/luminor-p7/p5-async-setup.KQc8jZ/evidence/evidence`, os PCAPs de CANCEL durante suspensão e CANCEL comum têm SHA-256 `d794e4aac14ffc967f41d315dc54f297fd823dcad6d4788d3848713cab259c14` e `0f2ed5a2d6a1c7185c7d60ebabecd89b109c6e6ce549a6c61ba60f445a6034b4`. Os índices `validated-sha256.txt` e `bounded-verification.sha256` têm SHA-256 `221fa0719f7778ced775e05af447f45a36fc8eaf163546752be2b0f85b9835f1` e `12dbcfcb0a193e8093ae789fd8b266343897a48234b6a603ba860f55a42718be`. O índice dos testes de laboratório em `/root/luminor-p7/sbc-lab-unittest.1qyEvO` tem SHA-256 `5d3071b2ccd50109aa15c8774db82d333158233a8e780403c2fa731571ac40a0`.
+
+O teste cobre o CANCEL inicial em UDP IPv4. A revisão de ciclo de vida e a avaliação de distribuição continuam abertas.
+
 A suíte Python de laboratório passou seus 166 testes com `python3 -B -m unittest discover -s lab -p 'test_*.py'`. O índice da execução em `LuminorP7Recovery:/root/luminor-p7/p5-final-regression.ckPNNf` tem SHA-256 `ea9cd5c1b347826ded3ca017a413dfc8d3afd41c65e0fbea3ed5368d5eb7c08b`.
 
 ## Prévia HMR no console Alpha

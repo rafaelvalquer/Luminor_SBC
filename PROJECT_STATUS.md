@@ -40,6 +40,8 @@ O bundle experimental `1cb0db93`, compilado sem a pausa injetada no worker, pass
 
 No mesmo bundle `4241873b`, o cenário simultâneo mediu 27,757 ms de CANCEL a 487. CANCEL e expiração encerraram a alternativa enquanto a chamada estabelecida manteve a mesma sessão no RTPengine. [Regressão simultânea](docs/development/routing-p5.md#487-no-ingresso-ao-armar-a-retenção-por-cancel).
 
+O bundle experimental `64f4de26` confirmou a consistência do To tag entre 200/CANCEL e 487/INVITE no CANCEL inicial comum e durante suspensão. O 487 saiu a 19,395 ms no caso suspenso. Failover, ACK/BYE tardios e drenagem a zero passaram na mesma VM. [Capturas do CANCEL inicial](docs/development/routing-p5.md#to-tag-no-cancel-inicial).
+
 ## Corrida de confirmação reproduzida e preservada em bancada
 
 Com o callback retido após a confirmação no B2BE, o controle recebeu 408 e perdeu a tupla. Na variante de preservação, a origem recebeu 200, as duas pernas completaram ACK e BYE/200 e o RTPengine voltou a zero sessões. A integração continua pendente dos controles de concorrência e validação do destino tardio. [Comando, PCAPs e hashes](docs/development/routing-p5.md#corrida-entre-confirmação-b2be-e-expiração-b2bl).

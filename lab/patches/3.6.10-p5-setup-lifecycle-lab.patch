@@ -550,7 +550,22 @@
  	uac->flags |= T_UAC_HAS_RECV_REPLY;
 --- a/modules/b2b_entities/dlg.c
 +++ b/modules/b2b_entities/dlg.c
-@@ -4188,6 +4188,38 @@
+@@ -1840,8 +1840,12 @@
+ 		/* start tracing for the CANCEL transaction */
+ 		b2b_run_tracer( dlg, msg, tmb.t_gett());
+ 
+-		if(tmb.t_reply(msg, 200, &reply_text) < 0)
+-		{
++		if (!get_to(original)->tag_value.len)
++			ret = tmb.t_reply_with_body(tmb.t_gett(), 200, &reply_text,
++				NULL, NULL, &dlg->tag[CALLEE_LEG]);
++		else
++			ret = tmb.t_reply(msg, 200, &reply_text);
++		if (ret < 0) {
+ 			LM_ERR("failed to send reply for CANCEL\n");
+ 			B2BE_LOCK_RELEASE(table, hash_index);
+ 			return SCB_RUN_ALL;
+@@ -4188,6 +4192,38 @@
  	cb->final(cb->param, t, cb->cseq, status, rpl);
  }
  

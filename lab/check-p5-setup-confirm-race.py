@@ -39,7 +39,7 @@ def invite_identity(packet):
     return tuple(packet[key] for key in ("call", "from", "cseq", "branch"))
 
 
-def check_canceled_ingress(invite, requests, responses, final, acks, frames, errors):
+def check_canceled_ingress(invite, requests, responses, final, acks, frames, errors, *, require_to_tag=False):
     identity = invite_identity(invite)
     cancels = [p for p in requests if p["method"] == "CANCEL" and p["call"] == invite["call"]]
     cancel_oks = [
@@ -57,6 +57,8 @@ def check_canceled_ingress(invite, requests, responses, final, acks, frames, err
             invite_identity(p) == identity and any(int(c["frame"]) < int(p["frame"]) for c in cancels)
             for p in cancel_oks):
         errors.append("ingress: missing correlated 200 CANCEL")
+    if require_to_tag and any(p["to"] != final["to"] for p in cancel_oks):
+        errors.append("ingress: 200 CANCEL and 487 INVITE have different To tags")
     if not cancels or int(final["frame"]) <= frames["cancel"][0]:
         errors.append("ingress: 487 must follow CANCEL")
     if not any(invite_identity(p) == identity for p in acks):
@@ -81,7 +83,7 @@ def check_cancel_budget(frames, packets, budget_ms, errors):
         errors.append(f"ingress: 487 exceeded the {budget_ms:g} ms CANCEL budget")
 
 
-def check_capture(packets, expect, *, cancel_budget_ms=None):
+def check_capture(packets, expect, *, cancel_budget_ms=None, require_cancel_to_tag=False):
     report = {}
     errors = []
     call_ids = set()
@@ -129,7 +131,8 @@ def check_capture(packets, expect, *, cancel_budget_ms=None):
             ):
                 errors.append(f"{name}: final does not match an earlier INVITE transaction")
             if name == "ingress":
-                check_canceled_ingress(invite, requests, responses, final, acks, report[name], errors)
+                check_canceled_ingress(invite, requests, responses, final, acks, report[name], errors,
+                                       require_to_tag=require_cancel_to_tag)
                 if cancel_budget_ms is not None:
                     check_cancel_budget(report[name], packets, cancel_budget_ms, errors)
                 continue
@@ -205,10 +208,13 @@ def main():
     mode.add_argument("--concurrent-expiry", metavar="PROBE_JSON")
     mode.add_argument("--concurrent-cancel", metavar="PROBE_JSON")
     parser.add_argument("--cancel-budget-ms", type=float, help="maximum time from ingress CANCEL to 487 in this fixture")
+    parser.add_argument("--require-cancel-to-tag", action="store_true", help="require the same ingress To tag for 200 CANCEL and 487 INVITE")
     args = parser.parse_args()
     if args.cancel_budget_ms is not None and (
             args.expect != "canceled" or not math.isfinite(args.cancel_budget_ms) or args.cancel_budget_ms <= 0):
         parser.error("--cancel-budget-ms requires --expect canceled and a positive finite interval")
+    if args.require_cancel_to_tag and args.expect != "canceled":
+        parser.error("--require-cancel-to-tag requires --expect canceled")
     packets = load_capture(args.capture)
     probe_path = args.concurrent_expiry or args.concurrent_cancel
     if probe_path:
@@ -216,7 +222,8 @@ def main():
             stopped_mode = "canceled" if args.concurrent_cancel else "expired"
             result = check_concurrent_teardown(packets, json.load(source), stopped_mode)
     else:
-        result = check_capture(packets, args.expect, cancel_budget_ms=args.cancel_budget_ms)
+        result = check_capture(packets, args.expect, cancel_budget_ms=args.cancel_budget_ms,
+                               require_cancel_to_tag=args.require_cancel_to_tag)
     print(json.dumps(result, indent=2))
     return int(not result["passed"])
 
