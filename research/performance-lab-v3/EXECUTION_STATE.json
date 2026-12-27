@@ -30,7 +30,9 @@
     "bridge_c632_w90_audit": "E:/Luminor-SBC-evidence/docker-bridge-c632-w90-sbc4-i2-shards8-wire-gzip-quiet160-guard.3eee6f41/audit.Jo7T4ndc",
     "bridge_c128_four_fixed_shards_audit": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc4-i4-shards8-wire-gzip-quiet160-guard.0365edbd/audit.RNaOjv1F",
     "bridge_c752_w90_four_on_four": "E:/Luminor-SBC-evidence/docker-bridge-c752-w90-sbc4-i4-shards8-wire-gzip-quiet160-guard.057fbf12",
-    "next": "Auditar c752/90 s em 4×1 e comparar a latência de mídia com 2×2 no mesmo orçamento."
+    "bridge_c752_w90_four_on_four_audit": "E:/Luminor-SBC-evidence/docker-bridge-c752-w90-sbc4-i4-shards8-wire-gzip-quiet160-guard.057fbf12/audit.N7pAb0NQ",
+    "bridge_c752_w90_four_on_four_guest_clock": "E:/Luminor-SBC-evidence/docker-bridge-c752-w90-sbc4-i4-shards8-wire-gzip-quiet160-guard.057fbf12/guest-clock-diagnostic.json",
+    "next": "Reproduzir c632/90 s em 4×1 no mesmo orçamento e com os mesmos oito shards."
   },
   "docker_topology_checkpoint": {
     "branch": "research/luminor-sbc-docker-topologies",
