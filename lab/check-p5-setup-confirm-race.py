@@ -8,6 +8,8 @@ import math
 import subprocess
 
 
+CALLER, SBC, ALTERNATE = (f"192.168.56.{octet}" for octet in (10, 20, 31))
+
 FIELDS = {
     "frame": "frame.number",
     "time": "frame.time_relative",
@@ -89,8 +91,8 @@ def check_capture(packets, expect, *, cancel_budget_ms=None, require_cancel_to_t
     call_ids = set()
     packets = sorted(packets, key=lambda packet: int(packet["frame"]))
     for name, origin, peer in (
-        ("ingress", "192.168.56.10", "192.168.56.20"),
-        ("alternate", "192.168.56.20", "192.168.56.31"),
+        ("ingress", CALLER, SBC),
+        ("alternate", SBC, ALTERNATE),
     ):
         requests = [p for p in packets if (p["src"], p["dst"]) == (origin, peer)]
         responses = [p for p in packets if (p["src"], p["dst"]) == (peer, origin)]
@@ -200,6 +202,35 @@ def check_concurrent_teardown(packets, probe, stopped_mode):
     return {"passed": not errors, "errors": errors, "frames": reports}
 
 
+def check_initial_cancel(packets, ringing):
+    requests = [p for p in packets if (p["src"], p["dst"]) == (CALLER, SBC)]
+    responses = [p for p in packets if (p["src"], p["dst"]) == (SBC, CALLER)]
+    invites = [p for p in requests if p["method"] == "INVITE" and not p["to"]]
+    if len({invite_identity(p) for p in invites}) != 1 or not all(invite_identity(invites[0])):
+        return {"passed": False, "errors": ["expected one untagged initial INVITE"], "frames": {}}
+    invite = invites[0]
+    finals = [p for p in responses if invite_identity(p) == invite_identity(invite)
+              and p["status"].isdigit() and int(p["status"]) >= 200 and p["cseq_method"] == "INVITE"]
+    if {p["status"] for p in finals} != {"487"}:
+        return {"passed": False, "errors": ["expected 487 as the only final of the initial INVITE"], "frames": {}}
+    if not finals[0]["to"] or {p["to"] for p in finals} != {finals[0]["to"]}:
+        return {"passed": False, "errors": ["expected one To tag on the 487"], "frames": {}}
+    final = finals[0]
+    acks = [p for p in requests if p["method"] == p["cseq_method"] == "ACK" and p["to"] == final["to"]
+            and int(p["frame"]) > int(final["frame"])]
+    errors = []
+    frames = {"invite_487": [int(p["frame"]) for p in finals],
+              "ack": [int(p["frame"]) for p in acks if invite_identity(p) == invite_identity(invite)]}
+    check_canceled_ingress(invite, requests, responses, final, acks, frames, errors, require_to_tag=True)
+    early = [p for p in responses if p["status"] == "180" and p["cseq_method"] == "INVITE"
+             and invite_identity(p) == invite_identity(invite)
+             and frames["cancel"] and int(p["frame"]) < frames["cancel"][0]]
+    frames["ringing"] = [int(p["frame"]) for p in early]
+    if ringing != bool(early) or any(p["to"] != final["to"] for p in early):
+        errors.append("unexpected early ringing or a different dialog To tag before CANCEL")
+    return {"passed": not errors, "errors": errors, "frames": frames}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture")
@@ -207,6 +238,7 @@ def main():
     mode.add_argument("--expect", choices=("expired", "preserved", "canceled"))
     mode.add_argument("--concurrent-expiry", metavar="PROBE_JSON")
     mode.add_argument("--concurrent-cancel", metavar="PROBE_JSON")
+    mode.add_argument("--initial-cancel", choices=("plain", "ringing"))
     parser.add_argument("--cancel-budget-ms", type=float, help="maximum time from ingress CANCEL to 487 in this fixture")
     parser.add_argument("--require-cancel-to-tag", action="store_true", help="require the same ingress To tag for 200 CANCEL and 487 INVITE")
     args = parser.parse_args()
@@ -217,7 +249,9 @@ def main():
         parser.error("--require-cancel-to-tag requires --expect canceled")
     packets = load_capture(args.capture)
     probe_path = args.concurrent_expiry or args.concurrent_cancel
-    if probe_path:
+    if args.initial_cancel:
+        result = check_initial_cancel(packets, ringing=args.initial_cancel == "ringing")
+    elif probe_path:
         with open(probe_path, encoding="utf-8") as source:
             stopped_mode = "canceled" if args.concurrent_cancel else "expired"
             result = check_concurrent_teardown(packets, json.load(source), stopped_mode)

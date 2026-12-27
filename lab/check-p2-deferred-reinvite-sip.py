@@ -342,7 +342,8 @@ class Call:
                                   call_id=peer.call_id)
             assert cancellation.fields["via"] == invite.fields["via"], (cancellation.fields, invite.fields)
             peer.send_reply(cancellation, "200 OK")
-            expect(origin.sip, "SIP/2.0", status=200, call_id=origin.call_id, cseq=f"{cseq} CANCEL")
+            cancel_response = expect(origin.sip, "SIP/2.0", status=200, call_id=origin.call_id, cseq=f"{cseq} CANCEL")
+            assert cancel_response.fields["to"] == origin.destination, cancel_response.fields
             self.sample("cancel-pending")
         if kind == "reject":
             status = {488: "488 Not Acceptable Here", 487: "487 Request Terminated", 503: "503 Service Unavailable"}[rejected]

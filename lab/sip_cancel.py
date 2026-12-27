@@ -117,7 +117,8 @@ def cancel_pending(caller, callee, attempt, pending):
     return original["call-id"].split(":", 1)[1].strip()
 
 
-def cancel_call(callee_ip, number="7000", before_cancel=None, expected_payload=None, *, caller_user="lab"):
+def cancel_call(callee_ip, number="7000", before_cancel=None, expected_payload=None, *, caller_user="lab",
+                early_ringing=False):
     uri = f"sip:{number}@{SBC[0]}:{SBC[1]}"
     identifier = uuid.uuid4().hex
     source = f"From: <sip:{caller_user}@{CALLER[0]}>;tag={identifier}"
@@ -146,6 +147,13 @@ def cancel_call(callee_ip, number="7000", before_cancel=None, expected_payload=N
         provisional = caller.recv(8192)
         if not provisional.startswith(b"SIP/2.0 1") or reply_fields(provisional)["call-id"] != call_id:
             raise RuntimeError("expected a provisional response for the pending INVITE")
+        if early_ringing:
+            answer(callee, invite, peer, "180 Ringing", tag=True)
+            ringing = caller.recv(8192)
+            fields = reply_fields(ringing)
+            if (not ringing.startswith(b"SIP/2.0 180 ") or fields.get("call-id") != call_id
+                    or fields.get("cseq") != "CSeq: 1 INVITE" or ";tag=" not in fields.get("to", "")):
+                raise RuntimeError("expected a tagged 180 for the pending INVITE")
         if before_cancel is not None:
             before_cancel(caller)
         return cancel_pending(caller, callee, (packet, [via, source, call_id, "Max-Forwards: 70"], uri, call_id),

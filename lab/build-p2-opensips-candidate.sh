@@ -129,6 +129,9 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-inherit-b2b-delete-policy
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-rearm-codec-after-confirmed-setup-delete.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-b2b-policy-answer.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-publish-b2b-lifetime-with-dialog.patch"
+if [[ $recovery == 1 ]]; then
+    patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-preserve-initial-cancel-to-tag.patch"
+fi
 if [[ $w2_deferred == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-project-fixed-codecs-deferred.patch"
     if [[ $recovery == 1 ]]; then

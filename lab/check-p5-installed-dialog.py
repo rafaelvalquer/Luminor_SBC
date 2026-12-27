@@ -64,10 +64,15 @@ def check_timeout(sip, concurrent):
 def run(out, scenario):
     sip = run_path(str(Path(__file__).with_name("check-p2-deferred-reinvite-sip.py")))
     sip["wait_empty_media"]()
-    if scenario == "direct-cancel":
-        egress = cancel_call(sip["ENDPOINTS"][1], expected_payload=8)
+    if scenario in ("direct-cancel", "direct-cancel-ringing"):
+        options = {"early_ringing": True} if scenario == "direct-cancel-ringing" else {}
+        egress = cancel_call(sip["ENDPOINTS"][1], expected_payload=8, **options)
         sip["wait_empty_media"]()
         evidence = {"egress_call_id": egress, "remaining_sessions": 0}
+    elif scenario in ("reinvite-cancel-caller", "reinvite-cancel-callee"):
+        side = int(scenario == "reinvite-cancel-callee")
+        sip["run"]("deferred", side, 487, cancel=True)
+        evidence = {"cancel_side": scenario.rsplit("-", 1)[-1], "remaining_sessions": 0}
     elif scenario in ("direct-timeout", "concurrent-timeout"):
         evidence = check_timeout(sip, concurrent=scenario == "concurrent-timeout")
     else:
@@ -85,8 +90,9 @@ def run(out, scenario):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("scenario", choices=("direct-before", "direct-cancel", "direct-after",
-                                             "direct-timeout", "concurrent-timeout"))
+    parser.add_argument("scenario", choices=("direct-before", "direct-cancel", "direct-cancel-ringing", "direct-after",
+                                             "direct-timeout", "concurrent-timeout", "reinvite-cancel-caller",
+                                             "reinvite-cancel-callee"))
     args = parser.parse_args()
     assert {path.name for path in Path("/sys/class/net").iterdir()} == {"lo"}, "isolated guest required"
     run(args.output, args.scenario)

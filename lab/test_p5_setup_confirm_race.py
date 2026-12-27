@@ -214,5 +214,35 @@ class SetupConfirmRaceTest(unittest.TestCase):
         self.must_fail("alternate: missing dialog BYE or its 200")
 
 
+class InitialCancelTest(unittest.TestCase):
+    def test_requires_the_same_tag_on_both_finals_and_ack(self):
+        packets = canceled_capture()
+        check = SCRIPT["check_initial_cancel"]
+        self.assertTrue(check(packets, ringing=False)["passed"])
+        cancel_ok = next(row for row in packets if row["status"] == "200" and row["cseq_method"] == "CANCEL")
+        cancel_ok["to"] = "unrelated"
+        self.assertFalse(check(packets, ringing=False)["passed"])
+
+    def test_correlates_early_ringing_before_cancel(self):
+        packets = canceled_capture()
+        early = packet(5, CALLER, SBC, "INVITE", status="180")
+        packets.insert(1, early)
+        check = SCRIPT["check_initial_cancel"]
+        self.assertTrue(check(packets, ringing=True)["passed"])
+        self.assertFalse(check(packets, ringing=False)["passed"])
+        early["to"] = "different-dialog"
+        self.assertFalse(check(packets, ringing=True)["passed"])
+
+    def test_ringing_in_flight_does_not_become_early_ringing(self):
+        packets = canceled_capture()
+        packets.append(packet(25, CALLER, SBC, "INVITE", status="180"))
+        self.assertTrue(SCRIPT["check_initial_cancel"](packets, ringing=False)["passed"])
+
+    def test_rejects_a_competing_final(self):
+        packets = canceled_capture()
+        packets.append(packet(33, CALLER, SBC, "INVITE", status="408"))
+        self.assertFalse(SCRIPT["check_initial_cancel"](packets, ringing=False)["passed"])
+
+
 if __name__ == "__main__":
     unittest.main()
