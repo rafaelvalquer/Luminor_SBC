@@ -1,0 +1,68 @@
+//go:build linux
+
+package main
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+)
+
+func TestReplaceRestoredConfigChecksRetentionBeforeRename(t *testing.T) {
+	const marker = "# luminor-requires: b2b-setup-retention-v1"
+	const active = "active configuration\n"
+	for _, test := range []struct {
+		name           string
+		previous       string
+		launcherStatus string
+		wantStatus     int
+	}{
+		{"legacy does not require the new mode", "legacy configuration\n", "2", 0},
+		{"compatible launcher receives the staged revision", marker + "\n", "0", 0},
+		{"launcher rejects the installed pair", marker + "\n", "69", 69},
+		{"retention directive without marker still requires preflight", "modparam(\"b2b_logic\", \"setup_retention\", 1)\n", "69", 69},
+		{"older launcher has no capability check", marker + "\n", "2", 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			folder := t.TempDir()
+			staged := filepath.Join(folder, "staged.cfg")
+			destination := filepath.Join(folder, "active.cfg")
+			launcher := filepath.Join(folder, "opensips-runtime.sh")
+			for path, text := range map[string]string{staged: test.previous, destination: active} {
+				if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			script := `#!/bin/sh
+set -eu
+test "$1" = --check-setup-retention-artifact
+test "$2" = "${0%/*}/staged.cfg"
+grep -Eq '^# luminor-requires: b2b-setup-retention-v1$|^modparam\(.*"setup_retention"' "$2"
+grep -Fxq 'active configuration' "${0%/*}/active.cfg"
+exit ` + test.launcherStatus + "\n"
+			if err := os.WriteFile(launcher, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+
+			err := replaceRestoredConfig(staged, destination, []byte(test.previous), launcher)
+			expected := test.previous
+			if test.wantStatus != 0 {
+				var exitErr *exec.ExitError
+				if !errors.As(err, &exitErr) || exitErr.ExitCode() != test.wantStatus {
+					t.Fatalf("expected launcher status %d, got %v", test.wantStatus, err)
+				}
+				if data, readErr := os.ReadFile(staged); readErr != nil || string(data) != test.previous {
+					t.Fatalf("staged revision changed on refusal: %q, %v", data, readErr)
+				}
+				expected = active
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if data, readErr := os.ReadFile(destination); readErr != nil || string(data) != expected {
+				t.Fatalf("active configuration = %q, %v, want %q", data, readErr, expected)
+			}
+		})
+	}
+}

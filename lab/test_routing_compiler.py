@@ -140,6 +140,27 @@ class RoutingCompilerTest(unittest.TestCase):
             result = subprocess.run(command, env=env, capture_output=True)
             self.assertEqual(result.returncode, 69, result.stderr)
             self.assertIn(b"requires the approved OpenSIPS runtime pair", result.stderr)
+            recovery = ["bash", runtime, "--check-setup-retention-artifact", artifact]
+            recovery_env = {"PATH": os.environ["PATH"]}
+            result = subprocess.run(recovery, env=recovery_env, capture_output=True)
+            self.assertEqual(result.returncode, 69, result.stderr)
+            self.assertIn(b"requires the approved OpenSIPS runtime pair", result.stderr)
+            artifact.write_text(baseline, encoding="utf-8")
+            subprocess.run(recovery, env=recovery_env, check=True)
+            if os.geteuid() == 0 and os.getegid() == 0:
+                for name in ("opensips-runtime-v1.sha256", "b2b-setup-retention-v1.sha256"):
+                    manifest = work / name
+                    manifest.write_text("paired runtime fixture\n", encoding="utf-8")
+                    manifest.chmod(0o644)
+                verifier = work / "verify-w2-deferred-runtime.sh"
+                verifier.write_text('test "$#" = 0\n', encoding="utf-8")
+                artifact.write_text(marker + params + "# luminor-requires: routing-provenance-v2\n" + baseline,
+                                    encoding="utf-8")
+                for recovery_vars in (recovery_env, env):
+                    subprocess.run(recovery, env=recovery_vars, check=True)
+                verifier.write_text("exit 74\n", encoding="utf-8")
+                result = subprocess.run(recovery, env=env, capture_output=True)
+                self.assertEqual(result.returncode, 74, result.stderr)
 
     def test_advertised_ip_changes_public_uri_and_socket_announcements_only(self):
         profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))

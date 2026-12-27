@@ -7,9 +7,10 @@ mode=${1:-}
 config=${2:-}
 destination=${3:-}
 case "$mode" in
-    --check|--check-w2-artifact|--check-ng-identity-artifact) (( $# == 2 )) || exit 2 ;;
+    --check|--check-w2-artifact|--check-ng-identity-artifact|--check-setup-retention-artifact)
+        (( $# == 2 )) || exit 2 ;;
     --prepare|--start|--activate) (( $# == 3 )) || exit 2 ;;
-    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --check-w2-artifact CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
+    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --check-w2-artifact CONFIG | --check-setup-retention-artifact CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
 esac
 
 ng_identity_manifest=$(dirname -- "$0")/b2b-ng-context-identity-v1.sha256
@@ -46,6 +47,45 @@ if ! LC_ALL=C awk -v required="${ng_identity:-0}" '
     echo 'B2B NG identity artifact does not match the installed capability' >&2; exit 69
 fi
 if [[ $mode == --check-ng-identity-artifact ]]; then exit 0; fi
+
+deferred_pair_release=0
+release_manifest=$(dirname -- "$0")/opensips-runtime-v1.sha256
+if ! setup_retention=$(LC_ALL=C awk '
+    $0 == "# luminor-requires: b2b-setup-retention-v1" { markers++ }
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*modparam[[:space:]]*\([[:space:]]*"b2b_logic"[[:space:]]*,[[:space:]]*"setup_retention"[[:space:]]*,/ {
+        params++
+        if ($0 == "modparam(\"b2b_logic\", \"setup_retention\", 1)") canonical++
+    }
+    /^[[:space:]]*modparam[[:space:]]*\([[:space:]]*"b2b_logic"[[:space:]]*,[[:space:]]*"cleanup_period"[[:space:]]*,/ {
+        cleaners++
+        if ($0 == "modparam(\"b2b_logic\", \"cleanup_period\", 1)") canonical_cleaners++
+    }
+    END {
+        if (!markers && !params) exit
+        if (markers != 1 || params != 1 || canonical != 1 || cleaners != 1 || canonical_cleaners != 1) exit 69
+        print "1"
+    }
+' "$config"); then
+    echo 'B2B setup retention requires the capability marker and canonical timer parameters' >&2
+    exit 69
+fi
+if [[ $setup_retention == 1 ]]; then
+    setup_retention_manifest=$(dirname -- "$0")/b2b-setup-retention-v1.sha256
+    if [[ $deferred_pair_release != 1 || ! -f $setup_retention_manifest || -L $setup_retention_manifest ||
+          $(stat -c '%u:%g:%a:%h' -- "$setup_retention_manifest") != 0:0:644:1 ]] ||
+       ! cmp -s -- "$setup_retention_manifest" "$release_manifest"; then
+        echo 'B2B setup retention requires the approved OpenSIPS runtime pair' >&2
+        exit 69
+    fi
+fi
+
+if [[ $mode == --check-setup-retention-artifact ]]; then
+    if [[ $setup_retention == 1 ]]; then
+        bash "$(dirname -- "$0")/verify-w2-deferred-runtime.sh"
+    fi
+    exit 0
+fi
 
 cdr_format=v1
 if grep -Fqx '# luminor-requires: cdr-journal-frame-v2' -- "$config"; then cdr_format=v2; fi
@@ -129,7 +169,6 @@ fi
 
 w2_journal=${LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL:-}
 w2_storage=
-deferred_pair_release=0
 fixed_codec_deferred_release=0
 w2_deferred=${LUMINOR_RTCP_W2_DEFERRED:-0}
 case "$w2_deferred" in
@@ -231,37 +270,6 @@ if ((deferred_pair_release)); then
             !/^[[:space:]]*loadmodule[[:space:]]+"[A-Za-z0-9_-]+\.so"[[:space:]]*(#.*)?$/ { exit 1 }
     ' "$config"; then
         echo 'RTCP W2 deferred runtime requires launcher-owned module paths and canonical loadmodule directives' >&2
-        exit 69
-    fi
-fi
-
-release_manifest=$(dirname -- "$0")/opensips-runtime-v1.sha256
-if ! setup_retention=$(LC_ALL=C awk '
-    $0 == "# luminor-requires: b2b-setup-retention-v1" { markers++ }
-    /^[[:space:]]*#/ { next }
-    /^[[:space:]]*modparam[[:space:]]*\([[:space:]]*"b2b_logic"[[:space:]]*,[[:space:]]*"setup_retention"[[:space:]]*,/ {
-        params++
-        if ($0 == "modparam(\"b2b_logic\", \"setup_retention\", 1)") canonical++
-    }
-    /^[[:space:]]*modparam[[:space:]]*\([[:space:]]*"b2b_logic"[[:space:]]*,[[:space:]]*"cleanup_period"[[:space:]]*,/ {
-        cleaners++
-        if ($0 == "modparam(\"b2b_logic\", \"cleanup_period\", 1)") canonical_cleaners++
-    }
-    END {
-        if (!markers && !params) exit
-        if (markers != 1 || params != 1 || canonical != 1 || cleaners != 1 || canonical_cleaners != 1) exit 69
-        print "1"
-    }
-' "$config"); then
-    echo 'B2B setup retention requires the capability marker and canonical timer parameters' >&2
-    exit 69
-fi
-if [[ $setup_retention == 1 ]]; then
-    setup_retention_manifest=$(dirname -- "$0")/b2b-setup-retention-v1.sha256
-    if [[ $deferred_pair_release != 1 || ! -f $setup_retention_manifest || -L $setup_retention_manifest ||
-          $(stat -c '%u:%g:%a:%h' -- "$setup_retention_manifest") != 0:0:644:1 ]] ||
-       ! cmp -s -- "$setup_retention_manifest" "$release_manifest"; then
-        echo 'B2B setup retention requires the approved OpenSIPS runtime pair' >&2
         exit 69
     fi
 fi

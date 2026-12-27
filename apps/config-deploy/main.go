@@ -263,7 +263,7 @@ func restore(previous []byte, mode os.FileMode) error {
 		return err
 	}
 	defer os.Remove(file)
-	if err := os.Rename(file, activeConfig); err != nil {
+	if err := replaceRestoredConfig(file, activeConfig, previous, "/usr/lib/luminor/sbc/opensips-runtime.sh"); err != nil {
 		return err
 	}
 	if err := activate(previous); err != nil {
@@ -280,6 +280,24 @@ func restore(previous []byte, mode os.FileMode) error {
 		return activate(previous)
 	}
 	return nil
+}
+
+func replaceRestoredConfig(staged, destination string, previous []byte, launcher string) error {
+	const marker = "# luminor-requires: b2b-setup-retention-v1"
+	for _, line := range bytes.Split(previous, []byte{'\n'}) {
+		line = bytes.TrimSpace(line)
+		directive := bytes.HasPrefix(line, []byte("modparam")) && bytes.Contains(line, []byte(`"setup_retention"`))
+		if string(line) != marker && !directive {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := exec.CommandContext(ctx, launcher, "--check-setup-retention-artifact", staged).Run(); err != nil {
+			return fmt.Errorf("previous configuration requires a compatible OpenSIPS setup retention pair: %w", err)
+		}
+		break
+	}
+	return os.Rename(staged, destination)
 }
 
 func validate(ctx context.Context, draft configuration.Draft) error {
