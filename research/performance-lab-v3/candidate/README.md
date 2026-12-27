@@ -39,6 +39,8 @@ As bibliotecas privadas correspondem aos arquivos `reference/lib/libbcg729.so.0`
 
 `candidate.json` registra argv, configuração solicitada, afinidade, parentesco SMT, recursos e hashes de fontes e binários. `bridge/result.json` registra carga, mídia, CPU, memória, topologia e configuração observadas. Em P4, o resultado registra processos, sockets e afinidade por daemon. A partir do código usado em c752, `p4.loaded_runtime` registra também o hash do executável observado e os caminhos das bibliotecas mapeadas por porta NG. `occupancy.jsonl` e `execution.json` registram atividade de outros processos durante a execução. O código 3 com resultado funcional preservado indica bancada compartilhada.
 
+Nas rodadas Ryzen 9 5950X em WSL2, o guest `6.6.87.2-microsoft-standard-WSL2` expôs CPUs lógicas 0–31. O SBC usou 16/18/20/22, o gerador 24/26/28/30 e a captura 14. Nenhum grupo compartilhou irmãos SMT segundo a topologia publicada pelo guest. O inventário registra a afinidade efetiva e a margem de disco, memória e descritores de cada rodada.
+
 ## Kernel e provas complementares
 
 Use o [executor P3](../kernel-forwarding/README.md#execução-local-sem-o-servidor-docker) para selecionar o caminho de kernel no guest Debian 13. Ele exerce userspace e as tabelas 43/44 com contadores por fluxo, SIP, RTCP, PCMA, PCMU e G.729. O modo é funcional em QEMU TCG. A comparação de custo e capacidade exige Linux nativo com gerador externo qualificado. O executor userspace inicia com `--table=-1`. A combinação de kernel com P4 exige revalidar roteamento, tabelas e CPU na mesma bancada.
@@ -240,13 +242,26 @@ Os quatro braços mantiveram 100 chamadas por 30 s, a 10 tentativas e 10 estabel
 
 O 2×2 consumiu 27,01% e 34,67% menos CPU por pacote, com 33,78/32,28 MiB adicionais de RSS e aumento de 4,293/3,883 ms no SIP p99. O manifesto em `E:/Luminor-SBC-evidence/engine-p4-codec-c100.g8B4XE8l/passthrough_g711` tem SHA-256 `c33380254ff60a01b3f95a5943ad40de6f6c471fb3018029140a2a54246dde46`.
 
+### G.729 P4 em c100
+
+O par direto passou. O primeiro braço da inversa também passou funcionalmente e sua medição foi invalidada por quatro processos SIPp fora da árvore do ensaio em uma amostra anterior à janela. O par inverso foi refeito por inteiro em outro diretório.
+
+| Ordem e topologia | CPU por pacote | RSS SBC pico | SIP p99 | RTP p99 de ida | Jitter máximo de ingresso |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direta 1×4 | 17,440 µs | 111,91 MiB | 1,801 ms | 0,129 ms | 4,548 ms |
+| Direta 2×2 | 14,996 µs | 149,44 MiB | 6,087 ms | 0,079 ms | 0,549 ms |
+| Inversa 2×2 | 14,617 µs | 151,69 MiB | 6,291 ms | 0,089 ms | 4,549 ms |
+| Inversa 1×4 | 21,719 µs | 110,41 MiB | 1,445 ms | 0,059 ms | 0,534 ms |
+
+O 2×2 reduziu CPU por pacote em 14,01% e 32,70%, com 37,53/41,28 MiB adicionais de RSS. Os quatro braços elegíveis registraram 1.808 chamadas a 10 CAPS, 176.057 pares G.729, zero divergências de payload ou pares isolados no interior das amostras e zero sessões residuais. O manifesto em `E:/Luminor-SBC-evidence/engine-p4-g729-c100-reverse.45crZiOS` tem SHA-256 `b788335ba0c6834239a791b4db5d789983df52f0bbcd686e5948cc0bb5ba692c`. [Diretórios](../EXECUTION_STATE.json)
+
 ### Configurações para a próxima comparação
 
 | Modo na bancada Ryzen WSL2 | Configuração a levar ao próximo bloco | Maior patamar elegível nesta campanha |
 | --- | --- | --- |
 | Bridge PCMA | P4 2×2 reduziu CPU por pacote em ambas as ordens até c752. A escolha em c1000 segue inconclusiva pelo efeito dependente da ordem. | 1.000 a 10 CAPS, 30 s por braço nas duas ordens. |
 | Pass-through PCMU | P4 2×2 para avançar a rampa, com P4 1×4 como controle. | 100 a 10 CAPS, 30 s por braço nas duas ordens. |
-| Pass-through G.729 | Comparação P4 1×4 e 2×2 em andamento. | 100 a 10 CAPS com instância simples. P4 c16 funcional. |
+| Pass-through G.729 | P4 2×2 para avançar a rampa, com P4 1×4 como controle. | 100 a 10 CAPS, 30 s por braço nas duas ordens. |
 | PCMA ↔ G.729 | Standard como controle. Manter Luminor na comparação pelo efeito dependente da ordem. | 100 a 10 CAPS por variante |
 | Kernel forwarding | Repetir a prova funcional do guest. Comparar custo em Linux nativo com gerador externo. | Prova funcional, sem patamar de capacidade |
 

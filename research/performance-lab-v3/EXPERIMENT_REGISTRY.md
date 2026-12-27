@@ -27,3 +27,4 @@
 | ENGINE-CANDIDATE-P4-CODEC-c16 | PASS funcional | Três modos, 438 chamadas, 19.706 pares RTP auditados e zero sessões residuais. [Prova](candidate/README.md#p4-em-pass-through) |
 | ENGINE-CANDIDATE-P4-c1000 | Dois pares elegíveis. Eficiência inconclusiva | 5.408 chamadas, 1.795.668 pares PCMA e deltas de +2,94% e −18,53% de CPU por pacote em 2×2. [Prova](candidate/README.md#bridge-p4-em-c1000) |
 | ENGINE-CANDIDATE-P4-PCMU-c100 | Dois pares exploratórios elegíveis | 1.808 chamadas, 175.377 pares PCMU e reduções de 27,01% e 34,67% de CPU por pacote em 2×2. [Prova](candidate/README.md#pcmu-p4-em-c100) |
+| ENGINE-CANDIDATE-P4-G729-c100 | Dois pares exploratórios elegíveis | 1.808 chamadas, 176.057 pares G.729 e reduções de 14,01% e 32,70% de CPU por pacote em 2×2. Uma tentativa inversa inválida. [Prova](candidate/README.md#g729-p4-em-c100) |
