@@ -30,7 +30,11 @@ Standard e Luminor passaram nos canários mistos com a mesma fixture, 40 chamada
 
 A repetição Bridge c1000/60 s passou nas duas ordens, com 6.608 chamadas, 1.754.700 pares PCMA íntegros e zero sessões residuais. O custo de CPU em 2×2 variou de +4,16% a −7,69%. A contabilidade interna por DELETE conciliou 66.078.039 pacotes em cada lado. Passaram 234 regressões offline. [Bridge de 60 s](candidate/README.md#bridge-p4-em-c1000-com-60-s)
 
-Standard c150 passou com dois e quatro pollers, 2.008 chamadas e 1.188 janelas de tom aprovadas. Dois pollers tiveram efeito de CPU dependente da ordem e reduziram o RTP p99 de ida nas duas comparações. O primeiro pré-teste dos tamanhos 128/16 recusou um QEMU ativo. [Standard c150](candidate/README.md#pollers-em-standard-c150)
+Standard c150 passou com dois e quatro pollers, 2.008 chamadas e 1.188 janelas de tom aprovadas. Dois pollers tiveram efeito de CPU dependente da ordem e reduziram o RTP p99 de ida nas duas comparações. O primeiro pré-teste dos tamanhos 128/16 recusou um QEMU ativo e a primeira execução foi invalidada com QEMU em 30 de 73 amostras. A nova fila espera 90 s de bancada livre. [Standard c150](candidate/README.md#pollers-em-standard-c150)
+
+O Docker do Ryzen voltou a responder. O canário Standard c16 completou 158 chamadas a 4 CAPS, aprovou o áudio amostral e drenou todas as sessões. A rodada anterior de tamanho de poller preserva um controle 128 concluído e um braço 16 interrompido. [Docker e retomada](EXECUTION_STATE.json)
+
+Bridge P4 1×4 no Docker passou em c100 com 452 chamadas a 10 CAPS, 44.171 pares PCMA íntegros e zero sessões residuais. O replay conciliou 451.666 pacotes em cada lado do relay. O controle c500/60 s está em execução. [Docker e evidências](EXECUTION_STATE.json)
 
 ## P10 · Replay por patamar e posição
 

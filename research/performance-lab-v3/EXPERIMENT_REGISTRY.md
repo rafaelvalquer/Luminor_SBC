@@ -32,5 +32,8 @@
 | ENGINE-CANDIDATE-P4-DELETE-COUNTERS | PASS interno | Contadores por diálogo em todos os DELETEs Bridge c1000/30 s. [Prova](candidate/README.md#bridge-p4-em-c1000) |
 | ENGINE-CANDIDATE-MIXED-RC2 | PASS funcional | Standard e Luminor com biblioteca efetiva distinta e a mesma fixture G.729. [Prova](candidate/README.md#canário-misto-em-loopback) |
 | ENGINE-CANDIDATE-STANDARD-c150-POLLERS | Dois pares elegíveis. Eficiência inconclusiva | 2.008 chamadas e deltas +3,54% e −19,22% ao usar dois pollers. RTP p99 de ida caiu nas duas ordens. [Prova](candidate/README.md#pollers-em-standard-c150) |
+| ENGINE-CANDIDATE-STANDARD-c150-POLLER-SIZE, tentativa 1 | Medição inválida | QEMU iniciou durante a janela do controle 128. O ensaio foi interrompido antes do braço 16. [Diretórios](EXECUTION_STATE.json) |
+| ENGINE-CANDIDATE-DOCKER-STANDARD-c16 | PASS funcional | Ryzen Docker WSL2 isolado por contêiner. 158 chamadas, áudio amostral aprovado e zero sessões residuais. [Diretório](EXECUTION_STATE.json) |
+| ENGINE-CANDIDATE-DOCKER-BRIDGE-c100 | PASS exploratório | Controle 1×4 com 452 chamadas a 10 CAPS e auditoria RTP amostral e de contadores internos. [Diretório](EXECUTION_STATE.json) |
 | ENGINE-CANDIDATE-P4-PCMU-c100 | Dois pares exploratórios elegíveis | 1.808 chamadas, 175.377 pares PCMU e reduções de 27,01% e 34,67% de CPU por pacote em 2×2. [Prova](candidate/README.md#pcmu-p4-em-c100) |
 | ENGINE-CANDIDATE-P4-G729-c100 | Dois pares exploratórios elegíveis | 1.808 chamadas, 176.057 pares G.729 e reduções de 14,01% e 32,70% de CPU por pacote em 2×2. Uma tentativa inversa inválida. [Prova](candidate/README.md#g729-p4-em-c100) |

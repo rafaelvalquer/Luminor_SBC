@@ -1,6 +1,6 @@
 # Próxima ação
 
-A [engine experimental](candidate/README.md) aprovou Bridge c1000/60 s nas duas ordens e manteve 1×4 como controle para a janela de cinco minutos. Em Standard c150, dois pollers registraram +3,54% e −19,22% de CPU por pacote ante quatro, com menor p99 RTP nos dois pares. A fila `E:/Luminor-SBC-evidence/engine-bench-queue.hsav6CDz` aguarda bancada livre para comparar os tamanhos 128 e 16, mantendo quatro pollers. Depois de auditar os braços e o áudio, repita a variante promissora ou suba a concorrência sob o controle estável.
+Standard c16 e Bridge P4 c100 passaram no Docker do Ryzen. O controle 1×4 de Bridge c500 por 60 s está em `E:/Luminor-SBC-evidence/docker-bridge-c500-w60-i1.1ba7035d`. Confirme o resultado, a captura e os DELETEs antes de avançar para c1000 ou lançar 2×2 com o mesmo orçamento. A comparação Standard c150 de tamanho de poller 128/16 ficou incompleta após a interrupção. O desempenho de kernel nativo exige módulo compatível e gerador externo.
 
 A [prova SIP P3](results/P3-KERNEL-QEMU.md#chamada-sip-via-opensips-b2bua) comprovou ancoragem PCMA, incremento de contadores em kernel e drenagem após BYE. Em Linux nativo reservado, confirme kernel, headers, módulo e daemon, qualifique o gerador externo e execute o controle pareado userspace/kernel com a mesma mídia antes de subir concorrência. Registre CPU de processo, CPU do host por núcleo e IRQ/softirq.
 

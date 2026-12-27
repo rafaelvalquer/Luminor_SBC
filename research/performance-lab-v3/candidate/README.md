@@ -305,3 +305,23 @@ Dois pollers registraram +3,54% e −19,22% de CPU por pacote. O RTP p99 de ida 
 4. Use a configuração registrada como opt-in da homologação. Preserve o perfil de referência para rollback. Mantenha o lote desligado até medir benefício em um cenário de rajadas por tupla. A rampa de tamanhos de poller e o ensaio de kernel nativo têm evidências próprias na [matriz](../TEST_MATRIX.md).
 
 Em c1000, o maior processo SBC abriu 4.006 descritores em 1×4 e 2.006 em 2×2, com limite brando de 10.240. Requalifique os descritores do controle antes dos patamares próximos de 2.500 chamadas e aplique o mesmo limite nos dois braços. Para c4000, quatro shards colocariam o SIPp em 1.000 chamadas por processo, perto do limite documentado de sua versão com `select()`. Qualifique a topologia de oito shards como um bloco próprio antes desse patamar.
+
+### Bancada dedicada para capacidade
+
+No Docker do Ryzen, use a imagem local `sha256:d5aa1e34af0b3a8482423b6966c4cda8a2533f18e0961cff359607e8b1e94a71`. O executor [docker-isolated.sh](docker-isolated.sh) exige loopback sem rota padrão e mantém a captura em tmpfs antes de copiar as evidências. No PowerShell, defina `$repo` e `$runtime` com os caminhos absolutos do checkout e do runtime selado. Use em `$out` uma pasta nova e vazia de evidências.
+
+```powershell
+$image = 'sha256:d5aa1e34af0b3a8482423b6966c4cda8a2533f18e0961cff359607e8b1e94a71'
+docker run --rm --pull never --network none --read-only --cap-add NET_ADMIN `
+    --cpuset-cpus 14,16,18,20,22,24,26,28,30 --tmpfs /scratch:rw,size=512m --tmpfs /tmp:rw,size=64m `
+    --mount "type=bind,source=$repo,target=/repo,readonly" `
+    --mount "type=bind,source=$runtime,target=/runtime,readonly" `
+    --mount "type=bind,source=$out,target=/evidence" --entrypoint /bin/bash $image `
+    /repo/research/performance-lab-v3/candidate/docker-isolated.sh bridge 100 30 1
+```
+
+Para Standard c16, acrescente a montagem somente leitura da biblioteca Reference em `/codec` e substitua os argumentos finais por `standard-c16`. O canário completou 158 chamadas, com zero sessões residuais e áudio amostral aprovado. O Docker usa o mesmo kernel WSL2 e mantém outros contêineres do host em execução. Registre a ocupação do host antes de usar as rodadas para comparar eficiência. [Evidências](../EXECUTION_STATE.json)
+
+Reserve Linux Debian amd64, com CPU e captura separadas do gerador externo. Para comparar kernel com userspace, confirme o módulo correspondente ao kernel, os contadores de encaminhamento e o retorno ao userspace para fluxos inelegíveis. Registre CPU por processo, CPU total por núcleo, IRQ e softirq. O guest QEMU TCG cobre a prova funcional de P3. A análise de desempenho de kernel exige a bancada nativa.
+
+Em Bridge c1000, uma captura contínua das quatro pernas pode produzir cerca de 60 milhões de registros em cinco minutos, antes da rampa e da drenagem. Para provar perda e reordenação no fio, use captura dedicada com filtro de peers e portas, buffer e espaço dimensionados e auditoria em fluxo com estado entre recortes. Compare captura ligada e desligada antes de usar a medição para capacidade. Os contadores internos por DELETE complementam a captura. A qualidade contínua no receptor permanece indeterminada enquanto houver apenas a contabilidade interna e recortes de payload.
