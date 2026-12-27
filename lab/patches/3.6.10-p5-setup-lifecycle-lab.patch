@@ -662,7 +662,7 @@
  
  extern b2bl_tuple_t *local_ctx_tuple;
  extern struct b2b_ctx_val *local_ctx_vals;
-@@ -2109,6 +2110,16 @@
+@@ -2109,6 +2110,25 @@
  	case B2B_CANCEL:
 -		if (!(flags & B2B_NOTIFY_FL_REINVITE_CANCEL))
 +		if (!(flags & B2B_NOTIFY_FL_REINVITE_CANCEL)) {
@@ -672,8 +672,17 @@
 +					peer && peer == tuple->bridge_entities[1] && peer->type == B2B_CLIENT) {
 +				int (*arm)(str *, int, int) = (int (*)(str *, int, int))
 +					find_export("b2b_abandon_initial_lab_v2", 0);
-+				if (arm)
-+					arm(&peer->key, 1, 1);
++				if (arm && arm(&peer->key, 1, 1) == 1) {
++					b2b_rpl_data_t rpl_data = {0};
++					PREP_RPL_DATA(entity);
++					rpl_data.method = METHOD_INVITE;
++					rpl_data.code = 487;
++					rpl_data.text = &requestTerminated;
++					if (b2b_api.send_reply(&rpl_data) < 0)
++						LM_ERR("Could not finish the canceled ingress INVITE\n");
++					else
++						entity->disconnected = 1;
++				}
 +			}
  			entity->state = B2BL_ENT_CANCELING;
 +		}

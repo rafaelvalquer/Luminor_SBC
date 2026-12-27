@@ -775,6 +775,20 @@ O guest de expiração recebeu 408 no ingresso aos 4,025 s e concluiu ACK e BYE/
 
 Em `LuminorP7Recovery:/root/luminor-p7/p5-async-setup.rdRUGX/evidence/evidence`, o PCAP de CANCEL tem SHA-256 `11fa645cfd9b820a13c5bba650da8142c1a35b3b24f162bc09d542172c3d90ba` e o índice tem SHA-256 `465fa422e0b4a5167b126ce4773ce031adfffc6326f7328feaea93e6fb979f49`. Em `/root/luminor-p7/p5-async-setup.63QeWv/evidence/evidence`, o PCAP de expiração tem SHA-256 `872845cc4fba653d0b3d9b2cbc54f075ee28429a1405db0589add63efaf59891` e o índice tem SHA-256 `518a4e09a7985f27cae8ede0ebd9a8d2396fa726e297bb901817cb57587dcc99`.
 
+No mesmo bundle `1cb0db93`, um terceiro guest combinou a suspensão nativa de 7 s com chamadas simultâneas e prazo de estabelecimento de 4 s. No caso de expiração, a alternativa completou BYE/200 nos quadros 72/73. No caso de CANCEL, a alternativa também completou BYE/200 nos quadros 72/73. Nos dois casos o RTPengine conservou o identificador da sessão estabelecida até o próprio BYE e drenou a zero depois. As duas capturas tiveram zero descartes. O journal registrou armamento por expiração e por CANCEL.
+
+Em `LuminorP7Recovery:/root/luminor-p7/p5-unpaused-concurrent.NxMcGY/evidence/evidence`, o PCAP de expiração tem SHA-256 `c2b2f152a1dd8dd32c3457af9684686964aa3c45d882f67b28603668d7d1c28e`, o de CANCEL tem SHA-256 `30a82833983a2416fef2afe9841fbb9e7fb6591a1ad3387bfcd0449d069bc6a1` e o índice tem SHA-256 `76bab0c4736007ccece24b9075f6f65eaf36b0184118c40417bcb627069c22c3`.
+
+#### 487 no ingresso ao armar a retenção por CANCEL
+
+A correção experimental envia o 487 pelo B2B após confirmar o armamento da transação de saída. O ingresso fica marcado como encerrado após o envio, e a resposta tardia continua sob responsabilidade do TM. CANCEL comum e re-INVITE continuam seguindo os caminhos nativos.
+
+No bundle `4241873b5985fce98a0c2be74f41551922217b27a5b8b905ae64bf35ff07c147`, o verificador mediu 47,851 ms de CANCEL a 487 nos quadros 24/30. O 200/CANCEL e o ACK do ingresso ficaram nos quadros 26/33. O ACK e o BYE/200 na alternativa ficaram nos quadros 38/39/40, após a retomada do temporizador. `--expect canceled --cancel-budget-ms 1000` passou nessa captura. O CANCEL comum e o failover também passaram. Os três fluxos terminaram com zero sessões e zero descartes de captura.
+
+A comparação também encontrou To tags distintos entre o 200/CANCEL e o 487/INVITE no ingresso, tanto no controle `1cb0db93` quanto no CANCEL comum e no caso corrigido de `4241873b`. A consistência desses tags continua pendente na prova de interoperabilidade. [RFC 3261, seção 9.2](https://www.rfc-editor.org/rfc/rfc3261.html#section-9.2).
+
+Em `LuminorP7Recovery:/root/luminor-p7/p5-async-setup.2pqAjS/evidence/evidence`, o PCAP tem SHA-256 `d53cf3cd3532a1fa50424aa47a142fca281250085b9e4edf27580371b7378f8a`, `validated-sha256.txt` tem SHA-256 `652c01658c61e6b3c5ab5e5a8e46fd8edda0bd970175efbd553d3003bacd3666` e `bounded-verification.sha256` tem SHA-256 `19cbefa194537d1ff988daeb849019d20c3de16dd04a051f9f7c54b15cc7da25`. A suíte Python de laboratório passou 168 testes. Em `/root/luminor-p7/sbc-lab-unittest.pJwu94`, seu índice tem SHA-256 `f899086121b118dae5d889952d08919b3a17826a3beec6174bed66e84107f9f1`.
+
 A suíte Python de laboratório passou seus 166 testes com `python3 -B -m unittest discover -s lab -p 'test_*.py'`. O índice da execução em `LuminorP7Recovery:/root/luminor-p7/p5-final-regression.ckPNNf` tem SHA-256 `ea9cd5c1b347826ded3ca017a413dfc8d3afd41c65e0fbea3ed5368d5eb7c08b`.
 
 ## Prévia HMR no console Alpha
