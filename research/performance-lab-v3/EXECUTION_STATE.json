@@ -78,11 +78,13 @@
       "dual_guest_selected_busy_delta_pp": 1.916
     },
     "reverse_clock_c688": {
-      "classification": "CONTROLE_1X4_EM_EXECUCAO",
+      "classification": "PASS_EXECUTOR_1X4_2X2_EM_EXECUCAO",
       "order": ["1x4", "2x2"],
-      "control_directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-1x4-20261227-230009"
+      "control_directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-1x4-20261227-230009",
+      "control_result_sha256": "7f1bae312c1782574f50b86ffa9227bd48484dd60e1a551784fa729433e799fc",
+      "dual_directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-2x2-20261227-230459"
     },
-    "next": "Concluir o controle 1x4 e executar 2x2 na ordem inversa de c688 antes de avançar simultaneidade"
+    "next": "Aguardar a saída do 2x2 da ordem inversa, auditar os dois braços e comparar antes de avançar simultaneidade"
   },
   "p4_administrative_inventory": {
     "classification": "PASS_FUNCIONAL",
