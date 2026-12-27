@@ -196,6 +196,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
     if args.lifecycle:
         from bridge_lifecycle import exercise
         from bridge_lifecycle_wire import verify_lifecycle
+    if args.daemon_failure:
+        from bridge_daemon_failure import exercise_failure, verify_failure
 
     allowed = os.sched_getaffinity(0)
     if (not gen_cpus or len(set(gen_cpus)) != len(gen_cpus)
@@ -205,7 +207,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
     peers = peers_for(layout, args.dialogs)
     ports = tuple(d.ng_port for d in layout)
     opensips, rtpengine = (args.runtime / "bin" / name for name in ("opensips", "rtpengine"))
-    binaries = (opensips, rtpengine) if args.lifecycle else (opensips, rtpengine, args.sipp)
+    interactive = args.lifecycle or args.daemon_failure
+    binaries = (opensips, rtpengine) if interactive else (opensips, rtpengine, args.sipp)
     for binary in binaries:
         if not binary.is_file() or not os.access(binary, os.X_OK):
             raise ValueError(f"Executável ausente: {binary}")
@@ -214,7 +217,7 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             raise ValueError(f"Executável ausente: {tool}")
     config = prepare(args.out, args.arm, cpus, args.runtime / "modules", dialogs=args.dialogs)
     setup_network(args.parent_netns, args.out, peers)
-    if not args.lifecycle:
+    if not interactive:
         scenarios.write_scenarios(args.out, "bridge", 14, [number for _, _, number in peers])
         fixtures = media.prepare_fixtures(args.out, "PCMA", "PCMA", 20, None)
         write_json(args.out / "fixtures.json", fixtures)
@@ -312,8 +315,21 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             controls_ng[probe.call_id.decode()] = sessions
 
         lanes = None
+        failure = None
         hold_measurements = {}
-        if args.lifecycle:
+        if args.daemon_failure:
+            os.sched_setaffinity(0, gen_cpus)
+            try:
+                failure = exercise_failure(layout, daemons, lambda: capture_barrier(cap, capture))
+            finally:
+                os.sched_setaffinity(0, allowed)
+            active_daemons = daemons[1:]
+            active_ports = ports[1:]
+            codes = {}
+            drained = snapshot(active_ports)
+            if any(drained.values()):
+                raise RuntimeError("set saudável conserva sessões após BYE")
+        elif args.lifecycle:
             def observe_hold(edge, rounds):
                 clocks = {name: process_cpu_ticks(value["pid_namespace_local"]) for name, value in actions.items()}
                 clocks["launcher"] = process_cpu_ticks(os.getpid())
@@ -359,13 +375,17 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                 for index, proc in enumerate(processes):
                     codes[f"{role}_{index}"] = proc.wait(timeout=18)
             drained = wait_for(lambda: with_count(0), 4, "drenagem depois do último BYE")
-        if any(proc.poll() is not None for proc in (sip, *daemons)):
+        if not args.daemon_failure:
+            active_daemons, active_ports = daemons, ports
+        if any(proc.poll() is not None for proc in (sip, *active_daemons)):
             raise RuntimeError("Uma engine encerrou antes da drenagem.")
-        final_stats = {port: ng.statistics(port=port) for port in ports}
+        final_stats = {port: ng.statistics(port=port) for port in active_ports}
 
         ng_evidence = {"before": before, "drained": drained, "controls": controls_ng,
                        "initial_stats": initial_stats, "final_stats": final_stats, "sipp_exit_codes": codes}
-        if lanes is None:
+        if failure is not None:
+            ng_evidence["daemon_failure"] = failure
+        elif lanes is None:
             ng_evidence.update(overlap=overlap, survivor=survivor)
         else:
             ng_evidence["lifecycle"] = lanes
@@ -397,11 +417,16 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         packets = parse_rows(rows)
         capture_tail_at = verify_capture_tail(packets, marker_port, marker_payload)
         verify_controls(packets, controls, ports)
-        if lanes is None:
+        if failure is not None:
+            evidence = verify_failure(packets, failure, capture_tail_at)
+            scope = "functional_daemon_failure"
+        elif lanes is None:
             evidence = verify_trace(packets, layout, overlap, survivor, dialogs=args.dialogs)
+            scope = "functional_only"
         else:
             evidence = verify_lifecycle(packets, lanes, capture_tail_at)
-        result = {"scope": "functional_only" if lanes is None else "functional_lifecycle",
+            scope = "functional_lifecycle"
+        result = {"scope": scope,
                   "status": "PASS", "arm": args.arm,
                   "calls": evidence, "sipp_exit_codes": codes, "capture_tail_at": capture_tail_at,
                   "hashes": {str(path): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -437,7 +462,9 @@ def main() -> None:
     parser.add_argument("--gen-cpus", type=cpu_list, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--dialogs", type=int, choices=(2, 4))
-    parser.add_argument("--lifecycle", action="store_true", help="verifica CANCEL e re-INVITE em quatro trunks")
+    probes = parser.add_mutually_exclusive_group()
+    probes.add_argument("--lifecycle", action="store_true", help="verifica CANCEL e re-INVITE em quatro trunks")
+    probes.add_argument("--daemon-failure", action="store_true", help="prova falha isolada em um set do P4 2×2")
     parser.add_argument("--monotonic-probe", type=Path, help="coletor FULL_DATAGRAM para a prova de relógio")
     parser.add_argument("--media-hold-seconds", "--monotonic-hold-seconds", type=int, default=0,
                         help="tempo adicional de mídia ativa antes de CANCEL e re-INVITE")
@@ -446,7 +473,11 @@ def main() -> None:
     parser.add_argument("--userns", action="store_true", help="cria também um namespace de usuário")
     parser.add_argument("--parent-netns", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.lifecycle:
+    if args.daemon_failure:
+        if args.arm != "2x2" or args.dialogs not in (None, 4):
+            parser.error("--daemon-failure exige o braço 2x2 e quatro trunks")
+        args.dialogs = 4
+    elif args.lifecycle:
         if args.dialogs not in (None, 4):
             parser.error("--lifecycle exige quatro trunks")
         args.dialogs = 4
