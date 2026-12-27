@@ -344,6 +344,12 @@ A correlação por cookie NG em `unpaired-with-request-retry.json` mostrou três
 
 O diretório original é `E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i2-wire.07733741`. O SHA-256 do manifesto Bridge é `56d21ce6209021c05c755f232a25f4f4ce6f8a9b71fbd48fcae666c6cfe06628`, o do manifesto do gravador é `147deba6f7458f07eaefdc68598acdc0a0b6ec0a79a4d1d3925bb5c35f6e1ad1` e o do relatório em `replay.19912072/wire-audit.json` é `4c45f27c18ee656b0c5b9e0b2f1989aa45e683a114d6993e542528ff1dd75a86`. [Diretórios](../EXECUTION_STATE.json)
 
+O controle 1×4 com gzip completou 3.552 chamadas a 10 CAPS com 500,0 chamadas ativas em média, zero resíduos, CPU RTPengine de 89,321% de um núcleo e RSS do SBC de 161,14 MiB. SIP p99 foi de 4,000 ms, RTP p99 de ida de 0,225 ms e jitter máximo de ingresso de 4,172 ms. Os DELETEs conciliaram 17.758.171 pacotes por lado, e três amostras confirmaram 222.352 pares PCMA. O replay conferiu 35.516.347 registros e 6.960 direções estáveis, com um ingresso reverso sem egresso e zero descartes. A rodada fica reprovada no gate de mídia, e os dois braços de cinco minutos servem para diagnóstico.
+
+O controle está em `E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i1-wire-gzip.866a512a`. Os SHA-256 do manifesto Bridge, do manifesto do gravador e do replay são `c42efdf1618263e0c7134a4f08d460723e5933fc1386200bcc7babc742f36036`, `34683100d6bd267bde877a190fb9ffef40dc63fc4d286ecde86af0e7d19cda51` e `53cd62ca5f3975bd5527d16f861219a8775837fb916e124316a64e202d35ffd4`. O gzip gravou 793.832.505 bytes com 32,07 s de CPU. O `tcpdump` usou 5,87 s de CPU. [Diretórios](../EXECUTION_STATE.json)
+
+No controle 1×4, o último ingresso reverso observado sem par chegou 0,959 ms antes do pedido NG DELETE e 1,719 ms antes do ACK. O relatório `unpaired-with-request.json` tem SHA-256 `7c7eb03e4dd8a003b6658d17314322ec105f5324c81a483862d187910cf6c56b`.
+
 #### Canário Docker c100 com captura gzip
 
 O controle 1×4 c100/30 s completou 452 chamadas a 10 CAPS e drenou todas as sessões. O arquivo gzip de 18.892.967 bytes passou no replay de 903.082 registros e 760 direções estáveis, sem descartes. O controle histórico com PCAP bruto gravou 101.223.764 bytes em 903.784 registros. O gzip consumiu 0,86 s de CPU, e o `tcpdump` consumiu 0,19 s na rodada compactada.
@@ -351,3 +357,9 @@ O controle 1×4 c100/30 s completou 452 chamadas a 10 CAPS e drenou todas as ses
 O benchmark foi `INVALID_MEASUREMENT` por duas amostras PCMA incompletas. A segunda registrou quatro inversões temporais e ingressos sem par. O `PASS` do replay qualifica a gravação e a leitura gzip nesse canário. A aferição completa de mídia exige repetição. O manifesto do recorder tem SHA-256 `22c79d84f29059b9f19d59a0b493ed6f3a3b2778631b25751bda1edad971635c` e o relatório de replay `023cdc8fca2d1f8e5cabd76ccf1ec96e845ad5ae9686606fe24fe0494c4a5236`. [Diretórios](../EXECUTION_STATE.json)
 
 A repetição passou nos gates de carga e mídia e no replay de 903.332 registros e 760 direções estáveis. As 452 chamadas terminaram com zero resíduos. CPU do RTPengine de 27,172% de um núcleo, RSS de 125,89 MiB, SIP p99 de 3,890 ms, RTP p99 de 0,137 ms e jitter máximo de ingresso de 3,517 ms. O gzip gravou 18.984.701 bytes, cerca de 81% a menos que o PCAP bruto histórico. A compressão usou 0,84 s de CPU e o `tcpdump` 0,19 s. O manifesto do recorder tem SHA-256 `d9bc37296aa379eca32c8277b414e01fbac360a17ff298860ceecf63245455c1` e o relatório `65c2e375d1fd084aa0defc7e2cd44d4e24c5134a3313c8b49f0b04b770955e71`. [Diretórios](../EXECUTION_STATE.json)
+
+#### Canário Docker c100 com intervalo pré-BYE
+
+O canário 1×4 completou 452 chamadas a 10 CAPS, com 101,0 chamadas ativas em média e zero sessões residuais. CPU do RTPengine foi de 24,448% de um núcleo, RSS de 124,89 MiB, SIP p99 de 2,185 ms, RTP p99 de 0,090 ms e jitter máximo de ingresso de 0,569 ms. Três amostras passaram com 43.955 pares PCMA. O replay passou com 904.002 registros, 762 direções estáveis e zero descartes. Nos 196 diálogos inteiramente observados na janela, as 392 direções tiveram 500 quadros por perna. O menor intervalo observado foi de 145,979 ms até o primeiro BYE e de 146,561 ms até o pedido NG DELETE. O gate pré-BYE abrangeu esses diálogos completos.
+
+O manifesto do recorder tem SHA-256 `8d1423685a13d6af9391557392cf93f39df2581f96921d22ccc99f3e9f4c71f3` e o replay `bb802bb4969f92fd51802eef4397a781dd4b1a39cc3c0fcec89154bfd209d360`. [Diretórios](../EXECUTION_STATE.json)

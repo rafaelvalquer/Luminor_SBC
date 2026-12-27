@@ -1,6 +1,6 @@
 # Próxima ação
 
-A auditoria offline Bridge Docker 2×2 c500/300 s reprovou cinco ingressos sem egresso a até 1,974 ms do pedido NG DELETE. O controle 1×4 completou a carga e passou nos DELETEs e nas amostras de payload. Colete o replay contínuo já iniciado em `E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i1-wire-gzip.866a512a/wire-audit.json`. Depois, execute o canário Bridge c100 com gzip e `LUMINOR_DOCKER_P4_RTP_QUIET=1` para verificar o intervalo real por perna. Use a mesma instrumentação nos braços de comparação. [Auditoria](candidate/README.md#bridge-docker-c500-em-cinco-minutos)
+Bridge Docker c500/300 s reprovou no replay de ambos os braços sem intervalo pré-BYE. O controle 1×4 teve um ingresso sem par 0,959 ms antes do pedido NG DELETE. O canário pré-BYE c100 passou nas amostras e no replay, com 392 direções completas e intervalo mínimo de 145,979 ms até BYE. Colete e audite o 2×2 c500/60 s iniciado em `E:/Luminor-SBC-evidence/docker-bridge-c500-w60-i2-wire-gzip-quiet160.72c16f75` antes de repetir cinco minutos. [Auditoria](candidate/README.md#bridge-docker-c500-em-cinco-minutos)
 
 Bridge Docker c500/60 s passou na ordem 2×2 → 1×4. A captura contínua de cabeçalhos passou em c100 e c252/60 s. A comparação Standard c150 de tamanho de poller 128/16 ficou incompleta após a interrupção. O desempenho de kernel nativo exige módulo compatível e gerador externo.
 

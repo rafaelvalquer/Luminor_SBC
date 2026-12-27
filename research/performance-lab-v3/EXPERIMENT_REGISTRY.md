@@ -22,6 +22,7 @@
 | ENGINE-CANDIDATE-P4-c252 | Dois pares exploratórios elegíveis | Quatro braços de 604 chamadas a 10 CAPS. CPU por pacote de 2×2 caiu 37,11% e 3,18%, com maior RSS. [Medições](candidate/README.md#bridge-p4-em-c252) |
 | ENGINE-CANDIDATE-P4-c500 | Dois pares exploratórios elegíveis | Quatro braços de 852 chamadas a 10 CAPS, 892.834 pares PCMA íntegros. CPU por pacote de 2×2 caiu 35,10% e 33,69%. [Medições](candidate/README.md#bridge-p4-em-c500) |
 | ENGINE-CANDIDATE-P4-DOCKER-c500-w300 | FAIL de mídia no braço 2×2 | Cinco ingressos sem egresso no replay contínuo. O resultado não é elegível para validar qualidade ou capacidade. [Auditoria](candidate/README.md#bridge-docker-c500-em-cinco-minutos) |
+| ENGINE-CANDIDATE-P4-DOCKER-c500-w300-i1 | FAIL de mídia no controle 1×4 | Um ingresso sem egresso no replay contínuo de 35.516.347 registros com gzip. Usar para diagnóstico da transição. [Auditoria](candidate/README.md#bridge-docker-c500-em-cinco-minutos) |
 | ENGINE-CANDIDATE-P4-c752, tentativa 1 | Medição inválida | QEMU concorrente em quatro amostras do braço 1×4. Repetir o par inteiro com bancada exclusiva. [Diretório](EXECUTION_STATE.json) |
 | ENGINE-CANDIDATE-MIXED | PASS funcional | 80 chamadas em duas classes. Egresso RTP nas quatro pernas em 117 intervalos de 100 ms. [Prova](candidate/README.md#canário-misto-em-loopback) |
 | ENGINE-CANDIDATE-P4-c752, repetição | Dois pares exploratórios elegíveis | 4.416 chamadas, 1.352.174 pares PCMA íntegros e redução de 6,81% e 11,10% de CPU por pacote em 2×2. [Prova](candidate/README.md#bridge-p4-em-c752) |

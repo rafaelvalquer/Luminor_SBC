@@ -4,7 +4,7 @@
 
 No Docker do Ryzen, Bridge 2×2 c500/300 s completou 3.552 chamadas a 10,003 CAPS e drenou todas as sessões. O replay de 35.516.605 registros detectou cinco ingressos sem egresso na captura contínua. A rodada fica reprovada no gate de mídia e fora da comparação de qualidade e capacidade. [Auditoria](candidate/README.md#bridge-docker-c500-em-cinco-minutos)
 
-A repetição do gzip c100/30 s passou com 452 chamadas e 903.332 registros auditados, após primeira tentativa com replay aprovado e amostras PCMA reprovadas. O controle c500/300 s em 1×4 com gzip foi iniciado. [Canários](candidate/README.md#canário-docker-c100-com-captura-gzip)
+A repetição do gzip c100/30 s passou com 452 chamadas e 903.332 registros auditados, após primeira tentativa com replay aprovado e amostras PCMA reprovadas. O controle c500/300 s em 1×4 reprovou por um ingresso sem egresso na captura contínua. [Auditoria](candidate/README.md#bridge-docker-c500-em-cinco-minutos)
 
 O replay RC.2 c100 confirmou os tons esperados nas duas direções em 192 trechos e 1.143 janelas sustentadas. Um controle na própria fixture reproduziu o transiente de reiniciar o decoder G.729 a partir de um trecho intermediário. Esta prova não cobre o início real da chamada. [Áudio decodificado](candidate/README.md#áudio-decodificado-em-rc2-c100)
 
