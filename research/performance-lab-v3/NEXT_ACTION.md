@@ -1,6 +1,6 @@
 # Próxima ação
 
-No Perfil F nativo da Hostinger, finalize a verificação da candidata poller 16 a 16+16 CAPS/300 s no diretório `/var/tmp/lf.T7wYQxlw/luminor-p7-native.c5mIKGAK/1-individual`. Compare qualidade com a referência recém-reproduzida e use o controle também instrumentado para confirmar ganhos. Exija cobertura integral SIP/NG e p99 interno de até 5 ms antes de avaliar CPU. Se houver sinal de ganho acima da dispersão da referência, alterne a ordem no mesmo degrau. [Reprodução](full-sbc/README.md) · [Evidência](results/SBC-COMPLETO.md)
+No Perfil F nativo da Hostinger, audite o controle instrumentado em `/var/tmp/lf.LeslfbEZ/luminor-p7-native.BaUJlBlJ/1-individual`. A candidata poller 16 igualou 16+16 CAPS/300 s no primeiro par, com 5,79% menos CPU do slice. Exija cobertura integral SIP/NG e p99 interno de até 5 ms antes de computar o par com instrumentação equivalente. Repita a candidata no mesmo degrau para o contraste na ordem seguinte. [Reprodução](full-sbc/README.md) · [Evidência](results/SBC-COMPLETO.md)
 
 Para P4 com o SBC completo, quantifique mídia, drenagem, CLI e saúde por daemon e por conjunto. Reserve quatro vCPUs para o SBC além de PostgreSQL e gerador, e confirme os tons das duas direções em Standard e Luminor antes da carga. Na Lightsail, preserve o escopo de regressão funcional. No Ryzen, recupere a bancada exclusiva e qualifique o gerador para comparar com as âncoras legadas.
 

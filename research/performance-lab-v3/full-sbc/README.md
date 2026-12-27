@@ -4,6 +4,17 @@ O executor usa o alias `luminor-hostinger-vps`, a revisão `2899e98d` e o runtim
 
 Use caminhos dos binários de laboratório já autorizados. Confirme os hashes e a disponibilidade dos insumos com `--check-only`. Esta opção consulta o host e não gera chamadas. O SIPp deve estar sob `path/sipp` em seu diretório de runtime. A fonte G.729 sintetizada tem SHA-256 `72a2726e6d5cab97ee5c9450d8a6db31a965b0c80279dcbafad97b7f0c632a19`.
 
+| Parâmetro | Insumo usado na rodada |
+| --- | --- |
+| `--suite` | `/var/tmp/luminor-p8-capture.6pLLLfUp` |
+| `--pg` | `/var/tmp/luminor-p7-pg-bin.ONdk5d53/runtime` |
+| `--generator` | `/var/tmp/luminor-p7-sipp377.RvuCFBmY` |
+| `--tone` | `/var/tmp/luminor-p7-source.kcu4DXWM/uas.g729` |
+| `--collector` | `/var/tmp/luminor-p7-ladder.aTKYzCBw/luminor-sip-trace-collector` |
+| `--console-check` | `lab/performance/check-console-operations.cjs` no checkout local em `2899e98d` |
+| `--node-path` | `node_modules` local que contém Playwright |
+| `--chrome` | Executável local do Chrome |
+
 ```powershell
 $runner = 'research/performance-lab-v3/full-sbc/replay_hostinger_profile_f.py'
 python -B $runner --pg $pg --generator $sippRoot --tone $tone --collector $collector `
