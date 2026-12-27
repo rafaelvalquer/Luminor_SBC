@@ -2,6 +2,10 @@
 
 ## SBC completo
 
+Ryzen Docker. O 2×2 monotônico Bridge completo igualou c688/90 s a 10 CAPS com 1.640 chamadas, sete gates, CDR conciliado por Call-ID e replay SIP/NG vinculado ao PCAP. O comparador aceitou a cobertura do host. A primeira comparação de custo aguarda o controle 1×4 com o mesmo pré-teste. [Evidências](results/SBC-COMPLETO.md#repetição-de-bridge-c688-com-captura-monotônica)
+
+Ryzen Docker. A repetição 1×4 Bridge c688/90 s a 10 CAPS com sidecar monotônico e PostgreSQL em CPU distinta passou nos sete gates, mais o replay SIP/NG e a validação dos três recortes RTP. A falta do primeiro minuto da observação do host exclui este braço da comparação. O monitor foi ajustado para qualificação prévia e coleta contínua antes do contêiner. [Evidências](results/SBC-COMPLETO.md#repetição-de-bridge-c688-com-captura-monotônica)
+
 Ryzen Docker. Bridge P4 2×2 PASS exploratório em c688/90 s a 10 CAPS, oito shards. O Console mostrou 689 sessões. PostgreSQL e journal conciliaram 8.200 marcos, e o PCAP confirmou os 1.640 Call-IDs. A captura contínua aprovou 22.566.402 registros e três recortes de payload. O 1×4 ficou inválido por inversão de timestamp SIP/NG. A comparação balanceada segue pendente. [Evidências](results/SBC-COMPLETO.md#bridge-p4-em-carga-com-cdr-e-console-no-ryzen)
 
 Ryzen Docker. Canário P4 Bridge com Console e CDR passou em 1×4, 2×2 e 4×1. Portal exibiu quatro sessões durante amostras PCMA em ambas as pernas. Por braço, 16 marcos CDR em chamadas ativas e 36 após CANCEL e BYE, com os Call-IDs conciliados. Próximo incremento é manter esses serviços no executor de capacidade. [Evidências](results/P4-INVENTORY.md#canário-com-cdr-e-console)

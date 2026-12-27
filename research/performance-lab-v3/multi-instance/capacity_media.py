@@ -6,6 +6,20 @@ from bridge_capture import rtp
 from rtp_analysis import _ipv4_udp, _iter_pcap
 
 
+def sample_complete(rows, same_dialogue_pairs, delay, minimum_streams, shard_count):
+    return (same_dialogue_pairs == sum(row["matched"] for row in rows)
+            and len(rows) == 2 * shard_count and all(
+                row["stream_delays"]["evaluated_ssrcs"] >= minimum_streams
+                and not any(row[field] for field in (
+                    "payload_mismatches", "time_inversions",
+                    "duplicate_ingress_candidates", "duplicate_egress_candidates"))
+                and not any(row[side][position] for side in ("ingress_only_positions", "egress_only_positions")
+                            for position in ("inside_matched_span", "without_matched_ssrc"))
+                for row in rows)
+            and all(delay.get(direction, {}).get("p99") is not None and delay[direction]["p99"] <= 5
+                    for direction in ("forward", "reverse")))
+
+
 def verify_flow_bindings(path, sessions, *, payload_type=8, window=None) -> dict:
     flows = defaultdict(list)
     peers = set()

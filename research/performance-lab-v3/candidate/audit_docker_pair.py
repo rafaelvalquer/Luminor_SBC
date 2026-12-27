@@ -52,7 +52,32 @@ def reject_observed_host_contention(path, window, *, require_coverage=False):
             raise ValueError(f"{path}: observações insuficientes para cobrir a janela sustentada")
 
 
-def inspect(audit, *, require_host_coverage=False):
+def clock_identity(run, result, result_hash):
+    report = read_json(run / "clock-audit.json")
+    protocol = read_json(run / "clock-control/protocol-report.json")
+    binding = report["original_capture_binding"]
+    media = report["supplemental_media"]
+    payload = media["payload_samples"]
+    if (protocol["status"] != "PASS" or report["status"] != "PASS" or report["result_sha256"] != result_hash
+            or binding["status"] != "PASS" or binding["capture_sha256"] != result["capture_file"]["sha256"]
+            or media["status"] != "PASS" or len(payload) != 3 or not all(item["complete"] for item in payload)):
+        raise ValueError(f"{run}: replay monotônico ou vínculo com a mídia incompleto")
+    names = ("monotonic.bin", "wall.pcap", "tcpdump.log")
+    expected = {name: digest(run / "clock-control" / name) for name in names}
+    if report["control_sha256"] != expected or protocol["inputs_sha256"] != expected:
+        raise ValueError(f"{run}: hashes do sidecar divergentes")
+    collector = protocol["collector"]
+    identity = {key: collector[key] for key in ("cpu", "source_sha256", "executable_sha256")}
+    pg_counters = (run / "postgres-resources-sample.txt").read_text(encoding="utf-8-sig").splitlines()
+    position = pg_counters.index("cpuset.cpus.effective")
+    pg_cpu = int(pg_counters[position + 1])
+    if pg_cpu == identity["cpu"] or pg_cpu in result["system"]["cpu"]["cpus_allowed"]:
+        raise ValueError(f"{run}: PostgreSQL sem CPU própria")
+    identity["postgres_cpu"] = pg_cpu
+    return identity
+
+
+def inspect(audit, *, require_host_coverage=False, require_clock=False):
     run = audit.parent
     gates = (audit / "gates.tsv").read_text().splitlines()
     if len(gates) != len(GATES) or set(gates) != {f"{name}\t0" for name in GATES}:
@@ -116,6 +141,9 @@ def inspect(audit, *, require_host_coverage=False):
             "components": full["component_sha256"], "web": full["web_sha256"],
             "cdr_window_observed": "cdr_at_window_start" in full and "active_cdr" in full,
         }
+    identity["has_clock_sidecar"] = (run / "clock-control").is_dir()
+    if require_clock or (run / "clock-audit.json").is_file():
+        identity["clock_control"] = clock_identity(run, result, digest(bridge_path))
     row = result["metrics_row"]
     if row["ng_calls_after_bye"] or row["active_avg"] <= 0 or row["caps_observed"] <= 0:
         raise ValueError(f"{audit}: concorrência, CAPS ou drenagem inválidos")
@@ -176,11 +204,14 @@ def main():
     parser.add_argument("audits", nargs="+", type=Path, help="um diretório audit.* ou dois em ordem cronológica")
     parser.add_argument("--require-host-coverage", action="store_true",
                         help="exige observações do host antes, durante e depois da janela sustentada")
+    parser.add_argument("--require-clock", action="store_true",
+                        help="exige replay monotônico vinculado ao PCAP original em cada braço")
     args = parser.parse_args()
     if len(args.audits) not in (1, 2):
         parser.error("use um braço para revisar CPU/NG ou dois para comparar topologias")
     try:
-        arms = [inspect(path.resolve(), require_host_coverage=args.require_host_coverage) for path in args.audits]
+        arms = [inspect(path.resolve(), require_host_coverage=args.require_host_coverage, require_clock=args.require_clock)
+                for path in args.audits]
         report = {"scope": "docker_loopback_exploratory", "cpu_counter_scope": "process_ticks_container_cgroup_and_guest_vcpu_counters",
                   "arms": [row for row, _ in arms]}
         if len(arms) == 2:
@@ -192,6 +223,9 @@ def main():
             )
             report["dual_container_cpu_per_packet_delta_percent"] = 100 * (
                 dual["container_cpu_us_per_ng_packet"] / control["container_cpu_us_per_ng_packet"] - 1
+            )
+            report["dual_sbc_cpu_per_packet_delta_percent"] = 100 * (
+                dual["sbc_cpu_us_per_packet"] / control["sbc_cpu_us_per_packet"] - 1
             )
     except (KeyError, OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")

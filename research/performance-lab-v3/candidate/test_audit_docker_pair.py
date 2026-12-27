@@ -1,11 +1,44 @@
+import hashlib
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_docker_pair import compare, reject_observed_host_contention
+from audit_docker_pair import clock_identity, compare, reject_observed_host_contention
 
 
 class DockerPairTest(unittest.TestCase):
+    def test_requires_clock_binding_media_samples_and_separate_postgres_cpu(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            sidecar = root / "clock-control"
+            sidecar.mkdir()
+            hashes = {}
+            for name in ("monotonic.bin", "wall.pcap", "tcpdump.log"):
+                data = name.encode()
+                (sidecar / name).write_bytes(data)
+                hashes[name] = hashlib.sha256(data).hexdigest()
+            protocol = {"status": "PASS", "collector": {"cpu": 8, "source_sha256": "a", "executable_sha256": "b"},
+                        "inputs_sha256": hashes}
+            (sidecar / "protocol-report.json").write_text(json.dumps(protocol))
+            report = {"status": "PASS", "result_sha256": "result", "control_sha256": hashes,
+                      "original_capture_binding": {"status": "PASS", "capture_sha256": "capture"},
+                      "supplemental_media": {"status": "PASS", "payload_samples": [{"complete": True}] * 3}}
+            clock = root / "clock-audit.json"
+            clock.write_text(json.dumps(report))
+            resources = root / "postgres-resources-sample.txt"
+            resources.write_text("cpuset.cpus.effective\n4\n")
+            result = {"capture_file": {"sha256": "capture"}, "system": {"cpu": {"cpus_allowed": [16, 18, 20, 22]}}}
+            self.assertEqual(clock_identity(root, result, "result")["postgres_cpu"], 4)
+            resources.write_text("cpuset.cpus.effective\n8\n")
+            with self.assertRaisesRegex(ValueError, "PostgreSQL sem CPU própria"):
+                clock_identity(root, result, "result")
+            resources.write_text("cpuset.cpus.effective\n4\n")
+            report["supplemental_media"]["payload_samples"][0]["complete"] = False
+            clock.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "mídia incompleto"):
+                clock_identity(root, result, "result")
+
     def arms(self):
         dual = {"instances": 2, "start": "2026-12-27T12:00:00+00:00", "end": "2026-12-27T12:05:00+00:00",
                 "active_calls_avg": 501.0, "caps": 10.0, "ng_packets_per_second": 50000, "cpu_us_per_packet": 16.0}

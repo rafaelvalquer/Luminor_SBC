@@ -28,7 +28,34 @@
       "cdr_milestones": 8200,
       "reason": "NG OFFER com timestamp 0,230 ms antes de INVITE de ingresso no quadro 6477"
     },
-    "next": "Qualificar o sidecar monotônico e repetir os dois braços c688 com o mesmo executor"
+    "clock_single_c688": {
+      "classification": "PASS_PROTOCOLO_FORA_DA_COMPARACAO",
+      "directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-1x4-20261227-222217",
+      "result_sha256": "616f9c5bbef1bd7956d8bad5c716eaf9a9741382d19fb6e7bf549bbde5ec0bb1",
+      "clock_audit_sha256": "6827e019c247ea9b0553df8e4f65ed7d768245f530d9eee8e161d5218af3af56",
+      "cdr_sip_origins_sha256": "8b6075187a79ba31a53135ff817ceb52bc1b1f995d274cce0ae0277f7bcb120d",
+      "clock_packets": 28401,
+      "reason": "observação do host iniciou 64 s após o início da janela sustentada"
+    },
+    "clock_dual_c688": {
+      "classification": "PASS_EXPLORATORIO_ELEGIVEL_PARA_PAREAMENTO",
+      "directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-2x2-20261227-223448",
+      "result_sha256": "964a002db7f98888f39d6944ddd5aa074627ec2dc0b9513e39056953483e19da",
+      "clock_audit_sha256": "e353d816b6ccf9e8277ba702d6f658f41290b4cd42f66d50f7476027de274636",
+      "wire_audit_sha256": "7289f1137f189734d22a6a59adba3c4ec7df44a1fc36e0bc1c57134dfb7b6a59",
+      "cdr_sip_origins_sha256": "5bfb2279811603f1a07d39be5be043bc15f1c602391ba6304f90a6e705da1deb",
+      "clock_packets": 28915,
+      "host_observations": 54,
+      "host_observations_in_window": 17,
+      "host_max_gap_seconds": 5.408,
+      "calls_completed": 1640,
+      "sbc_cpu_seconds": 117.24
+    },
+    "monitored_single_c688": {
+      "classification": "EM_EXECUCAO",
+      "directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-1x4-20261227-224650"
+    },
+    "next": "Concluir o 1x4 com cobertura completa do monitor, auditar e comparar com o 2x2 elegível"
   },
   "p4_administrative_inventory": {
     "classification": "PASS_FUNCIONAL",

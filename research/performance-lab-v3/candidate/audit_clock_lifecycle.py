@@ -2,6 +2,7 @@
 """Reproduz o ciclo SIP/NG P4 no eixo monotônico da própria captura."""
 
 import argparse
+from collections import Counter
 import json
 from math import ceil
 from pathlib import Path
@@ -15,11 +16,13 @@ from rtp_analysis import _iter_pcap
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "capacity/monotonic"))
-from protocol_canary import MAX_FRAME, MIN_FRAME, control_records, parse_udp, parser_sip, verify as verify_control
+from protocol_canary import MAX_FRAME, MIN_FRAME, NG_COMMANDS, control_records, parse_udp, parser_sip, verify as verify_control
 from canary import pcap_records
 from audit_delete_rtp_counters import reconcile
 from audit_p4_rtp_headers import audit as audit_headers, recorder_evidence
 from capacity_config import CapacityLayout
+from capacity_media import sample_complete, verify_flow_bindings
+from bridge_capture import read_ng
 from bridge_config import Daemon
 from capacity_wire import audit_records
 
@@ -29,7 +32,49 @@ BEGIN = b"LUMINOR-P4-WIRE-BEGIN"
 END = b"LUMINOR-P4-WIRE-END"
 
 
-def sip_setup(records, expected_calls):
+def lifecycle_datagrams(packets, ng_ports):
+    """Conta os datagramas SIP e os ciclos NG da carga, incluindo repetições."""
+    sip = Counter()
+    requests = Counter()
+    replies = []
+    active = set()
+    for packet in packets:
+        if packet.sport == packet.dport == 5060 and SBC_IP in (packet.src, packet.dst):
+            sip[packet] += 1
+        elif packet.src == packet.dst == "127.0.0.1":
+            if packet.dport in ng_ports and packet.sport in ng_ports:
+                raise ValueError("direção NG ambígua no vínculo de capturas")
+            if packet.dport in ng_ports:
+                cookie, body = read_ng(packet.payload)
+                if body.get(b"command") in NG_COMMANDS:
+                    active.add((packet.dport, packet.sport, cookie))
+                    requests[packet] += 1
+            elif packet.sport in ng_ports:
+                cookie, _ = read_ng(packet.payload)
+                replies.append(((packet.sport, packet.dport, cookie), packet))
+    return {"sip": sip, "ng_requests": requests,
+            "ng_replies": Counter(packet for key, packet in replies if key in active)}
+
+
+def bind_original_capture(bridge, result, records, ng_ports):
+    capture = bridge.parent / "capture.pcap"
+    fingerprint = digest(capture)
+    metadata = result["capture_file"]
+    if (metadata["path"] != capture.name or metadata["sha256"] != fingerprint
+            or metadata["bytes"] != capture.stat().st_size
+            or result["sip_capture_dropped"] != "0 packets dropped by kernel"
+            or f"{fingerprint}  capture.pcap" not in (bridge.parent / "manifest.sha256").read_text().splitlines()):
+        raise ValueError("PCAP original SIP/NG não está íntegro no manifesto")
+    wall_frames = pcap_records(capture, minimum=MIN_FRAME, maximum=MAX_FRAME, full=True)
+    original = lifecycle_datagrams((parse_udp(frame) for _, frame in wall_frames), ng_ports)
+    monotonic = lifecycle_datagrams((parse_udp(frame) for _, frame in records), ng_ports)
+    if not all(original[name] and original[name] == monotonic[name] for name in original):
+        raise ValueError("os datagramas relevantes da captura original divergem do sidecar monotônico")
+    return {"status": "PASS", "capture_sha256": fingerprint,
+            "counts": {name: frames.total() for name, frames in original.items()}}
+
+
+def sip_setup(records, expected_calls, *, invite_ticks=None):
     requests = {"inbound": {}, "outbound": {}}
     replies = {"inbound": {}, "outbound": {}}
     for timestamp, frame in records:
@@ -50,7 +95,8 @@ def sip_setup(records, expected_calls):
         acknowledged = replies[leg]
         if len(sent) != expected_calls or sent.keys() != acknowledged.keys():
             raise ValueError("INVITE e 200 OK não cobrem todos os diálogos por perna.")
-        delays = sorted(acknowledged[key] - timestamp for key, timestamp in sent.items())
+        delays = sorted(acknowledged[key] - timestamp for key, timestamp in sent.items()
+                        if invite_ticks is None or timestamp in invite_ticks)
         if not delays or delays[0] <= 0:
             raise ValueError("Latência SIP fora da ordem monotônica.")
         statistics[leg] = {f"p{percentile}_ms": delays[ceil(len(delays) * percentile / 100) - 1] / 1e6
@@ -58,7 +104,63 @@ def sip_setup(records, expected_calls):
     return statistics
 
 
-def media_replay(run, result, sidecar, records, origin, media_sessions, codec):
+def payload_replay(bridge, result, sessions, codec):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "regression-tests"))
+    from audit_pcma_payload import audit as audit_payload
+
+    shards = result["parameters"]["shards"]
+    minimum = ceil(result["parameters"]["target_calls"] / len(shards) * 0.9)
+    window = result["window"]
+    third = window["duration_s"] / 3
+    samples = result["rtp_samples"]
+    if len(samples) != 3:
+        raise ValueError("a prova de payload exige três recortes RTP")
+    manifest = (bridge / "manifest.sha256").read_text().splitlines()
+    proof = []
+    for index, sample in enumerate(samples):
+        metadata = sample["capture_file"]
+        name = metadata["path"]
+        if not name or Path(name).name != name:
+            raise ValueError("PCAP RTP fora do diretório da rodada")
+        path = bridge / name
+        exits = [attempt.get("exit_status") for attempt in result["rtp_capture_attempts"]
+                 if attempt["path"] == name]
+        fingerprint = digest(path)
+        start = window["start_epoch"] + index * third
+        if (exits != [0] or sample.get("capture_log_dropped") != "0 packets dropped by kernel"
+                or sample.get("packet_cap_hit") or not start <= sample["start_epoch"] < sample["end_epoch"] <= start + third
+                or metadata["sha256"] != fingerprint or metadata["bytes"] != path.stat().st_size
+                or f"{fingerprint}  {name}" not in manifest):
+            raise ValueError(f"recorte RTP incompleto ou fora do terço da janela: {name}")
+        active = sample.get("payload_window_epoch")
+        rows = audit_payload(path, shards, stream_delays=True, codec=codec, window=active)
+        bound = verify_flow_bindings(path, sessions, payload_type=CODEC_PROFILE[codec]["pt"], window=active)
+        delay = sample["forwarding_delay_by_direction_ms"]
+        passed = sample_complete(rows, bound["same_dialogue_pairs"], delay, minimum, len(shards))
+        proof.append({"capture": name, "sha256": fingerprint, "complete": passed, "bindings": bound,
+                      "delay_p99_ms": {name: delay[name]["p99"] for name in ("forward", "reverse")}})
+    return proof
+
+
+def reuse_wire_report(run, result, captured, window, count, recorder_hashes, codec, report_path):
+    """Reusa o replay de cabeçalhos somente se os dois mapas de mídia coincidirem."""
+    if report_path is None:
+        return None
+    original = {(row["ng_port"], row["deleted"]): row for row in result["p4"]["wire"]["media_sessions"]}
+    projected = {key: {name: value for name, value in row.items() if name not in ("bye_frames", "bye_reply_frames")}
+                 for key, row in captured.items()}
+    if not original or original != projected:
+        return None
+    report = json.loads(report_path.read_bytes())
+    original_hashes = {"capture.pcap": result["capture_file"]["sha256"], "result.json": digest(run / "bridge/result.json")}
+    if (report["status"] != "PASS" or report["scope"] != "p4_bridge_wire_rtp_headers_only"
+            or report["codec"] != codec or report["records"] != count or tuple(report["window_epoch"]) != window
+            or report["inputs_sha256"] != {"bridge": original_hashes, "recorder": recorder_hashes}):
+        raise ValueError("o replay RTP fornecido diverge dos insumos da rodada")
+    return report
+
+
+def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *, validate_payload=False, wire_report=None):
     # Use the original wall timestamp of each matched control packet for RTP association.
     # NG and SIP causality have already been verified on the monotonic timeline.
     wall = {frame: timestamp / 1e9 for timestamp, frame in pcap_records(
@@ -89,20 +191,31 @@ def media_replay(run, result, sidecar, records, origin, media_sessions, codec):
     window = (measured["start_epoch"], measured["end_epoch"])
     count, hashes, interval, capture = recorder_evidence(run / "wire")
     marker_frames = {BEGIN: records[0][1], END: records[-1][1]}
-    headers = audit_headers(_iter_pcap(capture, strict_records=True), captured, window, count, interval, codec=codec,
-                            quiet_frames=result["schedule"].get("p4_quiet_media_frames_per_direction"),
-                            marker_frames=marker_frames)
+    headers = reuse_wire_report(run, result, captured, window, count, hashes, codec, wire_report)
+    reused = headers is not None
+    if not reused:
+        headers = audit_headers(_iter_pcap(capture, strict_records=True), captured, window, count, interval, codec=codec,
+                                quiet_frames=result["schedule"].get("p4_quiet_media_frames_per_direction"),
+                                marker_frames=marker_frames)
     markers = [wall[records[0][1]], wall[records[-1][1]]]
     if any(abs(left - right) > 2e-6 for left, right in zip(markers, headers["recorder_marker_epochs"], strict=True)):
         raise ValueError("Marcadores da captura RTP divergentes dos datagramas no sidecar.")
-    return {"scope": "supplemental_rtp_headers_and_delete_counters", "counters": counters, "headers": headers,
-            "markers_equal_across_recorders": True,
-            "rtp_event_clock": "original_wall_timestamps_anchor_at_earliest_captured_bye",
-            "recorder_sha256": hashes,
-            "status": "PASS" if not counters["differences"] and headers["status"] == "PASS" else "FAIL"}
+    report = {"scope": "supplemental_rtp_headers_and_delete_counters", "counters": counters, "headers": headers,
+              "markers_equal_across_recorders": True,
+              "rtp_event_clock": "original_wall_timestamps_anchor_at_earliest_captured_bye",
+              "recorder_sha256": hashes,
+              "status": "PASS" if not counters["differences"] and headers["status"] == "PASS" else "FAIL"}
+    if validate_payload:
+        report["payload_samples"] = payload_replay(run / "bridge", result, list(captured.values()), codec)
+        if not all(sample["complete"] for sample in report["payload_samples"]):
+            report["status"] = "FAIL"
+    if reused:
+        report["reused_wire_sha256"] = digest(wire_report)
+    return report
 
 
-def replay(run, *, include_media=False, allow_independent_sip_ties=False):
+def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_original=False, validate_payload=False,
+           wire_report=None):
     bridge = run / "bridge/result.json"
     result = json.loads(bridge.read_bytes())
     fingerprint = digest(bridge)
@@ -128,6 +241,8 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False):
                             control_only=True, marker_ports={MARKER_PORT},
                             independent_sip_peers=peers if allow_independent_sip_ties else None)
     records = sorted(control_records(control / "monotonic.bin"), key=lambda record: record[0])
+    if bind_original:
+        binding = bind_original_capture(bridge, result, records, {daemon.ng_port for daemon in daemons})
     first = parse_udp(records[0][1])
     last = parse_udp(records[-1][1])
     if (report["markers"][str(MARKER_PORT)]["count"] != 2
@@ -148,7 +263,16 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False):
         "lifecycle": lifecycle,
     }
     if include_media:
-        output["supplemental_media"] = media_replay(run, result, control, records, origin, sessions, codec)
+        output["supplemental_media"] = media_replay(run, result, control, records, origin, sessions, codec,
+                                                    validate_payload=validate_payload, wire_report=wire_report)
+    if bind_original:
+        output["original_capture_binding"] = binding
+        window = result["window"]
+        wall = {frame: timestamp / 1e9 for timestamp, frame in pcap_records(
+            control / "wall.pcap", minimum=MIN_FRAME, maximum=MAX_FRAME, full=True)}
+        sustained_ticks = {timestamp for timestamp, frame in records
+                           if window["start_epoch"] <= wall[frame] < window["end_epoch"]}
+        output["sip_invite_to_200_monotonic_sustained"] = sip_setup(records, sum(expected), invite_ticks=sustained_ticks)
     if allow_independent_sip_ties:
         output["independent_sip_ties"] = report["independent_sip_ties"]
     return output
@@ -160,9 +284,21 @@ def main():
     parser.add_argument("--media", action="store_true", help="audita cabeçalhos RTP e contadores DELETE separadamente")
     parser.add_argument("--allow-independent-sip-ties", action="store_true",
                         help="preserva empates SIP somente entre shards distintos")
+    parser.add_argument("--bind-original", action="store_true",
+                        help="exige igualdade dos datagramas SIP/NG entre o PCAP do executor e o sidecar")
+    parser.add_argument("--validate-payload", action="store_true",
+                        help="revalida os três recortes de payload e o p99 RTP com os diálogos projetados")
+    parser.add_argument("--reuse-wire-report", type=Path,
+                        help="reusa a auditoria contínua se os mapas RTP projetado e original forem idênticos")
     args = parser.parse_args()
+    if args.validate_payload and not (args.media and args.bind_original):
+        parser.error("--validate-payload exige --media e --bind-original")
+    if args.reuse_wire_report and not (args.media and args.bind_original):
+        parser.error("--reuse-wire-report exige --media e --bind-original")
     try:
-        report = replay(args.run, include_media=args.media, allow_independent_sip_ties=args.allow_independent_sip_ties)
+        report = replay(args.run, include_media=args.media, allow_independent_sip_ties=args.allow_independent_sip_ties,
+                        bind_original=args.bind_original, validate_payload=args.validate_payload,
+                        wire_report=args.reuse_wire_report)
         print(json.dumps(report, indent=2))
     except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
         print(str(error), file=sys.stderr)

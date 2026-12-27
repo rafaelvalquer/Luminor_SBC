@@ -1,11 +1,65 @@
+import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from audit_clock_lifecycle import media_replay
+from audit_clock_lifecycle import lifecycle_datagrams, media_replay, reuse_wire_report, sip_setup
+from protocol_canary import Datagram
 
 
 class ClockLifecycleTest(unittest.TestCase):
+    def test_wire_reuse_requires_identical_projected_dialogues_and_input_hashes(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "wire.out"
+            session = {"ng_port": 22250, "deleted": 2.0, "first_bye": 1.5}
+            result = {"p4": {"wire": {"media_sessions": [session]}}, "capture_file": {"sha256": "control"}}
+            recorder = {"recorder.json": "recording"}
+            report = {"status": "PASS", "scope": "p4_bridge_wire_rtp_headers_only", "codec": "PCMA",
+                      "records": 10, "window_epoch": [1.0, 2.0],
+                      "inputs_sha256": {"bridge": {"capture.pcap": "control", "result.json": "result"},
+                                        "recorder": recorder}}
+            path.write_text(json.dumps(report))
+            projected = {(22250, 2.0): {**session, "bye_frames": [2, 3]}}
+            with patch("audit_clock_lifecycle.digest", return_value="result"):
+                self.assertEqual(reuse_wire_report(root, result, projected, (1.0, 2.0), 10, recorder, "PCMA", path),
+                                 report)
+                with self.assertRaisesRegex(ValueError, "diverge dos insumos"):
+                    reuse_wire_report(root, result, projected, (1.0, 2.0), 11, recorder, "PCMA", path)
+                projected[(22250, 2.0)]["first_bye"] = 1.6
+                self.assertIsNone(reuse_wire_report(root, result, projected, (1.0, 2.0), 10, recorder, "PCMA", path))
+
+    def test_sip_setup_filters_the_cohort_without_losing_monotonic_delays(self):
+        inbound = Datagram("192.168.56.10", "192.168.56.20", 5060, 5060, b"a")
+        answered_inbound = Datagram(inbound.dst, inbound.src, 5060, 5060, b"b")
+        outbound = Datagram("192.168.56.20", "192.168.56.30", 5060, 5060, b"c")
+        answered_outbound = Datagram(outbound.dst, outbound.src, 5060, 5060, b"d")
+        packets = [inbound, outbound, answered_outbound, answered_inbound] * 2
+        times = (100, 200, 400, 500, 1000, 1100, 1800, 2000)
+        sip = [(b"a", 1, b"INVITE", None), (b"b", 1, b"INVITE", None),
+               (b"b", 1, b"INVITE", 200), (b"a", 1, b"INVITE", 200),
+               (b"c", 1, b"INVITE", None), (b"d", 1, b"INVITE", None),
+               (b"d", 1, b"INVITE", 200), (b"c", 1, b"INVITE", 200)]
+        with patch("audit_clock_lifecycle.parse_udp", side_effect=packets), \
+             patch("audit_clock_lifecycle.parser_sip", side_effect=sip):
+            result = sip_setup(list(zip(times, [b"frame"] * len(times))), 2, invite_ticks={100, 200})
+        self.assertEqual(result["inbound"]["p99_ms"], 400 / 1e6)
+        self.assertEqual(result["outbound"]["p99_ms"], 200 / 1e6)
+
+    def test_capture_binding_preserves_retransmission_counts_and_excludes_ng_probes(self):
+        request = Datagram("127.0.0.1", "127.0.0.1", 33333, 22250, b"abc d7:command5:offere")
+        reply = Datagram("127.0.0.1", "127.0.0.1", 22250, 33333, b"abc d6:result2:oke")
+        ping = Datagram("127.0.0.1", "127.0.0.1", 33333, 22250, b"probe d7:command4:pinge")
+        pong = Datagram("127.0.0.1", "127.0.0.1", 22250, 33333, b"probe d6:result4:ponge")
+        sip = Datagram("192.168.56.10", "192.168.56.20", 5060, 5060, b"INVITE")
+        original = lifecycle_datagrams([sip, sip, request, reply, ping, pong], {22250})
+        recorded = lifecycle_datagrams([reply, request, sip, sip], {22250})
+        self.assertEqual(original, recorded)
+        self.assertEqual({name: values.total() for name, values in original.items()},
+                         {"sip": 2, "ng_requests": 1, "ng_replies": 1})
+        self.assertNotEqual(original, lifecycle_datagrams([sip, request, reply], {22250}))
+
     def test_media_anchors_use_exact_bye_frames_when_sip_timestamps_tie(self):
         frames = (b"begin", b"offer", b"answer", b"bye-1", b"bye-other-shard", b"bye-2",
                   b"delete", b"delete-reply", b"bye-reply-1", b"bye-reply-other-shard", b"bye-reply-2", b"end")
