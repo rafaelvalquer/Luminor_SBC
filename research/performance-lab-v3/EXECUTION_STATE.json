@@ -1,5 +1,12 @@
 {
   "schema": 1,
+  "docker_p4_daemon_failure": {
+    "proof": "E:/Luminor-SBC-evidence/docker-p4-daemon-failure.f43575c6/proof",
+    "result_sha256": "2cea524f9f36261fcbaa3cd5ee62367f98d0f41f49fde1dc43b75d42b0567faf",
+    "pcap_sha256": "d482966dc04b83bf28d943cfd04fc8093ae3aad33b4e39f2df7dc528df20e781",
+    "lifecycle_regression": "E:/Luminor-SBC-evidence/docker-p4-lifecycle-regression.eb784226/proof",
+    "lifecycle_result_sha256": "b93b20a7ffedbd7bf4e255326295e4df81d8a4026151100890829732a263cb09"
+  },
   "docker_monotonic_capture_checkpoint": {
     "control_c128_setup_noexec": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active.facb831f",
     "control_c128_active": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active.babc0146/audit.z9Zi0bRu",

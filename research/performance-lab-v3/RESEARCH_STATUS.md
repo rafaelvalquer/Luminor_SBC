@@ -10,6 +10,8 @@ A repetição c256 reproduziu 160 CAPS, 5.858 chamadas e sete gates, com sobrepo
 
 O auditor SIP/NG seletivo passou a comportar os cerca de 324 mil registros projetados para c500/1.800 s. A regressão offline conciliou 325 mil registros sintéticos e os 61.232 registros históricos do Bridge 1×4 de cinco minutos. O teto independente de 256 MiB por arquivo continua em vigor. [Orçamento do coletor](capacity/monotonic/README.md)
 
+O P4 2×2 passou na perda abrupta de um daemon no Docker. O set 43 parou de encaminhar mídia e recusou nova chamada com 503. O set 44 manteve a geração da sessão, admitiu nova chamada e drenou os dois diálogos. A captura teve 341 registros sem descartes e a regressão de CANCEL/re-INVITE passou. [Prova](results/P4-BRIDGE-DUAL.md#perda-de-um-daemon-no-perfil-22)
+
 O controle 1×4 com sidecar passou em Bridge c500/300 s no Docker do Ryzen. Confirmou 3.552 chamadas a 10 CAPS, sete gates e 10.656 operações NG na base monotônica. O 2×2 ficou inválido no gate original por inversão de BYE/200 no relógio de parede. O replay suplementar confirmou a causalidade da sinalização, os contadores DELETE e 35.520.002 registros RTP. [Resultados](candidate/README.md#bridge-c500300-s-com-relógio-monotônico-na-sinalização)
 
 O sidecar monotônico executou Bridge c128/30 s em Docker 2×2 com os sete gates aprovados nos dois braços. Conciliou 8.472 datagramas SIP/NG e marcadores sem descartes, sob dois recuos de offset. A CPU do contêiner por pacote foi 9,54% maior com o sidecar neste par exploratório. [Comparação](capacity/monotonic/README.md#comparação-do-sidecar-em-bridge-c12830-s)

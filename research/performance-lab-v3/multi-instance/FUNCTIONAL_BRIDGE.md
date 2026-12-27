@@ -31,3 +31,16 @@ Para renderizar e testar offline, sem iniciar processos de rede:
 python3 -B "$proof/bridge_config.py" --arm 2x2 --cpus 0,2,4,6 --out /tmp/p4-render
 python3 -B -m unittest discover -s "$proof" -v
 ```
+
+## Perda de um daemon no P4 2×2
+
+Use o runtime e a [imagem selada](../candidate/README.md#bancada-dedicada-para-capacidade) da candidata. Execute em um contêiner descartável sem rede, com `NET_ADMIN` e `SYS_ADMIN` para criar e configurar a netns privada, diretórios de fontes e runtime montados somente para leitura e uma saída gravável. Mantenha a trava `luminor-benchmark-ryzen-lock` compartilhada com as outras campanhas Docker. Selecione CPUs disjuntas para SBC e pontas.
+
+```bash
+/usr/bin/flock -n /lock/lock python3 -B \
+  /repo/research/performance-lab-v3/multi-instance/run_bridge.py \
+  --arm 2x2 --daemon-failure --cpus 16,18,20,22 --gen-cpus 24,26 \
+  --runtime /runtime --out /evidence/proof
+```
+
+O modo abre quatro trunks na configuração e usa dois para os diálogos inicialmente ativos. Os trunks restantes usam endereços distintos para a recusa e a admissão após a falha. O executor interrompe somente o filho que criou para o set 43. A prova comprova o comportamento de um daemon por set e preserva o resultado e a captura no diretório de evidência. [Resultado](../results/P4-BRIDGE-DUAL.md#perda-de-um-daemon-no-perfil-22)
