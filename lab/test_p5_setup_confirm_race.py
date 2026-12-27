@@ -100,6 +100,36 @@ class ConcurrentExpiryTest(unittest.TestCase):
 
 
 class SetupConfirmRaceTest(unittest.TestCase):
+    def test_cancel_journal_requires_487_during_the_matching_reply_suspension(self):
+        packets = canceled_capture()
+        for row in packets:
+            row["epoch"] = str(100 + int(row["frame"]) / 1000)
+        result = check_capture(packets, "canceled")
+        self.assertTrue(result["passed"])
+        journal = [
+            {"MESSAGE": "LAB async reply suspend tag=remote", "__REALTIME_TIMESTAMP": "100022000"},
+            {"MESSAGE": "LAB async reply resume tag=remote", "__REALTIME_TIMESTAMP": "104022000"},
+        ]
+        check = SCRIPT["check_suspended_reply"]
+        timing, errors = check(packets, result["frames"], journal, "canceled")
+        self.assertEqual(errors, [])
+        self.assertEqual(timing, {"cancel_after_suspend_ms": 2.0, "final_after_suspend_ms": 10.0,
+                                  "resume_after_final_ms": 3990.0})
+        expiry = [{**row, "status": "408" if row["status"] == "487" else row["status"]}
+                  for row in packets if row["cseq_method"] != "CANCEL"]
+        expired = check_capture(expiry, "expired")
+        self.assertTrue(expired["passed"], expired)
+        timing, errors = check(expiry, expired["frames"], journal, "expired")
+        self.assertEqual(errors, [])
+        self.assertEqual(timing, {"final_after_suspend_ms": 10.0, "resume_after_final_ms": 3990.0})
+        late_final = next(row for row in packets if row["frame"] == "32")
+        late_final["epoch"] = "104.1"
+        self.assertIn("ingress must terminate while the alternate reply is suspended",
+                      check(packets, result["frames"], journal, "canceled")[1])
+        journal[1]["MESSAGE"] = "LAB async reply resume tag=other"
+        self.assertIn("journal: missing suspension or resumption of the alternate dialog",
+                      check(packets, result["frames"], journal, "canceled")[1])
+
     def test_cancel_requires_the_invite_reply_to_tag_when_enabled(self):
         packets = canceled_capture()
         self.assertTrue(check_capture(packets, "canceled", require_cancel_to_tag=True)["passed"])

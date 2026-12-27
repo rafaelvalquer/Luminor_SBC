@@ -13,6 +13,7 @@ CALLER, SBC, ALTERNATE = (f"192.168.56.{octet}" for octet in (10, 20, 31))
 FIELDS = {
     "frame": "frame.number",
     "time": "frame.time_relative",
+    "epoch": "frame.time_epoch",
     "src": "ip.src",
     "dst": "ip.dst",
     "method": "sip.Method",
@@ -231,6 +232,43 @@ def check_initial_cancel(packets, ringing):
     return {"passed": not errors, "errors": errors, "frames": frames}
 
 
+def check_suspended_reply(packets, frames, journal, expect):
+    """Correlate the isolated guest's onreply markers with the SIP capture clock."""
+    by_frame = {int(packet["frame"]): packet for packet in packets}
+    ingress = frames["ingress"]
+    tag = by_frame[min(frames["alternate"]["final"])]["to"]
+    bounds = {}
+    for entry in journal:
+        message = entry.get("MESSAGE", "")
+        if not isinstance(message, str):
+            continue
+        for action in ("suspend", "resume"):
+            markers = (f"LAB async reply {action} tag={tag}", f"P5 managed CANCEL {action} tag={tag}",
+                       f"P5 managed expiry {action} tag={tag}")
+            if not message.rstrip().endswith(markers):
+                continue
+            if action in bounds:
+                return {}, [f"journal: multiple {action} markers for the alternate dialog"]
+            try:
+                bounds[action] = int(entry.get("_SOURCE_REALTIME_TIMESTAMP") or entry["__REALTIME_TIMESTAMP"]) / 1000000
+            except (KeyError, TypeError, ValueError):
+                return {}, [f"journal: invalid timestamp for {action}"]
+    if set(bounds) != {"suspend", "resume"}:
+        return {}, ["journal: missing suspension or resumption of the alternate dialog"]
+    try:
+        final_at = float(by_frame[min(ingress["final"])]["epoch"])
+        start_at = float(by_frame[min(ingress["cancel"])]["epoch"]) if expect == "canceled" else final_at
+    except (KeyError, ValueError):
+        return {}, ["capture: missing absolute time for the ingress transaction"]
+    delays = {"final_after_suspend_ms": round((final_at - bounds["suspend"]) * 1000, 3),
+              "resume_after_final_ms": round((bounds["resume"] - final_at) * 1000, 3)}
+    if expect == "canceled":
+        delays["cancel_after_suspend_ms"] = round((start_at - bounds["suspend"]) * 1000, 3)
+    if not bounds["suspend"] < start_at <= final_at < bounds["resume"]:
+        return delays, ["ingress must terminate while the alternate reply is suspended"]
+    return delays, []
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture")
@@ -241,12 +279,15 @@ def main():
     mode.add_argument("--initial-cancel", choices=("plain", "ringing"))
     parser.add_argument("--cancel-budget-ms", type=float, help="maximum time from ingress CANCEL to 487 in this fixture")
     parser.add_argument("--require-cancel-to-tag", action="store_true", help="require the same ingress To tag for 200 CANCEL and 487 INVITE")
+    parser.add_argument("--suspension-journal", help="journalctl JSON lines with the isolated guest's suspension markers")
     args = parser.parse_args()
     if args.cancel_budget_ms is not None and (
             args.expect != "canceled" or not math.isfinite(args.cancel_budget_ms) or args.cancel_budget_ms <= 0):
         parser.error("--cancel-budget-ms requires --expect canceled and a positive finite interval")
     if args.require_cancel_to_tag and args.expect != "canceled":
         parser.error("--require-cancel-to-tag requires --expect canceled")
+    if args.suspension_journal and args.expect not in ("canceled", "expired"):
+        parser.error("--suspension-journal requires --expect canceled or --expect expired")
     packets = load_capture(args.capture)
     probe_path = args.concurrent_expiry or args.concurrent_cancel
     if args.initial_cancel:
@@ -258,6 +299,12 @@ def main():
     else:
         result = check_capture(packets, args.expect, cancel_budget_ms=args.cancel_budget_ms,
                                require_cancel_to_tag=args.require_cancel_to_tag)
+    if args.suspension_journal and result["passed"]:
+        with open(args.suspension_journal, encoding="utf-8") as source:
+            timing, errors = check_suspended_reply(packets, result["frames"], map(json.loads, source), args.expect)
+        result["suspension"] = timing
+        result["errors"].extend(errors)
+        result["passed"] = not errors
     print(json.dumps(result, indent=2))
     return int(not result["passed"])
 

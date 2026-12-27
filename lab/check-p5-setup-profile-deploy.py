@@ -22,12 +22,23 @@ def main():
     parser.add_argument("phase", choices=["baseline", "enabled", "rollback"])
     parser.add_argument("profile", type=Path)
     parser.add_argument("evidence", type=Path)
+    parser.add_argument("--seconds", type=int, default=3, help="setup timeout for the enabled revision")
     args = parser.parse_args()
+    if not 1 <= args.seconds <= 2147483647:
+        parser.error("--seconds requires a positive signed 32-bit integer")
     assert {path.name for path in Path("/sys/class/net").iterdir()} == {"lo"}, "isolated guest required"
     deploy = run_path(str(Path(__file__).with_name("check-routing-v2-deploy.py")))
     call, draft, publish = (deploy[name] for name in ("call", "draft", "publish"))
     password = Path("/etc/luminor/sbc/alpha/initial-admin-password").read_text().strip()
-    token = call("POST", "auth/login", 200, {"username": "admin", "password": password})["access_token"]
+    for attempt in range(3):
+        try:
+            token = call("POST", "auth/login", 200, {"username": "admin", "password": password})["access_token"]
+            break
+        except deploy["UnexpectedStatus"] as error:
+            if error.status != 503 or attempt == 2:
+                raise
+            print("API returned 503 during fixture login; retrying", flush=True)
+            time.sleep(1)
     active = call("GET", "config/deployments", 200, token=token)["active"]
     profile = json.loads(args.profile.read_text())
     assert "setup_timeout_seconds" not in profile
@@ -42,7 +53,7 @@ def main():
         assert active["id"] == state["deployment"]["id"]
         assert media_hash == state["media_sha256"]
         if enabled:
-            profile["setup_timeout_seconds"] = 3
+            profile["setup_timeout_seconds"] = args.seconds
             revision = draft(profile, "P5 timeout de bancada", token)
             state["enabled"] = revision
         else:
@@ -60,7 +71,7 @@ def main():
         assert time.monotonic() < deadline, "OpenSIPS did not bind the published listener"
         time.sleep(.1)
     runtime = RUNTIME.read_text()
-    for entry in (MARKER, '"setup_retention", 1', '"cleanup_period", 1', '"setup-timeout=3"'):
+    for entry in (MARKER, '"setup_retention", 1', '"cleanup_period", 1', f'"setup-timeout={args.seconds}"'):
         assert (entry in runtime) == enabled, entry
     state["deployment"] = applied
     state_path.write_text(json.dumps(state, indent=2) + "\n")
