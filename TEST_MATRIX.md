@@ -974,7 +974,7 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | 6 | Acessar a interface web externamente. | ISOLADO | `P9-213A-SSH-CONSOLE-PUBLICATION` confirmou login, consulta e logout no Chromium fora da VM por túnel SSH. Existe prova anterior na Lightsail em `P6-ALPHA-LIGHTSAIL`. |
 | 7 | Criar administrador. | ISOLADO | `P9-213A-SSH-CONSOLE-PUBLICATION` confirmou o bootstrap pelo instalador e o login do administrador no Console. |
 | 8 | Configurar endereçamento. | PARCIAL | `P4-NETWORK-INVENTORY`. Comprovar aplicação, persistência e restauração do endereçamento. |
-| 9 | Configurar SIP listeners. | PARCIAL | `P0-CFG` · `P1-TRUNKS`. Compilação em memória confirmou troca do bind UDP e preservação do socket de controle. Falta publicar, confirmar sockets e Ladder com chamada real e reverter a revisão na mesma VM. [Diagnóstico](docs/installation/v0.1.0-qualification-report.md#publicação-de-listener-e-direção-no-sip-ladder) |
+| 9 | Configurar SIP listeners. | PARCIAL | Em contêiner isolado, o OpenSIPS abriu um único bind SIP em `.20 → .21 → .20`, preservou o socket de controle e respondeu a OPTIONS em cada estágio. Falta publicar, confirmar sockets e Ladder com chamada real e reverter a revisão na mesma VM. [Diagnóstico](docs/installation/v0.1.0-qualification-report.md#publicação-de-listener-e-direção-no-sip-ladder) |
 | 10 | Criar um SIP Trunk de entrada. | ISOLADO | `P1-TRUNKS`. Trunk de entrada funcional na configuração de laboratório. |
 | 11 | Criar dois SIP Trunks de saída. | ISOLADO | `P5-FAILOVER-TLS`. Múltiplos destinos e tentativas em configuração de laboratório. |
 | 12 | Configurar perfis de mídia. | PARCIAL | `RC2-ADMIN-DRAFT` · `RC2-CONSOLE-DRAFT`. Comprovar aplicação do perfil da versão candidata. |
