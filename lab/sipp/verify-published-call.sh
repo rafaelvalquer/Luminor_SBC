@@ -8,6 +8,8 @@ number=${3:-7000}
 uas=${4:-192.168.56.30}
 uac=${LUMINOR_LAB_UAC_IP:-192.168.56.10}
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
+call_timeout=${LUMINOR_LAB_CALL_TIMEOUT_SECONDS:-30}
+[[ $call_timeout =~ ^[1-9][0-9]?$ ]]
 [[ $uac == 192.168.56.10 || ( $uac == 192.168.56.41 && $transport == udp ) ]]
 sipp_transport=()
 capture_filter=udp
@@ -141,7 +143,7 @@ if [[ $sdes == 1 || $sdes_caller == 1 ]]; then
     python3 "$scenarios/sdes-uas.py" "$uas" "$callee_port" "$sbc" "${sdes_options[@]}" "${dtmf_options[@]}" > uas.log 2>&1 &
 else
     sipp -sf uas.xml -i "$uas" -p "$callee_port" -mi "$uas" "${sipp_transport[@]}" \
-        -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -trace_msg -timeout 30s -timeout_error > uas.log 2>&1 &
+        -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -trace_msg -timeout "${call_timeout}s" -timeout_error > uas.log 2>&1 &
 fi
 callee=$!
 sleep .5
@@ -154,7 +156,7 @@ if [[ $python_caller == 1 ]]; then
     python3 "$scenarios/sdes-uas.py" 192.168.56.10 "$sip_port" "$sbc" "${caller_options[@]}" "${dtmf_options[@]}" > uac.log 2>&1
 else
     sipp "$sbc:$sip_port" -sf uac.xml -i "$uac" -p 5060 -mi "$uac" "${sipp_transport[@]}" \
-        -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -timeout 30s -timeout_error > uac.log 2>&1
+        -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -timeout "${call_timeout}s" -timeout_error > uac.log 2>&1
 fi
 wait "$callee"
 callee=

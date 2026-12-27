@@ -32,6 +32,8 @@ O bundle `ba69ea9f` passou preflight, instalação limpa e quatro chamadas TCP, 
 
 O preflight do instalador agora recusa entradas repetidas no índice de pacotes. O manifesto original `213a9e3e` passou e uma cópia com uma linha repetida retornou código 1. O instalador empacotado repetiu os resultados em bancada offline com `--validate-input` e inventário Debian idêntico. [Resultados e hashes](docs/installation/v0.1.0-qualification-report.md#unicidade-das-entradas-do-manifesto-de-pacotes).
 
+No INVITE inicial em TCP, a conexão recusada do primário produziu 408/ACK no ingresso quando o retry permitia apenas 503. Com 408 permitido, tanto a recusa de conexão quanto o fechamento após o INVITE geraram uma tentativa no alternativo em cerca de 31 s, com PCMA bilateral, BYE/200 e drenagem. [PCAPs de transporte TCP](docs/development/routing-p5.md#falha-de-conexão-tcp-durante-o-invite-inicial).
+
 ## Destino do 2xx tardio e publicação do diálogo
 
 A auditoria do bundle de bancada `3348fb06` confirmou três ACKs e dois BYEs pelo destino UDP da tentativa, além de CANCEL comum com 200, 487 e ACK. O verificador versionado passou no PCAP e em 14 regressões. O patch de `b2b_add_dlginfo` preserva os dados anteriores se a alocação falhar e publica o lifetime após instalar o novo diálogo. O módulo compilou em fonte OpenSIPS 3.6.10 com revisão independente. [Resultados e próximos gates](docs/development/routing-p5.md#destino-do-2xx-tardio-e-publicação-do-diálogo).

@@ -82,6 +82,16 @@ if [[ $e164 == 1 ]]; then dialed_number=1132451234; fi
 disabled=${LUMINOR_LAB_FAILOVER_DISABLED:-0}
 [[ $disabled == 0 || ( $disabled == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $retries == 1 ) ]]
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
+tcp_fault=${LUMINOR_LAB_FAILOVER_TCP_FAULT:-}
+timeout_retry=${LUMINOR_LAB_FAILOVER_TIMEOUT_RETRY:-0}
+if [[ $tcp_fault ]]; then
+    [[ $transport == tcp && $retries == 1 && $silent == 0 && $disabled == 0 &&
+       ( $tcp_fault == refused || $tcp_fault == closed ) &&
+       ( $timeout_retry == 0 || $timeout_retry == 1 ) ]]
+    if [[ $timeout_retry == 1 ]]; then retry_code=408; fi
+else
+    [[ $timeout_retry == 0 ]]
+fi
 caller_id=${LUMINOR_LAB_VERIFY_CALLER_ID:-0}
 dtmf_info_leg=${LUMINOR_LAB_SDES_DTMF_INFO_LEG:-}
 [[ -z $dtmf_info_leg || ( ( $dtmf_info_leg == caller || $dtmf_info_leg == callee ) &&
@@ -430,12 +440,17 @@ output.write_text(xml[:start] + provisional + '\n  <pause milliseconds="250"/>\n
 PY
     primary_scenario="$out/primary/early.xml"
 fi
-(
-    cd "$out/primary"
-    exec sipp -sf "$primary_scenario" -i 192.168.56.30 -p "$endpoint_port" "${sipp_transport[@]}" \
-        -m 1 -l 1 -trace_msg -timeout 20s -timeout_error > sipp.log 2>&1
-) &
-primary=$!
+if [[ $tcp_fault == closed ]]; then
+    python3 -B "$repo/lab/sipp/close-initial-tcp.py" >"$out/primary/close.log" 2>&1 &
+    primary=$!
+elif [[ $tcp_fault != refused ]]; then
+    (
+        cd "$out/primary"
+        exec sipp -sf "$primary_scenario" -i 192.168.56.30 -p "$endpoint_port" "${sipp_transport[@]}" \
+            -m 1 -l 1 -trace_msg -timeout 20s -timeout_error > sipp.log 2>&1
+    ) &
+    primary=$!
+fi
 if [[ $retries == 2 || $exhaust == 1 ]]; then
     alternate_ip=192.168.56.31
     if [[ $retries == 2 ]]; then alternate_ip=192.168.56.32; fi
@@ -448,8 +463,13 @@ if [[ $retries == 2 || $exhaust == 1 ]]; then
     alternate=$!
 fi
 sleep .25
-kill -0 "$primary"
+if [[ $primary ]]; then kill -0 "$primary"; fi
 scenario="$repo/lab/sipp/p0-uac.xml"
+if [[ $tcp_fault ]]; then
+    sed 's/rrs="true" timeout="10000"/rrs="true" timeout="48000"/' "$scenario" >"$out/transport-uac.xml"
+    scenario="$out/transport-uac.xml"
+    export LUMINOR_LAB_CALL_TIMEOUT_SECONDS=55
+fi
 if [[ $media == 1 ]]; then
     sed -e 's/RTP\/AVP 8$/RTP\/AVP 8 9 101/' \
         -e '/^a=rtpmap:8 /a a=rtpmap:9 G722/8000\na=rtpmap:101 telephone-event/8000' \
@@ -541,10 +561,26 @@ else
     bash "$repo/lab/sipp/verify-published-call.sh" "$out/call" 192.168.56.20 "$dialed_number" 192.168.56.31 "$scenario" \
         > "$out/call-results.txt" 2>&1 || call_exit=$?
 fi
-wait "$primary"
+if [[ $primary ]]; then wait "$primary"; fi
 primary=
 if [[ $alternate ]]; then wait "$alternate"; alternate=; fi
 cat "$out/call-results.txt"
+if [[ $tcp_fault ]]; then
+    options=()
+    if [[ $tcp_fault == closed ]]; then options+=(--closed); fi
+    if [[ $timeout_retry == 1 ]]; then
+        [[ $call_exit == 0 ]] || exit "$call_exit"
+        options+=(--retry)
+    fi
+    python3 -B "$repo/lab/check-p1-tcp-failure.py" "$out/call/call.pcap" "${options[@]}" >"$out/transport-result.json"
+    grep -Fxq '0 packets dropped by kernel' "$out/call/tcpdump.log"
+    python3 "$repo/lab/rtpengine_ng.py" list >"$out/sessions-after.json"
+    python3 -c 'import json, sys; result = json.load(sys.stdin); assert result["result"] == "ok" and not result["calls"]' \
+        <"$out/sessions-after.json"
+    sha256sum "$out/call/call.pcap" "$out/transport-result.json" "$out/sessions-after.json" >"$out/SHA256SUMS"
+    echo "PASS: TCP $tcp_fault, retry by 408=$timeout_retry and no remaining media sessions"
+    exit 0
+fi
 if [[ $transport == tls ]]; then
     grep -Eh '^INVITE sips?:' "$out"/primary/*_messages.log > "$out/primary-invite.txt"
     grep -Eh '^SIP/2.0 503 ' "$out"/primary/*_messages.log > "$out/primary-response.txt"

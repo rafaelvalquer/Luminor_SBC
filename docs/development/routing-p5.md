@@ -835,3 +835,19 @@ A suíte Python de laboratório passou seus 166 testes com `python3 -B -m unitte
 No simulador de rotas, selecione **HMR de INVITE inicial** ou **HMR de resposta ao INVITE**. Informe a revisão, o trunk de ingresso e a mensagem SIP. Para resposta, informe também o número recebido no INVITE. A prévia exibe original, resultado, cabeçalhos alterados, mapeamento de código e hashes da revisão. O conteúdo é exibido como texto. A interface preserva CRLF de uma mensagem colada por inteiro enquanto o texto permanecer intacto.
 
 A revisão de frontend `6be1872` passou no build TypeScript 5.9.3 e Vite 7.3.8, além de cinco testes em Chrome 158 via Playwright com fixtures, incluindo autenticação, simulador anterior, limite UTF-8 e validação 422. Na API real do Alpha, a revisão de demonstração 8 confirmou uma adição no INVITE, uma adição na resposta, 503 → 502, os dois hashes da revisão, erro 422 e revogação no logout. O rascunho permaneceu sem publicação nas engines.
+
+## Falha de conexão TCP durante o INVITE inicial
+
+Em contêiner Debian 13 amd64 sem rede externa, o core OpenSIPS 3.6.10 e os módulos pareados do bundle `629a8018` completaram o controle TCP com 503 do primário e atendimento no alternativo. Os dois sentidos entregaram áudio PCMA com os tons esperados e o RTPengine drenou após BYE.
+
+A regressão usa `lab/verify-p5-failover.sh` com `LUMINOR_LAB_COMPILED=1` e `LUMINOR_LAB_SIP_TRANSPORT=tcp`. A combinação de `LUMINOR_LAB_FAILOVER_TCP_FAULT` com `LUMINOR_LAB_FAILOVER_TIMEOUT_RETRY` define o cenário.
+
+| Falha primária | Retry | Resultado observado |
+|---|---|---|
+| `refused` | `0` | SYN/RST no primário no quadro 11. O ingresso recebeu 408 no quadro 14 e enviou o ACK correspondente no quadro 16. Nenhuma tentativa no alternativo. |
+| `refused` | `1` | SYN/RST no quadro 11 e um único INVITE ao alternativo no quadro 19. |
+| `closed` | `1` | O primário aceitou a conexão, recebeu o INVITE completo e enviou FIN no quadro 15 sem resposta SIP. Um único INVITE ao alternativo no quadro 25. |
+
+Nos dois cenários com atendimento, as pernas completaram 200/ACK e BYE/200, com 20 de 20 janelas de tom PCMA por ponta. Os três casos de falha terminaram com zero sessões NG e zero descartes de captura. O verificador `lab/check-p1-tcp-failure.py` correlaciona a identidade SIP ao evento TCP. O intervalo observado de cerca de 31 s vem do temporizador nativo da transação nessa bancada. O prazo gerenciado da fixture UDP e a falha equivalente em TLS seguem com verificações próprias.
+
+O índice `LuminorP7Recovery:/root/luminor-p7/p1-tcp-transport.ouaPF7/validated-sha256.txt` conferiu com SHA-256 `56f5ee516c9e21e89faba36840b6bb64d6b0e099677305e02dab5f7941803188`. Ele vincula a captura do controle 503, os três índices de falha e os hashes das engines.
