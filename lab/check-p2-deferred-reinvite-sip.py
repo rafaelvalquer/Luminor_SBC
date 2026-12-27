@@ -229,18 +229,19 @@ class Leg:
 
 class Call:
     def __init__(self, stack, endpoints=ENDPOINTS, *, ssrc_base=0x12340000, signaling=None,
-                 relay_address=None, transport="udp", caller_netns=None, callee_signaling=None):
+                 relay_address=None, transport="udp", caller_netns=None, callee_signaling=None, callee_netns=None):
         signaling = signaling or SBC
-        if caller_netns is None:
-            caller = Leg(stack, 0, endpoints, signaling=signaling, transport=transport)
-        else:
-            with open("/proc/self/ns/net", "rb") as current, open(caller_netns, "rb") as isolated:
+        def leg_in_namespace(side, target, namespace):
+            if namespace is None:
+                return Leg(stack, side, endpoints, signaling=target, transport=transport)
+            with open("/proc/self/ns/net", "rb") as current, open(namespace, "rb") as isolated:
                 os.setns(isolated.fileno(), os.CLONE_NEWNET)
                 try:
-                    caller = Leg(stack, 0, endpoints, signaling=signaling, transport=transport)
+                    return Leg(stack, side, endpoints, signaling=target, transport=transport)
                 finally:
                     os.setns(current.fileno(), os.CLONE_NEWNET)
-        self.legs = [caller, Leg(stack, 1, endpoints, signaling=callee_signaling or signaling, transport=transport)]
+        self.legs = [leg_in_namespace(0, signaling, caller_netns),
+                     leg_in_namespace(1, callee_signaling or signaling, callee_netns)]
         self.relay_address = relay_address or signaling[0]
         self.ssrc_base = ssrc_base
         self.samples = (0x55 ^ (ssrc_base & 0xff), 0xd5 ^ (ssrc_base & 0xff))

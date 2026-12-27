@@ -76,7 +76,8 @@ def hep_endpoints(capture, protocol):
                    socket.inet_ntoa(chunks[4]), str(int.from_bytes(chunks[8], "big")))
 
 
-def capture_call(ip, out, call_type, sample_width, transport, *, caller_netns=None, advertised_ip=None):
+def capture_call(ip, out, call_type, sample_width, transport, *, caller_netns=None, advertised_ip=None,
+                 relay_address=BASE, callee_netns=None):
     signaling_ip = advertised_ip or ip
     capture = out / "call.pcap"
     with (out / "tcpdump.log").open("w") as log:
@@ -87,6 +88,8 @@ def capture_call(ip, out, call_type, sample_width, transport, *, caller_netns=No
             capture_interface = "any"
             capture_limits = ["-B", "4096", "-s", "8192"]
             capture_filter = "udp and (port 5060 or port 41000 or port 41001 or dst port 9060)"
+            if callee_netns:
+                capture_filter = "udp and (port 5060 or portrange 20000-20199 or dst port 9060)"
         monitor = subprocess.Popen(["tcpdump", "--immediate-mode", "-ni", capture_interface, "-U", *capture_limits,
                                     "-w", str(capture), capture_filter], stdout=log, stderr=log)
         try:
@@ -95,11 +98,21 @@ def capture_call(ip, out, call_type, sample_width, transport, *, caller_netns=No
                 assert monitor.poll() is None and time.monotonic() < deadline, "tcpdump did not start"
                 time.sleep(.05)
             with ExitStack() as stack:
-                call = call_type(stack, signaling=(signaling_ip, 5060), relay_address=BASE, transport=transport,
-                                 caller_netns=caller_netns, callee_signaling=(ip, 5060))
+                call = call_type(stack, signaling=(signaling_ip, 5060), relay_address=relay_address, transport=transport,
+                                 caller_netns=caller_netns, callee_signaling=(ip, 5060), callee_netns=callee_netns)
                 call.setup()
                 if caller_netns:
-                    call.sample("nat-learning")
+                    attempts = 3 if callee_netns else 1
+                    for attempt in range(1, attempts + 1):
+                        try:
+                            call.sample("nat-learning")
+                        except TimeoutError:
+                            if attempt == attempts:
+                                raise
+                        else:
+                            break
+                    if callee_netns:
+                        (out / "nat-learning.json").write_text(json.dumps({"attempts": attempt}) + "\n")
                 call.sample("listener-publication")
                 received = call.received["listener-publication"]
                 assert received == [sample_width, sample_width], received

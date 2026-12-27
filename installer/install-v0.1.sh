@@ -391,7 +391,7 @@ if sys.argv[2] == "1":
 PY
 fi
 validate_bindings() {
-    python3 - "$work/config/rtpengine.conf" "$work/config/opensips.cfg" "$private_ip" "$validate_only" <<'PY'
+    python3 - "$work/config/rtpengine.conf" "$work/config/opensips.cfg" "$private_ip" "${1:-$validate_only}" <<'PY'
 import configparser
 import ipaddress
 import json
@@ -405,8 +405,17 @@ address = str(ipaddress.IPv4Address(private))
 settings = configparser.ConfigParser(interpolation=None)
 with open(media, encoding="utf-8") as stream:
     settings.read_file(stream)
-if settings["rtpengine"].get("interface") != address:
+media_bind, separator, media_advertised = settings["rtpengine"].get("interface", "").partition("!")
+if media_bind != address:
     sys.exit("media interface does not match --private-ip")
+if separator:
+    try:
+        advertised_ip = ipaddress.IPv4Address(media_advertised)
+    except ipaddress.AddressValueError:
+        sys.exit("media advertised address must be an IPv4 address")
+    if (advertised_ip.packed[0] == 0 or advertised_ip.is_loopback or advertised_ip.is_link_local
+            or advertised_ip.is_multicast or advertised_ip.is_reserved):
+        sys.exit("media advertised address must be IPv4 unicast outside loopback and link-local")
 if settings["rtpengine"].get("listen-ng") != "127.0.0.1:2223":
     sys.exit("NG must use the local control socket")
 if validate_only == "0":
@@ -429,6 +438,9 @@ PY
 }
 if ((w2_deferred || validate_only)); then
     listeners=$(validate_bindings)
+else
+    # Validate the files before APT, even when iproute2 is not installed yet.
+    validate_bindings 1 >/dev/null
 fi
 if ((validate_only)); then
     if ((ng_context_identity)); then printf '%s\n' 'B2B NG identity capability and marked profile verified'; fi
