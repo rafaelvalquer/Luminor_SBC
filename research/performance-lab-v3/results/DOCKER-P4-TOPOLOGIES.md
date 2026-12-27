@@ -134,6 +134,24 @@ Cada codec completou 904 chamadas a 10 CAPS, com média de 253,025 simultâneas,
 
 O processo SIPp de maior média ficou em 6,508% de um núcleo no PCMU e 6,203% no G.729. Os braços 1×4 e 2×2 com as mesmas fontes entraram na fila para completar o primeiro bloco comparável c252 por codec. [Evidências](../EXECUTION_STATE.json)
 
+#### Matriz PCMU em c252/60 s
+
+Os três braços 4×1 → 2×2 → 1×4 passaram com a mesma imagem, fontes, quatro vCPUs, quatro shards e 904 chamadas concluídas a 10 CAPS. O 4×1 antecedeu o próximo braço em oito minutos. Nenhuma sessão residual permaneceu.
+
+| Topologia | CPU RTPengine (µs/pacote) | CPU cgroup (µs/pacote) | RSS (MiB) | SIP p99 (ms) | RTP p95 / p99 (ms) | Jitter de ingresso máximo (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1×4 | 22,122 | 49,616 | 139,14 | 7,966 | 0,151 / 0,592 | 4,547 |
+| 2×2 | 18,659 | 43,521 | 172,41 | 15,540 | 0,062 / 0,112 | 3,519 |
+| 4×1 | 16,232 | 40,097 | 237,16 | 32,450 | 0,138 / 0,202 | 3,710 |
+
+Em relação ao 1×4, a CPU RTPengine por pacote caiu 15,66% no 2×2 e 26,63% no 4×1. O 2×2 teve o menor RTP p99 e o 1×4 o menor SIP p99. O 4×1 usou 98,02 MiB a mais de RSS frente ao 1×4. Reproduza em ordem inversa antes de escolher a configuração de maior capacidade. O SHA-256 do comparativo é `a7e9634e460966891fbdbaa32b2707fab59576cddc34b138bdc13361cf8dccfc`. [Evidências](../EXECUTION_STATE.json)
+
+#### Matriz parcial G.729 em c252/60 s
+
+O 4×1 e o controle 1×4 passaram com 904 chamadas a 10 CAPS, zero resíduos e os mesmos hashes de fonte. O 4×1 usou 15,403 µs de CPU RTPengine por pacote frente a 22,940 µs no 1×4, diferença de −32,86%. RSS foi 237,41/138,89 MiB, SIP p99 de 31,179/6,586 ms, RTP p95 de 0,135/0,073 ms, RTP p99 de 0,280/0,155 ms e jitter máximo de 4,549 ms nos dois braços. O 4×1 acrescentou 98,52 MiB de RSS. O SHA-256 da comparação parcial é `a7179b89bd78a33598177127eb5e0db979d7169379c9e04d1f1f17e974a7086e`.
+
+Os dois ensaios 2×2 desse bloco ficaram inválidos por ordenação no relógio de parede. Na primeira tentativa, a resposta de OFFER ficou 0,786 ms antes do pedido no timestamp, com registro posterior no PCAP e recuo amostrado de 1,1059 ms. Na segunda, ANSWER ficou 0,547 ms antes de OFFER no timestamp e quatro registros depois na captura. A amostragem integral da rampa mostrou recuo de 1,4183 ms no intervalo. Cada tentativa registrou 2.712 pedidos e 2.712 respostas NG. Os dois braços aprovados formam o comparativo parcial. A comparação histórica de 1×4 com 2×2 em duas ordens permanece disponível em seu próprio perfil. [Evidências](../EXECUTION_STATE.json)
+
 ## Implicações para integração
 
 O perfil P4 por tronco associa cada shard a um set com um único socket NG. Aumentar o número de daemons também aumenta a quantidade de pools RTP, sockets NG e processos a supervisionar. A seleção e a recuperação após falha precisam ser exercitadas com a política do produto, incluindo novas chamadas, manutenção da afinidade das chamadas ativas e drenagem. Os gates atuais de carga verificam a distribuição entre instâncias e o encerramento normal. A regressão de ciclo SIP em 2×2 e 4×1 tem evidência própria. [Ciclo SIP P4](P4-BRIDGE-DUAL.md#cancel-e-re-invite)

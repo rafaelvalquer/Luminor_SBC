@@ -11,6 +11,8 @@
 | Quatro topologias com oito vCPUs em PCMU a c128/30 s | PASS exploratório | 480 chamadas a 10 CAPS por braço com sete gates aprovados. 8×1 usou menos CPU e mais memória. 2×4 teve o menor RTP p99. [Resultados](results/DOCKER-P4-TOPOLOGIES.md#pcmu-em-oito-vcpus-sbc) |
 | Quatro topologias com oito vCPUs em G.729 a c128/30 s | PASS exploratório | 480 chamadas a 10 CAPS por braço, sete gates e zero resíduos. 8×1 usou menos CPU e teve RTP p99 mais alto. 2×4 teve o menor RTP p99. [Resultados](results/DOCKER-P4-TOPOLOGIES.md#g729-em-oito-vcpus-sbc) |
 | Pass-through PCMU e G.729 4×1 c252/60 s no Docker | PASS exploratório | 904 chamadas a 10 CAPS por codec, sete gates e 4.556.162 registros de mídia por braço. Controles do mesmo bloco em execução. [Resultados](results/DOCKER-P4-TOPOLOGIES.md#41-pcmu-e-g729-em-c25260-s) |
+| PCMU c252/60 s em 1×4, 2×2 e 4×1 | PASS exploratório | 904 chamadas por braço a 10 CAPS. CPU RTPengine por pacote caiu 15,66% e 26,63% em 2×2 e 4×1 frente ao 1×4. [Matriz](results/DOCKER-P4-TOPOLOGIES.md#matriz-pcmu-em-c25260-s) |
+| G.729 c252/60 s em 1×4, 2×2 e 4×1 | PASS em 1×4 e 4×1. Duas medições inválidas em 2×2 | 4×1 usou 32,86% menos CPU por pacote e 98,52 MiB adicionais de RSS frente ao 1×4. As duas tentativas 2×2 registraram inversões NG sob recuos do relógio de parede. [Matriz parcial](results/DOCKER-P4-TOPOLOGIES.md#matriz-parcial-g729-em-c25260-s) |
 | P0.1 argumentos | Unidades e canário PASS | Canário 3.0 Ryzen confirmou quatro pollers, quatro epolls e 380/380 chamadas. |
 | P0.2 replay | PASS diagnóstico | Três estimativas reproduzidas; A2b INCONCLUSIVE. |
 | P0.3 atribuição e memória | Unidades PASS | PID reciclado, descendentes e cgroup cobertos em fixtures. |
