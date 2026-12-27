@@ -25,6 +25,8 @@ Sem `--check-only`, o padrão é a qualificação de 10 s a 1 CAPS por classe. P
 
 No degrau de 34 CAPS, use `--seconds 300 --bridge-caps 17 --transcode-caps 17`. O limite de captura operacional nesse degrau é 896 MiB, conforme a rodada de referência de 34 CAPS, que reteve cerca de 851 MB. A janela de 32 CAPS conserva 768 MiB.
 
+Para cruzar Standard RC.2 e Luminor RC.2, mantenha a suíte instrumentada `reference` nos dois braços e use `--codec reference` ou `--codec optimized`. O executor confere o SHA-256 da biblioteca já presente no laboratório, cria uma vista privada por links e verifica o mapeamento do daemon no início e no fim. `--codec historical` seleciona a biblioteca do Perfil F histórico. Registre a confirmação de áudio antes de iniciar carga.
+
 O executor imprime o caminho da rodada nova em `/var/tmp`. Os logs de erro do runner, o resultado por bloco e as capturas ficam no host autorizado. O processo exige a verificação do navegador durante a janela. Em erro, use o código de saída e o relatório remoto para classificar a rodada.
 
 Após o encerramento do executor, execute o verificador histórico de latência no mesmo host, indicando o diretório `1-individual` como `$case`. A aprovação do executor cobre os gates SIP, RTP e operacionais. Para a comparação de carga, confira também p99 interno de até 5 ms para Bridge, transcoding e total.

@@ -22,6 +22,10 @@ CONSOLE_CHECK = "lab/performance/check-console-operations.cjs"
 EVIDENCE = "lab/performance/evidence/observability-full-profile-32-caps-300s-hostinger.json"
 TONE_SHA256 = "72a2726e6d5cab97ee5c9450d8a6db31a965b0c80279dcbafad97b7f0c632a19"
 STANDARD_CODEC_SHA256 = "3c8586e46fc25e4cfb5a7d4ad76c0861e45116e8960c8541005dda8c29810c2d"
+RC2_CODECS = {
+    "reference": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+    "optimized": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+}
 SIPP_SHA256 = "0e5f7d9d62a4082284a998db52a18490ccb04cbb0e2e2f6bd31d09872e55a4ac"
 SIPP_WRAPPER_SHA256 = "83dd2aece619071b9d3db7a7d8d1ec71c9c0e904a0f25f19ee129c7d8deb17f5"
 SSH = ("ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8")
@@ -53,6 +57,10 @@ def historical_file(path):
     return subprocess.check_output(["git", "show", f"{HISTORY}:{path}"], cwd=ROOT)
 
 
+def rc2_library(variant):
+    return f"/tmp/luminor-cps10-rc2/{variant}/lib/libbcg729.so.0"
+
+
 def preflight_script(args, evidence):
     expected = evidence["sha256_runtime"]
     files = {
@@ -64,6 +72,8 @@ def preflight_script(args, evidence):
         args.tone: TONE_SHA256,
         args.collector: expected["luminor-sip-trace-collector"],
     }
+    if args.codec != "historical":
+        files[rc2_library(args.codec)] = RC2_CODECS[args.codec]
     for name in ("opensips", "rtpengine", "luminor-cdr-spool", "tm.so", "b2b_logic.so",
                  "b2b_entities.so", "rtp_relay.so", "rtpengine.so", "httpd.so", "prometheus.so",
                  "tracer.so", "proto_hep.so"):
@@ -147,7 +157,7 @@ def historical_runner_hash():
     return "5ca05ce65b534eb10d92ecf440ff9c549fc7bd4e1e7b654e505fb688b1e080c4"
 
 
-def reference_command(args, output):
+def reference_command(args, output, engines):
     base = args.suite
     env = {
         "PYTHONDONTWRITEBYTECODE": "1",
@@ -167,8 +177,44 @@ def reference_command(args, output):
     return "exec " + shlex.join([
         "env", *(f"{key}={value}" for key, value in env.items()),
         "bash", runner_base + "/lab/run-routing-benchmark-native.sh",
-        args.pg, base + "/combined", args.generator, args.tone, output, str(args.seconds), "individual",
+        args.pg, engines, args.generator, args.tone, output, str(args.seconds), "individual",
     ])
+
+
+def codec_runtime(args, output):
+    base = args.suite + "/combined"
+    if args.codec == "historical":
+        return base
+    view = output + "/engines"
+    remote(f"""set -eu
+base={shlex.quote(base)}
+view={shlex.quote(view)}
+mkdir -m 0711 -- "$view" "$view/lib"
+ln -s -- "$base/bin" "$base/modules" "$view/"
+for file in "$base"/lib/*; do
+    test -f "$file"
+    if test "${{file##*/}}" != libbcg729.so.0; then ln -s -- "$file" "$view/lib/"; fi
+done
+ln -s -- {shlex.quote(rc2_library(args.codec))} "$view/lib/libbcg729.so.0"
+""", action="preparação do runtime RC.2")
+    return view
+
+
+def verify_loaded_codec(args, work):
+    if args.codec == "historical":
+        return
+    check = """import json
+import sys
+from pathlib import Path
+report = json.loads(Path(sys.argv[1]).read_bytes())
+for phase in ("start", "end"):
+    observed = {item["sha256"] for item in report["bcg729_mappings_at_" + phase]}
+    if observed != {sys.argv[2]}:
+        raise SystemExit("RC.2 mapping differs from expected library")
+"""
+    command = shlex.join(["python3", "-B", "-c", check, f"{work}/1-individual/state/media-process.json",
+                          RC2_CODECS[args.codec]])
+    remote(command, action="verificação da biblioteca RC.2 no daemon")
 
 
 def line_queue(stream, prefix):
@@ -277,7 +323,8 @@ def run(args):
     if not re.fullmatch(r"/var/tmp/lf\.[A-Za-z0-9]{8}", output):
         raise RuntimeError("pasta de evidências remota fora do escopo")
     print(f"Perfil F: {output}", flush=True)
-    command = reference_command(args, output) + f" 2>{output}/runner.stderr"
+    engines = codec_runtime(args, output)
+    command = reference_command(args, output, engines) + f" 2>{output}/runner.stderr"
     with subprocess.Popen(ssh_command(command), stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as runner:
         try:
@@ -289,6 +336,7 @@ def run(args):
             browser_proof(args, env, work + "/1-individual/state/operator", runner)
             if runner.wait(timeout=args.seconds + 360):
                 raise RuntimeError("o executor negou aprovação; confira os artefatos privados")
+            verify_loaded_codec(args, work)
             print("Perfil F aprovado pelo executor de laboratório.")
         except BaseException:
             if runner.poll() is None:
@@ -309,6 +357,7 @@ def main():
     parser.add_argument("--check-only", action="store_true")
     parser.add_argument("--candidate-suite", type=remote_path)
     parser.add_argument("--candidate-manifest-sha256")
+    parser.add_argument("--codec", choices=("historical", *RC2_CODECS), default="historical")
     args = parser.parse_args()
     if not (10 <= args.seconds <= 1800 and all(1 <= rate <= 80 and rate * args.seconds <= 5100
                 for rate in (args.bridge_caps, args.transcode_caps))):
@@ -318,6 +367,8 @@ def main():
             parser.error("--candidate-suite exige o SHA-256 do manifesto candidato")
     elif args.candidate_manifest_sha256:
         parser.error("o manifesto candidato exige --candidate-suite")
+    if args.codec != "historical" and not args.candidate_suite:
+        parser.error("o RC.2 exige uma suíte instrumentada para comprovar o mapeamento no daemon")
     args.calls = args.seconds * (args.bridge_caps + args.transcode_caps)
     # The historical 34 CAPS run used 896 MiB to retain the 850 MB operational PCAP.
     args.capture_mib = 896 if args.calls > 9600 else 768

@@ -50,10 +50,53 @@
       "route_p99_ms": 6.435,
       "classification": "FAIL_P99_ROTA"
     },
+    "rc2_canaries": {
+      "reference": {
+        "directory": "/var/tmp/lf.ffZdM7FH/luminor-p7-native.1ll4YkTf/1-individual",
+        "result_sha256": "3b80de81cca6b79d7b93775aa000284a19b3d0463c6df52d3a4d3857a55d4cf9",
+        "media_process_sha256": "1940bc4ce340e34692bcc44afe56bcbe50d1cc68cd541d429c171098ac8f8f51",
+        "classification": "PASS_FUNCIONAL"
+      },
+      "optimized": {
+        "directory": "/var/tmp/lf.yZBJLNMW/luminor-p7-native.V9SvutxI/1-individual",
+        "result_sha256": "212644e8b9f5ad9c36a07cd309115ebb2cab973df0060bd6b09622b102fb43b3",
+        "media_process_sha256": "95da1b8af2c7a7b9b05e6fb707f0c6c202cfb6c1e2211ae8b7b7e2c21e375acf",
+        "classification": "PASS_FUNCIONAL"
+      }
+    },
+    "rc2_reference_28": {
+      "directory": "/var/tmp/lf.K2yYJL2n/luminor-p7-native.sfZ8GjSc/1-individual",
+      "classification": "RUNNING"
+    },
     "instrumented_reference_30": {
       "directory": "/var/tmp/lf.mk5sqsQq/luminor-p7-native.6wDt5gdg/1-individual",
       "manifest_sha256": "f143fb9ede35d42962b5d197092a4a3f5c467449ef3304e2f4d580057479f2f8",
-      "classification": "RUNNING"
+      "result_sha256": "824834d100a7ea1b287473591c99e5389d322cf15371a40c1a4d8d16226a0cfb",
+      "media_process_sha256": "75b9f3b529743b83c37846a1deb412082920056c8c89a188e1b75952a207380d",
+      "route_p99_ms": 5.348,
+      "cpu_stat_samples": {
+        "vcpu_order": [0, 1, 2, 3],
+        "columns": ["user", "nice", "system", "idle", "iowait", "irq", "softirq", "steal"],
+        "2026-12-27T20:03:38Z": [
+          [2861260, 2433306, 1668885, 165354169, 70393, 0, 505754, 760107],
+          [2793063, 2118359, 1673403, 165673531, 64321, 0, 374705, 805328],
+          [1599719, 1903030, 1282815, 167349958, 149322, 0, 889341, 788312],
+          [1665553, 1820151, 1325708, 167390408, 77266, 0, 687333, 787477]
+        ],
+        "2026-12-27T20:05:18Z": [
+          [2862393, 2433306, 1669935, 165360017, 71028, 0, 505871, 760969],
+          [2794193, 2118359, 1674516, 165679420, 64850, 0, 374802, 806197],
+          [1601050, 1903030, 1284020, 167353954, 152361, 0, 889561, 789013],
+          [1665870, 1820151, 1326451, 167396607, 78797, 0, 687858, 788175]
+        ],
+        "2026-12-27T20:07:11Z": [
+          [2863401, 2433306, 1671137, 165366813, 71748, 0, 505982, 761853],
+          [2795231, 2118359, 1675724, 165686262, 65468, 0, 374905, 807082],
+          [1602625, 1903030, 1285445, 167358638, 155690, 0, 889806, 789722],
+          [1666179, 1820151, 1327207, 167403745, 80509, 0, 688411, 788871]
+        ]
+      },
+      "classification": "FAIL_P99_ROTA"
     }
   },
   "docker_p4_daemon_failure": {
