@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+from runpy import run_path
 import secrets
 import shutil
 import signal
@@ -187,6 +188,21 @@ def snapshot(ports: tuple[int, ...]) -> dict[int, list[str]]:
     return {port: ng.list_calls(port=port, limit=10)["calls"] for port in ports}
 
 
+def validate_rc2(args):
+    if not args.rc2_variant:
+        return None
+    from bridge_rc2 import ToneMedia
+
+    candidate = Path(__file__).resolve().parents[1] / "candidate" / "run.py"
+    hashes = run_path(str(candidate))["RC2_SHA256"]
+    for path, name in ((args.rc2_lib, args.rc2_variant), (args.g729_lib, "reference")):
+        if not path.name.startswith("libbcg729.so") or hashlib.sha256(path.read_bytes()).hexdigest() != hashes[name]:
+            raise ValueError(f"Biblioteca RC.2 inválida para o perfil {name}.")
+    sys.path.append(str(REPO / "lab"))
+    mapped_hash = run_path(str(REPO / "lab/verify-rc2-dual-rtpengine.py"))["mapped_hash"]
+    return ToneMedia, hashes[args.rc2_variant], hashes["reference"], mapped_hash
+
+
 def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
     if args.lifecycle:
         from bridge_lifecycle import exercise
@@ -204,10 +220,13 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
     for binary in binaries:
         if not binary.is_file() or not os.access(binary, os.X_OK):
             raise ValueError(f"Executável ausente: {binary}")
-    for tool in ("ip", "taskset", "tcpdump", "tshark"):
+    rc2 = validate_rc2(args)
+    if rc2:
+        media_class, engine_hash, reference_hash, mapped_hash = rc2
+    for tool in ("ip", "taskset", "tcpdump", "tshark", *(("ffmpeg",) if rc2 else ())):
         if not shutil.which(tool):
             raise ValueError(f"Executável ausente: {tool}")
-    config = prepare(args.out, args.arm, cpus, args.runtime / "modules", dialogs=args.dialogs)
+    config = prepare(args.out, args.arm, cpus, args.runtime / "modules", dialogs=args.dialogs, transcode=bool(rc2))
     setup_network(args.parent_netns, args.out, peers)
     if not args.lifecycle:
         scenarios.write_scenarios(args.out, "bridge", 14, [number for _, _, number in peers])
@@ -218,6 +237,9 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                  if key not in ("LD_LIBRARY_PATH", "LD_PRELOAD")}
     runtime = args.runtime
     runtime_env = {**clean_env, "LD_LIBRARY_PATH": f"{runtime / 'lib'}:{runtime / 'modules'}"}
+    engine_env = dict(runtime_env)
+    if rc2:
+        engine_env["LD_PRELOAD"] = str(args.rc2_lib)
     sipp_env = dict(runtime_env)
     if args.sipp_lib_dir is not None:
         sipp_env["LD_LIBRARY_PATH"] += f":{args.sipp_lib_dir}"
@@ -247,13 +269,14 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                  (args.out / "tcpdump.log").read_text(errors="replace"), 4, "captura local")
         daemons = []
         affinity = {}
+        mappings = {}
         for daemon in layout:
             flags = ["--config-file=none", "--foreground", "--log-stderr", "--table=-1",
                      f"--interface={SBC_IP}", f"--listen-ng=127.0.0.1:{daemon.ng_port}",
                      f"--port-min={daemon.port_min}", f"--port-max={daemon.port_max}",
                      f"--num-threads={len(daemon.cpus)}", "--delete-delay=0",
                      "--timeout=120", "--silent-timeout=120"]
-            proc = launch(f"rtpengine-{daemon.set_id}", [str(rtpengine), *flags], daemon.cpus, runtime_env)
+            proc = launch(f"rtpengine-{daemon.set_id}", [str(rtpengine), *flags], daemon.cpus, engine_env)
             daemons.append(proc)
             wait_for(lambda: proc.poll() is None and ng.ping(port=daemon.ng_port, timeout=0.20),
                      8, f"ping NG do set {daemon.set_id}")
@@ -272,7 +295,15 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             if any(mask != sorted(daemon.cpus) for mask in policy.values()):
                 raise RuntimeError(f"Afinidade efetiva divergente no set {daemon.set_id}.")
             affinity[daemon.set_id] = policy
+            if rc2:
+                observed = mapped_hash(proc.pid, args.rc2_lib)
+                executable = hashlib.sha256(Path(f"/proc/{proc.pid}/exe").read_bytes()).hexdigest()
+                if observed != engine_hash or executable != hashlib.sha256(rtpengine.read_bytes()).hexdigest():
+                    raise RuntimeError(f"ELF ativo divergente no set {daemon.set_id}.")
+                mappings[daemon.ng_port] = {"pid": proc.pid, "lib_sha256": observed, "exe_sha256": executable}
         write_json(args.out / "media-affinity.json", affinity)
+        if rc2:
+            write_json(args.out / "rc2-runtime.json", mappings)
         before = snapshot(ports)
         if any(before.values()):
             raise RuntimeError("Há sessões NG antes do primeiro diálogo.")
@@ -299,10 +330,13 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             controls_ng[probe.call_id.decode()] = sessions
 
         lanes = None
+        tone_media = None
         if args.lifecycle:
+            if rc2:
+                tone_media = media_class(args.out, args.g729_lib)
             os.sched_setaffinity(0, gen_cpus)
             try:
-                lanes = exercise(layout, daemons, dialogs=args.dialogs)
+                lanes = exercise(layout, daemons, dialogs=args.dialogs, media=tone_media)
             finally:
                 os.sched_setaffinity(0, allowed)
             codes = {}
@@ -341,6 +375,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             drained = wait_for(lambda: with_count(0), 4, "drenagem depois do último BYE")
         if any(proc.poll() is not None for proc in (sip, *daemons)):
             raise RuntimeError("Uma engine encerrou antes da drenagem.")
+        if rc2 and any(mapped_hash(proc.pid, args.rc2_lib) != engine_hash for proc in daemons):
+            raise RuntimeError("Mapeamento RC.2 mudou durante o ciclo.")
         final_stats = {port: ng.statistics(port=port) for port in ports}
 
         ng_evidence = {"before": before, "drained": drained, "controls": controls_ng,
@@ -350,6 +386,9 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         else:
             ng_evidence["lifecycle"] = lanes
         write_json(args.out / "ng.json", ng_evidence)
+        if tone_media is not None:
+            media_evidence = tone_media.evidence()
+            write_json(args.out / "rc2-media-live.json", media_evidence)
         marker_port, marker_payload = capture_barrier(cap, capture)
         stop(cap, signal.SIGINT)
         cap_log = (args.out / "tcpdump.log").read_text()
@@ -366,13 +405,24 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         if lanes is None:
             evidence = verify_trace(packets, layout, overlap, survivor, dialogs=args.dialogs)
         else:
-            evidence = verify_lifecycle(packets, lanes, capture_tail_at)
+            evidence = verify_lifecycle(packets, lanes, capture_tail_at, transcode=bool(rc2))
         result = {"scope": "functional_only" if lanes is None else "functional_lifecycle",
                   "status": "PASS", "arm": args.arm,
                   "calls": evidence, "sipp_exit_codes": codes, "capture_tail_at": capture_tail_at,
                   "hashes": {str(path): hashlib.sha256(path.read_bytes()).hexdigest()
                              for path in (config, args.out / "profile.json", args.out / "media-affinity.json",
                                           args.out / "ng.json", capture, *binaries)}}
+        if rc2:
+            from bridge_rc2 import verify_media, verify_phase_plan
+
+            verify_phase_plan(media_evidence["phases"], evidence, capture_tail_at)
+            media_evidence["phases"] = verify_media(packets, evidence, media_evidence, capture_tail_at)
+            result["scope"] = "functional_rc2_synthetic_tones"
+            result["rc2"] = {"variant": args.rc2_variant, "reference_sha256": reference_hash,
+                             "loaded_runtime": mappings, "media": media_evidence}
+            for name in ("rc2-runtime.json", "rc2-media-live.json"):
+                path = args.out / name
+                result["hashes"][str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
     verify_teardown(args.out, actions)
     result["teardown"] = "namespace_empty"
     temporary = args.out / "result.json.tmp"
@@ -391,6 +441,9 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--dialogs", type=int, choices=(2, 4))
     parser.add_argument("--lifecycle", action="store_true", help="verifica CANCEL e re-INVITE em quatro trunks")
+    parser.add_argument("--rc2-variant", choices=("reference", "optimized"))
+    parser.add_argument("--rc2-lib", type=Path)
+    parser.add_argument("--g729-lib", type=Path, help="biblioteca Reference local para a fixture G.729")
     parser.add_argument("--userns", action="store_true", help="cria também um namespace de usuário")
     parser.add_argument("--parent-netns", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -400,7 +453,12 @@ def main() -> None:
         args.dialogs = 4
     elif args.sipp is None:
         parser.error("--sipp é obrigatório para o ensaio Bridge SIPp")
-    for item in ("runtime", "sipp", "sipp_lib_dir", "out"):
+    if args.rc2_variant:
+        if args.arm != "2x2" or not (args.lifecycle and args.rc2_lib and args.g729_lib):
+            parser.error("RC.2 exige --arm 2x2, --lifecycle e os dois caminhos de biblioteca")
+    elif args.rc2_lib or args.g729_lib:
+        parser.error("caminhos RC.2 exigem --rc2-variant")
+    for item in ("runtime", "sipp", "sipp_lib_dir", "out", "rc2_lib", "g729_lib"):
         value = getattr(args, item)
         if value is not None:
             setattr(args, item, value.resolve())

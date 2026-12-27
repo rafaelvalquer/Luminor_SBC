@@ -123,7 +123,7 @@ def render_sets(config: str, layout: tuple[Daemon, ...], trunk_sets: dict[str, i
 
 
 def prepare(directory: Path, arm: str, cpus: tuple[int, ...], modules: Path | None = None,
-            *, dialogs: int | None = None) -> Path:
+            *, dialogs: int | None = None, transcode: bool = False) -> Path:
     layout = make_layout(arm, cpus)
     peers = peers_for(layout, dialogs)
     if modules is not None:
@@ -135,7 +135,11 @@ def prepare(directory: Path, arm: str, cpus: tuple[int, ...], modules: Path | No
     write_json(profile, bridge_profile(peers))
     compiler = REPO / "engines" / "opensips" / "compile-trunks.py"
     subprocess.run([sys.executable, "-B", str(compiler), str(profile), "--out", str(raw)], check=True)
-    config = render_overlay(raw.read_text(encoding="utf-8"), arm, cpus, dialogs=dialogs)
+    config = raw.read_text(encoding="utf-8")
+    if transcode:
+        flags = '    $rtp_relay = "replace-origin replace-session-connection codec-mask-PCMA codec-transcode-G729";'
+        config = config.replace(ENGAGE, f"{flags}\n{ENGAGE}", 1)
+    config = render_overlay(config, arm, cpus, dialogs=dialogs)
     if modules is not None:
         config = f'mpath="{modules.as_posix().rstrip("/")}/"\n' + config
     final = directory / "opensips.cfg"

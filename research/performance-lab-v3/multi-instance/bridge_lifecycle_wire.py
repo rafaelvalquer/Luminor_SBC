@@ -128,7 +128,7 @@ def cancelled(messages):
                                 "invite_487_at": rejected.packet.time, "ack_at": ack.packet.time}
 
 
-def sdp_identity(body):
+def sdp_identity(body, codec=None):
     origins = [line for line in body.splitlines() if line.startswith(b"o=")]
     require(len(origins) == 1, "SDP sem origem única")
     origin = re.fullmatch(rb"o=\S+ ([0-9]{1,20}) ([0-9]{1,20}) IN IP4 [0-9.]+", origins[0])
@@ -136,7 +136,9 @@ def sdp_identity(body):
     directions = {line for line in body.splitlines()
                   if line in (b"a=sendrecv", b"a=sendonly", b"a=recvonly", b"a=inactive")}
     require(not directions or directions == {b"a=sendrecv"}, "SDP Bridge sem mídia bidirecional")
-    return media_address(body), int(origin[1]), int(origin[2])
+    address = media_address(body) if codec is None else media_address(
+        body, payload_type={"PCMA": 8, "G729": 18}[codec], rtpmap=f"{codec}/8000")
+    return address, int(origin[1]), int(origin[2])
 
 
 def active(messages):
@@ -192,24 +194,28 @@ def ng_operations(packets, ids, ports):
     return {call: sorted(ops, key=lambda op: op[0].time) for call, ops in operations.items()}
 
 
-def relay(op, origin, forwarded, pool):
+def relay(op, origin, forwarded, pool, codecs=(None, None)):
     request, command, reply, response = op
     require(origin.packet.time <= request.time <= reply.time <= forwarded.packet.time,
             "ordem SIP/NG da reescrita SDP inválida")
     original = command.get(b"sdp", b"")
     rewritten = response.get(b"sdp", b"")
     require(isinstance(original, bytes) and isinstance(rewritten, bytes), "oferta/resposta NG sem SDP")
-    source, target = sdp_identity(original), sdp_identity(rewritten)
+    source, target = sdp_identity(original, codecs[0]), sdp_identity(rewritten, codecs[1])
     address, port = target[0]
-    require(source == sdp_identity(origin.body) and target == sdp_identity(forwarded.body)
+    require(source == sdp_identity(origin.body, codecs[0]) and target == sdp_identity(forwarded.body, codecs[1])
             and address == SBC_IP and port % 2 == 0,
             "SDP NG não vincula a reescrita à perna SIP")
     require(pool[0] <= port < pool[1], "porta RTP anunciada fora do pool do daemon")
-    return {"request_at": request.time, "confirmed_at": reply.time, "relay_port": port,
-            "original_sdp_session": source[1], "original_sdp_version": source[2]}
+    result = {"request_at": request.time, "confirmed_at": reply.time, "relay_port": port,
+              "original_sdp_session": source[1], "original_sdp_version": source[2]}
+    if codecs[0] != codecs[1]:
+        result["endpoint"] = list(source[0])
+    return result
 
 
-def verify_lifecycle(packets: list[Packet], lanes: list[dict], tail_at: float) -> list[dict]:
+def verify_lifecycle(packets: list[Packet], lanes: list[dict], tail_at: float,
+                     *, transcode: bool = False) -> list[dict]:
     """Lança ValueError se alguma lane não comprovar CANCEL e re-INVITE até a barreira."""
     require(bool(lanes) and isfinite(tail_at), "lanes ou barreira SIP/NG inválidas")
     ids = {}
@@ -245,6 +251,7 @@ def verify_lifecycle(packets: list[Packet], lanes: list[dict], tail_at: float) -
     ng = ng_operations(trace, ng_ids, ports)
 
     evidence = []
+    offer_codecs = ("PCMA", "G729") if transcode else (None, None)
     for lane in lanes:
         local = {"ng_port": lane["ng_port"], "uac": lane["uac"], "uas": lane["uas"]}
         for kind, verify in (("cancelled", cancelled), ("active", active)):
@@ -257,7 +264,7 @@ def verify_lifecycle(packets: list[Packet], lanes: list[dict], tail_at: float) -
             commands = [op[1].get(b"command") for op in operations]
             if kind == "cancelled":
                 require(commands == [b"offer", b"delete"], "NG do CANCEL não tem offer/delete exclusivos")
-                timeline = relay(operations[0], left[0], right[0], lane["media_ports"])
+                timeline = relay(operations[0], left[0], right[0], lane["media_ports"], offer_codecs)
                 delete, _, ok, _ = operations[1]
                 timeout = lane.get("cancel_timeout_s", 5.0)
                 require(isfinite(timeout) and timeout > 0, "timeout de CANCEL inválido")
@@ -268,6 +275,8 @@ def verify_lifecycle(packets: list[Packet], lanes: list[dict], tail_at: float) -
                 details = {"offer": timeline, "cancel_at": start, "delete_at": delete.time,
                            "legs": [left[3], right[3]],
                            "delete_confirmed_at": ok.time, "ack_at": [left[2].packet.time, right[2].packet.time]}
+                if transcode:
+                    details["invite_at"] = left[0].packet.time
             else:
                 require(commands == [b"offer", b"answer"] * 2 + [b"delete"],
                         "NG da sessão ativa diverge de dois ciclos offer/answer e DELETE final")
@@ -275,13 +284,17 @@ def verify_lifecycle(packets: list[Packet], lanes: list[dict], tail_at: float) -
                 for index, (incoming, outgoing) in enumerate(zip(left[0], right[0])):
                     require(outgoing[0].packet.time < outgoing[1].packet.time <= incoming[1].packet.time,
                             "ordem do ciclo SIP nas duas pernas inválida")
-                    offer = relay(operations[2 * index], incoming[0], outgoing[0], lane["media_ports"])
-                    answer = relay(operations[2 * index + 1], outgoing[1], incoming[1], lane["media_ports"])
+                    pool = lane["media_ports"]
+                    offer = relay(operations[2 * index], incoming[0], outgoing[0], pool, offer_codecs)
+                    answer = relay(operations[2 * index + 1], outgoing[1], incoming[1], pool, offer_codecs[::-1])
                     require(offer["relay_port"] != answer["relay_port"],
                             "duas pernas negociaram a mesma porta de relay")
-                    cycles.append({"offer": offer, "answer": answer,
-                                   "cseq": [incoming[0].cseq, outgoing[0].cseq],
-                                   "ack_at": [incoming[2].packet.time, outgoing[2].packet.time]})
+                    cycle = {"offer": offer, "answer": answer,
+                             "cseq": [incoming[0].cseq, outgoing[0].cseq],
+                             "ack_at": [incoming[2].packet.time, outgoing[2].packet.time]}
+                    if transcode:
+                        cycle.update(invite_at=incoming[0].packet.time, answer_at=outgoing[1].packet.time)
+                    cycles.append(cycle)
                 bye = left[1][0].packet.time
                 for operation in ("offer", "answer"):
                     first, second = [cycle[operation] for cycle in cycles]

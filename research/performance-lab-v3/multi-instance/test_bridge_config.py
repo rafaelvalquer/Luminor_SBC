@@ -43,6 +43,16 @@ class BridgeConfigTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             make_layout("2x2", (0, 1, 1, 2))
 
+    def test_rc2_adds_transcoding_before_p4_affinity_without_changing_pools(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            cpus = (0, 2, 4, 6)
+            bridge = prepare(Path(scratch) / "bridge", "2x2", cpus, dialogs=4).read_text()
+            rc2 = prepare(Path(scratch) / "rc2", "2x2", cpus, dialogs=4, transcode=True).read_text()
+            flag = '    $rtp_relay = "replace-origin replace-session-connection codec-mask-PCMA codec-transcode-G729";\n'
+            self.assertEqual(rc2.count(flag), 1)
+            self.assertLess(rc2.index(flag), rc2.index('$var(p4_set) = "43";'))
+            self.assertEqual(rc2.replace(flag, ""), bridge)
+
     def test_same_four_dialogs_in_all_configs(self):
         with tempfile.TemporaryDirectory() as scratch:
             base_configs = []
