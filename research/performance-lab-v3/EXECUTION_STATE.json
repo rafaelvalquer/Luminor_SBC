@@ -1,5 +1,45 @@
 {
   "schema": 1,
+  "hostinger_full_profile_f": {
+    "host_alias": "luminor-hostinger-vps",
+    "experiment_source": "2899e98d4136c12284dc0cb519949e9742b5f21a",
+    "archive_sha256": "846242e3c4c7e7df0a86d9875321353953c1ce825f8b832f473ca1c3d4f4b4c3",
+    "overlay_sha256": "4be2fef133ad56dbb683aaf23e94fedaa45d0a9e52bc08621832d97d90109026",
+    "route_auditor_sha256": "6efce758ffd765eb30758c6a0d43be838b1da9e643d36123779c6d04a8c83e0d",
+    "reference_reproduction_32": {
+      "directory": "/var/tmp/lf.dtHdU1f2/luminor-p7-native.54o10GGZ/1-individual",
+      "result_sha256": "5605fdac0b257252051025f703e7a5dacfccb8ddf901424cd434d63468dc81da",
+      "classification": "PASS_EXPLORATORIO"
+    },
+    "poller16_canary": {
+      "directory": "/var/tmp/lf.jOXt8bDM/luminor-p7-native.cL4RtGLJ/1-individual",
+      "result_sha256": "3fb828158f3af29495d1c55199c1b2baaafb95004c07b3f2ac64694bd0c0a44e",
+      "classification": "PASS_FUNCIONAL"
+    },
+    "poller16_32_first": {
+      "directory": "/var/tmp/lf.T7wYQxlw/luminor-p7-native.c5mIKGAK/1-individual",
+      "result_sha256": "353bb52719e99c8c1ea9c62ce9d0fd672ac5525692c65c76de3f5aae7b482a08",
+      "media_process_sha256": "c89efe9accee8a356ebfbb3e775bf372b366d16dbfface95cdc1744edaa21001",
+      "manifest_sha256": "d02d46d2967a24cfabf616d5a298c6e34d796853abc4d2b4ce3424a1bce6b2bd",
+      "classification": "PASS_EXPLORATORIO"
+    },
+    "instrumented_reference_32": {
+      "directory": "/var/tmp/lf.LeslfbEZ/luminor-p7-native.BaUJlBlJ/1-individual",
+      "manifest_sha256": "f143fb9ede35d42962b5d197092a4a3f5c467449ef3304e2f4d580057479f2f8",
+      "sbc_log_sha256": "75e638e60d49cf0067796a9b1d1701d23b8cec6e80db213a6fd8806fe66514c4",
+      "generator_summary_sha256": "5a9da78efeaa6a7aa117ef0c122483d09e4ec2c6f5d00f02b10cbf0494758ff5",
+      "media_process_sha256": "3921546dd687dc44bbc1aa44c08b157c7f0c614394fadee82cb659d70592a922",
+      "cdr_milestones_projected": 47081,
+      "cdr_milestones_expected": 48000,
+      "evi_backpressure_reports": 4757,
+      "classification": "FAIL_PROJECAO_CDR"
+    },
+    "instrumented_reference_32_repeat": {
+      "directory": "/var/tmp/lf.NcZElQlS/luminor-p7-native.bVI0qpE6/1-individual",
+      "manifest_sha256": "f143fb9ede35d42962b5d197092a4a3f5c467449ef3304e2f4d580057479f2f8",
+      "classification": "RUNNING"
+    }
+  },
   "docker_p4_daemon_failure": {
     "proof": "E:/Luminor-SBC-evidence/docker-p4-daemon-failure.f43575c6/proof",
     "result_sha256": "2cea524f9f36261fcbaa3cd5ee62367f98d0f41f49fde1dc43b75d42b0567faf",

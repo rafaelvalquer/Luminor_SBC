@@ -21,6 +21,9 @@ SUITE = "/var/tmp/luminor-p8-capture.6pLLLfUp"
 CONSOLE_CHECK = "lab/performance/check-console-operations.cjs"
 EVIDENCE = "lab/performance/evidence/observability-full-profile-32-caps-300s-hostinger.json"
 TONE_SHA256 = "72a2726e6d5cab97ee5c9450d8a6db31a965b0c80279dcbafad97b7f0c632a19"
+STANDARD_CODEC_SHA256 = "3c8586e46fc25e4cfb5a7d4ad76c0861e45116e8960c8541005dda8c29810c2d"
+SIPP_SHA256 = "0e5f7d9d62a4082284a998db52a18490ccb04cbb0e2e2f6bd31d09872e55a4ac"
+SIPP_WRAPPER_SHA256 = "83dd2aece619071b9d3db7a7d8d1ec71c9c0e904a0f25f19ee129c7d8deb17f5"
 SSH = ("ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8")
 HOST = "luminor-hostinger-vps"
 SAFE_STAGE = re.compile(rb"(?m)^PROFILE_F_STAGE_FAILED=([a-z_]+)$")
@@ -55,6 +58,9 @@ def preflight_script(args, evidence):
     files = {
         f"{args.suite}/suite.tar.gz": evidence["sha256_suite"],
         f"{args.suite}/lab/run-routing-benchmark-native.sh": historical_runner_hash(),
+        f"{args.suite}/combined/lib/libbcg729.so.0": STANDARD_CODEC_SHA256,
+        f"{args.generator}/bin/sipp": SIPP_SHA256,
+        f"{args.generator}/path/sipp": SIPP_WRAPPER_SHA256,
         args.tone: TONE_SHA256,
         args.collector: expected["luminor-sip-trace-collector"],
     }
@@ -68,7 +74,7 @@ def preflight_script(args, evidence):
     checks = "".join(f"{digest}  {path}\n" for path, digest in files.items())
     pg = shlex.quote(args.pg + "/usr/lib/postgresql/17/bin")
     sipp = shlex.quote(args.generator + "/path/sipp")
-    disk_mib = 512 + max(256, (args.calls + 7) // 8 + 64) + 768
+    disk_mib = 512 + max(256, (args.calls + 7) // 8 + 64) + args.capture_mib
     ram_gib = 7 if args.calls > 9000 or args.seconds > 300 else 6 if args.calls > 2400 else 0
     candidate = candidate_preflight(args) if args.candidate_suite else ""
     return f"""set -euo pipefail
@@ -155,7 +161,7 @@ def reference_command(args, output):
         "LUMINOR_MIXED_OPERATIONS_BROWSER": "1",
         "LUMINOR_MIXED_HEALTH_AGENT": base + "/operations/node-agent",
         "LUMINOR_MIXED_PACKET_CAPTURE": "sip-media",
-        "LUMINOR_MIXED_PACKET_CAPTURE_MIB": "768",
+        "LUMINOR_MIXED_PACKET_CAPTURE_MIB": args.capture_mib,
     }
     runner_base = args.candidate_suite or base
     return "exec " + shlex.join([
@@ -313,6 +319,8 @@ def main():
     elif args.candidate_manifest_sha256:
         parser.error("o manifesto candidato exige --candidate-suite")
     args.calls = args.seconds * (args.bridge_caps + args.transcode_caps)
+    # The historical 34 CAPS run used 896 MiB to retain the 850 MB operational PCAP.
+    args.capture_mib = 896 if args.calls > 9600 else 768
     try:
         run(args)
     except RuntimeError as exc:

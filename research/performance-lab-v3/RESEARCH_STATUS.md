@@ -6,6 +6,8 @@ Na Hostinger, a reprodução do Perfil F passou em Bridge PCMA + Standard PCMA/G
 
 Poller 16 igualou a carga mista de 16+16 CAPS/300 s, com 9.600 chamadas, 118 sessões no pico NG amostrado, p99 interno de 3,653 ms e mídia aprovada. A CPU do slice caiu 5,79% no primeiro par, com 1,37% a mais de memória. O controle instrumentado foi iniciado para confrontar o resultado na ordem inversa. [Evidências](results/SBC-COMPLETO.md#primeira-comparação-completa-em-carga-mista)
 
+O controle instrumentado realizou as 9.600 chamadas com mídia válida e reprovou a drenagem da projeção de CDR, 47.081 de 48.000 marcos esperados em 40 s. Preservados os PCAPs, a prova do gerador e o log da falha. O resultado fica fora do par de CPU. [Evidências](results/SBC-COMPLETO.md#primeira-comparação-completa-em-carga-mista)
+
 ## Engine experimental
 
 As matrizes Bridge, PCMU e G.729 c128/30 s e os comparativos c252/60 s estão na branch `research/luminor-sbc-docker-topologies`, em `ecc2f260`. Bridge 2×2 e 4×1 passaram em c632 e c688 por 90 s com quatro vCPUs e oito shards. O 4×1 usou 8,26% e 13,25% menos CPU por pacote nos dois pares em ordem direta, com 65,27 e 66,27 MiB a mais de RSS. Em c752/90 s, ambos aprovaram a continuidade RTP e excederam o p95 por fluxo. Os resultados estão em `4ecaf5ee` na branch de gerador fixo. A primeira tentativa c500/1.800 s foi interrompida quando duas novas VMs QEMU começaram a consumir CPU no mesmo Ryzen. [Retomada](EXECUTION_STATE.json)

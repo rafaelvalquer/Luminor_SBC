@@ -23,6 +23,8 @@ python -B $runner --pg $pg --generator $sippRoot --tone $tone --collector $colle
 
 Sem `--check-only`, o padrão é a qualificação de 10 s a 1 CAPS por classe. Para repetir a referência medida, acrescente `--seconds 300 --bridge-caps 16 --transcode-caps 16`. Para executar uma variante de laboratório com os mesmos binários, acrescente `--candidate-suite $candidateRoot --candidate-manifest-sha256 $manifestHash`. O executor confere a árvore selada da variante inteira. O runtime continua vindo da suíte histórica conferida.
 
+No degrau de 34 CAPS, use `--seconds 300 --bridge-caps 17 --transcode-caps 17`. O limite de captura operacional nesse degrau é 896 MiB, conforme a rodada de referência de 34 CAPS, que reteve cerca de 851 MB. A janela de 32 CAPS conserva 768 MiB.
+
 O executor imprime o caminho da rodada nova em `/var/tmp`. Os logs de erro do runner, o resultado por bloco e as capturas ficam no host autorizado. O processo exige a verificação do navegador durante a janela. Em erro, use o código de saída e o relatório remoto para classificar a rodada.
 
 Após o encerramento do executor, execute o verificador histórico de latência no mesmo host, indicando o diretório `1-individual` como `$case`. A aprovação do executor cobre os gates SIP, RTP e operacionais. Para a comparação de carga, confira também p99 interno de até 5 ms para Bridge, transcoding e total.
@@ -34,3 +36,9 @@ PATH="$generator/path:$PATH" python3 -B "$verifier" "$case"
 ```
 
 O verificador confere os hashes dos PCAPs e correlaciona INVITEs de ingresso e egresso com as ofertas NG. Ele informa p50, p95, p99 e cobertura por classe. Preserve o JSON da auditoria com o SHA-256 do `result.json`, o manifesto da variante e os snapshots da bancada. Forneça o mesmo orçamento de CPUs e instrumentação aos dois braços.
+
+Para medir INVITE→200 e a mídia amostral de uma janela de cinco minutos, execute o auditor local com o SHA-256 de `generator/mixed.pcap`. Ele recebe do host somente campos dos cabeçalhos. O atraso RTP é pareado no Bridge. O jitter por fluxo, a perda, a duplicação e a reordenação são medidos em três recortes para ambos os modos.
+
+```powershell
+python -B research/performance-lab-v3/full-sbc/audit_profile_f_capture.py $case $captureSha256 --calls-per-class 4800
+```
