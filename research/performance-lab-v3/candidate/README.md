@@ -219,6 +219,17 @@ Os quatro braços completaram 5.408 chamadas, com perda interna estimada em zero
 
 O [auditor offline por DELETE](../multi-instance/audit_delete_rtp_counters.py) vinculou cada confirmação NG ao diálogo SIP e às duas pernas RTP. Conciliou 54.079.228 pacotes de ingresso e o mesmo total de egresso em 10.816 direções, sem erros ou divergências de contadores. A prova cobre a contabilidade interna de pacotes, bytes e último número de sequência e timestamp por SSRC. Entrega no receptor, reordenação no fio e integridade de payload durante toda a chamada exigem cobertura própria. O replay está em `E:/Luminor-SBC-evidence/engine-p4-delete-counters.5cAS2GoS`, com SHA-256 `be3b8176ffd3d13b9b9665c05282f96ccc96f06d3df0dc4af1cc79f205d10193`.
 
+### Bridge P4 em c1000 com 60 s
+
+A primeira tentativa de 60 s passou funcionalmente e foi invalidada pelo QEMU concorrente durante a drenagem. Na repetição direta, 1×4 e 2×2 mantiveram 1.000 chamadas a 10 CAPS. O replay verificou 893.611 pares PCMA íntegros nas seis amostras e 3.304 chamadas encerradas, sem sessões residuais.
+
+| Ordem direta | CPU por pacote | CPU RTPengine, % de um núcleo | RSS SBC pico | SIP p99 | RTP de ida p50/p95/p99 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1×4 | 11,649 µs | 116,491 | 189,80 MiB | 14,559 ms | 0,246 / 1,104 / 1,412 ms |
+| 2×2 | 12,134 µs | 121,356 | 224,00 MiB | 14,862 ms | 0,040 / 0,328 / 0,557 ms |
+
+O 2×2 registrou 4,16% a mais de CPU por pacote e 34,20 MiB adicionais de RSS. O jitter máximo amostral de ingresso foi de 4,546/5,247 ms. A ordem inversa está em execução. [Diretórios](../EXECUTION_STATE.json)
+
 ### P4 em pass-through
 
 O layout 2×2 passou em c16 a 4 CAPS com PCMA, PCMU e G.729. Cada rodada concluiu 146 chamadas, com 73 diálogos por daemon e três amostras RTP verificadas. Foram 19.706 pares do mesmo diálogo, sem divergência de payload ou quadros sem par no interior amostrado. O inventário NG final estava vazio e os listeners dos daemons foram encerrados.
@@ -258,6 +269,8 @@ O par direto passou. O primeiro braço da inversa também passou funcionalmente 
 | Inversa 1×4 | 21,719 µs | 110,41 MiB | 1,445 ms | 0,059 ms | 0,534 ms |
 
 O 2×2 reduziu CPU por pacote em 14,01% e 32,70%, com 37,53/41,28 MiB adicionais de RSS. Os quatro braços elegíveis registraram 1.808 chamadas a 10 CAPS, 176.057 pares G.729, zero divergências de payload ou pares isolados no interior das amostras e zero sessões residuais. O manifesto em `E:/Luminor-SBC-evidence/engine-p4-g729-c100-reverse.45crZiOS` tem SHA-256 `b788335ba0c6834239a791b4db5d789983df52f0bbcd686e5948cc0bb5ba692c`. [Diretórios](../EXECUTION_STATE.json)
+
+O auditor por DELETE conciliou 1.807.892 pacotes em cada lado para PCMU e 1.808.164 para G.729 nos oito braços elegíveis. Conferiu também o codec nas duas pernas e os contadores por SSRC, com zero divergências internas. A evidência agregada em `E:/Luminor-SBC-evidence/engine-p4-codec-delete-counters.C6jSHV6o` tem SHA-256 `e723a7588bceaa07da48b259300880d93a939cf23b7ce58c0f654c0e96e7869b`. A verificação no fio segue amostral.
 
 ### Configurações para a próxima comparação
 

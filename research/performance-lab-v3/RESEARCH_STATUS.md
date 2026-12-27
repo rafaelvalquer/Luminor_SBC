@@ -26,7 +26,9 @@ P4 G.729 c100 passou em dois pares elegíveis, com 1.808 chamadas, 176.057 pares
 
 A primeira tentativa Bridge c1000/60 s foi inválida para comparação. O braço 1×4 passou funcionalmente, mas um QEMU esteve ativo durante a drenagem, em 89 de 291 amostras. A fila encerrou a execução antes do 2×2. [Diretórios](EXECUTION_STATE.json)
 
-Standard e Luminor passaram nos canários mistos com a mesma fixture, 40 chamadas por classe por variante e zero sessões residuais. O replay de Bridge c1000/30 s também conciliou 54.079.228 pacotes de ingresso e o mesmo total de egresso em 5.408 DELETEs. A nova tentativa Bridge c1000/60 s começou com bancada livre. Passaram 233 regressões offline. [Misto](candidate/README.md#canário-misto-em-loopback) · [Contabilidade](candidate/README.md#bridge-p4-em-c1000)
+Standard e Luminor passaram nos canários mistos com a mesma fixture, 40 chamadas por classe por variante e zero sessões residuais. O replay de Bridge c1000/30 s também conciliou 54.079.228 pacotes de ingresso e o mesmo total de egresso em 5.408 DELETEs. Passaram 233 regressões offline. [Misto](candidate/README.md#canário-misto-em-loopback) · [Contabilidade](candidate/README.md#bridge-p4-em-c1000)
+
+A repetição Bridge c1000/60 s passou na ordem direta, com 3.304 chamadas, 893.611 pares PCMA íntegros e zero sessões residuais. O 2×2 custou 4,16% a mais de CPU por pacote e reduziu o RTP p99 de ida de 1,412 para 0,557 ms. A inversa está em execução. O auditor offline conciliou também todos os 3.616 DELETEs dos braços elegíveis PCMU/G.729 c100. [Bridge de 60 s](candidate/README.md#bridge-p4-em-c1000-com-60-s)
 
 ## P10 · Replay por patamar e posição
 

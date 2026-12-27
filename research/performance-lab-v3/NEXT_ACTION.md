@@ -1,6 +1,6 @@
 # Próxima ação
 
-A [engine experimental](candidate/README.md) aprovou a mídia amostral Bridge c1000 nos quatro braços de 30 s e conciliou os contadores internos por DELETE. A repetição Bridge c1000/60 s está em `E:/Luminor-SBC-evidence/engine-p4-c1000-w60.QXjh7Ycq`. A fila valida o par direto antes da inversão. Standard e Luminor passaram no canário misto com a mesma fixture e bibliotecas mapeadas por variante. Use Standard como referência de transcoding. Depois de Bridge, a próxima campanha deve comparar as configurações de poller em Standard e retomar a rampa por codec.
+A [engine experimental](candidate/README.md) aprovou o par direto Bridge c1000/60 s. O 2×2 registrou 4,16% a mais de CPU por pacote, com RTP p99 de ida de 0,557 ms frente a 1,412 ms em 1×4. Acompanhe a ordem inversa em `E:/Luminor-SBC-evidence/engine-p4-c1000-w60-reverse.TCi4WyOv`. Depois de auditar os quatro braços, compare as configurações de poller em Standard e retome a rampa por codec. Standard e Luminor passaram no canário misto. Use Standard como referência de transcoding.
 
 A [prova SIP P3](results/P3-KERNEL-QEMU.md#chamada-sip-via-opensips-b2bua) comprovou ancoragem PCMA, incremento de contadores em kernel e drenagem após BYE. Em Linux nativo reservado, confirme kernel, headers, módulo e daemon, qualifique o gerador externo e execute o controle pareado userspace/kernel com a mesma mídia antes de subir concorrência. Registre CPU de processo, CPU do host por núcleo e IRQ/softirq.
 

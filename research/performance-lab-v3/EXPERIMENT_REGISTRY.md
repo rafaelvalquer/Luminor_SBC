@@ -27,6 +27,8 @@
 | ENGINE-CANDIDATE-P4-CODEC-c16 | PASS funcional | Três modos, 438 chamadas, 19.706 pares RTP auditados e zero sessões residuais. [Prova](candidate/README.md#p4-em-pass-through) |
 | ENGINE-CANDIDATE-P4-c1000 | Dois pares elegíveis. Eficiência inconclusiva | 5.408 chamadas, 1.795.668 pares PCMA e deltas de +2,94% e −18,53% de CPU por pacote em 2×2. [Prova](candidate/README.md#bridge-p4-em-c1000) |
 | ENGINE-CANDIDATE-P4-c1000-w60, tentativa 1 | Medição inválida | QEMU durante a drenagem do controle. A fila interrompeu o bloco. [Diretório](EXECUTION_STATE.json) |
+| ENGINE-CANDIDATE-P4-c1000-w60, repetição | Par direto elegível | 3.304 chamadas a 10 CAPS e 893.611 pares PCMA. CPU por pacote +4,16% em 2×2. [Prova](candidate/README.md#bridge-p4-em-c1000-com-60-s) |
+| ENGINE-CANDIDATE-P4-CODEC-DELETE-COUNTERS | PASS interno | Contabilidade por diálogo em todos os DELETEs elegíveis PCMU/G.729 c100. [Prova](candidate/README.md#g729-p4-em-c100) |
 | ENGINE-CANDIDATE-P4-DELETE-COUNTERS | PASS interno | Contadores por diálogo em todos os DELETEs Bridge c1000/30 s. [Prova](candidate/README.md#bridge-p4-em-c1000) |
 | ENGINE-CANDIDATE-MIXED-RC2 | PASS funcional | Standard e Luminor com biblioteca efetiva distinta e a mesma fixture G.729. [Prova](candidate/README.md#canário-misto-em-loopback) |
 | ENGINE-CANDIDATE-P4-PCMU-c100 | Dois pares exploratórios elegíveis | 1.808 chamadas, 175.377 pares PCMU e reduções de 27,01% e 34,67% de CPU por pacote em 2×2. [Prova](candidate/README.md#pcmu-p4-em-c100) |
