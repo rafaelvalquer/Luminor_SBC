@@ -2,7 +2,7 @@
 
 ## Engine experimental
 
-As matrizes Bridge, PCMU e G.729 c128/30 s e os comparativos c252/60 s estão na branch `research/luminor-sbc-docker-topologies`, em `ecc2f260`. Bridge 2×2 e 4×1 passaram em c632 e c688 por 90 s com quatro vCPUs e oito shards. O 4×1 usou 8,26% e 13,25% menos CPU por pacote nos dois pares em ordem direta, com 65,27 e 66,27 MiB a mais de RSS. Em c752/90 s, ambos aprovaram a continuidade RTP e excederam o p95 por fluxo. Os resultados estão em `4ecaf5ee` na branch de gerador fixo. A bancada iniciou a primeira janela c500/1.800 s em 2×2 após a saída do QEMU concorrente. [Retomada](EXECUTION_STATE.json)
+As matrizes Bridge, PCMU e G.729 c128/30 s e os comparativos c252/60 s estão na branch `research/luminor-sbc-docker-topologies`, em `ecc2f260`. Bridge 2×2 e 4×1 passaram em c632 e c688 por 90 s com quatro vCPUs e oito shards. O 4×1 usou 8,26% e 13,25% menos CPU por pacote nos dois pares em ordem direta, com 65,27 e 66,27 MiB a mais de RSS. Em c752/90 s, ambos aprovaram a continuidade RTP e excederam o p95 por fluxo. Os resultados estão em `4ecaf5ee` na branch de gerador fixo. A primeira tentativa c500/1.800 s foi interrompida quando duas novas VMs QEMU começaram a consumir CPU no mesmo Ryzen. [Retomada](EXECUTION_STATE.json)
 
 A taxa de 160 CPS esgotou o pool padrão de RTP em c128, com três SIP 503. A reserva experimental de 100% eliminou os erros no reteste c128, que manteve qualidade contínua indeterminada pela duração de mídia. Bridge c256/30 s passou nos sete gates a 160 CAPS, com 5.858 chamadas drenadas e 1.874.562 registros RTP aprovados. [Rampa de taxa](candidate/README.md#pressão-de-portas-a-160-cps)
 
