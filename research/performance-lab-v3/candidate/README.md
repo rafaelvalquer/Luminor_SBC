@@ -202,12 +202,16 @@ O replay verificou 1.352.174 pares PCMA idênticos nas 12 amostras, zero quadros
 
 Os braços diretos passaram com 1.000 chamadas ativas por 30 s, 10 tentativas e 10 estabelecimentos por segundo. Cada braço encerrou 1.352 chamadas e drenou as sessões. Os seis recortes de PCMA somaram 914.319 pares com bytes idênticos e zero quadros sem par no interior amostrado.
 
-| Ordem direta | CPU por pacote | CPU RTPengine, % de um núcleo | RSS SBC pico | SIP p99 | RTP de ida p50/p95/p99 |
+| Ordem e topologia | CPU por pacote | CPU RTPengine, % de um núcleo | RSS SBC pico | SIP p99 | RTP de ida p50/p95/p99 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1×4 | 13,760 µs | 137,619 | 186,91 MiB | 16,328 ms | 0,032 / 0,239 / 0,448 ms |
-| 2×2 | 14,165 µs | 141,654 | 221,19 MiB | 18,755 ms | 0,032 / 0,406 / 0,696 ms |
+| Direta 1×4 | 13,760 µs | 137,619 | 186,91 MiB | 16,328 ms | 0,032 / 0,239 / 0,448 ms |
+| Direta 2×2 | 14,165 µs | 141,654 | 221,19 MiB | 18,755 ms | 0,032 / 0,406 / 0,696 ms |
+| Inversa 2×2 | 12,490 µs | 124,896 | 221,19 MiB | 16,304 ms | 0,045 / 0,428 / 0,799 ms |
+| Inversa 1×4 | 15,330 µs | 153,310 | 187,91 MiB | 16,382 ms | 0,028 / 0,118 / 0,269 ms |
 
-O 2×2 registrou 2,94% a mais de CPU por pacote e 34,28 MiB adicionais de RSS. O jitter máximo amostral de ingresso foi de 4,553/5,788 ms. A estimativa de perda interna foi zero nos dois sentidos. O uso agregado de CPU do Linux medido nos dois braços foi de 19,665% e 28,222%. A ordem inversa está em execução. [Diretórios](../EXECUTION_STATE.json)
+O 2×2 registrou 2,94% a mais de CPU por pacote na direta e 18,53% a menos na inversa. O RSS adicional foi 34,28/33,28 MiB. O jitter máximo amostral de ingresso foi 4,553/5,788 ms na direta e 4,836/5,180 ms na inversa. O uso agregado de CPU do Linux nos quatro braços variou de 16,789% a 28,222%.
+
+Os quatro braços completaram 5.408 chamadas, com perda interna estimada em zero nos dois sentidos. O replay confirmou 1.795.668 pares PCMA idênticos nas 12 amostras, zero quadros sem par no interior dos recortes e zero sessões residuais. A evidência está em `E:/Luminor-SBC-evidence/engine-p4-c1000-audit.0pOLQt46`, com SHA-256 de manifesto `f5336be77a461fae26e041fa880bb710e25db88a5a7624851b787bd52299c449`. Mantenha 1×4 como controle de c1000 até repetir a comparação em janela de 60 s. [Diretórios](../EXECUTION_STATE.json)
 
 ### P4 em pass-through
 
@@ -227,12 +231,14 @@ As rodadas selaram 29 entradas locais de fonte por modo. A revisão no worktree 
 
 | Modo na bancada Ryzen WSL2 | Configuração a levar ao próximo bloco | Maior patamar elegível nesta campanha |
 | --- | --- | --- |
-| Bridge PCMA | P4 2×2 reduziu CPU por pacote até c752. Em c1000, 1×4 teve menor custo na ordem direta. | 1.000 a 10 CAPS na ordem direta. 752 nas duas ordens. |
+| Bridge PCMA | P4 2×2 reduziu CPU por pacote em ambas as ordens até c752. A escolha em c1000 segue inconclusiva pelo efeito dependente da ordem. | 1.000 a 10 CAPS, 30 s por braço nas duas ordens. |
 | Pass-through PCMU e G.729 | RTPengine de referência. Comparar P4 1×4 e 2×2 no mesmo orçamento. | 100 a 10 CAPS por codec com instância simples. P4 c16 funcional. |
 | PCMA ↔ G.729 | Standard como controle. Manter Luminor na comparação pelo efeito dependente da ordem. | 100 a 10 CAPS por variante |
 | Kernel forwarding | Repetir a prova funcional do guest. Comparar custo em Linux nativo com gerador externo. | Prova funcional, sem patamar de capacidade |
 
 1. Feche a comparação Bridge com as duas ordens, 10 CAPS e quatro shards. Aumente concorrência somente se ambas as classes de evidência, SIP e mídia, passarem com margem de gerador. Preserve perda interna, bordas de captura e p99 por braço.
-2. Em cada modo, confirme separadamente a taxa de estabelecimento e a concorrência. Repita os patamares com janela prolongada e gerador externo qualificado. Em Linux nativo, compare primeiro userspace e kernel com uma instância, depois revalide as tabelas ao combinar filas e instâncias.
-3. Antes de promover um perfil, repita CANCEL, BYE, re-INVITE, failover, DTMF, RTCP, NAT e isolamento entre chamadas nesse perfil. Inclua áudio real nas duas direções aplicáveis, estabilidade em tráfego misto e o soak de 72 horas do plano P9.
+2. Em cada modo, confirme separadamente a taxa de estabelecimento e a concorrência. A pesquisa prevê janelas de 60 s, cinco minutos e três repetições independentes de 30 minutos. Use gerador externo qualificado para capacidade. Em Linux nativo, compare primeiro userspace e kernel com uma instância e revalide as tabelas ao combinar filas e instâncias.
+3. Antes de promover um perfil, repita CANCEL, BYE, re-INVITE, failover, DTMF, RTCP, NAT e isolamento entre chamadas nesse perfil. Inclua áudio real nas duas direções aplicáveis, estabilidade em tráfego misto, o ensaio de 24 horas da pesquisa e o soak de 72 horas do plano P9.
 4. Use a configuração registrada como opt-in da homologação. Preserve o perfil de referência para rollback. Mantenha o lote desligado até medir benefício em um cenário de rajadas por tupla. A rampa de tamanhos de poller e o ensaio de kernel nativo têm evidências próprias na [matriz](../TEST_MATRIX.md).
+
+Em c1000, o maior processo SBC abriu 4.006 descritores em 1×4 e 2.006 em 2×2, com limite brando de 10.240. Requalifique os descritores do controle antes dos patamares próximos de 2.500 chamadas e aplique o mesmo limite nos dois braços. Para c4000, quatro shards colocariam o SIPp em 1.000 chamadas por processo, perto do limite documentado de sua versão com `select()`. Qualifique a topologia de oito shards como um bloco próprio antes desse patamar.
