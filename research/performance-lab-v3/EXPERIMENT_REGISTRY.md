@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| ENGINE-P4-DOCKER-BRIDGE-c128-four | PROMISING no primeiro bloco | Em referência a 1×4, 2×2 e 4×1 reduziram CPU RTPengine por pacote em 35,20% e 48,49%. Carga variável no host e ordem fixa; confirmar antes de escolher. [Matriz Docker](results/DOCKER-P4-TOPOLOGIES.md) |
 | P0-ARGS | PASS funcional | Topologia e biblioteca verificadas no canário Hostinger e no [canário Ryzen 3.0](results/P0-CANARIO-RYZEN.md). |
 | P0-REPLAY-FPA2B | INCONCLUSIVE | Três replays históricos reproduzidos e série estrita sem ganho demonstrado. |
 | EXP-EPOLL-001 legado | INVALIDATED | 30 rodadas com argumentos ignorados. Referência publicada em d85cc9ad. |

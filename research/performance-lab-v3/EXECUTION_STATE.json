@@ -1,5 +1,18 @@
 {
   "schema": 1,
+  "docker_topology_checkpoint": {
+    "branch": "research/luminor-sbc-docker-topologies",
+    "revision": "ccf61644",
+    "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-docker-topologies",
+    "bridge_c128_four_first_matrix": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc4-i2-wire-gzip-quiet160-guard.160b3a45/audit.Ii7U3rzu/matrix-four.json",
+    "bridge_c128_four_initial_dual_invalid": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc4-i2-wire-gzip-quiet160-guard.1050cc75/audit.357eK8rx",
+    "bridge_c128_eight_first": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i8-wire-gzip-quiet160-guard.d3662b41",
+    "bridge_c128_eight_first_audit": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i8-wire-gzip-quiet160-guard.d3662b41/audit.wGMX4YzR",
+    "bridge_c128_eight_control": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i1-wire-gzip-quiet160-guard.c9b5be71",
+    "monotonic_socket_probe": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-probe.ecff116f",
+    "rc2_single_eight_revision": "776e424d",
+    "next": "Auditar o 1×8 c128/30 s e completar o primeiro bloco com 2×4 e 4×2."
+  },
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",
   "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-dev",
