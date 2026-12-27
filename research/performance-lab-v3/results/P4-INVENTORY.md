@@ -71,3 +71,32 @@ A série `.work/p4-observability-proof-20261227-213459` passou nas 18 fases do c
 Nos dois braços múltiplos, o set 44 ficou indisponível enquanto os demais continuaram acessíveis. A rota de saúde manteve HTTP 200 com a indicação por set e as métricas retornaram HTTP 503 até a recuperação. Os três braços terminaram drenados e sem processos residuais. Passaram 109 regressões Python, a suíte Go de aplicações e pacotes internos, e vet e detector de corridas dos pacotes afetados. A prova não mede capacidade. Console compilado, serviço CDR e observabilidade de unidade e processo precisam integrar a próxima rodada.
 
 O pré-flight do CDR no 2×2 aprovou `opensips -C` com o runtime selado e os módulos `cfgutils`, `cachedb_local`, `event_datagram` e `event_flatstore` da imagem do canário. A primeira tentativa foi preservada com a falha de resolução de `event_flatstore`. A segunda confirmou o parser, a configuração SHA-256 `4e0e8df4a263b5b86cf76e48c1d0993cf4ea9362e88b59fa7c777cfcf527105e` e os hashes dos quatro módulos em `.work/p4-cdr-parser-20261227-213459/parser-with-flatstore.log`. O teste de início do processo e da escrita de CDR no PostgreSQL permanece pendente.
+
+## Canário com CDR e Console
+
+Este canário usa o mesmo mapa de sets e o mesmo runtime SIP/RTP da prova de inventário. O OpenSIPS publica eventos dos quatro trunks com UID/GID 65532. O spool usa credencial SCRAM exclusiva do braço e grava `cdr_event`, `commercial_session` e `cdr_milestone`. Um leitor da fixture consulta o PostgreSQL via socket Unix e devolve apenas o snapshot de auditoria. Na janela em que os quatro diálogos estão ativos, são esperados 16 marcos. O marco final da tentativa egressa registra a resposta SIP 200 que encerrou a tentativa, enquanto o diálogo comercial continua ativo. Após os quatro CANCELs e os quatro BYEs, a fixture exige oito identidades de chamada e 36 eventos e marcos, associados aos Call-IDs capturados por digest de origem.
+
+Compile `./apps/cdr-spool` junto com os quatro binários administrativos do canário. Construa o Console com `npm ci --ignore-scripts --no-audit --no-fund` e `npm run build` em `apps/web-console` ou numa cópia do mesmo checkout. A camada do navegador vem de `console-gate.Dockerfile` e usa as imagens locais `luminor-v2-browser-lab:local` e `luminor-sbc-lab:candidate-20261224`. Construa-a com `docker build --network none --pull=false -f console-gate.Dockerfile -t luminor-p4-console-gate:local .` no diretório `multi-instance`. Use a mesma imagem PostgreSQL e o mesmo bootstrap dos testes autenticados.
+
+No contêiner P4, monte o volume privado descartável em `/shared` para leitura e escrita e monte como somente leitura `dist` em `/web`, `node_modules` em `/browser/modules` e `p4_console_probe.cjs` em `/browser/probe/p4_console_probe.cjs`. Use `NODE_PATH=/modules`, `HOME=/tmp`, `TMPDIR=/tmp`, `XDG_CONFIG_HOME=/tmp`, tmpfs em `/tmp` e `--tmpfs /browser/tmp:rw,size=128m,mode=1777`, e a mesma trava exclusiva. O wrapper executa Node e Chromium com UID/GID 65533 em um namespace PID próprio. Reserve as CPUs 16,18,20,22 ao SBC, 24,26 ao gerador e captura, 28 ao PostgreSQL e 30 ao Chromium. Além dos argumentos de inventário autenticado, passe:
+
+```text
+--cdr-spool /bin-lab/cdr-spool
+--cdr-modules /usr/lib/x86_64-linux-gnu/opensips/modules
+--console-web /web
+--console-browser /usr/local/bin/p4-console-browser --console-cpu 30
+```
+
+O navegador fecha a sessão de administração após confirmar o valor da telemetria. A senha efêmera chega somente por stdin. A projeção CDR é conferida pelo banco e a interface é verificada na telemetria de mídia. A consulta de CDR no Console, o serviço systemd, a capacidade sustentada e os modos PCMU, G.729 e transcoding continuam como verificações próprias.
+
+A série final está em `.work/p4-full-canary-20261227-215301`. Nos três braços, o Console leu quatro sessões com login e logout reais. Durante a execução do navegador, as sondas enviaram quatro ciclos de amostras PCMA nas duas direções de cada chamada e conferiram cada payload no destino. O PostgreSQL confirmou 16 marcos antes de CANCEL e BYE e 36 marcos após a drenagem, sem sessões NG ou processos residuais.
+
+| Braço | CDR ativo → final | Capturados / descartes | Estado | SHA-256 de `result.json` |
+| --- | --- | ---: | --- | --- |
+| 1×4 | 16 → 36 marcos, 4 → 8 identidades | 2.081 / 0 | PASS funcional | `a42f467ed8a67a466e2d9eea8bff2f63b87b43c4a6ae4d62a7d2c795f4225f54` |
+| 2×2 | 16 → 36 marcos, 4 → 8 identidades | 2.274 / 0 | PASS funcional | `0b2930b4230ce0b3798acb772170b3687fe51dd7bf2fc108314513c27966a8c7` |
+| 4×1 | 16 → 36 marcos, 4 → 8 identidades | 2.608 / 0 | PASS funcional | `4dbbb737a251ff2a057187d784946ed5f256c5268121f16d906c0033f10339f8` |
+
+O `ng.json` preserva a conciliação de CDR e os resultados do Console. Foram usados PostgreSQL 17.12, o binário de spool SHA-256 `09dbd2a25d34768d61e0b70d6a8eea1bfbe3bb4db91e8a86eaf8245c2870fdbc`, a imagem do navegador `sha256:f301a4b3c92b8c7925f1b8b90e9008870f824b72f3ce213f0bbdcf7afc728945`, a sonda SHA-256 `986da6a137b1499b403750434ee2f3735dd2b61707e3092bcda5059b1af4c6a6` e o JavaScript compilado SHA-256 `4e12a4100f60c116e1b83c5b7b82a77438772969e70f1ca6d5a76bb0ee37f46b`. Passaram 113 testes Python, a verificação de sintaxe da sonda e o build TypeScript/Vite. A revisão independente levantou a necessidade de separar o navegador, manter as amostras RTP durante a sua execução e explicitar a cobertura da projeção CDR.
+
+As tentativas anteriores preservam a recusa do CDR spool ao publicador root, a falta do diretório privado de estado, a expectativa inicial de 12 marcos ativos e o tmpfs do Chromium sem escrita para seu UID. A série final corrigiu os quatro pontos e continuou funcional. As amostras RTP e as quatro sessões do Console constituem evidência funcional. Os valores de capacidade publicados anteriormente continuam como âncoras para o executor de carga com o mesmo perfil.

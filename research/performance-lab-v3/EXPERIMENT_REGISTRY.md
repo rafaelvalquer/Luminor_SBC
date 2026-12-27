@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-P4-BRIDGE-CDR-CONSOLE | PASS funcional no Docker | Três topologias do Ryzen, quatro chamadas PCMA e quatro CANCELs por braço, Console real, 16 marcos CDR ativos e 36 finais. Comparação de capacidade pendente. [Prova](results/P4-INVENTORY.md#canário-com-cdr-e-console) |
 | FULL-SBC-P4-OBSERVABILITY | PASS funcional | Estatísticas e disponibilidade NG autenticadas em 1×4, 2×2 e 4×1. Deltas por set reconciliados, dois 503 e recuperação com sessões drenadas. [Evidências](results/P4-INVENTORY.md#métricas-e-disponibilidade-ng-por-set) |
 | FULL-SBC-P4-INVENTORY-AUTH | PASS funcional da Media API | Role operator atravessou API, Node Agent e todos os sockets NG em 1×4, 2×2 e 4×1. Dois controles de perda e recuperação de daemon. [Evidências](results/P4-INVENTORY.md#reprodução-com-management-api-e-postgresql) |
 | FULL-SBC-P4-INVENTORY | PASS funcional de CLI e Node Agent | 1×4, 2×2 e 4×1 conciliados com NG do vazio inicial à drenagem. 18 respostas HTTP 200, dois negativos do CLI, zero descartes e processos residuais. API autenticada e saúde por daemon pendentes. [Evidências](results/P4-INVENTORY.md) |

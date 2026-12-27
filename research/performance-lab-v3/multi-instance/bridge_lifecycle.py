@@ -82,7 +82,8 @@ def cancel_on_channels(call, number, cancelled, expect, witness):
     return [inbound, outbound]
 
 
-def exercise(layout, processes, *, dialogs, hold_seconds=0, hold_observer=None, inventory_observer=None):
+def exercise(layout, processes, *, dialogs, hold_seconds=0, hold_observer=None, inventory_observer=None,
+             live_media_observer=None):
     sys.path.append(str(LAB))
     sip = runpy.run_path(str(LAB / "check-p2-deferred-reinvite-sip.py"))
     cancelled = runpy.run_path(str(LAB / "sip_cancel.py"))
@@ -137,6 +138,13 @@ def exercise(layout, processes, *, dialogs, hold_seconds=0, hold_observer=None, 
         for call, daemon, _ in participants:
             call.session_ids = sorted(expected[daemon.ng_port])
             call.sample("before-cancel")
+
+        if live_media_observer is not None:
+            def sample_all(phase):
+                for call, _, _ in participants:
+                    call.sample(phase)
+
+            live_media_observer(sample_all)
 
         if hold_seconds:
             hold_observer("start", 0)

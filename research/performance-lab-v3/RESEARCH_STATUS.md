@@ -2,6 +2,8 @@
 
 ## SBC completo
 
+Ryzen Docker. Canário P4 Bridge com Console e CDR passou em 1×4, 2×2 e 4×1. Portal exibiu quatro sessões durante amostras PCMA em ambas as pernas. Por braço, 16 marcos CDR em chamadas ativas e 36 após CANCEL e BYE, com os Call-IDs conciliados. Próximo incremento é manter esses serviços no executor de capacidade. [Evidências](results/P4-INVENTORY.md#canário-com-cdr-e-console)
+
 Ryzen Docker. Estatísticas e disponibilidade NG por set passaram nos três braços P4. As 18 amostras operacionais conciliaram sessões com NG e os deltas de pacotes foram 504 por braço. A perda do set 44 produziu HTTP 503 em métricas e marcou somente esse set indisponível. Console e CDR no mesmo perfil continuam pendentes. [Evidências](results/P4-INVENTORY.md#métricas-e-disponibilidade-ng-por-set)
 
 Ryzen Docker. A API autenticada do P4 passou em 1×4, 2×2 e 4×1 com PostgreSQL 17, 18 inventários operator conciliados com NG e dois controles de indisponibilidade e recuperação. Usuário anônimo, viewer e sessão revogada foram recusados. Saúde por daemon, estatísticas por daemon e perfil completo com CDR e Console permanecem pendentes. [Evidências](results/P4-INVENTORY.md)

@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from bridge_capture import matches_control, parse_rows, sip_values, verify_capture_tail, verify_controls, verify_trace
-from bridge_config import ARM_NAMES, PEERS, REPO, SBC_IP, make_layout, peers_for, prepare, write_json
+from bridge_config import ARM_NAMES, CDR_MODULES, CDR_NODE, PEERS, REPO, SBC_IP, make_layout, peers_for, prepare, write_json
 
 sys.path.insert(0, str(REPO / "benchmarks" / "capacity-cps10" / "generator"))
 import media
@@ -218,13 +218,25 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         binaries += (args.inventory_agent,)
     if args.inventory_api is not None:
         binaries += (args.inventory_api,)
+    if args.cdr_spool is not None:
+        binaries += (args.cdr_spool,)
+    if args.console_browser is not None:
+        binaries += (args.console_browser,)
+        if args.console_cpu not in allowed or args.console_cpu in cpus + gen_cpus:
+            raise ValueError("A sonda do Console precisa de uma CPU disponível e separada.")
+        if not (args.console_web / "index.html").is_file():
+            raise ValueError("O diretório do Console compilado precisa conter index.html.")
     for binary in binaries:
         if not binary.is_file() or not os.access(binary, os.X_OK):
             raise ValueError(f"Executável ausente: {binary}")
     for tool in ("ip", "taskset", "tcpdump", "tshark"):
         if not shutil.which(tool):
             raise ValueError(f"Executável ausente: {tool}")
-    config = prepare(args.out, args.arm, cpus, args.runtime / "modules", dialogs=args.dialogs)
+    cdr_dir = Path("/tmp") / f"p4-cdr-{secrets.token_hex(8)}" if args.cdr_spool is not None else None
+    config = prepare(args.out, args.arm, cpus, args.runtime / "modules", dialogs=args.dialogs,
+                     cdr_dir=cdr_dir, cdr_modules=args.cdr_modules)
+    if cdr_dir is not None:
+        binaries += tuple(args.cdr_modules / f"{name}.so" for name in CDR_MODULES)
     setup_network(args.parent_netns, args.out, peers)
     if not interactive:
         scenarios.write_scenarios(args.out, "bridge", 14, [number for _, _, number in peers])
@@ -257,19 +269,62 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                                                'modparam("mi_datagram", "unix_socket_mode", 0600)', 1))
             binaries = (*binaries, module)
 
-        def launch(name, argv, affinity=None, env=None, termination=signal.SIGTERM):
+        def launch(name, argv, affinity=None, env=None, termination=signal.SIGTERM, stdin=None):
             if affinity is not None:
                 argv = ["taskset", "-c", ",".join(map(str, affinity)), *argv]
             with (args.out / f"{name}.log").open("wb") as log:
                 process = subprocess.Popen(argv, cwd=args.out, env=env or clean_env,
-                                           stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+                                           stdin=stdin, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
             stack.callback(stop, process, termination)
             actions[name] = {"pid_namespace_local": process.pid, "argv": argv}
             write_json(args.out / "commands.json", actions)
             return process
 
+        cdr = None
+        cdr_evidence = None
+        active_projection = None
+        console_evidence = None
+        sip_prefix = []
+        sip_config = config
+        sip_pid = args.out / "opensips.pid"
+        if cdr_dir is not None:
+            from p4_inventory import validate_management_credentials
+            validate_management_credentials(args.inventory_api_credentials, args.arm)
+            from p4_cdr import validate_cdr_credentials
+            dsn = validate_cdr_credentials(args.inventory_api_credentials, args.arm)
+            publisher_id = 65532
+            cdr_dir.mkdir(mode=0o755)
+            cdr_dir.chmod(0o755)
+            stack.callback(shutil.rmtree, cdr_dir)
+            for name in ("evi", "admission", "state"):
+                (cdr_dir / name).mkdir(mode=0o700)
+            for name in ("journal", "sip"):
+                directory = cdr_dir / name
+                directory.mkdir(mode=0o750)
+                os.chown(directory, publisher_id, publisher_id)
+                directory.chmod(0o750)
+            journal = cdr_dir / "journal" / "cdr.log"
+            journal.touch(mode=0o640)
+            os.chown(journal, publisher_id, publisher_id)
+            journal.chmod(0o640)
+            stack.callback(shutil.copyfile, journal, args.out / "cdr.journal")
+            events_socket = cdr_dir / "evi" / "events.sock"
+            admission_socket = cdr_dir / "admission" / "spool.sock"
+            sip_config = cdr_dir / "sip" / "opensips.cfg"
+            shutil.copyfile(config, sip_config)
+            sip_config.chmod(0o644)
+            sip_pid = cdr_dir / "sip" / "opensips.pid"
+            sip_prefix = ["setpriv", f"--reuid={publisher_id}", f"--regid={publisher_id}", "--clear-groups", "--"]
+            cdr = launch("cdr-spool", [str(args.cdr_spool), "--node", CDR_NODE,
+                         "--state-dir", str(cdr_dir / "state"), "--admission-socket", str(admission_socket),
+                         "--evi-socket", str(events_socket), "--evi-journal", str(journal),
+                         "--evi-uid", str(publisher_id), "--evi-gid", str(publisher_id),
+                         "--db-url-file", str(dsn)], affinity=cpus)
+            wait_for(lambda: cdr.poll() is None and admission_socket.is_socket() and events_socket.is_socket(),
+                     8, "CDR spool")
+
         with (args.out / "opensips-check.log").open("wb") as log:
-            subprocess.run([str(opensips), "-C", "-f", str(config)], env=runtime_env,
+            subprocess.run([*sip_prefix, str(opensips), "-C", "-f", str(sip_config)], env=runtime_env,
                            stdout=log, stderr=subprocess.STDOUT, check=True, timeout=20)
         capture = args.out / ("wall.pcap" if args.monotonic_probe else "bridge.pcap")
         capture_cmd = ["tcpdump", "-n", "-i", "lo", "--immediate-mode", "-U", "-B", "8192", "-s", "0", "-w", str(capture),
@@ -320,8 +375,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             raise RuntimeError("Há sessões NG antes do primeiro diálogo.")
         initial_stats = {port: ng.statistics(port=port) for port in ports}
 
-        sip = launch("opensips", [str(opensips), "-m", "64", "-F", "-P", str(args.out / "opensips.pid"),
-                                  "-f", str(config)], cpus, runtime_env)
+        sip = launch("opensips", [*sip_prefix, str(opensips), "-m", "64", "-F", "-P", str(sip_pid),
+                                  "-f", str(sip_config)], cpus, runtime_env)
 
         def bound(address):
             ip_hex = socket.inet_aton(address)[::-1].hex().upper()
@@ -387,9 +442,12 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                 if args.inventory_api is not None:
                     credentials = args.inventory_api_credentials
                     validate_management_credentials(credentials, args.arm)
-                    api = launch("inventory-api", [str(args.inventory_api), "--agent-socket", str(agent_socket),
+                    api_command = [str(args.inventory_api), "--agent-socket", str(agent_socket),
                                  "--db-url-file", str(credentials / "db-url"),
-                                 "--totp-key-file", str(credentials / "totp-key")], affinity=gen_cpus)
+                                 "--totp-key-file", str(credentials / "totp-key")]
+                    if args.console_web is not None:
+                        api_command += ["--web-root", str(args.console_web)]
+                    api = launch("inventory-api", api_command, affinity=gen_cpus)
 
                     def api_ready():
                         try:
@@ -411,6 +469,32 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                 clocks = {name: process_cpu_ticks(value["pid_namespace_local"]) for name, value in actions.items()}
                 clocks["launcher"] = process_cpu_ticks(os.getpid())
                 hold_measurements[edge] = {"monotonic": time.monotonic(), "rounds": rounds, "cpu_ticks": clocks}
+
+            def observe_inventory(phase, expected):
+                nonlocal active_projection
+                inventory.check(phase, expected)
+                if phase == "established" and cdr is not None:
+                    from p4_cdr import verify_active_projection
+                    active_projection = verify_active_projection(args.inventory_api_credentials, journal, args.dialogs)
+
+            def observe_console(sample_media):
+                nonlocal console_evidence
+                credential = args.inventory_api_credentials / "password"
+                with credential.open("rb") as password:
+                    browser = launch("console-browser", [str(args.console_browser), "--expect-sessions", str(args.dialogs)],
+                                     affinity=(args.console_cpu,), stdin=password)
+                deadline = time.monotonic() + 48
+                rounds = 0
+                while browser.poll() is None and time.monotonic() < deadline:
+                    sample_media(f"console-live-{rounds}")
+                    rounds += 1
+                if rounds == 0 or browser.poll() != 0:
+                    raise RuntimeError("Console falhou com chamadas ativas. Consulte console-browser.log.")
+                evidence = json.loads((args.out / "console-browser.log").read_text())
+                if (evidence.get("status") != "PASS" or evidence.get("sessions") != args.dialogs
+                        or evidence.get("login") is not True or evidence.get("logout") is not True):
+                    raise RuntimeError("Console não confirmou telemetria e autenticação.")
+                console_evidence = {**evidence, "bidirectional_rtp_sample_rounds": rounds}
 
             os.sched_setaffinity(0, gen_cpus)
             try:
@@ -436,7 +520,17 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                             "após a recuperação NG", snapshot(ports), recovering=True)
                 lanes = exercise(layout, daemons, dialogs=args.dialogs, hold_seconds=args.media_hold_seconds,
                                  hold_observer=observe_hold,
-                                 inventory_observer=inventory.check if inventory is not None else None)
+                                 inventory_observer=observe_inventory if inventory is not None else None,
+                                 live_media_observer=observe_console if args.console_browser is not None else None)
+                if cdr is not None:
+                    from p4_cdr import verify_cdr
+                    if cdr.poll() is not None:
+                        raise RuntimeError("CDR spool encerrou antes da projeção.")
+                    cdr_evidence = verify_cdr(args.inventory_api_credentials, lanes, journal)
+                    answered = sorted(call["origin_sha256"] for call in cdr_evidence["calls"] if call["final_sip_code"] == 200)
+                    if active_projection is None or active_projection["origin_sha256"] != answered:
+                        raise RuntimeError("Os CDRs projetados com mídia ativa divergem dos diálogos atendidos.")
+                    cdr_evidence["established"] = active_projection
                 if inventory is not None and inventory.management is not None:
                     inventory.record_packet_deltas()
                     inventory.management.finish()
@@ -494,6 +588,10 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             ng_evidence["lifecycle"] = lanes
             if inventory is not None:
                 ng_evidence["administrative_inventory"] = inventory.evidence
+            if cdr_evidence is not None:
+                ng_evidence["cdr"] = cdr_evidence
+            if console_evidence is not None:
+                ng_evidence["console"] = console_evidence
         write_json(args.out / "ng.json", ng_evidence)
         marker_port, marker_payload = capture_barrier(cap, capture)
         if args.monotonic_probe:
@@ -584,6 +682,11 @@ def main() -> None:
     parser.add_argument("--inventory-api", type=Path, help="confere o inventário via Management API autenticada")
     parser.add_argument("--inventory-api-credentials", type=Path,
                         help="diretório descartável com db-url, totp-key e password do bootstrap")
+    parser.add_argument("--cdr-spool", type=Path, help="prova CDR com spool e PostgreSQL descartável")
+    parser.add_argument("--cdr-modules", type=Path, help="diretório com os quatro módulos CDR do OpenSIPS")
+    parser.add_argument("--console-web", type=Path, help="diretório estático do Console compilado")
+    parser.add_argument("--console-browser", type=Path, help="sonda executável do Console com navegador")
+    parser.add_argument("--console-cpu", type=int, help="CPU reservada ao navegador")
     parser.add_argument("--daemon-failure-mi-module", type=Path,
                         help="módulo mi_datagram.so para provar a limpeza B2BUA após BYE no set perdido")
     parser.add_argument("--monotonic-probe", type=Path, help="coletor FULL_DATAGRAM para a prova de relógio")
@@ -601,6 +704,14 @@ def main() -> None:
     if bool(args.inventory_api) != bool(args.inventory_api_credentials) or (
             args.inventory_api is not None and args.inventory_agent is None):
         parser.error("--inventory-api exige --inventory-agent e --inventory-api-credentials")
+    if bool(args.cdr_spool) != bool(args.cdr_modules) or (args.cdr_spool is not None and args.inventory_api is None):
+        parser.error("--cdr-spool exige --cdr-modules e --inventory-api")
+    console_options = (args.console_web, args.console_browser, args.console_cpu)
+    if any(value is not None for value in console_options) and (
+            any(value is None for value in console_options) or args.inventory_api is None):
+        parser.error("A prova do Console exige --console-web, --console-browser, --console-cpu e --inventory-api")
+    if args.userns and (args.cdr_spool is not None or args.console_browser is not None):
+        parser.error("CDR e Console exigem os UIDs dedicados do contêiner de laboratório")
     if args.daemon_failure_mi_module and not args.daemon_failure:
         parser.error("--daemon-failure-mi-module exige --daemon-failure")
     if args.daemon_failure:
@@ -626,7 +737,8 @@ def main() -> None:
     if args.monotonic_probe:
         args.monotonic_probe = args.monotonic_probe.resolve()
     for item in ("runtime", "sipp", "sipp_lib_dir", "out", "daemon_failure_mi_module", "inventory_cli", "inventory_agent",
-                 "inventory_api", "inventory_api_credentials"):
+                 "inventory_api", "inventory_api_credentials", "cdr_spool", "cdr_modules",
+                 "console_web", "console_browser"):
         value = getattr(args, item)
         if value is not None:
             setattr(args, item, value.resolve())

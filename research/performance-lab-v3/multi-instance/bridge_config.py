@@ -23,6 +23,8 @@ SOCKET = 'modparam("rtpengine", "rtpengine_sock", "udp:127.0.0.1:2223")'
 ENGAGE = '    if (!rtp_relay_engage("rtpengine")) {'
 INIT = '    if (!b2b_init_request("top hiding")) {'
 ARM_NAMES = ("1x4", "2x2", "4x1")
+CDR_NODE = "fixture-node"
+CDR_MODULES = ("cfgutils", "cachedb_local", "event_datagram", "event_flatstore")
 
 
 @dataclass(frozen=True)
@@ -123,7 +125,7 @@ def render_sets(config: str, layout: tuple[Daemon, ...], trunk_sets: dict[str, i
 
 
 def prepare(directory: Path, arm: str, cpus: tuple[int, ...], modules: Path | None = None,
-            *, dialogs: int | None = None) -> Path:
+            *, dialogs: int | None = None, cdr_dir: Path | None = None, cdr_modules: Path | None = None) -> Path:
     layout = make_layout(arm, cpus)
     peers = peers_for(layout, dialogs)
     if modules is not None:
@@ -134,8 +136,21 @@ def prepare(directory: Path, arm: str, cpus: tuple[int, ...], modules: Path | No
     profile, raw = directory / "profile.json", directory / "opensips-base.cfg"
     write_json(profile, bridge_profile(peers))
     compiler = REPO / "engines" / "opensips" / "compile-trunks.py"
-    subprocess.run([sys.executable, "-B", str(compiler), str(profile), "--out", str(raw)], check=True)
+    command = [sys.executable, "-B", str(compiler), str(profile), "--out", str(raw)]
+    if cdr_dir is not None:
+        if cdr_modules is None or not re.fullmatch(r"/[A-Za-z0-9/_.+\-]+", cdr_modules.as_posix()):
+            raise ValueError("Diretório de módulos CDR inválido.")
+        command += ["--cdr-socket", str(cdr_dir / "evi" / "events.sock"), "--cdr-node", CDR_NODE,
+                    "--cdr-generation", "1" * 32, "--cdr-journal", str(cdr_dir / "journal" / "cdr.log")]
+    subprocess.run(command, check=True)
     config = render_overlay(raw.read_text(encoding="utf-8"), arm, cpus, dialogs=dialogs)
+    if cdr_dir is not None:
+        for module in CDR_MODULES:
+            anchor = f'loadmodule "{module}.so"'
+            library = cdr_modules / f"{module}.so"
+            if config.count(anchor) != 1 or not library.is_file():
+                raise ValueError(f"Módulo CDR ausente na configuração ou no runtime: {module}")
+            config = config.replace(anchor, f'loadmodule "{library}"', 1)
     if modules is not None:
         config = f'mpath="{modules.as_posix().rstrip("/")}/"\n' + config
     final = directory / "opensips.cfg"

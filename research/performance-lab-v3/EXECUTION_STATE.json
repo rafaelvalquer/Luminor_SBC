@@ -35,7 +35,20 @@
         "4x1": "439181a319ad6bab061ea38e7777f4140aabb942b2c9323e330c9df9a7db4bba"
       }
     },
-    "next": "Console e CDR no perfil completo, com identificação de unidades e custo dos processos"
+    "bridge_cdr_console": {
+      "classification": "PASS_FUNCIONAL",
+      "directory": ".work/p4-full-canary-20261227-215301",
+      "active_console_sessions_per_arm": 4,
+      "active_postgres_milestones_per_arm": 16,
+      "final_postgres_milestones_per_arm": 36,
+      "rtp_rounds_during_browser_per_arm": 4,
+      "result_sha256": {
+        "1x4": "a42f467ed8a67a466e2d9eea8bff2f63b87b43c4a6ae4d62a7d2c795f4225f54",
+        "2x2": "0b2930b4230ce0b3798acb772170b3687fe51dd7bf2fc108314513c27966a8c7",
+        "4x1": "4dbbb737a251ff2a057187d784946ed5f256c5268121f16d906c0033f10339f8"
+      }
+    },
+    "next": "Levar o perfil CDR e Console ao executor de capacidade, qualificar captura e oito shards, e comparar Bridge a 10 CAPS"
   },
   "hostinger_full_profile_f": {
     "host_alias": "luminor-hostinger-vps",

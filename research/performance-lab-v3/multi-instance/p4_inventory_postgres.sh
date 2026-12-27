@@ -18,6 +18,9 @@ gosu postgres initdb -D "$data" --auth-local=peer --auth-host=reject --no-locale
 cat > "$data/pg_hba.conf" <<'HBA'
 local all postgres peer
 local all luminor_p4_api scram-sha-256
+local luminor_p4_1x4 luminor_p4_cdr_1x4 scram-sha-256
+local luminor_p4_2x2 luminor_p4_cdr_2x2 scram-sha-256
+local luminor_p4_4x1 luminor_p4_cdr_4x1 scram-sha-256
 HBA
 gosu postgres pg_ctl -D "$data" -o "-h '' -k /shared/socket" -l "$data/postgres.log" -w start >/dev/null
 trap 'exit 0' TERM INT
@@ -32,6 +35,9 @@ CREATE ROLE luminor_p4_api LOGIN PASSWORD :'fixture_password';
 SQL
 for arm in 1x4 2x2 4x1; do
     export PGDATABASE="luminor_p4_$arm"
+    cdr_role="luminor_p4_cdr_$arm"
+    LUMINOR_P4_CDR_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+    export LUMINOR_P4_CDR_PASSWORD
     gosu postgres createdb "$PGDATABASE"
     for migration in "$migrations"/*.sql; do
         if grep -q '^-- +goose NO TRANSACTION' "$migration"; then
@@ -41,24 +47,70 @@ for arm in 1x4 2x2 4x1; do
         fi
         awk '/^-- \+goose Down/ {exit} {print}' "$migration" | gosu postgres psql -Xq -v ON_ERROR_STOP=1 "$@" -f -
     done
-    gosu postgres psql -Xq -v ON_ERROR_STOP=1 <<'SQL'
+    gosu postgres psql -Xq -v ON_ERROR_STOP=1 -v cdr_role="$cdr_role" <<'SQL'
+\getenv cdr_password LUMINOR_P4_CDR_PASSWORD
+SET password_encryption = 'scram-sha-256';
+CREATE ROLE :"cdr_role" LOGIN PASSWORD :'cdr_password';
+REVOKE CONNECT ON DATABASE :"DBNAME" FROM PUBLIC;
+GRANT CONNECT ON DATABASE :"DBNAME" TO luminor_p4_api, :"cdr_role";
 GRANT USAGE ON SCHEMA luminor TO luminor_p4_api;
 GRANT SELECT ON luminor.users, luminor.roles, luminor.role_permissions, luminor.sessions, luminor.user_totp TO luminor_p4_api;
 GRANT INSERT ON luminor.sessions, luminor.audit_events, luminor.user_totp TO luminor_p4_api;
 GRANT INSERT (username, password_hash, role_name) ON luminor.users TO luminor_p4_api;
 GRANT UPDATE (revoked_at) ON luminor.sessions TO luminor_p4_api;
+GRANT USAGE ON SCHEMA luminor TO :"cdr_role";
+GRANT SELECT, INSERT ON luminor.cdr_event, luminor.commercial_session, luminor.cdr_milestone TO :"cdr_role";
+GRANT UPDATE (observed_us, sip_response, producer_sequence) ON luminor.cdr_milestone TO :"cdr_role";
 SQL
     mkdir "/shared/$arm"
     od -An -N24 -tx1 /dev/urandom | tr -d ' \n' > "/shared/$arm/password"
     gosu postgres "$bootstrap" --username admin < "/shared/$arm/password"
     printf 'host=/shared/socket dbname=%s user=luminor_p4_api password=%s sslmode=disable\n' \
         "$PGDATABASE" "$LUMINOR_P4_DB_PASSWORD" > "/shared/$arm/db-url"
+    printf 'host=/shared/socket dbname=%s user=%s password=%s sslmode=disable\n' \
+        "$PGDATABASE" "$cdr_role" "$LUMINOR_P4_CDR_PASSWORD" > "/shared/$arm/cdr-db-url"
     od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "/shared/$arm/totp-key"
 done
-unset LUMINOR_P4_DB_PASSWORD
+unset LUMINOR_P4_DB_PASSWORD LUMINOR_P4_CDR_PASSWORD
 postgres --version
 touch /shared/ready
+
+# A fixture é o único cliente do relatório. O pedido só transporta um identificador
+# de correlação. O SQL fixo usa o socket local e uma transação somente leitura.
+read_cdr_snapshot() {
+    directory="/shared/$1"
+    request="$directory/cdr-audit.request"
+    [ ! -L "$request" ] && [ -f "$request" ] || return 0
+    token=$(head -c 33 "$request")
+    rm -f "$request"
+    [ "${#token}" -eq 32 ] || return 0
+    case "$token" in *[!0-9a-f]*) return 0 ;; esac
+    response=$(mktemp "$directory/cdr-audit.XXXXXXXX")
+    if PGDATABASE="luminor_p4_$1" PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=2000' \
+        gosu postgres psql -XqAt -v ON_ERROR_STOP=1 -v token="$token" > "$response" <<'SQL'
+SELECT json_build_object(
+    'token', :'token',
+    'counts', json_build_object(
+        'sessions', (SELECT count(*) FROM luminor.commercial_session),
+        'events', (SELECT count(*) FROM luminor.cdr_event),
+        'milestones', (SELECT count(*) FROM luminor.cdr_milestone)),
+    'sessions', (SELECT coalesce(json_agg(s), '[]') FROM
+        (SELECT * FROM luminor.commercial_session ORDER BY node, boot, logical_call LIMIT 64) AS s),
+    'events', (SELECT coalesce(json_agg(json_build_object('id', e.id, 'event', convert_from(e.payload, 'UTF8')::json)), '[]')
+        FROM (SELECT id, payload FROM luminor.cdr_event ORDER BY id LIMIT 128) AS e),
+    'milestones', (SELECT coalesce(json_agg(m), '[]') FROM
+        (SELECT * FROM luminor.cdr_milestone ORDER BY node, boot, logical_call, producer_sequence LIMIT 128) AS m));
+SQL
+    then
+        mv -f "$response" "$directory/cdr-audit.json"
+    else
+        rm -f "$response"
+        return 1
+    fi
+}
+
 while :; do
-    sleep 1 &
+    for arm in 1x4 2x2 4x1; do read_cdr_snapshot "$arm"; done
+    sleep 0.25 &
     wait "$!"
 done
