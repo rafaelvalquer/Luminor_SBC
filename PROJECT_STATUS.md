@@ -16,7 +16,7 @@ Em 26/12/2026 às 22:40 BRT, a Lightsail continuava com um único disco de 40 GB
 
 O OpenSIPS 3.6.10 executou 41 INVITEs de roteamento com as mesmas decisões do simulador. O Debian `sed -E` também concordou com as 15 regras POSIX. A chamada PCMA ↔ G.729 completou com áudio nos dois sentidos, zero descartes de captura e zero sessões remanescentes. Os ensaios usaram os módulos originais da imagem de bancada. [Comandos, versões e evidência](docs/installation/v0.1.0-qualification-report.md#controles-independentes-de-roteamento-e-transcoding).
 
-A suíte `go test ./...` passou com Go 1.26.12 no Linux. O Console compilou e aprovou 45 testes Playwright com os opt-ins de edição e publicação V2. Cinco cenários exigem a fixture integrada com API e PostgreSQL e ficaram pendentes nesta rodada. [Build e cobertura](docs/installation/v0.1.0-qualification-report.md#regressão-do-console-e-dos-serviços-go).
+A suíte `go test ./...` passou com Go 1.26.12 no Linux. O Console compilou e aprovou 45 testes Playwright com os opt-ins de edição e publicação V2. Em uma rodada separada, os cinco cenários de integração do Console passaram com API e PostgreSQL reais. O CSV comercial também passou em um sexto teste, com replay de qualidade RTCP. [Build e cobertura](docs/installation/v0.1.0-qualification-report.md#regressão-do-console-e-dos-serviços-go).
 
 Os dois ensaios de pré-seleção no QEMU concluíram o failover de controle. Ambos propagaram o 200 antes da pausa planejada, portanto ainda falta comprovar a disputa nessa fronteira. A revisão independente desse trecho foi interrompida pelo controle automático da plataforma. O gate de integração segue pendente.
 
