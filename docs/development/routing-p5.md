@@ -32,8 +32,10 @@ Valide e publique a revisão com o par Debian W2 que declara a capacidade
 instalado usa o compilador desse Alpha. Volte à revisão anterior pelo rollback
 gerenciado.
 Antes de trocar para pacotes sem a capacidade, publique uma revisão sem o campo
-e confirme a ativação. A recuperação de um deploy interrompido após downgrade
-tem validação própria pendente.
+e confirme a ativação. Se um deploy interrompido tiver backup com retenção, a
+recuperação confere o par instalado antes de substituir o arquivo ativo. Em caso
+de incompatibilidade, preserve o backup e reinstale o par compatível antes de
+repetir a recuperação.
 
 ## Simulação local
 

@@ -92,6 +92,21 @@ class LateFinalTest(unittest.TestCase):
     def test_recognizes_the_ordered_teardown(self):
         self.assertEqual(WIRE["check"](self.capture, "late-2xx")[1], [])
 
+    def test_retransmitted_late_final_requires_another_ack_but_only_one_bye(self):
+        repeated = {**self.final, "frame": 24}
+        ack = {**self.ack, "frame": 25}
+        capture = [*self.capture, repeated, ack]
+        frames, errors = WIRE["check"](capture, "late-2xx")
+        self.assertEqual(errors, [])
+        self.assertEqual(frames["alternate_ack"], [21, 25])
+        self.assertEqual(frames["alternate_bye"], [22])
+        self.assertIn("missing alternate ACK for final at frame 24",
+                      WIRE["check"](capture[:-1], "late-2xx")[1])
+
+        another_bye = {**self.bye, "frame": 26, "branch": "another-bye"}
+        self.assertIn("expected one BYE transaction for final at frame 20",
+                      WIRE["check"]([*capture, another_bye], "late-2xx")[1])
+
     def test_rejects_a_final_that_precedes_the_ingress_timeout(self):
         self.final["frame"] = 15
         self.assertIn("alternate 2xx preceded the ingress 408", WIRE["check"](self.capture, "late-2xx")[1])
