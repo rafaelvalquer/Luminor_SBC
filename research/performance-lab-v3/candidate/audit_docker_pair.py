@@ -2,6 +2,7 @@
 """Compara topologias P4 em rodadas Docker com auditoria completa de mídia."""
 
 import argparse
+from bisect import bisect_left, bisect_right
 from datetime import datetime
 import json
 from pathlib import Path
@@ -12,30 +13,46 @@ from scenarios import P4_CODEC_BY_MODE
 
 
 GATES = {"manifest", "delete", "payload-1", "payload-2", "payload-3", "wire", "result"}
+MAX_HOST_SAMPLE_GAP_S = 15
 
 
 def read_json(path):
     return json.loads(path.read_bytes())
 
 
-def reject_observed_host_contention(path, window):
+def reject_observed_host_contention(path, window, *, require_coverage=False):
     if not path.exists():
+        if require_coverage:
+            raise ValueError(f"{path}: observação do host ausente")
         return
 
+    start, stop = window["start_epoch"], window["end_epoch"]
+    samples = []
     for line in path.read_text(encoding="utf-8-sig").splitlines():
         timestamp, containers, wsl_rc, pids = line.split("\t")
         observed = datetime.fromisoformat(timestamp)
         if observed.utcoffset() is None:
             raise ValueError(f"{path}: observação do host sem fuso horário")
-        if not window["start_epoch"] <= observed.timestamp() < window["end_epoch"]:
+        epoch = observed.timestamp()
+        if require_coverage and samples and epoch <= samples[-1]:
+            raise ValueError(f"{path}: observações do host fora de ordem")
+        samples.append(epoch)
+        if not start <= epoch < stop:
             continue
         if (wsl_rc == "0" and pids) or len(containers.split(",")) > 1:
             raise ValueError(f"{path}: concorrência de laboratório observada em {timestamp}")
         if wsl_rc != "1" or pids or not containers:
             raise ValueError(f"{path}: observação incompleta do host em {timestamp}")
 
+    if require_coverage:
+        first, last = bisect_right(samples, start) - 1, bisect_left(samples, stop)
+        if (first < 0 or last == len(samples) or last - first < 2
+                or any(right - left > MAX_HOST_SAMPLE_GAP_S
+                       for left, right in zip(samples[first:last], samples[first + 1:last + 1]))):
+            raise ValueError(f"{path}: observações insuficientes para cobrir a janela sustentada")
 
-def inspect(audit):
+
+def inspect(audit, *, require_host_coverage=False):
     run = audit.parent
     gates = (audit / "gates.tsv").read_text().splitlines()
     if len(gates) != len(GATES) or set(gates) != {f"{name}\t0" for name in GATES}:
@@ -43,7 +60,8 @@ def inspect(audit):
 
     bridge_path = run / "bridge/result.json"
     result = read_json(bridge_path)
-    reject_observed_host_contention(run / "host-observations.tsv", result["window"])
+    reject_observed_host_contention(run / "host-observations.tsv", result["window"],
+                                    require_coverage=require_host_coverage)
     wire = read_json(audit / "wire.out")
     codec = P4_CODEC_BY_MODE.get(result.get("mode"))
     if (codec is None or wire.get("codec", "PCMA") != codec or not result["environment"]["dockerenv"]
@@ -148,11 +166,13 @@ def compare(arms):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("audits", nargs="+", type=Path, help="um diretório audit.* ou dois em ordem cronológica")
+    parser.add_argument("--require-host-coverage", action="store_true",
+                        help="exige observações do host antes, durante e depois da janela sustentada")
     args = parser.parse_args()
     if len(args.audits) not in (1, 2):
         parser.error("use um braço para revisar CPU/NG ou dois para comparar topologias")
     try:
-        arms = [inspect(path.resolve()) for path in args.audits]
+        arms = [inspect(path.resolve(), require_host_coverage=args.require_host_coverage) for path in args.audits]
         report = {"scope": "docker_loopback_exploratory", "cpu_counter_scope": "process_ticks_container_cgroup_and_guest_vcpu_counters",
                   "arms": [row for row, _ in arms]}
         if len(arms) == 2:

@@ -40,3 +40,24 @@ class DockerPairTest(unittest.TestCase):
                 path.write_text(f"1969-12-31T21:00:05.5000000-03:00\t{row}\n", encoding="utf-8-sig")
                 with self.subTest(row=row), self.assertRaisesRegex(ValueError, message):
                     reject_observed_host_contention(path, window)
+
+    def test_requires_host_coverage_only_when_requested(self):
+        window = {"start_epoch": 5, "end_epoch": 28}
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "host-observations.tsv"
+            with self.assertRaisesRegex(ValueError, "ausente"):
+                reject_observed_host_contention(path, window, require_coverage=True)
+
+            for seconds, expected in (((0, 8, 16, 24, 30), None),
+                                      ((6, 10, 20, 30), "insuficientes"),
+                                      ((0, 5, 25, 30), "insuficientes"),
+                                      ((0, 8, 16, 24), "insuficientes"),
+                                      ((0, 8, 16, 15, 30), "fora de ordem")):
+                path.write_text("".join(f"1970-01-01T00:00:{s:02d}+00:00\tbench\t1\t\n" for s in seconds),
+                                encoding="utf-8")
+                with self.subTest(seconds=seconds):
+                    if expected is None:
+                        reject_observed_host_contention(path, window, require_coverage=True)
+                    else:
+                        with self.assertRaisesRegex(ValueError, expected):
+                            reject_observed_host_contention(path, window, require_coverage=True)
