@@ -12,6 +12,12 @@ O manifesto de bancada `27698756` passou failover por 503 com callback imediato 
 
 Em 26/12/2026 às 22:40 BRT, a Lightsail continuava com um único disco de 40 GB, com `/` e `/var/lib` no ext4 `259:4` e sem montagem dedicada em `/var/lib/luminor-observability`. A consulta usou a trava exclusiva em leitura e identificou o pré-requisito que mantém P7 externa bloqueada. [Preflight](docs/development/call-health-intelligence.md#validação-do-ponto-de-montagem-externo).
 
+## Roteamento e áudio em bancada Debian
+
+O OpenSIPS 3.6.10 executou 41 INVITEs de roteamento com as mesmas decisões do simulador. O Debian `sed -E` também concordou com as 15 regras POSIX. A chamada PCMA ↔ G.729 completou com áudio nos dois sentidos, zero descartes de captura e zero sessões remanescentes. Os ensaios usaram os módulos originais da imagem de bancada. [Comandos, versões e evidência](docs/installation/v0.1.0-qualification-report.md#controles-independentes-de-roteamento-e-transcoding).
+
+Os dois ensaios de pré-seleção no QEMU concluíram o failover de controle. Ambos propagaram o 200 antes da pausa planejada, portanto ainda falta comprovar a disputa nessa fronteira. A revisão independente desse trecho foi interrompida pelo controle automático da plataforma. O gate de integração segue pendente.
+
 ## Corrida de confirmação reproduzida e preservada em bancada
 
 Com o callback retido após a confirmação no B2BE, o controle recebeu 408 e perdeu a tupla. Na variante de preservação, a origem recebeu 200, as duas pernas completaram ACK e BYE/200 e o RTPengine voltou a zero sessões. A integração continua pendente dos controles de concorrência e validação do destino tardio. [Comando, PCAPs e hashes](docs/development/routing-p5.md#corrida-entre-confirmação-b2be-e-expiração-b2bl).
