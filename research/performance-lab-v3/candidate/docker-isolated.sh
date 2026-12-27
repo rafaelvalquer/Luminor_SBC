@@ -2,15 +2,38 @@
 set -euo pipefail
 umask 077
 
-profile=${1:?informe standard-c16, bridge, passthrough_g711 ou passthrough_g729}
+profile=${1:?informe o perfil de mídia}
 quiet=${LUMINOR_DOCKER_P4_RTP_QUIET:-0}
 [[ $quiet == 0 || ( $quiet == 1 && $profile == bridge && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
+codec_variant=
 if [[ $profile == standard-c16 && $# == 1 ]]; then
     calls=16
     caps=4
     window=30
+    codec_variant=reference
+    codec_library=/codec/libbcg729.so.0
     mode_args=(--mode standard --rtpengine-threads 4 --rtpengine-poller-size 128
-        --rc2-lib /codec/libbcg729.so.0 --g729-lib /codec/libbcg729.so.0)
+        --rc2-lib "$codec_library" --g729-lib /codec/libbcg729.so.0)
+elif [[ $# == 4 && ( $profile == standard || $profile == luminor ) ]]; then
+    calls=$2
+    window=$3
+    poller_size=$4
+    [[ ${LUMINOR_DOCKER_WIRE:-0} == 0 && $calls =~ ^[1-9][0-9]{0,3}$ && $window =~ ^[1-9][0-9]{1,3}$ ]]
+    ((calls <= 4000 && window >= 30 && window <= 1800))
+    case "$poller_size" in
+        16|32|64|128|256) ;;
+        *) printf '%s\n' 'O tamanho de poller deve ser 16, 32, 64, 128 ou 256.' >&2; exit 2 ;;
+    esac
+    caps=10
+    if ((calls == 16)); then caps=4; fi
+    codec_variant=reference
+    codec_library=/codec/libbcg729.so.0
+    if [[ $profile == luminor ]]; then
+        codec_variant=optimized
+        codec_library=/codec-engine/libbcg729.so.0
+    fi
+    mode_args=(--mode "$profile" --rtpengine-threads 4 --rtpengine-poller-size "$poller_size"
+        --rc2-lib "$codec_library" --g729-lib /codec/libbcg729.so.0)
 elif [[ $# == 4 && ( $profile == bridge || $profile == passthrough_g711 || $profile == passthrough_g729 ) ]]; then
     calls=$2
     window=$3
@@ -21,7 +44,7 @@ elif [[ $# == 4 && ( $profile == bridge || $profile == passthrough_g711 || $prof
     mode_args=(--mode "$profile" --p4-instances "$instances")
     if [[ $quiet == 1 ]]; then mode_args+=(--p4-rtp-quiet); fi
 else
-    printf '%s\n' 'Uso: docker-isolated.sh standard-c16 | {bridge,passthrough_g711,passthrough_g729} CHAMADAS JANELA INSTÂNCIAS' >&2
+    printf '%s\n' 'Uso: docker-isolated.sh PERFIL CHAMADAS JANELA INSTÂNCIAS_OU_TAMANHO_POLLER' >&2
     exit 2
 fi
 
@@ -43,6 +66,18 @@ ip link set lo up
 
 export PYTHONDONTWRITEBYTECODE=1
 PYTHONPATH=/repo/research/performance-lab-v3/candidate python3 -B -c 'from pathlib import Path; from run import runtime_manifest; runtime_manifest(Path("/runtime"))'
+if [[ -n $codec_variant ]]; then
+    PYTHONPATH=/repo/research/performance-lab-v3/candidate python3 -B - "$codec_variant" "$codec_library" <<'PY'
+from pathlib import Path
+import sys
+from run import RC2_SHA256, digest
+
+variant, selected = sys.argv[1:]
+for name, path in (("reference", Path("/codec/libbcg729.so.0")), (variant, Path(selected))):
+    if not path.is_file() or digest(path) != RC2_SHA256[name]:
+        raise SystemExit(f"Biblioteca RC.2 {name} ausente ou divergente: {path}")
+PY
+fi
 exec taskset -c 14 python3 -B /repo/research/performance-lab-v3/candidate/docker-run.py \
     /repo/benchmarks/capacity-cps10/generator/experiment.py \
     --runtime /runtime --compile-trunks /repo/engines/opensips/compile-trunks.py --sipp /usr/bin/sipp \

@@ -1118,6 +1118,8 @@ def main() -> int:
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, timeout=5, check=True).stdout.strip()
             libraries = mapped_shared_libraries(rtp.pid)
+            if rc2 and str(args.rc2_lib.resolve()) not in libraries:
+                raise RuntimeError("a biblioteca RC.2 selecionada não foi mapeada pelo RTPengine")
             if observer is not None:
                 observation = result["rtpengine_epoll_observer"]
                 observation["pid"] = rtp.pid
