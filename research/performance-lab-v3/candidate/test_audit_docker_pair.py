@@ -1,6 +1,6 @@
 import unittest
 
-from audit_docker_pair import compare
+from audit_docker_pair import compare, compare_matrix
 
 
 class DockerPairTest(unittest.TestCase):
@@ -22,3 +22,17 @@ class DockerPairTest(unittest.TestCase):
             compare((first, (dict(second[0], ng_packets_per_second=49000), second[1])))
         with self.assertRaisesRegex(ValueError, "sobrepostas"):
             compare((second, first))
+
+    def test_matrix_reports_four_instances_and_requires_distinct_topologies(self):
+        dual, control = self.arms()
+        base_metrics = {"container_cpu_us_per_ng_packet": 30.0, "rss_mib": 150.0,
+                        "sip_p99_ms": 8.0, "rtp_p99_ms": 0.2}
+        dual = (dict(dual[0], **base_metrics), dual[1])
+        control = (dict(control[0], **base_metrics), control[1])
+        quad = (dict(dual[0], instances=4, cpu_us_per_packet=15.0,
+                     start="2026-12-27T12:20:00+00:00", end="2026-12-27T12:25:00+00:00"), dual[1])
+        comparisons = compare_matrix((dual, control, quad))
+        self.assertEqual([row["instances"] for row in comparisons], [2, 4])
+        self.assertAlmostEqual(comparisons[1]["cpu_delta_percent"], -25.0)
+        with self.assertRaisesRegex(ValueError, "topologias distintas"):
+            compare_matrix((dual, control, (dict(quad[0], instances=1), quad[1])))

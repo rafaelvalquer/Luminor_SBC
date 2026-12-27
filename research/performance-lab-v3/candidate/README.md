@@ -308,6 +308,19 @@ Em c1000, o maior processo SBC abriu 4.006 descritores em 1×4 e 2.006 em 2×2, 
 
 ### Bancada dedicada para capacidade
 
+#### Matriz de processos e pollers no Docker
+
+Em P4, `N×M` representa N processos RTPengine com M workers de mídia por processo, um epoll por daemon e a afinidade de cada grupo de workers em M vCPUs. Cada instância usa um socket NG e um conjunto próprio de portas RTP/RTCP. Os shards SIPp são atribuídos por tronco às instâncias. O OpenSIPS compartilha o orçamento do SBC. O gerador e a captura usam outros grupos SMT no guest.
+
+| Orçamento SBC | vCPUs SBC | Instâncias admitidas | Shards SIPp |
+| --- | --- | --- | ---: |
+| 4 | 16,18,20,22 | 1×4, 2×2, 4×1 | 4 |
+| 8 | 0,2,4,6,16,18,20,22 | 1×8, 2×4, 4×2, 8×1 | 8 |
+
+Para selecionar oito vCPUs, adicione `--env LUMINOR_DOCKER_P4_SBC_CPU_COUNT=8` e inclua `0,2,4,6` no cpuset do comando Docker. Com captura gzip, preserve também 10 e 12 para compactação e captura contínua. O alvo de chamadas deve ser divisível pelo número de shards. O parâmetro final de `docker-isolated.sh` é o número de instâncias. O executor grava `cpu-topology.json` com os grupos SMT apresentados ao guest e o gravador registra seu SHA-256. O cpuset limita a execução no Docker. A exclusividade física exige uma janela dedicada e verificação das demais cargas do host.
+
+Use o auditor com `--matrix` para comparar os braços aprovados no mesmo orçamento, por exemplo `python3 -B research/performance-lab-v3/candidate/audit_docker_pair.py --matrix AUDIT_1X4 AUDIT_2X2 AUDIT_4X1`. Informe os diretórios em ordem cronológica. Para escalar de quatro para oito vCPUs, use um experimento dedicado com controle da alteração de shards e do custo do gerador.
+
 No Docker do Ryzen, use a imagem local `sha256:d5aa1e34af0b3a8482423b6966c4cda8a2533f18e0961cff359607e8b1e94a71`. O executor [docker-isolated.sh](docker-isolated.sh) exige loopback sem rota padrão e mantém a captura em tmpfs antes de copiar as evidências. No PowerShell, defina `$repo` e `$runtime` com os caminhos absolutos do checkout e do runtime selado. Use em `$out` uma pasta nova e vazia de evidências.
 
 ```powershell

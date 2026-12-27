@@ -5,9 +5,16 @@ umask 077
 profile=${1:?informe standard-c16, bridge, passthrough_g711 ou passthrough_g729}
 quiet=${LUMINOR_DOCKER_P4_RTP_QUIET:-0}
 sample_guard=${LUMINOR_DOCKER_P4_SAMPLE_GUARD:-0}
+cpu_count=${LUMINOR_DOCKER_P4_SBC_CPU_COUNT:-4}
+case "$cpu_count" in
+    4) sbc_cpus=16,18,20,22 ;;
+    8) sbc_cpus=0,2,4,6,16,18,20,22 ;;
+    *) printf '%s\n' 'O orçamento SBC deve ser de 4 ou 8 CPUs.' >&2; exit 2 ;;
+esac
 [[ $quiet == 0 || ( $quiet == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ $sample_guard == 0 || ( $sample_guard == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 if [[ $profile == standard-c16 && $# == 1 ]]; then
+    [[ $cpu_count == 4 ]]
     calls=16
     caps=4
     window=30
@@ -17,8 +24,9 @@ elif [[ $# == 4 && ( $profile == bridge || $profile == passthrough_g711 || $prof
     calls=$2
     window=$3
     instances=$4
-    [[ $calls =~ ^[1-9][0-9]{0,3}$ && $window =~ ^[1-9][0-9]{1,3}$ && $instances =~ ^[12]$ ]]
-    ((calls <= 4000 && calls % 4 == 0 && window >= 30 && window <= 1800))
+    [[ $calls =~ ^[1-9][0-9]{0,3}$ && $window =~ ^[1-9][0-9]{1,3}$ && $instances =~ ^[1248]$ ]]
+    ((instances <= cpu_count && calls >= cpu_count && calls <= 4000 && calls % cpu_count == 0))
+    ((window >= 30 && window <= 1800))
     caps=10
     mode_args=(--mode "$profile" --p4-instances "$instances")
     if [[ $quiet == 1 ]]; then mode_args+=(--p4-rtp-quiet); fi
@@ -50,7 +58,7 @@ exec taskset -c 14 python3 -B /repo/research/performance-lab-v3/candidate/docker
     /repo/benchmarks/capacity-cps10/generator/experiment.py \
     --runtime /runtime --compile-trunks /repo/engines/opensips/compile-trunks.py --sipp /usr/bin/sipp \
     --machine ryzen-docker-wsl2 --run-id "$profile-c$calls" \
-    --calls "$calls" --caps "$caps" --window "$window" --settle 5 --sbc-cpus 16,18,20,22 \
+    --calls "$calls" --caps "$caps" --window "$window" --settle 5 --sbc-cpus "$sbc_cpus" \
     --gen-cpus 24,26,28,30 --tcpdump-cpu 14 --tcpdump-user root \
     --sipp-no-stdin --capture sip --keep-full-pcap --rtp-capture sample \
     --rtp-sample-seconds 1.2 --rtp-sample-count 3 --strict-measurement --exploration \

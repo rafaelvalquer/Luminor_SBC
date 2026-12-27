@@ -32,6 +32,25 @@ def marker(kind):
         peer.sendto(f"LUMINOR-P4-WIRE-{kind}".encode(), ("127.0.0.1", MARKER_PORT))
 
 
+def verify_cpu_topology(groups, destination):
+    cpuset = Path("/sys/fs/cgroup/cpuset.cpus.effective").read_text().strip()
+    ranges = [part.split("-") for part in cpuset.split(",")]
+    topology = {}
+    for role, cpus in groups.items():
+        for cpu in cpus:
+            if cpu in topology or not any(int(part[0]) <= cpu <= int(part[-1]) for part in ranges):
+                raise SystemExit(f"CPU {cpu} duplicada na bancada ou fora do cpuset {cpuset}.")
+            root = Path(f"/sys/devices/system/cpu/cpu{cpu}/topology")
+            topology[cpu] = {"role": role, "smt": (root / "thread_siblings_list").read_text().strip(),
+                             "core": int((root / "core_id").read_text()),
+                             "package": int((root / "physical_package_id").read_text())}
+    if len({entry["smt"] for entry in topology.values()}) != len(topology):
+        raise SystemExit("As CPUs do SBC, do gerador e da captura devem estar em grupos SMT distintos.")
+    with destination.open("x") as output:
+        json.dump({"cpuset": cpuset, "cpus": topology}, output, indent=2)
+        output.write("\n")
+
+
 def verify_recorder_resources(calls, window, directory, compressed):
     mounts = Path("/proc/self/mountinfo").read_text().splitlines()
     mountpoint = directory.parent if compressed else directory
@@ -42,17 +61,6 @@ def verify_recorder_resources(calls, window, directory, compressed):
         directory.mkdir(exist_ok=False)
     if any(directory.iterdir()):
         raise SystemExit(f"O diretório {directory} precisa estar vazio.")
-    cpuset = Path("/sys/fs/cgroup/cpuset.cpus.effective").read_text().strip()
-    ranges = [part.split("-") for part in cpuset.split(",")]
-    recorder_cpus = (WIRE_CPU, ZIP_CPU) if compressed else (WIRE_CPU,)
-    if not all(any(int(bounds[0]) <= cpu <= int(bounds[-1]) for bounds in ranges) for cpu in recorder_cpus):
-        raise SystemExit("As CPUs da captura precisam integrar o cpuset do contêiner.")
-    def sibling(cpu):
-        path = Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list")
-        return path.read_text().strip()
-
-    if len({sibling(cpu) for cpu in (*recorder_cpus, 14, 16, 18, 20, 22, 24, 26, 28, 30)}) != len(recorder_cpus) + 9:
-        raise SystemExit("As CPUs da captura e da bancada precisam estar em núcleos SMT distintos.")
     reserve = calls * 200 * (window + 2 * ((calls + 9) // 10) + 60) * 112
     if shutil.disk_usage(directory).free < reserve:
         raise SystemExit(f"A captura precisa de pelo menos {reserve} bytes livres em {directory}.")
@@ -102,7 +110,7 @@ def process_cpu_seconds(process):
 
 
 @contextmanager
-def record_wire(calls, window, compressed):
+def record_wire(calls, window, compressed, topology_sha256):
     directory = Path("/evidence/wire") if compressed else WIRE
     verify_recorder_resources(calls, window, directory, compressed)
     pcap = directory / (CAPTURE + ".gz" if compressed else CAPTURE)
@@ -144,6 +152,7 @@ def record_wire(calls, window, compressed):
         "cpu_seconds_before_sigint": cpu_seconds, "pcap_bytes": pcap.stat().st_size,
         "format": "gzip" if compressed else "raw", "compression_cpu": ZIP_CPU if compressed else None,
         "compression_cpu_seconds_before_sigint": zip_cpu_seconds,
+        "cpu_topology_sha256": topology_sha256,
     }, indent=2) + "\n")
     with (directory / "manifest.sha256").open("x") as manifest:
         for path in (pcap, log_path, metadata):
@@ -157,6 +166,9 @@ def main():
     from scenarios import P4_CODEC_BY_MODE
 
     recorder = nullcontext()
+    groups = {role: [int(cpu) for cpu in sys.argv[sys.argv.index(f"--{role}-cpus") + 1].split(",")]
+              for role in ("sbc", "gen")}
+    groups["sip_capture"] = [int(sys.argv[sys.argv.index("--tcpdump-cpu") + 1])]
     wire_enabled = os.environ.get("LUMINOR_DOCKER_WIRE", "0")
     if wire_enabled not in {"0", "1"}:
         raise SystemExit("LUMINOR_DOCKER_WIRE aceita 0 ou 1.")
@@ -168,7 +180,15 @@ def main():
         wire_format = os.environ.get("LUMINOR_DOCKER_WIRE_FORMAT", "raw")
         if wire_format not in {"raw", "gzip"}:
             raise SystemExit("LUMINOR_DOCKER_WIRE_FORMAT aceita raw ou gzip.")
-        recorder = record_wire(calls, window, wire_format == "gzip")
+        groups["rtp_capture"] = [WIRE_CPU]
+        if wire_format == "gzip":
+            groups["compression"] = [ZIP_CPU]
+    topology = Path("/evidence/cpu-topology.json")
+    verify_cpu_topology(groups, topology)
+    if wire_enabled == "1":
+        with topology.open("rb") as source:
+            topology_sha256 = file_digest(source, "sha256").hexdigest()
+        recorder = record_wire(calls, window, wire_format == "gzip", topology_sha256)
     exit_status = None
     try:
         with recorder:
