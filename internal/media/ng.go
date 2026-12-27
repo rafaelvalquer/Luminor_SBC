@@ -19,9 +19,10 @@ const (
 )
 
 type SessionList struct {
-	Calls        []string `json:"calls"`
-	Limit        int      `json:"limit"`
-	LimitReached bool     `json:"limit_reached"`
+	Calls        []string          `json:"calls"`
+	Limit        int               `json:"limit"`
+	LimitReached bool              `json:"limit_reached"`
+	Instances    []SessionInstance `json:"instances,omitempty"`
 }
 
 type Statistics struct {
@@ -93,7 +94,11 @@ func PingLoopback(ctx context.Context, port uint16) error {
 }
 
 func List(ctx context.Context) (SessionList, error) {
-	reply, err := request(ctx, "list", "ok", ListLimit)
+	return listAt(ctx, controlAddress)
+}
+
+func listAt(ctx context.Context, address string) (SessionList, error) {
+	reply, err := requestAt(ctx, address, "list", "ok", ListLimit)
 	if err != nil {
 		return SessionList{}, err
 	}

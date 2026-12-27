@@ -2,6 +2,8 @@
 
 ## SBC completo
 
+Ryzen Docker. Inventário P4 do CLI e do Node Agent passou em 1×4, 2×2 e 4×1, com 18 observações HTTP conciliadas com NG, drenagem por set e dois controles negativos do CLI aprovados. O avanço é funcional. A Management API autenticada e saúde e estatísticas por daemon seguem como gates da campanha completa. [Evidências](results/P4-INVENTORY.md)
+
 Os três SIP 408 da repetição Luminor foram correlacionados nas pernas SIP e no NG. O SBC encaminhou os BYEs em 0,079–0,234 ms e a deleção NG respondeu após cada timeout. O receptor SIPp original reproduziu a falha ao receber segundo ACK com nova branch Via. A correção isolada da fixture aceita o ACK repetido, exige o BYE e continua rejeitando OPTIONS inesperado. A rodada histórica continua reprovada. [Quadros, hashes e reprodução](results/HOSTINGER-RC2-BYE.md)
 
 Os dois canários do SBC completo passaram com a fixture corrigida. O Standard RC.2 corrigido completou as 8.400 chamadas a 28 CAPS e conciliou CDR, mídia e drenagem, mas reprovou no p99 interno de 23,497 ms. A bancada variou de 3,1% a 22,4% de steal nas CPUs do SBC. [Resultado e amostras](results/HOSTINGER-RC2-BYE.md#controle-corrigido-a-28-caps)

@@ -212,6 +212,10 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
     opensips, rtpengine = (args.runtime / "bin" / name for name in ("opensips", "rtpengine"))
     interactive = args.lifecycle or args.daemon_failure or args.rfc4733
     binaries = (opensips, rtpengine) if interactive else (opensips, rtpengine, args.sipp)
+    if args.inventory_cli is not None:
+        binaries += (args.inventory_cli,)
+    if args.inventory_agent is not None:
+        binaries += (args.inventory_agent,)
     for binary in binaries:
         if not binary.is_file() or not os.access(binary, os.X_OK):
             raise ValueError(f"Executável ausente: {binary}")
@@ -339,6 +343,7 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         lanes = None
         failure = None
         dtmf = None
+        inventory = None
         hold_measurements = {}
         cleanup_path = args.out / "sip-cleanup.json"
         if args.daemon_failure:
@@ -366,6 +371,18 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             if any(drained.values()):
                 raise RuntimeError("o inventário final RFC4733 contém sessões")
         elif args.lifecycle:
+            if args.inventory_cli is not None:
+                from p4_inventory import InventoryProbe
+                agent_socket = None
+                if args.inventory_agent is not None:
+                    agent_dir = stack.enter_context(tempfile.TemporaryDirectory(prefix="p4-agent-", dir="/tmp"))
+                    agent_socket = Path(agent_dir) / "control.sock"
+                inventory = InventoryProbe(args.inventory_cli, layout, clean_env, agent_socket=agent_socket)
+                if agent_socket is not None:
+                    agent = launch("inventory-agent", [str(args.inventory_agent), "--socket", str(agent_socket)],
+                                   affinity=gen_cpus, env=inventory.configured_env())
+                    wait_for(lambda: agent.poll() is None and agent_socket.is_socket(), 5, "socket do Node Agent")
+
             def observe_hold(edge, rounds):
                 clocks = {name: process_cpu_ticks(value["pid_namespace_local"]) for name, value in actions.items()}
                 clocks["launcher"] = process_cpu_ticks(os.getpid())
@@ -373,8 +390,11 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
 
             os.sched_setaffinity(0, gen_cpus)
             try:
+                if inventory is not None:
+                    inventory.check_unavailable()
                 lanes = exercise(layout, daemons, dialogs=args.dialogs, hold_seconds=args.media_hold_seconds,
-                                 hold_observer=observe_hold)
+                                 hold_observer=observe_hold,
+                                 inventory_observer=inventory.check if inventory is not None else None)
             finally:
                 os.sched_setaffinity(0, allowed)
             codes = {}
@@ -427,6 +447,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             ng_evidence.update(overlap=overlap, survivor=survivor)
         else:
             ng_evidence["lifecycle"] = lanes
+            if inventory is not None:
+                ng_evidence["administrative_inventory"] = inventory.evidence
         write_json(args.out / "ng.json", ng_evidence)
         marker_port, marker_payload = capture_barrier(cap, capture)
         if args.monotonic_probe:
@@ -512,6 +534,8 @@ def main() -> None:
     probes.add_argument("--lifecycle", action="store_true", help="verifica CANCEL e re-INVITE em quatro trunks")
     probes.add_argument("--daemon-failure", action="store_true", help="prova falha isolada em um set do P4 2×2")
     probes.add_argument("--rfc4733", action="store_true", help="verifica eventos DTMF nas duas direções do P4 2×2")
+    parser.add_argument("--inventory-cli", type=Path, help="confere o inventário do luminorctl por set no ciclo SIP")
+    parser.add_argument("--inventory-agent", type=Path, help="confere o mesmo inventário na API Unix do Node Agent")
     parser.add_argument("--daemon-failure-mi-module", type=Path,
                         help="módulo mi_datagram.so para provar a limpeza B2BUA após BYE no set perdido")
     parser.add_argument("--monotonic-probe", type=Path, help="coletor FULL_DATAGRAM para a prova de relógio")
@@ -522,6 +546,10 @@ def main() -> None:
     parser.add_argument("--userns", action="store_true", help="cria também um namespace de usuário")
     parser.add_argument("--parent-netns", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.inventory_cli is not None and not args.lifecycle:
+        parser.error("--inventory-cli exige --lifecycle")
+    if args.inventory_agent is not None and (args.inventory_cli is None or not args.lifecycle):
+        parser.error("--inventory-agent exige --inventory-cli e --lifecycle")
     if args.daemon_failure_mi_module and not args.daemon_failure:
         parser.error("--daemon-failure-mi-module exige --daemon-failure")
     if args.daemon_failure:
@@ -546,7 +574,7 @@ def main() -> None:
         parser.error("--allow-independent-rtp-ties exige --monotonic-probe")
     if args.monotonic_probe:
         args.monotonic_probe = args.monotonic_probe.resolve()
-    for item in ("runtime", "sipp", "sipp_lib_dir", "out", "daemon_failure_mi_module"):
+    for item in ("runtime", "sipp", "sipp_lib_dir", "out", "daemon_failure_mi_module", "inventory_cli", "inventory_agent"):
         value = getattr(args, item)
         if value is not None:
             setattr(args, item, value.resolve())

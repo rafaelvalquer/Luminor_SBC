@@ -82,7 +82,7 @@ def cancel_on_channels(call, number, cancelled, expect, witness):
     return [inbound, outbound]
 
 
-def exercise(layout, processes, *, dialogs, hold_seconds=0, hold_observer=None):
+def exercise(layout, processes, *, dialogs, hold_seconds=0, hold_observer=None, inventory_observer=None):
     sys.path.append(str(LAB))
     sip = runpy.run_path(str(LAB / "check-p2-deferred-reinvite-sip.py"))
     cancelled = runpy.run_path(str(LAB / "sip_cancel.py"))
@@ -107,6 +107,8 @@ def exercise(layout, processes, *, dialogs, hold_seconds=0, hold_observer=None):
     expected = snapshot(ports)
     if any(expected.values()):
         raise ValueError("inventário NG inicial não vazio no ensaio de ciclo SIP")
+    if inventory_observer is not None:
+        inventory_observer("initial", expected)
     participants, lanes = [], []
     with ExitStack() as stack:
         for index, (uac, uas, number) in enumerate(peers):
@@ -128,6 +130,9 @@ def exercise(layout, processes, *, dialogs, hold_seconds=0, hold_observer=None):
                           "media_ports": [daemon.port_min, daemon.port_max],
                           "active_sip": [leg.call_id for leg in call.legs],
                           "active_ng": active, "active_generation": generation})
+
+        if inventory_observer is not None:
+            inventory_observer("established", expected)
 
         for call, daemon, _ in participants:
             call.session_ids = sorted(expected[daemon.ng_port])
@@ -182,6 +187,8 @@ def exercise(layout, processes, *, dialogs, hold_seconds=0, hold_observer=None):
         for (call, daemon, _), lane in zip(participants, lanes, strict=True):
             call.hangup()
             expected = remove_confirmed(expected, daemon.ng_port, lane["active_ng"])
+            if inventory_observer is not None:
+                inventory_observer(f"after-bye-{lane['uac']}", expected)
         for port in ports:
             check_identity(port)
         if any(snapshot(ports).values()):

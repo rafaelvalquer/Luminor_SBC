@@ -1,5 +1,18 @@
 {
   "schema": 1,
+  "p4_administrative_inventory": {
+    "classification": "PASS_FUNCIONAL",
+    "report": "results/P4-INVENTORY.md",
+    "directory": ".work/p4-agent-inventory-proof-20261227-211601",
+    "result_sha256": {
+      "1x4": "7fb48202833873307c380797c15db5cd67629fbc174ef66c5368fca19d053d8f",
+      "2x2": "30bf07b28817bcad7f0baba331d8c42f6fa05e81777749aa4cbc1a8a4cbecac7",
+      "4x1": "b6e918a3aee1e75c6d6db901b32428862a2731f7de85baf275bf3a9d580d0c92"
+    },
+    "agent_http_200_verified": 18,
+    "cli_unavailable_daemon_verified": 2,
+    "next": "Management API autenticada, saúde e estatísticas por daemon no perfil completo"
+  },
   "hostinger_full_profile_f": {
     "host_alias": "luminor-hostinger-vps",
     "rc2_ack_fixture": {

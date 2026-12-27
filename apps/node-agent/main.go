@@ -109,8 +109,9 @@ func handlerWithHealth(healthHistory http.HandlerFunc) http.Handler {
 		}
 		writeJSON(w, code, report)
 	})
+	readSessions := media.ConfiguredSessionReader()
 	mux.HandleFunc("GET /v1/media/sessions", func(w http.ResponseWriter, r *http.Request) {
-		sessions, err := media.List(r.Context())
+		sessions, err := readSessions(r.Context())
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "media query unavailable"})
 			return

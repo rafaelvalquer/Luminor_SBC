@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-P4-INVENTORY | PASS funcional de CLI e Node Agent | 1×4, 2×2 e 4×1 conciliados com NG do vazio inicial à drenagem. 18 respostas HTTP 200, dois negativos do CLI, zero descartes e processos residuais. API autenticada e saúde por daemon pendentes. [Evidências](results/P4-INVENTORY.md) |
 | FULL-SBC-HOSTINGER-RC2-ACK | PASS diagnóstico e regressão da fixture | Três diálogos de carga pareados nas duas pernas e no NG. ACK repetido com outra branch reproduziu falha no SIPp original. Gerador corrigido respondeu ao BYE em PCMA e G.729 e preservou a rejeição de OPTIONS inesperado. [Evidências](results/HOSTINGER-RC2-BYE.md) |
 | FULL-SBC-HOSTINGER-F-32 | PASS exploratório da referência | Reproduziu 16+16 CAPS por 300 s com qualidade auditada e serviços completos. Uma observação por execução histórica e atual. Próxima comparação no mesmo orçamento com poller 16. [Resultados](results/SBC-COMPLETO.md) |
 | FULL-SBC-HOSTINGER-F-POLLER16-32 | PASS exploratório seguido de FAIL de latência | Igualou 16+16 CAPS e reduziu CPU em 5,79% no primeiro par. A repetição elevou o custo do slice em 16,20% frente à primeira rodada da variante e excedeu o p99 interno. Promoção pausada. [Resultados](results/SBC-COMPLETO.md) |

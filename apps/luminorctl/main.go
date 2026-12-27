@@ -61,7 +61,7 @@ func run(args []string, out, errOut io.Writer) int {
 	case "media status":
 		return showStatus(ctx, out, errOut, *jsonOutput, true, system.MediaUnit)
 	case "media sessions":
-		sessions, err := media.List(ctx)
+		sessions, err := media.ConfiguredSessionReader()(ctx)
 		if err != nil {
 			fmt.Fprintln(errOut, err)
 			return 1
@@ -73,11 +73,22 @@ func run(args []string, out, errOut io.Writer) int {
 			}
 		} else {
 			fmt.Fprintf(out, "Media sessions: %d\n", len(sessions.Calls))
-			for _, id := range sessions.Calls {
-				fmt.Fprintf(out, "  %q\n", id)
+			if len(sessions.Instances) == 0 {
+				for _, id := range sessions.Calls {
+					fmt.Fprintf(out, "  %q\n", id)
+				}
+				if sessions.LimitReached {
+					fmt.Fprintf(out, "Result reached the listing limit of %d\n", sessions.Limit)
+				}
 			}
-			if sessions.LimitReached {
-				fmt.Fprintf(out, "Result reached the listing limit of %d\n", sessions.Limit)
+			for _, instance := range sessions.Instances {
+				fmt.Fprintf(out, "Set %d: %d\n", instance.SetID, instance.Count)
+				for _, id := range sessions.Calls[instance.Offset : instance.Offset+instance.Count] {
+					fmt.Fprintf(out, "  %q\n", id)
+				}
+				if instance.LimitReached {
+					fmt.Fprintf(out, "  Partial list, reached the listing limit of %d\n", instance.Limit)
+				}
 			}
 		}
 		return 0
