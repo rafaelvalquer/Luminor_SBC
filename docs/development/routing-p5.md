@@ -789,6 +789,10 @@ A comparação também encontrou To tags distintos entre o 200/CANCEL e o 487/IN
 
 Em `LuminorP7Recovery:/root/luminor-p7/p5-async-setup.2pqAjS/evidence/evidence`, o PCAP tem SHA-256 `d53cf3cd3532a1fa50424aa47a142fca281250085b9e4edf27580371b7378f8a`, `validated-sha256.txt` tem SHA-256 `652c01658c61e6b3c5ab5e5a8e46fd8edda0bd970175efbd553d3003bacd3666` e `bounded-verification.sha256` tem SHA-256 `19cbefa194537d1ff988daeb849019d20c3de16dd04a051f9f7c54b15cc7da25`. A suíte Python de laboratório passou 168 testes. Em `/root/luminor-p7/sbc-lab-unittest.pJwu94`, seu índice tem SHA-256 `f899086121b118dae5d889952d08919b3a17826a3beec6174bed66e84107f9f1`.
 
+O mesmo bundle `4241873b` passou CANCEL e expiração com outra chamada estabelecida e prazo de setup de 4 s. No caso cancelado, o ingresso recebeu 487/ACK nos quadros 63/64, com 27,757 ms entre CANCEL e 487. A alternativa completou ACK e BYE/200 depois da retomada. Na expiração, o ingresso recebeu 408/ACK e a alternativa completou o encerramento. Nos dois casos, o relay conservou o identificador da sessão estabelecida até seu próprio BYE e terminou com zero sessões. As duas capturas tiveram zero descartes.
+
+Em `LuminorP7Recovery:/root/luminor-p7/p5-unpaused-concurrent.gOOzzz/evidence/evidence`, os PCAPs de expiração e CANCEL têm SHA-256 `5f23639301241ba4c9dcd94625fd782ce657606a5bcba172f26b222b3e5bc08e` e `64c7f77700bbb86ebd4d780cc1347a95d3e6d9663ca3ad484651f413c4dc4559`. O índice `validated-sha256.txt` tem SHA-256 `89dfb7f5a2bebadfccef75780ab9196c71eb452a3810dc799b4d17788096ad78`.
+
 A suíte Python de laboratório passou seus 166 testes com `python3 -B -m unittest discover -s lab -p 'test_*.py'`. O índice da execução em `LuminorP7Recovery:/root/luminor-p7/p5-final-regression.ckPNNf` tem SHA-256 `ea9cd5c1b347826ded3ca017a413dfc8d3afd41c65e0fbea3ed5368d5eb7c08b`.
 
 ## Prévia HMR no console Alpha

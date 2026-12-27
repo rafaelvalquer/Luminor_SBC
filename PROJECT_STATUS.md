@@ -38,6 +38,8 @@ O mesmo bundle `e5a2e524` passou a regressão de expiração com o prazo origina
 
 O bundle experimental `1cb0db93`, compilado sem a pausa injetada no worker, passou o encerramento no CANCEL assíncrono, no CANCEL comum, na expiração e no failover. Os casos simultâneos preservaram o identificador da outra sessão. O controle mediu 9.241,868 ms entre CANCEL e 487 no ingresso durante a suspensão. Em `4241873b`, a emissão no armamento da retenção reduziu esse intervalo a 47,851 ms e a alternativa encerrou com ACK e BYE/200. [Controle, correção e capturas](docs/development/routing-p5.md#487-no-ingresso-ao-armar-a-retenção-por-cancel).
 
+No mesmo bundle `4241873b`, o cenário simultâneo mediu 27,757 ms de CANCEL a 487. CANCEL e expiração encerraram a alternativa enquanto a chamada estabelecida manteve a mesma sessão no RTPengine. [Regressão simultânea](docs/development/routing-p5.md#487-no-ingresso-ao-armar-a-retenção-por-cancel).
+
 ## Corrida de confirmação reproduzida e preservada em bancada
 
 Com o callback retido após a confirmação no B2BE, o controle recebeu 408 e perdeu a tupla. Na variante de preservação, a origem recebeu 200, as duas pernas completaram ACK e BYE/200 e o RTPengine voltou a zero sessões. A integração continua pendente dos controles de concorrência e validação do destino tardio. [Comando, PCAPs e hashes](docs/development/routing-p5.md#corrida-entre-confirmação-b2be-e-expiração-b2bl).
