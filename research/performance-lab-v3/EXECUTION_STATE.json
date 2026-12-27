@@ -32,7 +32,12 @@
     "bridge_c752_w90_four_on_four": "E:/Luminor-SBC-evidence/docker-bridge-c752-w90-sbc4-i4-shards8-wire-gzip-quiet160-guard.057fbf12",
     "bridge_c752_w90_four_on_four_audit": "E:/Luminor-SBC-evidence/docker-bridge-c752-w90-sbc4-i4-shards8-wire-gzip-quiet160-guard.057fbf12/audit.N7pAb0NQ",
     "bridge_c752_w90_four_on_four_guest_clock": "E:/Luminor-SBC-evidence/docker-bridge-c752-w90-sbc4-i4-shards8-wire-gzip-quiet160-guard.057fbf12/guest-clock-diagnostic.json",
-    "next": "Reproduzir c632/90 s em 4×1 no mesmo orçamento e com os mesmos oito shards."
+    "bridge_c632_w90_four_first_invalid": "E:/Luminor-SBC-evidence/docker-bridge-c632-w90-sbc4-i4-shards8-wire-gzip-quiet160-guard.76d54d5e",
+    "bridge_c632_w90_four_first_clock": "E:/Luminor-SBC-evidence/docker-bridge-c632-w90-sbc4-i4-shards8-wire-gzip-quiet160-guard.76d54d5e/ng-window-diagnostic.json",
+    "bridge_c632_w90_four_retry_audit": "E:/Luminor-SBC-evidence/docker-bridge-c632-w90-sbc4-i4-shards8-wire-gzip-quiet160-guard.3ba19ae5/audit.J9XvJw3G",
+    "bridge_c632_w90_four_retry_wire_sha256": "86e060130bfcbb8cfaf1b2bb5901364a6563129a8235b9b39b85b42b69bb5c73",
+    "bridge_c688_w90_two": "E:/Luminor-SBC-evidence/docker-bridge-c688-w90-sbc4-i2-shards8-wire-gzip-quiet160-guard.fc7f783a",
+    "next": "Auditar 2×2 c688/90 s. Inverter a ordem elegível em c632 quando houver janela."
   },
   "docker_topology_checkpoint": {
     "branch": "research/luminor-sbc-docker-topologies",
