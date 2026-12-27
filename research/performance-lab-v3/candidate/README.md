@@ -419,13 +419,23 @@ O controle usou 25,470 µs por pacote no RTPengine e 55,232 µs por pacote no cg
 
 O 2×2 executado em seguida completou 3.552 chamadas a 10,0033 CAPS e drenou todas as sessões. Os três recortes de payload passaram. A execução permanece `INVALID_MEASUREMENT` por falha de correlação SIP/NG no relógio de parede. Em um diálogo do shard 0, BYE e 200 OK de entrada ficaram invertidos em 0,670 ms nesse relógio. Nos mesmos datagramas, o sidecar mediu o 200 OK 0,822 ms após BYE. O replay monotônico confirmou 10.656 operações NG, 7.104 pernas SIP e 1.776 chamadas por daemon. Usou 62.073 datagramas sem descartes. Na perna SIP de entrada, os p95/p99 monotônicos foram 2,280/5,820 ms no 1×4 e 2,318/5,271 ms no 2×2. [Diagnóstico por evento](../EXECUTION_STATE.json)
 
-Os valores brutos do 2×2 foram 18,909 µs de CPU RTPengine por pacote, 42,480 µs no cgroup e RSS de 194,91 MiB. RTP p99 amostral foi 0,247 ms e jitter máximo de ingresso 4,548 ms. Esses valores podem orientar diagnóstico. A comparação convencional continua inelegível porque os gates de contagem DELETE e captura contínua dependem do inventário SIP/NG que o executor original deixou de emitir.
+Os valores brutos do 2×2 foram 18,909 µs de CPU RTPengine por pacote, 42,480 µs no cgroup e RSS de 194,91 MiB. RTP p99 amostral foi 0,247 ms e jitter máximo de ingresso 4,548 ms. O delta diagnóstico de CPU RTPengine foi −25,76%, acompanhado de 33,02 MiB adicionais de RSS. A comparação convencional continua inelegível porque os gates de contagem DELETE e captura contínua dependem do inventário SIP/NG que o executor original deixou de emitir.
+
+O replay suplementar do 2×2 associou o RTP aos diálogos validados no monotônico e usou as datas originais de parede dos datagramas correspondentes para a janela de mídia. Capturou 35.520.002 registros com zero perdas detectadas, duplicações ou reordenações e conciliou 17.760.000 pacotes por lado nos DELETEs. Nas 4.992 direções completas, o menor intervalo calculado até BYE foi 140,622 ms. Essa folga usa o menor timestamp de parede dos dois BYEs. A revisão independente confirmou que isso reduz a folga em 0,867 ms no diálogo divergente e que o número continua sujeito a deslocamentos de relógio entre RTP e SIP. Os marcadores tiveram os mesmos bytes nas duas capturas e diferença de até 1 µs no timestamp. Use o [auditor suplementar](audit_clock_lifecycle.py) com `--media`; o resultado original permanece `INVALID_MEASUREMENT`. [Diretórios e hashes](../EXECUTION_STATE.json)
 
 #### Campanha de taxa de estabelecimento
 
 O executor Docker P4 aceita um quinto argumento opcional com a taxa solicitada em CAPS. Reproduza `bridge 128 30 2 10` e depois `bridge 128 30 2 20` no mesmo perfil. A concorrência-alvo de mídia e o orçamento do SBC permanecem fixos. O gerador reduz a duração da mídia em cada chamada à medida que aumenta a taxa. Registre separadamente CPS, CAPS, simultaneidade SIP efetiva e contadores de mídia. A margem pré-BYE, quando ativada, permanece em 160 ms e pode aumentar a simultaneidade SIP observada nos degraus de maior taxa.
 
 Com a margem pré-BYE, a duração de mídia deve corresponder a um número inteiro de quadros de 20 ms. Mantenha o mesmo runtime, topologia, captura e gerador em cada braço. Avance para o próximo degrau somente após verificar as perdas, a capacidade do gerador e a drenagem no atual. A maior taxa diretamente aprovada caracteriza o patamar e a duração medidos.
+
+| CPS e CAPS observados | Ativas SIP | Chamadas concluídas | Pacotes RTP/s no contador NG | CPU RTPengine (µs/pacote) | RSS (MiB) | SIP p99 (ms) | RTP p95 / p99 (ms) | Estado convencional |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 10 | 129 | 480 | 12.802 | 21,144 | 161,66 | 22,938 | 0,079 / 0,144 | PASS nos sete gates |
+| 20, primeira tentativa | 131 | 830 | 12.799 | 21,607 | 181,41 | 6,198 | 0,095 / 0,238 | INVALID_MEASUREMENT no gate SIP/NG |
+| 20, repetição | 131,016 | 830 | 12.807 | 23,156 | 176,16 | 7,307 | 0,076 / 0,138 | PASS nos sete gates |
+
+As três rodadas zeraram as sessões residuais. O processo SIPp de maior média usou até 4,310% de um núcleo. O replay suplementar da primeira tentativa a 20 CAPS confirmou sinalização, contadores e 1.062.402 registros RTP, com os marcadores exatos. A repetição aprovou os sete gates convencionais e a mesma quantidade de registros RTP. [Diretórios](../EXECUTION_STATE.json)
 
 #### Pass-through Docker c100 com captura contínua
 

@@ -215,7 +215,8 @@ def flow_index(sessions, window):
     return flows, starts, directions
 
 
-def audit(packets, sessions, window, expected_records, recorder_interval, *, codec="PCMA", quiet_frames=None):
+def audit(packets, sessions, window, expected_records, recorder_interval, *, codec="PCMA", quiet_frames=None,
+          marker_frames=None):
     start, stop = window
     if not all(map(math.isfinite, window)) or not 0 < stop - start <= MAX_WINDOW_S:
         raise ValueError(f"janela RTP inválida ou acima de {MAX_WINDOW_S} s")
@@ -287,6 +288,8 @@ def audit(packets, sessions, window, expected_records, recorder_interval, *, cod
         if src == dst == "127.0.0.1" and dport == PORT and data in MARKERS:
             if data in markers:
                 raise ValueError("marcador de cobertura RTP duplicado")
+            if marker_frames is not None and (link != 1 or raw != marker_frames.get(data)):
+                raise ValueError("bytes do marcador RTP divergentes da captura de controle Ethernet")
             markers[data] = (records, at)
             continue
         if not start - GUARD_S <= at <= stop + GUARD_S:

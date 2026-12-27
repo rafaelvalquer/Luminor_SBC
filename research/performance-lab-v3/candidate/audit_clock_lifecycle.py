@@ -85,12 +85,15 @@ def media_replay(run, result, sidecar, records, origin, media_sessions, codec):
     measured = result["window"]
     window = (measured["start_epoch"], measured["end_epoch"])
     count, hashes, interval, capture = recorder_evidence(run / "wire")
-    headers = audit_headers(_iter_pcap(capture, strict_records=True), captured, window, count, interval,
-                            codec=codec, quiet_frames=result["schedule"].get("p4_quiet_media_frames_per_direction"))
+    marker_frames = {BEGIN: records[0][1], END: records[-1][1]}
+    headers = audit_headers(_iter_pcap(capture, strict_records=True), captured, window, count, interval, codec=codec,
+                            quiet_frames=result["schedule"].get("p4_quiet_media_frames_per_direction"),
+                            marker_frames=marker_frames)
     markers = [wall[records[0][1]], wall[records[-1][1]]]
     if any(abs(left - right) > 2e-6 for left, right in zip(markers, headers["recorder_marker_epochs"], strict=True)):
         raise ValueError("Marcadores da captura RTP divergentes dos datagramas no sidecar.")
     return {"scope": "supplemental_rtp_headers_and_delete_counters", "counters": counters, "headers": headers,
+            "markers_equal_across_recorders": True,
             "rtp_event_clock": "original_wall_timestamps_anchor_at_earliest_captured_bye",
             "recorder_sha256": hashes,
             "status": "PASS" if not counters["differences"] and headers["status"] == "PASS" else "FAIL"}
