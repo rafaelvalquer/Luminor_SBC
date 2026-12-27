@@ -61,6 +61,26 @@ O primeiro PCMU 4×1 c128/30 s concluiu 480 chamadas e drenou o SBC. O gate NG p
 
 O G.729 4×1 c128/30 s passou nos sete gates. Foram 480 chamadas a 10 CAPS, 129,033 ativas em média, zero resíduos e 1.228.802 registros contínuos aprovados. CPU RTPengine de 13,922 µs por pacote NG, CPU de contêiner de 38,275 µs por pacote e RSS de 228,16 MiB. SIP p95/p99 de 1,858/27,312 ms, RTP de ida p95/p99 de 0,115/0,321 ms e jitter máximo de ingresso de 3,519 ms. Auditoria em `audit.NPiHPN9G`, SHA-256 do replay `1d67791c4b82b21054c6b7a161e011e3bd407fb2ec06a4ab8b961b9673c73fbc`. A repetição PCMU com o mesmo perfil está em `E:/Luminor-SBC-evidence/docker-passthrough_g711-c128-w30-sbc4-i4-wire-gzip-quiet160-guard.c40cc432`.
 
-A repetição PCMU 4×1 c128/30 s passou nos sete gates. Completou 480 chamadas a 10 CAPS, sustentou 129,016 em média, drenou todas as sessões e aprovou 1.228.802 registros contínuos. CPU RTPengine de 14,118 µs por pacote NG, CPU de contêiner de 38,241 µs por pacote e RSS de 223,91 MiB. SIP p95/p99 de 1,901/22,987 ms, RTP de ida p95/p99 de 0,335/1,385 ms e jitter máximo de ingresso de 3,519 ms. O último pacote antecedeu BYE em pelo menos 144,952 ms nas direções completas. A auditoria `audit.SuUXKFe1` tem SHA-256 de replay `c88af92223cb895d3af9fd1e423af08dbd37972315fe643fe93c125c7ad2768f`. Faltam os controles 1×4/2×2 para comparar o 4×1 em cada codec com o mesmo perfil.
+A repetição PCMU 4×1 c128/30 s passou nos sete gates. Completou 480 chamadas a 10 CAPS, sustentou 129,016 em média, drenou todas as sessões e aprovou 1.228.802 registros contínuos. CPU RTPengine de 14,118 µs por pacote NG, CPU de contêiner de 38,241 µs por pacote e RSS de 223,91 MiB. SIP p95/p99 de 1,901/22,987 ms, RTP de ida p95/p99 de 0,335/1,385 ms e jitter máximo de ingresso de 3,519 ms. O último pacote antecedeu BYE em pelo menos 144,952 ms nas direções completas. A auditoria `audit.SuUXKFe1` tem SHA-256 de replay `c88af92223cb895d3af9fd1e423af08dbd37972315fe643fe93c125c7ad2768f`.
+
+O primeiro bloco completo PCMU c128/30 s passou a 10 CAPS na ordem 4×1 → 1×4 → 2×2, com 480 chamadas e sete gates por braço. O auditor conferiu afinidade, teto de carga, fontes e runtime.
+
+| PCMU em quatro vCPUs | CPU RTPengine por pacote | CPU contêiner por pacote | RSS SBC | SIP p99 | RTP de ida p99 | Jitter máx. de ingresso |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1×4 | 25,259 µs | 55,390 µs | 128,39 MiB | 6,663 ms | 0,096 ms | 5,355 ms |
+| 2×2 | 18,743 µs | 45,614 µs | 161,41 MiB | 22,922 ms | 0,171 ms | 3,519 ms |
+| 4×1 | 14,118 µs | 38,241 µs | 223,91 MiB | 22,987 ms | 1,385 ms | 3,519 ms |
+
+Frente ao 1×4, 2×2 e 4×1 usaram 25,80% e 44,11% menos CPU RTPengine por pacote. O 4×1 adicionou 95,52 MiB de RSS e 1,289 ms ao RTP p99 de ida. 1×4 mediu o menor SIP e RTP p99 deste bloco. Falta repetir com a ordem balanceada, no mesmo patamar de carga. O comparativo está em `E:/Luminor-SBC-evidence/docker-passthrough_g711-c128-w30-sbc4-i2-wire-gzip-quiet160-guard.8818c9e8/audit.2CUdWs4k/matrix-four-pcmu.json`, SHA-256 `8034a1b9fbabd2fd63e37ef123cdcc51c58ac3d9b3c3219ac3f55cefc31a0611`.
+
+G.729 c128/30 s passou nos três braços na ordem 4×1 → 1×4 → 2×2, a 10 CAPS, com 480 chamadas por braço, sete gates e zero resíduos.
+
+| G.729 em quatro vCPUs | CPU RTPengine por pacote | CPU contêiner por pacote | RSS SBC | SIP p99 | RTP de ida p99 | Jitter máx. de ingresso |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1×4 | 24,504 µs | 54,279 µs | 128,39 MiB | 6,628 ms | 0,063 ms | 3,519 ms |
+| 2×2 | 17,586 µs | 43,974 µs | 161,91 MiB | 14,965 ms | 0,122 ms | 3,519 ms |
+| 4×1 | 13,922 µs | 38,275 µs | 228,16 MiB | 27,312 ms | 0,321 ms | 3,519 ms |
+
+Frente ao 1×4, 2×2 e 4×1 usaram 28,23% e 43,18% menos CPU RTPengine por pacote. O 4×1 adicionou 99,77 MiB de RSS e 20,684 ms de SIP p99. O comparativo está em `E:/Luminor-SBC-evidence/docker-passthrough_g729-c128-w30-sbc4-i2-wire-gzip-quiet160-guard.daae47ab/audit.QBclY9Nr/matrix-four-g729.json`, SHA-256 `747234c82b8c55ed29c046c7660ff0120d5b588de8e52b07e3ea756470f5441e`. PCMU e G.729 apontam 4×1 para próxima comparação de CPU em quatro vCPUs, com custos de memória e latência observados. A ordem fixa e o host compartilhado limitam a conclusão a triagem.
 
 Bridge, pass-through PCMU e pass-through G.729 têm suporte no P4. O Standard e o Luminor têm ensaios de capacidade em instância única. Para transcodificação multi-instância, o overlay de seleção de sockets e as verificações de codec/payload precisam compor com a afinidade P4. Cada daemon deve comprovar a biblioteca carregada e preservar a associação RTP por diálogo e a qualidade decodificada nas duas direções. O canário misto existente usa um daemon. A comparação multi-instância precisa oferecer as mesmas classes a cada instância e medir a entrega por classe.
