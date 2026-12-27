@@ -5,7 +5,14 @@
     "result_sha256": "2cea524f9f36261fcbaa3cd5ee62367f98d0f41f49fde1dc43b75d42b0567faf",
     "pcap_sha256": "d482966dc04b83bf28d943cfd04fc8093ae3aad33b4e39f2df7dc528df20e781",
     "lifecycle_regression": "E:/Luminor-SBC-evidence/docker-p4-lifecycle-regression.eb784226/proof",
-    "lifecycle_result_sha256": "b93b20a7ffedbd7bf4e255326295e4df81d8a4026151100890829732a263cb09"
+    "lifecycle_result_sha256": "b93b20a7ffedbd7bf4e255326295e4df81d8a4026151100890829732a263cb09",
+    "sip_cleanup_first_truncated_mi": "E:/Luminor-SBC-evidence/docker-p4-sip-cleanup.c1036264/proof",
+    "sip_cleanup": "E:/Luminor-SBC-evidence/docker-p4-sip-cleanup.0b6c6445/proof",
+    "sip_cleanup_result_sha256": "1ec7d8a877c7d75f4238117156a04c9d5c0b4e8650531b13160311dcec56e892",
+    "rfc4733": "E:/Luminor-SBC-evidence/docker-p4-rfc4733.f6ab475b/proof",
+    "rfc4733_result_sha256": "1e6dd405310484cd5ba5d99f064c783a344c9400f987510a1eeb0700bb0b670d",
+    "lifecycle_regression_mi_dtmf": "E:/Luminor-SBC-evidence/docker-p4-lifecycle-regression.800fb55d/proof",
+    "lifecycle_regression_mi_dtmf_sha256": "7872a30e7c914c79fdff8e29b0bfe0e14dd403cc2ad57f60c056bda93d2ae814"
   },
   "docker_monotonic_capture_checkpoint": {
     "control_c128_setup_noexec": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active.facb831f",
@@ -30,6 +37,8 @@
     "bridge_c500_w1800_host_observations": "E:/Luminor-SBC-evidence/docker-bridge-c500-w1800-i2-wire-gzip-quiet160-guard-clock-active.2252a9da/host-observations.tsv",
     "bridge_c500_w1800_docker_second": "E:/Luminor-SBC-evidence/docker-bridge-c500-w1800-i2-wire-gzip-quiet160-guard-clock-active.8cefb0c5",
     "bridge_c500_w1800_second_host_observations": "E:/Luminor-SBC-evidence/docker-bridge-c500-w1800-i2-wire-gzip-quiet160-guard-clock-active.8cefb0c5/host-observations.tsv",
+    "bridge_c500_w1800_second_result_sha256": "9b57b11b220b3e5348cf27c659d8f86d07b09c311b8ade7fbcf12f6776681062",
+    "bridge_c500_w1800_second_host_observations_sha256": "e1ec7ab8a6f781d0db0ea7b3b51c59d1ff0e27de3d7a06c6330e286c4eb100bc",
     "bridge_c500_w1800_result_sha256": "d6bc76353bac3185fb61c910f4c9609f09db22c20b6be694a47f854f5ccc0efc",
     "bridge_c500_w1800_partial_gzip_sha256": "90e974b6d035ce5473a635167406f281e49cce61c4c95ae354f5f24f021a80ad",
     "caps_c128_rate10": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active.cbac1892/audit.aEFOSJFg",
@@ -65,7 +74,7 @@
     "protocol_hold90_cost_control": "E:/Luminor-SBC-evidence/bridge-p4-clock-cost-control.14212be4",
     "protocol_hold90_cost_instrumented_invalid": "E:/Luminor-SBC-evidence/bridge-p4-clock-cost-monotonic.d4ec1785",
     "protocol_hold90_cost_instrumented_independent_ties": "E:/Luminor-SBC-evidence/bridge-p4-clock-cost-independent-ties.2b19f02d",
-    "next": "Repetir Bridge 2×2 c500/1.800 s em janela reservada. QEMU iniciou após o pré-teste livre no ensaio longo e na repetição c256/160. Monitorar o host desde antes da rampa e usar o gate de concorrência durante o replay comparativo."
+    "next": "Repetir Bridge 2×2 c500/1.800 s em janela reservada. Duas tentativas interrompidas por QEMU durante a carga. Monitorar o host desde antes da janela sustentada e exigir cobertura no comparador."
   },
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",

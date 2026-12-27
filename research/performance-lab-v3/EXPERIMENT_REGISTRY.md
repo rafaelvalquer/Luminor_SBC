@@ -8,6 +8,8 @@
 | ENGINE-CANDIDATE-P4-CAPS-c256-REPEAT | INCONCLUSIVE para comparação | Duas execuções concluíram 5.858 chamadas a 160 CAPS e passaram nos sete gates. A repetição teve concorrência QEMU registrada na janela sustentada e foi excluída pelo comparador. [Evidências](candidate/README.md#pressão-de-portas-a-160-cps) |
 | P0-MONOTONIC-CONTROL-1800 | PASS offline para o orçamento do replay | 325.000 datagramas sintéticos conciliados no perfil seletivo, com replay da captura histórica 1×4 de cinco minutos aprovado. A coleta ao vivo por 30 min depende de janela sem concorrência. [Auditor](capacity/monotonic/README.md) |
 | P2-P4-DAEMON-FAILURE | PASS funcional no Docker | Perda real do set 43 isolada. A recusa no set perdido não abriu diálogo de saída nem operação de sessão NG no set 44. RTP/RTCP da sobrevivente e da nova chamada verificados nas pontas. [Prova](results/P4-BRIDGE-DUAL.md#perda-de-um-daemon-no-perfil-22) |
+| P2-P4-DAEMON-FAILURE-SIP | PASS funcional no Docker | BYE/200 nas duas pernas afetadas. A tupla B2BUA e as duas entidades saíram do inventário MI. [Prova](results/P4-BRIDGE-DUAL.md#encerramento-sip-do-diálogo-afetado) |
+| P2-P4-RFC4733 | PASS funcional no Docker | Quatro eventos DTMF encaminhados nos sets corretos com áudio PCMA antes e depois e integridade de payload. [Prova](results/P4-BRIDGE-DUAL.md#dtmf-rfc-4733-nos-dois-sets) |
 | P0-ARGS | PASS funcional | Topologia e biblioteca verificadas no canário Hostinger e no [canário Ryzen 3.0](results/P0-CANARIO-RYZEN.md). |
 | P0-REPLAY-FPA2B | INCONCLUSIVE | Três replays históricos reproduzidos e série estrita sem ganho demonstrado. |
 | EXP-EPOLL-001 legado | INVALIDATED | 30 rodadas com argumentos ignorados. Referência publicada em d85cc9ad. |

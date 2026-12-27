@@ -44,3 +44,11 @@ Use o runtime e a [imagem selada](../candidate/README.md#bancada-dedicada-para-c
 ```
 
 O modo abre quatro trunks na configuração e usa dois para os diálogos inicialmente ativos. Os trunks restantes usam endereços distintos para a recusa e a admissão após a falha. O executor interrompe somente o filho que criou para o set 43. A prova comprova o comportamento de um daemon por set e preserva o resultado e a captura no diretório de evidência. [Resultado](../results/P4-BRIDGE-DUAL.md#perda-de-um-daemon-no-perfil-22)
+
+### Encerramento SIP com inventário MI
+
+Ao comando de falha, acrescente `--daemon-failure-mi-module /mi_datagram.so` e monte o módulo do OpenSIPS 3.6.10 para leitura nesse caminho. A prova usou o módulo `goal-25375d0-bye-reviewed-1/modules/mi_datagram.so` e seu hash está no resultado. Valide a compatibilidade pelo `opensips -C` da própria fixture. Ela cria um socket UNIX privado em `/tmp`, com modo 0600, e registra o inventário e o BYE em `sip-cleanup.json`.
+
+### DTMF RFC 4733 nos dois sets
+
+Use o mesmo contêiner isolado, runtime e trava com outro diretório de saída. Troque `--daemon-failure` por `--rfc4733` e dispense o módulo MI. Dois diálogos Bridge PCMA negociam PT101 para os eventos. O replay mantém o gate de PCMA dos outros modos e verifica separadamente a sequência de áudio e eventos desta fixture.
