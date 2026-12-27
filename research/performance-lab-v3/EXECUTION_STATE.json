@@ -26,6 +26,8 @@
     "caps_c128_rate40_first": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active-caps40.1c1e71db/audit.iua4uIJ4",
     "caps_c128_rate40_first_clock": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active-caps40.1c1e71db/rtp-sample-clock-diagnostic.json",
     "caps_c128_rate40_retry": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active-caps40.0c5c747d/audit.rCNznZaq",
+    "caps_c128_rate80_audit": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active-caps80.2a1b6d2c/audit.c5rpqxGQ",
+    "caps_c128_rate80_sidecar_tie": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active-caps80.2a1b6d2c/clock-control/tie-diagnostic.json",
     "socket_probe": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-probe.ecff116f",
     "first_setup_invalid": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-c1.3ff01043",
     "synthetic_canary": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-c1.9d8b99c1",
