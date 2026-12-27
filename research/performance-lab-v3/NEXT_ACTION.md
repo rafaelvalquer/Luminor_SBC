@@ -1,6 +1,6 @@
 # Próxima ação
 
-O par Bridge pré-BYE c500/300 s passou em ordem 2×2 → 1×4, com 16,566 e 23,408 µs de CPU RTPengine por pacote. Os canários PCMU e G.729 c100/30 s passaram nos sete gates e estão aptos ao próximo patamar exploratório. A ordem inversa Bridge foi iniciada em 1×4. Colete e audite `E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i1-wire-gzip-quiet160.4a576619` antes de executar o 2×2 com o mesmo perfil. [Auditoria Bridge](candidate/README.md#bridge-docker-c500300-s-com-intervalo-pré-bye)
+O par Bridge pré-BYE c500/300 s passou em ordem 2×2 → 1×4, com 16,566 e 23,408 µs de CPU RTPengine por pacote. A primeira tentativa inversa aprovou os cabeçalhos e ficou inválida por duas inversões de timestamp no recorte. A repetição 1×4 está em execução em `E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i1-wire-gzip-quiet160.8c7a08b1`. Audite o controle antes de iniciar o 2×2. Standard RC.2 c150 passou nos dois tamanhos e Luminor c150 passou em 128. A ordem inversa do par Standard e a rampa de transcodificação continuam pendentes. [Auditoria Bridge](candidate/README.md#bridge-docker-c500300-s-com-intervalo-pré-bye)
 
 Bridge Docker c500/60 s passou na ordem 2×2 → 1×4. A captura contínua de cabeçalhos passou em c100 e c252/60 s. A comparação Standard c150 de tamanho de poller 128/16 ficou incompleta após a interrupção. O desempenho de kernel nativo exige módulo compatível e gerador externo.
 

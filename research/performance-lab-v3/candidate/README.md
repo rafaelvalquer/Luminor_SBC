@@ -397,8 +397,33 @@ A diferença observada de CPU por pacote foi de −29,23% no 2×2, com 34,27 MiB
 
 O controle e o comparativo estão em `E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i1-wire-gzip-quiet160.2d8ae142/audit.Ki9c7fL5`. Os SHA-256 do replay, do comparativo e dos recortes por minuto são `381083a363115dd347eb30046c9cea6454ae72fa25590bc922e49146d0a01946`, `c1d437b4e889897e789f450219180c99d55bdd4ad9cc7873aeaabe914590c1c8` e `5b8aea3e237e396f568d1df8cac7a4d3cd5d533a13885e0a434d8167b0870fe7`. [Diretórios](../EXECUTION_STATE.json)
 
+Na tentativa em ordem inversa, o controle 1×4 concluiu 3.552 chamadas a 10 CAPS, drenou todas as sessões e ficou `INVALID_MEASUREMENT`. O primeiro recorte marcou dois egressos com timestamps 1,002 e 1,024 ms anteriores aos ingressos. O cruzamento com o gravador contínuo encontrou os mesmos timestamps. Nas duas capturas, os registros de egresso aparecem após os de ingresso e os payloads do recorte coincidem. O SHA-256 do cruzamento é `07d1a9b7ffa619084122e54785dfd8aabc9bb953a31a5ecfee6320d9168ccd8d`. [Diretórios](../EXECUTION_STATE.json)
+
+O gate de cabeçalhos dessa tentativa passou nos 35.520.002 registros, sem descartes ou ingressos sem par. Nas 4.992 direções completas, o menor intervalo até BYE foi de 141,145 ms, com 2.500 quadros por perna. O gate do recorte continua inválido. O SHA-256 do replay contínuo é `cb67692826ee7d3692d6702615c45b73026e81145dfa45e00f96b018a6d38ee9`. [Diretórios](../EXECUTION_STATE.json)
+
 #### Pass-through Docker c100 com captura contínua
 
 Em PCMU, o 2×2 completou 452 chamadas a 10 CAPS, manteve 100,0 chamadas em média e drenou todas as sessões. CPU do RTPengine foi de 18,621% de um núcleo, RSS do SBC de 158,66 MiB, SIP p99 de 6,984 ms, RTP p99 de ida de 0,090 ms e jitter de ingresso de 3,519 ms. Os sete gates passaram, com 903.220 registros auditados, 760 direções estáveis, 44.173 pares de payload verificados e 451.609 pacotes conciliados em cada lado. O replay registrou zero descartes e zero ingressos sem par. O SHA-256 do replay é `ffc04140a7d08197513afddc55c6bf3bd9ec2b41ef851167270996960804cf11` e o do manifesto do gravador é `20652eefaae41de9772ccd6bd9a2ba781608bc7299150700d388a0b513f39230`. [Diretórios](../EXECUTION_STATE.json)
 
 Em G.729, o 2×2 completou as mesmas 452 chamadas a 10 CAPS com 100,0 ativas em média e zero resíduos. CPU do RTPengine foi de 18,276% de um núcleo, RSS do SBC de 154,41 MiB, SIP p99 de 6,696 ms, RTP p99 de ida de 0,126 ms e jitter de ingresso de 3,150 ms. Os sete gates passaram, com 902.866 registros auditados, 760 direções estáveis, 43.806 pares de payload verificados e 451.432 pacotes conciliados por lado. O replay registrou zero descartes e zero ingressos sem par. O SHA-256 do replay é `71625387f127c500e488e55af5604b750d4acc2fce6ac991a3f8e5ab75239440` e o do manifesto do gravador é `af7eb8dffb3a36470f72ce50a6461a8d251b8a40d368a546124a46c5961c8be8`. [Diretórios](../EXECUTION_STATE.json)
+
+#### Standard RC.2 c150 no Docker, tamanho de poller
+
+Em ordem 128 → 16, ambos os tamanhos passaram a 150 chamadas por 30 s a 10 CAPS, com 502 chamadas concluídas e zero sessões residuais por braço. O executor confirmou quatro workers e a biblioteca Reference da release privada nas duas execuções. O áudio decodificado aprovou 48 trechos por braço, totalizando 289 e 296 janelas de tom, respectivamente.
+
+| Métrica | Poller 128 | Poller 16 |
+| --- | ---: | ---: |
+| CPU RTPengine por pacote NG | 53,376 µs | 49,698 µs |
+| CPU RTPengine média em um núcleo | 80,069% | 74,517% |
+| RSS pico do SBC | 173,39 MiB | 171,64 MiB |
+| SIP p99 | 15,221 ms | 14,778 ms |
+| RTP p99 de ida | 44,641 ms | 41,835 ms |
+| Jitter máximo amostrado de ingresso | 7,068 ms | 2,706 ms |
+
+O poller 16 reduziu o custo de CPU por pacote em 6,89% neste par exploratório. A ordem inversa permanece pendente. A comparação em `docker-standard-c150-w30-i1-poller16.b0c0bf4d/paired-comparison.json` tem SHA-256 `02802351863e886d973fee5e636e54e8c829ffe40817c1256c876a4b171b1047`. Os relatórios de áudio têm SHA-256 `f66c5ac3f482c3f765206cbeef768ed92cd6a43919f621714b6d816e9da273dd` e `7d20d9306116d456deb9acfd143b6104562234a144ee31421fd5ece9fd57677a`. O executor está no ramo experimental `research/luminor-sbc-docker-rc2`, a partir de `93cd3a53`. [Diretórios](../EXECUTION_STATE.json)
+
+#### Luminor RC.2 c150 no Docker, poller 128
+
+O canário Luminor 128 passou a 150 chamadas por 30 s a 10 CAPS, com 502 chamadas concluídas, zero resíduos e 302 janelas de tom verificadas em 48 trechos nas duas direções. O RTPengine mapeou a biblioteca Optimized com hash de release conferido. A biblioteca Reference no gerador produziu fixtures PCMA e G.729 com os mesmos hashes da rodada Standard 128.
+
+O Luminor usou 79,828% de CPU do RTPengine em um núcleo, 53,246 µs por pacote NG e RSS de 177,64 MiB. SIP p99 de 15,281 ms, RTP p99 de ida de 52,270 ms e jitter máximo de ingresso de 3,519 ms. Frente ao Standard 128 anterior, o custo por pacote variou −0,24%, o RSS cresceu 4,25 MiB e o RTP p99 de ida cresceu 7,629 ms. O resultado direto é exploratório, com diferença de CPU pequena e RTP p99 maior no Luminor. O manifesto tem SHA-256 `9776726e473d99b3ddae956ad00824be52b8e1e038c9c85880fe218991dbed56` e a auditoria de áudio `a199535d41a8ce7865e2ac855e2162c3261945a409e73d3aca859e5aeF1dc3dc`. [Diretórios](../EXECUTION_STATE.json)
