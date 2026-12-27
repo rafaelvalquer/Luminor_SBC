@@ -16,7 +16,9 @@ Após a liberação da bancada, o canário misto completou 40 chamadas Bridge PC
 
 Bridge c752 passou nas duas ordens a 10 CAPS, com 4.416 chamadas, zero sessões residuais e 1.352.174 pares PCMA íntegros. O 2×2 reduziu CPU por pacote em 6,81% e 11,10%, com aumento de RSS de 33,53 e 30,53 MiB. [Bridge c752](candidate/README.md#bridge-p4-em-c752)
 
-A extensão P4 preservou Bridge e passou nos canários PCMU e G.729 no layout 2×2. Os 438 diálogos foram conciliados por daemon, com 19.706 pares RTP íntegros e zero sessões residuais. Passaram 230 regressões offline. O primeiro par Bridge c1000 está em execução. [P4 por codec](candidate/README.md#p4-em-pass-through)
+A extensão P4 preservou Bridge e passou nos canários PCMU e G.729 no layout 2×2. Os 438 diálogos foram conciliados por daemon, com 19.706 pares RTP íntegros e zero sessões residuais. Passaram 230 regressões offline. [P4 por codec](candidate/README.md#p4-em-pass-through)
+
+A ordem direta Bridge c1000 passou a 10 CAPS nos dois braços. O 2×2 registrou 2,94% a mais de CPU por pacote e 34,28 MiB a mais de RSS. A inversa segue em execução. [Bridge c1000](candidate/README.md#bridge-p4-em-c1000)
 
 ## P10 · Replay por patamar e posição
 

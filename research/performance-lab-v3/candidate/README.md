@@ -198,6 +198,17 @@ O 2×2 reduziu o custo por pacote em 6,81% e 11,10%. O RSS aumentou 33,53 e 30,5
 
 O replay verificou 1.352.174 pares PCMA idênticos nas 12 amostras, zero quadros sem par dentro dos recortes e zero sessões residuais nas 4.416 chamadas. O auditor confirmou o executável e a lista de bibliotecas mapeadas em cada daemon. A evidência agregada está em `E:/Luminor-SBC-evidence/engine-p4-c752-audit.qvQoJzf7`, com SHA-256 de manifesto `21ebaca698b0202f06e69bc0e36caf158d1e948f8cc59dbfc3500361936f16c9`. [Diretórios](../EXECUTION_STATE.json)
 
+### Bridge P4 em c1000
+
+Os braços diretos passaram com 1.000 chamadas ativas por 30 s, 10 tentativas e 10 estabelecimentos por segundo. Cada braço encerrou 1.352 chamadas e drenou as sessões. Os seis recortes de PCMA somaram 914.319 pares com bytes idênticos e zero quadros sem par no interior amostrado.
+
+| Ordem direta | CPU por pacote | CPU RTPengine, % de um núcleo | RSS SBC pico | SIP p99 | RTP de ida p50/p95/p99 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1×4 | 13,760 µs | 137,619 | 186,91 MiB | 16,328 ms | 0,032 / 0,239 / 0,448 ms |
+| 2×2 | 14,165 µs | 141,654 | 221,19 MiB | 18,755 ms | 0,032 / 0,406 / 0,696 ms |
+
+O 2×2 registrou 2,94% a mais de CPU por pacote e 34,28 MiB adicionais de RSS. O jitter máximo amostral de ingresso foi de 4,553/5,788 ms. A estimativa de perda interna foi zero nos dois sentidos. O uso agregado de CPU do Linux medido nos dois braços foi de 19,665% e 28,222%. A ordem inversa está em execução. [Diretórios](../EXECUTION_STATE.json)
+
 ### P4 em pass-through
 
 O layout 2×2 passou em c16 a 4 CAPS com PCMA, PCMU e G.729. Cada rodada concluiu 146 chamadas, com 73 diálogos por daemon e três amostras RTP verificadas. Foram 19.706 pares do mesmo diálogo, sem divergência de payload ou quadros sem par no interior amostrado. O inventário NG final estava vazio e os listeners dos daemons foram encerrados.
@@ -216,7 +227,7 @@ As rodadas selaram 29 entradas locais de fonte por modo. A revisão no worktree 
 
 | Modo na bancada Ryzen WSL2 | Configuração a levar ao próximo bloco | Maior patamar elegível nesta campanha |
 | --- | --- | --- |
-| Bridge PCMA | P4 2×2 para testar CPU e margem, com P4 1×4 como controle. | 752 a 10 CAPS, 30 s por braço nas duas ordens. |
+| Bridge PCMA | P4 2×2 reduziu CPU por pacote até c752. Em c1000, 1×4 teve menor custo na ordem direta. | 1.000 a 10 CAPS na ordem direta. 752 nas duas ordens. |
 | Pass-through PCMU e G.729 | RTPengine de referência. Comparar P4 1×4 e 2×2 no mesmo orçamento. | 100 a 10 CAPS por codec com instância simples. P4 c16 funcional. |
 | PCMA ↔ G.729 | Standard como controle. Manter Luminor na comparação pelo efeito dependente da ordem. | 100 a 10 CAPS por variante |
 | Kernel forwarding | Repetir a prova funcional do guest. Comparar custo em Linux nativo com gerador externo. | Prova funcional, sem patamar de capacidade |
