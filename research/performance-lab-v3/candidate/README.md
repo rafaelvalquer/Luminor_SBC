@@ -276,6 +276,19 @@ O 2×2 reduziu CPU por pacote em 14,01% e 32,70%, com 37,53/41,28 MiB adicionais
 
 O auditor por DELETE conciliou 1.807.892 pacotes em cada lado para PCMU e 1.808.164 para G.729 nos oito braços elegíveis. Conferiu também o codec nas duas pernas e os contadores por SSRC, com zero divergências internas. A evidência agregada em `E:/Luminor-SBC-evidence/engine-p4-codec-delete-counters.C6jSHV6o` tem SHA-256 `e723a7588bceaa07da48b259300880d93a939cf23b7ce58c0f654c0e96e7869b`. A verificação no fio segue amostral.
 
+### Pollers em Standard c150
+
+O ensaio manteve uma instância, quatro CPUs de SBC, um epoll de mídia e limite de poller 128. A contagem de pollers observada foi 4 → 2 → 2 → 4. Cada braço registrou 150 chamadas ativas por 30 s a 10 CAPS e concluiu 502 chamadas sem sessões residuais. O replay de áudio confirmou todos os 1.188 trechos de 200 ms avaliados, em 192 fluxos amostrados.
+
+| Ordem e pollers | CPU por pacote | CPU RTPengine, % de um núcleo | RSS SBC pico | SIP p99 | RTP p99 de ida |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direta 4 | 33,126 µs | 49,690 | 160,36 MiB | 14,718 ms | 50,461 ms |
+| Direta 2 | 34,299 µs | 51,448 | 158,14 MiB | 15,559 ms | 44,759 ms |
+| Inversa 2 | 34,140 µs | 51,207 | 155,89 MiB | 15,018 ms | 50,280 ms |
+| Inversa 4 | 42,260 µs | 63,380 | 165,64 MiB | 14,682 ms | 53,367 ms |
+
+Dois pollers registraram +3,54% e −19,22% de CPU por pacote. O RTP p99 de ida caiu 5,702 e 3,087 ms e o RSS diminuiu 2,22 e 9,75 MiB. O efeito em CPU dependeu da ordem. O controle de quatro pollers registrou 27,57% de diferença de custo entre posições. A evidência está em `E:/Luminor-SBC-evidence/engine-standard-poller-c150-audit.MKOSFK1v`, com SHA-256 de manifesto `34637605b5a703cebe1c1ae01c85720229a264b2b17e81c0aa20e7cb569db7ae`. [Diretórios](../EXECUTION_STATE.json)
+
 ### Configurações para a próxima comparação
 
 | Modo na bancada Ryzen WSL2 | Configuração a levar ao próximo bloco | Maior patamar elegível nesta campanha |
@@ -283,7 +296,7 @@ O auditor por DELETE conciliou 1.807.892 pacotes em cada lado para PCMU e 1.808.
 | Bridge PCMA | P4 2×2 reduziu CPU por pacote em ambas as ordens até c752. A escolha em c1000 segue inconclusiva pelo efeito dependente da ordem. | 1.000 a 10 CAPS, 60 s por braço nas duas ordens. |
 | Pass-through PCMU | P4 2×2 para avançar a rampa, com P4 1×4 como controle. | 100 a 10 CAPS, 30 s por braço nas duas ordens. |
 | Pass-through G.729 | P4 2×2 para avançar a rampa, com P4 1×4 como controle. | 100 a 10 CAPS, 30 s por braço nas duas ordens. |
-| PCMA ↔ G.729 | Standard como controle. Manter Luminor na comparação pelo efeito dependente da ordem. | 100 a 10 CAPS por variante |
+| PCMA ↔ G.729 | Standard com quatro pollers como controle. Dois pollers reduziram o RTP p99 em c150 e tiveram custo de CPU inconclusivo. | Standard c150 com dois e quatro pollers. Luminor c100. |
 | Kernel forwarding | Repetir a prova funcional do guest. Comparar custo em Linux nativo com gerador externo. | Prova funcional, sem patamar de capacidade |
 
 1. Feche a comparação Bridge com as duas ordens, 10 CAPS e quatro shards. Aumente concorrência somente se ambas as classes de evidência, SIP e mídia, passarem com margem de gerador. Preserve perda interna, bordas de captura e p99 por braço.
