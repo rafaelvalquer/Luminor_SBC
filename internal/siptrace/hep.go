@@ -46,7 +46,9 @@ func (c listenerContext) matches(endpoint netip.AddrPort, protocol byte) bool {
 	if protocol == 17 {
 		return endpoint.Port() == 5060 && c.mask&1 != 0
 	}
-	return (endpoint.Port() == 5060 && c.mask&2 != 0) || (endpoint.Port() == 5061 && c.mask&4 != 0)
+	// OpenSIPS HEP reports the connected endpoint for TCP and TLS, which can
+	// use an ephemeral local port. HEP represents both transports as protocol 6.
+	return c.mask&(2|4) != 0
 }
 
 // Event holds only the metadata which can enter the collector queue or database.

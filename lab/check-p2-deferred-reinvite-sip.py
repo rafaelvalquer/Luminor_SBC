@@ -102,12 +102,65 @@ def validate_sdp(body, direction, payload_type=8, *, relay_address=None):
     return rtp_port
 
 
+class TCPPeer:
+    """Fixture endpoint for a single SIP connection."""
+
+    def __init__(self, stack, address, remote=None):
+        self.stack = stack
+        self.channel = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_STREAM))
+        self.channel.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.channel.bind(address)
+        self.channel.settimeout(4)
+        self.connection = None
+        if remote is None:
+            self.channel.listen(1)
+        else:
+            self.channel.connect(remote)
+            self.connection = self.channel
+
+    def fileno(self):
+        return (self.connection or self.channel).fileno()
+
+    def getsockname(self):
+        return self.channel.getsockname()
+
+    def recv(self, limit):
+        if self.connection is None:
+            connection, _ = self.channel.accept()
+            self.connection = self.stack.enter_context(connection)
+        deadline = time.monotonic() + 4
+
+        def receive(size):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("incomplete SIP TCP message")
+            self.connection.settimeout(remaining)
+            data = self.connection.recv(size)
+            assert data, "SIP TCP peer closed before completing its message"
+            return data
+
+        frame = bytearray()
+        while not frame.endswith(b"\r\n\r\n"):
+            assert len(frame) < limit, "SIP TCP headers exceeded fixture limit"
+            frame.extend(receive(1))
+        length = re.search(rb"(?im)^Content-Length:[ \t]*(\d+)[ \t]*\r$", frame)
+        assert length, "SIP TCP message must declare Content-Length"
+        expected = len(frame) + int(length[1])
+        assert expected <= limit, "SIP TCP message exceeded fixture limit"
+        while len(frame) < expected:
+            frame.extend(receive(expected - len(frame)))
+        return frame
+
+    def send(self, message):
+        self.connection.sendall(message)
+
+
 class Leg:
-    def __init__(self, stack, side, endpoints=ENDPOINTS, *, signaling=None):
+    def __init__(self, stack, side, endpoints=ENDPOINTS, *, signaling=None, transport="udp"):
         signaling = signaling or SBC
         self.side = side
         self.address = endpoints[side]
-        self.contact = f"<sip:lab{side}@{self.address}:5060>"
+        self.transport = transport
         self.local_tag = secrets.token_hex(6)
         self.origin = f"<sip:lab{side}@{self.address}>;tag={self.local_tag}"
         self.uri = f"sip:7000@{signaling[0]}:{signaling[1]}"
@@ -116,9 +169,15 @@ class Leg:
         self.cseq = 0
         self.version = 0
         self.route = None
-        self.sip = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
-        self.sip.bind((self.address, 5060))
-        self.sip.connect(signaling)
+        if transport == "tcp":
+            self.sip = TCPPeer(stack, (self.address, 0), signaling) if side == 0 else TCPPeer(stack, (self.address, 5060))
+        else:
+            self.sip = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+            self.sip.bind((self.address, 5060))
+            self.sip.connect(signaling)
+        self.signaling_port = self.sip.getsockname()[1]
+        contact_transport = ";transport=tcp" if transport == "tcp" else ""
+        self.contact = f"<sip:lab{side}@{self.address}:{self.signaling_port}{contact_transport}>"
         self.rtp = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
         self.rtp.bind((self.address, MEDIA[side]))
         self.rtp.setblocking(False)
@@ -141,7 +200,8 @@ class Leg:
             self.cseq += 1
             cseq = self.cseq
         branch = branch or f"z9hG4bK{secrets.token_hex(10)}"
-        fields = [f"{method} {uri or self.uri} SIP/2.0", f"Via: SIP/2.0/UDP {self.address}:5060;branch={branch};rport",
+        fields = [f"{method} {uri or self.uri} SIP/2.0",
+                  f"Via: SIP/2.0/{self.transport.upper()} {self.address}:{self.signaling_port};branch={branch};rport",
                   f"From: {self.origin}", f"To: {self.destination}", f"Call-ID: {self.call_id}",
                   f"CSeq: {cseq} {method}", f"Contact: {self.contact}", "Max-Forwards: 70"]
         if self.route:
@@ -167,9 +227,10 @@ class Leg:
 
 
 class Call:
-    def __init__(self, stack, endpoints=ENDPOINTS, *, ssrc_base=0x12340000, signaling=None, relay_address=None):
+    def __init__(self, stack, endpoints=ENDPOINTS, *, ssrc_base=0x12340000, signaling=None,
+                 relay_address=None, transport="udp"):
         signaling = signaling or SBC
-        self.legs = [Leg(stack, side, endpoints, signaling=signaling) for side in range(2)]
+        self.legs = [Leg(stack, side, endpoints, signaling=signaling, transport=transport) for side in range(2)]
         self.relay_address = relay_address or signaling[0]
         self.ssrc_base = ssrc_base
         self.samples = (0x55 ^ (ssrc_base & 0xff), 0xd5 ^ (ssrc_base & 0xff))

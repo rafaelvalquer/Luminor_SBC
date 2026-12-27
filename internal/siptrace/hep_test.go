@@ -23,14 +23,18 @@ const (
 )
 
 func packetFor(payload, identity string, response bool) []byte {
-	src := []byte{192, 0, 2, 10}
-	dst := []byte{192, 0, 2, 20}
+	src := netip.MustParseAddrPort("192.0.2.10:5060")
+	dst := netip.MustParseAddrPort("192.0.2.20:5060")
 	if response {
 		src, dst = dst, src
 	}
+	return packetForEndpoints(payload, identity, 17, src, dst)
+}
+
+func packetForEndpoints(payload, identity string, protocol byte, src, dst netip.AddrPort) []byte {
 	return withChunks([]byte("HEP3\x00\x00"),
-		chunk(1, []byte{2}), chunk(2, []byte{17}), chunk(3, src), chunk(4, dst),
-		chunk(7, binary.BigEndian.AppendUint16(nil, 5060)), chunk(8, binary.BigEndian.AppendUint16(nil, 5060)),
+		chunk(1, []byte{2}), chunk(2, []byte{protocol}), chunk(3, src.Addr().AsSlice()), chunk(4, dst.Addr().AsSlice()),
+		chunk(7, binary.BigEndian.AppendUint16(nil, src.Port())), chunk(8, binary.BigEndian.AppendUint16(nil, dst.Port())),
 		chunk(9, binary.BigEndian.AppendUint32(nil, uint32(time.Now().Unix()))),
 		chunk(10, binary.BigEndian.AppendUint32(nil, 123456)), chunk(11, []byte{1}),
 		chunk(15, []byte(payload)), chunk(17, []byte(identity)))
@@ -131,11 +135,32 @@ func TestListenerContextRejectsMalformedHints(t *testing.T) {
 }
 
 func TestListenerContextSeparatesSignalingTransports(t *testing.T) {
-	context, ok := parseListenerContext("b1:192.0.2.20:5")
-	sip := netip.MustParseAddrPort("192.0.2.20:5060")
-	tls := netip.MustParseAddrPort("192.0.2.20:5061")
-	if !ok || !context.matches(sip, 17) || context.matches(sip, 6) || !context.matches(tls, 6) || context.matches(tls, 17) {
-		t.Fatal("listener context crossed UDP, TCP, or TLS binds")
+	peer := netip.MustParseAddrPort("192.0.2.10:5060")
+	bound := netip.MustParseAddrPort("192.0.2.20:5060")
+	ephemeral := netip.MustParseAddrPort("192.0.2.20:49154")
+	for _, test := range []struct {
+		name      string
+		mask      string
+		protocol  byte
+		src, dst  netip.AddrPort
+		direction string
+	}{
+		{"stream egress on ephemeral port", "3", 6, ephemeral, peer, "out"},
+		{"stream response to ephemeral port", "3", 6, peer, ephemeral, "in"},
+		{"TCP and TLS share the HEP protocol number", "4", 6, peer, ephemeral, "in"},
+		{"same IP on both stream endpoints", "3", 6, ephemeral, bound, "unknown"},
+		{"UDP listener remains port specific", "3", 17, peer, ephemeral, "unknown"},
+		{"UDP listener matches its declared socket", "3", 17, peer, bound, "in"},
+		{"stream requires a declared stream transport", "1", 6, peer, bound, "unknown"},
+		{"UDP requires a declared UDP transport", "2", 17, peer, bound, "unknown"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			packet := packetForEndpoints(initial, fixtureID+":b1:192.0.2.20:"+test.mask, test.protocol, test.src, test.dst)
+			result, err := decodeHEP(packet, nil)
+			if err != nil || result.Direction != test.direction {
+				t.Fatalf("direction = %q, want %q, error = %v", result.Direction, test.direction, err)
+			}
+		})
 	}
 }
 

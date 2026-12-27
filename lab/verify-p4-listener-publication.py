@@ -7,6 +7,8 @@ from contextlib import ExitStack
 import json
 from pathlib import Path
 import signal
+import socket
+import struct
 import subprocess
 import time
 from runpy import run_path
@@ -21,40 +23,69 @@ SIGNALING_UNIT = "luminor-sbc-signaling.service"
 COLLECTOR_UNIT = "luminor-sbc-sip-trace.service"
 BASE = "192.168.56.20"
 NEXT = "192.168.56.21"
+EXPECTED_LADDER = Counter({
+    ("ingress", "in", "INVITE", None): 1, ("egress", "out", "INVITE", None): 1,
+    ("egress", "in", "INVITE", 200): 1, ("ingress", "out", "INVITE", 200): 1,
+    ("ingress", "in", "ACK", None): 1, ("egress", "out", "ACK", None): 1,
+    ("ingress", "in", "BYE", None): 1, ("egress", "out", "BYE", None): 1,
+    ("egress", "in", "BYE", 200): 1, ("ingress", "out", "BYE", 200): 1,
+})
 
 
-def ensure_listener(ip, out):
+def ensure_listener(ip, out, transport):
     deadline = time.monotonic() + 10
+    sockets = "-Hltn" if transport == "tcp" else "-Hlun"
     while True:
-        actual = subprocess.check_output(["ss", "-Hlun", "sport = :5060"], text=True)
+        actual = subprocess.check_output(["ss", sockets, "sport = :5060"], text=True)
         if RUNTIME.is_file() and {line.split()[3] for line in actual.splitlines()} == {f"{ip}:5060"}:
             break
-        assert time.monotonic() < deadline, f"OpenSIPS runtime or UDP socket did not appear: {actual}"
+        assert time.monotonic() < deadline, f"OpenSIPS runtime or {transport} socket did not appear: {actual}"
         time.sleep(.1)
-    declared = [line for line in RUNTIME.read_text().splitlines() if line.startswith("socket=udp:")]
-    assert f"socket=udp:{ip}:5060" in declared, declared
+    declared = [line for line in RUNTIME.read_text().splitlines() if line.startswith(f"socket={transport}:")]
+    assert f"socket={transport}:{ip}:5060" in declared, declared
     (out / "listeners.txt").write_text(actual)
 
 
-def ensure_bind_context(ip):
+def ensure_bind_context(ip, transport):
     runtime = RUNTIME.read_text()
-    assert f":b1:{ip}:1" in runtime, "active artifact omitted listener context"
+    mask = 2 if transport == "tcp" else 1
+    assert f':b1:{ip}:{mask}"' in runtime, "active artifact omitted listener context"
     assert "\n# luminor-ladder-bind-context: b1\n" in runtime
     assert ":b1:" not in INSTALLED.read_text(), "launcher changed the saved revision"
 
 
-def capture_call(ip, out, call_type, sample_width):
+def hep_stream_endpoints(capture):
+    payloads = subprocess.check_output(["tshark", "-n", "-r", str(capture), "-Y", "udp.dstport == 9060",
+                                        "-T", "fields", "-e", "udp.payload"], text=True)
+    for payload in payloads.splitlines():
+        frame = bytes.fromhex(payload.replace(":", ""))
+        assert frame[:4] == b"HEP3" and int.from_bytes(frame[4:6], "big") == len(frame)
+        chunks = {}
+        offset = 6
+        while offset < len(frame):
+            vendor, kind, length = struct.unpack_from("!HHH", frame, offset)
+            assert 6 <= length <= len(frame) - offset
+            if vendor == 0 and kind in (2, 3, 4, 7, 8):
+                chunks[kind] = frame[offset + 6:offset + length]
+            offset += length
+        if chunks[2] == b"\x06":
+            yield (socket.inet_ntoa(chunks[3]), str(int.from_bytes(chunks[7], "big")),
+                   socket.inet_ntoa(chunks[4]), str(int.from_bytes(chunks[8], "big")))
+
+
+def capture_call(ip, out, call_type, sample_width, transport):
     capture = out / "call.pcap"
     with (out / "tcpdump.log").open("w") as log:
+        capture_filter = "port 5060 or udp dst port 9060" if transport == "tcp" else "udp port 5060"
         monitor = subprocess.Popen(["tcpdump", "--immediate-mode", "-ni", "lo", "-U", "-s0",
-                                    "-w", str(capture), "udp port 5060"], stdout=log, stderr=log)
+                                    "-w", str(capture), capture_filter], stdout=log, stderr=log)
         try:
             deadline = time.monotonic() + 4
             while "listening on" not in (out / "tcpdump.log").read_text():
                 assert monitor.poll() is None and time.monotonic() < deadline, "tcpdump did not start"
                 time.sleep(.05)
             with ExitStack() as stack:
-                call = call_type(stack, signaling=(ip, 5060), relay_address=BASE)
+                call = call_type(stack, signaling=(ip, 5060), relay_address=BASE, transport=transport)
                 call.setup()
                 call.sample("listener-publication")
                 received = call.received["listener-publication"]
@@ -71,6 +102,23 @@ def capture_call(ip, out, call_type, sample_width):
                                       "-T", "fields", "-e", "ip.dst", "-e", "sip.r-uri.host"], text=True)
     assert set(fields.splitlines()) == {f"{ip}\t{ip}"}, fields
     (out / "invite-target.tsv").write_text(fields)
+    if transport == "tcp":
+        tcp = subprocess.check_output(["tshark", "-n", "-r", str(capture), "-Y",
+                                       'tcp && sip && ip.addr == 192.168.56.30', "-T", "fields",
+                                       "-e", "ip.src", "-e", "tcp.srcport", "-e", "ip.dst", "-e", "tcp.dstport",
+                                       "-e", "sip.CSeq.method", "-e", "sip.Status-Code"], text=True)
+        rows = [line.split("\t") for line in tcp.splitlines()]
+        assert {(src, dst, method, status) for src, _, dst, _, method, status in rows} == {
+            (ip, "192.168.56.30", "INVITE", ""), ("192.168.56.30", ip, "INVITE", "200"),
+            (ip, "192.168.56.30", "ACK", ""), (ip, "192.168.56.30", "BYE", ""),
+            ("192.168.56.30", ip, "BYE", "200"),
+        }, rows
+        (out / "tcp-dialog.tsv").write_text(tcp)
+        hep = Counter(row for row in hep_stream_endpoints(capture) if "192.168.56.30" in (row[0], row[2]))
+        assert hep == Counter(tuple(row[:4]) for row in rows), hep
+        assert any(src == ip and int(port) > 5061 for src, port, _, _ in hep), hep
+        (out / "hep-tcp-endpoints.tsv").write_text("".join("\t".join(row) + f"\t{count}\n"
+                                                           for row, count in sorted(hep.items())))
 
 
 def trace_ids(api, token):
@@ -95,7 +143,13 @@ def collect_ladder(api, token, seen, out):
     raise RuntimeError("Ladder did not record both BYE completions")
 
 
-def run(profile_path, out, expect_switch):
+def ensure_ladder_directions(result):
+    assert result["partial"] is False, result
+    assert Counter(tuple(row[key] for key in ("leg", "direction", "method", "status"))
+                   for row in result["messages"]) == EXPECTED_LADDER, result
+
+
+def run(profile_path, out, expect_switch, transport):
     assert {item.name for item in Path("/sys/class/net").iterdir()} == {"lo"}, "isolated guest required"
     sip = run_path(str(LAB / "check-p2-deferred-reinvite-sip.py"))
     deploy = run_path(str(LAB / "check-routing-v2-deploy.py"))
@@ -103,6 +157,9 @@ def run(profile_path, out, expect_switch):
     profile = json.loads(profile_path.read_text(encoding="utf-8"))
     assert profile["listener"] == BASE
     assert "pbx" in profile["observability"]["sip_ladder_trunks"]
+    if transport == "tcp":
+        for trunk in profile["trunks"]:
+            trunk["transport"] = "tcp"
     media = MEDIA.read_bytes()
     password = Path("/etc/luminor/sbc/alpha/initial-admin-password").read_text().strip()
     token = api("POST", "auth/login", 200, {"username": "admin", "password": password})["access_token"]
@@ -122,18 +179,20 @@ def run(profile_path, out, expect_switch):
             stage = out / name
             stage.mkdir()
             active = publish(operation, revision, active, EXECUTOR, INSTALLED, token)
-            ensure_listener(ip, stage)
+            ensure_listener(ip, stage, transport)
             assert MEDIA.read_bytes() == media, "published listener changed the RTPengine configuration"
             assert int(subprocess.check_output(collector, text=True)) == initial_pid, "publishing restarted the Ladder collector"
             seen = trace_ids(api, token)
-            capture_call(ip, stage, sip["Call"], sip["WIDTH"])
+            capture_call(ip, stage, sip["Call"], sip["WIDTH"], transport)
             observed[name] = collect_ladder(api, token, seen, stage)
             if expect_switch == "classified":
-                ensure_bind_context(ip)
+                ensure_bind_context(ip, transport)
         for name, result in observed.items():
             unknown = name == "switched" and expect_switch == "unknown"
-            assert bool(result["partial"]) == unknown, (name, result)
-            assert set(result["directions"]) == ({"unknown"} if unknown else {"in", "out"}), (name, result)
+            if unknown:
+                assert result["partial"] and set(result["directions"]) == {"unknown"}, (name, result)
+            else:
+                ensure_ladder_directions(result)
         if expect_switch == "classified":
             stage = out / "restarted"
             stage.mkdir()
@@ -144,13 +203,13 @@ def run(profile_path, out, expect_switch):
             new_pid = int(subprocess.check_output(collector, text=True))
             assert new_pid > 0 and new_pid != initial_pid
             assert Path("/run/luminor-sbc-sip-trace/listener-context").read_text() == f"b1 {new_pid}\n"
-            ensure_listener(NEXT, stage)
-            ensure_bind_context(NEXT)
+            ensure_listener(NEXT, stage, transport)
+            ensure_bind_context(NEXT, transport)
             assert MEDIA.read_bytes() == media
             seen = trace_ids(api, token)
-            capture_call(NEXT, stage, sip["Call"], sip["WIDTH"])
+            capture_call(NEXT, stage, sip["Call"], sip["WIDTH"], transport)
             result = collect_ladder(api, token, seen, stage)
-            assert result["partial"] is False and set(result["directions"]) == {"in", "out"}, result
+            ensure_ladder_directions(result)
             (stage / "collector-pid.txt").write_text(f"{new_pid}\n")
         print("P4_LISTENER_PUBLICATION=PASS", flush=True)
         (out / "collector-pid.txt").write_text(f"{initial_pid}\n")
@@ -163,5 +222,6 @@ if __name__ == "__main__":
     parser.add_argument("profile", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--expect-switch", choices=("unknown", "classified"), required=True)
+    parser.add_argument("--transport", choices=("udp", "tcp"), default="udp")
     args = parser.parse_args()
-    run(args.profile, args.output, args.expect_switch)
+    run(args.profile, args.output, args.expect_switch, args.transport)
