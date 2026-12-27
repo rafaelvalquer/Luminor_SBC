@@ -28,7 +28,7 @@ A primeira tentativa Bridge c1000/60 s foi inválida para comparação. O braço
 
 Standard e Luminor passaram nos canários mistos com a mesma fixture, 40 chamadas por classe por variante e zero sessões residuais. O replay de Bridge c1000/30 s também conciliou 54.079.228 pacotes de ingresso e o mesmo total de egresso em 5.408 DELETEs. Passaram 233 regressões offline. [Misto](candidate/README.md#canário-misto-em-loopback) · [Contabilidade](candidate/README.md#bridge-p4-em-c1000)
 
-A repetição Bridge c1000/60 s passou na ordem direta, com 3.304 chamadas, 893.611 pares PCMA íntegros e zero sessões residuais. O 2×2 custou 4,16% a mais de CPU por pacote e reduziu o RTP p99 de ida de 1,412 para 0,557 ms. A inversa está em execução. O auditor offline conciliou também todos os 3.616 DELETEs dos braços elegíveis PCMU/G.729 c100. [Bridge de 60 s](candidate/README.md#bridge-p4-em-c1000-com-60-s)
+A repetição Bridge c1000/60 s passou nas duas ordens, com 6.608 chamadas, 1.754.700 pares PCMA íntegros e zero sessões residuais. O custo de CPU em 2×2 variou de +4,16% a −7,69%. A contabilidade interna por DELETE conciliou 66.078.039 pacotes em cada lado. Passaram 234 regressões offline. A comparação de dois e quatro pollers em Standard c150 está em execução. [Bridge de 60 s](candidate/README.md#bridge-p4-em-c1000-com-60-s)
 
 ## P10 · Replay por patamar e posição
 

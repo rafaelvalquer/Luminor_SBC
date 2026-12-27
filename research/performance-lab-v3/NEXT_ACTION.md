@@ -1,6 +1,6 @@
 # Próxima ação
 
-A [engine experimental](candidate/README.md) aprovou o par direto Bridge c1000/60 s. O 2×2 registrou 4,16% a mais de CPU por pacote, com RTP p99 de ida de 0,557 ms frente a 1,412 ms em 1×4. Acompanhe a ordem inversa em `E:/Luminor-SBC-evidence/engine-p4-c1000-w60-reverse.TCi4WyOv`. Depois de auditar os quatro braços, compare as configurações de poller em Standard e retome a rampa por codec. Standard e Luminor passaram no canário misto. Use Standard como referência de transcoding.
+A [engine experimental](candidate/README.md) aprovou Bridge c1000/60 s nas duas ordens. Os deltas de CPU por pacote em 2×2 foram +4,16% e −7,69%. Preserve 1×4 como controle para a futura janela de cinco minutos. Acompanhe em `E:/Luminor-SBC-evidence/engine-standard-poller-c150.uRecwSTE` a comparação de dois e quatro pollers em Standard, com limite 128 e o mesmo orçamento de CPUs. Audite o áudio decodificado e o efeito nos dois pares antes de selecionar o próximo tamanho de poller ou patamar do codec.
 
 A [prova SIP P3](results/P3-KERNEL-QEMU.md#chamada-sip-via-opensips-b2bua) comprovou ancoragem PCMA, incremento de contadores em kernel e drenagem após BYE. Em Linux nativo reservado, confirme kernel, headers, módulo e daemon, qualifique o gerador externo e execute o controle pareado userspace/kernel com a mesma mídia antes de subir concorrência. Registre CPU de processo, CPU do host por núcleo e IRQ/softirq.
 

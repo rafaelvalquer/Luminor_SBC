@@ -223,12 +223,16 @@ O [auditor offline por DELETE](../multi-instance/audit_delete_rtp_counters.py) v
 
 A primeira tentativa de 60 s passou funcionalmente e foi invalidada pelo QEMU concorrente durante a drenagem. Na repetição direta, 1×4 e 2×2 mantiveram 1.000 chamadas a 10 CAPS. O replay verificou 893.611 pares PCMA íntegros nas seis amostras e 3.304 chamadas encerradas, sem sessões residuais.
 
-| Ordem direta | CPU por pacote | CPU RTPengine, % de um núcleo | RSS SBC pico | SIP p99 | RTP de ida p50/p95/p99 |
+| Ordem e topologia | CPU por pacote | CPU RTPengine, % de um núcleo | RSS SBC pico | SIP p99 | RTP de ida p50/p95/p99 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1×4 | 11,649 µs | 116,491 | 189,80 MiB | 14,559 ms | 0,246 / 1,104 / 1,412 ms |
-| 2×2 | 12,134 µs | 121,356 | 224,00 MiB | 14,862 ms | 0,040 / 0,328 / 0,557 ms |
+| Direta 1×4 | 11,649 µs | 116,491 | 189,80 MiB | 14,559 ms | 0,246 / 1,104 / 1,412 ms |
+| Direta 2×2 | 12,134 µs | 121,356 | 224,00 MiB | 14,862 ms | 0,040 / 0,328 / 0,557 ms |
+| Inversa 2×2 | 12,280 µs | 122,830 | 224,19 MiB | 16,288 ms | 0,045 / 0,410 / 0,679 ms |
+| Inversa 1×4 | 13,303 µs | 133,034 | 189,41 MiB | 15,289 ms | 0,032 / 0,270 / 0,491 ms |
 
-O 2×2 registrou 4,16% a mais de CPU por pacote e 34,20 MiB adicionais de RSS. O jitter máximo amostral de ingresso foi de 4,546/5,247 ms. A ordem inversa está em execução. [Diretórios](../EXECUTION_STATE.json)
+O 2×2 registrou 4,16% a mais de CPU por pacote na direta e 7,69% a menos na inversa, com 34,20/34,78 MiB adicionais de RSS. O jitter máximo amostral de ingresso foi de 4,546/5,247 ms na direta e 4,547/4,544 ms na inversa. O CPU médio do Linux nos quatro braços variou de 12,882% a 21,913%.
+
+As 12 amostras confirmaram 1.754.700 pares PCMA íntegros, com zero quadros sem par no interior. Foram 6.608 chamadas concluídas e zero sessões residuais. Os DELETEs NG conciliam 66.078.039 pacotes em cada lado em 13.216 direções, com zero erros e divergências internas. O bloco está em `E:/Luminor-SBC-evidence/engine-p4-c1000-w60-audit.zywwYRpC` e o replay interno em `E:/Luminor-SBC-evidence/engine-p4-delete-counters.gDKMOwow`. A comparação de eficiência continua inconclusiva neste patamar. Mantenha 1×4 como controle para a janela de cinco minutos. [Manifestos](../EXECUTION_STATE.json)
 
 ### P4 em pass-through
 
@@ -276,7 +280,7 @@ O auditor por DELETE conciliou 1.807.892 pacotes em cada lado para PCMU e 1.808.
 
 | Modo na bancada Ryzen WSL2 | Configuração a levar ao próximo bloco | Maior patamar elegível nesta campanha |
 | --- | --- | --- |
-| Bridge PCMA | P4 2×2 reduziu CPU por pacote em ambas as ordens até c752. A escolha em c1000 segue inconclusiva pelo efeito dependente da ordem. | 1.000 a 10 CAPS, 30 s por braço nas duas ordens. |
+| Bridge PCMA | P4 2×2 reduziu CPU por pacote em ambas as ordens até c752. A escolha em c1000 segue inconclusiva pelo efeito dependente da ordem. | 1.000 a 10 CAPS, 60 s por braço nas duas ordens. |
 | Pass-through PCMU | P4 2×2 para avançar a rampa, com P4 1×4 como controle. | 100 a 10 CAPS, 30 s por braço nas duas ordens. |
 | Pass-through G.729 | P4 2×2 para avançar a rampa, com P4 1×4 como controle. | 100 a 10 CAPS, 30 s por braço nas duas ordens. |
 | PCMA ↔ G.729 | Standard como controle. Manter Luminor na comparação pelo efeito dependente da ordem. | 100 a 10 CAPS por variante |
