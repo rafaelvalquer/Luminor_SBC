@@ -5,7 +5,15 @@
     "first_setup_invalid": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-c1.3ff01043",
     "synthetic_canary": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-c1.9d8b99c1",
     "report_sha256": "1a76ead437eac48dc3f3cc4325bac64ab78751c141cbb698417a7b9a1f9cafc7",
-    "next": "Associar timestamps monotônicos a SIP/NG/RTP de uma chamada por pelo menos 90 s."
+    "protocol_first_invalid": "E:/Luminor-SBC-evidence/bridge-p4-clock-protocol.9ce9e9a4",
+    "protocol_functional": "E:/Luminor-SBC-evidence/bridge-p4-clock-protocol.7b37146f",
+    "protocol_report_sha256": "c83e725c187d828a037ee20e640c3d62ef3c23edbfe6fb02e1ecf3dba002c953",
+    "protocol_hold90_pass": "E:/Luminor-SBC-evidence/bridge-p4-clock-hold90.39385ac7",
+    "protocol_hold90_report_sha256": "b503f16e8e57d876054f9a38aa472031b7e0dfa9347c165903787989159a002f",
+    "protocol_hold90_cost_control": "E:/Luminor-SBC-evidence/bridge-p4-clock-cost-control.14212be4",
+    "protocol_hold90_cost_instrumented_invalid": "E:/Luminor-SBC-evidence/bridge-p4-clock-cost-monotonic.d4ec1785",
+    "protocol_hold90_cost_instrumented_independent_ties": "E:/Luminor-SBC-evidence/bridge-p4-clock-cost-independent-ties.2b19f02d",
+    "next": "Qualificar captura SIP/NG selecionada e RTP compacto ou amostral antes de comparar sobrecarga em carga."
   },
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",

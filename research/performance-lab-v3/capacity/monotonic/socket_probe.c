@@ -20,8 +20,8 @@
 
 #define PORT 39027
 #ifdef FULL_DATAGRAM
-#define SNAP 2048
-#define RING_PAGES 256
+#define SNAP 8192
+#define RING_PAGES 1024
 #define PREFIX 42
 #define TO_DONE (-1)
 #define TO_LOSS (-2)

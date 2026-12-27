@@ -57,6 +57,11 @@ def namespace_processes() -> dict[int, tuple[int, str]]:
     return entries
 
 
+def process_cpu_ticks(pid: int) -> int:
+    fields = (Path("/proc") / str(pid) / "stat").read_text().rpartition(") ")[2].split()
+    return int(fields[11]) + int(fields[12])
+
+
 def stop(proc: subprocess.Popen, first=signal.SIGTERM) -> None:
     for sig in (first, signal.SIGKILL):
         deadline = time.monotonic() + 3
@@ -240,16 +245,18 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         capture = args.out / ("wall.pcap" if args.monotonic_probe else "bridge.pcap")
         capture_cmd = ["tcpdump", "-n", "-i", "lo", "--immediate-mode", "-U", "-B", "8192", "-s", "0", "-w", str(capture),
                        "ip and udp"]
-        if args.userns:
+        if args.userns or args.monotonic_probe or args.media_hold_seconds:
             capture_cmd[1:1] = ["-Z", command("id", "-un").strip()]
-        if args.monotonic_probe:
-            capture_cmd[1:1] = ["-Z", command("id", "-un").strip(), "-Q", "in", "-y", "EN10MB"]
+        if args.monotonic_probe or args.media_hold_seconds:
+            capture_cmd[1:1] = ["-Q", "in", "-y", "EN10MB"]
         cap = launch("tcpdump", capture_cmd, gen_cpus, termination=signal.SIGINT)
         wait_for(lambda: cap.poll() is None and "listening on lo" in
                  (args.out / "tcpdump.log").read_text(errors="replace"), 4, "captura local")
         if args.monotonic_probe:
-            probe = launch("monotonic", [str(args.monotonic_probe)], gen_cpus, termination=signal.SIGINT)
-            wait_for(lambda: probe.poll() is None and (args.out / "monotonic.log").read_text().startswith("ready\n"),
+            clock_probe_process = launch("monotonic", [str(args.monotonic_probe)], gen_cpus,
+                                         termination=signal.SIGINT)
+            wait_for(lambda: clock_probe_process.poll() is None
+                     and (args.out / "monotonic.log").read_text().startswith("ready\n"),
                      4, "captura monotônica")
         daemons = []
         affinity = {}
@@ -305,10 +312,17 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             controls_ng[probe.call_id.decode()] = sessions
 
         lanes = None
+        hold_measurements = {}
         if args.lifecycle:
+            def observe_hold(edge, rounds):
+                clocks = {name: process_cpu_ticks(value["pid_namespace_local"]) for name, value in actions.items()}
+                clocks["launcher"] = process_cpu_ticks(os.getpid())
+                hold_measurements[edge] = {"monotonic": time.monotonic(), "rounds": rounds, "cpu_ticks": clocks}
+
             os.sched_setaffinity(0, gen_cpus)
             try:
-                lanes = exercise(layout, daemons, dialogs=args.dialogs)
+                lanes = exercise(layout, daemons, dialogs=args.dialogs, hold_seconds=args.media_hold_seconds,
+                                 hold_observer=observe_hold)
             finally:
                 os.sched_setaffinity(0, allowed)
             codes = {}
@@ -358,10 +372,20 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         write_json(args.out / "ng.json", ng_evidence)
         marker_port, marker_payload = capture_barrier(cap, capture)
         if args.monotonic_probe:
-            stop(probe, signal.SIGINT)
-            if probe.returncode != 0:
+            stop(clock_probe_process, signal.SIGINT)
+            if clock_probe_process.returncode != 0:
                 raise RuntimeError("O coletor monotônico terminou com erro.")
         stop(cap, signal.SIGINT)
+        hold_path = None
+        if hold_measurements:
+            start, end = hold_measurements["start"], hold_measurements["end"]
+            hold_path = args.out / "media-hold.json"
+            write_json(hold_path, {"requested_seconds": args.media_hold_seconds,
+                                  "wall_seconds": end["monotonic"] - start["monotonic"],
+                                  "rounds": end["rounds"], "ticks_per_second": os.sysconf("SC_CLK_TCK"),
+                                  "capture_monotonic": args.monotonic_probe is not None,
+                                  "cpu_ticks": {name: ticks - start["cpu_ticks"][name]
+                                                for name, ticks in end["cpu_ticks"].items()}})
         cap_log = (args.out / "tcpdump.log").read_text()
         if cap.returncode != 0 or re.findall(r"([0-9]+) packets dropped by kernel", cap_log) != ["0"]:
             raise RuntimeError("O tcpdump não comprovou captura sem descartes.")
@@ -386,12 +410,16 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         if args.monotonic_probe:
             auditor = Path(__file__).resolve().parents[1] / "capacity/monotonic/protocol_canary.py"
             port_args = [value for port in ports for value in ("--ng-port", str(port))]
+            tie_args = ["--allow-independent-rtp-ties"] if args.allow_independent_rtp_ties else []
             report = json.loads(command(sys.executable, "-B", str(auditor), str(args.out),
-                                        "--require-reinvite", *port_args))
+                                        "--require-reinvite", *port_args, *tie_args))
+            report["requested_hold_seconds"] = args.media_hold_seconds
             report_path = args.out / "protocol-clock-report.json"
             write_json(report_path, report)
             for path in (report_path, args.monotonic_probe):
                 result["hashes"][str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+        if hold_path is not None:
+            result["hashes"][str(hold_path)] = hashlib.sha256(hold_path.read_bytes()).hexdigest()
     verify_teardown(args.out, actions)
     result["teardown"] = "namespace_empty"
     temporary = args.out / "result.json.tmp"
@@ -411,6 +439,10 @@ def main() -> None:
     parser.add_argument("--dialogs", type=int, choices=(2, 4))
     parser.add_argument("--lifecycle", action="store_true", help="verifica CANCEL e re-INVITE em quatro trunks")
     parser.add_argument("--monotonic-probe", type=Path, help="coletor FULL_DATAGRAM para a prova de relógio")
+    parser.add_argument("--media-hold-seconds", "--monotonic-hold-seconds", type=int, default=0,
+                        help="tempo adicional de mídia ativa antes de CANCEL e re-INVITE")
+    parser.add_argument("--allow-independent-rtp-ties", action="store_true",
+                        help="registra empates sem ordem entre fluxos RTP independentes")
     parser.add_argument("--userns", action="store_true", help="cria também um namespace de usuário")
     parser.add_argument("--parent-netns", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -422,6 +454,10 @@ def main() -> None:
         parser.error("--sipp é obrigatório para o ensaio Bridge SIPp")
     if args.monotonic_probe and (not args.lifecycle or args.userns):
         parser.error("--monotonic-probe exige --lifecycle e capacidades de captura da bancada")
+    if not 0 <= args.media_hold_seconds <= 100 or (args.media_hold_seconds and not args.lifecycle):
+        parser.error("--media-hold-seconds aceita de 0 a 100 com --lifecycle")
+    if args.allow_independent_rtp_ties and not args.monotonic_probe:
+        parser.error("--allow-independent-rtp-ties exige --monotonic-probe")
     if args.monotonic_probe:
         args.monotonic_probe = args.monotonic_probe.resolve()
     for item in ("runtime", "sipp", "sipp_lib_dir", "out"):

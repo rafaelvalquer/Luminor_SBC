@@ -51,24 +51,37 @@ class ProtocolCanaryTest(unittest.TestCase):
         self.frames = packets()
         (self.directory / "tcpdump.log").write_text("0 packets dropped by kernel\n")
 
-    def save(self, monotonic=None, wall=None, *, inversion=True, dropped=0, truncated=False):
+    def save(self, monotonic=None, wall=None, *, inversion=True, dropped=0, truncated=False, seconds_test=False,
+             ties=None):
         if monotonic is None:
             monotonic = self.frames
         if wall is None:
             wall = self.frames
-        rows = ["ready", *(f"{1000 + 10 * n},{frame.hex()}" for n, frame in enumerate(monotonic)),
+        if ties is None:
+            ties = {}
+        spacing = 125_000_000 if seconds_test else 10
+        rows = ["ready", *(f"{1000 + spacing * ties.get(n, n)},{frame.hex()}" for n, frame in enumerate(monotonic)),
                 f"dropped,{dropped}"]
         (self.directory / "monotonic.log").write_text("\n".join(rows) + "\n")
         pcap = bytearray(bytes.fromhex("d4c3b2a1") + struct.pack("<HHIIII", 2, 4, 0, 0, 65535, 1))
         for n, frame in enumerate(wall):
-            timestamp = n - 2 if inversion and n == 4 else n
+            if seconds_test:
+                seconds, timestamp = divmod(7_000_000 + n * 125_000 - (1500 if n >= 8 else 0), 1_000_000)
+            else:
+                seconds, timestamp = 7, n - 2 if inversion and n == 4 else n
             capture = frame[:-1] if truncated and n == 5 else frame
-            pcap.extend(struct.pack("<IIII", 7, timestamp, len(capture), len(frame)))
+            pcap.extend(struct.pack("<IIII", seconds, timestamp, len(capture), len(frame)))
             pcap.extend(capture)
         (self.directory / "wall.pcap").write_bytes(pcap)
 
-    def check(self):
-        return verify(self.directory, sbc_ip=SBC, sip_port=5060, ng_ports={22250}, rtp_pt=8, require_reinvite=True)
+    def check(self, **options):
+        return verify(self.directory, sbc_ip=SBC, sip_port=5060, ng_ports={22250}, rtp_pt=8, require_reinvite=True,
+                      **options)
+
+    def with_ssrc(self, index, ssrc):
+        frame = bytearray(self.frames[index])
+        struct.pack_into("!I", frame, 50, ssrc)
+        return bytes(frame)
 
     def test_matches_full_datagrams_with_wall_clock_backstep(self):
         self.save()
@@ -81,6 +94,19 @@ class ProtocolCanaryTest(unittest.TestCase):
         self.save(wall=self.frames[:-1] + [self.frames[-1][:-1] + b"\xe0"])
         with self.assertRaisesRegex(ValueError, "sem par exato"):
             self.check()
+
+    def test_keeps_large_ng_reply_without_truncation(self):
+        body = b"stats d4:more5000:" + b"x" * 5000 + b"6:result2:oke"
+        self.frames.append(udp("127.0.0.1", "127.0.0.1", 22250, 42000, body))
+        self.save()
+        self.assertEqual(self.check()["packets_by_protocol"]["ng"], 7)
+
+    def test_detects_offset_shift_without_rewriting_wall_time(self):
+        self.save(seconds_test=True)
+        result = self.check()
+        self.assertEqual(result["capture_realtime_backsteps"], 0)
+        self.assertEqual(result["sampled_realtime_offset_shifts"],
+                         [{"before_second": 0, "after_second": 1, "change_ns": -1_500_000}])
 
     def test_identical_retransmission_is_ambiguous(self):
         self.frames.append(self.frames[0])
@@ -117,6 +143,62 @@ class ProtocolCanaryTest(unittest.TestCase):
         self.save(dropped=1)
         with self.assertRaisesRegex(ValueError, "descartes"):
             self.check()
+
+    def test_independent_egress_timestamps_require_opt_in_and_are_reported_without_order(self):
+        for index in (14, 15):
+            self.frames[index] = self.with_ssrc(index, 0xDEADBEEF)
+        self.save(ties={13: 15})
+        paths = [self.directory / name for name in ("monotonic.log", "wall.pcap")]
+        original = [path.read_bytes() for path in paths]
+        with self.assertRaisesRegex(ValueError, "sem ordem monotônica estrita"):
+            self.check()
+        report = self.check(allow_independent_rtp_ties=True)
+        self.assertEqual(report["packets_by_protocol"], {"sip": 6, "ng": 6, "rtp": 4})
+        tie, = report["independent_rtp_ties"]
+        self.assertEqual(tie["monotonic_ns"], 1150)
+        self.assertEqual(tie["direction"], "egress")
+        self.assertEqual(tie["causal_order"], "not_inferred")
+        self.assertEqual({row["pcap_record"] for row in tie["packets"]}, {14, 16})
+        self.assertEqual({row["ssrc"] for row in tie["packets"]}, {0xDEEDBEEF, 0xDEADBEEF})
+        self.assertEqual([path.read_bytes() for path in paths], original)
+
+    def test_rejects_tie_with_same_ssrc_in_distinct_tuples(self):
+        self.save(ties={13: 15})
+        with self.assertRaisesRegex(ValueError, "tupla ou SSRC RTP repetido"):
+            self.check(allow_independent_rtp_ties=True)
+
+    def test_rejects_tie_with_same_tuple_even_with_distinct_ssrc(self):
+        self.frames.append(self.with_ssrc(13, 0xDEADBEEF))
+        self.save(ties={13: 16})
+        with self.assertRaisesRegex(ValueError, "tupla ou SSRC RTP repetido"):
+            self.check(allow_independent_rtp_ties=True)
+
+    def test_rejects_ingress_egress_tie_even_with_distinct_ssrc(self):
+        self.frames[13] = self.with_ssrc(13, 0xDEADBEEF)
+        self.save(ties={12: 13})
+        with self.assertRaisesRegex(ValueError, "entre ingresso e egresso RTP"):
+            self.check(allow_independent_rtp_ties=True)
+
+    def test_rejects_ties_in_sip_and_ng(self):
+        for indices in ({0: 1}, {6: 7}):
+            with self.subTest(indices=indices):
+                self.save(ties=indices)
+                with self.assertRaisesRegex(ValueError, "não é RTP elegível"):
+                    self.check(allow_independent_rtp_ties=True)
+
+    def test_rejects_tie_with_rtcp(self):
+        rtcp = bytes.fromhex("80c80006deedbeef") + bytes(20)
+        self.frames.append(udp(SBC, CALLEE, 33001, 33003, rtcp))
+        self.save(ties={13: 16})
+        with self.assertRaisesRegex(ValueError, "não é RTP elegível"):
+            self.check(allow_independent_rtp_ties=True)
+
+    def test_rejects_tie_with_malformed_rtp_extension(self):
+        malformed = bytes.fromhex("9008000000000000deadbeefbe")
+        self.frames.append(udp(SBC, CALLEE, 33001, 33003, malformed))
+        self.save(ties={13: 16})
+        with self.assertRaisesRegex(ValueError, "extensão RTP truncada"):
+            self.check(allow_independent_rtp_ties=True)
 
 
 if __name__ == "__main__":

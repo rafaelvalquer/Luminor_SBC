@@ -4,9 +4,11 @@ import argparse
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 import hashlib
+from itertools import groupby
 import json
 from pathlib import Path
 import socket
+from statistics import median_low
 import struct
 import sys
 
@@ -17,7 +19,7 @@ from bridge_capture import read_ng, sip_values
 
 
 MIN_FRAME = 42
-MAX_FRAME = 2048
+MAX_FRAME = 8192
 MAX_PACKETS = 50_000
 NG_COMMANDS = {b"offer", b"answer", b"delete"}
 
@@ -146,7 +148,49 @@ def protocol_details(records, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvi
     }
 
 
-def verify(directory, *, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite=False):
+def independent_rtp_ties(records, mono, pcap, sbc_ip, sip_port, rtp_pt):
+    ties = []
+    for timestamp, group in groupby(records, key=lambda record: record[0]):
+        frames = [frame for _, frame in group]
+        if len(frames) < 2:
+            continue
+        directions, tuples, ssrcs, members = set(), set(), set(), []
+        for frame in frames:
+            row = parse_udp(frame)
+            from_sbc, to_sbc = row.src == sbc_ip, row.dst == sbc_ip
+            payload = row.payload
+            if (from_sbc == to_sbc or sip_port in (row.sport, row.dport) or len(payload) < 12
+                    or payload[0] >> 6 != 2 or 192 <= payload[1] <= 223 or (payload[1] & 0x7F) != rtp_pt):
+                raise ValueError("empate monotônico contém datagrama que não é RTP elegível")
+            header_size = 12 + 4 * (payload[0] & 15)
+            if payload[0] & 0x10:
+                if len(payload) < header_size + 4:
+                    raise ValueError("empate monotônico com extensão RTP truncada")
+                words, = struct.unpack_from("!H", payload, header_size + 2)
+                header_size += 4 + 4 * words
+            padding = payload[-1] if payload[0] & 0x20 else 0
+            if header_size + padding > len(payload) or (payload[0] & 0x20 and padding == 0):
+                raise ValueError("empate monotônico com cabeçalho ou padding RTP inválido")
+            frame_tuple = (row.src, row.sport, row.dst, row.dport)
+            sequence, rtp_timestamp, ssrc = struct.unpack_from("!HII", payload, 2)
+            directions.add("egress" if from_sbc else "ingress")
+            tuples.add(frame_tuple)
+            ssrcs.add(ssrc)
+            members.append({"tuple": frame_tuple, "ssrc": ssrc, "sequence": sequence,
+                            "rtp_timestamp": rtp_timestamp, "monotonic_record": mono[frame][1],
+                            "pcap_record": pcap[frame][1]})
+        # A group on one side of the SBC cannot contain a causal ingress/egress pair.
+        if len(directions) != 1:
+            raise ValueError("empate monotônico entre ingresso e egresso RTP")
+        if len(tuples) != len(frames) or len(ssrcs) != len(frames):
+            raise ValueError("empate monotônico com tupla ou SSRC RTP repetido")
+        ties.append({"monotonic_ns": timestamp, "direction": directions.pop(),
+                     "causal_order": "not_inferred", "packets": members})
+    return ties
+
+
+def verify(directory, *, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite=False,
+           allow_independent_rtp_ties=False):
     trace, wall, tcp_log = (directory / name for name in ("monotonic.log", "wall.pcap", "tcpdump.log"))
     if "0 packets dropped by kernel" not in tcp_log.read_text(encoding="ascii").splitlines():
         raise ValueError("tcpdump sem estatística final ou com descartes")
@@ -155,16 +199,30 @@ def verify(directory, *, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite=Fa
     if mono.keys() != pcap.keys():
         raise ValueError(f"capturas sem par exato: {len(mono.keys() - pcap.keys())} só no monotônico e "
                          f"{len(pcap.keys() - mono.keys())} só no PCAP")
-    records = sorted((value[0], frame) for frame, value in mono.items())
-    if not records or len({timestamp for timestamp, _ in records}) != len(records):
+    records = sorted(((value[0], frame) for frame, value in mono.items()), key=lambda record: record[0])
+    has_ties = len({timestamp for timestamp, _ in records}) != len(records)
+    if not records or (has_ties and not allow_independent_rtp_ties):
         raise ValueError("sem ordem monotônica estrita entre datagramas")
+    tie_report = {}
+    if allow_independent_rtp_ties:
+        tie_report["independent_rtp_ties"] = independent_rtp_ties(records, mono, pcap, sbc_ip, sip_port, rtp_pt)
     # PCAP keeps its original physical order and timestamps, including any recuos.
     times = [timestamp for timestamp, _ in pcap.values()]
+    offsets = defaultdict(list)
+    origin = records[0][0]
+    for timestamp, frame in records:
+        offsets[(timestamp - origin) // 10**9].append(pcap[frame][0] - timestamp)
+    medians = [(second, median_low(values)) for second, values in sorted(offsets.items()) if len(values) >= 5]
+    shifts = [{"before_second": old_second, "after_second": new_second, "change_ns": new - old}
+              for (old_second, old), (new_second, new) in zip(medians, medians[1:])
+              if new_second == old_second + 1 and abs(new - old) >= 250_000]
     return {
         "status": "PASS",
         "packets": len(records),
         "span_monotonic_ns": records[-1][0] - records[0][0],
         "capture_realtime_backsteps": sum(right < left for left, right in zip(times, times[1:])),
+        "sampled_realtime_offset_shifts": shifts,
+        **tie_report,
         **protocol_details(records, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite),
         "inputs_sha256": {file.name: hashlib.sha256(file.read_bytes()).hexdigest()
                           for file in (trace, wall, tcp_log)},
@@ -179,13 +237,16 @@ def main():
     parser.add_argument("--ng-port", type=int, action="append", required=True)
     parser.add_argument("--rtp-pt", type=int, default=8)
     parser.add_argument("--require-reinvite", action="store_true")
+    parser.add_argument("--allow-independent-rtp-ties", action="store_true",
+                        help="admite empates somente entre fluxos RTP independentes no mesmo lado do SBC")
     args = parser.parse_args()
     if not all(0 < port < 65536 for port in [args.sip_port, *args.ng_port]) or not 0 <= args.rtp_pt <= 127:
         parser.error("porta ou tipo de payload fora da faixa")
     try:
         report = verify(args.directory, sbc_ip=args.sbc_ip, sip_port=args.sip_port,
                         ng_ports=set(args.ng_port), rtp_pt=args.rtp_pt,
-                        require_reinvite=args.require_reinvite)
+                        require_reinvite=args.require_reinvite,
+                        allow_independent_rtp_ties=args.allow_independent_rtp_ties)
     except (OSError, ValueError, IndexError, KeyError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(report, indent=2))

@@ -3,6 +3,9 @@
 | Caso | Estado | Evidência |
 | --- | --- | --- |
 | Captura passiva de timestamp monotônico em loopback Docker | PASS funcional sintético | 16 datagramas em 90,003 s, zero descartes, três recuos de offset e correspondência com tcpdump. SIP/NG/RTP e desempenho do coletor pendentes. [Canário](capacity/monotonic/README.md) |
+| Captura monotônica integral em Bridge 2×2 WSL2 | PASS funcional em janela curta | 1.472 datagramas SIP/NG/RTP/RTCP conciliados em 5,823 s, zero descartes, reoferta e drenagem. Janela com recuos e sobrecarga pendentes. [Canário](capacity/monotonic/README.md) |
+| Captura monotônica integral em Bridge 2×2 WSL2, mídia mantida por 90 s | PASS funcional sob recuos | 22.600 datagramas em 96,256 s, 2 recuos no PCAP, 3 recuos de offset, zero descartes e namespace vazio ao final. Sobrecarga em verificação. [Canário](capacity/monotonic/README.md) |
+| Custo de captura monotônica integral em Bridge 2×2 WSL2, baixa taxa | Um par funcional | 139 ciclos de mídia por braço, 1,90/2,66 s de CPU sem/com coletor. O primeiro instrumentado permanece inválido por um empate. A nova rodada com opt-in passou e preservou três empates RTP independentes. [Canário](capacity/monotonic/README.md) |
 | P0.1 argumentos | Unidades e canário PASS | Canário 3.0 Ryzen confirmou quatro pollers, quatro epolls e 380/380 chamadas. |
 | P0.2 replay | PASS diagnóstico | Três estimativas reproduzidas; A2b INCONCLUSIVE. |
 | P0.3 atribuição e memória | Unidades PASS | PID reciclado, descendentes e cgroup cobertos em fixtures. |
