@@ -49,6 +49,20 @@ O [canário direcional P8](../results/P8-RC2-ABI.md) cobre PCMA e PCMU nos dois 
 
 Comece com 16 chamadas a 4 CAPS, compare a referência e a variante sob uma janela livre e confirme negociação, captura, mídia e zero sessões residuais. Suba para 100 na primeira rampa comparável e avance pelos patamares da missão com recursos, runtime, afinidade, estado do host e limites de geração registrados. Use orçamento e shards iguais nos braços P4. Qualifique novamente os modos quando a combinação alterar o codec, o runtime, a seleção de daemon ou o caminho de mídia. A classificação exploratória não representa capacidade sustentada. Registre o maior patamar diretamente aprovado com margem antes de propor soak ou integração.
 
+### Canário misto em loopback
+
+O executor usa o runtime de referência e a biblioteca RC.2 Reference. Ele inicia Bridge PCMA e transcodificação PCMA ↔ G.729 ao mesmo tempo, a 4 CPS solicitados por classe. Requer FFmpeg e TShark além das dependências da rodada userspace. Use um diretório novo de evidência e a mesma bancada exclusiva.
+
+```bash
+python3 -B "$cand/run_mixed_canary.py" --runtime "$ref" --g729-lib "$reference_codec" \
+    --out /mnt/e/Luminor-SBC-evidence/mixed-canary-novo \
+    --sbc-cpus 16,18,20,22 --gen-cpus 24,26,28,30 --capture-cpu 14
+```
+
+Confira `proof/generator/summary.json` para as contagens por classe e os checks de mídia, `proof/engines.json` para os binários e bibliotecas mapeadas e `proof/ng-after.json` para a drenagem. `execution.json` registra a ocupação da bancada. O escopo é funcional, com tons sintéticos e validação amostral de áudio. A campanha de capacidade mista requer instrumentação de concorrência, latências e margem do gerador.
+
+O canário completou 40 chamadas por classe, sem falhas SIP ou retransmissões. A captura observou 16.040 pacotes RTP de egresso, zero duplicatas nos fluxos reconhecidos e 117 intervalos de 100 ms com RTP nas quatro pernas. O áudio decodificado passou em 40 de 40 janelas amostrais. A captura teve zero descartes e o inventário NG final estava vazio. O monitor teve 23 amostras sem concorrência observada. O manifesto de `E:/Luminor-SBC-evidence/engine-mixed.14529104` tem SHA-256 `afc720c8e99b9d231ee92f31e48686bbd04f1f7a1f029d18bc06c1d1c1cae72a`. A falha de inicialização da captura anterior e a recusa do pré-teste foram preservadas. [Diretórios](../EXECUTION_STATE.json)
+
 ### Primeiro canário na bancada Ryzen WSL2
 
 A implementação partiu de `6743900a`. O inventário anterior à edição está em `.work/experimental-engine-intake-6e327970c79a4353b653efe92028a10f`, com as listas Git e diffs da raiz e da pesquisa. Na raiz havia duas alterações rastreadas e quatro arquivos não rastreados. O worktree da pesquisa iniciou com 9.377 arquivos não rastreados preexistentes e sem alterações rastreadas. O servidor Linux do Docker estava indisponível. O WSL reportou kernel `6.6.87.2-microsoft-standard-WSL2`, sem `/dev/kvm` e sem tabela RTPengine no procfs. As duas bibliotecas RC.2 estavam presentes no runtime privado.
@@ -97,7 +111,7 @@ Os quatro braços a 10 CAPS completaram 604 chamadas cada, sem sessões residuai
 | Inversa | 2×2 | 13,355 µs | 161,69 MiB | 18,348 ms | 0,143 ms |
 | Inversa | 1×4 | 13,793 µs | 130,66 MiB | 16,308 ms | 0,285 ms |
 
-O 2×2 consumiu 37,11% menos CPU por pacote na ordem direta e 3,18% menos na inversa. O sinal do ganho se manteve, com magnitude sensível à repetição. O RSS aumentou cerca de 31–33 MiB. c252 é o maior patamar P4 medido nesta candidata em janelas de 30 s. O teto sustentado segue em aberto.
+O 2×2 consumiu 37,11% menos CPU por pacote na ordem direta e 3,18% menos na inversa. O sinal do ganho se manteve, com magnitude sensível à repetição. O RSS aumentou cerca de 31–33 MiB.
 
 As rodadas estão em `E:/Luminor-SBC-evidence/engine-p4-c252.RgVDBYKI` e `E:/Luminor-SBC-evidence/engine-p4-c252-reverse.wGW1PxNl`. O replay agregado de CPU e as 12 amostras de mídia estão em `E:/Luminor-SBC-evidence/engine-p4-c252-audit.vAnH6XRp`, SHA-256 do manifesto `5b46dccd861669cf7a12643233d24bc787d7225e7d7795ce9c9f81a419a93591`. Foram verificados 438.251 pares PCMA idênticos, sem quadro isolado no interior dos trechos comparados. A primeira exportação de mídia reutilizava nomes entre ordens. A reexportação corrigiu os nomes a partir dos PCAPs preservados e confirmou os mesmos valores de CPU.
 
@@ -140,4 +154,24 @@ Na ordem direta, 1×4 e 2×2 mantiveram 500 chamadas em média durante 30 s a 10
 
 No par inverso, 2×2 consumiu 10,752 µs por pacote e 1×4 consumiu 16,213 µs, redução de 33,69%. O RSS foi 181,44/147,16 MiB e o SIP p99 foi 16,261/16,299 ms. O RTP p99 de ida foi 1,192/0,069 ms. Nas duas ordens, os quatro braços totalizaram 3.408 chamadas e 892.834 pares PCMA com payload idêntico. O replay encontrou zero quadros sem par no interior dos trechos comparados. Os quatro braços encerraram sem sessões residuais.
 
+| Ordem e topologia | RTPengine, % de um núcleo | CPU ocupada no Linux da bancada | RTP de ida p50/p95, ms | Jitter médio de ida entrada/saída, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Direta 1×4 | 93,138 | 1,431% | 0,024 / 0,045 | 1,075 / 1,074 |
+| Direta 2×2 | 60,448 | 1,303% | 0,029 / 0,152 | 0,818 / 0,820 |
+| Inversa 2×2 | 53,758 | 1,217% | 0,179 / 0,891 | 0,937 / 1,086 |
+| Inversa 1×4 | 81,069 | 1,675% | 0,023 / 0,049 | 0,908 / 0,907 |
+
+As quatro rodadas observaram 10 tentativas e 10 estabelecimentos por segundo, zero perdas internas estimadas em ambos os sentidos e zero descartes de captura. O recorte principal do braço inverso 2×2 contou 63 e 81 quadros sem par nas bordas em ida e volta. A estimativa de perda cobre o interior dos recortes.
+
 O par direto está em `E:/Luminor-SBC-evidence/engine-p4-c500.59C5zLec` e o inverso em `E:/Luminor-SBC-evidence/engine-p4-c500-reverse.7akTiQrl`. A auditoria das doze amostras e das janelas CPU/NG está em `E:/Luminor-SBC-evidence/engine-p4-c500-audit.lkBVAH6G`, com SHA-256 de manifesto `b160609012f956c11a62bd8e20245a985d017928c903914677c20b166e97c15c`. c500 é o maior patamar P4 verificado nesta candidata em janelas de 30 s. A rampa seguinte c752 preserva quatro shards iguais.
+
+### Configurações para a próxima comparação
+
+| Modo na bancada Ryzen WSL2 | Configuração a levar ao próximo bloco | Maior patamar elegível nesta campanha |
+| --- | --- | --- |
+| Bridge PCMA | P4 2×2 para testar CPU e margem, com P4 1×4 como controle. | 500 a 10 CAPS, 30 s por braço |
+| Pass-through PCMU e G.729 | RTPengine de referência. Comparar alternativas no mesmo orçamento. | 100 a 10 CAPS por codec |
+| PCMA ↔ G.729 | Standard como controle. Manter Luminor na comparação pelo efeito dependente da ordem. | 100 a 10 CAPS por variante |
+| Kernel forwarding | Repetir a prova funcional do guest. Comparar custo em Linux nativo com gerador externo. | Prova funcional, sem patamar de capacidade |
+
+O próximo gate de integração exige encontrar um ponto com margem operacional, repetir em janela prolongada e verificar os fluxos SIP e de mídia do perfil escolhido. Mantenha o lote desligado. A rampa de tamanhos de poller e o ensaio de kernel nativo têm evidências próprias na [matriz](../TEST_MATRIX.md).

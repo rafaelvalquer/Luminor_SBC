@@ -23,7 +23,7 @@ def capture_streams():
                "!icmp && ((ip.src == 192.168.57.20 && udp.dstport >= 31000 && udp.dstport <= 36499) || "
                "(ip.dst == 192.168.57.20 && udp.srcport >= 31000 && udp.srcport <= 36499))",
                "-T", "fields", "-e", "ip.src", "-e", "udp.srcport", "-e", "ip.dst", "-e", "udp.dstport",
-               "-e", "udp.payload"]
+               "-e", "udp.payload", "-e", "frame.time_epoch"]
     endpoints = {address: (base, codec) for base, codec, _, address in CASES.values()}
     groups = [base for base, _, _, _ in CASES.values()]
     flows = {port: {} for port in groups}
@@ -31,9 +31,10 @@ def capture_streams():
     duplicates = dict.fromkeys(groups, 0)
     chosen = {}
     samples = {port: {} for port in groups}
+    egress_bins = {port: set() for port in groups}
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as tshark:
         for line in tshark.stdout:
-            source, source_port, address, port, payload = line.rstrip("\n").split("\t")
+            source, source_port, address, port, payload, epoch = line.rstrip("\n").split("\t")
             outbound = source != "192.168.57.20"
             if outbound:
                 address, port = source, source_port
@@ -60,6 +61,8 @@ def capture_streams():
                 duplicates[group] += 1
                 continue
             packets[sequence] = timestamp
+            seconds, _, fraction = epoch.partition(".")
+            egress_bins[group].add(10 * int(seconds) + int(fraction[:1] or "0"))
             if chosen.setdefault(group, stream) == stream:
                 samples[group][sequence] = packet[12:]
         if tshark.wait():
@@ -77,7 +80,8 @@ def capture_streams():
                 if (packets[current] - packets[previous]) % (1 << 32) != 160 * step:
                     raise RuntimeError("RTP timestamps do not advance with the 20 ms sequence cadence")
     audio = {group: b"".join(packets[seq] for seq in ordered(packets)) for group, packets in samples.items() if packets}
-    return flows, sent, duplicates, audio
+    overlap = len(set.intersection(*egress_bins.values()))
+    return flows, sent, duplicates, audio, overlap
 
 
 def check_tone(encoded, codec, frequency, tone_fraction):
@@ -100,8 +104,8 @@ def check_tone(encoded, codec, frequency, tone_fraction):
 
 def main(expected):
     tone_fraction = runpy.run_path(str(Path(__file__).with_name("sipp") / "check-pcma-tones.py"))["tone_fraction"]
-    flows, sent, duplicates, samples = capture_streams()
-    summary = {}
+    flows, sent, duplicates, samples, overlap = capture_streams()
+    summary = {"rtp_overlap_100ms_bins": overlap}
     failures = []
     expected_legs = {f"{scenario}/{leg}" for scenario, leg in CASES}
     exits = [line.split("	") for line in Path("sipp-exits.tsv").read_text().splitlines()]

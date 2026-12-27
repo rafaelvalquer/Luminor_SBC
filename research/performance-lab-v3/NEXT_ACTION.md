@@ -1,6 +1,6 @@
 # Próxima ação
 
-A [engine experimental](candidate/README.md) executou os cinco modos e dois layouts P4 em canário. P4 2×2 reduziu CPU por pacote nas duas ordens em c100, c252 e c500. A primeira tentativa c752 foi invalidada por QEMU concorrente. Após o encerramento do ensaio de independência administrativa, execute o canário misto e repita o par direto c752 completo em diretório novo. Use 10 CAPS, 30 s, 5 s de estabilização, quatro shards e as afinidades dos braços c500. Audite mídia, ocupação e bibliotecas mapeadas antes da ordem inversa. Standard permanece como referência de transcoding.
+A [engine experimental](candidate/README.md) executou os cinco modos, dois layouts P4 e o cenário misto em canário. P4 2×2 reduziu CPU por pacote nas duas ordens em c100, c252 e c500. A primeira tentativa c752 foi invalidada por QEMU concorrente. Acompanhe o novo par direto em `E:/Luminor-SBC-evidence/engine-p4-c752.M3R8ZM45`. Use os mesmos 10 CAPS, 30 s, 5 s de estabilização, quatro shards e afinidades ao inverter a ordem. Audite mídia, ocupação e bibliotecas mapeadas. Standard permanece como referência de transcoding.
 
 A [prova SIP P3](results/P3-KERNEL-QEMU.md#chamada-sip-via-opensips-b2bua) comprovou ancoragem PCMA, incremento de contadores em kernel e drenagem após BYE. Em Linux nativo reservado, confirme kernel, headers, módulo e daemon, qualifique o gerador externo e execute o controle pareado userspace/kernel com a mesma mídia antes de subir concorrência. Registre CPU de processo, CPU do host por núcleo e IRQ/softirq.
 
