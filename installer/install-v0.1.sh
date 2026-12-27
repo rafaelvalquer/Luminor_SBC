@@ -109,15 +109,15 @@ for script in installer/install.sh installer/install-telemetry.sh installer/pref
     copy_regular "$bundle/$script" "$work/$script"
 done
 (cd "$work" && sha256sum --strict --check --quiet SHA256SUMS) || die 'release artifact digest mismatch'
-deb_names=()
+declare -A package_filenames=()
 while IFS= read -r entry; do
     [[ $entry =~ ^[a-f0-9]{64}[[:space:]][[:space:]]([A-Za-z0-9][A-Za-z0-9._+:~\-]*\.deb)$ ]] || die 'invalid package manifest entry'
     filename=${BASH_REMATCH[1]}
+    [[ ! ${package_filenames[$filename]+seen} ]] || die "duplicated package manifest entry: $filename"
+    package_filenames[$filename]=1
     copy_regular "$bundle/packages/$filename" "$work/packages/$filename"
-    deb_names+=("$filename")
 done <"$work/packages/SHA256SUMS"
 (cd "$work/packages" && sha256sum --strict --check --quiet SHA256SUMS) || die 'package digest mismatch'
-contains_only "$work/packages/SHA256SUMS" "${deb_names[@]}"
 
 declare -A packages=()
 for file in "$work/packages/"*.deb; do

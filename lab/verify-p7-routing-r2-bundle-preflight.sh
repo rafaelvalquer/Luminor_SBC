@@ -67,6 +67,14 @@ run_case r2-no-storage "$current" r2 1 'declared observability requires --observ
 run_case r2-bad-binding "$current" r2 1 'media interface does not match --private-ip' "${mount_args[@]}" --private-ip 192.168.56.21
 run_case r2-bad-digest "$current" r2 1 'release manifest digest mismatch' "${mount_args[@]}" --manifest-sha256 "$(printf '%064d' 0)"
 run_case w2-current "$current" r2 0 'RTCP W2 release artifacts and input profile verified' "${mount_args[@]}" --rtcp-w2-capture-id 271
+duplicate="$work/duplicate-package-entry"
+cp -a -- "$current" "$duplicate"
+first_package=$(head -n 1 -- "$duplicate/packages/SHA256SUMS")
+printf '%s\n' "$first_package" >>"$duplicate/packages/SHA256SUMS"
+mapfile -t release_entries < <(cut -c67- -- "$current/SHA256SUMS")
+(cd "$duplicate" && sha256sum -- "${release_entries[@]}" >SHA256SUMS)
+run_case w2-duplicate-package-entry "$duplicate" r2 1 'duplicated package manifest entry' \
+    "${mount_args[@]}" --rtcp-w2-capture-id 271
 dpkg-query -W >"$work/packages.after"
 cmp "$work/packages.before" "$work/packages.after"
 printf 'PASS Debian package inventory unchanged\n'
