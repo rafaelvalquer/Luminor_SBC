@@ -45,6 +45,7 @@ P4_MODES = frozenset(("bridge", "passthrough_g711", "passthrough_g729"))
 P5_VETH_DRAIN_MS = 160
 P5_VETH_PCMA_BYTES = 640 * 160
 P4_RTP_QUIET_MS = 160
+P4_SAMPLE_GUARD_S = 0.25
 SIPP_EXIT_RTPCHECK_FAILED = 253  # EXIT_RTPCHECK_FAILED (-3) truncado pelo SO
 SIPP_FAULT_EXIT_CODES = {
     -getattr(signal, name) for name in ("SIGABRT", "SIGBUS", "SIGFPE", "SIGILL", "SIGSEGV")
@@ -552,6 +553,8 @@ def main() -> int:
                         help="PCAP integral do SBC para ancorar o controle P5 veth c128")
     parser.add_argument("--p4-rtp-quiet", action="store_true",
                         help="P4 sem transcodificação com 160 ms planejados entre o fim do RTP e o BYE")
+    parser.add_argument("--p4-sample-guard", action="store_true",
+                        help="captura 250 ms antes e depois da janela RTP avaliada em P4")
     parser.add_argument("--capture", choices=("sip", "all", "none"), default="sip")
     parser.add_argument("--rtp-capture", choices=("sample", "off"), default="sample",
                         help="amostra curta de RTP durante a janela para perda/jitter/atraso")
@@ -629,6 +632,9 @@ def main() -> int:
         parser.error("ajustes via ambiente exigem expectativas de topologia explícitas")
 
     mode = scenarios.canonical_mode(args.mode)
+    if args.p4_sample_guard and not args.p4_instances:
+        parser.error("--p4-sample-guard exige a topologia P4")
+    rtp_guard_s = P4_SAMPLE_GUARD_S if args.p4_sample_guard else 0.0
     if args.rtpengine_sizing_calls is not None and (
         args.rtpengine_sizing_calls < args.calls or mode != "bridge" or not args.exploration
         or args.qualification or args.p4_instances
@@ -788,6 +794,7 @@ def main() -> int:
             "rtp_capture": args.rtp_capture,
             "rtp_sample_seconds": args.rtp_sample_seconds,
             "rtp_sample_count": args.rtp_sample_count,
+            "rtp_sample_guard_s": rtp_guard_s,
             "tcpdump_cpu": args.tcpdump_cpu,
             "sipp_lib_dir": str(args.sipp_lib_dir) if args.sipp_lib_dir else None,
             "runtime": str(args.runtime),
@@ -1307,7 +1314,7 @@ def main() -> int:
         topology_at = measurement_start + args.window / 2
         topology = result.get("rtpengine_topology")
         rtp_schedule = [measurement_start + offset for offset in
-                        rtp_sample_offsets(args.window, rtp_sample_duration, args.rtp_sample_count)
+                        rtp_sample_offsets(args.window, rtp_sample_duration + 2 * rtp_guard_s, args.rtp_sample_count)
                         ] if args.rtp_capture == "sample" else []
 
         # Acompanha com guarda de segurança; também impede execução indefinida.
@@ -1388,7 +1395,8 @@ def main() -> int:
                     elif capture_proc.poll() is not None or now_epoch >= capture["requested"] + 3:
                         capture["error"] = "tcpdump não confirmou prontidão"
                 if (capture.get("error") or capture_proc.poll() is not None
-                        or (capture["start"] is not None and now_epoch >= capture["start"] + rtp_sample_duration)):
+                        or (capture["start"] is not None
+                            and now_epoch >= capture["start"] + rtp_sample_duration + 2 * rtp_guard_s)):
                     capture["end"] = now_epoch
                     stop("rtp_tcpdump", signal.SIGINT, wait_s=6)
                     capture["exit_status"] = capture_proc.returncode
@@ -1709,6 +1717,9 @@ def main() -> int:
         rtp_size = rtp_pcap_path.stat().st_size
         rtp_hash = digest(rtp_pcap_path)
         rtp_win = (capture["start"] - 0.05, capture["end"] + 0.05)
+        if rtp_guard_s:
+            nominal_start = capture["start"] + rtp_guard_s
+            rtp_win = (nominal_start, nominal_start + rtp_sample_duration)
         evidence = {"path": rtp_pcap_path.name, "bytes": rtp_size, "sha256": rtp_hash}
         try:
             uac_ips = [s.uac_ip for s in shards]
@@ -1720,8 +1731,11 @@ def main() -> int:
                 uas_ip=uas_ips[0] if shard_count == 1 else uas_ips,
                 window=rtp_win,
                 shard_pairs=[(s.uac_ip, s.uas_ip) for s in shards])
-            rtp_summary["sample_window_s"] = round(capture["end"] - capture["start"], 3)
-            rtp_summary["start_epoch"], rtp_summary["end_epoch"] = capture["start"], capture["end"]
+            sample_bounds = rtp_win if rtp_guard_s else (capture["start"], capture["end"])
+            rtp_summary["sample_window_s"] = round(sample_bounds[1] - sample_bounds[0], 3)
+            rtp_summary["start_epoch"], rtp_summary["end_epoch"] = sample_bounds
+            if rtp_guard_s:
+                rtp_summary["payload_window_epoch"] = rtp_win
             rtp_summary["capture_file"] = evidence
             rtp_summary["packet_cap"] = args.rtp_sample_packets
             rtp_summary["packet_cap_hit"] = rtp_summary["packets_analyzed"] >= args.rtp_sample_packets
@@ -1762,11 +1776,11 @@ def main() -> int:
                 continue
             try:
                 rows = audit_p4_payload(out / path, result["parameters"]["shards"],
-                                        stream_delays=True, codec=p4_codec)
+                                        stream_delays=True, codec=p4_codec, window=sample.get("payload_window_epoch"))
                 media_proof["rows"] = rows
                 media_proof.update(verify_flow_bindings(
                     out / path, result["p4"].get("wire", {}).get("media_sessions", []),
-                    payload_type=p4_media["pt"]))
+                    payload_type=p4_media["pt"], window=sample.get("payload_window_epoch")))
                 min_streams = math.ceil(args.calls / shard_count * 0.9)
                 delay = sample.get("forwarding_delay_by_direction_ms", {})
                 media_proof["complete"] = (media_proof["same_dialogue_pairs"] == sum(row["matched"] for row in rows)

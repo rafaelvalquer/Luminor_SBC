@@ -53,6 +53,7 @@ def inspect(audit):
         "target_calls", "caps", "window_s", "settle_s", "shard_count", "sbc_cpus", "gen_cpus", "uac_cpus",
         "uas_cpus", "tcpdump_cpu", "rtp_sample_count", "rtp_sample_seconds", "sipp_no_stdin", "mode_spec",
     )}
+    profile["rtp_sample_guard_s"] = parameters.get("rtp_sample_guard_s", 0.0)
     environment = result["environment"]
     schedule = result["schedule"]
     limits = {}

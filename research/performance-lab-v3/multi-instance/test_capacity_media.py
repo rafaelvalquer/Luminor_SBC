@@ -6,6 +6,24 @@ from capacity_media import verify_flow_bindings
 
 
 class CapacityMediaTest(unittest.TestCase):
+    def test_guard_keeps_egress_past_the_logical_edge_and_rejects_truncated_capture(self):
+        caller, callee, sbc = "192.168.56.10", "192.168.56.30", "192.168.56.20"
+        session = {"caller": (caller, 21000), "callee": (callee, 23000),
+                   "offer": (sbc, 32000), "answer": (sbc, 32002),
+                   "offered": 1, "answered": 2, "deleted": 5, "closed": 6, "ng_port": 22250}
+        frames = []
+        for seq, (sent, seen) in enumerate(((2.8, 2.801), (3.999, 4.002), (4.2, 4.201))):
+            data = bytes((128, 8)) + seq.to_bytes(2, "big") + bytes(168)
+            frames.extend(((sent, (caller, sbc, 21000, 32002, data, 200), 1),
+                           (seen, (sbc, callee, 32000, 23000, data, 200), 1)))
+        with (patch("capacity_media._iter_pcap", return_value=frames) as read,
+              patch("capacity_media._ipv4_udp", side_effect=lambda raw, _: raw)):
+            report = verify_flow_bindings(Path("capture.pcap"), [session], window=(3.0, 4.0))
+            self.assertEqual(report["same_dialogue_pairs"], 1)
+            read.return_value = frames[:-2]
+            with self.assertRaisesRegex(ValueError, "margem RTP observada"):
+                verify_flow_bindings(Path("capture.pcap"), [session], window=(3.0, 4.0))
+
     def test_checks_daemon_tuple_and_dialogue_lifetime(self):
         session = {
             "caller": ("192.168.56.10", 21000), "callee": ("192.168.56.30", 23000),

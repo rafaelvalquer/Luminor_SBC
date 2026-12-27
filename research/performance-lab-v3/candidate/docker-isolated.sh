@@ -4,7 +4,9 @@ umask 077
 
 profile=${1:?informe standard-c16, bridge, passthrough_g711 ou passthrough_g729}
 quiet=${LUMINOR_DOCKER_P4_RTP_QUIET:-0}
+sample_guard=${LUMINOR_DOCKER_P4_SAMPLE_GUARD:-0}
 [[ $quiet == 0 || ( $quiet == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
+[[ $sample_guard == 0 || ( $sample_guard == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 if [[ $profile == standard-c16 && $# == 1 ]]; then
     calls=16
     caps=4
@@ -20,6 +22,7 @@ elif [[ $# == 4 && ( $profile == bridge || $profile == passthrough_g711 || $prof
     caps=10
     mode_args=(--mode "$profile" --p4-instances "$instances")
     if [[ $quiet == 1 ]]; then mode_args+=(--p4-rtp-quiet); fi
+    if [[ $sample_guard == 1 ]]; then mode_args+=(--p4-sample-guard); fi
 else
     printf '%s\n' 'Uso: docker-isolated.sh standard-c16 | {bridge,passthrough_g711,passthrough_g729} CHAMADAS JANELA INSTÂNCIAS' >&2
     exit 2

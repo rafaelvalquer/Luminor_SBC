@@ -167,7 +167,8 @@ def main():
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     if digest != metadata["sha256"] or path.stat().st_size != metadata["bytes"]:
         parser.error("SHA-256 ou tamanho do PCAP divergente")
-    rows = audit(path, result["parameters"]["shards"], stream_delays=args.stream_delays, codec=codec)
+    rows = audit(path, result["parameters"]["shards"], stream_delays=args.stream_delays,
+                 codec=codec, window=sample.get("payload_window_epoch"))
     verified = bool(rows) and all(row["matched"] and not any(row[key] for key in (
         "payload_mismatches", "time_inversions", "duplicate_ingress_candidates", "duplicate_egress_candidates",
     )) for row in rows)

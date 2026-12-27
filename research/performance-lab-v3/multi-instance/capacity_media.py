@@ -6,7 +6,7 @@ from bridge_capture import rtp
 from rtp_analysis import _ipv4_udp, _iter_pcap
 
 
-def verify_flow_bindings(path, sessions, *, payload_type=8) -> dict:
+def verify_flow_bindings(path, sessions, *, payload_type=8, window=None) -> dict:
     flows = defaultdict(list)
     peers = set()
     for index, session in enumerate(sessions):
@@ -21,7 +21,10 @@ def verify_flow_bindings(path, sessions, *, payload_type=8) -> dict:
 
     counts = Counter()
     ingress_packets, egress_packets = {}, {}
+    first, last = float("inf"), -float("inf")
     for at, raw, kind in _iter_pcap(path, strict_records=True):
+        if window is not None and not window[0] - 0.25 <= at < window[1] + 0.25:
+            continue
         datagram = _ipv4_udp(raw, kind)
         if not datagram:
             continue
@@ -40,12 +43,18 @@ def verify_flow_bindings(path, sessions, *, payload_type=8) -> dict:
         current = ingress_packets if ingress else egress_packets
         if packet_id in current:
             raise ValueError("identidade RTP repetida no mesmo lado do shard")
-        current[packet_id] = index
+        current[packet_id] = index, at
+        first, last = min(first, at), max(last, at)
         counts[session["ng_port"]] += 1
     if not counts:
         raise ValueError("amostra P4 não contém RTP associado ao plano de mídia")
     matched = ingress_packets.keys() & egress_packets.keys()
-    if any(ingress_packets[key] != egress_packets[key] for key in matched):
+    if any(ingress_packets[key][0] != egress_packets[key][0] for key in matched):
         raise ValueError("pacote RTP observado em diálogos diferentes no ingresso e no egresso")
+    if window is not None:
+        if not first <= window[0] - 0.10 or not last >= window[1] + 0.10:
+            raise ValueError("amostra P4 sem margem RTP observada antes e depois da janela")
+        matched = {key for key in matched if window[0] <= ingress_packets[key][1] < window[1]
+                   or window[0] <= egress_packets[key][1] < window[1]}
     return {"packets_by_ng_port": dict(counts), "checked_packets": counts.total(),
             "same_dialogue_pairs": len(matched)}
