@@ -85,6 +85,17 @@ class ConcurrentExpiryTest(unittest.TestCase):
         result = check_concurrent_teardown(self.packets, self.probe, "canceled")
         self.assertTrue(result["passed"], result)
 
+    def test_preserved_dialog_can_be_checked_on_the_primary_trunk(self):
+        self.prepare_calls("canceled")
+        primary = "192.168.56.30"
+        preserved = [p for p in self.packets if p["call"] in {"ingress", "alternate"}]
+        for row in preserved:
+            for endpoint in ("src", "dst"):
+                if row[endpoint] == PEER:
+                    row[endpoint] = primary
+        self.assertTrue(check_capture(preserved, "preserved", egress_peer=primary)["passed"])
+        self.assertFalse(check_capture(preserved, "preserved")["passed"])
+
     def test_cancel_requires_a_correlated_ack(self):
         self.prepare_calls("canceled")
         self.packets = [row for row in self.packets if row["frame"] != "44"]

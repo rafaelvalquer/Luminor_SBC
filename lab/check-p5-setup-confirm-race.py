@@ -86,14 +86,14 @@ def check_cancel_budget(frames, packets, budget_ms, errors):
         errors.append(f"ingress: 487 exceeded the {budget_ms:g} ms CANCEL budget")
 
 
-def check_capture(packets, expect, *, cancel_budget_ms=None, require_cancel_to_tag=False):
+def check_capture(packets, expect, *, cancel_budget_ms=None, require_cancel_to_tag=False, egress_peer=ALTERNATE):
     report = {}
     errors = []
     call_ids = set()
     packets = sorted(packets, key=lambda packet: int(packet["frame"]))
     for name, origin, peer in (
         ("ingress", CALLER, SBC),
-        ("alternate", SBC, ALTERNATE),
+        ("alternate", SBC, egress_peer),
     ):
         requests = [p for p in packets if (p["src"], p["dst"]) == (origin, peer)]
         responses = [p for p in packets if (p["src"], p["dst"]) == (peer, origin)]
