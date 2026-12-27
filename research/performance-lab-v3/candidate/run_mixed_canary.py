@@ -111,6 +111,24 @@ def process_info(pid):
             "exe_sha256": digest(root / "exe"), "libraries": sorted(mappings), "threads": threads}
 
 
+def verified_codecs(args):
+    fixture_sha = digest(args.g729_lib)
+    if fixture_sha != RC2_SHA256["reference"]:
+        raise ValueError("a fixture G.729 exige a biblioteca RC.2 Reference verificada")
+    if args.transcoding_engine == "luminor" and args.rc2_lib is None:
+        raise ValueError("informe --rc2-lib com a biblioteca RC.2 Optimized para Luminor")
+    library = args.rc2_lib or args.g729_lib
+    variant = "optimized" if args.transcoding_engine == "luminor" else "reference"
+    library_sha = digest(library) if library != args.g729_lib else fixture_sha
+    if library_sha != RC2_SHA256[variant]:
+        raise ValueError(f"biblioteca diferente da variante RC.2 {variant} qualificada")
+    return library, {
+        "transcoding_engine": args.transcoding_engine,
+        "rtpengine_preload": {"path": str(library), "variant": variant, "sha256": library_sha},
+        "fixture_encoder": {"path": str(args.g729_lib), "variant": "reference", "sha256": fixture_sha},
+    }
+
+
 def inner(args):
     parent_net, parent_user = args.parent
     configure_network(parent_net, parent_user)
@@ -119,6 +137,7 @@ def inner(args):
     from rtpengine_ng import exchange
 
     out = args.out
+    library, codecs = verified_codecs(args)
     env = dict(os.environ, LD_LIBRARY_PATH=f"{args.runtime / 'lib'}:{args.runtime / 'modules'}")
     config = render(out, args.runtime, env)
     tone = ensure_g729(out / "fixture-880hz.g729", args.g729_lib, 880, 2)
@@ -157,7 +176,7 @@ def inner(args):
             stack.callback(stop, process)
             return process
 
-        media = spawn(rtp_argv, "rtpengine", dict(env, LD_PRELOAD=str(args.g729_lib)))
+        media = spawn(rtp_argv, "rtpengine", dict(env, LD_PRELOAD=str(library)))
         wait_ready(media, ping, "RTPengine")
         sip = spawn(sip_argv, "opensips", env)
         wait_ready(sip, lambda: f"{SBC}:5060" in subprocess.check_output(
@@ -167,8 +186,9 @@ def inner(args):
         for label, argv in (("rtpengine", rtp_argv), ("opensips", sip_argv)):
             if observed[label]["argv"] != argv or observed[label]["exe_sha256"] != digest(Path(argv[0])):
                 raise RuntimeError(f"binário ou argumentos efetivos divergentes em {label}")
-        if str(args.g729_lib) not in observed["rtpengine"]["libraries"]:
-            raise RuntimeError("biblioteca RC.2 Reference ausente do mapeamento efetivo")
+        mapped = [path for path in observed["rtpengine"]["libraries"] if Path(path).name.startswith("libbcg729.so")]
+        if mapped != [str(library)] or digest(Path(mapped[0])) != codecs["rtpengine_preload"]["sha256"]:
+            raise RuntimeError("biblioteca RC.2 mapeada diverge da variante selecionada")
         initial = inventory()
         write(out / "ng-before.json", initial)
         if not empty(initial):
@@ -192,7 +212,8 @@ def inner(args):
             raise RuntimeError("captura sem dez intervalos de 100 ms com RTP nas quatro pernas")
         write(out / "result.json", {"status": "PASS_FUNCIONAL", "summary": report,
               "calls_per_class": args.seconds * args.cps, "cps_requested_per_class": args.cps,
-              "scope": "mixed_media_loopback_canary", "fixture_sha256": digest(tone)})
+              "scope": "mixed_media_loopback_canary", "fixture_sha256": digest(tone),
+              "codec_libraries": codecs})
     return 0
 
 
@@ -210,9 +231,9 @@ def outer(args):
     if not 10 <= args.seconds <= 300 or not 1 <= args.cps <= 80 or args.seconds * args.cps > 1200:
         raise ValueError("o gerador misto aceita 10–300 s, até 80 CPS por classe e até 1.200 chamadas por classe")
     args.sipp = args.sipp.resolve(strict=True)
-    if (digest(args.g729_lib) != RC2_SHA256["reference"]
-            or not args.sipp.is_file() or not os.access(args.sipp, os.X_OK)):
-        raise ValueError("informe a RC.2 Reference verificada e um SIPp executável")
+    library, codecs = verified_codecs(args)
+    if not args.sipp.is_file() or not os.access(args.sipp, os.X_OK):
+        raise ValueError("informe um SIPp executável")
     for program in ("ip", "ss", "taskset", "unshare", "timeout", "ffmpeg", "tshark", "tcpdump"):
         if not shutil.which(program, path=PATH):
             raise ValueError(f"dependência ausente: {program}")
@@ -225,12 +246,13 @@ def outer(args):
             raise ValueError("bancada ocupada no pré-teste")
         manifest = runtime_manifest(args.runtime)
         shutil.copyfile(manifest, args.out / "runtime.sha256")
-        sources = (SCRIPT, HERE / "run.py", manifest, args.sipp, args.g729_lib, COMPILER, TEMPLATE,
+        sources = (SCRIPT, HERE / "run.py", manifest, args.sipp, args.g729_lib, library, COMPILER, TEMPLATE,
                    REPO / "benchmarks/capacity-cps10/generator/media.py", LAB / "rtpengine_ng.py",
                    LAB / "run-mixed-cdr-generator.sh", LAB / "verify-mixed-cdr-rtp.py",
                    *(LAB / "sipp" / name for name in ("p0-uac.xml", "p0-uas.xml", "p0-uas-g729.xml",
                                                       "check-pcma-tones.py")))
         write(args.out / "inputs.json", {str(path): digest(path) for path in sources})
+        write(args.out / "codec-libraries.json", codecs)
         write(args.out / "environment.json",
               {"kernel": os.uname().release, "configuration": vars(args), "thread_siblings": siblings,
                "git_revision": subprocess.check_output(["git", "-C", REPO, "rev-parse", "HEAD"], text=True).strip()
@@ -278,6 +300,10 @@ def main():
     parser.add_argument("--runtime", required=True, type=existing)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--g729-lib", required=True, type=existing, help="libbcg729.so.0 privada RC.2 Reference")
+    parser.add_argument("--transcoding-engine", choices=("standard", "luminor"), default="standard",
+                        help="selecione Luminor somente para o braço experimental")
+    parser.add_argument("--rc2-lib", type=existing,
+                        help="libbcg729.so.0 do RTPengine, obrigatória para Luminor")
     parser.add_argument("--sipp", type=existing, default=Path("/usr/bin/sipp"))
     parser.add_argument("--sbc-cpus", required=True, type=cpus)
     parser.add_argument("--gen-cpus", required=True, type=cpus)
