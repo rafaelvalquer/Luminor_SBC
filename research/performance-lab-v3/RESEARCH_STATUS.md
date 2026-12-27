@@ -14,7 +14,7 @@ O primeiro braço c752 confirmou o inventário de runtime. A medição foi inval
 
 Após a liberação da bancada, o canário misto completou 40 chamadas Bridge PCMA e 40 de transcodificação Standard, com 4 CPS solicitados por classe e zero sessões residuais. A captura confirmou 117 intervalos de 100 ms com RTP nas quatro pernas e tons em 40 de 40 janelas avaliadas. O novo par direto c752 começou após o canário. [Canário misto](candidate/README.md#canário-misto-em-loopback)
 
-O novo par direto c752 passou a 10 CAPS com 2.208 chamadas e zero sessões residuais. O 2×2 reduziu o custo por pacote em 6,81%, com 33,53 MiB a mais de pico de RSS. A ordem inversa está em execução. [Bridge c752](candidate/README.md#bridge-p4-em-c752)
+Bridge c752 passou nas duas ordens a 10 CAPS, com 4.416 chamadas, zero sessões residuais e 1.352.174 pares PCMA íntegros. O 2×2 reduziu CPU por pacote em 6,81% e 11,10%, com aumento de RSS de 33,53 e 30,53 MiB. [Bridge c752](candidate/README.md#bridge-p4-em-c752)
 
 ## P10 · Replay por patamar e posição
 

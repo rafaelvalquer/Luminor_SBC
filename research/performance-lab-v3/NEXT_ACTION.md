@@ -1,6 +1,6 @@
 # Próxima ação
 
-A [engine experimental](candidate/README.md) executou os cinco modos, dois layouts P4 e o cenário misto em canário. P4 2×2 reduziu CPU por pacote nas duas ordens em c100, c252 e c500. O novo par direto c752 passou e reduziu o custo em 6,81%. Acompanhe a ordem inversa em `E:/Luminor-SBC-evidence/engine-p4-c752-reverse.YQ6YSvpX`. Audite os quatro braços, incluindo mídia, ocupação e bibliotecas mapeadas, antes de subir a rampa. Standard permanece como referência de transcoding.
+A [engine experimental](candidate/README.md) completou a comparação Bridge P4 c752 nas duas ordens, com redução de 6,81% e 11,10% de CPU por pacote. A próxima rodada Bridge é c1000, com 10 CAPS, quatro shards, as mesmas afinidades e os dois sentidos da comparação. Antes de avançar, valide os canários P4 PCMU/G.729 no worktree auxiliar após revisar o parser de SDP. Use Standard como referência de transcoding.
 
 A [prova SIP P3](results/P3-KERNEL-QEMU.md#chamada-sip-via-opensips-b2bua) comprovou ancoragem PCMA, incremento de contadores em kernel e drenagem após BYE. Em Linux nativo reservado, confirme kernel, headers, módulo e daemon, qualifique o gerador externo e execute o controle pareado userspace/kernel com a mesma mídia antes de subir concorrência. Registre CPU de processo, CPU do host por núcleo e IRQ/softirq.
 

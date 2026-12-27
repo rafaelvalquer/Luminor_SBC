@@ -187,18 +187,22 @@ O par direto está em `E:/Luminor-SBC-evidence/engine-p4-c500.59C5zLec` e o inve
 
 A primeira tentativa foi invalidada por QEMU concorrente em 4 de 206 amostras. A repetição direta passou a 10 CPS/CAPS observados e manteve 752 chamadas ativas por 30 s. Cada braço concluiu 1.104 chamadas e drenou todas as sessões. O replay confirmou 682.634 pares PCMA idênticos, sem quadros sem par no interior das seis amostras.
 
-| Ordem direta | CPU por pacote | CPU RTPengine, % de um núcleo | RSS SBC pico | SIP p99 | RTP de ida p50/p95/p99 |
+| Ordem e topologia | CPU por pacote | CPU RTPengine, % de um núcleo | RSS SBC pico | SIP p99 | RTP de ida p50/p95/p99 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1×4 | 13,202 µs | 99,311 | 167,91 MiB | 15,037 ms | 0,032 / 0,261 / 0,490 ms |
-| 2×2 | 12,302 µs | 92,552 | 201,44 MiB | 16,330 ms | 0,043 / 0,321 / 0,503 ms |
+| Direta 1×4 | 13,202 µs | 99,311 | 167,91 MiB | 15,037 ms | 0,032 / 0,261 / 0,490 ms |
+| Direta 2×2 | 12,302 µs | 92,552 | 201,44 MiB | 16,330 ms | 0,043 / 0,321 / 0,503 ms |
+| Inversa 2×2 | 14,031 µs | 105,552 | 200,94 MiB | 15,270 ms | 0,029 / 0,239 / 0,459 ms |
+| Inversa 1×4 | 15,782 µs | 118,724 | 170,41 MiB | 15,088 ms | 0,030 / 0,258 / 0,487 ms |
 
-O 2×2 reduziu o custo por pacote em 6,81%. O RSS aumentou 33,53 MiB. O jitter máximo amostral no ingresso de ida foi 5,514/5,528 ms e a estimativa de perda interna foi zero nos dois sentidos. O auditor confirmou o executável e a lista de bibliotecas mapeadas em cada daemon. A ordem inversa está em execução. [Diretórios](../EXECUTION_STATE.json)
+O 2×2 reduziu o custo por pacote em 6,81% e 11,10%. O RSS aumentou 33,53 e 30,53 MiB. O jitter máximo amostral no ingresso de ida foi 5,514/5,528 ms na direta e 4,546/4,544 ms na inversa. A estimativa de perda interna foi zero nos dois sentidos de cada braço. O uso agregado de CPU do Linux variou de 6,405% a 18,403%. O monitor de processos somou 822 amostras sem concorrência detectada, com visibilidade limitada ao Linux.
+
+O replay verificou 1.352.174 pares PCMA idênticos nas 12 amostras, zero quadros sem par dentro dos recortes e zero sessões residuais nas 4.416 chamadas. O auditor confirmou o executável e a lista de bibliotecas mapeadas em cada daemon. A evidência agregada está em `E:/Luminor-SBC-evidence/engine-p4-c752-audit.qvQoJzf7`, com SHA-256 de manifesto `21ebaca698b0202f06e69bc0e36caf158d1e948f8cc59dbfc3500361936f16c9`. [Diretórios](../EXECUTION_STATE.json)
 
 ### Configurações para a próxima comparação
 
 | Modo na bancada Ryzen WSL2 | Configuração a levar ao próximo bloco | Maior patamar elegível nesta campanha |
 | --- | --- | --- |
-| Bridge PCMA | P4 2×2 para testar CPU e margem, com P4 1×4 como controle. | 752 a 10 CAPS na ordem direta. 500 nas duas ordens. |
+| Bridge PCMA | P4 2×2 para testar CPU e margem, com P4 1×4 como controle. | 752 a 10 CAPS, 30 s por braço nas duas ordens. |
 | Pass-through PCMU e G.729 | RTPengine de referência. Comparar alternativas no mesmo orçamento. | 100 a 10 CAPS por codec |
 | PCMA ↔ G.729 | Standard como controle. Manter Luminor na comparação pelo efeito dependente da ordem. | 100 a 10 CAPS por variante |
 | Kernel forwarding | Repetir a prova funcional do guest. Comparar custo em Linux nativo com gerador externo. | Prova funcional, sem patamar de capacidade |
