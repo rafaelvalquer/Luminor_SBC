@@ -37,7 +37,11 @@
     "bridge_c632_w90_four_retry_audit": "E:/Luminor-SBC-evidence/docker-bridge-c632-w90-sbc4-i4-shards8-wire-gzip-quiet160-guard.3ba19ae5/audit.J9XvJw3G",
     "bridge_c632_w90_four_retry_wire_sha256": "86e060130bfcbb8cfaf1b2bb5901364a6563129a8235b9b39b85b42b69bb5c73",
     "bridge_c688_w90_two": "E:/Luminor-SBC-evidence/docker-bridge-c688-w90-sbc4-i2-shards8-wire-gzip-quiet160-guard.fc7f783a",
-    "next": "Auditar 2×2 c688/90 s. Inverter a ordem elegível em c632 quando houver janela."
+    "bridge_c688_w90_two_audit": "E:/Luminor-SBC-evidence/docker-bridge-c688-w90-sbc4-i2-shards8-wire-gzip-quiet160-guard.fc7f783a/audit.jAeBEPDK",
+    "bridge_c688_w90_two_wire_sha256": "c583d01b8fb7a1ee3248bed5930a893293e884e3a6c6797737b93a841d6667f2",
+    "bridge_c688_w90_four": "E:/Luminor-SBC-evidence/docker-bridge-c688-w90-sbc4-i4-shards8-wire-gzip-quiet160-guard.556929cb",
+    "bridge_c688_w90_four_audit": "E:/Luminor-SBC-evidence/docker-bridge-c688-w90-sbc4-i4-shards8-wire-gzip-quiet160-guard.556929cb/audit.mYZl6HkJ",
+    "next": "Auditar os dois braços c688/90 s. Inverter a ordem elegível em c632 quando houver janela."
   },
   "docker_topology_checkpoint": {
     "branch": "research/luminor-sbc-docker-topologies",

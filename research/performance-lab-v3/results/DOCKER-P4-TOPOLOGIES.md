@@ -117,3 +117,9 @@ A repetição 4×1 em c632/90 s passou nos sete gates, com 1.584 chamadas, 633,0
 | 4×1 | 15,450 | 35,697 | 270,02 | 470,29 | 28,212 | 1,046 / 0,940 / 0,732 | 4,661 |
 
 Em um par elegível na ordem 2×2 → 4×1, o 4×1 usou 8,26% menos CPU RTPengine por pacote e 5,00% menos CPU do contêiner por pacote. O RSS do SBC aumentou 65,27 MiB e o SIP p99 aumentou 4,858 ms. O c632/90 s segue como máximo aprovado para ambos no bloco. A inversão da ordem e a faixa entre c632 e c752 continuam abertas. [Artefatos](../EXECUTION_STATE.json)
+
+### Patamar intermediário c688/90 s
+
+O 2×2 passou nos sete gates e fechou 1.640 chamadas a 10 CAPS, com média de 689,011 ativas e zero resíduos. Teve 16,708 µs de CPU RTPengine por pacote, 37,742 µs de CPU do contêiner por pacote, RSS SBC de 208,00 MiB e pico amostrado no cgroup de 488,56 MiB. SIP p95/p99 foi 2,486/22,778 ms. Os recortes RTP tiveram p99 de 0,285, 0,696 e 0,887 ms, com jitter de ingresso máximo de 4,073 ms. O maior consumo médio de um processo SIPp foi 9,730% de um núcleo. Os daemons usaram 57,393% e 57,573% de um núcleo, respectivamente.
+
+A captura contínua aprovou 22.566.402 registros com zero perda detectada, duplicação ou reordenação. As 416 direções integralmente contidas na janela registraram 3.440 quadros por perna e intervalo mínimo de 142,361 ms até BYE. O replay confirma o maior patamar aprovado em 2×2 nesta série de 90 s. SHA-256 do replay `c583d01b8fb7a1ee3248bed5930a893293e884e3a6c6797737b93a841d6667f2`. [Diretórios](../EXECUTION_STATE.json)
