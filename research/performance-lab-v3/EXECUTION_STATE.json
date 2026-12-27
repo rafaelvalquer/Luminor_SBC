@@ -41,7 +41,8 @@
     "bridge_c688_w90_two_wire_sha256": "c583d01b8fb7a1ee3248bed5930a893293e884e3a6c6797737b93a841d6667f2",
     "bridge_c688_w90_four": "E:/Luminor-SBC-evidence/docker-bridge-c688-w90-sbc4-i4-shards8-wire-gzip-quiet160-guard.556929cb",
     "bridge_c688_w90_four_audit": "E:/Luminor-SBC-evidence/docker-bridge-c688-w90-sbc4-i4-shards8-wire-gzip-quiet160-guard.556929cb/audit.mYZl6HkJ",
-    "next": "Auditar os dois braços c688/90 s. Inverter a ordem elegível em c632 quando houver janela."
+    "bridge_c688_w90_four_wire_sha256": "a724490d357727f5f62a91b57bd339073fafe951bc53478c09be377713819600",
+    "next": "Priorizar a prova Bridge c500/1800 s na branch principal de pesquisa quando a bancada ficar livre. Depois, inverter 4×1 → 2×2 em c688 ou refinar entre c688 e c752."
   },
   "docker_topology_checkpoint": {
     "branch": "research/luminor-sbc-docker-topologies",

@@ -123,3 +123,12 @@ Em um par elegível na ordem 2×2 → 4×1, o 4×1 usou 8,26% menos CPU RTPengin
 O 2×2 passou nos sete gates e fechou 1.640 chamadas a 10 CAPS, com média de 689,011 ativas e zero resíduos. Teve 16,708 µs de CPU RTPengine por pacote, 37,742 µs de CPU do contêiner por pacote, RSS SBC de 208,00 MiB e pico amostrado no cgroup de 488,56 MiB. SIP p95/p99 foi 2,486/22,778 ms. Os recortes RTP tiveram p99 de 0,285, 0,696 e 0,887 ms, com jitter de ingresso máximo de 4,073 ms. O maior consumo médio de um processo SIPp foi 9,730% de um núcleo. Os daemons usaram 57,393% e 57,573% de um núcleo, respectivamente.
 
 A captura contínua aprovou 22.566.402 registros com zero perda detectada, duplicação ou reordenação. As 416 direções integralmente contidas na janela registraram 3.440 quadros por perna e intervalo mínimo de 142,361 ms até BYE. O replay confirma o maior patamar aprovado em 2×2 nesta série de 90 s. SHA-256 do replay `c583d01b8fb7a1ee3248bed5930a893293e884e3a6c6797737b93a841d6667f2`. [Diretórios](../EXECUTION_STATE.json)
+
+O 4×1 também passou nos sete gates, com 1.640 chamadas a 10 CAPS, 689,022 ativas em média e zero resíduos. O verificador aprovou as identidades dos braços e a paridade da carga entregue. O replay auditou os mesmos 22.566.402 registros, com zero perda detectada, duplicação ou reordenação. O mínimo até BYE foi de 145,440 ms em 416 direções completas. SHA-256 do replay `a724490d357727f5f62a91b57bd339073fafe951bc53478c09be377713819600`.
+
+| Topologia | CPU RTPengine µs/pacote | CPU contêiner µs/pacote | RSS SBC MiB | Pico amostrado contêiner MiB | SIP p99 ms | RTP p99 em três recortes ms | Jitter ingresso máximo ms |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| 2×2 | 16,708 | 37,742 | 208,00 | 488,56 | 22,778 | 0,285 / 0,696 / 0,887 | 4,073 |
+| 4×1 | 14,494 | 33,908 | 274,27 | 505,73 | 25,510 | 0,789 / 0,684 / 0,615 | 4,548 |
+
+No par 2×2 → 4×1, o 4×1 usou 13,25% menos CPU RTPengine e 10,16% menos CPU do contêiner por pacote. O RSS subiu 66,27 MiB. Os quatro daemons usaram cerca de 25% de um núcleo cada, com 172–173 sessões por daemon. O ganho de CPU tem o mesmo sinal de c632, com a mesma ordem nos dois patamares. O maior patamar aprovado em ambos é c688/90 s. C752 excedeu o p95 RTP por fluxo em ambas as topologias. [Artefatos](../EXECUTION_STATE.json)
