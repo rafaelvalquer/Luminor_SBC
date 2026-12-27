@@ -108,12 +108,31 @@ Os canários do Perfil F passaram com 1+1 CAPS por 10 s por biblioteca. Cada um 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
 | Standard RC.2 | 14+14 | 300 s | 8.400 | 105 | 193,942 s | 992.591.872 B | 1,328 / 2,956 / 6,494 ms | FAIL no gate de p99 interno |
 | Luminor RC.2 | 14+14 | 300 s | 8.400 | 104 | 179,370 s | 976.543.744 B | 1,239 / 2,649 / 4,830 ms | PASS exploratório |
+| Standard RC.2, repetição | 14+14 | 300 s | 8.400 | 102 | 165,098 s | 981.860.352 B | 1,161 / 2,175 / 3,875 ms | PASS exploratório |
+| Luminor RC.2, repetição | 14+14 ofertados | 300 s | 8.397 | — | — | — | — | FAIL no encerramento SIP e na mídia |
 
 O Standard RC.2 reconciliou 42.000 marcos CDR, 42.000 mensagens Ladder e 3.360.000 pacotes de mídia, com tons em 40 janelas, zero descartes e zero sessões residuais. O p99 interno foi 6,398 ms no Bridge e 6,494 ms em transcoding. Entre 20:15:20Z e 20:17:32Z houve 10,5% de steal nas duas vCPUs do SBC, iowait de 27,3% na CPU 2 e 15,6% de execução na CPU 3. O SHA-256 do `result.json` é `be817d76d430483f88076d5577a45860c12f1154c062756868e5ed77b936aaf2` e o do `state/media-process.json` é `96440cfbbe50a071f4c45bd840596b379af8a7ef0f8002ed751bd2fde0f46dfd`.
 
 O Luminor RC.2 passou no mesmo degrau e com o mesmo poller. O p99 interno foi 4,808 ms no Bridge e 4,960 ms em transcoding, com apenas 0,040 ms de margem para o gate nessa classe. Reconciliou 42.000 marcos CDR, 42.000 mensagens Ladder e 3.360.000 pacotes de mídia, sem descartes ou resíduos. Entre 20:24:02Z e 20:26:13Z houve 10,0–10,1% de steal nas vCPUs do SBC, iowait de 28,2% na CPU 2 e 16,5% de execução na CPU 3. O `result.json` em `/var/tmp/lf.9MCMhgzw/luminor-p7-native.yg8AQWLM/1-individual` tem SHA-256 `dee9c9af536766c8d79bc103efd1c9e15e669f935f1de91aad831439f4638ea0`. O mapeamento `state/media-process.json` tem SHA-256 `f3870430f930415e20154c2c6078779bad8636a6b8ab00f81b8866d372c36216`. Os PCAPs da auditoria são `c56fd048a3dc8037ea2c3628e1f53a4be06a00e351426c896508a6dc0d313959` (SIP/RTP) e `e9e6ee96c27e7e0d91d1066fd357c4e4dfac94578c2e9676ff36d5b6a3b63e2b` (NG).
 
 O slice do Luminor consumiu 7,51% menos CPU e teve 1,62% menos pico de memória que o primeiro Standard RC.2. A CPU por chamada foi 21,354 ms no Luminor e 23,088 ms no Standard. Como a rodada do Standard reprovou no gate de latência, os deltas servem como sinal inicial. A repetição do Standard na ordem inversa começou em `/var/tmp/lf.VF5k9eB1/luminor-p7-native.4ccvdtAp/1-individual`.
+
+O Standard repetido passou com p99 de 3,963 ms no Bridge e 3,796 ms em transcoding. As duas classes concluíram 8.400 chamadas com mídia íntegra, CDR reconciliado e zero resíduos. O Luminor anterior usou 8,64% mais CPU que este Standard aprovado. Na repetição do Standard, o steal observado entre 20:32:08Z e 20:34:34Z foi de 3,7–3,8% nas vCPUs do SBC, contra 10,0–10,5% nos intervalos do primeiro par. A variação do ambiente e do custo do controle supera a economia observada inicialmente. `result.json` SHA-256 `600ab77a7a81523aa46f083b49489ab098350f27f2e22a34726a67f43f9e82b0`; as capturas auditadas têm hashes `3964b681d0dfa79c23a4bc7aad8f9bb6aa34a49d06db2b40893e95bd51994111` e `1c8b5e63794f84f2ebae546d92fd50aeb354034de029d304aaefdd1e94dfae7b`. A repetição do Luminor iniciou em `/var/tmp/lf.JpamTISq/luminor-p7-native.QssUPiIX/1-individual`.
+
+A repetição do Luminor estabeleceu as 8.400 chamadas. Três originadores, dois Bridge e um transcoding, receberam SIP 408 em vez de 200 ao BYE. O PCAP mostrou cinco envios de BYE por diálogo em cerca de 5 s. O SIPp registrou 28 retransmissões somadas nas quatro pernas e faltaram 189 pacotes na recepção Bridge do originador e 97 na recepção transcodificada do originador. O ensaio reprovou no encerramento e na mídia, com tons amostrais corretos e zero descartes do kernel. Na amostra final, o steal do SBC foi 3,3%, próximo do intervalo da repetição Standard. O executor encerrou antes de produzir `result.json` completo. Foram preservados o `sbc.log` SHA-256 `110b404cfcf9057b1cc71856cf11e7b7c67dd5c176501d49eadcaf51f6a5d0b2` e o `generator/summary.json` SHA-256 `9744a62b63e24a87691c0a53484f9ab5644b042f024df32867b152f5982c2f42`. A falha alcançou Bridge e transcoding. A causa do desvio na sinalização permanece pendente.
+
+O Standard RC.2 foi a referência aprovada na última janela de 28 CAPS. O Luminor RC.2 fica como candidata experimental, com uma janela aprovada e uma reprovada. A campanha mostrou equivalência de oferta no primeiro ensaio Luminor e sinal inicial de economia, com resultados posteriores insuficientes para validar vantagem ou capacidade sustentada. A progressão em CAPS e o soak da candidata ficam suspensos pelo gate de repetição e pela qualificação pendente da bancada. O filesystem da Hostinger fechou a última rodada com 9,5 GiB livres e 95% de ocupação, com as capturas preservadas.
+
+| Métrica nas rodadas aprovadas RC.2 a 28 CAPS | Standard na repetição | Luminor na primeira janela |
+| --- | ---: | ---: |
+| SIP INVITE→200 Bridge p50 / p95 / p99 | 1,973 / 3,833 / 7,330 ms | 2,144 / 4,375 / 8,462 ms |
+| SIP INVITE→200 Standard ou Luminor p50 / p95 / p99 | 1,661 / 3,216 / 6,111 ms | 1,815 / 3,971 / 7,833 ms |
+| RTP Bridge ida p50 / p95 / p99 | 0,032 / 0,277 / 1,521 ms | 0,037 / 0,227 / 0,492 ms |
+| RTP Bridge volta p50 / p95 / p99 | 0,034 / 0,334 / 1,418 ms | 0,035 / 0,219 / 0,469 ms |
+| Bridge jitter p99 por fluxo, maior valor ingressos / egressos | 8,419 / 8,608 ms | 5,290 / 5,295 ms |
+| Transcoding jitter p99 por fluxo, maior valor ingressos / egressos | 8,366 / 6,135 ms | 4,549 / 1,436 ms |
+
+Foram pareados 42.001 pacotes Bridge no Standard e 42.000 no Luminor. Os recortes de fluxos completos tiveram zero sequência faltante e zero duplicata em ambos os casos. O Standard registrou uma reordenação na saída transcodificada em direção ao receptor. A amostra indica latência RTP e jitter menores no primeiro Luminor e estabelecimento SIP mais lento. As condições de steal entre essas janelas diferiram. [Auditoria suplementar RC.2](hostinger-rc2-28-capture-audit.json)
 
 ### AWS Lightsail
 
@@ -142,3 +161,9 @@ As rodadas de Perfil F usaram RTPengine em espaço de usuário com `--table=-1`.
 Para o orçamento de quatro vCPUs do SBC, os braços previstos são 1×4, 2×2 e 4×1. Para oito vCPUs, compare 2×4 ao controle 1×8 e registre as outras distribuições no mesmo orçamento. PostgreSQL, gerador e captura de qualificação precisam ter recursos separados dos reservados ao SBC. Com as quatro vCPUs atuais da Hostinger, o Perfil F conserva 0–1 para o SBC, 2 para PostgreSQL e 3 para o gerador. O experimento de poller mede uma mudança nesse perfil de duas vCPUs. A campanha de concorrência monomodo exige sessões de duração suficiente, geração sustentada e o mesmo conjunto de serviços ativos nos dois braços.
 
 O Perfil F de referência é a configuração de partida para a Hostinger. A seleção de topologia por modo e a adoção em produção dependem de comparação reproduzida com os gates de SIP, áudio e drenagem. Os 32 CAPS mistos por cinco minutos e os 4 CAPS mistos por 30 minutos são provas em janelas e taxas separadas.
+
+## Recomendação do ciclo
+
+Use o Perfil F histórico de uma instância como referência reproduzível e o Standard RC.2 aprovado a 28 CAPS como controle para a próxima comparação de bibliotecas. O Luminor RC.2 justificou continuar a investigação de áudio e CPU, com uma janela de cinco minutos aprovada e falha de encerramento na repetição. Mantenha a promoção do poller 16 suspensa. Nos dois casos, a variabilidade medida e os gates reprovados impedem confirmar economia de CPU ou ganho de capacidade. A campanha atual também carece da prova de perfil completo no Ryzen e na Lightsail para selecionar topologias por máquina.
+
+A retomada começa pela correlação dos três BYEs que receberam 408 com as pernas de saída e as transações NG, usando os PCAPs retidos. Para a próxima comparação de carga, reserve os recursos do gerador e do armazenamento, registre CPU/steal e o I/O do PostgreSQL ao longo de cada janela e use o mesmo orçamento de captura e de CPUs. Escale concorrência e execute a sustentação de 30 minutos e o soak somente após repetir os gates do perfil selecionado.

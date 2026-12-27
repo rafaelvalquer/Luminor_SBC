@@ -1,6 +1,6 @@
 # Próxima ação
 
-No Perfil F nativo da Hostinger, audite a repetição do Standard RC.2 a 14+14 CAPS/300 s em `/var/tmp/lf.VF5k9eB1/luminor-p7-native.4ccvdtAp/1-individual`. O Luminor RC.2 passou com p99 interno de 4,830 ms. O primeiro Standard reprovou no gate de latência e ficou fora da comparação de CPU. Exija reconciliação CDR, cobertura integral SIP/NG e p99 interno de até 5 ms para avaliar o novo par. [Reprodução](full-sbc/README.md) · [Evidência](results/SBC-COMPLETO.md)
+No Perfil F nativo, correlacione as três respostas SIP 408 observadas após retransmissões de BYE em `/var/tmp/lf.JpamTISq/luminor-p7-native.QssUPiIX/1-individual` com as pernas de saída e o inventário NG nos PCAPs retidos. Antes de repetir Luminor RC.2 a 14+14 CAPS/300 s, confirme drenagem no canário e reserve CPU, I/O e armazenamento de captura com margem. Reaplique o limite histórico de 5 ms e a reconciliação integral de CDR e mídia. O Standard RC.2 repetido é o controle aprovado atual a 28 CAPS. [Reprodução](full-sbc/README.md) · [Evidência](results/SBC-COMPLETO.md)
 
 Para P4 com o SBC completo, quantifique mídia, drenagem, CLI e saúde por daemon e por conjunto. Reserve quatro vCPUs para o SBC além de PostgreSQL e gerador, e confirme os tons das duas direções em Standard e Luminor antes da carga. Na Lightsail, preserve o escopo de regressão funcional. No Ryzen, recupere a bancada exclusiva e qualifique o gerador para comparar com as âncoras legadas.
 

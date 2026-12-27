@@ -18,6 +18,10 @@ O Standard RC.2 reprovou no degrau de 14+14 CAPS/300 s com p99 interno de 6,494 
 
 O Luminor RC.2 passou a 14+14 CAPS/300 s, com 8.400 chamadas, p99 SIP interno de 4,830 ms, 179,370 s de CPU do slice e pico de 976.543.744 bytes. A diferença de CPU frente ao primeiro Standard RC.2 foi de −7,51%, com o controle reprovado. O Standard está em repetição. [Evidências](results/SBC-COMPLETO.md#standard-rc2-e-luminor-rc2)
 
+O Standard RC.2 repetido passou a 14+14 CAPS/300 s com p99 de 3,875 ms e 165,098 s de CPU. A direção do delta de CPU mudou diante do controle aprovado, em um intervalo de menor steal. A repetição Luminor no mesmo degrau foi iniciada. [Resultados](results/SBC-COMPLETO.md#standard-rc2-e-luminor-rc2)
+
+A repetição do Luminor RC.2 a 14+14 CAPS ficou em 8.397 de 8.400 chamadas encerradas. Faltou o 200 ao BYE para dois originadores Bridge e um transcoding, com mídia incompleta nessas classes. O erro fica preservado e encerra a progressão da candidata nesta campanha. [Resultados](results/SBC-COMPLETO.md#standard-rc2-e-luminor-rc2)
+
 ## Engine experimental
 
 As matrizes Bridge, PCMU e G.729 c128/30 s e os comparativos c252/60 s estão na branch `research/luminor-sbc-docker-topologies`, em `ecc2f260`. Bridge 2×2 e 4×1 passaram em c632 e c688 por 90 s com quatro vCPUs e oito shards. O 4×1 usou 8,26% e 13,25% menos CPU por pacote nos dois pares em ordem direta, com 65,27 e 66,27 MiB a mais de RSS. Em c752/90 s, ambos aprovaram a continuidade RTP e excederam o p95 por fluxo. Os resultados estão em `4ecaf5ee` na branch de gerador fixo. A primeira tentativa c500/1.800 s foi interrompida quando duas novas VMs QEMU começaram a consumir CPU no mesmo Ryzen. [Retomada](EXECUTION_STATE.json)

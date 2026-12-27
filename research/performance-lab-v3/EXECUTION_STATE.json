@@ -80,7 +80,21 @@
     },
     "rc2_reference_28_repeat": {
       "directory": "/var/tmp/lf.VF5k9eB1/luminor-p7-native.4ccvdtAp/1-individual",
-      "classification": "RUNNING"
+      "result_sha256": "600ab77a7a81523aa46f083b49489ab098350f27f2e22a34726a67f43f9e82b0",
+      "media_process_sha256": "f50788a58b2d0fc6ec4acc8ab0ef9cffedd8bae7592caac6c4eb886dcef107c9",
+      "route_p99_ms": 3.875,
+      "classification": "PASS_EXPLORATORIO"
+    },
+    "rc2_optimized_28_repeat": {
+      "directory": "/var/tmp/lf.JpamTISq/luminor-p7-native.QssUPiIX/1-individual",
+      "sbc_log_sha256": "110b404cfcf9057b1cc71856cf11e7b7c67dd5c176501d49eadcaf51f6a5d0b2",
+      "generator_summary_sha256": "9744a62b63e24a87691c0a53484f9ab5644b042f024df32867b152f5982c2f42",
+      "media_process_sha256": "3206d6b6216e9f16e9074b2a4aa4c8c9eea0a08335df28db36b69b9269d63ee2",
+      "calls_established": 8400,
+      "calls_completed": 8397,
+      "bye_200_missing": 3,
+      "bye_sip_408": 3,
+      "classification": "FAIL_ENCERRAMENTO_SIP_RTP"
     },
     "instrumented_reference_30": {
       "directory": "/var/tmp/lf.mk5sqsQq/luminor-p7-native.6wDt5gdg/1-individual",

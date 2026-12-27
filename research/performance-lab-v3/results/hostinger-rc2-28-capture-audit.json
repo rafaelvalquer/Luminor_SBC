@@ -1,0 +1,287 @@
+{
+  "schema": 1,
+  "standard_rc2_repeat": {
+    "case": "/var/tmp/lf.VF5k9eB1/luminor-p7-native.4ccvdtAp/1-individual",
+    "capture_sha256": "3964b681d0dfa79c23a4bc7aad8f9bb6aa34a49d06db2b40893e95bd51994111",
+    "sip_establishment": {
+      "bridge": {
+        "samples": 4200,
+        "p50_ms": 1.973,
+        "p95_ms": 3.833,
+        "p99_ms": 7.33
+      },
+      "transcode": {
+        "samples": 4200,
+        "p50_ms": 1.661,
+        "p95_ms": 3.216,
+        "p99_ms": 6.111
+      }
+    },
+    "rtp_sample": {
+      "windows_s": [
+        [
+          35,
+          40
+        ],
+        [
+          145,
+          150
+        ],
+        [
+          255,
+          260
+        ]
+      ],
+      "media": {
+        "bridge": {
+          "sbc_to_uac": {
+            "complete_flows": 126,
+            "packets_sampled": 20999,
+            "out_of_order": 0,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 2.519,
+            "jitter_ms_flow_p99_max": 8.608
+          },
+          "sbc_to_uas": {
+            "complete_flows": 128,
+            "packets_sampled": 21002,
+            "out_of_order": 0,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 3.2,
+            "jitter_ms_flow_p99_max": 8.424
+          },
+          "uac_to_sbc": {
+            "complete_flows": 128,
+            "packets_sampled": 21002,
+            "out_of_order": 0,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 3.001,
+            "jitter_ms_flow_p99_max": 7.084
+          },
+          "uas_to_sbc": {
+            "complete_flows": 126,
+            "packets_sampled": 20999,
+            "out_of_order": 0,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 2.464,
+            "jitter_ms_flow_p99_max": 8.419
+          }
+        },
+        "transcode": {
+          "sbc_to_uac": {
+            "complete_flows": 126,
+            "packets_sampled": 21037,
+            "out_of_order": 0,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 0.758,
+            "jitter_ms_flow_p99_max": 5.444
+          },
+          "sbc_to_uas": {
+            "complete_flows": 126,
+            "packets_sampled": 20994,
+            "out_of_order": 1,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 0.924,
+            "jitter_ms_flow_p99_max": 6.135
+          },
+          "uac_to_sbc": {
+            "complete_flows": 127,
+            "packets_sampled": 21004,
+            "out_of_order": 0,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 2.913,
+            "jitter_ms_flow_p99_max": 7.076
+          },
+          "uas_to_sbc": {
+            "complete_flows": 126,
+            "packets_sampled": 21000,
+            "out_of_order": 0,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 2.313,
+            "jitter_ms_flow_p99_max": 8.366
+          }
+        }
+      },
+      "bridge_delay": {
+        "uac": {
+          "matched": 21002,
+          "ingress_keys": 21002,
+          "egress_keys": 21002,
+          "delay_ms": {
+            "min": 0.003,
+            "avg": 0.125,
+            "p50": 0.032,
+            "p95": 0.277,
+            "p99": 1.521,
+            "p99_9": 12.981,
+            "max": 14.775
+          }
+        },
+        "uas": {
+          "matched": 20999,
+          "ingress_keys": 20999,
+          "egress_keys": 20999,
+          "delay_ms": {
+            "min": 0.004,
+            "avg": 0.104,
+            "p50": 0.034,
+            "p95": 0.334,
+            "p99": 1.418,
+            "p99_9": 5.12,
+            "max": 10.413
+          }
+        }
+      }
+    }
+  },
+  "luminor_rc2_first": {
+    "case": "/var/tmp/lf.9MCMhgzw/luminor-p7-native.yg8AQWLM/1-individual",
+    "capture_sha256": "c56fd048a3dc8037ea2c3628e1f53a4be06a00e351426c896508a6dc0d313959",
+    "sip_establishment": {
+      "bridge": {
+        "samples": 4200,
+        "p50_ms": 2.144,
+        "p95_ms": 4.375,
+        "p99_ms": 8.462
+      },
+      "transcode": {
+        "samples": 4200,
+        "p50_ms": 1.815,
+        "p95_ms": 3.971,
+        "p99_ms": 7.833
+      }
+    },
+    "rtp_sample": {
+      "windows_s": [
+        [
+          35,
+          40
+        ],
+        [
+          145,
+          150
+        ],
+        [
+          255,
+          260
+        ]
+      ],
+      "media": {
+        "bridge": {
+          "sbc_to_uac": {
+            "complete_flows": 129,
+            "packets_sampled": 21004,
+            "out_of_order": 0,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 1.944,
+            "jitter_ms_flow_p99_max": 5.295
+          },
+          "sbc_to_uas": {
+            "complete_flows": 127,
+            "packets_sampled": 20996,
+            "out_of_order": 0,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 1.838,
+            "jitter_ms_flow_p99_max": 4.55
+          },
+          "uac_to_sbc": {
+            "complete_flows": 127,
+            "packets_sampled": 20996,
+            "out_of_order": 0,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 1.824,
+            "jitter_ms_flow_p99_max": 4.549
+          },
+          "uas_to_sbc": {
+            "complete_flows": 129,
+            "packets_sampled": 21004,
+            "out_of_order": 0,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 1.917,
+            "jitter_ms_flow_p99_max": 5.29
+          }
+        },
+        "transcode": {
+          "sbc_to_uac": {
+            "complete_flows": 126,
+            "packets_sampled": 20992,
+            "out_of_order": 0,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 0.42,
+            "jitter_ms_flow_p99_max": 1.436
+          },
+          "sbc_to_uas": {
+            "complete_flows": 126,
+            "packets_sampled": 20992,
+            "out_of_order": 0,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 0.567,
+            "jitter_ms_flow_p99_max": 1.329
+          },
+          "uac_to_sbc": {
+            "complete_flows": 126,
+            "packets_sampled": 21028,
+            "out_of_order": 0,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 2.489,
+            "jitter_ms_flow_p99_max": 4.549
+          },
+          "uas_to_sbc": {
+            "complete_flows": 126,
+            "packets_sampled": 20998,
+            "out_of_order": 0,
+            "missing_sequences": 0,
+            "duplicate_sequences": 0,
+            "jitter_ms_flow_p99_avg": 1.789,
+            "jitter_ms_flow_p99_max": 4.549
+          }
+        }
+      },
+      "bridge_delay": {
+        "uac": {
+          "matched": 20996,
+          "ingress_keys": 20996,
+          "egress_keys": 20996,
+          "delay_ms": {
+            "min": 0.005,
+            "avg": 0.066,
+            "p50": 0.037,
+            "p95": 0.227,
+            "p99": 0.492,
+            "p99_9": 1.014,
+            "max": 1.107
+          }
+        },
+        "uas": {
+          "matched": 21004,
+          "ingress_keys": 21004,
+          "egress_keys": 21004,
+          "delay_ms": {
+            "min": 0.002,
+            "avg": 0.065,
+            "p50": 0.035,
+            "p95": 0.219,
+            "p99": 0.469,
+            "p99_9": 1.47,
+            "max": 1.906
+          }
+        }
+      }
+    }
+  }
+}
