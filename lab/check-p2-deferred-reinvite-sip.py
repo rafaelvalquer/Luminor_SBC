@@ -87,9 +87,10 @@ def forwarded_invite(origin, peer, call_id=None):
         assert response.status and 100 <= response.status < 200, ("before peer INVITE", response.start)
 
 
-def validate_sdp(body, direction, payload_type=8):
+def validate_sdp(body, direction, payload_type=8, *, relay_address=None):
+    relay_address = relay_address or SBC[0]
     lines = body.splitlines()
-    assert f"c=IN IP4 {SBC[0]}" in lines, body
+    assert f"c=IN IP4 {relay_address}" in lines, body
     media, = [line.split() for line in lines if line.startswith("m=audio ")]
     assert media[2:] == ["RTP/AVP", str(payload_type)], body
     observed = [line.removeprefix("a=") for line in lines if line in (
@@ -102,13 +103,14 @@ def validate_sdp(body, direction, payload_type=8):
 
 
 class Leg:
-    def __init__(self, stack, side, endpoints=ENDPOINTS):
+    def __init__(self, stack, side, endpoints=ENDPOINTS, *, signaling=None):
+        signaling = signaling or SBC
         self.side = side
         self.address = endpoints[side]
         self.contact = f"<sip:lab{side}@{self.address}:5060>"
         self.local_tag = secrets.token_hex(6)
         self.origin = f"<sip:lab{side}@{self.address}>;tag={self.local_tag}"
-        self.uri = f"sip:7000@{SBC[0]}:{SBC[1]}"
+        self.uri = f"sip:7000@{signaling[0]}:{signaling[1]}"
         self.destination = f"<{self.uri}>"
         self.call_id = f"{secrets.token_hex(10)}@{self.address}"
         self.cseq = 0
@@ -116,7 +118,7 @@ class Leg:
         self.route = None
         self.sip = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
         self.sip.bind((self.address, 5060))
-        self.sip.connect(SBC)
+        self.sip.connect(signaling)
         self.rtp = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
         self.rtp.bind((self.address, MEDIA[side]))
         self.rtp.setblocking(False)
@@ -165,8 +167,10 @@ class Leg:
 
 
 class Call:
-    def __init__(self, stack, endpoints=ENDPOINTS, *, ssrc_base=0x12340000):
-        self.legs = [Leg(stack, side, endpoints) for side in range(2)]
+    def __init__(self, stack, endpoints=ENDPOINTS, *, ssrc_base=0x12340000, signaling=None, relay_address=None):
+        signaling = signaling or SBC
+        self.legs = [Leg(stack, side, endpoints, signaling=signaling) for side in range(2)]
+        self.relay_address = relay_address or signaling[0]
         self.ssrc_base = ssrc_base
         self.samples = (0x55 ^ (ssrc_base & 0xff), 0xd5 ^ (ssrc_base & 0xff))
         self.sequence = 1000
@@ -186,7 +190,7 @@ class Call:
         self.payload_type = {"PCMA": 8, "PCMU": 0}[codec]
         cseq, _ = caller.send_request("INVITE", body=caller.sdp("sendrecv", codec=codec))
         invite = forwarded_invite(caller, callee)
-        callee.relay_port = validate_sdp(invite.body, "sendrecv", self.payload_type)
+        callee.relay_port = validate_sdp(invite.body, "sendrecv", self.payload_type, relay_address=self.relay_address)
         callee.call_id = invite.fields["call-id"]
         assert caller.call_id != callee.call_id
         callee.origin = f"{invite.fields['to']};tag={callee.local_tag}"
@@ -195,7 +199,7 @@ class Call:
         callee.route = invite.fields.get("record-route")
         callee.send_reply(invite, "200 OK", body=callee.sdp("sendrecv", codec=codec))
         response = expect(caller.sip, "SIP/2.0", cseq=f"{cseq} INVITE", status=200, call_id=caller.call_id)
-        caller.relay_port = validate_sdp(response.body, "sendrecv", self.payload_type)
+        caller.relay_port = validate_sdp(response.body, "sendrecv", self.payload_type, relay_address=self.relay_address)
         caller.destination = response.fields["to"]
         caller.uri = contact(response.fields)
         caller.route = response.fields.get("record-route")
@@ -213,7 +217,7 @@ class Call:
             for index, leg in enumerate(self.legs):
                 packet = struct.pack("!BBHII", 0x80, self.payload_type, seq, seq * 160, self.source_id(index))
                 packet += bytes([self.samples[index]]) * 160
-                leg.rtp.sendto(packet, (SBC[0], leg.relay_port))
+                leg.rtp.sendto(packet, (self.relay_address, leg.relay_port))
             deadline = time.monotonic() + .02
             while True:
                 ready, _, _ = select.select([leg.rtp for leg in self.legs], [], [], max(0, deadline - time.monotonic()))
@@ -223,7 +227,7 @@ class Call:
                     if leg.rtp not in ready:
                         continue
                     packet, source = leg.rtp.recvfrom(8192)
-                    assert source == (SBC[0], leg.relay_port), (name, source, leg.relay_port)
+                    assert source == (self.relay_address, leg.relay_port), (name, source, leg.relay_port)
                     v, payload, received, timestamp, ssrc = struct.unpack("!BBHII", packet[:12])
                     if received < first:
                         continue
@@ -240,10 +244,10 @@ class Call:
     def sample_rtcp(self, name):
         for index, leg in enumerate(self.legs):
             payload = struct.pack("!BBHI", 0x80, 201, 1, self.source_id(index))
-            leg.rtcp.sendto(payload, (SBC[0], leg.relay_port + 1))
+            leg.rtcp.sendto(payload, (self.relay_address, leg.relay_port + 1))
         for index, leg in enumerate(self.legs):
             payload, source = leg.rtcp.recvfrom(2048)
-            assert source == (SBC[0], leg.relay_port + 1), (name, source)
+            assert source == (self.relay_address, leg.relay_port + 1), (name, source)
             assert payload == struct.pack("!BBHI", 0x80, 201, 1, self.source_id(1 - index)), (name, payload.hex())
 
     def renegotiate(self, side, kind, *, rejected=488, cancel=False, proposed=None):
@@ -252,7 +256,9 @@ class Call:
             proposed = "sendrecv" if kind == "resume" else "sendonly"
         cseq, branch = origin.send_request("INVITE", body=origin.sdp(proposed, codec=self.codec))
         invite = forwarded_invite(origin, peer, call_id=peer.call_id)
-        assert validate_sdp(invite.body, proposed, self.payload_type) == peer.relay_port, invite.body
+        assert validate_sdp(
+            invite.body, proposed, self.payload_type, relay_address=self.relay_address
+        ) == peer.relay_port, invite.body
         assert f";tag={peer.local_tag}" in invite.fields["to"], invite.fields
         self.sample(f"{kind}-pending")
         response_code = rejected if kind == "reject" else 200
@@ -277,7 +283,9 @@ class Call:
         if kind == "reject":
             assert response.body == "", response.body
         else:
-            assert validate_sdp(response.body, direction, self.payload_type) == origin.relay_port, response.body
+            assert validate_sdp(
+                response.body, direction, self.payload_type, relay_address=self.relay_address
+            ) == origin.relay_port, response.body
         origin.send_request("ACK", cseq=cseq, branch=branch if kind == "reject" else None)
         ack = expect(peer.sip, "ACK", cseq=invite.fields["cseq"].replace("INVITE", "ACK"), call_id=peer.call_id)
         if kind == "reject":
