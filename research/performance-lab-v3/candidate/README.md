@@ -417,6 +417,14 @@ Em G.729, o 2×2 completou as mesmas 452 chamadas a 10 CAPS com 100,0 ativas em 
 
 #### Pass-through Docker c252 em 60 s
 
+O G.729 2×2 pré-BYE com o recorte original ficou inválido no gate de vinculação da segunda amostra. O replay contínuo passou com 4.556.162 registros, sem descartes, perdas ou duplicações. As 688 direções de diálogos completos tiveram 1.260 quadros por perna e um mínimo de 144,272 ms do último quadro até BYE. Os 97 egressos ausentes no recorte aparecem na captura contínua entre 0,093 e 3,481 ms após o último registro do recorte. O diagnóstico está em `sample-2-cross-capture.json`, SHA-256 `d358f5b2f7cf1b61aa047c158b1dd4caf8991e345bcdf1ab67522b067b676917`. [Diretórios](../EXECUTION_STATE.json)
+
+O perfil opt-in `LUMINOR_DOCKER_P4_SAMPLE_GUARD=1` exige `LUMINOR_DOCKER_WIRE=1` e topologia P4. Ele conserva 250 ms de captura antes e depois de cada janela nominal. O gate mantém os pares com pelo menos uma perna na janela nominal, exige cobertura RTP de pelo menos 100 ms em cada margem e verifica tupla negociada, diálogo e payload. Compare apenas braços com o mesmo perfil. A margem não corrige os recuos de relógio observados no Bridge de cinco minutos.
+
+Para reproduzir o G.729 com margem, use a imagem e as montagens do [executor isolado](#bancada-dedicada-para-capacidade), o cpuset `10,12,14,16,18,20,22,24,26,28,30` e 512 MiB em `/scratch`. Configure `LUMINOR_DOCKER_WIRE=1`, `LUMINOR_DOCKER_WIRE_FORMAT=gzip`, `LUMINOR_DOCKER_P4_RTP_QUIET=1` e `LUMINOR_DOCKER_P4_SAMPLE_GUARD=1` com `docker run --env`. Passe `passthrough_g729 252 60 2` ao script, e use `1` no último argumento para o controle. Após a drenagem, execute `bash research/performance-lab-v3/candidate/audit-docker-bridge.sh DIRETORIO_DA_RODADA`.
+
+O 2×2 com margem passou nos sete gates em `5c7c9ad0`, com 904 chamadas a 10 CAPS, 253,017 chamadas ativas em média e zero resíduos. O RTPengine usou 47,034% de um núcleo, com RSS do SBC de 172,16 MiB, SIP p99 de 16,575 ms, RTP de ida p50/p95/p99 de 0,027/0,092/0,157 ms e jitter máximo de ingresso de 3,519 ms. O replay aprovou 4.556.162 registros sem perdas, duplicações ou reordenação na janela. O gate amostral verificou 90.684 pares no mesmo diálogo. As 688 direções completas tiveram 1.260 quadros por perna e intervalo mínimo de 146,032 ms até BYE e 146,399 ms até o pedido DELETE. O SIPp emitiu um aviso interno de mídia no UAS 2. Os gates de mídia independentes passaram. SHA-256 do replay `c128efdb7002584c1d9134c69d476334dd0443e3759c23a5f77087e7c4a51b5e` e do manifesto do gravador `557ac1a2c40a93c49f117ea191ef16c584ee1ea6015a1c6ce82b3e8d463d0a83`. [Diretórios](../EXECUTION_STATE.json)
+
 O 2×2 PCMU concluiu 904 chamadas a 10 CAPS, manteve 252 ativas em média e drenou todas as sessões. CPU RTPengine de 40,678% de um núcleo, RSS do SBC de 171,16 MiB, SIP p99 de 15,919 ms, RTP p99 de ida de 0,156 ms e jitter de ingresso de 4,546 ms. Os sete gates passaram. O replay auditou 4.555.690 registros e 1.664 direções estáveis, sem ingressos sem par. Os DELETEs conciliaram 2.277.844 pacotes por lado e as amostras confirmaram 111.183 pares de payload. O SHA-256 do replay é `cf0732c88f7cbbd2932bb2cf4d0802a82e7b72f1bfb70e382db9a51bfb0700b7`. [Diretórios](../EXECUTION_STATE.json)
 
 O 2×2 G.729 completou as mesmas 904 chamadas a 10 CAPS, manteve 252 ativas em média e drenou todas as sessões. CPU RTPengine de 45,576% de um núcleo, RSS de 173,41 MiB, SIP p99 de 15,556 ms, RTP p99 de ida de 1,144 ms e jitter de ingresso de 4,548 ms. A auditoria aprovou 4.555.988 registros e 1.664 direções estáveis, sem ingressos sem par. Os DELETEs conciliaram 2.277.993 pacotes por lado e as amostras confirmaram 110.562 pares de payload. O SHA-256 do replay é `4ef9391d1a8b147b522ae3044368703b482c13ea75272b998874a531c354cea4`. A comparação com o controle de cada codec segue pendente. [Diretórios](../EXECUTION_STATE.json)
@@ -426,6 +434,21 @@ O controle PCMU 1×4 também passou nos sete gates, com 904 chamadas, 4.555.562 
 No G.729 1×4 sem pré-BYE, 904 chamadas foram concluídas e drenadas. O replay de 4.555.951 registros reprovou por um ingresso reverso sem egresso 1,280 ms antes do pedido DELETE, com zero descartes de captura. A primeira tentativa do perfil pré-BYE foi recusada antes de gerar tráfego porque o gerador acrescentava um pacote G.729 de 20 ms à fixture. O perfil pré-BYE passou a gerar exatamente 1.260 pacotes por perna em c252. O perfil padrão mantém sua folga de 20 ms na fixture. [Diretórios](../EXECUTION_STATE.json)
 
 O controle G.729 1×4 pré-BYE aprovado concluiu 904 chamadas a 10 CAPS, manteve média de 253,008 chamadas SIP e drenou todas as sessões. CPU RTPengine de 55,729% de um núcleo, RSS de 137,64 MiB, SIP p99 de 8,761 ms, RTP p99 de ida de 0,249 ms e jitter de ingresso de 3,518 ms. Os sete gates passaram com 4.556.162 registros e 1.666 direções estáveis, zero ingressos sem par, 2.278.080 pacotes conciliados de cada lado e 110.963 pares de payload amostral. Nas 688 direções de diálogos completos, houve 1.260 pacotes por perna, intervalo mínimo de 145,940 ms até o primeiro BYE e 146,323 ms até o pedido DELETE. SHA-256 do replay `dc8ce9f0f5635e5bbb7b118ef18cb0372da4142119bf830b74f79103ba493028` e do manifesto do gravador `9ed53c86880fac1191dfbfd81b22b803ea0893e7fb872d95d2428046180a3d00`. [Diretórios](../EXECUTION_STATE.json)
+
+O controle G.729 1×4 com margem concluiu 904 chamadas a 10 CAPS, com média de 253,264 chamadas ativas e zero sessões residuais. Os sete gates passaram. A captura contínua confirmou 4.556.162 registros sem perdas, duplicação ou reordenação na janela e 688 direções completas com 1.260 quadros por perna. O menor intervalo observado foi de 145,366 ms até BYE e 145,810 ms até DELETE. Os recortes confirmaram 90.870 pares no mesmo diálogo. O SIPp emitiu três avisos internos de mídia, com verificação independente aprovada. SHA-256 do replay `628bad74f01be1a657e815144a91f9279affa1b28c013c95b79a46b3087e6dda` e do manifesto do gravador `52e05435bb9deada6e04a0c32b3574e4631c8027ab97e6d4db51a71489a3b9af`. [Diretórios](../EXECUTION_STATE.json)
+
+| G.729 c252/60 s com margem na ordem 2×2 → 1×4 | 2×2 | 1×4 |
+| --- | ---: | ---: |
+| CPU RTPengine por pacote NG | 18,662 µs | 27,568 µs |
+| CPU RTPengine média em um núcleo | 47,034% | 69,475% |
+| CPU contêiner por pacote NG | 44,231 µs | 58,209 µs |
+| RSS pico do SBC | 172,16 MiB | 138,64 MiB |
+| Memória pico amostrada do contêiner | 217,20 MiB | 208,30 MiB |
+| SIP p99 | 16,575 ms | 8,064 ms |
+| RTP de ida p50 / p95 / p99 | 0,027 / 0,092 / 0,157 ms | 0,048 / 0,438 / 1,671 ms |
+| Jitter máximo de ingresso | 3,519 ms | 5,194 ms |
+
+O replay verificou mesma imagem, fontes, hashes do runtime, bibliotecas mapeadas, afinidade, coletor e limites. Neste par, 2×2 usou 32,31% menos CPU do RTPengine e 24,01% menos CPU total do contêiner por pacote NG, com 33,52 MiB adicionais de RSS e SIP p99 8,511 ms maior. O custo do SIPp foi 21,688/26,626 µs por pacote e a ocupação amostrada das vCPUs selecionadas foi de 5,436/7,777%. Outros contêineres permaneceram ativos, com carga variável entre as rodadas. O par é exploratório. Repita na ordem inversa e com ambiente estável para confirmar o efeito. SHA-256 do comparativo `1912df80fdb57c72c819d05cf7ad2ef05be1462d64b2d86a637c16a89e910f83`. [Diretórios](../EXECUTION_STATE.json)
 
 #### Standard RC.2 c150 no Docker, tamanho de poller
 

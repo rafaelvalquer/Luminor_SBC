@@ -12,7 +12,11 @@ A primeira tentativa na ordem inversa ficou inválida por duas inversões de tim
 
 O Standard RC.2 c150/30 s passou no par direto de poller 128 e 16 com áudio decodificado aprovado. O tamanho 16 usou 6,89% menos CPU por pacote no par observado. Luminor Optimized passou a c150 com o mesmo gerador Reference e poller 128. A repetição Bridge inicia novamente em 1×4. [Resultados RC.2](candidate/README.md#standard-rc2-c150-no-docker-tamanho-de-poller)
 
-A repetição inversa Bridge 1×4 identificou inversão de timestamp NG associada a recuo de 1,46 ms no relógio de parede. O auditor encontrou 9–10 recuos em cada uma das quatro rodadas Bridge de cinco minutos. O par PCMU c252/60 s passou com −21,20% de CPU RTPengine por pacote no 2×2. O G.729 1×4 sem intervalo reprovou no encerramento e passou com pré-BYE e fixture exata. O 2×2 G.729 equivalente está em execução. [Auditoria](candidate/README.md#pass-through-docker-c252-em-60-s)
+A repetição inversa Bridge 1×4 identificou inversão de timestamp NG associada a recuo de 1,46 ms no relógio de parede. O auditor encontrou 9–10 recuos em cada uma das quatro rodadas Bridge de cinco minutos. O par PCMU c252/60 s passou com −21,20% de CPU RTPengine por pacote no 2×2. O G.729 1×4 sem intervalo reprovou no encerramento e passou com pré-BYE e fixture exata. [Auditoria](candidate/README.md#pass-through-docker-c252-em-60-s)
+
+O primeiro G.729 2×2 pré-BYE c252/60 s ficou inválido no segundo recorte RTP. A captura contínua aprovou 4.556.162 registros e encontrou os 97 egressos até 3,481 ms depois do fim do recorte. Com a margem amostral de `5c7c9ad0`, 2×2 e 1×4 passaram nos sete gates e drenaram todas as sessões. O 2×2 reduziu CPU RTPengine por pacote em 32,31% e aumentou o RSS em 33,52 MiB. O controle da ordem inversa está em execução. [Auditoria](candidate/README.md#pass-through-docker-c252-em-60-s)
+
+O kernel 6.6.87.2 do Docker dispõe de BPF, JIT e BTF. A imagem do ensaio tem `cc` e `tc`, com filtro seccomp ativo e sem `CAP_BPF` no perfil atual. `clang`, `llc` e `bpftool` não estão disponíveis nessa imagem ou na distribuição de auditoria. O coletor monotônico ainda precisa de qualificação em canário isolado. [Retomada](NEXT_ACTION.md)
 
 O replay RC.2 c100 confirmou os tons esperados nas duas direções em 192 trechos e 1.143 janelas sustentadas. Um controle na própria fixture reproduziu o transiente de reiniciar o decoder G.729 a partir de um trecho intermediário. Esta prova não cobre o início real da chamada. [Áudio decodificado](candidate/README.md#áudio-decodificado-em-rc2-c100)
 
