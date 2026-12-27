@@ -40,21 +40,8 @@ ip link set lo up
 
 export PYTHONDONTWRITEBYTECODE=1
 PYTHONPATH=/repo/research/performance-lab-v3/candidate python3 -B -c 'from pathlib import Path; from run import runtime_manifest; runtime_manifest(Path("/runtime"))'
-exec taskset -c 14 python3 -B -c '
-from pathlib import Path
-import runpy
-import shutil
-import sys
-
-sys.argv = sys.argv[1:]
-sys.path.insert(0, str(Path(sys.argv[0]).parent))
-try:
-    runpy.run_path(sys.argv[0], run_name="__main__")
-finally:
-    scratch = Path("/scratch/bridge")
-    if scratch.is_dir():
-        shutil.copytree(scratch, "/evidence/bridge")
-' /repo/benchmarks/capacity-cps10/generator/experiment.py \
+exec taskset -c 14 python3 -B /repo/research/performance-lab-v3/candidate/docker-run.py \
+    /repo/benchmarks/capacity-cps10/generator/experiment.py \
     --runtime /runtime --compile-trunks /repo/engines/opensips/compile-trunks.py --sipp /usr/bin/sipp \
     --machine ryzen-docker-wsl2 --run-id "$profile-c$calls" \
     --calls "$calls" --caps "$caps" --window "$window" --settle 5 --sbc-cpus 16,18,20,22 \

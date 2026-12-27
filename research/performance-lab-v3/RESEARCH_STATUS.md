@@ -36,7 +36,9 @@ O Docker do Ryzen voltou a responder. O canário Standard c16 completou 158 cham
 
 Bridge P4 1×4 no Docker passou em c100 com 452 chamadas a 10 CAPS, 44.171 pares PCMA íntegros e zero sessões residuais. O replay conciliou 451.666 pacotes em cada lado do relay. O controle c500/60 s concluiu 1.152 chamadas e drenou todas as sessões, mas a terceira amostra teve um SSRC incompleto. Os dois braços diretos c252/60 s passaram e o 2×2 usou 31,13% menos CPU por pacote. A inversa está em execução. [Docker e evidências](EXECUTION_STATE.json)
 
-A primeira inversa c252/60 s foi invalidada por uma inversão de timestamp. A ordem dos registros no PCAP e o payload do par conferiram. Os 904 DELETEs conciliaram 2.277.883 pacotes em cada lado. A repetição passou nos dois braços, com redução de 24,45% no custo do 2×2. Nas duas ordens elegíveis, o replay conciliou 446.231 pares PCMA e 9.111.196 pacotes por lado nos DELETEs de 3.616 diálogos. c500/60 s está em execução, começando pelo 2×2. [Docker e evidências](EXECUTION_STATE.json)
+A primeira inversa c252/60 s foi invalidada por uma inversão de timestamp. A ordem dos registros no PCAP e o payload do par conferiram. Os 904 DELETEs conciliaram 2.277.883 pacotes em cada lado. A repetição passou nos dois braços, com redução de 24,45% no custo do 2×2. Nas duas ordens elegíveis, o replay conciliou 446.231 pares PCMA e 9.111.196 pacotes por lado nos DELETEs de 3.616 diálogos. [Docker e evidências](EXECUTION_STATE.json)
+
+Bridge Docker c500/60 s passou na ordem 2×2 → 1×4. A redução de CPU por pacote foi de 3,38%, com 32,02 MiB adicionais de RSS e SIP p99 maior. Os dois braços concluíram 2.304 chamadas, drenaram todas as sessões e conciliaram 11.518.427 pacotes por lado nos DELETEs. A captura contínua de cabeçalhos RTP passou em c100, com 903.784 registros, 760 direções com sobreposição estável e zero perdas observadas, descartes, duplicatas ou reordenação. Passaram 239 regressões offline. [Docker e evidências](EXECUTION_STATE.json)
 
 ## P10 · Replay por patamar e posição
 

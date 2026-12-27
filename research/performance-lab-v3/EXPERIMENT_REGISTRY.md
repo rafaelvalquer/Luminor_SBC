@@ -36,6 +36,7 @@
 | ENGINE-CANDIDATE-DOCKER-STANDARD-c16 | PASS funcional | Ryzen Docker WSL2 isolado por contêiner. 158 chamadas, áudio amostral aprovado e zero sessões residuais. [Diretório](EXECUTION_STATE.json) |
 | ENGINE-CANDIDATE-DOCKER-BRIDGE-c100 | PASS exploratório | Controle 1×4 com 452 chamadas a 10 CAPS e auditoria RTP amostral e de contadores internos. [Diretório](EXECUTION_STATE.json) |
 | ENGINE-CANDIDATE-DOCKER-BRIDGE-c252-w60 | Dois pares exploratórios elegíveis | 3.616 chamadas, 446.231 pares PCMA e reduções de 31,13% e 24,45% no custo de CPU por pacote em 2×2. Uma tentativa inversa foi invalidada e preservada. [Diretório](EXECUTION_STATE.json) |
-| ENGINE-CANDIDATE-DOCKER-BRIDGE-c500-w60 | Medição inválida | Controle 1×4 concluiu 1.152 chamadas. A terceira amostra reprovou o critério por SSRC. [Diretório](EXECUTION_STATE.json) |
+| ENGINE-CANDIDATE-DOCKER-BRIDGE-c500-w60 | 1 par exploratório elegível | 2.304 chamadas e 447.976 pares PCMA com ordem 2×2 → 1×4. O 2×2 custou 3,38% menos CPU por pacote. Controle anterior inválido foi preservado. [Diretório](EXECUTION_STATE.json) |
+| ENGINE-CANDIDATE-DOCKER-BRIDGE-WIRE-c100 | PASS exploratório | Cobertura contínua validada por marcadores e 903.784 registros com zero descartes. Replay por diálogo sem perdas observadas. [Diretório](EXECUTION_STATE.json) |
 | ENGINE-CANDIDATE-P4-PCMU-c100 | Dois pares exploratórios elegíveis | 1.808 chamadas, 175.377 pares PCMU e reduções de 27,01% e 34,67% de CPU por pacote em 2×2. [Prova](candidate/README.md#pcmu-p4-em-c100) |
 | ENGINE-CANDIDATE-P4-G729-c100 | Dois pares exploratórios elegíveis | 1.808 chamadas, 176.057 pares G.729 e reduções de 14,01% e 32,70% de CPU por pacote em 2×2. Uma tentativa inversa inválida. [Prova](candidate/README.md#g729-p4-em-c100) |
