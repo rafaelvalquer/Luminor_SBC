@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -7,6 +8,7 @@ from unittest.mock import patch
 from bridge_capture import media_address
 from capacity_media import verify_flow_bindings
 from capacity_wire import TAIL_PORT, audit
+from media import ensure_g729
 
 
 UAC, SBC, UAS = "192.168.56.10", "192.168.56.20", "192.168.56.30"
@@ -53,6 +55,16 @@ def capture(payload, codec):
 
 
 class CapacityCodecTest(unittest.TestCase):
+    def test_exact_g729_rejects_a_fixture_with_extra_packet_without_touching_it(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "voice.g729"
+            path.write_bytes(b"\x00" * 40)
+            with self.assertRaisesRegex(ValueError, "duração divergente"):
+                ensure_g729(path, Path("unused"), 440, 0.02, exact_rtp_packets=1)
+            self.assertEqual(path.stat().st_size, 40)
+            self.assertEqual(ensure_g729(path, Path("unused"), 440, 0.02), path)
+            self.assertEqual(ensure_g729(path, Path("unused"), 440, 0.04, exact_rtp_packets=2), path)
+
     def test_static_payload_rejects_truncated_explicit_mapping(self):
         sdp = b"c=IN IP4 192.168.56.10\r\nm=audio 21000 RTP/AVP 18\r\n"
         self.assertEqual(media_address(sdp, payload_type=18, rtpmap="G729/8000"), (UAC, 21000))

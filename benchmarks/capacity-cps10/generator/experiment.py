@@ -870,7 +870,8 @@ def main() -> int:
         sc = scenarios.write_scenarios(out, mode, call_duration_s,
                                        called_numbers=[s.called_number for s in shards])
     fixture_seconds = call_duration_s if rtp_quiet_ms else call_duration_s + 15.0
-    fixtures = media.prepare_fixtures(out, spec["uac_codec"], spec["uas_codec"], fixture_seconds, g729_lib)
+    fixtures = media.prepare_fixtures(out, spec["uac_codec"], spec["uas_codec"], fixture_seconds, g729_lib,
+                                      exact_rtp_packets=media_frames if args.p4_rtp_quiet else None)
     if args.p5_veth_drain and any(fixture["bytes"] != P5_VETH_PCMA_BYTES for fixture in fixtures.values()):
         raise SystemExit("o controle P5 veth exige fixtures PCMA de 640 quadros; use uma saída nova")
     if args.p4_rtp_quiet and any(fixture["bytes"] != media_frames * scenarios.RTP_20MS_BYTES[fixture["codec"]]

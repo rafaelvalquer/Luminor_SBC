@@ -81,14 +81,20 @@ def _g729_encoder(library_path: Path):
     return library
 
 
-def ensure_g729(path: Path, library_path: Path, frequency: int, seconds: float) -> Path:
+def ensure_g729(path: Path, library_path: Path, frequency: int, seconds: float,
+                *, exact_rtp_packets: int | None = None) -> Path:
     """Gera G.729 sem Annex B (10 bytes/10 ms) com o encoder bcg729 informado."""
     # O SIPp empacota 2 quadros de 10 ms por datagrama de 20 ms; o arquivo
-    # precisa cobrir a duração total da chamada com folga de um quadro.
-    frames = int(math.ceil(seconds * 100)) + 2
+    # ganha um datagrama de folga no ensaio de fluxo contínuo.
+    if exact_rtp_packets is not None and exact_rtp_packets <= 0:
+        raise ValueError("a fixture G.729 precisa de pelo menos um pacote")
+    frames = int(math.ceil(seconds * 100)) + 2 if exact_rtp_packets is None else 2 * exact_rtp_packets
     needed = frames * 10
     if path.exists():
-        if path.stat().st_size >= needed:
+        size_bytes = path.stat().st_size
+        if exact_rtp_packets is not None and size_bytes != needed:
+            raise ValueError("fixture G.729 existente com duração divergente; use uma saída nova")
+        if size_bytes >= needed:
             return path
         path.unlink()
     library = _g729_encoder(library_path)
@@ -118,7 +124,7 @@ def ensure_g729(path: Path, library_path: Path, frequency: int, seconds: float) 
 
 
 def prepare_fixtures(directory: Path, uac_codec: str, uas_codec: str, seconds: float,
-                     g729_library: Path | None = None) -> dict[str, dict[str, object]]:
+                     g729_library: Path | None = None, *, exact_rtp_packets: int | None = None) -> dict[str, dict[str, object]]:
     """Prepara fixtures dos dois endpoints e retorna metadados verificáveis."""
     directory.mkdir(parents=True, exist_ok=True)
     result: dict[str, dict[str, object]] = {}
@@ -129,7 +135,8 @@ def prepare_fixtures(directory: Path, uac_codec: str, uas_codec: str, seconds: f
         elif codec == "G729":
             if g729_library is None:
                 raise ValueError("fixture G.729 exige biblioteca codificadora")
-            path = ensure_g729(directory / f"{endpoint}.g729", g729_library, frequency, seconds)
+            path = ensure_g729(directory / f"{endpoint}.g729", g729_library, frequency, seconds,
+                               exact_rtp_packets=exact_rtp_packets)
         else:
             raise ValueError(f"codec sem fixture: {codec}")
         with path.open("rb") as stream:
