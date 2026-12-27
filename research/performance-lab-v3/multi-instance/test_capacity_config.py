@@ -30,6 +30,17 @@ class CapacityLayoutTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "trunk inválido"):
             plan.render("")
 
+    def test_port_reserve_expands_pools_without_changing_calls_or_workers(self):
+        cpus = [16, 18, 20, 22]
+        baseline = capacity_layout(cpus, 2, 128)
+        expanded = capacity_layout(cpus, 2, 128, port_reserve_pct=100)
+        self.assertEqual(expanded.targets, baseline.targets)
+        self.assertEqual(expanded.trunk_sets, baseline.trunk_sets)
+        self.assertEqual([(daemon.ng_port, daemon.cpus) for daemon in expanded.daemons],
+                         [(daemon.ng_port, daemon.cpus) for daemon in baseline.daemons])
+        self.assertEqual([(daemon.port_min, daemon.port_max) for daemon in expanded.daemons],
+                         [(32000, 32511), (32512, 33023)])
+
     def test_native_shares_a_set_without_changing_pools_or_workers(self):
         base = "\n".join((SOCKET, "    # END ingress policy", "    # END destination policy",
                           ENGAGE, INIT, ""))

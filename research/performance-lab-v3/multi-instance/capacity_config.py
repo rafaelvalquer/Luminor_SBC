@@ -26,13 +26,14 @@ class CapacityLayout:
                 "ingress_trunk_sets": self.trunk_sets, "calls_target_by_ng_port": self.targets}
 
 
-def capacity_layout(cpus: list[int], instances: int, calls: int, *, native: bool = False) -> CapacityLayout:
+def capacity_layout(cpus: list[int], instances: int, calls: int, *, native: bool = False,
+                    port_reserve_pct: int = 25) -> CapacityLayout:
     shards = len(cpus)
     if shards not in (4, 8) or instances not in (1, 2, 4, 8) or calls < shards or calls % shards:
         raise ValueError("P4 exige quatro ou oito CPUs e concorrência igualmente divisível pelos shards")
     if native and instances < 2:
         raise ValueError("a seleção nativa exige dois ou mais sockets no set")
-    planned = allocate(cpus, instances, calls)
+    planned = allocate(cpus, instances, calls, reserve_pct=port_reserve_pct)
     daemons = tuple(
         Daemon(50 if native else row["set"], row["ng_port"], row["port_min"], row["port_max"], tuple(row["cpus"]))
         for row in planned["instances"]

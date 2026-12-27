@@ -5,8 +5,10 @@ umask 077
 profile=${1:?informe standard-c16, bridge, passthrough_g711 ou passthrough_g729}
 quiet=${LUMINOR_DOCKER_P4_RTP_QUIET:-0}
 sample_guard=${LUMINOR_DOCKER_P4_SAMPLE_GUARD:-0}
+port_reserve=${LUMINOR_DOCKER_P4_PORT_RESERVE_PCT:-}
 [[ $quiet == 0 || ( $quiet == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ $sample_guard == 0 || ( $sample_guard == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
+[[ -z $port_reserve || $profile != standard-c16 ]]
 if [[ $profile == standard-c16 && $# == 1 ]]; then
     calls=16
     caps=4
@@ -21,6 +23,7 @@ elif [[ ( $# == 4 || $# == 5 ) && ( $profile == bridge || $profile == passthroug
     [[ $calls =~ ^[1-9][0-9]{0,3}$ && $window =~ ^[1-9][0-9]{1,3}$ && $instances =~ ^[12]$ && $caps =~ ^[1-9][0-9]{1,2}$ ]]
     ((calls <= 4000 && calls % 4 == 0 && window >= 30 && window <= 1800))
     mode_args=(--mode "$profile" --p4-instances "$instances")
+    if [[ -n $port_reserve ]]; then mode_args+=(--p4-port-reserve-pct "$port_reserve"); fi
     if [[ $quiet == 1 ]]; then mode_args+=(--p4-rtp-quiet); fi
     if [[ $sample_guard == 1 ]]; then mode_args+=(--p4-sample-guard); fi
 else

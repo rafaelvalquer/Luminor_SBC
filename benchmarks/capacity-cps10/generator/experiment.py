@@ -597,6 +597,8 @@ def main() -> int:
                         help="triagem Bridge P4 com quatro ou oito shards e reserva fixa de mídia")
     parser.add_argument("--p4-native-selection", action="store_true",
                         help="agrupa os sockets no mesmo set para seleção nativa do OpenSIPS")
+    parser.add_argument("--p4-port-reserve-pct", type=int, default=25,
+                        help="reserva RTP do laboratório P4 por instância (0 a 100%%, padrão 25%%)")
     parser.add_argument("--strict-measurement", action="store_true",
                         help="exige telemetria, mídia e carga verificáveis para PASS")
     parser.add_argument("--exploration", action="store_true",
@@ -678,6 +680,8 @@ def main() -> int:
     p4_layout = None
     if args.p4_native_selection and args.p4_instances is None:
         parser.error("--p4-native-selection exige --p4-instances")
+    if args.p4_port_reserve_pct != 25 and args.p4_instances is None:
+        parser.error("--p4-port-reserve-pct exige --p4-instances")
     if args.p4_instances is not None:
         if (mode not in P4_MODES or not args.exploration or args.qualification or tuning
                 or args.expect_poller_threads is not None
@@ -697,7 +701,8 @@ def main() -> int:
         p4_media = scenarios.CODEC_PROFILE[p4_codec]
         try:
             p4_layout = capacity_layout(
-                parse_cpus(args.sbc_cpus), args.p4_instances, args.calls, native=args.p4_native_selection)
+                parse_cpus(args.sbc_cpus), args.p4_instances, args.calls, native=args.p4_native_selection,
+                port_reserve_pct=args.p4_port_reserve_pct)
         except ValueError as exc:
             parser.error(str(exc))
         if args.shards not in (None, p4_layout.shard_count):
@@ -904,6 +909,7 @@ def main() -> int:
         cfg_path = out / "opensips.cfg"
         cfg_path.write_text(p4_layout.render(cfg_path.read_text(encoding="utf-8")), encoding="utf-8")
         result["p4"] = p4_layout.evidence()
+        result["p4"]["port_reserve_pct"] = args.p4_port_reserve_pct
     if rc2:
         # O modulo rtpengine faz health-check de todos os sockets declarados.
         # Remove o socket RC.2 nao utilizado nesta rodada para nao desabilitar
