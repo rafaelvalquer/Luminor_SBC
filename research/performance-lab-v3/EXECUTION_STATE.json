@@ -142,7 +142,7 @@
       "seconds": 90
     },
     "bridge_c688_300s": {
-      "classification": "PASS_EXECUTOR_SIP_NG_CDR_CONFIRMADOS_RTP_EM_AUDITORIA",
+      "classification": "PASS_SETE_GATES_SIP_NG_CDR_REPLAY_RTP_SUPLEMENTAR_EM_ANDAMENTO",
       "instances": 2,
       "directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-w300-2x2-20261227-233847",
       "launch_command_sha256": "7f47dc3ad802c7dc54b30b6a4efae7a180418573474941d22a215f2f270cae6b",
@@ -151,17 +151,19 @@
       "calls_completed": 3740,
       "result_sha256": "2834f6f9747ba606ee7aafe9e171fb91dec627beb2d3c8244b1efe19ac53717c",
       "clock_cdr_audit_sha256": "bf485c3789104ad9f384bfec83c2fb180438f6b200e36b8a5871a00af4f63b86",
+      "wire_audit_sha256": "fc4d976441e25d2a0cb01cdc3437a3dd017104080c1e3845b59392989dec8624",
       "host_observations_sha256": "268b33d93881d8c0c0f0cfd2db36ad5bd00a5e57dbe8f31e0f2ef8d3ec9bb302",
       "host_observations": 97,
       "host_observations_in_window": 58,
       "host_max_gap_seconds": 5.374,
       "rtp_records": 51462402,
+      "rtp_stable_directions": 7340,
       "control_datagrams": 65457,
       "observed_caps": 10.0033,
       "caps": 10,
       "seconds": 300
     },
-    "next": "Concluir e auditar a prova de cinco minutos em c688, incluindo vínculo SIP/NG e CDR, antes das janelas de 30 minutos"
+    "next": "Concluir o replay RTP suplementar da prova c688/300 s e executar as janelas de 30 minutos após a validação"
   },
   "ryzen_full_pass_through": {
     "classification": "PREPARADO_COM_SINTAXE_VERIFICADA_CANARIOS_PENDENTES",

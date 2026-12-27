@@ -17,7 +17,7 @@
 | Gate | Evidência atual | Condição para aprovação |
 | --- | --- | --- |
 | Ciclo SIP e mídia | P4 2×2 no Docker passou CANCEL, re-INVITE, isolamento entre sets após perda do daemon, encerramento SIP individual via MI e pass-through RFC 4733 | Verificar NAT de mídia e completar a regressão por perfil final, incluindo CDR e políticas de DTMF aplicáveis |
-| 60 s e cinco minutos | Bridge c504/60 s com duas ordens no gerador fixo e c500/300 s com uma ordem convencional aprovada. c632/90 s aprovado em 2×2 | Repetir com captura, gerador e ambiente qualificados no perfil que irá para homologação |
+| 60 s e cinco minutos | O SBC completo 2×2 passou nos sete gates em Bridge c688/300 s a 10 CAPS, com SIP/NG monotônico e CDR conciliados. Projeção RTP suplementar em execução | Completar a projeção suplementar e aplicar os gates ao perfil das janelas prolongadas. [Evidência](results/SBC-COMPLETO.md#bridge-c688-por-cinco-minutos) |
 | Três rodadas independentes de 30 min | Pendente | A primeira tentativa teve concorrência QEMU detectada e captura parcial com descartes. Reservar a bancada por toda a janela e concluir as três rodadas com payload amostral, continuidade RTP, margem de CPU e drenagem |
 | Capacidade máxima e CAPS crescentes | Bridge 2×2 e 4×1 aprovados em c688/90 s a 10 CAPS. C752 teve cauda RTP acima do gate por fluxo. Bridge 2×2 aprovou 160 CAPS em janela separada c256/30 s com reserva RTP de 100% | Reproduzir o limite por modalidade, isolar gerador e confirmar degradação com refinamento e margem |
 | Tráfego misto | Canário Standard de instância única com 40 chamadas por classe. Perfis históricos A, B e C na Hostinger com 100 chamadas por perfil | Medir a candidata final por classe com mistura estável e testar a distribuição entre instâncias |
