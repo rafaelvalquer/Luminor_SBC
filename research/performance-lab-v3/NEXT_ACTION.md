@@ -1,6 +1,6 @@
 # Próxima ação
 
-O par Bridge pré-BYE c500/300 s passou em ordem 2×2 → 1×4. As duas tentativas do controle na ordem inversa ficaram inválidas, com quedas de offset de relógio nos eventos diagnosticados. Qualifique uma fonte de tempo estável ou instrumentação monotônica antes de usar janelas longas para confirmar latência. PCMU e G.729 c252/60 s passaram em 2×2. Colete e audite o controle PCMU 1×4 em `E:/Luminor-SBC-evidence/docker-passthrough_g711-c252-w60-i1-wire-gzip.840f9317`, compare o par quando elegível e avance o controle G.729 no mesmo patamar. [Auditoria](candidate/README.md#pass-through-docker-c252-em-60-s)
+O par Bridge pré-BYE c500/300 s passou em ordem 2×2 → 1×4. As duas tentativas do controle na ordem inversa ficaram inválidas por recuos de relógio. A qualificação temporal continua pendente para confirmar latência em janelas longas. O par PCMU c252/60 s passou com −21,20% de CPU RTPengine por pacote em 2×2. O G.729 1×4 c252/60 s passou nos sete gates com intervalo pré-BYE e fixture exata. Colete e audite o G.729 2×2 equivalente em `E:/Luminor-SBC-evidence/docker-passthrough_g729-c252-w60-i2-wire-gzip-quiet160.9ab41927` e compare o par se ambos forem elegíveis. [Auditoria](candidate/README.md#pass-through-docker-c252-em-60-s)
 
 Bridge Docker c500/60 s passou na ordem 2×2 → 1×4. A captura contínua de cabeçalhos passou em c100 e c252/60 s. A comparação Standard c150 de tamanho de poller 128/16 ficou incompleta após a interrupção. O desempenho de kernel nativo exige módulo compatível e gerador externo.
 
