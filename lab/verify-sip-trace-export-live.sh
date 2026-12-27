@@ -7,10 +7,8 @@ export LC_ALL=C
 [[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
 cd /proof
 sha256sum --check --strict binaries.sha256
-dpkg-deb -x luminor-sbc-opensips-modules_0.1.0-lab18.1_amd64.deb /
-cp /usr/lib/luminor/sbc/opensips/modules/*.so /usr/lib/x86_64-linux-gnu/opensips/modules/
-dpkg-deb -x luminor-sbc-rtpengine_0.1.0-lab18.1_amd64.deb /
-ln -s /usr/lib/luminor/sbc/rtpengine/rtpengine /usr/local/bin/rtpengine
+source /src/lab/stage-console-fixture-engines.sh
+stage_console_fixture_engines
 
 pg_ctlcluster 17 main start
 runuser -u postgres -- createdb trace_export_live
@@ -76,8 +74,8 @@ done
 [[ -S /run/luminor-ladder-e2e/evi.sock ]]
 ss -Hlun 'sport = :9060' | grep -q '127.0.0.1:9060'
 export LUMINOR_LADDER_PASSIVE=1 LUMINOR_LADDER_EXTERNAL_CDR=1
-LUMINOR_LADDER_SCENARIO=failover bash /src/lab/verify-sip-ladder-native.sh >/proof/failover.log 2>&1
-LUMINOR_LADDER_SCENARIO=reinvite bash /src/lab/verify-sip-ladder-native.sh >/proof/reinvite.log 2>&1
+LUMINOR_LADDER_SCENARIO=failover bash /src/lab/verify-sip-ladder-native.sh "${console_engine_args[@]}" >/proof/failover.log 2>&1
+LUMINOR_LADDER_SCENARIO=reinvite bash /src/lab/verify-sip-ladder-native.sh "${console_engine_args[@]}" >/proof/reinvite.log 2>&1
 counts() { pg -qAt -c 'SELECT (SELECT count(*) FROM luminor.sip_trace),(SELECT count(*) FROM luminor.sip_trace_message),(SELECT count(*) FROM luminor.commercial_session),(SELECT count(*) FROM luminor.cdr_event)'; }
 for _ in {1..100}; do
     result=$(counts)

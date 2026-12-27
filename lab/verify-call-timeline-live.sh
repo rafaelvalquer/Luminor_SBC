@@ -19,18 +19,16 @@ if [[ $quality == 1 ]]; then
     install -m 0640 /proof/capture/journal "$work/journal"
     expected='14|4|4'
 else
-    dpkg-deb -x /proof/luminor-sbc-opensips-modules_0.1.0-lab18.1_amd64.deb /
-    cp /usr/lib/luminor/sbc/opensips/modules/*.so /usr/lib/x86_64-linux-gnu/opensips/modules/
-    dpkg-deb -x /proof/luminor-sbc-rtpengine_0.1.0-lab18.1_amd64.deb /
-    ln -s /usr/lib/luminor/sbc/rtpengine/rtpengine /usr/local/bin/rtpengine
+    source /src/lab/stage-console-fixture-engines.sh
+    stage_console_fixture_engines
     if [[ $provenance == 1 ]]; then
         LUMINOR_LADDER_JOURNAL_COPY_DIR="$work" LUMINOR_LADDER_ROUTING_PROVENANCE=1 \
-            LUMINOR_LADDER_SCENARIO=failover bash /src/lab/verify-sip-ladder-native.sh 2>&1 | tee /proof/wire.log
+            LUMINOR_LADDER_SCENARIO=failover bash /src/lab/verify-sip-ladder-native.sh "${console_engine_args[@]}" 2>&1 | tee /proof/wire.log
         grep -Eq '^routing_provenance=r2 attempts=2 profile_sha256=[0-9a-f]{64}$' /proof/wire.log
         cp "$work/profile.sha256" /proof/
     else
         LUMINOR_LADDER_JOURNAL_COPY_DIR="$work" LUMINOR_LADDER_DECLARED_PROFILE=1 \
-            LUMINOR_LADDER_SCENARIO=failover bash /src/lab/verify-sip-ladder-native.sh 2>&1 | tee /proof/wire.log
+            LUMINOR_LADDER_SCENARIO=failover bash /src/lab/verify-sip-ladder-native.sh "${console_engine_args[@]}" 2>&1 | tee /proof/wire.log
         grep -Fxq 'observability=standard routing_attempts=2' /proof/wire.log
     fi
 fi

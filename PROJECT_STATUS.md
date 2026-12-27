@@ -18,6 +18,8 @@ O OpenSIPS 3.6.10 executou 41 INVITEs de roteamento com as mesmas decisões do s
 
 A suíte `go test ./...` passou com Go 1.26.12 no Linux. O Console compilou e aprovou 45 testes Playwright com os opt-ins de edição e publicação V2. Em uma rodada separada, os cinco cenários de integração do Console passaram com API e PostgreSQL reais. O CSV comercial também passou em um sexto teste, com replay de qualidade RTCP. [Build e cobertura](docs/installation/v0.1.0-qualification-report.md#regressão-do-console-e-dos-serviços-go).
 
+As fixtures de Call Intelligence e SIP Ladder ganharam a opção `LUMINOR_CONSOLE_W2=1`. Quatro testes passaram com o core OpenSIPS, os módulos e o RTPengine do manifesto `213a9e3e`. Os mesmos quatro passaram com lab18.1. O controle com o RTPengine ausente do índice de hashes encerrou antes de iniciar os serviços. [Par W2 e evidências](docs/installation/v0.1.0-qualification-report.md#console-com-as-engines-pareadas-da-candidata).
+
 Os dois ensaios de pré-seleção no QEMU concluíram o failover de controle. Ambos propagaram o 200 antes da pausa planejada, portanto ainda falta comprovar a disputa nessa fronteira. A revisão independente desse trecho foi interrompida pelo controle automático da plataforma. O gate de integração segue pendente.
 
 ## Corrida de confirmação reproduzida e preservada em bancada
