@@ -86,8 +86,8 @@ tcp_fault=${LUMINOR_LAB_FAILOVER_TCP_FAULT:-}
 timeout_retry=${LUMINOR_LAB_FAILOVER_TIMEOUT_RETRY:-0}
 if [[ $tcp_fault ]]; then
     [[ $retries == 1 && $silent == 0 && $disabled == 0 &&
-       ( ( $transport == tcp && ( $tcp_fault == refused || $tcp_fault == closed ) ) ||
-         ( $transport == tls && $tcp_fault == refused && $sdes == 0 && $sdes_caller == 0 ) ) &&
+       ( $tcp_fault == refused || $tcp_fault == closed ) &&
+       ( $transport == tcp || ( $transport == tls && $sdes == 0 && $sdes_caller == 0 ) ) &&
        ( $timeout_retry == 0 || $timeout_retry == 1 ) ]]
     if [[ $timeout_retry == 1 ]]; then retry_code=408; fi
 else
@@ -403,8 +403,8 @@ if [[ $transport == tls ]]; then
     if [[ $retries == 2 ]]; then egress+=(192.168.56.32); fi
     tls_options=()
     if [[ $reinvite == answer-timeout ]]; then tls_options=(--listen-caller); fi
-    if [[ $tcp_fault == refused ]]; then
-        egress=(192.168.56.31)
+    if [[ $tcp_fault ]]; then
+        if [[ $tcp_fault == refused ]]; then egress=(192.168.56.31); fi
         tls_options+=(--egress-forward-source 192.168.56.20)
         export LUMINOR_LAB_CAPTURE_TLS_FIXTURE_SIP=1
     fi
@@ -447,7 +447,7 @@ PY
     primary_scenario="$out/primary/early.xml"
 fi
 if [[ $tcp_fault == closed ]]; then
-    python3 -B "$repo/lab/sipp/close-initial-tcp.py" >"$out/primary/close.log" 2>&1 &
+    python3 -B "$repo/lab/sipp/close-initial-tcp.py" "$endpoint_port" >"$out/primary/close.log" 2>&1 &
     primary=$!
 elif [[ $tcp_fault != refused ]]; then
     (

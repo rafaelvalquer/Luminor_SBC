@@ -861,6 +861,14 @@ O controle com 503 explícito do primário completou o failover no mesmo contêi
 | Retry apenas por 503 | TLS 1.3 no ingresso, RST no primário no quadro 24, 408 e ACK correspondentes nos quadros 30 e 32. Nenhum SYN ao alternativo. |
 | Retry por 408 | RST no quadro 24, ClientHello ao alternativo no quadro 33 e um único INVITE no quadro 43. TLS 1.3 no alternativo, 200/ACK e BYE/200 em ambas as pernas. Cada ponta recebeu 200 pacotes PCMA, com 20 de 20 janelas de tom e sem amostras ausentes. |
 
-O prazo entre RST e 408 ou INVITE alternativo foi de aproximadamente 30,6 s nos dois casos. Ao fim de cada caso, a lista NG ficou vazia e o tcpdump registrou zero descartes. A captura cruza SYN/RST e ClientHello na porta 5061 com o SIP das conexões locais do adaptador SIPp nas portas 5070 e 5071. O cenário cobre a falha antes do handshake do primário. Um encerramento após o primário receber o INVITE em TLS exige prova própria.
+O prazo entre RST e 408 ou INVITE alternativo foi de aproximadamente 30,6 s nos dois casos. Ao fim de cada caso, a lista NG ficou vazia e o tcpdump registrou zero descartes. A captura cruza SYN/RST e ClientHello na porta 5061 com o SIP das conexões locais do adaptador SIPp nas portas 5070 e 5071. O cenário cobre a falha antes do handshake do primário.
 
 O índice `LuminorP7Recovery:/root/luminor-p7/p1-tls-transport.SX4gMS/validated-sha256.txt` conferiu com SHA-256 `20ae01dd3187c500caaa7364f1a376bd3f9f1b530584f3b9562809aebc37fc3a`. O oráculo final reproduziu os resultados nos dois PCAPs TLS e nos três PCAPs de falha TCP.
+
+## Conexão TLS fechada depois do INVITE
+
+No mesmo contêiner Debian 13 com o bundle `629a8018`, o controle com 503 do primário passou. Para simular o fechamento, use `lab/verify-p5-failover.sh` com `LUMINOR_LAB_COMPILED=1`, `LUMINOR_LAB_SIP_TRANSPORT=tls`, `LUMINOR_LAB_FAILOVER_TCP_FAULT=closed` e `LUMINOR_LAB_FAILOVER_TIMEOUT_RETRY=0` ou `1`. O receptor local do primário leu o INVITE e o corpo completo na porta 5071 e encerrou o envio sem produzir resposta SIP. O adaptador propagou o fechamento ao fluxo TLS 1.3 da porta 5061.
+
+Nos dois PCAPs, o FIN local do primário foi o quadro 38 e o FIN no mesmo fluxo TLS que recebeu o ClientHello foi o quadro 44. Com a política restrita a 503, o 408 entrou no quadro 51 após 30,565 s, o ACK correspondente no 53 e o alternativo ficou sem conexão. Permitindo 408, o alternativo negociou TLS 1.3 e recebeu um único INVITE no quadro 64 após 30,491 s. As duas pernas completaram 200/ACK e BYE/200. Cada ponta recebeu 200 pacotes PCMA, com 20 de 20 janelas de tom e zero amostras ausentes. Os dois casos de fechamento terminaram sem sessões NG ou descartes de captura.
+
+O índice `LuminorP7Recovery:/root/luminor-p7/p1-tls-closed.PoARFm/validated-sha256.txt` conferiu com SHA-256 `a85e5ef7c6e6b7fea72a8115fb43df4412edba07e28add2f0789dd57e5fdc0ca`. O verificador final reaplicou as asserções aos sete PCAPs de falha TCP e TLS. A bancada cobre um primário sem resposta SIP até o fechamento. Os cenários de 2xx já transmitido e encerramento de chamada estabelecida têm regressões próprias.

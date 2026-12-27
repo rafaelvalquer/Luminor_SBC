@@ -35,21 +35,34 @@ def refused_handshake(path, port=SIP_PORT):
     return min(resets)
 
 
-def closed_invite(path, packets):
+def closed_invite(path, packets, port=SIP_PORT):
     invite, = (p for p in packets if (p["src"], p["dst"], p["method"]) == (SBC, PRIMARY, "INVITE"))
     assert all(p["src"] != PRIMARY for p in packets), "the primary sent a SIP response"
     invite_frame = int(invite["frame"])
-    transport = primary_packets(path, SIP_PORT)
+    transport = primary_packets(path, port)
     stream, = (record[-1] for record in transport if int(record[0]) == invite_frame)
     syn_ack = [int(frame) for frame, src, dst, src_port, _, flags, conn in transport
-               if (src, dst, src_port, conn) == (PRIMARY, SBC, SIP_PORT, stream) and int(flags, 16) == 0x12]
+               if (src, dst, src_port, conn) == (PRIMARY, SBC, port, stream) and int(flags, 16) == 0x12]
     closed = [int(frame) for frame, src, dst, src_port, _, flags, conn in transport
-              if (src, dst, src_port, conn) == (PRIMARY, SBC, SIP_PORT, stream) and int(flags, 16) & 0x01]
+              if (src, dst, src_port, conn) == (PRIMARY, SBC, port, stream) and int(flags, 16) & 0x01]
     assert syn_ack and closed and min(syn_ack) < invite_frame < min(closed), "expected FIN after INVITE"
     return min(closed)
 
 
-def check_tls_handshakes(path, retry, failed_at):
+def primary_tls_close(path, local_fin):
+    transport = primary_packets(path, "5061")
+    accepted = [(int(frame), stream) for frame, src, dst, sport, _, flags, stream in transport
+                if (src, dst, sport) == (PRIMARY, SBC, "5061") and int(flags, 16) == 0x12]
+    assert len(accepted) == 1, accepted
+    (opened, stream), = accepted
+    assert opened < local_fin, accepted
+    closed = [int(frame) for frame, src, dst, sport, _, flags, conn in transport
+              if (src, dst, sport, conn) == (PRIMARY, SBC, "5061", stream) and int(flags, 16) & 1]
+    assert closed and local_fin < min(closed), "expected TLS connection FIN after endpoint FIN"
+    return min(closed), stream
+
+
+def check_tls_handshakes(path, retry, failed_at, *, primary_stream=None):
     output = subprocess.check_output([
         "tshark", "-n", "-r", path, "-Y",
         f"tcp.port == 5061 && (tls.handshake.type == 1 || (ip.dst == {ALTERNATE} && tcp.flags == 2))",
@@ -61,29 +74,38 @@ def check_tls_handshakes(path, retry, failed_at):
              if int(flags, 16) != 2]
     alternate_opens = [(int(frame), src, stream) for frame, src, _, flags, stream in records
                        if int(flags, 16) == 2]
-    expected = [(CALLER, SBC), (SBC, ALTERNATE)] if retry else [(CALLER, SBC)]
+    expected = [(CALLER, SBC)]
+    if primary_stream is not None:
+        expected.append((SBC, PRIMARY))
+    if retry:
+        expected.append((SBC, ALTERNATE))
     assert [(src, dst) for _, src, dst, _ in hello] == expected, hello
     assert hello[0][0] < failed_at, hello
+    if primary_stream is not None:
+        assert hello[1][3] == primary_stream and hello[0][0] < hello[1][0] < failed_at, hello
     if retry:
         opened, = alternate_opens
-        assert opened[1:] == (SBC, hello[1][3]) and failed_at < opened[0] < hello[1][0], opened
+        assert opened[1:] == (SBC, hello[-1][3]) and failed_at < opened[0] < hello[-1][0], opened
     else:
         assert not alternate_opens, "unexpected connection to alternate"
     return [frame for frame, _, _, _ in hello]
 
 
 def check_capture(path, retry, *, closed=False, tls=False):
-    assert not (tls and closed), "the TLS fixture covers connection refusal"
+    primary_stream = None
     packets = ORACLE["load_capture"](path, sip_tcp_ports=(5070, 5071) if tls else ())
     if closed:
-        failed_at = closed_invite(path, packets)
+        failed_at = closed_invite(path, packets, "5071" if tls else SIP_PORT)
         failure = {"primary_fin": failed_at}
+        if tls:
+            failed_at, primary_stream = primary_tls_close(path, failed_at)
+            failure["primary_tls_fin"] = failed_at
     else:
         failed_at = refused_handshake(path, "5061" if tls else SIP_PORT)
         failure = {"primary_rst": failed_at}
         assert all(PRIMARY not in (p["src"], p["dst"]) for p in packets), "SIP reached the refusing primary"
     if tls:
-        failure["tls_client_hello"] = check_tls_handshakes(path, retry, failed_at)
+        failure["tls_client_hello"] = check_tls_handshakes(path, retry, failed_at, primary_stream=primary_stream)
     if retry:
         verification = ORACLE["check_capture"](packets, "preserved")
         assert verification["passed"], verification

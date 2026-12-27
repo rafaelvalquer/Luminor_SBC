@@ -56,3 +56,29 @@ class TCPRefusalTest(unittest.TestCase):
         tshark.return_value = ingress + alternate_syn
         with self.assertRaisesRegex(AssertionError, "unexpected connection"):
             check("fixture.pcap", False, 11)
+
+
+    @patch("subprocess.check_output")
+    def test_tls_close_must_follow_plaintext_endpoint_on_matching_flow(self, tshark):
+        accepted = "23\t192.168.56.30\t192.168.56.20\t5061\t49000\t0x0012\t3\n"
+        tls_fin = "40\t192.168.56.30\t192.168.56.20\t5061\t49000\t0x0011\t3\n"
+        check = oracle["primary_tls_close"]
+
+        tshark.return_value = accepted + tls_fin
+        self.assertEqual(check("fixture.pcap", 38), (40, "3"))
+        with self.assertRaisesRegex(AssertionError, "FIN after endpoint FIN"):
+            check("fixture.pcap", 41)
+        tshark.return_value = accepted + tls_fin.replace("\t3\n", "\t4\n")
+        with self.assertRaisesRegex(AssertionError, "FIN after endpoint FIN"):
+            check("fixture.pcap", 38)
+
+    @patch("subprocess.check_output")
+    def test_primary_handshake_matches_the_closed_stream(self, tshark):
+        tshark.return_value = (
+            "5\t192.168.56.10\t192.168.56.20\t0x0018\t1\n"
+            "25\t192.168.56.20\t192.168.56.30\t0x0018\t3\n"
+        )
+        check = oracle["check_tls_handshakes"]
+        self.assertEqual(check("fixture.pcap", False, 40, primary_stream="3"), [5, 25])
+        with self.assertRaises(AssertionError):
+            check("fixture.pcap", False, 40, primary_stream="4")

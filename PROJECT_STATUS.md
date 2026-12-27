@@ -36,6 +36,8 @@ No INVITE inicial em TCP, a conexão recusada do primário produziu 408/ACK no i
 
 Em TLS, a recusa de conexão do primário também respeitou a política de retry. Com apenas 503, houve 408/ACK no ingresso e nenhuma conexão ao alternativo. Com 408 permitido, o alternativo completou um diálogo TLS 1.3 com PCMA bilateral e BYE/200. [Capturas TLS](docs/development/routing-p5.md#conexão-recusada-no-invite-inicial-em-tls).
 
+Após receber o INVITE em TLS 1.3, o primário também pôde fechar a conexão sem resposta SIP. O fechamento gerou 408/ACK com a política restrita a 503. Com 408 permitido, houve uma tentativa no alternativo após cerca de 30,5 s, com PCMA bilateral e BYE/200. Ambos os casos drenaram a zero. [Captura e oráculos](docs/development/routing-p5.md#conexão-tls-fechada-depois-do-invite).
+
 ## Destino do 2xx tardio e publicação do diálogo
 
 A auditoria do bundle de bancada `3348fb06` confirmou três ACKs e dois BYEs pelo destino UDP da tentativa, além de CANCEL comum com 200, 487 e ACK. O verificador versionado passou no PCAP e em 14 regressões. O patch de `b2b_add_dlginfo` preserva os dados anteriores se a alocação falhar e publica o lifetime após instalar o novo diálogo. O módulo compilou em fonte OpenSIPS 3.6.10 com revisão independente. [Resultados e próximos gates](docs/development/routing-p5.md#destino-do-2xx-tardio-e-publicação-do-diálogo).
