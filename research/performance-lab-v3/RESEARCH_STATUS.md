@@ -2,6 +2,8 @@
 
 ## Engine experimental
 
+As matrizes Bridge, PCMU e G.729 c128/30 s estão em `05ce7a1d` na branch `research/luminor-sbc-docker-topologies`. Bridge 2×2 com oito shards passou em c632/90 s e 10 CAPS em `80fdb9e1` na branch `research/luminor-sbc-fixed-generator`. O 2×2 c752/90 s completou chamadas e excedeu o gate de latência por fluxo. O 4×1 foi qualificado em c128 e iniciou c752 com o mesmo orçamento de quatro vCPUs e oito shards.
+
 O controle 1×4 com sidecar passou em Bridge c500/300 s no Docker do Ryzen. Confirmou 3.552 chamadas a 10 CAPS, sete gates e 10.656 operações NG na base monotônica. O 2×2 ficou inválido no gate original por inversão de BYE/200 no relógio de parede. O replay suplementar confirmou a causalidade da sinalização, os contadores DELETE e 35.520.002 registros RTP. [Resultados](candidate/README.md#bridge-c500300-s-com-relógio-monotônico-na-sinalização)
 
 O sidecar monotônico executou Bridge c128/30 s em Docker 2×2 com os sete gates aprovados nos dois braços. Conciliou 8.472 datagramas SIP/NG e marcadores sem descartes, sob dois recuos de offset. A CPU do contêiner por pacote foi 9,54% maior com o sidecar neste par exploratório. [Comparação](capacity/monotonic/README.md#comparação-do-sidecar-em-bridge-c12830-s)

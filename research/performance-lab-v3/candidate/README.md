@@ -310,7 +310,7 @@ Em c1000, o maior processo SBC abriu 4.006 descritores em 1×4 e 2.006 em 2×2, 
 
 | Modo | Perfil para avançar | Evidência direta |
 | --- | --- | --- |
-| Bridge PCMA | Compare 2×2 com o controle 1×4 em 500 chamadas. Leve 4×1 para a próxima comparação em quatro vCPUs. | c500/300 s a 10 CAPS com 2×2 e 1×4 na ordem direta. O 4×1 teve a menor CPU por pacote em c128 entre os braços de quatro vCPUs. |
+| Bridge PCMA | Compare 2×2 e 4×1 em quatro vCPUs com oito shards fixos. Preserve 1×4 como referência. | c500/300 s a 10 CAPS com 2×2 e 1×4 na ordem direta. c632/90 s com 2×2 e oito shards. O 4×1 teve a menor CPU por pacote em c128 entre os braços de quatro vCPUs. |
 | Pass-through PCMU | Compare 4×1 com 2×2 e 1×4 a c252. Em oito vCPUs, mantenha 2×4 e 8×1 como finalistas de latência RTP e CPU. | 2×2 e 1×4 aprovaram c252/60 s a 10 CAPS. As quatro topologias de oito vCPUs aprovaram c128/30 s. |
 | Pass-through G.729 | Compare 4×1 com 2×2 e 1×4 a c252. Em oito vCPUs, 2×4 teve RTP p99 menor e 8×1 teve CPU por pacote menor. | c252/60 s em 2×2 e 1×4 nas duas ordens. As quatro topologias de oito vCPUs aprovaram c128/30 s. |
 | Transcoding Standard | Instância única com quatro pollers como referência. Repita o par poller-size 128 e 16. | c150/30 s a 10 CAPS com tons decodificados. |
