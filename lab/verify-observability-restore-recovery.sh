@@ -29,7 +29,7 @@ verify_w2() {
                   /var/lib/luminor-cdr-rtcp-window /var/lib/luminor-rtcp-capture)
 
     w2_state() {
-        python3 -B - "$lab" "$snapshot" "$digest" "$journal" "$archive" "$1" <<'PY'
+        python3 -B - "$lab" "$snapshot" "$digest" "$journal" "$archive" "$1" "${P8_W2_SNAPSHOT_SCOPE:-backlog}" <<'PY'
 import hashlib
 import grp
 import json
@@ -40,7 +40,7 @@ import stat
 import subprocess
 import sys
 
-lab, source, digest, journal, archive, action = sys.argv[1:]
+lab, source, digest, journal, archive, action, scope = sys.argv[1:]
 source, journal, archive = Path(source), Path(journal), Path(archive)
 if not source.stat().st_dev == source.parent.stat().st_dev:
     raise RuntimeError("snapshot does not belong to the backup mount")
@@ -63,13 +63,16 @@ queues["rtcp-capture"] = capture["W2_CAPTURE_QUEUE"]
 expected_journals = {journal / name / "events.log": source / f"{name}.journal" for name in streams}
 journal_acl = (pwd.getpwnam("opensips").pw_uid, grp.getgrnam("luminor-sbc-evi").gr_gid, 0o640)
 spool_uid = pwd.getpwnam("luminor_cdr_writer").pw_uid
-if not list((source / "archive/rtcp-window").glob("*.r1")):
-    raise RuntimeError("fixture must contain a W2 cold archive payload")
-for name in ("rtcp-window", "rtcp-capture"):
-    if not list((source / "queues" / name).glob("*.cdr")):
-        raise RuntimeError(f"fixture must contain pending entries in {name}")
-if not (source / "rtcp-window.source-cursor.json").is_file():
-    raise RuntimeError("fixture must contain the forensic W2 cursor")
+if scope == "backlog":
+    if not list((source / "archive/rtcp-window").glob("*.r1")):
+        raise RuntimeError("fixture must contain a W2 cold archive payload")
+    for name in ("rtcp-window", "rtcp-capture"):
+        if not list((source / "queues" / name).glob("*.cdr")):
+            raise RuntimeError(f"fixture must contain pending entries in {name}")
+    if not (source / "rtcp-window.source-cursor.json").is_file():
+        raise RuntimeError("fixture must contain the forensic W2 cursor")
+elif scope != "inventory":
+    raise RuntimeError("invalid W2 snapshot scope")
 
 def signature(path):
     info = path.lstat()

@@ -8,7 +8,21 @@ A origem publicou o listener TLS em `.21:5061` e completou uma chamada. O manife
 
 O restore válido preservou byte a byte a configuração de sinalização, mídia e observabilidade, reconciliou os contadores do manifesto e registrou um recibo PostgreSQL. Com os serviços ativos, `lab/check-p8-tls-restore.py` confirmou o mesmo ID e o mesmo SHA-256 canônico da exportação Ladder da origem. Uma nova chamada no listener restaurado produziu outro trace e manteve o hash do primeiro. As duas chamadas fizeram TLS 1.3 nas duas pernas, classificaram dez mensagens completas com diagnóstico TLS cada e receberam oito amostras PCMA por ponta e RTCP bilateral. As capturas terminaram com zero descartes e as sessões NG foram drenadas.
 
-As fases terminaram com código 0 e os hashes conferiram em `LuminorP7Recovery:/root/luminor-p7/p8-tls-restore.ScSiof/evidence`. O índice `validated-sha256.txt` tem SHA-256 `8d220accd18c3dd906152232dd8ef28be1f1933ac268d72dc09af7274c3cf241`. O manifesto do snapshot tem SHA-256 `ff792d6fbf468660b207629352c165c5e3a5633361f150c9d897cae96cda7164`. Os PCAPs de origem e destino têm SHA-256 `f3aef3b40c8317c50bccb28538cf4d4c3a3cf79379d2bb678d4aceaa34543047` e `c2dab4631ec52b6455d6615babe0e75af8db46640dd6dd5fbc613121a7a3fc47`. Passaram também 206 testes Python no Linux. Os cortes de energia do perfil TLS têm prova própria ainda pendente.
+As fases terminaram com código 0 e os hashes conferiram em `LuminorP7Recovery:/root/luminor-p7/p8-tls-restore.ScSiof/evidence`. O índice `validated-sha256.txt` tem SHA-256 `8d220accd18c3dd906152232dd8ef28be1f1933ac268d72dc09af7274c3cf241`. O manifesto do snapshot tem SHA-256 `ff792d6fbf468660b207629352c165c5e3a5633361f150c9d897cae96cda7164`. Os PCAPs de origem e destino têm SHA-256 `f3aef3b40c8317c50bccb28538cf4d4c3a3cf79379d2bb678d4aceaa34543047` e `c2dab4631ec52b6455d6615babe0e75af8db46640dd6dd5fbc613121a7a3fc47`. Passaram também 206 testes Python no Linux. A prova de interrupção do restore TLS está na seção seguinte.
+
+## Cortes durante a restauração do perfil TLS
+
+Três clones de um destino Debian 13 QEMU offline, com o bundle `629a8018`, usaram em somente leitura o mesmo backup da restauração TLS, de manifesto `ff792d6f`. O executor reutilizou a fixture P8 em `.worktrees/p5-sip-prototype-input/run-p8-tls-cut-base.sh` e `run-p8-tls-cut-retry.sh`. Cada corte aguardou o marcador da fase no serial e o processo QEMU saiu com 137. Cada recuperação usou outro boot ID e registrou 15 condições systemd impedindo a ativação antes de `--recover`.
+
+| Momento do corte | Resultado após recuperar |
+| --- | --- |
+| Preparação | Descartou a preparação e retomou o destino vazio, com as mesmas assinaturas de configuração e journals. Nova chamada em `.20:5061`. |
+| Publicação | Reverteu a publicação incompleta e retomou os hashes, inodes e contagens do destino vazio. Nova chamada em `.20:5061`. |
+| Commit | Preservou o recibo e os sete contadores SQL do backup `[1, 5, 10, 1, 2, 0, 2]`. A exportação do trace restaurado manteve o ID e o SHA-256 canônico antes e depois da nova chamada em `.21:5061`. |
+
+Cada clone repetiu `--recover`, recebeu `No pending observability restore` e manteve o estado. As três chamadas negociaram TLS 1.3 nas duas pernas e tiveram PCMA, RTCP, oito amostras verificadas por ponta, zero descartes da captura e zero sessões NG ao final. A fixture reprovisionou o alias `.21` de loopback no reboot antes de ativar as unidades. As primeiras rodadas confirmaram a recuperação, mas pararam na chamada de controle por um argumento extra nos casos anteriores ao commit e pela ausência desse alias no pós-commit. As três repetições terminaram com código 0.
+
+Os índices de preparação e publicação em `LuminorP7Recovery:/root/luminor-p7/p8-tls-cuts.Yq2j1A/retry.FOmD5F/evidence` e de pós-commit em `LuminorP7Recovery:/root/luminor-p7/p8-tls-cuts.Yq2j1A/retry.yrIhgY/evidence` passaram a verificação por SHA-256. Seus `validated-sha256.txt` têm SHA-256 `f67736c4c4f5be33621b9e8706c7651c9ab852dc9bd5a6115b8245775f342bcd` e `976308af38d49e3f632c02d1a1d81750adccf3955fb8e45ba8a19dcedc1d0e42`. A base e o backup também foram conferidos após os cortes. Passaram 206 testes Python no Linux na revisão da fixture P8.
 
 ## Três cortes de restore no manifesto ec6c1daa
 

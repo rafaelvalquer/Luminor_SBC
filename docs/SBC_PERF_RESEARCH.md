@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+**Cortes do restore TLS.** Três clones Debian QEMU com `629a8018` voltaram a completar TLS, PCMA e RTCP após recuperação de preparação, publicação e pós-commit. O histórico permaneceu idêntico no pós-commit. O teste é funcional. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. A próxima medição comparável segue Bridge c1000 na Ryzen, com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Prova dos cortes](installation/restored-clean-debian13.md#cortes-durante-a-restauração-do-perfil-tls).
+
 **Restauração integrada do perfil TLS.** Dois Debian 13 QEMU com `629a8018` preservaram o histórico Ladder e confirmaram PCMA, RTCP e zero sessões residuais em chamadas antes e depois do restore. A prova é funcional. As referências de CPS, latência, jitter, CPU e RAM seguem nas baselines por topologia. Próxima comparação em bancada dedicada Ryzen com Bridge c1000, atribuindo `ep->mtx` e contando `sys_enter_epoll_ctl`. [Evidência](installation/restored-clean-debian13.md#restauração-do-listener-tls-e-do-histórico-do-ladder).
 
 **CANCEL P5 com mídia concorrente.** O 487 saiu em 13,124 ms no pacote `0a2901ce`, com o mesmo ID NG, oito amostras PCMA por ponta e RTCP preservados antes e depois na chamada ativa. A repetição da expiração suspensa confirmou o rollback com os hashes originais. São provas funcionais em QEMU. As baselines de CPS, latência, jitter, CPU e RAM por topologia continuam vigentes. O próximo ensaio de capacidade segue Bridge c1000 na Ryzen, atribuindo `ep->mtx` e contando `sys_enter_epoll_ctl`. [Capturas e relógios da fixture](installation/v0.1.0-qualification-report.md#cancel-suspenso-com-outra-chamada-ativa).

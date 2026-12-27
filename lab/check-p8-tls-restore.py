@@ -21,7 +21,7 @@ def export_digest(api, token, trace_ids):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("capture", "restore"))
+    parser.add_argument("phase", choices=("baseline", "capture", "restore"))
     parser.add_argument("profile", type=Path)
     parser.add_argument("evidence", type=Path)
     parser.add_argument("pki", type=Path)
@@ -46,10 +46,13 @@ def main():
         revision = draft({**profile, "listener": target}, "Listener TLS do backup de bancada", token)
         active = api("GET", "config/deployments", 200, token=token)["active"]
         publish("publish", revision, active, probe["EXECUTOR"], CONFIG, token)
-    else:
+    elif args.phase == "restore":
         expected = json.loads(args.expected_history.read_text(encoding="utf-8"))
         assert sorted(seen) == expected["ids"]
         assert export_digest(api, token, seen) == expected["sha256"], "restored Ladder history differs"
+    else:
+        assert not seen, "rolled-back target must have empty Ladder history"
+        target = start
 
     out = args.evidence / "call"
     out.mkdir()
