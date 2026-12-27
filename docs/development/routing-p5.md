@@ -761,6 +761,10 @@ O bundle corrigido `e5a2e524b215c6be1526a72d066b139979369a62b92b70b63ea6f385c8a5
 
 Em `LuminorP7Recovery:/root/luminor-p7/p5-async-setup.bBVotd/evidence/evidence`, o PCAP corrigido tem SHA-256 `0b30782c94e113644e68c9cb474219ffd1d789106ed29d4cb637aabef186688f` e `validated-sha256.txt` tem SHA-256 `4b2506779818873226c2bf7d98cb17d6489336d83a944f82af7f44afeb8ea123`.
 
+A regressão de expiração repetiu o bundle corrigido `e5a2e524` em outro guest com o prazo original de 3 s. O ingresso recebeu 408/ACK aos 7,675 s, nos quadros 26/27. A alternativa recebeu ACK e BYE/200 depois da retomada, nos quadros 34/35/36. O journal ligou o armamento às 16h25min50s à remoção às 16h26min21s pelo `hash=41377 label=1411600607`. O failover de controle passou. As duas chamadas encerraram com zero sessões e zero descartes de captura.
+
+Em `LuminorP7Recovery:/root/luminor-p7/p5-async-setup.iSqtM7/evidence/evidence`, o PCAP de expiração tem SHA-256 `1e9392936d3f3bc994db5e30af76eec4768c0e2ba71effe1e04fff9230df699c` e `validated-sha256.txt` tem SHA-256 `5887ecd3e25b3bca52a97c0f859f4a203de34c743a91a687742b347d59dde95f`. O próximo ensaio de SIP deve reunir as variantes assíncronas e as chamadas simultâneas num pacote sem a pausa instrumentada, com revisão do ciclo de vida e dos limites de retenção.
+
 A suíte Python de laboratório passou seus 166 testes com `python3 -B -m unittest discover -s lab -p 'test_*.py'`. O índice da execução em `LuminorP7Recovery:/root/luminor-p7/p5-final-regression.ckPNNf` tem SHA-256 `ea9cd5c1b347826ded3ca017a413dfc8d3afd41c65e0fbea3ed5368d5eb7c08b`.
 
 ## Prévia HMR no console Alpha
