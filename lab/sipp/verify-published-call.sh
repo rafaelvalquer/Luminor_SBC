@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Run one PCMA call through an already-started isolated OpenSIPS.
 set -euo pipefail
-[[ $(stat -Lc %i /proc/self/ns/net) != "$(stat -Lc %i /proc/1/ns/net)" ]]
+if [[ ${LUMINOR_LAB_INSTALLED_OFFLINE:-0} == 1 ]]; then
+    [[ $(systemd-detect-virt --vm) == qemu && $(ls /sys/class/net) == lo ]]
+else
+    [[ $(stat -Lc %i /proc/self/ns/net) != "$(stat -Lc %i /proc/1/ns/net)" ]]
+fi
 [[ $(ip -o link show | wc -l) == 1 && -z $(ip route show default) ]]
 sbc=${2:-172.26.2.110}
 number=${3:-7000}
