@@ -21,6 +21,11 @@ from bridge_capture import read_ng, sip_values
 MIN_FRAME = 42
 MAX_FRAME = 8192
 MAX_PACKETS = 50_000
+MAX_CONTROL_PACKETS = 250_000
+MAX_CONTROL_BYTES = 256 * 1024**2
+CONTROL_MAGIC = b"LMRCTL1\n"
+CONTROL_SBC_IP = "192.168.56.20"
+CONTROL_SIP_PORT = 5060
 NG_COMMANDS = {b"offer", b"answer", b"delete"}
 
 
@@ -47,16 +52,37 @@ def parse_udp(frame):
                     sport, dport, frame[udpoff + 8:])
 
 
-def index_records(records, label):
+def index_records(records, label, *, limit=MAX_PACKETS):
     indexed = {}
     for position, (timestamp, frame) in enumerate(records, 1):
-        if position > MAX_PACKETS or timestamp <= 0:
+        if position > limit or timestamp <= 0:
             raise ValueError(f"{label}: limite de registros ou timestamp inválido")
         if frame in indexed:
             identity = hashlib.sha256(frame).hexdigest()
             raise ValueError(f"{label}: identidade ambígua para datagrama SHA-256 {identity}")
         indexed[frame] = (timestamp, position)
     return indexed
+
+
+def control_records(path):
+    record = struct.Struct("<QI")
+    with path.open("rb") as trace:
+        if trace.read(len(CONTROL_MAGIC)) != CONTROL_MAGIC:
+            raise ValueError("assinatura inválida na captura binária de controle")
+        while len(header := trace.read(record.size)) == record.size:
+            timestamp, captured = record.unpack(header)
+            if (timestamp, captured) == (0, 0):
+                footer = trace.read(8)
+                if len(footer) == 8 and struct.unpack("<Q", footer)[0] == 0 and not trace.read(1):
+                    return
+                raise ValueError("captura de controle com descartes ou rodapé inválido")
+            if not timestamp or not MIN_FRAME <= captured <= MAX_FRAME:
+                raise ValueError("timestamp ou comprimento inválido na captura de controle")
+            frame = trace.read(captured)
+            if len(frame) != captured:
+                raise ValueError("datagrama truncado na captura binária de controle")
+            yield timestamp, frame
+        raise ValueError("captura binária de controle sem rodapé")
 
 
 def parser_sip(payload):
@@ -76,11 +102,12 @@ def parser_sip(payload):
     return ids[0], int(fields[0]), fields[1], None
 
 
-def protocol_details(records, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite):
+def protocol_details(records, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite, marker_ports=None):
     totals, methods, ng_commands = Counter(), Counter(), Counter()
     invites = defaultdict(set)
     ng_requests, ng_replies = {}, {}
     ingress, egress = Counter(), Counter()
+    markers, ng_by_port = defaultdict(list), defaultdict(Counter)
     for timestamp, frame in records:
         row = parse_udp(frame)
         ports = {row.sport, row.dport}
@@ -107,6 +134,11 @@ def protocol_details(records, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvi
                     if key in ng_replies:
                         raise ValueError("resposta NG relevante com cookie reutilizado")
                     ng_replies[key] = timestamp, body.get(b"result")
+        elif marker_ports is not None:
+            if row.src != row.dst or row.dst != "127.0.0.1" or row.dport not in marker_ports:
+                raise ValueError("datagrama fora da captura seletiva SIP/NG/marcadores")
+            totals["marker"] += 1
+            markers[row.dport].append(timestamp)
         elif sbc_ip in (row.src, row.dst) and len(row.payload) >= 4 and row.payload[0] >> 6 == 2:
             packet_type = row.payload[1]
             if packet_type & 0x7F != rtp_pt and 192 <= packet_type <= 223:
@@ -129,6 +161,7 @@ def protocol_details(records, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvi
         if result != b"ok" or reply_time <= timestamp:
             raise ValueError(f"NG {command.decode()}: ausência de ACK ok em ordem monotônica")
         ng_commands[command] += 1
+        ng_by_port[key[0]][command] += 1
     reinvites = sum(len(sequences) > 1 for sequences in invites.values())
     if not all(methods[key] for key in ((b"INVITE", None), (b"INVITE", 200), (b"BYE", None), (b"BYE", 200))):
         raise ValueError("SIP sem evidência de INVITE/200 e BYE/200")
@@ -136,16 +169,33 @@ def protocol_details(records, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvi
         raise ValueError("SIP sem re-INVITE em um diálogo identificado")
     if not all(ng_commands[command] for command in NG_COMMANDS):
         raise ValueError("NG sem offer, answer e delete confirmados")
-    if ingress.keys() != egress.keys() or len(ingress) < 2:
-        raise ValueError("RTP sem mídia bidirecional comprovada para pelo menos dois peers")
-    return {
+    details = {
         "packets_by_protocol": dict(totals),
         "sip": {"invite_requests": methods[b"INVITE", None], "invite_ok": methods[b"INVITE", 200],
                 "bye_requests": methods[b"BYE", None], "bye_ok": methods[b"BYE", 200],
                 "dialogs_with_reinvite": reinvites},
         "ng": {command.decode(): count for command, count in sorted(ng_commands.items())},
-        "rtp": {"ingress": dict(ingress), "egress": dict(egress)},
     }
+    if marker_ports is None:
+        if ingress.keys() != egress.keys() or len(ingress) < 2:
+            raise ValueError("RTP sem mídia bidirecional comprovada para pelo menos dois peers")
+        details["rtp"] = {"ingress": dict(ingress), "egress": dict(egress)}
+    else:
+        if not all(all(ng_by_port[port][command] for command in NG_COMMANDS) for port in ng_ports):
+            raise ValueError("captura de controle sem offer, answer e delete confirmados em cada porta NG declarada")
+        if markers.keys() != marker_ports:
+            raise ValueError("captura de controle sem marcador em cada porta declarada")
+        details["scope"] = "sip_ng_control_only"
+        details["ng_by_port"] = {
+            str(port): {command.decode(): count for command, count in sorted(counts.items())}
+            for port, counts in sorted(ng_by_port.items())
+        }
+        details["markers"] = {
+            str(port): {"count": len(timestamps), "first_monotonic_ns": timestamps[0],
+                        "last_monotonic_ns": timestamps[-1]}
+            for port, timestamps in sorted(markers.items())
+        }
+    return details
 
 
 def independent_rtp_ties(records, mono, pcap, sbc_ip, sip_port, rtp_pt):
@@ -190,12 +240,25 @@ def independent_rtp_ties(records, mono, pcap, sbc_ip, sip_port, rtp_pt):
 
 
 def verify(directory, *, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite=False,
-           allow_independent_rtp_ties=False):
-    trace, wall, tcp_log = (directory / name for name in ("monotonic.log", "wall.pcap", "tcpdump.log"))
+           allow_independent_rtp_ties=False, control_only=False, marker_ports=None):
+    if control_only:
+        if (allow_independent_rtp_ties or sbc_ip != CONTROL_SBC_IP or sip_port != CONTROL_SIP_PORT
+                or not marker_ports or len(marker_ports) > 16 or not ng_ports or len(ng_ports) > 32
+                or marker_ports & ng_ports or CONTROL_SIP_PORT in (marker_ports | ng_ports)
+                or any(not 0 < port <= 65535 for port in marker_ports | ng_ports)):
+            raise ValueError("configuração incompatível com o perfil seletivo SIP/NG/marcadores")
+    elif marker_ports is not None:
+        raise ValueError("portas de marcador exigem --control-only")
+    trace = directory / ("monotonic.bin" if control_only else "monotonic.log")
+    wall, tcp_log = (directory / name for name in ("wall.pcap", "tcpdump.log"))
     if "0 packets dropped by kernel" not in tcp_log.read_text(encoding="ascii").splitlines():
         raise ValueError("tcpdump sem estatística final ou com descartes")
-    mono = index_records(monotonic_records(trace, minimum=MIN_FRAME, maximum=MAX_FRAME), "monotônico")
-    pcap = index_records(pcap_records(wall, minimum=MIN_FRAME, maximum=MAX_FRAME, full=True), "PCAP")
+    if control_only and any(path.stat().st_size > MAX_CONTROL_BYTES for path in (trace, wall)):
+        raise ValueError("captura de controle acima do limite de bytes")
+    reader = control_records(trace) if control_only else monotonic_records(trace, minimum=MIN_FRAME, maximum=MAX_FRAME)
+    limit = MAX_CONTROL_PACKETS if control_only else MAX_PACKETS
+    mono = index_records(reader, "monotônico", limit=limit)
+    pcap = index_records(pcap_records(wall, minimum=MIN_FRAME, maximum=MAX_FRAME, full=True), "PCAP", limit=limit)
     if mono.keys() != pcap.keys():
         raise ValueError(f"capturas sem par exato: {len(mono.keys() - pcap.keys())} só no monotônico e "
                          f"{len(pcap.keys() - mono.keys())} só no PCAP")
@@ -216,6 +279,10 @@ def verify(directory, *, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite=Fa
     shifts = [{"before_second": old_second, "after_second": new_second, "change_ns": new - old}
               for (old_second, old), (new_second, new) in zip(medians, medians[1:])
               if new_second == old_second + 1 and abs(new - old) >= 250_000]
+    hashes = {}
+    for path in (trace, wall, tcp_log):
+        with path.open("rb") as source:
+            hashes[path.name] = hashlib.file_digest(source, "sha256").hexdigest()
     return {
         "status": "PASS",
         "packets": len(records),
@@ -223,9 +290,8 @@ def verify(directory, *, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite=Fa
         "capture_realtime_backsteps": sum(right < left for left, right in zip(times, times[1:])),
         "sampled_realtime_offset_shifts": shifts,
         **tie_report,
-        **protocol_details(records, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite),
-        "inputs_sha256": {file.name: hashlib.sha256(file.read_bytes()).hexdigest()
-                          for file in (trace, wall, tcp_log)},
+        **protocol_details(records, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite, marker_ports),
+        "inputs_sha256": hashes,
     }
 
 
@@ -235,18 +301,24 @@ def main():
     parser.add_argument("--sbc-ip", default="192.168.56.20")
     parser.add_argument("--sip-port", type=int, default=5060)
     parser.add_argument("--ng-port", type=int, action="append", required=True)
+    parser.add_argument("--control-only", action="store_true", help="verifica somente o sidecar binário SIP/NG")
+    parser.add_argument("--marker-port", type=int, action="append",
+                        help="porta UDP de destino para marcador de loopback, requer --control-only")
     parser.add_argument("--rtp-pt", type=int, default=8)
     parser.add_argument("--require-reinvite", action="store_true")
     parser.add_argument("--allow-independent-rtp-ties", action="store_true",
                         help="admite empates somente entre fluxos RTP independentes no mesmo lado do SBC")
     args = parser.parse_args()
-    if not all(0 < port < 65536 for port in [args.sip_port, *args.ng_port]) or not 0 <= args.rtp_pt <= 127:
+    ports = [args.sip_port, *args.ng_port, *(args.marker_port or ())]
+    if not all(0 < port <= 65535 for port in ports) or not 0 <= args.rtp_pt <= 127:
         parser.error("porta ou tipo de payload fora da faixa")
     try:
         report = verify(args.directory, sbc_ip=args.sbc_ip, sip_port=args.sip_port,
                         ng_ports=set(args.ng_port), rtp_pt=args.rtp_pt,
                         require_reinvite=args.require_reinvite,
-                        allow_independent_rtp_ties=args.allow_independent_rtp_ties)
+                        allow_independent_rtp_ties=args.allow_independent_rtp_ties,
+                        control_only=args.control_only,
+                        marker_ports=set(args.marker_port) if args.marker_port is not None else None)
     except (OSError, ValueError, IndexError, KeyError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(report, indent=2))

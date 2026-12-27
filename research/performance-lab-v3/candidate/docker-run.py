@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 
+from docker_clock import CPU as CLOCK_CPU, record_control
 
 WIRE = Path("/wire")
 WIRE_CPU = 12
@@ -32,7 +33,7 @@ def marker(kind):
         peer.sendto(f"LUMINOR-P4-WIRE-{kind}".encode(), ("127.0.0.1", MARKER_PORT))
 
 
-def verify_recorder_resources(calls, window, directory, compressed):
+def verify_recorder_resources(calls, window, directory, compressed, clock_enabled):
     mounts = Path("/proc/self/mountinfo").read_text().splitlines()
     mountpoint = directory.parent if compressed else directory
     if not any(line.split()[4] == str(mountpoint) and (
@@ -45,6 +46,8 @@ def verify_recorder_resources(calls, window, directory, compressed):
     cpuset = Path("/sys/fs/cgroup/cpuset.cpus.effective").read_text().strip()
     ranges = [part.split("-") for part in cpuset.split(",")]
     recorder_cpus = (WIRE_CPU, ZIP_CPU) if compressed else (WIRE_CPU,)
+    if clock_enabled:
+        recorder_cpus += (CLOCK_CPU,)
     if not all(any(int(bounds[0]) <= cpu <= int(bounds[-1]) for bounds in ranges) for cpu in recorder_cpus):
         raise SystemExit("As CPUs da captura precisam integrar o cpuset do contêiner.")
     def sibling(cpu):
@@ -102,9 +105,9 @@ def process_cpu_seconds(process):
 
 
 @contextmanager
-def record_wire(calls, window, compressed):
+def record_wire(calls, window, compressed, clock_enabled=False):
     directory = Path("/evidence/wire") if compressed else WIRE
-    verify_recorder_resources(calls, window, directory, compressed)
+    verify_recorder_resources(calls, window, directory, compressed, clock_enabled)
     pcap = directory / (CAPTURE + ".gz" if compressed else CAPTURE)
     log_path = directory / LOG
     argv = ["taskset", "-c", str(WIRE_CPU), "tcpdump", "-ni", "lo", "-Z", "root",
@@ -157,9 +160,13 @@ def main():
     from scenarios import P4_CODEC_BY_MODE
 
     recorder = nullcontext()
+    clock = nullcontext()
+    clock_enabled = os.environ.get("LUMINOR_DOCKER_CLOCK_CONTROL", "0")
     wire_enabled = os.environ.get("LUMINOR_DOCKER_WIRE", "0")
     if wire_enabled not in {"0", "1"}:
         raise SystemExit("LUMINOR_DOCKER_WIRE aceita 0 ou 1.")
+    if clock_enabled not in {"0", "1"} or (clock_enabled == "1" and wire_enabled != "1"):
+        raise SystemExit("O sidecar de relógio aceita 0 ou 1 e precisa da captura contínua de referência.")
     if wire_enabled == "1":
         if sys.argv[sys.argv.index("--mode") + 1] not in P4_CODEC_BY_MODE:
             raise SystemExit("A captura contínua exige um perfil P4 sem transcodificação.")
@@ -168,10 +175,13 @@ def main():
         wire_format = os.environ.get("LUMINOR_DOCKER_WIRE_FORMAT", "raw")
         if wire_format not in {"raw", "gzip"}:
             raise SystemExit("LUMINOR_DOCKER_WIRE_FORMAT aceita raw ou gzip.")
-        recorder = record_wire(calls, window, wire_format == "gzip")
+        recorder = record_wire(calls, window, wire_format == "gzip", clock_enabled == "1")
+        if clock_enabled == "1":
+            instances = int(sys.argv[sys.argv.index("--p4-instances") + 1])
+            clock = record_control(instances, MARKER_PORT)
     exit_status = None
     try:
-        with recorder:
+        with clock, recorder:
             try:
                 runpy.run_path(sys.argv[0], run_name="__main__")
             except SystemExit as exc:

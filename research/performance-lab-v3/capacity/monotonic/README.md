@@ -76,6 +76,42 @@ A prova Bridge 2×2 estendida passou em 96,256 s de captura, com 22.600 datagram
 
 Use `--media-hold-seconds 90` com e sem `--monotonic-probe` para medir sobrecarga em baixa taxa. Nos dois braços, o PCAP usa as mesmas opções de direção, link e tamanho de captura. O relatório `media-hold.json` registra tempo monotônico, quantidade de rodadas de RTP/RTCP e ticks acumulados por processo durante a janela. Compare custo por rodada e variação da cadência antes de levar o coletor a carga de capacidade.
 
+## Sidecar seletivo de SIP, NG e marcadores
+
+O perfil opt-in `CONTROL_ONLY` descarta tráfego de mídia antes de reservar o registro no ringbuf. O filtro confere IPv4/UDP e captura a porta 5060 com o SBC `192.168.56.20` em uma das pontas. Para NG exige `127.0.0.1` nas duas pontas e uma porta declarada em origem ou destino. Para marcadores exige `127.0.0.1` nas duas pontas e uma porta de destino declarada. Use as portas efetivas do ensaio, por exemplo 22250 e 22251 para o c128 2×2. No Docker, o gravador contínuo usa 31998 para as barreiras de início e fim e o gerador usa 31999 para a barreira final do controle.
+
+No PCAP histórico c500/300 s, `tcpdump -r` com a expressão seletiva retornou 62.031 datagramas. Eram 39.072 SIP, 22.958 NG e um marcador em 31999. O filtro excluiu 20.000 datagramas RTP em tuplas de mídia que usavam o número 22250. O maior registro tinha 5.129 bytes. O perfil conserva o limite de 8.192 bytes por trama e o ringbuf de 1.024 páginas. O auditor aceita até 250.000 registros e 256 MiB por fonte, com SHA-256 calculado em streaming. O índice de comparação fica em memória.
+
+Compile e gere a expressão do tcpdump a partir das mesmas opções usadas no seletor. O exemplo Bash usa as portas de uma execução Docker P4 com 2×2:
+
+```bash
+src=/repo/research/performance-lab-v3/capacity/monotonic
+cc -std=c11 -O2 -Wall -Wextra -Werror -DCONTROL_ONLY "$src/socket_probe.c" -o /tmp/probe-control
+control=(--ng-port 22250 --ng-port 22251 --marker-port 31998 --marker-port 31999)
+expression=$(/tmp/probe-control "${control[@]}" --print-filter)
+```
+
+Os dois coletores precisam estar ativos na mesma netns isolada antes do primeiro marcador. A coleta deve continuar até a drenagem, a barreira final e o fim do gravador contínuo. No fechamento, use SIGINT e confirme o status de cada processo.
+
+```bash
+umask 077
+LC_ALL=C tcpdump -n -i lo -Q in -y EN10MB --immediate-mode -U -s 0 -Z root \
+    -w /evidence/wall.pcap "$expression" 2>/evidence/tcpdump.log &
+tcpdump_pid=$!
+/tmp/probe-control "${control[@]}" >/evidence/monotonic.bin 2>/evidence/sidecar.stderr &
+probe_pid=$!
+# O harness aguarda “listening on lo” e “ready”, executa a carga e drena as sessões.
+kill -INT "$probe_pid" "$tcpdump_pid"
+wait "$probe_pid"
+wait "$tcpdump_pid"
+python3 -B "$src/protocol_canary.py" /evidence --control-only \
+    "${control[@]}" > /evidence/control-clock-report.json
+```
+
+`monotonic.bin` começa com os oito bytes `LMRCTL1\n`. Cada registro contém timestamp monotônico de 64 bits e tamanho de 32 bits em little-endian, seguidos dos bytes da trama. Timestamp e tamanho iguais a zero introduzem o contador final de descartes de 64 bits. O auditor verifica a bijeção byte a byte com o PCAP, zero descartes, INVITE/200 e BYE/200, comandos NG confirmados em ordem causal em cada porta declarada e presença de marcadores nas portas declaradas. Trama fora do filtro ou timestamp de controle empatado reprova a análise. `scope: sip_ng_control_only` identifica a evidência do sidecar. Mantenha a captura contínua de RTP, a contabilidade por DELETE, os recortes e os gates de mídia do ensaio normal.
+
+A compilação dos três perfis e os testes offline passaram. A aceitação do seletor pelo kernel, a equivalência ao vivo com tcpdump, a cobertura dos marcadores e o custo no degrau c128 exigem uma nova rodada. Meça o sidecar em braços com e sem instrumentação sob a mesma carga, com a CPU de coleta reservada em ambos. O código permanece fora do runner de capacidade.
+
 A primeira tentativa de medir sobrecarga ficou inválida no braço instrumentado. Os 22.448 datagramas foram pareados sem descartes. O único empate no relógio monotônico ocorreu entre dois egressos RTP com tuplas e SSRCs distintos. Seus ingressos correspondentes ocorreram 123,895 e 82,486 µs antes de ambos os egressos. Os artefatos estão em `E:/Luminor-SBC-evidence/bridge-p4-clock-cost-monotonic.d4ec1785`. Preserve o veredito do auditor estrito. A opção `--allow-independent-rtp-ties` deixa os egressos independentes sem ordem entre si, preserva todos os timestamps e mantém rejeição para empates em SIP, NG, RTCP, pares RTP e pacotes do mesmo fluxo. Use a opção apenas em uma nova rodada.
 
 A nova rodada instrumentada passou com 22.592 datagramas, três empates preservados entre egressos RTP independentes e três recuos no PCAP. Ambos os braços completaram 139 ciclos de mídia. O controle usou 0,62 s de CPU RTPengine, 0,39 s de tcpdump e 0,89 s do launcher nos 90,265 s de mídia. O braço instrumentado usou 0,72 s de RTPengine, 0,41 s de tcpdump, 0,39 s do leitor monotônico e 1,14 s do launcher em 90,594 s. A soma observada passou de 1,90 para 2,66 s de CPU, um aumento de 40,0% neste par de baixa taxa. Para ensaios de capacidade, qualifique em bloco independente uma captura SIP/NG integral e um registro RTP compacto ou amostral. Preserve a verificação contínua de cobertura e a contabilidade por DELETE. Os artefatos são `E:/Luminor-SBC-evidence/bridge-p4-clock-cost-control.14212be4` e `E:/Luminor-SBC-evidence/bridge-p4-clock-cost-independent-ties.2b19f02d`. SHA-256 do relatório monotônico `0b38984283a2c2d1013587616f67938398ef006bd707b6063f8efb5b2e140fef`.
