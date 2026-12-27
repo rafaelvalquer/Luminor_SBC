@@ -22,7 +22,9 @@ Bridge c1000 passou a 10 CAPS nos quatro braços, com 5.408 chamadas, 1.795.668 
 
 P4 PCMU c100 passou nas duas ordens a 10 CAPS, com 1.808 chamadas, 175.377 pares íntegros e zero sessões residuais. O 2×2 reduziu a CPU por pacote em 27,01% e 34,67%, com maior RSS e SIP p99. [P4 PCMU c100](candidate/README.md#pcmu-p4-em-c100)
 
-P4 G.729 c100 passou em dois pares elegíveis, com 1.808 chamadas, 176.057 pares íntegros e zero sessões residuais. O 2×2 reduziu CPU por pacote em 14,01% e 32,70%. A primeira inversão foi invalidada por SIPp externo à árvore do ensaio. Começou a repetição Bridge c1000 com janelas de 60 s. [G.729 c100](candidate/README.md#g729-p4-em-c100)
+P4 G.729 c100 passou em dois pares elegíveis, com 1.808 chamadas, 176.057 pares íntegros e zero sessões residuais. O 2×2 reduziu CPU por pacote em 14,01% e 32,70%. A primeira inversão foi invalidada por SIPp externo à árvore do ensaio. [G.729 c100](candidate/README.md#g729-p4-em-c100)
+
+A primeira tentativa Bridge c1000/60 s foi inválida para comparação. O braço 1×4 passou funcionalmente, mas um QEMU esteve ativo durante a drenagem, em 89 de 291 amostras. A fila encerrou a execução antes do 2×2. [Diretórios](EXECUTION_STATE.json)
 
 ## P10 · Replay por patamar e posição
 

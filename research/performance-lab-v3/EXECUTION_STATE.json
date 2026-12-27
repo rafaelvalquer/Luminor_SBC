@@ -330,6 +330,8 @@
     "p4_g729_c100_manifest_sha256": "b788335ba0c6834239a791b4db5d789983df52f0bbcd686e5948cc0bb5ba692c",
     "p4_c1000_w60_direct": "E:/Luminor-SBC-evidence/engine-p4-c1000-w60.Rd5WITMZ",
     "p4_c1000_w60_continuation": "E:/Luminor-SBC-evidence/engine-p4-c1000-w60-continuation.61TfcRWC",
+    "p4_c1000_w60_result": "Braço 1×4 passou funcionalmente e foi invalidado pela ocupação concorrente. QEMU apareceu após a janela de 60 s e esteve ativo em 89/291 amostras. Os outros braços foram cancelados pela fila.",
+    "mixed_rc2_validation_queue": "E:/Luminor-SBC-evidence/engine-mixed-rc2-canaries.rv5XGlKH",
     "rc2_decoded_audio": "E:/Luminor-SBC-evidence/engine-decoded-tones.sujVUbE2",
     "rc2_decoded_audio_manifest_sha256": "ee6ca6accfcc5949ed58b9473d5370475629aca4f2d34d79a5fee0baeb8c82af",
     "rc2_decoded_audio_result": "192 trechos com tom verificado em 1.143 janelas sustentadas. A inicialização de um decoder G.729 no meio da fixture reproduziu o transiente visto nas primeiras janelas dos recortes.",

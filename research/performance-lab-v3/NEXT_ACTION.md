@@ -1,6 +1,6 @@
 # Próxima ação
 
-A [engine experimental](candidate/README.md) aprovou a mídia Bridge c1000 nos quatro braços de 30 s. O delta de CPU por pacote em 2×2 foi +2,94% e −18,53%. PCMU e G.729 c100 passaram nas duas ordens e reduziram o custo em 2×2. Acompanhe Bridge c1000 de 60 s em `E:/Luminor-SBC-evidence/engine-p4-c1000-w60.Rd5WITMZ`. A fila verifica a ordem direta e lança a inversa se os dois braços passarem. Depois, avalie a repetibilidade antes da janela de cinco minutos e avance pass-through por codec. Use Standard como referência de transcoding.
+A [engine experimental](candidate/README.md) aprovou a mídia Bridge c1000 nos quatro braços de 30 s. O delta de CPU por pacote em 2×2 foi +2,94% e −18,53%. PCMU e G.729 c100 passaram nas duas ordens e reduziram o custo em 2×2. A tentativa Bridge c1000/60 s foi invalidada por QEMU concorrente durante a drenagem. A fila em `E:/Luminor-SBC-evidence/engine-mixed-rc2-canaries.rv5XGlKH` aguarda a bancada e valida Standard e Luminor. Após os canários, retome o bloco de 60 s em diretório novo. Use Standard como referência de transcoding.
 
 A [prova SIP P3](results/P3-KERNEL-QEMU.md#chamada-sip-via-opensips-b2bua) comprovou ancoragem PCMA, incremento de contadores em kernel e drenagem após BYE. Em Linux nativo reservado, confirme kernel, headers, módulo e daemon, qualifique o gerador externo e execute o controle pareado userspace/kernel com a mesma mídia antes de subir concorrência. Registre CPU de processo, CPU do host por núcleo e IRQ/softirq.
 
