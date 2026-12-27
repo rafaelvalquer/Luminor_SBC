@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+**Encerramento após 2xx tardio.** Em QEMU, a candidata `26ae87a4` reproduziu a ausência de ACK e BYE. A retenção experimental `64f4de26` encerrou a perna pelo peer e drenou o relay. Os intervalos até o 408 pertencem ao ensaio funcional. As referências para CPS, latência, jitter, CPU e RAM estão nas baselines por topologia. O próximo ensaio de desempenho segue Bridge c1000 na Ryzen, com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Comparação em laboratório](installation/v0.1.0-qualification-report.md#controle-com-a-retenção-experimental-da-p5).
+
 **Timeout nativo no pacote P5.** Os intervalos funcionais até o 408 foram 30,582 s e 29,373 s em QEMU. O caso concorrente preservou a mesma sessão de mídia e voltou a zero após BYE. As referências de CPS, latência, jitter, CPU e RAM ficam nas baselines por topologia. A hipótese de contenção em `ep->mtx` continua em avaliação. O próximo ensaio comparável é Bridge c1000 na Ryzen, atribuindo `ep->mtx` e contando `sys_enter_epoll_ctl`. [Capturas funcionais](installation/v0.1.0-qualification-report.md#timeout-nativo-do-invite-no-pacote-p5).
 
 **Publicação do diálogo no pacote P5.** O módulo instalado de `26ae87a4` passou cinco fluxos de chamada em QEMU, com drenagem e mídia bilateral nos controles diretos. A rodada foi funcional. As referências de CPS, latência, jitter, CPU e RAM estão nas baselines por topologia. A hipótese de contenção no `ep->mtx` do Bridge continua em avaliação. O próximo ensaio comparável é Bridge c1000 na Ryzen, atribuindo `ep->mtx` e contando `sys_enter_epoll_ctl`. [Prova funcional](installation/v0.1.0-qualification-report.md#publicação-do-diálogo-p5-no-pacote-instalado).

@@ -65,3 +65,64 @@ class SilentTimeoutTest(unittest.TestCase):
         ack["frame"] = 4
         bye["frame"] = 9
         self.assertTrue(check(capture, concurrent=True)[1])
+
+
+class LateFinalTest(unittest.TestCase):
+    def setUp(self):
+        self.final = packet(20, ALTERNATE, SBC, "late", "INVITE", status=200, to_tag="late-tag")
+        self.ack = packet(21, SBC, ALTERNATE, "late", "ACK", to_tag="late-tag")
+        self.ack["branch"] = "ack-branch"
+        self.bye = packet(22, SBC, ALTERNATE, "late", "BYE", to_tag="late-tag")
+        self.bye.update(cseq="2", branch="bye-branch")
+        ok = packet(23, ALTERNATE, SBC, "late", "BYE", status=200, to_tag="late-tag")
+        ok.update(cseq="2", branch="bye-branch")
+        self.capture = [
+            packet(10, CALLER, SBC, "ingress", "INVITE"),
+            packet(11, SBC, PRIMARY, "primary", "INVITE"),
+            packet(12, PRIMARY, SBC, "primary", "INVITE", status=503, to_tag="declined"),
+            packet(13, SBC, PRIMARY, "primary", "ACK", to_tag="declined"),
+            packet(14, SBC, ALTERNATE, "late", "INVITE"),
+            packet(16, SBC, CALLER, "ingress", "INVITE", status=408, to_tag="expired"),
+            packet(17, CALLER, SBC, "ingress", "ACK", to_tag="expired"),
+            packet(18, SBC, ALTERNATE, "late", "CANCEL"),
+            packet(19, ALTERNATE, SBC, "late", "CANCEL", status=200, to_tag="late-tag"),
+            self.final, self.ack, self.bye, ok,
+        ]
+
+    def test_recognizes_the_ordered_teardown(self):
+        self.assertEqual(WIRE["check"](self.capture, "late-2xx")[1], [])
+
+    def test_rejects_a_final_that_precedes_the_ingress_timeout(self):
+        self.final["frame"] = 15
+        self.assertIn("alternate 2xx preceded the ingress 408", WIRE["check"](self.capture, "late-2xx")[1])
+
+    def test_rejects_a_2xx_ack_reusing_the_invite_branch(self):
+        self.ack["branch"] = self.final["branch"]
+        self.assertIn("missing alternate ACK for final at frame 20", WIRE["check"](self.capture, "late-2xx")[1])
+
+    def test_rejects_a_bye_sent_before_the_ack(self):
+        self.ack["frame"] = 24
+        self.assertIn("BYE must follow the ACK and use a new branch and next CSeq for final at frame 20",
+                      WIRE["check"](self.capture, "late-2xx")[1])
+
+    def test_rejects_a_bye_reusing_the_ack_branch(self):
+        self.bye["branch"] = self.capture[-1]["branch"] = self.ack["branch"]
+        self.assertIn("BYE must follow the ACK and use a new branch and next CSeq for final at frame 20",
+                      WIRE["check"](self.capture, "late-2xx")[1])
+
+    def test_rejects_a_bye_reusing_the_invite_sequence(self):
+        self.bye["cseq"] = self.capture[-1]["cseq"] = self.final["cseq"]
+        self.assertIn("BYE must follow the ACK and use a new branch and next CSeq for final at frame 20",
+                      WIRE["check"](self.capture, "late-2xx")[1])
+
+    def test_rejects_a_bye_without_a_matching_200(self):
+        self.capture[-1]["branch"] = "another-transaction"
+        self.assertIn("missing BYE 200 for final at frame 20", WIRE["check"](self.capture, "late-2xx")[1])
+
+    def test_487_ack_reuses_the_invite_branch(self):
+        self.final["status"] = 487
+        capture = self.capture[:-2]
+        self.ack["branch"] = self.final["branch"]
+        self.assertEqual(WIRE["check"](capture, "487")[1], [])
+        self.ack["branch"] = "another-transaction"
+        self.assertIn("missing alternate ACK for final at frame 20", WIRE["check"](capture, "487")[1])

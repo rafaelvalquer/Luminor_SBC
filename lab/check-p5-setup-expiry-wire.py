@@ -52,7 +52,8 @@ def check(packets, mode):
 
     def acknowledgments(invite, final):
         return [p for p in requests(invite["source"], invite["destination"], "ACK")
-                if p["frame"] > final["frame"] and dialog(p) == dialog(final) and p["cseq"] == final["cseq"]]
+                if p["frame"] > final["frame"] and dialog(p) == dialog(final) and p["cseq"] == final["cseq"]
+                and p["branch"] and (p["branch"] == invite["branch"]) == (final["status"] >= 300)]
 
     legs = []
     for source, destination in ((CALLER, SBC), (SBC, PRIMARY), (SBC, ALTERNATE)):
@@ -87,6 +88,8 @@ def check(packets, mode):
         errors.append(f"missing or unexpected alternate INVITE final in {mode} case")
     if cancels and any(p["frame"] <= cancels[0]["frame"] for p in replies):
         errors.append("alternate final preceded CANCEL")
+    if mode == "late-2xx" and frames["408"] and any(p["frame"] <= frames["408"][0] for p in replies):
+        errors.append("alternate 2xx preceded the ingress 408")
     frames["alternate_final"] = [p["frame"] for p in replies]
     frames["alternate_ack"] = sorted({a["frame"] for p in replies for a in acknowledgments(alternate, p)})
     frames["alternate_bye"] = []
@@ -110,6 +113,12 @@ def check(packets, mode):
         else:
             if len({(p["cseq"], p["branch"]) for p in byes}) != 1:
                 errors.append(f"expected one BYE transaction for final at frame {first}")
+            first_acks = acknowledgments(alternate, tagged[0])
+            previous_branches = {a["branch"] for p in tagged for a in acknowledgments(alternate, p)}
+            previous_branches.update(("", alternate["branch"]))
+            if any(b["branch"] in previous_branches or b["cseq"] != str(int(alternate["cseq"]) + 1)
+                   or not any(a["frame"] < b["frame"] for a in first_acks) for b in byes):
+                errors.append(f"BYE must follow the ACK and use a new branch and next CSeq for final at frame {first}")
             if not any(p["status"] == 200 and dialog(p) == identity and p["frame"] > b["frame"]
                        for b in byes for p in finals(b, "BYE")):
                 errors.append(f"missing BYE 200 for final at frame {first}")
