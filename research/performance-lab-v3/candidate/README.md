@@ -306,6 +306,19 @@ Dois pollers registraram +3,54% e −19,22% de CPU por pacote. O RTP p99 de ida 
 
 Em c1000, o maior processo SBC abriu 4.006 descritores em 1×4 e 2.006 em 2×2, com limite brando de 10.240. Requalifique os descritores do controle antes dos patamares próximos de 2.500 chamadas e aplique o mesmo limite nos dois braços. Para c4000, quatro shards colocariam o SIPp em 1.000 chamadas por processo, perto do limite documentado de sua versão com `select()`. Qualifique a topologia de oito shards como um bloco próprio antes desse patamar.
 
+#### Perfis a confirmar no Docker do Ryzen
+
+| Modo | Perfil para avançar | Evidência direta |
+| --- | --- | --- |
+| Bridge PCMA | Compare 2×2 com o controle 1×4 em 500 chamadas. Leve 4×1 para a próxima comparação em quatro vCPUs. | c500/300 s a 10 CAPS com 2×2 e 1×4 na ordem direta. O 4×1 teve a menor CPU por pacote em c128 entre os braços de quatro vCPUs. |
+| Pass-through PCMU | Compare 4×1 com 2×2 e 1×4 a c252. Em oito vCPUs, mantenha 2×4 e 8×1 como finalistas de latência RTP e CPU. | 2×2 e 1×4 aprovaram c252/60 s a 10 CAPS. As quatro topologias de oito vCPUs aprovaram c128/30 s. |
+| Pass-through G.729 | Compare 4×1 com 2×2 e 1×4 a c252. Em oito vCPUs, 2×4 teve RTP p99 menor e 8×1 teve CPU por pacote menor. | c252/60 s em 2×2 e 1×4 nas duas ordens. As quatro topologias de oito vCPUs aprovaram c128/30 s. |
+| Transcoding Standard | Instância única com quatro pollers como referência. Repita o par poller-size 128 e 16. | c150/30 s a 10 CAPS com tons decodificados. |
+| Transcoding Luminor | Instância única com quatro pollers e poller-size 128 como candidata para repetir contra Standard. | c150/30 s a 10 CAPS com tons decodificados. O 2×2 de ambas as variantes ainda reprova no gate tonal. |
+| Tráfego misto | Preserve o canário Standard de instância única para qualificar contabilidade por classe antes de comparar topologias. | 40 chamadas Bridge PCMA e 40 com transcoding, a 4 CPS solicitados por classe, com drenagem. |
+
+Os blocos de oito vCPUs e suas limitações estão na branch `research/luminor-sbc-docker-topologies`. As medições de escala com o gerador fixo em oito shards usam `research/luminor-sbc-fixed-generator`. A prova de áudio e a comparação de orçamentos do RC.2 ficam em `research/luminor-sbc-docker-rc2`. Para promover um perfil, confirme os ganhos com ordem balanceada, ciclo de chamada completo, capacidade com margem e estabilidade nas janelas do plano.
+
 ### Bancada dedicada para capacidade
 
 No Docker do Ryzen, use a imagem local `sha256:d5aa1e34af0b3a8482423b6966c4cda8a2533f18e0961cff359607e8b1e94a71`. O executor [docker-isolated.sh](docker-isolated.sh) exige loopback sem rota padrão e mantém a captura em tmpfs antes de copiar as evidências. No PowerShell, defina `$repo` e `$runtime` com os caminhos absolutos do checkout e do runtime selado. Use em `$out` uma pasta nova e vazia de evidências.
