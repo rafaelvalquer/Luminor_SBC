@@ -2,7 +2,7 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
-O preflight do instalador agora recusa entradas repetidas no índice de pacotes. Em bancada offline, o manifesto original `213a9e3e` passou e uma cópia com uma linha repetida retornou código 1. A prova usou apenas `--validate-input`. O próximo bundle deve repetir o cenário com o instalador empacotado. [Resultados e hashes](docs/installation/v0.1.0-qualification-report.md#unicidade-das-entradas-do-manifesto-de-pacotes).
+O preflight do instalador agora recusa entradas repetidas no índice de pacotes. O manifesto original `213a9e3e` passou e uma cópia com uma linha repetida retornou código 1. O instalador empacotado repetiu os resultados em bancada offline com `--validate-input` e inventário Debian idêntico. [Resultados e hashes](docs/installation/v0.1.0-qualification-report.md#unicidade-das-entradas-do-manifesto-de-pacotes).
 
 ## Destino do 2xx tardio e publicação do diálogo
 
