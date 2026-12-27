@@ -3,6 +3,7 @@
 | Caso | Estado | Evidência |
 | --- | --- | --- |
 | Hostinger, repetição RC.2, correlacionar três BYEs | PASS diagnóstico | Associados todos os BYEs nas duas pernas e os deletes NG. Segundo ACK com branch distinta reproduziu o abort do UAS SIPp original. A fixture ajustada passou em PCMA e G.729, com BYE obrigatório e OPTIONS inesperado reprovado. [Quadros e reprodução](results/HOSTINGER-RC2-BYE.md) |
+| SBC completo, Hostinger, fixture ACK corrigida, Standard RC.2 a 28 CAPS | FAIL de latência | As 8.400 chamadas, o CDR, o áudio e a drenagem passaram. P99 interno de 23,497 ms sob variação de steal de 3,1% a 22,4%. [Resultado](results/HOSTINGER-RC2-BYE.md#controle-corrigido-a-28-caps) |
 | SBC completo, Hostinger Perfil F 16+16 CAPS/300 s | PASS exploratório | 9.600 chamadas, 116 sessões no pico NG amostrado, p99 interno 4,248 ms, 3.840.000 pacotes de mídia reconciliados sem descartes, 40 janelas tonais corretas, zero resíduos. [Resultados](results/SBC-COMPLETO.md) |
 | SBC completo, Hostinger poller 16, 1+1 CAPS/10 s | PASS funcional | 20 chamadas drenadas. Flag, binário e biblioteca Standard confirmados no processo. [Resultados](results/SBC-COMPLETO.md) |
 | SBC completo, Hostinger poller 16, 16+16 CAPS/300 s | PASS exploratório | Igualou 9.600 chamadas, p99 interno 3,653 ms e mídia completa. CPU do slice −5,79% e memória +1,37% na primeira comparação. Confirmação pareada em curso. [Resultados](results/SBC-COMPLETO.md) |

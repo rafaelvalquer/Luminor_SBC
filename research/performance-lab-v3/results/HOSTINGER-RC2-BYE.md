@@ -43,3 +43,17 @@ A suíte instrumental foi reproduzida em `/var/tmp/lf-a.baMAFgox/reference`. O S
 | Luminor RC.2 | `/var/tmp/lf.uJBqeI2u/luminor-p7-native.d1jeI12w/1-individual` | `efee7673b9f0235260282625ec3356be7a8b198bdc71c55c28914234d3bf3c7d` | 20 chamadas, zero falhas e zero sessões residuais |
 
 O executor verificou os mapeamentos da biblioteca selecionada, mídia bidirecional e observabilidade nos dois canários.
+
+## Controle corrigido a 28 CAPS
+
+O Standard RC.2 corrigido concluiu 8.400 chamadas, registrou 42.000 marcos CDR e mensagens Ladder, e drenou as sessões após 300 s a 14+14 CAPS. Foram observados 3.360.000 pacotes de mídia sem descartes. A auditoria contou 4.200 diálogos com ACK e 4.200 respostas 200 a BYE na perna de saída por classe. A captura dessa rodada teve zero diálogos com ACKs de branches Via distintas. A reprodução forçada em loopback é a evidência do cenário corrigido com ACK repetido.
+
+A auditoria interna correlacionou 8.400 chamadas e mediu p50 de 1,298 ms, p95 de 3,855 ms e p99 de 23,497 ms. O p99 foi 22,419 ms em Bridge e 23,646 ms em transcoding. A rodada reprovou no gate de 5 ms. CPU do slice de 198,441 s, 991.965.184 bytes de pico, 110 sessões no pico NG amostrado, zero throttling e 4.345 relatos EAGAIN no emissor de eventos. O SHA-256 de `result.json` é `1133d83b5c243e25023845e6b7b99883dd405fe22085d5d5e6a61477129dcc23`.
+
+| Intervalo UTC | Steal vCPU 0 / 1 do SBC | Iowait vCPU 2 do PostgreSQL | Uso vCPU 3 do gerador |
+| --- | ---: | ---: | ---: |
+| 20:57:24–20:58:24 | 3,1 / 3,1% | 21,2% | 16,2% |
+| 20:58:24–20:59:25 | 7,7 / 7,7% | 27,7% | 16,4% |
+| 20:59:25–21:00:25 | 22,4 / 22,2% | 32,4% | 13,6% |
+
+A rodada está em `/var/tmp/lf.1meL68l9/luminor-p7-native.fdPQjZle/1-individual`. As capturas têm hashes `98835d17c53b24c3f9913042b4e28393bd5090cccfe16b2ad2ba698cc3a6d249` (SIP/RTP) e `6e700a6237dc5f432904bbb3e13650a157afa3631b3744a7b993a53539caf984` (NG). As amostras de `/proc/stat` e RSS foram preservadas em `.work/profile-f-ack-fdPQjZle-cpu.txt`. A variação de agendamento e I/O impede usar este resultado como controle de eficiência. O Luminor corrigido permanece qualificado no canário. O braço de carga aguarda um controle corrigido que cumpra o gate.

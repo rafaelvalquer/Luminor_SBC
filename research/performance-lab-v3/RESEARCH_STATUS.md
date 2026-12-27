@@ -4,6 +4,8 @@
 
 Os três SIP 408 da repetição Luminor foram correlacionados nas pernas SIP e no NG. O SBC encaminhou os BYEs em 0,079–0,234 ms e a deleção NG respondeu após cada timeout. O receptor SIPp original reproduziu a falha ao receber segundo ACK com nova branch Via. A correção isolada da fixture aceita o ACK repetido, exige o BYE e continua rejeitando OPTIONS inesperado. A rodada histórica continua reprovada. [Quadros, hashes e reprodução](results/HOSTINGER-RC2-BYE.md)
 
+Os dois canários do SBC completo passaram com a fixture corrigida. O Standard RC.2 corrigido completou as 8.400 chamadas a 28 CAPS e conciliou CDR, mídia e drenagem, mas reprovou no p99 interno de 23,497 ms. A bancada variou de 3,1% a 22,4% de steal nas CPUs do SBC. [Resultado e amostras](results/HOSTINGER-RC2-BYE.md#controle-corrigido-a-28-caps)
+
 Na Hostinger, a reprodução do Perfil F passou em Bridge PCMA + Standard PCMA/G.729 a 16+16 CAPS por 300 s. Foram 9.600 chamadas, pico NG amostrado de 116, CPU do slice de 195,063 s, pico de 1.093.615.616 bytes e SIP interno p99 de 4,248 ms. A captura validou o fluxo bidirecional, 40 janelas tonais, ausência de descartes e zero resíduos. A candidata poller 16 passou no canário com flag e biblioteca confirmadas em `/proc`. [Patamares por máquina e reprodução](results/SBC-COMPLETO.md)
 
 Poller 16 igualou a carga mista de 16+16 CAPS/300 s, com 9.600 chamadas, 118 sessões no pico NG amostrado, p99 interno de 3,653 ms e mídia aprovada. A CPU do slice caiu 5,79% no primeiro par, com 1,37% a mais de memória. O controle instrumentado foi iniciado para confrontar o resultado na ordem inversa. [Evidências](results/SBC-COMPLETO.md#primeira-comparação-completa-em-carga-mista)

@@ -18,7 +18,12 @@
       },
       "reference_28": {
         "directory": "/var/tmp/lf.1meL68l9/luminor-p7-native.fdPQjZle/1-individual",
-        "classification": "RUNNING"
+        "result_sha256": "1133d83b5c243e25023845e6b7b99883dd405fe22085d5d5e6a61477129dcc23",
+        "media_process_sha256": "f7c2812ff67e2d2b2d3a4476c4351d212530d78b9e6226914fffaaa6d4c172a3",
+        "route_p99_ms": 23.497,
+        "bye_200_matched": 8400,
+        "ack_multiple_branches_observed": 0,
+        "classification": "FAIL_P99_ROTA"
       }
     },
     "experiment_source": "2899e98d4136c12284dc0cb519949e9742b5f21a",
