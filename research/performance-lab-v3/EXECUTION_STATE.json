@@ -13,9 +13,15 @@
     "bridge_c128_eight_dual_audit": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i2-wire-gzip-quiet160-guard.c34bb89c/audit.Rz03QIpb",
     "bridge_c128_eight_quad_audit": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i4-wire-gzip-quiet160-guard.f00206d0/audit.zN9YdJCC",
     "bridge_c128_eight_first_matrix": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i4-wire-gzip-quiet160-guard.f00206d0/audit.zN9YdJCC/matrix-eight.json",
+    "pcmu_c128_four_on_four_first_invalid": "E:/Luminor-SBC-evidence/docker-passthrough_g711-c128-w30-sbc4-i4-wire-gzip-quiet160-guard.e9b55349/audit.w6z8b1e7",
+    "pcmu_c128_four_on_four_clock": "E:/Luminor-SBC-evidence/docker-passthrough_g711-c128-w30-sbc4-i4-wire-gzip-quiet160-guard.e9b55349/ng-clock-inversion.json",
+    "g729_c128_four_on_four_first": "E:/Luminor-SBC-evidence/docker-passthrough_g729-c128-w30-sbc4-i4-wire-gzip-quiet160-guard.5c9fd93c",
+    "g729_c128_four_on_four_first_audit": "E:/Luminor-SBC-evidence/docker-passthrough_g729-c128-w30-sbc4-i4-wire-gzip-quiet160-guard.5c9fd93c/audit.NPiHPN9G",
+    "pcmu_c128_four_on_four_repeat": "E:/Luminor-SBC-evidence/docker-passthrough_g711-c128-w30-sbc4-i4-wire-gzip-quiet160-guard.c40cc432",
+    "pcmu_c128_four_on_four_repeat_audit": "E:/Luminor-SBC-evidence/docker-passthrough_g711-c128-w30-sbc4-i4-wire-gzip-quiet160-guard.c40cc432/audit.SuUXKFe1",
     "monotonic_socket_probe": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-probe.ecff116f",
     "rc2_single_eight_revision": "776e424d",
-    "next": "Auditar os canários RC.2 1×8 e preparar comparação Bridge com oito shards em ambos os orçamentos."
+    "next": "Completar 1×4 e 2×2 nos dois codecs pass-through em c128/30 s quando a bancada estiver livre."
   },
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",
