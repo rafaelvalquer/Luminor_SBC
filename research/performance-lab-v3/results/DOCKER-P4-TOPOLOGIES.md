@@ -63,3 +63,21 @@ O 2×4 passou com 908 chamadas, 257,0 ativas em média, 10 CAPS, sete gates e ze
 | Jitter máx. de ingresso | 6,392 ms | 4,547 ms |
 
 O custo do RTPengine aumentou 56,11% com oito vCPUs, o do SIPp aumentou 24,32% e o do contêiner aumentou 35,24%. RTP p99 aumentou 0,211 ms e jitter máximo de ingresso caiu 1,845 ms. A diferença de CPU manteve o sinal de c128. A diferença de RTP p99 mudou a este patamar. É a primeira ordem c256, com carga compartilhada e ainda abaixo de um limite demonstrado. SHA-256 de `cpu-budget-comparison.json` `537946543c9fdf5ec4c227702664aedb2a513beabcd54a851e0e1f5d95fa3de5`. [Diretórios](../EXECUTION_STATE.json)
+
+### Patamar c504/60 s
+
+O 2×4 passou nos sete gates a 10 CAPS com 1.156 chamadas concluídas, 505,017 chamadas ativas em média e zero resíduos. A auditoria verificou 11.652.482 registros contínuos sem perdas, duplicações ou reordenação. Nas 184 direções inteiramente observadas, houve 2.520 quadros por perna e no mínimo 145,304 ms do último quadro até o BYE. CPU RTPengine foi de 129,729% de um núcleo somando os daemons, RSS de 197,75 MiB, SIP p99 de 24,416 ms, RTP p95/p99 de 0,060/0,082 ms e jitter máximo de ingresso de 4,546 ms. O processo SIPp mais ocupado usou 8,576% de um núcleo. Dez avisos internos do SIPp foram avaliados pela captura independente aprovada. SHA-256 do replay `e548cac9e9de2c226e4501a3ed0d5ac3e9ed880fe3bfdf85e3de56d08caeb3f2`. O 2×2 correspondente iniciou no mesmo perfil. [Diretórios](../EXECUTION_STATE.json)
+
+O 2×2 correspondente passou nos sete gates com as mesmas 1.156 chamadas concluídas a 10 CAPS, média de 505,017 chamadas ativas e zero resíduos. A ordem foi 2×4 → 2×2 com o gerador de oito shards fixo.
+
+| Métrica em c504/60 s | 4 vCPUs, 2×2 | 8 vCPUs, 2×4 |
+| --- | ---: | ---: |
+| CPU RTPengine por pacote NG | 17,274 µs | 25,738 µs |
+| CPU SIPp por pacote NG | 19,803 µs | 23,939 µs |
+| CPU contêiner por pacote NG | 40,314 µs | 52,852 µs |
+| RSS SBC | 192,50 MiB | 197,75 MiB |
+| SIP p95 / p99 | 2,321 / 16,299 ms | 2,050 / 24,416 ms |
+| RTP ida p95 / p99 | 0,297 / 0,475 ms | 0,060 / 0,082 ms |
+| Jitter máx. de ingresso | 4,548 ms | 4,546 ms |
+
+Oito vCPUs usaram mais 49,00% de CPU do RTPengine por pacote e mais 31,10% de CPU de contêiner por pacote. O RTP p99 foi 0,393 ms menor e o SIP p99 aumentou 8,117 ms. A maior concorrência diretamente aprovada neste perfil é c504 em 60 s, com limite ainda aberto. A diferença precisa ser reproduzida na ordem inversa. SHA-256 da comparação `94c19c48c6c8b2048d28442974cfec2204d6e3757b98b6dcdb629f87981847e5`. [Diretórios](../EXECUTION_STATE.json)

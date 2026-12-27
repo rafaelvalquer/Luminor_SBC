@@ -6,6 +6,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+Bridge Docker com dois RTPengines e oito shards fixos aprovou c504/60 s em quatro e oito vCPUs a 10 CAPS, com 1.156 chamadas encerradas por braço e zero resíduos. Em quatro e oito vCPUs, a CPU RTPengine por pacote foi 17,274 e 25,738 µs, RSS 192,50 e 197,75 MiB, SIP p99 16,299 e 24,416 ms, RTP p99 0,475 e 0,082 ms e jitter de ingresso 4,548 e 4,546 ms. A próxima ação é repetir c504 com quatro vCPUs primeiro e conservar os oito shards. [Comparação](../research/performance-lab-v3/results/DOCKER-P4-TOPOLOGIES.md#patamar-c50460-s)
+
 Hipótese atual: o custo de Bridge c1000 decorre em parte da disputa do epoll de mídia compartilhado. Teste atômico: concluir o bloco randomizado do EXP-EPOLL-001 na Ryzen e comparar com o controle do bloco usando CPU sustentada. Confirmar os finalistas em ABBA e perf com o mesmo binário.
 
 O retorno prematuro de rtpengine_extra_args impediu a aplicação das flags de threads, A3 e io_uring em campanhas históricas. O perfil do controle em 187e042 e os microbenchmarks independentes continuam válidos em seus respectivos escopos. Aplique a classificação INCONCLUSIVE às comparações integradas afetadas.
