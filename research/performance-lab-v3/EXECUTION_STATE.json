@@ -1,5 +1,16 @@
 {
   "schema": 1,
+  "rc2_topology_checkpoint": {
+    "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-docker-rc2",
+    "single_eight_standard_audio": "E:/Luminor-SBC-evidence/docker-standard-c16-w30-i1-poller128-sbc8.481a515d/decoded-audio-audit.json",
+    "single_eight_luminor_audio": "E:/Luminor-SBC-evidence/docker-luminor-c16-w30-i1-poller128-sbc8.27cc87c0/decoded-audio-audit.json",
+    "dual_functional_revision": "5b6babb0",
+    "dual_reference_first_setup_refused": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-reference.dd0620f9",
+    "dual_reference_first_replay_failed": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-reference.132fb2ac",
+    "dual_reference_continuous_failed": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139",
+    "dual_reference_continuous_encoder_control": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139/rc2-level-and-encoder-control-v2.json",
+    "next": "Executar Optimized 2×2 com a mesma fixture Reference e auditar o resultado independentemente."
+  },
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",
   "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-dev",

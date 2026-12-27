@@ -308,6 +308,14 @@ Em c1000, o maior processo SBC abriu 4.006 descritores em 1×4 e 2.006 em 2×2, 
 
 ### Bancada dedicada para capacidade
 
+#### Canário funcional RC.2 em 2×2
+
+Use `run_bridge.py --arm 2x2 --lifecycle --rc2-variant reference --rc2-lib CAMINHO_REFERENCE --g729-lib CAMINHO_REFERENCE` no namespace local. Para Luminor, use `--rc2-variant optimized` e selecione o caminho Optimized apenas em `--rc2-lib`. O gerador mantém a fixture Reference. O canário valida quatro diálogos, dois por instância, mapeamento ELF por PID, CANCEL, re-INVITE, BYE e silêncio na sessão encerrada. Na versão `rc2-continuous-source-v2`, a fixture codificada e o estado do decoder se preservam entre as rajadas de cada direção quando o SSRC permanece ativo.
+
+Na execução Reference, o replay subordinado à versão contínua confirmou tuplas, sequência RTP e correspondência entre sockets e PCAP nas 17 fases. O gate de tom reprovou 10 de 232 análises, todas em recepção G.729 a 800 ou 1.040 Hz. A primeira janela reprovada tinha tom esperado dominante com fração de energia 0,669 e 133 amostras no limite de PCM após decodificação FFmpeg, frente a zero na entrada PCMA correspondente. Um controle offline com o encoder Reference reproduziu os 3.100 quadros das duas trilhas afetadas byte a byte, e a decodificação reproduziu as dez reprovações. A evidência localiza o desvio na cadeia de codec sob este estímulo. A extensão para voz e a causa interna permanecem pendentes. O resultado permanece reprovado e impede campanha de capacidade neste perfil.
+
+O artefato `rc2-level-and-encoder-control-v2.json` está em `E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139`, SHA-256 `88f1535c54e604817542b271cfb5cad79893900705dd494fc4501a699d632e1a`. Os testes de qualidade de voz real e RTCP transcodificado são etapas próprias.
+
 #### Canários Standard e Luminor RC.2 em 1×8
 
 Os dois canários Docker em `776e424d` concluíram 158 chamadas cada, a 4 CAPS, com 16 chamadas ativas e zero sessões residuais na janela de 30 s. Cada daemon sustentou oito pollers, um epoll de mídia e poller-size 128 nas vCPUs 0, 2, 4, 6, 16, 18, 20 e 22. O runtime usou RTPengine 12.5.1.31 com executável SHA-256 `702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8`. Standard mapeou a biblioteca Reference e Luminor mapeou a Optimized. A fixture usou a Reference em ambos os braços.
