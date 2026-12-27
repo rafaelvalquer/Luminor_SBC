@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 
+from sip_ladder_correlation import canonical_identity
 
 def profile(repo, path, scenario):
     template = repo / "engines/opensips/templates/p1-trunks.example.json"
@@ -78,8 +79,8 @@ def hep_event(frame):
     assert chunks[2] == b"\x11" and chunks[11] == b"\x01"
     ts = int.from_bytes(chunks[9], "big") + int.from_bytes(chunks[10], "big") / 1e6
     assert abs(ts - time.time()) < 5
-    ident = chunks[17].decode("ascii")
-    assert re.fullmatch(r"fixture-node:[a-f0-9]{32}:[a-f0-9]{64}", ident), "missing logical correlation"
+    ident = canonical_identity(chunks[17], len(frame))
+    assert ident.startswith("fixture-node:"), "missing logical correlation"
     return ident, sip_key(chunks[15], chunks[3], chunks[4],
                           int.from_bytes(chunks[7], "big"), int.from_bytes(chunks[8], "big"))
 

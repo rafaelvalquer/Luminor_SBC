@@ -12,7 +12,9 @@ import (
 	"github.com/rafaelvalquer/Luminor_SBC/internal/hepframe"
 )
 
-const maxDatagram = hepframe.MaxDatagram
+const listenerContextOverhead = 21 // :b1:IPv4:mask
+const maxDatagram = hepframe.MaxDatagram + listenerContextOverhead
+const maxLadderCorrelation = 162 + listenerContextOverhead
 
 var (
 	errDatagram = errors.New("invalid SIP trace datagram")
@@ -20,6 +22,32 @@ var (
 	bootPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
 	callPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 )
+
+type listenerContext struct {
+	address netip.Addr
+	mask    byte
+}
+
+func parseListenerContext(value string) (listenerContext, bool) {
+	version, endpoints, ok := strings.Cut(value, ":")
+	address, mask, separated := strings.Cut(endpoints, ":")
+	ip, err := netip.ParseAddr(address)
+	if !ok || !separated || version != "b1" || err != nil || !ip.Is4() || ip.IsUnspecified() || ip.IsMulticast() ||
+		len(mask) != 1 || mask[0] < '1' || mask[0] > '7' {
+		return listenerContext{}, false
+	}
+	return listenerContext{address: ip, mask: mask[0] - '0'}, true
+}
+
+func (c listenerContext) matches(endpoint netip.AddrPort, protocol byte) bool {
+	if endpoint.Addr() != c.address {
+		return false
+	}
+	if protocol == 17 {
+		return endpoint.Port() == 5060 && c.mask&1 != 0
+	}
+	return (endpoint.Port() == 5060 && c.mask&2 != 0) || (endpoint.Port() == 5061 && c.mask&4 != 0)
+}
 
 // Event holds only the metadata which can enter the collector queue or database.
 type Event struct {
@@ -46,7 +74,7 @@ func decodeHEP(packet []byte, listeners map[netip.AddrPort]bool) (Event, error) 
 
 func decodeHEPWindow(packet []byte, listeners map[netip.AddrPort]bool, window diagnosticWindow) (Event, error) {
 	var event Event
-	chunks, err := hepframe.Decode(packet)
+	chunks, err := hepframe.DecodeWithOverhead(packet, listenerContextOverhead)
 	if err != nil {
 		return event, errDatagram
 	}
@@ -79,13 +107,27 @@ func decodeHEPWindow(packet []byte, listeners map[netip.AddrPort]bool, window di
 	}
 	micros := binary.BigEndian.Uint32(chunks[10])
 	seconds := binary.BigEndian.Uint32(chunks[9])
-	if micros >= 1_000_000 || seconds == 0 || len(chunks[17]) > 162 {
+	if micros >= 1_000_000 || seconds == 0 || len(chunks[17]) > maxLadderCorrelation {
 		return event, errDatagram
 	}
 	node, bootAndID, ok := strings.Cut(string(chunks[17]), ":")
-	boot, id, separated := strings.Cut(bootAndID, ":")
+	boot, idAndContext, separated := strings.Cut(bootAndID, ":")
+	id, hint, hasContext := strings.Cut(idAndContext, ":")
 	if !ok || !separated || !nodePattern.MatchString(node) || !bootPattern.MatchString(boot) || !callPattern.MatchString(id) {
 		return event, errDatagram
+	}
+	canonicalIdentity := chunks[17][:len(node)+len(boot)+len(id)+2]
+	if len(packet)-(len(chunks[17])-len(canonicalIdentity)) > hepframe.MaxDatagram {
+		return event, errDatagram
+	}
+	localSrc, localDst := listeners[src], listeners[dst]
+	if hasContext {
+		context, valid := parseListenerContext(hint)
+		if !valid {
+			return event, errDatagram
+		}
+		localSrc = context.matches(src, chunks[2][0])
+		localDst = context.matches(dst, chunks[2][0])
 	}
 	msg, ok := decodeSIP(chunks[15])
 	if !ok {
@@ -94,14 +136,14 @@ func decodeHEPWindow(packet []byte, listeners map[netip.AddrPort]bool, window di
 	direction := "unknown"
 	var remote netip.AddrPort
 	switch {
-	case listeners[dst] && !listeners[src]:
+	case localDst && !localSrc:
 		direction, remote = "in", src
-	case listeners[src] && !listeners[dst]:
+	case localSrc && !localDst:
 		direction, remote = "out", dst
 	}
 	// Hashing happens before queuing; addresses, Call-ID and Via are never stored or logged.
 	peer := sha256.New()
-	peer.Write(chunks[17])
+	peer.Write(canonicalIdentity)
 	peer.Write([]byte{0, chunks[2][0]})
 	peer.Write([]byte(remote.String()))
 	peer.Write([]byte{0})

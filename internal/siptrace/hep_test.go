@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rafaelvalquer/Luminor_SBC/internal/hepframe"
 )
 
 const (
@@ -95,6 +97,60 @@ func TestInvalidDatagrams(t *testing.T) {
 				t.Fatal("accepted invalid packet")
 			}
 		})
+	}
+}
+
+func TestListenerContextTracksGenerationWithoutChangingTraceIdentity(t *testing.T) {
+	previous := map[netip.AddrPort]bool{netip.MustParseAddrPort("192.0.2.19:5060"): true}
+	current := map[netip.AddrPort]bool{netip.MustParseAddrPort("192.0.2.20:5060"): true}
+	legacy, err := decodeHEP(packetFor(initial, fixtureID, false), current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	classified, err := decodeHEP(packetFor(initial, fixtureID+":b1:192.0.2.20:1", false), previous)
+	if err != nil || classified.ID != legacy.ID || classified.Node != legacy.Node || classified.Boot != legacy.Boot ||
+		classified.Direction != "in" || classified.TransactionKey != legacy.TransactionKey {
+		t.Fatalf("issued listener context changed trace identity or classification: %+v %v", classified, err)
+	}
+	response, err := decodeHEP(packetFor(initial, fixtureID+":b1:192.0.2.20:1", true), previous)
+	if err != nil || response.Direction != "out" || response.TransactionKey != classified.TransactionKey {
+		t.Fatalf("response direction or pairing used the legacy listener: %+v %v", response, err)
+	}
+	unrelated, err := decodeHEP(packetFor(initial, fixtureID+":b1:192.0.2.21:1", false), current)
+	if err != nil || unrelated.Direction != "unknown" {
+		t.Fatalf("unrelated listener context used the legacy inventory: %+v %v", unrelated, err)
+	}
+}
+
+func TestListenerContextRejectsMalformedHints(t *testing.T) {
+	for _, suffix := range []string{":", ":b2:192.0.2.20:1", ":b1:192.0.2.20:8", ":b1:0.0.0.0:1", ":b1:192.0.2.20:0"} {
+		if _, err := decodeHEP(packetFor(initial, fixtureID+suffix, false), nil); err == nil {
+			t.Errorf("accepted malformed listener context %q", suffix)
+		}
+	}
+}
+
+func TestListenerContextSeparatesSignalingTransports(t *testing.T) {
+	context, ok := parseListenerContext("b1:192.0.2.20:5")
+	sip := netip.MustParseAddrPort("192.0.2.20:5060")
+	tls := netip.MustParseAddrPort("192.0.2.20:5061")
+	if !ok || !context.matches(sip, 17) || context.matches(sip, 6) || !context.matches(tls, 6) || context.matches(tls, 17) {
+		t.Fatal("listener context crossed UDP, TCP, or TLS binds")
+	}
+}
+
+func TestListenerContextPreservesLegacyDatagramBudget(t *testing.T) {
+	legacy := packetFor(initial, fixtureID, false)
+	padding := make([]byte, hepframe.MaxDatagram-len(legacy)-6)
+	if _, err := decodeHEP(withChunks(legacy, chunk(99, padding)), nil); err != nil {
+		t.Fatal("legacy datagram at the limit was rejected", err)
+	}
+	rich := packetFor(initial, fixtureID+":b1:192.0.2.20:1", false)
+	if _, err := decodeHEP(withChunks(rich, chunk(99, padding)), nil); err != nil {
+		t.Fatal("listener metadata consumed the legacy packet budget", err)
+	}
+	if _, err := decodeHEP(withChunks(rich, chunk(99, append(padding, 0))), nil); err == nil {
+		t.Fatal("listener context accepted an oversized canonical datagram")
 	}
 }
 

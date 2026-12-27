@@ -214,6 +214,12 @@ cat >/etc/systemd/system/luminor-sbc-signaling.service.d/integrated.conf <<'UNIT
 Wants=luminor-sbc-cdr-spool.service
 After=luminor-sbc-cdr-spool.service
 UNIT
+ladder_context=0
+if ((ladder)) && [[ $(/opt/luminor/sbc/bin/luminor-sip-trace-collector listener-context-version 2>/dev/null || :) == b1 ]]; then
+    ladder_context=1
+    printf 'Wants=luminor-sbc-sip-trace.service\nAfter=luminor-sbc-sip-trace.service\n' \
+        >>/etc/systemd/system/luminor-sbc-signaling.service.d/integrated.conf
+fi
 if ((durable)); then
     printf 'Wants=%s\nAfter=%s\n' "$storage_unit" "$storage_unit" >>/etc/systemd/system/luminor-sbc-signaling.service.d/integrated.conf
 fi
@@ -224,6 +230,17 @@ User=opensips
 Group=opensips
 SupplementaryGroups=luminor-sbc-evi
 UNIT
+if ((ladder_context)); then
+    printf 'Environment=LUMINOR_SIP_LADDER_BIND_CONTEXT=1\n' \
+        >>/etc/systemd/system/luminor-sbc-signaling.service.d/integrated.conf
+fi
+for unit in agent deploy deploy-recover@; do
+    dropin=/etc/systemd/system/luminor-sbc-$unit.service.d
+    install -d -m 0755 "$dropin"
+    printf '[Service]\nEnvironment=LUMINOR_SIP_LADDER_BIND_CONTEXT=%s\n' "$ladder_context" \
+        >"$dropin/ladder-context.conf"
+    chmod 0644 "$dropin/ladder-context.conf"
+done
 if ((durable)); then
     {
         printf 'Environment=LUMINOR_OBSERVABILITY_STORAGE=%s\n' "$storage"

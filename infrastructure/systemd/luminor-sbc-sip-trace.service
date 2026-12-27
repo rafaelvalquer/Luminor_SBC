@@ -5,13 +5,16 @@ ConditionPathExists=/etc/luminor/sbc/sip-trace.env
 ConditionPathExists=/etc/luminor/sbc/sip-trace-postgres-dsn
 
 [Service]
-Type=exec
+Type=notify
 DynamicUser=yes
+RuntimeDirectory=luminor-sbc-sip-trace
+RuntimeDirectoryMode=0755
 EnvironmentFile=/etc/luminor/sbc/sip-trace.env
 LoadCredential=sip-trace-postgres-dsn:/etc/luminor/sbc/sip-trace-postgres-dsn
 ExecStart=/opt/luminor/sbc/bin/luminor-sip-trace-collector
 Restart=on-failure
 RestartSec=3s
+TimeoutStartSec=6s
 TimeoutStopSec=10s
 NoNewPrivileges=yes
 CapabilityBoundingSet=

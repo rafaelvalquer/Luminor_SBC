@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
 	"os"
 	"os/signal"
@@ -23,6 +26,10 @@ func main() {
 }
 
 func run() int {
+	if len(os.Args) == 2 && os.Args[1] == "listener-context-version" {
+		fmt.Println("b1")
+		return 0
+	}
 	listen := flag.String("listen", "127.0.0.1:9060", "private HEP3 UDP loopback address")
 	listeners := flag.String("sip-listeners", os.Getenv("LUMINOR_SIP_TRACE_LISTENERS"), "comma-separated SIP IP:port values")
 	node := flag.String("node", os.Getenv("LUMINOR_SIP_TRACE_NODE"), "stable OpenSIPS/CDR node identifier")
@@ -44,6 +51,11 @@ func run() int {
 	config := siptrace.Config{
 		Listen: parsed, Node: *node, Retention: *retention, Queue: *queue, Report: report,
 		ObservabilityLevel: *level,
+	}
+	if socket := os.Getenv("NOTIFY_SOCKET"); socket != "" {
+		config.OnListen = func() error {
+			return notifyReady(os.Getenv("RUNTIME_DIRECTORY"), socket)
+		}
 	}
 	if *until != "" {
 		deadline, err := time.Parse(time.RFC3339, *until)
@@ -87,6 +99,37 @@ func run() int {
 		return 1
 	}
 	return 0
+}
+
+func notifyReady(directory, socket string) error {
+	if err := publishListenerContext(directory); err != nil {
+		return fmt.Errorf("publish SIP trace listener readiness: %w", err)
+	}
+	connection, err := net.DialTimeout("unixgram", socket, time.Second)
+	if err != nil {
+		return fmt.Errorf("connect to systemd readiness socket: %w", err)
+	}
+	defer connection.Close()
+	if err := connection.SetWriteDeadline(time.Now().Add(time.Second)); err != nil {
+		return err
+	}
+	_, err = connection.Write([]byte("READY=1"))
+	return err
+}
+
+func publishListenerContext(directory string) error {
+	file, err := os.CreateTemp(directory, ".listener-context-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, writeErr := fmt.Fprintf(file, "b1 %d\n", os.Getpid())
+	modeErr := file.Chmod(0644)
+	closeErr := file.Close()
+	if err := errors.Join(writeErr, modeErr, closeErr); err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), filepath.Join(directory, "listener-context"))
 }
 
 func postgresConfig(path string) *pgxpool.Config {

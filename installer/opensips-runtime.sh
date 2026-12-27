@@ -448,6 +448,69 @@ journal_is_usable() {
        $(stat -c '%d:%a:%h' -- "$file") == "$expected_device:640:1" ]]
 }
 
+ladder_collector_can_receive_context() {
+    local pid= marker_pid= capability= extra= attempt
+    local marker=/run/luminor-sbc-sip-trace/listener-context
+    for attempt in {1..15}; do
+        pid=$(systemctl show --property=MainPID --value luminor-sbc-sip-trace.service 2>/dev/null) || return 1
+        if [[ $pid =~ ^[1-9][0-9]*$ && -f $marker && ! -L $marker ]] &&
+           read -r capability marker_pid extra < "$marker" &&
+           [[ $capability == b1 && $pid == "$marker_pid" && -z $extra ]]; then
+            return 0
+        fi
+        if ((attempt < 15)); then sleep .1; fi
+    done
+    # During an outage the installed pair still needs to emit the enriched format.
+    # A live process with no matching readiness marker can be an older collector.
+    [[ $pid == 0 ]]
+}
+
+render_ladder_bind_context() {
+    local context
+    local correlation='^[[:space:]]*pv_printf\(\$var\(ladder_correlation\), "[A-Za-z0-9_.-]+:\$shv\(cdr_generation\):\$var\(ladder_call\)"\);$'
+    if [[ ${LUMINOR_SIP_LADDER_BIND_CONTEXT:-0} != 1 ]] ||
+       ! grep -Fq 'trace("luminor_ladder", "b", "sip", , , $var(ladder_correlation));' "$config"; then
+        cat
+        return
+    fi
+    if ! context=$(LC_ALL=C awk -v correlation="$correlation" '
+        $0 ~ correlation { correlations++ }
+        $0 == "socket=udp:127.0.0.1:15060" { next }
+        /^socket=(udp|tcp|tls):/ {
+            count = split($0, socket, ":")
+            octets = split(socket[2], address, /[.]/)
+            if (count != 3 || octets != 4 || (ip != "" && ip != socket[2]) || seen[socket[1]]++) invalid = 1
+            for (i = 1; i <= octets; i++)
+                if (address[i] !~ /^(0|[1-9][0-9]?[0-9]?)$/ || address[i]+0 > 255) invalid = 1
+            ip = socket[2]
+            if (socket[1] == "socket=udp" && socket[3] == "5060") mask += 1
+            else if (socket[1] == "socket=tcp" && socket[3] == "5060") mask += 2
+            else if (socket[1] == "socket=tls" && socket[3] == "5061") mask += 4
+            else invalid = 1
+        }
+        END {
+            if (invalid || correlations != 1 || !mask) exit 1
+            printf "b1:%s:%d\n", ip, mask
+        }
+    ' "$config"); then
+        echo 'SIP Ladder bind context requires canonical SIP sockets and correlation' >&2
+        cat
+        return
+    fi
+    if [[ $mode == --activate || $mode == --start ]] && ! ladder_collector_can_receive_context; then
+        echo 'Running SIP Ladder collector did not confirm bind context support' >&2
+        cat
+        return
+    fi
+    LC_ALL=C awk -v correlation="$correlation" -v context="$context" '
+        $0 ~ correlation {
+            sub(/"\);$/, ":" context "\");")
+            print "# luminor-ladder-bind-context: b1"
+        }
+        { print }
+    '
+}
+
 if [[ $mode != --check ]]; then
     temporary=$(mktemp -- "$(dirname -- "$destination")/.opensips-runtime.XXXXXXXX")
 else
@@ -456,7 +519,7 @@ fi
 trap 'rm -f -- "$temporary"' EXIT
 {
     printf 'mpath="%s/"\nmpath="%s/"\n' "${patched%/}" "$stock"
-    write_artifact
+    write_artifact | render_ladder_bind_context
     if [[ $metrics == 1 ]]; then
         # Add the exporter after the artifact so its modules are not available
         # to earlier artifact module-parameter directives.

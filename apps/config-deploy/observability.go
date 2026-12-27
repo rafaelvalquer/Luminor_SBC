@@ -45,6 +45,7 @@ type observabilityPolicy struct {
 	rtcpWindowJournal   string
 	rtcpDeferredReoffer bool
 	ladder              bool
+	ladderBindContext   bool
 	framedCDR           bool
 	routingR2           bool
 	routingAdmission    bool
@@ -120,11 +121,12 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 		return observabilityPolicy{}, errors.New("routing admission requires standard observability and routing journal r2")
 	}
 	policy := observabilityPolicy{
-		cdrSubscription:  journalSubscription(artifact, "E_LUMINOR_CDR_JOURNAL"),
-		ladder:           len(declared.Trunks) != 0,
-		framedCDR:        format == "v2",
-		routingR2:        routingFormat == "r2",
-		routingAdmission: admission,
+		cdrSubscription:   journalSubscription(artifact, "E_LUMINOR_CDR_JOURNAL"),
+		ladder:            len(declared.Trunks) != 0,
+		ladderBindContext: len(declared.Trunks) != 0 && os.Getenv("LUMINOR_SIP_LADDER_BIND_CONTEXT") == "1",
+		framedCDR:         format == "v2",
+		routingR2:         routingFormat == "r2",
+		routingAdmission:  admission,
 	}
 	if !cdrFrameArtifactMatches(artifact, policy.framedCDR) {
 		return observabilityPolicy{}, errors.New("compiled CDR journal format does not match the declared profile")
@@ -277,7 +279,7 @@ func (policy observabilityPolicy) consumersReady(ctx context.Context) error {
 	if policy.rtcpWindowJournal != "" && !journalFileReady(policy.rtcpWindowJournal) {
 		return errors.New("RTCP W2 journal is unavailable")
 	}
-	if policy.ladder && !ladderListening(ctx) {
+	if policy.ladder && !ladderListening(ctx, policy.ladderBindContext) {
 		return errors.New("SIP Ladder listener is unavailable")
 	}
 	return nil
@@ -327,7 +329,7 @@ func readReplayMetrics(ctx context.Context, client *http.Client, path string, ga
 	return nil
 }
 
-func ladderListening(ctx context.Context) bool {
+func ladderListening(ctx context.Context, bindContext bool) bool {
 	output, err := exec.CommandContext(ctx, "/usr/bin/systemctl", "show", "--property=MainPID", "--value", sipTraceUnit).Output()
 	if err != nil {
 		return false
@@ -335,6 +337,12 @@ func ladderListening(ctx context.Context) bool {
 	pid, err := strconv.Atoi(strings.TrimSpace(string(output)))
 	if err != nil || pid <= 0 {
 		return false
+	}
+	if bindContext {
+		marker, err := os.ReadFile("/run/luminor-sbc-sip-trace/listener-context")
+		if err != nil || string(marker) != fmt.Sprintf("b1 %d\n", pid) {
+			return false
+		}
 	}
 	current, err := os.Stat("/proc/self/ns/net")
 	if err != nil {
@@ -419,6 +427,9 @@ func (policy observabilityPolicy) runtimeReady(config []byte) error {
 	}
 	if policy.ladder && !ladderEmitting(string(config)) {
 		return errors.New("active OpenSIPS runtime lacks SIP Ladder emission")
+	}
+	if policy.ladderBindContext && !strings.Contains("\n"+string(config)+"\n", "\n# luminor-ladder-bind-context: b1\n") {
+		return errors.New("active OpenSIPS runtime lacks SIP Ladder listener context")
 	}
 	return nil
 }

@@ -18,6 +18,7 @@ type Config struct {
 	ObservabilityLevel string
 	DiagnosticUntil    time.Time
 	Report             func(Stats)
+	OnListen           func() error
 }
 
 const (
@@ -107,6 +108,11 @@ func Run(ctx context.Context, config Config, store Store) error {
 		return errors.New("could not open SIP trace loopback listener")
 	}
 	defer conn.Close()
+	if config.OnListen != nil {
+		if err := config.OnListen(); err != nil {
+			return err
+		}
+	}
 	return collect(ctx, config, listeners, conn, opensipsHEPPort, store, policy)
 }
 

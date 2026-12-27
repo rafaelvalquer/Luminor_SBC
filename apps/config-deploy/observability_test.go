@@ -270,6 +270,25 @@ func TestRuntimeVerifiesLadderEmission(t *testing.T) {
 	}
 }
 
+func TestSelectedLadderContextRequiresEnrichedRuntime(t *testing.T) {
+	t.Setenv("LUMINOR_SIP_LADDER_BIND_CONTEXT", "1")
+	profile := `{"observability":{"level":"standard","sip_ladder_trunks":["pbx"]}}`
+	artifact := strings.Join([]string{
+		testCdrSubscription, testRoutingSubscription, "socket=hep_udp:127.0.0.1:9061",
+		`trace("luminor_ladder", "b", "sip", , , $var(ladder_correlation));`,
+	}, "\n")
+	policy, err := observabilityRequirements([]byte(profile), artifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !policy.ladderBindContext || policy.runtimeReady([]byte(artifact)) == nil {
+		t.Fatal("selected listener context accepted a legacy runtime")
+	}
+	if err := policy.runtimeReady([]byte(artifact + "\n# luminor-ladder-bind-context: b1\n")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDeclaredCDRFrameRequiresMatchingArtifact(t *testing.T) {
 	const v2 = `{"observability":{"level":"essential","cdr_journal_format":"v2"}}`
 	const v1 = `{"observability":{"level":"essential","cdr_journal_format":"v1"}}`

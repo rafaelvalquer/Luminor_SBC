@@ -52,6 +52,52 @@ def legacy_secure_failover_profile():
 
 class RoutingCompilerTest(unittest.TestCase):
     @unittest.skipUnless(os.name == "posix", "OpenSIPS launcher requires POSIX")
+    def test_ladder_listener_context_is_rendered_only_for_compatible_collector(self):
+        launcher = OPEN_SIPS.parents[1] / "installer/opensips-runtime.sh"
+        with TemporaryDirectory() as folder:
+            work = Path(folder)
+            runtime, artifact, output = (work / name for name in (launcher.name, "saved.cfg", "active.cfg"))
+            opensips, marker, systemctl = (work / name for name in ("opensips", "listener-context", "systemctl"))
+            source = launcher.read_text(encoding="utf-8")
+            runtime.write_text(source.replace("/usr/sbin/opensips", str(opensips))
+                               .replace("/usr/lib/luminor/sbc/opensips", str(work / "engine"))
+                               .replace("/run/luminor-sbc-sip-trace/listener-context", str(marker))
+                               .replace("{1..15}", "{1..2}").replace("attempt < 15", "attempt < 2"),
+                               encoding="utf-8")
+            opensips.write_text('#!/bin/sh\n[ "$2" = -f ] && cat "$3"\n', encoding="utf-8")
+            systemctl.write_text('#!/bin/sh\nprintf "%s\\n" "$COLLECTOR_PID"\n', encoding="utf-8")
+            opensips.chmod(0o755)
+            systemctl.chmod(0o755)
+            modules = work / "engine/modules"
+            modules.mkdir(parents=True)
+            names = ("tm.so", "rtp_relay.so", "b2b_logic.so")
+            for name in names:
+                (modules / name).touch()
+            (modules / "module-sha256.txt").write_text(
+                "".join(f"{sha256(b'').hexdigest()}  {name}\n" for name in names), encoding="utf-8")
+            correlation = '    pv_printf($var(ladder_correlation), "fixture:$shv(cdr_generation):$var(ladder_call)");\n'
+            trace = '    trace("luminor_ladder", "b", "sip", , , $var(ladder_correlation));\n'
+            sockets = "socket=udp:192.0.2.20:5060\nsocket=tls:192.0.2.20:5061\nsocket=udp:127.0.0.1:15060\n"
+            env = {"PATH": f"{work}:{os.environ['PATH']}", "LUMINOR_SIP_LADDER_BIND_CONTEXT": "1"}
+            for pid, marker_contents, case_mode, suffix in (
+                ("23", "b1 23\n", "--start", True),
+                ("23", "b1 22\n", "--start", False),
+                ("0", "b1 22\n", "--start", True),
+                ("23", "", "--check", True),
+            ):
+                with self.subTest(pid=pid, marker=marker_contents, mode=case_mode):
+                    artifact.write_text(sockets + correlation + trace, encoding="utf-8")
+                    marker.write_text(marker_contents, encoding="utf-8")
+                    command = ["bash", runtime, case_mode, artifact]
+                    if case_mode == "--start":
+                        command.append(output)
+                    result = subprocess.run(command, env={**env, "COLLECTOR_PID": pid},
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(":b1:192.0.2.20:5" in result.stdout, suffix)
+                    self.assertNotIn(":b1:", artifact.read_text(encoding="utf-8"))
+
+    @unittest.skipUnless(os.name == "posix", "OpenSIPS launcher requires POSIX")
     def test_w2_deferred_runtime_requires_paired_fixed_transcode_capability(self):
         launcher = OPEN_SIPS.parents[1] / "installer/opensips-runtime.sh"
         env = {

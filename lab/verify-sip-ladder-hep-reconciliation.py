@@ -7,15 +7,15 @@ import re
 import struct
 import subprocess
 
+from sip_ladder_correlation import canonical_identity
 
 TRACKED = {"INVITE", "ACK", "BYE", "CANCEL", "OPTIONS", "REGISTER", "PRACK", "SUBSCRIBE",
            "NOTIFY", "PUBLISH", "INFO", "REFER", "MESSAGE", "UPDATE"}
-IDENTITY = re.compile(rb"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}:[a-f0-9]{32}:[a-f0-9]{64}$")
 CSEQ = re.compile(rb"(?im)^CSeq:[ \t]*(\d+)[ \t]+([A-Z]+)[ \t]*\r?$")
 
 
 def hep_event(payload):
-    assert 6 <= len(payload) <= 32768
+    assert 6 <= len(payload) <= 32789
     assert payload[:4] == b"HEP3" and int.from_bytes(payload[4:6], "big") == len(payload)
     chunks = {}
     offset = 6
@@ -26,7 +26,8 @@ def hep_event(payload):
             assert kind not in chunks and kind != 16
             chunks[kind] = payload[offset + 6:offset + size]
         offset += size
-    assert chunks[11] == b"\x01" and IDENTITY.fullmatch(chunks[17])
+    assert chunks[11] == b"\x01"
+    identity = canonical_identity(chunks[17], len(payload))
     assert len(chunks[9]) == len(chunks[10]) == 4
     seconds, micros = int.from_bytes(chunks[9], "big"), int.from_bytes(chunks[10], "big")
     assert seconds > 0 and micros < 1_000_000
@@ -39,7 +40,7 @@ def hep_event(payload):
     method = method if method in TRACKED else "OTHER"
     first = headers.split(b"\r\n", 1)[0]
     code = int(first.split(b" ", 2)[1]) if first.startswith(b"SIP/2.0 ") else 0
-    return chunks[17].decode("ascii"), stamp, method, int(numeric), code
+    return identity, stamp, method, int(numeric), code
 
 
 def read_capture(path):
