@@ -689,6 +689,40 @@ O manifesto experimental `783159fc034209debe288f07719c01c6448f1aad8d9775ee35efb0
 
 O verificador com `--expect expired` passou na captura e a auditoria do BYE confirmou CSeq 3 nos quadros 36 e 37. A captura tem SHA-256 `15ae140c253c68697a603bf2cfd2fee7425dc1cc1b87d7a5b3b3a03626a17cd8`. O índice `validated-sha256.txt`, em `LuminorP7Recovery:/root/luminor-p7/p5-lifecycle-failover.uTpLTL/evidence`, tem SHA-256 `2f3d1331908ed1c53111a06609e1df14a1598116fd21464143892253b6e8d909`.
 
+#### Decisão do 2xx antes da seleção no TM
+
+O módulo experimental reserva o processamento da resposta sob a mesma trava `LOCK_REPLIES` usada pelo cleaner, antes de parar timers ou invocar callbacks. O cleaner pode adiar a expiração enquanto houver um worker nessa etapa. O limite continua vinculado ao prazo original da tupla. A pausa da fixture ocorre depois da reserva e antes da seleção do vencedor no TM.
+
+Quando a expiração vence, o TM encaminha o 2xx à seleção nativa após validar a resposta pelo contexto retido. Esse caminho mantém o encerramento dos timers, a entrada em WAIT e a limpeza posterior da célula. Depois da seleção, o ACK e o BYE usam o contexto retido com o lock liberado e o callback de estabelecimento fica suprimido. O TM mantém a referência da transação durante o processamento. A mudança segue restrita a um INVITE inicial local com oferta SDP em uma perna UDP IPv4.
+
+A configuração de bancada ativa a rota síncrona `luminor_cdr_reply` no TM. Um primeiro controle com a elegibilidade limitada a transações sem `onreply` completou o failover, porém ficou fora da corrida instrumentada. A variante atual permite a rota síncrona. Se o processamento entrar em suspensão assíncrona, o handoff devolve a reserva e conserva a referência nativa. A seleção volta a conferir o abandono quando é retomada. Os efeitos de uma rota de retomada configurada pelo operador ainda exigem teste próprio.
+
+O manifesto experimental `09a8ee25fbe6797ad83daf5f030783f11f1d6395ea1358dbc24311b62cf66b5f` confirmou a preservação com a rota síncrona. Durante a pausa de cinco segundos o cleaner adiou a remoção três vezes. O 200 da alternativa chegou aos 2,121 s e o da origem, aos 7,147 s. As duas pernas completaram ACK e BYE/200 e o relay passou de uma sessão a zero. O índice `validated-sha256.txt` em `LuminorP7Recovery:/root/luminor-p7/p5-tm-preselect.IKzZr6/evidence` tem SHA-256 `ee872cfea3d36a58b19462fc977da30761137f3af96c0d23c18319145751f16f`.
+
+`lab/inject-p5-setup-selection-pause.py <árvore descartável> --seconds 5` introduz a pausa em uma cópia já preparada com o patch de laboratório. Use 12 segundos para cruzar o limite de preservação. O journal permite cruzar o hash e label do worker pausado com os da remoção da célula TM. O empacotador recusa a opção de instrumentação para distribuição. A referência para o contrato de locks e callbacks é a [fonte OpenSIPS 3.6.10](https://github.com/OpenSIPS/opensips/blob/3.6.10/modules/tm/t_reply.c).
+
+O controle de chamada direta usou a imagem `luminor-sbc-lab:candidate-20261224` com OpenSIPS 3.6.10-1 e RTPengine 12.5.1.31-1. Em um contêiner sem rede externa e com PID 1 separado, `LUMINOR_LAB_COLLECT_BASELINE=0 LUMINOR_LAB_P1_NUMBER=7000 bash lab/run-p0-isolated.sh pcma /evidence/direct` confirmou os dois diálogos, 200 pacotes PCMA por ponta sem amostras ausentes, tons de 880 Hz e 440 Hz em 20 de 20 janelas e zero sessões no fim. A captura está em `.worktrees/p5-sip-prototype-input/direct-evidence-20261227/direct/call.pcap`, SHA-256 `8c8a474c08e59de696580e3489a0a446c26db84f2e08e2aa191b3fafeccbb897`. Esse controle usa os módulos instalados na imagem.
+
+#### CANCEL antes da seleção da resposta no TM
+
+O controle em `p5-preselection-cancel.ZmCF6A` reproduziu a falha durante a pausa de cinco segundos. O ingresso recebeu 200/CANCEL e 487/INVITE. Na alternativa, o 200/INVITE não recebeu ACK nem BYE. O PCAP tem SHA-256 `07fef8622a8a3f22bee9e297cdb5abfccf3981c17771404880cd9b50cb43d794` e falhou no verificador de CANCEL concorrente.
+
+No manifesto experimental `f11ea02e4ca34c0f211203a6df204cda64b66342dd80f2c11d3e080001488e35`, o B2BL solicita a retenção ao processar o CANCEL inicial, enquanto a perna alternativa ainda está acessível. O TM só arma essa retenção se um worker já reservou o processamento do 2xx. O CANCEL comum segue a transação nativa.
+
+Em Debian 13 QEMU, o ingresso cancelou aos 2,567 s, cerca de meio segundo após o envio do 200 pela alternativa. A origem completou CANCEL/200 e 487/ACK nos quadros 23/25 e 33/35. A alternativa completou 200/ACK e BYE/200 nos quadros 21/36 e 37/38. O mesmo guest completou o failover normal e o CANCEL comum. O journal registrou um único armamento por CANCEL, os três casos terminaram com zero sessões NG e nenhuma das capturas teve descarte no kernel.
+
+As evidências ficam em `LuminorP7Recovery:/root/luminor-p7/p5-tm-preselect.2HMv1K`. O SHA-256 do PCAP do CANCEL concorrente é `7d8077e6e954b3d797810e8011d61d7893c3345a686cfd79ae88637ac6018314` e o de `evidence/validated-sha256.txt` é `b6dfe46fe153c166f3cbacb29ecf2e594079daf0a45eb83ece5248060a365771`. A fixture comprovou a rota CDR síncrona. A integração ainda exige revisão independente, os controles fora desse recorte e um pacote sem instrumentação.
+
+#### Expiração antes da seleção e remoção da transação TM
+
+O manifesto `5210c488767f5484bf92e4782cc19ed901c77871f39e80f4253b125fe20fda2d` executou o mesmo mecanismo experimental com pausa de 12 s. O 200 saiu da alternativa aos 2,074 s e o cleaner adiou a expiração sete vezes. O 408 chegou ao ingresso aos 11,215 s, seguido do ACK, nos quadros 25 e 26. A alternativa recebeu ACK aos 14,091 s e BYE aos 14,100 s. O 200 confirmou o BYE na mesma transação, nos quadros 33 e 34. O ingresso não recebeu 2xx de INVITE. O failover de controle completou e ambas as chamadas drenaram a zero sessões NG, sem descartes de captura.
+
+O journal ligou a reserva às 15h43min03s e a remoção da célula do hash às 15h43min45s pelo mesmo `hash=64166 label=1761306670`. O armamento de WAIT ocorreu às 15h43min12s. A diferença observada entre armamento e remoção foi de 33 s, com resolução de um segundo no journal. A fixture aguarda o ciclo posterior de WAIT. A remoção do hash comprova o fim da consulta daquela célula nesse ensaio.
+
+Em `LuminorP7Recovery:/root/luminor-p7/p5-tm-preselect.0cQfmF`, o PCAP da expiração tem SHA-256 `5e41b84a5049efeeaf91ae1ea821f18168d49fa12a98fde29325d295068fd9d8`, o índice `evidence/validated-sha256.txt` tem SHA-256 `7997097438330c3cccefe6734182a1b8c740b3114c94f79fef23118abefaeb3b` e `evidence/tm-removal.txt` tem SHA-256 `02cdcea7c81f1d2af15f6050ff7f73c44e14743ba18d1f7128f4e367a5a38798`. As 13 regressões do verificador incluem a falta de BYE e o 200 de outra transação na expiração.
+
+O próximo controle funcional é repetir os interleavings com várias chamadas ativas, incluindo uma chamada sem pausa ao lado da expiração e do CANCEL. O ciclo assíncrono da rota de resposta e QG4, QG5 e QG10 continuam pendentes de evidência para a integração. [Quality First](quality-first.md).
+
 ## Prévia HMR no console Alpha
 
 No simulador de rotas, selecione **HMR de INVITE inicial** ou **HMR de resposta ao INVITE**. Informe a revisão, o trunk de ingresso e a mensagem SIP. Para resposta, informe também o número recebido no INVITE. A prévia exibe original, resultado, cabeçalhos alterados, mapeamento de código e hashes da revisão. O conteúdo é exibido como texto. A interface preserva CRLF de uma mensagem colada por inteiro enquanto o texto permanecer intacto.

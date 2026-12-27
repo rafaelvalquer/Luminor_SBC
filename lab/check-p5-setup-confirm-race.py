@@ -104,7 +104,7 @@ def check_capture(packets, expect):
         report[name] = {"final": [int(p["frame"]) for p in finals], "ack": [int(p["frame"]) for p in acks]}
         if not acks:
             errors.append(f"{name}: missing ACK")
-        if expect == "expired":
+        if expect == "expired" and name == "ingress":
             continue
         if expect == "canceled":
             if not all(invite_identity(invite)) or any(
@@ -126,7 +126,7 @@ def check_capture(packets, expect):
             and tuple(p[key] for key in ("call", "from", "to")) == dialog
             and any(
                 b["cseq"] == p["cseq"] and int(b["frame"]) < int(p["frame"])
-                and (expect != "canceled" or (b["branch"] and b["branch"] == p["branch"]))
+                and (expect == "preserved" or (b["branch"] and b["branch"] == p["branch"]))
                 for b in byes
             )
         ]
@@ -134,7 +134,7 @@ def check_capture(packets, expect):
         report[name]["bye_200"] = [int(p["frame"]) for p in bye_replies]
         if len({p["cseq"] for p in byes}) != 1 or not bye_replies:
             errors.append(f"{name}: missing dialog BYE or its 200")
-        if expect == "canceled" and len({invite_identity(p) for p in byes}) != 1:
+        if expect != "preserved" and len({invite_identity(p) for p in byes}) != 1:
             errors.append(f"{name}: expected one BYE transaction")
     if expect == "canceled" and "alternate" in report and report.get("ingress", {}).get("cancel"):
         if report["alternate"]["final"][0] >= report["ingress"]["cancel"][0]:

@@ -72,7 +72,15 @@ class SetupConfirmRaceTest(unittest.TestCase):
         self.row(32)["status"] = "408"
         result = check_capture(self.packets, "expired")
         self.assertTrue(result["passed"], result)
+        self.assertEqual(result["frames"]["alternate"]["bye_200"], [38])
         self.assertFalse(check_capture(self.packets, "canceled")["passed"])
+
+        missing_bye = [p for p in self.packets if p["frame"] != "36"]
+        self.assertIn("alternate: missing dialog BYE or its 200",
+                      check_capture(missing_bye, "expired")["errors"])
+        self.row(38)["branch"] = "unrelated"
+        self.assertIn("alternate: missing dialog BYE or its 200",
+                      check_capture(self.packets, "expired")["errors"])
 
     def test_cancel_requires_invite_branch(self):
         self.row(24)["branch"] = "unrelated"
