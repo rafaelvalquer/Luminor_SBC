@@ -23,7 +23,7 @@ def record(at, origin, target, data, ip_total=200):
     return at, (origin[0], target[0], origin[1], target[1], data, ip_total), 1
 
 
-def frames(*, dropped=(), reorder=False, duplicate=False, pause=False):
+def frames(*, dropped=(), reorder=False, duplicate=False, pause=False, payload_type=8, ip_total=200):
     marker = (LOCAL, PORT)
     packets = [record(.75, (LOCAL, 65400), marker, b"LUMINOR-P4-WIRE-BEGIN")]
     for i in range(151):
@@ -34,15 +34,15 @@ def frames(*, dropped=(), reorder=False, duplicate=False, pause=False):
             at = 1.596 + i * .02
             if pause and name == "forward" and i >= 70:
                 at += .35
-            data = struct.pack("!BBHII", 0x80, 8, (65510 + i) & 0xffff,
+            data = struct.pack("!BBHII", 0x80, payload_type, (65510 + i) & 0xffff,
                                (0xfffffd00 + i * 160) & 0xffffffff, 11 if name == "forward" else 12)
             if (name, "ingress", i) not in dropped:
-                packets.append(record(at, MEDIA[source], MEDIA[relay_in], data))
+                packets.append(record(at, MEDIA[source], MEDIA[relay_in], data, ip_total))
             if (name, "egress", i) not in dropped:
                 delay = .04 if reorder and (name, i) == ("forward", 60) else .01
-                packets.append(record(at + delay, MEDIA[relay_out], MEDIA[sink], data))
+                packets.append(record(at + delay, MEDIA[relay_out], MEDIA[sink], data, ip_total))
                 if duplicate and (name, i) == ("forward", 50):
-                    packets.append(record(at + delay + .001, MEDIA[relay_out], MEDIA[sink], data))
+                    packets.append(record(at + delay + .001, MEDIA[relay_out], MEDIA[sink], data, ip_total))
     packets.append(record(5.25, (LOCAL, 65400), marker, b"LUMINOR-P4-WIRE-END"))
     return sorted(packets, key=lambda packet: packet[0])
 
@@ -70,9 +70,19 @@ class HeaderAuditTests(unittest.TestCase):
         self.assertEqual(incomplete["status"], "FAIL")
         self.assertEqual(incomplete["pre_bye_quiet"]["qualified_directions"], 0)
 
-    def replay(self, packets, count=None):
+    def replay(self, packets, count=None, codec="PCMA"):
         with patch("audit_p4_rtp_headers._ipv4_udp", side_effect=lambda raw, _: raw):
-            return audit(packets, {(22250, 5.1): MEDIA}, WINDOW, count or len(packets), (0.6, 5.5))
+            return audit(packets, {(22250, 5.1): MEDIA}, WINDOW, count or len(packets), (0.6, 5.5), codec=codec)
+
+    def test_continuous_pass_through_requires_correct_payload_type_and_size(self):
+        for codec, pt, size in (("PCMU", 0, 200), ("G729", 18, 60)):
+            with self.subTest(codec=codec):
+                passed = self.replay(frames(payload_type=pt, ip_total=size), codec=codec)
+                self.assertEqual((passed["status"], passed["codec"]), ("PASS", codec))
+                with self.assertRaisesRegex(ValueError, f"IPv4/RTP {codec}"):
+                    self.replay(frames(payload_type=8, ip_total=size), codec=codec)
+                with self.assertRaisesRegex(ValueError, f"IPv4/RTP {codec}"):
+                    self.replay(frames(payload_type=pt, ip_total=size + 1), codec=codec)
 
     def test_wraparound_and_window_edges_match_using_guard_data(self):
         report = self.replay(frames())

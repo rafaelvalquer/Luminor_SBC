@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compara topologias Bridge em rodadas Docker com auditoria completa de mídia."""
+"""Compara topologias P4 em rodadas Docker com auditoria completa de mídia."""
 
 import argparse
 from datetime import datetime
@@ -8,6 +8,7 @@ from pathlib import Path
 
 from audit_p4 import replay_window
 from run import digest
+from scenarios import P4_CODEC_BY_MODE
 
 
 GATES = {"manifest", "delete", "payload-1", "payload-2", "payload-3", "wire", "result"}
@@ -26,10 +27,11 @@ def inspect(audit):
     bridge_path = run / "bridge/result.json"
     result = read_json(bridge_path)
     wire = read_json(audit / "wire.out")
-    if (result.get("mode") != "bridge" or not result["environment"]["dockerenv"]
+    codec = P4_CODEC_BY_MODE.get(result.get("mode"))
+    if (codec is None or wire.get("codec", "PCMA") != codec or not result["environment"]["dockerenv"]
             or wire["scope"] != "p4_bridge_wire_rtp_headers_only" or wire["status"] != "PASS"
             or wire["inputs_sha256"]["bridge"]["result.json"] != digest(bridge_path)):
-        raise ValueError(f"{audit}: o replay deve comprovar o mesmo resultado Bridge Docker")
+        raise ValueError(f"{audit}: o replay deve comprovar o mesmo resultado P4 Docker")
 
     recorder_path = run / "wire/recorder.json"
     recorder = read_json(recorder_path)
@@ -61,6 +63,7 @@ def inspect(audit):
     if len(limits) != 3 or not all(limits.values()):
         raise ValueError(f"{audit}: faltam limites observados de CPU, cpuset ou memória")
     identity = {
+        "mode": result["mode"],
         "runtime": result["hashes_inputs"], "libraries": list(libraries.pop()), "profile": profile,
         "kernel": environment["kernel"], "cpu_model": environment["cpu_model"],
         "cpuset": cpu["cpus_allowed"], "cgroup": limits, "selection": result["p4"]["selection"],
@@ -75,12 +78,14 @@ def inspect(audit):
     launch = read_json(launch_path) if launch_path.is_file() else {}
     packets = delta["relayedpackets"]
     return {
-        "audit": str(audit), "instances": instances, "start": result["started_utc"], "end": result["ended_utc"],
+        "audit": str(audit), "instances": instances, "mode": result["mode"],
+        "start": result["started_utc"], "end": result["ended_utc"],
         "result_sha256": wire["inputs_sha256"]["bridge"]["result.json"], "wire_audit_sha256": digest(audit / "wire.out"),
         "docker_image": launch.get("image"), "tested_source_sha256": launch.get("source_sha256"),
         "calls": row["successful_calls"], "active_calls_avg": row["active_avg"], "caps": row["caps_observed"],
         "ng_packets": packets, "ng_packets_per_second": packets / cpu["allocated_wall_s"],
         "cpu_us_per_packet": 1e6 * cpu["rtpengine_process_cpu_s"] / packets,
+        "sipp_cpu_us_per_ng_packet": 1e6 * cpu["sipp_process_cpu_s"] / packets,
         "rtpengine_core_pct": cpu["rtpengine_process_core_avg_pct"],
         "host_selected_busy_pct": cpu["host_selected_avg_busy_pct"], "rss_mib": row["sbc_rss_peak_mb"],
         "sip_p99_ms": row["setup_p99_ms"], "rtp_p99_ms": row["rtp_forward_delay_p99_ms"],
@@ -116,9 +121,15 @@ def main():
         parser.error("use um braço para revisar CPU/NG ou dois para comparar topologias")
     try:
         arms = [inspect(path.resolve()) for path in args.audits]
-        report = {"scope": "docker_loopback_exploratory", "arms": [row for row, _ in arms]}
+        report = {"scope": "docker_loopback_exploratory", "cpu_counter_scope": "process_ticks_and_guest_vcpu_counters",
+                  "arms": [row for row, _ in arms]}
         if len(arms) == 2:
             report["dual_cpu_delta_percent"] = compare(arms)
+            control, dual = sorted(report["arms"], key=lambda row: row["instances"])
+            report["dual_minus_control_selected_busy_pp"] = dual["host_selected_busy_pct"] - control["host_selected_busy_pct"]
+            report["dual_minus_control_sipp_cpu_us_per_ng_packet"] = (
+                dual["sipp_cpu_us_per_ng_packet"] - control["sipp_cpu_us_per_ng_packet"]
+            )
     except (KeyError, OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(report, indent=2))

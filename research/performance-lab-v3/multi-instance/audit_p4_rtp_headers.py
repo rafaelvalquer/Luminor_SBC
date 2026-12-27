@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audita continuidade RTP do Bridge P4 por diálogo e sem reter o PCAP."""
+"""Audita continuidade RTP do P4 sem transcodificação por diálogo e em streaming."""
 
 import argparse
 from bisect import bisect_right
@@ -16,6 +16,7 @@ import zlib
 
 from audit_delete_rtp_counters import evidence
 from rtp_analysis import _ipv4_udp, _iter_pcap
+from scenarios import CODEC_PROFILE, RTP_20MS_BYTES
 
 
 PORT = 31998
@@ -214,11 +215,13 @@ def flow_index(sessions, window):
     return flows, starts, directions
 
 
-def audit(packets, sessions, window, expected_records, recorder_interval, *, quiet_frames=None):
+def audit(packets, sessions, window, expected_records, recorder_interval, *, codec="PCMA", quiet_frames=None):
     start, stop = window
     if not all(map(math.isfinite, window)) or not 0 < stop - start <= MAX_WINDOW_S:
         raise ValueError(f"janela RTP inválida ou acima de {MAX_WINDOW_S} s")
     flows, starts, directions = flow_index(sessions, window)
+    payload_type = CODEC_PROFILE[codec]["pt"]
+    expected_ip_bytes = 20 + 8 + 12 + RTP_20MS_BYTES[codec]
     pending = deque(sorted((min(direction.closed, stop + GUARD_S), index)
                            for index, direction in enumerate(directions)))
     rows = [None] * len(directions)
@@ -292,8 +295,8 @@ def audit(packets, sessions, window, expected_records, recorder_interval, *, qui
             raise ValueError("a ordem do PCAP não comprova cobertura RTP")
         if len(data) >= 2 and data[0] >> 6 == 2 and 192 <= data[1] <= 223:
             continue  # RTCP usa o mesmo filtro UDP do recorder.
-        if len(data) < 12 or data[0] != 0x80 or data[1] & 0x7f != 8 or ip_total != 200:
-            raise ValueError(f"cabeçalho IPv4/RTP PCMA inesperado no registro {records}")
+        if len(data) < 12 or data[0] != 0x80 or data[1] & 0x7f != payload_type or ip_total != expected_ip_bytes:
+            raise ValueError(f"cabeçalho IPv4/RTP {codec} inesperado no registro {records}")
         key = src, sport, dst, dport
         owner = bisect_right(starts.get(key, ()), at) - 1
         if owner < 0 or at > flows[key][owner][1]:
@@ -322,7 +325,8 @@ def audit(packets, sessions, window, expected_records, recorder_interval, *, qui
              "identity_discrepancies", "no_ingress", "no_egress", "coverage_gaps", "long_media_gap")
     totals = Counter({key: sum(row[key] for row in rows) for key in gates})
     report = {
-        "scope": "p4_bridge_wire_rtp_headers_only", "status": "FAIL" if unowned or totals.total() else "PASS",
+        "scope": "p4_bridge_wire_rtp_headers_only", "codec": codec,
+        "status": "FAIL" if unowned or totals.total() else "PASS",
         "window_epoch": window, "matching_guard_s": GUARD_S, "recorder_marker_epochs": [begin[1], end[1]],
         "records": records, "unowned_in_window": unowned, "stable_directions": sum(row["stable_overlap"] for row in rows),
         "capture_timestamp_lag_limit_s": MAX_RECORD_LAG_S,
@@ -348,22 +352,21 @@ def audit(packets, sessions, window, expected_records, recorder_interval, *, qui
 def main():
     parser = argparse.ArgumentParser(description=__doc__, epilog=(
         "A comparação cobre cabeçalhos na interface observada. "
-        "Use as amostras PCMA para payload; o PCAP não comprova entrega ao processo remoto."
+        "Use as amostras do codec para payload; o PCAP não comprova entrega ao processo remoto."
     ))
     parser.add_argument("bridge", type=Path, help="diretório da prova SIP/NG P4")
     parser.add_argument("recorder", type=Path, help="diretório do recorder de cabeçalhos RTP")
     args = parser.parse_args()
     try:
-        sessions, bridge_hashes, codec = evidence(args.bridge)
-        if codec != b"PCMA/8000":
-            raise ValueError("este auditor de cabeçalhos exige Bridge PCMA/20 ms")
+        sessions, bridge_hashes, codec_label = evidence(args.bridge)
+        codec = codec_label.decode().removesuffix("/8000")
         result = json.loads((args.bridge / "result.json").read_bytes())
         measured = result["window"]
         window = (measured["start_epoch"], measured["end_epoch"])
         count, recorder_hashes, interval, capture = recorder_evidence(args.recorder)
         quiet_frames = result.get("schedule", {}).get("p4_quiet_media_frames_per_direction")
         report = audit(_iter_pcap(capture, strict_records=True), sessions, window, count, interval,
-                       quiet_frames=quiet_frames)
+                       codec=codec, quiet_frames=quiet_frames)
     except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
         parser.exit(2, f"Evidência RTP inconclusiva: {error}\n")
     report["inputs_sha256"] = {"bridge": bridge_hashes, "recorder": recorder_hashes}

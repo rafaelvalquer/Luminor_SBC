@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 
-profile=${1:?informe standard-c16 ou bridge}
+profile=${1:?informe standard-c16, bridge, passthrough_g711 ou passthrough_g729}
 quiet=${LUMINOR_DOCKER_P4_RTP_QUIET:-0}
 [[ $quiet == 0 || ( $quiet == 1 && $profile == bridge && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 if [[ $profile == standard-c16 && $# == 1 ]]; then
@@ -11,17 +11,17 @@ if [[ $profile == standard-c16 && $# == 1 ]]; then
     window=30
     mode_args=(--mode standard --rtpengine-threads 4 --rtpengine-poller-size 128
         --rc2-lib /codec/libbcg729.so.0 --g729-lib /codec/libbcg729.so.0)
-elif [[ $profile == bridge && $# == 4 ]]; then
+elif [[ $# == 4 && ( $profile == bridge || $profile == passthrough_g711 || $profile == passthrough_g729 ) ]]; then
     calls=$2
     window=$3
     instances=$4
     [[ $calls =~ ^[1-9][0-9]{0,3}$ && $window =~ ^[1-9][0-9]{1,3}$ && $instances =~ ^[12]$ ]]
     ((calls <= 4000 && calls % 4 == 0 && window >= 30 && window <= 1800))
     caps=10
-    mode_args=(--mode bridge --p4-instances "$instances")
+    mode_args=(--mode "$profile" --p4-instances "$instances")
     if [[ $quiet == 1 ]]; then mode_args+=(--p4-rtp-quiet); fi
 else
-    printf '%s\n' 'Uso: docker-isolated.sh standard-c16 | bridge CHAMADAS JANELA INSTÂNCIAS' >&2
+    printf '%s\n' 'Uso: docker-isolated.sh standard-c16 | {bridge,passthrough_g711,passthrough_g729} CHAMADAS JANELA INSTÂNCIAS' >&2
     exit 2
 fi
 

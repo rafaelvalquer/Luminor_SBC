@@ -12,9 +12,9 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks/capacity-cps10/generator"))
 from experiment import SBC_IP
 from rtp_analysis import _ipv4_udp, _iter_pcap, _percentiles
+from scenarios import CODEC_PROFILE, P4_CODEC_BY_MODE as CODEC_BY_MODE, RTP_20MS_BYTES
 
-FORMATS = {"PCMA": (8, 160), "PCMU": (0, 160), "G729": (18, 20)}
-CODEC_BY_MODE = {"bridge": "PCMA", "passthrough_g711": "PCMU", "passthrough_g729": "G729"}
+FORMATS = {codec: (CODEC_PROFILE[codec]["pt"], size) for codec, size in RTP_20MS_BYTES.items()}
 
 
 def rtp_frame(data, codec="PCMA"):

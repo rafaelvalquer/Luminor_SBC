@@ -38,6 +38,8 @@ CODEC_PROFILE = {
     "PCMU": {"pt": 0, "extension": "mulaw", "suffix": "mulaw", "rtpmap": "PCMU/8000"},
     "G729": {"pt": 18, "extension": "g729", "suffix": "g729", "rtpmap": "G729/8000"},
 }
+P4_CODEC_BY_MODE = {"bridge": "PCMA", "passthrough_g711": "PCMU", "passthrough_g729": "G729"}
+RTP_20MS_BYTES = {"PCMA": 160, "PCMU": 160, "G729": 20}
 UAC_IP = "192.168.56.10"
 SBC_IP = "192.168.56.20"
 UAS_IP = "192.168.56.30"

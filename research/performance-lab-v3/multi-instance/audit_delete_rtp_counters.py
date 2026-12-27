@@ -11,9 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "network"))
 from audit_ng_rtp_counters import rtp_streams, ssrc_counters
 from analyze_ng_capture import _ipv4_udp, _iter_pcap, read_ng
-
-
-CODEC_BY_MODE = {"bridge": "PCMA", "passthrough_g711": "PCMU", "passthrough_g729": "G729"}
+from scenarios import P4_CODEC_BY_MODE as CODEC_BY_MODE
 
 
 def evidence(directory):

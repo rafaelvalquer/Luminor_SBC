@@ -154,13 +154,15 @@ def record_wire(calls, window, compressed):
 def main():
     sys.argv = sys.argv[1:]
     sys.path.insert(0, str(Path(sys.argv[0]).parent))
+    from scenarios import P4_CODEC_BY_MODE
+
     recorder = nullcontext()
     wire_enabled = os.environ.get("LUMINOR_DOCKER_WIRE", "0")
     if wire_enabled not in {"0", "1"}:
         raise SystemExit("LUMINOR_DOCKER_WIRE aceita 0 ou 1.")
     if wire_enabled == "1":
-        if sys.argv[sys.argv.index("--mode") + 1] != "bridge":
-            raise SystemExit("A captura contínua está disponível somente para Bridge.")
+        if sys.argv[sys.argv.index("--mode") + 1] not in P4_CODEC_BY_MODE:
+            raise SystemExit("A captura contínua exige um perfil P4 sem transcodificação.")
         calls = int(sys.argv[sys.argv.index("--calls") + 1])
         window = int(sys.argv[sys.argv.index("--window") + 1])
         wire_format = os.environ.get("LUMINOR_DOCKER_WIRE_FORMAT", "raw")
