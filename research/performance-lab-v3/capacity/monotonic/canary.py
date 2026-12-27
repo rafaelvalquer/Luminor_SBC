@@ -42,7 +42,7 @@ def packet_index(frame, source_port):
     return index
 
 
-def pcap_records(path):
+def pcap_records(path, *, minimum=SNAP, maximum=96, full=False):
     with path.open("rb") as pcap:
         try:
             endian, fraction_to_ns = PCAP_MAGIC[pcap.read(4)]
@@ -55,7 +55,8 @@ def pcap_records(path):
             if len(record) != 16:
                 raise ValueError("cabeçalho PCAP incompleto")
             seconds, fraction, captured, actual = struct.unpack(endian + "IIII", record)
-            if not SNAP <= captured <= 96 or actual < captured or fraction * fraction_to_ns >= 10**9:
+            if (not minimum <= captured <= maximum or actual < captured or full and actual != captured
+                    or fraction * fraction_to_ns >= 10**9):
                 raise ValueError("comprimento ou timestamp PCAP inesperado")
             frame = pcap.read(captured)
             if len(frame) != captured:
@@ -63,16 +64,21 @@ def pcap_records(path):
             yield seconds * 10**9 + fraction * fraction_to_ns, frame
 
 
-def monotonic_records(path):
-    lines = path.read_text(encoding="ascii").splitlines()
-    if len(lines) < 2 or lines[0] != "ready" or lines[-1] != "dropped,0":
+def monotonic_records(path, *, minimum=SNAP, maximum=SNAP):
+    with path.open(encoding="ascii") as trace:
+        if trace.readline().rstrip("\n") != "ready":
+            raise ValueError("prova monotônica incompleta")
+        for line in trace:
+            if line == "dropped,0\n" and not trace.read(1):
+                return
+            if line.startswith("dropped,"):
+                break
+            timestamp, capture = line.split(",", 1)
+            frame = bytes.fromhex(capture)
+            if not minimum <= len(frame) <= maximum:
+                raise ValueError("comprimento do datagrama monotônico incompatível")
+            yield int(timestamp), frame
         raise ValueError("prova monotônica incompleta ou com descartes")
-    for line in lines[1:-1]:
-        timestamp, capture = line.split(",", 1)
-        frame = bytes.fromhex(capture)
-        if len(frame) != SNAP:
-            raise ValueError("prefixo monotônico incompatível")
-        yield int(timestamp), frame
 
 
 def verify(directory):

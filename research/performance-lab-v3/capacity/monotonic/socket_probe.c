@@ -9,6 +9,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -17,8 +18,21 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
-#define SNAP 64
 #define PORT 39027
+#ifdef FULL_DATAGRAM
+#define SNAP 2048
+#define RING_PAGES 256
+#define PREFIX 42
+#define TO_DONE (-1)
+#define TO_LOSS (-2)
+#define TO_DISCARD (-3)
+#define BRANCH(op, reg, value, label) \
+    { .code = BPF_JMP | op | BPF_K, .dst_reg = reg, .imm = value, .off = label }
+#define SIZE(array) (sizeof(array) / sizeof((array)[0]))
+#else
+#define SNAP 64
+#define RING_PAGES 16
+#endif
 #define MAP_FD(reg, fd) \
     { .code = BPF_LD | BPF_DW | BPF_IMM, .dst_reg = reg, .src_reg = BPF_PSEUDO_MAP_FD, .imm = fd }, {}
 #define MOV(dst, src) \
@@ -35,10 +49,18 @@
 
 struct sample {
     uint64_t monotonic_ns;
+#ifdef FULL_DATAGRAM
+    uint32_t length;
+    uint32_t reserved;
+#endif
     unsigned char prefix[SNAP];
 };
 
+#ifdef FULL_DATAGRAM
+_Static_assert(offsetof(struct sample, prefix) == 16, "unexpected datagram header size");
+#else
 _Static_assert(sizeof(struct sample) == 72, "unexpected record size");
+#endif
 
 struct ring {
     uint64_t *consumer;
@@ -65,6 +87,63 @@ static int load_probe(int events, int losses)
 {
     const char license[] = "GPL";
     char log[16384] = {0};
+#ifdef FULL_DATAGRAM
+    const struct bpf_insn capture[] = {
+        MOV(BPF_REG_6, BPF_REG_1),
+        IMM(BPF_REG_2, 0),
+        MOV(BPF_REG_3, BPF_REG_10), ADD(BPF_REG_3, -48), IMM(BPF_REG_4, PREFIX),
+        CALL(skb_load_bytes), BRANCH(BPF_JNE, BPF_REG_0, 0, TO_DONE),
+        LOAD(BPF_H, -48 + 12), BRANCH(BPF_JNE, BPF_REG_1, htons(ETH_P_IP), TO_DONE),
+        LOAD(BPF_B, -48 + 23), BRANCH(BPF_JNE, BPF_REG_1, IPPROTO_UDP, TO_DONE),
+        { .code = BPF_LDX | BPF_W | BPF_MEM, .dst_reg = BPF_REG_7, .src_reg = BPF_REG_6,
+          .off = offsetof(struct __sk_buff, len) },
+        BRANCH(BPF_JLT, BPF_REG_7, PREFIX, TO_LOSS),
+        BRANCH(BPF_JGT, BPF_REG_7, SNAP, TO_LOSS),
+        CALL(ktime_get_ns),
+        { .code = BPF_STX | BPF_DW | BPF_MEM, .dst_reg = BPF_REG_10, .src_reg = BPF_REG_0,
+          .off = -56 },
+        MAP_FD(BPF_REG_1, events),
+        IMM(BPF_REG_2, sizeof(struct sample)), IMM(BPF_REG_3, 0),
+        CALL(ringbuf_reserve), BRANCH(BPF_JEQ, BPF_REG_0, 0, TO_LOSS),
+        MOV(BPF_REG_8, BPF_REG_0),
+        LOAD(BPF_DW, -56),
+        { .code = BPF_STX | BPF_DW | BPF_MEM, .dst_reg = BPF_REG_8, .src_reg = BPF_REG_1 },
+        { .code = BPF_STX | BPF_W | BPF_MEM, .dst_reg = BPF_REG_8, .src_reg = BPF_REG_7,
+          .off = offsetof(struct sample, length) },
+        MOV(BPF_REG_1, BPF_REG_6), IMM(BPF_REG_2, 0),
+        MOV(BPF_REG_3, BPF_REG_8), ADD(BPF_REG_3, offsetof(struct sample, prefix)),
+        MOV(BPF_REG_4, BPF_REG_7), CALL(skb_load_bytes),
+        BRANCH(BPF_JNE, BPF_REG_0, 0, TO_DISCARD),
+        MOV(BPF_REG_1, BPF_REG_8), IMM(BPF_REG_2, 0), CALL(ringbuf_submit),
+        { .code = BPF_JMP | BPF_JA, .off = TO_DONE },
+    };
+    const struct bpf_insn discard[] = {MOV(BPF_REG_1, BPF_REG_8), IMM(BPF_REG_2, 0), CALL(ringbuf_discard)};
+    const struct bpf_insn lost[] = {
+        MAP_FD(BPF_REG_1, losses),
+        { .code = BPF_ST | BPF_W | BPF_MEM, .dst_reg = BPF_REG_10, .off = -60 },
+        MOV(BPF_REG_2, BPF_REG_10), ADD(BPF_REG_2, -60),
+        CALL(map_lookup_elem), BRANCH(BPF_JEQ, BPF_REG_0, 0, TO_DONE),
+        IMM(BPF_REG_1, 1),
+        { .code = BPF_STX | BPF_DW | BPF_ATOMIC, .dst_reg = BPF_REG_0, .src_reg = BPF_REG_1,
+          .imm = BPF_ADD },
+    };
+    const struct bpf_insn finish[] = {IMM(BPF_REG_0, 0), { .code = BPF_JMP | BPF_EXIT }};
+    const size_t discard_at = SIZE(capture), lost_at = discard_at + SIZE(discard),
+                 finish_at = lost_at + SIZE(lost);
+    struct bpf_insn program[SIZE(capture) + SIZE(discard) + SIZE(lost) + SIZE(finish)];
+    const size_t count = SIZE(program);
+    memcpy(program, capture, sizeof(capture));
+    memcpy(program + discard_at, discard, sizeof(discard));
+    memcpy(program + lost_at, lost, sizeof(lost));
+    memcpy(program + finish_at, finish, sizeof(finish));
+    for (size_t index = 0; index < count; index++) {
+        switch (program[index].off) {
+        case TO_DONE: program[index].off = finish_at - index - 1; break;
+        case TO_LOSS: program[index].off = lost_at - index - 1; break;
+        case TO_DISCARD: program[index].off = discard_at - index - 1; break;
+        }
+    }
+#else
     struct bpf_insn program[] = {
         /* Read the synthetic Ethernet/IPv4/UDP prefix. All rejects jump to return 0. */
         IMM(BPF_REG_2, 0),
@@ -100,6 +179,7 @@ static int load_probe(int events, int losses)
         if (code == (BPF_JMP | BPF_JNE | BPF_K) || code == (BPF_JMP | BPF_JEQ | BPF_K))
             program[index].off = count - index - 3;
     }
+#endif
     union bpf_attr attr = {
         .prog_type = BPF_PROG_TYPE_SOCKET_FILTER, .insn_cnt = count,
         .insns = (uintptr_t)program, .license = (uintptr_t)license,
@@ -119,19 +199,30 @@ static bool drain(struct ring *ring)
     uint64_t published = __atomic_load_n(ring->producer, __ATOMIC_ACQUIRE);
     while (read < published) {
         const unsigned char *record = ring->data + (read & (ring->capacity - 1));
-        uint32_t length = __atomic_load_n((const uint32_t *)record, __ATOMIC_ACQUIRE);
-        if (length & BPF_RINGBUF_BUSY_BIT)
+        uint32_t flags = __atomic_load_n((const uint32_t *)record, __ATOMIC_ACQUIRE);
+        if (flags & BPF_RINGBUF_BUSY_BIT)
             break;
+        uint32_t length = flags & ~BPF_RINGBUF_DISCARD_BIT;
         if (length != sizeof(struct sample)) {
             fprintf(stderr, "Registro ringbuf inesperado: %" PRIu32 "\n", length);
             return false;
         }
-        struct sample sample;
-        memcpy(&sample, record + BPF_RINGBUF_HDR_SZ, sizeof(sample));
-        printf("%" PRIu64 ",", sample.monotonic_ns);
-        for (size_t byte = 0; byte < sizeof(sample.prefix); byte++)
-            printf("%02x", (unsigned)sample.prefix[byte]);
-        putchar('\n');
+        if (!(flags & BPF_RINGBUF_DISCARD_BIT)) {
+            struct sample sample;
+            memcpy(&sample, record + BPF_RINGBUF_HDR_SZ, sizeof(sample));
+            size_t captured = sizeof(sample.prefix);
+#ifdef FULL_DATAGRAM
+            captured = sample.length;
+            if (captured < PREFIX || captured > sizeof(sample.prefix)) {
+                fprintf(stderr, "Datagrama ringbuf com tamanho inesperado: %zu\n", captured);
+                return false;
+            }
+#endif
+            printf("%" PRIu64 ",", sample.monotonic_ns);
+            for (size_t byte = 0; byte < captured; byte++)
+                printf("%02x", (unsigned)sample.prefix[byte]);
+            putchar('\n');
+        }
         read += (BPF_RINGBUF_HDR_SZ + length + 7) & ~7u;
         __atomic_store_n(ring->consumer, read, __ATOMIC_RELEASE);
     }
@@ -140,8 +231,18 @@ static bool drain(struct ring *ring)
 
 int main(void)
 {
+#ifdef FULL_DATAGRAM
+    struct if_nameindex *links = if_nameindex();
+    bool isolated = links && links[0].if_index && strcmp(links[0].if_name, "lo") == 0 && !links[1].if_index;
+    if (links)
+        if_freenameindex(links);
+    if (!isolated) {
+        fprintf(stderr, "O perfil de datagramas completos exige somente a interface lo.\n");
+        return 1;
+    }
+#endif
     size_t page = (size_t)sysconf(_SC_PAGESIZE);
-    size_t capacity = 16 * page;
+    size_t capacity = RING_PAGES * page;
     int events = create_map(BPF_MAP_TYPE_RINGBUF, 0, 0, capacity);
     int losses = create_map(BPF_MAP_TYPE_ARRAY, sizeof(uint32_t), sizeof(uint64_t), 1);
     if (events < 0 || losses < 0) {

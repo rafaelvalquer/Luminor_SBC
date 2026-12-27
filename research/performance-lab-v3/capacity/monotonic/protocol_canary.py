@@ -1,0 +1,195 @@
+"""Cruza datagramas completos de SIP, NG e RTP em duas capturas do canário."""
+
+import argparse
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+import hashlib
+import json
+from pathlib import Path
+import socket
+import struct
+import sys
+
+from canary import monotonic_records, pcap_records
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "multi-instance"))
+from bridge_capture import read_ng, sip_values
+
+
+MIN_FRAME = 42
+MAX_FRAME = 2048
+MAX_PACKETS = 50_000
+NG_COMMANDS = {b"offer", b"answer", b"delete"}
+
+
+@dataclass(frozen=True)
+class Datagram:
+    src: str
+    dst: str
+    sport: int
+    dport: int
+    payload: bytes
+
+
+def parse_udp(frame):
+    if len(frame) < MIN_FRAME or frame[12:14] != b"\x08\x00" or frame[14] >> 4 != 4 or frame[23] != 17:
+        raise ValueError("esperado datagrama IPv4/UDP em Ethernet")
+    network_size, _, fragment = struct.unpack_from("!HHH", frame, 16)
+    udpoff = 14 + 4 * (frame[14] & 15)
+    if fragment & 0x3FFF or network_size != len(frame) - 14 or not 34 <= udpoff <= len(frame) - 8:
+        raise ValueError("datagrama IPv4 fragmentado, truncado ou com comprimento inválido")
+    sport, dport, length = struct.unpack_from("!HHH", frame, udpoff)
+    if length != len(frame) - udpoff:
+        raise ValueError("comprimento UDP divergente do datagrama IPv4")
+    return Datagram(socket.inet_ntoa(frame[26:30]), socket.inet_ntoa(frame[30:34]),
+                    sport, dport, frame[udpoff + 8:])
+
+
+def index_records(records, label):
+    indexed = {}
+    for position, (timestamp, frame) in enumerate(records, 1):
+        if position > MAX_PACKETS or timestamp <= 0:
+            raise ValueError(f"{label}: limite de registros ou timestamp inválido")
+        if frame in indexed:
+            identity = hashlib.sha256(frame).hexdigest()
+            raise ValueError(f"{label}: identidade ambígua para datagrama SHA-256 {identity}")
+        indexed[frame] = (timestamp, position)
+    return indexed
+
+
+def parser_sip(payload):
+    first = payload.split(b"\r\n", 1)[0].split()
+    if len(first) < 3 or first[0] != b"SIP/2.0" and first[-1] != b"SIP/2.0":
+        raise ValueError("datagrama na porta SIP sem linha inicial válida")
+    ids, cseq = sip_values(payload, rb"Call-ID|i"), sip_values(payload, b"CSeq")
+    if len(ids) != 1 or len(cseq) != 1:
+        raise ValueError("SIP sem Call-ID ou CSeq inequívoco")
+    fields = cseq[0].split()
+    if len(fields) != 2 or not fields[0].isdigit():
+        raise ValueError("CSeq SIP inválido")
+    if first[0] == b"SIP/2.0":
+        return ids[0], int(fields[0]), fields[1], int(first[1])
+    if first[0] != fields[1]:
+        raise ValueError("método SIP divergente de CSeq")
+    return ids[0], int(fields[0]), fields[1], None
+
+
+def protocol_details(records, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite):
+    totals, methods, ng_commands = Counter(), Counter(), Counter()
+    invites = defaultdict(set)
+    ng_requests, ng_replies = {}, {}
+    ingress, egress = Counter(), Counter()
+    for timestamp, frame in records:
+        row = parse_udp(frame)
+        ports = {row.sport, row.dport}
+        if sip_port in ports and sbc_ip in (row.src, row.dst):
+            totals["sip"] += 1
+            callid, cseq, method, reply = parser_sip(row.payload)
+            if reply is None and method == b"INVITE":
+                invites[callid].add(cseq)
+            methods[(method, reply)] += 1
+        elif row.src == row.dst == "127.0.0.1" and ports & ng_ports:
+            totals["ng"] += 1
+            if len(ports & ng_ports) != 1:
+                raise ValueError("portas NG ambíguas")
+            cookie, body = read_ng(row.payload)
+            if row.dport in ng_ports:
+                if body.get(b"command") in NG_COMMANDS:
+                    key = row.dport, row.sport, cookie
+                    if key in ng_requests:
+                        raise ValueError("pedido NG relevante com cookie reutilizado")
+                    ng_requests[key] = timestamp, body[b"command"]
+            else:
+                key = row.sport, row.dport, cookie
+                if key in ng_requests:
+                    if key in ng_replies:
+                        raise ValueError("resposta NG relevante com cookie reutilizado")
+                    ng_replies[key] = timestamp, body.get(b"result")
+        elif sbc_ip in (row.src, row.dst) and len(row.payload) >= 4 and row.payload[0] >> 6 == 2:
+            packet_type = row.payload[1]
+            if packet_type & 0x7F != rtp_pt and 192 <= packet_type <= 223:
+                totals["rtcp"] += 1
+                continue
+            if len(row.payload) < 12 or packet_type & 0x7F != rtp_pt:
+                raise ValueError("RTP com tipo de payload diferente do perfil do canário")
+            totals["rtp"] += 1
+            if row.dst == sbc_ip and row.src != sbc_ip:
+                ingress[row.src] += 1
+            elif row.src == sbc_ip and row.dst != sbc_ip:
+                egress[row.dst] += 1
+            else:
+                raise ValueError("RTP sem direção SBC inequívoca")
+        else:
+            totals["other"] += 1
+
+    for key, (timestamp, command) in ng_requests.items():
+        reply_time, result = ng_replies.get(key, (0, None))
+        if result != b"ok" or reply_time <= timestamp:
+            raise ValueError(f"NG {command.decode()}: ausência de ACK ok em ordem monotônica")
+        ng_commands[command] += 1
+    reinvites = sum(len(sequences) > 1 for sequences in invites.values())
+    if not all(methods[key] for key in ((b"INVITE", None), (b"INVITE", 200), (b"BYE", None), (b"BYE", 200))):
+        raise ValueError("SIP sem evidência de INVITE/200 e BYE/200")
+    if require_reinvite and not reinvites:
+        raise ValueError("SIP sem re-INVITE em um diálogo identificado")
+    if not all(ng_commands[command] for command in NG_COMMANDS):
+        raise ValueError("NG sem offer, answer e delete confirmados")
+    if ingress.keys() != egress.keys() or len(ingress) < 2:
+        raise ValueError("RTP sem mídia bidirecional comprovada para pelo menos dois peers")
+    return {
+        "packets_by_protocol": dict(totals),
+        "sip": {"invite_requests": methods[b"INVITE", None], "invite_ok": methods[b"INVITE", 200],
+                "bye_requests": methods[b"BYE", None], "bye_ok": methods[b"BYE", 200],
+                "dialogs_with_reinvite": reinvites},
+        "ng": {command.decode(): count for command, count in sorted(ng_commands.items())},
+        "rtp": {"ingress": dict(ingress), "egress": dict(egress)},
+    }
+
+
+def verify(directory, *, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite=False):
+    trace, wall, tcp_log = (directory / name for name in ("monotonic.log", "wall.pcap", "tcpdump.log"))
+    if "0 packets dropped by kernel" not in tcp_log.read_text(encoding="ascii").splitlines():
+        raise ValueError("tcpdump sem estatística final ou com descartes")
+    mono = index_records(monotonic_records(trace, minimum=MIN_FRAME, maximum=MAX_FRAME), "monotônico")
+    pcap = index_records(pcap_records(wall, minimum=MIN_FRAME, maximum=MAX_FRAME, full=True), "PCAP")
+    if mono.keys() != pcap.keys():
+        raise ValueError(f"capturas sem par exato: {len(mono.keys() - pcap.keys())} só no monotônico e "
+                         f"{len(pcap.keys() - mono.keys())} só no PCAP")
+    records = sorted((value[0], frame) for frame, value in mono.items())
+    if not records or len({timestamp for timestamp, _ in records}) != len(records):
+        raise ValueError("sem ordem monotônica estrita entre datagramas")
+    # PCAP keeps its original physical order and timestamps, including any recuos.
+    times = [timestamp for timestamp, _ in pcap.values()]
+    return {
+        "status": "PASS",
+        "packets": len(records),
+        "span_monotonic_ns": records[-1][0] - records[0][0],
+        "capture_realtime_backsteps": sum(right < left for left, right in zip(times, times[1:])),
+        **protocol_details(records, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite),
+        "inputs_sha256": {file.name: hashlib.sha256(file.read_bytes()).hexdigest()
+                          for file in (trace, wall, tcp_log)},
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--sbc-ip", default="192.168.56.20")
+    parser.add_argument("--sip-port", type=int, default=5060)
+    parser.add_argument("--ng-port", type=int, action="append", required=True)
+    parser.add_argument("--rtp-pt", type=int, default=8)
+    parser.add_argument("--require-reinvite", action="store_true")
+    args = parser.parse_args()
+    if not all(0 < port < 65536 for port in [args.sip_port, *args.ng_port]) or not 0 <= args.rtp_pt <= 127:
+        parser.error("porta ou tipo de payload fora da faixa")
+    try:
+        report = verify(args.directory, sbc_ip=args.sbc_ip, sip_port=args.sip_port,
+                        ng_ports=set(args.ng_port), rtp_pt=args.rtp_pt,
+                        require_reinvite=args.require_reinvite)
+    except (OSError, ValueError, IndexError, KeyError) as error:
+        parser.exit(1, f"{error}\n")
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

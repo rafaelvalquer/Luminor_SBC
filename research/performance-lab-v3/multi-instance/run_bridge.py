@@ -237,14 +237,20 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         with (args.out / "opensips-check.log").open("wb") as log:
             subprocess.run([str(opensips), "-C", "-f", str(config)], env=runtime_env,
                            stdout=log, stderr=subprocess.STDOUT, check=True, timeout=20)
-        capture = args.out / "bridge.pcap"
+        capture = args.out / ("wall.pcap" if args.monotonic_probe else "bridge.pcap")
         capture_cmd = ["tcpdump", "-n", "-i", "lo", "--immediate-mode", "-U", "-B", "8192", "-s", "0", "-w", str(capture),
                        "ip and udp"]
         if args.userns:
             capture_cmd[1:1] = ["-Z", command("id", "-un").strip()]
+        if args.monotonic_probe:
+            capture_cmd[1:1] = ["-Z", command("id", "-un").strip(), "-Q", "in", "-y", "EN10MB"]
         cap = launch("tcpdump", capture_cmd, gen_cpus, termination=signal.SIGINT)
         wait_for(lambda: cap.poll() is None and "listening on lo" in
                  (args.out / "tcpdump.log").read_text(errors="replace"), 4, "captura local")
+        if args.monotonic_probe:
+            probe = launch("monotonic", [str(args.monotonic_probe)], gen_cpus, termination=signal.SIGINT)
+            wait_for(lambda: probe.poll() is None and (args.out / "monotonic.log").read_text().startswith("ready\n"),
+                     4, "captura monotônica")
         daemons = []
         affinity = {}
         for daemon in layout:
@@ -351,6 +357,10 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             ng_evidence["lifecycle"] = lanes
         write_json(args.out / "ng.json", ng_evidence)
         marker_port, marker_payload = capture_barrier(cap, capture)
+        if args.monotonic_probe:
+            stop(probe, signal.SIGINT)
+            if probe.returncode != 0:
+                raise RuntimeError("O coletor monotônico terminou com erro.")
         stop(cap, signal.SIGINT)
         cap_log = (args.out / "tcpdump.log").read_text()
         if cap.returncode != 0 or re.findall(r"([0-9]+) packets dropped by kernel", cap_log) != ["0"]:
@@ -373,6 +383,15 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                   "hashes": {str(path): hashlib.sha256(path.read_bytes()).hexdigest()
                              for path in (config, args.out / "profile.json", args.out / "media-affinity.json",
                                           args.out / "ng.json", capture, *binaries)}}
+        if args.monotonic_probe:
+            auditor = Path(__file__).resolve().parents[1] / "capacity/monotonic/protocol_canary.py"
+            port_args = [value for port in ports for value in ("--ng-port", str(port))]
+            report = json.loads(command(sys.executable, "-B", str(auditor), str(args.out),
+                                        "--require-reinvite", *port_args))
+            report_path = args.out / "protocol-clock-report.json"
+            write_json(report_path, report)
+            for path in (report_path, args.monotonic_probe):
+                result["hashes"][str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
     verify_teardown(args.out, actions)
     result["teardown"] = "namespace_empty"
     temporary = args.out / "result.json.tmp"
@@ -391,6 +410,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--dialogs", type=int, choices=(2, 4))
     parser.add_argument("--lifecycle", action="store_true", help="verifica CANCEL e re-INVITE em quatro trunks")
+    parser.add_argument("--monotonic-probe", type=Path, help="coletor FULL_DATAGRAM para a prova de relógio")
     parser.add_argument("--userns", action="store_true", help="cria também um namespace de usuário")
     parser.add_argument("--parent-netns", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -400,6 +420,10 @@ def main() -> None:
         args.dialogs = 4
     elif args.sipp is None:
         parser.error("--sipp é obrigatório para o ensaio Bridge SIPp")
+    if args.monotonic_probe and (not args.lifecycle or args.userns):
+        parser.error("--monotonic-probe exige --lifecycle e capacidades de captura da bancada")
+    if args.monotonic_probe:
+        args.monotonic_probe = args.monotonic_probe.resolve()
     for item in ("runtime", "sipp", "sipp_lib_dir", "out"):
         value = getattr(args, item)
         if value is not None:
