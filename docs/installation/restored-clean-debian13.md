@@ -1,5 +1,15 @@
 # Restauração integrada em Debian 13 limpo
 
+## Restauração do listener TLS e do histórico do Ladder
+
+Dois guests Debian 13 QEMU sem NIC instalaram o bundle de dez pacotes `629a8018` com o Alpha `76eb3a72`, schema 22 e módulos oficiais do OpenSIPS `3.6.10-1`. Cada guest recebeu sua própria PKI temporária de bancada nos mesmos caminhos absolutos. O snapshot do formato 2 incluiu a configuração Alpha, os journals, as filas e o PostgreSQL. Os arquivos da PKI ficaram fora do backup. O destino montou a imagem do backup somente para leitura e usou os helpers de captura e restauração compostas da revisão `0eb52917`.
+
+A origem publicou o listener TLS em `.21:5061` e completou uma chamada. O manifesto registrou os sete contadores W2 `[1, 5, 10, 1, 2, 0, 2]`. No destino, `lab/verify-p8-tls-restore-guest.sh` recusou a ausência da chave na pré-validação da fixture. O helper de restore recusou o digest incorreto. Os controles compararam hashes, identidade e mtime dos arquivos de configuração e journals, contagens SQL e a ausência de recibo e estado pendente antes e depois.
+
+O restore válido preservou byte a byte a configuração de sinalização, mídia e observabilidade, reconciliou os contadores do manifesto e registrou um recibo PostgreSQL. Com os serviços ativos, `lab/check-p8-tls-restore.py` confirmou o mesmo ID e o mesmo SHA-256 canônico da exportação Ladder da origem. Uma nova chamada no listener restaurado produziu outro trace e manteve o hash do primeiro. As duas chamadas fizeram TLS 1.3 nas duas pernas, classificaram dez mensagens completas com diagnóstico TLS cada e receberam oito amostras PCMA por ponta e RTCP bilateral. As capturas terminaram com zero descartes e as sessões NG foram drenadas.
+
+As fases terminaram com código 0 e os hashes conferiram em `LuminorP7Recovery:/root/luminor-p7/p8-tls-restore.ScSiof/evidence`. O índice `validated-sha256.txt` tem SHA-256 `8d220accd18c3dd906152232dd8ef28be1f1933ac268d72dc09af7274c3cf241`. O manifesto do snapshot tem SHA-256 `ff792d6fbf468660b207629352c165c5e3a5633361f150c9d897cae96cda7164`. Os PCAPs de origem e destino têm SHA-256 `f3aef3b40c8317c50bccb28538cf4d4c3a3cf79379d2bb678d4aceaa34543047` e `c2dab4631ec52b6455d6615babe0e75af8db46640dd6dd5fbc613121a7a3fc47`. Passaram também 206 testes Python no Linux. Os cortes de energia do perfil TLS têm prova própria ainda pendente.
+
 ## Três cortes de restore no manifesto ec6c1daa
 
 `unshare --mount --propagation private bash qualification/cuts/run.sh` instalou um destino-base Debian 13 amd64 QEMU, sem NIC, com discos ext4 separados e o perfil Standard/r2 com a1. Cada caso usou um clone novo desse destino e o mesmo backup somente leitura da prova nominal. O runner conferiu os helpers do pacote contra a revisão `3d69e0d9` e interrompeu o processo QEMU apenas após o marcador da fase em `restore-unified-observability.py --pause-after`. Os três processos saíram com 137. Cada clone retornou com um novo boot ID e os 15 guardas systemd bloquearam a ativação durante a recuperação.
