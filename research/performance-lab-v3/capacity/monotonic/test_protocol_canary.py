@@ -4,7 +4,7 @@ import struct
 from tempfile import TemporaryDirectory
 import unittest
 
-from protocol_canary import verify
+from protocol_canary import independent_sip_ties, verify
 
 
 SBC = "192.168.56.20"
@@ -41,6 +41,36 @@ def packets():
     audio = [udp(src, dst, 33000, 33002, media) for src, dst in
              ((CALLER, SBC), (SBC, CALLEE), (CALLEE, SBC), (SBC, CALLER))]
     return sip_packets + ng_packets + audio
+
+
+class IndependentSipTiesTest(unittest.TestCase):
+    def setUp(self):
+        self.inbound = udp(CALLER, SBC, 5060, 5060, sip("INVITE", 1))
+        self.outbound = udp(SBC, CALLEE, 5060, 5060, sip("INVITE", 3).replace(b"Call-ID: proof", b"Call-ID: other"))
+        self.records = [(1000, self.inbound), (1000, self.outbound)]
+
+    def test_accepts_two_known_shards_without_inferring_an_order(self):
+        mapping = {CALLER: 0, CALLEE: 1}
+        [tie] = independent_sip_ties(self.records, SBC, 5060, mapping)
+        self.assertEqual(tie["monotonic_ns"], 1000)
+        self.assertEqual(tie["causal_order"], "not_inferred")
+        self.assertEqual([entry["shard"] for entry in tie["packets"]], [0, 1])
+
+    def test_refuses_two_peers_of_the_same_shard(self):
+        with self.assertRaisesRegex(ValueError, "shards independentes"):
+            independent_sip_ties(self.records, SBC, 5060, {CALLER: 0, CALLEE: 0})
+
+    def test_refuses_ng_ties(self):
+        ng = udp("127.0.0.1", "127.0.0.1", 42000, 22250, b"ng")
+        with self.assertRaisesRegex(ValueError, "fora da sinalização SIP"):
+            independent_sip_ties([(1000, self.inbound), (1000, ng)], SBC, 5060, {CALLER: 0, CALLEE: 1})
+
+    def test_refuses_shared_linked_id_across_shards(self):
+        linked = sip("INVITE", 3).replace(b"Call-ID: proof",
+                                         b"Call-ID: other\r\nX-Luminor-Inbound-Call-ID: proof")
+        outbound = udp(SBC, CALLEE, 5060, 5060, linked)
+        with self.assertRaisesRegex(ValueError, "identificador de diálogo compartilhado"):
+            independent_sip_ties([(1000, self.inbound), (1000, outbound)], SBC, 5060, {CALLER: 0, CALLEE: 1})
 
 
 class ProtocolCanaryTest(unittest.TestCase):

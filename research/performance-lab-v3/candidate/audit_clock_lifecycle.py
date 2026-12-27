@@ -65,18 +65,21 @@ def media_replay(run, result, sidecar, records, origin, media_sessions, codec):
         sidecar / "wall.pcap", minimum=MIN_FRAME, maximum=MAX_FRAME, full=True)}
     epochs = {timestamp - origin: wall[frame] for timestamp, frame in records}
 
-    def wall_time(relative):
+    def wall_ng_time(relative):
         return epochs[round(relative * 1e9)]
+
+    def wall_sip_time(frame):
+        return wall[records[frame - 1][1]]
 
     sessions = {}
     captured = {}
     for original in media_sessions:
         session = {**original, **{key: list(original[key]) for key in ("caller", "callee", "offer", "answer")}}
         sessions[session["ng_port"], session["deleted"]] = session
-        projected = {**session, **{key: wall_time(session[key]) for key in
+        projected = {**session, **{key: wall_ng_time(session[key]) for key in
                                    ("offered", "answered", "deleted", "delete_request")}}
-        projected["first_bye"] = min(map(wall_time, session["bye_times"]))
-        projected["closed"] = max(projected["deleted"], *map(wall_time, session["bye_reply_times"])) + 0.25
+        projected["first_bye"] = min(map(wall_sip_time, session["bye_frames"]))
+        projected["closed"] = max(projected["deleted"], *map(wall_sip_time, session["bye_reply_frames"])) + 0.25
         captured[projected["ng_port"], projected["deleted"]] = projected
     if len(sessions) != len(media_sessions) or len(captured) != len(media_sessions):
         raise ValueError("O vínculo dos DELETEs precisa ser único no eixo usado pelo auditor.")
@@ -99,7 +102,7 @@ def media_replay(run, result, sidecar, records, origin, media_sessions, codec):
             "status": "PASS" if not counters["differences"] and headers["status"] == "PASS" else "FAIL"}
 
 
-def replay(run, *, include_media=False):
+def replay(run, *, include_media=False, allow_independent_sip_ties=False):
     bridge = run / "bridge/result.json"
     result = json.loads(bridge.read_bytes())
     fingerprint = digest(bridge)
@@ -117,9 +120,13 @@ def replay(run, *, include_media=False):
     expected = result["schedule"]["calls_per_shard"]
     if len(expected) != len(shards) or len(expected) != layout.shard_count:
         raise ValueError("O agendamento não corresponde ao mapa de shards.")
+    peers = {peer: shard.index for shard in shards for peer in (shard.uac_ip, shard.uas_ip)}
+    if len(peers) != 2 * len(shards):
+        raise ValueError("Endereços dos peers SIP repetidos entre os shards.")
     report = verify_control(control, sbc_ip=SBC_IP, sip_port=5060,
                             ng_ports={daemon.ng_port for daemon in daemons}, rtp_pt=media["pt"],
-                            control_only=True, marker_ports={MARKER_PORT})
+                            control_only=True, marker_ports={MARKER_PORT},
+                            independent_sip_peers=peers if allow_independent_sip_ties else None)
     records = sorted(control_records(control / "monotonic.bin"), key=lambda record: record[0])
     first = parse_udp(records[0][1])
     last = parse_udp(records[-1][1])
@@ -130,7 +137,7 @@ def replay(run, *, include_media=False):
     packets = (((timestamp - origin) / 1e9, frame, 1) for timestamp, frame in records)
     lifecycle = audit_records(packets, layout, shards, expected, END, expected_packets=report["packets"],
                               payload_type=media["pt"], rtpmap=media["rtpmap"], marker_port=MARKER_PORT,
-                              marker_source_port=None, include_bye_times=include_media)
+                              marker_source_port=None, include_bye_frames=include_media)
     sessions = lifecycle.pop("media_sessions")
     output = {
         "status": "PASS", "scope": "p4_sip_ng_lifecycle_monotonic_only",
@@ -142,6 +149,8 @@ def replay(run, *, include_media=False):
     }
     if include_media:
         output["supplemental_media"] = media_replay(run, result, control, records, origin, sessions, codec)
+    if allow_independent_sip_ties:
+        output["independent_sip_ties"] = report["independent_sip_ties"]
     return output
 
 
@@ -149,9 +158,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("--media", action="store_true", help="audita cabeçalhos RTP e contadores DELETE separadamente")
+    parser.add_argument("--allow-independent-sip-ties", action="store_true",
+                        help="preserva empates SIP somente entre shards distintos")
     args = parser.parse_args()
     try:
-        report = replay(args.run, include_media=args.media)
+        report = replay(args.run, include_media=args.media, allow_independent_sip_ties=args.allow_independent_sip_ties)
         print(json.dumps(report, indent=2))
     except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
         print(str(error), file=sys.stderr)

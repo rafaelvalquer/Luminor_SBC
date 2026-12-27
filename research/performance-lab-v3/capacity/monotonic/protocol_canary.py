@@ -239,8 +239,38 @@ def independent_rtp_ties(records, mono, pcap, sbc_ip, sip_port, rtp_pt):
     return ties
 
 
+def independent_sip_ties(records, sbc_ip, sip_port, peers):
+    ties = []
+    for timestamp, group in groupby(records, key=lambda record: record[0]):
+        frames = [frame for _, frame in group]
+        if len(frames) < 2:
+            continue
+        members = []
+        shards = set()
+        identities = set()
+        for frame in frames:
+            row = parse_udp(frame)
+            if (row.sport != sip_port or row.dport != sip_port
+                    or (row.src == sbc_ip) == (row.dst == sbc_ip)):
+                raise ValueError("empate monotônico contém tráfego fora da sinalização SIP por shard")
+            peer = row.dst if row.src == sbc_ip else row.src
+            if peer not in peers or peers[peer] in shards:
+                raise ValueError("empate SIP sem shards independentes identificados")
+            call, _, _, _ = parser_sip(row.payload)
+            call_ids = {call, *sip_values(row.payload, b"X-Luminor-Inbound-Call-ID")}
+            if identities & call_ids:
+                raise ValueError("empate SIP entre datagramas com identificador de diálogo compartilhado")
+            identities.update(call_ids)
+            shards.add(peers[peer])
+            members.append({"shard": peers[peer], "peer": peer, "frame_sha256": hashlib.sha256(frame).hexdigest()})
+        ties.append({"monotonic_ns": timestamp, "causal_order": "not_inferred", "packets": members})
+    return ties
+
+
 def verify(directory, *, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite=False,
-           allow_independent_rtp_ties=False, control_only=False, marker_ports=None):
+           allow_independent_rtp_ties=False, control_only=False, marker_ports=None, independent_sip_peers=None):
+    if independent_sip_peers is not None and (not control_only or len(set(independent_sip_peers.values())) < 2):
+        raise ValueError("empates SIP exigem captura seletiva e pelo menos dois shards conhecidos")
     if control_only:
         if (allow_independent_rtp_ties or sbc_ip != CONTROL_SBC_IP or sip_port != CONTROL_SIP_PORT
                 or not marker_ports or len(marker_ports) > 16 or not ng_ports or len(ng_ports) > 32
@@ -264,11 +294,13 @@ def verify(directory, *, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite=Fa
                          f"{len(pcap.keys() - mono.keys())} só no PCAP")
     records = sorted(((value[0], frame) for frame, value in mono.items()), key=lambda record: record[0])
     has_ties = len({timestamp for timestamp, _ in records}) != len(records)
-    if not records or (has_ties and not allow_independent_rtp_ties):
+    if not records or (has_ties and not allow_independent_rtp_ties and independent_sip_peers is None):
         raise ValueError("sem ordem monotônica estrita entre datagramas")
     tie_report = {}
     if allow_independent_rtp_ties:
         tie_report["independent_rtp_ties"] = independent_rtp_ties(records, mono, pcap, sbc_ip, sip_port, rtp_pt)
+    if independent_sip_peers is not None:
+        tie_report["independent_sip_ties"] = independent_sip_ties(records, sbc_ip, sip_port, independent_sip_peers)
     # PCAP keeps its original physical order and timestamps, including any recuos.
     times = [timestamp for timestamp, _ in pcap.values()]
     offsets = defaultdict(list)

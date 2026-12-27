@@ -23,7 +23,7 @@ def audit(path: Path, layout, shards, expected_by_shard: list[int], marker: byte
 
 def audit_records(records, layout, shards, expected_by_shard: list[int], marker: bytes,
                   *, expected_packets: int, payload_type=8, rtpmap=None, marker_port=TAIL_PORT,
-                  marker_source_port=TAIL_PORT, include_bye_times=False) -> dict:
+                  marker_source_port=TAIL_PORT, include_bye_frames=False) -> dict:
     daemons = {daemon.ng_port: daemon for daemon in layout.daemons}
     media = partial(media_address, payload_type=payload_type, rtpmap=rtpmap)
     sip_media = media if payload_type != 8 or rtpmap is not None else None
@@ -140,9 +140,9 @@ def audit_records(records, layout, shards, expected_by_shard: list[int], marker:
             "first_bye": min(left[2].time, right[2].time), "delete_request": delete[0],
             "closed": max(delete[1], left[3].time, right[3].time) + 0.25,
         })
-        if include_bye_times:
-            media_sessions[-1]["bye_times"] = (left[2].time, right[2].time)
-            media_sessions[-1]["bye_reply_times"] = (left[3].time, right[3].time)
+        if include_bye_frames:
+            media_sessions[-1]["bye_frames"] = (left[2].frame, right[2].frame)
+            media_sessions[-1]["bye_reply_frames"] = (left[3].frame, right[3].frame)
         per_shard[shard.index] += 1
         per_port[port] += 1
         joint[shard.index][port] += 1

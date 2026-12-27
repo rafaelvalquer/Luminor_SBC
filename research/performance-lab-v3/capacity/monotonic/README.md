@@ -114,6 +114,8 @@ A compilação dos três perfis e os testes offline passaram. O executor Docker 
 
 O primeiro braço c128/30 s em 2×2 conciliou 8.472 datagramas em 71,324 s, incluindo 5.280 SIP, 3.190 NG e dois marcadores. Cada porta NG cobriu 240 OFFER, 240 ANSWER e 240 DELETE. Houve dois recuos amostrais de offset de −1,247 e −0,923 ms e zero descartes. Os sete gates usuais de mídia e resultado passaram separadamente. Artefatos em `E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active.babc0146`.
 
+O replay offline [audit_clock_lifecycle.py](../../candidate/audit_clock_lifecycle.py) aceita `--allow-independent-sip-ties` para SIP P4 de shards distintos com Call-IDs locais e vinculados disjuntos. O resultado conserva os timestamps originais e registra os hashes e shards dos datagramas empatados. O auditor verifica a ordem causal dentro de cada ciclo por diálogo. O opt-in rejeita empates NG e de marcadores. Com `--media`, os BYEs e seus 200 OK são vinculados ao frame exato para a análise suplementar no relógio de parede. O critério da coleta ao vivo permanece estrito.
+
 ### Comparação do sidecar em Bridge c128/30 s
 
 O braço com coletor foi executado primeiro. Ambos passaram nos sete gates, com 480 chamadas a 10 CAPS e zero sessões residuais. O comparador verifica os perfis, a imagem, os hashes de fonte, a integridade das entradas da auditoria monotônica e a ausência de sobreposição.
