@@ -94,6 +94,14 @@ O executor classificou a rodada como `INVALID_MEASUREMENT` após uma inversão d
 
 O replay confirmou o vínculo do sidecar ao PCAP original, com 836 ciclos SIP/NG por daemon. A captura contínua de mídia passou, com zero perdas detectadas, duplicações e reordenações. O p99 SIP monotônico de ingresso foi 12,435 ms. A revalidação aprovou os dois primeiros recortes e reprovou o último por latência. A opção `--verify-cdr` reconciliou os 1.672 Call-IDs de ingresso no replay com o journal cujo hash consta no resultado PostgreSQL. A cobertura observada do host teve 18 amostras na janela, sem concorrência de laboratório registrada e com intervalo máximo de 5,323 s na série. O resultado original foi preservado.
 
+No intervalo de 2 s do sampler que envolveu o terceiro recorte, a vCPU mais ocupada entre as quatro reservadas ao SBC registrou 41,56% de execução. A mais ocupada do gerador registrou 32,37%. As médias desse intervalo deixam em aberto a ocorrência de rajadas ou esperas de escalonamento mais curtas que a amostragem.
+
+#### Bridge c688 por cinco minutos
+
+O executor aprovou o 2×2 por 300 s com média de 689,519 sessões ativas e 10,0033 CAPS. Foram 3.740 chamadas concluídas, 690 sessões na leitura do Console e 18.700 marcos CDR conciliados, com zero sessões NG após a drenagem. Os processos do SBC consumiram 369,210 s de CPU e chegaram a 380,02 MiB de RSS. O gerador usou 31,079% das quatro vCPUs reservadas. A rodada manteve as mesmas afinidades e oito shards. O tmpfs de evidências passou de 512 para 768 MiB para comportar a janela maior.
+
+O p99 SIP pelo relógio de parede foi de 16,575 ms. Os três recortes RTP passaram no executor e tiveram p99 de 2,964, 0,842 e 1,433 ms. A captura contínua reteve 51.462.402 registros RTP, com zero descartes. O replay vinculou 65.457 datagramas de controle ao PCAP original, confirmou 1.870 ciclos SIP/NG por daemon e conciliou os 3.740 Call-IDs CDR. O p99 SIP monotônico de ingresso foi de 13,180 ms. A série de host registrou 97 observações, 58 na janela sustentada, com intervalo máximo de 5,374 s e sem concorrência de laboratório observada nessa janela. A auditoria independente da mídia contínua segue em execução. [Diretório e hashes](../EXECUTION_STATE.json)
+
 ### Ryzen 9 5950X
 
 | Cenário | Referência de concorrência | Limite e ponto de partida |

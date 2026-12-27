@@ -6,6 +6,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O executor do Bridge completo c688/300 s em 2×2 aprovou 3.740 chamadas, com média de 689,519 sessões e 10,0033 CAPS. Os processos do SBC consumiram 369,210 s de CPU e 380,02 MiB de RSS de pico. O p99 SIP de parede foi de 16,575 ms e o maior p99 dos três recortes de RTP foi de 2,964 ms. Foram 51.462.402 registros RTP sem descartes e 18.700 marcos CDR. A auditoria independente está em execução com a bancada observada antes, durante e após a janela. [Evidências](../research/performance-lab-v3/results/SBC-COMPLETO.md#bridge-c688-por-cinco-minutos)
+
 O c720 Bridge completo no Ryzen concluiu 1.672 chamadas a 10 CAPS por 90 s. CPU do SBC de 126,620 s, RSS de 381,88 MiB, p99 SIP monotônico de ingresso de 12,435 ms e p99 RTP de 7,662 ms no último recorte. O replay confirmou a causalidade do NG, a continuidade RTP e o CDR, e reprovou o último recorte em 235 direções acima de 5 ms de p95. A prova seguinte está em execução no patamar c688 por cinco minutos. [Evidências](../research/performance-lab-v3/results/SBC-COMPLETO.md#refinamento-em-c720)
 
 No Ryzen, o primeiro 2×2 em Bridge completo c752/90 s completou 1.704 chamadas a 10,0111 CAPS e reprovou o gate de p95 de 5 ms por fluxo em dois recortes RTP. A janela teve média de 753,017 sessões, p99 SIP de parede de 24,870 ms, 127,360 s de CPU do SBC e 384,28 MiB de RSS. A captura contínua e os 1.704 Call-IDs do CDR passaram. A fronteira exploratória segue entre c688 e c752. O teste intermediário usa c720 com os mesmos gates. [Evidências](../research/performance-lab-v3/results/SBC-COMPLETO.md#primeiro-degrau-acima-de-c688)
