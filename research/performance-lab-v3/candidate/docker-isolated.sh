@@ -4,7 +4,7 @@ umask 077
 
 profile=${1:?informe standard-c16, bridge, passthrough_g711 ou passthrough_g729}
 quiet=${LUMINOR_DOCKER_P4_RTP_QUIET:-0}
-[[ $quiet == 0 || ( $quiet == 1 && $profile == bridge && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
+[[ $quiet == 0 || ( $quiet == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 if [[ $profile == standard-c16 && $# == 1 ]]; then
     calls=16
     caps=4

@@ -551,7 +551,7 @@ def main() -> int:
     parser.add_argument("--p5-veth-drain", type=Path,
                         help="PCAP integral do SBC para ancorar o controle P5 veth c128")
     parser.add_argument("--p4-rtp-quiet", action="store_true",
-                        help="Bridge P4 com 160 ms planejados entre o fim do RTP e o BYE")
+                        help="P4 sem transcodificação com 160 ms planejados entre o fim do RTP e o BYE")
     parser.add_argument("--capture", choices=("sip", "all", "none"), default="sip")
     parser.add_argument("--rtp-capture", choices=("sample", "off"), default="sample",
                         help="amostra curta de RTP durante a janela para perda/jitter/atraso")
@@ -731,10 +731,10 @@ def main() -> int:
     if args.p5_veth_drain:
         rtp_quiet_ms = P5_VETH_DRAIN_MS
     if args.p4_rtp_quiet:
-        if (mode != "bridge" or not p4_layout or args.p5_veth_drain
+        if (mode not in P4_MODES or not p4_layout or args.p5_veth_drain
                 or media_frames < 1 or abs(call_duration_s * 50 - media_frames) > 1e-9
                 or args.window <= call_duration_s + P4_RTP_QUIET_MS / 1000 + 1):
-            parser.error("--p4-rtp-quiet exige Bridge P4, mídia em múltiplos de 20 ms e janela que cubra diálogos completos")
+            parser.error("--p4-rtp-quiet exige P4 sem transcodificação, mídia em múltiplos de 20 ms e janela que cubra diálogos completos")
         rtp_quiet_ms = P4_RTP_QUIET_MS
     rc2 = spec["rc2_engine"] is not None
     if rc2 and args.rc2_lib is None:
@@ -873,8 +873,9 @@ def main() -> int:
     fixtures = media.prepare_fixtures(out, spec["uac_codec"], spec["uas_codec"], fixture_seconds, g729_lib)
     if args.p5_veth_drain and any(fixture["bytes"] != P5_VETH_PCMA_BYTES for fixture in fixtures.values()):
         raise SystemExit("o controle P5 veth exige fixtures PCMA de 640 quadros; use uma saída nova")
-    if args.p4_rtp_quiet and any(fixture["bytes"] != media_frames * 160 for fixture in fixtures.values()):
-        raise SystemExit("o controle P4 de drenagem exige fixtures PCMA com a duração exata; use uma saída nova")
+    if args.p4_rtp_quiet and any(fixture["bytes"] != media_frames * scenarios.RTP_20MS_BYTES[fixture["codec"]]
+                                for fixture in fixtures.values()):
+        raise SystemExit("o controle P4 de drenagem exige fixtures com a duração exata; use uma saída nova")
     result["fixtures"] = fixtures
     result["scenarios"] = {k: {"path": v.name, "sha256": digest(v)} for k, v in sc.items()}
 
