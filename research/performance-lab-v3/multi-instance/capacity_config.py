@@ -1,4 +1,4 @@
-"""Contrato de topologia Bridge P4 com um shard por CPU do orçamento SBC."""
+"""Contrato de topologia Bridge P4 com orçamento SBC e shards SIPp."""
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -26,10 +26,15 @@ class CapacityLayout:
                 "ingress_trunk_sets": self.trunk_sets, "calls_target_by_ng_port": self.targets}
 
 
-def capacity_layout(cpus: list[int], instances: int, calls: int, *, native: bool = False) -> CapacityLayout:
-    shards = len(cpus)
-    if shards not in (4, 8) or instances not in (1, 2, 4, 8) or calls < shards or calls % shards:
-        raise ValueError("P4 exige quatro ou oito CPUs e concorrência igualmente divisível pelos shards")
+def capacity_layout(
+    cpus: list[int], instances: int, calls: int, *, shards: int | None = None, native: bool = False
+) -> CapacityLayout:
+    if shards is None:
+        shards = len(cpus)
+    if shards not in (4, 8) or instances not in (1, 2, 4, 8) or shards % instances:
+        raise ValueError("P4 exige quatro ou oito shards divididos igualmente entre as instâncias")
+    if calls < shards or calls % shards:
+        raise ValueError("P4 exige concorrência igualmente divisível pelos shards, com uma chamada por shard no mínimo")
     if native and instances < 2:
         raise ValueError("a seleção nativa exige dois ou mais sockets no set")
     planned = allocate(cpus, instances, calls)

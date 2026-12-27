@@ -1,3 +1,4 @@
+from collections import Counter
 import unittest
 
 from bridge_config import ENGAGE, INIT, SOCKET
@@ -52,3 +53,30 @@ class CapacityLayoutTest(unittest.TestCase):
                 self.assertEqual([c for daemon in plan.daemons for c in daemon.cpus], cpus)
                 self.assertEqual(sum(d.port_max - d.port_min + 1 for d in plan.daemons), 640)
                 self.assertEqual(plan.daemons[-1].port_max, 32639)
+
+    def test_fixed_eight_shards_keep_targets_and_ports_across_cpu_budgets(self):
+        four = [16, 18, 20, 22]
+        eight = [0, 2, 4, 6, *four]
+        for instances in (1, 2, 4):
+            with self.subTest(instances=instances):
+                control = capacity_layout(four, instances, 128, shards=8)
+                scaled = capacity_layout(eight, instances, 128, shards=8)
+                self.assertEqual(scaled, capacity_layout(eight, instances, 128))
+                self.assertEqual(control.trunk_sets, scaled.trunk_sets)
+                set_counts = Counter(control.trunk_sets.values())
+                self.assertEqual(set_counts, {50 + i: 8 // instances for i in range(instances)})
+                self.assertEqual(control.targets, scaled.targets)
+                for before, after in zip(control.daemons, scaled.daemons, strict=True):
+                    self.assertEqual((before.ng_port, before.port_min, before.port_max),
+                                     (after.ng_port, after.port_min, after.port_max))
+                    self.assertEqual(len(after.cpus), 2 * len(before.cpus))
+
+    def test_fixed_shards_reject_invalid_count_empty_daemons_and_unbalanced_calls(self):
+        cpus = [0, 2, 4, 6, 16, 18, 20, 22]
+        with self.assertRaisesRegex(ValueError, "quatro ou oito shards"):
+            capacity_layout(cpus, 2, 128, shards=6)
+        with self.assertRaisesRegex(ValueError, "divididos igualmente"):
+            capacity_layout(cpus, 8, 128, shards=4)
+        for calls in (4, 132):
+            with self.subTest(calls=calls), self.assertRaisesRegex(ValueError, "concorrência igualmente divisível"):
+                capacity_layout(cpus, 4, calls, shards=8)

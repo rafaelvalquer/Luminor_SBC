@@ -8,6 +8,7 @@ from pathlib import Path
 
 from audit_p4 import replay_window
 from run import digest
+from experiment import parse_cpus
 from scenarios import P4_CODEC_BY_MODE
 
 
@@ -38,7 +39,8 @@ def inspect(audit, *, require_topology=False):
     if wire["inputs_sha256"]["recorder"]["recorder.json"] != digest(recorder_path):
         raise ValueError(f"{audit}: metadados do recorder divergentes do replay")
 
-    runtime = result["p4"]["loaded_runtime"]
+    p4 = result["p4"]
+    runtime = p4["loaded_runtime"]
     instances = len(runtime)
     cpus = result["system"]["cpu"]["cpus_sbc"]
     if len(cpus) not in (4, 8) or instances not in (1, 2, 4, 8) or instances > len(cpus):
@@ -92,9 +94,16 @@ def inspect(audit, *, require_topology=False):
         "recorder": {key: recorder.get(key) for key in ("format", "cpu", "compression_cpu", "snaplen", "filter", "argv")},
         "quiet_ms": schedule.get("rtp_quiet_ms", 0), "fixtures": result["fixtures"],
     }
+    generator_contract = {
+        "shards": parameters["shards"], "scenarios": result["scenarios"], "schedule": schedule,
+        "pools": [{key: daemon[key] for key in ("set_id", "ng_port", "port_min", "port_max")}
+                  for daemon in p4["daemons"]],
+        "trunk_sets": p4["ingress_trunk_sets"], "targets": p4["calls_target_by_ng_port"],
+    }
     row = result["metrics_row"]
     if row["ng_calls_after_bye"] or row["active_avg"] <= 0 or row["caps_observed"] <= 0:
         raise ValueError(f"{audit}: concorrência, CAPS ou drenagem inválidos")
+    sip_latency = result["sip_pcap"]["pairs"]["uac_sbc"]["setup_latency_ms"]
     launch_path = run / "launch-profile.json"
     launch = read_json(launch_path) if launch_path.is_file() else {}
     packets = delta["relayedpackets"]
@@ -112,9 +121,16 @@ def inspect(audit, *, require_topology=False):
         "result_sha256": wire["inputs_sha256"]["bridge"]["result.json"], "wire_audit_sha256": digest(audit / "wire.out"),
         "cpu_topology_sha256": topology_sha256,
         "docker_image": launch.get("image"), "tested_source_sha256": launch.get("source_sha256"),
-        "calls": row["successful_calls"], "active_calls_avg": row["active_avg"], "caps": row["caps_observed"],
+        "generator_contract": generator_contract,
+        "calls": row["successful_calls"], "target_calls": parameters["target_calls"],
+        "active_calls_avg": row["active_avg"], "caps": row["caps_observed"],
+        "window_s": result["window"]["duration_s"], "attempts": row["uac_sbc_attempts"],
+        "established": row["uac_sbc_established"], "completed": row["uac_sbc_completed"],
         "ng_packets": packets, "ng_packets_per_second": packets / cpu["allocated_wall_s"],
         "cpu_us_per_packet": 1e6 * cpu["rtpengine_process_cpu_s"] / packets,
+        "rtpengine_cpu_us_per_active_call_second": (
+            1e6 * cpu["rtpengine_process_cpu_s"] / cpu["allocated_wall_s"] / row["active_avg"]
+        ),
         "sipp_cpu_us_per_ng_packet": 1e6 * cpu["sipp_process_cpu_s"] / packets,
         "container_cpu_us_per_ng_packet": usage / packets,
         "container_cpu_s": usage / 1e6,
@@ -122,8 +138,11 @@ def inspect(audit, *, require_topology=False):
         "container_mem_peak_sampled_mib": container["memory_current_peak_bytes"] / 2**20,
         "rtpengine_core_pct": cpu["rtpengine_process_core_avg_pct"],
         "host_selected_busy_pct": cpu["host_selected_avg_busy_pct"], "rss_mib": row["sbc_rss_peak_mb"],
-        "sip_p99_ms": row["setup_p99_ms"], "rtp_p99_ms": row["rtp_forward_delay_p99_ms"],
+        "sip_p95_ms": sip_latency["p95"], "sip_p99_ms": row["setup_p99_ms"],
+        "rtp_p50_ms": row["rtp_forward_delay_p50_ms"], "rtp_p95_ms": row["rtp_forward_delay_p95_ms"],
+        "rtp_p99_ms": row["rtp_forward_delay_p99_ms"],
         "ingress_jitter_max_ms": row["rtp_uac_to_sbc_jitter_max_ms"],
+        "egress_jitter_max_ms": row["rtp_sbc_to_uas_jitter_max_ms"],
     }, identity
 
 
@@ -171,21 +190,70 @@ def compare_matrix(arms):
     } for row in candidates]
 
 
+def compare_cpu_budget(arms):
+    (four, base), (eight, expanded) = sorted(arms, key=lambda arm: arm[0]["sbc_cpu_count"])
+    if (four["sbc_cpu_count"], eight["sbc_cpu_count"]) != (4, 8) or four["instances"] != eight["instances"]:
+        raise ValueError("a comparação de escala exige quatro e oito CPUs com a mesma quantidade de instâncias")
+    if (len(four["generator_contract"]["shards"]) != 8
+            or four["generator_contract"] != eight["generator_contract"]):
+        raise ValueError("a comparação de escala exige o mesmo gerador de oito shards, calendário e pools")
+    if not all(four.get(key) is not None and four[key] == eight.get(key)
+               for key in ("docker_image", "tested_source_sha256")):
+        raise ValueError("a comparação de escala exige imagem e fontes registradas e iguais")
+    base_cpus = base["cpu_topology"]["cpus"]
+    expanded_cpus = expanded["cpu_topology"]["cpus"]
+    added = expanded_cpus.keys() - base_cpus.keys()
+    if (len(added) != 4 or any(expanded_cpus[number]["role"] != "sbc" for number in added)
+            or any(expanded_cpus.get(number) != info for number, info in base_cpus.items())):
+        raise ValueError("a comparação de escala exige o mesmo mapa de CPUs e quatro vCPUs adicionais apenas no SBC")
+    for row, identity in arms:
+        topology = identity["cpu_topology"]
+        if set(parse_cpus(topology["cpuset"])) != {int(number) for number in topology["cpus"]}:
+            raise ValueError("cpuset de escala contém CPUs sem função registrada")
+        observed_sbc = sum(info["role"] == "sbc" for info in topology["cpus"].values())
+        if observed_sbc != row["sbc_cpu_count"]:
+            raise ValueError("orçamento SBC divergente do inventário de CPUs")
+    normalized = []
+    for row, original in arms:
+        identity = {key: value for key, value in original.items() if key not in ("cpuset", "cpu_topology")}
+        identity["profile"] = {key: value for key, value in original["profile"].items() if key != "sbc_cpus"}
+        identity["cgroup"] = {key: value for key, value in original["cgroup"].items()
+                              if key != "cpuset.cpus.effective"}
+        normalized.append((row, identity))
+    validate_arms(normalized)
+    return {
+        "instances": four["instances"],
+        "cpu_delta_percent": 100 * (eight["cpu_us_per_packet"] / four["cpu_us_per_packet"] - 1),
+        "sipp_cpu_delta_percent": 100 * (eight["sipp_cpu_us_per_ng_packet"] / four["sipp_cpu_us_per_ng_packet"] - 1),
+        "container_cpu_delta_percent": 100 * (eight["container_cpu_us_per_ng_packet"]
+                                               / four["container_cpu_us_per_ng_packet"] - 1),
+        "rss_delta_mib": eight["rss_mib"] - four["rss_mib"],
+        "sip_p99_delta_ms": eight["sip_p99_ms"] - four["sip_p99_ms"],
+        "rtp_p99_delta_ms": eight["rtp_p99_ms"] - four["rtp_p99_ms"],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("audits", nargs="+", type=Path, help="diretórios audit.* em ordem cronológica")
-    parser.add_argument("--matrix", action="store_true", help="compara entre duas e quatro topologias")
+    comparisons = parser.add_mutually_exclusive_group()
+    comparisons.add_argument("--matrix", action="store_true", help="compara entre duas e quatro topologias")
+    comparisons.add_argument("--cpu-budget", action="store_true", help="compara quatro e oito CPUs com gerador fixo")
     args = parser.parse_args()
     if args.matrix and not 2 <= len(args.audits) <= 4:
         parser.error("a matriz exige entre duas e quatro topologias")
+    if args.cpu_budget and len(args.audits) != 2:
+        parser.error("a comparação de escala exige dois braços")
     if not args.matrix and len(args.audits) not in (1, 2):
         parser.error("use um braço para revisar CPU/NG ou dois para comparar topologias")
     try:
-        arms = [inspect(path.resolve(), require_topology=args.matrix) for path in args.audits]
+        arms = [inspect(path.resolve(), require_topology=args.matrix or args.cpu_budget) for path in args.audits]
         report = {"scope": "docker_loopback_exploratory", "cpu_counter_scope": "process_ticks_container_cgroup_and_guest_vcpu_counters",
                   "arms": [row for row, _ in arms]}
         if args.matrix:
             report["comparisons_to_single"] = compare_matrix(arms)
+        elif args.cpu_budget:
+            report["cpu_budget_comparison"] = compare_cpu_budget(arms)
         elif len(arms) == 2:
             report["dual_cpu_delta_percent"] = compare(arms)
             control, dual = sorted(report["arms"], key=lambda row: row["instances"])

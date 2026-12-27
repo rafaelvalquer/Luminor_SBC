@@ -603,7 +603,7 @@ def main() -> int:
                         help="sondagem curta de fronteira; não conta como patamar oficial")
     parser.add_argument("--tag", default="")
     parser.add_argument("--shards", type=int, default=None,
-                        help="número fixo de shards SIPp (padrão: automático por --max-calls-per-shard)")
+                        help="número fixo de shards SIPp (padrão P4: um por CPU SBC; demais: automático)")
     parser.add_argument("--max-calls-per-shard", type=int,
                         default=sharding.DEFAULT_MAX_CALLS_PER_SHARD,
                         help="teto de chamadas concorrentes por processo SIPp (FD_SETSIZE)")
@@ -697,11 +697,10 @@ def main() -> int:
         p4_media = scenarios.CODEC_PROFILE[p4_codec]
         try:
             p4_layout = capacity_layout(
-                parse_cpus(args.sbc_cpus), args.p4_instances, args.calls, native=args.p4_native_selection)
+                parse_cpus(args.sbc_cpus), args.p4_instances, args.calls, shards=args.shards,
+                native=args.p4_native_selection)
         except ValueError as exc:
             parser.error(str(exc))
-        if args.shards not in (None, p4_layout.shard_count):
-            parser.error("P4 exige um shard por CPU reservada ao SBC")
         args.shards = p4_layout.shard_count
         if os.getpid() != 1:
             parser.error("P4 exige que o executor seja PID 1 no namespace descartável")

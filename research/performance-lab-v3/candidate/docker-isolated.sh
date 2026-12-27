@@ -14,7 +14,7 @@ esac
 [[ $quiet == 0 || ( $quiet == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ $sample_guard == 0 || ( $sample_guard == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 if [[ $profile == standard-c16 && $# == 1 ]]; then
-    [[ $cpu_count == 4 ]]
+    [[ $cpu_count == 4 && -z ${LUMINOR_DOCKER_P4_SHARD_COUNT:-} ]]
     calls=16
     caps=4
     window=30
@@ -24,11 +24,17 @@ elif [[ $# == 4 && ( $profile == bridge || $profile == passthrough_g711 || $prof
     calls=$2
     window=$3
     instances=$4
+    shard_count=${LUMINOR_DOCKER_P4_SHARD_COUNT:-$cpu_count}
     [[ $calls =~ ^[1-9][0-9]{0,3}$ && $window =~ ^[1-9][0-9]{1,3}$ && $instances =~ ^[1248]$ ]]
-    ((instances <= cpu_count && calls >= cpu_count && calls <= 4000 && calls % cpu_count == 0))
+    case "$shard_count" in
+        4|8) ;;
+        *) printf '%s\n' 'O gerador P4 deve ter 4 ou 8 shards.' >&2; exit 2 ;;
+    esac
+    ((instances <= cpu_count && shard_count % instances == 0))
+    ((calls >= shard_count && calls <= 4000 && calls % shard_count == 0))
     ((window >= 30 && window <= 1800))
     caps=10
-    mode_args=(--mode "$profile" --p4-instances "$instances")
+    mode_args=(--mode "$profile" --p4-instances "$instances" --shards "$shard_count")
     if [[ $quiet == 1 ]]; then mode_args+=(--p4-rtp-quiet); fi
     if [[ $sample_guard == 1 ]]; then mode_args+=(--p4-sample-guard); fi
 else
