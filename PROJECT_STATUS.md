@@ -30,7 +30,9 @@ Em `5210c488`, a pausa de 12 s antes da seleção confirmou 408/ACK no ingresso,
 
 Em `f11ea02e`, o CANCEL enquanto outra chamada estava estabelecida completou 200/CANCEL, 487/ACK e BYE/200 na alternativa. O RTPengine preservou o identificador da primeira sessão até seu próprio BYE e depois drenou a zero. [Captura e controles](docs/development/routing-p5.md#chamada-estabelecida-durante-o-cancel-de-outra-tentativa).
 
-A suspensão assíncrona nativa no mesmo bundle passou com pausa curta e com expiração antes da retomada. No caso longo, o 408 chegou durante o `sleep(7)`. A retomada completou ACK e BYE/200 na alternativa, e o journal ligou a remoção à mesma transação. O recorte seguinte é CANCEL durante essa suspensão. [Tempos e capturas](docs/development/routing-p5.md#expiração-durante-a-suspensão-assíncrona-da-resposta).
+A suspensão assíncrona nativa no mesmo bundle passou com pausa curta e com expiração antes da retomada. No caso longo, o 408 chegou durante o `sleep(7)`. A retomada completou ACK e BYE/200 na alternativa, e o journal ligou a remoção à mesma transação. [Tempos e capturas](docs/development/routing-p5.md#expiração-durante-a-suspensão-assíncrona-da-resposta).
+
+O controle de CANCEL durante a suspensão reproduziu falta de ACK/BYE na alternativa. O bundle experimental `e5a2e524` registrou a passagem do 2xx para suspensão e passou o mesmo caso, CANCEL comum e failover no QEMU. O TM removeu a célula abandonada e as três chamadas terminaram com zero sessões. [Controle, correção e capturas](docs/development/routing-p5.md#cancel-durante-a-suspensão-assíncrona-da-resposta).
 
 ## Corrida de confirmação reproduzida e preservada em bancada
 

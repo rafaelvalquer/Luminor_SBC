@@ -747,7 +747,21 @@ Na variante longa, a instrumentação reteve a resposta por 5 s antes de entrar 
 
 Os artefatos ficam em `LuminorP7Recovery:/root/luminor-p7/p5-async-setup.VTAnJN/evidence/evidence`. O índice `validated-sha256.txt` tem SHA-256 `4f085b2f568419e6cc7c3870fb8c5b67cbd4f602088b16c80cd687463f10e2ee`. Os PCAPs de controle e expiração têm SHA-256 `803de22957f09e40d517ad2d8044f39180062f91d05c9d29c6864256f9e3af5d` e `d854082d953e0819a76b461abba66aca68005315cb83f72567c31c294720202e`.
 
-A prova cobre o temporizador nativo e a rota CDR da fixture em UDP. QG4, QG5 e QG10 ainda exigem revisão independente e evidência em pacote sem instrumentação. O próximo recorte funcional é CANCEL durante a suspensão assíncrona. [Quality First](quality-first.md).
+A prova cobre o temporizador nativo e a rota CDR da fixture em UDP. QG4, QG5 e QG10 ainda exigem revisão independente e evidência em pacote sem instrumentação. [Quality First](quality-first.md).
+
+#### CANCEL durante a suspensão assíncrona da resposta
+
+O controle inicial usou `f11ea02e`, prazo de estabelecimento de 12 s, pausa instrumentada de 5 s e temporizador assíncrono de 7 s. O CANCEL saiu aos 9,130 s, durante a suspensão da resposta. O ingresso completou CANCEL/200 e 487/ACK nos quadros 24/26 e 34/35. O journal registrou a retomada, mas nenhum armamento por CANCEL. O verificador registrou falta de ACK e BYE na alternativa. O RTPengine terminou com zero sessões e a captura não teve descartes.
+
+Em `LuminorP7Recovery:/root/luminor-p7/p5-async-cancel.bNBPT4/evidence/evidence/race-cancel`, o PCAP tem SHA-256 `fc8e3b4768714be0028fe0eb332a5a653046804df3bf9ed53ac9692873d6df66` e `validated-sha256.txt` tem SHA-256 `34e47c73923fd07b6de9ef9f02aae47e2800c2a47d03941574a9107c27a18f34`.
+
+O caminho do CANCEL armava a retenção quando um worker detinha a reserva ativa do 2xx. O handoff assíncrono libera essa reserva antes da retomada para permitir que o cleaner aplique o prazo da tentativa. A correção experimental registra a passagem do 2xx para suspensão sob o mesmo lock do TM. O CANCEL considera o registro enquanto a transação ainda aguarda a decisão final. A contagem das reservas ativas continua determinando quanto o cleaner pode adiar a expiração.
+
+O bundle corrigido `e5a2e524b215c6be1526a72d066b139979369a62b92b70b63ea6f385c8a527d5` repetiu o mesmo interleaving. O journal registrou suspensão às 16h20min28s, armamento por CANCEL às 16h20min30s e retomada às 16h20min35s. O ingresso completou CANCEL/200 e 487/ACK nos quadros 24/26 e 34/35. A alternativa completou ACK e BYE/200 nos quadros 38/39/40. A célula saiu do hash às 16h21min02s com o mesmo `hash=31844 label=1292921588`. O CANCEL comum e o failover curto preservaram seus fluxos. Cada chamada terminou com zero sessões, e as três capturas tiveram zero descartes.
+
+Em `LuminorP7Recovery:/root/luminor-p7/p5-async-setup.bBVotd/evidence/evidence`, o PCAP corrigido tem SHA-256 `0b30782c94e113644e68c9cb474219ffd1d789106ed29d4cb637aabef186688f` e `validated-sha256.txt` tem SHA-256 `4b2506779818873226c2bf7d98cb17d6489336d83a944f82af7f44afeb8ea123`.
+
+A suíte Python de laboratório passou seus 166 testes com `python3 -B -m unittest discover -s lab -p 'test_*.py'`. O índice da execução em `LuminorP7Recovery:/root/luminor-p7/p5-final-regression.ckPNNf` tem SHA-256 `ea9cd5c1b347826ded3ca017a413dfc8d3afd41c65e0fbea3ed5368d5eb7c08b`.
 
 ## Prévia HMR no console Alpha
 

@@ -8,7 +8,7 @@
 +struct sip_msg;
 +int tm_lab_begin_setup_final(struct cell *, struct sip_msg *, int);
 +int tm_reject_abandoned_final(struct cell *, struct sip_msg *, int, int);
-+void tm_lab_release_setup_final_locked(struct cell *);
++void tm_lab_release_setup_final_locked(struct cell *, int suspended);
 +int tm_cleanup_abandoned_final(struct cell *, struct sip_msg *, int);
 +int tm_init_abandoned_wait(void);
 +int tm_abandon_initial_lab_v2(struct cell *t, int limit_reached, int canceling);
@@ -18,7 +18,7 @@
  
 --- a/modules/tm/timer.c
 +++ b/modules/tm/timer.c
-@@ -456,6 +456,416 @@
+@@ -456,6 +456,422 @@
  }
  
  
@@ -48,6 +48,7 @@
 +
 +static int late_cleanup_idx = -1;
 +static int setup_replies_idx = -1;
++static int setup_async_seen_idx = -1;
 +
 +static void release_late_cleanup(void *state)
 +{
@@ -258,8 +259,10 @@
 +    return result;
 +}
 +
-+void tm_lab_release_setup_final_locked(struct cell *t)
++void tm_lab_release_setup_final_locked(struct cell *t, int suspended)
 +{
++    if (suspended)
++        t_ctx_put_int(t, setup_async_seen_idx, 1);
 +    t_ctx_put_int(t, setup_replies_idx, t_ctx_get_int(t, setup_replies_idx) - 1);
 +}
 +
@@ -346,7 +349,10 @@
 +    if (late_cleanup_idx < 0)
 +        return -1;
 +    setup_replies_idx = t_ctx_register_int(NULL);
-+    return setup_replies_idx < 0 ? -1 : 0;
++    if (setup_replies_idx < 0)
++        return -1;
++    setup_async_seen_idx = t_ctx_register_int(NULL);
++    return setup_async_seen_idx < 0 ? -1 : 0;
 +}
 +
 +/* Caller holds the reply lock while publishing abandonment. */
@@ -388,8 +394,8 @@
 +    else if (t->uas.status < 200 && tm_lab_setup_invite(t)) {
 +        int claimed = t_ctx_get_int(t, setup_replies_idx);
 +        if (canceling) {
-+            /* Only a 2xx already being handled needs retention on CANCEL. */
-+            if (claimed)
++            /* A suspended 2xx still belongs to TM until final selection. */
++            if (claimed || t_ctx_get_int(t, setup_async_seen_idx))
 +                result = tm_arm_abandoned_wait(t);
 +        } else if (claimed && !limit_reached)
 +            result = 2;
@@ -435,7 +441,7 @@
  inline static void wait_handler( struct timer_link *wait_tl )
  {
  	struct cell *p_cell;
-@@ -473,6 +883,9 @@
+@@ -473,6 +889,9 @@
  	/* stop cancel timers if any running */
  	if ( is_invite(p_cell) ) cleanup_localcancel_timers( p_cell );
  
@@ -526,7 +532,7 @@
 +			if (setup_claim) {
 +				if (!onreply_avp_mode)
 +					LOCK_REPLIES(t);
-+				tm_lab_release_setup_final_locked(t);
++				tm_lab_release_setup_final_locked(t, 1);
 +				if (!onreply_avp_mode)
 +					UNLOCK_REPLIES(t);
 +			}
@@ -538,7 +544,7 @@
  		/* lock the reply*/
  		LOCK_REPLIES( t );
 +	if (setup_claim)
-+		tm_lab_release_setup_final_locked(t);
++		tm_lab_release_setup_final_locked(t, 0);
  
  	/* mark that the UAC received replies */
  	uac->flags |= T_UAC_HAS_RECV_REPLY;
