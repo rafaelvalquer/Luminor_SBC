@@ -8,6 +8,8 @@ A taxa de 160 CPS esgotou o pool padrão de RTP em c128, com três SIP 503. A re
 
 A repetição c256 reproduziu 160 CAPS, 5.858 chamadas e sete gates, com sobreposição de uma VM QEMU na carga sustentada. A evidência continua funcional. O comparador passou a excluir concorrência observada durante a janela e o teste de regressão provou o comportamento com o arquivo original e com a repetição concorrente. [Rampa de taxa](candidate/README.md#pressão-de-portas-a-160-cps)
 
+O auditor SIP/NG seletivo passou a comportar os cerca de 324 mil registros projetados para c500/1.800 s. A regressão offline conciliou 325 mil registros sintéticos e os 61.232 registros históricos do Bridge 1×4 de cinco minutos. O teto independente de 256 MiB por arquivo continua em vigor. [Orçamento do coletor](capacity/monotonic/README.md)
+
 O controle 1×4 com sidecar passou em Bridge c500/300 s no Docker do Ryzen. Confirmou 3.552 chamadas a 10 CAPS, sete gates e 10.656 operações NG na base monotônica. O 2×2 ficou inválido no gate original por inversão de BYE/200 no relógio de parede. O replay suplementar confirmou a causalidade da sinalização, os contadores DELETE e 35.520.002 registros RTP. [Resultados](candidate/README.md#bridge-c500300-s-com-relógio-monotônico-na-sinalização)
 
 O sidecar monotônico executou Bridge c128/30 s em Docker 2×2 com os sete gates aprovados nos dois braços. Conciliou 8.472 datagramas SIP/NG e marcadores sem descartes, sob dois recuos de offset. A CPU do contêiner por pacote foi 9,54% maior com o sidecar neste par exploratório. [Comparação](capacity/monotonic/README.md#comparação-do-sidecar-em-bridge-c12830-s)

@@ -21,7 +21,8 @@ from bridge_capture import read_ng, sip_values
 MIN_FRAME = 42
 MAX_FRAME = 8192
 MAX_PACKETS = 50_000
-MAX_CONTROL_PACKETS = 250_000
+# Bridge c500 a 10 CAPS por 30 minutos projeta cerca de 324 mil datagramas de controle.
+MAX_CONTROL_PACKETS = 400_000
 MAX_CONTROL_BYTES = 256 * 1024**2
 CONTROL_MAGIC = b"LMRCTL1\n"
 CONTROL_SBC_IP = "192.168.56.20"

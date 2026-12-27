@@ -58,6 +58,18 @@ class ControlCanaryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "marcador em cada porta"):
             self.check(marker_ports={31998, 31999})
 
+    def test_control_replays_the_projected_thirty_minute_record_count(self):
+        projected_records = 325_000
+        additional = projected_records - len(self.frames)
+        self.frames[-1:-1] = (marker(struct.pack("<I", index)) for index in range(additional))
+        self.save()
+
+        report = self.check()
+
+        self.assertEqual(report["packets"], projected_records)
+        self.assertEqual(report["packets_by_protocol"]["marker"], additional + 2)
+        self.assertEqual(report["ng_by_port"]["22250"], {"answer": 1, "delete": 1, "offer": 1})
+
     def test_requires_ng_cycle_on_every_configured_port(self):
         self.save()
         with self.assertRaisesRegex(ValueError, "cada porta NG"):
