@@ -51,6 +51,27 @@ def legacy_secure_failover_profile():
 
 
 class RoutingCompilerTest(unittest.TestCase):
+    def test_advertised_ip_changes_public_uri_and_socket_announcements_only(self):
+        profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        profile["advertised_ip"] = "198.51.100.20"
+        with TemporaryDirectory() as folder:
+            source, artifact = (Path(folder) / name for name in ("profile.json", "opensips.cfg"))
+            command = [sys.executable, COMPILER, source, "--out", artifact]
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            subprocess.run(command, check=True)
+            compiled = artifact.read_text(encoding="utf-8")
+            self.assertIn("socket=udp:192.168.56.20:5060 as 198.51.100.20:5060\n", compiled)
+            self.assertIn("socket=udp:127.0.0.1:15060\n", compiled)
+            self.assertIn('if ($rd != "192.168.56.20" && $rd != "198.51.100.20") {', compiled)
+            self.assertIn('if ($rd == "192.168.56.20" || $rd == "198.51.100.20") {', compiled)
+            self.assertIn('$ru = "sip:7000@192.168.56.30:5060";', compiled)
+            for address in (None, "0.0.0.0", "127.0.0.1", "224.0.0.1", "169.254.10.20", "2001:db8::20",
+                            "host.example", "192.168.56.30"):
+                with self.subTest(address=address):
+                    source.write_text(json.dumps({**profile, "advertised_ip": address}), encoding="utf-8")
+                    self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+                    self.assertEqual(artifact.read_text(encoding="utf-8"), compiled)
+
     @unittest.skipUnless(os.name == "posix", "OpenSIPS launcher requires POSIX")
     def test_ladder_listener_context_is_rendered_only_for_compatible_collector(self):
         launcher = OPEN_SIPS.parents[1] / "installer/opensips-runtime.sh"
@@ -96,6 +117,17 @@ class RoutingCompilerTest(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(":b1:192.0.2.20:5" in result.stdout, suffix)
                     self.assertNotIn(":b1:", artifact.read_text(encoding="utf-8"))
+            announced = sockets.replace("192.0.2.20:5060", "192.0.2.20:5060 as 198.51.100.20:5060").replace(
+                "192.0.2.20:5061", "192.0.2.20:5061 as 198.51.100.20:5061")
+            for declarations, expected in ((announced, True),
+                                            (announced.replace("198.51.100.20:5061", "198.51.100.21:5061"), False),
+                                            (announced.replace("198.51.100.20:5061", "198.51.100.20:5090"), False)):
+                with self.subTest(declarations=declarations):
+                    artifact.write_text(declarations + correlation + trace, encoding="utf-8")
+                    result = subprocess.run(["bash", runtime, "--check", artifact], env=env,
+                                            capture_output=True, text=True, check=True)
+                    self.assertEqual("b1:198.51.100.20:5" in result.stdout, expected)
+                    self.assertNotIn("b1:192.0.2.20", result.stdout)
 
     @unittest.skipUnless(os.name == "posix", "OpenSIPS launcher requires POSIX")
     def test_w2_deferred_runtime_requires_paired_fixed_transcode_capability(self):

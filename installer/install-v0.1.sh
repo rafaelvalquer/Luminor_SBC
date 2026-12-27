@@ -414,13 +414,17 @@ if validate_only == "0":
     if not any(item["local"] == address for link in interfaces for item in link.get("addr_info", [])):
         sys.exit("private IP must already be configured")
 bindings = []
+advertised = []
 for line in Path(signaling).read_text().splitlines():
     match = re.match(r"^socket=(?:udp|tcp|tls):(.+?:[0-9]+)(?:\s|$)", line)
     if match:
         bindings.append(match[1])
+        alias = re.search(r"\s+as\s+([0-9]+(?:\.[0-9]+){3}:[0-9]+)$", line)
+        if alias:
+            advertised.append(alias[1])
 if not any(item.rsplit(":", 1)[0] == address for item in bindings):
     sys.exit("no SIP socket uses --private-ip")
-print(",".join(dict.fromkeys(bindings)))
+print(",".join(dict.fromkeys(bindings + advertised)))
 PY
 }
 if ((w2_deferred || validate_only)); then

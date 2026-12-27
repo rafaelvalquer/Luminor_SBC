@@ -310,6 +310,14 @@ def address(value):
     return str(ip)
 
 
+def validate_advertised_address(value):
+    if not isinstance(value, str):
+        raise ValueError("advertised_ip requires an IPv4 address")
+    ip = IPv4Address(value)
+    if ip.packed[0] == 0 or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved:
+        raise ValueError("advertised_ip requires an IPv4 unicast address outside loopback and link-local")
+
+
 @dataclass(frozen=True)
 class CallerIDPolicy:
     allowed: tuple[str, ...]
@@ -1454,8 +1462,11 @@ def render_v2_retry_queue(route, domain_proxy, caller_id, listener, *, trace_pro
 
 def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
                   number_normalization, capture_hmr, *, routing_trace=False, routing_unmatched=False, routing_availability=False,
-                  trace_provenance=False):
-    lines = [f'if ($rd != "{listener}") {{',
+                  trace_provenance=False, advertised_ip=None):
+    destination_check = f'$rd != "{listener}"'
+    if advertised_ip is not None:
+        destination_check += f' && $rd != "{advertised_ip}"'
+    lines = [f'if ({destination_check}) {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
              "t_check_trans();",
              "if (is_maxfwd_lt(1)) {",
@@ -2424,12 +2435,18 @@ def read_profile(profile, *, rc2_affinity=False):
         fields += ("global_max_caps",)
     if isinstance(profile, dict) and "direction_limits" in profile:
         fields += ("direction_limits",)
+    if isinstance(profile, dict) and "advertised_ip" in profile:
+        fields += ("advertised_ip",)
     require_fields(profile, fields)
     global_caps = profile.get("global_max_caps")
     if "global_max_caps" in profile and (type(global_caps) is not int or not 1 <= global_caps <= 2147483647):
         raise ValueError("global_max_caps requires a positive signed 32-bit integer")
     listener = address(profile["listener"])
+    if "advertised_ip" in profile:
+        validate_advertised_address(profile["advertised_ip"])
     trunks, digest, tls_flows, caps, session_limits, caller_id = read_trunks(profile["trunks"], listener)
+    if any(ip == profile.get("advertised_ip") for _, ip, _, _ in trunks.values()):
+        raise ValueError("advertised_ip must be distinct from the trunk addresses")
     group_limits = read_ip_group_limits(profile.get("ip_groups", {}), trunks)
     profiles = read_media_profiles(profile.get("media_profiles", {}), rc2_affinity=rc2_affinity)
     transports = sorted({transport for _, _, _, transport in trunks.values()})
@@ -2795,6 +2812,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
     (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows,
      caps, session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization,
      header_rules) = read_profile(profile, rc2_affinity=rc2_affinity)
+    advertised_ip = profile.get("advertised_ip")
     if routing_plan is not None:
         routed_ingresses = {route.inbound for route in routes}
         number_normalization = {name: policy for name, policy in number_normalization.items()
@@ -2811,7 +2829,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
     destinations = render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, route_policies, direction_caps,
                                  number_normalization, bool(header_rules or mappings), routing_trace=routing_trace,
                                  routing_unmatched=routing_unmatched, routing_availability=routing_availability,
-                                 trace_provenance=trace_provenance)
+                                 trace_provenance=trace_provenance, advertised_ip=advertised_ip)
     retry_caller_id = any(route.v2 and route.uses_retry_caller_id for route in routes)
     if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
@@ -2867,18 +2885,22 @@ event_route[E_RTPENGINE_NOTIFICATION] {
             source_port = f" && $sp == {port}" if transport == "udp" else ""
             ingress.extend([f'if ($si == "{ip}" && $socket_in(proto) == "{transport.upper()}"{source_port}) {{',
                             f'    $var(ingress_trunk) = "{name}";', "}"])
+    options_domain = f'$rd == "{listener}"'
+    if advertised_ip is not None:
+        options_domain += f' || $rd == "{advertised_ip}"'
     ingress.extend(['if ($var(ingress_trunk) == "") {',
                     '    send_reply(403, "Forbidden");', "    exit;", "}",
                     'if (is_method("OPTIONS") && !has_totag()) {',
-                    f'    if ($rd == "{listener}") {{',
+                    f'    if ({options_domain}) {{',
                     '        send_reply(200, "OK");',
                     "    } else {",
                     '        send_reply(404, "Unknown Trunk Destination");',
                     "    }",
                     "    exit;", "}"])
-    config = config.replace("socket=udp:192.168.56.20:5060",
-                            "\n".join(f"socket={transport}:{listener}:{SIP_PORTS[transport]}"
-                                      for transport in transports) + "\nsocket=udp:127.0.0.1:15060", 1)
+    sockets = [f"socket={transport}:{listener}:{SIP_PORTS[transport]}" for transport in transports]
+    if advertised_ip is not None:
+        sockets = [f"{socket} as {advertised_ip}:{SIP_PORTS[transport]}" for socket, transport in zip(sockets, transports)]
+    config = config.replace("socket=udp:192.168.56.20:5060", "\n".join(sockets + ["socket=udp:127.0.0.1:15060"]), 1)
     config = config.replace("route {\n", """route {
     if ($socket_in(ip) == "127.0.0.1" && $socket_in(port) == 15060) {
         if ($si == "127.0.0.1" && is_method("OPTIONS") && !has_totag()) {

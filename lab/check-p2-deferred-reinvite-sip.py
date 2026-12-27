@@ -4,6 +4,7 @@ import argparse
 from contextlib import ExitStack
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 import re
 from runpy import run_path
@@ -228,9 +229,18 @@ class Leg:
 
 class Call:
     def __init__(self, stack, endpoints=ENDPOINTS, *, ssrc_base=0x12340000, signaling=None,
-                 relay_address=None, transport="udp"):
+                 relay_address=None, transport="udp", caller_netns=None, callee_signaling=None):
         signaling = signaling or SBC
-        self.legs = [Leg(stack, side, endpoints, signaling=signaling, transport=transport) for side in range(2)]
+        if caller_netns is None:
+            caller = Leg(stack, 0, endpoints, signaling=signaling, transport=transport)
+        else:
+            with open("/proc/self/ns/net", "rb") as current, open(caller_netns, "rb") as isolated:
+                os.setns(isolated.fileno(), os.CLONE_NEWNET)
+                try:
+                    caller = Leg(stack, 0, endpoints, signaling=signaling, transport=transport)
+                finally:
+                    os.setns(current.fileno(), os.CLONE_NEWNET)
+        self.legs = [caller, Leg(stack, 1, endpoints, signaling=callee_signaling or signaling, transport=transport)]
         self.relay_address = relay_address or signaling[0]
         self.ssrc_base = ssrc_base
         self.samples = (0x55 ^ (ssrc_base & 0xff), 0xd5 ^ (ssrc_base & 0xff))

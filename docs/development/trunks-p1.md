@@ -129,6 +129,12 @@ O campo opcional `transport` de cada trunk aceita `udp` ou `tcp`. Para a variant
 
 Compile o perfil e inicie o launcher pelo procedimento anterior. Use os cenários PCMA com `-t t1` nas duas execuções SIPp, permita TCP 5060 entre os participantes e preserve as portas UDP de RTP. No SBC, acrescente `tcp port 5060` ao filtro de captura SIP. Verifique as duas pernas em TCP, os dois Call-IDs e a mídia UDP. A tentativa por UDP no perfil exclusivamente TCP não deve abrir uma perna de saída. Para repetir o caso REGISTER, mantenha pelo menos um trunk UDP no perfil. [Módulo PROTO_TCP](https://docs.opensips.org/manual/3-6/modules/proto_tcp/) · [Variáveis de socket](https://docs.opensips.org/manual/3-6/script-corevar/)
 
+### IPv4 anunciado para SIP
+
+Use `listener` para o IPv4 atribuído ao SBC e `advertised_ip` para o IPv4 anunciado em Contact e Via. O compilador mantém os sockets no `listener` e anuncia a porta do transporte, 5060 para UDP/TCP ou 5061 para TLS. O domínio do INVITE e do OPTIONS inicial pode ser um dos dois IPv4 configurados. O endereço anunciado precisa ser distinto dos IPs dos trunks.
+
+Em NAT, configure a tradução externa para entregar a porta anunciada ao bind correspondente. A mídia segue a configuração do RTPengine. O SIP Ladder usa o IPv4 registrado pelo tracer da geração ativa, de modo que o endereço dos eventos HEP acompanha o anúncio da revisão publicada. [Prova de NAT e Ladder](../installation/v0.1.0-qualification-report.md#ip-anunciado-e-sip-ladder-através-de-nat)
+
 ## SIP sobre TLS mútuo
 
 Para a variante TLS, use `"transport": "tls"` nas duas pontas de cada rota. A porta de sinalização do SBC é TCP 5061. Configure os trunks de saída com a porta TLS efetiva do endpoint e acrescente ao perfil:

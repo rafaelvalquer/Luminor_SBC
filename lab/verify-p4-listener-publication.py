@@ -32,7 +32,7 @@ EXPECTED_LADDER = Counter({
 })
 
 
-def ensure_listener(ip, out, transport):
+def ensure_listener(ip, out, transport, *, advertised_ip=None):
     deadline = time.monotonic() + 10
     sockets = "-Hltn" if transport == "tcp" else "-Hlun"
     while True:
@@ -42,7 +42,10 @@ def ensure_listener(ip, out, transport):
         assert time.monotonic() < deadline, f"OpenSIPS runtime or {transport} socket did not appear: {actual}"
         time.sleep(.1)
     declared = [line for line in RUNTIME.read_text().splitlines() if line.startswith(f"socket={transport}:")]
-    assert f"socket={transport}:{ip}:5060" in declared, declared
+    expected = f"socket={transport}:{ip}:5060"
+    if advertised_ip:
+        expected += f" as {advertised_ip}:5060"
+    assert expected in declared, declared
     (out / "listeners.txt").write_text(actual)
 
 
@@ -54,7 +57,7 @@ def ensure_bind_context(ip, transport):
     assert ":b1:" not in INSTALLED.read_text(), "launcher changed the saved revision"
 
 
-def hep_stream_endpoints(capture):
+def hep_endpoints(capture, protocol):
     payloads = subprocess.check_output(["tshark", "-n", "-r", str(capture), "-Y", "udp.dstport == 9060",
                                         "-T", "fields", "-e", "udp.payload"], text=True)
     for payload in payloads.splitlines():
@@ -68,16 +71,23 @@ def hep_stream_endpoints(capture):
             if vendor == 0 and kind in (2, 3, 4, 7, 8):
                 chunks[kind] = frame[offset + 6:offset + length]
             offset += length
-        if chunks[2] == b"\x06":
+        if chunks[2] == bytes([protocol]):
             yield (socket.inet_ntoa(chunks[3]), str(int.from_bytes(chunks[7], "big")),
                    socket.inet_ntoa(chunks[4]), str(int.from_bytes(chunks[8], "big")))
 
 
-def capture_call(ip, out, call_type, sample_width, transport):
+def capture_call(ip, out, call_type, sample_width, transport, *, caller_netns=None, advertised_ip=None):
+    signaling_ip = advertised_ip or ip
     capture = out / "call.pcap"
     with (out / "tcpdump.log").open("w") as log:
+        capture_interface = "lo"
+        capture_limits = ["-s0"]
         capture_filter = "port 5060 or udp dst port 9060" if transport == "tcp" else "udp port 5060"
-        monitor = subprocess.Popen(["tcpdump", "--immediate-mode", "-ni", "lo", "-U", "-s0",
+        if caller_netns:
+            capture_interface = "any"
+            capture_limits = ["-B", "4096", "-s", "8192"]
+            capture_filter = "udp and (port 5060 or port 41000 or port 41001 or dst port 9060)"
+        monitor = subprocess.Popen(["tcpdump", "--immediate-mode", "-ni", capture_interface, "-U", *capture_limits,
                                     "-w", str(capture), capture_filter], stdout=log, stderr=log)
         try:
             deadline = time.monotonic() + 4
@@ -85,8 +95,11 @@ def capture_call(ip, out, call_type, sample_width, transport):
                 assert monitor.poll() is None and time.monotonic() < deadline, "tcpdump did not start"
                 time.sleep(.05)
             with ExitStack() as stack:
-                call = call_type(stack, signaling=(ip, 5060), relay_address=BASE, transport=transport)
+                call = call_type(stack, signaling=(signaling_ip, 5060), relay_address=BASE, transport=transport,
+                                 caller_netns=caller_netns, callee_signaling=(ip, 5060))
                 call.setup()
+                if caller_netns:
+                    call.sample("nat-learning")
                 call.sample("listener-publication")
                 received = call.received["listener-publication"]
                 assert received == [sample_width, sample_width], received
@@ -100,7 +113,7 @@ def capture_call(ip, out, call_type, sample_width, transport):
     fields = subprocess.check_output(["tshark", "-n", "-r", str(capture), "-Y",
                                       'sip.Method == "INVITE" && ip.src == 192.168.56.10',
                                       "-T", "fields", "-e", "ip.dst", "-e", "sip.r-uri.host"], text=True)
-    assert set(fields.splitlines()) == {f"{ip}\t{ip}"}, fields
+    assert set(fields.splitlines()) == {f"{ip}\t{signaling_ip}"}, fields
     (out / "invite-target.tsv").write_text(fields)
     if transport == "tcp":
         tcp = subprocess.check_output(["tshark", "-n", "-r", str(capture), "-Y",
@@ -114,7 +127,7 @@ def capture_call(ip, out, call_type, sample_width, transport):
             ("192.168.56.30", ip, "BYE", "200"),
         }, rows
         (out / "tcp-dialog.tsv").write_text(tcp)
-        hep = Counter(row for row in hep_stream_endpoints(capture) if "192.168.56.30" in (row[0], row[2]))
+        hep = Counter(row for row in hep_endpoints(capture, 6) if "192.168.56.30" in (row[0], row[2]))
         assert hep == Counter(tuple(row[:4]) for row in rows), hep
         assert any(src == ip and int(port) > 5061 for src, port, _, _ in hep), hep
         (out / "hep-tcp-endpoints.tsv").write_text("".join("\t".join(row) + f"\t{count}\n"

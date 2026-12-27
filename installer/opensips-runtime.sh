@@ -474,15 +474,26 @@ render_ladder_bind_context() {
         return
     fi
     if ! context=$(LC_ALL=C awk -v correlation="$correlation" '
+        function ipv4(value, octets, j, n) {
+            n = split(value, octets, /[.]/)
+            if (n != 4) return 0
+            for (j = 1; j <= n; j++)
+                if (octets[j] !~ /^(0|[1-9][0-9]?[0-9]?)$/ || octets[j]+0 > 255) return 0
+            return 1
+        }
         $0 ~ correlation { correlations++ }
         $0 == "socket=udp:127.0.0.1:15060" { next }
         /^socket=(udp|tcp|tls):/ {
-            count = split($0, socket, ":")
-            octets = split(socket[2], address, /[.]/)
-            if (count != 3 || octets != 4 || (ip != "" && ip != socket[2]) || seen[socket[1]]++) invalid = 1
-            for (i = 1; i <= octets; i++)
-                if (address[i] !~ /^(0|[1-9][0-9]?[0-9]?)$/ || address[i]+0 > 255) invalid = 1
+            count = split($1, socket, ":")
+            if (count != 3 || !ipv4(socket[2]) || (ip != "" && ip != socket[2]) || seen[socket[1]]++) invalid = 1
             ip = socket[2]
+            observed = ip
+            if (NF != 1) {
+                if (NF != 3 || $2 != "as" || split($3, alias, ":") != 2 || !ipv4(alias[1]) || alias[2] != socket[3]) invalid = 1
+                observed = alias[1]
+            }
+            if (trace_ip != "" && trace_ip != observed) invalid = 1
+            trace_ip = observed
             if (socket[1] == "socket=udp" && socket[3] == "5060") mask += 1
             else if (socket[1] == "socket=tcp" && socket[3] == "5060") mask += 2
             else if (socket[1] == "socket=tls" && socket[3] == "5061") mask += 4
@@ -490,7 +501,7 @@ render_ladder_bind_context() {
         }
         END {
             if (invalid || correlations != 1 || !mask) exit 1
-            printf "b1:%s:%d\n", ip, mask
+            printf "b1:%s:%d\n", trace_ip, mask
         }
     ' "$config"); then
         echo 'SIP Ladder bind context requires canonical SIP sockets and correlation' >&2
