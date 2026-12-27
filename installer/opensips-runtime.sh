@@ -235,6 +235,37 @@ if ((deferred_pair_release)); then
     fi
 fi
 
+release_manifest=$(dirname -- "$0")/opensips-runtime-v1.sha256
+if ! setup_retention=$(LC_ALL=C awk '
+    $0 == "# luminor-requires: b2b-setup-retention-v1" { markers++ }
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*modparam[[:space:]]*\([[:space:]]*"b2b_logic"[[:space:]]*,[[:space:]]*"setup_retention"[[:space:]]*,/ {
+        params++
+        if ($0 == "modparam(\"b2b_logic\", \"setup_retention\", 1)") canonical++
+    }
+    /^[[:space:]]*modparam[[:space:]]*\([[:space:]]*"b2b_logic"[[:space:]]*,[[:space:]]*"cleanup_period"[[:space:]]*,/ {
+        cleaners++
+        if ($0 == "modparam(\"b2b_logic\", \"cleanup_period\", 1)") canonical_cleaners++
+    }
+    END {
+        if (!markers && !params) exit
+        if (markers != 1 || params != 1 || canonical != 1 || cleaners != 1 || canonical_cleaners != 1) exit 69
+        print "1"
+    }
+' "$config"); then
+    echo 'B2B setup retention requires the capability marker and canonical timer parameters' >&2
+    exit 69
+fi
+if [[ $setup_retention == 1 ]]; then
+    setup_retention_manifest=$(dirname -- "$0")/b2b-setup-retention-v1.sha256
+    if [[ $deferred_pair_release != 1 || ! -f $setup_retention_manifest || -L $setup_retention_manifest ||
+          $(stat -c '%u:%g:%a:%h' -- "$setup_retention_manifest") != 0:0:644:1 ]] ||
+       ! cmp -s -- "$setup_retention_manifest" "$release_manifest"; then
+        echo 'B2B setup retention requires the approved OpenSIPS runtime pair' >&2
+        exit 69
+    fi
+fi
+
 if [[ $mode == --check-w2-artifact ]]; then
     [[ $w2_journal ]] || { echo 'RTCP W2 preflight requires the journal path' >&2; exit 69; }
     render_w2 1 >/dev/null
@@ -254,7 +285,6 @@ if [[ $ng_identity == 1 ]] && { [[ $patched != "$engine_root/modules" ]] ||
     echo 'B2B NG identity requires the exact OpenSIPS modules matched to this configuration package' >&2
     exit 69
 fi
-release_manifest=$(dirname -- "$0")/opensips-runtime-v1.sha256
 engine_manifest=$engine_root/runtime-sha256.txt
 paired_release=0
 if [[ $paired_release == 1 || -e $release_manifest || -L $release_manifest ||
@@ -589,6 +619,9 @@ while IFS= read -r requirement; do
             ;;
         '# luminor-requires: b2b-ng-context-identity-v1')
             [[ $ng_identity == 1 ]] || exit 69
+            ;;
+        '# luminor-requires: b2b-setup-retention-v1')
+            [[ $setup_retention == 1 ]] || exit 69
             ;;
         '# luminor-requires: fixed-transcode-policy-v1')
             # The W2 compatibility gate above checks this marker before rendering.

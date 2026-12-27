@@ -1462,7 +1462,7 @@ def render_v2_retry_queue(route, domain_proxy, caller_id, listener, *, trace_pro
 
 def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
                   number_normalization, capture_hmr, *, routing_trace=False, routing_unmatched=False, routing_availability=False,
-                  trace_provenance=False, advertised_ip=None):
+                  trace_provenance=False, advertised_ip=None, setup_timeout=None):
     destination_check = f'$rd != "{listener}"'
     if advertised_ip is not None:
         destination_check += f' && $rd != "{advertised_ip}"'
@@ -1588,6 +1588,8 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         if failover or route.media in b2b_profiles:
             lines.append('    $var(b2b_policy) = 1;')
         if failover:
+            if setup_timeout is not None:
+                lines.append('    $var(b2b_setup_limited) = 1;')
             alternatives = route.group.members[1:1 + route.group.failover_retries]
             if route.v2 and (route.group_egress_policies or route.dynamic_egress_policies):
                 lines.extend(f"    {line}" for line in render_v2_retry_queue(
@@ -1642,7 +1644,7 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
     return lines
 
 
-def render_b2b_policy(config, profiles, domain_proxy=False, *, retry_caller_id=False):
+def render_b2b_policy(config, profiles, domain_proxy=False, *, retry_caller_id=False, setup_timeout=None):
     start = '    if (!b2b_init_request("top hiding")) {'
     if config.count(start) != 1:
         raise ValueError("missing B2BUA setup in the template")
@@ -1652,8 +1654,19 @@ def render_b2b_policy(config, profiles, domain_proxy=False, *, retry_caller_id=F
                 $b2b_logic.ctx(transcode_callee_flags) = $rtp_relay_peer;
             }
 ''' if transcode_profiles else ""
+    setup_gate = ""
+    init_args = '"luminor_failover", %s, "luminor_failover_request", "luminor_failover_reply"'
+    init_failure = f'!b2b_init_request({init_args % ""})'
+    if setup_timeout is not None:
+        setup_gate = '''        if ($var(b2b_setup_limited) == 1 && (!has_body("application/sdp") || $rb == NULL)) {
+            $var(b2b_setup_limited) = 0;
+        }
+'''
+        timed_args = init_args % f'"setup-timeout={setup_timeout}"'
+        init_failure = (f'($var(b2b_setup_limited) == 1 && !b2b_init_request({timed_args})) ||\n'
+                        f'            ($var(b2b_setup_limited) == 0 && {init_failure})')
     config = config.replace(start, '''    if ($var(b2b_policy) == 1) {
-        if ($var(media_profile) != "") {
+''' + setup_gate + '''        if ($var(media_profile) != "") {
             $b2b_logic.ctx(media_profile) = $var(media_profile);
             $b2b_logic.ctx(failover_rtp_type) = $rtp_relay(type);
             $b2b_logic.ctx(failover_peer_rtp_type) = $rtp_relay_peer(type);
@@ -1661,7 +1674,7 @@ def render_b2b_policy(config, profiles, domain_proxy=False, *, retry_caller_id=F
 ''' + save_transcode + '''            $b2b_logic.ctx(failover_anchor) = "1";
         }
         if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||
-            !b2b_init_request("luminor_failover", , "luminor_failover_request", "luminor_failover_reply")) {
+            ''' + init_failure + ''') {
             send_reply(503, "Call Setup Unavailable");
         }
         exit;
@@ -2437,6 +2450,8 @@ def read_profile(profile, *, rc2_affinity=False):
         fields += ("direction_limits",)
     if isinstance(profile, dict) and "advertised_ip" in profile:
         fields += ("advertised_ip",)
+    if isinstance(profile, dict) and "setup_timeout_seconds" in profile:
+        fields += ("setup_timeout_seconds",)
     require_fields(profile, fields)
     global_caps = profile.get("global_max_caps")
     if "global_max_caps" in profile and (type(global_caps) is not int or not 1 <= global_caps <= 2147483647):
@@ -2477,6 +2492,17 @@ def read_profile(profile, *, rc2_affinity=False):
     if v2_enabled:
         routes.extend(lower_routing_plan(routing_plan, caller_id, trunks, groups, profiles, routes,
                                          profile["routing_v2"]["routes"], egress_policies))
+    if "setup_timeout_seconds" in profile:
+        timeout = profile["setup_timeout_seconds"]
+        if type(timeout) is not int or not 1 <= timeout <= 2147483647:
+            raise NumberPolicyError("setup_timeout_seconds", "expected a positive signed 32-bit integer")
+        retry_routes = [route for route in routes if route.group and route.group.failover_retries]
+        if not retry_routes:
+            raise NumberPolicyError("setup_timeout_seconds", "requires an enabled route with failover retries")
+        for route in retry_routes:
+            route_trunks = [route.inbound, route.outbound, *(member.trunk for member in route.group.members)]
+            if route.request_domain or any(trunks[trunk][3] != "udp" for trunk in route_trunks):
+                raise NumberPolicyError("setup_timeout_seconds", "requires static UDP trunks on each failover route")
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
     return (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows, caps,
             session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization, header_rules)
@@ -2813,6 +2839,14 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
      caps, session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization,
      header_rules) = read_profile(profile, rc2_affinity=rc2_affinity)
     advertised_ip = profile.get("advertised_ip")
+    setup_timeout = profile.get("setup_timeout_seconds")
+    if setup_timeout is not None:
+        anchor = 'modparam("b2b_logic", "db_mode", 0)\n'
+        if config.count(anchor) != 1:
+            raise ValueError("missing B2BUA logic parameters in the template")
+        config = '# luminor-requires: b2b-setup-retention-v1\n' + config.replace(
+            anchor, anchor + 'modparam("b2b_logic", "setup_retention", 1)\n'
+            'modparam("b2b_logic", "cleanup_period", 1)\n', 1)
     if routing_plan is not None:
         routed_ingresses = {route.inbound for route in routes}
         number_normalization = {name: policy for name, policy in number_normalization.items()
@@ -2829,13 +2863,16 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
     destinations = render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, route_policies, direction_caps,
                                  number_normalization, bool(header_rules or mappings), routing_trace=routing_trace,
                                  routing_unmatched=routing_unmatched, routing_availability=routing_availability,
-                                 trace_provenance=trace_provenance, advertised_ip=advertised_ip)
+                                 trace_provenance=trace_provenance, advertised_ip=advertised_ip,
+                                 setup_timeout=setup_timeout)
     retry_caller_id = any(route.v2 and route.uses_retry_caller_id for route in routes)
     if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
+        if setup_timeout is not None:
+            destinations.insert(0, '$var(b2b_setup_limited) = 0;')
         config = render_b2b_policy(
             config, {name: profiles[name] for name in b2b_profiles}, domain_proxy,
-            retry_caller_id=retry_caller_id,
+            retry_caller_id=retry_caller_id, setup_timeout=setup_timeout,
         )
     if any(media.rtp_to_sip_info or media.dtmf_info_leg for media in profiles.values()):
         config = config.replace('loadmodule "rtpengine.so"\n',

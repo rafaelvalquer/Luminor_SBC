@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+**Prazo P5 por revisão.** A configuração gerenciada opta pelo prazo de estabelecimento e muda a varredura do B2BUA para 1 s. As regressões funcionais cobrem a geração do perfil, o par Debian e a preservação dos artefatos anteriores. Para quantificar o custo da varredura, compare perfis com e sem o prazo em uma bancada dedicada. Preserve as baselines de CPS, latência, jitter, CPU e RAM por topologia. Na linha Bridge, o próximo ensaio segue c1000 na Ryzen, com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Contrato P5](development/routing-p5.md#prazo-de-estabelecimento-no-failover).
+
 **Retenção na candidata W2.** `de822dac` fechou o egresso tardio e preservou os controles de chamada com a retenção ligada e desligada em QEMU. A rodada é funcional. As referências de CPS, latência, jitter, CPU e RAM ficam nas baselines por topologia. O próximo ensaio comparável segue Bridge c1000 na Ryzen, com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Pacote e evidências](installation/v0.1.0-qualification-report.md#retenção-do-invite-de-saída-na-candidata-w2).
 
 **To-tag do CANCEL na candidata W2.** A rodada `1d9bac29` confirmou a correção de tag e a drenagem em oito cenários funcionais. As referências de CPS, latência, jitter, CPU e RAM ficam nas baselines por topologia. A próxima medição comparável segue Bridge c1000 na Ryzen, com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Prova instalada](installation/v0.1.0-qualification-report.md#to-tag-do-cancel-inicial-no-pacote-debian).

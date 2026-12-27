@@ -67,6 +67,7 @@ stage=$(realpath -e -- "$stage")
 chmod 0755 "$stage"
 ng_context_identity=0
 fixed_codec_capability=
+setup_retention_capability=
 
 if ((w2_deferred_pair)) || { (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; }; then
     package_copy="$stage/approved-modules.deb"
@@ -81,6 +82,7 @@ if ((w2_deferred_pair)) || { (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; }
     fi
     deferred_capability=$(dpkg-deb -f "$package_copy" X-Luminor-RTCP-W2-Deferred)
     fixed_codec_capability=$(dpkg-deb -f "$package_copy" X-Luminor-W2-Fixed-Codecs)
+    setup_retention_capability=$(dpkg-deb -f "$package_copy" X-Luminor-B2B-Setup-Retention)
     ng_identity_capability=$(dpkg-deb -f "$package_copy" X-Luminor-B2B-NG-Identity)
     case "$ng_identity_capability" in
         '') ;;
@@ -98,7 +100,11 @@ if ((w2_deferred_pair)) || { (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; }
             ''|negotiated-v1|negotiated-v2) ;;
             *) echo 'Unsupported OpenSIPS W2 fixed codec capability' >&2; exit 1 ;;
         esac
-    elif [[ $deferred_capability || $fixed_codec_capability ]]; then
+        case "$setup_retention_capability" in
+            ''|v1) ;;
+            *) echo 'Unsupported OpenSIPS B2B setup retention capability' >&2; exit 1 ;;
+        esac
+    elif [[ $deferred_capability || $fixed_codec_capability || $setup_retention_capability ]]; then
         echo 'A W2 deferred OpenSIPS package requires --w2-deferred-pair' >&2
         exit 1
     fi
@@ -140,6 +146,9 @@ if ((w2_deferred_pair)) || { (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; }
             if ! cmp -s -- "$runtime/runtime-sha256.txt" "$release/opensips-runtime-v1.sha256"; then
                 echo 'The approved OpenSIPS package runtime manifest does not match' >&2
                 exit 1
+            fi
+            if [[ $setup_retention_capability == v1 ]]; then
+                install -m 0644 "$release/opensips-runtime-v1.sha256" "$release/b2b-setup-retention-v1.sha256"
             fi
             ;;
         *)

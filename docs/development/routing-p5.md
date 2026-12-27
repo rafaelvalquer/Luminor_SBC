@@ -12,6 +12,26 @@ No perfil publicado pelo Node Agent, cada entrada de `routes` aceita um seletor 
 
 Na VM Debian 13, adapte os IDs aos trunks da bancada e publique a revisão validada. Disque `551130000001`, `551130000002` e `552130000003` e confirme nos servidores SIPp as saídas A, B e A e o número completo em cada INVITE. Disque `441130000001` para verificar a ausência de rota e repita com uma origem fora da lista de entrada. Registre a resposta SIP e a ausência de INVITE de saída nos casos recusados.
 
+## Prazo de estabelecimento no failover
+
+O perfil gerenciado aceita o campo opcional `setup_timeout_seconds` na raiz,
+com um inteiro positivo de 32 bits. Ele requer pelo menos uma rota com retentativa efetiva e trunks UDP IPv4
+estáticos em todas as rotas com failover. A validação avalia a política efetiva de
+retentativa das rotas legadas e V2. Por exemplo, `"setup_timeout_seconds": 3`
+configura três segundos para o estabelecimento inicial com SDP.
+
+O prazo nativo do B2BUA cobre a chamada desde a primeira tentativa. A retentativa
+usa o tempo restante e depende das respostas configuradas na rota. A varredura
+do B2BUA roda a cada segundo na sinalização com esse perfil. A latência observada
+até a resposta final também depende do agendamento da engine. Rotas diretas e
+INVITEs sem oferta inicial continuam com os temporizadores nativos.
+
+Valide e publique a revisão com o par Debian W2 que declara a capacidade
+`b2b-setup-retention-v1`. Volte à revisão anterior pelo rollback gerenciado.
+Antes de trocar para pacotes sem a capacidade, publique uma revisão sem o campo
+e confirme a ativação. A recuperação de um deploy interrompido após downgrade
+tem validação própria pendente.
+
 ## Simulação local
 
 Execute `python3 engines/opensips/compile-trunks.py perfil.json --simulate pbx 551130000002` usando o perfil da revisão. O JSON inclui o SHA-256 do perfil, o número de entrada, a rota selecionada e as rotas descartadas com seus motivos. `selected: null` indica ausência de rota. A simulação atual cobre a decisão após a identificação do trunk de entrada. O compilador e o simulador usam as mesmas regras e a mesma ordem de precedência.

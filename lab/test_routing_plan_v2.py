@@ -188,6 +188,26 @@ class RoutingPlanCompilerTests(unittest.TestCase):
     def compile(self, profile, **options):
         return COMPILER["compile_profile"](profile, (ENGINE / "templates" / "p0.cfg").read_text(), **options)
 
+    def test_setup_timeout_uses_effective_v2_failover_policy(self):
+        rule = route(target={"group": "pair"})
+        profile = self.profile(rule)
+        profile["route_groups"] = {"pair": {
+            "strategy": "priority", "currency": "BRL",
+            "members": [
+                {"trunk": "operator_a", "priority": 1, "cost_micros_per_minute": 10},
+                {"trunk": "operator_b", "priority": 2, "cost_micros_per_minute": 20},
+            ],
+            "failover": {"retries": 1, "responses": [503]},
+        }}
+        profile["setup_timeout_seconds"] = 3
+        compiled = self.compile(profile)
+        self.assertEqual(compiled.count('"setup-timeout=3"'), 1)
+        self.assertEqual(compiled.count('$var(b2b_setup_limited) = 1;'), 1)
+        rule["failover"] = {"mode": "disabled"}
+        with self.assertRaises(NumberPolicyError) as caught:
+            self.compile(profile)
+        self.assertEqual(caught.exception.field, "setup_timeout_seconds")
+
     def member_media_profile(self):
         profile = self.profile(route(target={"group": "pair"}))
         base = {"caller": "rtp", "callee": "rtp", "allowed_codecs": ["PCMA", "PCMU"]}

@@ -51,6 +51,96 @@ def legacy_secure_failover_profile():
 
 
 class RoutingCompilerTest(unittest.TestCase):
+    def test_setup_timeout_is_opt_in_for_udp_failover_with_an_initial_offer(self):
+        profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        profile["route_groups"] = legacy_secure_failover_profile()["route_groups"]
+        profile["routes"][0] = {"inbound": "pbx", "route_group": "operators", "number": "7000"}
+        with TemporaryDirectory() as folder:
+            work = Path(folder)
+            source, artifact = work / "profile.json", work / "draft.cfg"
+            command = [sys.executable, COMPILER, source, "--out", artifact]
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            subprocess.run(command, check=True)
+            baseline = artifact.read_text(encoding="utf-8")
+            self.assertNotIn("b2b_setup_limited", baseline)
+            self.assertNotIn("b2b-setup-retention-v1", baseline)
+            artifact.unlink()
+
+            profile["setup_timeout_seconds"] = 3
+            profile["header_rules"] = legacy_secure_failover_profile()["header_rules"]
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            subprocess.run(command, check=True)
+            enabled = artifact.read_text(encoding="utf-8")
+            self.assertIn('# luminor-requires: b2b-setup-retention-v1', enabled)
+            self.assertIn('modparam("b2b_logic", "cleanup_period", 1)', enabled)
+            self.assertIn('modparam("b2b_logic", "setup_retention", 1)', enabled)
+            self.assertEqual(enabled.count('$var(b2b_setup_limited) = 1;'), 1)
+            self.assertEqual(enabled.count('"setup-timeout=3"'), 1)
+            self.assertIn('!has_body("application/sdp") || $rb == NULL', enabled)
+            self.assertIn('!b2b_init_request("luminor_failover", ,', enabled)
+            self.assertIn('!b2b_init_request("top hiding")', enabled)
+
+            artifact.unlink()
+            for value in (None, True, "3", 0, 2147483648):
+                with self.subTest(value=value):
+                    profile["setup_timeout_seconds"] = value
+                    source.write_text(json.dumps(profile), encoding="utf-8")
+                    result = subprocess.run(command, capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(b"setup_timeout_seconds", result.stderr)
+                    self.assertFalse(artifact.exists())
+
+            profile["setup_timeout_seconds"] = 3
+            for trunk in profile["trunks"]:
+                trunk["transport"] = "tcp"
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            result = subprocess.run(command, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"requires static UDP trunks", result.stderr)
+
+            profile["route_groups"]["operators"].pop("failover")
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            result = subprocess.run(command, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"requires an enabled route with failover retries", result.stderr)
+
+    @unittest.skipUnless(os.name == "posix", "OpenSIPS launcher requires POSIX")
+    def test_setup_retention_preflight_requires_the_specific_runtime_pair(self):
+        launcher = OPEN_SIPS.parents[1] / "installer/opensips-runtime.sh"
+        env = {
+            "PATH": os.environ["PATH"],
+            "LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL": "/var/lib/luminor/rtcp-window/events.log",
+            "LUMINOR_RTCP_W2_DEFERRED": "1",
+        }
+        baseline = (
+            'modparam("rtp_relay", "media_observations", 1)\n'
+            'startup_route {\n'
+            '    subscribe_event("E_LUMINOR_MEDIA_OBSERVATION", "flatstore:/var/lib/luminor/routing/events.log");\n'
+            '}\n'
+        )
+        marker = "# luminor-requires: b2b-setup-retention-v1\n"
+        params = ('modparam("b2b_logic", "setup_retention", 1)\n'
+                  'modparam("b2b_logic", "cleanup_period", 1)\n')
+        with TemporaryDirectory() as folder:
+            work = Path(folder)
+            runtime, artifact = work / launcher.name, work / "draft.cfg"
+            runtime.write_text(launcher.read_text(encoding="utf-8").replace(
+                "deferred_pair_release=0", "deferred_pair_release=1", 1,
+            ), encoding="utf-8")
+            command = ["bash", runtime, "--check-w2-artifact", artifact]
+            artifact.write_text(baseline, encoding="utf-8")
+            subprocess.run(command, env=env, check=True)
+            for prefix in (marker, params, marker + marker + params):
+                with self.subTest(prefix=prefix):
+                    artifact.write_text(prefix + baseline, encoding="utf-8")
+                    result = subprocess.run(command, env=env, capture_output=True)
+                    self.assertEqual(result.returncode, 69, result.stderr)
+                    self.assertIn(b"canonical timer parameters", result.stderr)
+            artifact.write_text(marker + params + baseline, encoding="utf-8")
+            result = subprocess.run(command, env=env, capture_output=True)
+            self.assertEqual(result.returncode, 69, result.stderr)
+            self.assertIn(b"requires the approved OpenSIPS runtime pair", result.stderr)
+
     def test_advertised_ip_changes_public_uri_and_socket_announcements_only(self):
         profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         profile["advertised_ip"] = "198.51.100.20"
