@@ -18,7 +18,9 @@ Bridge c752 passou nas duas ordens a 10 CAPS, com 4.416 chamadas, zero sessões 
 
 A extensão P4 preservou Bridge e passou nos canários PCMU e G.729 no layout 2×2. Os 438 diálogos foram conciliados por daemon, com 19.706 pares RTP íntegros e zero sessões residuais. Passaram 230 regressões offline. [P4 por codec](candidate/README.md#p4-em-pass-through)
 
-Bridge c1000 passou a 10 CAPS nos quatro braços, com 5.408 chamadas, 1.795.668 pares PCMA e zero sessões residuais. O delta de CPU por pacote em 2×2 foi de +2,94% e −18,53%, com 33,28–34,28 MiB a mais de RSS. Falta evidência reproduzível para escolher 2×2 nesse patamar. Os pares P4 PCMU e G.729 c100 estão em execução. [Bridge c1000](candidate/README.md#bridge-p4-em-c1000)
+Bridge c1000 passou a 10 CAPS nos quatro braços, com 5.408 chamadas, 1.795.668 pares PCMA e zero sessões residuais. O delta de CPU por pacote em 2×2 foi de +2,94% e −18,53%, com 33,28–34,28 MiB a mais de RSS. Falta evidência reproduzível para escolher 2×2 nesse patamar. [Bridge c1000](candidate/README.md#bridge-p4-em-c1000)
+
+P4 PCMU c100 passou nas duas ordens a 10 CAPS, com 1.808 chamadas, 175.377 pares íntegros e zero sessões residuais. O 2×2 reduziu a CPU por pacote em 27,01% e 34,67%, com maior RSS e SIP p99. O bloco G.729 está em execução. [P4 PCMU c100](candidate/README.md#pcmu-p4-em-c100)
 
 ## P10 · Replay por patamar e posição
 

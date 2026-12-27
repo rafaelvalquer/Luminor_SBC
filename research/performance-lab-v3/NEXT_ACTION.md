@@ -1,6 +1,6 @@
 # Próxima ação
 
-A [engine experimental](candidate/README.md) aprovou a mídia Bridge c1000 nos quatro braços. O delta de custo em 2×2 foi +2,94% e −18,53% nas duas ordens, com cerca de 34 MiB a mais de RSS. Mantenha 1×4 como controle neste patamar e repita com janela de 60 s. Antes, acompanhe a comparação em pass-through c100 para PCMU e G.729 em `E:/Luminor-SBC-evidence/engine-p4-codec-c100.g8B4XE8l` e audite os pares de cada codec. Use Standard como referência de transcoding.
+A [engine experimental](candidate/README.md) aprovou a mídia Bridge c1000 nos quatro braços. O delta de CPU por pacote em 2×2 foi +2,94% e −18,53%, com cerca de 34 MiB a mais de RSS. PCMU c100 passou nas duas ordens e o 2×2 reduziu o custo em 27,01% e 34,67%. Acompanhe o bloco G.729 em `E:/Luminor-SBC-evidence/engine-p4-codec-c100.g8B4XE8l/passthrough_g729`. Depois, repita Bridge c1000 com janela de 60 s e os mesmos controles. Use Standard como referência de transcoding.
 
 A [prova SIP P3](results/P3-KERNEL-QEMU.md#chamada-sip-via-opensips-b2bua) comprovou ancoragem PCMA, incremento de contadores em kernel e drenagem após BYE. Em Linux nativo reservado, confirme kernel, headers, módulo e daemon, qualifique o gerador externo e execute o controle pareado userspace/kernel com a mesma mídia antes de subir concorrência. Registre CPU de processo, CPU do host por núcleo e IRQ/softirq.
 

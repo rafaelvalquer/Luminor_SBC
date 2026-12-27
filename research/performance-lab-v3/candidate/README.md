@@ -227,12 +227,26 @@ Para reproduzir, use o comando da rodada userspace com `--instances 2`. Selecion
 
 As rodadas selaram 29 entradas locais de fonte por modo. A revisão no worktree auxiliar foi `b662368d`, verificada no Git do host pelos hashes gravados. A mesma alteração foi integrada como `2dd3adeb`. O replay está em `E:/Luminor-SBC-evidence/engine-p4-codec-audit.7WlyIulD`, com SHA-256 de manifesto `7cdf7fe298ee5b72e44772702603ac57f86fdc76dca51727144707280ca02358`. Passaram 230 testes offline. A comparação de custo sob carga em PCMU e G.729 ainda depende dos pares 1×4 e 2×2. [Diretórios](../EXECUTION_STATE.json)
 
+### PCMU P4 em c100
+
+Os quatro braços mantiveram 100 chamadas por 30 s, a 10 tentativas e 10 estabelecimentos por segundo. Foram 1.808 chamadas, 175.377 pares PCMU com payload idêntico e zero sessões residuais. A estimativa de perda no interior dos recortes foi zero nos dois sentidos.
+
+| Ordem e topologia | CPU por pacote | RSS SBC pico | SIP p99 | RTP p99 de ida | Jitter máximo de ingresso |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direta 1×4 | 20,827 µs | 115,66 MiB | 2,830 ms | 0,105 ms | 0,593 ms |
+| Direta 2×2 | 15,203 µs | 149,44 MiB | 7,123 ms | 0,102 ms | 0,551 ms |
+| Inversa 2×2 | 13,310 µs | 144,69 MiB | 6,341 ms | 0,225 ms | 0,577 ms |
+| Inversa 1×4 | 20,374 µs | 112,41 MiB | 2,458 ms | 0,082 ms | 0,539 ms |
+
+O 2×2 consumiu 27,01% e 34,67% menos CPU por pacote, com 33,78/32,28 MiB adicionais de RSS e aumento de 4,293/3,883 ms no SIP p99. O manifesto em `E:/Luminor-SBC-evidence/engine-p4-codec-c100.g8B4XE8l/passthrough_g711` tem SHA-256 `c33380254ff60a01b3f95a5943ad40de6f6c471fb3018029140a2a54246dde46`.
+
 ### Configurações para a próxima comparação
 
 | Modo na bancada Ryzen WSL2 | Configuração a levar ao próximo bloco | Maior patamar elegível nesta campanha |
 | --- | --- | --- |
 | Bridge PCMA | P4 2×2 reduziu CPU por pacote em ambas as ordens até c752. A escolha em c1000 segue inconclusiva pelo efeito dependente da ordem. | 1.000 a 10 CAPS, 30 s por braço nas duas ordens. |
-| Pass-through PCMU e G.729 | RTPengine de referência. Comparar P4 1×4 e 2×2 no mesmo orçamento. | 100 a 10 CAPS por codec com instância simples. P4 c16 funcional. |
+| Pass-through PCMU | P4 2×2 para avançar a rampa, com P4 1×4 como controle. | 100 a 10 CAPS, 30 s por braço nas duas ordens. |
+| Pass-through G.729 | Comparação P4 1×4 e 2×2 em andamento. | 100 a 10 CAPS com instância simples. P4 c16 funcional. |
 | PCMA ↔ G.729 | Standard como controle. Manter Luminor na comparação pelo efeito dependente da ordem. | 100 a 10 CAPS por variante |
 | Kernel forwarding | Repetir a prova funcional do guest. Comparar custo em Linux nativo com gerador externo. | Prova funcional, sem patamar de capacidade |
 
