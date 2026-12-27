@@ -10,8 +10,8 @@ from unittest.mock import patch
 
 from bridge_capture import Packet
 from bridge_config import REPO, SBC_IP
-from bridge_rc2 import (CODECS, FRAMES, FRAME_BYTES, FREQUENCIES, PAYLOAD_TYPES, ToneMedia, capture_bytes,
-                        verify_media, verify_phase_plan)
+from bridge_rc2 import (CODECS, FRAMES, FRAME_BYTES, FREQUENCIES, INITIAL_SEQUENCE, PAYLOAD_TYPES, STIMULUS_VERSION,
+                        ToneMedia, capture_bytes, decode_track, fixture_frame, verify_media, verify_phase_plan)
 
 
 FRACTION = run_path(str(REPO / "lab/sipp/check-pcma-tones.py"))["tone_fraction"]
@@ -42,11 +42,12 @@ def datagrams(side, tone):
 def fixture(*, foreign_tone=False):
     packets, lanes, flows = [], [], []
     for lane in range(2):
-        cycle = {}
-        for side, feature in enumerate(("answer", "offer")):
+        endpoints, relays = [], []
+        for side in range(len(CODECS)):
             local = [f"192.168.56.{10 + 20 * side + lane}", 21000 + 1000 * side]
             relay = [SBC_IP, 30000 + lane * 4 + side * 2]
-            cycle[feature] = {"endpoint": local, "relay_port": relay[1]}
+            endpoints.append(local)
+            relays.append(relay[1])
             tone = lane * 2 + side
             other_tone = lane * 2 + (1 - side)
             active = lane == 0
@@ -59,7 +60,10 @@ def fixture(*, foreign_tone=False):
                 packets.append(Packet(10 + idx / 50, local[0], relay[0], local[1], relay[1], data))
             for idx, data in enumerate(rx):
                 packets.append(Packet(10.005 + idx / 50, relay[0], local[0], relay[1], local[1], data))
-        lanes.append({"active": {"cycles": [cycle, cycle], "bye_at": 20 if lane == 0 else 8,
+        cycle = {"offer": {"endpoint": endpoints[0], "relay_port": relays[1]},
+                 "answer": {"endpoint": endpoints[1], "relay_port": relays[0]}}
+        lanes.append({"active": {"cycles": [cycle, {op: dict(binds) for op, binds in cycle.items()}],
+                                 "bye_at": 20 if lane == 0 else 8,
                                  "delete_confirmed_at": 20.1 if lane == 0 else 8.1}})
     return packets, lanes, {"phases": [{"name": "after-bye", "start_epoch": 9.9, "end_epoch": 11.1, "flows": flows}]}
 
@@ -92,6 +96,7 @@ class MediaRC2Test(unittest.TestCase):
                    if all(next_key[:2] == (key[0] + 1, key[1] + 160)
                           for (key, _), (next_key, _) in zip(seq, seq[1:])) else [],
                    "decode": lambda _, payload: pcm(FREQUENCIES[payload[0]])}
+        self.auditor = auditor
         mocked = patch("bridge_rc2.media_auditor", return_value=auditor)
         mocked.start()
         self.addCleanup(mocked.stop)
@@ -100,6 +105,20 @@ class MediaRC2Test(unittest.TestCase):
         rows = verify_media(*fixture(), 21)[0]["flows"]
         self.assertEqual([row["rx_tone"]["frequency_hz"] for row in rows[:2]], [560, 440])
         self.assertTrue(all(row["silence_after_delete"] for row in rows[2:]))
+
+    def test_binds_each_endpoint_to_the_relay_from_the_opposite_rewrite(self):
+        packets, lanes, evidence = fixture()
+        rows = verify_media(packets, lanes, evidence, 21)[0]["flows"]
+        self.assertEqual([(row["local"], row["relay"]) for row in rows[:2]],
+                         [(["192.168.56.10", 21000], [SBC_IP, 30000]),
+                          (["192.168.56.30", 22000], [SBC_IP, 30002])])
+        for operation in ("offer", "answer"):
+            for field, wrong in (("endpoint", ["192.168.56.99", 29999]), ("relay_port", 30999)):
+                with self.subTest(operation=operation, field=field):
+                    _, altered, _ = fixture()
+                    altered[0]["active"]["cycles"][1][operation][field] = wrong
+                    with self.assertRaisesRegex(ValueError, "divergente do SDP/NG"):
+                        verify_media(packets, altered, evidence, 21)
 
     def test_rejects_foreign_tone_even_with_consistent_socket_capture(self):
         with self.assertRaisesRegex(ValueError, "tom RC.2"):
@@ -159,11 +178,59 @@ class MediaRC2Test(unittest.TestCase):
               patch("bridge_rc2.media.ensure_g711", side_effect=generate_pcma),
               patch("bridge_rc2.media.ensure_g729", side_effect=generate_g729)):
             stage = ToneMedia(Path(tmp), Path("unused"))
-            g729 = stage.evidence()["fixtures"][1]
+            stage.sequences[0] = INITIAL_SEQUENCE + FRAMES
+            evidence = stage.evidence()
+            g729 = evidence["fixtures"][1]
+            self.assertEqual(evidence["stimulus_version"], STIMULUS_VERSION)
             self.assertEqual(g729["file_bytes"], len(full))
             self.assertEqual(g729["file_sha256"], sha256(full).hexdigest())
             self.assertEqual(g729["tx_bytes"], FRAMES * 20)
             self.assertEqual(g729["tx_sha256"], sha256(full[:FRAMES * 20]).hexdigest())
+
+    def test_source_indexes_new_frames_instead_of_restarting_at_next_phase(self):
+        phase_bytes = FRAMES * 20
+        content = b"a" * phase_bytes + b"b" * phase_bytes
+        self.assertEqual(fixture_frame(content, 1, INITIAL_SEQUENCE), b"a" * 20)
+        self.assertEqual(fixture_frame(content, 1, INITIAL_SEQUENCE + FRAMES), b"b" * 20)
+        with self.assertRaisesRegex(ValueError, "não cobre"):
+            fixture_frame(content, 1, INITIAL_SEQUENCE + 2 * FRAMES)
+
+    def test_decoder_carries_state_until_ssrc_changes_and_scores_continuation_from_start(self):
+        auditor = self.auditor.copy()
+        lengths = []
+
+        def decode(_codec, data):
+            lengths.append(len(data))
+            return pcm(440) * (len(data) // (FRAMES * 20))
+
+        auditor["decode"] = decode
+
+        def block(first, ssrc):
+            return [((seq, seq * 160, ssrc), bytes(20)) for seq in range(first, first + FRAMES)]
+
+        first, middle, changed = {}, {}, {}
+        decode_track(auditor, "G729", 440, [
+            (first, "rx_tone", block(0, 1)), (middle, "rx_tone", block(FRAMES, 1)), (changed, "rx_tone", block(900, 2)),
+        ], continuous=True)
+        self.assertEqual(lengths, [FRAMES * 20 * 2, FRAMES * 20])
+        self.assertEqual([row["rx_tone"]["decoder_generation"] for row in (first, middle, changed)], [0, 0, 1])
+        self.assertEqual([row["rx_tone"]["windows"] for row in (first, middle, changed)], [4, 5, 4])
+        self.assertEqual([row["rx_tone"]["preroll_samples"] for row in (first, middle, changed)], [1600, 0, 1600])
+        with self.assertRaisesRegex(ValueError, "lacuna.*entre fases"):
+            decode_track(auditor, "G729", 440, [(first, "rx_tone", block(0, 1)),
+                                               (middle, "rx_tone", block(FRAMES + 1, 1))], continuous=True)
+
+    def test_continuous_stimulus_rejects_tx_ssrc_switch_and_reused_rx_ssrc(self):
+        first = [((1, 160, 1), bytes(20))]
+        switched = [((1, 160, 2), bytes(20))]
+        returned = [((2, 320, 1), bytes(20))]
+        with self.assertRaisesRegex(ValueError, "emissor RC.2 trocou SSRC"):
+            decode_track(self.auditor, "G729", 440, [({}, "tx_tone", first), ({}, "tx_tone", switched)],
+                         continuous=True)
+        with self.assertRaisesRegex(ValueError, "SSRC de recepção RC.2 reapareceu"):
+            decode_track(self.auditor, "G729", 440, [
+                ({}, "rx_tone", first), ({}, "rx_tone", switched), ({}, "rx_tone", returned),
+            ], continuous=True)
 
 
 if __name__ == "__main__":

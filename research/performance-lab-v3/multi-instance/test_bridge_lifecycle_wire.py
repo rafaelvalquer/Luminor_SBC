@@ -4,7 +4,7 @@ import unittest
 
 from bridge_capture import Packet
 from bridge_config import SBC_IP
-from bridge_lifecycle_wire import verify_lifecycle
+from bridge_lifecycle_wire import parse_sip, relay, verify_lifecycle
 
 
 UAC, UAS, NG = "192.168.56.11", "192.168.56.31", 22230
@@ -101,6 +101,19 @@ def fixture(*, reoffer_version=None):
 
 
 class LifecycleWireTests(unittest.TestCase):
+    def test_rc2_requires_codec_on_both_negotiated_legs(self):
+        original = sdp(UAC, 6000)
+        rewritten = sdp(SBC_IP, 30000).replace(b"AVP 8\r\n", b"AVP 18\r\n") + b"a=rtpmap:18 G729/8000\r\n"
+        source = parse_sip(sip(1, "active-in", "INVITE", 1, "-origin", "", body=original))
+        target = parse_sip(sip(3, "active-out", "INVITE", 2, "-relay", "", body=rewritten))
+        request, reply = ng(2, "active", "offer", original, rewritten)
+        op = request, {b"sdp": original}, reply, {b"sdp": rewritten}
+        found = relay(op, source, target, LANE["media_ports"], ("PCMA", "G729"))
+        self.assertEqual(found["endpoint"], [UAC, 6000])
+        self.assertEqual(found["relay_port"], 30000)
+        with self.assertRaisesRegex(ValueError, "PT 8"):
+            relay(op, source, target, LANE["media_ports"])
+
     def test_lifecycle_with_retransmit_and_inventory_query(self):
         packets = fixture()
         result = verify_lifecycle([*reversed(packets), packets[9]], [LANE], TAIL)[0]

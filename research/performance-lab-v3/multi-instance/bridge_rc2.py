@@ -16,6 +16,10 @@ PAYLOAD_TYPES = (8, 18)
 FREQUENCIES = (440, 560, 640, 720, 800, 960, 1040, 1200)
 FRAMES = 50
 FRAME_BYTES = (160, 20)
+INITIAL_SEQUENCE = 1000
+MAX_ACTIVE_PHASES = 16
+STIMULUS_VERSION = "rc2-continuous-source-v2"
+LEGACY_STIMULUS_VERSION = "rc2-phase-reset-v1"
 
 
 def build_sdp(leg):
@@ -82,16 +86,15 @@ class ToneMedia:
         for index, hz in enumerate(FREQUENCIES):
             side = index % 2
             path = directory / f"{index}-{hz}.bin"
+            seconds = MAX_ACTIVE_PHASES * FRAMES / 50
             if side == 0:
-                media.ensure_g711(path, "PCMA", hz, FRAMES / 50)
+                media.ensure_g711(path, "PCMA", hz, seconds)
             else:
-                media.ensure_g729(path, reference, hz, FRAMES / 50)
+                media.ensure_g729(path, reference, hz, seconds)
             whole_file = path.read_bytes()
-            sent = whole_file[:FRAMES * FRAME_BYTES[side]]
-            self.fixtures.append(sent)
+            self.fixtures.append(whole_file)
             self.fixture_artifacts.append({"path": f"tones/{path.name}", "frequency_hz": hz,
-                                           "file_bytes": len(whole_file), "file_sha256": sha256(whole_file).hexdigest(),
-                                           "tx_bytes": len(sent), "tx_sha256": sha256(sent).hexdigest()})
+                                           "file_bytes": len(whole_file), "file_sha256": sha256(whole_file).hexdigest()})
 
     def sample(self, stage, active, retired=()):
         monitored = {leg.rtp: (index, side) for index, call in (*active, *retired)
@@ -100,15 +103,14 @@ class ToneMedia:
         sent = {(index, side): [] for index, side in monitored.values()}
         started = time.time()
         deadline = time.monotonic()
-        for frame in range(FRAMES):
+        for _ in range(FRAMES):
             for index, call in active:
-                sequence = self.sequences.get(index, 1000)
+                sequence = self.sequences.get(index, INITIAL_SEQUENCE)
                 for side, leg in enumerate(call.legs):
                     data = self.fixtures[2 * index + side]
-                    size = FRAME_BYTES[side]
                     packet = struct.pack("!BBHII", 0x80, PAYLOAD_TYPES[side], sequence % 65536,
                                          sequence * 160 % (1 << 32), call.source_id(side))
-                    packet += data[frame * size:(frame + 1) * size]
+                    packet += fixture_frame(data, side, sequence)
                     leg.rtp.sendto(packet, (SBC_IP, leg.relay_port))
                     sent[index, side].append(packet)
                 self.sequences[index] = sequence + 1
@@ -139,7 +141,22 @@ class ToneMedia:
                     raise ValueError("rajada RTP excedeu o limite do canário RC.2")
 
     def evidence(self):
-        return {"frames_per_phase": FRAMES, "fixtures": self.fixture_artifacts, "phases": self.phases}
+        fixtures = []
+        for index, (content, metadata) in enumerate(zip(self.fixtures, self.fixture_artifacts, strict=True)):
+            lane, side = divmod(index, 2)
+            count = self.sequences.get(lane, INITIAL_SEQUENCE) - INITIAL_SEQUENCE
+            sent = content[:count * FRAME_BYTES[side]]
+            fixtures.append({**metadata, "tx_bytes": len(sent), "tx_sha256": sha256(sent).hexdigest()})
+        return {"stimulus_version": STIMULUS_VERSION, "frames_per_phase": FRAMES,
+                "fixtures": fixtures, "phases": self.phases}
+
+
+def fixture_frame(content, side, sequence):
+    offset = (sequence - INITIAL_SEQUENCE) * FRAME_BYTES[side]
+    end = offset + FRAME_BYTES[side]
+    if offset < 0 or end > len(content):
+        raise ValueError("fixture RC.2 contínua não cobre toda a sequência transmitida")
+    return content[offset:end]
 
 
 def media_auditor():
@@ -174,9 +191,9 @@ def verify_phase_plan(phases, lifecycle, tail_at):
             raise ValueError("janelas RC.2 sobrepostas ou fora de ordem")
 
 
-def verify_tone(auditor, samples, frequency, codec):
+def verify_tone(auditor, samples, frequency, codec, *, decoder_start=True):
     window = auditor["WINDOW"]
-    preroll = window if codec == "G729" else 0
+    preroll = window if codec == "G729" and decoder_start else 0
     windows, matched = auditor["tones"](samples[preroll:], frequency)
     if windows < 2 or matched != windows:
         raise ValueError(f"tom RC.2 de {frequency} Hz presente em {matched}/{windows} janelas")
@@ -191,11 +208,49 @@ def verify_tone(auditor, samples, frequency, codec):
     if most_unwanted >= 0.05:
         raise ValueError("energia de outro diálogo ou direção na trilha RC.2")
     return {"windows": windows, "matched": matched, "frequency_hz": frequency,
-            "preroll_samples": preroll, "max_unwanted_tone_fraction": most_unwanted}
+            "preroll_samples": preroll, "preroll_matched": auditor["tones"](samples[:preroll], frequency)[1]
+            if preroll else None, "max_unwanted_tone_fraction": most_unwanted}
+
+
+def decode_track(auditor, codec, frequency, segments, *, continuous):
+    groups = []
+    previous = None
+    seen_ssrcs = set()
+    for row, key, frames in segments:
+        first = frames[0][0]
+        same_ssrc = previous is not None and previous[2] == first[2]
+        if continuous and same_ssrc:
+            if ((first[0] - previous[0]) % 65536, (first[1] - previous[1]) % (1 << 32)) != (1, 160):
+                raise ValueError("lacuna, duplicação ou reordenação RTP entre fases RC.2")
+        else:
+            if continuous and previous is not None:
+                if key == "tx_tone":
+                    raise ValueError("emissor RC.2 trocou SSRC durante o estímulo contínuo")
+                if first[2] in seen_ssrcs:
+                    raise ValueError("SSRC de recepção RC.2 reapareceu após o encerramento da trilha")
+            seen_ssrcs.add(first[2])
+            groups.append([])
+        groups[-1].append((row, key, frames))
+        previous = frames[-1][0]
+
+    for generation, group in enumerate(groups):
+        samples = auditor["decode"](codec, b"".join(data for _, _, frames in group for _, data in frames))
+        if len(samples) != sum(len(frames) * 160 for _, _, frames in group):
+            raise ValueError("duração PCM divergente da trilha RTP RC.2")
+        offset = 0
+        for index, (row, key, frames) in enumerate(group):
+            end = offset + len(frames) * 160
+            row[key] = {**verify_tone(auditor, samples[offset:end], frequency, codec, decoder_start=index == 0),
+                        "decoder_generation": generation, "ssrc": frames[0][0][2]}
+            offset = end
 
 
 def verify_media(packets, lifecycle, evidence, tail_at):
     auditor = media_auditor()
+    version = evidence.get("stimulus_version", LEGACY_STIMULUS_VERSION)
+    if version not in (LEGACY_STIMULUS_VERSION, STIMULUS_VERSION):
+        raise ValueError("versão desconhecida do estímulo RC.2")
+    continuous = version == STIMULUS_VERSION
     phases = evidence["phases"]
     if not phases:
         raise ValueError("canário RC.2 sem amostras de mídia")
@@ -206,7 +261,7 @@ def verify_media(packets, lifecycle, evidence, tail_at):
         deleted = closed.get((packet.dst, packet.dport))
         if deleted is not None and deleted < packet.time < tail_at:
             raise ValueError("egresso RTP residual após DELETE no canário RC.2")
-    results = []
+    results, tracks = [], {}
     for phase in phases:
         start, end = phase["start_epoch"], phase["end_epoch"]
         if not start < end < tail_at:
@@ -221,13 +276,13 @@ def verify_media(packets, lifecycle, evidence, tail_at):
         for flow in phase["flows"]:
             side = flow["side"]
             lane = lifecycle[flow["lane"]]
-            feature = "answer" if side == 0 else "offer"
+            # The endpoint originates its SDP. The opposite NG response
+            # announces the relay socket that this endpoint must use.
+            endpoint_op, relay_op = ("offer", "answer") if side == 0 else ("answer", "offer")
             cycles = lane["active"]["cycles"]
-            established = cycles[0][feature]
             local, relay = tuple(flow["local"]), tuple(flow["relay"])
-            if (local != tuple(established["endpoint"]) or relay != (SBC_IP, established["relay_port"])
-                    or any(cycle[feature]["endpoint"] != list(local) or cycle[feature]["relay_port"] != relay[1]
-                           for cycle in cycles)):
+            if any(tuple(cycle[endpoint_op]["endpoint"]) != local
+                   or (SBC_IP, cycle[relay_op]["relay_port"]) != relay for cycle in cycles):
                 raise ValueError("tupla RTP RC.2 divergente do SDP/NG negociado")
             if local in by_local or relay in relay_sockets:
                 raise ValueError("tupla RTP compartilhada entre lanes RC.2")
@@ -261,18 +316,19 @@ def verify_media(packets, lifecycle, evidence, tail_at):
                 rows.append({**flow, "silence_after_delete": True})
                 continue
             codec = CODECS[side]
-            decoded = []
-            for packets_in_direction in (tx, rx):
+            row = {**flow, "codec": codec}
+            own_hz = FREQUENCIES[2 * flow["lane"] + side]
+            peer_hz = FREQUENCIES[2 * flow["lane"] + 1 - side]
+            for key, packets_in_direction, frequency in (("tx_tone", tx, own_hz), ("rx_tone", rx, peer_hz)):
                 frames = [auditor["rtp_frame"](packet, codec) for packet in packets_in_direction]
                 if not all(frames) or len({key[2] for key, _ in frames}) != 1:
                     raise ValueError("codec RTP ou SSRC incoerente na direção RC.2")
                 contiguous = auditor["longest_contiguous"](frames)
                 if len(contiguous) != len(frames):
                     raise ValueError("lacuna, duplicação ou reordenação RTP na direção RC.2")
-                decoded.append(auditor["decode"](codec, b"".join(contiguous)))
-            own_hz = FREQUENCIES[2 * flow["lane"] + side]
-            peer_hz = FREQUENCIES[2 * flow["lane"] + 1 - side]
-            rows.append({**flow, "codec": codec, "tx_tone": verify_tone(auditor, decoded[0], own_hz, codec),
-                         "rx_tone": verify_tone(auditor, decoded[1], peer_hz, codec)})
+                tracks.setdefault((flow["lane"], side, key, codec, frequency), []).append((row, key, frames))
+            rows.append(row)
         results.append({"name": phase["name"], "start_epoch": start, "end_epoch": end, "flows": rows})
+    for (_, _, _, codec, frequency), segments in tracks.items():
+        decode_track(auditor, codec, frequency, segments, continuous=continuous)
     return results
