@@ -12,6 +12,7 @@
       "directory": "E:/Luminor-SBC-evidence/p4-full-c688-2x2-20261227-220332",
       "result_sha256": "9fa93d9100ee9299a1bf37cf3a6a11cbff0a21f9bd1d1f81fce60c110310f962",
       "wire_audit_sha256": "b52b441a5c737970f4874878712d70c39393abbca61dc7b5d4f9471069fa10f6",
+      "cdr_sip_origins_sha256": "f909d67f52f1024ef039bbf1c3a7f26eff08ee58bf532ca55492b283583fe48d",
       "calls_completed": 1640,
       "caps": 10,
       "seconds": 90,
@@ -19,7 +20,15 @@
       "console_sessions": 689,
       "cdr_milestones": 8200
     },
-    "next": "Auditar 1x4 c688 e repetir 2x2 com o mesmo executor temporal antes da comparação"
+    "control_c688": {
+      "classification": "INVALID_MEASUREMENT",
+      "directory": "E:/Luminor-SBC-evidence/p4-full-c688-1x4-20261227-221157",
+      "result_sha256": "d26f47ad169c9180bef7b2bda1a542bf6a712cfa22f2bb84a3f964ef87ef056c",
+      "calls_completed": 1640,
+      "cdr_milestones": 8200,
+      "reason": "NG OFFER com timestamp 0,230 ms antes de INVITE de ingresso no quadro 6477"
+    },
+    "next": "Qualificar o sidecar monotônico e repetir os dois braços c688 com o mesmo executor"
   },
   "p4_administrative_inventory": {
     "classification": "PASS_FUNCIONAL",

@@ -1,0 +1,62 @@
+"""Concilia a identidade de origem dos CDRs com as pernas SIP de ingresso."""
+import argparse
+from collections import defaultdict
+from hashlib import file_digest, sha256
+import json
+from pathlib import Path
+import sys
+
+from audit_delete_rtp_counters import _ipv4_udp, _iter_pcap, evidence
+from bridge_config import SBC_IP
+from p4_cdr import parse_journal_record
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "opensips"))
+from audit_sip_ng_teardown import leg, parse_sip
+
+
+def audit(directory):
+    sessions, hashes, _ = evidence(directory)
+    result = json.loads((directory / "result.json").read_bytes())
+    cdr = result["p4_full_services"]["final_cdr"]
+    completed = result["metrics_row"]["successful_calls"]
+    if cdr["status"] != "PASS" or completed != len(sessions):
+        raise ValueError("carga sem conciliação CDR, SIP e NG concluída")
+    journal_path = directory / "cdr.journal"
+    with journal_path.open("rb") as stream:
+        journal_hash = file_digest(stream, "sha256").hexdigest()
+        if journal_hash != cdr["journal"]["sha256"]:
+            raise ValueError("journal CDR alterado desde a conciliação com PostgreSQL")
+        stream.seek(0)
+        journal_origins = {parse_journal_record(line.rstrip(b"\n"))[1]["origin"] for line in stream}
+
+    inbound = defaultdict(list)
+    for frame, (at, raw, kind) in enumerate(_iter_pcap(directory / "capture.pcap", strict_records=True), 1):
+        datagram = _ipv4_udp(raw, kind)
+        if datagram is None:
+            raise ValueError("datagrama inválido na captura SIP/NG")
+        if message := parse_sip(frame, at, datagram):
+            inbound[message.call].append(message)
+    call_origins = set()
+    for messages in inbound.values():
+        dialogue = leg(messages)
+        if dialogue and dialogue[3] and dialogue[0].path[1][0] == SBC_IP:
+            call_origins.add(sha256(dialogue[0].call.encode("ascii")).hexdigest())
+    if len(call_origins) != completed or call_origins != journal_origins:
+        raise ValueError(f"identidades SIP/CDR divergentes: SIP={len(call_origins)}, CDR={len(journal_origins)}")
+    canonical = "\n".join(sorted(call_origins)).encode("ascii")
+    return {"status": "PASS", "calls": completed, "origin_set_sha256": sha256(canonical).hexdigest(),
+            "inputs_sha256": {**hashes, "cdr.journal": journal_hash}}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("bridge", type=Path)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(audit(args.bridge), indent=2))
+    except (OSError, ValueError, KeyError) as exc:
+        parser.exit(1, f"{exc}\n")
+
+
+if __name__ == "__main__":
+    main()
