@@ -2,7 +2,9 @@
 
 ## SBC completo
 
-Ryzen Docker. O primeiro par Bridge completo c688/90 s a 10 CAPS passou em ordem 2×2 → 1×4, com 1.640 chamadas por braço, sete gates, CDR conciliado por Call-ID, replay SIP/NG vinculado ao PCAP e observação do host. O 2×2 usou 11,13% menos CPU do SBC por pacote, com RSS 8,01% maior e p99 SIP/RTP maiores. A ordem inversa e a capacidade acima desse patamar seguem pendentes. [Evidências](results/SBC-COMPLETO.md#primeiro-par-elegível-no-sbc-completo)
+Hostinger. A segunda repetição Standard RC.2 corrigida a 14+14 CAPS por 300 s completou 8.400 chamadas com mídia e drenagem auditadas. O p99 interno de 5,424 ms excedeu o limite de 5 ms. A observação registrou cerca de 8% de steal nas vCPUs do SBC e 27% de iowait médio na CPU do PostgreSQL durante a carga. A comparação corrigida com Luminor RC.2 continua pendente. [Evidências](results/HOSTINGER-RC2-BYE.md#segunda-janela-corrigida-a-28-caps)
+
+Ryzen Docker. Bridge completo c688/90 s a 10 CAPS passou em duas ordens, com 1.640 chamadas por braço, sete gates, CDR conciliado por Call-ID, replay SIP/NG vinculado e observação do host. O 2×2 usou 11,13% e 12,95% menos CPU do SBC por pacote, com RSS maior em ambas as ordens. Os deltas de p99 mudaram de sinal. A expansão começa em c752 com os mesmos gates. [Evidências](results/SBC-COMPLETO.md#repetição-em-ordem-inversa)
 
 Ryzen Docker. A repetição 1×4 Bridge c688/90 s a 10 CAPS com sidecar monotônico e PostgreSQL em CPU distinta passou nos sete gates, mais o replay SIP/NG e a validação dos três recortes RTP. A falta do primeiro minuto da observação do host exclui este braço da comparação. O monitor foi ajustado para qualificação prévia e coleta contínua antes do contêiner. [Evidências](results/SBC-COMPLETO.md#repetição-de-bridge-c688-com-captura-monotônica)
 

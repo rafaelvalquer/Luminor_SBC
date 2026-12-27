@@ -57,3 +57,17 @@ A auditoria interna correlacionou 8.400 chamadas e mediu p50 de 1,298 ms, p95 de
 | 20:59:25–21:00:25 | 22,4 / 22,2% | 32,4% | 13,6% |
 
 A rodada está em `/var/tmp/lf.1meL68l9/luminor-p7-native.fdPQjZle/1-individual`. As capturas têm hashes `98835d17c53b24c3f9913042b4e28393bd5090cccfe16b2ad2ba698cc3a6d249` (SIP/RTP) e `6e700a6237dc5f432904bbb3e13650a157afa3631b3744a7b993a53539caf984` (NG). As amostras de `/proc/stat` e RSS foram preservadas em `.work/profile-f-ack-fdPQjZle-cpu.txt`. A variação de agendamento e I/O impede usar este resultado como controle de eficiência. O Luminor corrigido permanece qualificado no canário. O braço de carga aguarda um controle corrigido que cumpra o gate.
+
+### Segunda janela corrigida a 28 CAPS
+
+Em 27/12/2026, o preflight conferiu o kernel `6.12.118+deb13-amd64`, quatro vCPUs, 8.958 MiB disponíveis e 7,55 GiB livres em disco. A bancada usou a suíte selada da fixture corrigida, o Standard RC.2 com mapeamento conferido na partida e na saída e o gerador retido. A observação anterior à carga mostrou steal abaixo de 1% nas vCPUs 0 e 1.
+
+A repetição completou 4.200 chamadas Bridge e 4.200 de transcoding a 14+14 CAPS em 300 s, com pico NG amostrado de 102 sessões. O executor verificou 3.360.000 pacotes de mídia, zero descartes de captura, zero duplicações nas recepções, 40 janelas tonais aprovadas, 42.000 marcos CDR e mensagens Ladder e zero sessões residuais. O slice consumiu 197,020 s de CPU, com pico de 991.256.576 bytes e zero throttling. O journal recebeu 41.831 eventos com mídia ativa.
+
+| Latência interna | p50, ms | p95, ms | p99, ms |
+| --- | ---: | ---: | ---: |
+| Bridge | 1,392 | 3,093 | 5,837 |
+| Transcoding | 1,280 | 2,691 | 5,135 |
+| Total | 1,330 | 2,911 | 5,424 |
+
+O p99 excedeu o limite de 5 ms em ambas as classes e no agregado. O custo fica fora da comparação de eficiência. Entre 23:09:02 e 23:13:52 UTC, 28 intervalos completos tiveram steal médio de 8,08% e 8,04% nas vCPUs das engines, com máximos de 14,34% e 14,02%. O iowait médio na CPU do PostgreSQL foi 26,98%, com máximo de 32,53%. A CPU do gerador usou 17,98% em média no mesmo trecho, excluídos idle, iowait e steal. A rodada fica reprovada em latência e o braço Luminor de carga corrigido aguarda um controle aprovado com telemetria equivalente. [Caminhos e hashes](../EXECUTION_STATE.json)

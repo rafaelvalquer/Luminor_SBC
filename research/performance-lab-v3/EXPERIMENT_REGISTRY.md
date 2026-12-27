@@ -2,7 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
-| FULL-SBC-P4-CLOCK-RYZEN-c688 | PASS exploratório em um par 2×2 → 1×4 | Ambos passaram com observação do host, PCAP vinculado, três recortes RTP e origens CDR. O 2×2 reduziu CPU do SBC por pacote em 11,13% e elevou RSS e p99. Repetição em ordem inversa pendente. [Evidências](results/SBC-COMPLETO.md#primeiro-par-elegível-no-sbc-completo) |
+| FULL-SBC-P4-CLOCK-RYZEN-c688 | PASS exploratório em duas ordens | Os quatro braços passaram com PCAP, CDR e observação qualificados. CPU do SBC por pacote caiu 11,13% e 12,95% no 2×2, com RSS maior e efeito variável no p99. [Evidências](results/SBC-COMPLETO.md#repetição-em-ordem-inversa) |
 | FULL-SBC-P4-BRIDGE-RYZEN-c688 | PASS exploratório 2×2 | 10 CAPS em 90 s, 1.640 chamadas, 8.200 marcos CDR. Sete gates passaram, com captura contínua e CPU dos serviços conciliada. Comparação requer controle e repetição. [Resultado](results/SBC-COMPLETO.md#bridge-p4-em-carga-com-cdr-e-console-no-ryzen) |
 | FULL-SBC-P4-BRIDGE-CDR-CONSOLE | PASS funcional no Docker | Três topologias do Ryzen, quatro chamadas PCMA e quatro CANCELs por braço, Console real, 16 marcos CDR ativos e 36 finais. Comparação de capacidade pendente. [Prova](results/P4-INVENTORY.md#canário-com-cdr-e-console) |
 | FULL-SBC-P4-OBSERVABILITY | PASS funcional | Estatísticas e disponibilidade NG autenticadas em 1×4, 2×2 e 4×1. Deltas por set reconciliados, dois 503 e recuperação com sessões drenadas. [Evidências](results/P4-INVENTORY.md#métricas-e-disponibilidade-ng-por-set) |

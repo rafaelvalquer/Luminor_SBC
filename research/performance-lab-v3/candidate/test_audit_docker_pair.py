@@ -49,6 +49,13 @@ class DockerPairTest(unittest.TestCase):
     def test_reports_dual_cost_relative_to_control_regardless_of_order(self):
         self.assertAlmostEqual(compare(self.arms()), -20.0)
 
+    def test_allows_four_instance_candidate_only_against_control(self):
+        dual, control = self.arms()
+        quad = (dict(dual[0], instances=4), dual[1])
+        self.assertAlmostEqual(compare((quad, control)), -20.0)
+        with self.assertRaisesRegex(ValueError, "controle 1×4"):
+            compare((quad, (dict(control[0], instances=2), control[1])))
+
     def test_rejects_profile_drift_load_drift_and_overlap(self):
         first, second = self.arms()
         with self.assertRaisesRegex(ValueError, "perfis diferentes.*quiet_ms"):

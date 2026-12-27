@@ -101,9 +101,11 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
 
     runtime = result["p4"]["loaded_runtime"]
     instances = len(runtime)
-    if instances not in (1, 2):
-        raise ValueError(f"{audit}: topologia fora do controle 1×4/2×2")
+    if instances not in (1, 2, 4):
+        raise ValueError(f"{audit}: topologia fora do orçamento de quatro CPUs")
     cpu, observed, delta = replay_window(run, result, instances, verify_cgroups=True)
+    if instances == 4 and len(cpu["cpus_sbc"]) != 4:
+        raise ValueError(f"{audit}: o braço 4×1 exige quatro CPUs no SBC")
     libraries = {tuple(row["loaded_libraries"]) for row in runtime.values()}
     if (runtime.keys() != observed["ports"].keys() or len(libraries) != 1 or () in libraries
             or any(row["executable_sha256"] != result["hashes_inputs"]["rtpengine"] for row in runtime.values())):
@@ -188,15 +190,15 @@ def compare(arms):
         if field in first and field in second and first[field] is not None and second[field] is not None:
             if first[field] != second[field]:
                 raise ValueError(f"proveniência diferente entre as rodadas: {field}")
-    if {first["instances"], second["instances"]} != {1, 2}:
-        raise ValueError("o par exige um braço 1×4 e um braço 2×2")
+    if {first["instances"], second["instances"]} not in ({1, 2}, {1, 4}):
+        raise ValueError("o par exige o controle 1×4 e uma candidata 2×2 ou 4×1")
     if datetime.fromisoformat(first["end"]) > datetime.fromisoformat(second["start"]):
         raise ValueError("rodadas sobrepostas ou fora de ordem cronológica")
     for field in ("active_calls_avg", "caps", "ng_packets_per_second"):
         if abs(first[field] / second[field] - 1) > 0.01:
             raise ValueError(f"diferença superior a 1% na carga entregue: {field}")
-    control, dual = sorted((first, second), key=lambda row: row["instances"])
-    return 100 * (dual["cpu_us_per_packet"] / control["cpu_us_per_packet"] - 1)
+    control, candidate = sorted((first, second), key=lambda row: row["instances"])
+    return 100 * (candidate["cpu_us_per_packet"] / control["cpu_us_per_packet"] - 1)
 
 
 def main():
@@ -215,17 +217,20 @@ def main():
         report = {"scope": "docker_loopback_exploratory", "cpu_counter_scope": "process_ticks_container_cgroup_and_guest_vcpu_counters",
                   "arms": [row for row, _ in arms]}
         if len(arms) == 2:
-            report["dual_cpu_delta_percent"] = compare(arms)
-            control, dual = sorted(report["arms"], key=lambda row: row["instances"])
-            report["dual_minus_control_selected_busy_pp"] = dual["host_selected_busy_pct"] - control["host_selected_busy_pct"]
-            report["dual_minus_control_sipp_cpu_us_per_ng_packet"] = (
-                dual["sipp_cpu_us_per_ng_packet"] - control["sipp_cpu_us_per_ng_packet"]
+            control, candidate = sorted(report["arms"], key=lambda row: row["instances"])
+            prefix = "dual" if candidate["instances"] == 2 else "candidate"
+            report[f"{prefix}_cpu_delta_percent"] = compare(arms)
+            report[f"{prefix}_minus_control_selected_busy_pp"] = (
+                candidate["host_selected_busy_pct"] - control["host_selected_busy_pct"]
             )
-            report["dual_container_cpu_per_packet_delta_percent"] = 100 * (
-                dual["container_cpu_us_per_ng_packet"] / control["container_cpu_us_per_ng_packet"] - 1
+            report[f"{prefix}_minus_control_sipp_cpu_us_per_ng_packet"] = (
+                candidate["sipp_cpu_us_per_ng_packet"] - control["sipp_cpu_us_per_ng_packet"]
             )
-            report["dual_sbc_cpu_per_packet_delta_percent"] = 100 * (
-                dual["sbc_cpu_us_per_packet"] / control["sbc_cpu_us_per_packet"] - 1
+            report[f"{prefix}_container_cpu_per_packet_delta_percent"] = 100 * (
+                candidate["container_cpu_us_per_ng_packet"] / control["container_cpu_us_per_ng_packet"] - 1
+            )
+            report[f"{prefix}_sbc_cpu_per_packet_delta_percent"] = 100 * (
+                candidate["sbc_cpu_us_per_packet"] / control["sbc_cpu_us_per_packet"] - 1
             )
     except (KeyError, OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")

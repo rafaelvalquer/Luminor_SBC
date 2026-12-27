@@ -59,7 +59,24 @@ O controle passou nos sete gates, no replay monotônico vinculado e na auditoria
 | RTP amostral p50/p95/p99, ms | 0,042 / 0,242 / 0,500 | 0,061 / 0,878 / 2,195 |
 | Jitter RTP máximo amostral de ingresso/egresso, ms | 5,002 / 5,033 | 4,966 / 5,105 |
 
-O 2×2 reduziu 11,13% da CPU dos processos do SBC por pacote, 11,96% no RTPengine e 8,99% no contêiner do ensaio. O RSS do SBC subiu 8,01%, a ocupação das vCPUs selecionadas subiu 1,916 ponto percentual e o p99 de ingresso SIP e o p99 RTP subiram. Os dois braços passaram pelos critérios de carga, mídia e drenagem. A diferença é exploratória, com uma ordem e um patamar. O perfil 1×4 permanece como controle. Repita em ordem 1×4 → 2×2 para confirmar o efeito e determinar se a piora das caudas se repete antes de avançar concorrência. A capacidade acima de c688 e a sustentação de 30 minutos do SBC completo seguem em aberto. [Comparador e hashes](../EXECUTION_STATE.json) · [Reprodução](../candidate/README.md#bridge-p4-com-cdr-api-e-console-sob-carga)
+O 2×2 reduziu 11,13% da CPU dos processos do SBC por pacote, 11,96% no RTPengine e 8,99% no contêiner do ensaio. O RSS do SBC subiu 8,01%, a ocupação das vCPUs selecionadas subiu 1,916 ponto percentual e o p99 de ingresso SIP e o p99 RTP subiram. Os dois braços passaram pelos critérios de carga, mídia e drenagem. O perfil 1×4 permanece como controle. [Comparador e hashes](../EXECUTION_STATE.json) · [Reprodução](../candidate/README.md#bridge-p4-com-cdr-api-e-console-sob-carga)
+
+#### Repetição em ordem inversa
+
+O par 1×4 → 2×2 também passou nos sete gates, no replay monotônico, na confirmação de cobertura do host e na auditoria de CDR por Call-ID. Foram 1.640 chamadas concluídas a 10 CAPS por braço, média de 689,011 sessões ativas e 22.566.402 registros RTP por braço. Os quatro ensaios das duas ordens usaram a mesma imagem e os mesmos cinco hashes de fontes do executor.
+
+| Métrica em c688 a 10 CAPS por 90 s | Controle 1×4 | Candidata 2×2 |
+| --- | ---: | ---: |
+| CPU dos processos do SBC, s | 143,130 | 124,600 |
+| CPU dos processos do SBC, µs por pacote NG | 23,377 | 20,350 |
+| CPU do RTPengine, µs por pacote NG | 22,425 | 19,368 |
+| RSS de pico do SBC, MiB | 345,33 | 378,20 |
+| Pico amostrado de memória do contêiner, MiB | 744,91 | 698,27 |
+| SIP monotônico de ingresso p50/p95/p99, ms | 1,731 / 4,003 / 9,210 | 1,701 / 3,175 / 7,437 |
+| RTP p99 amostral, ms | 1,547 | 1,004 |
+| Ocupação média das vCPUs SBC e SIPp no guest, % | 20,740 | 17,777 |
+
+O 2×2 reduziu 12,95% da CPU dos processos do SBC por pacote, 13,63% no RTPengine e 10,51% no contêiner da rodada. A redução por pacote no SBC se repetiu nas duas ordens. O RSS do SBC aumentou em ambas, entre 8,01% e 9,52%. As diferenças no p99 SIP monotônico, no p99 RTP e na ocupação do guest mudaram de sinal conforme a ordem. O 2×2 segue como candidata de Bridge para o próximo degrau c752. A capacidade acima de c688, a estabilidade de 30 minutos e a comparação 4×1 no perfil completo seguem em aberto. [Artefatos e hashes](../EXECUTION_STATE.json)
 
 ### Ryzen 9 5950X
 
@@ -219,6 +236,6 @@ O Perfil F de referência é a configuração de partida para a Hostinger. A sel
 
 ## Recomendação do ciclo
 
-Use o Perfil F histórico de uma instância como referência reproduzível e o Standard RC.2 aprovado a 28 CAPS como controle para a próxima comparação de bibliotecas. O Luminor RC.2 justificou continuar a investigação de áudio e CPU, com uma janela de cinco minutos aprovada e falha de encerramento na repetição. Mantenha a promoção do poller 16 suspensa. Nos dois casos, a variabilidade medida e os gates reprovados impedem confirmar economia de CPU ou ganho de capacidade. No Ryzen, use o Bridge c688 com serviços completos para estabelecer o primeiro par elegível com observação contínua do host. Na Lightsail, preserve o escopo de validação funcional até haver infraestrutura de carga.
+Use o Perfil F histórico de uma instância como referência reproduzível. As duas janelas Standard RC.2 com a fixture corrigida a 28 CAPS passaram em mídia e drenagem e reprovaram em latência interna. O ensaio Luminor corrigido em carga aguarda um controle aprovado. A variante de poller 16 também segue em avaliação por latência e variabilidade. No Ryzen, os dois pares c688 do SBC completo sustentam a candidatura 2×2 para novos patamares de Bridge. Na Lightsail, o escopo permanece funcional até haver infraestrutura de carga. [Controle corrigido](HOSTINGER-RC2-BYE.md#segunda-janela-corrigida-a-28-caps)
 
 A retomada começa pela correlação dos três BYEs que receberam 408 com as pernas de saída e as transações NG, usando os PCAPs retidos. Para a próxima comparação de carga, reserve os recursos do gerador e do armazenamento, registre CPU/steal e o I/O do PostgreSQL ao longo de cada janela e use o mesmo orçamento de captura e de CPUs. Escale concorrência e execute a sustentação de 30 minutos e o soak somente após repetir os gates do perfil selecionado.

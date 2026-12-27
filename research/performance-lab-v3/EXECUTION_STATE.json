@@ -78,13 +78,54 @@
       "dual_guest_selected_busy_delta_pp": 1.916
     },
     "reverse_clock_c688": {
-      "classification": "PASS_EXECUTOR_1X4_2X2_EM_EXECUCAO",
+      "classification": "PASS_EXPLORATORIO_PAR_ELEGIVEL",
       "order": ["1x4", "2x2"],
       "control_directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-1x4-20261227-230009",
       "control_result_sha256": "7f1bae312c1782574f50b86ffa9227bd48484dd60e1a551784fa729433e799fc",
-      "dual_directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-2x2-20261227-230459"
+      "control_clock_audit_sha256": "159fd2cb59f7b43e1f4860e8f300f723e38a6a43c0e7983791dd9900d3677cba",
+      "control_wire_audit_sha256": "e610fc815e5a3505a69971dc07a503303bfb328acb4e8ed3ce070195be93a91b",
+      "control_cdr_sip_origins_sha256": "dfcd2c716e787e45246257b16fd3004dbc7932deb5ba738c24e5f631e2511ccb",
+      "dual_directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-2x2-20261227-230459",
+      "dual_result_sha256": "5c9cb8cf39392734c37236b36b9a065493e640397e7f0880e584e0382ecd1581",
+      "dual_clock_audit_sha256": "e793d6c800281010f694b5be236c040218678ee89010864b9b21bd80609ae798",
+      "dual_wire_audit_sha256": "8dca45a61e872bfdcb212ab3aeea570aea0a3f47e36b55ef12af13c7b003a5cd",
+      "dual_cdr_sip_origins_sha256": "cfd1a9b8c7ee03d4375a710a743fea0b7fbeb2999738f72ab6543860dd134a5f",
+      "pair_result": "paired-1x4-2x2.json",
+      "pair_sha256": "832ac09c2a05b4851091e3d3d944a9d965b63cccafed895a40a0d2627e8388a5",
+      "dual_sbc_cpu_per_packet_delta_percent": -12.9495,
+      "dual_rtpengine_cpu_per_packet_delta_percent": -13.6303,
+      "dual_container_cpu_per_packet_delta_percent": -10.5139,
+      "dual_guest_selected_busy_delta_pp": -2.963
     },
-    "next": "Aguardar a saída do 2x2 da ordem inversa, auditar os dois braços e comparar antes de avançar simultaneidade"
+    "bridge_c752": {
+      "classification": "EM_EXECUCAO",
+      "instances": 2,
+      "directory": "E:/Luminor-SBC-evidence/p4-full-clock-c752-2x2-20261227-231710",
+      "calls_requested": 752,
+      "caps": 10,
+      "seconds": 90
+    },
+    "next": "Concluir e auditar c752 em 2x2, com controle 1x4 subsequente se a qualidade passar"
+  },
+  "hostinger_standard_rc2_repeat": {
+    "classification": "FAIL_LATENCIA_INTERNA",
+    "directory": "/var/tmp/lf.tkUny8YS/luminor-p7-native.CagPkZ85/1-individual",
+    "candidate_manifest_sha256": "ca2312b5fe1d7f56574a8350eeb319a4da22732bc3f6ecbc48a8741d972a1725",
+    "host_observations": ".work/profile-f-standard-host-20261227-200822.tsv",
+    "host_observations_sha256": "8b2a5cfb9ddf7b36a52832f2cea0057b69cc5afe4ab985e09a0799adf2813d8c",
+    "result_sha256": "2f6e2241f6ca7f54ca713433bfc79ad1c7465fd973178d35178b99aa27e311c2",
+    "mixed_pcap_sha256": "3edd50f0ec318ccb1f73dc4a52cace53d9f2675de27772f696ecc0bae994eb55",
+    "ng_pcap_sha256": "f39485b4daa01f70d720b5ba7c34d18acc83f9e4d019ad430d0b0b00d60aac5f",
+    "route_report": ".work/profile-f-rc2-CagPkZ85-route.json",
+    "route_report_sha256": "4ea5db8024ed35f6498ca8b68980eb5d6794c7f63b9964ae6ccbc49d035f63ec",
+    "route_p99_ms": {"bridge": 5.837, "transcode": 5.135, "total": 5.424, "limit": 5},
+    "calls_completed": 8400,
+    "peak_sessions_sampled": 102,
+    "cpu_seconds": 197.019857,
+    "memory_peak_bytes": 991256576,
+    "caps_bridge": 14,
+    "caps_transcode": 14,
+    "seconds": 300
   },
   "p4_administrative_inventory": {
     "classification": "PASS_FUNCIONAL",
