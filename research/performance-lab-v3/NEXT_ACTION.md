@@ -1,6 +1,8 @@
 # Próxima ação
 
-Bridge Docker c500/60 s passou na ordem 2×2 → 1×4. A captura contínua de cabeçalhos passou em c100 e c252/60 s. O 2×2 c500/300 s está em `E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i2-wire.07733741`. Aguarde o encerramento do contêiner, confira os manifestos, replay dos cabeçalhos, amostras de payload, DELETEs e uso de CPU e disco antes do controle de cinco minutos. A comparação Standard c150 de tamanho de poller 128/16 ficou incompleta após a interrupção. O desempenho de kernel nativo exige módulo compatível e gerador externo.
+A auditoria offline Bridge Docker 2×2 c500/300 s reprovou cinco ingressos sem egresso a até 1,974 ms do pedido NG DELETE. A repetição do canário gzip c100/30 s passou em carga e mídia. Colete a rodada de controle 1×4 em `E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i1-wire-gzip.866a512a` e audite seus cabeçalhos, amostras PCMA e DELETEs antes da próxima carga. Teste o efeito de um intervalo entre o fim de mídia e BYE em bloco próprio. Use a mesma instrumentação nos braços de comparação. [Auditoria](candidate/README.md#bridge-docker-c500-em-cinco-minutos)
+
+Bridge Docker c500/60 s passou na ordem 2×2 → 1×4. A captura contínua de cabeçalhos passou em c100 e c252/60 s. A comparação Standard c150 de tamanho de poller 128/16 ficou incompleta após a interrupção. O desempenho de kernel nativo exige módulo compatível e gerador externo.
 
 A [prova SIP P3](results/P3-KERNEL-QEMU.md#chamada-sip-via-opensips-b2bua) comprovou ancoragem PCMA, incremento de contadores em kernel e drenagem após BYE. Em Linux nativo reservado, confirme kernel, headers, módulo e daemon, qualifique o gerador externo e execute o controle pareado userspace/kernel com a mesma mídia antes de subir concorrência. Registre CPU de processo, CPU do host por núcleo e IRQ/softirq.
 

@@ -14,7 +14,7 @@ elif [[ $profile == bridge && $# == 4 ]]; then
     window=$3
     instances=$4
     [[ $calls =~ ^[1-9][0-9]{0,3}$ && $window =~ ^[1-9][0-9]{1,3}$ && $instances =~ ^[12]$ ]]
-    ((calls <= 4000 && calls % 4 == 0 && window >= 30 && window <= 300))
+    ((calls <= 4000 && calls % 4 == 0 && window >= 30 && window <= 1800))
     caps=10
     mode_args=(--mode bridge --p4-instances "$instances")
 else

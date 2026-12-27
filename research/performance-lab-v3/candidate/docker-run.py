@@ -16,6 +16,7 @@ import time
 
 WIRE = Path("/wire")
 WIRE_CPU = 12
+ZIP_CPU = 10
 MARKER_PORT = 31998
 CAPTURE = "rtp-headers.pcap"
 LOG = "rtp-headers.log"
@@ -31,38 +32,85 @@ def marker(kind):
         peer.sendto(f"LUMINOR-P4-WIRE-{kind}".encode(), ("127.0.0.1", MARKER_PORT))
 
 
-def verify_recorder_resources(calls, window):
+def verify_recorder_resources(calls, window, directory, compressed):
     mounts = Path("/proc/self/mountinfo").read_text().splitlines()
-    if not any(line.split()[4] == str(WIRE)
-               and line.split(" - ", 1)[1].split()[0] == "ext4" for line in mounts):
-        raise SystemExit("A captura contínua exige uma montagem Linux ext4 dedicada em /wire.")
-    if any(WIRE.iterdir()):
-        raise SystemExit("A montagem /wire precisa estar vazia.")
+    mountpoint = directory.parent if compressed else directory
+    if not any(line.split()[4] == str(mountpoint) and (
+            compressed or line.split(" - ", 1)[1].split()[0] == "ext4") for line in mounts):
+        raise SystemExit(f"A captura exige uma montagem dedicada em {mountpoint}.")
+    if compressed:
+        directory.mkdir(exist_ok=False)
+    if any(directory.iterdir()):
+        raise SystemExit(f"O diretório {directory} precisa estar vazio.")
     cpuset = Path("/sys/fs/cgroup/cpuset.cpus.effective").read_text().strip()
     ranges = [part.split("-") for part in cpuset.split(",")]
-    if not any(int(bounds[0]) <= WIRE_CPU <= int(bounds[-1]) for bounds in ranges):
-        raise SystemExit("A CPU 12 da captura contínua precisa integrar o cpuset do contêiner.")
+    recorder_cpus = (WIRE_CPU, ZIP_CPU) if compressed else (WIRE_CPU,)
+    if not all(any(int(bounds[0]) <= cpu <= int(bounds[-1]) for bounds in ranges) for cpu in recorder_cpus):
+        raise SystemExit("As CPUs da captura precisam integrar o cpuset do contêiner.")
     def sibling(cpu):
         path = Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list")
         return path.read_text().strip()
 
-    if sibling(WIRE_CPU) in {sibling(cpu) for cpu in (14, 16, 18, 20, 22, 24, 26, 28, 30)}:
-        raise SystemExit("A CPU 12 compartilha um núcleo SMT com a bancada.")
+    if len({sibling(cpu) for cpu in (*recorder_cpus, 14, 16, 18, 20, 22, 24, 26, 28, 30)}) != len(recorder_cpus) + 9:
+        raise SystemExit("As CPUs da captura e da bancada precisam estar em núcleos SMT distintos.")
     reserve = calls * 200 * (window + 2 * ((calls + 9) // 10) + 60) * 112
-    if shutil.disk_usage(WIRE).free < reserve:
-        raise SystemExit(f"A montagem /wire precisa de pelo menos {reserve} bytes livres.")
+    if shutil.disk_usage(directory).free < reserve:
+        raise SystemExit(f"A captura precisa de pelo menos {reserve} bytes livres em {directory}.")
 
 
 @contextmanager
-def record_wire(calls, window):
-    verify_recorder_resources(calls, window)
-    pcap = WIRE / CAPTURE
-    log_path = WIRE / LOG
+def capture_process(argv, log, pcap, compressed):
+    env = dict(os.environ, LC_ALL="C")
+    if not compressed:
+        process = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=log, env=env)
+        yield process, None
+        return
+    with pcap.open("xb") as output:
+        process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=log, env=env)
+        try:
+            compressor = subprocess.Popen(
+                ["taskset", "-c", str(ZIP_CPU), "gzip", "-1", "-n"],
+                stdin=process.stdout, stdout=output, stderr=log, env=env,
+            )
+        except BaseException:
+            process.kill()
+            process.wait()
+            raise
+        finally:
+            process.stdout.close()
+        try:
+            yield process, compressor
+        finally:
+            try:
+                code = compressor.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                compressor.kill()
+                compressor.wait()
+                raise RuntimeError("O compressor de cabeçalhos não drenou em 30 segundos.") from None
+            if code:
+                raise RuntimeError(f"O compressor de cabeçalhos terminou com código {code}.")
+
+
+def process_cpu_seconds(process):
+    if process is None:
+        return None
+    try:
+        fields = Path(f"/proc/{process.pid}/stat").read_text().rpartition(") ")[2].split()
+    except FileNotFoundError:
+        return None
+    return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+
+
+@contextmanager
+def record_wire(calls, window, compressed):
+    directory = Path("/evidence/wire") if compressed else WIRE
+    verify_recorder_resources(calls, window, directory, compressed)
+    pcap = directory / (CAPTURE + ".gz" if compressed else CAPTURE)
+    log_path = directory / LOG
     argv = ["taskset", "-c", str(WIRE_CPU), "tcpdump", "-ni", "lo", "-Z", "root",
-            "-B", "8192", "-s", "96", "-w", str(pcap), FILTER]
-    started = ended = cpu_seconds = None
-    with log_path.open("xb") as log:
-        process = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=log, env=dict(os.environ, LC_ALL="C"))
+            "-B", "8192", "-s", "96", "-w", "-" if compressed else str(pcap), FILTER]
+    started = ended = cpu_seconds = zip_cpu_seconds = None
+    with log_path.open("xb") as log, capture_process(argv, log, pcap, compressed) as (process, compressor):
         try:
             deadline = time.monotonic() + 10
             while b"listening on lo" not in log_path.read_bytes():
@@ -77,13 +125,8 @@ def record_wire(calls, window):
                 marker("END")
                 time.sleep(1.1)
                 ended = time.time()
-                stat = Path(f"/proc/{process.pid}/stat")
-                try:
-                    fields = stat.read_text().rpartition(") ")[2].split()
-                except FileNotFoundError:
-                    fields = []
-                if len(fields) > 12:
-                    cpu_seconds = (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+                cpu_seconds = process_cpu_seconds(process)
+                zip_cpu_seconds = process_cpu_seconds(compressor)
             if process.poll() is None:
                 process.send_signal(signal.SIGINT)
             try:
@@ -94,13 +137,15 @@ def record_wire(calls, window):
                 raise RuntimeError("O gravador de cabeçalhos não drenou em 10 segundos.") from None
     if returncode or ended is None or b"0 packets dropped by kernel" not in log_path.read_bytes().splitlines():
         raise RuntimeError("Captura RTP contínua com erro, descartes ou encerramento incompleto.")
-    metadata = WIRE / "recorder.json"
+    metadata = directory / "recorder.json"
     metadata.write_text(json.dumps({
         "schema": 1, "cpu": WIRE_CPU, "snaplen": 96, "filter": FILTER, "argv": argv,
         "started_epoch": started, "ended_epoch": ended,
         "cpu_seconds_before_sigint": cpu_seconds, "pcap_bytes": pcap.stat().st_size,
+        "format": "gzip" if compressed else "raw", "compression_cpu": ZIP_CPU if compressed else None,
+        "compression_cpu_seconds_before_sigint": zip_cpu_seconds,
     }, indent=2) + "\n")
-    with (WIRE / "manifest.sha256").open("x") as manifest:
+    with (directory / "manifest.sha256").open("x") as manifest:
         for path in (pcap, log_path, metadata):
             with path.open("rb") as source:
                 manifest.write(f"{file_digest(source, 'sha256').hexdigest()}  {path.name}\n")
@@ -118,7 +163,10 @@ def main():
             raise SystemExit("A captura contínua está disponível somente para Bridge.")
         calls = int(sys.argv[sys.argv.index("--calls") + 1])
         window = int(sys.argv[sys.argv.index("--window") + 1])
-        recorder = record_wire(calls, window)
+        wire_format = os.environ.get("LUMINOR_DOCKER_WIRE_FORMAT", "raw")
+        if wire_format not in {"raw", "gzip"}:
+            raise SystemExit("LUMINOR_DOCKER_WIRE_FORMAT aceita raw ou gzip.")
+        recorder = record_wire(calls, window, wire_format == "gzip")
     exit_status = None
     try:
         with recorder:

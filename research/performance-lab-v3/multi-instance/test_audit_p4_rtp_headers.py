@@ -1,4 +1,5 @@
 from hashlib import sha256
+import gzip
 import json
 from pathlib import Path
 import struct
@@ -6,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from audit_p4_rtp_headers import audit, PORT, recorder_evidence
+from audit_p4_rtp_headers import audit, MAX_DIALOGUE_S, PORT, recorder_evidence, _iter_pcap
 
 
 LOCAL = "127.0.0.1"
@@ -81,6 +82,65 @@ class HeaderAuditTests(unittest.TestCase):
         self.assertEqual(report["totals"]["ingress_without_egress"], 0)
         self.assertEqual(report["totals"]["ingress_sequence_gaps"], 0)
 
+    def replay_long(self, packets, sessions):
+        with patch("audit_p4_rtp_headers._ipv4_udp", side_effect=lambda raw, _: raw):
+            return audit(packets, sessions, (2.0, 1802.0), len(packets), (0.6, 1803.5))
+
+    def long_fixture(self, dropped=()):
+        first, second = frames(dropped=dropped), frames()
+        shift = 1798.0
+        first_media = dict(MEDIA, answered=1.2, deleted=5.05, closed=5.3)
+        second_media = {key: val + shift if isinstance(val, float) else val for key, val in first_media.items()}
+        sessions = {(22250, first_media["deleted"]): first_media, (22250, second_media["deleted"]): second_media}
+        packets = first[:-1] + [(at + shift, raw, link) for at, raw, link in second[1:]]
+        return packets, sessions
+
+    def test_long_window_releases_reused_tuples_and_preserves_reports(self):
+        packets, sessions = self.long_fixture()
+        report = self.replay_long(packets, sessions)
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["stable_directions"], 4)
+        self.assertEqual(report["peak_resident_directions"], 2)
+        self.assertEqual(report["resident_directions_retired_before_eof"], 2)
+        broken, _ = self.long_fixture({("forward", "egress", 45)})
+        report = self.replay_long(broken, sessions)
+        self.assertEqual(report["status"], "FAIL")
+        self.assertEqual(report["directions"][0]["ingress_without_egress"], 1)
+
+    def test_clock_order_tolerates_small_lag_and_rejects_late_packet(self):
+        packets, sessions = self.long_fixture()
+        packets[2], packets[3] = packets[3], packets[2]
+        self.assertEqual(self.replay_long(packets, sessions)["status"], "PASS")
+        packets.insert(-1, packets[2])
+        with self.assertRaisesRegex(ValueError, "atrasado além da tolerância"):
+            self.replay_long(packets, sessions)
+
+    def test_retirement_keeps_inclusive_boundary_at_the_watermark(self):
+        packets, sessions = self.long_fixture()
+        sessions[(22250, 5.05)]["closed"] = 8.0
+        marker = record(9.0, MEDIA["caller"], MEDIA["answer"], b"\x80\xc8")
+        late = record(8.0, MEDIA["caller"], MEDIA["answer"], packets[7][1][4])
+        index = next(i for i, (at, _, _) in enumerate(packets) if at > 10)
+        packets[index:index] = [marker, late]
+        report = self.replay_long(packets, sessions)
+        self.assertEqual(report["status"], "FAIL")
+        self.assertEqual(report["totals"]["duplicates"], 1)
+
+    def test_dialogue_duration_and_observed_sequence_span_are_bounded(self):
+        packets, sessions = self.long_fixture()
+        first = sessions[(22250, 5.05)]
+        first["closed"] = first["offered"] + MAX_DIALOGUE_S
+        with self.assertRaisesRegex(ValueError, "intervalo do diálogo RTP"):
+            self.replay_long(packets, sessions)
+        packets, sessions = self.long_fixture()
+        origin = 65510
+        tick = 0xfffffd00
+        data = struct.pack("!BBHII", 0x80, 8, (origin + 32768) & 0xffff,
+                           (tick - 32768 * 160) & 0xffffffff, 11)
+        packets.insert(2, record(1.598, MEDIA["caller"], MEDIA["answer"], data))
+        with self.assertRaisesRegex(ValueError, "sequência RTP atingiu meia-volta"):
+            self.replay_long(packets, sessions)
+
     def test_recorder_requires_manifest_and_zero_kernel_drops(self):
         with TemporaryDirectory() as temporary:
             directory = Path(temporary)
@@ -102,4 +162,41 @@ class HeaderAuditTests(unittest.TestCase):
             manifest.write_text(manifest.read_text().replace(
                 sha256(files["rtp-headers.log"]).hexdigest(), sha256(bad).hexdigest()))
             with self.assertRaisesRegex(ValueError, "zero descartes"):
+                recorder_evidence(directory)
+
+    def test_gzip_verifies_manifest_and_stream_integrity(self):
+        with TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            metadata = {"schema": 1, "snaplen": 96, "cpu": 12, "filter": "udp", "format": "gzip",
+                        "argv": ["tcpdump"], "started_epoch": .6, "ended_epoch": 5.5}
+            raw = struct.pack("<IHHIIIIIIII", 0xa1b2c3d4, 2, 4, 0, 0, 96, 1, 2, 0, 3, 3) + b"rtp"
+            compressed = gzip.compress(raw)
+            files = {"recorder.json": json.dumps(metadata).encode(), "rtp-headers.pcap.gz": compressed,
+                     "rtp-headers.log": b"1 packets captured\n0 packets dropped by kernel\n"}
+            manifest = directory / "manifest.sha256"
+
+            def write_inputs():
+                for name, content in files.items():
+                    (directory / name).write_bytes(content)
+                manifest.write_text("".join(f"{sha256(content).hexdigest()}  ./{name}\n"
+                                            for name, content in files.items()))
+
+            write_inputs()
+            count, hashes, _, capture = recorder_evidence(directory)
+            self.assertEqual(count, 1)
+            self.assertEqual(hashes["rtp-headers.pcap.gz"], sha256(compressed).hexdigest())
+            self.assertEqual(list(_iter_pcap(capture, strict_records=True)), [(2.0, b"rtp", 1)])
+            for bad, error in (
+                (compressed[:-8], EOFError),
+                (compressed[:-8] + bytes([compressed[-8] ^ 1]) + compressed[-7:], gzip.BadGzipFile),
+                (compressed + b"garbage", gzip.BadGzipFile),
+            ):
+                files["rtp-headers.pcap.gz"] = bad
+                write_inputs()
+                _, _, _, capture = recorder_evidence(directory)
+                with self.assertRaises(error):
+                    list(_iter_pcap(capture, strict_records=True))
+            files["rtp-headers.pcap"] = raw
+            write_inputs()
+            with self.assertRaisesRegex(ValueError, "manifesto ambíguo"):
                 recorder_evidence(directory)

@@ -2,6 +2,10 @@
 
 ## Engine experimental
 
+No Docker do Ryzen, Bridge 2×2 c500/300 s completou 3.552 chamadas a 10,003 CAPS e drenou todas as sessões. O replay de 35.516.605 registros detectou cinco ingressos sem egresso na captura contínua. A rodada fica reprovada no gate de mídia e fora da comparação de qualidade e capacidade. [Auditoria](candidate/README.md#bridge-docker-c500-em-cinco-minutos)
+
+A repetição do gzip c100/30 s passou com 452 chamadas e 903.332 registros auditados, após primeira tentativa com replay aprovado e amostras PCMA reprovadas. O controle c500/300 s em 1×4 com gzip foi iniciado. [Canários](candidate/README.md#canário-docker-c100-com-captura-gzip)
+
 O replay RC.2 c100 confirmou os tons esperados nas duas direções em 192 trechos e 1.143 janelas sustentadas. Um controle na própria fixture reproduziu o transiente de reiniciar o decoder G.729 a partir de um trecho intermediário. Esta prova não cobre o início real da chamada. [Áudio decodificado](candidate/README.md#áudio-decodificado-em-rc2-c100)
 
 A candidata versiona um executor isolado que verifica runtime, biblioteca RC.2, recursos e topologia. A referência foi preservada e a cópia P6 usa o binário corrigido sem barreira, com lote desligado. Sete canários c16 passaram com 146 chamadas por braço e zero sessões residuais, nas cinco modalidades e nos controles Bridge P4. Quinze amostras dos braços sem transcodificação passaram no replay de payload, assim como três testes da candidata e 222 regressões gerais. Bridge c100/c250 passou exploratoriamente a 10 CAPS. Em dois pares P4 c100 elegíveis, 2×2 reduziu CPU por pacote em 27,03% e 35,89%, com maior RSS e SIP p99. A progressão c252 foi iniciada. Faltam os demais patamares e os gates de capacidade sustentada. [Configuração e resultados](candidate/README.md)

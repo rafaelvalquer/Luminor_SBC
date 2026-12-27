@@ -3,14 +3,16 @@
 
 import argparse
 from bisect import bisect_right
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
+import gzip
 from hashlib import file_digest
 import json
 import math
 from pathlib import Path
 import re
 import struct
+import zlib
 
 from audit_delete_rtp_counters import evidence
 from rtp_analysis import _ipv4_udp, _iter_pcap
@@ -21,8 +23,19 @@ MARKERS = {b"LUMINOR-P4-WIRE-BEGIN", b"LUMINOR-P4-WIRE-END"}
 GUARD_S = 1.0
 RANGE_TOLERANCE_S = 0.5
 MAX_MEDIA_GAP_S = 0.25
-MAX_WINDOW_S = 300
+MAX_WINDOW_S = 1800
+MAX_RECORD_LAG_S = 1.0
+SEQUENCE_HALF = 32768
+MAX_DIALOGUE_S = SEQUENCE_HALF * 0.02
 BITMAP_BYTES = 65536 // 8
+
+
+@dataclass(frozen=True)
+class GzipCapture:
+    path: Path
+
+    def open(self, mode):
+        return gzip.open(self.path, mode)
 
 
 def recorder_evidence(directory):
@@ -34,17 +47,27 @@ def recorder_evidence(directory):
             raise ValueError(f"entrada duplicada no manifesto RTP: {name}")
         entries[name] = digest
     hashes = {}
-    for name in ("rtp-headers.pcap", "rtp-headers.log", "recorder.json"):
+
+    def verify(name):
         with (directory / name).open("rb") as stream:
             hashes[name] = file_digest(stream, "sha256").hexdigest()
         if hashes[name] != entries.get(name):
             raise ValueError(f"artefato RTP sem SHA-256 confirmado: {name}")
+
+    verify("recorder.json")
+    metadata = json.loads((directory / "recorder.json").read_bytes())
+    capture_format = metadata.get("format", "raw")
+    names = {"raw": "rtp-headers.pcap", "gzip": "rtp-headers.pcap.gz"}
+    if capture_format not in names or any(
+            name in entries for kind, name in names.items() if kind != capture_format):
+        raise ValueError("formato de captura RTP não reconhecido ou manifesto ambíguo")
+    capture_name = names[capture_format]
+    verify("rtp-headers.log")
     log = (directory / "rtp-headers.log").read_text(encoding="utf-8")
     counts = re.findall(r"^(\d+) packets captured$", log, re.M)
     drops = re.findall(r"^(\d+) packets dropped by kernel$", log, re.M)
     if len(counts) != 1 or int(counts[0]) <= 0 or drops != ["0"]:
         raise ValueError("tcpdump RTP sem contagem única e zero descartes comprovados")
-    metadata = json.loads((directory / "recorder.json").read_bytes())
     start, end = metadata["started_epoch"], metadata["ended_epoch"]
     if (metadata["schema"] != 1 or metadata["snaplen"] != 96
             or type(metadata["cpu"]) is not int or metadata["cpu"] < 0
@@ -53,7 +76,9 @@ def recorder_evidence(directory):
             or not all(isinstance(item, str) and item for item in metadata["argv"])
             or not all(map(math.isfinite, (start, end))) or not start < end):
         raise ValueError("metadados do recorder RTP inválidos")
-    return int(counts[0]), hashes, (start, end)
+    verify(capture_name)
+    capture = directory / capture_name
+    return int(counts[0]), hashes, (start, end), GzipCapture(capture) if capture_format == "gzip" else capture
 
 
 @dataclass
@@ -117,19 +142,26 @@ class Direction:
     name: str
     active_start: float
     active_end: float
+    closed: float
     ingress: Stream = field(default_factory=Stream)
     egress: Stream = field(default_factory=Stream)
     identity: tuple | None = None
     divergences: int = 0
+    min_index: int = 0
+    max_index: int = 0
 
     def observe(self, stream, at, seq, timestamp, ssrc, in_window):
         if self.identity is None:
             self.identity = (seq, timestamp, ssrc)
         origin, tick, source = self.identity
-        index = ((seq - origin + 32768) & 0xffff) - 32768
+        index = ((seq - origin + SEQUENCE_HALF) & 0xffff) - SEQUENCE_HALF
         if (ssrc != source or (timestamp - tick) & 0xffffffff != (160 * index) & 0xffffffff):
             self.divergences += 1
             return
+        self.min_index = min(self.min_index, index)
+        self.max_index = max(self.max_index, index)
+        if self.max_index - self.min_index >= SEQUENCE_HALF:
+            raise ValueError("sequência RTP atingiu meia-volta no mesmo diálogo")
         stream.observe(at, index, in_window)
 
     def report(self, window_start, window_end):
@@ -160,15 +192,18 @@ def flow_index(sessions, window):
     for (daemon, end), session in sessions.items():
         if session["offered"] > window[1] + GUARD_S or session["closed"] < window[0] - GUARD_S:
             continue
+        if session["closed"] - session["offered"] >= MAX_DIALOGUE_S:
+            raise ValueError("intervalo do diálogo RTP excede o limite de meia-volta a 20 ms")
         caller, callee, offer, answer = (session[name] for name in ("caller", "callee", "offer", "answer"))
         for name, sent, received in (
             ("forward", (*caller, *answer), (*offer, *callee)),
             ("reverse", (*callee, *offer), (*answer, *caller)),
         ):
-            direction = Direction(daemon, end, name, session["answered"], session["deleted"])
+            index = len(directions)
+            direction = Direction(daemon, end, name, session["answered"], session["deleted"], session["closed"])
             directions.append(direction)
-            flows[sent].append((session["offered"], session["closed"], direction, direction.ingress))
-            flows[received].append((session["answered"], session["deleted"], direction, direction.egress))
+            flows[sent].append((session["offered"], session["closed"], index, direction.ingress))
+            flows[received].append((session["answered"], session["deleted"], index, direction.egress))
     starts = {}
     for key, reservations in flows.items():
         reservations.sort(key=lambda row: row[0])
@@ -181,13 +216,38 @@ def flow_index(sessions, window):
 def audit(packets, sessions, window, expected_records, recorder_interval):
     start, stop = window
     if not all(map(math.isfinite, window)) or not 0 < stop - start <= MAX_WINDOW_S:
-        raise ValueError("janela RTP inválida ou acima de 300 s")
+        raise ValueError(f"janela RTP inválida ou acima de {MAX_WINDOW_S} s")
     flows, starts, directions = flow_index(sessions, window)
+    pending = deque(sorted((min(direction.closed, stop + GUARD_S), index)
+                           for index, direction in enumerate(directions)))
+    rows = [None] * len(directions)
+    resident = set()
+    peak_resident = retired_before_eof = 0
+    latest = -math.inf
+
+    def finalize(index):
+        direction = directions[index]
+        rows[index] = direction.report(start, stop)
+        for stream in (direction.ingress, direction.egress):
+            stream.seen = stream.in_window = None
+        resident.discard(index)
+
     markers = {}
     records = unowned = 0
     for records, (at, raw, link) in enumerate(packets, 1):
+        if not math.isfinite(at):
+            raise ValueError(f"timestamp inválido na captura RTP: {records}")
+        latest = max(latest, at)
+        watermark = latest - MAX_RECORD_LAG_S
+        if at < watermark:
+            raise ValueError(f"registro RTP atrasado além da tolerância de ordem do PCAP: {records}")
+        # Uma reserva pode possuir um pacote exatamente no timestamp de término.
+        while pending and pending[0][0] < watermark:
+            _, index = pending.popleft()
+            retired_before_eof += index in resident
+            finalize(index)
         packet = _ipv4_udp(raw, link)
-        if packet is None or not math.isfinite(at):
+        if packet is None:
             raise ValueError(f"registro inválido na captura RTP: {records}")
         src, dst, sport, dport, data, ip_total = packet
         if src == dst == "127.0.0.1" and dport == PORT and data in MARKERS:
@@ -208,15 +268,22 @@ def audit(packets, sessions, window, expected_records, recorder_interval):
         if owner < 0 or at > flows[key][owner][1]:
             unowned += start <= at < stop
             continue
-        _, _, direction, stream = flows[key][owner]
+        _, _, index, stream = flows[key][owner]
+        if rows[index] is not None:
+            raise ValueError(f"registro RTP pertence a uma direção já encerrada: {records}")
+        direction = directions[index]
         direction.observe(stream, at, *struct.unpack_from("!HII", data, 2), start <= at < stop)
+        if stream.seen is not None and index not in resident:
+            resident.add(index)
+            peak_resident = max(peak_resident, len(resident))
     if records != expected_records:
         raise ValueError("número de registros PCAP diverge do tcpdump RTP")
     begin, end = (markers.get(name) for name in (b"LUMINOR-P4-WIRE-BEGIN", b"LUMINOR-P4-WIRE-END"))
     if not begin or not end or not (begin[0] < end[0] and recorder_interval[0] <= begin[1] <= start - GUARD_S
                                     < stop + GUARD_S <= end[1] <= recorder_interval[1]):
         raise ValueError("marcadores RTP não cobrem a janela e sua folga")
-    rows = [direction.report(start, stop) for direction in directions]
+    for _, index in pending:
+        finalize(index)
     if not any(row["stable_overlap"] for row in rows):
         raise ValueError("nenhum diálogo confirmado com sobreposição sustentada")
     gates = ("ingress_without_egress", "egress_without_ingress", "duplicates", "reordered",
@@ -227,6 +294,8 @@ def audit(packets, sessions, window, expected_records, recorder_interval):
         "scope": "p4_bridge_wire_rtp_headers_only", "status": "FAIL" if unowned or totals.total() else "PASS",
         "window_epoch": window, "matching_guard_s": GUARD_S, "recorder_marker_epochs": [begin[1], end[1]],
         "records": records, "unowned_in_window": unowned, "stable_directions": sum(row["stable_overlap"] for row in rows),
+        "capture_timestamp_lag_limit_s": MAX_RECORD_LAG_S,
+        "peak_resident_directions": peak_resident, "resident_directions_retired_before_eof": retired_before_eof,
         "totals": dict(totals), "directions": rows,
     }
 
@@ -245,10 +314,9 @@ def main():
             raise ValueError("este auditor de cabeçalhos exige Bridge PCMA/20 ms")
         measured = json.loads((args.bridge / "result.json").read_bytes())["window"]
         window = (measured["start_epoch"], measured["end_epoch"])
-        count, recorder_hashes, interval = recorder_evidence(args.recorder)
-        report = audit(_iter_pcap(args.recorder / "rtp-headers.pcap", strict_records=True),
-                       sessions, window, count, interval)
-    except (OSError, ValueError, KeyError, TypeError) as error:
+        count, recorder_hashes, interval, capture = recorder_evidence(args.recorder)
+        report = audit(_iter_pcap(capture, strict_records=True), sessions, window, count, interval)
+    except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
         parser.exit(2, f"Evidência RTP inconclusiva: {error}\n")
     report["inputs_sha256"] = {"bridge": bridge_hashes, "recorder": recorder_hashes}
     print(json.dumps(report, indent=2))
