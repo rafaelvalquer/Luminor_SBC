@@ -2,7 +2,9 @@
 
 ## Engine experimental
 
-As matrizes Bridge, PCMU e G.729 c128/30 s estão em `05ce7a1d` na branch `research/luminor-sbc-docker-topologies`. Bridge 2×2 com oito shards passou em c632/90 s e 10 CAPS em `80fdb9e1` na branch `research/luminor-sbc-fixed-generator`. O 2×2 c752/90 s completou chamadas e excedeu o gate de latência por fluxo. O 4×1 foi qualificado em c128 e iniciou c752 com o mesmo orçamento de quatro vCPUs e oito shards.
+As matrizes Bridge, PCMU e G.729 c128/30 s e os comparativos c252/60 s estão na branch `research/luminor-sbc-docker-topologies`, em `ecc2f260`. Bridge 2×2 e 4×1 passaram em c632/90 s com quatro vCPUs e oito shards. O 4×1 usou 8,26% menos CPU por pacote e 65,27 MiB a mais de RSS em um par elegível. Em c752/90 s, ambos aprovaram a continuidade RTP e excederam o p95 por fluxo. A branch de gerador fixo registra o comparativo em `9f242ab6` e o degrau intermediário c688.
+
+A taxa de 160 CPS esgotou o pool padrão de RTP em c128, com três SIP 503. A reserva experimental de 100% eliminou os erros no reteste c128, que manteve qualidade contínua indeterminada pela duração de mídia. Bridge c256/30 s passou nos sete gates a 160 CAPS, com 5.858 chamadas drenadas e 1.874.562 registros RTP aprovados. [Rampa de taxa](candidate/README.md#pressão-de-portas-a-160-cps)
 
 O controle 1×4 com sidecar passou em Bridge c500/300 s no Docker do Ryzen. Confirmou 3.552 chamadas a 10 CAPS, sete gates e 10.656 operações NG na base monotônica. O 2×2 ficou inválido no gate original por inversão de BYE/200 no relógio de parede. O replay suplementar confirmou a causalidade da sinalização, os contadores DELETE e 35.520.002 registros RTP. [Resultados](candidate/README.md#bridge-c500300-s-com-relógio-monotônico-na-sinalização)
 

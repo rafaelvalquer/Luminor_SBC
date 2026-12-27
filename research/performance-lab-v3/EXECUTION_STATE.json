@@ -31,6 +31,12 @@
     "caps_c128_rate80_supplemental_independent_ties": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active-caps80.2a1b6d2c/clock-control/supplemental-independent-ties.QClaqs31.json",
     "caps_c128_rate80_supplemental_independent_ties_sha256": "db37d31ad3b7acf0ceec9cfb660833aa5281a87c2828948c71cdd1b62bd41847",
     "caps_c128_rate80_reserve_invalid_audit": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-reserve-caps80.41487a7c/audit.ezlNT6LL",
+    "caps_c128_rate160_default_reserve_degraded": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active-caps160.bb99e0ee/audit.PZz975YE",
+    "caps_c128_rate160_large_reserve_limited_audit": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active-caps160-ports-100.10b78246/audit.1DYMKVYn",
+    "caps_c256_rate160_large_reserve": "E:/Luminor-SBC-evidence/docker-bridge-c256-w30-i2-wire-gzip-quiet160-guard-clock-reserve-caps160-ports-100.14180b80",
+    "caps_c256_rate160_large_reserve_audit": "E:/Luminor-SBC-evidence/docker-bridge-c256-w30-i2-wire-gzip-quiet160-guard-clock-reserve-caps160-ports-100.14180b80/audit.Spst70tE",
+    "caps_c256_rate160_large_reserve_result_sha256": "ac60e8cc266772deba26e1f0f7d9130565cfa6cc37dfdf7b36953bb6f06ebef3",
+    "caps_c256_rate160_large_reserve_wire_sha256": "7ce9075088458aa19e249ab8ef5227f793a5e573fa11643b25b435d2f65aa801",
     "socket_probe": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-probe.ecff116f",
     "first_setup_invalid": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-c1.3ff01043",
     "synthetic_canary": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-c1.9d8b99c1",
@@ -43,7 +49,7 @@
     "protocol_hold90_cost_control": "E:/Luminor-SBC-evidence/bridge-p4-clock-cost-control.14212be4",
     "protocol_hold90_cost_instrumented_invalid": "E:/Luminor-SBC-evidence/bridge-p4-clock-cost-monotonic.d4ec1785",
     "protocol_hold90_cost_instrumented_independent_ties": "E:/Luminor-SBC-evidence/bridge-p4-clock-cost-independent-ties.2b19f02d",
-    "next": "Qualificar captura SIP/NG selecionada e RTP compacto ou amostral antes de comparar sobrecarga em carga."
+    "next": "Repetir os 160 CAPS c256 antes de confirmar a taxa e priorizar ordem inversa e refino da concorrência. Para nova prova monotônica em alta taxa, medir a capacidade da captura SIP/NG."
   },
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",
