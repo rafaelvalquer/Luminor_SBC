@@ -1,6 +1,6 @@
 # Próxima ação
 
-Na branch RC.2, Standard e Luminor 1×8 passaram a c16/30 s a 4 CAPS com áudio sintético decodificado nas duas direções. A próxima ação é reproduzir Standard e Luminor em 1×4 com a mesma fixture e poller-size 128, antes de subir c100 a 10 CAPS. A bancada Ryzen está em uso serial pela campanha Bridge. [Canários RC.2](candidate/README.md#canários-standard-e-luminor-rc2-em-18)
+Standard e Luminor passaram em 1×8 e 1×4 a c16/30 s, 4 CAPS e poller 128. Repita em ordem inversa com braços adjacentes e suba a c100 a 10 CAPS se o replay de áudio passar. Preserve os perfis por variante e conduza cada braço em série. [Comparação RC.2](candidate/README.md#comparação-rc2-18--14-a-c1630-s)
 
 Reference e Optimized 2×2 com o estímulo contínuo de `063d8101` passaram nas tuplas, sockets e sequência RTP das 17 fases. Ambos reprovaram nas mesmas dez janelas G.729. Mantenha 2×2 fora da carga comparativa até resolver a degradação e continue os controles Standard e Luminor em instância única quando a bancada estiver livre. [Canário 2×2](candidate/README.md#canário-funcional-rc2-em-22)
 

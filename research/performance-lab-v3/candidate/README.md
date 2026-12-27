@@ -320,6 +320,19 @@ Optimized v2 passou nos gates SIP, NG e RTP não tonais nas mesmas 17 fases e re
 
 O controle offline variou duas frequências em seis níveis e obteve payloads iguais entre as bibliotecas. A degradação tonal variou com o nível de forma não monotônica. O ensaio qualifica os estímulos sintéticos usados na investigação. A qualidade de voz continua indeterminada. Evidência em `E:/Luminor-SBC-evidence/rc2-offline-level-control-v2.dab711ec/level-control.json`, SHA-256 `531acefff6ab343e7e80de4c6ebd7d5c751b5d775524359da2d93c6c07d04ad1`.
 
+#### Comparação RC.2 1×8 → 1×4 a c16/30 s
+
+Standard e Luminor aprovaram ambos os orçamentos a 4 CPS e 4 CAPS, com 158 tentativas e 158 chamadas concluídas por braço. Os dois pares usaram poller 128, o mesmo gerador e os mesmos hashes de fonte por modo. O áudio foi verificado em amostras de tons decodificados nas duas direções.
+
+| Modo | Topologia | CPU RTPengine (µs/pacote) | CPU cgroup (µs/pacote) | RSS (MiB) | SIP p99 (ms) | RTP p95 / p99 (ms) | Jitter de ingresso máximo (ms) | Janelas de áudio |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Standard | 1×4 | 65,947 | 107,120 | 128,64 | 12,891 | 4,012 / 20,015 | 2,706 | 245 |
+| Standard | 1×8 | 105,938 | 159,466 | 156,89 | 13,794 | 51,367 / 59,995 | 3,512 | 254 |
+| Luminor | 1×4 | 63,533 | 104,103 | 129,14 | 21,172 | 4,087 / 57,691 | 3,278 | 253 |
+| Luminor | 1×8 | 108,944 | 163,240 | 156,89 | 12,465 | 3,789 / 3,986 | 1,098 | 258 |
+
+Oito vCPUs aumentaram a CPU RTPengine por pacote em 60,64% no Standard e 71,48% no Luminor. O RTP p99 mudou em sentidos diferentes. Há um par por modo na mesma ordem 1×8 → 1×4 e uma janela de aproximadamente 96 minutos entre os braços. A escolha por capacidade exige repetir a ordem e medir uma carga maior. [Relatórios](../EXECUTION_STATE.json)
+
 #### Canários Standard e Luminor RC.2 em 1×8
 
 Os dois canários Docker em `776e424d` concluíram 158 chamadas cada, a 4 CAPS, com 16 chamadas ativas e zero sessões residuais na janela de 30 s. Cada daemon sustentou oito pollers, um epoll de mídia e poller-size 128 nas vCPUs 0, 2, 4, 6, 16, 18, 20 e 22. O runtime usou RTPengine 12.5.1.31 com executável SHA-256 `702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8`. Standard mapeou a biblioteca Reference e Luminor mapeou a Optimized. A fixture usou a Reference em ambos os braços.

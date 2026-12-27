@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| RC.2 Standard e Luminor 1×8 → 1×4 Docker c16/30 s | PASS exploratório | 158 chamadas a 4 CAPS por braço, poller 128 e tons decodificados aprovados. CPU RTPengine por pacote +60,64% no Standard e +71,48% no Luminor com oito vCPUs. [Resultados](candidate/README.md#comparação-rc2-18--14-a-c1630-s) |
 | RC.2 1×8 Standard e Luminor no Docker a c16/30 s | PASS funcional amostral | 158 chamadas por variante a 4 CAPS, oito pollers sustentados, trilhas decodificadas nos dois sentidos e zero resíduos. [Canários](candidate/README.md#canários-standard-e-luminor-rc2-em-18) |
 | RC.2 2×2 Reference e Optimized, ciclo WSL2 | FAIL tonal em ambos | 17 fases SIP/NG e RTP não tonal aprovadas, zero descartes, payloads idênticos e 10/232 verificações tonais reprovadas em cada. [Canário 2×2](candidate/README.md#canário-funcional-rc2-em-22) |
 | P0.1 argumentos | Unidades e canário PASS | Canário 3.0 Ryzen confirmou quatro pollers, quatro epolls e 380/380 chamadas. |
