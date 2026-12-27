@@ -2,6 +2,16 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+## Destino do 2xx tardio e publicação do diálogo
+
+A auditoria do bundle de bancada `3348fb06` confirmou três ACKs e dois BYEs pelo destino UDP da tentativa, além de CANCEL comum com 200, 487 e ACK. O verificador versionado passou no PCAP e em 14 regressões. O patch de `b2b_add_dlginfo` preserva os dados anteriores se a alocação falhar e publica o lifetime após instalar o novo diálogo. O módulo compilou em fonte OpenSIPS 3.6.10 com revisão independente. [Resultados e próximos gates](docs/development/routing-p5.md#destino-do-2xx-tardio-e-publicação-do-diálogo).
+
+O manifesto de bancada `27698756` passou failover por 503 com callback imediato e retido. Na segunda chamada, o cleaner adiou a remoção três vezes. Ambas completaram ACK e BYE/200 bilateral. Outro guest do mesmo manifesto recebeu CANCEL na janela retida. A origem concluiu 200/CANCEL, 487 e ACK. A alternativa concluiu ACK e BYE/200. Com o callback retido por doze segundos em `783159fc`, houve sete adiamentos e o ingresso recebeu 408. As sessões NG drenaram em todos os casos. O próximo incremento é fechar a janela no TM entre a verificação da resposta e os primeiros efeitos laterais. [Regressão em QEMU](docs/development/routing-p5.md#failover-e-corrida-no-mesmo-bundle-de-bancada).
+
+## Armazenamento externo P7
+
+Em 26/12/2026 às 22:40 BRT, a Lightsail continuava com um único disco de 40 GB, com `/` e `/var/lib` no ext4 `259:4` e sem montagem dedicada em `/var/lib/luminor-observability`. A consulta usou a trava exclusiva em leitura e identificou o pré-requisito que mantém P7 externa bloqueada. [Preflight](docs/development/call-health-intelligence.md#validação-do-ponto-de-montagem-externo).
+
 ## Corrida de confirmação reproduzida e preservada em bancada
 
 Com o callback retido após a confirmação no B2BE, o controle recebeu 408 e perdeu a tupla. Na variante de preservação, a origem recebeu 200, as duas pernas completaram ACK e BYE/200 e o RTPengine voltou a zero sessões. A integração continua pendente dos controles de concorrência e validação do destino tardio. [Comando, PCAPs e hashes](docs/development/routing-p5.md#corrida-entre-confirmação-b2be-e-expiração-b2bl).

@@ -12,6 +12,8 @@ w2_deferred=${LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE:-0}
 abandoned_ticket=${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0}
 tm_destroy_observer=${LUMINOR_OPENSIPS_TEST_TM_DESTROY_OBSERVER:-0}
 ng_identity_faults=${LUMINOR_OPENSIPS_TEST_NG_IDENTITY_FAULTS:-0}
+p5_setup_lifecycle=${LUMINOR_OPENSIPS_TEST_P5_SETUP_LIFECYCLE:-0}
+[[ $p5_setup_lifecycle == 0 || ( $p5_setup_lifecycle == 1 && $w2_deferred == 1 && $recovery == 1 ) ]]
 [[ $ng_identity_faults == 0 || ( $ng_identity_faults == 1 && $allocation_faults == 0 &&
     $send_failure == 0 && $termination_failure == 0 && $abandoned_ticket == 0 && $tm_destroy_observer == 0 ) ]]
 [[ $ordered_shutdown == 0 || $ordered_shutdown == 1 ]]
@@ -126,6 +128,7 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-confirm-b2b-setup-delete-
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-inherit-b2b-delete-policy-and-close-peer-errors.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-rearm-codec-after-confirmed-setup-delete.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-b2b-policy-answer.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-publish-b2b-lifetime-with-dialog.patch"
 if [[ $w2_deferred == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-project-fixed-codecs-deferred.patch"
     if [[ $recovery == 1 ]]; then
@@ -134,6 +137,10 @@ if [[ $w2_deferred == 1 ]]; then
 fi
 if [[ $ng_identity_faults == 1 ]]; then
     python3 -B "$repo/lab/inject-p2-ng-context-identity-faults.py" "$PWD"
+fi
+if [[ $p5_setup_lifecycle == 1 ]]; then
+    patch -F0 -p1 < "$repo/lab/patches/3.6.10-p5-setup-lifecycle-lab.patch"
+    printf '%s\n' 'p5-setup-lifecycle' > "$out/INSTRUMENTED"
 fi
 native="$repo/engines/opensips/native"
 install -m 0644 "$native"/media_observation.{c,h} "$native"/media_queue.{c,h} modules/rtp_relay/

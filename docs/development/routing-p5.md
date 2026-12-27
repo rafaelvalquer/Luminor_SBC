@@ -651,6 +651,44 @@ As capturas têm SHA-256 `eaa3915000bf636d900a49c6f1df56ace2ad776f3399e048d4e1aa
 
 A revisão independente confirmou que o callback nativo `b2b_add_dlginfo` já troca o prazo inicial pelo lifetime da chamada. A decisão experimental preserva apenas os estados vivos confirmados e estabelecidos, sem redefinir esse lifetime. Para integração, resta limitar a espera se o callback nunca retornar, verificar a concorrência com CANCEL em outra célula e separar o hook de pausa dos módulos destinados à distribuição. A validação da resposta antes da atualização do TM e a verificação do destino efetivo a partir de Contact e Record-Route também continuam abertas.
 
+#### Destino do 2xx tardio e publicação do diálogo
+
+O bundle experimental `3348fb06e2564276561c80481b6bff89663445cf93f5edcf4ea6091db9f938f3` (`0.1.0~ngid8defer16+guardlab3+w2deferred1`) foi instalado em Debian 13 QEMU isolado. A bancada limitou o encerramento tardio a UDP IPv4 com oferta no INVITE e destino fixado ao peer da tentativa. A validação do protótipo usa o parser SIP nativo e verifica Contact e o conjunto de rotas.
+
+- Na janela WAIT, os quadros 38 e 42 receberam ACK e o único BYE daquele diálogo recebeu 200. Após WAIT, o quadro 44 recebeu ACK e BYE com Route para o mesmo peer, confirmado no quadro 47. O quadro 48, após a retenção, ficou sem saída. Os quatro controles de identidade e destino dos quadros 34 a 37 também ficaram sem saída.
+- A captura separada do CANCEL comum confirmou 200/CANCEL e 487/INVITE com ACK nas duas pernas. O verificador `python3 -B lab/check-p5-late-final-destination.py <pcap>` passou na captura de timeout e em 14 regressões offline. O teste correlaciona a transação, as tags, os endpoints e a ordem de ACK, BYE e 200/BYE.
+- Os nove arquivos de `verified-destination.sha256` passaram na conferência em `LuminorP7Recovery:/root/luminor-p7/candidate-w2-reliable-a028dac2-v4/setup-late-guard-evidence-v3`. O SHA-256 do índice é `faed82f2c702b2dd9bca428bc90b7c38df0082973f547a71c2d9405f914cf060`. As capturas de timeout e CANCEL têm SHA-256 `9183236f855b138429ed021da1a0e8135660d8fd359b86b68d33e8bd5b714820` e `a8f117ddff3b5120783d156fa9bcfca0705c4c6eb2b43a92a1ff5e8b2cc1857f`, respectivamente.
+
+Na base OpenSIPS 3.6.10, `b2b_add_dlginfo` alterava o lifetime antes de localizar a perna e liberava o dlginfo anterior antes da nova alocação. O patch mantém os dados e o prazo anteriores em caso de erro. Após a instalação sob a trava B2BL, libera o objeto substituído e publica o lifetime nativo. A revisão independente conferiu os registrantes do callback, a cópia pertencente ao B2BE e a liberação sob trava. O módulo compilado em overlay no WSL tem SHA-256 `293cb0b06f30135a0fda58671cb2762f7c89fb897790a4678a16361a6324ec00`. O log em `LuminorP7Recovery:/tmp/luminor-p5-dialog-lifetime.8VbyKe/build.log` tem SHA-256 `72eb81e103fbf4991c053c524aa3c6f7d5779d6dcbf6d60769c20d960aea232a`.
+
+O patch de publicação é uma parte da correção. Os resultados UDP pertencem ao bundle experimental anterior. TCP/TLS, oferta tardia, mídia, capacidade e homologação exigem provas próprias.
+
+#### Failover e corrida no mesmo bundle de bancada
+
+O patch de bancada deriva de `setup-late-guard-build-v3/experimental.patch` (SHA-256 `a0ffc79b5911cfadfeadfcc6301f4cdc608634e518ee6f139734de6f8f164884`). Ele reconhece a perna viva confirmada sob a trava B2BE mesmo quando `uac_tran` já foi solta. Com a varredura de um segundo da fixture, o cleaner pode preservar a chamada enquanto decorrerem menos de oito segundos desde o prazo de setup. A espera usa o prazo original, que o cleaner não atualiza. O callback instala o lifetime nativo após publicar os dados do diálogo.
+
+A receita de laboratório habilita a variante com `LUMINOR_OPENSIPS_TEST_P5_SETUP_LIFECYCLE=1` na build W2 com recuperação. O artefato recebe a marca `INSTRUMENTED` e o empacotador de distribuição recusa essa combinação. Use `cleanup_period=1` e `lab_setup_abandon=1` somente com o perfil da bancada, que oferece SDP no INVITE UDP e mantém o destino depois da validação SIP. A pausa de cinco segundos foi aplicada numa cópia isolada da árvore de fontes para o ensaio.
+
+O Debian 13 QEMU sem NIC instalou o bundle `27698756150896a1bd54287b7596016960c2aa982a40e43c448350a33d753ab8`, versão `0.1.0~ngid8defer16+p5lifelab1+w2deferred1`. A primária respondeu 503 nas duas chamadas. A alternativa confirmou um diálogo em cada caso. O caso normal completou 200/INVITE no quadro 26 e ACK e BYE/200 bilaterais. Com a pausa, o journal registrou três preservações do cleaner e o ingresso também recebeu 200, no quadro 26. As duas capturas passaram em `lab/check-p5-setup-confirm-race.py --expect preserved`, sem descartes. O RTPengine observou uma sessão ativa e drenou para zero após cada BYE. O ensaio verifica sinalização e ciclo da sessão de mídia.
+
+O índice `validated-sha256.txt` tem SHA-256 `b8b9827398ef329ca5bf329645ba00a65c557a6b2ef418a17a581e9680184c89` em `LuminorP7Recovery:/root/luminor-p7/p5-lifecycle-failover.DcVRf2/evidence`. As capturas normal e com pausa têm SHA-256 `d6d3692cc481d27367e6a763f897f961e8b424231fa6038d3e99a39de3cde904` e `c731ee6bbf2f675c7cbb23a32fa56ece0fa8ba66d5d89f7020a829fa776ab4ed`. No WSL, passaram 160 testes de laboratório, cinco de SIPp, doze do harness de soak e quatro do contrato POSIX de roteamento. A suíte de soak aqui exercita o harness.
+
+A revisão identificou uma janela entre a primeira verificação e a seleção no TM. Se o cleaner armar nesse intervalo, a segunda verificação protege a seleção, enquanto timers e callbacks anteriores podem ter avançado. A criação de uma transação BYE também requer confirmação no fio. Para distribuição, falta fechar a janela de seleção e efeitos laterais, limitar a elegibilidade no armamento a INVITE com oferta e verificar envio com falha e os fluxos fora do recorte da fixture.
+
+#### CANCEL durante o callback de confirmação
+
+Um segundo guest do manifesto `27698756` reteve o callback por cinco segundos. A alternativa enviou o 200 de INVITE a 2,114 s da chamada. A origem cancelou a 2,624 s. No ingresso, a captura registrou CANCEL no quadro 24, 200/CANCEL no 26, 487/INVITE no 32 e ACK no 34. Na alternativa, o 200 de INVITE do quadro 21 recebeu ACK no 28, seguido de BYE no 36 e 200/BYE no 38. O RTPengine terminou com zero sessões e o tcpdump não registrou descartes. O 200 de INVITE ficou restrito ao egresso.
+
+A captura está em `LuminorP7Recovery:/root/luminor-p7/p5-lifecycle-cancel.bmgnpb/evidence/evidence/race-cancel/call.pcap`, SHA-256 `c5cec9e8b284b6db11b8215299997584b9e5e31dfac030e734edf8d8a80cbd4d`. A projeção `race-cancel.tsv` tem SHA-256 `bc3b85ffcae052554c581cc1ef58bd0191b656ae4e3bdb7b453cc72e63e4d688`. O cenário cobre CANCEL após o final do egresso e antes da entrega da confirmação ao B2BL.
+
+O verificador `python3 -B lab/check-p5-setup-confirm-race.py --expect canceled <pcap>` aprovou a captura. As 13 regressões offline do verificador passaram, incluindo os modos de preservação e expiração.
+
+#### Expiração com callback retido além do limite
+
+O manifesto experimental `783159fc034209debe288f07719c01c6448f1aad8d9775ee35efb0727867cd66` usou os mesmos patches e uma pausa de 12 segundos na fixture. O failover normal voltou a completar. No cenário com pausa, o 200 da alternativa chegou aos 2,088 s. O cleaner adiou a remoção sete vezes e o ingresso recebeu 408 aos 11,399 s, com ACK no quadro 31. A alternativa recebeu ACK no quadro 34 e BYE no 36, confirmado pelo 200 do quadro 37. O RTPengine voltou a zero e não houve 2xx de INVITE no ingresso até o fim da observação, após o retorno do callback.
+
+O verificador com `--expect expired` passou na captura e a auditoria do BYE confirmou CSeq 3 nos quadros 36 e 37. A captura tem SHA-256 `15ae140c253c68697a603bf2cfd2fee7425dc1cc1b87d7a5b3b3a03626a17cd8`. O índice `validated-sha256.txt`, em `LuminorP7Recovery:/root/luminor-p7/p5-lifecycle-failover.uTpLTL/evidence`, tem SHA-256 `2f3d1331908ed1c53111a06609e1df14a1598116fd21464143892253b6e8d909`.
+
 ## Prévia HMR no console Alpha
 
 No simulador de rotas, selecione **HMR de INVITE inicial** ou **HMR de resposta ao INVITE**. Informe a revisão, o trunk de ingresso e a mensagem SIP. Para resposta, informe também o número recebido no INVITE. A prévia exibe original, resultado, cabeçalhos alterados, mapeamento de código e hashes da revisão. O conteúdo é exibido como texto. A interface preserva CRLF de uma mensagem colada por inteiro enquanto o texto permanecer intacto.

@@ -1,0 +1,47 @@
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -135,6 +135,7 @@ int b2b_add_dlginfo(str* key, str* entity_key, int src, b2b_dlginfo_t* dlginfo, void *param)
+ 	b2bl_tuple_t* tuple;
+ 	b2bl_entity_id_t* entity = NULL;
+ 	b2bl_entity_id_t** ent_head = NULL;
++	b2b_dlginfo_t *previous_dlginfo;
+ 	unsigned int hash_index, local_index;
+ 
+ 	if(b2bl_parse_key(key, &hash_index, &local_index) < 0)
+@@ -153,30 +154,26 @@ int b2b_add_dlginfo(str* key, str* entity_key, int src, b2b_dlginfo_t* dlginfo, void *param)
+ 		B2BL_LOCK_RELEASE(hash_index);
+ 		return -1;
+ 	}
+-	/* a connected call */
+-	if(max_duration)
+-		tuple->lifetime = get_ticks() + max_duration;
+-	else
+-		tuple->lifetime = 0;
+ 	entity = b2bl_search_entity(tuple, entity_key, src, &ent_head);
+ 	if(entity == NULL)
+ 	{
+ 		LM_ERR("No b2b_key match found\n");
+ 		B2BL_LOCK_RELEASE(hash_index);
+ 		return -1;
+ 	}
+ 
+-	if(entity->dlginfo)
+-	{
+-		shm_free(entity->dlginfo);
+-		entity->dlginfo = NULL;
+-	}
++	previous_dlginfo = entity->dlginfo;
+ 	if(entity_add_dlginfo(entity, dlginfo) < 0)
+ 	{
+ 		LM_ERR("Failed to add dialoginfo\n");
+ 		B2BL_LOCK_RELEASE(hash_index);
+ 		return -1;
+ 	}
++	if (previous_dlginfo)
++		shm_free(previous_dlginfo);
++
++	/* Publish the connected lifetime only after the dialog is installed. */
++	tuple->lifetime = max_duration ? get_ticks() + max_duration : 0;
+ 
+ 	/* log the dialog pair */
+ 	if(entity->peer && entity->peer->dlginfo)

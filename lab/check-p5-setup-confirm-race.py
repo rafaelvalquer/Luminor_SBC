@@ -18,6 +18,7 @@ FIELDS = {
     "call": "sip.Call-ID",
     "from": "sip.from.tag",
     "to": "sip.to.tag",
+    "branch": "sip.Via.branch",
 }
 
 
@@ -32,10 +33,43 @@ def load_capture(path):
     ]
 
 
+def invite_identity(packet):
+    return tuple(packet[key] for key in ("call", "from", "cseq", "branch"))
+
+
+def check_canceled_ingress(invite, requests, responses, final, acks, frames, errors):
+    identity = invite_identity(invite)
+    cancels = [p for p in requests if p["method"] == "CANCEL" and p["call"] == invite["call"]]
+    cancel_oks = [
+        p for p in responses
+        if p["status"] == "200" and p["cseq_method"] == "CANCEL" and p["call"] == invite["call"]
+    ]
+    frames["cancel"] = [int(p["frame"]) for p in cancels]
+    frames["cancel_200"] = [int(p["frame"]) for p in cancel_oks]
+    if not cancels or not all(
+            invite_identity(p) == identity and p["to"] == invite["to"]
+            and p["cseq_method"] == "CANCEL" and int(p["frame"]) > int(invite["frame"])
+            for p in cancels):
+        errors.append("ingress: missing CANCEL of the INVITE transaction")
+    if not cancel_oks or not all(
+            invite_identity(p) == identity and any(int(c["frame"]) < int(p["frame"]) for c in cancels)
+            for p in cancel_oks):
+        errors.append("ingress: missing correlated 200 CANCEL")
+    if not cancels or int(final["frame"]) <= frames["cancel"][0]:
+        errors.append("ingress: 487 must follow CANCEL")
+    if not any(invite_identity(p) == identity for p in acks):
+        errors.append("ingress: missing transaction ACK for 487")
+    if any(p["call"] == invite["call"] and (
+            p["method"] == "BYE" or (p["status"] == "200" and p["cseq_method"] == "INVITE")
+    ) for p in requests + responses):
+        errors.append("ingress: unexpected 200 INVITE or BYE on canceled leg")
+
+
 def check_capture(packets, expect):
     report = {}
     errors = []
     call_ids = set()
+    packets = sorted(packets, key=lambda packet: int(packet["frame"]))
     for name, origin, peer in (
         ("ingress", "192.168.56.10", "192.168.56.20"),
         ("alternate", "192.168.56.20", "192.168.56.31"),
@@ -54,7 +88,7 @@ def check_capture(packets, expect):
             and p["cseq"] == invite["cseq"] and p["cseq_method"] == "INVITE"
             and p["status"].isdigit() and int(p["status"]) >= 200
         ]
-        expected_status = "408" if name == "ingress" and expect == "expired" else "200"
+        expected_status = {"expired": "408", "canceled": "487"}.get(expect, "200") if name == "ingress" else "200"
         if {p["status"] for p in finals} != {expected_status}:
             errors.append(f"{name}: expected final {expected_status}")
             continue
@@ -72,6 +106,15 @@ def check_capture(packets, expect):
             errors.append(f"{name}: missing ACK")
         if expect == "expired":
             continue
+        if expect == "canceled":
+            if not all(invite_identity(invite)) or any(
+                invite_identity(p) != invite_identity(invite) or int(p["frame"]) <= int(invite["frame"])
+                for p in finals
+            ):
+                errors.append(f"{name}: final does not match an earlier INVITE transaction")
+            if name == "ingress":
+                check_canceled_ingress(invite, requests, responses, final, acks, report[name], errors)
+                continue
         byes = [
             p for p in requests if p["method"] == p["cseq_method"] == "BYE"
             and tuple(p[key] for key in ("call", "from", "to")) == dialog
@@ -81,12 +124,21 @@ def check_capture(packets, expect):
         bye_replies = [
             p for p in responses if p["status"] == "200" and p["cseq_method"] == "BYE"
             and tuple(p[key] for key in ("call", "from", "to")) == dialog
-            and any(b["cseq"] == p["cseq"] and int(b["frame"]) < int(p["frame"]) for b in byes)
+            and any(
+                b["cseq"] == p["cseq"] and int(b["frame"]) < int(p["frame"])
+                and (expect != "canceled" or (b["branch"] and b["branch"] == p["branch"]))
+                for b in byes
+            )
         ]
         report[name]["bye"] = [int(p["frame"]) for p in byes]
         report[name]["bye_200"] = [int(p["frame"]) for p in bye_replies]
         if len({p["cseq"] for p in byes}) != 1 or not bye_replies:
             errors.append(f"{name}: missing dialog BYE or its 200")
+        if expect == "canceled" and len({invite_identity(p) for p in byes}) != 1:
+            errors.append(f"{name}: expected one BYE transaction")
+    if expect == "canceled" and "alternate" in report and report.get("ingress", {}).get("cancel"):
+        if report["alternate"]["final"][0] >= report["ingress"]["cancel"][0]:
+            errors.append("alternate: 200 INVITE must precede ingress CANCEL")
     if len(call_ids) != 2 or "" in call_ids:
         errors.append("expected independent Call-IDs on the two dialog legs")
     return {"passed": not errors, "errors": errors, "frames": report}
@@ -95,7 +147,7 @@ def check_capture(packets, expect):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture")
-    parser.add_argument("--expect", choices=("expired", "preserved"), required=True)
+    parser.add_argument("--expect", choices=("expired", "preserved", "canceled"), required=True)
     args = parser.parse_args()
     result = check_capture(load_capture(args.capture), args.expect)
     print(json.dumps(result, indent=2))

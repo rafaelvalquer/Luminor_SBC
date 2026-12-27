@@ -14,6 +14,7 @@ if [[ ${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0} != 0 ||
       ${LUMINOR_OPENSIPS_TEST_RECOVERY_TERMINATION_FAILURE:-0} != 0 ||
       ${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0} != 0 ||
       ${LUMINOR_OPENSIPS_TEST_TM_DESTROY_OBSERVER:-0} != 0 ||
+      ${LUMINOR_OPENSIPS_TEST_P5_SETUP_LIFECYCLE:-0} != 0 ||
       ${LUMINOR_OPENSIPS_TEST_NG_IDENTITY_FAULTS:-0} != 0 ]]; then
     printf '%s\n' 'Instrumented builds are for the isolated lab only.' >&2
     exit 2
@@ -73,6 +74,7 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-preserve-b2b-failure-repl
 install -m 0644 "$root/engines/opensips/patches/3.6.10-release-b2b-retry-media.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-b2b-initial-answer.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-b2b-policy-answer.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-publish-b2b-lifetime-with-dialog.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-guard-b2b-shutdown.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-hmr-bodyless-reply.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-hmr-map-final-status.patch" "$doc/"
