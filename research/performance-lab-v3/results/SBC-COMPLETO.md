@@ -56,6 +56,7 @@ As variantes de poller foram preparadas na Hostinger a partir da suíte e do ove
 | Poller 16 | 16+16 | 300 s | 9.600 | 118 | 183,764 s | 1.108.611.072 B | 1,127 / 2,239 / 3,653 ms | PASS exploratório no mesmo degrau |
 | Controle instrumentado | 16+16 | 300 s | 9.600 | — | — | — | — | FAIL na drenagem da projeção |
 | Controle instrumentado, repetição | 16+16 | 300 s | 9.600 | 120 | 195,211 s | 1.101.545.472 B | 1,121 / 2,610 / 6,494 ms | FAIL no gate de p99 interno |
+| Poller 16, repetição | 16+16 | 300 s | 9.600 | 125 | 213,542 s | 1.114.390.528 B | 1,199 / 2,714 / 6,435 ms | FAIL no gate de p99 interno |
 
 Na reprodução de referência, o p99 interno foi 4,365 ms no Bridge e 4,150 ms no Standard. O diálogo teve pausa nominal de 3,6 s e a mídia de cada ponta, 100 quadros RTP de 20 ms por chamada. O SIPp acumulou duração de 3,608 s por chamada em Bridge. Foram observados 480 mil pacotes recebidos por classe e perna e zero duplicatas ou retransmissões nas quatro pernas. As 40 janelas de áudio amostradas passaram. A captura operacional reteve 3.840.000 pacotes de mídia, com multiset igual ao PCAP de qualificação e zero descartes. Foram reconciliados 48 mil marcos CDR e 48 mil mensagens SIP Ladder, 30 observações Health, 100 observações API/CLI, 149 amostras Prometheus e cinco consultas no Console com HTTP 200 e logout 204. Zero sessões residuais e zero throttling. O recorte abaixo complementa as métricas RTP. CPU por processo e margem do SIPp têm amostras pontuais.
 
@@ -82,9 +83,15 @@ A latência de estabelecimento cobre todos os INVITE→200 na perna do originado
 
 O controle instrumentado também apresentou 24 threads, quatro pollers e CPUs 0–1. O relógio do host informou sincronização NTP. Em uma amostra durante a oferta, o RTPengine apresentou 32,2% de um núcleo desde o início do processo e 99.548 KiB de RSS. O spool CDR apresentou 21,3% e 21.432 KiB, e o coletor SIP Ladder, 11,2% e 16.244 KiB. Os quatro processos SIPp na CPU 3 usaram 3,2–3,5% de um núcleo cada. Essas amostras são diagnósticas e o custo pareado usa CPU acumulada no slice durante a janela comparável.
 
+O controle e a repetição do poller 16 registraram `udp_workers=2` no OpenSIPS. Na amostra durante a segunda janela de poller 16, o RTPengine apresentou 27,8% de um núcleo e 91.464 KiB de RSS, o spool CDR 20,4% e 19.536 KiB, o coletor Ladder 8,6% e 18.500 KiB. Os SIPp ficaram em 2,9–3,0% de um núcleo cada. O CPU percentual de cada processo é a média desde que ele iniciou até o momento da amostra.
+
 O primeiro controle instrumentado completou as 9.600 chamadas no SIPp e os 3.840.000 pacotes de mídia nas quatro pernas, com zero descartes nas três capturas. A projeção terminou em `(47081, 9594, 9600, 0)` diante de `(48000, 9600, 9600, 0)`. O verificador encerrou após sua espera de 40 s sem relatório de aprovação. Foram anotados 4.757 sinais EAGAIN na emissão de eventos, diante de 1.583 no controle anterior e 1.033 no primeiro poller 16. A diferença de pressão é observada e a causa da contagem divergente carece de atribuição causal. As capturas e logs permaneceram no diretório privado. `sbc.log` SHA-256 `75e638e60d49cf0067796a9b1d1701d23b8cec6e80db213a6fd8806fe66514c4`. A rodada fica reprovada para qualidade operacional e fora da comparação de CPU.
 
 A repetição do controle completou a mídia e reconciliou os 48.000 marcos CDR, com zero descartes e zero sessões residuais. A auditoria de todos os percursos encontrou p99 de 6,574 ms no Bridge e 6,370 ms no Standard. A rodada reprovou no gate de 5 ms e seus dados de CPU servem como diagnóstico. `result.json` em `/var/tmp/lf.NcZElQlS/luminor-p7-native.bVI0qpE6/1-individual`, SHA-256 `6ac5e5178d7674163437a578fd1fad7a602c0183b999f8ef753e523d8e3f9b1b`. A segunda rodada do poller 16 foi iniciada no mesmo degrau em `/var/tmp/lf.kYi9U9sA/luminor-p7-native.U4VBS6z8/1-individual`.
+
+A repetição do poller 16 conciliou SIP, 48.000 marcos CDR, 48.000 mensagens Ladder e toda a mídia, com zero descartes ou resíduos. O p99 interno subiu para 6,674 ms no Bridge e 6,210 ms no Standard. A CPU do slice ficou 16,20% acima da primeira rodada da mesma candidata e 9,47% acima do controle aprovado. O ganho inicial ficou inconclusivo e só a primeira rodada da candidata passou na qualidade. A promoção a 34 CAPS e o soak da candidata ficam pausados pelo gate. O `result.json` da repetição tem SHA-256 `cb6e758501ee531e85243b895220f88f12a5eb1f624866ec330f1be6baea583e`, com auditoria sobre os PCAPs `b0e8140a861aadc6c5138d7a70af83b658ec3a5691fb580cfc2f370ce73592a4` e `de976c09f6a6d54c1cf732e6277005824a902f24349beb8ed9ac3a9642d2e204`.
+
+A rodada do controle instrumentado a 15+15 CAPS por 300 s, degrau histórico imediatamente inferior, foi iniciada em `/var/tmp/lf.mk5sqsQq/luminor-p7-native.6wDt5gdg/1-individual` para verificar margem operacional com os mesmos serviços e o mesmo limite de 5 ms.
 
 ### AWS Lightsail
 
@@ -99,6 +106,8 @@ A repetição do controle completou a mídia e reconciliou os 48.000 marcos CDR,
 A Lightsail é laboratório funcional. A fila exclusiva respondeu livre no preflight. Tinha 2 vCPUs, 939 MiB de RAM total e cerca de 2,1 GB livres em disco. O executor Perfil F pede pelo menos 6 GiB de RAM para carga ampliada. A telemetria histórica de créditos foi negada, e não há comprovação atual de créditos neste checkpoint. Sem infraestrutura adicional, a prova completa e sua capacidade nesse servidor continuam pendentes.
 
 As âncoras da Lightsail registram Intel Xeon Platinum 8259CL, kernel `6.12.116+deb13-cloud-amd64`, CPU 0 para o SBC e CPU 1 para a geração. A topologia permanece restrita ao diagnóstico funcional nas condições atuais.
+
+O inventário sob a trava da Lightsail encontrou o pacote de desempenho `6dd96809…`, com launcher `15e47d3a…`. A árvore instalada desse pacote carece dos binários administrativos, do Console, do Node Agent e do runtime combinado usados no Perfil F. O disco estava a 95% de ocupação, com 2,1 GiB livres, e a RAM disponível era de 631 MiB. A instância Alpha e as evidências retidas continuam no mesmo volume.
 
 ## Condições para comparar topologias no SBC completo
 

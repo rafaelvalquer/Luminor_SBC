@@ -1,6 +1,6 @@
 # Próxima ação
 
-No Perfil F nativo da Hostinger, finalize e audite a repetição do poller 16 a 16+16 CAPS/300 s, em `/var/tmp/lf.kYi9U9sA/luminor-p7-native.U4VBS6z8/1-individual`. Se reproduzir a qualidade, leve a candidata a 17+17 CAPS com o teto de captura histórico de 896 MiB. O primeiro controle instrumentado falhou na drenagem administrativa e a repetição excedeu o p99 interno de 5 ms. Exija reconciliação CDR, cobertura integral SIP/NG e p99 interno dentro do limite para comparações de CPU. [Reprodução](full-sbc/README.md) · [Evidência](results/SBC-COMPLETO.md)
+No Perfil F nativo da Hostinger, audite o controle a 15+15 CAPS/300 s em `/var/tmp/lf.mk5sqsQq/luminor-p7-native.6wDt5gdg/1-individual` para verificar margem. A repetição do poller 16 a 16+16 CAPS reprovou com p99 interno de 6,435 ms e o ganho de CPU ficou inconclusivo. Antes de reconsiderar 34 CAPS, investigue as caudas de latência e a emissão EVI em rodadas com CPU por processo e host distribuída ao longo da janela. Exija reconciliação CDR, cobertura integral SIP/NG e p99 interno dentro do limite para comparações de CPU. [Reprodução](full-sbc/README.md) · [Evidência](results/SBC-COMPLETO.md)
 
 Para P4 com o SBC completo, quantifique mídia, drenagem, CLI e saúde por daemon e por conjunto. Reserve quatro vCPUs para o SBC além de PostgreSQL e gerador, e confirme os tons das duas direções em Standard e Luminor antes da carga. Na Lightsail, preserve o escopo de regressão funcional. No Ryzen, recupere a bancada exclusiva e qualifique o gerador para comparar com as âncoras legadas.
 

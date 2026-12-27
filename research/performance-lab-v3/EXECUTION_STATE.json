@@ -45,6 +45,14 @@
     "poller16_32_repeat": {
       "directory": "/var/tmp/lf.kYi9U9sA/luminor-p7-native.U4VBS6z8/1-individual",
       "manifest_sha256": "d02d46d2967a24cfabf616d5a298c6e34d796853abc4d2b4ce3424a1bce6b2bd",
+      "result_sha256": "cb6e758501ee531e85243b895220f88f12a5eb1f624866ec330f1be6baea583e",
+      "media_process_sha256": "f13a0139455dec7f63c21c4099c0a93d877bab30fa2f1fab2f8bf08885e363c6",
+      "route_p99_ms": 6.435,
+      "classification": "FAIL_P99_ROTA"
+    },
+    "instrumented_reference_30": {
+      "directory": "/var/tmp/lf.mk5sqsQq/luminor-p7-native.6wDt5gdg/1-individual",
+      "manifest_sha256": "f143fb9ede35d42962b5d197092a4a3f5c467449ef3304e2f4d580057479f2f8",
       "classification": "RUNNING"
     }
   },

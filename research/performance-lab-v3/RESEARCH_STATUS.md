@@ -10,6 +10,8 @@ O controle instrumentado realizou as 9.600 chamadas com mídia válida e reprovo
 
 A repetição do controle reconciliou 48.000 marcos e completou as 9.600 chamadas com áudio e drenagem. O p99 SIP interno de 6,494 ms excedeu a meta. A repetição do poller 16 começou no mesmo 16+16 CAPS/300 s. [Evidências](results/SBC-COMPLETO.md#primeira-comparação-completa-em-carga-mista)
 
+A repetição do poller 16 também reprovou na latência interna, com 6,435 ms, e utilizou 213,542 s de CPU do slice. CDR, RTP e drenagem passaram. A variação de 16,20% entre as duas observações da candidata ultrapassa o ganho inicial. Promoção a 34 CAPS pausada e controle de referência em 15+15 CAPS/300 s para verificar margem. [Evidências](results/SBC-COMPLETO.md)
+
 ## Engine experimental
 
 As matrizes Bridge, PCMU e G.729 c128/30 s e os comparativos c252/60 s estão na branch `research/luminor-sbc-docker-topologies`, em `ecc2f260`. Bridge 2×2 e 4×1 passaram em c632 e c688 por 90 s com quatro vCPUs e oito shards. O 4×1 usou 8,26% e 13,25% menos CPU por pacote nos dois pares em ordem direta, com 65,27 e 66,27 MiB a mais de RSS. Em c752/90 s, ambos aprovaram a continuidade RTP e excederam o p95 por fluxo. Os resultados estão em `4ecaf5ee` na branch de gerador fixo. A primeira tentativa c500/1.800 s foi interrompida quando duas novas VMs QEMU começaram a consumir CPU no mesmo Ryzen. [Retomada](EXECUTION_STATE.json)
