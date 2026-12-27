@@ -80,4 +80,13 @@ O 2×2 correspondente passou nos sete gates com as mesmas 1.156 chamadas conclu�
 | RTP ida p95 / p99 | 0,297 / 0,475 ms | 0,060 / 0,082 ms |
 | Jitter máx. de ingresso | 4,548 ms | 4,546 ms |
 
-Oito vCPUs usaram mais 49,00% de CPU do RTPengine por pacote e mais 31,10% de CPU de contêiner por pacote. O RTP p99 foi 0,393 ms menor e o SIP p99 aumentou 8,117 ms. A maior concorrência diretamente aprovada neste perfil é c504 em 60 s, com limite ainda aberto. A diferença precisa ser reproduzida na ordem inversa. SHA-256 da comparação `94c19c48c6c8b2048d28442974cfec2204d6e3757b98b6dcdb629f87981847e5`. [Diretórios](../EXECUTION_STATE.json)
+Oito vCPUs usaram mais 49,00% de CPU do RTPengine por pacote e mais 31,10% de CPU de contêiner por pacote. O RTP p99 foi 0,393 ms menor e o SIP p99 aumentou 8,117 ms. SHA-256 da comparação `94c19c48c6c8b2048d28442974cfec2204d6e3757b98b6dcdb629f87981847e5`. [Diretórios](../EXECUTION_STATE.json)
+
+A ordem inversa 2×2 → 2×4 também passou nos sete gates, com 1.156 chamadas por braço a 10 CAPS, média de 505,017 chamadas SIP e zero resíduos. O replay aprovou 11.652.482 registros contínuos por braço.
+
+| SBC na ordem inversa | CPU RTPengine (µs/pacote) | CPU cgroup (µs/pacote) | CPU SIPp (µs/pacote) | RSS (MiB) | SIP p99 (ms) | RTP p95 / p99 (ms) | Jitter máximo (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 vCPUs, 2×2 | 18,290 | 41,607 | 20,120 | 191,00 | 24,425 | 0,188 / 0,345 | 4,547 |
+| 8 vCPUs, 2×4 | 24,712 | 51,112 | 23,253 | 196,75 | 20,510 | 0,064 / 0,095 | 4,549 |
+
+Em oito vCPUs, a CPU por pacote aumentou 35,11% no RTPengine e 22,84% no cgroup. O RTP p99 caiu 0,250 ms e o SIP p99 caiu 3,915 ms. Nas duas ordens, quatro vCPUs usaram menos CPU e oito tiveram RTP p99 menor, com a mesma entrega de chamadas. O SIP p99 mudou de sentido. Avance com quatro vCPUs para medir concorrência e preserve oito como controle de latência. O SHA-256 do comparativo inverso é `2bafe921b9d4832f097e95c3cd0a4a5cf242fcd175296c430fceca891be9bbb2`. [Diretórios](../EXECUTION_STATE.json)

@@ -6,6 +6,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A ordem inversa Bridge c504/60 s no Docker com oito shards passou. Em quatro e oito vCPUs, CPU RTPengine por pacote foi 18,290 e 24,712 µs, RSS 191,00 e 196,75 MiB, SIP p99 24,425 e 20,510 ms, RTP p99 0,345 e 0,095 ms e jitter de ingresso 4,547 e 4,549 ms. Todos os quatro braços das duas ordens concluíram 1.156 chamadas a 10 CAPS e drenaram todas as sessões. Oito vCPUs usaram +35,11% e +49,00% de CPU por pacote. Próxima ação é c752/90 s em 2×2 com quatro vCPUs e oito shards para cobrir diálogos de 75,2 s. [Resultados](../research/performance-lab-v3/results/DOCKER-P4-TOPOLOGIES.md#patamar-c50460-s)
+
 Bridge Docker com dois RTPengines e oito shards fixos aprovou c504/60 s em quatro e oito vCPUs a 10 CAPS, com 1.156 chamadas encerradas por braço e zero resíduos. Em quatro e oito vCPUs, a CPU RTPengine por pacote foi 17,274 e 25,738 µs, RSS 192,50 e 197,75 MiB, SIP p99 16,299 e 24,416 ms, RTP p99 0,475 e 0,082 ms e jitter de ingresso 4,548 e 4,546 ms. A próxima ação é repetir c504 com quatro vCPUs primeiro e conservar os oito shards. [Comparação](../research/performance-lab-v3/results/DOCKER-P4-TOPOLOGIES.md#patamar-c50460-s)
 
 Hipótese atual: o custo de Bridge c1000 decorre em parte da disputa do epoll de mídia compartilhado. Teste atômico: concluir o bloco randomizado do EXP-EPOLL-001 na Ryzen e comparar com o controle do bloco usando CPU sustentada. Confirmar os finalistas em ABBA e perf com o mesmo binário.

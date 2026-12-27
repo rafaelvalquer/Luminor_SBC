@@ -18,7 +18,12 @@
     "bridge_c504_four_shards8": "E:/Luminor-SBC-evidence/docker-bridge-c504-w60-sbc4-i2-shards8-wire-gzip-quiet160-guard.a038c95e",
     "bridge_c504_four_shards8_audit": "E:/Luminor-SBC-evidence/docker-bridge-c504-w60-sbc4-i2-shards8-wire-gzip-quiet160-guard.a038c95e/audit.4I6FP3Vf",
     "bridge_c504_cpu_budget_pair": "E:/Luminor-SBC-evidence/docker-bridge-c504-w60-sbc4-i2-shards8-wire-gzip-quiet160-guard.a038c95e/audit.4I6FP3Vf/cpu-budget-comparison.json",
-    "next": "Confirmar a ordem inversa em c504/60 s e comparar demais topologias no orçamento de quatro vCPUs."
+    "bridge_c504_four_reverse_audit": "E:/Luminor-SBC-evidence/docker-bridge-c504-w60-sbc4-i2-shards8-wire-gzip-quiet160-guard.bff4a8d3/audit.IbZH9ENr",
+    "bridge_c504_eight_reverse": "E:/Luminor-SBC-evidence/docker-bridge-c504-w60-sbc8-i2-shards8-wire-gzip-quiet160-guard.1b7684d0",
+    "bridge_c504_eight_reverse_audit": "E:/Luminor-SBC-evidence/docker-bridge-c504-w60-sbc8-i2-shards8-wire-gzip-quiet160-guard.1b7684d0/audit.P8zg6HE9",
+    "bridge_c504_cpu_budget_reverse_pair": "E:/Luminor-SBC-evidence/docker-bridge-c504-w60-sbc8-i2-shards8-wire-gzip-quiet160-guard.1b7684d0/audit.P8zg6HE9/cpu-budget-comparison.json",
+    "bridge_c752_w60_setup_refused": "E:/Luminor-SBC-evidence/docker-bridge-c752-w60-sbc4-i2-shards8-wire-gzip-quiet160-guard.c31cf61b",
+    "next": "Auditar c752/90 s com quatro vCPUs, dois daemons e oito shards sob o mesmo perfil de captura."
   },
   "docker_topology_checkpoint": {
     "branch": "research/luminor-sbc-docker-topologies",
