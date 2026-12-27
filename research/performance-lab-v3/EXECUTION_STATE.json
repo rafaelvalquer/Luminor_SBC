@@ -41,6 +41,9 @@
     "caps_c256_rate160_large_reserve_audit": "E:/Luminor-SBC-evidence/docker-bridge-c256-w30-i2-wire-gzip-quiet160-guard-clock-reserve-caps160-ports-100.14180b80/audit.Spst70tE",
     "caps_c256_rate160_large_reserve_result_sha256": "ac60e8cc266772deba26e1f0f7d9130565cfa6cc37dfdf7b36953bb6f06ebef3",
     "caps_c256_rate160_large_reserve_wire_sha256": "7ce9075088458aa19e249ab8ef5227f793a5e573fa11643b25b435d2f65aa801",
+    "caps_c256_rate160_repeat_contended": "E:/Luminor-SBC-evidence/docker-bridge-c256-w30-i2-wire-gzip-quiet160-guard-clock-reserve-caps160-ports-100.dec6dcbc/audit.7xNEX4y6",
+    "caps_c256_rate160_repeat_contended_wire_sha256": "4532287326653fd367f8828355befb36665b2989f13ec1ea81360d3f41d1c199",
+    "caps_c256_rate160_repeat_host_observations": "E:/Luminor-SBC-evidence/docker-bridge-c256-w30-i2-wire-gzip-quiet160-guard-clock-reserve-caps160-ports-100.dec6dcbc/host-observations.tsv",
     "socket_probe": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-probe.ecff116f",
     "first_setup_invalid": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-c1.3ff01043",
     "synthetic_canary": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-c1.9d8b99c1",
@@ -53,7 +56,7 @@
     "protocol_hold90_cost_control": "E:/Luminor-SBC-evidence/bridge-p4-clock-cost-control.14212be4",
     "protocol_hold90_cost_instrumented_invalid": "E:/Luminor-SBC-evidence/bridge-p4-clock-cost-monotonic.d4ec1785",
     "protocol_hold90_cost_instrumented_independent_ties": "E:/Luminor-SBC-evidence/bridge-p4-clock-cost-independent-ties.2b19f02d",
-    "next": "Repetir Bridge 2×2 c500/1.800 s em janela reservada. A primeira rodada foi interrompida por concorrência QEMU no Ryzen. Usar janelas curtas livres para repetir 160 CAPS c256 ou a inversa c688."
+    "next": "Repetir Bridge 2×2 c500/1.800 s em janela reservada. QEMU iniciou após o pré-teste livre no ensaio longo e na repetição c256/160. Monitorar o host desde antes da rampa e usar o gate de concorrência durante o replay comparativo."
   },
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",

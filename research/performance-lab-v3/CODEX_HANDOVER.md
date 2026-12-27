@@ -4,7 +4,7 @@ Leia [estado persistente](EXECUTION_STATE.json), [próxima ação](NEXT_ACTION.m
 
 | Frente | Branch e checkpoint publicado | Worktree |
 | --- | --- | --- |
-| Candidata, relógio e CAPS | `research/luminor-sbc-performance-v3`, `6ad127fa` | `.worktrees/perf-v3-dev` |
+| Candidata, relógio e CAPS | `research/luminor-sbc-performance-v3`, evidência consolidada em `b1f61f55` | `.worktrees/perf-v3-dev` |
 | Topologias por modo em quatro e oito vCPUs | `research/luminor-sbc-docker-topologies`, `ecc2f260` | `.worktrees/perf-v3-docker-topologies` |
 | Gerador de oito shards e escala | `research/luminor-sbc-fixed-generator`, `4ecaf5ee` | `.worktrees/perf-v3-fixed-generator` |
 | RC.2 e áudio | `research/luminor-sbc-docker-rc2`, `0ed15baa` | `.worktrees/perf-v3-docker-rc2` |

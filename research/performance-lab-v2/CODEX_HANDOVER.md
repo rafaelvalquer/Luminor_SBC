@@ -29,4 +29,21 @@ O upstream distingue os epolls de mídia do epoll adicional de controle. [RTPeng
 
 O histórico acima registra a transferência inicial do OpenCode. O worktree atual é `.worktrees/perf-v3-dev`, na branch `research/luminor-sbc-performance-v3`. A triagem corrigida e a confirmação ABBA de G já terminaram. O Capítulo 16 da missão continua aberto.
 
+### Revalidação dos 710 arquivos
+
+Em 27 de dezembro de 2026, a árvore congelada `270ceba667632e7a2862e0220c2cc212c03eb2ac` foi conferida em relação aos checkpoints abaixo. A comparação verificou caminho, modo, tipo e objeto Git. Os arquivos adicionais das branches de pesquisa ficam fora do denominador.
+
+| Referência | Revisão | Entradas originais idênticas | Entradas com outro blob |
+| --- | --- | ---: | ---: |
+| Baseline congelada | `55daf2c190dffe94be1d90b7129c36ad043c922e` | 710 | 0 |
+| Pesquisa central 2.0 | `8ee07c4b` | 710 | 0 |
+| Fast Path experimental original | `03ada51d` | 710 | 0 |
+| Pesquisa 3.0 | `b1f61f55` | 701 | 9 |
+| Gerador fixo | `4ecaf5ee` | 701 | 9 |
+| Topologias Docker e RC.2 | `ecc2f260` e `0ed15baa` | 701 por revisão | 9 por revisão |
+
+As quatro revisões 3.0 preservam todos os 710 caminhos e modos. As diferenças de conteúdo já existiam nos seus insumos experimentais. Incluem `infrastructure/nftables/render-firewall.py`, `installer/rtpengine_rc2.py` e sete scripts sob `lab/`. Os commits de origem são `20055c83`, `92ef680f`, `87c3aebf`, `2bf9071f`, `c3395eba` e `d3aaa9c0`. A geração de comparações deve declarar o runtime e o checkout usados. A árvore congelada continua reproduzível na revisão integral da baseline.
+
+Reproduza a contagem com `git ls-tree -r --name-only 55daf2c`. Para listar modo, objeto e caminho alterados em cada revisão, execute `git diff --raw --no-abbrev --no-renames --diff-filter=DMT 55daf2c REVISAO --`. A opção exclui as adições da comparação e mantém remoções, trocas de tipo e alterações dos caminhos originais.
+
 Para retomar, consulte a [próxima ação atual](../performance-lab-v3/NEXT_ACTION.md), o [estado de execução](../performance-lab-v3/EXECUTION_STATE.json) e o [registro de experimentos](../performance-lab-v3/EXPERIMENT_REGISTRY.md).
