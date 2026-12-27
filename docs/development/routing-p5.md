@@ -695,7 +695,7 @@ O módulo experimental reserva o processamento da resposta sob a mesma trava `LO
 
 Quando a expiração vence, o TM encaminha o 2xx à seleção nativa após validar a resposta pelo contexto retido. Esse caminho mantém o encerramento dos timers, a entrada em WAIT e a limpeza posterior da célula. Depois da seleção, o ACK e o BYE usam o contexto retido com o lock liberado e o callback de estabelecimento fica suprimido. O TM mantém a referência da transação durante o processamento. A mudança segue restrita a um INVITE inicial local com oferta SDP em uma perna UDP IPv4.
 
-A configuração de bancada ativa a rota síncrona `luminor_cdr_reply` no TM. Um primeiro controle com a elegibilidade limitada a transações sem `onreply` completou o failover, porém ficou fora da corrida instrumentada. A variante atual permite a rota síncrona. Se o processamento entrar em suspensão assíncrona, o handoff devolve a reserva e conserva a referência nativa. A seleção volta a conferir o abandono quando é retomada. Os efeitos de uma rota de retomada configurada pelo operador ainda exigem teste próprio.
+A configuração de bancada ativa `luminor_cdr_reply` no TM. Um primeiro controle com a elegibilidade limitada a transações sem `onreply` completou o failover, porém ficou fora da corrida instrumentada. A variante atual permite a rota síncrona. Se o processamento entrar em suspensão assíncrona, o handoff devolve a reserva e conserva a referência nativa. A seleção volta a conferir o abandono quando é retomada. [Prova com temporizador nativo](#expiração-durante-a-suspensão-assíncrona-da-resposta).
 
 O manifesto experimental `09a8ee25fbe6797ad83daf5f030783f11f1d6395ea1358dbc24311b62cf66b5f` confirmou a preservação com a rota síncrona. Durante a pausa de cinco segundos o cleaner adiou a remoção três vezes. O 200 da alternativa chegou aos 2,121 s e o da origem, aos 7,147 s. As duas pernas completaram ACK e BYE/200 e o relay passou de uma sessão a zero. O índice `validated-sha256.txt` em `LuminorP7Recovery:/root/luminor-p7/p5-tm-preselect.IKzZr6/evidence` tem SHA-256 `ee872cfea3d36a58b19462fc977da30761137f3af96c0d23c18319145751f16f`.
 
@@ -737,7 +737,17 @@ A primeira chamada já tinha ACK nos quadros 27 e 30. Após o encerramento da se
 
 `python3 -B lab/check-p5-setup-confirm-race.py <pcap> --concurrent-cancel <result.json>` passou com a captura real. A variante `--concurrent-expiry` passou com o registro anterior. As 19 regressões offline incluem a ausência de ACK para 487 e o ACK de uma perna da chamada preservada só após a chegada do 2xx da concorrente. Em `LuminorP7Recovery:/root/luminor-p7/p5-concurrent-cancel.kPG0b8/evidence/evidence/concurrent-cancel`, o PCAP tem SHA-256 `a26b3c03ff002502887271972ee3142d6d03f1e2539f0038a9a358852c6e0c61` e `validated-sha256.txt` tem SHA-256 `c8112c77fa378c43f9a9a163a6a19d1cc0dda0d479f99a632f4505d961253390`.
 
-O ciclo assíncrono da rota de resposta e QG4, QG5 e QG10 continuam pendentes de evidência para a integração. [Quality First](quality-first.md).
+#### Expiração durante a suspensão assíncrona da resposta
+
+O mesmo bundle `f11ea02e` rodou em outro guest Debian 13 com dois temporizadores assíncronos do `cfgutils`. Em uma cópia descartável da configuração do laboratório, `python3 -B lab/inject-p5-setup-async-reply.py <opensips.cfg>` acrescenta `async(usleep(150000), ...)` ao 2xx de controle e `async(sleep(7), ...)` ao marcado para retenção. A rota de retomada executa a lógica CDR existente. O helper gera o trecho conferido no guest e recusa reinjeção.
+
+No controle, a alternativa enviou o 200 aos 2,106 s, o TM suspendeu e retomou a rota e o ingresso recebeu 200 aos 2,317 s. As duas pernas completaram ACK e BYE/200 e o RTPengine passou de uma sessão a zero.
+
+Na variante longa, a instrumentação reteve a resposta por 5 s antes de entrar na rota assíncrona. O journal registrou suspensão às 16h05min07s, armamento do abandono às 16h05min08s e retomada às 16h05min14s. O ingresso recebeu 408/ACK nos quadros 26/27, aos 7,955 s da chamada. A alternativa completou ACK e BYE/200 nos quadros 34/35/36. A remoção da célula ficou registrada às 16h05min41s para o mesmo `hash=48903 label=552390256`. Os dois ensaios terminaram com zero sessões e zero descartes de captura.
+
+Os artefatos ficam em `LuminorP7Recovery:/root/luminor-p7/p5-async-setup.VTAnJN/evidence/evidence`. O índice `validated-sha256.txt` tem SHA-256 `4f085b2f568419e6cc7c3870fb8c5b67cbd4f602088b16c80cd687463f10e2ee`. Os PCAPs de controle e expiração têm SHA-256 `803de22957f09e40d517ad2d8044f39180062f91d05c9d29c6864256f9e3af5d` e `d854082d953e0819a76b461abba66aca68005315cb83f72567c31c294720202e`.
+
+A prova cobre o temporizador nativo e a rota CDR da fixture em UDP. QG4, QG5 e QG10 ainda exigem revisão independente e evidência em pacote sem instrumentação. O próximo recorte funcional é CANCEL durante a suspensão assíncrona. [Quality First](quality-first.md).
 
 ## Prévia HMR no console Alpha
 

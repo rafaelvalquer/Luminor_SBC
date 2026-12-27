@@ -26,7 +26,9 @@ O CANCEL durante a pausa antes da seleção no TM foi reproduzido no QEMU. A var
 
 Em `5210c488`, a pausa de 12 s antes da seleção confirmou 408/ACK no ingresso, ACK e BYE/200 na alternativa e a remoção da célula TM com o mesmo hash e label. Uma prova simultânea no mesmo manifesto preservou a sessão de mídia da chamada estabelecida enquanto a outra expirou e terminou com zero sessões. [Prazos e evidências](docs/development/routing-p5.md#chamada-estabelecida-durante-a-expiração-de-outra-tentativa).
 
-Em `f11ea02e`, o CANCEL enquanto outra chamada estava estabelecida completou 200/CANCEL, 487/ACK e BYE/200 na alternativa. O RTPengine preservou o identificador da primeira sessão até seu próprio BYE e depois drenou a zero. A próxima prova funcional usa a suspensão assíncrona nativa do TM. [Captura e controles](docs/development/routing-p5.md#chamada-estabelecida-durante-o-cancel-de-outra-tentativa).
+Em `f11ea02e`, o CANCEL enquanto outra chamada estava estabelecida completou 200/CANCEL, 487/ACK e BYE/200 na alternativa. O RTPengine preservou o identificador da primeira sessão até seu próprio BYE e depois drenou a zero. [Captura e controles](docs/development/routing-p5.md#chamada-estabelecida-durante-o-cancel-de-outra-tentativa).
+
+A suspensão assíncrona nativa no mesmo bundle passou com pausa curta e com expiração antes da retomada. No caso longo, o 408 chegou durante o `sleep(7)`. A retomada completou ACK e BYE/200 na alternativa, e o journal ligou a remoção à mesma transação. O recorte seguinte é CANCEL durante essa suspensão. [Tempos e capturas](docs/development/routing-p5.md#expiração-durante-a-suspensão-assíncrona-da-resposta).
 
 ## Corrida de confirmação reproduzida e preservada em bancada
 
