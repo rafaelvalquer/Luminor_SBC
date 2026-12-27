@@ -4,12 +4,14 @@ Leia [estado persistente](EXECUTION_STATE.json), [próxima ação](NEXT_ACTION.m
 
 | Frente | Branch e checkpoint publicado | Worktree |
 | --- | --- | --- |
-| Candidata, relógio e CAPS | `research/luminor-sbc-performance-v3`, evidência consolidada em `b1f61f55` | `.worktrees/perf-v3-dev` |
+| Candidata, relógio e CAPS | `research/luminor-sbc-performance-v3`, auditoria com monitor qualificado em `f61232c3` | `.worktrees/perf-v3-dev` |
 | Topologias por modo em quatro e oito vCPUs | `research/luminor-sbc-docker-topologies`, `ecc2f260` | `.worktrees/perf-v3-docker-topologies` |
 | Gerador de oito shards e escala | `research/luminor-sbc-fixed-generator`, `4ecaf5ee` | `.worktrees/perf-v3-fixed-generator` |
 | RC.2 e áudio | `research/luminor-sbc-docker-rc2`, `0ed15baa` | `.worktrees/perf-v3-docker-rc2` |
 
 ## Evidência que orienta a retomada
+
+- O Bridge c688 do SBC completo inclui CDR, Node Agent, API e Console. A campanha de quatro CPUs SBC e oito shards preserva o PCAP original, o sidecar monotônico na CPU 8 e a observação do host desde antes da carga. Os launchers e a proveniência ficam nas pastas de cada braço no volume E. [Comparação](results/SBC-COMPLETO.md#repetição-de-bridge-c688-com-captura-monotônica) · [Retomada](NEXT_ACTION.md)
 
 - Bridge c500/300 s em 1×4 passou nos sete gates. O 2×2 da sequência inversa ficou inválido no relógio de parede por inversão de BYE/200. O replay suplementar confirmou 10.656 operações NG e 35.520.002 registros RTP. [Auditoria](candidate/README.md#bridge-c500300-s-com-relógio-monotônico-na-sinalização)
 - Bridge 2×2 e 4×1 com quatro vCPUs e oito shards passaram em c632 e c688 por 90 s a cerca de 10 CAPS. O 4×1 usou 8,26% e 13,25% menos CPU RTPengine por pacote nos dois pares em ordem direta. Em c752/90 s, ambos excederam o p95 RTP por fluxo, com continuidade RTP aprovada. Consulte o estado da branch de gerador fixo.

@@ -42,6 +42,7 @@
       "directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-2x2-20261227-223448",
       "result_sha256": "964a002db7f98888f39d6944ddd5aa074627ec2dc0b9513e39056953483e19da",
       "clock_audit_sha256": "e353d816b6ccf9e8277ba702d6f658f41290b4cd42f66d50f7476027de274636",
+      "launch_command_sha256": "21abf756250fab959b8531c2bafe1c1d12f084f5e379e0f2a02424dc6a475d33",
       "wire_audit_sha256": "7289f1137f189734d22a6a59adba3c4ec7df44a1fc36e0bc1c57134dfb7b6a59",
       "cdr_sip_origins_sha256": "5bfb2279811603f1a07d39be5be043bc15f1c602391ba6304f90a6e705da1deb",
       "clock_packets": 28915,
@@ -52,10 +53,36 @@
       "sbc_cpu_seconds": 117.24
     },
     "monitored_single_c688": {
-      "classification": "EM_EXECUCAO",
-      "directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-1x4-20261227-224650"
+      "classification": "PASS_EXPLORATORIO_ELEGIVEL_PARA_PAREAMENTO",
+      "directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-1x4-20261227-224650",
+      "result_sha256": "57c0432e4a8467f4469fed5865c80db5cfe986ee5a92203d4173db05c81b2dcc",
+      "clock_audit_sha256": "c944e1f4a9b507f04bbdeaf1374c70131f2e9fd356f9ffbfc41777741c785f92",
+      "wire_audit_sha256": "5d9bcc234720c403db32292f57b6f13f9c10b4f247ecb6df5cf306504f67f86b",
+      "cdr_sip_origins_sha256": "e43ea03af01cc046c8dd4156be0e3c51291e334f94d485d2b854ed3092cec516",
+      "launch_command_sha256": "6aa3e8866ba17f03e39aa0ea5f801712c274ee48961507d2a81582b56f66d013",
+      "clock_packets": 28398,
+      "host_observations": 54,
+      "host_observations_in_window": 17,
+      "host_max_gap_seconds": 5.306,
+      "calls_completed": 1640,
+      "sbc_cpu_seconds": 131.91
     },
-    "next": "Concluir o 1x4 com cobertura completa do monitor, auditar e comparar com o 2x2 elegível"
+    "paired_clock_c688": {
+      "classification": "PASS_EXPLORATORIO_PAR_UNICO",
+      "order": ["2x2", "1x4"],
+      "path": "E:/Luminor-SBC-evidence/p4-full-clock-c688-1x4-20261227-224650/paired-2x2-1x4.json",
+      "sha256": "68ecd5e609e68beb1433db593de71f7ed8efc5b13b76b01d51c0be4ad1bf41db",
+      "dual_sbc_cpu_per_packet_delta_percent": -11.1345,
+      "dual_rtpengine_cpu_per_packet_delta_percent": -11.9606,
+      "dual_container_cpu_per_packet_delta_percent": -8.9945,
+      "dual_guest_selected_busy_delta_pp": 1.916
+    },
+    "reverse_clock_c688": {
+      "classification": "CONTROLE_1X4_EM_EXECUCAO",
+      "order": ["1x4", "2x2"],
+      "control_directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-1x4-20261227-230009"
+    },
+    "next": "Concluir o controle 1x4 e executar 2x2 na ordem inversa de c688 antes de avançar simultaneidade"
   },
   "p4_administrative_inventory": {
     "classification": "PASS_FUNCIONAL",

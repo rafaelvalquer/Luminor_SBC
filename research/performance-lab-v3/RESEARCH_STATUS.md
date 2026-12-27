@@ -2,7 +2,7 @@
 
 ## SBC completo
 
-Ryzen Docker. O 2×2 monotônico Bridge completo igualou c688/90 s a 10 CAPS com 1.640 chamadas, sete gates, CDR conciliado por Call-ID e replay SIP/NG vinculado ao PCAP. O comparador aceitou a cobertura do host. A primeira comparação de custo aguarda o controle 1×4 com o mesmo pré-teste. [Evidências](results/SBC-COMPLETO.md#repetição-de-bridge-c688-com-captura-monotônica)
+Ryzen Docker. O primeiro par Bridge completo c688/90 s a 10 CAPS passou em ordem 2×2 → 1×4, com 1.640 chamadas por braço, sete gates, CDR conciliado por Call-ID, replay SIP/NG vinculado ao PCAP e observação do host. O 2×2 usou 11,13% menos CPU do SBC por pacote, com RSS 8,01% maior e p99 SIP/RTP maiores. A ordem inversa e a capacidade acima desse patamar seguem pendentes. [Evidências](results/SBC-COMPLETO.md#primeiro-par-elegível-no-sbc-completo)
 
 Ryzen Docker. A repetição 1×4 Bridge c688/90 s a 10 CAPS com sidecar monotônico e PostgreSQL em CPU distinta passou nos sete gates, mais o replay SIP/NG e a validação dos três recortes RTP. A falta do primeiro minuto da observação do host exclui este braço da comparação. O monitor foi ajustado para qualificação prévia e coleta contínua antes do contêiner. [Evidências](results/SBC-COMPLETO.md#repetição-de-bridge-c688-com-captura-monotônica)
 

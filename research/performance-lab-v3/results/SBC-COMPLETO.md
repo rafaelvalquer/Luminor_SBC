@@ -38,6 +38,29 @@ O 2×2 repetiu c688/90 s a 10 CAPS, com média de 689,017 sessões ativas, 690 n
 
 O 2×2 passou nos sete gates e no replay monotônico vinculado ao PCAP original. O p99 monotônico de SIP na janela foi de 15,679 ms no ingresso e 0,598 ms no egresso. O auditor reprocessou 22.566.402 registros RTP e validou os três recortes de payload. O maior jitter amostral de entrada foi de 4,966 ms e o de saída de 5,105 ms. A auditoria CDR conciliou os 1.640 Call-IDs com o journal. O comparador confirmou elegibilidade individual com `--require-clock --require-host-coverage`. O custo foi de 19,144 µs de CPU do SBC por pacote NG. O contêiner do ensaio, que também inclui geradores e captura, usou 255,098 s de CPU e registrou pico amostrado de 754,75 MiB. [Hashes](../EXECUTION_STATE.json)
 
+A repetição monitorada do controle 1×4 completou as 1.640 chamadas a 10 CAPS, com média de 689,011 sessões ativas e 690 no Console. O monitor coletou 54 observações, 17 na janela, com intervalo máximo de 5,306 s e cobertura antes e depois. O CDR avançou de 2.965 para 5.215 marcos na janela e fechou com 8.200, todos projetados. O SBC consumiu 131,910 s de CPU em 89 intervalos e registrou pico de 348,04 MiB de RSS. A rodada está em `E:/Luminor-SBC-evidence/p4-full-clock-c688-1x4-20261227-224650`, com SHA-256 `57c0432e4a8467f4469fed5865c80db5cfe986ee5a92203d4173db05c81b2dcc` de `bridge/result.json`.
+
+#### Primeiro par elegível no SBC completo
+
+O controle passou nos sete gates, no replay monotônico vinculado e na auditoria dos 1.640 Call-IDs de CDR. O comparador aprovou o par na ordem 2×2 → 1×4, com a mesma imagem, versões, bibliotecas, serviços, núcleos e oito shards. O perfil usou rede local isolada e capturou 22.566.402 registros RTP por braço, com zero descartes de captura e zero perda, duplicação ou reordenação nas direções estáveis verificadas.
+
+| Métrica em c688 a 10 CAPS por 90 s | Controle 1×4 | Candidata 2×2 |
+| --- | ---: | ---: |
+| Chamadas concluídas e média ativa | 1.640 / 689,011 | 1.640 / 689,017 |
+| CPU dos processos do SBC, s | 131,910 | 117,240 |
+| CPU dos processos do SBC, µs por pacote NG | 21,542 | 19,144 |
+| CPU do RTPengine, µs por pacote NG | 20,613 | 18,147 |
+| CPU do gerador, % de quatro vCPUs | 36,469 | 33,270 |
+| CPU do contêiner de ensaio, s | 280,269 | 255,098 |
+| Ocupação média das vCPUs SBC e SIPp no guest, % | 16,487 | 18,403 |
+| RSS de pico do SBC, MiB | 348,04 | 375,93 |
+| Memória amostrada de pico do contêiner, MiB | 689,57 | 754,75 |
+| SIP monotônico de ingresso p50/p95/p99, ms | 1,783 / 3,772 / 6,942 | 2,275 / 5,323 / 15,679 |
+| RTP amostral p50/p95/p99, ms | 0,042 / 0,242 / 0,500 | 0,061 / 0,878 / 2,195 |
+| Jitter RTP máximo amostral de ingresso/egresso, ms | 5,002 / 5,033 | 4,966 / 5,105 |
+
+O 2×2 reduziu 11,13% da CPU dos processos do SBC por pacote, 11,96% no RTPengine e 8,99% no contêiner do ensaio. O RSS do SBC subiu 8,01%, a ocupação das vCPUs selecionadas subiu 1,916 ponto percentual e o p99 de ingresso SIP e o p99 RTP subiram. Os dois braços passaram pelos critérios de carga, mídia e drenagem. A diferença é exploratória, com uma ordem e um patamar. O perfil 1×4 permanece como controle. Repita em ordem 1×4 → 2×2 para confirmar o efeito e determinar se a piora das caudas se repete antes de avançar concorrência. A capacidade acima de c688 e a sustentação de 30 minutos do SBC completo seguem em aberto. [Comparador e hashes](../EXECUTION_STATE.json) · [Reprodução](../candidate/README.md#bridge-p4-com-cdr-api-e-console-sob-carga)
+
 ### Ryzen 9 5950X
 
 | Cenário | Referência de concorrência | Limite e ponto de partida |
