@@ -308,6 +308,19 @@ Em c1000, o maior processo SBC abriu 4.006 descritores em 1×4 e 2.006 em 2×2, 
 
 ### Bancada dedicada para capacidade
 
+#### Canários Standard e Luminor RC.2 em 1×8
+
+Os dois canários Docker em `776e424d` concluíram 158 chamadas cada, a 4 CAPS, com 16 chamadas ativas e zero sessões residuais na janela de 30 s. Cada daemon sustentou oito pollers, um epoll de mídia e poller-size 128 nas vCPUs 0, 2, 4, 6, 16, 18, 20 e 22. O runtime usou RTPengine 12.5.1.31 com executável SHA-256 `702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8`. Standard mapeou a biblioteca Reference e Luminor mapeou a Optimized. A fixture usou a Reference em ambos os braços.
+
+| PCMA ↔ G.729 a c16 | CPU RTPengine (% de um núcleo) | RSS pico (MiB) | SIP p99 | RTP ida p99 | Jitter máx. de ingresso | Janelas de tom aprovadas |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Standard 1×8 | 16,931 | 156,89 | 13,794 ms | 59,995 ms | 3,512 ms | 254 |
+| Luminor 1×8 | 17,414 | 156,89 | 12,465 ms | 3,986 ms | 1,098 ms | 258 |
+
+As amostras decodificadas confirmaram as duas direções em 48 trechos por variante. O auditor aplica preroll de 200 ms aos trechos G.729 e qualifica tons sustentados. Avaliação com voz real, início efetivo de chamada e capacidade além de c16 seguem pendentes para este orçamento. A diferença de latência pertence ao primeiro canário de cada variante e requer repetição com controles próprios.
+
+Os replays `decoded-audio-audit.json` estão em `E:/Luminor-SBC-evidence/docker-standard-c16-w30-i1-poller128-sbc8.481a515d` e `E:/Luminor-SBC-evidence/docker-luminor-c16-w30-i1-poller128-sbc8.27cc87c0`. SHA-256 `cad967f3099bd1ecdad700d41f856c7be65334dcc83e962e06f7c7fcec3445cb` e `beba34e91b4a5fcb69cd0d49bd3a2171a6e17eefd8abed23a17145b0618d4acf`.
+
 No Docker do Ryzen, use a imagem local `sha256:d5aa1e34af0b3a8482423b6966c4cda8a2533f18e0961cff359607e8b1e94a71`. O executor [docker-isolated.sh](docker-isolated.sh) exige loopback sem rota padrão e mantém a captura em tmpfs antes de copiar as evidências. No PowerShell, defina `$repo` e `$runtime` com os caminhos absolutos do checkout e do runtime selado. Use em `$out` uma pasta nova e vazia de evidências.
 
 ```powershell

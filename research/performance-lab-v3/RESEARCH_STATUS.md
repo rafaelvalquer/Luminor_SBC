@@ -2,6 +2,8 @@
 
 ## Engine experimental
 
+Standard e Luminor RC.2 passaram em 1×8 no Docker a c16/30 s e 4 CAPS, com 158 chamadas por variante, oito pollers sustentados e zero resíduos. A captura decodificada aprovou 254 e 258 janelas de tons, respectivamente. A rampa e o teste com voz real permanecem pendentes. [Canários RC.2](candidate/README.md#canários-standard-e-luminor-rc2-em-18)
+
 No Docker do Ryzen, Bridge 2×2 c500/300 s completou 3.552 chamadas a 10,003 CAPS e drenou todas as sessões. O replay de 35.516.605 registros detectou cinco ingressos sem egresso na captura contínua. A rodada fica reprovada no gate de mídia e fora da comparação de qualidade e capacidade. [Auditoria](candidate/README.md#bridge-docker-c500-em-cinco-minutos)
 
 A repetição do gzip c100/30 s passou com 452 chamadas e 903.332 registros auditados, após primeira tentativa com replay aprovado e amostras PCMA reprovadas. O controle c500/300 s em 1×4 reprovou por um ingresso sem egresso na captura contínua. [Auditoria](candidate/README.md#bridge-docker-c500-em-cinco-minutos)
