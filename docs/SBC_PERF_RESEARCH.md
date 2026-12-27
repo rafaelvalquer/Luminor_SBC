@@ -6,6 +6,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+PCMU Docker c128/30 s com oito vCPUs passou nas quatro topologias a 10 CAPS, com 480 chamadas e zero resíduos por braço. Em 1×8, 2×4, 4×2 e 8×1, a CPU RTPengine por pacote foi 38,280, 27,420, 20,354 e 16,013 µs. RSS foi 134,75, 166,50, 234,27 e 367,33 MiB. O menor SIP p99 foi 12,359 ms em 1×8, e o menor RTP p99 foi 0,066 ms em 2×4. Jitter máximo de 3,345–3,519 ms. A próxima ação é concluir o bloco G.729 de oito vCPUs e repetir os finalistas em ordem balanceada. [Resultados](../research/performance-lab-v3/results/DOCKER-P4-TOPOLOGIES.md#pcmu-em-oito-vcpus-sbc)
+
 Nos blocos Docker c128/30 s, 4×1 teve a menor CPU RTPengine por pacote entre as três topologias de quatro vCPUs em Bridge, PCMU e G.729. Em PCMU e G.729, mediu 14,118 e 13,922 µs por pacote, RSS de 223,91 e 228,16 MiB e SIP p99 de 22,987 e 27,312 ms. Todos os braços aprovados mantiveram 10 CAPS e drenaram as 480 chamadas. Os canários 8×1 também passaram em pass-through. A próxima ação é completar 1×8, 2×4 e 4×2 para os dois codecs e repetir em ordem balanceada. [Matriz Docker](../research/performance-lab-v3/results/DOCKER-P4-TOPOLOGIES.md#pass-through-no-docker)
 
 Hipótese atual: o custo de Bridge c1000 decorre em parte da disputa do epoll de mídia compartilhado. Teste atômico: concluir o bloco randomizado do EXP-EPOLL-001 na Ryzen e comparar com o controle do bloco usando CPU sustentada. Confirmar os finalistas em ABBA e perf com o mesmo binário.

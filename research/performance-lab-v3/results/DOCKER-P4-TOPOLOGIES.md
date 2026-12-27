@@ -11,6 +11,7 @@ A campanha usa o Ryzen 9 5950X com Docker isolado em WSL2, kernel `6.6.87.2-micr
 | Docker WSL2 | Bridge PCMA 1×8, 2×4, 4×2 e 8×1, oito vCPUs | 128 | 10 | 30 s | Um bloco, cabeçalhos contínuos e payload amostral |
 | Docker WSL2 | Pass-through PCMU 1×4 e 2×2, quatro vCPUs | 252 | 10 | 60 s | Um par, cabeçalhos contínuos e payload amostral |
 | Docker WSL2 | Pass-through PCMU 4×1, quatro vCPUs | 128 | 10 | 30 s | Cabeçalhos contínuos e payload amostral na repetição |
+| Docker WSL2 | Pass-through PCMU 1×8, 2×4, 4×2 e 8×1, oito vCPUs | 128 | 10 | 30 s | Um bloco, cabeçalhos contínuos e payload amostral |
 | Docker WSL2 | Pass-through G.729 1×4 e 2×2, quatro vCPUs | 252 | 10 | 60 s | Duas ordens, cabeçalhos contínuos e payload amostral |
 | Docker WSL2 | Pass-through G.729 4×1, quatro vCPUs | 128 | 10 | 30 s | Cabeçalhos contínuos e payload amostral |
 | Docker WSL2 | Standard PCMA ↔ G.729 1×4, poller-size 16 e 128 | 150 | 10 | 30 s | Tons decodificados |
@@ -93,6 +94,19 @@ Em oito vCPUs, os canários 8×1 passaram a c128/30 s em PCMU e G.729. Cada bra�
 Os canários 8×1 demonstram funcionamento e mídia sob o primeiro patamar. A escolha com oito vCPUs exige os controles 1×8, 2×4 e 4×2 no mesmo orçamento. [Diretórios](../EXECUTION_STATE.json)
 
 Bridge, pass-through PCMU e pass-through G.729 têm suporte no P4. O Standard e o Luminor têm ensaios de capacidade em instância única. Para transcodificação multi-instância, o overlay de seleção de sockets e as verificações de codec/payload precisam compor com a afinidade P4. Cada daemon deve comprovar a biblioteca carregada e preservar a associação RTP por diálogo e a qualidade decodificada nas duas direções. O canário misto existente usa um daemon. A comparação multi-instância precisa oferecer as mesmas classes a cada instância e medir a entrega por classe.
+
+### PCMU em oito vCPUs SBC
+
+A ordem 8×1 → 1×8 → 2×4 → 4×2 aprovou os quatro braços em c128/30 s, com 480 chamadas a 10 CAPS, zero resíduos e 1.228.802 registros contínuos verificados por braço. O canário 8×1 precedeu os controles em cerca de 68 minutos. O auditor verificou a mesma imagem, fontes e topologia de CPU e o mesmo perfil de carga, com aproximadamente 12.802–12.813 pacotes/s no contador NG.
+
+| Topologia | CPU RTPengine (µs/pacote) | CPU cgroup (µs/pacote) | RSS (MiB) | SIP p99 (ms) | RTP p95 / p99 (ms) | Jitter máximo de ingresso (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1×8 | 38,280 | 81,037 | 134,75 | 12,359 | 0,130 / 0,857 | 3,518 |
+| 2×4 | 27,420 | 62,761 | 166,50 | 23,705 | 0,052 / 0,066 | 3,519 |
+| 4×2 | 20,354 | 54,021 | 234,27 | 31,046 | 0,087 / 0,163 | 3,519 |
+| 8×1 | 16,013 | 47,187 | 367,33 | 23,217 | 0,230 / 0,313 | 3,345 |
+
+Em relação ao 1×8, a CPU RTPengine por pacote caiu 28,37% em 2×4, 46,83% em 4×2 e 58,17% em 8×1. O 8×1 acrescentou 232,58 MiB de RSS. O menor RTP p99 foi do 2×4 e o menor SIP p99 foi do 1×8. A comparação registra uma observação por topologia. [Evidências](../EXECUTION_STATE.json)
 
 ## Implicações para integração
 
