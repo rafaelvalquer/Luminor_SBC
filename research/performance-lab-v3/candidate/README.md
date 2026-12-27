@@ -434,8 +434,9 @@ Com a margem pré-BYE, a duração de mídia deve corresponder a um número inte
 | 10 | 129 | 480 | 12.802 | 21,144 | 161,66 | 22,938 | 0,079 / 0,144 | PASS nos sete gates |
 | 20, primeira tentativa | 131 | 830 | 12.799 | 21,607 | 181,41 | 6,198 | 0,095 / 0,238 | INVALID_MEASUREMENT no gate SIP/NG |
 | 20, repetição | 131,016 | 830 | 12.807 | 23,156 | 176,16 | 7,307 | 0,076 / 0,138 | PASS nos sete gates |
+| 40, repetição | 135 | 1.530 | 12.809 | 22,937 | 222,16 | 3,347 | 0,077 / 0,159 | PASS nos sete gates |
 
-As três rodadas zeraram as sessões residuais. O processo SIPp de maior média usou até 4,310% de um núcleo. O replay suplementar da primeira tentativa a 20 CAPS confirmou sinalização, contadores e 1.062.402 registros RTP, com os marcadores exatos. A repetição aprovou os sete gates convencionais e a mesma quantidade de registros RTP. [Diretórios](../EXECUTION_STATE.json)
+Os degraus zeraram as sessões residuais. O processo SIPp de maior média usou até 4,310% de um núcleo nos braços aprovados. O replay suplementar da primeira tentativa a 20 CAPS confirmou sinalização, contadores e 1.062.402 registros RTP, com os marcadores exatos. A repetição aprovou os sete gates e a mesma quantidade de registros RTP. A primeira tentativa a 40 CAPS ficou inválida por uma inversão de 1,309 ms no primeiro recorte RTP, com payload idêntico e egresso dois registros após o ingresso no PCAP. A amostragem do guest encontrou um recuo de offset de 1,3314 ms nesse intervalo. Os cabeçalhos contínuos e os contadores passaram. Preserve o resultado inválido junto da repetição aprovada. [Diretórios](../EXECUTION_STATE.json)
 
 #### Pass-through Docker c100 com captura contínua
 
