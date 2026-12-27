@@ -36,7 +36,9 @@ No preflight atual, o Docker Desktop 28.4.0 expôs 32 vCPUs e 23,42 GiB no kerne
 
 **Perfil F completo, B experimental de taxa mista.** A janela de 300 s passou com 16 CAPS Bridge PCMA e 16 CAPS PCMA ↔ G.729, 9.600 chamadas e pico NG amostrado de 117 sessões. p99 interno de 4,503 ms, CPU do slice de 203,071 s e pico de 1.118.117.888 bytes. A 34 CAPS, p99 interno de 5,025 ms excedeu 5 ms. Em janela separada de 1.800 s, passou a 2+2 CAPS, com 7.200 chamadas e pico de 16 sessões. [Prova 32/300](https://github.com/rafaelvalquer/Luminor_SBC/blob/2899e98d4136c12284dc0cb519949e9742b5f21a/lab/performance/evidence/observability-full-profile-32-caps-300s-hostinger.json) · [Prova 4/1.800](https://github.com/rafaelvalquer/Luminor_SBC/blob/2899e98d4136c12284dc0cb519949e9742b5f21a/lab/performance/evidence/observability-full-profile-4-caps-1800s-hostinger.json)
 
-As engines usam CPUs 0–1, PostgreSQL CPU 2 e SIPp CPU 3, com veth em namespaces locais. A comparação imediata do Perfil F preserva observabilidade, versões, fixture, orçamento e a janela de 16+16 CAPS. A prova funcional terá 1+1 CAPS por 10 s antes do ensaio de 300 s. Para usar a campanha como base de concorrência monomodo, qualifique um gerador com mídia de duração adequada e coleta operacional na mesma configuração. Compare uma variante de poller sob as mesmas duas vCPUs antes de avaliar P4 com quatro vCPUs disponíveis para o SBC.
+As engines usam CPUs 0–1, PostgreSQL CPU 2 e SIPp CPU 3, com veth em namespaces locais. A comparação do Perfil F preserva observabilidade, versões, fixture, orçamento e a janela de 16+16 CAPS. As provas funcionais de 1+1 CAPS por 10 s antecederam os ensaios de 300 s. Para usar a campanha como base de concorrência monomodo, qualifique um gerador com mídia de duração adequada e coleta operacional na mesma configuração. A variante de poller usa o mesmo orçamento de duas vCPUs do controle. A comparação P4 exige quatro vCPUs disponíveis para o SBC.
+
+As âncoras legadas identificam AMD EPYC 9355P, com SBC nas CPUs 0–1 e geração nas CPUs 2–3. No Perfil F, a CPU 2 fica dedicada ao PostgreSQL. Essa diferença de bancada deve entrar na interpretação dos resultados monomodo e mistos.
 
 O preflight atual conferiu o arquivo retido da suíte `846242e3…`, OpenSIPS `29f2d909…`, RTPengine `79c51373…`, biblioteca G.729 `3c8586e4…`, Management API `72ab40ff…`, Node Agent `13830997…` e coletor SIP Ladder `18a5d5b6…`. O kernel observado foi `6.12.118+deb13-amd64`, com 4 vCPUs, cerca de 8,75 GiB de RAM disponível e 28,3 GiB livres. A preparação reutiliza os ativos privados já presentes no host. O navegador local se conecta somente ao socket UNIX da fixture por túnel SSH em loopback.
 
@@ -53,6 +55,7 @@ As variantes de poller foram preparadas na Hostinger a partir da suíte e do ove
 | Poller 16 | 1+1 | 10 s | 20 | — | — | — | — | PASS funcional |
 | Poller 16 | 16+16 | 300 s | 9.600 | 118 | 183,764 s | 1.108.611.072 B | 1,127 / 2,239 / 3,653 ms | PASS exploratório no mesmo degrau |
 | Controle instrumentado | 16+16 | 300 s | 9.600 | — | — | — | — | FAIL na drenagem da projeção |
+| Controle instrumentado, repetição | 16+16 | 300 s | 9.600 | 120 | 195,211 s | 1.101.545.472 B | 1,121 / 2,610 / 6,494 ms | FAIL no gate de p99 interno |
 
 Na reprodução de referência, o p99 interno foi 4,365 ms no Bridge e 4,150 ms no Standard. O diálogo teve pausa nominal de 3,6 s e a mídia de cada ponta, 100 quadros RTP de 20 ms por chamada. O SIPp acumulou duração de 3,608 s por chamada em Bridge. Foram observados 480 mil pacotes recebidos por classe e perna e zero duplicatas ou retransmissões nas quatro pernas. As 40 janelas de áudio amostradas passaram. A captura operacional reteve 3.840.000 pacotes de mídia, com multiset igual ao PCAP de qualificação e zero descartes. Foram reconciliados 48 mil marcos CDR e 48 mil mensagens SIP Ladder, 30 observações Health, 100 observações API/CLI, 149 amostras Prometheus e cinco consultas no Console com HTTP 200 e logout 204. Zero sessões residuais e zero throttling. O recorte abaixo complementa as métricas RTP. CPU por processo e margem do SIPp têm amostras pontuais.
 
@@ -81,6 +84,8 @@ O controle instrumentado também apresentou 24 threads, quatro pollers e CPUs 0�
 
 O primeiro controle instrumentado completou as 9.600 chamadas no SIPp e os 3.840.000 pacotes de mídia nas quatro pernas, com zero descartes nas três capturas. A projeção terminou em `(47081, 9594, 9600, 0)` diante de `(48000, 9600, 9600, 0)`. O verificador encerrou após sua espera de 40 s sem relatório de aprovação. Foram anotados 4.757 sinais EAGAIN na emissão de eventos, diante de 1.583 no controle anterior e 1.033 no primeiro poller 16. A diferença de pressão é observada e a causa da contagem divergente carece de atribuição causal. As capturas e logs permaneceram no diretório privado. `sbc.log` SHA-256 `75e638e60d49cf0067796a9b1d1701d23b8cec6e80db213a6fd8806fe66514c4`. A rodada fica reprovada para qualidade operacional e fora da comparação de CPU.
 
+A repetição do controle completou a mídia e reconciliou os 48.000 marcos CDR, com zero descartes e zero sessões residuais. A auditoria de todos os percursos encontrou p99 de 6,574 ms no Bridge e 6,370 ms no Standard. A rodada reprovou no gate de 5 ms e seus dados de CPU servem como diagnóstico. `result.json` em `/var/tmp/lf.NcZElQlS/luminor-p7-native.bVI0qpE6/1-individual`, SHA-256 `6ac5e5178d7674163437a578fd1fad7a602c0183b999f8ef753e523d8e3f9b1b`. A segunda rodada do poller 16 foi iniciada no mesmo degrau em `/var/tmp/lf.kYi9U9sA/luminor-p7-native.U4VBS6z8/1-individual`.
+
 ### AWS Lightsail
 
 | Cenário | Referência de concorrência | Limite e ponto de partida |
@@ -92,6 +97,8 @@ O primeiro controle instrumentado completou as 9.600 chamadas no SIPp e os 3.840
 | Luminor PCMA ↔ G.729 | B legado c100 a 10 CAPS por 60 s, uma rodada PASS entre casos degradados | No ABBA local c10 a 2 CAPS por 60 s, mídia passou e o p99 interno ficou acima de 5 ms em parte das rodadas. |
 
 A Lightsail é laboratório funcional. A fila exclusiva respondeu livre no preflight. Tinha 2 vCPUs, 939 MiB de RAM total e cerca de 2,1 GB livres em disco. O executor Perfil F pede pelo menos 6 GiB de RAM para carga ampliada. A telemetria histórica de créditos foi negada, e não há comprovação atual de créditos neste checkpoint. Sem infraestrutura adicional, a prova completa e sua capacidade nesse servidor continuam pendentes.
+
+As âncoras da Lightsail registram Intel Xeon Platinum 8259CL, kernel `6.12.116+deb13-cloud-amd64`, CPU 0 para o SBC e CPU 1 para a geração. A topologia permanece restrita ao diagnóstico funcional nas condições atuais.
 
 ## Condições para comparar topologias no SBC completo
 
