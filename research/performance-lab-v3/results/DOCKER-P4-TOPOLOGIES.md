@@ -93,3 +93,9 @@ Em oito vCPUs, os canários 8×1 passaram a c128/30 s em PCMU e G.729. Cada bra�
 Os canários 8×1 demonstram funcionamento e mídia sob o primeiro patamar. A escolha com oito vCPUs exige os controles 1×8, 2×4 e 4×2 no mesmo orçamento. [Diretórios](../EXECUTION_STATE.json)
 
 Bridge, pass-through PCMU e pass-through G.729 têm suporte no P4. O Standard e o Luminor têm ensaios de capacidade em instância única. Para transcodificação multi-instância, o overlay de seleção de sockets e as verificações de codec/payload precisam compor com a afinidade P4. Cada daemon deve comprovar a biblioteca carregada e preservar a associação RTP por diálogo e a qualidade decodificada nas duas direções. O canário misto existente usa um daemon. A comparação multi-instância precisa oferecer as mesmas classes a cada instância e medir a entrega por classe.
+
+## Implicações para integração
+
+O perfil P4 por tronco associa cada shard a um set com um único socket NG. Aumentar o número de daemons também aumenta a quantidade de pools RTP, sockets NG e processos a supervisionar. A seleção e a recuperação após falha precisam ser exercitadas com a política do produto, incluindo novas chamadas, manutenção da afinidade das chamadas ativas e drenagem. Os gates atuais de carga verificam a distribuição entre instâncias e o encerramento normal. A regressão de ciclo SIP em 2×2 e 4×1 tem evidência própria. [Ciclo SIP P4](P4-BRIDGE-DUAL.md#cancel-e-re-invite)
+
+Mantenha a referência 1×4 disponível no executor e promova um perfil candidato apenas após repetir o ganho sob a mesma carga, verificar o limite de capacidade em bancada reservada e executar o ciclo funcional e a estabilidade exigidos pelo projeto. O laboratório executa os perfis por parâmetros e pode restaurar 1×4 para uma nova rodada. O rollback de produção deve incluir a drenagem e a restauração coordenada de configuração dos sets e portas.
