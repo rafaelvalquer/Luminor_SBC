@@ -363,3 +363,9 @@ A repetição passou nos gates de carga e mídia e no replay de 903.332 registro
 O canário 1×4 completou 452 chamadas a 10 CAPS, com 101,0 chamadas ativas em média e zero sessões residuais. CPU do RTPengine foi de 24,448% de um núcleo, RSS de 124,89 MiB, SIP p99 de 2,185 ms, RTP p99 de 0,090 ms e jitter máximo de ingresso de 0,569 ms. Três amostras passaram com 43.955 pares PCMA. O replay passou com 904.002 registros, 762 direções estáveis e zero descartes. Nos 196 diálogos inteiramente observados na janela, as 392 direções tiveram 500 quadros por perna. O menor intervalo observado foi de 145,979 ms até o primeiro BYE e de 146,561 ms até o pedido NG DELETE. O gate pré-BYE abrangeu esses diálogos completos.
 
 O manifesto do recorder tem SHA-256 `8d1423685a13d6af9391557392cf93f39df2581f96921d22ccc99f3e9f4c71f3` e o replay `bb802bb4969f92fd51802eef4397a781dd4b1a39cc3c0fcec89154bfd209d360`. [Diretórios](../EXECUTION_STATE.json)
+
+#### Bridge Docker c500/60 s com intervalo pré-BYE
+
+O 2×2 completou 1.152 chamadas a 10 CAPS e manteve 501,025 chamadas SIP em média. Restaram zero sessões. CPU RTPengine de 84,508% de um núcleo, RSS de 190,66 MiB, SIP p99 de 16,447 ms, RTP p99 de ida de 0,325 ms e jitter máximo de ingresso de 4,548 ms. Os DELETEs conciliaram 5.760.000 pacotes por lado. Quatro processos SIPp sinalizaram aviso de mídia. Os três replays independentes confirmaram 225.160 pares PCMA íntegros.
+
+O replay contínuo passou com 11.520.002 registros, 2.162 direções estáveis, zero descartes e zero ingressos sem par na janela. Nos 96 diálogos inteiramente observados, as 192 direções tiveram 2.500 quadros por perna. O menor intervalo foi de 145,203 ms até BYE e 145,598 ms até o pedido DELETE. O SHA-256 do manifesto do recorder é `1db64d34cb02f0d1a4bb3ca5480d95896a916d8d360946df41776397f5c721a6` e o do replay é `fe41d681bca338de13e41e7244c98bea6fe32c3eb90c32b72ea6f32a8282b6f3`. [Diretórios](../EXECUTION_STATE.json)
