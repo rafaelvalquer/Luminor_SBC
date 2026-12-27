@@ -13,18 +13,18 @@ if [[ $profile == standard-c16 && $# == 1 ]]; then
     window=30
     mode_args=(--mode standard --rtpengine-threads 4 --rtpengine-poller-size 128
         --rc2-lib /codec/libbcg729.so.0 --g729-lib /codec/libbcg729.so.0)
-elif [[ $# == 4 && ( $profile == bridge || $profile == passthrough_g711 || $profile == passthrough_g729 ) ]]; then
+elif [[ ( $# == 4 || $# == 5 ) && ( $profile == bridge || $profile == passthrough_g711 || $profile == passthrough_g729 ) ]]; then
     calls=$2
     window=$3
     instances=$4
-    [[ $calls =~ ^[1-9][0-9]{0,3}$ && $window =~ ^[1-9][0-9]{1,3}$ && $instances =~ ^[12]$ ]]
+    caps=${5:-10}
+    [[ $calls =~ ^[1-9][0-9]{0,3}$ && $window =~ ^[1-9][0-9]{1,3}$ && $instances =~ ^[12]$ && $caps =~ ^[1-9][0-9]{1,2}$ ]]
     ((calls <= 4000 && calls % 4 == 0 && window >= 30 && window <= 1800))
-    caps=10
     mode_args=(--mode "$profile" --p4-instances "$instances")
     if [[ $quiet == 1 ]]; then mode_args+=(--p4-rtp-quiet); fi
     if [[ $sample_guard == 1 ]]; then mode_args+=(--p4-sample-guard); fi
 else
-    printf '%s\n' 'Uso: docker-isolated.sh standard-c16 | {bridge,passthrough_g711,passthrough_g729} CHAMADAS JANELA INSTÂNCIAS' >&2
+    printf '%s\n' 'Uso: docker-isolated.sh standard-c16 | {bridge,passthrough_g711,passthrough_g729} CHAMADAS JANELA INSTÂNCIAS [CAPS]' >&2
     exit 2
 fi
 

@@ -421,6 +421,12 @@ O 2×2 executado em seguida completou 3.552 chamadas a 10,0033 CAPS e drenou tod
 
 Os valores brutos do 2×2 foram 18,909 µs de CPU RTPengine por pacote, 42,480 µs no cgroup e RSS de 194,91 MiB. RTP p99 amostral foi 0,247 ms e jitter máximo de ingresso 4,548 ms. Esses valores podem orientar diagnóstico. A comparação convencional continua inelegível porque os gates de contagem DELETE e captura contínua dependem do inventário SIP/NG que o executor original deixou de emitir.
 
+#### Campanha de taxa de estabelecimento
+
+O executor Docker P4 aceita um quinto argumento opcional com a taxa solicitada em CAPS. Reproduza `bridge 128 30 2 10` e depois `bridge 128 30 2 20` no mesmo perfil. A concorrência-alvo de mídia e o orçamento do SBC permanecem fixos. O gerador reduz a duração da mídia em cada chamada à medida que aumenta a taxa. Registre separadamente CPS, CAPS, simultaneidade SIP efetiva e contadores de mídia. A margem pré-BYE, quando ativada, permanece em 160 ms e pode aumentar a simultaneidade SIP observada nos degraus de maior taxa.
+
+Com a margem pré-BYE, a duração de mídia deve corresponder a um número inteiro de quadros de 20 ms. Mantenha o mesmo runtime, topologia, captura e gerador em cada braço. Avance para o próximo degrau somente após verificar as perdas, a capacidade do gerador e a drenagem no atual. A maior taxa diretamente aprovada caracteriza o patamar e a duração medidos.
+
 #### Pass-through Docker c100 com captura contínua
 
 Em PCMU, o 2×2 completou 452 chamadas a 10 CAPS, manteve 100,0 chamadas em média e drenou todas as sessões. CPU do RTPengine foi de 18,621% de um núcleo, RSS do SBC de 158,66 MiB, SIP p99 de 6,984 ms, RTP p99 de ida de 0,090 ms e jitter de ingresso de 3,519 ms. Os sete gates passaram, com 903.220 registros auditados, 760 direções estáveis, 44.173 pares de payload verificados e 451.609 pacotes conciliados em cada lado. O replay registrou zero descartes e zero ingressos sem par. O SHA-256 do replay é `ffc04140a7d08197513afddc55c6bf3bd9ec2b41ef851167270996960804cf11` e o do manifesto do gravador é `20652eefaae41de9772ccd6bd9a2ba781608bc7299150700d388a0b513f39230`. [Diretórios](../EXECUTION_STATE.json)
