@@ -369,6 +369,8 @@ Compare 4×1 com um controle 1×4 do mesmo orçamento e da mesma campanha pelo m
 
 No perfil completo com journal CDR, acrescente `--verify-cdr` ao auditor de relógio com `--bind-original`. A opção concilia os Call-IDs de ingresso no tempo monotônico com as origens presentes no journal confirmado pelo PostgreSQL. O relatório inclui os hashes do journal, do resultado e das capturas, e preserva o veredito original da rodada.
 
+Para PCMU ou G.729 com os mesmos serviços, selecione `passthrough_g711` ou `passthrough_g729` no lugar de `bridge`, mantendo `LUMINOR_DOCKER_P4_FULL=1` e a captura contínua. Use os auditores de ciclo SIP/NG, RTP e origem CDR com o modo registrado no resultado. O codificador e o decodificador de transcoding seguem fora desse executor.
+
 Reserve Linux Debian amd64, com CPU e captura separadas do gerador externo. Para comparar kernel com userspace, confirme o módulo correspondente ao kernel, os contadores de encaminhamento e o retorno ao userspace para fluxos inelegíveis. Registre CPU por processo, CPU total por núcleo, IRQ e softirq. O guest QEMU TCG cobre a prova funcional de P3. A análise de desempenho de kernel exige a bancada nativa.
 
 Em Bridge c1000, a captura contínua das quatro pernas pode produzir cerca de 60 milhões de registros em cinco minutos, antes da rampa e da drenagem. O Docker oferece o recorder opt-in `LUMINOR_DOCKER_WIRE=1`. No comando acima, inclua a CPU 12 no cpuset e monte um volume Linux ext4 vazio em `/wire`. O recorder verifica o parentesco SMT, reserva espaço, grava cabeçalhos de 96 bytes e sela o PCAP, os metadados e o log com SHA-256. O controle comparável usa as mesmas CPUs, perfil e imagem com o recorder desligado.

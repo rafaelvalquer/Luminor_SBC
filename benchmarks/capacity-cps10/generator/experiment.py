@@ -597,7 +597,7 @@ def main() -> int:
     parser.add_argument("--p4-instances", type=int, choices=(1, 2, 4, 8),
                         help="triagem Bridge P4 com quatro ou oito shards e reserva fixa de mídia")
     parser.add_argument("--p4-full-services", action="store_true",
-                        help="ativa CDR, Node Agent, Management API e Console no Bridge P4 Docker")
+                        help="ativa CDR, Node Agent, Management API e Console no P4 Docker sem transcodificação")
     parser.add_argument("--p4-native-selection", action="store_true",
                         help="agrupa os sockets no mesmo set para seleção nativa do OpenSIPS")
     parser.add_argument("--p4-port-reserve-pct", type=int, default=25,
@@ -681,9 +681,9 @@ def main() -> int:
             parser.error("informe um arquivo de observador sem espaços ou dois-pontos no caminho")
     spec = scenarios.MODES[mode]
     p4_layout = None
-    if args.p4_full_services and (mode != "bridge" or args.p4_instances not in (1, 2, 4)
+    if args.p4_full_services and (mode not in P4_MODES or args.p4_instances not in (1, 2, 4)
                                   or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) != 4):
-        parser.error("--p4-full-services exige Bridge P4 por trunk com quatro CPUs do SBC")
+        parser.error("--p4-full-services exige P4 por trunk sem transcodificação com quatro CPUs do SBC")
     if args.p4_native_selection and args.p4_instances is None:
         parser.error("--p4-native-selection exige --p4-instances")
     if args.p4_port_reserve_pct != 25 and args.p4_instances is None:

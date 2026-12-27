@@ -12,7 +12,7 @@ full=${LUMINOR_DOCKER_P4_FULL:-0}
 [[ $sample_guard == 0 || ( $sample_guard == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ -z $port_reserve || $profile != standard-c16 ]]
 [[ $shard_count == 4 || ( $shard_count == 8 && $profile != standard-c16 ) ]]
-[[ $full == 0 || ( $full == 1 && $profile == bridge && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
+[[ $full == 0 || ( $full == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 if [[ $profile == standard-c16 && $# == 1 ]]; then
     calls=16
     caps=4
