@@ -10,7 +10,11 @@
     "bridge_c128_eight_shards8_reverse_audit": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i2-shards8-wire-gzip-quiet160-guard.87fdea25/audit.e9L1vjws",
     "bridge_c128_four_shards8_reverse_audit": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc4-i2-shards8-wire-gzip-quiet160-guard.ac2ad659/audit.vFTZVxqd",
     "bridge_c128_cpu_budget_reverse_pair": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc4-i2-shards8-wire-gzip-quiet160-guard.ac2ad659/audit.vFTZVxqd/cpu-budget-comparison.json",
-    "next": "Executar c256/60 s a 10 CAPS, dois daemons e oito shards fixos em quatro e oito vCPUs."
+    "bridge_c256_four_shards8_audit": "E:/Luminor-SBC-evidence/docker-bridge-c256-w60-sbc4-i2-shards8-wire-gzip-quiet160-guard.2010df45/audit.EHmaIeTB",
+    "bridge_c256_eight_shards8": "E:/Luminor-SBC-evidence/docker-bridge-c256-w60-sbc8-i2-shards8-wire-gzip-quiet160-guard.22a9bb3f",
+    "bridge_c256_eight_shards8_audit": "E:/Luminor-SBC-evidence/docker-bridge-c256-w60-sbc8-i2-shards8-wire-gzip-quiet160-guard.22a9bb3f/audit.RRZZAH0A",
+    "bridge_c256_cpu_budget_pair": "E:/Luminor-SBC-evidence/docker-bridge-c256-w60-sbc8-i2-shards8-wire-gzip-quiet160-guard.22a9bb3f/audit.RRZZAH0A/cpu-budget-comparison.json",
+    "next": "Repetir c256/60 s na ordem 2×4 → 2×2 com oito shards fixos."
   },
   "docker_topology_checkpoint": {
     "branch": "research/luminor-sbc-docker-topologies",

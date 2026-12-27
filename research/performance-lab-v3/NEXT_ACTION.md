@@ -1,6 +1,6 @@
 # Próxima ação
 
-Na worktree `perf-v3-fixed-generator`, o Bridge c128/30 s passou nas duas ordens 2×2/2×4 a 10 CAPS e com oito shards em ambos os orçamentos. Oito vCPUs tiveram maior CPU por pacote e menor RTP p99 nas duas ordens. A ação atômica nesta worktree é executar c256/60 s a 10 CAPS com `-Instances 2 -Shards 8` em quatro e oito vCPUs. Aguarde a conclusão do canário monotônico antes de iniciar carga. [Resultados](results/DOCKER-P4-TOPOLOGIES.md#escala-de-quatro-para-oito-vcpus-com-gerador-fixo)
+Na worktree `perf-v3-fixed-generator`, o Bridge c128/30 s passou nas duas ordens com oito shards fixos. Em c256/60 s, a primeira ordem 2×2 → 2×4 passou a 10 CAPS com 908 chamadas por braço. Oito vCPUs registraram +56,11% de CPU RTPengine por pacote e RTP p99 de 0,362 ms frente a 0,151 ms. A ação atômica é repetir c256 na ordem 2×4 → 2×2 com os mesmos oito shards após a fila de pass-through. [Resultados](results/DOCKER-P4-TOPOLOGIES.md#patamar-c25660-s)
 
 Na worktree `perf-v3-docker-topologies`, a ordem 4×1 → 1×4 → 2×2 Bridge c128/30 s passou após repetição do terceiro braço. O primeiro 8×1 passou. Audite o controle 1×8 em `E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i1-wire-gzip-quiet160-guard.c9b5be71`, depois execute 2×4 e 4×2 com os mesmos parâmetros. O bloco de quatro vCPUs ainda requer repetição em ordens balanceadas. O executor RC.2 1×8 está em `776e424d` na worktree `perf-v3-docker-rc2`, com canários Standard e Luminor pendentes. [Resultados](results/DOCKER-P4-TOPOLOGIES.md)
 

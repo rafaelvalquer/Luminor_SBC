@@ -44,3 +44,22 @@ Em `cad0286e`, 2×2 e 2×4 rodaram com oito shards SIPp, 16 processos geradores,
 No braço de oito vCPUs, CPU RTPengine por pacote aumentou 33,70%, CPU total do contêiner aumentou 13,44% e custo SIPp aumentou 3,65%. RTP p99 caiu 0,224 ms e SIP p99 subiu 4,361 ms. Houve margem para progredir acima de c128 em ambos os braços. A ordem inversa e a progressão de concorrência são necessárias para julgar a escala em carga maior. O comparativo está em `E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i2-shards8-wire-gzip-quiet160-guard.be434db4/audit.aOxen540/cpu-budget-comparison.json`, SHA-256 `92809f9d6480b63b68a8a38325442605e0b6ea5dab217c7977c95ab47835f5f7`.
 
 A inversa passou nos sete gates em ambos os braços, com 480 chamadas concluídas por braço a 10 CAPS e 129,000 ativas em média. Em 2×2/2×4, CPU RTPengine de 17,566/26,913 µs por pacote, CPU total do contêiner de 48,371/62,182 µs por pacote, RSS de 160,75/165,25 MiB, SIP p95/p99 de 1,741/26,689 e 1,696/15,137 ms e RTP de ida p95/p99 de 0,122/0,205 e 0,055/0,075 ms. O jitter máximo de ingresso foi de 3,519 ms em ambos. Oito vCPUs aumentaram CPU RTPengine por pacote em 53,21%, CPU de contêiner em 28,55% e CPU SIPp por pacote em 18,15%, com RTP p99 0,130 ms menor. Nos dois pares curtos, quatro vCPUs foram mais econômicas e oito tiveram RTP p99 menor. O efeito de SIP p99 mudou de sinal. O máximo sustentado permanece em aberto. SHA-256 do comparativo da inversa `7a0b5c9357e64d9374dcb91eb1bd148cf0f9eed52501254660879b229e8b410e`. [Diretórios](../EXECUTION_STATE.json)
+
+### Patamar c256/60 s
+
+O 2×2 passou a 10 CAPS, com 908 chamadas concluídas, 257,0 chamadas ativas em média, zero resíduos e sete gates aprovados. CPU RTPengine de 43,373% de um núcleo, RSS de 172,00 MiB, SIP p95/p99 de 1,832/4,286 ms, RTP de ida p95/p99 de 0,083/0,151 ms e jitter máximo de ingresso de 6,392 ms. O maior uso por processo SIPp foi de 3,644% de um núcleo. O replay confirmou 4.648.962 registros contínuos sem perdas, duplicações ou reordenação. As 680 direções completas tiveram 1.280 quadros por perna e mínimo de 143,920 ms até BYE. SHA-256 do replay `ce7f1da59e166e656c42565cbee66d6ad32dc622aa95d49e616e7d4b9bd6172f`. [Diretórios](../EXECUTION_STATE.json)
+
+O 2×4 passou com 908 chamadas, 257,0 ativas em média, 10 CAPS, sete gates e zero resíduos. O mesmo gerador de oito shards, os cenários SIPp, o calendário e os pools NG foram verificados pelo comparador de escala.
+
+| Métrica em c256/60 s na ordem 2×2 → 2×4 | 4 vCPUs | 8 vCPUs |
+| --- | ---: | ---: |
+| CPU RTPengine por pacote NG | 16,942 µs | 26,448 µs |
+| CPU RTPengine por chamada ativa e segundo | 1.687,7 µs | 2.634,7 µs |
+| CPU SIPp por pacote NG | 21,259 µs | 26,428 µs |
+| CPU contêiner por pacote NG | 41,810 µs | 56,546 µs |
+| RSS SBC | 172,00 MiB | 178,25 MiB |
+| SIP p95 / p99 | 1,832 / 4,286 ms | 1,744 / 6,837 ms |
+| RTP ida p95 / p99 | 0,083 / 0,151 ms | 0,085 / 0,362 ms |
+| Jitter máx. de ingresso | 6,392 ms | 4,547 ms |
+
+O custo do RTPengine aumentou 56,11% com oito vCPUs, o do SIPp aumentou 24,32% e o do contêiner aumentou 35,24%. RTP p99 aumentou 0,211 ms e jitter máximo de ingresso caiu 1,845 ms. A diferença de CPU manteve o sinal de c128. A diferença de RTP p99 mudou a este patamar. É a primeira ordem c256, com carga compartilhada e ainda abaixo de um limite demonstrado. SHA-256 de `cpu-budget-comparison.json` `537946543c9fdf5ec4c227702664aedb2a513beabcd54a851e0e1f5d95fa3de5`. [Diretórios](../EXECUTION_STATE.json)
