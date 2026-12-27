@@ -42,7 +42,7 @@ def inspect(audit):
     instances = len(runtime)
     if instances not in (1, 2):
         raise ValueError(f"{audit}: topologia fora do controle 1×4/2×2")
-    cpu, observed, delta = replay_window(run, result, instances)
+    cpu, observed, delta = replay_window(run, result, instances, verify_cgroups=True)
     libraries = {tuple(row["loaded_libraries"]) for row in runtime.values()}
     if (runtime.keys() != observed["ports"].keys() or len(libraries) != 1 or () in libraries
             or any(row["executable_sha256"] != result["hashes_inputs"]["rtpengine"] for row in runtime.values())):
@@ -77,6 +77,14 @@ def inspect(audit):
     launch_path = run / "launch-profile.json"
     launch = read_json(launch_path) if launch_path.is_file() else {}
     packets = delta["relayedpackets"]
+    container = result["system"]["cgroups"]["/"]
+    first_stat = container["first"]["cpu_stat"]
+    last_stat = container["last"]["cpu_stat"]
+    usage = last_stat["usage_usec"] - first_stat["usage_usec"]
+    if (container["samples"] != result["system"]["window_samples"] or usage <= 0
+            or last_stat["nr_throttled"] != first_stat["nr_throttled"]
+            or container["memory_events_delta"]["oom_kill"] != 0):
+        raise ValueError(f"{audit}: escopo do contêiner incompleto, com throttling ou OOM")
     return {
         "audit": str(audit), "instances": instances, "mode": result["mode"],
         "start": result["started_utc"], "end": result["ended_utc"],
@@ -86,6 +94,10 @@ def inspect(audit):
         "ng_packets": packets, "ng_packets_per_second": packets / cpu["allocated_wall_s"],
         "cpu_us_per_packet": 1e6 * cpu["rtpengine_process_cpu_s"] / packets,
         "sipp_cpu_us_per_ng_packet": 1e6 * cpu["sipp_process_cpu_s"] / packets,
+        "container_cpu_us_per_ng_packet": usage / packets,
+        "container_cpu_s": usage / 1e6,
+        "container_cpu_cores_avg": usage / 1e6 / cpu["allocated_wall_s"],
+        "container_mem_peak_sampled_mib": container["memory_current_peak_bytes"] / 2**20,
         "rtpengine_core_pct": cpu["rtpengine_process_core_avg_pct"],
         "host_selected_busy_pct": cpu["host_selected_avg_busy_pct"], "rss_mib": row["sbc_rss_peak_mb"],
         "sip_p99_ms": row["setup_p99_ms"], "rtp_p99_ms": row["rtp_forward_delay_p99_ms"],
@@ -121,7 +133,7 @@ def main():
         parser.error("use um braço para revisar CPU/NG ou dois para comparar topologias")
     try:
         arms = [inspect(path.resolve()) for path in args.audits]
-        report = {"scope": "docker_loopback_exploratory", "cpu_counter_scope": "process_ticks_and_guest_vcpu_counters",
+        report = {"scope": "docker_loopback_exploratory", "cpu_counter_scope": "process_ticks_container_cgroup_and_guest_vcpu_counters",
                   "arms": [row for row, _ in arms]}
         if len(arms) == 2:
             report["dual_cpu_delta_percent"] = compare(arms)
@@ -129,6 +141,9 @@ def main():
             report["dual_minus_control_selected_busy_pp"] = dual["host_selected_busy_pct"] - control["host_selected_busy_pct"]
             report["dual_minus_control_sipp_cpu_us_per_ng_packet"] = (
                 dual["sipp_cpu_us_per_ng_packet"] - control["sipp_cpu_us_per_ng_packet"]
+            )
+            report["dual_container_cpu_per_packet_delta_percent"] = 100 * (
+                dual["container_cpu_us_per_ng_packet"] / control["container_cpu_us_per_ng_packet"] - 1
             )
     except (KeyError, OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")

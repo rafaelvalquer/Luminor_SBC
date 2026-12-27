@@ -12,7 +12,7 @@ from run import GENERATOR, digest
 from system_sampler import summarize
 
 
-def replay_window(path, result, expected_instances):
+def replay_window(path, result, expected_instances, *, verify_cgroups=False):
     p4 = result["p4"]
     original = result["system"]
     cpu = original["cpu"]
@@ -27,6 +27,8 @@ def replay_window(path, result, expected_instances):
         window_epoch=(window["start_epoch"], window["end_epoch"]), rtpengine_instances=identities,
     )
     keys = ("cpu", "rtpengine_instances", "ng_total_delta", "window_samples")
+    if verify_cgroups:
+        keys += ("cgroups",)
     if not replay["valid"] or any(replay[key] != original[key] for key in keys):
         raise ValueError(f"{path}: replay CPU/NG divergente")
     if not 0.95 * window["duration_s"] <= cpu["allocated_wall_s"] <= window["duration_s"]:
