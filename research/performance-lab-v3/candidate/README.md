@@ -316,6 +316,10 @@ Na execução Reference, o replay subordinado à versão contínua confirmou tup
 
 O artefato `rc2-level-and-encoder-control-v2.json` está em `E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139`, SHA-256 `88f1535c54e604817542b271cfb5cad79893900705dd494fc4501a699d632e1a`. Os testes de qualidade de voz real e RTCP transcodificado são etapas próprias.
 
+Optimized v2 passou nos gates SIP, NG e RTP não tonais nas mesmas 17 fases e reprovou nas mesmas dez de 232 verificações de tom. A auditoria conciliou 11.600 datagramas RTP por variante nas 16 trilhas de TX/RX e obteve igualdade de payload em todos eles, incluindo 5.800 quadros G.729 de saída. A primeira reprovação de 800 Hz ocorreu nos mesmos números de sequência, com fração tonal de 0,668738 e 133 amostras saturadas em cada versão. A igualdade vale para o estímulo sintético deste canário. As duas variantes 2×2 permanecem reprovadas no gate tonal. O comparativo está em `E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-optimized.561135a8/rc2-cross-variant-offline-diagnostic.json`, SHA-256 `09bdcad89839c0374a13389d733ec0c3676b79023c58cb256d1f775717995e65`.
+
+O controle offline variou duas frequências em seis níveis e obteve payloads iguais entre as bibliotecas. A degradação tonal variou com o nível de forma não monotônica. O ensaio qualifica os estímulos sintéticos usados na investigação. A qualidade de voz continua indeterminada. Evidência em `E:/Luminor-SBC-evidence/rc2-offline-level-control-v2.dab711ec/level-control.json`, SHA-256 `531acefff6ab343e7e80de4c6ebd7d5c751b5d775524359da2d93c6c07d04ad1`.
+
 #### Canários Standard e Luminor RC.2 em 1×8
 
 Os dois canários Docker em `776e424d` concluíram 158 chamadas cada, a 4 CAPS, com 16 chamadas ativas e zero sessões residuais na janela de 30 s. Cada daemon sustentou oito pollers, um epoll de mídia e poller-size 128 nas vCPUs 0, 2, 4, 6, 16, 18, 20 e 22. O runtime usou RTPengine 12.5.1.31 com executável SHA-256 `702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8`. Standard mapeou a biblioteca Reference e Luminor mapeou a Optimized. A fixture usou a Reference em ambos os braços.

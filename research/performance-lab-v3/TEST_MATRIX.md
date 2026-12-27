@@ -3,6 +3,7 @@
 | Caso | Estado | Evidência |
 | --- | --- | --- |
 | RC.2 1×8 Standard e Luminor no Docker a c16/30 s | PASS funcional amostral | 158 chamadas por variante a 4 CAPS, oito pollers sustentados, trilhas decodificadas nos dois sentidos e zero resíduos. [Canários](candidate/README.md#canários-standard-e-luminor-rc2-em-18) |
+| RC.2 2×2 Reference e Optimized, ciclo WSL2 | FAIL tonal em ambos | 17 fases SIP/NG e RTP não tonal aprovadas, zero descartes, payloads idênticos e 10/232 verificações tonais reprovadas em cada. [Canário 2×2](candidate/README.md#canário-funcional-rc2-em-22) |
 | P0.1 argumentos | Unidades e canário PASS | Canário 3.0 Ryzen confirmou quatro pollers, quatro epolls e 380/380 chamadas. |
 | P0.2 replay | PASS diagnóstico | Três estimativas reproduzidas; A2b INCONCLUSIVE. |
 | P0.3 atribuição e memória | Unidades PASS | PID reciclado, descendentes e cgroup cobertos em fixtures. |

@@ -6,6 +6,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+RC.2 em 2×2 passou SIP, NG e RTP em 17 fases nas duas variantes e reprovou nas mesmas 10 de 232 verificações tonais em G.729. O replay conciliou 11.600 datagramas com payload igual entre Reference e Optimized. A próxima ação em RC.2 é reproduzir separadamente o Standard e o Luminor em 1×4 c16/30 s a 4 CAPS, auditar o áudio nas duas direções e comparar com os controles 1×8. O perfil 2×2 continua fora da progressão de carga. [Evidência](../research/performance-lab-v3/candidate/README.md)
+
 Hipótese atual: o custo de Bridge c1000 decorre em parte da disputa do epoll de mídia compartilhado. Teste atômico: concluir o bloco randomizado do EXP-EPOLL-001 na Ryzen e comparar com o controle do bloco usando CPU sustentada. Confirmar os finalistas em ABBA e perf com o mesmo binário.
 
 O retorno prematuro de rtpengine_extra_args impediu a aplicação das flags de threads, A3 e io_uring em campanhas históricas. O perfil do controle em 187e042 e os microbenchmarks independentes continuam válidos em seus respectivos escopos. Aplique a classificação INCONCLUSIVE às comparações integradas afetadas.

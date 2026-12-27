@@ -9,7 +9,9 @@
     "dual_reference_first_replay_failed": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-reference.132fb2ac",
     "dual_reference_continuous_failed": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139",
     "dual_reference_continuous_encoder_control": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139/rc2-level-and-encoder-control-v2.json",
-    "next": "Executar Optimized 2×2 com a mesma fixture Reference e auditar o resultado independentemente."
+    "dual_optimized_continuous_failed": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-optimized.561135a8",
+    "dual_variants_cross_diagnostic": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-optimized.561135a8/rc2-cross-variant-offline-diagnostic.json",
+    "next": "Separar investigação de qualidade do 2×2 dos controles de capacidade Standard e Luminor em instância única."
   },
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",
