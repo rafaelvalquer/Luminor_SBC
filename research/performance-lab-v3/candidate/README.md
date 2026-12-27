@@ -357,6 +357,14 @@ Para planejar Bridge c500/1.800 s a 10 CAPS, a rodada c500/300 s com intervalo p
 
 A primeira tentativa c500/1.800 s em 2×2 iniciou às 15h20 no Ryzen, após o pré-teste sem processos de laboratório concorrentes. Duas VMs QEMU iniciaram às 15h22, com consumo observado de 130% e 131% de um núcleo. A rodada recebeu SIGTERM e encerrou às 15h23 como `INVALID_MEASUREMENT`. O recorder reteve 18.787.998 registros e informou 18.630 descartes de captura. O gzip parcial passou na verificação, o manifesto Bridge conferiu e o executor encontrou zero grupos residuais e zero listeners NG próprios após o encerramento. A captura SIP/NG suplementar registrou 34.099 datagramas e zero descartes. Para repetir, combine uma janela livre por toda a execução, acompanhe processos concorrentes e execute os sete gates após a drenagem normal. [Evidências](../EXECUTION_STATE.json)
 
+O observador [sample_docker_lab.ps1](sample_docker_lab.ps1) grava o TSV lido pelo comparador. Em outro terminal, informe a distribuição WSL, o nome Docker exato e o caminho novo `host-observations.tsv` dentro da saída. Comece antes da janela sustentada. A coleta amostra os contêineres de laboratório e os processos do WSL a cada cinco segundos e termina depois da saída do contêiner observado. O teste em contêiner ocioso verificou a coleta antes, durante e depois da execução.
+
+```powershell
+& ./research/performance-lab-v3/candidate/sample_docker_lab.ps1 `
+    -Distribution LuminorP7Recovery -Container $name `
+    -OutputPath (Join-Path $out 'host-observations.tsv')
+```
+
 Após a rodada, exporte o conteúdo de `/wire` preservando o manifesto. Audite o PCAP com `python3 -B research/performance-lab-v3/multi-instance/audit_p4_rtp_headers.py BRIDGE_DIR WIRE_DIR`. O auditor verifica marcadores de início e fim, zero descartes e cabeçalhos por diálogo e direção. Os três recortes de payload PCMA e os contadores por DELETE continuam complementares. A prova contínua cobre a interface capturada no loopback. A entrega num receptor externo e a integridade contínua do payload permanecem pendentes.
 
 Com os diretórios `bridge` e `wire` exportados, execute `bash research/performance-lab-v3/candidate/audit-docker-bridge.sh DIRETORIO_DA_RODADA`. O executor imprime o caminho de um diretório de auditoria novo e registra os códigos dos gates em `gates.tsv`. O código 0 exige manifesto íntegro, carga aprovada, contabilidade por DELETE, três recortes de payload e replay contínuo aprovados. As saídas dos auditores e os hashes de suas fontes ficam junto do veredito.
