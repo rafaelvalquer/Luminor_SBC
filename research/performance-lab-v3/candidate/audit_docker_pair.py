@@ -18,6 +18,23 @@ def read_json(path):
     return json.loads(path.read_bytes())
 
 
+def reject_observed_host_contention(path, window):
+    if not path.exists():
+        return
+
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        timestamp, containers, wsl_rc, pids = line.split("\t")
+        observed = datetime.fromisoformat(timestamp)
+        if observed.utcoffset() is None:
+            raise ValueError(f"{path}: observação do host sem fuso horário")
+        if not window["start_epoch"] <= observed.timestamp() < window["end_epoch"]:
+            continue
+        if (wsl_rc == "0" and pids) or len(containers.split(",")) > 1:
+            raise ValueError(f"{path}: concorrência de laboratório observada em {timestamp}")
+        if wsl_rc != "1" or pids or not containers:
+            raise ValueError(f"{path}: observação incompleta do host em {timestamp}")
+
+
 def inspect(audit):
     run = audit.parent
     gates = (audit / "gates.tsv").read_text().splitlines()
@@ -26,6 +43,7 @@ def inspect(audit):
 
     bridge_path = run / "bridge/result.json"
     result = read_json(bridge_path)
+    reject_observed_host_contention(run / "host-observations.tsv", result["window"])
     wire = read_json(audit / "wire.out")
     codec = P4_CODEC_BY_MODE.get(result.get("mode"))
     if (codec is None or wire.get("codec", "PCMA") != codec or not result["environment"]["dockerenv"]

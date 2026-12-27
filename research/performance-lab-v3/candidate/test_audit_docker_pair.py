@@ -1,6 +1,8 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
-from audit_docker_pair import compare
+from audit_docker_pair import compare, reject_observed_host_contention
 
 
 class DockerPairTest(unittest.TestCase):
@@ -22,3 +24,19 @@ class DockerPairTest(unittest.TestCase):
             compare((first, (dict(second[0], ng_packets_per_second=49000), second[1])))
         with self.assertRaisesRegex(ValueError, "sobrepostas"):
             compare((second, first))
+
+    def test_host_observations_are_scoped_to_sustained_window(self):
+        window = {"start_epoch": 0, "end_epoch": 10}
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "host-observations.tsv"
+            reject_observed_host_contention(path, window)
+            path.write_text("1969-12-31T23:59:59+00:00\tbench\t0\t123\n"
+                            "1970-01-01T00:00:00+00:00\tbench\t1\t\n"
+                            "1970-01-01T00:00:10+00:00\tbench\t0\t123\n", encoding="utf-8")
+            reject_observed_host_contention(path, window)
+            for row, message in (("bench\t0\t123", "concorrência"),
+                                 ("bench,outro\t1\t", "concorrência"),
+                                 ("bench\t2\t", "incompleta")):
+                path.write_text(f"1969-12-31T21:00:05.5000000-03:00\t{row}\n", encoding="utf-8-sig")
+                with self.subTest(row=row), self.assertRaisesRegex(ValueError, message):
+                    reject_observed_host_contention(path, window)
