@@ -40,6 +40,8 @@ Após receber o INVITE em TLS 1.3, o primário também pôde fechar a conexão s
 
 O bundle `629a8018` instalado em Debian 13 QEMU repetiu os dois desfechos após publicação pela API e aplicação pelo executor systemd. O rollback restituiu o hash SIP da primeira revisão e passou o controle 503 com áudio bilateral. O Ladder marcou as três chamadas como completas e o PostgreSQL projetou uma, duas e duas tentativas. [Prova integrada e hashes](docs/installation/v0.1.0-qualification-report.md#failover-tls-gerenciado-no-bundle-instalado).
 
+No mesmo bundle instalado, a P2 confirmou Bridge PCMA e PCMU, conversão G.711 ↔ G.729 e retorno à ponte por rollback. Uma execução detectou inversão no RTP PCMU → G.729 após re-INVITE confiável. A repetição integral passou. O caso intermitente permanece aberto para investigação do relay. [PCAPs e regressões](docs/development/media-p2.md#ponte-e-conversão-fixa-no-bundle-629a8018).
+
 ## Destino do 2xx tardio e publicação do diálogo
 
 A auditoria do bundle de bancada `3348fb06` confirmou três ACKs e dois BYEs pelo destino UDP da tentativa, além de CANCEL comum com 200, 487 e ACK. O verificador versionado passou no PCAP e em 14 regressões. O patch de `b2b_add_dlginfo` preserva os dados anteriores se a alocação falhar e publica o lifetime após instalar o novo diálogo. O módulo compilou em fonte OpenSIPS 3.6.10 com revisão independente. [Resultados e próximos gates](docs/development/routing-p5.md#destino-do-2xx-tardio-e-publicação-do-diálogo).

@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+**Ordem RTP na conversão fixa instalada.** Em QEMU, `629a8018` recebeu os pacotes PCMU 132 e 133 com intervalo de 19,631 ms e os enviou ao tronco G.729 na ordem 133, 132. Outra execução completa passou. Para isolar a causa, compare a configuração original com um único worker ou poller por worker, preservando o ritmo e o oráculo de ordem nos dois lados. O recorte funcional preserva as referências de CPS, latência, jitter, CPU e RAM. A comparação Bridge c1000 na Ryzen continua com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Capturas e resultados](development/media-p2.md#ponte-e-conversão-fixa-no-bundle-629a8018).
+
 **Failover TLS gerenciado no bundle instalado.** Em Debian 13 QEMU, `629a8018` confirmou a decisão de retry sob duas revisões publicadas e após rollback. Ladder, Routing Trace no PostgreSQL e PCAPs confirmaram os três desfechos e a drenagem. O ensaio é funcional. As referências de CPS, latência, jitter, CPU e RAM continuam por topologia. A próxima comparação Bridge c1000 na Ryzen mede `ep->mtx` e `sys_enter_epoll_ctl`. [Prova instalada](installation/v0.1.0-qualification-report.md#failover-tls-gerenciado-no-bundle-instalado).
 
 **Fechamento do tronco durante o INVITE TLS na P1/P5.** Com o bundle `629a8018`, o contêiner correlacionou o recebimento completo, FIN e 408 ou retry após cerca de 30,5 s conforme a política. O alternativo confirmou PCMA e drenagem. O ensaio funcional mantém as referências de CPS, latência, jitter, CPU e RAM por topologia. A próxima comparação Bridge c1000 na Ryzen mantém a atribuição de `ep->mtx` e a contagem de `sys_enter_epoll_ctl`. [Capturas do fechamento](development/routing-p5.md#conexão-tls-fechada-depois-do-invite).
