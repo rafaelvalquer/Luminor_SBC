@@ -22,9 +22,11 @@
     "pcmu_c128_four_matrix": "E:/Luminor-SBC-evidence/docker-passthrough_g711-c128-w30-sbc4-i2-wire-gzip-quiet160-guard.8818c9e8/audit.2CUdWs4k/matrix-four-pcmu.json",
     "g729_c128_single_on_four": "E:/Luminor-SBC-evidence/docker-passthrough_g729-c128-w30-sbc4-i1-wire-gzip-quiet160-guard.84dcc6ce",
     "g729_c128_four_matrix": "E:/Luminor-SBC-evidence/docker-passthrough_g729-c128-w30-sbc4-i2-wire-gzip-quiet160-guard.daae47ab/audit.QBclY9Nr/matrix-four-g729.json",
+    "pcmu_c128_eight_on_eight_audit": "E:/Luminor-SBC-evidence/docker-passthrough_g711-c128-w30-sbc8-i8-wire-gzip-quiet160-guard.34e559f3/audit.yyDLJrCV",
+    "g729_c128_eight_on_eight_audit": "E:/Luminor-SBC-evidence/docker-passthrough_g729-c128-w30-sbc8-i8-wire-gzip-quiet160-guard.a5423c02/audit.wPjtmnyP",
     "monotonic_socket_probe": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-probe.ecff116f",
     "rc2_single_eight_revision": "776e424d",
-    "next": "Qualificar 8×1 para PCMU/G.729 e balancear as ordens de quatro vCPUs antes de selecionar o degrau c256."
+    "next": "Executar 1×8, 2×4 e 4×2 para PCMU/G.729 no mesmo patamar dos canários 8×1 aprovados."
   },
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",

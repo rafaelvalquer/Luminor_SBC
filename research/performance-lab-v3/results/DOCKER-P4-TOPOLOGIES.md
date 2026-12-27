@@ -83,4 +83,13 @@ G.729 c128/30 s passou nos três braços na ordem 4×1 → 1×4 → 2×2, a 10 C
 
 Frente ao 1×4, 2×2 e 4×1 usaram 28,23% e 43,18% menos CPU RTPengine por pacote. O 4×1 adicionou 99,77 MiB de RSS e 20,684 ms de SIP p99. O comparativo está em `E:/Luminor-SBC-evidence/docker-passthrough_g729-c128-w30-sbc4-i2-wire-gzip-quiet160-guard.daae47ab/audit.QBclY9Nr/matrix-four-g729.json`, SHA-256 `747234c82b8c55ed29c046c7660ff0120d5b588de8e52b07e3ea756470f5441e`. PCMU e G.729 apontam 4×1 para próxima comparação de CPU em quatro vCPUs, com custos de memória e latência observados. A ordem fixa e o host compartilhado limitam a conclusão a triagem.
 
+Em oito vCPUs, os canários 8×1 passaram a c128/30 s em PCMU e G.729. Cada braço completou 480 chamadas a 10 CAPS, aprovou 1.228.802 registros e drenou todos os diálogos.
+
+| Pass-through em 8×1 | CPU RTPengine por pacote | CPU contêiner por pacote | RSS SBC | SIP p95 / p99 | RTP de ida p95 / p99 | Jitter máx. ingresso |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PCMU | 16,013 µs | 47,187 µs | 367,33 MiB | 2,031 / 23,217 ms | 0,230 / 0,313 ms | 3,345 ms |
+| G.729 | 15,921 µs | 46,159 µs | 367,83 MiB | 1,963 / 14,816 ms | 0,141 / 2,778 ms | 3,519 ms |
+
+Os canários 8×1 demonstram funcionamento e mídia sob o primeiro patamar. A escolha com oito vCPUs exige os controles 1×8, 2×4 e 4×2 no mesmo orçamento. [Diretórios](../EXECUTION_STATE.json)
+
 Bridge, pass-through PCMU e pass-through G.729 têm suporte no P4. O Standard e o Luminor têm ensaios de capacidade em instância única. Para transcodificação multi-instância, o overlay de seleção de sockets e as verificações de codec/payload precisam compor com a afinidade P4. Cada daemon deve comprovar a biblioteca carregada e preservar a associação RTP por diálogo e a qualidade decodificada nas duas direções. O canário misto existente usa um daemon. A comparação multi-instância precisa oferecer as mesmas classes a cada instância e medir a entrega por classe.

@@ -7,6 +7,7 @@
 | Pass-through G.729 Docker c128/30 s 4×1 | PASS exploratório | 480 chamadas a 10 CAPS, 1.228.802 registros contínuos e zero resíduos. [Matriz Docker](results/DOCKER-P4-TOPOLOGIES.md#pass-through-no-docker) |
 | Pass-through PCMU Docker c128/30 s 4×1 | PASS exploratório na repetição | 480 chamadas a 10 CAPS, 1.228.802 registros e zero resíduos. A primeira medição permanece inválida por inversão NG com recuo do relógio de parede de 2,0251 ms. [Matriz Docker](results/DOCKER-P4-TOPOLOGIES.md#pass-through-no-docker) |
 | Três topologias com quatro vCPUs em pass-through PCMU e G.729 a c128/30 s | PASS exploratório na primeira ordem por codec | Menor CPU por pacote em 4×1, com maior RSS e SIP p99. 480 chamadas por braço a 10 CAPS e sete gates por braço aprovado. [Matriz Docker](results/DOCKER-P4-TOPOLOGIES.md#pass-through-no-docker) |
+| Pass-through PCMU e G.729 a c128/30 s em 8×1 Docker | PASS exploratório | 480 chamadas por codec a 10 CAPS e 1.228.802 registros contínuos por codec. Comparação com as demais topologias de oito vCPUs pendente. [Matriz Docker](results/DOCKER-P4-TOPOLOGIES.md#pass-through-no-docker) |
 | P0.1 argumentos | Unidades e canário PASS | Canário 3.0 Ryzen confirmou quatro pollers, quatro epolls e 380/380 chamadas. |
 | P0.2 replay | PASS diagnóstico | Três estimativas reproduzidas; A2b INCONCLUSIVE. |
 | P0.3 atribuição e memória | Unidades PASS | PID reciclado, descendentes e cgroup cobertos em fixtures. |
