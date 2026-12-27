@@ -1,5 +1,12 @@
 {
   "schema": 1,
+  "docker_monotonic_capture_checkpoint": {
+    "socket_probe": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-probe.ecff116f",
+    "first_setup_invalid": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-c1.3ff01043",
+    "synthetic_canary": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-c1.9d8b99c1",
+    "report_sha256": "1a76ead437eac48dc3f3cc4325bac64ab78751c141cbb698417a7b9a1f9cafc7",
+    "next": "Associar timestamps monotônicos a SIP/NG/RTP de uma chamada por pelo menos 90 s."
+  },
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",
   "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-dev",

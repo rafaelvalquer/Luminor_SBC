@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Captura passiva de timestamp monotônico em loopback Docker | PASS funcional sintético | 16 datagramas em 90,003 s, zero descartes, três recuos de offset e correspondência com tcpdump. SIP/NG/RTP e desempenho do coletor pendentes. [Canário](capacity/monotonic/README.md) |
 | P0.1 argumentos | Unidades e canário PASS | Canário 3.0 Ryzen confirmou quatro pollers, quatro epolls e 380/380 chamadas. |
 | P0.2 replay | PASS diagnóstico | Três estimativas reproduzidas; A2b INCONCLUSIVE. |
 | P0.3 atribuição e memória | Unidades PASS | PID reciclado, descendentes e cgroup cobertos em fixtures. |

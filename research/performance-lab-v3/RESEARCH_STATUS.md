@@ -2,6 +2,8 @@
 
 ## Engine experimental
 
+O canário Docker de timestamp monotônico passou com 16 datagramas em 90,003 s, zero descartes e três recuos de offset do relógio de parede. A prova cobre o pareamento sintético por registro e não cobre ainda a sinalização SIP/NG ou a carga contínua de RTP. [Canário](capacity/monotonic/README.md)
+
 No Docker do Ryzen, Bridge 2×2 c500/300 s completou 3.552 chamadas a 10,003 CAPS e drenou todas as sessões. O replay de 35.516.605 registros detectou cinco ingressos sem egresso na captura contínua. A rodada fica reprovada no gate de mídia e fora da comparação de qualidade e capacidade. [Auditoria](candidate/README.md#bridge-docker-c500-em-cinco-minutos)
 
 A repetição do gzip c100/30 s passou com 452 chamadas e 903.332 registros auditados, após primeira tentativa com replay aprovado e amostras PCMA reprovadas. O controle c500/300 s em 1×4 reprovou por um ingresso sem egresso na captura contínua. [Auditoria](candidate/README.md#bridge-docker-c500-em-cinco-minutos)
