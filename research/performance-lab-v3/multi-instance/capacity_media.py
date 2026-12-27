@@ -1,4 +1,4 @@
-"""Verifica se cada pacote PCMA respeita a tupla negociada por SIP e NG em P4."""
+"""Verifica se cada pacote RTP respeita a tupla negociada por SIP e NG em P4."""
 from collections import Counter, defaultdict
 import struct
 
@@ -6,7 +6,7 @@ from bridge_capture import rtp
 from rtp_analysis import _ipv4_udp, _iter_pcap
 
 
-def verify_flow_bindings(path, sessions) -> dict:
+def verify_flow_bindings(path, sessions, *, payload_type=8) -> dict:
     flows = defaultdict(list)
     peers = set()
     for index, session in enumerate(sessions):
@@ -28,8 +28,8 @@ def verify_flow_bindings(path, sessions) -> dict:
         src, dst, sport, dport, data, _ = datagram
         if not (src in peers or dst in peers) or not rtp(data):
             continue
-        if len(data) < 12 or data[1] & 127 != 8:
-            raise ValueError("payload type diferente de PCMA em amostra P4")
+        if len(data) < 12 or data[1] & 127 != payload_type:
+            raise ValueError(f"payload type RTP diferente de {payload_type} em amostra P4")
         owners = [(index, direction, ingress)
                   for start, stop, index, direction, ingress in flows[src, sport, dst, dport] if start <= at <= stop]
         if len(owners) != 1:
@@ -43,7 +43,7 @@ def verify_flow_bindings(path, sessions) -> dict:
         current[packet_id] = index
         counts[session["ng_port"]] += 1
     if not counts:
-        raise ValueError("amostra P4 não contém PCMA associado ao plano de mídia")
+        raise ValueError("amostra P4 não contém RTP associado ao plano de mídia")
     matched = ingress_packets.keys() & egress_packets.keys()
     if any(ingress_packets[key] != egress_packets[key] for key in matched):
         raise ValueError("pacote RTP observado em diálogos diferentes no ingresso e no egresso")

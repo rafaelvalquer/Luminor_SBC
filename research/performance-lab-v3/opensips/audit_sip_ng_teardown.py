@@ -41,7 +41,7 @@ class SIP:
         return path, self.call, self.seq, self.branch, self.tags[0]
 
 
-def parse_sip(frame, timestamp, datagram):
+def parse_sip(frame, timestamp, datagram, *, sdp_parser=None):
     src, dst, sport, dport, body, _ = datagram
     if sport != 5060 or dport != 5060:
         return None
@@ -64,10 +64,13 @@ def parse_sip(frame, timestamp, datagram):
     branch = BRANCH.search(fields["via"])
     audio = None
     if method == "INVITE" and sdp:
-        media = re.findall(rb"^m=audio (\d+) RTP/AVP 8\r?$", sdp, re.M)
         ips = re.findall(rb"^c=IN IP4 ([\d.]+)\r?$", sdp, re.M)
-        if len(media) == len(ips) == 1:
-            audio = ips[0].decode(), int(media[0])
+        if len(ips) == 1 and sdp_parser is not None:
+            audio = sdp_parser(sdp)
+        elif len(ips) == 1:
+            media = re.findall(rb"^m=audio (\d+) RTP/AVP 8\r?$", sdp, re.M)
+            if len(media) == 1:
+                audio = ips[0].decode(), int(media[0])
     return SIP(frame, timestamp, ((src, sport), (dst, dport)), fields["call-id"], method,
                code, seq, branch[1] if branch else "", tags, fields.get(HEADER_LINK, ""), audio)
 

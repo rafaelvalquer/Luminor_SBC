@@ -1,5 +1,6 @@
-"""Audita o ciclo offer, answer e delete observado na carga Bridge P4."""
+"""Audita o ciclo offer, answer e delete observado na carga P4."""
 from collections import Counter, defaultdict
+from functools import partial
 from pathlib import Path
 import sys
 
@@ -15,8 +16,10 @@ COMMANDS = (b"offer", b"answer", b"delete")
 
 
 def audit(path: Path, layout, shards, expected_by_shard: list[int], marker: bytes,
-          *, expected_packets: int) -> dict:
+          *, expected_packets: int, payload_type=8, rtpmap=None) -> dict:
     daemons = {daemon.ng_port: daemon for daemon in layout.daemons}
+    media = partial(media_address, payload_type=payload_type, rtpmap=rtpmap)
+    sip_media = media if payload_type != 8 or rtpmap is not None else None
     callers = {shard.uac_ip: shard for shard in shards}
     requests, responses = {}, {}
     sip = defaultdict(list)
@@ -28,7 +31,7 @@ def audit(path: Path, layout, shards, expected_by_shard: list[int], marker: byte
             raise ValueError("captura P4 contém datagrama inválido")
         src, dst, sport, dport, data, _ = packet
         if sport == dport == 5060:
-            if message := parse_sip(frame, at, packet):
+            if message := parse_sip(frame, at, packet, sdp_parser=sip_media):
                 sip[message.call].append(message)
             continue
         if src != "127.0.0.1" or dst != "127.0.0.1":
@@ -94,10 +97,10 @@ def audit(path: Path, layout, shards, expected_by_shard: list[int], marker: byte
         offer, answer, delete = events
         if not (offer[1] <= answer[0] and answer[1] <= delete[0]):
             raise ValueError("confirmações NG fora de ordem")
-        caller_media = media_address(offer[3][b"sdp"])
-        callee_media = media_address(answer[3][b"sdp"])
-        offer_media = media_address(offer[4][b"sdp"])
-        answer_media = media_address(answer[4][b"sdp"])
+        caller_media = media(offer[3][b"sdp"])
+        callee_media = media(answer[3][b"sdp"])
+        offer_media = media(offer[4][b"sdp"])
+        answer_media = media(answer[4][b"sdp"])
         shard = callers.get(caller_media[0])
         if shard is None or callee_media[0] != shard.uas_ip:
             raise ValueError("SDP de oferta e resposta não pertence ao mesmo shard")

@@ -76,23 +76,29 @@ def read_ng(data: bytes) -> tuple[bytes, dict]:
     return cookie, value
 
 
-def media_address(data: bytes) -> tuple[str, int]:
+def media_address(data: bytes, *, payload_type=8, rtpmap=None) -> tuple[str, int]:
     # SDP fixture has one audio section and one connection per scope.
     _, separator, body = data.partition(b"\r\n\r\n")
     lines = (body if separator else data).splitlines()
     media = None
+    pt = str(payload_type).encode("ascii")
+    mappings = []
     connections = [[], []]
     for line in lines:
         if line.startswith(b"m="):
-            match = re.fullmatch(rb"m=audio ([0-9]+) RTP/AVP 8", line)
+            match = re.fullmatch(rb"m=audio ([0-9]+) RTP/AVP " + pt, line)
             if media is not None or not match:
-                raise ValueError("SDP precisa anunciar uma seção PCMA")
+                raise ValueError(f"SDP precisa anunciar uma seção de áudio com PT {payload_type}")
             media = int(match[1])
         if line.startswith(b"c="):
             match = re.fullmatch(rb"c=IN IP4 ([0-9.]+)", line)
             if not match:
                 raise ValueError("conexão SDP IPv4 inválida")
             connections[media is not None].append(match[1].decode("ascii"))
+        if rtpmap is not None and (mapping := re.fullmatch(rb"a=rtpmap:" + pt + rb"(?:[ \t]+(.*))?", line, re.I)):
+            mappings.append((mapping[1] or b"").strip().lower().removesuffix(b"/1"))
+    if mappings and mappings != [rtpmap.lower().encode("ascii")]:
+        raise ValueError(f"SDP redefiniu ou duplicou o mapeamento do PT {payload_type}")
     session, audio = connections
     if media is None or not 0 < media < 65535 or len(session) > 1 or len(audio) > 1:
         raise ValueError("SDP sem porta válida ou com conexão ambígua")

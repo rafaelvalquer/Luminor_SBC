@@ -41,6 +41,7 @@ UAC_IP = "192.168.56.10"
 SBC_IP = "192.168.56.20"
 UAS_IP = "192.168.56.30"
 SIP_PORT = 5060
+P4_MODES = frozenset(("bridge", "passthrough_g711", "passthrough_g729"))
 P5_VETH_DRAIN_MS = 160
 P5_VETH_PCMA_BYTES = 640 * 160
 SIPP_EXIT_RTPCHECK_FAILED = 253  # EXIT_RTPCHECK_FAILED (-3) truncado pelo SO
@@ -669,11 +670,12 @@ def main() -> int:
     if args.p4_native_selection and args.p4_instances is None:
         parser.error("--p4-native-selection exige --p4-instances")
     if args.p4_instances is not None:
-        if (mode != "bridge" or not args.exploration or args.qualification or tuning
+        if (mode not in P4_MODES or not args.exploration or args.qualification or tuning
                 or args.expect_poller_threads is not None
                 or args.capture != "sip" or args.rtp_capture != "sample" or args.rtp_sample_count != 3
                 or not args.keep_full_pcap):
-            parser.error("P4 exige Bridge exploratório, captura SIP integral e três amostras RTP")
+            parser.error("P4 exige encaminhamento sem transcodificação, modo exploratório, "
+                         "captura SIP integral e três amostras RTP")
         p4_dir = HERE.parents[2] / "research/performance-lab-v3/multi-instance"
         sys.path.insert(0, str(p4_dir))
         from capacity_config import capacity_layout, socket_inode
@@ -681,7 +683,9 @@ def main() -> int:
         from capacity_wire import TAIL_PORT, audit as audit_p4_wire
         from run_bridge import capture_barrier
         sys.path.insert(0, str(p4_dir.parent / "regression-tests"))
-        from audit_pcma_payload import audit as audit_p4_pcma
+        from audit_pcma_payload import audit as audit_p4_payload
+        p4_codec = spec["uac_codec"]
+        p4_media = scenarios.CODEC_PROFILE[p4_codec]
         try:
             p4_layout = capacity_layout(
                 parse_cpus(args.sbc_cpus), args.p4_instances, args.calls, native=args.p4_native_selection)
@@ -1654,7 +1658,7 @@ def main() -> int:
                     raise ValueError("captura P4 sem contagem e descartes verificáveis")
                 result["p4"]["wire"] = audit_p4_wire(
                     pcap_path, p4_layout, shards, calls_per_shard, p4_capture_marker,
-                    expected_packets=counts[0])
+                    expected_packets=counts[0], payload_type=p4_media["pt"], rtpmap=p4_media["rtpmap"])
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 result["p4"]["wire_error"] = str(exc)
         # Mantém amostra pequena no Git e remove o PCAP integral (ou preserva se pedido).
@@ -1739,10 +1743,12 @@ def main() -> int:
                     < sample["end_epoch"] <= window_start + (index + 1) * third):
                 continue
             try:
-                rows = audit_p4_pcma(out / path, result["parameters"]["shards"], stream_delays=True)
+                rows = audit_p4_payload(out / path, result["parameters"]["shards"],
+                                        stream_delays=True, codec=p4_codec)
                 media_proof["rows"] = rows
                 media_proof.update(verify_flow_bindings(
-                    out / path, result["p4"].get("wire", {}).get("media_sessions", [])))
+                    out / path, result["p4"].get("wire", {}).get("media_sessions", []),
+                    payload_type=p4_media["pt"]))
                 min_streams = math.ceil(args.calls / shard_count * 0.9)
                 delay = sample.get("forwarding_delay_by_direction_ms", {})
                 media_proof["complete"] = (media_proof["same_dialogue_pairs"] == sum(row["matched"] for row in rows)

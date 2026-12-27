@@ -23,7 +23,7 @@ REPO = HERE.parents[2]
 GENERATOR = REPO / "benchmarks/capacity-cps10/generator/experiment.py"
 sys.path.insert(0, str(GENERATOR.parent))
 from scenarios import MODES
-from experiment import rtp_sample_offsets
+from experiment import P4_MODES, rtp_sample_offsets
 
 RC2_SHA256 = {
     "reference": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
@@ -72,9 +72,9 @@ def validate(args):
     if not set(allocation) <= os.sched_getaffinity(0):
         raise ValueError("CPU solicitada fora do cpuset efetivo do executor")
     if args.instances is not None:
-        if (args.mode != "bridge" or args.pollers is not None or args.poller_size is not None
+        if (args.mode not in P4_MODES or args.pollers is not None or args.poller_size is not None
                 or args.poller_per_thread or args.batch_evidence or args.shards is not None):
-            raise ValueError("topologia P4 fixa os workers, shards e pollers em Bridge")
+            raise ValueError("a topologia P4 exige encaminhamento sem transcodificação e fixa workers, shards e pollers")
         if (len(args.sbc_cpus) not in (4, 8) or len(args.sbc_cpus) % args.instances
                 or args.calls % len(args.sbc_cpus)):
             raise ValueError("P4 exige 4 ou 8 CPUs do SBC e concorrência divisível pelo número de CPUs")
@@ -183,6 +183,14 @@ def run(args):
         inputs = [runtime_manifest(args.runtime), args.sipp, HERE / "run.py", HERE / "isolated.sh",
                   *sorted(GENERATOR.parent.glob("*.py")),
                   *sorted((REPO / "engines/opensips").glob("*.py")), REPO / "engines/opensips/templates/p0.cfg"]
+        if args.instances is not None:
+            inputs.extend(HERE.parent / path for path in (
+                "multi-instance/bridge_capture.py", "multi-instance/bridge_config.py",
+                "multi-instance/capacity_config.py", "multi-instance/capacity_media.py",
+                "multi-instance/capacity_wire.py", "multi-instance/plan.py", "multi-instance/run_bridge.py",
+                "opensips/audit_ng_drain.py", "opensips/audit_sip_ng_teardown.py",
+                "regression-tests/audit_pcma_payload.py",
+            ))
         inputs.extend(item for item in (args.rc2_lib, args.g729_lib, args.batch_evidence) if item)
         if args.sipp_lib_dir:
             inputs.extend(sorted(path for path in args.sipp_lib_dir.rglob("*") if path.is_file()))
