@@ -35,5 +35,7 @@
 | ENGINE-CANDIDATE-STANDARD-c150-POLLER-SIZE, tentativa 1 | Medição inválida | QEMU iniciou durante a janela do controle 128. O ensaio foi interrompido antes do braço 16. [Diretórios](EXECUTION_STATE.json) |
 | ENGINE-CANDIDATE-DOCKER-STANDARD-c16 | PASS funcional | Ryzen Docker WSL2 isolado por contêiner. 158 chamadas, áudio amostral aprovado e zero sessões residuais. [Diretório](EXECUTION_STATE.json) |
 | ENGINE-CANDIDATE-DOCKER-BRIDGE-c100 | PASS exploratório | Controle 1×4 com 452 chamadas a 10 CAPS e auditoria RTP amostral e de contadores internos. [Diretório](EXECUTION_STATE.json) |
+| ENGINE-CANDIDATE-DOCKER-BRIDGE-c252-w60 | Par direto elegível | 1.808 chamadas, 222.169 pares PCMA e redução de 31,13% no custo de CPU por pacote em 2×2. [Diretório](EXECUTION_STATE.json) |
+| ENGINE-CANDIDATE-DOCKER-BRIDGE-c500-w60 | Medição inválida | Controle 1×4 concluiu 1.152 chamadas. A terceira amostra reprovou o critério por SSRC. [Diretório](EXECUTION_STATE.json) |
 | ENGINE-CANDIDATE-P4-PCMU-c100 | Dois pares exploratórios elegíveis | 1.808 chamadas, 175.377 pares PCMU e reduções de 27,01% e 34,67% de CPU por pacote em 2×2. [Prova](candidate/README.md#pcmu-p4-em-c100) |
 | ENGINE-CANDIDATE-P4-G729-c100 | Dois pares exploratórios elegíveis | 1.808 chamadas, 176.057 pares G.729 e reduções de 14,01% e 32,70% de CPU por pacote em 2×2. Uma tentativa inversa inválida. [Prova](candidate/README.md#g729-p4-em-c100) |

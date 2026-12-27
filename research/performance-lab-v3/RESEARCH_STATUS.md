@@ -34,7 +34,7 @@ Standard c150 passou com dois e quatro pollers, 2.008 chamadas e 1.188 janelas d
 
 O Docker do Ryzen voltou a responder. O canário Standard c16 completou 158 chamadas a 4 CAPS, aprovou o áudio amostral e drenou todas as sessões. A rodada anterior de tamanho de poller preserva um controle 128 concluído e um braço 16 interrompido. [Docker e retomada](EXECUTION_STATE.json)
 
-Bridge P4 1×4 no Docker passou em c100 com 452 chamadas a 10 CAPS, 44.171 pares PCMA íntegros e zero sessões residuais. O replay conciliou 451.666 pacotes em cada lado do relay. O controle c500/60 s está em execução. [Docker e evidências](EXECUTION_STATE.json)
+Bridge P4 1×4 no Docker passou em c100 com 452 chamadas a 10 CAPS, 44.171 pares PCMA íntegros e zero sessões residuais. O replay conciliou 451.666 pacotes em cada lado do relay. O controle c500/60 s concluiu 1.152 chamadas e drenou todas as sessões, mas a terceira amostra teve um SSRC incompleto. Os dois braços diretos c252/60 s passaram e o 2×2 usou 31,13% menos CPU por pacote. A inversa está em execução. [Docker e evidências](EXECUTION_STATE.json)
 
 ## P10 · Replay por patamar e posição
 
