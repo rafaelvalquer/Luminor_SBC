@@ -17,9 +17,14 @@ from audit_sip_ng_teardown import leg, parse_sip
 def audit(directory):
     sessions, hashes, _ = evidence(directory)
     result = json.loads((directory / "result.json").read_bytes())
+    records = _iter_pcap(directory / "capture.pcap", strict_records=True)
+    return reconcile_origins(directory, result, records, len(sessions), hashes)
+
+
+def reconcile_origins(directory, result, records, verified_sessions, hashes):
     cdr = result["p4_full_services"]["final_cdr"]
     completed = result["metrics_row"]["successful_calls"]
-    if cdr["status"] != "PASS" or completed != len(sessions):
+    if cdr["status"] != "PASS" or completed != verified_sessions:
         raise ValueError("carga sem conciliação CDR, SIP e NG concluída")
     journal_path = directory / "cdr.journal"
     with journal_path.open("rb") as stream:
@@ -30,7 +35,7 @@ def audit(directory):
         journal_origins = {parse_journal_record(line.rstrip(b"\n"))[1]["origin"] for line in stream}
 
     inbound = defaultdict(list)
-    for frame, (at, raw, kind) in enumerate(_iter_pcap(directory / "capture.pcap", strict_records=True), 1):
+    for frame, (at, raw, kind) in enumerate(records, 1):
         datagram = _ipv4_udp(raw, kind)
         if datagram is None:
             raise ValueError("datagrama inválido na captura SIP/NG")

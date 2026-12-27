@@ -86,6 +86,14 @@ O executor registrou `INVALID_MEASUREMENT`. Os dois primeiros recortes excederam
 
 O replay vinculou o sidecar ao PCAP original e confirmou SIP/NG, com p99 SIP monotônico de ingresso de 17,269 ms. O replay suplementar de mídia reprovou os mesmos dois recortes. A auditoria CDR independente conciliou os 1.704 Call-IDs. O refinamento c720 iniciou a 10 CAPS e 90 segundos nas mesmas condições.
 
+#### Refinamento em c720
+
+O 2×2 Bridge completo concluiu 1.672 chamadas a 10 CAPS por 90 s, com média de 721,006 sessões ativas, 722 no Console e 8.360 marcos CDR. O SBC consumiu 126,620 s de CPU, com pico de 381,88 MiB de RSS. O recorder reteve 24.076.802 registros RTP, com zero descartes. O p99 RTP dos três recortes foi de 1,217, 0,484 e 7,662 ms. No último, 235 direções de fluxo excederam o limite de p95 de 5 ms.
+
+O executor classificou a rodada como `INVALID_MEASUREMENT` após uma inversão de relógio no `offer` NG da porta 22251. No PCAP original, a confirmação no quadro 19859 ficou 1,383 ms antes da solicitação no quadro 19858. O sidecar observou os mesmos datagramas em ordem causal, com resposta 0,650 ms depois da solicitação. Em torno do terceiro recorte RTP, a variação observada do offset das amostras de controle foi de 0,435 ms. Essa medida é auxiliar, porque o relógio do sidecar cobre o SIP e o NG. O c688 fica como referência aprovada para a prova de cinco minutos. [Caminho e hashes](../EXECUTION_STATE.json)
+
+O replay confirmou o vínculo do sidecar ao PCAP original, com 836 ciclos SIP/NG por daemon. A captura contínua de mídia passou, com zero perdas detectadas, duplicações e reordenações. O p99 SIP monotônico de ingresso foi 12,435 ms. A revalidação aprovou os dois primeiros recortes e reprovou o último por latência. A opção `--verify-cdr` reconciliou os 1.672 Call-IDs de ingresso no replay com o journal cujo hash consta no resultado PostgreSQL. A cobertura observada do host teve 18 amostras na janela, sem concorrência de laboratório registrada e com intervalo máximo de 5,323 s na série. O resultado original foi preservado.
+
 ### Ryzen 9 5950X
 
 | Cenário | Referência de concorrência | Limite e ponto de partida |

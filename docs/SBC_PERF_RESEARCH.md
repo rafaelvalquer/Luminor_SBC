@@ -6,6 +6,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O c720 Bridge completo no Ryzen concluiu 1.672 chamadas a 10 CAPS por 90 s. CPU do SBC de 126,620 s, RSS de 381,88 MiB, p99 SIP monotônico de ingresso de 12,435 ms e p99 RTP de 7,662 ms no último recorte. O replay confirmou a causalidade do NG, a continuidade RTP e o CDR, e reprovou o último recorte em 235 direções acima de 5 ms de p95. A prova seguinte está em execução no patamar c688 por cinco minutos. [Evidências](../research/performance-lab-v3/results/SBC-COMPLETO.md#refinamento-em-c720)
+
 No Ryzen, o primeiro 2×2 em Bridge completo c752/90 s completou 1.704 chamadas a 10,0111 CAPS e reprovou o gate de p95 de 5 ms por fluxo em dois recortes RTP. A janela teve média de 753,017 sessões, p99 SIP de parede de 24,870 ms, 127,360 s de CPU do SBC e 384,28 MiB de RSS. A captura contínua e os 1.704 Call-IDs do CDR passaram. A fronteira exploratória segue entre c688 e c752. O teste intermediário usa c720 com os mesmos gates. [Evidências](../research/performance-lab-v3/results/SBC-COMPLETO.md#primeiro-degrau-acima-de-c688)
 
 Na Hostinger, a segunda repetição Standard RC.2 corrigida passou mídia e drenagem em 14+14 CAPS por 300 s e reprovou o p99 interno de 5,424 ms no limite de 5 ms. Foram 8.400 chamadas, 197,020 s de CPU e pico de 991.256.576 bytes. A série sob carga mediu cerca de 8% de steal nas vCPUs do SBC e 27% de iowait médio na CPU do PostgreSQL. O par corrigido aguarda controle com qualidade. [Resultado](../research/performance-lab-v3/results/HOSTINGER-RC2-BYE.md#segunda-janela-corrigida-a-28-caps)

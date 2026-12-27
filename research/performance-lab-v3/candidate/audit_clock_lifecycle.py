@@ -215,7 +215,9 @@ def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *
 
 
 def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_original=False, validate_payload=False,
-           wire_report=None):
+           wire_report=None, verify_cdr=False):
+    if verify_cdr and not bind_original:
+        raise ValueError("A conciliação CDR exige vínculo com o PCAP original.")
     bridge = run / "bridge/result.json"
     result = json.loads(bridge.read_bytes())
     fingerprint = digest(bridge)
@@ -262,6 +264,13 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
         "sip_invite_to_200_monotonic": sip_setup(records, sum(expected)),
         "lifecycle": lifecycle,
     }
+    if verify_cdr:
+        from audit_p4_cdr_origins import reconcile_origins
+
+        cdr_packets = (((timestamp - origin) / 1e9, frame, 1) for timestamp, frame in records)
+        hashes = {"result.json": fingerprint, "capture.pcap": binding["capture_sha256"],
+                  **{f"clock-control/{name}": value for name, value in report["inputs_sha256"].items()}}
+        output["cdr_origins"] = reconcile_origins(bridge.parent, result, cdr_packets, len(sessions), hashes)
     if include_media:
         output["supplemental_media"] = media_replay(run, result, control, records, origin, sessions, codec,
                                                     validate_payload=validate_payload, wire_report=wire_report)
@@ -290,15 +299,19 @@ def main():
                         help="revalida os três recortes de payload e o p99 RTP com os diálogos projetados")
     parser.add_argument("--reuse-wire-report", type=Path,
                         help="reusa a auditoria contínua se os mapas RTP projetado e original forem idênticos")
+    parser.add_argument("--verify-cdr", action="store_true",
+                        help="concilia as origens do journal CDR com as pernas SIP monotônicas")
     args = parser.parse_args()
     if args.validate_payload and not (args.media and args.bind_original):
         parser.error("--validate-payload exige --media e --bind-original")
     if args.reuse_wire_report and not (args.media and args.bind_original):
         parser.error("--reuse-wire-report exige --media e --bind-original")
+    if args.verify_cdr and not args.bind_original:
+        parser.error("--verify-cdr exige --bind-original")
     try:
         report = replay(args.run, include_media=args.media, allow_independent_sip_ties=args.allow_independent_sip_ties,
                         bind_original=args.bind_original, validate_payload=args.validate_payload,
-                        wire_report=args.reuse_wire_report)
+                        wire_report=args.reuse_wire_report, verify_cdr=args.verify_cdr)
         print(json.dumps(report, indent=2))
     except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
         print(str(error), file=sys.stderr)

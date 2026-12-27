@@ -4,6 +4,8 @@
 
 Na branch experimental, o Ryzen Docker passou Bridge c688 por 90 s a 10 CAPS em duas ordens entre 1×4 e 2×2. O 2×2 reduziu CPU do SBC por pacote em 11,13% e 12,95%, com RSS maior. A qualificação de capacidade sustentada e o próximo degrau com os mesmos critérios seguem pendentes. [Resultados, hashes e reprodução](research/performance-lab-v3/results/SBC-COMPLETO.md#repetição-em-ordem-inversa)
 
+O refinamento c720 completou 1.672 chamadas e reprovou um recorte RTP por latência. A conciliação CDR pelo relógio monotônico passou. O 2×2 segue em teste de cinco minutos no c688 aprovado nas duas ordens. [Limite e evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#refinamento-em-c720)
+
 ## Recuperação r2 com identidades de serviços distintas
 
 Sobre `51a2d9a`, o spool do pacote r2 passou a regressão offline de processos com UID de leitor distinto do UID de sinalização. O processo `opensips` (UID 101) consultou a capacidade do journal pelo socket do leitor `luminor_cdr_writer` (UID 999). Com PostgreSQL 17 interrompido, o evento permaneceu na fila e o cursor apontou para o EOF do inode correto. Após reiniciar o coletor com a base disponível, a fila foi drenada, um segundo evento foi entregue e o novo restart manteve duas projeções únicas. A revisão independente reforçou as asserções de cursor, fila e montagem descartável. Três repetições passaram e a tentativa de reutilizar o journal da fixture foi recusada, preservando seu hash. Próximo gate é a instalação com systemd nativo e reboot de VM Debian. [Evidências e escopo](docs/development/call-health-intelligence.md#identidades-e-recuperação-do-leitor-r2)

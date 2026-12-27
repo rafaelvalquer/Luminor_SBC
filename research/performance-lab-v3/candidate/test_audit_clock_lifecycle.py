@@ -4,11 +4,15 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from audit_clock_lifecycle import lifecycle_datagrams, media_replay, reuse_wire_report, sip_setup
+from audit_clock_lifecycle import lifecycle_datagrams, media_replay, replay, reuse_wire_report, sip_setup
 from protocol_canary import Datagram
 
 
 class ClockLifecycleTest(unittest.TestCase):
+    def test_cdr_replay_requires_binding_to_original_capture(self):
+        with self.assertRaisesRegex(ValueError, "vínculo com o PCAP original"):
+            replay(Path("inexistente"), verify_cdr=True)
+
     def test_wire_reuse_requires_identical_projected_dialogues_and_input_hashes(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

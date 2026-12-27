@@ -367,6 +367,8 @@ Os diretórios locais das rodadas monotônicas com observação antecipada cont�
 
 Compare 4×1 com um controle 1×4 do mesmo orçamento e da mesma campanha pelo mesmo comando. O comparador exige quatro CPUs para 4×1 e mantém as chaves `dual_*` nos relatórios históricos de 2×2. Os deltas da candidata 4×1 usam `candidate_*`.
 
+No perfil completo com journal CDR, acrescente `--verify-cdr` ao auditor de relógio com `--bind-original`. A opção concilia os Call-IDs de ingresso no tempo monotônico com as origens presentes no journal confirmado pelo PostgreSQL. O relatório inclui os hashes do journal, do resultado e das capturas, e preserva o veredito original da rodada.
+
 Reserve Linux Debian amd64, com CPU e captura separadas do gerador externo. Para comparar kernel com userspace, confirme o módulo correspondente ao kernel, os contadores de encaminhamento e o retorno ao userspace para fluxos inelegíveis. Registre CPU por processo, CPU total por núcleo, IRQ e softirq. O guest QEMU TCG cobre a prova funcional de P3. A análise de desempenho de kernel exige a bancada nativa.
 
 Em Bridge c1000, a captura contínua das quatro pernas pode produzir cerca de 60 milhões de registros em cinco minutos, antes da rampa e da drenagem. O Docker oferece o recorder opt-in `LUMINOR_DOCKER_WIRE=1`. No comando acima, inclua a CPU 12 no cpuset e monte um volume Linux ext4 vazio em `/wire`. O recorder verifica o parentesco SMT, reserva espaço, grava cabeçalhos de 96 bytes e sela o PCAP, os metadados e o log com SHA-256. O controle comparável usa as mesmas CPUs, perfil e imagem com o recorder desligado.

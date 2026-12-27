@@ -117,14 +117,38 @@
       "seconds": 90
     },
     "bridge_c720": {
-      "classification": "EM_EXECUCAO",
+      "classification": "INVALID_MEASUREMENT_EXECUTOR_FAIL_LATENCIA_RTP_AUDITADA",
       "instances": 2,
       "directory": "E:/Luminor-SBC-evidence/p4-full-clock-c720-2x2-20261227-232931",
       "calls_requested": 720,
+      "active_calls_avg": 721.006,
+      "calls_completed": 1672,
+      "result_sha256": "9afaeca2d636c35961afcd6f60df1d180d80ac944a87904f0e60be9714796bc1",
+      "clock_audit_sha256": "e956ac9bf67b5e61707136333be7eab8a95d65c2c42efe43793ccfff396b19f9",
+      "clock_cdr_audit_sha256": "83ffddfcd9f622cd977d567f7bc01ae30f026d437198d59d7df6e3a2196fc604",
+      "host_observations": 55,
+      "host_observations_in_window": 18,
+      "host_max_gap_seconds": 5.323,
+      "rtp_p95_flow_exceedances_by_sample": [0, 0, 235],
+      "ng_offer_clock_inversion": {
+        "port": 22251,
+        "request_frame": 19858,
+        "response_frame": 19859,
+        "response_minus_request_wall_ms": -1.383,
+        "response_minus_request_monotonic_ms": 0.650
+      },
       "caps": 10,
       "seconds": 90
     },
-    "next": "Concluir e auditar c720 no 2x2, repetir no controle 1x4 se a qualidade passar"
+    "bridge_c688_300s": {
+      "classification": "EM_EXECUCAO",
+      "instances": 2,
+      "directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-w300-2x2-20261227-233847",
+      "calls_requested": 688,
+      "caps": 10,
+      "seconds": 300
+    },
+    "next": "Concluir e auditar a prova de cinco minutos em c688, incluindo vínculo SIP/NG e CDR, antes das janelas de 30 minutos"
   },
   "hostinger_standard_rc2_repeat": {
     "classification": "FAIL_LATENCIA_INTERNA",
