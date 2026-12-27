@@ -2,6 +2,8 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| SBC completo, Hostinger Perfil F 16+16 CAPS/300 s | PASS exploratório | 9.600 chamadas, 116 sessões no pico NG amostrado, p99 interno 4,248 ms, 3.840.000 pacotes de mídia reconciliados sem descartes, 40 janelas tonais corretas, zero resíduos. [Resultados](results/SBC-COMPLETO.md) |
+| SBC completo, Hostinger poller 16, 1+1 CAPS/10 s | PASS funcional | 20 chamadas drenadas. Flag, binário e biblioteca Standard confirmados no processo. [Resultados](results/SBC-COMPLETO.md) |
 | Bridge c500/300 s com sidecar SIP/NG | PASS exploratório no 1×4. Medição inválida no 2×2 pelo gate original | Ambos fizeram 3.552 chamadas e passaram no ciclo SIP/NG monotônico. No 2×2, 200 BYE apareceu 0,670 ms antes no relógio de parede e 0,822 ms depois no monotônico. O replay suplementar aprovou os contadores DELETE e 35.520.002 registros RTP. [Resultados](candidate/README.md#bridge-c500300-s-com-relógio-monotônico-na-sinalização) |
 | Bridge 2×2 c128/30 s com taxa ajustável | Sete gates PASS até 79,967 CAPS | 2.930 chamadas a 80 CPS e 937.602 registros RTP no degrau mais alto. Sidecar inválido por empate monotônico. Primeiras tentativas a 20 e 40 CAPS inválidas por recuos de parede, seguidas de repetições aprovadas. [Rampa](candidate/README.md#campanha-de-taxa-de-estabelecimento) |
 | Bridge 2×2 c128/30 s a 160 CPS com reserva padrão | DEGRADED | 5.727/5.730 chamadas. Os três SIP 503 na estabilização corresponderam a esgotamento de portas no RTPengine. [Rampa](candidate/README.md#pressão-de-portas-a-160-cps) |

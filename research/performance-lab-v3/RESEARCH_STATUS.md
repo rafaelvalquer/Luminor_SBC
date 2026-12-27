@@ -1,5 +1,9 @@
 # Estado da pesquisa 3.0
 
+## SBC completo
+
+Na Hostinger, a reprodução do Perfil F passou em Bridge PCMA + Standard PCMA/G.729 a 16+16 CAPS por 300 s. Foram 9.600 chamadas, pico NG amostrado de 116, CPU do slice de 195,063 s, pico de 1.093.615.616 bytes e SIP interno p99 de 4,248 ms. A captura validou o fluxo bidirecional, 40 janelas tonais, ausência de descartes e zero resíduos. A candidata poller 16 passou no canário com flag e biblioteca confirmadas em `/proc`. [Patamares por máquina e reprodução](results/SBC-COMPLETO.md)
+
 ## Engine experimental
 
 As matrizes Bridge, PCMU e G.729 c128/30 s e os comparativos c252/60 s estão na branch `research/luminor-sbc-docker-topologies`, em `ecc2f260`. Bridge 2×2 e 4×1 passaram em c632 e c688 por 90 s com quatro vCPUs e oito shards. O 4×1 usou 8,26% e 13,25% menos CPU por pacote nos dois pares em ordem direta, com 65,27 e 66,27 MiB a mais de RSS. Em c752/90 s, ambos aprovaram a continuidade RTP e excederam o p95 por fluxo. Os resultados estão em `4ecaf5ee` na branch de gerador fixo. A primeira tentativa c500/1.800 s foi interrompida quando duas novas VMs QEMU começaram a consumir CPU no mesmo Ryzen. [Retomada](EXECUTION_STATE.json)
