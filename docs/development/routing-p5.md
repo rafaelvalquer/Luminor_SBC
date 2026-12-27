@@ -15,8 +15,9 @@ Na VM Debian 13, adapte os IDs aos trunks da bancada e publique a revisão valid
 ## Prazo de estabelecimento no failover
 
 O perfil gerenciado aceita o campo opcional `setup_timeout_seconds` na raiz,
-com um inteiro positivo de 32 bits. Ele requer pelo menos uma rota com retentativa efetiva e trunks UDP IPv4
-estáticos em todas as rotas com failover. A validação avalia a política efetiva de
+com um inteiro positivo de 32 bits com sinal. Ele requer pelo menos uma rota com
+retentativa efetiva e trunks UDP IPv4 estáticos em todas as rotas com failover.
+A validação avalia a política efetiva de
 retentativa das rotas legadas e V2. Por exemplo, `"setup_timeout_seconds": 3`
 configura três segundos para o estabelecimento inicial com SDP.
 
@@ -27,7 +28,9 @@ até a resposta final também depende do agendamento da engine. Rotas diretas e
 INVITEs sem oferta inicial continuam com os temporizadores nativos.
 
 Valide e publique a revisão com o par Debian W2 que declara a capacidade
-`b2b-setup-retention-v1`. Volte à revisão anterior pelo rollback gerenciado.
+`b2b-setup-retention-v1` e o Alpha com o compilador correspondente. O Node Agent
+instalado usa o compilador desse Alpha. Volte à revisão anterior pelo rollback
+gerenciado.
 Antes de trocar para pacotes sem a capacidade, publique uma revisão sem o campo
 e confirme a ativação. A recuperação de um deploy interrompido após downgrade
 tem validação própria pendente.
