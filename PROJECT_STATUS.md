@@ -24,7 +24,9 @@ As fixtures de Call Intelligence e SIP Ladder ganharam a opção `LUMINOR_CONSOL
 
 O CANCEL durante a pausa antes da seleção no TM foi reproduzido no QEMU. A variante experimental `f11ea02e` completou 487/ACK no ingresso e ACK e BYE/200 na alternativa. O CANCEL comum e o failover passaram no mesmo guest. A revisão independente anterior foi interrompida pelo controle automático da plataforma. O gate de integração segue pendente. [Quadros e evidências](docs/development/routing-p5.md#cancel-antes-da-seleção-da-resposta-no-tm).
 
-Em `5210c488`, a pausa de 12 s antes da seleção confirmou 408/ACK no ingresso, ACK e BYE/200 na alternativa e a remoção da célula TM com o mesmo hash e label. Uma prova simultânea no mesmo manifesto preservou a sessão de mídia da chamada estabelecida enquanto a outra expirou e terminou com zero sessões. A próxima prova de coexistência usa CANCEL na tentativa concorrente. [Prazos e evidências](docs/development/routing-p5.md#chamada-estabelecida-durante-a-expiração-de-outra-tentativa).
+Em `5210c488`, a pausa de 12 s antes da seleção confirmou 408/ACK no ingresso, ACK e BYE/200 na alternativa e a remoção da célula TM com o mesmo hash e label. Uma prova simultânea no mesmo manifesto preservou a sessão de mídia da chamada estabelecida enquanto a outra expirou e terminou com zero sessões. [Prazos e evidências](docs/development/routing-p5.md#chamada-estabelecida-durante-a-expiração-de-outra-tentativa).
+
+Em `f11ea02e`, o CANCEL enquanto outra chamada estava estabelecida completou 200/CANCEL, 487/ACK e BYE/200 na alternativa. O RTPengine preservou o identificador da primeira sessão até seu próprio BYE e depois drenou a zero. A próxima prova funcional usa a suspensão assíncrona nativa do TM. [Captura e controles](docs/development/routing-p5.md#chamada-estabelecida-durante-o-cancel-de-outra-tentativa).
 
 ## Corrida de confirmação reproduzida e preservada em bancada
 

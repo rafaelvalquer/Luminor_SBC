@@ -723,13 +723,21 @@ Em `LuminorP7Recovery:/root/luminor-p7/p5-tm-preselect.0cQfmF`, o PCAP da expira
 
 #### Chamada estabelecida durante a expiração de outra tentativa
 
-No mesmo manifesto `5210c488`, `lab/probe-p5-setup-concurrent-expiry.py` iniciou a segunda chamada após o ACK na alternativa da primeira. O ingresso da segunda recebeu 408/ACK nos quadros 58/59. Sua alternativa concluiu BYE/200 nos quadros 66/67. O RTPengine manteve o mesmo identificador de sessão da chamada estabelecida. Essa chamada recebeu seu próprio BYE/200 nos quadros 70/76, com drenagem final a zero. A captura teve zero descartes no kernel.
+No mesmo manifesto `5210c488`, a probe de concorrência iniciou a segunda chamada após o ACK na alternativa da primeira. O ingresso da segunda recebeu 408/ACK nos quadros 58/59. Sua alternativa concluiu BYE/200 nos quadros 66/67. O RTPengine manteve o mesmo identificador de sessão da chamada estabelecida. Essa chamada recebeu seu próprio BYE/200 nos quadros 70/76, com drenagem final a zero. A captura teve zero descartes no kernel.
 
-Execute a probe com `python3 -B lab/probe-p5-setup-concurrent-expiry.py <diretório-de-evidências>` no guest isolado da fixture de 12 s e capture UDP em loopback. O comando `python3 -B lab/check-p5-setup-confirm-race.py <pcap> --concurrent-expiry <result.json>` confere os quatro Call-IDs e a ordem dos dois encerramentos. As 16 regressões do verificador passaram, incluindo a recusa de chamadas sequenciais e IDs repetidos. A prova usa contagem e identidade de sessões. A qualidade RTP e a capacidade têm ensaios próprios.
+Execute a probe com `python3 -B lab/probe-p5-setup-concurrent.py <diretório-de-evidências> --mode expired` no guest isolado da fixture de 12 s e capture UDP em loopback. O comando `python3 -B lab/check-p5-setup-confirm-race.py <pcap> --concurrent-expiry <result.json>` confere os quatro Call-IDs e a ordem dos dois encerramentos. As 16 regressões do verificador passaram nessa rodada, incluindo a recusa de chamadas sequenciais e IDs repetidos. A prova usa contagem e identidade de sessões. A qualidade RTP e a capacidade têm ensaios próprios.
 
 Os artefatos ficam em `LuminorP7Recovery:/root/luminor-p7/p5-concurrent-expiry.LBXq9b/evidence/evidence/concurrent-expiry`. O PCAP tem SHA-256 `8d81d2d3fd8d1fd7f500c403bc2951f4627c8a5869f28073b35d5e8f6eab6621` e `validated-sha256.txt` tem SHA-256 `e71b954f191aa7a6e207e7c811140ce1ee3be57544510fbebe4366f57897463f`.
 
-O próximo controle funcional é repetir a coexistência com CANCEL no mesmo guest. O ciclo assíncrono da rota de resposta e QG4, QG5 e QG10 continuam pendentes de evidência para a integração. [Quality First](quality-first.md).
+#### Chamada estabelecida durante o CANCEL de outra tentativa
+
+No manifesto `f11ea02e`, com a pausa de 5 s, `lab/probe-p5-setup-concurrent.py <diretório-de-evidências> --mode canceled` enviou o CANCEL 507 ms após o 200 da segunda chamada. Nessa chamada, o ingresso completou CANCEL/200 e 487/ACK nos quadros 56/58 e 66/67. A alternativa completou 200/ACK e BYE/200 nos quadros 54/70 e 71/72. O journal registrou um armamento de retenção por CANCEL.
+
+A primeira chamada já tinha ACK nos quadros 27 e 30. Após o encerramento da segunda, o RTPengine retornou apenas o identificador original da primeira sessão. O BYE/200 próprio da primeira veio nos quadros 75/81. O relay drenou a zero e o capturador não registrou descartes. A prova verifica sinalização e identidade de sessão em UDP com SDP PCMA. A qualidade de áudio e a capacidade têm ensaios próprios.
+
+`python3 -B lab/check-p5-setup-confirm-race.py <pcap> --concurrent-cancel <result.json>` passou com a captura real. A variante `--concurrent-expiry` passou com o registro anterior. As 19 regressões offline incluem a ausência de ACK para 487 e o ACK de uma perna da chamada preservada só após a chegada do 2xx da concorrente. Em `LuminorP7Recovery:/root/luminor-p7/p5-concurrent-cancel.kPG0b8/evidence/evidence/concurrent-cancel`, o PCAP tem SHA-256 `a26b3c03ff002502887271972ee3142d6d03f1e2539f0038a9a358852c6e0c61` e `validated-sha256.txt` tem SHA-256 `c8112c77fa378c43f9a9a163a6a19d1cc0dda0d479f99a632f4505d961253390`.
+
+O ciclo assíncrono da rota de resposta e QG4, QG5 e QG10 continuam pendentes de evidência para a integração. [Quality First](quality-first.md).
 
 ## Prévia HMR no console Alpha
 

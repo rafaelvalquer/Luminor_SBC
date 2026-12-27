@@ -5,7 +5,7 @@ from pathlib import Path
 
 SCRIPT = runpy.run_path(str(Path(__file__).with_name("check-p5-setup-confirm-race.py")))
 check_capture = SCRIPT["check_capture"]
-check_concurrent_expiry = SCRIPT["check_concurrent_expiry"]
+check_concurrent_teardown = SCRIPT["check_concurrent_teardown"]
 CALLER, SBC, PEER = (f"192.168.56.{octet}" for octet in (10, 20, 31))
 
 
@@ -35,7 +35,7 @@ def canceled_capture():
 
 
 class ConcurrentExpiryTest(unittest.TestCase):
-    def setUp(self):
+    def prepare_calls(self, mode="expired"):
         self.packets = [
             packet(1, CALLER, SBC, "INVITE", to=""),
             packet(2, SBC, PEER, "INVITE", to=""),
@@ -49,32 +49,54 @@ class ConcurrentExpiryTest(unittest.TestCase):
             packet(63, CALLER, SBC, "BYE", cseq="18", branch="bye", status="200"),
         ]
         for row in canceled_capture():
-            if row["cseq_method"] == "CANCEL":
+            if mode == "expired" and row["cseq_method"] == "CANCEL":
                 continue
             row["frame"] = str(int(row["frame"]) + 10)
-            row["call"] += "-expired"
-            if row["status"] == "487":
+            row["call"] += f"-{mode}"
+            if mode == "expired" and row["status"] == "487":
                 row["status"] = "408"
             self.packets.append(row)
-        self.probe = {"sessions_after_expiry": 1, "sessions_remaining": 0, "calls": [
+        self.probe = {"sessions_after_teardown": 1, "sessions_remaining": 0, "calls": [
             {"mode": "preserved", "ingress": "ingress", "alternate": "alternate"},
-            {"mode": "expired", "ingress": "ingress-expired", "alternate": "alternate-expired"},
+            {"mode": mode, "ingress": f"ingress-{mode}", "alternate": f"alternate-{mode}"},
         ]}
 
     def test_survivor_remains_active_through_expired_dialog_teardown(self):
-        result = check_concurrent_expiry(self.packets, self.probe)
+        self.prepare_calls()
+        self.probe["sessions_after_expiry"] = self.probe.pop("sessions_after_teardown")
+        result = check_concurrent_teardown(self.packets, self.probe, "expired")
         self.assertTrue(result["passed"], result)
 
     def test_sequential_calls_are_not_a_concurrency_proof(self):
+        self.prepare_calls()
         survivor_bye = next(row for row in self.packets if row["frame"] == "60")
         survivor_bye["frame"] = "30"
-        result = check_concurrent_expiry(self.packets, self.probe)
+        result = check_concurrent_teardown(self.packets, self.probe, "expired")
         self.assertEqual(result["errors"], ["preserved call must outlive the expired dialog"])
 
     def test_call_ids_must_be_distinct(self):
+        self.prepare_calls()
         self.probe["calls"][1]["alternate"] = "alternate"
-        result = check_concurrent_expiry(self.packets, self.probe)
+        result = check_concurrent_teardown(self.packets, self.probe, "expired")
         self.assertEqual(result["errors"], ["expected four distinct Call-IDs in the probe"])
+
+    def test_survivor_remains_active_through_canceled_dialog_teardown(self):
+        self.prepare_calls("canceled")
+        result = check_concurrent_teardown(self.packets, self.probe, "canceled")
+        self.assertTrue(result["passed"], result)
+
+    def test_cancel_requires_a_correlated_ack(self):
+        self.prepare_calls("canceled")
+        self.packets = [row for row in self.packets if row["frame"] != "44"]
+        result = check_concurrent_teardown(self.packets, self.probe, "canceled")
+        self.assertIn("canceled: ingress: missing transaction ACK for 487", result["errors"])
+
+    def test_survivor_must_acknowledge_both_legs_before_the_canceled_2xx(self):
+        self.prepare_calls("canceled")
+        alternate_ack = next(row for row in self.packets if row["frame"] == "6")
+        alternate_ack["frame"] = "32"
+        result = check_concurrent_teardown(self.packets, self.probe, "canceled")
+        self.assertEqual(result["errors"], ["preserved call must be established before the canceled dialog's 2xx"])
 
 
 class SetupConfirmRaceTest(unittest.TestCase):

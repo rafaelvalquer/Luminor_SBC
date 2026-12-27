@@ -1,10 +1,10 @@
-"""Keep one confirmed call active while another times out before TM selection."""
+"""Keep a confirmed call active while a second setup attempt ends."""
 
+import argparse
 import json
 import re
 import select
 import socket
-import sys
 import time
 import uuid
 from contextlib import ExitStack
@@ -26,14 +26,15 @@ def field(headers, name):
 
 
 class Call:
-    def __init__(self, caller, *, expires):
+    def __init__(self, caller, mode):
         packet, self.headers, self.uri, call_id = invite("7000", CALLER[0])
         self.id = call_id.split(":", 1)[1].strip()
         caller.sendto(packet, SBC)
         self.started = time.monotonic()
         self.events = {}
         self.legs = {}
-        self.expires = expires
+        self.mode = mode
+        self.answer_at = None
         self.dialog = None
 
     def mark(self, name):
@@ -52,32 +53,39 @@ class Call:
             answer(endpoint, packet, peer, "100 Trying")
         elif role == "alternate" and event in ("CANCEL", "BYE"):
             answer(endpoint, packet, peer, "200 OK", tag=True)
-        elif role == "caller" and event == "408/INVITE":
+        elif role == "caller" and event in ("408/INVITE", "487/INVITE"):
             caller.sendto(wire([f"ACK {self.uri} SIP/2.0", *self.headers, headers["to"], "CSeq: 1 ACK"]), SBC)
         elif role == "caller" and event == "200/INVITE":
             contact = field(headers, "contact").split("<", 1)[1].split(">", 1)[0]
             self.dialog = contact, headers["to"]
             self.in_dialog(caller, "ACK", 1)
 
-    def advance(self, primary, alternate):
+    def advance(self, caller, primary, alternate):
         if "primary" in self.legs and "sent:503" not in self.events:
             if time.monotonic() - self.started >= 2:
                 _, packet, peer = self.legs["primary"]
                 answer(primary, packet, peer, "503 Service Unavailable", tag=True)
                 self.mark("sent:503")
-        if "alternate" in self.legs and "sent:200" not in self.events:
+        if "alternate" in self.legs and self.answer_at is None:
             _, packet, peer = self.legs["alternate"]
             headers = reply_fields(packet)
-            tag = "lab-hold-confirm" if self.expires else "lab-normal-confirm"
-            body = SDP.format(port=22002 if self.expires else 22000)
+            paused = self.mode != "preserved"
+            tag = "lab-hold-confirm" if paused else "lab-normal-confirm"
+            body = SDP.format(port=22002 if paused else 22000)
             alternate.sendto(wire(["SIP/2.0 200 OK", headers["via"], headers["from"],
                                    headers["to"] + ";tag=" + tag, headers["call-id"], headers["cseq"],
                                    "Contact: <sip:lab@192.168.56.31:5060>",
                                    "Content-Type: application/sdp"], body), peer)
             self.mark("sent:200")
+            self.answer_at = time.monotonic()
+        if (self.mode == "canceled" and self.answer_at is not None and "sent:CANCEL" not in self.events
+                and time.monotonic() - self.answer_at >= .5):
+            caller.sendto(wire([f"CANCEL {self.uri} SIP/2.0", *self.headers,
+                                f"To: <{self.uri}>", "CSeq: 1 CANCEL"]), SBC)
+            self.mark("sent:CANCEL")
 
 
-def main(out):
+def run(out, mode):
     with ExitStack() as stack:
         sockets = {}
         for role, address in (("caller", CALLER), ("primary", PRIMARY), ("alternate", ALTERNATE)):
@@ -85,7 +93,7 @@ def main(out):
             endpoint.bind(address)
             sockets[endpoint] = role
         caller, primary, alternate = sockets
-        survivor = Call(caller, expires=False)
+        survivor = Call(caller, "preserved")
         calls = [survivor]
         original_sessions = []
         retained_sessions = None
@@ -107,11 +115,11 @@ def main(out):
                     call, = matches
                 call.receive(role, event, endpoint, packet, peer, headers, caller)
             for call in calls:
-                call.advance(primary, alternate)
+                call.advance(caller, primary, alternate)
             if len(calls) == 1 and "alternate:ACK" in survivor.events:
                 original_sessions = request("list")["calls"]
                 assert len(original_sessions) == 1, original_sessions
-                calls.append(Call(caller, expires=True))
+                calls.append(Call(caller, mode))
             if len(calls) == 2 and "alternate:BYE" in calls[1].events and retained_sessions is None:
                 sessions = request("list")["calls"]
                 if sessions == original_sessions:
@@ -124,18 +132,25 @@ def main(out):
         while (remaining := len(request("list")["calls"])) and time.monotonic() < deadline:
             time.sleep(.1)
         result = {
-            "calls": [{"mode": "expired" if call.expires else "preserved", "ingress": call.id,
+            "calls": [{"mode": call.mode, "ingress": call.id,
                        "alternate": call.legs.get("alternate", [None])[0], "events": call.events}
                       for call in calls],
-            "sessions_after_expiry": retained_sessions,
+            "sessions_after_teardown": retained_sessions,
             "sessions_remaining": remaining,
         }
         (out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
-        expired = calls[1]
         assert retained_sessions == 1 and remaining == 0, result
         assert "caller:200/BYE" in survivor.events and "caller:408/INVITE" not in survivor.events, result
-        assert "caller:408/INVITE" in expired.events and "caller:200/INVITE" not in expired.events, result
+        stopped = calls[1]
+        final = "caller:487/INVITE" if mode == "canceled" else "caller:408/INVITE"
+        assert final in stopped.events and "caller:200/INVITE" not in stopped.events, result
+        if mode == "canceled":
+            assert "caller:200/CANCEL" in stopped.events, result
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--mode", choices=("expired", "canceled"), default="expired")
+    args = parser.parse_args()
+    run(args.output, args.mode)

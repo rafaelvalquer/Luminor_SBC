@@ -144,17 +144,20 @@ def check_capture(packets, expect):
     return {"passed": not errors, "errors": errors, "frames": report}
 
 
-def check_concurrent_expiry(packets, probe):
+def check_concurrent_teardown(packets, probe, stopped_mode):
     reports = {}
     errors = []
     calls = probe.get("calls", [])
     modes = {call.get("mode") for call in calls}
-    if len(calls) != 2 or modes != {"preserved", "expired"}:
-        errors.append("expected one preserved and one expired call")
+    if len(calls) != 2 or modes != {"preserved", stopped_mode}:
+        errors.append(f"expected one preserved and one {stopped_mode} call")
     call_ids = [call.get(leg) for call in calls for leg in ("ingress", "alternate")]
     if len(set(call_ids)) != 4 or not all(call_ids):
         errors.append("expected four distinct Call-IDs in the probe")
-    if probe.get("sessions_after_expiry") != 1 or probe.get("sessions_remaining") != 0:
+    survivors = probe.get("sessions_after_teardown")
+    if survivors is None and stopped_mode == "expired":
+        survivors = probe.get("sessions_after_expiry")
+    if survivors != 1 or probe.get("sessions_remaining") != 0:
         errors.append("expected one surviving media session followed by a complete drain")
     if errors:
         return {"passed": False, "errors": errors, "frames": reports}
@@ -166,12 +169,13 @@ def check_concurrent_expiry(packets, probe):
         reports[mode] = result["frames"]
         errors.extend(f"{mode}: {error}" for error in result["errors"])
     if not errors:
-        preserved_ingress = reports["preserved"]["ingress"]
-        expired_alternate = reports["expired"]["alternate"]
-        if min(preserved_ingress["ack"]) >= min(expired_alternate["final"]):
-            errors.append("preserved call must be established before the expiring 2xx")
-        if min(expired_alternate["bye_200"]) >= min(preserved_ingress["bye"]):
-            errors.append("preserved call must outlive the expired dialog")
+        preserved = reports["preserved"]
+        stopped_alternate = reports[stopped_mode]["alternate"]
+        established = max(min(leg["ack"]) for leg in preserved.values())
+        if established >= min(stopped_alternate["final"]):
+            errors.append(f"preserved call must be established before the {stopped_mode} dialog's 2xx")
+        if min(stopped_alternate["bye_200"]) >= min(preserved["ingress"]["bye"]):
+            errors.append(f"preserved call must outlive the {stopped_mode} dialog")
     return {"passed": not errors, "errors": errors, "frames": reports}
 
 
@@ -181,11 +185,14 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--expect", choices=("expired", "preserved", "canceled"))
     mode.add_argument("--concurrent-expiry", metavar="PROBE_JSON")
+    mode.add_argument("--concurrent-cancel", metavar="PROBE_JSON")
     args = parser.parse_args()
     packets = load_capture(args.capture)
-    if args.concurrent_expiry:
-        with open(args.concurrent_expiry, encoding="utf-8") as source:
-            result = check_concurrent_expiry(packets, json.load(source))
+    probe_path = args.concurrent_expiry or args.concurrent_cancel
+    if probe_path:
+        with open(probe_path, encoding="utf-8") as source:
+            stopped_mode = "canceled" if args.concurrent_cancel else "expired"
+            result = check_concurrent_teardown(packets, json.load(source), stopped_mode)
     else:
         result = check_capture(packets, args.expect)
     print(json.dumps(result, indent=2))
