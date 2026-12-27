@@ -51,3 +51,23 @@ A série final está em `.work/p4-api-inventory-proof-20261227-212818`. A Manage
 | 4×1 | PASS funcional | 6 × 200 | 200 → 503 → 200 | 1.811 / 0 | `2672e60ccf8c034c43b24cf8d8e3e99b194c4c83cee88fe6c6f3c0a7b5be3456` |
 
 O `ng.json` inclui os inventários 200 antes e depois do 503 e identifica o set suspenso 44 e o set de controle 43. Uma tentativa preliminar ficou interrompida por HTTP 429 na sequência de logins. O cliente agora repete uma vez após o intervalo anunciado. Outra tentativa parou num timeout de socket durante o ciclo SIP/RTP de 1×4, sem conclusão sobre a causa. Os diretórios das tentativas foram preservados. Saúde e estatísticas por daemon, CDR, Console e medições de capacidade continuam pendentes.
+
+## Métricas e disponibilidade NG por set
+
+O mapa `LUMINOR_LAB_MEDIA_NG_SETS` habilita o fan-out NG de estatísticas e disponibilidade. As consultas usam IPv4 loopback, em paralelo, com até oito endpoints e prazo de um segundo por coleta. `GET /api/v1/media/health`, protegido por `media:read`, retorna um `reachable` por set mesmo quando outro falha. Esse sinal representa resposta ao ping NG. Saúde de serviço, capacidade e qualidade RTP têm verificações próprias.
+
+O Node Agent conserva o cache de cinco segundos das estatísticas. Se uma coleta renovada falhar em qualquer set, a API de métricas retorna HTTP 503 e o stream emite `unavailable`. O relatório de estatísticas soma gauges e valores absolutos e mantém as amostras individuais. No Prometheus experimental, um contador tem série própria por `set_id` para preservar o reset de cada daemon. Calcule o total de taxas com `sum(rate(luminor_sbc_rtpengine_relayed_packets_by_set_total[5m]))`. O perfil padrão continua expondo as mesmas séries de um daemon. A revisão independente conferiu a janela do cache, o isolamento dos contadores por daemon no Prometheus experimental e o limite de coleta.
+
+Use o procedimento da série autenticada no mesmo Docker e o mesmo mapa de CPUs. Nas seis fases SIP do canário, a sessão por set em Prometheus deve coincidir com o inventário NG. No repouso inicial e após a drenagem, compare os contadores de encaminhamento de cada set diretamente com o NG. Durante a pausa, confirme que apenas o daemon suspenso aparece indisponível e que as métricas voltam após o cache expirar e o daemon responder.
+
+A série `.work/p4-observability-proof-20261227-213459` passou nas 18 fases do ciclo. O Node Agent tinha SHA-256 `107ffba215cfb594d6f597c4875b8f40e0ba863e406637622c03a16b7cb7cafb` e a API `871af0821a0fcb6b6b2da40ef5c5e60225b2e8dffb382a90a136b0e5cb09010f`. Os seis inventários de cada braço e as respostas de saúde e métricas são verificáveis pelo `ng.json`. Os deltas medidos foram os mesmos pelos contadores NG e pelo Prometheus.
+
+| Braço | Pacotes encaminhados por set | Capturados / descartes | Resultado | SHA-256 de `result.json` |
+| --- | --- | ---: | --- | --- |
+| 1×4 | 504 | 1.470 / 0 | PASS funcional | `eaffa684e36387bba0820f42cd4231c5f3f169b7d4b64cacb6cd556b80e4dc13` |
+| 2×2 | 252 + 252 | 1.663 / 0 | PASS funcional | `d41409ced35ad330c013c4e0d3fd4ba0836ead0587be520ab1b5fbbe536c81b1` |
+| 4×1 | 126 + 126 + 126 + 126 | 1.987 / 0 | PASS funcional | `439181a319ad6bab061ea38e7777f4140aabb942b2c9323e330c9df9a7db4bba` |
+
+Nos dois braços múltiplos, o set 44 ficou indisponível enquanto os demais continuaram acessíveis. A rota de saúde manteve HTTP 200 com a indicação por set e as métricas retornaram HTTP 503 até a recuperação. Os três braços terminaram drenados e sem processos residuais. Passaram 109 regressões Python, a suíte Go de aplicações e pacotes internos, e vet e detector de corridas dos pacotes afetados. A prova não mede capacidade. Console compilado, serviço CDR e observabilidade de unidade e processo precisam integrar a próxima rodada.
+
+O pré-flight do CDR no 2×2 aprovou `opensips -C` com o runtime selado e os módulos `cfgutils`, `cachedb_local`, `event_datagram` e `event_flatstore` da imagem do canário. A primeira tentativa foi preservada com a falha de resolução de `event_flatstore`. A segunda confirmou o parser, a configuração SHA-256 `4e0e8df4a263b5b86cf76e48c1d0993cf4ea9362e88b59fa7c777cfcf527105e` e os hashes dos quatro módulos em `.work/p4-cdr-parser-20261227-213459/parser-with-flatstore.log`. O teste de início do processo e da escrita de CDR no PostgreSQL permanece pendente.

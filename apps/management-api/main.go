@@ -213,6 +213,15 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	router.Get("/api/v1/cdr/routing/metrics", collectors.cdr.credential.allowScrape(routingMetrics, requirePermission(store, "system:read")(routingMetrics)))
 	mediaPermission := requirePermission(store, "media:read")
 	mediaRead := router.With(mediaPermission)
+	mediaRead.Get("/api/v1/media/health", func(w http.ResponseWriter, r *http.Request) {
+		var report media.HealthReport
+		status, err := agentRequest(r.Context(), client, "/v1/media/health", &report)
+		if err != nil || status != http.StatusOK || len(report.Instances) == 0 {
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "media health unavailable"})
+			return
+		}
+		jsonResponse(w, http.StatusOK, report)
+	})
 	mediaRead.Get("/api/v1/media/transcoding/instances", func(w http.ResponseWriter, r *http.Request) {
 		var report system.TranscodingReport
 		status, err := agentRequest(r.Context(), client, "/v1/media/transcoding/instances", &report)

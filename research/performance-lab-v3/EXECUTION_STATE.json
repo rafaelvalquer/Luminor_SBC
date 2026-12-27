@@ -23,7 +23,19 @@
         "4x1": "2672e60ccf8c034c43b24cf8d8e3e99b194c4c83cee88fe6c6f3c0a7b5be3456"
       }
     },
-    "next": "Saúde e estatísticas por daemon, Console e CDR no perfil completo"
+    "observability": {
+      "classification": "PASS_FUNCIONAL",
+      "directory": ".work/p4-observability-proof-20261227-213459",
+      "operator_snapshots_verified": 18,
+      "unavailable_and_recovered": 2,
+      "relayed_packets_per_arm": 504,
+      "result_sha256": {
+        "1x4": "eaffa684e36387bba0820f42cd4231c5f3f169b7d4b64cacb6cd556b80e4dc13",
+        "2x2": "d41409ced35ad330c013c4e0d3fd4ba0836ead0587be520ab1b5fbbe536c81b1",
+        "4x1": "439181a319ad6bab061ea38e7777f4140aabb942b2c9323e330c9df9a7db4bba"
+      }
+    },
+    "next": "Console e CDR no perfil completo, com identificação de unidades e custo dos processos"
   },
   "hostinger_full_profile_f": {
     "host_alias": "luminor-hostinger-vps",

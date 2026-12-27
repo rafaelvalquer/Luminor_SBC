@@ -4,12 +4,13 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
 )
 
-func mediaStatistics(ctx context.Context, client *http.Client) *media.Statistics {
-	var statistics *media.Statistics
+func mediaStatistics(ctx context.Context, client *http.Client) *media.StatisticsReport {
+	var statistics *media.StatisticsReport
 	status, err := agentRequest(ctx, client, "/v1/media/statistics", &statistics)
 	if err != nil || status != http.StatusOK {
 		return nil
@@ -34,20 +35,40 @@ func mediaMetrics(client *http.Client) http.HandlerFunc {
 		setPrometheusHeaders(w)
 		for _, metric := range []struct {
 			name, help, kind string
-			value            uint64
+			value            func(media.Statistics) uint64
 		}{
-			{"sessions", "Current RTPengine sessions across all origins.", "gauge", statistics.Sessions},
-			{"transcoded_media", "Current media streams reported as transcoding by RTPengine.", "gauge", statistics.TranscodedMedia},
-			{"packets_per_second", "Packet rate reported by RTPengine.", "gauge", statistics.PacketsPerSecond},
-			{"bytes_per_second", "Byte rate reported by RTPengine.", "gauge", statistics.BytesPerSecond},
-			{"relayed_packets_total", "Packets relayed since RTPengine started.", "counter", statistics.RelayedPackets},
-			{"relay_errors_total", "Packet relay errors since RTPengine started.", "counter", statistics.RelayErrors},
-			{"rejected_sessions_total", "Sessions rejected since RTPengine started.", "counter", statistics.RejectedSessions},
+			{"sessions", "Current RTPengine sessions across all origins.", "gauge", func(s media.Statistics) uint64 { return s.Sessions }},
+			{"transcoded_media", "Current media streams reported as transcoding by RTPengine.", "gauge", func(s media.Statistics) uint64 { return s.TranscodedMedia }},
+			{"packets_per_second", "Packet rate reported by RTPengine.", "gauge", func(s media.Statistics) uint64 { return s.PacketsPerSecond }},
+			{"bytes_per_second", "Byte rate reported by RTPengine.", "gauge", func(s media.Statistics) uint64 { return s.BytesPerSecond }},
+			{"relayed_packets_total", "Packets relayed since RTPengine started.", "counter", func(s media.Statistics) uint64 { return s.RelayedPackets }},
+			{"relay_errors_total", "Packet relay errors since RTPengine started.", "counter", func(s media.Statistics) uint64 { return s.RelayErrors }},
+			{"rejected_sessions_total", "Sessions rejected since RTPengine started.", "counter", func(s media.Statistics) uint64 { return s.RejectedSessions }},
 		} {
 			name := "luminor_sbc_rtpengine_" + metric.name
-			if _, err := fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s %s\n%s %d\n",
-				name, metric.help, name, metric.kind, name, metric.value); err != nil {
+			base, counter := strings.CutSuffix(name, "_total")
+			// Only each daemon's own counter has a coherent restart boundary.
+			if !counter || len(statistics.Instances) == 0 {
+				if _, err := fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s %s\n%s %d\n",
+					name, metric.help, name, metric.kind, name, metric.value(statistics.Statistics)); err != nil {
+					return
+				}
+			}
+			if len(statistics.Instances) == 0 {
+				continue
+			}
+			name = base + "_by_set"
+			if counter {
+				name += "_total"
+			}
+			if _, err := fmt.Fprintf(w, "# HELP %s %s Reported per configured media set.\n# TYPE %s %s\n",
+				name, metric.help, name, metric.kind); err != nil {
 				return
+			}
+			for _, instance := range statistics.Instances {
+				if _, err := fmt.Fprintf(w, "%s{set_id=\"%d\"} %d\n", name, instance.SetID, metric.value(instance.Statistics)); err != nil {
+					return
+				}
 			}
 		}
 	}

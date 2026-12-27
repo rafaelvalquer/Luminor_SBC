@@ -402,6 +402,10 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                     inventory.management = ManagementProbe()
                     inventory.management.authenticate(credentials)
                     inventory.evidence["management_controls"] = inventory.management.evidence
+                    inventory.ng_packets = lambda: {
+                        str(daemon.set_id): ng.statistics(port=daemon.ng_port)["totalstatistics"]["relayedpackets"]
+                        for daemon in layout
+                    }
 
             def observe_hold(edge, rounds):
                 clocks = {name: process_cpu_ticks(value["pid_namespace_local"]) for name, value in actions.items()}
@@ -424,15 +428,17 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                             if not ng.ping(port=ports[0], timeout=0.2):
                                 raise RuntimeError("set de controle indisponível durante a falha NG")
                             api_controls["healthy_control_set"] = layout[0].set_id
-                            inventory.management.unavailable(layout[1])
+                            inventory.management.unavailable(layout[1], layout)
                         finally:
                             paused.send_signal(signal.SIGCONT)
                         wait_for(lambda: ng.ping(port=ports[1], timeout=0.2), 4, "recuperação NG")
-                        api_controls["after_recovery"] = inventory.check_management("após a recuperação NG", snapshot(ports))
+                        api_controls["after_recovery"] = inventory.check_management(
+                            "após a recuperação NG", snapshot(ports), recovering=True)
                 lanes = exercise(layout, daemons, dialogs=args.dialogs, hold_seconds=args.media_hold_seconds,
                                  hold_observer=observe_hold,
                                  inventory_observer=inventory.check if inventory is not None else None)
                 if inventory is not None and inventory.management is not None:
+                    inventory.record_packet_deltas()
                     inventory.management.finish()
             finally:
                 os.sched_setaffinity(0, allowed)

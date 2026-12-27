@@ -125,7 +125,18 @@ func handlerWithHealth(healthHistory http.HandlerFunc) http.Handler {
 	})
 	var mediaCounter, linuxCounter, sipCounter collectionCounter
 	collectSIP := os.Getenv("LUMINOR_SBC_SIP_METRICS") == "1"
-	mux.HandleFunc("GET /v1/media/statistics", statisticsHandler(media.ReadStatistics, "media statistics unavailable", &mediaCounter))
+	readMediaStatistics, readMediaHealth := media.ConfiguredObservability()
+	mux.HandleFunc("GET /v1/media/statistics", statisticsHandler(readMediaStatistics, "media statistics unavailable", &mediaCounter))
+	if readMediaHealth != nil {
+		mux.HandleFunc("GET /v1/media/health", func(w http.ResponseWriter, r *http.Request) {
+			report, err := readMediaHealth(r.Context())
+			if err != nil {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "media health unavailable"})
+				return
+			}
+			writeJSON(w, http.StatusOK, report)
+		})
+	}
 	mux.HandleFunc("GET /v1/system/statistics", statisticsHandler(system.ReadLinuxStatistics, "Linux statistics unavailable", &linuxCounter))
 	if collectSIP {
 		mux.HandleFunc("GET /v1/sip/statistics", statisticsHandler(sipmetrics.NewLocalReader(), "SIP statistics unavailable", &sipCounter))

@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-P4-OBSERVABILITY | PASS funcional | Estatísticas e disponibilidade NG autenticadas em 1×4, 2×2 e 4×1. Deltas por set reconciliados, dois 503 e recuperação com sessões drenadas. [Evidências](results/P4-INVENTORY.md#métricas-e-disponibilidade-ng-por-set) |
 | FULL-SBC-P4-INVENTORY-AUTH | PASS funcional da Media API | Role operator atravessou API, Node Agent e todos os sockets NG em 1×4, 2×2 e 4×1. Dois controles de perda e recuperação de daemon. [Evidências](results/P4-INVENTORY.md#reprodução-com-management-api-e-postgresql) |
 | FULL-SBC-P4-INVENTORY | PASS funcional de CLI e Node Agent | 1×4, 2×2 e 4×1 conciliados com NG do vazio inicial à drenagem. 18 respostas HTTP 200, dois negativos do CLI, zero descartes e processos residuais. API autenticada e saúde por daemon pendentes. [Evidências](results/P4-INVENTORY.md) |
 | FULL-SBC-HOSTINGER-RC2-ACK | PASS diagnóstico e regressão da fixture | Três diálogos de carga pareados nas duas pernas e no NG. ACK repetido com outra branch reproduziu falha no SIPp original. Gerador corrigido respondeu ao BYE em PCMA e G.729 e preservou a rejeição de OPTIONS inesperado. [Evidências](results/HOSTINGER-RC2-BYE.md) |

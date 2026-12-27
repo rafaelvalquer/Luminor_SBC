@@ -72,34 +72,24 @@ func parseLabSets(value string) ([]labSet, error) {
 }
 
 func listLabSets(ctx context.Context, sets []labSet) (SessionList, error) {
-	ctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	var group sync.WaitGroup
-	samples := make([]SessionList, len(sets))
-	for i, set := range sets {
-		group.Go(func() {
-			reply, err := listAt(ctx, fmt.Sprintf("127.0.0.1:%d", set.port))
-			if err != nil {
-				cancel(fmt.Errorf("media set %d unavailable: %w", set.id, err))
-				return
+	samples, err := queryLabSets(ctx, sets, func(ctx context.Context, address string) (SessionList, error) {
+		reply, err := listAt(ctx, address)
+		if err != nil {
+			return SessionList{}, err
+		}
+		if len(reply.Calls) > ListLimit {
+			return SessionList{}, errors.New("exceeded session listing limit")
+		}
+		seen := make(map[string]bool, len(reply.Calls))
+		for _, id := range reply.Calls {
+			if id == "" || seen[id] {
+				return SessionList{}, errors.New("empty or duplicate session ID")
 			}
-			if len(reply.Calls) > ListLimit {
-				cancel(fmt.Errorf("media set %d exceeded its listing limit", set.id))
-				return
-			}
-			seen := make(map[string]bool, len(reply.Calls))
-			for _, id := range reply.Calls {
-				if id == "" || seen[id] {
-					cancel(fmt.Errorf("media set %d returned an empty or duplicate session ID", set.id))
-					return
-				}
-				seen[id] = true
-			}
-			samples[i] = reply
-		})
-	}
-	group.Wait()
-	if err := context.Cause(ctx); err != nil {
+			seen[id] = true
+		}
+		return reply, nil
+	})
+	if err != nil {
 		return SessionList{}, err
 	}
 
@@ -120,4 +110,26 @@ func listLabSets(ctx context.Context, sets []labSet) (SessionList, error) {
 		return SessionList{}, errors.New("media inventory exceeded the agent response limit")
 	}
 	return result, nil
+}
+
+func queryLabSets[T any](ctx context.Context, sets []labSet, query func(context.Context, string) (T, error)) ([]T, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	var group sync.WaitGroup
+	samples := make([]T, len(sets))
+	for i, set := range sets {
+		group.Go(func() {
+			sample, err := query(ctx, fmt.Sprintf("127.0.0.1:%d", set.port))
+			if err != nil {
+				cancel(fmt.Errorf("media set %d unavailable: %w", set.id, err))
+				return
+			}
+			samples[i] = sample
+		})
+	}
+	group.Wait()
+	if err := context.Cause(ctx); err != nil {
+		return nil, err
+	}
+	return samples, nil
 }

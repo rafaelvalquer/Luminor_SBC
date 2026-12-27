@@ -16,11 +16,36 @@ func TestMediaMetricsAuthentication(t *testing.T) {
 		return nil, nil
 	})}
 	handler := routes(client, auth.Store{}, t.Context(), scrapeCredentials{})
-	for _, path := range []string{"/api/v1/media/metrics", "/api/v1/media/metrics/stream", "/api/v1/system/metrics"} {
+	for _, path := range []string{"/api/v1/media/metrics", "/api/v1/media/metrics/stream", "/api/v1/media/health", "/api/v1/system/metrics"} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
 		if response.Code != http.StatusUnauthorized {
 			t.Fatalf("%s returned %d without credentials", path, response.Code)
+		}
+	}
+}
+
+func TestMediaMetricsKeepCounterRestartBoundaries(t *testing.T) {
+	client := &http.Client{Transport: compilerTestTransport(func(*http.Request) (*http.Response, error) {
+		body := "{\"sessions\":3,\"relayed_packets\":30,\"instances\":[{\"set_id\":43,\"sessions\":2,\"relayed_packets\":10},{\"set_id\":44,\"sessions\":1,\"relayed_packets\":20}]}"
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	response := httptest.NewRecorder()
+	mediaMetrics(client).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/media/metrics", nil))
+	body := response.Body.String()
+	if response.Code != http.StatusOK || strings.Contains(body, "luminor_sbc_rtpengine_relayed_packets_total") {
+		t.Fatalf("unexpected response: %d %s", response.Code, body)
+	}
+	for _, expected := range []string{
+		"\nluminor_sbc_rtpengine_sessions 3\n",
+		"\nluminor_sbc_rtpengine_sessions_by_set{set_id=\"43\"} 2\n",
+		"\nluminor_sbc_rtpengine_sessions_by_set{set_id=\"44\"} 1\n",
+		"# TYPE luminor_sbc_rtpengine_relayed_packets_by_set_total counter\n",
+		"\nluminor_sbc_rtpengine_relayed_packets_by_set_total{set_id=\"43\"} 10\n",
+		"\nluminor_sbc_rtpengine_relayed_packets_by_set_total{set_id=\"44\"} 20\n",
+	} {
+		if !strings.Contains(body, expected) {
+			t.Errorf("missing series %q", expected)
 		}
 	}
 }

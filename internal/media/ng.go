@@ -42,7 +42,11 @@ type ngReply struct {
 }
 
 func ReadStatistics(ctx context.Context) (Statistics, error) {
-	reply, err := request(ctx, "statistics", "ok", 0)
+	return statisticsAt(ctx, controlAddress)
+}
+
+func statisticsAt(ctx context.Context, address string) (Statistics, error) {
+	reply, err := requestAt(ctx, address, "statistics", "ok", 0)
 	if err != nil {
 		return Statistics{}, err
 	}

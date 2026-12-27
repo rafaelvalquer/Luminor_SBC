@@ -13,6 +13,26 @@ from pathlib import Path
 ENV = "LUMINOR_LAB_MEDIA_NG_SETS"
 LIST_LIMIT = 64
 HTTP_LIMIT = 128 * 1024
+METRICS_LIMIT = 512 * 1024
+SESSIONS_PATH = "/api/v1/media/sessions"
+METRICS_PATH = "/api/v1/media/metrics"
+HEALTH_PATH = "/api/v1/media/health"
+
+
+class StaleMetrics(ValueError):
+    """A amostra pode pertencer a uma janela anterior do cache do Node Agent."""
+
+
+def wait_metrics(probe, timeout=7):
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            return probe()
+        except StaleMetrics:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            time.sleep(min(0.25, remaining))
 
 
 def validate_management_credentials(credentials, arm):
@@ -55,6 +75,49 @@ def verify_inventory(payload, layout, expected, source="CLI"):
         offset += len(call_ids)
 
 
+def verify_metrics(body, sessions):
+    if not isinstance(body, str):
+        raise ValueError("métricas RTPengine não vieram em texto Prometheus")
+
+    def values(name, labels):
+        metric = f"luminor_sbc_rtpengine_{name}"
+        samples = {}
+        for line in body.splitlines():
+            if not re.match(rf"^{metric}(?=[{{\s]|$)", line):
+                continue
+            match = re.fullmatch(rf"{metric}{labels}\s+([0-9]+)", line)
+            if match is None or match[1] in samples:
+                raise ValueError(f"amostra inválida ou duplicada de {metric}")
+            samples[match[1]] = int(match[2])
+        return samples
+
+    per_set_label = r'\{set_id="([0-9]+)"\}'
+    actual = values("sessions_by_set", per_set_label)
+    packets = values("relayed_packets_by_set_total", per_set_label)
+    expected = {str(set_id): count for set_id, count in sessions.items()}
+    if actual.keys() != expected.keys() or packets.keys() != expected.keys():
+        raise ValueError("métricas RTPengine não cobrem todos os sets do inventário NG")
+    if values("sessions", "()") != {"": sum(actual.values())}:
+        raise ValueError("sessões agregadas RTPengine divergem da soma por set")
+    if values("relayed_packets_total", "()"):
+        raise ValueError("contador agregado legado presente no perfil RTPengine por set")
+    if actual != expected:
+        raise StaleMetrics("métricas RTPengine divergem do inventário NG por set")
+    return {"sessions_by_set": actual, "relayed_packets_by_set": packets,
+            "relayed_packets_sum": sum(packets.values())}
+
+
+def verify_health(body, layout, unavailable=None):
+    instances = body.get("instances") if isinstance(body, dict) else None
+    if not isinstance(instances, list) or len(instances) != len(layout):
+        raise ValueError("saúde RTPengine não cobre todos os sets")
+    for daemon, instance in zip(layout, instances, strict=True):
+        if (not isinstance(instance, dict) or type(instance.get("set_id")) is not int
+                or instance["set_id"] != daemon.set_id
+                or instance.get("reachable") is not (daemon.set_id != unavailable)):
+            raise ValueError(f"saúde RTPengine inesperada no set {daemon.set_id}")
+
+
 class AgentConnection(http.client.HTTPConnection):
     def __init__(self, socket_path):
         super().__init__("localhost", timeout=8)
@@ -75,6 +138,7 @@ class ManagementProbe:
 
     def request(self, method, path, payload=None, authenticated=True):
         headers = {}
+        limit = METRICS_LIMIT if path == METRICS_PATH else HTTP_LIMIT
         if payload is not None:
             headers["Content-Type"] = "application/json"
             payload = json.dumps(payload)
@@ -84,18 +148,28 @@ class ManagementProbe:
             with ManagementConnection() as connection:
                 connection.request(method, path, body=payload, headers=headers)
                 with connection.getresponse() as response:
-                    body = response.read(HTTP_LIMIT + 1)
-                    if len(body) > HTTP_LIMIT:
+                    body = response.read(limit + 1)
+                    if len(body) > limit:
                         raise ValueError("resposta da Management API excede o limite")
+                    if body and path == METRICS_PATH and response.status == 200:
+                        return response.status, body.decode("utf-8")
                     return response.status, json.loads(body) if body else None
         except (OSError, http.client.HTTPException, json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise ValueError(f"resposta inválida da Management API em {method} {path}") from exc
 
     def authenticate(self, credentials):
-        path = "/api/v1/media/sessions"
-        anonymous, _ = self.request("GET", path)
-        if anonymous != 401:
-            raise ValueError(f"inventário sem sessão retornou HTTP {anonymous}")
+        paths = (SESSIONS_PATH, METRICS_PATH, HEALTH_PATH)
+
+        def check_access(expected):
+            results = {}
+            for path in paths:
+                status, _ = self.request("GET", path)
+                if status != expected:
+                    raise ValueError(f"{path} retornou HTTP {status} no controle de acesso (esperado {expected})")
+                results[path] = status
+            return results
+
+        anonymous = check_access(401)
         password = (credentials / "password").read_text().strip()
         self.token = self.login({"username": "admin", "password": password})
         tokens = {}
@@ -106,14 +180,13 @@ class ManagementProbe:
                 raise ValueError(f"criação do {role} retornou HTTP {creation_status}")
             tokens[role] = self.login(data)
         self.token = tokens["viewer"]
-        forbidden, _ = self.request("GET", path)
-        if forbidden != 403:
-            raise ValueError(f"inventário com viewer retornou HTTP {forbidden}")
+        forbidden = check_access(403)
         self.token = tokens["operator"]
-        operator, _ = self.request("GET", path)
-        if operator != 200:
-            raise ValueError(f"inventário com operator retornou HTTP {operator}")
-        self.evidence.update(anonymous=anonymous, viewer=forbidden, operator=operator)
+        operator = check_access(200)
+        self.evidence.update(anonymous=anonymous[SESSIONS_PATH], viewer=forbidden[SESSIONS_PATH],
+                             operator=operator[SESSIONS_PATH], access_by_role={
+                                 "anonymous": anonymous, "viewer": forbidden, "operator": operator,
+                             })
 
     def login(self, credentials):
         status, body = self.request("POST", "/api/v1/auth/login", credentials, authenticated=False)
@@ -125,11 +198,28 @@ class ManagementProbe:
             raise ValueError(f"login {credentials['username']} retornou HTTP {status}")
         return body["access_token"]
 
-    def unavailable(self, daemon):
-        status, body = self.request("GET", "/api/v1/media/sessions")
+    def unavailable(self, daemon, layout):
+        status, body = self.request("GET", SESSIONS_PATH)
         if status != 503 or body != {"error": "media sessions unavailable"}:
             raise ValueError(f"inventário incompleto da Management API retornou HTTP {status}")
-        self.evidence["unavailable"] = {"status": status, "set_id": daemon.set_id, "ng_port": daemon.ng_port}
+        def metrics_unavailable():
+            status, body = self.request("GET", METRICS_PATH)
+            if status == 200:
+                raise StaleMetrics("métricas parciais da Management API continuaram em HTTP 200")
+            if status != 503 or body != {"error": "media statistics unavailable"}:
+                raise ValueError(f"resposta inesperada de métricas da Management API durante pausa: HTTP {status}")
+            return {"status": status, "body": body}
+
+        metrics = wait_metrics(metrics_unavailable)
+        health_status, health = self.request("GET", HEALTH_PATH)
+        if health_status != 200:
+            raise ValueError(f"saúde parcial da Management API retornou HTTP {health_status}")
+        verify_health(health, layout, unavailable=daemon.set_id)
+        self.evidence["unavailable"] = {
+            "status": status, "set_id": daemon.set_id, "ng_port": daemon.ng_port,
+            "metrics": metrics,
+            "health": {"status": health_status, "body": health},
+        }
 
     def finish(self):
         status, _ = self.request("POST", "/api/v1/auth/logout")
@@ -158,6 +248,7 @@ class InventoryProbe:
         self.env = env
         self.agent_socket = agent_socket
         self.management = None
+        self.ng_packets = None
         self.evidence = {"endpoints": self.endpoints, "snapshots": [], "unavailable": None}
 
     def configured_env(self, endpoints=None):
@@ -201,12 +292,44 @@ class InventoryProbe:
             evidence["management"] = self.check_management(phase, expected)
         self.evidence["snapshots"].append(evidence)
 
-    def check_management(self, phase, expected):
-        status, body = self.management.request("GET", "/api/v1/media/sessions")
+    def check_management(self, phase, expected, *, recovering=False):
+        status, body = self.management.request("GET", SESSIONS_PATH)
         if status != 200:
             raise ValueError(f"inventário da Management API falhou em {phase}: HTTP {status}")
         verify_inventory(body, self.layout, expected, source="Management API")
-        return {"status": status, "inventory": body}
+        sessions = {daemon.set_id: len(expected[daemon.ng_port]) for daemon in self.layout}
+        # Só confronte valores absolutos em repouso, quando leituras sequenciais são comparáveis.
+        ng_packets = self.ng_packets() if self.ng_packets is not None and not any(sessions.values()) else None
+
+        def matching_metrics():
+            status, body = self.management.request("GET", METRICS_PATH)
+            if status == 503 and recovering:
+                raise StaleMetrics("métricas da Management API ainda indisponíveis após recuperação NG")
+            if status != 200:
+                raise ValueError(f"métricas da Management API falharam em {phase}: HTTP {status}")
+            metrics = verify_metrics(body, sessions)
+            if ng_packets is not None:
+                if metrics["relayed_packets_by_set"] != ng_packets:
+                    raise StaleMetrics(f"contadores da Management API divergem do NG em {phase}")
+                metrics["ng_relayed_packets_by_set"] = ng_packets
+            return {"status": status, "body": body, **metrics}
+
+        metrics = wait_metrics(matching_metrics)
+        health_status, health = self.management.request("GET", HEALTH_PATH)
+        if health_status != 200:
+            raise ValueError(f"saúde da Management API falhou em {phase}: HTTP {health_status}")
+        verify_health(health, self.layout)
+        return {"status": status, "inventory": body,
+                "metrics": metrics,
+                "health": {"status": health_status, "body": health}}
+
+    def record_packet_deltas(self):
+        first = self.evidence["snapshots"][0]["management"]["metrics"]["ng_relayed_packets_by_set"]
+        last = self.evidence["snapshots"][-1]["management"]["metrics"]["ng_relayed_packets_by_set"]
+        deltas = {set_id: last[set_id] - first[set_id] for set_id in first}
+        if any(delta < 0 for delta in deltas.values()):
+            raise ValueError("contador de pacotes RTPengine regrediu no ciclo de vida")
+        self.management.evidence["relayed_packets_delta_by_set"] = deltas
 
     def check_unavailable(self):
         if len(self.endpoints) < 2:
