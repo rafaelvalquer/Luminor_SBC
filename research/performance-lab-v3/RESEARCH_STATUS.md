@@ -26,6 +26,8 @@ P4 G.729 c100 passou em dois pares elegíveis, com 1.808 chamadas, 176.057 pares
 
 A primeira tentativa Bridge c1000/60 s foi inválida para comparação. O braço 1×4 passou funcionalmente, mas um QEMU esteve ativo durante a drenagem, em 89 de 291 amostras. A fila encerrou a execução antes do 2×2. [Diretórios](EXECUTION_STATE.json)
 
+Standard e Luminor passaram nos canários mistos com a mesma fixture, 40 chamadas por classe por variante e zero sessões residuais. O replay de Bridge c1000/30 s também conciliou 54.079.228 pacotes de ingresso e o mesmo total de egresso em 5.408 DELETEs. A nova tentativa Bridge c1000/60 s começou com bancada livre. Passaram 233 regressões offline. [Misto](candidate/README.md#canário-misto-em-loopback) · [Contabilidade](candidate/README.md#bridge-p4-em-c1000)
+
 ## P10 · Replay por patamar e posição
 
 O auditor reproduziu os dois pares c1125/c1250 publicados, com identidades comuns e 1.269 amostras do monitor de ocupação. A decomposição descritiva estimou +1,72% para o custo por pacote em c1250 e +7,34% para a segunda posição. Falta replicar cada ordem para estimar sua variabilidade. Passaram sete testes do modelo, incluindo recusa de manifestos incompletos, lacunas de monitor e reutilização de resultados. [Modelo e artefato](mathematical-models/MODEL.md#decomposição-por-patamar-e-posição)

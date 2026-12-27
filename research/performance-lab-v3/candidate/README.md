@@ -53,7 +53,7 @@ Comece com 16 chamadas a 4 CAPS, compare a referência e a variante sob uma jane
 
 ### Canário misto em loopback
 
-O executor usa o runtime de referência e a biblioteca RC.2 Reference. Ele inicia Bridge PCMA e transcodificação PCMA ↔ G.729 ao mesmo tempo, a 4 CPS solicitados por classe. Requer FFmpeg e TShark além das dependências da rodada userspace. Use um diretório novo de evidência e a mesma bancada exclusiva.
+O executor usa o runtime selado e a biblioteca RC.2 Reference para gerar a fixture. Ele inicia Bridge PCMA e transcodificação PCMA ↔ G.729 ao mesmo tempo, a 4 CPS solicitados por classe. Standard é o padrão. Para Luminor, acrescente `--transcoding-engine luminor --rc2-lib "$optimized_codec"` e preserve o mesmo `--g729-lib "$reference_codec"`. Requer FFmpeg e TShark além das dependências da rodada userspace. Use um diretório novo de evidência e a mesma bancada exclusiva.
 
 ```bash
 python3 -B "$cand/run_mixed_canary.py" --runtime "$ref" --g729-lib "$reference_codec" \
@@ -64,6 +64,8 @@ python3 -B "$cand/run_mixed_canary.py" --runtime "$ref" --g729-lib "$reference_c
 Confira `proof/generator/summary.json` para as contagens por classe e os checks de mídia, `proof/engines.json` para os binários e bibliotecas mapeadas e `proof/ng-after.json` para a drenagem. `execution.json` registra a ocupação da bancada. O escopo é funcional, com tons sintéticos e validação amostral de áudio. A campanha de capacidade mista requer instrumentação de concorrência, latências e margem do gerador.
 
 O canário completou 40 chamadas por classe, sem falhas SIP ou retransmissões. A captura observou 16.040 pacotes RTP de egresso, zero duplicatas nos fluxos reconhecidos e 117 intervalos de 100 ms com RTP nas quatro pernas. O áudio decodificado passou em 40 de 40 janelas amostrais. A captura teve zero descartes e o inventário NG final estava vazio. O monitor teve 23 amostras sem concorrência observada. O manifesto de `E:/Luminor-SBC-evidence/engine-mixed.14529104` tem SHA-256 `afc720c8e99b9d231ee92f31e48686bbd04f1f7a1f029d18bc06c1d1c1cae72a`. A falha de inicialização da captura anterior e a recusa do pré-teste foram preservadas. [Diretórios](../EXECUTION_STATE.json)
+
+Com seleção por variante, Standard e Luminor passaram com a mesma fixture e as bibliotecas efetivas Reference e Optimized, respectivamente. Cada rodada completou 40 chamadas Bridge e 40 de transcoding, 16.040 pacotes RTP de egresso e 40 de 40 janelas de tom. Houve 117/118 intervalos simultâneos, zero descartes de captura e zero sessões residuais. Os dois manifestos de 47 arquivos em `E:/Luminor-SBC-evidence/engine-mixed-rc2-canaries.rv5XGlKH` foram verificados. [Hashes e diretórios](../EXECUTION_STATE.json)
 
 ### Primeiro canário na bancada Ryzen WSL2
 
@@ -214,6 +216,8 @@ Os braços diretos passaram com 1.000 chamadas ativas por 30 s, 10 tentativas e 
 O 2×2 registrou 2,94% a mais de CPU por pacote na direta e 18,53% a menos na inversa. O RSS adicional foi 34,28/33,28 MiB. O jitter máximo amostral de ingresso foi 4,553/5,788 ms na direta e 4,836/5,180 ms na inversa. O uso agregado de CPU do Linux nos quatro braços variou de 16,789% a 28,222%.
 
 Os quatro braços completaram 5.408 chamadas, com perda interna estimada em zero nos dois sentidos. O replay confirmou 1.795.668 pares PCMA idênticos nas 12 amostras, zero quadros sem par no interior dos recortes e zero sessões residuais. A evidência está em `E:/Luminor-SBC-evidence/engine-p4-c1000-audit.0pOLQt46`, com SHA-256 de manifesto `f5336be77a461fae26e041fa880bb710e25db88a5a7624851b787bd52299c449`. Mantenha 1×4 como controle de c1000 até repetir a comparação em janela de 60 s. [Diretórios](../EXECUTION_STATE.json)
+
+O [auditor offline por DELETE](../multi-instance/audit_delete_rtp_counters.py) vinculou cada confirmação NG ao diálogo SIP e às duas pernas RTP. Conciliou 54.079.228 pacotes de ingresso e o mesmo total de egresso em 10.816 direções, sem erros ou divergências de contadores. A prova cobre a contabilidade interna de pacotes, bytes e último número de sequência e timestamp por SSRC. Entrega no receptor, reordenação no fio e integridade de payload durante toda a chamada exigem cobertura própria. O replay está em `E:/Luminor-SBC-evidence/engine-p4-delete-counters.5cAS2GoS`, com SHA-256 `be3b8176ffd3d13b9b9665c05282f96ccc96f06d3df0dc4af1cc79f205d10193`.
 
 ### P4 em pass-through
 
