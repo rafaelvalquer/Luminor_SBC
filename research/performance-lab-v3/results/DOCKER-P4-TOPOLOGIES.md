@@ -18,10 +18,23 @@ Na primeira tentativa 2×2 c128/30 s, as 480 chamadas drenaram e o replay contí
 
 A repetição 2×2 passou com 1.228.802 registros, zero descartes, perdas, duplicação ou reordenação e 46.054 pares de payload vinculados ao diálogo. A captura de 336 direções completas confirmou 640 quadros por perna e mínimo de 146,209 ms entre fim da mídia e BYE. Em relação ao controle, o 2×2 usou 35,20% menos CPU RTPengine por pacote e 27,46% menos CPU de contêiner por pacote. O 4×1 usou 48,49% e 36,51% menos, respectivamente. O RSS aumentou 37,27 MiB em 2×2 e 102,02 MiB em 4×1. O pico amostrado do cgroup foi de 185,78/193,38/209,18 MiB em 1×4/2×2/4×1. A ocupação média amostrada nas vCPUs selecionadas foi de 8,339/3,462/3,962%. A carga concorrente e a ordem fixa limitam o resultado à triagem. O comparativo está em `audit.Ii7U3rzu/matrix-four.json` no diretório da repetição 2×2, SHA-256 `6c16ca3dd3f00e784d49cd1e924435e1caa48785a371a66bf537548753c778f5`.
 
-## Orçamento de oito vCPUs e demais cenários
+## Bridge PCMA com oito vCPUs SBC
 
 O [bloco anterior no Debian WSL](P4-BRIDGE-NATIVE-AND-EIGHT.md#matriz-completa-após-recuperação-do-debian) já verificou 1×8, 2×4, 4×2 e 8×1 a c128 por 30 s em ordem fixa. Reproduzir o bloco no Docker exige validar o capturador e o orçamento do gerador para oito shards. A comparação de escalas precisa considerar os 16 processos SIPp, o dobro do bloco de quatro vCPUs.
 
 O primeiro 8×1 no Docker passou a c128/30 s, com média de 129,033 chamadas ativas, 480 chamadas concluídas a 10 CAPS e zero resíduos. A auditoria aprovou os sete gates, com 1.228.802 registros e 336 direções completas. Cada direção inteira teve 640 quadros por perna, com intervalo mínimo de 143,191 ms até BYE. CPU RTPengine de 18,144 µs por pacote, CPU total do contêiner de 54,458 µs por pacote, RSS do SBC de 369,83 MiB e pico amostrado do cgroup de 260,20 MiB. SIP p99 de 23,122 ms, RTP p95/p99 de 0,205/0,450 ms e jitter máximo de ingresso de 3,961 ms. O orçamento SBC acrescenta as vCPUs 0, 2, 4 e 6 aos quatro grupos iniciais. Os oito daemons permaneceram ativos nas portas NG 22250–22257 com 16 sessões alvo por instância. Evidência em `E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i8-wire-gzip-quiet160-guard.d3662b41/audit.wGMX4YzR`, SHA-256 do replay `07d218de6e855ca5f3b99b2f47ddf413876e4bbe74fdbef7cfe48408dc575803`. Controle 1×8 em execução em `E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i1-wire-gzip-quiet160-guard.c9b5be71`.
+
+A ordem 8×1 → 1×8 → 2×4 → 4×2 fechou com os sete gates em todos os braços, 480 chamadas concluídas a 10 CAPS por braço, 1.228.802 registros contínuos por braço e zero sessões residuais. O perfil usou oito shards, margem amostral, captura contínua e intervalo pré-BYE. O mínimo do último quadro até BYE variou de 140,893 a 161,288 ms. A concorrência média ficou entre 129,000 e 129,033.
+
+| Topologia | CPU RTPengine por pacote | CPU contêiner por pacote | RSS SBC / pico amostrado cgroup | SIP p99 | RTP ida p95 / p99 | Jitter máx. de ingresso |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1×8 | 42,699 µs | 89,232 µs | 130,00 / 206,30 MiB | 9,399 ms | 0,105 / 0,219 ms | 3,518 ms |
+| 2×4 | 32,338 µs | 75,740 µs | 167,00 / 214,42 MiB | 15,469 ms | 0,080 / 0,137 ms | 3,858 ms |
+| 4×2 | 22,606 µs | 61,192 µs | 234,77 / 230,40 MiB | 23,137 ms | 0,128 / 0,239 ms | 0,548 ms |
+| 8×1 | 18,144 µs | 54,458 µs | 369,83 / 260,20 MiB | 23,122 ms | 0,205 / 0,450 ms | 3,961 ms |
+
+Em relação a 1×8, 2×4, 4×2 e 8×1 usaram 24,26%, 47,06% e 57,51% menos CPU RTPengine por pacote. O 8×1 acresceu 239,83 MiB de RSS e 13,723 ms de SIP p99. O 1×8 teve o menor SIP p99 e o 2×4 teve o menor RTP p99 de ida. O resultado cobre uma ordem no host compartilhado. Oito vCPUs e oito shards foram alterados juntos nesta campanha. O comparativo está em `E:/Luminor-SBC-evidence/docker-bridge-c128-w30-sbc8-i4-wire-gzip-quiet160-guard.f00206d0/audit.zN9YdJCC/matrix-eight.json`, SHA-256 `ddb3af196e4a32beada9beff9ea9c07c8b9498b6f798b0dfe50339ac9cceebd6`.
+
+## Demais cenários
 
 Bridge, pass-through PCMU e pass-through G.729 têm suporte no P4. O Standard e o Luminor têm ensaios de capacidade em instância única. Para transcodificação multi-instância, o overlay de seleção de sockets e as verificações de codec/payload precisam compor com a afinidade P4. Cada daemon deve comprovar a biblioteca carregada e preservar a associação RTP por diálogo e a qualidade decodificada nas duas direções. O canário misto existente usa um daemon. A comparação multi-instância precisa oferecer as mesmas classes a cada instância e medir a entrega por classe.

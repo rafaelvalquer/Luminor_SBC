@@ -4,6 +4,8 @@
 
 No executor Docker da matriz de topologias, Bridge c128/30 s passou a 10 CAPS em 1×4, 2×2 e 4×1. O 2×2 e o 4×1 usaram 35,20% e 48,49% menos CPU RTPengine por pacote no primeiro bloco válido, com mais RSS e SIP p99 maior. A primeira tentativa 2×2 foi invalidada por atraso amostral e a repetição passou. O bloco é exploratório em host compartilhado. [Matriz Docker](results/DOCKER-P4-TOPOLOGIES.md)
 
+Bridge Docker c128/30 s em oito vCPUs passou em 1×8, 2×4, 4×2 e 8×1. O 8×1 teve menor CPU RTPengine por pacote e maior RSS na primeira ordem. Cada braço aprovou 1.228.802 registros contínuos e drenou todas as sessões. [Matriz Docker](results/DOCKER-P4-TOPOLOGIES.md)
+
 No Docker do Ryzen, Bridge 2×2 c500/300 s completou 3.552 chamadas a 10,003 CAPS e drenou todas as sessões. O replay de 35.516.605 registros detectou cinco ingressos sem egresso na captura contínua. A rodada fica reprovada no gate de mídia e fora da comparação de qualidade e capacidade. [Auditoria](candidate/README.md#bridge-docker-c500-em-cinco-minutos)
 
 A repetição do gzip c100/30 s passou com 452 chamadas e 903.332 registros auditados, após primeira tentativa com replay aprovado e amostras PCMA reprovadas. O controle c500/300 s em 1×4 reprovou por um ingresso sem egresso na captura contínua. [Auditoria](candidate/README.md#bridge-docker-c500-em-cinco-minutos)

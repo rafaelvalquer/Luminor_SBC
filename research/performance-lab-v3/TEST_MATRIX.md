@@ -3,7 +3,7 @@
 | Caso | Estado | Evidência |
 | --- | --- | --- |
 | Bridge c128 Docker com 4 vCPUs SBC | PASS exploratório após repetir o 2×2 | 1×4, 2×2 e 4×1 completaram 480 chamadas por braço. O primeiro 2×2 excedeu o gate de RTP p99 de ida em um recorte. [Matriz Docker](results/DOCKER-P4-TOPOLOGIES.md) |
-| Bridge c128 Docker com 8 vCPUs SBC | 8×1 PASS exploratório | 480 chamadas concluídas, 1.228.802 registros e zero resíduos. 1×8 em execução. [Matriz Docker](results/DOCKER-P4-TOPOLOGIES.md) |
+| Bridge c128 Docker com 8 vCPUs SBC | PASS exploratório em 1×8, 2×4, 4×2 e 8×1 | 480 chamadas, 1.228.802 registros e zero resíduos por braço. Ordem fixa. [Matriz Docker](results/DOCKER-P4-TOPOLOGIES.md) |
 | P0.1 argumentos | Unidades e canário PASS | Canário 3.0 Ryzen confirmou quatro pollers, quatro epolls e 380/380 chamadas. |
 | P0.2 replay | PASS diagnóstico | Três estimativas reproduzidas; A2b INCONCLUSIVE. |
 | P0.3 atribuição e memória | Unidades PASS | PID reciclado, descendentes e cgroup cobertos em fixtures. |
