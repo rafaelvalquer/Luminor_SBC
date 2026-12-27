@@ -6,6 +6,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+PCMU e G.729 em 4×1 passaram c252/60 s no Docker com quatro vCPUs e quatro shards. Cada braço concluiu 904 chamadas a 10 CAPS, com zero resíduos. PCMU e G.729 usaram 16,232 e 15,403 µs de CPU RTPengine por pacote, RSS de 237,16 e 237,41 MiB, SIP p99 de 32,450 e 31,179 ms, RTP p99 de 0,202 e 0,280 ms e jitter máximo de 3,710 e 4,549 ms. Próxima ação é auditar os controles 1×4 e 2×2 c252/60 s com os mesmos hashes de fonte. [Resultados](../research/performance-lab-v3/results/DOCKER-P4-TOPOLOGIES.md#41-pcmu-e-g729-em-c25260-s)
+
 G.729 Docker c128/30 s em oito vCPUs passou nas quatro topologias a 10 CAPS. Entre 1×8 e 8×1, a CPU RTPengine caiu de 38,900 para 15,921 µs por pacote, RSS subiu de 134,75 para 367,83 MiB e RTP p99 passou de 0,122 para 2,778 ms. O 2×4 registrou RTP p99 de 0,093 ms. Todos completaram 480 chamadas por braço, com sete gates e zero resíduos. O próximo passo é repetir a ordem e avançar os finalistas em c252/60 s. [Resultados](../research/performance-lab-v3/results/DOCKER-P4-TOPOLOGIES.md#g729-em-oito-vcpus-sbc)
 
 PCMU Docker c128/30 s com oito vCPUs passou nas quatro topologias a 10 CAPS, com 480 chamadas e zero resíduos por braço. Em 1×8, 2×4, 4×2 e 8×1, a CPU RTPengine por pacote foi 38,280, 27,420, 20,354 e 16,013 µs. RSS foi 134,75, 166,50, 234,27 e 367,33 MiB. O menor SIP p99 foi 12,359 ms em 1×8, e o menor RTP p99 foi 0,066 ms em 2×4. Jitter máximo de 3,345–3,519 ms. A próxima ação é concluir o bloco G.729 de oito vCPUs e repetir os finalistas em ordem balanceada. [Resultados](../research/performance-lab-v3/results/DOCKER-P4-TOPOLOGIES.md#pcmu-em-oito-vcpus-sbc)

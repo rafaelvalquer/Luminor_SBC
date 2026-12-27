@@ -34,6 +34,10 @@
     "g729_c128_one_on_eight_audit": "E:/Luminor-SBC-evidence/docker-passthrough_g729-c128-w30-sbc8-i1-wire-gzip-quiet160-guard.0e17f148/audit.GeYh2hT6",
     "g729_c128_matrix_eight": "E:/Luminor-SBC-evidence/docker-passthrough_g729-c128-w30-sbc8-i1-wire-gzip-quiet160-guard.0e17f148/audit.GeYh2hT6/matrix-eight-g729.json",
     "g729_c128_matrix_eight_sha256": "3d054238b4c986696ead43a71e7747db0635b9a7b05d1ad3bfa48baf1264bcff",
+    "pcmu_c252_four_on_four_audit": "E:/Luminor-SBC-evidence/docker-passthrough_g711-c252-w60-sbc4-i4-wire-gzip-quiet160-guard.51b8dba2/audit.aQ6Qf1Gx",
+    "pcmu_c252_four_on_four_wire_sha256": "898724d4291ca56c878f8bbc8b5073d8ed6276641e7e6ec56893bda8b30dd1a4",
+    "g729_c252_four_on_four_audit": "E:/Luminor-SBC-evidence/docker-passthrough_g729-c252-w60-sbc4-i4-wire-gzip-quiet160-guard.0cbcb52c/audit.5ipeiDFv",
+    "g729_c252_four_on_four_wire_sha256": "6bfa19eb39df39efe86cab8b7ea79142fa38805e4130f3cd756cd07516de4a7a",
     "monotonic_socket_probe": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-probe.ecff116f",
     "rc2_single_eight_revision": "776e424d",
     "next": "Executar 1×8, 2×4 e 4×2 para PCMU/G.729 no mesmo patamar dos canários 8×1 aprovados."

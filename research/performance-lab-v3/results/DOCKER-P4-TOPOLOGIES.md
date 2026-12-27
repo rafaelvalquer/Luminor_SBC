@@ -12,10 +12,9 @@ Na notação N×W, N é o número de daemons RTPengine e W é o número de polle
 | Docker WSL2 | Bridge PCMA 4×1, quatro vCPUs | 128 | 10 | 30 s | Cabeçalhos contínuos e payload amostral |
 | Docker WSL2 | Bridge PCMA 1×8, 2×4, 4×2 e 8×1, oito vCPUs | 128 | 10 | 30 s | Um bloco, cabeçalhos contínuos e payload amostral |
 | Docker WSL2 | Pass-through PCMU 1×4 e 2×2, quatro vCPUs | 252 | 10 | 60 s | Um par, cabeçalhos contínuos e payload amostral |
-| Docker WSL2 | Pass-through PCMU 4×1, quatro vCPUs | 128 | 10 | 30 s | Cabeçalhos contínuos e payload amostral na repetição |
 | Docker WSL2 | Pass-through PCMU 1×8, 2×4, 4×2 e 8×1, oito vCPUs | 128 | 10 | 30 s | Um bloco, cabeçalhos contínuos e payload amostral |
 | Docker WSL2 | Pass-through G.729 1×4 e 2×2, quatro vCPUs | 252 | 10 | 60 s | Duas ordens, cabeçalhos contínuos e payload amostral |
-| Docker WSL2 | Pass-through G.729 4×1, quatro vCPUs | 128 | 10 | 30 s | Cabeçalhos contínuos e payload amostral |
+| Docker WSL2 | Pass-through PCMU e G.729 4×1, quatro vCPUs | 252 | 10 | 60 s | Cabeçalhos contínuos e três recortes de payload por codec |
 | Docker WSL2 | Pass-through G.729 1×8, 2×4, 4×2 e 8×1, oito vCPUs | 128 | 10 | 30 s | Um bloco, cabeçalhos contínuos e payload amostral |
 | Docker WSL2 | Standard PCMA ↔ G.729 1×4, poller-size 16 e 128 | 150 | 10 | 30 s | Tons decodificados |
 | Docker WSL2 | Luminor PCMA ↔ G.729 1×4, poller-size 128 | 150 | 10 | 30 s | Tons decodificados |
@@ -123,6 +122,17 @@ A ordem 8×1 → 4×2 → 2×4 → 1×8 aprovou os quatro braços em c128/30 s. 
 | 8×1 | 15,921 | 46,159 | 367,83 | 14,816 | 0,141 / 2,778 | 3,519 |
 
 Em relação ao 1×8, a CPU RTPengine por pacote caiu 25,86% em 2×4, 49,36% em 4×2 e 59,07% em 8×1. O 8×1 acrescentou 233,08 MiB de RSS e registrou RTP p99 de 2,778 ms. O 2×4 teve o menor RTP p99 e o 1×8 o menor SIP p99. Repita o bloco na ordem alternada antes de atribuir as diferenças à topologia. [Evidências](../EXECUTION_STATE.json)
+
+### 4×1 PCMU e G.729 em c252/60 s
+
+Cada codec completou 904 chamadas a 10 CAPS, com média de 253,025 simultâneas, zero resíduos e 4.556.162 registros RTP. Os sete gates passaram em ambos os braços. A bancada usou quatro vCPUs, quatro shards, pré-BYE, margem e captura contínua gzip.
+
+| Modo 4×1 | CPU RTPengine (µs/pacote) | CPU cgroup (µs/pacote) | RSS (MiB) | SIP p99 (ms) | RTP p95 / p99 (ms) | Jitter de ingresso máximo (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PCMU | 16,232 | 40,097 | 237,16 | 32,450 | 0,138 / 0,202 | 3,710 |
+| G.729 | 15,403 | 38,461 | 237,41 | 31,179 | 0,135 / 0,280 | 4,549 |
+
+O processo SIPp de maior média ficou em 6,508% de um núcleo no PCMU e 6,203% no G.729. Os braços 1×4 e 2×2 com as mesmas fontes entraram na fila para completar o primeiro bloco comparável c252 por codec. [Evidências](../EXECUTION_STATE.json)
 
 ## Implicações para integração
 

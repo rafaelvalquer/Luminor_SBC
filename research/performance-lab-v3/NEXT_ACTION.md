@@ -2,7 +2,7 @@
 
 Na worktree `perf-v3-docker-topologies`, as primeiras ordens Bridge c128/30 s de quatro e oito vCPUs passaram, com 480 chamadas por braço. Ambos os blocos ainda requerem repetições balanceadas. A comparação direta de orçamentos com o mesmo gerador usa a worktree `perf-v3-fixed-generator`. Os canários RC.2 1×8 Standard e Luminor passaram com áudio de tons decodificado na worktree `perf-v3-docker-rc2`. A próxima rampa de transcodificação exige os controles 1×4 com a mesma carga e o mesmo poller-size. [Resultados](results/DOCKER-P4-TOPOLOGIES.md)
 
-PCMU e G.729 completaram as três topologias de quatro vCPUs e as quatro de oito vCPUs em c128/30 s. Preserve a tentativa PCMU inválida e os diagnósticos de relógio. Repita as ordens e avance os finalistas para c252/60 s com pré-BYE, margem e captura contínua. [Pass-through](results/DOCKER-P4-TOPOLOGIES.md#pass-through-no-docker)
+PCMU e G.729 completaram as três topologias de quatro vCPUs e as quatro de oito vCPUs em c128/30 s. Os braços 4×1 c252/60 s passaram em ambos os codecs. Complete 1×4 e 2×2 a c252/60 s com a mesma revisão, quatro vCPUs, quatro shards, pré-BYE, margem e captura contínua. [Pass-through](results/DOCKER-P4-TOPOLOGIES.md#41-pcmu-e-g729-em-c25260-s)
 
 O par Bridge pré-BYE c500/300 s passou em ordem 2×2 → 1×4. As duas tentativas do controle na ordem inversa ficaram inválidas por recuos de relógio. A qualificação temporal continua pendente para confirmar latência em janelas longas. O par PCMU c252/60 s passou com −21,20% de CPU RTPengine por pacote em 2×2. G.729 c252/60 s com margem aprovou as duas ordens, com −32,31% e −19,02% de CPU RTPengine por pacote no 2×2, conforme o commit `c799bfd5` da branch principal de pesquisa.
 
