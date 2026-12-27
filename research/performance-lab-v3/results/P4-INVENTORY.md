@@ -32,4 +32,22 @@ Execute `multi-instance/run_bridge.py` no mesmo perfil Docker, com `--lifecycle 
 
 O CLI e o Agent retornaram os mesmos Call-IDs por set que o NG nas seis fases de cada braço. Os negativos do CLI passaram nos dois braços multi-instância. Os três `teardown.json` registram zero processos residuais. Os testes Go cobriram o retorno HTTP 503 do Agent para falha em um set e o limite de resposta consumido pela Management API. A revisão independente do contrato e do código não encontrou bloqueios. Os pacotes alterados passaram em `go vet` e `go test -race`. A suíte Python da bancada passou em 103 testes. O comando geral `go test ./...` aprovou os pacotes de aplicação e internos e falhou ao incluir o utilitário C preexistente `research/performance-lab-v3/network/virtio_sched_tid.c` como fonte Go.
 
-A prova HTTP consultou o socket do Node Agent. O teste autenticado pelo proxy da Management API, a saúde e as estatísticas por daemon, o CDR e a campanha com todos os serviços do SBC na mesma execução continuam pendentes. Esta série é funcional e não altera os patamares de capacidade.
+A segunda série consultou diretamente o socket do Node Agent. A série seguinte acrescentou a Management API autenticada. Os canários são funcionais e não alteram os patamares de capacidade.
+
+## Reprodução com Management API e PostgreSQL
+
+Compile também `./apps/admin-bootstrap` e `./apps/management-api` como binários Linux, no mesmo diretório dos outros dois. O PostgreSQL 17.12 roda separado na CPU 28, na imagem local `sha256:e37339d08cb3f4b44d8084748a4f980d4878bef6e60ebfa66195c8215908b88f`. Execute `p4_inventory_postgres.sh /repo/database/migrations /bin-lab/admin-bootstrap` nessa imagem com `--network none --read-only --tmpfs /tmp:rw,size=256m --cpuset-cpus 28`, montando checkout e binários somente para leitura. O script usa um volume novo e exclusivo em `/shared`. Aguarde `/shared/ready` antes de iniciar o primeiro braço.
+
+Monte o volume em `/shared` somente para leitura no contêiner P4 e execute, sob a trava da bancada, os mesmos braços 1x4, 2x2 e 4x1 com os argumentos adicionais `--inventory-api /bin-lab/management-api --inventory-api-credentials "/shared/$arm"`. Mantenha `--inventory-cli`, `--inventory-agent`, `--lifecycle` e o runtime selado. A API escuta apenas em loopback no namespace do ensaio. O socket Unix conecta a API ao banco do braço usando a conta SQL da fixture. Cada rodada requer um volume novo. Ao final, pare o PostgreSQL e remova apenas o contêiner e o volume descartáveis criados para a rodada.
+
+O bootstrap cria o administrador, que provisiona contas descartáveis de viewer e operator. O canário exige HTTP 401 sem login, 403 para viewer e 200 para operator. O operator consulta o inventário ao abrir e ao drenar as chamadas. Nos braços múltiplos, o teste confirma que o segundo daemon parou e que o primeiro ainda responde ao NG, exige HTTP 503 sem inventário parcial e valida novamente a cobertura após retomar o segundo daemon. Ao final, revoga a sessão do operator e verifica HTTP 401 com o token revogado. As evidências incluem códigos e inventários, sem tokens ou arquivos de credenciais.
+
+A série final está em `.work/p4-api-inventory-proof-20261227-212818`. A Management API tinha SHA-256 `f8e7995aba5aba1d78915f14d8eb95a7f951907291edd1ff26812b69fb5054e9` e o bootstrap `e8974eef90c9e5dbc74b5a698b839948ec0397e264e111d990b9944c749d90b9`. Os três braços desmontaram sem processos residuais. A suíte offline passou em 105 testes, incluindo rejeição de inventário parcial em resposta 503 e limite de corpo HTTP. A revisão independente verificou RBAC, fronteira da fixture e recuperação do daemon.
+
+| Topologia | Resultado | HTTP operator nas fases | Falha e recuperação | Capturados / descartes | SHA-256 de `result.json` |
+| --- | --- | ---: | --- | ---: | --- |
+| 1×4 | PASS funcional | 6 × 200 | n/a | 1.439 / 0 | `249891c87547a179dd2c19b064d2675459eb00a8d19467550bb8caacd858dbf1` |
+| 2×2 | PASS funcional | 6 × 200 | 200 → 503 → 200 | 1.577 / 0 | `59cd43fae730468906acee1a15b1daced7e71638f819eaa8f6cc545ed7e5f390` |
+| 4×1 | PASS funcional | 6 × 200 | 200 → 503 → 200 | 1.811 / 0 | `2672e60ccf8c034c43b24cf8d8e3e99b194c4c83cee88fe6c6f3c0a7b5be3456` |
+
+O `ng.json` inclui os inventários 200 antes e depois do 503 e identifica o set suspenso 44 e o set de controle 43. Uma tentativa preliminar ficou interrompida por HTTP 429 na sequência de logins. O cliente agora repete uma vez após o intervalo anunciado. Outra tentativa parou num timeout de socket durante o ciclo SIP/RTP de 1×4, sem conclusão sobre a causa. Os diretórios das tentativas foram preservados. Saúde e estatísticas por daemon, CDR, Console e medições de capacidade continuam pendentes.

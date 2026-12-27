@@ -216,6 +216,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         binaries += (args.inventory_cli,)
     if args.inventory_agent is not None:
         binaries += (args.inventory_agent,)
+    if args.inventory_api is not None:
+        binaries += (args.inventory_api,)
     for binary in binaries:
         if not binary.is_file() or not os.access(binary, os.X_OK):
             raise ValueError(f"Executável ausente: {binary}")
@@ -372,7 +374,7 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                 raise RuntimeError("o inventário final RFC4733 contém sessões")
         elif args.lifecycle:
             if args.inventory_cli is not None:
-                from p4_inventory import InventoryProbe
+                from p4_inventory import InventoryProbe, ManagementProbe, validate_management_credentials
                 agent_socket = None
                 if args.inventory_agent is not None:
                     agent_dir = stack.enter_context(tempfile.TemporaryDirectory(prefix="p4-agent-", dir="/tmp"))
@@ -382,6 +384,24 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                     agent = launch("inventory-agent", [str(args.inventory_agent), "--socket", str(agent_socket)],
                                    affinity=gen_cpus, env=inventory.configured_env())
                     wait_for(lambda: agent.poll() is None and agent_socket.is_socket(), 5, "socket do Node Agent")
+                if args.inventory_api is not None:
+                    credentials = args.inventory_api_credentials
+                    validate_management_credentials(credentials, args.arm)
+                    api = launch("inventory-api", [str(args.inventory_api), "--agent-socket", str(agent_socket),
+                                 "--db-url-file", str(credentials / "db-url"),
+                                 "--totp-key-file", str(credentials / "totp-key")], affinity=gen_cpus)
+
+                    def api_ready():
+                        try:
+                            with socket.create_connection(("127.0.0.1", 8080), timeout=0.2):
+                                return api.poll() is None
+                        except OSError:
+                            return False
+
+                    wait_for(api_ready, 8, "Management API")
+                    inventory.management = ManagementProbe()
+                    inventory.management.authenticate(credentials)
+                    inventory.evidence["management_controls"] = inventory.management.evidence
 
             def observe_hold(edge, rounds):
                 clocks = {name: process_cpu_ticks(value["pid_namespace_local"]) for name, value in actions.items()}
@@ -392,9 +412,28 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             try:
                 if inventory is not None:
                     inventory.check_unavailable()
+                    if inventory.management is not None and len(daemons) > 1:
+                        api_controls = inventory.management.evidence
+                        api_controls["before_unavailable"] = inventory.check_management("antes da falha NG", snapshot(ports))
+                        paused = daemons[1]
+                        paused_status = Path(f"/proc/{paused.pid}/status")
+                        paused.send_signal(signal.SIGSTOP)
+                        try:
+                            wait_for(lambda: re.search(r"(?m)^State:\s+T\b", paused_status.read_text()),
+                                     2, "parada do daemon de teste")
+                            if not ng.ping(port=ports[0], timeout=0.2):
+                                raise RuntimeError("set de controle indisponível durante a falha NG")
+                            api_controls["healthy_control_set"] = layout[0].set_id
+                            inventory.management.unavailable(layout[1])
+                        finally:
+                            paused.send_signal(signal.SIGCONT)
+                        wait_for(lambda: ng.ping(port=ports[1], timeout=0.2), 4, "recuperação NG")
+                        api_controls["after_recovery"] = inventory.check_management("após a recuperação NG", snapshot(ports))
                 lanes = exercise(layout, daemons, dialogs=args.dialogs, hold_seconds=args.media_hold_seconds,
                                  hold_observer=observe_hold,
                                  inventory_observer=inventory.check if inventory is not None else None)
+                if inventory is not None and inventory.management is not None:
+                    inventory.management.finish()
             finally:
                 os.sched_setaffinity(0, allowed)
             codes = {}
@@ -536,6 +575,9 @@ def main() -> None:
     probes.add_argument("--rfc4733", action="store_true", help="verifica eventos DTMF nas duas direções do P4 2×2")
     parser.add_argument("--inventory-cli", type=Path, help="confere o inventário do luminorctl por set no ciclo SIP")
     parser.add_argument("--inventory-agent", type=Path, help="confere o mesmo inventário na API Unix do Node Agent")
+    parser.add_argument("--inventory-api", type=Path, help="confere o inventário via Management API autenticada")
+    parser.add_argument("--inventory-api-credentials", type=Path,
+                        help="diretório descartável com db-url, totp-key e password do bootstrap")
     parser.add_argument("--daemon-failure-mi-module", type=Path,
                         help="módulo mi_datagram.so para provar a limpeza B2BUA após BYE no set perdido")
     parser.add_argument("--monotonic-probe", type=Path, help="coletor FULL_DATAGRAM para a prova de relógio")
@@ -550,6 +592,9 @@ def main() -> None:
         parser.error("--inventory-cli exige --lifecycle")
     if args.inventory_agent is not None and (args.inventory_cli is None or not args.lifecycle):
         parser.error("--inventory-agent exige --inventory-cli e --lifecycle")
+    if bool(args.inventory_api) != bool(args.inventory_api_credentials) or (
+            args.inventory_api is not None and args.inventory_agent is None):
+        parser.error("--inventory-api exige --inventory-agent e --inventory-api-credentials")
     if args.daemon_failure_mi_module and not args.daemon_failure:
         parser.error("--daemon-failure-mi-module exige --daemon-failure")
     if args.daemon_failure:
@@ -574,7 +619,8 @@ def main() -> None:
         parser.error("--allow-independent-rtp-ties exige --monotonic-probe")
     if args.monotonic_probe:
         args.monotonic_probe = args.monotonic_probe.resolve()
-    for item in ("runtime", "sipp", "sipp_lib_dir", "out", "daemon_failure_mi_module", "inventory_cli", "inventory_agent"):
+    for item in ("runtime", "sipp", "sipp_lib_dir", "out", "daemon_failure_mi_module", "inventory_cli", "inventory_agent",
+                 "inventory_api", "inventory_api_credentials"):
         value = getattr(args, item)
         if value is not None:
             setattr(args, item, value.resolve())

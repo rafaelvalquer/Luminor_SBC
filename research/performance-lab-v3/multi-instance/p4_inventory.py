@@ -2,13 +2,32 @@
 
 import http.client
 import json
+import re
+import secrets
 import socket
 import subprocess
+import time
+from pathlib import Path
 
 
 ENV = "LUMINOR_LAB_MEDIA_NG_SETS"
 LIST_LIMIT = 64
 HTTP_LIMIT = 128 * 1024
+
+
+def validate_management_credentials(credentials, arm):
+    fixture = Path("/shared")
+    if (credentials != fixture / arm or not (fixture / "ready").is_file()
+            or not (fixture / "socket" / ".s.PGSQL.5432").is_socket()):
+        raise ValueError("credenciais fora da fixture PostgreSQL descartável do P4")
+    for name in ("db-url", "totp-key", "password"):
+        file = credentials / name
+        if file.resolve() != file or not file.is_file() or file.stat().st_mode & 0o077:
+            raise ValueError(f"arquivo de fixture inválido: {name}")
+    if not re.fullmatch(rf"host=/shared/socket dbname=luminor_p4_{re.escape(arm)} "
+                        r"user=luminor_p4_api password=[0-9a-f]{48} sslmode=disable\s*",
+                        (credentials / "db-url").read_text()):
+        raise ValueError("DSN fora da fixture PostgreSQL descartável do P4")
 
 
 def verify_inventory(payload, layout, expected, source="CLI"):
@@ -47,6 +66,90 @@ class AgentConnection(http.client.HTTPConnection):
         self.sock.connect(str(self.socket_path))
 
 
+class ManagementProbe:
+    """Usa a autenticação real da API e registra somente evidência sem credenciais."""
+
+    def __init__(self):
+        self.token = None
+        self.evidence = {}
+
+    def request(self, method, path, payload=None, authenticated=True):
+        headers = {}
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
+            payload = json.dumps(payload)
+        if authenticated and self.token is not None:
+            headers["Authorization"] = f"Bearer {self.token}"
+        try:
+            with ManagementConnection() as connection:
+                connection.request(method, path, body=payload, headers=headers)
+                with connection.getresponse() as response:
+                    body = response.read(HTTP_LIMIT + 1)
+                    if len(body) > HTTP_LIMIT:
+                        raise ValueError("resposta da Management API excede o limite")
+                    return response.status, json.loads(body) if body else None
+        except (OSError, http.client.HTTPException, json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ValueError(f"resposta inválida da Management API em {method} {path}") from exc
+
+    def authenticate(self, credentials):
+        path = "/api/v1/media/sessions"
+        anonymous, _ = self.request("GET", path)
+        if anonymous != 401:
+            raise ValueError(f"inventário sem sessão retornou HTTP {anonymous}")
+        password = (credentials / "password").read_text().strip()
+        self.token = self.login({"username": "admin", "password": password})
+        tokens = {}
+        for role in ("viewer", "operator"):
+            data = {"username": f"{role}-{secrets.token_hex(6)}", "password": secrets.token_urlsafe(32)}
+            creation_status, _ = self.request("POST", "/api/v1/users", {**data, "role": role})
+            if creation_status != 201:
+                raise ValueError(f"criação do {role} retornou HTTP {creation_status}")
+            tokens[role] = self.login(data)
+        self.token = tokens["viewer"]
+        forbidden, _ = self.request("GET", path)
+        if forbidden != 403:
+            raise ValueError(f"inventário com viewer retornou HTTP {forbidden}")
+        self.token = tokens["operator"]
+        operator, _ = self.request("GET", path)
+        if operator != 200:
+            raise ValueError(f"inventário com operator retornou HTTP {operator}")
+        self.evidence.update(anonymous=anonymous, viewer=forbidden, operator=operator)
+
+    def login(self, credentials):
+        status, body = self.request("POST", "/api/v1/auth/login", credentials, authenticated=False)
+        if status == 429:
+            # O limitador global do canário anuncia Retry-After: 1.
+            time.sleep(1)
+            status, body = self.request("POST", "/api/v1/auth/login", credentials, authenticated=False)
+        if status != 200:
+            raise ValueError(f"login {credentials['username']} retornou HTTP {status}")
+        return body["access_token"]
+
+    def unavailable(self, daemon):
+        status, body = self.request("GET", "/api/v1/media/sessions")
+        if status != 503 or body != {"error": "media sessions unavailable"}:
+            raise ValueError(f"inventário incompleto da Management API retornou HTTP {status}")
+        self.evidence["unavailable"] = {"status": status, "set_id": daemon.set_id, "ng_port": daemon.ng_port}
+
+    def finish(self):
+        status, _ = self.request("POST", "/api/v1/auth/logout")
+        revoked, _ = self.request("GET", "/api/v1/media/sessions")
+        if status != 204 or revoked != 401:
+            raise ValueError(f"logout e revogação retornaram HTTP {status} e {revoked}")
+        self.evidence.update(logout=status, revoked=revoked)
+
+
+class ManagementConnection(http.client.HTTPConnection):
+    def __init__(self):
+        super().__init__("127.0.0.1", port=8080, timeout=8)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+
 class InventoryProbe:
     def __init__(self, cli, layout, env, agent_socket=None):
         self.command = [str(cli), "--json", "media", "sessions"]
@@ -54,6 +157,7 @@ class InventoryProbe:
         self.endpoints = [(daemon.set_id, daemon.ng_port) for daemon in layout]
         self.env = env
         self.agent_socket = agent_socket
+        self.management = None
         self.evidence = {"endpoints": self.endpoints, "snapshots": [], "unavailable": None}
 
     def configured_env(self, endpoints=None):
@@ -93,7 +197,16 @@ class InventoryProbe:
             agent = self.query_agent(phase)
             verify_inventory(agent["inventory"], self.layout, expected, source="Node Agent")
             evidence["agent"] = agent
+        if self.management is not None:
+            evidence["management"] = self.check_management(phase, expected)
         self.evidence["snapshots"].append(evidence)
+
+    def check_management(self, phase, expected):
+        status, body = self.management.request("GET", "/api/v1/media/sessions")
+        if status != 200:
+            raise ValueError(f"inventário da Management API falhou em {phase}: HTTP {status}")
+        verify_inventory(body, self.layout, expected, source="Management API")
+        return {"status": status, "inventory": body}
 
     def check_unavailable(self):
         if len(self.endpoints) < 2:

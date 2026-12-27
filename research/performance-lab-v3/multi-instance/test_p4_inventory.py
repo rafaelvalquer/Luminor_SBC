@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from bridge_config import make_layout
-from p4_inventory import ENV, InventoryProbe, verify_inventory
+from p4_inventory import ENV, HTTP_LIMIT, InventoryProbe, ManagementProbe, verify_inventory
 
 
 class InventoryTests(unittest.TestCase):
@@ -68,6 +68,25 @@ class InventoryTests(unittest.TestCase):
         snapshot, = probe.evidence["snapshots"]
         self.assertEqual(snapshot["inventory"], self.payload)
         self.assertEqual(snapshot["agent"], {"status": 200, "inventory": alternate})
+
+    @patch("p4_inventory.ManagementConnection")
+    def test_management_rejects_oversized_inventory_response(self, connector):
+        connection = connector.return_value.__enter__.return_value
+        response = connection.getresponse.return_value.__enter__.return_value
+        response.status = 200
+        response.read.return_value = b" " * (HTTP_LIMIT + 1)
+        probe = ManagementProbe()
+        with self.assertRaisesRegex(ValueError, "excede o limite"):
+            probe.request("GET", "/api/v1/media/sessions")
+        connector.return_value.__exit__.assert_called_once()
+
+    def test_management_rejects_partial_inventory_in_failure_response(self):
+        probe = ManagementProbe()
+        payload = {"error": "media sessions unavailable", "calls": ["partial"]}
+        with patch.object(probe, "request", return_value=(503, payload)):
+            with self.assertRaisesRegex(ValueError, "inventário incompleto"):
+                probe.unavailable(self.layout[1])
+        self.assertNotIn("unavailable", probe.evidence)
 
     @patch("p4_inventory.AgentConnection")
     def test_agent_fails_closed_on_http_503(self, connector):

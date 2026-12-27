@@ -2,6 +2,8 @@
 
 ## SBC completo
 
+Ryzen Docker. A API autenticada do P4 passou em 1×4, 2×2 e 4×1 com PostgreSQL 17, 18 inventários operator conciliados com NG e dois controles de indisponibilidade e recuperação. Usuário anônimo, viewer e sessão revogada foram recusados. Saúde por daemon, estatísticas por daemon e perfil completo com CDR e Console permanecem pendentes. [Evidências](results/P4-INVENTORY.md)
+
 Ryzen Docker. Inventário P4 do CLI e do Node Agent passou em 1×4, 2×2 e 4×1, com 18 observações HTTP conciliadas com NG, drenagem por set e dois controles negativos do CLI aprovados. O avanço é funcional. A Management API autenticada e saúde e estatísticas por daemon seguem como gates da campanha completa. [Evidências](results/P4-INVENTORY.md)
 
 Os três SIP 408 da repetição Luminor foram correlacionados nas pernas SIP e no NG. O SBC encaminhou os BYEs em 0,079–0,234 ms e a deleção NG respondeu após cada timeout. O receptor SIPp original reproduziu a falha ao receber segundo ACK com nova branch Via. A correção isolada da fixture aceita o ACK repetido, exige o BYE e continua rejeitando OPTIONS inesperado. A rodada histórica continua reprovada. [Quadros, hashes e reprodução](results/HOSTINGER-RC2-BYE.md)

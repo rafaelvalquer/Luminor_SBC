@@ -11,7 +11,19 @@
     },
     "agent_http_200_verified": 18,
     "cli_unavailable_daemon_verified": 2,
-    "next": "Management API autenticada, saúde e estatísticas por daemon no perfil completo"
+    "management_api": {
+      "classification": "PASS_FUNCIONAL",
+      "directory": ".work/p4-api-inventory-proof-20261227-212818",
+      "postgres": "17.12",
+      "operator_http_200_lifecycle": 18,
+      "unavailable_and_recovered": 2,
+      "result_sha256": {
+        "1x4": "249891c87547a179dd2c19b064d2675459eb00a8d19467550bb8caacd858dbf1",
+        "2x2": "59cd43fae730468906acee1a15b1daced7e71638f819eaa8f6cc545ed7e5f390",
+        "4x1": "2672e60ccf8c034c43b24cf8d8e3e99b194c4c83cee88fe6c6f3c0a7b5be3456"
+      }
+    },
+    "next": "Saúde e estatísticas por daemon, Console e CDR no perfil completo"
   },
   "hostinger_full_profile_f": {
     "host_alias": "luminor-hostinger-vps",
