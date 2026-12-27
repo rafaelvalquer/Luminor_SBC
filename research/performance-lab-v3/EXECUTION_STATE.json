@@ -66,6 +66,20 @@
     },
     "rc2_reference_28": {
       "directory": "/var/tmp/lf.K2yYJL2n/luminor-p7-native.sfZ8GjSc/1-individual",
+      "result_sha256": "be817d76d430483f88076d5577a45860c12f1154c062756868e5ed77b936aaf2",
+      "media_process_sha256": "96440cfbbe50a071f4c45bd840596b379af8a7ef0f8002ed751bd2fde0f46dfd",
+      "route_p99_ms": 6.494,
+      "classification": "FAIL_P99_ROTA"
+    },
+    "rc2_optimized_28": {
+      "directory": "/var/tmp/lf.9MCMhgzw/luminor-p7-native.yg8AQWLM/1-individual",
+      "result_sha256": "dee9c9af536766c8d79bc103efd1c9e15e669f935f1de91aad831439f4638ea0",
+      "media_process_sha256": "f3870430f930415e20154c2c6078779bad8636a6b8ab00f81b8866d372c36216",
+      "route_p99_ms": 4.830,
+      "classification": "PASS_EXPLORATORIO"
+    },
+    "rc2_reference_28_repeat": {
+      "directory": "/var/tmp/lf.VF5k9eB1/luminor-p7-native.4ccvdtAp/1-individual",
       "classification": "RUNNING"
     },
     "instrumented_reference_30": {
