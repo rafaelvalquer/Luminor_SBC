@@ -9,7 +9,7 @@ from pathlib import Path
 from analyze_ng_capture import NG_PORT, _ipv4_udp, _iter_pcap, ng_commands, read_ng, verified_files
 
 
-def pcma_streams(reply):
+def rtp_streams(reply, *, codec=b"PCMA/8000"):
     streams = []
     for tag in reply[b"tags"].values():
         audio = [
@@ -17,12 +17,16 @@ def pcma_streams(reply):
             for media in tag[b"medias"] for stream in media[b"streams"]
             if b"RTP" in stream[b"flags"]
         ]
-        if len(audio) != 1 or audio[0][0] != b"PCMA/8000":
-            raise ValueError("Contadores comparáveis exigem um stream PCMA por perna.")
+        if len(audio) != 1 or audio[0][0] != codec:
+            raise ValueError(f"Contadores comparáveis exigem um stream {codec.decode()} por perna.")
         streams.append(audio[0][1])
     if len(streams) != 2:
         raise ValueError("Contadores comparáveis exigem exatamente duas pernas RTP.")
     return streams
+
+
+def pcma_streams(reply):
+    return rtp_streams(reply)
 
 
 def ssrc_counters(stream, direction):

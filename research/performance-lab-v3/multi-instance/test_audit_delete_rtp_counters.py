@@ -20,11 +20,11 @@ def stream(host, port, media, incoming, outgoing):
             b"ingress SSRCs": [ssrc(incoming)], b"egress SSRCs": [ssrc(outgoing)]}
 
 
-def fixture():
+def fixture(codec=b"PCMA/8000"):
     caller = ["192.168.56.10", 21000]
     callee = ["192.168.56.30", 23000]
     streams = (stream(*caller, 32002, 1, 2), stream(*callee, 32000, 2, 1))
-    tags = {str(i).encode(): {b"medias": [{b"codec": b"PCMA/8000", b"streams": [entry]}]}
+    tags = {str(i).encode(): {b"medias": [{b"codec": codec, b"streams": [entry]}]}
             for i, entry in enumerate(streams)}
     reply = {b"result": b"ok", b"tags": tags}
     sessions = {(PORT, 5.1): {"caller": caller, "callee": callee,
@@ -35,12 +35,12 @@ def fixture():
 
 
 class DeleteCountersTest(unittest.TestCase):
-    def replay(self, sessions, packets, reply):
+    def replay(self, sessions, packets, reply, **options):
         request = {b"command": b"delete", b"call-id": b"test"}
         with (patch("audit_delete_rtp_counters._ipv4_udp", side_effect=lambda raw, _: raw),
               patch("audit_delete_rtp_counters.read_ng",
                     side_effect=lambda raw: (b"cookie", request if raw == b"req" else reply))):
-            return reconcile(packets, sessions)
+            return reconcile(packets, sessions, **options)
 
     def test_resolves_directions_and_detects_different_last_sequence(self):
         streams, reply, sessions, packets = fixture()
@@ -67,3 +67,15 @@ class DeleteCountersTest(unittest.TestCase):
             entry[ssrc_key] = []
         report = self.replay(sessions, packets, reply)
         self.assertEqual([item["direction"] for item in report["differences"]], ["forward"])
+
+    def test_expected_codec_must_be_present_on_both_legs(self):
+        for codec in (b"PCMU/8000", b"G729/8000"):
+            with self.subTest(codec=codec):
+                _, reply, sessions, packets = fixture(codec)
+                report = self.replay(sessions, packets, reply, codec=codec)
+                self.assertEqual((report["codec"], report["differences"]), (codec.decode(), []))
+                with self.assertRaisesRegex(ValueError, "PCMA/8000 por perna"):
+                    self.replay(sessions, packets, reply)
+                reply[b"tags"][b"1"][b"medias"][0][b"codec"] = b"PCMA/8000"
+                with self.assertRaisesRegex(ValueError, f"{codec.decode()} por perna"):
+                    self.replay(sessions, packets, reply, codec=codec)

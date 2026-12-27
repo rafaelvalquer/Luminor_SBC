@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Concilia a contabilidade RTP interna do P4 Bridge nos DELETEs NG."""
+"""Concilia a contabilidade RTP interna do P4 sem transcodificação nos DELETEs NG."""
 
 import argparse
 from collections import Counter
@@ -9,8 +9,11 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "network"))
-from audit_ng_rtp_counters import pcma_streams, ssrc_counters
+from audit_ng_rtp_counters import rtp_streams, ssrc_counters
 from analyze_ng_capture import _ipv4_udp, _iter_pcap, read_ng
+
+
+CODEC_BY_MODE = {"bridge": "PCMA", "passthrough_g711": "PCMU", "passthrough_g729": "G729"}
 
 
 def evidence(directory):
@@ -26,10 +29,15 @@ def evidence(directory):
                 raise ValueError(f"artefato sem SHA-256 confirmado: {name}")
     result = json.loads((directory / "result.json").read_bytes())
     capture = result["capture_file"]
-    if (result["mode"] != "bridge" or result["sip_capture_dropped"] != "0 packets dropped by kernel"
+    codec = CODEC_BY_MODE.get(result["mode"])
+    mode_spec = result["parameters"]["mode_spec"]
+    if (codec is None or (mode_spec["uac_codec"], mode_spec["uas_codec"]) != (codec, codec)
+            or mode_spec["rc2_engine"] is not None or mode_spec["relay_policy"] != "bridge"):
+        raise ValueError("o resultado exige P4 com o mesmo codec suportado nas duas pernas")
+    if (result["sip_capture_dropped"] != "0 packets dropped by kernel"
             or capture["path"] != "capture.pcap" or capture["sha256"] != files["capture.pcap"]
             or capture["bytes"] != (directory / "capture.pcap").stat().st_size):
-        raise ValueError("o resultado exige uma captura íntegra de SIP/NG P4 Bridge")
+        raise ValueError("o resultado exige uma captura íntegra de SIP/NG P4")
     wire = result["p4"]["wire"]
     sessions = {(row["ng_port"], row["deleted"]): row for row in wire["media_sessions"]}
     count = len(sessions)
@@ -38,11 +46,11 @@ def evidence(directory):
             or Counter(port for port, _ in sessions) != Counter(
                 {int(port): calls for port, calls in wire["calls_by_port"].items()})):
         raise ValueError("o relatório wire não contém um ciclo provado por sessão")
-    return sessions, {name: files[name] for name in ("capture.pcap", "result.json")}
+    return sessions, {name: files[name] for name in ("capture.pcap", "result.json")}, f"{codec}/8000".encode()
 
 
-def ordered_streams(reply, session):
-    streams = {stream[b"local port"]: stream for stream in pcma_streams(reply)}
+def ordered_streams(reply, session, codec):
+    streams = {stream[b"local port"]: stream for stream in rtp_streams(reply, codec=codec)}
     caller, callee = streams[session["answer"][1]], streams[session["offer"][1]]
     for stream, expected in ((caller, session["caller"]), (callee, session["callee"])):
         endpoint = stream[b"endpoint"]
@@ -67,7 +75,7 @@ def counters(stream, stats_key, ssrc_key):
     return packets, errors, by_ssrc
 
 
-def reconcile(packets, sessions):
+def reconcile(packets, sessions, *, codec=b"PCMA/8000"):
     ports = {port for port, _ in sessions}
     pending, acknowledged = {}, {}
     seen, ids = set(), set()
@@ -109,7 +117,7 @@ def reconcile(packets, sessions):
         seen.add(link)
         ids.add(call_id)
         per_port[sport] += 1
-        caller, callee = ordered_streams(message, sessions[link])
+        caller, callee = ordered_streams(message, sessions[link], codec)
         for name, source, sink in (("forward", caller, callee), ("reverse", callee, caller)):
             ingress, in_errors, received = counters(source, b"stats", b"ingress SSRCs")
             egress, out_errors, sent = counters(sink, b"stats_out", b"egress SSRCs")
@@ -121,7 +129,7 @@ def reconcile(packets, sessions):
     if seen != sessions.keys() or pending.keys() != acknowledged.keys():
         raise ValueError("nem todos os DELETEs e os diálogos P4 têm vínculo confirmado")
     return {
-        "scope": "internal_rtp_accounting_only",
+        "scope": "internal_rtp_accounting_only", "codec": codec.decode(),
         "calls": len(seen), "directions": 2 * len(seen), "calls_by_ng_port": dict(sorted(per_port.items())),
         **totals, "differences": differences,
     }
@@ -135,8 +143,8 @@ def main():
     parser.add_argument("bridge", type=Path, help="diretório do result.json e da captura SIP/NG do P4")
     args = parser.parse_args()
     try:
-        sessions, hashes = evidence(args.bridge)
-        report = reconcile(_iter_pcap(args.bridge / "capture.pcap", strict_records=True), sessions)
+        sessions, hashes, codec = evidence(args.bridge)
+        report = reconcile(_iter_pcap(args.bridge / "capture.pcap", strict_records=True), sessions, codec=codec)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(2, f"Evidência P4 inválida: {error}\n")
     report["inputs_sha256"] = hashes
