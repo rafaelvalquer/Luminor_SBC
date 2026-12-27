@@ -409,6 +409,14 @@ A repetição inversa 1×4 voltou a ficar `INVALID_MEASUREMENT` após 3.552 cham
 
 O [auditor de relógio](../capacity/audit_guest_clock.py) verificou os hashes dos samplers e encontrou 9–10 mudanças negativas acima do limiar diagnóstico de 0,25 ms em cada uma das quatro rodadas de cinco minutos, com maior magnitude de 2,372 ms. Os intervalos entre as detecções ficaram de 29,998 a 29,999 s após arredondamento. Nos dois braços aprovados, os três recortes RTP de cada um ficaram fora dos intervalos detectados. O artefato `guest-clock-sample-overlap.json` tem SHA-256 `5bfbb4c1404226fb20eba5290940f1e84aaf1f314529dfb472f0b1853ffbfabb` e o diagnóstico NG tem SHA-256 `7f640132bc6df1e583deaa8024efab509dc291a7e7747f0407ea0313a2afb8c9`. [Diretórios](../EXECUTION_STATE.json)
 
+#### Bridge c500/300 s com relógio monotônico na sinalização
+
+O controle 1×4 passou nos sete gates, com 3.552 chamadas a 10 CAPS, média de 501,023 simultâneas e zero sessões residuais. O replay RTP verificou 35.520.002 registros sem perda detectada, duplicação, reordenação ou lacunas de sequência. Nas 4.992 direções completas, houve 2.500 quadros por perna, com mínimo de 138,626 ms entre a última mídia e BYE.
+
+O sidecar conciliou 61.232 datagramas em 427,176 s, sem descartes. A auditoria de sinalização confirmou 10.656 operações NG e 7.104 pernas SIP com BYE/200 no relógio monotônico. O offset de parede teve 12 mudanças negativas e uma positiva acima de 0,25 ms. A captura RTP usou a base temporal do ensaio original com margem nos recortes.
+
+O controle usou 25,470 µs por pacote no RTPengine e 55,232 µs por pacote no cgroup. O SBC chegou a 161,89 MiB de RSS e o cgroup a 412,23 MiB de pico amostrado. SIP p99 foi 5,806 ms. RTP p95 e p99 foram 0,063 e 0,091 ms, e jitter de ingresso máximo foi 5,436 ms. O braço 2×2 iniciou após o replay do controle. [Diretórios e hashes](../EXECUTION_STATE.json)
+
 #### Pass-through Docker c100 com captura contínua
 
 Em PCMU, o 2×2 completou 452 chamadas a 10 CAPS, manteve 100,0 chamadas em média e drenou todas as sessões. CPU do RTPengine foi de 18,621% de um núcleo, RSS do SBC de 158,66 MiB, SIP p99 de 6,984 ms, RTP p99 de ida de 0,090 ms e jitter de ingresso de 3,519 ms. Os sete gates passaram, com 903.220 registros auditados, 760 direções estáveis, 44.173 pares de payload verificados e 451.609 pacotes conciliados em cada lado. O replay registrou zero descartes e zero ingressos sem par. O SHA-256 do replay é `ffc04140a7d08197513afddc55c6bf3bd9ec2b41ef851167270996960804cf11` e o do manifesto do gravador é `20652eefaae41de9772ccd6bd9a2ba781608bc7299150700d388a0b513f39230`. [Diretórios](../EXECUTION_STATE.json)

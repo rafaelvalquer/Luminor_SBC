@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Bridge c500/300 s com sidecar SIP/NG | PASS exploratório no 1×4 | 3.552 chamadas a 10 CAPS, sete gates, 35.520.002 registros RTP e 10.656 operações NG conciliadas. Repetição 2×2 em execução. [Resultados](candidate/README.md#bridge-c500300-s-com-relógio-monotônico-na-sinalização) |
 | Sidecar SIP/NG Bridge c128/30 s em Docker 2×2 | PASS funcional | 8.472 datagramas conciliados sob dois recuos de offset, zero descartes e sete gates de mídia aprovados. [Canário](capacity/monotonic/README.md) |
 | Captura passiva de timestamp monotônico em loopback Docker | PASS funcional sintético | 16 datagramas em 90,003 s, zero descartes, três recuos de offset e correspondência com tcpdump. SIP/NG/RTP e desempenho do coletor pendentes. [Canário](capacity/monotonic/README.md) |
 | Captura monotônica integral em Bridge 2×2 WSL2 | PASS funcional em janela curta | 1.472 datagramas SIP/NG/RTP/RTCP conciliados em 5,823 s, zero descartes, reoferta e drenagem. Janela com recuos e sobrecarga pendentes. [Canário](capacity/monotonic/README.md) |

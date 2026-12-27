@@ -2,6 +2,8 @@
 
 ## Engine experimental
 
+O controle 1×4 com sidecar passou em Bridge c500/300 s no Docker do Ryzen. Confirmou 3.552 chamadas a 10 CAPS, sete gates de mídia e 10.656 operações NG na base monotônica. O replay contínuo verificou 35.520.002 registros. O 2×2 foi iniciado com os mesmos hashes de fonte. [Resultados](candidate/README.md#bridge-c500300-s-com-relógio-monotônico-na-sinalização)
+
 O sidecar monotônico executou Bridge c128/30 s em Docker 2×2 com os sete gates aprovados nos dois braços. Conciliou 8.472 datagramas SIP/NG e marcadores sem descartes, sob dois recuos de offset. A CPU do contêiner por pacote foi 9,54% maior com o sidecar neste par exploratório. [Comparação](capacity/monotonic/README.md#comparação-do-sidecar-em-bridge-c12830-s)
 
 O canário Docker de timestamp monotônico passou com 16 datagramas em 90,003 s, zero descartes e três recuos de offset do relógio de parede. A prova cobre o pareamento sintético por registro e não cobre ainda a sinalização SIP/NG ou a carga contínua de RTP. [Canário](capacity/monotonic/README.md)
