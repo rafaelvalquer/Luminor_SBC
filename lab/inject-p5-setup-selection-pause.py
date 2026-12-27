@@ -36,7 +36,7 @@ def main():
     path.write_text("#include <unistd.h>\n" + source.replace(marker, hook + marker))
     # The WAIT deadline may already be cleared when the cell leaves the table.
     timer.write_text(timer_source.replace(removal, removal + """\
-\tif (t_ctx_get_ptr(p_cell, late_cleanup_idx))
+\tif (late_cleanup_idx >= 0 && t_ctx_get_ptr(p_cell, late_cleanup_idx))
 \t\tLM_NOTICE("LAB setup TM removed hash=%u label=%u\\n",
 \t\t\tp_cell->hash_index, p_cell->label);
 """))

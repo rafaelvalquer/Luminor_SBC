@@ -1,0 +1,753 @@
+--- a/modules/tm/timer.h
++++ b/modules/tm/timer.h
+@@ -92,6 +92,16 @@
+ 
+ 
+ 
++struct cell;
++struct sip_msg;
++int tm_begin_b2b_setup_final(struct cell *, struct sip_msg *, int);
++int tm_reject_abandoned_final(struct cell *, struct sip_msg *, int, int);
++void tm_release_b2b_setup_final_locked(struct cell *, int suspended);
++int tm_cleanup_abandoned_final(struct cell *, struct sip_msg *, int);
++struct tmcb_params;
++int tm_enable_b2b_setup_retention_v1(void (*)(struct cell *, int, struct tmcb_params *));
++int tm_abandon_initial_b2b_setup_v1(struct cell *t, int limit_reached, int canceling);
++
+ extern int timer_group[NR_OF_TIMER_LISTS];
+ extern unsigned int timer_id2timeout[NR_OF_TIMER_LISTS];
+ 
+--- a/modules/tm/timer.c
++++ b/modules/tm/timer.c
+@@ -456,6 +456,447 @@
+ }
+ 
+ 
++/* Retention for an abandoned local B2B initial INVITE. */
++#include "t_ctx.h"
++
++/* Assigned at startup, after all four slots are registered. */
++static transaction_cb *b2b_setup_completed_cb;
++static int abandoned_wait_idx = -1;
++
++static int is_b2b_setup_local_request(const struct cell *t)
++{
++    const struct tm_callback *callback;
++
++    for (callback = t->tmcb_hl.first; callback; callback = callback->next)
++        if ((callback->types & TMCB_LOCAL_COMPLETED) &&
++                callback->callback == b2b_setup_completed_cb)
++            return 1;
++    return 0;
++}
++/* The initial INVITE carries an SDP offer. */
++#include "dlg.h"
++#include "uac.h"
++#include "../../parser/parse_from.h"
++#include "../../parser/parse_content.h"
++
++#define MAX_SETUP_FINAL_TAGS 8
++#define MAX_SETUP_TAG_BYTES 128
++
++struct late_tag {
++    int length;
++    int sending;
++    int bye_queued;
++    char value[MAX_SETUP_TAG_BYTES];
++};
++
++struct late_cleanup {
++    struct late_tag tags[MAX_SETUP_FINAL_TAGS];
++};
++
++static int late_cleanup_idx = -1;
++static int setup_replies_idx = -1;
++static int setup_async_seen_idx = -1;
++
++static void release_late_cleanup(void *state)
++{
++    shm_free(state);
++}
++
++static int original_invite_matches(struct cell *t, int branch, struct sip_msg *reply)
++{
++    struct retr_buf *outgoing = &t->uac[branch].request;
++    struct sip_msg request = {0};
++    struct to_body *from, *to, *response_from, *response_to;
++    struct ip_addr peer;
++    unsigned int sequence, response_sequence;
++    int matches = 0;
++
++    if (!outgoing->dst.send_sock || outgoing->dst.send_sock->proto != PROTO_UDP ||
++            reply->rcv.proto != PROTO_UDP)
++        return 0;
++    su2ip_addr(&peer, &outgoing->dst.to);
++    if (!ip_addr_cmp(&peer, &reply->rcv.src_ip) ||
++            su_getport(&outgoing->dst.to) != reply->rcv.src_port)
++        return 0;
++
++    request.buf = outgoing->buffer.s;
++    request.len = outgoing->buffer.len;
++    if (parse_msg(request.buf, request.len, &request) < 0 ||
++            parse_headers(&request, HDR_EOH_F, 0) < 0 || parse_from_header(&request) < 0 ||
++            !request.callid || !request.to || !request.cseq)
++        goto done;
++    from = get_from(&request);
++    to = get_to(&request);
++    response_from = get_from(reply);
++    response_to = get_to(reply);
++    if (from && to && response_from && response_to &&
++            request.first_line.u.request.method_value == METHOD_INVITE &&
++            !to->tag_value.len && get_cseq(reply)->method_id == METHOD_INVITE &&
++            str2int(&get_cseq(&request)->number, &sequence) == 0 &&
++            str2int(&get_cseq(reply)->number, &response_sequence) == 0 &&
++            sequence == response_sequence && str_match(&request.callid->body, &reply->callid->body) &&
++            str_match(&from->tag_value, &response_from->tag_value) &&
++            str_match(&from->uri, &response_from->uri) && str_match(&to->uri, &response_to->uri))
++        matches = 1;
++done:
++    free_sip_msg(&request);
++    return matches;
++}
++
++#include "../../parser/parse_uri.h"
++#include "../../parser/contact/parse_contact.h"
++
++/* Pin dialog routing to the original IPv4 UDP peer.
++ * There is no DNS resolution or message transmission in validation.
++ */
++static int late_peer_uri(str *value, const union sockaddr_union *destination)
++{
++    struct sip_uri uri;
++    struct ip_addr *address, peer;
++    unsigned short proto;
++    unsigned short port;
++
++    if (!value || !value->len || parse_uri(value->s, value->len, &uri) < 0 ||
++            uri.type != SIP_URI_T || !uri.host.len || uri.maddr.len || uri.headers.len)
++        return 0;
++    address = str2ip(&uri.host);
++    if (!address)
++        return 0;
++    su2ip_addr(&peer, destination);
++    port = get_uri_port(&uri, &proto);
++    return proto == PROTO_UDP && ip_addr_cmp(address, &peer) &&
++            port == su_getport(destination);
++}
++
++static int single_late_contact(struct sip_msg *reply)
++{
++    struct hdr_field *header;
++    contact_body_t *parsed;
++    unsigned int contacts = 0;
++
++    for (header = reply->headers; header; header = header->next) {
++        if (header->type != HDR_CONTACT_T)
++            continue;
++        if (++contacts != 1 || parse_contact(header) < 0)
++            return 0;
++        parsed = header->parsed;
++        if (!parsed || !parsed->contacts || parsed->contacts->next)
++            return 0;
++    }
++    return contacts == 1;
++}
++
++static dlg_t *verified_late_dialog(struct cell *t, struct sip_msg *reply, int branch)
++{
++    dlg_t *dialog;
++    rr_t *route;
++    struct to_body *from, *to;
++    unsigned int cseq;
++
++    if (parse_headers(reply, HDR_EOH_F, 0) < 0 || parse_from_header(reply) < 0 ||
++            !reply->to || !reply->callid || !reply->cseq ||
++            str2int(&get_cseq(reply)->number, &cseq) != 0)
++        return NULL;
++    if (!original_invite_matches(t, branch, reply) || !single_late_contact(reply))
++        return NULL;
++    from = get_from(reply);
++    to = get_to(reply);
++    if (!from || !to || !from->tag_value.len || !to->tag_value.len)
++        return NULL;
++
++    dialog = shm_malloc(sizeof(*dialog));
++    if (!dialog)
++        return NULL;
++    memset(dialog, 0, sizeof(*dialog));
++    dialog->loc_seq.value = cseq;
++    dialog->loc_seq.is_set = 1;
++    dialog->send_sock = t->uac[branch].request.dst.send_sock;
++    if (shm_str_dup(&dialog->id.call_id, &reply->callid->body) < 0 ||
++            shm_str_dup(&dialog->id.loc_tag, &from->tag_value) < 0 ||
++            shm_str_dup(&dialog->loc_uri, &from->uri) < 0 ||
++            shm_str_dup(&dialog->rem_uri, &to->uri) < 0 ||
++            dlg_response_uac(dialog, reply) < 0 ||
++            dialog->state != DLG_CONFIRMED || !dialog->rem_target.len ||
++            !late_peer_uri(&dialog->rem_target, &t->uac[branch].request.dst.to) ||
++            !late_peer_uri(dialog->hooks.next_hop, &t->uac[branch].request.dst.to)) {
++        free_dlg(dialog);
++        return NULL;
++    }
++
++    for (route = dialog->route_set; route; route = route->next) {
++        if (!late_peer_uri(&route->nameaddr.uri, &t->uac[branch].request.dst.to)) {
++            free_dlg(dialog);
++            return NULL;
++        }
++    }
++    return dialog;
++}
++
++/* Limit retention to a single outgoing UDP IPv4 initial INVITE
++ * with an offer. Other transactions use native TM. */
++static int tm_b2b_setup_invite(struct cell *t)
++{
++    struct retr_buf *outgoing = &t->uac[0].request;
++    struct sip_msg request = {0};
++    str body;
++    int eligible;
++
++    if (!is_local(t) || !is_invite(t) || !no_autoack(t) ||
++            t->nr_of_outgoings != 1 ||
++            !outgoing->buffer.s || outgoing->dst.proto != PROTO_UDP ||
++            outgoing->dst.to.s.sa_family != AF_INET || !is_b2b_setup_local_request(t))
++        return 0;
++    request.buf = outgoing->buffer.s;
++    request.len = outgoing->buffer.len;
++    eligible = parse_msg(request.buf, request.len, &request) == 0 &&
++        parse_headers(&request, HDR_EOH_F, 0) == 0 &&
++        request.to && !get_to(&request)->tag_value.len &&
++        parse_content_type_hdr(&request) == ((TYPE_APPLICATION << 16) | SUBTYPE_SDP) &&
++        get_body(&request, &body) >= 0 && body.len > 0;
++    free_sip_msg(&request);
++    return eligible;
++}
++
++static int tm_b2b_setup_abandoned_locked(struct cell *t, struct sip_msg *reply)
++{
++    return is_local(t) && is_invite(t) && no_autoack(t) &&
++        reply != FAKED_REPLY && get_cseq(reply)->method_id == METHOD_INVITE &&
++        t_ctx_get_ptr(t, late_cleanup_idx) != NULL;
++}
++
++int tm_reject_abandoned_final(struct cell *t, struct sip_msg *reply, int branch, int locked)
++{
++    struct late_cleanup *state;
++    dlg_t *dialog;
++
++    if (!b2b_setup_completed_cb || !is_invite(t) || !is_local(t) || !no_autoack(t) ||
++            reply == FAKED_REPLY || get_cseq(reply)->method_id != METHOD_INVITE)
++        return 0;
++    if (!locked)
++        LOCK_REPLIES(t);
++    state = t_ctx_get_ptr(t, late_cleanup_idx);
++    if (!locked)
++        UNLOCK_REPLIES(t);
++    if (!state)
++        return 0;
++    dialog = verified_late_dialog(t, reply, branch);
++    if (!dialog) {
++        LM_WARN("B2B setup rejected late final before TM state update\n");
++        return 1;
++    }
++    free_dlg(dialog);
++    return 0;
++}
++
++int tm_begin_b2b_setup_final(struct cell *t, struct sip_msg *reply, int branch)
++{
++    int result = 0;
++
++    if (!b2b_setup_completed_cb || !is_local(t) || !is_invite(t) || !no_autoack(t) || branch != 0 ||
++            get_cseq(reply)->method_id != METHOD_INVITE)
++        return 0;
++    LOCK_REPLIES(t);
++    if (tm_b2b_setup_abandoned_locked(t, reply))
++        result = -1;
++    else if (t->uas.status < 200 && tm_b2b_setup_invite(t)) {
++        t_ctx_put_int(t, setup_replies_idx, t_ctx_get_int(t, setup_replies_idx) + 1);
++        result = 1;
++    }
++    UNLOCK_REPLIES(t);
++    return result;
++}
++
++void tm_release_b2b_setup_final_locked(struct cell *t, int suspended)
++{
++    if (suspended)
++        t_ctx_put_int(t, setup_async_seen_idx, 1);
++    t_ctx_put_int(t, setup_replies_idx, t_ctx_get_int(t, setup_replies_idx) - 1);
++}
++
++/* Transaction stays referenced by the reply path. State mutations use the
++ * reply mutex and no message transmission takes place under that mutex.
++ */
++int tm_cleanup_abandoned_final(struct cell *t, struct sip_msg *reply, int branch)
++{
++    struct late_cleanup *state;
++    struct late_tag *slot = NULL, *empty = NULL;
++    dlg_t *dialog;
++    str ack = str_init("ACK"), bye = str_init("BYE"), tag;
++    int i, owner = 0, result;
++
++    if (!b2b_setup_completed_cb || !is_invite(t) || !is_local(t) || !no_autoack(t))
++        return 0;
++    LOCK_REPLIES(t);
++    state = t_ctx_get_ptr(t, late_cleanup_idx);
++    UNLOCK_REPLIES(t);
++    if (!state)
++        return 0;
++
++    dialog = verified_late_dialog(t, reply, branch);
++    if (!dialog)
++        goto invalid;
++
++    result = req_within(&ack, NULL, NULL, dialog, NULL, NULL, NULL);
++    if (result < 0) {
++        LM_ERR("B2B setup late final: could not enqueue ACK\n");
++        free_dlg(dialog);
++        return 1;
++    }
++
++    tag = dialog->id.rem_tag;
++    if (tag.len > 0 && tag.len <= MAX_SETUP_TAG_BYTES) {
++        LOCK_REPLIES(t);
++        for (i = 0; i < MAX_SETUP_FINAL_TAGS; i++) {
++            if (!state->tags[i].length && !empty)
++                empty = &state->tags[i];
++            if (state->tags[i].length == tag.len &&
++                    !memcmp(state->tags[i].value, tag.s, tag.len)) {
++                slot = &state->tags[i];
++                break;
++            }
++        }
++        if (!slot && empty) {
++            slot = empty;
++            memcpy(slot->value, tag.s, tag.len);
++            slot->length = tag.len;
++        }
++        if (slot && !slot->sending && !slot->bye_queued) {
++            owner = 1;
++            slot->sending = 1;
++        }
++        UNLOCK_REPLIES(t);
++    }
++    if (!slot)
++        LM_ERR("B2B setup late final: exceeded retained tag capacity\n");
++    if (owner) {
++        result = req_within(&bye, NULL, NULL, dialog, NULL, NULL, NULL);
++        LOCK_REPLIES(t);
++        slot->bye_queued = result > 0;
++        slot->sending = 0;
++        UNLOCK_REPLIES(t);
++        if (result <= 0)
++            LM_ERR("B2B setup late final: could not enqueue BYE\n");
++    }
++    free_dlg(dialog);
++    return 1;
++
++invalid:
++    LM_ERR("B2B setup late final: cannot reconstruct dialog from response\n");
++    return 1;
++}
++
++
++
++/* Invoked by B2B Logic via B2B Entities during module initialization. */
++int tm_enable_b2b_setup_retention_v1(transaction_cb *completed)
++{
++    if (!completed)
++        return -1;
++    if (b2b_setup_completed_cb)
++        return b2b_setup_completed_cb == completed ? 0 : -1;
++
++    abandoned_wait_idx = t_ctx_register_int(NULL);
++    if (abandoned_wait_idx < 0)
++        return -1;
++    late_cleanup_idx = t_ctx_register_ptr(release_late_cleanup);
++    if (late_cleanup_idx < 0)
++        return -1;
++    setup_replies_idx = t_ctx_register_int(NULL);
++    if (setup_replies_idx < 0)
++        return -1;
++    setup_async_seen_idx = t_ctx_register_int(NULL);
++    if (setup_async_seen_idx < 0)
++        return -1;
++    b2b_setup_completed_cb = completed;
++    return 0;
++}
++
++/* Caller holds the reply lock while publishing abandonment. */
++static int tm_arm_abandoned_wait(struct cell *t)
++{
++    struct timer *list;
++    int armed = 0;
++    unsigned int deadline;
++
++    if (abandoned_wait_idx < 0 || !t || t == T_UNDEFINED ||
++            !is_local(t) || !is_invite(t) || !no_autoack(t))
++        return -1;
++
++    list = &timertable[t->wait_tl.set].timers[WT_TIMER_LIST];
++    lock(list->mutex);
++    if (!t->wait_tl.time_out && !t->wait_tl.timer_list &&
++            !t_ctx_get_int(t, abandoned_wait_idx)) {
++        struct late_cleanup *state = shm_malloc(sizeof(*state));
++        if (!state) {
++            unlock(list->mutex);
++            LM_ERR("could not allocate B2B setup retention state\n");
++            return -1;
++        }
++        memset(state, 0, sizeof(*state));
++        t_ctx_put_ptr(t, late_cleanup_idx, state);
++        deadline = (unsigned int)get_ticks() + 32U;
++        t_ctx_put_int(t, abandoned_wait_idx, (int)(deadline ? deadline : 1));
++        armed = 1;
++    }
++    unlock(list->mutex);
++    return armed;
++}
++
++int tm_abandon_initial_b2b_setup_v1(struct cell *t, int limit_reached, int canceling)
++{
++    int result = 0;
++    if (!b2b_setup_completed_cb)
++        return -1;
++    LOCK_REPLIES(t);
++    if (t->uas.status >= 200 && t->uas.status < 300)
++        result = 2; /* The successful final owns the dialog. */
++    else if (t->uas.status < 200 && tm_b2b_setup_invite(t)) {
++        int claimed = t_ctx_get_int(t, setup_replies_idx);
++        if (canceling) {
++            /* A suspended 2xx still belongs to TM until final selection. */
++            if (claimed || t_ctx_get_int(t, setup_async_seen_idx))
++                result = tm_arm_abandoned_wait(t);
++        } else if (claimed && !limit_reached)
++            result = 2;
++        else
++            result = tm_arm_abandoned_wait(t);
++    }
++    UNLOCK_REPLIES(t);
++    if (result == 1)
++        LM_NOTICE("B2B armed initial INVITE from setup %s\n",
++            canceling ? "CANCEL" : "expiry");
++    return result;
++}
++
++static void insert_timer_unsafe(struct timer *, struct timer_link *, utime_t);
++
++/* Only the current WAIT handler can reinsert the detached node. The
++ * native CANCEL cleanup has already executed and no reference is added.
++ */
++static int keep_abandoned_invite(struct cell *t)
++{
++    struct timer *list;
++    unsigned int deadline, now;
++    int remaining;
++
++    if (!b2b_setup_completed_cb || !is_local(t) || !is_invite(t))
++        return 0;
++
++    list = &timertable[t->wait_tl.set].timers[WT_TIMER_LIST];
++    lock(list->mutex);
++    deadline = (unsigned int)t_ctx_get_int(t, abandoned_wait_idx);
++    now = (unsigned int)get_ticks();
++    remaining = (int)(deadline - now);
++    if (!deadline || remaining <= 0) {
++        unlock(list->mutex);
++        return 0;
++    }
++    t_ctx_put_int(t, abandoned_wait_idx, 0);
++    insert_timer_unsafe(list, &t->wait_tl, (utime_t)get_ticks() + remaining);
++    unlock(list->mutex);
++    return 1;
++}
++
+ inline static void wait_handler( struct timer_link *wait_tl )
+ {
+ 	struct cell *p_cell;
+@@ -472,6 +913,9 @@
+ 
+ 	/* stop cancel timers if any running */
+ 	if ( is_invite(p_cell) ) cleanup_localcancel_timers( p_cell );
++
++	if (keep_abandoned_invite(p_cell))
++		return;
+ 
+ 	/* the transaction is already removed from WT_LIST by the timer */
+ 	/* remove the cell from the hash table */
+--- a/modules/tm/tm.c
++++ b/modules/tm/tm.c
+@@ -336,6 +336,8 @@
+ 		{CMD_PARAM_VAR | CMD_PARAM_OPT, 0, 0},
+ 		{CMD_PARAM_INT | CMD_PARAM_OPT, 0, 0}, {0,0,0}},
+ 		ONREPLY_ROUTE|BRANCH_ROUTE|FAILURE_ROUTE},
++	{"tm_enable_b2b_setup_retention_v1", (cmd_function)tm_enable_b2b_setup_retention_v1, {{0,0,0}}, 0},
++	{"tm_abandon_initial_b2b_setup_v1", (cmd_function)tm_abandon_initial_b2b_setup_v1, {{0,0,0}}, 0},
+ 	{"tm_init_b2b_setup_v1", (cmd_function)tm_init_b2b_setup_v1, {{0,0,0}}, 0},
+ 	{"load_tm", (cmd_function)load_tm, {{0,0,0}}, 0},
+ 	{0,0,{{0,0,0}},0}
+--- a/modules/tm/t_reply.c
++++ b/modules/tm/t_reply.c
+@@ -1600,6 +1600,10 @@
+ 			}
+ 		} else {
+ 			LM_DBG("local transaction completed\n");
++            if (winning_code >= 200 && winning_code < 300 &&
++                    winning_msg != FAKED_REPLY &&
++                    tm_cleanup_abandoned_final(t, winning_msg, local_winner))
++                return reply_status;
+ 			if (!totag_retr && has_tran_tmcbs(t,TMCB_LOCAL_COMPLETED) ) {
+ 				run_setup_completed(t, t->uas.request, winning_msg, winning_code, setup_eligible);
+ 			}
+@@ -1623,6 +1627,12 @@
+ 	int reply_status;
+ 	branch_bm_t cancel_bitmap=0;
+ 	utime_t timer;
++
++	if (msg_status >= 200 && msg_status < 300 &&
++			tm_reject_abandoned_final(t, p_msg, branch, 1)) {
++		UNLOCK_REPLIES(t);
++		return;
++	}
+ 
+ 	/* we fire a cancel on spot if (a) branch is marked "to be canceled" or (b)
+ 	 * the whole transaction was canceled (received cancel) and no cancel sent
+@@ -1702,6 +1712,7 @@
+ 	struct usr_avp **backup_list;
+ 	unsigned int has_reply_route;
+ 	int old_route_type, ack_sent = 0;
++	int setup_claim = 0;
+ 	str ack_buf;
+ 
+ 	set_t(T_UNDEFINED);
+@@ -1739,6 +1750,17 @@
+ 				p_msg, p_msg->REPLY_STATUS);
+ 
+ 		goto done;
++	}
++
++	if (msg_status >= 200 && msg_status < 300) {
++		setup_claim = tm_begin_b2b_setup_final(t, p_msg, branch);
++		if (setup_claim < 0) {
++			/* Select under the native lock to enter WAIT, skipping the
++			 * regular preselection effects of a live response. */
++			LOCK_REPLIES(t);
++			process_reply_and_timer(t, branch, msg_status, p_msg, last_uac_status, uac);
++			goto done;
++		}
+ 	}
+ 
+ 	/* *** stop timers *** */
+@@ -1834,6 +1856,15 @@
+ 			/* mark that the UAC received replies */
+ 			uac->flags |= T_UAC_HAS_RECV_REPLY;
+ 
++			/* A suspended route retains the native TM reference. Release the
++			 * in-flight claim; process_reply_and_timer checks again on resume. */
++			if (setup_claim) {
++				if (!onreply_avp_mode)
++					LOCK_REPLIES(t);
++				tm_release_b2b_setup_final_locked(t, 1);
++				if (!onreply_avp_mode)
++					UNLOCK_REPLIES(t);
++			}
+ 			if (onreply_avp_mode) {
+ 				UNLOCK_REPLIES( t );
+ 				set_avp_list( backup_list );
+@@ -1846,6 +1877,8 @@
+ 	if (!onreply_avp_mode || !has_reply_route)
+ 		/* lock the reply*/
+ 		LOCK_REPLIES( t );
++	if (setup_claim)
++		tm_release_b2b_setup_final_locked(t, 0);
+ 
+ 	/* mark that the UAC received replies */
+ 	uac->flags |= T_UAC_HAS_RECV_REPLY;
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -46,6 +46,7 @@
+ #include "../../trim.h"
+ #include "../../timer.h"
+ #include "dlg.h"
++#include "client.h"
+ #include "b2b_entities.h"
+ #include "b2be_db.h"
+ #include "b2be_clustering.h"
+@@ -4192,6 +4193,48 @@
+ 	cb->final(cb->param, t, cb->cseq, status, rpl);
+ }
+ 
++int b2b_enable_setup_retention_v1(void)
++{
++    typedef int (*enable_f)(transaction_cb *);
++
++    enable_f enable = (enable_f)find_export("tm_enable_b2b_setup_retention_v1", 0);
++    if (!enable || !find_export("tm_abandon_initial_b2b_setup_v1", 0))
++        return -1;
++    return enable(b2b_client_tm_cback);
++}
++
++int b2b_abandon_initial_setup_v1(str *key, int limit_reached, int canceling)
++{
++    typedef int (*arm_f)(struct cell *, int, int);
++    arm_f arm = (arm_f)find_export("tm_abandon_initial_b2b_setup_v1", 0);
++    b2b_dlg_t *dlg;
++    struct cell *invite = NULL;
++    unsigned int hash, id;
++    int result = 0;
++
++    if (!arm || b2b_parse_key(key, &hash, &id) < 0 || hash >= client_hsize)
++        return -1;
++    B2BE_LOCK_GET(client_htable, hash);
++    dlg = b2b_search_htable(client_htable, hash, id);
++    if (!canceling && dlg && !dlg->deleted &&
++            (dlg->state == B2B_CONFIRMED || dlg->state == B2B_ESTABLISHED)) {
++        B2BE_LOCK_RELEASE(client_htable, hash);
++        return 2; /* The confirmation callback can outlive uac_tran. */
++    }
++    if (dlg && !dlg->deleted && dlg->state < B2B_CONFIRMED && dlg->uac_tran &&
++            dlg->uac_tran != T_UNDEFINED) {
++        if (tmb.t_lookup_ident(&invite, dlg->uac_tran->hash_index,
++                    dlg->uac_tran->label) != 1)
++            invite = NULL;
++    }
++    B2BE_LOCK_RELEASE(client_htable, hash);
++    if (invite) {
++        result = arm(invite, limit_reached, canceling);
++        tmb.unref_cell(invite);
++    }
++    return result;
++}
++
+ int b2b_verify_reinvite_cancel_v1(enum b2b_entity_type type, str *key,
+ 		unsigned int invite_hash, unsigned int invite_label, int check_current)
+ {
+--- a/modules/b2b_entities/b2b_entities.c
++++ b/modules/b2b_entities/b2b_entities.c
+@@ -94,6 +94,9 @@
+ 
+ /* UAC_AUTH bind */
+ uac_auth_api_t uac_auth_api;
++
++int b2b_enable_setup_retention_v1(void);
++int b2b_abandon_initial_setup_v1(str *key, int limit_reached, int canceling);
+ 
+ /** Exported functions */
+ static int b2b_pin_tls_flow(struct sip_msg *msg)
+@@ -138,6 +141,8 @@
+ 		{0,0,0}},
+ 		REQUEST_ROUTE},
+ 	{"load_b2b",  (cmd_function)b2b_entities_bind, {{0,0,0}}, 0},
++	{"b2b_enable_setup_retention_v1", (cmd_function)b2b_enable_setup_retention_v1, {{0,0,0}}, 0},
++	{"b2b_abandon_initial_setup_v1", (cmd_function)b2b_abandon_initial_setup_v1, {{0,0,0}}, 0},
+ 	{"b2b_verify_reinvite_cancel_v1", (cmd_function)b2b_verify_reinvite_cancel_v1, {{0,0,0}}, 0},
+ 	{"b2b_has_anchored_answer_v1", (cmd_function)b2b_has_anchored_answer_v1, {{0,0,0}}, 0},
+ 	{"b2b_local_reinvite_v1", (cmd_function)b2b_local_reinvite_v1, {{0,0,0}}, 0},
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -423,6 +423,8 @@
+ int b2b_early_update = 0;
+ 
+ int b2bl_db_mode = WRITE_BACK;
++int setup_retention;
++int (*b2bl_arm_setup_retention)(str *, int, int);
+ int unsigned b2bl_th_init_timeout = 60;
+ 
+ str b2bl_mod_name = str_init("b2b_logic");
+@@ -628,6 +630,7 @@
+ 	{"server_address",  STR_PARAM,                &server_address.s          },
+ 	{"init_callid_hdr", STR_PARAM,                &init_callid_hdr.s         },
+ 	{"db_mode",         INT_PARAM,                &b2bl_db_mode              },
++	{"setup_retention", INT_PARAM, &setup_retention},
+ 	{"b2bl_th_init_timeout",INT_PARAM,            &b2bl_th_init_timeout      },
+ 	{"b2bl_early_update",INT_PARAM,				  &b2b_early_update          },
+ 	{"old_entity_term_delay",INT_PARAM,           &ent_term_interval         },
+@@ -716,6 +719,22 @@
+ 	pv_spec_t avp_spec;
+ 
+ 	LM_DBG("start\n");
++
++	if (setup_retention) {
++		int *entities_db = find_param_export("b2b_entities", "db_mode", INT_PARAM);
++		int *cluster = find_param_export("b2b_entities", "cluster_id", INT_PARAM);
++		int (*enable_retention)(void) =
++			(int (*)(void))find_export("b2b_enable_setup_retention_v1", 0);
++
++		b2bl_arm_setup_retention = (int (*)(str *, int, int))
++			find_export("b2b_abandon_initial_setup_v1", 0);
++		if (setup_retention != 1 || b2bl_db_mode != NO_DB ||
++				!entities_db || *entities_db != NO_DB || !cluster || *cluster != 0 ||
++				!b2bl_arm_setup_retention || !enable_retention || enable_retention() < 0) {
++			LM_ERR("setup_retention requires local B2B modules and the paired TM runtime\n");
++			return -1;
++		}
++	}
+ 
+ 	/* The configured relay advertises the capability, so a historical
+ 	 * configuration continues to use legacy IDs. This version supports the
+@@ -1146,6 +1165,25 @@
+ 					tuple->key->len, tuple->key->s);
+ 				if(tuple->bridge_entities[0] && tuple->bridge_entities[1] && !tuple->to_del)
+ 				{
++                    if (setup_retention &&
++                            tuple->bridge_entities[0]->type == B2B_SERVER &&
++                            tuple->bridge_entities[1]->type == B2B_CLIENT &&
++                            tuple->bridge_entities[0]->state != B2BL_ENT_CONFIRMED &&
++                            tuple->bridge_entities[0]->state != B2BL_ENT_CANCELING &&
++                            tuple->bridge_entities[1]->state != B2BL_ENT_CONFIRMED &&
++                            !tuple->bridge_entities[0]->disconnected &&
++                            !tuple->bridge_entities[1]->disconnected) {
++                        int limit_reached = now - tuple->lifetime >= 8U;
++                        /* Allow a bounded
++                         * handoff without refreshing the expired lifetime.
++                         * The confirmation callback installs the live lifetime. */
++                        if (b2bl_arm_setup_retention(&tuple->bridge_entities[1]->key, limit_reached, 0) == 2 &&
++                                !limit_reached) {
++                            LM_NOTICE("B2B setup cleaner preserved confirmed initial dialog\n");
++                            tuple = tuple_next;
++                            continue;
++                        }
++                    }
+ 					if(!tuple->bridge_entities[0]->disconnected)
+ 						term_entity(tuple->bridge_entities[0], i, tuple->key);
+ 
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -63,6 +63,8 @@
+ 	{"Reason: SIP;cause=200;text=\"Call completed elsewhere\"\r\n", 55};
+ extern int b2bl_key_avp_name;
+ extern unsigned short b2bl_key_avp_type;
++extern int setup_retention;
++extern int (*b2bl_arm_setup_retention)(str *, int, int);
+ 
+ extern b2bl_tuple_t *local_ctx_tuple;
+ extern struct b2b_ctx_val *local_ctx_vals;
+@@ -2104,8 +2106,25 @@
+ 		break;
+ 
+ 	case B2B_CANCEL:
+-		if (!(flags & B2B_NOTIFY_FL_REINVITE_CANCEL))
++		if (!(flags & B2B_NOTIFY_FL_REINVITE_CANCEL)) {
++			b2bl_entity_id_t *peer = entity->peer;
++			if (setup_retention && entity == tuple->bridge_entities[0] &&
++					entity->type == B2B_SERVER && entity->state != B2BL_ENT_CONFIRMED &&
++					peer && peer == tuple->bridge_entities[1] && peer->type == B2B_CLIENT) {
++				if (b2bl_arm_setup_retention(&peer->key, 1, 1) == 1) {
++					b2b_rpl_data_t rpl_data = {0};
++					PREP_RPL_DATA(entity);
++					rpl_data.method = METHOD_INVITE;
++					rpl_data.code = 487;
++					rpl_data.text = &requestTerminated;
++					if (b2b_api.send_reply(&rpl_data) < 0)
++						LM_ERR("Could not finish the canceled ingress INVITE\n");
++					else
++						entity->disconnected = 1;
++				}
++			}
+ 			entity->state = B2BL_ENT_CANCELING;
++		}
+ 		break;
+ 
+ 	case B2B_INVITE:

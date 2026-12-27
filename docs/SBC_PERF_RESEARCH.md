@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+**Retenção na candidata W2.** `de822dac` fechou o egresso tardio e preservou os controles de chamada com a retenção ligada e desligada em QEMU. A rodada é funcional. As referências de CPS, latência, jitter, CPU e RAM ficam nas baselines por topologia. O próximo ensaio comparável segue Bridge c1000 na Ryzen, com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Pacote e evidências](installation/v0.1.0-qualification-report.md#retenção-do-invite-de-saída-na-candidata-w2).
+
 **To-tag do CANCEL na candidata W2.** A rodada `1d9bac29` confirmou a correção de tag e a drenagem em oito cenários funcionais. As referências de CPS, latência, jitter, CPU e RAM ficam nas baselines por topologia. A próxima medição comparável segue Bridge c1000 na Ryzen, com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Prova instalada](installation/v0.1.0-qualification-report.md#to-tag-do-cancel-inicial-no-pacote-debian).
 
 **Encerramento após 2xx tardio.** Em QEMU, a candidata `26ae87a4` reproduziu a ausência de ACK e BYE. A retenção experimental `64f4de26` encerrou a perna pelo peer e drenou o relay. Os intervalos até o 408 pertencem ao ensaio funcional. As referências para CPS, latência, jitter, CPU e RAM estão nas baselines por topologia. O próximo ensaio de desempenho segue Bridge c1000 na Ryzen, com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Comparação em laboratório](installation/v0.1.0-qualification-report.md#controle-com-a-retenção-experimental-da-p5).

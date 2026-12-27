@@ -78,6 +78,9 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-publish-b2b-lifetime-with
 if [[ $deferred_w2 == 1 || ${LUMINOR_OPENSIPS_RECOVERY_CANDIDATE:-0} == 1 ]]; then
     install -m 0644 "$root/engines/opensips/patches/3.6.10-preserve-initial-cancel-to-tag.patch" "$doc/"
 fi
+if [[ $deferred_w2 == 1 ]]; then
+    install -m 0644 "$root/engines/opensips/patches/3.6.10-retain-abandoned-b2b-setup.patch" "$doc/"
+fi
 install -m 0644 "$root/engines/opensips/patches/3.6.10-guard-b2b-shutdown.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-hmr-bodyless-reply.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-hmr-map-final-status.patch" "$doc/"
