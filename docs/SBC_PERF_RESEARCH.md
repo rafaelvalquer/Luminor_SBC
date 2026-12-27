@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+**Timeout nativo no pacote P5.** Os intervalos funcionais até o 408 foram 30,582 s e 29,373 s em QEMU. O caso concorrente preservou a mesma sessão de mídia e voltou a zero após BYE. As referências de CPS, latência, jitter, CPU e RAM ficam nas baselines por topologia. A hipótese de contenção em `ep->mtx` continua em avaliação. O próximo ensaio comparável é Bridge c1000 na Ryzen, atribuindo `ep->mtx` e contando `sys_enter_epoll_ctl`. [Capturas funcionais](installation/v0.1.0-qualification-report.md#timeout-nativo-do-invite-no-pacote-p5).
+
 **Publicação do diálogo no pacote P5.** O módulo instalado de `26ae87a4` passou cinco fluxos de chamada em QEMU, com drenagem e mídia bilateral nos controles diretos. A rodada foi funcional. As referências de CPS, latência, jitter, CPU e RAM estão nas baselines por topologia. A hipótese de contenção no `ep->mtx` do Bridge continua em avaliação. O próximo ensaio comparável é Bridge c1000 na Ryzen, atribuindo `ep->mtx` e contando `sys_enter_epoll_ctl`. [Prova funcional](installation/v0.1.0-qualification-report.md#publicação-do-diálogo-p5-no-pacote-instalado).
 
 **Ciclo TCP do SIP Ladder.** Quatro chamadas concluíram a troca coordenada de pacotes em guest Debian 13 QEMU. A rodada mediu correção funcional e preservação de estado. As referências de CPS, latência, jitter, CPU e RAM continuam nas baselines por topologia. A contenção no lock `ep->mtx` continua como hipótese para o Bridge. O próximo ensaio comparável é Bridge c1000 na bancada Ryzen, atribuindo `ep->mtx` e contando `sys_enter_epoll_ctl`. [Evidência funcional](installation/v0.1.0-qualification-report.md#ciclo-tcp-com-downgrade-do-coletor).

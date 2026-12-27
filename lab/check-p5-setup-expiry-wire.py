@@ -7,10 +7,10 @@ import subprocess
 
 
 FIELDS = {
-    "frame": "frame.number", "source": "ip.src", "destination": "ip.dst",
+    "frame": "frame.number", "time": "frame.time_relative", "source": "ip.src", "destination": "ip.dst",
     "method": "sip.Method", "status": "sip.Status-Code", "cseq_method": "sip.CSeq.method",
     "cseq": "sip.CSeq.seq", "call_id": "sip.Call-ID", "from_tag": "sip.from.tag",
-    "to_tag": "sip.to.tag", "branch": "sip.Via.branch",
+    "to_tag": "sip.to.tag", "branch": "sip.Via.branch", "number": "sip.r-uri.user",
 }
 CALLER, SBC, PRIMARY, ALTERNATE = ("192.168.56." + str(n) for n in (10, 20, 30, 31))
 
@@ -23,6 +23,7 @@ def read_capture(path):
     for line in output.splitlines():
         packet = dict(zip(FIELDS, line.split(chr(9)), strict=True))
         packet["frame"] = int(packet["frame"])
+        packet["time"] = float(packet["time"])
         packet["status"] = int(packet["status"] or 0)
         yield packet
 
@@ -115,12 +116,71 @@ def check(packets, mode):
     return frames, errors
 
 
+def check_silent_timeout(packets, concurrent):
+    finals = [p for p in packets if (p["source"], p["destination"]) == (SBC, CALLER)
+              and p["status"] == 408 and p["cseq_method"] == "INVITE"]
+    if len({transaction(p) for p in finals}) != 1:
+        return {}, ["expected one ingress INVITE transaction with a 408"]
+
+    final = finals[0]
+    incoming = [p for p in packets if (p["source"], p["destination"]) == (CALLER, SBC)
+                and transaction(p) == transaction(final)]
+    invites = [p for p in incoming if p["method"] == "INVITE" and not p["to_tag"]]
+    acks = [p for p in incoming if p["method"] == "ACK" and p["cseq_method"] == "ACK"
+            and dialog(p) == dialog(final) and p["frame"] > final["frame"]]
+    errors = []
+    if (not all(transaction(final)) or not final["to_tag"] or not invites or not acks
+            or any(p["number"] != "7001" for p in invites)):
+        errors.append("missing ingress INVITE to 7001 or matching ACK for the 408")
+    elapsed = round(final["time"] - invites[0]["time"], 3) if invites else None
+    if elapsed is not None and not 29 <= elapsed <= 45:
+        errors.append("408 outside the native 30-second timer window of this fixture")
+    if any(p["method"] == "CANCEL" for p in incoming) or any(
+            (p["source"], p["destination"]) == (SBC, CALLER) and p["status"] >= 200
+            and p["status"] != 408 and p["cseq_method"] == "INVITE"
+            and transaction(p) == transaction(final) for p in packets):
+        errors.append("unexpected CANCEL or competing final on the timed-out ingress INVITE")
+
+    egress = [p for p in packets if {p["source"], p["destination"]} == {SBC, ALTERNATE}]
+    if (len(egress) < 2 or len({transaction(p) for p in egress}) != 1
+            or not all(transaction(egress[0])) or egress[0]["call_id"] == final["call_id"]
+            or any(p["source"] != SBC or p["method"] != "INVITE" or p["to_tag"]
+                   or p["frame"] >= final["frame"] for p in egress)
+            or (invites and egress[0]["frame"] <= invites[0]["frame"])):
+        errors.append("expected only retransmissions of one silent egress INVITE before the 408")
+
+    primary = [p for p in packets if {p["source"], p["destination"]} == {SBC, PRIMARY}]
+    if concurrent:
+        timeout_start = invites[0]["frame"] if invites else final["frame"]
+        confirmed = [p for p in primary if p["source"] == PRIMARY and p["status"] == 200
+                     and p["cseq_method"] == "INVITE" and p["frame"] < timeout_start]
+        established = {dialog(p) for p in confirmed if any(
+            ack["source"] == SBC and ack["method"] == "ACK" and ack["cseq"] == p["cseq"]
+            and dialog(ack) == dialog(p) and p["frame"] < ack["frame"] < timeout_start for ack in primary)}
+        byes = [p for p in primary if p["source"] == SBC and p["method"] == "BYE"]
+        if (len(established) != 1 or established != {dialog(p) for p in byes}
+                or any(p["frame"] <= final["frame"] for p in byes)):
+            errors.append("the established primary dialog must outlive the 408")
+    elif primary:
+        errors.append("direct timeout unexpectedly used the primary trunk")
+
+    return {"timeout_seconds": elapsed, "ingress_408": [p["frame"] for p in finals],
+            "ingress_ack": [p["frame"] for p in acks],
+            "silent_invite": [p["frame"] for p in egress]}, errors
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture")
-    parser.add_argument("--alternate-final", choices=("487", "late-2xx"), required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--alternate-final", choices=("487", "late-2xx"))
+    mode.add_argument("--silent-timeout", choices=("direct", "concurrent"))
     args = parser.parse_args()
-    frames, errors = check(list(read_capture(args.capture)), args.alternate_final)
+    packets = list(read_capture(args.capture))
+    if args.silent_timeout:
+        frames, errors = check_silent_timeout(packets, concurrent=args.silent_timeout == "concurrent")
+    else:
+        frames, errors = check(packets, args.alternate_final)
     print(json.dumps({"passed": not errors, "frames": frames, "errors": errors}, indent=2, sort_keys=True))
     return int(bool(errors))
 
