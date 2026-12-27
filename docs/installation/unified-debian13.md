@@ -6,6 +6,8 @@ O instalador reúne os pacotes de sinalização e mídia, PostgreSQL, migraçõe
 
 Use `installer/packages/build-unified-bundle.sh ALPHA_TAR_GZ PACKAGE_DIR OUTPUT_DIR`. O diretório de pacotes deve conter OpenSIPS 3.6, os módulos de autenticação da mesma versão e os cinco pacotes Luminor de configuração, módulos OpenSIPS, RTPengine, CDR e SIP Ladder. A montagem imprime o SHA-256 do manifesto raiz que será fornecido a `--manifest-sha256`. Distribua o digest por um canal confiável junto com a referência do bundle.
 
+Para perfis com SIP sobre TLS, inclua também `opensips-tls-module`, `opensips-tlsmgm-module` e `opensips-tls-openssl-module` do repositório oficial, todos para Debian 13 amd64 e com a versão Debian exata do core. O instalador exige o conjunto completo e confere os módulos no diretório Debian que o OpenSIPS carrega. Prepare no host os caminhos de certificado, chave e CAs declarados no perfil e disponibilize-os para as unidades de sinalização e do Node Agent. Os arquivos do perfil ficam no host. [Repositório APT oficial do OpenSIPS](https://apt.opensips.org/).
+
 ### Inventário dos artefatos distribuídos
 
 Em Debian com `dpkg-deb` e a toolchain Go do projeto, execute `bash installer/packages/inventory-unified-bundle.sh BUNDLE MANIFEST_SHA256 NOVO_DIRETORIO`. O comando verifica o manifesto esperado, os arquivos cobertos e a lista exata de `.deb`. Registra a revisão Alpha, campos de dependências dos pacotes, arquivos de licença entregues e metadados efetivamente embutidos nos binários Go. O manifesto de saída permite revalidar cada arquivo gerado.

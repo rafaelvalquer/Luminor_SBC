@@ -128,8 +128,18 @@ for file in "$work/packages/"*.deb; do
     packages[$package]=$file
 done
 required=(opensips opensips-auth-modules luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-cdr-spool luminor-sbc-sip-trace)
-[[ ${#packages[@]} == ${#required[@]} ]] || die 'unexpected Debian package inventory'
 for package in "${required[@]}"; do [[ ${packages[$package]+seen} ]] || die "release lacks $package"; done
+declare -A tls_modules=(
+    [opensips-tls-module]=proto_tls.so
+    [opensips-tls-openssl-module]=tls_openssl.so
+    [opensips-tlsmgm-module]=tls_mgm.so
+)
+tls_count=0
+for package in "${!tls_modules[@]}"; do
+    if [[ ${packages[$package]+seen} ]]; then tls_count=$((tls_count + 1)); fi
+done
+((tls_count == 0 || tls_count == ${#tls_modules[@]})) || die 'OpenSIPS TLS packages must be supplied as a complete set'
+((${#packages[@]} == ${#required[@]} + tls_count)) || die 'unexpected Debian package inventory'
 ng_identity_modules=$(dpkg-deb -f "${packages[luminor-sbc-opensips-modules]}" X-Luminor-B2B-NG-Identity)
 ng_identity_config=$(dpkg-deb -f "${packages[luminor-sbc-config]}" X-Luminor-B2B-NG-Identity)
 ng_context_identity=0
@@ -197,6 +207,19 @@ fi
 opensips_version=$(dpkg-deb -f "${packages[opensips]}" Version)
 [[ $opensips_version == "$(dpkg-deb -f "${packages[opensips-auth-modules]}" Version)" ]] || die 'OpenSIPS modules version mismatch'
 dpkg --compare-versions "$opensips_version" ge 3.6 && dpkg --compare-versions "$opensips_version" lt '3.7~' || die 'OpenSIPS 3.6 LTS is required'
+if ((tls_count)); then
+    for package in "${!tls_modules[@]}"; do
+        tls_deb=${packages[$package]}
+        [[ $(dpkg-deb -f "$tls_deb" Version) == "$opensips_version" &&
+           $(dpkg-deb -f "$tls_deb" Architecture) == amd64 ]] &&
+            has_exact_dependency "$tls_deb" opensips "$opensips_version" ||
+            die "OpenSIPS TLS package $package must match the amd64 core version"
+        dpkg-deb -x "$tls_deb" "$work/$package"
+        module=$work/$package/usr/lib/x86_64-linux-gnu/opensips/modules/${tls_modules[$package]}
+        [[ -s $module && -f $module && $(realpath -e -- "$module") == "$module" ]] ||
+            die "OpenSIPS TLS package $package lacks its runtime module"
+    done
+fi
 rtpengine_dep=$(dpkg-deb -f "${packages[luminor-sbc-rtpengine]}" Depends)
 rtpengine_pin_pattern='(^|,)[[:space:]]*rtpengine-daemon[[:space:]]*\(=[[:space:]]*([0-9A-Za-z.+:~_-]+)\)([[:space:]]*,|$)'
 [[ $rtpengine_dep =~ $rtpengine_pin_pattern ]] || die 'RTPengine must pin its Debian daemon version'
@@ -343,6 +366,10 @@ else
     [[ ! $observability_storage ]] || die '--observability-storage requires a declared observability profile'
     "${compile[@]}" --cdr-node "$node" --cdr-generation "$seed" \
         --cdr-socket /run/luminor-sbc-evi/events.sock "${trunks[@]}"
+fi
+
+if grep -Eq '^loadmodule "(proto_tls|tls_mgm|tls_openssl)\.so"$' "$work/config/opensips.cfg"; then
+    ((tls_count)) || die 'TLS profile requires the OpenSIPS TLS package set in the release'
 fi
 
 if ((ng_context_identity)); then
