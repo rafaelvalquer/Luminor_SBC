@@ -4,11 +4,13 @@
 import argparse
 import csv
 import json
+import math
 import subprocess
 
 
 FIELDS = {
     "frame": "frame.number",
+    "time": "frame.time_relative",
     "src": "ip.src",
     "dst": "ip.dst",
     "method": "sip.Method",
@@ -65,7 +67,21 @@ def check_canceled_ingress(invite, requests, responses, final, acks, frames, err
         errors.append("ingress: unexpected 200 INVITE or BYE on canceled leg")
 
 
-def check_capture(packets, expect):
+def check_cancel_budget(frames, packets, budget_ms, errors):
+    if not frames.get("cancel"):
+        return
+    times = {int(p["frame"]): float(p["time"]) for p in packets if p.get("time")}
+    start, stop = min(frames["cancel"]), min(frames["final"])
+    if start not in times or stop not in times:
+        errors.append("ingress: missing CANCEL or 487 timestamp")
+        return
+    delay_ms = (times[stop] - times[start]) * 1000
+    frames["cancel_to_487_ms"] = round(delay_ms, 3)
+    if not 0 <= delay_ms <= budget_ms:
+        errors.append(f"ingress: 487 exceeded the {budget_ms:g} ms CANCEL budget")
+
+
+def check_capture(packets, expect, *, cancel_budget_ms=None):
     report = {}
     errors = []
     call_ids = set()
@@ -114,6 +130,8 @@ def check_capture(packets, expect):
                 errors.append(f"{name}: final does not match an earlier INVITE transaction")
             if name == "ingress":
                 check_canceled_ingress(invite, requests, responses, final, acks, report[name], errors)
+                if cancel_budget_ms is not None:
+                    check_cancel_budget(report[name], packets, cancel_budget_ms, errors)
                 continue
         byes = [
             p for p in requests if p["method"] == p["cseq_method"] == "BYE"
@@ -186,7 +204,11 @@ def main():
     mode.add_argument("--expect", choices=("expired", "preserved", "canceled"))
     mode.add_argument("--concurrent-expiry", metavar="PROBE_JSON")
     mode.add_argument("--concurrent-cancel", metavar="PROBE_JSON")
+    parser.add_argument("--cancel-budget-ms", type=float, help="maximum time from ingress CANCEL to 487 in this fixture")
     args = parser.parse_args()
+    if args.cancel_budget_ms is not None and (
+            args.expect != "canceled" or not math.isfinite(args.cancel_budget_ms) or args.cancel_budget_ms <= 0):
+        parser.error("--cancel-budget-ms requires --expect canceled and a positive finite interval")
     packets = load_capture(args.capture)
     probe_path = args.concurrent_expiry or args.concurrent_cancel
     if probe_path:
@@ -194,7 +216,7 @@ def main():
             stopped_mode = "canceled" if args.concurrent_cancel else "expired"
             result = check_concurrent_teardown(packets, json.load(source), stopped_mode)
     else:
-        result = check_capture(packets, args.expect)
+        result = check_capture(packets, args.expect, cancel_budget_ms=args.cancel_budget_ms)
     print(json.dumps(result, indent=2))
     return int(not result["passed"])
 

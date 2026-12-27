@@ -100,6 +100,22 @@ class ConcurrentExpiryTest(unittest.TestCase):
 
 
 class SetupConfirmRaceTest(unittest.TestCase):
+    def test_cancel_budget_measures_first_487_after_cancel(self):
+        packets = canceled_capture()
+        for row in packets:
+            row["time"] = str(int(row["frame"]) / 1000)
+        result = check_capture(packets, "canceled", cancel_budget_ms=1000)
+        self.assertTrue(result["passed"], result)
+        self.assertEqual(result["frames"]["ingress"]["cancel_to_487_ms"], 8.0)
+
+    def test_cancel_budget_rejects_final_delayed_until_timeout(self):
+        packets = canceled_capture()
+        for row in packets:
+            row["time"] = "12.2" if row["frame"] == "32" else str(int(row["frame"]) / 1000)
+        result = check_capture(packets, "canceled", cancel_budget_ms=1000)
+        self.assertFalse(result["passed"])
+        self.assertIn("ingress: 487 exceeded the 1000 ms CANCEL budget", result["errors"])
+
     def setUp(self):
         self.packets = canceled_capture()
 

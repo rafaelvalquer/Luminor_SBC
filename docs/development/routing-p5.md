@@ -765,6 +765,16 @@ A regressão de expiração repetiu o bundle corrigido `e5a2e524` em outro guest
 
 Em `LuminorP7Recovery:/root/luminor-p7/p5-async-setup.iSqtM7/evidence/evidence`, o PCAP de expiração tem SHA-256 `1e9392936d3f3bc994db5e30af76eec4768c0e2ba71effe1e04fff9230df699c` e `validated-sha256.txt` tem SHA-256 `5887ecd3e25b3bca52a97c0f859f4a203de34c743a91a687742b347d59dde95f`. O próximo ensaio de SIP deve reunir as variantes assíncronas e as chamadas simultâneas num pacote sem a pausa instrumentada, com revisão do ciclo de vida e dos limites de retenção.
 
+#### Suspensão nativa sem pausa injetada no worker
+
+O bundle experimental `1cb0db93ba6f144d46f278cff33a05d8e35351592ca1445fde5307c7b998e304` compilou os mesmos módulos sem o injetor de pausa. A configuração de bancada preservou o opt-in e usou `cfgutils` para a suspensão real de `onreply`. O empacotador de distribuição recusou a compilação com `LUMINOR_OPENSIPS_TEST_P5_SETUP_LIFECYCLE=1` antes de criar o diretório de saída. O índice desse controle em `/root/luminor-p7/p5-package-guard.ILZZWn` tem SHA-256 `8db1c56bd76c5e0e25ee38227dff0d7fbd5d646e1dc90ce0c3b55f88f3bdb2aa`.
+
+No guest de CANCEL, o failover e o CANCEL comum passaram. Na chamada marcada, o CANCEL saiu aos 4,077 s e recebeu 200 aos 4,081 s. A alternativa completou ACK e BYE/200 após a retomada, mas o ingresso só recebeu 487 aos 13,322 s. O PCAP mede 9.241,868 ms entre CANCEL e 487. O sequenciamento e o encerramento passaram e o limite de 1.000 ms da nova verificação de bancada falhou. A RFC recomenda responder prontamente ao INVITE pendente cancelado. [RFC 3261, seção 9.2](https://www.rfc-editor.org/rfc/rfc3261.html#section-9.2).
+
+O guest de expiração recebeu 408 no ingresso aos 4,025 s e concluiu ACK e BYE/200 na alternativa após a retomada. O failover de controle passou. Os cinco fluxos dos dois guests terminaram com zero sessões e descartes. A compilação dispensou também o log adicional de remoção da célula. A prova de remoção por hash e label fica vinculada ao ensaio instrumentado de `e5a2e524`.
+
+Em `LuminorP7Recovery:/root/luminor-p7/p5-async-setup.rdRUGX/evidence/evidence`, o PCAP de CANCEL tem SHA-256 `11fa645cfd9b820a13c5bba650da8142c1a35b3b24f162bc09d542172c3d90ba` e o índice tem SHA-256 `465fa422e0b4a5167b126ce4773ce031adfffc6326f7328feaea93e6fb979f49`. Em `/root/luminor-p7/p5-async-setup.63QeWv/evidence/evidence`, o PCAP de expiração tem SHA-256 `872845cc4fba653d0b3d9b2cbc54f075ee28429a1405db0589add63efaf59891` e o índice tem SHA-256 `518a4e09a7985f27cae8ede0ebd9a8d2396fa726e297bb901817cb57587dcc99`.
+
 A suíte Python de laboratório passou seus 166 testes com `python3 -B -m unittest discover -s lab -p 'test_*.py'`. O índice da execução em `LuminorP7Recovery:/root/luminor-p7/p5-final-regression.ckPNNf` tem SHA-256 `ea9cd5c1b347826ded3ca017a413dfc8d3afd41c65e0fbea3ed5368d5eb7c08b`.
 
 ## Prévia HMR no console Alpha

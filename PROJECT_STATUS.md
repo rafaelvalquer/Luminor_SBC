@@ -36,6 +36,8 @@ O controle de CANCEL durante a suspensão reproduziu falta de ACK/BYE na alterna
 
 O mesmo bundle `e5a2e524` passou a regressão de expiração com o prazo original em outro guest. O 408/ACK encerrou o ingresso, a retomada completou ACK e BYE/200 na alternativa, e o TM removeu a célula correlacionada. A integração exige repetir o conjunto num pacote sem a pausa instrumentada e revisar o ciclo de vida da retenção. [Prova da regressão](docs/development/routing-p5.md#cancel-durante-a-suspensão-assíncrona-da-resposta).
 
+O bundle experimental `1cb0db93`, compilado sem a pausa injetada no worker, passou o encerramento no CANCEL assíncrono, no CANCEL comum, na expiração e no failover. A captura mediu 9.241,868 ms entre CANCEL e 487 no ingresso durante a suspensão. A próxima correção antecipa o 487 ao armamento de retenção e preserva a limpeza da perna alternativa. [Controle sem pausa e limites](docs/development/routing-p5.md#suspensão-nativa-sem-pausa-injetada-no-worker).
+
 ## Corrida de confirmação reproduzida e preservada em bancada
 
 Com o callback retido após a confirmação no B2BE, o controle recebeu 408 e perdeu a tupla. Na variante de preservação, a origem recebeu 200, as duas pernas completaram ACK e BYE/200 e o RTPengine voltou a zero sessões. A integração continua pendente dos controles de concorrência e validação do destino tardio. [Comando, PCAPs e hashes](docs/development/routing-p5.md#corrida-entre-confirmação-b2be-e-expiração-b2bl).
