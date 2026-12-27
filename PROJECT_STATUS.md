@@ -2,6 +2,8 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+O compilador confirmou a troca de bind SIP ao mudar o endereço no perfil. O controle offline do SIP Ladder retornou direção `unknown` com o endereço anterior e `in`/`out` com a lista atualizada. O teste integrado de publicação e rollback ainda precisa verificar sockets, telefonia e a direção no Ladder no mesmo guest. [Diagnóstico](docs/installation/v0.1.0-qualification-report.md#publicação-de-listener-e-direção-no-sip-ladder).
+
 O preflight do instalador agora recusa entradas repetidas no índice de pacotes. O manifesto original `213a9e3e` passou e uma cópia com uma linha repetida retornou código 1. O instalador empacotado repetiu os resultados em bancada offline com `--validate-input` e inventário Debian idêntico. [Resultados e hashes](docs/installation/v0.1.0-qualification-report.md#unicidade-das-entradas-do-manifesto-de-pacotes).
 
 ## Destino do 2xx tardio e publicação do diálogo

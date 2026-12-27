@@ -974,7 +974,7 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | 6 | Acessar a interface web externamente. | ISOLADO | `P9-213A-SSH-CONSOLE-PUBLICATION` confirmou login, consulta e logout no Chromium fora da VM por túnel SSH. Existe prova anterior na Lightsail em `P6-ALPHA-LIGHTSAIL`. |
 | 7 | Criar administrador. | ISOLADO | `P9-213A-SSH-CONSOLE-PUBLICATION` confirmou o bootstrap pelo instalador e o login do administrador no Console. |
 | 8 | Configurar endereçamento. | PARCIAL | `P4-NETWORK-INVENTORY`. Comprovar aplicação, persistência e restauração do endereçamento. |
-| 9 | Configurar SIP listeners. | PARCIAL | `P0-CFG` · `P1-TRUNKS`. Configurar listeners no fluxo final. |
+| 9 | Configurar SIP listeners. | PARCIAL | `P0-CFG` · `P1-TRUNKS`. Compilação em memória confirmou troca do bind UDP e preservação do socket de controle. Falta publicar, confirmar sockets e Ladder com chamada real e reverter a revisão na mesma VM. [Diagnóstico](docs/installation/v0.1.0-qualification-report.md#publicação-de-listener-e-direção-no-sip-ladder) |
 | 10 | Criar um SIP Trunk de entrada. | ISOLADO | `P1-TRUNKS`. Trunk de entrada funcional na configuração de laboratório. |
 | 11 | Criar dois SIP Trunks de saída. | ISOLADO | `P5-FAILOVER-TLS`. Múltiplos destinos e tentativas em configuração de laboratório. |
 | 12 | Configurar perfis de mídia. | PARCIAL | `RC2-ADMIN-DRAFT` · `RC2-CONSOLE-DRAFT`. Comprovar aplicação do perfil da versão candidata. |
@@ -990,7 +990,7 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | 22 | Visualizar métricas reais. | ISOLADO | `P9-213A-LIVE-ROUTE-CONSOLE-ROLLBACK` conciliou o contador de pacotes do Console com a API durante a chamada reescrita. Os coletores Linux e SIP têm provas próprias. |
 | 23 | Encerrar a chamada. | ISOLADO | `P0-SIP` · `P0-NG` · `P9-ALPHA-ENGINE-INDEPENDENCE`. BYE e limpeza documentados. |
 | 24 | Consultar CDR. | ISOLADO | `P9-W2-ADMISSION-FULL-POST-REBOOT-CONSOLE`. Quatro entradas CDR da chamada pós-reboot consultadas em `ca5c15c8`. |
-| 25 | Consultar SIP Ladder. | ISOLADO | `P9-W2-ADMISSION-FULL-POST-REBOOT-CONSOLE`. Treze mensagens classificadas na consulta autenticada da mesma chamada em `ca5c15c8`. Repetir no ensaio integral. |
+| 25 | Consultar SIP Ladder. | ISOLADO | `P9-W2-ADMISSION-FULL-POST-REBOOT-CONSOLE`. Treze mensagens classificadas na consulta autenticada da mesma chamada em `ca5c15c8`. O diagnóstico offline reproduziu direção `unknown` com listener desatualizado. Repetir a consulta após publicação e rollback no ensaio integral. [Diagnóstico](docs/installation/v0.1.0-qualification-report.md#publicação-de-listener-e-direção-no-sip-ladder) |
 | 26 | Consultar Routing Trace. | PARCIAL | `P9-W2-ADMISSION-FULL-POST-REBOOT-CONSOLE` · `P5-ROUTING-V2-ERE-ROUTE-TRACE`. As duas tentativas nativas e o SIP 503 que motivou o failover estão visíveis em `ca5c15c8`. Faltam descartes e quotas da própria chamada. |
 | 27 | Simular indisponibilidade da operadora principal. | ISOLADO | `P5-FAILOVER-TIMEOUT` · `P5-FAILOVER-CODES`. Repetir indisponibilidade da operadora no ensaio integral. |
 | 28 | Realizar nova chamada pela operadora alternativa. | ISOLADO | `P5-FAILOVER-TLS`. Alternativa estabelecida com áudio em bancada. |
