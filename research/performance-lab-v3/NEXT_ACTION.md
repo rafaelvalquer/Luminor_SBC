@@ -1,6 +1,6 @@
 # Próxima ação
 
-A [engine experimental](candidate/README.md) completou a comparação Bridge P4 c752 nas duas ordens, com redução de 6,81% e 11,10% de CPU por pacote. A próxima rodada Bridge é c1000, com 10 CAPS, quatro shards, as mesmas afinidades e os dois sentidos da comparação. Antes de avançar, valide os canários P4 PCMU/G.729 no worktree auxiliar após revisar o parser de SDP. Use Standard como referência de transcoding.
+A [engine experimental](candidate/README.md) completou Bridge P4 c752 nas duas ordens e aprovou os canários P4 Bridge, PCMU e G.729 na revisão da extensão. Acompanhe o par direto Bridge c1000 no diretório `E:/Luminor-SBC-evidence/engine-p4-c1000.EIqrmFWA`. Ele usa 10 CAPS, quatro shards, as mesmas afinidades e 30 s de janela. Audite os dois braços e repita em ordem inversa se a bancada e a mídia forem elegíveis. Em pass-through, a próxima comparação é c100 com 1×4 e 2×2, isoladamente para cada codec. Use Standard como referência de transcoding.
 
 A [prova SIP P3](results/P3-KERNEL-QEMU.md#chamada-sip-via-opensips-b2bua) comprovou ancoragem PCMA, incremento de contadores em kernel e drenagem após BYE. Em Linux nativo reservado, confirme kernel, headers, módulo e daemon, qualifique o gerador externo e execute o controle pareado userspace/kernel com a mesma mídia antes de subir concorrência. Registre CPU de processo, CPU do host por núcleo e IRQ/softirq.
 

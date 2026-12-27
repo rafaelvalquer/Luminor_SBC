@@ -16,6 +16,8 @@ Após a liberação da bancada, o canário misto completou 40 chamadas Bridge PC
 
 Bridge c752 passou nas duas ordens a 10 CAPS, com 4.416 chamadas, zero sessões residuais e 1.352.174 pares PCMA íntegros. O 2×2 reduziu CPU por pacote em 6,81% e 11,10%, com aumento de RSS de 33,53 e 30,53 MiB. [Bridge c752](candidate/README.md#bridge-p4-em-c752)
 
+A extensão P4 preservou Bridge e passou nos canários PCMU e G.729 no layout 2×2. Os 438 diálogos foram conciliados por daemon, com 19.706 pares RTP íntegros e zero sessões residuais. Passaram 230 regressões offline. O primeiro par Bridge c1000 está em execução. [P4 por codec](candidate/README.md#p4-em-pass-through)
+
 ## P10 · Replay por patamar e posição
 
 O auditor reproduziu os dois pares c1125/c1250 publicados, com identidades comuns e 1.269 amostras do monitor de ocupação. A decomposição descritiva estimou +1,72% para o custo por pacote em c1250 e +7,34% para a segunda posição. Falta replicar cada ordem para estimar sua variabilidade. Passaram sete testes do modelo, incluindo recusa de manifestos incompletos, lacunas de monitor e reutilização de resultados. [Modelo e artefato](mathematical-models/MODEL.md#decomposição-por-patamar-e-posição)

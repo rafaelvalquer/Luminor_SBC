@@ -24,3 +24,4 @@
 | ENGINE-CANDIDATE-P4-c752, tentativa 1 | Medição inválida | QEMU concorrente em quatro amostras do braço 1×4. Repetir o par inteiro com bancada exclusiva. [Diretório](EXECUTION_STATE.json) |
 | ENGINE-CANDIDATE-MIXED | PASS funcional | 80 chamadas em duas classes. Egresso RTP nas quatro pernas em 117 intervalos de 100 ms. [Prova](candidate/README.md#canário-misto-em-loopback) |
 | ENGINE-CANDIDATE-P4-c752, repetição | Dois pares exploratórios elegíveis | 4.416 chamadas, 1.352.174 pares PCMA íntegros e redução de 6,81% e 11,10% de CPU por pacote em 2×2. [Prova](candidate/README.md#bridge-p4-em-c752) |
+| ENGINE-CANDIDATE-P4-CODEC-c16 | PASS funcional | Três modos, 438 chamadas, 19.706 pares RTP auditados e zero sessões residuais. [Prova](candidate/README.md#p4-em-pass-through) |

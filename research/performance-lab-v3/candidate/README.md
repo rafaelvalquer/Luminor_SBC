@@ -33,7 +33,7 @@ python3 -B "$cand/run.py" --runtime "$ref" --out /mnt/e/Luminor-SBC-evidence/bri
 | Standard PCMA ↔ G.729 | `--mode standard --rc2-lib "$reference_codec" --g729-lib "$reference_codec"` |
 | Luminor PCMA ↔ G.729 | `--mode luminor --rc2-lib "$optimized_codec" --g729-lib "$reference_codec"` |
 | Topologia simples | `--pollers N`, `--poller-size 16\|32\|64\|128\|256` e `--poller-per-thread` |
-| Controle/alternativas multi-instância | Em Bridge, `--instances 1\|2\|4\|8` com quatro ou oito CPUs SBC e o mesmo total de CPUs. O perfil P4 fixa shards e workers por instância. |
+| Controle/alternativas multi-instância | Em Bridge e pass-through PCMU/G.729, `--instances 1\|2\|4\|8` com quatro ou oito CPUs SBC e o mesmo total de CPUs. O perfil P4 fixa shards e workers por instância. |
 
 As bibliotecas privadas correspondem aos arquivos `reference/lib/libbcg729.so.0` e `optimized/lib/libbcg729.so.0` da release interna RC.2. A variante é vinculada ao hash conhecido e à biblioteca vista nos mapas do RTPengine de instância simples. A Reference gera exatamente a mesma entrada G.729 nos dois braços de transcoding. Nenhum binário privado é incluído no Git. [Instalação e política de distribuição RC.2](../../../docs/installation/transcoding-rc2.md)
 
@@ -198,12 +198,26 @@ O 2×2 reduziu o custo por pacote em 6,81% e 11,10%. O RSS aumentou 33,53 e 30,5
 
 O replay verificou 1.352.174 pares PCMA idênticos nas 12 amostras, zero quadros sem par dentro dos recortes e zero sessões residuais nas 4.416 chamadas. O auditor confirmou o executável e a lista de bibliotecas mapeadas em cada daemon. A evidência agregada está em `E:/Luminor-SBC-evidence/engine-p4-c752-audit.qvQoJzf7`, com SHA-256 de manifesto `21ebaca698b0202f06e69bc0e36caf158d1e948f8cc59dbfc3500361936f16c9`. [Diretórios](../EXECUTION_STATE.json)
 
+### P4 em pass-through
+
+O layout 2×2 passou em c16 a 4 CAPS com PCMA, PCMU e G.729. Cada rodada concluiu 146 chamadas, com 73 diálogos por daemon e três amostras RTP verificadas. Foram 19.706 pares do mesmo diálogo, sem divergência de payload ou quadros sem par no interior amostrado. O inventário NG final estava vazio e os listeners dos daemons foram encerrados.
+
+| Modo 2×2 | PT | Pares RTP | CPU RTPengine, % de um núcleo | RSS pico | SIP p99 | RTP p99 de ida |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Bridge | 8 | 6.458 | 3,345 | 126,94 MiB | 1,519 ms | 0,094 ms |
+| Pass-through PCMU | 0 | 7.109 | 3,345 | 128,44 MiB | 1,639 ms | 0,101 ms |
+| Pass-through G.729 | 18 | 6.139 | 3,414 | 129,19 MiB | 1,653 ms | 0,060 ms |
+
+Para reproduzir, use o comando da rodada userspace com `--instances 2`. Selecione `--mode passthrough_g711` para PCMU ou `--mode passthrough_g729 --g729-lib "$reference_codec"` para G.729. O layout P4 exige o mesmo codec nas duas pernas. Transcoding permanece no executor de instância simples.
+
+As rodadas selaram 29 entradas locais de fonte por modo. A revisão no worktree auxiliar foi `b662368d`, verificada no Git do host pelos hashes gravados. A mesma alteração foi integrada como `2dd3adeb`. O replay está em `E:/Luminor-SBC-evidence/engine-p4-codec-audit.7WlyIulD`, com SHA-256 de manifesto `7cdf7fe298ee5b72e44772702603ac57f86fdc76dca51727144707280ca02358`. Passaram 230 testes offline. A comparação de custo sob carga em PCMU e G.729 ainda depende dos pares 1×4 e 2×2. [Diretórios](../EXECUTION_STATE.json)
+
 ### Configurações para a próxima comparação
 
 | Modo na bancada Ryzen WSL2 | Configuração a levar ao próximo bloco | Maior patamar elegível nesta campanha |
 | --- | --- | --- |
 | Bridge PCMA | P4 2×2 para testar CPU e margem, com P4 1×4 como controle. | 752 a 10 CAPS, 30 s por braço nas duas ordens. |
-| Pass-through PCMU e G.729 | RTPengine de referência. Comparar alternativas no mesmo orçamento. | 100 a 10 CAPS por codec |
+| Pass-through PCMU e G.729 | RTPengine de referência. Comparar P4 1×4 e 2×2 no mesmo orçamento. | 100 a 10 CAPS por codec com instância simples. P4 c16 funcional. |
 | PCMA ↔ G.729 | Standard como controle. Manter Luminor na comparação pelo efeito dependente da ordem. | 100 a 10 CAPS por variante |
 | Kernel forwarding | Repetir a prova funcional do guest. Comparar custo em Linux nativo com gerador externo. | Prova funcional, sem patamar de capacidade |
 
