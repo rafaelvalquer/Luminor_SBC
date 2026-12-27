@@ -38,3 +38,21 @@ class TCPRefusalTest(unittest.TestCase):
         tshark.return_value = self.syn + established + invite + fin.replace("\t3\n", "\t4\n")
         with self.assertRaisesRegex(AssertionError, "expected FIN after INVITE"):
             oracle["closed_invite"]("fixture.pcap", packets)
+
+
+    @patch("subprocess.check_output")
+    def test_tls_retry_requires_alternate_connection_after_refusal(self, tshark):
+        ingress = "5\t192.168.56.10\t192.168.56.20\t0x0018\t1\n"
+        alternate_syn = "13\t192.168.56.20\t192.168.56.31\t0x0002\t4\n"
+        alternate_hello = "16\t192.168.56.20\t192.168.56.31\t0x0018\t4\n"
+        check = oracle["check_tls_handshakes"]
+
+        tshark.return_value = ingress
+        self.assertEqual(check("fixture.pcap", False, 11), [5])
+        tshark.return_value = ingress + alternate_syn + alternate_hello
+        self.assertEqual(check("fixture.pcap", True, 11), [5, 16])
+        with self.assertRaises(AssertionError):
+            check("fixture.pcap", True, 14)
+        tshark.return_value = ingress + alternate_syn
+        with self.assertRaisesRegex(AssertionError, "unexpected connection"):
+            check("fixture.pcap", False, 11)

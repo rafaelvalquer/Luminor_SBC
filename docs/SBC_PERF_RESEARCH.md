@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+**Falha de conexão TLS na P1/P5.** Em loopback no bundle `629a8018`, a recusa no primário produziu 408 ou retry conforme a política, cerca de 30,6 s após RST. O alternativo confirmou TLS 1.3, PCMA bilateral e drenagem. O ensaio funcional preserva as referências de CPS, latência, jitter, CPU e RAM por topologia. O próximo par comparável segue Bridge c1000 na Ryzen com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Capturas TLS](development/routing-p5.md#conexão-recusada-no-invite-inicial-em-tls).
+
 **Falha de transporte TCP na P1/P5.** O ensaio funcional em loopback do bundle `629a8018` observou cerca de 31 s entre RST e 408 no ingresso com retry limitado a 503. Com 408 permitido, RST e FIN após INVITE levaram ao alternativo no mesmo intervalo com PCMA e drenagem. As baselines de CPS, latência, jitter, CPU e RAM permanecem por topologia. A próxima medição comparável segue Bridge c1000 na Ryzen, atribuindo `ep->mtx` e contando `sys_enter_epoll_ctl`. [Capturas TCP](development/routing-p5.md#falha-de-conexão-tcp-durante-o-invite-inicial).
 
 **Cortes do restore TLS.** Três clones Debian QEMU com `629a8018` voltaram a completar TLS, PCMA e RTCP após recuperação de preparação, publicação e pós-commit. O histórico permaneceu idêntico no pós-commit. O teste é funcional. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. A próxima medição comparável segue Bridge c1000 na Ryzen, com atribuição de `ep->mtx` e contagem de `sys_enter_epoll_ctl`. [Prova dos cortes](installation/restored-clean-debian13.md#cortes-durante-a-restauração-do-perfil-tls).

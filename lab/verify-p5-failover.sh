@@ -85,8 +85,9 @@ transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
 tcp_fault=${LUMINOR_LAB_FAILOVER_TCP_FAULT:-}
 timeout_retry=${LUMINOR_LAB_FAILOVER_TIMEOUT_RETRY:-0}
 if [[ $tcp_fault ]]; then
-    [[ $transport == tcp && $retries == 1 && $silent == 0 && $disabled == 0 &&
-       ( $tcp_fault == refused || $tcp_fault == closed ) &&
+    [[ $retries == 1 && $silent == 0 && $disabled == 0 &&
+       ( ( $transport == tcp && ( $tcp_fault == refused || $tcp_fault == closed ) ) ||
+         ( $transport == tls && $tcp_fault == refused && $sdes == 0 && $sdes_caller == 0 ) ) &&
        ( $timeout_retry == 0 || $timeout_retry == 1 ) ]]
     if [[ $timeout_retry == 1 ]]; then retry_code=408; fi
 else
@@ -402,6 +403,11 @@ if [[ $transport == tls ]]; then
     if [[ $retries == 2 ]]; then egress+=(192.168.56.32); fi
     tls_options=()
     if [[ $reinvite == answer-timeout ]]; then tls_options=(--listen-caller); fi
+    if [[ $tcp_fault == refused ]]; then
+        egress=(192.168.56.31)
+        tls_options+=(--egress-forward-source 192.168.56.20)
+        export LUMINOR_LAB_CAPTURE_TLS_FIXTURE_SIP=1
+    fi
     python3 -u "$repo/lab/sipp/p1-tls-endpoints.py" "$LUMINOR_LAB_TLS_DIR" "${tls_options[@]}" \
         --egress "${egress[@]}" > "$out/tls-endpoints.log" 2>&1 &
     proxy=$!
@@ -568,6 +574,7 @@ cat "$out/call-results.txt"
 if [[ $tcp_fault ]]; then
     options=()
     if [[ $tcp_fault == closed ]]; then options+=(--closed); fi
+    if [[ $transport == tls ]]; then options+=(--tls); fi
     if [[ $timeout_retry == 1 ]]; then
         [[ $call_exit == 0 ]] || exit "$call_exit"
         options+=(--retry)
@@ -578,7 +585,7 @@ if [[ $tcp_fault ]]; then
     python3 -c 'import json, sys; result = json.load(sys.stdin); assert result["result"] == "ok" and not result["calls"]' \
         <"$out/sessions-after.json"
     sha256sum "$out/call/call.pcap" "$out/transport-result.json" "$out/sessions-after.json" >"$out/SHA256SUMS"
-    echo "PASS: TCP $tcp_fault, retry by 408=$timeout_retry and no remaining media sessions"
+    echo "PASS: ${transport^^} $tcp_fault, retry by 408=$timeout_retry and no remaining media sessions"
     exit 0
 fi
 if [[ $transport == tls ]]; then

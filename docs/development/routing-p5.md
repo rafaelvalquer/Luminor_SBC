@@ -851,3 +851,16 @@ A regressão usa `lab/verify-p5-failover.sh` com `LUMINOR_LAB_COMPILED=1` e `LUM
 Nos dois cenários com atendimento, as pernas completaram 200/ACK e BYE/200, com 20 de 20 janelas de tom PCMA por ponta. Os três casos de falha terminaram com zero sessões NG e zero descartes de captura. O verificador `lab/check-p1-tcp-failure.py` correlaciona a identidade SIP ao evento TCP. O intervalo observado de cerca de 31 s vem do temporizador nativo da transação nessa bancada. O prazo gerenciado da fixture UDP e a falha equivalente em TLS seguem com verificações próprias.
 
 O índice `LuminorP7Recovery:/root/luminor-p7/p1-tcp-transport.ouaPF7/validated-sha256.txt` conferiu com SHA-256 `56f5ee516c9e21e89faba36840b6bb64d6b0e099677305e02dab5f7941803188`. Ele vincula a captura do controle 503, os três índices de falha e os hashes das engines.
+
+## Conexão recusada no INVITE inicial em TLS
+
+O controle com 503 explícito do primário completou o failover no mesmo contêiner Debian 13 e com os mesmos pacotes OpenSIPS e RTPengine do bundle `629a8018`. Para a recusa de conexão, execute `lab/verify-p5-failover.sh` com `LUMINOR_LAB_COMPILED=1`, `LUMINOR_LAB_SIP_TRANSPORT=tls`, `LUMINOR_LAB_FAILOVER_TCP_FAULT=refused` e `LUMINOR_LAB_FAILOVER_TIMEOUT_RETRY=0` ou `1`. A fixture preserva a configuração TLS do primário e deixa a porta `.30:5061` sem listener.
+
+| Política | Resultado |
+|---|---|
+| Retry apenas por 503 | TLS 1.3 no ingresso, RST no primário no quadro 24, 408 e ACK correspondentes nos quadros 30 e 32. Nenhum SYN ao alternativo. |
+| Retry por 408 | RST no quadro 24, ClientHello ao alternativo no quadro 33 e um único INVITE no quadro 43. TLS 1.3 no alternativo, 200/ACK e BYE/200 em ambas as pernas. Cada ponta recebeu 200 pacotes PCMA, com 20 de 20 janelas de tom e sem amostras ausentes. |
+
+O prazo entre RST e 408 ou INVITE alternativo foi de aproximadamente 30,6 s nos dois casos. Ao fim de cada caso, a lista NG ficou vazia e o tcpdump registrou zero descartes. A captura cruza SYN/RST e ClientHello na porta 5061 com o SIP das conexões locais do adaptador SIPp nas portas 5070 e 5071. O cenário cobre a falha antes do handshake do primário. Um encerramento após o primário receber o INVITE em TLS exige prova própria.
+
+O índice `LuminorP7Recovery:/root/luminor-p7/p1-tls-transport.SX4gMS/validated-sha256.txt` conferiu com SHA-256 `20ae01dd3187c500caaa7364f1a376bd3f9f1b530584f3b9562809aebc37fc3a`. O oráculo final reproduziu os resultados nos dois PCAPs TLS e nos três PCAPs de falha TCP.

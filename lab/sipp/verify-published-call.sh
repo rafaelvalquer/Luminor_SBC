@@ -23,6 +23,9 @@ elif [[ $transport == tls ]]; then
     sip_port=5070
     callee_port=5071
     capture_filter='udp or tcp port 5061'
+    if [[ ${LUMINOR_LAB_CAPTURE_TLS_FIXTURE_SIP:-0} == 1 ]]; then
+        capture_filter+=' or tcp port 5070 or tcp port 5071'
+    fi
 else
     [[ $transport == udp ]]
 fi

@@ -32,7 +32,7 @@ async def forward(reader, writer, host, port, **options):
         writer.close()
 
 
-async def run(directory, untrusted_egress, egress_addresses, listen_caller):
+async def run(directory, untrusted_egress, egress_addresses, listen_caller, forward_source):
     client = ssl.create_default_context(cafile=str(directory / "ca.pem"))
     client.load_cert_chain(directory / "uac.pem", directory / "uac-key.pem")
     def server_context(name):
@@ -53,7 +53,8 @@ async def run(directory, untrusted_egress, egress_addresses, listen_caller):
             listeners.append(("192.168.56.10", server_context("uac")))
         for address, context in listeners:
             async def egress(reader, writer, destination=address):
-                await forward(reader, writer, destination, 5071)
+                await forward(reader, writer, destination, 5071,
+                              local_addr=(forward_source, 0) if forward_source else None)
 
             await stack.enter_async_context(await asyncio.start_server(egress, address, 5061, ssl=context))
         print("READY", flush=True)
@@ -66,5 +67,7 @@ if __name__ == "__main__":
     parser.add_argument("--untrusted-egress", action="store_true")
     parser.add_argument("--listen-caller", action="store_true")
     parser.add_argument("--egress", nargs="+", default=["192.168.56.30"])
+    parser.add_argument("--egress-forward-source", choices=["192.168.56.20"])
     args = parser.parse_args()
-    asyncio.run(run(args.certificates, args.untrusted_egress, args.egress, args.listen_caller))
+    asyncio.run(run(args.certificates, args.untrusted_egress, args.egress, args.listen_caller,
+                    args.egress_forward_source))

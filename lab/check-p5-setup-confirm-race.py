@@ -27,8 +27,10 @@ FIELDS = {
 }
 
 
-def load_capture(path):
+def load_capture(path, *, sip_tcp_ports=()):
     command = ["tshark", "-n", "-r", path, "-Y", "sip", "-T", "fields", "-E", "occurrence=f"]
+    for port in sip_tcp_ports:
+        command.extend(("-d", f"tcp.port=={port},sip"))
     for field in FIELDS.values():
         command.extend(("-e", field))
     decoded = subprocess.run(command, capture_output=True, text=True, check=True)
