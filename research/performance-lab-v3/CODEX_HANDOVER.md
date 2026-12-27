@@ -6,13 +6,13 @@ Leia [estado persistente](EXECUTION_STATE.json), [próxima ação](NEXT_ACTION.m
 | --- | --- | --- |
 | Candidata, relógio e CAPS | `research/luminor-sbc-performance-v3`, `6ad127fa` | `.worktrees/perf-v3-dev` |
 | Topologias por modo em quatro e oito vCPUs | `research/luminor-sbc-docker-topologies`, `ecc2f260` | `.worktrees/perf-v3-docker-topologies` |
-| Gerador de oito shards e escala | `research/luminor-sbc-fixed-generator`, `9f242ab6` | `.worktrees/perf-v3-fixed-generator` |
+| Gerador de oito shards e escala | `research/luminor-sbc-fixed-generator`, `4ecaf5ee` | `.worktrees/perf-v3-fixed-generator` |
 | RC.2 e áudio | `research/luminor-sbc-docker-rc2`, `0ed15baa` | `.worktrees/perf-v3-docker-rc2` |
 
 ## Evidência que orienta a retomada
 
 - Bridge c500/300 s em 1×4 passou nos sete gates. O 2×2 da sequência inversa ficou inválido no relógio de parede por inversão de BYE/200. O replay suplementar confirmou 10.656 operações NG e 35.520.002 registros RTP. [Auditoria](candidate/README.md#bridge-c500300-s-com-relógio-monotônico-na-sinalização)
-- Bridge 2×2 e 4×1 com quatro vCPUs e oito shards passaram em c632/90 s a cerca de 10 CAPS. Em um par, o 4×1 usou 8,26% menos CPU RTPengine por pacote e 65,27 MiB a mais de RSS. Em c752/90 s, ambos excederam o p95 RTP por fluxo, com continuidade RTP aprovada. Consulte o estado da branch de gerador fixo.
+- Bridge 2×2 e 4×1 com quatro vCPUs e oito shards passaram em c632 e c688 por 90 s a cerca de 10 CAPS. O 4×1 usou 8,26% e 13,25% menos CPU RTPengine por pacote nos dois pares em ordem direta. Em c752/90 s, ambos excederam o p95 RTP por fluxo, com continuidade RTP aprovada. Consulte o estado da branch de gerador fixo.
 - Bridge c256/30 s aprovou 160 CPS e 160 CAPS, com reserva RTP de 100% e 5.858 chamadas drenadas. Em c128, com reserva de 25%, três SIP 503 coincidiram com esgotamento de portas. Com reserva de 100%, todas as 5.730 chamadas c128 completaram e a qualidade contínua ficou indeterminada porque a mídia tinha 0,8 s por chamada. [Rampa](candidate/README.md#pressão-de-portas-a-160-cps)
 - PCMU e G.729 completaram as topologias em c128/30 s. Em c252, PCMU passou em 1×4, 2×2 e 4×1. G.729 passou em 1×4 e 4×1. As duas tentativas do 2×2 G.729 ficaram inválidas por ordenação de timestamps NG, com recuos amostrados de relógio. A comparação parcial e as capturas originais estão na branch de topologias.
 
@@ -24,4 +24,4 @@ Conclua as pendências do laboratório isolado por modo antes de transferir perf
 
 ## Fila local em 27 de dezembro de 2026
 
-A primeira tentativa 4×1 c632/90 s ficou inválida por recuo de relógio. A repetição passou. O degrau 2×2 c688/90 s foi iniciado para refinar a faixa até c752, com quatro vCPUs e oito shards. Verifique `exit-code.txt` e a auditoria na branch de gerador fixo. Depois, repita os 160 CAPS em c256 ou inverta a ordem c632, sempre com uma única carga por vez.
+Os dois braços c688 passaram na auditoria. Após a saída da prova QEMU concorrente, foi iniciado Bridge 2×2 c500/1.800 s em `E:/Luminor-SBC-evidence/docker-bridge-c500-w1800-i2-wire-gzip-quiet160-guard-clock-active.2252a9da`. Verifique `exit-code.txt` e audite após a drenagem. A receita usa `.work/run-docker-bridge.ps1 -Mode bridge -Calls 500 -Window 1800 -Instances 2 -WireCompressed -PreByeQuiet -GuardedSamples -ClockControl active -ScratchMiB 768`. Depois, repita 160 CAPS em c256 ou inverta a ordem c688, sempre com uma única carga por vez.

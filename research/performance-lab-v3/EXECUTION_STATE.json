@@ -19,6 +19,7 @@
     "control_c500_second_supplemental_media": "E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i2-wire-gzip-quiet160-guard-clock-active.7e507d08/clock-control/supplemental-media.AABKfQa8.json",
     "control_c500_second_supplemental_media_sha256": "d388994a95fddae93a44729c93eaaa29c6deadd55c54e0b248937ef76e439473",
     "control_c500_markers": "E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i2-wire-gzip-quiet160-guard-clock-active.7e507d08/clock-control/markers.wWGeLgmU/byte-comparison.json",
+    "bridge_c500_w1800_docker_first": "E:/Luminor-SBC-evidence/docker-bridge-c500-w1800-i2-wire-gzip-quiet160-guard-clock-active.2252a9da",
     "caps_c128_rate10": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active.cbac1892/audit.aEFOSJFg",
     "caps_c128_rate20_first": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active-caps20.caedfe30",
     "caps_c128_rate20_first_supplemental": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active-caps20.caedfe30/clock-control/supplemental-media.iOPLG5yP.json",
@@ -49,7 +50,7 @@
     "protocol_hold90_cost_control": "E:/Luminor-SBC-evidence/bridge-p4-clock-cost-control.14212be4",
     "protocol_hold90_cost_instrumented_invalid": "E:/Luminor-SBC-evidence/bridge-p4-clock-cost-monotonic.d4ec1785",
     "protocol_hold90_cost_instrumented_independent_ties": "E:/Luminor-SBC-evidence/bridge-p4-clock-cost-independent-ties.2b19f02d",
-    "next": "Repetir os 160 CAPS c256 antes de confirmar a taxa e priorizar ordem inversa e refino da concorrência. Para nova prova monotônica em alta taxa, medir a capacidade da captura SIP/NG."
+    "next": "Auditar Bridge 2×2 c500/1.800 s após drenagem. Em seguida, repetir os 160 CAPS c256 ou a inversa c688 de acordo com a qualidade da captura e disponibilidade da bancada."
   },
   "branch": "research/luminor-sbc-performance-v3",
   "instrumentation_checkpoint": "5bdf3376",

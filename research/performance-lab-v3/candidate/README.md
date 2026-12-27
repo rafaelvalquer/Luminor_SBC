@@ -310,7 +310,7 @@ Em c1000, o maior processo SBC abriu 4.006 descritores em 1×4 e 2.006 em 2×2, 
 
 | Modo | Perfil para avançar | Evidência direta |
 | --- | --- | --- |
-| Bridge PCMA | 2×2 para avançar a sustentação e 4×1 para confirmar economia de CPU com maior RSS. Preserve 1×4 como referência. | c500/300 s a 10 CAPS em 2×2 e 1×4 na ordem direta. c632/90 s em 2×2 e 4×1 com oito shards. 2×2 c256/30 s passou a 160 CAPS em prova separada. |
+| Bridge PCMA | 2×2 para avançar a sustentação e 4×1 para confirmar economia de CPU com maior RSS. Preserve 1×4 como referência. | c500/300 s a 10 CAPS em 2×2 e 1×4 na ordem direta. c688/90 s em 2×2 e 4×1 com oito shards. 2×2 c256/30 s passou a 160 CAPS em prova separada. |
 | Pass-through PCMU | 4×1 para confirmar menor CPU e 2×2 para confirmar menor RTP p99 a c252. Em oito vCPUs, 2×4 e 8×1 são finalistas de latência RTP e CPU. | 1×4, 2×2 e 4×1 aprovaram c252/60 s a 10 CAPS, com CPU de 22,122/18,659/16,232 µs/pacote. As quatro topologias de oito vCPUs aprovaram c128/30 s. |
 | Pass-through G.729 | 4×1 para confirmar menor CPU e 2×2 para repetir o par com o controle. Em oito vCPUs, 2×4 teve menor RTP p99 e 8×1 teve menor CPU por pacote. | c252/60 s em 2×2 e 1×4 nas duas ordens históricas. No bloco posterior, 4×1 venceu 1×4 em CPU no par elegível e duas tentativas do 2×2 ficaram inválidas por relógio. As quatro topologias de oito vCPUs aprovaram c128/30 s. |
 | Transcoding Standard | Instância única com quatro pollers como referência. Repita o par poller-size 128 e 16. | c150/30 s a 10 CAPS com tons decodificados. |
