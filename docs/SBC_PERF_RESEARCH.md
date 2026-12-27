@@ -6,6 +6,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+Na auditoria Bridge Docker c500/300 s, os braços 2×2 e 1×4 na primeira ordem passaram. Os controles da ordem inversa ficaram inválidos por recuos do relógio. O sidecar SIP/NG em c128/30 s conciliou 8.472 datagramas sob dois recuos de offset e passou nos sete gates de mídia, com RTP p99 amostral de 0,111 ms. O escopo monotônico cobre SIP e NG. A próxima ação é comparar com o controle que reserva a mesma CPU e qualificar a repetição de cinco minutos. [Auditoria de cinco minutos](../research/performance-lab-v3/candidate/README.md#bridge-docker-c500300-s-com-intervalo-pré-bye) · [Sidecar](../research/performance-lab-v3/capacity/monotonic/README.md)
+
 Hipótese atual: o custo de Bridge c1000 decorre em parte da disputa do epoll de mídia compartilhado. Teste atômico: concluir o bloco randomizado do EXP-EPOLL-001 na Ryzen e comparar com o controle do bloco usando CPU sustentada. Confirmar os finalistas em ABBA e perf com o mesmo binário.
 
 O retorno prematuro de rtpengine_extra_args impediu a aplicação das flags de threads, A3 e io_uring em campanhas históricas. O perfil do controle em 187e042 e os microbenchmarks independentes continuam válidos em seus respectivos escopos. Aplique a classificação INCONCLUSIVE às comparações integradas afetadas.

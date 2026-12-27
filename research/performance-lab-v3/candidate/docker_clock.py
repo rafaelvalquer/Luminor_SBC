@@ -14,7 +14,7 @@ import time
 SOURCE = Path(__file__).resolve().parents[1] / "capacity/monotonic"
 CPU = 8
 DESTINATION = Path("/evidence/clock-control")
-BINARY = Path("/tmp/luminor-clock-control")
+BINARY = Path("/clock-bin/luminor-clock-control")
 
 
 def digest(path):

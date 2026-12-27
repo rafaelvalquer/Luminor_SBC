@@ -110,7 +110,25 @@ python3 -B "$src/protocol_canary.py" /evidence --control-only \
 
 `monotonic.bin` começa com os oito bytes `LMRCTL1\n`. Cada registro contém timestamp monotônico de 64 bits e tamanho de 32 bits em little-endian, seguidos dos bytes da trama. Timestamp e tamanho iguais a zero introduzem o contador final de descartes de 64 bits. O auditor verifica a bijeção byte a byte com o PCAP, zero descartes, INVITE/200 e BYE/200, comandos NG confirmados em ordem causal em cada porta declarada e presença de marcadores nas portas declaradas. Trama fora do filtro ou timestamp de controle empatado reprova a análise. `scope: sip_ng_control_only` identifica a evidência do sidecar. Mantenha a captura contínua de RTP, a contabilidade por DELETE, os recortes e os gates de mídia do ensaio normal.
 
-A compilação dos três perfis e os testes offline passaram. A aceitação do seletor pelo kernel, a equivalência ao vivo com tcpdump, a cobertura dos marcadores e o custo no degrau c128 exigem uma nova rodada. Meça o sidecar em braços com e sem instrumentação sob a mesma carga, com a CPU de coleta reservada em ambos. O código permanece fora do runner de capacidade.
+A compilação dos três perfis e os testes offline passaram. O executor Docker aceita o sidecar com `LUMINOR_DOCKER_CLOCK_CONTROL=1`, captura contínua gzip e CPU 8 reservada. Acrescente `--cap-add BPF` e `--tmpfs /clock-bin:rw,exec,nosuid,nodev,size=4m` ao comando Docker. Use os mesmos recursos no controle, sem ativar a variável. A montagem executável é exclusiva do coletor. A primeira tentativa, preservada em `E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active.facb831f`, parou antes da carga porque `/tmp` estava montado com `noexec`.
+
+O primeiro braço c128/30 s em 2×2 conciliou 8.472 datagramas em 71,324 s, incluindo 5.280 SIP, 3.190 NG e dois marcadores. Cada porta NG cobriu 240 OFFER, 240 ANSWER e 240 DELETE. Houve dois recuos amostrais de offset de −1,247 e −0,923 ms e zero descartes. Os sete gates usuais de mídia e resultado passaram separadamente. Artefatos em `E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active.babc0146`.
+
+### Comparação do sidecar em Bridge c128/30 s
+
+O braço com coletor foi executado primeiro. Ambos passaram nos sete gates, com 480 chamadas a 10 CAPS e zero sessões residuais. O comparador verifica os perfis, a imagem, os hashes de fonte, a integridade das entradas da auditoria monotônica e a ausência de sobreposição.
+
+| Métrica | Sidecar ativo | CPU reservada |
+| --- | ---: | ---: |
+| CPU do contêiner por pacote NG contabilizado (µs) | 51,503 | 47,017 |
+| CPU RTPengine por pacote NG contabilizado (µs) | 20,787 | 18,576 |
+| CPU SIPp por pacote NG contabilizado (µs) | 24,745 | 23,206 |
+| RSS pico do SBC (MiB) | 154,16 | 161,41 |
+| SIP p99 (ms) | 26,843 | 18,534 |
+| RTP p99 amostral (ms) | 0,111 | 1,141 |
+| Jitter máximo amostral de ingresso (ms) | 3,519 | 3,642 |
+
+Com o sidecar ligado, a CPU do contêiner por pacote foi 9,54% maior. A diferença inclui deriva entre braços no host compartilhado. Reproduza com `python3 -B candidate/audit_clock_control_pair.py AUDITORIA_ATIVA AUDITORIA_RESERVA` a partir do laboratório. A saída está em `E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-reserve.56178f54/audit.kzI5trzr/clock-control-pair.json`, SHA-256 `cde973c61a7d32e00fd6ae3f140ef148042dd93aa1190efa35372edcb3a44117`. Use o sidecar para diagnosticar sinalização e repita a comparação em ordem inversa para estimar seu custo.
 
 A primeira tentativa de medir sobrecarga ficou inválida no braço instrumentado. Os 22.448 datagramas foram pareados sem descartes. O único empate no relógio monotônico ocorreu entre dois egressos RTP com tuplas e SSRCs distintos. Seus ingressos correspondentes ocorreram 123,895 e 82,486 µs antes de ambos os egressos. Os artefatos estão em `E:/Luminor-SBC-evidence/bridge-p4-clock-cost-monotonic.d4ec1785`. Preserve o veredito do auditor estrito. A opção `--allow-independent-rtp-ties` deixa os egressos independentes sem ordem entre si, preserva todos os timestamps e mantém rejeição para empates em SIP, NG, RTCP, pares RTP e pacotes do mesmo fluxo. Use a opção apenas em uma nova rodada.
 

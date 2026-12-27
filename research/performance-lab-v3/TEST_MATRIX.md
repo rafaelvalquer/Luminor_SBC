@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Sidecar SIP/NG Bridge c128/30 s em Docker 2×2 | PASS funcional | 8.472 datagramas conciliados sob dois recuos de offset, zero descartes e sete gates de mídia aprovados. [Canário](capacity/monotonic/README.md) |
 | Captura passiva de timestamp monotônico em loopback Docker | PASS funcional sintético | 16 datagramas em 90,003 s, zero descartes, três recuos de offset e correspondência com tcpdump. SIP/NG/RTP e desempenho do coletor pendentes. [Canário](capacity/monotonic/README.md) |
 | Captura monotônica integral em Bridge 2×2 WSL2 | PASS funcional em janela curta | 1.472 datagramas SIP/NG/RTP/RTCP conciliados em 5,823 s, zero descartes, reoferta e drenagem. Janela com recuos e sobrecarga pendentes. [Canário](capacity/monotonic/README.md) |
 | Captura monotônica integral em Bridge 2×2 WSL2, mídia mantida por 90 s | PASS funcional sob recuos | 22.600 datagramas em 96,256 s, 2 recuos no PCAP, 3 recuos de offset, zero descartes e namespace vazio ao final. Sobrecarga em verificação. [Canário](capacity/monotonic/README.md) |

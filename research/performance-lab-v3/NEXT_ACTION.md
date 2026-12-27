@@ -1,5 +1,7 @@
 # Próxima ação
 
+Audite a repetição Bridge 1×4 c500/300 s com captura SIP/NG monotônica seletiva e margem de amostragem RTP. Compare os sete gates Bridge com a auditoria monotônica separada. Execute 2×2 com os mesmos recursos após o controle e verifique a classificação de cada braço. O par c128 de qualificação aprovou mídia com sidecar ligado e CPU reservada. [Caminhos](EXECUTION_STATE.json) · [Comparação c128](capacity/monotonic/README.md#comparação-do-sidecar-em-bridge-c12830-s)
+
 O canário sintético de captura monotônica no Docker passou com 16 datagramas e três recuos de offset em 90 s. A prova Bridge 2×2 WSL2 conciliou 22.600 datagramas em 96,256 s sob recuos. O perfil explícito de empates entre egressos independentes passou em nova rodada com 22.592 datagramas. O custo observado na prova de baixa taxa foi de 1,90/2,66 s de CPU sem/com coletor. Prepare captura SIP/NG seletiva e RTP compacto para medir sobrecarga antes de retomar Bridge de cinco minutos. [Canário](capacity/monotonic/README.md)
 
 O par Bridge pré-BYE c500/300 s passou em ordem 2×2 → 1×4. As duas tentativas do controle na ordem inversa ficaram inválidas por recuos de relógio. O par PCMU c252/60 s passou com −21,20% de CPU RTPengine por pacote em 2×2. Os dois pares G.729 c252/60 s com margem passaram com −32,31% e −19,02% em ambiente compartilhado. [Auditoria](candidate/README.md#pass-through-docker-c252-em-60-s)

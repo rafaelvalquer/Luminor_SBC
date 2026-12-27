@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| ENGINE-CANDIDATE-DOCKER-CLOCK-c128 | PASS funcional, custo exploratório | Sidecar SIP/NG conciliou 8.472 datagramas sob dois recuos de offset. Sete gates de mídia por braço, CPU do contêiner por pacote +9,54% com a coleta em um par. [Comparação](capacity/monotonic/README.md#comparação-do-sidecar-em-bridge-c12830-s) |
 | P0-ARGS | PASS funcional | Topologia e biblioteca verificadas no canário Hostinger e no [canário Ryzen 3.0](results/P0-CANARIO-RYZEN.md). |
 | P0-REPLAY-FPA2B | INCONCLUSIVE | Três replays históricos reproduzidos e série estrita sem ganho demonstrado. |
 | EXP-EPOLL-001 legado | INVALIDATED | 30 rodadas com argumentos ignorados. Referência publicada em d85cc9ad. |

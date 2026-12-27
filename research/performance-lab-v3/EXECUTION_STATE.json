@@ -1,6 +1,12 @@
 {
   "schema": 1,
   "docker_monotonic_capture_checkpoint": {
+    "control_c128_setup_noexec": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active.facb831f",
+    "control_c128_active": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-active.babc0146/audit.z9Zi0bRu",
+    "control_c128_reserve": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-reserve.56178f54/audit.kzI5trzr",
+    "control_c128_comparison": "E:/Luminor-SBC-evidence/docker-bridge-c128-w30-i2-wire-gzip-quiet160-guard-clock-reserve.56178f54/audit.kzI5trzr/clock-control-pair.json",
+    "control_c128_comparison_sha256": "cde973c61a7d32e00fd6ae3f140ef148042dd93aa1190efa35372edcb3a44117",
+    "control_c500_first_run": "E:/Luminor-SBC-evidence/docker-bridge-c500-w300-i1-wire-gzip-quiet160-guard-clock-active.0f15f810",
     "socket_probe": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-probe.ecff116f",
     "first_setup_invalid": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-c1.3ff01043",
     "synthetic_canary": "E:/Luminor-SBC-evidence/docker-bridge-monotonic-c1.9d8b99c1",
