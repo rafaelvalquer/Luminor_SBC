@@ -5,6 +5,7 @@ from pathlib import Path
 
 SCRIPT = runpy.run_path(str(Path(__file__).with_name("check-p5-setup-confirm-race.py")))
 check_capture = SCRIPT["check_capture"]
+check_concurrent_expiry = SCRIPT["check_concurrent_expiry"]
 CALLER, SBC, PEER = (f"192.168.56.{octet}" for octet in (10, 20, 31))
 
 
@@ -31,6 +32,49 @@ def canceled_capture():
         packet(36, SBC, PEER, "BYE", cseq="18", branch="bye"),
         packet(38, SBC, PEER, "BYE", status="200", cseq="18", branch="bye"),
     ]
+
+
+class ConcurrentExpiryTest(unittest.TestCase):
+    def setUp(self):
+        self.packets = [
+            packet(1, CALLER, SBC, "INVITE", to=""),
+            packet(2, SBC, PEER, "INVITE", to=""),
+            packet(3, SBC, PEER, "INVITE", status="200"),
+            packet(4, CALLER, SBC, "INVITE", status="200"),
+            packet(5, CALLER, SBC, "ACK", branch="ack"),
+            packet(6, SBC, PEER, "ACK", branch="ack"),
+            packet(60, CALLER, SBC, "BYE", cseq="18", branch="bye"),
+            packet(61, SBC, PEER, "BYE", cseq="18", branch="bye"),
+            packet(62, SBC, PEER, "BYE", cseq="18", branch="bye", status="200"),
+            packet(63, CALLER, SBC, "BYE", cseq="18", branch="bye", status="200"),
+        ]
+        for row in canceled_capture():
+            if row["cseq_method"] == "CANCEL":
+                continue
+            row["frame"] = str(int(row["frame"]) + 10)
+            row["call"] += "-expired"
+            if row["status"] == "487":
+                row["status"] = "408"
+            self.packets.append(row)
+        self.probe = {"sessions_after_expiry": 1, "sessions_remaining": 0, "calls": [
+            {"mode": "preserved", "ingress": "ingress", "alternate": "alternate"},
+            {"mode": "expired", "ingress": "ingress-expired", "alternate": "alternate-expired"},
+        ]}
+
+    def test_survivor_remains_active_through_expired_dialog_teardown(self):
+        result = check_concurrent_expiry(self.packets, self.probe)
+        self.assertTrue(result["passed"], result)
+
+    def test_sequential_calls_are_not_a_concurrency_proof(self):
+        survivor_bye = next(row for row in self.packets if row["frame"] == "60")
+        survivor_bye["frame"] = "30"
+        result = check_concurrent_expiry(self.packets, self.probe)
+        self.assertEqual(result["errors"], ["preserved call must outlive the expired dialog"])
+
+    def test_call_ids_must_be_distinct(self):
+        self.probe["calls"][1]["alternate"] = "alternate"
+        result = check_concurrent_expiry(self.packets, self.probe)
+        self.assertEqual(result["errors"], ["expected four distinct Call-IDs in the probe"])
 
 
 class SetupConfirmRaceTest(unittest.TestCase):

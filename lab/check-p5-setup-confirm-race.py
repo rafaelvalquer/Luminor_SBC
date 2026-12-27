@@ -144,12 +144,50 @@ def check_capture(packets, expect):
     return {"passed": not errors, "errors": errors, "frames": report}
 
 
+def check_concurrent_expiry(packets, probe):
+    reports = {}
+    errors = []
+    calls = probe.get("calls", [])
+    modes = {call.get("mode") for call in calls}
+    if len(calls) != 2 or modes != {"preserved", "expired"}:
+        errors.append("expected one preserved and one expired call")
+    call_ids = [call.get(leg) for call in calls for leg in ("ingress", "alternate")]
+    if len(set(call_ids)) != 4 or not all(call_ids):
+        errors.append("expected four distinct Call-IDs in the probe")
+    if probe.get("sessions_after_expiry") != 1 or probe.get("sessions_remaining") != 0:
+        errors.append("expected one surviving media session followed by a complete drain")
+    if errors:
+        return {"passed": False, "errors": errors, "frames": reports}
+
+    for call in calls:
+        mode = call["mode"]
+        ids = {call["ingress"], call["alternate"]}
+        result = check_capture([p for p in packets if p["call"] in ids], mode)
+        reports[mode] = result["frames"]
+        errors.extend(f"{mode}: {error}" for error in result["errors"])
+    if not errors:
+        preserved_ingress = reports["preserved"]["ingress"]
+        expired_alternate = reports["expired"]["alternate"]
+        if min(preserved_ingress["ack"]) >= min(expired_alternate["final"]):
+            errors.append("preserved call must be established before the expiring 2xx")
+        if min(expired_alternate["bye_200"]) >= min(preserved_ingress["bye"]):
+            errors.append("preserved call must outlive the expired dialog")
+    return {"passed": not errors, "errors": errors, "frames": reports}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture")
-    parser.add_argument("--expect", choices=("expired", "preserved", "canceled"), required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--expect", choices=("expired", "preserved", "canceled"))
+    mode.add_argument("--concurrent-expiry", metavar="PROBE_JSON")
     args = parser.parse_args()
-    result = check_capture(load_capture(args.capture), args.expect)
+    packets = load_capture(args.capture)
+    if args.concurrent_expiry:
+        with open(args.concurrent_expiry, encoding="utf-8") as source:
+            result = check_concurrent_expiry(packets, json.load(source))
+    else:
+        result = check_capture(packets, args.expect)
     print(json.dumps(result, indent=2))
     return int(not result["passed"])
 

@@ -721,7 +721,15 @@ O journal ligou a reserva às 15h43min03s e a remoção da célula do hash às 1
 
 Em `LuminorP7Recovery:/root/luminor-p7/p5-tm-preselect.0cQfmF`, o PCAP da expiração tem SHA-256 `5e41b84a5049efeeaf91ae1ea821f18168d49fa12a98fde29325d295068fd9d8`, o índice `evidence/validated-sha256.txt` tem SHA-256 `7997097438330c3cccefe6734182a1b8c740b3114c94f79fef23118abefaeb3b` e `evidence/tm-removal.txt` tem SHA-256 `02cdcea7c81f1d2af15f6050ff7f73c44e14743ba18d1f7128f4e367a5a38798`. As 13 regressões do verificador incluem a falta de BYE e o 200 de outra transação na expiração.
 
-O próximo controle funcional é repetir os interleavings com várias chamadas ativas, incluindo uma chamada sem pausa ao lado da expiração e do CANCEL. O ciclo assíncrono da rota de resposta e QG4, QG5 e QG10 continuam pendentes de evidência para a integração. [Quality First](quality-first.md).
+#### Chamada estabelecida durante a expiração de outra tentativa
+
+No mesmo manifesto `5210c488`, `lab/probe-p5-setup-concurrent-expiry.py` iniciou a segunda chamada após o ACK na alternativa da primeira. O ingresso da segunda recebeu 408/ACK nos quadros 58/59. Sua alternativa concluiu BYE/200 nos quadros 66/67. O RTPengine manteve o mesmo identificador de sessão da chamada estabelecida. Essa chamada recebeu seu próprio BYE/200 nos quadros 70/76, com drenagem final a zero. A captura teve zero descartes no kernel.
+
+Execute a probe com `python3 -B lab/probe-p5-setup-concurrent-expiry.py <diretório-de-evidências>` no guest isolado da fixture de 12 s e capture UDP em loopback. O comando `python3 -B lab/check-p5-setup-confirm-race.py <pcap> --concurrent-expiry <result.json>` confere os quatro Call-IDs e a ordem dos dois encerramentos. As 16 regressões do verificador passaram, incluindo a recusa de chamadas sequenciais e IDs repetidos. A prova usa contagem e identidade de sessões. A qualidade RTP e a capacidade têm ensaios próprios.
+
+Os artefatos ficam em `LuminorP7Recovery:/root/luminor-p7/p5-concurrent-expiry.LBXq9b/evidence/evidence/concurrent-expiry`. O PCAP tem SHA-256 `8d81d2d3fd8d1fd7f500c403bc2951f4627c8a5869f28073b35d5e8f6eab6621` e `validated-sha256.txt` tem SHA-256 `e71b954f191aa7a6e207e7c811140ce1ee3be57544510fbebe4366f57897463f`.
+
+O próximo controle funcional é repetir a coexistência com CANCEL no mesmo guest. O ciclo assíncrono da rota de resposta e QG4, QG5 e QG10 continuam pendentes de evidência para a integração. [Quality First](quality-first.md).
 
 ## Prévia HMR no console Alpha
 
