@@ -2,6 +2,10 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.729 Perfil F nativo Ryzen c624/300 s a 10 CAPS, controle iniciado às 23:00 UTC | INVALID_MEASUREMENT | QEMU da regressão M3 relançado antes da primeira chamada. [Evidência](EXECUTION_STATE.json) |
+| Sonda UDP e tracefs G.729 4×1 na NG 22253 | PASS offline | 50 regressões UDP e 12 do escalonador. Canário integrado e diagnóstico c640 ficam pendentes. [Commit](https://github.com/rafaelvalquer/Luminor_SBC/commit/6826149998bbab6c0e1466f4821802758aebd729) |
+| G.729 Perfil F nativo Ryzen c624/300 s a 10 CAPS, preflight 1×4 | BLOCKED antes da carga | QEMU ativo durante a janela de espera. Sem chamadas iniciadas. [Evidência](EXECUTION_STATE.json) |
+| G.729 Perfil F nativo Ryzen 4×1, replay de c624/c640/c648 | Diagnóstico | c640 teve cauda acima de 5 ms em três instâncias no primeiro recorte. c648 teve cauda em quatro no terceiro. Fila UDP e escalonamento ainda sem atribuição causal. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c624/300 s a 10 CAPS, segunda tentativa 1×4 | INVALID_MEASUREMENT | QEMU iniciou durante a rampa. Foram 162 chamadas criadas e zero concluídas. [Evidência](EXECUTION_STATE.json) |
 | Baseline congelada `55daf2c`, caminhos, modos e conteúdo | PASS integridade dos objetos Git | Verificados 710 blobs, sendo 7 executáveis, e 7.245.909 bytes. [Hashes](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c624/300 s a 10 CAPS, primeira tentativa 1×4 | INVALID_MEASUREMENT | QEMU no WSL iniciou antes da geração de chamadas. Zero chamadas criadas ou concluídas. [Evidência](EXECUTION_STATE.json) |

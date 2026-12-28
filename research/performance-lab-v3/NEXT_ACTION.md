@@ -1,5 +1,9 @@
 # Próxima ação
 
+A nova tentativa das 23:00 UTC perdeu o preflight em execução para uma VM relançada por `run-v010-m3-installed.sh`. A camada de sinalização ainda não havia iniciado. Antes de repetir, coordene a exclusividade de toda a janela com a regressão WSL. Use a [sonda G.729](https://github.com/rafaelvalquer/Luminor_SBC/commit/6826149998bbab6c0e1466f4821802758aebd729) apenas após concluir o controle congelado. [Evidência](EXECUTION_STATE.json)
+
+Em janela exclusiva, execute somente o controle 1×4 G.729 c624/300 s a 10 CAPS com o executor congelado `548b0a45` e as CPUs, o SIPp e os gates do 4×1 já aprovado. Feche o par com os replays RTP/SIP/CDR, relógio e dupla cobertura do host. O último preflight expirou com QEMU ativo antes de aplicar carga. Depois, qualifique a sonda opt-in no c32/30 s G.729 e capture o primeiro recorte do 4×1 c640/90 s na NG 22253. Compare fila antes do retorno de recepção, espera pronta e tempo até o envio. Corrija apenas o gargalo confirmado e reteste c640 com a sonda desligada. Com o gate direcional de 5 ms, SIP/CDR e drenagem aprovados, avance na 4×1 para c672, c700 e c750. Controles adicionais em outros patamares estão fora deste ciclo. [Evidência](EXECUTION_STATE.json)
+
 O par c624/90 s a 10 CAPS passou em 4×1 → 1×4. O 4×1 também passou c624/300 s com todas as auditorias. Execute o controle 1×4 c624/300 s a 10 CAPS com a mesma revisão, CPUs e gerador. c640 e c648 4×1 ficaram fora do limite de p99 direcional. [Evidência](EXECUTION_STATE.json)
 
 O par nativo a c600/90 s e 10 CAPS passou. As tentativas c648 ficaram inválidas após o reinício de VMs. Repita o 4×1 em uma janela exclusiva até a drenagem e execute o 1×4 em c648 com a mesma revisão e o mesmo orçamento. Preserve cobertura, relógio e drenagem nos dois braços. [Par aprovado e tentativas](EXECUTION_STATE.json)

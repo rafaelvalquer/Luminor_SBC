@@ -220,6 +220,17 @@ A redução de CPU SBC por pacote foi de 32,33%, com RSS 29,98% maior. O p99 RTP
 
 O par de refinamento c624/90 s a 10 CAPS passou na ordem 4×1 → 1×4. Ambos concluíram 1.576 chamadas, sem perda observada e com drenagem a zero. A economia do 4×1 foi de 14,24% de CPU SBC/pacote, com 30,35% mais RSS. O p99 RTP direcional máximo foi de 3,478 ms no 4×1 e de 1,944 ms no controle. Ambos atingiram 156 chamadas nominais por vCPU. A c640, o 4×1 concluiu e drenou 1.592 chamadas e passou na auditoria de payload, mas o primeiro recorte registrou p99 de 5,085 ms na volta. A c648 o terceiro recorte registrou 5,389 ms na ida. O maior par elegível segue em c624 e passa à validação de cinco minutos. [Refinamento](../EXECUTION_STATE.json)
 
+### Memória proporcional nos pares nativos
+
+O RSS soma páginas residentes em cada processo, inclusive quando são compartilhadas. O PSS de `smaps_rollup` atribui a cada processo uma fração dessas páginas. Os valores abaixo são picos das somas por amostra da janela sustentada. O cgroup do ensaio também contém o gerador e os coletores de evidência.
+
+| Par a 10 CAPS | PSS SBC, 1×4 → 4×1 | Memória privada SBC, 1×4 → 4×1 | Pico do cgroup do ensaio, 1×4 → 4×1 |
+| --- | ---: | ---: | ---: |
+| c600/90 s, nove amostras por braço | 253,93 → 276,41 MiB (+8,85%) | 236,34 → 238,25 MiB (+0,81%) | 941,29 → 975,24 MiB (+3,61%) |
+| c624/90 s, oito amostras por braço | 254,74 → 277,30 MiB (+8,86%) | 236,78 → 238,30 MiB (+0,64%) | 997,77 → 1.060,33 MiB (+6,27%) |
+
+A c624, o PSS do RTPengine subiu de 64,99 para 86,40 MiB, enquanto a memória privada subiu de 64,55 para 64,86 MiB. O aumento de RSS de cerca de 30% inclui a contabilização de páginas compartilhadas por mais daemons. PSS, memória privada e cgroup devem acompanhar RSS nas próximas janelas para dimensionar processos e bancada. [Contadores em bytes](../EXECUTION_STATE.json)
+
 
 ## Reprodução do par Bridge
 
@@ -317,3 +328,16 @@ O recorte experimental é reproduzível com o runtime selado, o lançador e o ma
 Os gates funcionais já cobrem seleção de conjunto, CANCEL, re-INVITE, encerramento individual, isolamento entre instâncias e RFC 4733 em partes do laboratório. A integração pede regressão com a mesma configuração escolhida, incluindo failover, NAT, RTCP, DTMF, fluxos CDR e rollback em instalação persistente. CPU de banco foi coletada à parte em uma amostra de cgroup. Os números de CPU do SBC incluem as engines e os processos administrativos da janela, e o orçamento do PostgreSQL está registrado separadamente. O tempo por worker individual ainda depende de instrumentação qualificada. [Critérios](../COMPLETION_CRITERIA.md)
 
 Para reverter em bancada, aguarde a drenagem e execute o mesmo manifesto com uma instância. Para reverter uma instalação futura, suspenda a admissão, verifique zero sessões em cada porta NG e a drenagem do spool, restaure o pacote e a configuração de referência e valide uma chamada completa com mídia nos dois sentidos, CDR e liberações de portas antes de reabrir. As janelas curtas aprovadas sustentam a seleção por eficiência em laboratório. A homologação comercial depende da bancada dedicada e dos gates do produto.
+
+
+### Localização da cauda G.729 no Ryzen
+
+O replay conciliou tupla RTP, instância e payload idêntico entre entrada e saída na janela útil original de três recortes. A tabela conta pares com diferença superior a 5 ms, por instância e nas duas direções.
+
+| Carga e recorte | NG 22250 (ida / volta) | NG 22251 | NG 22252 | NG 22253 |
+| --- | ---: | ---: | ---: | ---: |
+| c624, recorte 1 | 98 / 161 | 0 / 0 | 0 / 0 | 0 / 0 |
+| c640, recorte 1 | 105 / 156 | 0 / 0 | 0 / 137 | 152 / 165 |
+| c648, recorte 3 | 87 / 0 | 43 / 148 | 201 / 0 | 95 / 0 |
+
+Em c640 as rajadas ocorreram em instantes diferentes, entre 345 e 430 ms do recorte. Em c648 apareceram entre 1.145 e 1.170 ms. A NG 22252 apresentou uma lacuna de egresso de 25,338 ms na direção de ida, com 201 ingressos durante a lacuna. A captura permite selecionar instância e amostra para instrumentação. Atribuir a latência à fila UDP, ao escalonamento ou ao processamento ainda requer timestamps dentro do dataplane. Os p99 oficiais permanecem 5,085 ms e 5,389 ms em c640 e c648. [Método e hashes](../EXECUTION_STATE.json)

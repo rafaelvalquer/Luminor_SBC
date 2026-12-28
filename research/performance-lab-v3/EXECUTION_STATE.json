@@ -1,5 +1,121 @@
 {
   "schema": 1,
+  "ryzen_native_g729_c624_w300_control_interrupted_before_calls_230022": {
+    "classification": "INVALID_MEASUREMENT",
+    "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c624-w300-1x4-20261228-230022",
+    "local_busy_at_utc": "2026-12-28T23:00:34.110488348Z",
+    "wsl_qemu_pid": 21073,
+    "wsl_qemu_launcher": "run-v010-m3-installed.sh",
+    "calls_started": 0,
+    "invalidation_marker_sha256": "6e85d9a41bb41f0aeb96f9c7c81d8428a0392cbdaf93147eaac9a79bd6e86589",
+    "local_observations_sha256": "bee5bf351e7b1b49fb28968f77a03d1bfeba5584056dda1510fdb9727bf02ee1",
+    "external_observations_sha256": "67e3e153015b1ec8de159601e3c439c67b6fc42e8a51a513b3b785c3cb084f74"
+  },
+  "ryzen_native_g729_tail_probe": {
+    "classification": "PASS_OFFLINE_INTEGRATED_CANARY_PENDING",
+    "revision": "6826149998bbab6c0e1466f4821802758aebd729",
+    "branch": "research/luminor-sbc-g729-tail",
+    "target_ng": 22253,
+    "regression_tests": {
+      "udp": 50,
+      "scheduler": 12
+    },
+    "pending": "require exclusive Ryzen; qualify c32/30 s with RTP PCAP, UDP audit and tracefs, then diagnose c640/90 s"
+  },
+  "ryzen_native_g729_c624_w300_control_preflight": {
+    "classification": "BLOCKED_BEFORE_LOAD",
+    "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
+    "last_observation_utc": "2026-12-28T22:55:08.1469667Z",
+    "wsl_qemu_pid": 19874,
+    "calls_started": 0,
+    "reason": "exclusive Ryzen window not available before queue deadline"
+  },
+  "ryzen_native_g729_tail_by_instance": {
+    "classification": "DIAGNOSTIC_CAPTURE_ONLY",
+    "method": "match ingress to egress by shard and relay tuple with identical RTP bytes inside original guarded PCAP window; count pairs over 5 ms in 5 ms bins",
+    "scope": "historical 4x1, 90 s, 10 CAPS; no new load",
+    "samples": [
+      {
+        "calls": 624,
+        "sample": 1,
+        "summary_sha256": "fc12aa518cf4b371b3d288b6a900a17705b2e176c04ea9319a696446fcdb9aa0",
+        "private_summary_relative_path": "g729-tail-by-port.zgd2gh6b/summary.json",
+        "forward_reverse_over_5ms": {
+          "22250": [
+            98,
+            161
+          ]
+        }
+      },
+      {
+        "calls": 640,
+        "sample": 1,
+        "summary_sha256": "3e7186cd90d5db66a041e34c3d6bd2e844b81d7f5c960e707cb5b80d7c984d0d",
+        "private_summary_relative_path": "g729-tail-by-port.opw684hv/summary.json",
+        "forward_reverse_over_5ms": {
+          "22250": [
+            105,
+            156
+          ],
+          "22252": [
+            0,
+            137
+          ],
+          "22253": [
+            152,
+            165
+          ]
+        }
+      },
+      {
+        "calls": 648,
+        "sample": 3,
+        "summary_sha256": "3178f4e0cb30aebabce0d58f34363753ec41be988688ae65016a30d155f2cb42",
+        "private_summary_relative_path": "g729-tail-by-port.zlarzoro/summary.json",
+        "forward_reverse_over_5ms": {
+          "22250": [
+            87,
+            0
+          ],
+          "22251": [
+            43,
+            148
+          ],
+          "22252": [
+            201,
+            0
+          ],
+          "22253": [
+            95,
+            0
+          ]
+        }
+      }
+    ],
+    "inference": "packet captures localize tails across instances; scheduler, UDP backlog and relay handling are not distinguished",
+    "next_action": "qualify G.729 P4 UDP and tracefs in the first sample on NG 22253, then collect at c640/90 s"
+  },
+  "ryzen_native_g729_paired_process_memory": {
+    "classification": "DIAGNOSTIC_SAMPLED_SMAPS_ROLLUP",
+    "metric": "per-sample sums over SBC processes; peak of sampled sums; pairs ordered 1x4 then 4x1",
+    "c600": {
+      "samples_each": 9,
+      "sbc_pss_peak_bytes": [266265600, 289837056],
+      "sbc_private_peak_bytes": [247824384, 249823232],
+      "sbc_shared_sum_peak_bytes": [109563904, 212774912],
+      "trial_cgroup_memory_peak_bytes": [987013120, 1022615552]
+    },
+    "c624": {
+      "samples_each": 8,
+      "sbc_pss_peak_bytes": [267116544, 290771968],
+      "sbc_private_peak_bytes": [248283136, 249872384],
+      "sbc_shared_sum_peak_bytes": [111263744, 216043520],
+      "rtpengine_pss_peak_bytes": [68151296, 90597376],
+      "rtpengine_private_peak_bytes": [67682304, 68009984],
+      "trial_cgroup_memory_peak_bytes": [1046237184, 1111834624]
+    }
+  },
   "ryzen_native_g729_c624_w300_control_interrupted_during_ramp": {
     "classification": "INVALID_MEASUREMENT",
     "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",

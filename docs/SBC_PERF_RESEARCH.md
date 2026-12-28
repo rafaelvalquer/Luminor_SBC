@@ -16,6 +16,10 @@ ao final dela.
 
 ## Checkpoint Codex
 
+Após cinco preflights livres, o monitor detectou uma nova VM QEMU da regressão `run-v010-m3-installed.sh` antes da primeira chamada e invalidou a tentativa 1×4 de 23:00:22 UTC. Combine uma janela sem relançamento dessa regressão para a carga. A sonda opt-in G.729 da NG 22253 passou 50 regressões UDP e 12 de escalonamento. Sua validação no SBC completo ainda depende da bancada. [Sonda](https://github.com/rafaelvalquer/Luminor_SBC/commit/6826149998bbab6c0e1466f4821802758aebd729) [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
+
+A busca do único controle 1×4 c624/300 s equivalente encontrou duas tentativas inválidas e nenhuma aprovação. O novo preflight expirou com QEMU ativo e não iniciou carga. O replay localizou a cauda do 4×1 c640 na primeira amostra em três instâncias e a de c648 na terceira em quatro instâncias. O maior combinado em c640 foi na NG 22253, com 317 pares acima de 5 ms. O próximo diagnóstico instrumenta essa instância com UDP e tracefs. Na primeira janela exclusiva, feche o controle congelado e qualifique a sonda G.729 antes de usá-la em c640. [Matriz](../research/performance-lab-v3/TEST_MATRIX.md) [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 A segunda tentativa do controle 1×4 c624/300 s perdeu a rampa para QEMU. A regressão `run-v010-m3-installed.sh` abriu uma VM após a partida e o observador interrompeu a rodada com 162 chamadas criadas e zero concluídas. O controle requer uma janela exclusiva até a drenagem. O 4×1 aprovado ocupou a bancada por cerca de 7 min e 22 s entre início e fim do executor. [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O controle 1×4 nativo G.729 c624/300 s foi interrompido antes de criar chamadas, após a detecção de QEMU no WSL. A aprovação individual do 4×1 por cinco minutos permanece válida. A auditoria independente da baseline `55daf2c` verificou o conteúdo, o caminho e o modo das 710 entradas da árvore congelada. [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
