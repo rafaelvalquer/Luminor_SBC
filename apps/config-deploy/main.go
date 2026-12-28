@@ -288,12 +288,13 @@ func restore(previous []byte, mode os.FileMode) error {
 
 func replaceRestoredConfig(staged, destination string, previous []byte, launcher string) error {
 	const marker = "# luminor-requires: b2b-setup-retention-v1"
-	needsRetention, needsOpus := false, false
+	needsRetention, needsOpus, needsRoutingR3 := false, false, false
 	for _, line := range bytes.Split(previous, []byte{'\n'}) {
 		line = bytes.TrimSpace(line)
 		directive := bytes.HasPrefix(line, []byte("modparam")) && bytes.Contains(line, []byte(`"setup_retention"`))
 		needsRetention = needsRetention || string(line) == marker || directive
 		needsOpus = needsOpus || string(line) == configuration.FixedOpusV3Marker
+		needsRoutingR3 = needsRoutingR3 || string(line) == routingR3Requirement || bytes.HasPrefix(line, []byte(routingR3Emitter))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -305,6 +306,12 @@ func replaceRestoredConfig(staged, destination string, previous []byte, launcher
 	if needsOpus {
 		if err := exec.CommandContext(ctx, launcher, "--check-opus-v3-artifact", staged).Run(); err != nil {
 			return fmt.Errorf("previous configuration requires the negotiated Opus v3 runtime: %w", err)
+		}
+	}
+	if needsRoutingR3 {
+		output, err := exec.CommandContext(ctx, launcher, "--check-routing-r3-artifact", staged).Output()
+		if err != nil || string(output) != "r3\n" {
+			return errors.New("previous configuration requires a compatible routing evaluation r3 launcher")
 		}
 	}
 	if ladderV2Required(string(previous)) {

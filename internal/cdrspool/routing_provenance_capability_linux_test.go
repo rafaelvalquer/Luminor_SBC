@@ -92,11 +92,16 @@ func TestRoutingProvenanceCapabilityChecksLiveImportAndIdentity(t *testing.T) {
 		return proof
 	}
 	proof := observe(nil)
-	if body := request(http.StatusOK); body != routingProvenanceCapability(proof) {
+	if body := request(http.StatusOK); body != routingJournalCapability("r2", proof) {
 		t.Fatalf("unexpected capability body: %q", body)
 	}
 	if err := verifyRoutingFixture(t, socket, journal); err != nil {
 		t.Fatalf("matching healthy import rejected: %v", err)
+	}
+	r3Context, cancelR3 := context.WithTimeout(t.Context(), time.Second)
+	defer cancelR3()
+	if err := VerifyActiveRoutingEvaluation(r3Context, socket, journal); err != nil {
+		t.Fatalf("matching r3 import rejected: %v", err)
 	}
 	socketLink := socket + "-link"
 	if err := os.Symlink(socket, socketLink); err != nil {
@@ -109,6 +114,9 @@ func TestRoutingProvenanceCapabilityChecksLiveImportAndIdentity(t *testing.T) {
 	metrics.journal.checked = time.Now().Add(-journalMetricsStaleAfter - time.Second)
 	metrics.journal.mu.Unlock()
 	request(http.StatusServiceUnavailable)
+	if err := VerifyActiveRoutingEvaluation(r3Context, socket, journal); err == nil {
+		t.Fatal("r3 evaluation accepted a stale import")
+	}
 	observe(ErrFull)
 	request(http.StatusServiceUnavailable)
 	observe(nil)
@@ -199,7 +207,7 @@ func TestRoutingProvenanceVerifierRejectsOldMalformedAndChangedResponses(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := routingProvenanceCapability(proof)
+	expected := routingJournalCapability("r2", proof)
 	for _, fixture := range []struct {
 		name                     string
 		status                   int
@@ -266,6 +274,38 @@ func TestRoutingProvenanceVerifierRejectsOldMalformedAndChangedResponses(t *test
 	}
 	if err := verifyRoutingFixture(t, socket, link); err == nil {
 		t.Fatal("symlink accepted")
+	}
+}
+
+func TestRoutingEvaluationRejectsAnR2Response(t *testing.T) {
+	journal := rotationFixture(t)
+	writeRotationJournal(t, journal, "")
+	info, err := os.Lstat(journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := routingJournalFileProof(journal, info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := filepath.Join(filepath.Dir(admissionPath(t)), "r3.sock")
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != routingEvaluationCapabilityRoute {
+			t.Error("r3 verifier did not request the evaluation endpoint")
+		}
+		w.Header().Set("Content-Type", journalFrameContentType)
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = io.WriteString(w, routingJournalCapability("r2", proof))
+	})}
+	serveJournalCapabilityFixture(t, server, listener)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if err := VerifyActiveRoutingEvaluation(ctx, socket, journal); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("r2 proof accepted for r3: %v", err)
 	}
 }
 

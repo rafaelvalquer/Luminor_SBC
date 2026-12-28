@@ -425,7 +425,7 @@ func TestDeclaredRoutingR2RequiresMatchingArtifact(t *testing.T) {
 		{"r1 with r2 artifact", r1, provenance, false},
 		{"essential r2", `{"observability":{"level":"essential","routing_journal_format":"r2"}}`, provenance, false},
 		{"null", `{"observability":{"level":"standard","routing_journal_format":null}}`, legacy, false},
-		{"unknown", `{"observability":{"level":"standard","routing_journal_format":"r3"}}`, legacy, false},
+		{"unknown", `{"observability":{"level":"standard","routing_journal_format":"r4"}}`, legacy, false},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			policy, err := observabilityRequirements([]byte(fixture.profile), fixture.config)
@@ -444,6 +444,43 @@ func TestDeclaredRoutingR2RequiresMatchingArtifact(t *testing.T) {
 	for _, config := range []string{legacy, strings.ReplaceAll(provenance, testRoutingSubscription, "")} {
 		if err := policy.runtimeReady([]byte(config)); err == nil {
 			t.Fatal("runtime without required routing r2 emission passed readiness")
+		}
+	}
+}
+
+func TestDeclaredRoutingR3RequiresEvaluationAndProvenanceEmitters(t *testing.T) {
+	const r3 = `{"observability":{"level":"standard","routing_journal_format":"r3"}}`
+	legacy := strings.Join([]string{
+		routingR2Requirement, testCdrSubscription, testRoutingSubscription,
+		"        " + routingR2Emitter + `field");`,
+	}, "\n")
+	emitter := "        " + routingR3Emitter + `field");`
+	artifact := routingR3Requirement + "\n" + legacy + "\n" + emitter
+	policy, err := observabilityRequirements([]byte(r3), artifact)
+	if err != nil || !policy.routingR2 || !policy.routingR3 {
+		t.Fatalf("r3 requirements = %+v, %v", policy, err)
+	}
+	if err := policy.runtimeReady([]byte(artifact)); err != nil {
+		t.Fatal(err)
+	}
+	for _, unsupported := range []string{
+		legacy, legacy + "\n" + emitter, routingR3Requirement + "\n" + legacy,
+		artifact + "\n" + emitter, strings.ReplaceAll(artifact, routingR2Requirement+"\n", ""),
+		strings.ReplaceAll(artifact, testRoutingSubscription+"\n", ""),
+	} {
+		if _, err := observabilityRequirements([]byte(r3), unsupported); err == nil {
+			t.Fatalf("accepted inconsistent r3 artifact: %q", unsupported)
+		}
+		if err := policy.runtimeReady([]byte(unsupported)); err == nil {
+			t.Fatalf("accepted inconsistent r3 runtime: %q", unsupported)
+		}
+	}
+	for _, profile := range []string{
+		`{}`, `{"observability":{"level":"standard","routing_journal_format":"r2"}}`,
+		`{"observability":{"level":"essential","routing_journal_format":"r3"}}`,
+	} {
+		if _, err := observabilityRequirements([]byte(profile), artifact); err == nil {
+			t.Fatalf("allowed r3 artifact with profile %s", profile)
 		}
 	}
 }

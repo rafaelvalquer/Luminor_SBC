@@ -7,10 +7,10 @@ mode=${1:-}
 config=${2:-}
 destination=${3:-}
 case "$mode" in
-    --check|--check-w2-artifact|--check-ng-identity-artifact|--check-setup-retention-artifact|--check-opus-v3-artifact|--check-ladder-b2-artifact)
+    --check|--check-w2-artifact|--check-ng-identity-artifact|--check-setup-retention-artifact|--check-opus-v3-artifact|--check-ladder-b2-artifact|--check-routing-r3-artifact)
         (( $# == 2 )) || exit 2 ;;
     --prepare|--start|--activate) (( $# == 3 )) || exit 2 ;;
-    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --check-w2-artifact CONFIG | --check-setup-retention-artifact CONFIG | --check-opus-v3-artifact CONFIG | --check-ladder-b2-artifact CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
+    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --check-w2-artifact CONFIG | --check-setup-retention-artifact CONFIG | --check-opus-v3-artifact CONFIG | --check-ladder-b2-artifact CONFIG | --check-routing-r3-artifact CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
 esac
 
 ladder_collector_can_receive_context() {
@@ -172,17 +172,21 @@ if grep -Fqx '# luminor-requires: cdr-journal-frame-v2' -- "$config"; then cdr_f
 # subscription. Validate that contract before rendering or starting the daemon.
 # Legacy artifacts keep their existing path, but an r2 emitter without its
 # marker is always refused.
-if ! routing_r2_path=$(LC_ALL=C awk '
+if ! routing_journal_spec=$(LC_ALL=C awk '
     BEGIN {
         marker = "# luminor-requires: routing-provenance-v2"
+        evaluation_marker = "# luminor-requires: routing-evaluation-v3"
         admission_marker = "# luminor-requires: routing-admission-a1"
         admission_subscription = "    subscribe_event(\042E_LUMINOR_ROUTING_ADMISSION\042, \042flatstore:"
         row_prefix = "    pv_printf($avp(trace_attempt_row), \"r2|"
+        evaluation_prefix = "        pv_printf($avp(trace_attempt_row), \"r3|"
+        evaluation_tail = "|$b2b_logic.ctx(trace_exclusions)|$b2b_logic.ctx(trace_admissions)\");"
         row_body = "|$shv(cdr_generation)|$var(cdr_call)|$var(cdr_attempt)|$var(cdr_sec)|$var(cdr_usec)|$b2b_logic.ctx(trace_ingress)|$b2b_logic.ctx(trace_route)|$b2b_logic.ctx(trace_group)|$b2b_logic.ctx(trace_strategy)|$var(trace_host)|$var(trace_port)|$var(trace_profile)|$var(trace_engine)|$var(trace_retry_code)|$var(trace_egress)|"
         subscription = "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:"
         raise = "    raise_event(\"E_LUMINOR_ROUTING_ATTEMPT\", , $avp(trace_attempt_row));"
     }
     $0 == marker { markers++ }
+    $0 == evaluation_marker { evaluation_markers++ }
     $0 == admission_marker { admission_markers++ }
     /^[[:space:]]*subscribe_event[[:space:]]*\([[:space:]]*"E_LUMINOR_ROUTING_ADMISSION"[[:space:]]*,/ {
         admission_subscriptions++
@@ -194,8 +198,18 @@ if ! routing_r2_path=$(LC_ALL=C awk '
         node = fields[2]
         hash = substr(fields[18], 1, 64)
         if (node ~ /^[A-Za-z0-9][A-Za-z0-9_.-]*$/ && length(node) <= 64 &&
-            length(hash) == 64 && hash ~ /^[a-f0-9]+$/ &&
-            $0 == row_prefix node row_body hash "\");") canonical_emitters++
+            length(hash) == 64 && hash ~ /^[a-f0-9]+$/) {
+            if ($0 == row_prefix node row_body hash "\");") canonical_emitters++
+            if ($0 == "    " row_prefix node row_body hash "\");") nested_emitters++
+        }
+    }
+    index($0, "r3|") && (index($0, "trace_attempt_row") || index($0, "E_LUMINOR_ROUTING_ATTEMPT")) {
+        evaluation_emitters++
+        split($0, fields, "|")
+        evaluation_node = fields[2]
+        evaluation_hash = fields[18]
+        if ($0 == evaluation_prefix evaluation_node row_body evaluation_hash evaluation_tail)
+            canonical_evaluation_emitters++
     }
     index($0, "E_LUMINOR_ROUTING_ATTEMPT") {
         if ($0 == raise) raises++
@@ -218,14 +232,33 @@ if ! routing_r2_path=$(LC_ALL=C awk '
         if (admission_markers && (admission_markers != 1 || markers != 1 || admission_subscriptions != 1 ||
             admission_line != admission_subscription path "\042);"))
             exit 69
-        if (markers == 0 && emitters == 0) exit 0
-        if (markers != 1 || emitters != 1 || canonical_emitters != 1 || raises != 1 || subscriptions != 1 || conflict || imports)
+        if (markers == 0 && emitters == 0 && evaluation_markers == 0 && evaluation_emitters == 0) exit 0
+        if (markers != 1 || emitters != 1 || raises != 1 || subscriptions != 1 || conflict || imports)
             exit 69
-        print path
+        if (evaluation_markers || evaluation_emitters) {
+            if (evaluation_markers != 1 || evaluation_emitters != 1 || canonical_evaluation_emitters != 1 ||
+                nested_emitters != 1 || evaluation_node != node || evaluation_hash != hash)
+                exit 69
+            print "r3 " path
+        } else {
+            if (canonical_emitters != 1) exit 69
+            print "r2 " path
+        }
     }
 ' "$config"); then
-    echo 'Routing provenance r2 or admission requires canonical marked journal subscriptions' >&2
+    echo 'Routing provenance or evaluation requires canonical marked journal emitters and subscriptions' >&2
     exit 69
+fi
+routing_format=r2
+routing_r2_path=
+if [[ $routing_journal_spec ]]; then
+    routing_format=${routing_journal_spec%% *}
+    routing_r2_path=${routing_journal_spec#* }
+fi
+if [[ $mode == --check-routing-r3-artifact ]]; then
+    [[ $routing_r2_path && $routing_format == r3 ]] || exit 69
+    printf '%s\n' r3
+    exit 0
 fi
 if [[ $routing_r2_path && $mode != --check && $mode != --check-w2-artifact && $mode != --activate ]]; then
     echo 'Routing provenance r2 requires guarded signaling activation' >&2
@@ -513,9 +546,13 @@ write_artifact() {
     fi
     if [[ $routing_r2_path ]]; then
         if ((drop_routing)) || [[ ! $writer_lock || $routing_r2_path != "$storage/routing/events.log" ]] ||
-           ! wait_for_routing_r2_reader "$routing_r2_path"; then
+           ! wait_for_routing_reader "$routing_r2_path" "$routing_format"; then
             drop_routing_r2=1
-            echo 'Routing provenance r2 journal or active reader unavailable; r2 publication disabled for this start' >&2
+            if [[ $routing_format == r3 ]]; then
+                echo 'Routing evaluation r3 journal or active reader unavailable; routing publication disabled for this start' >&2
+            else
+                echo 'Routing provenance r2 journal or active reader unavailable; r2 publication disabled for this start' >&2
+            fi
         fi
     fi
     if (( ! drop_cdr && ! drop_routing && ! drop_routing_r2 )) && [[ ! $w2_journal ]] &&
@@ -562,10 +599,10 @@ wait_for_framed_reader() {
     return 1
 }
 
-wait_for_routing_r2_reader() {
+wait_for_routing_reader() {
     local deadline=$((SECONDS + 4))
     while ((SECONDS < deadline)); do
-        if timeout 1 /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-routing-r2 "$1" 2>/dev/null; then
+        if timeout 1 /opt/luminor/sbc/bin/luminor-cdr-spool "verify-active-routing-$2" "$1" 2>/dev/null; then
             return 0
         fi
         if ((SECONDS < deadline)); then sleep .2; fi
@@ -707,6 +744,9 @@ while IFS= read -r requirement; do
             ;;
         '# luminor-requires: routing-admission-a1')
             [[ $routing_r2_path ]] || exit 69
+            ;;
+        '# luminor-requires: routing-evaluation-v3')
+            [[ $routing_r2_path && $routing_format == r3 ]] || exit 69
             ;;
         '# luminor-requires: b2b-ng-context-identity-v1')
             [[ $ng_identity == 1 ]] || exit 69

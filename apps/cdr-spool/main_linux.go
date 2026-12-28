@@ -29,18 +29,30 @@ func main() {
 		fmt.Println("r1 r2")
 		return
 	}
-	if len(os.Args) > 1 && os.Args[1] == "verify-active-routing-r2" {
+	if len(os.Args) > 1 && (os.Args[1] == "verify-active-routing-r2" || os.Args[1] == "verify-active-routing-r3") {
 		if len(os.Args) != 3 {
 			slog.Error("routing journal capability requires one absolute journal path")
 			os.Exit(2)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		err := cdrspool.VerifyActiveRoutingProvenance(ctx, "/run/luminor-cdr-metrics/metrics.sock", os.Args[2])
+		verify := cdrspool.VerifyActiveRoutingProvenance
+		if os.Args[1] == "verify-active-routing-r3" {
+			verify = cdrspool.VerifyActiveRoutingEvaluation
+		}
+		err := verify(ctx, "/run/luminor-cdr-metrics/metrics.sock", os.Args[2])
 		cancel()
 		if err != nil {
-			slog.Error("running CDR spool has not confirmed routing provenance r2 on this journal")
+			slog.Error("running CDR spool has not confirmed the requested routing capability on this journal", "command", os.Args[1])
 			os.Exit(1)
 		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "routing-evaluation-format" {
+		if len(os.Args) != 2 {
+			slog.Error("routing evaluation format does not accept arguments")
+			os.Exit(2)
+		}
+		fmt.Println("r3")
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "capture-rtcp" {

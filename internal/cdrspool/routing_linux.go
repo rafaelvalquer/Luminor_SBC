@@ -75,18 +75,26 @@ func parseRoutingEvaluation(excluded, passed string) *routingtrace.Evaluation {
 		Passed:   []routingtrace.AdmissionCheck{},
 	}
 	if excluded != "-" {
-		for _, entry := range strings.Split(excluded, ",") {
+		for _, entry := range routingEvaluationTokens(excluded) {
 			trunk, reason, _ := strings.Cut(entry, ":")
 			evaluation.Excluded = append(evaluation.Excluded, routingtrace.CandidateExclusion{Trunk: trunk, Reason: reason})
 		}
 	}
 	if passed != "-" {
-		for _, entry := range strings.Split(passed, ",") {
+		for _, entry := range routingEvaluationTokens(passed) {
 			policy, scope, _ := strings.Cut(entry, ":")
 			evaluation.Passed = append(evaluation.Passed, routingtrace.AdmissionCheck{Policy: policy, Scope: scope})
 		}
 	}
 	return evaluation
+}
+
+func routingEvaluationTokens(field string) []string {
+	// Accept the comma-separated prototype rows as well as the wire format.
+	if strings.Contains(field, ",") {
+		return strings.Split(field, ",")
+	}
+	return strings.Split(field, " ")
 }
 
 func routingSequence(attempt uint32) uint64 {

@@ -10,6 +10,8 @@ Na P7, a API do Routing Trace passou a conferir o número da tentativa e o horá
 
 O leitor `r3` do Routing Trace passou no Ryzen com registros de fixture, projeção real no PostgreSQL, replay e consulta pela API. O leitor preservou o histórico `r1` e `r2`. O próximo passo é emitir os fatos no ramo de seleção da engine, ativar o formato somente com coletor compatível e verificar as decisões em chamadas reais. [Contrato e evidência](docs/development/call-health-intelligence.md#contrato-proposto-para-descartes-e-admissão-da-chamada)
 
+O OpenSIPS no Ryzen emitiu os descartes observados e as checagens de admissão nas primeiras tentativas e preservou `r2` no retry SIP 503. Passaram a verificação do journal pela identidade do coletor, as negativas de artefato e a guarda para restauração com launcher antigo. A validação do bundle instalado segue como prova separada. [Sinalização e guardas](docs/development/call-health-intelligence.md#emissão-e-guardas-do-r3)
+
 No Ryzen, o pacote W2 `0a2901ce` passou a corrida entre confirmação B2BE e publicação B2BL com instrumentação de bancada. Cinco segundos de pausa preservaram o diálogo. Quinze segundos permitiram o encerramento por 408 e a drenagem do egresso. Os PCAPs, a restauração do módulo e o rollback foram conferidos. [Prova e hashes](docs/development/routing-p5.md#repetição-da-janela-b2beb2bl-no-ryzen)
 A candidata local combina o Core `966df0b0` e a integração `615a2f00`. O schema PostgreSQL 23 passou as três origens de atualização e o restore transacional. A suíte Go, o vet, os builds dos dois Consoles e 31 testes Playwright do Console 2.0 com fixtures passaram. [Schema e hashes](docs/development/packet-capture-schema.md)
 

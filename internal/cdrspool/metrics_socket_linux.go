@@ -60,7 +60,10 @@ func (supervisor *admissionSupervisor) metricsEndpoint(path string, shared bool,
 		supervisor.serveJournalFrameCapability(w, journal)
 	})
 	mux.HandleFunc("GET "+routingProvenanceCapabilityRoute, func(w http.ResponseWriter, _ *http.Request) {
-		supervisor.serveRoutingProvenanceCapability(w)
+		supervisor.serveRoutingJournalCapability(w, "r2")
+	})
+	mux.HandleFunc("GET "+routingEvaluationCapabilityRoute, func(w http.ResponseWriter, _ *http.Request) {
+		supervisor.serveRoutingJournalCapability(w, "r3")
 	})
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

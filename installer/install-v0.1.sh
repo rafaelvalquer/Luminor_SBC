@@ -435,6 +435,7 @@ elif grep -Eq '^# luminor-requires: b2b-ng-context-identity|^[[:space:]]*modpara
     die 'legacy packages cannot activate a B2B NG identity artifact'
 fi
 routing_r2=0
+routing_format=r2
 if grep -Fqx '# luminor-requires: routing-admission-a1' -- "$work/config/opensips.cfg"; then
     [[ $(dpkg-deb -f "${packages[luminor-sbc-config]}" X-Luminor-Routing-Admission) == a1 ]] ||
         die 'routing admission requires a compatible configuration package'
@@ -445,6 +446,13 @@ if grep -Fqx '# luminor-requires: routing-provenance-v2' -- "$work/config/opensi
        $(dpkg-deb -f "${packages[luminor-sbc-cdr-spool]}" X-Luminor-Routing-Journal) == r2 &&
        $(dpkg-deb -f "${packages[luminor-sbc-config]}" X-Luminor-Routing-Journal) == r2 ]] ||
         die 'routing provenance r2 requires a dedicated journal and compatible spool and configuration packages'
+fi
+if grep -Fqx '# luminor-requires: routing-evaluation-v3' -- "$work/config/opensips.cfg"; then
+    routing_format=r3
+    [[ $routing_r2 == 1 &&
+       $(dpkg-deb -f "${packages[luminor-sbc-cdr-spool]}" X-Luminor-Routing-Evaluation) == r3 &&
+       $(dpkg-deb -f "${packages[luminor-sbc-config]}" X-Luminor-Routing-Evaluation) == r3 ]] ||
+        die 'routing evaluation r3 requires compatible spool and configuration packages'
 fi
 
 if [[ $w2_journal ]]; then
@@ -676,7 +684,10 @@ installed_ready() {
     if ((routing_r2)); then
         grep -Fqx "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:$observability_storage/routing/events.log\");" \
             /run/luminor-sbc-signaling/opensips.cfg &&
-            /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-routing-r2 "$observability_storage/routing/events.log" || return 1
+            /opt/luminor/sbc/bin/luminor-cdr-spool "verify-active-routing-$routing_format" "$observability_storage/routing/events.log" || return 1
+        if [[ $routing_format == r3 ]]; then
+            grep -Fqx '# luminor-requires: routing-evaluation-v3' /run/luminor-sbc-signaling/opensips.cfg || return 1
+        fi
     fi
     if [[ $w2_journal ]]; then
         [[ -S /run/luminor-rtcp-ingress/hep.sock && -S /run/luminor-rtcp-admission/rtcp.sock ]] &&

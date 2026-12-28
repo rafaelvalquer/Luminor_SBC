@@ -141,6 +141,10 @@ func TestRoutingJournalR3DecodesOnlyObservedFirstAttempt(t *testing.T) {
 		!strings.Contains(string(event.CDR), `"passed_admission_checks":[{"policy":"rate","scope":"trunk"},{"policy":"session","scope":"standard_engine"}]`) {
 		t.Fatalf("unexpected evaluation: %s (%v)", event.CDR, err)
 	}
+	wire, err := parseRoutingLine([]byte(strings.ReplaceAll(r3, ",", " ")), "fixture-node")
+	if err != nil || wire.Identity != event.Identity || string(wire.CDR) != string(event.CDR) {
+		t.Fatalf("wire evaluation differs from prototype: %s (%v)", wire.CDR, err)
+	}
 	empty, err := parseRoutingLine([]byte("r3"+r2[2:]+"|-|-"), "fixture-node")
 	if err != nil || !strings.Contains(string(empty.CDR), `"evaluation":{"excluded_candidates":[],"passed_admission_checks":[]}`) {
 		t.Fatalf("observed empty evaluation was lost: %s (%v)", empty.CDR, err)

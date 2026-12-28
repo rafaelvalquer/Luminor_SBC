@@ -35,6 +35,8 @@ const (
 	cdrFrameEmitter             = `raise_event("E_LUMINOR_CDR_JOURNAL", , $avp(cdr_frame));`
 	routingR2Requirement        = "# luminor-requires: routing-provenance-v2"
 	routingR2Emitter            = `pv_printf($avp(trace_attempt_row), "r2|`
+	routingR3Requirement        = "# luminor-requires: routing-evaluation-v3"
+	routingR3Emitter            = `pv_printf($avp(trace_attempt_row), "r3|`
 	routingAdmissionRequirement = "# luminor-requires: routing-admission-a1"
 	routingAdmissionEvent       = "E_LUMINOR_ROUTING_ADMISSION"
 )
@@ -49,6 +51,7 @@ type observabilityPolicy struct {
 	ladderContextV2     bool
 	framedCDR           bool
 	routingR2           bool
+	routingR3           bool
 	routingAdmission    bool
 }
 
@@ -84,8 +87,8 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 		if !cdrFrameArtifactMatches(artifact, false) {
 			return observabilityPolicy{}, errors.New("framed CDR requires a declared observability profile")
 		}
-		if !routingR2ArtifactMatches(artifact, false) {
-			return observabilityPolicy{}, errors.New("routing provenance r2 requires a declared observability profile")
+		if !routingArtifactMatches(artifact, false, false) {
+			return observabilityPolicy{}, errors.New("routing journal capability requires a declared observability profile")
 		}
 		return observabilityPolicy{}, nil
 	}
@@ -114,13 +117,13 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 	if len(declared.RoutingFormat) != 0 {
 		var declaredFormat *string
 		if json.Unmarshal(declared.RoutingFormat, &declaredFormat) != nil || declaredFormat == nil ||
-			(*declaredFormat != "r1" && *declaredFormat != "r2") {
+			(*declaredFormat != "r1" && *declaredFormat != "r2" && *declaredFormat != "r3") {
 			return observabilityPolicy{}, errors.New("invalid declared routing journal format")
 		}
 		routingFormat = *declaredFormat
 	}
-	if routingFormat == "r2" && declared.Level != "standard" {
-		return observabilityPolicy{}, errors.New("routing provenance r2 requires standard observability")
+	if routingFormat != "r1" && declared.Level != "standard" {
+		return observabilityPolicy{}, errors.New("routing journal r2 and r3 require standard observability")
 	}
 	var routingAdmission *bool
 	if len(declared.RoutingAdmission) != 0 &&
@@ -128,8 +131,8 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 		return observabilityPolicy{}, errors.New("invalid declared routing admission policy")
 	}
 	admission := routingAdmission != nil && *routingAdmission
-	if admission && (declared.Level != "standard" || routingFormat != "r2") {
-		return observabilityPolicy{}, errors.New("routing admission requires standard observability and routing journal r2")
+	if admission && (declared.Level != "standard" || routingFormat == "r1") {
+		return observabilityPolicy{}, errors.New("routing admission requires standard observability and routing journal r2 or r3")
 	}
 	v2Context := len(declared.Trunks) != 0 && len(fields.SIPListeners) != 0
 	if ladderV2Required(artifact) != v2Context {
@@ -141,13 +144,14 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 		ladderBindContext: len(declared.Trunks) != 0 && os.Getenv("LUMINOR_SIP_LADDER_BIND_CONTEXT") == "1",
 		ladderContextV2:   v2Context,
 		framedCDR:         format == "v2",
-		routingR2:         routingFormat == "r2",
+		routingR2:         routingFormat != "r1",
+		routingR3:         routingFormat == "r3",
 		routingAdmission:  admission,
 	}
 	if !cdrFrameArtifactMatches(artifact, policy.framedCDR) {
 		return observabilityPolicy{}, errors.New("compiled CDR journal format does not match the declared profile")
 	}
-	if !routingR2ArtifactMatches(artifact, policy.routingR2) {
+	if !routingArtifactMatches(artifact, policy.routingR2, policy.routingR3) {
 		return observabilityPolicy{}, errors.New("compiled routing journal format does not match the declared profile")
 	}
 	if declared.Level == "standard" {
@@ -186,21 +190,25 @@ func cdrFrameArtifactMatches(artifact string, framed bool) bool {
 	return requirements == 0 && emitters == 0
 }
 
-func routingR2ArtifactMatches(artifact string, r2 bool) bool {
-	requirements, emitters := 0, 0
+func routingArtifactMatches(artifact string, r2, r3 bool) bool {
+	r2Markers, r2Emitters, r3Markers, r3Emitters := 0, 0, 0, 0
 	for _, line := range strings.Split(artifact, "\n") {
 		line = strings.TrimSpace(line)
-		if line == routingR2Requirement {
-			requirements++
-		}
-		if strings.HasPrefix(line, routingR2Emitter) {
-			emitters++
+		switch {
+		case line == routingR2Requirement:
+			r2Markers++
+		case line == routingR3Requirement:
+			r3Markers++
+		case strings.HasPrefix(line, routingR2Emitter):
+			r2Emitters++
+		case strings.HasPrefix(line, routingR3Emitter):
+			r3Emitters++
 		}
 	}
-	if r2 {
-		return requirements == 1 && emitters == 1
+	if r2Markers != r2Emitters || r2Markers > 1 || r3Markers != r3Emitters || r3Markers > 1 {
+		return false
 	}
-	return requirements == 0 && emitters == 0
+	return (r2Markers == 1) == r2 && (r3Markers == 1) == r3
 }
 
 func (policy observabilityPolicy) routingAdmissionMatches(artifact string) bool {
@@ -288,8 +296,12 @@ func (policy observabilityPolicy) consumersReady(ctx context.Context) error {
 			readReplayMetrics(ctx, client, "/routing/metrics", routingReplayGauge, routingDeliveryGauge) != nil) {
 		return errors.New("Routing Trace replay is unavailable")
 	}
-	if policy.routingR2 && cdrspool.VerifyActiveRoutingProvenance(ctx, spoolMetricsSocket,
-		subscriptionPath(policy.routingSubscription, "E_LUMINOR_ROUTING_ATTEMPT")) != nil {
+	routingPath := subscriptionPath(policy.routingSubscription, "E_LUMINOR_ROUTING_ATTEMPT")
+	if policy.routingR3 {
+		if cdrspool.VerifyActiveRoutingEvaluation(ctx, spoolMetricsSocket, routingPath) != nil {
+			return errors.New("active CDR spool has not confirmed routing evaluation r3 support")
+		}
+	} else if policy.routingR2 && cdrspool.VerifyActiveRoutingProvenance(ctx, spoolMetricsSocket, routingPath) != nil {
 		return errors.New("active CDR spool has not confirmed routing provenance r2 support")
 	}
 	if policy.rtcpWindowJournal != "" && !journalFileReady(policy.rtcpWindowJournal) {
@@ -427,7 +439,7 @@ func (policy observabilityPolicy) runtimeReady(config []byte) error {
 	if !cdrFrameArtifactMatches(string(config), policy.framedCDR) {
 		return errors.New("active OpenSIPS runtime has an unexpected CDR journal format")
 	}
-	if !routingR2ArtifactMatches(string(config), policy.routingR2) {
+	if !routingArtifactMatches(string(config), policy.routingR2, policy.routingR3) {
 		return errors.New("active OpenSIPS runtime has an unexpected routing journal format")
 	}
 	if !policy.routingAdmissionMatches(string(config)) {

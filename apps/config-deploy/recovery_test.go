@@ -112,3 +112,39 @@ func TestRestoreNamedLadderRequiresExplicitCapabilityBeforeRename(t *testing.T) 
 		})
 	}
 }
+
+func TestRestoreRoutingR3RequiresExplicitCapabilityBeforeRename(t *testing.T) {
+	old := []byte(routingR2Requirement + "\n")
+	for _, test := range []struct {
+		name, artifact, result string
+		ok                     bool
+	}{
+		{"launcher confirmed", routingR3Requirement, `printf 'r3\n'`, true},
+		{"older launcher", routingR3Requirement, "exit 2", false},
+		{"no explicit confirmation", routingR3Requirement, "exit 0", false},
+		{"emitter without marker", routingR3Emitter + `fixture");`, "exit 69", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			launcher, staged, active := filepath.Join(dir, "launcher"), filepath.Join(dir, "staged"), filepath.Join(dir, "active")
+			previous := []byte(test.artifact + "\n")
+			script := "#!/bin/sh\nset -eu\ntest \"$1\" = --check-routing-r3-artifact\n" +
+				"test \"$2\" = \"${0%/*}/staged\"\n" + test.result + "\n"
+			for path, contents := range map[string][]byte{staged: previous, active: old, launcher: []byte(script)} {
+				if err := os.WriteFile(path, contents, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := replaceRestoredConfig(staged, active, previous, launcher); (err == nil) != test.ok {
+				t.Fatalf("unexpected replacement result: %v", err)
+			}
+			want := old
+			if test.ok {
+				want = previous
+			}
+			if got, err := os.ReadFile(active); err != nil || string(got) != string(want) {
+				t.Fatalf("active config = %q, %v; want %q", got, err, want)
+			}
+		})
+	}
+}

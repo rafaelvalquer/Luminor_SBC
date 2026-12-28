@@ -234,7 +234,7 @@ class CDRCompilerTests(unittest.TestCase):
     def test_routing_provenance_rejects_invalid_or_essential_format(self):
         profile = json.loads(PROFILE.read_text(encoding="utf-8"))
         for level, value in (("standard", None), ("standard", []), ("standard", "R2"),
-                             ("standard", "r3"), ("standard", 2), ("essential", "r2")):
+                             ("standard", "r4"), ("standard", 2), ("essential", "r2"), ("essential", "r3")):
             with self.subTest(level=level, routing_journal_format=value):
                 profile["observability"] = {"level": level, "routing_journal_format": value}
                 result, artifact = self.compile([], profile, OBSERVABILITY_RUNTIME)
@@ -249,6 +249,37 @@ class CDRCompilerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIsNone(artifact)
         self.assertIn("cannot combine a declared profile with instrumentation options", result.stderr)
+
+    def test_standard_r3_records_existing_successful_admission_once(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        profile["trunks"][0]["max_sessions"] = 2
+        profile["global_max_caps"] = 3
+        profile["observability"] = {"level": "standard", "routing_journal_format": "r2", "routing_admission": True}
+        result, legacy = self.compile([], profile, OBSERVABILITY_RUNTIME)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        profile["observability"]["routing_journal_format"] = "r3"
+        result, artifact = self.compile([], profile, OBSERVABILITY_RUNTIME)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("trace_admissions", legacy)
+        self.assertIn("# luminor-requires: routing-evaluation-v3\n", artifact)
+        self.assertIn("# luminor-requires: routing-provenance-v2\n", artifact)
+        self.assertIn("$var(cdr_attempt) == 1", artifact)
+        self.assertIn("$b2b_logic.ctx(trace_admissions) = $var(trace_admissions);", artifact)
+        checks = ('rl_check("luminor_global_ingress", 3, "SBT")', "b2b_reserve_session(0, 2)")
+        for check in checks:
+            self.assertEqual(legacy.count(check), 1)
+            self.assertEqual(artifact.count(check), 1)
+        self.assertIn("rate:global", artifact)
+        self.assertIn("session:trunk", artifact)
+        for row in ('"r3|fixture-node|', '"r2|fixture-node|', '"a1|fixture-node|'):
+            self.assertEqual(artifact.count(row), 1)
+        self.assertEqual(artifact.count('raise_event("E_LUMINOR_ROUTING_ATTEMPT", , $avp(trace_attempt_row));'), 1)
+        with TemporaryDirectory() as directory:
+            result = self.invoke(directory, ["--simulate", "pbx", "7000"], profile, OBSERVABILITY_RUNTIME)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            simulation = json.loads(result.stdout)
+            self.assertEqual(simulation["selected"]["outbound"], "operator_a")
+            self.assertEqual(simulation["artifact_sha256"], sha256(artifact.encode("utf-8")).hexdigest())
 
     def test_standard_r2_can_enable_admission_without_replacing_attempts(self):
         profile = json.loads(PROFILE.read_text(encoding="utf-8"))
