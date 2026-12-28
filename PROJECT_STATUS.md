@@ -2,6 +2,8 @@
 
 ## Bridge completo no laboratório de performance
 
+O canário da sonda UDP aprovou reoferta e reciclagem de FDs no RTPengine selado, com prova de bind/close e tradução do TID de mídia. A qualificação no SBC completo começa pela instância NG 22252 no c32. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#reoferta-e-reciclagem-no-rtpengine-selado)
+
 O registro experimental de portas UDP preservou as associações da fixture no canário. O controle de fechamento fora da interposição falhou conforme esperado. O uso no SBC completo depende da prova de ciclo de vida de seus sockets de mídia. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#portas-rtp-por-geração-do-descritor)
 
 A coleta UDP em memória preservou integridade e vínculo das duas pernas no canário PCMA. O teste negativo confirmou rejeição por saturação. O custo adicional sobre o braço sem sonda mantém pendente o uso em carga do SBC completo. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#buffer-rtp-em-memória-no-canário-udp)

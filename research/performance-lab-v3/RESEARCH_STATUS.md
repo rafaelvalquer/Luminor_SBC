@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O canário de ciclo de vida do runtime selado aprovou reoferta, dez reciclagens por braço e 336 eventos por braço. Strace confirmou bind/close, e o braço tracefs vinculou o TID de mídia ao guest. A integração experimental ainda precisa capturar uma janela restrita no Bridge completo c32. [Evidências](results/SBC-COMPLETO.md#reoferta-e-reciclagem-no-rtpengine-selado)
+
 O registro de portas por geração do descritor preservou a associação por pacote na fixture de reúso e no canário PCMA em duas ordens. O caso de fechamento direto ficou fora dos hooks e foi rejeitado. A qualificação de ciclo de vida do runtime real segue como gate de carga. [Evidências](results/SBC-COMPLETO.md#portas-rtp-por-geração-do-descritor)
 
 O canário de coleta RTP em memória passou em duas ordens, com 3.744 eventos conciliados por braço e zero perdas. O controle negativo confirmou saturação do buffer e rejeição pelo auditor. O custo da sonda ainda excede o controle sem instrumentação. [Evidências](results/SBC-COMPLETO.md#buffer-rtp-em-memória-no-canário-udp)

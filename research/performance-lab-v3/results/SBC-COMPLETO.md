@@ -409,6 +409,25 @@ A prova é do canário NG/PCMA no Debian 13 WSL. A capacidade do SBC completo co
 
 No ELF selado, `close_socket` chama `close@plt`. O strace 6.13 com pilhas vinculou ambas as portas RTP da sessão NG aos seus inodes desde `bind` até `close`. As duas aberturas passaram por `open_socket` e pelo wrapper `bind`. Os dois fechamentos passaram por `release_closed_sockets`, `close_socket` e pelo wrapper `close` da sonda. A rodada rastreada aprovou o PCAP sem descartes, os bytes nas duas pernas e o DELETE. Essa prova cobre uma sessão descartável. Reoferta e reciclagem dos descritores em carga continuam pendentes. Os rastreios locais estão vinculados no [estado de execução](../EXECUTION_STATE.json).
 
+### Reoferta e reciclagem no RTPengine selado
+
+O canário Debian 13 WSL da revisão `e6a18bed` criou seis sessões NG em série. Na reoferta da primeira sessão, o endereço remoto de uma perna mudou e o `QUERY` manteve a geração NG, os dois FDs e seus inodes. Depois de cada DELETE o executor verificou o inventário NG vazio e a liberação dos sockets antes de criar a próxima sessão. Em cada braço, dez reciclagens usaram novamente um número de FD com inode e porta novos.
+
+Referência por consulta, cache de portas, cache com strace e cache com calibração de TIDs passaram. Cada braço teve sete fases e 168 pacotes RTP encaminhados, com 336 saltos no PCAP e 336 eventos no buffer, sem descartes. O auditor compara tempo e ordem de quadro entre fases e exige que cada evento tenha a porta e o FD da geração correspondente. Um controle negativo offline recuou os timestamps depois da reoferta preservando a ordem dos registros e o offset dos relógios. A auditoria reforçada rejeitou a captura alterada e voltou a aprovar os artefatos originais.
+
+O replay do strace comprovou 12 sockets de mídia pelos inodes, as dez reciclagens e as sete janelas PCAP inteiramente entre o `bind` e o `close` correspondentes. Ele verifica as pilhas da sonda e rejeita operações de fechamento ou duplicação incompatíveis nos TIDs observados. O braço TID usou um namespace de montagem privado e calibrou via `sched_switch` antes da primeira sessão. Todos os eventos de mídia vieram do TID local 16, mapeado para o TID 82184 no guest daquela rodada. O roster permaneceu estável durante o canário. Os 33 testes de auditoria e dois da fixture PCMA passaram. [Artefatos](../EXECUTION_STATE.json) · [Reprodução](https://github.com/rafaelvalquer/Luminor_SBC/blob/e6a18bedb0fcee01ffc57fce344256ed77bafc4d/research/performance-lab-v3/candidate/README.md#canário-de-recepção-e-envio-udp)
+
+#### Dimensionamento da coleta no Bridge completo
+
+O replay do primeiro PCAP arquivado para NG 22252 contou os datagramas RTP pela faixa de portas do daemon e pelo IP de mídia `192.168.56.20`. Dentro dos 1,2 s úteis, os pacotes tinham 172 bytes, PT 8 e cabeçalho RTP fixo. A contagem integral inclui as guardas da captura.
+
+| Rodada Ryzen | Porta RTP inicial–final | Eventos úteis | Eventos no PCAP integral |
+| --- | --- | ---: | ---: |
+| c32/30 s `13da1aca27` | 32080–32119 | 1.924 | 3.144 |
+| c752/90 s `35d18f86be` | 33880–34819 | 45.139 | 73.496 |
+
+O buffer atual de 8.192 slots cobre o volume observado no recorte c32. A coleta em c752 exige capacidade maior e uma janela delimitada no mesmo relógio da gravação e do PCAP. A contagem arquivada serve para dimensionamento. A sonda ainda precisa aceitar o endereço e a faixa P4, ser carregada apenas no processo NG 22252 e passar no canário completo antes de medir c752.
+
 ## Condições para comparar topologias no SBC completo
 
 O canário P4 de transcoding 2×2 reprovou 10 de 232 verificações tonais em cada versão, Standard e Luminor. As reprovações ocorreram a 800 ou 1.040 Hz no egresso G.729. O diagnóstico reproduziu as reprovações a partir de codificação e decodificação offline, com payload idêntico nas duas variantes para o estímulo testado. A auditoria atual reconferiu os hashes do diagnóstico cruzado `09bdcad8…` e da variação de nível `531aceff…`. A causa fica localizada na cadeia de codec com essa fixture. O perfil segue bloqueado para carga até passar a validação de áudio. [Diagnóstico 2×2](https://github.com/rafaelvalquer/Luminor_SBC/blob/0ed15baa87c2cd9cf5b7801e6e64bc49f71e0215/research/performance-lab-v3/candidate/README.md#can%C3%A1rio-funcional-rc2-em-22)

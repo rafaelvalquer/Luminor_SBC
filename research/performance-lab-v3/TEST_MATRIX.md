@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Reoferta, reciclagem RTP e TIDs no runtime selado | PASS diagnóstico | Quatro braços, 336 eventos sem perdas por braço. Dez reciclagens cada. Strace vinculou 12 sockets às sete fases e o tracefs associou o TID de mídia no guest. [Evidências](results/SBC-COMPLETO.md#reoferta-e-reciclagem-no-rtpengine-selado) |
 | Registro de portas por geração de FD, Ryzen WSL | PASS em canário, escopo delimitado | Reúso com operações interpostas preservou as portas. O controle de fechamento direto expôs associação obsoleta e foi rejeitado. [Evidências](results/SBC-COMPLETO.md#portas-rtp-por-geração-do-descritor) |
 | Coleta PCMA em memória e saturação real, Ryzen WSL | PASS diagnóstico | 3.744 eventos por braço em memória, sem perda, em duas ordens. Saturação acima de 8.192 slots rejeitada, com mídia íntegra. Custo sob carga do SBC completo pendente. [Evidências](results/SBC-COMPLETO.md#buffer-rtp-em-memória-no-canário-udp) |
 | Canário PCMA de fila UDP, Ryzen WSL | PASS funcional | 36 pacotes por direção em cada braço. Duas ordens e UBSan passaram. O vínculo exato localizou a pausa induzida antes de recvmsg. Custo sob carga pendente. [Evidências](results/SBC-COMPLETO.md#canário-da-fila-udp-por-pacote) |

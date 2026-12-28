@@ -2,6 +2,23 @@
   "schema": 1,
   "ryzen_rtp_pause_research": {
     "docker_server": "28.4.0",
+    "udp_lifecycle_reoffer_canary": {
+      "classification": "PASS_NG_PCMA_LIFECYCLE_AND_GUEST_TID",
+      "experimental_revision": "e6a18bedb0fcee01ffc57fce344256ed77bafc4d",
+      "worktree": ".worktrees/perf-v3-full-sipp",
+      "scope": "runtime selado, seis sessões NG, reoferta, dez reciclagens de FD por braço",
+      "campaign_directory": ".work/udp-port-lifecycle-20261228-141153",
+      "development_campaign_directory": ".work/udp-port-lifecycle-20261228-140756",
+      "reference_result_sha256": "6a15af23d7e14694cd57192e5ba9cb7be88eee4a1ddd308a85c2d77ae8e1e567",
+      "tracked_result_sha256": "d7de1072c5a17fea4adcbd439197d9a31dcd7ea17767f8463b1ad676b91195fb",
+      "stacks_result_sha256": "9cfe59b488de4e4d21b1ea91d1da519bfcb3ceb96979ad7e10efd30c277312dc",
+      "trace_bound_to_media_sha256": "bec2362b853c7bfda6503f94012bb0e3936d709aa41e340181e97a75e19de08e",
+      "tids_result_sha256": "0f2578fde4c3515df58fa4932111baac5b12ef29284fc850496052b19bd3dd7e",
+      "ng22252_capture_sizing_artifact": ".work/count-ng22252-capacity.json no worktree perf-v3-dev",
+      "ng22252_capture_sizing_sha256": "49a6bfb4c4892475c1a991cf938ea3a227a73a3cce7b598e61dc33761664bbfb",
+      "ng22252_whole_capture_events": {"c32": 3144, "c752": 73496},
+      "capacity_eligible": false
+    },
     "udp_fd_generation_canary": {
       "classification": "PASS_DIAGNOSTIC_HOOK_SCOPE_ONLY",
       "experimental_revision": "8ac34dfb9a2f333506422af6015895fb05966c7a",

@@ -6,13 +6,15 @@ Leia [estado persistente](EXECUTION_STATE.json), [próxima ação](NEXT_ACTION.m
 | --- | --- | --- |
 | Candidata, relógio e CAPS | `research/luminor-sbc-performance-v3`, checkpoint Bridge de cinco minutos em `9a9a4f50` | `.worktrees/perf-v3-dev` |
 | Executor do SBC completo em quatro vCPUs | `research/luminor-sbc-performance-v3-pass-through`, `693e9f53` | `.worktrees/perf-v3-full-pass-through` |
-| Executor experimental com tracefs, canário UDP em memória e registro de portas | `research/luminor-sbc-performance-v3-sipp`, `8ac34dfb` | `.worktrees/perf-v3-full-sipp` |
+| Executor experimental com tracefs, canário UDP, reoferta e reciclagem de descritores | `research/luminor-sbc-performance-v3-sipp`, `e6a18bed` | `.worktrees/perf-v3-full-sipp` |
 | Executor experimental em oito vCPUs | `research/luminor-sbc-performance-v3-eight`, `c8f03d64` | `.worktrees/perf-v3-full-eight` |
 | Topologias por modo em quatro e oito vCPUs | `research/luminor-sbc-docker-topologies`, `ecc2f260` | `.worktrees/perf-v3-docker-topologies` |
 | Gerador de oito shards e escala | `research/luminor-sbc-fixed-generator`, `4ecaf5ee` | `.worktrees/perf-v3-fixed-generator` |
 | RC.2 e áudio | `research/luminor-sbc-docker-rc2`, `0ed15baa` | `.worktrees/perf-v3-docker-rc2` |
 
 ## Evidência que orienta a retomada
+
+- Reoferta, DELETE, reciclagem e calibração do TID guest passaram no runtime selado. A próxima coleta deve se limitar à NG 22252 no c32 do SBC completo e vincular o buffer ao recorte PCAP. [Evidências](results/SBC-COMPLETO.md#reoferta-e-reciclagem-no-rtpengine-selado)
 
 - O registro por geração reduziu as consultas a seis no canário. O fechamento direto fora do hook reproduziu uma porta obsoleta e foi detectado; qualifique o fechamento do runtime selado com reoferta e DELETE para avançar ao Bridge completo. [Evidências](results/SBC-COMPLETO.md#portas-rtp-por-geração-do-descritor)
 

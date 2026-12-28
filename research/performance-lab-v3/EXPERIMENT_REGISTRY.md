@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| RYZEN-RTPENGINE-UDP-LIFECYCLE | PASS diagnóstico | Reoferta da perna remota sem trocar os sockets locais, dez reciclagens, fronteiras PCAP dentro das vidas de socket e calibração do TID de mídia. A coleta no Bridge completo segue pendente. [Evidências](results/SBC-COMPLETO.md#reoferta-e-reciclagem-no-rtpengine-selado) |
 | RYZEN-RTPENGINE-UDP-FD-GENERATION | PASS diagnóstico com limitação de escopo | 78 eventos exatos na fixture, seis consultas por canário em vez de 3.744 e 1,8% a 3,1% de CPU adicional nas janelas curtas. Fechamento direto reproduziu porta obsoleta. [Evidências](results/SBC-COMPLETO.md#portas-rtp-por-geração-do-descritor) |
 | RYZEN-RTPENGINE-UDP-MEMFD | PASS diagnóstico | Coleta em memória reduziu CPU frente a TSV síncrono. Permaneceu acima do controle. Saturação real rejeitada. [Evidências](results/SBC-COMPLETO.md#buffer-rtp-em-memória-no-canário-udp) |
 | RYZEN-RTPENGINE-BRIDGE-UDP-STAGES | PASS funcional | Canário NG/PCMA com RTPengine selado ligou PCAP, retorno de recvmsg e envio. Pausa de 15 ms induzida nas duas direções. Gravação síncrona excluída de capacidade. [Evidências](results/SBC-COMPLETO.md#canário-da-fila-udp-por-pacote) |
