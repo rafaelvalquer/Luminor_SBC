@@ -1,6 +1,6 @@
 # Próxima ação
 
-O par nativo a c600/90 s e 10 CAPS passou. Avance para c648 com a mesma revisão e o mesmo orçamento. Execute primeiro o 4×1 e use o 1×4 no mesmo patamar para medir capacidade comparável. Preserve cobertura, relógio e drenagem nos dois braços. [Par aprovado](EXECUTION_STATE.json)
+O par nativo a c600/90 s e 10 CAPS passou. As tentativas c648 ficaram inválidas após o reinício de VMs. Repita o 4×1 em uma janela exclusiva até a drenagem e execute o 1×4 em c648 com a mesma revisão e o mesmo orçamento. Preserve cobertura, relógio e drenagem nos dois braços. [Par aprovado e tentativas](EXECUTION_STATE.json)
 
 O controle nativo G.729 1×4 c600/90 s a 10 CAPS já passou. Execute o braço 4×1 no mesmo rootfs, com o SIPp selado e a revisão `548b0a45`. Compare os dois com cobertura e relógio obrigatórios. Avance o patamar somente após a aprovação dos dois braços. [Controle aprovado](EXECUTION_STATE.json)
 

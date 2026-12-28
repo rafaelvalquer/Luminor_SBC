@@ -258,13 +258,15 @@ Os patamares de cinco minutos e a eficiência pareada usam recortes distintos. O
 
 ![Patamares Bridge de cinco minutos no Ryzen](ryzen-bridge-capacidade.png)
 
-![Patamares G.729 aprovados por topologia](ryzen-g729-capacidade.png)
+![Patamares G.729 aprovados por topologia](ryzen-g729-capacidade-atual.svg)
 
-![Redução de CPU do SBC por pacote em pares válidos](ryzen-eficiencia-pareada.png)
+![Redução de CPU do SBC por pacote em pares válidos](ryzen-eficiencia-pareada-atual.svg)
+
+Gere novamente os dois gráficos com `python3 -B research/performance-lab-v3/results/plot_ryzen_summary.py`. Os gráficos usam o manifesto de execução e preservam os PNGs da rodada histórica.
 
 ## Comparativo por máquina
 
-No Ryzen WSL2 nativo, o controle G.729 1×4 c600 a 10 CAPS foi interrompido por concorrência observada. O replay do PCAP parcial do sidecar restringiu a sinalização aos oito endereços de ingresso e ao IP do SBC, deduplicou por origem e Call-ID e contou 1.552 INVITEs com 200 e 1.380 BYEs com 200 ligados à oferta inicial. A simultaneidade SIP observada atingiu 603 e a captura terminou com 172 diálogos sem confirmação de BYE. Essa contagem não mede sessões residuais no daemon. Faltam o resultado terminal, os contadores finais da captura e a auditoria de mídia e CDR. O patamar segue sem aprovação nessa bancada. [Hash e contagens](../EXECUTION_STATE.json)
+Uma tentativa anterior do controle G.729 nativo 1×4 c600 foi interrompida por concorrência. O replay do PCAP parcial contou 1.552 INVITEs com 200 e 1.380 BYEs com 200 ligados à oferta inicial, com 172 diálogos sem BYE observado no momento do corte. As rodadas posteriores aprovaram o par nativo c600. As tentativas c648 continuam inelegíveis pela concorrência durante a janela ou a drenagem. [Histórico e hashes](../EXECUTION_STATE.json)
 
 CPU legada em percentual usa o orçamento de vCPUs do SBC. CPU candidata em segundos é a soma dos processos do SBC na janela indicada. O ganho de eficiência vem de pares elegíveis do SBC completo. As diferenças entre maior patamar legado e maior patamar do SBC completo descrevem o alcance das evidências de cada perfil.
 

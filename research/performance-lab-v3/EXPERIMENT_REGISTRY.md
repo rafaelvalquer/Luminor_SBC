@@ -2,6 +2,8 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-RYZEN-NATIVE-G729-C600 | PROMISING para avanço de capacidade. Par exploratório aprovado | 1×4 e 4×1 c600/90 s a 10 CAPS. O 4×1 reduziu CPU do SBC por pacote em 32,33% e elevou RSS em 29,98%. RTP, CDR e drenagem passaram. Ordem inversa, cinco minutos e destinação à RC.1 ainda pendentes. [Par nativo](results/CONSOLIDACAO-FINAL.md#par-nativo-14-e-41-a-c600) |
+| FULL-SBC-RYZEN-NATIVE-G729-C648 | BLOCKED para comparação válida | VMs concorrentes interromperam os braços na preparação, na janela ou na drenagem. O 4×1 manteve 649,022 chamadas ativas em média por 90 s em uma tentativa e passou nos três recortes de mídia. A drenagem interrompida impede aprovação. [Tentativas](EXECUTION_STATE.json) |
 | RYZEN-FULL-BRIDGE-UDP-BUFFER-131072 | PASS offline, qualificação Docker pendente | Capacidade declarada pelo produtor a partir do memfd selado e conferida no replay. Cobertura da janela c752 ainda não medida. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/f1874d9fb65a813f8ad8c4f5d8abf6c52db47e23) |
 | RYZEN-FULL-BRIDGE-UDP-WAIT-C32 | PASS diagnóstico | Coleta restrita à NG 22252 no primeiro recorte e prova de sobreposição entre atraso de recepção e espera pronta. Custo inconclusivo e capacidade inalterada. [Evidências](results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32) |
 | RYZEN-RTPENGINE-UDP-LIFECYCLE | PASS diagnóstico | Reoferta da perna remota sem trocar os sockets locais, dez reciclagens, fronteiras PCAP dentro das vidas de socket e calibração do TID de mídia. A coleta no Bridge completo segue pendente. [Evidências](results/SBC-COMPLETO.md#reoferta-e-reciclagem-no-rtpengine-selado) |
