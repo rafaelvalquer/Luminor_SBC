@@ -355,6 +355,30 @@ O executor registrou 689,017 sessões em média, 1.640 estabelecimentos e encerr
 
 Evidências em `E:/Luminor-SBC-evidence/bridge-c688-w90-i4-20261228-030029-f69e5c15b0`. SHA-256 do resultado `66e911f666cb60d886c093dde6525d462adaee0347117f2494fdcac4050c3537`, replay `2f73cc1a7ca41193829a2c13b784f66371244d2ee5af5be6fca03fae3841d59a` e qualificação `c0d066a20bce8d55bf9b354d170cca0d2845e4812de023de6de959d23d8b44d2`. Para comparar CPU e RSS, use o controle 1×4 em c688/90 s com a mesma revisão, imagens e perfil de captura.
 
+## Resumo comparativo por bancada
+
+**Ryzen 9 5950X, Docker/WSL2.** Os patamares abaixo usam o SBC completo com o plano administrativo em execução. CPU em segundos dos processos do SBC e memória como RSS de pico do SBC. Os p99 SIP usam a captura monotônica de ingresso na janela sustentada e os RTP são os maiores por direção nos recortes.
+
+| Cenário e orçamento SBC | Referência anterior | Melhor ponto da campanha | CAPS / janela | CPU / memória | SIP / RTP p99 | Comparação ou primeiro limite |
+| --- | --- | --- | --- | --- | --- | --- |
+| Bridge, 4 vCPUs | c2000 legado, 10 CAPS/300 s, três shards e RTP amostral. Âncora completa c688/90 s | 2×2 c688 | 10,0033 / 300 s | 369,210 s / 380,02 MiB | 13,180 / 2,964 ms | c720/90 s excedeu o gate RTP. Em c688/90 s, 2×2 reduziu CPU por pacote em 11,13% e 12,95% frente ao 1×4 nas duas ordens. As duas janelas de 1.800 s ficaram inválidas. |
+| Bridge 4×1, 4 vCPUs | 1×4 e 2×2 a c688/90 s | 4×1 c688 | 10,000 / 90 s | 95,69 s / 446,68 MiB | 7,113 / 4,152 ms | Aprovação exploratória, comparador aceitou o braço. Controle com a mesma revisão em preparação. |
+| Pass-through PCMU, 4 vCPUs | c500 legado, 10 CAPS/60 s e RTP amostral | 2×2 c496 | 10,000 / 60 s | 57,75 s / 361,43 MiB | 4,827 / 1,168 ms | 1×4 e repetição 2×2 reprovaram recortes RTP nesse patamar. |
+| Pass-through G.729, 4 vCPUs | c500 legado, 10 CAPS/60 s e RTP amostral | 2×2 c496 | 10,000 / 60 s | 54,61 s / 363,73 MiB | 3,625 / 3,119 ms | −21,51% de CPU por pacote e +10,39% de RSS em um par válido. O 2×2 repetiu a aprovação. c520 reprovou a cauda RTP. |
+| Pass-through G.729, 8 vCPUs | Controle 1×8 equivalente ao 2×4 | 1×8 c496 | 10,000 / 60 s | 117,28 s / 334,54 MiB | 7,209 / 3,143 ms | 2×4 teve medição inválida por ordem SIP/NG e uma inversão RTP. |
+| Transcoding Standard e Luminor | c200 legado por engine a 10 CAPS/60 s | Capacidade completa pendente | — | — | — | O canário multi-instância reprovou 10 de 232 janelas tonais em cada engine. |
+
+**Hostinger.** As referências de concorrência legadas foram c2000 Bridge, c1000 PCMU, c1000 G.729, c100 Standard e c100 Luminor, em três janelas de 1.800 s a 10 CAPS. O Perfil F adiciona PostgreSQL e a observabilidade e reserva apenas duas vCPUs para o SBC. A campanha a seguir mede taxa mista com sessões curtas. Ela inclui duas classes simultâneas e usa pico NG amostrado para a concorrência.
+
+| Cenário no Perfil F | Referência anterior | Controle ou candidata | Pico / CAPS / janela | CPU do slice / memória | p99 interno Bridge / transcode | Situação |
+| --- | --- | --- | --- | --- | --- | --- |
+| Mistura corrigida Bridge + Standard | Perfil F histórico 117 sessões no pico a 16+16 CAPS/300 s | Standard Reference | 98 / 13+13 / 300 s | 160,302 s / 879,16 MiB | 4,640 / 4,635 ms | PASS exploratório. O próximo patamar, 14+14 CAPS, excedeu 5 ms após três tentativas com a fixture corrigida. |
+| Mistura corrigida Bridge + Luminor | Controle Standard corrigido na mesma oferta | Luminor Optimized | 13+13 CAPS/300 s em execução | — | — | Pareamento em andamento. |
+
+[Evidência e limites da Hostinger](HOSTINGER-RC2-BYE.md#controle-corrigido-a-26-caps)
+
+**AWS Lightsail.** A prova atual foi de disponibilidade e inventário funcional. O host oferece duas vCPUs e 939 MiB totais. A série de créditos segue indisponível por permissão. A tabela de referências históricas preserva a classificação experimental de Bridge c625, PCMU c50, G.729 c500, Standard c100 e Luminor c100. Todos usaram 10 CAPS por 60 s. Nenhuma dessas referências entrou no comparativo atual de capacidade do SBC completo. [Bancada e referências](#aws-lightsail)
+
 ## Recomendação do ciclo
 
 Use o Perfil F histórico de uma instância como referência reproduzível. As duas janelas Standard RC.2 com a fixture corrigida a 28 CAPS passaram em mídia e drenagem e reprovaram em latência interna. O ensaio Luminor corrigido em carga aguarda um controle aprovado. A variante de poller 16 também segue em avaliação por latência e variabilidade. No Ryzen, os dois pares c688 do SBC completo sustentam a candidatura 2×2 para novos patamares de Bridge. Na Lightsail, o escopo permanece funcional até haver infraestrutura de carga. [Controle corrigido](HOSTINGER-RC2-BYE.md#segunda-janela-corrigida-a-28-caps)

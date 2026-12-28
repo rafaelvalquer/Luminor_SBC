@@ -93,3 +93,15 @@ O transcoding e o total excederam o gate de 5 ms. Os 29 intervalos completos de 
 O replay de cabeçalhos verificou p99 INVITE→200 de 7,445 ms em Bridge e 7,292 ms em transcoding. Nos fluxos completos dos três recortes, não houve perda de sequência, duplicação ou reordenação. O maior p99 de jitter por fluxo em Bridge foi de 9,129 ms no ingresso e 9,922 ms no egresso. Em transcoding, foi de 10,865 ms no ingresso e 3,616 ms no egresso. O atraso de encaminhamento Bridge teve p99 de 2,668 ms na ida e 1,206 ms na volta. [Artefatos](../EXECUTION_STATE.json)
 
 O refinamento em 13+13 CAPS passou no preflight sem carga às 03:01 UTC. A Hostinger tinha 4,08 GiB livres em `/var/tmp` e 8.026 MiB de RAM disponível. A execução Standard neste degrau e uma eventual rodada Luminor devem conferir novamente o orçamento de disco. [Evidências](../EXECUTION_STATE.json)
+
+### Controle corrigido a 26 CAPS
+
+O Standard RC.2 passou em 13+13 CAPS por 300 s. Completou 3.900 chamadas por classe, com pico NG de 98 sessões e drenagem a zero. O slice consumiu 160,302 s de CPU e atingiu 879,16 MiB de memória, com zero throttling. A biblioteca Reference `d710246a…` foi observada no início e no fim. Houve 3.120.000 registros de mídia, zero descartes de captura, 40 janelas tonais verificadas e 39.000 marcos CDR. O gerador registrou zero falhas e retransmissões.
+
+| Latência interna | p50, ms | p95, ms | p99, ms |
+| --- | ---: | ---: | ---: |
+| Bridge | 1,155 | 2,412 | 4,640 |
+| Transcoding | 0,978 | 2,100 | 4,635 |
+| Total | 1,074 | 2,307 | 4,640 |
+
+Em 29 intervalos completos ancorados no primeiro pacote da captura, o steal médio foi de 7,21% e 7,28% nas vCPUs do SBC, com máximos de 26,44% e 26,03%. A CPU do PostgreSQL registrou 22,72% de iowait em média. A vCPU do gerador registrou 14,46% de tempo em execução em média, excluídos idle, steal e iowait. O preflight do segundo braço passou às 03:16 UTC com 2.627.692 KiB livres em disco e 8.940 MiB de RAM disponível. [Hashes e resultados](../EXECUTION_STATE.json)
