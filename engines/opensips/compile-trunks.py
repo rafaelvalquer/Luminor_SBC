@@ -317,6 +317,24 @@ def address(value):
     return str(ip)
 
 
+def is_endpoint_hostname(value):
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    return (isinstance(value, str) and len(value) <= 253
+            and re.fullmatch(rf"{label}(?:\.{label})+", value) is not None
+            and re.search(r"[a-z]", value.rsplit(".", 1)[-1]) is not None)
+
+
+def read_resolved_endpoints(settings):
+    if not isinstance(settings, dict):
+        raise ValueError("resolved_endpoints must be an object mapping FQDNs to approved IPv4 addresses")
+    endpoints = {}
+    for hostname, ip in settings.items():
+        if not is_endpoint_hostname(hostname):
+            raise ValueError("resolved_endpoints requires lowercase DNS names without a final dot")
+        endpoints[hostname] = address(ip)
+    return endpoints
+
+
 def validate_advertised_address(value):
     if not isinstance(value, str):
         raise ValueError("advertised_ip requires an IPv4 address")
@@ -417,7 +435,7 @@ def read_caller_id_policy(name, settings):
     return CallerIDPolicy(tuple(sorted(allowed)), replacement)
 
 
-def read_trunks(rows, listener, sip_listeners):
+def read_trunks(rows, listener, sip_listeners, endpoints):
     if not isinstance(rows, list) or not rows:
         raise ValueError("trunks must be a non-empty list")
     trunks = {}
@@ -434,6 +452,7 @@ def read_trunks(rows, listener, sip_listeners):
         if socket.advertised_ip:
             listener_addresses.add(socket.advertised_ip)
     referenced_listeners = set()
+    referenced_endpoints = set()
     for row in rows:
         fields = ("id", "direction", "address", "port")
         if sip_listeners:
@@ -450,12 +469,21 @@ def read_trunks(rows, listener, sip_listeners):
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
             raise ValueError("trunk IDs must be unique lowercase identifiers")
-        ip = address(row["address"])
         port = row["port"]
         direction = row["direction"]
         transport = row.get("transport", "udp")
         if not isinstance(transport, str) or transport not in SIP_PORTS:
             raise ValueError(f"{name}: transport must be udp, tcp or tls")
+        host = row["address"]
+        if is_endpoint_hostname(host):
+            if host not in endpoints:
+                raise ValueError(f"{name}: FQDN requires an approved IPv4 address in resolved_endpoints")
+            if transport == "tls":
+                raise ValueError(f"{name}: resolved FQDN is supported only on UDP and TCP trunks")
+            ip = endpoints[host]
+            referenced_endpoints.add(host)
+        else:
+            ip = address(host)
         if sip_listeners:
             reference = row["listener"]
             if not isinstance(reference, str) or reference not in sip_listeners:
@@ -508,6 +536,8 @@ def read_trunks(rows, listener, sip_listeners):
         raise ValueError("inbound and outbound addresses overlap")
     if sip_listeners.keys() - referenced_listeners:
         raise ValueError("every named SIP listener must be referenced by a trunk")
+    if endpoints.keys() - referenced_endpoints:
+        raise ValueError("every resolved endpoint must be referenced by a trunk")
     return trunks, digest, tls_flows, caps, session_limits, caller_id
 
 
@@ -2632,6 +2662,8 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False):
         fields += ("setup_timeout_seconds",)
     if isinstance(profile, dict) and "sip_listeners" in profile:
         fields += ("sip_listeners",)
+    if isinstance(profile, dict) and "resolved_endpoints" in profile:
+        fields += ("resolved_endpoints",)
     require_fields(profile, fields)
     global_caps = profile.get("global_max_caps")
     if "global_max_caps" in profile and (type(global_caps) is not int or not 1 <= global_caps <= 2147483647):
@@ -2640,7 +2672,9 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False):
     sip_listeners = read_sip_listeners(profile, listener)
     if "advertised_ip" in profile:
         validate_advertised_address(profile["advertised_ip"])
-    trunks, digest, tls_flows, caps, session_limits, caller_id = read_trunks(profile["trunks"], listener, sip_listeners)
+    endpoints = read_resolved_endpoints(profile.get("resolved_endpoints", {}))
+    trunks, digest, tls_flows, caps, session_limits, caller_id = read_trunks(
+        profile["trunks"], listener, sip_listeners, endpoints)
     if any(ip == profile.get("advertised_ip") for _, ip, _, _ in trunks.values()):
         raise ValueError("advertised_ip must be distinct from the trunk addresses")
     group_limits = read_ip_group_limits(profile.get("ip_groups", {}), trunks)

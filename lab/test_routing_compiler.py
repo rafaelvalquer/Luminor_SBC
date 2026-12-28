@@ -52,6 +52,70 @@ def legacy_secure_failover_profile():
 
 
 class RoutingCompilerTest(unittest.TestCase):
+    def test_approved_fqdn_compiles_and_simulates_as_the_pinned_ipv4(self):
+        profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "profile.json"
+            output = Path(directory) / "direct.cfg"
+            command = [sys.executable, COMPILER, source]
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            subprocess.run(command + ["--out", output], check=True)
+            direct = output.read_bytes()
+            decision = json.loads(subprocess.check_output(command + ["--simulate", "pbx", "7000"]))
+            self.assertEqual(decision.pop("profile_sha256"), sha256(source.read_bytes()).hexdigest())
+
+            profile["resolved_endpoints"] = {}
+            for trunk in profile["trunks"]:
+                hostname = trunk["id"].replace("_", "-") + ".invalid"
+                profile["resolved_endpoints"][hostname] = trunk["address"]
+                trunk["address"] = hostname
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            output = Path(directory) / "resolved.cfg"
+            subprocess.run(command + ["--out", output], check=True)
+            self.assertEqual(output.read_bytes(), direct)
+            pinned = json.loads(subprocess.check_output(command + ["--simulate", "pbx", "7000"]))
+            self.assertEqual(pinned.pop("profile_sha256"), sha256(source.read_bytes()).hexdigest())
+            self.assertEqual(pinned, decision)
+
+    def test_fqdn_requires_a_canonical_approved_nonoverlapping_ipv4(self):
+        profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        ip = profile["trunks"][0]["address"]
+        profile["trunks"][0]["address"] = "pbx.invalid"
+        cases = [
+            ({}, "FQDN requires an approved IPv4 address"),
+            ({"PBX.invalid": ip}, "lowercase DNS names"),
+            ({"pbx.invalid.": ip}, "lowercase DNS names"),
+            ({"1.2.3.4": ip}, "lowercase DNS names"),
+            ({"pbx.invalid": "8.8.8.8"}, "outside the private laboratory networks"),
+            ({"pbx.invalid": profile["listener"]}, "trunk address overlaps the SBC listener"),
+            ({"pbx.invalid": profile["trunks"][1]["address"]}, "inbound and outbound addresses overlap"),
+            ({"pbx.invalid": ip, "stale.invalid": "192.168.56.12"}, "must be referenced by a trunk"),
+        ]
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "profile.json"
+            output = Path(directory) / "opensips.cfg"
+            for endpoints, message in cases:
+                with self.subTest(endpoints=endpoints):
+                    profile["resolved_endpoints"] = endpoints
+                    source.write_text(json.dumps(profile), encoding="utf-8")
+                    result = subprocess.run([sys.executable, COMPILER, source, "--out", output], capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(message, result.stdout + result.stderr)
+                    self.assertFalse(output.exists())
+
+    def test_fqdn_does_not_change_tls_peer_identity(self):
+        profile = legacy_secure_failover_profile()
+        profile["resolved_endpoints"] = {"pbx.invalid": profile["trunks"][0]["address"]}
+        profile["trunks"][0]["address"] = "pbx.invalid"
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "profile.json"
+            output = Path(directory) / "opensips.cfg"
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            result = subprocess.run([sys.executable, COMPILER, source, "--out", output], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("supported only on UDP and TCP trunks", result.stdout + result.stderr)
+            self.assertFalse(output.exists())
+
     def test_named_sip_listeners_scope_the_ingress_and_retry_socket(self):
         profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         profile["sip_listeners"] = {

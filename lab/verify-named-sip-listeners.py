@@ -216,6 +216,7 @@ def main():
     parser.add_argument("--modules", required=True)
     parser.add_argument("--rtpengine", required=True)
     parser.add_argument("--probes", action="store_true")
+    parser.add_argument("--pinned-fqdn", action="store_true", help="use approved DNS names under .invalid")
     parser.add_argument("--nft", help="enable DNAT/SNAT with this nft binary in the isolated namespace")
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
@@ -233,11 +234,19 @@ def main():
     compiler = Path(__file__).resolve().parents[1] / "engines/opensips/compile-trunks.py"
     source, config = args.out / "profile.json", args.out / "opensips.cfg"
     routing = profile()
+    if args.pinned_fqdn:
+        routing["resolved_endpoints"] = {}
+        for trunk in routing["trunks"]:
+            hostname = trunk["id"] + ".invalid"
+            routing["resolved_endpoints"][hostname] = trunk["address"]
+            trunk["address"] = hostname
     if args.probes:
         routing["trunk_probes"] = {"interval": 30, "trunks": ["primary", "alternate"]}
         routing["route_groups"]["carrier"]["availability"] = "probe"
     source.write_text(json.dumps(routing), encoding="utf-8")
     subprocess.run([sys.executable, compiler, source, "--out", config], check=True)
+    if args.pinned_fqdn:
+        assert not any(host in config.read_text() for host in routing["resolved_endpoints"])
     config.write_text(f'mpath="{args.modules}"\n' + config.read_text(), encoding="utf-8")
     with (args.out / "opensips-check.log").open("xb") as output:
         subprocess.run([args.opensips, "-C", "-f", config], stdout=output, stderr=output, check=True)
