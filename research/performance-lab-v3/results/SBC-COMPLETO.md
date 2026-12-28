@@ -358,6 +358,21 @@ Use `-SchedDiagnostic -SchedCpuOccupancy -SchedRtpSample 2` no launcher da branc
 
 O ELF selado tem SHA-256 `702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8`, igual ao executável registrado na NG 22252. `readelf --wide --syms` e `objdump -d --disassemble=FUNÇÃO` confirmaram chamadas a `recvmsg@plt` em `__ip_recvfrom_ts.lto_priv.0` e a `sendmsg@plt` em `__ip_sendmsg.lto_priv.0`. A inspeção qualifica o alvo do próximo canário. A sonda ainda precisa provar o vínculo dos datagramas observados com os dois pontos durante chamadas Bridge.
 
+### Canário da fila UDP por pacote
+
+No Ryzen, o Debian 13 WSL executou um daemon RTPengine do runtime selado `702e6f7f…` em namespaces privados, com uma sessão NG e duas pernas PCMA sintéticas. Cada braço encaminhou 36 pacotes por direção em três fases. O canário confirmou os 144 saltos RTP no PCAP, integridade dos bytes, zero descartes, DELETE, inventário NG vazio e encerramento dos processos. A seleção da carga principal continua vinculada ao SBC completo.
+
+A fase intermediária confirmou `SIGSTOP` no daemon, enfileirou 12 quadros por direção, esperou pelo menos 15 ms e retomou o processo. A sonda vinculou cada entrada e saída no PCAP a um retorno de `recvmsg` e a um `sendmsg`. A diferença entre os relógios variou 111 ns na ordem direta. O limite conservador da auditoria entre relógios é de 200 µs. O intervalo de recepção a envio usa só o relógio monotônico.
+
+| Ordem | Retenção induzida com sonda (ms) | Ingresso até retorno de recvmsg na pausa (ms) | Maior recvmsg a sendmsg na pausa (ms) | Máximo ingresso a egresso nas fases livres, controle/sonda (ms) |
+| --- | ---: | --- | ---: | --- |
+| Controle → sonda | 15,085 | 15,629–16,572 | 0,046 | 0,399 / 0,700 |
+| Sonda → controle | 15,116 | 15,788–17,125 | 0,065 | 0,331 / 1,059 |
+
+O canário distinguiu a espera anterior ao retorno de recepção nas duas pernas e em ambas as ordens. A sonda inclui escrita síncrona, formatação, cópia e consulta ao socket antes de devolver o controle ao RTPengine. O custo integra o intervalo medido após `recvmsg`. O controle mede ingresso a egresso e deixa indeterminado o custo isolado da sonda por estágio. O PCAP marca o ingresso observado na interface. A entrada real na fila do socket e a espera do poller antes de ser escalonado requerem sondas próprias. Os TIDs do canário pertencem ao namespace local.
+
+O executor exige a auditoria completa antes de aprovar a fase, inclusive rejeição de TSV incompleto e contraste temporal no controle. Uma preparação inicial gerou artefatos válidos e terminou com erro de fim de linha no wrapper local. Uma tentativa intermediária falhou ao ler o novo formato de retorno do parser no controle. As duas ordens desta tabela foram reexecutadas com o executor corrigido. A sonda compilou com `-Wall -Wextra -Werror` e passou no canário com UBSan. A suíte aprovou 11 testes do auditor e dois testes da fixture RTP existente. A [reprodução](https://github.com/rafaelvalquer/Luminor_SBC/blob/9373d167d8014d1776df3d0b1021a258da78867b/research/performance-lab-v3/candidate/README.md#canário-de-recepção-e-envio-udp) usa a revisão experimental `9373d167`. [Evidências e hashes](../EXECUTION_STATE.json)
+
 ## Condições para comparar topologias no SBC completo
 
 O canário P4 de transcoding 2×2 reprovou 10 de 232 verificações tonais em cada versão, Standard e Luminor. As reprovações ocorreram a 800 ou 1.040 Hz no egresso G.729. O diagnóstico reproduziu as reprovações a partir de codificação e decodificação offline, com payload idêntico nas duas variantes para o estímulo testado. A auditoria atual reconferiu os hashes do diagnóstico cruzado `09bdcad8…` e da variação de nível `531aceff…`. A causa fica localizada na cadeia de codec com essa fixture. O perfil segue bloqueado para carga até passar a validação de áudio. [Diagnóstico 2×2](https://github.com/rafaelvalquer/Luminor_SBC/blob/0ed15baa87c2cd9cf5b7801e6e64bc49f71e0215/research/performance-lab-v3/candidate/README.md#can%C3%A1rio-funcional-rc2-em-22)

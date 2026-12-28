@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| RYZEN-RTPENGINE-BRIDGE-UDP-STAGES | PASS funcional | Canário NG/PCMA com RTPengine selado ligou PCAP, retorno de recvmsg e envio. Pausa de 15 ms induzida nas duas direções. Gravação síncrona excluída de capacidade. [Evidências](results/SBC-COMPLETO.md#canário-da-fila-udp-por-pacote) |
 | FULL-SBC-RYZEN-BRIDGE-TRACE-MIDDLE-RTP | PASS diagnóstico, INCONCLUSIVE para causa e sobrecarga | O auditor ligou o segundo PCAP, guardas e tracefs. O controle e o braço instrumentado drenaram c752/90 s. O custo observado foi 15,91 e 16,84 µs por pacote. A cauda reapareceu em recortes fora do trace. [Evidências](results/SBC-COMPLETO.md#tracefs-no-segundo-recorte-rtp) |
 | FULL-SBC-RYZEN-SIP-PROCESS-ORDER | PASS diagnóstico, c752 inválido para capacidade | Vínculo exato de 768 operações no c32 e de 3.408 no c752. O c752 completou 1.704 chamadas, não reproduziu inversão e excedeu o limite RTP no segundo recorte. [Evidências](results/SBC-COMPLETO.md#ordem-sipng-no-processo-sob-carga) |
 | FULL-SBC-RYZEN-BRIDGE-SCHED-CPU-OCCUPANCY | INCONCLUSIVE para ganho | Par c752/90 s com 1.704 chamadas por braço. As oito maiores esperas prontas ocorreram enquanto tarefas não rastreadas estavam escalonadas. Softirq pareada de 1 a 7 µs. Os dois braços ficaram fora da comparação oficial. [Evidências](results/SBC-COMPLETO.md#ocupação-das-vcpus-durante-a-espera-dos-pollers) |

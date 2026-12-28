@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Canário PCMA de fila UDP, Ryzen WSL | PASS funcional | 36 pacotes por direção em cada braço. Duas ordens e UBSan passaram. O vínculo exato localizou a pausa induzida antes de recvmsg. Custo sob carga pendente. [Evidências](results/SBC-COMPLETO.md#canário-da-fila-udp-por-pacote) |
 | Tracefs no segundo recorte RTP, Bridge 4×1 no Ryzen | PASS diagnóstico, causa inconclusiva | Guardas cobertas no c32 e no c752/90 s. O par completou 1.704 chamadas por braço, com p99 RTP do segundo recorte abaixo de 1 ms. As pausas com acúmulo reapareceram fora da fatia observada. [Evidências](results/SBC-COMPLETO.md#tracefs-no-segundo-recorte-rtp) |
 | Ordem SIP/NG por processo, Bridge 4×1 no Docker | PASS diagnóstico | 768 operações vinculadas no c32 e 3.408 no c752, com cobertura BPF e ordem intraprocesso comprovada. O c752 excedeu o p99 RTP no segundo recorte. [Evidências](results/SBC-COMPLETO.md#ordem-sipng-no-processo-sob-carga) |
 | Ocupação por vCPU, Bridge c752/90 s | PASS diagnóstico, par excluído da capacidade | Quatro instâncias por braço. Oito maiores esperas com ocupação integral de TIDs não rastreados no guest, de 4,051 a 6,966 ms, e 1 a 7 µs de softirq pareada. Os replays SIP/NG reprovaram. [Evidências](results/SBC-COMPLETO.md#ocupação-das-vcpus-durante-a-espera-dos-pollers) |

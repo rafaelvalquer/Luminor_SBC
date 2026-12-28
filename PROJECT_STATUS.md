@@ -2,6 +2,8 @@
 
 ## Bridge completo no laboratório de performance
 
+O canário UDP qualificou o vínculo entre ingresso, retorno de recepção e envio no RTPengine selado. A pausa induzida apareceu antes do retorno de `recvmsg` nas duas pernas PCMA. A aplicação ao SBC completo depende de qualificar um coletor com custo medido. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#canário-da-fila-udp-por-pacote)
+
 O tracefs cobriu o segundo recorte RTP em Bridge 4×1 c752/90 s. O controle e o braço instrumentado completaram 1.704 chamadas cada a 10 CAPS. As pausas com acúmulo reapareceram fora do trace. A causa e a sobrecarga da instrumentação permanecem inconclusivas. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#tracefs-no-segundo-recorte-rtp)
 
 O diagnóstico Bridge c752/90 s vinculou a ordem de 3.408 operações no OpenSIPS à captura. O replay passou SIP/NG, CDR e cabeçalhos RTP. O segundo recorte excedeu o gate de latência e manteve o ensaio fora da capacidade. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#ordem-sipng-no-processo-sob-carga)

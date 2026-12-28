@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O canário PCMA no Ryzen WSL distinguiu espera antes do retorno de recepção e envio no RTPengine, com 36 pacotes conciliados por direção em ambas as ordens. O UBSan passou. A qualificação do custo e do vínculo com as vCPUs sob carga permanece pendente. [Evidências](results/SBC-COMPLETO.md#canário-da-fila-udp-por-pacote)
+
 ## SBC completo
 
 O tracefs confirmou a cobertura integral do segundo recorte RTP, inclusive as guardas, no canário c32 e em c752/90 s. O par completou 1.704 chamadas por braço e passou no executor. No segundo recorte a espera máxima do poller foi 0,709 ms. O replay por payload encontrou ingressos acumulados no primeiro recorte dos dois braços e no terceiro do braço tracefs. Essas pausas ficaram fora da fatia observada. [Evidências](results/SBC-COMPLETO.md#tracefs-no-segundo-recorte-rtp)
