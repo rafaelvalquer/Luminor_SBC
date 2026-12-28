@@ -468,6 +468,14 @@ Os 204 pings e respostas coincidiram no log da sonda, no PCAP e no sidecar BPF. 
 
 O ensaio foi funcional, sem chamadas SIP/RTP. O executor f4e3145c adiciona `-SchedDiagnostic` ao Bridge P4, com fatia nominal de seis segundos e filtros dos RTPengines vinculados ao PID e à geração por porta NG. O auditor confere atividade por porta, a cobertura das guardas do primeiro recorte e o hash do PCAP. O wrapper foi exercitado com gerador simulado. Ele recusou iniciar a carga quando a montagem falhou, e o perfil padrão permaneceu sem tracefs. A qualificação no SBC completo e a comparação de sobrecarga seguem pendentes. O auditor conjunto do canário está em `.work/ng-probe-tracefs-evidence/sched-ng-correlated.json`, SHA-256 `dd287fe7baf610ab0cbb215c79396371469c1845666d1ee53e164c436fd8c859`.
 
+##### Canário SIP/RTP com tracefs no WSL
+
+O canário funcional P4 4×1 usou o runtime selado, OpenSIPS e quatro RTPengines num namespace WSL descartável. O caso estabeleceu quatro diálogos PCMA, verificou CANCEL e re-INVITE por trunk, concluiu BYE e removeu os processos do namespace. O PCAP capturou 2.400 pacotes sem descartes. O rastreio de 1,960 s dentro da janela de mídia registrou 1.452 eventos de 56 TIDs, com atividade nas quatro portas NG 22230 a 22233. O tracefs ficou sem perdas e a instância dedicada foi removida. O dado de CPU do observador cobre apenas a thread de ancoragem.
+
+O ensaio valida a ligação do coletor com SIP e RTP reais. A fixture funcional executou sem PostgreSQL e navegador, indisponíveis nas duas distribuições WSL conferidas. O executor completo ainda depende da imagem Docker ou de uma bancada autorizada com esses insumos. O caminho Windows excedeu sete segundos na consulta de versão. O GET local `/_ping` pelo socket Unix padrão do WSL também expirou em sete segundos com zero bytes.
+
+Os artefatos foram preservados em `.work/p4-functional-sip-rtp-trace-1eb7958e`. O PCAP tem SHA-256 `d568628522e4f9721df24183f3bd0d293ee23eee03566ac12f77b0cfbeffd369`. A auditoria tracefs tem SHA-256 `f55512cb596d2683b5c9f709f8b52e2863911ddd6775f6122bcd9f5e8d83717f`.
+
 ## Resumo comparativo por bancada
 
 **Ryzen 9 5950X, Docker/WSL2.** Os patamares abaixo usam o SBC completo com o plano administrativo em execução. CPU em segundos dos processos do SBC e memória como RSS de pico do SBC. Os p99 SIP usam a captura monotônica de ingresso na janela sustentada e os RTP são os maiores por direção nos recortes. O jitter é o maior estimador por fluxo entre os recortes. Os replays das janelas aprovadas preservaram a sequência RTP na janela válida.

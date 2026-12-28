@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Canário SIP/RTP com tracefs no WSL | PASS funcional | OpenSIPS e quatro RTPengines, quatro diálogos, 1.452 eventos de 56 TIDs, 2.400 pacotes capturados e zero descartes. Namespace e instância tracefs drenados. [Canário SIP/RTP com tracefs](results/SBC-COMPLETO.md#canário-siprtp-com-tracefs-no-wsl) |
 | Wrapper tracefs do Bridge P4 multi-instância | PASS offline, Docker pendente | Namespace privado atingiu o gerador simulado, montagem recusada bloqueou partida e o perfil padrão ficou sem tracefs. 42 regressões Linux e quatro negativas PowerShell. [Executor f4e3145c](https://github.com/rafaelvalquer/Luminor_SBC/blob/f4e3145c/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1) |
 | Correlação tracefs e NG no WSL | PASS funcional, Docker pendente | 48 TIDs, 660 eventos, 204 trocas com wakeup e despacho no intervalo NG, zero perdas. Nove regressões do analisador passaram. [Canário tracefs](results/SBC-COMPLETO.md#escalonamento-e-ng-no-mesmo-relógio) |
 | Auditor NG com PCAP e relógio BPF no WSL | PASS funcional, Docker pendente | 204 trocas em quatro RTPengines. RTT no fio p99 de 121 a 138 µs por porta. Seis regressões específicas, 27 no conjunto Linux. [Auditor d708a3a7](https://github.com/rafaelvalquer/Luminor_SBC/blob/d708a3a7/research/performance-lab-v3/candidate/audit_ng_probe.py) |

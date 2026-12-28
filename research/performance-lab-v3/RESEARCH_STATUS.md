@@ -2,6 +2,8 @@
 
 ## SBC completo
 
+O [Canário SIP/RTP com tracefs](results/SBC-COMPLETO.md#canário-siprtp-com-tracefs-no-wsl) passou com OpenSIPS, quatro RTPengines, quatro diálogos PCMA, CANCEL, re-INVITE e drenagem. O trace registrou 1.452 eventos em 56 TIDs. O suporte administrativo continua dependente do Docker. A API expirou tanto pelo pipe Windows quanto pelo socket Unix do WSL.
+
 O [Executor f4e3145c](https://github.com/rafaelvalquer/Luminor_SBC/blob/f4e3145c/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1) suporta `-SchedDiagnostic` em Bridge P4 multi-instância. Passaram 42 regressões Linux, quatro recusas de preflight e o teste do wrapper em namespace WSL com gerador simulado. A montagem recusada interrompeu a rodada antes do gerador. A API Docker continua indisponível para o canário real.
 
 O [Canário tracefs](results/SBC-COMPLETO.md#escalonamento-e-ng-no-mesmo-relógio) pareou 204 trocas NG a 660 eventos de 48 TIDs em quatro RTPengines no WSL, com zero perdas no tracefs. A integração do rastreio com o executor P4 multi-instância e a medição de sobrecarga continuam pendentes.

@@ -778,6 +778,27 @@
     "wrapper_artifact_sha256": "ec3f5346417792c6f161bfd85428543fc812909cf8abe6b41c3f4dc00d3a5136",
     "docker_api_timeout_seconds": 7
   },
+  "ryzen_p4_wsl_functional_sip_rtp_trace": {
+    "classification": "PASS_FUNCTIONAL_SIP_RTP",
+    "scope": "P4 4x1, quatro diálogos PCMA, tracefs, sem plano administrativo",
+    "directory": ".work/p4-functional-sip-rtp-trace-1eb7958e",
+    "fixture": ".work/p4-functional-sip-rtp-trace.py",
+    "fixture_sha256": "a5e6a9705bf10a820865fe7ea1c8ff0955d02239707373bb1a4d9f08ab498d66",
+    "functional_result_sha256": "87241493468b88622f0f68a1af5a198a75dffff6843b133b1b6d596367a431fc",
+    "rtp_pcap_sha256": "d568628522e4f9721df24183f3bd0d293ee23eee03566ac12f77b0cfbeffd369",
+    "trace_sha256": "b4890b928ad406c445fc5ce2bd7a0b1035d7af074330fc45a8892c29042e7c9e",
+    "audit_sha256": "f55512cb596d2683b5c9f709f8b52e2863911ddd6775f6122bcd9f5e8d83717f",
+    "trace_events": 1452,
+    "tracked_tids": 56,
+    "trace_overruns": 0,
+    "pcap_packets": 2400,
+    "pcap_drops": 0,
+    "observed_ng_ports": [22230, 22231, 22232, 22233],
+    "docker_windows_api_timeout_seconds": 7,
+    "docker_wsl_unix_ping_exit": 28,
+    "docker_wsl_unix_ping_received_bytes": 0,
+    "full_sbc_canary": "PENDING"
+  },
   "ryzen_rc2_g729_second_decoder": {
     "classification": "FAIL_TONAL_REPRODUZIDO",
     "input_directory": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139",
