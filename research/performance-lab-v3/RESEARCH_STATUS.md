@@ -2,6 +2,8 @@
 
 ## SBC completo
 
+O par de rotação Bridge 4×1 c752/90 s passou no executor e no auditor de afinidade. Ambos os braços concluíram 1.704 chamadas. A NG 22251 apresentou cerca de 5,4 ms entre wakeup e despacho nas pausas das vCPUs 18 e 20. O resultado é inconclusivo para atribuir a causa à instância ou à CPU. O replay completo passou no controle. O braço rotacionado apresentou um INVITE capturado 63,642 µs antes do ACK de OFFER. Separadamente, o canário strace vinculou 12 INVITEs aos ACKs NG consumidos nos processos OpenSIPS. [Contraprovas](results/SBC-COMPLETO.md#contraprova-com-rotação-dos-pollers)
+
 O c752/90 s com tracefs registrou quatro pausas de egresso com acúmulo por instância e esperas dos pollers entre wakeup e despacho de até 6,862 ms. O replay SIP/NG encontrou um INVITE de saída capturado 93,385 µs antes do ACK NG de OFFER no shard 0. A evidência RTP é diagnóstica e a rodada fica fora da comparação oficial. [Rastreio e reprodução](results/SBC-COMPLETO.md#quatro-pausas-correlacionadas-com-o-escalonamento-em-c752)
 
 O Ryzen voltou a executar a suíte completa após a inicialização do Docker Desktop. O controle Bridge 4×1 c32/30 s a 10 CAPS e o replay passaram com 384 chamadas. O primeiro recorte com tracefs passou na análise restrita às âncoras da captura, embora o auditor da fatia inteira tenha identificado um desvio posterior. A sonda NG combinada primeiro encontrou 43 descartes e, após ajuste do coletor, zero descartes com 12 empates entre pings/pongs de instâncias distintas, recusados pelo auditor da rodada. [Canários](results/SBC-COMPLETO.md#qualificação-do-rastreio-no-docker-do-ryzen)

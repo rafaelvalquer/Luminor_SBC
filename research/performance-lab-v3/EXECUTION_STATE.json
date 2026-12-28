@@ -2,6 +2,35 @@
   "schema": 1,
   "ryzen_rtp_pause_research": {
     "docker_server": "28.4.0",
+    "affinity_rotation": {
+      "classification": "INCONCLUSIVE",
+      "sched_pair": "PASS_DIAGNOSTICO_RTP",
+      "scenario": "Bridge completo 4x1 c752/90 s, 10 CAPS, 8 shards",
+      "order": ["rotate_relay_cpus", "original_affinity"],
+      "ng_ports": [22250, 22251, 22252, 22253],
+      "rotated_vcpus": [18, 20, 22, 16],
+      "original_vcpus": [16, 18, 20, 22],
+      "rotated_directory": "E:/Luminor-SBC-evidence/bridge-c752-w90-i4-20261228-121138-a25cc9cf46",
+      "rotated_docker_label": "io.luminor.lab-run=a25cc9cf46",
+      "control_directory": "E:/Luminor-SBC-evidence/bridge-c752-w90-i4-20261228-121640-dabb6db2e3",
+      "control_docker_label": "io.luminor.lab-run=dabb6db2e3",
+      "executor_branch": "research/luminor-sbc-performance-v3-sipp",
+      "executor_recorded_revision": "bf26f045",
+      "published_executor_sources": "ed853e4d",
+      "control_full_replay": "PASS",
+      "control_full_replay_sha256": "24eaf16769f68c541a5bc582b8b9edf7f71d47a8389e7ae76e1e9f67425a872b",
+      "rotated_full_replay": "FAIL_SIP_NG_LIFECYCLE",
+      "rotated_result_sha256": "dba0da6198f036a1c8627e1a492d7428d14a512e764b4c2d0807af965b6fb70f",
+      "control_result_sha256": "27485c59ace92e5b6d96775f53f2b189ee01db02ce3502b69b5e9ab675b1daa2",
+      "affinity_pair_audit_sha256": "42cf2878902938d7224b20c16a458c0f75665b0a42ca54b5cd0d18689469331b"
+    },
+    "sip_ng_syscall_canary": {
+      "classification": "PASS_FUNCIONAL",
+      "scope": "WSL, Bridge 4x1 sem plano administrativo",
+      "directory": ".work/ng-syscalls-3144de6a",
+      "ordered_invites": 12,
+      "audit_sha256": "722af17de67fd705853f93ddeedfb683f20d676452f0c9abdd1e5af2763cef40"
+    },
     "reconciled_run": "b06edf4f6f",
     "canary_control": {
       "directory": "E:/Luminor-SBC-evidence/bridge-c32-w30-i4-20261228-111832-da55b976c1",

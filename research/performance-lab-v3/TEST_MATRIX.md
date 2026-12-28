@@ -2,6 +2,8 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Contraprova de afinidade Bridge 4×1 c752/90 s | INCONCLUSIVE para causa e ganho | O trace confirmou a rotação de vCPU. A espera pronta da NG 22251 durante a pausa foi de aproximadamente 5,4 ms nos dois braços. [Evidência](results/SBC-COMPLETO.md#contraprova-com-rotação-dos-pollers) |
+| Ordem NG e SIP por syscall no WSL | PASS funcional | 12 INVITEs com OFFER e ACK de SDP correspondente verificados no mesmo processo OpenSIPS. O namespace drenou. [Evidência](results/SBC-COMPLETO.md#contraprova-funcional-de-consumo-do-ack-ng) |
 | Bridge 4×1 c752 com tracefs, 90 s e 10 CAPS | Diagnóstico válido no primeiro recorte, comparação excluída | Quatro pausas vinculadas aos pollers em vCPUs 16, 18, 20 e 22. Até 6,862 ms de espera acordado. Replay SIP/NG falhou no vínculo das pernas. [Evidências](results/SBC-COMPLETO.md#quatro-pausas-correlacionadas-com-o-escalonamento-em-c752) |
 | Drenagem RTP das quatro pausas por instância | PASS offline | 381, 274, 318 e 254 ingressos com egressos e payload verificados. A drenagem do maior intervalo levou até 6,345 ms após a retomada. [Reprodução](results/SBC-COMPLETO.md#drenagem-após-as-pausas) |
 | Preflight de continuidade do SBC completo em 28/12 | BLOCKED para nova comparação | API Docker do Ryzen expirada pelos dois transportes. Hostinger com 954.188 KiB em disco e base da suíte incompatível com tmpfs. Lightsail disponível para regressão funcional, com crédito de CPU indeterminado. [Próxima ação](NEXT_ACTION.md) |

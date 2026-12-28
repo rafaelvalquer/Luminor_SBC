@@ -2,6 +2,8 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-RYZEN-BRIDGE-c752-AFFINITY-ROTATION | INCONCLUSIVE | Os dois braços c752/90 s completaram 1.704 chamadas. A NG 22251 mudou da vCPU 18 para a 20 e apresentou esperas prontas de 5,432 ms e 5,408 ms nas pausas correlacionadas. Um par é insuficiente para atribuir causa ou ganho. [Evidências](results/SBC-COMPLETO.md#contraprova-com-rotação-dos-pollers) |
+| FULL-SBC-WSL-NG-SYSCALL-ORDER | PASS funcional | O rastreio dos processos OpenSIPS confirmou 12 sequências OFFER/ACK/INVITE em quatro portas NG no canário descartável. A captura do caso anômalo sob carga permanece pendente. [Evidência](results/SBC-COMPLETO.md#contraprova-funcional-de-consumo-do-ack-ng) |
 | FULL-SBC-RYZEN-BRIDGE-4x1-c688 | PASS exploratório 4×1, comparação inválida | A candidata aprovou c688, c720, c752 e c832 por 90 s a 10 CAPS. O 1×4 da mesma revisão reprovou em c688. Em c1000/120 s a ordem do PCAP invalidou um DELETE cuja sequência monotônica passou. [Resultados](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível) |
 | FULL-SBC-RYZEN-RC2-G729-DECODER-REPLAY | Falha tonal reproduzida | Mesmos payloads e gate. Nove janelas de 200 ms reprovaram nos dois decoders. A qualidade de voz segue pendente. [Evidências](results/SBC-COMPLETO.md#contraprova-do-decoder-g729) |
 | FULL-SBC-RYZEN-BRIDGE-4x1-c752-1800s | Medição inválida | Drenagem, CDR por Call-ID e continuidade RTP aprovados em c752 a 10 CAPS. A lacuna do host, a ordem de um NG OFFER no PCAP e o primeiro p99 RTP reprovado impediram a aprovação da capacidade. [Evidências](results/SBC-COMPLETO.md#bridge-c752-por-30-minutos) |

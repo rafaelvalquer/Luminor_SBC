@@ -6,7 +6,7 @@ Leia [estado persistente](EXECUTION_STATE.json), [próxima ação](NEXT_ACTION.m
 | --- | --- | --- |
 | Candidata, relógio e CAPS | `research/luminor-sbc-performance-v3`, checkpoint Bridge de cinco minutos em `9a9a4f50` | `.worktrees/perf-v3-dev` |
 | Executor do SBC completo em quatro vCPUs | `research/luminor-sbc-performance-v3-pass-through`, `693e9f53` | `.worktrees/perf-v3-full-pass-through` |
-| Executor experimental com gerador selecionável | `research/luminor-sbc-performance-v3-sipp`, `cb00260d` | `.worktrees/perf-v3-full-sipp` |
+| Executor experimental com gerador selecionável e rotação diagnóstica | `research/luminor-sbc-performance-v3-sipp`, `ed853e4d` | `.worktrees/perf-v3-full-sipp` |
 | Executor experimental em oito vCPUs | `research/luminor-sbc-performance-v3-eight`, `c8f03d64` | `.worktrees/perf-v3-full-eight` |
 | Topologias por modo em quatro e oito vCPUs | `research/luminor-sbc-docker-topologies`, `ecc2f260` | `.worktrees/perf-v3-docker-topologies` |
 | Gerador de oito shards e escala | `research/luminor-sbc-fixed-generator`, `4ecaf5ee` | `.worktrees/perf-v3-fixed-generator` |
@@ -14,6 +14,7 @@ Leia [estado persistente](EXECUTION_STATE.json), [próxima ação](NEXT_ACTION.m
 
 ## Evidência que orienta a retomada
 
+- No controle c752/90 s com tracefs, a pausa da NG 22251 teve 7,813 ms na vCPU 18. Após a rotação, a NG 22251 teve uma pausa de 17,428 ms na vCPU 20. A espera após o wakeup foi próxima de 5,4 ms nos dois casos. A diferença entre as pausas coincidiu principalmente com o tempo até o primeiro ingresso observado. O canário separado com strace confirmou 12 sequências OFFER/ACK/INVITE no limite do processo OpenSIPS. [Contraprova e evidências](results/SBC-COMPLETO.md#contraprova-com-rotação-dos-pollers)
 - No Ryzen, o 4×1 do SBC completo aprovou Bridge c832/90 s a 10 CAPS. O c1000/120 s concluiu carga e passou no replay suplementar, com ordem NG inválida na captura convencional. O primeiro c832/300 s aprovou o replay convencional de 64.629.762 registros RTP e ficou fora da comparação por divergência monotônica em um NG ANSWER. A repetição c832/300 s está em `E:/Luminor-SBC-evidence/bridge-c832-w300-i4-20261228-045642-b54d5e1b67` e excedeu o gate RTP. Feche esse replay e refine em c752/300 s antes da janela de 30 minutos. [Resultados](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível) · [Próximo teste](NEXT_ACTION.md)
 - O Bridge 2×2 c688/300 s é a maior janela de cinco minutos com todos os replays aprovados. Os pares curtos 1×4 e 2×2 em c688 mediram 11,13% e 12,95% menos CPU por pacote no 2×2. PCMU e G.729 em 2×2 aprovaram c496/60 s. O par de G.729 com oito vCPUs ficou inválido no 2×4. [Tabela por bancada](results/SBC-COMPLETO.md#resumo-comparativo-por-bancada)
 - Na Hostinger, o Standard passou no gate interno de rota a 13+13 CAPS/300 s. O Luminor reprovou nas duas classes e o Standard apresentou cauda de RTP no replay diagnóstico. A ordem inversa depende de pelo menos 2.319 MiB livres para o preflight. A Lightsail tem 939 MiB de RAM total e acesso negado aos créditos de CPU. [Hostinger](results/HOSTINGER-RC2-BYE.md#luminor-corrigido-na-mesma-oferta-de-26-caps) · [Lightsail](results/SBC-COMPLETO.md#aws-lightsail)

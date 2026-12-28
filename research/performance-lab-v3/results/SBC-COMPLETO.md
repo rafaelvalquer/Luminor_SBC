@@ -530,6 +530,38 @@ O replay do controle aprovou o ciclo SIP/NG monotônico, as 1.704 origens CDR e 
 
 O próximo diagnóstico deve conferir se a espera acompanha a vCPU ou a instância ao reatribuir a afinidade dentro do mesmo orçamento de quatro CPUs. Correlacione atividade de softirq e do escalonador no guest e no host. Para a espera antes do wakeup, obtenha timestamps de enfileiramento UDP e de leitura por TID, além de métricas de profundidade, antes de atribuir o atraso a mutexes ou ao epoll. Os resultados de três recortes e as entradas da análise estão no diretório da rodada. O [auditor experimental bf26f045](https://github.com/rafaelvalquer/Luminor_SBC/blob/bf26f045/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py) recebe o JSON do auditor de drenagem com `--first-rtp-only --pause-report RELATORIO.json`.
 
+##### Contraprova com rotação dos pollers
+
+O ensaio compara duas rodadas Bridge 4×1 c752/90 s a 10 CAPS, ambas com tracefs, no mesmo boot. Execute primeiro com `-RotateRelayCpus -SchedDiagnostic` e depois apenas com `-SchedDiagnostic`. No primeiro braço, as portas NG 22250–22253 usam as vCPUs 18, 20, 22 e 16, respectivamente. No segundo usam 16, 18, 20 e 22. Mantenha os demais argumentos e valide os hashes de imagens e fontes, o nó de origem, os serviços, as opções efetivas de cada daemon, as portas e os shards.
+
+O desfecho diagnóstico é a espera pronta por poller no primeiro recorte RTP e, havendo pausa verificada no PCAP, a espera dentro dela. Compare tanto por porta NG quanto por vCPU. Use o p99 de RTP por direção, a margem do gerador e os descartes como contexto. Um único par indica uma hipótese para repetição em ordem inversa. Ausência de novas pausas em um recorte curto não comprova correção. A elegibilidade para capacidade exige os gates de SIP/NG, mídia, CDR e drenagem numa campanha separada.
+
+Gere um relatório `audit_bridge_engine_sched.py DIRETÓRIO/bridge --first-rtp-only` por braço. A [auditoria do par](../capacity/audit_relay_affinity_pair.py) recebe o diretório do controle, o relatório de escalonamento do controle, o diretório rotacionado e seu relatório. Ela exige o mesmo boot, os mesmos hashes dos componentes e a afinidade prevista no planejamento, no processo e no trace.
+
+Os dois braços concluíram 1.704 chamadas, CDR e drenagem aprovados pelo executor e zero descartes na captura de controle. As afinidades efetivas corresponderam ao planejamento. Os valores de espera a seguir são do primeiro recorte RTP validado, em milissegundos.
+
+| Porta NG | Controle, vCPU / p99 / máximo | Rotação, vCPU / p99 / máximo |
+| ---: | --- | --- |
+| 22250 | 16 / 0,377 / 5,488 | 18 / 0,078 / 3,757 |
+| 22251 | 18 / 0,739 / 5,432 | 20 / 3,990 / 6,184 |
+| 22252 | 20 / 0,492 / 5,856 | 22 / 0,161 / 3,050 |
+| 22253 | 22 / 0,584 / 5,843 | 16 / 0,115 / 3,873 |
+
+No controle, a NG 22251 teve uma pausa de 7,813 ms entre os quadros 220908 e 222054. O primeiro ingresso foi observado após 2,209 ms. O poller TID 1079 aguardou 5,432 ms depois do wakeup na vCPU 18. No braço rotacionado, a mesma NG teve uma pausa de 17,428 ms entre os quadros 134702 e 136313. O primeiro ingresso foi observado após 11,873 ms. O poller TID 91582 aguardou 5,408 ms depois do wakeup na vCPU 20. Os 215 e 227 ingressos das duas pausas tiveram payload preservado no egresso. Nos dois casos, as vizinhas continuaram encaminhando mídia. A espera após o wakeup persistiu ao mover a instância. O aumento do intervalo sem egresso coincidiu principalmente com um intervalo maior sem ingresso observado. O par é inconclusivo para atribuir a espera à vCPU, à instância ou à carga concorrente.
+
+| Braço, sufixo da evidência | CPU SBC / RTPengine | Pico RSS | p99 SIP do gerador | Maior p99 RTP | CAPS observado |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original, `121640-dabb6db2e3` | 102,30 / 96,54 s | 452,21 MiB | 17,317 ms | 3,860 ms | 10 |
+| Rotacionado, `121138-a25cc9cf46` | 103,98 / 97,95 s | 452,34 MiB | 24,574 ms | 4,233 ms | 10 |
+
+O controle também passou no replay independente de SIP/NG, CDR e mídia, com 31.133 datagramas de controle, 1.704 origens CDR e 25.628.162 registros RTP. O rotacionado reprovou a correlação SIP/NG das duas pernas no replay independente. No primeiro caso divergente, o replay encontrou o INVITE do shard 6 com o mesmo SDP e timestamp 63,642 µs anterior ao ACK de OFFER. O par fica fora da comparação oficial e o delta bruto de CPU do SBC foi +1,64% com a rotação. Os resultados estão sob `E:/Luminor-SBC-evidence/bridge-c752-w90-i4-20261228-` seguido dos sufixos da tabela. O relatório de afinidade `.work/affinity-c752-a25cc9cf46-dabb6db2e3/pair.json` tem SHA-256 `42cf2878902938d7224b20c16a458c0f75665b0a42ca54b5cd0d18689469331b`. SHA-256 do replay do controle `24eaf16769f68c541a5bc582b8b9edf7f71d47a8389e7ae76e1e9f67425a872b`. As fontes medidas correspondem à [rotação ed853e4d](https://github.com/rafaelvalquer/Luminor_SBC/commit/ed853e4d). O Windows confirmou 16 núcleos físicos e 32 processadores lógicos. O WSL reconheceu as quatro vCPUs em quatro cores virtuais. A identidade do núcleo físico executando cada vCPU continua sem evidência.
+
+##### Contraprova funcional de consumo do ACK NG
+
+Um canário Bridge 4×1 em namespace WSL descartável anexou o strace 6.13 aos oito processos OpenSIPS do bundle usado pelo executor. O [auditor por syscall](../capacity/audit_functional_ng_syscall_order.py) vinculou 12 INVITEs enviados às ordens `writev(OFFER)`, `recvfrom(ACK ok)` e `sendto(INVITE)` no mesmo processo, com o mesmo cookie/porta NG no par OFFER/ACK e mesmo SDP entre ACK e INVITE. Foram três correlações por porta nas quatro instâncias. O ciclo funcional passou e o namespace terminou drenado. A prova vale para o canário sem plano administrativo. O INVITE anômalo do c469df2fbb não tem esse rastreio. Seu veredito original permanece.
+
+O bundle observado tem OpenSIPS SHA-256 `29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087` e módulo RTPengine SHA-256 `bd7c0905ff968eda013a856676ab2d81fd2b45a914dd1f21bc758dd5e11fd116`. O módulo expõe localmente `rtpengine_offer_answer_body`. O próximo diagnóstico de carga deve manter o gate original e capturar o retorno bem-sucedido do OFFER e o envio efetivo do INVITE em relógio monotônico, preferencialmente com uma coleta de menor sobrecarga que ptrace. Os artefatos locais em `.work/ng-syscalls-3144de6a` incluem a proveniência, o PCAP e o JSON de auditoria SHA-256 `722af17de67fd705853f93ddeedfb683f20d676452f0c9abdd1e5af2763cef40`.
+
 ## Resumo comparativo por bancada
 
 **Ryzen 9 5950X, Docker/WSL2.** Os patamares abaixo usam o SBC completo com o plano administrativo em execução. CPU em segundos dos processos do SBC e memória como RSS de pico do SBC. Os p99 SIP usam a captura monotônica de ingresso na janela sustentada e os RTP são os maiores por direção nos recortes. O jitter é o maior estimador por fluxo entre os recortes. Os replays das janelas aprovadas preservaram a sequência RTP na janela válida.
