@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A repetição seguinte do 4×1 c648 foi interrompida 20,456 s após o início da janela sustentada. O monitor externo detectou QEMU no Windows e o executor registrou `INVALID_MEASUREMENT`. O único recorte concluído teve RTP p99 direcional de até 4,389 ms, sem descartes de captura. c600 permanece como maior patamar aprovado nos dois braços. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O controle 1×4 c648 foi interrompido 8,627 s antes do fim da janela sustentada. A regressão `run-v010-cli-tls-integrated-restore.sh` iniciou QEMU e o executor registrou `INVALID_MEASUREMENT`, com 863 chamadas concluídas e sem saldo final de sessões. Os dois recortes completos anteriores ao corte tiveram RTP p99 por direção de até 1,128 ms. O par c648 segue pendente nos dois braços. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 Na repetição c648 a 10 CAPS, o 4×1 registrou média de 649,022 chamadas ativas durante 90 s. Os três recortes tiveram payload G.729 íntegro e RTP p99 por direção de até 3,325 ms. QEMU iniciou 14,23 s após a janela e interrompeu a drenagem. O resultado terminou em `FAIL`, com 1.093 de 1.600 chamadas concluídas e sem confirmação de resíduos. O c648 segue sem aprovação. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)

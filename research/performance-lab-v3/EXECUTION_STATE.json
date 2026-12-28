@@ -1,5 +1,20 @@
 {
   "schema": 1,
+  "ryzen_native_g729_c648_candidate_interrupted_by_windows_emulator": {
+    "classification": "INVALID_MEASUREMENT",
+    "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c648-4x1-20261228-210426",
+    "window_start_utc": "2026-12-28T21:05:52.547962Z",
+    "external_busy_at_utc": "2026-12-28T21:06:13.0036465Z",
+    "windows_qemu_pid": 35988,
+    "completed_calls": 270,
+    "residual_sessions_verified": false,
+    "rtp_sample_max_directional_p99_ms": 4.389,
+    "rtp_sample_kernel_capture_drops": 0,
+    "result_sha256": "3765f9dcf2678c6d009873d7721949dc75bc3a8b7dc73db0b3d880ab59011a0b",
+    "local_observations_sha256": "bb0cc5915999d4eb5e811f7c67b9d0b76e21c9cc3154d728f39f361732947e6a",
+    "external_observations_sha256": "a5761db6dcd4e21d9694cfabf0541c541b20d057d49c85a790edfe08fff868a9"
+  },
   "ryzen_native_g729_c648_control_interrupted": {
     "classification": "INVALID_MEASUREMENT",
     "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
