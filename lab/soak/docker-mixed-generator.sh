@@ -47,7 +47,8 @@ if [[ $duration == 60 ]]; then
     done
     grep -q 'listening on' capture.log
 fi
-options=(-m "$calls" -l 24 -timeout "$((duration+25))s" -timeout_error -trace_stat -fd 10)
+# All four SIPp processes run headless, including during the 72-hour soak.
+options=(-nostdin -m "$calls" -l 24 -timeout "$((duration+25))s" -timeout_error -trace_stat -fd 10)
 (cd bridge; exec sipp -sf uas.xml -i 192.168.56.30 -p 5060 -mi 192.168.56.30 -min_rtp_port 32000 -max_rtp_port 32999 "${options[@]}" -stf uas.csv) >bridge/uas.log 2>&1 & pids+=("$!")
 (cd transcode; exec sipp -sf uas.xml -i 192.168.56.31 -p 5060 -mi 192.168.56.31 -min_rtp_port 34000 -max_rtp_port 34999 "${options[@]}" -stf uas.csv) >transcode/uas.log 2>&1 & pids+=("$!")
 sleep .4

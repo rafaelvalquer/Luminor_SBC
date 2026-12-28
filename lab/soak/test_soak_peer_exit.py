@@ -30,8 +30,9 @@ class SoakPeerExitTest(unittest.TestCase):
         (fixtures / "uas.g729").touch()
         self.script(commands / "ip", "exit 0")
         self.script(commands / "ffmpeg", 'touch "${!#}"')
-        self.script(commands / "sipp", '''
+        self.script(commands / "sipp", r'''
 trap 'touch "$TEST_CHILDREN/$$.stopped"; exit 0' TERM
+printf '%s\n' "$@" > "$TEST_CHILDREN/$$.args"
 touch "$TEST_CHILDREN/$$.started"
 if [[ $TEST_WAIT == yes ]]; then
     while true; do sleep 0.05; done
@@ -144,6 +145,14 @@ exit 9
                 self.assertEqual((self.result / "run-exit-code.txt").read_text().strip(), "0")
                 with self.assertRaises(ProcessLookupError):
                     os.killpg(process.pid, 0)
+
+    def test_all_four_headless_sipp_processes_disable_stdin(self):
+        process = self.start_generator(watch=False, running=False)
+        self.assertEqual(process.wait(timeout=8), 0)
+        arguments = [path.read_text().splitlines() for path in self.children.glob("*.args")]
+        self.assertEqual(len(arguments), 4)
+        for args in arguments:
+            self.assertEqual(args.count("-nostdin"), 1)
 
     def copy_sbc(self, runtime):
         return self.copy_launcher("docker-mixed-sbc.sh", self.sbc, (
