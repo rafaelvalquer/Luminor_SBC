@@ -1,5 +1,24 @@
 {
   "schema": 1,
+  "ryzen_native_g729_c648_control_interrupted": {
+    "classification": "INVALID_MEASUREMENT",
+    "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c648-1x4-20261228-205500",
+    "window_start_utc": "2026-12-28T20:56:23.895962Z",
+    "window_end_planned_utc": "2026-12-28T20:57:53.895962Z",
+    "local_busy_at_utc": "2026-12-28T20:57:45.268522533Z",
+    "wsl_qemu_pid": 60034,
+    "wsl_qemu_launcher": "run-v010-cli-tls-integrated-restore.sh",
+    "created_calls": 1513,
+    "completed_calls": 863,
+    "residual_sessions_verified": false,
+    "rtp_samples_forward_p99_ms": [1.128, 0.778],
+    "rtp_samples_reverse_p99_ms": [0.732, 0.573],
+    "rtp_samples_kernel_capture_drops": [0, 0],
+    "result_sha256": "6e96b836b0f1bd38408683c21812d784029013b4b0047dde7ad58a263a4fbd96",
+    "local_observations_sha256": "214e95446a0026d13528424d9a8d27df96ace4644db09f28d805e67a001699fb",
+    "external_observations_sha256": "06eed79e3113c5cd955ae2932e79eaa85f66b85be38921f8d6f73650e1638879"
+  },
   "ryzen_native_g729_c648_candidate_interrupted_during_drain": {
     "classification": "INVALID_OBSERVED_HOST_CONTENTION_DURING_DRAIN",
     "executor_classification": "FAIL",
