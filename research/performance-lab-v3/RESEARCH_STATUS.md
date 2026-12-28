@@ -1,6 +1,6 @@
 # Estado da pesquisa 3.0
 
-A [matriz de consolidação](results/CONSOLIDACAO-FINAL.md) inventaria 14 branches e separa o legado, as séries candidatas e o diagnóstico. O primeiro par direto Bridge c2000/300 s a 10 CAPS passou a sinalização e drenagem no 1×4 e ficou inválido para capacidade por captura contínua e qualidade RTP. O 4×1 concluiu todas as chamadas e ficou inválido por captura e qualidade RTP, com 0,56% menos CPU por pacote e 23,67% mais RSS no diagnóstico. As duas tentativas com 60 s foram recusadas antes das chamadas.
+A [matriz de consolidação](results/CONSOLIDACAO-FINAL.md) inventaria 14 branches e separa o legado, as séries candidatas e o diagnóstico. O primeiro par direto Bridge c2000/300 s a 10 CAPS passou a sinalização e drenagem no 1×4 e ficou inválido para capacidade por captura contínua e qualidade RTP. O 4×1 concluiu todas as chamadas e ficou inválido por captura e qualidade RTP, com 0,56% menos CPU por pacote e 23,67% mais RSS no diagnóstico. As duas tentativas c2000/60 s foram recusadas antes das chamadas. O refinamento c1000 passou captura contínua nos dois braços, reprovou o p99 RTP do 4×1 e recuperou o controle apenas no replay suplementar.
 
 A sonda UDP passou no Bridge completo c32 da NG 22252. O maior atraso até recvmsg teve sobreposição conservadora de ao menos 1,082 ms com a espera pronta do poller. O c752 exige mais capacidade na coleta e nova contraprova. [Evidências](results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32)
 

@@ -121,7 +121,28 @@ O recorte de refinamento c1000/120 s começou no 4×1 na revisão 0b9acc60, apó
 
 O 4×1 concluiu 2.252 de 2.252 chamadas a 10 CAPS e manteve média de 1.001,029 ativas, com 250–251 sessões por instância. Console, CDR e contadores NG passaram no executor, com zero sessões residuais. O SBC usou 187,53 s de CPU e 471,44 MiB de RSS. O gerador usou 41,031% do orçamento de quatro vCPUs. O p99 SIP do gerador foi de 32,574 ms.
 
-A captura contínua registrou 45.040.002 pacotes e zero descartes. Os três recortes permaneceram abaixo do teto de 1.200.000 pacotes. Os p99 RTP foram de 5,960, 3,051 e 10,917 ms, com p95 de fluxo acima de 5 ms em 173 e 115 direções no primeiro e no terceiro recortes. O limite de qualidade volta a reprovar o 4×1, com a captura qualificada pelo recorder. O 1×4 iniciou depois da drenagem e usa as mesmas condições. [Diretórios e hashes](../EXECUTION_STATE.json)
+A captura contínua registrou 45.040.002 pacotes e zero descartes. Os três recortes permaneceram abaixo do teto de 1.200.000 pacotes. Os p99 RTP foram de 5,960, 3,051 e 10,917 ms, com p95 de fluxo acima de 5 ms em 173 e 115 direções no primeiro e no terceiro recortes. O limite de qualidade volta a reprovar o 4×1, com a captura qualificada pelo recorder. O controle 1×4 concluiu sob as mesmas condições. [Diretórios e hashes](../EXECUTION_STATE.json)
+
+| Métrica em c1000, 10 CAPS e 120 s | Controle 1×4 | Candidata 4×1 |
+| --- | ---: | ---: |
+| Ativas em média / concluídas | 1.001,033 / 2.252 | 1.001,029 / 2.252 |
+| CPU dos processos SBC / RTPengine, s | 250,20 / 242,29 | 187,53 / 179,22 |
+| RSS do SBC, MiB | 370,17 | 471,44 |
+| CPU do gerador, % do orçamento | 56,880 | 41,031 |
+| SIP p99 do gerador, ms | 23,794 | 32,574 |
+| RTP p50/p95/p99 no último recorte, ms | 0,039 / 0,205 / 0,511 | 0,477 / 3,320 / 10,917 |
+| Maior p99 RTP dos três recortes, ms | 0,640 | 10,917 |
+| Maior jitter RTP amostral, ms | 13,739 | 14,778 |
+| Descartes da captura contínua / SIP | 0 / 0 | 0 / 0 |
+| Classificação do executor | INVALID_MEASUREMENT, vínculo NG | INVALID_MEASUREMENT, cauda RTP |
+
+Foram 45.040.002 registros RTP por braço. O controle conciliou os CDRs, passou os três recortes RTP e drenou a zero, mas o executor invalidou a ordem do ciclo NG na captura convencional. A redução observada de CPU por pacote foi de 25,05% no 4×1, com +27,36% de RSS. O gate RTP exclui o 4×1 da seleção nesse patamar. No último recorte, as vCPUs do SBC 4×1 variaram de 47,69% a 54,09% e as do gerador de 48,47% a 53,33% de ocupação em 2 s. Isso afasta saturação contínua no intervalo agregado e deixa em aberto a origem da cauda de curta duração.
+
+Os binários OpenSIPS e RTPengine tiveram os mesmos SHA-256 do legado Ryzen c2000 em 3dc39222. A procedência do controle está preservada. As diferenças de comparação com aquele relatório estão nos serviços, na versão e na composição do gerador e nos gates de captura e qualidade. [Referência bruta](https://github.com/rafaelvalquer/Luminor_SBC/blob/3dc39222/benchmarks/capacity-cps10/results/ryzen/bridge/c2000/w300-r1/result.json)
+
+O replay suplementar do 1×4 reconciliou 2.252 origens CDR, 45.040.002 registros RTP e 4.364 direções estáveis com zero perdas detectadas, duplicações ou reordenações. Os três recortes de payload passaram e o SIP p99 de ingresso no relógio monotônico foi de 11,139 ms. O resultado original permanece inválido pelo critério convencional SIP/NG. SHA-256 do replay `d6d650cf7b3d424d0f804eceaf3c71026735f1a19f829a3f9974251b2f517eeb`.
+
+A auditoria independente do 4×1 aprovou os 45.040.002 registros RTP na continuidade por cabeçalho, o balanço dos DELETEs e a integridade dos payloads amostrais. A reprovação é de latência, em dois recortes com captura íntegra. SHA-256 da auditoria contínua `e91dc55b19e4f28d4eba84820769b9cb7c13c35fd23f470466688417915c26f1`. O 4×1 sai da disputa de Bridge em c1000 e acima nesta bancada. O 2×2 segue como referência de eficiência restrita a c688. [Checkpoint](../EXECUTION_STATE.json)
 
 ## Reprodução do par Bridge
 
@@ -163,3 +184,43 @@ Os patamares de cinco minutos e a eficiência pareada usam recortes distintos. O
 ![Patamares Bridge de cinco minutos no Ryzen](ryzen-bridge-capacidade.png)
 
 ![Redução de CPU do SBC por pacote em pares válidos](ryzen-eficiencia-pareada.png)
+
+## Comparativo por máquina
+
+CPU legada em percentual usa o orçamento de vCPUs do SBC. CPU candidata em segundos é a soma dos processos do SBC na janela indicada. O ganho de eficiência vem de pares elegíveis do SBC completo. As diferenças entre maior patamar legado e maior patamar do SBC completo descrevem o alcance das evidências de cada perfil.
+
+### Ryzen 9 5950X, quatro vCPUs SBC
+
+| Modalidade | Legado e duração | Candidata, maior aprovação completa | CPU legado | CPU candidata | Perda e latência da candidata | Ganho e decisão |
+| --- | --- | --- | ---: | ---: | --- | --- |
+| Bridge | c2000/300 s a 10 CAPS, mídia amostral | 4×1 c752/300 s. c832/90 s com outra revisão do SIPp | 81,076% | 331,92 s no c752 | Replay c752 íntegro, RTP p99 4,263 ms | 2×2 reduziu CPU/pacote em 11,13% e 12,95% em c688/90 s nas duas ordens. O 4×1 reprovou qualidade em c1000 e c2000 |
+| G.711 pass-through | c500/60 s a 10 CAPS, mídia amostral | 2×2 c496/60 s em uma rodada | 36,072% | 57,75 s | RTP p99 1,168 ms no braço aprovado. Repetição excedeu o gate | Inconclusivo em c496 |
+| G.729 pass-through | c500/60 s a 10 CAPS, mídia amostral | 2×2 c496/60 s com repetição | 36,165% | 54,61 s no par elegível | RTP p99 3,119 ms no par elegível, sem perdas nas direções estáveis. c520 reprovou RTP | −21,51% CPU/pacote e +10,39% RSS em uma ordem. A ordem inversa ficou inválida |
+| Transcoding Standard | c200/60 s, par histórico da síntese | 1×4 c150/30 s funcional | 33,5% na síntese legada | — | Áudio tonal aprovado em 1×4. 2×2 bloqueado pelo egresso G.729 | Capacidade completa pendente |
+| Transcoding Luminor | c200/60 s, par histórico da síntese | 1×4 c150/30 s funcional | 31,4% na síntese legada | — | Áudio tonal aprovado em 1×4. 2×2 bloqueado pelo egresso G.729 | Capacidade completa pendente |
+
+Em quatro vCPUs, os pontos completos aprovados do Bridge equivalem a 188 chamadas nominais por vCPU em cinco minutos e 208 em 90 s, com outra versão do SIPp na janela curta. G.729 c496 equivale a 124 chamadas por vCPU por 60 s. A campanha separada de estabelecimento chegou a 160 CAPS em Bridge c256/30 s, com reserva RTP de 100%. A série de capacidade por CPU não foi executada porque a configuração ainda não passou na seleção de capacidade. [Resultados completos](SBC-COMPLETO.md) · [Par de transcoding histórico](https://github.com/rafaelvalquer/Luminor_SBC/blob/3dc39222/benchmarks/capacity-cps10/BENCHMARK_RESULTS.md#13-standard-versus-luminor-ryzen-transcoding-c200-janela-60-s)
+
+### Hostinger, duas vCPUs SBC e duas para geração
+
+| Modalidade | Legado A a 10 CAPS | CPU e RSS no legado A | Qualidade amostral no legado | Candidata e situação |
+| --- | --- | --- | --- | --- |
+| Bridge | c2000, 3×1800 s | 82,776–88,143%, 301,76–316,69 MiB | SIP p99 30,473–137,038 ms. RTP p99 11,051–48,399 ms, zero perdas amostrais | Sem par monomodo da candidata. Gerador historicamente até 94,889% |
+| G.711 pass-through | c1000, 3×1800 s | 51,568–53,134%, 1.149,18–1.156,98 MiB | SIP p99 53,981–87,050 ms. RTP p99 5,522–7,347 ms, zero perdas amostrais | Sem par monomodo da candidata |
+| G.729 pass-through | c1000, 3×1800 s após duas falhas | 49,444–55,730%, 1.147,05–1.152,83 MiB | SIP p99 73,067–174,937 ms. RTP p99 5,586–7,044 ms, zero perdas amostrais nas aprovações | Sem par monomodo da candidata. Steal de 4,576–7,885% nas aprovações |
+| Transcoding Standard | c100, 3×1800 s | 18,666–19,621%, 194,68–212,07 MiB | SIP p99 2,876–3,795 ms. RTP p99 41,435–45,083 ms, zero perdas amostrais | Standard passou misto 13+13 CAPS/300 s. Resultado misto separado |
+| Transcoding Luminor | c100, 3×1800 s | 18,166–18,517%, 203,82–209,84 MiB | SIP p99 2,851–3,179 ms. RTP p99 42,712–45,176 ms, zero perdas amostrais | Luminor reprovou latência no misto corrigido 13+13 CAPS/300 s. Nova ordem requer espaço e steal comparável |
+
+[Brutos Hostinger](https://github.com/rafaelvalquer/Luminor_SBC/tree/3dc39222/benchmarks/capacity-cps10/results/hostinger) · [Resultados da carga mista](HOSTINGER-RC2-BYE.md)
+
+### AWS Lightsail, uma vCPU SBC e uma para geração
+
+| Modalidade | Legado B a 10 CAPS/60 s | CPU e RSS do legado | SIP / RTP p99, ms | Candidata e situação |
+| --- | --- | --- | --- | --- |
+| Bridge | c625 | 90,577%, 178,99 MiB | 44,589 / 54,149 | Capacidade do SBC completo bloqueada no preflight |
+| G.711 pass-through | c50 | 11,712%, 125,18 MiB | 14,748 / 0,425 | Capacidade do SBC completo bloqueada no preflight |
+| G.729 pass-through | c500 | 72,949%, 172,07 MiB | 122,244 / 20,020 | Capacidade do SBC completo bloqueada no preflight |
+| Transcoding Standard | c100 | 57,237%, 178,08 MiB | 21,612 / 63,389 | Uma aprovação e uma repetição histórica degradada. Sem comparação da candidata |
+| Transcoding Luminor | c100 | 54,644%, 194,54 MiB | 16,454 / 63,338 | Uma aprovação e uma repetição histórica degradada. Sem comparação da candidata |
+
+Todas as aprovações acima tinham zero perdas estimadas na mídia amostral. A VM de duas vCPUs foi usada para funcionalidade. A campanha do SBC completo requer infraestrutura com a folga de memória e disco do Perfil F e acesso a créditos para interpretar a CPU. [Brutos Lightsail](https://github.com/rafaelvalquer/Luminor_SBC/tree/3dc39222/benchmarks/capacity-cps10/results/lightsail)

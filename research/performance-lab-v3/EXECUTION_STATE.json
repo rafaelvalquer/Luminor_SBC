@@ -79,8 +79,7 @@
       "wire_buffer_kib": 65536,
       "rtp_sample_packets": 1200000,
       "scratch_mib": 1536,
-      "classification": "CANDIDATE_RTP_GATE_FAILED_CONTROL_IN_PROGRESS",
-      "active_arm_directory": "E:/Luminor-SBC-evidence/bridge-c1000-w120-i1-20261228-150931-9867f9c779",
+      "classification": "BOTH_INVALID_ORIGINAL_CONTROL_SUPPLEMENTAL_PASS",
       "candidate_completed_directory": "E:/Luminor-SBC-evidence/bridge-c1000-w120-i4-20261228-150256-c2cf45bed7",
       "candidate_result_sha256": "5bad8ae4584001807fa09403dd67212d587a99cba6e6b4f3c2c7b25d098d73c0",
       "candidate_recorder_manifest_sha256": "097bcc90bf65f68800dc66874c65f1dde859028d98414306c1011f36bfec633c",
@@ -98,6 +97,37 @@
           3.051,
           10.917
         ]
+      },
+      "control_completed_directory": "E:/Luminor-SBC-evidence/bridge-c1000-w120-i1-20261228-150931-9867f9c779",
+      "control_result_sha256": "44608c5cf683cf3cba7ea66f91d43ba6f9ba10e90388566b4b80bbd50ccbee35",
+      "control_recorder_manifest_sha256": "b8a5c44db730e95c332919d3d0874e60e4a9142fa07901721799cceeb4d392c6",
+      "control_metrics": {
+        "completed_calls": 2252,
+        "active_avg": 1001.033,
+        "caps": 10,
+        "sbc_cpu_s": 250.2,
+        "sbc_rss_mib": 370.17,
+        "sip_capture_drops": 0,
+        "rtp_wire_capture_drops": 0,
+        "rtp_wire_records": 45040002,
+        "rtp_p99_samples_ms": [
+          0.64,
+          0.299,
+          0.511
+        ]
+      },
+      "control_supplemental_sha256": "d6d650cf7b3d424d0f804eceaf3c71026735f1a19f829a3f9974251b2f517eeb",
+      "candidate_wire_audit_sha256": "e91dc55b19e4f28d4eba84820769b9cb7c13c35fd23f470466688417915c26f1",
+      "control_supplemental": {
+        "status": "PASS",
+        "records": 45040002,
+        "stable_directions": 4364,
+        "cdr_origins": 2252,
+        "sip_monotonic_inbound_p99_ms": 11.138937
+      },
+      "candidate_wire_audit": {
+        "status": "PASS",
+        "records": 45040002
       }
     },
     "offline_audit": {
