@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from audit_p4_udp_stage import audit, digest, event_observations
-from audit_p4_udp_wait import correlate
+from audit_p4_udp_wait import attribute_wait_occupants, correlate
 from audit_bridge_udp_stage import BUFFER_CAPACITY, BUFFER_HEADER, BUFFER_MAGIC, BUFFER_RECORD
 
 
@@ -205,6 +205,26 @@ class P4UdpAuditTests(unittest.TestCase):
         self.write(payload=rtp + b"\x01")
         with self.assertRaisesRegex(ValueError, "preenchimento inválido"):
             audit(self.directory)
+
+    def test_wait_occupant_must_match_generation_on_both_sides(self):
+        window = {"cpu_occupancy": {"poller_longest_waits": [{
+            "host_tid": 84866, "ng_port": 22253, "window_clipped": False,
+            "window_monotonic_ns": [200, 300],
+            "untracked_tid_scheduled_ns": {"100": 60, "102": 40},
+        }]}}
+        thread = {"tid": 100, "tgid": 90, "start_ticks": 50, "class": "cdr-spool"}
+        snapshots = [
+            {"status": "ok", "monotonic_ns": 100, "scan_end_monotonic_ns": 150, "threads": [thread]},
+            {"status": "ok", "monotonic_ns": 350, "scan_end_monotonic_ns": 400, "threads": [dict(thread)]},
+        ]
+        row, = attribute_wait_occupants(window, snapshots)
+        self.assertEqual(row["snapshot_bounds_monotonic_ns"], (150, 350))
+        self.assertEqual([entry["class"] for entry in row["occupants"]], ["cdr-spool", "unknown"])
+        snapshots[-1]["threads"][0]["start_ticks"] = 51
+        row, = attribute_wait_occupants(window, snapshots)
+        self.assertFalse(row["occupants"][0]["same_trial_generation_at_both_edges"])
+        with self.assertRaisesRegex(ValueError, "sem cobertura"):
+            attribute_wait_occupants(window, snapshots[1:])
 
     def test_rejects_missing_and_extra_interior_events(self):
         fixtures = [self.events[:2] + self.events[3:], self.events + [(940_000_000, 940_010_000, 1, LOCAL)]]

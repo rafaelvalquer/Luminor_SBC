@@ -95,6 +95,7 @@ mount -t tmpfs -o size=8m,mode=755 tmpfs "$root/clock-bin"
 
 pg_pid=
 monitor_pid=
+service_monitor_pid=
 trial_pid=
 cgroup=
 stop_namespace() {
@@ -112,6 +113,10 @@ stop_namespace() {
     wait "$parent" 2>/dev/null || true
 }
 cleanup() {
+    if [[ -n $service_monitor_pid ]]; then
+        kill -TERM "$service_monitor_pid" 2>/dev/null || true
+        wait "$service_monitor_pid" 2>/dev/null || true
+    fi
     if [[ -n $monitor_pid ]]; then
         kill -TERM "$monitor_pid" 2>/dev/null || true
         wait "$monitor_pid" 2>/dev/null || true
@@ -187,6 +192,22 @@ kill -0 "$monitor_pid"
         cat "$cgroup/postgres/$resource"
     done
 } > "$evidence/postgres-resources-sample.txt"
+if [[ $udp_diagnostic == 1 && $1 == passthrough_g729 ]]; then
+    service_sampler="$here/sample-native-g729-service-tids.py"
+    sha256sum -- "$service_sampler" > "$evidence/native-service-tids-sampler.sha256"
+    taskset -c 2 python3 -Bu "$service_sampler" "$cgroup/sbc" "$root" \
+        > "$evidence/native-service-tids.jsonl" 2> "$evidence/native-service-tids.log" &
+    service_monitor_pid=$!
+    for ((attempt=0; attempt<35; attempt++)); do
+        [[ -s $evidence/native-service-tids.jsonl ]] && break
+        kill -0 "$service_monitor_pid" 2>/dev/null || break
+        sleep .1
+    done
+    if [[ ! -s $evidence/native-service-tids.jsonl ]] || ! kill -0 "$service_monitor_pid"; then
+        printf '%s\n' 'A coleta de TIDs próprios não confirmou prontidão.' >&2
+        exit 2
+    fi
+fi
 enter sbc "$sbc_cpus" \
     env LUMINOR_LAB_MACHINE=ryzen-wsl2-native LUMINOR_DOCKER_WIRE=1 LUMINOR_DOCKER_WIRE_FORMAT=gzip \
     LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT=8 \
@@ -197,7 +218,16 @@ enter sbc "$sbc_cpus" \
 trial_pid=$!
 trial_status=0
 finished=
-wait -n -p finished "$trial_pid" "$monitor_pid" || trial_status=$?
+watch_pids=("$trial_pid" "$monitor_pid")
+if [[ -n $service_monitor_pid ]]; then watch_pids+=("$service_monitor_pid"); fi
+wait -n -p finished "${watch_pids[@]}" || trial_status=$?
+if [[ -n $service_monitor_pid ]] && ! kill -0 "$service_monitor_pid"; then
+    service_monitor_pid=
+    if [[ ${finished:-} == "$trial_pid" ]]; then trial_pid=; fi
+    printf '%s\n' 'A coleta de TIDs próprios encerrou durante o diagnóstico.' \
+        | tee "$evidence/invalidated-host-observation.txt" >&2
+    exit 2
+fi
 if [[ ${finished:-} == "$trial_pid" ]]; then trial_pid=; fi
 if [[ -n $trial_pid ]] || ! kill -0 "$monitor_pid" || ! bash "$here/sample-native-lab.sh" --check-external ||
    ! awk -F '\t' 'NF {if ($2 != "quiet") invalid=1; count++} END {exit (invalid || count < 2)}' \

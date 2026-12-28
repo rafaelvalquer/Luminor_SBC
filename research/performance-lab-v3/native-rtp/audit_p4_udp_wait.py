@@ -95,16 +95,65 @@ def correlate(udp, scheduler):
     }
 
 
+def attribute_wait_occupants(window, snapshots):
+    """Vincula uma tarefa da rodada à espera somente com a mesma geração em ambas as bordas."""
+    allowed = {"cdr-spool", "node-agent", "management-api", "trial_other"}
+    previous_end = 0
+    records = []
+    for snapshot in snapshots:
+        begin, end = snapshot["monotonic_ns"], snapshot["scan_end_monotonic_ns"]
+        if snapshot["status"] != "ok" or not previous_end < begin <= end:
+            raise ValueError("Coleta de TIDs inválida ou fora da ordem monotônica.")
+        threads = {row["tid"]: row for row in snapshot["threads"]}
+        if len(threads) != len(snapshot["threads"]) or any(row["class"] not in allowed for row in threads.values()):
+            raise ValueError("Mapa de TIDs próprios ambíguo ou fora do escopo.")
+        records.append((begin, end, threads))
+        previous_end = end
+    if not records:
+        raise ValueError("Coleta de TIDs próprios vazia.")
+
+    waits = []
+    for wait in window["cpu_occupancy"]["poller_longest_waits"]:
+        if wait["window_clipped"] or "untracked_tid_scheduled_ns" not in wait:
+            continue
+        start, stop = wait["window_monotonic_ns"]
+        before = next((row for row in reversed(records) if row[1] <= start), None)
+        after = next((row for row in records if row[0] >= stop), None)
+        if before is None or after is None or after[0] - before[1] > 3_000_000_000:
+            raise ValueError("Coleta de TIDs sem cobertura próxima da espera do poller.")
+        occupants = []
+        for host_tid, duration in wait["untracked_tid_scheduled_ns"].items():
+            first, last = (record[2].get(int(host_tid)) for record in (before, after))
+            identity = ("tgid", "start_ticks", "class")
+            verified = first is not None and last is not None and all(first[key] == last[key] for key in identity)
+            occupants.append({"host_tid": int(host_tid), "scheduled_ns": duration,
+                              "class": first["class"] if verified else "unknown",
+                              "same_trial_generation_at_both_edges": verified})
+        waits.append({"ng_port": wait["ng_port"], "poller_host_tid": wait["host_tid"],
+                      "window_monotonic_ns": wait["window_monotonic_ns"],
+                      "snapshot_bounds_monotonic_ns": (before[1], after[0]), "occupants": occupants})
+    return waits
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("udp_audit", type=Path)
     parser.add_argument("scheduler_audit", type=Path)
+    parser.add_argument("--lab-tids", type=Path, help="Snapshot privado dos TIDs da rodada nativa.")
     args = parser.parse_args()
     try:
         udp = json.loads(args.udp_audit.read_bytes())
         scheduler = json.loads(args.scheduler_audit.read_bytes())
         report = correlate(udp, scheduler)
         report["inputs_sha256"] = {"udp_audit": digest(args.udp_audit), "scheduler_audit": digest(args.scheduler_audit)}
+        if args.lab_tids is not None:
+            if udp["scope"] != SCOPES["passthrough_g729", "G729", 22253]:
+                raise ValueError("A atribuição de tarefas próprias exige o diagnóstico nativo G.729.")
+            with args.lab_tids.open(encoding="utf-8") as stream:
+                snapshots = (json.loads(line) for line in stream)
+                report["longest_poller_wait_occupants"] = attribute_wait_occupants(
+                    scheduler["windows"]["first_rtp_sample"], snapshots)
+            report["inputs_sha256"]["lab_tids"] = digest(args.lab_tids)
     except (KeyError, OSError, TypeError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(report, indent=2))
