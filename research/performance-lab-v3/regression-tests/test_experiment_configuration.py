@@ -8,8 +8,8 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks/capacity-cps10/generator"))
 from experiment import (
-    limit_cause, measurement_classification, rtp_sample_offsets, rtpengine_extra_args,
-    rtpengine_tuning_args, verify_engines_during_load,
+    limit_cause, measurement_classification, p4_measurement_classification, rtp_sample_offsets,
+    rtpengine_extra_args, rtpengine_tuning_args, verify_engines_during_load,
 )
 
 
@@ -38,6 +38,27 @@ class ConfigurationTest(unittest.TestCase):
         self.assertEqual(rtp_sample_offsets(60, 2, 3), [1, 28.5, 56])
         with self.assertRaises(ValueError):
             rtp_sample_offsets(3, 2, 3)
+
+    def test_p4_distinguishes_latency_breach_from_incomplete_evidence(self):
+        samples = [
+            {"capture": f"rtp_sample_{i}.pcap", "evidence_complete": True,
+             "directional_p99_ms": {"forward": 4.0, "reverse": 5.0}}
+            for i in range(1, 4)
+        ]
+        proof = {"topology_verified": True, "counters_verified": True, "media_audits": samples}
+        self.assertEqual(p4_measurement_classification(proof, True), ("PASS", []))
+
+        samples[2]["directional_p99_ms"]["forward"] = 5.389
+        verdict, reasons = p4_measurement_classification(proof, True)
+        self.assertEqual(verdict, "FAIL")
+        self.assertEqual(reasons, ["p99 RTP de 5.389 ms acima de 5 ms em rtp_sample_3.pcap (forward)"])
+
+        for change in ({"drain_complete": False}, {"missing_rtp": True}, {"missing_counter": True}):
+            with self.subTest(change=change):
+                samples[1]["evidence_complete"] = not change.get("missing_rtp", False)
+                proof["counters_verified"] = not change.get("missing_counter", False)
+                self.assertEqual(p4_measurement_classification(proof, change.get("drain_complete", True))[0],
+                                 "INVALID_MEASUREMENT")
 
     def test_configuration_and_sample_count_are_gates(self):
         result = {"metrics_row": {"window_s": 60, "success_ratio": 1, "ng_calls_after_bye": 0},

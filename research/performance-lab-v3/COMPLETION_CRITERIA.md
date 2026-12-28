@@ -14,6 +14,8 @@
 
 ## Gates para uma candidata final
 
+Nas novas rodadas com o executor atualizado, um p99 direcional acima de 5 ms com os três recortes íntegros recebe `FAIL` de latência. Evidência incompleta de captura, NG, topologia ou drenagem continua em `INVALID_MEASUREMENT`. Ambos os vereditos excluem o braço da comparação. Os arquivos históricos preservam a classificação emitida pela revisão que executou a rodada.
+
 | Gate | Evidência atual | Condição para aprovação |
 | --- | --- | --- |
 | Ciclo SIP e mídia | P4 2×2 no Docker passou CANCEL, re-INVITE, isolamento entre sets após perda do daemon, encerramento SIP individual via MI e pass-through RFC 4733. O Bridge 2×2 selado passou NAT IPv4 e RTP simétrico nos dois sets. [Prova NAT](https://github.com/rafaelvalquer/Luminor_SBC/commit/7e46ac11924be3b4f38b01299a69b5a7ae9efe8f) | Completar a regressão por perfil final, incluindo CDR, NAT e políticas de DTMF, com o pacote e a configuração escolhidos. |

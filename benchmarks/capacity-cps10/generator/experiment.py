@@ -47,6 +47,7 @@ P5_VETH_DRAIN_MS = 160
 P5_VETH_PCMA_BYTES = 640 * 160
 P4_RTP_QUIET_MS = 160
 P4_SAMPLE_GUARD_S = 0.25
+P4_RTP_P99_LIMIT_MS = 5
 SIPP_EXIT_RTPCHECK_FAILED = 253  # EXIT_RTPCHECK_FAILED (-3) truncado pelo SO
 SIPP_FAULT_EXIT_CODES = {
     -getattr(signal, name) for name in ("SIGABRT", "SIGBUS", "SIGFPE", "SIGILL", "SIGSEGV")
@@ -381,6 +382,21 @@ def measurement_classification(result, legacy, *, expected_topology, require_sip
     if legacy == "PASS" and residual != 0:
         return "INCONCLUSIVE", "drenagem de sessões não comprovada"
     return legacy, None
+
+
+def p4_measurement_classification(proof, drain_complete):
+    samples = proof["media_audits"]
+    if (not proof.get("topology_verified") or not proof.get("counters_verified")
+            or not drain_complete or len(samples) != 3
+            or not all(sample.get("evidence_complete") for sample in samples)):
+        return "INVALID_MEASUREMENT", [proof.get("wire_error") or
+                                       "evidência incompleta de NG, drenagem ou mídia por shard"]
+    breaches = [
+        f"p99 RTP de {value:.3f} ms acima de {P4_RTP_P99_LIMIT_MS} ms em {sample['capture']} ({direction})"
+        for sample in samples for direction, value in sample["directional_p99_ms"].items()
+        if value > P4_RTP_P99_LIMIT_MS
+    ]
+    return ("FAIL", breaches) if breaches else ("PASS", [])
 
 
 def rtp_sample_offsets(window_s: float, duration_s: float, count: int) -> list[float]:
@@ -1864,7 +1880,10 @@ def main() -> int:
                     payload_type=p4_media["pt"], window=sample.get("payload_window_epoch")))
                 min_streams = math.ceil(args.calls / shard_count * 0.9)
                 delay = sample.get("forwarding_delay_by_direction_ms", {})
-                media_proof["complete"] = (media_proof["same_dialogue_pairs"] == sum(row["matched"] for row in rows)
+                directional_p99 = {direction: delay.get(direction, {}).get("p99")
+                                   for direction in ("forward", "reverse")}
+                media_proof["directional_p99_ms"] = directional_p99
+                media_proof["evidence_complete"] = (media_proof["same_dialogue_pairs"] == sum(row["matched"] for row in rows)
                     and len(rows) == 2 * shard_count and all(
                     row["stream_delays"]["evaluated_ssrcs"] >= min_streams
                     and not any(row[field] for field in (
@@ -1872,9 +1891,10 @@ def main() -> int:
                         "duplicate_ingress_candidates", "duplicate_egress_candidates"))
                     and not any(row[side][position] for side in ("ingress_only_positions", "egress_only_positions")
                                 for position in ("inside_matched_span", "without_matched_ssrc"))
-                    for row in rows) and all(
-                    delay.get(direction, {}).get("p99") is not None and delay[direction]["p99"] <= 5
-                    for direction in ("forward", "reverse")))
+                    for row in rows) and all(value is not None and math.isfinite(value)
+                                            for value in directional_p99.values()))
+                media_proof["complete"] = media_proof["evidence_complete"] and all(
+                    value <= P4_RTP_P99_LIMIT_MS for value in directional_p99.values())
             except (OSError, ValueError) as exc:
                 media_proof["error"] = str(exc)
     if samples:
@@ -2111,12 +2131,10 @@ def main() -> int:
             reasons.extend(known_errors)
             if positive or proof["residual_groups_after_stop"] or proof["listeners_after_stop"]:
                 reasons.append("processos, listeners ou sessões NG residuais em P4")
-        elif classification == "PASS" and (
-                not proof.get("topology_verified") or not counters_ok or len(proof["media_audits"]) != 3
-                or not all(sample["complete"] for sample in proof["media_audits"])
-                or not result["drain"].get("ng_calls_after_bye_list_complete")):
-            classification = "INVALID_MEASUREMENT"
-            reasons.append(proof.get("wire_error") or "evidência incompleta de NG, drenagem ou mídia por shard")
+        elif classification == "PASS":
+            classification, media_reasons = p4_measurement_classification(
+                proof, result["drain"].get("ng_calls_after_bye_list_complete"))
+            reasons.extend(media_reasons)
     result["classification"] = classification
     result["classification_reasons"] = reasons
     result["limit_cause"] = limit_cause(result, classification)

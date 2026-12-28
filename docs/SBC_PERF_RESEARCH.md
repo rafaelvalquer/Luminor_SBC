@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O executor P4 agora distingue p99 direcional acima de 5 ms com evidência íntegra, que retorna `FAIL` indicando recorte, direção e valor, de falta de evidência, que mantém `INVALID_MEASUREMENT`. A mudança vale para novas rodadas que usem essa revisão. O JSON histórico de c648 e a revisão congelada do par nativo permanecem preservados. As 11 regressões de configuração e classificação passaram.
+
 O 4×1 c648 terminou os 90 s a 10 CAPS e drenou todas as 1.600 chamadas, com os monitores livres de concorrência. O auditor contínuo conciliou 20.736.002 registros RTP e os três recortes passaram em payload. O terceiro recorte excedeu o limite direcional de 5 ms, com p99 de 5,389 ms na ida. O executor preservou `INVALID_MEASUREMENT` por reprovação do gate P4 de mídia. O próximo passo é o ponto intermediário c624, mantendo o limite original. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 A nova tentativa c648 4×1 foi interrompida ainda na rampa. O monitor detectou o reinício do QEMU no Windows às 21:11:38 UTC. O executor registrou zero chamadas concluídas. O par aprovado continua em c600. Os gráficos foram regenerados a partir do manifesto para mostrar c600 nos dois braços e a redução de CPU verificada. [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
