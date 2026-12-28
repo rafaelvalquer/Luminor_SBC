@@ -1,5 +1,26 @@
 # Restauração integrada em Debian 13 limpo
 
+## Restauração e reboot da candidata 0a160595
+
+O Ryzen instalou `0a160595` em dois Debian 13 QEMU. Na origem, a CLI verificou 40 arquivos do bundle. O mesmo boot passou a consulta de chamadas no Console via SSH, a publicação e o rollback da rota, a continuidade durante a parada administrativa e a captura coordenada. O destino iniciou sem NIC e com o disco de backup somente para leitura.
+
+A primeira tentativa de restauração parou antes da importação porque o arquivo de distribuição omitia `restore-unified-clean-debian.sh`, usado pelo restaurador Python para a transação PostgreSQL. A repetição usou o mesmo snapshot verificado e o arquivo corrigido de `6e04f656`. O destino recusou o digest errado e preservou o estado inicial. Com o digest correto, os hashes de três arquivos de configuração e de todas as linhas das dez tabelas comparadas coincidiram com o snapshot. O segundo boot teve outro identificador e manteve a configuração e o estado gravados após a primeira chamada.
+
+Após a restauração e após o reboot, duas chamadas PCMA completaram failover 503 → 200, oito pacotes RTP por direção, RTCP bilateral e BYE 200. O RTPengine terminou cada chamada com zero sessões e o tcpdump registrou zero descartes pelo kernel nas duas capturas. O PostgreSQL passou de 5 sessões, 27 CDRs e 7 tentativas restauradas para 6, 34 e 9 após a primeira chamada e para 7, 41 e 11 após a segunda.
+
+Os índices foram conferidos em `LuminorP7Recovery:/root/luminor-p7/v010-r3-ssh-policy-integration.Bv918n` e `LuminorP7Recovery:/root/luminor-p7/v010-cli-tls-integrated-restore.oSPKrm`.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Índice da origem | `48ed2c5d17a8c2e4ba7f25f3a1fe3cd9583ca7ec18931547ebfb31eadf611615` |
+| Manifesto do snapshot | `8beb1be58dc03ed1d5a4b6f0bc2b5c7daa4d41b3a8a6589c63d1314622b83a51` |
+| Índice do destino | `38163a8abe4bd47e0cf58d980067e36b9be841d032e2bff4baf40e7a534b9c29` |
+| Índice das evidências do destino | `30c7cd943303192b8a38c896afc5e78a5d21a00cb762696802de0b9ebe6bcace` |
+| PCAP após a restauração | `a238d625ad4e4358a8ab5da3be4ec89b6ca852807e0f7668b53e34caee5d949b` |
+| PCAP após o reboot | `a1cb8e2a4ba9e7d403ab15b6be9584fef23ab60266c22c9511b6984a64fb1ee8` |
+
+[Pacote corrigido, controles e inventários](v0.1.0-qualification-report.md#distribuição-com-cli-tls-e-utilitários-de-recuperação)
+
 ## Restore do ensaio integrado em ecb3679a
 
 O Ryzen executou em um mesmo boot da origem a instalação por SSH, consulta pelo Console, publicação e rollback, parada administrativa e retomada das chamadas. Depois do ensaio, um serviço local isolou a rede do guest de origem, parou as engines e os serviços de observabilidade e capturou a configuração e os dados. Conferiu os hashes do estado no PostgreSQL antes da parada e antes da captura. A primeira preparação da captura parou antes do boot ao procurar os utilitários no bundle. A execução aprovada usou as cópias versionadas e verificadas por SHA-256 dos utilitários `capture-unified-observability.py`, `restore-unified-observability.py` e `observability-restore-recovery.py`.

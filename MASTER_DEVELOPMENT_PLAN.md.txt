@@ -2796,6 +2796,8 @@ Quando o snapshot final do RTPengine mistura amostras de mais de uma fonte, a pr
 - Recuperação.
 - Controle de recursos.
 
+O manifesto `0a160595` passou a captura integrada e a restauração em Debian 13 limpo no Ryzen. Os dados foram conferidos antes e depois do reboot e duas chamadas confirmaram PCMA, failover e drenagem. Os demais recortes da P8 seguem na matriz. [Manifestos e capturas](docs/installation/restored-clean-debian13.md#restauração-e-reboot-da-candidata-0a160595)
+
 ## P9 — Final Homologation
 
 - Matriz completa de testes.
