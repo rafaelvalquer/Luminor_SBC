@@ -156,6 +156,9 @@ func TestCallExportPostgres(t *testing.T) {
 		fact := mediatrace.Attempt{Number: attempt, ObservedUS: start, NGSessionSHA256: strings.Repeat("a", 64),
 			Ingress: mediatrace.Direction{RTCP: &mediatrace.Counters{Packets: 1}, Quality: &mediatrace.RTCPQuality{ReporterSSRC: 1, ReportedSourceSSRC: 2, Samples: 1, MOSTenths: mos}},
 			Egress:  mediatrace.Direction{RTP: &mediatrace.Counters{Packets: 1, Errors: int64(attempt - 1)}}}
+		if call == "call-001" && attempt == 2 {
+			fact.Egress.ReceivedAudioCodec = "opus/48000/2"
+		}
 		data, err := json.Marshal(fact)
 		if err != nil {
 			t.Fatal(err)
@@ -213,7 +216,8 @@ func TestCallExportPostgres(t *testing.T) {
 	var media callMediaResult
 	if err := json.Unmarshal(request("/media", traceQuery.Encode(), operator, 200).Body.Bytes(), &media); err != nil ||
 		len(media.Attempts) != 2 || media.Truncated || media.Attempts[0].Number != 1 || media.Attempts[1].Number != 2 ||
-		media.Attempts[1].Egress.RTP == nil || media.Attempts[1].Egress.RTP.Errors != 1 {
+		media.Attempts[1].Egress.RTP == nil || media.Attempts[1].Egress.RTP.Errors != 1 ||
+		media.Attempts[0].Egress.ReceivedAudioCodec != "" || media.Attempts[1].Egress.ReceivedAudioCodec != "opus/48000/2" {
 		t.Fatalf("unexpected media trace: %+v (%v)", media, err)
 	}
 	missingMedia := url.Values{"node": {node}, "boot": {"boot-a"}, "logical_call": {"missing"}}

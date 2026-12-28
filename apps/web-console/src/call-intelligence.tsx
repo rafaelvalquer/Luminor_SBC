@@ -25,7 +25,7 @@ type RTCPQuality = {
   reporter_ssrc: number; reported_source_ssrc: number; samples: number; jitter_ms: number;
   reported_loss_percent: number; mos_tenths: number; round_trip_leg_us?: number;
 };
-type MediaDirection = { rtp?: MediaCounters; rtcp?: MediaCounters; rtcp_quality?: RTCPQuality };
+type MediaDirection = { rtp?: MediaCounters; rtcp?: MediaCounters; rtcp_quality?: RTCPQuality; received_audio_codec?: string };
 type MediaTrace = {
   truncated: boolean;
   attempts: { attempt: number; observed_us: number; ingress: MediaDirection; egress: MediaDirection }[];
@@ -322,6 +322,9 @@ function CallMediaTrace({ access, query, refresh, resource }: {
     {attempts.map(({ attempt, observed_us, ingress, egress }) => <section key={attempt}>
       <h3>Tentativa {attempt}</h3>
       <p>Registro final em {instant(observed_us)}</p>
+      {(ingress.received_audio_codec || egress.received_audio_codec) && <p>
+        Codec de áudio recebido predominante · Entrada: {ingress.received_audio_codec ?? "Sem medição"} · Saída: {egress.received_audio_codec ?? "Sem medição"}
+      </p>}
       <div className="table-scroll"><table aria-label={`Contadores de mídia da tentativa ${attempt}`}>
         <thead><tr><th>Perna de origem</th><th>Fluxo</th><th>Pacotes recebidos</th><th>Bytes recebidos</th><th>Erros</th></tr></thead>
         <tbody>{([["Entrada", ingress], ["Saída", egress]] as const).flatMap(([leg, direction]) =>

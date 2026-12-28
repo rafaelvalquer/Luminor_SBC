@@ -28,9 +28,10 @@ type RTCPQuality struct {
 // Direction describes traffic received from one call leg. A nil stream has
 // no observed counters. A present stream may have measured zero traffic.
 type Direction struct {
-	RTP     *Counters    `json:"rtp,omitempty"`
-	RTCP    *Counters    `json:"rtcp,omitempty"`
-	Quality *RTCPQuality `json:"rtcp_quality,omitempty"`
+	RTP                *Counters    `json:"rtp,omitempty"`
+	RTCP               *Counters    `json:"rtcp,omitempty"`
+	Quality            *RTCPQuality `json:"rtcp_quality,omitempty"`
+	ReceivedAudioCodec string       `json:"received_audio_codec,omitempty"`
 }
 
 // Attempt retains the final measurement attached to one egress attempt.
@@ -44,8 +45,9 @@ type Attempt struct {
 }
 
 var (
-	digest = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	branch = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
+	digest     = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	branch     = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
+	audioCodec = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.+-]*/[1-9][0-9]*(/[1-9][0-9]*)?$`)
 )
 
 func (a Attempt) Valid() bool {
@@ -64,9 +66,16 @@ func (a Attempt) Valid() bool {
 		observed = true
 	}
 	ingress, egress := a.Ingress.Quality, a.Egress.Quality
-	return observed && validQuality(a.Ingress, a.Egress) && validQuality(a.Egress, a.Ingress) &&
+	return observed && validReceivedAudioCodec(a.Ingress) && validReceivedAudioCodec(a.Egress) &&
+		validQuality(a.Ingress, a.Egress) && validQuality(a.Egress, a.Ingress) &&
 		(ingress == nil || egress == nil ||
 			ingress.ReporterSSRC == egress.ReportedSourceSSRC && ingress.ReportedSourceSSRC == egress.ReporterSSRC)
+}
+
+func validReceivedAudioCodec(direction Direction) bool {
+	codec := direction.ReceivedAudioCodec
+	return codec == "" || (direction.RTP != nil && direction.RTP.Packets > 0 &&
+		len(codec) <= 32 && audioCodec.MatchString(codec))
 }
 
 func validQuality(reporter, peer Direction) bool {

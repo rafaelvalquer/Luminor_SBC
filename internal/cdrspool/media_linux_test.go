@@ -76,6 +76,35 @@ func TestMediaQualityJournal(t *testing.T) {
 	}
 }
 
+func TestMediaCodecJournal(t *testing.T) {
+	withQuality := strings.Replace(mediaQualityFixture(), "m2|", "m3|", 1)
+	withoutQuality := strings.Replace(mediaAttemptFixture(), "m1|", "m3|", 1) + strings.Repeat("|-", 14)
+	for _, tc := range []struct {
+		row, ingress, egress string
+		quality              bool
+	}{
+		{withQuality + "|PCMA/8000|opus/48000/2", "PCMA/8000", "opus/48000/2", true},
+		{withoutQuality + "|-|PCMA/8000", "", "PCMA/8000", false},
+	} {
+		event, err := parseRoutingLine([]byte(tc.row), "fixture-node")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var facts mediatrace.Attempt
+		if err := json.Unmarshal(event.CDR, &facts); err != nil ||
+			facts.Ingress.ReceivedAudioCodec != tc.ingress || facts.Egress.ReceivedAudioCodec != tc.egress ||
+			(facts.Ingress.Quality != nil) != tc.quality || (facts.Egress.Quality != nil) != tc.quality {
+			t.Fatalf("unexpected codec observation: %s, %v", event.CDR, err)
+		}
+	}
+	for _, codecs := range []string{"|-|-", "||PCMA/8000", "|PCMA/8000|-", "|-|opus", "|-|opus/0", "|-|x/8000|extra",
+		"|-|" + strings.Repeat("x", 28) + "/8000"} {
+		if _, err := parseRoutingLine([]byte(withoutQuality+codecs), "fixture-node"); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("invalid codec observation accepted: %q, %v", codecs, err)
+		}
+	}
+}
+
 func TestMediaAttemptJournalKeepsMissingAndZeroDistinct(t *testing.T) {
 	row := mediaAttemptFixture()
 	event, err := parseRoutingLine([]byte(row), "fixture-node")
@@ -167,11 +196,14 @@ func TestPostgresMediaQualityKeepsTheFirstFact(t *testing.T) {
 	m2 := mediaQualityFixture()
 	m1 := strings.Replace(strings.Join(strings.Split(m2, "|")[:mediaFields], "|"), "m2|", "m1|", 1)
 	changed := strings.Replace(m2, "|25|9|34|", "|25|10|34|", 1)
+	m3 := strings.Replace(m2, "m2|", "m3|", 1) + "|PCMA/8000|opus/48000/2"
 	for _, order := range []struct {
 		call, first, conflict string
 		hasQuality            bool
+		codec                 string
 	}{
-		{"a", m2, m1, true}, {"c", m1, m2, false}, {"d", m2, changed, true},
+		{"a", m2, m1, true, ""}, {"c", m1, m2, false, ""}, {"d", m2, changed, true, ""},
+		{"e", m3, m2, true, "opus/48000/2"}, {"f", m2, m3, true, ""},
 	} {
 		spool := openExample(t, exampleDir(t), Limits{Events: 2, Bytes: 8192})
 		deliver := func(row string) error {
@@ -198,13 +230,14 @@ func TestPostgresMediaQualityKeepsTheFirstFact(t *testing.T) {
 			t.Fatalf("rejected fact was lost: %+v, %v", usage, err)
 		}
 		var quality bool
-		var measuredLoss *string
+		var measuredLoss, codec *string
 		if err := pool.QueryRow(ctx, "SELECT facts->'ingress' ? 'rtcp_quality', "+
-			"facts#>>'{egress,rtcp_quality,reported_loss_percent}' FROM "+table+" WHERE logical_call=$1",
-			strings.Repeat(order.call, 64)).Scan(&quality, &measuredLoss); err != nil ||
+			"facts#>>'{egress,rtcp_quality,reported_loss_percent}', facts#>>'{egress,received_audio_codec}' FROM "+table+" WHERE logical_call=$1",
+			strings.Repeat(order.call, 64)).Scan(&quality, &measuredLoss, &codec); err != nil ||
 			quality != order.hasQuality || quality && (measuredLoss == nil || *measuredLoss != "9") ||
-			!quality && measuredLoss != nil {
-			t.Fatalf("unexpected retained quality: %v, %v, %v", quality, measuredLoss, err)
+			!quality && measuredLoss != nil || order.codec == "" && codec != nil ||
+			order.codec != "" && (codec == nil || *codec != order.codec) {
+			t.Fatalf("unexpected retained media: quality=%v, loss=%v, codec=%v, err=%v", quality, measuredLoss, codec, err)
 		}
 	}
 }

@@ -1394,6 +1394,20 @@ O teste fornece ao produtor a identidade, a tentativa, a branch e a orientação
 
 ### Medições de mídia na linha do tempo
 
+#### Codec de áudio recebido por perna
+
+O campo opcional `received_audio_codec` descreve o codec predominante recebido no fluxo RTP primário da linha de áudio, no instante da observação terminal. O código do RTPengine 12.5.1.31 escolhe o payload com mais pacotes nesse fluxo e omite o codec quando a amostra está vazia. O histórico usa a identidade da tentativa e a associação pelos tags SIP estabelecida no DELETE. Uma perna sem RTP ou com várias linhas de áudio ativas fica sem codec atribuído. O valor não substitui a lista de codecs do SDP nem a cronologia de renegociação.
+
+O leitor do journal aceita `m3` com 37 campos. Os 21 campos básicos e os 14 slots de qualidade preservam a ordem de `m2`. Os dois campos finais correspondem a entrada e saída, com ao menos um codec no formato `nome/taxa[/canais]`, até 32 bytes ASCII e RTP recebido na mesma perna. `-` representa campo ausente. O spool preserva a identidade e a forma canônica dos fatos anteriores. O PostgreSQL guarda a observação opcional no JSONB existente, e o Console exibe os codecs ao lado da observação final pela API.
+
+A ativação do emissor tem gate próprio. O formato deve ser opt-in com uma capacidade ABI dedicada e confirmação do leitor ativo no mesmo journal antes de habilitar o produtor. Publicação e restauração verificam essa condição antes da troca da configuração. O downgrade drena com o coletor compatível e preserva juntos o journal, os segmentos, o cursor e a fila. A operação legada continua emitindo os formatos `m1` e `m2`. Quota de conversão, falha de codificação e contador genérico do relay continuam com fontes de evidência próprias.
+
+Na candidata `59cfe137`, o PCAP da chamada PCMA após o reboot registrou o DELETE da tentativa recusada nos quadros 18–19, sem codec e com zero RTP recebido. O DELETE da chamada atendida, nos quadros 85–87, registrou `PCMA/8000` e oito pacotes RTP recebidos em cada perna. O índice da extração offline em `LuminorP7Recovery:/root/luminor-p7/v010-ng-codecs.naxfGu` tem SHA-256 `88fa0b0aa4288f7ddee22c5e25e8fc7050c78adfdc1acfb2df35e87a188e882a`.
+
+O recorte de leitura passou em Go 1.26.12 e PostgreSQL 17.12 no Ryzen. O replay idêntico manteve um único fato, e uma divergência entre `m2` e `m3` preservou o primeiro registro nas duas ordens. A regressão da API confirmou o campo opcional ao lado dos contadores. Em Chrome, a prova cobriu registros legados, uma perna observada e duas pernas observadas. A revisão independente conferiu as invariantes de compatibilidade e a semântica da apresentação. Passaram a suíte Go, vet e Race Detector da regressão do coletor. O índice em `LuminorP7Recovery:/root/luminor-p7/p7-media-codec-reader.Ri1Rqs` tem SHA-256 `638b64d6250cb2944e981ccca663c5bcfcd9aa80624649e1e765c2a2644655e6`.
+
+#### Validação da identidade e dos contadores
+
 A consulta de mídia e a exportação comercial conferem a tentativa e o horário de cada fato com as colunas persistidas em `call_media_attempt`. Qualquer divergência retorna HTTP 503. A consulta lê até 65 fatos ordenados pela tentativa, devolve até 64 e sinaliza truncamento. Uma sessão existente sem observações retorna uma lista vazia. A sessão ausente retorna HTTP 404.
 
 No Ryzen, Go 1.26.12 e PostgreSQL 17.12 em namespace isolado reproduziram HTTP 200 na consulta anterior com a tentativa divergente. A regressão passou com o leitor corrigido, incluindo divergências de tentativa e horário nos dois endpoints, RBAC, lista vazia, sessão ausente, truncamento e preservação de um contador de erros medido. A revisão independente confirmou o limite aplicado antes da junção e o escopo da consulta. Passaram `go test ./...`, `go vet ./...` e o Race Detector da regressão PostgreSQL. O índice em `LuminorP7Recovery:/root/luminor-p7/p7-media-identity.WezbEv` tem SHA-256 `8712a3339ac37c4a7647aac9502af875d1d2c68a582f2768b26ee4d7dfb35c12`. O contador do relay registra erros de recebimento no fluxo. A atribuição de uma falha à transcodificação tem evidência própria.

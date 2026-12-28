@@ -16,13 +16,16 @@ import (
 const (
 	mediaFields   = 21
 	qualityFields = 7
+	qualityEnd    = mediaFields + 2*qualityFields
 )
 
 func parseMediaAttemptLine(line []byte, node string) (Event, error) {
 	fields := strings.Split(string(line), "|")
 	v2 := fields[0] == "m2"
+	v3 := fields[0] == "m3"
 	if !(fields[0] == "m1" && len(fields) == mediaFields ||
-		v2 && len(fields) == mediaFields+2*qualityFields) {
+		v2 && len(fields) == qualityEnd ||
+		v3 && len(fields) == qualityEnd+2) {
 		return Event{}, ErrInvalid
 	}
 	if fields[1] != node || !eviDigest(fields[2], 16) || !eviDigest(fields[3], 32) {
@@ -56,16 +59,28 @@ func parseMediaAttemptLine(line []byte, node string) (Event, error) {
 		Ingress: mediatrace.Direction{RTP: streams[0], RTCP: streams[1]},
 		Egress:  mediatrace.Direction{RTP: streams[2], RTCP: streams[3]},
 	}
-	if v2 {
+	if v2 || v3 {
 		ingress, err := parseRTCPQuality(fields[mediaFields : mediaFields+qualityFields])
 		if err != nil {
 			return Event{}, err
 		}
-		egress, err := parseRTCPQuality(fields[mediaFields+qualityFields:])
-		if err != nil || ingress == nil && egress == nil {
+		egress, err := parseRTCPQuality(fields[mediaFields+qualityFields : qualityEnd])
+		if err != nil || v2 && ingress == nil && egress == nil {
 			return Event{}, ErrInvalid
 		}
 		observation.Ingress.Quality, observation.Egress.Quality = ingress, egress
+	}
+	if v3 {
+		ingress, egress := fields[qualityEnd], fields[qualityEnd+1]
+		if ingress == "" || egress == "" || ingress == "-" && egress == "-" {
+			return Event{}, ErrInvalid
+		}
+		if ingress != "-" {
+			observation.Ingress.ReceivedAudioCodec = ingress
+		}
+		if egress != "-" {
+			observation.Egress.ReceivedAudioCodec = egress
+		}
 	}
 	if !observation.Valid() {
 		return Event{}, ErrInvalid
