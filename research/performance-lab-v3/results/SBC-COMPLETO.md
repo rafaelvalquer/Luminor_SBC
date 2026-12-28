@@ -389,6 +389,14 @@ A repetição de c832/300 s completou as 3.884 chamadas com média de 833,052 se
 
 O executor invalidou a rodada pelo gate RTP. O replay contínuo passou com 64.629.762 registros e 7.626 direções estáveis. O replay monotônico também reprovou a correlação SIP/NG. Evidências em `E:/Luminor-SBC-evidence/bridge-c832-w300-i4-20261228-045642-b54d5e1b67` com resultado SHA-256 `406a98d4060f36f46cd0d5383762157981ff77c04da7cc4480f42a42c56afc79`. O refinamento c752/300 s iniciou em `E:/Luminor-SBC-evidence/bridge-c752-w300-i4-20261228-051519-7878f6ffc6`.
 
+Em c752/300 s, o 4×1 concluiu 3.804 chamadas a 10 CAPS, média de 753,005 sessões, 19.020 eventos CDR e zero resíduos. O SBC usou 349,50 s de CPU e 453,72 MiB de RSS. O gerador usou 30,729% do orçamento. O maior p99 RTP nos recortes ficou em 3,087 ms, com paridade de payload e zero descartes. A execução ficou `DEGRADED` por retorno `-11` do processo SIPp 3.7.3 que atende o shard 1.
+
+O último CSV do receptor registrou 475 chamadas concluídas, uma ativa e zero falhas. O PCAP confirmou os 476 pedidos BYE e respostas SIP 200 programados nesse shard, inclusive a última resposta, 137,238 ms após o último CSV. O log do receptor estava vazio. O resultado ficou fora do gate de processo e a causa do sinal permanece em investigação. SHA-256 do resultado `08c673a3b4027d3daa89533fae5984115e7024614128e7ace2cc52eb7749794a` e do replay do receptor `da421c81546990f62beecaf7f2752c171951a506a2bc9e809bcc1cd74d264332`.
+
+O cenário do receptor executa `rtp_stream`. O upstream registra uma correção de falha no encerramento de thread RTP a partir do SIPp 3.7.5. A semelhança justifica a qualificação, com a causa do caso local ainda em aberto. [Notas oficiais da versão](https://github.com/SIPp/sipp/releases/tag/v3.7.5)
+
+O SIPp 3.7.9 já presente no Ryzen carregou todas as dependências na mesma imagem Debian 13. A revisão `cb00260d` da branch `research/luminor-sbc-performance-v3-sipp` permite selecioná-lo por caminho e SHA-256. A sintaxe, os casos negativos, a montagem de leitura e nove regressões do comparador passaram. A revisão independente conferiu a identidade efetiva do SIPp, o splat nativo e a compatibilidade posicional. Faça o canário funcional antes de usar o gerador em c752.
+
 ## Resumo comparativo por bancada
 
 **Ryzen 9 5950X, Docker/WSL2.** Os patamares abaixo usam o SBC completo com o plano administrativo em execução. CPU em segundos dos processos do SBC e memória como RSS de pico do SBC. Os p99 SIP usam a captura monotônica de ingresso na janela sustentada e os RTP são os maiores por direção nos recortes. O jitter é o maior estimador por fluxo entre os recortes. Os replays das janelas aprovadas preservaram a sequência RTP na janela válida.
