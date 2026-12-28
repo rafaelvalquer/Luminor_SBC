@@ -17,6 +17,7 @@ fi
 
 own_net=$(readlink /proc/self/ns/net)
 pattern='qemu-system-x86|sipp|rtpengine|opensips'
+vm_suite='(^|[[:space:]])([^[:space:]]*/)?run-v[0-9]{3}-[^[:space:]/]+\.sh([[:space:]]|$)'
 while :; do
     stamp=$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)
     status=quiet
@@ -34,7 +35,15 @@ while :; do
     elif [[ $? != 1 ]]; then
         status=unknown
     fi
-    if [[ $status == quiet ]] && ! external_quiet; then status=unknown; fi
+    if [[ $status == quiet ]]; then
+        # Entre boots não há QEMU, mas o mesmo runner ainda pode iniciar outra VM.
+        if wrappers=$(pgrep -f "$vm_suite"); then
+            mapfile -t competitors <<< "$wrappers"
+            status=busy
+        elif [[ $? != 1 ]] || ! external_quiet; then
+            status=unknown
+        fi
+    fi
     printf '%s\t%s\t%s\n' "$stamp" "$status" "${competitors[*]}"
     [[ $status == quiet ]] || exit 2
     sleep 2
