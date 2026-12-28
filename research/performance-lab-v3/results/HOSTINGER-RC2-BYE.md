@@ -144,3 +144,23 @@ O SBC completo concluiu 3.900 chamadas por classe, sem falhas registradas pelo g
 | Maior jitter p99 por fluxo, ingresso / egresso | 7,864 / 7,877 ms | 6,210 / 2,301 ms |
 
 O replay amostral encontrou zero perda de sequência, duplicação e reordenação nos fluxos completos em ambas as direções. Os p99 de encaminhamento do Bridge ficaram em 2,275 e 3,788 ms. O gate suplementar de 5 ms para o p99 interno reprovou ambas as classes e o agregado de 18,307 ms. A reprovação pertence à rodada observada. O steal do SBC, acima dos 7,21% e 7,28% do Standard histórico, impede atribuir o delta à engine. O controle da ordem inversa foi bloqueado pelo preflight de disco com 1.945.000 KiB livres frente aos 2.319 MiB exigidos. [Manifestos e hashes](../EXECUTION_STATE.json)
+
+### Controle Standard na ordem inversa
+
+A autorização seguinte permitiu arquivar o PCAP Optimized recém-gerado e retirar apenas esse arquivo remoto depois da verificação do SHA-256 nos dois lados. O espaço disponível subiu de 1.945.000 para 2.580.272 KiB. O preflight oficial passou e o Standard Reference rodou no mesmo Perfil F corrigido, com 13+13 CAPS durante 300 s, o mesmo orçamento de duas vCPUs do SBC e a biblioteca Reference verificada pelo executor.
+
+O Standard concluiu 3.900 chamadas por classe, sem falhas registradas pelo gerador. O pico foi de 98 sessões, com zero resíduos e 39.000 marcos CDR. Os 3.120.000 registros de mídia foram capturados sem descarte no kernel. O slice acumulou 205,058 s de CPU e 891,89 MiB de memória de pico, sem throttling.
+
+| Métrica | Optimized | Standard na ordem inversa |
+| --- | ---: | ---: |
+| SIP/NG p99 Bridge | 18,551 ms | 10,630 ms |
+| SIP/NG p99 transcoding | 18,181 ms | 8,329 ms |
+| SIP/NG p99 total | 18,307 ms | 9,322 ms |
+| SIP INVITE→200 p99 Bridge / transcoding | 29,193 / 29,015 ms | 16,573 / 13,635 ms |
+| RTP Bridge p99 ida / volta | 2,275 / 3,788 ms | 0,945 / 0,861 ms |
+| Jitter p99 máximo Bridge, ingresso / egresso | 7,864 / 7,877 ms | 6,710 / 6,761 ms |
+| Jitter p99 máximo transcoding, ingresso / egresso | 6,210 / 2,301 ms | 7,980 / 1,686 ms |
+| Steal médio nas vCPUs do SBC | 23,68% / 23,67% | 16,04% / 16,00% |
+| Iowait médio na vCPU do PostgreSQL | 31,16% | 31,04% |
+
+O replay amostral do Standard confirmou zero perda de sequência, duplicação e reordenação nos fluxos completos. Ambos os braços da ordem inversa reprovaram o limite interno de 5 ms. O steal foi elevado e variou entre os braços. A ordem inversa é inconclusiva para atribuição de diferença à engine e fica fora do ranking de eficiência. O Standard permanece como referência aprovada da primeira ordem nesse perfil de oferta. A Hostinger ficou com 914.736 KiB livres após a drenagem. [Manifestos e hashes](../EXECUTION_STATE.json)

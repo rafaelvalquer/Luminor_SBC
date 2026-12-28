@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O controle Standard completou a ordem inversa na Hostinger, com 7.800 chamadas, zero sessões residuais e replay amostral RTP aprovado. O p99 interno reprovou em 10,630 ms no Bridge e 8,329 ms no transcoding, com steal médio em torno de 16%. O Optimized também reprovou, sob cerca de 23,68% de steal. A ordem inversa não qualifica eficiência nem capacidade superior. [Comparação](results/HOSTINGER-RC2-BYE.md#controle-standard-na-ordem-inversa)
+
 Com autorização específica, quatro capturas encerradas da Hostinger foram copiadas e verificadas no arquivo privado em E:. A retirada abriu 2.638.836 KiB no ext4 e permitiu repetir o Perfil F Optimized a 13+13 CAPS por 300 s. A rodada concluiu 7.800 chamadas, drenou as sessões e reprovou o p99 SIP/NG interno de 5 ms. O steal médio nas CPUs do SBC foi de aproximadamente 23,68%. A comparação continua inconclusiva e o controle Standard da ordem inversa teve preflight recusado no disco com 1.945.000 KiB livres. [Resultados](results/HOSTINGER-RC2-BYE.md#repetição-optimized-com-steal-elevado)
 
 O replay c1000/120 s confirmou 20,392 ms sem egresso na NG 22252 em 4×1, apesar de 436 ingressos e atividade nas três vizinhas. As outras três instâncias também tiveram lacunas acima de 11 ms. A próxima prova combina eventos UDP e tracefs, quando o Docker voltar a responder. [Replay c1000](results/CONSOLIDACAO-FINAL.md#refinamento-c1000-com-captura-ampliada)

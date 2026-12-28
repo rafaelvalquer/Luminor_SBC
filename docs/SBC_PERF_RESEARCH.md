@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A ordem inversa Optimized → Standard a 13+13 CAPS/300 s terminou na Hostinger. O Standard concluiu 7.800 chamadas, drenou as sessões e registrou 205,06 s de CPU e 891,89 MiB de memória de pico do slice. Reprovou o p99 interno em 10,630/8,329 ms. O Bridge teve p99 RTP amostral de 0,945/0,861 ms. O par permanece inconclusivo para eficiência devido à falha dos dois braços no gate interno e à diferença de steal. [Resultados e hashes](../research/performance-lab-v3/results/HOSTINGER-RC2-BYE.md#controle-standard-na-ordem-inversa)
+
 O arquivamento verificado de quatro PCAPs liberou 2,52 GiB na Hostinger. A repetição Optimized a 13+13 CAPS/300 s concluiu 7.800 chamadas e drenou as sessões, usando 248,17 s de CPU e 922,77 MiB de memória de pico do slice. O p99 SIP/NG interno de 18,551/18,181 ms reprovou Bridge e transcoding no limite de 5 ms. Steal médio de aproximadamente 23,68% limita a comparação com a referência. O Standard da ordem inversa foi recusado no preflight de disco. [Resultado](../research/performance-lab-v3/results/HOSTINGER-RC2-BYE.md#repetição-optimized-com-steal-elevado)
 
 O replay Bridge c1000/120 s confirmou 20,392 ms sem egresso da NG 22252 em 4×1, com 436 ingressos para ela enquanto as demais emitiam. O 1×4 exibiu até 1,847 ms sob o mesmo filtro. A evidência por instância é diagnóstica. A localização causal exige o próximo canário com eventos UDP e escalonamento. O Docker continua expirando e C: caiu para aproximadamente 14 MiB livres. [Reprodução e hashes](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#refinamento-c1000-com-captura-ampliada)

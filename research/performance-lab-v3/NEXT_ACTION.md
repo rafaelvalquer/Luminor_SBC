@@ -1,6 +1,6 @@
 # Próxima ação
 
-Na Hostinger, preserve a reprovação de qualidade do Optimized a 13+13 CAPS sob steal elevado. A ordem inversa ficou incompleta. Antes de repetir o par, qualifique espaço para os dois braços e confirme que o steal da bancada permite comparações equivalentes. [Medição](results/HOSTINGER-RC2-BYE.md#repetição-optimized-com-steal-elevado)
+Na Hostinger, preserve a ordem inversa encerrada a 13+13 CAPS. Os dois braços reprovaram p99 interno sob steal elevado e diferente. Retome a comparação só com janela de CPU comparável e disco suficiente para a retenção dos dois braços. [Medição](results/HOSTINGER-RC2-BYE.md#controle-standard-na-ordem-inversa)
 
 No próximo canário de Bridge, mantenha a instância NG 22252 no diagnóstico. Ela teve a maior lacuna de egresso do replay c1000, com tráfego de entrada e atividade nas três vizinhas. A próxima prova correlaciona os estágios UDP com tracefs no c32 ampliado antes de tentar reproduzir as pausas em carga maior. [Replay c1000](results/CONSOLIDACAO-FINAL.md#refinamento-c1000-com-captura-ampliada)
 
