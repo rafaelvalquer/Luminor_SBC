@@ -414,3 +414,6 @@ O coletor do soak conferiu o resumo histórico de 64 s com 240 chamadas por pern
 
 
 O launcher do soak passou a reconhecer a falha de qualquer uma das quatro pernas SIPp sem aguardar a primeira. A regressão reproduziu o atraso no launcher anterior e validou limpeza de filho suspenso. A suíte na imagem Debian do piloto passou 21 testes. Trata-se de correção do supervisor, com baselines de CPS, latência, jitter, CPU e RAM preservadas. O próximo controle permanece o piloto em fila, com mídia e drenagem observadas. [Supervisão do gerador](development/soak-ng-recovery.md#falha-de-uma-perna-sipp-durante-a-oferta).
+
+
+A reaplicação da captura histórica do soak confirmou 240 fluxos de 100 RTP e os tons nas quatro pernas, protegendo o PCAP contra escrita. Os controles do piloto passaram a detectar cobertura concentrada, duplicação e extensão de sequência incompatível com a fixture. A suíte passou 28 testes e os baselines de CPS, latência, jitter, CPU e RAM seguem vigentes. O próximo passo é concluir o piloto já enfileirado com as novas verificações. [Cobertura por fluxo](development/soak-ng-recovery.md#cobertura-rtp-por-fluxo-no-piloto).

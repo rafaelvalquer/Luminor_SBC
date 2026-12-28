@@ -1,9 +1,15 @@
+import argparse
 import json
 import os
 from pathlib import Path
 import runpy
 import struct
 import subprocess
+
+parser = argparse.ArgumentParser(description="Verify the sampled PCMA and G.729 tones in mixed.pcap.")
+parser.add_argument("--output", type=Path, default=Path("decoded-tones.json"),
+                    help="write the report to this path instead of the capture directory")
+args = parser.parse_args()
 
 tone_fraction = runpy.run_path(str(Path(os.environ.get("SOAK_SIP_INPUT", "/sip-input")) /
                                   "check-pcma-tones.py"))["tone_fraction"]
@@ -43,5 +49,5 @@ for group, (codec, frequency) in expected.items():
             matching += 1
     assert len(windows) >= 9 and matching >= .9 * len(windows), (group, frequency, matching, len(windows))
     result[group] = {'codec_payload': codec, 'frequency_hz': frequency, 'windows': len(windows), 'matched': matching}
-Path('decoded-tones.json').write_text(json.dumps(result, indent=2) + '\n')
+args.output.write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
 print(json.dumps(result))

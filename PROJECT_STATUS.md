@@ -72,6 +72,8 @@ O coletor do soak passou a exigir o resumo completo das quatro pernas antes da a
 
 O gerador do soak passou a recolher a falha de qualquer perna SIPp durante a oferta. A regressão reproduziu a espera bloqueada pela primeira perna. A correção preservou o código da perna que falhou, impediu a partida dos UAC após falha inicial de UAS e limpou um filho suspenso por SIGSTOP. Passaram 21 testes na imagem do piloto e revisão independente. [Supervisão e regressões](docs/development/soak-ng-recovery.md#falha-de-uma-perna-sipp-durante-a-oferta).
 
+O piloto do soak ganhou validação de tamanho, ordem, cadência e cobertura RTP por fluxo. A reaplicação ao PCAP histórico confirmou 240 fluxos e 24.000 RTP por perna. O verificador de tons também passou com captura somente leitura e saída separada. A suíte Linux passou 28 testes. [Captura, testes e índices](docs/development/soak-ng-recovery.md#cobertura-rtp-por-fluxo-no-piloto).
+
 ## Destino do 2xx tardio e publicação do diálogo
 
 A auditoria do bundle de bancada `3348fb06` confirmou três ACKs e dois BYEs pelo destino UDP da tentativa, além de CANCEL comum com 200, 487 e ACK. O verificador versionado passou no PCAP e em 14 regressões. O patch de `b2b_add_dlginfo` preserva os dados anteriores se a alocação falhar e publica o lifetime após instalar o novo diálogo. O módulo compilou em fonte OpenSIPS 3.6.10 com revisão independente. [Resultados e próximos gates](docs/development/routing-p5.md#destino-do-2xx-tardio-e-publicação-do-diálogo).
