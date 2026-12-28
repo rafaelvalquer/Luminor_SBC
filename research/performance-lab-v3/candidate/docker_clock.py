@@ -13,6 +13,7 @@ import time
 
 SOURCE = Path(__file__).resolve().parents[1] / "capacity/monotonic"
 CPU = 8
+IMMEDIATE_BUFFER_KIB = 16_384
 DESTINATION = Path("/evidence/clock-control")
 BINARY = Path("/clock-bin/luminor-clock-control")
 
@@ -59,8 +60,11 @@ def record_control(instances, marker_port, *, immediate=False):
     pin = ["taskset", "-c", str(CPU)]
     capture = pin + ["tcpdump"]
     if immediate:
-        capture.append("--immediate-mode")
-    capture += ["-n", "-i", "lo", "-Q", "in", "-y", "EN10MB", "-U", "-s", "0",
+        # Preserve immediate kernel delivery but avoid flushing the Windows bind mount per packet.
+        capture += ["--immediate-mode", "-B", str(IMMEDIATE_BUFFER_KIB)]
+    else:
+        capture.append("-U")
+    capture += ["-n", "-i", "lo", "-Q", "in", "-y", "EN10MB", "-s", "0",
                 "-Z", "root", "-w", str(DESTINATION / "wall.pcap"), expression]
     sensor = pin + [str(BINARY), *ports]
     pcap_log, ticks, sensor_log = (DESTINATION / name for name in ("tcpdump.log", "monotonic.bin", "probe.log"))
@@ -78,7 +82,9 @@ def record_control(instances, marker_port, *, immediate=False):
              "--control-only", *ports]
     report = json.loads(subprocess.check_output(audit, text=True))
     report["collector"] = {"cpu": CPU, "filter": expression, "source_sha256": digest(SOURCE / "socket_probe.c"),
-                           "executable_sha256": digest(BINARY)}
+                           "executable_sha256": digest(BINARY), "immediate": immediate,
+                           "pcap_buffer_kib": IMMEDIATE_BUFFER_KIB if immediate else None,
+                           "pcap_packet_flush": not immediate}
     with (DESTINATION / "protocol-report.json").open("x") as output:
         json.dump(report, output, indent=2)
         output.write("\n")
