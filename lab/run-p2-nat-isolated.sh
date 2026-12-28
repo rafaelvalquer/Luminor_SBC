@@ -96,6 +96,7 @@ table ip luminor_lab_nat {
         type nat hook postrouting priority srcnat; policy accept;
         oifname "nat-wan" ip saddr $uac ip daddr $sbc udp sport 21000 snat to $gateway:41000
         oifname "nat-wan" ip saddr $uac ip daddr $sbc udp sport 21010 snat to $gateway:41010
+        ${p4_set:+oifname "nat-wan" ip saddr $uac ip daddr $sbc udp sport 21001 snat to $gateway:41001}
         oifname "nat-wan" ip saddr $uac ip daddr $sbc udp sport 5060 snat to $gateway:5060
         oifname "nat-wan" ip saddr $uac ip daddr $sbc udp sport 5062 snat to $gateway:5062
         oifname "nat-wan" ip saddr $uac ip daddr $sbc tcp dport 5061 snat to $gateway
@@ -304,6 +305,9 @@ evidence = {"KERNEL", "MIXED"} if mode == "KERNEL" else {"USERSPACE"}
 assert len(streams) == 2 and all(stream["forwarding"] in evidence for stream in streams), streams
 print(f"PASS: both active RTP streams have {mode} forwarding evidence")
 PY
+if [[ -n $p4_set ]]; then
+    python3 -B "$repo/lab/check-p4-nat-rtcp.py" check "$client" "$active_ng" "$call_id" > rtcp-nat.json
+fi
 wait "$calling"
 wait "$called"
 kill -TERM "$sbc_capture" "$client_capture"
