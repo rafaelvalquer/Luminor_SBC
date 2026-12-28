@@ -48,7 +48,8 @@ def is_rtpcheck_exit(rc: int | None) -> bool:
     janela fixa e pode falhar em bordas de chamada/carga sem perda real; a
     decisão de mídia da campanha usa a amostra PCAP independente.
     """
-    return rc in (SIPP_EXIT_RTPCHECK_FAILED, -3)
+    # subprocess usa códigos negativos para indicar término por sinal.
+    return rc == SIPP_EXIT_RTPCHECK_FAILED
 
 
 def digest(path: Path) -> str:
