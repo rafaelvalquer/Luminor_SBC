@@ -12,7 +12,10 @@ import (
 	"github.com/rafaelvalquer/Luminor_SBC/internal/hepframe"
 )
 
-const listenerContextOverhead = 21 // :b1:IPv4:mask
+const maxListenerEndpoints = 64
+
+// :b2: followed by up to 64 comma-separated transport/IPv4/port tuples.
+const listenerContextOverhead = len(":b2:") + maxListenerEndpoints*(len("u255.255.255.255/65535")+1) - 1
 const maxDatagram = hepframe.MaxDatagram + listenerContextOverhead
 const maxLadderCorrelation = 162 + listenerContextOverhead
 const protocolTCP = 6
@@ -59,6 +62,54 @@ func (c listenerContext) matches(endpoint netip.AddrPort, protocol byte) bool {
 	}
 }
 
+func classifyListenerContext(value string, src, dst netip.AddrPort, protocol byte) (bool, bool, bool) {
+	list, b2 := strings.CutPrefix(value, "b2:")
+	if !b2 {
+		context, valid := parseListenerContext(value)
+		return context.matches(src, protocol), context.matches(dst, protocol), valid
+	}
+	type listener struct {
+		addr netip.AddrPort
+		kind byte
+	}
+	if strings.Count(list, ",") >= maxListenerEndpoints {
+		return false, false, false
+	}
+	seen := make(map[listener]struct{})
+	var localSrc, localDst bool
+	for field := range strings.SplitSeq(list, ",") {
+		if len(field) < 2 || !strings.ContainsRune("uts", rune(field[0])) {
+			return false, false, false
+		}
+		ip, port, found := strings.Cut(field[1:], "/")
+		if !found {
+			return false, false, false
+		}
+		endpoint, err := netip.ParseAddrPort(ip + ":" + port)
+		if err != nil || !endpoint.Addr().Is4() || endpoint.Addr().IsUnspecified() ||
+			endpoint.Addr().IsMulticast() || endpoint.Port() < 1024 || endpoint.String() != ip+":"+port {
+			return false, false, false
+		}
+		item := listener{endpoint, field[0]}
+		if _, duplicate := seen[item]; duplicate {
+			return false, false, false
+		}
+		seen[item] = struct{}{}
+		switch {
+		case protocol == protocolUDP && item.kind == 'u':
+			localSrc = localSrc || src == endpoint
+			localDst = localDst || dst == endpoint
+		case protocol == protocolTCP && (item.kind == 't' || item.kind == 's'),
+			protocol == protocolOpenSIPSTLS && item.kind == 's':
+			// Stream events may use an ephemeral local port. Historical TLS
+			// traces can also report TCP instead of protocolOpenSIPSTLS.
+			localSrc = localSrc || src.Addr() == endpoint.Addr()
+			localDst = localDst || dst.Addr() == endpoint.Addr()
+		}
+	}
+	return localSrc, localDst, true
+}
+
 // Event holds only the metadata which can enter the collector queue or database.
 type Event struct {
 	ID, Node, Boot, Direction, Method string
@@ -84,7 +135,7 @@ func decodeHEP(packet []byte, listeners map[netip.AddrPort]bool) (Event, error) 
 
 func decodeHEPWindow(packet []byte, listeners map[netip.AddrPort]bool, window diagnosticWindow) (Event, error) {
 	var event Event
-	chunks, err := hepframe.DecodeWithOverhead(packet, listenerContextOverhead)
+	chunks, err := hepframe.DecodeWithOverhead(packet, uint16(listenerContextOverhead))
 	if err != nil {
 		return event, errDatagram
 	}
@@ -143,12 +194,11 @@ func decodeHEPWindow(packet []byte, listeners map[netip.AddrPort]bool, window di
 	}
 	localSrc, localDst := listeners[src], listeners[dst]
 	if hasContext {
-		context, valid := parseListenerContext(hint)
+		var valid bool
+		localSrc, localDst, valid = classifyListenerContext(hint, src, dst, protocol)
 		if !valid {
 			return event, errDatagram
 		}
-		localSrc = context.matches(src, protocol)
-		localDst = context.matches(dst, protocol)
 	}
 	msg, ok := decodeSIP(chunks[15])
 	if !ok {

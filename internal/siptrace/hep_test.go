@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -127,10 +128,60 @@ func TestListenerContextTracksGenerationWithoutChangingTraceIdentity(t *testing.
 }
 
 func TestListenerContextRejectsMalformedHints(t *testing.T) {
-	for _, suffix := range []string{":", ":b2:192.0.2.20:1", ":b1:192.0.2.20:8", ":b1:0.0.0.0:1", ":b1:192.0.2.20:0"} {
+	for _, suffix := range []string{
+		":", ":b1:192.0.2.20:8", ":b1:0.0.0.0:1", ":b1:192.0.2.20:0",
+		":b2:", ":b2:192.0.2.20:1", ":b2:u192.0.2.20/5060,", ":b2:x192.0.2.20/5060",
+		":b2:u192.000.2.20/5060", ":b2:u192.0.2.20/05060", ":b2:u192.0.2.20/1023",
+		":b2:u192.0.2.20/65536", ":b2:u224.0.0.1/5060", ":b2:u0.0.0.0/5060",
+		":b2:u192.0.2.20/5060,u192.0.2.20/5060",
+	} {
 		if _, err := decodeHEP(packetFor(initial, fixtureID+suffix, false), nil); err == nil {
 			t.Errorf("accepted malformed listener context %q", suffix)
 		}
+	}
+}
+
+func TestListenerContextB2MatchesMultipleListenersAndPreservesIdentity(t *testing.T) {
+	peer := netip.MustParseAddrPort("192.0.2.10:5060")
+	const suffix = ":b2:u192.0.2.20/5062,t192.0.2.21/5072,s192.0.2.22/5061,u198.51.100.20/5064"
+	for _, test := range []struct {
+		local     string
+		protocol  byte
+		direction string
+	}{
+		{"192.0.2.20:5062", protocolUDP, "in"},
+		{"198.51.100.20:5064", protocolUDP, "in"},
+		{"198.51.100.20:5062", protocolUDP, "unknown"},
+		{"192.0.2.21:49154", protocolTCP, "in"},
+		{"192.0.2.21:49154", protocolOpenSIPSTLS, "unknown"},
+		{"192.0.2.22:49155", protocolOpenSIPSTLS, "in"},
+		{"192.0.2.22:49155", protocolTCP, "in"},
+	} {
+		t.Run(fmt.Sprintf("%s/%d", test.local, test.protocol), func(t *testing.T) {
+			local := netip.MustParseAddrPort(test.local)
+			legacyPacket := packetForEndpoints(initial, fixtureID, test.protocol, peer, local)
+			legacy, err := decodeHEP(legacyPacket, map[netip.AddrPort]bool{local: test.direction == "in"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			request, err := decodeHEP(packetForEndpoints(initial, fixtureID+suffix, test.protocol, peer, local), nil)
+			if err != nil || request.Direction != test.direction || request.ID != legacy.ID ||
+				request.TransactionKey != legacy.TransactionKey {
+				t.Fatalf("b2 request direction or identity differs: %+v %v", request, err)
+			}
+			if test.direction == "in" {
+				reply, err := decodeHEP(packetForEndpoints(initial, fixtureID+suffix, test.protocol, local, peer), nil)
+				if err != nil || reply.Direction != "out" || reply.TransactionKey != request.TransactionKey {
+					t.Fatalf("b2 reply direction or identity differs: %+v %v", reply, err)
+				}
+			}
+		})
+	}
+	first := netip.MustParseAddrPort("192.0.2.21:49154")
+	second := netip.MustParseAddrPort("192.0.2.22:49155")
+	ambiguous, err := decodeHEP(packetForEndpoints(initial, fixtureID+suffix, protocolTCP, first, second), nil)
+	if err != nil || ambiguous.Direction != "unknown" {
+		t.Fatalf("b2 stream direction with two local endpoints = %q, error = %v", ambiguous.Direction, err)
 	}
 }
 
@@ -180,6 +231,29 @@ func TestListenerContextPreservesLegacyDatagramBudget(t *testing.T) {
 	}
 	if _, err := decodeHEP(withChunks(rich, chunk(99, append(padding, 0))), nil); err == nil {
 		t.Fatal("listener context accepted an oversized canonical datagram")
+	}
+	var maximum []string
+	for i := range maxListenerEndpoints {
+		maximum = append(maximum, fmt.Sprintf("u192.168.100.%03d/65535", 100+i))
+	}
+	suffix := ":b2:" + strings.Join(maximum, ",")
+	if len(suffix) != listenerContextOverhead || listenerContextOverhead != 1475 {
+		t.Fatal("b2 wire limit does not match longest canonical encoding")
+	}
+	rich = packetFor(initial, fixtureID+suffix, false)
+	if _, err := decodeHEP(withChunks(rich, chunk(99, padding)), nil); err != nil {
+		t.Fatal("maximum b2 context consumed the legacy packet budget", err)
+	}
+	if _, err := decodeHEP(withChunks(rich, chunk(99, append(padding, 0))), nil); err == nil {
+		t.Fatal("maximum b2 context accepted an oversized canonical datagram")
+	}
+	var short []string
+	for i := range 65 {
+		short = append(short, fmt.Sprintf("u10.0.0.%d/1024", i+1))
+	}
+	tooMany := packetFor(initial, fixtureID+":b2:"+strings.Join(short, ","), false)
+	if _, err := decodeHEP(tooMany, nil); err == nil {
+		t.Fatal("b2 context accepted more than 64 endpoints")
 	}
 }
 

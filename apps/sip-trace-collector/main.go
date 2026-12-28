@@ -26,9 +26,15 @@ func main() {
 }
 
 func run() int {
-	if len(os.Args) == 2 && os.Args[1] == "listener-context-version" {
-		fmt.Println("b1")
-		return 0
+	if len(os.Args) == 2 {
+		switch os.Args[1] {
+		case "listener-context-version":
+			fmt.Println("b1")
+			return 0
+		case "listener-context-version-v2":
+			fmt.Println("b2")
+			return 0
+		}
 	}
 	listen := flag.String("listen", "127.0.0.1:9060", "private HEP3 UDP loopback address")
 	listeners := flag.String("sip-listeners", os.Getenv("LUMINOR_SIP_TRACE_LISTENERS"), "comma-separated SIP IP:port values")
@@ -127,7 +133,10 @@ func requireTLSDiagnosticSchema(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 func notifyReady(directory, socket string) error {
-	if err := publishListenerContext(directory); err != nil {
+	if err := publishListenerContext(directory, "listener-context", "b1"); err != nil {
+		return fmt.Errorf("publish SIP trace listener readiness: %w", err)
+	}
+	if err := publishListenerContext(directory, "listener-context-v2", "b2"); err != nil {
 		return fmt.Errorf("publish SIP trace listener readiness: %w", err)
 	}
 	connection, err := net.DialTimeout("unixgram", socket, time.Second)
@@ -142,19 +151,19 @@ func notifyReady(directory, socket string) error {
 	return err
 }
 
-func publishListenerContext(directory string) error {
+func publishListenerContext(directory, marker, version string) error {
 	file, err := os.CreateTemp(directory, ".listener-context-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(file.Name())
-	_, writeErr := fmt.Fprintf(file, "b1 %d\n", os.Getpid())
+	_, writeErr := fmt.Fprintf(file, "%s %d\n", version, os.Getpid())
 	modeErr := file.Chmod(0644)
 	closeErr := file.Close()
 	if err := errors.Join(writeErr, modeErr, closeErr); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), filepath.Join(directory, "listener-context"))
+	return os.Rename(file.Name(), filepath.Join(directory, marker))
 }
 
 func postgresConfig(path string) *pgxpool.Config {

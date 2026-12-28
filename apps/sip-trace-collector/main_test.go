@@ -30,8 +30,10 @@ func TestReadyNotificationIncludesCurrentListenerMarker(t *testing.T) {
 	if err != nil || string(payload[:n]) != "READY=1" {
 		t.Fatalf("readiness notification = %q, error = %v", payload[:n], err)
 	}
-	marker, err := os.ReadFile(filepath.Join(directory, "listener-context"))
-	if err != nil || string(marker) != fmt.Sprintf("b1 %d\n", os.Getpid()) {
-		t.Fatalf("readiness marker = %q, error = %v", marker, err)
+	for file, version := range map[string]string{"listener-context": "b1", "listener-context-v2": "b2"} {
+		marker, err := os.ReadFile(filepath.Join(directory, file))
+		if err != nil || string(marker) != fmt.Sprintf("%s %d\n", version, os.Getpid()) {
+			t.Fatalf("%s marker = %q, error = %v", file, marker, err)
+		}
 	}
 }

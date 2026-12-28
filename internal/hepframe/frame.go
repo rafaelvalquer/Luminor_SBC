@@ -18,7 +18,7 @@ func Decode(packet []byte) ([18][]byte, error) {
 
 // DecodeWithOverhead permits room for a small, caller-validated metadata extension.
 // The caller must verify that bytes beyond MaxDatagram belong to that extension.
-func DecodeWithOverhead(packet []byte, overhead uint8) ([18][]byte, error) {
+func DecodeWithOverhead(packet []byte, overhead uint16) ([18][]byte, error) {
 	var chunks [18][]byte
 	if len(packet) < 6 || len(packet) > MaxDatagram+int(overhead) || !bytes.Equal(packet[:4], []byte("HEP3")) ||
 		int(binary.BigEndian.Uint16(packet[4:6])) != len(packet) {
