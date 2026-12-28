@@ -42,6 +42,8 @@ No Call Intelligence, localize o Call-ID e compare as tentativas do Routing Trac
 
 Para registrar o codec recebido por perna, habilite `observability.media_codec_history` no perfil Standard e publique a revisão com o coletor compatível ativo. Encerre uma chamada de teste e confira os codecs na observação de mídia da tentativa no Call Intelligence. Se a guarda desabilitar a emissão na partida, restabeleça a saúde do coletor e execute uma nova ativação na janela de manutenção. [Contrato do histórico](management-api.md#codec-recebido-por-tentativa)
 
+Para diagnosticar uma recusa por limite de transcodificação, habilite `observability.media_offer_refusal_history` no perfil Standard. Confira se os pacotes de configuração, módulos OpenSIPS e spool declaram suporte a `mf1`. Uma vez ativo o perfil, consulte a causa na tentativa correspondente no Call Intelligence. Use o procedimento com armazenamento dedicado ao recuperar um backup que contenha esse histórico. [API e Console](management-api.md#recusa-de-transcodificação-por-tentativa) · [Restauração coordenada](restored-clean-debian13.md#captura-coordenada-da-observabilidade)
+
 Se a API, o Node Agent ou o PostgreSQL estiverem indisponíveis, use os diagnósticos locais para verificar sinalização e mídia separadamente. Após retomar a administração, confira a saúde do coletor e se CDR, Routing Trace e Ladder voltaram a refletir as chamadas. Para recuperação em outro Debian, valide os manifestos do bundle e do backup, prepare armazenamento dedicado e credenciais no destino e confira os arquivos, a chamada e o histórico após restaurar. [Restauração em Debian limpo](restored-clean-debian13.md)
 
 ## Preparar o conjunto distribuível

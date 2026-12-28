@@ -137,3 +137,9 @@ No Console 2.0, abra a chamada em Call Intelligence, consulte o Routing Trace e 
 `GET /api/v1/call-intelligence/calls/media` exige `siptrace:read` e recebe `node`, `boot` e `logical_call` do CDR. Cada item de `attempts` pode incluir `received_audio_codec` em `ingress` e `egress`, no formato `nome/taxa[/canais]`. O campo descreve o codec predominante recebido na observação terminal. Ele é omitido nas observações legadas e nas pernas sem evidência suficiente.
 
 Para ativar a emissão, publique um perfil Standard com `observability.media_codec_history` igual a `true`. A publicação e o rollback para uma revisão com essa opção exigem um coletor ativo que confirme o formato `m3` no mesmo journal de roteamento. Após a ativação, o executor confere se a configuração em execução manteve o parâmetro de emissão. [Compatibilidade e recuperação](../development/call-health-intelligence.md#codec-de-áudio-recebido-por-perna)
+
+## Recusa de transcodificação por tentativa
+
+Na mesma consulta de mídia, `attempts[].offer_refusal` pode trazer `transcoding_quota` quando a oferta inicial da tentativa é recusada pelo limite de transcodificação do RTPengine. O campo pertence à tentativa identificada por `attempt`. Abra **Mídia** ou **Linha do tempo** em Call Intelligence para ver a causa no Console.
+
+Ative `observability.media_offer_refusal_history` no perfil Standard. A publicação e o rollback para uma revisão com a opção ativa exigem que o spool confirme o formato `mf1` no journal ativo de roteamento. O histórico pode coexistir com `m3` e usa o mesmo armazenamento dedicado. [Contrato e recuperação](../development/call-health-intelligence.md#recusa-inicial-de-transcodificação-no-histórico)

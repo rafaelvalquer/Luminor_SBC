@@ -7,6 +7,8 @@ A [candidata com avaliação de Routing Trace](docs/installation/v0.1.0-qualific
 
 O [guia de administração e operação](docs/installation/unified-debian13.md#administração-e-operação) descreve acesso SSH, publicação, rollback, diagnóstico de chamadas e recuperação em Debian 13.
 
+A [prova instalada do histórico de recusas](docs/development/call-health-intelligence.md#recusa-inicial-de-transcodificação-no-histórico) confirma o caminho do controle NG até a consulta da tentativa, a retomada da sinalização sem o spool e o rollback para uma chamada PCMA no Ryzen.
+
 # 1. PAPEL E RESPONSABILIDADE
 
 Atue simultaneamente como:
