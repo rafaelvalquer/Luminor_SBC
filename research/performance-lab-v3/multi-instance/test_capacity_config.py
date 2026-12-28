@@ -14,6 +14,17 @@ class CapacityShardTests(unittest.TestCase):
 
 
 class CapacityLayoutTest(unittest.TestCase):
+    def test_rotating_four_relays_changes_only_cpu_assignment(self):
+        cpus = [16, 18, 20, 22]
+        control = capacity_layout(cpus, 4, 752, shards=8)
+        rotated = capacity_layout(cpus[1:] + cpus[:1], 4, 752, shards=8)
+        self.assertEqual([d.cpus for d in rotated.daemons], [(18,), (20,), (22,), (16,)])
+        original = control.evidence()
+        updated = rotated.evidence()
+        for before, after in zip(original["daemons"], updated["daemons"], strict=True):
+            del before["cpus"], after["cpus"]
+        self.assertEqual(original, updated)
+
     def test_same_four_shards_and_media_reservation_in_each_arm(self):
         base = "\n".join((SOCKET, "    # END ingress policy", "    # END destination policy",
                           ENGAGE, INIT, ""))

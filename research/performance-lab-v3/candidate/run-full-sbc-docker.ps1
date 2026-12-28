@@ -15,7 +15,8 @@ param(
     [string]$SippBinary,
     [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$SippSha256,
     [switch]$NgDiagnostic,
-    [switch]$SchedDiagnostic
+    [switch]$SchedDiagnostic,
+    [switch]$RotateRelayCpus
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,6 +42,9 @@ if ($SippBinary) {
 $Mode = $Mode.ToLowerInvariant()
 if (($NgDiagnostic -or $SchedDiagnostic) -and ($Mode -cne 'bridge' -or $Caps -ne 10 -or $Calls -gt 752 -or $Window -gt 120)) {
     throw 'O diagnóstico exige Bridge, 10 CAPS, até c752 e até 120 s.'
+}
+if ($RotateRelayCpus -and (!$SchedDiagnostic -or $Instances -ne 4)) {
+    throw 'A rotação de CPUs exige diagnóstico de escalonamento Bridge 4×1.'
 }
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
 $runtimePath = (Resolve-Path -LiteralPath $Runtime).Path
@@ -129,6 +133,7 @@ foreach ($relative in $sources) {
     sipp_override_sha256 = $sippOverrideHash
     ng_diagnostic = [bool]$NgDiagnostic
     sched_diagnostic = [bool]$SchedDiagnostic
+    rotate_relay_cpus = [bool]$RotateRelayCpus
     shards = 8; source_sha256 = $sourceHashes
 } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM (Join-Path $out 'launch-profile.json')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docker-isolated.sh') -Destination (Join-Path $out 'runner.sh')
@@ -206,7 +211,8 @@ try {
         '-e','LUMINOR_DOCKER_P4_FULL=1','-e','LUMINOR_DOCKER_P4_SHARD_COUNT=8','-e','LUMINOR_DOCKER_P4_RTP_QUIET=1',
         '-e','LUMINOR_DOCKER_P4_SAMPLE_GUARD=1','-e','HOME=/tmp','-e','TMPDIR=/tmp','-e','XDG_CONFIG_HOME=/tmp',
         '-e','NODE_PATH=/modules','-e',"LUMINOR_DOCKER_NG_DIAGNOSTIC=$([int]$NgDiagnostic.IsPresent)",
-        '-e',"LUMINOR_DOCKER_SCHED_DIAGNOSTIC=$([int]$SchedDiagnostic.IsPresent)"
+        '-e',"LUMINOR_DOCKER_SCHED_DIAGNOSTIC=$([int]$SchedDiagnostic.IsPresent)",
+        '-e',"LUMINOR_DOCKER_ROTATE_RELAY_CPUS=$([int]$RotateRelayCpus.IsPresent)"
     ) + $sippArgs + @(
         '--mount',"type=bind,source=$repo,target=/repo,readonly",
         '--mount',"type=bind,source=$runtimePath,target=/runtime,readonly",

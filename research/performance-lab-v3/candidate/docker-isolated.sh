@@ -10,7 +10,9 @@ shard_count=${LUMINOR_DOCKER_P4_SHARD_COUNT:-4}
 full=${LUMINOR_DOCKER_P4_FULL:-0}
 sipp_sha256=${LUMINOR_DOCKER_SIPP_SHA256:-}
 sched_diagnostic=${LUMINOR_DOCKER_SCHED_DIAGNOSTIC:-0}
+rotate_relay_cpus=${LUMINOR_DOCKER_ROTATE_RELAY_CPUS:-0}
 [[ $sched_diagnostic == 0 || $sched_diagnostic == 1 ]]
+[[ $rotate_relay_cpus == 0 || ( $rotate_relay_cpus == 1 && $sched_diagnostic == 1 ) ]]
 [[ $quiet == 0 || ( $quiet == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ $sample_guard == 0 || ( $sample_guard == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ -z $port_reserve || $profile != standard-c16 ]]
@@ -63,6 +65,10 @@ launch=()
 if [[ $sched_diagnostic == 1 ]]; then
     [[ $full == 1 && $profile == bridge && $caps == 10 && ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} == 1 ]]
     ((calls <= 752 && window <= 120))
+    if [[ $rotate_relay_cpus == 1 ]]; then
+        [[ $instances == 4 ]]
+        mode_args+=(--p4-rotate-relay-cpus)
+    fi
     tracefs=/clock-bin/tracefs
     helper=/clock-bin/trace-tid
     instance=luminor_bridge_$(od -An -N6 -tx1 /dev/urandom | tr -d '[:space:]')

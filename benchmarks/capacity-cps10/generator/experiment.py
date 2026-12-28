@@ -600,6 +600,8 @@ def main() -> int:
                         help="ativa CDR, Node Agent, Management API e Console no P4 Docker sem transcodificação")
     parser.add_argument("--p4-native-selection", action="store_true",
                         help="agrupa os sockets no mesmo set para seleção nativa do OpenSIPS")
+    parser.add_argument("--p4-rotate-relay-cpus", action="store_true",
+                        help="gira apenas as afinidades RTPengine no diagnóstico Bridge 4×1")
     parser.add_argument("--p4-port-reserve-pct", type=int, default=25,
                         help="reserva RTP do laboratório P4 por instância (0 a 100%%, padrão 25%%)")
     parser.add_argument("--strict-measurement", action="store_true",
@@ -688,6 +690,10 @@ def main() -> int:
     if args.p4_full_services and (mode not in P4_MODES or args.p4_instances not in (1, 2, 4)
                                   or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) != 4):
         parser.error("--p4-full-services exige P4 por trunk sem transcodificação com quatro CPUs do SBC")
+    if args.p4_rotate_relay_cpus and (
+        not args.bridge_engine_sched or not args.p4_full_services or args.p4_instances != 4
+    ):
+        parser.error("--p4-rotate-relay-cpus exige diagnóstico tracefs Bridge P4 completo com quatro instâncias")
     if args.p4_native_selection and args.p4_instances is None:
         parser.error("--p4-native-selection exige --p4-instances")
     if args.p4_port_reserve_pct != 25 and args.p4_instances is None:
@@ -709,9 +715,12 @@ def main() -> int:
         from audit_pcma_payload import audit as audit_p4_payload
         p4_codec = spec["uac_codec"]
         p4_media = scenarios.CODEC_PROFILE[p4_codec]
+        relay_cpus = parse_cpus(args.sbc_cpus)
+        if args.p4_rotate_relay_cpus:
+            relay_cpus = relay_cpus[1:] + relay_cpus[:1]
         try:
             p4_layout = capacity_layout(
-                parse_cpus(args.sbc_cpus), args.p4_instances, args.calls, native=args.p4_native_selection,
+                relay_cpus, args.p4_instances, args.calls, native=args.p4_native_selection,
                 port_reserve_pct=args.p4_port_reserve_pct, shards=args.shards)
         except ValueError as exc:
             parser.error(str(exc))
