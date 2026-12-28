@@ -1,5 +1,19 @@
 {
   "schema": 1,
+  "ryzen_native_g729_c600_control_after_emulator_exit": {
+    "classification": "INVALID_OBSERVED_HOST_CONTENTION_BEFORE_SUSTAINED_WINDOW",
+    "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c600-1x4-20261228-192023",
+    "observed_at_utc": "2026-12-28T19:20:31.198784698Z",
+    "qemu_pid": 2303,
+    "qemu_launcher": "run-v010-r3-g729-observed.sh",
+    "local_observations_sha256": "586095b0d84e78006ed6f8987d8887bc81ee033b738cf52b98b7fb037b20f94e",
+    "external_observations_sha256": "369ca7bb4b82faa4d2c39637a7beccbc1cbe1fc07ce516a5cfacfcf303513aa9",
+    "partial_sip_pcap_sha256": "22ba1bb20bb44655314f7e110ac8c1578ee4a8ede80c831213e6b91f0f76bc",
+    "partial_distinct_call_ids_with_invite_200": 308,
+    "capture_final_counters_available": false,
+    "terminal_result_available": false
+  },
   "hostinger_profile_f_disk_recheck": {
     "classification": "BLOCKED_DISK_PREFLIGHT",
     "at_utc": "2026-12-28T18:59:43Z",

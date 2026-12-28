@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+Após o encerramento do emulador, a primeira repetição nativa do G.729 c600 1×4 entrou no executor. O observador local detectou outra VM de regressão e interrompeu a rodada antes da sustentação. O replay parcial confirma tráfego SIP, sem janela comparável. [Manifesto](EXECUTION_STATE.json)
+
 A Hostinger reportou 894 MiB livres em `/var/tmp`, abaixo dos 2.319 MiB exigidos pelo Perfil F. As três amostras ociosas tiveram 0% de steal. A comparação remota segue pendente de espaço e de qualificação sob carga. [Preflight](EXECUTION_STATE.json)
 
 O gerador selado foi recuperado com o SHA-256 histórico e ABI validada no Debian. A sonda ampliada UDP/tracefs passou nos testes locais e está disponível no Perfil F nativo. O canário integrado e o par G.729 aguardam uma janela livre do emulador Windows e dos demais processos de laboratório. [Evidências](EXECUTION_STATE.json)
