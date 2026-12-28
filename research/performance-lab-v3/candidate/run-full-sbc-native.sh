@@ -81,12 +81,12 @@ monitor_pid=
 trial_pid=
 cgroup=
 stop_namespace() {
-    local parent=$1 init attempt
+    local parent=$1 attempts=$2 init attempt
     init=$(awk 'NF == 1 {print $1}' "/proc/$parent/task/$parent/children" 2>/dev/null || true)
     if [[ $init =~ ^[1-9][0-9]*$ && $(readlink "/proc/$init/root") == "$root" &&
           $(awk '/^NSpid:/ {print $NF}' "/proc/$init/status") == 1 ]]; then
         kill -TERM "$init" 2>/dev/null || true
-        for ((attempt=0; attempt<25; attempt++)); do
+        for ((attempt=0; attempt<attempts; attempt++)); do
             kill -0 "$parent" 2>/dev/null || break
             sleep .2
         done
@@ -99,8 +99,14 @@ cleanup() {
         kill -TERM "$monitor_pid" 2>/dev/null || true
         wait "$monitor_pid" 2>/dev/null || true
     fi
-    if [[ -n $trial_pid ]]; then stop_namespace "$trial_pid"; fi
-    if [[ -n $pg_pid ]]; then stop_namespace "$pg_pid"; fi
+    if [[ -n $trial_pid ]]; then
+        stop_namespace "$trial_pid" 150
+        if [[ ! -d $evidence/bridge && -d $root/scratch/bridge ]]; then
+            cp -a -- "$root/scratch/bridge" "$evidence/bridge-partial" ||
+                printf 'Cópia do scratch interrompida.\n' >> "$evidence/invalidated-host-observation.txt"
+        fi
+    fi
+    if [[ -n $pg_pid ]]; then stop_namespace "$pg_pid" 25; fi
     if [[ -n $cgroup ]]; then
         for group in "$cgroup/postgres" "$cgroup/sbc" "$cgroup"; do
             if [[ -d $group ]]; then rmdir -- "$group"; fi
