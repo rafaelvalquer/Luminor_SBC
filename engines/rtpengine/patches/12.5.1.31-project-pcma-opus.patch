@@ -1,0 +1,53 @@
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2543,7 +2543,13 @@ static int direction_active_payload(const struct codec_store *codecs, bool proje
+ 	if (codecs->codec_prefs.length != 1)
+ 		return -1;
+ 	const rtp_payload_type *pt = codecs->codec_prefs.head->data;
+-	if (pt->clock_rate != 8000 || pt->channels != 1 || pt->codec_opts.len || pt->rtcp_fb.length)
++	if (pt->codec_opts.len || pt->rtcp_fb.length)
++		return -1;
++	static const str opus = STR_CONST_INIT("opus");
++	if (project_negotiated && pt->payload_type >= 96 && pt->payload_type <= 127
++			&& pt->clock_rate == 48000 && pt->channels == 2 && !str_casecmp_str(&pt->encoding, &opus))
++		return pt->payload_type;
++	if (pt->clock_rate != 8000 || pt->channels != 1)
+ 		return -1;
+ 	if (pt->payload_type == 8 && !str_cmp(&pt->encoding, "PCMA") && !pt->format_parameters.len)
+ 		return 8;
+@@ -2716,6 +2722,7 @@ static bool deferred_direction_pair(const struct call_dialogue_plan *dialogue,
+ 	int src_pt = direction_active_payload(&source->codecs, project_negotiated);
+ 	int dst_pt = direction_active_payload(&dest->codecs, project_negotiated);
+ 	bool transcoding = src_pt != dst_pt;
++	bool opus_pair = project_negotiated && ((src_pt >= 96 && dst_pt == 8) || (src_pt == 8 && dst_pt >= 96));
+ 	bool upgrade = transition == BRIDGE_CODEC_UPGRADE;
+ 	bool downgrade = transition == BRIDGE_CODEC_DOWNGRADE;
+ 	int proposed_pt = direction_payload(&sp->codecs);
+@@ -2731,7 +2738,7 @@ static bool deferred_direction_pair(const struct call_dialogue_plan *dialogue,
+ 			|| (downgrade && ((answering ? src_pt : dst_pt) != 18
+ 					|| (proposed_pt != 8 && proposed_pt != 0)
+ 					|| proposed_pt != (answering ? dst_pt : src_pt)))
+-			|| (transcoding && src_pt != 18 && dst_pt != 18)
++			|| (transcoding && !opus_pair && (src_pt >= 96 || dst_pt >= 96 || (src_pt != 18 && dst_pt != 18)))
+ 			|| !!MEDIA_ISSET(source, TRANSCODING) != transcoding || !!MEDIA_ISSET(dest, TRANSCODING) != transcoding
+ 			|| (transcoding && (!direction_transcoder_matches(source, dest, src_pt, dst_pt)
+ 					|| !direction_transcoder_matches(dest, source, dst_pt, src_pt)))
+@@ -3283,15 +3290,15 @@ static const char *deferred_direction_ng(ng_buffer *ngbuf, bencode_item_t *input
+ 	prepare_direction_change(&changes[0], dialogue.sender->medias->pdata[0], send, recv);
+ 	prepare_direction_change(&changes[1], dialogue.recipient->medias->pdata[0], recv, send);
+ 	struct codec_quota_vector projected = {0};
+-	if (transcoding) {
++	if (transcoding && (source_pt == 18 || direction_active_payload(&plan.codecs, project_negotiated) == 18)) {
+ 		bool source_g729 = source_pt == 18;
+ 		int g711_pt = source_g729 ? direction_payload(&plan.codecs) : source_pt;
+ 		bool pcmu = g711_pt == 0;
+ 		projected.units[pcmu ? CODEC_QUOTA_PCMU_TO_G729 : CODEC_QUOTA_PCMA_TO_G729] = source_g729 ? recv : send;
+ 		projected.units[pcmu ? CODEC_QUOTA_G729_TO_PCMU : CODEC_QUOTA_G729_TO_PCMA] = source_g729 ? send : recv;
+-		if (!call_codec_direction_begin(call, projected))
+-			return "Codec conversion limit reached";
+ 	}
++	if (transcoding && !call_codec_direction_begin(call, projected))
++		return "Codec conversion limit reached";
+ 	for (unsigned int i = 0; i < G_N_ELEMENTS(changes); i++) {
+ 		exchange_direction_change(&changes[i]);
+ 		if (!direction_change_applied(&changes[i], transmit[i], transmit[1 - i])) {

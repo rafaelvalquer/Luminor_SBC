@@ -14,7 +14,15 @@ if [[ $version == *+w2deferred* ]]; then
     echo 'Pass a base Debian version outside the reserved +w2deferred namespace.' >&2
     exit 2
 fi
-if [[ ${4:-} == --rtcp-w2-deferred ]]; then version+=+w2deferred1; fi
+capability=negotiated-v2
+if [[ ${4:-} == --rtcp-w2-deferred ]]; then
+    if [[ ${LUMINOR_RTPENGINE_NEGOTIATED_V3:-0} == 1 ]]; then
+        version+=+w2deferred2
+        capability=negotiated-v3
+    else
+        version+=+w2deferred1
+    fi
+fi
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 archive=$(realpath -e -- "$2")
 mkdir -- "$3"
@@ -54,7 +62,7 @@ if [[ ${4:-} == --rtcp-w2 || ${4:-} == --rtcp-w2-deferred ]]; then
 fi
 if [[ ${4:-} == --rtcp-w2-deferred ]]; then
     sed -i '/^Description:/i X-Luminor-RTCP-W2-Deferred: sip-ng-receipts-v1' "$stage/DEBIAN/control"
-    sed -i '/^Description:/i X-Luminor-W2-Fixed-Codecs: negotiated-v2' "$stage/DEBIAN/control"
+    sed -i "/^Description:/i X-Luminor-W2-Fixed-Codecs: $capability" "$stage/DEBIAN/control"
 fi
 
 package="luminor-sbc-rtpengine_${version}_amd64.deb"

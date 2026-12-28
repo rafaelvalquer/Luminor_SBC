@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Build the candidate against the verified Debian source archive.
 set -euo pipefail
+opus_mode=${LUMINOR_RTPENGINE_NEGOTIATED_V3:-0}
+if [[ $opus_mode != 0 && ( $opus_mode != 1 || ${3:-} != --rtcp-w2-deferred ) ]]; then
+    echo 'LUMINOR_RTPENGINE_NEGOTIATED_V3=1 requires --rtcp-w2-deferred' >&2
+    exit 2
+fi
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 archive=$(realpath -e -- "${1:?provide the RTPengine 12.5.1.31 source archive}")
 out=$(realpath -m -- "${2:?provide a new output directory}")
@@ -73,6 +78,9 @@ if [[ ${3:-} == --rtcp-w2 || ${3:-} == --rtcp-w2-deferred ]]; then
     if [[ $3 == --rtcp-w2-deferred ]]; then
         patch -F0 -p1 < "$patches/12.5.1.31-bind-deferred-rtcp-branch.patch"
         patch -F0 -p1 < "$patches/12.5.1.31-project-negotiated-deferred-sdp.patch"
+        if [[ $opus_mode == 1 ]]; then
+            patch -F0 -p1 < "$patches/12.5.1.31-project-pcma-opus.patch"
+        fi
     fi
 fi
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
