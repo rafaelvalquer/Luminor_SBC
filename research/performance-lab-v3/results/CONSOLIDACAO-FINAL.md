@@ -75,6 +75,14 @@ O Perfil F em loopback usa vCPUs 16, 18, 20 e 22 para o SBC. Gerador SIPp 3.7.9 
 
 As tentativas c2000/60 s a 10 CAPS foram recusadas antes do primeiro diálogo em 1×4 e 4×1. O controle RTP precisa de janela maior que a duração do diálogo mais 1,160 s. Duração base de c2000 a 10 CAPS é 200 s. O reteste serial usa c2000/300 s, em execução a partir de bridge-c2000-w300-i1-20261228-143408-adaaef8bcc. Nenhuma contagem das tentativas de 60 s entra na comparação. [Estado de execução](../EXECUTION_STATE.json) · [Executor](../candidate/README.md#bancada-dedicada-para-capacidade)
 
+### Resultado do controle 1×4
+
+Na janela de 300 s, o controle manteve 2.001,14 chamadas ativas em média e concluiu 5.052 de 5.052 a 10,0033 CAPS. Foram zero retransmissões SIP, 25.260 marcos CDR conciliados no PostgreSQL, Console aprovado e zero sessões NG residuais. O p99 de estabelecimento pelo relógio de parede foi de 57,925 ms. O SBC acumulou 981,78 s de CPU em 299 s amostrados (82,089% do orçamento das quatro vCPUs), dos quais 960,26 s no RTPengine e 8,25 s no OpenSIPS. O RSS do SBC alcançou 440,14 MiB e o gerador usou 76,618% de suas quatro vCPUs, com RSS de 276,75 MiB.
+
+O executor classificou a rodada como `INVALID_MEASUREMENT`. O recorder contínuo fechou com 202.032.193 registros e 95.582 descartes no kernel. O segundo recorte atingiu o limite de 800.000 pacotes. O primeiro e o terceiro recortes não descartaram pacotes e mediram p99 RTP agregado de 23,902 e 20,113 ms, acima dos 5 ms do projeto. O maior jitter amostral foi de 16,597 ms. A perda RTP do SBC na janela completa permanece indeterminada. Os dados de CPU e sinalização caracterizam o ensaio, com a comparação de eficiência condicionada aos gates dos dois braços.
+
+O braço 4×1 começou em `bridge-c2000-w300-i4-20261228-144716-8a9dce4e5a` após a drenagem. O SHA-256 do resultado 1×4 é `e1ad0a8887a5652e66b832c8cadf94e2c9818c1481d20c41a001be5127109f9a`, e o do log do recorder é `4a6fa801d332a657c2594647f09ddbbbfe57889017110f6acf1f07877689b92a`. [Caminhos e hashes](../EXECUTION_STATE.json)
+
 ## Reprodução do par Bridge
 
 Execute em uma worktree completa da revisão experimental com o runtime selado, os binários Go dos serviços e o build do Console conforme o [guia do laboratório](https://github.com/rafaelvalquer/Luminor_SBC/blob/190bb183/research/performance-lab-v3/candidate/README.md#bancada-dedicada-para-capacidade). O recorte inicial usa o mesmo launcher de 190bb183 nos dois braços. O [preflight publicado](https://github.com/rafaelvalquer/Luminor_SBC/commit/ed89ef3b) antecipa a validação da duração e da packetização nas execuções futuras. Passou em nove casos no PowerShell e em revisão independente das fronteiras numéricas.

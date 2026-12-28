@@ -2,7 +2,7 @@
 
 ## Comparação direta de capacidade no SBC completo
 
-O Ryzen iniciou o controle Bridge 1×4 em c2000/300 s a 10 CAPS, seguido pelo 4×1 se a bancada drenar. As tentativas c2000/60 s foram recusadas antes da carga porque o diálogo dura 200 s. A âncora histórica c2000/300 s tem CPU 81,076%, RSS 351,83 MiB e SIP/RTP p99 58,664/10,288 ms sob um perfil anterior. A comparação atual mede qualidade e custo das topologias com os gates completos. Próxima ação é auditar os dois braços, incluindo a cobertura do relógio e do gerador. [Matriz](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md)
+O controle Bridge 1×4 c2000/300 s completou 5.052 chamadas a 10,0033 CAPS e drenou a zero. CPU 981,78 s, RSS 440,14 MiB, SIP p99 57,925 ms, RTP p99 de 23,902 e 20,113 ms nos dois recortes sem descarte. A captura contínua teve 95.582 descartes. O 4×1 iniciou com a mesma configuração. As tentativas c2000/60 s foram recusadas antes da carga porque o diálogo dura 200 s. A âncora histórica c2000/300 s tem CPU 81,076%, RSS 351,83 MiB e SIP/RTP p99 58,664/10,288 ms sob um perfil anterior. A comparação atual mede qualidade e custo das topologias com os gates completos. Próxima ação é auditar os dois braços, incluindo a cobertura do relógio e do gerador. [Matriz](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md)
 
 Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de continuidade:
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado

@@ -2,7 +2,7 @@
 
 ## Consolidação de performance
 
-O Bridge c2000 a 10 CAPS entrou em comparação serial no Ryzen, com 1×4 e 4×1 no mesmo orçamento de quatro vCPUs. As duas tentativas de 60 s terminaram no preflight de duração. A comparação usa a janela histórica de 300 s. [Consolidação e rastreabilidade](research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md)
+O Bridge c2000 a 10 CAPS entrou em comparação serial no Ryzen, com 1×4 e 4×1 no mesmo orçamento de quatro vCPUs. As duas tentativas de 60 s terminaram no preflight de duração. Na janela de 300 s, o 1×4 concluiu 5.052 chamadas e drenou a zero. A captura contínua registrou 95.582 descartes e invalidou a rodada. O 4×1 iniciou após a drenagem. [Consolidação e rastreabilidade](research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md)
 
 ## Bridge completo no laboratório de performance
 
