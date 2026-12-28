@@ -168,6 +168,14 @@ Os três braços concluíram o CDR no PostgreSQL e drenaram as sessões. O 4×1 
 
 O replay suplementar do 4×1 confirmou as 1.148 origens CDR, 11.388.162 registros, 2.156 direções estáveis, zero perda detectada e os três recortes de payload. O maior p99 direcional de RTP foi de 3,589 ms e o p99 SIP monotônico de ingresso de 4,291 ms. O veredito original permanece inválido. Na repetição em ordem inversa, o 4×1 passou no executor com 1.148 concluídas, CPU de 47,42 s, 429,16 MiB de RSS e RTP p99 de até 2,931 ms, com 0 descartes nas capturas SIP e RTP. O controle 1×4 passou com 1.148 chamadas, CPU de 65,54 s, RSS de 325,16 MiB e RTP p99 de 0,929 ms. Os dois braços passaram os sete gates e o replay SIP, RTP e CDR. Uma observação incompleta do host às 15:48:22 UTC excluiu o 4×1 do comparador. O próximo braço repete somente 4×1, sob a mesma configuração e a exigência de cobertura integral. [Hashes e métricas comparativas](../EXECUTION_STATE.json)
 
+A repetição isolada recuperou a cobertura do host, com 12 amostras válidas na janela. O 4×1 completou 1.148 chamadas a 10 CAPS, média de 497,099 ativas, 52,65 s de CPU, RSS de 340,89 MiB e RTP p99 de até 2,219 ms. O 1×4 de comparação teve o mesmo total concluído, 65,54 s de CPU e 325,16 MiB. A redução pareada foi de 19,67% de CPU/pacote no SBC, 21,48% no RTPengine e 10,82% no contêiner. O RSS do SBC subiu 4,84% no par elegível. O comparador validou carga, fontes, bibliotecas, CDR, observador e relógio.
+
+Os ganhos elegíveis 2×2 e 4×1 vêm de pares com controles distintos. O RSS de 4×1 variou entre 340,89 e 429,25 MiB nos ensaios e a diferença de custo entre 2×2 e 4×1 requer comparação direta repetida. Os ensaios confirmam a redução de CPU frente a 1×4 em c496 para ambos os perfis. [Comparadores e hashes](../EXECUTION_STATE.json)
+
+### Comparação acima da referência Ryzen
+
+Após qualificar o 4×1 em c496, o par 1×4 → 4×1 iniciou G.729 c600 a 10 CAPS por 90 s. A oferta fica 20% acima do patamar histórico c500. O teste permite medir capacidade e qualidade diretamente na bancada atual, com o mesmo perfil nos dois braços.
+
 ## Reprodução do par Bridge
 
 Execute em uma worktree completa da revisão experimental com o runtime selado, os binários Go dos serviços e o build do Console conforme o [guia do laboratório](https://github.com/rafaelvalquer/Luminor_SBC/blob/190bb183/research/performance-lab-v3/candidate/README.md#bancada-dedicada-para-capacidade). O recorte inicial usa o mesmo launcher de 190bb183 nos dois braços. O [preflight publicado](https://github.com/rafaelvalquer/Luminor_SBC/commit/ed89ef3b) antecipa a validação da duração e da packetização nas execuções futuras. Passou em nove casos no PowerShell e em revisão independente das fronteiras numéricas.

@@ -1,4 +1,6 @@
 # Próxima ação
+O G.729 4×1 recuperou a cobertura e passou no par c496, com 19,67% menos CPU/pacote. Conclua o par c600/90 s a 10 CAPS, audite os dois braços e avance somente com formas comparáveis de captura e mídia. [Consolidação](results/CONSOLIDACAO-FINAL.md)
+
 
 O par Bridge c2000/300 s a 10 CAPS concluiu com os dois braços inválidos. C1000/120 s confirmou falha RTP do 4×1 em captura íntegra. O 1×4 aprovou a auditoria suplementar e mantém o resultado original inválido. O canário G.729 4×1 passou. Conclua a comparação 2×2, 1×4 e 4×1 em c496/60 s a 10 CAPS e audite os três braços antes de selecionar a configuração. Audite a sinalização, CDR e os recortes sem descarte sem atribuir ao SBC uma perda de captura. Preserve as tentativas c2000/60 s como preflight recusado. Suba a carga apenas após dois braços elegíveis. Em caso de falha, identifique o primeiro gate e refine entre a maior aprovação do Perfil F e a falha observada. [Consolidação](results/CONSOLIDACAO-FINAL.md)
 
