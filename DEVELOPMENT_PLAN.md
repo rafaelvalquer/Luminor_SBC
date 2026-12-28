@@ -17,7 +17,7 @@ Os critérios de cada fase e da homologação continuam definidos no plano mestr
 
 ## Finalização da v0.1.0
 
-O manifesto de bancada `56ce1736` confirmou instalação, publicação e rollback PCMA ↔ Opus com histórico de codec por perna. O arquivo com recuperação e o SBOM têm hashes próprios e os 32 pacotes Debian têm evidência de licença. [Composição e provas](docs/installation/v0.1.0-qualification-report.md#composição-de-bancada-com-histórico-de-codecs)
+O manifesto de bancada `56ce1736` confirmou instalação, publicação e rollback PCMA ↔ Opus com histórico de codec por perna. O destino limpo recuperou o mesmo histórico. O arquivo com recuperação e os SBOMs têm hashes próprios e os 32 pacotes Debian têm evidência de licença. A auditoria da P7 registra a persistência da causa de recusa de transcodificação como pendência separada. [Composição e provas](docs/installation/v0.1.0-qualification-report.md#composição-de-bancada-com-histórico-de-codecs) · [Auditoria funcional](docs/development/v0.1.0-finalization.md#funcionalidades)
 
 Acompanhe o estado da composição e os bloqueios no [status](PROJECT_STATUS.md) e use a [matriz da seção 50](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010) para fechar o cenário integral. As referências históricas de capacidade ficam vinculadas às respectivas topologias. A rodada atual usa o Ryzen para instalação, SIP, mídia, publicação e recuperação. A campanha de 72 horas está dispensada.
 

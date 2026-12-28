@@ -1,5 +1,20 @@
 # Restauração integrada em Debian 13 limpo
 
+## Restauração do histórico de codecs em 56ce1736
+
+Dois Debian 13 QEMU sem NIC instalaram a composição `56ce1736` no Ryzen. A origem publicou as duas orientações PCMA ↔ Opus, reverteu o perfil e capturou a configuração e o histórico com o PostgreSQL acessível por socket Unix. O disco preservado foi montado somente para leitura no destino.
+
+O restaurador de `f128f0c4` passou o preflight com o coletor parado. Após a recuperação, `opensips.cfg`, `rtpengine.conf` e `observability-compiler.env` conferiram com o backup. O coletor retomou a leitura e confirmou a capacidade `m3` no journal restaurado. As respostas autenticadas para as duas chamadas e o inventário dos 501 pacotes instalados ficaram idênticos entre origem e destino. Os workflows [52404028240](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/52404028240) e [52404028255](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/52404028255) passaram na correção.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| Manifesto do snapshot | `68692a104faeabc75c909910b8cfa56c84197e5575c8695e409b99607e8ecda5` |
+| Disco do backup | `6c5cb2591e000047b4cb54f1a5cd5daf409b0e8e3e957baea6f51f0137e73f81` |
+| Histórico da API na origem e no destino | `421e9c259c001c16f8a3694485683efa76350b8356f5fe5d221edb5a3a8b8bbe` |
+| Índice do ensaio no destino | `af1475efff06e1bb9c6df19df23cdd2786ad4dd67cb83594030cab98fe9d8a51` |
+
+A origem está em `LuminorP7Recovery:/root/luminor-p7/v010-m3-installed.cHUYa6` e o destino em `LuminorP7Recovery:/root/luminor-p7/v010-m3-installed.Q0MV8M`. [Arquivo reproduzido e auditoria dos codecs](v0.1.0-qualification-report.md#composição-de-bancada-com-histórico-de-codecs)
+
 ## Restauração e reboot da candidata 59cfe137
 
 O Ryzen instalou a candidata `59cfe137` em dois Debian 13 QEMU. A origem concluiu a sequência SSH, Console, política de rotas, rollback e continuidade administrativa. Também validou a consulta de mídia e a exportação na API instalada antes da captura coordenada. O destino instalou o mesmo manifesto a partir do arquivo com recuperação e montou o disco de backup somente para leitura.
