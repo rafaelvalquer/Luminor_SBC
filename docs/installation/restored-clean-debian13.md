@@ -1,5 +1,17 @@
 # Restauração integrada em Debian 13 limpo
 
+## Preparar os endereços no destino
+
+O backup reúne os arquivos de configuração publicados do OpenSIPS e do RTPengine. Provisione os endereços locais e as VLANs no Debian de destino pelo mesmo gerenciador de rede usado em produção. Confira no perfil e no arquivo de mídia os endereços de bind, as portas e os endereços anunciados que a restauração deve recuperar.
+
+Antes de ativar os serviços, compare o inventário do destino com os binds exigidos pelo backup. Use `ip -brief address` para conferir os endereços locais. Após a restauração e um reboot, confirme o listener SIP com `ss` e valide em uma chamada de controle o endereço de mídia negociado no SDP e usado no fluxo RTP em ambas as direções. Guarde o inventário de rede e a evidência da chamada junto ao recibo da restauração. [Instalação com endereços separados](unified-debian13.md)
+
+## Endereços SIP e mídia separados em ecb3679a
+
+Em Debian 13 amd64 sem NIC no Ryzen, o manifesto `ecb3679a` instalou SIP em `192.168.56.20` e RTPengine em `192.168.56.22` com `--media-ip`. A API publicou o listener mTLS em `192.168.56.21:5061`. A chamada negociou TLS 1.3 nas duas pernas e oito amostras PCMA por ponta. O PCAP mostrou tráfego RTP nas duas direções entre o bind `.22` e os dois peers autorizados.
+
+O backup registrou a configuração do listener e da interface de mídia. Em `LuminorP7Recovery:/root/luminor-p7/v010-address-restore.Tl0IJc/capture/evidence`, o manifesto tem SHA-256 `a29a4afdc17e6f072842a6bc355bd4b0083dd2664bf897b1e1490ecb7a92cd15` e o PCAP tem SHA-256 `00e9adb98d1b92d9c9c736b0caef3eac0b1e92283a616724acd43cf5a74186b9`. A primeira execução encerrou após gerar o backup porque a fixture procurou o socket NG no estado quiescente. A repetição faz essa verificação com as engines em execução no destino.
+
 ## Restauração e reboot do Ladder b2 em 1bc61b69
 
 O manifesto `1bc61b6961b1046d2bbc0f20a52d3dbc02533d644887578d31826c7d295ef5f7` passou backup e restore em dois Debian 13 QEMU no Ryzen, com o Alpha `5ffe50b0`. A API publicou o listener mTLS nomeado em 192.168.56.21:5061, preservou o SIP Ladder b2 e recuperou o serviço e seu histórico no destino. As recusas de digest divergente e de chave ausente preservaram o estado observado. Após o segundo boot do destino, passaram a conferência dos quatro arquivos de configuração e revisão, as nove unidades, o acesso HTTP e a drenagem do RTPengine.
