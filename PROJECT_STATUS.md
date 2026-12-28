@@ -52,7 +52,9 @@ A prova nativa da fila de saída do RTPengine fixado reproduziu 133→132 ao atr
 
 A candidata de laboratório da P2 preservou a ordem da fila RTP com o pacote anterior na árvore e com o callback anterior em andamento. Passaram reinserção, remoção seletiva, drenagem, envio imediato raw e UBSan. A suíte de laboratório passou 220 testes em Linux. [Candidata e índices](docs/development/media-p2.md#candidata-para-a-fila-de-saída-rtp).
 
-Em Debian 13 QEMU, o controle forçado reproduziu a ultrapassagem do pacote 132 pelo 133. A candidata preservou 132→133 com a mesma pausa. Os quatro braços entregaram 36 RTP por direção, com RTCP bilateral e drenagem completa. A matriz na candidata também passou Bridge PCMA/PCMU, G.729, failover por 503, re-INVITE e rollback. A integração depende do par Debian sem instrumentação, chamadas simultâneas, DTMF e comparação de capacidade. A P7 externa aguarda ext4 em dispositivo separado. [Capturas e índices](docs/development/media-p2.md#candidata-para-a-fila-de-saída-rtp).
+Em Debian 13 QEMU, o controle forçado reproduziu a ultrapassagem do pacote 132 pelo 133. A candidata preservou 132→133 com a mesma pausa. Os quatro braços entregaram 36 RTP por direção, com RTCP bilateral e drenagem completa. A matriz na candidata também passou Bridge PCMA/PCMU, G.729, failover por 503, re-INVITE e rollback. A integração depende da avaliação em chamadas simultâneas e da comparação de capacidade. A P7 externa aguarda ext4 em dispositivo separado. [Capturas e índices](docs/development/media-p2.md#candidata-para-a-fila-de-saída-rtp).
+
+O trio Debian de bancada sem instrumentação passou o upgrade, os sete hashes do par W2, publicação e rollback, Bridge, G.729 e failover por 503. O mesmo daemon passou controles RFC 4733 e preservou PCMA com `keep` e `strip`. Falta repetir com chamadas simultâneas e comparar a capacidade na mesma topologia antes de integrar. [Pacotes, capturas e hashes](docs/development/media-p2.md#candidata-de-ordenação-no-pacote-debian).
 
 ## Destino do 2xx tardio e publicação do diálogo
 
