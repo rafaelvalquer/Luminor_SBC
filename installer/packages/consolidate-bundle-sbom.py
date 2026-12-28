@@ -1,6 +1,7 @@
 """Consolidate the verified Debian, Go and npm inventory of a distribution bundle."""
 
 import argparse
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -44,7 +45,31 @@ def component(ref, name, kind, *, version=None, digest=None, properties=None):
     return row
 
 
-def consolidate(bundle, inventory, expected):
+def add_installed_packages(path, expected, release, components, dependencies, distributed):
+    if sha256(path) != expected:
+        raise ValueError("installed dpkg inventory does not match its expected digest")
+    platform = release + ":installed-debian"
+    components[platform] = component(platform, "Debian 13 installed packages", "operating-system")
+    dependencies[release].add(platform)
+    installed = set()
+    with path.open(encoding="utf-8", newline="") as rows:
+        for status, name, version, arch, source, source_version in csv.reader(rows, delimiter="\t"):
+            ref = f"deb:{name}:{arch}:{version}"
+            if status.strip() != "ii" or not all((name, version, arch)) or ref in installed:
+                raise ValueError(f"invalid installed dpkg record: {ref}")
+            installed.add(ref)
+            values = {"debian:source": source, "debian:source:version": source_version}
+            if ref in components:
+                components[ref]["properties"].extend(props(values))
+            else:
+                values["debian:architecture"] = arch
+                components[ref] = component(ref, name, "library", version=version, properties=values)
+    if distributed - installed:
+        raise ValueError("installed dpkg inventory omits distributed package versions")
+    dependencies[platform] = installed
+
+
+def consolidate(bundle, inventory, expected, *, installed=None, installed_sha256=None):
     if sha256(bundle / "SHA256SUMS") != expected:
         raise ValueError("bundle manifest does not match the expected digest")
     bundle_files = manifest(bundle)
@@ -140,6 +165,13 @@ def consolidate(bundle, inventory, expected):
         dependencies[alpha].add("alpha-npm:" + root["bom-ref"])
         for row in npm["dependencies"]:
             dependencies["alpha-npm:" + row["ref"]] = {"alpha-npm:" + ref for ref in row["dependsOn"]}
+    evidence = {"luminor:bundle:manifest:sha256": expected,
+                "luminor:inventory:sha256": sha256(inventory / "SHA256SUMS"),
+                "luminor:scope": "distributed bundle; installed OS and full build provenance excluded"}
+    if installed is not None:
+        add_installed_packages(installed, installed_sha256, release, components, dependencies, set(deb_refs.values()))
+        evidence["luminor:installed:dpkg:sha256"] = installed_sha256
+        evidence["luminor:scope"] = "distributed bundle and observed dpkg inventory; full build provenance excluded"
     if set(dependencies) - (components.keys() | {release}) or any(targets - components.keys() for targets in dependencies.values()):
         raise ValueError("SBOM contains an unresolved dependency reference")
     return {
@@ -147,9 +179,7 @@ def consolidate(bundle, inventory, expected):
         "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
         "metadata": {
             "component": component(release, "Luminor SBC Debian 13 amd64", "application", version="0.1.0"),
-            "properties": props({"luminor:bundle:manifest:sha256": expected,
-                                 "luminor:inventory:sha256": sha256(inventory / "SHA256SUMS"),
-                                 "luminor:scope": "distributed bundle; installed OS and full build provenance excluded"}),
+            "properties": props(evidence),
         },
         "components": [components[ref] for ref in sorted(components)],
         "dependencies": [{"ref": ref, "dependsOn": sorted(dependencies[ref])} for ref in sorted(dependencies)],
@@ -164,10 +194,16 @@ def main():
     parser.add_argument("inventory", type=Path)
     parser.add_argument("schema_dir", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--installed-dpkg-tsv", type=Path)
+    parser.add_argument("--installed-sha256")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-f0-9]{64}", args.manifest_sha256):
         parser.error("expected lowercase SHA-256")
-    bom = consolidate(args.bundle.resolve(strict=True), args.inventory.resolve(strict=True), args.manifest_sha256)
+    if args.installed_dpkg_tsv is not None or args.installed_sha256 is not None:
+        if args.installed_dpkg_tsv is None or not re.fullmatch(r"[a-f0-9]{64}", args.installed_sha256 or ""):
+            parser.error("provide both installed dpkg inventory and its lowercase SHA-256")
+    bom = consolidate(args.bundle.resolve(strict=True), args.inventory.resolve(strict=True), args.manifest_sha256,
+                      installed=args.installed_dpkg_tsv, installed_sha256=args.installed_sha256)
     schemas = [json.loads(path.read_bytes()) for path in sorted(args.schema_dir.glob("*.schema.json"))]
     registry = Registry().with_resources((schema["$id"], Resource.from_contents(schema)) for schema in schemas)
     schema = next(schema for schema in schemas if schema["$id"] == bom["$schema"])
