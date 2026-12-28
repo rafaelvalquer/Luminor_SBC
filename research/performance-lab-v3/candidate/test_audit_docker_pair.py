@@ -8,6 +8,25 @@ from audit_docker_pair import clock_identity, compare, inspect, reject_observed_
 
 
 class DockerPairTest(unittest.TestCase):
+    def test_native_coverage_requires_order_and_rejects_contention(self):
+        with TemporaryDirectory() as directory:
+            log = Path(directory) / "native-host-observations.tsv"
+            start = 1766836800
+            window = {"start_epoch": start + 1, "end_epoch": start + 5}
+            samples = (
+                "2025-12-27T12:00:00+00:00\tquiet\t\n"
+                "2025-12-27T12:00:03+00:00\tquiet\t\n"
+                "2025-12-27T12:00:06+00:00\tquiet\t\n"
+            )
+            log.write_text(samples)
+            reject_observed_host_contention(log, window, require_coverage=True, native=True)
+            log.write_text(samples.replace("03+00:00\tquiet\t", "03+00:00\tbusy\t15"))
+            with self.assertRaisesRegex(ValueError, "concorrência"):
+                reject_observed_host_contention(log, window, require_coverage=True, native=True)
+            log.write_text(samples.splitlines()[0] + "\n")
+            with self.assertRaisesRegex(ValueError, "insuficientes"):
+                reject_observed_host_contention(log, window, require_coverage=True, native=True)
+
     def test_rejects_launcher_invalidation_before_accepting_media(self):
         for marker in ("docker-control-interrupted.json", "invalidated-host-observation.txt"):
             with self.subTest(marker=marker), TemporaryDirectory() as directory:

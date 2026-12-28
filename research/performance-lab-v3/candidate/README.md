@@ -371,6 +371,10 @@ As fontes, o runtime e os binários são montados somente para leitura. O Postgr
 
 Antes de iniciar, verifique as distribuições WSL ativas com o preflight Windows. Durante a rodada, `native-host-observations.tsv` registra a concorrência observada na distribuição que executa o chroot. O monitor ignora os processos do namespace de rede da própria bancada. Um processo concorrente ou uma observação interrompida gera `invalidated-host-observation.txt` e o launcher encerra somente os processos da rodada. Qualifique o canário e refaça a baseline em condições equivalentes antes de comparar capacidade nesse ambiente.
 
+O lançador cria cgroups v2 privados para o PostgreSQL e para o SBC com gerador e instrumentação. A afinidade e os limites são lidos do kernel. O chroot do executor enxerga seu próprio cgroup como raiz para que a soma de CPU e memória fique restrita à rodada. Os cgroups são removidos após a saída dos processos.
+
+Para uma comparação no WSL, inicie `sample-native-other-wsl.ps1` no Windows com `-Distribution` igual à distribuição da bancada e `-OutputPath` em uma pasta nova de evidências. Deixe a coleta ativa durante a janela sustentada e arquive a saída concluída como `native-other-wsl-observations.tsv` na pasta da rodada. O comparador exige cobertura integral de ambas as séries, replay monotônico e o manifesto idêntico de pacotes nativos nos braços. Compare rodadas da mesma bancada.
+
 #### Executor Docker
 
 Use a imagem `console-gate.Dockerfile` e os binários e volumes do [canário integrado](../results/P4-INVENTORY.md#canário-com-cdr-e-console). Reserve as CPUs 16,18,20,22 para o SBC, 24,26,28,30 para SIPp, 14 para o executor e captura SIP, 12 para a captura RTP, 10 para compressão, 8 para PostgreSQL e 6 para Chromium. Inicie o PostgreSQL com a fixture e um volume vazio por braço. Monte o volume, os binários e o Console no contêiner SBC. Separe a área de captura do disco do projeto e confirme o espaço exigido pelo recorder. No contêiner descartável, use `NET_ADMIN`, `SYS_ADMIN` e `SYS_PTRACE` para controlar namespaces e permitir a leitura de mapas e memória do OpenSIPS com UID dedicado. Mantenha `--network none`.

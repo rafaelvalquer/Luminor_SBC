@@ -37,8 +37,10 @@ done
 mkdir -- "$evidence"
 printf 'Evidência %s\n' "$evidence"
 tr -d '\r' < "$here/docker-isolated.sh" > "$evidence/runner.sh"
+cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
 {
     printf 'revision %s\n' "${LUMINOR_NATIVE_REVISION:-unavailable}"
+    printf 'rootfs_packages_sha256 %s\n' "$(sha256sum "$evidence/native-rootfs-packages.tsv" | cut -d ' ' -f 1)"
     sha256sum "$here/run-full-sbc-native.sh" "$evidence/runner.sh" "$sipp" "$runtime/SHA256SUMS"
     sha256sum "$services"/{admin-bootstrap,cdr-spool,management-api,node-agent}
     sha256sum "$console/dist/index.html" "$console/node_modules/playwright/package.json"
@@ -63,7 +65,6 @@ touch "$root/usr/bin/sipp"
 mount_ro "$sipp" usr/bin/sipp
 chroot "$root" /lib64/ld-linux-x86-64.so.2 --list /usr/bin/sipp > "$evidence/sipp-libraries.txt"
 mount_ro /sys/devices/system/cpu sys/devices/system/cpu
-mount_ro /sys/fs/cgroup sys/fs/cgroup
 mount --bind "$evidence" "$root/evidence"
 mount -t tmpfs -o size=512m,mode=1777 tmpfs "$root/tmp"
 mount -t tmpfs -o size=160m,mode=1777 tmpfs "$root/dev/shm"
@@ -74,6 +75,7 @@ mount -t tmpfs -o size=8m,mode=755 tmpfs "$root/clock-bin"
 pg_pid=
 monitor_pid=
 trial_pid=
+cgroup=
 stop_namespace() {
     local parent=$1 init attempt
     init=$(awk 'NF == 1 {print $1}' "/proc/$parent/task/$parent/children" 2>/dev/null || true)
@@ -95,12 +97,37 @@ cleanup() {
     fi
     if [[ -n $trial_pid ]]; then stop_namespace "$trial_pid"; fi
     if [[ -n $pg_pid ]]; then stop_namespace "$pg_pid"; fi
+    if [[ -n $cgroup ]]; then
+        for group in "$cgroup/postgres" "$cgroup/sbc" "$cgroup"; do
+            if [[ -d $group ]]; then rmdir -- "$group"; fi
+        done
+    fi
 }
 trap cleanup EXIT
+cgroup=$(mktemp -d /sys/fs/cgroup/luminor-native-profile-f.XXXXXXXX)
+printf '+cpuset +cpu +memory\n' > "$cgroup/cgroup.subtree_control"
+mkdir "$cgroup/postgres" "$cgroup/sbc"
+postgres_cpus=4
+sbc_cpus=6,8,10,12,14,16,18,20,22,24,26,28,30
+printf '%s\n' "$postgres_cpus" > "$cgroup/postgres/cpuset.cpus"
+printf '%s\n' "$sbc_cpus" > "$cgroup/sbc/cpuset.cpus"
+
+enter() {
+    local role=$1 cpus=$2
+    shift 2
+    printf '%s\n' "$BASHPID" > "$cgroup/$role/cgroup.procs"
+    exec taskset -c "$cpus" unshare --cgroup --mount --propagation private --pid --fork --kill-child \
+        "--mount-proc=$root/proc" /bin/bash -ec '
+            root=$1
+            shift
+            mount -t cgroup2 -o ro none "$root/sys/fs/cgroup"
+            exec chroot "$root" "$@"
+        ' profile-f "$root" "$@"
+}
+
 taskset -c 2 bash "$here/sample-native-lab.sh" > "$evidence/native-host-observations.tsv" 2> "$evidence/native-host-monitor.log" &
 monitor_pid=$!
-enter=(unshare --mount --propagation private --pid --fork --kill-child "--mount-proc=$root/proc" chroot "$root")
-taskset -c 4 "${enter[@]}" env PATH=/usr/lib/postgresql/17/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+enter postgres "$postgres_cpus" env PATH=/usr/lib/postgresql/17/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     sh -ec 'tr -d "\r" < /repo/research/performance-lab-v3/multi-instance/p4_inventory_postgres.sh > /tmp/p4-pg.sh
         exec sh /tmp/p4-pg.sh /repo/database/migrations /bin-lab/admin-bootstrap' \
     > "$evidence/postgres-provision.log" 2>&1 &
@@ -112,7 +139,13 @@ for ((attempt=0; attempt<90; attempt++)); do
 done
 [[ -f $root/shared/ready ]]
 kill -0 "$monitor_pid"
-taskset -c 6,8,10,12,14,16,18,20,22,24,26,28,30 "${enter[@]}" \
+{
+    for resource in cpuset.cpus.effective cpu.max cpu.stat memory.max memory.current memory.events; do
+        printf '%s\n' "$resource"
+        cat "$cgroup/postgres/$resource"
+    done
+} > "$evidence/postgres-resources-sample.txt"
+enter sbc "$sbc_cpus" \
     env LUMINOR_LAB_MACHINE=ryzen-wsl2-native LUMINOR_DOCKER_WIRE=1 LUMINOR_DOCKER_WIRE_FORMAT=gzip \
     LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT=8 \
     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \

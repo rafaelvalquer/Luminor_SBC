@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Compara topologias P4 em rodadas Docker com auditoria completa de mídia."""
+"""Compara topologias P4 com auditoria completa de mídia."""
 
 import argparse
 from bisect import bisect_left, bisect_right
 from datetime import datetime
 import json
 from pathlib import Path
+import re
 
 from audit_p4 import replay_window
 from run import digest
@@ -14,13 +15,14 @@ from scenarios import P4_CODEC_BY_MODE
 
 GATES = {"manifest", "delete", "payload-1", "payload-2", "payload-3", "wire", "result"}
 MAX_HOST_SAMPLE_GAP_S = 15
+NATIVE_MACHINE = "ryzen-wsl2-native"
 
 
 def read_json(path):
     return json.loads(path.read_bytes())
 
 
-def reject_observed_host_contention(path, window, *, require_coverage=False):
+def reject_observed_host_contention(path, window, *, require_coverage=False, native=False):
     if not path.exists():
         if require_coverage:
             raise ValueError(f"{path}: observação do host ausente")
@@ -29,7 +31,12 @@ def reject_observed_host_contention(path, window, *, require_coverage=False):
     start, stop = window["start_epoch"], window["end_epoch"]
     samples = []
     for line in path.read_text(encoding="utf-8-sig").splitlines():
-        timestamp, containers, wsl_rc, pids = line.split("\t")
+        if native:
+            timestamp, status, pids = line.split("\t")
+            wsl_rc = {"quiet": "1", "busy": "0"}.get(status, "2")
+            containers = NATIVE_MACHINE
+        else:
+            timestamp, containers, wsl_rc, pids = line.split("\t")
         observed = datetime.fromisoformat(timestamp)
         if observed.utcoffset() is None:
             raise ValueError(f"{path}: observação do host sem fuso horário")
@@ -115,14 +122,20 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
 
     if result is None:
         result = read_json(bridge_path)
-    reject_observed_host_contention(run / "host-observations.tsv", result["window"],
-                                    require_coverage=require_host_coverage)
+    native = result.get("machine") == NATIVE_MACHINE
+    if native:
+        for name in ("native-host-observations.tsv", "native-other-wsl-observations.tsv"):
+            reject_observed_host_contention(run / name, result["window"], require_coverage=True, native=True)
+    else:
+        reject_observed_host_contention(run / "host-observations.tsv", result["window"],
+                                        require_coverage=require_host_coverage)
     wire = read_json(audit / "wire.out")
     codec = P4_CODEC_BY_MODE.get(result.get("mode"))
-    if (codec is None or wire.get("codec", "PCMA") != codec or not result["environment"]["dockerenv"]
+    if (codec is None or wire.get("codec", "PCMA") != codec
+            or bool(result["environment"]["dockerenv"]) == native
             or wire["scope"] != "p4_bridge_wire_rtp_headers_only" or wire["status"] != "PASS"
             or wire["inputs_sha256"]["bridge"]["result.json"] != digest(bridge_path)):
-        raise ValueError(f"{audit}: o replay deve comprovar o mesmo resultado P4 Docker")
+        raise ValueError(f"{audit}: o replay deve comprovar o mesmo resultado P4 e ambiente")
 
     recorder_path = run / "wire/recorder.json"
     recorder = read_json(recorder_path)
@@ -161,6 +174,8 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
     if len(limits) != 3 or not all(limits.values()):
         raise ValueError(f"{audit}: faltam limites observados de CPU, cpuset ou memória")
     identity = {
+        "environment_kind": "native-wsl2" if native else "docker",
+        "machine": result.get("machine"),
         "mode": result["mode"],
         "runtime": result["hashes_inputs"], "libraries": list(libraries.pop()), "profile": profile,
         "kernel": environment["kernel"], "cpu_model": environment["cpu_model"],
@@ -170,6 +185,18 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
         "recorder": {key: recorder.get(key) for key in ("format", "cpu", "compression_cpu", "snaplen", "filter", "argv")},
         "quiet_ms": schedule.get("rtp_quiet_ms", 0), "fixtures": result["fixtures"],
     }
+    if native:
+        inputs = (run / "native-inputs.txt").read_text().splitlines()
+        if len(inputs) < 2:
+            raise ValueError(f"{audit}: manifesto nativo incompleto")
+        revision = re.fullmatch(r"revision ([0-9a-f]{40})", inputs[0])
+        packages = re.fullmatch(r"rootfs_packages_sha256 ([0-9a-f]{64})", inputs[1])
+        if not revision or not packages:
+            raise ValueError(f"{audit}: revisão ou manifesto de pacotes nativos ausente")
+        if digest(run / "native-rootfs-packages.tsv") != packages[1]:
+            raise ValueError(f"{audit}: manifesto de pacotes nativos divergente")
+        identity["native_revision"] = revision[1]
+        identity["native_rootfs_packages"] = packages[1]
     if full := result.get("p4_full_services"):
         if full.get("console", {}).get("status") != "PASS" or full.get("final_cdr", {}).get("status") != "PASS":
             raise ValueError(f"{audit}: CDR ou Console do perfil completo indisponível")
@@ -178,7 +205,7 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
             "cdr_window_observed": "cdr_at_window_start" in full and "active_cdr" in full,
         }
     identity["has_clock_sidecar"] = (run / "clock-control").is_dir()
-    if require_clock or (run / "clock-audit.json").is_file():
+    if native or require_clock or (run / "clock-audit.json").is_file():
         identity["clock_control"] = clock_identity(run, result, digest(bridge_path))
     row = result["metrics_row"]
     if row["ng_calls_after_bye"] or row["active_avg"] <= 0 or row["caps_observed"] <= 0:

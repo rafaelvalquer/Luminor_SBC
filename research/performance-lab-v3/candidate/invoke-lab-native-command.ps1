@@ -48,7 +48,8 @@ function Invoke-LabNativeCommand([string]$Executable, [string[]]$Arguments, [int
     }
 }
 
-function Get-LabWslProcesses([string]$Distribution, [string]$Pattern, [int]$TimeoutSeconds) {
+function Get-LabWslProcesses([string]$Distribution, [string]$Pattern, [int]$TimeoutSeconds,
+    [string]$ExcludeDistribution) {
     $encoding = if ($env:WSL_UTF8 -eq '1') { [Text.Encoding]::UTF8 } else { [Text.Encoding]::Unicode }
     $list = Invoke-LabNativeCommand 'wsl.exe' @('--list', '--running', '--quiet') $TimeoutSeconds $encoding
     if ($list.TimedOut -or $list.ExitCode -ne 0 -or !$list.Lines.Count) {
@@ -60,7 +61,7 @@ function Get-LabWslProcesses([string]$Distribution, [string]$Pattern, [int]$Time
     }
     $pids = [System.Collections.Generic.List[string]]::new()
     foreach ($name in (@($Distribution) + $names | Select-Object -Unique)) {
-        if ($name -notin $names) { continue }
+        if ($name -notin $names -or $name -eq $ExcludeDistribution) { continue }
         $probe = Invoke-LabNativeCommand 'wsl.exe' @('-d', $name, '--exec', 'pgrep', '-x', $Pattern) $TimeoutSeconds
         if ($probe.TimedOut -or $probe.ExitCode -notin 0,1 -or
                 (($probe.ExitCode -eq 0) -ne ($probe.Lines.Count -gt 0)) -or
