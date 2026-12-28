@@ -1,5 +1,6 @@
 """Verify a published routing artifact and the local compiler contract."""
 
+from copy import deepcopy
 from hashlib import sha256
 import json
 import os
@@ -51,6 +52,53 @@ def legacy_secure_failover_profile():
 
 
 class RoutingCompilerTest(unittest.TestCase):
+    def test_named_sip_listeners_scope_the_ingress_and_retry_socket(self):
+        profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        profile["sip_listeners"] = {
+            "access": {"bind": profile["listener"], "transport": "udp", "port": 5062},
+            "carrier": {"bind": "198.51.100.21", "transport": "udp", "port": 5064,
+                        "advertised_ip": "203.0.113.21", "advertised_port": 6064},
+        }
+        for trunk, listener in zip(profile["trunks"], ("access", "access", "carrier"), strict=True):
+            trunk["listener"] = listener
+        profile["route_groups"] = legacy_secure_failover_profile()["route_groups"]
+        profile["routes"][0] = {"inbound": "pbx", "route_group": "operators", "number": "7000"}
+
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "profile.json"
+            artifact = Path(directory) / "opensips.cfg"
+            command = [sys.executable, COMPILER, source, "--out", artifact]
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            subprocess.run(command, check=True)
+            config = artifact.read_text(encoding="utf-8")
+            self.assertIn("socket=udp:198.51.100.21:5064 as 203.0.113.21:6064", config)
+            self.assertIn("socket=udp:127.0.0.1:15060", config)
+            self.assertIn('$sp == 5060 && $socket_in(ip) == "192.168.56.20" && $socket_in(port) == 5062', config)
+            self.assertIn('$rd == "192.168.56.20" && $rp == 5062', config)
+            self.assertIn('"carrier#" + "sip:7000"', config)
+            retry = config.split("route[luminor_failover_reply] {")[1]
+            self.assertLess(retry.index('force_send_socket("udp:198.51.100.21:5064")'),
+                            retry.index('b2b_client_new("alternate"'))
+            artifact.unlink()
+
+            for issue, listener_changes, trunk_changes, expected in (
+                ("loopback", {"bind": "127.0.0.1", "port": 15060}, {}, b"IPv4 unicast"),
+                ("nonliteral", {"bind": "carrier.invalid"}, {}, b"IPv4 unicast"),
+                ("duplicate", {"bind": profile["listener"], "port": 5062}, {}, b"overlaps another listener"),
+                ("unknown", {}, {"listener": "missing"}, b"configured SIP listener"),
+                ("mismatch", {}, {"transport": "tcp"}, b"must match its SIP listener"),
+                ("remote public", {}, {"address": "198.51.100.31"}, b"outside the private laboratory networks"),
+            ):
+                with self.subTest(issue=issue):
+                    invalid = deepcopy(profile)
+                    invalid["sip_listeners"]["carrier"].update(listener_changes)
+                    invalid["trunks"][2].update(trunk_changes)
+                    source.write_text(json.dumps(invalid), encoding="utf-8")
+                    result = subprocess.run(command, capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(expected, result.stderr)
+                    self.assertFalse(artifact.exists())
+
     def test_setup_timeout_is_opt_in_for_udp_failover_with_an_initial_offer(self):
         profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         profile["route_groups"] = legacy_secure_failover_profile()["route_groups"]

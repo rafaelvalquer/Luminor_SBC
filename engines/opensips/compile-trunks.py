@@ -223,7 +223,7 @@ def simulate_headers(profile, inbound, raw, response_number=None, *, caller_numb
     number = response_number if response else request[1]
     if instant is None:
         instant = int(time.time())
-    (_, _, _, _, _, _, routes, _, _, _, _, _, _, plan, _, header_rules) = read_profile(
+    (_, _, _, _, _, _, routes, _, _, _, _, _, _, plan, _, header_rules, _) = read_profile(
         profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
     v2 = plan is not None and not any(route.inbound == inbound and not route.v2 for route in routes)
     if v2:
@@ -326,6 +326,76 @@ def validate_advertised_address(value):
 
 
 @dataclass(frozen=True)
+class SIPListener:
+    bind: str
+    transport: str
+    port: int
+    advertised_ip: str | None
+    advertised_port: int | None
+
+    @property
+    def socket(self):
+        return f"{self.transport}:{self.bind}:{self.port}"
+
+    def declaration(self):
+        alias = f" as {self.advertised_ip}:{self.advertised_port}" if self.advertised_ip else ""
+        return f"socket={self.socket}{alias}"
+
+    def ingress_match(self):
+        return f'$socket_in(ip) == "{self.bind}" && $socket_in(port) == {self.port}'
+
+    def destination_match(self):
+        local = f'($rd == "{self.bind}" && $rp == {self.port})'
+        if self.advertised_ip:
+            return f'{local} || ($rd == "{self.advertised_ip}" && $rp == {self.advertised_port})'
+        return local
+
+    def force(self):
+        return f'force_send_socket("{self.socket}");'
+
+
+def read_sip_listeners(profile, primary):
+    if "sip_listeners" not in profile:
+        return {}
+    if "advertised_ip" in profile:
+        raise ValueError("sip_listeners and top-level advertised_ip are mutually exclusive")
+    rows = profile["sip_listeners"]
+    if not isinstance(rows, dict) or not 1 <= len(rows) <= 32:
+        raise ValueError("sip_listeners requires 1 to 32 named listeners")
+    listeners = {}
+    endpoints = set()
+    for name, row in rows.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
+            raise ValueError("SIP listener names must be lowercase identifiers")
+        aliased = isinstance(row, dict) and ("advertised_ip" in row or "advertised_port" in row)
+        fields = ("bind", "transport", "port")
+        require_fields(row, fields + ("advertised_ip", "advertised_port") if aliased else fields)
+        for field in ("bind", "advertised_ip") if aliased else ("bind",):
+            try:
+                validate_advertised_address(row[field])
+            except ValueError as error:
+                raise ValueError(f"{name}: {field} requires an IPv4 unicast address outside loopback and link-local") from error
+        transport = row["transport"]
+        if not isinstance(transport, str) or transport not in SIP_PORTS:
+            raise ValueError(f"{name}: transport must be udp, tcp or tls")
+        for field in ("port", "advertised_port") if aliased else ("port",):
+            if type(row[field]) is not int or not 1024 <= row[field] <= 65535:
+                raise ValueError(f"{name}: {field} requires an unprivileged SIP port")
+        listener = SIPListener(row["bind"], transport, row["port"], row.get("advertised_ip"),
+                               row.get("advertised_port"))
+        identities = {(transport, listener.bind, listener.port)}
+        if aliased:
+            identities.add((transport, listener.advertised_ip, listener.advertised_port))
+        if identities & endpoints:
+            raise ValueError(f"{name}: SIP listener bind or advertised endpoint overlaps another listener")
+        endpoints.update(identities)
+        listeners[name] = listener
+    if not any(listener.bind == primary for listener in listeners.values()):
+        raise ValueError("listener must be the bind address of a named SIP listener")
+    return listeners
+
+
+@dataclass(frozen=True)
 class CallerIDPolicy:
     allowed: tuple[str, ...]
     replacement: str | None
@@ -347,7 +417,7 @@ def read_caller_id_policy(name, settings):
     return CallerIDPolicy(tuple(sorted(allowed)), replacement)
 
 
-def read_trunks(rows, listener):
+def read_trunks(rows, listener, sip_listeners):
     if not isinstance(rows, list) or not rows:
         raise ValueError("trunks must be a non-empty list")
     trunks = {}
@@ -358,8 +428,16 @@ def read_trunks(rows, listener):
     tls_flows = set()
     caps = {}
     session_limits = {}
+    listener_addresses = {listener}
+    for socket in sip_listeners.values():
+        listener_addresses.add(socket.bind)
+        if socket.advertised_ip:
+            listener_addresses.add(socket.advertised_ip)
+    referenced_listeners = set()
     for row in rows:
         fields = ("id", "direction", "address", "port")
+        if sip_listeners:
+            fields += ("listener",)
         if isinstance(row, dict) and "digest" in row:
             fields += ("digest",)
         if isinstance(row, dict) and "transport" in row:
@@ -378,6 +456,13 @@ def read_trunks(rows, listener):
         transport = row.get("transport", "udp")
         if not isinstance(transport, str) or transport not in SIP_PORTS:
             raise ValueError(f"{name}: transport must be udp, tcp or tls")
+        if sip_listeners:
+            reference = row["listener"]
+            if not isinstance(reference, str) or reference not in sip_listeners:
+                raise ValueError(f"{name}: trunk requires a configured SIP listener")
+            if sip_listeners[reference].transport != transport:
+                raise ValueError(f"{name}: trunk transport must match its SIP listener")
+            referenced_listeners.add(reference)
         if "reuse_tls_flow" in row:
             if direction != "inbound" or transport != "tls" or type(row["reuse_tls_flow"]) is not bool:
                 raise ValueError(f"{name}: reuse_tls_flow requires an inbound TLS trunk and a Boolean value")
@@ -408,7 +493,7 @@ def read_trunks(rows, listener):
             caller_id[name] = read_caller_id_policy(name, row["caller_id"])
         if type(port) is not int or not 1024 <= port <= 65535:
             raise ValueError(f"{name}: expected an unprivileged SIP port")
-        if ip == listener:
+        if ip in listener_addresses:
             raise ValueError(f"{name}: trunk address overlaps the SBC listener")
         if direction == "inbound":
             if ip in inbound:
@@ -421,6 +506,8 @@ def read_trunks(rows, listener):
         trunks[name] = (direction, ip, port, transport)
     if inbound & outbound:
         raise ValueError("inbound and outbound addresses overlap")
+    if sip_listeners.keys() - referenced_listeners:
+        raise ValueError("every named SIP listener must be referenced by a trunk")
     return trunks, digest, tls_flows, caps, session_limits, caller_id
 
 
@@ -1056,7 +1143,7 @@ def read_routes(rows, trunks, profiles, number_profiles, groups, direction_limit
 
 
 def render_tariff_selection(group, called_number="$rU", *, international=False, member_var=None, availability_trace=None,
-                            trace_provenance=False):
+                            trace_provenance=False, trunk_listeners=None):
     # Compare compact ranks in OpenSIPS while preserving exact integer prices.
     ranks = {key: rank for rank, key in enumerate(sorted({
         (cost, member.priority, member.trunk)
@@ -1082,6 +1169,8 @@ def render_tariff_selection(group, called_number="$rU", *, international=False, 
             candidate.append(f'    $var({member_var}) = "{member.trunk}";')
         if trace_provenance:
             candidate.append(f'    $var(trace_selected_trunk) = "{member.trunk}";')
+        if trunk_listeners:
+            candidate.append(f'    {trunk_listeners[member.trunk][1].force()}')
         candidate.append("}")
         if probed:
             lines.append(f"if ($shv(probe_state_{member.trunk}) == 1) {{")
@@ -1101,7 +1190,8 @@ def reject_no_healthy_trunk(condition, availability_trace):
     return lines + ["    exit;", "}"]
 
 
-def render_weighted_selection(group, *, member_var=None, availability_trace=None, trace_provenance=False):
+def render_weighted_selection(group, *, member_var=None, availability_trace=None, trace_provenance=False,
+                              trunk_listeners=None):
     if group.availability == "probe":
         lines = ["$var(weight_total) = 0;"]
         # Keep the same eligible weights when computing the slot and boundaries.
@@ -1126,6 +1216,8 @@ def render_weighted_selection(group, *, member_var=None, availability_trace=None
                 lines.append(f'    $var({member_var}) = "{member.trunk}";')
             if trace_provenance:
                 lines.append(f'    $var(trace_selected_trunk) = "{member.trunk}";')
+            if trunk_listeners:
+                lines.append(f'    {trunk_listeners[member.trunk][1].force()}')
             lines.append("}")
         return lines
 
@@ -1141,12 +1233,14 @@ def render_weighted_selection(group, *, member_var=None, availability_trace=None
             selection += f' $var({member_var}) = "{member.trunk}";'
         if trace_provenance:
             selection += f' $var(trace_selected_trunk) = "{member.trunk}";'
+        if trunk_listeners:
+            selection += f' {trunk_listeners[member.trunk][1].force()}'
         lines.append(f'{qualifier} ($var(weight_slot) < {boundary}) {{ {selection} }}')
     return lines
 
 
 def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None, availability_trace=None,
-                           trace_provenance=False):
+                           trace_provenance=False, trunk_listeners=None):
     lines = ['$var(healthy_target) = "";']
     if member_var is None:
         lines.append('$var(healthy_queue) = "";')
@@ -1171,13 +1265,16 @@ def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None, 
             lines.append(f'        $var({member_var}) = "{member.trunk}";')
         if trace_provenance:
             lines.append(f'        $var(trace_selected_trunk) = "{member.trunk}";')
+        if trunk_listeners:
+            lines.append(f'        {trunk_listeners[member.trunk][1].force()}')
         if route.request_domain:
             lines.append(f'        $du = "{route.scheme}:{member.target[1:]}";')
         lines.append("    }")
         if reserve_alternate:
             if member_var is None:
                 suffix = render_retry_suffix(route, member, domain_proxy)
-                assignment = f'$var(healthy_queue) = $var(healthy_queue) + {number_uri} + "{suffix}";'
+                entry = render_retry_start(member.trunk, number_uri, trunk_listeners)
+                assignment = f'$var(healthy_queue) = $var(healthy_queue) + {entry} + "{suffix}";'
             else:
                 # Capture the same live health decision for later number processing.
                 assignment = f"{retry_slot} = 1;"
@@ -1406,7 +1503,12 @@ def render_retry_suffix(route, member, domain_proxy):
     return f"{target}{route.uri_parameters}{proxy}|"
 
 
-def render_v2_retry_queue(route, domain_proxy, caller_id, listener, *, trace_provenance=False):
+def render_retry_start(trunk, uri, trunk_listeners):
+    return f'"{trunk_listeners[trunk][0]}#" + {uri}' if trunk_listeners else uri
+
+
+def render_v2_retry_queue(route, domain_proxy, caller_id, listener, *, trace_provenance=False,
+                          trunk_listeners=None):
     # Only the contiguous valid prefix can be tried. Exhausting it leaves the last
     # SIP final reply to the existing B2BUA handler.
     lines = ['$var(routing_v2_retry_queue) = "";', '$var(routing_v2_retry_open) = 1;']
@@ -1430,8 +1532,9 @@ def render_v2_retry_queue(route, domain_proxy, caller_id, listener, *, trace_pro
         lines.extend(f"    {line}" for line in render_v2_number(
             route.v2.b, "b", MAX_DIGITS, nap, "routing_v2_b_alternate"))
         invalid = "$var(routing_v2_b_alternate) == NULL"
-        append_uri = (f'        $var(routing_v2_retry_queue) = $var(routing_v2_retry_queue) + "{route.scheme}:"'
-                      ' + $var(routing_v2_b_alternate)')
+        number_uri = f'"{route.scheme}:" + $var(routing_v2_b_alternate)'
+        append_uri = ('        $var(routing_v2_retry_queue) = $var(routing_v2_retry_queue) + '
+                      + render_retry_start(member.trunk, number_uri, trunk_listeners))
         if route.uses_retry_caller_id:
             source_a = policy.a if policy is not None else None
             lines.extend(f"    {line}" for line in render_v2_number(
@@ -1469,10 +1572,12 @@ def render_v2_retry_queue(route, domain_proxy, caller_id, listener, *, trace_pro
 
 def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
                   number_normalization, capture_hmr, *, routing_trace=False, routing_unmatched=False, routing_availability=False,
-                  trace_provenance=False, advertised_ip=None, setup_timeout=None):
+                  trace_provenance=False, advertised_ip=None, setup_timeout=None, trunk_listeners=None):
     destination_check = f'$rd != "{listener}"'
     if advertised_ip is not None:
         destination_check += f' && $rd != "{advertised_ip}"'
+    if trunk_listeners:
+        destination_check = '$var(local_sip_destination) == 0'
     lines = [f'if ({destination_check}) {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
              "t_check_trans();",
@@ -1541,14 +1646,17 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             if member_selected_early:
                 if weighted:
                     selection = render_weighted_selection(route.group, member_var=member_var,
-                                                          availability_trace=availability_trace, trace_provenance=trace_provenance)
+                                                          availability_trace=availability_trace, trace_provenance=trace_provenance,
+                                                          trunk_listeners=trunk_listeners)
                 elif tariffed:
                     selection = render_tariff_selection(route.group, "$var(routing_v2_b_normalized)",
                                                         international=True, member_var=member_var,
-                                                        availability_trace=availability_trace, trace_provenance=trace_provenance)
+                                                        availability_trace=availability_trace, trace_provenance=trace_provenance,
+                                                        trunk_listeners=trunk_listeners)
                 else:
                     selection = render_probe_selection(route, number_uri, domain_proxy, member_var=member_var,
-                                                       availability_trace=availability_trace, trace_provenance=trace_provenance)
+                                                       availability_trace=availability_trace, trace_provenance=trace_provenance,
+                                                       trunk_listeners=trunk_listeners)
                 lines.extend(f"    {line}" for line in selection)
             lines.extend(f"    {line}" for line in render_v2_egress(route, caller_id[route.inbound], listener))
         elif route.selector != "number" and regex_rule:
@@ -1581,15 +1689,18 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         if probed and not (weighted or tariffed or member_selected_early):
             lines.extend(f"    {line}" for line in render_probe_selection(
                 route, number_uri, domain_proxy, member_var=member_var, availability_trace=availability_trace,
-                trace_provenance=trace_provenance))
+                trace_provenance=trace_provenance, trunk_listeners=trunk_listeners))
         elif weighted and not member_selected_early:
             lines.extend(f'    {line}' for line in render_weighted_selection(
-                route.group, member_var=member_var, availability_trace=availability_trace, trace_provenance=trace_provenance))
+                route.group, member_var=member_var, availability_trace=availability_trace, trace_provenance=trace_provenance,
+                trunk_listeners=trunk_listeners))
         elif tariffed and not member_selected_early:
             called_number = "$var(routing_v2_b_normalized)" if route.v2 else "$rU"
             lines.extend(f'    {line}' for line in render_tariff_selection(
                 route.group, called_number, international=route.v2 is not None, member_var=member_var,
-                availability_trace=availability_trace, trace_provenance=trace_provenance))
+                availability_trace=availability_trace, trace_provenance=trace_provenance, trunk_listeners=trunk_listeners))
+        elif trunk_listeners and not (weighted or tariffed or probed):
+            lines.append(f'    {trunk_listeners[route.outbound][1].force()}')
         failover = route.group and route.group.failover_retries
         # Member profiles keep the route's transport and DTMF requirements.
         if failover or route.media in b2b_profiles:
@@ -1600,9 +1711,11 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             alternatives = route.group.members[1:1 + route.group.failover_retries]
             if route.v2 and (route.group_egress_policies or route.dynamic_egress_policies):
                 lines.extend(f"    {line}" for line in render_v2_retry_queue(
-                    route, domain_proxy, caller_id[route.inbound], listener, trace_provenance=trace_provenance))
+                    route, domain_proxy, caller_id[route.inbound], listener, trace_provenance=trace_provenance,
+                    trunk_listeners=trunk_listeners))
             elif not probed:
-                queue = ' + '.join(f'{number_uri} + "{render_retry_suffix(route, member, domain_proxy)}"'
+                queue = ' + '.join(f'{render_retry_start(member.trunk, number_uri, trunk_listeners)} + '
+                                   f'"{render_retry_suffix(route, member, domain_proxy)}"'
                                    for member in alternatives)
                 lines.append(f'    $b2b_logic.ctx(failover_uris) = {queue};')
                 if trace_provenance:
@@ -1651,7 +1764,8 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
     return lines
 
 
-def render_b2b_policy(config, profiles, domain_proxy=False, *, retry_caller_id=False, setup_timeout=None):
+def render_b2b_policy(config, profiles, domain_proxy=False, *, retry_caller_id=False, setup_timeout=None,
+                      retry_listeners=None):
     start = '    if (!b2b_init_request("top hiding")) {'
     if config.count(start) != 1:
         raise ValueError("missing B2BUA setup in the template")
@@ -1978,14 +2092,21 @@ local_route {
         config = config.replace('        if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||',
                                 '        if ($du == NULL) { $du = $ru; }\n'
                                 '        if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru, $du) ||', 1)
-    if domain_proxy or retry_caller_id:
+    if domain_proxy or retry_caller_id or retry_listeners:
         parse_entry = ['$var(retry_entry) = $(b2b_logic.ctx(failover_uris){s.select,0,|});']
         destination = "retry_entry"
+        if retry_listeners:
+            # Listener names and generated SIP URI components exclude '#'.
+            parse_entry.extend([
+                '$var(retry_listener) = $(var(retry_entry){s.select,0,#});',
+                '$var(retry_endpoint) = $(var(retry_entry){s.select,1,#});',
+            ])
+            destination = "retry_endpoint"
         if retry_caller_id:
             # The number and destination grammars exclude these queue delimiters.
             parse_entry.extend([
-                '$var(retry_destination) = $(var(retry_entry){s.select,0,!});',
-                '$var(retry_from) = $(var(retry_entry){s.select,1,!});',
+                f'$var(retry_destination) = $(var({destination}){{s.select,0,!}});',
+                f'$var(retry_from) = $(var({destination}){{s.select,1,!}});',
             ])
             destination = "retry_destination"
         if domain_proxy:
@@ -2012,6 +2133,21 @@ local_route {
             '                (!($var(retry_entry) =~ "!") && b2b_bridge_retry("alternate")))) {',
             1,
         )
+    if retry_listeners:
+        anchor = ('            $b2b_logic.ctx(failover_anchor) = "1";\n'
+                  '            if (b2b_client_new("alternate",')
+        force_retry = ['switch ($var(retry_listener)) {']
+        for name, listener in sorted(retry_listeners.items()):
+            force_retry.extend([f'case "{name}":', f'    {listener.force()}', '    break;'])
+        force_retry.extend([
+            'default:',
+            '    $b2b_logic.ctx(failover_uris) = NULL;',
+            '    b2b_handle_reply();',
+            '    exit;',
+            '}',
+        ])
+        config = config.replace(anchor, "\n".join(
+            f'            {line}' for line in force_retry) + "\n" + anchor, 1)
     return config
 
 
@@ -2077,7 +2213,7 @@ def replace_policy(config, label, lines):
     return before + start + "".join(f"    {line}\n" for line in lines) + end + after
 
 
-def tls_parameters(settings, listener, trunks):
+def tls_parameters(settings, listener, trunks, sip_listeners=None):
     require_fields(settings, ("certificate", "private_key", "ingress_ca", "egress_ca"))
     for path in settings.values():
         if not isinstance(path, str) or not re.fullmatch(r"/[A-Za-z0-9_/.-]+\.pem", path):
@@ -2089,8 +2225,10 @@ def tls_parameters(settings, listener, trunks):
     if not destinations:
         raise ValueError("TLS profile requires an outbound TLS trunk")
     lines = []
+    server_sockets = (", ".join(sorted(f"{socket.bind}:{socket.port}" for socket in sip_listeners.values()
+                                      if socket.transport == "tls")) if sip_listeners else f"{listener}:5061")
     domains = [
-        ("server", "p1_ingress", f"{listener}:5061", settings["ingress_ca"]),
+        ("server", "p1_ingress", server_sockets, settings["ingress_ca"]),
         ("client", "p1_egress", ", ".join(destinations), settings["egress_ca"]),
     ]
     if return_peers:
@@ -2297,7 +2435,7 @@ def render_media_profiles(profiles):
     return "".join(f"{line}\n" for line in lines)
 
 
-def render_trunk_probes(config, settings, listener, trunks):
+def render_trunk_probes(config, settings, listener, trunks, trunk_listeners):
     require_fields(settings, ("interval", "trunks"))
     interval, names = settings["interval"], settings["trunks"]
     if type(interval) is not int or not 5 <= interval <= 300:
@@ -2316,6 +2454,13 @@ def render_trunk_probes(config, settings, listener, trunks):
         scheme = "sips" if transport == "tls" else "sip"
         suffix = ";transport=tcp" if transport == "tcp" else ""
         target = f"{scheme}:{ip}:{port}{suffix}"
+        origin = listener
+        probe_force, probe_socket_match = "", ""
+        if trunk_listeners:
+            socket = trunk_listeners[name][1]
+            origin = socket.advertised_ip or socket.bind
+            probe_force = f" {socket.force()}"
+            probe_socket_match = f" && {socket.ingress_match()}"
         # IDs may contain hyphens. The shared-variable name is quoted in shvset.
         state, last = f"$shv(probe_state_{name})", f"$shv(probe_last_{name})"
         call_id = f"$shv(probe_call_{name})"
@@ -2329,12 +2474,12 @@ def render_trunk_probes(config, settings, listener, trunks):
             f"        {state} = -1;",
             f'        xlog("L_WARN", "Luminor trunk probe {name} down (timeout)\\n");',
             "    }",
-            f'    t_new_request("OPTIONS", "{target}", "{scheme}:health@{listener}", "{target}", , "probe:{name}");',
+            f'    t_new_request("OPTIONS", "{target}", "{scheme}:health@{origin}", "{target}", , "probe:{name}");',
         ])
-        captures.append(f'    if ($avp(uac_ctx) == "probe:{name}") {{ {call_id} = $ci; }}')
+        captures.append(f'    if ($avp(uac_ctx) == "probe:{name}") {{{probe_force} {call_id} = $ci; }}')
         replies.extend([
             f'    if ($rm == "OPTIONS" && $ci == {call_id} && $si == "{ip}" && $sp == {port} &&'
-            f' $socket_in(proto) == "{transport.upper()}") {{',
+            f' $socket_in(proto) == "{transport.upper()}"{probe_socket_match}) {{',
             '        if ($rs >= 200 && $rs < 300) {',
             f'            {last} = $Ts;',
             f'            if ({state} != 1) {{',
@@ -2485,14 +2630,17 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False):
         fields += ("advertised_ip",)
     if isinstance(profile, dict) and "setup_timeout_seconds" in profile:
         fields += ("setup_timeout_seconds",)
+    if isinstance(profile, dict) and "sip_listeners" in profile:
+        fields += ("sip_listeners",)
     require_fields(profile, fields)
     global_caps = profile.get("global_max_caps")
     if "global_max_caps" in profile and (type(global_caps) is not int or not 1 <= global_caps <= 2147483647):
         raise ValueError("global_max_caps requires a positive signed 32-bit integer")
-    listener = address(profile["listener"])
+    listener = profile["listener"] if "sip_listeners" in profile else address(profile["listener"])
+    sip_listeners = read_sip_listeners(profile, listener)
     if "advertised_ip" in profile:
         validate_advertised_address(profile["advertised_ip"])
-    trunks, digest, tls_flows, caps, session_limits, caller_id = read_trunks(profile["trunks"], listener)
+    trunks, digest, tls_flows, caps, session_limits, caller_id = read_trunks(profile["trunks"], listener, sip_listeners)
     if any(ip == profile.get("advertised_ip") for _, ip, _, _ in trunks.values()):
         raise ValueError("advertised_ip must be distinct from the trunk addresses")
     group_limits = read_ip_group_limits(profile.get("ip_groups", {}), trunks)
@@ -2538,7 +2686,8 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False):
                 raise NumberPolicyError("setup_timeout_seconds", "requires static UDP trunks on each failover route")
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
     return (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows, caps,
-            session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization, header_rules)
+            session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization, header_rules,
+            sip_listeners)
 
 
 def admission_refusal(reason, policy, scope, cause, observe, indent):
@@ -2871,7 +3020,9 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
             raise ValueError("engine session limits require a supported RC.2 engine and a positive signed 32-bit integer")
     (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows,
      caps, session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization,
-     header_rules) = read_profile(profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
+     header_rules, sip_listeners) = read_profile(profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
+    trunk_listeners = ({trunk["id"]: (trunk["listener"], sip_listeners[trunk["listener"]])
+                        for trunk in profile["trunks"]} if sip_listeners else {})
     advertised_ip = profile.get("advertised_ip")
     setup_timeout = profile.get("setup_timeout_seconds")
     if setup_timeout is not None:
@@ -2898,15 +3049,18 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
                                  number_normalization, bool(header_rules or mappings), routing_trace=routing_trace,
                                  routing_unmatched=routing_unmatched, routing_availability=routing_availability,
                                  trace_provenance=trace_provenance, advertised_ip=advertised_ip,
-                                 setup_timeout=setup_timeout)
+                                 setup_timeout=setup_timeout, trunk_listeners=trunk_listeners)
     retry_caller_id = any(route.v2 and route.uses_retry_caller_id for route in routes)
+    failover_trunks = {member.trunk for route in routes if route.group and route.group.failover_retries
+                       for member in route.group.members[1:]}
+    retry_listeners = dict(trunk_listeners[name] for name in failover_trunks) if trunk_listeners else {}
     if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
         if setup_timeout is not None:
             destinations.insert(0, '$var(b2b_setup_limited) = 0;')
         config = render_b2b_policy(
             config, {name: profiles[name] for name in b2b_profiles}, domain_proxy,
-            retry_caller_id=retry_caller_id, setup_timeout=setup_timeout,
+            retry_caller_id=retry_caller_id, setup_timeout=setup_timeout, retry_listeners=retry_listeners,
         )
     if any(media.rtp_to_sip_info or media.dtmf_info_leg for media in profiles.values()):
         config = config.replace('loadmodule "rtpengine.so"\n',
@@ -2951,14 +3105,24 @@ event_route[E_RTPENGINE_NOTIFICATION] {
             '    if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru, $du) ||\n'
             '        !b2b_init_request("luminor_hmr",', 1)
     ingress = ['$var(ingress_trunk) = "";']
+    if sip_listeners:
+        ingress.append('$var(local_sip_destination) = 0;')
     for name, (direction, ip, port, transport) in sorted(trunks.items()):
         if direction == "inbound":
             source_port = f" && $sp == {port}" if transport == "udp" else ""
-            ingress.extend([f'if ($si == "{ip}" && $socket_in(proto) == "{transport.upper()}"{source_port}) {{',
-                            f'    $var(ingress_trunk) = "{name}";', "}"])
+            socket_match, destination_match = "", []
+            if sip_listeners:
+                socket = trunk_listeners[name][1]
+                socket_match = f" && {socket.ingress_match()}"
+                destination_match = [f'    if ({socket.destination_match()}) {{ $var(local_sip_destination) = 1; }}']
+            ingress.extend([
+                f'if ($si == "{ip}" && $socket_in(proto) == "{transport.upper()}"{source_port}{socket_match}) {{',
+                f'    $var(ingress_trunk) = "{name}";', *destination_match, "}"])
     options_domain = f'$rd == "{listener}"'
     if advertised_ip is not None:
         options_domain += f' || $rd == "{advertised_ip}"'
+    if sip_listeners:
+        options_domain = "$var(local_sip_destination) == 1"
     ingress.extend(['if ($var(ingress_trunk) == "") {',
                     '    send_reply(403, "Forbidden");', "    exit;", "}",
                     'if (is_method("OPTIONS") && !has_totag()) {',
@@ -2971,6 +3135,8 @@ event_route[E_RTPENGINE_NOTIFICATION] {
     sockets = [f"socket={transport}:{listener}:{SIP_PORTS[transport]}" for transport in transports]
     if advertised_ip is not None:
         sockets = [f"{socket} as {advertised_ip}:{SIP_PORTS[transport]}" for socket, transport in zip(sockets, transports)]
+    if sip_listeners:
+        sockets = [socket.declaration() for _, socket in sorted(sip_listeners.items())]
     config = config.replace("socket=udp:192.168.56.20:5060", "\n".join(sockets + ["socket=udp:127.0.0.1:15060"]), 1)
     config = config.replace("route {\n", """route {
     if ($socket_in(ip) == "127.0.0.1" && $socket_in(port) == 15060) {
@@ -2988,7 +3154,7 @@ event_route[E_RTPENGINE_NOTIFICATION] {
                             "\n".join(f'loadmodule "{name}.so"' for name in modules), 1)
     if "tls" in transports:
         config = config.replace('modparam("b2b_entities", "db_mode", 0)\n',
-                                tls_parameters(profile["tls"], listener, trunks)
+                                tls_parameters(profile["tls"], listener, trunks, sip_listeners)
                                 + 'modparam("b2b_entities", "db_mode", 0)\n', 1)
     config = config.replace('loadmodule "sipmsgops.so"\n',
                             'loadmodule "sipmsgops.so"\nloadmodule "maxfwd.so"\n', 1)
@@ -3016,7 +3182,7 @@ event_route[E_RTPENGINE_NOTIFICATION] {
     config = replace_policy(config, "ingress", ingress)
     config = replace_policy(config, "destination", destinations)
     if "trunk_probes" in profile:
-        config = render_trunk_probes(config, profile["trunk_probes"], listener, trunks)
+        config = render_trunk_probes(config, profile["trunk_probes"], listener, trunks, trunk_listeners)
     engage = '    if (!rtp_relay_engage("rtpengine")) {'
     admission = []
     route_group_caps = any(route.group and route.group.max_caps for route in routes)
@@ -3166,7 +3332,7 @@ def evaluate_v2_group(group, b, instant, call_id):
 
 
 def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None, *, rc2_affinity=False, negotiated_v3=False):
-    (listener, trunks, _, caller_id, _, _, routes, _, _, _, _, _, _, plan, normalization, _) = read_profile(
+    (listener, trunks, _, caller_id, _, _, routes, _, _, _, _, _, _, plan, normalization, _, _) = read_profile(
         profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
     if plan is None or inbound not in trunks or trunks[inbound][0] != "inbound":
         raise ValueError("V2 simulation requires a V2 profile and a configured ingress")
@@ -3283,10 +3449,10 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None,
 
 
 def simulate(profile, inbound, number, instant, call_id=None, *, rc2_affinity=False, negotiated_v3=False):
-    listener, trunks, _, _, _, transports, routes, *_, number_normalization, _ = read_profile(
+    listener, trunks, _, _, _, transports, routes, *_, number_normalization, _, sip_listeners = read_profile(
         profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
     if "tls" in transports:
-        tls_parameters(profile["tls"], listener, trunks)
+        tls_parameters(profile["tls"], listener, trunks, sip_listeners)
     if inbound not in trunks or trunks[inbound][0] != "inbound":
         raise ValueError("simulation requires a configured inbound trunk")
     if any(route.v2 and route.inbound == inbound for route in routes):
