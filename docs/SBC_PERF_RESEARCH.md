@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O monitor da bancada Ryzen cobre as distribuições WSL ativas desde `abb730c5`. Na verificação ao vivo, identificou QEMU na `LuminorP7Recovery` enquanto a distribuição configurada para o ensaio estava parada. Essa concorrência invalida a qualificação da bancada enquanto persistir. O daemon Docker continua sem responder e o volume C: registrou aproximadamente 100 MiB livres. [Correção do monitor](https://github.com/rafaelvalquer/Luminor_SBC/commit/abb730c580cd419faf8de8913aee70589c9617f1)
+
 No Debian WSL do Ryzen, o RTPengine selado publicou 8.800 eventos no memfd P4 de 131.072 slots, acima do limite padrão de 8.192. O auditor vinculou todos os eventos aos payloads PCMA esperados nas duas direções, com zero descarte de captura e drenagem NG confirmada. O canário foi isolado. A próxima validação é o diagnóstico c32 com buffer ampliado no SBC completo, depois da recuperação do Docker. [Evidência e reprodução](../research/performance-lab-v3/results/SBC-COMPLETO.md#buffer-ampliado-no-rtpengine-selado)
 
 O replay offline da captura real c32 com a revisão `f1874d9f` reproduziu os 608 trajetos UDP e a correlação dos cinco maiores atrasos com a mesma espera pronta do poller de 1,720 ms. A captura arquivada usou 8.192 registros de capacidade. O canário ao vivo para 131.072 registros continua pendente de recuperação do Docker no Ryzen. [Reprodução e hashes](../research/performance-lab-v3/results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32)

@@ -1,5 +1,7 @@
 # Próxima ação
 
+Após recuperar o Docker, use a revisão `abb730c5` ou posterior e confirme a ausência de concorrência nas distribuições WSL ativas antes de iniciar a carga. O monitor detectou QEMU na distribuição de recuperação durante o preflight isolado. [Monitor da bancada](https://github.com/rafaelvalquer/Luminor_SBC/commit/abb730c580cd419faf8de8913aee70589c9617f1)
+
 A sonda ampliada já passou com RTPengine selado e payload real em ambas as direções no WSL isolado. Retome no canário c32 do SBC completo com 131.072 slots após recuperar o Docker. [Canário isolado](results/SBC-COMPLETO.md#buffer-ampliado-no-rtpengine-selado)
 
 O replay offline de compatibilidade passou com os artefatos arquivados do c32. Na tentativa de retomada, as consultas Docker pelo Windows e pelo WSL integrado expiraram antes de listar os containers. A próxima verificação é listar os containers do rótulo `io.luminor.lab-run=9b26e0d947` após recuperar o daemon e preservar seus logs antes da limpeza. [Evidências](results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32)
