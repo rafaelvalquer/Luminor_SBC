@@ -11,8 +11,10 @@ full=${LUMINOR_DOCKER_P4_FULL:-0}
 sipp_sha256=${LUMINOR_DOCKER_SIPP_SHA256:-}
 sched_diagnostic=${LUMINOR_DOCKER_SCHED_DIAGNOSTIC:-0}
 rotate_relay_cpus=${LUMINOR_DOCKER_ROTATE_RELAY_CPUS:-0}
+cpu_occupancy=${LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY:-0}
 [[ $sched_diagnostic == 0 || $sched_diagnostic == 1 ]]
 [[ $rotate_relay_cpus == 0 || ( $rotate_relay_cpus == 1 && $sched_diagnostic == 1 ) ]]
+[[ $cpu_occupancy == 0 || ( $cpu_occupancy == 1 && $sched_diagnostic == 1 ) ]]
 [[ $quiet == 0 || ( $quiet == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ $sample_guard == 0 || ( $sample_guard == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ -z $port_reserve || $profile != standard-c16 ]]
@@ -69,13 +71,19 @@ if [[ $sched_diagnostic == 1 ]]; then
         [[ $instances == 4 ]]
         mode_args+=(--p4-rotate-relay-cpus)
     fi
+    trace_buffer_kib=4096
+    if [[ $cpu_occupancy == 1 ]]; then
+        [[ $instances == 4 ]]
+        mode_args+=(--bridge-sched-cpu-occupancy)
+        trace_buffer_kib=8192
+    fi
     tracefs=/clock-bin/tracefs
     helper=/clock-bin/trace-tid
     instance=luminor_bridge_$(od -An -N6 -tx1 /dev/urandom | tr -d '[:space:]')
     printf '{"kind":"p4-sched-diagnostic","tracefs_instance":"%s"}\n' "$instance" > /evidence/sched-diagnostic.json
     cc -std=c11 -O2 -Wall -Wextra -Werror /repo/research/performance-lab-v3/network/virtio_sched_tid.c -o "$helper"
     mkdir "$tracefs"
-    mode_args+=(--bridge-engine-sched "$tracefs" "$helper" "$instance" --bridge-sched-buffer-kib 4096)
+    mode_args+=(--bridge-engine-sched "$tracefs" "$helper" "$instance" --bridge-sched-buffer-kib "$trace_buffer_kib")
     launch=(unshare --mount --propagation private /bin/bash -ec '
         tracefs=$1
         shift

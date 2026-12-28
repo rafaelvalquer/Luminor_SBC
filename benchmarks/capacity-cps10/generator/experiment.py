@@ -588,6 +588,8 @@ def main() -> int:
                         help="janela de escalonamento em segundos a partir do lançamento do SIPp")
     parser.add_argument("--bridge-sched-buffer-kib", type=int, default=None,
                         help="buffer tracefs por CPU, em KiB")
+    parser.add_argument("--bridge-sched-cpu-occupancy", action="store_true",
+                        help="captura despachos e softirq nas quatro vCPUs do diagnóstico Bridge P4")
     parser.add_argument("--keep-full-pcap", action="store_true")
     parser.add_argument("--pcap-sample-packets", type=int, default=1000)
     parser.add_argument("--force", action="store_true")
@@ -694,6 +696,10 @@ def main() -> int:
         not args.bridge_engine_sched or not args.p4_full_services or args.p4_instances != 4
     ):
         parser.error("--p4-rotate-relay-cpus exige diagnóstico tracefs Bridge P4 completo com quatro instâncias")
+    if args.bridge_sched_cpu_occupancy and (
+        not args.bridge_engine_sched or not args.p4_full_services or args.p4_instances != 4
+    ):
+        parser.error("--bridge-sched-cpu-occupancy exige diagnóstico tracefs Bridge P4 completo com quatro instâncias")
     if args.p4_native_selection and args.p4_instances is None:
         parser.error("--p4-native-selection exige --p4-instances")
     if args.p4_port_reserve_pct != 25 and args.p4_instances is None:
@@ -1251,7 +1257,7 @@ def main() -> int:
             trace_buffer = args.bridge_sched_buffer_kib or 8192
             arm_sched_trace = trace_stack.enter_context(bridge_sched_trace.observe(
                 roots, tracefs, helper, instance, out, args.bridge_sched_slice, trace_buffer,
-                relay_ports=relay_ports))
+                relay_ports=relay_ports, occupancy_cpus=sbc_cpus if args.bridge_sched_cpu_occupancy else ()))
         if args.rtpengine_p6_tracefs:
             sys.path.insert(0, str(HERE.parents[2] / "research/performance-lab-v3/native-rtp"))
             import recv_tracefs

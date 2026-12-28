@@ -16,7 +16,8 @@ param(
     [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$SippSha256,
     [switch]$NgDiagnostic,
     [switch]$SchedDiagnostic,
-    [switch]$RotateRelayCpus
+    [switch]$RotateRelayCpus,
+    [switch]$SchedCpuOccupancy
 )
 
 $ErrorActionPreference = 'Stop'
@@ -45,6 +46,9 @@ if (($NgDiagnostic -or $SchedDiagnostic) -and ($Mode -cne 'bridge' -or $Caps -ne
 }
 if ($RotateRelayCpus -and (!$SchedDiagnostic -or $Instances -ne 4)) {
     throw 'A rotação de CPUs exige diagnóstico de escalonamento Bridge 4×1.'
+}
+if ($SchedCpuOccupancy -and (!$SchedDiagnostic -or $Instances -ne 4)) {
+    throw 'A ocupação de CPUs exige diagnóstico de escalonamento Bridge 4×1.'
 }
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
 $runtimePath = (Resolve-Path -LiteralPath $Runtime).Path
@@ -134,6 +138,7 @@ foreach ($relative in $sources) {
     ng_diagnostic = [bool]$NgDiagnostic
     sched_diagnostic = [bool]$SchedDiagnostic
     rotate_relay_cpus = [bool]$RotateRelayCpus
+    sched_cpu_occupancy = [bool]$SchedCpuOccupancy
     shards = 8; source_sha256 = $sourceHashes
 } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM (Join-Path $out 'launch-profile.json')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docker-isolated.sh') -Destination (Join-Path $out 'runner.sh')
@@ -212,7 +217,8 @@ try {
         '-e','LUMINOR_DOCKER_P4_SAMPLE_GUARD=1','-e','HOME=/tmp','-e','TMPDIR=/tmp','-e','XDG_CONFIG_HOME=/tmp',
         '-e','NODE_PATH=/modules','-e',"LUMINOR_DOCKER_NG_DIAGNOSTIC=$([int]$NgDiagnostic.IsPresent)",
         '-e',"LUMINOR_DOCKER_SCHED_DIAGNOSTIC=$([int]$SchedDiagnostic.IsPresent)",
-        '-e',"LUMINOR_DOCKER_ROTATE_RELAY_CPUS=$([int]$RotateRelayCpus.IsPresent)"
+        '-e',"LUMINOR_DOCKER_ROTATE_RELAY_CPUS=$([int]$RotateRelayCpus.IsPresent)",
+        '-e',"LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=$([int]$SchedCpuOccupancy.IsPresent)"
     ) + $sippArgs + @(
         '--mount',"type=bind,source=$repo,target=/repo,readonly",
         '--mount',"type=bind,source=$runtimePath,target=/runtime,readonly",

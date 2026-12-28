@@ -9,8 +9,31 @@ import shutil
 import threading
 import time
 
+from audit_virtio_sched_trace import SWITCH
 from virtio_sched_trace import anchor, binding, calibrate, overruns, setting
 from system_sampler import read_processes
+
+
+def redact_occupancy_trace(lines, tids):
+    for line in lines:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        cpu = re.search(r"\[\d+\]\s+\S+\s+\d+\.\d+:", line)
+        if cpu is None:
+            raise ValueError("Linha sem identificação de CPU no trace de ocupação.")
+        line = line[cpu.start():]
+        prefix, separator, payload = line.partition("sched_switch:")
+        if separator:
+            payload = payload.strip()
+            switch = SWITCH.fullmatch(payload)
+            if switch is None:
+                raise ValueError("Campos de processo inesperados em sched_switch.")
+            for comm, pid in ((4, 5), (1, 2)):
+                if int(switch[pid]) not in tids:
+                    left, right = switch.span(comm)
+                    payload = payload[:left] + "untracked" + payload[right:]
+            line = f"{prefix}{separator} {payload}\n"
+        yield line
 
 
 def roster(root):
@@ -38,9 +61,12 @@ def tid_filter(field, tids):
 
 
 @contextmanager
-def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=8192, *, relay_ports=None):
+def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=8192, *,
+            relay_ports=None, occupancy_cpus=()):
     if not re.fullmatch(r"luminor_bridge_[0-9a-f]{12}", instance_name):
         raise ValueError("Nome inválido para a instância tracefs do Bridge.")
+    if occupancy_cpus and (relay_ports is None or plan is None or len(set(occupancy_cpus)) != 4):
+        raise ValueError("Ocupação exige diagnóstico P4 limitado a quatro CPUs do SBC.")
     rosters = {role: roster(root) for role, root in roots.items()}
     if len(rosters["opensips"]) < 2:
         raise ValueError("Árvore de processos do OpenSIPS sem trabalhadores filhos.")
@@ -62,6 +88,15 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=81
     tids = [task["host_tid"] for task in tasks]
     if len(tids) != len(set(tids)) or any(roster(root) != rosters[role] for role, root in roots.items()):
         raise ValueError("Identidade ou mapa de TIDs mudou durante a calibração.")
+    if occupancy_cpus:
+        pollers = [task for task in tasks if task["role"] == "rtpengine" and task["comm"] == "poller"]
+        for task in pollers:
+            affinity = os.sched_getaffinity(task["local_tid"])
+            if len(affinity) != 1:
+                raise ValueError("Ocupação exige poller fixado em uma única CPU.")
+            task["pinned_cpu"], = affinity
+        if len(pollers) != 4 or {task["pinned_cpu"] for task in pollers} != set(occupancy_cpus):
+            raise ValueError("Os quatro pollers devem ocupar CPUs distintas do orçamento SBC.")
 
     instance = tracefs / "instances" / instance_name
     instance.mkdir()
@@ -78,9 +113,16 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=81
             "sched_switch": " || ".join(tid_filter(field, tids) for field in ("prev_pid", "next_pid")),
             "sched_wakeup": tid_filter("pid", tids),
         }
+        event_paths = {name: instance / "events" / "sched" / name for name in filters}
+        if occupancy_cpus:
+            cpu_filter = " || ".join(f"CPU == {cpu}" for cpu in occupancy_cpus)
+            filters["sched_switch"] += f" || ({cpu_filter})"
+            for kind in ("softirq_entry", "softirq_exit"):
+                filters[kind] = cpu_filter
+                event_paths[kind] = instance / "events" / "irq" / kind
         (out / "bridge-sched-filters.json").write_text(json.dumps(filters, indent=2) + "\n", encoding="utf-8")
         for name, expression in filters.items():
-            event = instance / "events" / "sched" / name
+            event = event_paths[name]
             try:
                 setting(event / "filter", expression)
             except OSError as exc:
@@ -159,14 +201,23 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=81
         trace_start, trace_end = bounds
         if any(roster(root) != rosters[role] for role, root in roots.items()):
             raise ValueError("Identidade ou topologia das engines mudou durante a coleta.")
+        if occupancy_cpus and any(os.sched_getaffinity(task["local_tid"]) != {task["pinned_cpu"]}
+                                  for task in pollers):
+            raise ValueError("Afinidade efetiva de poller mudou durante a coleta.")
         loss = overruns(instance)
-        with (instance / "trace").open("rb") as source, (out / "bridge-sched-trace.txt").open("xb") as target:
-            shutil.copyfileobj(source, target)
+        trace_path = out / "bridge-sched-trace.txt"
+        if occupancy_cpus:
+            with (instance / "trace").open(encoding="utf-8") as source, trace_path.open("x", encoding="utf-8") as target:
+                target.writelines(redact_occupancy_trace(source, set(tids)))
+        else:
+            with (instance / "trace").open("rb") as source, trace_path.open("xb") as target:
+                shutil.copyfileobj(source, target)
         (out / "bridge-sched-meta.json").write_text(json.dumps(
             {"engines": rosters, "tasks": tasks, "calibration_pause_ns": pauses, "clock": "mono",
              "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
              "anchors": anchors, "overruns": loss, "collector_cpu_ns": clock_cpu_ns,
              "relay_ports": relay_ports,
+             **({"occupancy_cpus": list(occupancy_cpus)} if occupancy_cpus else {}),
              "sampling_plan_s": plan, "sampling": sampling, "buffer_kib_per_cpu": actual_buffer_kib,
              "tracing_start_ns": trace_start, "tracing_end_ns": trace_end},
             indent=2,

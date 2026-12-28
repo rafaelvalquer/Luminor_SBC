@@ -127,5 +127,93 @@ class VirtioSchedTraceTest(unittest.TestCase):
         verify.assert_called_once_with(root, root / "host.pcap")
 
 
+def occupancy_switch(at, previous, current, state="R"):
+    names = {0: "swapper/0", 123: "poller", 124: "cpoller", 200: "untracked"}
+    return (f"trace [000] d..2. {at}: sched:sched_switch: "
+            f"prev_comm={names[previous]} prev_pid={previous} prev_prio=120 prev_state={state} ==> "
+            f"next_comm={names[current]} next_pid={current} next_prio=120")
+
+
+def softirq(at, edge, vector, cpu=0):
+    return f"trace [00{cpu}] d..2. {at}: irq:softirq_{edge}: vec={vector} [action=NET_RX]"
+
+
+OCCUPANCY_TRACE = [
+    occupancy_switch("0.900000", 0, 123),
+    softirq("1.020000", "exit", 9),
+    occupancy_switch("1.100000", 123, 200, "S"),
+    wake("1.200000", cpu=1),
+    softirq("1.220000", "entry", 3),
+    softirq("1.240000", "entry", 2),
+    occupancy_switch("1.250000", 200, 124),
+    softirq("1.270000", "exit", 2),
+    softirq("1.320000", "exit", 3),
+    occupancy_switch("1.350000", 124, 0),
+    occupancy_switch("1.450000", 0, 123),
+    softirq("1.510000", "entry", 9),
+    occupancy_switch("1.600000", 123, 200),
+]
+
+
+class OccupancyTest(unittest.TestCase):
+    def setUp(self):
+        self.meta = deepcopy(META)
+        self.meta["occupancy_cpus"] = [0]
+        self.meta["tasks"][0].update(role="rtpengine", ng_port=22251, pinned_cpu=0)
+        self.meta["tasks"][1]["role"] = "opensips"
+
+    def test_audits_switch_chain_and_softirq_without_counting_nested_time_twice(self):
+        occupancy = analyze(OCCUPANCY_TRACE, self.meta, BRIDGE)["cpu_occupancy"]
+        cpu = occupancy["cpus"]["0"]
+        self.assertEqual(cpu["scheduled_ns"], {
+            "idle": 100_000_000, "opensips": 100_000_000, "rtpengine": 250_000_000,
+            "untracked": 150_000_000, "unknown": 1_400_000_000,
+        })
+        self.assertEqual(cpu["softirq"], {
+            "observed_ns": 100_000_000, "by_vector_ns": {"2": 30_000_000, "3": 100_000_000},
+            "trace_unpaired_entries": 1, "trace_unpaired_exits": 1,
+        })
+        wait, = occupancy["poller_longest_waits"]
+        self.assertEqual(wait["window_monotonic_ns"], (1_200_000_000, 1_450_000_000))
+        self.assertEqual(wait["ng_port"], 22251)
+        self.assertEqual(wait["scheduled_ns"], {
+            "idle": 100_000_000, "opensips": 100_000_000, "rtpengine": 0,
+            "untracked": 50_000_000, "unknown": 0,
+        })
+        self.assertEqual(wait["softirq"]["observed_ns"], 100_000_000)
+
+    def test_does_not_attribute_wait_to_dispatch_cpu_without_pinned_cpu(self):
+        del self.meta["tasks"][0]["pinned_cpu"]
+        occupancy = analyze(OCCUPANCY_TRACE, self.meta, BRIDGE)["cpu_occupancy"]
+        wait, = occupancy["poller_longest_waits"]
+        self.assertEqual(wait["dispatch_cpu"], 0)
+        self.assertIsNone(wait["pinned_cpu"])
+        self.assertNotIn("scheduled_ns", wait)
+
+    def test_rejects_an_incomplete_switch_chain_and_events_outside_scope(self):
+        incomplete = [line for line in OCCUPANCY_TRACE if "1.250000" not in line]
+        with self.assertRaisesRegex(ValueError, "cadeia sched_switch descontínua"):
+            analyze(incomplete, self.meta, BRIDGE)
+        with self.assertRaisesRegex(ValueError, "softirq inválida ou fora do escopo"):
+            analyze([*OCCUPANCY_TRACE, softirq("1.700000", "exit", 9, cpu=1)], self.meta, BRIDGE)
+        with self.assertRaisesRegex(ValueError, "fora da identidade"):
+            analyze([*OCCUPANCY_TRACE, occupancy_switch("1.700000", 0, 200).replace("[000]", "[001]")],
+                    self.meta, BRIDGE)
+
+    def test_rejects_inconsistent_softirq_and_pinned_cpu(self):
+        wrong_vector = [line if "1.270000" not in line else softirq("1.270000", "exit", 3)
+                        for line in OCCUPANCY_TRACE]
+        with self.assertRaisesRegex(ValueError, "softirq sem pareamento"):
+            analyze(wrong_vector, self.meta, BRIDGE)
+        self.meta["tasks"][0]["pinned_cpu"] = 1
+        with self.assertRaisesRegex(ValueError, "afinidade fixa diverge"):
+            analyze(OCCUPANCY_TRACE, self.meta, BRIDGE)
+
+    def test_rejects_unobserved_or_repeated_cpu(self):
+        for scope in ([0, 0], [2]):
+            with self.subTest(scope=scope), self.assertRaisesRegex(ValueError, "contadores de CPU"):
+                analyze(OCCUPANCY_TRACE, {**self.meta, "occupancy_cpus": scope}, BRIDGE)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,14 +16,17 @@ SECOND = 1_000_000_000
 MAX_ANCHOR_WIDTH_NS = 5_000_000
 MAX_ANCHOR_GAP_NS = 1_500_000_000
 EVENT = re.compile(
-    r"\[(\d+)\].*?\s(\d+\.\d{1,9}):\s+(?:sched:)?(sched_switch|sched_wakeup(?:_new)?):\s*(.*)$"
+    r"\[(\d+)\].*?\s(\d+\.\d{1,9}):\s+"
+    r"(?:(?:sched:)?(sched_switch|sched_wakeup(?:_new)?)|(?:irq:)?(softirq_entry|softirq_exit)):\s*(.*)$"
 )
 SWITCH = re.compile(
     r"prev_comm=(.*?) prev_pid=(\d+) prev_prio=\S+ prev_state=(\S+)\s+==>\s+"
     r"next_comm=(.*?) next_pid=(\d+) next_prio=\S+"
 )
 WAKE = re.compile(r"comm=(.*?) pid=(\d+) prio=\S+(?: success=([01]))? target_cpu=\d+")
+SOFTIRQ = re.compile(r"vec=(\d+)(?:\s+\[action=[^\]]+\])?")
 METRICS = ("running", "runnable_wait", "resolved_blocked", "indeterminate_wait")
+CPU_CATEGORIES = ("idle", "opensips", "rtpengine", "untracked", "unknown")
 
 
 def integer(value, name, minimum=0):
@@ -124,9 +127,11 @@ class TraceEvent:
     next: int = 0
     state: str = ""
     wake: int = 0
+    softirq_vec: int | None = None
+    softirq_enter: bool = False
 
 
-def read_events(lines, tasks, cpus, trace_start, trace_end):
+def read_events(lines, tasks, cpus, trace_start, trace_end, occupancy_cpus=()):
     events = []
     for number, line in enumerate(lines, 1):
         if re.search(r"\bLOST\s+\d+\s+EVENTS?\b", line, re.I):
@@ -136,10 +141,16 @@ def read_events(lines, tasks, cpus, trace_start, trace_end):
         record = EVENT.search(line)
         if record is None:
             raise ValueError(f"evento ftrace inválido na linha {number}")
-        cpu, stamp, kind, payload = record.groups()
+        cpu, stamp, kind, irq_kind, payload = record.groups()
         cpu, at = int(cpu), time_ns(stamp)
         if cpu not in cpus or not trace_start - 999 <= at <= trace_end + 999:
             raise ValueError(f"CPU ou timestamp fora do envelope de captura na linha {number}")
+        if irq_kind:
+            irq = SOFTIRQ.fullmatch(payload.strip())
+            if cpu not in occupancy_cpus or irq is None:
+                raise ValueError(f"softirq inválida ou fora do escopo na linha {number}")
+            events.append(TraceEvent(at, cpu, softirq_vec=int(irq[1]), softirq_enter=irq_kind == "softirq_entry"))
+            continue
         if kind == "sched_switch":
             change = SWITCH.fullmatch(payload.strip())
             if change is None:
@@ -161,8 +172,11 @@ def read_events(lines, tasks, cpus, trace_start, trace_end):
             if success == "0":
                 continue
         tracked = [(tid, comm) for tid, comm in identities if tid in tasks]
-        if not tracked or any(tasks[tid]["comm"] != comm for tid, comm in tracked):
+        full_switch = kind == "sched_switch" and cpu in occupancy_cpus
+        if (not tracked and not full_switch) or any(tasks[tid]["comm"] != comm for tid, comm in tracked):
             raise ValueError(f"evento fora da identidade RTPengine na linha {number}")
+        if kind == "sched_switch" and any(tasks[tid].get("pinned_cpu", cpu) != cpu for tid, _ in tracked):
+            raise ValueError(f"afinidade fixa diverge do escalonamento na linha {number}")
         events.append(event)
     return sorted(events, key=lambda event: event.at)
 
@@ -185,6 +199,7 @@ class TaskTrace:
         self.counts = Counter()
         self.cpus_observed = set()
         self.last_dispatch_cpu = None
+        self.longest_ready_wait = None
 
     def interval(self, metric, start, end):
         if end < start:
@@ -217,22 +232,33 @@ class TaskTrace:
         if self.woken is None:
             self.woken = at
 
+    def ready_wait(self, start, end, cpu):
+        self.interval("runnable_wait", start, end)
+        left, right = self.window
+        observed_start, observed_end = max(left, start), min(right, end)
+        if observed_end <= observed_start:
+            return
+        previous = self.longest_ready_wait
+        if previous is None or observed_end - observed_start > previous[1] - previous[0]:
+            self.longest_ready_wait = (observed_start, observed_end, cpu,
+                                       observed_start != start or observed_end != end)
+
     def switch_in(self, at, cpu):
         if self.running is not None:
             raise ValueError("switch-in consecutivo para o mesmo TID")
         if self.off is not None:
             start, state = self.off
             if state in ("R", "R+"):
-                self.interval("runnable_wait", start, at)
+                self.ready_wait(start, at, cpu)
             elif self.woken is not None:
                 self.interval("resolved_blocked", start, self.woken)
-                self.interval("runnable_wait", self.woken, at)
+                self.ready_wait(self.woken, at, cpu)
             else:
                 self.interval("indeterminate_wait", start, at)
         else:
             self.counts["open_at_start"] += 1
             if self.woken is not None:
-                self.interval("runnable_wait", self.woken, at)
+                self.ready_wait(self.woken, at, cpu)
         if self.window[0] <= at < self.window[1]:
             self.counts["dispatches"] += 1
             self.cpus_observed.add(cpu)
@@ -254,16 +280,122 @@ class TaskTrace:
         }
 
 
+def occupancy_intervals(events, tasks, occupancy_cpus):
+    scheduled, softirq = defaultdict(list), defaultdict(list)
+    current = {}
+    irq_stack, unpaired_exits = defaultdict(list), Counter()
+    for event in events:
+        cpu = event.cpu
+        if cpu not in occupancy_cpus:
+            continue
+        if event.softirq_vec is not None:
+            stack = irq_stack[cpu]
+            if event.softirq_enter:
+                stack.append((event.at, event.softirq_vec))
+            elif not stack:
+                unpaired_exits[cpu] += 1
+            else:
+                start, vector = stack.pop()
+                if vector != event.softirq_vec:
+                    raise ValueError(f"softirq sem pareamento em CPU {cpu}")
+                softirq[cpu].append((start, event.at, vector))
+        elif not event.wake:
+            if cpu in current:
+                start, expected = current[cpu]
+                if event.out != expected:
+                    raise ValueError(f"cadeia sched_switch descontínua em CPU {cpu}")
+                owner = "idle" if expected == 0 else tasks.get(expected, {}).get("role", "untracked")
+                scheduled[cpu].append((start, event.at, owner))
+            current[cpu] = (event.at, event.next)
+    return scheduled, softirq, irq_stack, unpaired_exits
+
+
+def scheduled_durations(intervals, window):
+    left, right = window
+    by_category = dict.fromkeys(CPU_CATEGORIES, 0)
+    for start, end, category in intervals:
+        by_category[category] += max(0, min(end, right) - max(start, left))
+    by_category["unknown"] = right - left - sum(by_category.values())
+    return by_category
+
+
+def union_duration(intervals):
+    end = total = 0
+    for left, right in sorted(intervals):
+        if right > end:
+            total += right - max(left, end)
+            end = right
+    return total
+
+
+def softirq_durations(intervals, window):
+    left, right = window
+    by_vector = defaultdict(list)
+    for start, end, vector in intervals:
+        start, end = max(start, left), min(end, right)
+        if end > start:
+            by_vector[vector].append((start, end))
+    return {
+        "observed_ns": union_duration([interval for rows in by_vector.values() for interval in rows]),
+        "by_vector_ns": {str(vector): union_duration(rows) for vector, rows in sorted(by_vector.items())},
+    }
+
+
+def occupancy_report(events, tasks, by_tid, occupancy_cpus, window):
+    scheduled, softirq, irq_stack, unpaired_exits = occupancy_intervals(events, tasks, occupancy_cpus)
+    cpus = {
+        str(cpu): {
+            "scheduled_ns": scheduled_durations(scheduled[cpu], window),
+            "softirq": {
+                **softirq_durations(softirq[cpu], window),
+                "trace_unpaired_entries": len(irq_stack[cpu]),
+                "trace_unpaired_exits": unpaired_exits[cpu],
+            },
+        }
+        for cpu in sorted(occupancy_cpus)
+    }
+    poller_waits = []
+    for tid, task in tasks.items():
+        observed = by_tid[tid].longest_ready_wait
+        if task["role"] != "rtpengine" or task["comm"] != "poller" or observed is None:
+            continue
+        start, end, dispatch_cpu, clipped = observed
+        pinned_cpu = task.get("pinned_cpu")
+        wait = {
+            "host_tid": tid, "ng_port": task.get("ng_port"),
+            "window_monotonic_ns": (start, end), "window_clipped": clipped,
+            "dispatch_cpu": dispatch_cpu, "pinned_cpu": pinned_cpu,
+        }
+        if pinned_cpu in occupancy_cpus:
+            wait["scheduled_ns"] = scheduled_durations(scheduled[pinned_cpu], (start, end))
+            wait["softirq"] = softirq_durations(softirq[pinned_cpu], (start, end))
+        poller_waits.append(wait)
+    return {"cpus": cpus, "poller_longest_waits": poller_waits}
+
+
 def analyze(lines, meta, bridge):
     if meta.get("clock", "mono") != "mono":
         raise ValueError("ftrace sem relógio monotônico comum")
     tasks = checked_tasks(meta["tasks"])
     cpus = checked_cpus(meta["overruns"])
+    occupancy_cpus = set()
+    if "occupancy_cpus" in meta:
+        scope = meta["occupancy_cpus"]
+        if not isinstance(scope, list) or not scope:
+            raise ValueError("escopo de ocupação de CPU inválido")
+        occupancy_cpus = {integer(cpu, "CPU de ocupação") for cpu in scope}
+        if len(occupancy_cpus) != len(scope) or not occupancy_cpus <= cpus:
+            raise ValueError("escopo de ocupação sem contadores de CPU confiáveis")
+        if any(task.get("role") not in ("opensips", "rtpengine") for task in tasks.values()):
+            raise ValueError("papel da tarefa ausente ou inválido para auditoria de ocupação")
+        for task in tasks.values():
+            if "pinned_cpu" in task and integer(task["pinned_cpu"], "afinidade fixa") not in cpus:
+                raise ValueError("afinidade fixa fora do escopo de CPUs observado")
     trace_start = integer(meta["tracing_start_ns"], "tracing_start_ns")
     trace_end = integer(meta["tracing_end_ns"], "tracing_end_ns", trace_start + 1)
     cost = integer(meta["collector_cpu_ns"], "collector_cpu_ns")
     wall, window, uncertainty = clock_window(meta["anchors"], bridge, trace_start, trace_end)
-    events = read_events(lines, tasks, cpus, trace_start, trace_end)
+    events = read_events(lines, tasks, cpus, trace_start, trace_end, occupancy_cpus)
     by_tid = {tid: TaskTrace(window) for tid in tasks}
     event_counts = Counter()
     for event in events:
@@ -279,7 +411,7 @@ def analyze(lines, meta, bridge):
     rows = [{**task, "events": event_counts[tid], **by_tid[tid].report()} for tid, task in tasks.items()]
     if not any(row["dispatches"] for row in rows) or not any(row["running"]["total_ns"] for row in rows):
         raise ValueError("trace sem execução RTPengine observada na janela")
-    return {
+    report = {
         "status": "PASS",
         "window_host_realtime_ns": wall,
         "window_host_monotonic_ns": window,
@@ -290,6 +422,9 @@ def analyze(lines, meta, bridge):
         "collector_cpu_pct_one_core": round(100 * cost / (trace_end - trace_start), 4),
         "tasks": rows,
     }
+    if occupancy_cpus:
+        report["cpu_occupancy"] = occupancy_report(events, tasks, by_tid, occupancy_cpus, window)
+    return report
 
 
 def load_bridge_window(root):
