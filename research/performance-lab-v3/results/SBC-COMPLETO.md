@@ -363,20 +363,22 @@ A repetição do 1×4 manteve 689,011 sessões em média a 10 CAPS, completou as
 
 O replay da repetição aprovou o vínculo SIP/NG monotônico e as 1.640 origens CDR. O replay contínuo RTP passou nos cabeçalhos e o suplementar voltou a reprovar o primeiro recorte. O SHA-256 da auditoria é `b900da12bd1c7fbee74a1e718dab37b6058e71fa3861de3e59a6f8406f2ef415`. A comparação de CPU permanece inconclusiva.
 
-O 4×1 avançou a c720/90 s a 10 CAPS, primeiro degrau acima de c688, para observar capacidade diretamente. Evidências em `E:/Luminor-SBC-evidence/bridge-c720-w90-i4-20261228-034453-29f61dfd59`. O teste usa o mesmo orçamento de quatro vCPUs SBC e mantém o gate de sinalização e mídia.
+O 4×1 aprovou c720/90 s a 10 CAPS, 32 sessões nominais acima do seu c688/90 s, um avanço direto de 4,65% nessa duração. Manteve 721,017 sessões em média, concluiu 1.672 chamadas, conciliou 8.360 eventos CDR e drenou a zero. Consumiu 98,56 s de CPU dos processos SBC, 15,384 µs por pacote NG e 450,00 MiB de RSS de pico. O gerador usou 28,949% das suas quatro vCPUs. O p99 SIP monotônico foi de 7,008 ms no ingresso. O maior p99 RTP por direção foi de 3,567 ms, com jitter máximo de 5,437 ms no ingresso e 5,626 ms no egresso.
+
+Os replays passaram com 24.076.802 registros RTP, 3.204 direções estáveis, 30.535 datagramas SIP/NG e 1.672 origens CDR. O comparador aceitou a cobertura do host e a proveniência. Evidências em `E:/Luminor-SBC-evidence/bridge-c720-w90-i4-20261228-034453-29f61dfd59`. SHA-256 do resultado `ebf50bc571f9a9d41b3f45f38b490fd1a70a2ee26b77875efaf005f6472cdabe`, replay `4e4e5e630833ac528464419f02f5bc1dd4ba5467cfb22a2ad7b14a31ecab4618` e qualificação `c2a5c01744752bff00d0f79a0820f96d53d4612504cc1462b990c2220d8524db`. O 4×1 prosseguiu a c752/90 s em `E:/Luminor-SBC-evidence/bridge-c752-w90-i4-20261228-035623-0e587f2824`.
 
 ## Resumo comparativo por bancada
 
-**Ryzen 9 5950X, Docker/WSL2.** Os patamares abaixo usam o SBC completo com o plano administrativo em execução. CPU em segundos dos processos do SBC e memória como RSS de pico do SBC. Os p99 SIP usam a captura monotônica de ingresso na janela sustentada e os RTP são os maiores por direção nos recortes.
+**Ryzen 9 5950X, Docker/WSL2.** Os patamares abaixo usam o SBC completo com o plano administrativo em execução. CPU em segundos dos processos do SBC e memória como RSS de pico do SBC. Os p99 SIP usam a captura monotônica de ingresso na janela sustentada e os RTP são os maiores por direção nos recortes. O jitter é o maior estimador por fluxo entre os recortes. Os replays das janelas aprovadas preservaram a sequência RTP na janela válida.
 
-| Cenário e orçamento SBC | Referência anterior | Melhor ponto da campanha | CAPS / janela | CPU / memória | SIP / RTP p99 | Comparação ou primeiro limite |
-| --- | --- | --- | --- | --- | --- | --- |
-| Bridge, 4 vCPUs | c2000 legado, 10 CAPS/300 s, três shards e RTP amostral. Âncora completa c688/90 s | 2×2 c688 | 10,0033 / 300 s | 369,210 s / 380,02 MiB | 13,180 / 2,964 ms | c720/90 s excedeu o gate RTP. Em c688/90 s, 2×2 reduziu CPU por pacote em 11,13% e 12,95% frente ao 1×4 nas duas ordens. As duas janelas de 1.800 s ficaram inválidas. |
-| Bridge 4×1, 4 vCPUs | 1×4 e 2×2 a c688/90 s | 4×1 c688 | 10,000 / 90 s | 95,69 s / 446,68 MiB | 7,113 / 4,152 ms | Aprovação exploratória. Dois controles 1×4 da mesma revisão ficaram inválidos. O c720 em 4×1 está em execução. |
-| Pass-through PCMU, 4 vCPUs | c500 legado, 10 CAPS/60 s e RTP amostral | 2×2 c496 | 10,000 / 60 s | 57,75 s / 361,43 MiB | 4,827 / 1,168 ms | 1×4 e repetição 2×2 reprovaram recortes RTP nesse patamar. |
-| Pass-through G.729, 4 vCPUs | c500 legado, 10 CAPS/60 s e RTP amostral | 2×2 c496 | 10,000 / 60 s | 54,61 s / 363,73 MiB | 3,625 / 3,119 ms | −21,51% de CPU por pacote e +10,39% de RSS em um par válido. O 2×2 repetiu a aprovação. c520 reprovou a cauda RTP. |
-| Pass-through G.729, 8 vCPUs | Controle 1×8 equivalente ao 2×4 | 1×8 c496 | 10,000 / 60 s | 117,28 s / 334,54 MiB | 7,209 / 3,143 ms | 2×4 teve medição inválida por ordem SIP/NG e uma inversão RTP. |
-| Transcoding Standard e Luminor | c200 legado por engine a 10 CAPS/60 s | Capacidade completa pendente | — | — | — | O canário multi-instância reprovou 10 de 232 janelas tonais em cada engine. |
+| Cenário e orçamento SBC | Referência anterior | Melhor ponto da campanha | CAPS / janela | CPU / memória | SIP / RTP p99 | Jitter máx. entrada / saída | Comparação ou primeiro limite |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Bridge, 4 vCPUs | c2000 legado, 10 CAPS/300 s, três shards e RTP amostral. Âncora completa c688/90 s | 2×2 c688 | 10,0033 / 300 s | 369,210 s / 380,02 MiB | 13,180 / 2,964 ms | 5,734 / 6,113 ms | c720/90 s excedeu o gate RTP. Em c688/90 s, 2×2 reduziu CPU por pacote em 11,13% e 12,95% frente ao 1×4 nas duas ordens. As duas janelas de 1.800 s ficaram inválidas. |
+| Bridge 4×1, 4 vCPUs | 4×1 c688/90 s | 4×1 c720 | 10,000 / 90 s | 98,56 s / 450,00 MiB | 7,008 / 3,567 ms | 5,437 / 5,626 ms | Mais 32 sessões nominais aprovadas nessa duração. Dois controles 1×4 ficaram inválidos. O c752 está em execução. |
+| Pass-through PCMU, 4 vCPUs | c500 legado, 10 CAPS/60 s e RTP amostral | 2×2 c496 | 10,000 / 60 s | 57,75 s / 361,43 MiB | 4,827 / 1,168 ms | 5,305 / 5,309 ms | 1×4 e repetição 2×2 reprovaram recortes RTP nesse patamar. |
+| Pass-through G.729, 4 vCPUs | c500 legado, 10 CAPS/60 s e RTP amostral | 2×2 c496 | 10,000 / 60 s | 54,61 s / 363,73 MiB | 3,625 / 3,119 ms | 4,803 / 4,805 ms | −21,51% de CPU por pacote e +10,39% de RSS em um par válido. O 2×2 repetiu a aprovação. c520 reprovou a cauda RTP. |
+| Pass-through G.729, 8 vCPUs | Controle 1×8 equivalente ao 2×4 | 1×8 c496 | 10,000 / 60 s | 117,28 s / 334,54 MiB | 7,209 / 3,143 ms | 14,388 / 14,391 ms | 2×4 teve medição inválida por ordem SIP/NG e uma inversão RTP. |
+| Transcoding Standard e Luminor | c200 legado por engine a 10 CAPS/60 s | Capacidade completa pendente | — | — | — | — | O canário multi-instância reprovou 10 de 232 janelas tonais em cada engine. |
 
 **Hostinger.** As referências de concorrência legadas foram c2000 Bridge, c1000 PCMU, c1000 G.729, c100 Standard e c100 Luminor, em três janelas de 1.800 s a 10 CAPS. O Perfil F adiciona PostgreSQL e a observabilidade e reserva apenas duas vCPUs para o SBC. A campanha a seguir mede taxa mista com sessões curtas. Ela inclui duas classes simultâneas e usa pico NG amostrado para a concorrência.
 
