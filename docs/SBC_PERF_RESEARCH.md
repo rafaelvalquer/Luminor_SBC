@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O Bridge c32/30 s 4×1 passou no Perfil F Ryzen WSL2 nativo, com 384 chamadas concluídas a 10 CAPS, 34 sessões observadas no Console, drenagem a zero e CDR aprovado. O SIP p99 foi 2,411 ms e o RTP p99 do resultado 0,355 ms. Passaram os sete gates, o vínculo monotônico com o PCAP e o replay de mídia e CDR. O controle G.729 c600/90 s nativo foi iniciado após o preflight. [Artefatos](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O primeiro Bridge c32 do Perfil F nativo após a correção do SIPp estabeleceu 85 chamadas e encerrou 51 antes de ser invalidado pelo Console. Chromium não criou o namespace aninhado porque a raiz do chroot não era ponto de montagem. A montagem privada corrigida passou no teste isolado do navegador, e a rodada anterior foi drenada. A repetição completa aguarda a nova janela sem QEMU. [Correção](https://github.com/rafaelvalquer/Luminor_SBC/commit/d1132ea21f1f1e73e45132003285d5d46b370e4f) [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O Perfil F nativo separa PostgreSQL e SBC em cgroups v2 privados. O preflight no Ryzen verificou a visibilidade de CPU e memória no cgroup isolado. O comparador exige dois registros de concorrência, série local e outras distribuições WSL, além de identidade da bancada, manifesto de pacotes e replay de relógio. Passaram 16 testes do comparador. O canário aguarda a conclusão das regressões QEMU observadas no Ryzen. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/0f9a8cacee6b27ba318560b13a764e7cc67114ba)

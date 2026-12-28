@@ -1,6 +1,6 @@
 # Próxima ação
 
-No Ryzen, repita o canário Bridge c32/30 s em 4×1 com a montagem corrigida, após confirmar uma janela livre nas distribuições WSL. O smoke aninhado do Chromium passou. Classifique CDR, API, Console, mídia e drenagem. Se passar, reproduza o controle e a candidata G.729 no mesmo ambiente nativo, com ambas as séries de observação da bancada. [Correção](https://github.com/rafaelvalquer/Luminor_SBC/commit/d1132ea21f1f1e73e45132003285d5d46b370e4f)
+No Ryzen nativo, o canário Bridge c32/30 s em 4×1 aprovou o SBC completo e o replay. Audite o controle G.729 c600/90 s a 10 CAPS no mesmo ambiente antes de repetir a candidata. Exija ambas as séries de observação e o replay monotônico no comparador. [Preflight aprovado](EXECUTION_STATE.json)
 
 O NAT IPv4 com RTP simétrico e RTCP já está verificado individualmente nos dois sets do Bridge 2×2. Inclua a mesma prova na regressão da futura candidata integrada. No Ryzen, o próximo ensaio de capacidade continua dependente da recuperação do Docker. [Reprodução](https://github.com/rafaelvalquer/Luminor_SBC/commit/44df176875edf8911fe3b4d1ebfd38d1190d4b88)
 

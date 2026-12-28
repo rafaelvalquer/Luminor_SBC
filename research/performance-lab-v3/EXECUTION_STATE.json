@@ -1,5 +1,23 @@
 {
   "schema": 1,
+  "ryzen_native_full_bridge_c32": {
+    "classification": "PASS_FULL_SBC_CANARY",
+    "revision": "5eda1891c1c3e77e80887a82048daf7a22392d70",
+    "directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/bridge-c32-4x1-d",
+    "result_sha256": "839775b6393895cdb4b3072a0a8e529adc23b848e169708fbc6f0971397fc610",
+    "clock_audit_sha256": "5c2561adfa8282f7b8f4253f73f3df5936680cffc7dd35676c7c8d4177754fe9",
+    "bridge_manifest_sha256": "24cf9ebabf74e5b6955c47c7cdd8f6e7a65800dd06d7d66b72f172d37e2ead5a",
+    "wire_manifest_sha256": "f6b2cc0f38fa9ebd70f360d199424ba4ef5f9e881d8f2c360ef833717f587e84",
+    "completed_calls": 384,
+    "caps": 10,
+    "window_s": 30,
+    "console_sessions": 34,
+    "sbc_rss_peak_mib": 382.26,
+    "sip_p99_ms": 2.411,
+    "rtp_p99_ms": 0.355,
+    "residual_sessions": 0,
+    "capacity_eligible": false
+  },
   "ryzen_wsl_native_profile_f_preflight": {
     "classification": "PROVISIONED_CANARY_PENDING",
     "revision": "078a925f7c23024158ed78252236bc8e399847aa",
