@@ -1209,4 +1209,35 @@ O mesmo ELF passou dois controles de `lab/run-p0-isolated.sh` com SIPp em Debian
 
 Em outro clone com o mesmo trio, `lab/check-p7-media-concurrent-fixture.py --rtcp-quality --rtcp-window-reinvite` estabeleceu duas sessões PCMA após 503 em ambos os primários. O oráculo confirmou oito RTP por direção em cada janela, com SR/RR, re-INVITE nas duas sessões e silêncio nas pernas rejeitadas. Após o primeiro BYE, a sessão sobrevivente manteve o identificador NG e recebeu outra janela de RTP e RTCP. O segundo BYE drenou a última sessão. As amostras de mídia foram tomadas por chamada enquanto as duas sessões estavam ativas. O índice em `LuminorP7Recovery:/root/luminor-p7/p2-send-order-concurrent.zCd9Xm/valid.sha256` tem SHA-256 `6042b56fa3ee9610afd278774cc235b8362a480fddf70e374a2bb3af584eac9a`.
 
-A comparação de capacidade e estabilidade permanece pendente. O próximo teste deve comparar referência e candidata com tráfego simultâneo e oferta equivalente em bancada dedicada, incluindo transcodificação de G.729. Meça CPS, CPU, RAM, latência de cauda, jitter e perda.
+## Comparação local da ordem RTP sob carga G.729
+
+A referência A foi compilada a partir do mesmo tarball RTPengine 12.5.1.31 e com o mesmo construtor W2 em Debian 13, sem o patch de ordenação e sem a sonda. O índice `LuminorP7Recovery:/root/luminor-p7/p2-send-order-baseline-deb.64kkTF/validated.sha256` tem SHA-256 `1c591f6d13d359cced5f2eb5ab75dad859f46779b546a36a87d77b49d47e845f`. A versão B é o ELF sem instrumentação do trio de bancada. As rodadas usaram o mesmo OpenSIPS e módulos, o compilador de perfis, SIPp e a biblioteca Debian `libbcg729.so.0` nos dois braços. A ordenação dos braços foi A1, B1, B2, A2. O gerador enviou PCMA na origem e G.729 no tronco em loopback isolado no Ryzen 5950X com Docker e WSL.
+
+A série inicial manteve 20 chamadas a 4 CPS, com janela de 10 s e amostra RTP de 4 s. O SBC usou a CPU lógica 0, a captura usou a irmã SMT 1 e os dois processos SIPp usaram as CPUs irmãs 2 e 3. Os quatro braços completaram 74 chamadas cada, sem retransmissão SIP nem sessões residuais. A amostra RTP preservou a ordem e apresentou zero perdas internas estimadas e zero descartes de captura. O p99 de trânsito RTP ficou entre 24,183 e 56,353 ms na referência e entre 53,153 e 58,331 ms na candidata. A variação no controle e a saturação de um processo SIPp impedem atribuir esse delta ao patch. O índice `LuminorP7Recovery:/root/luminor-p7/p2-send-order-abba.mFnb2a/validated.sha256` conferiu com SHA-256 `f2b3b780a63ccef4588b76d06f0f5995b57af8f17d14d339c9fd9a4fbbde3d1f`. A série preservou os PCAPs SIP e RTP nos quatro braços.
+
+Durante a comparação, o commit `a0de009f` corrigiu a interpretação do status do SIPp. A saída do processo com o código `253` continua sendo um aviso da checagem interna de mídia. O retorno `-3` de `subprocess` indica SIGQUIT e passa a falhar a rodada. As duas regressões passaram e o controle anterior falhou no caso SIGQUIT. Dois subprocessos Linux também confirmaram a distinção entre os códigos.
+
+A segunda série manteve 100 chamadas a 10 CPS, com janela de 20 s e amostra RTP de 8 s. O SBC usou as CPUs lógicas 16, 18, 20 e 22, o UAC usou 24, o UAS usou 26 e a captura usou 28. Esses IDs pertencem a núcleos físicos distintos. O índice `LuminorP7Recovery:/root/luminor-p7/p2-send-order-abba-c100.ucCpYU/validated.sha256` conferiu com SHA-256 `771aad1a762fab9c2488dfe3fc29c06fc28b8d13f47527e6a44490751e02a1b4`. A auditoria verificou que, dentro de cada série, os hashes do OpenSIPS, da configuração, do compilador, do SIPp, do codec, dos cenários e dos tons coincidiram. O ELF RTPengine da referência teve SHA-256 `46505539fa020609d644db42b49930bbfc758e9bd0ba920a02dff8b2ef7509e6`.
+
+| Braço | Chamadas completas | p99 estabelecimento SIP | p99 trânsito RTP | CPU média do RTPengine (% de um núcleo) | Pico de RSS do SBC | Maior p99 de jitter entre fluxos de egresso |
+| --- | --- | --- | --- | --- | --- | --- |
+| A1 | 352/352 | 24,460 ms | 60,483 ms | 66,551% | 393,83 MiB | 1,386 ms |
+| B1 | 352/352 | 16,646 ms | 58,434 ms | 70,632% | 392,58 MiB | 1,417 ms |
+| B2 | 352/352 | 24,687 ms | 50,167 ms | 70,526% | 395,33 MiB | 1,191 ms |
+| A2 | 352/352 | 24,366 ms | 59,821 ms | 69,684% | 393,05 MiB | 1,968 ms |
+
+As duas séries completaram 1.704 chamadas, sem retransmissão SIP, erro de encaminhamento NG ou sessão residual. As amostras das quatro direções não apresentaram inversões, perdas internas estimadas nem descartes de captura. O estimador separa a cauda sem pareamento no fim de cada recorte. Houve um aviso interno de mídia do SIPp em B1 na série de 20 e em A1 e B1 na de 100. O executor preservou o resultado da análise independente da amostra. Na série de 100, cada captura RTP superou o limite de retenção de 20 MiB do executor. O índice preserva as capturas SIP, as métricas RTP, os logs de captura e os hashes dos arquivos RTP analisados.
+
+O uso médio do gerador na série de 100 variou entre 99,342% e 100% das duas CPUs alocadas. A candidata consumiu mais CPU do RTPengine nos dois braços nesse patamar. A diferença entre as médias foi de 2,462 pontos percentuais de um núcleo, cerca de 3,6% em relação à referência. O p99 de trânsito RTP ficou abaixo dos braços A nesse patamar e a série de 20 teve outro comportamento. A saturação do gerador e as duas amostras por variante deixam em aberto o custo atribuível ao patch. O próximo passo para QG7 é repetir a mesma oferta com o gerador em outro host, com folga comprovada, preservar amostras RTP analisáveis e aumentar a duração. A capacidade comercial e o soak continuam pendentes.
+
+Para repetir cada braço de 100, use um contêiner Debian 13 sem NIC externa, prepare `/runtime` com o OpenSIPS e os cinco módulos pareados, e troque apenas o binário `/runtime/bin/rtpengine`, antes da partida do executor. Use diretórios de evidência novos. O caminho da biblioteca abaixo vale na imagem Debian usada no ensaio.
+
+```bash
+python3 benchmarks/capacity-cps10/generator/experiment.py \
+  --machine ryzen-wsl --mode standard --calls 100 --caps 10 --window 20 --settle 5 \
+  --runtime /runtime --compile-trunks engines/opensips/compile-trunks.py \
+  --sbc-cpus 16,18,20,22 --gen-cpus 24,26 --uac-cpus 24 --uas-cpus 26 --tcpdump-cpu 28 \
+  --rc2-lib /usr/lib/x86_64-linux-gnu/libbcg729.so.0 \
+  --g729-lib /usr/lib/x86_64-linux-gnu/libbcg729.so.0 --shards 1 \
+  --capture sip --rtp-sample-seconds 8 --keep-full-pcap --qualification --out "$arm_dir"
+```
