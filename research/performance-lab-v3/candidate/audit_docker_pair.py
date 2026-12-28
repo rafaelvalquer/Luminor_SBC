@@ -102,10 +102,10 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
     runtime = result["p4"]["loaded_runtime"]
     instances = len(runtime)
     if instances not in (1, 2, 4):
-        raise ValueError(f"{audit}: topologia fora do orçamento de quatro CPUs")
+        raise ValueError(f"{audit}: topologia fora do conjunto qualificado")
     cpu, observed, delta = replay_window(run, result, instances, verify_cgroups=True)
-    if instances == 4 and len(cpu["cpus_sbc"]) != 4:
-        raise ValueError(f"{audit}: o braço 4×1 exige quatro CPUs no SBC")
+    if instances == 4 and len(cpu["cpus_sbc"]) not in (4, 8):
+        raise ValueError(f"{audit}: quatro instâncias exigem quatro ou oito CPUs no SBC")
     libraries = {tuple(row["loaded_libraries"]) for row in runtime.values()}
     if (runtime.keys() != observed["ports"].keys() or len(libraries) != 1 or () in libraries
             or any(row["executable_sha256"] != result["hashes_inputs"]["rtpengine"] for row in runtime.values())):
@@ -162,6 +162,7 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
         raise ValueError(f"{audit}: escopo do contêiner incompleto, com throttling ou OOM")
     return {
         "audit": str(audit), "instances": instances, "mode": result["mode"],
+        "sbc_vcpus": len(cpu["cpus_sbc"]), "generator_vcpus": len(cpu["cpus_generator"]),
         "start": result["started_utc"], "end": result["ended_utc"],
         "result_sha256": wire["inputs_sha256"]["bridge"]["result.json"], "wire_audit_sha256": digest(audit / "wire.out"),
         "docker_image": launch.get("image"), "postgres_image": launch.get("postgres_image"),
@@ -199,8 +200,11 @@ def compare(arms):
         raise ValueError("proveniência diferente entre as rodadas: postgres_tmp_mib")
     if first.get("postgres_long_snapshot", False) != second.get("postgres_long_snapshot", False):
         raise ValueError("proveniência diferente entre as rodadas: postgres_long_snapshot")
+    for field in ("sbc_vcpus", "generator_vcpus"):
+        if first.get(field) != second.get(field):
+            raise ValueError(f"orçamento observado diferente entre as rodadas: {field}")
     if {first["instances"], second["instances"]} not in ({1, 2}, {1, 4}):
-        raise ValueError("o par exige o controle 1×4 e uma candidata 2×2 ou 4×1")
+        raise ValueError("o par exige um controle 1×4 ou 1×8 e uma candidata de duas ou quatro instâncias")
     if datetime.fromisoformat(first["end"]) > datetime.fromisoformat(second["start"]):
         raise ValueError("rodadas sobrepostas ou fora de ordem cronológica")
     for field in ("active_calls_avg", "caps", "ng_packets_per_second"):

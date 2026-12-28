@@ -80,6 +80,15 @@ class DockerPairTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "postgres_long_snapshot"):
             compare((representative, second))
 
+    def test_keeps_four_and_eight_cpu_budgets_in_separate_pairs(self):
+        first, second = self.arms()
+        candidate = (dict(first[0], sbc_vcpus=8, generator_vcpus=2), first[1])
+        control = (dict(second[0], sbc_vcpus=8, generator_vcpus=2), second[1])
+        self.assertAlmostEqual(compare((candidate, control)), -20.0)
+        for field, count in (("sbc_vcpus", 4), ("generator_vcpus", 4)):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, field):
+                compare((candidate, (dict(control[0], **{field: count}), control[1])))
+
     def test_rejects_profile_drift_load_drift_and_overlap(self):
         first, second = self.arms()
         with self.assertRaisesRegex(ValueError, "perfis diferentes.*quiet_ms"):
