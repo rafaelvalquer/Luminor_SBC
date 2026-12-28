@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O controle nativo 1×4 G.729 c600/90 s completou 1.552 chamadas a 10 CAPS, passou as sete verificações e o replay monotônico de SIP, mídia e CDR, com zero sessões residuais. O comparador confirmou a elegibilidade individual e as séries de observação. O 4×1 continua pendente e deve usar a mesma revisão. [Evidências](EXECUTION_STATE.json)
+
 Após o encerramento do emulador, a primeira repetição nativa do G.729 c600 1×4 entrou no executor. O observador local detectou outra VM de regressão e interrompeu a rodada antes da sustentação. O replay parcial confirma tráfego SIP, sem janela comparável. [Manifesto](EXECUTION_STATE.json)
 
 A Hostinger reportou 894 MiB livres em `/var/tmp`, abaixo dos 2.319 MiB exigidos pelo Perfil F. As três amostras ociosas tiveram 0% de steal. A comparação remota segue pendente de espaço e de qualificação sob carga. [Preflight](EXECUTION_STATE.json)

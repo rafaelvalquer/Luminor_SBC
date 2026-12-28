@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.729 Perfil F nativo Ryzen c600/90 s a 10 CAPS | PASS controle 1×4, 4×1 pendente | 1.552 concluídas, média de 601,011 ativas, 331,17 MiB RSS, zero resíduos e mídia conciliada em 2.962 direções estáveis. [Evidência](EXECUTION_STATE.json) |
 | SIPp 3.7.9 do Perfil F nativo | PASS identidade e ABI | Cópia do binário público disponível na Hostinger. SHA-256 histórico conferido, versão esperada e dependências resolvidas no Debian. [Manifesto](EXECUTION_STATE.json) |
 | Sonda UDP de 131.072 registros e tracefs no Perfil F nativo | PASS offline, BLOCKED canário integrado | 70 testes, duas guardas negativas e montagem privada somente leitura. O canário Bridge c32/30 s 4×1 depende da janela exclusiva. [Executor](https://github.com/rafaelvalquer/Luminor_SBC/commit/548b0a455e14bd6a83104fe0abc18251b7a5c0fe) |
 | Perfil F nativo com observação externa do Windows e WSL | PASS monitor, BLOCKED carga | O observador recusou QEMU real no Windows. Passaram 16 regressões do comparador e as simulações de amostra recente, expirada, inválida, concorrente e interrupção em curso. [Evidências](EXECUTION_STATE.json) |

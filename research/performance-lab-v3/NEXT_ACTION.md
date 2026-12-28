@@ -1,5 +1,7 @@
 # Próxima ação
 
+O controle nativo G.729 1×4 c600/90 s a 10 CAPS já passou. Execute o braço 4×1 no mesmo rootfs, com o SIPp selado e a revisão `548b0a45`. Compare os dois com cobertura e relógio obrigatórios. Avance o patamar somente após a aprovação dos dois braços. [Controle aprovado](EXECUTION_STATE.json)
+
 Para retomar o par G.729 c600/90 s a 10 CAPS, use o executor nativo `548b0a45` ou posterior e o SIPp recuperado em `.worktrees/perf-v3-full-sipp/.work/sipp-3.7.9-d903da29/sipp`. Reserve uma janela para 1×4 e 4×1 em sequência. Inicie `sample-native-other-wsl.ps1`, confirme `quiet` no Windows e nas demais distribuições e passe o caminho absoluto Linux do TSV em `LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS`. Passe ao braço 4×1 após validar o controle 1×4 com os dois monitores e replay monotônico de sinalização, mídia e CDR. Na próxima janela, qualifique Bridge c32/30 s com `LUMINOR_NATIVE_UDP_STAGE_DIAGNOSTIC=1` e correlacione os relatórios UDP e tracefs. [Reprodução](https://github.com/rafaelvalquer/Luminor_SBC/blob/548b0a455e14bd6a83104fe0abc18251b7a5c0fe/research/performance-lab-v3/candidate/README.md#alternativa-nativa-em-wsl2)
 
 No Ryzen nativo, o canário Bridge c32/30 s em 4×1 aprovou o SBC completo e o replay. O controle G.729 c600/90 s a 10 CAPS foi interrompido por QEMU concorrente. Reserve uma janela exclusiva para repetir esse controle e, após aprová-lo, execute o braço candidato. Exija ambas as séries de observação e o replay monotônico no comparador. [Canário e tentativa](EXECUTION_STATE.json)
