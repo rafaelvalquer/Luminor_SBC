@@ -243,7 +243,9 @@
       "instances": 2,
       "scratch_mib": 1024,
       "postgres_tmp_mib": 512,
-      "postgres_long_snapshot": true
+      "postgres_long_snapshot": true,
+      "postgres_space_monitor": "pg-space-observations.tsv",
+      "postgres_space_monitor_source_sha256": "e873e376459d3b720e2eb9ed13e8ba83a14a4ad3bd6eb9902b4919d00a7d5e0a"
     },
     "next": "Concluir c688 com o snapshot CDR corrigido, verificar projeção e spool após a drenagem, e auditar qualidade e relógio sem alterar os limites."
   },
@@ -564,6 +566,19 @@
       "generator_vcpus": [28, 30]
     },
     "next": "Qualificar 1x8 e 2x4 com gerador de duas vCPUs. Manter G.729 c496 como maior patamar aprovado e investigar a cauda inicial em PCMU e G.729."
+  },
+  "hostinger_standard_rc2_current_preflight": {
+    "classification": "PASS_PREFLIGHT_SEM_CARGA",
+    "utc": "2026-12-28T02:17:08Z",
+    "kernel": "6.12.118+deb13-amd64",
+    "vcpus": 4,
+    "ram_available_mib": 8952,
+    "var_tmp_available_kib": 6140644,
+    "var_tmp_used_pct": 97,
+    "candidate_manifest_sha256": "ca2312b5fe1d7f56574a8350eeb319a4da22732bc3f6ecbc48a8741d972a1725",
+    "evidence_local": ".work/hostinger-standard-preflight-20261228-021708.json",
+    "evidence_local_sha256": "dc32b8448101adce43d2d3adb491408de0e1b63b923d45d03c5213f1bc843a1a",
+    "next": "Executar o controle Standard corrigido em 14+14 CAPS apenas após o Bridge liberar o navegador e os recursos locais"
   },
   "hostinger_standard_rc2_repeat": {
     "classification": "FAIL_LATENCIA_INTERNA",
