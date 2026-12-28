@@ -2,6 +2,8 @@
 
 ## SBC completo
 
+O replay de controle confirmou egressos RTP das instâncias vizinhas durante as pausas. Um ANSWER da própria NG 22250 respondeu após o início de uma pausa distinta. A pausa de 20,906 ms da NG 22253 ficou sem transação NG natural na mesma instância. [Correlação RTP/NG](results/SBC-COMPLETO.md#controle-ng-durante-as-pausas-rtp)
+
 A análise de seis recortes Bridge c752 encontrou uma pausa de egresso de 20,906 ms e 381 ingressos pareados na mesma instância durante a janela aprovada de cinco minutos. O controle Docker segue sem resposta. O diagnóstico de escalonamento em bancada está pendente. [Diagnóstico](results/SBC-COMPLETO.md#pausas-de-egresso-por-instância)
 
 O executor do Ryzen agora limita consultas Docker e registra `docker-control-interrupted.json` ao perder o controle. A revisão independente e as simulações offline passaram. O canário depende da recuperação do serviço, cuja consulta de versão excedeu sete segundos no Ryzen. [Executor 9417b40f](https://github.com/rafaelvalquer/Luminor_SBC/blob/9417b40f/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1)

@@ -448,6 +448,14 @@ O kernel WSL2 do Docker expôs suporte a Ftrace, tracepoints e schedstats na con
 
 O script local é `.work/bridge-c752-egress-pauses-verified.py` e o resultado com os hashes dos seis PCAPs e quadros é `.work/bridge-c752-egress-pauses-verified.json`, SHA-256 `3744d96619f9ac5d327995972150b219df26f1c94b1f5a6b457c0183442f701b`.
 
+##### Controle NG durante as pausas RTP
+
+A captura continuou a registrar RTP das três outras instâncias nos quatro intervalos examinados. Na pausa de 20,906 ms da NG 22253 da rodada aprovada, o mesmo PCAP registrou 306 egressos da NG 22250, 391 da NG 22251 e 350 da NG 22252. O filtro incluiu PCMA de saída do SBC para os endereços dos geradores, entre os quadros 125427 e 128067 e entre seus timestamps. Os outros três intervalos também tiveram tráfego de saída de cada instância vizinha. Isso descarta uma parada de toda a captura nesses quatro intervalos. Uma falha de observação seletiva continua possível.
+
+Os datagramas NG foram associados por instância, porta do cliente e cookie. A ordem e o RTT vieram da captura monotônica e os limites das pausas vieram dos PCAPs de parede. Entre as 23 pausas acima de 5 ms com pelo menos 25 ingressos pareados, houve uma resposta NG da própria instância dentro de uma pausa. No segundo recorte de 1.800 s, a NG 22250 recebeu um ANSWER 0,217 ms antes de uma pausa de 13,597 ms e respondeu 0,083 ms depois do início. O RTT monotônico foi 0,313 ms, nos quadros 170060 e 170061 do PCAP de controle. Na pausa de 20,906 ms da NG 22253, o controle natural não forneceu uma transação dessa instância. A observação localiza o próximo rastreio por thread e deixa em aberto quanto tempo o controle permaneceu responsivo.
+
+A evidência local usa `.work/bridge-c752-egress-pauses-ng.json` e `.work/bridge-c752-parallel-egress-during-pauses.json`, com hashes no estado de execução. Em um canário diagnóstico separado, qualifique um probe NG de baixa taxa em conjunto com timestamps dos ingressos e egressos e espera dos TIDs. Meça a sobrecarga antes de comparar com o controle.
+
 ## Resumo comparativo por bancada
 
 **Ryzen 9 5950X, Docker/WSL2.** Os patamares abaixo usam o SBC completo com o plano administrativo em execução. CPU em segundos dos processos do SBC e memória como RSS de pico do SBC. Os p99 SIP usam a captura monotônica de ingresso na janela sustentada e os RTP são os maiores por direção nos recortes. O jitter é o maior estimador por fluxo entre os recortes. Os replays das janelas aprovadas preservaram a sequência RTP na janela válida.
