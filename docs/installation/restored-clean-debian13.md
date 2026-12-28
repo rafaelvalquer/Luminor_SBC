@@ -12,7 +12,7 @@ Em Debian 13 amd64 sem NIC no Ryzen, o manifesto `ecb3679a` instalou SIP em `192
 
 O backup registrou a configuração do listener e da interface de mídia. Em `LuminorP7Recovery:/root/luminor-p7/v010-address-restore.Tl0IJc/capture/evidence`, o manifesto tem SHA-256 `a29a4afdc17e6f072842a6bc355bd4b0083dd2664bf897b1e1490ecb7a92cd15` e o PCAP tem SHA-256 `00e9adb98d1b92d9c9c736b0caef3eac0b1e92283a616724acd43cf5a74186b9`. A primeira execução encerrou após gerar o backup porque a fixture procurou o socket NG no estado quiescente. A repetição faz essa verificação com as engines em execução no destino.
 
-A segunda rodada confirmou a captura e restaurou o backup em um Debian novo que inicialmente usava RTPengine em `.23`. O restore conferiu os três arquivos publicados byte a byte e recuperou o listener mTLS em `.21` e a mídia em `.22`. A nova chamada passou SDP, RTP e Ladder. A asserção seguinte encontrou uma colisão entre o conjunto de pares de mídia e a variável do histórico esperado da fixture. A versão corrigida mantém esses valores separados. O reboot e a conferência final do histórico seguem na sessão `46239`, com evidências em `LuminorP7Recovery:/root/luminor-p7/v010-address-restore.UcyQRO`.
+A segunda rodada confirmou a captura e restaurou o backup em um Debian novo que inicialmente usava RTPengine em `.23`. A nova chamada no listener mTLS `.21` e na mídia `.22` passou SDP, RTP e Ladder. Uma colisão entre a variável do histórico esperado e a dos fluxos RTP interrompeu a última asserção da fixture. A rodada final manteve os valores separados e completou o restore e o reboot com a mesma candidata.
 
 | Evidência da segunda rodada | SHA-256 |
 | --- | --- |
@@ -21,6 +21,10 @@ A segunda rodada confirmou a captura e restaurou o backup em um Debian novo que 
 | Conferência dos fluxos RTP após restore | `a3fb5a40fd8dbda4314287804d192b8b60f653bbb4cec56d02682b4a4410878c` |
 
 Os arquivos da segunda rodada estão em `LuminorP7Recovery:/root/luminor-p7/v010-address-restore.3gBsgz`.
+
+Na rodada final, o destino recusou o digest incorreto e a pré-validação recusou a chave TLS ausente. O disco de backup ficou em somente leitura e seu SHA-256 conferiu após o restore. O endereço de mídia mudou de `.23` para `.22`. Depois do segundo boot, nove unidades estavam ativas, os quatro hashes de configuração e revisão conferiram e o PostgreSQL preservou o schema 23, as 20 mensagens TLS e o recibo do restore. Uma nova chamada confirmou SDP, RTP bilateral e Ladder no listener `.21:5061`, com mídia em `.22`. O inventário de rede antes da instalação no destino e depois do reboot teve o mesmo SHA-256 `60aa878b2fb8100da275e096d581d61808791c0020eb61583c348ea79820d103`.
+
+O índice conjunto tem SHA-256 `a7d4ace1d490c77cee5192f82b6fcc7dafb88cf0f6fc313887e5e3ac6235f3fd`. O manifesto do backup tem SHA-256 `5f127aa7bcd66440d431fe16eef6eadca3cb9d4d44d8a983e1fd95d1f9649af8`. O PCAP pós-reboot tem SHA-256 `30848ca5874d5a12fd04479ccabda6051c4f6eb7999906b3fe8e6b3ae1161f80`. As evidências estão em `LuminorP7Recovery:/root/luminor-p7/v010-address-restore.UcyQRO`.
 
 ## Restauração e reboot do Ladder b2 em 1bc61b69
 
