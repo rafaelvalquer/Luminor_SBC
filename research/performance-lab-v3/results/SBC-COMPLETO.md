@@ -102,7 +102,7 @@ O executor aprovou o 2×2 por 300 s com média de 689,519 sessões ativas e 10,0
 
 O p99 SIP pelo relógio de parede foi de 16,575 ms. Os três recortes RTP passaram no executor e tiveram p99 de 2,964, 0,842 e 1,433 ms. O replay vinculou 65.457 datagramas de controle ao PCAP original, confirmou 1.870 ciclos SIP/NG por daemon e conciliou os 3.740 Call-IDs CDR. O p99 SIP monotônico de ingresso foi de 13,180 ms. A série de host registrou 97 observações, 58 na janela sustentada, com intervalo máximo de 5,374 s e sem concorrência de laboratório observada nessa janela.
 
-Os sete gates convencionais passaram. A auditoria contínua verificou 51.462.402 registros com zero descartes de captura e 7.340 direções estáveis sem perda, duplicação ou reordenação detectadas. A projeção suplementar de mídia ancorada nos eventos SIP/NG monotônicos segue em execução. [Diretório e hashes](../EXECUTION_STATE.json)
+Os sete gates convencionais e a projeção suplementar de mídia ancorada nos eventos SIP/NG monotônicos passaram. As duas auditorias verificaram 51.462.402 registros com zero descartes de captura e 7.340 direções estáveis sem perda, duplicação ou reordenação detectadas. Os três recortes de payload também passaram na projeção suplementar. O resultado qualifica a janela de cinco minutos do 2×2 em c688 a 10 CAPS. [Diretório e hashes](../EXECUTION_STATE.json)
 
 ### Ryzen 9 5950X
 
@@ -266,4 +266,11 @@ O Perfil F de referência é a configuração de partida para a Hostinger. A sel
 
 Use o Perfil F histórico de uma instância como referência reproduzível. As duas janelas Standard RC.2 com a fixture corrigida a 28 CAPS passaram em mídia e drenagem e reprovaram em latência interna. O ensaio Luminor corrigido em carga aguarda um controle aprovado. A variante de poller 16 também segue em avaliação por latência e variabilidade. No Ryzen, os dois pares c688 do SBC completo sustentam a candidatura 2×2 para novos patamares de Bridge. Na Lightsail, o escopo permanece funcional até haver infraestrutura de carga. [Controle corrigido](HOSTINGER-RC2-BYE.md#segunda-janela-corrigida-a-28-caps)
 
-A retomada começa pela correlação dos três BYEs que receberam 408 com as pernas de saída e as transações NG, usando os PCAPs retidos. Para a próxima comparação de carga, reserve os recursos do gerador e do armazenamento, registre CPU/steal e o I/O do PostgreSQL ao longo de cada janela e use o mesmo orçamento de captura e de CPUs. Escale concorrência e execute a sustentação de 30 minutos e o soak somente após repetir os gates do perfil selecionado.
+A correlação dos três BYEs que receberam 408 localizou a falha na fixture de recepção de ACK. A comparação corrigida aguarda um controle Standard com o mesmo orçamento que passe no limite interno de 5 ms, com CPU, steal e I/O do PostgreSQL registrados ao longo da janela. [Diagnóstico e gates](HOSTINGER-RC2-BYE.md)
+
+### Caminho de integração e reversão
+
+1. Fechar os gates de capacidade, mídia e recuperação da topologia Bridge selecionada, com orçamento idêntico para o controle. Para o 2×2, o c688 está qualificado na janela curta. As janelas independentes de 30 minutos e o soak do produto seguem na matriz de homologação.
+2. Preparar a ativação opt-in em uma revisão separada da configuração. O mapa de set, porta NG e unidade deve ser o mesmo para roteamento, Node Agent, API e health. A validação verifica associação estável do diálogo ao set, inventário por daemon e rejeição de destinos fora do perfil.
+3. Exercitar a reversão com chamadas ativas no laboratório. Publicar o perfil de referência para novos diálogos, conservar os sets das chamadas existentes até a drenagem e verificar que todos os endpoints esperados respondem com zero sessões antes de remover as instâncias experimentais. Preservar a continuidade do CDR e o inventário durante a troca.
+4. Gerar o pacote reproduzível do perfil aprovado com versões, hashes de código e runtime, configuração aplicada e prova funcional da ida e da reversão. A promoção para produção depende dos critérios do plano mestre. [Matriz de homologação](../COMPLETION_CRITERIA.md)
