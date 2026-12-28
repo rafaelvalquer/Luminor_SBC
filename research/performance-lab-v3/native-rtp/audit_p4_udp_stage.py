@@ -212,11 +212,17 @@ def compatible(stage, wire, event):
     return stage == "recv" or wire.realtime_ns >= event.before_ns + event.offset_ns - WALL_TOLERANCE_NS
 
 
-def pair_group(stage, wires, events, inside):
+def pair_group(stage, wires, events, inside, *, full_window=None):
     """Pareia em ordem por porta, admitindo sobra somente fora do interior."""
     wire_inner = [inside(row.realtime_ns) for row in wires]
     event_inner = [inside(row.realtime_ns) for row in events]
     n, m = len(wires), len(events)
+    # Uma identidade única pode atravessar o limite interno pela própria latência.
+    # As duas observações ainda precisam pertencer à janela útil original.
+    unique_inside_window = n == m == 1 and full_window is not None and all(
+        full_window[0] <= stamp < full_window[1]
+        for stamp in (wires[0].realtime_ns, events[0].realtime_ns)
+    )
     if (n + 1) * (m + 1) > MAX_PAIRING_CELLS:
         raise ValueError("multiplicidade RTP excessiva para pareamento conservador")
 
@@ -224,7 +230,7 @@ def pair_group(stage, wires, events, inside):
         # Não permita que um payload repetido distante na guarda substitua um
         # evento interior ausente. Só relacione observações próximas na borda.
         return (compatible(stage, wires[i], events[j]) and (
-            (wire_inner[i] and event_inner[j])
+            (wire_inner[i] and event_inner[j]) or unique_inside_window
             or abs(wires[i].realtime_ns - events[j].realtime_ns) <= EDGE_PAIR_LIMIT_NS
         ))
 
@@ -289,7 +295,8 @@ def match_observations(wires, events, bounds, opposite_peers, codec="PCMA"):
         for key in keys:
             wire_rows = sorted(wires.get(key, ()), key=lambda row: (row.realtime_ns, row.record))
             event_rows = sorted(events.get(key, ()), key=lambda row: (row.realtime_ns, row.after_ns))
-            pairs, wire_extra, event_extra = pair_group(stage, wire_rows, event_rows, inside)
+            pairs, wire_extra, event_extra = pair_group(
+                stage, wire_rows, event_rows, inside, full_window=bounds if codec == "G729" else None)
             totals["wire_outside_interior_unpaired"] += len(wire_extra)
             totals["events_outside_interior_unpaired"] += len(event_extra)
             for wire, event, relevant in pairs:

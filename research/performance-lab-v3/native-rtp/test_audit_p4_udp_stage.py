@@ -8,9 +8,9 @@ import struct
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_p4_udp_stage import audit, digest, event_observations
+from audit_p4_udp_stage import P4WirePacket, audit, digest, event_observations, pair_group
 from audit_p4_udp_wait import attribute_wait_occupants, correlate
-from audit_bridge_udp_stage import BUFFER_CAPACITY, BUFFER_HEADER, BUFFER_MAGIC, BUFFER_RECORD
+from audit_bridge_udp_stage import BUFFER_CAPACITY, BUFFER_HEADER, BUFFER_MAGIC, BUFFER_RECORD, Event
 
 
 OFFSET = 1_790_000_000_000_000_000
@@ -205,6 +205,18 @@ class P4UdpAuditTests(unittest.TestCase):
         self.write(payload=rtp + b"\x01")
         with self.assertRaisesRegex(ValueError, "preenchimento inválido"):
             audit(self.directory)
+
+    def test_matches_unique_identity_across_the_internal_edge_only_in_original_window(self):
+        inside = lambda stamp: OFFSET + 10_000_000 <= stamp < OFFSET + 90_000_000
+        window = (OFFSET, OFFSET + 100_000_000)
+        wires = [P4WirePacket(OFFSET + 9_000_000, 1, PEER)]
+        events = [Event(11_000_000, 11_200_000, OFFSET + 11_200_000, 100, 9, LOCAL)]
+        with self.assertRaisesRegex(ValueError, "divergem"):
+            pair_group("recv", wires, events, inside)
+        (wire, event, relevant), = pair_group("recv", wires, events, inside, full_window=window)[0]
+        self.assertEqual((wire, event, relevant), (wires[0], events[0], True))
+        with self.assertRaisesRegex(ValueError, "divergem"):
+            pair_group("recv", wires, events, inside, full_window=(OFFSET + 10_000_000, window[1]))
 
     def test_wait_occupant_must_match_generation_on_both_sides(self):
         window = {"cpu_occupancy": {"poller_longest_waits": [{
