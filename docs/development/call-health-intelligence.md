@@ -1435,6 +1435,7 @@ O parâmetro nativo `media_offer_refusal` começa em zero. A integração da sel
 | `LuminorP7Recovery:/root/luminor-p7/v010-media-refusal-modules.POZaOH` | `1817c519751c1136e27614e3c9bbe0fba1c6af7d8e381a02349bb648415025af` |
 | `LuminorP7Recovery:/root/luminor-p7/v010-native-codecs.YOxd3k` | `34a445648899e88b7733f39940a7723680513d98040f1af730221cbd50cf614c` |
 | `LuminorP7Recovery:/root/luminor-p7/p7-media-refusal-reader.g2aPzC` | `d743ab6347327c46403fca474cb80e939338b30fce9f36c3235e996b2d5481d3` |
+| Pacote do coletor com os metadados `m3` e `mf1`, em `LuminorP7Recovery:/root/luminor-p7/v010-media-refusal-deb.f8BHG5` | `f9a7f911618fd9b0e5d5a4b82ecc20bde83a41497e16858392959a99a2b43337` |
 
 #### Validação da identidade e dos contadores
 
