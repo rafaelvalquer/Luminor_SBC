@@ -385,7 +385,9 @@ Em c832/300 s, o 4×1 concluiu 3.884 chamadas, média de 833,070 sessões e 10,0
 
 A auditoria monotônica reprovou a correlação SIP/NG no shard 7. As duas pernas foram identificadas por tupla, com INVITE, 200, BYE e confirmação. A requisição NG ANSWER apareceu 80,915 µs antes do 200 ao INVITE de saída na coleta monotônica. Cada PCAP de parede registrou o mesmo par uma vez e colocou a requisição 482 µs depois do 200. A prova de cinco minutos ficou fora da comparação estrita. SHA-256 do resultado `eacc2f1fd23f25ff5b3ac19017f888f1b2d7a69e2eb67bda865f74cbfbb7c329`, diagnóstico `f2d7d9339ffc7466d2d2997bda878d8d56c66262d19c63d96b4bd008f9f7d7b9` e confronto dos relógios `81a303d4a8e5dd68644dc46d8457b400ef9489f76617e8388fb7e072e9347e42`.
 
-A repetição de cinco minutos com a mesma configuração está em `E:/Luminor-SBC-evidence/bridge-c832-w300-i4-20261228-045642-b54d5e1b67`.
+A repetição de c832/300 s completou as 3.884 chamadas com média de 833,052 sessões, 10 CAPS, 19.420 eventos CDR e zero resíduos. Consumiu 384,58 s de CPU dos processos SBC e atingiu 462,33 MiB de RSS de pico. No segundo recorte, o p99 RTP foi de 5,107 ms na ida e 5,000 ms na volta. Vinte e quatro direções de ida do shard 7, vinculadas à porta NG 22253, tiveram p95 acima de 5 ms. A variação de offset estimada em 305 datagramas de controle próximos foi de 0,147 ms. Nos dois intervalos de cerca de um segundo que cobrem o recorte, a vCPU 22 registrou 35,37% e 25,32% de ocupação, sem steal. A identificação da causa da cauda exige resolução subsegundo. O executor invalidou a rodada pelo gate RTP. O replay está em curso.
+
+Evidências em `E:/Luminor-SBC-evidence/bridge-c832-w300-i4-20261228-045642-b54d5e1b67` com resultado SHA-256 `406a98d4060f36f46cd0d5383762157981ff77c04da7cc4480f42a42c56afc79` e diagnóstico de offset `881ab9dec6622fd12dc737e9ed6f43633a59e71063e898206ec9ab6ec31aaee7`. O refinamento de cinco minutos usa c752, já aprovado em 90 s.
 
 ## Resumo comparativo por bancada
 

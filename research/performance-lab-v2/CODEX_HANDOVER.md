@@ -2,6 +2,8 @@
 
 Checkpoint inicial da pesquisa `972de0d`. Worktree Codex `.worktrees/perf-epoll-codex`.
 
+A campanha atual do SBC completo continua na [retomada do Performance Lab 3.0](../performance-lab-v3/CODEX_HANDOVER.md), com estado, hashes e resultados por bancada. Os resultados abaixo registram a transferência do laboratório 2.0.
+
 ## Integridade e referências
 
 A auditoria comparou caminho, modo, tipo e objeto Git dos 710 arquivos de 55daf2c nas duas branches de pesquisa. Nenhuma divergência. Árvore 270ceba667632e7a2862e0220c2cc212c03eb2ac.
