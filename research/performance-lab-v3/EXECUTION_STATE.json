@@ -1,5 +1,15 @@
 {
   "schema": 1,
+  "hostinger_profile_f_disk_recheck": {
+    "classification": "BLOCKED_DISK_PREFLIGHT",
+    "at_utc": "2026-12-28T18:59:43Z",
+    "mount": "/var/tmp",
+    "available_mib": 894,
+    "required_mib": 2319,
+    "logical_cpus": 4,
+    "idle_steal_samples_pct": [0, 0, 0],
+    "load_started": false
+  },
   "ryzen_native_udp_diagnostic_preflight": {
     "classification": "OFFLINE_PASS_INTEGRATED_CANARY_PENDING",
     "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
