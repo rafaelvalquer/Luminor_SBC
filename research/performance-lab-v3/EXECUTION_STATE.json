@@ -579,15 +579,49 @@
       "upstream_rtpstream_exit_fix": "https://github.com/SIPp/sipp/releases/tag/v3.7.5"
     },
     "bridge_4x1_c752_300s_sipp_379": {
-      "classification": "EM_EXECUCAO",
+      "classification": "PASS_EXPLORATORIO_ELEGIVEL",
       "directory": "E:/Luminor-SBC-evidence/bridge-c752-w300-i4-20261228-054254-3667a4760d",
+      "result_sha256": "d6d28bf3add6f43c09f159e739ef0a3c4a0d682f5b7a46b57a3283f1e4e0d1fa",
+      "clock_audit_sha256": "8e31ab9dcfde1d0ae4e9a8159ca37f256deabed00b2d8e87fb171ff632e22038",
+      "eligibility_sha256": "a079342e41dfe19af74ce1e444e68eb198b4dff6b909c9c51fa9e78953de44ea",
       "calls_requested": 752,
       "configured_caps": 10,
       "seconds": 300,
       "instances": 4,
-      "scratch_mib": 768
+      "scratch_mib": 768,
+      "active_average": 753.007,
+      "calls_completed": 3804,
+      "cdr_events": 19020,
+      "residual_ng_sessions": 0,
+      "generator_exit_failures": 0,
+      "sbc_cpu_seconds": 331.92,
+      "sbc_cpu_us_per_ng_packet": 14.760431814671731,
+      "sbc_peak_rss_mib": 451.72,
+      "sustained_sip_monotonic_p99_ms": 7.931222,
+      "maximum_rtp_direction_p99_ms": 4.263,
+      "jitter_max_ms": {"ingress": 13.42, "egress": 13.494},
+      "continuous_rtp_records": 57212162,
+      "stable_rtp_directions": 7468,
+      "ingress_cadence_diagnostic": ".work/bridge-c752-sipp-ingress-cadence.json",
+      "ingress_cadence_diagnostic_sha256": "54b2a0f146a74fc32d5db881be43b154c4566375b2bc855f42c2da3bb10f5bff"
     },
-    "next": "Auditar c752/300 s com o SIPp 3.7.9, após aprovação do canário c32/30 s. O c752/300 s com SIPp 3.7.3 passou no replay suplementar e ficou degradado por SIGSEGV do UAS."
+    "bridge_4x1_c752_1800s_sipp_379": {
+      "classification": "EM_EXECUCAO",
+      "directory": "E:/Luminor-SBC-evidence/bridge-c752-w1800-i4-20261228-060833-b06edf4f6f",
+      "calls_requested": 752,
+      "configured_caps": 10,
+      "seconds": 1800,
+      "instances": 4,
+      "scratch_mib": 1024,
+      "postgres_tmp_mib": 512,
+      "postgres_long_snapshot": true,
+      "projected_control_packets": 338705,
+      "projected_wall_control_capture_mib": 225.14,
+      "recorder_preflight_min_gib": 31.56,
+      "observed_e_drive_free_gib": 694.26,
+      "postgres_monitor": "pg-space-observations.tsv"
+    },
+    "next": "Acompanhar a janela Bridge c752/1.800 s com SIPp 3.7.9 e fechar os replays, CDR, cobertura temporal e drenagem. A âncora aprovada de cinco minutos é c752/300 s nessa mesma configuração de gerador."
   },
   "ryzen_full_pass_through": {
     "classification": "PASS_FUNCIONAL_C32_PCMU_G729",
