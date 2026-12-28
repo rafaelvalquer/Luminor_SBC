@@ -654,9 +654,13 @@ def main() -> int:
         parser.error("--rtpengine-p6-tracefs exige Bridge veth com drenagem, lote P6 e observador epoll desligado")
     if args.bridge_engine_sched and (
         mode != "bridge" or not args.exploration or args.qualification or args.veth_generator_netns
-        or args.rtpengine_p6_recv_batch or args.rtpengine_epoll_observer or args.p4_instances
+        or args.rtpengine_p6_recv_batch or args.rtpengine_epoll_observer
     ):
-        parser.error("--bridge-engine-sched exige Bridge exploratório em loopback e sem outros observadores")
+        parser.error("--bridge-engine-sched exige Bridge exploratório em loopback e sem observadores de dataplane concorrentes")
+    if args.bridge_engine_sched and args.p4_instances and (
+        not args.p4_full_services or args.calls > 752 or args.window > 120 or args.caps != 10
+    ):
+        parser.error("tracefs P4 exige SBC completo, 10 CAPS, até c752 e até 120 s")
     if args.bridge_engine_sched:
         links = json.loads(run_cmd(["ip", "-j", "link", "show"], capture_output=True).stdout)
         if {link["ifname"] for link in links} != {"lo"} or any(
@@ -1229,9 +1233,16 @@ def main() -> int:
             mount, calibration, instance = args.bridge_engine_sched
             tracefs, helper = (Path(path).resolve(strict=True) for path in (mount, calibration))
             roots = {"opensips": {sip.pid: process_roots[sip.pid]}, "rtpengine": {rtp.pid: process_roots[rtp.pid]}}
+            relay_ports = None
+            if p4_layout:
+                roots["rtpengine"] = {pid: start for pid, start in relay_instances.values()}
+                relay_ports = {pid: port for port, (pid, _) in relay_instances.items()}
+                if args.bridge_sched_slice is None:
+                    args.bridge_sched_slice = (call_duration_s + rate["stagger_last_s"] + settle, 6)
             trace_buffer = args.bridge_sched_buffer_kib or 8192
             arm_sched_trace = trace_stack.enter_context(bridge_sched_trace.observe(
-                roots, tracefs, helper, instance, out, args.bridge_sched_slice, trace_buffer))
+                roots, tracefs, helper, instance, out, args.bridge_sched_slice, trace_buffer,
+                relay_ports=relay_ports))
         if args.rtpengine_p6_tracefs:
             sys.path.insert(0, str(HERE.parents[2] / "research/performance-lab-v3/native-rtp"))
             import recv_tracefs

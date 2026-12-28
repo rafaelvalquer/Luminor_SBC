@@ -3,6 +3,7 @@
 
 import argparse
 from decimal import Decimal
+from hashlib import file_digest
 import json
 from pathlib import Path
 import sys
@@ -11,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "network"))
 from audit_virtio_sched_trace import analyze
 
 
-def verify_roster(meta):
+def verify_roster(meta, p4=None):
     engines = meta["engines"]
     if set(engines) != {"opensips", "rtpengine"} or len(engines["opensips"]) < 2:
         raise ValueError("Mapa sem a árvore de processos OpenSIPS e o RTPengine.")
@@ -25,6 +26,21 @@ def verify_roster(meta):
                 for task in meta["tasks"]}
     if len(observed) != len(meta["tasks"]) or observed != expected:
         raise ValueError("Mapa de TIDs não corresponde à árvore de processos registrada.")
+    if p4 is None:
+        return set()
+    roots = p4["processes"]
+    expected_ports = {str(daemon["ng_port"]) for daemon in p4["daemons"]}
+    expected_roots = {tuple(root) for root in roots.values()}
+    observed_roots = {(root["local_pid"], root["start_ticks"]) for root in engines["rtpengine"]}
+    ports_by_pid = {str(pid): int(port) for port, (pid, _) in roots.items()}
+    if (not expected_ports or set(roots) != expected_ports
+            or len(ports_by_pid) != len(expected_ports) or len(expected_roots) != len(expected_ports)
+            or len(observed_roots) != len(engines["rtpengine"])
+            or observed_roots != expected_roots or meta.get("relay_ports") != ports_by_pid
+            or any(task.get("ng_port") != ports_by_pid[str(task["process_pid"])]
+                   for task in meta["tasks"] if task["role"] == "rtpengine")):
+        raise ValueError("Mapa de portas NG ou gerações diverge dos daemons P4 registrados.")
+    return set(ports_by_pid.values())
 
 
 def bounded_coverage(meta):
@@ -44,12 +60,40 @@ def bounded_coverage(meta):
     return covered
 
 
+def first_rtp_window(run, result, covered):
+    samples = result["rtp_samples"]
+    if covered is None or not samples:
+        raise ValueError("Rastreio P4 sem fatia de escalonamento ou recorte RTP.")
+    sample = samples[0]
+    capture = sample["capture_file"]
+    name = capture["path"]
+    if not name or Path(name).name != name:
+        raise ValueError("Arquivo de recorte RTP fora da rodada.")
+    path = run / name
+    with path.open("rb") as stream:
+        fingerprint = file_digest(stream, "sha256").hexdigest()
+    attempts = [attempt for attempt in result["rtp_capture_attempts"] if attempt["path"] == name]
+    if (not sample.get("available") or sample.get("packet_cap_hit")
+            or len(attempts) != 1 or attempts[0].get("exit_status") != 0
+            or fingerprint != capture["sha256"] or path.stat().st_size != capture["bytes"]
+            or sample["capture_log_dropped"] != "0 packets dropped by kernel"):
+        raise ValueError("Recorte RTP P4 divergente, incompleto ou com descarte.")
+    left, right = (Decimal(str(value)) for value in sample["payload_window_epoch"])
+    captured_from, captured_until = (Decimal(str(attempts[0][key])) for key in ("start", "end"))
+    if not covered[0] <= captured_from <= left < right <= captured_until <= covered[1]:
+        raise ValueError("Fatia de escalonamento não cobre integralmente o primeiro recorte RTP.")
+    return (left, right), (name, fingerprint)
+
+
 def audit(run, setup=None):
-    result = json.loads((run / "result.json").read_bytes())
+    result_path = run / "result.json"
+    metadata_path = run / "bridge-sched-meta.json"
+    trace_path = run / "bridge-sched-trace.txt"
+    result = json.loads(result_path.read_bytes())
     if result.get("bridge_engine_sched_diagnostic") is not True:
         raise ValueError("Rodada sem diagnóstico de escalonamento do Bridge.")
-    meta = json.loads((run / "bridge-sched-meta.json").read_bytes())
-    verify_roster(meta)
+    meta = json.loads(metadata_path.read_bytes())
+    expected_ports = verify_roster(meta, result.get("p4"))
     bounds = result["window"]
     windows = {"sustained": (bounds["start_epoch"], bounds["end_epoch"])}
     outside = []
@@ -57,6 +101,10 @@ def audit(run, setup=None):
     if meta.get("sampling_plan_s") is not None:
         covered = bounded_coverage(meta)
         windows = {"trace_slice": covered}
+    input_sha256 = {}
+    if expected_ports:
+        windows["first_rtp_sample"], (name, hashed) = first_rtp_window(run, result, covered)
+        input_sha256[name] = hashed
     if setup:
         sip = json.loads(setup.read_bytes())
         if sip["run_id"] != result["run_id"] or sip["sip_capture_sha256"] != result["capture_file"]["sha256"]:
@@ -70,13 +118,21 @@ def audit(run, setup=None):
                 outside.append("worst_first_trying")
     reports = {}
     for name, (start, stop) in windows.items():
-        with (run / "bridge-sched-trace.txt").open(encoding="utf-8") as trace:
+        with trace_path.open(encoding="utf-8") as trace:
             reports[name] = analyze(trace, meta, {"host_window_start": start, "host_window_end": stop})
     main_window = "trace_slice" if covered is not None else "sustained"
     observed_roles = {task["role"] for task in reports[main_window]["tasks"] if task["running"]["total_ns"] > 0}
     if observed_roles != set(meta["engines"]):
         raise ValueError("Falta atividade observada de uma engine na janela medida.")
+    observed_ports = {task["ng_port"] for task in reports[main_window]["tasks"]
+                      if "ng_port" in task and task["running"]["total_ns"] > 0}
+    if observed_ports != expected_ports:
+        raise ValueError("Falta atividade observada de um daemon RTPengine P4 na janela medida.")
+    for path in (result_path, metadata_path, trace_path):
+        with path.open("rb") as stream:
+            input_sha256[path.name] = file_digest(stream, "sha256").hexdigest()
     return {"run_id": result["run_id"], "bridge_classification": result["classification"],
+            "inputs_sha256": input_sha256,
             "sampling_plan_s": meta.get("sampling_plan_s"), "sampling": meta.get("sampling"),
             "outside_trace": outside, "windows": reports}
 

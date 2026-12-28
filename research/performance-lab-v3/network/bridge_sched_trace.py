@@ -38,19 +38,27 @@ def tid_filter(field, tids):
 
 
 @contextmanager
-def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=8192):
+def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=8192, *, relay_ports=None):
     if not re.fullmatch(r"luminor_bridge_[0-9a-f]{12}", instance_name):
         raise ValueError("Nome inválido para a instância tracefs do Bridge.")
     rosters = {role: roster(root) for role, root in roots.items()}
     if len(rosters["opensips"]) < 2:
         raise ValueError("Árvore de processos do OpenSIPS sem trabalhadores filhos.")
+    if relay_ports is not None and (
+        plan is None or set(relay_ports) != set(roots["rtpengine"])
+        or len(relay_ports) != len({p["local_pid"] for p in rosters["rtpengine"]})
+        or len(relay_ports) != len(set(relay_ports.values()))
+    ):
+        raise ValueError("Mapa de portas NG não cobre exatamente os daemons observados.")
     tasks, pauses = [], {}
     for role, processes in rosters.items():
         for process in processes:
             pid = process["local_pid"]
             mapping, pauses[pid] = calibrate(pid, process, tracefs, helper)
-            tasks.extend({**task, "role": role, "process_pid": pid, "host_tid": mapping[task["local_tid"]]}
-                         for task in process["tasks"])
+            owner = {"role": role, "process_pid": pid}
+            if role == "rtpengine" and relay_ports is not None:
+                owner["ng_port"] = relay_ports[pid]
+            tasks.extend({**task, **owner, "host_tid": mapping[task["local_tid"]]} for task in process["tasks"])
     tids = [task["host_tid"] for task in tasks]
     if len(tids) != len(set(tids)) or any(roster(root) != rosters[role] for role, root in roots.items()):
         raise ValueError("Identidade ou mapa de TIDs mudou durante a calibração.")
@@ -158,6 +166,7 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=81
             {"engines": rosters, "tasks": tasks, "calibration_pause_ns": pauses, "clock": "mono",
              "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
              "anchors": anchors, "overruns": loss, "collector_cpu_ns": clock_cpu_ns,
+             "relay_ports": relay_ports,
              "sampling_plan_s": plan, "sampling": sampling, "buffer_kib_per_cpu": actual_buffer_kib,
              "tracing_start_ns": trace_start, "tracing_end_ns": trace_end},
             indent=2,

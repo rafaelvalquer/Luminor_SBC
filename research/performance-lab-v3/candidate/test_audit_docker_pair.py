@@ -30,6 +30,38 @@ class DockerPairTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "rodada diagnóstica com sonda NG"):
                 inspect(root / "audit")
 
+    def test_rejects_tracefs_from_launch_marker_artifact_or_result(self):
+        markers = {
+            "launch-profile.json": {"sched_diagnostic": True},
+            "sched-diagnostic.json": {},
+            "bridge/bridge-sched-meta.json": {},
+            "bridge/result.json": {"bridge_engine_sched_diagnostic": True},
+        }
+        for name, content in markers.items():
+            with self.subTest(name=name), TemporaryDirectory() as directory:
+                root = Path(directory)
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(content))
+                with self.assertRaisesRegex(ValueError, "tracefs fora da comparação"):
+                    inspect(root / "audit")
+
+    def test_rejects_tracefs_from_launch_marker_artifact_or_result(self):
+        markers = {
+            "launch-profile.json": {"sched_diagnostic": True},
+            "sched-diagnostic.json": {},
+            "bridge/bridge-sched-meta.json": {},
+            "bridge/result.json": {"bridge_engine_sched_diagnostic": True},
+        }
+        for name, content in markers.items():
+            with self.subTest(name=name), TemporaryDirectory() as directory:
+                root = Path(directory)
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(content))
+                with self.assertRaisesRegex(ValueError, "tracefs fora da comparação"):
+                    inspect(root / "audit")
+
     def test_requires_clock_binding_media_samples_and_separate_postgres_cpu(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

@@ -14,7 +14,8 @@ param(
     [string]$Distribution = 'LuminorP7Debian13',
     [string]$SippBinary,
     [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$SippSha256,
-    [switch]$NgDiagnostic
+    [switch]$NgDiagnostic,
+    [switch]$SchedDiagnostic
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,8 +39,8 @@ if ($SippBinary) {
     )
 }
 $Mode = $Mode.ToLowerInvariant()
-if ($NgDiagnostic -and ($Mode -cne 'bridge' -or $Caps -ne 10 -or $Calls -gt 752 -or $Window -gt 120)) {
-    throw 'A sonda NG exige Bridge, 10 CAPS, até c752 e até 120 s.'
+if (($NgDiagnostic -or $SchedDiagnostic) -and ($Mode -cne 'bridge' -or $Caps -ne 10 -or $Calls -gt 752 -or $Window -gt 120)) {
+    throw 'O diagnóstico exige Bridge, 10 CAPS, até c752 e até 120 s.'
 }
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
 $runtimePath = (Resolve-Path -LiteralPath $Runtime).Path
@@ -108,6 +109,9 @@ $sources = @(
     'research/performance-lab-v3/candidate/docker-run.py',
     'research/performance-lab-v3/candidate/docker_clock.py',
     'research/performance-lab-v3/candidate/ng_probe.py',
+    'research/performance-lab-v3/network/bridge_sched_trace.py',
+    'research/performance-lab-v3/network/virtio_sched_trace.py',
+    'research/performance-lab-v3/network/virtio_sched_tid.c',
     'research/performance-lab-v3/candidate/docker-isolated.sh',
     'research/performance-lab-v3/candidate/run-full-sbc-docker.ps1',
     'research/performance-lab-v3/candidate/sample_docker_lab.ps1',
@@ -124,6 +128,7 @@ foreach ($relative in $sources) {
     postgres_long_snapshot = [bool]$PostgresLongSnapshot
     sipp_override_sha256 = $sippOverrideHash
     ng_diagnostic = [bool]$NgDiagnostic
+    sched_diagnostic = [bool]$SchedDiagnostic
     shards = 8; source_sha256 = $sourceHashes
 } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM (Join-Path $out 'launch-profile.json')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docker-isolated.sh') -Destination (Join-Path $out 'runner.sh')
@@ -200,7 +205,8 @@ try {
         '-e','LUMINOR_DOCKER_CLOCK_CONTROL=1','-e','LUMINOR_DOCKER_WIRE=1','-e','LUMINOR_DOCKER_WIRE_FORMAT=gzip',
         '-e','LUMINOR_DOCKER_P4_FULL=1','-e','LUMINOR_DOCKER_P4_SHARD_COUNT=8','-e','LUMINOR_DOCKER_P4_RTP_QUIET=1',
         '-e','LUMINOR_DOCKER_P4_SAMPLE_GUARD=1','-e','HOME=/tmp','-e','TMPDIR=/tmp','-e','XDG_CONFIG_HOME=/tmp',
-        '-e','NODE_PATH=/modules','-e',"LUMINOR_DOCKER_NG_DIAGNOSTIC=$([int]$NgDiagnostic.IsPresent)"
+        '-e','NODE_PATH=/modules','-e',"LUMINOR_DOCKER_NG_DIAGNOSTIC=$([int]$NgDiagnostic.IsPresent)",
+        '-e',"LUMINOR_DOCKER_SCHED_DIAGNOSTIC=$([int]$SchedDiagnostic.IsPresent)"
     ) + $sippArgs + @(
         '--mount',"type=bind,source=$repo,target=/repo,readonly",
         '--mount',"type=bind,source=$runtimePath,target=/runtime,readonly",

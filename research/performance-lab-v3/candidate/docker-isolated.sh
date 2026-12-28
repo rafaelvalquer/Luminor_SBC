@@ -9,6 +9,8 @@ port_reserve=${LUMINOR_DOCKER_P4_PORT_RESERVE_PCT:-}
 shard_count=${LUMINOR_DOCKER_P4_SHARD_COUNT:-4}
 full=${LUMINOR_DOCKER_P4_FULL:-0}
 sipp_sha256=${LUMINOR_DOCKER_SIPP_SHA256:-}
+sched_diagnostic=${LUMINOR_DOCKER_SCHED_DIAGNOSTIC:-0}
+[[ $sched_diagnostic == 0 || $sched_diagnostic == 1 ]]
 [[ $quiet == 0 || ( $quiet == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ $sample_guard == 0 || ( $sample_guard == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ -z $port_reserve || $profile != standard-c16 ]]
@@ -57,9 +59,28 @@ ip link set lo up
     df -h /scratch /evidence
 } > /evidence/environment.txt
 
+launch=()
+if [[ $sched_diagnostic == 1 ]]; then
+    [[ $full == 1 && $profile == bridge && $caps == 10 && ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} == 1 ]]
+    ((calls <= 752 && window <= 120))
+    tracefs=/clock-bin/tracefs
+    helper=/clock-bin/trace-tid
+    instance=luminor_bridge_$(od -An -N6 -tx1 /dev/urandom | tr -d '[:space:]')
+    printf '{"kind":"p4-sched-diagnostic","tracefs_instance":"%s"}\n' "$instance" > /evidence/sched-diagnostic.json
+    cc -std=c11 -O2 -Wall -Wextra -Werror /repo/research/performance-lab-v3/network/virtio_sched_tid.c -o "$helper"
+    mkdir "$tracefs"
+    mode_args+=(--bridge-engine-sched "$tracefs" "$helper" "$instance" --bridge-sched-buffer-kib 4096)
+    launch=(unshare --mount --propagation private /bin/bash -ec '
+        tracefs=$1
+        shift
+        mount -t tracefs -o nosuid,nodev,noexec tracefs "$tracefs"
+        exec "$@"
+    ' tracefs-launch "$tracefs")
+fi
+
 export PYTHONDONTWRITEBYTECODE=1
 PYTHONPATH=/repo/research/performance-lab-v3/candidate python3 -B -c 'from pathlib import Path; from run import runtime_manifest; runtime_manifest(Path("/runtime"))'
-exec taskset -c 14 python3 -B /repo/research/performance-lab-v3/candidate/docker-run.py \
+exec "${launch[@]}" taskset -c 14 python3 -B /repo/research/performance-lab-v3/candidate/docker-run.py \
     /repo/benchmarks/capacity-cps10/generator/experiment.py \
     --runtime /runtime --compile-trunks /repo/engines/opensips/compile-trunks.py --sipp /usr/bin/sipp \
     --machine ryzen-docker-wsl2 --run-id "$profile-c$calls" \
