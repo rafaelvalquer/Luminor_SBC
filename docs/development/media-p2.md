@@ -1261,3 +1261,19 @@ A nova série A/B/B/A manteve 100 sessões ativas a 10 CPS, 20 s de janela e os 
 As 1.408 chamadas terminaram sem retransmissões SIP, erros de encaminhamento NG ou sessões residuais. As quatro direções RTP passaram a análise de sequência, sem inversões nem perdas internas estimadas na amostra e com zero descartes de captura. Houve um aviso interno RTP do SIPp em A1 e em B1. A auditoria independente decodificou oito fluxos por codec e braço. As 858 janelas avaliadas dos 64 fluxos corresponderam ao tom esperado, após 200 ms de aquecimento do decodificador G.729 em cada fluxo. O índice em `LuminorP7Recovery:/root/luminor-p7/p2-send-order-tones.sUUZns/validated.sha256` tem SHA-256 `85af676aa1702e8c93a4ef8e4eb698c636e7bfec112f813be6182de028f277b8`.
 
 Nesta série, as médias do RTPengine foram 63,685% de uma CPU na referência e 68,625% na candidata. O aumento observado foi de 4,940 pontos percentuais, cerca de 7,8% relativo. A cauda de trânsito RTP foi menor nos dois braços da candidata. A série tem duas rodadas por variante no mesmo host WSL, com carga e duração fixas. O próximo diagnóstico é atribuir a CPU adicional aos caminhos imediato e agendado, usando contadores e perfil separados. A imagem local `luminor-sbc-prof:local` confirmou acesso às métricas de ciclos e tempo de CPU com a capacidade Docker `PERFMON`. A prova de capacidade requer repetir o ensaio entre hosts, com gerador folgado e janela sustentada.
+
+
+### Perfil exploratório dos caminhos de envio
+
+Uma rodada A e uma B repetiram o patamar de 100 sessões a 10 CPS com `-nostdin`, na imagem local `luminor-sbc-prof:local`. A coleta verificou o hash do ELF pelo PID do RTPengine, com `perf stat` e `perf record` a 99 Hz e pilhas DWARF. A janela supervisionada de coleta foi de 11,24 s por braço, integralmente dentro da janela estável. Cada braço completou 352 chamadas, com zero sessões residuais. As amostras RTP tiveram perda interna estimada zero.
+
+| Medição | Referência A | Candidata B |
+| --- | --- | --- |
+| Pilhas CPU-clock | 981 | 942 |
+| Pilhas com `timerthread_queue_run` | 119 | 109 |
+| Pilhas com `send_timer_send_lock` | 107 | 100 |
+| Pilhas com `send_timer_send_nolock` | 12 | 4 |
+| Pilhas com `timerthread_queue_push` | 19 | 19 |
+| CPU média do RTPengine na janela do ensaio | 95,947% de uma CPU | 92,500% de uma CPU |
+
+As contagens são inclusivas e uma pilha pode aparecer em mais de uma linha. A coleta resolveu símbolos do daemon e da biblioteca G.729. As pilhas do kernel ficaram parcialmente sem símbolos. A diferença de imagem e a mudança nas medições de CPU em relação à série sem coleta exigem um controle na mesma imagem antes de atribuir o custo. Use primeiro `perf stat` sem coleta de pilhas e confira o controle sem perfil na mesma imagem. O índice em `LuminorP7Recovery:/root/luminor-p7/p2-send-order-profile.Jaxdob/validated.sha256` conferiu com SHA-256 `f8975adfdb4a6b7e3016419d4fcd8dce8f75a75c7f6bc60d2ed3a38b6cdf76ba`.
