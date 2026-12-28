@@ -5,6 +5,9 @@
 #include "bencode.h"
 #include "media_observation.h"
 
+/* Classify the definitive result of an NG offer while the caller owns the reply. */
+enum luminor_media_offer_refusal luminor_media_offer_refusal_from_ng(const bencode_item_t *reply);
+
 /* Borrow a decoded final NG reply and explicit session leg tags for this call.
  * The caller owns all buffers. Failure leaves the output unchanged. */
 int luminor_media_from_ng(bencode_item_t *reply, const str *ingress_tag,

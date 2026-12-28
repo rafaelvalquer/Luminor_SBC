@@ -55,6 +55,19 @@ static int read_fields(const bencode_item_t *dict, struct field *fields,
 	return 0;
 }
 
+enum luminor_media_offer_refusal luminor_media_offer_refusal_from_ng(const bencode_item_t *reply)
+{
+	struct field fields[] = {{"result", NULL}, {"error-reason", NULL}};
+	int budget = MAX_VISITS;
+
+	if (read_fields(reply, fields, 2, &budget) == 0 &&
+			literal(fields[0].value, "error") &&
+			(literal(fields[1].value, "Codec transcoding session limit reached") ||
+			 literal(fields[1].value, "Codec conversion limit reached")))
+		return LUMINOR_MEDIA_OFFER_TRANSCODING_QUOTA;
+	return LUMINOR_MEDIA_OFFER_REFUSAL_NONE;
+}
+
 /* OpenSIPS 3.6.10 uses strtoll without checking ERANGE. Keep a saturated
  * value from becoming a measurement by checking the original token. */
 static int nonnegative(const bencode_item_t *item, int64_t *out)

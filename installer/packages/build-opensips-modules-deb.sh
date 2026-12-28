@@ -94,6 +94,7 @@ if [[ $deferred_w2 == 1 ]]; then
 fi
 install -m 0644 "$root/engines/opensips/patches/3.6.10-guard-b2b-shutdown.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-capture-terminal-audio-codec.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-observe-initial-media-refusal.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-hmr-bodyless-reply.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-hmr-map-final-status.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-validate-b2b-sdes-offer.patch" "$doc/"

@@ -124,6 +124,43 @@ static int check_window(const char *wire, enum luminor_rtcp_window_kind kind, in
 			reverse, epoch, next, ingress, egress);
 }
 
+static int offer_refusal_unit(void)
+{
+	static const struct {
+		const char *wire;
+		enum luminor_media_offer_refusal want;
+	} cases[] = {
+		{"d6:result5:error12:error-reason39:Codec transcoding session limit reachede",
+		 LUMINOR_MEDIA_OFFER_TRANSCODING_QUOTA},
+		{"d6:result5:error12:error-reason30:Codec conversion limit reachede",
+		 LUMINOR_MEDIA_OFFER_TRANSCODING_QUOTA},
+		{"d6:result5:error12:error-reason30:Parallel session limit reachede",
+		 LUMINOR_MEDIA_OFFER_REFUSAL_NONE},
+		{"d6:result2:ok12:error-reason39:Codec transcoding session limit reachede",
+		 LUMINOR_MEDIA_OFFER_REFUSAL_NONE},
+		{"d6:result10:load limit12:error-reason39:Codec transcoding session limit reachede",
+		 LUMINOR_MEDIA_OFFER_REFUSAL_NONE},
+		{"d6:result5:error12:error-reason30:Codec conversion limit reached12:error-reason30:Codec conversion limit reachede",
+		 LUMINOR_MEDIA_OFFER_REFUSAL_NONE},
+	};
+
+	for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		bencode_buffer_t buffer;
+		bencode_item_t *reply;
+		int failed;
+
+		if (bencode_buffer_init(&buffer))
+			return 1;
+		reply = bencode_decode_expect(&buffer, cases[i].wire,
+				(int)strlen(cases[i].wire), BENCODE_DICTIONARY);
+		failed = !reply || luminor_media_offer_refusal_from_ng(reply) != cases[i].want;
+		bencode_buffer_free(&buffer);
+		if (failed)
+			return 1;
+	}
+	return luminor_media_offer_refusal_from_ng(NULL) != LUMINOR_MEDIA_OFFER_REFUSAL_NONE;
+}
+
 static int window_unit(void)
 {
 	const str branch = {"br2", 3}, other_branch = {"br1", 3};
@@ -257,7 +294,7 @@ int main(int argc, char **argv)
 	str in, out;
 
 	if (argc == 1) {
-		int failed = unit() || window_unit() ||
+		int failed = unit() || window_unit() || offer_refusal_unit() ||
 			check_codecs(REPLY(A(AUDIO("9:PCMA/8000", POS))
 				B(AUDIO("12:opus/48000/2", POS))), "PCMA/8000", "opus/48000/2") ||
 			check_codecs(REPLY(A(AUDIO("9:PCMA/8000", ZERO))
@@ -270,7 +307,8 @@ int main(int argc, char **argv)
 				B(AUDIO("12:opus/48000/2", POS))), "", "opus/48000/2") ||
 			check_codecs(REPLY(A(AUDIO("11:PCMA|x/8000", POS))
 				B(AUDIO("12:opus/48000/2", POS))), "", "opus/48000/2");
-		puts(failed ? "FAIL: native media codec controls" : "PASS: native media codec controls");
+		puts(failed ? "FAIL: native media codec and offer refusal controls" :
+				"PASS: native media codec and offer refusal controls");
 		return failed;
 	}
 	if (argc != 2 && argc != 4) {

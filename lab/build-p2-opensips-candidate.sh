@@ -148,6 +148,7 @@ if [[ $negotiated_v3 == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-project-opus-fixed-codecs.patch"
 fi
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-capture-terminal-audio-codec.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-observe-initial-media-refusal.patch"
 if [[ $ng_identity_faults == 1 ]]; then
     python3 -B "$repo/lab/inject-p2-ng-context-identity-faults.py" "$PWD"
 fi

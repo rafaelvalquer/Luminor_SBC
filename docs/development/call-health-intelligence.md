@@ -1420,6 +1420,22 @@ O teste do coletor confirmou a resposta `m3` pelo socket Unix para o journal ati
 
 O recorte de leitura passou em Go 1.26.12 e PostgreSQL 17.12 no Ryzen. O replay idêntico manteve um único fato, e uma divergência entre `m2` e `m3` preservou o primeiro registro nas duas ordens. A regressão da API confirmou o campo opcional ao lado dos contadores. Em Chrome, a prova cobriu registros legados, uma perna observada e duas pernas observadas. A revisão independente conferiu as invariantes de compatibilidade e a semântica da apresentação. Passaram a suíte Go, vet e Race Detector da regressão do coletor. O índice em `LuminorP7Recovery:/root/luminor-p7/p7-media-codec-reader.Ri1Rqs` tem SHA-256 `638b64d6250cb2944e981ccca663c5bcfcd9aa80624649e1e765c2a2644655e6`.
 
+#### Recusa inicial de transcodificação no histórico
+
+O registro `mf1` associa a recusa definitiva por quota à identidade de tentativa que o CDR já atribuiu antes do INVITE de egresso. O adaptador classifica a resposta NG efetiva após a seleção do nó. Reconhece os erros exatos de limite de sessões de transcodificação e de limite de conversão. A causa só é publicada na primeira oferta ancorada quando a oferta termina em recusa e a tentativa ainda está sem chave de sessão NG verificada.
+
+O formato é `mf1|nó|geração|chamada|tentativa|segundos|microssegundos|transcoding_quota`. O fato ocupa a mesma chave imutável que uma observação terminal de mídia da tentativa. A API expõe `offer_refusal` em `GET /api/v1/call-intelligence/calls/media`. O Console mostra o motivo na mídia por tentativa e na linha do tempo. A recusa fica restrita à causa, à identidade e ao horário. Uma tentativa posterior bem-sucedida conserva a própria observação. A exportação comercial recusa a combinação contraditória de oferta recusada e SIP 2xx para a tentativa selecionada.
+
+O spool anuncia `mf1` em `media-offer-refusal-format` e confirma o mesmo inode do journal com `verify-active-media-mf1`. A restauração confere a capacidade do leitor ao encontrar `mf1` no journal, em segmentos arquivados ou na fila, e guarda esse requisito na retomada pós-commit. Enquanto houver fatos `mf1` retidos, mantenha os leitores do spool e da API em versões compatíveis.
+
+O parâmetro nativo `media_offer_refusal` começa em zero. A integração da seleção pelo perfil, do preflight e da prova com uma chamada real no Debian instalado segue pendente. No Ryzen, os módulos pareados compilaram, as três variantes aceitaram o patch e ASan e UBSan passaram a classificação e a serialização. O PostgreSQL comprovou replay idempotente e preservação do primeiro fato em conflito. A consulta autenticada, a exportação, a guarda do inode e os testes de recuperação passaram. O teste do Chrome confirmou a causa na mídia e na linha do tempo.
+
+| Evidência no Ryzen | SHA-256 do índice |
+| --- | --- |
+| `LuminorP7Recovery:/root/luminor-p7/v010-media-refusal-modules.POZaOH` | `1817c519751c1136e27614e3c9bbe0fba1c6af7d8e381a02349bb648415025af` |
+| `LuminorP7Recovery:/root/luminor-p7/v010-native-codecs.YOxd3k` | `34a445648899e88b7733f39940a7723680513d98040f1af730221cbd50cf614c` |
+| `LuminorP7Recovery:/root/luminor-p7/p7-media-refusal-reader.g2aPzC` | `d743ab6347327c46403fca474cb80e939338b30fce9f36c3235e996b2d5481d3` |
+
 #### Validação da identidade e dos contadores
 
 A consulta de mídia e a exportação comercial conferem a tentativa e o horário de cada fato com as colunas persistidas em `call_media_attempt`. Qualquer divergência retorna HTTP 503. A consulta lê até 65 fatos ordenados pela tentativa, devolve até 64 e sinaliza truncamento. Uma sessão existente sem observações retorna uma lista vazia. A sessão ausente retorna HTTP 404.

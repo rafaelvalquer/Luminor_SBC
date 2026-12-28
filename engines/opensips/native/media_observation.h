@@ -96,6 +96,11 @@ struct luminor_rtcp_window {
 	uint32_t egress;
 };
 
+enum luminor_media_offer_refusal {
+	LUMINOR_MEDIA_OFFER_REFUSAL_NONE = 0,
+	LUMINOR_MEDIA_OFFER_TRANSCODING_QUOTA,
+};
+
 /* Owns every byte. No member points into SIP, NG or dialog storage. */
 struct luminor_media_observation {
 	char node[65];
@@ -106,6 +111,7 @@ struct luminor_media_observation {
 	char ng_session_sha256[65];
 	char branch[65];
 	enum luminor_rtcp_window_kind window_kind;
+	enum luminor_media_offer_refusal offer_refusal;
 	uint32_t window_sequence; /* Zero retains the W1 envelope. */
 	union {
 		struct {
@@ -122,7 +128,7 @@ struct luminor_media_observation {
 int luminor_media_format_m1(const struct luminor_media_observation *observation,
 	char *out, size_t capacity);
 
-/* Serialize m2 only when at least one unambiguous quality block is present. */
+/* Serialize quality, codecs, an initial offer refusal or an RTCP window. */
 int luminor_media_format(const struct luminor_media_observation *observation,
 		char *out, size_t capacity);
 

@@ -36,6 +36,42 @@ static int digest(const char *value, size_t size)
 	return value[i] == '\0';
 }
 
+static int media_identity_valid(const struct luminor_media_observation *event)
+{
+	return event && event->attempt != 0 && event->observed_us >= 1000000 &&
+		event->observed_us <= INT64_C(253402300799999999) &&
+		event->node[0] != '_' && token(event->node, sizeof event->node) &&
+		digest(event->generation, sizeof event->generation) &&
+		digest(event->logical_call, sizeof event->logical_call);
+}
+
+static int format_offer_refusal(const struct luminor_media_observation *event,
+		char *out, size_t capacity)
+{
+	char line[LUMINOR_MEDIA_LINE_SIZE];
+	int length;
+
+	if (!out || !media_identity_valid(event) || event->ng_session_sha256[0] || event->branch[0] ||
+			event->window_kind != LUMINOR_RTCP_WINDOW_NONE || event->window_sequence ||
+			event->offer_refusal != LUMINOR_MEDIA_OFFER_TRANSCODING_QUOTA)
+		return -1;
+	for (size_t i = 0; i < sizeof event->stats.streams / sizeof event->stats.streams[0]; i++)
+		if (event->stats.streams[i].present)
+			return -1;
+	if (event->quality[0].samples || event->quality[1].samples ||
+			event->codecs[0].name[0] || event->codecs[1].name[0])
+		return -1;
+
+	length = snprintf(line, sizeof line,
+			"mf1|%s|%s|%s|%" PRIu32 "|%" PRId64 "|%" PRId64 "|transcoding_quota\n",
+			event->node, event->generation, event->logical_call, event->attempt,
+			event->observed_us / INT64_C(1000000), event->observed_us % INT64_C(1000000));
+	if (length < 0 || (size_t)length >= sizeof line || (size_t)length >= capacity)
+		return -1;
+	memcpy(out, line, (size_t)length + 1);
+	return length;
+}
+
 static int format_media(const struct luminor_media_observation *event,
 		char *out, size_t capacity, int quality, const char *const codecs[2])
 {
@@ -44,11 +80,8 @@ static int format_media(const struct luminor_media_observation *event,
 	int written;
 	int measured = 0;
 
-	if (!event || !out || event->attempt == 0 || event->observed_us < 1000000 ||
-			event->observed_us > INT64_C(253402300799999999) ||
-			event->node[0] == '_' || !token(event->node, sizeof event->node) ||
-			!digest(event->generation, sizeof event->generation) ||
-			!digest(event->logical_call, sizeof event->logical_call) ||
+	if (!out || !media_identity_valid(event) ||
+			event->offer_refusal != LUMINOR_MEDIA_OFFER_REFUSAL_NONE ||
 			!digest(event->ng_session_sha256, sizeof event->ng_session_sha256) ||
 			(event->branch[0] && !token(event->branch, sizeof event->branch)))
 		return -1;
@@ -185,6 +218,8 @@ int luminor_media_format(const struct luminor_media_observation *event,
 	int quality = 0;
 	const char *codecs[2] = {NULL, NULL};
 
+	if (event && event->offer_refusal != LUMINOR_MEDIA_OFFER_REFUSAL_NONE)
+		return format_offer_refusal(event, out, capacity);
 	if (event && event->window_kind != LUMINOR_RTCP_WINDOW_NONE)
 		return format_window(event, out, capacity);
 	if (event) {

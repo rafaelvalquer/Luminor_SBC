@@ -33,6 +33,28 @@ static void rejects(const struct luminor_media_observation *bad)
 	assert(strcmp(out, "unchanged") == 0);
 }
 
+static void offer_refusal_limits(void)
+{
+	static const char expected[] = "mf1|fixture-node|" GENERATION "|" CALL "|2|1797340000|123456|transcoding_quota\n";
+	struct luminor_media_observation observation = {
+		.node = "fixture-node", .generation = GENERATION, .logical_call = CALL,
+		.attempt = 2, .observed_us = INT64_C(1797340000123456),
+		.offer_refusal = LUMINOR_MEDIA_OFFER_TRANSCODING_QUOTA,
+	};
+	char out[LUMINOR_MEDIA_LINE_SIZE] = "unchanged";
+
+	assert(luminor_media_format(&observation, out, sizeof expected - 1) == -1);
+	assert(strcmp(out, "unchanged") == 0);
+	assert(luminor_media_format(&observation, out, sizeof expected) == (int)sizeof expected - 1);
+	assert(strcmp(out, expected) == 0);
+	observation.stats.streams[0].present = 1;
+	assert(luminor_media_format(&observation, out, sizeof out) == -1);
+	observation.stats.streams[0].present = 0;
+	observation.ng_session_sha256[0] = 'a';
+	assert(luminor_media_format(&observation, out, sizeof out) == -1);
+	assert(strcmp(out, expected) == 0);
+}
+
 static void quality_limits(void)
 {
 	struct luminor_media_observation observation = event;
@@ -164,5 +186,6 @@ int main(void)
 	strcpy(altered.codecs[0].name, "codec|8000");
 	assert(luminor_media_format(&altered, out, sizeof out) > 0 && strcmp(out, expected) == 0);
 	window_sequence_limits();
+	offer_refusal_limits();
 	return 0;
 }

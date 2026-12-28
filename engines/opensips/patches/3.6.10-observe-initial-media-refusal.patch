@@ -1,0 +1,172 @@
+--- a/modules/rtp_relay/rtp_relay.h
++++ b/modules/rtp_relay/rtp_relay.h
+@@ -44,6 +44,7 @@
+ 
+ /* The caller advertises the optional pointer below. */
+ #define RTP_RELAY_SESS_AUDIO_CODEC (1U << 8)
++#define RTP_RELAY_SESS_OFFER_REFUSAL (1U << 9)
+ 
+ /* The session owns these bytes. A zero tag length means no verified offer. */
+ struct rtp_relay_media_key {
+@@ -61,6 +62,7 @@
+ 	struct luminor_rtcp_window *window;
+ 	int window_decoded;
+ 	struct luminor_received_audio_codec *codecs; /* Two caller-owned sides, delete only. */
++	int offer_refusal; /* Optional result owned by the initial offer caller. */
+ };
+ 
+ struct rtp_relay_session {
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -124,6 +124,7 @@
+ extern int rtp_relay_test_media_attempt_log;
+ extern int rtp_relay_media_rtcp_quality;
+ extern int rtp_relay_media_audio_codec;
++extern int rtp_relay_media_offer_refusal;
+ extern int rtp_relay_media_rtcp_windows;
+ int rtp_relay_media_attempt(struct sip_msg *, str *, str *, str *, int *);
+ 
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -146,6 +146,7 @@
+ 	{"media_observations", INT_PARAM, &media_observations},
+ 	{"media_rtcp_quality", INT_PARAM, &rtp_relay_media_rtcp_quality},
+ 	{"media_audio_codec", INT_PARAM, &rtp_relay_media_audio_codec},
++	{"media_offer_refusal", INT_PARAM, &rtp_relay_media_offer_refusal},
+ 	{"media_rtcp_windows", INT_PARAM, &rtp_relay_media_rtcp_windows},
+ 	{"b2b_ng_context_identity", INT_PARAM, &rtp_relay_b2b_ng_context_identity},
+ 	{"codec_transactions", INT_PARAM, &rtp_relay_codec_transactions},
+@@ -227,6 +228,11 @@
+ 	if (rtp_relay_media_audio_codec != 0 &&
+ 			(rtp_relay_media_audio_codec != 1 || !media_observations)) {
+ 		LM_ERR("media_audio_codec must be 0 or 1 and requires media_observations when enabled\n");
++		return -1;
++	}
++	if (rtp_relay_media_offer_refusal != 0 &&
++			(rtp_relay_media_offer_refusal != 1 || !media_observations)) {
++		LM_ERR("media_offer_refusal must be 0 or 1 and requires media_observations when enabled\n");
+ 		return -1;
+ 	}
+ 	if (rtp_relay_media_rtcp_windows != 0 &&
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -47,6 +47,7 @@
+ int rtp_relay_test_media_attempt_log;
+ int rtp_relay_media_rtcp_quality;
+ int rtp_relay_media_audio_codec;
++int rtp_relay_media_offer_refusal;
+ int rtp_relay_media_rtcp_windows;
+ static int rtp_relay_deferred_tm_idx = -1;
+ static rtpe_direction_v1_f rtp_relay_direction;
+@@ -126,6 +127,8 @@
+ static int rtp_relay_answer(struct rtp_relay_session *info,
+ 		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess,
+ 		int leg, str *body);
++static void media_attempt_observe(const struct rtp_relay_sess *,
++		struct luminor_media_observation *);
+ static int rtp_relay_offer_generation(struct rtp_relay_session *,
+ 		struct rtp_relay_ctx *, struct rtp_relay_sess *, int leg, str *body, long long generation);
+ static int rtp_relay_answer_generation(struct rtp_relay_session *,
+@@ -3350,6 +3353,8 @@
+ 		};
+ 		capture.key->attempted = 1;
+ 		info->flags |= RTP_RELAY_SESS_MEDIA_CAPTURE;
++		if (rtp_relay_media_offer_refusal)
++			info->flags |= RTP_RELAY_SESS_OFFER_REFUSAL;
+ 		info->media = &capture;
+ 	} else if (rtp_relay_media_rtcp_windows && sess->media_attempt && sess->media_attempt->window_open &&
+ 			str_match(&sess->relay->name, &rtpengine_provider_name)) {
+@@ -3367,13 +3372,23 @@
+ 			global_flags,
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_SELF),
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER));
+-	info->flags &= ~(RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_WINDOW);
++	info->flags &= ~(RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_WINDOW |
++			RTP_RELAY_SESS_OFFER_REFUSAL);
+ 	info->media = NULL;
+ 	if (ret >= 0 && capture.window)
+ 		media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_CUT, capture.window_decoded ? &window : NULL);
+ 	if (generation)
+ 		pkg_free(transaction_flags.s);
+ 	if (ret < 0) {
++		if (capture.key && capture.offer_refusal == LUMINOR_MEDIA_OFFER_TRANSCODING_QUOTA &&
++				!capture.key->tag_len[RTP_RELAY_CALLER] &&
++				!capture.key->tag_len[RTP_RELAY_CALLEE]) {
++			struct luminor_media_observation observation = {
++				.offer_refusal = LUMINOR_MEDIA_OFFER_TRANSCODING_QUOTA,
++			};
++
++			media_attempt_observe(sess, &observation);
++		}
+ 		LM_ERR("could not engage offer!\n");
+ 		return -1;
+ 	}
+@@ -3510,6 +3525,8 @@
+ 	memcpy(obs->generation, id->generation, sizeof id->generation);
+ 	memcpy(obs->logical_call, id->call, sizeof id->call);
+ 	obs->attempt = id->attempt;
++	if (obs->offer_refusal != LUMINOR_MEDIA_OFFER_REFUSAL_NONE)
++		return;
+ 	n = string2hex((const char *)id->media.call_digest, sizeof id->media.call_digest,
+ 			obs->ng_session_sha256);
+ 	obs->ng_session_sha256[n] = '\0';
+@@ -3517,7 +3534,7 @@
+ 		snprintf(obs->branch, sizeof obs->branch, "br%d", sess->index);
+ }
+ 
+-/* Called only after the terminal NG reply has supplied owned counters. */
++/* Copy the bound identity for publication by the media worker. */
+ static void media_attempt_observe(const struct rtp_relay_sess *sess,
+ 		struct luminor_media_observation *obs)
+ {
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -3369,15 +3369,19 @@
+ 
+ static bencode_item_t *rtpe_function_call_ok_target(bencode_buffer_t *bencbuf, struct sip_msg *msg,
+ 		enum rtpe_operation op, str *flags_str, str *body, pv_spec_t *spvar,
+-		struct rtpe_set *set, str *node, bencode_item_t *dict, struct rtp_relay_media_exchange *media, int capture_window)
++		struct rtpe_set *set, str *node, bencode_item_t *dict,
++		struct rtp_relay_media_exchange *media, unsigned int capture_flags)
+ {
+ 	bencode_item_t *ret;
+ 
+-	ret = rtpe_function_call(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, 0, media, capture_window, NULL, NULL);
++	ret = rtpe_function_call(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, 0,
++			media, capture_flags & RTP_RELAY_SESS_RTCP_WINDOW, NULL, NULL);
+ 	if (!ret)
+ 		return NULL;
+ 
+ 	if (bencode_dictionary_get_strcmp(ret, "result", "ok")) {
++		if (op == OP_OFFER && (capture_flags & RTP_RELAY_SESS_OFFER_REFUSAL) && media)
++			media->offer_refusal = luminor_media_offer_refusal_from_ng(ret);
+ 		LM_ERR("proxy didn't return \"ok\" result\n");
+ 		bencode_buffer_free(bencbuf);
+ 		return NULL;
+@@ -4336,7 +4340,7 @@
+ static int
+ rtpengine_offer_answer_body(struct sip_msg *msg, str *flags, str *node,
+ 		pv_spec_t *spvar, str *body, str *outbody, struct rtpe_set *set, int op,
+-		struct rtp_relay_media_exchange *media, int capture_window)
++		struct rtp_relay_media_exchange *media, unsigned int capture_flags)
+ {
+ 	bencode_buffer_t bencbuf;
+ 	bencode_item_t *dict;
+@@ -4352,7 +4356,7 @@
+ 		oldbody = *body;
+ 	}
+ 
+-	dict = rtpe_function_call_ok_target(&bencbuf, msg, op, flags, &oldbody, spvar, set, node, NULL, media, capture_window);
++	dict = rtpe_function_call_ok_target(&bencbuf, msg, op, flags, &oldbody, spvar, set, node, NULL, media, capture_flags);
+ 	if (!dict)
+ 		return -1;
+ 
+@@ -5577,7 +5581,7 @@
+ 	ret = rtpengine_offer_answer_body(sess->msg, newflags, node,
+ 			&media_pvar, sess->body, body, rset, OP_OFFER,
+ 			(sess->flags & (RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_WINDOW)) ? sess->media : NULL,
+-			sess->flags & RTP_RELAY_SESS_RTCP_WINDOW);
++			sess->flags & (RTP_RELAY_SESS_RTCP_WINDOW | RTP_RELAY_SESS_OFFER_REFUSAL));
+ 	pkg_free(newflags->s);
+ 	if (ret >= 0) {
+ 		if (pv_get_spec_value(sess->msg, &media_pvar, &val) >= 0)
