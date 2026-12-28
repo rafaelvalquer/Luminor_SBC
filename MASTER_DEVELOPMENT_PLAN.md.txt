@@ -2307,7 +2307,7 @@ Metas:
 - 50 CAPS sustentados em cenário definido.
 - Latência interna de roteamento p99 inferior ou igual a 5 ms.
 - Instalação em até 10 minutos.
-- Teste contínuo de estabilidade de 72 horas.
+- Teste contínuo de estabilidade de 72 horas, dispensado para o aceite da v0.1.0.
 
 Esses números são metas, não garantias.
 
@@ -2491,7 +2491,7 @@ Registrar:
 - 50 CAPS.
 - Teste de saturação.
 - Teste de recuperação.
-- Teste contínuo de 72 horas.
+- Teste contínuo de 72 horas como campanha separada, fora do aceite da v0.1.0.
 - Comparação kernel versus userspace.
 - Benchmark com observabilidade ativada e desativada.
 
@@ -3049,7 +3049,7 @@ A versão v0.1.0 somente poderá ser considerada concluída quando for possível
 40. Confirmar funcionamento após restauração.
 41. Executar testes de carga.
 42. Executar testes de segurança.
-43. Executar teste contínuo de estabilidade.
+43. Teste contínuo de estabilidade de 72 horas. Dispensado para a entrega v0.1.0 por decisão do responsável pelo produto.
 44. Gerar relatório de homologação.
 45. Gerar pacote de distribuição.
 46. Disponibilizar documentação completa.

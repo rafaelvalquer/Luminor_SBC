@@ -1043,7 +1043,7 @@ QG1, QG4, QG9 e QG10 tiveram revisão de ownership e concorrência antes e depoi
 
 ## Rastreabilidade da Definition of Done v0.1.0
 
-Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência funcional fora do ensaio integral. PARCIAL indica cobertura incompleta. PENDENTE indica que falta a prova pedida. O resultado de cada teste associado conserva seu próprio escopo. A homologação da v0.1.0 requer o cenário integral na topologia e na versão candidatas.
+Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência funcional fora do ensaio integral. PARCIAL indica cobertura incompleta. PENDENTE indica que falta a prova pedida. DISPENSADO indica que o critério saiu do aceite da v0.1.0 por decisão do responsável pelo produto. O resultado de cada teste associado conserva seu próprio escopo. A homologação da v0.1.0 requer o cenário integral na topologia e na versão candidatas.
 
 | Item | Critério do plano mestre | Evidência atual | Testes e verificação |
 | --- | --- | --- | --- |
@@ -1089,7 +1089,7 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | 40 | Confirmar funcionamento após restauração. | ISOLADO | `P8-213A-ADMISSION-RESTORE` comprovou chamadas novas, RTP bilateral e novas recusas em `213a9e3e`. `P8-V010-VM-RESTORE` comprovou áudio e dez mensagens no Ladder em prova anterior. |
 | 41 | Executar testes de carga. | PENDENTE | `P0-BASE` · `AME-PERF`. Executar carga integrada e guardar medições dos geradores externos. |
 | 42 | Executar testes de segurança. | PARCIAL | `P0-ACL` · `P3-NFT` · `P4-AUTH` · `QG-GO-1-26-12`. Em QEMU, `P9-213A-INSTALLED-DEFENSIVE-ACCESS` passou permissões, RBAC e MFA e `P9-213A-GO-BINARY-VULN` verificou os oito executáveis Go. Controles restantes da topologia externa e auditoria especializada seguem pendentes. |
-| 43 | Executar teste contínuo de estabilidade. | PENDENTE | Segunda execução encerrada por solicitação após 4h14min46s a 8 CPS, com 122.296 chamadas, áudio amostrado nos quatro fluxos e zero sessões NG após drenagem. Falta cumprir a janela integral de 72 horas. [Resultado e hashes](docs/development/soak-ng-recovery.md#encerramento-antecipado-em-15122026) |
+| 43 | Teste contínuo de estabilidade de 72 horas. | DISPENSADO | A janela integral está fora do aceite da v0.1.0. Como referência histórica, a segunda execução durou 4h14min46s a 8 CPS, com 122.296 chamadas, áudio amostrado nos quatro fluxos e zero sessões NG após drenagem. [Resultado e hashes](docs/development/soak-ng-recovery.md#encerramento-antecipado-em-15122026) |
 | 44 | Gerar relatório de homologação. | PARCIAL | [Relatório parcial de homologação](docs/installation/v0.1.0-qualification-report.md). Falta incorporar as evidências do cenário integral, da campanha de carga e do soak. |
 | 45 | Gerar pacote de distribuição. | ISOLADO | `P9-213A-DISTRIBUTION-MANIFEST` conferiu o arquivo de distribuição de `213a9e3e`. `P9-213A-RETAINED-OUTPUT-PROVENANCE` vinculou os oito ELF ao SBOM v6. A reprodução de todos os builds e a revisão das declarações de distribuição seguem pendentes. |
 | 46 | Disponibilizar documentação completa. | PARCIAL | Consolidar guias de instalação, operação, recuperação e homologação. |

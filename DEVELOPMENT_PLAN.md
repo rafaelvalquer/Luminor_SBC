@@ -11,7 +11,7 @@
 | P6 | Console web usando as operações reais de P4 e P5 |
 | P7 | CDR, métricas, traces, correlação e diagnóstico sobre as engines |
 | P8 | Hardening, recuperação, backup, restauração e atualização |
-| P9 | Matriz completa, testes em VM e cloud, carga, soak de 72 horas, correções e release |
+| P9 | Matriz completa, testes em VM e cloud, evidências de carga, correções e release. Teste de 72 horas dispensado para a v0.1.0 |
 
 Os critérios de cada fase e da homologação continuam definidos no plano mestre, seções 45 e 50. As metas de carga e os requisitos de evidência estão nas seções 39–42.
 
