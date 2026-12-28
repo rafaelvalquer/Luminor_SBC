@@ -94,9 +94,9 @@ def reoffer(call, audio, codecs, payloads, side, *, abort):
     return {"offerer": side, "aborted": abort, "pending": pending, "after": audio.sample()}
 
 
-def verify(route, endpoint, codecs):
+def verify(route, endpoint, codecs, *, callee_signaling=None):
     with ExitStack() as stack:
-        call = SIP["Call"](stack, endpoints=("192.168.56.10", endpoint))
+        call = SIP["Call"](stack, endpoints=("192.168.56.10", endpoint), callee_signaling=callee_signaling)
         payloads = establish(call, route, codecs)
         audio = AUDIO["Audio"](stack, codecs, payloads, [leg.relay_port for leg in call.legs],
                                rtp_sockets=[leg.rtp for leg in call.legs],
@@ -118,6 +118,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", type=Path)
     parser.add_argument("evidence", type=Path)
+    parser.add_argument("--named-fqdn", action="store_true")
     args = parser.parse_args()
     assert {path.name for path in Path("/sys/class/net").iterdir()} == {"lo"}, "isolated guest required"
     baseline_profile = json.loads(args.profile.read_text())
@@ -130,6 +131,20 @@ def main():
         {"inbound": "pbx", "outbound": "operator_a", "number": "7000", "media_profile": "pcma-opus"},
         {"inbound": "pbx", "outbound": "operator_b", "number": "7001", "media_profile": "opus-pcma"},
     ]}
+    callee_signaling = None
+    if args.named_fqdn:
+        callee_signaling = ("192.168.56.21", 5062)
+        profile["sip_listeners"] = {
+            "access": {"bind": SIP["SBC"][0], "transport": "udp", "port": SIP["SBC"][1]},
+            "carrier": {"bind": callee_signaling[0], "transport": "udp", "port": callee_signaling[1]},
+        }
+        profile["resolved_endpoints"] = {}
+        profile["trunks"] = []
+        for trunk in baseline_profile["trunks"]:
+            hostname = trunk["id"].replace("_", "-") + ".invalid"
+            profile["resolved_endpoints"][hostname] = trunk["address"]
+            listener = "access" if trunk["direction"] == "inbound" else "carrier"
+            profile["trunks"].append({**trunk, "address": hostname, "listener": listener})
     password = Path("/etc/luminor/sbc/alpha/initial-admin-password").read_text().strip()
     token = CALL("POST", "auth/login", 200, {"username": "admin", "password": password})["access_token"]
     active = CALL("GET", "config/deployments", 200, token=token)["active"]
@@ -156,7 +171,7 @@ def main():
         ("7000", "192.168.56.30", (PCMA, OPUS)),
         ("7001", "192.168.56.31", (OPUS, PCMA)),
     ):
-        report = verify(route, endpoint, codecs)
+        report = verify(route, endpoint, codecs, callee_signaling=callee_signaling)
         (args.evidence / f"opus-{route}.json").write_text(json.dumps(report, indent=2) + "\n")
     DEPLOY["publish"]("rollback", baseline, active, EXECUTOR, CONFIG, token)
     assert "# luminor-requires: fixed-transcode-opus-v3" not in CONFIG.read_text()

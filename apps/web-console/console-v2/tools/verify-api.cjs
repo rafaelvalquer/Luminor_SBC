@@ -56,11 +56,36 @@ async function verify() {
     const draft = await draftResponse.json();
     assert.match(draft.profile_sha256, /^[a-f0-9]{64}$/);
     await page.getByRole("link", { name: "Configuração SIP", exact: true }).click();
-    await page.getByRole("table", { name: "Trunks da revisão" }).getByRole("button", { name: "pbx", exact: true }).waitFor();
+    const trunks = page.getByRole("table", { name: "Trunks da revisão" });
+    await trunks.getByRole("button", { name: "operator_a", exact: true }).click();
+    const endpoint = "operadora.invalid";
+    const approved = profile.trunks.find((trunk) => trunk.id === "operator_a").address;
+    const before = await page.request.get(`${api}/config/versions`, { headers });
+    assert.equal(before.status(), 200);
+    await page.getByLabel("IPv4 privado ou FQDN", { exact: true }).fill(endpoint);
+    await page.getByLabel("IPv4 privado aprovado", { exact: true }).fill(approved);
+    await page.getByRole("button", { name: "Revisar alterações", exact: true }).click();
+    await page.getByText(`${endpoint}:5060`, { exact: true }).waitFor();
+    const reviewed = await page.request.get(`${api}/config/versions`, { headers });
+    assert.deepEqual(await reviewed.json(), await before.json());
+    const submitted = page.waitForResponse((reply) => reply.url() === `${api}/config/drafts` && reply.request().method() === "POST");
+    await page.getByRole("button", { name: "Criar rascunho", exact: true }).click();
+    const saved = await submitted;
+    assert.equal(saved.status(), 201);
+    const pinned = await saved.json();
+    assert.notEqual(pinned.profile_sha256, draft.profile_sha256);
+    assert.equal(pinned.opensips_sha256, draft.opensips_sha256);
+    const stored = await page.request.get(`${api}/config/versions/${pinned.id}`, { headers });
+    assert.equal(stored.status(), 200);
+    const storedProfile = (await stored.json()).profile;
+    assert.equal(storedProfile.trunks.find((trunk) => trunk.id === "operator_a").address, endpoint);
+    assert.deepEqual(storedProfile.resolved_endpoints, { [endpoint]: approved });
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
 
     await page.getByRole("link", { name: "Simulação e cabeçalhos", exact: true }).click();
     const legacy = page.getByRole("region", { name: "Simulação por revisão", exact: true });
-    await legacy.getByLabel("Revisão", { exact: true }).fill(String(draft.id));
+    await legacy.getByLabel("Revisão", { exact: true }).fill(String(pinned.id));
     await legacy.getByLabel("Trunk de ingresso").fill("pbx");
     await legacy.getByLabel("Número recebido").fill("7000");
     await legacy.getByRole("button", { name: "Simular", exact: true }).click();
@@ -104,7 +129,7 @@ async function verify() {
     assert.equal(await page.getByRole("link", { name: "Rede", exact: true }).count(), 0);
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
     assert.deepEqual(outbound, []);
-    console.log("PASS: assets e CSP, login, inventário IPv4/IPv6, compilação, simulações legada e A/B, ACL de viewer e revogação");
+    console.log("PASS: assets e CSP, login, inventário IPv4/IPv6, rascunho FQDN, simulações legada e A/B, ACL de viewer e revogação");
   } finally {
     await browser.close();
   }
