@@ -1,5 +1,7 @@
 # Próxima ação
 
+O NAT IPv4 com RTP simétrico já está verificado individualmente nos dois sets do Bridge 2×2. Inclua a mesma prova na regressão da futura candidata integrada. No Ryzen, o próximo ensaio de capacidade continua dependente da recuperação do Docker. [Reprodução](https://github.com/rafaelvalquer/Luminor_SBC/commit/7e46ac11924be3b4f38b01299a69b5a7ae9efe8f)
+
 Na Hostinger, preserve a ordem inversa encerrada a 13+13 CAPS. Os dois braços reprovaram p99 interno sob steal elevado e diferente. Retome a comparação só com janela de CPU comparável e disco suficiente para a retenção dos dois braços. [Medição](results/HOSTINGER-RC2-BYE.md#controle-standard-na-ordem-inversa)
 
 No próximo canário de Bridge, mantenha a instância NG 22252 no diagnóstico. Ela teve a maior lacuna de egresso do replay c1000, com tráfego de entrada e atividade nas três vizinhas. A próxima prova correlaciona os estágios UDP com tracefs no c32 ampliado antes de tentar reproduzir as pausas em carga maior. [Replay c1000](results/CONSOLIDACAO-FINAL.md#refinamento-c1000-com-captura-ampliada)

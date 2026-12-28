@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O controle NAT IPv4 do Bridge 2×2 aprovou cada set do OpenSIPS B2BUA/RTPengine com PCMA nos dois sentidos e recusa de origem na porta SIP alternativa. O daemon vizinho permaneceu sem sessão e ambos os inventários drenaram a zero. Os seis testes existentes do cliente de mídia também passaram. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/7e46ac11924be3b4f38b01299a69b5a7ae9efe8f) [Evidências](EXECUTION_STATE.json)
+
 O controle Standard completou a ordem inversa na Hostinger, com 7.800 chamadas, zero sessões residuais e replay amostral RTP aprovado. O p99 interno reprovou em 10,630 ms no Bridge e 8,329 ms no transcoding, com steal médio em torno de 16%. O Optimized também reprovou, sob cerca de 23,68% de steal. A ordem inversa não qualifica eficiência nem capacidade superior. [Comparação](results/HOSTINGER-RC2-BYE.md#controle-standard-na-ordem-inversa)
 
 Com autorização específica, quatro capturas encerradas da Hostinger foram copiadas e verificadas no arquivo privado em E:. A retirada abriu 2.638.836 KiB no ext4 e permitiu repetir o Perfil F Optimized a 13+13 CAPS por 300 s. A rodada concluiu 7.800 chamadas, drenou as sessões e reprovou o p99 SIP/NG interno de 5 ms. O steal médio nas CPUs do SBC foi de aproximadamente 23,68%. A comparação continua inconclusiva e o controle Standard da ordem inversa teve preflight recusado no disco com 1.945.000 KiB livres. [Resultados](results/HOSTINGER-RC2-BYE.md#repetição-optimized-com-steal-elevado)

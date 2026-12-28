@@ -1,5 +1,18 @@
 {
   "schema": 1,
+  "bridge_2x2_nat_ipv4": {
+    "classification": "PASS_FUNCTIONAL_SIGNALING_AND_MEDIA",
+    "revision": "7e46ac11924be3b4f38b01299a69b5a7ae9efe8f",
+    "directory": "E:/Luminor-SBC-evidence/p4-nat-symmetric.iJw1OvoM",
+    "manifest_sha256": "1e5bc28135faf9ef2241cdde6d1c491bcd733610b44dd7dec3a616ea4f2ac256",
+    "sets": [43, 44],
+    "ng_ports": [22230, 22231],
+    "pcma_packets_per_direction_and_set": 200,
+    "tone_windows_per_endpoint": 20,
+    "capture_drops": 0,
+    "residual_sessions": 0,
+    "capacity_eligible": false
+  },
   "hostinger_profile_f_archive_preflight": {
     "classification": "PASS_ARCHIVE_AND_FIRST_ARM_PREFLIGHT",
     "disk_available_kib": 972072,
