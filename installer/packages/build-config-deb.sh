@@ -222,6 +222,8 @@ if ((w2_deferred_pair)); then
 fi
 
 install -d -m 0755 "$stage/DEBIAN"
+install -Dm0644 "$root/installer/packages/luminor-own-copyright.txt" \
+    "$stage/usr/share/doc/luminor-sbc-config/copyright"
 install -Dm0755 "$root/installer/preflight.sh" "$stage/usr/lib/luminor/sbc/preflight.sh"
 launcher="$stage/usr/lib/luminor/sbc/opensips-runtime.sh"
 install -Dm0755 "$root/installer/opensips-runtime.sh" "$launcher"

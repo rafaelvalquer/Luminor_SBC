@@ -1,0 +1,10 @@
+Luminor SBC — aviso de distribuição
+
+Projeto Luminor SBC, 2026. Direitos reservados sobre o material próprio.
+Código-fonte do projeto: https://github.com/rafaelvalquer/Luminor_SBC
+
+Quem recebe uma cópia autorizada pode instalar e operar o software e
+manter uma cópia de segurança para uso interno, conforme as condições
+da entrega. A redistribuição do material próprio exige autorização do
+respectivo titular. Este aviso não altera as licenças de componentes de
+terceiros ou os direitos que elas concedem.

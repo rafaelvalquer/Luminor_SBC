@@ -29,4 +29,7 @@ for migration in 00009_sip_trace.sql 00012_sip_trace_ack_reconciliation.sql 0001
     install -Dm0644 "$repo/database/migrations/$migration" \
         "$stage/usr/share/luminor/sbc/migrations/$migration"
 done
+notice=$stage/usr/share/doc/luminor-sbc-sip-trace/copyright
+install -Dm0644 "$repo/installer/packages/luminor-own-copyright.txt" "$notice"
+python3 "$repo/installer/packages/write-go-license-notices.py" "$binary" >>"$notice"
 dpkg-deb --root-owner-group --build "$stage" "$out/luminor-sbc-sip-trace_${version}_amd64.deb"

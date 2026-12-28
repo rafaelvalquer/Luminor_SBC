@@ -37,6 +37,9 @@ install -Dm0644 "$repo/infrastructure/systemd/luminor-sbc-cdr-metrics.conf" \
     "$stage/usr/share/luminor/sbc/luminor-sbc-cdr-metrics.conf"
 install -Dm0644 "$repo/database/migrations/00008_cdr_spool.sql" \
     "$stage/usr/share/luminor/sbc/migrations/00008_cdr_spool.sql"
+notice=$stage/usr/share/doc/luminor-sbc-cdr-spool/copyright
+install -Dm0644 "$repo/installer/packages/luminor-own-copyright.txt" "$notice"
+python3 "$repo/installer/packages/write-go-license-notices.py" "$binary" >>"$notice"
 cat >"$stage/DEBIAN/postinst" <<'POSTINST'
 #!/bin/sh
 set -eu
