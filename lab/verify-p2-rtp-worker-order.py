@@ -27,6 +27,7 @@ ARMS = (
     ("poller-per-worker", POLLER_PER_WORKER, False),
     ("stock-last", b"", False),
 )
+SENDER_TRACE = b"log-level-core = 7\nlog-level-transcoding = 7\n"
 PRESSURE_ARMS = (
     ("stock-idle", b"", False),
     ("stock-pressure", b"", True),
@@ -152,7 +153,18 @@ def trial(out, probe, tones):
     return result
 
 
-def execute(profile_path, tones, out, repetitions, *, pressure=False):
+def save_sender_trace(directory, start, end):
+    subprocess.run(["journalctl", "--sync"], check=True, timeout=15)
+    with (directory / "sender.jsonl").open("w", encoding="utf-8") as output:
+        subprocess.run([
+            "journalctl", "--no-pager", "-u", RELAY, "-o", "json",
+            "--output-fields=MESSAGE,__REALTIME_TIMESTAMP,__MONOTONIC_TIMESTAMP,_PID,_STREAM_ID",
+            "--since", f"@{start:.6f}", "--until", f"@{end + 1:.6f}",
+            "--grep", "Scheduling to send RTP packet|Forward to sink endpoint",
+        ], stdout=output, check=True, timeout=15)
+
+
+def execute(profile_path, tones, out, repetitions, *, pressure=False, trace_sender=False):
     assert subprocess.check_output(["systemd-detect-virt", "--vm"], text=True).strip() == "qemu"
     assert {entry.name for entry in Path("/sys/class/net").iterdir()} == {"lo"}
     installed = run_path(str(LAB / "verify-p2-installed-media.py"))
@@ -165,13 +177,18 @@ def execute(profile_path, tones, out, repetitions, *, pressure=False):
     })["access_token"]
     original = MEDIA.read_bytes()
     assert b"num-threads" not in original and b"poller-per-thread" not in original
+    if trace_sender:
+        assert b"log-level-core" not in original and b"log-level-transcoding" not in original
     profile = installed["fixed_profile"](json.loads(profile_path.read_text()))
     revision = deploy["draft"](profile, "P2 bancada: ordem RTP", token)
     active = api("GET", "config/deployments", 200, token=token)["active"]
     deploy["publish"]("publish", revision, active, "luminor-sbc-deploy.service", CONFIG, token)
 
+    arms = PRESSURE_ARMS if pressure else ARMS
+    if trace_sender:
+        arms = (("stock-trace", SENDER_TRACE, False), ("stock-trace-pressure", SENDER_TRACE, True))
     try:
-        for name, adjustment, stressed in PRESSURE_ARMS if pressure else ARMS:
+        for name, adjustment, stressed in arms:
             target = out / name
             target.mkdir()
             config = original + adjustment
@@ -183,7 +200,10 @@ def execute(profile_path, tones, out, repetitions, *, pressure=False):
                     directory = target / f"{index:02d}"
                     before = relay_ticks()
                     pressure_before = {proc.pid: scheduler_ticks(proc.pid) for proc in competing}
+                    trace_start = time.time()
                     result = trial(directory, probe, tones)
+                    if trace_sender:
+                        save_sender_trace(directory, trace_start, time.time())
                     json_file(directory / "scheduler.json", {
                         "relay_before": before, "relay_after": relay_ticks(),
                         "competition_before": pressure_before,
@@ -206,7 +226,10 @@ if __name__ == "__main__":
     parser.add_argument("tones", type=Path)
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--repetitions", type=int, choices=range(1, 21), default=8)
-    parser.add_argument("--scheduler-pressure", action="store_true",
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--scheduler-pressure", action="store_true",
                         help="compare stock idle with stock and per-worker pollers under CPU contention")
+    modes.add_argument("--trace-sender", action="store_true", help="export the stock relay packet scheduling logs")
     args = parser.parse_args()
-    execute(args.profile, args.tones, args.evidence, args.repetitions, pressure=args.scheduler_pressure)
+    execute(args.profile, args.tones, args.evidence, args.repetitions,
+            pressure=args.scheduler_pressure, trace_sender=args.trace_sender)
