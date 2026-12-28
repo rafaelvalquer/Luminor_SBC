@@ -51,6 +51,7 @@ function Trunks({ revision, access, canEdit }: { revision: ProfileRevision; acce
     [entry.id, scalar(record(entry).address)].some((search) => search.toLocaleLowerCase("pt-BR").includes(normalized)))
     .sort((a, b) => (sort === "name" ? a.id.localeCompare(b.id) : scalar(record(a).address).localeCompare(scalar(record(b).address))));
   const currentValues = record(current);
+  const approvedAddress = record(profile.resolved_endpoints)[scalar(currentValues.address)];
   return <Panel title="SIP trunks configurados">
     <div className="v2-filter-row"><Field label="Pesquisar trunk" type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
       <Select label="Direção" value={direction} options={filters} onChange={setDirection} />
@@ -67,6 +68,7 @@ function Trunks({ revision, access, canEdit }: { revision: ProfileRevision; acce
     {current && <Modal title={`Trunk ${current.id}`} close={() => setCurrent(null)} drawer>
       <dl className="v2-details">
         <div><dt>Endereço</dt><dd>{scalar(currentValues.address)}</dd></div>
+        {typeof approvedAddress === "string" && <div><dt>IPv4 privado aprovado</dt><dd>{approvedAddress}</dd></div>}
         <div><dt>Porta</dt><dd>{scalar(currentValues.port)}</dd></div>
         <div><dt>Transporte</dt><dd>{(current.transport ?? "udp").toUpperCase()}</dd></div>
         <div><dt>Autenticação</dt><dd>{authentication(currentValues)}</dd></div>

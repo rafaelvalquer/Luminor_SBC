@@ -52,7 +52,7 @@ test("inventário observado e configuração por revisão têm fontes distintas"
   await page.getByRole("button", { name: "pbx", exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText("Digest SHA-256");
   await expect(page.getByRole("dialog")).not.toContainText(/identidade-fixture-privada|LUMINOR_FIXTURE_ENV_REF|artefato-fixture-privado/);
-  await expect(page.getByLabel("IPv4 privado")).toHaveCount(0);
+  await expect(page.getByLabel("IPv4 privado ou FQDN", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Fechar" }).click();
   await page.getByRole("tab", { name: "SIP Listeners" }).click();
   await expect(page.getByRole("table", { name: "Listeners da revisão" })).toContainText("5060");
@@ -73,11 +73,55 @@ test("edição de trunk valida IPv4, exige revisão e preserva o restante do per
   });
   await page.getByRole("link", { name: "Configuração SIP" }).click();
   await page.getByRole("button", { name: "pbx", exact: true }).click();
-  await page.getByLabel("IPv4 privado").fill("203.0.113.8");
+  await page.getByLabel("IPv4 privado ou FQDN", { exact: true }).fill("203.0.113.8");
   await page.getByRole("button", { name: "Revisar alterações" }).click();
   await expect(page.getByRole("alert")).toContainText("IPv4 privado");
-  await page.getByLabel("IPv4 privado").fill("192.168.60.11");
+  await page.getByLabel("IPv4 privado ou FQDN", { exact: true }).fill("192.168.60.11");
   await page.getByRole("button", { name: "Revisar alterações" }).click();
+  expect(drafts).toBe(0);
+  await page.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(page.getByText("Rascunho #13 criado.")).toBeVisible();
+  expect(drafts).toBe(1);
+});
+
+test("trunk FQDN revisa o IPv4 aprovado e bloqueia alteração compartilhada", async ({ page }) => {
+  const shared = "operadora.example";
+  const replacement = "nova.example";
+  const current = {
+    ...profile,
+    trunks: [profile.trunks[0], { ...profile.trunks[1], address: shared }, {
+      ...profile.trunks[1], id: "operadora-secundaria", address: shared,
+    }],
+    resolved_endpoints: { [shared]: "192.168.60.30" },
+  };
+  await login(page);
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  let drafts = 0;
+  await page.route("**/api/v1/config/drafts", (route) => {
+    drafts++;
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...current,
+      trunks: [current.trunks[0], { ...current.trunks[1], address: replacement }, current.trunks[2]],
+      resolved_endpoints: { ...current.resolved_endpoints, [replacement]: "192.168.60.31" },
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.getByRole("link", { name: "Configuração SIP" }).click();
+  await page.getByRole("button", { name: "operadora", exact: true }).click();
+  const hostname = page.getByLabel("IPv4 privado ou FQDN", { exact: true });
+  const approved = page.getByLabel("IPv4 privado aprovado", { exact: true });
+  await expect(hostname).toHaveValue(shared);
+  await expect(approved).toHaveValue("192.168.60.30");
+  await approved.fill("192.168.60.99");
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(page.getByRole("alert")).toContainText("FQDN é usado por outros trunks");
+  expect(drafts).toBe(0);
+
+  await hostname.fill(replacement);
+  await approved.fill("192.168.60.31");
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(page.getByText(`${replacement}:5060`)).toBeVisible();
+  await expect(page.getByText("192.168.60.31", { exact: true })).toBeVisible();
   expect(drafts).toBe(0);
   await page.getByRole("button", { name: "Criar rascunho" }).click();
   await expect(page.getByText("Rascunho #13 criado.")).toBeVisible();
