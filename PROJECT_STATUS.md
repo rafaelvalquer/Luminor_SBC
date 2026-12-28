@@ -70,7 +70,7 @@ O manifesto de bancada `27698756` passou failover por 503 com callback imediato 
 
 ## Armazenamento externo P7
 
-Em 27/12/2026 às 22:59:05 UTC, a Lightsail continuava com um único disco de 40 GB e com a raiz ext4 em `259:4`. Sob a trava exclusiva, o preflight em leitura retornou código 1 porque `/var/lib/luminor-observability` segue ausente. A P7 externa aguarda o volume dedicado. [Preflight](docs/development/call-health-intelligence.md#validação-do-ponto-de-montagem-externo).
+Em 28/12/2026 às 01:55:53 UTC, o preflight em leitura sob a trava da Lightsail retornou `P7_EXTERNAL_STORAGE=BLOCKED` e código 1. O único disco tem 40 GB e o ext4 `259:4` atende `/` e `/var/lib`. O ponto `/var/lib/luminor-observability` segue ausente. A P7 externa aguarda a montagem do volume dedicado. [Preflight](docs/development/call-health-intelligence.md#validação-do-ponto-de-montagem-externo).
 
 ## Roteamento e áudio em bancada Debian
 
