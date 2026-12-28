@@ -42,6 +42,8 @@ O bundle `629a8018` instalado em Debian 13 QEMU repetiu os dois desfechos após 
 
 No mesmo bundle instalado, a P2 confirmou Bridge PCMA e PCMU, conversão G.711 ↔ G.729 e retorno à ponte por rollback. Uma execução detectou inversão no RTP PCMU → G.729 após re-INVITE confiável. A repetição integral passou. O caso intermitente permanece aberto para investigação do relay. [PCAPs e regressões](docs/development/media-p2.md#ponte-e-conversão-fixa-no-bundle-629a8018).
 
+O diagnóstico de ordem RTP repetiu 32 chamadas PCMU ↔ G.729 em QEMU com o mesmo bundle, incluindo 16 com quatro workers compartilhando epoll, oito com um worker e oito com poller por worker. Não houve inversão nos novos PCAPs. A revisão do oráculo confirmou a inversão anterior e o caso continua aberto porque nenhum dos controles a reproduziu. [Comparação e hashes](docs/development/media-p2.md#workers-do-relay-e-ordem-rtp-em-pcmu--g729).
+
 ## Destino do 2xx tardio e publicação do diálogo
 
 A auditoria do bundle de bancada `3348fb06` confirmou três ACKs e dois BYEs pelo destino UDP da tentativa, além de CANCEL comum com 200, 487 e ACK. O verificador versionado passou no PCAP e em 14 regressões. O patch de `b2b_add_dlginfo` preserva os dados anteriores se a alocação falhar e publica o lifetime após instalar o novo diálogo. O módulo compilou em fonte OpenSIPS 3.6.10 com revisão independente. [Resultados e próximos gates](docs/development/routing-p5.md#destino-do-2xx-tardio-e-publicação-do-diálogo).

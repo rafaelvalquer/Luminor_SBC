@@ -1100,3 +1100,18 @@ A execução `p2-installed-media.DdmDM0` passou a ponte inicial e as 18 direçõ
 A execução inicial `p2-installed-media.ZY6RNJ` interrompeu o import antes das chamadas por ausência do helper RAck na entrada do guest. Incluído o helper, as duas execuções funcionais usaram o mesmo bundle e oráculo. Sintaxe Bash, import da sonda e 212 testes Python passaram.
 
 A repetição aprovada mantém a evidência dos fluxos funcionais e a reordenação intermitente continua aberta. O próximo diagnóstico compara a configuração original, um único worker e poller por worker em clones equivalentes, correlacionando seq, SSRC e atraso de passagem. A prova atual cobre Bridge com mídia ancorada e conversão fixa em loopback. Kernel Bridge, SIP Only e capacidade precisam das bancadas correspondentes.
+
+## Workers do relay e ordem RTP em PCMU ↔ G729
+
+A sonda `lab/verify-p2-rtp-worker-order.py` publicou o mesmo perfil fixo e repetiu o re-INVITE da ponta PCMU com final 200 sem SDP cruzado com PRACK. Um clone Debian 13 sem NIC, com dois vCPUs QEMU TCG e o bundle `629a8018`, executou oito chamadas em cada braço. Reiniciou as engines entre os braços e aguardou o socket SIP. A primeira tentativa, `p2-rtp-worker-order.MIW3da`, saiu antes da primeira chamada por uma corrida de prontidão da porta 5060. A espera do listener corrigiu a execução da fixture.
+
+| Braço | Threads `poller` | Descritores epoll | Chamadas completas | Inversões novas | Maior trânsito de pacote |
+| --- | --- | --- | --- | --- | --- |
+| Original, início | 4 | 1 | 8 | 0 | 52,724 ms |
+| `num-threads=1` | 1 | 1 | 8 | 0 | 36,629 ms |
+| `poller-per-thread=true` | 4 | 5 | 8 | 0 | 29,432 ms |
+| Original, fim | 4 | 1 | 8 | 0 | 33,664 ms |
+
+As 32 chamadas completaram SIP, RTP e RTCP, com lista NG vazia e zero descartes nos PCAPs. O analisador `lab/check-p2-rtp-order.py` cruzou os dois lados de cada chamada por fluxo e sequência em ordem de captura. O exame da chamada inteira confirmou zero inversões, perda, duplicatas ou sequências inesperadas. Reaplicado ao PCAP histórico a partir do quadro 7890, encontrou a saída 133→132 nos quadros 8058 e 8059. Os testes offline também cobrem uma inversão entre duas janelas, perda e duplicação.
+
+O índice `LuminorP7Recovery:/root/luminor-p7/p2-rtp-worker-order.wHoY6k/valid.sha256` conferiu com SHA-256 `23637bfec85b381f86122f0ba366f6c40f99d8abac30cd9724a545847264f21c`. O resumo `recheck/summary.json` tem SHA-256 `2e2e8335f43527f973af1389060c1bc7d15413e6fc76791ca5487af6841e4c3a`. Os atrasos são máximos observados em ensaio local, com ritmos de entrada não idênticos. Como os braços originais também não reproduziram a inversão, o ensaio não atribui o problema à topologia de pollers. O próximo passo é repetir a sequência funcional completa que antecedeu o caso, com captura nas duas faces e controle do espaçamento de envio, antes de comparar novamente os workers. A configuração de distribuição permanece a original.

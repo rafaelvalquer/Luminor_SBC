@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Run the PCMU/G.729 order diagnostic in an isolated installed Debian guest."""
+
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+from runpy import run_path
+import signal
+import subprocess
+import time
+
+
+LAB = Path(__file__).resolve().parent
+CONFIG = Path("/etc/luminor/sbc/opensips.cfg")
+MEDIA = CONFIG.with_name("rtpengine.conf")
+SIGNALING = "luminor-sbc-signaling.service"
+RELAY = "luminor-sbc-media.service"
+ARMS = (
+    ("stock-first", b""),
+    ("single-worker", b"num-threads = 1\n"),
+    ("poller-per-worker", b"poller-per-thread = true\n"),
+    ("stock-last", b""),
+)
+
+
+def json_file(path, value):
+    path.write_text(json.dumps(value, indent=2) + "\n")
+
+
+def services(action, *units):
+    subprocess.run(["systemctl", action, *units], check=True, timeout=45)
+
+
+def configure_media(content):
+    services("stop", SIGNALING, RELAY)
+    MEDIA.write_bytes(content)
+    services("start", RELAY, SIGNALING)
+    until = time.monotonic() + 15
+    while True:
+        sockets = subprocess.check_output(["ss", "-Hlun", "sport = :5060"], text=True)
+        if any(row.split()[3] == "192.168.56.20:5060" for row in sockets.splitlines()):
+            break
+        assert time.monotonic() < until, "OpenSIPS listener did not become ready after restart"
+        time.sleep(.15)
+    pid = int(subprocess.check_output(["systemctl", "show", "-p", "MainPID", "--value", RELAY], text=True))
+    tasks = Path(f"/proc/{pid}/task")
+    threads = Counter((task / "comm").read_text().strip() for task in tasks.iterdir())
+    epolls = sum(fd.readlink() == Path("anon_inode:[eventpoll]") for fd in Path(f"/proc/{pid}/fd").iterdir())
+    return {"threads": dict(threads), "eventpoll_descriptors": epolls}
+
+
+def trial(out, probe, tones):
+    out.mkdir()
+    log = out / "tcpdump.log"
+    capture = out / "call.pcap"
+    failure = None
+    with log.open("w") as stream:
+        monitor = subprocess.Popen([
+            "tcpdump", "--immediate-mode", "-B", "4096", "-ni", "lo", "-U", "-s0",
+            "-w", str(capture), "udp port 5060 or udp port 21000 or udp port 22000",
+        ], stdout=stream, stderr=subprocess.STDOUT)
+        try:
+            deadline = time.monotonic() + 4
+            while "listening on lo" not in log.read_text():
+                assert monitor.poll() is None and time.monotonic() < deadline
+                time.sleep(.05)
+            try:
+                result = probe(0, 0, True, tones)
+            except AssertionError as exc:
+                detail = exc.args[0] if exc.args else None
+                if not (isinstance(detail, tuple) and len(detail) == 2
+                        and detail[0] in ("before", "pending", "settled") and isinstance(detail[1], list)):
+                    raise
+                failure = {"window": detail[0], "received": detail[1]}
+                result = None
+        finally:
+            if monitor.poll() is None:
+                monitor.send_signal(signal.SIGINT)
+            assert monitor.wait(timeout=8) == 0
+    assert "0 packets dropped by kernel" in log.read_text().splitlines()
+    oracle = run_path(str(LAB / "check-p2-rtp-order.py"))
+    result = {"probe": result, "strict_failure": failure,
+              "wire": oracle["analyze"](oracle["read_capture"](capture, 1))}
+    json_file(out / "result.json", result)
+    return result
+
+
+def execute(profile_path, tones, out, repetitions):
+    assert subprocess.check_output(["systemd-detect-virt", "--vm"], text=True).strip() == "qemu"
+    assert {entry.name for entry in Path("/sys/class/net").iterdir()} == {"lo"}
+    installed = run_path(str(LAB / "verify-p2-installed-media.py"))
+    deploy = run_path(str(LAB / "check-routing-v2-deploy.py"))
+    probe = installed["RELIABLE"]["probe"]
+    api = deploy["call"]
+    token = api("POST", "auth/login", 200, {
+        "username": "admin",
+        "password": Path("/etc/luminor/sbc/alpha/initial-admin-password").read_text().strip(),
+    })["access_token"]
+    original = MEDIA.read_bytes()
+    assert b"num-threads" not in original and b"poller-per-thread" not in original
+    profile = installed["fixed_profile"](json.loads(profile_path.read_text()))
+    revision = deploy["draft"](profile, "P2 bancada: orÃƒÂ¡culo de ordem RTP", token)
+    active = api("GET", "config/deployments", 200, token=token)["active"]
+    deploy["publish"]("publish", revision, active, "luminor-sbc-deploy.service", CONFIG, token)
+
+    try:
+        for name, adjustment in ARMS:
+            target = out / name
+            target.mkdir()
+            config = original + adjustment
+            assert not adjustment or original.endswith(b"\n")
+            json_file(target / "runtime.json", configure_media(config))
+            (target / "rtpengine.conf").write_bytes(config)
+            for index in range(1, repetitions + 1):
+                result = trial(target / f"{index:02d}", probe, tones)
+                if result["strict_failure"] is not None:
+                    configure_media(config)
+                inversions = sum(len(flow["whole_call"]["relay_inversions"]) for flow in result["wire"].values())
+                complete = all(not flow["whole_call"]["missing_ingress"] for flow in result["wire"].values())
+                print(f"{name} {index}: strict_failure={result['strict_failure'] is not None}, "
+                      f"complete_windows={complete}, relay_inversions={inversions}", flush=True)
+    finally:
+        configure_media(original)
+        assert MEDIA.read_bytes() == original
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("profile", type=Path)
+    parser.add_argument("tones", type=Path)
+    parser.add_argument("evidence", type=Path)
+    parser.add_argument("--repetitions", type=int, choices=range(1, 21), default=8)
+    args = parser.parse_args()
+    execute(args.profile, args.tones, args.evidence, args.repetitions)
