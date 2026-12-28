@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O 4×1 nativo G.729 passou c624/300 s a 10 CAPS. Concluiu 3.676 chamadas, média de 625,007 ativas e zero resíduos. O replay conciliou 45.876.482 registros RTP em 7.212 direções estáveis, com payload íntegro e p99 direcional máximo de 3,970 ms. SIP/NG monotônico, CDR e cobertura dos monitores passaram. O controle 1×4 de cinco minutos ainda está pendente. [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O 4×1 a c640/90 s concluiu e drenou 1.592 chamadas sem concorrência observada. O replay conciliou 20.377.602 registros RTP e passou os três recortes de payload, sem perda detectada. O p99 de volta do primeiro recorte foi de 5,085 ms, acima de 5 ms. c624 segue como maior par aprovado e passa à validação de cinco minutos. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O par G.729 nativo a c624/90 s e 10 CAPS passou em ordem inversa, 4×1 → 1×4. Ambos concluíram 1.576 chamadas, conciliaram os 19.668.482 registros RTP por braço e terminaram sem sessões residuais. O 4×1 reduziu CPU SBC/pacote em 14,24%, com RSS 30,35% maior. O p99 RTP direcional máximo foi de 3,478 ms no 4×1 e de 1,944 ms no controle. c624 é o maior patamar pareado aprovado do perfil, equivalente a 156 chamadas nominais por vCPU. O refinamento seguinte é c640. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)

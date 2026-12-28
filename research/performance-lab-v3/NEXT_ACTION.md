@@ -1,6 +1,6 @@
 # Próxima ação
 
-O par c624/90 s a 10 CAPS passou em 4×1 → 1×4. c640 e c648 4×1 drenaram a zero e excederam o gate direcional de p99 RTP. Valide c624/300 s no 4×1 com a mesma revisão e as mesmas CPUs. Se passar, execute 1×4 em c624/300 s com as mesmas condições. [Evidência](EXECUTION_STATE.json)
+O par c624/90 s a 10 CAPS passou em 4×1 → 1×4. O 4×1 também passou c624/300 s com todas as auditorias. Execute o controle 1×4 c624/300 s a 10 CAPS com a mesma revisão, CPUs e gerador. c640 e c648 4×1 ficaram fora do limite de p99 direcional. [Evidência](EXECUTION_STATE.json)
 
 O par nativo a c600/90 s e 10 CAPS passou. As tentativas c648 ficaram inválidas após o reinício de VMs. Repita o 4×1 em uma janela exclusiva até a drenagem e execute o 1×4 em c648 com a mesma revisão e o mesmo orçamento. Preserve cobertura, relógio e drenagem nos dois braços. [Par aprovado e tentativas](EXECUTION_STATE.json)
 
