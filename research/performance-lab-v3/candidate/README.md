@@ -375,6 +375,29 @@ Acrescente `-SchedCpuOccupancy` para medir a ocupação escalonada e as entradas
 
 Com `-SchedDiagnostic -SchedRtpSample 2`, o executor usa o calendário das capturas RTP para armar seis segundos de tracefs perto do segundo recorte. Audite com `python3 -B research/performance-lab-v3/capacity/audit_bridge_engine_sched.py DIRETÓRIO/bridge --rtp-sample 2`. A prova exige o PCAP exato, zero descartes e âncoras monotônicas que cubram a captura inteira, incluindo as guardas. A opção aceita os três recortes do perfil P4 e pode ser combinada com `-SchedCpuOccupancy`.
 
+#### Canário de recepção e envio UDP
+
+No Debian de laboratório, use o runtime selado e `cc`, `tcpdump`, `ip` e `unshare`. O canário usa NG real, um RTPengine, duas pernas PCMA sintéticas e namespaces privados de processos e rede. Compare os dois braços com o mesmo runtime. A fase intermediária introduz uma pausa controlada no daemon para demonstrar que o auditor distingue a espera antes de `recvmsg` do trecho posterior.
+
+```sh
+lab="$PWD/research/performance-lab-v3/native-rtp"
+out="$(mktemp -d)"
+cc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC \
+  -o "$out/bridge_udp_stage.so" "$lab/bridge_udp_stage.c" -ldl
+outer="$(readlink /proc/self/ns/net)"
+unshare --net --pid --fork --mount-proc --kill-child \
+  python3 -B "$lab/verify_bridge_udp_stage.py" \
+  --runtime "$runtime" --outer-netns "$outer" --out "$out/control"
+unshare --net --pid --fork --mount-proc --kill-child \
+  python3 -B "$lab/verify_bridge_udp_stage.py" \
+  --runtime "$runtime" --outer-netns "$outer" --out "$out/probe" \
+  --instrument "$out/bridge_udp_stage.so"
+```
+
+O auditor vincula os bytes RTP, as portas e a direção no PCAP a exatamente um retorno de recepção e um envio. `result.json` registra o contraste por fase e direção. `stage-audit.json` registra os quadros e os intervalos por pacote. O limite de 200 µs vale para a comparação entre os relógios de parede e monotônico. Os TIDs são locais ao namespace. A sonda grava de forma síncrona e esse custo integra o intervalo instrumentado entre retorno de recepção e entrada do envio. Use os resultados para diagnóstico funcional. O canário tem `capacity_eligible=false`.
+
+#### Ordem SIP/NG dentro do OpenSIPS
+
 Use `-SipProcessOrder` no Bridge 4×1 a 10 CAPS, até c752 por 120 s, para interpor apenas as operações UDP do OpenSIPS no laboratório. O executor compila a biblioteca local, preserva o processo como publisher sem privilégios e registra chamadas bem-sucedidas com bytes, portas e timestamps monotônicos. Rode `python3 -B research/performance-lab-v3/candidate/audit_sip_process_order.py DIRETÓRIO_DA_RODADA`. O auditor exige o vínculo de OFFER e ANSWER por cookie, porta, direção, SDP e pernas SIP, incluindo ocorrência inequívoca na captura BPF. Ele mantém no relatório tanto a ordem comprovada por TID quanto os empates e inversões da captura. A opção fica separada de tracefs e da sonda NG ativa. A abertura e a escrita do arquivo acrescentam overhead. Preserve os bytes SIP/NG no diretório protegido da bancada e publique apenas o relatório e os hashes. O comparador exclui essa configuração.
 
 

@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""Concilia o RTP PCMA do canário UDP com os instantes de recepção e envio."""
+
+import argparse
+from collections import defaultdict
+from dataclasses import dataclass
+from hashlib import file_digest
+import json
+from math import ceil
+from pathlib import Path
+import re
+import struct
+import sys
+
+LAB = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(LAB / "capacity/monotonic"))
+sys.path.insert(0, str(LAB.parents[1] / "benchmarks/capacity-cps10/generator"))
+from canary import pcap_records
+from rtp_analysis import _ipv4_udp
+
+RTP_BYTES = 172
+WALL_TOLERANCE_NS = 200_000
+PACKET_HEX = re.compile(rf"[0-9a-fA-F]{{{2 * RTP_BYTES}}}")
+
+
+@dataclass(frozen=True)
+class Event:
+    before_ns: int
+    after_ns: int
+    realtime_ns: int
+    tid: int
+    fd: int
+
+    @property
+    def offset_ns(self):
+        return self.realtime_ns - self.after_ns
+
+
+@dataclass(frozen=True)
+class WirePacket:
+    realtime_ns: int
+    record: int
+
+
+def rtp_id(packet):
+    if len(packet) != RTP_BYTES or packet[0] != 0x80 or packet[1] & 127 != 8:
+        raise ValueError("esperado RTP v2 PCMA com 160 bytes de áudio e cabeçalho fixo")
+    return struct.unpack_from("!HII", packet, 2)
+
+
+def event_packets(path):
+    indexed = {"recv": {}, "send": {}}
+    offsets = []
+    with path.open(encoding="ascii") as events:
+        for number, line in enumerate(events, 1):
+            try:
+                stage, before, after, realtime, tid, fd, encoded = line.rstrip("\n").split("\t")
+                event = Event(*map(int, (before, after, realtime, tid, fd)))
+                if (stage not in indexed or not PACKET_HEX.fullmatch(encoded)
+                        or not 0 < event.before_ns <= event.after_ns or event.realtime_ns <= 0
+                        or event.tid <= 0 or event.fd < 0):
+                    raise ValueError("campos de evento inválidos")
+                packet = bytes.fromhex(encoded)
+                rtp_id(packet)
+                if packet in indexed[stage]:
+                    raise ValueError("evento UDP duplicado")
+                indexed[stage][packet] = event
+                offsets.append(event.offset_ns)
+            except ValueError as error:
+                raise ValueError(f"TSV de eventos, linha {number}: {error}") from error
+    return indexed, offsets
+
+
+def wire_packets(path, peers, relays):
+    ingress = {}
+    egress = {}
+    expected = {
+        (peer, relay): (ingress, side)
+        for side, (peer, relay) in enumerate(zip(peers, relays, strict=True))
+    }
+    expected.update({
+        (relay, peer): (egress, 1 - side)
+        for side, (peer, relay) in enumerate(zip(peers, relays, strict=True))
+    })
+    endpoints = {}
+    records = 0
+    for number, (at, frame) in enumerate(pcap_records(path, minimum=14, maximum=65535, full=True), 1):
+        records = number
+        udp = _ipv4_udp(frame, 1)
+        if udp is None or udp[2:4] not in expected:
+            continue
+        src, dst, sport, dport, packet, ip_total = udp
+        if (frame[12:15] != b"\x08\x00\x45" or int.from_bytes(frame[20:22], "big") & 0x3FFF
+                or ip_total != 28 + RTP_BYTES or int.from_bytes(frame[38:40], "big") != 8 + RTP_BYTES):
+            raise ValueError(f"PCAP registro {number}: datagrama UDP IPv4 fora do formato do canário")
+        for port, address in ((sport, src), (dport, dst)):
+            if not address.startswith("127.") or endpoints.setdefault(port, address) != address:
+                raise ValueError(f"PCAP registro {number}: endpoint IPv4 de loopback inconsistente")
+        rtp_id(packet)
+        packets, side = expected[sport, dport]
+        if packet in packets:
+            raise ValueError(f"PCAP registro {number}: conteúdo RTP duplicado na mesma etapa")
+        packets[packet] = (side, WirePacket(at, number))
+    return ingress, egress, endpoints, records
+
+
+def summarize(values):
+    ordered = sorted(values)
+    return {
+        "min": ordered[0],
+        "p50": ordered[ceil(len(ordered) * 0.50) - 1],
+        "p99": ordered[ceil(len(ordered) * 0.99) - 1],
+        "max": ordered[-1],
+    }
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+def audit(pcap, event_log, peers, relay_ports, *, capture_log=None, expected_per_direction=None):
+    if (len(peers) != 2 or len(relay_ports) not in (1, 2)
+            or len(set((*peers, *relay_ports))) != len(peers) + len(relay_ports)
+            or any(not 1 <= port <= 65535 for port in (*peers, *relay_ports))):
+        raise ValueError("informe dois peers e uma ou duas portas relay distintas")
+    if expected_per_direction is not None and expected_per_direction < 1:
+        raise ValueError("a quantidade esperada por direção deve ser positiva")
+    relays = relay_ports if len(relay_ports) == 2 else relay_ports * 2
+    ingress, egress, endpoints, records = wire_packets(pcap, peers, relays)
+    if capture_log is not None:
+        stats = capture_log.read_text(encoding="ascii").splitlines()
+        drops = [line for line in stats if line.endswith(" packets dropped by kernel")]
+        captured = [line for line in stats if line.endswith(" packets captured")]
+        if drops != ["0 packets dropped by kernel"] or captured != [f"{records} packets captured"]:
+            raise ValueError("captura sem estatística final coerente ou com descartes")
+    events, offsets = event_packets(event_log)
+    if not ingress or any(table.keys() != ingress.keys() for table in (egress, *events.values())):
+        raise ValueError("cardinalidade ou conteúdo diverge entre ingresso, recepção, envio e egresso")
+    span_ns = max(offsets) - min(offsets)
+    if span_ns > WALL_TOLERANCE_NS:
+        raise ValueError(f"offset entre relógios variou {span_ns} ns")
+
+    metrics = [defaultdict(list), defaultdict(list)]
+    rows = []
+    seen_ids = set()
+    for packet, (side, wire_in) in ingress.items():
+        egress_side, wire_out = egress[packet]
+        recv, send = events["recv"][packet], events["send"][packet]
+        seq, rtp_timestamp, ssrc = rtp_id(packet)
+        identity = (seq, rtp_timestamp, ssrc)
+        if identity in seen_ids:
+            raise ValueError("identidade RTP ambígua no canário")
+        seen_ids.add(identity)
+        if egress_side != side:
+            raise ValueError(f"perna de saída incorreta para SSRC {ssrc} sequência {seq}")
+        if recv.after_ns > send.before_ns:
+            raise ValueError(f"envio começa antes do retorno da recepção para SSRC {ssrc} sequência {seq}")
+        recv_from_wire = recv.realtime_ns - wire_in.realtime_ns
+        wire_from_send = wire_out.realtime_ns - (send.before_ns + send.offset_ns)
+        send_from_wire = send.realtime_ns - wire_out.realtime_ns
+        if (min(recv_from_wire, wire_from_send, send_from_wire) < -WALL_TOLERANCE_NS
+                or wire_out.record <= wire_in.record or wire_out.realtime_ns < wire_in.realtime_ns):
+            raise ValueError(f"ordem PCAP/sonda incompatível para SSRC {ssrc} sequência {seq}")
+        delays = {
+            "ingress_to_recv_return": recv_from_wire,
+            "recv_syscall": recv.after_ns - recv.before_ns,
+            "recv_return_to_send_entry": send.before_ns - recv.after_ns,
+            "send_entry_to_egress": wire_from_send,
+            "egress_to_send_return": send_from_wire,
+            "send_syscall": send.after_ns - send.before_ns,
+            "ingress_to_egress": wire_out.realtime_ns - wire_in.realtime_ns,
+        }
+        for stage, duration in delays.items():
+            metrics[side][stage].append(duration)
+        rows.append({
+            "source_peer_port": peers[side], "destination_peer_port": peers[1 - side],
+            "ssrc": ssrc, "sequence": seq, "rtp_timestamp": rtp_timestamp,
+            "ingress_record": wire_in.record, "egress_record": wire_out.record,
+            "recv_tid": recv.tid, "recv_fd": recv.fd, "send_tid": send.tid, "send_fd": send.fd,
+            "delays_ns": delays,
+        })
+    directions = []
+    for side, stages in enumerate(metrics):
+        count = len(stages["ingress_to_egress"])
+        if not count or expected_per_direction is not None and count != expected_per_direction:
+            raise ValueError(f"quantidade de pacotes inválida na direção {peers[side]} → {peers[1 - side]}")
+        directions.append({
+            "source_peer_port": peers[side], "ingress_relay_port": relays[side],
+            "egress_relay_port": relays[1 - side], "destination_peer_port": peers[1 - side],
+            "packets": count, "delays_ns": {stage: summarize(values) for stage, values in stages.items()},
+        })
+    inputs = {"pcap": digest(pcap), "events": digest(event_log)}
+    if capture_log is not None:
+        inputs["capture_log"] = digest(capture_log)
+    return {
+        "status": "PASS", "scope": "canary_ipv4_loopback_pcma",
+        "inputs_sha256": inputs, "pcap_records": records, "capture_kernel_drops_verified": capture_log is not None,
+        "expected_packets_per_direction": expected_per_direction, "endpoint_by_port": endpoints,
+        "cross_clock_tolerance_ns": WALL_TOLERANCE_NS, "sampled_wall_clock_offset_span_ns": span_ns,
+        "directions": directions, "packets": rows,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("pcap", type=Path)
+    parser.add_argument("events", type=Path)
+    parser.add_argument("--peer-port", type=int, action="append", required=True)
+    parser.add_argument("--relay-port", type=int, action="append", required=True,
+                        help="uma porta comum ou duas na ordem dos peers")
+    parser.add_argument("--capture-log", type=Path, help="stderr do tcpdump encerrado")
+    parser.add_argument("--expected-per-direction", type=int)
+    args = parser.parse_args()
+    try:
+        report = audit(args.pcap, args.events, args.peer_port, args.relay_port,
+                       capture_log=args.capture_log, expected_per_direction=args.expected_per_direction)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()
