@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O 4×1 nativo G.729 aprovou individualmente c624/90 s a 10 CAPS. Completou 1.576 chamadas, média de 625,022 ativas, zero resíduos e 19.668.482 registros RTP conciliados. O p99 direcional máximo foi de 3,478 ms. O comparador aceitou o braço com cobertura dos monitores e replay de relógio, mídia e CDR. O 1×4 em c624 segue pendente. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O executor P4 agora distingue p99 direcional acima de 5 ms com evidência íntegra, que retorna `FAIL` indicando recorte, direção e valor, de falta de evidência, que mantém `INVALID_MEASUREMENT`. A mudança vale para novas rodadas que usem essa revisão. O JSON histórico de c648 e a revisão congelada do par nativo permanecem preservados. As 11 regressões de configuração e classificação passaram.
 
 O 4×1 c648 terminou os 90 s a 10 CAPS e drenou todas as 1.600 chamadas, com os monitores livres de concorrência. O auditor contínuo conciliou 20.736.002 registros RTP e os três recortes passaram em payload. O terceiro recorte excedeu o limite direcional de 5 ms, com p99 de 5,389 ms na ida. O executor preservou `INVALID_MEASUREMENT` por reprovação do gate P4 de mídia. O próximo passo é o ponto intermediário c624, mantendo o limite original. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)

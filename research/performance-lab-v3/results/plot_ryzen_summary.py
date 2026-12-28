@@ -53,6 +53,7 @@ def main():
     state = json.loads((RESULTS.parent / "EXECUTION_STATE.json").read_text(encoding="utf-8"))
     native = state["ryzen_native_g729_c600_pair_approved"]
     control = state["ryzen_native_g729_c600_control_approved"]
+    candidate = state["ryzen_native_g729_c624_candidate_approved"]
     docker = state["final_engine_g729_c496"]
     bridge = state["ryzen_full_bridge_capacity"]
     first = state["ryzen_full_pass_through"]["g729_c496_first_pair"]
@@ -66,6 +67,7 @@ def main():
         [
             ("1×4 · WSL2 nativo · 90 s", control["target_calls"], dark),
             ("4×1 · WSL2 nativo · 90 s", control["target_calls"], teal),
+            ("4×1 · nativo · individual · 90 s", candidate["target_calls"], teal),
             ("2×2 · Docker · 60 s", 496, blue),
         ],
         700,

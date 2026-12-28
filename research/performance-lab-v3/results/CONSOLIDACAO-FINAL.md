@@ -218,6 +218,8 @@ No Perfil F nativo, ambos concluíram 1.552 chamadas G.729 a 10 CAPS na campanha
 
 A redução de CPU SBC por pacote foi de 32,33%, com RSS 29,98% maior. O p99 RTP direcional máximo dos três recortes do 4×1 foi de 4,107 ms, dentro do limite de 5 ms. A ocupação das CPUs observadas foi 12,888 pontos percentuais menor no braço 4×1 e o gerador também consumiu menos CPU por pacote NG. A magnitude do ganho ainda pede repetição em ordem inversa. O maior patamar elegível dos dois braços é c600, com 150 chamadas nominais por vCPU. [Manifesto e relatório](../EXECUTION_STATE.json)
 
+O refinamento c624/90 s a 10 CAPS foi aprovado no 4×1, com 1.576 chamadas concluídas, média de 625,022 ativas, zero resíduos e p99 RTP direcional de até 3,478 ms. Isso representa 156 chamadas nominais por vCPU nesse braço. O controle a c624 ainda precisa ser validado para determinar o ganho de capacidade. [Refinamento](../EXECUTION_STATE.json)
+
 
 ## Reprodução do par Bridge
 

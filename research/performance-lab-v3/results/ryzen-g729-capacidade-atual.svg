@@ -1,35 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="940" height="345" viewBox="0 0 940 345" role="img" aria-labelledby="title description">
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="388" viewBox="0 0 940 388" role="img" aria-labelledby="title description">
 <title id="title">G.729 no Ryzen · patamares aprovados</title>
 <desc id="description">Quatro vCPUs para o SBC completo · 10 CAPS · chamadas simultâneas nominais O 4×1 a c648 ficou fora por p99 RTP de 5,389 ms na ida.</desc>
-<rect width="940" height="345" fill="#f7f9fc"/>
+<rect width="940" height="388" fill="#f7f9fc"/>
 <g font-family="Inter, Segoe UI, sans-serif">
 <text x="34" y="54" font-size="30" fill="#172a47" font-weight="700" text-anchor="start">G.729 no Ryzen · patamares aprovados</text>
 <text x="35" y="86" font-size="16" fill="#475870" font-weight="400" text-anchor="start">Quatro vCPUs para o SBC completo · 10 CAPS · chamadas simultâneas nominais</text>
-<line x1="367" x2="367" y1="120" y2="261" stroke="#d9e1ec"/>
-<text x="367" y="285" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">0</text>
-<line x1="434" x2="434" y1="120" y2="261" stroke="#d9e1ec"/>
-<text x="434" y="285" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">100</text>
-<line x1="500" x2="500" y1="120" y2="261" stroke="#d9e1ec"/>
-<text x="500" y="285" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">200</text>
-<line x1="567" x2="567" y1="120" y2="261" stroke="#d9e1ec"/>
-<text x="567" y="285" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">300</text>
-<line x1="633" x2="633" y1="120" y2="261" stroke="#d9e1ec"/>
-<text x="633" y="285" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">400</text>
-<line x1="700" x2="700" y1="120" y2="261" stroke="#d9e1ec"/>
-<text x="700" y="285" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">500</text>
-<line x1="766" x2="766" y1="120" y2="261" stroke="#d9e1ec"/>
-<text x="766" y="285" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">600</text>
-<line x1="833" x2="833" y1="120" y2="261" stroke="#d9e1ec"/>
-<text x="833" y="285" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">700</text>
+<line x1="367" x2="367" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="367" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">0</text>
+<line x1="434" x2="434" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="434" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">100</text>
+<line x1="500" x2="500" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="500" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">200</text>
+<line x1="567" x2="567" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="567" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">300</text>
+<line x1="633" x2="633" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="633" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">400</text>
+<line x1="700" x2="700" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="700" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">500</text>
+<line x1="766" x2="766" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="766" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">600</text>
+<line x1="833" x2="833" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="833" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">700</text>
 <text x="35" y="150" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">1×4 · WSL2 nativo · 90 s</text>
 <rect x="367" y="132" width="399" height="25" rx="4" fill="#243e68"/>
 <text x="775" y="150" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">600</text>
 <text x="35" y="193" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">4×1 · WSL2 nativo · 90 s</text>
 <rect x="367" y="175" width="399" height="25" rx="4" fill="#06756f"/>
 <text x="775" y="193" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">600</text>
-<text x="35" y="236" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">2×2 · Docker · 60 s</text>
-<rect x="367" y="218" width="330" height="25" rx="4" fill="#52729b"/>
-<text x="706" y="236" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">496</text>
-<text x="35" y="323" font-size="14" fill="#475870" font-weight="400" text-anchor="start">O 4×1 a c648 ficou fora por p99 RTP de 5,389 ms na ida.</text>
+<text x="35" y="236" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">4×1 · nativo · individual · 90 s</text>
+<rect x="367" y="218" width="415" height="25" rx="4" fill="#06756f"/>
+<text x="791" y="236" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">624</text>
+<text x="35" y="279" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">2×2 · Docker · 60 s</text>
+<rect x="367" y="261" width="330" height="25" rx="4" fill="#52729b"/>
+<text x="706" y="279" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">496</text>
+<text x="35" y="366" font-size="14" fill="#475870" font-weight="400" text-anchor="start">O 4×1 a c648 ficou fora por p99 RTP de 5,389 ms na ida.</text>
 </g>
 </svg>

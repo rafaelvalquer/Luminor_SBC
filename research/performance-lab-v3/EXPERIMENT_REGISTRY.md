@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-RYZEN-NATIVE-G729-C624 | PROMISING, 4×1 aprovado individualmente | c624/90 s a 10 CAPS, 1.576 concluídas e p99 RTP direcional de até 3,478 ms. O controle 1×4 segue pendente. [Evidência](EXECUTION_STATE.json) |
 | FULL-SBC-RYZEN-NATIVE-G729-C600 | PROMISING para avanço de capacidade. Par exploratório aprovado | 1×4 e 4×1 c600/90 s a 10 CAPS. O 4×1 reduziu CPU do SBC por pacote em 32,33% e elevou RSS em 29,98%. RTP, CDR e drenagem passaram. Ordem inversa, cinco minutos e destinação à RC.1 ainda pendentes. [Par nativo](results/CONSOLIDACAO-FINAL.md#par-nativo-14-e-41-a-c600) |
 | FULL-SBC-RYZEN-NATIVE-G729-C648 | 4×1 reprovado no gate RTP; par INCONCLUSIVE | Na rodada completa, os monitores passaram e 1.600 chamadas drenaram a zero. O terceiro recorte excedeu 5 ms na direção de ida. O controle 1×4 foi interrompido por VM. O próximo ponto é c624. [Tentativas](EXECUTION_STATE.json) |
 | RYZEN-FULL-BRIDGE-UDP-BUFFER-131072 | PASS offline, qualificação Docker pendente | Capacidade declarada pelo produtor a partir do memfd selado e conferida no replay. Cobertura da janela c752 ainda não medida. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/f1874d9fb65a813f8ad8c4f5d8abf6c52db47e23) |
