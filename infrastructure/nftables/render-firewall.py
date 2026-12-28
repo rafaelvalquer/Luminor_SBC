@@ -22,11 +22,44 @@ def media_range(raw):
     return f"{low}-{high}" if low != high else str(low)
 
 
-def render(bind, sip_peers, media_peers, ports):
-    if bind.is_multicast or bind.is_unspecified or bind.is_loopback or int(bind) == 0xffffffff:
-        raise ValueError("bind address must be a non-loopback unicast IPv4 address")
+def sip_listener(raw):
+    try:
+        transport, address, raw_port = raw.split(":")
+        ip, port = IPv4Address(address), int(raw_port)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected TRANSPORT:IPv4:PORT") from exc
+    if transport not in ("udp", "tcp", "tls") or not 1 <= port <= 65535 or (
+        transport == "udp" and port == 2223
+    ):
+        raise argparse.ArgumentTypeError("invalid SIP listener transport or port")
+    return ("tcp" if transport == "tls" else transport), ip, port
+
+
+def render(bind, sip_peers, media_peers, ports, *, media_bind=None, sip_listeners=()):
+    media_bind = bind if media_bind is None else media_bind
+    sip_addresses = {address for _, address, _ in sip_listeners}
+    for address in (bind, media_bind, *sip_addresses):
+        if address.is_multicast or address.is_unspecified or address.is_loopback or int(address) == 0xffffffff:
+            raise ValueError("bind address must be a non-loopback unicast IPv4 address")
+    if sip_listeners and bind not in sip_addresses:
+        raise ValueError("the primary bind must have an explicit SIP listener")
     sip = peer_set(sip_peers)
     media = peer_set(media_peers)
+    control = ", ".join(str(address) for address in dict.fromkeys(
+        (bind, media_bind, *sorted(sip_addresses), IPv4Address("127.0.0.1"))))
+    if sip_listeners:
+        media_bounds = [int(part) for part in ports.split("-")]
+        sip_rules = []
+        for transport, address, port in sorted(set(sip_listeners)):
+            if transport == "udp" and address == media_bind and media_bounds[0] <= port <= media_bounds[-1]:
+                raise ValueError("a SIP listener conflicts with the UDP media range")
+            sip_rules.append(f"        ip daddr {address} {transport} dport {port} ip saddr != @sip_peers counter drop")
+        signaling = "\n".join(sip_rules)
+    else:
+        signaling = (
+            f"        ip daddr {bind} udp dport 5060 ip saddr != @sip_peers counter drop\n"
+            f"        ip daddr {bind} tcp dport {{ 5060, 5061 }} ip saddr != @sip_peers counter drop"
+        )
     return f"""# Managed Luminor SBC policy. Replace this table in a single transaction.
 destroy table inet luminor_sbc
 table inet luminor_sbc {{
@@ -42,10 +75,9 @@ table inet luminor_sbc {{
     }}
     chain input {{
         type filter hook input priority filter; policy accept;
-        ip daddr {bind} udp dport 5060 ip saddr != @sip_peers counter drop
-        ip daddr {bind} tcp dport {{ 5060, 5061 }} ip saddr != @sip_peers counter drop
-        ip daddr {bind} udp dport {ports} ip saddr != @media_peers counter drop
-        iifname != "lo" ip daddr {{ {bind}, 127.0.0.1 }} udp dport 2223 counter drop
+{signaling}
+        ip daddr {media_bind} udp dport {ports} ip saddr != @media_peers counter drop
+        iifname != "lo" ip daddr {{ {control} }} udp dport 2223 counter drop
     }}
 }}
 """
@@ -54,13 +86,16 @@ table inet luminor_sbc {{
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bind", type=IPv4Address, required=True)
+    parser.add_argument("--media-bind", type=IPv4Address)
+    parser.add_argument("--sip-listener", type=sip_listener, action="append", default=[])
     parser.add_argument("--sip-peer", type=IPv4Network, action="append", required=True)
     parser.add_argument("--media-peer", type=IPv4Network, action="append", required=True)
     parser.add_argument("--media-ports", type=media_range, default="10000-39999")
     parser.add_argument("--out", type=Path, required=True, help="new nftables file")
     args = parser.parse_args()
     try:
-        rules = render(args.bind, args.sip_peer, args.media_peer, args.media_ports)
+        rules = render(args.bind, args.sip_peer, args.media_peer, args.media_ports,
+                       media_bind=args.media_bind, sip_listeners=args.sip_listener)
         with args.out.open("x", encoding="utf-8", newline="\n") as output:
             output.write(rules)
     except (OSError, ValueError) as exc:

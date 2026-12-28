@@ -8,10 +8,11 @@ die() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
 usage() {
     printf '%s\n' 'Usage: install-v0.1.sh --release-dir DIR --manifest-sha256 HEX' \
         '       --profile FILE --media FILE --private-ip IPv4 --node NAME' \
-        '       [--sip-ladder-trunk NAME] [--observability-storage MOUNT] [--rtcp-w2-capture-id ID] [--rtcp-w2-deferred] [--offline] [--validate-input]'
+        '       [--media-ip IPv4] [--sip-ladder-trunk NAME] [--observability-storage MOUNT] [--rtcp-w2-capture-id ID]' \
+        '       [--rtcp-w2-deferred] [--offline] [--validate-input]'
 }
 
-bundle='' digest='' profile='' media='' private_ip='' node='' observability_storage=''
+bundle='' digest='' profile='' media='' private_ip='' media_ip='' node='' observability_storage=''
 offline=0 validate_only=0 w2_deferred=0 w2_capture_id='' w2_journal=''
 trunks=()
 while (($#)); do
@@ -20,11 +21,12 @@ while (($#)); do
         --offline) offline=1; shift ;;
         --validate-input) validate_only=1; shift ;;
         --rtcp-w2-deferred) w2_deferred=1; shift ;;
-        --release-dir|--manifest-sha256|--profile|--media|--private-ip|--node|--sip-ladder-trunk|--observability-storage|--rtcp-w2-capture-id)
+        --release-dir|--manifest-sha256|--profile|--media|--private-ip|--media-ip|--node|--sip-ladder-trunk|--observability-storage|--rtcp-w2-capture-id)
             (($# >= 2)) || die "missing value for $1"
             case $1 in
                 --release-dir) bundle=$2 ;; --manifest-sha256) digest=$2 ;;
                 --profile) profile=$2 ;; --media) media=$2 ;; --private-ip) private_ip=$2 ;;
+                --media-ip) media_ip=$2 ;;
                 --node) node=$2 ;; --sip-ladder-trunk) trunks+=(--sip-ladder-trunk "$2") ;;
                 --observability-storage) observability_storage=$2 ;;
                 --rtcp-w2-capture-id)
@@ -42,6 +44,8 @@ done
     die 'Debian 13 amd64 is required'
 [[ -d $bundle && -f $profile && -f $media && $digest =~ ^[a-fA-F0-9]{64}$ &&
    $private_ip =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ && $node =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$ ]] || die 'invalid or missing input'
+media_ip=${media_ip:-$private_ip}
+[[ $media_ip =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die '--media-ip requires an IPv4 address'
 if [[ $observability_storage ]]; then
     [[ $observability_storage =~ ^/([A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+$ ]] || die 'invalid observability mount path'
     [[ -d $observability_storage && $(realpath -e -- "$observability_storage") == "$observability_storage" ]] ||
@@ -470,7 +474,7 @@ if sys.argv[2] == "1":
 PY
 fi
 validate_bindings() {
-    python3 - "$work/config/rtpengine.conf" "$work/config/opensips.cfg" "$private_ip" "${1:-$validate_only}" <<'PY'
+    python3 - "$work/config/rtpengine.conf" "$work/config/opensips.cfg" "$private_ip" "$media_ip" "${1:-$validate_only}" <<'PY'
 import configparser
 import ipaddress
 import json
@@ -479,14 +483,21 @@ import subprocess
 import sys
 from pathlib import Path
 
-media, signaling, private, validate_only = sys.argv[1:]
-address = str(ipaddress.IPv4Address(private))
+media, signaling, private, media_address, validate_only = sys.argv[1:]
+try:
+    address = str(ipaddress.IPv4Address(private))
+    media_address = ipaddress.IPv4Address(media_address)
+except ipaddress.AddressValueError:
+    sys.exit("--private-ip and --media-ip must be IPv4 addresses")
+if (media_address.packed[0] == 0 or media_address.is_loopback or media_address.is_link_local
+        or media_address.is_multicast or media_address.is_reserved):
+    sys.exit("--media-ip requires unicast IPv4 outside loopback and link-local")
 settings = configparser.ConfigParser(interpolation=None)
 with open(media, encoding="utf-8") as stream:
     settings.read_file(stream)
 media_bind, separator, media_advertised = settings["rtpengine"].get("interface", "").partition("!")
-if media_bind != address:
-    sys.exit("media interface does not match --private-ip")
+if media_bind != str(media_address):
+    sys.exit("media interface does not match the selected RTPengine bind address")
 if separator:
     try:
         advertised_ip = ipaddress.IPv4Address(media_advertised)
@@ -497,16 +508,26 @@ if separator:
         sys.exit("media advertised address must be IPv4 unicast outside loopback and link-local")
 if settings["rtpengine"].get("listen-ng") != "127.0.0.1:2223":
     sys.exit("NG must use the local control socket")
+local = None
 if validate_only == "0":
     interfaces = json.loads(subprocess.check_output(["ip", "-j", "-4", "address", "show"]))
-    if not any(item["local"] == address for link in interfaces for item in link.get("addr_info", [])):
+    local = {item["local"] for link in interfaces for item in link.get("addr_info", [])}
+    if address not in local:
         sys.exit("private IP must already be configured")
+    if str(media_address) not in local:
+        sys.exit("media IP must already be configured")
 bindings = []
 advertised = []
 for line in Path(signaling).read_text().splitlines():
     match = re.match(r"^socket=(?:udp|tcp|tls):(.+?:[0-9]+)(?:\s|$)", line)
     if match:
-        bindings.append(match[1])
+        bind, port = match[1].rsplit(":", 1)
+        bind = str(ipaddress.IPv4Address(bind))
+        if not 1 <= int(port) <= 65535:
+            sys.exit("invalid SIP socket port")
+        if local is not None and bind not in local:
+            sys.exit(f"SIP socket IP must already be configured: {bind}")
+        bindings.append(f"{bind}:{port}")
         alias = re.search(r"\s+as\s+([0-9]+(?:\.[0-9]+){3}:[0-9]+)$", line)
         if alias:
             advertised.append(alias[1])

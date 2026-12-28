@@ -19,6 +19,8 @@ O catálogo mantém `htop` e `sngrep`. `bind9-dnsutils` fornece o pacote virtual
 
 Prepare os índices autenticados Debian Trixie, Debian Security e Trixie Updates para resolver as dependências. O instalador respeita o pin exato do `rtpengine-daemon` declarado pelo pacote Luminor. Em modo `--offline`, preserve os índices e pré-carregue o cache APT das dependências transitivas para a mesma imagem Debian. Bundles históricos sem catálogo instalam os diagnósticos quando trazem o par de pacotes `htop` e `sngrep`. [Preparação testada na integração](../development/unified-integration/INSTALLATION_GUIDE.md)
 
+Para sinalização e mídia em IPv4 locais distintos, passe o bind SIP primário em `--private-ip` e o bind RTPengine em `--media-ip`. O valor de `interface` no arquivo de mídia deve usar o mesmo bind RTPengine, seguido de `!IPv4-anunciado` quando necessário. A instalação verifica os endereços provisionados no Linux. Se omitir `--media-ip`, o RTPengine usa `--private-ip` como referência de validação. O gerador de regras nftables aceita `--media-bind` para esse mesmo endereço e `--sip-listener TRANSPORTE:IPv4:PORTA` para enumerar os sockets SIP da política. Ele gera um arquivo para revisão da administração da rede.
+
 Para instalações a partir de ISO ou Cloud, a imagem Debian deve entregar o bundle verificado e usar `installer/install-v0.1.sh` como ponto de entrada. Os pipelines específicos de ISO e Cloud seguem pendentes.
 
 ### Inventário dos artefatos distribuídos
