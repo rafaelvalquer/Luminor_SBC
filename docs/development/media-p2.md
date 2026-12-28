@@ -1303,3 +1303,19 @@ Uma segunda prova manteve a imagem e a oferta, com um braço da referência e um
 | B2 | 79,392% | 79,967% | 50.101 / 50.096 |
 
 Os dois braços concluíram 352/352 chamadas cada e drenaram as sessões. As amostras RTP preservaram a ordem, com zero perdas internas estimadas e zero descartes na captura. A variação observada durante a coleta foi de −4,403 e +0,575 pontos percentuais, menor que a observada com anexação ao PID. O ensaio por núcleo tem uma rodada por variante e os contadores agregados incluem trabalho de kernel e de outros processos nas CPUs reservadas. O próximo passo é repetir A/B/B/A em janela sustentada com os contadores por núcleo e o gerador independente. O índice `LuminorP7Recovery:/root/luminor-p7/p2-send-order-stat-cores.52chkP/validated.sha256` tem SHA-256 `e065401991b7467b051a234eba2d57a2954c3a374a8cdbf737fc8941f86e77e3`. O resumo separado `interval-summary.json` tem SHA-256 `04a96647ec87612ac230331053d60ad77e690dcdb97b5d9d2281e086ea435c30`.
+
+
+### Janela de 60 segundos com coleta por núcleo
+
+A série manteve 100 sessões a 10 CPS, SIPp sem stdin e a mesma imagem e afinidade da comparação por núcleo. Cada braço sustentou 60 segundos. A coleta agregada usou `perf stat -a -C 16,18,20,22` por 24 segundos, alternando sua posição na janela. A auditoria conferiu os hashes do OpenSIPS, RTPengine, SIPp, perfil, cenários e fixtures. Cada braço completou 752 chamadas. O gerador usou 8,534–8,750% das CPUs reservadas.
+
+| Braço | CPU RTPengine na janela completa | p99 SIP | p99 trânsito RTP na amostra | Pico RSS SBC |
+| --- | --- | --- | --- | --- |
+| A1 | 73,900% de uma CPU | 7,138 ms | 37,208 ms | 397,05 MiB |
+| B1 | 72,136% de uma CPU | 5,566 ms | 52,016 ms | 398,33 MiB |
+| B2 | 72,526% de uma CPU | 6,078 ms | 51,724 ms | 398,58 MiB |
+| A2, com concorrência externa | 72,594% de uma CPU | 8,034 ms | 59,032 ms | 397,08 MiB |
+
+A campanha concorrente iniciou às 02:10:14 UTC e incluiu todos os núcleos reservados para o SBC e o gerador. A janela estável de A2 iniciou às 02:10:21 UTC. O braço A2 fica excluído da comparação de desempenho. A série conserva o resultado funcional dos quatro braços, com 3.008 chamadas completas, zero retransmissões SIP e zero sessões residuais. As amostras de RTP preservaram a sequência, com zero perdas internas estimadas e zero descartes do capturador. A auditoria confirmou os tons em 915 janelas de 64 fluxos selecionados nas quatro rodadas.
+
+O índice em `LuminorP7Recovery:/root/luminor-p7/p2-send-order-stat-sustained.CcKX0c/validated.sha256` tem SHA-256 `044cb74e345980507f16105bf2979e7bcf4652bdab2f9d4169bbd0a9c8fd7911`. O resumo de contadores `sustained-summary.json` tem SHA-256 `69379ef62e349532f7ba3a84902a6781c86e8811fb781ce18882fb8a12ae69bf`. O cruzamento de horários `occupancy-audit.json` tem SHA-256 `bcc58b0b89154345c51ff688a485fea7c54e2856e3d249b7ab2e208ecc23a2c2`. A auditoria de áudio em `LuminorP7Recovery:/root/luminor-p7/p2-send-order-tones.EoLPPy/validated.sha256` tem SHA-256 `bc08173652fb6dadf79d29357d4a678f9c727f8e3a10fde7ef243581dba4d490`. O próximo controle comparável exige reserva que cubra também a campanha Docker concorrente e gerador em outro host para o QG7.

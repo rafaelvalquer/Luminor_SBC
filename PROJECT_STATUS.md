@@ -64,6 +64,8 @@ O perfil exploratório do RTPengine resolveu os símbolos dos caminhos de envio 
 
 Na mesma imagem de perfil, o `perf stat` por PID aumentou a CPU observada do RTPengine em 18,2–34,4 pontos percentuais. A coleta por núcleo teve variação de −4,4 e +0,6 pontos nas duas rodadas exploratórias. Os seis braços completaram 2.112 chamadas, com 100 sessões e 10 CPS em cada janela. QG7 aguarda repetição sustentada com gerador independente. [Controle e índices](docs/development/media-p2.md#efeito-da-coleta-de-contadores-na-mesma-imagem).
 
+A janela de 60 segundos a 100 sessões e 10 CPS completou 3.008 chamadas, com zero sessões finais e tons confirmados em 64 fluxos. Outra campanha Docker ocupou os núcleos antes da janela de A2. O braço ficou excluído da comparação de CPU e latência. QG7 aguarda uma reserva que cubra as duas campanhas e gerador em outro host. [Janelas, capturas e hashes](docs/development/media-p2.md#janela-de-60-segundos-com-coleta-por-núcleo).
+
 ## Destino do 2xx tardio e publicação do diálogo
 
 A auditoria do bundle de bancada `3348fb06` confirmou três ACKs e dois BYEs pelo destino UDP da tentativa, além de CANCEL comum com 200, 487 e ACK. O verificador versionado passou no PCAP e em 14 regressões. O patch de `b2b_add_dlginfo` preserva os dados anteriores se a alocação falhar e publica o lifetime após instalar o novo diálogo. O módulo compilou em fonte OpenSIPS 3.6.10 com revisão independente. [Resultados e próximos gates](docs/development/routing-p5.md#destino-do-2xx-tardio-e-publicação-do-diálogo).
