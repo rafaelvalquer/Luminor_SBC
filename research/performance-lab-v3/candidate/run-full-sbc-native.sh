@@ -19,6 +19,18 @@ shift 6
 [[ -x $sipp && ${evidence%/*} == "${root%/*}" && ! -e $evidence ]]
 external=${LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS:-}
 [[ -z $external || ( $external == /* && -f $external && -r $external ) ]]
+udp_diagnostic=${LUMINOR_NATIVE_UDP_STAGE_DIAGNOSTIC:-0}
+[[ $udp_diagnostic == 0 || $udp_diagnostic == 1 ]]
+diagnostic_env=(LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=0 LUMINOR_DOCKER_UDP_STAGE_RECORDS=
+    LUMINOR_DOCKER_SCHED_DIAGNOSTIC=0 LUMINOR_DOCKER_SCHED_RTP_SAMPLE=0 LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=0)
+if [[ $udp_diagnostic == 1 ]]; then
+    if [[ $1 != bridge || $2 != 32 || $3 != 30 || $4 != 4 || $5 != 10 || -z $external ]]; then
+        printf '%s\n' 'A sonda UDP nativa exige Bridge 4×1, c32/30 s, 10 CAPS e observação externa.' >&2
+        exit 2
+    fi
+    diagnostic_env=(LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=1 LUMINOR_DOCKER_UDP_STAGE_RECORDS=131072
+        LUMINOR_DOCKER_SCHED_DIAGNOSTIC=1 LUMINOR_DOCKER_SCHED_RTP_SAMPLE=1 LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=1)
+fi
 
 if [[ -z ${LUMINOR_NATIVE_PARENT_NET:-} ]]; then
     exec flock -n -o /dev/shm/luminor-native-profile-f.lock \
@@ -43,6 +55,7 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
 {
     printf 'revision %s\n' "${LUMINOR_NATIVE_REVISION:-unavailable}"
     printf 'rootfs_packages_sha256 %s\n' "$(sha256sum "$evidence/native-rootfs-packages.tsv" | cut -d ' ' -f 1)"
+    printf 'udp_stage_diagnostic %s\n' "$udp_diagnostic"
     sha256sum "$here/run-full-sbc-native.sh" "$evidence/runner.sh" "$sipp" "$runtime/SHA256SUMS"
     sha256sum "$services"/{admin-bootstrap,cdr-spool,management-api,node-agent}
     sha256sum "$console/dist/index.html" "$console/node_modules/playwright/package.json"
@@ -176,6 +189,8 @@ enter sbc "$sbc_cpus" \
     env LUMINOR_LAB_MACHINE=ryzen-wsl2-native LUMINOR_DOCKER_WIRE=1 LUMINOR_DOCKER_WIRE_FORMAT=gzip \
     LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT=8 \
     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
+    LUMINOR_DOCKER_ROTATE_RELAY_CPUS=0 LUMINOR_DOCKER_SIP_PROCESS_ORDER=0 LUMINOR_DOCKER_NG_DIAGNOSTIC=0 \
+    "${diagnostic_env[@]}" \
     /bin/bash /evidence/runner.sh "$@" > "$evidence/executor.log" 2>&1 &
 trial_pid=$!
 trial_status=0
