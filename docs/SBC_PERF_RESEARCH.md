@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O controle 1×4 nativo G.729 c624/300 s foi interrompido antes de criar chamadas, após a detecção de QEMU no WSL. A aprovação individual do 4×1 por cinco minutos permanece válida. A auditoria independente da baseline `55daf2c` verificou o conteúdo, o caminho e o modo das 710 entradas da árvore congelada. [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O 4×1 nativo G.729 passou c624/300 s a 10 CAPS. Concluiu 3.676 chamadas, média de 625,007 ativas e zero resíduos. O replay conciliou 45.876.482 registros RTP em 7.212 direções estáveis, com payload íntegro e p99 direcional máximo de 3,970 ms. SIP/NG monotônico, CDR e cobertura dos monitores passaram. O controle 1×4 de cinco minutos ainda está pendente. [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O 4×1 a c640/90 s concluiu e drenou 1.592 chamadas sem concorrência observada. O replay conciliou 20.377.602 registros RTP e passou os três recortes de payload, sem perda detectada. O p99 de volta do primeiro recorte foi de 5,085 ms, acima de 5 ms. c624 segue como maior par aprovado e passa à validação de cinco minutos. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)

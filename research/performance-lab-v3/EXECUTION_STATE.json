@@ -1,5 +1,29 @@
 {
   "schema": 1,
+  "baseline_tree_integrity_recheck": {
+    "classification": "PASS_FROZEN_BASELINE_GIT_OBJECTS",
+    "baseline_commit": "55daf2c190dffe94be1d90b7129c36ad043c922e",
+    "baseline_tree": "270ceba667632e7a2862e0220c2cc212c03eb2ac",
+    "verified_blobs": 710,
+    "total_bytes": 7245909,
+    "regular_files": 703,
+    "executable_files": 7,
+    "git_ls_tree_recursive_nul_sha256": "eee273e406d4825f492ecdd9adf1d2e7ef80addabc5b31d87c269884178a5b82",
+    "verified_mode_path_content_sha256": "e16684c0a5fac8f73b5bd8c4cca61ed8e9af69fab39544bb0e8f92c860bcab52",
+    "digest_input": "git ls-tree -r -z order; mode, TAB, raw path, NUL, binary SHA-256 of blob contents"
+  },
+  "ryzen_native_g729_c624_w300_control_interrupted_before_ramp": {
+    "classification": "INVALID_MEASUREMENT",
+    "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c624-w300-1x4-20261228-224016",
+    "local_busy_at_utc": "2026-12-28T22:40:28.994018233Z",
+    "wsl_qemu_pid": 17307,
+    "created_calls": 0,
+    "completed_calls": 0,
+    "result_sha256": "e5f110ced4598ddb643d7230629a1c5772298877c73c8607b0d1e50313779b38",
+    "local_observations_sha256": "eae6dfd21f0eb910b3d2b90c4d4958a464415b4498900be60f84def58a53dd9c",
+    "external_observations_sha256": "18eb852e1e91a0f470eb0002f2a2098f21fdc8aed308f77deb8c66d4f81071bc"
+  },
   "ryzen_native_g729_c624_w300_candidate_approved": {
     "classification": "PASS_CANDIDATE_FULL_SBC_FIVE_MINUTES",
     "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",

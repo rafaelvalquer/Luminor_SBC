@@ -2,6 +2,8 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Baseline congelada `55daf2c`, caminhos, modos e conteúdo | PASS integridade dos objetos Git | Verificados 710 blobs, sendo 7 executáveis, e 7.245.909 bytes. [Hashes](EXECUTION_STATE.json) |
+| G.729 Perfil F nativo Ryzen c624/300 s a 10 CAPS, primeira tentativa 1×4 | INVALID_MEASUREMENT | QEMU no WSL iniciou antes da geração de chamadas. Zero chamadas criadas ou concluídas. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c624/300 s a 10 CAPS, 4×1 | PASS de cinco minutos, controle pendente | 3.676 concluídas, 625,007 ativas em média, zero resíduos e 45.876.482 registros RTP conciliados. P99 direcional máximo de 3,970 ms. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c640/90 s a 10 CAPS, 4×1 | INVALID_MEASUREMENT no executor | 1.592 concluídas, zero resíduos e 20.377.602 registros RTP conciliados. Primeiro recorte com p99 de 5,085 ms na volta, acima de 5 ms. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c624/90 s a 10 CAPS, ordem 4×1 → 1×4 | PASS comparativo exploratório | 1.576 concluídas por braço, zero resíduos. O 4×1 reduziu CPU SBC/pacote em 14,24% e elevou RSS em 30,35%. P99 RTP direcional máximo de 3,478 ms. [Evidência](EXECUTION_STATE.json) |
