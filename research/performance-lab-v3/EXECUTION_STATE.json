@@ -298,12 +298,44 @@
       "local_report": ".worktrees/perf-v3-full-sipp/.work/final-g729-compare-2x2-1x4.json"
     },
     "repeat": {
-      "classification": "IN_PROGRESS",
+      "classification": "PAIR_INVALID_HOST_OBSERVATION",
       "order": [
         4,
         1
       ],
-      "active_arm_directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i4-20261228-154656-77fa407e78"
+      "candidate_completed_directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i4-20261228-154656-77fa407e78",
+      "candidate_result_sha256": "b739c680d1b9e708e45ea05af1c156bdd2a7d59d66c340d74a8e32c80949f7b1",
+      "candidate_metrics": {
+        "completed_calls": 1148,
+        "active_avg": 497.025,
+        "caps": 10,
+        "cpu_s": 47.42,
+        "rss_mib": 429.16,
+        "rtp_p99_max_ms": 2.931,
+        "sip_p99_ms": 25.213,
+        "sipp_cpu_pct": 22.267
+      },
+      "control_completed_directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i1-20261228-155029-2f80077784",
+      "control_result_sha256": "0d22ebe482c630e78463765c9b2ac142dcbef580d6144f2ed23b77afb747c969",
+      "control_metrics": {
+        "completed_calls": 1148,
+        "active_avg": 497.017,
+        "cpu_s": 65.54,
+        "rss_mib": 325.16,
+        "rtp_p99_max_ms": 0.929
+      },
+      "control_clock_sha256": "d874d59e5641fadaa4b0c98c9a596ecb1bd3b0f8a0834e32c4d6a9799f4dd2f6",
+      "candidate_clock_sha256": "a959cfc1c73c5a4a5d4cbbc1b097b5b21f78b31243159874d467b7c1aaf2c86a",
+      "incomplete_host_observation": "2026-12-28T15:48:22.8269040+00:00",
+      "host_observation_sha256": "ad904eccecbb7e573afc7573426596931146fdeafd5699b4462c054a582a61e8"
+    },
+    "coverage_retry": {
+      "classification": "IN_PROGRESS",
+      "order": [
+        4
+      ],
+      "active_arm_directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i4-20261228-155848-435b8266e2",
+      "control_eligible_for_pairing_if_complete": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i1-20261228-155029-2f80077784"
     }
   },
   "ryzen_rtp_pause_research": {
