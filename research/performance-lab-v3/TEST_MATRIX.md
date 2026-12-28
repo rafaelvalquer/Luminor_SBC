@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.729 Perfil F nativo Ryzen c624/90 s a 10 CAPS, primeiro controle 1×4 | INVALID_MEASUREMENT | QEMU surgiu durante a rampa. Foram 182 chamadas criadas e zero concluídas. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c624/90 s a 10 CAPS, 4×1 | PASS exploratório individual | 1.576 concluídas, 625,022 ativas em média, p99 RTP direcional até 3,478 ms e zero resíduos. Auditoria de mídia, CDR, relógio e cobertura aprovada. 1×4 pendente. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c648/90 s a 10 CAPS, 4×1 completo | INVALID_MEASUREMENT no executor | 1.600 concluídas, drenagem a zero, áudio e continuidade verificados. O terceiro recorte registrou p99 de 5,389 ms na ida, acima de 5 ms. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c648/90 s a 10 CAPS, nova tentativa 4×1 | INVALID_MEASUREMENT | O QEMU do Windows foi detectado ainda na rampa. Zero chamadas concluídas. [Evidência](EXECUTION_STATE.json) |
