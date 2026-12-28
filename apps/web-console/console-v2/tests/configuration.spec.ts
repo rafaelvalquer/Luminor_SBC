@@ -128,6 +128,52 @@ test("trunk FQDN revisa o IPv4 aprovado e bloqueia alteração compartilhada", a
   expect(drafts).toBe(1);
 });
 
+test("perfil nomeado mostra os binds e preserva o FQDN usado no grupo de origens", async ({ page }) => {
+  const current = {
+    ...profile,
+    allow_public_sip_peers: true,
+    sip_listeners: {
+      acesso: { bind: profile.listener, port: 5062, transport: "udp", advertised_ip: "192.0.2.20", advertised_port: 6062 },
+      operadora: { bind: "192.168.60.21", port: 5072, transport: "udp" },
+    },
+    network_groups: { regional: ["pbx.invalid", "198.51.100.32/28"] },
+    trunks: [{ ...profile.trunks[0], address: "pbx.invalid", listener: "acesso" },
+      { ...profile.trunks[1], listener: "operadora" }],
+    resolved_endpoints: { "pbx.invalid": "192.0.2.10" },
+  };
+  await login(page);
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  let drafts = 0;
+  await page.route("**/api/v1/config/drafts", (route) => {
+    drafts++;
+    expect(route.request().postDataJSON().profile).toEqual({
+      ...current,
+      trunks: [{ ...current.trunks[0], address: "203.0.113.10", source_group: "regional" }, current.trunks[1]],
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.getByRole("link", { name: "Configuração SIP" }).click();
+  await page.getByRole("tab", { name: "SIP Listeners" }).click();
+  const listeners = page.getByRole("table", { name: "Listeners da revisão" });
+  await expect(listeners.getByRole("row", { name: /acesso/ })).toContainText("192.0.2.20:6062");
+  await expect(listeners.getByRole("row", { name: /operadora/ })).toContainText("5072");
+  await page.getByRole("tab", { name: "IP Groups" }).click();
+  await expect(page.getByRole("table", { name: "Grupos de origens da revisão" })).toContainText("198.51.100.32/28");
+  await page.getByRole("tab", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "pbx", exact: true }).click();
+  await page.getByLabel("IPv4 aprovado", { exact: true }).fill("192.0.2.11");
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(page.getByRole("alert")).toContainText("FQDN é usado por um grupo de origens");
+  await page.getByLabel("IPv4 ou FQDN", { exact: true }).fill("203.0.113.10");
+  await page.getByLabel("Grupo de origens adicional", { exact: true }).selectOption("regional");
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(page.getByText("203.0.113.10:5060", { exact: true })).toBeVisible();
+  expect(drafts).toBe(0);
+  await page.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(page.getByText("Rascunho #13 criado.")).toBeVisible();
+  expect(drafts).toBe(1);
+});
+
 test("Routing Manager reutilizado e diagrama derivado da revisão", async ({ page }) => {
   await login(page, "operator");
   await page.getByRole("link", { name: "Gerenciador de rotas" }).click();

@@ -68,9 +68,11 @@ function Trunks({ revision, access, canEdit }: { revision: ProfileRevision; acce
     {current && <Modal title={`Trunk ${current.id}`} close={() => setCurrent(null)} drawer>
       <dl className="v2-details">
         <div><dt>Endereço</dt><dd>{scalar(currentValues.address)}</dd></div>
-        {typeof approvedAddress === "string" && <div><dt>IPv4 privado aprovado</dt><dd>{approvedAddress}</dd></div>}
+        {typeof approvedAddress === "string" && <div><dt>IPv4 aprovado</dt><dd>{approvedAddress}</dd></div>}
         <div><dt>Porta</dt><dd>{scalar(currentValues.port)}</dd></div>
         <div><dt>Transporte</dt><dd>{(current.transport ?? "udp").toUpperCase()}</dd></div>
+        {typeof currentValues.listener === "string" && <div><dt>Listener SIP</dt><dd>{currentValues.listener}</dd></div>}
+        {typeof currentValues.source_group === "string" && <div><dt>Grupo de origens</dt><dd>{currentValues.source_group}</dd></div>}
         <div><dt>Autenticação</dt><dd>{authentication(currentValues)}</dd></div>
         <div><dt>NAT</dt><dd>{currentValues.reuse_tls_flow === true ? "Reutilização do fluxo TLS" : "—"}</dd></div>
         <div><dt>Limite de sessões</dt><dd>{scalar(currentValues.max_sessions)}</dd></div>
@@ -89,27 +91,41 @@ function authentication(entry: Record<string, unknown>) {
 
 function Listeners({ profile }: { profile: Profile }) {
   const listener = typeof profile.listener === "string" ? profile.listener : null;
-  const configured = listener ? [...new Set(profile.trunks.map((trunk) => trunk.transport ?? "udp"))].map((transport) => ({
-    address: listener, port: transport === "tls" ? 5061 : 5060, transport,
+  const named = Object.entries(record(profile.sip_listeners));
+  const configured = named.length > 0 ? named.map(([name, value]) => {
+    const item = record(value);
+    return { name, address: item.bind, port: item.port, transport: item.transport,
+      announcement: item.advertised_ip ? `${scalar(item.advertised_ip)}:${scalar(item.advertised_port)}` : "—" };
+  }) : listener ? [...new Set(profile.trunks.map((trunk) => trunk.transport ?? "udp"))].map((transport) => ({
+    name: transport, address: listener, port: transport === "tls" ? 5061 : 5060, transport,
+    announcement: profile.advertised_ip ? `${scalar(profile.advertised_ip)}:${transport === "tls" ? 5061 : 5060}` : "—",
   })) : [];
   return <Panel title="SIP listeners configurados">
-    {configured.length ? <DataTable label="Listeners da revisão" rows={configured} rowKey={(item) => item.transport}
+    {configured.length ? <DataTable label="Listeners da revisão" rows={configured} rowKey={(item) => item.name}
       columns={[
+        { id: "name", label: "Listener", cell: (item) => item.name },
         { id: "address", label: "Endereço", cell: (item) => scalar(item.address) },
         { id: "port", label: "Porta", cell: (item) => scalar(item.port) },
         { id: "transport", label: "Transporte", cell: (item) => scalar(item.transport) },
+        { id: "announcement", label: "Endereço anunciado", cell: (item) => item.announcement },
       ]} /> : <ResourceState state="empty" />}
-    <p className="muted">Sockets derivados do endereço e dos transportes da revisão. A operação de OPTIONS interna depende da configuração de sondas.</p>
   </Panel>;
 }
 
 function Groups({ profile }: { profile: Profile }) {
-  return <Panel title="IP Groups configurados"><DataTable label="Grupos IP da revisão"
+  const networks = Object.entries(record(profile.network_groups));
+  return <><Panel title="IP Groups configurados"><DataTable label="Grupos IP da revisão"
     rows={Object.entries(record(profile.ip_groups))} rowKey={([name]) => name} columns={[
       { id: "name", label: "Grupo", cell: ([name]) => name },
       { id: "members", label: "Trunks de ingresso", cell: ([, item]) => strings(record(item).members) },
       { id: "quota", label: "Limite de sessões", cell: ([, item]) => scalar(record(item).max_sessions) },
-    ]} /></Panel>;
+    ]} /></Panel>
+    {networks.length > 0 && <Panel title="Grupos de origens"><DataTable label="Grupos de origens da revisão"
+      rows={networks} rowKey={([name]) => name} columns={[
+        { id: "name", label: "Grupo", cell: ([name]) => name },
+        { id: "members", label: "IPs, redes e FQDNs", cell: ([, item]) => strings(item) },
+      ]} /></Panel>}
+  </>;
 }
 
 function strings(value: unknown) {

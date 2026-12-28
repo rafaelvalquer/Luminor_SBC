@@ -1,7 +1,7 @@
 import { useRef, useState, type ComponentProps, type FormEvent } from "react";
 import type { NetworkInventory } from "../../../src/api";
 import { Data, useResource, type Access } from "../../../src/resources";
-import { privateIPv4 } from "../configuration/profile";
+import { allowedPeerIPv4 } from "../configuration/profile";
 import { Button, Field } from "../design/controls";
 import { Notice, Panel, Status } from "../design/operations";
 import "./admin.css";
@@ -57,7 +57,7 @@ export function Wizard({ access }: { access: Access }) {
     for (const field of current.fields ?? []) {
       const value = values[field.name]?.trim() ?? "";
       if (!value && !field.optional) failures[field.name] = "Preencha este campo.";
-      else if (field.ip && !privateIPv4(value)) failures[field.name] = "Informe um endereço IPv4 privado.";
+      else if (field.ip && !allowedPeerIPv4(value)) failures[field.name] = "Informe um endereço IPv4 privado.";
     }
     if (step === 6 && values.ingress === values.egress) failures.egress = "Escolha um identificador diferente do trunk de ingresso.";
     if (Object.keys(failures).length) { setErrors(failures); return; }

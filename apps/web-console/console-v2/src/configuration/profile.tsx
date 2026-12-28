@@ -44,9 +44,16 @@ export function scalar(value: unknown): string {
   return typeof value === "string" || typeof value === "number" ? String(value) : "—";
 }
 
-export function privateIPv4(address: string) {
+function ipv4Octets(address: string) {
   const octets = address.split(".");
-  if (octets.length !== 4 || octets.some((value) => !/^(?:0|[1-9][0-9]{0,2})$/.test(value) || Number(value) > 255)) return false;
-  const [network, subnet] = octets.map(Number);
+  if (octets.length !== 4 || octets.some((value) => !/^(?:0|[1-9][0-9]{0,2})$/.test(value) || Number(value) > 255)) return null;
+  return octets.map(Number);
+}
+
+export function allowedPeerIPv4(address: string, allowPublic = false) {
+  const octets = ipv4Octets(address);
+  if (!octets) return false;
+  const [network, subnet] = octets;
+  if (allowPublic) return network > 0 && network < 224 && network !== 127 && !(network === 169 && subnet === 254);
   return network === 10 || (network === 172 && subnet >= 16 && subnet <= 31) || (network === 192 && subnet === 168);
 }
