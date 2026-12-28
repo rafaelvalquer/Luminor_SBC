@@ -12,7 +12,15 @@
     "completed_calls": 617,
     "result_sha256": "8241b07b7b1ca99a8841b677c4a041800f1043db39ba9aa1308659416f18bef4",
     "local_observations_sha256": "e7127ad04c0f0c0e47654108d1036df58a14095d34bbf601ce2be0747fc0c309",
-    "external_observations_sha256": "537c629c00632faea0b90bf61e9998b3b972acc9dfeb9e77ea7e11d629460c7b"
+    "external_observations_sha256": "537c629c00632faea0b90bf61e9998b3b972acc9dfeb9e77ea7e11d629460c7b",
+    "pre_contention_sample_audit": {
+      "classification": "DIAGNOSTIC_ONLY",
+      "directory": "pre-contention-samples.fffk0xdr",
+      "samples": [
+        {"index": 1, "analyzed_packets": 143955, "forward_p99_ms": 0.791, "reverse_p99_ms": 0.340, "kernel_capture_drops": 0, "matched_bytes_verified": true, "payload_report_sha256": "11cac5e4836585b4746efaf8839df1587e62730a5ccdf6f62fd0d04ded73b211"},
+        {"index": 2, "analyzed_packets": 143801, "forward_p99_ms": 1.089, "reverse_p99_ms": 0.467, "kernel_capture_drops": 0, "matched_bytes_verified": true, "payload_report_sha256": "a76b06fe781d1b46432bfb10fe2fafacd43d0c03cffdfbddf386b0cd80431981"}
+      ]
+    }
   },
   "ryzen_native_g729_c600_control_approved": {
     "classification": "PASS_CONTROL_FULL_SBC",

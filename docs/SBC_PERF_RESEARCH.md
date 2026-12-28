@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+Os dois recortes RTP do 4×1 c600 encerrados antes do QEMU passaram na verificação de payload G.729 em ambas as direções. O p99 de encaminhamento foi de 0,791/0,340 ms no primeiro recorte e 1,089/0,467 ms no segundo, com zero descartes do capturador em ambos. A rodada permanece inválida para o par por perda da janela sustentada e do terceiro recorte. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O primeiro 4×1 nativo c600 após o controle aprovado foi interrompido às 19:44:41 UTC, 56,777 s depois do início da janela sustentada, quando a regressão `run-v010-r3-admin-continuity.sh` iniciou QEMU. O resultado terminal registra 617 chamadas concluídas e `INVALID_MEASUREMENT`. Repita somente o 4×1 em janela exclusiva antes de considerar o avanço de carga. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O controle nativo G.729 1×4 aprovou c600/90 s a 10 CAPS no Perfil F completo. Concluiu 1.552 chamadas, média de 601,011 ativas, RSS de 331,17 MiB e 20,226 µs de CPU SBC por pacote NG. O replay monotônico mediu SIP p99 de entrada de 2,381 ms na sustentação. O primeiro recorte teve RTP p99 de 0,357 ms. O replay auditou 18.624.002 registros, 1.552 origens CDR e zero perda, duplicação ou reordenação em 2.962 direções estáveis. As duas séries de observação passaram. O 4×1 deve usar os mesmos insumos e a mesma revisão. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
