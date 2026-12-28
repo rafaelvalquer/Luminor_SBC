@@ -331,6 +331,31 @@ O inventário sob a trava da Lightsail encontrou o pacote de desempenho `6dd9680
 
 Em 28/12/2026 às 02:34 UTC, a fila exclusiva estava livre. A leitura sem carga confirmou duas vCPUs, 639,31 MiB de RAM disponível e 2.155.372 KiB livres, com o disco a 95% de uso. O papel da instância continuou sem acesso a `lightsail:GetInstanceMetricData` para `BurstCapacityPercentage`. A bancada segue disponível para o escopo funcional. [Preflight](../EXECUTION_STATE.json)
 
+### Tracefs no segundo recorte RTP
+
+Em 28/12, o Ryzen Docker executou Bridge completo 4×1, c752 por 90 s, com SIPp 3.7.9, kernel WSL2 6.6.87.2 e oito shards. Os dois braços completaram 1.704 chamadas a 10 CAPS, com 753 a 754 simultâneas e zero sessões NG após a drenagem. Cada replay independente aprovou SIP/NG, origens CDR por Call-ID, continuidade por cabeçalho e três recortes de payload. Os manifestos registram as mesmas imagens, fontes, binários, bibliotecas mapeadas pelos quatro daemons e topologia. A configuração OpenSIPS usou diretório temporário e semente CDR próprios de cada rodada. A intervenção experimental habilitou tracefs com ocupação das vCPUs 16, 18, 20 e 22 por seis segundos em torno do segundo recorte.
+
+| Braço | CPU SBC (s) | CPU RTPengine (s) | CPU SBC por pacote (µs) | RSS de pico (MiB) | SIP p99 (ms) | RTP p99 ida/volta nos recortes 1, 2 e 3 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Controle `12042963ad` | 106,49 | 100,83 | 15,91 | 451,41 | 24,586 | 2,602/3,083 · 0,506/0,520 · 0,652/0,637 |
+| Tracefs `35d18f86be` | 112,75 | 106,42 | 16,84 | 450,55 | 23,775 | 4,219/4,717 · 0,821/0,798 · 1,073/0,824 |
+
+O executor aprovou os dois braços. O SIPp usou 35,893% e 38,452% das quatro vCPUs reservadas ao gerador. O segundo recorte registrou zero perdas estimadas e zero descartes de captura nos dois braços, com jitter máximo por fluxo de 12,152 e 10,740 ms. A diferença de CPU por pacote foi de +5,87%. É uma observação de uma única ordem sob carga variável. A maior diferença de p99 ocorreu no primeiro recorte, fora do trace. A configuração instrumentada continua fora do comparador de capacidade.
+
+O auditor confirmou o PCAP exato e a cobertura das duas guardas com 1.053.571 eventos e incerteza de até 0,603 ms nos limites do recorte. As maiores esperas prontas dos pollers das portas NG 22250–22253 foram 0,283, 0,230, 0,197 e 0,709 ms. A última ocupou a vCPU 22 com OpenSIPS escalonado, incluindo 0,070 ms de softirq pareada. O trace mede o escalonamento no guest. O estado de execução física das vCPUs e a identidade de tarefas fora do conjunto rastreado seguem indeterminados.
+
+| Rodada e recorte | NG | Quadros de egresso | Pausa (ms) | Até o primeiro ingresso (ms) | Ingressos pareados | Drenagem após retomada (ms) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Sonda OpenSIPS anterior `7443c5b9f6`, 2 | 22251 | 76483–78079 | 18,617 | 13,072 | 193 | 4,005 |
+| Sonda OpenSIPS anterior `7443c5b9f6`, 2 | 22252 | 77133–78401 | 8,200 | 0,502 | 237 | 4,533 |
+| Controle `12042963ad`, 1 | 22251 | 151690–153293 | 15,620 | 12,131 | 179 | 2,261 |
+| Braço tracefs `35d18f86be`, 1 | 22252 | 147736–149659 | 13,838 | 7,647 | 256 | 7,895 |
+| Braço tracefs `35d18f86be`, 3 | 22250 | 228087–229047 | 8,563 | 5,520 | 98 | 2,751 |
+
+O localizador procurou lacunas de egresso acima de 5 ms com ingresso observado. O filtro diagnóstico de 25 ingressos selecionou seis lacunas no segundo recorte de `7443c5b9f6` e nenhuma no segundo recorte dos dois novos braços. O replay vinculou as sequências e os bytes dos pacotes listados à drenagem e observou egresso simultâneo nas outras instâncias. A ausência de uma pausa comparável na fatia instrumentada deixa a causa em aberto. A pausa histórica de 8,200 ms é a melhor âncora deste conjunto para investigar o caminho local, pois houve ingresso observado desde os primeiros 0,502 ms.
+
+Use `-SchedDiagnostic -SchedCpuOccupancy -SchedRtpSample 2` no launcher da branch experimental e `audit_bridge_engine_sched.py DIRETÓRIO/bridge --rtp-sample 2` para conferir a cobertura. No localizador, use `audit_bridge_pause_drain.py DIRETÓRIO/bridge/result.json 2 --locate`. Confirme uma lacuna com o mesmo auditor, trocando `--locate` pela porta NG e pelos dois quadros. Os braços foram executados sobre `f151d544` com a versão local do seletor. Os hashes das fontes medidas estão em `launch-profile.json`. Após a execução, a CLI passou a rejeitar antecipadamente durações incompatíveis com guardas e margens. Os diretórios, rótulos e hashes constam em [estado de execução](../EXECUTION_STATE.json).
+
 ## Condições para comparar topologias no SBC completo
 
 O canário P4 de transcoding 2×2 reprovou 10 de 232 verificações tonais em cada versão, Standard e Luminor. As reprovações ocorreram a 800 ou 1.040 Hz no egresso G.729. O diagnóstico reproduziu as reprovações a partir de codificação e decodificação offline, com payload idêntico nas duas variantes para o estímulo testado. A auditoria atual reconferiu os hashes do diagnóstico cruzado `09bdcad8…` e da variação de nível `531aceff…`. A causa fica localizada na cadeia de codec com essa fixture. O perfil segue bloqueado para carga até passar a validação de áudio. [Diagnóstico 2×2](https://github.com/rafaelvalquer/Luminor_SBC/blob/0ed15baa87c2cd9cf5b7801e6e64bc49f71e0215/research/performance-lab-v3/candidate/README.md#can%C3%A1rio-funcional-rc2-em-22)

@@ -2,6 +2,8 @@
 
 ## Bridge completo no laboratório de performance
 
+O tracefs cobriu o segundo recorte RTP em Bridge 4×1 c752/90 s. O controle e o braço instrumentado completaram 1.704 chamadas cada a 10 CAPS. As pausas com acúmulo reapareceram fora do trace. A causa e a sobrecarga da instrumentação permanecem inconclusivas. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#tracefs-no-segundo-recorte-rtp)
+
 O diagnóstico Bridge c752/90 s vinculou a ordem de 3.408 operações no OpenSIPS à captura. O replay passou SIP/NG, CDR e cabeçalhos RTP. O segundo recorte excedeu o gate de latência e manteve o ensaio fora da capacidade. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#ordem-sipng-no-processo-sob-carga)
 
 O diagnóstico de ocupação em Bridge c752/90 s encontrou os pollers prontos enquanto tarefas não rastreadas estavam escalonadas nas vCPUs WSL. A softirq pareada ocupou até 7 µs das esperas de 4–7 ms. Os replays SIP/NG excluíram o par da capacidade. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#ocupação-das-vcpus-durante-a-espera-dos-pollers)

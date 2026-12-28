@@ -2,6 +2,7 @@
 """Mede a drenagem RTP após uma pausa delimitada por dois quadros de egresso."""
 
 import argparse
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 import hashlib
 import json
@@ -17,14 +18,21 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def audit(result_path, sample_number, ng_port, first_frame, last_frame):
+def read_sample(result_path, sample_number):
     result = json.loads(result_path.read_bytes())
-    samples = result["rtp_samples"]
-    if not 1 <= sample_number <= len(samples) or not 0 < first_frame < last_frame:
-        raise ValueError("Recorte ou numeração dos quadros inválidos")
-    sample = samples[sample_number - 1]
+    attempts = result["rtp_capture_attempts"]
+    if not 1 <= sample_number <= len(attempts):
+        raise ValueError("Recorte RTP inválido")
+    attempt = attempts[sample_number - 1]
+    name = attempt["path"]
+    samples = [sample for sample in result["rtp_samples"]
+               if (sample.get("capture_file") or {}).get("path") == name]
+    if len(samples) != 1 or sum(row["path"] == name for row in attempts) != 1:
+        raise ValueError(f"Recorte RTP {sample_number} sem análise única")
+    sample = samples[0]
     record = sample["capture_file"]
-    if (not sample["available"] or sample["packet_cap_hit"]
+    if (not name or attempt.get("exit_status") != 0
+            or not sample["available"] or sample["packet_cap_hit"]
             or sample["capture_log_dropped"] != "0 packets dropped by kernel"
             or Path(record["path"]).name != record["path"]):
         raise ValueError("Recorte indisponível, truncado ou com descarte")
@@ -32,15 +40,63 @@ def audit(result_path, sample_number, ng_port, first_frame, last_frame):
     fingerprint = digest(capture)
     if fingerprint != record["sha256"] or capture.stat().st_size != record["bytes"]:
         raise ValueError("PCAP diverge do resultado da rodada")
+    return result, sample, capture, fingerprint
 
+
+def shard_routes(result):
     p4 = result["p4"]
     ports = {daemon["set_id"]: daemon["ng_port"] for daemon in p4["daemons"]}
-    legs = {}
-    neighboring_egress = {}
     for shard in result["parameters"]["shards"]:
         index = shard["index"]
-        port = ports[p4["ingress_trunk_sets"][f"pbx_{index}"]]
-        caller, callee = shard["uac_ip"], shard["uas_ip"]
+        yield index, ports[p4["ingress_trunk_sets"][f"pbx_{index}"]], shard["uac_ip"], shard["uas_ip"]
+
+
+def locate(result_path, sample_number):
+    """Identifica candidatos por instância, sem inferir pareamento nem drenagem."""
+    result, sample, capture, fingerprint = read_sample(result_path, sample_number)
+    routes = {}
+    for _, port, caller, callee in shard_routes(result):
+        for peer in caller, callee:
+            routes[peer, SBC_IP] = port, True
+            routes[SBC_IP, peer] = port, False
+    left, right = (round(at * 1_000_000) for at in sample["payload_window_epoch"])
+    arrivals = defaultdict(list)
+    departures = defaultdict(list)
+    for frame, (at, raw, link) in enumerate(_iter_pcap(capture, strict_records=True), 1):
+        timestamp = round(at * 1_000_000)
+        if not left <= timestamp < right:
+            continue
+        udp = _ipv4_udp(raw, link)
+        if udp is None or (route := routes.get(udp[:2])) is None or rtp_frame(udp[4]) is None:
+            continue
+        port, ingress = route
+        if ingress:
+            arrivals[port].append(timestamp)
+        else:
+            departures[port].append((timestamp, frame))
+    pauses = []
+    for port, outgoing in sorted(departures.items()):
+        incoming = sorted(arrivals[port])
+        outgoing.sort()
+        for (start, first), (stop, last) in zip(outgoing, outgoing[1:]):
+            if stop - start <= 5_000 or first >= last:
+                continue
+            count = bisect_left(incoming, stop) - bisect_right(incoming, start)
+            if count:
+                pauses.append({"ng_port": port, "egress_frames": [first, last],
+                               "egress_gap_us": stop - start, "observed_ingress": count})
+    return {"scope": "unpaired_pause_candidates", "sample": sample_number, "capture": capture.name,
+            "capture_sha256": fingerprint, "result_sha256": digest(result_path),
+            "candidates": sorted(pauses, key=lambda row: -row["egress_gap_us"])}
+
+
+def audit(result_path, sample_number, ng_port, first_frame, last_frame):
+    if not 0 < first_frame < last_frame:
+        raise ValueError("Numeração dos quadros inválida")
+    result, sample, capture, fingerprint = read_sample(result_path, sample_number)
+    legs = {}
+    neighboring_egress = {}
+    for index, port, caller, callee in shard_routes(result):
         if port != ng_port:
             neighboring_egress[SBC_IP, caller] = port
             neighboring_egress[SBC_IP, callee] = port
@@ -135,10 +191,22 @@ def audit(result_path, sample_number, ng_port, first_frame, last_frame):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("result", type=Path)
-    for name in ("sample", "ng_port", "first_frame", "last_frame"):
-        parser.add_argument(name, type=int)
+    parser.add_argument("sample", type=int)
+    for name in ("ng_port", "first_frame", "last_frame"):
+        parser.add_argument(name, type=int, nargs="?")
+    parser.add_argument("--locate", action="store_true",
+                        help="lista intervalos sem egresso superiores a 5 ms com ingressos observados")
     args = parser.parse_args()
-    print(json.dumps(audit(args.result, args.sample, args.ng_port, args.first_frame, args.last_frame), indent=2))
+    bounds = args.ng_port, args.first_frame, args.last_frame
+    if args.locate:
+        if any(value is not None for value in bounds):
+            parser.error("--locate não aceita porta nem quadros")
+        report = locate(args.result, args.sample)
+    else:
+        if any(value is None for value in bounds):
+            parser.error("informe porta NG e quadros de egresso ou use --locate")
+        report = audit(args.result, args.sample, *bounds)
+    print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":

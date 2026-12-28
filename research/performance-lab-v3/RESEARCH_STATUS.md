@@ -2,6 +2,8 @@
 
 ## SBC completo
 
+O tracefs confirmou a cobertura integral do segundo recorte RTP, inclusive as guardas, no canário c32 e em c752/90 s. O par completou 1.704 chamadas por braço e passou no executor. No segundo recorte a espera máxima do poller foi 0,709 ms. O replay por payload encontrou ingressos acumulados no primeiro recorte dos dois braços e no terceiro do braço tracefs. Essas pausas ficaram fora da fatia observada. [Evidências](results/SBC-COMPLETO.md#tracefs-no-segundo-recorte-rtp)
+
 A sonda exclusiva do OpenSIPS vinculou 3.408 operações NG e seus envios SIP correspondentes aos datagramas da captura em c752/90 s. O auditor comprovou a ordem por TID e não observou inversões nesse ensaio. O segundo recorte RTP ficou fora do gate, com p99 de até 7,512 ms. A configuração instrumentada permanece fora do comparador de capacidade. [Evidências](results/SBC-COMPLETO.md#ordem-sipng-no-processo-sob-carga)
 
 O par c752/90 s com ocupação de vCPU mostrou tarefas fora do conjunto rastreado ao longo das oito maiores esperas dos pollers, com apenas 1–7 µs de softirq pareada. A inferência é limitada ao escalonamento no guest. Os dois braços completaram 1.704 chamadas e replays SIP/NG excluíram a comparação oficial. O canário de uprobe direto obteve 100 eventos em processo-filho. [Evidências](results/SBC-COMPLETO.md#ocupação-das-vcpus-durante-a-espera-dos-pollers)

@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-RYZEN-BRIDGE-TRACE-MIDDLE-RTP | PASS diagnóstico, INCONCLUSIVE para causa e sobrecarga | O auditor ligou o segundo PCAP, guardas e tracefs. O controle e o braço instrumentado drenaram c752/90 s. O custo observado foi 15,91 e 16,84 µs por pacote. A cauda reapareceu em recortes fora do trace. [Evidências](results/SBC-COMPLETO.md#tracefs-no-segundo-recorte-rtp) |
 | FULL-SBC-RYZEN-SIP-PROCESS-ORDER | PASS diagnóstico, c752 inválido para capacidade | Vínculo exato de 768 operações no c32 e de 3.408 no c752. O c752 completou 1.704 chamadas, não reproduziu inversão e excedeu o limite RTP no segundo recorte. [Evidências](results/SBC-COMPLETO.md#ordem-sipng-no-processo-sob-carga) |
 | FULL-SBC-RYZEN-BRIDGE-SCHED-CPU-OCCUPANCY | INCONCLUSIVE para ganho | Par c752/90 s com 1.704 chamadas por braço. As oito maiores esperas prontas ocorreram enquanto tarefas não rastreadas estavam escalonadas. Softirq pareada de 1 a 7 µs. Os dois braços ficaram fora da comparação oficial. [Evidências](results/SBC-COMPLETO.md#ocupação-das-vcpus-durante-a-espera-dos-pollers) |
 | FULL-SBC-RYZEN-BRIDGE-c752-AFFINITY-ROTATION | INCONCLUSIVE | Os dois braços c752/90 s completaram 1.704 chamadas. A NG 22251 mudou da vCPU 18 para a 20 e apresentou esperas prontas de 5,432 ms e 5,408 ms nas pausas correlacionadas. Um par é insuficiente para atribuir causa ou ganho. [Evidências](results/SBC-COMPLETO.md#contraprova-com-rotação-dos-pollers) |
