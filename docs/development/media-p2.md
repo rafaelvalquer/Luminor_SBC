@@ -1277,3 +1277,29 @@ Uma rodada A e uma B repetiram o patamar de 100 sessões a 10 CPS com `-nostdin`
 | CPU média do RTPengine na janela do ensaio | 95,947% de uma CPU | 92,500% de uma CPU |
 
 As contagens são inclusivas e uma pilha pode aparecer em mais de uma linha. A coleta resolveu símbolos do daemon e da biblioteca G.729. As pilhas do kernel ficaram parcialmente sem símbolos. A diferença de imagem e a mudança nas medições de CPU em relação à série sem coleta exigem um controle na mesma imagem antes de atribuir o custo. Use primeiro `perf stat` sem coleta de pilhas e confira o controle sem perfil na mesma imagem. O índice em `LuminorP7Recovery:/root/luminor-p7/p2-send-order-profile.Jaxdob/validated.sha256` conferiu com SHA-256 `f8975adfdb4a6b7e3016419d4fcd8dce8f75a75c7f6bc60d2ed3a38b6cdf76ba`.
+
+
+### Efeito da coleta de contadores na mesma imagem
+
+A série A/B/B/A repetiu 100 sessões e 10 CPS na imagem `luminor-sbc-prof:local`, com SIPp sem stdin e a mesma configuração, afinidade e oferta nos quatro braços. Cada execução teve uma janela estável de 20 s. O `perf stat` foi anexado ao PID do RTPengine por 6 s, sem coleta de pilhas. Os dois primeiros braços mediram antes da janela de controle. Os dois últimos mediram depois. O coletor via `/proc` registrou seis amostras em cada trecho comparado, com o mesmo PID e o mesmo identificador de início do processo.
+
+| Braço | CPU RTPengine sem `perf stat` | CPU RTPengine com `perf stat` | Pacotes NG no trecho sem/com coleta |
+| --- | --- | --- | --- |
+| A1 | 65,799% | 84,000% | 49.928 / 49.914 |
+| B1 | 67,410% | 89,181% | 50.033 / 50.054 |
+| B2 | 63,601% | 86,401% | 49.703 / 50.290 |
+| A2 | 73,002% | 107,396% | 49.968 / 49.993 |
+
+A CPU está expressa como porcentagem de uma CPU lógica. A coleta por PID elevou a medida em 18,201 a 34,394 pontos percentuais nessa bancada, com o volume RTP praticamente constante. A comparação entre ELFs nos trechos sem coleta mudou de direção entre as repetições. Os quatro braços completaram 352/352 chamadas, sem retransmissões SIP ou sessões residuais. As amostras RTP não apresentaram inversões nem perdas internas estimadas. Todos os PCAPs foram preservados, com zero descartes de captura. A CPU do gerador ficou entre 7,632% e 9,211% da reserva.
+
+O índice em `LuminorP7Recovery:/root/luminor-p7/p2-send-order-stat-control.XbziV3/validated.sha256` conferiu com SHA-256 `324e118a38476c8d4ad671a2918ea1533c937860dae483627ce8b1ef4c89c556`. O resumo separado `interval-summary.json` tem SHA-256 `cbcd3d38acdfe2d82310a9e9d53d4aad34c62dd741e511e52220cf2ac11b8cca`.
+
+
+Uma segunda prova manteve a imagem e a oferta, com um braço da referência e um da candidata. A coleta usou `perf stat -a -C 16,18,20,22` por 6 s. Os contadores agregam toda a atividade nas quatro CPUs. O sampler via `/proc` continuou medindo o processo RTPengine separadamente.
+
+| Braço | CPU RTPengine sem coleta | CPU RTPengine com coleta por núcleo | Pacotes NG sem/com coleta |
+| --- | --- | --- | --- |
+| A1 | 77,402% | 72,999% | 49.977 / 49.969 |
+| B2 | 79,392% | 79,967% | 50.101 / 50.096 |
+
+Os dois braços concluíram 352/352 chamadas cada e drenaram as sessões. As amostras RTP preservaram a ordem, com zero perdas internas estimadas e zero descartes na captura. A variação observada durante a coleta foi de −4,403 e +0,575 pontos percentuais, menor que a observada com anexação ao PID. O ensaio por núcleo tem uma rodada por variante e os contadores agregados incluem trabalho de kernel e de outros processos nas CPUs reservadas. O próximo passo é repetir A/B/B/A em janela sustentada com os contadores por núcleo e o gerador independente. O índice `LuminorP7Recovery:/root/luminor-p7/p2-send-order-stat-cores.52chkP/validated.sha256` tem SHA-256 `e065401991b7467b051a234eba2d57a2954c3a374a8cdbf737fc8941f86e77e3`. O resumo separado `interval-summary.json` tem SHA-256 `04a96647ec87612ac230331053d60ad77e690dcdb97b5d9d2281e086ea435c30`.
