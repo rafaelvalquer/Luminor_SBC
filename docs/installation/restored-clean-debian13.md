@@ -1,5 +1,13 @@
 # Restauração integrada em Debian 13 limpo
 
+## Restauração e reboot do Ladder b2 em 67b1d9aa
+
+A prova repetiu o backup e o restore em duas VMs Debian 13 sem NIC no Ryzen com a revisão df591c47 e o bundle 67b1d9aa. O listener mTLS nomeado usou 192.168.56.21:5061 e o contexto b2 reproduziu o bind no runtime. O Ladder de cada chamada registrou cinco mensagens de ingresso e cinco de egresso. O restore recusou digest incorreto e chave ausente, manteve o disco de backup somente para leitura e preservou o histórico original.
+
+Depois do reboot, nove unidades estavam ativas e o arquivo de runtime e o socket mTLS voltaram com o contexto b2. O destino preservou quatro hashes de estado, schema 23, 20 mensagens TLS, um recibo de restauração, HTTP 200 e zero sessões NG. Os inventários dos guests coincidem em 501 pacotes instalados, incluindo os 32 distribuídos.
+
+As evidências estão em LuminorP7Recovery:/root/luminor-p7/v010-restore-b2-qualify.BljzKk. O índice conjunto tem SHA-256 157d7a4bd51357c7f595c070463093027a0899b1d50ed2cc4179bcbaa495874b, o de origem 90e861217f16ab5580184a1b5d886d0f5b7d4d77e53cfcd3d0c7dc0c3d33b8d7 e o de destino 52e1775798d590c9bbec48f52d1380d125bbd76c54411eaa00106939ba6c3d59. O PCAP do destino tem SHA-256 c64df81d8d6c715f505500e3a246c168b4d6cc9eaf2046ac81055a26097538b3.
+
 ## Backup, restauração e reboot em 8a50af4d
 
 Duas VMs Debian 13 sem NIC no Ryzen instalaram o bundle 8a50af4d com a revisão administrativa 67ad3e7e e schema PostgreSQL 23. Na origem, o perfil mTLS W2 foi publicado e completou uma chamada antes do backup. O manifesto do backup tem SHA-256 33ed5f989f2b1fec4d5c34736c4e93e25450b9a88a8cdd08d02c2647ec03a9ff. O destino montou o backup somente para leitura, recusou digest incorreto e chave TLS ausente, e preservou o estado nas duas recusas.
