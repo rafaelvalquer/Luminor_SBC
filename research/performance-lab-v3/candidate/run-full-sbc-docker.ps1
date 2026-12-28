@@ -26,6 +26,11 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 if ($Calls % 8 -ne 0) { throw 'Divida as chamadas igualmente pelos oito shards.' }
+# Espelha o contrato de --p4-rtp-quiet no gerador antes de criar recursos Docker.
+$quietAndMarginMs = 1160
+if ((50 * $Calls) % $Caps -ne 0 -or (1000 * $Window - $quietAndMarginMs) * $Caps -le 1000 * $Calls) {
+    throw 'A janela do Perfil F deve exceder a duração do diálogo mais 1,160 s, com mídia em múltiplos de 20 ms.'
+}
 if ([bool]$SippBinary -xor [bool]$SippSha256) {
     throw 'Informe SippBinary e SippSha256 juntos para trocar o gerador.'
 }
