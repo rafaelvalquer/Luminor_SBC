@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from audit_p4_udp_stage import audit, digest, event_observations
+from audit_p4_udp_wait import correlate
 from audit_bridge_udp_stage import BUFFER_CAPACITY, BUFFER_HEADER, BUFFER_MAGIC, BUFFER_RECORD
 
 
@@ -179,6 +180,28 @@ class P4UdpAuditTests(unittest.TestCase):
         self.assertEqual(packet["ingress_to_recv_return_ns"], 1_200_000)
         self.assertEqual(packet["recv_return_to_send_entry_ns"], 4_290_000)
         self.assertEqual(packet["recv_host_tid"], 84866)
+        trace = {
+            "inputs_sha256": report["inputs_sha256"],
+            "windows": {"first_rtp_sample": {
+                "status": "PASS",
+                "window_host_monotonic_ns": report["trace_payload_window_monotonic_ns"],
+                "window_boundary_uncertainty_ns": report["trace_clock_uncertainty_ns"],
+                "ready_intervals": {"ng_port": 22253, "by_host_tid": {"84866": [
+                    (901_000_000, 905_000_000, 20, False),  # A maior espera não coincide.
+                    (920_200_000, 920_400_000, 20, False),
+                    (920_550_000, 920_900_000, 20, False),
+                    (922_000_000, 923_000_000, 20, False),
+                ]}},
+            }},
+        }
+        delayed, = correlate(report, trace)["packets"]
+        self.assertEqual(delayed["observed_ready_wait_before_recv_lower_ns"], 499_000)
+        self.assertEqual(delayed["observed_ready_wait_before_recv_upper_ns"], 550_000)
+        self.assertEqual(delayed["recv_thread_ready_wait_until_send_entry_ns"], 1_000_000)
+        self.assertFalse(delayed["packet_interval_crosses_window"])
+        trace["windows"]["first_rtp_sample"]["ready_intervals"]["ng_port"] = 22252
+        with self.assertRaisesRegex(ValueError, "outra instância"):
+            correlate(report, trace)
         self.write(payload=rtp + b"\x01")
         with self.assertRaisesRegex(ValueError, "preenchimento inválido"):
             audit(self.directory)

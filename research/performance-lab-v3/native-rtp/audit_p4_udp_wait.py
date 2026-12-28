@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cruza os ingressos UDP mais lentos com a maior espera pronta do mesmo poller."""
+"""Cruza atrasos UDP com esperas prontas rastreadas nas threads RTPengine."""
 
 import argparse
 import json
@@ -7,6 +7,50 @@ from pathlib import Path
 
 from audit_bridge_udp_stage import digest
 from audit_p4_udp_stage import SCOPES
+
+
+def ready_overlap(intervals, start, end):
+    return sum(max(0, min(end, stop) - max(start, begin)) for begin, stop, _, _ in intervals)
+
+
+def correlate_forwarding(udp, window, uncertainty):
+    timeline = window.get("ready_intervals")
+    if timeline is None:
+        raise ValueError("Regenere o relatório tracefs com o exportador de esperas G.729.")
+    if timeline["ng_port"] != udp["ng_port"]:
+        raise ValueError("As esperas prontas pertencem a outra instância.")
+    by_tid = timeline["by_host_tid"]
+    low, high = udp["wall_clock_offset_ns"]
+    start, stop = window["window_host_monotonic_ns"]
+    for intervals in by_tid.values():
+        previous = start
+        for begin, end, _, _ in intervals:
+            if not previous <= begin < end <= stop:
+                raise ValueError("Linha do tempo de esperas prontas inválida.")
+            previous = end
+
+    rows = []
+    for packet in udp["longest_unique_forwarding"]:
+        recv_waits = by_tid[str(packet["recv_host_tid"])]
+        send_waits = by_tid[str(packet["send_host_tid"])]
+        ingress = packet["ingress_realtime_ns"]
+        received = packet["recv_return_monotonic_ns"]
+        sent = packet["send_enter_monotonic_ns"]
+        first_ingress, last_ingress = ingress - high - uncertainty, ingress - low + uncertainty
+        rows.append({
+            **packet,
+            "observed_ready_wait_before_recv_lower_ns": ready_overlap(recv_waits, last_ingress, received),
+            "observed_ready_wait_before_recv_upper_ns": ready_overlap(recv_waits, first_ingress, received),
+            "recv_thread_ready_wait_until_send_entry_ns": ready_overlap(recv_waits, received, sent),
+            "send_thread_ready_wait_since_recv_return_ns": ready_overlap(send_waits, received, sent),
+            "packet_interval_crosses_window": first_ingress < start or last_ingress > stop or sent > stop,
+        })
+    return {
+        "status": "PASS" if rows else "INCONCLUSIVE",
+        "scope": "observed_ready_wait_overlap_not_causal_attribution",
+        "capacity_eligible": False,
+        "ng_port": udp["ng_port"], "clock_uncertainty_used_ns": uncertainty, "packets": rows,
+    }
 
 
 def correlate(udp, scheduler):
@@ -22,6 +66,8 @@ def correlate(udp, scheduler):
     uncertainty = max(udp["trace_clock_uncertainty_ns"])
     if uncertainty != max(window["window_boundary_uncertainty_ns"]):
         raise ValueError("Auditores registraram incertezas de relógio diferentes.")
+    if "longest_unique_forwarding" in udp:
+        return correlate_forwarding(udp, window, uncertainty)
     waits = {row["host_tid"]: row for row in window["cpu_occupancy"]["poller_longest_waits"]
              if row["ng_port"] == udp["ng_port"] and not row["window_clipped"]}
     low, high = udp["wall_clock_offset_ns"]

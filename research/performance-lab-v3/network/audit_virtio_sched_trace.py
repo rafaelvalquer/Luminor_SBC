@@ -190,7 +190,7 @@ def durations(values):
 
 
 class TaskTrace:
-    def __init__(self, window):
+    def __init__(self, window, *, collect_ready_intervals=False):
         self.window = window
         self.running = None
         self.off = None
@@ -200,6 +200,7 @@ class TaskTrace:
         self.cpus_observed = set()
         self.last_dispatch_cpu = None
         self.longest_ready_wait = None
+        self.ready_intervals = [] if collect_ready_intervals else None
 
     def interval(self, metric, start, end):
         if end < start:
@@ -238,10 +239,12 @@ class TaskTrace:
         observed_start, observed_end = max(left, start), min(right, end)
         if observed_end <= observed_start:
             return
+        observed = (observed_start, observed_end, cpu, observed_start != start or observed_end != end)
+        if self.ready_intervals is not None:
+            self.ready_intervals.append(observed)
         previous = self.longest_ready_wait
         if previous is None or observed_end - observed_start > previous[1] - previous[0]:
-            self.longest_ready_wait = (observed_start, observed_end, cpu,
-                                       observed_start != start or observed_end != end)
+            self.longest_ready_wait = observed
 
     def switch_in(self, at, cpu):
         if self.running is not None:
@@ -384,7 +387,7 @@ def occupancy_report(events, tasks, by_tid, occupancy_cpus, window):
     return {"cpus": cpus, "poller_longest_waits": poller_waits}
 
 
-def analyze(lines, meta, bridge):
+def analyze(lines, meta, bridge, *, ready_intervals_ng_port=None):
     if meta.get("clock", "mono") != "mono":
         raise ValueError("ftrace sem relógio monotônico comum")
     tasks = checked_tasks(meta["tasks"])
@@ -407,7 +410,13 @@ def analyze(lines, meta, bridge):
     cost = integer(meta["collector_cpu_ns"], "collector_cpu_ns")
     wall, window, uncertainty = clock_window(meta["anchors"], bridge, trace_start, trace_end)
     events = read_events(lines, tasks, cpus, trace_start, trace_end, occupancy_cpus)
-    by_tid = {tid: TaskTrace(window) for tid in tasks}
+    by_tid = {
+        tid: TaskTrace(window, collect_ready_intervals=(
+            ready_intervals_ng_port is not None and task.get("ng_port") == ready_intervals_ng_port
+            and task.get("role") == "rtpengine"
+        ))
+        for tid, task in tasks.items()
+    }
     event_counts = Counter()
     for event in events:
         if event.out in by_tid:
@@ -435,6 +444,12 @@ def analyze(lines, meta, bridge):
     }
     if occupancy_cpus:
         report["cpu_occupancy"] = occupancy_report(events, tasks, by_tid, occupancy_cpus, window)
+    if ready_intervals_ng_port is not None:
+        report["ready_intervals"] = {
+            "ng_port": ready_intervals_ng_port,
+            "by_host_tid": {str(tid): task.ready_intervals for tid, task in by_tid.items()
+                            if task.ready_intervals is not None},
+        }
     return report
 
 

@@ -76,6 +76,19 @@ class VirtioSchedTraceTest(unittest.TestCase):
         self.assertEqual(idle["events"], 0)
         self.assertIsNone(idle["runnable_wait"]["p99_ns"])
 
+    def test_exports_all_ready_intervals_for_selected_relay_only(self):
+        meta = deepcopy(META)
+        meta["tasks"][0].update(role="rtpengine", ng_port=22253)
+        meta["tasks"][1].update(role="rtpengine", ng_port=22252)
+        self.assertNotIn("ready_intervals", analyze(TRACE, meta, BRIDGE))
+        report = analyze(TRACE, meta, BRIDGE, ready_intervals_ng_port=22253)
+        self.assertEqual(report["ready_intervals"], {
+            "ng_port": 22253,
+            "by_host_tid": {"123": [(1_050_000_000, 1_080_000_000, 1, False),
+                                    (1_200_000_000, 1_230_000_000, 0, False),
+                                    (1_460_000_000, 1_500_000_000, 1, False)]},
+        })
+
     def test_accepts_wake_to_dispatch_when_initial_sleep_start_is_unobserved(self):
         trace = [wake("1.100000"), switch("1.200000", 0, False), switch("1.300000", 0, True)]
         worker = analyze(trace, META, BRIDGE)["tasks"][0]

@@ -174,9 +174,15 @@ def audit(run, setup=None, first_rtp_only=False, pause=None, *, rtp_sample=None)
             else:
                 outside.append("worst_first_trying")
     reports = {}
+    udp_probe = result.get("bridge_udp_stage", {})
+    g729_ng = udp_probe.get("ng_port") if udp_probe.get("codec") == "G729" else None
+    if g729_ng is not None and (g729_ng not in expected_ports or udp_probe["sample"] != 1):
+        raise ValueError("A sonda G.729 não corresponde à amostra ou à instância rastreada.")
     for name, (start, stop) in windows.items():
         with trace_path.open(encoding="utf-8") as trace:
-            reports[name] = analyze(trace, window_metadata, {"host_window_start": start, "host_window_end": stop})
+            kwargs = {"ready_intervals_ng_port": g729_ng} if g729_ng is not None and name == "first_rtp_sample" else {}
+            reports[name] = analyze(trace, window_metadata, {"host_window_start": start, "host_window_end": stop},
+                                    **kwargs)
     main_window = next(iter(windows))
     observed_roles = {task["role"] for task in reports[main_window]["tasks"] if task["running"]["total_ns"] > 0}
     if observed_roles != set(meta["engines"]):
