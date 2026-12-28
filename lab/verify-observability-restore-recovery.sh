@@ -51,7 +51,7 @@ config = tools["settings"](tools["BASE"] / "observability-compiler.env")
 capture_id = capture["w2_capture_id"](config, tools)
 if capture_id is None:
     raise RuntimeError("the verifier requires a provisioned W2 profile")
-expected_counts = restore["snapshot_manifest"](source, digest, config[capture["NODE_KEY"]], capture_id)
+expected_counts, _ = restore["snapshot_manifest"](source, digest, config[capture["NODE_KEY"]], capture_id)
 tables = capture["count_tables"](capture_id)
 query = "SELECT " + ", ".join(f"(SELECT count(*) FROM luminor.{table})" for table in tables)
 counts = [int(value) for value in restore["db"](

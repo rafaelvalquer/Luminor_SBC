@@ -40,6 +40,8 @@ ctl=/opt/luminor/sbc/bin/luminorctl
 
 No Call Intelligence, localize o Call-ID e compare as tentativas do Routing Trace com o SIP Ladder. Confira os destinos e a causa final no CDR. Se houver suspeita de mídia, compare o codec observado pela CLI com o SDP no Ladder. Para coletar um PCAP, delimite interface, endpoints e duração no executor habilitado. Guarde o arquivo no armazenamento privado de suporte. [CLI](../development/cli-v2/CLI_REFERENCE.md) · [Diagnósticos](../development/cli-v2/DIAGNOSTICS.md) · [Operação da captura](packet-capture.md#operação-da-captura)
 
+Para registrar o codec recebido por perna, habilite `observability.media_codec_history` no perfil Standard e publique a revisão com o coletor compatível ativo. Encerre uma chamada de teste e confira os codecs na observação de mídia da tentativa no Call Intelligence. Se a guarda desabilitar a emissão na partida, restabeleça a saúde do coletor e execute uma nova ativação na janela de manutenção. [Contrato do histórico](management-api.md#codec-recebido-por-tentativa)
+
 Se a API, o Node Agent ou o PostgreSQL estiverem indisponíveis, use os diagnósticos locais para verificar sinalização e mídia separadamente. Após retomar a administração, confira a saúde do coletor e se CDR, Routing Trace e Ladder voltaram a refletir as chamadas. Para recuperação em outro Debian, valide os manifestos do bundle e do backup, prepare armazenamento dedicado e credenciais no destino e confira os arquivos, a chamada e o histórico após restaurar. [Restauração em Debian limpo](restored-clean-debian13.md)
 
 ## Preparar o conjunto distribuível
