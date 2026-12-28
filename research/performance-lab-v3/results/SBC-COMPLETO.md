@@ -158,6 +158,8 @@ Na ordem inversa, o 2×2 passou novamente nos sete gates e no replay, com 60,31 
 
 Em c544/60 s a 10 CAPS, o 2×2 completou 1.196 chamadas, média de 545,008 sessões, CDR aprovado e drenagem a zero. Consumiu 62,87 s de CPU e 366,87 MiB de RSS de pico, com 27,51% do orçamento do gerador. O p99 SIP de parede foi de 23,077 ms. No primeiro recorte, o p99 RTP foi de 8,161 ms na ida e 7,521 ms na volta, com 205 direções acima de 5 ms de p95. O offset dos datagramas de controle próximos desse recorte variou 0,078 ms. A captura contínua convencional passou. O resultado ficou inválido pelo gate de latência, e o replay monotônico também falhou na correlação SIP/NG. O refinamento usa c520, entre os dois patamares. [Artefatos](../EXECUTION_STATE.json)
 
+Em c520/60 s a 10 CAPS, o 2×2 completou 1.172 chamadas, média de 521,017 sessões, CDR aprovado e drenagem a zero. Consumiu 57,08 s de CPU e 365,00 MiB de RSS de pico. O gerador usou 22,73% do orçamento e o p99 SIP de parede foi de 27,065 ms. O primeiro recorte teve p99 RTP de 13,245 ms na ida e 11,100 ms na volta, com 288 direções acima de 5 ms de p95. A captura contínua, a correlação monotônica SIP/NG e o CDR passaram. O replay confirmou a reprovação do primeiro recorte. O executor inicia a sonda do Console no início da janela. O primeiro recorte coincidiu com essa atividade em c496, c520 e c544, inclusive na rodada c496 aprovada. A coincidência delimita o intervalo a instrumentar. [Artefatos](../EXECUTION_STATE.json)
+
 ### Ryzen 9 5950X
 
 | Cenário | Referência de concorrência | Limite e ponto de partida |

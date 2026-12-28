@@ -377,6 +377,14 @@
       "sbc_peak_rss_mib": 361.43,
       "residual_ng_sessions": 0
     },
+    "pcmu_c496_reverse_first_arm": {
+      "classification": "EM_EXECUCAO",
+      "directory": "E:/Luminor-SBC-evidence/passthrough_g711-c496-w60-i2-20261228-014634-a9134a9259",
+      "instances": 2,
+      "calls_requested": 496,
+      "caps": 10,
+      "seconds": 60
+    },
     "g729_c496_first_pair": {
       "classification": "PAR_VALIDO_ORDEM_DIRETA",
       "pair_report_relative_path": "compare-c496-g729.json",
@@ -464,14 +472,32 @@
       "residual_ng_sessions": 0
     },
     "g729_c520_candidate": {
-      "classification": "EM_EXECUCAO",
-      "directory": "E:/Luminor-SBC-evidence/passthrough_g729-c520-w60-i2-20261228-013750-672397744b",
+      "classification": "INVALID_MEASUREMENT_LATENCIA_RTP_CONFIRMADA_NO_REPLAY",
+      "directory": "E:/Luminor-SBC-evidence/passthrough_g729-c520-w60-i2-20261228-013914-5a44ff6f47",
+      "result_sha256": "71c5313b41c0e1a0cae6f59c400fe9c7dd1007b0ec63ff7766f4b1dc7efcee65",
+      "clock_audit_sha256": "b60baff847da3beb89207f48fd63d87b393d52fbb9f0e2404795a049a382cae3",
+      "wire_audit_sha256": "b3c2a426e8cee1aaab87e6eb40556eee26e45bfdf1a26795b92d13a7e2cc7b53",
+      "audit_directory": "audit.USxWd20l",
+      "rtp_slice_clock_offsets_sha256": "8f115e79fbcb0f914dff5102d029406d0a7514a98fafb48cec98ab5254ce4c8a",
+      "rejected_preflight_directory": "E:/Luminor-SBC-evidence/passthrough_g729-c520-w60-i2-20261228-013750-672397744b",
+      "rejected_preflight_reason": "Observador WSL sem leitura válida; não houve carga nessa tentativa",
       "instances": 2,
       "calls_requested": 520,
       "caps": 10,
-      "seconds": 60
+      "seconds": 60,
+      "calls_completed": 1172,
+      "calls_active_mean": 521.017,
+      "caps_observed": 10.0,
+      "sip_wall_p99_ms": 27.065,
+      "rtp_worst_p99_by_direction_ms": 13.245,
+      "rtp_first_slice_directions_over_p95_gate": 288,
+      "rtp_first_slice_control_clock_range_ms": 0.067383,
+      "sbc_cpu_seconds": 57.08,
+      "generator_cpu_percent_of_budget": 22.733,
+      "sbc_peak_rss_mib": 365.0,
+      "residual_ng_sessions": 0
     },
-    "next": "Concluir o G.729 c520 e auditar os recortes e a correlação SIP/NG. Qualificar relógio antes de nova confirmação pareada de CPU. Em PCMU, repetir c496 em ordem inversa com o mesmo orçamento."
+    "next": "Manter G.729 c496 como maior patamar aprovado e diagnosticar a cauda no início da janela antes de nova subida. Concluir a repetição PCMU c496 em ordem inversa com o mesmo orçamento."
   },
   "hostinger_standard_rc2_repeat": {
     "classification": "FAIL_LATENCIA_INTERNA",
