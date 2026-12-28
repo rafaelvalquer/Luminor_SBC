@@ -248,6 +248,8 @@ Os patamares de cinco minutos e a eficiência pareada usam recortes distintos. O
 
 ## Comparativo por máquina
 
+No Ryzen WSL2 nativo, o controle G.729 1×4 c600 a 10 CAPS foi interrompido por concorrência observada. O replay do PCAP parcial do sidecar restringiu a sinalização aos oito endereços de ingresso e ao IP do SBC, deduplicou por origem e Call-ID e contou 1.552 INVITEs com 200 e 1.380 BYEs com 200 ligados à oferta inicial. A simultaneidade SIP observada atingiu 603 e a captura terminou com 172 diálogos sem confirmação de BYE. Essa contagem não mede sessões residuais no daemon. Faltam o resultado terminal, os contadores finais da captura e a auditoria de mídia e CDR. O patamar segue sem aprovação nessa bancada. [Hash e contagens](../EXECUTION_STATE.json)
+
 CPU legada em percentual usa o orçamento de vCPUs do SBC. CPU candidata em segundos é a soma dos processos do SBC na janela indicada. O ganho de eficiência vem de pares elegíveis do SBC completo. As diferenças entre maior patamar legado e maior patamar do SBC completo descrevem o alcance das evidências de cada perfil.
 
 ### Ryzen 9 5950X, quatro vCPUs SBC

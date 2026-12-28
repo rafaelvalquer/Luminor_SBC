@@ -8,6 +8,20 @@
     "diagnostic_manifest_sha256": "6cfc5a3316af64bdc692df295927f5a1f87f288d64eac00ae30368da045dcc24",
     "contention_at_utc": "2026-12-28T18:34:32.629173919Z",
     "terminal_result": "MISSING",
+    "partial_ingress_sip_replay": {
+      "classification": "DIAGNOSTIC_ONLY",
+      "wall_pcap_sha256": "35fe7cca415288e78d9ed143b037eae10ba6f2217b0cedd7a64a3d5d6e4eb135",
+      "capture_final_counters_available": false,
+      "unique_invites": 1552,
+      "unique_invite_200": 1552,
+      "unique_bye_200_linked_to_invite_200": 1380,
+      "observed_active_peak": 603,
+      "observed_dialogs_without_bye_200_at_capture_end": 172,
+      "first_observed_epoch": "1798482674.649118000",
+      "first_600_observed_epoch": "1798482734.554677000",
+      "last_observed_epoch": "1798482872.719301000",
+      "tshark_exit_code": 0
+    },
     "preserve_partial_scratch_revision": "f8335f9789d2dcbc97a8cd2a9c6ad925fb324e0c"
   },
   "ryzen_native_full_bridge_c32": {
