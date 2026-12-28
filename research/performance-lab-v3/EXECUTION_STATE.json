@@ -1,5 +1,19 @@
 {
   "schema": 1,
+  "ryzen_native_g729_c600_candidate_interrupted": {
+    "classification": "INVALID_MEASUREMENT",
+    "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c600-4x1-20261228-194217",
+    "window_start_utc": "2026-12-28T19:43:45.047965Z",
+    "window_end_planned_utc": "2026-12-28T19:45:15.047965Z",
+    "contended_at_utc": "2026-12-28T19:44:41.825009289Z",
+    "qemu_pid": 16244,
+    "qemu_launcher": "run-v010-r3-admin-continuity.sh",
+    "completed_calls": 617,
+    "result_sha256": "8241b07b7b1ca99a8841b677c4a041800f1043db39ba9aa1308659416f18bef4",
+    "local_observations_sha256": "e7127ad04c0f0c0e47654108d1036df58a14095d34bbf601ce2be0747fc0c309",
+    "external_observations_sha256": "537c629c00632faea0b90bf61e9998b3b972acc9dfeb9e77ea7e11d629460c7b"
+  },
   "ryzen_native_g729_c600_control_approved": {
     "classification": "PASS_CONTROL_FULL_SBC",
     "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",

@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O primeiro 4×1 nativo c600 após o controle aprovado foi interrompido às 19:44:41 UTC, 56,777 s depois do início da janela sustentada, quando a regressão `run-v010-r3-admin-continuity.sh` iniciou QEMU. O resultado terminal registra 617 chamadas concluídas e `INVALID_MEASUREMENT`. Repita somente o 4×1 em janela exclusiva antes de considerar o avanço de carga. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O controle nativo G.729 1×4 aprovou c600/90 s a 10 CAPS no Perfil F completo. Concluiu 1.552 chamadas, média de 601,011 ativas, RSS de 331,17 MiB e 20,226 µs de CPU SBC por pacote NG. O replay monotônico mediu SIP p99 de entrada de 2,381 ms na sustentação. O primeiro recorte teve RTP p99 de 0,357 ms. O replay auditou 18.624.002 registros, 1.552 origens CDR e zero perda, duplicação ou reordenação em 2.962 direções estáveis. As duas séries de observação passaram. O 4×1 deve usar os mesmos insumos e a mesma revisão. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O emulador Android encerrou e o preflight do Ryzen liberou a retomada do G.729 c600. Uma nova VM da regressão `run-v010-r3-g729-observed.sh` apareceu às 19:20:31 UTC. O observador local interrompeu o controle 1×4 antes da janela sustentada. A captura parcial contém 308 Call-IDs com INVITE e resposta 200, sem resultado terminal ou contadores finais de captura. O par continua pendente de janela exclusiva. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
