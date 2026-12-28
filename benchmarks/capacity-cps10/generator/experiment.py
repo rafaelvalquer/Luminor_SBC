@@ -47,6 +47,8 @@ P5_VETH_DRAIN_MS = 160
 P5_VETH_PCMA_BYTES = 640 * 160
 P4_RTP_QUIET_MS = 160
 P4_SAMPLE_GUARD_S = 0.25
+P4_SCHED_SLICE_S = 6
+P4_SCHED_RTP_MARGIN_S = 1.0
 SIPP_EXIT_RTPCHECK_FAILED = 253  # EXIT_RTPCHECK_FAILED (-3) truncado pelo SO
 SIPP_FAULT_EXIT_CODES = {
     -getattr(signal, name) for name in ("SIGABRT", "SIGBUS", "SIGFPE", "SIGILL", "SIGSEGV")
@@ -586,6 +588,8 @@ def main() -> int:
                         help="diagnóstico isolado de escalonamento das duas engines")
     parser.add_argument("--bridge-sched-slice", nargs=2, type=float, metavar=("OFFSET", "DURATION"),
                         help="janela de escalonamento em segundos a partir do lançamento do SIPp")
+    parser.add_argument("--bridge-sched-rtp-sample", type=int, choices=(1, 2, 3),
+                        help="alinha o tracefs ao recorte RTP selecionado no Bridge P4")
     parser.add_argument("--bridge-sched-buffer-kib", type=int, default=None,
                         help="buffer tracefs por CPU, em KiB")
     parser.add_argument("--bridge-sched-cpu-occupancy", action="store_true",
@@ -667,6 +671,15 @@ def main() -> int:
         not args.p4_full_services or args.calls > 752 or args.window > 120 or args.caps != 10
     ):
         parser.error("tracefs P4 exige SBC completo, 10 CAPS, até c752 e até 120 s")
+    if args.bridge_sched_rtp_sample is not None and (
+        not args.bridge_engine_sched or not args.p4_full_services or args.bridge_sched_slice
+        or args.bridge_sched_rtp_sample > args.rtp_sample_count
+    ):
+        parser.error("--bridge-sched-rtp-sample exige tracefs P4, amostra existente e janela automática")
+    if args.bridge_sched_rtp_sample is not None and args.rtp_sample_seconds is not None:
+        duration = args.rtp_sample_seconds
+        if not 0 < duration <= P4_SCHED_SLICE_S - 2 * (P4_SCHED_RTP_MARGIN_S + rtp_guard_s):
+            parser.error("--rtp-sample-seconds deve caber no tracefs com guardas e margens")
     if args.bridge_engine_sched:
         links = json.loads(run_cmd(["ip", "-j", "link", "show"], capture_output=True).stdout)
         if {link["ifname"] for link in links} != {"lo"} or any(
@@ -1102,6 +1115,9 @@ def main() -> int:
     cdr_probes = {}
     sip_order_log = None
     try:
+        rtp_offsets = rtp_sample_offsets(
+            args.window, rtp_sample_duration + 2 * rtp_guard_s, args.rtp_sample_count
+        ) if args.rtp_capture == "sample" else []
         if args.p4_full_services:
             from capacity_services import CapacityServices
             from p4_cdr import read_load_cdr_counts, verify_load_cdr
@@ -1272,7 +1288,11 @@ def main() -> int:
                 roots["rtpengine"] = {pid: start for pid, start in relay_instances.values()}
                 relay_ports = {pid: port for port, (pid, _) in relay_instances.items()}
                 if args.bridge_sched_slice is None:
-                    args.bridge_sched_slice = (call_duration_s + rate["stagger_last_s"] + settle, 6)
+                    offset = call_duration_s + rate["stagger_last_s"] + settle
+                    if args.bridge_sched_rtp_sample is not None:
+                        offset += max(0, rtp_offsets[args.bridge_sched_rtp_sample - 1] - P4_SCHED_RTP_MARGIN_S)
+                        result["bridge_sched_rtp_sample"] = args.bridge_sched_rtp_sample
+                    args.bridge_sched_slice = (offset, P4_SCHED_SLICE_S)
             trace_buffer = args.bridge_sched_buffer_kib or 8192
             arm_sched_trace = trace_stack.enter_context(bridge_sched_trace.observe(
                 roots, tracefs, helper, instance, out, args.bridge_sched_slice, trace_buffer,
@@ -1399,9 +1419,7 @@ def main() -> int:
             save_json(out / "veth-window.json", wire_window)
         topology_at = measurement_start + args.window / 2
         topology = result.get("rtpengine_topology")
-        rtp_schedule = [measurement_start + offset for offset in
-                        rtp_sample_offsets(args.window, rtp_sample_duration + 2 * rtp_guard_s, args.rtp_sample_count)
-                        ] if args.rtp_capture == "sample" else []
+        rtp_schedule = [measurement_start + offset for offset in rtp_offsets]
 
         # Acompanha com guarda de segurança; também impede execução indefinida.
         deadline = time.monotonic() + total_runtime_s + 120

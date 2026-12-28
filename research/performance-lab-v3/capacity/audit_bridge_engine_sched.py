@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "network"))
-from audit_virtio_sched_trace import analyze
+from audit_virtio_sched_trace import analyze, clock_window
 
 
 def verify_roster(meta, p4=None):
@@ -61,29 +61,39 @@ def bounded_coverage(meta):
     return covered
 
 
-def first_rtp_window(run, result, covered):
-    samples = result["rtp_samples"]
-    if covered is None or not samples:
+def rtp_window_for_sample(run, result, covered, sample_number):
+    attempts = result["rtp_capture_attempts"]
+    if covered is None or not attempts:
         raise ValueError("Rastreio P4 sem fatia de escalonamento ou recorte RTP.")
-    sample = samples[0]
-    capture = sample["capture_file"]
-    name = capture["path"]
+    if type(sample_number) is not int or not 1 <= sample_number <= len(attempts):
+        raise ValueError("Número do recorte RTP fora da rodada.")
+    attempt = attempts[sample_number - 1]
+    name = attempt["path"]
     if not name or Path(name).name != name:
         raise ValueError("Arquivo de recorte RTP fora da rodada.")
+    samples = [sample for sample in result["rtp_samples"]
+               if (sample.get("capture_file") or {}).get("path") == name]
+    if len(samples) != 1 or sum(row["path"] == name for row in attempts) != 1:
+        raise ValueError(f"Recorte RTP {sample_number} sem análise única.")
+    sample = samples[0]
+    capture = sample["capture_file"]
     path = run / name
     with path.open("rb") as stream:
         fingerprint = file_digest(stream, "sha256").hexdigest()
-    attempts = [attempt for attempt in result["rtp_capture_attempts"] if attempt["path"] == name]
     if (not sample.get("available") or sample.get("packet_cap_hit")
-            or len(attempts) != 1 or attempts[0].get("exit_status") != 0
+            or attempt.get("exit_status") != 0
             or fingerprint != capture["sha256"] or path.stat().st_size != capture["bytes"]
             or sample["capture_log_dropped"] != "0 packets dropped by kernel"):
         raise ValueError("Recorte RTP P4 divergente, incompleto ou com descarte.")
     left, right = (Decimal(str(value)) for value in sample["payload_window_epoch"])
-    captured_from, captured_until = (Decimal(str(attempts[0][key])) for key in ("start", "end"))
+    captured_from, captured_until = (Decimal(str(attempt[key])) for key in ("start", "end"))
     if not covered[0] <= captured_from <= left < right <= captured_until <= covered[1]:
-        raise ValueError("Fatia de escalonamento não cobre integralmente o primeiro recorte RTP.")
+        raise ValueError(f"Fatia de escalonamento não cobre integralmente o recorte RTP {sample_number}.")
     return (left, right), (captured_from, captured_until), (name, fingerprint)
+
+
+def first_rtp_window(run, result, covered):
+    return rtp_window_for_sample(run, result, covered, 1)
 
 
 def anchors_covering_capture(anchors, capture):
@@ -98,7 +108,7 @@ def anchors_covering_capture(anchors, capture):
     return anchors[first:last + 1]
 
 
-def audit(run, setup=None, first_rtp_only=False, pause=None):
+def audit(run, setup=None, first_rtp_only=False, pause=None, *, rtp_sample=None):
     result_path = run / "result.json"
     metadata_path = run / "bridge-sched-meta.json"
     trace_path = run / "bridge-sched-trace.txt"
@@ -114,20 +124,34 @@ def audit(run, setup=None, first_rtp_only=False, pause=None):
     if meta.get("sampling_plan_s") is not None:
         covered = bounded_coverage(meta)
         windows = {"trace_slice": covered}
+    restricted_rtp = first_rtp_only or rtp_sample is not None
+    if restricted_rtp and (not expected_ports or setup is not None):
+        raise ValueError("A análise restrita exige recorte RTP P4 e exclui a janela SIP.")
+    if first_rtp_only and rtp_sample is not None:
+        raise ValueError("Escolha apenas uma opção de seleção de recorte RTP.")
+    selected_sample = result.get("bridge_sched_rtp_sample")
+    if restricted_rtp and selected_sample is not None and selected_sample != (rtp_sample or 1):
+        raise ValueError("Recorte RTP solicitado diverge do seletor da rodada.")
+    if pause is not None and not restricted_rtp:
+        raise ValueError("A pausa RTP exige análise restrita a um recorte.")
     input_sha256 = {}
     window_metadata = meta
     if expected_ports:
-        rtp_window, capture_window, (name, hashed) = first_rtp_window(run, result, covered)
-        windows["first_rtp_sample"] = rtp_window
+        sample_number = 1 if rtp_sample is None else rtp_sample
+        rtp_window, capture_window, (name, hashed) = rtp_window_for_sample(run, result, covered, sample_number)
+        window_name = "first_rtp_sample" if sample_number == 1 else f"rtp_sample_{sample_number}"
         input_sha256[name] = hashed
-    if first_rtp_only:
-        if not expected_ports or setup is not None:
-            raise ValueError("A análise restrita exige recorte RTP P4 e exclui a janela SIP.")
-        windows = {"first_rtp_sample": rtp_window}
-        window_metadata = {**meta, "anchors": anchors_covering_capture(meta["anchors"], capture_window)}
+        if restricted_rtp:
+            windows = {window_name: rtp_window}
+            anchors = anchors_covering_capture(meta["anchors"], capture_window)
+            window_metadata = {**meta, "anchors": anchors}
+            if rtp_sample is not None:
+                capture_start, capture_end = capture_window
+                clock_window(anchors, {"host_window_start": capture_start, "host_window_end": capture_end},
+                             meta["tracing_start_ns"], meta["tracing_end_ns"])
+        else:
+            windows[window_name] = rtp_window
     if pause is not None:
-        if not first_rtp_only:
-            raise ValueError("A pausa RTP exige análise restrita ao primeiro recorte.")
         pause_data = json.loads(pause.read_bytes())
         if (pause_data["ng_port"] not in expected_ports or pause_data["capture"] != name
                 or pause_data["capture_sha256"] != hashed
@@ -165,7 +189,8 @@ def audit(run, setup=None, first_rtp_only=False, pause=None):
         input_sha256[path.name] = file_digest_path(path)
     return {"run_id": result["run_id"], "bridge_classification": result["classification"],
             "inputs_sha256": input_sha256,
-            "first_rtp_only": first_rtp_only,
+            "first_rtp_only": first_rtp_only or rtp_sample == 1,
+            **({"rtp_sample": rtp_sample} if rtp_sample is not None else {}),
             "sampling_plan_s": meta.get("sampling_plan_s"), "sampling": meta.get("sampling"),
             "outside_trace": outside, "windows": reports}
 
@@ -182,9 +207,12 @@ def main():
     scope.add_argument("--sip-setup", type=Path)
     scope.add_argument("--first-rtp-only", action="store_true",
                        help="Valida apenas a janela RTP, com âncoras cobrindo também as guardas da captura.")
-    parser.add_argument("--pause-report", type=Path, help="Relatório da pausa no mesmo PCAP do primeiro recorte.")
+    scope.add_argument("--rtp-sample", type=int, metavar="N",
+                       help="Valida somente o recorte RTP N (numeração a partir de 1) e suas guardas.")
+    parser.add_argument("--pause-report", type=Path, help="Relatório da pausa no mesmo PCAP do recorte selecionado.")
     args = parser.parse_args()
-    print(json.dumps(audit(args.trial, args.sip_setup, args.first_rtp_only, args.pause_report), indent=2))
+    print(json.dumps(audit(args.trial, args.sip_setup, args.first_rtp_only, args.pause_report,
+                           rtp_sample=args.rtp_sample), indent=2))
 
 
 if __name__ == "__main__":

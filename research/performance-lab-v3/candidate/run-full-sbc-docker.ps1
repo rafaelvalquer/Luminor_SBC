@@ -18,6 +18,7 @@ param(
     [switch]$SchedDiagnostic,
     [switch]$RotateRelayCpus,
     [switch]$SchedCpuOccupancy,
+    [ValidateRange(1,3)][int]$SchedRtpSample,
     [switch]$SipProcessOrder
 )
 
@@ -50,6 +51,9 @@ if ($RotateRelayCpus -and (!$SchedDiagnostic -or $Instances -ne 4)) {
 }
 if ($SchedCpuOccupancy -and (!$SchedDiagnostic -or $Instances -ne 4)) {
     throw 'A ocupação de CPUs exige diagnóstico de escalonamento Bridge 4×1.'
+}
+if ($SchedRtpSample -and !$SchedDiagnostic) {
+    throw 'A seleção de recorte RTP exige diagnóstico de escalonamento.'
 }
 if ($SipProcessOrder -and ($Mode -cne 'bridge' -or $Instances -ne 4 -or $Caps -ne 10 -or
         $Calls -gt 752 -or $Window -gt 120 -or $NgDiagnostic -or $SchedDiagnostic)) {
@@ -145,6 +149,7 @@ foreach ($relative in $sources) {
     sched_diagnostic = [bool]$SchedDiagnostic
     rotate_relay_cpus = [bool]$RotateRelayCpus
     sched_cpu_occupancy = [bool]$SchedCpuOccupancy
+    sched_rtp_sample = $SchedRtpSample
     sip_process_order = [bool]$SipProcessOrder
     shards = 8; source_sha256 = $sourceHashes
 } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM (Join-Path $out 'launch-profile.json')
@@ -226,6 +231,7 @@ try {
         '-e',"LUMINOR_DOCKER_SCHED_DIAGNOSTIC=$([int]$SchedDiagnostic.IsPresent)",
         '-e',"LUMINOR_DOCKER_ROTATE_RELAY_CPUS=$([int]$RotateRelayCpus.IsPresent)",
         '-e',"LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=$([int]$SchedCpuOccupancy.IsPresent)",
+        '-e',"LUMINOR_DOCKER_SCHED_RTP_SAMPLE=$SchedRtpSample",
         '-e',"LUMINOR_DOCKER_SIP_PROCESS_ORDER=$([int]$SipProcessOrder.IsPresent)"
     ) + $sippArgs + @(
         '--mount',"type=bind,source=$repo,target=/repo,readonly",

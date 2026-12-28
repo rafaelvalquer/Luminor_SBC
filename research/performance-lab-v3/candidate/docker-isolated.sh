@@ -12,11 +12,13 @@ sipp_sha256=${LUMINOR_DOCKER_SIPP_SHA256:-}
 sched_diagnostic=${LUMINOR_DOCKER_SCHED_DIAGNOSTIC:-0}
 rotate_relay_cpus=${LUMINOR_DOCKER_ROTATE_RELAY_CPUS:-0}
 cpu_occupancy=${LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY:-0}
+sched_rtp_sample=${LUMINOR_DOCKER_SCHED_RTP_SAMPLE:-0}
 sip_order=${LUMINOR_DOCKER_SIP_PROCESS_ORDER:-0}
 [[ $sip_order == 0 || $sip_order == 1 ]]
 [[ $sched_diagnostic == 0 || $sched_diagnostic == 1 ]]
 [[ $rotate_relay_cpus == 0 || ( $rotate_relay_cpus == 1 && $sched_diagnostic == 1 ) ]]
 [[ $cpu_occupancy == 0 || ( $cpu_occupancy == 1 && $sched_diagnostic == 1 ) ]]
+[[ $sched_rtp_sample == 0 || ( $sched_rtp_sample =~ ^[123]$ && $sched_diagnostic == 1 ) ]]
 [[ $quiet == 0 || ( $quiet == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ $sample_guard == 0 || ( $sample_guard == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ -z $port_reserve || $profile != standard-c16 ]]
@@ -87,6 +89,9 @@ if [[ $sched_diagnostic == 1 ]]; then
         [[ $instances == 4 ]]
         mode_args+=(--bridge-sched-cpu-occupancy)
         trace_buffer_kib=8192
+    fi
+    if [[ $sched_rtp_sample != 0 ]]; then
+        mode_args+=(--bridge-sched-rtp-sample "$sched_rtp_sample")
     fi
     tracefs=/clock-bin/tracefs
     helper=/clock-bin/trace-tid
