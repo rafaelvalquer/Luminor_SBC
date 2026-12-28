@@ -80,6 +80,59 @@ func TestMediaCodecHistoryRequirements(t *testing.T) {
 	}
 }
 
+func TestMediaRefusalHistoryRequirements(t *testing.T) {
+	const enabled = `{"observability":{"level":"standard","media_offer_refusal_history":true}}`
+	const disabled = `{"observability":{"level":"standard","media_offer_refusal_history":false}}`
+	const codecOnly = `{"observability":{"level":"standard","media_codec_history":true}}`
+	const both = `{"observability":{"level":"standard","media_codec_history":true,"media_offer_refusal_history":true}}`
+	mediaSubscription := strings.Replace(testRoutingSubscription, "E_LUMINOR_ROUTING_ATTEMPT", mediaObservationEvent, 1)
+	legacy := strings.Join([]string{testCdrSubscription, testRoutingSubscription, mediaSubscription}, "\n")
+	codecs := strings.Join([]string{mediaCodecRequirement, mediaCodecParameter, legacy}, "\n")
+	refusals := strings.Join([]string{mediaRefusalRequirement, mediaRefusalParameter, legacy}, "\n")
+	combined := strings.Join([]string{mediaRefusalRequirement, mediaRefusalParameter, codecs}, "\n")
+	for _, test := range []struct {
+		name, profile, artifact     string
+		wantCodec, wantRefusal, bad bool
+	}{
+		{"legacy", "{}", legacy, false, false, false},
+		{"disabled", disabled, legacy, false, false, false},
+		{"only m3", codecOnly, codecs, true, false, false},
+		{"only mf1", enabled, refusals, false, true, false},
+		{"both", both, combined, true, true, false},
+		{"undeclared mf1", codecOnly, combined, false, false, true},
+		{"legacy profile with mf1", "{}", refusals, false, false, true},
+		{"essential mf1", `{"observability":{"level":"essential","media_offer_refusal_history":true}}`, refusals, false, false, true},
+		{"null flag", `{"observability":{"level":"standard","media_offer_refusal_history":null}}`, legacy, false, false, true},
+		{"string flag", `{"observability":{"level":"standard","media_offer_refusal_history":"true"}}`, legacy, false, false, true},
+		{"marker alone", enabled, mediaRefusalRequirement + "\n" + legacy, false, false, true},
+		{"parameter alone", enabled, mediaRefusalParameter + "\n" + legacy, false, false, true},
+		{"duplicated parameter", enabled, mediaRefusalParameter + "\n" + refusals, false, false, true},
+		{"missing shared subscription", both, strings.Replace(combined, mediaSubscription, "", 1), false, false, true},
+		{"different media journal", enabled, strings.Replace(refusals, mediaSubscription,
+			strings.Replace(mediaSubscription, "/routing/events.log", "/media/events.log", 1), 1), false, false, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			policy, err := observabilityRequirements([]byte(test.profile), test.artifact)
+			if (err != nil) != test.bad || policy.mediaCodecHistory != test.wantCodec || policy.mediaRefusalHistory != test.wantRefusal {
+				t.Fatalf("m3=%t mf1=%t error=%v, want m3=%t mf1=%t error=%t",
+					policy.mediaCodecHistory, policy.mediaRefusalHistory, err, test.wantCodec, test.wantRefusal, test.bad)
+			}
+		})
+	}
+	policy, err := observabilityRequirements([]byte(both), combined)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := policy.runtimeReady([]byte(combined)); err != nil {
+		t.Fatalf("runtime with both formats rejected: %v", err)
+	}
+	for _, runtime := range []string{codecs, refusals, strings.Replace(combined, mediaRefusalParameter, "", 1)} {
+		if err := policy.runtimeReady([]byte(runtime)); err == nil {
+			t.Fatal("runtime with missing emission was accepted")
+		}
+	}
+}
+
 func TestObservabilityRequirements(t *testing.T) {
 	for _, test := range []struct {
 		name        string

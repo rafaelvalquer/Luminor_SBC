@@ -136,6 +136,7 @@ Depends: opensips (= 3.6.10-1), libc6 (>= 2.41)
 X-Luminor-RTCP-Windows: w2
 X-Luminor-B2B-NG-Identity: v1
 X-Luminor-Media-Observation: m3
+X-Luminor-Media-Offer-Refusal: mf1
 Description: Luminor SBC OpenSIPS modules for mandatory media anchoring
  Patched TM, RTP Relay, RTPengine, B2B Logic and B2B Entities modules for OpenSIPS 3.6.10-1 on Debian 13.
 CONTROL

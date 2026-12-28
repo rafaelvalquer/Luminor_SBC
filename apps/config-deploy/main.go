@@ -157,7 +157,12 @@ func apply(store configuration.Store, operation configuration.Deployment, legacy
 			}
 		}
 		if policy.mediaCodecHistory {
-			if err := checkMediaM3Capability(ctx, launcher, "--check-media-m3-artifact", file); err != nil {
+			if err := checkMediaObservationCapability(ctx, launcher, "--check-media-m3-artifact", file, "m3"); err != nil {
+				return "failed", err
+			}
+		}
+		if policy.mediaRefusalHistory {
+			if err := checkMediaObservationCapability(ctx, launcher, "--check-media-mf1-artifact", file, "mf1"); err != nil {
 				return "failed", err
 			}
 		}
@@ -207,7 +212,7 @@ func checkActivatedObservability(policy observabilityPolicy, operation configura
 	if err == nil {
 		return nil
 	}
-	if operation.Operation == "rollback" && !policy.mediaCodecHistory {
+	if operation.Operation == "rollback" && !policy.mediaCodecHistory && !policy.mediaRefusalHistory {
 		log.Printf("deployment %d: rollback restored signaling with degraded observability: %v", operation.ID, err)
 		return nil
 	}
@@ -306,6 +311,10 @@ func replaceRestoredConfig(staged, destination string, previous []byte, launcher
 	if !validMediaCodecArtifact {
 		return errors.New("previous configuration has an invalid media codec history declaration")
 	}
+	needsMediaRefusals, validMediaRefusalArtifact := mediaRefusalArtifactState(string(previous))
+	if !validMediaRefusalArtifact {
+		return errors.New("previous configuration has an invalid media offer refusal history declaration")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if needsRetention {
@@ -327,7 +336,12 @@ func replaceRestoredConfig(staged, destination string, previous []byte, launcher
 	if needsMediaCodecs {
 		// Restore the previous signaling policy even when the collector is down.
 		// The guarded launcher will emit the older format until it has active proof.
-		if err := checkMediaM3Capability(ctx, launcher, "--check-media-m3-offline-artifact", staged); err != nil {
+		if err := checkMediaObservationCapability(ctx, launcher, "--check-media-m3-offline-artifact", staged, "m3"); err != nil {
+			return err
+		}
+	}
+	if needsMediaRefusals {
+		if err := checkMediaObservationCapability(ctx, launcher, "--check-media-mf1-offline-artifact", staged, "mf1"); err != nil {
 			return err
 		}
 	}
@@ -339,10 +353,10 @@ func replaceRestoredConfig(staged, destination string, previous []byte, launcher
 	return os.Rename(staged, destination)
 }
 
-func checkMediaM3Capability(ctx context.Context, launcher, mode, artifact string) error {
+func checkMediaObservationCapability(ctx context.Context, launcher, mode, artifact, format string) error {
 	output, err := exec.CommandContext(ctx, launcher, mode, artifact).Output()
-	if err != nil || string(output) != "m3\n" {
-		return errors.New("configuration requires a compatible OpenSIPS media codec history runtime and collector")
+	if err != nil || string(output) != format+"\n" {
+		return fmt.Errorf("configuration requires an OpenSIPS runtime and collector compatible with media observation %s", format)
 	}
 	return nil
 }

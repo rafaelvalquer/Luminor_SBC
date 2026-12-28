@@ -68,23 +68,30 @@ class RestoreRecoveryTests(unittest.TestCase):
                 self.assertEqual(env[restore["NG_VARIABLE"]], "1")
 
     @unittest.skipUnless(os.path.isdir("/proc/self/fd"), "Linux pinned directory required")
-    def test_m3_checker_reopens_pinned_artifact_with_spool_stopped(self):
+    def test_media_checkers_reopen_pinned_artifact_with_spool_stopped(self):
         restore = runpy.run_path(str(Path(__file__).with_name("restore-unified-observability.py")))
         check = restore["check_restore_artifact"]
         launcher = self.root / "launcher"
         launcher.write_text('#!/bin/sh\nset -eu\n'
-                            '[ "$1" = --check-media-m3-offline-artifact ]\n'
+                            'case "$1" in\n'
+                            '  --check-media-m3-offline-artifact) format=m3 parameter=media_audio_codec ;;\n'
+                            '  --check-media-mf1-offline-artifact) format=mf1 parameter=media_offer_refusal ;;\n'
+                            '  *) exit 1 ;;\n'
+                            'esac\n'
                             '[ "$LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL" = /proof/rtcp-window/events.log ]\n'
                             '[ "$LUMINOR_RTCP_W2_DEFERRED" = 1 ]\n'
                             'case "$2" in /proc/self/fd/[0-9]*) ;; *) exit 1 ;; esac\n'
-                            '[ "$(awk \'END { print NR }\' "$2")" = 2 ]\n'
-                            '[ "$(awk \'/media_audio_codec/ { print NR }\' "$2")" = 2 ]\n'
-                            'printf "m3\\n"\n')
+                            '[ "$(awk \'END { print NR }\' "$2")" = 4 ]\n'
+                            '[ "$(awk -v key="$parameter" \'index($0, key) { n++ } END { print n }\' "$2")" = 1 ]\n'
+                            'printf "%s\\n" "$format"\n'
+                            'printf "%s\\n" "$format" >> "${0%/*}/verified-formats"\n')
         launcher.chmod(0o700)
         check.__globals__["NG_LAUNCHER"] = str(launcher)
         artifact = self.root / "opensips.cfg"
         artifact.write_text('# luminor-requires: media-observation-m3\n'
-                            'modparam("rtp_relay", "media_audio_codec", 1)\n')
+                            'modparam("rtp_relay", "media_audio_codec", 1)\n'
+                            '# luminor-requires: media-offer-refusal-mf1\n'
+                            'modparam("rtp_relay", "media_offer_refusal", 1)\n')
         descriptor = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
         try:
             check(Path(f"/proc/self/fd/{descriptor}") / artifact.name, False, {
@@ -93,6 +100,7 @@ class RestoreRecoveryTests(unittest.TestCase):
             }, 271)
         finally:
             os.close(descriptor)
+        self.assertEqual((self.root / "verified-formats").read_text().splitlines(), ["m3", "mf1"])
 
     def test_committed_m3_restore_rechecks_reader_after_interruption(self):
         restore = runpy.run_path(str(Path(__file__).with_name("restore-unified-observability.py")))

@@ -205,19 +205,25 @@ def check_ng_artifact(artifact, required):
 
 def check_restore_artifact(artifact, required, config, capture_id):
     check_ng_artifact(artifact, required)
-    if re.search(r'^# luminor-requires: media-observation-m3|'
-                 r'^[ \t]*modparam[ \t]*\([ \t]*[^,\n]+,[ \t]*"media_audio_codec"',
-                 artifact.read_text(), re.MULTILINE):
+    content = artifact.read_text()
+    for version, requirement, parameter in (
+        ("m3", "media-observation-m3", "media_audio_codec"),
+        ("mf1", "media-offer-refusal-mf1", "media_offer_refusal"),
+    ):
+        if not re.search(rf'^# luminor-requires: {requirement}|'
+                         rf'^[ \t]*modparam[ \t]*\([ \t]*[^,\n]+,[ \t]*"{parameter}"',
+                         content, re.MULTILINE):
+            continue
         with artifact.open("rb") as source:
             descriptor = source.fileno()
             # awk treats /dev/stdin as its existing input stream. The launcher
             # must be able to reopen the pinned file for each capability check.
-            capability = subprocess.check_output([NG_LAUNCHER, "--check-media-m3-offline-artifact",
+            capability = subprocess.check_output([NG_LAUNCHER, f"--check-media-{version}-offline-artifact",
                                                   f"/proc/self/fd/{descriptor}"],
                                                  pass_fds=(descriptor,), text=True, timeout=15,
                                                  env=signaling_env(required, config, capture_id))
-        if capability != "m3\n":
-            raise RuntimeError("restore configuration requires media observation m3")
+        if capability != f"{version}\n":
+            raise RuntimeError(f"restore configuration requires media observation {version}")
 
 
 def check_signaling_recovery(state, required, committed, config, capture_id):

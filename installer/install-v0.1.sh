@@ -463,6 +463,15 @@ if grep -Fqx '# luminor-requires: media-observation-m3' -- "$work/config/opensip
        $(dpkg-deb -f "${packages[luminor-sbc-opensips-modules]}" X-Luminor-Media-Observation) == m3 ]] ||
         die 'media codec m3 requires compatible OpenSIPS, spool and configuration packages'
 fi
+media_offer_refusal_history=0
+if grep -Fqx '# luminor-requires: media-offer-refusal-mf1' -- "$work/config/opensips.cfg"; then
+    media_offer_refusal_history=1
+    [[ $observability_storage &&
+       $(dpkg-deb -f "${packages[luminor-sbc-cdr-spool]}" X-Luminor-Media-Offer-Refusal) == mf1 &&
+       $(dpkg-deb -f "${packages[luminor-sbc-config]}" X-Luminor-Media-Offer-Refusal) == mf1 &&
+       $(dpkg-deb -f "${packages[luminor-sbc-opensips-modules]}" X-Luminor-Media-Offer-Refusal) == mf1 ]] ||
+        die 'media refusal mf1 requires compatible OpenSIPS, spool and configuration packages'
+fi
 
 if [[ $w2_journal ]]; then
     if ((!deferred_pair)); then dpkg-deb -x "${packages[luminor-sbc-config]}" "$work/w2-config"; fi
@@ -704,6 +713,12 @@ installed_ready() {
             /run/luminor-sbc-signaling/opensips.cfg &&
         /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-media-m3 "$observability_storage/routing/events.log" || return 1
     fi
+    if ((media_offer_refusal_history)); then
+        grep -Fqx 'modparam("rtp_relay", "media_offer_refusal", 1)' /run/luminor-sbc-signaling/opensips.cfg &&
+        grep -Fqx "    subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\", \"flatstore:$observability_storage/routing/events.log\");" \
+            /run/luminor-sbc-signaling/opensips.cfg &&
+        /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-media-mf1 "$observability_storage/routing/events.log" || return 1
+    fi
     if [[ $w2_journal ]]; then
         [[ -S /run/luminor-rtcp-ingress/hep.sock && -S /run/luminor-rtcp-admission/rtcp.sock ]] &&
             grep -Fqx "    subscribe_event(\"E_LUMINOR_RTCP_WINDOW\", \"flatstore:$w2_journal\");" \
@@ -727,7 +742,7 @@ if ! installed_ready; then
     systemctl show -p Id -p ActiveState -p SubState "${units[@]}" >&2
     die 'installed services did not become ready'
 fi
-if [[ $w2_journal ]] || ((routing_r2 || ng_context_identity || media_codec_history)); then
+if [[ $w2_journal ]] || ((routing_r2 || ng_context_identity || media_codec_history || media_offer_refusal_history)); then
     curl -fsS --max-time 5 --unix-socket /run/luminor-sbc-agent/control.sock \
         --data-binary @"$work/profile.json" http://localhost/v1/config/compile >"$work/recompiled.cfg" &&
         cmp -s -- "$work/config/opensips.cfg" "$work/recompiled.cfg" ||

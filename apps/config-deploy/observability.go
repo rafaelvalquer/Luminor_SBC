@@ -41,6 +41,8 @@ const (
 	routingAdmissionEvent       = "E_LUMINOR_ROUTING_ADMISSION"
 	mediaCodecRequirement       = "# luminor-requires: media-observation-m3"
 	mediaCodecParameter         = `modparam("rtp_relay", "media_audio_codec", 1)`
+	mediaRefusalRequirement     = "# luminor-requires: media-offer-refusal-mf1"
+	mediaRefusalParameter       = `modparam("rtp_relay", "media_offer_refusal", 1)`
 	mediaObservationEvent       = "E_LUMINOR_MEDIA_OBSERVATION"
 )
 
@@ -57,6 +59,7 @@ type observabilityPolicy struct {
 	routingR3           bool
 	routingAdmission    bool
 	mediaCodecHistory   bool
+	mediaRefusalHistory bool
 }
 
 const ladderV2Requirement = "# luminor-requires: ladder-bind-context-b2"
@@ -94,18 +97,19 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 		if !routingArtifactMatches(artifact, false, false) {
 			return observabilityPolicy{}, errors.New("routing journal capability requires a declared observability profile")
 		}
-		if !mediaCodecArtifactMatches(artifact, false, "") {
-			return observabilityPolicy{}, errors.New("media codec history requires a declared observability profile")
+		if !(observabilityPolicy{}).mediaArtifactMatches(artifact) {
+			return observabilityPolicy{}, errors.New("media observation history requires a declared observability profile")
 		}
 		return observabilityPolicy{}, nil
 	}
 	var declared struct {
-		Level             string          `json:"level"`
-		Trunks            []string        `json:"sip_ladder_trunks"`
-		Format            json.RawMessage `json:"cdr_journal_format"`
-		RoutingFormat     json.RawMessage `json:"routing_journal_format"`
-		RoutingAdmission  json.RawMessage `json:"routing_admission"`
-		MediaCodecHistory json.RawMessage `json:"media_codec_history"`
+		Level               string          `json:"level"`
+		Trunks              []string        `json:"sip_ladder_trunks"`
+		Format              json.RawMessage `json:"cdr_journal_format"`
+		RoutingFormat       json.RawMessage `json:"routing_journal_format"`
+		RoutingAdmission    json.RawMessage `json:"routing_admission"`
+		MediaCodecHistory   json.RawMessage `json:"media_codec_history"`
+		MediaRefusalHistory json.RawMessage `json:"media_offer_refusal_history"`
 	}
 	if err := json.Unmarshal(fields.Observability, &declared); err != nil ||
 		(declared.Level != "essential" && declared.Level != "standard") ||
@@ -151,20 +155,30 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 	if codecHistory && declared.Level != "standard" {
 		return observabilityPolicy{}, errors.New("media codec history requires standard observability")
 	}
+	var mediaRefusalHistory *bool
+	if len(declared.MediaRefusalHistory) != 0 &&
+		(json.Unmarshal(declared.MediaRefusalHistory, &mediaRefusalHistory) != nil || mediaRefusalHistory == nil) {
+		return observabilityPolicy{}, errors.New("invalid declared media offer refusal history policy")
+	}
+	refusalHistory := mediaRefusalHistory != nil && *mediaRefusalHistory
+	if refusalHistory && declared.Level != "standard" {
+		return observabilityPolicy{}, errors.New("media offer refusal history requires standard observability")
+	}
 	v2Context := len(declared.Trunks) != 0 && len(fields.SIPListeners) != 0
 	if ladderV2Required(artifact) != v2Context {
 		return observabilityPolicy{}, errors.New("compiled SIP Ladder listener context does not match the revision")
 	}
 	policy := observabilityPolicy{
-		cdrSubscription:   journalSubscription(artifact, "E_LUMINOR_CDR_JOURNAL"),
-		ladder:            len(declared.Trunks) != 0,
-		ladderBindContext: len(declared.Trunks) != 0 && os.Getenv("LUMINOR_SIP_LADDER_BIND_CONTEXT") == "1",
-		ladderContextV2:   v2Context,
-		framedCDR:         format == "v2",
-		routingR2:         routingFormat != "r1",
-		routingR3:         routingFormat == "r3",
-		routingAdmission:  admission,
-		mediaCodecHistory: codecHistory,
+		cdrSubscription:     journalSubscription(artifact, "E_LUMINOR_CDR_JOURNAL"),
+		ladder:              len(declared.Trunks) != 0,
+		ladderBindContext:   len(declared.Trunks) != 0 && os.Getenv("LUMINOR_SIP_LADDER_BIND_CONTEXT") == "1",
+		ladderContextV2:     v2Context,
+		framedCDR:           format == "v2",
+		routingR2:           routingFormat != "r1",
+		routingR3:           routingFormat == "r3",
+		routingAdmission:    admission,
+		mediaCodecHistory:   codecHistory,
+		mediaRefusalHistory: refusalHistory,
 	}
 	if !cdrFrameArtifactMatches(artifact, policy.framedCDR) {
 		return observabilityPolicy{}, errors.New("compiled CDR journal format does not match the declared profile")
@@ -178,9 +192,8 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 	if !policy.routingAdmissionMatches(artifact) {
 		return observabilityPolicy{}, errors.New("compiled routing admission does not match the declared profile")
 	}
-	if !mediaCodecArtifactMatches(artifact, policy.mediaCodecHistory,
-		subscriptionPath(policy.routingSubscription, "E_LUMINOR_ROUTING_ATTEMPT")) {
-		return observabilityPolicy{}, errors.New("compiled media codec history does not match the declared profile and routing journal")
+	if !policy.mediaArtifactMatches(artifact) {
+		return observabilityPolicy{}, errors.New("compiled media observation history does not match the declared profile and routing journal")
 	}
 	if w2Journal != "" {
 		routingPath := subscriptionPath(policy.routingSubscription, "E_LUMINOR_ROUTING_ATTEMPT")
@@ -233,15 +246,15 @@ func routingArtifactMatches(artifact string, r2, r3 bool) bool {
 	return (r2Markers == 1) == r2 && (r3Markers == 1) == r3
 }
 
-func mediaCodecArtifactState(artifact string) (requested, valid bool) {
+func mediaArtifactState(artifact, marker, parameterName, directive string) (requested, valid bool) {
 	markers, parameters := 0, 0
 	for _, line := range strings.Split(artifact, "\n") {
 		line = strings.TrimSpace(line)
 		switch {
-		case line == mediaCodecRequirement:
+		case line == marker:
 			markers++
-		case strings.HasPrefix(line, "modparam") && strings.Contains(line, `"media_audio_codec"`):
-			if line != mediaCodecParameter {
+		case strings.HasPrefix(line, "modparam") && strings.Contains(line, parameterName):
+			if line != directive {
 				return true, false
 			}
 			parameters++
@@ -250,14 +263,24 @@ func mediaCodecArtifactState(artifact string) (requested, valid bool) {
 	return markers != 0 || parameters != 0, markers == parameters && markers <= 1
 }
 
-func mediaCodecArtifactMatches(artifact string, enabled bool, routingPath string) bool {
-	requested, valid := mediaCodecArtifactState(artifact)
-	if !valid || requested != enabled {
+func mediaCodecArtifactState(artifact string) (requested, valid bool) {
+	return mediaArtifactState(artifact, mediaCodecRequirement, `"media_audio_codec"`, mediaCodecParameter)
+}
+
+func mediaRefusalArtifactState(artifact string) (requested, valid bool) {
+	return mediaArtifactState(artifact, mediaRefusalRequirement, `"media_offer_refusal"`, mediaRefusalParameter)
+}
+
+func (policy observabilityPolicy) mediaArtifactMatches(artifact string) bool {
+	codec, codecValid := mediaCodecArtifactState(artifact)
+	refusal, refusalValid := mediaRefusalArtifactState(artifact)
+	if !codecValid || !refusalValid || codec != policy.mediaCodecHistory || refusal != policy.mediaRefusalHistory {
 		return false
 	}
-	if !enabled {
+	if !codec && !refusal {
 		return true
 	}
+	routingPath := subscriptionPath(policy.routingSubscription, "E_LUMINOR_ROUTING_ATTEMPT")
 	subscriptions := 0
 	for _, line := range strings.Split(artifact, "\n") {
 		line = strings.TrimSpace(line)
@@ -366,6 +389,9 @@ func (policy observabilityPolicy) consumersReady(ctx context.Context) error {
 	}
 	if policy.mediaCodecHistory && cdrspool.VerifyActiveMediaCodecs(ctx, spoolMetricsSocket, routingPath) != nil {
 		return errors.New("active CDR spool has not confirmed media codec history m3 support")
+	}
+	if policy.mediaRefusalHistory && cdrspool.VerifyActiveMediaRefusal(ctx, spoolMetricsSocket, routingPath) != nil {
+		return errors.New("active CDR spool has not confirmed media offer refusal history mf1 support")
 	}
 	if policy.rtcpWindowJournal != "" && !journalFileReady(policy.rtcpWindowJournal) {
 		return errors.New("RTCP W2 journal is unavailable")
@@ -508,9 +534,8 @@ func (policy observabilityPolicy) runtimeReady(config []byte) error {
 	if !policy.routingAdmissionMatches(string(config)) {
 		return errors.New("active OpenSIPS runtime has an unexpected routing admission configuration")
 	}
-	if !mediaCodecArtifactMatches(string(config), policy.mediaCodecHistory,
-		subscriptionPath(policy.routingSubscription, "E_LUMINOR_ROUTING_ATTEMPT")) {
-		return errors.New("active OpenSIPS runtime has an unexpected media codec history configuration")
+	if !policy.mediaArtifactMatches(string(config)) {
+		return errors.New("active OpenSIPS runtime has an unexpected media observation history configuration")
 	}
 	if policy.rtcpWindowJournal != "" {
 		const enableW2 = `modparam("rtp_relay", "media_rtcp_windows", 2)`

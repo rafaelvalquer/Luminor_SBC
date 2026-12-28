@@ -1428,6 +1428,18 @@ O formato é `mf1|nó|geração|chamada|tentativa|segundos|microssegundos|transc
 
 O spool anuncia `mf1` em `media-offer-refusal-format` e confirma o mesmo inode do journal com `verify-active-media-mf1`. A restauração confere a capacidade do leitor ao encontrar `mf1` no journal, em segmentos arquivados ou na fila, e guarda esse requisito na retomada pós-commit. Enquanto houver fatos `mf1` retidos, mantenha os leitores do spool e da API em versões compatíveis.
 
+No perfil Standard, `observability.media_offer_refusal_history` habilita a emissão e usa o journal do Routing Trace. O valor padrão é `false`. A opção pode ser usada junto de `observability.media_codec_history`. Os dois formatos compartilham uma assinatura de evento no OpenSIPS. Na instalação, o pacote de configuração, o módulo OpenSIPS e o spool devem declarar `X-Luminor-Media-Offer-Refusal: mf1`.
+
+A ativação exige que o spool prove suporte a `mf1` no inode ativo do journal. Se a prova falhar durante a partida, o launcher desabilita a emissão `mf1` e mantém a sinalização. A publicação e o rollback explícito para um perfil com `mf1` exigem a opção ativa. A compensação e a restauração a frio verificam a capacidade estática antes de repor o artefato. O launcher repete a prova no journal ativo ao subir o serviço.
+
+No Ryzen, passaram 29 testes do compilador, 14 testes de captura e restauração, a suíte Go, `go vet` e o detector de corridas para o deploy e o spool. Os dois frontends compilaram com TypeScript e Vite. A revisão independente apontou a soma das esperas antes de iniciar SIP e o requisito de armazenamento durável no restore. As provas de leitura agora usam uma janela comum, e o helper legado direciona a restauração de `mf1` ao fluxo durável antes de alterar o banco. Os pacotes foram verificados em `LuminorP7Recovery:/root/luminor-p7/v010-media-mf1-config.IENj3f`. A prova com a candidata instalada permanece pendente.
+
+| Evidência da ativação | SHA-256 |
+| --- | --- |
+| Índice das regressões integradas em `LuminorP7Recovery:/root/luminor-p7/v010-media-mf1-guards.HtfU7q` | `3e674f946b5f58974e3d2137d4d14ddc319c5b02e460a6c54699f61ecc52ae7f` |
+| Pacote de configuração | `07a0c5a91fad23f0f18d2eb63b8a39be39db3205d988ef12bea51c69303e2f29` |
+| Pacote de módulos OpenSIPS | `2f0014541e68e10f8a42608c5d78b2237dbcdfbf8d6f825f4ec0988a798be39c` |
+
 O parâmetro nativo `media_offer_refusal` começa em zero. A integração da seleção pelo perfil, do preflight e da prova com uma chamada real no Debian instalado segue pendente. No Ryzen, os módulos pareados compilaram, as três variantes aceitaram o patch e ASan e UBSan passaram a classificação e a serialização. O PostgreSQL comprovou replay idempotente e preservação do primeiro fato em conflito. A consulta autenticada, a exportação, a guarda do inode e os testes de recuperação passaram. O teste do Chrome confirmou a causa na mídia e na linha do tempo.
 
 | Evidência no Ryzen | SHA-256 do índice |

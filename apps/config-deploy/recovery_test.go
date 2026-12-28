@@ -191,3 +191,57 @@ func TestRestoreMediaM3RequiresExplicitCapabilityBeforeRename(t *testing.T) {
 		})
 	}
 }
+
+func TestRestoreMediaMF1RequiresExplicitOfflineCapabilityBeforeRename(t *testing.T) {
+	full := mediaRefusalRequirement + "\n" + mediaRefusalParameter
+	combined := full + "\n" + mediaCodecRequirement + "\n" + mediaCodecParameter
+	const m3Probe = "--check-media-m3-offline-artifact\n"
+	const mf1Probe = "--check-media-mf1-offline-artifact\n"
+	for _, test := range []struct {
+		name, artifact, result, wantProbes string
+		ok                                 bool
+	}{
+		{"compatible launcher", full, `printf 'mf1\n'`, mf1Probe, true},
+		{"older launcher", full, "exit 2", mf1Probe, false},
+		{"no confirmation", full, "exit 0", mf1Probe, false},
+		{"wrong capability", full, `printf 'm3\n'`, mf1Probe, false},
+		{"marker alone", mediaRefusalRequirement, `printf 'mf1\n'`, "", false},
+		{"parameter alone", mediaRefusalParameter, `printf 'mf1\n'`, "", false},
+		{"both compatible", combined, `printf 'mf1\n'`, m3Probe + mf1Probe, true},
+		{"m3 succeeds but mf1 fails", combined, "exit 69", m3Probe + mf1Probe, false},
+		{"legacy artifact", testRoutingSubscription, "exit 2", "", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			launcher := filepath.Join(dir, "launcher")
+			staged := filepath.Join(dir, "staged")
+			active := filepath.Join(dir, "active")
+			probes := filepath.Join(dir, "probes")
+			previous, old := []byte(test.artifact+"\n"), []byte("old\n")
+			script := "#!/bin/sh\nset -eu\ntest \"$2\" = \"${0%/*}/staged\"\n" +
+				"printf '%s\\n' \"$1\" >>\"${0%/*}/probes\"\n" +
+				"case \"$1\" in\n" +
+				"--check-media-m3-offline-artifact) printf 'm3\\n' ;;\n" +
+				"--check-media-mf1-offline-artifact) " + test.result + " ;;\n" +
+				"*) exit 2 ;;\nesac\n"
+			for path, contents := range map[string][]byte{staged: previous, active: old, launcher: []byte(script), probes: nil} {
+				if err := os.WriteFile(path, contents, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := replaceRestoredConfig(staged, active, previous, launcher); (err == nil) != test.ok {
+				t.Fatalf("unexpected replacement result: %v", err)
+			}
+			want := old
+			if test.ok {
+				want = previous
+			}
+			if got, err := os.ReadFile(active); err != nil || string(got) != string(want) {
+				t.Fatalf("active config = %q, %v; want %q", got, err, want)
+			}
+			if got, err := os.ReadFile(probes); err != nil || string(got) != test.wantProbes {
+				t.Fatalf("launcher probes = %q, %v; want %q", got, err, test.wantProbes)
+			}
+		})
+	}
+}

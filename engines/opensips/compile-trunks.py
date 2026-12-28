@@ -3731,7 +3731,7 @@ class ObservabilityRuntimeUnavailable(RuntimeError):
 
 def read_observability(policy):
     allowed = {"level", "sip_ladder_trunks", "cdr_journal_format", "routing_journal_format", "routing_admission",
-               "media_codec_history"}
+               "media_codec_history", "media_offer_refusal_history"}
     if not isinstance(policy, dict) or not {"level"} <= policy.keys() <= allowed:
         raise ObservabilityPolicyError("observability", "expected level and supported observability options")
     level = policy["level"]
@@ -3756,12 +3756,13 @@ def read_observability(policy):
         raise ObservabilityPolicyError("observability.routing_admission", "expected a boolean")
     if routing_admission and (level != "standard" or routing_format not in ("r2", "r3")):
         raise ObservabilityPolicyError("observability.routing_admission", "requires standard observability and routing journal r2 or r3")
-    media_codec_history = policy.get("media_codec_history", False)
-    if not isinstance(media_codec_history, bool):
-        raise ObservabilityPolicyError("observability.media_codec_history", "expected a boolean")
-    if media_codec_history and level != "standard":
-        raise ObservabilityPolicyError("observability.media_codec_history", "requires standard observability")
-    return level, trunks, journal_format, routing_format, routing_admission, media_codec_history
+    media_history = (policy.get("media_codec_history", False), policy.get("media_offer_refusal_history", False))
+    for key, enabled in zip(("media_codec_history", "media_offer_refusal_history"), media_history):
+        if not isinstance(enabled, bool):
+            raise ObservabilityPolicyError(f"observability.{key}", "expected a boolean")
+        if enabled and level != "standard":
+            raise ObservabilityPolicyError(f"observability.{key}", "requires standard observability")
+    return level, trunks, journal_format, routing_format, routing_admission, *media_history
 
 
 def validate_routing_journal(path, socket, cdr_journal):
@@ -3784,8 +3785,9 @@ def observability_journal_paths(path):
 
 
 def apply_observability(config, profile, level, ladder_trunks, journal_format, routing_format, routing_admission,
-                        media_codec_history=False, *, profile_sha256=None,
+                        media_codec_history=False, media_offer_refusal_history=False, *, profile_sha256=None,
                         media_attempt_binding=False, media_observations=False):
+    media_history = media_codec_history or media_offer_refusal_history
     keys = ("CDR_SOCKET", "NODE", "GENERATION", "CDR_JOURNAL")
     if level == "standard":
         keys += ("ROUTING_JOURNAL",)
@@ -3799,9 +3801,9 @@ def apply_observability(config, profile, level, ladder_trunks, journal_format, r
     paths = observability_journal_paths(journal)
     trace_journal = settings.get("ROUTING_JOURNAL")
     if trace_journal is not None:
-        if media_codec_history and (not re.fullmatch(r"/(?:[A-Za-z0-9_.-]+/)*routing/events\.log", trace_journal)
-                                    or {".", ".."} & set(trace_journal.split("/"))):
-            raise ObservabilityRuntimeUnavailable("media codec history requires the canonical routing journal")
+        if media_history and (not re.fullmatch(r"/(?:[A-Za-z0-9_.-]+/)*routing/events\.log", trace_journal)
+                              or {".", ".."} & set(trace_journal.split("/"))):
+            raise ObservabilityRuntimeUnavailable("media history requires the canonical routing journal")
         trace_paths = observability_journal_paths(trace_journal)
         if paths & trace_paths:
             raise ObservabilityRuntimeUnavailable("node observability journals overlap")
@@ -3810,7 +3812,7 @@ def apply_observability(config, profile, level, ladder_trunks, journal_format, r
         raise ObservabilityRuntimeUnavailable("node observability socket overlaps a journal")
     try:
         config = enable_cdr_events(config, socket, node, seed, journal=journal, ladder_trunks=ladder_trunks,
-                                   journal_format=journal_format, media_attempt_binding=media_attempt_binding or media_codec_history,
+                                   journal_format=journal_format, media_attempt_binding=media_attempt_binding or media_history,
                                    named_sip_listeners=bool(profile.get("sip_listeners")))
         if journal_format == "v2":
             config = f"{CDR_JOURNAL_V2_REQUIREMENT}\n{config}"
@@ -3822,7 +3824,7 @@ def apply_observability(config, profile, level, ladder_trunks, journal_format, r
                                              trace_evaluation=routing_format == "r3")
         if routing_admission:
             config = "# luminor-requires: routing-admission-a1\n" + config
-        if media_observations or media_codec_history:
+        if media_observations or media_history:
             relay = 'loadmodule "rtp_relay.so"\n'
             routing = f'    subscribe_event("E_LUMINOR_ROUTING_ATTEMPT", "flatstore:{trace_journal}");\n'
             if config.count(relay) != 1 or config.count(routing) != 1:
@@ -3831,6 +3833,9 @@ def apply_observability(config, profile, level, ladder_trunks, journal_format, r
             if media_codec_history:
                 parameters += 'modparam("rtp_relay", "media_audio_codec", 1)\n'
                 config = "# luminor-requires: media-observation-m3\n" + config
+            if media_offer_refusal_history:
+                parameters += 'modparam("rtp_relay", "media_offer_refusal", 1)\n'
+                config = "# luminor-requires: media-offer-refusal-mf1\n" + config
             config = config.replace(relay, relay + parameters, 1)
             config = config.replace(routing, routing +
                                     f'    subscribe_event("E_LUMINOR_MEDIA_OBSERVATION", "flatstore:{trace_journal}");\n', 1)

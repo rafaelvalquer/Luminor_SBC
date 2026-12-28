@@ -200,6 +200,66 @@ class CDRCompilerTests(unittest.TestCase):
         self.assertIn("observability.media_codec_history", result.stderr)
         self.assertIsNone(artifact)
 
+    def test_offer_refusal_history_is_independent_of_codec_history(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        journal = "/var/lib/luminor/routing/events.log"
+        runtime = dict(OBSERVABILITY_RUNTIME, LUMINOR_OBSERVABILITY_ROUTING_JOURNAL=journal)
+        marker = "# luminor-requires: media-offer-refusal-mf1"
+        parameter = 'modparam("rtp_relay", "media_offer_refusal", 1)'
+        codec_marker = "# luminor-requires: media-observation-m3"
+        codec_parameter = 'modparam("rtp_relay", "media_audio_codec", 1)'
+        subscription = f'    subscribe_event("E_LUMINOR_MEDIA_OBSERVATION", "flatstore:{journal}");'
+        for codec_history in (False, True):
+            with self.subTest(codec_history=codec_history), TemporaryDirectory() as directory:
+                policy = profile["observability"] = {"level": "standard", "media_codec_history": codec_history}
+                result, baseline = self.compile([], profile, runtime)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                policy["media_offer_refusal_history"] = False
+                result, disabled = self.compile([], profile, runtime)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(disabled, baseline)
+                policy["media_offer_refusal_history"] = True
+                for version in ("r1", "r3"):
+                    with self.subTest(version=version):
+                        policy["routing_journal_format"] = version
+                        result, artifact = self.compile([], profile, runtime)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        lines = artifact.splitlines()
+                        self.assertEqual(lines.count(marker), 1)
+                        self.assertEqual(lines.count(parameter), 1)
+                        self.assertEqual(lines.count(codec_marker), int(codec_history))
+                        self.assertEqual(lines.count(codec_parameter), int(codec_history))
+                        self.assertEqual(lines.count(subscription), 1)
+                        self.assertEqual(lines.count(f'    subscribe_event("E_LUMINOR_ROUTING_ATTEMPT", '
+                                                     f'"flatstore:{journal}");'), 1)
+                        self.assertEqual(lines.count('modparam("rtp_relay", "media_observations", 1)'), 1)
+                        self.assertEqual(artifact.count("rtp_relay_media_attempt("), 1)
+                        result = self.invoke(directory, ["--simulate", "pbx", "7000"], profile, runtime)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(json.loads(result.stdout)["artifact_sha256"],
+                                         sha256(artifact.encode("utf-8")).hexdigest())
+
+    def test_offer_refusal_history_rejects_invalid_policy_or_journal(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        runtime = dict(OBSERVABILITY_RUNTIME,
+                       LUMINOR_OBSERVABILITY_ROUTING_JOURNAL="/var/lib/luminor/routing/events.log")
+        for level, value in (("essential", True), ("standard", "true"), ("standard", 1), ("standard", None)):
+            with self.subTest(level=level, value=value):
+                profile["observability"] = {"level": level, "media_offer_refusal_history": value}
+                result, artifact = self.compile([], profile, runtime)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("observability.media_offer_refusal_history", result.stderr)
+                self.assertIsNone(artifact)
+
+        profile["observability"] = {"level": "standard", "media_offer_refusal_history": True}
+        for journal in ("/var/lib/luminor/routing.log", "/var/lib/luminor/../routing/events.log"):
+            with self.subTest(journal=journal):
+                runtime["LUMINOR_OBSERVABILITY_ROUTING_JOURNAL"] = journal
+                result, artifact = self.compile([], profile, runtime)
+                self.assertEqual(result.returncode, 69, result.stderr)
+                self.assertIn("requires the canonical routing journal", result.stderr)
+                self.assertIsNone(artifact)
+
     def test_declared_cdr_formats_preserve_legacy_and_only_change_the_journal(self):
         profile = json.loads(PROFILE.read_text(encoding="utf-8"))
         for policy in ({"level": "essential"}, {"level": "standard", "sip_ladder_trunks": ["pbx"]}):
