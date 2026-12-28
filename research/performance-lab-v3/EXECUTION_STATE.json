@@ -165,15 +165,42 @@
       "caps": 10,
       "seconds": 300
     },
-    "next": "Executar a primeira janela c688/1800 s em 2x2 após qualificar os canários de pass-through na mesma bancada"
+    "bridge_c688_1800s_first": {
+      "classification": "EM_EXECUCAO",
+      "directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-w1800-2x2-20261228-000702",
+      "launch_command_sha256": "a2f547e01ae45d903d56d541de13864bff619dd5ba3e9bb858ffdf41a6d0bf17",
+      "calls_requested": 688,
+      "caps": 10,
+      "seconds": 1800,
+      "instances": 2,
+      "stop_on_foreign_lab_process": true
+    },
+    "next": "Concluir e auditar a primeira janela c688/1800 s em 2x2 e preservar evidência parcial se a guarda detectar concorrência"
   },
   "ryzen_full_pass_through": {
-    "classification": "PREPARADO_COM_SINTAXE_VERIFICADA_CANARIOS_PENDENTES",
+    "classification": "PASS_FUNCIONAL_C32_PCMU_G729",
     "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-full-pass-through",
     "branch": "research/luminor-sbc-performance-v3-pass-through",
-    "revision": "cb2eebfc",
+    "launcher_revision": "cb2eebfc",
+    "revision": "28cf96c8",
     "modes": ["passthrough_g711", "passthrough_g729"],
-    "next": "Após liberar a bancada do Ryzen, executar os canários isolados c32 e verificar RTP, origens CDR, API, Console e drenagem"
+    "pcmu": {
+      "directory": "E:/Luminor-SBC-evidence/p4-full-clock-pcmu-c32-2x2-20261228-000347",
+      "result_sha256": "ae2ed2f724f2068f7421d854bc41c5792e17e5d6d9fb979d92c668326e02a2f5",
+      "launch_command_sha256": "ed2ece3fc4549926b9c245845338f44a6822c2601bfd2586427af765fc80086e",
+      "wire_audit_sha256": "8cae9b379ef1f9f352c76722ee04cf80a426131730c793f1e2b6f7871eff8b64",
+      "clock_audit_sha256": "edbb0f5e5e3b2669c60c1374b967c3bb2262dd85eb8ebcfe355600c4045e8b6e",
+      "cdr_sip_origins_sha256": "6a37ee31b204c4a9fdea32a42a2b8a25d7f3cf69f236f0e132c0820926404ad6"
+    },
+    "g729": {
+      "directory": "E:/Luminor-SBC-evidence/p4-full-clock-g729-c32-2x2-20261228-000517",
+      "result_sha256": "0adf69fc565f7db9ff4a34fb5232af0de04b0355cf1e5b87ea102bc741d51bd5",
+      "launch_command_sha256": "030fae3c32c017f72071ef163ea08ae1c6457e5e03c19936f007f4792f72a687",
+      "wire_audit_sha256": "9cd7860e300e6226a0fba5d38d18b8c8a1c2a587a48599a3e0c793a3625655c3",
+      "clock_audit_sha256": "b740a0bce8e81e208f78adf6a199f42e63bbc863651594ec2675059929d02f2b",
+      "cdr_sip_origins_sha256": "d00a8801436a0e454d4612ee66793440e4f75d3995e1a313328a3e036172fccc"
+    },
+    "next": "Após liberar a bancada do Ryzen, comparar 1x4 e 2x2 em PCMU e G.729 no SBC completo, em degrau próximo a c500 com oito shards"
   },
   "hostinger_standard_rc2_repeat": {
     "classification": "FAIL_LATENCIA_INTERNA",

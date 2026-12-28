@@ -104,6 +104,19 @@ O p99 SIP pelo relógio de parede foi de 16,575 ms. Os três recortes RTP passar
 
 Os sete gates convencionais e a projeção suplementar de mídia ancorada nos eventos SIP/NG monotônicos passaram. As duas auditorias verificaram 51.462.402 registros com zero descartes de captura e 7.340 direções estáveis sem perda, duplicação ou reordenação detectadas. Os três recortes de payload também passaram na projeção suplementar. O resultado qualifica a janela de cinco minutos do 2×2 em c688 a 10 CAPS. [Diretório e hashes](../EXECUTION_STATE.json)
 
+A primeira prova de 30 minutos iniciou em 28/12/2026 às 00:07 UTC, no mesmo 2×2 c688 a 10 CAPS. O pré-teste e a observação anterior à chegada do contêiner registraram a bancada disponível. A guarda para essa janela encerra apenas o contêiner do ensaio se observar outra carga de laboratório e registra a amostra que motivou a interrupção. Cinco casos simulados verificaram a guarda, incluindo QEMU, contêiner concorrente e falha do observador. A execução de 30 minutos ainda está em andamento. [Comando e evidência local](../EXECUTION_STATE.json)
+
+#### Canários PCMU e G.729 no SBC completo
+
+A branch `research/luminor-sbc-performance-v3-pass-through` expandiu o perfil completo aos dois modos pass-through e passou a usar o codec registrado para interpretar o SDP no auditor CDR. Os canários 2×2 usaram 32 chamadas-alvo, 10 CAPS, oito shards, quatro vCPUs do SBC e janela de 30 s. A captura e o replay verificaram PT 0 em ambas as pernas do PCMU e PT 18 em ambas as pernas do G.729, com payload preservado nos três recortes. São provas funcionais para os serviços completos.
+
+| Modo | Chamadas concluídas | CDRs e Console | CPU SBC na janela | RSS de pico | p99 SIP monotônico | Maior p99 RTP nos recortes |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| PCMU | 384 | 1.920 marcos, 33 sessões | 4,630 s | 322,20 MiB | 2,916 ms | 0,411 ms |
+| G.729 pass-through | 384 | 1.920 marcos, 33 sessões | 4,590 s | 322,68 MiB | 3,027 ms | 0,263 ms |
+
+Os sete gates, a vinculação SIP/NG monotônica e a conciliação dos 384 Call-IDs com CDR passaram em cada modo. Cada captura teve 245.762 registros e 628 direções estáveis sem perda, duplicação ou reordenação detectadas. Ambos os braços drenaram a zero. O comparativo de carga será feito no mesmo perfil entre 1×4 e 2×2. Os resultados históricos de c500 orientam o patamar. Com oito shards, c496 é o degrau imediatamente abaixo de c500 que permite repartir o alvo igualmente. [Versões, comandos e hashes](../EXECUTION_STATE.json)
+
 ### Ryzen 9 5950X
 
 | Cenário | Referência de concorrência | Limite e ponto de partida |
