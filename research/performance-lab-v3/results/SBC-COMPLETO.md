@@ -393,9 +393,13 @@ Em c752/300 s, o 4×1 concluiu 3.804 chamadas a 10 CAPS, média de 753,005 sess�
 
 O último CSV do receptor registrou 475 chamadas concluídas, uma ativa e zero falhas. O PCAP confirmou os 476 pedidos BYE e respostas SIP 200 programados nesse shard, inclusive a última resposta, 137,238 ms após o último CSV. O log do receptor estava vazio. O resultado ficou fora do gate de processo e a causa do sinal permanece em investigação. SHA-256 do resultado `08c673a3b4027d3daa89533fae5984115e7024614128e7ace2cc52eb7749794a` e do replay do receptor `da421c81546990f62beecaf7f2752c171951a506a2bc9e809bcc1cd74d264332`.
 
+O replay suplementar aprovou 57.212.162 registros RTP, 7.466 direções estáveis, 68.523 datagramas SIP/NG e todas as 3.804 origens CDR. O p99 SIP monotônico de ingresso foi de 6,492 ms. A rodada permanece degradada pelo encerramento do gerador. O SHA-256 da auditoria é `58ea178713c66331cfd92081e113e7c130571f9def12b2ca6cb354990e00ae10`.
+
 O cenário do receptor executa `rtp_stream`. O upstream registra uma correção de falha no encerramento de thread RTP a partir do SIPp 3.7.5. A semelhança justifica a qualificação, com a causa do caso local ainda em aberto. [Notas oficiais da versão](https://github.com/SIPp/sipp/releases/tag/v3.7.5)
 
-O SIPp 3.7.9 já presente no Ryzen carregou todas as dependências na mesma imagem Debian 13. A revisão `cb00260d` da branch `research/luminor-sbc-performance-v3-sipp` permite selecioná-lo por caminho e SHA-256. A sintaxe, os casos negativos, a montagem de leitura e nove regressões do comparador passaram. A revisão independente conferiu a identidade efetiva do SIPp, o splat nativo e a compatibilidade posicional. Faça o canário funcional antes de usar o gerador em c752.
+O SIPp 3.7.9 já presente no Ryzen carregou todas as dependências na mesma imagem Debian 13. A revisão `cb00260d` da branch `research/luminor-sbc-performance-v3-sipp` permite selecioná-lo por caminho e SHA-256. A sintaxe, os casos negativos, a montagem de leitura e nove regressões do comparador passaram. A revisão independente conferiu a identidade efetiva do SIPp, o splat nativo e a compatibilidade posicional.
+
+O canário Bridge 4×1 c32/30 s a 10 CAPS passou com 384 chamadas, PT 8, 245.762 registros RTP, 1.920 eventos CDR e zero resíduos. O hash efetivo do SIPp concordou com a configuração. Os replays SIP/NG, RTP e CDR passaram. Evidências em `E:/Luminor-SBC-evidence/bridge-c32-w30-i4-20261228-054105-41b4ac904e`, com SHA-256 do resultado `a71b54d9c80f0f2232edb4e91005efc0c9e863a40beed629850ce0cc98628c6d` e replay `ac9d4a05b05d1ba31e231617da20549e91035e97cc234f2015837d3d6f2968c2`. A rodada c752/300 s com 3.7.9 está em `E:/Luminor-SBC-evidence/bridge-c752-w300-i4-20261228-054254-3667a4760d`.
 
 ## Resumo comparativo por bancada
 

@@ -538,6 +538,9 @@
       "result_sha256": "08c673a3b4027d3daa89533fae5984115e7024614128e7ace2cc52eb7749794a",
       "uas1_diagnostic": ".work/bridge-c752-7878f6ffc6-uas1-exit-diagnostic.json",
       "uas1_diagnostic_sha256": "da421c81546990f62beecaf7f2752c171951a506a2bc9e809bcc1cd74d264332",
+      "supplemental_clock_audit_sha256": "58ea178713c66331cfd92081e113e7c130571f9def12b2ca6cb354990e00ae10",
+      "sip_ng_monotonic_lifecycle": "PASS",
+      "supplemental_rtp_replay": "PASS",
       "calls_requested": 752,
       "configured_caps": 10,
       "seconds": 300,
@@ -549,7 +552,10 @@
       "residual_ng_sessions": 0,
       "sbc_cpu_seconds": 349.5,
       "sbc_peak_rss_mib": 453.72,
+      "sustained_sip_monotonic_p99_ms": 6.492417,
       "maximum_rtp_direction_p99_ms": 3.087,
+      "supplemental_rtp_records": 57212162,
+      "stable_rtp_directions": 7466,
       "generator_sipp_cpu_pct_of_allocated": 30.729,
       "generator_sipp_version": "3.7.3-TLS-SCTP-PCAP-SHA256",
       "generator_sipp_sha256": "172f9e32572897911d335bb5e2d926291bd7d91230f100245a6d26f64c215a0d",
@@ -557,16 +563,31 @@
       "uas1_bye_200_confirmed_on_wire": 476
     },
     "generator_sipp_379_qualification": {
-      "classification": "PASS_CARREGAMENTO_E_HASH_CANARIO_PENDENTE",
+      "classification": "PASS_FUNCIONAL",
       "branch": "research/luminor-sbc-performance-v3-sipp",
       "revision": "cb00260d",
+      "canary_directory": "E:/Luminor-SBC-evidence/bridge-c32-w30-i4-20261228-054105-41b4ac904e",
+      "canary_result_sha256": "a71b54d9c80f0f2232edb4e91005efc0c9e863a40beed629850ce0cc98628c6d",
+      "canary_clock_audit_sha256": "ac9d4a05b05d1ba31e231617da20549e91035e97cc234f2015837d3d6f2968c2",
+      "canary_calls_completed": 384,
+      "canary_rtp_records": 245762,
+      "canary_cdr_events": 1920,
       "path": "D:/Projetos/Luminor_SIPp_Runtime/sipp-3.7.9",
       "sha256": "d903da291250c18eaad8ae3f06bc2783797c00af65c5a7f8024aa70264ff58a8",
       "baseline_sipp_version": "3.7.3",
       "candidate_sipp_version": "3.7.9",
       "upstream_rtpstream_exit_fix": "https://github.com/SIPp/sipp/releases/tag/v3.7.5"
     },
-    "next": "Fechar os replays de c752/300 s, degradado por SIGSEGV do UAS SIPp. Qualificar o SIPp 3.7.9 no canário c32 e repetir c752/300 s se o canário comprovar sinalização, mídia e drenagem."
+    "bridge_4x1_c752_300s_sipp_379": {
+      "classification": "EM_EXECUCAO",
+      "directory": "E:/Luminor-SBC-evidence/bridge-c752-w300-i4-20261228-054254-3667a4760d",
+      "calls_requested": 752,
+      "configured_caps": 10,
+      "seconds": 300,
+      "instances": 4,
+      "scratch_mib": 768
+    },
+    "next": "Auditar c752/300 s com o SIPp 3.7.9, após aprovação do canário c32/30 s. O c752/300 s com SIPp 3.7.3 passou no replay suplementar e ficou degradado por SIGSEGV do UAS."
   },
   "ryzen_full_pass_through": {
     "classification": "PASS_FUNCIONAL_C32_PCMU_G729",
