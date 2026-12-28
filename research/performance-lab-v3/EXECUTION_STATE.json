@@ -383,14 +383,37 @@
       "stable_rtp_directions": 3204
     },
     "bridge_4x1_c752": {
-      "classification": "EM_EXECUCAO",
+      "classification": "PASS_EXPLORATORIO_ELEGIVEL",
       "directory": "E:/Luminor-SBC-evidence/bridge-c752-w90-i4-20261228-035623-0e587f2824",
+      "result_sha256": "3dc972aefca1cd30d7ce87b58142a8020cb68ba5e5ad7b616ba86f6049f397a1",
+      "clock_audit_sha256": "51f9d1510f38bbb53bec45bcaa27c75430b3d51488101014b0eab3a9dbe57903",
+      "eligibility_sha256": "c809cd118ea68abef30bc2720264074396218751cdb124b57fa7bed1e2643465",
       "calls_requested": 752,
+      "configured_caps": 10,
+      "seconds": 90,
+      "instances": 4,
+      "active_average": 753.022,
+      "calls_completed": 1704,
+      "cdr_events": 8520,
+      "residual_ng_sessions": 0,
+      "sbc_cpu_seconds": 101.54,
+      "sbc_cpu_us_per_ng_packet": 15.169746082294305,
+      "sbc_peak_rss_mib": 451.45,
+      "sustained_sip_monotonic_p99_ms": 5.51303,
+      "maximum_rtp_direction_p99_ms": 4.245,
+      "jitter_max_ms": {"ingress": 6.118, "egress": 6.247},
+      "rtp_records": 25628162,
+      "stable_rtp_directions": 3268
+    },
+    "bridge_4x1_c832": {
+      "classification": "EM_EXECUCAO",
+      "directory": "E:/Luminor-SBC-evidence/bridge-c832-w90-i4-20261228-040815-02b3cf6461",
+      "calls_requested": 832,
       "configured_caps": 10,
       "seconds": 90,
       "instances": 4
     },
-    "next": "Auditar o Bridge 4x1 em c752/90 s após a aprovação de c720. A comparação de CPU em c688 segue inconclusiva. Qualificar a captura RTP monotônica e medir sua sobrecarga antes de confirmar janelas sustentadas."
+    "next": "Auditar o Bridge 4x1 em c832/90 s após a aprovação de c752. A comparação de CPU em c688 segue inconclusiva. Qualificar a captura RTP monotônica e medir sua sobrecarga antes de confirmar janelas sustentadas."
   },
   "ryzen_full_pass_through": {
     "classification": "PASS_FUNCIONAL_C32_PCMU_G729",
