@@ -1,10 +1,12 @@
 # Executa "docker" e "wsl" no host Windows sem esperar indefinidamente pela API.
-function Invoke-LabNativeCommand([string]$Executable, [string[]]$Arguments, [int]$TimeoutSeconds) {
+function Invoke-LabNativeCommand([string]$Executable, [string[]]$Arguments, [int]$TimeoutSeconds,
+    [System.Text.Encoding]$OutputEncoding) {
     $start = [System.Diagnostics.ProcessStartInfo]::new($Executable)
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
+    if ($OutputEncoding) { $start.StandardOutputEncoding = $OutputEncoding }
     foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
 
     $deadline = [System.Diagnostics.Stopwatch]::StartNew()
@@ -44,4 +46,28 @@ function Invoke-LabNativeCommand([string]$Executable, [string[]]$Arguments, [int
             $process.Dispose()
         }
     }
+}
+
+function Get-LabWslProcesses([string]$Distribution, [string]$Pattern, [int]$TimeoutSeconds) {
+    $encoding = if ($env:WSL_UTF8 -eq '1') { [Text.Encoding]::UTF8 } else { [Text.Encoding]::Unicode }
+    $list = Invoke-LabNativeCommand 'wsl.exe' @('--list', '--running', '--quiet') $TimeoutSeconds $encoding
+    if ($list.TimedOut -or $list.ExitCode -ne 0 -or !$list.Lines.Count) {
+        return @{ Status = 2; Pids = @() }
+    }
+    $names = @($list.Lines | ForEach-Object { $_.Trim([char]0xFEFF).Trim() })
+    if ($names | Where-Object { !$_ -or $_.StartsWith('-') -or $_ -match '[\x00-\x1f\x7f\ufffd]' }) {
+        return @{ Status = 2; Pids = @() }
+    }
+    $pids = [System.Collections.Generic.List[string]]::new()
+    foreach ($name in (@($Distribution) + $names | Select-Object -Unique)) {
+        if ($name -notin $names) { continue }
+        $probe = Invoke-LabNativeCommand 'wsl.exe' @('-d', $name, '--exec', 'pgrep', '-x', $Pattern) $TimeoutSeconds
+        if ($probe.TimedOut -or $probe.ExitCode -notin 0,1 -or
+                (($probe.ExitCode -eq 0) -ne ($probe.Lines.Count -gt 0)) -or
+                ($probe.Lines | Where-Object { $_ -notmatch '^[1-9][0-9]*$' })) {
+            return @{ Status = 2; Pids = @() }
+        }
+        foreach ($processId in $probe.Lines) { $pids.Add($processId) }
+    }
+    return @{ Status = [int]($pids.Count -eq 0); Pids = @($pids.ToArray()) }
 }

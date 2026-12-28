@@ -26,19 +26,12 @@ try {
         if ($docker.TimedOut -or $docker.ExitCode -ne 0) { throw 'Falha ao consultar os contêineres Docker.' }
         $dockerNames = $docker.Lines
         $labContainers = @($dockerNames | Where-Object { $_ -match '^luminor-(perf|rc2|v3)-' })
-        $wsl = Invoke-LabNativeCommand 'wsl.exe' @('-d', $Distribution, '--exec', 'pgrep', '-x', $probePattern) $ProbeTimeoutSeconds
-        $wslPids = $wsl.Lines
-        $wslStatus = $wsl.ExitCode
-        if ($wsl.TimedOut -or $wslStatus -notin 0,1 -or (($wslStatus -eq 0) -ne ($wslPids.Count -gt 0)) -or
-                ($wslPids | Where-Object { $_ -notmatch '^[1-9][0-9]*$' })) {
-            $wslStatus = 2
-            $wslPids = @()
-        }
+        $wsl = Get-LabWslProcesses $Distribution $probePattern $ProbeTimeoutSeconds
 
         $stamp = [DateTimeOffset]::UtcNow.ToString('o')
-        $writer.WriteLine("$stamp`t$($labContainers -join ',')`t$wslStatus`t$($wslPids -join ',')")
+        $writer.WriteLine("$stamp`t$($labContainers -join ',')`t$($wsl.Status)`t$($wsl.Pids -join ',')")
         if ($PreflightOnly) {
-            if ($labContainers.Count -ne 0 -or $wslStatus -ne 1) {
+            if ($labContainers.Count -ne 0 -or $wsl.Status -ne 1) {
                 throw 'A observação inicial não confirmou uma bancada sem outros processos de laboratório.'
             }
             break
