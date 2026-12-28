@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Coleta PCMA em memória e saturação real, Ryzen WSL | PASS diagnóstico | 3.744 eventos por braço em memória, sem perda, em duas ordens. Saturação acima de 8.192 slots rejeitada, com mídia íntegra. Custo sob carga do SBC completo pendente. [Evidências](results/SBC-COMPLETO.md#buffer-rtp-em-memória-no-canário-udp) |
 | Canário PCMA de fila UDP, Ryzen WSL | PASS funcional | 36 pacotes por direção em cada braço. Duas ordens e UBSan passaram. O vínculo exato localizou a pausa induzida antes de recvmsg. Custo sob carga pendente. [Evidências](results/SBC-COMPLETO.md#canário-da-fila-udp-por-pacote) |
 | Tracefs no segundo recorte RTP, Bridge 4×1 no Ryzen | PASS diagnóstico, causa inconclusiva | Guardas cobertas no c32 e no c752/90 s. O par completou 1.704 chamadas por braço, com p99 RTP do segundo recorte abaixo de 1 ms. As pausas com acúmulo reapareceram fora da fatia observada. [Evidências](results/SBC-COMPLETO.md#tracefs-no-segundo-recorte-rtp) |
 | Ordem SIP/NG por processo, Bridge 4×1 no Docker | PASS diagnóstico | 768 operações vinculadas no c32 e 3.408 no c752, com cobertura BPF e ordem intraprocesso comprovada. O c752 excedeu o p99 RTP no segundo recorte. [Evidências](results/SBC-COMPLETO.md#ordem-sipng-no-processo-sob-carga) |

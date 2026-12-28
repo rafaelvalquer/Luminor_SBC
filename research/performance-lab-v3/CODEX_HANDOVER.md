@@ -6,13 +6,15 @@ Leia [estado persistente](EXECUTION_STATE.json), [próxima ação](NEXT_ACTION.m
 | --- | --- | --- |
 | Candidata, relógio e CAPS | `research/luminor-sbc-performance-v3`, checkpoint Bridge de cinco minutos em `9a9a4f50` | `.worktrees/perf-v3-dev` |
 | Executor do SBC completo em quatro vCPUs | `research/luminor-sbc-performance-v3-pass-through`, `693e9f53` | `.worktrees/perf-v3-full-pass-through` |
-| Executor experimental com rotação, ocupação, ordem SIP/NG, tracefs e canário da fila UDP | `research/luminor-sbc-performance-v3-sipp`, `9373d167` | `.worktrees/perf-v3-full-sipp` |
+| Executor experimental com rotação, ocupação, ordem SIP/NG, tracefs e canário UDP em memória | `research/luminor-sbc-performance-v3-sipp`, `d630941f` | `.worktrees/perf-v3-full-sipp` |
 | Executor experimental em oito vCPUs | `research/luminor-sbc-performance-v3-eight`, `c8f03d64` | `.worktrees/perf-v3-full-eight` |
 | Topologias por modo em quatro e oito vCPUs | `research/luminor-sbc-docker-topologies`, `ecc2f260` | `.worktrees/perf-v3-docker-topologies` |
 | Gerador de oito shards e escala | `research/luminor-sbc-fixed-generator`, `4ecaf5ee` | `.worktrees/perf-v3-fixed-generator` |
 | RC.2 e áudio | `research/luminor-sbc-docker-rc2`, `0ed15baa` | `.worktrees/perf-v3-docker-rc2` |
 
 ## Evidência que orienta a retomada
+
+- O coletor binário em memória aprovou as duas ordens e rejeitou saturação real. Ainda há custo em relação ao braço sem sonda. A próxima hipótese é registrar a porta por geração do descritor e validar reuso antes do Bridge completo. [Evidências](results/SBC-COMPLETO.md#buffer-rtp-em-memória-no-canário-udp)
 
 - O canário da fila UDP vinculou os 72 pacotes PCMA por braço nos dois sentidos e nas duas ordens. A espera induzida apareceu antes de `recvmsg`. A sonda síncrona é o oráculo para uma coleta binária de custo conhecido sob carga. [Evidências](results/SBC-COMPLETO.md#canário-da-fila-udp-por-pacote)
 

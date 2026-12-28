@@ -373,6 +373,25 @@ O canário distinguiu a espera anterior ao retorno de recepção nas duas pernas
 
 O executor exige a auditoria completa antes de aprovar a fase, inclusive rejeição de TSV incompleto e contraste temporal no controle. Uma preparação inicial gerou artefatos válidos e terminou com erro de fim de linha no wrapper local. Uma tentativa intermediária falhou ao ler o novo formato de retorno do parser no controle. As duas ordens desta tabela foram reexecutadas com o executor corrigido. A sonda compilou com `-Wall -Wextra -Werror` e passou no canário com UBSan. A suíte aprovou 11 testes do auditor e dois testes da fixture RTP existente. A [reprodução](https://github.com/rafaelvalquer/Luminor_SBC/blob/9373d167d8014d1776df3d0b1021a258da78867b/research/performance-lab-v3/candidate/README.md#canário-de-recepção-e-envio-udp) usa a revisão experimental `9373d167`. [Evidências e hashes](../EXECUTION_STATE.json)
 
+### Buffer RTP em memória no canário UDP
+
+No Ryzen com Debian 13 WSL, a revisão `d630941f` acrescentou um modo com `memfd` pré-alocado de 8.192 slots, que dispensa a formatação e a escrita síncrona por evento. Cada evento binário acrescenta a porta local à identidade do pacote. Cada slot recebe uma reserva atômica própria. O arquivo é exportado quando o daemon encerra. O PCAP e o auditor verificam as pernas, o payload, a ordem, os slots publicados e a integridade da captura.
+
+Na campanha final, os três braços foram repetidos em ordem inversa. Cada braço entregou 936 pacotes por direção no RTPengine e 3.744 saltos no PCAP. Os dois braços em memória publicaram 3.744 eventos válidos cada, com sinal de perda igual a zero. A tabela mede apenas a série final de 900 pacotes por direção. A CPU é a do processo inteiro na janela observada pelo executor.
+
+| Ordem | Controle sem sonda, CPU (ms) | TSV síncrono, CPU (ms) | Buffer em memória, CPU (ms) | Maior p99 RTP da série, controle / TSV / memória (ms) |
+| --- | ---: | ---: | ---: | --- |
+| Controle → TSV → memória | 28,058 | 42,759 | 31,787 | 0,630 / 0,429 / 0,260 |
+| Memória → TSV → controle | 27,711 | 39,803 | 36,058 | 0,106 / 0,510 / 0,491 |
+
+O buffer reduziu a CPU observada em 25,7% e 9,4% em relação ao TSV síncrono gravado em tmpfs. Em relação ao controle sem sonda, usou 13,3% e 30,1% a mais. O p99 variou entre ordens. As séries duraram de 64,8 a 78,6 ms. A medição é diagnóstica e a dispersão impede atribuir um custo estável por pacote ou transferir o percentual ao SBC completo.
+
+Em controle negativo separado, o daemon encaminhou 8.544 saltos sem perda no PCAP. O buffer atingiu 8.192 slots, a primeira reserva excedente acionou o sinal de perda e o auditor devolveu código 1. O campo `overflow` indica se o buffer perdeu algum evento. A compilação com UBSan aprovou o braço em memória. Passaram 17 testes do auditor e dois da fixture PCMA.
+
+A primeira tentativa de medir CPU foi interrompida pela ausência do wrapper do relógio de processo no Python. O executor passou a usar a função POSIX da libc. Uma campanha intermediária foi excluída após 10 descartes do tcpdump no braço em memória. Os dois sentidos da tabela usam buffer de captura de 32 MiB e zero descartes. As campanhas e os negativos estão em [estado de execução](../EXECUTION_STATE.json). O [procedimento](https://github.com/rafaelvalquer/Luminor_SBC/blob/d630941f76d5cd8b0fecacaa37db07d78cbd159d/research/performance-lab-v3/candidate/README.md#canário-de-recepção-e-envio-udp) usa a sonda apenas no canário.
+
+O ELF do runtime confirma importações de `bind`, `close` e `fcntl`. Esses pontos permitem qualificar um registro de porta por geração do descritor para retirar `getsockname` do caminho por pacote. O canário deve cobrir reoferta, DELETE, reuso do descritor e duplicação antes de levar o coletor à configuração P4.
+
 ## Condições para comparar topologias no SBC completo
 
 O canário P4 de transcoding 2×2 reprovou 10 de 232 verificações tonais em cada versão, Standard e Luminor. As reprovações ocorreram a 800 ou 1.040 Hz no egresso G.729. O diagnóstico reproduziu as reprovações a partir de codificação e decodificação offline, com payload idêntico nas duas variantes para o estímulo testado. A auditoria atual reconferiu os hashes do diagnóstico cruzado `09bdcad8…` e da variação de nível `531aceff…`. A causa fica localizada na cadeia de codec com essa fixture. O perfil segue bloqueado para carga até passar a validação de áudio. [Diagnóstico 2×2](https://github.com/rafaelvalquer/Luminor_SBC/blob/0ed15baa87c2cd9cf5b7801e6e64bc49f71e0215/research/performance-lab-v3/candidate/README.md#can%C3%A1rio-funcional-rc2-em-22)

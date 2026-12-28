@@ -6,6 +6,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O coletor em memória passou no canário com as ordens controle/TSV/memória e inversa. Cada braço em memória vinculou 3.744 eventos com zero perdas. A memória usou 31,787 e 36,058 ms de CPU do RTPengine, ante 28,058 e 27,711 ms sem sonda. A saturação real foi rejeitada apesar do PCAP íntegro. O próximo passo é retirar a consulta por pacote ao socket com ciclo de vida verificado do descritor e qualificar o vínculo de TIDs no guest antes da carga c752. [Evidências](../research/performance-lab-v3/results/SBC-COMPLETO.md#buffer-rtp-em-memória-no-canário-udp)
+
 O canário de fila UDP usou o RTPengine selado em Debian 13 WSL e passou nas duas ordens com 36 pacotes por direção por braço. A pausa controlada de cerca de 15 ms apareceu antes do retorno de `recvmsg`, com 15,629 a 17,125 ms nas fases pausadas. O trecho instrumentado entre recepção e entrada do envio ficou abaixo de 0,065 ms nessas fases. A sonda síncrona serve como referência funcional. O próximo passo é validar exportação binária fora do caminho de mídia, perdas e custo com o mesmo oráculo antes de aplicar a coleta ao c752 4×1. [Evidências](../research/performance-lab-v3/results/SBC-COMPLETO.md#canário-da-fila-udp-por-pacote)
 
 No replay c752/90 s do braço rotacionado, o TID 36601 ocupou integralmente três esperas de pollers nas vCPUs 22, 18 e 16 em janelas distintas. Qualifique o vínculo de TID e identidade no próprio despacho, mantendo os nomes de tarefas alheias fora do artefato. [Ocupação](../research/performance-lab-v3/results/SBC-COMPLETO.md#ocupação-das-vcpus-durante-a-espera-dos-pollers)

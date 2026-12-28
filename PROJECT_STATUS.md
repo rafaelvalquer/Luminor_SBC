@@ -2,6 +2,8 @@
 
 ## Bridge completo no laboratório de performance
 
+A coleta UDP em memória preservou integridade e vínculo das duas pernas no canário PCMA. O teste negativo confirmou rejeição por saturação. O custo adicional sobre o braço sem sonda mantém pendente o uso em carga do SBC completo. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#buffer-rtp-em-memória-no-canário-udp)
+
 O canário UDP qualificou o vínculo entre ingresso, retorno de recepção e envio no RTPengine selado. A pausa induzida apareceu antes do retorno de `recvmsg` nas duas pernas PCMA. A aplicação ao SBC completo depende de qualificar um coletor com custo medido. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#canário-da-fila-udp-por-pacote)
 
 O tracefs cobriu o segundo recorte RTP em Bridge 4×1 c752/90 s. O controle e o braço instrumentado completaram 1.704 chamadas cada a 10 CAPS. As pausas com acúmulo reapareceram fora do trace. A causa e a sobrecarga da instrumentação permanecem inconclusivas. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#tracefs-no-segundo-recorte-rtp)
