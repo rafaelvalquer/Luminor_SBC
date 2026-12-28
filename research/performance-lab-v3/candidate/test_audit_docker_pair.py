@@ -16,6 +16,20 @@ class DockerPairTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "execução invalidada pelo lançador"):
                     inspect(root / "audit")
 
+    def test_rejects_ng_diagnostic_even_without_probe_output(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "launch-profile.json").write_text(json.dumps({"ng_diagnostic": True}))
+            with self.assertRaisesRegex(ValueError, "lançamento com sonda NG"):
+                inspect(root / "audit")
+
+    def test_rejects_partial_ng_probe_even_without_launch_profile(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "ng-diagnostic.jsonl").touch()
+            with self.assertRaisesRegex(ValueError, "rodada diagnóstica com sonda NG"):
+                inspect(root / "audit")
+
     def test_requires_clock_binding_media_samples_and_separate_postgres_cpu(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

@@ -79,6 +79,11 @@ def clock_identity(run, result, result_hash):
 
 def inspect(audit, *, require_host_coverage=False, require_clock=False):
     run = audit.parent
+    if (run / "ng-diagnostic.jsonl").exists():
+        raise ValueError(f"{run}: rodada diagnóstica com sonda NG fora da comparação")
+    launch = run / "launch-profile.json"
+    if launch.exists() and read_json(launch).get("ng_diagnostic"):
+        raise ValueError(f"{run}: lançamento com sonda NG fora da comparação")
     for marker in ("docker-control-interrupted.json", "invalidated-host-observation.txt"):
         if (run / marker).exists():
             raise ValueError(f"{run}: execução invalidada pelo lançador ({marker})")

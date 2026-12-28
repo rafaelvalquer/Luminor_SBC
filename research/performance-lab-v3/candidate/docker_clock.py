@@ -49,7 +49,7 @@ def ready(process, path, marker):
 
 
 @contextmanager
-def record_control(instances, marker_port):
+def record_control(instances, marker_port, *, immediate=False):
     DESTINATION.mkdir(exist_ok=False)
     subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-DFULL_DATAGRAM",
                     "-DCONTROL_ONLY", str(SOURCE / "socket_probe.c"), "-o", str(BINARY)], check=True)
@@ -57,8 +57,11 @@ def record_control(instances, marker_port):
     ports += ["--marker-port", str(marker_port)]
     expression = subprocess.check_output([str(BINARY), *ports, "--print-filter"], text=True).strip()
     pin = ["taskset", "-c", str(CPU)]
-    capture = pin + ["tcpdump", "-n", "-i", "lo", "-Q", "in", "-y", "EN10MB", "-U", "-s", "0",
-                     "-Z", "root", "-w", str(DESTINATION / "wall.pcap"), expression]
+    capture = pin + ["tcpdump"]
+    if immediate:
+        capture.append("--immediate-mode")
+    capture += ["-n", "-i", "lo", "-Q", "in", "-y", "EN10MB", "-U", "-s", "0",
+                "-Z", "root", "-w", str(DESTINATION / "wall.pcap"), expression]
     sensor = pin + [str(BINARY), *ports]
     pcap_log, ticks, sensor_log = (DESTINATION / name for name in ("tcpdump.log", "monotonic.bin", "probe.log"))
     with (pcap_log.open("xb") as pcap_errors, ticks.open("xb") as clock,

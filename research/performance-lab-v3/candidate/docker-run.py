@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 
-from docker_clock import CPU as CLOCK_CPU, record_control
+from docker_clock import CPU as CLOCK_CPU, ready, record_control
 
 WIRE = Path("/wire")
 WIRE_CPU = 12
@@ -154,6 +154,34 @@ def record_wire(calls, window, compressed, clock_enabled=False):
                 manifest.write(f"{file_digest(source, 'sha256').hexdigest()}  {path.name}\n")
 
 
+@contextmanager
+def record_ng_diagnostic(instances):
+    destination = Path("/evidence/ng-diagnostic.jsonl")
+    with destination.open("xb") as output:
+        process = subprocess.Popen(
+            ["taskset", "-c", "6", sys.executable, "-B", str(Path(__file__).with_name("ng_probe.py")),
+             "--instances", str(instances)],
+            stdout=output,
+        )
+        try:
+            ready(process, destination, b'{"kind": "start"')
+            yield
+        finally:
+            early = process.poll() is not None
+            if not early:
+                process.terminate()
+            try:
+                status = process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                raise RuntimeError("A sonda NG excedeu o prazo de encerramento.") from None
+            if early or status:
+                raise RuntimeError(f"A sonda NG ficou incompleta, código de saída {status}.")
+            # Give both live collectors time to flush the last loopback replies.
+            time.sleep(0.25)
+
+
 def main():
     sys.argv = sys.argv[1:]
     sys.path.insert(0, str(Path(sys.argv[0]).parent))
@@ -161,6 +189,10 @@ def main():
 
     recorder = nullcontext()
     clock = nullcontext()
+    ng_diagnostic = nullcontext()
+    ng_enabled = os.environ.get("LUMINOR_DOCKER_NG_DIAGNOSTIC", "0")
+    if ng_enabled not in {"0", "1"}:
+        raise SystemExit("LUMINOR_DOCKER_NG_DIAGNOSTIC aceita 0 ou 1.")
     clock_enabled = os.environ.get("LUMINOR_DOCKER_CLOCK_CONTROL", "0")
     wire_enabled = os.environ.get("LUMINOR_DOCKER_WIRE", "0")
     if wire_enabled not in {"0", "1"}:
@@ -178,10 +210,17 @@ def main():
         recorder = record_wire(calls, window, wire_format == "gzip", clock_enabled == "1")
         if clock_enabled == "1":
             instances = int(sys.argv[sys.argv.index("--p4-instances") + 1])
-            clock = record_control(instances, MARKER_PORT)
+            clock = record_control(instances, MARKER_PORT, immediate=ng_enabled == "1")
+    if ng_enabled == "1":
+        if (clock_enabled != "1" or os.environ.get("LUMINOR_DOCKER_P4_FULL") != "1"
+                or sys.argv[sys.argv.index("--mode") + 1] != "bridge"
+                or int(sys.argv[sys.argv.index("--caps") + 1]) != 10
+                or not 8 <= calls <= 752 or not 30 <= window <= 120):
+            raise SystemExit("A sonda exige Bridge P4 completo, sidecar, 10 CAPS, até c752 e até 120 s.")
+        ng_diagnostic = record_ng_diagnostic(instances)
     exit_status = None
     try:
-        with clock, recorder:
+        with clock, recorder, ng_diagnostic:
             try:
                 runpy.run_path(sys.argv[0], run_name="__main__")
             except SystemExit as exc:
