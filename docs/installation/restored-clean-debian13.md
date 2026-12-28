@@ -12,6 +12,16 @@ Em Debian 13 amd64 sem NIC no Ryzen, o manifesto `ecb3679a` instalou SIP em `192
 
 O backup registrou a configuração do listener e da interface de mídia. Em `LuminorP7Recovery:/root/luminor-p7/v010-address-restore.Tl0IJc/capture/evidence`, o manifesto tem SHA-256 `a29a4afdc17e6f072842a6bc355bd4b0083dd2664bf897b1e1490ecb7a92cd15` e o PCAP tem SHA-256 `00e9adb98d1b92d9c9c736b0caef3eac0b1e92283a616724acd43cf5a74186b9`. A primeira execução encerrou após gerar o backup porque a fixture procurou o socket NG no estado quiescente. A repetição faz essa verificação com as engines em execução no destino.
 
+A segunda rodada confirmou a captura e restaurou o backup em um Debian novo que inicialmente usava RTPengine em `.23`. O restore conferiu os três arquivos publicados byte a byte e recuperou o listener mTLS em `.21` e a mídia em `.22`. A nova chamada passou SDP, RTP e Ladder. A asserção seguinte encontrou uma colisão entre o conjunto de pares de mídia e a variável do histórico esperado da fixture. A versão corrigida mantém esses valores separados. O reboot e a conferência final do histórico seguem na sessão `46239`, com evidências em `LuminorP7Recovery:/root/luminor-p7/v010-address-restore.UcyQRO`.
+
+| Evidência da segunda rodada | SHA-256 |
+| --- | --- |
+| Manifesto do backup | `a24b5559012038af7780d0fb81ff69aa60a12b63a666bc8a96bf4e76e79b1f93` |
+| PCAP da chamada após restore | `c93d14650a7f841c2725ec8927c0e846af3cf5ab0194cb588db9f7d1c66e2d76` |
+| Conferência dos fluxos RTP após restore | `a3fb5a40fd8dbda4314287804d192b8b60f653bbb4cec56d02682b4a4410878c` |
+
+Os arquivos da segunda rodada estão em `LuminorP7Recovery:/root/luminor-p7/v010-address-restore.3gBsgz`.
+
 ## Restauração e reboot do Ladder b2 em 1bc61b69
 
 O manifesto `1bc61b6961b1046d2bbc0f20a52d3dbc02533d644887578d31826c7d295ef5f7` passou backup e restore em dois Debian 13 QEMU no Ryzen, com o Alpha `5ffe50b0`. A API publicou o listener mTLS nomeado em 192.168.56.21:5061, preservou o SIP Ladder b2 e recuperou o serviço e seu histórico no destino. As recusas de digest divergente e de chave ausente preservaram o estado observado. Após o segundo boot do destino, passaram a conferência dos quatro arquivos de configuração e revisão, as nove unidades, o acesso HTTP e a drenagem do RTPengine.
