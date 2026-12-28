@@ -393,6 +393,8 @@ Use o lançador [run-full-sbc-docker.ps1](run-full-sbc-docker.ps1) com o runtime
 
 O Docker compila a sonda no tmpfs e o executor a carrega somente no RTPengine NG 22252. A janela da sonda cobre o primeiro recorte RTP. O perfil de lançamento registra o opt-in e os hashes da sonda e dos componentes de coleta e auditoria. A rodada é diagnóstica e fica fora do comparador de capacidade.
 
+O canário da sonda UDP aceita `-UdpStageRecords 131072` com `-UdpStageDiagnostic` e os mesmos argumentos do c32. O padrão permanece em 8.192 registros. O teto de 131.072 ocupa 28.311.584 bytes de evidência, além do trailer de 16 bytes no memfd selado. O auditor confere a capacidade declarada, a publicação dos slots e a ausência de saturação. A primeira execução desse tamanho continua sendo uma qualificação diagnóstica do c32.
+
 Audite a coleta com `python3 -B research/performance-lab-v3/native-rtp/audit_p4_udp_stage.py DIRETÓRIO/bridge`. Para a evidência de escalonamento, execute `python3 -B research/performance-lab-v3/capacity/audit_bridge_engine_sched.py DIRETÓRIO/bridge --rtp-sample 1`. Preserve os gates SIP e RTP do experimento.
 
 Com os dois relatórios, execute `python3 -B research/performance-lab-v3/native-rtp/audit_p4_udp_wait.py UDP.json SCHED.json` para cruzar os ingressos mais lentos com a maior espera pronta do mesmo poller. Em PowerShell, use `python -X utf8` ao redirecionar os relatórios. O cruzamento exige os mesmos hashes e reporta limites de sobreposição com a incerteza do relógio.

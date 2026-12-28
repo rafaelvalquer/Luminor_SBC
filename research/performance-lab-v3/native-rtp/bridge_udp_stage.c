@@ -20,7 +20,7 @@
 
 /* Exclusivo para diagnóstico PCMA em loopback nas bancadas autorizadas. */
 enum { FRAME_SIZE = 172, FIRST_MEDIA = 30000, LAST_MEDIA = 30099, MAX_RECORDS = 4096 };
-enum { BUFFER_RECORDS = 8192, RECV_STAGE = 1, SEND_STAGE = 2 };
+enum { BUFFER_RECORDS = 8192, MAX_BUFFER_RECORDS = 131072, RECV_STAGE = 1, SEND_STAGE = 2 };
 enum { TRACKED_FDS = 8192, FD_PORT_MASK = 0xffff, FD_BUSY = 0x10000,
        FD_QUARANTINED = 0x20000, FD_NEXT = 0x40000 };
 struct buffered_record {
@@ -38,7 +38,7 @@ struct buffered_log {
     uint32_t version, record_size, capacity;
     _Atomic uint32_t slots, overflow;
     uint32_t reserved;
-    struct buffered_record records[BUFFER_RECORDS];
+    struct buffered_record records[];
 };
 
 struct capture_window {
@@ -53,7 +53,8 @@ _Static_assert(offsetof(struct buffered_log, records) == 32, "wire header stride
 _Static_assert(sizeof(struct buffered_record) == 216, "wire record stride");
 _Static_assert(offsetof(struct buffered_record, packet) == 40, "wire payload offset");
 _Static_assert(sizeof(struct capture_window) == 16, "capture control stride");
-_Static_assert(sizeof(struct buffered_log) % _Alignof(struct capture_window) == 0, "capture control alignment");
+_Static_assert((offsetof(struct buffered_log, records) % _Alignof(struct capture_window) == 0 &&
+                sizeof(struct buffered_record) % _Alignof(struct capture_window) == 0), "capture control alignment");
 
 static ssize_t (*next_recvmsg)(int, struct msghdr *, int);
 static ssize_t (*next_sendmsg)(int, const struct msghdr *, int);
@@ -64,6 +65,7 @@ static int (*next_dup3)(int, int, int);
 static int output = -1;
 static atomic_uint record_count;
 static struct buffered_log *buffer;
+static uint32_t buffer_capacity;
 static const struct capture_window *window;
 static uint32_t media_address = INADDR_LOOPBACK;
 static uint16_t media_first = FIRST_MEDIA, media_last = LAST_MEDIA;
@@ -102,22 +104,30 @@ static void open_buffer(const char *fd_text, int bounded)
     struct stat info;
     int seals = fcntl(fd, F_GET_SEALS);
     const int required = F_SEAL_GROW | F_SEAL_SHRINK;
-    size_t length = sizeof(*buffer) + (bounded ? sizeof(*window) : 0);
+    const size_t header = offsetof(struct buffered_log, records);
+    const size_t trailer = bounded ? sizeof(*window) : 0;
+    const size_t stride = sizeof(struct buffered_record);
+    const size_t min_length = header + trailer + BUFFER_RECORDS * stride;
+    const size_t max_length = header + trailer + (bounded ? MAX_BUFFER_RECORDS : BUFFER_RECORDS) * stride;
     if (seals < 0 || (seals & required) != required || fstat(fd, &info) != 0 ||
-            !S_ISREG(info.st_mode) || info.st_size != (off_t)length)
+            !S_ISREG(info.st_mode) || info.st_size < (off_t)min_length || info.st_size > (off_t)max_length ||
+            ((size_t)info.st_size - header - trailer) % stride != 0)
         fail("bridge-udp-stage: buffer sem tamanho fixo\n");
+    const size_t length = (size_t)info.st_size;
+    const size_t data_length = length - trailer;
+    buffer_capacity = (uint32_t)((data_length - header) / stride);
     void *mapped = mmap(NULL, length, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     if (mapped == MAP_FAILED)
         fail("bridge-udp-stage: mmap falhou\n");
     close(fd);
     buffer = mapped;
-    memset(buffer, 0, sizeof(*buffer));
+    memset(buffer, 0, data_length);
     memcpy(buffer->magic, "LURTPB1", sizeof(buffer->magic));
     buffer->version = 1;
     buffer->record_size = sizeof(struct buffered_record);
-    buffer->capacity = BUFFER_RECORDS;
+    buffer->capacity = buffer_capacity;
     if (bounded)
-        window = (const struct capture_window *)((unsigned char *)mapped + sizeof(*buffer));
+        window = (const struct capture_window *)((unsigned char *)mapped + data_length);
 }
 
 __attribute__((constructor)) static void initialize(void)
@@ -329,7 +339,7 @@ static void record_buffered(uint8_t stage, int fd, uint16_t port, unsigned char 
     if (atomic_load_explicit(&buffer->overflow, memory_order_relaxed))
         return;
     uint32_t slot = atomic_fetch_add_explicit(&buffer->slots, 1, memory_order_relaxed);
-    if (slot >= BUFFER_RECORDS) {
+    if (slot >= buffer_capacity) {
         atomic_store_explicit(&buffer->overflow, 1, memory_order_relaxed);
         return;
     }

@@ -591,6 +591,8 @@ def main() -> int:
                         help="janela de escalonamento em segundos a partir do lançamento do SIPp")
     parser.add_argument("--bridge-sched-rtp-sample", type=int, choices=(1, 2, 3),
                         help="alinha o tracefs ao recorte RTP selecionado no Bridge P4")
+    parser.add_argument("--bridge-udp-stage-records", type=int,
+                        help="capacidade da sonda UDP P4 em registros")
     parser.add_argument("--bridge-udp-stage-so", type=Path,
                         help="sonda UDP isolada no primeiro recorte Bridge completo c32")
     parser.add_argument("--bridge-sched-buffer-kib", type=int, default=None,
@@ -679,6 +681,10 @@ def main() -> int:
         or args.bridge_sched_rtp_sample > args.rtp_sample_count
     ):
         parser.error("--bridge-sched-rtp-sample exige tracefs P4, amostra existente e janela automática")
+    if args.bridge_udp_stage_records is not None and (
+            not args.bridge_udp_stage_so
+            or not bridge_udp_probe.RECORDS <= args.bridge_udp_stage_records <= bridge_udp_probe.MAX_RECORDS):
+        parser.error("--bridge-udp-stage-records exige sonda UDP e capacidade de 8192 a 131072")
     if args.bridge_udp_stage_so is not None and (
         mode != "bridge" or not args.p4_full_services or args.p4_instances != 4
         or args.calls != 32 or args.caps != 10 or args.window != 30 or not args.bridge_engine_sched
@@ -1125,6 +1131,7 @@ def main() -> int:
     cdr_probes = {}
     sip_order_log = None
     udp_stage = None
+    udp_stage_writer = None
     try:
         rtp_offsets = rtp_sample_offsets(
             args.window, rtp_sample_duration + 2 * rtp_guard_s, args.rtp_sample_count
@@ -1184,9 +1191,11 @@ def main() -> int:
                     library = args.bridge_udp_stage_so.resolve(strict=True)
                     evidence = result["bridge_udp_stage"] = {"library_sha256": digest(library)}
                     udp_stage = bridge_udp_probe.UdpProbe(
-                        library, Path(relay_binary).resolve(strict=True), daemon, evidence)
+                        library, Path(relay_binary).resolve(strict=True), daemon, evidence,
+                        capacity=args.bridge_udp_stage_records or bridge_udp_probe.RECORDS)
                     proc = spawn(name, command, name + ".log", list(daemon.cpus),
                                  udp_stage.child_env(), pass_fds=(udp_stage.fd,))
+                    udp_stage_writer = proc
                 else:
                     proc = spawn(name, command, name + ".log", list(daemon.cpus))
                 additional_relays[name] = proc
@@ -1701,7 +1710,8 @@ def main() -> int:
         cleanup()
         if udp_stage is not None:
             try:
-                udp_stage.finish(out)
+                udp_stage.finish(out, writer_stopped=udp_stage_writer is not None
+                                 and udp_stage_writer.poll() is not None)
             except (OSError, ValueError) as exc:
                 result["errors"].append(f"falha ao exportar a sonda UDP: {exc}")
                 result["failed"] = True

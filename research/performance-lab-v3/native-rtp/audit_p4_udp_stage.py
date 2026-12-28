@@ -17,6 +17,7 @@ from audit_bridge_udp_stage import (
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "network"))
 from audit_virtio_sched_trace import checked_cpus, checked_tasks, clock_window, integer, time_ns
 
+MAX_BUFFER_CAPACITY = 131072
 TARGET_NG = 22252
 TARGET_IP = "192.168.56.20"
 EDGE_NS = 10_000_000
@@ -115,6 +116,9 @@ def event_observations(path, arm, ports):
     first, last = (integer(arm[key], key, 1) for key in ("arm_start_monotonic_ns", "arm_end_monotonic_ns"))
     if last <= first:
         raise ValueError("envelope monotônico inválido")
+    expected_capacity = integer(arm.get("buffer_capacity", BUFFER_CAPACITY), "buffer_capacity", BUFFER_CAPACITY)
+    if expected_capacity > MAX_BUFFER_CAPACITY:
+        raise ValueError("capacidade do buffer UDP P4 acima do limite")
     indexed = defaultdict(list)
     offsets, tids = [], set()
     with path.open("rb") as stream:
@@ -123,13 +127,13 @@ def event_observations(path, arm, ports):
             raise ValueError("cabeçalho do buffer UDP truncado")
         magic, version, stride, capacity, reserved, overflow, zero = BUFFER_HEADER.unpack(header)
         if ((magic, version, stride, capacity, zero)
-                != (BUFFER_MAGIC, 1, BUFFER_RECORD.size, BUFFER_CAPACITY, 0)):
+                != (BUFFER_MAGIC, 1, BUFFER_RECORD.size, expected_capacity, 0)):
             raise ValueError("cabeçalho do buffer UDP P4 inválido")
         if not 0 < reserved <= capacity or overflow:
             raise ValueError("buffer UDP vazio, excedeu a capacidade ou registrou perdas")
         size = stride * capacity
         records = stream.read(size + 1)
-        if len(records) != size or any(records[reserved * stride:]):
+        if len(records) != size or records.count(0, reserved * stride) != size - reserved * stride:
             raise ValueError("buffer UDP truncado ou com dados em slots não reservados")
     for slot in range(reserved):
         before, after, realtime, tid, fd, published, stage, zero, port, payload, padding = (

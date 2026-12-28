@@ -22,6 +22,7 @@ param(
     [switch]$SchedCpuOccupancy,
     [ValidateRange(1,3)][int]$SchedRtpSample,
     [switch]$UdpStageDiagnostic,
+    [ValidateRange(8192,131072)][int]$UdpStageRecords = 8192,
     [switch]$SipProcessOrder
 )
 
@@ -67,6 +68,10 @@ if ($SchedCpuOccupancy -and (!$SchedDiagnostic -or $Instances -ne 4)) {
 if ($SchedRtpSample -and !$SchedDiagnostic) {
     throw 'A seleção de recorte RTP exige diagnóstico de escalonamento.'
 }
+if ($PSBoundParameters.ContainsKey('UdpStageRecords') -and !$UdpStageDiagnostic) {
+    throw 'A capacidade em registros exige -UdpStageDiagnostic.'
+}
+$stageRecords = if ($UdpStageDiagnostic) { $UdpStageRecords }
 if ($UdpStageDiagnostic -and (!$SchedDiagnostic -or $SchedRtpSample -ne 1 -or $Mode -cne 'bridge' -or
         $Calls -ne 32 -or $Window -ne 30 -or $Instances -ne 4 -or $Caps -ne 10 -or $RotateRelayCpus)) {
     throw 'A sonda UDP exige Bridge 4×1, c32/30 s, 10 CAPS, afinidade padrão e -SchedDiagnostic -SchedRtpSample 1.'
@@ -176,6 +181,7 @@ foreach ($relative in $sources) {
     sched_cpu_occupancy = [bool]$SchedCpuOccupancy
     sched_rtp_sample = $SchedRtpSample
     udp_stage_diagnostic = [bool]$UdpStageDiagnostic
+    udp_stage_records = $stageRecords
     sip_process_order = [bool]$SipProcessOrder
     shards = 8; source_sha256 = $sourceHashes
 } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM (Join-Path $out 'launch-profile.json')
@@ -260,6 +266,7 @@ try {
         '-e',"LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=$([int]$SchedCpuOccupancy.IsPresent)",
         '-e',"LUMINOR_DOCKER_SCHED_RTP_SAMPLE=$SchedRtpSample",
         '-e',"LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=$([int]$UdpStageDiagnostic.IsPresent)",
+        '-e',"LUMINOR_DOCKER_UDP_STAGE_RECORDS=$stageRecords",
         '-e',"LUMINOR_DOCKER_SIP_PROCESS_ORDER=$([int]$SipProcessOrder.IsPresent)"
     ) + $sippArgs + @(
         '--mount',"type=bind,source=$repo,target=/repo,readonly",

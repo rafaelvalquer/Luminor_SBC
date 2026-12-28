@@ -17,6 +17,11 @@ rotate_relay_cpus=${LUMINOR_DOCKER_ROTATE_RELAY_CPUS:-0}
 cpu_occupancy=${LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY:-0}
 sched_rtp_sample=${LUMINOR_DOCKER_SCHED_RTP_SAMPLE:-0}
 udp_stage_diagnostic=${LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC:-0}
+udp_stage_records=${LUMINOR_DOCKER_UDP_STAGE_RECORDS:-}
+if [[ -n $udp_stage_records ]]; then
+    [[ $udp_stage_diagnostic == 1 && $udp_stage_records =~ ^[1-9][0-9]{3,5}$ ]]
+    ((udp_stage_records >= 8192 && udp_stage_records <= 131072))
+fi
 sip_order=${LUMINOR_DOCKER_SIP_PROCESS_ORDER:-0}
 [[ $sip_order == 0 || $sip_order == 1 ]]
 [[ $sched_diagnostic == 0 || $sched_diagnostic == 1 ]]
@@ -88,6 +93,9 @@ if [[ $udp_stage_diagnostic == 1 ]]; then
         /repo/research/performance-lab-v3/native-rtp/bridge_udp_stage.c -o "$udp_stage_library" -ldl
     chmod 0555 "$udp_stage_library"
     mode_args+=(--bridge-udp-stage-so "$udp_stage_library")
+    if [[ -n $udp_stage_records ]]; then
+        mode_args+=(--bridge-udp-stage-records "$udp_stage_records")
+    fi
 fi
 if [[ $sip_order == 1 ]]; then
     [[ $full == 1 && $profile == bridge && $instances == 4 && $caps == 10 && $sched_diagnostic == 0 &&

@@ -13,23 +13,28 @@ ARTIFACT = "bridge-udp-events.bin"
 HEADER = struct.Struct("<8s6I")
 RECORD_BYTES = 216
 RECORDS = 8192
+MAX_RECORDS = 131072
 PUBLISHED = 32
-BUFFER_BYTES = HEADER.size + RECORDS * RECORD_BYTES
 WINDOW_BYTES = 16
 
 
 class UdpProbe:
-    def __init__(self, library, executable, daemon, evidence):
+    def __init__(self, library, executable, daemon, evidence, *, capacity=RECORDS):
+        if type(capacity) is not int or not RECORDS <= capacity <= MAX_RECORDS:
+            raise ValueError("Capacidade inválida do buffer UDP.")
+        self.capacity = capacity
+        self.buffer_bytes = HEADER.size + capacity * RECORD_BYTES
         if daemon.ng_port != NG_PORT:
             raise ValueError("A sonda UDP exige o daemon NG selecionado.")
         self.library = library
         self.executable = executable
         self.evidence = evidence
         evidence.update(ng_port=NG_PORT, sample=1, address=SBC_IP,
-                        relay_port_min=daemon.port_min, relay_port_max=daemon.port_max, events_file=ARTIFACT)
+                        relay_port_min=daemon.port_min, relay_port_max=daemon.port_max, events_file=ARTIFACT,
+                        buffer_capacity=capacity)
         self.fd = os.memfd_create("luminor-bridge-udp-stage", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
         try:
-            os.ftruncate(self.fd, BUFFER_BYTES + WINDOW_BYTES)
+            os.ftruncate(self.fd, self.buffer_bytes + WINDOW_BYTES)
             fcntl.fcntl(self.fd, fcntl.F_ADD_SEALS, fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SEAL)
         except OSError:
             os.close(self.fd)
@@ -47,15 +52,17 @@ class UdpProbe:
         start = time.monotonic_ns()
         end = start + round(seconds * 1_000_000_000)
         # O coletor lê start primeiro. A publicação de um start válido habilita a janela inteira.
-        if (os.pwrite(self.fd, struct.pack("<Q", end), BUFFER_BYTES + 8) != 8
-                or os.pwrite(self.fd, struct.pack("<Q", start), BUFFER_BYTES) != 8):
+        if (os.pwrite(self.fd, struct.pack("<Q", end), self.buffer_bytes + 8) != 8
+                or os.pwrite(self.fd, struct.pack("<Q", start), self.buffer_bytes) != 8):
             raise OSError("Janela da sonda UDP escrita parcialmente.")
         self.evidence.update(arm_start_monotonic_ns=start, arm_end_monotonic_ns=end)
 
-    def finish(self, output):
+    def finish(self, output, *, writer_stopped):
         try:
-            data = os.pread(self.fd, BUFFER_BYTES, 0)
-            if len(data) != BUFFER_BYTES:
+            if not writer_stopped:
+                raise ValueError("Encerramento do escritor da sonda UDP sem confirmação.")
+            data = os.pread(self.fd, self.buffer_bytes, 0)
+            if len(data) != self.buffer_bytes:
                 raise ValueError("Buffer UDP incompleto após o encerramento do daemon.")
             with (output / ARTIFACT).open("xb") as stream:
                 stream.write(data)
@@ -63,7 +70,7 @@ class UdpProbe:
             if "arm_start_monotonic_ns" not in self.evidence:
                 raise ValueError("O primeiro recorte RTP não armou a sonda UDP.")
             magic, version, stride, capacity, slots, overflow, reserved = HEADER.unpack_from(data)
-            if (magic, version, stride, capacity, reserved) != (b"LURTPB1\0", 1, RECORD_BYTES, RECORDS, 0):
+            if (magic, version, stride, capacity, reserved) != (b"LURTPB1\0", 1, RECORD_BYTES, self.capacity, 0):
                 raise ValueError("Cabeçalho binário RTP incompatível.")
             if not 0 < slots <= capacity or overflow:
                 raise ValueError("Buffer UDP vazio ou saturado.")

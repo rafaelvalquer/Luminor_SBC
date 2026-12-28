@@ -8,7 +8,7 @@ import struct
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_p4_udp_stage import audit, digest
+from audit_p4_udp_stage import audit, digest, event_observations
 from audit_bridge_udp_stage import BUFFER_CAPACITY, BUFFER_HEADER, BUFFER_MAGIC, BUFFER_RECORD
 
 
@@ -83,7 +83,7 @@ class P4UdpAuditTests(unittest.TestCase):
             "tracing_start_ns": 800_000_000, "tracing_end_ns": 1_100_000_000,
         }
 
-    def write(self, *, published=1, overflow=0, tid=100, drops=0):
+    def write(self, *, published=1, overflow=0, tid=100, drops=0, capacity=BUFFER_CAPACITY):
         contents = bytes.fromhex("4d3cb2a1") + struct.pack("<HHIIII", 2, 4, 0, 0, 65535, 1)
         for at, data in self.records:
             seconds, fraction = divmod(OFFSET + at, 10**9)
@@ -93,15 +93,46 @@ class P4UdpAuditTests(unittest.TestCase):
         body = b"".join(BUFFER_RECORD.pack(before, after, OFFSET + after, tid, 9, published,
                                           stage, 0, port, RTP, bytes(4))
                         for before, after, stage, port in self.events)
-        self.buffer.write_bytes(BUFFER_HEADER.pack(BUFFER_MAGIC, 1, BUFFER_RECORD.size, BUFFER_CAPACITY,
+        self.buffer.write_bytes(BUFFER_HEADER.pack(BUFFER_MAGIC, 1, BUFFER_RECORD.size, capacity,
                                                   len(self.events), overflow, 0)
-                                + body + bytes((BUFFER_CAPACITY - len(self.events)) * BUFFER_RECORD.size))
+                                + body + bytes((capacity - len(self.events)) * BUFFER_RECORD.size))
         self.result["rtp_samples"][0]["capture_file"] = {
             "path": self.pcap.name, "bytes": len(contents), "sha256": digest(self.pcap),
         }
         self.result["bridge_udp_stage"]["events_sha256"] = digest(self.buffer)
         self.result_path.write_text(json.dumps(self.result), encoding="utf-8")
         self.meta_path.write_text(json.dumps(self.meta), encoding="utf-8")
+
+    def test_accepts_larger_sealed_buffer_only_with_matching_manifest(self):
+        self.write(capacity=131072)
+        with self.assertRaisesRegex(ValueError, "cabeçalho"):
+            audit(self.directory)
+        self.result["bridge_udp_stage"]["buffer_capacity"] = 131072
+        self.write(capacity=131072)
+        self.assertEqual(audit(self.directory)["event_buffer"]["capacity"], 131072)
+
+    def test_rejects_manifest_capacity_outside_supported_range(self):
+        for capacity in (8191, 131073):
+            with self.subTest(capacity=capacity):
+                self.result["bridge_udp_stage"]["buffer_capacity"] = capacity
+                self.write()
+                with self.assertRaisesRegex(ValueError, "buffer_capacity|acima do limite"):
+                    audit(self.directory)
+
+    def test_rejects_truncation_and_nonzero_tail_at_larger_capacity(self):
+        arm = self.result["bridge_udp_stage"]
+        arm["buffer_capacity"] = 131072
+        for damage in ("truncate", "unreserved"):
+            with self.subTest(damage=damage):
+                self.write(capacity=131072)
+                with self.buffer.open("r+b") as stream:
+                    stream.seek(-1, 2)
+                    if damage == "truncate":
+                        stream.truncate()
+                    else:
+                        stream.write(b"\x01")
+                with self.assertRaisesRegex(ValueError, "truncado ou com dados"):
+                    event_observations(self.buffer, arm, range(LOCAL, LOCAL + 20))
 
     def test_reconciles_repeated_identity_without_ambiguous_latency(self):
         self.write()
