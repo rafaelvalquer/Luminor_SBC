@@ -89,3 +89,10 @@ A revisão independente confirmou a ordem de publicação entre os launchers e a
 
 
 A reaplicação offline usou o resumo arquivado do piloto nativo, SHA-256 `e20d62a84ce01368d26ed8681b7cc4aa65903edbd6ee4875f22f77f5b8081fc9`, com relógio e NG simulados. O coletor aceitou 240 chamadas por perna, preservou os 64 segundos e os metadados do PCAP. Alterar apenas o UAS de transcodificação para 239 chamadas produziu `generator_summary_invalid`, apesar de saída zero e amostra NG vazia. O artefato `LuminorP7Recovery:/root/luminor-p7/soak-summary-replay.2q4d_cdn/results.json` tem SHA-256 `c630cd6ee0e813bc9523b017adb793812e2eaefb9e909e58b716ebfcf59f5c4b`.
+
+
+## Falha de uma perna SIPp durante a oferta
+
+A regressão encerrou a última perna SIPp com código 9 e manteve as outras três em execução. O launcher anterior ficou bloqueado na espera da primeira perna e excedeu o limite de quatro segundos do teste. O gerador agora consulta a tabela de jobs a cada segundo e recolhe o código de cada PID próprio já encerrado. A inspeção após a partida dos UAS permite interromper a preparação quando um deles já falhou. Depois de iniciada a oferta, uma falha passa a encerrar as demais pernas e publicar o código original.
+
+A limpeza usa uma única leitura dos estados ativos ou parados e confere cada PID com os jobs do gerador. Ela envia TERM e depois CONT para que um filho suspenso possa processar o sinal. O controle com SIGSTOP confirmou a suspensão antes de derrubar outra perna, verificou o código 9 no marcador e conferiu o fim do grupo. Passaram também a falha antes de iniciar os UAC, as quatro saídas normais e o encerramento com código 75 quando o SBC sinaliza falha. A revisão independente conferiu a seleção dos jobs e a limpeza. A suíte passou 21 testes na imagem Debian offline do piloto. O intervalo de um segundo é a cadência de inspeção; o teste de falha tem limite de quatro segundos.

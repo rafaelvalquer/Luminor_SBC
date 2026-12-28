@@ -34,8 +34,19 @@ class SoakPeerExitTest(unittest.TestCase):
 trap 'touch "$TEST_CHILDREN/$$.stopped"; exit 0' TERM
 printf '%s\n' "$@" > "$TEST_CHILDREN/$$.args"
 touch "$TEST_CHILDREN/$$.started"
+if [[ ${TEST_IMMEDIATE_FAIL:-} == yes && $PWD == */transcode && $1 == -sf ]]; then
+    touch "$TEST_CHILDREN/$$.failed"
+    exit 9
+fi
 if [[ $TEST_WAIT == yes ]]; then
-    while true; do sleep 0.05; done
+    while true; do
+        if [[ $PWD == */transcode && $1 == 192.168.56.20:5060 &&
+              -n ${TEST_FAIL_LEG:-} && -f $TEST_FAIL_LEG ]]; then
+            touch "$TEST_CHILDREN/$$.failed"
+            exit 9
+        fi
+        sleep 0.05
+    done
 fi
 ''')
         (self.root / "docker-mixed-summary.py").write_text("pass\n")
@@ -145,6 +156,54 @@ exit 9
                 self.assertEqual((self.result / "run-exit-code.txt").read_text().strip(), "0")
                 with self.assertRaises(ProcessLookupError):
                     os.killpg(process.pid, 0)
+
+    def test_failed_last_leg_stops_the_other_three(self):
+        self.check_failed_last_leg(stopped_peer=False)
+
+    def test_failed_last_leg_reaps_a_stopped_peer(self):
+        self.check_failed_last_leg(stopped_peer=True)
+
+    def check_failed_last_leg(self, *, stopped_peer):
+        fail_leg = self.root / "fail-leg"
+        self.env["TEST_FAIL_LEG"] = str(fail_leg)
+        process = self.start_generator(watch=False, running=True)
+        start = time.monotonic()
+        while len(list(self.children.glob("*.started"))) != 4:
+            self.assertIsNone(process.poll())
+            self.assertLess(time.monotonic() - start, 8)
+            time.sleep(.05)
+        if stopped_peer:
+            bridge_uas, = (path for path in self.children.glob("*.args")
+                           if "192.168.56.30" in path.read_text().splitlines())
+            pid = int(bridge_uas.stem)
+            os.kill(pid, signal.SIGSTOP)
+            status = Path(f"/proc/{pid}/status")
+            stopped_at = time.monotonic()
+            while "State:\tT" not in status.read_text():
+                self.assertLess(time.monotonic() - stopped_at, 2)
+                time.sleep(.05)
+        fail_leg.touch()
+
+        self.assertEqual(process.wait(timeout=4), 9)
+        self.assertEqual((self.result / "run-exit-code.txt").read_text().strip(), "9")
+        started = {path.stem for path in self.children.glob("*.started")}
+        failed = {path.stem for path in self.children.glob("*.failed")}
+        stopped = {path.stem for path in self.children.glob("*.stopped")}
+        self.assertEqual(len(failed), 1)
+        self.assertEqual(stopped, started - failed)
+        with self.assertRaises(ProcessLookupError):
+            os.killpg(process.pid, 0)
+
+    def test_failure_during_startup_preserves_exit_status(self):
+        self.env["TEST_IMMEDIATE_FAIL"] = "yes"
+        process = self.start_generator(watch=False, running=True)
+
+        self.assertEqual(process.wait(timeout=4), 9)
+        self.assertEqual((self.result / "run-exit-code.txt").read_text().strip(), "9")
+        self.assertEqual(len(list(self.children.glob("*.failed"))), 1)
+        self.assertEqual(len(list(self.children.glob("*.started"))), 2)
+        with self.assertRaises(ProcessLookupError):
+            os.killpg(process.pid, 0)
 
     def test_all_four_headless_sipp_processes_disable_stdin(self):
         process = self.start_generator(watch=False, running=False)

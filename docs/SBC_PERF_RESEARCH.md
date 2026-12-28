@@ -411,3 +411,6 @@ O bundle `64f4de26` passou o controle de To tag e registrou 19,395 ms entre CANC
 
 
 O coletor do soak conferiu o resumo histórico de 64 s com 240 chamadas por perna em replay offline e reprovou a alteração de um único contador para 239. A validação do resultado preserva as baselines de CPS, latência, jitter, CPU e RAM. O próximo passo é verificar o piloto de 60 segundos já enfileirado, com mídia e drenagem reais, quando a campanha concorrente liberar a bancada. [Replay e critérios do resumo](development/soak-ng-recovery.md#conferência-do-resumo-antes-da-aprovação).
+
+
+O launcher do soak passou a reconhecer a falha de qualquer uma das quatro pernas SIPp sem aguardar a primeira. A regressão reproduziu o atraso no launcher anterior e validou limpeza de filho suspenso. A suíte na imagem Debian do piloto passou 21 testes. Trata-se de correção do supervisor, com baselines de CPS, latência, jitter, CPU e RAM preservadas. O próximo controle permanece o piloto em fila, com mídia e drenagem observadas. [Supervisão do gerador](development/soak-ng-recovery.md#falha-de-uma-perna-sipp-durante-a-oferta).

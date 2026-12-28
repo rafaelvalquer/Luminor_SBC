@@ -70,6 +70,8 @@ O gerador Docker do soak aplica `-nostdin` aos quatro processos SIPp em `c14fbbc
 
 O coletor do soak passou a exigir o resumo completo das quatro pernas antes da aprovação. Preserva a duração, o status do gerador e a amostra NG quando o resumo está ausente ou inválido. Passaram 18 regressões e revisão independente. O piloto ainda depende da liberação da bancada. [Contrato e regressões](docs/development/soak-ng-recovery.md#conferência-do-resumo-antes-da-aprovação).
 
+O gerador do soak passou a recolher a falha de qualquer perna SIPp durante a oferta. A regressão reproduziu a espera bloqueada pela primeira perna. A correção preservou o código da perna que falhou, impediu a partida dos UAC após falha inicial de UAS e limpou um filho suspenso por SIGSTOP. Passaram 21 testes na imagem do piloto e revisão independente. [Supervisão e regressões](docs/development/soak-ng-recovery.md#falha-de-uma-perna-sipp-durante-a-oferta).
+
 ## Destino do 2xx tardio e publicação do diálogo
 
 A auditoria do bundle de bancada `3348fb06` confirmou três ACKs e dois BYEs pelo destino UDP da tentativa, além de CANCEL comum com 200, 487 e ACK. O verificador versionado passou no PCAP e em 14 regressões. O patch de `b2b_add_dlginfo` preserva os dados anteriores se a alocação falhar e publica o lifetime após instalar o novo diálogo. O módulo compilou em fonte OpenSIPS 3.6.10 com revisão independente. [Resultados e próximos gates](docs/development/routing-p5.md#destino-do-2xx-tardio-e-publicação-do-diálogo).
