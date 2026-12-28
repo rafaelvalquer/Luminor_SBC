@@ -1,6 +1,6 @@
 # Estado da pesquisa 3.0
 
-O 4×1 nativo a c624/90 s e 10 CAPS passou a auditoria individual do SBC completo. Concluiu 1.576 chamadas, com RTP p99 direcional de até 3,478 ms e zero resíduos. O maior par comparável segue em c600 até a validação do controle 1×4 a c624. [Evidência](EXECUTION_STATE.json)
+O par G.729 nativo passou a c624/90 s e 10 CAPS em 4×1 → 1×4. Ambos concluíram 1.576 chamadas e drenaram a zero. O 4×1 reduziu CPU SBC/pacote em 14,24% e elevou RSS em 30,35%. O próximo refinamento é c640. [Evidência](EXECUTION_STATE.json)
 
 O par G.729 nativo c600/90 s a 10 CAPS passou em 1×4 e 4×1. O 4×1 usou 32,33% menos CPU SBC por pacote e 29,98% mais RSS. O maior p99 RTP por direção foi de 4,107 ms e as chamadas drenaram a zero. A próxima comparação sobe para c648 sem mudar o orçamento. [Evidências](EXECUTION_STATE.json)
 
