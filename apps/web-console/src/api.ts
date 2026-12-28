@@ -28,6 +28,7 @@ export type NetworkInventory = {
     hardware_address?: string;
     flags: string[];
     addresses: { family: string; address: string; prefix_length: number }[];
+    vlan?: { id: number; parent?: string };
   }[];
 };
 

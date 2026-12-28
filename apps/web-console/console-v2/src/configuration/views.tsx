@@ -20,7 +20,10 @@ export function Network({ access, refresh }: Context) {
   return <Panel title="Interfaces observadas">
     <Data resource={inventory}>{({ interfaces }) => <DataTable label="Interfaces do Node Agent" rows={interfaces}
       rowKey={(entry) => String(entry.index)} columns={[
-        { id: "name", label: "Interface", cell: (entry) => <code>{entry.name}</code> },
+        { id: "name", label: "Interface", cell: (entry) => <>
+          <code>{entry.name}</code>
+          {entry.vlan && <div className="muted">VLAN {entry.vlan.id}{entry.vlan.parent && <> sobre <code>{entry.vlan.parent}</code></>}</div>}
+        </> },
         { id: "mtu", label: "MTU", cell: (entry) => entry.mtu },
         { id: "mac", label: "MAC", cell: (entry) => entry.hardware_address ?? "—" },
         { id: "addresses", label: "Endereços", cell: (entry) => entry.addresses.length ? <ul className="v2-addresses">

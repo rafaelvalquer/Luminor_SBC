@@ -24,7 +24,10 @@ async function login(page: Page, role = "admin") {
   await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile, opensips_config: "artefato-fixture-privado" } }));
   await page.route("**/api/v1/network/interfaces", (route) => route.fulfill({ json: { interfaces: [{ index: 2, name: "ens5", mtu: 1500,
     flags: ["up"], addresses: [{ family: "ipv4", address: "192.168.60.20", prefix_length: 24 },
-      { family: "ipv6", address: "fd00::2", prefix_length: 64 }] }] } }));
+      { family: "ipv6", address: "fd00::2", prefix_length: 64 }] },
+    { index: 3, name: "telefonia", mtu: 1500, flags: ["up"], addresses: [], vlan: { id: 40, parent: "ens5" } },
+    { index: 4, name: "prioridade", mtu: 1500, flags: [], addresses: [], vlan: { id: 0 } },
+  ] } }));
   await page.goto("/");
   await page.getByLabel("Usuário").fill("noc");
   await page.getByLabel("Senha", { exact: true }).fill("dummy");
@@ -37,6 +40,10 @@ test("inventário observado e configuração por revisão têm fontes distintas"
   const network = page.getByRole("table", { name: "Interfaces do Node Agent" });
   await expect(network).toContainText("fd00::2/64");
   await expect(network).toContainText("ens5");
+  await expect(network.getByRole("row").filter({ hasText: "telefonia" })).toContainText("VLAN 40 sobre ens5");
+  await expect(network.getByRole("row").filter({ hasText: "prioridade" })).toContainText("VLAN 0");
+  await expect(network.getByRole("row").filter({ has: page.getByRole("cell", { name: "ens5", exact: true }) }))
+    .not.toContainText("VLAN");
   await page.getByRole("link", { name: "Configuração SIP" }).click();
   const trunks = page.getByRole("table", { name: "Trunks da revisão" });
   await expect(trunks).toContainText("operadora");

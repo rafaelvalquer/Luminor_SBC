@@ -15,6 +15,11 @@ type Address struct {
 	PrefixLength int    `json:"prefix_length"`
 }
 
+type VLAN struct {
+	ID     uint16 `json:"id"`
+	Parent string `json:"parent,omitempty"`
+}
+
 type Interface struct {
 	Index           int       `json:"index"`
 	Name            string    `json:"name"`
@@ -22,6 +27,7 @@ type Interface struct {
 	HardwareAddress string    `json:"hardware_address"`
 	Flags           []string  `json:"flags"`
 	Addresses       []Address `json:"addresses"`
+	VLAN            *VLAN     `json:"vlan,omitempty"`
 }
 
 type Inventory struct {
@@ -34,6 +40,7 @@ func CollectInterfaces() (Inventory, error) {
 		return Inventory{}, err
 	}
 	slices.SortFunc(links, func(a, b net.Interface) int { return cmp.Compare(a.Index, b.Index) })
+	vlans := observeVLANs(links)
 	inventory := Inventory{Interfaces: make([]Interface, 0, len(links))}
 	for _, link := range links {
 		rawAddresses, err := link.Addrs()
@@ -63,7 +70,7 @@ func CollectInterfaces() (Inventory, error) {
 		}
 		inventory.Interfaces = append(inventory.Interfaces, Interface{
 			Index: link.Index, Name: link.Name, MTU: link.MTU, HardwareAddress: link.HardwareAddr.String(),
-			Flags: flags, Addresses: addresses,
+			Flags: flags, Addresses: addresses, VLAN: vlans[link.Index],
 		})
 	}
 	return inventory, nil
