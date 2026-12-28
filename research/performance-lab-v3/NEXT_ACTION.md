@@ -1,6 +1,6 @@
 # Próxima ação
 
-No Ryzen, tente o canário Bridge c32/30 s em 4×1 após confirmar uma janela sem QEMU e demais processos concorrentes em todas as distribuições WSL. SIPp, Chromium e Playwright já passaram seus preflights na raiz descartável. Classifique CDR, API, Console, mídia e drenagem. Se passar, reproduza o controle e a candidata G.729 no mesmo ambiente nativo. O perfil Docker continua com sua própria baseline. [Lançador monitorado](https://github.com/rafaelvalquer/Luminor_SBC/commit/c5a326aa3d0a9f8e44ed0dcfb288036efd44108d)
+No Ryzen, conclua o canário Bridge c32/30 s em 4×1 após confirmar uma janela sem QEMU e demais processos concorrentes em todas as distribuições WSL. SIPp, Chromium e Playwright já passaram seus preflights na raiz descartável. Classifique CDR, API, Console, mídia e drenagem. Se passar, reproduza o controle e a candidata G.729 no mesmo ambiente nativo, com ambas as séries de observação da bancada. [Lançador e auditoria](https://github.com/rafaelvalquer/Luminor_SBC/commit/0f9a8cacee6b27ba318560b13a764e7cc67114ba)
 
 O NAT IPv4 com RTP simétrico e RTCP já está verificado individualmente nos dois sets do Bridge 2×2. Inclua a mesma prova na regressão da futura candidata integrada. No Ryzen, o próximo ensaio de capacidade continua dependente da recuperação do Docker. [Reprodução](https://github.com/rafaelvalquer/Luminor_SBC/commit/44df176875edf8911fe3b4d1ebfd38d1190d4b88)
 

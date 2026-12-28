@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O Perfil F nativo tem cgroups privados para PostgreSQL e SBC, identidade de máquina distinta e auditoria de concorrência local e entre distribuições. O preflight verificou os contadores do cgroup WSL2 e os 16 testes do comparador passaram. A fila do canário observou concorrência QEMU antes de iniciar a carga. [Código](https://github.com/rafaelvalquer/Luminor_SBC/commit/0f9a8cacee6b27ba318560b13a764e7cc67114ba)
+
 O smoke sem rede do navegador do Perfil F nativo passou com Chromium/Playwright e UID 65533. A verificação de concorrência encontrou uma nova VM QEMU após o término da anterior. A carga permanece aguardando janela exclusiva. [Monitor e encaminhamento](https://github.com/rafaelvalquer/Luminor_SBC/commit/c5a326aa3d0a9f8e44ed0dcfb288036efd44108d)
 
 O Perfil F WSL2 nativo foi provisionado em Debian 13 descartável. O PostgreSQL e as engines iniciaram no primeiro canário, que chegou a zero chamadas devido a uma dependência ausente do SIPp. A correção foi validada pelo carregador, e a repetição ficou bloqueada pela presença de QEMU. [Lançador](https://github.com/rafaelvalquer/Luminor_SBC/commit/078a925f7c23024158ed78252236bc8e399847aa) [Artefatos](EXECUTION_STATE.json)
