@@ -1,5 +1,7 @@
 # Próxima ação
 
+No Ryzen, tente o canário Bridge c32/30 s em 4×1 na raiz WSL2 descartável do Perfil F após o QEMU concorrente encerrar. O SIPp original já passa na verificação do carregador. Classifique os gates completos, inclusive CDR, API, Console, mídia e drenagem. Se passar, reproduza o controle e a candidata G.729 no mesmo ambiente nativo. O perfil Docker continua com sua própria baseline. [Lançador](https://github.com/rafaelvalquer/Luminor_SBC/commit/078a925f7c23024158ed78252236bc8e399847aa)
+
 O NAT IPv4 com RTP simétrico e RTCP já está verificado individualmente nos dois sets do Bridge 2×2. Inclua a mesma prova na regressão da futura candidata integrada. No Ryzen, o próximo ensaio de capacidade continua dependente da recuperação do Docker. [Reprodução](https://github.com/rafaelvalquer/Luminor_SBC/commit/44df176875edf8911fe3b4d1ebfd38d1190d4b88)
 
 Na Hostinger, preserve a ordem inversa encerrada a 13+13 CAPS. Os dois braços reprovaram p99 interno sob steal elevado e diferente. Retome a comparação só com janela de CPU comparável e disco suficiente para a retenção dos dois braços. [Medição](results/HOSTINGER-RC2-BYE.md#controle-standard-na-ordem-inversa)

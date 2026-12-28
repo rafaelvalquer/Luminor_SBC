@@ -1,5 +1,19 @@
 {
   "schema": 1,
+  "ryzen_wsl_native_profile_f_preflight": {
+    "classification": "PROVISIONED_CANARY_PENDING",
+    "revision": "078a925f7c23024158ed78252236bc8e399847aa",
+    "runtime_distribution": "LuminorP7Recovery",
+    "rootfs": "/var/tmp/luminor-native-perf.ZdUoSOis/rootfs",
+    "evidence_directory": "E:/Luminor-SBC-evidence/native-profile-f-preflight.2svLBlqx",
+    "manifest_sha256": "1e838000d9fd351cc0abcf70567662d7d795291c9c5f5ee73160f462d29f4530",
+    "package_manifest_sha256": "360760a205458a0ebea7cd9f7294eb5a7b6cc172b0748d1842a54735edf47212",
+    "cdr_modules_manifest_sha256": "8a8a558cfcdf3232780767d86499021d0cdaadebe8127d7e496b746d673d34b1",
+    "first_attempt": "SIPP_DYNAMIC_LINK_ERROR_ZERO_CALLS",
+    "sipp_dynamic_link_preflight": "PASS_AFTER_ADDING_GSL_AND_SCTP_TO_ROOTFS",
+    "repeat_preflight": "BLOCKED_CONCURRENT_QEMU",
+    "capacity_eligible": false
+  },
   "bridge_2x2_rtcp_through_nat": {
     "classification": "PASS_FUNCTIONAL_RTCP_IPV4_NAT",
     "revision": "44df176875edf8911fe3b4d1ebfd38d1190d4b88",

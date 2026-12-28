@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O Perfil F WSL2 nativo foi provisionado em Debian 13 descartável. O PostgreSQL e as engines iniciaram no primeiro canário, que chegou a zero chamadas devido a uma dependência ausente do SIPp. A correção foi validada pelo carregador, e a repetição ficou bloqueada pela presença de QEMU. [Lançador](https://github.com/rafaelvalquer/Luminor_SBC/commit/078a925f7c23024158ed78252236bc8e399847aa) [Artefatos](EXECUTION_STATE.json)
+
 O Bridge 2×2 verificou relatórios RTCP nos dois sentidos através do NAT IPv4 em cada set. As capturas confirmaram a tradução de porta, uso do relay correspondente e zero descartes. A mídia PCMA e a drenagem continuaram aprovadas nos mesmos diálogos. [Código](https://github.com/rafaelvalquer/Luminor_SBC/commit/44df176875edf8911fe3b4d1ebfd38d1190d4b88) [Manifesto](EXECUTION_STATE.json)
 
 O controle NAT IPv4 do Bridge 2×2 aprovou cada set do OpenSIPS B2BUA/RTPengine com PCMA nos dois sentidos e recusa de origem na porta SIP alternativa. O daemon vizinho permaneceu sem sessão e ambos os inventários drenaram a zero. Os seis testes existentes do cliente de mídia também passaram. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/7e46ac11924be3b4f38b01299a69b5a7ae9efe8f) [Evidências](EXECUTION_STATE.json)
