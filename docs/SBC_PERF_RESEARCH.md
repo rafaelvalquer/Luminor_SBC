@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+Chromium e Playwright passaram a inicialização sem rede no chroot Debian do Perfil F, com UID 65533. Uma VM QEMU encerrou e outra iniciou na mesma distribuição. O monitor nativo confirmou ambos os estados e marcou falha de observação simulada como indeterminada. O canário do SBC completo aguarda uma janela exclusiva. [Monitor](https://github.com/rafaelvalquer/Luminor_SBC/commit/c5a326aa3d0a9f8e44ed0dcfb288036efd44108d)
+
 O Perfil F ganhou uma alternativa nativa no Ryzen WSL2, com Debian 13 descartável no volume E:, mesmos binários de mídia e administração, frontend e quatro módulos CDR conferidos por hash. A primeira tentativa iniciou PostgreSQL e engines. O SIPp parou antes das chamadas pela ausência de GSL no chroot. As dependências do binário original agora passam na verificação do carregador. Uma VM QEMU ativa bloqueou a repetição. O próximo passo é um canário Bridge c32/30 s com todos os serviços, após a bancada ficar livre. [Lançador experimental](https://github.com/rafaelvalquer/Luminor_SBC/commit/078a925f7c23024158ed78252236bc8e399847aa) [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O Bridge 2×2 passou a prova RTCP por NAT IPv4 nos sets 43 e 44. Em cada execução, um Receiver Report atravessou cada direção. Os PCAPs confirmaram as portas 21001 no PBX, 41001 na face externa do NAT e as portas nos pools do daemon selecionado. O mesmo diálogo manteve 200 pacotes PCMA por direção e drenou os inventários NG. O Docker do Ryzen continua expirando. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/44df176875edf8911fe3b4d1ebfd38d1190d4b88) [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)

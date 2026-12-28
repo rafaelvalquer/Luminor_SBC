@@ -3,6 +3,7 @@
   "ryzen_wsl_native_profile_f_preflight": {
     "classification": "PROVISIONED_CANARY_PENDING",
     "revision": "078a925f7c23024158ed78252236bc8e399847aa",
+    "host_monitor_revision": "c5a326aa3d0a9f8e44ed0dcfb288036efd44108d",
     "runtime_distribution": "LuminorP7Recovery",
     "rootfs": "/var/tmp/luminor-native-perf.ZdUoSOis/rootfs",
     "evidence_directory": "E:/Luminor-SBC-evidence/native-profile-f-preflight.2svLBlqx",
@@ -12,6 +13,8 @@
     "first_attempt": "SIPP_DYNAMIC_LINK_ERROR_ZERO_CALLS",
     "sipp_dynamic_link_preflight": "PASS_AFTER_ADDING_GSL_AND_SCTP_TO_ROOTFS",
     "repeat_preflight": "BLOCKED_CONCURRENT_QEMU",
+    "chromium_offline_smoke": "PASS_UID_65533",
+    "native_host_monitor_checks": ["QUIET_LIVE", "BUSY_QEMU_LIVE", "UNKNOWN_PROBE_FAILURE_FIXTURE"],
     "capacity_eligible": false
   },
   "bridge_2x2_rtcp_through_nat": {

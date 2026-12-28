@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O smoke sem rede do navegador do Perfil F nativo passou com Chromium/Playwright e UID 65533. A verificação de concorrência encontrou uma nova VM QEMU após o término da anterior. A carga permanece aguardando janela exclusiva. [Monitor e encaminhamento](https://github.com/rafaelvalquer/Luminor_SBC/commit/c5a326aa3d0a9f8e44ed0dcfb288036efd44108d)
+
 O Perfil F WSL2 nativo foi provisionado em Debian 13 descartável. O PostgreSQL e as engines iniciaram no primeiro canário, que chegou a zero chamadas devido a uma dependência ausente do SIPp. A correção foi validada pelo carregador, e a repetição ficou bloqueada pela presença de QEMU. [Lançador](https://github.com/rafaelvalquer/Luminor_SBC/commit/078a925f7c23024158ed78252236bc8e399847aa) [Artefatos](EXECUTION_STATE.json)
 
 O Bridge 2×2 verificou relatórios RTCP nos dois sentidos através do NAT IPv4 em cada set. As capturas confirmaram a tradução de porta, uso do relay correspondente e zero descartes. A mídia PCMA e a drenagem continuaram aprovadas nos mesmos diálogos. [Código](https://github.com/rafaelvalquer/Luminor_SBC/commit/44df176875edf8911fe3b4d1ebfd38d1190d4b88) [Manifesto](EXECUTION_STATE.json)
