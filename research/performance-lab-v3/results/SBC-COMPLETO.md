@@ -333,7 +333,7 @@ Em 28/12/2026 às 02:34 UTC, a fila exclusiva estava livre. A leitura sem carga 
 
 ## Condições para comparar topologias no SBC completo
 
-O canário P4 de transcoding 2×2 reprovou 10 de 232 janelas tonais em cada versão, Standard e Luminor. As reprovações ocorreram a 800 ou 1.040 Hz no egresso G.729. O diagnóstico reproduziu as reprovações a partir de codificação e decodificação offline, com payload idêntico nas duas variantes para o estímulo testado. A auditoria atual reconferiu os hashes do diagnóstico cruzado `09bdcad8…` e da variação de nível `531aceff…`. A causa fica localizada na cadeia de codec com essa fixture. O perfil segue bloqueado para carga até passar a validação de áudio. [Diagnóstico 2×2](https://github.com/rafaelvalquer/Luminor_SBC/blob/0ed15baa87c2cd9cf5b7801e6e64bc49f71e0215/research/performance-lab-v3/candidate/README.md#can%C3%A1rio-funcional-rc2-em-22)
+O canário P4 de transcoding 2×2 reprovou 10 de 232 verificações tonais em cada versão, Standard e Luminor. As reprovações ocorreram a 800 ou 1.040 Hz no egresso G.729. O diagnóstico reproduziu as reprovações a partir de codificação e decodificação offline, com payload idêntico nas duas variantes para o estímulo testado. A auditoria atual reconferiu os hashes do diagnóstico cruzado `09bdcad8…` e da variação de nível `531aceff…`. A causa fica localizada na cadeia de codec com essa fixture. O perfil segue bloqueado para carga até passar a validação de áudio. [Diagnóstico 2×2](https://github.com/rafaelvalquer/Luminor_SBC/blob/0ed15baa87c2cd9cf5b7801e6e64bc49f71e0215/research/performance-lab-v3/candidate/README.md#can%C3%A1rio-funcional-rc2-em-22)
 
 O Perfil F atual inicia um daemon de mídia e consulta um destino NG. P4 precisa preservar a associação do diálogo ao set, sondar cada socket NG, atribuir CPU e RSS por daemon, reconciliar sessões dos conjuntos com a listagem da CLI e identificar a saúde de cada unidade. O canário deve provar que uma sessão em um set aparece uma única vez no inventário e que a remoção e as métricas do outro set continuam corretas durante falha e recuperação. A prova de áudio G.729 precisa abranger a saída decodificada em cada direção e em cada daemon.
 
@@ -346,6 +346,12 @@ As rodadas de Perfil F usaram RTPengine em espaço de usuário com `--table=-1`.
 Para o orçamento de quatro vCPUs do SBC, os braços previstos são 1×4, 2×2 e 4×1. Para oito vCPUs, compare 2×4 ao controle 1×8 e registre as outras distribuições no mesmo orçamento. PostgreSQL, gerador e captura de qualificação precisam ter recursos separados dos reservados ao SBC. Com as quatro vCPUs atuais da Hostinger, o Perfil F conserva 0–1 para o SBC, 2 para PostgreSQL e 3 para o gerador. O experimento de poller mede uma mudança nesse perfil de duas vCPUs. A campanha de concorrência monomodo exige sessões de duração suficiente, geração sustentada e o mesmo conjunto de serviços ativos nos dois braços.
 
 O Perfil F de referência é a configuração de partida para a Hostinger. A seleção de topologia por modo e a adoção em produção dependem de comparação reproduzida com os gates de SIP, áudio e drenagem. Os 32 CAPS mistos por cinco minutos e os 4 CAPS mistos por 30 minutos são provas em janelas e taxas separadas.
+
+### Contraprova do decoder G.729
+
+O replay offline do PCAP Reference preservou as tuplas, os intervalos por fase, a ordem RTP, a continuidade de estado por SSRC e o gate tonal existente. Nas 116 verificações G.729, FFmpeg 7.1.5 reprovou 10. O decoder independente bcg729 1.1.1 reprovou 19 com o mesmo payload. Ambos reprovaram as mesmas nove janelas de 200 ms no egresso a 800 ou 1.040 Hz. Nenhuma verificação das trilhas G.729 de ingresso reprovou em qualquer decoder. A hipótese de falha exclusiva do FFmpeg fica descartada para essas nove janelas. O canário multi-instância continua bloqueado para carga. O resultado se limita à fixture tonal. A qualidade de voz permanece pendente. [API do decoder bcg729](https://raw.githubusercontent.com/BelledonneCommunications/bcg729/master/include/bcg729/decoder.h)
+
+Reprodução offline na bancada Ryzen em `.work/rc2-replay-second-decoder.py` com a worktree `perf-v3-docker-rc2` na revisão `0ed15baa` e a evidência `E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139`. O relatório `.work/rc2-replay-second-decoder-checked.json` tem SHA-256 `7603640bf8d104645f687c192a2cb01f1de987d8125584f7cd092a8bd311ca93`.
 
 ### Bridge 4×1 no Ryzen com o executor reproduzível
 
@@ -427,7 +433,7 @@ Resultado e manifestos preservados no diretório da rodada. O SHA-256 de `bridge
 | Pass-through PCMU, 4 vCPUs | c500 legado, 10 CAPS/60 s e RTP amostral | 2×2 c496 | 10,000 / 60 s | 57,75 s / 361,43 MiB | 4,827 / 1,168 ms | 5,305 / 5,309 ms | 1×4 e repetição 2×2 reprovaram recortes RTP nesse patamar. |
 | Pass-through G.729, 4 vCPUs | c500 legado, 10 CAPS/60 s e RTP amostral | 2×2 c496 | 10,000 / 60 s | 54,61 s / 363,73 MiB | 3,625 / 3,119 ms | 4,803 / 4,805 ms | −21,51% de CPU por pacote e +10,39% de RSS em um par válido. O 2×2 repetiu a aprovação. c520 reprovou a cauda RTP. |
 | Pass-through G.729, 8 vCPUs | Controle 1×8 equivalente ao 2×4 | 1×8 c496 | 10,000 / 60 s | 117,28 s / 334,54 MiB | 7,209 / 3,143 ms | 14,388 / 14,391 ms | 2×4 teve medição inválida por ordem SIP/NG e uma inversão RTP. |
-| Transcoding Standard e Luminor | c200 legado por engine a 10 CAPS/60 s | Capacidade completa pendente | — | — | — | — | O canário multi-instância reprovou 10 de 232 janelas tonais em cada engine. |
+| Transcoding Standard e Luminor | c200 legado por engine a 10 CAPS/60 s | Capacidade completa pendente | — | — | — | — | O canário multi-instância reprovou 10 de 232 verificações tonais em cada engine. |
 
 **Hostinger.** As referências de concorrência legadas foram c2000 Bridge, c1000 PCMU, c1000 G.729, c100 Standard e c100 Luminor, em três janelas de 1.800 s a 10 CAPS. O Perfil F adiciona PostgreSQL e a observabilidade e reserva apenas duas vCPUs para o SBC. A campanha a seguir mede taxa mista com sessões curtas. Ela inclui duas classes simultâneas e usa pico NG amostrado para a concorrência.
 

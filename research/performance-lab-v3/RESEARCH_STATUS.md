@@ -4,6 +4,8 @@
 
 Ryzen Docker. Bridge 4×1 c752/300 s com SIPp 3.7.9 passou no executor e nos replays, com 3.804 chamadas e 57.212.162 registros RTP. O p99 RTP de até 4,263 ms e o jitter de até 13,494 ms descrevem a oferta com o gerador atualizado. O c832/90 s com SIPp 3.7.3 mantém a maior aprovação curta. A janela c752/1.800 s concluiu 18.804 chamadas e ficou inválida pela lacuna de 431,616 s no monitor do host e pela ordem NG no PCAP principal. [Evidências](results/SBC-COMPLETO.md#bridge-c752-por-30-minutos)
 
+O replay tonal G.729 do canário Reference 2×2 reproduziu nove janelas reprovadas no FFmpeg e no bcg729. O transcoding multi-instância segue bloqueado para carga. [Evidências](results/SBC-COMPLETO.md#contraprova-do-decoder-g729)
+
 Hostinger. O controle Standard RC.2 passou a 13+13 CAPS por 300 s com 7.800 chamadas e pico de 98 sessões. O p99 interno foi de 4,640 ms em Bridge e 4,635 ms em transcoding. O Luminor concluiu a mesma oferta e reprovou com p99 de 8,561 e 10,207 ms nas respectivas classes. O disco ficou abaixo do orçamento de preflight para a ordem inversa. [Evidências](results/HOSTINGER-RC2-BYE.md#luminor-corrigido-na-mesma-oferta-de-26-caps)
 
 Ryzen Docker. O controle G.729 1×8 em c496/60 s passou nos sete gates e no replay, com o gerador a 61,16% de duas vCPUs. O 2×4 completou a mesma carga e ficou fora do pareamento por inversões de timestamp e correlação SIP/NG. Na repetição Bridge c688/1.800 s, o snapshot CDR corrigido passou com 93.700 eventos conciliados e spool drenado. O primeiro recorte de mídia e a correlação SIP/NG permaneceram inválidos para capacidade. [Evidências](results/SBC-COMPLETO.md)

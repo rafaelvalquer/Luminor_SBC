@@ -652,6 +652,23 @@
     },
     "next": "Confirmar a disponibilidade do Docker e o fim dos recursos da rodada. Qualificar a cobertura do host e diagnosticar a ordem NG e o primeiro recorte RTP antes de repetir a janela de 30 minutos. A âncora aprovada é c752/300 s nessa configuração."
   },
+  "ryzen_rc2_g729_second_decoder": {
+    "classification": "FAIL_TONAL_REPRODUZIDO",
+    "input_directory": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139",
+    "pcap_sha256": "b4185d28a414218e69be0ed05871bd0c25579e0b42c014fa810ff6c707643c88",
+    "fixture_revision": "0ed15baa",
+    "ffmpeg_debian_package": "7:7.1.5-0+deb13u1",
+    "bcg729_debian_package": "1.1.1-3+deb13u1",
+    "bcg729_library_sha256": "3c8586e46fc25e4cfb5a7d4ad76c0861e45116e8960c8541005dda8c29810c2d",
+    "g729_checks": 116,
+    "ffmpeg_failed_checks": 10,
+    "bcg729_failed_checks": 19,
+    "common_windows_below_tonal_floor": 9,
+    "artifact": ".work/rc2-replay-second-decoder-checked.json",
+    "artifact_sha256": "7603640bf8d104645f687c192a2cb01f1de987d8125584f7cd092a8bd311ca93",
+    "script": ".work/rc2-replay-second-decoder.py",
+    "script_sha256": "5f5e9dae6a6c8b7d27a1b403dfc769e869925574565568fbd81049d6f71946b4"
+  },
   "ryzen_full_pass_through": {
     "classification": "PASS_FUNCIONAL_C32_PCMU_G729",
     "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-full-pass-through",
