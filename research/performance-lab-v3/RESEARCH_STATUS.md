@@ -2,7 +2,7 @@
 
 ## SBC completo
 
-Ryzen Docker. O primeiro par G.729 pass-through c496/60 s a 10 CAPS passou nos sete gates e no replay nos dois braços. O 2×2 reduziu 21,51% de CPU do SBC por pacote NG e aumentou 10,39% o RSS de pico. O par em ordem inversa está em curso. [Evidências](results/SBC-COMPLETO.md#g729-pass-through-c496-no-ryzen)
+Ryzen Docker. O primeiro par G.729 pass-through c496/60 s a 10 CAPS passou nos sete gates e no replay nos dois braços. O 2×2 reduziu 21,51% de CPU do SBC por pacote NG e aumentou 10,39% o RSS de pico. Na ordem inversa, o 2×2 passou e o replay do controle foi invalidado por inversão de timestamp de saída. O controle está em repetição. [Evidências](results/SBC-COMPLETO.md#g729-pass-through-c496-no-ryzen)
 
 Ryzen Docker. PCMU c496/60 s a 10 CAPS passou nos sete gates e no replay em 2×2, com CDR conciliado e drenagem a zero. O controle 1×4 invalidou a comparação quando o p99 de ida ficou em 8,499 ms no último recorte RTP, também reprovado no replay. [Evidências](results/SBC-COMPLETO.md#pcmu-c496-no-ryzen)
 

@@ -6,7 +6,7 @@ ao final dela.
 
 ## Checkpoint Codex
 
-O primeiro par G.729 pass-through c496/60 s a 10 CAPS no Ryzen Docker passou nos sete gates e no replay, com 1.148 chamadas por braço. O 2×2 reduziu a CPU do SBC por pacote NG em 21,51% e aumentou o RSS de pico em 10,39%. A hipótese de ganho reproduzível está em teste no mesmo patamar em ordem inversa. O ensaio isolado do CDR Bridge expirou ao drenar o spool, antes do snapshot PostgreSQL. [Resultados G.729](../research/performance-lab-v3/results/SBC-COMPLETO.md#g729-pass-through-c496-no-ryzen)
+O primeiro par G.729 pass-through c496/60 s a 10 CAPS no Ryzen Docker passou nos sete gates e no replay, com 1.148 chamadas por braço. O 2×2 reduziu a CPU do SBC por pacote NG em 21,51% e aumentou o RSS de pico em 10,39%. O 2×2 passou novamente em ordem inversa. O controle reprovou a correlação monotônica e está em repetição. A consulta CDR de 93.700 eventos na fixture Bridge excedeu 5 s com 512 MiB de tmpfs e `work_mem` de 64 MiB. [Resultados G.729](../research/performance-lab-v3/results/SBC-COMPLETO.md#g729-pass-through-c496-no-ryzen)
 
 No Ryzen Docker, o PCMU c496 a 10 CAPS por 60 s passou nos sete gates e no replay em 2×2. O 1×4 ficou com medição inválida por cauda de latência no terceiro recorte RTP, confirmada na auditoria. Os dois braços completaram 1.148 chamadas, conciliadas com o CDR, e drenaram a zero. A repetição em ordem inversa deve comprovar qualidade nos dois braços antes de comparar custo. [Resultados PCMU](../research/performance-lab-v3/results/SBC-COMPLETO.md#pcmu-c496-no-ryzen)
 

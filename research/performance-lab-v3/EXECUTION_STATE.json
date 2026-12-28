@@ -182,6 +182,12 @@
         "directory": "cdr-rehearsal-512m-20261228-010959",
         "timeout_seconds": 180
       },
+      "cdr_snapshot_copy_512_mib": {
+        "classification": "TIMEOUT_SQL_COM_DADOS_PROJETADOS",
+        "statement_timeout_seconds": 5,
+        "default_memory_directory": "cdr-rehearsal-copy-512m-20261228-012152",
+        "work_mem_64_mib_directory": "cdr-rehearsal-copy-512m-m64-20261228-012333"
+      },
       "first_correlation_failure": {
         "verified_cycles_before_failure": 2173,
         "generator_shard_index": 5,
@@ -364,14 +370,52 @@
       "container_cpu_us_per_ng_packet_delta_pct": -17.019620
     },
     "g729_c496_reverse_first_arm": {
-      "classification": "EM_EXECUCAO",
+      "classification": "PASS_EXPLORATORIO_SETE_GATES_E_REPLAY",
       "directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i2-20261228-011410-9709226843",
+      "result_sha256": "732fb231aaea24a454ae7e3f69ebef13a758c6bcf3839082a8ad0289f86bf98e",
+      "clock_audit_sha256": "2eac92a2e8056ac904e9658ee023b27536c767c17e156100da73d549ae34dd7a",
+      "wire_audit_sha256": "b23c4bd81f1df0d424568270cda4b8e44de0e67c86ec35aca20bcd372aead973",
+      "audit_directory": "audit.BsnZ95CX",
       "instances": 2,
       "calls_requested": 496,
       "caps": 10,
-      "seconds": 60
+      "seconds": 60,
+      "calls_completed": 1148,
+      "calls_active_mean": 497.124,
+      "caps_observed": 10.0,
+      "sip_wall_p99_ms": 23.411,
+      "sip_monotonic_ingress_p99_ms": 5.356845,
+      "rtp_worst_p99_by_direction_ms": 2.176,
+      "sbc_cpu_seconds": 60.31,
+      "generator_cpu_percent_of_budget": 26.348,
+      "sbc_peak_rss_mib": 360.91
     },
-    "next": "Concluir e auditar o par G.729 c496 em ordem inversa. Para PCMU, repetir c496 em ordem inversa com o mesmo orçamento e exigir qualidade nos dois braços antes de comparar custo."
+    "g729_c496_reverse_second_arm": {
+      "classification": "INVALID_MEASUREMENT_CORRELACAO_SIP_NG_MONOTONICA",
+      "directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i1-20261228-011742-e90608b696",
+      "result_sha256": "c09d4353c2d51ffef126d1bcfe64bb6cc51a566194875a7787cacecdfb076ef6",
+      "wire_audit_sha256": "d26cb553d89a85d34f9bc3a21c11b2132bee32f4c0b53b88476a5d732a85c942",
+      "sip_ng_dialogue_diagnostic_sha256": "b724757d264d4b0974d754664da0a8f92e4d93fdc466eeb63a031eb440213849",
+      "outbound_200_invite_before_request_us": 135.189,
+      "audit_directory": "audit.E1h1GnT6",
+      "instances": 1,
+      "calls_requested": 496,
+      "caps": 10,
+      "seconds": 60,
+      "calls_completed": 1148,
+      "calls_active_mean": 497.017,
+      "caps_observed": 10.0,
+      "sip_wall_p99_ms": 24.576,
+      "rtp_worst_p99_by_direction_ms": 0.504,
+      "sbc_cpu_seconds": 75.87,
+      "generator_cpu_percent_of_budget": 30.801,
+      "sbc_peak_rss_mib": 326.84
+    },
+    "g729_c496_reverse_control_retry": {
+      "classification": "EM_EXECUCAO",
+      "directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i1-20261228-012455-e52c593377"
+    },
+    "next": "Concluir e auditar a repetição do controle G.729 c496. Para PCMU, repetir c496 em ordem inversa com o mesmo orçamento e exigir qualidade nos dois braços antes de comparar custo."
   },
   "hostinger_standard_rc2_repeat": {
     "classification": "FAIL_LATENCIA_INTERNA",

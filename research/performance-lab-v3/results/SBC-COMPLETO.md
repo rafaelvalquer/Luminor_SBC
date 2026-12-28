@@ -116,6 +116,8 @@ Os 305 datagramas de controle próximos do primeiro recorte RTP mostraram varia�
 
 O snapshot final CDR falhou com `No space left on device` em `base/pgsql_tmp`. O PostgreSQL isolado inicializava o diretório de dados no mesmo tmpfs de 256 MiB usado pelos temporários da consulta. A auditoria do journal retido (21.653.727 bytes) confirmou 93.700 eventos e a sequência das cinco fases de cada uma das 18.740 sessões. A prova de persistência no PostgreSQL segue pendente. O volume de evidências do host tinha espaço e recebeu a captura. Antes da próxima janela longa, qualifique o snapshot com volume equivalente de CDR e investigue a correlação SIP/NG e a cauda de latência do primeiro recorte. O maior patamar de 30 minutos aprovado para este perfil ainda está em aberto. [Comando, caminhos e hashes](../EXECUTION_STATE.json)
 
+Na qualificação isolada com 512 MiB, o spool ultrapassou o prazo de 180 s para reler o journal completo. A carga direta da projeção foi concluída em outra fixture. A consulta de snapshot excedeu 5 s com a memória padrão e também com `work_mem` de 64 MiB. Dimensionar o tmpfs e qualificar a consulta continuam ações distintas.
+
 #### Canários PCMU e G.729 no SBC completo
 
 A branch `research/luminor-sbc-performance-v3-pass-through` expandiu o perfil completo aos dois modos pass-through e passou a usar o codec registrado para interpretar o SDP no auditor CDR. Os canários 2×2 usaram 32 chamadas-alvo, 10 CAPS, oito shards, quatro vCPUs do SBC e janela de 30 s. A captura e o replay verificaram PT 0 em ambas as pernas do PCMU e PT 18 em ambas as pernas do G.729, com payload preservado nos três recortes. São provas funcionais para os serviços completos.
@@ -148,7 +150,9 @@ O controle 1×4 em c32 passou no preflight com PT 18 nos dois sentidos, 384 cham
 | 1×4 | 497,017 | 69,57 s | 329,49 MiB | 28,82% | 16,429 ms | 3,013 ms |
 | 2×2 | 497,008 | 54,61 s | 363,73 MiB | 24,56% | 23,770 ms | 3,119 ms |
 
-Os replays de cada braço aprovaram 11.388.162 registros RTP e 2.154 direções estáveis sem perda, duplicação ou reordenação detectada, e confirmaram 1.148 origens CDR. O p99 SIP monotônico de ingresso durante a janela foi de 5,045 ms no 1×4 e 3,625 ms no 2×2. Na primeira ordem, o custo por pacote NG baixou 21,51% nos processos do SBC, 22,75% no RTPengine e 17,02% no contêiner. O RSS de pico do SBC subiu 10,39%. O comparador verificou cobertura do observador e proveniência dos braços. A ordem inversa está em curso no mesmo patamar para avaliar a repetibilidade. [Artefatos](../EXECUTION_STATE.json)
+Os replays de cada braço aprovaram 11.388.162 registros RTP e 2.154 direções estáveis sem perda, duplicação ou reordenação detectada, e confirmaram 1.148 origens CDR. O p99 SIP monotônico de ingresso durante a janela foi de 5,045 ms no 1×4 e 3,625 ms no 2×2. Na primeira ordem, o custo por pacote NG baixou 21,51% nos processos do SBC, 22,75% no RTPengine e 17,02% no contêiner. O RSS de pico do SBC subiu 10,39%. O comparador verificou cobertura do observador e proveniência dos braços.
+
+Na ordem inversa, o 2×2 passou novamente nos sete gates e no replay, com 60,31 s de CPU do SBC, RSS de 360,91 MiB e p99 RTP de até 2,176 ms por direção. O 1×4 passou os sete gates convencionais. O replay do sidecar encontrou o 200 ao INVITE de saída 135,189 µs antes da requisição e invalidou o par. Repetição do controle 1×4 em curso. [Artefatos](../EXECUTION_STATE.json)
 
 ### Ryzen 9 5950X
 
