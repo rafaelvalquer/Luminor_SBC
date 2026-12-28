@@ -5,7 +5,7 @@ import struct
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_bridge_udp_stage import audit
+from audit_bridge_udp_stage import audit, audit_lifecycle
 
 PEERS = (41000, 41001)
 RELAY = 42000
@@ -194,6 +194,112 @@ class BridgeUdpStageTest(unittest.TestCase):
         self.binary_fixture(padding=b"\0\0\0\x01")
         with self.assertRaisesRegex(ValueError, "campos.*inválidos"):
             self.run_audit(BUFFER_PORTS)
+
+
+class BridgeUdpLifecycleTest(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        self.pcap, self.events, self.log = (root / name for name in ("wire.pcap", "events.bin", "tcpdump.log"))
+        self.batches = [
+            {"label": "initial", "peer_ports": PEERS, "relay_ports": BUFFER_PORTS,
+             "first_ordinal": 5, "expected_per_direction": 1},
+            {"label": "reoffer", "peer_ports": (PEERS[0], 41002), "relay_ports": BUFFER_PORTS[::-1],
+             "first_ordinal": 6, "expected_per_direction": 1},
+        ]
+
+    def fixture(self, *, old_peer=False, old_local_port=False, skip_second_side=False, reverse=False,
+                new_phase_offset=0, wire_rewind=0, monotonic_rewind=0):
+        records, events = [], []
+        for batch in self.batches[::-1] if reverse else self.batches:
+            changed = batch["label"] == "reoffer"
+            for side in (0, 1):
+                if changed and side and skip_second_side:
+                    continue
+                peers, relays, ordinal = batch["peer_ports"], batch["relay_ports"], batch["first_ordinal"]
+                sequence = (65530 + ordinal) & 0xFFFF
+                timestamp = (0xFFFFFF00 + ordinal * 160) & 0xFFFFFFFF
+                packet = struct.pack("!BBHII", 0x80, 8, sequence, timestamp, 0x50433600 + side) + bytes(160)
+                destination = PEERS[1] if changed and not side and old_peer else peers[1 - side]
+                t = 100_000 + len(records) * 1000
+                wall = OFFSET_NS + t - (wire_rewind if changed else 0)
+                realtime = wall + (new_phase_offset if changed else 0)
+                mono = t - (monotonic_rewind if changed else 0)
+                ingress = frame(peers[side], relays[side], packet)
+                egress = frame(relays[1 - side], destination, packet)
+                records.extend(((wall + 17, ingress), (wall + 48, egress)))
+                measured_send = BUFFER_PORTS[1] if changed and not side and old_local_port else relays[1 - side]
+                events.append(struct.pack("<QQQIIIBBH172s4s", mono + 10, mono + 25, realtime + 25,
+                                          9, 3, 1, 1, 0, relays[side], packet, bytes(4)))
+                events.append(struct.pack("<QQQIIIBBH172s4s", mono + 40, mono + 60, realtime + 60,
+                                          9, 4, 1, 2, 0, measured_send, packet, bytes(4)))
+        data = bytearray(bytes.fromhex("4d3cb2a1") + struct.pack("<HHIIII", 2, 4, 0, 0, 65535, 1))
+        for at, raw in records:
+            sec, fraction = divmod(at, 10**9)
+            data.extend(struct.pack("<IIII", sec, fraction, len(raw), len(raw)))
+            data.extend(raw)
+        self.pcap.write_bytes(data)
+        header = struct.pack("<8sIIIIII", b"LURTPB1\0", 1, 216, 8192, len(events), 0, 0)
+        self.events.write_bytes(header + b"".join(events[::-1]).ljust(8192 * 216, b"\0"))
+        self.log.write_text(f"{len(records)} packets captured\n0 packets dropped by kernel\n", encoding="ascii")
+
+    def run_audit(self):
+        return audit_lifecycle(self.pcap, self.events, self.batches, capture_log=self.log)
+
+    def test_matches_reused_ports_across_reoffer_through_sequence_wrap(self):
+        self.fixture()
+        report = self.run_audit()
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual([(batch["label"], batch["packets"]) for batch in report["batches"]],
+                         [("initial", 2), ("reoffer", 2)])
+        self.assertEqual([row["sequence"] for row in report["packets"]], [65535, 65535, 0, 0])
+        self.assertEqual(report["packets"][2]["batch"], "reoffer")
+        self.assertEqual(report["packets"][2]["ingress_relay_port"], RELAY + 1)
+        self.assertEqual(report["packets"][2]["destination_peer_port"], 41002)
+
+    def test_rejects_egress_to_old_peer_on_reoffer_even_with_matching_payload(self):
+        self.fixture(old_peer=True)
+        with self.assertRaisesRegex(ValueError, "tupla RTP incorreta"):
+            self.run_audit()
+
+    def test_rejects_event_using_previous_generation_local_port(self):
+        self.fixture(old_local_port=True)
+        with self.assertRaisesRegex(ValueError, "porta local.*diverge"):
+            self.run_audit()
+
+    def test_rejects_incomplete_phase_even_when_wire_and_events_agree(self):
+        self.fixture(skip_second_side=True)
+        with self.assertRaisesRegex(ValueError, "quantidade de pacotes inválida"):
+            self.run_audit()
+
+    def test_rejects_out_of_order_phases_and_cross_phase_clock_change(self):
+        self.fixture(reverse=True)
+        with self.assertRaisesRegex(ValueError, "ordem PCAP incompatível entre fases"):
+            self.run_audit()
+        self.fixture(new_phase_offset=200_001)
+        with self.assertRaisesRegex(ValueError, "offset"):
+            self.run_audit()
+
+    def test_rejects_cross_phase_timestamp_rewind_despite_valid_record_order_and_packet_delays(self):
+        for rewinds, error in (
+            ({"wire_rewind": 6000, "monotonic_rewind": 6000}, "relógio PCAP retrocede"),
+            ({"wire_rewind": 6000}, "relógio PCAP retrocede"),
+            ({"monotonic_rewind": 6000}, "relógio monotônico da sonda retrocede"),
+        ):
+            with self.subTest(**rewinds):
+                self.fixture(**rewinds)
+                with self.assertRaisesRegex(ValueError, error):
+                    self.run_audit()
+
+    def test_rejects_ambiguous_manifest_ordinal_and_global_capture_drop(self):
+        self.fixture()
+        self.log.write_text("8 packets captured\n1 packets dropped by kernel\n", encoding="ascii")
+        with self.assertRaisesRegex(ValueError, "com descartes"):
+            self.run_audit()
+        self.batches[1]["first_ordinal"] = 5
+        with self.assertRaisesRegex(ValueError, "ordinais sobrepostos"):
+            self.run_audit()
 
 
 if __name__ == "__main__":

@@ -49,6 +49,15 @@ class WirePacket:
     record: int
 
 
+@dataclass(frozen=True)
+class MediaBatch:
+    label: str
+    peers: tuple[int, int]
+    relays: tuple[int, int]
+    count: int
+    first: int
+
+
 def rtp_id(packet):
     if len(packet) != RTP_BYTES or packet[0] != 0x80 or packet[1] & 127 != 8:
         raise ValueError("esperado RTP v2 PCMA com 160 bytes de áudio e cabeçalho fixo")
@@ -125,6 +134,17 @@ def event_packets(path):
     return indexed, offsets, None
 
 
+def media_identity(frame, udp, number, endpoints):
+    src, dst, sport, dport, packet, ip_total = udp
+    if (frame[12:15] != b"\x08\x00\x45" or int.from_bytes(frame[20:22], "big") & 0x3FFF
+            or ip_total != 28 + RTP_BYTES or int.from_bytes(frame[38:40], "big") != 8 + RTP_BYTES):
+        raise ValueError(f"PCAP registro {number}: datagrama UDP IPv4 fora do formato do canário")
+    for port, address in ((sport, src), (dport, dst)):
+        if not address.startswith("127.") or endpoints.setdefault(port, address) != address:
+            raise ValueError(f"PCAP registro {number}: endpoint IPv4 de loopback inconsistente")
+    return rtp_id(packet)
+
+
 def wire_packets(path, peers, relays):
     ingress = {}
     egress = {}
@@ -143,14 +163,8 @@ def wire_packets(path, peers, relays):
         udp = _ipv4_udp(frame, 1)
         if udp is None or udp[2:4] not in expected:
             continue
-        src, dst, sport, dport, packet, ip_total = udp
-        if (frame[12:15] != b"\x08\x00\x45" or int.from_bytes(frame[20:22], "big") & 0x3FFF
-                or ip_total != 28 + RTP_BYTES or int.from_bytes(frame[38:40], "big") != 8 + RTP_BYTES):
-            raise ValueError(f"PCAP registro {number}: datagrama UDP IPv4 fora do formato do canário")
-        for port, address in ((sport, src), (dport, dst)):
-            if not address.startswith("127.") or endpoints.setdefault(port, address) != address:
-                raise ValueError(f"PCAP registro {number}: endpoint IPv4 de loopback inconsistente")
-        rtp_id(packet)
+        _, _, sport, dport, packet, _ = udp
+        media_identity(frame, udp, number, endpoints)
         packets, side = expected[sport, dport]
         if packet in packets:
             raise ValueError(f"PCAP registro {number}: conteúdo RTP duplicado na mesma etapa")
@@ -173,15 +187,14 @@ def digest(path):
         return file_digest(stream, "sha256").hexdigest()
 
 
-def audit(pcap, event_log, peers, relay_ports, *, capture_log=None, expected_per_direction=None):
+def validate_ports(peers, relay_ports):
     if (len(peers) != 2 or len(relay_ports) not in (1, 2)
             or len(set((*peers, *relay_ports))) != len(peers) + len(relay_ports)
             or any(not 1 <= port <= 65535 for port in (*peers, *relay_ports))):
         raise ValueError("informe dois peers e uma ou duas portas relay distintas")
-    if expected_per_direction is not None and expected_per_direction < 1:
-        raise ValueError("a quantidade esperada por direção deve ser positiva")
-    relays = relay_ports if len(relay_ports) == 2 else relay_ports * 2
-    ingress, egress, endpoints, records = wire_packets(pcap, peers, relays)
+
+
+def reconcile_events(ingress, egress, event_log, capture_log, records):
     if capture_log is not None:
         stats = capture_log.read_text(encoding="ascii").splitlines()
         drops = [line for line in stats if line.endswith(" packets dropped by kernel")]
@@ -194,7 +207,10 @@ def audit(pcap, event_log, peers, relay_ports, *, capture_log=None, expected_per
     span_ns = max(offsets) - min(offsets)
     if span_ns > WALL_TOLERANCE_NS:
         raise ValueError(f"offset entre relógios variou {span_ns} ns")
+    return events, span_ns, event_buffer
 
+
+def measure_packets(ingress, egress, events, peers, relays, expected_per_direction):
     metrics = [defaultdict(list), defaultdict(list)]
     rows = []
     seen_ids = set()
@@ -247,18 +263,156 @@ def audit(pcap, event_log, peers, relay_ports, *, capture_log=None, expected_per
             "egress_relay_port": relays[1 - side], "destination_peer_port": peers[1 - side],
             "packets": count, "delays_ns": {stage: summarize(values) for stage, values in stages.items()},
         })
+    return rows, directions
+
+
+def common_report(pcap, event_log, capture_log, records, endpoints, span_ns, event_buffer):
     inputs = {"pcap": digest(pcap), "events": digest(event_log)}
     if capture_log is not None:
         inputs["capture_log"] = digest(capture_log)
     report = {
-        "status": "PASS", "scope": "canary_ipv4_loopback_pcma",
+        "status": "PASS",
         "inputs_sha256": inputs, "pcap_records": records, "capture_kernel_drops_verified": capture_log is not None,
-        "expected_packets_per_direction": expected_per_direction, "endpoint_by_port": endpoints,
+        "endpoint_by_port": endpoints,
         "cross_clock_tolerance_ns": WALL_TOLERANCE_NS, "sampled_wall_clock_offset_span_ns": span_ns,
-        "directions": directions, "packets": rows,
     }
     if event_buffer is not None:
         report["event_buffer"] = event_buffer
+    return report
+
+
+def audit(pcap, event_log, peers, relay_ports, *, capture_log=None, expected_per_direction=None):
+    validate_ports(peers, relay_ports)
+    if expected_per_direction is not None and expected_per_direction < 1:
+        raise ValueError("a quantidade esperada por direção deve ser positiva")
+    relays = relay_ports if len(relay_ports) == 2 else relay_ports * 2
+    ingress, egress, endpoints, records = wire_packets(pcap, peers, relays)
+    events, span_ns, event_buffer = reconcile_events(ingress, egress, event_log, capture_log, records)
+    rows, directions = measure_packets(ingress, egress, events, peers, relays, expected_per_direction)
+    report = common_report(pcap, event_log, capture_log, records, endpoints, span_ns, event_buffer)
+    report.update(scope="canary_ipv4_loopback_pcma", expected_packets_per_direction=expected_per_direction,
+                  directions=directions, packets=rows)
+    return report
+
+
+def lifecycle_manifest(batches):
+    if not batches:
+        raise ValueError("informe as fases do ciclo de vida")
+    manifest = []
+    labels = set()
+    ordinals = set()
+    for batch in batches:
+        try:
+            label = batch["label"]
+            peers, relays = tuple(batch["peer_ports"]), tuple(batch["relay_ports"])
+            count, first = batch["expected_per_direction"], batch["first_ordinal"]
+            if (not isinstance(label, str) or not label or label in labels
+                    or any(type(port) is not int for port in (*peers, *relays))
+                    or len(relays) != 2 or type(count) is not int or type(first) is not int
+                    or count < 1 or first < 0 or first + count > 65536):
+                raise ValueError("definição de fase inválida")
+            validate_ports(peers, relays)
+            current = range(first, first + count)
+            if not ordinals.isdisjoint(current):
+                raise ValueError("fases com ordinais sobrepostos")
+            if len(ordinals) + count > BUFFER_CAPACITY // 4:
+                raise ValueError("fases excedem a capacidade do buffer UDP")
+        except (KeyError, TypeError) as error:
+            raise ValueError("definição de fase inválida") from error
+        labels.add(label)
+        ordinals.update(current)
+        manifest.append(MediaBatch(label, peers, relays, count, first))
+    return manifest
+
+
+def lifecycle_wire_packets(path, manifest):
+    expected = {}
+    known_pairs = set()
+    for index, batch in enumerate(manifest):
+        known_pairs.update(zip(batch.peers, batch.relays, strict=True))
+        known_pairs.update(zip(batch.relays, batch.peers, strict=True))
+        for ordinal in range(batch.first, batch.first + batch.count):
+            for side in (0, 1):
+                identity = ((65530 + ordinal) & 0xFFFF, (0xFFFFFF00 + 160 * ordinal) & 0xFFFFFFFF,
+                            0x50433600 + side)
+                expected[identity] = (index, side)
+
+    phases = [({}, {}) for _ in manifest]
+    ingress = {}
+    egress = {}
+    endpoints = {}
+    records = 0
+    for number, (at, frame) in enumerate(pcap_records(path, minimum=14, maximum=65535, full=True), 1):
+        records = number
+        udp = _ipv4_udp(frame, 1)
+        if udp is None:
+            continue
+        _, _, sport, dport, packet, _ = udp
+        resembles_pcma = len(packet) >= 12 and packet[0] >> 6 == 2 and packet[1] & 127 == 8
+        if (sport, dport) not in known_pairs and not resembles_pcma:
+            continue
+        identity = media_identity(frame, udp, number, endpoints)
+        if identity not in expected:
+            raise ValueError(f"PCAP registro {number}: identidade RTP sem fase prevista")
+        index, side = expected[identity]
+        batch = manifest[index]
+        if (sport, dport) == (batch.peers[side], batch.relays[side]):
+            global_packets, phase_packets = ingress, phases[index][0]
+        elif (sport, dport) == (batch.relays[1 - side], batch.peers[1 - side]):
+            global_packets, phase_packets = egress, phases[index][1]
+        else:
+            raise ValueError(f"PCAP registro {number}: tupla RTP incorreta para fase {batch.label!r}")
+        if packet in global_packets:
+            raise ValueError(f"PCAP registro {number}: conteúdo RTP duplicado na mesma etapa")
+        record = (side, WirePacket(at, number))
+        global_packets[packet] = record
+        phase_packets[packet] = record
+
+    return ingress, egress, phases, endpoints, records
+
+
+def audit_lifecycle(pcap, event_log, batches, *, capture_log):
+    if capture_log is None:
+        raise ValueError("o ciclo de vida exige o log final de captura")
+    manifest = lifecycle_manifest(batches)
+    ingress, egress, phases, endpoints, records = lifecycle_wire_packets(pcap, manifest)
+    events, span_ns, event_buffer = reconcile_events(ingress, egress, event_log, capture_log, records)
+    if event_buffer is None:
+        raise ValueError("o ciclo de vida exige um buffer com porta local por evento")
+
+    packets = []
+    batch_reports = []
+    last_egress = 0
+    last_egress_realtime = 0
+    last_send_after = 0
+    for batch, (phase_in, phase_out) in zip(manifest, phases, strict=True):
+        rows, directions = measure_packets(phase_in, phase_out, events, batch.peers, batch.relays, batch.count)
+        first_ingress = min(row["ingress_record"] for row in rows)
+        if first_ingress <= last_egress:
+            raise ValueError(f"ordem PCAP incompatível entre fases antes de {batch.label!r}")
+        first_ingress_realtime = min(wire.realtime_ns for _, wire in phase_in.values())
+        if first_ingress_realtime < last_egress_realtime:
+            raise ValueError(f"relógio PCAP retrocede entre fases antes de {batch.label!r}")
+        first_recv_before = min(events["recv"][packet].before_ns for packet in phase_in)
+        if first_recv_before < last_send_after:
+            raise ValueError(f"relógio monotônico da sonda retrocede entre fases antes de {batch.label!r}")
+        last_egress = max(row["egress_record"] for row in rows)
+        last_egress_realtime = max(wire.realtime_ns for _, wire in phase_out.values())
+        last_send_after = max(events["send"][packet].after_ns for packet in phase_out)
+        for row in rows:
+            side = batch.peers.index(row["source_peer_port"])
+            row.update(batch=batch.label, ingress_relay_port=batch.relays[side],
+                       egress_relay_port=batch.relays[1 - side])
+        packets.extend(rows)
+        batch_reports.append({
+            "label": batch.label, "first_ordinal": batch.first,
+            "expected_packets_per_direction": batch.count, "packets": len(rows), "directions": directions,
+            "first_ingress_record": first_ingress, "last_egress_record": last_egress,
+            "first_ingress_realtime_ns": first_ingress_realtime, "last_egress_realtime_ns": last_egress_realtime,
+            "first_recv_before_ns": first_recv_before, "last_send_after_ns": last_send_after,
+        })
+    report = common_report(pcap, event_log, capture_log, records, endpoints, span_ns, event_buffer)
+    report.update(scope="canary_ipv4_loopback_pcma_lifecycle", batches=batch_reports, packets=packets)
     return report
 
 
