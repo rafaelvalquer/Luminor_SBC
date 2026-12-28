@@ -6,6 +6,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O primeiro par G.729 pass-through c496/60 s a 10 CAPS no Ryzen Docker passou nos sete gates e no replay, com 1.148 chamadas por braço. O 2×2 reduziu a CPU do SBC por pacote NG em 21,51% e aumentou o RSS de pico em 10,39%. A hipótese de ganho reproduzível está em teste no mesmo patamar em ordem inversa. O ensaio isolado do CDR Bridge expirou ao drenar o spool, antes do snapshot PostgreSQL. [Resultados G.729](../research/performance-lab-v3/results/SBC-COMPLETO.md#g729-pass-through-c496-no-ryzen)
+
 No Ryzen Docker, o PCMU c496 a 10 CAPS por 60 s passou nos sete gates e no replay em 2×2. O 1×4 ficou com medição inválida por cauda de latência no terceiro recorte RTP, confirmada na auditoria. Os dois braços completaram 1.148 chamadas, conciliadas com o CDR, e drenaram a zero. A repetição em ordem inversa deve comprovar qualidade nos dois braços antes de comparar custo. [Resultados PCMU](../research/performance-lab-v3/results/SBC-COMPLETO.md#pcmu-c496-no-ryzen)
 
 A primeira janela Bridge c688/1.800 s completou 18.740 chamadas a 10,0006 CAPS, com 2.572,37 s de CPU do SBC, pico de 381,99 MiB de RSS e drenagem NG a zero. Reprovou na latência RTP do primeiro recorte (p99 de 20,642 ms e 365 direções acima de 5 ms de p95), no snapshot CDR (tmpfs do PostgreSQL cheio) e na correlação SIP/NG do replay. O c688/300 s segue como baseline de qualidade. A hipótese de estabilidade em 30 minutos requer qualificar a fixture com CDR equivalente e diagnosticar a captura. A comparação independente de PCMU e G.729 parte de c496, após um canário real do lançador. [Resultado](../research/performance-lab-v3/results/SBC-COMPLETO.md#primeira-janela-bridge-de-30-minutos)
