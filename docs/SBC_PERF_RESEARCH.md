@@ -440,3 +440,5 @@ Na finalização v0.1.0, a VM Debian 13 sem NIC no Ryzen verificou o handoff B2B
 
 
 Na composição v0.1.0, o Ryzen confirmou instalação offline, PCAP autenticado, rollback, inventário VLAN e dois listeners UDP com NAT e failover. Hipótese e baselines de CPS, latência, jitter, CPU e RAM foram preservados. Próximo passo funcional é identificar o HTTP retornado pelo Node Agent na revalidação pelo executor e repetir as duas orientações do Opus no pacote instalado. O responsável pelo produto dispensou a janela de 72 horas para o aceite da v0.1.0. As medições históricas continuam registradas com a duração observada.
+
+O bundle 31f997a9 passou a prova SIP, RTP e RTCP das duas orientações do Opus com rollback no Ryzen. Os listeners TCP e mTLS 1.3 passaram em namespaces distintos, incluindo perda de fluxo e drenagem. O SBOM do bundle foi reproduzido. A hipótese sobre observabilidade e os baselines de CPS, latência, jitter, CPU e RAM continuam os mesmos. A compilação e o failover UDP com FQDN fixado passaram no Ryzen. Próximo passo funcional é instalar a composição com os novos contratos de rede e repetir publicação, chamada e rollback no pacote.

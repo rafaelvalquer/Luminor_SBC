@@ -11,7 +11,11 @@ O bundle combinado `6aacf2a6` passou instalação offline no Ryzen, schema 23, 2
 
 O inventário VLAN consultou interfaces reais no namespace do Ryzen com o Node Agent sem capabilities, incluindo VLANs 40 e 0 e o vínculo com a interface pai. O Console 2.0 exibe os dados observados. A validação offline confirmou a seleção de IP RTP separado e a sintaxe da política nftables para portas e endereços distintos. As provas de publicação e recuperação dos novos listeners têm validação própria.
 
-Dois listeners SIP nomeados passaram juntos em UDP com DNAT e SNAT em namespace isolado no Ryzen. O failover usou a origem prevista em cada tentativa e a chamada encerrou com ACK, BYE, RTP PCMA bilateral e zero sessões de mídia. TCP e TLS nomeados aguardam prova em fio. Na composição Opus, a primeira orientação chegou às renegociações, mas a prova integral segue pendente. A repetição parou na revalidação da revisão inicial pelo executor antes da chamada.
+Dois listeners SIP nomeados passaram juntos em UDP com DNAT e SNAT em namespace isolado no Ryzen. O failover usou a origem prevista em cada tentativa e a chamada encerrou com ACK, BYE, RTP PCMA bilateral e zero sessões de mídia. O namespace isolado confirmou também TCP e mTLS 1.3, incluindo rejeições de certificado, perda de conexão autenticada e drenagem da chamada.
+
+O bundle Opus 31f997a9 passou a instalação e duas chamadas em Debian 13 no Ryzen. As conversões PCMA ↔ Opus, renegociações de ambas as pontas, rollback e zero sessões residuais foram conferidos. O GitHub avançou a integração para o Alpha 62825db4. O CycloneDX do mesmo bundle cobre os 32 pacotes distribuídos e registra três lacunas de documentação de licença. [Opus instalado e SBOM](docs/installation/v0.1.0-qualification-report.md#opus-instalado-no-ryzen)
+
+Com FQDN fixado, a prova no Ryzen encaminhou OPTIONS, INVITE direto e failover para os IPv4 aprovados, rejeitou origem no socket alheio e drenou após RTP bilateral. A validação Linux manteve os artefatos legados e a decisão do simulador, com hash próprio por revisão. O editor do Console 2.0 passou seis testes com API simulada.
 
 Na regressão de alocação da P5, a base OpenSIPS 3.6.10 perdeu o diálogo e alterou o prazo. A candidata manteve ambos e liberou a trava. No retry, instalou a cópia antes de liberar o objeto anterior. Passaram a execução nativa e ASan/UBSan. O próximo gate acompanha a falha no fluxo SIP completo. [Teste e manifesto](docs/development/routing-p5.md#falha-de-alocação-ao-publicar-o-diálogo).
 
