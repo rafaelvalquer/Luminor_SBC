@@ -6,6 +6,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A primeira janela Bridge c688/1.800 s segue em execução no Ryzen. Às 00:21:58 UTC, o observador acumulava 171 amostras desde o pré-teste, sem concorrência ou falha de observação registradas. Na branch de pass-through, o lançador do comparativo c496 foi revisado e passou em cinco simulações de controle, falha e limpeza. O comparador verifica a imagem PostgreSQL dos braços. A validação em Docker desse lançador aguarda a liberação da bancada. [Estado e próximos testes](../research/performance-lab-v3/NEXT_ACTION.md)
+
 O Bridge c688/300 s a 10 CAPS passou nos sete gates e no replay suplementar. Foram 3.740 chamadas, 51.462.402 registros RTP auditados, 7.340 direções estáveis e 3.740 origens CDR confirmadas. A primeira janela 2×2 c688/1.800 s iniciou às 00:07 UTC de 28/12/2026, com guarda de concorrência de laboratório. No perfil completo, PCMU e G.729 passaram os canários c32 a 10 CAPS por 30 s, com 384 chamadas por modo, PT 0 e PT 18 preservados, replay RTP e CDR aprovados e drenagem a zero. Após liberar a bancada, compare os dois modos em c496 com oito shards. [Evidências](../research/performance-lab-v3/results/SBC-COMPLETO.md#canários-pcmu-e-g729-no-sbc-completo)
 
 O Bridge completo c688/300 s em 2×2 passou nos sete gates e no replay suplementar, com 3.740 chamadas, média de 689,519 sessões e 10,0033 CAPS. Os processos do SBC consumiram 369,210 s de CPU e 380,02 MiB de RSS de pico. O p99 SIP monotônico foi de 13,180 ms e o maior p99 dos recortes RTP, 2,964 ms. O replay auditou 51.462.402 registros sem descartes, reaprovou os três recortes e confirmou os 3.740 Call-IDs CDR. A próxima prova Bridge é c688/1.800 s. [Evidências](../research/performance-lab-v3/results/SBC-COMPLETO.md#bridge-c688-por-cinco-minutos)

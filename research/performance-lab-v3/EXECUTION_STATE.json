@@ -183,6 +183,14 @@
     "branch": "research/luminor-sbc-performance-v3-pass-through",
     "launcher_revision": "cb2eebfc",
     "revision": "28cf96c8",
+    "paired_launcher_revision": "029aa368",
+    "paired_launcher_validation": {
+      "classification": "REVISAO_E_SIMULACAO_PASS_CONTROLE_REAL_PENDENTE",
+      "cases": ["caminho normal", "concorrência com falha de escrita do log", "PostgreSQL indisponível", "entrada inválida", "reserva da bancada ocupada"],
+      "local_mock": ".work/test-full-sbc-launcher-mock.ps1",
+      "local_mock_sha256": "877c364e58c13c24e041a07714340c695978387efbffbbfa529ad0149819f506",
+      "postgres_image_comparison": "iguais e dois legados aceitos; divergentes e novo com legado rejeitados"
+    },
     "modes": ["passthrough_g711", "passthrough_g729"],
     "pcmu": {
       "directory": "E:/Luminor-SBC-evidence/p4-full-clock-pcmu-c32-2x2-20261228-000347",
