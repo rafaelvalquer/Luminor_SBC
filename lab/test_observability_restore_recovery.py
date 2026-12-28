@@ -103,6 +103,11 @@ class RestoreRecoveryTests(unittest.TestCase):
             run.assert_not_called()
             with self.assertRaisesRegex(RuntimeError, "m3-compatible spool"):
                 check({"media_codec_history": True}, True)
+        with patch("subprocess.check_output", side_effect=["m3\n", "m3\n"]) as run:
+            with self.assertRaisesRegex(RuntimeError, "mf1-compatible spool"):
+                check({"media_codec_history": True, "media_offer_refusal_history": True}, True)
+            self.assertEqual([call.args[0][-1] for call in run.call_args_list],
+                             ["media-observation-format", "media-offer-refusal-format"])
 
     def publish(self, item):
         final, reserve = Path(item["final"]), Path(item["reserve"])

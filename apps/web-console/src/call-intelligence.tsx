@@ -28,8 +28,10 @@ type RTCPQuality = {
 type MediaDirection = { rtp?: MediaCounters; rtcp?: MediaCounters; rtcp_quality?: RTCPQuality; received_audio_codec?: string };
 type MediaTrace = {
   truncated: boolean;
-  attempts: { attempt: number; observed_us: number; ingress: MediaDirection; egress: MediaDirection }[];
+  attempts: { attempt: number; observed_us: number; ingress: MediaDirection; egress: MediaDirection;
+    offer_refusal?: "transcoding_quota" }[];
 };
+const transcodingQuotaRefusal = "Oferta de mídia recusada por quota de transcodificação.";
 type IncidentReport = {
   status: string; partial: boolean;
   matches: {
@@ -205,14 +207,16 @@ function timelineEvents(
         `SIP anterior ${entry.retry_sip_code}`].filter(Boolean).join(" · "),
     });
   }
-  for (const { attempt, observed_us, ingress, egress } of media) {
+  for (const { attempt, observed_us, ingress, egress, offer_refusal } of media) {
     const id = JSON.stringify(["media", attempt]);
+    const refused = offer_refusal === "transcoding_quota";
     const hasErrors = [ingress.rtp, ingress.rtcp, egress.rtp, egress.rtcp]
       .some((counters) => counters && counters.errors > 0);
     events.set(id, {
       id, observed: observed_us, category: "Mídia", scope: "Tentativa " + attempt,
-      severity: hasErrors ? "Aviso" : "Informativa",
-      detail: hasErrors ? "Medição final de mídia com erros registrados" : "Medição final de mídia",
+      severity: refused || hasErrors ? "Aviso" : "Informativa",
+      detail: refused ? transcodingQuotaRefusal :
+        hasErrors ? "Medição final de mídia com erros registrados" : "Medição final de mídia",
     });
   }
   for (const { incident, component_basis, observed_points_us } of incidents) {
@@ -317,11 +321,12 @@ function CallMediaTrace({ access, query, refresh, resource }: {
 }) {
   const [historyAttempt, setHistoryAttempt] = useState<number | null>(null);
   return <Data resource={resource}>{({ attempts, truncated }) => <>
-    {truncated && <p role="status">Exibindo apenas as primeiras tentativas com medições registradas.</p>}
+    {truncated && <p role="status">Exibindo apenas as primeiras tentativas com observações de mídia registradas.</p>}
     {attempts.length === 0 && <p role="status">Sem medições de mídia registradas para esta chamada.</p>}
-    {attempts.map(({ attempt, observed_us, ingress, egress }) => <section key={attempt}>
+    {attempts.map(({ attempt, observed_us, ingress, egress, offer_refusal }) => <section key={attempt}>
       <h3>Tentativa {attempt}</h3>
       <p>Registro final em {instant(observed_us)}</p>
+      {offer_refusal === "transcoding_quota" ? <p>{transcodingQuotaRefusal}</p> : <>
       {(ingress.received_audio_codec || egress.received_audio_codec) && <p>
         Codec de áudio recebido predominante · Entrada: {ingress.received_audio_codec ?? "Sem medição"} · Saída: {egress.received_audio_codec ?? "Sem medição"}
       </p>}
@@ -345,6 +350,7 @@ function CallMediaTrace({ access, query, refresh, resource }: {
         {historyAttempt === attempt ? "Ocultar" : "Consultar"} histórico RTCP da tentativa {attempt}
       </button>
       {historyAttempt === attempt && <RTCPHistory key={refresh} access={access} query={query} attempt={attempt} />}
+      </>}
     </section>)}
   </>}</Data>;
 }

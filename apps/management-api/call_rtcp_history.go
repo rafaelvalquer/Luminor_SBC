@@ -146,7 +146,8 @@ func loadCallRTCPHistory(ctx context.Context, pool *pgxpool.Pool, cursor rtcpHis
 		) AS r), '[]'::jsonb)
 		FROM luminor.call_media_attempt AS m
 		JOIN luminor.commercial_session AS c USING (node,boot,logical_call)
-		WHERE (m.node,m.boot,m.logical_call,m.attempt)=($1,$2,$3,$4)`,
+		WHERE (m.node,m.boot,m.logical_call,m.attempt)=($1,$2,$3,$4)
+		  AND NOT (m.facts ? 'offer_refusal')`,
 		id.Node, id.Boot, id.Call, int64(cursor.Attempt), last.ObservedUS, last.Leg, int64(last.CaptureID),
 		int64(last.Reporter), last.PacketType, callIntelligencePageSize+1).Scan(&payload)
 	if err != nil {

@@ -165,7 +165,13 @@ func TestCallExportPostgres(t *testing.T) {
 		}
 		exec(`INSERT INTO luminor.call_media_attempt(node,boot,logical_call,attempt,observed_us,facts) VALUES($1,'boot-a',$2,$3,$4,$5)`, node, call, fact.Number, fact.ObservedUS, data)
 	}
-	addMedia("call-001", 1, 10)
+	refusal, err := json.Marshal(mediatrace.Attempt{Number: 1, ObservedUS: start,
+		OfferRefusal: mediatrace.OfferRefusalTranscodingQuota})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO luminor.call_media_attempt(node,boot,logical_call,attempt,observed_us,facts)
+		VALUES ($1,'boot-a','call-001',1,$2,$3)`, node, start, refusal)
 	addMedia("call-001", 2, 43)
 	addMedia("call-002", 1, 20)
 	addMedia("call-003", 2, 30)
@@ -216,10 +222,14 @@ func TestCallExportPostgres(t *testing.T) {
 	var media callMediaResult
 	if err := json.Unmarshal(request("/media", traceQuery.Encode(), operator, 200).Body.Bytes(), &media); err != nil ||
 		len(media.Attempts) != 2 || media.Truncated || media.Attempts[0].Number != 1 || media.Attempts[1].Number != 2 ||
+		media.Attempts[0].OfferRefusal != mediatrace.OfferRefusalTranscodingQuota || media.Attempts[0].NGSessionSHA256 != "" ||
+		media.Attempts[0].Ingress.RTP != nil || media.Attempts[0].Egress.RTP != nil ||
 		media.Attempts[1].Egress.RTP == nil || media.Attempts[1].Egress.RTP.Errors != 1 ||
 		media.Attempts[0].Egress.ReceivedAudioCodec != "" || media.Attempts[1].Egress.ReceivedAudioCodec != "opus/48000/2" {
 		t.Fatalf("unexpected media trace: %+v (%v)", media, err)
 	}
+	rtcpQuery := url.Values{"node": {node}, "boot": {"boot-a"}, "logical_call": {"call-001"}, "attempt": {"1"}}
+	request("/media/rtcp", rtcpQuery.Encode(), operator, 404)
 	missingMedia := url.Values{"node": {node}, "boot": {"boot-a"}, "logical_call": {"missing"}}
 	request("/media", missingMedia.Encode(), operator, 404)
 	request("/routing", traceQuery.Encode(), "", 401)
@@ -339,6 +349,17 @@ func TestCallExportPostgres(t *testing.T) {
 	request("/export", params.Encode(), operator, 503)
 	setMediaFact("observed_us", start)
 	request("/media", traceQuery.Encode(), operator, 200)
+	readExport(1000)
+	var completeFact []byte
+	if err := pool.QueryRow(ctx, `SELECT facts FROM luminor.call_media_attempt
+		WHERE node=$1 AND boot='boot-a' AND logical_call='call-001' AND attempt=2`, node).Scan(&completeFact); err != nil {
+		t.Fatal(err)
+	}
+	const replaceFact = `UPDATE luminor.call_media_attempt SET facts=$2
+		WHERE node=$1 AND boot='boot-a' AND logical_call='call-001' AND attempt=2`
+	exec(replaceFact, node, strings.Replace(string(refusal), `"attempt":1`, `"attempt":2`, 1))
+	request("/export", params.Encode(), operator, 503)
+	exec(replaceFact, node, completeFact)
 	readExport(1000)
 	// Both readers reject facts that disagree with the persisted identity.
 	exec(`UPDATE luminor.call_routing_attempt SET facts=jsonb_set(facts,'{attempt}','99') WHERE node=$1 AND boot='boot-a' AND logical_call='call-001' AND attempt=2`, node)

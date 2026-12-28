@@ -152,31 +152,34 @@ class ObservabilitySnapshotManifestTest(unittest.TestCase):
         (root / "manifest.json").chmod(0o600)
         return hashlib.sha256(payload).hexdigest(), counts
 
-    def test_restore_needs_m3_reader_for_each_historical_source(self):
-        payload = json.dumps({"Kind": "media.finalized", "CDR": {
-            "ingress": {}, "egress": {"received_audio_codec": "opus/48000/2"},
-        }}).encode("ascii")
-        for name, data in (
-            ("routing.journal", b"m1|fixture\nm3|fixture\n"),
-            ("archive/routing/" + "b" * 32 + ".r1", b"m3|fixture\n"),
-            ("queues/routing/" + "a" * 64 + ".cdr", hashlib.sha256(payload).digest() + payload),
+    def test_restore_needs_compatible_reader_for_each_historical_source(self):
+        for version, command, facts in (
+            ("m3", "media-observation-format", {"ingress": {}, "egress": {"received_audio_codec": "opus/48000/2"}}),
+            ("mf1", "media-offer-refusal-format", {"offer_refusal": "transcoding_quota"}),
         ):
-            with self.subTest(name=name), TemporaryDirectory() as path:
-                root = Path(path)
-                digest, counts = self.make_snapshot(root, None, {name: data})
-                with patch("subprocess.check_output", return_value="m2\n"):
-                    with self.assertRaisesRegex(RuntimeError, "m3-compatible spool"):
-                        RESTORE["snapshot_manifest"](root, digest, "fixture")
-                with patch("subprocess.check_output", return_value="m3\n") as run:
-                    self.assertEqual(RESTORE["snapshot_manifest"](root, digest, "fixture"), (counts, True))
-                    self.assertEqual(run.call_args.args[0][-1], "media-observation-format")
+            payload = json.dumps({"Kind": "media.finalized", "CDR": facts}).encode("ascii")
+            line = f"{version}|fixture\n".encode("ascii")
+            for name, data in (
+                ("routing.journal", b"m1|fixture\n" + line),
+                ("archive/routing/" + "b" * 32 + ".r1", line),
+                ("queues/routing/" + "a" * 64 + ".cdr", hashlib.sha256(payload).digest() + payload),
+            ):
+                with self.subTest(name=name, version=version), TemporaryDirectory() as path:
+                    root = Path(path)
+                    digest, counts = self.make_snapshot(root, None, {name: data})
+                    with patch("subprocess.check_output", return_value="m2\n"):
+                        with self.assertRaisesRegex(RuntimeError, f"{version}-compatible spool"):
+                            RESTORE["snapshot_manifest"](root, digest, "fixture")
+                    with patch("subprocess.check_output", return_value=f"{version}\n") as run:
+                        self.assertEqual(RESTORE["snapshot_manifest"](root, digest, "fixture"), (counts, {version}))
+                        self.assertEqual(run.call_args.args[0][-1], command)
 
     def test_format_one_and_two_inventories(self):
         for capture_id in (None, 271):
             with self.subTest(capture_id=capture_id), TemporaryDirectory() as path:
                 root = Path(path)
                 digest, counts = self.make_snapshot(root, capture_id)
-                self.assertEqual(RESTORE["snapshot_manifest"](root, digest, "fixture", capture_id), (counts, False))
+                self.assertEqual(RESTORE["snapshot_manifest"](root, digest, "fixture", capture_id), (counts, set()))
                 if capture_id is not None:
                     with self.assertRaisesRegex(RuntimeError, "capture ID differs"):
                         RESTORE["snapshot_manifest"](root, digest, "fixture", capture_id + 1)

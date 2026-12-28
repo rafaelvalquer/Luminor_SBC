@@ -31,23 +31,34 @@ def unique_fields(fields):
     return result
 
 
-def queued_media_codecs(payload):
+MEDIA_READERS = {
+    "m3": ("media-observation-format", "media_codec_history"),
+    "mf1": ("media-offer-refusal-format", "media_offer_refusal_history"),
+}
+
+
+def queued_media_format(payload):
     event = json.loads(payload)
     if event["Kind"] != "media.finalized":
-        return False
+        return None
     observation = event["CDR"]
-    return any("received_audio_codec" in observation[leg] for leg in ("ingress", "egress"))
+    if "offer_refusal" in observation:
+        return "mf1"
+    if any("received_audio_codec" in observation[leg] for leg in ("ingress", "egress")):
+        return "m3"
+    return None
 
 
-def require_media_codec_reader():
+def require_media_readers(formats):
     spool = "/opt/luminor/sbc/bin/luminor-cdr-spool"
-    if subprocess.check_output([spool, "media-observation-format"], text=True, timeout=1) != "m3\n":
-        raise RuntimeError("snapshot media records require an m3-compatible spool")
+    for version in sorted(formats):
+        if subprocess.check_output([spool, MEDIA_READERS[version][0]], text=True, timeout=1) != f"{version}\n":
+            raise RuntimeError(f"snapshot media records require an {version}-compatible spool")
 
 
 def check_media_recovery(state, committed):
-    if committed and state.get("media_codec_history", False):
-        require_media_codec_reader()
+    if committed:
+        require_media_readers(version for version, (_, key) in MEDIA_READERS.items() if state.get(key, False))
 
 
 def snapshot_manifest(root, trusted_hash, node, capture_id=None):
@@ -103,7 +114,8 @@ def snapshot_manifest(root, trusted_hash, node, capture_id=None):
         raise RuntimeError("snapshot inventory differs from manifest")
     allowed_streams = "|".join(streams)
     allowed_queues = "|".join(sorted(queue_names))
-    media_codecs = False
+    media_formats = set()
+    media_prefixes = {f"{version}|".encode("ascii"): version for version in MEDIA_READERS}
     for name, path in files.items():
         valid = (name in mandatory or re.fullmatch(rf"({allowed_streams})\.source-cursor\.json", name)
                  or re.fullmatch(rf"queues/({allowed_queues})/[0-9a-f]{{64}}\.cdr", name)
@@ -120,22 +132,28 @@ def snapshot_manifest(root, trusted_hash, node, capture_id=None):
                     raise RuntimeError(f"corrupt spool entry: {name}")
                 actual = hashlib.sha256(digest + payload).hexdigest()
                 if name.startswith("queues/routing/"):
-                    media_codecs |= queued_media_codecs(payload)
+                    version = queued_media_format(payload)
+                    if version:
+                        media_formats.add(version)
             else:
                 actual = hashlib.file_digest(data, "sha256").hexdigest()
-                if not media_codecs and (name == "routing.journal" or
-                                         re.fullmatch(r"archive/routing/[0-9a-f]{32}\.r1", name)):
+                if media_formats != MEDIA_READERS.keys() and (name == "routing.journal" or
+                        re.fullmatch(r"archive/routing/[0-9a-f]{32}\.r1", name)):
                     data.seek(0)
-                    media_codecs = any(line.startswith(b"m3|") for line in data)
+                    for line in data:
+                        for prefix, version in media_prefixes.items():
+                            if line.startswith(prefix):
+                                media_formats.add(version)
+                        if media_formats == MEDIA_READERS.keys():
+                            break
         if actual != manifest["files"][name]:
             raise RuntimeError(f"snapshot checksum mismatch: {name}")
     if "alpha" in found_dirs:
         source_commit = files["alpha/COMMIT"].read_text(encoding="ascii").strip()
         if source_commit != CAPTURE["alpha_commit"]().parent.name:
             raise RuntimeError("snapshot and installed Alpha revision differ")
-    if media_codecs:
-        require_media_codec_reader()
-    return counts, media_codecs
+    require_media_readers(media_formats)
+    return counts, media_formats
 
 
 def db(command, *args, **options):
@@ -258,7 +276,7 @@ def pause_for_cut(checkpoint, requested):
 
 
 def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, spool_uid, tools, stack,
-                   cut=None, *, capture_id=None, media_codecs=False):
+                   cut=None, *, capture_id=None, media_formats=()):
     required = installed_ng_context_identity()
     active_artifact = CAPTURE["ALPHA_CONFIG"] / "opensips.cfg"
     if required or active_artifact.exists():
@@ -348,7 +366,8 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                     alpha_targets.add(destination)
 
             state = RECOVERY["prepare"](stage, token, db, CAPTURE["fsync_dir"], w2=capture_id is not None,
-                                        media_codec_history=media_codecs)
+                                        media_codec_history="m3" in media_formats,
+                                        media_offer_refusal_history="mf1" in media_formats)
             staged = []
             for index, ((source, destination, owner, original), entry) in enumerate(
                     zip(stage, state["files"], strict=True)):
@@ -360,8 +379,7 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
 
             if installed_ng_context_identity() != required:
                 raise RuntimeError("B2B NG identity selection changed during restore preparation")
-            if media_codecs:
-                require_media_codec_reader()
+            require_media_readers(media_formats)
             RECOVERY["seal"](state, CAPTURE["fsync_dir"])
             for index, (temporary, destination, original) in enumerate(staged):
                 if original is not None:
@@ -451,13 +469,13 @@ def main():
             root = stack.enter_context(rotation.pinned_directory(args.snapshot, rotation.identity(info)))
             config = tools["settings"](tools["BASE"] / "observability-compiler.env")
             capture_id = CAPTURE["w2_capture_id"](config, tools)
-            counts, media_codecs = snapshot_manifest(root, args.manifest_sha256, config[CAPTURE["NODE_KEY"]], capture_id)
+            counts, media_formats = snapshot_manifest(root, args.manifest_sha256, config[CAPTURE["NODE_KEY"]], capture_id)
             locked = stack.enter_context(CAPTURE["quiescent_observability"](tools))
             active_config, queues, journal_owner, spool_uid, active_capture_id = locked
             if active_config != config or active_capture_id != capture_id:
                 raise RuntimeError("observability configuration changed during restore preflight")
             apply_snapshot(root, counts, args.archive_root, config, queues, journal_owner, spool_uid,
-                           tools, stack, args.pause_after, capture_id=capture_id, media_codecs=media_codecs)
+                           tools, stack, args.pause_after, capture_id=capture_id, media_formats=media_formats)
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"snapshot restore failed: {error}\n")
 

@@ -174,6 +174,9 @@ func readCallExportFacts(ctx context.Context, tx pgx.Tx, scope callSearchScope) 
 			if err != nil {
 				return nil, err
 			}
+			if media.OfferRefusal != "" {
+				return nil, errors.New("successful egress attempt has a media offer refusal")
+			}
 			item.Media = &media
 		}
 		result = append(result, item)

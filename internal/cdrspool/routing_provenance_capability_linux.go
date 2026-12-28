@@ -16,6 +16,7 @@ import (
 const routingProvenanceCapabilityRoute = "/journal/routing-provenance-r2"
 const routingEvaluationCapabilityRoute = "/journal/routing-evaluation-r3"
 const mediaCodecsCapabilityRoute = "/journal/media-codecs-m3"
+const mediaRefusalCapabilityRoute = "/journal/media-refusal-mf1"
 
 type routingJournalProof struct {
 	device, inode       uint64
@@ -155,6 +156,11 @@ func VerifyActiveRoutingEvaluation(ctx context.Context, socketPath, journalPath 
 // VerifyActiveMediaCodecs confirms m3 support on the same journal inode.
 func VerifyActiveMediaCodecs(ctx context.Context, socketPath, journalPath string) error {
 	return verifyActiveRoutingJournal(ctx, socketPath, journalPath, mediaCodecsCapabilityRoute, "m3")
+}
+
+// VerifyActiveMediaRefusal confirms mf1 support on the same journal inode.
+func VerifyActiveMediaRefusal(ctx context.Context, socketPath, journalPath string) error {
+	return verifyActiveRoutingJournal(ctx, socketPath, journalPath, mediaRefusalCapabilityRoute, "mf1")
 }
 
 func verifyActiveRoutingJournal(ctx context.Context, socketPath, journalPath, route, format string) error {

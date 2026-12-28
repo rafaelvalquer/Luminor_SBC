@@ -104,7 +104,7 @@ def cluster_identity(db):
     return result[:2]
 
 
-def prepare(stage, token, db, sync_dir, *, w2=False, media_codec_history=False):
+def prepare(stage, token, db, sync_dir, *, w2=False, media_codec_history=False, media_offer_refusal_history=False):
     if os.path.lexists(STATE):
         raise RuntimeError("recover the previous restore before continuing")
     guard_services(sync_dir, w2=w2)
@@ -126,6 +126,8 @@ def prepare(stage, token, db, sync_dir, *, w2=False, media_codec_history=False):
              "cluster": cluster_identity(db), "files": files}
     if media_codec_history:
         state["media_codec_history"] = True
+    if media_offer_refusal_history:
+        state["media_offer_refusal_history"] = True
     write_state(state, sync_dir)
     return state
 
@@ -150,6 +152,7 @@ def load_state():
     state = json.loads(STATE.read_text(encoding="utf-8"))
     if (state["format"] != 1 or state.get("phase", "prepared") not in ("preparing", "prepared")
             or type(state.get("media_codec_history", False)) is not bool
+            or type(state.get("media_offer_refusal_history", False)) is not bool
             or str(uuid.UUID(state["token"])) != state["token"]):
         raise RuntimeError("invalid restore state identity")
     return state

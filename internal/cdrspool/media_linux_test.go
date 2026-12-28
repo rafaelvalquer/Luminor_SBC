@@ -23,6 +23,52 @@ func mediaQualityFixture() string {
 	return row + "|0|4294967295|2|0|0|41|-|4294967295|0|1|25|9|34|25470"
 }
 
+func mediaRefusalFixture() string {
+	fields := strings.Split(mediaAttemptFixture(), "|")[:7]
+	fields[0] = "mf1"
+	return strings.Join(fields, "|") + "|transcoding_quota"
+}
+
+func TestMediaRefusalJournal(t *testing.T) {
+	row := mediaRefusalFixture()
+	event, err := parseRoutingLine([]byte(row), "fixture-node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := parseRoutingLine([]byte(mediaAttemptFixture()), "fixture-node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if event.Identity != legacy.Identity || event.Kind != legacy.Kind || event.Leg != legacy.Leg ||
+		event.Attempt != legacy.Attempt {
+		t.Fatalf("refusal does not share the identity of the attempt: %+v", event)
+	}
+	want := `{"attempt":2,"observed_us":1800000000000042,"ingress":{},"egress":{},"offer_refusal":"transcoding_quota"}`
+	if string(event.CDR) != want {
+		t.Fatalf("unexpected refusal: %s", event.CDR)
+	}
+	for _, invalid := range []string{
+		strings.Replace(row, "|2|", "|0|", 1),
+		strings.Replace(row, "|42|", "|1000000|", 1),
+		strings.Replace(row, "transcoding_quota", "session_limit", 1),
+		strings.TrimSuffix(row, "transcoding_quota"),
+		row + "|0",
+	} {
+		if _, err := parseRoutingLine([]byte(invalid), "fixture-node"); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("invalid refusal accepted: %q, %v", invalid, err)
+		}
+	}
+	for _, invalid := range []string{
+		strings.Replace(want, `"ingress":{}`, `"ingress":{"rtp":{"packets":0,"bytes":0,"errors":0}}`, 1),
+		strings.Replace(want, `"ingress"`, `"ng_session_sha256":"`+strings.Repeat("a", 64)+`","ingress"`, 1),
+	} {
+		event.CDR = []byte(invalid)
+		if err := RoutingSink(nil, "luminor")(t.Context(), event); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("contradictory refusal accepted: %v", err)
+		}
+	}
+}
+
 func TestMediaQualityJournal(t *testing.T) {
 	row := mediaQualityFixture()
 	event, err := parseRoutingLine([]byte(row), "fixture-node")
@@ -197,13 +243,16 @@ func TestPostgresMediaQualityKeepsTheFirstFact(t *testing.T) {
 	m1 := strings.Replace(strings.Join(strings.Split(m2, "|")[:mediaFields], "|"), "m2|", "m1|", 1)
 	changed := strings.Replace(m2, "|25|9|34|", "|25|10|34|", 1)
 	m3 := strings.Replace(m2, "m2|", "m3|", 1) + "|PCMA/8000|opus/48000/2"
+	refusal := mediaRefusalFixture()
 	for _, order := range []struct {
 		call, first, conflict string
 		hasQuality            bool
 		codec                 string
+		refusal               bool
 	}{
-		{"a", m2, m1, true, ""}, {"c", m1, m2, false, ""}, {"d", m2, changed, true, ""},
-		{"e", m3, m2, true, "opus/48000/2"}, {"f", m2, m3, true, ""},
+		{"a", m2, m1, true, "", false}, {"c", m1, m2, false, "", false}, {"d", m2, changed, true, "", false},
+		{"e", m3, m2, true, "opus/48000/2", false}, {"f", m2, m3, true, "", false},
+		{"9", refusal, m3, false, "", true}, {"b", m3, refusal, true, "opus/48000/2", false},
 	} {
 		spool := openExample(t, exampleDir(t), Limits{Events: 2, Bytes: 8192})
 		deliver := func(row string) error {
@@ -229,12 +278,12 @@ func TestPostgresMediaQualityKeepsTheFirstFact(t *testing.T) {
 		if err != nil || usage.PendingEvents != 1 {
 			t.Fatalf("rejected fact was lost: %+v, %v", usage, err)
 		}
-		var quality bool
+		var quality, retainedRefusal bool
 		var measuredLoss, codec *string
-		if err := pool.QueryRow(ctx, "SELECT facts->'ingress' ? 'rtcp_quality', "+
+		if err := pool.QueryRow(ctx, "SELECT facts->'ingress' ? 'rtcp_quality', facts ? 'offer_refusal', "+
 			"facts#>>'{egress,rtcp_quality,reported_loss_percent}', facts#>>'{egress,received_audio_codec}' FROM "+table+" WHERE logical_call=$1",
-			strings.Repeat(order.call, 64)).Scan(&quality, &measuredLoss, &codec); err != nil ||
-			quality != order.hasQuality || quality && (measuredLoss == nil || *measuredLoss != "9") ||
+			strings.Repeat(order.call, 64)).Scan(&quality, &retainedRefusal, &measuredLoss, &codec); err != nil ||
+			retainedRefusal != order.refusal || quality != order.hasQuality || quality && (measuredLoss == nil || *measuredLoss != "9") ||
 			!quality && measuredLoss != nil || order.codec == "" && codec != nil ||
 			order.codec != "" && (codec == nil || *codec != order.codec) {
 			t.Fatalf("unexpected retained media: quality=%v, loss=%v, codec=%v, err=%v", quality, measuredLoss, codec, err)

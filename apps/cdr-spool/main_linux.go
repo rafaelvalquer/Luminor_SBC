@@ -30,7 +30,7 @@ func main() {
 		return
 	}
 	if len(os.Args) > 1 && (os.Args[1] == "verify-active-routing-r2" || os.Args[1] == "verify-active-routing-r3" ||
-		os.Args[1] == "verify-active-media-m3") {
+		os.Args[1] == "verify-active-media-m3" || os.Args[1] == "verify-active-media-mf1") {
 		if len(os.Args) != 3 {
 			slog.Error("routing journal capability requires one absolute journal path")
 			os.Exit(2)
@@ -44,6 +44,8 @@ func main() {
 			verify = cdrspool.VerifyActiveRoutingEvaluation
 		case "verify-active-media-m3":
 			verify = cdrspool.VerifyActiveMediaCodecs
+		case "verify-active-media-mf1":
+			verify = cdrspool.VerifyActiveMediaRefusal
 		}
 		err := verify(ctx, "/run/luminor-cdr-metrics/metrics.sock", os.Args[2])
 		cancel()
@@ -67,6 +69,14 @@ func main() {
 			os.Exit(2)
 		}
 		fmt.Println("m3")
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "media-offer-refusal-format" {
+		if len(os.Args) != 2 {
+			slog.Error("media offer refusal format does not accept arguments")
+			os.Exit(2)
+		}
+		fmt.Println("mf1")
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "capture-rtcp" {

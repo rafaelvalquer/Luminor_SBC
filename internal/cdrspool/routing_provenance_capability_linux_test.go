@@ -111,6 +111,14 @@ func TestRoutingProvenanceCapabilityChecksLiveImportAndIdentity(t *testing.T) {
 	if err := verifyCodecs(journal); err != nil {
 		t.Fatalf("matching m3 import rejected: %v", err)
 	}
+	verifyRefusal := func(path string) error {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		return VerifyActiveMediaRefusal(ctx, socket, path)
+	}
+	if err := verifyRefusal(journal); err != nil {
+		t.Fatalf("matching mf1 import rejected: %v", err)
+	}
 	socketLink := socket + "-link"
 	if err := os.Symlink(socket, socketLink); err != nil {
 		t.Fatal(err)
@@ -128,6 +136,9 @@ func TestRoutingProvenanceCapabilityChecksLiveImportAndIdentity(t *testing.T) {
 	if err := verifyCodecs(journal); err == nil || errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("m3 media codec verification did not reject the stale import explicitly: %v", err)
 	}
+	if err := verifyRefusal(journal); err == nil || errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("mf1 verification did not reject the stale import explicitly: %v", err)
+	}
 	observe(ErrFull)
 	request(http.StatusServiceUnavailable)
 	observe(nil)
@@ -144,6 +155,9 @@ func TestRoutingProvenanceCapabilityChecksLiveImportAndIdentity(t *testing.T) {
 	}
 	if err := verifyCodecs(other); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("m3 media codec verification did not reject the different inode: %v", err)
+	}
+	if err := verifyRefusal(other); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("mf1 verification did not reject the different inode: %v", err)
 	}
 	if err := os.Chmod(journal, 0600); err != nil {
 		t.Fatal(err)

@@ -308,6 +308,7 @@ test("Call Intelligence distingue zeros medidos de fluxos de mídia indisponíve
                 jitter_ms: 25, reported_loss_percent: 9, mos_tenths: 34, round_trip_leg_us: 25470 } } },
           { attempt: 3, observed_us: observed + 1, ingress: {},
             egress: { rtp: { packets: 10, bytes: 1600, errors: 2 }, received_audio_codec: "PCMU/8000" } },
+          { attempt: 5, observed_us: observed + 3, ingress: {}, egress: {}, offer_refusal: "transcoding_quota" },
         ],
       } });
     },
@@ -356,6 +357,10 @@ test("Call Intelligence distingue zeros medidos de fluxos de mídia indisponíve
   await expect(media.getByText("Codec de áudio recebido predominante · Entrada: Sem medição · Saída: PCMU/8000", { exact: true })).toBeVisible();
   await expect(media.getByRole("heading", { name: "Tentativa 2", exact: true }).locator("..")
     .getByText("Codec de áudio recebido predominante", { exact: false })).toHaveCount(0);
+  const refused = media.getByRole("heading", { name: "Tentativa 5", exact: true }).locator("..");
+  await expect(refused).toContainText("Oferta de mídia recusada por quota de transcodificação.");
+  await expect(refused.getByRole("table")).toHaveCount(0);
+  await expect(refused.getByRole("button")).toHaveCount(0);
   const quality = media.getByRole("table", { name: "Qualidade RTCP da tentativa 4" });
   await expect(quality.getByRole("row", { name: "Entrada Saída 2 0 ms 0% Sem medição 4,1", exact: true })).toBeVisible();
   await expect(quality.getByRole("row", { name: "Saída Entrada 1 25 ms 9% 25,47 ms 3,4", exact: true })).toBeVisible();
@@ -366,8 +371,9 @@ test("Call Intelligence distingue zeros medidos de fluxos de mídia indisponíve
   await expect(events.getByRole("row").nth(2)).toContainText("Tentativa 3");
   await expect(events.getByRole("row").nth(2)).toContainText("Aviso");
   await timeline.getByLabel("Severidade").selectOption("Aviso");
-  await expect(events.getByRole("row")).toHaveCount(2);
+  await expect(events.getByRole("row")).toHaveCount(3);
   await expect(events).toContainText("Medição final de mídia com erros registrados");
+  await expect(events).toContainText("Oferta de mídia recusada por quota de transcodificação.");
   await expect(events).not.toContainText("Tentativa 2");
   await expect(events).not.toContainText("d".repeat(64));
   await media.getByRole("button", { name: "Ocultar mídia por tentativa" }).click();

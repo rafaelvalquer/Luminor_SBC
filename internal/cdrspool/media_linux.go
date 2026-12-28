@@ -23,9 +23,11 @@ func parseMediaAttemptLine(line []byte, node string) (Event, error) {
 	fields := strings.Split(string(line), "|")
 	v2 := fields[0] == "m2"
 	v3 := fields[0] == "m3"
+	refused := fields[0] == "mf1"
 	if !(fields[0] == "m1" && len(fields) == mediaFields ||
 		v2 && len(fields) == qualityEnd ||
-		v3 && len(fields) == qualityEnd+2) {
+		v3 && len(fields) == qualityEnd+2 ||
+		refused && len(fields) == 8) {
 		return Event{}, ErrInvalid
 	}
 	if fields[1] != node || !eviDigest(fields[2], 16) || !eviDigest(fields[3], 32) {
@@ -37,6 +39,16 @@ func parseMediaAttemptLine(line []byte, node string) (Event, error) {
 	if attemptErr != nil || secondsErr != nil || microsecondsErr != nil ||
 		seconds < 1 || seconds > 253402300799 || microseconds >= 1_000_000 {
 		return Event{}, ErrInvalid
+	}
+	observation := mediatrace.Attempt{
+		Number: uint32(attempt), ObservedUS: int64(seconds*1_000_000 + microseconds),
+	}
+	if refused {
+		if fields[7] != mediatrace.OfferRefusalTranscodingQuota {
+			return Event{}, ErrInvalid
+		}
+		observation.OfferRefusal = fields[7]
+		return mediaAttemptEvent(node, fields[2], fields[3], observation)
 	}
 	var streams [4]*mediatrace.Counters
 	for i := range streams {
@@ -53,12 +65,10 @@ func parseMediaAttemptLine(line []byte, node string) (Event, error) {
 	} else if branch == "" {
 		return Event{}, ErrInvalid
 	}
-	observation := mediatrace.Attempt{
-		Number: uint32(attempt), ObservedUS: int64(seconds*1_000_000 + microseconds),
-		NGSessionSHA256: fields[7], Branch: branch,
-		Ingress: mediatrace.Direction{RTP: streams[0], RTCP: streams[1]},
-		Egress:  mediatrace.Direction{RTP: streams[2], RTCP: streams[3]},
-	}
+	observation.NGSessionSHA256 = fields[7]
+	observation.Branch = branch
+	observation.Ingress = mediatrace.Direction{RTP: streams[0], RTCP: streams[1]}
+	observation.Egress = mediatrace.Direction{RTP: streams[2], RTCP: streams[3]}
 	if v2 || v3 {
 		ingress, err := parseRTCPQuality(fields[mediaFields : mediaFields+qualityFields])
 		if err != nil {
@@ -82,6 +92,10 @@ func parseMediaAttemptLine(line []byte, node string) (Event, error) {
 			observation.Egress.ReceivedAudioCodec = egress
 		}
 	}
+	return mediaAttemptEvent(node, fields[2], fields[3], observation)
+}
+
+func mediaAttemptEvent(node, boot, call string, observation mediatrace.Attempt) (Event, error) {
 	if !observation.Valid() {
 		return Event{}, ErrInvalid
 	}
@@ -90,7 +104,7 @@ func parseMediaAttemptLine(line []byte, node string) (Event, error) {
 		return Event{}, err
 	}
 	return Event{
-		Identity: Identity{Node: node, Boot: fields[2], Call: fields[3], Sequence: mediaSequence(observation.Number)},
+		Identity: Identity{Node: node, Boot: boot, Call: call, Sequence: mediaSequence(observation.Number)},
 		Leg:      eviEgressLeg, Attempt: observation.Number, Kind: mediatrace.AttemptKind, CDR: payload,
 	}, nil
 }
