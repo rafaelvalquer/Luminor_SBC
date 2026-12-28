@@ -52,6 +52,36 @@ def legacy_secure_failover_profile():
 
 
 class RoutingCompilerTest(unittest.TestCase):
+    @unittest.skipUnless(sys.platform.startswith("linux"), "requires the Debian signaling launcher")
+    def test_named_ladder_context_keeps_binds_and_aliases_separate(self):
+        profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        profile["sip_listeners"] = {
+            "access": {"bind": profile["listener"], "transport": "udp", "port": 5062,
+                       "advertised_ip": "198.51.100.20", "advertised_port": 6062},
+            "carrier": {"bind": "192.168.56.21", "transport": "udp", "port": 5072},
+        }
+        for trunk in profile["trunks"]:
+            trunk["listener"] = "access" if trunk["direction"] == "inbound" else "carrier"
+        launcher = OPEN_SIPS.parents[1] / "installer/opensips-runtime.sh"
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "profile.json"
+            output = Path(directory) / "opensips.cfg"
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            subprocess.run([sys.executable, COMPILER, source, "--out", output, "--cdr-socket", "/tmp/cdr.sock",
+                            "--cdr-node", "fixture", "--cdr-generation", "0" * 32,
+                            "--sip-ladder-trunk", "pbx"], check=True)
+            self.assertIn("# luminor-requires: ladder-bind-context-b2", output.read_text())
+            script = r'''set -eu
+source <(sed -n '/^ladder_v2_context() {$/,/^}$/p' "$1")
+config=$2
+ladder_v2_context '^[[:space:]]*pv_printf\(\$var\(ladder_correlation\), '
+'''
+            command = ["bash", "-c", script, "named-ladder", launcher, output]
+            self.assertEqual(subprocess.check_output(command, text=True).strip(),
+                             "b2:u192.168.56.20/5062,u198.51.100.20/6062,u192.168.56.21/5072")
+            output.write_text(output.read_text().replace("198.51.100.20:6062", "198.51.100.20:06062"))
+            self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+
     def test_approved_fqdn_compiles_and_simulates_as_the_pinned_ipv4(self):
         profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         with TemporaryDirectory() as directory:

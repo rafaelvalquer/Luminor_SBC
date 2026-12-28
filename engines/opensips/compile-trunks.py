@@ -2848,7 +2848,7 @@ route[luminor_rc2_set] {
 
 
 def enable_cdr_events(config, socket, node, generation, journal=None, ladder_trunks=(), *, journal_format="v1",
-                      media_attempt_binding=False):
+                      media_attempt_binding=False, named_sip_listeners=False):
     if (not re.fullmatch(r"/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+", socket)
             or any(part in (".", "..") for part in socket.split("/")) or len(socket) > 107):
         raise ValueError("CDR socket requires an absolute local Unix socket path of at most 107 bytes")
@@ -2901,6 +2901,8 @@ def enable_cdr_events(config, socket, node, generation, journal=None, ladder_tru
         if 'loadmodule "sipcapture.so"' in config:
             raise ValueError("SIP Ladder does not permit incoming HEP capture on OpenSIPS")
         config = 'socket=hep_udp:127.0.0.1:9061\n' + config
+        if named_sip_listeners:
+            config = '# luminor-requires: ladder-bind-context-b2\n' + config
         config = config.replace(additions_marker, additions_marker + '''loadmodule "proto_hep.so"
 loadmodule "tracer.so"
 modparam("proto_hep", "hep_id", "[luminor_ladder] 127.0.0.1:9060; transport=udp; version=3")
@@ -3658,7 +3660,8 @@ def apply_observability(config, profile, level, ladder_trunks, journal_format, r
         raise ObservabilityRuntimeUnavailable("node observability socket overlaps a journal")
     try:
         config = enable_cdr_events(config, socket, node, seed, journal=journal, ladder_trunks=ladder_trunks,
-                                   journal_format=journal_format, media_attempt_binding=media_attempt_binding)
+                                   journal_format=journal_format, media_attempt_binding=media_attempt_binding,
+                                   named_sip_listeners=bool(profile.get("sip_listeners")))
         if journal_format == "v2":
             config = f"{CDR_JOURNAL_V2_REQUIREMENT}\n{config}"
         if trace_journal is not None:
@@ -3863,7 +3866,8 @@ def main():
                 if not set(args.sip_ladder_trunk) <= inbound:
                     raise ValueError("SIP Ladder requires a configured inbound trunk")
             config = enable_cdr_events(config, *cdr, journal=args.cdr_journal, ladder_trunks=args.sip_ladder_trunk,
-                                       media_attempt_binding=args.media_attempt_binding)
+                                       media_attempt_binding=args.media_attempt_binding,
+                                       named_sip_listeners=bool(profile.get("sip_listeners")))
             if args.routing_trace:
                 config = enable_routing_attempts(config, args.cdr_node, args.cdr_journal, trace_journal,
                                                  admission=args.routing_trace_admission,

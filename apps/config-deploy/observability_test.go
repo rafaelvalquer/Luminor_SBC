@@ -289,6 +289,29 @@ func TestSelectedLadderContextRequiresEnrichedRuntime(t *testing.T) {
 	}
 }
 
+func TestNamedLadderContextRequiresB2ArtifactAndRuntime(t *testing.T) {
+	t.Setenv("LUMINOR_SIP_LADDER_BIND_CONTEXT", "0")
+	profile := []byte(`{"sip_listeners":{"access":{"bind":"192.168.56.20","transport":"udp","port":5062}},"observability":{"level":"standard","sip_ladder_trunks":["pbx"]}}`)
+	legacy := strings.Join([]string{
+		testCdrSubscription, testRoutingSubscription, "socket=hep_udp:127.0.0.1:9061",
+		`trace("luminor_ladder", "b", "sip", , , $var(ladder_correlation));`,
+	}, "\n")
+	artifact := ladderV2Requirement + "\n" + legacy
+	if _, err := observabilityRequirements(profile, legacy); err == nil {
+		t.Fatal("named listeners accepted an artifact without its version marker")
+	}
+	policy, err := observabilityRequirements(profile, artifact)
+	if err != nil || policy.ladderContextVersion() != "b2" {
+		t.Fatalf("named listeners did not select b2: %v", err)
+	}
+	if err := policy.runtimeReady([]byte(artifact + "\n# luminor-ladder-bind-context: b1\n")); err == nil {
+		t.Fatal("named listeners accepted the b1 runtime")
+	}
+	if err := policy.runtimeReady([]byte(artifact + "\n# luminor-ladder-bind-context: b2\n")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDeclaredCDRFrameRequiresMatchingArtifact(t *testing.T) {
 	const v2 = `{"observability":{"level":"essential","cdr_journal_format":"v2"}}`
 	const v1 = `{"observability":{"level":"essential","cdr_journal_format":"v1"}}`

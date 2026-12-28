@@ -303,6 +303,11 @@ func replaceRestoredConfig(staged, destination string, previous []byte, launcher
 			return fmt.Errorf("previous configuration requires the negotiated Opus v3 runtime: %w", err)
 		}
 	}
+	if ladderV2Required(string(previous)) {
+		if err := exec.CommandContext(ctx, launcher, "--check", staged).Run(); err != nil {
+			return fmt.Errorf("previous configuration requires a compatible SIP Ladder b2 runtime: %w", err)
+		}
+	}
 	return os.Rename(staged, destination)
 }
 

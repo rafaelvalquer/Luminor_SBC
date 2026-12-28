@@ -46,9 +46,16 @@ type observabilityPolicy struct {
 	rtcpDeferredReoffer bool
 	ladder              bool
 	ladderBindContext   bool
+	ladderContextV2     bool
 	framedCDR           bool
 	routingR2           bool
 	routingAdmission    bool
+}
+
+const ladderV2Requirement = "# luminor-requires: ladder-bind-context-b2"
+
+func ladderV2Required(artifact string) bool {
+	return strings.Contains("\n"+artifact+"\n", "\n"+ladderV2Requirement+"\n")
 }
 
 func observabilityRequirements(profile []byte, artifact string) (observabilityPolicy, error) {
@@ -62,11 +69,15 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 	}
 	var fields struct {
 		Observability json.RawMessage `json:"observability"`
+		SIPListeners  json.RawMessage `json:"sip_listeners"`
 	}
 	if err := json.Unmarshal(profile, &fields); err != nil {
 		return observabilityPolicy{}, errors.New("invalid stored revision profile")
 	}
 	if len(fields.Observability) == 0 {
+		if ladderV2Required(artifact) {
+			return observabilityPolicy{}, errors.New("SIP Ladder b2 requires declared observability")
+		}
 		if w2Journal != "" {
 			return observabilityPolicy{}, errors.New("RTCP W2 requires standard observability")
 		}
@@ -120,10 +131,15 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 	if admission && (declared.Level != "standard" || routingFormat != "r2") {
 		return observabilityPolicy{}, errors.New("routing admission requires standard observability and routing journal r2")
 	}
+	v2Context := len(declared.Trunks) != 0 && len(fields.SIPListeners) != 0
+	if ladderV2Required(artifact) != v2Context {
+		return observabilityPolicy{}, errors.New("compiled SIP Ladder listener context does not match the revision")
+	}
 	policy := observabilityPolicy{
 		cdrSubscription:   journalSubscription(artifact, "E_LUMINOR_CDR_JOURNAL"),
 		ladder:            len(declared.Trunks) != 0,
 		ladderBindContext: len(declared.Trunks) != 0 && os.Getenv("LUMINOR_SIP_LADDER_BIND_CONTEXT") == "1",
+		ladderContextV2:   v2Context,
 		framedCDR:         format == "v2",
 		routingR2:         routingFormat == "r2",
 		routingAdmission:  admission,
@@ -279,7 +295,7 @@ func (policy observabilityPolicy) consumersReady(ctx context.Context) error {
 	if policy.rtcpWindowJournal != "" && !journalFileReady(policy.rtcpWindowJournal) {
 		return errors.New("RTCP W2 journal is unavailable")
 	}
-	if policy.ladder && !ladderListening(ctx, policy.ladderBindContext) {
+	if policy.ladder && !ladderListening(ctx, policy.ladderContextVersion()) {
 		return errors.New("SIP Ladder listener is unavailable")
 	}
 	return nil
@@ -329,7 +345,17 @@ func readReplayMetrics(ctx context.Context, client *http.Client, path string, ga
 	return nil
 }
 
-func ladderListening(ctx context.Context, bindContext bool) bool {
+func (policy observabilityPolicy) ladderContextVersion() string {
+	if policy.ladderContextV2 {
+		return "b2"
+	}
+	if policy.ladderBindContext {
+		return "b1"
+	}
+	return ""
+}
+
+func ladderListening(ctx context.Context, bindContext string) bool {
 	output, err := exec.CommandContext(ctx, "/usr/bin/systemctl", "show", "--property=MainPID", "--value", sipTraceUnit).Output()
 	if err != nil {
 		return false
@@ -338,9 +364,13 @@ func ladderListening(ctx context.Context, bindContext bool) bool {
 	if err != nil || pid <= 0 {
 		return false
 	}
-	if bindContext {
-		marker, err := os.ReadFile("/run/luminor-sbc-sip-trace/listener-context")
-		if err != nil || string(marker) != fmt.Sprintf("b1 %d\n", pid) {
+	if bindContext != "" {
+		path := "/run/luminor-sbc-sip-trace/listener-context"
+		if bindContext == "b2" {
+			path += "-v2"
+		}
+		marker, err := os.ReadFile(path)
+		if err != nil || string(marker) != fmt.Sprintf("%s %d\n", bindContext, pid) {
 			return false
 		}
 	}
@@ -428,7 +458,8 @@ func (policy observabilityPolicy) runtimeReady(config []byte) error {
 	if policy.ladder && !ladderEmitting(string(config)) {
 		return errors.New("active OpenSIPS runtime lacks SIP Ladder emission")
 	}
-	if policy.ladderBindContext && !strings.Contains("\n"+string(config)+"\n", "\n# luminor-ladder-bind-context: b1\n") {
+	if version := policy.ladderContextVersion(); version != "" &&
+		!strings.Contains("\n"+string(config)+"\n", "\n# luminor-ladder-bind-context: "+version+"\n") {
 		return errors.New("active OpenSIPS runtime lacks SIP Ladder listener context")
 	}
 	return nil
