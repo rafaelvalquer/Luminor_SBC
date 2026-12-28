@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][ValidateRange(8,4000)][int]$Calls,
     [Parameter(Mandatory)][ValidateRange(30,1800)][int]$Window,
     [Parameter(Mandatory)][ValidateSet(1,2,4)][int]$Instances,
+    [ValidateSet(4,8)][int]$SbcVcpus = 4,
     [Parameter(Mandatory)][string]$Runtime,
     [Parameter(Mandatory)][string]$ServiceBinaries,
     [Parameter(Mandatory)][string]$ConsoleBuild,
@@ -18,6 +19,8 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 if ($Calls % 8 -ne 0) { throw 'Divida as chamadas igualmente pelos oito shards.' }
 $Mode = $Mode.ToLowerInvariant()
+$containerCpus = '6,8,10,12,14,16,18,20,22,24,26,28,30'
+if ($SbcVcpus -eq 8) { $containerCpus = "0,2,$containerCpus" }
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
 $runtimePath = (Resolve-Path -LiteralPath $Runtime).Path
 $bin = (Resolve-Path -LiteralPath $ServiceBinaries).Path
@@ -70,6 +73,7 @@ foreach ($relative in $sources) {
 [ordered]@{
     revision = $revision; image = $image; postgres_image = $pgImage; mode = $Mode
     calls = $Calls; window_s = $Window; instances = $Instances; caps = $Caps
+    sbc_vcpus = $SbcVcpus
     scratch_mib = $ScratchMiB; postgres_tmp_mib = $PostgresTmpMiB
     postgres_long_snapshot = [bool]$PostgresLongSnapshot
     shards = 8; source_sha256 = $sourceHashes
@@ -92,6 +96,7 @@ try {
     if ($LASTEXITCODE) { throw 'Falha ao criar o volume da rodada.' }
     docker run -d --pull never --network none --read-only --name $pg --label $label --cpuset-cpus 4 `
         --env "LUMINOR_P4_CDR_LONG_SNAPSHOT=$([int]$PostgresLongSnapshot.IsPresent)" `
+        --env "LUMINOR_DOCKER_SBC_VCPUS=$SbcVcpus" `
         --tmpfs "/tmp:rw,size=${PostgresTmpMiB}m" --mount "type=bind,source=$repo,target=/repo,readonly" `
         --mount "type=bind,source=$bin,target=/bin-lab,readonly" `
         --mount "type=volume,src=$volume,dst=/shared" --entrypoint /bin/sh $pgImage -c $setup | Out-Null
@@ -121,7 +126,7 @@ try {
         --cap-add NET_ADMIN --cap-add SYS_ADMIN --cap-add SYS_PTRACE --cap-add BPF `
         --tmpfs /clock-bin:rw,exec,nosuid,nodev,size=4m --tmpfs "/scratch:rw,size=${ScratchMiB}m" `
         --tmpfs /tmp:rw,size=64m --tmpfs /browser/tmp:rw,size=128m,mode=1777 --shm-size 128m `
-        --cpuset-cpus '6,8,10,12,14,16,18,20,22,24,26,28,30' `
+        --cpuset-cpus $containerCpus -e "LUMINOR_DOCKER_SBC_VCPUS=$SbcVcpus" `
         -e LUMINOR_DOCKER_CLOCK_CONTROL=1 -e LUMINOR_DOCKER_WIRE=1 -e LUMINOR_DOCKER_WIRE_FORMAT=gzip `
         -e LUMINOR_DOCKER_P4_FULL=1 -e LUMINOR_DOCKER_P4_SHARD_COUNT=8 -e LUMINOR_DOCKER_P4_RTP_QUIET=1 `
         -e LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 -e HOME=/tmp -e TMPDIR=/tmp -e XDG_CONFIG_HOME=/tmp -e NODE_PATH=/modules `

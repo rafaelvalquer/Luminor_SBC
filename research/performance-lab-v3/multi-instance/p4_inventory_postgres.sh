@@ -5,6 +5,11 @@ umask 077
 migrations=${1:?diretório de migrations}
 bootstrap=${2:?binário admin-bootstrap}
 long_snapshot=${LUMINOR_P4_CDR_LONG_SNAPSHOT:-0}
+case "${LUMINOR_DOCKER_SBC_VCPUS:-4}" in
+    4) arms='1x4 2x2 4x1' ;;
+    8) arms='1x8 2x4 4x2' ;;
+    *) printf '%s\n' 'Orçamento de CPU da fixture P4 inválido.' >&2; exit 2 ;;
+esac
 case "$long_snapshot" in
     0) summary_materialization= ;;
     1) summary_materialization=MATERIALIZED ;;
@@ -27,6 +32,9 @@ local all luminor_p4_api scram-sha-256
 local luminor_p4_1x4 luminor_p4_cdr_1x4 scram-sha-256
 local luminor_p4_2x2 luminor_p4_cdr_2x2 scram-sha-256
 local luminor_p4_4x1 luminor_p4_cdr_4x1 scram-sha-256
+local luminor_p4_1x8 luminor_p4_cdr_1x8 scram-sha-256
+local luminor_p4_2x4 luminor_p4_cdr_2x4 scram-sha-256
+local luminor_p4_4x2 luminor_p4_cdr_4x2 scram-sha-256
 HBA
 gosu postgres pg_ctl -D "$data" -o "-h '' -k /shared/socket" -l "$data/postgres.log" -w start >/dev/null
 trap 'exit 0' TERM INT
@@ -39,7 +47,7 @@ gosu postgres psql -Xq -v ON_ERROR_STOP=1 <<'SQL'
 \getenv fixture_password LUMINOR_P4_DB_PASSWORD
 CREATE ROLE luminor_p4_api LOGIN PASSWORD :'fixture_password';
 SQL
-for arm in 1x4 2x2 4x1; do
+for arm in $arms; do
     export PGDATABASE="luminor_p4_$arm"
     cdr_role="luminor_p4_cdr_$arm"
     LUMINOR_P4_CDR_PASSWORD=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
@@ -162,7 +170,7 @@ SQL
 }
 
 while :; do
-    for arm in 1x4 2x2 4x1; do
+    for arm in $arms; do
         for mode in audit counts summary; do read_cdr_snapshot "$arm" "$mode"; done
     done
     sleep 0.25 &

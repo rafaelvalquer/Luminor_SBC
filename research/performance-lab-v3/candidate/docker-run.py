@@ -33,7 +33,7 @@ def marker(kind):
         peer.sendto(f"LUMINOR-P4-WIRE-{kind}".encode(), ("127.0.0.1", MARKER_PORT))
 
 
-def verify_recorder_resources(calls, window, directory, compressed, clock_enabled):
+def verify_recorder_resources(calls, window, directory, compressed, clock_enabled, traffic_cpus, full_services):
     mounts = Path("/proc/self/mountinfo").read_text().splitlines()
     mountpoint = directory.parent if compressed else directory
     if not any(line.split()[4] == str(mountpoint) and (
@@ -48,13 +48,18 @@ def verify_recorder_resources(calls, window, directory, compressed, clock_enable
     recorder_cpus = (WIRE_CPU, ZIP_CPU) if compressed else (WIRE_CPU,)
     if clock_enabled:
         recorder_cpus += (CLOCK_CPU,)
-    if not all(any(int(bounds[0]) <= cpu <= int(bounds[-1]) for bounds in ranges) for cpu in recorder_cpus):
-        raise SystemExit("As CPUs da captura precisam integrar o cpuset do contêiner.")
+    container_cpus = (*recorder_cpus, *traffic_cpus)
+    if full_services:
+        container_cpus += (6,)
+    if not all(any(int(bounds[0]) <= cpu <= int(bounds[-1]) for bounds in ranges) for cpu in container_cpus):
+        raise SystemExit("As CPUs da bancada precisam integrar o cpuset do contêiner.")
+
     def sibling(cpu):
         path = Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list")
         return path.read_text().strip()
 
-    if len({sibling(cpu) for cpu in (*recorder_cpus, 14, 16, 18, 20, 22, 24, 26, 28, 30)}) != len(recorder_cpus) + 9:
+    reserved_cpus = (*container_cpus, 4) if full_services else container_cpus
+    if len({sibling(cpu) for cpu in reserved_cpus}) != len(reserved_cpus):
         raise SystemExit("As CPUs da captura e da bancada precisam estar em núcleos SMT distintos.")
     reserve = calls * 200 * (window + 2 * ((calls + 9) // 10) + 60) * 112
     if shutil.disk_usage(directory).free < reserve:
@@ -105,9 +110,9 @@ def process_cpu_seconds(process):
 
 
 @contextmanager
-def record_wire(calls, window, compressed, clock_enabled=False):
+def record_wire(calls, window, compressed, clock_enabled, traffic_cpus, full_services):
     directory = Path("/evidence/wire") if compressed else WIRE
-    verify_recorder_resources(calls, window, directory, compressed, clock_enabled)
+    verify_recorder_resources(calls, window, directory, compressed, clock_enabled, traffic_cpus, full_services)
     pcap = directory / (CAPTURE + ".gz" if compressed else CAPTURE)
     log_path = directory / LOG
     argv = ["taskset", "-c", str(WIRE_CPU), "tcpdump", "-ni", "lo", "-Z", "root",
@@ -175,7 +180,12 @@ def main():
         wire_format = os.environ.get("LUMINOR_DOCKER_WIRE_FORMAT", "raw")
         if wire_format not in {"raw", "gzip"}:
             raise SystemExit("LUMINOR_DOCKER_WIRE_FORMAT aceita raw ou gzip.")
-        recorder = record_wire(calls, window, wire_format == "gzip", clock_enabled == "1")
+        traffic_cpus = tuple(
+            int(cpu) for flag in ("--sbc-cpus", "--gen-cpus", "--tcpdump-cpu")
+            for cpu in sys.argv[sys.argv.index(flag) + 1].split(",")
+        )
+        recorder = record_wire(calls, window, wire_format == "gzip", clock_enabled == "1",
+                               traffic_cpus, "--p4-full-services" in sys.argv)
         if clock_enabled == "1":
             instances = int(sys.argv[sys.argv.index("--p4-instances") + 1])
             clock = record_control(instances, MARKER_PORT)

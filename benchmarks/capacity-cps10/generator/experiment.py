@@ -682,8 +682,8 @@ def main() -> int:
     spec = scenarios.MODES[mode]
     p4_layout = None
     if args.p4_full_services and (mode not in P4_MODES or args.p4_instances not in (1, 2, 4)
-                                  or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) != 4):
-        parser.error("--p4-full-services exige P4 por trunk sem transcodificação com quatro CPUs do SBC")
+                                  or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) not in (4, 8)):
+        parser.error("--p4-full-services exige P4 por trunk sem transcodificação com quatro ou oito CPUs do SBC")
     if args.p4_native_selection and args.p4_instances is None:
         parser.error("--p4-native-selection exige --p4-instances")
     if args.p4_port_reserve_pct != 25 and args.p4_instances is None:
@@ -1077,8 +1077,8 @@ def main() -> int:
         if args.p4_full_services:
             from capacity_services import CapacityServices
             from p4_cdr import read_load_cdr_counts, verify_load_cdr
-            arm = f"{args.p4_instances}x{4 // args.p4_instances}"
             sbc_cpus = parse_cpus(args.sbc_cpus)
+            arm = f"{args.p4_instances}x{len(sbc_cpus) // args.p4_instances}"
             services = CapacityServices(p4_layout, out, arm, sbc_cpus, browser_cpu=6)
             services.configure(out / "opensips.cfg")
             cdr_reader = trace_stack.enter_context(ThreadPoolExecutor(max_workers=1, thread_name_prefix="p4-cdr"))

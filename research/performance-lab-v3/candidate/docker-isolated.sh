@@ -8,6 +8,16 @@ sample_guard=${LUMINOR_DOCKER_P4_SAMPLE_GUARD:-0}
 port_reserve=${LUMINOR_DOCKER_P4_PORT_RESERVE_PCT:-}
 shard_count=${LUMINOR_DOCKER_P4_SHARD_COUNT:-4}
 full=${LUMINOR_DOCKER_P4_FULL:-0}
+sbc_vcpus=${LUMINOR_DOCKER_SBC_VCPUS:-4}
+case $sbc_vcpus in
+    4) sbc_cpus=16,18,20,22; gen_cpus=24,26,28,30 ;;
+    8)
+        [[ $full == 1 && $shard_count == 8 ]]
+        sbc_cpus=0,2,16,18,20,22,24,26
+        gen_cpus=28,30
+        ;;
+    *) exit 2 ;;
+esac
 [[ $quiet == 0 || ( $quiet == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ $sample_guard == 0 || ( $sample_guard == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ -z $port_reserve || $profile != standard-c16 ]]
@@ -58,8 +68,8 @@ exec taskset -c 14 python3 -B /repo/research/performance-lab-v3/candidate/docker
     /repo/benchmarks/capacity-cps10/generator/experiment.py \
     --runtime /runtime --compile-trunks /repo/engines/opensips/compile-trunks.py --sipp /usr/bin/sipp \
     --machine ryzen-docker-wsl2 --run-id "$profile-c$calls" \
-    --calls "$calls" --caps "$caps" --window "$window" --settle 5 --sbc-cpus 16,18,20,22 \
-    --gen-cpus 24,26,28,30 --tcpdump-cpu 14 --tcpdump-user root \
+    --calls "$calls" --caps "$caps" --window "$window" --settle 5 --sbc-cpus "$sbc_cpus" \
+    --gen-cpus "$gen_cpus" --tcpdump-cpu 14 --tcpdump-user root \
     --sipp-no-stdin --capture sip --keep-full-pcap --rtp-capture sample \
     --rtp-sample-seconds 1.2 --rtp-sample-count 3 --strict-measurement --exploration \
     "${mode_args[@]}" --out /scratch/bridge
