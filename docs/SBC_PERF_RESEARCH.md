@@ -448,3 +448,6 @@ O backup e restore do bundle 8a50af4d passaram com mTLS e reboot no destino limp
 
 
 A prova de rede verificou uma chamada SIP e PCMA/RTCP sobre VLAN 802.1Q 173, com IPs locais de SIP e mídia distintos. Os baselines de CPS, latência, jitter, CPU e RAM e a hipótese de observabilidade permanecem vigentes. O bundle 67b1d9aa passou instalação, Opus e rollback b2→b1→b2→b1 no Ryzen. O próximo passo funcional é comprovar backup, restauração e reboot com listener nomeado mTLS e contexto b2 no mesmo manifesto.
+
+
+A prova funcional de peers públicos diretos e grupos IPv4/CIDR/FQDN passou em namespace isolado no Ryzen, com failover, PCMA e RTCP. Os 234 testes offline e os testes de corrida Go passaram. A hipótese e os baselines de CPS, latência, jitter, CPU e RAM seguem vigentes. O próximo passo é empacotar a composição com os avisos aprovados e repetir a instalação funcional do manifesto produzido.

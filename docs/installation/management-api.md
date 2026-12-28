@@ -82,7 +82,11 @@ Valide o login, a revogação, a criação de usuários, os papéis e os código
 
 ## Rascunhos de configuração
 
-Em trunks UDP e TCP, `profile.trunks[].address` aceita um FQDN canônico quando `profile.resolved_endpoints` associa esse nome a um IPv4 privado aprovado. O FQDN usa ASCII minúsculo, pelo menos dois rótulos e nenhum ponto final. Inclua apenas associações usadas pelos trunks. A API compila a mesma associação usada na simulação e na validação do executor. Alterar o destino exige novo rascunho e validação. Trunks TLS continuam usando endereço IPv4 no perfil.
+Em trunks UDP e TCP, `profile.trunks[].address` aceita um FQDN canônico quando `profile.resolved_endpoints` associa esse nome a um IPv4 aprovado. O FQDN usa ASCII minúsculo, pelo menos dois rótulos e nenhum ponto final. Inclua apenas associações usadas pelos trunks ou por seus grupos de origem. A API compila a mesma associação usada na simulação e na validação do executor. Alterar o destino exige novo rascunho e validação. Trunks TLS usam endereço IPv4 literal no perfil.
+
+Para peers públicos com listeners nomeados, declare `profile.allow_public_sip_peers: true`. O destino de cada trunk continua explícito. Em `profile.network_groups`, cada grupo referencia origens IPv4, redes CIDR ou FQDNs fixados em `resolved_endpoints`. Selecione o grupo por `profile.trunks[].source_group` apenas em ingressos. A origem principal do trunk e as origens do grupo seguem a autenticação, a porta UDP e o transporte do listener vinculado. Em TLS, o uso do grupo requer `reuse_tls_flow: true`. Valide o rascunho e confira as origens e os próximos saltos do artefato antes de publicar. [Configuração de IP público direto](unified-debian13.md#ip-público-direto)
+
+A revisão exige que cada grupo tenha um trunk de ingresso. O compilador recusa a sobreposição com outros ingressos, egressos, binds ou aliases em toda a revisão, inclusive quando os listeners têm portas diferentes. O grupo pode incluir o IPv4 principal do próprio trunk. No editor do Console 2.0, o grupo, a associação e os IPv4 aprovados entram no mesmo rascunho.
 
 Aplique a migração `00004_config_drafts.sql` e conceda à conta da API `SELECT` e `INSERT` em `luminor.configuration_revisions`. Instale o compilador no [Node Agent](node-agent.md). Em `POST /api/v1/config/drafts`, envie `description` e `profile`, cujo conteúdo segue o [perfil de trunks](../development/trunks-p1.md). A operação exige `config:write`. O perfil é compilado no agente antes de ser gravado, e um perfil rejeitado recebe 422.
 

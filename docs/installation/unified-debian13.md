@@ -33,6 +33,32 @@ Para publicar uma revisão com SIP Ladder e listeners nomeados, instale primeiro
 
 Para instalações a partir de ISO ou Cloud, a imagem Debian deve entregar o bundle verificado e usar `installer/install-v0.1.sh` como ponto de entrada. Os pipelines específicos de ISO e Cloud seguem pendentes.
 
+### IP público direto
+
+Provisione os endereços públicos locais do SBC na interface do Debian e vincule o listener SIP e a interface do RTPengine a esses endereços. Quando o peer também usa um endereço público, habilite `allow_public_sip_peers` no perfil com listeners nomeados. Limite os destinos de egresso aos endereços aprovados em cada trunk. Se houver failover, configure os destinos alternativos como membros explícitos do grupo de rotas.
+
+O exemplo usa endereços reservados para documentação. Substitua os endpoints pelo inventário aprovado e aplique a política do firewall do host com os peers SIP e RTP previstos na topologia. Use `--private-ip` para indicar o bind SIP primário já provisionado e `--media-ip` se a mídia usar outro endereço local. O Console mostra o bind, a porta e o anúncio de cada listener configurado.
+
+```json
+{
+  "listener": "198.51.100.20",
+  "allow_public_sip_peers": true,
+  "sip_listeners": {
+    "acesso": {"bind": "198.51.100.20", "transport": "udp", "port": 5062},
+    "operadora": {"bind": "198.51.100.21", "transport": "udp", "port": 5072}
+  },
+  "resolved_endpoints": {"filial.invalid": "198.51.100.16"},
+  "network_groups": {"filiais": ["198.51.100.13", "198.51.100.64/29", "filial.invalid"]},
+  "trunks": [
+    {"id": "pbx", "direction": "inbound", "address": "198.51.100.10", "port": 5060, "listener": "acesso", "source_group": "filiais"},
+    {"id": "operadora", "direction": "outbound", "address": "198.51.100.30", "port": 5060, "listener": "operadora"}
+  ],
+  "routes": [{"inbound": "pbx", "number": "7000", "outbound": "operadora"}]
+}
+```
+
+Em IP público direto, mantenha os endereços anunciados iguais aos binds locais. Use um alias explícito no listener ou na mídia quando a topologia exigir tradução. Separe as redes de administração, sinalização e mídia conforme o plano de interfaces do nó, mantenha a API e o controle NG em loopback e aplique as regras do host após revisar o arquivo gerado.
+
 ### Inventário dos artefatos distribuídos
 
 Em Debian com `dpkg-deb` e a toolchain Go do projeto, execute `bash installer/packages/inventory-unified-bundle.sh BUNDLE MANIFEST_SHA256 NOVO_DIRETORIO`. O comando verifica o manifesto esperado, os arquivos cobertos e a lista exata de `.deb`. Registra a revisão Alpha, campos de dependências dos pacotes, arquivos de licença entregues e metadados efetivamente embutidos nos binários Go. O manifesto de saída permite revalidar cada arquivo gerado.
@@ -42,6 +68,8 @@ Com o inventário gerado e um conjunto local de schemas CycloneDX 1.5, use `pyth
 Para `0.1.0~ngid8defer7+w2deferred1`, o inventário offline em `luminor-p8-w2-defer4:/w2branch-final/inventory-verified` registrou sete pacotes, oito binários Go e quatro arquivos de licença. Seu manifesto tem SHA-256 `372ed783f7ea815b53cfbe886a5e0d49a06dde94604c915e1a26bed80cab8131`. O controle com digest incorreto recusou o bundle antes de criar o diretório de saída. O inventário cobre os artefatos entregues. A árvore de dependências do Debian instalado, os componentes do frontend e a consolidação do SBOM da release têm evidências próprias.
 
 O clone de diagnóstico da P7 registrou, separadamente, os 464 pacotes efetivamente instalados. `luminor-p8-w2-defer4:/w2branch-final/p7-ladder-diagnosis/evidence/debian-installed.tsv` contém nome, versão, arquitetura e estado Debian. SHA-256 `ecf3a5d502fa8efcc0c2d8b30b7d225823c12b73916088ded25701366262d424`.
+
+Para reconstruir os pacotes Go precompilados do spool CDR e do SIP Ladder, use o mesmo Go do binário e mantenha no cache as versões de módulos ligadas à compilação. O empacotador extrai os textos do cache local e verifica as somas declaradas nos binários antes de incluí-los no aviso Debian. [Auditoria dos avisos da distribuição](v0.1.0-qualification-report.md#avisos-nos-pacotes-próprios)
 
 #### Inventário npm do Console
 

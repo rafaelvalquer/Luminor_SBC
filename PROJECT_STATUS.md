@@ -25,6 +25,10 @@ O backup da candidata 8a50af4d restaurou configuração e histórico mTLS em um 
 
 No Ryzen, uma chamada atravessou duas subinterfaces VLAN 802.1Q 173 sobre veth com o par W2 v3. OpenSIPS usou 192.168.56.20:5062 para SIP e o RTPengine usou 192.168.56.22 para RTP e RTCP. Foram oito pacotes PCMA e um relatório RTCP por perna, BYE/200 bilateral, zero sessões finais e zero descartes na captura de 54 quadros. [Evidência da topologia](docs/installation/v0.1.0-qualification-report.md#vlan-com-sinalização-e-mídia-separadas)
 
+A prova de IP público direto usou endereços TEST-NET sem NAT. O grupo de origens aceitou IPv4, CIDR e FQDN pinado. Origem fora da rede, porta divergente e listener alheio foram recusados. A chamada autorizada passou failover, PCMA e RTCP e drenou. Os 234 testes Python Linux, Go com detector de corridas e 33 testes do Console 2.0 passaram. O govulncheck v1.10.0 consultou a base oficial e concluiu sem achados na revisão testada.
+
+Os três pacotes próprios passaram a incluir o aviso de distribuição escolhido para a v0.1.0. A montagem local conferiu o conteúdo sob usr/share/doc e os avisos originais de dependências dos binários Go. [Licenciamento dos pacotes próprios](docs/installation/v0.1.0-qualification-report.md#avisos-nos-pacotes-próprios)
+
 Na regressão de alocação da P5, a base OpenSIPS 3.6.10 perdeu o diálogo e alterou o prazo. A candidata manteve ambos e liberou a trava. No retry, instalou a cópia antes de liberar o objeto anterior. Passaram a execução nativa e ASan/UBSan. O próximo gate acompanha a falha no fluxo SIP completo. [Teste e manifesto](docs/development/routing-p5.md#falha-de-alocação-ao-publicar-o-diálogo).
 
 O pacote `0a2901ce` completou o failover quando o 2xx suspenso retomou antes do prazo gerenciado. O ingresso recebeu 200 em 6,162 s e ambas as pernas encerraram com ACK e BYE/200. Os cinco cenários drenaram a zero, e o rollback restaurou os hashes de SIP e mídia. [PCAP, journal e hashes](docs/installation/v0.1.0-qualification-report.md#retomada-do-2xx-antes-do-prazo-no-pacote-p5).
