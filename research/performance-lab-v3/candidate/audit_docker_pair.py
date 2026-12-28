@@ -287,8 +287,15 @@ def main():
     try:
         arms = [inspect(path.resolve(), require_host_coverage=args.require_host_coverage, require_clock=args.require_clock)
                 for path in args.audits]
-        report = {"scope": "docker_loopback_exploratory", "cpu_counter_scope": "process_ticks_container_cgroup_and_guest_vcpu_counters",
-                  "arms": [row for row, _ in arms]}
+        native = arms[0][1]["environment_kind"] == "native-wsl2"
+        report = {
+            "scope": "native_wsl2_loopback_exploratory" if native else "docker_loopback_exploratory",
+            "cpu_counter_scope": (
+                "process_ticks_native_trial_cgroup_and_guest_vcpu_counters" if native
+                else "process_ticks_container_cgroup_and_guest_vcpu_counters"
+            ),
+            "arms": [row for row, _ in arms],
+        }
         if len(arms) == 2:
             control, candidate = sorted(report["arms"], key=lambda row: row["instances"])
             prefix = "dual" if candidate["instances"] == 2 else "candidate"
