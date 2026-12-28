@@ -428,6 +428,30 @@ O replay do primeiro PCAP arquivado para NG 22252 contou os datagramas RTP pela 
 
 O buffer atual de 8.192 slots cobre o volume observado no recorte c32. A coleta em c752 exige capacidade maior e uma janela delimitada no mesmo relógio da gravação e do PCAP. A contagem arquivada serve para dimensionamento. A sonda ainda precisa aceitar o endereço e a faixa P4, ser carregada apenas no processo NG 22252 e passar no canário completo antes de medir c752.
 
+### Fila UDP da NG 22252 no Bridge completo c32
+
+Em 28/12, o Ryzen Docker executou Bridge 4×1 c32 por 30 s a 10 CAPS. O controle usou tracefs com ocupação do guest no primeiro recorte RTP. O segundo braço acrescentou a sonda por pacote apenas no daemon NG 22252, fixado na vCPU 20, nas portas RTP 32080–32119. Ambos observaram até 33 chamadas simultâneas, completaram 384 chamadas e drenaram todos os diálogos. Os replays independentes aprovaram SIP/NG, CDR por origem, continuidade de RTP e os três recortes de payload. Os braços continuam excluídos da comparação de capacidade.
+
+| Braço | CPU SBC (s) | CPU RTPengine (s) | Pico RSS (MiB) | SIP p99 (ms) | Primeiro RTP p99 ida/volta (ms) |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Controle `40df04abf3` | 4,56 | 2,40 | 391,06 | 5,626 | 0,156 / 0,177 |
+| Sonda UDP `4aeedceb95` | 4,64 | 2,53 | 389,54 | 4,332 | 0,215 / 0,394 |
+
+O maior p99 RTP do controle foi 4,981 ms no segundo recorte. O máximo do braço UDP foi 1,828 ms no primeiro recorte. O jitter máximo observado foi 7,145 ms e 6,864 ms, respectivamente. A CPU do SBC por pacote ficou em 49,18 e 50,00 µs. Uma única ordem e a dispersão entre recortes tornam inconclusivo o custo da sonda.
+
+A sonda ocupou 2.712 de 8.192 slots durante 1,7 s, sem saturação. O PCAP tinha 12.499 quadros e zero descartes. O auditor conciliou 941 ingressos com recepção e 941 egressos com envio no interior da janela. A borda de 10 ms tem contagem separada. Entre os eventos conciliados, 608 pacotes tiveram vínculo inequívoco de ponta a ponta. O roster do tracefs ligou o TID local 106 ao TID 5524 do guest.
+
+| Estágio na NG 22252 | Pacotes | p50 | p99 | Máximo |
+| --- | ---: | ---: | ---: | ---: |
+| Ingresso PCAP até retorno de recvmsg | 941 | 80,671 µs | 1,424 ms | 1,785 ms |
+| recvmsg | 941 | 1,784 µs | 6,542 µs | 28,816 µs |
+| Retorno de recvmsg até entrada de sendmsg | 608 | 2,965 µs | 16,572 µs | 21,923 µs |
+| Entrada de sendmsg até egresso PCAP | 941 | 4,315 µs | 16,395 µs | 31,165 µs |
+
+Os cinco maiores atrasos de recepção entre os pacotes vinculados de ponta a ponta se sobrepuseram à mesma espera pronta de 1,720 ms da NG 22252. O quadro 5747, RTP sequência 53 na porta 32112, teve 1,785 ms até o retorno de recvmsg. A sobreposição estimada foi de 1,685 ms, com limite inferior conservador de 1,082 ms usando a incerteza de 0,6024 ms. O recvmsg começou 99,208 µs após o despacho. Um TID fora do roster ocupou a vCPU no guest durante a espera. A identidade dessa tarefa e a execução no host físico permanecem indeterminadas. A evidência localiza a maior parte do intervalo antes de recvmsg nesse recorte.
+
+A revisão `190bb183` acrescenta a auditoria por pacote, o cruzamento com tracefs e a exclusão explícita das rodadas instrumentadas. Depois da rodada, a exportação passou a rejeitar cabeçalho inválido, saturação e slots sem publicação. O gate passou com o buffer real e rejeitou as três corrupções sintéticas. Passaram 42 testes do laboratório RTP e 15 do comparador Docker. [Reprodução](https://github.com/rafaelvalquer/Luminor_SBC/blob/190bb1834b3240fc38d6fb8dc4fd1bd5a161a6ac/research/performance-lab-v3/candidate/README.md) · [Artefatos e hashes](../EXECUTION_STATE.json)
+
 ## Condições para comparar topologias no SBC completo
 
 O canário P4 de transcoding 2×2 reprovou 10 de 232 verificações tonais em cada versão, Standard e Luminor. As reprovações ocorreram a 800 ou 1.040 Hz no egresso G.729. O diagnóstico reproduziu as reprovações a partir de codificação e decodificação offline, com payload idêntico nas duas variantes para o estímulo testado. A auditoria atual reconferiu os hashes do diagnóstico cruzado `09bdcad8…` e da variação de nível `531aceff…`. A causa fica localizada na cadeia de codec com essa fixture. O perfil segue bloqueado para carga até passar a validação de áudio. [Diagnóstico 2×2](https://github.com/rafaelvalquer/Luminor_SBC/blob/0ed15baa87c2cd9cf5b7801e6e64bc49f71e0215/research/performance-lab-v3/candidate/README.md#can%C3%A1rio-funcional-rc2-em-22)

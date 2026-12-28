@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Sonda por pacote NG 22252 no Bridge completo c32 | PASS diagnóstico | 384 chamadas por braço, replays íntegros, 2.712 eventos na sonda e 608 trajetos completos. O maior atraso antes de recvmsg se sobrepôs à espera de poller de 1,720 ms. [Evidências](results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32) |
 | Reoferta, reciclagem RTP e TIDs no runtime selado | PASS diagnóstico | Quatro braços, 336 eventos sem perdas por braço. Dez reciclagens cada. Strace vinculou 12 sockets às sete fases e o tracefs associou o TID de mídia no guest. [Evidências](results/SBC-COMPLETO.md#reoferta-e-reciclagem-no-rtpengine-selado) |
 | Registro de portas por geração de FD, Ryzen WSL | PASS em canário, escopo delimitado | Reúso com operações interpostas preservou as portas. O controle de fechamento direto expôs associação obsoleta e foi rejeitado. [Evidências](results/SBC-COMPLETO.md#portas-rtp-por-geração-do-descritor) |
 | Coleta PCMA em memória e saturação real, Ryzen WSL | PASS diagnóstico | 3.744 eventos por braço em memória, sem perda, em duas ordens. Saturação acima de 8.192 slots rejeitada, com mídia íntegra. Custo sob carga do SBC completo pendente. [Evidências](results/SBC-COMPLETO.md#buffer-rtp-em-memória-no-canário-udp) |

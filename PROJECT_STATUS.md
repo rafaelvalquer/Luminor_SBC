@@ -2,6 +2,8 @@
 
 ## Bridge completo no laboratório de performance
 
+A coleta UDP no Bridge completo c32 vinculou 608 trajetos no primeiro recorte da NG 22252. O maior atraso observado antes de recvmsg coincidiu com a espera pronta do poller. As duas rodadas são diagnósticas, e a contraprova em c752 está pendente. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32)
+
 O canário da sonda UDP aprovou reoferta e reciclagem de FDs no RTPengine selado, com prova de bind/close e tradução do TID de mídia. A qualificação no SBC completo começa pela instância NG 22252 no c32. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#reoferta-e-reciclagem-no-rtpengine-selado)
 
 O registro experimental de portas UDP preservou as associações da fixture no canário. O controle de fechamento fora da interposição falhou conforme esperado. O uso no SBC completo depende da prova de ciclo de vida de seus sockets de mídia. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#portas-rtp-por-geração-do-descritor)

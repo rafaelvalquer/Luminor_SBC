@@ -6,13 +6,15 @@ Leia [estado persistente](EXECUTION_STATE.json), [próxima ação](NEXT_ACTION.m
 | --- | --- | --- |
 | Candidata, relógio e CAPS | `research/luminor-sbc-performance-v3`, checkpoint Bridge de cinco minutos em `9a9a4f50` | `.worktrees/perf-v3-dev` |
 | Executor do SBC completo em quatro vCPUs | `research/luminor-sbc-performance-v3-pass-through`, `693e9f53` | `.worktrees/perf-v3-full-pass-through` |
-| Executor experimental com tracefs, canário UDP, reoferta e reciclagem de descritores | `research/luminor-sbc-performance-v3-sipp`, `e6a18bed` | `.worktrees/perf-v3-full-sipp` |
+| Executor experimental com tracefs, ciclo de vida UDP e coleta NG 22252 no Bridge completo | `research/luminor-sbc-performance-v3-sipp`, `190bb183` | `.worktrees/perf-v3-full-sipp` |
 | Executor experimental em oito vCPUs | `research/luminor-sbc-performance-v3-eight`, `c8f03d64` | `.worktrees/perf-v3-full-eight` |
 | Topologias por modo em quatro e oito vCPUs | `research/luminor-sbc-docker-topologies`, `ecc2f260` | `.worktrees/perf-v3-docker-topologies` |
 | Gerador de oito shards e escala | `research/luminor-sbc-fixed-generator`, `4ecaf5ee` | `.worktrees/perf-v3-fixed-generator` |
 | RC.2 e áudio | `research/luminor-sbc-docker-rc2`, `0ed15baa` | `.worktrees/perf-v3-docker-rc2` |
 
 ## Evidência que orienta a retomada
+
+- O c32 do SBC completo aprovou controle e coleta UDP com 384 chamadas por braço. O caso mais lento antes de recvmsg coincidiu com uma espera pronta de 1,720 ms na NG 22252. A contraprova c752 depende de ampliar e qualificar o buffer selado. [Evidências](results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32)
 
 - Reoferta, DELETE, reciclagem e calibração do TID guest passaram no runtime selado. A próxima coleta deve se limitar à NG 22252 no c32 do SBC completo e vincular o buffer ao recorte PCAP. [Evidências](results/SBC-COMPLETO.md#reoferta-e-reciclagem-no-rtpengine-selado)
 

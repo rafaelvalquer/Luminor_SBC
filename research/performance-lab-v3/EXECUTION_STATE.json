@@ -2,6 +2,26 @@
   "schema": 1,
   "ryzen_rtp_pause_research": {
     "docker_server": "28.4.0",
+    "full_p4_udp_stage_c32": {
+      "classification": "PASS_FULL_SBC_DIAGNOSTIC",
+      "experimental_revision": "190bb1834b3240fc38d6fb8dc4fd1bd5a161a6ac",
+      "worktree": ".worktrees/perf-v3-full-sipp",
+      "scope": "Bridge completo 4x1 c32 30 s 10 CAPS, tracefs e sonda UDP NG 22252 no primeiro recorte",
+      "control_directory": "E:/Luminor-SBC-evidence/bridge-c32-w30-i4-20261228-142026-40df04abf3",
+      "instrumented_directory": "E:/Luminor-SBC-evidence/bridge-c32-w30-i4-20261228-142144-4aeedceb95",
+      "control_result_sha256": "0712088c613b58af117e11ebda32cc5852843ec0df39ca7d1b38d92b3fccace7",
+      "instrumented_result_sha256": "438bfbd14720930a6bc6970ae67574d40684719cf9f7a8cd1cf404bd836dc162",
+      "events_sha256": "3c077753e254d76701a0274530035fa92d69d596f3293cd10c1c331ad0249bb1",
+      "audits_directory": ".work/p4-udp-4aeedceb95",
+      "control_lifecycle_replay_sha256": "fcf65e5f5f63140c95e0a1c83b308a73ce14fd72e9cbd27d6cfe9872e7b968eb",
+      "instrumented_lifecycle_replay_sha256": "e89415e8181dd07fcb303dc594e0f3f9d8fd8c101adb50bb4d67c9ebe9d49a96",
+      "control_sched_audit_sha256": "b4596bb137388b0ac03ac608e0578ed41d88133ddefec34472ac1bac884e7144",
+      "instrumented_sched_audit_sha256": "48e3ffeef85f0797a960d4427a8c1f089b3f693b8889dd445551fca9ac680f89",
+      "instrumented_udp_audit_sha256": "9cc1eba30ee5eeaf01303a83ffb29cd0d658015162f0433786471d70d1496b2b",
+      "poller_overlap_audit_sha256": "c0ee0cd7f97fdbd2a7baa5d53f103e89b7abe7acbb838897b9f9f92218ba47d1",
+      "runtime_provenance": "launch-profile.json e manifest.sha256 locais; revisão de trabalho e hashes de fontes na rodada",
+      "capacity_eligible": false
+    },
     "udp_lifecycle_reoffer_canary": {
       "classification": "PASS_NG_PCMA_LIFECYCLE_AND_GUEST_TID",
       "experimental_revision": "e6a18bedb0fcee01ffc57fce344256ed77bafc4d",
