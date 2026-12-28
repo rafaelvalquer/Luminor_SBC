@@ -130,3 +130,17 @@ O replay de cabeçalhos verificou zero perda de sequência, duplicação e reord
 | Maior jitter p99 por fluxo em transcoding, ingresso / egresso | 12,490 / 11,064 ms | 7,254 / 1,429 ms |
 
 Após a drenagem, às 03:29 UTC, o volume tinha 962.380 KiB livres. Aguardam espaço a ordem inversa e a comparação prolongada. Os artefatos da rodada permanecem preservados.
+
+### Repetição Optimized com steal elevado
+
+Em 28/12, quatro PCAPs históricos foram arquivados em E: com SHA-256 verificado em ambos os lados. A remoção autorizada dos quatro arquivos remotos liberou 2.638.836 KiB, deixando 3.610.908 KiB livres. O primeiro braço da ordem inversa foi executado na mesma suíte corrigida, com Luminor RC.2 Optimized, 13+13 CAPS e janela de 300 s. A verificação do executor cobriu o mapeamento da biblioteca no processo no início e no fim.
+
+O SBC completo concluiu 3.900 chamadas por classe, sem falhas registradas pelo gerador. Houve pico de 99 sessões, 39.000 marcos CDR, drenagem a zero e 3.120.000 registros de mídia com zero descartes de captura. A CPU acumulada do slice foi de 248,168 s, com 922,77 MiB de memória de pico e zero throttling. Os 29 intervalos completos registraram steal médio de 23,68% e 23,67% nas duas vCPUs do SBC e máximos de 42,01% e 41,66%. A vCPU do PostgreSQL apresentou iowait médio de 31,16%.
+
+| Métrica | Bridge | Transcoding |
+| --- | ---: | ---: |
+| Latência SIP/NG interna p50/p95/p99 | 1,850 / 7,178 / 18,551 ms | 1,714 / 7,038 / 18,181 ms |
+| Latência SIP INVITE→200 p50/p95/p99 | 3,306 / 12,972 / 29,193 ms | 3,051 / 11,575 / 29,015 ms |
+| Maior jitter p99 por fluxo, ingresso / egresso | 7,864 / 7,877 ms | 6,210 / 2,301 ms |
+
+O replay amostral encontrou zero perda de sequência, duplicação e reordenação nos fluxos completos em ambas as direções. Os p99 de encaminhamento do Bridge ficaram em 2,275 e 3,788 ms. O gate suplementar de 5 ms para o p99 interno reprovou ambas as classes e o agregado de 18,307 ms. A reprovação pertence à rodada observada. O steal do SBC, acima dos 7,21% e 7,28% do Standard histórico, impede atribuir o delta à engine. O controle da ordem inversa foi bloqueado pelo preflight de disco com 1.945.000 KiB livres frente aos 2.319 MiB exigidos. [Manifestos e hashes](../EXECUTION_STATE.json)

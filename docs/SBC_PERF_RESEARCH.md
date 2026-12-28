@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O arquivamento verificado de quatro PCAPs liberou 2,52 GiB na Hostinger. A repetição Optimized a 13+13 CAPS/300 s concluiu 7.800 chamadas e drenou as sessões, usando 248,17 s de CPU e 922,77 MiB de memória de pico do slice. O p99 SIP/NG interno de 18,551/18,181 ms reprovou Bridge e transcoding no limite de 5 ms. Steal médio de aproximadamente 23,68% limita a comparação com a referência. O Standard da ordem inversa foi recusado no preflight de disco. [Resultado](../research/performance-lab-v3/results/HOSTINGER-RC2-BYE.md#repetição-optimized-com-steal-elevado)
+
 O replay Bridge c1000/120 s confirmou 20,392 ms sem egresso da NG 22252 em 4×1, com 436 ingressos para ela enquanto as demais emitiam. O 1×4 exibiu até 1,847 ms sob o mesmo filtro. A evidência por instância é diagnóstica. A localização causal exige o próximo canário com eventos UDP e escalonamento. O Docker continua expirando e C: caiu para aproximadamente 14 MiB livres. [Reprodução e hashes](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#refinamento-c1000-com-captura-ampliada)
 
 O monitor da bancada Ryzen cobre as distribuições WSL ativas desde `abb730c5`. Na verificação ao vivo, identificou QEMU na `LuminorP7Recovery` enquanto a distribuição configurada para o ensaio estava parada. Essa concorrência invalida a qualificação da bancada enquanto persistir. O daemon Docker continua sem responder e o volume C: registrou aproximadamente 100 MiB livres. [Correção do monitor](https://github.com/rafaelvalquer/Luminor_SBC/commit/abb730c580cd419faf8de8913aee70589c9617f1)

@@ -274,6 +274,8 @@ Em quatro vCPUs, os pontos completos aprovados do Bridge equivalem a 188 chamada
 
 [Brutos Hostinger](https://github.com/rafaelvalquer/Luminor_SBC/tree/3dc39222/benchmarks/capacity-cps10/results/hostinger) · [Resultados da carga mista](HOSTINGER-RC2-BYE.md)
 
+Na repetição Optimized de 13+13 CAPS por 300 s, o SBC completo concluiu 7.800 chamadas, drenou as sessões e reprovou o p99 interno de 5 ms em ambas as classes. A exposição a cerca de 23,68% de steal médio nas CPUs do SBC torna essa repetição inelegível para atribuir diferença à engine. O controle Standard dessa ordem foi bloqueado por disco. O Standard permanece como a referência aprovada nesse perfil de oferta. [Repetição Optimized](HOSTINGER-RC2-BYE.md#repetição-optimized-com-steal-elevado)
+
 ### AWS Lightsail, uma vCPU SBC e uma para geração
 
 | Modalidade | Legado B a 10 CAPS/60 s | CPU e RSS do legado | SIP / RTP p99, ms | Candidata e situação |
