@@ -1,14 +1,17 @@
 """Concilia a identidade de origem dos CDRs com as pernas SIP de ingresso."""
 import argparse
 from collections import defaultdict
+from functools import partial
 from hashlib import file_digest, sha256
 import json
 from pathlib import Path
 import sys
 
 from audit_delete_rtp_counters import _ipv4_udp, _iter_pcap, evidence
+from bridge_capture import media_address
 from bridge_config import SBC_IP
 from p4_cdr import parse_journal_record
+from scenarios import CODEC_PROFILE, P4_CODEC_BY_MODE
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "opensips"))
 from audit_sip_ng_teardown import leg, parse_sip
@@ -34,12 +37,15 @@ def reconcile_origins(directory, result, records, verified_sessions, hashes):
         stream.seek(0)
         journal_origins = {parse_journal_record(line.rstrip(b"\n"))[1]["origin"] for line in stream}
 
+    media = CODEC_PROFILE[P4_CODEC_BY_MODE[result["mode"]]]
+    sdp_parser = None if media["pt"] == 8 else partial(
+        media_address, payload_type=media["pt"], rtpmap=media["rtpmap"])
     inbound = defaultdict(list)
     for frame, (at, raw, kind) in enumerate(records, 1):
         datagram = _ipv4_udp(raw, kind)
         if datagram is None:
             raise ValueError("datagrama inválido na captura SIP/NG")
-        if message := parse_sip(frame, at, datagram):
+        if message := parse_sip(frame, at, datagram, sdp_parser=sdp_parser):
             inbound[message.call].append(message)
     call_origins = set()
     for messages in inbound.values():
