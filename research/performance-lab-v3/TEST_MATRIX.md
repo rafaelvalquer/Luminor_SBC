@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.729 completo Ryzen c496/60 s a 10 CAPS, ordem 2×2 → 1×4 | PASS de eficiência | Par elegível, −19,09% CPU/pacote e +10,11% RSS. 4×1 reprovado no ciclo convencional e aprovado somente no replay suplementar. [Evidências](results/CONSOLIDACAO-FINAL.md#pass-through-g729-c496-no-ryzen) |
 | Bridge completo Ryzen c1000/120 s a 10 CAPS | INVALID_MEASUREMENT | 2.252 chamadas e zero descarte em cada braço. 4×1 RTP p99 10,917 ms. 1×4 passou replay suplementar sem alterar o resultado original. [Refinamento](results/CONSOLIDACAO-FINAL.md#refinamento-c1000-com-captura-ampliada) |
 | Bridge completo Ryzen c2000 a 10 CAPS, 1×4 e 4×1 | INVALID_MEASUREMENT | Duas tentativas com janela de 60 s recusadas no preflight. A 300 s, cada braço concluiu 5.052 chamadas e drenou a zero, com captura incompleta e RTP p99 acima do limite. [Matriz consolidada](results/CONSOLIDACAO-FINAL.md) |
 | Sonda por pacote NG 22252 no Bridge completo c32 | PASS diagnóstico | 384 chamadas por braço, replays íntegros, 2.712 eventos na sonda e 608 trajetos completos. O maior atraso antes de recvmsg se sobrepôs à espera de poller de 1,720 ms. [Evidências](results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32) |

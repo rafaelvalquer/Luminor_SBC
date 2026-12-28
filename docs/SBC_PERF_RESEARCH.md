@@ -6,6 +6,8 @@ O controle Bridge 1×4 c2000/300 s completou 5.052 chamadas a 10,0033 CAPS e dre
 
 Em c1000/120 s a 10 CAPS, o 4×1 concluiu 2.252 chamadas, com 187,53 s de CPU e 471,44 MiB de RSS. A captura ampliada registrou 45.040.002 pacotes com zero descartes. O p99 RTP de até 10,917 ms reprovou o braço. O 1×4 também concluiu 2.252 chamadas, com 250,20 s de CPU, RSS 370,17 MiB e p99 RTP de até 0,640 ms. A rodada ficou inválida no SIP/NG convencional e passou no replay suplementar com zero perda detectada. Próxima ação é qualificar o G.729 4×1 e testar c496/60 s no mesmo orçamento, após encerrar os replays Bridge. [Refinamento](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#refinamento-c1000-com-captura-ampliada)
 
+O G.729 c496/60 s a 10 CAPS confirmou no SBC completo 19,09% menos CPU/pacote do 2×2 em ordem 2×2 → 1×4, com +10,11% RSS. O par anterior tinha redução de 21,51%. A captura e o replay do 1×4 e do 2×2 passaram. O 4×1 aprovou somente o replay suplementar e está em repetição com a ordem 4×1 → 1×4. [Resultados](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#pass-through-g729-c496-no-ryzen)
+
 Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de continuidade:
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.

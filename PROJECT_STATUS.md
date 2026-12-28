@@ -4,6 +4,8 @@
 
 O Bridge c2000 a 10 CAPS entrou em comparação serial no Ryzen, com 1×4 e 4×1 no mesmo orçamento de quatro vCPUs. As duas tentativas de 60 s terminaram no preflight de duração. Na janela de 300 s, o 1×4 concluiu 5.052 chamadas e drenou a zero. A captura contínua registrou 95.582 descartes e invalidou a rodada. O 4×1 também concluiu 5.052 chamadas e drenou a zero. Seu último recorte mediu RTP p99 de 97,315 ms. Ambos os braços ficaram inválidos para capacidade. Em c1000/120 s, o 4×1 voltou a reprovar RTP com captura íntegra. O 1×4 passou no replay suplementar e segue inválido no gate convencional SIP/NG. [Consolidação e rastreabilidade](research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md)
 
+O par G.729 c496/60 s validou o 2×2 com 19,09% menos CPU por pacote e 10,11% mais RSS em relação ao 1×4. Ambos passaram SIP, RTP, Console e CDR. O 4×1 está em repetição após aprovar apenas o replay suplementar. [Comparação](research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#pass-through-g729-c496-no-ryzen)
+
 ## Bridge completo no laboratório de performance
 
 A coleta UDP no Bridge completo c32 vinculou 608 trajetos no primeiro recorte da NG 22252. O maior atraso observado antes de recvmsg coincidiu com a espera pronta do poller. As duas rodadas são diagnósticas, e a contraprova em c752 está pendente. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32)

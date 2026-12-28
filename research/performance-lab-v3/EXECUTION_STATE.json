@@ -220,7 +220,7 @@
     }
   },
   "final_engine_g729_c496": {
-    "classification": "IN_PROGRESS",
+    "classification": "PAIR_2X2_ELIGIBLE_4X1_REPEAT_PENDING",
     "revision": "0b9acc60",
     "calls": 496,
     "caps": 10,
@@ -239,7 +239,72 @@
     "canary_rtp_p99_ms": 0.222,
     "canary_result_sha256": "82c2160b777aaacda643ea02551ce94ba9f01e0df872bd665df192aa7bd9a5e3",
     "canary_gates_sha256": "3830d36715712e1c8f8c7a42a58cdb05120008666a3fa7dcc51891466189d055",
-    "active_arm_directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i2-20261228-153144-0bbf809352"
+    "arm_2x2": {
+      "directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i2-20261228-153144-0bbf809352",
+      "executor_classification": "PASS",
+      "result_sha256": "f397d28083097a3db242886454281f6f0f8039701fdcf71f3ec4cf1a6530a503",
+      "calls_completed": 1148,
+      "active_avg": 497.017,
+      "caps": 10,
+      "sbc_cpu_s": 57.52,
+      "sbc_peak_rss_mib": 360.03,
+      "sip_p99_ms": 29.769,
+      "rtp_p99_max_ms": 3.158,
+      "wire_records": 11388162,
+      "wire_drops": 0,
+      "clock_audit_sha256": "23bf0714b2fdac00a4dca1d6ff241287f838993e22139fc42e8bbe07e19b566d"
+    },
+    "arm_1x4": {
+      "directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i1-20261228-153515-39986f5589",
+      "executor_classification": "PASS",
+      "result_sha256": "3d86d93862f79728fe6de4ad9286d89f46b2752bb0d6d09afe40b497f9051e07",
+      "calls_completed": 1148,
+      "active_avg": 497.132,
+      "caps": 10,
+      "sbc_cpu_s": 71.08,
+      "sbc_peak_rss_mib": 326.96,
+      "sip_p99_ms": 24.599,
+      "rtp_p99_max_ms": 0.634,
+      "wire_records": 11388162,
+      "wire_drops": 0,
+      "clock_audit_sha256": "f3751bc728419085ed8a016e66f1e4ec23845bfbc41b24377949927a6edde8ed"
+    },
+    "arm_4x1": {
+      "directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i4-20261228-153847-7a3bd5bfe0",
+      "executor_classification": "INVALID_MEASUREMENT",
+      "result_sha256": "b2019841524855732bffef39f39410938f6110816b64ad9a2a404172d7c9edd7",
+      "calls_completed": 1148,
+      "active_avg": 497.025,
+      "caps": 10,
+      "sbc_cpu_s": 47.95,
+      "sbc_peak_rss_mib": 429.25,
+      "sip_p99_ms": 32.55,
+      "rtp_p99_max_ms": 2.92,
+      "wire_records": 11388162,
+      "wire_drops": 0,
+      "clock_supplemental_sha256": "0122602b47b163302ee487d32c012a4228c51a8c9a61cd522cac2e2c7e4b0632"
+    },
+    "pair_2x2": {
+      "order": [
+        2,
+        1
+      ],
+      "sbc_cpu_per_packet_delta_percent": -19.08765867142477,
+      "rtpengine_cpu_per_packet_delta_percent": -20.49803815589758,
+      "container_cpu_per_packet_delta_percent": -16.223899957389985,
+      "stable_directions_per_arm": 2154,
+      "records_per_arm": 11388162,
+      "report_sha256": "cc5ca606bdfd604d95cc64f5a2b8d6e8bdea52917b9526dc9c051dce5f837ba7",
+      "local_report": ".worktrees/perf-v3-full-sipp/.work/final-g729-compare-2x2-1x4.json"
+    },
+    "repeat": {
+      "classification": "IN_PROGRESS",
+      "order": [
+        4,
+        1
+      ],
+      "active_arm_directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i4-20261228-154656-77fa407e78"
+    }
   },
   "ryzen_rtp_pause_research": {
     "docker_server": "28.4.0",

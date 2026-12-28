@@ -150,6 +150,24 @@ O replay monotônico do 4×1 confirmou as 2.252 origens CDR e manteve reprovados
 
 O 4×1 passou os sete gates em c32/30 s. Foram 384 chamadas, PT 18 preservado, RTP p99 de 0,222 ms, CDR conciliado e zero sessões residuais. A comparação de concorrência iniciou em c496/60 s a 10 CAPS, com 2×2, 1×4 e 4×1 em execução serial e a mesma imagem, quatro vCPUs SBC, SIPp 3.7.9 e serviços completos. O limite de mídia por recorte é 800.000 pacotes, suficiente para o patamar, e o ring contínuo é de 64 MiB. Os gates permanecem os mesmos usados no Bridge. [Execução](../EXECUTION_STATE.json)
 
+O 2×2 c496 passou no executor com 1.148 chamadas concluídas, média de 497,017 ativas e 10 CAPS. CPU do SBC de 57,52 s, RSS de 360,03 MiB e RTP p99 de até 3,158 ms. Foram 11.388.162 registros RTP com zero descartes. O 1×4 também passou no executor com 1.148 concluídas, média de 497,132 ativas, 71,08 s de CPU SBC, RSS de 326,96 MiB e p99 RTP de 0,634 ms. O 4×1 iniciou após a drenagem. A elegibilidade comparativa aguarda os replays independentes.
+
+| Métrica c496/60 s a 10 CAPS | 1×4 | 2×2 | 4×1 |
+| --- | ---: | ---: | ---: |
+| Ativas em média / concluídas | 497,132 / 1.148 | 497,017 / 1.148 | 497,025 / 1.148 |
+| CPU do SBC, s | 71,08 | 57,52 | 47,95 |
+| CPU do SBC por pacote NG, µs | 24,290 | 19,654 | 16,383 |
+| RSS do SBC, MiB | 326,96 | 360,03 | 429,25 |
+| CPU do gerador, % do orçamento | 32,322 | 27,229 | 23,364 |
+| SIP p99 do gerador, ms | 24,599 | 29,769 | 32,550 |
+| Maior RTP p99 nos recortes, ms | 0,634 | 3,158 | 2,920 |
+| Descartes RTP contínuo / SIP | 0 / 0 | 0 / 0 | 0 / 0 |
+| Resultado do executor | PASS | PASS | INVALID_MEASUREMENT, vínculo SIP/NG |
+
+Os três braços concluíram o CDR no PostgreSQL e drenaram as sessões. O 4×1 apresentou um custo observado de CPU/pacote 32,56% menor que o 1×4, com RSS 31,29% maior. O vínculo convencional SIP/NG reprovou o 4×1. O comparador aceitou o 2×2 → 1×4. A redução foi de 19,09% de CPU dos processos SBC por pacote NG, 20,50% no RTPengine e 16,22% no contêiner, com +10,11% de RSS no SBC. Cada braço conciliou 11.388.162 registros, 2.154 direções estáveis sem perda, duplicação ou reordenação detectada e 1.148 origens CDR. A economia de CPU/pacote repete o sinal do par anterior de 21,51%. O p99 do 2×2 permaneceu dentro do gate, com 3,158 ms frente a 0,634 ms no controle.
+
+O replay suplementar do 4×1 confirmou as 1.148 origens CDR, 11.388.162 registros, 2.156 direções estáveis, zero perda detectada e os três recortes de payload. O maior p99 direcional de RTP foi de 3,589 ms e o p99 SIP monotônico de ingresso de 4,291 ms. O veredito original permanece inválido. A repetição altera somente a ordem, com 4×1 seguido por 1×4. [Hashes e métricas comparativas](../EXECUTION_STATE.json)
+
 ## Reprodução do par Bridge
 
 Execute em uma worktree completa da revisão experimental com o runtime selado, os binários Go dos serviços e o build do Console conforme o [guia do laboratório](https://github.com/rafaelvalquer/Luminor_SBC/blob/190bb183/research/performance-lab-v3/candidate/README.md#bancada-dedicada-para-capacidade). O recorte inicial usa o mesmo launcher de 190bb183 nos dois braços. O [preflight publicado](https://github.com/rafaelvalquer/Luminor_SBC/commit/ed89ef3b) antecipa a validação da duração e da packetização nas execuções futuras. Passou em nove casos no PowerShell e em revisão independente das fronteiras numéricas.
@@ -201,7 +219,7 @@ CPU legada em percentual usa o orçamento de vCPUs do SBC. CPU candidata em segu
 | --- | --- | --- | ---: | ---: | --- | --- |
 | Bridge | c2000/300 s a 10 CAPS, mídia amostral | 4×1 c752/300 s. c832/90 s com outra revisão do SIPp | 81,076% | 331,92 s no c752 | Replay c752 íntegro, RTP p99 4,263 ms | 2×2 reduziu CPU/pacote em 11,13% e 12,95% em c688/90 s nas duas ordens. O 4×1 reprovou qualidade em c1000 e c2000 |
 | G.711 pass-through | c500/60 s a 10 CAPS, mídia amostral | 2×2 c496/60 s em uma rodada | 36,072% | 57,75 s | RTP p99 1,168 ms no braço aprovado. Repetição excedeu o gate | Inconclusivo em c496 |
-| G.729 pass-through | c500/60 s a 10 CAPS, mídia amostral | 2×2 c496/60 s com repetição | 36,165% | 54,61 s no par elegível | RTP p99 3,119 ms no par elegível, sem perdas nas direções estáveis. c520 reprovou RTP | −21,51% CPU/pacote e +10,39% RSS em uma ordem. A ordem inversa ficou inválida |
+| G.729 pass-through | c500/60 s a 10 CAPS, mídia amostral | 2×2 c496/60 s com repetição | 36,165% | 54,61 s no par elegível | RTP p99 3,119 ms no par elegível, sem perdas nas direções estáveis. c520 reprovou RTP | −21,51% e −19,09% de CPU/pacote nos dois pares aprovados, com +10,39% e +10,11% de RSS |
 | Transcoding Standard | c200/60 s, par histórico da síntese | 1×4 c150/30 s funcional | 33,5% na síntese legada | — | Áudio tonal aprovado em 1×4. 2×2 bloqueado pelo egresso G.729 | Capacidade completa pendente |
 | Transcoding Luminor | c200/60 s, par histórico da síntese | 1×4 c150/30 s funcional | 31,4% na síntese legada | — | Áudio tonal aprovado em 1×4. 2×2 bloqueado pelo egresso G.729 | Capacidade completa pendente |
 
