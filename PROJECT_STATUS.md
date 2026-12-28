@@ -4,6 +4,8 @@ O relatório parcial reúne as provas das candidatas, os manifestos verificados 
 
 O teste contínuo de estabilidade de 72 horas está dispensado para o aceite da v0.1.0. Os resultados parciais ficam disponíveis como evidência histórica. [Critério 43](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
 
+O manifesto `1bc61b69`, do Alpha `5ffe50b0`, passou a instalação limpa no Ryzen com Opus nos dois sentidos, failover e rollback do Ladder b2. No mesmo manifesto, passaram backup, restauração e reboot com mTLS, instalação por SSH e download PCAP pelo Console 2.0. Os dois workflows Quality First passaram em Go, Lab offline e Console. A distribuição e os dois SBOMs foram conferidos. O cenário integral da seção 50 conserva os gates pendentes na matriz. [Testes e hashes](docs/installation/v0.1.0-qualification-report.md#candidata-com-sip-ladder-portátil)
+
 No Ryzen, o pacote W2 `0a2901ce` passou a corrida entre confirmação B2BE e publicação B2BL com instrumentação de bancada. Cinco segundos de pausa preservaram o diálogo. Quinze segundos permitiram o encerramento por 408 e a drenagem do egresso. Os PCAPs, a restauração do módulo e o rollback foram conferidos. [Prova e hashes](docs/development/routing-p5.md#repetição-da-janela-b2beb2bl-no-ryzen)
 A candidata local combina o Core `966df0b0` e a integração `615a2f00`. O schema PostgreSQL 23 passou as três origens de atualização e o restore transacional. A suíte Go, o vet, os builds dos dois Consoles e 31 testes Playwright do Console 2.0 com fixtures passaram. [Schema e hashes](docs/development/packet-capture-schema.md)
 

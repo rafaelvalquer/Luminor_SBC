@@ -454,3 +454,5 @@ A prova funcional de peers públicos diretos e grupos IPv4/CIDR/FQDN passou em n
 
 
 O bundle a545d18f passou preflight para rede privada e para IP público direto com mídia separada. As hipóteses e os baselines de CPS, latência, jitter, CPU e RAM continuam os mesmos. O P8 passou no manifesto 67b1d9aa com mTLS nomeado, contexto b2, restore e reboot. O bundle a545d18f passou a instalação, Opus, Ladder e rollback no Ryzen e foi publicado na integração. O próximo passo funcional é fechar as evidências do cenário integral e revisar os gates de promoção sobre o manifesto publicado.
+
+O manifesto 1bc61b69, do Alpha 5ffe50b0, passou o preflight, a instalação, Opus, SIP Ladder, PCAP e rollback no Ryzen. A correção do launcher passou GNU awk e mawk e as suítes Quality First. O mesmo manifesto passou backup, restore e reboot com mTLS, além da instalação via SSH e download do PCAP no Console 2.0. Os baselines de CPS, latência, jitter, CPU e RAM e a hipótese sobre o custo de observabilidade mantêm os valores históricos. O próximo passo funcional é conferir a cobertura das tentativas e falhas de mídia no Routing Trace da candidata, conforme o item 26 da matriz.

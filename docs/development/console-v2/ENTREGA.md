@@ -1,5 +1,9 @@
 # Relatório de entrega do Console 2.0
 
+O bundle integrado da v0.1.0 serve o Console 2.0 pela Management API. O instalador escolhe a interface pelo manifesto do Alpha. Na candidata `5ffe50b0`, os 33 testes Playwright do Console 2.0 passaram no Quality First. Nas provas instaladas, o executor PCAP autorizou, capturou, auditou e entregou o arquivo pela API. Para instalar e operar o Console com as engines, consulte o [guia da distribuição Debian](../../installation/unified-debian13.md#administração-e-operação) e o [relatório da candidata](../../installation/v0.1.0-qualification-report.md#candidata-com-sip-ladder-portátil).
+
+## Entrega inicial do Console 2.0
+
 As fases C0–C8 deixaram um candidato estático para integração controlada. O desenvolvimento e a publicação ocorreram em `feature/luminor-sbc-console-v2`. O procedimento de ativação e de retorno ao Alpha está pronto para decisão do responsável pelo projeto. [Plano de integração e rollback](INTEGRATION_PLAN.md)
 
 ## Arquitetura e arquivos

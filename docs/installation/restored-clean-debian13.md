@@ -1,5 +1,15 @@
 # Restauração integrada em Debian 13 limpo
 
+## Restauração e reboot do Ladder b2 em 1bc61b69
+
+O manifesto `1bc61b6961b1046d2bbc0f20a52d3dbc02533d644887578d31826c7d295ef5f7` passou backup e restore em dois Debian 13 QEMU no Ryzen, com o Alpha `5ffe50b0`. A API publicou o listener mTLS nomeado em 192.168.56.21:5061, preservou o SIP Ladder b2 e recuperou o serviço e seu histórico no destino. As recusas de digest divergente e de chave ausente preservaram o estado observado. Após o segundo boot do destino, passaram a conferência dos quatro arquivos de configuração e revisão, as nove unidades, o acesso HTTP e a drenagem do RTPengine.
+
+A primeira tentativa chamou uma sonda antiga que alterava o bind global sem atualizar o listener nomeado. A API recusou o rascunho com HTTP 422. A repetição usou a sonda b2 da prova anterior e completou o ciclo com o mesmo bundle. Os logs da primeira execução estão em `LuminorP7Recovery:/root/luminor-p7/v010-restore-portable.D7Qlbd/fixture-failure`.
+
+O índice conjunto tem SHA-256 `152f7ffae37767411aef7ba809185c06c8b4c4a290febcea1d5e9735f72deaed` e foi conferido em `LuminorP7Recovery:/root/luminor-p7/v010-restore-portable.aHtouJ`. O índice de origem tem SHA-256 `59abe221e15909a3a0c985d9b4f083c1a168b2cd5ff836feaa0dbf084fff81ad` e o do destino `5c271c21cbdfebc7312b6925794863159e05cacb775dcdf384a9ccfcf646452e`.
+
+A exportação canônica das duas capturas históricas do Ladder no destino conferiu com a origem e tem SHA-256 `0fbaac8c5d3cd45cbf13ec54841a3e733b4da886eae717bb22af1166fde7428c`.
+
 ## Restauração e reboot do Ladder b2 em 67b1d9aa
 
 A prova repetiu o backup e o restore em duas VMs Debian 13 sem NIC no Ryzen com a revisão df591c47 e o bundle 67b1d9aa. O listener mTLS nomeado usou 192.168.56.21:5061 e o contexto b2 reproduziu o bind no runtime. O Ladder de cada chamada registrou cinco mensagens de ingresso e cinco de egresso. O restore recusou digest incorreto e chave ausente, manteve o disco de backup somente para leitura e preservou o histórico original.

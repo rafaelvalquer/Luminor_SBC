@@ -3007,6 +3007,8 @@ Documentar o roadmap de evolução.
 
 A versão v0.1.0 somente poderá ser considerada concluída quando for possível realizar integralmente o seguinte cenário:
 
+Use a [matriz de aceite](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010) para vincular as provas à revisão, à topologia e ao manifesto da candidata. A [auditoria da integração](docs/development/v0.1.0-finalization.md) registra as pendências. A finalização funcional aproveita as campanhas de carga já realizadas.
+
 1. Provisionar uma VM Debian Linux Minimal limpa.
 2. Acessar o servidor via SSH.
 3. Executar o instalador automatizado.

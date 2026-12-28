@@ -15,6 +15,10 @@
 
 Os critérios de cada fase e da homologação continuam definidos no plano mestre, seções 45 e 50. As metas de carga e os requisitos de evidência estão nas seções 39–42.
 
+## Finalização da v0.1.0
+
+Acompanhe o estado da composição e os bloqueios no [status](PROJECT_STATUS.md) e use a [matriz da seção 50](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010) para fechar o cenário integral. As referências históricas de capacidade ficam vinculadas às respectivas topologias. A rodada atual usa o Ryzen para instalação, SIP, mídia, publicação e recuperação. A campanha de 72 horas está dispensada.
+
 O checkpoint da composição v0.1.0 referencia o Core integrado ao Console 2.0, CLI, Toolkit, captura PCAP e schema PostgreSQL 23. A prova instalada em Debian 13 e os casos da P5 no Ryzen estão separados da evidência histórica de carga. [Relatório de qualificação](docs/installation/v0.1.0-qualification-report.md#composição-instalada-no-ryzen)
 
 As frentes de mídia, rede, roteamento e console podem avançar em paralelo quando trabalham sobre contratos estáveis. Consulte o [registro de integração da Alpha](docs/development/alpha-workstreams.md) para dependências, responsáveis e evidências. A homologação mantém os critérios do plano mestre.
