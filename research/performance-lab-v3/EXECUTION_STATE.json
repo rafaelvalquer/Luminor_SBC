@@ -1,5 +1,28 @@
 {
   "schema": 1,
+  "ryzen_native_udp_diagnostic_preflight": {
+    "classification": "OFFLINE_PASS_INTEGRATED_CANARY_PENDING",
+    "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
+    "mode": "bridge",
+    "topology": "4x1",
+    "target_calls": 32,
+    "window_s": 30,
+    "caps": 10,
+    "udp_stage_records": 131072,
+    "tracefs_sample": 1,
+    "readonly_private_tracefs_mount": "PASS",
+    "regressions_pass": 70,
+    "negative_launcher_checks_pass": 2,
+    "windows_qemu_parent_process": "emulator.exe",
+    "sipp_recovered": {
+      "version": "3.7.9-TLS-SCTP-PCAP-SHA256",
+      "path": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-full-sipp/.work/sipp-3.7.9-d903da29/sipp",
+      "sha256": "d903da291250c18eaad8ae3f06bc2783797c00af65c5a7f8024aa70264ff58a8",
+      "bytes": 1334352,
+      "origin": "Hostinger, binário público da campanha histórica",
+      "native_abi": "PASS"
+    }
+  },
   "ryzen_native_external_host_preflight": {
     "classification": "BLOCKED_OBSERVED_HOST_CONTENTION",
     "monitor_revision": "473b211f709db5bbf0fd5c3b1c3b72f95dba1fd5",

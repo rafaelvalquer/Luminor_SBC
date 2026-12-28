@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O gerador selado foi recuperado com o SHA-256 histórico e ABI validada no Debian. A sonda ampliada UDP/tracefs passou nos testes locais e está disponível no Perfil F nativo. O canário integrado e o par G.729 aguardam uma janela livre do emulador Windows e dos demais processos de laboratório. [Evidências](EXECUTION_STATE.json)
+
 O observador nativo agora verifica o Windows e as demais distribuições WSL. Ele recusou o preflight ao detectar QEMU no Windows e a espera local de cinco minutos encontrou outras VMs. A consulta ao Docker expirou mesmo com espaço livre em C:. A correção do monitor passou nas regressões e o próximo controle G.729 continua aguardando uma janela exclusiva. [Evidências](EXECUTION_STATE.json)
 
 O controle G.729 c600/90 s nativo foi interrompido pelo observador ao detectar QEMU durante a rodada. A captura e o sidecar parciais estão preservados, sem resultado terminal para comparação. A próxima tentativa requer uma janela exclusiva para o par. [Artefatos](EXECUTION_STATE.json)

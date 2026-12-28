@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O SIPp 3.7.9 da campanha foi recuperado do laboratório Hostinger. O SHA-256 coincide com o gerador histórico e o carregador no rootfs Debian resolveu todas as dependências. O executor nativo também recebeu o opt-in Bridge UDP/tracefs de 131.072 registros. Passaram 70 regressões, duas recusas do escopo inválido e a montagem privada somente leitura do tracefs. O QEMU do emulador Windows permanece ativo. Com a bancada livre, execute primeiro G.729 c600/90 s em 1×4 e 4×1 e depois use o canário instrumentado para localizar as pausas RTP. [Executor](https://github.com/rafaelvalquer/Luminor_SBC/commit/548b0a455e14bd6a83104fe0abc18251b7a5c0fe) [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O preflight do Ryzen voltou a encontrar espaço em C: e confirmou os insumos da bancada nativa. A consulta ao Docker expirou em 12 s. O monitor do Perfil F passou a observar também processos do Windows e confirmou um QEMU ativo às 18:47:33 UTC, além das VMs observadas na distribuição local durante a espera. As 16 regressões do comparador passaram. O controle G.729 c600/90 s a 10 CAPS segue aguardando uma janela exclusiva. [Monitor](https://github.com/rafaelvalquer/Luminor_SBC/commit/473b211f709db5bbf0fd5c3b1c3b72f95dba1fd5) [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O replay parcial do G.729 c600 nativo confirmou 1.552 INVITEs com 200, 1.380 BYEs com 200 vinculados e pico observado de 603 diálogos. A captura terminou com 172 diálogos sem confirmação de BYE. Sem contadores finais, CDR terminal ou prova de drenagem, a rodada continua inelegível para capacidade. Duas VMs QEMU estavam ativas na última checagem do Ryzen. [Artefatos](../research/performance-lab-v3/EXECUTION_STATE.json)

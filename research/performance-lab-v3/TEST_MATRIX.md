@@ -2,6 +2,8 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| SIPp 3.7.9 do Perfil F nativo | PASS identidade e ABI | Cópia do binário público disponível na Hostinger. SHA-256 histórico conferido, versão esperada e dependências resolvidas no Debian. [Manifesto](EXECUTION_STATE.json) |
+| Sonda UDP de 131.072 registros e tracefs no Perfil F nativo | PASS offline, BLOCKED canário integrado | 70 testes, duas guardas negativas e montagem privada somente leitura. O canário Bridge c32/30 s 4×1 depende da janela exclusiva. [Executor](https://github.com/rafaelvalquer/Luminor_SBC/commit/548b0a455e14bd6a83104fe0abc18251b7a5c0fe) |
 | Perfil F nativo com observação externa do Windows e WSL | PASS monitor, BLOCKED carga | O observador recusou QEMU real no Windows. Passaram 16 regressões do comparador e as simulações de amostra recente, expirada, inválida, concorrente e interrupção em curso. [Evidências](EXECUTION_STATE.json) |
 | Buffer da sonda UDP P4 até 131.072 registros | PASS offline | 39 testes WSL, compilação C com avisos tratados como erros, formatos selados, compatibilidade, saturação e rejeição de exportação com escritor vivo. Canário c32 no Docker pendente. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/f1874d9fb65a813f8ad8c4f5d8abf6c52db47e23) |
 | G.729 completo Ryzen c600/90 s a 10 CAPS | PASS 1×4, par inválido | Ambos concluíram 1.552 chamadas e passaram no replay. 1×4 aprovado com cobertura integral. O controle do Docker parou no 4×1 após esgotar C:. [Evidências](results/CONSOLIDACAO-FINAL.md#comparação-acima-da-referência-ryzen) |
