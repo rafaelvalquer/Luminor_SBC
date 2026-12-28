@@ -105,13 +105,14 @@ def process_cpu_seconds(process):
 
 
 @contextmanager
-def record_wire(calls, window, compressed, clock_enabled=False):
+def record_wire(calls, window, compressed, clock_enabled=False, buffer_kib=8192):
     directory = Path("/evidence/wire") if compressed else WIRE
     verify_recorder_resources(calls, window, directory, compressed, clock_enabled)
     pcap = directory / (CAPTURE + ".gz" if compressed else CAPTURE)
     log_path = directory / LOG
     argv = ["taskset", "-c", str(WIRE_CPU), "tcpdump", "-ni", "lo", "-Z", "root",
-            "-B", "8192", "-s", "96", "-w", "-" if compressed else str(pcap), FILTER]
+            "-B", str(buffer_kib), "-s", "96", "-w", "-" if compressed else str(pcap), FILTER]
+    outcome = {"complete": False}
     started = ended = cpu_seconds = zip_cpu_seconds = None
     with log_path.open("xb") as log, capture_process(argv, log, pcap, compressed) as (process, compressor):
         try:
@@ -122,7 +123,7 @@ def record_wire(calls, window, compressed, clock_enabled=False):
                 time.sleep(0.05)
             started = time.time()
             marker("BEGIN")
-            yield
+            yield outcome
         finally:
             if started is not None and process.poll() is None:
                 marker("END")
@@ -138,12 +139,13 @@ def record_wire(calls, window, compressed, clock_enabled=False):
                 process.kill()
                 process.wait()
                 raise RuntimeError("O gravador de cabeçalhos não drenou em 10 segundos.") from None
-    if returncode or ended is None or b"0 packets dropped by kernel" not in log_path.read_bytes().splitlines():
-        raise RuntimeError("Captura RTP contínua com erro, descartes ou encerramento incompleto.")
+    outcome["complete"] = (returncode == 0 and ended is not None
+                           and b"0 packets dropped by kernel" in log_path.read_bytes().splitlines())
     metadata = directory / "recorder.json"
     metadata.write_text(json.dumps({
         "schema": 1, "cpu": WIRE_CPU, "snaplen": 96, "filter": FILTER, "argv": argv,
         "started_epoch": started, "ended_epoch": ended,
+        "capture_complete": outcome["complete"], "tcpdump_exit_code": returncode,
         "cpu_seconds_before_sigint": cpu_seconds, "pcap_bytes": pcap.stat().st_size,
         "format": "gzip" if compressed else "raw", "compression_cpu": ZIP_CPU if compressed else None,
         "compression_cpu_seconds_before_sigint": zip_cpu_seconds,
@@ -207,7 +209,11 @@ def main():
         wire_format = os.environ.get("LUMINOR_DOCKER_WIRE_FORMAT", "raw")
         if wire_format not in {"raw", "gzip"}:
             raise SystemExit("LUMINOR_DOCKER_WIRE_FORMAT aceita raw ou gzip.")
-        recorder = record_wire(calls, window, wire_format == "gzip", clock_enabled == "1")
+        buffer_value = os.environ.get("LUMINOR_DOCKER_WIRE_BUFFER_KIB", "8192")
+        if not (buffer_value.isascii() and buffer_value.isdecimal() and len(buffer_value) <= 6
+                and 8192 <= int(buffer_value) <= 131072):
+            raise SystemExit("LUMINOR_DOCKER_WIRE_BUFFER_KIB aceita inteiros de 8192 a 131072.")
+        recorder = record_wire(calls, window, wire_format == "gzip", clock_enabled == "1", int(buffer_value))
         if clock_enabled == "1":
             instances = int(sys.argv[sys.argv.index("--p4-instances") + 1])
             clock = record_control(instances, MARKER_PORT, immediate=ng_enabled == "1")
@@ -220,11 +226,13 @@ def main():
         ng_diagnostic = record_ng_diagnostic(instances)
     exit_status = None
     try:
-        with clock, recorder, ng_diagnostic:
+        with clock, recorder as wire, ng_diagnostic:
             try:
                 runpy.run_path(sys.argv[0], run_name="__main__")
             except SystemExit as exc:
                 exit_status = exc.code
+        if wire is not None and not wire["complete"]:
+            raise RuntimeError("Captura RTP contínua com erro, descartes ou encerramento incompleto.")
     finally:
         scratch = Path("/scratch/bridge")
         if scratch.is_dir():

@@ -9,6 +9,8 @@ param(
     [Parameter(Mandatory)][string]$EvidenceRoot,
     [ValidateRange(10,999)][int]$Caps = 10,
     [ValidateRange(128,4096)][int]$ScratchMiB = 512,
+    [ValidateRange(800000,2000000)][int]$RtpSamplePackets = 800000,
+    [ValidateRange(8192,131072)][int]$WireBufferKiB = 8192,
     [ValidateRange(256,2048)][int]$PostgresTmpMiB = 256,
     [switch]$PostgresLongSnapshot,
     [string]$Distribution = 'LuminorP7Debian13',
@@ -26,6 +28,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 if ($Calls % 8 -ne 0) { throw 'Divida as chamadas igualmente pelos oito shards.' }
+$minimumScratchForLargerSamples = [Math]::Ceiling(3L * $RtpSamplePackets * 272 / 1MB) + 192
+if ($RtpSamplePackets -gt 800000 -and $ScratchMiB -lt $minimumScratchForLargerSamples) {
+    throw "As três amostras RTP ampliadas exigem pelo menos $minimumScratchForLargerSamples MiB em ScratchMiB."
+}
 # Espelha o contrato de --p4-rtp-quiet no gerador antes de criar recursos Docker.
 $quietAndMarginMs = 1160
 if ((50 * $Calls) % $Caps -ne 0 -or (1000 * $Window - $quietAndMarginMs) * $Caps -le 1000 * $Calls) {
@@ -161,6 +167,7 @@ foreach ($relative in $sources) {
     revision = $revision; image = $image; postgres_image = $pgImage; mode = $Mode
     calls = $Calls; window_s = $Window; instances = $Instances; caps = $Caps
     scratch_mib = $ScratchMiB; postgres_tmp_mib = $PostgresTmpMiB
+    rtp_sample_packets = $RtpSamplePackets; wire_buffer_kib = $WireBufferKiB
     postgres_long_snapshot = [bool]$PostgresLongSnapshot
     sipp_override_sha256 = $sippOverrideHash
     ng_diagnostic = [bool]$NgDiagnostic
@@ -246,6 +253,7 @@ try {
         '-e','LUMINOR_DOCKER_CLOCK_CONTROL=1','-e','LUMINOR_DOCKER_WIRE=1','-e','LUMINOR_DOCKER_WIRE_FORMAT=gzip',
         '-e','LUMINOR_DOCKER_P4_FULL=1','-e','LUMINOR_DOCKER_P4_SHARD_COUNT=8','-e','LUMINOR_DOCKER_P4_RTP_QUIET=1',
         '-e','LUMINOR_DOCKER_P4_SAMPLE_GUARD=1','-e','HOME=/tmp','-e','TMPDIR=/tmp','-e','XDG_CONFIG_HOME=/tmp',
+        '-e',"LUMINOR_DOCKER_RTP_SAMPLE_PACKETS=$RtpSamplePackets",'-e',"LUMINOR_DOCKER_WIRE_BUFFER_KIB=$WireBufferKiB",
         '-e','NODE_PATH=/modules','-e',"LUMINOR_DOCKER_NG_DIAGNOSTIC=$([int]$NgDiagnostic.IsPresent)",
         '-e',"LUMINOR_DOCKER_SCHED_DIAGNOSTIC=$([int]$SchedDiagnostic.IsPresent)",
         '-e',"LUMINOR_DOCKER_ROTATE_RELAY_CPUS=$([int]$RotateRelayCpus.IsPresent)",

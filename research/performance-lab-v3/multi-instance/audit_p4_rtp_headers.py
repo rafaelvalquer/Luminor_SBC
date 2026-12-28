@@ -58,6 +58,8 @@ def recorder_evidence(directory):
 
     verify("recorder.json")
     metadata = json.loads((directory / "recorder.json").read_bytes())
+    if metadata.get("capture_complete", True) is not True:
+        raise ValueError("o gravador reportou captura RTP incompleta")
     capture_format = metadata.get("format", "raw")
     names = {"raw": "rtp-headers.pcap", "gzip": "rtp-headers.pcap.gz"}
     if capture_format not in names or any(

@@ -147,6 +147,10 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
         "uas_cpus", "tcpdump_cpu", "rtp_sample_count", "rtp_sample_seconds", "sipp_no_stdin", "mode_spec",
     )}
     profile["rtp_sample_guard_s"] = parameters.get("rtp_sample_guard_s", 0.0)
+    packet_caps = {sample["packet_cap"] for sample in result.get("rtp_samples", [])}
+    if len(packet_caps) != 1:
+        raise ValueError(f"{audit}: limite de pacotes dos recortes ausente ou inconsistente")
+    profile["rtp_sample_packets"] = packet_caps.pop()
     environment = result["environment"]
     schedule = result["schedule"]
     limits = {}
@@ -195,6 +199,7 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
         "start": result["started_utc"], "end": result["ended_utc"],
         "result_sha256": wire["inputs_sha256"]["bridge"]["result.json"], "wire_audit_sha256": digest(audit / "wire.out"),
         "docker_image": launch.get("image"), "postgres_image": launch.get("postgres_image"),
+        "scratch_mib": launch.get("scratch_mib"),
         "postgres_tmp_mib": launch.get("postgres_tmp_mib"),
         "postgres_long_snapshot": launch.get("postgres_long_snapshot", False),
         "tested_source_sha256": launch.get("source_sha256"),
@@ -225,6 +230,8 @@ def compare(arms):
                 raise ValueError(f"proveniência diferente entre as rodadas: {field}")
     if first.get("postgres_image") != second.get("postgres_image"):
         raise ValueError("proveniência diferente entre as rodadas: postgres_image")
+    if first.get("scratch_mib") != second.get("scratch_mib"):
+        raise ValueError("proveniência diferente entre as rodadas: scratch_mib")
     if first.get("postgres_tmp_mib") != second.get("postgres_tmp_mib"):
         raise ValueError("proveniência diferente entre as rodadas: postgres_tmp_mib")
     if first.get("postgres_long_snapshot", False) != second.get("postgres_long_snapshot", False):

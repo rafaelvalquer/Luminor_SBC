@@ -5,6 +5,9 @@ umask 077
 profile=${1:?informe standard-c16, bridge, passthrough_g711 ou passthrough_g729}
 quiet=${LUMINOR_DOCKER_P4_RTP_QUIET:-0}
 sample_guard=${LUMINOR_DOCKER_P4_SAMPLE_GUARD:-0}
+rtp_sample_packets=${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-800000}
+[[ $rtp_sample_packets =~ ^[1-9][0-9]{5,6}$ ]]
+((rtp_sample_packets >= 800000 && rtp_sample_packets <= 2000000))
 port_reserve=${LUMINOR_DOCKER_P4_PORT_RESERVE_PCT:-}
 shard_count=${LUMINOR_DOCKER_P4_SHARD_COUNT:-4}
 full=${LUMINOR_DOCKER_P4_FULL:-0}
@@ -135,5 +138,6 @@ exec "${launch[@]}" taskset -c 14 python3 -B /repo/research/performance-lab-v3/c
     --calls "$calls" --caps "$caps" --window "$window" --settle 5 --sbc-cpus 16,18,20,22 \
     --gen-cpus 24,26,28,30 --tcpdump-cpu 14 --tcpdump-user root \
     --sipp-no-stdin --capture sip --keep-full-pcap --rtp-capture sample \
-    --rtp-sample-seconds 1.2 --rtp-sample-count 3 --strict-measurement --exploration \
+    --rtp-sample-seconds 1.2 --rtp-sample-count 3 --rtp-sample-packets "$rtp_sample_packets" \
+    --strict-measurement --exploration \
     "${mode_args[@]}" --out /scratch/bridge

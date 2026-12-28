@@ -148,13 +148,16 @@ class DockerPairTest(unittest.TestCase):
             with self.subTest(image=image), self.assertRaisesRegex(ValueError, "postgres_image"):
                 compare((representative, (dict(second[0], postgres_image=image), second[1])))
 
-    def test_requires_same_postgres_tmpfs_when_recorded(self):
+    def test_requires_same_tmpfs_sizes_when_recorded(self):
         first, second = self.arms()
-        representative = (dict(first[0], postgres_tmp_mib=512), first[1])
-        self.assertAlmostEqual(compare((representative, (dict(second[0], postgres_tmp_mib=512), second[1]))), -20.0)
-        for size in (256, None):
-            with self.subTest(size=size), self.assertRaisesRegex(ValueError, "postgres_tmp_mib"):
-                compare((representative, (dict(second[0], postgres_tmp_mib=size), second[1])))
+        for field in ("scratch_mib", "postgres_tmp_mib"):
+            representative = (dict(first[0], **{field: 512}), first[1])
+            same_size = (dict(second[0], **{field: 512}), second[1])
+            with self.subTest(field=field):
+                self.assertAlmostEqual(compare((representative, same_size)), -20.0)
+            for size in (256, None):
+                with self.subTest(field=field, size=size), self.assertRaisesRegex(ValueError, field):
+                    compare((representative, (dict(second[0], **{field: size}), second[1])))
 
     def test_requires_same_postgres_long_snapshot_profile(self):
         first, second = self.arms()
