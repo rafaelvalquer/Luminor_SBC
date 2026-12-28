@@ -21,6 +21,8 @@
 /* Exclusivo para a fixture PCMA em loopback de verify_bridge_udp_stage.py. */
 enum { FRAME_SIZE = 172, FIRST_MEDIA = 30000, LAST_MEDIA = 30099, MAX_RECORDS = 4096 };
 enum { BUFFER_RECORDS = 8192, RECV_STAGE = 1, SEND_STAGE = 2 };
+enum { TRACKED_FDS = 8192, FD_PORT_MASK = 0xffff, FD_BUSY = 0x10000,
+       FD_QUARANTINED = 0x20000, FD_NEXT = 0x40000 };
 struct buffered_record {
     uint64_t start, end, wall;
     uint32_t tid, fd;
@@ -41,15 +43,22 @@ struct buffered_log {
 
 _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "little-endian required");
 _Static_assert(ATOMIC_INT_LOCK_FREE == 2, "lock-free uint32 required");
+_Static_assert(ATOMIC_LONG_LOCK_FREE == 2, "lock-free uint64 required");
 _Static_assert(offsetof(struct buffered_log, records) == 32, "wire header stride");
 _Static_assert(sizeof(struct buffered_record) == 216, "wire record stride");
 _Static_assert(offsetof(struct buffered_record, packet) == 40, "wire payload offset");
 
 static ssize_t (*next_recvmsg)(int, struct msghdr *, int);
 static ssize_t (*next_sendmsg)(int, const struct msghdr *, int);
+static int (*next_bind)(int, const struct sockaddr *, socklen_t);
+static int (*next_close)(int);
+static int (*next_dup2)(int, int);
+static int (*next_dup3)(int, int, int);
 static int output = -1;
 static atomic_uint record_count;
 static struct buffered_log *buffer;
+static int track_ports;
+static _Atomic uint64_t port_by_fd[TRACKED_FDS];
 
 static void fail(const char *message)
 {
@@ -87,7 +96,11 @@ __attribute__((constructor)) static void initialize(void)
 {
     next_recvmsg = dlsym(RTLD_NEXT, "recvmsg");
     next_sendmsg = dlsym(RTLD_NEXT, "sendmsg");
-    if (!next_recvmsg || !next_sendmsg)
+    next_bind = dlsym(RTLD_NEXT, "bind");
+    next_close = dlsym(RTLD_NEXT, "close");
+    next_dup2 = dlsym(RTLD_NEXT, "dup2");
+    next_dup3 = dlsym(RTLD_NEXT, "dup3");
+    if (!next_recvmsg || !next_sendmsg || !next_bind || !next_close || !next_dup2 || !next_dup3)
         fail("bridge-udp-stage: símbolos indisponíveis\n");
 
     const char *expected = getenv("LUMINOR_UDP_STAGE_EXE");
@@ -103,6 +116,10 @@ __attribute__((constructor)) static void initialize(void)
     executable[size] = '\0';
     if (strcmp(executable, expected) != 0)
         return;
+    const char *tracking = getenv("LUMINOR_UDP_STAGE_TRACK_PORTS");
+    if (tracking && strcmp(tracking, "1") != 0)
+        fail("bridge-udp-stage: seleção de portas inválida\n");
+    track_ports = tracking != NULL;
     if (fd_text) {
         if (path)
             fail("bridge-udp-stage: destinos de evidência incompatíveis\n");
@@ -134,17 +151,123 @@ static uint64_t start_observation(void)
     return start;
 }
 
-static uint16_t scope_port(int fd)
+static uint16_t local_media_port(const struct sockaddr *address, socklen_t length)
 {
-    struct sockaddr_in local;
-    socklen_t length = sizeof(local);
-    if (getsockname(fd, (struct sockaddr *)&local, &length) != 0 ||
-            length != sizeof(local) || local.sin_family != AF_INET)
+    if (!address || length != sizeof(struct sockaddr_in) || address->sa_family != AF_INET)
         return 0;
+    struct sockaddr_in local;
+    memcpy(&local, address, sizeof(local));
     uint16_t port = ntohs(local.sin_port);
     if (local.sin_addr.s_addr != htonl(INADDR_LOOPBACK) || port < FIRST_MEDIA || port > LAST_MEDIA)
         return 0;
     return port;
+}
+
+static uint16_t scope_port(int fd)
+{
+    struct sockaddr_in local;
+    socklen_t length = sizeof(local);
+    if (getsockname(fd, (struct sockaddr *)&local, &length) != 0)
+        return 0;
+    return local_media_port((const struct sockaddr *)&local, length);
+}
+
+static _Atomic uint64_t *port_slot(int fd)
+{
+    return track_ports && fd >= 0 && fd < TRACKED_FDS ? &port_by_fd[fd] : NULL;
+}
+
+static uint64_t next_tag(uint64_t prior)
+{
+    return (prior & ~(uint64_t)(FD_PORT_MASK | FD_BUSY | FD_QUARANTINED)) + FD_NEXT;
+}
+
+/* Operações concorrentes de ciclo de vida no mesmo FD tornam a coleta daquele FD ambígua. */
+static uint64_t begin_fd_change(_Atomic uint64_t *slot, uint16_t *prior_port)
+{
+    if (!slot)
+        return 0;
+    uint64_t prior = atomic_load_explicit(slot, memory_order_relaxed);
+    uint64_t marker;
+    do {
+        if (prior & FD_QUARANTINED)
+            return 0;
+        marker = next_tag(prior) | (prior & FD_BUSY ? FD_QUARANTINED : FD_BUSY);
+    } while (!atomic_compare_exchange_weak_explicit(slot, &prior, marker, memory_order_acq_rel, memory_order_relaxed));
+    if (marker & FD_QUARANTINED)
+        return 0;
+    if (prior_port)
+        *prior_port = prior & FD_PORT_MASK;
+    return marker;
+}
+
+static void finish_fd_change(_Atomic uint64_t *slot, uint64_t busy, uint16_t port)
+{
+    if (busy)
+        atomic_compare_exchange_strong_explicit(slot, &busy, (busy & ~(uint64_t)FD_BUSY) | port,
+                                                memory_order_release, memory_order_relaxed);
+}
+
+int bind(int fd, const struct sockaddr *address, socklen_t length)
+{
+    if (!next_bind)
+        return (int)syscall(SYS_bind, fd, address, length);
+    _Atomic uint64_t *slot = port_slot(fd);
+    uint16_t port = 0;
+    uint64_t busy = begin_fd_change(slot, &port);
+    int rc = next_bind(fd, address, length);
+    if (rc == 0 && busy) {
+        int saved = errno;
+        port = scope_port(fd);
+        errno = saved;
+    }
+    finish_fd_change(slot, busy, port);
+    return rc;
+}
+
+int close(int fd)
+{
+    if (!next_close)
+        return (int)syscall(SYS_close, fd);
+    _Atomic uint64_t *slot = port_slot(fd);
+    uint64_t busy = begin_fd_change(slot, NULL);
+    int rc = next_close(fd);
+    finish_fd_change(slot, busy, 0);
+    return rc;
+}
+
+int dup2(int old_fd, int new_fd)
+{
+    if (!next_dup2)
+        return (int)syscall(SYS_dup2, old_fd, new_fd);
+    _Atomic uint64_t *slot = old_fd == new_fd ? NULL : port_slot(new_fd);
+    uint64_t busy = begin_fd_change(slot, NULL);
+    int rc = next_dup2(old_fd, new_fd);
+    finish_fd_change(slot, busy, 0);
+    return rc;
+}
+
+int dup3(int old_fd, int new_fd, int flags)
+{
+    if (!next_dup3)
+        return (int)syscall(SYS_dup3, old_fd, new_fd, flags);
+    _Atomic uint64_t *slot = old_fd == new_fd ? NULL : port_slot(new_fd);
+    uint64_t busy = begin_fd_change(slot, NULL);
+    int rc = next_dup3(old_fd, new_fd, flags);
+    finish_fd_change(slot, busy, 0);
+    return rc;
+}
+
+static uint16_t observed_port(int fd, _Atomic uint64_t *slot, uint64_t before)
+{
+    if (!slot)
+        return scope_port(fd);
+    if (before & (FD_BUSY | FD_QUARANTINED))
+        return 0;
+    uint16_t port = before & FD_PORT_MASK;
+    if (!port)
+        port = scope_port(fd);
+    return atomic_load_explicit(slot, memory_order_acquire) == before ? port : 0;
 }
 
 static int gather_pcma(const struct msghdr *message, unsigned char packet[FRAME_SIZE])
@@ -184,7 +307,7 @@ static void record_buffered(uint8_t stage, int fd, uint16_t port, unsigned char 
 }
 
 static void observe(uint8_t stage, int fd, const struct msghdr *message,
-                    ssize_t result, uint64_t start)
+                    ssize_t result, uint64_t start, _Atomic uint64_t *slot, uint64_t before)
 {
     if (!start || result != FRAME_SIZE)
         return;
@@ -192,7 +315,7 @@ static void observe(uint8_t stage, int fd, const struct msghdr *message,
     uint64_t end = timestamp(CLOCK_MONOTONIC);
     uint64_t wall = timestamp(CLOCK_REALTIME);
     unsigned char packet[FRAME_SIZE];
-    uint16_t port = scope_port(fd);
+    uint16_t port = observed_port(fd, slot, before);
     if (port && gather_pcma(message, packet)) {
         if (buffer) {
             record_buffered(stage, fd, port, packet, start, end, wall);
@@ -221,17 +344,21 @@ static void observe(uint8_t stage, int fd, const struct msghdr *message,
 
 ssize_t recvmsg(int fd, struct msghdr *message, int flags)
 {
+    _Atomic uint64_t *slot = port_slot(fd);
+    uint64_t before = slot ? atomic_load_explicit(slot, memory_order_acquire) : 0;
     uint64_t start = start_observation();
     ssize_t result = next_recvmsg(fd, message, flags);
     if (result == FRAME_SIZE && !(message->msg_flags & MSG_TRUNC) && !(flags & (MSG_PEEK | MSG_TRUNC)))
-        observe(RECV_STAGE, fd, message, result, start);
+        observe(RECV_STAGE, fd, message, result, start, slot, before);
     return result;
 }
 
 ssize_t sendmsg(int fd, const struct msghdr *message, int flags)
 {
+    _Atomic uint64_t *slot = port_slot(fd);
+    uint64_t before = slot ? atomic_load_explicit(slot, memory_order_acquire) : 0;
     uint64_t start = start_observation();
     ssize_t result = next_sendmsg(fd, message, flags);
-    observe(SEND_STAGE, fd, message, result, start);
+    observe(SEND_STAGE, fd, message, result, start, slot, before);
     return result;
 }

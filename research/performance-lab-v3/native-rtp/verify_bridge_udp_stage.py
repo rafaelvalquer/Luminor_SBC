@@ -155,6 +155,7 @@ def exercise(args, runtime, binary):
     result = {"status": "FAIL", "scope": "real_rtpengine_ng_pcma_loopback", "capacity_eligible": False,
               "rtpengine_sha256": binary_sha(binary), "ng": [], "phases": [],
               "collector": "memfd" if args.buffered else "tsv" if args.instrument else "off",
+              "tracks_bound_ports": args.track_bound_ports,
               "harness_sha256": binary_sha(Path(__file__)),
               "auditor_sha256": binary_sha(Path(__file__).with_name("audit_bridge_udp_stage.py"))}
     try:
@@ -173,6 +174,8 @@ def exercise(args, runtime, binary):
                 child_env.update(LD_PRELOAD=str(args.instrument), LUMINOR_UDP_STAGE_EXE=str(binary))
                 result["instrument_sha256"] = binary_sha(args.instrument)
                 if args.buffered:
+                    if args.track_bound_ports:
+                        child_env["LUMINOR_UDP_STAGE_TRACK_PORTS"] = "1"
                     buffer_fd = os.memfd_create("luminor-udp-stage", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
                     stack.callback(os.close, buffer_fd)
                     os.ftruncate(buffer_fd, BUFFER_BYTES)
@@ -254,11 +257,14 @@ def main():
     parser.add_argument("--outer-netns", required=True)
     parser.add_argument("--instrument", type=Path)
     parser.add_argument("--buffered", action="store_true", help="registra binários em memfd e exporta após o daemon")
+    parser.add_argument("--track-bound-ports", action="store_true", help="registra portas em bind para evitar lookup por pacote")
     parser.add_argument("--steady-frames", type=int, default=0, metavar="N",
                         help="quadros extras por direção para comparação de custo")
     args = parser.parse_args()
     if args.buffered and not args.instrument:
         parser.error("--buffered exige --instrument")
+    if args.track_bound_ports and not args.buffered:
+        parser.error("--track-bound-ports exige --buffered")
     limit = STEADY_OVERFLOW_LIMIT if args.buffered else STEADY_MAX
     if not 0 <= args.steady_frames <= limit:
         parser.error(f"--steady-frames exige 0 a {limit} quadros")
