@@ -1,5 +1,15 @@
 # Restauração integrada em Debian 13 limpo
 
+## Restore do ensaio integrado em ecb3679a
+
+O Ryzen executou em um mesmo boot da origem a instalação por SSH, consulta pelo Console, publicação e rollback, parada administrativa e retomada das chamadas. Depois do ensaio, um serviço local isolou a rede do guest de origem, parou as engines e os serviços de observabilidade e capturou a configuração e os dados. Conferiu os hashes do estado no PostgreSQL antes da parada e antes da captura. A primeira preparação da captura parou antes do boot ao procurar os utilitários no bundle. A execução aprovada usou as cópias versionadas e verificadas por SHA-256 dos utilitários `capture-unified-observability.py`, `restore-unified-observability.py` e `observability-restore-recovery.py`.
+
+Um segundo Debian 13 limpo sem NIC instalou o mesmo manifesto `ecb3679a` e montou o disco do backup somente para leitura. O digest incorreto foi recusado e o estado anterior conferiu byte a byte com o estado após a recusa. Com o digest correto, conferiram `opensips.cfg`, `rtpengine.conf` e `observability-compiler.env`, além dos hashes de todas as linhas das dez tabelas de observabilidade comparadas. O destino recuperou cinco sessões, 27 CDRs e sete tentativas. O hash do OpenSIPS restaurado correspondeu à revisão que a origem havia recuperado pelo rollback.
+
+O destino retomou os serviços e executou uma nova chamada PCMA com failover SIP 503 → 200, oito pacotes RTP por direção, RTCP bilateral, BYE 200 e zero sessões no RTPengine ao final. O PostgreSQL conservou todos os registros anteriores e passou a seis sessões, 34 CDRs e nove tentativas. O PCAP terminou sem descartes pelo kernel.
+
+O manifesto do snapshot tem SHA-256 `03414732e71e4748ffe34742f21435314653e177c103337a16193e0c9b35c9ca`. O disco foi preservado com SHA-256 `ef4e7da074b2e5c130d9d4bc69d927e89b9560c1ee832abf500cae025c4b4b14`. Os índices da origem e do destino têm SHA-256 `73d3021f50a1bb8b5a5758d4d754f0e60a051b97bf93b43fee7542ac35c86f40` e `77c970d8c43663e064de48c742184aa106d157f9e3eee7ae94122023c91051ad`. Os arquivos ficam em `LuminorP7Recovery:/root/luminor-p7/v010-r3-ssh-policy-integration.XYhGzQ` e `LuminorP7Recovery:/root/luminor-p7/v010-integrated-snapshot-restore.QOCVdV`. O PCAP de destino tem SHA-256 `f1ec6a4ed82a5a03e29a07c6a724ee5752233114dd8edcf66d75b5fab8e290d2`.
+
 ## Preparar os endereços no destino
 
 O backup reúne os arquivos de configuração publicados do OpenSIPS e do RTPengine. Provisione os endereços locais e as VLANs no Debian de destino pelo mesmo gerenciador de rede usado em produção. Confira no perfil e no arquivo de mídia os endereços de bind, as portas e os endereços anunciados que a restauração deve recuperar.
