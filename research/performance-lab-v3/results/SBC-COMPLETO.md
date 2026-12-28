@@ -460,6 +460,14 @@ O auditor d708a3a7 acrescentou a captura BPF monotônica ao teste de loopback. A
 
 A evidência local usa `.work/bridge-c752-egress-pauses-ng.json` e `.work/bridge-c752-parallel-egress-during-pauses.json`, com hashes no estado de execução. Em um canário diagnóstico separado, qualifique um probe NG de baixa taxa em conjunto com timestamps dos ingressos e egressos e espera dos TIDs. Meça a sobrecarga antes de comparar com o controle.
 
+##### Escalonamento e NG no mesmo relógio
+
+Em um namespace WSL descartável com quatro RTPengines e apenas loopback, o canário montou o tracefs em namespace de montagem privado. O coletor do projeto calibrou 48 TIDs com perf e registrou 660 eventos monotônicos nos filtros da instância dedicada, sem perdas. Os controles globais de tracefs conservaram seus valores e a montagem saiu após a execução.
+
+Os 204 pings e respostas coincidiram no log da sonda, no PCAP e no sidecar BPF. Em cada intervalo entre pedido e resposta, o rastreio mostrou pelo menos um wakeup, um despacho e uma janela de execução sobreposta de um TID da mesma instância. O vínculo usa o CLOCK_MONOTONIC comum ao BPF e ao tracefs. A projeção auxiliar pelo relógio de parede ofereceu incerteza de até 0,697 ms nas bordas da janela. A sobreposição identifica uma tarefa da instância e não atribui a resposta a uma thread específica.
+
+O ensaio foi funcional, sem chamadas SIP/RTP. A versão atual de `--bridge-engine-sched` recusa `--p4-instances`; o próximo diagnóstico no SBC precisa de integração explícita com os quatro daemons e de um braço sem instrumentação. O auditor conjunto do canário está em `.work/ng-probe-tracefs-evidence/sched-ng-correlated.json`, SHA-256 `dd287fe7baf610ab0cbb215c79396371469c1845666d1ee53e164c436fd8c859`.
+
 ## Resumo comparativo por bancada
 
 **Ryzen 9 5950X, Docker/WSL2.** Os patamares abaixo usam o SBC completo com o plano administrativo em execução. CPU em segundos dos processos do SBC e memória como RSS de pico do SBC. Os p99 SIP usam a captura monotônica de ingresso na janela sustentada e os RTP são os maiores por direção nos recortes. O jitter é o maior estimador por fluxo entre os recortes. Os replays das janelas aprovadas preservaram a sequência RTP na janela válida.

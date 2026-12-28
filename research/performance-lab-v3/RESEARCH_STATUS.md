@@ -2,6 +2,8 @@
 
 ## SBC completo
 
+O [Canário tracefs](results/SBC-COMPLETO.md#escalonamento-e-ng-no-mesmo-relógio) pareou 204 trocas NG a 660 eventos de 48 TIDs em quatro RTPengines no WSL, com zero perdas no tracefs. A integração do rastreio com o executor P4 multi-instância e a medição de sobrecarga continuam pendentes.
+
 O [Auditor d708a3a7](https://github.com/rafaelvalquer/Luminor_SBC/blob/d708a3a7/research/performance-lab-v3/candidate/audit_ng_probe.py) vinculou 204 pings e respostas ao PCAP e ao sidecar BPF no WSL isolado com quatro RTPengines locais. O RTT monotônico no fio teve p99 de 121 a 138 µs por instância, sem tráfego SIP/RTP. Docker completo e sobrecarga continuam pendentes.
 
 A [Sonda NG bcff2225](https://github.com/rafaelvalquer/Luminor_SBC/blob/bcff2225/research/performance-lab-v3/candidate/ng_probe.py) passou em namespace WSL descartável com quatro RTPengines, 51 lotes e 204 respostas pareadas ao PCAP, sem descartes de captura. A captura curta dependeu do modo imediato. A integração com SBC completo e a medição de sobrecarga seguem pendentes no Docker do Ryzen.

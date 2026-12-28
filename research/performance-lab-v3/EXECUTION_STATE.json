@@ -741,6 +741,27 @@
     "fixture": ".work/ng-probe-monotonic-marker-smoke.py",
     "fixture_sha256": "303461325f75393a856205160cb5b5a4d8ea8a194a9cf0c547109aeb298e1c7a"
   },
+  "ryzen_bridge_ng_tracefs_alignment": {
+    "classification": "PASS_WSL_FUNCTIONAL",
+    "scope": "quatro RTPengines, NG em loopback, sem carga SIP/RTP",
+    "instance_root_controls_unchanged": true,
+    "private_mount_removed": true,
+    "tids": 48,
+    "trace_events": 660,
+    "observed_ng_intervals": 204,
+    "ng_intervals_with_wakeup_dispatch_running_overlap": 204,
+    "trace_overruns": 0,
+    "wall_boundary_uncertainty_max_ns": 696849,
+    "collector_overhead": "PENDING",
+    "p4_multi_instance_integration": "PENDING",
+    "linux_regressions": 9,
+    "artifact": ".work/ng-probe-tracefs-evidence/sched-ng-correlated.json",
+    "artifact_sha256": "dd287fe7baf610ab0cbb215c79396371469c1845666d1ee53e164c436fd8c859",
+    "fixture": ".work/ng-probe-tracefs-smoke.py",
+    "fixture_sha256": "6cb785d5bc27066263bb1eb238e4fb00456b9cae998fd671c15946019225f753",
+    "correlator": ".work/ng-probe-align-tracefs.py",
+    "correlator_sha256": "961b4b9c0e52390e8c0f32ef197e68e3492ef3b0a52e21b9aa486311ea5e86d2"
+  },
   "ryzen_rc2_g729_second_decoder": {
     "classification": "FAIL_TONAL_REPRODUZIDO",
     "input_directory": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139",

@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Correlação tracefs e NG no WSL | PASS funcional, Docker pendente | 48 TIDs, 660 eventos, 204 trocas com wakeup e despacho no intervalo NG, zero perdas. Nove regressões do analisador passaram. [Canário tracefs](results/SBC-COMPLETO.md#escalonamento-e-ng-no-mesmo-relógio) |
 | Auditor NG com PCAP e relógio BPF no WSL | PASS funcional, Docker pendente | 204 trocas em quatro RTPengines. RTT no fio p99 de 121 a 138 µs por porta. Seis regressões específicas, 27 no conjunto Linux. [Auditor d708a3a7](https://github.com/rafaelvalquer/Luminor_SBC/blob/d708a3a7/research/performance-lab-v3/candidate/audit_ng_probe.py) |
 | Sonda NG por instância em namespace WSL descartável | PASS de isolamento e vínculo PCAP | 51 lotes, 204 pongs em quatro RTPengines, zero descartes. Passaram 21 testes Linux e quatro recusas do preflight PowerShell. Docker completo e sobrecarga pendentes. [Sonda NG bcff2225](https://github.com/rafaelvalquer/Luminor_SBC/blob/bcff2225/research/performance-lab-v3/candidate/ng_probe.py) |
 | Prazo e preservação do executor Docker | PASS offline, canário pendente | Sete fluxos simulados, três controles de processo, um job PowerShell real de falha e dez regressões do comparador passaram. A API do Ryzen excedeu sete segundos. [Executor 9417b40f](https://github.com/rafaelvalquer/Luminor_SBC/blob/9417b40f/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1) |
