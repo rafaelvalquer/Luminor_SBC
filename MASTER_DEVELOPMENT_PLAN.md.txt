@@ -3,6 +3,8 @@
 
 O rastreamento de execução da entrega está no [estado do projeto](PROJECT_STATUS.md), no [relatório de qualificação](docs/installation/v0.1.0-qualification-report.md) e na [matriz dos 46 critérios](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010).
 
+A [candidata com avaliação de Routing Trace](docs/installation/v0.1.0-qualification-report.md#candidata-com-avaliação-de-routing-trace) registra o manifesto, os hashes de distribuição e a evidência da instalação no Ryzen para os critérios 26 e 45.
+
 # 1. PAPEL E RESPONSABILIDADE
 
 Atue simultaneamente como:

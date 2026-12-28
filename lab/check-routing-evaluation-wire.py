@@ -43,7 +43,7 @@ def peers(stopping, observed):
                 key.fileobj.sendto("\r\n".join(response).encode("ascii"), remote)
 
 
-def call(number):
+def call(number, with_sdp):
     identity = uuid4().hex
     uri = f"sip:{number}@192.168.56.20:5060"
     via = f"Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK{identity};rport"
@@ -54,8 +54,14 @@ def call(number):
         caller.connect(("192.168.56.20", 5060))
         caller.settimeout(5)
         invite = [f"INVITE {uri} SIP/2.0", via, source, f"To: <{uri}>", call_id,
-                  "CSeq: 1 INVITE", "Contact: <sip:6000@192.168.56.10:5060>",
-                  "Max-Forwards: 70", "Content-Length: 0", "", ""]
+                  "CSeq: 1 INVITE", "Contact: <sip:6000@192.168.56.10:5060>", "Max-Forwards: 70"]
+        body = ""
+        if with_sdp:
+            body = ("v=0\r\no=fixture 1 1 IN IP4 192.168.56.10\r\ns=routing\r\n"
+                    "c=IN IP4 192.168.56.10\r\nt=0 0\r\nm=audio 40000 RTP/AVP 8\r\n"
+                    "a=rtpmap:8 PCMA/8000\r\n")
+            invite.append("Content-Type: application/sdp")
+        invite.extend((f"Content-Length: {len(body)}", "", body))
         caller.send("\r\n".join(invite).encode("ascii"))
         while True:
             reply = caller.recv(8192).decode("ascii").split("\r\n")
@@ -83,6 +89,8 @@ def wait_for(check, worker, message):
 def main():
     assert {name for _, name in socket.if_nameindex()} == {"lo"}
     log, journal = map(Path, sys.argv[1:3])
+    assert sys.argv[3:] in ([], ["--with-sdp"])
+    with_sdp = bool(sys.argv[3:])
     stop = Event()
     observed = []
     with ThreadPoolExecutor(max_workers=1) as executor:
@@ -96,9 +104,9 @@ def main():
                 return [line.split("|") for line in journal.read_text().splitlines()
                         if line.startswith(("r2|", "r3|"))]
 
-            call("220")
+            call("220", with_sdp)
             wait_for(lambda: len(rows()) == 1, worker, "missing first r3 attempt")
-            call("22040303")
+            call("22040303", with_sdp)
             short, first, retry = wait_for(lambda: rows() if len(rows()) == 3 else None,
                                            worker, "missing r3 and r2 failover attempts")
             assert observed == [
