@@ -688,6 +688,16 @@ Na base OpenSIPS 3.6.10, `b2b_add_dlginfo` alterava o lifetime antes de localiza
 
 O patch de publicação é uma parte da correção. Os resultados UDP pertencem ao bundle experimental anterior. TCP/TLS, oferta tardia, mídia, capacidade e homologação exigem provas próprias.
 
+#### Falha de alocação ao publicar o diálogo
+
+O harness compila `entity_add_dlginfo`, `b2b_add_dlginfo` e a macro `CONT_COPY` extraídas da mesma árvore OpenSIPS 3.6.10. O runner confere a versão em `Makefile.defs`, aplica o patch P5 com fuzz zero em uma cópia temporária e usa o mesmo teste antes e depois. Para repetir em Linux, execute `python3 -B lab/check-p5-dialog-allocation.py CAMINHO_DA_FONTE --sanitize` com a fonte anterior ao patch de publicação do diálogo.
+
+O teste fornece alocador, trava e tabela controlados. A injeção devolve ponteiro nulo na alocação de `entity_add_dlginfo`. O controle retornou erro após liberar o diálogo anterior e alterar o prazo. A candidata manteve o ponteiro, o conteúdo dos três campos e o prazo anterior. Liberou a trava e retornou erro sem liberar o objeto. No retry, instalou uma cópia própria, liberou o objeto substituído uma única vez e publicou o prazo conectado antes de soltar a trava. Também passaram a procura de entidade ausente, o prazo conectado ilimitado e a falha da primeira alocação.
+
+GCC Debian 14.2.0 compilou as execuções nativa e com ASan/UBSan sem recuperação de diagnósticos. A base saiu com código 1 pela perda esperada dos dois valores e a candidata saiu com zero. A revisão independente conferiu a extração e a ausência de leitura do objeto antigo depois da liberação na base conhecida. A suíte Debian offline passou 220 testes de laboratório, cinco auxiliares SIPp, 39 do soak e quatro do contrato POSIX.
+
+O manifesto `LuminorP7Recovery:/root/luminor-p7/p5-dialog-allocation.m9tzf_0x/validated.sha256` foi conferido e tem SHA-256 `95a193e997858aff83f28b403fc034fa0ce0d15cebbfe25fdece8e14654ee4a7`. Ele inclui fontes, patch, compilador e as duas execuções. A prova é do contrato local do callback. O próximo gate acompanha a falha no fluxo SIP de uma build instrumentada, incluindo TM, B2BE e drenagem NG.
+
 #### Failover e corrida no mesmo bundle de bancada
 
 O patch de bancada deriva de `setup-late-guard-build-v3/experimental.patch` (SHA-256 `a0ffc79b5911cfadfeadfcc6301f4cdc608634e518ee6f139734de6f8f164884`). Ele reconhece a perna viva confirmada sob a trava B2BE mesmo quando `uac_tran` já foi solta. Com a varredura de um segundo da fixture, o cleaner pode preservar a chamada enquanto decorrerem menos de oito segundos desde o prazo de setup. A espera usa o prazo original, que o cleaner não atualiza. O callback instala o lifetime nativo após publicar os dados do diálogo.

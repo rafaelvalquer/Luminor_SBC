@@ -432,3 +432,6 @@ O repasse SSH sintético passou entre Hostinger e Lightsail nos dois sentidos, i
 
 
 O pacote P5 `0a2901ce` confirmou o ingresso em 6,162 s, com margem para o prazo de 12 s e 7,062 ms após a retomada do 2xx. A amostra verifica a ordem de sinalização e o ciclo de mídia na VM. Os baselines de CPS, latência, jitter, CPU e RAM e a hipótese de custo de observabilidade em QG7 continuam vigentes. O próximo passo funcional é instrumentar a falha de alocação do callback de diálogo na bancada. O piloto externo do soak ainda requer o par de hosts compatível e o enlace privado. [Prova P5](installation/v0.1.0-qualification-report.md#retomada-do-2xx-antes-do-prazo-no-pacote-p5).
+
+
+O teste nativo P5 confirmou a preservação do diálogo e do prazo em falha de alocação, seguida de retry. Os baselines de CPS, latência, jitter, CPU e RAM e a hipótese sobre o custo de observabilidade em QG7 seguem vigentes. O próximo passo funcional é observar a falha injetada em uma chamada na engine instrumentada. [Teste e manifesto](development/routing-p5.md#falha-de-alocação-ao-publicar-o-diálogo).

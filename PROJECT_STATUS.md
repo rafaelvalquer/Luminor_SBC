@@ -2,7 +2,9 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
-O pacote `0a2901ce` completou o failover quando o 2xx suspenso retomou antes do prazo gerenciado. O ingresso recebeu 200 em 6,162 s e ambas as pernas encerraram com ACK e BYE/200. Os cinco cenários drenaram a zero, e o rollback restaurou os hashes de SIP e mídia. Falta exercitar em bancada a falha de alocação na publicação do diálogo. [PCAP, journal e hashes](docs/installation/v0.1.0-qualification-report.md#retomada-do-2xx-antes-do-prazo-no-pacote-p5).
+Na regressão de alocação da P5, a base OpenSIPS 3.6.10 perdeu o diálogo e alterou o prazo. A candidata manteve ambos e liberou a trava. No retry, instalou a cópia antes de liberar o objeto anterior. Passaram a execução nativa e ASan/UBSan. O próximo gate acompanha a falha no fluxo SIP completo. [Teste e manifesto](docs/development/routing-p5.md#falha-de-alocação-ao-publicar-o-diálogo).
+
+O pacote `0a2901ce` completou o failover quando o 2xx suspenso retomou antes do prazo gerenciado. O ingresso recebeu 200 em 6,162 s e ambas as pernas encerraram com ACK e BYE/200. Os cinco cenários drenaram a zero, e o rollback restaurou os hashes de SIP e mídia. [PCAP, journal e hashes](docs/installation/v0.1.0-qualification-report.md#retomada-do-2xx-antes-do-prazo-no-pacote-p5).
 
 O perfil gerenciado ganhou o opt-in `setup_timeout_seconds` para failover UDP IPv4 com oferta SDP inicial. A candidata `cab4434e` passou publicação e rollback no Debian 13 QEMU com o Alpha `b60b7786`. Sete cenários confirmaram chamada normal, failover, CANCEL, timeout e encerramento do 2xx tardio. O rollback restaurou o hash original e a configuração de mídia teve o mesmo hash nas três fases. A candidata `0a2901ce` também respondeu com novo ACK à retransmissão do 2xx, preservando um único BYE. [Contrato, candidata e testes](docs/installation/v0.1.0-qualification-report.md#prazo-de-estabelecimento-no-perfil-gerenciado).
 
