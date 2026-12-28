@@ -110,7 +110,9 @@ Em 28/12/2026, o 2×2 c688 completou 1.800 s entre 00:08:33 e 00:38:33 UTC, com 
 
 Resultado **FAIL**. Os p99 dos recortes RTP foram 20,642, 0,677 e 1,642 ms. No primeiro, 365 direções excederam o gate de 5 ms de p95. A captura reteve 257.862.402 registros RTP sem descartes pelo kernel e os três recortes passaram na verificação de payload. Os replays convencional e monotônico reprovaram a correlação de um ciclo NG com as duas pernas SIP. A validação contínua de mídia e a conciliação das origens CDR ficaram incompletas. O manifesto conferiu.
 
-O snapshot final CDR falhou com `No space left on device` em `base/pgsql_tmp`. O PostgreSQL isolado inicializava o diretório de dados no mesmo tmpfs de 256 MiB usado pelos temporários da consulta. O journal de 21.653.727 bytes foi retido. O volume de evidências do host tinha espaço e recebeu a captura. Antes da próxima janela longa, qualifique o snapshot com volume equivalente de CDR e investigue a correlação SIP/NG e a cauda de latência do primeiro recorte. O maior patamar de 30 minutos aprovado para este perfil ainda está em aberto. [Comando, caminhos e hashes](../EXECUTION_STATE.json)
+O diagnóstico do sidecar monotônico encontrou a primeira falha depois de 2.173 ciclos correlacionados. No shard de índice 5, o INVITE e o 200 de saída correspondiam aos SDPs NG. O capturador registrou o 200 ao BYE 4,246 µs antes da requisição BYE de saída e o replay recusou a perna. Antes de ajustar o auditor, identifique em instrumentação independente a ordem observada por emissor e receptor.
+
+O snapshot final CDR falhou com `No space left on device` em `base/pgsql_tmp`. O PostgreSQL isolado inicializava o diretório de dados no mesmo tmpfs de 256 MiB usado pelos temporários da consulta. A auditoria do journal retido (21.653.727 bytes) confirmou 93.700 eventos e a sequência das cinco fases de cada uma das 18.740 sessões. A prova de persistência no PostgreSQL segue pendente. O volume de evidências do host tinha espaço e recebeu a captura. Antes da próxima janela longa, qualifique o snapshot com volume equivalente de CDR e investigue a correlação SIP/NG e a cauda de latência do primeiro recorte. O maior patamar de 30 minutos aprovado para este perfil ainda está em aberto. [Comando, caminhos e hashes](../EXECUTION_STATE.json)
 
 #### Canários PCMU e G.729 no SBC completo
 
@@ -122,6 +124,18 @@ A branch `research/luminor-sbc-performance-v3-pass-through` expandiu o perfil co
 | G.729 pass-through | 384 | 1.920 marcos, 33 sessões | 4,590 s | 322,68 MiB | 3,027 ms | 0,263 ms |
 
 Os sete gates, a vinculação SIP/NG monotônica e a conciliação dos 384 Call-IDs com CDR passaram em cada modo. Cada captura teve 245.762 registros e 628 direções estáveis sem perda, duplicação ou reordenação detectadas. Ambos os braços drenaram a zero. O comparativo de carga será feito no mesmo perfil entre 1×4 e 2×2. Os resultados históricos de c500 orientam o patamar. Com oito shards, c496 é o degrau imediatamente abaixo de c500 que permite repartir o alvo igualmente. [Versões, comandos e hashes](../EXECUTION_STATE.json)
+
+O novo canário G.729 1×4 c8 completou 360 chamadas com PT 18, snapshot CDR aprovado e zero sessões residuais. O executor invalidou a medição porque os três recortes ficaram sem margem de mídia antes e depois da janela, com chamadas de 0,8 s. O preflight em c32 dá 3,2 s por chamada para verificar o áudio com os mesmos gates.
+
+#### PCMU c496 no Ryzen
+
+O canário PCMU do novo lançador em 1×4 completou 360 chamadas a 10 CAPS, com PT 0, 1.800 marcos CDR verificados e zero sessões NG residuais. O controle em c496 por 60 s registrou média de 497,017 sessões e 1.148 chamadas concluídas a 10 CAPS. Conciliou os 5.740 marcos CDR e drenou a zero. O gerador usou 27,79% do seu orçamento de CPU. O SBC usou 28,52% do orçamento de quatro vCPUs e 328,27 MiB de RSS de pico. O p99 SIP de parede foi de 16,740 ms.
+
+O controle ficou como `INVALID_MEASUREMENT`. O terceiro recorte excedeu o gate de 5 ms, com p99 RTP de ida de 8,499 ms e de volta de 0,663 ms. Os três recortes registraram zero perdas estimadas e zero descartes de captura. O executor também registrou avisos do SIPp e ocupação de um processo acima de 100% de um núcleo.
+
+O 2×2 passou nos sete gates e no replay suplementar em c496/60 s, com as mesmas 1.148 chamadas, média de 497,017 sessões, 10 CAPS e drenagem a zero. O maior p99 RTP por direção nos recortes foi de 1,168 ms. O p99 SIP de parede ficou em 19,454 ms. O SBC consumiu 57,75 s de CPU nas quatro vCPUs e pico de 361,43 MiB de RSS. O gerador usou 26,43% do orçamento.
+
+O replay de cada braço conciliou as 1.148 origens CDR e auditou 11.388.162 registros RTP e 2.154 direções estáveis sem perdas, duplicações ou reordenação detectadas. Na janela sustentada, o p99 SIP monotônico de ingresso foi de 4,727 ms no 1×4 e 4,827 ms no 2×2. O replay repetiu a reprovação de latência do terceiro recorte no controle. A medição inválida do 1×4 impede confirmar ganho de CPU ou capacidade. O 2×2 fica elegível para repetição em ordem inversa no mesmo patamar. [Artefatos](../EXECUTION_STATE.json)
 
 ### Ryzen 9 5950X
 

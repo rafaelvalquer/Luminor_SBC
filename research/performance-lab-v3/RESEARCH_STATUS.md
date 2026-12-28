@@ -2,6 +2,8 @@
 
 ## SBC completo
 
+Ryzen Docker. PCMU c496/60 s a 10 CAPS passou nos sete gates e no replay em 2×2, com CDR conciliado e drenagem a zero. O controle 1×4 invalidou a comparação quando o p99 de ida ficou em 8,499 ms no último recorte RTP, também reprovado no replay. [Evidências](results/SBC-COMPLETO.md#pcmu-c496-no-ryzen)
+
 Ryzen Docker. Bridge 2×2 c688 por cinco minutos passou nos sete gates e na projeção RTP suplementar. A primeira janela de 30 minutos completou 18.740 chamadas e drenou as sessões, mas reprovou em latência RTP, snapshot CDR e correlação SIP/NG. Os canários completos PCMU e G.729 c32 passaram a 10 CAPS, com 384 chamadas por codec, sete gates, payload, CDR, Console e drenagem. O próximo comparativo de carga para pass-through será em c496 com oito shards. [Evidências](results/SBC-COMPLETO.md#primeira-janela-bridge-de-30-minutos)
 
 Hostinger. A segunda repetição Standard RC.2 corrigida a 14+14 CAPS por 300 s completou 8.400 chamadas com mídia e drenagem auditadas. O p99 interno de 5,424 ms excedeu o limite de 5 ms. A observação registrou cerca de 8% de steal nas vCPUs do SBC e 27% de iowait médio na CPU do PostgreSQL durante a carga. A comparação corrigida com Luminor RC.2 continua pendente. [Evidências](results/HOSTINGER-RC2-BYE.md#segunda-janela-corrigida-a-28-caps)
