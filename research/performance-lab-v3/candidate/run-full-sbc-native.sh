@@ -57,6 +57,7 @@ mount_ro() {
 mount --bind "$root" "$root"
 mkdir -p "$root"/{repo,runtime,bin-lab,web,modules,browser/probe,evidence,shared,scratch,clock-bin} \
     "$root"/sys/{fs/cgroup,devices/system/cpu} "$root/dev/shm"
+install -d -m 0755 "$root/browser" "$root/browser/probe" "$root/modules"
 mount_ro "$repo" repo
 mount_ro "$runtime" runtime
 mount_ro "$services" bin-lab

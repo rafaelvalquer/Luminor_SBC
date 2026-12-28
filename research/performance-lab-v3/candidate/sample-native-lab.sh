@@ -12,8 +12,9 @@ while :; do
         for pid in $pids; do
             if net=$(readlink "/proc/$pid/ns/net"); then
                 if [[ $net != "$own_net" ]]; then competitors+=("$pid"); fi
-            elif [[ -d /proc/$pid ]]; then
-                status=unknown
+            elif stat=$(cat "/proc/$pid/stat" 2>/dev/null); then
+                state=${stat##*) }
+                if [[ $state != Z\ * && $state != X\ * ]]; then status=unknown; fi
             fi
         done
         if ((${#competitors[@]})); then status=busy; fi
