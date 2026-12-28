@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O preflight do Ryzen voltou a encontrar espaço em C: e confirmou os insumos da bancada nativa. A consulta ao Docker expirou em 12 s. O monitor do Perfil F passou a observar também processos do Windows e confirmou um QEMU ativo às 18:47:33 UTC, além das VMs observadas na distribuição local durante a espera. As 16 regressões do comparador passaram. O controle G.729 c600/90 s a 10 CAPS segue aguardando uma janela exclusiva. [Monitor](https://github.com/rafaelvalquer/Luminor_SBC/commit/473b211f709db5bbf0fd5c3b1c3b72f95dba1fd5) [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O replay parcial do G.729 c600 nativo confirmou 1.552 INVITEs com 200, 1.380 BYEs com 200 vinculados e pico observado de 603 diálogos. A captura terminou com 172 diálogos sem confirmação de BYE. Sem contadores finais, CDR terminal ou prova de drenagem, a rodada continua inelegível para capacidade. Duas VMs QEMU estavam ativas na última checagem do Ryzen. [Artefatos](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O controle G.729 c600/90 s 1×4 no Ryzen nativo foi interrompido depois que o observador detectou QEMU às 18:34:32 UTC. A rodada ficou inelegível, com captura e sidecar parciais e sem resultado terminal. O lançador passou a dar margem ao encerramento dos processos próprios e a preservar o scratch parcial se a exportação normal não concluir. Para o par c600, resta reservar uma janela exclusiva que cubra subida, 90 s sustentados e drenagem em cada braço. [Lançador](https://github.com/rafaelvalquer/Luminor_SBC/commit/f8335f9789d2dcbc97a8cd2a9c6ad925fb324e0c) [Artefatos](../research/performance-lab-v3/EXECUTION_STATE.json)

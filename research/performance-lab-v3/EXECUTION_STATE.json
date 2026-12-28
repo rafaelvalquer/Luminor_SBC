@@ -1,5 +1,21 @@
 {
   "schema": 1,
+  "ryzen_native_external_host_preflight": {
+    "classification": "BLOCKED_OBSERVED_HOST_CONTENTION",
+    "monitor_revision": "473b211f709db5bbf0fd5c3b1c3b72f95dba1fd5",
+    "at_utc": "2026-12-28T18:47:33.2332492Z",
+    "windows_qemu_pid": 14416,
+    "windows_observer_exit_code": 2,
+    "local_wsl_quiet_samples_required": 2,
+    "local_wsl_wait_s": 300,
+    "local_wsl_wait_exit_code": 2,
+    "docker_probe_timeout_s": 12,
+    "windows_c_available_bytes": 86906036224,
+    "evidence_path": "E:/Luminor-SBC-evidence/ryzen-native-host-preflight-cf46e290ce8b473e8786102c071c10b2.tsv",
+    "evidence_sha256": "0e9bc2154433633c6900f49eaf7fa328008852001df266f05bc4f24adb194ef6",
+    "comparator_tests_pass": 16,
+    "load_started": false
+  },
   "ryzen_native_g729_c600_control_attempt": {
     "classification": "INVALID_OBSERVED_HOST_CONTENTION",
     "revision": "d7f09d674360dda16313ba8a68b6f6ea17fb8de2",
