@@ -79,8 +79,26 @@
       "wire_buffer_kib": 65536,
       "rtp_sample_packets": 1200000,
       "scratch_mib": 1536,
-      "classification": "IN_PROGRESS",
-      "active_arm_directory": "E:/Luminor-SBC-evidence/bridge-c1000-w120-i4-20261228-150256-c2cf45bed7"
+      "classification": "CANDIDATE_RTP_GATE_FAILED_CONTROL_IN_PROGRESS",
+      "active_arm_directory": "E:/Luminor-SBC-evidence/bridge-c1000-w120-i1-20261228-150931-9867f9c779",
+      "candidate_completed_directory": "E:/Luminor-SBC-evidence/bridge-c1000-w120-i4-20261228-150256-c2cf45bed7",
+      "candidate_result_sha256": "5bad8ae4584001807fa09403dd67212d587a99cba6e6b4f3c2c7b25d098d73c0",
+      "candidate_recorder_manifest_sha256": "097bcc90bf65f68800dc66874c65f1dde859028d98414306c1011f36bfec633c",
+      "candidate_metrics": {
+        "completed_calls": 2252,
+        "active_avg": 1001.029,
+        "caps": 10,
+        "sbc_cpu_s": 187.53,
+        "sbc_rss_mib": 471.44,
+        "sip_capture_drops": 0,
+        "rtp_wire_capture_drops": 0,
+        "rtp_wire_records": 45040002,
+        "rtp_p99_samples_ms": [
+          5.96,
+          3.051,
+          10.917
+        ]
+      }
     },
     "offline_audit": {
       "directory": ".worktrees/perf-v3-full-sipp/.work/final-bridge-c2000-audit",

@@ -4,6 +4,8 @@
 
 O controle Bridge 1×4 c2000/300 s completou 5.052 chamadas a 10,0033 CAPS e drenou a zero. CPU 981,78 s, RSS 440,14 MiB, SIP p99 57,925 ms, RTP p99 de 23,902 e 20,113 ms nos dois recortes sem descarte. A captura contínua teve 95.582 descartes. O 4×1 também concluiu 5.052 chamadas com 976,30 s CPU, 544,34 MiB RSS, p99 SIP de 85,373 ms e RTP de até 97,315 ms nos recortes. O 4×1 apresentou 6 descartes na captura SIP e 1.109.737 na captura RTP contínua. Ambos os braços são inválidos para capacidade. As tentativas c2000/60 s foram recusadas antes da carga porque o diálogo dura 200 s. A âncora histórica c2000/300 s tem CPU 81,076%, RSS 351,83 MiB e SIP/RTP p99 58,664/10,288 ms sob um perfil anterior. A comparação c2000 usou a configuração atual de serviços. Audite os artefatos e refine a comparação em c1000/120 s a 10 CAPS, com buffers de captura ampliados e os mesmos gates. [Matriz](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md)
 
+Em c1000/120 s a 10 CAPS, o 4×1 concluiu 2.252 chamadas, com 187,53 s de CPU e 471,44 MiB de RSS. A captura ampliada registrou 45.040.002 pacotes com zero descartes. O p99 RTP de até 10,917 ms reprovou o braço. O controle 1×4 está em execução. [Refinamento](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#refinamento-c1000-com-captura-ampliada)
+
 Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de continuidade:
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.

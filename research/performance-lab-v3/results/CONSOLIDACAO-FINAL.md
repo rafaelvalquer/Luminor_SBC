@@ -117,6 +117,12 @@ No último recorte, excederam 5 ms de p95 4.004 de 4.008 direções no controle 
 
 O recorte de refinamento c1000/120 s começou no 4×1 na revisão 0b9acc60, após 15 testes do comparador no Linux. Ele usa os mesmos binários, a mesma oferta de 10 CAPS e os buffers de captura ampliados. O launcher inclui a captura rejeitada no manifesto e mantém os mesmos limites de qualidade. A classificação depende dos dois braços e de suas auditorias. [Estado](../EXECUTION_STATE.json)
 
+### Refinamento c1000 com captura ampliada
+
+O 4×1 concluiu 2.252 de 2.252 chamadas a 10 CAPS e manteve média de 1.001,029 ativas, com 250–251 sessões por instância. Console, CDR e contadores NG passaram no executor, com zero sessões residuais. O SBC usou 187,53 s de CPU e 471,44 MiB de RSS. O gerador usou 41,031% do orçamento de quatro vCPUs. O p99 SIP do gerador foi de 32,574 ms.
+
+A captura contínua registrou 45.040.002 pacotes e zero descartes. Os três recortes permaneceram abaixo do teto de 1.200.000 pacotes. Os p99 RTP foram de 5,960, 3,051 e 10,917 ms, com p95 de fluxo acima de 5 ms em 173 e 115 direções no primeiro e no terceiro recortes. O limite de qualidade volta a reprovar o 4×1, com a captura qualificada pelo recorder. O 1×4 iniciou depois da drenagem e usa as mesmas condições. [Diretórios e hashes](../EXECUTION_STATE.json)
+
 ## Reprodução do par Bridge
 
 Execute em uma worktree completa da revisão experimental com o runtime selado, os binários Go dos serviços e o build do Console conforme o [guia do laboratório](https://github.com/rafaelvalquer/Luminor_SBC/blob/190bb183/research/performance-lab-v3/candidate/README.md#bancada-dedicada-para-capacidade). O recorte inicial usa o mesmo launcher de 190bb183 nos dois braços. O [preflight publicado](https://github.com/rafaelvalquer/Luminor_SBC/commit/ed89ef3b) antecipa a validação da duração e da packetização nas execuções futuras. Passou em nove casos no PowerShell e em revisão independente das fronteiras numéricas.
