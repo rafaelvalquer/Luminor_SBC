@@ -381,6 +381,12 @@ Em c1000/120 s, o 4×1 completou 2.252 chamadas, teve média de 1.001,025 sessõ
 
 O replay suplementar passou em 41.083 datagramas SIP/NG, 2.252 origens CDR, 45.040.002 registros RTP, 4.364 direções estáveis e nos três recortes de payload. O p99 SIP monotônico de ingresso foi de 13,331 ms. O resultado convencional continua inválido para o comparador. Evidências em `E:/Luminor-SBC-evidence/bridge-c1000-w120-i4-20261228-042255-110afd7608`. SHA-256 do resultado `1b565948c20c637c40179c57dd80033f5eaaddd00b49a6b1b409e2d57d6ab791`, diagnóstico `c4d7848da131ff35a74eda2a57f45fff523892d8bcb2a4294327217dab92e6fc` e replay `f59428780d95612b16c5f4367237e47f0170c2684179c510edfad6d808211143`. O c832/90 s continua como o maior patamar aprovado. O c832/300 s iniciou em `E:/Luminor-SBC-evidence/bridge-c832-w300-i4-20261228-043550-9fff186ca6`.
 
+Em c832/300 s, o 4×1 concluiu 3.884 chamadas, média de 833,070 sessões e 10,0033 CAPS. O CDR conciliou 19.420 eventos e o SBC drenou a zero. Os processos do SBC usaram 373,42 s de CPU e 461,22 MiB de RSS de pico, com o gerador a 33,625% do orçamento. Os três recortes RTP atingiram p99 máximo de 3,575 ms por direção e jitter máximo de 5,183/5,396 ms no ingresso e egresso. O replay convencional passou com 64.629.762 registros RTP e 7.628 direções estáveis.
+
+A auditoria monotônica reprovou a correlação SIP/NG no shard 7. As duas pernas foram identificadas por tupla, com INVITE, 200, BYE e confirmação. A requisição NG ANSWER apareceu 80,915 µs antes do 200 ao INVITE de saída na coleta monotônica. Cada PCAP de parede registrou o mesmo par uma vez e colocou a requisição 482 µs depois do 200. A prova de cinco minutos ficou fora da comparação estrita. SHA-256 do resultado `eacc2f1fd23f25ff5b3ac19017f888f1b2d7a69e2eb67bda865f74cbfbb7c329`, diagnóstico `f2d7d9339ffc7466d2d2997bda878d8d56c66262d19c63d96b4bd008f9f7d7b9` e confronto dos relógios `81a303d4a8e5dd68644dc46d8457b400ef9489f76617e8388fb7e072e9347e42`.
+
+A repetição de cinco minutos com a mesma configuração está em `E:/Luminor-SBC-evidence/bridge-c832-w300-i4-20261228-045642-b54d5e1b67`.
+
 ## Resumo comparativo por bancada
 
 **Ryzen 9 5950X, Docker/WSL2.** Os patamares abaixo usam o SBC completo com o plano administrativo em execução. CPU em segundos dos processos do SBC e memória como RSS de pico do SBC. Os p99 SIP usam a captura monotônica de ingresso na janela sustentada e os RTP são os maiores por direção nos recortes. O jitter é o maior estimador por fluxo entre os recortes. Os replays das janelas aprovadas preservaram a sequência RTP na janela válida.

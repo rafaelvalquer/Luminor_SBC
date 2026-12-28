@@ -462,15 +462,55 @@
       "delete_ack_minus_request_us": {"original_wall": -1115.083694, "sidecar_wall": -1115, "sidecar_monotonic": 359.379}
     },
     "bridge_4x1_c832_300s": {
-      "classification": "EM_EXECUCAO",
+      "classification": "PASS_CONVENCIONAL_REPLAY_MONOTONICO_INVALIDO",
       "directory": "E:/Luminor-SBC-evidence/bridge-c832-w300-i4-20261228-043550-9fff186ca6",
+      "result_sha256": "eacc2f1fd23f25ff5b3ac19017f888f1b2d7a69e2eb67bda865f74cbfbb7c329",
+      "conventional_audit": "audit.b6tSK8jO",
+      "monotonic_diagnostic": ".work/bridge-c832-9fff186ca6-monotonic-diagnostic.json",
+      "monotonic_diagnostic_sha256": "f2d7d9339ffc7466d2d2997bda878d8d56c66262d19c63d96b4bd008f9f7d7b9",
+      "ng_answer_cross_clocks_diagnostic": ".work/bridge-c832-9fff186ca6-ng-answer-order.json",
+      "ng_answer_cross_clocks_diagnostic_sha256": "81a303d4a8e5dd68644dc46d8457b400ef9489f76617e8388fb7e072e9347e42",
+      "ng_answer_cross_clocks_replay": ".work/replay-bridge-c832-9fff186ca6-ng-answer-order.py",
+      "ng_answer_cross_clocks_replay_sha256": "03f80a7fc89a8db4899b52815994602d4977f3f84ca9d74eccdaa05923099f7d",
       "calls_requested": 832,
       "configured_caps": 10,
       "seconds": 300,
       "instances": 4,
+      "scratch_mib": 768,
+      "active_average": 833.07,
+      "calls_completed": 3884,
+      "cdr_events": 19420,
+      "residual_ng_sessions": 0,
+      "sbc_cpu_seconds": 373.42,
+      "sbc_peak_rss_mib": 461.22,
+      "maximum_rtp_direction_p99_ms": 3.575,
+      "jitter_max_ms": {"ingress": 5.183, "egress": 5.396},
+      "generator_sipp_cpu_pct_of_allocated": 33.625,
+      "rtp_records": 64629762,
+      "stable_rtp_directions": 7628,
+      "ng_answer_minus_outbound_sip_200_us": {"original_wall": 482, "sidecar_wall": 482, "sidecar_monotonic": -80.915},
+      "monotonic_dialogue_shard": 7
+    },
+    "bridge_4x1_c832_1800s_preflight_projection": {
+      "seconds": 1800,
+      "projected_calls_completed": 18884,
+      "projected_control_packets": 340374,
+      "projected_wall_control_capture_mib": 226.68,
+      "control_packet_limit": 400000,
+      "control_file_mib_limit": 256,
+      "recorder_min_gib": 35.2,
+      "observed_e_drive_free_gib": 699.22
+    },
+    "bridge_4x1_c832_300s_repeat": {
+      "classification": "EM_EXECUCAO",
+      "directory": "E:/Luminor-SBC-evidence/bridge-c832-w300-i4-20261228-045642-b54d5e1b67",
+      "seconds": 300,
+      "calls_requested": 832,
+      "configured_caps": 10,
+      "instances": 4,
       "scratch_mib": 768
     },
-    "next": "Auditar c832 em cinco minutos. O c1000 passou no replay suplementar e ficou inválido pelo padrão convencional. Qualificar a captura monotônica e sua sobrecarga antes de nova tentativa de limite e pareamento."
+    "next": "Auditar uma repetição de c832/300 s. O par NG ANSWER e SIP 200 divergiu nas fontes. O c1000 passou no replay suplementar e ficou inválido pelo padrão convencional."
   },
   "ryzen_full_pass_through": {
     "classification": "PASS_FUNCIONAL_C32_PCMU_G729",
