@@ -8,6 +8,8 @@ Em c1000/120 s a 10 CAPS, o 4×1 concluiu 2.252 chamadas, com 187,53 s de CPU e 
 
 O G.729 c496/60 s a 10 CAPS confirmou no SBC completo 19,09% menos CPU/pacote do 2×2 em ordem 2×2 → 1×4, com +10,11% RSS. O par anterior tinha redução de 21,51%. A captura e o replay do 1×4 e do 2×2 passaram. Uma terceira rodada do 4×1 recuperou a cobertura e aprovou o par com 19,67% menos CPU/pacote, 4,84% mais RSS e RTP p99 de 2,219 ms. O próximo patamar é G.729 c600/90 s a 10 CAPS em 1×4 e 4×1, já em execução. [Resultados](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#pass-through-g729-c496-no-ryzen)
 
+No G.729 c600/90 s, ambos os executores passaram SIP, RTP e CDR e drenaram 1.552 chamadas a 10 CAPS. O 1×4 mediu CPU de 100,95 s, RSS de 312,91 MiB e RTP p99 de 3,781 ms. O 4×1 mediu 89,84 s, 416,61 MiB e 1,258 ms. O comparador exclui o par pela interrupção do controle Docker e da cobertura do host após esgotamento de C:. O SIPp encerrou. A próxima ação de capacidade depende de recuperar o disco e o daemon Docker. [Artefatos](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#comparação-acima-da-referência-ryzen)
+
 Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de continuidade:
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.

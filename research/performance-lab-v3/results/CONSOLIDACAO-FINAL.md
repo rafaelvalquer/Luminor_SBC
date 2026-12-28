@@ -176,6 +176,24 @@ Os ganhos elegíveis 2×2 e 4×1 vêm de pares com controles distintos. O RSS de
 
 Após qualificar o 4×1 em c496, o par 1×4 → 4×1 iniciou G.729 c600 a 10 CAPS por 90 s. A oferta fica 20% acima do patamar histórico c500. O teste permite medir capacidade e qualidade diretamente na bancada atual, com o mesmo perfil nos dois braços.
 
+O 1×4 c600 passou no executor com 1.552 chamadas concluídas, média de 601,011 ativas e 10 CAPS. CPU do SBC de 100,95 s, RSS de 312,91 MiB, SIP p99 de 11,254 ms e RTP p99 de até 3,781 ms. O recorder reteve 18.624.002 registros sem descartes. O 4×1 iniciou após a drenagem e exportou seu resultado depois que o controle do Docker deixou de responder.
+
+| Métrica G.729 c600/90 s a 10 CAPS | 1×4 | 4×1 |
+| --- | ---: | ---: |
+| Ativas em média / concluídas | 601,011 / 1.552 | 601,033 / 1.552 |
+| CPU do SBC / RTPengine, s | 100,95 / 94,66 | 89,84 / 83,70 |
+| CPU do SBC por pacote NG, µs | 18,908 | 16,827 |
+| RSS do SBC, MiB | 312,91 | 416,61 |
+| CPU do gerador, % de quatro vCPUs | 28,312 | 28,860 |
+| SIP p99 do gerador, ms | 11,254 | 32,585 |
+| RTP p50/p95/p99 no recorte de maior p99, ms | 0,274 / 1,898 / 3,781 | 0,117 / 0,819 / 1,258 |
+| Maior jitter RTP amostral, ms | 14,674 | 13,467 |
+| Descartes de captura SIP / RTP | 0 / 0 | 0 / 0 |
+| Sessões NG residuais | 0 | 0 |
+| Veredito do executor / bancada | PASS / cobertura registrada | PASS / ambiente inválido para pareamento |
+
+Os dois executores reconciliaram o CDR. O 4×1 consumiu 11,01% menos CPU por pacote e +33,14% RSS nos valores observados. Às 16:12:58 UTC, o lançador registrou timeout no Docker e encerrou a observação do host. O Windows reportou zero bytes livres em C: durante o incidente. A geração do 4×1 terminou e os arquivos foram exportados em E:. O marcador de interrupção impede o comparador de aprovar o par, mesmo com o resultado do executor intacto. As novas cargas ficam bloqueadas até recuperar espaço e controle do Docker. [Métricas, artefatos e hashes](../EXECUTION_STATE.json)
+
 ## Reprodução do par Bridge
 
 Execute em uma worktree completa da revisão experimental com o runtime selado, os binários Go dos serviços e o build do Console conforme o [guia do laboratório](https://github.com/rafaelvalquer/Luminor_SBC/blob/190bb183/research/performance-lab-v3/candidate/README.md#bancada-dedicada-para-capacidade). O recorte inicial usa o mesmo launcher de 190bb183 nos dois braços. O [preflight publicado](https://github.com/rafaelvalquer/Luminor_SBC/commit/ed89ef3b) antecipa a validação da duração e da packetização nas execuções futuras. Passou em nove casos no PowerShell e em revisão independente das fronteiras numéricas.

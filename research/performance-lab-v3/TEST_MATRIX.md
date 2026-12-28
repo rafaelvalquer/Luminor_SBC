@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.729 completo Ryzen c600/90 s a 10 CAPS | INVALID_MEASUREMENT para o par | Ambos concluíram 1.552 chamadas e tiveram zero descartes na captura. O controle do Docker parou no 4×1 após esgotar C:. [Evidências](results/CONSOLIDACAO-FINAL.md#comparação-acima-da-referência-ryzen) |
 | G.729 completo Ryzen c496/60 s a 10 CAPS, ordem 2×2 → 1×4 | PASS de eficiência | Par elegível, −19,09% CPU/pacote e +10,11% RSS. A repetição 4×1 com cobertura integral aprovou −19,67% CPU/pacote e +4,84% RSS frente ao 1×4. [Evidências](results/CONSOLIDACAO-FINAL.md#pass-through-g729-c496-no-ryzen) |
 | Bridge completo Ryzen c1000/120 s a 10 CAPS | INVALID_MEASUREMENT | 2.252 chamadas e zero descarte em cada braço. 4×1 RTP p99 10,917 ms. 1×4 passou replay suplementar sem alterar o resultado original. [Refinamento](results/CONSOLIDACAO-FINAL.md#refinamento-c1000-com-captura-ampliada) |
 | Bridge completo Ryzen c2000 a 10 CAPS, 1×4 e 4×1 | INVALID_MEASUREMENT | Duas tentativas com janela de 60 s recusadas no preflight. A 300 s, cada braço concluiu 5.052 chamadas e drenou a zero, com captura incompleta e RTP p99 acima do limite. [Matriz consolidada](results/CONSOLIDACAO-FINAL.md) |

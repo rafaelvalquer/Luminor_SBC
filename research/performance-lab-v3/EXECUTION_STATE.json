@@ -363,7 +363,7 @@
     }
   },
   "final_engine_g729_c600": {
-    "classification": "IN_PROGRESS",
+    "classification": "INVALID_PAIR_DOCKER_CONTROL_INTERRUPTED",
     "calls": 600,
     "caps": 10,
     "window_s": 90,
@@ -372,7 +372,44 @@
       4
     ],
     "revision": "0b9acc60",
-    "active_arm_directory": "E:/Luminor-SBC-evidence/passthrough_g729-c600-w90-i1-20261228-160642-6ae96dc244"
+    "control_completed_directory": "E:/Luminor-SBC-evidence/passthrough_g729-c600-w90-i1-20261228-160642-6ae96dc244",
+    "control_result_sha256": "925900c43283171d5a5cac22c64f185dd787707cb52b568ac1d788945c2c9a25",
+    "control_executor_classification": "PASS",
+    "control_metrics": {
+      "completed_calls": 1552,
+      "active_avg": 601.011,
+      "caps": 10,
+      "sbc_cpu_s": 100.95,
+      "sbc_rss_mib": 312.91,
+      "sip_p99_ms": 11.254,
+      "rtp_p99_max_ms": 3.781,
+      "wire_records": 18624002,
+      "wire_drops": 0
+    },
+    "candidate_completed_directory": "E:/Luminor-SBC-evidence/passthrough_g729-c600-w90-i4-20261228-161111-9b26e0d947",
+    "candidate_executor_classification": "PASS",
+    "candidate_result_sha256": "ac92acb1aa16d5346baa5f5beb4f28f47507effb12c057c0d6ef7a001330eb27",
+    "launcher_interruption_sha256": "cf41f4b6e8ce684aac3b40783ef1c9b93aaef7846faf53fd14cf82b4a5d7d308",
+    "launcher_interruption_utc": "2026-12-28T16:12:58.0519033+00:00",
+    "resource_label": "io.luminor.lab-run=9b26e0d947",
+    "candidate_metrics": {
+      "completed_calls": 1552,
+      "active_avg": 601.033,
+      "caps": 10,
+      "sbc_cpu_s": 89.84,
+      "sbc_rss_mib": 416.61,
+      "sip_p99_ms": 32.585,
+      "rtp_p99_max_ms": 1.258,
+      "wire_records": 18624002,
+      "wire_drops": 0
+    },
+    "host_blocker": {
+      "system_drive_free_bytes_observed": 0,
+      "workspace_drive_free_bytes_observed": 61427712,
+      "docker_status": "Windows pipe timeout",
+      "sipp_status": "Nenhum processo SIPp após a drenagem",
+      "resource_cleanup_status": "Pendente de confirmação do daemon"
+    }
   },
   "ryzen_rtp_pause_research": {
     "docker_server": "28.4.0",
