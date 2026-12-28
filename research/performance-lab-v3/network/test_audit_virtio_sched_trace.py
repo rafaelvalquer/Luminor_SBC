@@ -180,6 +180,7 @@ class OccupancyTest(unittest.TestCase):
             "idle": 100_000_000, "opensips": 100_000_000, "rtpengine": 0,
             "untracked": 50_000_000, "unknown": 0,
         })
+        self.assertEqual(wait["untracked_tid_scheduled_ns"], {"200": 50_000_000})
         self.assertEqual(wait["softirq"]["observed_ns"], 100_000_000)
 
     def test_does_not_attribute_wait_to_dispatch_cpu_without_pinned_cpu(self):
@@ -189,6 +190,7 @@ class OccupancyTest(unittest.TestCase):
         self.assertEqual(wait["dispatch_cpu"], 0)
         self.assertIsNone(wait["pinned_cpu"])
         self.assertNotIn("scheduled_ns", wait)
+        self.assertNotIn("untracked_tid_scheduled_ns", wait)
 
     def test_rejects_an_incomplete_switch_chain_and_events_outside_scope(self):
         incomplete = [line for line in OCCUPANCY_TRACE if "1.250000" not in line]

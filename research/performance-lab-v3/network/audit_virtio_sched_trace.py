@@ -305,7 +305,7 @@ def occupancy_intervals(events, tasks, occupancy_cpus):
                 if event.out != expected:
                     raise ValueError(f"cadeia sched_switch descontínua em CPU {cpu}")
                 owner = "idle" if expected == 0 else tasks.get(expected, {}).get("role", "untracked")
-                scheduled[cpu].append((start, event.at, owner))
+                scheduled[cpu].append((start, event.at, owner, expected))
             current[cpu] = (event.at, event.next)
     return scheduled, softirq, irq_stack, unpaired_exits
 
@@ -313,10 +313,20 @@ def occupancy_intervals(events, tasks, occupancy_cpus):
 def scheduled_durations(intervals, window):
     left, right = window
     by_category = dict.fromkeys(CPU_CATEGORIES, 0)
-    for start, end, category in intervals:
+    for start, end, category, _ in intervals:
         by_category[category] += max(0, min(end, right) - max(start, left))
     by_category["unknown"] = right - left - sum(by_category.values())
     return by_category
+
+
+def untracked_tid_durations(intervals, window):
+    left, right = window
+    by_tid = Counter()
+    for start, end, category, tid in intervals:
+        overlap = min(end, right) - max(start, left)
+        if category == "untracked" and overlap > 0:
+            by_tid[tid] += overlap
+    return {str(tid): duration for tid, duration in sorted(by_tid.items())}
 
 
 def union_duration(intervals):
@@ -368,6 +378,7 @@ def occupancy_report(events, tasks, by_tid, occupancy_cpus, window):
         }
         if pinned_cpu in occupancy_cpus:
             wait["scheduled_ns"] = scheduled_durations(scheduled[pinned_cpu], (start, end))
+            wait["untracked_tid_scheduled_ns"] = untracked_tid_durations(scheduled[pinned_cpu], (start, end))
             wait["softirq"] = softirq_durations(softirq[pinned_cpu], (start, end))
         poller_waits.append(wait)
     return {"cpus": cpus, "poller_longest_waits": poller_waits}
