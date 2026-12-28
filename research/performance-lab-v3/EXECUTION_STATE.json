@@ -685,6 +685,22 @@
     "ryzen_docker_api_timeout_seconds": 7,
     "next": "Confirmar API responsiva e reconciliar recursos da rodada anterior antes do canário Bridge 4x1 de 30 s."
   },
+  "ryzen_c752_instance_egress_pauses": {
+    "classification": "DIAGNOSTICO_OFFLINE",
+    "script": ".work/bridge-c752-egress-pauses-verified.py",
+    "script_sha256": "93f54a7f0fac71cd4d70bd5abbbd8dcaa4cebe0e678ff9a1c1a563810aeed94e",
+    "artifact": ".work/bridge-c752-egress-pauses-verified.json",
+    "artifact_sha256": "3744d96619f9ac5d327995972150b219df26f1c94b1f5a6b457c0183442f701b",
+    "verified_pcap_samples": 6,
+    "approved_300s_largest_observed_pause_ms": 20.906,
+    "approved_300s_pause_ng_port": 22253,
+    "approved_300s_matched_ingress_during_pause": 381,
+    "approved_300s_pause_pcap_boundary_frames": [125427, 128067],
+    "docker_wsl_kernel": "6.6.87.2-microsoft-standard-WSL2",
+    "tracefs_mounted": false,
+    "kernel_sched_schedstats": 0,
+    "next": "Qualificar rastreio de TIDs e CPU sincronizado ao PCAP com perda e sobrecarga medidas em canário."
+  },
   "ryzen_rc2_g729_second_decoder": {
     "classification": "FAIL_TONAL_REPRODUZIDO",
     "input_directory": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139",

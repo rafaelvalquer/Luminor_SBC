@@ -431,6 +431,23 @@ Nas mesmas janelas e com margem de 250 ms, os datagramas SIP/NG comuns ao PCAP e
 
 A evidência local está em `.work/bridge-c752-w1800-b06edf4f6f-rtp-tail-by-shard.json` com SHA-256 `846e5eb1bb9543300a35cafbd7c60d6376c0e6f614a339cc739c2dd8e3037a1a`.
 
+#### Pausas de egresso por instância
+
+O diagnóstico comparou três recortes de cada uma das duas rodadas c752 em 4×1 com SIPp 3.7.9. O pareamento usou shard, direção, sequência, timestamp RTP e SSRC, com payload idêntico. A contagem dos seis recortes coincidiu com a auditoria anterior de vínculo por diálogo. Os shards foram agrupados pelo set de trunk do resultado arquivado. As pausas usam o intervalo entre dois egressos consecutivos do conjunto de pares da mesma instância. Os ingressos foram contados entre esses dois timestamps.
+
+| Janela e recorte | Porta NG | Pausa de egresso | Ingressos pareados durante a pausa | Pares da pausa acima de 5 ms | Quadros que delimitam a pausa |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 300 s, segundo | 22253 | 20,906 ms | 381 | 381 | 125427 e 128067 |
+| 1.800 s, primeiro | 22250 | 6,253 ms | 274 | 274 | 136523 e 138132 |
+| 1.800 s, primeiro | 22253 | 5,925 ms | 318 | 318 | 148591 e 150180 |
+| 1.800 s, segundo | 22250 | 16,809 ms | 254 | 98 | 162505 e 164081 |
+
+Na janela de 300 s, a pausa de 20,906 ms atingiu os dois shards e ambas as direções da mesma instância. A variação de offset amostrada no controle do recorte foi de 0,073 ms. Naquele recorte, a mediana de ingressos no milissegundo anterior por pacote tardio da instância foi de 49, ante 58 para os demais pares. O resultado enfraquece a hipótese de que apenas um pico de densidade de entrada explique a pausa. O intervalo de 20,906 ms apareceu na rodada que passou no p99 por direção. O resultado oficial da rodada segue aprovado nos gates vigentes. A origem da pausa segue indeterminada entre captura, caminho de recepção, escalonamento e encaminhamento do RTPengine.
+
+O kernel WSL2 do Docker expôs suporte a Ftrace, tracepoints e schedstats na configuração. O pré-teste somente leitura encontrou `kernel.sched_schedstats=0` e o tracefs desmontado. Para o próximo diagnóstico, primeiro qualifique em canário a medição de runtime e espera dos TIDs por CPU em uma janela alinhada ao PCAP, com eventos descartados e custo do observador registrados. O diagnóstico de escalonamento existente é armamento isolado. Uma comparação de capacidade exige execução separada com os gates já estabelecidos.
+
+O script local é `.work/bridge-c752-egress-pauses-verified.py` e o resultado com os hashes dos seis PCAPs e quadros é `.work/bridge-c752-egress-pauses-verified.json`, SHA-256 `3744d96619f9ac5d327995972150b219df26f1c94b1f5a6b457c0183442f701b`.
+
 ## Resumo comparativo por bancada
 
 **Ryzen 9 5950X, Docker/WSL2.** Os patamares abaixo usam o SBC completo com o plano administrativo em execução. CPU em segundos dos processos do SBC e memória como RSS de pico do SBC. Os p99 SIP usam a captura monotônica de ingresso na janela sustentada e os RTP são os maiores por direção nos recortes. O jitter é o maior estimador por fluxo entre os recortes. Os replays das janelas aprovadas preservaram a sequência RTP na janela válida.

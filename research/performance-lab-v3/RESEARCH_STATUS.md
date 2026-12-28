@@ -2,6 +2,8 @@
 
 ## SBC completo
 
+A análise de seis recortes Bridge c752 encontrou uma pausa de egresso de 20,906 ms e 381 ingressos pareados na mesma instância durante a janela aprovada de cinco minutos. O controle Docker segue sem resposta. O diagnóstico de escalonamento em bancada está pendente. [Diagnóstico](results/SBC-COMPLETO.md#pausas-de-egresso-por-instância)
+
 O executor do Ryzen agora limita consultas Docker e registra `docker-control-interrupted.json` ao perder o controle. A revisão independente e as simulações offline passaram. O canário depende da recuperação do serviço, cuja consulta de versão excedeu sete segundos no Ryzen. [Executor 9417b40f](https://github.com/rafaelvalquer/Luminor_SBC/blob/9417b40f/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1)
 
 Ryzen Docker. Bridge 4×1 c752/300 s com SIPp 3.7.9 passou no executor e nos replays, com 3.804 chamadas e 57.212.162 registros RTP. O p99 RTP de até 4,263 ms e o jitter de até 13,494 ms descrevem a oferta com o gerador atualizado. O c832/90 s com SIPp 3.7.3 mantém a maior aprovação curta. A janela c752/1.800 s concluiu 18.804 chamadas e ficou inválida pela lacuna de 431,616 s no monitor do host e pela ordem NG no PCAP principal. O replay aprovou a continuidade RTP e a origem CDR. O primeiro recorte RTP reprovou p99 de ida com 5,458 ms. A cauda se concentrou nos pares de shards 0/4 e 3/7, em rajadas de 20 ms. [Diagnóstico](results/SBC-COMPLETO.md#concentração-da-cauda-rtp-por-shard) [Evidências](results/SBC-COMPLETO.md#bridge-c752-por-30-minutos)
