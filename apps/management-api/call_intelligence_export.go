@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -171,10 +170,9 @@ func readCallExportFacts(ctx context.Context, tx pgx.Tx, scope callSearchScope) 
 			item.Routing = &route
 		}
 		if mediaNumber != nil {
-			var media mediatrace.Attempt
-			if json.Unmarshal(mediaData, &media) != nil || !media.Valid() || int64(media.Number) != *mediaNumber ||
-				mediaObserved == nil || media.ObservedUS != *mediaObserved {
-				return nil, errors.New("invalid retained media observation")
+			media, err := decodeRetainedMediaAttempt(mediaData, *mediaNumber, mediaObserved)
+			if err != nil {
+				return nil, err
 			}
 			item.Media = &media
 		}

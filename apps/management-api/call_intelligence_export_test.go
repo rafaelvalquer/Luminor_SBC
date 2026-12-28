@@ -155,7 +155,7 @@ func TestCallExportPostgres(t *testing.T) {
 		t.Helper()
 		fact := mediatrace.Attempt{Number: attempt, ObservedUS: start, NGSessionSHA256: strings.Repeat("a", 64),
 			Ingress: mediatrace.Direction{RTCP: &mediatrace.Counters{Packets: 1}, Quality: &mediatrace.RTCPQuality{ReporterSSRC: 1, ReportedSourceSSRC: 2, Samples: 1, MOSTenths: mos}},
-			Egress:  mediatrace.Direction{RTP: &mediatrace.Counters{Packets: 1}}}
+			Egress:  mediatrace.Direction{RTP: &mediatrace.Counters{Packets: 1, Errors: int64(attempt - 1)}}}
 		data, err := json.Marshal(fact)
 		if err != nil {
 			t.Fatal(err)
@@ -208,6 +208,16 @@ func TestCallExportPostgres(t *testing.T) {
 	request("/export", params.Encode()+"&node=duplicate", operator, 400)
 
 	traceQuery := url.Values{"node": {node}, "boot": {"boot-a"}, "logical_call": {"call-001"}}
+	request("/media", traceQuery.Encode(), "", 401)
+	request("/media", traceQuery.Encode(), viewer, 403)
+	var media callMediaResult
+	if err := json.Unmarshal(request("/media", traceQuery.Encode(), operator, 200).Body.Bytes(), &media); err != nil ||
+		len(media.Attempts) != 2 || media.Truncated || media.Attempts[0].Number != 1 || media.Attempts[1].Number != 2 ||
+		media.Attempts[1].Egress.RTP == nil || media.Attempts[1].Egress.RTP.Errors != 1 {
+		t.Fatalf("unexpected media trace: %+v (%v)", media, err)
+	}
+	missingMedia := url.Values{"node": {node}, "boot": {"boot-a"}, "logical_call": {"missing"}}
+	request("/media", missingMedia.Encode(), operator, 404)
 	request("/routing", traceQuery.Encode(), "", 401)
 	request("/routing", traceQuery.Encode(), viewer, 403)
 	var trace callRoutingTraceResult
@@ -220,6 +230,20 @@ func TestCallExportPostgres(t *testing.T) {
 		t.Fatalf("first attempt evaluation was not returned: %+v", observed)
 	}
 	emptyQuery := url.Values{"node": {node}, "boot": {"boot-a"}, "logical_call": {"no-start"}}
+	if err := json.Unmarshal(request("/media", emptyQuery.Encode(), operator, 200).Body.Bytes(), &media); err != nil ||
+		media.Attempts == nil || len(media.Attempts) != 0 || media.Truncated {
+		t.Fatalf("unexpected media trace for a call without observations: %+v (%v)", media, err)
+	}
+	exec(`INSERT INTO luminor.call_media_attempt(node,boot,logical_call,attempt,observed_us,facts)
+		SELECT node,boot,'call-099',n,observed_us,jsonb_set(facts,'{attempt}',to_jsonb(n))
+		FROM luminor.call_media_attempt CROSS JOIN generate_series(1,$2::int) AS n
+		WHERE node=$1 AND boot='boot-a' AND logical_call='call-001' AND attempt=2`, node, callIntelligencePageSize+1)
+	limitedMedia := url.Values{"node": {node}, "boot": {"boot-a"}, "logical_call": {"call-099"}}
+	if err := json.Unmarshal(request("/media", limitedMedia.Encode(), operator, 200).Body.Bytes(), &media); err != nil ||
+		!media.Truncated || len(media.Attempts) != callIntelligencePageSize ||
+		media.Attempts[0].Number != 1 || media.Attempts[len(media.Attempts)-1].Number != callIntelligencePageSize {
+		t.Fatalf("unexpected truncated media trace: %+v (%v)", media, err)
+	}
 	if err := json.Unmarshal(request("/routing", emptyQuery.Encode(), operator, 200).Body.Bytes(), &trace); err != nil ||
 		trace.Attempts == nil || len(trace.Attempts) != 0 {
 		t.Fatalf("unexpected routing trace for a call without observations: %+v (%v)", trace, err)
@@ -296,6 +320,21 @@ func TestCallExportPostgres(t *testing.T) {
 		SELECT node,boot,logical_call,'',0,'cdr.started',$2,1 FROM luminor.commercial_session WHERE node=$1 AND logical_call LIKE 'more-%'`, node, start)
 	request("/export", params.Encode(), operator, 413)
 	exec(`DELETE FROM luminor.cdr_milestone WHERE node=$1 AND logical_call='more-900'`, node)
+	readExport(1000)
+	setMediaFact := func(field string, value int64) {
+		t.Helper()
+		exec(`UPDATE luminor.call_media_attempt SET facts=jsonb_set(facts,ARRAY[$2::text],to_jsonb($3::bigint))
+			WHERE node=$1 AND boot='boot-a' AND logical_call='call-001' AND attempt=2`, node, field, value)
+	}
+	setMediaFact("attempt", 99)
+	request("/media", traceQuery.Encode(), operator, 503)
+	request("/export", params.Encode(), operator, 503)
+	setMediaFact("attempt", 2)
+	setMediaFact("observed_us", start+1)
+	request("/media", traceQuery.Encode(), operator, 503)
+	request("/export", params.Encode(), operator, 503)
+	setMediaFact("observed_us", start)
+	request("/media", traceQuery.Encode(), operator, 200)
 	readExport(1000)
 	// Both readers reject facts that disagree with the persisted identity.
 	exec(`UPDATE luminor.call_routing_attempt SET facts=jsonb_set(facts,'{attempt}','99') WHERE node=$1 AND boot='boot-a' AND logical_call='call-001' AND attempt=2`, node)

@@ -44,30 +44,54 @@ func loadCallMediaTrace(ctx context.Context, pool *pgxpool.Pool, id callIntellig
 	if pool == nil {
 		return result, errors.New("database unavailable")
 	}
-	var data []byte
-	err := pool.QueryRow(ctx, `SELECT COALESCE(
-		(SELECT jsonb_agg(m.facts ORDER BY m.attempt)
-		 FROM (SELECT attempt, facts
-		       FROM luminor.call_media_attempt
-		       WHERE (node,boot,logical_call)=($1,$2,$3)
-		       ORDER BY attempt LIMIT $4) AS m), '[]'::jsonb)
-		FROM luminor.commercial_session
-		WHERE (node,boot,logical_call)=($1,$2,$3)`,
-		id.Node, id.Boot, id.Call, callIntelligencePageSize+1).Scan(&data)
+	rows, err := pool.Query(ctx, `SELECT m.attempt, m.observed_us, m.facts
+		FROM luminor.commercial_session AS c
+		LEFT JOIN LATERAL (
+		    SELECT attempt, observed_us, facts FROM luminor.call_media_attempt
+		    WHERE (node,boot,logical_call)=(c.node,c.boot,c.logical_call)
+		    ORDER BY attempt LIMIT $4
+		) AS m ON true
+		WHERE (c.node,c.boot,c.logical_call)=($1,$2,$3)
+		ORDER BY m.attempt`, id.Node, id.Boot, id.Call, callIntelligencePageSize+1)
 	if err != nil {
 		return result, err
 	}
-	if err := json.Unmarshal(data, &result.Attempts); err != nil {
+	defer rows.Close()
+	found := false
+	for rows.Next() {
+		found = true
+		var number, observed *int64
+		var raw []byte
+		if err := rows.Scan(&number, &observed, &raw); err != nil {
+			return result, err
+		}
+		if number == nil {
+			continue
+		}
+		attempt, err := decodeRetainedMediaAttempt(raw, *number, observed)
+		if err != nil {
+			return result, err
+		}
+		result.Attempts = append(result.Attempts, attempt)
+	}
+	if err := rows.Err(); err != nil {
 		return result, err
 	}
-	for index, attempt := range result.Attempts {
-		if !attempt.Valid() || index > 0 && attempt.Number <= result.Attempts[index-1].Number {
-			return result, errors.New("invalid retained media observation")
-		}
+	if !found {
+		return result, pgx.ErrNoRows
 	}
 	if len(result.Attempts) > callIntelligencePageSize {
 		result.Attempts = result.Attempts[:callIntelligencePageSize]
 		result.Truncated = true
 	}
 	return result, nil
+}
+
+func decodeRetainedMediaAttempt(raw []byte, number int64, observed *int64) (mediatrace.Attempt, error) {
+	var attempt mediatrace.Attempt
+	if json.Unmarshal(raw, &attempt) != nil || !attempt.Valid() || int64(attempt.Number) != number ||
+		observed == nil || attempt.ObservedUS != *observed {
+		return mediatrace.Attempt{}, errors.New("invalid retained media observation")
+	}
+	return attempt, nil
 }
