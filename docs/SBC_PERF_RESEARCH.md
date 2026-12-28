@@ -451,3 +451,6 @@ A prova de rede verificou uma chamada SIP e PCMA/RTCP sobre VLAN 802.1Q 173, com
 
 
 A prova funcional de peers públicos diretos e grupos IPv4/CIDR/FQDN passou em namespace isolado no Ryzen, com failover, PCMA e RTCP. Os 234 testes offline e os testes de corrida Go passaram. A hipótese e os baselines de CPS, latência, jitter, CPU e RAM seguem vigentes. O próximo passo é empacotar a composição com os avisos aprovados e repetir a instalação funcional do manifesto produzido.
+
+
+O bundle a545d18f passou preflight para rede privada e para IP público direto com mídia separada. As hipóteses e os baselines de CPS, latência, jitter, CPU e RAM continuam os mesmos. Próximo passo funcional após o P8 em andamento é repetir a instalação e a publicação do bundle licenciado no Ryzen.

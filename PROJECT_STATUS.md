@@ -29,6 +29,8 @@ A prova de IP público direto usou endereços TEST-NET sem NAT. O grupo de orige
 
 Os três pacotes próprios passaram a incluir o aviso de distribuição escolhido para a v0.1.0. A montagem local conferiu o conteúdo sob usr/share/doc e os avisos originais de dependências dos binários Go. [Licenciamento dos pacotes próprios](docs/installation/v0.1.0-qualification-report.md#avisos-nos-pacotes-próprios)
 
+O Alpha e8f20f98 e o bundle a545d18f passaram o preflight com o perfil legado e o de IP público direto com mídia em endereço separado. O CycloneDX reproduzível registra avisos nos 32 pacotes distribuídos. A instalação funcional desse manifesto está na fila do Ryzen. [Bundle com os avisos](docs/installation/v0.1.0-qualification-report.md#bundle-com-os-avisos-de-distribuição)
+
 Na regressão de alocação da P5, a base OpenSIPS 3.6.10 perdeu o diálogo e alterou o prazo. A candidata manteve ambos e liberou a trava. No retry, instalou a cópia antes de liberar o objeto anterior. Passaram a execução nativa e ASan/UBSan. O próximo gate acompanha a falha no fluxo SIP completo. [Teste e manifesto](docs/development/routing-p5.md#falha-de-alocação-ao-publicar-o-diálogo).
 
 O pacote `0a2901ce` completou o failover quando o 2xx suspenso retomou antes do prazo gerenciado. O ingresso recebeu 200 em 6,162 s e ambas as pernas encerraram com ACK e BYE/200. Os cinco cenários drenaram a zero, e o rollback restaurou os hashes de SIP e mídia. [PCAP, journal e hashes](docs/installation/v0.1.0-qualification-report.md#retomada-do-2xx-antes-do-prazo-no-pacote-p5).
