@@ -21,6 +21,8 @@ O Alpha 67ad3e7e compilou offline e o bundle 8a50af4d passou o preflight dos 32 
 
 A publicação conjunta de Opus e listeners nomeados em 8a50af4d restaurou o ativo anterior porque o SIP Ladder exigia contexto de um endereço e portas convencionais. A composição eee2a86b acrescenta o contexto b2 e a leitura dos binds nomeados na CLI. O bundle ea758077 passou o preflight. A prova instalada do contexto b2 segue pendente no Ryzen. [Regressão e nova candidata](docs/installation/v0.1.0-qualification-report.md#sip-ladder-com-listeners-nomeados)
 
+O backup da candidata 8a50af4d restaurou configuração e histórico mTLS em um segundo Debian 13 no Ryzen. As recusas por digest e chave passaram. Após o reboot, a API respondeu 200, quatro hashes conferiram, o Ladder preservou 20 mensagens e o RTPengine ficou vazio. [Backup e restauração](docs/installation/restored-clean-debian13.md#backup-restauração-e-reboot-em-8a50af4d)
+
 Na regressão de alocação da P5, a base OpenSIPS 3.6.10 perdeu o diálogo e alterou o prazo. A candidata manteve ambos e liberou a trava. No retry, instalou a cópia antes de liberar o objeto anterior. Passaram a execução nativa e ASan/UBSan. O próximo gate acompanha a falha no fluxo SIP completo. [Teste e manifesto](docs/development/routing-p5.md#falha-de-alocação-ao-publicar-o-diálogo).
 
 O pacote `0a2901ce` completou o failover quando o 2xx suspenso retomou antes do prazo gerenciado. O ingresso recebeu 200 em 6,162 s e ambas as pernas encerraram com ACK e BYE/200. Os cinco cenários drenaram a zero, e o rollback restaurou os hashes de SIP e mídia. [PCAP, journal e hashes](docs/installation/v0.1.0-qualification-report.md#retomada-do-2xx-antes-do-prazo-no-pacote-p5).

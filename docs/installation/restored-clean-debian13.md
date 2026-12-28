@@ -1,5 +1,13 @@
 # Restauração integrada em Debian 13 limpo
 
+## Backup, restauração e reboot em 8a50af4d
+
+Duas VMs Debian 13 sem NIC no Ryzen instalaram o bundle 8a50af4d com a revisão administrativa 67ad3e7e e schema PostgreSQL 23. Na origem, o perfil mTLS W2 foi publicado e completou uma chamada antes do backup. O manifesto do backup tem SHA-256 33ed5f989f2b1fec4d5c34736c4e93e25450b9a88a8cdd08d02c2647ec03a9ff. O destino montou o backup somente para leitura, recusou digest incorreto e chave TLS ausente, e preservou o estado nas duas recusas.
+
+A restauração válida recompôs os arquivos de configuração byte a byte, preservou dez mensagens TLS e registrou um recibo. Uma chamada mTLS no destino mostrou oito de oito amostras RTP nas verificações, zero descartes da captura e 20 mensagens no Ladder. Após reiniciar o destino, permaneceram o schema 23, as 20 mensagens, o recibo e quatro hashes de configuração. A API respondeu 200, as unidades exigidas estavam ativas e o RTPengine ficou com zero sessões. Os inventários dos dois guests coincidem com 501 pacotes, incluindo os 32 distribuídos.
+
+As evidências estão em LuminorP7Recovery:/root/luminor-p7/v010-restore-qualify.4lqU05. O índice da origem tem SHA-256 4605ee3c000b07b947a4b04b24dd33e15137ef95b601a45e5e2c1342da40bd75 e o do destino tem SHA-256 7fa9e266cb0943090c2d8a8bba04abfdf7c357a0c4df890997436110a3bb084b. O índice conjunto tem SHA-256 2ed6285726f4acc2628045036e4a1f3e1cbfc61f6c6fab44286301dfb113daab. A prova cobre o perfil mTLS W2 e o bundle 8a50af4d. A restauração da revisão com o novo contexto b2 requer o coletor compatível.
+
 ## Restauração do listener TLS e do histórico do Ladder
 
 Dois guests Debian 13 QEMU sem NIC instalaram o bundle de dez pacotes `629a8018` com o Alpha `76eb3a72`, schema 22 e módulos oficiais do OpenSIPS `3.6.10-1`. Cada guest recebeu sua própria PKI temporária de bancada nos mesmos caminhos absolutos. O snapshot do formato 2 incluiu a configuração Alpha, os journals, as filas e o PostgreSQL. Os arquivos da PKI ficaram fora do backup. O destino montou a imagem do backup somente para leitura e usou os helpers de captura e restauração compostas da revisão `0eb52917`.

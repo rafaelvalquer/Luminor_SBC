@@ -29,6 +29,8 @@ Prepare os índices autenticados Debian Trixie, Debian Security e Trixie Updates
 
 Para sinalização e mídia em IPv4 locais distintos, passe o bind SIP primário em `--private-ip` e o bind RTPengine em `--media-ip`. O valor de `interface` no arquivo de mídia deve usar o mesmo bind RTPengine, seguido de `!IPv4-anunciado` quando necessário. A instalação verifica os endereços provisionados no Linux. Se omitir `--media-ip`, o instalador usa `--private-ip` como referência de validação. O gerador de regras nftables aceita `--media-bind` para esse mesmo endereço e `--sip-listener TRANSPORTE:IPv4:PORTA` para enumerar os sockets SIP da política. Ele gera um arquivo para revisão da administração da rede.
 
+Para publicar uma revisão com SIP Ladder e listeners nomeados, instale primeiro o coletor com suporte a b2 e depois o launcher e o plano administrativo correspondentes. O coletor atualizado também aceita o formato b1 em uso. Antes de voltar para um coletor que entende somente b1, aplique uma revisão b1. Em candidatas locais anteriores ao b2, recrie e valide rascunhos com Ladder e listeners nomeados após a troca de compilador, pois o hash do artefato muda com o novo requisito de contexto.
+
 Para instalações a partir de ISO ou Cloud, a imagem Debian deve entregar o bundle verificado e usar `installer/install-v0.1.sh` como ponto de entrada. Os pipelines específicos de ISO e Cloud seguem pendentes.
 
 ### Inventário dos artefatos distribuídos
