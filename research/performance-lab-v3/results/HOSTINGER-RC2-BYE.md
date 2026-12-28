@@ -77,3 +77,15 @@ A auditoria de cabeçalhos mediu p99 INVITE→200 de 9,215 ms em Bridge e 8,515 
 ### Preflight de retomada
 
 Em 28/12/2026 às 02:17 UTC, o preflight sem carga aprovou os hashes da suíte Standard RC.2 corrigida e o orçamento do executor para 14+14 CAPS por 300 s. O host tinha kernel `6.12.118+deb13-amd64`, quatro vCPUs, 8.952 MiB de RAM disponível e 5,86 GiB livres em `/var/tmp` com o volume a 97% de uso. Após a drenagem da janela Bridge no Ryzen, o canário Standard em 1+1 CAPS por 10 s passou no executor. O controle de 300 s iniciou às 02:50 UTC com coleta passiva de CPU por vCPU. A aprovação depende de mídia, latência, CDR, drenagem e margem do gerador. [Evidências](../EXECUTION_STATE.json)
+
+### Terceira janela corrigida a 28 CAPS
+
+O controle Standard RC.2 manteve a biblioteca Reference no início e no fim. Completou 4.200 chamadas Bridge e 4.200 de transcoding a 14+14 CAPS em 300 s, com 102 sessões no pico NG amostrado e drenagem a zero. O executor confirmou 3.360.000 registros de mídia sem descartes, 40 janelas tonais aprovadas e 42.000 marcos CDR. O slice consumiu 189,491 s de CPU e atingiu 988.106.752 bytes de memória, com zero throttling. [Artefatos](../EXECUTION_STATE.json)
+
+| Latência interna | p50, ms | p95, ms | p99, ms |
+| --- | ---: | ---: | ---: |
+| Bridge | 1,296 | 2,707 | 4,979 |
+| Transcoding | 1,176 | 2,576 | 5,049 |
+| Total | 1,230 | 2,660 | 5,047 |
+
+O transcoding e o total excederam o gate de 5 ms. Os 29 intervalos completos de CPU entre 02:50:33 e 02:55:23 UTC registraram steal médio de 6,36% e 6,43% nas vCPUs do SBC, com máximos de 17,05% e 17,28%. A CPU do PostgreSQL registrou 24,66% de iowait médio. O gerador usou 18,45% da sua vCPU em média, excluídos idle, iowait e steal. A comparação de eficiência continua pendente de um controle que passe no mesmo orçamento e no mesmo limite de qualidade. [Artefatos](../EXECUTION_STATE.json)

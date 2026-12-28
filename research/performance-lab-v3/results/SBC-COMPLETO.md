@@ -126,6 +126,8 @@ O snapshot CDR corrigido passou em carga real. Conciliou 18.740 sessões, 93.700
 
 A rodada permaneceu inválida para capacidade. O primeiro recorte teve p99 RTP de 12,343 ms na ida e 11,820 ms na volta, com 375 direções acima de 5 ms de p95. A captura reteve 257.862.402 registros sem descartes pelo kernel. O executor recusou uma operação NG na ordem da janela de captura. O replay monotônico também reprovou a correlação das duas pernas SIP com um ciclo NG. A maior janela aprovada do perfil segue em cinco minutos. [Evidências](../EXECUTION_STATE.json)
 
+Na captura original, o ACK de uma operação NG ANSWER apareceu 187,159 µs antes da requisição. O mesmo par veio em ordem no sidecar monotônico, com a resposta 200,584 µs depois. O replay monotônico parou em outro diálogo, no qual o NG ANSWER apareceu 95,137 µs antes do 200 ao INVITE no egresso. Os dois diagnósticos identificam as condições exatas que interromperam os replays. A confirmação sob carga exige uma fonte adicional de ordem nas pontas.
+
 Após drenar a bancada, o canário de relógio verificou 2.000 transações SIP sintéticas entre sockets fixados nas vCPUs 28 e 16, com ordem de envio e recepção verificada nas pontas. A captura de parede fechou com zero descartes e ambos os relógios conservaram a ordem requisição/200. O canário não abriu sessões de mídia. A inversão observada no SBC em carga ainda precisa de reprodução com uma terceira fonte de ordem nas pontas. [Artefatos](../EXECUTION_STATE.json)
 
 #### Canários PCMU e G.729 no SBC completo

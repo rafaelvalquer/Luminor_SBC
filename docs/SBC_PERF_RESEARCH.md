@@ -6,6 +6,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O terceiro controle Standard RC.2 da Hostinger completou 8.400 chamadas a 14+14 CAPS por 300 s, com áudio, CDR e drenagem aprovados. O p99 interno de 5,049 ms no transcoding excedeu o limite de 5 ms. O mapeamento Reference foi preservado no início e no fim. A comparação de carga com Luminor segue dependente de um controle aprovado. O Bridge 4×1 em quatro vCPUs iniciou qualificação antes do c688/90 s. [Resultados](../research/performance-lab-v3/results/HOSTINGER-RC2-BYE.md#terceira-janela-corrigida-a-28-caps)
+
 O 1×8 G.729 c496/60 s no Ryzen passou nos sete gates e no replay com o gerador de duas vCPUs a 61,16%. O 2×4 concluiu a mesma carga e ficou fora do pareamento por timestamp RTP e correlação SIP/NG. Na repetição Bridge 2×2 c688/1.800 s, o snapshot CDR corrigido conciliou 93.700 eventos e marcos com o spool drenado. A rodada ficou inválida em latência RTP e correlação SIP/NG. O Bridge c688/300 s continua como a janela mais longa aprovada do perfil. [Resultados](../research/performance-lab-v3/results/SBC-COMPLETO.md)
 
 O perfil completo de oito vCPUs em `c8f03d64` passa nos canários G.729 c32/30 s para 1×8 e 2×4. Cada braço concluiu 384 chamadas, com PT 18, 1.920 marcos CDR e drenagem a zero. O orçamento tem duas vCPUs do gerador e será qualificado no c496 em execução. A repetição PCMU 2×2 c496 reprovou latência no primeiro recorte e foi excluída do comparativo. [Resultados](../research/performance-lab-v3/results/SBC-COMPLETO.md#perfil-completo-com-oito-vcpus-sbc)
