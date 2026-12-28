@@ -3015,6 +3015,8 @@ A versão v0.1.0 somente poderá ser considerada concluída quando for possível
 
 Use a [matriz de aceite](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010) para vincular as provas à revisão, à topologia e ao manifesto da candidata. A [auditoria da integração](docs/development/v0.1.0-finalization.md) registra as pendências. A finalização funcional aproveita as campanhas de carga já realizadas.
 
+O relatório de qualificação vincula as provas de distribuição, os avisos de licença, o SBOM e o histórico de codecs aos manifestos que passaram cada teste. A seção 50 exige a composição integral na candidata de entrega. [Resultados das candidatas](docs/installation/v0.1.0-qualification-report.md)
+
 1. Provisionar uma VM Debian Linux Minimal limpa.
 2. Acessar o servidor via SSH.
 3. Executar o instalador automatizado.
