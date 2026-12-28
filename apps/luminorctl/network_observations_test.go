@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/network"
@@ -31,6 +32,29 @@ func TestRevisionSocketsCompareExactAndWildcard(t *testing.T) {
 	}
 }
 
+func TestNamedRevisionSocketsUseDeclaredBinds(t *testing.T) {
+	artifact := "socket=udp:192.0.2.20:5062 as 198.51.100.20:6062\n" +
+		"socket=tls:192.0.2.21:5072 as 198.51.100.21:6072\n" +
+		"socket=tcp:192.0.2.22:5072\n"
+	sockets, err := revisionSockets(artifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filter := listenerFilter(true, sockets)
+	if strings.Count(filter, "sport = :5062") != 1 || strings.Count(filter, "sport = :5072") != 1 ||
+		strings.Contains(filter, ":6062") || strings.Contains(filter, ":6072") {
+		t.Fatalf("unexpected listener filter: %s", filter)
+	}
+	listeners := []listener{
+		{Transport: "udp", Address: "192.0.2.20", Port: 5062},
+		{Transport: "tcp", Address: "192.0.2.21", Port: 5072},
+	}
+	rows := compareRevisionSockets(sockets, nil, listeners)
+	if rows[0].Binding != "exact" || rows[1].Binding != "exact" || rows[2].Binding != "absent" {
+		t.Fatalf("unexpected named bindings: %+v", rows)
+	}
+}
+
 func TestRevisionSocketsUnavailableAndInvalid(t *testing.T) {
 	rows, err := revisionSockets("socket=udp:192.0.2.20:5060")
 	if err != nil {
@@ -45,7 +69,10 @@ func TestRevisionSocketsUnavailableAndInvalid(t *testing.T) {
 		"socket=udp:0.0.0.0:5060",
 		"socket=tls:hostname:5061",
 		"socket=unsupported:127.0.0.1:5060",
-		"socket=tls:192.0.2.20:7500",
+		"socket=tls:192.0.2.20:80",
+		"socket=hep_udp:127.0.0.1:7500",
+		"socket=udp:192.0.2.20:5062 as 198.51.100.20:6062 extra",
+		"socket=udp:192.0.2.20:5062 as 224.0.0.1:6062",
 	} {
 		if _, err := revisionSockets(wire); err == nil {
 			t.Fatalf("unsupported or unavailable socket was accepted: %q", wire)

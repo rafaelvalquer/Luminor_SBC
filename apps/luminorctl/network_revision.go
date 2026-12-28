@@ -26,7 +26,7 @@ type revisionNetwork struct {
 	Sockets  []revisionSocket `json:"sockets"`
 }
 
-func compareNetworkRevision(ctx context.Context, report localNetwork, revision int64, tokenPath string) (*revisionNetwork, error) {
+func readNetworkRevision(ctx context.Context, revision int64, tokenPath string) (*revisionNetwork, error) {
 	token, err := readAccessToken(tokenPath)
 	if err != nil {
 		return nil, err
@@ -47,11 +47,12 @@ func compareNetworkRevision(ctx context.Context, report localNetwork, revision i
 	if err != nil {
 		return nil, err
 	}
-	return &revisionNetwork{revision, compareRevisionSockets(sockets, report.Interfaces, report.Listeners)}, nil
+	return &revisionNetwork{revision, sockets}, nil
 }
 
 // The revision stores the compiler's canonical socket directives as part of its immutable artifact.
 func revisionSockets(artifact string) ([]revisionSocket, error) {
+	const maxRevisionSockets = 34 // 32 named SIP listeners plus internal SIP and HEP.
 	var sockets []revisionSocket
 	for line := range strings.SplitSeq(artifact, "\n") {
 		value, ok := strings.CutPrefix(strings.TrimSpace(line), "socket=")
@@ -59,17 +60,25 @@ func revisionSockets(artifact string) ([]revisionSocket, error) {
 			continue
 		}
 		transport, endpoint, _ := strings.Cut(value, ":")
+		endpoint, announced, alias := strings.Cut(endpoint, " as ")
 		address, err := netip.ParseAddrPort(endpoint)
-		if err != nil || address.Addr().Zone() != "" || address.Addr().IsUnspecified() || len(sockets) >= 16 {
+		if err != nil || !validRevisionSocketAddress(address) || len(sockets) >= maxRevisionSockets {
 			return nil, errors.New("artefato sem sockets canônicos verificáveis")
 		}
-		port := address.Port()
-		known := transport == "udp" && (port == 5060 || port == 15060) ||
-			transport == "tcp" && port == 5060 ||
-			transport == "tls" && port == 5061 ||
-			transport == "hep_udp" && port == 9061
-		if !known {
-			return nil, errors.New("socket da revisão fora do inventário de portas conhecido")
+		switch transport {
+		case "udp", "tcp", "tls":
+			if alias {
+				advertised, err := netip.ParseAddrPort(announced)
+				if err != nil || !validRevisionSocketAddress(advertised) {
+					return nil, errors.New("alias anunciado do socket inválido")
+				}
+			}
+		case "hep_udp":
+			if alias || address.Port() != 9061 {
+				return nil, errors.New("socket HEP da revisão inválido")
+			}
+		default:
+			return nil, errors.New("transporte do socket da revisão desconhecido")
 		}
 		sockets = append(sockets, revisionSocket{Transport: transport, Address: address.Addr().Unmap(), Port: address.Port()})
 	}
@@ -77,6 +86,11 @@ func revisionSockets(artifact string) ([]revisionSocket, error) {
 		return nil, errors.New("artefato sem sockets canônicos verificáveis")
 	}
 	return sockets, nil
+}
+
+func validRevisionSocketAddress(endpoint netip.AddrPort) bool {
+	ip := endpoint.Addr().Unmap()
+	return endpoint.Port() >= 1024 && ip.Zone() == "" && ip.IsValid() && !ip.IsUnspecified() && !ip.IsMulticast()
 }
 
 func compareRevisionSockets(expected []revisionSocket, inventory *network.Inventory, listeners []listener) []revisionSocket {

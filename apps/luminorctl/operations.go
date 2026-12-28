@@ -80,15 +80,28 @@ func boundedCommand(ctx context.Context, program string, args ...string) ([]byte
 }
 
 func observeListeners(ctx context.Context) ([]listener, error) {
-	return observeListenerScope(ctx, false)
+	return observeListenerScope(ctx, false, nil)
 }
 
-func observeListenerScope(ctx context.Context, includeRevisionSockets bool) ([]listener, error) {
-	filter := "( sport = :5060 or sport = :5061 or sport = :8080 or sport = :5432 or sport = :18888 or sport = :2223 or sport = :22230 or sport = :22231"
+func listenerFilter(includeRevisionSockets bool, expected []revisionSocket) string {
+	ports := []uint16{5060, 5061, 8080, 5432, 18888, 2223, 22230, 22231}
 	if includeRevisionSockets {
-		filter += " or sport = :9061 or sport = :15060"
+		ports = append(ports, 9061, 15060)
 	}
-	data, err := boundedCommand(ctx, "/usr/bin/ss", "-H", "-lntu", filter+" )")
+	for _, item := range expected {
+		if !slices.Contains(ports, item.Port) {
+			ports = append(ports, item.Port)
+		}
+	}
+	terms := make([]string, 0, len(ports))
+	for _, port := range ports {
+		terms = append(terms, "sport = :"+strconv.FormatUint(uint64(port), 10))
+	}
+	return "( " + strings.Join(terms, " or ") + " )"
+}
+
+func observeListenerScope(ctx context.Context, includeRevisionSockets bool, expected []revisionSocket) ([]listener, error) {
+	data, err := boundedCommand(ctx, "/usr/bin/ss", "-H", "-lntu", listenerFilter(includeRevisionSockets, expected))
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +146,7 @@ func dnsServers() ([]string, error) {
 	return addresses, nil
 }
 
-func networkCheck(ctx context.Context, includeRevisionSockets bool) localNetwork {
+func networkCheck(ctx context.Context, includeRevisionSockets bool, expected []revisionSocket) localNetwork {
 	report := localNetwork{Schema: schemaVersion, Errors: []string{}}
 	if inventory, err := network.CollectInterfaces(); err == nil && len(inventory.Interfaces) <= 128 {
 		report.Interfaces = &inventory
@@ -161,7 +174,7 @@ func networkCheck(ctx context.Context, includeRevisionSockets bool) localNetwork
 	} else {
 		report.Errors = append(report.Errors, "dns")
 	}
-	if listeners, err := observeListenerScope(ctx, includeRevisionSockets); err == nil {
+	if listeners, err := observeListenerScope(ctx, includeRevisionSockets, expected); err == nil {
 		report.Listeners = listeners
 	} else {
 		report.Errors = append(report.Errors, "listeners")
@@ -447,7 +460,18 @@ func operationsCommand(ctx context.Context, args []string, out, errOut io.Writer
 				if selected && *revision <= 0 {
 					return usageError("--revision exige ID positivo")
 				}
-				report := networkCheck(ctx, *revision > 0)
+				var revisionErr error
+				var expected *revisionNetwork
+				if *revision > 0 {
+					probe, stop := context.WithTimeout(ctx, time.Second)
+					expected, revisionErr = readNetworkRevision(probe, *revision, *tokenPath)
+					stop()
+				}
+				var sockets []revisionSocket
+				if expected != nil {
+					sockets = expected.Sockets
+				}
+				report := networkCheck(ctx, *revision > 0, sockets)
 				if *mediaConfig != "" {
 					declaration, err := readMediaDeclarations(*mediaConfig)
 					if err != nil {
@@ -457,17 +481,15 @@ func operationsCommand(ctx context.Context, args []string, out, errOut io.Writer
 						report.MediaDeclarations = declaration
 					}
 				}
-				var revisionErr error
-				if *revision > 0 {
-					probe, stop := context.WithTimeout(ctx, time.Second)
-					report.Revision, revisionErr = compareNetworkRevision(probe, report, *revision, *tokenPath)
-					stop()
-					if revisionErr != nil {
-						report.Errors = append(report.Errors, "expected_revision")
-					}
+				if expected != nil {
+					expected.Sockets = compareRevisionSockets(sockets, report.Interfaces, report.Listeners)
+					report.Revision = expected
+				}
+				if revisionErr != nil {
+					report.Errors = append(report.Errors, "expected_revision")
 				}
 				if !jsonOutput {
-					fmt.Fprintln(w, "Rede local · inventário e listeners nas portas convencionais")
+					fmt.Fprintln(w, "Rede local · inventário de interfaces e listeners consultados")
 				}
 				if err := emit(w, report); err != nil {
 					return err
