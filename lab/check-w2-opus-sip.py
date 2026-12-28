@@ -22,6 +22,7 @@ EXPECT = SIP["expect"]
 CALL = DEPLOY["call"]
 CONFIG = Path("/etc/luminor/sbc/opensips.cfg")
 MEDIA = Path("/etc/luminor/sbc/rtpengine.conf")
+RUNTIME = Path("/run/luminor-sbc-signaling/opensips.cfg")
 EXECUTOR = "luminor-sbc-deploy.service"
 LADDER_TABLE = "luminor.sip_trace_message"
 
@@ -162,7 +163,10 @@ def main():
     parser.add_argument("profile", type=Path)
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--named-fqdn", action="store_true")
+    parser.add_argument("--check-b2-rollback", action="store_true")
     args = parser.parse_args()
+    if args.check_b2_rollback and not args.named_fqdn:
+        parser.error("--check-b2-rollback requires --named-fqdn")
     assert {path.name for path in Path("/sys/class/net").iterdir()} == {"lo"}, "isolated guest required"
     baseline_profile = json.loads(args.profile.read_text())
     profile = {**baseline_profile, "media_profiles": {
@@ -221,7 +225,13 @@ def main():
         (args.evidence / f"opus-{route}.json").write_text(json.dumps(report, indent=2) + "\n")
     if args.named_fqdn:
         confirm_named_ladder(after_id, args.evidence)
-    DEPLOY["publish"]("rollback", baseline, active, EXECUTOR, CONFIG, token)
+    active = DEPLOY["publish"]("rollback", baseline, active, EXECUTOR, CONFIG, token)
+    if args.check_b2_rollback:
+        assert "# luminor-ladder-bind-context: b1" in RUNTIME.read_text().splitlines()
+        active = DEPLOY["publish"]("rollback", revision, active, EXECUTOR, CONFIG, token)
+        assert "# luminor-ladder-bind-context: b2" in RUNTIME.read_text().splitlines()
+        DEPLOY["publish"]("rollback", baseline, active, EXECUTOR, CONFIG, token)
+        assert "# luminor-ladder-bind-context: b1" in RUNTIME.read_text().splitlines()
     assert "# luminor-requires: fixed-transcode-opus-v3" not in CONFIG.read_text()
     assert media_hash == sha256(MEDIA.read_bytes()).hexdigest()
     CALL("POST", "auth/logout", 204, token=token)
