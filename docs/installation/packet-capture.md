@@ -1,6 +1,6 @@
 # Packet Capture no Console 2.0
 
-O executor local usa `tcpdump` e o Console chama a Management API. A API autentica a sessão, verifica a permissão da ação e transmite o PCAP por streaming. Ela continua com seu usuário dinâmico e sem capabilities. O PCAP fica em armazenamento privado do nó e tem acesso por proprietário. O instalador e o login conservam a captura desabilitada até o provisionamento explícito abaixo.
+O executor local usa `tcpdump` e o Console chama a Management API. A API autentica a sessão, verifica a permissão da ação e transmite o PCAP por streaming. A identidade do serviço da API recebe acesso ao socket sem capabilities de rede. O PCAP fica em armazenamento privado do nó e tem acesso por proprietário. O instalador e o login conservam a captura desabilitada até o provisionamento explícito abaixo.
 
 ## Provisionamento do nó
 

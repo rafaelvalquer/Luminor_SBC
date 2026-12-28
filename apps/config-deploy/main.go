@@ -284,18 +284,24 @@ func restore(previous []byte, mode os.FileMode) error {
 
 func replaceRestoredConfig(staged, destination string, previous []byte, launcher string) error {
 	const marker = "# luminor-requires: b2b-setup-retention-v1"
+	needsRetention, needsOpus := false, false
 	for _, line := range bytes.Split(previous, []byte{'\n'}) {
 		line = bytes.TrimSpace(line)
 		directive := bytes.HasPrefix(line, []byte("modparam")) && bytes.Contains(line, []byte(`"setup_retention"`))
-		if string(line) != marker && !directive {
-			continue
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
+		needsRetention = needsRetention || string(line) == marker || directive
+		needsOpus = needsOpus || string(line) == configuration.FixedOpusV3Marker
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if needsRetention {
 		if err := exec.CommandContext(ctx, launcher, "--check-setup-retention-artifact", staged).Run(); err != nil {
 			return fmt.Errorf("previous configuration requires a compatible OpenSIPS setup retention pair: %w", err)
 		}
-		break
+	}
+	if needsOpus {
+		if err := exec.CommandContext(ctx, launcher, "--check-opus-v3-artifact", staged).Run(); err != nil {
+			return fmt.Errorf("previous configuration requires the negotiated Opus v3 runtime: %w", err)
+		}
 	}
 	return os.Rename(staged, destination)
 }

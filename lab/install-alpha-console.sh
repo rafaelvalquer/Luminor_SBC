@@ -119,6 +119,11 @@ if (( package_query_status > 1 )); then
     exit 69
 fi
 IFS=$'\t' read -r modules_status runtime_kind <<<"$package_info"
+if [[ -e /usr/lib/luminor/sbc/b2b-fixed-opus-v3.sha256 ]] &&
+   ! python3 -B "$source/opensips/compile-trunks.py" --help | grep -Fq -- '--negotiated-v3'; then
+    echo 'O Alpha selecionado precisa do compilador Opus W2 v3.' >&2
+    exit 69
+fi
 paired_runtime=0
 if [[ -n $runtime_kind || -e $launcher_manifest || -L $launcher_manifest ||
       -e $engine_dir/runtime-sha256.txt || -L $engine_dir/runtime-sha256.txt ||

@@ -121,6 +121,14 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 	if os.Getenv("LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL") != "" {
 		flags = append(flags, "--media-observations")
 	}
+	opusV3, err := configuration.FixedOpusV3Enabled()
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "negotiated Opus compiler contract unavailable"})
+		return
+	}
+	if opusV3 {
+		flags = append(flags, "--negotiated-v3")
+	}
 	compileArgs := append([]string{"-I", compilerPath, input, "--out", output}, flags...)
 	command := exec.CommandContext(ctx, "/usr/bin/python3", compileArgs...)
 	var diagnostics compilerDiagnosticsBuffer

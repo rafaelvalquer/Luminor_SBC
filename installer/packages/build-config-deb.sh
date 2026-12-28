@@ -22,8 +22,8 @@ approved_modules=
 approved_media=
 w2_deferred_pair=0
 if [[ ${3:-} == --w2-deferred-pair ]]; then
-    if (($# != 7)) || [[ $version != *+w2deferred1 ]]; then
-        printf '%s\n' '--w2-deferred-pair requires two approved engine packages, their SHA-256 digests, and a +w2deferred1 version.' >&2
+    if (($# != 7)) || [[ $version != *+w2deferred[12] ]]; then
+        printf '%s\n' '--w2-deferred-pair requires approved engine packages, their SHA-256 digests, and a supported deferred version.' >&2
         exit 2
     fi
     w2_deferred_pair=1
@@ -97,7 +97,10 @@ if ((w2_deferred_pair)) || { (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; }
             exit 1
         fi
         case "$fixed_codec_capability" in
-            ''|negotiated-v1|negotiated-v2) ;;
+            ''|negotiated-v1|negotiated-v2)
+                [[ $version == *+w2deferred1 ]] || { echo 'W2 v2 capabilities require +w2deferred1' >&2; exit 1; } ;;
+            negotiated-v3)
+                [[ $version == *+w2deferred2 ]] || { echo 'Opus v3 capability requires +w2deferred2' >&2; exit 1; } ;;
             *) echo 'Unsupported OpenSIPS W2 fixed codec capability' >&2; exit 1 ;;
         esac
         case "$setup_retention_capability" in
@@ -262,6 +265,9 @@ if ((w2_deferred_pair)); then
             exit 1
         fi
         sed -i "s/^fixed_codec_deferred_release=0$/fixed_codec_deferred_release=${fixed_codec_capability#negotiated-v}/" "$launcher"
+        if [[ $fixed_codec_capability == negotiated-v3 ]]; then
+            install -m 0644 "$release/opensips-runtime-v1.sha256" "$release/b2b-fixed-opus-v3.sha256"
+        fi
     fi
     sed -i 's/^DEFERRED_PAIR_RELEASE = False$/DEFERRED_PAIR_RELEASE = True/' "$media_launcher"
     install -Dm0755 "$root/installer/verify-w2-deferred-runtime.sh" "$release/verify-w2-deferred-runtime.sh"

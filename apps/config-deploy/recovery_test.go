@@ -7,7 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
 )
 
 func TestReplaceRestoredConfigChecksRetentionBeforeRename(t *testing.T) {
@@ -24,6 +27,8 @@ func TestReplaceRestoredConfigChecksRetentionBeforeRename(t *testing.T) {
 		{"launcher rejects the installed pair", marker + "\n", "69", 69},
 		{"retention directive without marker still requires preflight", "modparam(\"b2b_logic\", \"setup_retention\", 1)\n", "69", 69},
 		{"older launcher has no capability check", marker + "\n", "2", 2},
+		{"compatible launcher approves Opus v3", configuration.FixedOpusV3Marker + "\n", "0", 0},
+		{"older launcher refuses Opus v3 before rename", configuration.FixedOpusV3Marker + "\n", "2", 2},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			folder := t.TempDir()
@@ -35,11 +40,16 @@ func TestReplaceRestoredConfigChecksRetentionBeforeRename(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			check := "setup-retention"
+			pattern := `^# luminor-requires: b2b-setup-retention-v1$|^modparam\(.*"setup_retention"`
+			if strings.Contains(test.previous, configuration.FixedOpusV3Marker) {
+				check, pattern = "opus-v3", "^"+configuration.FixedOpusV3Marker+"$"
+			}
 			script := `#!/bin/sh
 set -eu
-test "$1" = --check-setup-retention-artifact
+test "$1" = --check-` + check + `-artifact
 test "$2" = "${0%/*}/staged.cfg"
-grep -Eq '^# luminor-requires: b2b-setup-retention-v1$|^modparam\(.*"setup_retention"' "$2"
+grep -Eq '` + pattern + `' "$2"
 grep -Fxq 'active configuration' "${0%/*}/active.cfg"
 exit ` + test.launcherStatus + "\n"
 			if err := os.WriteFile(launcher, []byte(script), 0700); err != nil {

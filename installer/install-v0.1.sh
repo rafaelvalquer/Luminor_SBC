@@ -221,10 +221,10 @@ if ((deferred_pair)); then
     [[ $w2_capture_id ]] || die 'candidate packages require explicit RTCP W2 capture'
     pair_version=${release_versions[luminor-sbc-config]}
     fixed_codec_capability=${fixed_codec_markers[luminor-sbc-config]}
-    [[ $pair_version == *+w2deferred1 ]] || die 'invalid RTCP W2 deferred pair version'
-    [[ -z $fixed_codec_capability || $fixed_codec_capability == negotiated-v1 ||
-        $fixed_codec_capability == negotiated-v2 ]] ||
-        die 'unsupported W2 fixed codec capability'
+    case "$pair_version:$fixed_codec_capability" in
+        *+w2deferred1:|*+w2deferred1:negotiated-v[12]|*+w2deferred2:negotiated-v3) ;;
+        *) die 'unsupported W2 fixed codec capability or pair version' ;;
+    esac
     for package in "${deferred_packages[@]}"; do
         [[ ${deferred_markers[$package]} == sip-ng-receipts-v1 &&
            ${release_versions[$package]} == "$pair_version" ]] ||
@@ -399,6 +399,7 @@ PY
 seed=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 compile=(python3 -B "$work/alpha/opensips/compile-trunks.py" "$work/profile.json" --out "$work/config/opensips.cfg")
 if ((ng_context_identity)); then compile+=(--ng-context-identity); fi
+if ((w2_deferred)) && [[ $fixed_codec_capability == negotiated-v3 ]]; then compile+=(--negotiated-v3); fi
 if [[ $w2_capture_id ]]; then
     ((declared)) || die 'RTCP W2 requires standard observability'
     compile+=(--rc2-draft --media-observations)
@@ -664,7 +665,7 @@ installed_ready() {
     if ((w2_deferred)); then
         grep -Fqx 'modparam("rtp_relay", "codec_transactions", 1)' /run/luminor-sbc-signaling/opensips.cfg &&
             grep -Fqx 'modparam("rtp_relay", "codec_deferred_reoffers", 1)' /run/luminor-sbc-signaling/opensips.cfg || return 1
-        if [[ $fixed_codec_capability == negotiated-v2 ]]; then
+        if [[ $fixed_codec_capability == negotiated-v[23] ]]; then
             grep -Fqx 'modparam("b2b_entities", "passthru_prack", 1)' /run/luminor-sbc-signaling/opensips.cfg &&
                 grep -Fqx 'modparam("rtp_relay", "codec_reliable_reoffers", 1)' /run/luminor-sbc-signaling/opensips.cfg || return 1
         fi

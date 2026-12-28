@@ -356,13 +356,15 @@ if ((durable)); then
     printf '[Service]\nEnvironmentFile=%s\n' "$compiler_env" >/etc/systemd/system/luminor-sbc-agent.service.d/observability.conf
     chmod 0644 /etc/systemd/system/luminor-sbc-agent.service.d/observability.conf
     if [[ $w2_journal ]]; then
-        install -d -m 0755 /etc/systemd/system/luminor-sbc-deploy.service.d
-        printf '[Service]\nEnvironment=LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=%s\n' "$w2_journal" \
-            >/etc/systemd/system/luminor-sbc-deploy.service.d/rtcp-w2.conf
-        if ((w2_deferred)); then
-            printf '%s\n' 'Environment=LUMINOR_RTCP_W2_DEFERRED=1' >>/etc/systemd/system/luminor-sbc-deploy.service.d/rtcp-w2.conf
-        fi
-        chmod 0644 /etc/systemd/system/luminor-sbc-deploy.service.d/rtcp-w2.conf
+        for unit in deploy.service deploy-recover@.service; do
+            dropin=/etc/systemd/system/luminor-sbc-$unit.d
+            install -d -m 0755 "$dropin"
+            {
+                printf '[Service]\nEnvironment=LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=%s\n' "$w2_journal"
+                if ((w2_deferred)); then printf '%s\n' 'Environment=LUMINOR_RTCP_W2_DEFERRED=1'; fi
+            } >"$dropin/rtcp-w2.conf"
+            chmod 0644 "$dropin/rtcp-w2.conf"
+        done
     fi
 fi
 systemctl daemon-reload

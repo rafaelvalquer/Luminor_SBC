@@ -7,10 +7,10 @@ mode=${1:-}
 config=${2:-}
 destination=${3:-}
 case "$mode" in
-    --check|--check-w2-artifact|--check-ng-identity-artifact|--check-setup-retention-artifact)
+    --check|--check-w2-artifact|--check-ng-identity-artifact|--check-setup-retention-artifact|--check-opus-v3-artifact)
         (( $# == 2 )) || exit 2 ;;
     --prepare|--start|--activate) (( $# == 3 )) || exit 2 ;;
-    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --check-w2-artifact CONFIG | --check-setup-retention-artifact CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
+    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --check-w2-artifact CONFIG | --check-setup-retention-artifact CONFIG | --check-opus-v3-artifact CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
 esac
 
 ng_identity_manifest=$(dirname -- "$0")/b2b-ng-context-identity-v1.sha256
@@ -181,7 +181,22 @@ case "$w2_deferred" in
         ;;
     *) echo 'LUMINOR_RTCP_W2_DEFERRED must be 0 or 1' >&2; exit 69 ;;
 esac
-if [[ $w2_deferred == 1 && $fixed_codec_deferred_release != 1 && $fixed_codec_deferred_release != 2 ]] &&
+opus_requirements=$(LC_ALL=C awk '$0 == "# luminor-requires: fixed-transcode-opus-v3" { count++ } END { print count+0 }' "$config")
+if [[ $opus_requirements != 0 || $mode == --check-opus-v3-artifact ]]; then
+    opus_manifest=$(dirname -- "$0")/b2b-fixed-opus-v3.sha256
+    if [[ $opus_requirements != 1 || $w2_deferred != 1 || $fixed_codec_deferred_release != 3 ||
+          ! -f $opus_manifest || -L $opus_manifest ||
+          $(stat -c '%u:%g:%a:%h' -- "$opus_manifest") != 0:0:644:1 ]] ||
+       ! cmp -s -- "$opus_manifest" "$release_manifest"; then
+        echo 'Fixed Opus transcoding requires the approved negotiated-v3 W2 pair and its activation' >&2
+        exit 69
+    fi
+    if [[ $mode == --check-opus-v3-artifact ]]; then
+        bash "$(dirname -- "$0")/verify-w2-deferred-runtime.sh"
+        exit 0
+    fi
+fi
+if [[ $w2_deferred == 1 && $fixed_codec_deferred_release != [123] ]] &&
     LC_ALL=C grep -Eq \
     '^# luminor-requires: fixed-transcode-policy-v1$|^[[:space:]]*b2b_reject_policy_answer\(\);[[:space:]]*$' -- "$config"; then
     echo 'Fixed transcoding profiles require support in RTCP W2 deferred reoffers' >&2
@@ -209,7 +224,7 @@ render_w2() {
     LC_ALL=C awk -v enabled="$enabled" -v journal="$w2_journal" -v storage="$w2_storage" \
         -v combined="$w2_deferred" -v codec_release="$fixed_codec_deferred_release" '
         BEGIN {
-            reliable = combined && codec_release == 2
+            reliable = combined && (codec_release == 2 || codec_release == 3)
             observations = "modparam(\"rtp_relay\", \"media_observations\", 1)"
             media = "    subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\", \"flatstore:" storage "/routing/events.log\");"
         }
@@ -634,6 +649,9 @@ while IFS= read -r requirement; do
         '# luminor-requires: fixed-transcode-policy-v1')
             # The W2 compatibility gate above checks this marker before rendering.
             # opensips -C verifies the policy command against the selected modules.
+            ;;
+        '# luminor-requires: fixed-transcode-opus-v3')
+            [[ $opus_requirements == 1 ]] || exit 69
             ;;
         '# luminor-requires:'*)
             echo 'Unsupported Luminor OpenSIPS capability' >&2

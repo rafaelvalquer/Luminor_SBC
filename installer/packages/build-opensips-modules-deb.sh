@@ -26,6 +26,11 @@ if [[ ${LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE:-0} != 0 ]]; then
 fi
 deferred_w2=0
 if [[ ${3:-} == --rtcp-w2-deferred ]]; then deferred_w2=1; fi
+opus_v3=${LUMINOR_OPENSIPS_NEGOTIATED_V3:-0}
+[[ $opus_v3 == 0 || ( $opus_v3 == 1 && $deferred_w2 == 1 ) ]] || {
+    echo 'Negotiated Opus v3 requires a W2 deferred package.' >&2
+    exit 2
+}
 ordered_shutdown=${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-$deferred_w2}
 if [[ $ordered_shutdown != 0 && $ordered_shutdown != 1 ]]; then
     printf '%s\n' 'LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE must be 0 or 1.' >&2
@@ -41,7 +46,11 @@ if [[ $version == *+w2deferred* ]]; then
     echo 'Pass a base Debian version outside the reserved +w2deferred namespace.' >&2
     exit 2
 fi
-if [[ $deferred_w2 == 1 ]]; then version+=+w2deferred1; fi
+if ((opus_v3)); then
+    version+=+w2deferred2
+elif ((deferred_w2)); then
+    version+=+w2deferred1
+fi
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 mkdir -- "$2"
 output=$(cd -- "$2" && pwd -P)
@@ -51,6 +60,7 @@ trap 'rm -rf -- "$work"' EXIT
 if [[ $deferred_w2 == 1 ]]; then
     LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE=1 LUMINOR_OPENSIPS_RECOVERY_CANDIDATE=1 \
         LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE=1 \
+        LUMINOR_OPENSIPS_NEGOTIATED_V3="$opus_v3" \
         bash "$root/lab/build-p2-opensips-candidate.sh" "$work/build"
 else
     bash "$root/lab/build-p2-opensips-candidate.sh" "$work/build"
@@ -143,7 +153,12 @@ fi
 if [[ $deferred_w2 == 1 ]]; then
     install -m 0644 "$root/engines/opensips/patches/3.6.10-"{capture-deferred-rtcp-windows,bind-deferred-rtcp-branch,project-fixed-codecs-deferred,accept-policy-final-after-anchored-answer,retain-abandoned-b2b-setup}.patch "$doc/"
     sed -i '/^Description:/i X-Luminor-RTCP-W2-Deferred: sip-ng-receipts-v1' "$stage/DEBIAN/control"
-    sed -i '/^Description:/i X-Luminor-W2-Fixed-Codecs: negotiated-v2' "$stage/DEBIAN/control"
+    if ((opus_v3)); then
+        install -m 0644 "$root/engines/opensips/patches/3.6.10-project-opus-fixed-codecs.patch" "$doc/"
+        sed -i '/^Description:/i X-Luminor-W2-Fixed-Codecs: negotiated-v3' "$stage/DEBIAN/control"
+    else
+        sed -i '/^Description:/i X-Luminor-W2-Fixed-Codecs: negotiated-v2' "$stage/DEBIAN/control"
+    fi
     sed -i '/^Description:/i X-Luminor-B2B-Setup-Retention: v1' "$stage/DEBIAN/control"
 fi
 
