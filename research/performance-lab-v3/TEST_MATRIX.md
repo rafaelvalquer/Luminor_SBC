@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Preflight de continuidade do SBC completo em 28/12 | BLOCKED para nova comparação | API Docker do Ryzen expirada pelos dois transportes. Hostinger com 954.188 KiB em disco e base da suíte incompatível com tmpfs. Lightsail disponível para regressão funcional, com crédito de CPU indeterminado. [Próxima ação](NEXT_ACTION.md) |
 | Canário SIP/RTP com tracefs no WSL | PASS funcional | OpenSIPS e quatro RTPengines, quatro diálogos, 1.452 eventos de 56 TIDs, 2.400 pacotes capturados e zero descartes. Namespace e instância tracefs drenados. [Canário SIP/RTP com tracefs](results/SBC-COMPLETO.md#canário-siprtp-com-tracefs-no-wsl) |
 | Wrapper tracefs do Bridge P4 multi-instância | PASS offline, Docker pendente | Namespace privado atingiu o gerador simulado, montagem recusada bloqueou partida e o perfil padrão ficou sem tracefs. 42 regressões Linux e quatro negativas PowerShell. [Executor f4e3145c](https://github.com/rafaelvalquer/Luminor_SBC/blob/f4e3145c/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1) |
 | Correlação tracefs e NG no WSL | PASS funcional, Docker pendente | 48 TIDs, 660 eventos, 204 trocas com wakeup e despacho no intervalo NG, zero perdas. Nove regressões do analisador passaram. [Canário tracefs](results/SBC-COMPLETO.md#escalonamento-e-ng-no-mesmo-relógio) |

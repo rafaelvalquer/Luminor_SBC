@@ -6,6 +6,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+Em 28/12/2026, o preflight não liberou nova carga do SBC completo. O Ryzen manteve expiração da API Docker em Windows e WSL. A Hostinger tinha 954.188 KiB em disco e tmpfs livre, porém a suíte exige 2.319 MiB e uma base PostgreSQL em disco. Lightsail mantém o escopo funcional. Retome pelo canário Bridge 4×1 ao recuperar o Docker, ou pelo par RC.2 F a 13+13 CAPS quando o espaço passar no preflight. O Bridge c752/300 s segue aprovado a 10 CAPS com p99 RTP de 4,263 ms e jitter de até 13,494 ms. O controle Hostinger RC.2 F a 13+13 CAPS tem p99 interno de até 4,640 ms, 160,302 s de CPU e RSS de pico de 879,16 MiB. [Estado e critérios](../research/performance-lab-v3/RESEARCH_STATUS.md)
+
 O terceiro controle Standard RC.2 da Hostinger completou 8.400 chamadas a 14+14 CAPS por 300 s, com áudio, CDR e drenagem aprovados. O p99 interno de 5,049 ms no transcoding excedeu o limite de 5 ms. O mapeamento Reference foi preservado no início e no fim. A comparação de carga com Luminor segue dependente de um controle aprovado. O Bridge 4×1 em quatro vCPUs iniciou qualificação antes do c688/90 s. [Resultados](../research/performance-lab-v3/results/HOSTINGER-RC2-BYE.md#terceira-janela-corrigida-a-28-caps)
 
 O 1×8 G.729 c496/60 s no Ryzen passou nos sete gates e no replay com o gerador de duas vCPUs a 61,16%. O 2×4 concluiu a mesma carga e ficou fora do pareamento por timestamp RTP e correlação SIP/NG. Na repetição Bridge 2×2 c688/1.800 s, o snapshot CDR corrigido conciliou 93.700 eventos e marcos com o spool drenado. A rodada ficou inválida em latência RTP e correlação SIP/NG. O Bridge c688/300 s continua como a janela mais longa aprovada do perfil. [Resultados](../research/performance-lab-v3/results/SBC-COMPLETO.md)

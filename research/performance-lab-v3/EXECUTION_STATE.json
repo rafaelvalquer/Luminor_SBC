@@ -1,5 +1,27 @@
 {
   "schema": 1,
+  "lab_readiness_20261228": {
+    "classification": "BLOCKED",
+    "ryzen_docker": {
+      "windows_version_timeout_seconds": 7,
+      "wsl_unix_socket_timeout_seconds": 7
+    },
+    "hostinger": {
+      "disk_path": "/var/tmp",
+      "disk_available_kib": 954188,
+      "disk_required_mib": 2319,
+      "tmpfs_available_kib": 8190616,
+      "postgres_requires_disk": true,
+      "closed_reference_postgres_kib": 285380,
+      "closed_optimized_postgres_kib": 301732
+    },
+    "lightsail": {
+      "scope": "regressão funcional",
+      "vcpus": 2,
+      "memory_kib": 962276,
+      "cpu_credits": "indeterminados"
+    }
+  },
   "ryzen_full_bridge_capacity": {
     "qualifier_c32": {
       "classification": "INVALID_MEASUREMENT",

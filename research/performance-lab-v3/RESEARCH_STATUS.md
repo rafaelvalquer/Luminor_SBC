@@ -2,6 +2,8 @@
 
 ## SBC completo
 
+Em 28/12/2026, a auditoria de preflight ficou bloqueada nas três bancadas. No Ryzen, a API Docker expirou pelo pipe Windows e pelo socket Unix no WSL. Na Hostinger, o ext4 de /var/tmp tinha 954.188 KiB disponíveis frente aos 2.319 MiB exigidos pela suíte do par RC.2 F a 13+13 CAPS. /dev/shm tinha 8.190.616 KiB livres. A suíte instalada compartilha a base de dados e de evidências e recusa tmpfs como base PostgreSQL. Os diretórios PostgreSQL encerrados ocupavam 285.380 e 301.732 KiB, medidas após drenagem. Lightsail está acessível para regressão funcional com duas vCPUs e 939 MiB de RAM. A consulta de créditos segue sem permissão. [Critérios de conclusão](COMPLETION_CRITERIA.md)
+
 O [Canário SIP/RTP com tracefs](results/SBC-COMPLETO.md#canário-siprtp-com-tracefs-no-wsl) passou com OpenSIPS, quatro RTPengines, quatro diálogos PCMA, CANCEL, re-INVITE e drenagem. O trace registrou 1.452 eventos em 56 TIDs. O suporte administrativo continua dependente do Docker. A API expirou tanto pelo pipe Windows quanto pelo socket Unix do WSL.
 
 O [Executor f4e3145c](https://github.com/rafaelvalquer/Luminor_SBC/blob/f4e3145c/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1) suporta `-SchedDiagnostic` em Bridge P4 multi-instância. Passaram 42 regressões Linux, quatro recusas de preflight e o teste do wrapper em namespace WSL com gerador simulado. A montagem recusada interrompeu a rodada antes do gerador. A API Docker continua indisponível para o canário real.
