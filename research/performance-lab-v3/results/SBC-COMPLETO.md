@@ -423,6 +423,14 @@ O replay offline verificou a ordem monotônica e vinculou os dois PCAPs, com 206
 
 Resultado e manifestos preservados no diretório da rodada. O SHA-256 de `bridge/result.json` é `785b9e54f86c8c772c3f1af8af3aa6e40a8b942aee3243dabb266eecb636cbc6`. Os resultados de capacidade continuam em c752/300 s e c832/90 s. Antes de repetir 30 minutos, qualifique a disponibilidade do plano de controle do Docker, a cobertura do observador e a ordem SIP/NG em uma rodada de diagnóstico.
 
+#### Concentração da cauda RTP por shard
+
+No primeiro recorte do c752/1.800 s, a auditoria comparou PCMA bidirecional por shard, sequência, timestamp RTP e SSRC, com payload idêntico nos 90.361 pares. Os 605 atrasos de ida acima de 5 ms ocorreram nos shards 0, 3, 4 e 7. Na faixa de 460 a 480 ms do recorte, 197 atrasos vieram dos shards 0 e 4, associados à porta NG 22250 e à vCPU 16. De 540 a 560 ms, 166 vieram dos shards 3 e 7, associados à porta NG 22253 e à vCPU 22. No segundo recorte, o shard 6 concentrou 197 dos 261 atrasos de ida acima de 5 ms. O terceiro recorte teve zero pares acima de 5 ms nas duas direções.
+
+Nas mesmas janelas e com margem de 250 ms, os datagramas SIP/NG comuns ao PCAP e ao sidecar mostraram variação de offset de 0,100 ms, 0,059 ms e 0,035 ms. A oscilação amostrada no controle foi pequena diante das caudas de 5–7 ms. O diagnóstico preserva os quadros e hashes por recorte e aponta para investigar rajadas e escalonamento por instância. A origem do atraso segue indeterminada. O próximo ensaio deve medir cadência de entrada e atividade da vCPU na escala das rajadas de 20 ms.
+
+A evidência local está em `.work/bridge-c752-w1800-b06edf4f6f-rtp-tail-by-shard.json` com SHA-256 `846e5eb1bb9543300a35cafbd7c60d6376c0e6f614a339cc739c2dd8e3037a1a`.
+
 ## Resumo comparativo por bancada
 
 **Ryzen 9 5950X, Docker/WSL2.** Os patamares abaixo usam o SBC completo com o plano administrativo em execução. CPU em segundos dos processos do SBC e memória como RSS de pico do SBC. Os p99 SIP usam a captura monotônica de ingresso na janela sustentada e os RTP são os maiores por direção nos recortes. O jitter é o maior estimador por fluxo entre os recortes. Os replays das janelas aprovadas preservaram a sequência RTP na janela válida.

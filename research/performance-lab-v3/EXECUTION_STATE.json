@@ -640,6 +640,10 @@
       "cdr_origins_verified": 18804,
       "cdr_origins_sha256": "65bdd54cd0087f56e06fecfde58685fbd518f98fefa75fe4e516eb60609e0317",
       "sustained_sip_monotonic_inbound_ms": {"p50": 1.624256, "p95": 2.996616, "p99": 5.969352},
+      "rtp_tail_by_shard_path": ".work/bridge-c752-w1800-b06edf4f6f-rtp-tail-by-shard.json",
+      "rtp_tail_by_shard_sha256": "846e5eb1bb9543300a35cafbd7c60d6376c0e6f614a339cc739c2dd8e3037a1a",
+      "rtp_forward_pairs_above_5_ms_by_recorte": [605, 261, 0],
+      "control_wall_offset_range_ms_by_recorte": [0.100342, 0.059326, 0.035156],
       "rtp_recortes": [
         {"pass": false, "forward_p99_ms": 5.458, "reverse_p99_ms": 3.114},
         {"pass": true, "forward_p99_ms": 4.431, "reverse_p99_ms": 4.158},
