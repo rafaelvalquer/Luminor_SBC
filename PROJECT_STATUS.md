@@ -2,6 +2,8 @@
 
 ## Bridge completo no laboratório de performance
 
+O registro experimental de portas UDP preservou as associações da fixture no canário. O controle de fechamento fora da interposição falhou conforme esperado. O uso no SBC completo depende da prova de ciclo de vida de seus sockets de mídia. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#portas-rtp-por-geração-do-descritor)
+
 A coleta UDP em memória preservou integridade e vínculo das duas pernas no canário PCMA. O teste negativo confirmou rejeição por saturação. O custo adicional sobre o braço sem sonda mantém pendente o uso em carga do SBC completo. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#buffer-rtp-em-memória-no-canário-udp)
 
 O canário UDP qualificou o vínculo entre ingresso, retorno de recepção e envio no RTPengine selado. A pausa induzida apareceu antes do retorno de `recvmsg` nas duas pernas PCMA. A aplicação ao SBC completo depende de qualificar um coletor com custo medido. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#canário-da-fila-udp-por-pacote)

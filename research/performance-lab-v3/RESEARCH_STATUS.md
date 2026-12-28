@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O registro de portas por geração do descritor preservou a associação por pacote na fixture de reúso e no canário PCMA em duas ordens. O caso de fechamento direto ficou fora dos hooks e foi rejeitado. A qualificação de ciclo de vida do runtime real segue como gate de carga. [Evidências](results/SBC-COMPLETO.md#portas-rtp-por-geração-do-descritor)
+
 O canário de coleta RTP em memória passou em duas ordens, com 3.744 eventos conciliados por braço e zero perdas. O controle negativo confirmou saturação do buffer e rejeição pelo auditor. O custo da sonda ainda excede o controle sem instrumentação. [Evidências](results/SBC-COMPLETO.md#buffer-rtp-em-memória-no-canário-udp)
 
 O canário PCMA no Ryzen WSL distinguiu espera antes do retorno de recepção e envio no RTPengine, com 36 pacotes conciliados por direção em ambas as ordens. O UBSan passou. A qualificação do custo e do vínculo com as vCPUs sob carga permanece pendente. [Evidências](results/SBC-COMPLETO.md#canário-da-fila-udp-por-pacote)

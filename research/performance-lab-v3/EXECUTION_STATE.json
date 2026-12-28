@@ -2,6 +2,23 @@
   "schema": 1,
   "ryzen_rtp_pause_research": {
     "docker_server": "28.4.0",
+    "udp_fd_generation_canary": {
+      "classification": "PASS_DIAGNOSTIC_HOOK_SCOPE_ONLY",
+      "experimental_revision": "8ac34dfb9a2f333506422af6015895fb05966c7a",
+      "worktree": ".worktrees/perf-v3-full-sipp",
+      "campaign_directory": ".work/udp-fd-20261228-135746",
+      "lookup_and_ubsan_directory": ".work/udp-fd-count-20261228-135838",
+      "lifecycle_and_boundary_directory": ".work/udp-fd-boundary-20261228-135935",
+      "lookups_per_arm": {"query_per_packet": 3744, "track_bound_ports": 6},
+      "direct_tracked_result_sha256": "576dadb3fbf5cfcd596388c8e3db35a165a9577272fc69b810348bb1eab3151b",
+      "direct_tracked_audit_sha256": "97a8bbbe6797cf3e98671d4e786d7db0625d63dad5b79e59a970f9eaab63218e",
+      "reverse_tracked_result_sha256": "2a041a83bfeb650cd6e63c0bc9cdc4aee467d454200c4c542845da7c4bd2dc25",
+      "reverse_tracked_audit_sha256": "3a242632b5774b128d1e4e21790617f3ff3f99ed569dc21e13fedcd747795bea",
+      "ubsan_result_sha256": "3c40180f861397351fafb3ff69a2d1cda4cdcbc0c4c9468b16c5c538ed4fae24",
+      "raw_close_reference_result_sha256": "7dce83f7c0f3ef15f41f26378f3214ddc9fa8e76fa2485dbc17592520f4f81b2",
+      "raw_close_tracked_rejection_sha256": "7c9fd658ea3683900dce1d9fe197dadd54a6076b94d4a082d0c504793b5d2a26",
+      "capacity_eligible": false
+    },
     "udp_buffer_canary": {
       "classification": "PASS_DIAGNOSTIC_WITH_CPU_OVERHEAD",
       "scope": "RTPengine selado com NG e PCMA, loopback privado Debian 13 WSL",

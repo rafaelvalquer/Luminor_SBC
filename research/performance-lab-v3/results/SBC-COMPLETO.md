@@ -392,6 +392,23 @@ A primeira tentativa de medir CPU foi interrompida pela ausência do wrapper do 
 
 O ELF do runtime confirma importações de `bind`, `close` e `fcntl`. Esses pontos permitem qualificar um registro de porta por geração do descritor para retirar `getsockname` do caminho por pacote. O canário deve cobrir reoferta, DELETE, reuso do descritor e duplicação antes de levar o coletor à configuração P4.
 
+### Portas RTP por geração do descritor
+
+O modo experimental `--track-bound-ports` lê a porta efetiva após `bind`, associa a porta a uma geração e invalida a associação ao observar `close`, `dup2` ou `dup3`. O caminho por pacote consulta o mapa e recorre à consulta de referência quando falta associação. Mudanças concorrentes no mesmo descritor invalidam a associação. O auditor conserva o gate por porta e payload no PCAP.
+
+A fixture em loopback passou com 78 eventos e portas exatas nos dois modos. Ela cobre reúso do mesmo número entre duas portas rastreadas, reúso fora da faixa, `bind` recusado, `dup3` substituindo o destino e `dup2` restaurando o socket por um alias de `F_DUPFD_CLOEXEC`. No controle negativo, `SYS_close` seguido de `F_DUPFD_CLOEXEC` reutilizou um descritor sem passar pelos hooks. A consulta de referência passou. A fixture rastreada foi reprovada ao registrar as sequências 190 e 191 na porta antiga 30040. Esse limite bloqueia a promoção até qualificar o fechamento efetivo da mídia no runtime sob ensaio.
+
+| Ordem | Controle, CPU (ms) | Memfd com consulta por pacote, CPU (ms) | Memfd com portas rastreadas, CPU (ms) | Maior p99 RTP, controle / consulta / registro (ms) |
+| --- | ---: | ---: | ---: | --- |
+| Controle → consulta → registro | 24,324 | 39,826 | 24,759 | 0,120 / 0,309 / 0,242 |
+| Registro → consulta → controle | 24,706 | 27,086 | 25,469 | 0,280 / 0,544 / 0,176 |
+
+Os seis braços entregaram 936 pacotes por direção e 3.744 saltos no PCAP, com zero descartes. A série de CPU teve 900 pacotes por direção. Nas duas ordens, o modo de portas registradas usou 1,8% e 3,1% a mais de CPU que o controle. A diferença entre braços com consulta indica variabilidade nas janelas curtas. Um ensaio separado contou 3.744 chamadas da biblioteca a `getsockname` no modo de consulta e seis no modo rastreado. O UBSan passou. A contagem com o wrapper dedicado fica fora da tabela de CPU.
+
+A prova é do canário NG/PCMA no Debian 13 WSL. A capacidade do SBC completo continua vinculada aos ensaios anteriores. A revisão `8ac34dfb` preserva o modo de referência e mantém o registro de portas como opção. [Reprodução](https://github.com/rafaelvalquer/Luminor_SBC/blob/8ac34dfb9a2f333506422af6015895fb05966c7a/research/performance-lab-v3/candidate/README.md#canário-de-recepção-e-envio-udp) · [Artefatos](../EXECUTION_STATE.json)
+
+No ELF selado, `close_socket` chama `close@plt`. A liberação em `stream_fd_free` inclui despachos indiretos. A próxima prova deve observar quais operações encerram os FDs das pernas após reoferta e DELETE, incluindo eventuais fechamentos delegados a outra thread.
+
 ## Condições para comparar topologias no SBC completo
 
 O canário P4 de transcoding 2×2 reprovou 10 de 232 verificações tonais em cada versão, Standard e Luminor. As reprovações ocorreram a 800 ou 1.040 Hz no egresso G.729. O diagnóstico reproduziu as reprovações a partir de codificação e decodificação offline, com payload idêntico nas duas variantes para o estímulo testado. A auditoria atual reconferiu os hashes do diagnóstico cruzado `09bdcad8…` e da variação de nível `531aceff…`. A causa fica localizada na cadeia de codec com essa fixture. O perfil segue bloqueado para carga até passar a validação de áudio. [Diagnóstico 2×2](https://github.com/rafaelvalquer/Luminor_SBC/blob/0ed15baa87c2cd9cf5b7801e6e64bc49f71e0215/research/performance-lab-v3/candidate/README.md#can%C3%A1rio-funcional-rc2-em-22)
