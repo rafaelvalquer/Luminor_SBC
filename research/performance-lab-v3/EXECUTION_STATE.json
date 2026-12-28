@@ -1,5 +1,27 @@
 {
   "schema": 1,
+  "ryzen_native_g729_c648_candidate_interrupted_during_drain": {
+    "classification": "INVALID_OBSERVED_HOST_CONTENTION_DURING_DRAIN",
+    "executor_classification": "FAIL",
+    "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c648-4x1-20261228-203939",
+    "window_start_utc": "2026-12-28T20:41:05.331948Z",
+    "window_end_utc": "2026-12-28T20:42:35.331948Z",
+    "local_busy_at_utc": "2026-12-28T20:42:49.561049228Z",
+    "wsl_qemu_pid": 52847,
+    "created_calls": 1600,
+    "completed_calls": 1093,
+    "active_avg": 649.022,
+    "caps": 10,
+    "residual_sessions_verified": false,
+    "rtp_sample_max_directional_p99_ms": 3.325,
+    "rtp_samples_kernel_capture_drops": [0, 0, 0],
+    "payload_audits": "sustained-samples.py1tkapz",
+    "payload_sha256": ["1314aa5e65b9a537da627ca0906bc1d22c1c7330803ecb352146d770c2146b41", "d3a08cf03de25666aa3408a2f1e2a35ecb091eebd3d6dc7e1ebd4db7bff9b5dd", "fcf219e93101d46dab0b89e2e044389aff80827d1fbc1677abc50c3ecc83f2e8"],
+    "result_sha256": "14554119f1197578eb4e74c30b3261c743e2bc2cc78c22884456114938dd1176",
+    "local_observations_sha256": "f9d375e22b070402253ce357c9a4d5e7e1f56ae2254d6059263ac0a04f24871f",
+    "external_observations_sha256": "840dad97f35653efb7ad701a278144b66bf43e8b857d93928d0486af79c46e9c"
+  },
   "ryzen_native_g729_c648_candidate_interrupted_before_window": {
     "classification": "INVALID_MEASUREMENT",
     "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",

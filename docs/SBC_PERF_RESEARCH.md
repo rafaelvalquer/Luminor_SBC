@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+Na repetição c648 a 10 CAPS, o 4×1 registrou média de 649,022 chamadas ativas durante 90 s. Os três recortes tiveram payload G.729 íntegro e RTP p99 por direção de até 3,325 ms. QEMU iniciou 14,23 s após a janela e interrompeu a drenagem. O resultado terminou em `FAIL`, com 1.093 de 1.600 chamadas concluídas e sem confirmação de resíduos. O c648 segue sem aprovação. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 A primeira tentativa do 4×1 a c648/90 s e 10 CAPS foi interrompida por uma VM no WSL antes da janela sustentada. O resultado permanece `INVALID_MEASUREMENT`, sem chamadas concluídas. A próxima tentativa repete c648 com o mesmo perfil e cobertura do host. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O par G.729 nativo c600/90 s a 10 CAPS passou com o mesmo orçamento de quatro CPUs e 1.552 chamadas concluídas por braço. O 4×1 reduziu a CPU SBC por pacote NG de 20,226 para 13,687 µs (−32,33%). O RSS subiu de 331,17 para 430,45 MiB (+29,98%). Os 18.624.002 registros RTP por braço, o CDR e a drenagem passaram. O RTP p99 do primeiro recorte subiu de 0,357 para 3,485 ms no agregado, com máximo direcional do 4×1 de 4,107 ms. O resultado confirma eficiência nessa comparação a c600. O próximo patamar é c648/90 s a 10 CAPS, começando pelo 4×1. [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
