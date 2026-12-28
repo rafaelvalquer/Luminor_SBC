@@ -22,6 +22,8 @@ A execução instrumentada de `ecb3679a` na única VM do Ryzen aprovou as duas v
 
 O manual operacional reúne acesso administrativo por túnel SSH, publicação e rollback pelo executor, diagnóstico pela CLI, captura PCAP e recuperação. O critério 46 mantém a revisão final das instruções contra a release homologada. [Manual da distribuição](docs/installation/unified-debian13.md#administração-e-operação)
 
+No Ryzen, `ecb3679a` confirmou failover para um único diálogo de egresso e manteve RTP e RTCP durante a parada da API, do Node Agent e do PostgreSQL. A retomada conciliou uma sessão, sete CDRs, duas tentativas e a avaliação r3. Na mesma VM passaram os controles locais de isolamento, RBAC e TOTP. Os controles externos e o cenário integral seguem na matriz. [Provas e hashes](docs/installation/v0.1.0-qualification-report.md#continuidade-e-controles-administrativos-no-ryzen)
+
 No Ryzen, o pacote W2 `0a2901ce` passou a corrida entre confirmação B2BE e publicação B2BL com instrumentação de bancada. Cinco segundos de pausa preservaram o diálogo. Quinze segundos permitiram o encerramento por 408 e a drenagem do egresso. Os PCAPs, a restauração do módulo e o rollback foram conferidos. [Prova e hashes](docs/development/routing-p5.md#repetição-da-janela-b2beb2bl-no-ryzen)
 A candidata local combina o Core `966df0b0` e a integração `615a2f00`. O schema PostgreSQL 23 passou as três origens de atualização e o restore transacional. A suíte Go, o vet, os builds dos dois Consoles e 31 testes Playwright do Console 2.0 com fixtures passaram. [Schema e hashes](docs/development/packet-capture-schema.md)
 
