@@ -2,7 +2,7 @@
 
 ## SBC completo
 
-Ryzen Docker. Bridge 2×2 c688 por cinco minutos passou nos sete gates e na projeção RTP suplementar. A primeira janela no mesmo patamar por 30 minutos está em execução. Os canários completos PCMU e G.729 c32 passaram a 10 CAPS, com 384 chamadas por codec, sete gates, payload, CDR, Console e drenagem. O próximo comparativo de carga para pass-through será em c496 com oito shards. [Evidências](results/SBC-COMPLETO.md#canários-pcmu-e-g729-no-sbc-completo)
+Ryzen Docker. Bridge 2×2 c688 por cinco minutos passou nos sete gates e na projeção RTP suplementar. A primeira janela de 30 minutos completou 18.740 chamadas e drenou as sessões, mas reprovou em latência RTP, snapshot CDR e correlação SIP/NG. Os canários completos PCMU e G.729 c32 passaram a 10 CAPS, com 384 chamadas por codec, sete gates, payload, CDR, Console e drenagem. O próximo comparativo de carga para pass-through será em c496 com oito shards. [Evidências](results/SBC-COMPLETO.md#primeira-janela-bridge-de-30-minutos)
 
 Hostinger. A segunda repetição Standard RC.2 corrigida a 14+14 CAPS por 300 s completou 8.400 chamadas com mídia e drenagem auditadas. O p99 interno de 5,424 ms excedeu o limite de 5 ms. A observação registrou cerca de 8% de steal nas vCPUs do SBC e 27% de iowait médio na CPU do PostgreSQL durante a carga. A comparação corrigida com Luminor RC.2 continua pendente. [Evidências](results/HOSTINGER-RC2-BYE.md#segunda-janela-corrigida-a-28-caps)
 

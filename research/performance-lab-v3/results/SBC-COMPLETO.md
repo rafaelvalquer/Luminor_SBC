@@ -104,7 +104,13 @@ O p99 SIP pelo relógio de parede foi de 16,575 ms. Os três recortes RTP passar
 
 Os sete gates convencionais e a projeção suplementar de mídia ancorada nos eventos SIP/NG monotônicos passaram. As duas auditorias verificaram 51.462.402 registros com zero descartes de captura e 7.340 direções estáveis sem perda, duplicação ou reordenação detectadas. Os três recortes de payload também passaram na projeção suplementar. O resultado qualifica a janela de cinco minutos do 2×2 em c688 a 10 CAPS. [Diretório e hashes](../EXECUTION_STATE.json)
 
-A primeira prova de 30 minutos iniciou em 28/12/2026 às 00:07 UTC, no mesmo 2×2 c688 a 10 CAPS. O pré-teste e a observação anterior à chegada do contêiner registraram a bancada disponível. A guarda para essa janela encerra apenas o contêiner do ensaio se observar outra carga de laboratório e registra a amostra que motivou a interrupção. Cinco casos simulados verificaram a guarda, incluindo QEMU, contêiner concorrente e falha do observador. A execução de 30 minutos ainda está em andamento. [Comando e evidência local](../EXECUTION_STATE.json)
+### Primeira janela Bridge de 30 minutos
+
+Em 28/12/2026, o 2×2 c688 completou 1.800 s entre 00:08:33 e 00:38:33 UTC, com média de 689,782 sessões, 10,0006 CAPS, 18.740 chamadas concluídas e zero sessões NG residuais. O Console mostrou 690 sessões. Os processos do SBC consumiram 2.572,37 s de CPU e pico de 381,99 MiB de RSS. O gerador usou 35,50% do seu orçamento de CPU. O p99 SIP de parede foi de 22,552 ms. O observador registrou 342 amostras na janela, com intervalo máximo de 8,124 s e zero ocorrências de concorrência ou falha nas amostras.
+
+Resultado **FAIL**. Os p99 dos recortes RTP foram 20,642, 0,677 e 1,642 ms. No primeiro, 365 direções excederam o gate de 5 ms de p95. A captura reteve 257.862.402 registros RTP sem descartes pelo kernel e os três recortes passaram na verificação de payload. Os replays convencional e monotônico reprovaram a correlação de um ciclo NG com as duas pernas SIP. A validação contínua de mídia e a conciliação das origens CDR ficaram incompletas. O manifesto conferiu.
+
+O snapshot final CDR falhou com `No space left on device` em `base/pgsql_tmp`. O PostgreSQL isolado inicializava o diretório de dados no mesmo tmpfs de 256 MiB usado pelos temporários da consulta. O journal de 21.653.727 bytes foi retido. O volume de evidências do host tinha espaço e recebeu a captura. Antes da próxima janela longa, qualifique o snapshot com volume equivalente de CDR e investigue a correlação SIP/NG e a cauda de latência do primeiro recorte. O maior patamar de 30 minutos aprovado para este perfil ainda está em aberto. [Comando, caminhos e hashes](../EXECUTION_STATE.json)
 
 #### Canários PCMU e G.729 no SBC completo
 

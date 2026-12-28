@@ -4,7 +4,7 @@
 
 Na branch experimental, o Ryzen Docker passou Bridge c688 por 90 s a 10 CAPS em duas ordens entre 1×4 e 2×2. O 2×2 reduziu CPU do SBC por pacote em 11,13% e 12,95%, com RSS maior. A qualificação de capacidade sustentada e o próximo degrau com os mesmos critérios seguem pendentes. [Resultados, hashes e reprodução](research/performance-lab-v3/results/SBC-COMPLETO.md#repetição-em-ordem-inversa)
 
-O refinamento c720 completou 1.672 chamadas e reprovou um recorte RTP por latência. O 2×2 em c688 passou nos sete gates e na projeção RTP suplementar por cinco minutos a 10 CAPS, com 3.740 chamadas e origens CDR confirmadas no replay monotônico. A primeira prova de 30 minutos está em execução. PCMU e G.729 também passaram nos canários completos c32, com 384 chamadas por modo e payload e CDR auditados. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#bridge-c688-por-cinco-minutos)
+O refinamento c720 completou 1.672 chamadas e reprovou um recorte RTP por latência. O 2×2 em c688 passou nos sete gates e na projeção RTP suplementar por cinco minutos a 10 CAPS, com 3.740 chamadas e origens CDR confirmadas no replay monotônico. A primeira prova de 30 minutos concluiu 18.740 chamadas e reprovou em latência RTP, no snapshot final CDR e na correlação da captura SIP/NG. PCMU e G.729 passaram nos canários completos c32, com 384 chamadas por modo e payload e CDR auditados. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#primeira-janela-bridge-de-30-minutos)
 
 ## Recuperação r2 com identidades de serviços distintas
 

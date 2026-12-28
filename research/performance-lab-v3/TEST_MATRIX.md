@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| SBC completo Ryzen, Bridge 2×2 c688/1.800 s a 10 CAPS | FAIL | 18.740 chamadas, 10,0006 CAPS e zero sessões NG residuais. Primeiro recorte com p99 RTP de 20,642 ms, snapshot CDR sem espaço no tmpfs e replay sem correlação SIP/NG completa. [Evidências](results/SBC-COMPLETO.md#primeira-janela-bridge-de-30-minutos) |
 | Hostinger, repetição RC.2, correlacionar três BYEs | PASS diagnóstico | Associados todos os BYEs nas duas pernas e os deletes NG. Segundo ACK com branch distinta reproduziu o abort do UAS SIPp original. A fixture ajustada passou em PCMA e G.729, com BYE obrigatório e OPTIONS inesperado reprovado. [Quadros e reprodução](results/HOSTINGER-RC2-BYE.md) |
 | SBC completo, Hostinger, fixture ACK corrigida, Standard RC.2 a 28 CAPS | FAIL de latência | As 8.400 chamadas, o CDR, o áudio e a drenagem passaram. P99 interno de 23,497 ms sob variação de steal de 3,1% a 22,4%. [Resultado](results/HOSTINGER-RC2-BYE.md#controle-corrigido-a-28-caps) |
 | SBC completo, Hostinger Perfil F 16+16 CAPS/300 s | PASS exploratório | 9.600 chamadas, 116 sessões no pico NG amostrado, p99 interno 4,248 ms, 3.840.000 pacotes de mídia reconciliados sem descartes, 40 janelas tonais corretas, zero resíduos. [Resultados](results/SBC-COMPLETO.md) |

@@ -166,16 +166,35 @@
       "seconds": 300
     },
     "bridge_c688_1800s_first": {
-      "classification": "EM_EXECUCAO",
+      "classification": "FAIL_CDR_RTP_E_CORRELACAO_SIP_NG",
       "directory": "E:/Luminor-SBC-evidence/p4-full-clock-c688-w1800-2x2-20261228-000702",
       "launch_command_sha256": "a2f547e01ae45d903d56d541de13864bff619dd5ba3e9bb858ffdf41a6d0bf17",
+      "result_sha256": "ae30416d6fe653f327722d3fe444f245cd916de3990a22f692a94966b179ba99",
+      "postgres_log_sha256": "ef6889d48ce9e318cee0db2db0efc4dcc5a643b27da00fa032fda5b66153efe9",
+      "cdr_journal_sha256": "86be3676a24b253419ee12e109a5684fed38fdb81659784ca0ba796f82c6a424",
+      "host_observations_sha256": "b641df284fb9fbd020b9c97efb8e86866c1dc94216576d474ac8457c52277cd7",
+      "wire_audit_directory": "audit.sc8xnznK",
       "calls_requested": 688,
       "caps": 10,
       "seconds": 1800,
       "instances": 2,
+      "calls_completed": 18740,
+      "calls_active_mean": 689.782,
+      "observed_caps": 10.0006,
+      "sbc_cpu_seconds": 2572.37,
+      "sbc_peak_rss_mib": 381.99,
+      "generator_cpu_percent_of_budget": 35.498,
+      "sip_wall_p99_ms": 22.552,
+      "rtp_slice_p99_ms": [20.642, 0.677, 1.642],
+      "rtp_directions_above_p95_gate": [365, 0, 0],
+      "rtp_capture_records": 257862402,
+      "rtp_capture_drops": 0,
+      "residual_ng_sessions": 0,
+      "host_samples_in_window": 342,
+      "host_sample_max_gap_seconds": 8.1236623,
       "stop_on_foreign_lab_process": true
     },
-    "next": "Concluir e auditar a primeira janela c688/1800 s em 2x2 e preservar evidência parcial se a guarda detectar concorrência"
+    "next": "Qualificar o snapshot PostgreSQL com volume de CDR equivalente e diagnosticar a correlação SIP/NG e o primeiro recorte RTP antes de repetir a janela longa"
   },
   "ryzen_full_pass_through": {
     "classification": "PASS_FUNCIONAL_C32_PCMU_G729",
