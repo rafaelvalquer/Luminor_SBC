@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Lightsail, preflight da fila exclusiva em 28/12 | PASS funcional de ambiente | 2 vCPUs, 639,31 MiB de RAM disponível, disco a 95% e acesso negado à métrica de créditos. Capacidade comparável segue pendente de recursos. [Evidências](results/SBC-COMPLETO.md#aws-lightsail) |
 | SBC completo Ryzen, Bridge 2×2 c688/1.800 s a 10 CAPS | FAIL | 18.740 chamadas, 10,0006 CAPS e zero sessões NG residuais. Primeiro recorte com p99 RTP de 20,642 ms, snapshot CDR sem espaço no tmpfs e replay sem correlação SIP/NG completa. [Evidências](results/SBC-COMPLETO.md#primeira-janela-bridge-de-30-minutos) |
 | SBC completo Ryzen, PCMU c496/60 s a 10 CAPS | 1×4 inválido, 2×2 PASS exploratório | 1.148 chamadas por braço e CDR verificado. No 1×4, o p99 de ida chegou a 8,499 ms no último recorte e o replay reprovou. No 2×2, o maior p99 por direção foi de 1,168 ms e o replay passou. [Evidências](results/SBC-COMPLETO.md#pcmu-c496-no-ryzen) |
 | SBC completo Ryzen, repetição PCMU 2×2 c496/60 s a 10 CAPS | Inválido pelo gate RTP | 1.148 chamadas, CDR e drenagem aprovados. p99 RTP de 11,711/11,651 ms no primeiro recorte. A série parou antes do controle. [Evidências](results/SBC-COMPLETO.md#pcmu-c496-no-ryzen) |

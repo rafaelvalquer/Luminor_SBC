@@ -614,6 +614,21 @@
     "cpu_credit_metric": "BurstCapacityPercentage",
     "cpu_credit_query": "AccessDeniedException: lightsail:GetInstanceMetricData"
   },
+  "lightsail_current_preflight": {
+    "checked_at_utc": "2026-12-28T02:34:32Z",
+    "classification": "DISPONIVEL_FUNCIONAL_CAPACIDADE_BLOQUEADA_POR_RECURSOS",
+    "kernel": "6.12.116+deb13-cloud-amd64",
+    "exclusive_queue_available": true,
+    "vcpus": 2,
+    "memory_total_kib": 962276,
+    "memory_available_kib": 654652,
+    "disk_available_kib": 2155372,
+    "disk_used_pct": 95,
+    "cpu_credit_metric": "BurstCapacityPercentage",
+    "cpu_credit_query": "AccessDenied:lightsail:GetInstanceMetricData",
+    "evidence_local": ".work/lightsail-lab-preflight-20261228-023432.json",
+    "evidence_local_sha256": "5a5f38d2b482a6bd616dc4e6318b1d9cd5b6dadd13af339bf7296a58b2c754fc"
+  },
   "p4_administrative_inventory": {
     "classification": "PASS_FUNCIONAL",
     "report": "results/P4-INVENTORY.md",

@@ -321,6 +321,8 @@ Em 27/12/2026, a fila exclusiva concedeu a trava para a consulta. O host tinha 2
 
 O inventário sob a trava da Lightsail encontrou o pacote de desempenho `6dd96809…`, com launcher `15e47d3a…`. A árvore instalada desse pacote carece dos binários administrativos, do Console, do Node Agent e do runtime combinado usados no Perfil F. O disco estava a 95% de ocupação, com 2,1 GiB livres, e a RAM disponível era de 631 MiB. A instância Alpha e as evidências retidas continuam no mesmo volume.
 
+Em 28/12/2026 às 02:34 UTC, a fila exclusiva estava livre. A leitura sem carga confirmou duas vCPUs, 639,31 MiB de RAM disponível e 2.155.372 KiB livres, com o disco a 95% de uso. O papel da instância continuou sem acesso a `lightsail:GetInstanceMetricData` para `BurstCapacityPercentage`. A bancada segue disponível para o escopo funcional. [Preflight](../EXECUTION_STATE.json)
+
 ## Condições para comparar topologias no SBC completo
 
 O canário P4 de transcoding 2×2 reprovou 10 de 232 janelas tonais em cada versão, Standard e Luminor. As reprovações ocorreram a 800 ou 1.040 Hz no egresso G.729. O diagnóstico reproduziu as reprovações a partir de codificação e decodificação offline, com payload idêntico nas duas variantes para o estímulo testado. A auditoria atual reconferiu os hashes do diagnóstico cruzado `09bdcad8…` e da variação de nível `531aceff…`. A causa fica localizada na cadeia de codec com essa fixture. O perfil segue bloqueado para carga até passar a validação de áudio. [Diagnóstico 2×2](https://github.com/rafaelvalquer/Luminor_SBC/blob/0ed15baa87c2cd9cf5b7801e6e64bc49f71e0215/research/performance-lab-v3/candidate/README.md#can%C3%A1rio-funcional-rc2-em-22)
