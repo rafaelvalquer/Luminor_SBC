@@ -2,9 +2,11 @@
 
 ## SBC completo
 
+Ryzen Docker. Os canários G.729 1×8 e 2×4 em c32 passaram com oito vCPUs do SBC, duas do gerador e CDR/Console ativos. O controle em c496 segue em execução para observar a margem do gerador e a qualidade no novo orçamento. [Evidências](results/SBC-COMPLETO.md#perfil-completo-com-oito-vcpus-sbc)
+
 Ryzen Docker. O primeiro par G.729 pass-through c496/60 s a 10 CAPS passou nos sete gates e no replay nos dois braços. O 2×2 reduziu 21,51% de CPU do SBC por pacote NG e aumentou 10,39% o RSS de pico. O 2×2 passou novamente. Dois controles em ordem inversa ficaram inválidos por falhas de correlação ou timestamps RTP. Os degraus 2×2 c544 e c520 reprovaram a latência. O c496 fica como maior ponto exploratório aprovado. [Evidências](results/SBC-COMPLETO.md#g729-pass-through-c496-no-ryzen)
 
-Ryzen Docker. PCMU c496/60 s a 10 CAPS passou nos sete gates e no replay em 2×2, com CDR conciliado e drenagem a zero. O controle 1×4 invalidou a comparação quando o p99 de ida ficou em 8,499 ms no último recorte RTP, também reprovado no replay. [Evidências](results/SBC-COMPLETO.md#pcmu-c496-no-ryzen)
+Ryzen Docker. PCMU c496/60 s a 10 CAPS teve uma aprovação em 2×2. O controle 1×4 reprovou a latência no último recorte, e a repetição 2×2 reprovou no primeiro recorte. Os replays confirmaram os dois casos. O orçamento de oito vCPUs está em qualificação em worktree separada. [Evidências](results/SBC-COMPLETO.md#pcmu-c496-no-ryzen)
 
 Ryzen Docker. Bridge 2×2 c688 por cinco minutos passou nos sete gates e na projeção RTP suplementar. A primeira janela de 30 minutos completou 18.740 chamadas e drenou as sessões, mas reprovou em latência RTP, snapshot CDR e correlação SIP/NG. Os canários completos PCMU e G.729 c32 passaram a 10 CAPS, com 384 chamadas por codec, sete gates, payload, CDR, Console e drenagem. O próximo comparativo de carga para pass-through será em c496 com oito shards. [Evidências](results/SBC-COMPLETO.md#primeira-janela-bridge-de-30-minutos)
 

@@ -378,12 +378,25 @@
       "residual_ng_sessions": 0
     },
     "pcmu_c496_reverse_first_arm": {
-      "classification": "EM_EXECUCAO",
+      "classification": "INVALID_MEASUREMENT_LATENCIA_RTP_CONFIRMADA_NO_REPLAY",
       "directory": "E:/Luminor-SBC-evidence/passthrough_g711-c496-w60-i2-20261228-014634-a9134a9259",
+      "result_sha256": "3c750b07a419e3d284be8c224a2d43b74692f435d8f72d310750b7248152f8a",
+      "clock_audit_sha256": "3cb25421577e7d5dbc4bb39dc514bcb30786a6e9a303b9e3a3bdfd0a07a6ba5b",
+      "wire_audit_sha256": "abd134ccc76294ae66fefd22cc2ea79dd87ca9f6c466ba30f1b511cfa2647f0d",
+      "audit_directory": "audit.VDx4adqV",
       "instances": 2,
       "calls_requested": 496,
       "caps": 10,
-      "seconds": 60
+      "seconds": 60,
+      "calls_completed": 1148,
+      "calls_active_mean": 497.017,
+      "sbc_cpu_seconds": 61.86,
+      "sbc_peak_rss_mib": 361.36,
+      "generator_cpu_percent_of_budget": 26.288,
+      "rtp_first_slice_p99_forward_ms": 11.711,
+      "rtp_first_slice_p99_reverse_ms": 11.651,
+      "rtp_first_slice_directions_over_p95_gate": 396,
+      "residual_ng_sessions": 0
     },
     "g729_c496_first_pair": {
       "classification": "PAR_VALIDO_ORDEM_DIRETA",
@@ -497,7 +510,24 @@
       "sbc_peak_rss_mib": 365.0,
       "residual_ng_sessions": 0
     },
-    "next": "Manter G.729 c496 como maior patamar aprovado e diagnosticar a cauda no início da janela antes de nova subida. Concluir a repetição PCMU c496 em ordem inversa com o mesmo orçamento."
+    "eight_cpu_profile": {
+      "classification": "PASS_FUNCIONAL_EXECUTOR_1X8_E_2X4_CONTROLE_C496_EM_EXECUCAO",
+      "branch": "research/luminor-sbc-performance-v3-eight",
+      "revision": "c8f03d64",
+      "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-full-eight",
+      "first_canary_directory": "E:/Luminor-SBC-evidence/passthrough_g729-c32-w30-i2-20261228-015543-7a5a789ca1",
+      "first_canary_result_sha256": "e49f2dcd95d2d0cf9a18a388ddb5c16c561833e09e446cc0d21abe4c1440bbb5",
+      "first_canary_calls_completed": 384,
+      "first_canary_generator_cpu_percent_of_budget": 11.603,
+      "control_canary_directory": "E:/Luminor-SBC-evidence/passthrough_g729-c32-w30-i1-20261228-015717-3e722b29e0",
+      "control_canary_result_sha256": "f45da2de97256dc3976794ccbdd16c7fc6a951ae9a073085f67a45b2d1abc77f",
+      "control_canary_calls_completed": 384,
+      "control_canary_generator_cpu_percent_of_budget": 11.793,
+      "control_c496_directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i1-20261228-015828-3ca6b11297",
+      "sbc_vcpus": [0, 2, 16, 18, 20, 22, 24, 26],
+      "generator_vcpus": [28, 30]
+    },
+    "next": "Qualificar 1x8 e 2x4 com gerador de duas vCPUs. Manter G.729 c496 como maior patamar aprovado e investigar a cauda inicial em PCMU e G.729."
   },
   "hostinger_standard_rc2_repeat": {
     "classification": "FAIL_LATENCIA_INTERNA",

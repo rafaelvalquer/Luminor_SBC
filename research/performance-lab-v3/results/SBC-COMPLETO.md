@@ -143,6 +143,8 @@ O 2×2 passou nos sete gates e no replay suplementar em c496/60 s, com as mesmas
 
 O replay de cada braço conciliou as 1.148 origens CDR e auditou 11.388.162 registros RTP e 2.154 direções estáveis sem perdas, duplicações ou reordenação detectadas. Na janela sustentada, o p99 SIP monotônico de ingresso foi de 4,727 ms no 1×4 e 4,827 ms no 2×2. O replay repetiu a reprovação de latência do terceiro recorte no controle. A medição inválida do 1×4 impede confirmar ganho de CPU ou capacidade. O 2×2 fica elegível para repetição em ordem inversa no mesmo patamar. [Artefatos](../EXECUTION_STATE.json)
 
+Na ordem inversa, a repetição 2×2 em c496 completou 1.148 chamadas a 10 CAPS, com CDR conciliado, drenagem a zero, 61,86 s de CPU do SBC e 361,36 MiB de RSS de pico. O primeiro recorte teve p99 de 11,711 ms na ida e 11,651 ms na volta, com 396 direções acima de 5 ms de p95. A captura contínua convencional e a correlação monotônica SIP/NG passaram. O replay confirmou a reprovação RTP e a série parou antes do controle. O c496 2×2 tem uma aprovação exploratória e uma tentativa inválida por latência. [Artefatos](../EXECUTION_STATE.json)
+
 #### G.729 pass-through c496 no Ryzen
 
 O controle 1×4 em c32 passou no preflight com PT 18 nos dois sentidos, 384 chamadas, 1.920 marcos CDR e drenagem a zero. A comparação c496 a 10 CAPS por 60 s usou oito shards e as mesmas imagens, binários, quatro vCPUs do SBC e CPUs de captura. Os dois braços passaram no executor, com 1.148 chamadas concluídas por braço, PT 18, 5.740 marcos CDR conciliados e zero sessões NG residuais.
@@ -161,6 +163,12 @@ Em c544/60 s a 10 CAPS, o 2×2 completou 1.196 chamadas, média de 545,008 sess�
 Em c520/60 s a 10 CAPS, o 2×2 completou 1.172 chamadas, média de 521,017 sessões, CDR aprovado e drenagem a zero. Consumiu 57,08 s de CPU e 365,00 MiB de RSS de pico. O gerador usou 22,73% do orçamento e o p99 SIP de parede foi de 27,065 ms. O primeiro recorte teve p99 RTP de 13,245 ms na ida e 11,100 ms na volta, com 288 direções acima de 5 ms de p95. A captura contínua, a correlação monotônica SIP/NG e o CDR passaram. O replay confirmou a reprovação do primeiro recorte. O executor inicia a sonda do Console no início da janela. O primeiro recorte coincidiu com essa atividade em c496, c520 e c544, inclusive na rodada c496 aprovada. A coincidência delimita o intervalo a instrumentar. [Artefatos](../EXECUTION_STATE.json)
 
 ### Ryzen 9 5950X
+
+#### Perfil completo com oito vCPUs SBC
+
+O perfil experimental `c8f03d64` reserva oito vCPUs para o SBC, duas para o gerador e as mesmas CPUs de captura, PostgreSQL e Console dos ensaios com quatro vCPUs. O lançador confere a separação dos grupos SMT. A revisão independente e 35 regressões locais passaram. No canário G.729 c32/30 s a 10 CAPS, o 2×4 usou as CPUs 0, 2, 16 e 18 na porta NG 22250 e 20, 22, 24 e 26 na 22251. Os dois canários concluíram 384 chamadas por braço, preservaram PT 18, conciliaram 1.920 marcos CDR e drenaram a zero. O gerador usou 11,60% do orçamento de duas vCPUs em 2×4 e 11,79% em 1×8. O controle c496 está em execução para verificar a margem do gerador em carga. [Configuração](https://github.com/rafaelvalquer/Luminor_SBC/blob/c8f03d64/research/performance-lab-v3/candidate/README.md#bancada-dedicada-para-capacidade) · [Evidências](../EXECUTION_STATE.json)
+
+#### Referências por modo
 
 | Cenário | Referência de concorrência | Limite e ponto de partida |
 | --- | --- | --- |
