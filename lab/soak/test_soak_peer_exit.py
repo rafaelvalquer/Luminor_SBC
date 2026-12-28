@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -75,10 +76,10 @@ fi
         script.write_text(code, encoding="utf-8")
         return script, dict(self.env, TEST_EVIDENCE=str(evidence))
 
-    def start_generator(self, *, watch, running):
+    def start_generator(self, *, watch, running, sbc_results=None):
         script, env = self.copy_launcher("docker-mixed-generator.sh", self.result)
         if watch:
-            env["SOAK_SBC_RESULTS"] = str(self.sbc)
+            env["SOAK_SBC_RESULTS"] = str(sbc_results or self.sbc)
         if running:
             env["TEST_WAIT"] = "yes"
         process = subprocess.Popen(
@@ -95,6 +96,12 @@ fi
         process.wait(timeout=5)
 
     def test_failed_sbc_signals_all_four_load_children(self):
+        self.check_failed_sbc(relayed=False)
+
+    def test_relayed_sbc_failure_signals_all_four_load_children(self):
+        self.check_failed_sbc(relayed=True)
+
+    def check_failed_sbc(self, *, relayed):
         runtime = self.directory("runtime")
         (runtime / "bin").mkdir()
         (runtime / "lab").mkdir()
@@ -122,7 +129,24 @@ exit 9
             self.assertIsNone(sbc.poll())
             self.assertLess(time.monotonic() - start, 8)
             time.sleep(.05)
-        process = self.start_generator(watch=True, running=True)
+        sbc_results = self.sbc
+        if relayed:
+            sbc_results = self.directory("sbc-inbox")
+            relay = str(HERE / "soak_status_relay.py")
+            sender = subprocess.Popen([sys.executable, "-B", relay, "send", "sbc", str(self.sbc),
+                                       "--timeout", "16"], stdout=subprocess.PIPE,
+                                      start_new_session=True)
+            self.addCleanup(self.reap, sender)
+            receiver = subprocess.Popen([sys.executable, "-B", relay, "receive", "sbc", str(sbc_results)],
+                                        stdin=sender.stdout, start_new_session=True)
+            self.addCleanup(self.reap, receiver)
+            sender.stdout.close()
+            start = time.monotonic()
+            while not (sbc_results / "sbc-ready").exists():
+                self.assertIsNone(receiver.poll())
+                self.assertLess(time.monotonic() - start, 4)
+                time.sleep(.05)
+        process = self.start_generator(watch=True, running=True, sbc_results=sbc_results)
         start = time.monotonic()
         while len(list(self.children.glob("*.started"))) != 4:
             self.assertIsNone(process.poll())
@@ -130,9 +154,14 @@ exit 9
             time.sleep(.05)
         fail_sip.touch()
         self.assertEqual(sbc.wait(timeout=8), 1)
+        self.assertEqual((self.sbc / "sbc-run-exit-code.txt").read_text().strip(), "1")
         self.assertEqual((self.sbc / "sbc-failed.exit").read_text().strip(), "1")
         self.assertIn('"child":"opensips","exit_code":9', (self.sbc / "child-exit.json").read_text())
         self.assertEqual(process.wait(timeout=8), 75)
+        if relayed:
+            self.assertEqual(sender.wait(timeout=4), 0)
+            self.assertEqual(receiver.wait(timeout=4), 0)
+            self.assertEqual((sbc_results / "sbc-failed.exit").read_text().strip(), "1")
         self.assertEqual((self.result / "run-exit-code.txt").read_text().strip(), "75")
         started = {p.stem for p in self.children.glob("*.started")}
         stopped = {p.stem for p in self.children.glob("*.stopped")}

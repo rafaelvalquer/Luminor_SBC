@@ -8,6 +8,7 @@ export LD_LIBRARY_PATH="$runtime/lib:$runtime/modules" PYTHONDONTWRITEBYTECODE=1
 cd /evidence
 umask 077
 [[ ! -e sbc-ready && ! -e soak-result.json && ! -e sbc-failed.exit &&
+   ! -e sbc-run-exit-code.txt &&
    ! -e /generator-results/run-exit-code.txt ]]
 media= sip= sample=
 cleanup() {
@@ -23,6 +24,8 @@ cleanup() {
     for pid in "$sample" "$sip" "$media"; do
         if [[ $pid ]]; then wait "$pid" || true; fi
     done
+    printf '%s\n' "$status" > sbc-run-exit-code.tmp
+    mv -f sbc-run-exit-code.tmp sbc-run-exit-code.txt
 }
 trap cleanup EXIT
 trap 'exit 124' TERM INT

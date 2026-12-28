@@ -423,3 +423,6 @@ O piloto ao vivo confirmou a oferta de 8 CPS na fixture mista, com 480 chamadas,
 
 
 O piloto misto concluiu 480 chamadas na sub-rede alternativa a 8 CPS ofertados. O resumo confirmou os quatro grupos RTP e a captura conferiu 480 INVITEs e 48.000 datagramas de mídia no caminho UAC → SBC. A rodada verificou endereçamento funcional. Os baselines de CPS, latência, jitter, CPU e RAM e a hipótese de custo de observabilidade em QG7 seguem vigentes. O próximo passo atômico é provar a troca coordenada do resumo e dos marcadores em diretórios independentes antes do piloto entre hosts. [Evidências](development/soak-ng-recovery.md#endereços-configuráveis-na-bancada).
+
+
+O repasse de controle em diretórios independentes concluiu as 480 chamadas na mesma oferta de 8 CPS e preservou o resumo até a drenagem. A prova exercita o runner funcional. Os baselines de CPS, latência, jitter, CPU e RAM e a hipótese de custo da observabilidade em QG7 continuam vigentes. O próximo passo atômico é executar o preflight de conectividade e repasse com dois hosts reservados antes de gerar novas chamadas. [Evidências](development/soak-ng-recovery.md#repasse-de-estado-com-diretórios-independentes).
