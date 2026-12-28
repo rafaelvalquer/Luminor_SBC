@@ -371,6 +371,16 @@ No perfil completo com journal CDR, acrescente `--verify-cdr` ao auditor de rel�
 
 Para PCMU ou G.729 com os mesmos serviços, selecione `passthrough_g711` ou `passthrough_g729` no lugar de `bridge`, mantendo `LUMINOR_DOCKER_P4_FULL=1` e a captura contínua. Use os auditores de ciclo SIP/NG, RTP e origem CDR com o modo registrado no resultado. O codificador e o decodificador de transcoding seguem fora desse executor.
 
+O [lançador do SBC completo](run-full-sbc-docker.ps1) recebe os diretórios locais do runtime selado, dos binários dos serviços, do Console compilado com Playwright e da evidência. Para comparar PCMU a partir da referência histórica c500, c496 é o primeiro degrau com divisão igual entre os oito shards. Depois do controle, repita com `-Instances 2` e inverta a ordem nas repetições elegíveis. Use `passthrough_g729` para o par G.729.
+
+```powershell
+& ./research/performance-lab-v3/candidate/run-full-sbc-docker.ps1 `
+    -Mode passthrough_g711 -Calls 496 -Window 60 -Caps 10 -Instances 1 `
+    -Runtime $runtime -ServiceBinaries $bin -ConsoleBuild $console -EvidenceRoot $evidence
+```
+
+O lançador reserva a preparação do PostgreSQL entre suas instâncias na mesma sessão Windows e usa a trava Docker compartilhada na partida do SBC. Ele preserva a série completa do observador para o auditor e registra os IDs das duas imagens. Mantenha também lançadores legados e outras sessões em série. A guarda registra a amostra concorrente encontrada no TSV e encerra somente o contêiner da própria rodada. O comparador exige a mesma imagem PostgreSQL nos dois braços quando o ID é registrado.
+
 Reserve Linux Debian amd64, com CPU e captura separadas do gerador externo. Para comparar kernel com userspace, confirme o módulo correspondente ao kernel, os contadores de encaminhamento e o retorno ao userspace para fluxos inelegíveis. Registre CPU por processo, CPU total por núcleo, IRQ e softirq. O guest QEMU TCG cobre a prova funcional de P3. A análise de desempenho de kernel exige a bancada nativa.
 
 Em Bridge c1000, a captura contínua das quatro pernas pode produzir cerca de 60 milhões de registros em cinco minutos, antes da rampa e da drenagem. O Docker oferece o recorder opt-in `LUMINOR_DOCKER_WIRE=1`. No comando acima, inclua a CPU 12 no cpuset e monte um volume Linux ext4 vazio em `/wire`. O recorder verifica o parentesco SMT, reserva espaço, grava cabeçalhos de 96 bytes e sela o PCAP, os metadados e o log com SHA-256. O controle comparável usa as mesmas CPUs, perfil e imagem com o recorder desligado.

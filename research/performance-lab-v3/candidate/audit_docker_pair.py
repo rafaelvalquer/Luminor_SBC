@@ -164,7 +164,8 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
         "audit": str(audit), "instances": instances, "mode": result["mode"],
         "start": result["started_utc"], "end": result["ended_utc"],
         "result_sha256": wire["inputs_sha256"]["bridge"]["result.json"], "wire_audit_sha256": digest(audit / "wire.out"),
-        "docker_image": launch.get("image"), "tested_source_sha256": launch.get("source_sha256"),
+        "docker_image": launch.get("image"), "postgres_image": launch.get("postgres_image"),
+        "tested_source_sha256": launch.get("source_sha256"),
         "calls": row["successful_calls"], "active_calls_avg": row["active_avg"], "caps": row["caps_observed"],
         "ng_packets": packets, "ng_packets_per_second": packets / cpu["allocated_wall_s"],
         "cpu_us_per_packet": 1e6 * cpu["rtpengine_process_cpu_s"] / packets,
@@ -190,6 +191,8 @@ def compare(arms):
         if field in first and field in second and first[field] is not None and second[field] is not None:
             if first[field] != second[field]:
                 raise ValueError(f"proveniência diferente entre as rodadas: {field}")
+    if first.get("postgres_image") != second.get("postgres_image"):
+        raise ValueError("proveniência diferente entre as rodadas: postgres_image")
     if {first["instances"], second["instances"]} not in ({1, 2}, {1, 4}):
         raise ValueError("o par exige o controle 1×4 e uma candidata 2×2 ou 4×1")
     if datetime.fromisoformat(first["end"]) > datetime.fromisoformat(second["start"]):
