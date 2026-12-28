@@ -6,7 +6,7 @@ Leia [estado persistente](EXECUTION_STATE.json), [próxima ação](NEXT_ACTION.m
 | --- | --- | --- |
 | Candidata, relógio e CAPS | `research/luminor-sbc-performance-v3`, checkpoint Bridge de cinco minutos em `9a9a4f50` | `.worktrees/perf-v3-dev` |
 | Executor do SBC completo em quatro vCPUs | `research/luminor-sbc-performance-v3-pass-through`, `693e9f53` | `.worktrees/perf-v3-full-pass-through` |
-| Executor experimental com gerador selecionável e rotação diagnóstica | `research/luminor-sbc-performance-v3-sipp`, `ed853e4d` | `.worktrees/perf-v3-full-sipp` |
+| Executor experimental com rotação e coleta de ocupação | `research/luminor-sbc-performance-v3-sipp`, `2952bd98` | `.worktrees/perf-v3-full-sipp` |
 | Executor experimental em oito vCPUs | `research/luminor-sbc-performance-v3-eight`, `c8f03d64` | `.worktrees/perf-v3-full-eight` |
 | Topologias por modo em quatro e oito vCPUs | `research/luminor-sbc-docker-topologies`, `ecc2f260` | `.worktrees/perf-v3-docker-topologies` |
 | Gerador de oito shards e escala | `research/luminor-sbc-fixed-generator`, `4ecaf5ee` | `.worktrees/perf-v3-fixed-generator` |

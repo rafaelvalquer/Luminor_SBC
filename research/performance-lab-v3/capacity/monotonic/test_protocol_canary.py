@@ -4,7 +4,7 @@ import struct
 from tempfile import TemporaryDirectory
 import unittest
 
-from protocol_canary import independent_sip_ties, verify
+from protocol_canary import CONTROL_MAGIC, independent_sip_ties, parse_udp, verify
 
 
 SBC = "192.168.56.20"
@@ -82,7 +82,7 @@ class ProtocolCanaryTest(unittest.TestCase):
         (self.directory / "tcpdump.log").write_text("0 packets dropped by kernel\n")
 
     def save(self, monotonic=None, wall=None, *, inversion=True, dropped=0, truncated=False, seconds_test=False,
-             ties=None):
+             ties=None, control_only=False):
         if monotonic is None:
             monotonic = self.frames
         if wall is None:
@@ -90,9 +90,16 @@ class ProtocolCanaryTest(unittest.TestCase):
         if ties is None:
             ties = {}
         spacing = 125_000_000 if seconds_test else 10
-        rows = ["ready", *(f"{1000 + spacing * ties.get(n, n)},{frame.hex()}" for n, frame in enumerate(monotonic)),
-                f"dropped,{dropped}"]
-        (self.directory / "monotonic.log").write_text("\n".join(rows) + "\n")
+        if control_only:
+            trace = bytearray(CONTROL_MAGIC)
+            for n, frame in enumerate(monotonic):
+                trace.extend(struct.pack("<QI", 1000 + spacing * ties.get(n, n), len(frame)) + frame)
+            trace.extend(struct.pack("<QIQ", 0, 0, dropped))
+            (self.directory / "monotonic.bin").write_bytes(trace)
+        else:
+            rows = ["ready", *(f"{1000 + spacing * ties.get(n, n)},{frame.hex()}"
+                               for n, frame in enumerate(monotonic)), f"dropped,{dropped}"]
+            (self.directory / "monotonic.log").write_text("\n".join(rows) + "\n")
         pcap = bytearray(bytes.fromhex("d4c3b2a1") + struct.pack("<HHIIII", 2, 4, 0, 0, 65535, 1))
         for n, frame in enumerate(wall):
             if seconds_test:
@@ -105,8 +112,49 @@ class ProtocolCanaryTest(unittest.TestCase):
         (self.directory / "wall.pcap").write_bytes(pcap)
 
     def check(self, **options):
-        return verify(self.directory, sbc_ip=SBC, sip_port=5060, ng_ports={22250}, rtp_pt=8, require_reinvite=True,
-                      **options)
+        return verify(self.directory, **({"sbc_ip": SBC, "sip_port": 5060, "ng_ports": {22250}, "rtp_pt": 8,
+                                          "require_reinvite": True} | options))
+
+    def save_ping_tie(self, *, second_port=22251, mutation=None):
+        loopback = "127.0.0.1"
+        self.frames = packets()[:-4]
+        for frame in self.frames[6:12]:
+            row = parse_udp(frame)
+            self.frames.append(udp(row.src, row.dst, 22251 if row.sport == 22250 else row.sport,
+                                   22251 if row.dport == 22250 else row.dport, row.payload))
+        self.frames.append(udp(loopback, loopback, 41998, 31998, b"marker"))
+        a = len(self.frames)
+        pairs = (
+            (22250, 42003, b"cookie-a d7:command4:pinge", b"cookie-a d6:result4:ponge"),
+            (second_port, 42004, b'cookie-b {"command":"ping"}', b'cookie-b {"result":"pong"}'),
+        )
+        for port, client, request, response in pairs:
+            self.frames.extend((udp(loopback, loopback, client, port, request),
+                                udp(loopback, loopback, port, client, response)))
+        ties = {a + 1: a + 3}
+        if mutation == "missing":
+            self.frames[a] = udp(loopback, loopback, 41998, 31998, b"second marker")
+        if mutation == "duplicate":
+            row = parse_udp(self.frames[a])
+            self.frames.append(udp(row.src, row.dst, row.sport, row.dport, row.payload, ident=1))
+        if mutation == "inverted":
+            ties[a] = a + 4
+        if mutation == "same_exchange":
+            ties[a] = a + 3
+        if mutation == "sip":
+            ties[0] = a + 3
+        if mutation == "offer":
+            ties[6] = a + 3
+        if mutation == "ambiguous_json":
+            self.frames[a + 3] = udp(loopback, loopback, second_port, 42004,
+                                     b'cookie-b {"result":"ok","result":"pong"}')
+        if mutation == "control_inverted":
+            ties[6] = 8
+            ties[8] = 6
+        self.save(control_only=True, ties=ties)
+
+    def check_ping_tie(self, **options):
+        return self.check(control_only=True, ng_ports={22250, 22251}, marker_ports={31998}, **options)
 
     def with_ssrc(self, index, ssrc):
         frame = bytearray(self.frames[index])
@@ -157,6 +205,45 @@ class ProtocolCanaryTest(unittest.TestCase):
         self.save(monotonic=source)
         with self.assertRaisesRegex(ValueError, "ACK ok"):
             self.check()
+
+    def test_ng_ping_tie_requires_opt_in_and_does_not_infer_order(self):
+        self.save_ping_tie()
+        with self.assertRaisesRegex(ValueError, "sem ordem monotônica estrita"):
+            self.check_ping_tie()
+        report = self.check_ping_tie(allow_independent_ng_ping_ties=True)
+        tie, = report["independent_ng_ping_ties"]
+        self.assertEqual(tie["causal_order"], "not_inferred")
+        self.assertEqual({(packet["ng_port"], packet["direction"]) for packet in tie["packets"]},
+                         {(22250, "pong"), (22251, "pong")})
+        self.assertNotIn("cookie-a", repr(tie))
+        self.assertEqual(report["ng"], {"answer": 2, "delete": 2, "offer": 2})
+
+    def test_ng_ping_tie_policy_requires_control_capture(self):
+        self.save()
+        with self.assertRaisesRegex(ValueError, "captura seletiva"):
+            self.check(allow_independent_ng_ping_ties=True)
+
+    def test_ng_ping_tie_rejects_same_instance_and_other_operations(self):
+        self.save_ping_tie(second_port=22250)
+        with self.assertRaisesRegex(ValueError, "mesma instância"):
+            self.check_ping_tie(allow_independent_ng_ping_ties=True)
+        for mutation in ("sip", "offer", "ambiguous_json"):
+            with self.subTest(mutation=mutation):
+                self.save_ping_tie(mutation=mutation)
+                with self.assertRaisesRegex(ValueError, "não é ping/pong NG"):
+                    self.check_ping_tie(allow_independent_ng_ping_ties=True)
+
+    def test_ng_ping_tie_rejects_missing_duplicate_and_inverted_pair(self):
+        for mutation in ("missing", "duplicate", "inverted", "same_exchange"):
+            with self.subTest(mutation=mutation):
+                self.save_ping_tie(mutation=mutation)
+                with self.assertRaisesRegex(ValueError, "único ping e pong|mesma instância"):
+                    self.check_ping_tie(allow_independent_ng_ping_ties=True)
+
+    def test_ng_ping_tie_does_not_turn_off_ack_order_check(self):
+        self.save_ping_tie(mutation="control_inverted")
+        with self.assertRaisesRegex(ValueError, "ACK ok"):
+            self.check_ping_tie(allow_independent_ng_ping_ties=True)
 
     def test_one_way_audio_fails(self):
         self.frames.pop()

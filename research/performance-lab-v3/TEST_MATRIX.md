@@ -2,6 +2,8 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Ocupação por vCPU, Bridge c752/90 s | PASS diagnóstico, par excluído da capacidade | Quatro instâncias por braço. Oito maiores esperas com ocupação integral de TIDs não rastreados no guest, de 4,051 a 6,966 ms, e 1 a 7 µs de softirq pareada. Os replays SIP/NG reprovaram. [Evidências](results/SBC-COMPLETO.md#ocupação-das-vcpus-durante-a-espera-dos-pollers) |
+| Replay de pings independentes no canário c32 | PASS diagnóstico opt-in | 7.055 datagramas, um empate de pongs entre instâncias e 384 origens CDR com mídia aprovada. O controle c752 com empate de `statistics` foi recusado pela opção. [Evidências](results/SBC-COMPLETO.md#ocupação-das-vcpus-durante-a-espera-dos-pollers) |
 | Contraprova de afinidade Bridge 4×1 c752/90 s | INCONCLUSIVE para causa e ganho | O trace confirmou a rotação de vCPU. A espera pronta da NG 22251 durante a pausa foi de aproximadamente 5,4 ms nos dois braços. [Evidência](results/SBC-COMPLETO.md#contraprova-com-rotação-dos-pollers) |
 | Ordem NG e SIP por syscall no WSL | PASS funcional | 12 INVITEs com OFFER e ACK de SDP correspondente verificados no mesmo processo OpenSIPS. O namespace drenou. [Evidência](results/SBC-COMPLETO.md#contraprova-funcional-de-consumo-do-ack-ng) |
 | Bridge 4×1 c752 com tracefs, 90 s e 10 CAPS | Diagnóstico válido no primeiro recorte, comparação excluída | Quatro pausas vinculadas aos pollers em vCPUs 16, 18, 20 e 22. Até 6,862 ms de espera acordado. Replay SIP/NG falhou no vínculo das pernas. [Evidências](results/SBC-COMPLETO.md#quatro-pausas-correlacionadas-com-o-escalonamento-em-c752) |

@@ -214,7 +214,8 @@ def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *
     return report
 
 
-def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_original=False, validate_payload=False,
+def replay(run, *, include_media=False, allow_independent_sip_ties=False, allow_independent_ng_ping_ties=False,
+           bind_original=False, validate_payload=False,
            wire_report=None, verify_cdr=False):
     if verify_cdr and not bind_original:
         raise ValueError("A conciliação CDR exige vínculo com o PCAP original.")
@@ -241,7 +242,8 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
     report = verify_control(control, sbc_ip=SBC_IP, sip_port=5060,
                             ng_ports={daemon.ng_port for daemon in daemons}, rtp_pt=media["pt"],
                             control_only=True, marker_ports={MARKER_PORT},
-                            independent_sip_peers=peers if allow_independent_sip_ties else None)
+                            independent_sip_peers=peers if allow_independent_sip_ties else None,
+                            allow_independent_ng_ping_ties=allow_independent_ng_ping_ties)
     records = sorted(control_records(control / "monotonic.bin"), key=lambda record: record[0])
     if bind_original:
         binding = bind_original_capture(bridge, result, records, {daemon.ng_port for daemon in daemons})
@@ -284,6 +286,8 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
         output["sip_invite_to_200_monotonic_sustained"] = sip_setup(records, sum(expected), invite_ticks=sustained_ticks)
     if allow_independent_sip_ties:
         output["independent_sip_ties"] = report["independent_sip_ties"]
+    if allow_independent_ng_ping_ties:
+        output["independent_ng_ping_ties"] = report["independent_ng_ping_ties"]
     return output
 
 
@@ -291,8 +295,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("--media", action="store_true", help="audita cabeçalhos RTP e contadores DELETE separadamente")
-    parser.add_argument("--allow-independent-sip-ties", action="store_true",
-                        help="preserva empates SIP somente entre shards distintos")
+    ties = parser.add_mutually_exclusive_group()
+    ties.add_argument("--allow-independent-sip-ties", action="store_true",
+                      help="preserva empates SIP somente entre shards distintos")
+    ties.add_argument("--allow-independent-ng-ping-ties", action="store_true",
+                      help="preserva empates somente entre trocas de saúde NG independentes")
     parser.add_argument("--bind-original", action="store_true",
                         help="exige igualdade dos datagramas SIP/NG entre o PCAP do executor e o sidecar")
     parser.add_argument("--validate-payload", action="store_true",
@@ -310,6 +317,7 @@ def main():
         parser.error("--verify-cdr exige --bind-original")
     try:
         report = replay(args.run, include_media=args.media, allow_independent_sip_ties=args.allow_independent_sip_ties,
+                        allow_independent_ng_ping_ties=args.allow_independent_ng_ping_ties,
                         bind_original=args.bind_original, validate_payload=args.validate_payload,
                         wire_report=args.reuse_wire_report, verify_cdr=args.verify_cdr)
         print(json.dumps(report, indent=2))

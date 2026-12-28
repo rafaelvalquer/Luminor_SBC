@@ -268,10 +268,74 @@ def independent_sip_ties(records, sbc_ip, sip_port, peers):
     return ties
 
 
+def ng_ping_flow(row, ng_ports):
+    if row.src != "127.0.0.1" or row.dst != "127.0.0.1":
+        return None
+    if row.dport in ng_ports and row.sport not in ng_ports:
+        return row.dport, row.sport, "ping"
+    if row.sport in ng_ports and row.dport not in ng_ports:
+        return row.sport, row.dport, "pong"
+    return None
+
+
+def independent_ng_ping_ties(records, mono, pcap, ng_ports):
+    bodies = {
+        "ping": {b"d7:command4:pinge", b'{"command":"ping"}'},
+        "pong": {b"d6:result4:ponge", b'{"result":"pong"}'},
+    }
+    keys = set()
+    ties = []
+    for timestamp, group in groupby(records, key=lambda record: record[0]):
+        frames = [frame for _, frame in group]
+        if len(frames) < 2:
+            continue
+        ports, members = set(), []
+        for frame in frames:
+            row = parse_udp(frame)
+            flow = ng_ping_flow(row, ng_ports)
+            if flow is None:
+                raise ValueError("empate monotônico contém datagrama que não é ping/pong NG")
+            port, peer, direction = flow
+            cookie, _, body = row.payload.partition(b" ")
+            if not cookie or body not in bodies[direction]:
+                raise ValueError("empate monotônico contém datagrama que não é ping/pong NG")
+            if port in ports:
+                raise ValueError("empate NG entre datagramas da mesma instância")
+            ports.add(port)
+            keys.add((port, peer, cookie))
+            members.append({"ng_port": port, "client_port": peer, "direction": direction,
+                            "monotonic_record": mono[frame][1], "pcap_record": pcap[frame][1]})
+        ties.append({"monotonic_ns": timestamp, "causal_order": "not_inferred", "packets": members})
+
+    if not keys:
+        return ties
+    sockets = {key[:2] for key in keys}
+    exchanges = defaultdict(list)
+    for timestamp, frame in records:
+        row = parse_udp(frame)
+        flow = ng_ping_flow(row, ng_ports)
+        if flow is None or flow[:2] not in sockets:
+            continue
+        port, peer, direction = flow
+        cookie, _, body = row.payload.partition(b" ")
+        key = (port, peer, cookie)
+        if key in keys:
+            exchanges[key].append((timestamp, direction if body in bodies[direction] else None))
+    for key in keys:
+        exchange = exchanges[key]
+        if (len(exchange) != 2 or exchange[0][1] != "ping" or exchange[1][1] != "pong"
+                or exchange[0][0] >= exchange[1][0]):
+            raise ValueError("empate NG exige um único ping e pong em ordem monotônica")
+    return ties
+
+
 def verify(directory, *, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite=False,
-           allow_independent_rtp_ties=False, control_only=False, marker_ports=None, independent_sip_peers=None):
+           allow_independent_rtp_ties=False, control_only=False, marker_ports=None, independent_sip_peers=None,
+           allow_independent_ng_ping_ties=False):
     if independent_sip_peers is not None and (not control_only or len(set(independent_sip_peers.values())) < 2):
         raise ValueError("empates SIP exigem captura seletiva e pelo menos dois shards conhecidos")
+    if allow_independent_ng_ping_ties and (not control_only or independent_sip_peers is not None):
+        raise ValueError("empates ping/pong NG exigem captura seletiva e política exclusiva")
     if control_only:
         if (allow_independent_rtp_ties or sbc_ip != CONTROL_SBC_IP or sip_port != CONTROL_SIP_PORT
                 or not marker_ports or len(marker_ports) > 16 or not ng_ports or len(ng_ports) > 32
@@ -295,13 +359,16 @@ def verify(directory, *, sbc_ip, sip_port, ng_ports, rtp_pt, require_reinvite=Fa
                          f"{len(pcap.keys() - mono.keys())} só no PCAP")
     records = sorted(((value[0], frame) for frame, value in mono.items()), key=lambda record: record[0])
     has_ties = len({timestamp for timestamp, _ in records}) != len(records)
-    if not records or (has_ties and not allow_independent_rtp_ties and independent_sip_peers is None):
+    ties_allowed = allow_independent_rtp_ties or independent_sip_peers is not None or allow_independent_ng_ping_ties
+    if not records or (has_ties and not ties_allowed):
         raise ValueError("sem ordem monotônica estrita entre datagramas")
     tie_report = {}
     if allow_independent_rtp_ties:
         tie_report["independent_rtp_ties"] = independent_rtp_ties(records, mono, pcap, sbc_ip, sip_port, rtp_pt)
     if independent_sip_peers is not None:
         tie_report["independent_sip_ties"] = independent_sip_ties(records, sbc_ip, sip_port, independent_sip_peers)
+    if allow_independent_ng_ping_ties:
+        tie_report["independent_ng_ping_ties"] = independent_ng_ping_ties(records, mono, pcap, ng_ports)
     # PCAP keeps its original physical order and timestamps, including any recuos.
     times = [timestamp for timestamp, _ in pcap.values()]
     offsets = defaultdict(list)
@@ -341,6 +408,8 @@ def main():
     parser.add_argument("--require-reinvite", action="store_true")
     parser.add_argument("--allow-independent-rtp-ties", action="store_true",
                         help="admite empates somente entre fluxos RTP independentes no mesmo lado do SBC")
+    parser.add_argument("--allow-independent-ng-ping-ties", action="store_true",
+                        help="admite empates somente entre trocas ping/pong NG de instâncias distintas")
     args = parser.parse_args()
     ports = [args.sip_port, *args.ng_port, *(args.marker_port or ())]
     if not all(0 < port <= 65535 for port in ports) or not 0 <= args.rtp_pt <= 127:
@@ -350,6 +419,7 @@ def main():
                         ng_ports=set(args.ng_port), rtp_pt=args.rtp_pt,
                         require_reinvite=args.require_reinvite,
                         allow_independent_rtp_ties=args.allow_independent_rtp_ties,
+                        allow_independent_ng_ping_ties=args.allow_independent_ng_ping_ties,
                         control_only=args.control_only,
                         marker_ports=set(args.marker_port) if args.marker_port is not None else None)
     except (OSError, ValueError, IndexError, KeyError) as error:

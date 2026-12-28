@@ -2,6 +2,8 @@
 
 ## SBC completo
 
+O par c752/90 s com ocupação de vCPU mostrou tarefas fora do conjunto rastreado ao longo das oito maiores esperas dos pollers, com apenas 1–7 µs de softirq pareada. A inferência é limitada ao escalonamento no guest. Os dois braços completaram 1.704 chamadas e replays SIP/NG excluíram a comparação oficial. O canário de uprobe direto obteve 100 eventos em processo-filho. [Evidências](results/SBC-COMPLETO.md#ocupação-das-vcpus-durante-a-espera-dos-pollers)
+
 O par de rotação Bridge 4×1 c752/90 s passou no executor e no auditor de afinidade. Ambos os braços concluíram 1.704 chamadas. A NG 22251 apresentou cerca de 5,4 ms entre wakeup e despacho nas pausas das vCPUs 18 e 20. O resultado é inconclusivo para atribuir a causa à instância ou à CPU. O replay completo passou no controle. O braço rotacionado apresentou um INVITE capturado 63,642 µs antes do ACK de OFFER. Separadamente, o canário strace vinculou 12 INVITEs aos ACKs NG consumidos nos processos OpenSIPS. [Contraprovas](results/SBC-COMPLETO.md#contraprova-com-rotação-dos-pollers)
 
 O c752/90 s com tracefs registrou quatro pausas de egresso com acúmulo por instância e esperas dos pollers entre wakeup e despacho de até 6,862 ms. O replay SIP/NG encontrou um INVITE de saída capturado 93,385 µs antes do ACK NG de OFFER no shard 0. A evidência RTP é diagnóstica e a rodada fica fora da comparação oficial. [Rastreio e reprodução](results/SBC-COMPLETO.md#quatro-pausas-correlacionadas-com-o-escalonamento-em-c752)

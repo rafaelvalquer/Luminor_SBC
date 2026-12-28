@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-RYZEN-BRIDGE-SCHED-CPU-OCCUPANCY | INCONCLUSIVE para ganho | Par c752/90 s com 1.704 chamadas por braço. As oito maiores esperas prontas ocorreram enquanto tarefas não rastreadas estavam escalonadas. Softirq pareada de 1 a 7 µs. Os dois braços ficaram fora da comparação oficial. [Evidências](results/SBC-COMPLETO.md#ocupação-das-vcpus-durante-a-espera-dos-pollers) |
 | FULL-SBC-RYZEN-BRIDGE-c752-AFFINITY-ROTATION | INCONCLUSIVE | Os dois braços c752/90 s completaram 1.704 chamadas. A NG 22251 mudou da vCPU 18 para a 20 e apresentou esperas prontas de 5,432 ms e 5,408 ms nas pausas correlacionadas. Um par é insuficiente para atribuir causa ou ganho. [Evidências](results/SBC-COMPLETO.md#contraprova-com-rotação-dos-pollers) |
 | FULL-SBC-WSL-NG-SYSCALL-ORDER | PASS funcional | O rastreio dos processos OpenSIPS confirmou 12 sequências OFFER/ACK/INVITE em quatro portas NG no canário descartável. A captura do caso anômalo sob carga permanece pendente. [Evidência](results/SBC-COMPLETO.md#contraprova-funcional-de-consumo-do-ack-ng) |
 | FULL-SBC-RYZEN-BRIDGE-4x1-c688 | PASS exploratório 4×1, comparação inválida | A candidata aprovou c688, c720, c752 e c832 por 90 s a 10 CAPS. O 1×4 da mesma revisão reprovou em c688. Em c1000/120 s a ordem do PCAP invalidou um DELETE cuja sequência monotônica passou. [Resultados](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível) |
