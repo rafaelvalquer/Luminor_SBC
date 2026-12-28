@@ -59,6 +59,29 @@ def traffic_duration(results):
     return (ended - began).total_seconds()
 
 
+def complete_call_summary(calls, duration):
+    """Check the four generator legs before accepting a clean drain."""
+    if not isinstance(calls, dict):
+        return False
+    expected_calls = duration * 4
+    for scenario in ("bridge", "transcode"):
+        legs = calls.get(scenario)
+        if not isinstance(legs, dict):
+            return False
+        for name in ("uac", "uas"):
+            leg = legs.get(name)
+            if not isinstance(leg, dict):
+                return False
+            completed = leg.get("completed")
+            failed = leg.get("failed")
+            retransmissions = leg.get("retransmissions")
+            if (type(completed) is not int or completed != expected_calls
+                    or type(failed) is not int or failed != 0
+                    or type(retransmissions) is not int or retransmissions < 0):
+                return False
+    return True
+
+
 def observe(duration, results, pids, *, probe=probe_ng, clock=time.monotonic, sleep=time.sleep,
             resources=cgroup, read_memory=memory_current, record=print):
     first = clock()
@@ -68,6 +91,7 @@ def observe(duration, results, pids, *, probe=probe_ng, clock=time.monotonic, sl
     code = None
     elapsed = None
     calls = None
+    summary_error = None
     outcome = results / "run-exit-code.txt"
     while True:
         if code is None and outcome.is_file():
@@ -75,7 +99,15 @@ def observe(duration, results, pids, *, probe=probe_ng, clock=time.monotonic, sl
             drain_started = clock()
             elapsed = traffic_duration(results)
             if code == 0 and elapsed is not None:
-                calls = json.loads((results / "summary.json").read_text())
+                try:
+                    summary = json.loads((results / "summary.json").read_text())
+                except (OSError, ValueError):
+                    summary_error = "generator_summary_unavailable"
+                else:
+                    if complete_call_summary(summary, duration):
+                        calls = summary
+                    else:
+                        summary_error = "generator_summary_invalid"
 
         ng = probe()
         memory = read_memory()
@@ -99,6 +131,8 @@ def observe(duration, results, pids, *, probe=probe_ng, clock=time.monotonic, sl
             reason = "generator_failed"
         elif code == 0 and elapsed is None:
             reason = "generator_timing_unavailable"
+        elif summary_error:
+            reason = summary_error
         elif code == 0 and sessions == 0:
             reason = "drained" if elapsed >= duration and clock() - first >= duration else "short_run"
         elif code == 0 and clock() - drain_started >= 60:

@@ -10,9 +10,17 @@ sampler = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sampler)
 
 
+def complete_summary():
+    return {
+        scenario: {leg: {"completed": 240, "failed": 0, "retransmissions": 0}
+                   for leg in ("uac", "uas")}
+        for scenario in ("bridge", "transcode")
+    }
+
+
 class SoakSamplerTest(unittest.TestCase):
     def run_observer(self, observations, *, exit_at=None, repeat_last=False, exit_code=0,
-                     ended_at="2026-12-14T00:01:00Z"):
+                     ended_at="2026-12-14T00:01:00Z", summary_text=json.dumps(complete_summary())):
         with tempfile.TemporaryDirectory() as directory:
             results = Path(directory)
             ticks = 0
@@ -26,8 +34,8 @@ class SoakSamplerTest(unittest.TestCase):
                     (results / "started-utc.txt").write_text("2026-12-14T00:00:00Z")
                     if ended_at is not None:
                         (results / "ended-utc.txt").write_text(ended_at)
-                    if exit_code == 0:
-                        (results / "summary.json").write_text("{}")
+                    if exit_code == 0 and summary_text is not None:
+                        (results / "summary.json").write_text(summary_text)
                     (results / "run-exit-code.txt").write_text(str(exit_code))
 
             def probe():
@@ -90,6 +98,58 @@ class SoakSamplerTest(unittest.TestCase):
                 self.assertFalse(result["passed"])
                 self.assertEqual(result["reason"], "generator_timing_unavailable")
                 self.assertIsNone(result["traffic_seconds"])
+
+    def test_successful_exit_requires_readable_summary(self):
+        for summary in (None, "{"):
+            with self.subTest(summary=summary):
+                result, _ = self.run_observer([{"sessions": 0}] * 3, exit_at=60, summary_text=summary)
+                self.assertFalse(result["passed"])
+                self.assertEqual(result["reason"], "generator_summary_unavailable")
+                self.assertEqual(result["traffic_seconds"], 60)
+                self.assertIsNone(result["calls"])
+
+    def test_successful_exit_requires_complete_counts_on_all_legs(self):
+        for field, value in (("completed", 239), ("failed", 1), ("failed", False), ("retransmissions", -1)):
+            with self.subTest(field=field, value=value):
+                summary = complete_summary()
+                summary["transcode"]["uas"][field] = value
+                result, _ = self.run_observer([{"sessions": 0}] * 3, exit_at=60,
+                                              summary_text=json.dumps(summary))
+                self.assertFalse(result["passed"])
+                self.assertEqual(result["reason"], "generator_summary_invalid")
+                self.assertEqual(result["generator_exit_code"], 0)
+        incomplete = complete_summary()
+        del incomplete["bridge"]["uac"]
+        result, _ = self.run_observer([{"sessions": 0}] * 3, exit_at=60,
+                                      summary_text=json.dumps(incomplete))
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["reason"], "generator_summary_invalid")
+
+    def test_invalid_summary_preserves_the_current_ng_sample(self):
+        result, _ = self.run_observer([{"sessions": 0}, {"sessions": 2}, {"sessions": 2}],
+                                      exit_at=60, summary_text="{}")
+        self.assertEqual(result["reason"], "generator_summary_invalid")
+        self.assertEqual(result["sessions_after"], 2)
+        self.assertFalse(result["passed"])
+
+    def test_valid_summary_preserves_pilot_evidence_and_requires_a_fresh_drain(self):
+        summary = complete_summary()
+        summary["pcap_sha256"] = "a" * 64
+        summary["transcode"]["uas"]["matching_rtp"] = 24000
+        result, _ = self.run_observer(
+            [{"sessions": 0}, {"sessions": 2}, {"sessions": 2}, {"sessions": 0}],
+            exit_at=60, summary_text=json.dumps(summary))
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["sessions_after"], 0)
+        self.assertEqual(result["calls"], summary)
+
+    def test_full_soak_requires_72_hours_of_calls_on_each_leg(self):
+        summary = complete_summary()
+        self.assertFalse(sampler.complete_call_summary(summary, 259200))
+        for legs in summary.values():
+            for leg in legs.values():
+                leg["completed"] = 1036800
+        self.assertTrue(sampler.complete_call_summary(summary, 259200))
 
     def test_short_successful_generator_run_is_not_approved(self):
         result, _ = self.run_observer([{"sessions": 0}] * 3, exit_at=60,

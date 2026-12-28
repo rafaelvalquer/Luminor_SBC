@@ -77,3 +77,12 @@ O commit `c14fbbc5` aplica `-nostdin` aos dois UACs e aos dois UASs do gerador D
 Passaram a sintaxe dos dois launchers e os 13 testes de `lab/soak` no Linux. A regressão conferiu uma ocorrência de `-nostdin` em cada um dos quatro comandos. O launcher anterior falhou nessa mesma regressão pela ausência da opção. Os controles de falha do SBC, rejeição de marcador antigo e encerramento dos processos continuaram aprovados.
 
 O piloto de 60 segundos com os dois launchers e o volume histórico em modo somente leitura aguarda a liberação da bancada local. A primeira tentativa parou antes de iniciar os contêineres ao detectar outra campanha. A nova espera está vinculada ao encerramento dos contêineres ativos e verifica a reserva e a rede interna antes de iniciar. O piloto ainda requer tráfego, captura de áudio e drenagem observados. A estabilidade de 72 horas segue pendente.
+
+
+## Conferência do resumo antes da aprovação
+
+O gerador escreve `summary.json` antes de publicar por rename o marcador `run-exit-code.txt`. Antes de aceitar uma saída zero, o coletor confere os quatro contadores de conclusão em Bridge e transcodificação. Cada perna deve registrar `4 × duração em segundos` chamadas, zero falhas e uma contagem inteira não negativa de retransmissões. Os campos adicionais do piloto, como o hash do PCAP e as contagens RTP, passam ao resultado. A aprovação também exige duração válida e uma consulta NG nova com zero sessões.
+
+Resumo ausente ou ilegível produz `generator_summary_unavailable`. Resumo com pernas incompletas ou contagens divergentes produz `generator_summary_invalid`. Esses resultados preservam o código de saída, o tempo observado e a amostra NG daquele instante. Havendo sessões nessa amostra, o resultado conserva a contagem e reprova a execução.
+
+A revisão independente confirmou a ordem de publicação entre os launchers e a manutenção da drenagem no caminho de sucesso. Passaram 18 testes de `lab/soak` em Linux. Eles cobrem resumo ausente, JSON inválido, pernas incompletas, contagem divergente, falha SIP, preservação de metadados do PCAP e a meta de 1.036.800 chamadas por perna em 72 horas. O controle com a versão anterior confirmou que um resumo incompleto podia receber aprovação indevida. O piloto segue na fila da bancada.
