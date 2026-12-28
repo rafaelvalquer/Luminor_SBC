@@ -80,6 +80,8 @@ A topologia configurável do soak repetiu o piloto com uma sub-rede alternativa.
 
 O repasse dos arquivos do soak passou em dois fluxos e caixas de entrada independentes. O piloto local concluiu 480 chamadas com áudio e drenagem a zero. Passaram 39 regressões, incluindo repasse de falha que interrompeu as quatro pernas SIPp simuladas. O próximo gate é repetir o preflight com os canais administrativos e o enlace privado entre dois hosts. [Resultados e manifesto](docs/development/soak-ng-recovery.md#repasse-de-estado-com-diretórios-independentes).
 
+O preflight SSH entre Hostinger e Lightsail entregou prontidão, resumo, horários e falhas sintéticas com a fila da Lightsail livre. A Hostinger reportou 4 CPUs e Docker ausente no PATH. O runtime do piloto misto exige 8 CPUs e volumes de contêiner. O piloto SIP/RTP entre hosts ainda depende de um SBC compatível e de enlace privado reservado. [Evidências e inventário](docs/development/soak-ng-recovery.md#preflight-ssh-entre-hosts).
+
 ## Destino do 2xx tardio e publicação do diálogo
 
 A auditoria do bundle de bancada `3348fb06` confirmou três ACKs e dois BYEs pelo destino UDP da tentativa, além de CANCEL comum com 200, 487 e ACK. O verificador versionado passou no PCAP e em 14 regressões. O patch de `b2b_add_dlginfo` preserva os dados anteriores se a alocação falhar e publica o lifetime após instalar o novo diálogo. O módulo compilou em fonte OpenSIPS 3.6.10 com revisão independente. [Resultados e próximos gates](docs/development/routing-p5.md#destino-do-2xx-tardio-e-publicação-do-diálogo).

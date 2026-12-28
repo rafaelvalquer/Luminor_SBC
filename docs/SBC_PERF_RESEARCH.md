@@ -426,3 +426,6 @@ O piloto misto concluiu 480 chamadas na sub-rede alternativa a 8 CPS ofertados. 
 
 
 O repasse de controle em diretórios independentes concluiu as 480 chamadas na mesma oferta de 8 CPS e preservou o resumo até a drenagem. A prova exercita o runner funcional. Os baselines de CPS, latência, jitter, CPU e RAM e a hipótese de custo da observabilidade em QG7 continuam vigentes. O próximo passo atômico é executar o preflight de conectividade e repasse com dois hosts reservados antes de gerar novas chamadas. [Evidências](development/soak-ng-recovery.md#repasse-de-estado-com-diretórios-independentes).
+
+
+O repasse SSH sintético passou entre Hostinger e Lightsail nos dois sentidos, inclusive após falha. A Hostinger reportou 4 CPUs para o runtime misto que exige 8. A prova de transporte preserva os baselines de CPS, latência, jitter, CPU e RAM. QG7 ainda requer a comparação do custo de observabilidade em hardware de referência. O próximo passo do soak é confirmar o par de hosts com runtime compatível e enlace privado antes do piloto SIP/RTP. [Preflight e inventário](development/soak-ng-recovery.md#preflight-ssh-entre-hosts).
