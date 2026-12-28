@@ -1,0 +1,36 @@
+--- a/daemon/media_player.c
++++ b/daemon/media_player.c
+@@ -231,7 +231,18 @@
+ static void __send_timer_send_now(struct timerthread_queue *ttq, void *p) {
+ 	send_timer_send_nolock((void *) ttq, p);
+ };
++static bool luminor_order_probe(struct codec_packet *cp, unsigned int seq) {
++	return getenv("LUMINOR_LAB_RTP_ORDER") && cp->rtp && cp->free_func
++		&& cp->ttq_entry.when.tv_sec &&
++		ntohl(cp->rtp->ssrc) == 0x417000 && ntohs(cp->rtp->seq_num) == seq;
++}
++
+ static void __send_timer_send_later(struct timerthread_queue *ttq, void *p) {
++	if (luminor_order_probe(p, 132)) {
++		ilog(LOG_INFO, "LAB RTP order: hold seq 132 before sink lock");
++		g_usleep(75000);
++		ilog(LOG_INFO, "LAB RTP order: resume seq 132 before sink lock");
++	}
+ 	send_timer_send_lock((void *) ttq, p);
+ };
+ 
+@@ -392,6 +403,14 @@
+ 
+ // st->stream->out_lock (or call->master_lock/W) must be held already
+ void send_timer_push(struct send_timer *st, struct codec_packet *cp) {
++	if (luminor_order_probe(cp, 132)) {
++		cp->ttq_entry.when = rtpe_now;
++		timeval_add_usec(&cp->ttq_entry.when, 2500);
++	}
++	if (luminor_order_probe(cp, 133)) {
++		cp->ttq_entry.when = rtpe_now;
++		ilog(LOG_INFO, "LAB RTP order: submit seq 133 while seq 132 can be held");
++	}
+ 	timerthread_queue_push(&st->ttq, &cp->ttq_entry);
+ }
+ 

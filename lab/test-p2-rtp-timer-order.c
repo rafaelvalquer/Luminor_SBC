@@ -14,6 +14,7 @@ struct fixture_queue {
 	struct timerthread_queue queue;
 	struct observation sent[2];
 	unsigned int count;
+	struct timerthread_queue_entry *push_during_callback;
 };
 
 static void record(struct timerthread_queue *queue, void *object, const char *route)
@@ -31,21 +32,47 @@ static void record_now(struct timerthread_queue *queue, void *object)
 
 static void record_later(struct timerthread_queue *queue, void *object)
 {
+	struct fixture_queue *fixture = (struct fixture_queue *)queue;
+	if (fixture->push_during_callback) {
+		struct timerthread_queue_entry *next = fixture->push_during_callback;
+		fixture->push_during_callback = NULL;
+		rtpe_now = next->when;
+		timerthread_queue_push(queue, next);
+	}
 	record(queue, object, "timer");
 }
 
-static bool exercise(const char *label, bool service_old_first)
+static struct fixture_queue *new_fixture(struct timerthread *timer)
+{
+	timerthread_init(timer, 1, timerthread_queue_run);
+	struct fixture_queue *fixture = timerthread_queue_new(
+		"P2 output order test", sizeof(*fixture), timer, record_now, record_later, NULL, NULL);
+#ifdef LUMINOR_TEST_ORDERED_SEND
+	fixture->queue.ordered_send = true;
+#endif
+	return fixture;
+}
+
+static void free_fixture(struct fixture_queue *fixture, struct timerthread *timer)
+{
+#ifdef LUMINOR_TEST_ORDERED_SEND
+	assert(g_atomic_int_get(&fixture->queue.pending_send) == 0);
+#endif
+	timerthread_obj_deschedule(&fixture->queue.tt_obj);
+	obj_put(&fixture->queue.tt_obj);
+	timerthread_free(timer);
+}
+
+static bool exercise(const char *label, bool service_old_first, bool insert_in_callback, bool raw)
 {
 	struct timerthread timer = {0};
-	timerthread_init(&timer, 1, timerthread_queue_run);
-	struct fixture_queue *fixture = timerthread_queue_new(
-		"P2 output order test", sizeof(*fixture), &timer, record_now, record_later, NULL, NULL);
+	struct fixture_queue *fixture = new_fixture(&timer);
 	struct timerthread_queue_entry older = {
 		.when = {.tv_sec = 1, .tv_usec = 20000},
 		.source = GUINT_TO_POINTER(132),
 	};
 	struct timerthread_queue_entry newer = {
-		.when = {.tv_sec = 1, .tv_usec = 40000},
+		.when = {.tv_sec = raw ? 0 : 1, .tv_usec = 40000},
 		.source = GUINT_TO_POINTER(133),
 	};
 
@@ -58,19 +85,57 @@ static bool exercise(const char *label, bool service_old_first)
 		timerthread_queue_run(&fixture->queue);
 		assert(fixture->count == 1 && fixture->sent[0].sequence == 132);
 	}
-	rtpe_now = newer.when;
-	timerthread_queue_push(&fixture->queue, &newer);
+	if (insert_in_callback) {
+		fixture->push_during_callback = &newer;
+		rtpe_now = older.when;
+	} else {
+		rtpe_now = (struct timeval){.tv_sec = 1, .tv_usec = 40000};
+		timerthread_queue_push(&fixture->queue, &newer);
+	}
 	timerthread_queue_run(&fixture->queue);
 	assert(fixture->count == 2 && g_tree_nnodes(fixture->queue.entries) == 0);
-
+	if (raw)
+		assert(fixture->sent[0].sequence == 133 && !strcmp(fixture->sent[0].route, "immediate"));
 	printf("%s: %u (%s), %u (%s)\n", label,
 	       fixture->sent[0].sequence, fixture->sent[0].route,
 	       fixture->sent[1].sequence, fixture->sent[1].route);
 	bool ordered = fixture->sent[0].sequence == 132 && fixture->sent[1].sequence == 133;
-	timerthread_obj_deschedule(&fixture->queue.tt_obj);
-	obj_put(&fixture->queue.tt_obj);
-	timerthread_free(&timer);
+	free_fixture(fixture, &timer);
 	return ordered;
+}
+
+static void exercise_flush(void)
+{
+	struct timerthread timer = {0};
+	struct fixture_queue *fixture = new_fixture(&timer);
+	struct timerthread_queue_entry removed = {
+		.when = {.tv_sec = 1, .tv_usec = 20000},
+		.source = GUINT_TO_POINTER(132),
+	};
+	struct timerthread_queue_entry retained = {
+		.when = {.tv_sec = 1, .tv_usec = 40000},
+		.source = GUINT_TO_POINTER(133),
+	};
+	struct timerthread_queue_entry due = {
+		.when = {.tv_sec = 1, .tv_usec = 60000},
+		.source = GUINT_TO_POINTER(134),
+	};
+
+	rtpe_now = (struct timeval){.tv_sec = 1, .tv_usec = 1000};
+	timerthread_queue_push(&fixture->queue, &removed);
+	timerthread_queue_push(&fixture->queue, &retained);
+	timerthread_queue_run(&fixture->queue);
+	assert(fixture->count == 0 && g_tree_nnodes(fixture->queue.entries) == 2);
+
+	assert(timerthread_queue_flush(&fixture->queue, removed.source) == 1);
+	timerthread_queue_flush_data(&fixture->queue);
+	assert(fixture->count == 1 && fixture->sent[0].sequence == 133);
+	rtpe_now = due.when;
+	timerthread_queue_push(&fixture->queue, &due);
+	assert(fixture->count == 2 && !strcmp(fixture->sent[1].route, "immediate"));
+	assert(g_tree_nnodes(fixture->queue.entries) == 0);
+	puts("early reinsert and flush: removed 132, drained 133, sent 134 immediately");
+	free_fixture(fixture, &timer);
 }
 
 int main(int argc, char **argv)
@@ -79,7 +144,11 @@ int main(int argc, char **argv)
 		fprintf(stderr, "usage: %s --expect-overtake|--require-order\n", argv[0]);
 		return 2;
 	}
-	const bool control = exercise("timer serviced promptly", true);
-	const bool delayed = exercise("timer delayed until after the new push", false);
-	return control && (delayed == (strcmp(argv[1], "--require-order") == 0)) ? 0 : 1;
+	const bool expected_order = strcmp(argv[1], "--require-order") == 0;
+	const bool control = exercise("timer serviced promptly", true, false, false);
+	const bool delayed = exercise("timer delayed until after the new push", false, false, false);
+	const bool during_callback = exercise("new push while the timer callback is in flight", false, true, false);
+	const bool raw_ordered = exercise("untimed raw packet with scheduled output pending", false, false, true);
+	exercise_flush();
+	return control && delayed == expected_order && during_callback == expected_order && !raw_ordered ? 0 : 1;
 }

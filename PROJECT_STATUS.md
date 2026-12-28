@@ -50,6 +50,10 @@ O ensaio de agendamento no mesmo bundle completou 30 chamadas PCMU ↔ G.729, 20
 
 A prova nativa da fila de saída do RTPengine fixado reproduziu 133→132 ao atrasar o timer. O controle com timer atendido a tempo preservou 132→133. Em oito chamadas com o bundle instalado e logs DEBUG, o PCAP e os registros de agendamento e envio conferiram para os 576 pacotes. A inversão histórica segue sem correlação interna no bundle instalado. [Teste nativo e registros do relay](docs/development/media-p2.md#envio-imediato-e-fila-de-saída-rtp).
 
+A candidata de laboratório da P2 preservou a ordem da fila RTP com o pacote anterior na árvore e com o callback anterior em andamento. Passaram reinserção, remoção seletiva, drenagem, envio imediato raw e UBSan. A suíte de laboratório passou 220 testes em Linux. [Candidata e índices](docs/development/media-p2.md#candidata-para-a-fila-de-saída-rtp).
+
+Em Debian 13 QEMU, o controle forçado reproduziu a ultrapassagem do pacote 132 pelo 133. A candidata preservou 132→133 com a mesma pausa. Os quatro braços entregaram 36 RTP por direção, com RTCP bilateral e drenagem completa. A matriz na candidata também passou Bridge PCMA/PCMU, G.729, failover por 503, re-INVITE e rollback. A integração depende do par Debian sem instrumentação, chamadas simultâneas, DTMF e comparação de capacidade. A P7 externa aguarda ext4 em dispositivo separado. [Capturas e índices](docs/development/media-p2.md#candidata-para-a-fila-de-saída-rtp).
+
 ## Destino do 2xx tardio e publicação do diálogo
 
 A auditoria do bundle de bancada `3348fb06` confirmou três ACKs e dois BYEs pelo destino UDP da tentativa, além de CANCEL comum com 200, 487 e ACK. O verificador versionado passou no PCAP e em 14 regressões. O patch de `b2b_add_dlginfo` preserva os dados anteriores se a alocação falhar e publica o lifetime após instalar o novo diálogo. O módulo compilou em fonte OpenSIPS 3.6.10 com revisão independente. [Resultados e próximos gates](docs/development/routing-p5.md#destino-do-2xx-tardio-e-publicação-do-diálogo).

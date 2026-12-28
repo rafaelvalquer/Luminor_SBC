@@ -1,0 +1,72 @@
+--- a/include/timerthread.h
++++ b/include/timerthread.h
+@@ -36,6 +36,10 @@
+ 
+ struct timerthread_queue {
+ 	struct timerthread_obj tt_obj;
++	/* Opt-in only for send queues with serialized producers. */
++	bool ordered_send;
++	/* Entries queued or in the deferred callback. */
++	int pending_send;
+ 	const char *type;
+ 	mutex_t lock;
+ 	GTree *entries;
+--- a/daemon/timerthread.c
++++ b/daemon/timerthread.c
+@@ -201,6 +201,8 @@
+ 		mutex_unlock(&ttq->lock);
+ 
+ 		int ret = timerthread_queue_run_one(ttq, ttqe, ttq->run_later_func);
++		if (!ret && ttq->ordered_send)
++			g_atomic_int_add(&ttq->pending_send, -1);
+ 
+ 		mutex_lock(&ttq->lock);
+ 
+@@ -283,7 +285,9 @@
+ }
+ void timerthread_queue_push(struct timerthread_queue *ttq, struct timerthread_queue_entry *ttqe) {
+ 	// can we send immediately?
+-	if (ttq->run_now_func && timerthread_queue_run_one(ttq, ttqe, ttq->run_now_func) == 0)
++	if (ttq->run_now_func
++			&& (!ttq->ordered_send || !ttqe->when.tv_sec || g_atomic_int_get(&ttq->pending_send) == 0)
++			&& timerthread_queue_run_one(ttq, ttqe, ttq->run_now_func) == 0)
+ 		return;
+ 
+ 	// queue for sending
+@@ -319,6 +323,8 @@
+ 
+ 	// this hands over ownership of cp, so we must copy the timeval out
+ 	struct timeval tv_send = ttqe->when;
++	if (ttq->ordered_send)
++		g_atomic_int_inc(&ttq->pending_send);
+ 	g_tree_insert(ttq->entries, ttqe, ttqe);
+ 	struct timerthread_queue_entry *first_ttqe = g_tree_find_first(ttq->entries, NULL, NULL);
+ 	mutex_unlock(&ttq->lock);
+@@ -347,6 +353,8 @@
+ 		g_tree_remove(ttq->entries, ttqe);
+ 		if (ttq->entry_free_func)
+ 			ttq->entry_free_func(ttqe);
++		if (ttq->ordered_send)
++			g_atomic_int_add(&ttq->pending_send, -1);
+ 		num++;
+ 	}
+ 
+@@ -369,6 +377,8 @@
+                 mutex_unlock(&ttq->lock);
+ 
+                 ttq->run_later_func(ttq, ttqe);
++                if (ttq->ordered_send)
++                        g_atomic_int_add(&ttq->pending_send, -1);
+ 
+                 mutex_lock(&ttq->lock);
+         }
+--- a/daemon/media_player.c
++++ b/daemon/media_player.c
+@@ -242,6 +242,7 @@
+ 			__send_timer_send_now,
+ 			__send_timer_send_later,
+ 			__send_timer_free, codec_packet_free);
++	st->ttq.ordered_send = true;
+ 	st->call = obj_get(ps->call);
+ 	st->sink = ps;
+ 

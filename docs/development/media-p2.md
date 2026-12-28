@@ -1157,4 +1157,44 @@ O teste `lab/test-p2-rtp-timer-order.c` liga `daemon/timerthread.c` e `lib/auxli
 
 Para repetir a compilação em Debian offline, use os includes `daemon`, `include`, `lib` e `kernel-module` da árvore fixada e os CFLAGS de `glib-2.0 json-glib-1.0 libpcre2-8`. A compilação da sonda usa `-O2 -std=gnu11 -D_GNU_SOURCE -DWITHOUT_CODECLIB -DPCRE2_CODE_UNIT_WIDTH=8 -ffunction-sections -fdata-sections -pthread`, a macro `RTPENGINE_VERSION` com a string `12.5.1.31` e liga GLib com `-Wl,--gc-sections`. A prova usa a fila original e substitui o envio de rede por callbacks de registro.
 
-O defeito de ordem do componente está reproduzido. A relação com o PCAP histórico ainda exige uma prova no daemon. O próximo ensaio deve reter o callback antigo de uma chamada sintética antes de `out_lock`, validar pelo PCAP qual sequência sai primeiro e repetir com uma correção candidata. Compatibilidade com Bridge, transcodificação, RTCP, encerramento e custo sob condições comparáveis continuam gates para integração.
+O teste nativo reproduziu o defeito de ordem. O ensaio seguinte reteve o callback antigo antes de `out_lock` e comparou a fila original e a candidata. O PCAP histórico continua sem correlação interna do evento original.
+
+
+## Candidata para a fila de saída RTP
+
+`lab/p2-rtp-send-order-candidate.patch` habilita a contagem de pacotes pendentes apenas no `send_timer`. Um pacote temporizado usa a fila enquanto há outro na árvore ou no callback de envio. A contagem muda na publicação, na conclusão do callback e na limpeza. A reinserção conserva a contagem. O callback continua fora da trava da fila. A revisão independente verificou essa ordem de locks e a contagem durante o callback em voo. O caminho com prazo zero, usado também por pacotes raw com memória emprestada, continua síncrono. A ordenação da árvore segue os deadlines. O patch impede a ultrapassagem pelo caminho imediato de um pacote temporizado, dentro desse contrato.
+
+| Cenário nativo | Fila original | Candidata |
+| --- | --- | --- |
+| Timer atendido antes da nova inserção | 132→133 | 132→133 |
+| Pacote anterior na árvore | 133→132 | 132→133 |
+| Pacote anterior no callback | 133→132 | 132→133 |
+| Pacote raw sem prazo | 133 imediato, 132 pelo timer | 133 imediato, 132 pelo timer |
+| Reinserção, remoção seletiva e dreno | Remove 132, drena 133 e envia 134 pelo caminho imediato | Mesmo resultado, com contador zerado |
+
+Na comparação nativa, compile a árvore candidata com `-DLUMINOR_TEST_ORDERED_SEND` e execute a sonda com `--require-order`. A árvore original deve passar com `--expect-overtake` e retornar 1 com `--require-order`. Os dois braços usaram GCC 14.2 e GLib 2.84.4. A repetição com `-fsanitize=undefined -fno-sanitize-recover=all` passou sem diagnóstico do UBSan. Os índices conferiram em `LuminorP7Recovery:/root/luminor-p7/p2-rtp-timer-pair.elRaTo/validated.sha256` com SHA-256 `88ae98b25c9778d57d6d84509aea6a727fd6cd130d30f8ed7f6cdb01e866ce4d` e em `LuminorP7Recovery:/root/luminor-p7/p2-rtp-timer-pair-ubsan.r1EzK4/validated.sha256` com SHA-256 `c5699c5bdc2cb410947806b010f82eaebe2b46a37922676914b25580597240d7`. A suíte de laboratório passou 220 testes com `python3 -B -m unittest discover -s lab -p 'test_*.py'` no Linux.
+
+Para a prova em rede, as duas builds usam o RTPengine 12.5.1.31 com a pilha W2 do construtor P2 e `lab/p2-rtp-send-order-fixture.patch`. Aplique a instrumentação antes do build de controle e a candidata antes da segunda compilação. O índice em `LuminorP7Recovery:/root/luminor-p7/p2-daemon-send-order-build.Btxqxt/artifacts.sha256` tem SHA-256 `7c89b15daad6769e728b2dfb02bea99e281ce3fa24469b0b927859d71aa00c49`. A instrumentação precisa de `LUMINOR_LAB_RTP_ORDER` e atua apenas sobre pacotes com buffer próprio e prazo ativo no SSRC sintético `0x417000`. No ensaio forçado, aguarda 75 ms antes de o callback de 132 adquirir a trava de saída e insere 133 com prazo imediato. A versão de distribuição precisa excluir esse gatilho.
+
+
+O executor `lab/verify-p2-daemon-send-order.py` usa o mesmo perfil gerenciado, tons e harness de `lab/verify-p2-installed-media-guest.sh`. No clone Debian descartável, passe ao executor o perfil, o diretório de tons, o diretório com `fixture-baseline` e `fixture-candidate` e o diretório de evidência.
+
+```bash
+python3 -B lab/verify-p2-daemon-send-order.py profile.json lab/tones bin evidence
+```
+
+O executor confere o ELF carregado e usa manifestos locais de bancada. A comparação estrita correlaciona os quadros 132 e 133 dos dois lados e confere a diferença de 160 entre os timestamps RTP. O braço original forçado admite a descontinuidade observada pelo receptor somente para deixar a captura e os controles SIP, RTCP e drenagem chegarem ao fim. O oráculo de PCAP continua exigindo a inversão nesse braço.
+
+
+| Braço em QEMU | Quadros 132 e 133 no ingresso | Ordem e quadros no egresso | Trânsito máximo PCMU → G.729 |
+| --- | --- | --- | --- |
+| Original sem pausa | 149, 153 | 132 (151), 133 (155) | 58,668 ms |
+| Original com pausa | 149, 152 | 133 (154), 132 (163) | 80,551 ms |
+| Candidata sem pausa | 149, 153 | 132 (151), 133 (155) | 22,193 ms |
+| Candidata com pausa | 149, 152 | 132 (161), 133 (162) | 79,782 ms |
+
+Os quatro casos fecharam SIP, RTCP e BYE, com zero sessões NG. Cada caso entregou 36 RTP por direção, sem perda ou duplicação. Os marcadores do callback confirmaram retenção de 132, submissão de 133 e retomada de 132. A inversão adjacente na captura final do original foi 135→132. Os quadros confirmam também a ultrapassagem de 132 por 133. Os máximos medidos variam entre as quatro chamadas isoladas e incluem a pausa artificial nos braços forçados. Esses tempos servem ao diagnóstico funcional.
+
+A mesma candidata, com o gatilho desligado e espaçamento mínimo de 20 ms no gerador, completou Bridge PCMA e PCMU antes e depois do rollback, três chamadas convertidas com nove verificações de áudio, failover por 503 e quatro re-INVITEs confiáveis. O controle de re-INVITE sem provisional recebeu 488. A captura global teve 9.329 pacotes e zero descartes do kernel. O índice em `LuminorP7Recovery:/root/luminor-p7/p2-daemon-send-order.3X5BVR/valid.sha256` conferiu com SHA-256 `7b488f2de5fc6a88b7e58ba0b322fd46657aff8c8012bca9c2dc5e3b9436c78f`. Ele inclui os PCAPs, os quadros, os logs e o resultado da matriz em `evidence/candidate-media-matrix/media-result.json`.
+
+Os gates funcionais cobertos aprovam a candidata de bancada. Para integração, gere o par Debian sem a fixture, verifique chamadas simultâneas e DTMF e compare perda, jitter, cauda de latência, CPS, CPU e RAM com a referência na mesma bancada dedicada. O PCAP da ocorrência histórica continua disponível para comparação.
