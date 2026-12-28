@@ -2,7 +2,9 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
-| FULL-SBC-RYZEN-NATIVE-G729-C624-W300 | PROMISING, 4×1 aprovado por cinco minutos | c624/300 s a 10 CAPS, 3.676 concluídas, RTP íntegro no replay, p99 direcional até 3,970 ms e zero resíduos. Controle 1×4 equivalente pendente. [Evidência](EXECUTION_STATE.json) |
+| FULL-SBC-RYZEN-G729-UDP-WAIT-C640 | PASS diagnóstico, INCONCLUSIVE para correção | Sonda conciliou 14.155 pacotes e atribuiu a maior parte da demora observada à espera pronta do poller na NG 22253. O TID ocupante ainda não tem identidade verificada. [Evidência](EXECUTION_STATE.json) |
+| FULL-SBC-RYZEN-G729-UDP-WAIT-C32 | PASS diagnóstico | Canário 4×1 c32/30 s a 10 CAPS. 2.720 eventos, sem overflow e com vínculo PCAP, UDP e tracefs no SBC completo. [Evidência](EXECUTION_STATE.json) |
+| FULL-SBC-RYZEN-NATIVE-G729-C624-W300 | PROMISING, par aprovado por cinco minutos | c624/300 s a 10 CAPS, 3.676 concluídas por braço, RTP íntegro no replay e zero resíduos. O 4×1 mediu 22,95% menos CPU do SBC por pacote, p99 RTP direcional de 3,970 ms contra 0,538 ms e 98,28 MiB adicionais de RSS. [Evidência](EXECUTION_STATE.json) |
 | FULL-SBC-RYZEN-NATIVE-G729-C624 | PROMISING, par exploratório aprovado | c624/90 s a 10 CAPS em 4×1 → 1×4, 1.576 concluídas por braço e p99 RTP direcional de até 3,478 ms. O 4×1 reduziu CPU SBC/pacote em 14,24%. [Evidência](EXECUTION_STATE.json) |
 | FULL-SBC-RYZEN-NATIVE-G729-C600 | PROMISING para avanço de capacidade. Par exploratório aprovado | 1×4 e 4×1 c600/90 s a 10 CAPS. O 4×1 reduziu CPU do SBC por pacote em 32,33% e elevou RSS em 29,98%. RTP, CDR e drenagem passaram. Ordem inversa, cinco minutos e destinação à RC.1 ainda pendentes. [Par nativo](results/CONSOLIDACAO-FINAL.md#par-nativo-14-e-41-a-c600) |
 | FULL-SBC-RYZEN-NATIVE-G729-C648 | 4×1 reprovado no gate RTP; par INCONCLUSIVE | Na rodada completa, os monitores passaram e 1.600 chamadas drenaram a zero. O terceiro recorte excedeu 5 ms na direção de ida. O controle 1×4 foi interrompido por VM. O próximo ponto é c624. [Tentativas](EXECUTION_STATE.json) |

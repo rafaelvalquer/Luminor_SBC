@@ -1,5 +1,11 @@
 # Estado da pesquisa 3.0
 
+O G.729 4×1 instrumentado a c640/90 s reproduziu a cauda. O p99 de ida chegou a 6,336 ms no primeiro recorte. Na NG 22253 o pior pacote levou 5,765 ms e o intervalo do retorno de recepção até o envio foi de 8,686 µs. A espera pronta de 5,653 ms coincidiu com a execução de uma tarefa ainda sem identidade na vCPU 22. O mesmo TID ocupou as vCPUs 16 e 18 durante as maiores esperas dos pollers NG 22250 e NG 22251. A coleta passou UDP/tracefs e permaneceu inelegível para capacidade. A próxima prova mapeia a identidade da tarefa durante a sobreposição. [Evidência](EXECUTION_STATE.json)
+
+O canário G.729 4×1 c32/30 s aprovou o SBC completo e os replays UDP, tracefs, SIP/NG, mídia e CDR. Concluiu 384 chamadas e drenou a zero, com p99 RTP direcional de até 0,156 ms. A NG 22253 registrou 2.720 eventos em buffer e 676 caminhos completos de pacotes de identidade única. A coleta c640/90 s é o próximo diagnóstico. [Hashes](EXECUTION_STATE.json)
+
+O controle 1×4 G.729 c624/300 s a 10 CAPS concluiu as 3.676 chamadas e zerou as sessões NG. Os dois braços passaram no replay de 45.876.482 registros RTP cada, SIP/NG, CDR e cobertura obrigatória. O 4×1 economizou 22,95% de CPU SBC/pacote, com RSS de 434,24 contra 335,96 MiB e p99 RTP direcional de 3,970 contra 0,538 ms. O controle foi encerrado e o próximo ensaio é o canário da sonda 4×1. [Evidências](EXECUTION_STATE.json)
+
 O par G.729 nativo passou a c624/90 s e 10 CAPS em 4×1 → 1×4. Ambos concluíram 1.576 chamadas e drenaram a zero. O 4×1 reduziu CPU SBC/pacote em 14,24% e elevou RSS em 30,35%. O próximo refinamento é c640. [Evidência](EXECUTION_STATE.json)
 
 O par G.729 nativo c600/90 s a 10 CAPS passou em 1×4 e 4×1. O 4×1 usou 32,33% menos CPU SBC por pacote e 29,98% mais RSS. O maior p99 RTP por direção foi de 4,107 ms e as chamadas drenaram a zero. A próxima comparação sobe para c648 sem mudar o orçamento. [Evidências](EXECUTION_STATE.json)

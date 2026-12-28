@@ -341,3 +341,21 @@ O replay conciliou tupla RTP, instância e payload idêntico entre entrada e sa�
 | c648, recorte 3 | 87 / 0 | 43 / 148 | 201 / 0 | 95 / 0 |
 
 Em c640 as rajadas ocorreram em instantes diferentes, entre 345 e 430 ms do recorte. Em c648 apareceram entre 1.145 e 1.170 ms. A NG 22252 apresentou uma lacuna de egresso de 25,338 ms na direção de ida, com 201 ingressos durante a lacuna. A captura permite selecionar instância e amostra para instrumentação. Atribuir a latência à fila UDP, ao escalonamento ou ao processamento ainda requer timestamps dentro do dataplane. Os p99 oficiais permanecem 5,085 ms e 5,389 ms em c640 e c648. [Método e hashes](../EXECUTION_STATE.json)
+
+
+### G.729 c624 por cinco minutos no Ryzen
+
+Par 4×1 → 1×4 no Perfil F completo em WSL2. A revisão congelada foi `548b0a45`, com quatro vCPUs, oito shards SIPp e a mesma janela sustentada de 300 s. O comparador aceitou os dois braços com cobertura obrigatória do host e replay monotônico. Ambos concluíram e drenaram 3.676 chamadas a 10,0 CAPS. Foram auditados 45.876.482 registros RTP em cada braço, com payload íntegro, sem perda detectada e zero sessões residuais.
+
+| Métrica | Legado 1×4 | Candidata 4×1 |
+| --- | ---: | ---: |
+| Chamadas ativas médias | 625,003 | 625,007 |
+| CPU do SBC por pacote NG | 17,929 µs | 13,815 µs |
+| CPU do RTPengine por pacote NG | 17,034 µs | 12,903 µs |
+| RSS somado do SBC | 335,96 MiB | 434,24 MiB |
+| Pico amostrado do cgroup da rodada | 2.077,96 MiB | 1.861,41 MiB |
+| P99 SIP de estabelecimento | 2,014 ms | 2,667 ms |
+| Maior p99 RTP direcional entre recortes | 0,538 ms | 3,970 ms |
+| Maior jitter de entrada registrado pelo comparador | 13,646 ms | 13,169 ms |
+
+O 4×1 usou **22,95% menos CPU do SBC por pacote**. O RSS somado cresceu **29,25%**, ou 98,28 MiB. O cgroup inclui o gerador e os demais processos da rodada. A ocupação das CPUs observadas no guest foi de 23,237% no controle e 7,206% na candidata. O SIPp também consumiu menos CPU no braço candidato, de 19,168 para 14,978 µs por pacote NG. Registre essa variação ao interpretar a magnitude da economia. As comparações anteriores de 90 s corroboram a direção do ganho, com magnitudes diferentes. Ambos os braços aprovaram o mesmo patamar. [Hashes e artefatos](../EXECUTION_STATE.json)
