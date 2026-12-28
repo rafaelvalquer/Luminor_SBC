@@ -1,8 +1,10 @@
 from pathlib import Path
 from queue import Queue
 from runpy import run_path
+import subprocess
+from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 AUDIT = run_path(str(Path(__file__).with_name("check-p2-rtp-order.py")))
@@ -90,3 +92,20 @@ class PacingTest(unittest.TestCase):
             ]
         self.assertEqual(gaps[False], [[.031, .009], [.000, .009]])
         self.assertEqual(gaps[True], [[.051, .020], [.020, .020]])
+
+
+class SchedulerPressureTest(unittest.TestCase):
+    def test_readiness_timeout_terminates_and_reaps_child(self):
+        runner = run_path(str(Path(__file__).with_name("verify-p2-rtp-worker-order.py")))
+        child = Mock()
+        child.poll.return_value = None
+        child.wait.side_effect = [subprocess.TimeoutExpired("worker", 5), 0]
+        with TemporaryDirectory() as scope, patch("os.sched_getaffinity", return_value={0, 1}, create=True), \
+                patch("subprocess.Popen", return_value=child), patch("select.select", return_value=([], [], [])):
+            with self.assertRaises(AssertionError):
+                with runner["cpu_contention"](Path(scope)):
+                    self.fail("pressure must not begin before the child is ready")
+        child.terminate.assert_called_once()
+        child.kill.assert_called_once()
+        self.assertEqual(child.wait.call_count, 2)
+        child.stdout.close.assert_called_once()

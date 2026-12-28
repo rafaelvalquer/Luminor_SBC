@@ -2,12 +2,16 @@
 """Run the PCMU/G.729 order diagnostic in an isolated installed Debian guest."""
 
 import argparse
+from contextlib import contextmanager, nullcontext
 from collections import Counter
 import json
+import os
 from pathlib import Path
 from runpy import run_path
+import select
 import signal
 import subprocess
+import sys
 import time
 
 
@@ -16,12 +20,28 @@ CONFIG = Path("/etc/luminor/sbc/opensips.cfg")
 MEDIA = CONFIG.with_name("rtpengine.conf")
 SIGNALING = "luminor-sbc-signaling.service"
 RELAY = "luminor-sbc-media.service"
+POLLER_PER_WORKER = b"poller-per-thread = true\n"
 ARMS = (
-    ("stock-first", b""),
-    ("single-worker", b"num-threads = 1\n"),
-    ("poller-per-worker", b"poller-per-thread = true\n"),
-    ("stock-last", b""),
+    ("stock-first", b"", False),
+    ("single-worker", b"num-threads = 1\n", False),
+    ("poller-per-worker", POLLER_PER_WORKER, False),
+    ("stock-last", b"", False),
 )
+PRESSURE_ARMS = (
+    ("stock-idle", b"", False),
+    ("stock-pressure", b"", True),
+    ("poller-pressure", POLLER_PER_WORKER, True),
+)
+CPU_LOOP = """
+import os
+import signal
+import sys
+os.sched_setaffinity(0, {int(sys.argv[1])})
+signal.alarm(300)
+print(os.getpid(), flush=True)
+while True:
+    pass
+"""
 
 
 def json_file(path, value):
@@ -30,6 +50,52 @@ def json_file(path, value):
 
 def services(action, *units):
     subprocess.run(["systemctl", action, *units], check=True, timeout=45)
+
+
+def relay_pid():
+    return int(subprocess.check_output(["systemctl", "show", "-p", "MainPID", "--value", RELAY], text=True))
+
+
+def scheduler_ticks(pid):
+    runtime, queued, slices = (Path("/proc") / str(pid) / "schedstat").read_text().split()
+    return {"runtime_ns": int(runtime), "queue_ns": int(queued), "slices": int(slices)}
+
+
+def relay_ticks():
+    tasks = Path(f"/proc/{relay_pid()}/task")
+    return {
+        task.name: scheduler_ticks(task.name) for task in tasks.iterdir()
+        if (task / "comm").read_text().strip() in ("poller", "cpoller")
+    }
+
+
+@contextmanager
+def cpu_contention(out):
+    cpus = sorted(os.sched_getaffinity(0))
+    assert len(cpus) == 2, cpus
+    processes = []
+    try:
+        for cpu in cpus:
+            for _ in range(2):
+                process = subprocess.Popen([sys.executable, "-c", CPU_LOOP, str(cpu)], stdout=subprocess.PIPE)
+                processes.append(process)
+                ready, _, _ = select.select([process.stdout], [], [], 8)
+                assert ready and process.stdout.readline().strip() == str(process.pid).encode(), cpu
+        json_file(out / "cpu-affinity.json", {process.pid: sorted(os.sched_getaffinity(process.pid))
+                                             for process in processes})
+        yield processes
+    finally:
+        for process in processes:
+            if process.poll() is None:
+                process.terminate()
+        for process in processes:
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            finally:
+                process.stdout.close()
 
 
 def configure_media(content):
@@ -43,7 +109,7 @@ def configure_media(content):
             break
         assert time.monotonic() < until, "OpenSIPS listener did not become ready after restart"
         time.sleep(.15)
-    pid = int(subprocess.check_output(["systemctl", "show", "-p", "MainPID", "--value", RELAY], text=True))
+    pid = relay_pid()
     tasks = Path(f"/proc/{pid}/task")
     threads = Counter((task / "comm").read_text().strip() for task in tasks.iterdir())
     epolls = sum(fd.readlink() == Path("anon_inode:[eventpoll]") for fd in Path(f"/proc/{pid}/fd").iterdir())
@@ -86,7 +152,7 @@ def trial(out, probe, tones):
     return result
 
 
-def execute(profile_path, tones, out, repetitions):
+def execute(profile_path, tones, out, repetitions, *, pressure=False):
     assert subprocess.check_output(["systemd-detect-virt", "--vm"], text=True).strip() == "qemu"
     assert {entry.name for entry in Path("/sys/class/net").iterdir()} == {"lo"}
     installed = run_path(str(LAB / "verify-p2-installed-media.py"))
@@ -100,26 +166,35 @@ def execute(profile_path, tones, out, repetitions):
     original = MEDIA.read_bytes()
     assert b"num-threads" not in original and b"poller-per-thread" not in original
     profile = installed["fixed_profile"](json.loads(profile_path.read_text()))
-    revision = deploy["draft"](profile, "P2 bancada: orÃƒÂ¡culo de ordem RTP", token)
+    revision = deploy["draft"](profile, "P2 bancada: ordem RTP", token)
     active = api("GET", "config/deployments", 200, token=token)["active"]
     deploy["publish"]("publish", revision, active, "luminor-sbc-deploy.service", CONFIG, token)
 
     try:
-        for name, adjustment in ARMS:
+        for name, adjustment, stressed in PRESSURE_ARMS if pressure else ARMS:
             target = out / name
             target.mkdir()
             config = original + adjustment
             assert not adjustment or original.endswith(b"\n")
             json_file(target / "runtime.json", configure_media(config))
             (target / "rtpengine.conf").write_bytes(config)
-            for index in range(1, repetitions + 1):
-                result = trial(target / f"{index:02d}", probe, tones)
-                if result["strict_failure"] is not None:
-                    configure_media(config)
-                inversions = sum(len(flow["whole_call"]["relay_inversions"]) for flow in result["wire"].values())
-                complete = all(not flow["whole_call"]["missing_ingress"] for flow in result["wire"].values())
-                print(f"{name} {index}: strict_failure={result['strict_failure'] is not None}, "
-                      f"complete_windows={complete}, relay_inversions={inversions}", flush=True)
+            with cpu_contention(target) if stressed else nullcontext([]) as competing:
+                for index in range(1, repetitions + 1):
+                    directory = target / f"{index:02d}"
+                    before = relay_ticks()
+                    pressure_before = {proc.pid: scheduler_ticks(proc.pid) for proc in competing}
+                    result = trial(directory, probe, tones)
+                    json_file(directory / "scheduler.json", {
+                        "relay_before": before, "relay_after": relay_ticks(),
+                        "competition_before": pressure_before,
+                        "competition_after": {proc.pid: scheduler_ticks(proc.pid) for proc in competing},
+                    })
+                    if result["strict_failure"] is not None:
+                        configure_media(config)
+                    inversions = sum(len(flow["whole_call"]["relay_inversions"]) for flow in result["wire"].values())
+                    complete = all(not flow["whole_call"]["missing_ingress"] for flow in result["wire"].values())
+                    print(f"{name} {index}: strict_failure={result['strict_failure'] is not None}, "
+                          f"complete_windows={complete}, relay_inversions={inversions}", flush=True)
     finally:
         configure_media(original)
         assert MEDIA.read_bytes() == original
@@ -131,5 +206,7 @@ if __name__ == "__main__":
     parser.add_argument("tones", type=Path)
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--repetitions", type=int, choices=range(1, 21), default=8)
+    parser.add_argument("--scheduler-pressure", action="store_true",
+                        help="compare stock idle with stock and per-worker pollers under CPU contention")
     args = parser.parse_args()
-    execute(args.profile, args.tones, args.evidence, args.repetitions)
+    execute(args.profile, args.tones, args.evidence, args.repetitions, pressure=args.scheduler_pressure)

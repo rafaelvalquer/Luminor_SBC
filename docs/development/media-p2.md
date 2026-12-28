@@ -1130,3 +1130,19 @@ O arquivo `rtp-pacing` da entrada somente leitura seleciona `deadline` (relógio
 Os mínimos correspondem ao ingresso dentro das janelas da chamada-alvo. O oráculo de chamada inteira confirmou ordem, entrega e ausência de duplicatas em ambas. As duas rodadas terminaram com zero descartes de captura. Os índices `valid.sha256` conferiram em `LuminorP7Recovery:/root/luminor-p7/p2-full-pacing.deadline.KXMInp` e `LuminorP7Recovery:/root/luminor-p7/p2-full-pacing.min-spacing.D5JpRs`, com SHA-256 `c70a0ce08add041755ad3f28f9ccc57dbaa1e546690b0c824ede52f3d8e1e7fd` e `2d97375eafb9482fd06557f6b0b465db4cbff3b555117e7beb76e66e016622ff`. Os resumos `target-order.json` têm digests `bf11a46b90c4790b5830928815f0500e127806f91f2f6fb1799c7df5407726fa` e `159ffee8b2183b76822cfb2b99f523c484e9719baecde24bd6465ad6bcbc0691`.
 
 A sequência completa e o contraste de ritmo passaram. Como a inversão histórica não reapareceu no braço original, o contraste não determina a causa. O próximo diagnóstico é tentar reproduzi-la no perfil original sob pressão de agendamento controlada, com observação do intervalo de ingresso e do tempo de passagem por pacote. A comparação é funcional, com o resultado de capacidade fora desse recorte.
+
+## Ordem RTP sob pressão de agendamento
+
+A opção `--scheduler-pressure` de `lab/verify-p2-rtp-worker-order.py` executou o re-INVITE PCMU ↔ G.729 com final cruzado com PRACK no bundle `629a8018`. Foram dez chamadas por braço, em ordem fixa, no mesmo clone Debian 13 QEMU sem NIC. Nos dois braços com pressão, quatro processos de CPU com afinidade confirmada concorreram com as engines e a fixture, dois por vCPU. Os processos tiveram prazo próprio e foram recolhidos ao fim de cada braço. As amostras de `schedstat` abrangem cada chamada, a captura e a análise local.
+
+| Braço | Chamadas completas | Inversões | Maior trânsito RTP | CPU somada dos concorrentes por execução |
+| --- | --- | --- | --- | --- |
+| Original sem pressão | 10 | 0 | 35,173 ms | 0 |
+| Original sob pressão | 10 | 0 | 53,686 ms | 12,355–16,061 s |
+| Poller por worker sob pressão | 10 | 0 | 56,081 ms | 10,849–14,051 s |
+
+Os 30 casos completaram SIP, RTP e RTCP e drenaram a sessão. Nos PCAPs, a correlação por direção e sequência confirmou ausência de inversão, perda, duplicação e descartes de captura. O índice `LuminorP7Recovery:/root/luminor-p7/p2-rtp-scheduler.mwzBSu/valid.sha256` conferiu com SHA-256 `ceffb86712f514047be30bce3e055ffa3ced76987b0592dffe58c40191139c5c`. O `scheduler-summary.json` do mesmo diretório tem SHA-256 `f1e19f18631d06f8cd027983e708fb4667af2f9ea297b731af54716194bfa6c2`. São máximos por pacote e tempos agregados de concorrentes em QEMU. O tempo efetivo de pressão diferiu entre os braços.
+
+A revisão separou os caminhos de leitura e saída na árvore fixada do RTPengine 12.5.1.31. `stream_fd_readable` usa `active_read_events` para serializar o processamento do mesmo socket. Já `timerthread_queue_push` pode chamar o callback imediato antes de consultar entradas existentes. Em `media_player.c`, o callback imediato já opera sob a trava de saída. O callback agendado precisa adquiri-la depois de retirar o pacote da fila. É plausível que um pacote novo saia primeiro enquanto o anterior permanece na fila ou espera a trava. A hipótese preserva o mesmo SSRC e explica uma inversão entre dois datagramas, mas os PCAPs disponíveis não registram o caminho interno.
+
+O próximo teste deve correlacionar os registros `Scheduling to send RTP` e `Forward to sink endpoint` com o PCAP do fluxo, no bundle original. Caso a inversão retorne, registre também qual callback processou cada sequência e o instante anterior à aquisição da trava, usando relógio monotônico real. A configuração distribuída permanece a original.
