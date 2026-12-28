@@ -118,6 +118,8 @@ O snapshot final CDR falhou com `No space left on device` em `base/pgsql_tmp`. O
 
 Na qualificação isolada com 512 MiB, o spool ultrapassou o prazo de 180 s para reler o journal completo. A carga direta da projeção foi concluída em outra fixture. A consulta de snapshot excedeu 5 s com a memória padrão e também com `work_mem` de 64 MiB. Dimensionar o tmpfs e qualificar a consulta continuam ações distintas.
 
+A materialização do JSONB com `work_mem` de 64 MiB passou na fixture isolada. A opção integrada em `693e9f53` confirmou contagens e hashes de 18.740 sessões, 93.700 eventos e 93.700 marcos em 3,221 s, com pico de tmpfs amostrado de 276,676 MiB. O SQL preservou o limite de 5 s. A rotina padrão curta verificou 360 sessões na mesma versão. No lançador experimental, use `-PostgresTmpMiB 512 -PostgresLongSnapshot` para a próxima janela longa com opções iguais nos braços. A prova usou carga direta da projeção e deixa drenagem do spool, persistência sob carga e qualidade da janela de 30 minutos pendentes.
+
 #### Canários PCMU e G.729 no SBC completo
 
 A branch `research/luminor-sbc-performance-v3-pass-through` expandiu o perfil completo aos dois modos pass-through e passou a usar o codec registrado para interpretar o SDP no auditor CDR. Os canários 2×2 usaram 32 chamadas-alvo, 10 CAPS, oito shards, quatro vCPUs do SBC e janela de 30 s. A captura e o replay verificaram PT 0 em ambas as pernas do PCMU e PT 18 em ambas as pernas do G.729, com payload preservado nos três recortes. São provas funcionais para os serviços completos.
@@ -152,7 +154,9 @@ O controle 1×4 em c32 passou no preflight com PT 18 nos dois sentidos, 384 cham
 
 Os replays de cada braço aprovaram 11.388.162 registros RTP e 2.154 direções estáveis sem perda, duplicação ou reordenação detectada, e confirmaram 1.148 origens CDR. O p99 SIP monotônico de ingresso durante a janela foi de 5,045 ms no 1×4 e 3,625 ms no 2×2. Na primeira ordem, o custo por pacote NG baixou 21,51% nos processos do SBC, 22,75% no RTPengine e 17,02% no contêiner. O RSS de pico do SBC subiu 10,39%. O comparador verificou cobertura do observador e proveniência dos braços.
 
-Na ordem inversa, o 2×2 passou novamente nos sete gates e no replay, com 60,31 s de CPU do SBC, RSS de 360,91 MiB e p99 RTP de até 2,176 ms por direção. O 1×4 passou os sete gates convencionais. O replay do sidecar encontrou o 200 ao INVITE de saída 135,189 µs antes da requisição e invalidou o par. Repetição do controle 1×4 em curso. [Artefatos](../EXECUTION_STATE.json)
+Na ordem inversa, o 2×2 passou novamente nos sete gates e no replay, com 60,31 s de CPU do SBC, RSS de 360,91 MiB e p99 RTP de até 2,176 ms por direção. O 1×4 passou os sete gates convencionais. O replay do sidecar encontrou o 200 ao INVITE de saída 135,189 µs antes da requisição e invalidou o par. Na repetição do 1×4, a captura original perdeu a correlação de um ciclo SIP/NG. A correlação e o CDR passaram no sidecar, e o segundo recorte teve duas inversões RTP no retorno do shard de índice 5. Essa repetição também ficou fora do pareamento. A economia de CPU verificada na primeira ordem ainda precisa de confirmação. [Artefatos](../EXECUTION_STATE.json)
+
+Em c544/60 s a 10 CAPS, o 2×2 completou 1.196 chamadas, média de 545,008 sessões, CDR aprovado e drenagem a zero. Consumiu 62,87 s de CPU e 366,87 MiB de RSS de pico, com 27,51% do orçamento do gerador. O p99 SIP de parede foi de 23,077 ms. No primeiro recorte, o p99 RTP foi de 8,161 ms na ida e 7,521 ms na volta, com 205 direções acima de 5 ms de p95. O offset dos datagramas de controle próximos desse recorte variou 0,078 ms. A captura contínua convencional passou. O resultado ficou inválido pelo gate de latência, e o replay monotônico também falhou na correlação SIP/NG. O refinamento usa c520, entre os dois patamares. [Artefatos](../EXECUTION_STATE.json)
 
 ### Ryzen 9 5950X
 

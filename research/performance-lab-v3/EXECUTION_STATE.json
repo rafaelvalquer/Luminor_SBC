@@ -188,6 +188,22 @@
         "default_memory_directory": "cdr-rehearsal-copy-512m-20261228-012152",
         "work_mem_64_mib_directory": "cdr-rehearsal-copy-512m-m64-20261228-012333"
       },
+      "cdr_snapshot_materialized": {
+        "classification": "PASS_FIXTURE_ISOLADA_CARGA_DIRETA_DA_PROJECAO",
+        "launcher_revision": "693e9f53",
+        "directory": "cdr-rehearsal-integrated-512m-20261228-013031",
+        "result_log_sha256": "208a75b2336dd0fda41e40190f44d4c7561b187039f3c5f089c89fe8a81c1b40",
+        "default_short_fixture_directory": "cdr-rehearsal-integrated-default-20261228-013032",
+        "default_short_fixture_log_sha256": "bc7614ad518844a361608624d7dfe4330f7ce370dbf9b17ddf830ffb85d5e84a",
+        "postgres_tmp_mib": 512,
+        "work_mem_mib": 64,
+        "statement_timeout_seconds": 5,
+        "verification_seconds": 3.221,
+        "sampled_tmpfs_peak_bytes": 290115584,
+        "verified_sessions": 18740,
+        "verified_events": 93700,
+        "verified_milestones": 93700
+      },
       "first_correlation_failure": {
         "verified_cycles_before_failure": 2173,
         "generator_shard_index": 5,
@@ -412,10 +428,50 @@
       "sbc_peak_rss_mib": 326.84
     },
     "g729_c496_reverse_control_retry": {
-      "classification": "EM_EXECUCAO",
-      "directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i1-20261228-012455-e52c593377"
+      "classification": "INVALID_MEASUREMENT_CORRELACAO_SIP_NG_E_TIMESTAMPS_RTP",
+      "directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i1-20261228-012455-e52c593377",
+      "result_sha256": "fb763b8472efae80e690bce8ce0d96c86615852702b2d4090ce5eb6a7f128fb1",
+      "clock_audit_sha256": "6da465e4a6ed8241c79a75f1fafaeea33e59ddf0a38f4b481cfcc960e03c2418",
+      "audit_directory": "audit.uyWBgJ7P",
+      "rtp_slice_2_shard_5_reverse_timestamp_inversions": 2,
+      "calls_completed": 1148,
+      "calls_active_mean": 497.025,
+      "caps_observed": 10.0,
+      "seconds": 60,
+      "residual_ng_sessions": 0
     },
-    "next": "Concluir e auditar a repetição do controle G.729 c496. Para PCMU, repetir c496 em ordem inversa com o mesmo orçamento e exigir qualidade nos dois braços antes de comparar custo."
+    "g729_c544_candidate": {
+      "classification": "INVALID_MEASUREMENT_LATENCIA_RTP_E_CORRELACAO_MONOTONICA",
+      "directory": "E:/Luminor-SBC-evidence/passthrough_g729-c544-w60-i2-20261228-013137-317a62f141",
+      "result_sha256": "0097f18e42477d623d66236cce119b025439ae0bce175dc8a8b9409b3fc08453",
+      "wire_audit_sha256": "ab0eeda0a4bdc588e1eafd5e2de0a0dd932936e39b4ef829c416043bdf1829f6",
+      "audit_directory": "audit.ITzxBK8b",
+      "rtp_slice_clock_offsets_sha256": "2fb5089cf25f3687d3b94f993a9c3a4776b45ae711551e5c30b49f66d2edbfde",
+      "instances": 2,
+      "calls_requested": 544,
+      "caps": 10,
+      "seconds": 60,
+      "calls_completed": 1196,
+      "calls_active_mean": 545.008,
+      "caps_observed": 10.0,
+      "sip_wall_p99_ms": 23.077,
+      "rtp_worst_p99_by_direction_ms": 8.161,
+      "rtp_first_slice_directions_over_p95_gate": 205,
+      "rtp_first_slice_control_clock_range_ms": 0.078125,
+      "sbc_cpu_seconds": 62.87,
+      "generator_cpu_percent_of_budget": 27.513,
+      "sbc_peak_rss_mib": 366.87,
+      "residual_ng_sessions": 0
+    },
+    "g729_c520_candidate": {
+      "classification": "EM_EXECUCAO",
+      "directory": "E:/Luminor-SBC-evidence/passthrough_g729-c520-w60-i2-20261228-013750-672397744b",
+      "instances": 2,
+      "calls_requested": 520,
+      "caps": 10,
+      "seconds": 60
+    },
+    "next": "Concluir o G.729 c520 e auditar os recortes e a correlação SIP/NG. Qualificar relógio antes de nova confirmação pareada de CPU. Em PCMU, repetir c496 em ordem inversa com o mesmo orçamento."
   },
   "hostinger_standard_rc2_repeat": {
     "classification": "FAIL_LATENCIA_INTERNA",
