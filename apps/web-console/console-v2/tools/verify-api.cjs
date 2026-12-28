@@ -19,6 +19,45 @@ async function authenticate(page, username) {
   return (await response.json()).access_token;
 }
 
+async function verifyPublicGroup(page, headers, profile) {
+  const configured = {
+    ...profile, listener: "198.51.100.20", allow_public_sip_peers: true,
+    sip_listeners: {
+      acesso: { bind: "198.51.100.20", transport: "udp", port: 5062 },
+      egresso: { bind: "198.51.100.21", transport: "udp", port: 5072 },
+    },
+    trunks: profile.trunks.map((trunk, index) => ({ ...trunk,
+      address: index === 0 ? "198.51.100.10" : "203.0.113." + (29 + index),
+      ...(index === 0 ? { listener: "acesso", source_group: "filiais" } : { listener: "egresso" }),
+    })),
+    network_groups: { filiais: ["198.51.100.64/29"] },
+  };
+  const drafts = api + "/config/drafts";
+  const created = await page.request.post(drafts, { headers, data: { description: "Grupo SIP de laboratório", profile: configured } });
+  assert.equal(created.status(), 201);
+  const source = await created.json();
+  await page.getByRole("link", { name: "Configuração SIP", exact: true }).click();
+  await page.getByLabel("Revisão", { exact: true }).selectOption(String(source.id));
+  await page.getByRole("table", { name: "Trunks da revisão" }).getByRole("button", { name: "pbx", exact: true }).click();
+  await page.getByLabel("Origens do grupo").fill("198.51.100.64/29\nfilial.invalid=198.51.100.16");
+  await page.getByRole("button", { name: "Revisar alterações", exact: true }).click();
+  const sent = page.waitForResponse((reply) => reply.url() === drafts && reply.request().method() === "POST");
+  await page.getByRole("button", { name: "Criar rascunho", exact: true }).click();
+  const response = await sent;
+  assert.equal(response.status(), 201);
+  const draft = await response.json();
+  const stored = await page.request.get(api + "/config/versions/" + draft.id, { headers });
+  assert.equal(stored.status(), 200);
+  const snapshot = await stored.json();
+  assert.deepEqual(snapshot.profile.network_groups, { filiais: ["198.51.100.64/29", "filial.invalid"] });
+  assert.deepEqual(snapshot.profile.resolved_endpoints, { "filial.invalid": "198.51.100.16" });
+  assert.match(snapshot.opensips_config, /\$si == 198\.51\.100\.64\/29/);
+  assert.match(snapshot.opensips_config, /198\.51\.100\.16/);
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  console.log("PASS: grupo de origens e associação FQDN persistidos e compilados pela API real");
+}
+
 async function verify() {
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROME_EXECUTABLE });
   try {
@@ -118,6 +157,7 @@ async function verify() {
     const deployments = await page.request.get(`${api}/config/deployments`, { headers });
     assert.equal(deployments.status(), 200);
     assert.deepEqual(await deployments.json(), { active: null, latest: null });
+    if (process.env.LUMINOR_VERIFY_PUBLIC_TRUNKS === "1") await verifyPublicGroup(page, headers, profile);
 
     const created = await page.request.post(`${api}/users`, { headers, data: { username: "viewer", role: "viewer", password } });
     assert.equal(created.status(), 201);

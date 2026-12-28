@@ -137,7 +137,7 @@ test("perfil nomeado mostra os binds e preserva o FQDN usado no grupo de origens
       operadora: { bind: "192.168.60.21", port: 5072, transport: "udp" },
     },
     network_groups: { regional: ["pbx.invalid", "198.51.100.32/28"] },
-    trunks: [{ ...profile.trunks[0], address: "pbx.invalid", listener: "acesso" },
+    trunks: [{ ...profile.trunks[0], address: "pbx.invalid", listener: "acesso", source_group: "regional" },
       { ...profile.trunks[1], listener: "operadora" }],
     resolved_endpoints: { "pbx.invalid": "192.0.2.10" },
   };
@@ -149,6 +149,8 @@ test("perfil nomeado mostra os binds e preserva o FQDN usado no grupo de origens
     expect(route.request().postDataJSON().profile).toEqual({
       ...current,
       trunks: [{ ...current.trunks[0], address: "203.0.113.10", source_group: "regional" }, current.trunks[1]],
+      network_groups: { regional: [...current.network_groups.regional, "site.invalid"] },
+      resolved_endpoints: { ...current.resolved_endpoints, "site.invalid": "203.0.113.14" },
     });
     return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
   });
@@ -161,11 +163,9 @@ test("perfil nomeado mostra os binds e preserva o FQDN usado no grupo de origens
   await expect(page.getByRole("table", { name: "Grupos de origens da revisão" })).toContainText("198.51.100.32/28");
   await page.getByRole("tab", { name: "SIP Trunks", exact: true }).click();
   await page.getByRole("button", { name: "pbx", exact: true }).click();
-  await page.getByLabel("IPv4 aprovado", { exact: true }).fill("192.0.2.11");
-  await page.getByRole("button", { name: "Revisar alterações" }).click();
-  await expect(page.getByRole("alert")).toContainText("FQDN é usado por um grupo de origens");
   await page.getByLabel("IPv4 ou FQDN", { exact: true }).fill("203.0.113.10");
-  await page.getByLabel("Grupo de origens adicional", { exact: true }).selectOption("regional");
+  await expect(page.getByLabel("Grupo de origens adicional", { exact: true })).toHaveValue("regional");
+  await page.getByLabel("Origens do grupo").fill([...current.network_groups.regional, "site.invalid=203.0.113.14"].join("\n"));
   await page.getByRole("button", { name: "Revisar alterações" }).click();
   await expect(page.getByText("203.0.113.10:5060", { exact: true })).toBeVisible();
   expect(drafts).toBe(0);
