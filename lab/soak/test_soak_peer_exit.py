@@ -50,6 +50,7 @@ if [[ $TEST_WAIT == yes ]]; then
 fi
 ''')
         (self.root / "docker-mixed-summary.py").write_text("pass\n")
+        (self.root / "soak_topology.py").write_bytes((HERE / "soak_topology.py").read_bytes())
         self.env = dict(os.environ, PATH=f"{commands}{os.pathsep}{os.environ['PATH']}",
                         SOAK_FIXTURES=str(fixtures), SOAK_SIP_INPUT=str(sip_input),
                         TEST_CHILDREN=str(children), TEST_WAIT="no")
@@ -102,7 +103,7 @@ fi
         (runtime / "lab" / "rtpengine_ng.py").write_text('print("{}")\n')
         (self.root / "docker-mixed-sample.py").write_text("import time\ntime.sleep(60)\n")
         self.script(self.root / "commands" / "getconf", "echo 8")
-        self.script(self.root / "commands" / "ss", "echo 192.168.56.20:5060")
+        self.script(self.root / "commands" / "ss", "echo 'UNCONN 0 0 192.168.56.20:5060 0.0.0.0:*'")
         self.script(runtime / "bin" / "rtpengine", "while true; do sleep 0.05; done")
         self.script(runtime / "bin" / "opensips", """
 if [[ $1 == -C ]]; then exit 0; fi
@@ -212,6 +213,28 @@ exit 9
         self.assertEqual(len(arguments), 4)
         for args in arguments:
             self.assertEqual(args.count("-nostdin"), 1)
+
+    def test_generator_uses_preconfigured_lab_addresses(self):
+        self.env.update(SOAK_SBC_IP="172.29.211.20", SOAK_UAC_IP="172.29.211.10",
+                        SOAK_BRIDGE_UAS_IP="172.29.211.30", SOAK_TRANSCODE_UAS_IP="172.29.211.31",
+                        SOAK_GENERATOR_INTERFACE="lab0", SOAK_UAS_PRECONFIGURED="1")
+        self.script(self.root / "commands" / "ip", '''
+[[ $* == "-o -4 addr show dev lab0" ]] || exit 1
+printf '1: lab0 inet 172.29.211.30/32\n1: lab0 inet 172.29.211.31/32\n'
+''')
+        process = self.start_generator(watch=False, running=False)
+        self.assertEqual(process.wait(timeout=8), 0)
+        arguments = [path.read_text().splitlines() for path in self.children.glob("*.args")]
+        clients = [args for args in arguments if args[0] == "172.29.211.20:5060"]
+        self.assertEqual(len(clients), 2)
+        local = [args[args.index("-i") + 1] for args in arguments]
+        self.assertCountEqual(local, ["172.29.211.10", "172.29.211.10", "172.29.211.30", "172.29.211.31"])
+
+    def test_invalid_address_map_stops_before_starting_load(self):
+        self.env["SOAK_UAC_IP"] = "192.168.56.20"
+        process = self.start_generator(watch=False, running=False)
+        self.assertNotEqual(process.wait(timeout=8), 0)
+        self.assertEqual(list(self.children.glob("*.started")), [])
 
     def copy_sbc(self, runtime):
         return self.copy_launcher("docker-mixed-sbc.sh", self.sbc, (

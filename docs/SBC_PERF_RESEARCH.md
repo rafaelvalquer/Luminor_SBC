@@ -420,3 +420,6 @@ A reaplicação da captura histórica do soak confirmou 240 fluxos de 100 RTP e 
 
 
 O piloto ao vivo confirmou a oferta de 8 CPS na fixture mista, com 480 chamadas, quatro direções de áudio e drenagem em 64 s observados pelo supervisor. As quatro amostras registraram pico de 28 sessões e 346,39 MiB no cgroup do SBC, sem OOM ou throttling observado. O ensaio funcional preserva os baselines de capacidade, latência, jitter, CPU e RAM, e a hipótese sobre o custo de observabilidade segue para QG7. O próximo passo do soak é reservar a janela entre SBC e gerador em hosts distintos e repetir o preflight dos launchers nesse par antes das 72 horas. [Resultados e manifesto](development/soak-ng-recovery.md#piloto-ao-vivo-com-os-dois-launchers).
+
+
+O piloto misto concluiu 480 chamadas na sub-rede alternativa a 8 CPS ofertados. O resumo confirmou os quatro grupos RTP e a captura conferiu 480 INVITEs e 48.000 datagramas de mídia no caminho UAC → SBC. A rodada verificou endereçamento funcional. Os baselines de CPS, latência, jitter, CPU e RAM e a hipótese de custo de observabilidade em QG7 seguem vigentes. O próximo passo atômico é provar a troca coordenada do resumo e dos marcadores em diretórios independentes antes do piloto entre hosts. [Evidências](development/soak-ng-recovery.md#endereços-configuráveis-na-bancada).

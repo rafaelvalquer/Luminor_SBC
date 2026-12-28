@@ -6,6 +6,8 @@ import runpy
 import struct
 import subprocess
 
+from soak_topology import capture_filter
+
 parser = argparse.ArgumentParser(description="Verify the sampled PCMA and G.729 tones in mixed.pcap.")
 parser.add_argument("--output", type=Path, default=Path("decoded-tones.json"),
                     help="write the report to this path instead of the capture directory")
@@ -17,7 +19,7 @@ expected = {31000: (8, 880), 32000: (8, 440), 33000: (8, 880), 34000: (18, 440)}
 first_stream = {}
 payloads = {port: bytearray() for port in expected}
 command = ['tshark', '-n', '-r', 'mixed.pcap', '-Y',
-           'ip.src == 192.168.56.20 && udp.dstport >= 31000 && udp.dstport <= 34999',
+           capture_filter(),
            '-T', 'fields', '-e', 'udp.dstport', '-e', 'udp.payload']
 with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as tool:
     for line in tool.stdout:

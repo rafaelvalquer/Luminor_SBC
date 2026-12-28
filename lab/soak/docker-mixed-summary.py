@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import struct
 import subprocess
+
+from soak_topology import capture_filter
 import sys
 
 
@@ -71,7 +73,7 @@ def main(expected):
 
     if Path("mixed.pcap").exists():
         command = ["tshark", "-n", "-r", "mixed.pcap", "-Y",
-                   "ip.src == 192.168.56.20 && udp.dstport >= 31000 && udp.dstport <= 34999",
+                   capture_filter(),
                    "-T", "fields", "-e", "udp.dstport", "-e", "udp.payload"]
         with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as tool:
             try:

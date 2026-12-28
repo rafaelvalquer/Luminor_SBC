@@ -76,6 +76,8 @@ O piloto do soak ganhou validação de tamanho, ordem, cadência e cobertura RTP
 
 O piloto ao vivo com os dois launchers completou 480 chamadas PCMA e PCMA ↔ G.729, somadas as duas classes, com 64 s observados, os quatro tons confirmados e zero sessões após a drenagem. A execução usou o runtime histórico em dois contêineres do mesmo host. A janela de 72 horas com gerador independente em outro host e a prova P7 com ext4 dedicado seguem pendentes. [Resultados e manifesto](docs/development/soak-ng-recovery.md#piloto-ao-vivo-com-os-dois-launchers).
 
+A topologia configurável do soak repetiu o piloto com uma sub-rede alternativa. Passaram 480 chamadas, as quatro pernas RTP e 30 regressões. A captura confirmou os endereços do UAC e do SBC no fio. Para executar em dois hosts ainda falta validar o enlace reservado e a troca coordenada dos arquivos de estado. [Configuração e manifesto](docs/development/soak-ng-recovery.md#endereços-configuráveis-na-bancada).
+
 ## Destino do 2xx tardio e publicação do diálogo
 
 A auditoria do bundle de bancada `3348fb06` confirmou três ACKs e dois BYEs pelo destino UDP da tentativa, além de CANCEL comum com 200, 487 e ACK. O verificador versionado passou no PCAP e em 14 regressões. O patch de `b2b_add_dlginfo` preserva os dados anteriores se a alocação falhar e publica o lifetime após instalar o novo diálogo. O módulo compilou em fonte OpenSIPS 3.6.10 com revisão independente. [Resultados e próximos gates](docs/development/routing-p5.md#destino-do-2xx-tardio-e-publicação-do-diálogo).

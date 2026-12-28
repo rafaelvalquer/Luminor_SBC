@@ -116,3 +116,16 @@ Foram ofertados 4 CPS de Bridge PCMA e 4 CPS de PCMA ↔ G.729 durante 60 s. Os 
 O manifesto `LuminorP7Recovery:/root/luminor-p7/soak-headless-pilot.ftqWMw/validated.sha256` foi conferido com `sha256sum --strict --quiet -c validated.sha256` e tem SHA-256 `445d23540cc806fd6cfd9106e81bb86e872d9db53b1b92a48084b01c08625a65`. O PCAP tem SHA-256 `5cd380beb230383774316a8a7cf0f0e83ca0c77dd76377f70b5890b6fa1258c1`. O manifesto inclui versões e hashes do runtime, resumos dos dois launchers, logs, amostras e relatório de tons.
 
 O escopo aprovado é o piloto funcional no runtime histórico. A campanha de 72 horas requer reserva de bancada, gerador em outro host e espaço para os artefatos. A prova P7 externa segue condicionada a ext4 dedicado. QG7 requer séries comparáveis no hardware de referência.
+
+
+## Endereços configuráveis na bancada
+
+Defina o mesmo mapa IPv4 nos dois launchers com `SOAK_SBC_IP`, `SOAK_UAC_IP`, `SOAK_BRIDGE_UAS_IP` e `SOAK_TRANSCODE_UAS_IP`. Os defaults são `192.168.56.20`, `192.168.56.10`, `192.168.56.30` e `192.168.56.31`. As quatro funções precisam de endereços distintos. O IPv4 do SBC alimenta o filtro RTP da captura. Exporte o mesmo mapa ao reaplicar o verificador de tons. Registre o mapa usado junto aos artefatos.
+
+No gerador, `SOAK_GENERATOR_INTERFACE` seleciona a interface de captura e dos aliases UAS, com default `eth0`. O IP UAC precisa estar configurado e roteado no enlace reservado antes de iniciar. Use `SOAK_UAS_PRECONFIGURED=1` quando os IPs UAS já estiverem na interface. O launcher confirma a presença dos dois. O comportamento padrão adiciona os aliases /32 na interface do contêiner de bancada. O IP do SBC precisa estar vinculado à interface privada desse host.
+
+O piloto em dois contêineres repetiu a oferta de 4 CPS por classe por 60 s em uma rede interna `172.29.211.0/24`, com os quatro endereços terminados em .20, .10, .30 e .31. Os launchers saíram com zero e a drenagem foi observada aos 64 s. As 480 chamadas completaram sem falhas ou retransmissões. Cada perna teve 240 fluxos de 100 RTP e o verificador confirmou 40 de 40 janelas de tom. O `tshark` confirmou 480 INVITEs e 48.000 datagramas de mídia de `172.29.211.10` para `172.29.211.20`. A captura registrou zero descartes e a consulta NG final retornou zero sessões.
+
+Em Debian offline, `PYTHONPATH=/lab python3 -B -m unittest discover -s /lab/soak` passou 30 testes. As regressões novas verificam os argumentos das quatro pernas com IPs preparados e a recusa de IP duplicado antes do SIPp. A revisão independente conferiu a compatibilidade dos defaults e a substituição dos endereços na configuração. O manifesto verificado `LuminorP7Recovery:/root/luminor-p7/soak-topology-pilot.ry0uCp/validated.sha256` tem SHA-256 `9c994b49b6f94ca91c71e281a1df2ee6a2f23de9222fa85eaf2237805fea0cb5`. O PCAP tem SHA-256 `2fd5d96a548c71824a6198ff57f6a04629795feffaba4504ada4cebc6cd85afd`.
+
+O piloto usou os volumes locais de estado. A prova entre hosts requer a entrega de `sbc-ready` e `sbc-failed.exit` ao gerador e, no retorno, do resumo e timestamps antes de publicar `run-exit-code.txt` para o SBC. O próximo ensaio deve verificar a ordem de publicação e a interrupção coordenada antes de reservar as 72 horas.
