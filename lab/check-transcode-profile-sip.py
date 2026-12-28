@@ -90,13 +90,13 @@ def reoffer(call, side, payloads, *, bad_answer=False):
     expect(peer.sip, "ACK", cseq=offer.fields["cseq"].replace("INVITE", "ACK"), call_id=peer.call_id)
 
 
-def verify_audio(call, source, inputs, out, *, offset):
+def verify_audio(call, source, inputs, out, *, offset, min_spacing=False):
     codecs = ("alaw" if source == 8 else "mulaw", "g729")
     samples = [(inputs / f"input.{codec}").read_bytes() for codec in codecs]
     captured = [BytesIO(), BytesIO()]
     counters = NG["transmit"]([leg.rtp for leg in call.legs], [leg.relay_port for leg in call.legs],
                               samples, Queue(), capture=captured, offset=offset, frames=200,
-                              payload_types=(source, 18), frame_lengths=(160, 20))
+                              payload_types=(source, 18), frame_lengths=(160, 20), min_spacing=min_spacing)
     for codec, buffer, expected_hz, result in zip(codecs, captured, (880, 440), counters, strict=True):
         assert result["packets"] >= 190 and result["unexpected"] == 0 and not result["discontinuities"], result
         decoded = out / f"{codec}-{offset}.wav"

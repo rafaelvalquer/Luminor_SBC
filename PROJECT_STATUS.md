@@ -44,6 +44,8 @@ No mesmo bundle instalado, a P2 confirmou Bridge PCMA e PCMU, conversão G.711 �
 
 O diagnóstico de ordem RTP repetiu 32 chamadas PCMU ↔ G.729 em QEMU com o mesmo bundle, incluindo 16 com quatro workers compartilhando epoll, oito com um worker e oito com poller por worker. Não houve inversão nos novos PCAPs. A revisão do oráculo confirmou a inversão anterior e o caso continua aberto porque nenhum dos controles a reproduziu. [Comparação e hashes](docs/development/media-p2.md#workers-do-relay-e-ordem-rtp-em-pcmu--g729).
 
+A sequência completa de Bridge, transcodificação e rollback passou com os dois ritmos do gerador no bundle `629a8018`. Na chamada PCMU ↔ G.729, o menor intervalo medido no ingresso foi de 19,698/15,231 ms no relógio original e 21,255/21,248 ms com espaçamento mínimo. As duas capturas entregaram os 36 pacotes por direção na ordem. A causa do caso histórico segue aberta. [Recortes por chamada e hashes](docs/development/media-p2.md#espaçamento-rtp-na-sequência-completa).
+
 ## Destino do 2xx tardio e publicação do diálogo
 
 A auditoria do bundle de bancada `3348fb06` confirmou três ACKs e dois BYEs pelo destino UDP da tentativa, além de CANCEL comum com 200, 487 e ACK. O verificador versionado passou no PCAP e em 14 regressões. O patch de `b2b_add_dlginfo` preserva os dados anteriores se a alocação falhar e publica o lifetime após instalar o novo diálogo. O módulo compilou em fonte OpenSIPS 3.6.10 com revisão independente. [Resultados e próximos gates](docs/development/routing-p5.md#destino-do-2xx-tardio-e-publicação-do-diálogo).

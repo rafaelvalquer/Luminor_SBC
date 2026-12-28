@@ -41,7 +41,16 @@ for ((i=0; i<30; i++)); do
     sleep .1
 done
 grep -q 'listening on lo' "$out/tcpdump.log"
-python3 -B "$input/lab/verify-p2-installed-media.py" "$input/profile.json" "$input/lab/tones" "$out"
+pacing=deadline
+if [[ -f $input/rtp-pacing ]]; then pacing=$(cat "$input/rtp-pacing"); fi
+pace_options=()
+case $pacing in
+    deadline) ;;
+    min-spacing) pace_options=(--min-spacing) ;;
+    *) exit 2 ;;
+esac
+printf '%s\n' "$pacing" >"$out/rtp-pacing.txt"
+python3 -B "$input/lab/verify-p2-installed-media.py" "$input/profile.json" "$input/lab/tones" "$out" "${pace_options[@]}"
 kill -INT "$capturer"
 wait "$capturer"
 capturer=

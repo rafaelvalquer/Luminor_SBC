@@ -18,11 +18,13 @@ FLOWS = {
 WINDOWS = {"before": 100, "pending": 112, "settled": 124}
 
 
-def read_capture(path, first_frame):
+def read_capture(path, first_frame, last_frame=None):
     endpoint_pairs = " || ".join(
         f"(ip.addr == {address} && udp.port == {port})" for address, port in (CALLER, CALLEE)
     )
     display = f"rtp && frame.number >= {first_frame} && ip.addr == {RELAY} && ({endpoint_pairs})"
+    if last_frame is not None:
+        display += f" && frame.number <= {last_frame}"
     fields = ("frame.number", "frame.time_relative", "ip.src", "udp.srcport", "ip.dst", "udp.dstport",
               "rtp.seq", "rtp.timestamp", "rtp.ssrc", "rtp.p_type")
     command = ["tshark", "-n", "-r", str(path), "-d", "udp.port==21000,rtp",
@@ -100,8 +102,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pcap")
     parser.add_argument("--first-frame", type=int, default=1)
+    parser.add_argument("--last-frame", type=int)
     args = parser.parse_args()
-    print(json.dumps(analyze(read_capture(args.pcap, args.first_frame)), indent=2))
+    if args.first_frame < 1 or (args.last_frame is not None and args.last_frame < args.first_frame):
+        parser.error("capture frame interval is invalid")
+    print(json.dumps(analyze(read_capture(args.pcap, args.first_frame, args.last_frame)), indent=2))
 
 
 if __name__ == "__main__":

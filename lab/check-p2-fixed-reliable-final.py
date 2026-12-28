@@ -87,7 +87,7 @@ def cancel_pending(origin, peer, cseq, branch, invite):
     SIP["expect"](origin.sip, "SIP/2.0", cseq=f"{cseq} CANCEL", status=200, call_id=origin.call_id)
 
 
-def probe(law, side, crossed, tones, *, cancel_accepted=False):
+def probe(law, side, crossed, tones, *, cancel_accepted=False, min_spacing=False):
     payloads = (law, 18)
     codecs = ("alaw" if law == 8 else "mulaw", "g729")
     audio = [(tones / f"input.{codec}").read_bytes() for codec in codecs]
@@ -100,7 +100,7 @@ def probe(law, side, crossed, tones, *, cancel_accepted=False):
         def sample(label):
             result = SAMPLE([leg.rtp for leg in call.legs], ports, audio, Queue(),
                             offset=len(windows) * 12, frames=12, payload_types=payloads,
-                            frame_lengths=(160, 20))
+                            frame_lengths=(160, 20), min_spacing=min_spacing)
             assert all(row["packets"] >= 11 and not row["unexpected"] and not row["discontinuities"]
                        for row in result), (label, result)
             SAMPLE_RTCP(call, len(windows) * 12)

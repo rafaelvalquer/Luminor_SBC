@@ -76,7 +76,7 @@ def state(call):
 
 
 def transmit(sockets, ports, audio, progress, *, frames=FRAMES, capture=None, offset=0,
-             payload_types=PAYLOAD_TYPES, frame_lengths=FRAME_LENGTHS):
+             payload_types=PAYLOAD_TYPES, frame_lengths=FRAME_LENGTHS, min_spacing=False):
     received = [[], []]
     unexpected = [0, 0]
     deadline = time.monotonic()
@@ -88,6 +88,9 @@ def transmit(sockets, ports, audio, progress, *, frames=FRAMES, capture=None, of
                 header = struct.pack("!BBHII", 0x80, payload_types[side],
                                      100 + offset + index, 160 * (offset + index), 0x417000 + side)
                 endpoint.sendto(header + audio[side][size * index:size * (index + 1)], (RELAY, ports[side]))
+            if min_spacing:
+                # A delayed send starts a fresh interval instead of compressing the next one.
+                deadline = time.monotonic()
         deadline += .02
         time.sleep(max(0, deadline - time.monotonic()))
         for side, endpoint in enumerate(sockets):

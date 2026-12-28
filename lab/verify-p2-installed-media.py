@@ -49,7 +49,7 @@ def fixed_profile(baseline):
     return profile
 
 
-def transcode(tones, out):
+def transcode(tones, out, *, min_spacing=False):
     result = []
     for law, retry in ((8, False), (0, False), (8, True)):
         phase = out / f"fixed-{law}-{int(retry)}"
@@ -57,15 +57,17 @@ def transcode(tones, out):
         with ExitStack() as stack:
             call, primary = FIXED["endpoints"](stack, law, retry)
             FIXED["establish"](call, law, primary=primary)
-            exchanges = [FIXED["verify_audio"](call, law, tones, phase, offset=0)]
+            exchanges = [FIXED["verify_audio"](call, law, tones, phase, offset=0, min_spacing=min_spacing)]
             for side in (0, 1):
                 FIXED["reoffer"](call, side, (law, 18))
-                exchanges.append(FIXED["verify_audio"](call, law, tones, phase, offset=225 * (side + 1)))
+                exchanges.append(FIXED["verify_audio"](call, law, tones, phase, offset=225 * (side + 1),
+                                                        min_spacing=min_spacing))
             call.finish()
         result.append({"law": law, "retry": retry, "audio": exchanges})
 
     # Exercise both offerers and both laws when the reliable final crosses PRACK.
-    reliable = [RELIABLE["probe"](law, side, True, tones) for law in (8, 0) for side in (0, 1)]
+    reliable = [RELIABLE["probe"](law, side, True, tones, min_spacing=min_spacing)
+                for law in (8, 0) for side in (0, 1)]
     with ExitStack() as stack:
         call, _ = FIXED["endpoints"](stack, 8, False)
         FIXED["establish"](call, 8)
@@ -73,7 +75,7 @@ def transcode(tones, out):
     return {"fixed": result, "reliable": reliable, "negative": negative}
 
 
-def execute(profile_path, tones, out):
+def execute(profile_path, tones, out, *, min_spacing=False):
     assert subprocess.check_output(["systemd-detect-virt", "--vm"], text=True).strip() == "qemu"
     assert {entry.name for entry in Path("/sys/class/net").iterdir()} == {"lo"}
     deploy = run_path(str(LAB / "check-routing-v2-deploy.py"))
@@ -93,7 +95,7 @@ def execute(profile_path, tones, out):
     active = publish("publish", initial, active, executor, CONFIG, token)
     result = {"bridge_before": bridge()}
     active = publish("publish", fixed, active, executor, CONFIG, token)
-    result.update(transcode(tones, out))
+    result.update(transcode(tones, out, min_spacing=min_spacing))
     publish("rollback", initial, active, executor, CONFIG, token)
     result["bridge_after"] = bridge()
     assert result["bridge_after"] == result["bridge_before"]
@@ -106,5 +108,6 @@ if __name__ == "__main__":
     parser.add_argument("profile", type=Path)
     parser.add_argument("tones", type=Path)
     parser.add_argument("evidence", type=Path)
+    parser.add_argument("--min-spacing", action="store_true", help="wait at least 20 ms between RTP sends")
     args = parser.parse_args()
-    execute(args.profile, args.tones, args.evidence)
+    execute(args.profile, args.tones, args.evidence, min_spacing=args.min_spacing)

@@ -1,6 +1,8 @@
 from pathlib import Path
+from queue import Queue
 from runpy import run_path
 import unittest
+from unittest.mock import patch
 
 
 AUDIT = run_path(str(Path(__file__).with_name("check-p2-rtp-order.py")))
@@ -46,3 +48,45 @@ class RTPOrderTest(unittest.TestCase):
         self.assertEqual(result["before"]["relay_inversions"], [])
         self.assertEqual(result["pending"]["relay_inversions"], [])
         self.assertEqual(result["whole_call"]["relay_inversions"], [[112, 111, 3, 4]])
+
+
+class PacingTest(unittest.TestCase):
+    def test_min_spacing_does_not_catch_up_after_a_delayed_send(self):
+        transmit = run_path(str(Path(__file__).with_name("check-p2-ng-rollback.py")))["transmit"]
+
+        class Clock:
+            now = 0
+
+            def monotonic(self):
+                return self.now
+
+            def sleep(self, elapsed):
+                self.now += elapsed
+
+        class Peer:
+            def __init__(self, clock, first_send_delay):
+                self.clock = clock
+                self.first_send_delay = first_send_delay
+                self.sent_at = []
+
+            def sendto(self, packet, address):
+                self.sent_at.append(self.clock.now)
+                if len(self.sent_at) == 1:
+                    self.clock.now += self.first_send_delay
+
+            def recvfrom(self, size):
+                raise BlockingIOError
+
+        gaps = {}
+        for min_spacing in (False, True):
+            clock = Clock()
+            peers = [Peer(clock, .031), Peer(clock, 0)]
+            with patch.dict(transmit.__globals__, {"time": clock}):
+                transmit(peers, (20000, 20002), (bytes(480), bytes(60)), Queue(),
+                         frames=3, min_spacing=min_spacing)
+            gaps[min_spacing] = [
+                [round(b - a, 3) for a, b in zip(peer.sent_at, peer.sent_at[1:])]
+                for peer in peers
+            ]
+        self.assertEqual(gaps[False], [[.031, .009], [.000, .009]])
+        self.assertEqual(gaps[True], [[.051, .020], [.020, .020]])
