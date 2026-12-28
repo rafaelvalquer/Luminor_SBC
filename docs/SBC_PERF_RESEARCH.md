@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A contraprova c640 instrumentada registrou p99 RTP direcional de 3,988 ms no executor e 1.592 chamadas sem resíduos. A conciliação inicial rejeitou 42 pares únicos que atravessavam a borda interna. O replay corrigido conciliou 13.338 pacotes. O tracefs registrou esperas de até 6,933 ms. Os números de TID do tracefs e do cgroup externo pertencem a namespaces diferentes. A calibração por perf passou 79 regressões offline. A regressão QEMU `run-v010-mf1-installed.sh` voltou a ocupar o Ryzen antes da contraprova calibrada. [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O G.729 4×1 instrumentado a c640/90 s reproduziu a cauda. O p99 de ida chegou a 6,336 ms no primeiro recorte. Na NG 22253 o pior pacote levou 5,765 ms e o intervalo do retorno de recepção até o envio foi de 8,686 µs. A espera pronta de 5,653 ms coincidiu com a execução de uma tarefa ainda sem identidade na vCPU 22. O mesmo TID ocupou as vCPUs 16 e 18 durante as maiores esperas dos pollers NG 22250 e NG 22251. A coleta passou UDP/tracefs e permaneceu inelegível para capacidade. A próxima prova mapeia a identidade da tarefa durante a sobreposição. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O canário G.729 4×1 c32/30 s aprovou o SBC completo e os replays UDP, tracefs, SIP/NG, mídia e CDR. Concluiu 384 chamadas e drenou a zero, com p99 RTP direcional de até 0,156 ms. A NG 22253 registrou 2.720 eventos em buffer e 676 caminhos completos de pacotes de identidade única. A coleta c640/90 s é o próximo diagnóstico. [Hashes](../research/performance-lab-v3/EXECUTION_STATE.json)

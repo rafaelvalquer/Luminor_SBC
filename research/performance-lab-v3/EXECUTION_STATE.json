@@ -1,5 +1,49 @@
 {
   "schema": 1,
+  "ryzen_native_g729_tail_c640_task_probe": {
+    "classification": "PASS_DIAGNOSTIC_REPLAY_IDENTITY_UNRESOLVED",
+    "revision": "862f443f42ee08d3bdeca83a5c375f0da5a1b095",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c640-w90-4x1-task-probe-20261228-233933",
+    "audit_directory": "udp-diagnosis.d45vam7s",
+    "executor_classification": "PASS",
+    "calls_completed": 1592,
+    "residual_sessions": 0,
+    "caps": 10,
+    "window_s": 90,
+    "max_directional_p99_ms": 3.988,
+    "udp_audit_error": "PCAP e buffer divergem no interior da janela útil",
+    "udp_audit_followup": "42 legitimate unique recv pairs crossed the internal edge; both ends were inside the original guarded window",
+    "udp_replay_revision": "a072293d",
+    "udp_replay_unique_pipeline_packets": 13338,
+    "udp_replay_sha256": "5330b4f569381c7e224187d74bf83c85c1c95c2265baf10e58488d69109019f6",
+    "untracked_longest_wait_ns_by_ng": {
+      "22250": 6933000,
+      "22251": 3970000,
+      "22252": 6150000,
+      "22253": 3617000
+    },
+    "identity_issue": "tracefs TID namespace differs from outer WSL cgroup.threads; calibrated engine TIDs absent from cgroup samples by numeric equality",
+    "result_sha256": "5474b365fa2d0635acb864c6c16e23f54fd65a47b24bbc3feb6bff79f27747c3",
+    "native_service_tids_sha256": "d9ea6af18a1c050dede6ccb8a34e3be517211cfc33f6501631da77385fbb093c",
+    "occupants_sha256": "1e3c3ceaa6b95ce23039305c17d222a5189e675086ba71a236f99ee57a98d62a",
+    "next": "verify same start ticks and namespace-local identity through trace calibration plus bracketing cgroup snapshots"
+  },
+  "ryzen_native_g729_tail_tid_namespace_calibration": {
+    "classification": "PASS_OFFLINE_INTEGRATED_VALIDATION_PENDING",
+    "calibration_revision": "71be601f",
+    "vm_preflight_guard_revision": "52b77328",
+    "offline_regression_tests": {
+      "udp": 51,
+      "capacity_scheduler": 12,
+      "trace": 16
+    },
+    "currently_observed_vm_wrapper": "run-v010-mf1-installed.sh",
+    "currently_observed_vm_pid": 7561,
+    "blocked_preflight_artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c640-w90-4x1-calibrated-probe-20261228-234938",
+    "blocked_preflight_calls_started": 0,
+    "blocking_vm_runner": "run-v010-mf1-installed-r2.sh",
+    "blocking_vm_runner_pid": 7921
+  },
   "ryzen_native_g729_tail_c640_full_diagnostic": {
     "classification": "INVALID_MEASUREMENT_CAPACITY_DIAGNOSTIC_PASS",
     "revision": "d263289d42216bcbd540139705ff475acb420c33",
