@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Prazo e preservação do executor Docker | PASS offline, canário pendente | Sete fluxos simulados, três controles de processo, um job PowerShell real de falha e dez regressões do comparador passaram. A API do Ryzen excedeu sete segundos. [Executor 9417b40f](https://github.com/rafaelvalquer/Luminor_SBC/blob/9417b40f/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1) |
 | SBC completo Ryzen, Bridge 4×1 c688/90 s a 10 CAPS | PASS exploratório, elegível | 1.640 chamadas, 22.566.402 registros RTP, 8.200 eventos CDR e zero resíduos. Replay SIP/NG monotônico e cobertura do host aprovados. [Evidências](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível) |
 | SBC completo Ryzen, Bridge 4×1 c720/90 s a 10 CAPS | PASS exploratório, elegível | 1.672 chamadas, 24.076.802 registros RTP, p99 máximo RTP de 3,567 ms, 8.360 eventos CDR e zero resíduos. [Evidências](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível) |
 | SBC completo Ryzen, Bridge 4×1 c752/90 s a 10 CAPS | PASS exploratório, elegível | 1.704 chamadas, 25.628.162 registros RTP, p99 máximo RTP de 4,245 ms, 8.520 eventos CDR e zero resíduos. [Evidências](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível) |

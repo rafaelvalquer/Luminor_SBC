@@ -672,6 +672,19 @@
     },
     "next": "Confirmar a disponibilidade do Docker e o fim dos recursos da rodada. Qualificar a cobertura do host e diagnosticar a ordem NG e o primeiro recorte RTP antes de repetir a janela de 30 minutos. A âncora aprovada é c752/300 s nessa configuração."
   },
+  "ryzen_docker_control_deadline": {
+    "classification": "PASS_OFFLINE_CANARY_BLOCKED",
+    "executor_revision": "9417b40f",
+    "executor_branch": "research/luminor-sbc-performance-v3-sipp",
+    "invalidating_marker": "docker-control-interrupted.json",
+    "simulated_launcher_checks": 7,
+    "native_helper_checks": 3,
+    "actual_powershell_job_failure_check": "PASS",
+    "comparator_regressions": 10,
+    "independent_quality_first_review": "PASS_OFFLINE",
+    "ryzen_docker_api_timeout_seconds": 7,
+    "next": "Confirmar API responsiva e reconciliar recursos da rodada anterior antes do canário Bridge 4x1 de 30 s."
+  },
   "ryzen_rc2_g729_second_decoder": {
     "classification": "FAIL_TONAL_REPRODUZIDO",
     "input_directory": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139",
