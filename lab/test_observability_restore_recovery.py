@@ -76,8 +76,9 @@ class RestoreRecoveryTests(unittest.TestCase):
                             '[ "$1" = --check-media-m3-offline-artifact ]\n'
                             '[ "$LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL" = /proof/rtcp-window/events.log ]\n'
                             '[ "$LUMINOR_RTCP_W2_DEFERRED" = 1 ]\n'
-                            'grep -Fxq "# luminor-requires: media-observation-m3" "$2"\n'
-                            'grep -Fq \'"media_audio_codec"\' "$2"\n'
+                            'case "$2" in /proc/self/fd/[0-9]*) ;; *) exit 1 ;; esac\n'
+                            '[ "$(awk \'END { print NR }\' "$2")" = 2 ]\n'
+                            '[ "$(awk \'/media_audio_codec/ { print NR }\' "$2")" = 2 ]\n'
                             'printf "m3\\n"\n')
         launcher.chmod(0o700)
         check.__globals__["NG_LAUNCHER"] = str(launcher)

@@ -191,8 +191,12 @@ def check_restore_artifact(artifact, required, config, capture_id):
                  r'^[ \t]*modparam[ \t]*\([ \t]*[^,\n]+,[ \t]*"media_audio_codec"',
                  artifact.read_text(), re.MULTILINE):
         with artifact.open("rb") as source:
-            capability = subprocess.check_output([NG_LAUNCHER, "--check-media-m3-offline-artifact", "/dev/stdin"],
-                                                 stdin=source, text=True, timeout=15,
+            descriptor = source.fileno()
+            # awk treats /dev/stdin as its existing input stream. The launcher
+            # must be able to reopen the pinned file for each capability check.
+            capability = subprocess.check_output([NG_LAUNCHER, "--check-media-m3-offline-artifact",
+                                                  f"/proc/self/fd/{descriptor}"],
+                                                 pass_fds=(descriptor,), text=True, timeout=15,
                                                  env=signaling_env(required, config, capture_id))
         if capability != "m3\n":
             raise RuntimeError("restore configuration requires media observation m3")
