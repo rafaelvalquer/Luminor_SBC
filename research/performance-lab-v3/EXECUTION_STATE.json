@@ -1,5 +1,15 @@
 {
   "schema": 1,
+  "ryzen_native_g729_c600_control_attempt": {
+    "classification": "INVALID_OBSERVED_HOST_CONTENTION",
+    "revision": "d7f09d674360dda16313ba8a68b6f6ea17fb8de2",
+    "directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c600-1x4-a",
+    "diagnostic_directory": "E:/Luminor-SBC-evidence/native-g729-c600-contencao.b3laJf89",
+    "diagnostic_manifest_sha256": "6cfc5a3316af64bdc692df295927f5a1f87f288d64eac00ae30368da045dcc24",
+    "contention_at_utc": "2026-12-28T18:34:32.629173919Z",
+    "terminal_result": "MISSING",
+    "preserve_partial_scratch_revision": "f8335f9789d2dcbc97a8cd2a9c6ad925fb324e0c"
+  },
   "ryzen_native_full_bridge_c32": {
     "classification": "PASS_FULL_SBC_CANARY",
     "revision": "5eda1891c1c3e77e80887a82048daf7a22392d70",

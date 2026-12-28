@@ -1,6 +1,6 @@
 # Próxima ação
 
-No Ryzen nativo, o canário Bridge c32/30 s em 4×1 aprovou o SBC completo e o replay. Audite o controle G.729 c600/90 s a 10 CAPS no mesmo ambiente antes de repetir a candidata. Exija ambas as séries de observação e o replay monotônico no comparador. [Preflight aprovado](EXECUTION_STATE.json)
+No Ryzen nativo, o canário Bridge c32/30 s em 4×1 aprovou o SBC completo e o replay. O controle G.729 c600/90 s a 10 CAPS foi interrompido por QEMU concorrente. Reserve uma janela exclusiva para repetir esse controle e, após aprová-lo, execute o braço candidato. Exija ambas as séries de observação e o replay monotônico no comparador. [Canário e tentativa](EXECUTION_STATE.json)
 
 O NAT IPv4 com RTP simétrico e RTCP já está verificado individualmente nos dois sets do Bridge 2×2. Inclua a mesma prova na regressão da futura candidata integrada. No Ryzen, o próximo ensaio de capacidade continua dependente da recuperação do Docker. [Reprodução](https://github.com/rafaelvalquer/Luminor_SBC/commit/44df176875edf8911fe3b4d1ebfd38d1190d4b88)
 

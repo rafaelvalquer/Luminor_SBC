@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O controle G.729 c600/90 s 1×4 no Ryzen nativo foi interrompido depois que o observador detectou QEMU às 18:34:32 UTC. A rodada ficou inelegível, com captura e sidecar parciais e sem resultado terminal. O lançador passou a dar margem ao encerramento dos processos próprios e a preservar o scratch parcial se a exportação normal não concluir. Para o par c600, resta reservar uma janela exclusiva que cubra subida, 90 s sustentados e drenagem em cada braço. [Lançador](https://github.com/rafaelvalquer/Luminor_SBC/commit/f8335f9789d2dcbc97a8cd2a9c6ad925fb324e0c) [Artefatos](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O Bridge c32/30 s 4×1 passou no Perfil F Ryzen WSL2 nativo, com 384 chamadas concluídas a 10 CAPS, 34 sessões observadas no Console, drenagem a zero e CDR aprovado. O SIP p99 foi 2,411 ms e o RTP p99 do resultado 0,355 ms. Passaram os sete gates, o vínculo monotônico com o PCAP e o replay de mídia e CDR. O controle G.729 c600/90 s nativo foi iniciado após o preflight. [Artefatos](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O primeiro Bridge c32 do Perfil F nativo após a correção do SIPp estabeleceu 85 chamadas e encerrou 51 antes de ser invalidado pelo Console. Chromium não criou o namespace aninhado porque a raiz do chroot não era ponto de montagem. A montagem privada corrigida passou no teste isolado do navegador, e a rodada anterior foi drenada. A repetição completa aguarda a nova janela sem QEMU. [Correção](https://github.com/rafaelvalquer/Luminor_SBC/commit/d1132ea21f1f1e73e45132003285d5d46b370e4f) [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)

@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O controle G.729 c600/90 s nativo foi interrompido pelo observador ao detectar QEMU durante a rodada. A captura e o sidecar parciais estão preservados, sem resultado terminal para comparação. A próxima tentativa requer uma janela exclusiva para o par. [Artefatos](EXECUTION_STATE.json)
+
 O Perfil F nativo no Ryzen passou o canário Bridge 4×1. Foram concluídas 384 chamadas a 10 CAPS, com login, telemetria e logout no Console, 34 sessões observadas, CDR aprovado e zero sessões residuais. Os sete gates e o replay suplementar monotônico de SIP/NG, mídia e CDR passaram. [Hashes](EXECUTION_STATE.json)
 
 O Bridge c32 nativo estabeleceu 85 chamadas antes da falha de namespace no navegador. A raiz descartável foi tornada um ponto de montagem privado e o smoke do Chromium no namespace PID aninhado passou. Nenhum resultado de capacidade foi extraído da rodada inválida. [Correção](https://github.com/rafaelvalquer/Luminor_SBC/commit/d1132ea21f1f1e73e45132003285d5d46b370e4f) [Manifesto](EXECUTION_STATE.json)
