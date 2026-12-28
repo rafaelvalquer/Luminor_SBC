@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.729 Perfil F nativo Ryzen c648/90 s a 10 CAPS, 4×1 completo | INVALID_MEASUREMENT no executor | 1.600 concluídas, drenagem a zero, áudio e continuidade verificados. O terceiro recorte registrou p99 de 5,389 ms na ida, acima de 5 ms. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c648/90 s a 10 CAPS, nova tentativa 4×1 | INVALID_MEASUREMENT | O QEMU do Windows foi detectado ainda na rampa. Zero chamadas concluídas. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c648/90 s a 10 CAPS, 4×1 com QEMU no Windows | INVALID_MEASUREMENT | QEMU observado 20,456 s após o início da sustentação. O único recorte completo teve RTP p99 direcional de até 4,389 ms. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c648/90 s a 10 CAPS, controle 1×4 | INVALID_MEASUREMENT | Nova VM QEMU apareceu 8,627 s antes do fim da janela. Dois recortes anteriores ao corte tiveram RTP p99 direcional de até 1,128 ms. Drenagem sem verificação final. [Evidência](EXECUTION_STATE.json) |
