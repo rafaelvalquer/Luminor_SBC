@@ -232,10 +232,14 @@
       "stop_on_foreign_lab_process": true
     },
     "bridge_c688_1800s_long_snapshot": {
-      "classification": "EM_EXECUCAO",
+      "classification": "INVALID_MEASUREMENT_LATENCIA_E_CORRELACAO_CDR_PASS",
       "directory": "E:/Luminor-SBC-evidence/bridge-c688-w1800-i2-20261228-021007-073cda88b1",
       "canary_directory": "E:/Luminor-SBC-evidence/bridge-c32-w30-i2-20261228-020855-7f8b07a603",
       "canary_result_sha256": "d833f00978516209c43f9b02d0549edad494f2af870882ed5ebb95ed79ec2be5",
+      "result_sha256": "0d1fc2b49bf1267abf9d6d80cbfeafde3d8d239c24f4553d54d26424f24104dd",
+      "cdr_journal_sha256": "6e37fa0d6095ffce103cd0e2a38a1f50a2a2398d143b16b5c63d312382aff50c",
+      "host_observations_sha256": "b51b8b4ff18b7cb3cb6d4051ba7c89c7f239fd569dc4254a0f446d06d520c300",
+      "audit_directory": "audit.QZ42Zuxd",
       "canary_calls_completed": 384,
       "calls_requested": 688,
       "caps": 10,
@@ -245,9 +249,42 @@
       "postgres_tmp_mib": 512,
       "postgres_long_snapshot": true,
       "postgres_space_monitor": "pg-space-observations.tsv",
-      "postgres_space_monitor_source_sha256": "e873e376459d3b720e2eb9ed13e8ba83a14a4ad3bd6eb9902b4919d00a7d5e0a"
+      "postgres_space_monitor_source_sha256": "e873e376459d3b720e2eb9ed13e8ba83a14a4ad3bd6eb9902b4919d00a7d5e0a",
+      "postgres_space_monitor_data_sha256": "133ed26a340cff98540e29c8c540168ab9f2684055c646ab637f12cad9274725",
+      "postgres_space_samples": 168,
+      "postgres_peak_tmp_kib": 234340,
+      "postgres_peak_cgroup_memory_bytes": 630218752,
+      "calls_completed": 18740,
+      "calls_active_mean": 689.755,
+      "observed_caps": 10.0006,
+      "sbc_cpu_seconds": 2401.46,
+      "sbc_peak_rss_mib": 381.98,
+      "generator_cpu_percent_of_budget": 33.759,
+      "sip_wall_p99_ms": 8.851,
+      "rtp_first_slice_p99_forward_ms": 12.343,
+      "rtp_first_slice_p99_reverse_ms": 11.820,
+      "rtp_first_slice_directions_over_p95_gate": 375,
+      "rtp_capture_records": 257862402,
+      "rtp_capture_drops": 0,
+      "host_samples_in_window": 344,
+      "host_sample_max_gap_seconds": 5.6899269,
+      "cdr_verified_events": 93700,
+      "cdr_verified_milestones": 93700,
+      "cdr_spool_pending_events": 0,
+      "residual_ng_sessions": 0
     },
-    "next": "Concluir c688 com o snapshot CDR corrigido, verificar projeção e spool após a drenagem, e auditar qualidade e relógio sem alterar os limites."
+    "independent_sip_socket_clock_canary": {
+      "classification": "PASS_MIDIA_AUSENTE_DIAGNOSTICO_DE_RELOGIO",
+      "directory": "E:/Luminor-SBC-evidence/p4-independent-clock-20261228-024655",
+      "source_sha256": "42265a69ffe4f9a6c792012033a4aee2afcfd65479e763ffc62018c4d20eaf91",
+      "report_sha256": "2939c8d48f0dd828276d5693840138d43355e62b196a75c9b5d87420736f99ae",
+      "transactions": 2000,
+      "client_cpu": 28,
+      "server_cpu": 16,
+      "inversions_wall": 0,
+      "inversions_monotonic": 0
+    },
+    "next": "Diagnosticar a cauda RTP inicial e qualificar uma fonte de ordem SIP/NG sob carga antes de nova confirmação de capacidade sustentada."
   },
   "ryzen_full_pass_through": {
     "classification": "PASS_FUNCIONAL_C32_PCMU_G729",
@@ -578,7 +615,12 @@
     "candidate_manifest_sha256": "ca2312b5fe1d7f56574a8350eeb319a4da22732bc3f6ecbc48a8741d972a1725",
     "evidence_local": ".work/hostinger-standard-preflight-20261228-021708.json",
     "evidence_local_sha256": "dc32b8448101adce43d2d3adb491408de0e1b63b923d45d03c5213f1bc843a1a",
-    "next": "Executar o controle Standard corrigido em 14+14 CAPS apenas após o Bridge liberar o navegador e os recursos locais"
+    "canary_started": "/var/tmp/lf.TyE26FIi/luminor-p7-native.FXAAg9Yl/1-individual",
+    "canary_classification": "PASS_EXECUTOR",
+    "control_running_case": "/var/tmp/lf.Qq87aoKV/luminor-p7-native.XfqEYPma/1-individual",
+    "control_console_log": ".work/profile-f-standard-resume-20261228-025016.log",
+    "control_cpu_monitor": ".work/hostinger-standard-watch-20261228-025002.tsv",
+    "next": "Concluir e auditar o controle Standard corrigido 14+14 CAPS por 300 s. Comparar Luminor apenas com controle válido no limite de 5 ms."
   },
   "hostinger_standard_rc2_repeat": {
     "classification": "FAIL_LATENCIA_INTERNA",
