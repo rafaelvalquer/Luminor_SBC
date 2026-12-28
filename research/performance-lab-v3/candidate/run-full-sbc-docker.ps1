@@ -10,6 +10,7 @@ param(
     [ValidateRange(10,999)][int]$Caps = 10,
     [ValidateRange(128,4096)][int]$ScratchMiB = 512,
     [ValidateRange(256,2048)][int]$PostgresTmpMiB = 256,
+    [switch]$PostgresLongSnapshot,
     [string]$Distribution = 'LuminorP7Debian13'
 )
 
@@ -70,6 +71,7 @@ foreach ($relative in $sources) {
     revision = $revision; image = $image; postgres_image = $pgImage; mode = $Mode
     calls = $Calls; window_s = $Window; instances = $Instances; caps = $Caps
     scratch_mib = $ScratchMiB; postgres_tmp_mib = $PostgresTmpMiB
+    postgres_long_snapshot = [bool]$PostgresLongSnapshot
     shards = 8; source_sha256 = $sourceHashes
 } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM (Join-Path $out 'launch-profile.json')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docker-isolated.sh') -Destination (Join-Path $out 'runner.sh')
@@ -89,6 +91,7 @@ try {
     docker volume create --label $label $volume | Out-Null
     if ($LASTEXITCODE) { throw 'Falha ao criar o volume da rodada.' }
     docker run -d --pull never --network none --read-only --name $pg --label $label --cpuset-cpus 4 `
+        --env "LUMINOR_P4_CDR_LONG_SNAPSHOT=$([int]$PostgresLongSnapshot.IsPresent)" `
         --tmpfs "/tmp:rw,size=${PostgresTmpMiB}m" --mount "type=bind,source=$repo,target=/repo,readonly" `
         --mount "type=bind,source=$bin,target=/bin-lab,readonly" `
         --mount "type=volume,src=$volume,dst=/shared" --entrypoint /bin/sh $pgImage -c $setup | Out-Null

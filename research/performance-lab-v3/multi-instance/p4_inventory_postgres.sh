@@ -4,6 +4,12 @@ set -eu
 umask 077
 migrations=${1:?diretório de migrations}
 bootstrap=${2:?binário admin-bootstrap}
+long_snapshot=${LUMINOR_P4_CDR_LONG_SNAPSHOT:-0}
+case "$long_snapshot" in
+    0) summary_materialization= ;;
+    1) summary_materialization=MATERIALIZED ;;
+    *) printf '%s\n' 'Perfil de snapshot CDR inválido.' >&2; exit 2 ;;
+esac
 test -d /shared
 test -z "$(ls -A /shared)"
 test "$(ip -o link show | wc -l)" -eq 1
@@ -92,7 +98,8 @@ read_cdr_snapshot() {
     case "$mode" in audit) audit=true ;; summary) summary=true ;; esac
     if PGDATABASE="luminor_p4_$1" PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=5000' \
         gosu postgres psql -XqAt -v ON_ERROR_STOP=1 -v token="$token" \
-        -v audit="$audit" -v summary="$summary" > "$response" <<'SQL'
+        -v audit="$audit" -v summary="$summary" -v long_snapshot="$long_snapshot" \
+        -v summary_materialization="$summary_materialization" > "$response" <<'SQL'
 \if :audit
 SELECT json_build_object(
     'token', :'token',
@@ -107,6 +114,9 @@ SELECT json_build_object(
     'milestones', (SELECT coalesce(json_agg(m), '[]') FROM
         (SELECT * FROM luminor.cdr_milestone ORDER BY node, boot, logical_call, producer_sequence LIMIT 128) AS m));
 \elif :summary
+\if :long_snapshot
+SET work_mem = '64MB';
+\endif
 -- Serialização compatível com p4_cdr.py. Delimite todos os campos, use '-' para SIP ausente
 -- e ordene por bytes no locale C. O resultado fica constante em tamanho por braço.
 WITH sessions AS (
@@ -114,7 +124,7 @@ WITH sessions AS (
 ), milestones AS (
     SELECT concat_ws('|', node, boot, logical_call, leg, attempt, phase, producer_sequence, observed_us,
                      coalesce(sip_response::text, '-')) AS line FROM luminor.cdr_milestone
-), events AS (
+), events AS :summary_materialization (
     SELECT id, convert_from(payload, 'UTF8')::jsonb AS event FROM luminor.cdr_event
 ), persisted AS (
     SELECT concat_ws('|', id, event#>>'{Identity,Node}', event#>>'{Identity,Boot}', event#>>'{Identity,Call}',

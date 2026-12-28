@@ -72,6 +72,14 @@ class DockerPairTest(unittest.TestCase):
             with self.subTest(size=size), self.assertRaisesRegex(ValueError, "postgres_tmp_mib"):
                 compare((representative, (dict(second[0], postgres_tmp_mib=size), second[1])))
 
+    def test_requires_same_postgres_long_snapshot_profile(self):
+        first, second = self.arms()
+        representative = (dict(first[0], postgres_long_snapshot=True), first[1])
+        other = (dict(second[0], postgres_long_snapshot=True), second[1])
+        self.assertAlmostEqual(compare((representative, other)), -20.0)
+        with self.assertRaisesRegex(ValueError, "postgres_long_snapshot"):
+            compare((representative, second))
+
     def test_rejects_profile_drift_load_drift_and_overlap(self):
         first, second = self.arms()
         with self.assertRaisesRegex(ValueError, "perfis diferentes.*quiet_ms"):
