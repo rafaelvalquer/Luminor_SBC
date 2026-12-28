@@ -7,6 +7,12 @@
     "default_records": 8192,
     "max_records": 131072,
     "offline_wsl_tests": 39,
+    "archived_c32_replay": {
+      "classification": "PASS_OFFLINE_COMPATIBILITY",
+      "source_directory": "E:/Luminor-SBC-evidence/bridge-c32-w30-i4-20261228-142144-4aeedceb95/bridge",
+      "udp_audit_sha256": "6f519fd693fe17c63f8197cd87b81a86a2e5d7142ffa704501991f63cbda7e21",
+      "udp_wait_sha256": "a88b2d3f31e04c7c5cb29cfff22ddc44e79a6e1f6c46d8f41f399af0e43d442e"
+    },
     "scope": "Bridge P4 completo c32, 4×1, 10 CAPS, 30 s, NG 22252, primeiro recorte",
     "capacity_eligible": false,
     "next_action": "Recuperar espaço e Docker, tratar o rótulo io.luminor.lab-run=9b26e0d947 e qualificar c32 com -UdpStageRecords 131072."

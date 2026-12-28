@@ -1,5 +1,7 @@
 # Próxima ação
 
+O replay offline de compatibilidade passou com os artefatos arquivados do c32. Na tentativa de retomada, as consultas Docker pelo Windows e pelo WSL integrado expiraram antes de listar os containers. A próxima verificação é listar os containers do rótulo `io.luminor.lab-run=9b26e0d947` após recuperar o daemon e preservar seus logs antes da limpeza. [Evidências](results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32)
+
 O Windows atingiu zero bytes livres em C: durante o G.729 4×1 c600. Ambos os executores e replays passaram. O controle 1×4 é elegível. A interrupção do Docker e da cobertura no 4×1 invalida o par. A geração SIPp encerrou. Após recuperar espaço e resposta do Docker, confira apenas o rótulo io.luminor.lab-run=9b26e0d947, preserve os logs e encerre os recursos pendentes da rodada. Depois, repita o par c600 com os mesmos limites e confirme a janela sustentada antes de aumentar o patamar. [Evidências](results/CONSOLIDACAO-FINAL.md#comparação-acima-da-referência-ryzen)
 Para o diagnóstico das pausas de Bridge, o buffer parametrizado já passou a qualificação offline. Depois da recuperação do Docker, qualifique o Bridge completo c32 com `-UdpStageDiagnostic -SchedDiagnostic -SchedRtpSample 1 -UdpStageRecords 131072`. O c752 depende da aprovação desse canário e da extensão explícita dos limites de escopo. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/f1874d9fb65a813f8ad8c4f5d8abf6c52db47e23)
 
