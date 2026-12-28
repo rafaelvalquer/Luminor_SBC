@@ -335,6 +335,8 @@ O commit `679c2813` contém o executor histórico de mídia longa por classe. An
 
 ### Bancada dedicada para capacidade
 
+O lançador Docker do SBC completo (P4) requer um número inteiro de frames de 20 ms por diálogo e uma janela estritamente maior que `Calls / Caps + 1,160 s`. Em Bridge c2000 a 10 CAPS, use 300 s para reproduzir os cinco minutos do patamar histórico. O preflight recusa janelas de 60 ou 201 s antes de iniciar os serviços Docker. Use 1 e 4 em `-Instances` para o controle 1×4 e a candidata 4×1, com a mesma configuração de gerador, recursos, imagem e instrumentação passiva. O comparador exige os gates dos dois braços.
+
 No Docker do Ryzen, use a imagem local `sha256:d5aa1e34af0b3a8482423b6966c4cda8a2533f18e0961cff359607e8b1e94a71`. O executor [docker-isolated.sh](docker-isolated.sh) exige loopback sem rota padrão e mantém a captura em tmpfs antes de copiar as evidências. No PowerShell, defina `$repo` e `$runtime` com os caminhos absolutos do checkout e do runtime selado. Use em `$out` uma pasta nova e vazia de evidências.
 
 ```powershell
@@ -379,7 +381,6 @@ Com `-SchedDiagnostic -SchedRtpSample 2`, o executor usa o calendário das captu
 
 Use o lançador [run-full-sbc-docker.ps1](run-full-sbc-docker.ps1) com o runtime selado, os binários dos serviços, o Console compilado e a raiz local de evidências.
 
-O Perfil F requer um número inteiro de frames de 20 ms por diálogo e uma janela estritamente maior que `Calls / Caps + 1,160 s`. Em Bridge c2000 a 10 CAPS, use 300 s para reproduzir os cinco minutos do patamar histórico. O preflight recusa janelas de 60 ou 201 s antes de iniciar os serviços Docker. Use 1 e 4 em `-Instances` para o controle 1×4 e a candidata 4×1, com a mesma configuração de gerador, recursos, imagem e instrumentação passiva. O comparador exige os gates dos dois braços.
 
 ```powershell
 & ./research/performance-lab-v3/candidate/run-full-sbc-docker.ps1 `
