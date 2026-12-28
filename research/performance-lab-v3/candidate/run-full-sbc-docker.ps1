@@ -9,6 +9,7 @@ param(
     [Parameter(Mandatory)][string]$EvidenceRoot,
     [ValidateRange(10,999)][int]$Caps = 10,
     [ValidateRange(128,4096)][int]$ScratchMiB = 512,
+    [ValidateRange(256,2048)][int]$PostgresTmpMiB = 256,
     [string]$Distribution = 'LuminorP7Debian13'
 )
 
@@ -68,7 +69,8 @@ foreach ($relative in $sources) {
 [ordered]@{
     revision = $revision; image = $image; postgres_image = $pgImage; mode = $Mode
     calls = $Calls; window_s = $Window; instances = $Instances; caps = $Caps
-    scratch_mib = $ScratchMiB; shards = 8; source_sha256 = $sourceHashes
+    scratch_mib = $ScratchMiB; postgres_tmp_mib = $PostgresTmpMiB
+    shards = 8; source_sha256 = $sourceHashes
 } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM (Join-Path $out 'launch-profile.json')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docker-isolated.sh') -Destination (Join-Path $out 'runner.sh')
 $tsv = Join-Path $out 'host-observations.tsv'
@@ -87,7 +89,7 @@ try {
     docker volume create --label $label $volume | Out-Null
     if ($LASTEXITCODE) { throw 'Falha ao criar o volume da rodada.' }
     docker run -d --pull never --network none --read-only --name $pg --label $label --cpuset-cpus 4 `
-        --tmpfs /tmp:rw,size=256m --mount "type=bind,source=$repo,target=/repo,readonly" `
+        --tmpfs "/tmp:rw,size=${PostgresTmpMiB}m" --mount "type=bind,source=$repo,target=/repo,readonly" `
         --mount "type=bind,source=$bin,target=/bin-lab,readonly" `
         --mount "type=volume,src=$volume,dst=/shared" --entrypoint /bin/sh $pgImage -c $setup | Out-Null
     if ($LASTEXITCODE) { throw 'Falha ao iniciar o PostgreSQL da rodada.' }
