@@ -710,6 +710,25 @@
     "kernel_sched_schedstats": 0,
     "next": "Qualificar rastreio de TIDs e CPU sincronizado ao PCAP com perda e sobrecarga medidas em canário."
   },
+  "ryzen_bridge_ng_probe": {
+    "classification": "PASS_WSL_LOOPBACK_RTPENGINE",
+    "executor_revision": "bcff2225",
+    "docker_full_sbc_canary": "BLOCKED_API_TIMEOUT",
+    "control_overhead": "PENDING",
+    "diagnostic_cpu_shared_with_browser": 6,
+    "instances": 4,
+    "batches": 51,
+    "matched_cookies": 204,
+    "tcpdump_drops": 0,
+    "probe_max_rtt_ns": 366280,
+    "runtime_sha256": "3fedb79074779ae02d5e25c0d8c0334de8d24fc93a9ca15013f7e7297c7a1aef",
+    "wsl_smoke_script": ".work/ng-probe-wsl-isolated-immediate.py",
+    "wsl_smoke_script_sha256": "7220cda1004dfab8d3a840045e04d3771bed81cbc5f11db92195ce0bd1b1aa12",
+    "wsl_smoke_artifact": ".work/ng-probe-wsl-isolated-immediate.json",
+    "wsl_smoke_artifact_sha256": "9133dafe42a50b5f44c7a28d16f6a835d51a44a6fcc946c84b838583220b2d7c",
+    "linux_regressions": 21,
+    "powershell_negative_preflight_checks": 4
+  },
   "ryzen_rc2_g729_second_decoder": {
     "classification": "FAIL_TONAL_REPRODUZIDO",
     "input_directory": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139",
