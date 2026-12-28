@@ -20,6 +20,8 @@ O backup, o restore e a chamada após reboot passaram em `ecb3679a`. O destino r
 
 A execução instrumentada de `ecb3679a` na única VM do Ryzen aprovou as duas validações de perfil e completou G.729 com PCMA e PCMU, renegociação, failover e rollback. A variante de bancada `c3e657f3` também passou com as mesmas bibliotecas instaladas. Ambas transmitiram em sequência os 200 pacotes da janela PCMU/G.729 em cada direção. A comparação manteve inconclusiva a causa da inversão original. A variante permanece em bancada e a intermitência G.729 conserva o critério 19 como parcial. [Capturas e inventários](docs/installation/v0.1.0-qualification-report.md#ordem-rtp-na-prova-pcmu-e-g729)
 
+O manual operacional reúne acesso administrativo por túnel SSH, publicação e rollback pelo executor, diagnóstico pela CLI, captura PCAP e recuperação. O critério 46 mantém a revisão final das instruções contra a release homologada. [Manual da distribuição](docs/installation/unified-debian13.md#administração-e-operação)
+
 No Ryzen, o pacote W2 `0a2901ce` passou a corrida entre confirmação B2BE e publicação B2BL com instrumentação de bancada. Cinco segundos de pausa preservaram o diálogo. Quinze segundos permitiram o encerramento por 408 e a drenagem do egresso. Os PCAPs, a restauração do módulo e o rollback foram conferidos. [Prova e hashes](docs/development/routing-p5.md#repetição-da-janela-b2beb2bl-no-ryzen)
 A candidata local combina o Core `966df0b0` e a integração `615a2f00`. O schema PostgreSQL 23 passou as três origens de atualização e o restore transacional. A suíte Go, o vet, os builds dos dois Consoles e 31 testes Playwright do Console 2.0 com fixtures passaram. [Schema e hashes](docs/development/packet-capture-schema.md)
 

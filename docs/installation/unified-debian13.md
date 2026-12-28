@@ -4,11 +4,43 @@ O instalador reúne os pacotes de sinalização e mídia, PostgreSQL, migraçõe
 
 ## Administração e operação
 
-Após instalar, acesse o Console 2.0 pelo acesso administrativo autorizado do nó. Confirme o inventário de interfaces e a revisão ativa antes de abrir o editor de trunks. Para alterar um trunk, crie um rascunho, compare o artefato, simule a rota e valide a revisão. Autorize a publicação durante a janela de mudança e confirme a revisão aplicada. A tela de histórico permite selecionar a revisão anterior para rollback. [Console 2.0](../development/console-v2/ENTREGA.md) · [API e executor](management-api.md#executor-local-de-publicação)
+### Acesso ao nó
+
+Após a instalação, abra um túnel SSH da estação administrativa para a API no loopback do SBC. Substitua o usuário e o host pelos valores provisionados e confira a chave do host conforme a política de acesso.
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes \
+  -L 127.0.0.1:8080:127.0.0.1:8080 operador@sbc.exemplo
+```
+
+Com o túnel aberto, acesse `http://127.0.0.1:8080/`. O administrador provisiona contas individuais com o papel adequado. A API verifica permissões em cada operação. Conta `viewer` pode consultar a saúde. Inventário e mídia exigem as permissões correspondentes. Publicação exige `config:deploy`. Use o procedimento de inscrição TOTP da API para proteger as sessões administrativas. [Papéis e MFA](management-api.md#mfa-por-totp)
+
+### Publicação e rollback
+
+1. Confira o inventário de interfaces e anote os IDs da revisão e da implantação ativas. Crie o rascunho, compare o artefato gerado com a revisão atual, simule a rota e valide a revisão.
+2. Na janela de mudança, registre a publicação com autorização de reinício e a implantação ativa esperada. Use o Console com deploy habilitado no build, a API ou `luminorctl config apply --restart --expected-active ID_ATIVO ID_REVISAO`. O retorno da solicitação indica `pending`.
+3. No SBC, execute `sudo systemctl start luminor-sbc-deploy.service`. Consulte `luminorctl config deployment ID_OPERACAO` até `applied` ou falha. Confirme o hash da revisão aplicada e faça uma chamada de teste até o BYE. Confira áudio nos dois sentidos, rota, mídia e o registro da chamada.
+4. Para reverter, selecione a revisão anterior no histórico do Console com deploy habilitado ou use `luminorctl config rollback --restart --expected-active ID_ATIVO ID_REVISAO_ANTERIOR`. Execute e acompanhe o serviço da mesma forma. Para `applying` interrompido ou `recovery_required`, siga o procedimento de recuperação da operação pelo ID.
+
+Os IDs de revisão e de operação são distintos. `config deployment --current` retorna a operação ativa e a mais recente. Os comandos autenticados da CLI exigem o token em arquivo privado de modo 0600. [Console 2.0](../development/console-v2/ENTREGA.md) · [Configuração pela CLI](luminorctl.md#configuração) · [Executor e recuperação](management-api.md#executor-local-de-publicação)
 
 Em `sip_listeners`, declare cada endereço local, porta e transporte. Se o trunk usa NAT, registre também o endereço e a porta anunciados nesse listener. Selecione o listener pelo campo `listener` do trunk e mantenha o bind principal no `listener` do perfil. Provisione os endereços e VLANs no Debian antes de publicar. O Node Agent informa o inventário observado do host. Para trunks UDP ou TCP com FQDN, confirme o IPv4 aprovado no rascunho e registre a associação em `resolved_endpoints`. Siga os requisitos de [IP público direto](#ip-público-direto) para trunk com IPv4 público. Mudanças de associação passam por uma nova revisão. [Contrato da revisão](../development/v0.1.0-finalization.md#gates-de-promoção)
 
-Para investigar uma chamada, localize o Call-ID no Call Intelligence e compare a tentativa no Routing Trace com o SIP Ladder. Use a CLI para conferir a revisão efetiva e os diagnósticos de mídia. Quando precisar de PCAP, selecione os limites da captura e confirme que a conta possui a permissão correspondente. Para recuperação em outro Debian, valide os manifestos do bundle e do backup, prepare o armazenamento dedicado e os segredos no destino e confira a chamada e o histórico após restaurar. [CLI](../development/cli-v2/CLI_REFERENCE.md) · [Diagnósticos](../development/cli-v2/DIAGNOSTICS.md) · [Captura PCAP](management-api.md#packet-capture) · [Restauração](restored-clean-debian13.md)
+### Diagnóstico de chamadas e recuperação
+
+No SBC, confira as engines, a resposta NG e as sessões de mídia observadas no momento do incidente.
+
+```bash
+ctl=/opt/luminor/sbc/bin/luminorctl
+"$ctl" --json health
+"$ctl" sip status
+"$ctl" --json media sessions
+"$ctl" logs --service opensips --lines 25 --hours 2 --priority 4
+```
+
+No Call Intelligence, localize o Call-ID e compare as tentativas do Routing Trace com o SIP Ladder. Confira os destinos e a causa final no CDR. Se houver suspeita de mídia, compare o codec observado pela CLI com o SDP no Ladder. Para coletar um PCAP, delimite interface, endpoints e duração no executor habilitado. Guarde o arquivo no armazenamento privado de suporte. [CLI](../development/cli-v2/CLI_REFERENCE.md) · [Diagnósticos](../development/cli-v2/DIAGNOSTICS.md) · [Operação da captura](packet-capture.md#operação-da-captura)
+
+Se a API, o Node Agent ou o PostgreSQL estiverem indisponíveis, use os diagnósticos locais para verificar sinalização e mídia separadamente. Após retomar a administração, confira a saúde do coletor e se CDR, Routing Trace e Ladder voltaram a refletir as chamadas. Para recuperação em outro Debian, valide os manifestos do bundle e do backup, prepare armazenamento dedicado e credenciais no destino e confira os arquivos, a chamada e o histórico após restaurar. [Restauração em Debian limpo](restored-clean-debian13.md)
 
 ## Preparar o conjunto distribuível
 

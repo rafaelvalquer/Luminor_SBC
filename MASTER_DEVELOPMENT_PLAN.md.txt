@@ -5,6 +5,8 @@ O rastreamento de execução da entrega está no [estado do projeto](PROJECT_STA
 
 A [candidata com avaliação de Routing Trace](docs/installation/v0.1.0-qualification-report.md#candidata-com-avaliação-de-routing-trace) registra o manifesto, os hashes de distribuição e a evidência da instalação no Ryzen para os critérios 26 e 45.
 
+O [guia de administração e operação](docs/installation/unified-debian13.md#administração-e-operação) descreve acesso SSH, publicação, rollback, diagnóstico de chamadas e recuperação em Debian 13.
+
 # 1. PAPEL E RESPONSABILIDADE
 
 Atue simultaneamente como:
