@@ -239,15 +239,18 @@ def check_suspended_reply(packets, frames, journal, expect):
     by_frame = {int(packet["frame"]): packet for packet in packets}
     ingress = frames["ingress"]
     tag = by_frame[min(frames["alternate"]["final"])]["to"]
+    managed = {"canceled": "CANCEL", "expired": "expiry", "preserved": "preserved"}[expect]
+    families = ("LAB async reply", f"P5 managed {managed}")
     bounds = {}
+    matched = {}
     for entry in journal:
         message = entry.get("MESSAGE", "")
         if not isinstance(message, str):
             continue
         for action in ("suspend", "resume"):
-            markers = (f"LAB async reply {action} tag={tag}", f"P5 managed CANCEL {action} tag={tag}",
-                       f"P5 managed expiry {action} tag={tag}")
-            if not message.rstrip().endswith(markers):
+            family = next((prefix for prefix in families
+                           if message.rstrip().endswith(f"{prefix} {action} tag={tag}")), None)
+            if family is None:
                 continue
             if action in bounds:
                 return {}, [f"journal: multiple {action} markers for the alternate dialog"]
@@ -255,13 +258,24 @@ def check_suspended_reply(packets, frames, journal, expect):
                 bounds[action] = int(entry.get("_SOURCE_REALTIME_TIMESTAMP") or entry["__REALTIME_TIMESTAMP"]) / 1000000
             except (KeyError, TypeError, ValueError):
                 return {}, [f"journal: invalid timestamp for {action}"]
+            matched[action] = family
     if set(bounds) != {"suspend", "resume"}:
         return {}, ["journal: missing suspension or resumption of the alternate dialog"]
+    if matched["suspend"] != matched["resume"]:
+        return {}, ["journal: suspension and resumption use different marker prefixes"]
     try:
         final_at = float(by_frame[min(ingress["final"])]["epoch"])
         start_at = float(by_frame[min(ingress["cancel"])]["epoch"]) if expect == "canceled" else final_at
+        if expect == "preserved":
+            alternate_at = float(by_frame[min(frames["alternate"]["final"])]["epoch"])
     except (KeyError, ValueError):
         return {}, ["capture: missing absolute time for the ingress transaction"]
+    if expect == "preserved":
+        delays = {"suspended_ms": round((bounds["resume"] - bounds["suspend"]) * 1000, 3),
+                  "final_after_resume_ms": round((final_at - bounds["resume"]) * 1000, 3)}
+        if not alternate_at <= bounds["suspend"] < bounds["resume"] <= final_at:
+            return delays, ["ingress 200 must follow resumption of the alternate reply"]
+        return delays, []
     delays = {"final_after_suspend_ms": round((final_at - bounds["suspend"]) * 1000, 3),
               "resume_after_final_ms": round((bounds["resume"] - final_at) * 1000, 3)}
     if expect == "canceled":
@@ -288,8 +302,8 @@ def main():
         parser.error("--cancel-budget-ms requires --expect canceled and a positive finite interval")
     if args.require_cancel_to_tag and args.expect != "canceled":
         parser.error("--require-cancel-to-tag requires --expect canceled")
-    if args.suspension_journal and args.expect not in ("canceled", "expired"):
-        parser.error("--suspension-journal requires --expect canceled or --expect expired")
+    if args.suspension_journal and args.expect is None:
+        parser.error("--suspension-journal requires --expect")
     packets = load_capture(args.capture)
     probe_path = args.concurrent_expiry or args.concurrent_cancel
     if args.initial_cancel:

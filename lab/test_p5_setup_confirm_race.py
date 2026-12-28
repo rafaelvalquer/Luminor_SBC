@@ -197,6 +197,30 @@ class SetupConfirmRaceTest(unittest.TestCase):
         result = check_capture(self.packets, "preserved")
         self.assertTrue(result["passed"], result)
         self.assertFalse(check_capture(self.packets, "canceled")["passed"])
+        for row in self.packets:
+            row["epoch"] = str(100 + int(row["frame"]) / 1000)
+        journal = [
+            {"MESSAGE": "P5 managed preserved suspend tag=remote", "__REALTIME_TIMESTAMP": "100022000"},
+            {"MESSAGE": "P5 managed preserved resume tag=remote", "__REALTIME_TIMESTAMP": "100031000"},
+        ]
+        check = SCRIPT["check_suspended_reply"]
+        timing, errors = check(self.packets, result["frames"], journal, "preserved")
+        self.assertEqual(errors, [])
+        self.assertEqual(timing, {"suspended_ms": 9.0, "final_after_resume_ms": 1.0})
+        journal[0]["__REALTIME_TIMESTAMP"] = "100020000"
+        self.assertIn("ingress 200 must follow resumption of the alternate reply",
+                      check(self.packets, result["frames"], journal, "preserved")[1])
+        journal[0]["__REALTIME_TIMESTAMP"] = "100022000"
+        journal[0]["MESSAGE"] = "LAB async reply suspend tag=remote"
+        self.assertIn("journal: suspension and resumption use different marker prefixes",
+                      check(self.packets, result["frames"], journal, "preserved")[1])
+        journal[0]["MESSAGE"] = "P5 managed CANCEL suspend tag=remote"
+        self.assertIn("journal: missing suspension or resumption of the alternate dialog",
+                      check(self.packets, result["frames"], journal, "preserved")[1])
+        journal[0]["MESSAGE"] = "P5 managed preserved suspend tag=remote"
+        journal[1]["__REALTIME_TIMESTAMP"] = "100033000"
+        self.assertIn("ingress 200 must follow resumption of the alternate reply",
+                      check(self.packets, result["frames"], journal, "preserved")[1])
 
     def test_expired_call(self):
         self.packets.remove(self.row(24))

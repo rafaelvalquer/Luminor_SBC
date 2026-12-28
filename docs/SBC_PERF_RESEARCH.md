@@ -429,3 +429,6 @@ O repasse de controle em diretórios independentes concluiu as 480 chamadas na m
 
 
 O repasse SSH sintético passou entre Hostinger e Lightsail nos dois sentidos, inclusive após falha. A Hostinger reportou 4 CPUs para o runtime misto que exige 8. A prova de transporte preserva os baselines de CPS, latência, jitter, CPU e RAM. QG7 ainda requer a comparação do custo de observabilidade em hardware de referência. O próximo passo do soak é confirmar o par de hosts com runtime compatível e enlace privado antes do piloto SIP/RTP. [Preflight e inventário](development/soak-ng-recovery.md#preflight-ssh-entre-hosts).
+
+
+O pacote P5 `0a2901ce` confirmou o ingresso em 6,162 s, com margem para o prazo de 12 s e 7,062 ms após a retomada do 2xx. A amostra verifica a ordem de sinalização e o ciclo de mídia na VM. Os baselines de CPS, latência, jitter, CPU e RAM e a hipótese de custo de observabilidade em QG7 continuam vigentes. O próximo passo funcional é instrumentar a falha de alocação do callback de diálogo na bancada. O piloto externo do soak ainda requer o par de hosts compatível e o enlace privado. [Prova P5](installation/v0.1.0-qualification-report.md#retomada-do-2xx-antes-do-prazo-no-pacote-p5).
