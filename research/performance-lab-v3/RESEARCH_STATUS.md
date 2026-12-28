@@ -2,7 +2,7 @@
 
 ## SBC completo
 
-Ryzen Docker. Bridge 4×1 c752/300 s com SIPp 3.7.9 passou no executor e nos replays, com 3.804 chamadas e 57.212.162 registros RTP. O p99 RTP de até 4,263 ms e o jitter de até 13,494 ms descrevem a oferta com o gerador atualizado. O c832/90 s com SIPp 3.7.3 mantém a maior aprovação curta. A janela de 30 minutos em c752 está em execução. [Evidências](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível)
+Ryzen Docker. Bridge 4×1 c752/300 s com SIPp 3.7.9 passou no executor e nos replays, com 3.804 chamadas e 57.212.162 registros RTP. O p99 RTP de até 4,263 ms e o jitter de até 13,494 ms descrevem a oferta com o gerador atualizado. O c832/90 s com SIPp 3.7.3 mantém a maior aprovação curta. A janela c752/1.800 s concluiu 18.804 chamadas e ficou inválida pela lacuna de 431,616 s no monitor do host e pela ordem NG no PCAP principal. [Evidências](results/SBC-COMPLETO.md#bridge-c752-por-30-minutos)
 
 Hostinger. O controle Standard RC.2 passou a 13+13 CAPS por 300 s com 7.800 chamadas e pico de 98 sessões. O p99 interno foi de 4,640 ms em Bridge e 4,635 ms em transcoding. O Luminor concluiu a mesma oferta e reprovou com p99 de 8,561 e 10,207 ms nas respectivas classes. O disco ficou abaixo do orçamento de preflight para a ordem inversa. [Evidências](results/HOSTINGER-RC2-BYE.md#luminor-corrigido-na-mesma-oferta-de-26-caps)
 
