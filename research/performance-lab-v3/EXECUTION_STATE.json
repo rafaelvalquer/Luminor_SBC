@@ -17,6 +17,12 @@
       "ubsan_result_sha256": "3c40180f861397351fafb3ff69a2d1cda4cdcbc0c4c9468b16c5c538ed4fae24",
       "raw_close_reference_result_sha256": "7dce83f7c0f3ef15f41f26378f3214ddc9fa8e76fa2485dbc17592520f4f81b2",
       "raw_close_tracked_rejection_sha256": "7c9fd658ea3683900dce1d9fe197dadd54a6076b94d4a082d0c504793b5d2a26",
+      "sealed_delete_reference_directory": ".work/udp-fd-syscall-20261228-140252",
+      "sealed_delete_reference_result_sha256": "6c965f0ac344249841ca453e7c2d4cdc99f75cb19260a58311fe32b67d5cd0b2",
+      "sealed_delete_hook_stack_directory": ".work/udp-fd-stack-20261228-140329",
+      "sealed_delete_hook_stack_sha256": "9bc5009e0de952647a859e4e8444abe9ba498ebe0c880ef5255444077159b735",
+      "sealed_delete_hook_result_sha256": "5be5662d6bc01239f8d30f4a8dd162935fc662c8791bff5bffb338a2e05c5887",
+      "sealed_delete_hook_audit_sha256": "16426a1ee88cca3dfa7f9f661b0cabe0085f1c15a9e05feea2ba07226601a255",
       "capacity_eligible": false
     },
     "udp_buffer_canary": {

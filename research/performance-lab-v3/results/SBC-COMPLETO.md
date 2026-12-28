@@ -407,7 +407,7 @@ Os seis braços entregaram 936 pacotes por direção e 3.744 saltos no PCAP, com
 
 A prova é do canário NG/PCMA no Debian 13 WSL. A capacidade do SBC completo continua vinculada aos ensaios anteriores. A revisão `8ac34dfb` preserva o modo de referência e mantém o registro de portas como opção. [Reprodução](https://github.com/rafaelvalquer/Luminor_SBC/blob/8ac34dfb9a2f333506422af6015895fb05966c7a/research/performance-lab-v3/candidate/README.md#canário-de-recepção-e-envio-udp) · [Artefatos](../EXECUTION_STATE.json)
 
-No ELF selado, `close_socket` chama `close@plt`. A liberação em `stream_fd_free` inclui despachos indiretos. A próxima prova deve observar quais operações encerram os FDs das pernas após reoferta e DELETE, incluindo eventuais fechamentos delegados a outra thread.
+No ELF selado, `close_socket` chama `close@plt`. O strace 6.13 com pilhas vinculou ambas as portas RTP da sessão NG aos seus inodes desde `bind` até `close`. As duas aberturas passaram por `open_socket` e pelo wrapper `bind`. Os dois fechamentos passaram por `release_closed_sockets`, `close_socket` e pelo wrapper `close` da sonda. A rodada rastreada aprovou o PCAP sem descartes, os bytes nas duas pernas e o DELETE. Essa prova cobre uma sessão descartável. Reoferta e reciclagem dos descritores em carga continuam pendentes. Os rastreios locais estão vinculados no [estado de execução](../EXECUTION_STATE.json).
 
 ## Condições para comparar topologias no SBC completo
 
