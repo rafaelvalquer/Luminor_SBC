@@ -762,6 +762,22 @@
     "correlator": ".work/ng-probe-align-tracefs.py",
     "correlator_sha256": "961b4b9c0e52390e8c0f32ef197e68e3492ef3b0a52e21b9aa486311ea5e86d2"
   },
+  "ryzen_p4_sched_diagnostic_integration": {
+    "classification": "PASS_OFFLINE_WRAPPER_DOCKER_PENDING",
+    "executor_revision": "f4e3145c",
+    "trace_slice_seconds": 6,
+    "requires_activity_by_ng_port": true,
+    "requires_first_rtp_capture_with_guards": true,
+    "capacity_comparison_eligible": false,
+    "linux_regressions": 42,
+    "powershell_preflight_negative_checks": 4,
+    "wrapper_scenarios": ["trace-enabled", "trace-denied", "legacy"],
+    "wrapper_fixture": ".work/p4-trace-wrapper-smoke.py",
+    "wrapper_fixture_sha256": "d9e609a0826c3907a52c05818cc6f241966448535e25e50ba7dc57b8cb3807a7",
+    "wrapper_artifact": ".work/p4-trace-wrapper-smoke.jsonl",
+    "wrapper_artifact_sha256": "ec3f5346417792c6f161bfd85428543fc812909cf8abe6b41c3f4dc00d3a5136",
+    "docker_api_timeout_seconds": 7
+  },
   "ryzen_rc2_g729_second_decoder": {
     "classification": "FAIL_TONAL_REPRODUZIDO",
     "input_directory": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139",

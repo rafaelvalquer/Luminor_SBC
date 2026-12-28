@@ -466,7 +466,7 @@ Em um namespace WSL descartável com quatro RTPengines e apenas loopback, o can�
 
 Os 204 pings e respostas coincidiram no log da sonda, no PCAP e no sidecar BPF. Em cada intervalo entre pedido e resposta, o rastreio mostrou pelo menos um wakeup, um despacho e uma janela de execução sobreposta de um TID da mesma instância. O vínculo usa o CLOCK_MONOTONIC comum ao BPF e ao tracefs. A projeção auxiliar pelo relógio de parede ofereceu incerteza de até 0,697 ms nas bordas da janela. A sobreposição identifica uma tarefa da instância e não atribui a resposta a uma thread específica.
 
-O ensaio foi funcional, sem chamadas SIP/RTP. A versão atual de `--bridge-engine-sched` recusa `--p4-instances`; o próximo diagnóstico no SBC precisa de integração explícita com os quatro daemons e de um braço sem instrumentação. O auditor conjunto do canário está em `.work/ng-probe-tracefs-evidence/sched-ng-correlated.json`, SHA-256 `dd287fe7baf610ab0cbb215c79396371469c1845666d1ee53e164c436fd8c859`.
+O ensaio foi funcional, sem chamadas SIP/RTP. O executor f4e3145c adiciona `-SchedDiagnostic` ao Bridge P4, com fatia nominal de seis segundos e filtros dos RTPengines vinculados ao PID e à geração por porta NG. O auditor confere atividade por porta, a cobertura das guardas do primeiro recorte e o hash do PCAP. O wrapper foi exercitado com gerador simulado. Ele recusou iniciar a carga quando a montagem falhou, e o perfil padrão permaneceu sem tracefs. A qualificação no SBC completo e a comparação de sobrecarga seguem pendentes. O auditor conjunto do canário está em `.work/ng-probe-tracefs-evidence/sched-ng-correlated.json`, SHA-256 `dd287fe7baf610ab0cbb215c79396371469c1845666d1ee53e164c436fd8c859`.
 
 ## Resumo comparativo por bancada
 
