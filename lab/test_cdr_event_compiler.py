@@ -157,6 +157,49 @@ class CDRCompilerTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2, result.stderr)
             self.assertIn("requires a declared Standard profile", result.stderr)
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "requires the Debian signaling launcher")
+    def test_codec_history_compiles_with_the_shared_runtime_journal(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        runtime = dict(OBSERVABILITY_RUNTIME,
+                       LUMINOR_OBSERVABILITY_ROUTING_JOURNAL="/var/lib/luminor/routing/events.log")
+        launcher = ENGINE.parents[1] / "installer/opensips-runtime.sh"
+        policy = profile["observability"] = {"level": "standard"}
+        result, baseline = self.compile([], profile, runtime)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        policy["media_codec_history"] = False
+        result, disabled = self.compile([], profile, runtime)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(disabled, baseline)
+        policy["media_codec_history"] = True
+        with TemporaryDirectory() as directory:
+            config = Path(directory) / "opensips.cfg"
+            for version in ("r1", "r3"):
+                policy["routing_journal_format"] = version
+                result, enabled = self.compile([], profile, runtime)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(enabled.count("# luminor-requires: media-observation-m3"), 1)
+                self.assertEqual(enabled.count('modparam("rtp_relay", "media_audio_codec", 1)'), 1)
+                self.assertIn("rtp_relay_media_attempt(", enabled)
+                env = dict(os.environ, LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=
+                           "/var/lib/luminor/rtcp-window/events.log", LUMINOR_RTCP_W2_DEFERRED="0")
+                command = ["bash", launcher, "--check-w2-artifact", config]
+                config.write_text(enabled, encoding="utf-8")
+                check = subprocess.run(command, env=env, capture_output=True, text=True)
+                self.assertEqual(check.returncode, 0, check.stderr)
+                subscriber = ('    subscribe_event("E_LUMINOR_MEDIA_OBSERVATION", '
+                              '"flatstore:/var/lib/luminor/routing/events.log");')
+                for changed in (enabled.replace(subscriber, subscriber.replace("/luminor/", "/other/")),
+                                enabled.replace(subscriber, subscriber + "\n " + subscriber)):
+                    config.write_text(changed, encoding="utf-8")
+                    check = subprocess.run(command, env=env, capture_output=True, text=True)
+                    self.assertEqual(check.returncode, 69)
+                    self.assertIn("shared media and routing journal", check.stderr)
+        policy.update(level="essential", routing_journal_format="r1")
+        result, artifact = self.compile([], profile, runtime)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("observability.media_codec_history", result.stderr)
+        self.assertIsNone(artifact)
+
     def test_declared_cdr_formats_preserve_legacy_and_only_change_the_journal(self):
         profile = json.loads(PROFILE.read_text(encoding="utf-8"))
         for policy in ({"level": "essential"}, {"level": "standard", "sip_ladder_trunks": ["pbx"]}):

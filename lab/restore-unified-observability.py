@@ -31,6 +31,25 @@ def unique_fields(fields):
     return result
 
 
+def queued_media_codecs(payload):
+    event = json.loads(payload)
+    if event["Kind"] != "media.finalized":
+        return False
+    observation = event["CDR"]
+    return any("received_audio_codec" in observation[leg] for leg in ("ingress", "egress"))
+
+
+def require_media_codec_reader():
+    spool = "/opt/luminor/sbc/bin/luminor-cdr-spool"
+    if subprocess.check_output([spool, "media-observation-format"], text=True, timeout=1) != "m3\n":
+        raise RuntimeError("snapshot media records require an m3-compatible spool")
+
+
+def check_media_recovery(state, committed):
+    if committed and state.get("media_codec_history", False):
+        require_media_codec_reader()
+
+
 def snapshot_manifest(root, trusted_hash, node, capture_id=None):
     streams = CAPTURE["snapshot_streams"](capture_id)
     queue_names = set(streams)
@@ -84,6 +103,7 @@ def snapshot_manifest(root, trusted_hash, node, capture_id=None):
         raise RuntimeError("snapshot inventory differs from manifest")
     allowed_streams = "|".join(streams)
     allowed_queues = "|".join(sorted(queue_names))
+    media_codecs = False
     for name, path in files.items():
         valid = (name in mandatory or re.fullmatch(rf"({allowed_streams})\.source-cursor\.json", name)
                  or re.fullmatch(rf"queues/({allowed_queues})/[0-9a-f]{{64}}\.cdr", name)
@@ -99,15 +119,23 @@ def snapshot_manifest(root, trusted_hash, node, capture_id=None):
                 if len(payload) + 32 > 64 * 1024 or hashlib.sha256(payload).digest() != digest:
                     raise RuntimeError(f"corrupt spool entry: {name}")
                 actual = hashlib.sha256(digest + payload).hexdigest()
+                if name.startswith("queues/routing/"):
+                    media_codecs |= queued_media_codecs(payload)
             else:
                 actual = hashlib.file_digest(data, "sha256").hexdigest()
+                if not media_codecs and (name == "routing.journal" or
+                                         re.fullmatch(r"archive/routing/[0-9a-f]{32}\.r1", name)):
+                    data.seek(0)
+                    media_codecs = any(line.startswith(b"m3|") for line in data)
         if actual != manifest["files"][name]:
             raise RuntimeError(f"snapshot checksum mismatch: {name}")
     if "alpha" in found_dirs:
         source_commit = files["alpha/COMMIT"].read_text(encoding="ascii").strip()
         if source_commit != CAPTURE["alpha_commit"]().parent.name:
             raise RuntimeError("snapshot and installed Alpha revision differ")
-    return counts
+    if media_codecs:
+        require_media_codec_reader()
+    return counts, media_codecs
 
 
 def db(command, *args, **options):
@@ -157,7 +185,20 @@ def check_ng_artifact(artifact, required):
         raise RuntimeError("restore configuration requires B2B NG identity v1")
 
 
-def check_ng_recovery(state, required, committed):
+def check_restore_artifact(artifact, required, config, capture_id):
+    check_ng_artifact(artifact, required)
+    if re.search(r'^# luminor-requires: media-observation-m3|'
+                 r'^[ \t]*modparam[ \t]*\([ \t]*[^,\n]+,[ \t]*"media_audio_codec"',
+                 artifact.read_text(), re.MULTILINE):
+        with artifact.open("rb") as source:
+            capability = subprocess.check_output([NG_LAUNCHER, "--check-media-m3-offline-artifact", "/dev/stdin"],
+                                                 stdin=source, text=True, timeout=15,
+                                                 env=signaling_env(required, config, capture_id))
+        if capability != "m3\n":
+            raise RuntimeError("restore configuration requires media observation m3")
+
+
+def check_signaling_recovery(state, required, committed, config, capture_id):
     signaling = CAPTURE["ALPHA_CONFIG"] / "opensips.cfg"
     for entry in state["files"]:
         if Path(entry["final"]) != signaling:
@@ -166,22 +207,27 @@ def check_ng_recovery(state, required, committed):
         expected = entry["new"] if committed else entry["original"]
         for candidate in (final, reserve):
             if RECOVERY["fingerprint"](candidate) == expected and expected is not None:
-                check_ng_artifact(candidate, required)
+                check_restore_artifact(candidate, required, config, capture_id)
                 return
         raise RuntimeError("restore signaling artifact cannot be identified")
     # A journal-only restoration does not exchange signaling configuration.
     if required or signaling.exists():
-        check_ng_artifact(signaling, required)
+        check_restore_artifact(signaling, required, config, capture_id)
 
 
-def check_staged_signaling(artifact, required, config, capture_id):
+def signaling_env(required, config, capture_id):
     env = os.environ.copy()
     key = CAPTURE["W2_JOURNAL_KEY"]
     deferred = CAPTURE["W2_DEFERRED_KEY"]
     env[key] = config[key] if capture_id is not None else ""
     env[deferred] = config.get(deferred, "0") if capture_id is not None else "0"
     env[NG_VARIABLE] = "1" if required else "0"
-    subprocess.run([NG_LAUNCHER, "--check", str(artifact)], check=True, env=env)
+    return env
+
+
+def check_staged_signaling(artifact, required, config, capture_id):
+    subprocess.run([NG_LAUNCHER, "--check", str(artifact)], check=True,
+                   env=signaling_env(required, config, capture_id))
 
 
 def stage_file(source, temporary, owner, cut=None):
@@ -208,14 +254,14 @@ def pause_for_cut(checkpoint, requested):
 
 
 def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, spool_uid, tools, stack,
-                   cut=None, *, capture_id=None):
+                   cut=None, *, capture_id=None, media_codecs=False):
     required = installed_ng_context_identity()
     active_artifact = CAPTURE["ALPHA_CONFIG"] / "opensips.cfg"
     if required or active_artifact.exists():
-        check_ng_artifact(active_artifact, required)
+        check_restore_artifact(active_artifact, required, config, capture_id)
     snapshot_artifact = root / "alpha" / "opensips.cfg"
     if snapshot_artifact.exists():
-        check_ng_artifact(snapshot_artifact, required)
+        check_restore_artifact(snapshot_artifact, required, config, capture_id)
     rotation = tools["rotation"]
     stage = []
     token = str(uuid.uuid4())
@@ -297,7 +343,8 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                     stage.append((root / "alpha" / name, destination, (0, 0, mode), original))
                     alpha_targets.add(destination)
 
-            state = RECOVERY["prepare"](stage, token, db, CAPTURE["fsync_dir"], w2=capture_id is not None)
+            state = RECOVERY["prepare"](stage, token, db, CAPTURE["fsync_dir"], w2=capture_id is not None,
+                                        media_codec_history=media_codecs)
             staged = []
             for index, ((source, destination, owner, original), entry) in enumerate(
                     zip(stage, state["files"], strict=True)):
@@ -309,6 +356,8 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
 
             if installed_ng_context_identity() != required:
                 raise RuntimeError("B2B NG identity selection changed during restore preparation")
+            if media_codecs:
+                require_media_codec_reader()
             RECOVERY["seal"](state, CAPTURE["fsync_dir"])
             for index, (temporary, destination, original) in enumerate(staged):
                 if original is not None:
@@ -342,6 +391,7 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                     did_commit = pg_started and RECOVERY["committed"](state, db)
                     if pg_succeeded and not did_commit:
                         raise RuntimeError("PostgreSQL acknowledged restore without a durable witness")
+                    check_media_recovery(state, did_commit)
                     RECOVERY["settle"](state, did_commit, tools["rename"], CAPTURE["fsync_dir"])
 
 
@@ -363,7 +413,7 @@ def main():
         if args.recover:
             if any((args.snapshot, args.manifest_sha256, args.archive_root, args.pause_after)):
                 raise RuntimeError("recover takes no snapshot or archive arguments")
-            with CAPTURE["quiescent_observability"](tools):
+            with CAPTURE["quiescent_observability"](tools) as (config, _, _, _, capture_id):
                 if not os.path.lexists(RECOVERY["STATE"]):
                     print("No pending observability restore")
                     return
@@ -372,12 +422,13 @@ def main():
                 if state.get("phase") == "preparing":
                     active_artifact = CAPTURE["ALPHA_CONFIG"] / "opensips.cfg"
                     if required or active_artifact.exists():
-                        check_ng_artifact(active_artifact, required)
+                        check_restore_artifact(active_artifact, required, config, capture_id)
                     RECOVERY["discard_preparation"](state, CAPTURE["fsync_dir"])
                     print("Discarded interrupted restore preparation")
                 else:
                     did_commit = RECOVERY["committed"](state, db)
-                    check_ng_recovery(state, required, did_commit)
+                    check_signaling_recovery(state, required, did_commit, config, capture_id)
+                    check_media_recovery(state, did_commit)
                     RECOVERY["settle"](state, did_commit, tools["rename"], CAPTURE["fsync_dir"])
                     print("Recovered committed restore" if did_commit else "Rolled back interrupted restore")
             return
@@ -396,13 +447,13 @@ def main():
             root = stack.enter_context(rotation.pinned_directory(args.snapshot, rotation.identity(info)))
             config = tools["settings"](tools["BASE"] / "observability-compiler.env")
             capture_id = CAPTURE["w2_capture_id"](config, tools)
-            counts = snapshot_manifest(root, args.manifest_sha256, config[CAPTURE["NODE_KEY"]], capture_id)
+            counts, media_codecs = snapshot_manifest(root, args.manifest_sha256, config[CAPTURE["NODE_KEY"]], capture_id)
             locked = stack.enter_context(CAPTURE["quiescent_observability"](tools))
             active_config, queues, journal_owner, spool_uid, active_capture_id = locked
             if active_config != config or active_capture_id != capture_id:
                 raise RuntimeError("observability configuration changed during restore preflight")
             apply_snapshot(root, counts, args.archive_root, config, queues, journal_owner, spool_uid,
-                           tools, stack, args.pause_after, capture_id=capture_id)
+                           tools, stack, args.pause_after, capture_id=capture_id, media_codecs=media_codecs)
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"snapshot restore failed: {error}\n")
 

@@ -313,6 +313,7 @@ Suggests: nftables, opensips-http-modules (= 3.6.10-1), opensips-prometheus-modu
 X-Luminor-RTCP-W2-Runtime: w2
 X-Luminor-Routing-Journal: r2
 X-Luminor-Routing-Evaluation: r3
+X-Luminor-Media-Observation: m3
 X-Luminor-Routing-Admission: a1
 Description: Luminor SBC engine configuration and service units
  Optional standalone units, baseline configuration examples and preflight tooling.

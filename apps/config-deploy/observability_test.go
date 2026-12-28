@@ -22,6 +22,64 @@ const (
 	testMetricsContentType  = "text/plain; version=0.0.4; charset=utf-8"
 )
 
+func TestMediaCodecHistoryRequirements(t *testing.T) {
+	const standard = `{"observability":{"level":"standard"}}`
+	const enabled = `{"observability":{"level":"standard","media_codec_history":true}}`
+	const disabled = `{"observability":{"level":"standard","media_codec_history":false}}`
+	legacy := strings.Join([]string{testCdrSubscription, testRoutingSubscription}, "\n")
+	mediaSubscription := strings.Replace(testRoutingSubscription, "E_LUMINOR_ROUTING_ATTEMPT", mediaObservationEvent, 1)
+	companion := legacy + "\n" + mediaSubscription
+	full := strings.Join([]string{mediaCodecRequirement, mediaCodecParameter, companion}, "\n")
+
+	for _, test := range []struct {
+		name, profile, artifact string
+		wantEnabled, wantError  bool
+	}{
+		{"legacy profile", "{}", companion, false, false},
+		{"absent flag", standard, companion, false, false},
+		{"explicitly disabled", disabled, companion, false, false},
+		{"declared and compiled", enabled, full, true, false},
+		{"undeclared m3 artifact", "{}", full, false, true},
+		{"disabled m3 artifact", disabled, full, false, true},
+		{"essential m3", `{"observability":{"level":"essential","media_codec_history":true}}`, full, false, true},
+		{"null flag", `{"observability":{"level":"standard","media_codec_history":null}}`, companion, false, true},
+		{"string flag", `{"observability":{"level":"standard","media_codec_history":"true"}}`, full, false, true},
+		{"missing marker", enabled, mediaCodecParameter + "\n" + companion, false, true},
+		{"undeclared marker", standard, mediaCodecRequirement + "\n" + companion, false, true},
+		{"missing parameter", enabled, mediaCodecRequirement + "\n" + companion, false, true},
+		{"undeclared parameter", standard, mediaCodecParameter + "\n" + companion, false, true},
+		{"noncanonical parameter", standard, strings.Replace(mediaCodecParameter, "modparam(", "modparam (", 1) + "\n" + companion, false, true},
+		{"duplicate marker", enabled, mediaCodecRequirement + "\n" + full, false, true},
+		{"duplicate parameter", enabled, mediaCodecParameter + "\n" + full, false, true},
+		{"missing media subscription", enabled, strings.Replace(full, mediaSubscription, "", 1), false, true},
+		{"duplicate media subscription", enabled, full + "\n" + mediaSubscription, false, true},
+		{"different media journal", enabled, strings.Replace(full, mediaSubscription,
+			strings.Replace(mediaSubscription, "/routing/events.log", "/media/events.log", 1), 1), false, true},
+		{"ambiguous media journal", enabled, full + "\n" + strings.Replace(mediaSubscription, "flatstore:", "", 1), false, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			policy, err := observabilityRequirements([]byte(test.profile), test.artifact)
+			if (err != nil) != test.wantError || policy.mediaCodecHistory != test.wantEnabled {
+				t.Fatalf("media codec history = %t, error = %v; want %t, error = %t",
+					policy.mediaCodecHistory, err, test.wantEnabled, test.wantError)
+			}
+		})
+	}
+	policy, err := observabilityRequirements([]byte(enabled), full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := policy.runtimeReady([]byte(full)); err != nil {
+		t.Fatalf("compatible runtime was rejected: %v", err)
+	}
+	for _, runtime := range []string{companion, strings.Replace(full, mediaCodecParameter, "", 1),
+		strings.Replace(full, mediaSubscription, "", 1)} {
+		if err := policy.runtimeReady([]byte(runtime)); err == nil {
+			t.Fatal("runtime with m3 emission or its subscription suppressed was accepted")
+		}
+	}
+}
+
 func TestObservabilityRequirements(t *testing.T) {
 	for _, test := range []struct {
 		name        string

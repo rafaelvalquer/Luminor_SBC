@@ -149,14 +149,20 @@ func apply(store configuration.Store, operation configuration.Deployment, legacy
 		return "failed", err
 	}
 	rollback := operation.Operation == "rollback"
-	if rollback && policy.ladderContextV2 {
-		if err := checkLadderV2Capability(ctx, "/usr/lib/luminor/sbc/opensips-runtime.sh", file); err != nil {
-			return "failed", err
+	if rollback {
+		const launcher = "/usr/lib/luminor/sbc/opensips-runtime.sh"
+		if policy.ladderContextV2 {
+			if err := checkLadderV2Capability(ctx, launcher, file); err != nil {
+				return "failed", err
+			}
 		}
-	} else if !rollback {
-		if err := policy.consumersReady(ctx); err != nil {
-			return "failed", fmt.Errorf("observability preflight: %w", err)
+		if policy.mediaCodecHistory {
+			if err := checkMediaM3Capability(ctx, launcher, "--check-media-m3-artifact", file); err != nil {
+				return "failed", err
+			}
 		}
+	} else if err := policy.consumersReady(ctx); err != nil {
+		return "failed", fmt.Errorf("observability preflight: %w", err)
 	}
 	if !changed {
 		if err := signalingReady(ctx, next); err != nil {
@@ -201,7 +207,7 @@ func checkActivatedObservability(policy observabilityPolicy, operation configura
 	if err == nil {
 		return nil
 	}
-	if operation.Operation == "rollback" {
+	if operation.Operation == "rollback" && !policy.mediaCodecHistory {
 		log.Printf("deployment %d: rollback restored signaling with degraded observability: %v", operation.ID, err)
 		return nil
 	}
@@ -296,6 +302,10 @@ func replaceRestoredConfig(staged, destination string, previous []byte, launcher
 		needsOpus = needsOpus || string(line) == configuration.FixedOpusV3Marker
 		needsRoutingR3 = needsRoutingR3 || string(line) == routingR3Requirement || bytes.HasPrefix(line, []byte(routingR3Emitter))
 	}
+	needsMediaCodecs, validMediaCodecArtifact := mediaCodecArtifactState(string(previous))
+	if !validMediaCodecArtifact {
+		return errors.New("previous configuration has an invalid media codec history declaration")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if needsRetention {
@@ -314,12 +324,27 @@ func replaceRestoredConfig(staged, destination string, previous []byte, launcher
 			return errors.New("previous configuration requires a compatible routing evaluation r3 launcher")
 		}
 	}
+	if needsMediaCodecs {
+		// Restore the previous signaling policy even when the collector is down.
+		// The guarded launcher will emit the older format until it has active proof.
+		if err := checkMediaM3Capability(ctx, launcher, "--check-media-m3-offline-artifact", staged); err != nil {
+			return err
+		}
+	}
 	if ladderV2Required(string(previous)) {
 		if err := checkLadderV2Capability(ctx, launcher, staged); err != nil {
 			return err
 		}
 	}
 	return os.Rename(staged, destination)
+}
+
+func checkMediaM3Capability(ctx context.Context, launcher, mode, artifact string) error {
+	output, err := exec.CommandContext(ctx, launcher, mode, artifact).Output()
+	if err != nil || string(output) != "m3\n" {
+		return errors.New("configuration requires a compatible OpenSIPS media codec history runtime and collector")
+	}
+	return nil
 }
 
 func checkLadderV2Capability(ctx context.Context, launcher, artifact string) error {

@@ -148,3 +148,46 @@ func TestRestoreRoutingR3RequiresExplicitCapabilityBeforeRename(t *testing.T) {
 		})
 	}
 }
+
+func TestRestoreMediaM3RequiresExplicitCapabilityBeforeRename(t *testing.T) {
+	full := mediaCodecRequirement + "\n" + mediaCodecParameter
+	for _, test := range []struct {
+		name, artifact, result string
+		ok                     bool
+	}{
+		{"launcher confirms m3", full, `printf 'm3\n'`, true},
+		{"older launcher", full, "exit 2", false},
+		{"installed collector lacks m3", full, "exit 69", false},
+		{"missing confirmation", full, "exit 0", false},
+		{"wrong capability", full, `printf 'r3\n'`, false},
+		{"marker alone", mediaCodecRequirement, `printf 'm3\n'`, false},
+		{"parameter alone", mediaCodecParameter, `printf 'm3\n'`, false},
+		{"legacy artifact", testRoutingSubscription, "exit 2", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			launcher := filepath.Join(dir, "launcher")
+			staged := filepath.Join(dir, "staged")
+			active := filepath.Join(dir, "active")
+			previous := []byte(test.artifact + "\n")
+			old := []byte("old\n")
+			script := "#!/bin/sh\nset -eu\ntest \"$1\" = --check-media-m3-offline-artifact\n" +
+				"test \"$2\" = \"${0%/*}/staged\"\n" + test.result + "\n"
+			for path, contents := range map[string][]byte{staged: previous, active: old, launcher: []byte(script)} {
+				if err := os.WriteFile(path, contents, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := replaceRestoredConfig(staged, active, previous, launcher); (err == nil) != test.ok {
+				t.Fatalf("unexpected replacement result: %v", err)
+			}
+			want := old
+			if test.ok {
+				want = previous
+			}
+			if got, err := os.ReadFile(active); err != nil || string(got) != string(want) {
+				t.Fatalf("active config = %q, %v; want %q", got, err, want)
+			}
+		})
+	}
+}

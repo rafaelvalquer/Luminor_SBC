@@ -93,6 +93,7 @@ if [[ $deferred_w2 == 1 ]]; then
     install -m 0644 "$root/engines/opensips/patches/3.6.10-retain-abandoned-b2b-setup.patch" "$doc/"
 fi
 install -m 0644 "$root/engines/opensips/patches/3.6.10-guard-b2b-shutdown.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-capture-terminal-audio-codec.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-hmr-bodyless-reply.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-hmr-map-final-status.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-validate-b2b-sdes-offer.patch" "$doc/"
@@ -133,6 +134,7 @@ Maintainer: Luminor Software <maintainer@luminor.invalid>
 Depends: opensips (= 3.6.10-1), libc6 (>= 2.41)
 X-Luminor-RTCP-Windows: w2
 X-Luminor-B2B-NG-Identity: v1
+X-Luminor-Media-Observation: m3
 Description: Luminor SBC OpenSIPS modules for mandatory media anchoring
  Patched TM, RTP Relay, RTPengine, B2B Logic and B2B Entities modules for OpenSIPS 3.6.10-1 on Debian 13.
 CONTROL

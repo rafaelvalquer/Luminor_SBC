@@ -385,6 +385,9 @@ check_ng_fixture() {
     fi
 }
 check_ng_fixture "$backup/opensips.cfg"
+if grep -Eq '^# luminor-requires: media-observation-m3|^[[:space:]]*modparam[[:space:]]*\([[:space:]]*[^,]+,[[:space:]]*"media_audio_codec"' "$backup/opensips.cfg"; then
+    [[ $("$ng_launcher" --check-media-m3-offline-artifact "$backup/opensips.cfg") == m3 ]] || exit 69
+fi
 expected_counts=$(cat "$backup/counts.txt")
 [[ $expected_counts =~ ^[0-9]+\|[0-9]+\|[0-9]+$ ]]
 work=$(mktemp -d)

@@ -67,6 +67,42 @@ class RestoreRecoveryTests(unittest.TestCase):
                 self.assertEqual((env[journal_key], env[deferred_key]), expected)
                 self.assertEqual(env[restore["NG_VARIABLE"]], "1")
 
+    @unittest.skipUnless(os.path.isdir("/proc/self/fd"), "Linux pinned directory required")
+    def test_m3_checker_reopens_pinned_artifact_with_spool_stopped(self):
+        restore = runpy.run_path(str(Path(__file__).with_name("restore-unified-observability.py")))
+        check = restore["check_restore_artifact"]
+        launcher = self.root / "launcher"
+        launcher.write_text('#!/bin/sh\nset -eu\n'
+                            '[ "$1" = --check-media-m3-offline-artifact ]\n'
+                            '[ "$LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL" = /proof/rtcp-window/events.log ]\n'
+                            '[ "$LUMINOR_RTCP_W2_DEFERRED" = 1 ]\n'
+                            'grep -Fxq "# luminor-requires: media-observation-m3" "$2"\n'
+                            'grep -Fq \'"media_audio_codec"\' "$2"\n'
+                            'printf "m3\\n"\n')
+        launcher.chmod(0o700)
+        check.__globals__["NG_LAUNCHER"] = str(launcher)
+        artifact = self.root / "opensips.cfg"
+        artifact.write_text('# luminor-requires: media-observation-m3\n'
+                            'modparam("rtp_relay", "media_audio_codec", 1)\n')
+        descriptor = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            check(Path(f"/proc/self/fd/{descriptor}") / artifact.name, False, {
+                restore["CAPTURE"]["W2_JOURNAL_KEY"]: "/proof/rtcp-window/events.log",
+                restore["CAPTURE"]["W2_DEFERRED_KEY"]: "1",
+            }, 271)
+        finally:
+            os.close(descriptor)
+
+    def test_committed_m3_restore_rechecks_reader_after_interruption(self):
+        restore = runpy.run_path(str(Path(__file__).with_name("restore-unified-observability.py")))
+        check = restore["check_media_recovery"]
+        with patch("subprocess.check_output", return_value="m2\n") as run:
+            check({}, True)
+            check({"media_codec_history": True}, False)
+            run.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError, "m3-compatible spool"):
+                check({"media_codec_history": True}, True)
+
     def publish(self, item):
         final, reserve = Path(item["final"]), Path(item["reserve"])
         if item["original"] is None:

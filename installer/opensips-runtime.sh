@@ -7,10 +7,10 @@ mode=${1:-}
 config=${2:-}
 destination=${3:-}
 case "$mode" in
-    --check|--check-w2-artifact|--check-ng-identity-artifact|--check-setup-retention-artifact|--check-opus-v3-artifact|--check-ladder-b2-artifact|--check-routing-r3-artifact)
+    --check|--check-w2-artifact|--check-ng-identity-artifact|--check-setup-retention-artifact|--check-opus-v3-artifact|--check-ladder-b2-artifact|--check-routing-r3-artifact|--check-media-m3-artifact|--check-media-m3-offline-artifact)
         (( $# == 2 )) || exit 2 ;;
     --prepare|--start|--activate) (( $# == 3 )) || exit 2 ;;
-    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --check-w2-artifact CONFIG | --check-setup-retention-artifact CONFIG | --check-opus-v3-artifact CONFIG | --check-ladder-b2-artifact CONFIG | --check-routing-r3-artifact CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
+    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --check-*-artifact CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
 esac
 
 ladder_collector_can_receive_context() {
@@ -260,8 +260,49 @@ if [[ $mode == --check-routing-r3-artifact ]]; then
     printf '%s\n' r3
     exit 0
 fi
-if [[ $routing_r2_path && $mode != --check && $mode != --check-w2-artifact && $mode != --activate ]]; then
+if [[ $routing_r2_path && $mode != --check && $mode != --check-w2-artifact &&
+      $mode != --check-media-m3-artifact && $mode != --check-media-m3-offline-artifact && $mode != --activate ]]; then
     echo 'Routing provenance r2 requires guarded signaling activation' >&2
+    exit 69
+fi
+
+media_codec_parameter='modparam("rtp_relay", "media_audio_codec", 1)'
+if ! media_codec_journal=$(LC_ALL=C awk -v parameter="$media_codec_parameter" '
+    BEGIN {
+        media = "    subscribe_event(\042E_LUMINOR_MEDIA_OBSERVATION\042, \042flatstore:"
+        routing = "    subscribe_event(\042E_LUMINOR_ROUTING_ATTEMPT\042, \042flatstore:"
+    }
+    $0 == "# luminor-requires: media-observation-m3" { markers++ }
+    /^[[:space:]]*#/ { next }
+    /(^|[^[:alnum:]_])(include_file|import_file)([^[:alnum:]_]|$)/ { imports=1 }
+    /"media_audio_codec"/ { directives++; if ($0 != parameter) invalid=1 }
+    $0 == "modparam(\042rtp_relay\042, \042media_observations\042, 1)" { observations++ }
+    /^[[:space:]]*subscribe_event([^[:alnum:]_]|$)/ && /"E_LUMINOR_MEDIA_OBSERVATION"/ &&
+        index($0, media) != 1 { invalid=1 }
+    /^[[:space:]]*subscribe_event([^[:alnum:]_]|$)/ && /"E_LUMINOR_ROUTING_ATTEMPT"/ &&
+        index($0, routing) != 1 { invalid=1 }
+    index($0, media) == 1 {
+        media_count++
+        path = substr($0, length(media) + 1, length($0) - length(media) - 3)
+        if ($0 != media path "\042);" ||
+            path !~ /^\/([A-Za-z0-9_.-]+\/)*routing\/events\.log$/ || path ~ /\/\.\.?($|\/)/)
+            invalid=1
+    }
+    index($0, routing) == 1 { routing_count++; routing_line=$0 }
+    END {
+        if (!markers && !directives) exit 0
+        if (invalid || imports || markers != 1 || directives != 1 || observations != 1 ||
+            media_count != 1 || routing_count != 1 || routing_line != routing path "\042);")
+            exit 69
+        print path
+    }
+' "$config"); then
+    echo 'Media codec m3 requires one canonical parameter and a shared media and routing journal' >&2
+    exit 69
+fi
+if [[ $media_codec_journal && $mode != --check && $mode != --check-w2-artifact &&
+      $mode != --check-media-m3-artifact && $mode != --check-media-m3-offline-artifact && $mode != --activate ]]; then
+    echo 'Media codec m3 requires guarded signaling activation' >&2
     exit 69
 fi
 
@@ -315,7 +356,8 @@ if [[ $w2_deferred == 1 && $fixed_codec_deferred_release != [123] ]] &&
 fi
 if [[ $w2_journal ]]; then
     if [[ ! $w2_journal =~ ^(/[A-Za-z0-9_.-]+)+/rtcp-window/events\.log$ ||
-          $w2_journal =~ /\.\.?/ || ( $mode != --check && $mode != --check-w2-artifact && $mode != --activate ) ]]; then
+          $w2_journal =~ /\.\.?/ || ( $mode != --check && $mode != --check-w2-artifact &&
+          $mode != --check-media-m3-artifact && $mode != --check-media-m3-offline-artifact && $mode != --activate ) ]]; then
         echo 'RTCP W2 requires a canonical journal path and guarded signaling activation' >&2
         exit 69
     fi
@@ -493,6 +535,28 @@ fi
     exit 69
 }
 
+media_codec_installed=0
+if [[ $media_codec_journal && $patched == "$engine_root/modules" ]] &&
+   [[ $(dpkg-query -W -f '${db:Status-Status}:${X-Luminor-Media-Observation}' luminor-sbc-opensips-modules 2>/dev/null) == installed:m3 &&
+      $(timeout 1 /opt/luminor/sbc/bin/luminor-cdr-spool media-observation-format 2>/dev/null) == m3 ]]; then
+    media_codec_installed=1
+fi
+if [[ $mode == --check-media-m3-artifact ]]; then
+    (( media_codec_installed )) &&
+        /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-media-m3 "$media_codec_journal" || exit 69
+    printf '%s\n' m3
+    exit 0
+fi
+if [[ $mode == --check-media-m3-offline-artifact ]]; then
+    (( media_codec_installed )) || exit 69
+    printf '%s\n' m3
+    exit 0
+fi
+if [[ $mode == --check && $media_codec_journal && $media_codec_installed == 0 ]]; then
+    echo 'Media codec m3 requires compatible OpenSIPS modules and spool' >&2
+    exit 69
+fi
+
 write_artifact() {
     if [[ $mode != --activate ]]; then
         render_w2 1
@@ -502,6 +566,7 @@ write_artifact() {
     # Keep the guard and OpenSIPS in the same mount namespace. A missing
     # mount can expose identically named directories on the root device.
     local storage=${LUMINOR_OBSERVABILITY_STORAGE:-} mount_device= drop_cdr=1 drop_routing=1 cdr_file routing_file w2_enabled=0 drop_routing_r2=0
+    local drop_media_codec=0
     [[ $storage =~ ^(/[A-Za-z0-9_.-]+)+$ ]] || {
         echo 'Observability activation requires a configured local journal mount' >&2
         return 69
@@ -546,7 +611,7 @@ write_artifact() {
     fi
     if [[ $routing_r2_path ]]; then
         if ((drop_routing)) || [[ ! $writer_lock || $routing_r2_path != "$storage/routing/events.log" ]] ||
-           ! wait_for_routing_reader "$routing_r2_path" "$routing_format"; then
+           ! wait_for_routing_reader "verify-active-routing-$routing_format" "$routing_r2_path"; then
             drop_routing_r2=1
             if [[ $routing_format == r3 ]]; then
                 echo 'Routing evaluation r3 journal or active reader unavailable; routing publication disabled for this start' >&2
@@ -555,13 +620,20 @@ write_artifact() {
             fi
         fi
     fi
-    if (( ! drop_cdr && ! drop_routing && ! drop_routing_r2 )) && [[ ! $w2_journal ]] &&
+    if [[ $media_codec_journal ]] &&
+       { (( drop_routing || ! media_codec_installed )) || [[ ! $writer_lock || $media_codec_journal != "$routing_file" ]] ||
+         ! wait_for_routing_reader verify-active-media-m3 "$media_codec_journal"; }; then
+        drop_media_codec=1
+        echo 'Media codec m3 journal or active reader unavailable; retaining legacy media observations' >&2
+    fi
+    if (( ! drop_cdr && ! drop_routing && ! drop_routing_r2 && ! drop_media_codec )) && [[ ! $w2_journal ]] &&
        ! grep -Fq 'E_LUMINOR_MEDIA_OBSERVATION' -- "$config"; then
         cat -- "$config"
         return
     fi
     render_w2 "$w2_enabled" | LC_ALL=C awk -v storage="$storage" -v drop_cdr="$drop_cdr" -v drop_routing="$drop_routing" -v cdr_format="$cdr_format" \
-        -v drop_routing_r2="$drop_routing_r2" -v routing_r2_path="$routing_r2_path" '
+        -v drop_routing_r2="$drop_routing_r2" -v routing_r2_path="$routing_r2_path" \
+        -v drop_media_codec="$drop_media_codec" -v codec_parameter="$media_codec_parameter" '
         BEGIN {
             cdr = "    subscribe_event(\"E_LUMINOR_CDR_JOURNAL\", \"flatstore:" storage "/cdr/events.log\");"
             routing = "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:" storage "/routing/events.log\");"
@@ -570,6 +642,7 @@ write_artifact() {
             admission_r2 = "    subscribe_event(\"E_LUMINOR_ROUTING_ADMISSION\", \"flatstore:" routing_r2_path "\");"
             media = "    subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\", \"flatstore:" storage "/routing/events.log\");"
         }
+        drop_media_codec && $0 == codec_parameter { next }
         (drop_cdr && ($0 == cdr || (cdr_format == "v2" &&
             $0 ~ /^[[:space:]]*subscribe_event\("E_LUMINOR_CDR_JOURNAL",/))) ||
             (drop_routing && $0 == routing) ||
@@ -602,7 +675,7 @@ wait_for_framed_reader() {
 wait_for_routing_reader() {
     local deadline=$((SECONDS + 4))
     while ((SECONDS < deadline)); do
-        if timeout 1 /opt/luminor/sbc/bin/luminor-cdr-spool "verify-active-routing-$2" "$1" 2>/dev/null; then
+        if timeout 1 /opt/luminor/sbc/bin/luminor-cdr-spool "$1" "$2" 2>/dev/null; then
             return 0
         fi
         if ((SECONDS < deadline)); then sleep .2; fi
@@ -747,6 +820,9 @@ while IFS= read -r requirement; do
             ;;
         '# luminor-requires: routing-evaluation-v3')
             [[ $routing_r2_path && $routing_format == r3 ]] || exit 69
+            ;;
+        '# luminor-requires: media-observation-m3')
+            [[ $media_codec_journal ]] || exit 69
             ;;
         '# luminor-requires: b2b-ng-context-identity-v1')
             [[ $ng_identity == 1 ]] || exit 69
