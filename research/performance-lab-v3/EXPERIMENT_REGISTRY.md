@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| RYZEN-FULL-BRIDGE-UDP-BUFFER-131072 | PASS offline, qualificação Docker pendente | Capacidade declarada pelo produtor a partir do memfd selado e conferida no replay. Cobertura da janela c752 ainda não medida. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/f1874d9fb65a813f8ad8c4f5d8abf6c52db47e23) |
 | RYZEN-FULL-BRIDGE-UDP-WAIT-C32 | PASS diagnóstico | Coleta restrita à NG 22252 no primeiro recorte e prova de sobreposição entre atraso de recepção e espera pronta. Custo inconclusivo e capacidade inalterada. [Evidências](results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32) |
 | RYZEN-RTPENGINE-UDP-LIFECYCLE | PASS diagnóstico | Reoferta da perna remota sem trocar os sockets locais, dez reciclagens, fronteiras PCAP dentro das vidas de socket e calibração do TID de mídia. A coleta no Bridge completo segue pendente. [Evidências](results/SBC-COMPLETO.md#reoferta-e-reciclagem-no-rtpengine-selado) |
 | RYZEN-RTPENGINE-UDP-FD-GENERATION | PASS diagnóstico com limitação de escopo | 78 eventos exatos na fixture, seis consultas por canário em vez de 3.744 e 1,8% a 3,1% de CPU adicional nas janelas curtas. Fechamento direto reproduziu porta obsoleta. [Evidências](results/SBC-COMPLETO.md#portas-rtp-por-geração-do-descritor) |

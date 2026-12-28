@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O dimensionamento da sonda UDP foi qualificado offline em 39 testes. O máximo é de 131.072 registros, contra 8.192 por padrão. A capacidade deriva do tamanho selado do memfd e a exportação exige a saída do daemon instrumentado. A qualificação no Docker continua pendente. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/f1874d9fb65a813f8ad8c4f5d8abf6c52db47e23)
+
 O G.729 c496 tem dois perfis com economia pareada comprovada sobre 1×4. Em c600/90 s, os dois braços completaram 1.552 chamadas com mídia capturada sem descartes. Os replays provaram SIP/NG, RTP e CDR nos dois braços. O 1×4 passou a qualificação individual. A interrupção do Docker por falta de espaço em C: deixou o 4×1 inelegível ao pareamento. [Resultados](results/CONSOLIDACAO-FINAL.md)
 
 A [matriz de consolidação](results/CONSOLIDACAO-FINAL.md) inventaria 14 branches e separa o legado, as séries candidatas e o diagnóstico. O primeiro par direto Bridge c2000/300 s a 10 CAPS passou a sinalização e drenagem no 1×4 e ficou inválido para capacidade por captura contínua e qualidade RTP. O 4×1 concluiu todas as chamadas e ficou inválido por captura e qualidade RTP, com 0,56% menos CPU por pacote e 23,67% mais RSS no diagnóstico. As duas tentativas c2000/60 s foram recusadas antes das chamadas. O refinamento c1000 passou captura contínua nos dois braços, reprovou o p99 RTP do 4×1 e recuperou o controle apenas no replay suplementar.

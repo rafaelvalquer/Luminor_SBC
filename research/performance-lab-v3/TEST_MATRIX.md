@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Buffer da sonda UDP P4 até 131.072 registros | PASS offline | 39 testes WSL, compilação C com avisos tratados como erros, formatos selados, compatibilidade, saturação e rejeição de exportação com escritor vivo. Canário c32 no Docker pendente. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/f1874d9fb65a813f8ad8c4f5d8abf6c52db47e23) |
 | G.729 completo Ryzen c600/90 s a 10 CAPS | PASS 1×4, par inválido | Ambos concluíram 1.552 chamadas e passaram no replay. 1×4 aprovado com cobertura integral. O controle do Docker parou no 4×1 após esgotar C:. [Evidências](results/CONSOLIDACAO-FINAL.md#comparação-acima-da-referência-ryzen) |
 | G.729 completo Ryzen c496/60 s a 10 CAPS, ordem 2×2 → 1×4 | PASS de eficiência | Par elegível, −19,09% CPU/pacote e +10,11% RSS. A repetição 4×1 com cobertura integral aprovou −19,67% CPU/pacote e +4,84% RSS frente ao 1×4. [Evidências](results/CONSOLIDACAO-FINAL.md#pass-through-g729-c496-no-ryzen) |
 | Bridge completo Ryzen c1000/120 s a 10 CAPS | INVALID_MEASUREMENT | 2.252 chamadas e zero descarte em cada braço. 4×1 RTP p99 10,917 ms. 1×4 passou replay suplementar sem alterar o resultado original. [Refinamento](results/CONSOLIDACAO-FINAL.md#refinamento-c1000-com-captura-ampliada) |

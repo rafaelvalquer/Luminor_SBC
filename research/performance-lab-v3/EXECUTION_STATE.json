@@ -1,5 +1,16 @@
 {
   "schema": 1,
+  "p0_udp_buffer_capacity": {
+    "classification": "PASS_OFFLINE_DOCKER_CANARY_PENDING",
+    "branch": "research/luminor-sbc-udp-buffer",
+    "revision": "f1874d9fb65a813f8ad8c4f5d8abf6c52db47e23",
+    "default_records": 8192,
+    "max_records": 131072,
+    "offline_wsl_tests": 39,
+    "scope": "Bridge P4 completo c32, 4×1, 10 CAPS, 30 s, NG 22252, primeiro recorte",
+    "capacity_eligible": false,
+    "next_action": "Recuperar espaço e Docker, tratar o rótulo io.luminor.lab-run=9b26e0d947 e qualificar c32 com -UdpStageRecords 131072."
+  },
   "final_engine_bridge_c2000": {
     "classification": "BOTH_INVALID_MEASUREMENT",
     "experimental_revision": "190bb1834b3240fc38d6fb8dc4fd1bd5a161a6ac",
