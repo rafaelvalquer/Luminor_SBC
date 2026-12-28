@@ -17,20 +17,23 @@ class UnifiedMediaBindingsTest(unittest.TestCase):
         with TemporaryDirectory() as folder:
             media, signaling = (Path(folder) / name for name in ("rtpengine.conf", "opensips.cfg"))
             signaling.write_text("socket=udp:192.168.56.20:5060\n", encoding="utf-8")
-            for interface, error in (
-                ("192.168.56.20", None),
-                ("192.168.56.20!198.51.100.50", None),
-                ("192.168.56.21!198.51.100.50", "media interface does not match --private-ip"),
-                ("192.168.56.20!", "media advertised address must be an IPv4 address"),
-                ("192.168.56.20!2001:db8::50", "media advertised address must be an IPv4 address"),
-                ("192.168.56.20!224.0.0.1", "media advertised address must be IPv4 unicast"),
-                ("192.168.56.20!127.0.0.1", "media advertised address must be IPv4 unicast"),
-                ("192.168.56.20!198.51.100.50;192.168.56.21", "media advertised address must be an IPv4 address"),
+            primary, separate = "192.168.56.20", "192.168.56.21"
+            for media_ip, interface, error in (
+                (primary, primary, None),
+                (primary, primary + "!198.51.100.50", None),
+                (separate, separate + "!198.51.100.50", None),
+                (primary, separate + "!198.51.100.50", "media interface does not match the selected RTPengine bind address"),
+                (separate, primary, "media interface does not match the selected RTPengine bind address"),
+                (primary, primary + "!", "media advertised address must be an IPv4 address"),
+                (primary, primary + "!2001:db8::50", "media advertised address must be an IPv4 address"),
+                (primary, primary + "!224.0.0.1", "media advertised address must be IPv4 unicast"),
+                (primary, primary + "!127.0.0.1", "media advertised address must be IPv4 unicast"),
+                (primary, primary + "!198.51.100.50;192.168.56.21", "media advertised address must be an IPv4 address"),
             ):
-                with self.subTest(interface=interface):
+                with self.subTest(media_ip=media_ip, interface=interface):
                     media.write_text(f"[rtpengine]\ninterface = {interface}\nlisten-ng = 127.0.0.1:2223\n",
                                      encoding="utf-8")
-                    result = subprocess.run([sys.executable, "-c", validator, media, signaling, "192.168.56.20", "1"],
+                    result = subprocess.run([sys.executable, "-c", validator, media, signaling, primary, media_ip, "1"],
                                             capture_output=True, text=True)
                     if error is None:
                         self.assertEqual(result.returncode, 0, result.stderr)

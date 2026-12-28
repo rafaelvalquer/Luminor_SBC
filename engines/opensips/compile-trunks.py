@@ -435,9 +435,11 @@ def read_caller_id_policy(name, settings):
     return CallerIDPolicy(tuple(sorted(allowed)), replacement)
 
 
-def read_trunks(rows, listener, sip_listeners, endpoints):
+def read_trunks(rows, listener, sip_listeners=None, endpoints=None):
     if not isinstance(rows, list) or not rows:
         raise ValueError("trunks must be a non-empty list")
+    sip_listeners = sip_listeners or {}
+    endpoints = endpoints or {}
     trunks = {}
     inbound = set()
     outbound = set()
