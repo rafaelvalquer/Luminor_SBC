@@ -6,6 +6,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O 1×8 G.729 c496/60 s no Ryzen passou nos sete gates e no replay com o gerador de duas vCPUs a 61,16%. O 2×4 concluiu a mesma carga e ficou fora do pareamento por timestamp RTP e correlação SIP/NG. O mecanismo de snapshot CDR longo passou no canário Bridge completo. A repetição Bridge 2×2 c688/1.800 s está em execução com tmpfs PostgreSQL de 512 MiB e JSONB materializado. [Resultados](../research/performance-lab-v3/results/SBC-COMPLETO.md)
+
 O perfil completo de oito vCPUs em `c8f03d64` passa nos canários G.729 c32/30 s para 1×8 e 2×4. Cada braço concluiu 384 chamadas, com PT 18, 1.920 marcos CDR e drenagem a zero. O orçamento tem duas vCPUs do gerador e será qualificado no c496 em execução. A repetição PCMU 2×2 c496 reprovou latência no primeiro recorte e foi excluída do comparativo. [Resultados](../research/performance-lab-v3/results/SBC-COMPLETO.md#perfil-completo-com-oito-vcpus-sbc)
 
 O primeiro par G.729 pass-through c496/60 s a 10 CAPS no Ryzen Docker passou nos sete gates e no replay, com 1.148 chamadas por braço. O 2×2 reduziu a CPU do SBC por pacote NG em 21,51% e aumentou o RSS de pico em 10,39%. A candidata passou novamente. Dois controles em ordem inversa ficaram inválidos por correlação ou timestamps RTP. O c544 e o c520 2×2 completaram a carga e reprovaram a latência no primeiro recorte. O c496 segue como maior ponto aprovado. O snapshot Bridge materializado conciliou os 93.700 eventos da fixture isolada em 3,221 s, com limite SQL de 5 s conservado. [Resultados](../research/performance-lab-v3/results/SBC-COMPLETO.md)

@@ -2,7 +2,7 @@
 
 ## SBC completo
 
-Ryzen Docker. Os canários G.729 1×8 e 2×4 em c32 passaram com oito vCPUs do SBC, duas do gerador e CDR/Console ativos. O controle em c496 segue em execução para observar a margem do gerador e a qualidade no novo orçamento. [Evidências](results/SBC-COMPLETO.md#perfil-completo-com-oito-vcpus-sbc)
+Ryzen Docker. O controle G.729 1×8 em c496/60 s passou nos sete gates e no replay, com o gerador a 61,16% de duas vCPUs. O 2×4 completou a mesma carga e ficou fora do pareamento por inversões de timestamp e correlação SIP/NG. A repetição Bridge c688/1.800 s com o snapshot CDR corrigido está em execução. [Evidências](results/SBC-COMPLETO.md#perfil-completo-com-oito-vcpus-sbc)
 
 Ryzen Docker. O primeiro par G.729 pass-through c496/60 s a 10 CAPS passou nos sete gates e no replay nos dois braços. O 2×2 reduziu 21,51% de CPU do SBC por pacote NG e aumentou 10,39% o RSS de pico. O 2×2 passou novamente. Dois controles em ordem inversa ficaram inválidos por falhas de correlação ou timestamps RTP. Os degraus 2×2 c544 e c520 reprovaram a latência. O c496 fica como maior ponto exploratório aprovado. [Evidências](results/SBC-COMPLETO.md#g729-pass-through-c496-no-ryzen)
 

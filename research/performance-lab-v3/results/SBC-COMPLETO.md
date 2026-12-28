@@ -120,6 +120,8 @@ Na qualificação isolada com 512 MiB, o spool ultrapassou o prazo de 180 s para
 
 A materialização do JSONB com `work_mem` de 64 MiB passou na fixture isolada. A opção integrada em `693e9f53` confirmou contagens e hashes de 18.740 sessões, 93.700 eventos e 93.700 marcos em 3,221 s, com pico de tmpfs amostrado de 276,676 MiB. O SQL preservou o limite de 5 s. A rotina padrão curta verificou 360 sessões na mesma versão. No lançador experimental, use `-PostgresTmpMiB 512 -PostgresLongSnapshot` para a próxima janela longa com opções iguais nos braços. A prova usou carga direta da projeção e deixa drenagem do spool, persistência sob carga e qualidade da janela de 30 minutos pendentes.
 
+O canário Bridge 2×2 com a opção integrada de snapshot passou em c32/30 s. Concluiu 384 chamadas a 10 CAPS com PT 8, 1.920 marcos CDR e drenagem a zero. A repetição c688/1.800 s iniciou em 28/12/2026 às 02:10 UTC, com o mesmo orçamento de mídia e captura, `-ScratchMiB 1024 -PostgresTmpMiB 512 -PostgresLongSnapshot` e os gates originais. [Evidências](../EXECUTION_STATE.json)
+
 #### Canários PCMU e G.729 no SBC completo
 
 A branch `research/luminor-sbc-performance-v3-pass-through` expandiu o perfil completo aos dois modos pass-through e passou a usar o codec registrado para interpretar o SDP no auditor CDR. Os canários 2×2 usaram 32 chamadas-alvo, 10 CAPS, oito shards, quatro vCPUs do SBC e janela de 30 s. A captura e o replay verificaram PT 0 em ambas as pernas do PCMU e PT 18 em ambas as pernas do G.729, com payload preservado nos três recortes. São provas funcionais para os serviços completos.
@@ -166,7 +168,16 @@ Em c520/60 s a 10 CAPS, o 2×2 completou 1.172 chamadas, média de 521,017 sess�
 
 #### Perfil completo com oito vCPUs SBC
 
-O perfil experimental `c8f03d64` reserva oito vCPUs para o SBC, duas para o gerador e as mesmas CPUs de captura, PostgreSQL e Console dos ensaios com quatro vCPUs. O lançador confere a separação dos grupos SMT. A revisão independente e 35 regressões locais passaram. No canário G.729 c32/30 s a 10 CAPS, o 2×4 usou as CPUs 0, 2, 16 e 18 na porta NG 22250 e 20, 22, 24 e 26 na 22251. Os dois canários concluíram 384 chamadas por braço, preservaram PT 18, conciliaram 1.920 marcos CDR e drenaram a zero. O gerador usou 11,60% do orçamento de duas vCPUs em 2×4 e 11,79% em 1×8. O controle c496 está em execução para verificar a margem do gerador em carga. [Configuração](https://github.com/rafaelvalquer/Luminor_SBC/blob/c8f03d64/research/performance-lab-v3/candidate/README.md#bancada-dedicada-para-capacidade) · [Evidências](../EXECUTION_STATE.json)
+O perfil experimental `c8f03d64` reserva oito vCPUs para o SBC, duas para o gerador e as mesmas CPUs de captura, PostgreSQL e Console dos ensaios com quatro vCPUs. O lançador confere a separação dos grupos SMT. A revisão independente e 35 regressões locais passaram. No canário G.729 c32/30 s a 10 CAPS, o 2×4 usou as CPUs 0, 2, 16 e 18 na porta NG 22250 e 20, 22, 24 e 26 na 22251. Os dois canários concluíram 384 chamadas por braço, preservaram PT 18, conciliaram 1.920 marcos CDR e drenaram a zero. O gerador usou 11,60% do orçamento de duas vCPUs em 2×4 e 11,79% em 1×8. [Configuração](https://github.com/rafaelvalquer/Luminor_SBC/blob/c8f03d64/research/performance-lab-v3/candidate/README.md#bancada-dedicada-para-capacidade) · [Evidências](../EXECUTION_STATE.json)
+
+O controle 1×8 em c496/60 s a 10 CAPS passou nos sete gates e no replay suplementar. O p99 SIP monotônico de ingresso foi de 7,209 ms e as 1.148 origens CDR foram conciliadas. Os dois braços completaram 1.148 chamadas, preservaram PT 18, conciliaram o snapshot CDR e drenaram a zero.
+
+| Braço | Concorrência média | CPU do SBC | RSS de pico | CPU do gerador | p99 SIP de parede | Maior p99 RTP por direção |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1×8 | 497,017 | 117,28 s | 334,54 MiB | 61,16% | 27,231 ms | 3,143 ms |
+| 2×4 | 497,008 | 84,53 s | 368,79 MiB | 54,88% | 19,186 ms | 0,480 ms |
+
+O maior uso médio de um processo SIPp foi de 8,22% de um núcleo no 1×8 e 7,68% no 2×4, abaixo dos limites do projeto. A captura original do 2×4 registrou o 200 ao BYE de ingresso 485,182 µs antes da requisição. A verificação da mesma transação no sidecar de parede mediu 485 µs de inversão. O relógio monotônico registrou a resposta 482,865 µs depois da requisição. O terceiro recorte também teve uma inversão RTP no retorno do shard de índice 0. O replay de mídia voltou a projetar os marcos para o relógio de parede e reprovou a ordem pré-BYE. O comparativo de CPU ficou inválido. [Artefatos](../EXECUTION_STATE.json)
 
 #### Referências por modo
 

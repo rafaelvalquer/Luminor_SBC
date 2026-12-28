@@ -231,7 +231,21 @@
       "host_sample_max_gap_seconds": 8.1236623,
       "stop_on_foreign_lab_process": true
     },
-    "next": "Qualificar o snapshot PostgreSQL com volume de CDR equivalente e diagnosticar a correlação SIP/NG e o primeiro recorte RTP antes de repetir a janela longa"
+    "bridge_c688_1800s_long_snapshot": {
+      "classification": "EM_EXECUCAO",
+      "directory": "E:/Luminor-SBC-evidence/bridge-c688-w1800-i2-20261228-021007-073cda88b1",
+      "canary_directory": "E:/Luminor-SBC-evidence/bridge-c32-w30-i2-20261228-020855-7f8b07a603",
+      "canary_result_sha256": "d833f00978516209c43f9b02d0549edad494f2af870882ed5ebb95ed79ec2be5",
+      "canary_calls_completed": 384,
+      "calls_requested": 688,
+      "caps": 10,
+      "seconds": 1800,
+      "instances": 2,
+      "scratch_mib": 1024,
+      "postgres_tmp_mib": 512,
+      "postgres_long_snapshot": true
+    },
+    "next": "Concluir c688 com o snapshot CDR corrigido, verificar projeção e spool após a drenagem, e auditar qualidade e relógio sem alterar os limites."
   },
   "ryzen_full_pass_through": {
     "classification": "PASS_FUNCIONAL_C32_PCMU_G729",
@@ -511,7 +525,7 @@
       "residual_ng_sessions": 0
     },
     "eight_cpu_profile": {
-      "classification": "PASS_FUNCIONAL_EXECUTOR_1X8_E_2X4_CONTROLE_C496_EM_EXECUCAO",
+      "classification": "PAR_C496_INVALIDADO_PELA_CAPTURA_2X4",
       "branch": "research/luminor-sbc-performance-v3-eight",
       "revision": "c8f03d64",
       "worktree": "D:/Projetos/Luminor_SBC/.worktrees/perf-v3-full-eight",
@@ -524,6 +538,28 @@
       "control_canary_calls_completed": 384,
       "control_canary_generator_cpu_percent_of_budget": 11.793,
       "control_c496_directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i1-20261228-015828-3ca6b11297",
+      "control_c496_result_sha256": "c4e343aef763d67683f253830ada08123ba58b29cab38345cef4c7c0947ecf3c",
+      "control_c496_clock_audit_sha256": "07dde030f1608c1010b95e09fdc34b1bb3de9ae8a6f2d41983e1320cd1955e55",
+      "control_c496_wire_audit_sha256": "ef794f62ff453fa06db4b58c22296ec4f11da927fdd62a6188da6c4be0f7252f",
+      "control_c496_classification": "PASS_EXPLORATORIO_SETE_GATES_E_REPLAY",
+      "control_c496_calls_completed": 1148,
+      "control_c496_generator_cpu_percent_of_budget": 61.159,
+      "control_c496_sbc_cpu_seconds": 117.28,
+      "control_c496_sbc_peak_rss_mib": 334.54,
+      "control_c496_rtp_worst_p99_by_direction_ms": 3.143,
+      "candidate_c496_directory": "E:/Luminor-SBC-evidence/passthrough_g729-c496-w60-i2-20261228-020159-7582586db5",
+      "candidate_c496_result_sha256": "3e7b9a9c16d370ef3cde8d240ad10337c3caa116572d2113ddabb91f4c6795c8",
+      "candidate_c496_audit_directory": "audit.F8CIgygt",
+      "candidate_c496_primary_diagnostic_sha256": "89094d7fd2747a9a36183a48d740d73b4c097ca1a99774114c0d6a248c038435",
+      "candidate_c496_clock_agreement_sha256": "4da1fadaa8efd8642b1ee24a389e7385ca536207beaeeb51942ee67e2f70a953",
+      "candidate_c496_clock_diagnostic_source_sha256": "8e7985cf4cce9e55c6fdd5ff84f0811645f145f01436b7a98116cdf6fc3df605",
+      "candidate_c496_calls_completed": 1148,
+      "candidate_c496_generator_cpu_percent_of_budget": 54.881,
+      "candidate_c496_sbc_cpu_seconds": 84.53,
+      "candidate_c496_sbc_peak_rss_mib": 368.79,
+      "candidate_c496_rtp_worst_p99_by_direction_ms": 0.480,
+      "candidate_c496_primary_bye_response_before_request_us": 485.182,
+      "candidate_c496_same_bye_monotonic_response_after_request_us": 482.865,
       "sbc_vcpus": [0, 2, 16, 18, 20, 22, 24, 26],
       "generator_vcpus": [28, 30]
     },
