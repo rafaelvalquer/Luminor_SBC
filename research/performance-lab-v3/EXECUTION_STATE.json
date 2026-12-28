@@ -1,5 +1,16 @@
 {
   "schema": 1,
+  "ryzen_native_g729_c648_candidate_interrupted_before_window": {
+    "classification": "INVALID_MEASUREMENT",
+    "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c648-4x1-20261228-203316",
+    "local_busy_at_utc": "2026-12-28T20:33:58.189306686Z",
+    "wsl_qemu_pid": 44065,
+    "completed_calls": 0,
+    "result_sha256": "74cc83f84524b00e50b22e8b01b9881c82fe1b3ebb6899f951356f8cad8e1f4a",
+    "local_observations_sha256": "73ca6395b90a957e1a51201db7ba744c7f85b3b1fd0c57692d362f1efa50bf63",
+    "external_observations_sha256": "b524dd02e361b628c52dab4ad93b2144fdda39e01f9cb89f7edbb10fb50440a5"
+  },
   "ryzen_native_g729_c600_pair_approved": {
     "classification": "PASS_MATCHED_EXPLORATORY_EFFICIENCY",
     "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
