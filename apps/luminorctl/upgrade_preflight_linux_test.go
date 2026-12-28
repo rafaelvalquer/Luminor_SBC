@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,6 +68,39 @@ func TestUpgradePreflightWithFullToolkit(t *testing.T) {
 	dir, digest := catalogReleaseFixture(t, catalog, tools)
 	if count, err := verifyUpgradeRelease(t.Context(), dir, digest); err != nil || count != 37 {
 		t.Fatalf("bundle com toolkit: %d arquivos, erro %v", count, err)
+	}
+	tls := []string{"opensips-tls-module_3.6.10-1_amd64.deb", "opensips-tls-openssl-module_3.6.10-1_amd64.deb",
+		"opensips-tlsmgm-module_3.6.10-1_amd64.deb"}
+	tlsTools := append(slices.Clone(tools), tls...)
+	tlsDir, tlsDigest := catalogReleaseFixture(t, catalog, tlsTools)
+	if count, err := verifyUpgradeRelease(t.Context(), tlsDir, tlsDigest); err != nil || count != 40 {
+		t.Fatalf("bundle com toolkit e TLS: %d arquivos, erro %v", count, err)
+	}
+	legacyDir, legacyDigest := releaseFixture(t, tls...)
+	if count, err := verifyUpgradeRelease(t.Context(), legacyDir, legacyDigest); err != nil || count != 17 {
+		t.Fatalf("bundle legado com TLS: %d arquivos, erro %v", count, err)
+	}
+	legacyTools := append(slices.Clone(tls), "htop_3.4.1-5_amd64.deb", "sngrep_1.8.2-1_amd64.deb")
+	legacyDir, legacyDigest = releaseFixture(t, legacyTools...)
+	if count, err := verifyUpgradeRelease(t.Context(), legacyDir, legacyDigest); err != nil || count != 19 {
+		t.Fatalf("bundle legado com diagnóstico e TLS: %d arquivos, erro %v", count, err)
+	}
+	for _, test := range []struct {
+		name string
+		tls  []string
+	}{
+		{"trio incompleto", tls[:2]},
+		{"pacote inesperado no lugar de um módulo", append(slices.Clone(tls[:2]), "extra_1.0_amd64.deb")},
+		{"módulo duplicado com versão diferente", append(slices.Clone(tls), "opensips-tls-module_3.6.11-1_amd64.deb")},
+		{"arquitetura incompatível", append(slices.Clone(tls[:2]), "opensips-tlsmgm-module_3.6.10-1_arm64.deb")},
+		{"módulo independente de arquitetura", append(slices.Clone(tls[:2]), "opensips-tlsmgm-module_3.6.10-1_all.deb")},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir, digest := catalogReleaseFixture(t, catalog, append(slices.Clone(tools), test.tls...))
+			if _, err := verifyUpgradeRelease(t.Context(), dir, digest); err == nil {
+				t.Fatal("aceitou inventário TLS inválido")
+			}
+		})
 	}
 	for _, malformed := range [][]string{tools[:len(tools)-1], append(append([]string(nil), tools[:len(tools)-1]...), "tshark_1_wrong.deb")} {
 		dir, digest := catalogReleaseFixture(t, catalog, malformed)

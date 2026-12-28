@@ -36,7 +36,7 @@ O instalador unificado disponibiliza o Diagnostics Toolkit no terminal Debian. U
 
 O provisionamento preserva as permissões da captura ao vivo para as contas já autorizadas no host. Para conferir as ferramentas sem abrir sockets nem capturar tráfego, use `htop --version`, `sngrep -V`, `tcpdump --version`, `tshark --version` e `nc.openbsd -h`. [Instalador unificado](unified-debian13.md)
 
-Para verificar a distribuição antes da instalação ou atualização, use `luminorctl upgrade --check` com o digest do manifesto raiz publicado. A CLI atual verifica 37 arquivos nos bundles do Toolkit. Os formatos anteriores continuam com 16 ou 14 arquivos. Para validar um bundle atual, use a CLI compatível ou `install-v0.1.sh --validate-input` de procedência confirmada.
+Para verificar a distribuição antes da instalação ou atualização, use `luminorctl upgrade --check` com o digest do manifesto raiz publicado. Os bundles do Toolkit têm 37 arquivos verificados sem TLS e 40 com o conjunto completo de módulos TLS OpenSIPS. Os formatos anteriores sem TLS continuam com 16 ou 14 arquivos. Use a CLI compatível ou `install-v0.1.sh --validate-input` de procedência confirmada.
 
 ## Configuração
 

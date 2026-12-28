@@ -137,10 +137,30 @@ func releaseEntries(data []byte, count int, allowed func(string) bool) ([]releas
 
 func releasePackageEntries(data []byte, toolkit map[string]bool) ([]releaseEntry, error) {
 	count := bytes.Count(bytes.TrimSuffix(data, []byte("\n")), []byte("\n")) + 1
+	entries, err := releaseEntries(data, count, releasePackageName.MatchString)
+	if err != nil {
+		return nil, err
+	}
+	tls := map[string]bool{"opensips-tls-module": false, "opensips-tls-openssl-module": false, "opensips-tlsmgm-module": false}
+	tlsCount := 0
+	for _, entry := range entries {
+		name, fileVersion, _ := strings.Cut(entry.name, "_")
+		if seen, isTLS := tls[name]; isTLS {
+			version, amd64 := strings.CutSuffix(fileVersion, "_amd64.deb")
+			if seen || !amd64 || version == "" || strings.Contains(version, "_") {
+				return nil, errors.New("módulo TLS OpenSIPS inválido ou duplicado no manifesto")
+			}
+			tls[name] = true
+			tlsCount++
+		}
+	}
+	if tlsCount != 0 && tlsCount != len(tls) {
+		return nil, errors.New("o manifesto deve incluir o conjunto completo de módulos TLS OpenSIPS")
+	}
+	baseCount := count - tlsCount
 	if toolkit != nil {
-		entries, err := releaseEntries(data, legacyPackageCount+len(toolkit), releasePackageName.MatchString)
-		if err != nil {
-			return nil, err
+		if baseCount != legacyPackageCount+len(toolkit) {
+			return nil, errors.New("quantidade inesperada de entradas no manifesto de pacotes")
 		}
 		for _, entry := range entries {
 			name, _, _ := strings.Cut(entry.name, "_")
@@ -158,14 +178,10 @@ func releasePackageEntries(data []byte, toolkit map[string]bool) ([]releaseEntry
 		}
 		return entries, nil
 	}
-	if count != legacyPackageCount && count != legacyPackageCount+diagnosticPackageCount {
+	if baseCount != legacyPackageCount && baseCount != legacyPackageCount+diagnosticPackageCount {
 		return nil, errors.New("quantidade inesperada de entradas no manifesto de pacotes")
 	}
-	entries, err := releaseEntries(data, count, releasePackageName.MatchString)
-	if err != nil {
-		return nil, err
-	}
-	if count == legacyPackageCount+diagnosticPackageCount {
+	if baseCount == legacyPackageCount+diagnosticPackageCount {
 		tools := map[string]bool{"htop": false, "sngrep": false}
 		for _, entry := range entries {
 			name, _, _ := strings.Cut(entry.name, "_")
