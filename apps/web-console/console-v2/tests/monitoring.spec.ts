@@ -23,6 +23,10 @@ test("chamadas usam cursor opaco e detalhe com tentativas de cada rota", async (
   const overview = { state: "failed", started_us: started, answered_us: null, ended_us: started + 200_000,
     setup_us: null, total_us: 200_000, billable_us: null, pdd_us: null, answer_sip_code: null, final_sip_code: 486 };
   let paged = false;
+  let evaluation: {
+    excluded_candidates: { trunk: string; reason: string }[];
+    passed_admission_checks: { policy: string; scope: string }[];
+  } | undefined;
   await page.route(/\/call-intelligence\/calls\?/, (route) => {
     const params = new URL(route.request().url()).searchParams;
     expect(params.get("final_sip_code")).toBe("486");
@@ -36,6 +40,14 @@ test("chamadas usam cursor opaco e detalhe com tentativas de cada rota", async (
     identity, overview, milestones: [], legs: [], attempts: [{ leg: "egress", attempt: 1,
       milestones: [{ phase: "cdr.ended", observed_us: started + 200_000, sip_response: 486 }] }], sip_trace: null, next: "",
   } }));
+  await page.route(/\/call-intelligence\/calls\/routing\?/, (route) => {
+    expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual(identity);
+    const routeFields = { ingress: "pbx", route: "r1", group: "operators", strategy: "priority", profile_sha256: "c".repeat(64) };
+    return route.fulfill({ json: { truncated: false, attempts: [
+      { ...routeFields, attempt: 1, observed_us: started, next_hop_host: "192.0.2.30", egress_trunk: "operator_a", evaluation },
+      { ...routeFields, attempt: 2, observed_us: started + 100_000, next_hop_host: "192.0.2.40", egress_trunk: "operator_d", retry_sip_code: 503 },
+    ] } });
+  });
   await page.getByRole("link", { name: "Chamadas e CDRs" }).click();
   await page.getByLabel("Início do período").fill("2026-12-14T18:00");
   await page.getByLabel("Fim do período").fill("2026-12-14T19:00");
@@ -45,6 +57,52 @@ test("chamadas usam cursor opaco e detalhe com tentativas de cada rota", async (
   await page.getByRole("button", { name: "Detalhes de bbbbbbbbbbbb" }).click();
   await expect(page.getByRole("table", { name: "Marcos da tentativa 1" })).toContainText("486");
   expect(paged).toBe(true);
+
+  const showRouting = page.getByRole("button", { name: "Consultar Routing Trace" });
+  const hideRouting = page.getByRole("button", { name: "Ocultar Routing Trace" });
+  const decisions = page.getByRole("table", { name: "Decisões de roteamento por tentativa" });
+  const evaluationSummary = page.getByText("Avaliação de roteamento da tentativa 1", { exact: true });
+  await showRouting.press("Enter");
+  await expect(decisions).toContainText("192.0.2.30");
+  await expect(decisions).toContainText("192.0.2.40");
+  await expect(evaluationSummary).toHaveCount(0);
+
+  await hideRouting.press("Enter");
+  evaluation = {
+    excluded_candidates: [{ trunk: "operator_c", reason: "probe_ineligible" }, { trunk: "operator_b", reason: "number_policy" }],
+    passed_admission_checks: [{ policy: "rate", scope: "global" }, { policy: "session", scope: "ip_group" }],
+  };
+  await showRouting.press("Enter");
+  await expect(evaluationSummary).toBeVisible();
+  await expect(page.getByText("operator_c · Indisponível na sondagem")).toBeHidden();
+  await evaluationSummary.press("Enter");
+  await expect(page.getByText("operator_c · Indisponível na sondagem")).toBeVisible();
+  await expect(page.getByText("operator_b · Regra de numeração")).toBeVisible();
+  await expect(page.getByText("Taxa de chamadas · Global")).toBeVisible();
+  await expect(page.getByText("Reserva de sessão · Grupo de IP")).toBeVisible();
+  await expect(page.getByText("Avaliação de roteamento da tentativa 2", { exact: true })).toHaveCount(0);
+
+  await hideRouting.press("Enter");
+  evaluation = { excluded_candidates: [], passed_admission_checks: [] };
+  await showRouting.press("Enter");
+  await expect(evaluationSummary).toBeVisible();
+  await evaluationSummary.press("Enter");
+  await expect(page.getByText("Nenhum tronco descartado.")).toBeVisible();
+  await expect(page.getByText("Nenhuma verificação de admissão aprovada.")).toBeVisible();
+
+  await hideRouting.press("Enter");
+  const denial = Promise.withResolvers<void>();
+  await page.route(/\/call-intelligence\/calls\/routing\?/, async (route) => {
+    await denial.promise;
+    await route.fulfill({ status: 403, json: {} });
+  });
+  await showRouting.press("Enter");
+  const events = page.getByRole("region", { name: "Eventos observados" });
+  await expect(events.getByRole("status")).toHaveText("Carregando…");
+  denial.resolve();
+  await expect(events.getByRole("alert")).toHaveText("Seu papel não tem permissão para esta operação.");
+  await expect(decisions).toHaveCount(0);
+  await expect(evaluationSummary).toHaveCount(0);
 });
 
 test("SIP Ladder conserva perna, parcialidade e retenção da API", async ({ page }) => {

@@ -8,12 +8,16 @@ import { healthComponentLabel, healthEvidenceLabel } from "./health-intelligence
 type CallIdentity = { node: string; boot: string; logical_call: string };
 type Milestone = { phase: string; observed_us: number; sip_response: number | null };
 type Attempt = { leg: string; attempt: number; milestones: Milestone[] };
+type RoutingEvaluation = {
+  excluded_candidates: { trunk: string; reason: string }[];
+  passed_admission_checks: { policy: string; scope: string }[];
+};
 type RoutingTrace = {
   truncated: boolean;
   attempts: {
     attempt: number; observed_us: number; ingress: string; route: string; group?: string; strategy: string;
     next_hop_host: string; next_hop_port?: number; media_profile?: string; requested_media_engine?: string; retry_sip_code?: number;
-    egress_trunk?: string; profile_sha256?: string;
+    egress_trunk?: string; profile_sha256?: string; evaluation?: RoutingEvaluation;
   }[];
 };
 type MediaCounters = { packets: number; bytes: number; errors: number };
@@ -72,6 +76,7 @@ const incidentPhases: Record<string, string> = {
 };
 const routingStrategies: Record<string, string> = { direct: "Direta", priority: "Prioridade", least_cost: "Menor custo", weighted: "Ponderada" };
 const requestedEngines: Record<string, string> = { standard: "Standard", luminor_optimized: "Luminor Optimized" };
+const exclusionReasons: Record<string, string> = { probe_ineligible: "Indisponível na sondagem", number_policy: "Regra de numeração" };
 
 function instant(us: number | null) {
   return us === null ? unavailable : clock.format(new Date(us / 1000));
@@ -115,6 +120,21 @@ function CallIncidents({ resource }: { resource: ReturnType<typeof useResource<I
   </>}</Data>;
 }
 
+function CallRoutingEvaluation({ attempt, evaluation }: { attempt: number; evaluation: RoutingEvaluation }) {
+  const { excluded_candidates: excluded, passed_admission_checks: passed } = evaluation;
+  return <details>
+    <summary>Avaliação de roteamento da tentativa {attempt}</summary>
+    <h4>Troncos descartados</h4>
+    {excluded.length === 0 ? <p>Nenhum tronco descartado.</p> :
+      <ul>{excluded.map(({ trunk, reason }) => <li key={trunk}>{trunk} · {exclusionReasons[reason] ?? reason}</li>)}</ul>}
+    <h4>Verificações de admissão aprovadas</h4>
+    {passed.length === 0 ? <p>Nenhuma verificação de admissão aprovada.</p> :
+      <ul>{passed.map(({ policy, scope }) => <li key={`${policy}:${scope}`}>
+        {admissionPolicies[policy] ?? policy} · {admissionScopes[scope] ?? scope}
+      </li>)}</ul>}
+  </details>;
+}
+
 function CallRoutingTrace({ attempts, truncated }: RoutingTrace) {
   return <>
     {truncated && <p role="status">Exibindo apenas as primeiras tentativas registradas.</p>}
@@ -135,6 +155,8 @@ function CallRoutingTrace({ attempts, truncated }: RoutingTrace) {
           </tr>;
         })}</tbody>
       </table></div>}
+    {attempts.map(({ attempt, evaluation }) => evaluation &&
+      <CallRoutingEvaluation key={attempt} attempt={attempt} evaluation={evaluation} />)}
   </>;
 }
 
