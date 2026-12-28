@@ -74,3 +74,36 @@ Em c32, o maior atraso de ingresso até recvmsg foi 1,785 ms e coincidiu com 1,7
 O Perfil F em loopback usa vCPUs 16, 18, 20 e 22 para o SBC. Gerador SIPp 3.7.9 com oito shards e SHA-256 d903da291250c18eaad8ae3f06bc2783797c00af65c5a7f8024aa70264ff58a8. O launcher sela imagem, fontes, serviços e gerador em launch-profile.json. A comparação preserva instrumentação passiva e exclui sondas diagnósticas no dataplane.
 
 As tentativas c2000/60 s a 10 CAPS foram recusadas antes do primeiro diálogo em 1×4 e 4×1. O controle RTP precisa de janela maior que a duração do diálogo mais 1,160 s. Duração base de c2000 a 10 CAPS é 200 s. O reteste serial usa c2000/300 s, em execução a partir de bridge-c2000-w300-i1-20261228-143408-adaaef8bcc. Nenhuma contagem das tentativas de 60 s entra na comparação. [Estado de execução](../EXECUTION_STATE.json) · [Executor](../candidate/README.md#bancada-dedicada-para-capacidade)
+
+## Reprodução do par Bridge
+
+Execute em uma worktree completa da revisão experimental com o runtime selado, os binários Go dos serviços e o build do Console conforme o [guia do laboratório](https://github.com/rafaelvalquer/Luminor_SBC/blob/190bb183/research/performance-lab-v3/candidate/README.md#bancada-dedicada-para-capacidade). O recorte inicial usa o mesmo launcher de 190bb183 nos dois braços. O [preflight publicado](https://github.com/rafaelvalquer/Luminor_SBC/commit/ed89ef3b) antecipa a validação da duração e da packetização nas execuções futuras. Passou em nove casos no PowerShell e em revisão independente das fronteiras numéricas.
+
+```powershell
+$perfil = @{
+    Mode = 'bridge'
+    Calls = 2000
+    Window = 300
+    Caps = 10
+    ScratchMiB = 1024
+    Runtime = $runtimeSelado
+    ServiceBinaries = $binariosDosServicos
+    ConsoleBuild = $consoleCompilado
+    EvidenceRoot = $raizDeEvidencias
+    SippBinary = $sipp379
+    SippSha256 = 'd903da291250c18eaad8ae3f06bc2783797c00af65c5a7f8024aa70264ff58a8'
+}
+& ./research/performance-lab-v3/candidate/run-full-sbc-docker.ps1 @perfil -Instances 1
+# Depois da finalização e da drenagem dos recursos da primeira rodada.
+& ./research/performance-lab-v3/candidate/run-full-sbc-docker.ps1 @perfil -Instances 4
+```
+
+O launcher usa containers e volume descartáveis identificados por rótulo, registra o resultado e encerra somente os recursos da rodada. Se houver falha de controle, verifique os recursos daquele identificador antes de nova carga. Para voltar ao perfil de referência, use `-Instances 1` com o mesmo manifesto, após a drenagem. Esse procedimento vale no laboratório. Uma promoção ao pacote Debian requer as regressões de ciclo de vida, roteamento, mídia, observabilidade e rollback do produto.
+
+## Gráficos do Ryzen
+
+Os patamares de cinco minutos e a eficiência pareada usam recortes distintos. O gráfico de eficiência considera os braços elegíveis documentados na matriz, com CPU acumulada dos processos do SBC por pacote NG. A eficiência de escalabilidade por CPU exige uma série de capacidade com controle de uma CPU e gates iguais. Essa série ainda está pendente.
+
+![Patamares Bridge de cinco minutos no Ryzen](ryzen-bridge-capacidade.png)
+
+![Redução de CPU do SBC por pacote em pares válidos](ryzen-eficiencia-pareada.png)
