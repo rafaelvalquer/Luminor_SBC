@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_bridge_engine_sched import bounded_coverage, first_rtp_window, verify_roster
+from audit_bridge_engine_sched import anchors_covering_capture, bounded_coverage, first_rtp_window, verify_roster
 
 
 class BridgeEngineSchedAuditTest(unittest.TestCase):
@@ -19,6 +19,15 @@ class BridgeEngineSchedAuditTest(unittest.TestCase):
 
     def test_bounds_are_inside_observed_anchors(self):
         self.assertEqual(bounded_coverage(self.meta), (Decimal("100.005"), Decimal("102.995")))
+
+    def test_capture_anchors_bound_guards_and_reject_ambiguous_wall_order(self):
+        anchors = [{"wall_ns": t * 1_000_000_000} for t in range(1, 7)]
+        capture = (Decimal("2.25"), Decimal("3.75"))
+        self.assertEqual(anchors_covering_capture(anchors, capture), anchors[1:4])
+        with self.assertRaisesRegex(ValueError, "não cobrem"):
+            anchors_covering_capture(anchors[2:], capture)
+        with self.assertRaisesRegex(ValueError, "ambígua"):
+            anchors_covering_capture(anchors + [anchors[-2]], capture)
 
     def test_early_shutdown_never_counts_as_completed_slice(self):
         self.meta["sampling"]["complete"] = False

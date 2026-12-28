@@ -2,6 +2,7 @@
 """Resume o escalonamento das engines na janela Bridge e no atraso SIP observado."""
 
 import argparse
+from bisect import bisect_left, bisect_right
 from decimal import Decimal
 from hashlib import file_digest
 import json
@@ -82,10 +83,22 @@ def first_rtp_window(run, result, covered):
     captured_from, captured_until = (Decimal(str(attempts[0][key])) for key in ("start", "end"))
     if not covered[0] <= captured_from <= left < right <= captured_until <= covered[1]:
         raise ValueError("Fatia de escalonamento não cobre integralmente o primeiro recorte RTP.")
-    return (left, right), (name, fingerprint)
+    return (left, right), (captured_from, captured_until), (name, fingerprint)
 
 
-def audit(run, setup=None):
+def anchors_covering_capture(anchors, capture):
+    walls = [row["wall_ns"] for row in anchors]
+    if any(a >= b for a, b in zip(walls, walls[1:])):
+        raise ValueError("Ordem das âncoras de parede ambígua para recorte RTP.")
+    start, stop = (value * 1_000_000_000 for value in capture)
+    first = bisect_right(walls, start) - 1
+    last = bisect_left(walls, stop)
+    if first < 0 or last >= len(anchors):
+        raise ValueError("Âncoras não cobrem a captura RTP.")
+    return anchors[first:last + 1]
+
+
+def audit(run, setup=None, first_rtp_only=False, pause=None):
     result_path = run / "result.json"
     metadata_path = run / "bridge-sched-meta.json"
     trace_path = run / "bridge-sched-trace.txt"
@@ -102,9 +115,29 @@ def audit(run, setup=None):
         covered = bounded_coverage(meta)
         windows = {"trace_slice": covered}
     input_sha256 = {}
+    window_metadata = meta
     if expected_ports:
-        windows["first_rtp_sample"], (name, hashed) = first_rtp_window(run, result, covered)
+        rtp_window, capture_window, (name, hashed) = first_rtp_window(run, result, covered)
+        windows["first_rtp_sample"] = rtp_window
         input_sha256[name] = hashed
+    if first_rtp_only:
+        if not expected_ports or setup is not None:
+            raise ValueError("A análise restrita exige recorte RTP P4 e exclui a janela SIP.")
+        windows = {"first_rtp_sample": rtp_window}
+        window_metadata = {**meta, "anchors": anchors_covering_capture(meta["anchors"], capture_window)}
+    if pause is not None:
+        if not first_rtp_only:
+            raise ValueError("A pausa RTP exige análise restrita ao primeiro recorte.")
+        pause_data = json.loads(pause.read_bytes())
+        if (pause_data["ng_port"] not in expected_ports or pause_data["capture"] != name
+                or pause_data["capture_sha256"] != hashed
+                or pause_data["result_sha256"] != file_digest_path(result_path)):
+            raise ValueError("Pausa RTP pertence a outra instância, captura ou rodada.")
+        start, stop = (Decimal(value) / 1_000_000_000 for value in pause_data["egress_window_epoch_ns"])
+        if not rtp_window[0] <= start < stop <= rtp_window[1]:
+            raise ValueError("Pausa fora da janela RTP rastreada.")
+        input_sha256["pause_report"] = file_digest_path(pause)
+        windows["rtp_egress_pause"] = (start, stop)
     if setup:
         sip = json.loads(setup.read_bytes())
         if sip["run_id"] != result["run_id"] or sip["sip_capture_sha256"] != result["capture_file"]["sha256"]:
@@ -119,8 +152,8 @@ def audit(run, setup=None):
     reports = {}
     for name, (start, stop) in windows.items():
         with trace_path.open(encoding="utf-8") as trace:
-            reports[name] = analyze(trace, meta, {"host_window_start": start, "host_window_end": stop})
-    main_window = "trace_slice" if covered is not None else "sustained"
+            reports[name] = analyze(trace, window_metadata, {"host_window_start": start, "host_window_end": stop})
+    main_window = next(iter(windows))
     observed_roles = {task["role"] for task in reports[main_window]["tasks"] if task["running"]["total_ns"] > 0}
     if observed_roles != set(meta["engines"]):
         raise ValueError("Falta atividade observada de uma engine na janela medida.")
@@ -129,20 +162,29 @@ def audit(run, setup=None):
     if observed_ports != expected_ports:
         raise ValueError("Falta atividade observada de um daemon RTPengine P4 na janela medida.")
     for path in (result_path, metadata_path, trace_path):
-        with path.open("rb") as stream:
-            input_sha256[path.name] = file_digest(stream, "sha256").hexdigest()
+        input_sha256[path.name] = file_digest_path(path)
     return {"run_id": result["run_id"], "bridge_classification": result["classification"],
             "inputs_sha256": input_sha256,
+            "first_rtp_only": first_rtp_only,
             "sampling_plan_s": meta.get("sampling_plan_s"), "sampling": meta.get("sampling"),
             "outside_trace": outside, "windows": reports}
+
+
+def file_digest_path(path):
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trial", type=Path)
-    parser.add_argument("--sip-setup", type=Path)
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--sip-setup", type=Path)
+    scope.add_argument("--first-rtp-only", action="store_true",
+                       help="Valida apenas a janela RTP, com âncoras cobrindo também as guardas da captura.")
+    parser.add_argument("--pause-report", type=Path, help="Relatório da pausa no mesmo PCAP do primeiro recorte.")
     args = parser.parse_args()
-    print(json.dumps(audit(args.trial, args.sip_setup), indent=2))
+    print(json.dumps(audit(args.trial, args.sip_setup, args.first_rtp_only, args.pause_report), indent=2))
 
 
 if __name__ == "__main__":

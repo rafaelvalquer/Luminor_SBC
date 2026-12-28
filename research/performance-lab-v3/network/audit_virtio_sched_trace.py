@@ -183,6 +183,8 @@ class TaskTrace:
         self.woken = None
         self.intervals = defaultdict(list)
         self.counts = Counter()
+        self.cpus_observed = set()
+        self.last_dispatch_cpu = None
 
     def interval(self, metric, start, end):
         if end < start:
@@ -201,6 +203,8 @@ class TaskTrace:
             if previous_cpu != cpu:
                 raise ValueError("CPU de execução diverge entre switch-in e switch-out")
             self.interval("running", start, at)
+            if start < self.window[1] and at > self.window[0]:
+                self.cpus_observed.add(cpu)
         else:
             self.counts["open_at_start"] += 1
         self.running = None
@@ -231,12 +235,18 @@ class TaskTrace:
                 self.interval("runnable_wait", self.woken, at)
         if self.window[0] <= at < self.window[1]:
             self.counts["dispatches"] += 1
+            self.cpus_observed.add(cpu)
+            if self.last_dispatch_cpu is not None and self.last_dispatch_cpu != cpu:
+                self.counts["cpu_changes_between_dispatches"] += 1
+            self.last_dispatch_cpu = cpu
         self.off = self.woken = None
         self.running = at, cpu
 
     def report(self):
         return {
             "dispatches": self.counts["dispatches"],
+            "cpus_observed": sorted(self.cpus_observed),
+            "cpu_changes_between_dispatches": self.counts["cpu_changes_between_dispatches"],
             "open_at_start": self.counts["open_at_start"],
             "open_at_end": int(any(state is not None for state in (self.running, self.off, self.woken))),
             "intervals_clipped": self.counts["intervals_clipped"],

@@ -61,6 +61,8 @@ class VirtioSchedTraceTest(unittest.TestCase):
         self.assertEqual(report["collector_cpu_pct_one_core"], 1.0)
         worker, idle = report["tasks"]
         self.assertEqual(worker["dispatches"], 4)
+        self.assertEqual(worker["cpus_observed"], [0, 1])
+        self.assertEqual(worker["cpu_changes_between_dispatches"], 2)
         self.assertEqual(worker["open_at_start"], 1)
         self.assertEqual(worker["open_at_end"], 1)
         for metric, count, total in (
