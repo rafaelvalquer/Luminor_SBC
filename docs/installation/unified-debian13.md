@@ -489,6 +489,12 @@ Na integração anterior, o Toolkit de 22 pacotes passou em Debian 13 offline co
 
 Em uma instalação com observabilidade Standard, declare `observability.routing_journal_format: "r2"` e forneça a montagem dedicada com `--observability-storage`. Use o bundle com os pacotes de configuração e spool que declaram `X-Luminor-Routing-Journal: r2`. Execute primeiro com `--validate-input`. O instalador compila o perfil e verifica as capacidades declaradas antes de instalar os pacotes, inclusive quando RTCP W2 não foi selecionado. Consulte os [critérios de ativação e downgrade](../development/call-health-intelligence.md#ativação-explícita-da-proveniência-r2) para a validação operacional.
 
+## Habilitar avaliação de roteamento r3
+
+No perfil com `observability.level` igual a `standard`, escolha `observability.routing_journal_format` igual a `r3`. Preserve a montagem dedicada em `--observability-storage`. Use os pacotes de configuração e spool com `X-Luminor-Routing-Journal: r2` e `X-Luminor-Routing-Evaluation: r3`. Execute o instalador primeiro com `--validate-input` e o digest do manifesto da candidata. O preflight recusa um coletor anterior antes de modificar o sistema.
+
+Após a instalação, confira o coletor com `sudo /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-routing-r3 /var/lib/luminor-observability/routing/events.log`. Ajuste o caminho ao valor escolhido em `--observability-storage`. Faça uma chamada pelos troncos autorizados e verifique **Avaliação de roteamento** na primeira tentativa do Routing Trace. Para o perfil W2 com transações de codec, use oferta SDP no INVITE inicial. [Consulta pela API e pelo Console](management-api.md#avaliação-no-routing-trace) · [Manifesto e inventários](v0.1.0-qualification-report.md#candidata-com-avaliação-de-routing-trace)
+
 ## Habilitar RTCP W2 em uma instalação limpa
 
 Use um perfil com `observability.level=standard` e acrescente `--observability-storage /var/lib/luminor-observability --rtcp-w2-capture-id 271` ao comando. A montagem de journals deve ser dedicada, persistente e gravável apenas por root no diretório raiz. O identificador de captura deve estar entre 1 e 2147483647. Use o RTPengine construído com `--rtcp-w2`, os módulos OpenSIPS W2, o pacote de configuração correspondente e o Alpha com migrações até a 20 e Node Agent W2. A verificação com `--validate-input` usa Python 3 e recusa bundles incompatíveis, perfis RC.2 e configurações que exigem codec-defer. Configure exclusivamente o controle NG local no RTPengine. O instalador controla as opções Homer desse perfil.
