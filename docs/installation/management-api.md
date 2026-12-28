@@ -82,6 +82,8 @@ Valide o login, a revogação, a criação de usuários, os papéis e os código
 
 ## Rascunhos de configuração
 
+Em trunks UDP e TCP, `profile.trunks[].address` aceita um FQDN canônico quando `profile.resolved_endpoints` associa esse nome a um IPv4 privado aprovado. O FQDN usa ASCII minúsculo, pelo menos dois rótulos e nenhum ponto final. Inclua apenas associações usadas pelos trunks. A API compila a mesma associação usada na simulação e na validação do executor. Alterar o destino exige novo rascunho e validação. Trunks TLS continuam usando endereço IPv4 no perfil.
+
 Aplique a migração `00004_config_drafts.sql` e conceda à conta da API `SELECT` e `INSERT` em `luminor.configuration_revisions`. Instale o compilador no [Node Agent](node-agent.md). Em `POST /api/v1/config/drafts`, envie `description` e `profile`, cujo conteúdo segue o [perfil de trunks](../development/trunks-p1.md). A operação exige `config:write`. O perfil é compilado no agente antes de ser gravado, e um perfil rejeitado recebe 422.
 
 Aplique também `00005_config_validation.sql` e conceda à conta da API `SELECT` e `INSERT` em `luminor.configuration_validations`. Com `config:write`, envie `{"revision_id":1}` a `POST /api/v1/config/validate`, usando o ID da revisão a verificar. A resposta registrada é `approved` (200), `rejected` (422), `artifact_changed` (409) ou `unavailable` (503). Com `config:read`, consulte os 50 resultados mais recentes em `GET /api/v1/config/versions/{id}/validations`. Essa operação executa somente a validação da configuração temporária.

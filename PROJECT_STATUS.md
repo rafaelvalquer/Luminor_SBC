@@ -17,6 +17,10 @@ O bundle Opus 31f997a9 passou a instalação e duas chamadas em Debian 13 no Ryz
 
 Com FQDN fixado, a prova no Ryzen encaminhou OPTIONS, INVITE direto e failover para os IPv4 aprovados, rejeitou origem no socket alheio e drenou após RTP bilateral. A validação Linux manteve os artefatos legados e a decisão do simulador, com hash próprio por revisão. O editor do Console 2.0 passou seis testes com API simulada.
 
+O Alpha 67ad3e7e compilou offline e o bundle 8a50af4d passou o preflight dos 32 pacotes. O Console 2.0 empacotado criou e consultou um rascunho FQDN em PostgreSQL real, verificou o mesmo hash OpenSIPS da versão que usava o IPv4 literal e simulou o rascunho. A extração do arquivo da candidata conferiu os dois índices SHA-256. [Artefatos da candidata](docs/installation/v0.1.0-qualification-report.md#candidata-com-os-novos-contratos-de-rede)
+
+A publicação conjunta de Opus e listeners nomeados em 8a50af4d restaurou o ativo anterior porque o SIP Ladder exigia contexto de um endereço e portas convencionais. A composição eee2a86b acrescenta o contexto b2 e a leitura dos binds nomeados na CLI. O bundle ea758077 passou o preflight. A prova instalada do contexto b2 segue pendente no Ryzen. [Regressão e nova candidata](docs/installation/v0.1.0-qualification-report.md#sip-ladder-com-listeners-nomeados)
+
 Na regressão de alocação da P5, a base OpenSIPS 3.6.10 perdeu o diálogo e alterou o prazo. A candidata manteve ambos e liberou a trava. No retry, instalou a cópia antes de liberar o objeto anterior. Passaram a execução nativa e ASan/UBSan. O próximo gate acompanha a falha no fluxo SIP completo. [Teste e manifesto](docs/development/routing-p5.md#falha-de-alocação-ao-publicar-o-diálogo).
 
 O pacote `0a2901ce` completou o failover quando o 2xx suspenso retomou antes do prazo gerenciado. O ingresso recebeu 200 em 6,162 s e ambas as pernas encerraram com ACK e BYE/200. Os cinco cenários drenaram a zero, e o rollback restaurou os hashes de SIP e mídia. [PCAP, journal e hashes](docs/installation/v0.1.0-qualification-report.md#retomada-do-2xx-antes-do-prazo-no-pacote-p5).
