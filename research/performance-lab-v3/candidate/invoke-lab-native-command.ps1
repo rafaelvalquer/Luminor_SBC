@@ -48,6 +48,18 @@ function Invoke-LabNativeCommand([string]$Executable, [string[]]$Arguments, [int
     }
 }
 
+function Get-LabWindowsProcesses {
+    try {
+        $processIds = @(Get-Process -ErrorAction Stop | Where-Object {
+            $_.ProcessName -match '^(qemu-system-[a-z0-9_]+(?:w|-headless)?|qemu-kvm|vmware-vmx|VirtualBoxVM|VBoxHeadless|sipp|rtpengine|opensips)$'
+        } | ForEach-Object Id)
+        return @{ Status = [int]($processIds.Count -eq 0); Pids = $processIds }
+    }
+    catch {
+        return @{ Status = 2; Pids = @() }
+    }
+}
+
 function Get-LabWslProcesses([string]$Distribution, [string]$Pattern, [int]$TimeoutSeconds,
     [string]$ExcludeDistribution) {
     $encoding = if ($env:WSL_UTF8 -eq '1') { [Text.Encoding]::UTF8 } else { [Text.Encoding]::Unicode }

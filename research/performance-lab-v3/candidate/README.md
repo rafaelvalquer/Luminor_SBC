@@ -373,7 +373,7 @@ Antes de iniciar, verifique as distribuições WSL ativas com o preflight Window
 
 O lançador cria cgroups v2 privados para o PostgreSQL e para o SBC com gerador e instrumentação. A afinidade e os limites são lidos do kernel. O chroot do executor enxerga seu próprio cgroup como raiz para que a soma de CPU e memória fique restrita à rodada. Os cgroups são removidos após a saída dos processos.
 
-Para uma comparação no WSL, inicie `sample-native-other-wsl.ps1` no Windows com `-Distribution` igual à distribuição da bancada e `-OutputPath` em uma pasta nova de evidências. Deixe a coleta ativa durante a janela sustentada e arquive a saída concluída como `native-other-wsl-observations.tsv` na pasta da rodada. O comparador exige cobertura integral de ambas as séries, replay monotônico e o manifesto idêntico de pacotes nativos nos braços. Compare rodadas da mesma bancada.
+Para uma comparação no WSL, inicie `sample-native-other-wsl.ps1` no Windows com `-Distribution` igual à distribuição da bancada e `-OutputPath` em um caminho novo de evidência acessível pelo WSL. O coletor observa o Windows e as demais distribuições WSL. Confira uma linha `quiet` antes de iniciar o lançador e passe o caminho absoluto Linux do TSV em `LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS`. Mantenha o coletor ativo até o lançador encerrar. O monitor local invalida a rodada se a última amostra externa deixar de indicar `quiet` ou superar 15 segundos. O lançador preserva a série como `native-external-host-observations.tsv`. O comparador exige cobertura das duas séries, inclusive nos limites da janela sustentada, replay monotônico e o mesmo manifesto de pacotes nos braços.
 
 #### Executor Docker
 

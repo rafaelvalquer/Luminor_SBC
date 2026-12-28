@@ -22,7 +22,7 @@ def read_json(path):
     return json.loads(path.read_bytes())
 
 
-def reject_observed_host_contention(path, window, *, require_coverage=False, native=False):
+def reject_observed_host_contention(path, window, *, require_coverage=False, native=False, external=False):
     if not path.exists():
         if require_coverage:
             raise ValueError(f"{path}: observação do host ausente")
@@ -30,9 +30,13 @@ def reject_observed_host_contention(path, window, *, require_coverage=False, nat
 
     start, stop = window["start_epoch"], window["end_epoch"]
     samples = []
+    native_quiet = []
     for line in path.read_text(encoding="utf-8-sig").splitlines():
         if native:
-            timestamp, status, pids = line.split("\t")
+            fields = line.split("\t")
+            if external and (len(fields) != 4 or fields.pop() != "windows+other-wsl"):
+                raise ValueError(f"{path}: observação externa deve incluir Windows e outras distribuições WSL")
+            timestamp, status, pids = fields
             wsl_rc = {"quiet": "1", "busy": "0"}.get(status, "2")
             containers = NATIVE_MACHINE
         else:
@@ -44,6 +48,8 @@ def reject_observed_host_contention(path, window, *, require_coverage=False, nat
         if require_coverage and samples and epoch <= samples[-1]:
             raise ValueError(f"{path}: observações do host fora de ordem")
         samples.append(epoch)
+        if native:
+            native_quiet.append(wsl_rc == "1" and not pids)
         if not start <= epoch < stop:
             continue
         if (wsl_rc == "0" and pids) or len(containers.split(",")) > 1:
@@ -57,6 +63,8 @@ def reject_observed_host_contention(path, window, *, require_coverage=False, nat
                 or any(right - left > MAX_HOST_SAMPLE_GAP_S
                        for left, right in zip(samples[first:last], samples[first + 1:last + 1]))):
             raise ValueError(f"{path}: observações insuficientes para cobrir a janela sustentada")
+        if native and not all(native_quiet[first:last + 1]):
+            raise ValueError(f"{path}: observação nativa incompleta ou concorrente nos limites da janela")
 
 
 def clock_identity(run, result, result_hash):
@@ -124,8 +132,10 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
         result = read_json(bridge_path)
     native = result.get("machine") == NATIVE_MACHINE
     if native:
-        for name in ("native-host-observations.tsv", "native-other-wsl-observations.tsv"):
-            reject_observed_host_contention(run / name, result["window"], require_coverage=True, native=True)
+        reject_observed_host_contention(run / "native-host-observations.tsv", result["window"],
+                                        require_coverage=True, native=True)
+        reject_observed_host_contention(run / "native-external-host-observations.tsv", result["window"],
+                                        require_coverage=True, native=True, external=True)
     else:
         reject_observed_host_contention(run / "host-observations.tsv", result["window"],
                                         require_coverage=require_host_coverage)

@@ -17,6 +17,8 @@ shift 6
 [[ -s ${root%/*}/packages.tsv && -x $root/usr/bin/chromium && -x $root/usr/local/bin/p4-console-browser ]]
 [[ -f $console/dist/index.html && -f $console/node_modules/playwright/package.json ]]
 [[ -x $sipp && ${evidence%/*} == "${root%/*}" && ! -e $evidence ]]
+external=${LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS:-}
+[[ -z $external || ( $external == /* && -f $external && -r $external ) ]]
 
 if [[ -z ${LUMINOR_NATIVE_PARENT_NET:-} ]]; then
     exec flock -n -o /dev/shm/luminor-native-profile-f.lock \
@@ -106,6 +108,10 @@ cleanup() {
                 printf 'Cópia do scratch interrompida.\n' >> "$evidence/invalidated-host-observation.txt"
         fi
     fi
+    if [[ -n $external ]]; then
+        cp -- "$external" "$evidence/native-external-host-observations.tsv" ||
+            printf 'Falha ao preservar a observação externa.\n' >&2
+    fi
     if [[ -n $pg_pid ]]; then stop_namespace "$pg_pid" 25; fi
     if [[ -n $cgroup ]]; then
         for group in "$cgroup/postgres" "$cgroup/sbc" "$cgroup"; do
@@ -137,6 +143,17 @@ enter() {
 
 taskset -c 2 bash "$here/sample-native-lab.sh" > "$evidence/native-host-observations.tsv" 2> "$evidence/native-host-monitor.log" &
 monitor_pid=$!
+for ((attempt=0; attempt<50; attempt++)); do
+    [[ -s $evidence/native-host-observations.tsv ]] && break
+    kill -0 "$monitor_pid" 2>/dev/null || break
+    sleep .1
+done
+if ! awk -F '\t' 'NR == 1 && $2 == "quiet" && $3 == "" {ready=1} END {exit !ready}' \
+    "$evidence/native-host-observations.tsv" || ! kill -0 "$monitor_pid" 2>/dev/null; then
+    printf 'O preflight de concorrência não confirmou uma bancada livre.\n' \
+        | tee "$evidence/invalidated-host-observation.txt" >&2
+    exit 2
+fi
 enter postgres "$postgres_cpus" env PATH=/usr/lib/postgresql/17/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     sh -ec 'tr -d "\r" < /repo/research/performance-lab-v3/multi-instance/p4_inventory_postgres.sh > /tmp/p4-pg.sh
         exec sh /tmp/p4-pg.sh /repo/database/migrations /bin-lab/admin-bootstrap' \
@@ -165,7 +182,8 @@ trial_status=0
 finished=
 wait -n -p finished "$trial_pid" "$monitor_pid" || trial_status=$?
 if [[ ${finished:-} == "$trial_pid" ]]; then trial_pid=; fi
-if [[ -n $trial_pid ]] || ! kill -0 "$monitor_pid" || ! awk -F '\t' 'NF {if ($2 != "quiet") invalid=1; count++} END {exit (invalid || count < 2)}' \
+if [[ -n $trial_pid ]] || ! kill -0 "$monitor_pid" || ! bash "$here/sample-native-lab.sh" --check-external ||
+   ! awk -F '\t' 'NF {if ($2 != "quiet") invalid=1; count++} END {exit (invalid || count < 2)}' \
     "$evidence/native-host-observations.tsv"; then
     printf 'Observação do host interrompida ou com concorrência. Consulte native-host-observations.tsv.\n' \
         | tee "$evidence/invalidated-host-observation.txt" >&2

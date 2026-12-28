@@ -20,9 +20,18 @@ class DockerPairTest(unittest.TestCase):
             )
             log.write_text(samples)
             reject_observed_host_contention(log, window, require_coverage=True, native=True)
-            log.write_text(samples.replace("03+00:00\tquiet\t", "03+00:00\tbusy\t15"))
+            with self.assertRaisesRegex(ValueError, "deve incluir Windows"):
+                reject_observed_host_contention(log, window, require_coverage=True, native=True, external=True)
+            log.write_text(samples.replace("\n", "\twindows+other-wsl\n"))
+            reject_observed_host_contention(log, window, require_coverage=True, native=True, external=True)
+            log.write_text(samples.replace("03+00:00\tquiet\t", "03+00:00\tbusy\twindows:15"))
             with self.assertRaisesRegex(ValueError, "concorrência"):
                 reject_observed_host_contention(log, window, require_coverage=True, native=True)
+            for second in ("00", "06"):
+                with self.subTest(second=second):
+                    log.write_text(samples.replace(f"{second}+00:00\tquiet\t", f"{second}+00:00\tunknown\t"))
+                    with self.assertRaisesRegex(ValueError, "nos limites da janela"):
+                        reject_observed_host_contention(log, window, require_coverage=True, native=True)
             log.write_text(samples.splitlines()[0] + "\n")
             with self.assertRaisesRegex(ValueError, "insuficientes"):
                 reject_observed_host_contention(log, window, require_coverage=True, native=True)

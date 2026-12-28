@@ -2,6 +2,19 @@
 # Observa processos concorrentes no namespace de PID da distribuição WSL.
 set -euo pipefail
 
+external=${LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS:-}
+external_quiet() {
+    local line epoch now
+    [[ -z $external ]] && return 0
+    line=$(tail -n 1 -- "$external") && [[ $line == *$'\tquiet\t\twindows+other-wsl' ]] &&
+        epoch=$(date -u -d "${line%%$'\t'*}" +%s) && now=$(date -u +%s) &&
+        ((now - epoch >= 0 && now - epoch <= 15))
+}
+if [[ ${1:-} == --check-external ]]; then
+    external_quiet
+    exit
+fi
+
 own_net=$(readlink /proc/self/ns/net)
 pattern='qemu-system-x86|sipp|rtpengine|opensips'
 while :; do
@@ -21,6 +34,7 @@ while :; do
     elif [[ $? != 1 ]]; then
         status=unknown
     fi
+    if [[ $status == quiet ]] && ! external_quiet; then status=unknown; fi
     printf '%s\t%s\t%s\n' "$stamp" "$status" "${competitors[*]}"
     [[ $status == quiet ]] || exit 2
     sleep 2

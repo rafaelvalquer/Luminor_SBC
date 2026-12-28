@@ -8,13 +8,18 @@ $ErrorActionPreference = 'Stop'
 $absolute = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
 $stream = [IO.File]::Open($absolute, 'CreateNew', 'Write', 'Read')
 $writer = [IO.StreamWriter]::new($stream, [Text.UTF8Encoding]::new($false))
+$writer.NewLine = "`n"
 $writer.AutoFlush = $true
 try {
     while ($true) {
-        $probe = Get-LabWslProcesses $Distribution 'qemu-system-x86|sipp|rtpengine|opensips' 5 $Distribution
-        $status = switch ($probe.Status) { 0 { 'busy' } 1 { 'quiet' } default { 'unknown' } }
+        $wsl = Get-LabWslProcesses $Distribution 'qemu-system-x86|sipp|rtpengine|opensips' 5 $Distribution
+        $windows = Get-LabWindowsProcesses
+        $status = if ($wsl.Status -eq 0 -or $windows.Status -eq 0) { 'busy' }
+                  elseif ($wsl.Status -eq 1 -and $windows.Status -eq 1) { 'quiet' }
+                  else { 'unknown' }
         $stamp = [DateTimeOffset]::UtcNow.ToString('o')
-        $writer.WriteLine("$stamp`t$status`t$($probe.Pids -join ',')")
+        $processIds = @($wsl.Pids | ForEach-Object { "wsl:$_" }) + @($windows.Pids | ForEach-Object { "windows:$_" })
+        $writer.WriteLine("$stamp`t$status`t$($processIds -join ',')`twindows+other-wsl")
         if ($status -ne 'quiet') { exit 2 }
         Start-Sleep -Seconds 3
     }
