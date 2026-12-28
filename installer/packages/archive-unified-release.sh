@@ -38,7 +38,12 @@ cd "$stage/content"
     } | tr '\n' '\0' | sort -z | cmp - <(find . -type f -printf '%P\0' | sort -z)
 )
 
-helpers=(capture-unified-observability.py observability-restore-recovery.py restore-unified-observability.py)
+helpers=(
+    capture-unified-observability.py
+    observability-restore-recovery.py
+    restore-unified-observability.py
+    restore-unified-clean-debian.sh
+)
 for helper in "${helpers[@]}"; do
     install -m 0644 -- "$repo/lab/$helper" recovery/
 done
