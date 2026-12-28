@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "final_engine_bridge_c2000": {
-    "classification": "CONTROL_INVALID_MEASUREMENT_CANDIDATE_IN_PROGRESS",
+    "classification": "BOTH_INVALID_MEASUREMENT",
     "experimental_revision": "190bb1834b3240fc38d6fb8dc4fd1bd5a161a6ac",
     "node": "Ryzen 9 5950X Docker Desktop",
     "mode": "bridge",
@@ -32,7 +32,6 @@
       1,
       4
     ],
-    "active_arm_directory": "E:/Luminor-SBC-evidence/bridge-c2000-w300-i4-20261228-144716-8a9dce4e5a",
     "control_completed_directory": "E:/Luminor-SBC-evidence/bridge-c2000-w300-i1-20261228-143408-adaaef8bcc",
     "control_result_sha256": "e1ad0a8887a5652e66b832c8cadf94e2c9818c1481d20c41a001be5127109f9a",
     "control_wire_log_sha256": "4a6fa801d332a657c2594647f09ddbbbfe57889017110f6acf1f07877689b92a",
@@ -49,6 +48,37 @@
         3.663,
         20.113
       ]
+    },
+    "candidate_completed_directory": "E:/Luminor-SBC-evidence/bridge-c2000-w300-i4-20261228-144716-8a9dce4e5a",
+    "candidate_result_sha256": "ec5d70b8da62cdde801d5c1e3d149f7f26ab765674a20287aa1d546765741e3a",
+    "candidate_wire_log_sha256": "664f1da93805e06e40dd293036e03874a8238b3bb49744a317891ac3b23cf080",
+    "candidate_metrics": {
+      "sbc_cpu_s": 976.3,
+      "peak_rss_mib": 544.34,
+      "active_avg": 2001.045,
+      "completed_calls": 5052,
+      "caps": 10.0033,
+      "rtp_wire_capture_drops": 1109737,
+      "sip_capture_drops": 6,
+      "sip_setup_p99_ms": 85.373,
+      "rtp_p99_samples_ms": [
+        27.428,
+        25.278,
+        97.315
+      ]
+    },
+    "next_measurement": {
+      "calls": 1000,
+      "window_s": 120,
+      "caps": 10,
+      "order": [
+        4,
+        1
+      ],
+      "experimental_revision": "0b9acc60",
+      "wire_buffer_kib": 65536,
+      "rtp_sample_packets": 1200000,
+      "scratch_mib": 1536
     }
   },
   "ryzen_rtp_pause_research": {

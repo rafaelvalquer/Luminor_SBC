@@ -73,15 +73,41 @@ Em c32, o maior atraso de ingresso até recvmsg foi 1,785 ms e coincidiu com 1,7
 
 O Perfil F em loopback usa vCPUs 16, 18, 20 e 22 para o SBC. Gerador SIPp 3.7.9 com oito shards e SHA-256 d903da291250c18eaad8ae3f06bc2783797c00af65c5a7f8024aa70264ff58a8. O launcher sela imagem, fontes, serviços e gerador em launch-profile.json. A comparação preserva instrumentação passiva e exclui sondas diagnósticas no dataplane.
 
-As tentativas c2000/60 s a 10 CAPS foram recusadas antes do primeiro diálogo em 1×4 e 4×1. O controle RTP precisa de janela maior que a duração do diálogo mais 1,160 s. Duração base de c2000 a 10 CAPS é 200 s. O reteste serial usa c2000/300 s, em execução a partir de bridge-c2000-w300-i1-20261228-143408-adaaef8bcc. Nenhuma contagem das tentativas de 60 s entra na comparação. [Estado de execução](../EXECUTION_STATE.json) · [Executor](../candidate/README.md#bancada-dedicada-para-capacidade)
+As tentativas c2000/60 s a 10 CAPS foram recusadas antes do primeiro diálogo em 1×4 e 4×1. O controle RTP precisa de janela maior que a duração do diálogo mais 1,160 s. Duração base de c2000 a 10 CAPS é 200 s. O reteste serial usa c2000/300 s, concluída nas duas topologias a partir de bridge-c2000-w300-i1-20261228-143408-adaaef8bcc. Nenhuma contagem das tentativas de 60 s entra na comparação. [Estado de execução](../EXECUTION_STATE.json) · [Executor](../candidate/README.md#bancada-dedicada-para-capacidade)
 
-### Resultado do controle 1×4
+### Evidência do controle 1×4
 
 Na janela de 300 s, o controle manteve 2.001,14 chamadas ativas em média e concluiu 5.052 de 5.052 a 10,0033 CAPS. Foram zero retransmissões SIP, 25.260 marcos CDR conciliados no PostgreSQL, Console aprovado e zero sessões NG residuais. O p99 de estabelecimento pelo relógio de parede foi de 57,925 ms. O SBC acumulou 981,78 s de CPU em 299 s amostrados (82,089% do orçamento das quatro vCPUs), dos quais 960,26 s no RTPengine e 8,25 s no OpenSIPS. O RSS do SBC alcançou 440,14 MiB e o gerador usou 76,618% de suas quatro vCPUs, com RSS de 276,75 MiB.
 
 O executor classificou a rodada como `INVALID_MEASUREMENT`. O recorder contínuo fechou com 202.032.193 registros e 95.582 descartes no kernel. O segundo recorte atingiu o limite de 800.000 pacotes. O primeiro e o terceiro recortes não descartaram pacotes e mediram p99 RTP agregado de 23,902 e 20,113 ms, acima dos 5 ms do projeto. O maior jitter amostral foi de 16,597 ms. A perda RTP do SBC na janela completa permanece indeterminada. Os dados de CPU e sinalização caracterizam o ensaio, com a comparação de eficiência condicionada aos gates dos dois braços.
 
-O braço 4×1 começou em `bridge-c2000-w300-i4-20261228-144716-8a9dce4e5a` após a drenagem. O SHA-256 do resultado 1×4 é `e1ad0a8887a5652e66b832c8cadf94e2c9818c1481d20c41a001be5127109f9a`, e o do log do recorder é `4a6fa801d332a657c2594647f09ddbbbfe57889017110f6acf1f07877689b92a`. [Caminhos e hashes](../EXECUTION_STATE.json)
+O braço 4×1 executou em `bridge-c2000-w300-i4-20261228-144716-8a9dce4e5a` após a drenagem. O SHA-256 do resultado 1×4 é `e1ad0a8887a5652e66b832c8cadf94e2c9818c1481d20c41a001be5127109f9a`, e o do log do recorder é `4a6fa801d332a657c2594647f09ddbbbfe57889017110f6acf1f07877689b92a`. [Caminhos e hashes](../EXECUTION_STATE.json)
+
+### Comparação exploratória 1×4 e 4×1 em c2000
+
+Os dois braços concluíram 5.052 diálogos e reconciliaram 25.260 marcos no PostgreSQL. Ambos passaram no Console e terminaram com zero sessões NG residuais. A maior ocupação observada no orçamento SBC do guest foi de 95,506% no 1×4 e 99,373% no 4×1.
+
+| Métrica durante os 300 s | 1×4 | 4×1 |
+| --- | ---: | ---: |
+| Chamadas ativas em média / CAPS observados | 2.001,140 / 10,0033 | 2.001,045 / 10,0033 |
+| CPU dos processos SBC / RTPengine, s | 981,78 / 960,26 | 976,30 / 951,78 |
+| CPU do SBC por pacote NG, µs | 16,418 | 16,326 |
+| CPU OpenSIPS, s | 8,25 | 9,24 |
+| CPU SIPp, % do orçamento de quatro vCPUs | 76,618 | 76,669 |
+| RSS dos processos SBC / SIPp, MiB | 440,14 / 276,75 | 544,34 / 277,00 |
+| Memória de pico amostrada do contêiner, MiB | 1.147,85 | 1.175,08 |
+| Trocas de contexto do guest por segundo | 133.155 | 129.216 |
+| SIP p99 do gerador, ms | 57,925 | 85,373 |
+| RTP p50 / p95 / p99 no último recorte, ms | 1,742 / 13,163 / 20,113 | 23,821 / 80,237 / 97,315 |
+| RTP p99 direcional máximo nos recortes sem descarte, ms | 24,372 | 97,844 |
+| Jitter RTP máximo de ingresso / egresso, ms | 15,927 / 16,597 | 35,418 / 43,316 |
+| Descartes SIP / captura RTP contínua | 0 / 95.582 | 6 / 1.109.737 |
+| Perda atribuível ao SBC durante toda a janela | Indeterminada | Indeterminada |
+| Resultado | INVALID_MEASUREMENT | INVALID_MEASUREMENT |
+
+As quatro portas NG do 4×1 mantiveram 500–501 sessões cada. A CPU por instância ficou entre 236,89 e 239,35 s, com 12 threads e um poller epoll por instância. O 1×4 executou 24 threads e quatro pollers. A diferença observada foi de −0,56% de CPU por pacote e +23,67% de RSS no 4×1. Os gates de qualidade reprovados e a instrumentação incompleta excluem o par de qualquer alegação de eficiência ou ganho de capacidade. Os contadores UDP do namespace registraram zero erros de buffer e o segundo recorte bateu o limite de pacotes nos dois braços. O primeiro e o terceiro recortes completos ultrapassaram 5 ms de p99 nos dois braços. A série de CPU marca 86,7–89,7% de ocupação por vCPU do SBC em torno dos dois recortes de maior latência no controle, com períodos correspondentes de até 82,5% nas vCPUs do gerador. As janelas de amostragem de CPU de dois segundos não identificam pausas de despacho dentro do intervalo.
+
+O resultado 4×1 tem SHA-256 `ec5d70b8da62cdde801d5c1e3d149f7f26ab765674a20287aa1d546765741e3a` e seu log do recorder `664f1da93805e06e40dd293036e03874a8238b3bb49744a317891ac3b23cf080`. A próxima comparação é c1000/120 s a 10 CAPS, com ordem 4×1 → 1×4 e ampliação igual dos limites de captura. O c832/90 s e o c752/300 s continuam como maiores aprovações completas do 4×1 nos respectivos recortes. [Caminhos e hashes](../EXECUTION_STATE.json)
 
 ## Reprodução do par Bridge
 

@@ -2,7 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
-| Bridge completo Ryzen c2000 a 10 CAPS, 1×4 e 4×1 | Em execução | Duas tentativas com janela de 60 s recusadas no preflight. Na janela de 300 s, 1×4 completou 5.052 chamadas e ficou inválido por captura. 4×1 em andamento. [Matriz consolidada](results/CONSOLIDACAO-FINAL.md) |
+| Bridge completo Ryzen c2000 a 10 CAPS, 1×4 e 4×1 | INVALID_MEASUREMENT | Duas tentativas com janela de 60 s recusadas no preflight. A 300 s, cada braço concluiu 5.052 chamadas e drenou a zero, com captura incompleta e RTP p99 acima do limite. [Matriz consolidada](results/CONSOLIDACAO-FINAL.md) |
 | Sonda por pacote NG 22252 no Bridge completo c32 | PASS diagnóstico | 384 chamadas por braço, replays íntegros, 2.712 eventos na sonda e 608 trajetos completos. O maior atraso antes de recvmsg se sobrepôs à espera de poller de 1,720 ms. [Evidências](results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32) |
 | Reoferta, reciclagem RTP e TIDs no runtime selado | PASS diagnóstico | Quatro braços, 336 eventos sem perdas por braço. Dez reciclagens cada. Strace vinculou 12 sockets às sete fases e o tracefs associou o TID de mídia no guest. [Evidências](results/SBC-COMPLETO.md#reoferta-e-reciclagem-no-rtpengine-selado) |
 | Registro de portas por geração de FD, Ryzen WSL | PASS em canário, escopo delimitado | Reúso com operações interpostas preservou as portas. O controle de fechamento direto expôs associação obsoleta e foi rejeitado. [Evidências](results/SBC-COMPLETO.md#portas-rtp-por-geração-do-descritor) |
