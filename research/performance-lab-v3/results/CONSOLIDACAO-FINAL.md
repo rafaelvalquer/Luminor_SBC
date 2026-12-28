@@ -218,7 +218,7 @@ No Perfil F nativo, ambos concluíram 1.552 chamadas G.729 a 10 CAPS na campanha
 
 A redução de CPU SBC por pacote foi de 32,33%, com RSS 29,98% maior. O p99 RTP direcional máximo dos três recortes do 4×1 foi de 4,107 ms, dentro do limite de 5 ms. A ocupação das CPUs observadas foi 12,888 pontos percentuais menor no braço 4×1 e o gerador também consumiu menos CPU por pacote NG. A magnitude do ganho ainda pede repetição em ordem inversa. O maior patamar elegível dos dois braços é c600, com 150 chamadas nominais por vCPU. [Manifesto e relatório](../EXECUTION_STATE.json)
 
-O par de refinamento c624/90 s a 10 CAPS passou na ordem 4×1 → 1×4. Ambos concluíram 1.576 chamadas, sem perda observada e com drenagem a zero. A economia do 4×1 foi de 14,24% de CPU SBC/pacote, com 30,35% mais RSS. O p99 RTP direcional máximo foi de 3,478 ms no 4×1 e de 1,944 ms no controle. Ambos atingiram 156 chamadas nominais por vCPU. O teste a c640 refina a faixa antes do primeiro estouro de p99 no 4×1 a c648. [Refinamento](../EXECUTION_STATE.json)
+O par de refinamento c624/90 s a 10 CAPS passou na ordem 4×1 → 1×4. Ambos concluíram 1.576 chamadas, sem perda observada e com drenagem a zero. A economia do 4×1 foi de 14,24% de CPU SBC/pacote, com 30,35% mais RSS. O p99 RTP direcional máximo foi de 3,478 ms no 4×1 e de 1,944 ms no controle. Ambos atingiram 156 chamadas nominais por vCPU. A c640, o 4×1 concluiu e drenou 1.592 chamadas e passou na auditoria de payload, mas o primeiro recorte registrou p99 de 5,085 ms na volta. A c648 o terceiro recorte registrou 5,389 ms na ida. O maior par elegível segue em c624 e passa à validação de cinco minutos. [Refinamento](../EXECUTION_STATE.json)
 
 
 ## Reprodução do par Bridge

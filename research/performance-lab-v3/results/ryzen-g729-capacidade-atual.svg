@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="940" height="345" viewBox="0 0 940 345" role="img" aria-labelledby="title description">
 <title id="title">G.729 no Ryzen · patamares aprovados</title>
-<desc id="description">Quatro vCPUs para o SBC completo · 10 CAPS · chamadas simultâneas nominais O 4×1 a c648 ficou fora por p99 RTP de 5,389 ms na ida.</desc>
+<desc id="description">Quatro vCPUs para o SBC completo · 10 CAPS · chamadas simultâneas nominais O 4×1 a c640 ficou fora por p99 RTP de 5,085 ms na volta.</desc>
 <rect width="940" height="345" fill="#f7f9fc"/>
 <g font-family="Inter, Segoe UI, sans-serif">
 <text x="34" y="54" font-size="30" fill="#172a47" font-weight="700" text-anchor="start">G.729 no Ryzen · patamares aprovados</text>
@@ -30,6 +30,6 @@
 <text x="35" y="236" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">2×2 · Docker · 60 s</text>
 <rect x="367" y="218" width="330" height="25" rx="4" fill="#52729b"/>
 <text x="706" y="236" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">496</text>
-<text x="35" y="323" font-size="14" fill="#475870" font-weight="400" text-anchor="start">O 4×1 a c648 ficou fora por p99 RTP de 5,389 ms na ida.</text>
+<text x="35" y="323" font-size="14" fill="#475870" font-weight="400" text-anchor="start">O 4×1 a c640 ficou fora por p99 RTP de 5,085 ms na volta.</text>
 </g>
 </svg>

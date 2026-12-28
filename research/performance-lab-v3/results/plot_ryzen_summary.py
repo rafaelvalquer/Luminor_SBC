@@ -56,8 +56,8 @@ def main():
     docker = state["final_engine_g729_c496"]
     bridge = state["ryzen_full_bridge_capacity"]
     first = state["ryzen_full_pass_through"]["g729_c496_first_pair"]
-    limit = state["ryzen_native_g729_c648_candidate_terminal_rtp_limit"]
-    limit_p99 = f'{limit["forward_p99_ms"]:.3f}'.replace(".", ",")
+    limit = state["ryzen_native_g729_c640_candidate_terminal_rtp_limit"]
+    limit_p99 = f'{limit["reverse_p99_ms"]:.3f}'.replace(".", ",")
     dark, teal, blue = "#243e68", "#06756f", "#52729b"
     draw(
         "ryzen-g729-capacidade-atual.svg",
@@ -70,7 +70,7 @@ def main():
         ],
         700,
         100,
-        footnote=f"O 4×1 a c{native['next_target_calls']} ficou fora por p99 RTP de {limit_p99} ms na ida.",
+        footnote=f"O 4×1 a c{refined['next_target_calls']} ficou fora por p99 RTP de {limit_p99} ms na volta.",
     )
     draw(
         "ryzen-eficiencia-pareada-atual.svg",
