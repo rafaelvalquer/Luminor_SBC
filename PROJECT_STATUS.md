@@ -2,6 +2,8 @@
 
 ## Bridge completo no laboratório de performance
 
+A investigação das pausas no 4×1 verificou a drenagem dos quatro intervalos históricos e observou até 6,862 ms de espera acordado em pollers durante quatro novas pausas c752/90 s. O canário completo passou. O par c752 foi excluído da comparação de CPU e capacidade pelos gates SIP/NG e pela diferença de latência RTP. A causa da espera na CPU permanece em investigação. [Diagnóstico e reprodução](research/performance-lab-v3/results/SBC-COMPLETO.md#quatro-pausas-correlacionadas-com-o-escalonamento-em-c752)
+
 No Ryzen Docker, o PCMU c496/60 s a 10 CAPS passou nos sete gates e no replay em 2×2. O controle 1×4 completou a mesma carga e invalidou a comparação ao exceder o limite RTP no terceiro recorte. A seleção da topologia PCMU depende de nova comparação válida. [Resultados](research/performance-lab-v3/results/SBC-COMPLETO.md#pcmu-c496-no-ryzen)
 
 Na branch experimental, o Ryzen Docker passou Bridge c688 por 90 s a 10 CAPS em duas ordens entre 1×4 e 2×2. O 2×2 reduziu CPU do SBC por pacote em 11,13% e 12,95%, com RSS maior. A qualificação de capacidade sustentada e o próximo degrau com os mesmos critérios seguem pendentes. [Resultados, hashes e reprodução](research/performance-lab-v3/results/SBC-COMPLETO.md#repetição-em-ordem-inversa)

@@ -1,5 +1,59 @@
 {
   "schema": 1,
+  "ryzen_rtp_pause_research": {
+    "docker_server": "28.4.0",
+    "reconciled_run": "b06edf4f6f",
+    "canary_control": {
+      "directory": "E:/Luminor-SBC-evidence/bridge-c32-w30-i4-20261228-111832-da55b976c1",
+      "classification": "PASS_FUNCIONAL",
+      "result_sha256": "c7705a10ac318313a4c4d1e148ed047ce0f193c5c1ee78b22a56ee215bd6d718"
+    },
+    "canary_trace_only": {
+      "directory": "E:/Luminor-SBC-evidence/bridge-c32-w30-i4-20261228-112313-6e62e5d690",
+      "classification": "PASS_RECORTE_RTP",
+      "full_trace_realtime_discontinuity_ns": 1571099,
+      "result_sha256": "781df9555a3231bf095453f1b2c8613c87671060c1089b460ac4b6506bb6ec81"
+    },
+    "trace_c752": {
+      "directory": "E:/Luminor-SBC-evidence/bridge-c752-w90-i4-20261228-112811-c469df2fbb",
+      "classification": "PASS_DIAGNOSTICO_RTP",
+      "comparison_eligible": false,
+      "supplemental_sip_ng_lifecycle": "FAIL",
+      "calls_completed": 1704,
+      "window_s": 90,
+      "caps": 10,
+      "result_sha256": "2cce2e9e47b7e6983049acc8467e295fcf2d1185bb433f04ca75f87934a823f0",
+      "sched_auditor_revision": "bf26f045",
+      "matched_pauses_ng_ports": [22250, 22251, 22252, 22253]
+    },
+    "c752_diagnostic_control": {
+      "directory": "E:/Luminor-SBC-evidence/bridge-c752-w90-i4-20261228-113609-f4739d63ba",
+      "classification": "INVALID_MEASUREMENT",
+      "calls_completed": 1704,
+      "window_s": 90,
+      "caps": 10,
+      "max_sample_rtp_p99_ms": 14.187,
+      "supplemental_sip_ng_lifecycle": "PASS",
+      "supplemental_rtp_payload_samples": "FAIL",
+      "supplemental_audit_sha256": "675c9c7b5f35d48eee32bcfd0beb62413fc33401fa9e3a913c6e0a62cd8216eb",
+      "result_sha256": "8ef784331e7cf9fa168e17f03d40fa873dd57138885734751ff2e532d476d0cc"
+    },
+    "canary_trace_and_probe": [
+      {
+        "directory": "E:/Luminor-SBC-evidence/bridge-c32-w30-i4-20261228-112042-a9762d5abd",
+        "classification": "INVALID_MEASUREMENT",
+        "control_capture_drops": 43,
+        "result_sha256": "4e58414268fa51d6c8547c43524949d25759546d4a1d71c27f8bc6cd407ec794"
+      },
+      {
+        "directory": "E:/Luminor-SBC-evidence/bridge-c32-w30-i4-20261228-112615-3b49421f65",
+        "classification": "INVALID_MEASUREMENT",
+        "control_capture_drops": 0,
+        "concurrent_probe_timestamp_ties": 12,
+        "result_sha256": "40bbf3af56044b84753b5c94125f6aee3673d6389452f80ff13ccd3464e770f9"
+      }
+    ]
+  },
   "lab_readiness_20261228": {
     "classification": "BLOCKED",
     "ryzen_docker": {

@@ -2,6 +2,8 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Bridge 4×1 c752 com tracefs, 90 s e 10 CAPS | Diagnóstico válido no primeiro recorte, comparação excluída | Quatro pausas vinculadas aos pollers em vCPUs 16, 18, 20 e 22. Até 6,862 ms de espera acordado. Replay SIP/NG falhou no vínculo das pernas. [Evidências](results/SBC-COMPLETO.md#quatro-pausas-correlacionadas-com-o-escalonamento-em-c752) |
+| Drenagem RTP das quatro pausas por instância | PASS offline | 381, 274, 318 e 254 ingressos com egressos e payload verificados. A drenagem do maior intervalo levou até 6,345 ms após a retomada. [Reprodução](results/SBC-COMPLETO.md#drenagem-após-as-pausas) |
 | Preflight de continuidade do SBC completo em 28/12 | BLOCKED para nova comparação | API Docker do Ryzen expirada pelos dois transportes. Hostinger com 954.188 KiB em disco e base da suíte incompatível com tmpfs. Lightsail disponível para regressão funcional, com crédito de CPU indeterminado. [Próxima ação](NEXT_ACTION.md) |
 | Canário SIP/RTP com tracefs no WSL | PASS funcional | OpenSIPS e quatro RTPengines, quatro diálogos, 1.452 eventos de 56 TIDs, 2.400 pacotes capturados e zero descartes. Namespace e instância tracefs drenados. [Canário SIP/RTP com tracefs](results/SBC-COMPLETO.md#canário-siprtp-com-tracefs-no-wsl) |
 | Wrapper tracefs do Bridge P4 multi-instância | PASS offline, Docker pendente | Namespace privado atingiu o gerador simulado, montagem recusada bloqueou partida e o perfil padrão ficou sem tracefs. 42 regressões Linux e quatro negativas PowerShell. [Executor f4e3145c](https://github.com/rafaelvalquer/Luminor_SBC/blob/f4e3145c/research/performance-lab-v3/candidate/run-full-sbc-docker.ps1) |

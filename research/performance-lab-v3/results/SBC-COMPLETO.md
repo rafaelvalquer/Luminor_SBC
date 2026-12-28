@@ -448,6 +448,21 @@ O kernel WSL2 do Docker expôs suporte a Ftrace, tracepoints e schedstats na con
 
 O script local é `.work/bridge-c752-egress-pauses-verified.py` e o resultado com os hashes dos seis PCAPs e quadros é `.work/bridge-c752-egress-pauses-verified.json`, SHA-256 `3744d96619f9ac5d327995972150b219df26f1c94b1f5a6b457c0183442f701b`.
 
+##### Drenagem após as pausas
+
+O [auditor de drenagem](../capacity/audit_bridge_pause_drain.py) verificou o hash e a ausência de descartes dos três recortes. Ele localizou cada pausa no egresso da instância e comparou o SSRC, a sequência, o timestamp RTP e o payload dos pacotes recebidos durante a pausa com seus egressos depois da retomada.
+
+| Rodada, recorte | Porta NG | Shards | Pausa | Ingressos com egresso verificado | p50 / p95 / último egresso após a retomada |
+| --- | ---: | --- | ---: | ---: | ---: |
+| c752/300 s, 2 | 22253 | 3 e 7 | 20,906 ms | 381 | 3,454 / 6,080 / 6,345 ms |
+| c752/1.800 s, 1 | 22250 | 0 e 4 | 6,253 ms | 274 | 1,880 / 3,451 / 3,602 ms |
+| c752/1.800 s, 1 | 22253 | 3 e 7 | 5,925 ms | 318 | 2,100 / 3,695 / 3,856 ms |
+| c752/1.800 s, 2 | 22250 | 0 e 4 | 16,809 ms | 254 | 2,264 / 4,256 / 4,419 ms |
+
+Os quatro conjuntos de pacotes foram encaminhados integralmente. Um ingresso do recorte de 300 s mudou de lado em relação à fronteira ao ordenar por timestamp em vez de número de quadro. A contagem usa o timestamp da captura. O primeiro ingresso da instância na pausa de 20,906 ms foi observado após 11,458 ms. Na pausa de 16,809 ms, o primeiro ingresso foi observado após 10,808 ms. O PCAP demonstra acúmulo a partir desses ingressos entre os pontos de observação, com egresso de outras instâncias ativo. A localização em fila UDP, thread de mídia ou caminho de transmissão permanece indeterminada. Os TIDs e as CPUs que processaram esses pacotes não foram registrados nessas rodadas.
+
+Para reproduzir o maior intervalo, rode `python -B research/performance-lab-v3/capacity/audit_bridge_pause_drain.py DIRETÓRIO/bridge/result.json 2 22253 125427 128067` com a rodada `bridge-c752-w300-i4-20261228-054254-3667a4760d`. Aplique a mesma ordem de argumentos aos outros limites de quadros da tabela anterior. O auditor foi executado nos quatro casos e recusou porta incompatível e ordem de quadros invertida.
+
 ##### Controle NG durante as pausas RTP
 
 A captura continuou a registrar RTP das três outras instâncias nos quatro intervalos examinados. Na pausa de 20,906 ms da NG 22253 da rodada aprovada, o mesmo PCAP registrou 306 egressos da NG 22250, 391 da NG 22251 e 350 da NG 22252. O filtro incluiu PCMA de saída do SBC para os endereços dos geradores, entre os quadros 125427 e 128067 e entre seus timestamps. Os outros três intervalos também tiveram tráfego de saída de cada instância vizinha. Isso descarta uma parada de toda a captura nesses quatro intervalos. Uma falha de observação seletiva continua possível.
@@ -475,6 +490,45 @@ O canário funcional P4 4×1 usou o runtime selado, OpenSIPS e quatro RTPengines
 O ensaio valida a ligação do coletor com SIP e RTP reais. A fixture funcional executou sem PostgreSQL e navegador, indisponíveis nas duas distribuições WSL conferidas. O executor completo ainda depende da imagem Docker ou de uma bancada autorizada com esses insumos. O caminho Windows excedeu sete segundos na consulta de versão. O GET local `/_ping` pelo socket Unix padrão do WSL também expirou em sete segundos com zero bytes.
 
 Os artefatos foram preservados em `.work/p4-functional-sip-rtp-trace-1eb7958e`. O PCAP tem SHA-256 `d568628522e4f9721df24183f3bd0d293ee23eee03566ac12f77b0cfbeffd369`. A auditoria tracefs tem SHA-256 `f55512cb596d2683b5c9f709f8b52e2863911ddd6775f6122bcd9f5e8d83717f`.
+
+##### Qualificação do rastreio no Docker do Ryzen
+
+O Docker Desktop 28.4.0 estava parado e voltou a responder após a inicialização. Os 73 hashes Bridge e os três hashes da captura contínua da rodada anterior de 30 minutos conferiram. O volume da rodada foi arquivado e seus arquivos regulares foram comparados após restauração de teste. A remoção atingiu apenas os dois contêineres encerrados e o volume descartável rotulado.
+
+Os quatro canários usaram Bridge 4×1 com oito shards, 32 chamadas nominais, 10 CAPS por 30 s, SIPp 3.7.9 e a mesma imagem `sha256:f301a4b3c92b8c7925f1b8b90e9008870f824b72f3ce213f0bbdcf7afc728945`. Os quatro completaram 384 chamadas, com mídia amostral e CDR aprovados pelo executor. O replay independente aprovou o controle sem instrumentação adicional.
+
+| Sufixo de evidência | Instrumentação adicional | CPU SBC / RTPengine na janela | Pico RSS SBC | RTP p99 máximo | Auditoria |
+| --- | --- | ---: | ---: | ---: | --- |
+| `111832-da55b976c1` | Controle | 3,89 / 2,01 s | 380,84 MiB | 0,461 ms | Replay completo aprovado |
+| `112042-a9762d5abd` | tracefs e sonda NG | 5,35 / 3,39 s | 391,83 MiB | 0,283 ms | Captura de controle com 43 descartes |
+| `112313-6e62e5d690` | tracefs | 4,27 / 2,26 s | 389,83 MiB | 0,379 ms | Primeiro recorte rastreado, fatia completa rejeitada por desvio de relógio de 1,571 ms após a captura RTP |
+| `112615-3b49421f65` | tracefs e sonda NG com buffer de 16 MiB e gravação acumulada | 5,04 / 3,18 s | 389,95 MiB | 0,385 ms | Zero descartes, auditor de controle recusou 12 empates de timestamp entre pings/pongs de portas NG diferentes |
+
+Os diretórios ficam sob `E:/Luminor-SBC-evidence/bridge-c32-w30-i4-20261228-` seguido do sufixo da tabela. A espera máxima por CPU dos TIDs no recorte tracefs sem sonda foi de 4,547 ms, no poller TID 20061 da NG 22250. A incerteza das fronteiras do recorte foi de aproximadamente 0,60 ms. O coletor tracefs registrou 0,0302% de uma CPU em seu processo. Essa métrica exclui o custo do kernel e das demais coletas. O delta observado de CPU do SBC foi +9,8% com tracefs e +29,6% a +37,5% nas duas rodadas combinadas. Cada condição teve uma execução e o replay combinado ficou inválido, portanto os deltas são diagnósticos sem estimativa reproduzível de sobrecarga.
+
+##### Quatro pausas correlacionadas com o escalonamento em c752
+
+Na rodada `bridge-c752-w90-i4-20261228-112811-c469df2fbb`, Bridge 4×1 a 10 CAPS sustentou média de 753,033 sessões por 90 s e completou 1.704 chamadas no executor. O p99 SIP do gerador de ingresso foi de 24,581 ms. O replay SIP/NG independente recusou a correlação de duas pernas e exclui a rodada da comparação de capacidade. No primeiro caso divergente, o replay encontrou uma perna de saída com SDP correspondente no shard 0, porém seu INVITE capturado antecedeu o ACK NG de OFFER em 93,385 µs. A captura de controle teve zero descartes. O primeiro recorte RTP passou no auditor de escalonamento, com vínculo SHA-256 ao PCAP e ao resultado. O SHA-256 do resultado é `2cce2e9e47b7e6983049acc8467e295fcf2d1185bb433f04ca75f87934a823f0`.
+
+| Porta NG | Quadros de egresso | Pausa | Primeiro ingresso após início | Ingressos com egresso verificado | Poller TID / vCPU | Espera acordado | Intervalo entre despacho e primeiro egresso |
+| ---: | --- | ---: | ---: | ---: | --- | ---: | ---: |
+| 22250 | 96098–97461 | 10,360 ms | 6,315 ms | 149 | 30167 / 16 | 3,941 ms | 0,096 ms |
+| 22251 | 105842–106942 | 7,090 ms | 0,122 ms | 203 | 30180 / 18 | 6,862 ms | 0,099 ms |
+| 22252 | 101225–101871 | 5,775 ms | 0,003 ms | 138 | 30194 / 20 | 5,593 ms | 0,164 ms |
+| 22253 | 106633–107922 | 11,893 ms | 6,216 ms | 83 | 30208 / 22 | 5,597 ms | 0,072 ms |
+
+O trace mediu a espera de `sched_wakeup` até `sched_switch` no mesmo relógio monotônico. Nenhum desses pollers mudou de CPU nos despachos observados no intervalo. A incerteza do vínculo com cada fronteira do PCAP foi de aproximadamente 0,602 ms, superior aos intervalos estimados entre despacho e primeiro egresso. O primeiro RTP observado e o wakeup ficaram próximos nas quatro instâncias. Nas NG 22250 e 22253 houve de 6,2 a 6,3 ms sem ingresso observado antes desse ponto, seguidos de 3,941 e 5,597 ms de espera para executar. As três instâncias vizinhas tiveram egresso durante os quatro intervalos. Dentro das margens de relógio, não houve operação NG da própria instância durante as pausas. A medição não identifica quem ocupou a CPU enquanto os pollers estavam prontos, o socket que disparou cada wakeup ou o local exato da fila.
+
+O controle sem tracefs `bridge-c752-w90-i4-20261228-113609-f4739d63ba` preservou os hashes de fontes medidas e imagens, com a mesma oferta. Os dois braços completaram 1.704 chamadas a 10 CAPS com CDR aprovado e zero sessões NG residuais.
+
+| Braço | CPU SBC / RTPengine | Pico RSS SBC | p99 SIP do gerador | Maior p99 RTP entre os recortes | Situação |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Tracefs | 107,32 / 101,19 s | 449,87 MiB | 24,581 ms | 3,002 ms | Mídia aprovada no executor. Replay SIP/NG reprovado. |
+| Controle | 97,45 / 91,60 s | 450,16 MiB | 24,660 ms | 14,187 ms | Medição inválida no executor por operação NG fora da janela. |
+
+O replay do controle aprovou o ciclo SIP/NG monotônico, as 1.704 origens CDR e a continuidade dos 25.628.162 registros de cabeçalhos RTP. O primeiro dos três recortes de mídia reprovou. O replay manteve o veredito original de medição inválida. O delta bruto de CPU do SBC foi +10,1%. A carga observada no gerador variou de 30,067% no controle a 37,056% no braço tracefs. A diferença de qualidade RTP e os gates recusados tornam o custo da instrumentação inconclusivo. O SHA-256 do resultado do controle é `8ef784331e7cf9fa168e17f03d40fa873dd57138885734751ff2e532d476d0cc`. SHA-256 do replay `675c9c7b5f35d48eee32bcfd0beb62413fc33401fa9e3a913c6e0a62cd8216eb`.
+
+O próximo diagnóstico deve conferir se a espera acompanha a vCPU ou a instância ao reatribuir a afinidade dentro do mesmo orçamento de quatro CPUs. Correlacione atividade de softirq e do escalonador no guest e no host. Para a espera antes do wakeup, obtenha timestamps de enfileiramento UDP e de leitura por TID, além de métricas de profundidade, antes de atribuir o atraso a mutexes ou ao epoll. Os resultados de três recortes e as entradas da análise estão no diretório da rodada. O [auditor experimental bf26f045](https://github.com/rafaelvalquer/Luminor_SBC/blob/bf26f045/research/performance-lab-v3/capacity/audit_bridge_engine_sched.py) recebe o JSON do auditor de drenagem com `--first-rtp-only --pause-report RELATORIO.json`.
 
 ## Resumo comparativo por bancada
 
