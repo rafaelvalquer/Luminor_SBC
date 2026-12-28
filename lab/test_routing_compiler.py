@@ -326,6 +326,46 @@ class RoutingCompilerTest(unittest.TestCase):
                                                 env=env, capture_output=True)
                         self.assertEqual(result.returncode, expected, result.stderr)
 
+    def test_fixed_opus_capability_and_leg_selection(self):
+        profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        profile["routes"][0]["media_profile"] = "voice"
+        base = {"caller": "rtp", "callee": "rtp", "telephone_event": False}
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "profile.json"
+            artifact = source.with_name("opensips.cfg")
+            command = [sys.executable, COMPILER, source, "--out", artifact]
+            for caller, callee in (("PCMA", "opus"), ("opus", "PCMA")):
+                with self.subTest(caller=caller):
+                    voice = {**base, "allowed_codecs": [caller], "transcode_to": callee}
+                    profile["media_profiles"] = {"voice": voice}
+                    source.write_text(json.dumps(profile), encoding="utf-8")
+                    self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+                    subprocess.run([*command, "--negotiated-v3"], check=True)
+                    cfg = artifact.read_text(encoding="utf-8")
+                    self.assertIn("# luminor-requires: fixed-transcode-opus-v3\n", cfg)
+                    self.assertIn(f'$b2b_logic.ctx(transcode_target) = "{callee}";', cfg)
+                    self.assertIn(f'$b2b_logic.ctx(transcode_source) = "{caller}";', cfg)
+                    self.assertEqual(cfg.count('$var(transcode_offer_codec) = $b2b_logic.ctx(transcode_target);'), 2)
+                    self.assertIn('b2b_has_fixed_audio_codec($var(transcode_offer_codec))', cfg)
+                    self.assertIn('codec-except-PCMA codec-mask-PCMA codec-transcode-opus/48000/2"', cfg)
+                    self.assertIn('codec-except-opus codec-mask-opus codec-transcode-PCMA"', cfg)
+                    artifact.unlink()
+                    for changes in ({"strict_rtp_payloads": False}, {"telephone_event": True}, {"callee": "sdes"},
+                                    {"allowed_codecs": ["PCMU"]}, {"allowed_codecs": [caller, callee]}):
+                        profile["media_profiles"]["voice"] = {**voice, **changes}
+                        source.write_text(json.dumps(profile), encoding="utf-8")
+                        self.assertNotEqual(subprocess.run([*command, "--negotiated-v3"], capture_output=True).returncode, 0)
+                        self.assertFalse(artifact.exists())
+            for caller in ("PCMA", "PCMU"):
+                profile["media_profiles"] = {"voice": {**base, "allowed_codecs": [caller], "transcode_to": "G729"}}
+                source.write_text(json.dumps(profile), encoding="utf-8")
+                subprocess.run(command, check=True)
+                legacy = artifact.read_bytes()
+                artifact.unlink()
+                subprocess.run([*command, "--negotiated-v3"], check=True)
+                self.assertEqual(artifact.read_bytes(), legacy)
+                artifact.unlink()
+
     def test_transcode_policy_is_directional_and_fails_closed(self):
         profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
         transcode = {"caller": "rtp", "callee": "rtp", "allowed_codecs": ["PCMU"],

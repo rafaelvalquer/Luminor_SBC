@@ -172,7 +172,7 @@ def render_header_rules(rules, inbound, number):
 
 
 def simulate_headers(profile, inbound, raw, response_number=None, *, caller_number=None, instant=None, call_id=None,
-                     rc2_affinity=False):
+                     rc2_affinity=False, negotiated_v3=False):
     if len(raw) > 65535 or b"\x00" in raw:
         raise ValueError("SIP message must be UTF-8 text of at most 65535 bytes")
     original = raw.decode("utf-8")
@@ -223,7 +223,8 @@ def simulate_headers(profile, inbound, raw, response_number=None, *, caller_numb
     number = response_number if response else request[1]
     if instant is None:
         instant = int(time.time())
-    (_, _, _, _, _, _, routes, _, _, _, _, _, _, plan, _, header_rules) = read_profile(profile, rc2_affinity=rc2_affinity)
+    (_, _, _, _, _, _, routes, _, _, _, _, _, _, plan, _, header_rules) = read_profile(
+        profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
     v2 = plan is not None and not any(route.inbound == inbound and not route.v2 for route in routes)
     if v2:
         if not response:
@@ -236,9 +237,11 @@ def simulate_headers(profile, inbound, raw, response_number=None, *, caller_numb
                 call_id = identifiers[0]
         if caller_number is None:
             raise ValueError("V2 preview requires the original caller number")
-        decision = simulate_v2(profile, inbound, caller_number, number, instant, call_id, rc2_affinity=rc2_affinity)
+        decision = simulate_v2(profile, inbound, caller_number, number, instant, call_id,
+                               rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
     else:
-        decision = simulate(profile, inbound, number, instant, call_id, rc2_affinity=rc2_affinity)
+        decision = simulate(profile, inbound, number, instant, call_id,
+                            rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
     if decision["selected"] is None:
         raise ValueError("INVITE has no configured destination")
     if v2:
@@ -290,6 +293,10 @@ class MediaProfile:
     dtmf_info_leg: str | None
     transcoding_engine: str = "standard"
     transcode_to: str | None = None
+
+    @property
+    def uses_fixed_opus(self):
+        return self.transcode_to in ("opus", "PCMA")
 
     @property
     def uses_sdes(self):
@@ -1864,6 +1871,8 @@ route[luminor_secure_media_leg] {
 }
 '''
     if transcode_profiles:
+        fixed_opus = any(profile.uses_fixed_opus for profile in transcode_profiles.values())
+        callee_codec = '$b2b_logic.ctx(transcode_target)' if fixed_opus else '"G729"'
         request_checks += '''    if ($b2b_logic.ctx(transcode_source) != NULL) {
         if (is_method("UPDATE|PRACK") && $rb != NULL) {
             b2b_send_reply(488, "Unsupported Transcoding Offer");
@@ -1872,7 +1881,7 @@ route[luminor_secure_media_leg] {
         if (is_method("INVITE")) {
             $var(transcode_offer_codec) = $b2b_logic.ctx(transcode_source);
             if ($b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) {
-                $var(transcode_offer_codec) = "G729";
+                $var(transcode_offer_codec) = ''' + callee_codec + ''';
             }
             if (!route(luminor_transcode_offer)) {
                 b2b_send_reply(488, "Unsupported Transcoding Offer");
@@ -1885,7 +1894,7 @@ route[luminor_secure_media_leg] {
         $rs > 100 && $rs < 300 && ($rb != NULL || $rs >= 200)) {
         $var(transcode_offer_codec) = $b2b_logic.ctx(transcode_source);
         if ($b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) {
-            $var(transcode_offer_codec) = "G729";
+            $var(transcode_offer_codec) = ''' + callee_codec + ''';
         }
         if (!route(luminor_transcode_offer)) {
             if ($rs >= 200) {
@@ -1897,8 +1906,21 @@ route[luminor_secure_media_leg] {
 '''
         config += '''
 route[luminor_transcode_offer] {
-    if (!has_body("application/sdp") || !b2b_has_valid_rtp() || $(rb{sdp.line,m,1}) != NULL ||
+''' + ('''    if ($b2b_logic.ctx(transcode_target) == "PCMA" || $b2b_logic.ctx(transcode_target) == "opus") {
+        if (route(luminor_fixed_opus_offer)) { return(1); }
+        return(-1);
+    }
+''' if fixed_opus else "") + '''    if (!has_body("application/sdp") || !b2b_has_valid_rtp() || $(rb{sdp.line,m,1}) != NULL ||
         !codec_exists($var(transcode_offer_codec), "8000")) {
+        return(-1);
+    }
+    return(1);
+}
+'''
+        if fixed_opus:
+            config += '''
+route[luminor_fixed_opus_offer] {
+    if (!has_body("application/sdp") || !b2b_has_fixed_audio_codec($var(transcode_offer_codec))) {
         return(-1);
     }
     return(1);
@@ -2097,7 +2119,7 @@ def read_codec_list(profile, field, values):
     return tuple(values)
 
 
-def read_media_profiles(settings, *, rc2_affinity=False):
+def read_media_profiles(settings, *, rc2_affinity=False, negotiated_v3=False):
     if not isinstance(settings, dict):
         raise ValueError("media_profiles must be an object keyed by profile name")
     profiles = {}
@@ -2147,9 +2169,14 @@ def read_media_profiles(settings, *, rc2_affinity=False):
             raise ValueError(f"{name}: transcoding_engine must be standard or luminor_optimized")
         transcode_to = entry.get("transcode_to")
         if "transcode_to" in entry:
-            if transcode_to != "G729":
-                raise ValueError(f"{name}: transcode_to must be G729")
-            if legs != ("rtp", "rtp") or allowed not in (("PCMA",), ("PCMU",)) or telephone_event:
+            if negotiated_v3 and (allowed, transcode_to) in ((("PCMA",), "opus"), (("opus",), "PCMA")):
+                if legs != ("rtp", "rtp") or telephone_event or not strict_rtp_payloads:
+                    raise ValueError(f"{name}: fixed PCMA/Opus requires RTP/RTP, strict RTP payloads and telephone_event false")
+            elif transcode_to != "G729":
+                if not negotiated_v3:
+                    raise ValueError(f"{name}: transcode_to must be G729")
+                raise ValueError(f"{name}: unsupported fixed codec pair")
+            elif legs != ("rtp", "rtp") or allowed not in (("PCMA",), ("PCMU",)) or telephone_event:
                 raise ValueError(f"{name}: transcode_to requires RTP/RTP, one G.711 codec and telephone_event false")
         profiles[name] = MediaProfile(*legs, allowed, preferred, telephone_event, strict_rtp_payloads,
                                       sip_info_to_rtp, rtp_to_sip_info, dtmf_info_leg, engine, transcode_to)
@@ -2158,6 +2185,7 @@ def read_media_profiles(settings, *, rc2_affinity=False):
 
 def render_media_profiles(profiles):
     lines = []
+    fixed_opus = any(profile.uses_fixed_opus for profile in profiles.values())
     for name, profile in sorted(profiles.items()):
         lines.extend([
             f'    if ($var(media_profile) == "{name}") {{',
@@ -2180,17 +2208,22 @@ def render_media_profiles(profiles):
         if profile.transcode_to:
             source, = profile.allowed
             target = profile.transcode_to
+            offer_route = "luminor_fixed_opus_offer" if profile.uses_fixed_opus else "luminor_transcode_offer"
+            source_spec = "opus/48000/2" if source == "opus" else source
+            target_spec = "opus/48000/2" if target == "opus" else target
             flags_for_leg = "replace-origin replace-session-connection codec-strip-full"
             lines.extend([
                 f'        $var(transcode_offer_codec) = "{source}";',
-                '        if (!route(luminor_transcode_offer)) {',
+                f'        if (!route({offer_route})) {{',
                 '            send_reply(488, "Unsupported Transcoding Offer");',
                 '            exit;',
                 '        }',
                 f'        $b2b_logic.ctx(transcode_source) = "{source}";',
-                f'        $rtp_relay = "{flags_for_leg} codec-except-{source} codec-mask-{source} codec-transcode-{target}";',
-                f'        $rtp_relay_peer = "{flags_for_leg} codec-except-{target} codec-mask-{target} codec-transcode-{source}";',
+                f'        $rtp_relay = "{flags_for_leg} codec-except-{source} codec-mask-{source} codec-transcode-{target_spec}";',
+                f'        $rtp_relay_peer = "{flags_for_leg} codec-except-{target} codec-mask-{target} codec-transcode-{source_spec}";',
             ])
+            if fixed_opus:
+                lines.append(f'        $b2b_logic.ctx(transcode_target) = "{target}";')
         elif profile.allowed:
             checks = " || ".join(f'codec_exists("{codec}")' for codec in profile.allowed)
             lines.extend([
@@ -2418,7 +2451,7 @@ def lower_routing_plan(plan, trunk_policies, trunks, groups, profiles, legacy_ro
     return routes
 
 
-def read_profile(profile, *, rc2_affinity=False):
+def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False):
     fields = ("listener", "trunks", "routes")
     if isinstance(profile, dict) and "routing_v2" in profile:
         fields += ("routing_v2",)
@@ -2463,7 +2496,7 @@ def read_profile(profile, *, rc2_affinity=False):
     if any(ip == profile.get("advertised_ip") for _, ip, _, _ in trunks.values()):
         raise ValueError("advertised_ip must be distinct from the trunk addresses")
     group_limits = read_ip_group_limits(profile.get("ip_groups", {}), trunks)
-    profiles = read_media_profiles(profile.get("media_profiles", {}), rc2_affinity=rc2_affinity)
+    profiles = read_media_profiles(profile.get("media_profiles", {}), rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
     transports = sorted({transport for _, _, _, transport in trunks.values()})
     if ("tls" in transports) != ("tls" in profile):
         raise ValueError("TLS trunks and the top-level TLS settings must be configured together")
@@ -2826,8 +2859,9 @@ def enable_routing_attempts(config, node, journal, trace_journal, *, admission=F
     return config + template.replace("@NODE@", node)
 
 
-def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=False, engine_session_limits=None, routing_trace=False,
-                    routing_admission=False, routing_unmatched=False, routing_availability=False, trace_provenance=False):
+def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=False, negotiated_v3=False,
+                    engine_session_limits=None, routing_trace=False, routing_admission=False, routing_unmatched=False,
+                    routing_availability=False, trace_provenance=False):
     if engine_session_limits is None:
         engine_session_limits = {}
     if engine_session_limits and not rc2_affinity:
@@ -2837,7 +2871,7 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
             raise ValueError("engine session limits require a supported RC.2 engine and a positive signed 32-bit integer")
     (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows,
      caps, session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization,
-     header_rules) = read_profile(profile, rc2_affinity=rc2_affinity)
+     header_rules) = read_profile(profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
     advertised_ip = profile.get("advertised_ip")
     setup_timeout = profile.get("setup_timeout_seconds")
     if setup_timeout is not None:
@@ -3057,6 +3091,8 @@ event_route[E_RTPENGINE_NOTIFICATION] {
         config = f"{RETRY_CALLER_ID_REQUIREMENT}\n{config}"
     if any(profile.transcode_to for profile in profiles.values()):
         config = f"{FIXED_TRANSCODE_REQUIREMENT}\n{config}"
+    if any(profile.uses_fixed_opus for profile in profiles.values()):
+        config = f"# luminor-requires: fixed-transcode-opus-v3\n{config}"
     check_v2_artifact_size(profile, config)
     return config
 
@@ -3129,9 +3165,9 @@ def evaluate_v2_group(group, b, instant, call_id):
     return evaluate_group_members(group, tariff_number, instant, call_id)
 
 
-def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None, *, rc2_affinity=False):
+def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None, *, rc2_affinity=False, negotiated_v3=False):
     (listener, trunks, _, caller_id, _, _, routes, _, _, _, _, _, _, plan, normalization, _) = read_profile(
-        profile, rc2_affinity=rc2_affinity)
+        profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
     if plan is None or inbound not in trunks or trunks[inbound][0] != "inbound":
         raise ValueError("V2 simulation requires a V2 profile and a configured ingress")
     if any(not route.v2 and route.inbound == inbound for route in routes):
@@ -3246,9 +3282,9 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None,
     return decision
 
 
-def simulate(profile, inbound, number, instant, call_id=None, *, rc2_affinity=False):
+def simulate(profile, inbound, number, instant, call_id=None, *, rc2_affinity=False, negotiated_v3=False):
     listener, trunks, _, _, _, transports, routes, *_, number_normalization, _ = read_profile(
-        profile, rc2_affinity=rc2_affinity)
+        profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
     if "tls" in transports:
         tls_parameters(profile["tls"], listener, trunks)
     if inbound not in trunks or trunks[inbound][0] != "inbound":
@@ -3477,6 +3513,7 @@ def main():
     parser.add_argument("--cdr-generation", help="128-bit hexadecimal seed for the per-start CDR generation")
     parser.add_argument("--sip-ladder-trunk", action="append", default=[],
                         help="trace SIP metadata for this authorized inbound trunk via local HEP")
+    parser.add_argument("--negotiated-v3", action="store_true", help="enable fixed PCMA/Opus profiles on a negotiated-v3 runtime")
     parser.add_argument("--register", action="store_true", help="enable the local P1 registrant database")
     rc2_mode = parser.add_mutually_exclusive_group()
     rc2_mode.add_argument("--rc2-affinity", action="store_true", help="enable fixed local RC.2 RTPengine sets for lab output")
@@ -3556,7 +3593,9 @@ def main():
             and any(isinstance(entry, dict) and "transcoding_engine" in entry for entry in media.values())
         )
         rc2_affinity = args.rc2_affinity or rc2_draft
+        negotiated_v3 = args.negotiated_v3
         config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"), rc2_affinity=rc2_affinity,
+                                 negotiated_v3=negotiated_v3,
                                  ng_context_identity=args.ng_context_identity,
                                  engine_session_limits=engine_session_limits,
                                  routing_trace=args.routing_trace or (observability is not None and observability[0] == "standard"),
@@ -3575,7 +3614,8 @@ def main():
         if simulation:
             instant = tariff_time(args.at) if args.at is not None else int(time.time())
             evaluate = simulate_v2 if args.simulate_v2 else simulate
-            result = evaluate(profile, *simulation, instant, args.call_id, rc2_affinity=rc2_affinity)
+            result = evaluate(profile, *simulation, instant, args.call_id,
+                              rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
             if rc2_draft and result["selected"] is not None:
                 media_name = result.get("media_profile") if args.simulate_v2 else result["selected"].get("media_profile")
                 result["requested_transcoding_engine"] = media.get(media_name, {}).get("transcoding_engine", "standard")
@@ -3593,7 +3633,7 @@ def main():
                 instant = tariff_time(args.at) if args.at is not None else None
                 result = simulate_headers(profile, inbound, message.read(65536), number,
                                           caller_number=args.caller_number, instant=instant, call_id=args.call_id,
-                                          rc2_affinity=rc2_affinity)
+                                          rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
             result["profile_sha256"] = sha256(raw_profile).hexdigest()
             result["artifact_sha256"] = sha256(config.encode("utf-8")).hexdigest()
             print(json.dumps(result))
