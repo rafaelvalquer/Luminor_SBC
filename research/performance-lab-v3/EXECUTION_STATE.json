@@ -406,14 +406,45 @@
       "stable_rtp_directions": 3268
     },
     "bridge_4x1_c832": {
-      "classification": "EM_EXECUCAO",
+      "classification": "PASS_EXPLORATORIO_ELEGIVEL",
       "directory": "E:/Luminor-SBC-evidence/bridge-c832-w90-i4-20261228-040815-02b3cf6461",
+      "result_sha256": "4a03cba10ee8039a3e92d2721e36356faf87c7a6aa037c36ed14da59ca25acff",
+      "clock_audit_sha256": "5494d2d80727f23f2c906d751ba2d49fac1cfdb65f617b295ec69d08e405e54b",
+      "eligibility_sha256": "28f3380555b09eefef9f3e8174894f9a7954d053a74a558d2cee6cfec3700d15",
       "calls_requested": 832,
       "configured_caps": 10,
       "seconds": 90,
+      "instances": 4,
+      "active_average": 833.017,
+      "calls_completed": 1784,
+      "cdr_events": 8920,
+      "residual_ng_sessions": 0,
+      "sbc_cpu_seconds": 114.42,
+      "sbc_cpu_us_per_ng_packet": 15.450365599238419,
+      "sbc_peak_rss_mib": 459.21,
+      "sustained_sip_monotonic_p99_ms": 7.983264,
+      "maximum_rtp_direction_p99_ms": 3.804,
+      "jitter_max_ms": {"ingress": 6.396, "egress": 6.402},
+      "rtp_records": 29685762,
+      "stable_rtp_directions": 3428
+    },
+    "bridge_4x1_c1000_90_preflight": {
+      "classification": "BLOCKED_PREFLIGHT_JANELA_INSUFICIENTE",
+      "directory": "E:/Luminor-SBC-evidence/bridge-c1000-w90-i4-20261228-042120-00e936900f",
+      "executor_log_sha256": "afe10a6edd2816e9b10ee956e283a669cdafe02ab26ff059cd285f388e59b75e",
+      "seconds": 90,
+      "call_duration_seconds": 100,
+      "calls_attempted": 0
+    },
+    "bridge_4x1_c1000": {
+      "classification": "EM_EXECUCAO",
+      "directory": "E:/Luminor-SBC-evidence/bridge-c1000-w120-i4-20261228-042255-110afd7608",
+      "calls_requested": 1000,
+      "configured_caps": 10,
+      "seconds": 120,
       "instances": 4
     },
-    "next": "Auditar o Bridge 4x1 em c832/90 s após a aprovação de c752. A comparação de CPU em c688 segue inconclusiva. Qualificar a captura RTP monotônica e medir sua sobrecarga antes de confirmar janelas sustentadas."
+    "next": "Auditar o Bridge 4x1 em c1000/120 s após a aprovação de c832. A comparação de CPU em c688 segue inconclusiva. Qualificar a captura RTP monotônica e medir sua sobrecarga antes de confirmar janelas sustentadas."
   },
   "ryzen_full_pass_through": {
     "classification": "PASS_FUNCIONAL_C32_PCMU_G729",

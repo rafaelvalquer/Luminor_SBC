@@ -2,7 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
-| FULL-SBC-RYZEN-BRIDGE-4x1-c688 | PASS exploratório 4×1, comparação inválida | A candidata aprovou c688, c720 e c752 por 90 s a 10 CAPS. O 1×4 da mesma revisão reprovou em c688. O c832 do 4×1 está em execução. [Resultados](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível) |
+| FULL-SBC-RYZEN-BRIDGE-4x1-c688 | PASS exploratório 4×1, comparação inválida | A candidata aprovou c688, c720, c752 e c832 por 90 s a 10 CAPS. O 1×4 da mesma revisão reprovou em c688. O c1000 do 4×1 está em execução. [Resultados](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível) |
 | FULL-SBC-HOSTINGER-RC2-CORRECTED-26 | Standard PASS exploratório, Luminor FAIL de rota | Os braços concluíram 7.800 chamadas cada. O Luminor excedeu 5 ms de p99 interno nas duas classes. O Standard teve cauda RTP no replay diagnóstico. A ordem inversa requer espaço para captura. [Resultados](results/HOSTINGER-RC2-BYE.md#luminor-corrigido-na-mesma-oferta-de-26-caps) |
 | FULL-SBC-P4-CLOCK-RYZEN-c688 | PASS exploratório em duas ordens | Os quatro braços passaram com PCAP, CDR e observação qualificados. CPU do SBC por pacote caiu 11,13% e 12,95% no 2×2, com RSS maior e efeito variável no p99. [Evidências](results/SBC-COMPLETO.md#repetição-em-ordem-inversa) |
 | FULL-SBC-P4-BRIDGE-RYZEN-c688 | PASS exploratório 2×2 | 10 CAPS em 90 s, 1.640 chamadas, 8.200 marcos CDR. Sete gates passaram, com captura contínua e CPU dos serviços conciliada. Comparação requer controle e repetição. [Resultado](results/SBC-COMPLETO.md#bridge-p4-em-carga-com-cdr-e-console-no-ryzen) |

@@ -371,6 +371,12 @@ O 4×1 aprovou c752/90 s a 10 CAPS, 64 sessões nominais acima do seu c688/90 s,
 
 Os replays passaram com 25.628.162 registros RTP, 3.268 direções estáveis, 31.128 datagramas SIP/NG e as 1.704 origens CDR. SHA-256 do resultado `3dc972aefca1cd30d7ce87b58142a8020cb68ba5e5ad7b616ba86f6049f397a1`, replay `51f9d1510f38bbb53bec45bcaa27c75430b3d51488101014b0eab3a9dbe57903` e qualificação `c809cd118ea68abef30bc2720264074396218751cdb124b57fa7bed1e2643465`. O próximo degrau c832/90 s está em execução em `E:/Luminor-SBC-evidence/bridge-c832-w90-i4-20261228-040815-02b3cf6461`.
 
+O 4×1 aprovou c832/90 s a 10 CAPS, com média de 833,017 sessões, 1.784 chamadas concluídas e 8.920 eventos CDR. O SBC drenou a zero. A CPU dos processos SBC foi de 114,42 s, com 15,450 µs por pacote NG e 459,21 MiB de RSS de pico. O gerador usou 34,677% do seu orçamento. O p99 de ingresso SIP monotônico foi de 7,983 ms, o maior p99 RTP por direção de 3,804 ms e o jitter máximo de 6,396/6,402 ms. O avanço nominal de c688 a c832 na janela de 90 s foi de 20,93%.
+
+Os replays aprovaram 29.685.762 registros RTP, 3.428 direções estáveis, 32.617 datagramas SIP/NG e as 1.784 origens CDR. SHA-256 do resultado `4a03cba10ee8039a3e92d2721e36356faf87c7a6aa037c36ed14da59ca25acff`, replay `5494d2d80727f23f2c906d751ba2d49fac1cfdb65f617b295ec69d08e405e54b` e qualificação `28f3380555b09eefef9f3e8174894f9a7954d053a74a558d2cee6cfec3700d15`.
+
+O pré-teste de c1000/90 s encerrou com zero tentativas, pois a janela precisa cobrir a duração de 100 s por chamada e o intervalo de drenagem da fixture. O log foi preservado em `E:/Luminor-SBC-evidence/bridge-c1000-w90-i4-20261228-042120-00e936900f`, SHA-256 `afe10a6edd2816e9b10ee956e283a669cdafe02ab26ff059cd285f388e59b75e`. O c1000/120 s está em execução em `E:/Luminor-SBC-evidence/bridge-c1000-w120-i4-20261228-042255-110afd7608`, com 10 CAPS e o mesmo orçamento.
+
 ## Resumo comparativo por bancada
 
 **Ryzen 9 5950X, Docker/WSL2.** Os patamares abaixo usam o SBC completo com o plano administrativo em execução. CPU em segundos dos processos do SBC e memória como RSS de pico do SBC. Os p99 SIP usam a captura monotônica de ingresso na janela sustentada e os RTP são os maiores por direção nos recortes. O jitter é o maior estimador por fluxo entre os recortes. Os replays das janelas aprovadas preservaram a sequência RTP na janela válida.
@@ -378,7 +384,7 @@ Os replays passaram com 25.628.162 registros RTP, 3.268 direções estáveis, 31
 | Cenário e orçamento SBC | Referência anterior | Melhor ponto da campanha | CAPS / janela | CPU / memória | SIP / RTP p99 | Jitter máx. entrada / saída | Comparação ou primeiro limite |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Bridge, 4 vCPUs | c2000 legado, 10 CAPS/300 s, três shards e RTP amostral. Âncora completa c688/90 s | 2×2 c688 | 10,0033 / 300 s | 369,210 s / 380,02 MiB | 13,180 / 2,964 ms | 5,734 / 6,113 ms | c720/90 s excedeu o gate RTP. Em c688/90 s, 2×2 reduziu CPU por pacote em 11,13% e 12,95% frente ao 1×4 nas duas ordens. As duas janelas de 1.800 s ficaram inválidas. |
-| Bridge 4×1, 4 vCPUs | 4×1 c688/90 s | 4×1 c752 | 10,000 / 90 s | 101,54 s / 451,45 MiB | 5,513 / 4,245 ms | 6,118 / 6,247 ms | Mais 64 sessões nominais aprovadas nessa duração. Dois controles 1×4 ficaram inválidos. O c832 está em execução. |
+| Bridge 4×1, 4 vCPUs | 4×1 c688/90 s | 4×1 c832 | 10,000 / 90 s | 114,42 s / 459,21 MiB | 7,983 / 3,804 ms | 6,396 / 6,402 ms | Mais 144 sessões nominais aprovadas nessa duração. Dois controles 1×4 ficaram inválidos. O c1000 está em execução. |
 | Pass-through PCMU, 4 vCPUs | c500 legado, 10 CAPS/60 s e RTP amostral | 2×2 c496 | 10,000 / 60 s | 57,75 s / 361,43 MiB | 4,827 / 1,168 ms | 5,305 / 5,309 ms | 1×4 e repetição 2×2 reprovaram recortes RTP nesse patamar. |
 | Pass-through G.729, 4 vCPUs | c500 legado, 10 CAPS/60 s e RTP amostral | 2×2 c496 | 10,000 / 60 s | 54,61 s / 363,73 MiB | 3,625 / 3,119 ms | 4,803 / 4,805 ms | −21,51% de CPU por pacote e +10,39% de RSS em um par válido. O 2×2 repetiu a aprovação. c520 reprovou a cauda RTP. |
 | Pass-through G.729, 8 vCPUs | Controle 1×8 equivalente ao 2×4 | 1×8 c496 | 10,000 / 60 s | 117,28 s / 334,54 MiB | 7,209 / 3,143 ms | 14,388 / 14,391 ms | 2×4 teve medição inválida por ordem SIP/NG e uma inversão RTP. |
