@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A [matriz de consolidação](results/CONSOLIDACAO-FINAL.md) inventaria 14 branches e separa o legado, as séries candidatas e o diagnóstico. O primeiro par direto Bridge c2000/300 s a 10 CAPS está em andamento no Ryzen com 1×4 e 4×1. As duas tentativas com 60 s foram recusadas antes das chamadas.
+
 A sonda UDP passou no Bridge completo c32 da NG 22252. O maior atraso até recvmsg teve sobreposição conservadora de ao menos 1,082 ms com a espera pronta do poller. O c752 exige mais capacidade na coleta e nova contraprova. [Evidências](results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32)
 
 O canário de ciclo de vida do runtime selado aprovou reoferta, dez reciclagens por braço e 336 eventos por braço. Strace confirmou bind/close, e o braço tracefs vinculou o TID de mídia ao guest. A integração experimental ainda precisa capturar uma janela restrita no Bridge completo c32. [Evidências](results/SBC-COMPLETO.md#reoferta-e-reciclagem-no-rtpengine-selado)

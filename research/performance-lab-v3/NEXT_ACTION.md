@@ -1,5 +1,7 @@
 # Próxima ação
 
+Conclua o par Bridge c2000/300 s a 10 CAPS no Ryzen e audite sinalização, captura contínua, CDR, bancada e resíduos. Preserve as tentativas c2000/60 s como preflight recusado. Suba a carga apenas após dois braços elegíveis. Em caso de falha, identifique o primeiro gate e refine entre a maior aprovação do Perfil F e a falha observada. [Consolidação](results/CONSOLIDACAO-FINAL.md)
+
 A sonda passou na NG 22252 do Bridge completo c32. O maior atraso antes de recvmsg coincidiu com uma espera pronta de 1,720 ms do mesmo poller. Parametrize o buffer selado e a leitura do cabeçalho para a coleta em c752, com limite explícito de 131.072 slots e validação de saturação. A primeira captura histórica c752 teve 73.496 eventos da NG 22252 incluindo guardas. Requalifique os gates de captura e o comparador no c32 com o novo tamanho, depois rode a contraprova c752/90 s no primeiro recorte, com controle equivalente e ordem invertida. Preserve os gates SIP/NG e a exclusão de capacidade dos braços instrumentados. [Evidências](results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32)
 
 O tracefs passou no segundo recorte c752/90 s. Nesse recorte a cauda não reapareceu. O primeiro recorte dos dois braços voltou a ter pausas com ingresso ativo. Registre a ocupação no despacho para distinguir atraso antes da recepção, espera pronta e processamento em espaço de usuário. [Evidências](results/SBC-COMPLETO.md#tracefs-no-segundo-recorte-rtp)
