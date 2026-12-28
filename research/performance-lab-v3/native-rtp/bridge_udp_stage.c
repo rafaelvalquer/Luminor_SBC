@@ -18,7 +18,7 @@
 #include <time.h>
 #include <unistd.h>
 
-/* Exclusivo para a fixture PCMA em loopback de verify_bridge_udp_stage.py. */
+/* Exclusivo para diagnóstico PCMA em loopback nas bancadas autorizadas. */
 enum { FRAME_SIZE = 172, FIRST_MEDIA = 30000, LAST_MEDIA = 30099, MAX_RECORDS = 4096 };
 enum { BUFFER_RECORDS = 8192, RECV_STAGE = 1, SEND_STAGE = 2 };
 enum { TRACKED_FDS = 8192, FD_PORT_MASK = 0xffff, FD_BUSY = 0x10000,
@@ -41,12 +41,19 @@ struct buffered_log {
     struct buffered_record records[BUFFER_RECORDS];
 };
 
+struct capture_window {
+    _Atomic uint64_t start_ns;
+    _Atomic uint64_t end_ns;
+};
+
 _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "little-endian required");
 _Static_assert(ATOMIC_INT_LOCK_FREE == 2, "lock-free uint32 required");
 _Static_assert(ATOMIC_LONG_LOCK_FREE == 2, "lock-free uint64 required");
 _Static_assert(offsetof(struct buffered_log, records) == 32, "wire header stride");
 _Static_assert(sizeof(struct buffered_record) == 216, "wire record stride");
 _Static_assert(offsetof(struct buffered_record, packet) == 40, "wire payload offset");
+_Static_assert(sizeof(struct capture_window) == 16, "capture control stride");
+_Static_assert(sizeof(struct buffered_log) % _Alignof(struct capture_window) == 0, "capture control alignment");
 
 static ssize_t (*next_recvmsg)(int, struct msghdr *, int);
 static ssize_t (*next_sendmsg)(int, const struct msghdr *, int);
@@ -57,6 +64,9 @@ static int (*next_dup3)(int, int, int);
 static int output = -1;
 static atomic_uint record_count;
 static struct buffered_log *buffer;
+static const struct capture_window *window;
+static uint32_t media_address = INADDR_LOOPBACK;
+static uint16_t media_first = FIRST_MEDIA, media_last = LAST_MEDIA;
 static int track_ports;
 static _Atomic uint64_t port_by_fd[TRACKED_FDS];
 
@@ -66,7 +76,22 @@ static void fail(const char *message)
     _exit(126);
 }
 
-static void open_buffer(const char *fd_text)
+static void p4_scope(const char *ports)
+{
+    char *delimiter, *end;
+    errno = 0;
+    unsigned long first = strtoul(ports, &delimiter, 10);
+    if (errno || delimiter == ports || *delimiter != ':' || first < 32000 || first > UINT16_MAX)
+        fail("bridge-udp-stage: início de faixa P4 inválido\n");
+    unsigned long last = strtoul(delimiter + 1, &end, 10);
+    if (errno || end == delimiter + 1 || *end || last < first || last > UINT16_MAX)
+        fail("bridge-udp-stage: fim de faixa P4 inválido\n");
+    media_address = UINT32_C(0xc0a83814);
+    media_first = (uint16_t)first;
+    media_last = (uint16_t)last;
+}
+
+static void open_buffer(const char *fd_text, int bounded)
 {
     char *tail;
     errno = 0;
@@ -77,10 +102,11 @@ static void open_buffer(const char *fd_text)
     struct stat info;
     int seals = fcntl(fd, F_GET_SEALS);
     const int required = F_SEAL_GROW | F_SEAL_SHRINK;
+    size_t length = sizeof(*buffer) + (bounded ? sizeof(*window) : 0);
     if (seals < 0 || (seals & required) != required || fstat(fd, &info) != 0 ||
-            !S_ISREG(info.st_mode) || info.st_size != (off_t)sizeof(*buffer))
+            !S_ISREG(info.st_mode) || info.st_size != (off_t)length)
         fail("bridge-udp-stage: buffer sem tamanho fixo\n");
-    void *mapped = mmap(NULL, sizeof(*buffer), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    void *mapped = mmap(NULL, length, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     if (mapped == MAP_FAILED)
         fail("bridge-udp-stage: mmap falhou\n");
     close(fd);
@@ -90,6 +116,8 @@ static void open_buffer(const char *fd_text)
     buffer->version = 1;
     buffer->record_size = sizeof(struct buffered_record);
     buffer->capacity = BUFFER_RECORDS;
+    if (bounded)
+        window = (const struct capture_window *)((unsigned char *)mapped + sizeof(*buffer));
 }
 
 __attribute__((constructor)) static void initialize(void)
@@ -120,10 +148,16 @@ __attribute__((constructor)) static void initialize(void)
     if (tracking && strcmp(tracking, "1") != 0)
         fail("bridge-udp-stage: seleção de portas inválida\n");
     track_ports = tracking != NULL;
+    const char *p4_ports = getenv("LUMINOR_UDP_STAGE_P4_PORTS");
+    if (p4_ports) {
+        if (!fd_text || !track_ports)
+            fail("bridge-udp-stage: coleta P4 exige buffer e registro de portas\n");
+        p4_scope(p4_ports);
+    }
     if (fd_text) {
         if (path)
             fail("bridge-udp-stage: destinos de evidência incompatíveis\n");
-        open_buffer(fd_text);
+        open_buffer(fd_text, p4_ports != NULL);
         return;
     }
     if (path[0] != '/')
@@ -145,9 +179,14 @@ static uint64_t start_observation(void)
 {
     if (output < 0 && !buffer)
         return 0;
+    uint64_t first = window ? atomic_load_explicit(&window->start_ns, memory_order_acquire) : 0;
+    if (window && !first)
+        return 0;
     int saved = errno;
     uint64_t start = timestamp(CLOCK_MONOTONIC);
     errno = saved;
+    if (window && (start < first || start >= atomic_load_explicit(&window->end_ns, memory_order_relaxed)))
+        return 0;
     return start;
 }
 
@@ -158,7 +197,7 @@ static uint16_t local_media_port(const struct sockaddr *address, socklen_t lengt
     struct sockaddr_in local;
     memcpy(&local, address, sizeof(local));
     uint16_t port = ntohs(local.sin_port);
-    if (local.sin_addr.s_addr != htonl(INADDR_LOOPBACK) || port < FIRST_MEDIA || port > LAST_MEDIA)
+    if (ntohl(local.sin_addr.s_addr) != media_address || port < media_first || port > media_last)
         return 0;
     return port;
 }
@@ -313,6 +352,10 @@ static void observe(uint8_t stage, int fd, const struct msghdr *message,
         return;
     int saved = errno;
     uint64_t end = timestamp(CLOCK_MONOTONIC);
+    if (window && end > atomic_load_explicit(&window->end_ns, memory_order_relaxed)) {
+        errno = saved;
+        return;
+    }
     uint64_t wall = timestamp(CLOCK_REALTIME);
     unsigned char packet[FRAME_SIZE];
     uint16_t port = observed_port(fd, slot, before);

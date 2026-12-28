@@ -31,6 +31,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import media  # noqa: E402
+import bridge_udp_probe  # noqa: E402
 import ng  # noqa: E402
 import rtp_analysis  # noqa: E402
 import scenarios  # noqa: E402
@@ -590,6 +591,8 @@ def main() -> int:
                         help="janela de escalonamento em segundos a partir do lançamento do SIPp")
     parser.add_argument("--bridge-sched-rtp-sample", type=int, choices=(1, 2, 3),
                         help="alinha o tracefs ao recorte RTP selecionado no Bridge P4")
+    parser.add_argument("--bridge-udp-stage-so", type=Path,
+                        help="sonda UDP isolada no primeiro recorte Bridge completo c32")
     parser.add_argument("--bridge-sched-buffer-kib", type=int, default=None,
                         help="buffer tracefs por CPU, em KiB")
     parser.add_argument("--bridge-sched-cpu-occupancy", action="store_true",
@@ -676,6 +679,13 @@ def main() -> int:
         or args.bridge_sched_rtp_sample > args.rtp_sample_count
     ):
         parser.error("--bridge-sched-rtp-sample exige tracefs P4, amostra existente e janela automática")
+    if args.bridge_udp_stage_so is not None and (
+        mode != "bridge" or not args.p4_full_services or args.p4_instances != 4
+        or args.calls != 32 or args.caps != 10 or args.window != 30 or not args.bridge_engine_sched
+        or args.bridge_sched_rtp_sample != 1 or args.p4_rotate_relay_cpus
+        or not args.p4_sample_guard or args.rtp_capture != "sample" or args.rtp_sample_seconds != 1.2
+    ):
+        parser.error("--bridge-udp-stage-so exige Bridge completo c32 4×1 a 10 CAPS por 30 s, tracefs no primeiro recorte e guardas RTP")
     if args.bridge_sched_rtp_sample is not None and args.rtp_sample_seconds is not None:
         duration = args.rtp_sample_seconds
         if not 0 < duration <= P4_SCHED_SLICE_S - 2 * (P4_SCHED_RTP_MARGIN_S + rtp_guard_s):
@@ -1016,7 +1026,7 @@ def main() -> int:
 
     def spawn(name: str, cmd: list[str], log_name: str, cpus: list[int] | None = None,
               extra_env: dict | None = None, *, generator: bool = False, stdin=None,
-              clean_libs: bool = False) -> subprocess.Popen:
+              clean_libs: bool = False, pass_fds: tuple[int, ...] = ()) -> subprocess.Popen:
         log_path = out / log_name
         if cpus:
             cmd = ["taskset", "-c", ",".join(str(c) for c in cpus)] + cmd
@@ -1031,7 +1041,7 @@ def main() -> int:
         stream = log_path.open("wb")
         try:
             proc = subprocess.Popen(cmd, stdin=stdin, stdout=stream, stderr=subprocess.STDOUT, env=use_env,
-                                    cwd=str(out), start_new_session=True)
+                                    cwd=str(out), start_new_session=True, pass_fds=pass_fds)
         finally:
             stream.close()
         register(name, proc)
@@ -1114,6 +1124,7 @@ def main() -> int:
     console_started = False
     cdr_probes = {}
     sip_order_log = None
+    udp_stage = None
     try:
         rtp_offsets = rtp_sample_offsets(
             args.window, rtp_sample_duration + 2 * rtp_guard_s, args.rtp_sample_count
@@ -1169,10 +1180,20 @@ def main() -> int:
                 command = [relay_binary] + rtpengine_extra_args(
                     port, p4_layout.targets[port], int(total_runtime_s),
                     [f"--num-threads={len(daemon.cpus)}"], media_ports=(daemon.port_min, daemon.port_max))
-                proc = spawn(name, command, name + ".log", list(daemon.cpus))
+                if args.bridge_udp_stage_so and port == bridge_udp_probe.NG_PORT:
+                    library = args.bridge_udp_stage_so.resolve(strict=True)
+                    evidence = result["bridge_udp_stage"] = {"library_sha256": digest(library)}
+                    udp_stage = bridge_udp_probe.UdpProbe(
+                        library, Path(relay_binary).resolve(strict=True), daemon, evidence)
+                    proc = spawn(name, command, name + ".log", list(daemon.cpus),
+                                 udp_stage.child_env(), pass_fds=(udp_stage.fd,))
+                else:
+                    proc = spawn(name, command, name + ".log", list(daemon.cpus))
                 additional_relays[name] = proc
                 wait_ping(port, proc)
                 relay_instances[port] = (proc.pid, process_roots[proc.pid])
+                if udp_stage is not None and port == bridge_udp_probe.NG_PORT:
+                    evidence.update(relay_pid=proc.pid, relay_start_ticks=process_roots[proc.pid])
                 result["p4"]["startup"][port] = poller_snapshot(proc.pid)
             result["p4"]["processes"] = relay_instances
             initial_stats = {}
@@ -1184,6 +1205,10 @@ def main() -> int:
                     raise RuntimeError(f"executável do RTPengine divergente no NG {daemon.ng_port}")
                 loaded_runtime[daemon.ng_port] = {"executable_sha256": executable_sha256,
                                                   "loaded_libraries": mapped_shared_libraries(pid)}
+                if udp_stage is not None:
+                    loaded = str(udp_stage.library) in loaded_runtime[daemon.ng_port]["loaded_libraries"]
+                    if loaded != (daemon.ng_port == bridge_udp_probe.NG_PORT):
+                        raise RuntimeError(f"Escopo da sonda UDP divergente no NG {daemon.ng_port}")
                 relay_sockets[daemon.ng_port] = socket_inode(pid, daemon.ng_port)
                 startup = result["p4"]["startup"][daemon.ng_port]
                 if (len(startup["pollers"]) != len(daemon.cpus) or startup["io_uring_fds"]
@@ -1512,6 +1537,8 @@ def main() -> int:
                     capture_log = capture["log"].read_text(errors="replace")
                     if "listening on " in capture_log:
                         capture["start"] = now_epoch
+                        if udp_stage is not None and capture is rtp_captures[0]:
+                            udp_stage.arm(rtp_sample_duration + 2 * rtp_guard_s)
                     elif capture_proc.poll() is not None or now_epoch >= capture["requested"] + 3:
                         capture["error"] = "tcpdump não confirmou prontidão"
                 if (capture.get("error") or capture_proc.poll() is not None
@@ -1672,6 +1699,12 @@ def main() -> int:
             result["errors"].append(f"falha ao fechar instância tracefs: {exc}")
             result["failed"] = True
         cleanup()
+        if udp_stage is not None:
+            try:
+                udp_stage.finish(out)
+            except (OSError, ValueError) as exc:
+                result["errors"].append(f"falha ao exportar a sonda UDP: {exc}")
+                result["failed"] = True
         if sip_order_log is not None:
             try:
                 artifact = out / "sip-process-order.jsonl"

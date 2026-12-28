@@ -30,6 +30,21 @@ class DockerPairTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "rodada diagnóstica com sonda NG"):
                 inspect(root / "audit")
 
+    def test_rejects_packet_udp_diagnostic_from_each_marker(self):
+        markers = {
+            "launch-profile.json": {"udp_stage_diagnostic": True},
+            "bridge/bridge-udp-events.bin": {},
+            "bridge/result.json": {"bridge_udp_stage": {}},
+        }
+        for name, content in markers.items():
+            with self.subTest(name=name), TemporaryDirectory() as directory:
+                root = Path(directory)
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(content))
+                with self.assertRaisesRegex(ValueError, "diagnóstico UDP"):
+                    inspect(root / "audit")
+
     def test_rejects_process_order_diagnostic_from_each_marker(self):
         markers = {
             "launch-profile.json": {"sip_process_order": True},

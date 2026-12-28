@@ -375,6 +375,23 @@ Acrescente `-SchedCpuOccupancy` para medir a ocupação escalonada e as entradas
 
 Com `-SchedDiagnostic -SchedRtpSample 2`, o executor usa o calendário das capturas RTP para armar seis segundos de tracefs perto do segundo recorte. Audite com `python3 -B research/performance-lab-v3/capacity/audit_bridge_engine_sched.py DIRETÓRIO/bridge --rtp-sample 2`. A prova exige o PCAP exato, zero descartes e âncoras monotônicas que cubram a captura inteira, incluindo as guardas. A opção aceita os três recortes do perfil P4 e pode ser combinada com `-SchedCpuOccupancy`.
 
+#### Sonda UDP no Bridge completo c32
+
+Use o lançador [run-full-sbc-docker.ps1](run-full-sbc-docker.ps1) com o runtime selado, os binários dos serviços, o Console compilado e a raiz local de evidências.
+
+```powershell
+& ./research/performance-lab-v3/candidate/run-full-sbc-docker.ps1 `
+    -Mode bridge -Calls 32 -Window 30 -Instances 4 -Caps 10 `
+    -Runtime $runtime -ServiceBinaries $bin -ConsoleBuild $console -EvidenceRoot $evidence `
+    -SchedDiagnostic -SchedRtpSample 1 -SchedCpuOccupancy -UdpStageDiagnostic
+```
+
+O Docker compila a sonda no tmpfs e o executor a carrega somente no RTPengine NG 22252. A janela da sonda cobre o primeiro recorte RTP. O perfil de lançamento registra o opt-in e os hashes da sonda e dos componentes de coleta e auditoria. A rodada é diagnóstica e fica fora do comparador de capacidade.
+
+Audite a coleta com `python3 -B research/performance-lab-v3/native-rtp/audit_p4_udp_stage.py DIRETÓRIO/bridge`. Para a evidência de escalonamento, execute `python3 -B research/performance-lab-v3/capacity/audit_bridge_engine_sched.py DIRETÓRIO/bridge --rtp-sample 1`. Preserve os gates SIP e RTP do experimento.
+
+Com os dois relatórios, execute `python3 -B research/performance-lab-v3/native-rtp/audit_p4_udp_wait.py UDP.json SCHED.json` para cruzar os ingressos mais lentos com a maior espera pronta do mesmo poller. Em PowerShell, use `python -X utf8` ao redirecionar os relatórios. O cruzamento exige os mesmos hashes e reporta limites de sobreposição com a incerteza do relógio.
+
 #### Canário de recepção e envio UDP
 
 No Debian de laboratório, use o runtime selado e `cc`, `tcpdump`, `ip` e `unshare`. O canário usa NG real, um RTPengine, duas pernas PCMA sintéticas e namespaces privados de processos e rede. Compare os dois braços com o mesmo runtime. A fase intermediária introduz uma pausa controlada no daemon para demonstrar que o auditor distingue a espera antes de `recvmsg` do trecho posterior.

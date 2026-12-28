@@ -13,12 +13,14 @@ sched_diagnostic=${LUMINOR_DOCKER_SCHED_DIAGNOSTIC:-0}
 rotate_relay_cpus=${LUMINOR_DOCKER_ROTATE_RELAY_CPUS:-0}
 cpu_occupancy=${LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY:-0}
 sched_rtp_sample=${LUMINOR_DOCKER_SCHED_RTP_SAMPLE:-0}
+udp_stage_diagnostic=${LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC:-0}
 sip_order=${LUMINOR_DOCKER_SIP_PROCESS_ORDER:-0}
 [[ $sip_order == 0 || $sip_order == 1 ]]
 [[ $sched_diagnostic == 0 || $sched_diagnostic == 1 ]]
 [[ $rotate_relay_cpus == 0 || ( $rotate_relay_cpus == 1 && $sched_diagnostic == 1 ) ]]
 [[ $cpu_occupancy == 0 || ( $cpu_occupancy == 1 && $sched_diagnostic == 1 ) ]]
 [[ $sched_rtp_sample == 0 || ( $sched_rtp_sample =~ ^[123]$ && $sched_diagnostic == 1 ) ]]
+[[ $udp_stage_diagnostic == 0 || $udp_stage_diagnostic == 1 ]]
 [[ $quiet == 0 || ( $quiet == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ $sample_guard == 0 || ( $sample_guard == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ -z $port_reserve || $profile != standard-c16 ]]
@@ -51,6 +53,15 @@ else
     exit 2
 fi
 
+if [[ $udp_stage_diagnostic == 1 ]]; then
+    if [[ $profile != bridge || $full != 1 || $sample_guard != 1 || $sched_diagnostic != 1 ||
+        $sched_rtp_sample != 1 || $calls != 32 || $window != 30 || $instances != 4 || $caps != 10 ||
+        $rotate_relay_cpus != 0 ]]; then
+        printf '%s\n' 'A sonda UDP exige Bridge completo 4×1, c32/30 s, 10 CAPS, afinidade padrão, guardas e tracefs no primeiro recorte.' >&2
+        exit 2
+    fi
+fi
+
 [[ ! -e /evidence/bridge && ! -e /evidence/environment.txt && ! -e /scratch/bridge ]]
 [[ $(ip -o link show | awk -F': ' '{print $2}') == lo ]]
 for family in -4 -6; do
@@ -68,6 +79,13 @@ ip link set lo up
 } > /evidence/environment.txt
 
 launch=()
+if [[ $udp_stage_diagnostic == 1 ]]; then
+    udp_stage_library=/clock-bin/bridge-udp-stage.so
+    cc -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared \
+        /repo/research/performance-lab-v3/native-rtp/bridge_udp_stage.c -o "$udp_stage_library" -ldl
+    chmod 0555 "$udp_stage_library"
+    mode_args+=(--bridge-udp-stage-so "$udp_stage_library")
+fi
 if [[ $sip_order == 1 ]]; then
     [[ $full == 1 && $profile == bridge && $instances == 4 && $caps == 10 && $sched_diagnostic == 0 &&
         ${LUMINOR_DOCKER_NG_DIAGNOSTIC:-0} == 0 && ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} == 1 ]]

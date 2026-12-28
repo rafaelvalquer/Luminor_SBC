@@ -19,6 +19,7 @@ param(
     [switch]$RotateRelayCpus,
     [switch]$SchedCpuOccupancy,
     [ValidateRange(1,3)][int]$SchedRtpSample,
+    [switch]$UdpStageDiagnostic,
     [switch]$SipProcessOrder
 )
 
@@ -54,6 +55,10 @@ if ($SchedCpuOccupancy -and (!$SchedDiagnostic -or $Instances -ne 4)) {
 }
 if ($SchedRtpSample -and !$SchedDiagnostic) {
     throw 'A seleção de recorte RTP exige diagnóstico de escalonamento.'
+}
+if ($UdpStageDiagnostic -and (!$SchedDiagnostic -or $SchedRtpSample -ne 1 -or $Mode -cne 'bridge' -or
+        $Calls -ne 32 -or $Window -ne 30 -or $Instances -ne 4 -or $Caps -ne 10 -or $RotateRelayCpus)) {
+    throw 'A sonda UDP exige Bridge 4×1, c32/30 s, 10 CAPS, afinidade padrão e -SchedDiagnostic -SchedRtpSample 1.'
 }
 if ($SipProcessOrder -and ($Mode -cne 'bridge' -or $Instances -ne 4 -or $Caps -ne 10 -or
         $Calls -gt 752 -or $Window -gt 120 -or $NgDiagnostic -or $SchedDiagnostic)) {
@@ -135,6 +140,14 @@ $sources = @(
     'research/performance-lab-v3/candidate/sample_docker_lab.ps1',
     'research/performance-lab-v3/candidate/invoke-lab-native-command.ps1'
 )
+if ($UdpStageDiagnostic) {
+    $sources += @(
+        'benchmarks/capacity-cps10/generator/bridge_udp_probe.py',
+        'research/performance-lab-v3/native-rtp/bridge_udp_stage.c',
+        'research/performance-lab-v3/native-rtp/audit_bridge_udp_stage.py',
+        'research/performance-lab-v3/native-rtp/audit_p4_udp_stage.py'
+    )
+}
 $sourceHashes = [ordered]@{}
 foreach ($relative in $sources) {
     $sourceHashes[$relative] = (Get-FileHash -LiteralPath (Join-Path $repo $relative)).Hash.ToLowerInvariant()
@@ -150,6 +163,7 @@ foreach ($relative in $sources) {
     rotate_relay_cpus = [bool]$RotateRelayCpus
     sched_cpu_occupancy = [bool]$SchedCpuOccupancy
     sched_rtp_sample = $SchedRtpSample
+    udp_stage_diagnostic = [bool]$UdpStageDiagnostic
     sip_process_order = [bool]$SipProcessOrder
     shards = 8; source_sha256 = $sourceHashes
 } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM (Join-Path $out 'launch-profile.json')
@@ -232,6 +246,7 @@ try {
         '-e',"LUMINOR_DOCKER_ROTATE_RELAY_CPUS=$([int]$RotateRelayCpus.IsPresent)",
         '-e',"LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=$([int]$SchedCpuOccupancy.IsPresent)",
         '-e',"LUMINOR_DOCKER_SCHED_RTP_SAMPLE=$SchedRtpSample",
+        '-e',"LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=$([int]$UdpStageDiagnostic.IsPresent)",
         '-e',"LUMINOR_DOCKER_SIP_PROCESS_ORDER=$([int]$SipProcessOrder.IsPresent)"
     ) + $sippArgs + @(
         '--mount',"type=bind,source=$repo,target=/repo,readonly",
