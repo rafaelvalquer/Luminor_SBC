@@ -17,7 +17,7 @@ A Management API usa `/api/v1` na mesma origem. `src/api.ts` mantém timeout, si
 | `GET /network/interfaces` | `network:read`. Interfaces, MTU, flags, endereços e família | Inventário observado, sem operação de escrita Linux. |
 | `GET /call-intelligence/calls` | `siptrace:read`. `calls`, `next`; janela `from`/`to` até 31 dias; filtros, cursor `after` | Até 64 registros por página, sem total. A consulta lista chamadas com início CDR. |
 | `GET /call-intelligence/calls/detail` | `siptrace:read`. `node`, `boot`, `logical_call`. Resumo, eventos, pernas e tentativas | Rastreio SIP pode ser parcial. PDD pode estar ausente. |
-| `GET /call-intelligence/calls/routing` | `siptrace:read`. `node`, `boot`, `logical_call`. Até 64 tentativas em ordem e indicador `truncated` | Chamada sem observações retorna lista vazia. Chamada desconhecida retorna 404. Fatos que divergem da tentativa ou do horário persistidos retornam 503, como na exportação. |
+| `GET /call-intelligence/calls/routing` | `siptrace:read`. `node`, `boot`, `logical_call`. Até 64 tentativas em ordem e indicador `truncated` | Chamada sem observações retorna lista vazia. Chamada desconhecida retorna 404. Fatos que divergem da tentativa ou do horário persistidos retornam 503. Se houver um registro `r3`, a primeira tentativa inclui `evaluation.excluded_candidates` e `evaluation.passed_admission_checks`. |
 
 `system:read` atende administrador, operador e viewer. `network:read`, `media:read` e `siptrace:read` atendem administrador e operador no baseline.
 

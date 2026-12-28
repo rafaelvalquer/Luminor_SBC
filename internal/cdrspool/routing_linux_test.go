@@ -122,7 +122,53 @@ func TestRoutingJournalR2PreservesIdentityAndHistoricalBytes(t *testing.T) {
 	}
 }
 
-func TestPostgresRoutingR2ReplayAndLegacyConflict(t *testing.T) {
+func TestRoutingJournalR3DecodesOnlyObservedFirstAttempt(t *testing.T) {
+	r2 := "r2|fixture-node|" + strings.Repeat("b", 32) + "|" + strings.Repeat("a", 64) +
+		"|1|1800000000|42|pbx|route-1|operators|priority|192.0.2.25|5061|voice|standard|0|operator-2|" +
+		strings.Repeat("ab", 32)
+	r3 := "r3" + r2[2:] + "|operator-1:probe_ineligible,operator-3:number_policy|rate:trunk,session:standard_engine"
+	old, err := parseRoutingLine([]byte(r2), "fixture-node")
+	if err != nil || strings.Contains(string(old.CDR), `"evaluation"`) {
+		t.Fatalf("legacy observation changed: %v", err)
+	}
+	event, err := parseRoutingLine([]byte(r3), "fixture-node")
+	if err != nil || event.Identity != old.Identity || event.Attempt != 1 || event.Kind != old.Kind {
+		t.Fatalf("r3 changed the attempt identity: %v", err)
+	}
+	var facts routingtrace.Attempt
+	if err := json.Unmarshal(event.CDR, &facts); err != nil || facts.Evaluation == nil ||
+		!strings.Contains(string(event.CDR), `"excluded_candidates":[{"trunk":"operator-1","reason":"probe_ineligible"},{"trunk":"operator-3","reason":"number_policy"}]`) ||
+		!strings.Contains(string(event.CDR), `"passed_admission_checks":[{"policy":"rate","scope":"trunk"},{"policy":"session","scope":"standard_engine"}]`) {
+		t.Fatalf("unexpected evaluation: %s (%v)", event.CDR, err)
+	}
+	empty, err := parseRoutingLine([]byte("r3"+r2[2:]+"|-|-"), "fixture-node")
+	if err != nil || !strings.Contains(string(empty.CDR), `"evaluation":{"excluded_candidates":[],"passed_admission_checks":[]}`) {
+		t.Fatalf("observed empty evaluation was lost: %s (%v)", empty.CDR, err)
+	}
+	for _, raw := range []string{
+		"r3" + r2[2:], r3 + "|extra",
+		strings.Replace(r3, "|1|1800000000", "|2|1800000000", 1),
+		strings.Replace(r3, "|operator-2|", "|-|", 1),
+		strings.Replace(r3, "|operators|priority|", "|-|direct|", 1),
+		strings.Replace(r3, "|priority|", "|weighted|", 1),
+		strings.Replace(r3, "operator-1:probe_ineligible", "operator-2:probe_ineligible", 1),
+		strings.Replace(r3, "operator-1:probe_ineligible", "operator-3:probe_ineligible", 1),
+		strings.Replace(r3, "operator-1:probe_ineligible", "operator-1:guessed_from_config", 1),
+		strings.Replace(r3, "rate:trunk", "rate:trunk,rate:trunk", 1),
+		strings.Replace(r3, "session:standard_engine", "session:standard_engine,session:luminor_optimized_engine", 1),
+		strings.Replace(r3, "session:standard_engine", "session:luminor_optimized_engine", 1),
+		strings.Replace(r3, "|voice|standard|", "|voice|-|", 1),
+		strings.Replace(r3, "rate:trunk", "rate:ip_group", 1),
+		"r3" + r2[2:] + "||-",
+		"r3" + r2[2:] + "|-|" + strings.Repeat("rate:trunk,", 4096),
+	} {
+		if _, err := parseRoutingLine([]byte(raw), "fixture-node"); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("invalid r3 accepted (%v)", err)
+		}
+	}
+}
+
+func TestPostgresRoutingJournalReplayAndLegacyConflict(t *testing.T) {
 	ctx, pool, schema := postgresExample(t)
 	table := pgx.Identifier{schema, "call_routing_attempt"}.Sanitize()
 	if _, err := pool.Exec(ctx, "CREATE TABLE "+table+" (node text, boot text, logical_call text, attempt bigint, "+
@@ -175,6 +221,26 @@ func TestPostgresRoutingR2ReplayAndLegacyConflict(t *testing.T) {
 	}
 	if err := pool.QueryRow(ctx, "SELECT facts->>'egress_trunk',facts->>'profile_sha256' FROM "+table+" WHERE logical_call=$1", strings.Repeat("c", 64)).Scan(&trunk, &hash); err != nil || trunk != "operator-2" || hash != digest {
 		t.Fatalf("r2 retained facts changed: %q/%q (%v)", trunk, hash, err)
+	}
+
+	r2SameAttempt := strings.Replace(r2, strings.Repeat("a", 64), strings.Repeat("d", 64), 1)
+	r2SameAttempt = strings.Replace(r2SameAttempt, "|5061|-|-|0", "|5061|-|standard|0", 1)
+	r3 := "r3" + r2SameAttempt[2:] + "|-|session:standard_engine"
+	for range 2 {
+		if err := deliver(r3); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, conflicting := range []string{r2SameAttempt, r3 + ",rate:global"} {
+		if err := deliver(conflicting); !errors.Is(err, ErrConflict) {
+			t.Fatalf("divergent r3 replay error = %v", err)
+		}
+	}
+	var policy, scope string
+	if err := pool.QueryRow(ctx, "SELECT facts#>>'{evaluation,passed_admission_checks,0,policy}',"+
+		"facts#>>'{evaluation,passed_admission_checks,0,scope}' FROM "+table+" WHERE logical_call=$1",
+		strings.Repeat("d", 64)).Scan(&policy, &scope); err != nil || policy != "session" || scope != "standard_engine" {
+		t.Fatalf("r3 retained facts changed: %q/%q (%v)", policy, scope, err)
 	}
 }
 

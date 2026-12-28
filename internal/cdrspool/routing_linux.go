@@ -16,10 +16,14 @@ import (
 )
 
 func parseRoutingAttemptLine(line []byte, node string) (Event, error) {
+	if len(line) > maxEVIDatagram {
+		return Event{}, ErrInvalid
+	}
 	fields := strings.Split(string(line), "|")
 	r1 := len(fields) == 16 && fields[0] == "r1"
 	r2 := len(fields) == 18 && fields[0] == "r2"
-	if (!r1 && !r2) || fields[1] != node || !eviDigest(fields[2], 16) || !eviDigest(fields[3], 32) {
+	r3 := len(fields) == 20 && fields[0] == "r3"
+	if (!r1 && !r2 && !r3) || fields[1] != node || !eviDigest(fields[2], 16) || !eviDigest(fields[3], 32) {
 		return Event{}, ErrInvalid
 	}
 	attempt, aErr := strconv.ParseUint(fields[4], 10, 32)
@@ -42,12 +46,15 @@ func parseRoutingAttemptLine(line []byte, node string) (Event, error) {
 		Ingress: fields[7], Route: fields[8], Group: optional(fields[9]), Strategy: fields[10],
 		Host: fields[11], Port: uint16(port), Profile: optional(fields[13]), MediaEngine: optional(fields[14]), RetryCode: uint16(retry),
 	}
-	if r2 {
+	if r2 || r3 {
 		if fields[16] == "" || !eviDigest(fields[17], 32) {
 			return Event{}, ErrInvalid
 		}
 		route.EgressTrunk = optional(fields[16])
 		route.ProfileSHA256 = fields[17]
+	}
+	if r3 {
+		route.Evaluation = parseRoutingEvaluation(fields[18], fields[19])
 	}
 	if !route.Valid() {
 		return Event{}, ErrInvalid
@@ -60,6 +67,26 @@ func parseRoutingAttemptLine(line []byte, node string) (Event, error) {
 		Identity: Identity{Node: node, Boot: fields[2], Call: fields[3], Sequence: routingSequence(route.Number)},
 		Leg:      eviEgressLeg, Attempt: route.Number, Kind: routingtrace.AttemptKind, CDR: payload,
 	}, nil
+}
+
+func parseRoutingEvaluation(excluded, passed string) *routingtrace.Evaluation {
+	evaluation := &routingtrace.Evaluation{
+		Excluded: []routingtrace.CandidateExclusion{},
+		Passed:   []routingtrace.AdmissionCheck{},
+	}
+	if excluded != "-" {
+		for _, entry := range strings.Split(excluded, ",") {
+			trunk, reason, _ := strings.Cut(entry, ":")
+			evaluation.Excluded = append(evaluation.Excluded, routingtrace.CandidateExclusion{Trunk: trunk, Reason: reason})
+		}
+	}
+	if passed != "-" {
+		for _, entry := range strings.Split(passed, ",") {
+			policy, scope, _ := strings.Cut(entry, ":")
+			evaluation.Passed = append(evaluation.Passed, routingtrace.AdmissionCheck{Policy: policy, Scope: scope})
+		}
+	}
+	return evaluation
 }
 
 func routingSequence(attempt uint32) uint64 {

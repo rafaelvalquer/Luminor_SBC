@@ -124,7 +124,14 @@ func TestCallExportPostgres(t *testing.T) {
 		}
 		exec(`INSERT INTO luminor.call_routing_attempt(node,boot,logical_call,attempt,observed_us,facts) VALUES($1,$2,$3,$4,$5,$6)`, n, boot, call, fact.Number, fact.ObservedUS, data)
 	}
-	addRoute(node, "boot-a", "call-001", route(1, start, "failed-host"))
+	first := route(1, start, "failed-host")
+	first.EgressTrunk = "primary-operator"
+	first.ProfileSHA256 = strings.Repeat("ab", 32)
+	first.Evaluation = &routingtrace.Evaluation{
+		Excluded: []routingtrace.CandidateExclusion{{Trunk: "unhealthy-operator", Reason: "probe_ineligible"}},
+		Passed:   []routingtrace.AdmissionCheck{{Policy: "rate", Scope: "trunk"}},
+	}
+	addRoute(node, "boot-a", "call-001", first)
 	success := route(2, start+1, "successful-host")
 	success.RetryCode = 503
 	success.EgressTrunk = "selected-operator"
@@ -207,6 +214,10 @@ func TestCallExportPostgres(t *testing.T) {
 	if err := json.Unmarshal(request("/routing", traceQuery.Encode(), operator, 200).Body.Bytes(), &trace); err != nil ||
 		len(trace.Attempts) != 3 || trace.Truncated || trace.Attempts[1] != success {
 		t.Fatalf("unexpected routing trace: %+v (%v)", trace, err)
+	}
+	if observed := trace.Attempts[0].Evaluation; observed == nil ||
+		!slices.Equal(observed.Excluded, first.Evaluation.Excluded) || !slices.Equal(observed.Passed, first.Evaluation.Passed) {
+		t.Fatalf("first attempt evaluation was not returned: %+v", observed)
 	}
 	emptyQuery := url.Values{"node": {node}, "boot": {"boot-a"}, "logical_call": {"no-start"}}
 	if err := json.Unmarshal(request("/routing", emptyQuery.Encode(), operator, 200).Body.Bytes(), &trace); err != nil ||
