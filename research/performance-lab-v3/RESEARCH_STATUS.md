@@ -2,6 +2,10 @@
 
 ## SBC completo
 
+Ryzen Docker. Bridge 4×1 c688/90 s a 10 CAPS passou no executor, no replay RTP contínuo e no replay monotônico SIP/NG. Foram 1.640 chamadas, 95,69 s de CPU dos processos SBC, RSS de 446,68 MiB, 8.200 eventos CDR e zero resíduos. O comparador aceitou o braço. A comparação direta exige o 1×4 na mesma revisão. [Evidências](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível)
+
+Hostinger. O controle Standard RC.2 passou no preflight e está em execução a 13+13 CAPS por 300 s. A decisão sobre o segundo braço depende da auditoria de rota com p99 interno de até 5 ms e do espaço disponível após a preservação dos artefatos. [Evidências](results/HOSTINGER-RC2-BYE.md)
+
 Ryzen Docker. O controle G.729 1×8 em c496/60 s passou nos sete gates e no replay, com o gerador a 61,16% de duas vCPUs. O 2×4 completou a mesma carga e ficou fora do pareamento por inversões de timestamp e correlação SIP/NG. Na repetição Bridge c688/1.800 s, o snapshot CDR corrigido passou com 93.700 eventos conciliados e spool drenado. O primeiro recorte de mídia e a correlação SIP/NG permaneceram inválidos para capacidade. [Evidências](results/SBC-COMPLETO.md)
 
 Ryzen Docker. O primeiro par G.729 pass-through c496/60 s a 10 CAPS passou nos sete gates e no replay nos dois braços. O 2×2 reduziu 21,51% de CPU do SBC por pacote NG e aumentou 10,39% o RSS de pico. O 2×2 passou novamente. Dois controles em ordem inversa ficaram inválidos por falhas de correlação ou timestamps RTP. Os degraus 2×2 c544 e c520 reprovaram a latência. O c496 fica como maior ponto exploratório aprovado. [Evidências](results/SBC-COMPLETO.md#g729-pass-through-c496-no-ryzen)

@@ -347,6 +347,14 @@ Para o orçamento de quatro vCPUs do SBC, os braços previstos são 1×4, 2×2 e
 
 O Perfil F de referência é a configuração de partida para a Hostinger. A seleção de topologia por modo e a adoção em produção dependem de comparação reproduzida com os gates de SIP, áudio e drenagem. Os 32 CAPS mistos por cinco minutos e os 4 CAPS mistos por 30 minutos são provas em janelas e taxas separadas.
 
+### Bridge 4×1 no Ryzen com o executor reproduzível
+
+O canário de 32 chamadas simultâneas passou a 10 CAPS por 30 s, com 384 chamadas concluídas, PT 8, CDR e drenagem. O ensaio seguinte foi direto a c688/90 s a 10 CAPS. A revisão do executor foi `693e9f53be8051d4ba57d2fd047898a8160dd187`, com oito shards e as CPUs SBC 16, 18, 20 e 22. Os quatro daemons usaram um worker e um poller epoll cada, com afinidade por trunk, portas NG 22250–22253 e `--table=-1`. O gerador usou as CPUs 24, 26, 28 e 30.
+
+O executor registrou 689,017 sessões em média, 1.640 estabelecimentos e encerramentos, 10,000 CAPS, 95,69 s de CPU dos processos SBC, 446,68 MiB de RSS de pico e gerador a 28,685% do orçamento. O SIP p99 do SIPp foi 23,170 ms. O p99 SIP monotônico de ingresso foi 7,113 ms na janela sustentada. Nos três recortes, os p99 RTP de ida e volta foram 3,220/4,152 ms, 0,534/0,421 ms e 1,648/1,282 ms. No primeiro recorte, os maiores jitters de ingresso e egresso foram 5,947 e 6,223 ms. O replay confirmou 22.566.402 registros RTP, 3.140 direções estáveis, zero perdas na janela válida e zero descartes de captura. O Console exibiu 690 sessões. O PostgreSQL confirmou 8.200 eventos e 8.200 marcos, com zero sessões NG residuais. O replay monotônico SIP/NG passou com 29.939 datagramas e 1.640 origens CDR conciliadas. O comparador qualificou o braço para pareamento e calculou 15,624 µs de CPU dos processos SBC por pacote NG.
+
+Evidências em `E:/Luminor-SBC-evidence/bridge-c688-w90-i4-20261228-030029-f69e5c15b0`. SHA-256 do resultado `66e911f666cb60d886c093dde6525d462adaee0347117f2494fdcac4050c3537`, replay `2f73cc1a7ca41193829a2c13b784f66371244d2ee5af5be6fca03fae3841d59a` e qualificação `c0d066a20bce8d55bf9b354d170cca0d2845e4812de023de6de959d23d8b44d2`. Para comparar CPU e RSS, use o controle 1×4 em c688/90 s com a mesma revisão, imagens e perfil de captura.
+
 ## Recomendação do ciclo
 
 Use o Perfil F histórico de uma instância como referência reproduzível. As duas janelas Standard RC.2 com a fixture corrigida a 28 CAPS passaram em mídia e drenagem e reprovaram em latência interna. O ensaio Luminor corrigido em carga aguarda um controle aprovado. A variante de poller 16 também segue em avaliação por latência e variabilidade. No Ryzen, os dois pares c688 do SBC completo sustentam a candidatura 2×2 para novos patamares de Bridge. Na Lightsail, o escopo permanece funcional até haver infraestrutura de carga. [Controle corrigido](HOSTINGER-RC2-BYE.md#segunda-janela-corrigida-a-28-caps)

@@ -290,14 +290,32 @@
       "inversions_monotonic": 0
     },
     "bridge_4x1_full": {
-      "classification": "CANARIO_EM_EXECUCAO",
+      "classification": "PASS_EXPLORATORIO_ELEGIVEL",
       "canary_directory": "E:/Luminor-SBC-evidence/bridge-c32-w30-i4-20261228-025917-c196084152",
+      "canary_result_sha256": "03e24d6da81b6eb94caccc3e2ce040519cf35cf319e58f39b5355bb4aa55aad7",
+      "directory": "E:/Luminor-SBC-evidence/bridge-c688-w90-i4-20261228-030029-f69e5c15b0",
+      "launcher_revision": "693e9f53be8051d4ba57d2fd047898a8160dd187",
+      "result_sha256": "66e911f666cb60d886c093dde6525d462adaee0347117f2494fdcac4050c3537",
+      "clock_audit_sha256": "2f73cc1a7ca41193829a2c13b784f66371244d2ee5af5be6fca03fae3841d59a",
+      "eligibility_sha256": "c0d066a20bce8d55bf9b354d170cca0d2845e4812de023de6de959d23d8b44d2",
       "instances": 4,
-      "planned_calls_requested": 688,
-      "planned_caps": 10,
-      "planned_seconds": 90
+      "calls_requested": 688,
+      "active_average": 689.017,
+      "caps_observed": 10,
+      "seconds": 90,
+      "calls_completed": 1640,
+      "sbc_process_cpu_seconds": 95.69,
+      "sbc_cpu_us_per_ng_packet": 15.62443871869479,
+      "sbc_peak_rss_mib": 446.68,
+      "sip_sipp_p99_ms": 23.17,
+      "sip_monotonic_ingress_sustained_p99_ms": 7.113027,
+      "maximum_rtp_direction_p99_ms": 4.152,
+      "rtp_records": 22566402,
+      "stable_rtp_directions": 3140,
+      "cdr_events": 8200,
+      "residual_ng_sessions": 0
     },
-    "next": "Completar a triagem Bridge 4x1 em c688/90 s. Diagnosticar a cauda RTP inicial e qualificar uma fonte SIP/NG sob carga antes de nova confirmação sustentada."
+    "next": "Medir o controle Bridge 1x4 em c688/90 s na mesma revisão. Diagnosticar a cauda RTP inicial e a ordenação SIP/NG sob carga antes de nova confirmação sustentada."
   },
   "ryzen_full_pass_through": {
     "classification": "PASS_FUNCIONAL_C32_PCMU_G729",
@@ -644,6 +662,7 @@
     "ng_pcap_sha256": "2df55233124b49c65a2b297b3782bedc32ab642d78d65f3d519d64a3a1c14cc2",
     "generator_summary_sha256": "004880abeefade8a87c1d6736ea9dbb12e80f4b2b1ee441d13e25e5ad83111b4",
     "route_audit_sha256": "2c0e3c71110e77b87e37e09246838cd42e6950eed1e5ff77885a5d94d26c7b49",
+    "sip_rtp_audit_sha256": "7dbc9eace3c51a2c8f9e6ea514821d50b928776d2cb07dae57f549c652dae9c8",
     "host_cpu_series_sha256": "28295aef2b085eb3ee53c3c4f08fd5b2438801bb50b897c968fd2e5fbd0fd01e",
     "host_cpu_window_sha256": "e2e5cd684b6c9630cfe1209a4832610fba635175bcbbb05697dcb477f52da564",
     "reference_library_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
@@ -652,6 +671,10 @@
     "caps_transcode": 14,
     "calls_completed_by_class": {"bridge": 4200, "transcode": 4200},
     "route_p99_ms": {"bridge": 4.979, "transcode": 5.049, "total": 5.047, "limit": 5},
+    "sip_establishment_p99_ms": {"bridge": 7.445, "transcode": 7.292},
+    "sampled_jitter_flow_p99_max_ms": {
+      "bridge_ingress": 9.129, "bridge_egress": 9.922, "transcode_ingress": 10.865, "transcode_egress": 3.616
+    },
     "slice_cpu_seconds": 189.490605,
     "slice_peak_memory_bytes": 988106752,
     "peak_sampled_ng_sessions": 102,
@@ -662,6 +685,24 @@
     "sbc_steal_mean_pct": [6.3632, 6.4266],
     "postgres_iowait_mean_pct": 24.6584,
     "generator_cpu_busy_pct_excluding_steal_and_iowait": 18.4526
+  },
+  "hostinger_standard_rc2_c26_preflight": {
+    "classification": "PASS_PREFLIGHT_SEM_CARGA",
+    "utc": "2026-12-28T03:01:43Z",
+    "var_tmp_available_kib": 4276456,
+    "var_tmp_used_pct": 98,
+    "ram_available_mib": 8026,
+    "caps_bridge": 13,
+    "caps_transcode": 13
+  },
+  "hostinger_standard_rc2_c26": {
+    "classification": "EM_EXECUCAO",
+    "directory": "/var/tmp/lf.5xM7UTEl/luminor-p7-native.HFCGDPg3/1-individual",
+    "runner_log": ".work/profile-f-standard-c26-20261228-030729.log",
+    "cpu_watch": ".work/hostinger-standard-watch-20261228-030517.tsv",
+    "seconds": 300,
+    "caps_bridge": 13,
+    "caps_transcode": 13
   },
   "hostinger_standard_rc2_repeat": {
     "classification": "FAIL_LATENCIA_INTERNA",

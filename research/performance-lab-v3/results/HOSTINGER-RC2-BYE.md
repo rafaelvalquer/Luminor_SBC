@@ -89,3 +89,7 @@ O controle Standard RC.2 manteve a biblioteca Reference no início e no fim. Com
 | Total | 1,230 | 2,660 | 5,047 |
 
 O transcoding e o total excederam o gate de 5 ms. Os 29 intervalos completos de CPU entre 02:50:33 e 02:55:23 UTC registraram steal médio de 6,36% e 6,43% nas vCPUs do SBC, com máximos de 17,05% e 17,28%. A CPU do PostgreSQL registrou 24,66% de iowait médio. O gerador usou 18,45% da sua vCPU em média, excluídos idle, iowait e steal. A comparação de eficiência continua pendente de um controle que passe no mesmo orçamento e no mesmo limite de qualidade. [Artefatos](../EXECUTION_STATE.json)
+
+O replay de cabeçalhos verificou p99 INVITE→200 de 7,445 ms em Bridge e 7,292 ms em transcoding. Nos fluxos completos dos três recortes, não houve perda de sequência, duplicação ou reordenação. O maior p99 de jitter por fluxo em Bridge foi de 9,129 ms no ingresso e 9,922 ms no egresso. Em transcoding, foi de 10,865 ms no ingresso e 3,616 ms no egresso. O atraso de encaminhamento Bridge teve p99 de 2,668 ms na ida e 1,206 ms na volta. [Artefatos](../EXECUTION_STATE.json)
+
+O refinamento em 13+13 CAPS passou no preflight sem carga às 03:01 UTC. A Hostinger tinha 4,08 GiB livres em `/var/tmp` e 8.026 MiB de RAM disponível. A execução Standard neste degrau e uma eventual rodada Luminor devem conferir novamente o orçamento de disco. [Evidências](../EXECUTION_STATE.json)
