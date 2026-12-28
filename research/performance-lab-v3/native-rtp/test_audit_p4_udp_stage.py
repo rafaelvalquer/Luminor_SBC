@@ -212,19 +212,21 @@ class P4UdpAuditTests(unittest.TestCase):
             "window_monotonic_ns": [200, 300],
             "untracked_tid_scheduled_ns": {"100": 60, "102": 40},
         }]}}
-        thread = {"tid": 100, "tgid": 90, "start_ticks": 50, "class": "cdr-spool"}
+        thread = {"tid": 700, "tgid": 690, "pidns": "pid:[8]", "namespace_tid": 7,
+                  "start_ticks": 50, "class": "cdr-spool"}
+        calibration = [{"host_tid": 100, "pidns": "pid:[8]", "local_tid": 7, "start_ticks": 50}]
         snapshots = [
             {"status": "ok", "monotonic_ns": 100, "scan_end_monotonic_ns": 150, "threads": [thread]},
             {"status": "ok", "monotonic_ns": 350, "scan_end_monotonic_ns": 400, "threads": [dict(thread)]},
         ]
-        row, = attribute_wait_occupants(window, snapshots)
+        row, = attribute_wait_occupants(window, snapshots, calibration)
         self.assertEqual(row["snapshot_bounds_monotonic_ns"], (150, 350))
         self.assertEqual([entry["class"] for entry in row["occupants"]], ["cdr-spool", "unknown"])
         snapshots[-1]["threads"][0]["start_ticks"] = 51
-        row, = attribute_wait_occupants(window, snapshots)
+        row, = attribute_wait_occupants(window, snapshots, calibration)
         self.assertFalse(row["occupants"][0]["same_trial_generation_at_both_edges"])
         with self.assertRaisesRegex(ValueError, "sem cobertura"):
-            attribute_wait_occupants(window, snapshots[1:])
+            attribute_wait_occupants(window, snapshots[1:], calibration)
 
     def test_rejects_missing_and_extra_interior_events(self):
         fixtures = [self.events[:2] + self.events[3:], self.events + [(940_000_000, 940_010_000, 1, LOCAL)]]

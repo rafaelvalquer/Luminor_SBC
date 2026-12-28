@@ -1334,9 +1334,12 @@ def main() -> int:
                         result["bridge_sched_rtp_sample"] = args.bridge_sched_rtp_sample
                     args.bridge_sched_slice = (offset, P4_SCHED_SLICE_S)
             trace_buffer = args.bridge_sched_buffer_kib or 8192
+            diagnostic_services = ({proc.pid: process_roots[proc.pid] for proc in services.processes.values()}
+                                   if g729_udp_stage else {})
             arm_sched_trace = trace_stack.enter_context(bridge_sched_trace.observe(
                 roots, tracefs, helper, instance, out, args.bridge_sched_slice, trace_buffer,
-                relay_ports=relay_ports, occupancy_cpus=sbc_cpus if args.bridge_sched_cpu_occupancy else ()))
+                relay_ports=relay_ports, occupancy_cpus=sbc_cpus if args.bridge_sched_cpu_occupancy else (),
+                diagnostic_services=diagnostic_services))
         if args.rtpengine_p6_tracefs:
             sys.path.insert(0, str(HERE.parents[2] / "research/performance-lab-v3/native-rtp"))
             import recv_tracefs

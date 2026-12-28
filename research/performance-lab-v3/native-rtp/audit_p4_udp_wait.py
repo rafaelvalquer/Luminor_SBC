@@ -95,16 +95,20 @@ def correlate(udp, scheduler):
     }
 
 
-def attribute_wait_occupants(window, snapshots):
+def attribute_wait_occupants(window, snapshots, calibration):
     """Vincula uma tarefa da rodada à espera somente com a mesma geração em ambas as bordas."""
     allowed = {"cdr-spool", "node-agent", "management-api", "trial_other"}
+    task_map = {row["host_tid"]: (row["pidns"], row["local_tid"], row["start_ticks"]) for row in calibration}
+    if not task_map or len(task_map) != len(calibration) or len(set(task_map.values())) != len(task_map):
+        raise ValueError("Ocupação requer calibração dos namespaces de TID dos serviços.")
     previous_end = 0
     records = []
     for snapshot in snapshots:
         begin, end = snapshot["monotonic_ns"], snapshot["scan_end_monotonic_ns"]
         if snapshot["status"] != "ok" or not previous_end < begin <= end:
             raise ValueError("Coleta de TIDs inválida ou fora da ordem monotônica.")
-        threads = {row["tid"]: row for row in snapshot["threads"]}
+        threads = {(row["pidns"], row["namespace_tid"], row["start_ticks"]): row
+                   for row in snapshot["threads"]}
         if len(threads) != len(snapshot["threads"]) or any(row["class"] not in allowed for row in threads.values()):
             raise ValueError("Mapa de TIDs próprios ambíguo ou fora do escopo.")
         records.append((begin, end, threads))
@@ -123,8 +127,9 @@ def attribute_wait_occupants(window, snapshots):
             raise ValueError("Coleta de TIDs sem cobertura próxima da espera do poller.")
         occupants = []
         for host_tid, duration in wait["untracked_tid_scheduled_ns"].items():
-            first, last = (record[2].get(int(host_tid)) for record in (before, after))
-            identity = ("tgid", "start_ticks", "class")
+            calibrated = task_map.get(int(host_tid))
+            first, last = (record[2].get(calibrated) for record in (before, after))
+            identity = ("tid", "tgid", "class")
             verified = first is not None and last is not None and all(first[key] == last[key] for key in identity)
             occupants.append({"host_tid": int(host_tid), "scheduled_ns": duration,
                               "class": first["class"] if verified else "unknown",
@@ -152,7 +157,8 @@ def main():
             with args.lab_tids.open(encoding="utf-8") as stream:
                 snapshots = (json.loads(line) for line in stream)
                 report["longest_poller_wait_occupants"] = attribute_wait_occupants(
-                    scheduler["windows"]["first_rtp_sample"], snapshots)
+                    scheduler["windows"]["first_rtp_sample"], snapshots,
+                    scheduler.get("diagnostic_service_tasks", []))
             report["inputs_sha256"]["lab_tids"] = digest(args.lab_tids)
     except (KeyError, OSError, TypeError, ValueError) as error:
         parser.exit(1, f"{error}\n")

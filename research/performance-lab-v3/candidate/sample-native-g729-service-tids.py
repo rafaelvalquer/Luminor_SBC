@@ -69,19 +69,27 @@ def read_thread(tid_fd, tid, root_identity):
     birth = start_ticks(tid_fd, tid)
     tgid = None
     cpus = None
+    namespace_tid = None
     for line in read_at(tid_fd, "status").splitlines():
         if line.startswith(b"Tgid:"):
             tgid = int(line.split(b":", 1)[1])
+        elif line.startswith(b"NSpid:"):
+            fields = line.split(b":", 1)[1].split()
+            if fields and int(fields[0]) == tid:
+                namespace_tid = int(fields[-1])
         elif line.startswith(b"Cpus_allowed_list:"):
             cpus = line.split(b":", 1)[1].strip()
-    if tgid is None or tgid <= 0 or cpus is None or not CPU_LIST.fullmatch(cpus):
+    if (tgid is None or tgid <= 0 or cpus is None or not CPU_LIST.fullmatch(cpus)
+            or namespace_tid is None or namespace_tid <= 0):
         raise ValueError("status de thread inválido")
 
+    pidns = os.readlink("ns/pid", dir_fd=tid_fd)
     kind = service_class(tid_fd, root_identity)
     if birth != start_ticks(tid_fd, tid):
         raise ProcessLookupError
     return {"tid": tid, "tgid": tgid, "start_ticks": birth,
-            "cpus_allowed_list": cpus.decode("ascii"), "class": kind}
+            "cpus_allowed_list": cpus.decode("ascii"), "class": kind,
+            "namespace_tid": namespace_tid, "pidns": pidns}
 
 
 def snapshot(cgroup_fd, root_identity):

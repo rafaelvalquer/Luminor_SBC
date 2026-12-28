@@ -198,7 +198,9 @@ def audit(run, setup=None, first_rtp_only=False, pause=None, *, rtp_sample=None)
             "first_rtp_only": first_rtp_only or rtp_sample == 1,
             **({"rtp_sample": rtp_sample} if rtp_sample is not None else {}),
             "sampling_plan_s": meta.get("sampling_plan_s"), "sampling": meta.get("sampling"),
-            "outside_trace": outside, "windows": reports}
+            "outside_trace": outside, "windows": reports,
+            **({"diagnostic_service_tasks": meta["diagnostic_service_tasks"]}
+               if "diagnostic_service_tasks" in meta else {})}
 
 
 def file_digest_path(path):

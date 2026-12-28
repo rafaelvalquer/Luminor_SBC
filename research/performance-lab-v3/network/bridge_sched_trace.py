@@ -62,7 +62,7 @@ def tid_filter(field, tids):
 
 @contextmanager
 def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=8192, *,
-            relay_ports=None, occupancy_cpus=()):
+            relay_ports=None, occupancy_cpus=(), diagnostic_services=None):
     if not re.fullmatch(r"luminor_bridge_[0-9a-f]{12}", instance_name):
         raise ValueError("Nome inválido para a instância tracefs do Bridge.")
     if occupancy_cpus and (relay_ports is None or plan is None or len(set(occupancy_cpus)) != 4):
@@ -97,6 +97,18 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=81
             task["pinned_cpu"], = affinity
         if len(pollers) != 4 or {task["pinned_cpu"] for task in pollers} != set(occupancy_cpus):
             raise ValueError("Os quatro pollers devem ocupar CPUs distintas do orçamento SBC.")
+
+    service_rosters = roster(diagnostic_services) if diagnostic_services else []
+    service_tasks = []
+    for process in service_rosters:
+        mapping, _ = calibrate(process["local_pid"], process, tracefs, helper)
+        service_tasks.extend({
+            "host_tid": mapping[task["local_tid"]], "local_tid": task["local_tid"],
+            "start_ticks": task["start_ticks"], "pidns": process["pidns"],
+        } for task in process["tasks"])
+    service_tids = {task["host_tid"] for task in service_tasks}
+    if len(service_tids) != len(service_tasks) or service_tids.intersection(tids):
+        raise ValueError("Calibração de TID dos serviços ambígua.")
 
     instance = tracefs / "instances" / instance_name
     instance.mkdir()
@@ -217,6 +229,7 @@ def observe(roots, tracefs, helper, instance_name, out, plan=None, buffer_kib=81
              "boot_id": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
              "anchors": anchors, "overruns": loss, "collector_cpu_ns": clock_cpu_ns,
              "relay_ports": relay_ports,
+             **({"diagnostic_service_tasks": service_tasks} if service_tasks else {}),
              **({"occupancy_cpus": list(occupancy_cpus)} if occupancy_cpus else {}),
              "sampling_plan_s": plan, "sampling": sampling, "buffer_kib_per_cpu": actual_buffer_kib,
              "tracing_start_ns": trace_start, "tracing_end_ns": trace_end},
