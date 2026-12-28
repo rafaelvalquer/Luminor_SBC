@@ -8,11 +8,16 @@ sample_guard=${LUMINOR_DOCKER_P4_SAMPLE_GUARD:-0}
 port_reserve=${LUMINOR_DOCKER_P4_PORT_RESERVE_PCT:-}
 shard_count=${LUMINOR_DOCKER_P4_SHARD_COUNT:-4}
 full=${LUMINOR_DOCKER_P4_FULL:-0}
+sipp_sha256=${LUMINOR_DOCKER_SIPP_SHA256:-}
 [[ $quiet == 0 || ( $quiet == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ $sample_guard == 0 || ( $sample_guard == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ -z $port_reserve || $profile != standard-c16 ]]
 [[ $shard_count == 4 || ( $shard_count == 8 && $profile != standard-c16 ) ]]
 [[ $full == 0 || ( $full == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
+if [[ -n $sipp_sha256 ]]; then
+    [[ $full == 1 && $sipp_sha256 =~ ^[a-f0-9]{64}$ ]]
+    printf '%s  /usr/bin/sipp\n' "$sipp_sha256" | sha256sum --strict --check -
+fi
 if [[ $profile == standard-c16 && $# == 1 ]]; then
     calls=16
     caps=4

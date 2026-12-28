@@ -11,12 +11,31 @@ param(
     [ValidateRange(128,4096)][int]$ScratchMiB = 512,
     [ValidateRange(256,2048)][int]$PostgresTmpMiB = 256,
     [switch]$PostgresLongSnapshot,
-    [string]$Distribution = 'LuminorP7Debian13'
+    [string]$Distribution = 'LuminorP7Debian13',
+    [string]$SippBinary,
+    [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$SippSha256
 )
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 if ($Calls % 8 -ne 0) { throw 'Divida as chamadas igualmente pelos oito shards.' }
+if ([bool]$SippBinary -xor [bool]$SippSha256) {
+    throw 'Informe SippBinary e SippSha256 juntos para trocar o gerador.'
+}
+$sippArgs = @()
+$sippOverrideHash = $null
+if ($SippBinary) {
+    $sippPath = (Resolve-Path -LiteralPath $SippBinary).Path
+    if (!(Test-Path -LiteralPath $sippPath -PathType Leaf) -or $sippPath -match '[,"\r\n]') {
+        throw 'Arquivo do gerador incompatível com a montagem Docker.'
+    }
+    $sippOverrideHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $sippPath).Hash.ToLowerInvariant()
+    if ($sippOverrideHash -ne $SippSha256) { throw 'SHA-256 do gerador divergente.' }
+    $sippArgs = @(
+        '--mount', "type=bind,source=$sippPath,target=/usr/bin/sipp,readonly",
+        '--env', "LUMINOR_DOCKER_SIPP_SHA256=$sippOverrideHash"
+    )
+}
 $Mode = $Mode.ToLowerInvariant()
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
 $runtimePath = (Resolve-Path -LiteralPath $Runtime).Path
@@ -72,6 +91,7 @@ foreach ($relative in $sources) {
     calls = $Calls; window_s = $Window; instances = $Instances; caps = $Caps
     scratch_mib = $ScratchMiB; postgres_tmp_mib = $PostgresTmpMiB
     postgres_long_snapshot = [bool]$PostgresLongSnapshot
+    sipp_override_sha256 = $sippOverrideHash
     shards = 8; source_sha256 = $sourceHashes
 } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM (Join-Path $out 'launch-profile.json')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docker-isolated.sh') -Destination (Join-Path $out 'runner.sh')
@@ -125,6 +145,7 @@ try {
         -e LUMINOR_DOCKER_CLOCK_CONTROL=1 -e LUMINOR_DOCKER_WIRE=1 -e LUMINOR_DOCKER_WIRE_FORMAT=gzip `
         -e LUMINOR_DOCKER_P4_FULL=1 -e LUMINOR_DOCKER_P4_SHARD_COUNT=8 -e LUMINOR_DOCKER_P4_RTP_QUIET=1 `
         -e LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 -e HOME=/tmp -e TMPDIR=/tmp -e XDG_CONFIG_HOME=/tmp -e NODE_PATH=/modules `
+        @sippArgs `
         --mount "type=bind,source=$repo,target=/repo,readonly" `
         --mount "type=bind,source=$runtimePath,target=/runtime,readonly" `
         --mount "type=bind,source=$bin,target=/bin-lab,readonly" `
