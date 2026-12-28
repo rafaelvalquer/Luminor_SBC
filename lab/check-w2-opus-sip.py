@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 from runpy import run_path
+import subprocess
 
 from rtpengine_ng import exchange
 
@@ -134,7 +135,18 @@ def main():
     active = CALL("GET", "config/deployments", 200, token=token)["active"]
     assert active is None, "use a fresh fixture with no managed deployment"
     baseline = DEPLOY["draft"](baseline_profile, "Opus: baseline da bancada", token)
-    active = DEPLOY["publish"]("publish", baseline, active, EXECUTOR, CONFIG, token)
+    try:
+        active = DEPLOY["publish"]("publish", baseline, active, EXECUTOR, CONFIG, token)
+    except subprocess.CalledProcessError:
+        subprocess.run([
+            "curl", "--silent", "--show-error", "--max-time", "8",
+            "--unix-socket", "/run/luminor-sbc-agent/control.sock",
+            "--header", "Content-Type: application/json",
+            "--header", f"X-Luminor-Artifact-SHA256: {baseline['opensips_sha256']}",
+            "--data-binary", "@-", "--write-out", "\nNode Agent HTTP %{http_code} em %{time_total}s\n",
+            "http://localhost/v1/config/validate",
+        ], input=json.dumps(baseline_profile), text=True, check=False)
+        raise
     media_hash = sha256(MEDIA.read_bytes()).hexdigest()
     revision = DEPLOY["draft"](profile, "Opus: conversão fixa nas duas orientações", token)
     active = DEPLOY["publish"]("publish", revision, active, EXECUTOR, CONFIG, token)
