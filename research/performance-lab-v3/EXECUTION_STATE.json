@@ -2,6 +2,28 @@
   "schema": 1,
   "ryzen_rtp_pause_research": {
     "docker_server": "28.4.0",
+    "sip_process_order_probe": {
+      "classification": "PASS_DIAGNOSTIC_ORDER",
+      "scope": "Bridge P4 completo 4x1, sonda exclusivamente no processo OpenSIPS",
+      "initial_directory": "E:/Luminor-SBC-evidence/bridge-c32-w30-i4-20261228-125233-2fa6bc125a",
+      "initial_status": "FAIL_STARTUP",
+      "retry_directory": "E:/Luminor-SBC-evidence/bridge-c32-w30-i4-20261228-125357-a68b16f21f",
+      "retry_docker_label": "io.luminor.lab-run=a68b16f21f",
+      "retry_result": "PASS_DIAGNOSTICO_384_DIALOGOS_768_OPERACOES",
+      "retry_result_sha256": "786403e6baa25ddb89da800e9bc3922b4a9fd408ce4e231570310a9677a28fd5",
+      "retry_proof_sha256": "6fc6125c29ba4aaaaed379bc2c41570fc3f56d5fd48280bc84a2b46c6b7cd497",
+      "load_directory": "E:/Luminor-SBC-evidence/bridge-c752-w90-i4-20261228-125542-7443c5b9f6",
+      "load_docker_label": "io.luminor.lab-run=7443c5b9f6",
+      "load_result_sha256": "176c716555e0f09be76eef25862adff7627c02f29898dc0d6676f4c95a0cd5b0",
+      "load_proof_sha256": "0f62d6b73d683d229831273311c29be6f07e7a605f9b7591891ccdfaea8f3872",
+      "load_calls_completed": 1704,
+      "load_bound_operations": 3408,
+      "load_max_rtp_p99_ms": 7.512,
+      "load_full_replay_sha256": "2efe6d13354220034fc1fafc2e6485e654886a436abf8b4ba5b389417a6c78b3",
+      "load_full_replay": "PASS_SIP_NG_CDR_AND_RTP_HEADERS_FAIL_SAMPLE_2",
+      "published_executor": "f151d544",
+      "load_capacity_eligible": false
+    },
     "sched_cpu_occupancy": {
       "classification": "INCONCLUSIVE",
       "scope": "sched_switch e softirq nas vCPUs 16,18,20,22 com wakes remotos dos TIDs rastreados",

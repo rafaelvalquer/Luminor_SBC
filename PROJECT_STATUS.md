@@ -2,6 +2,8 @@
 
 ## Bridge completo no laboratório de performance
 
+O diagnóstico Bridge c752/90 s vinculou a ordem de 3.408 operações no OpenSIPS à captura. O replay passou SIP/NG, CDR e cabeçalhos RTP. O segundo recorte excedeu o gate de latência e manteve o ensaio fora da capacidade. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#ordem-sipng-no-processo-sob-carga)
+
 O diagnóstico de ocupação em Bridge c752/90 s encontrou os pollers prontos enquanto tarefas não rastreadas estavam escalonadas nas vCPUs WSL. A softirq pareada ocupou até 7 µs das esperas de 4–7 ms. Os replays SIP/NG excluíram o par da capacidade. [Evidências](research/performance-lab-v3/results/SBC-COMPLETO.md#ocupação-das-vcpus-durante-a-espera-dos-pollers)
 
 A investigação das pausas no 4×1 verificou a drenagem dos quatro intervalos históricos e observou até 6,862 ms de espera acordado em pollers durante quatro novas pausas c752/90 s. O canário completo passou. O par c752 foi excluído da comparação de CPU e capacidade pelos gates SIP/NG e pela diferença de latência RTP. A causa da espera na CPU permanece em investigação. [Diagnóstico e reprodução](research/performance-lab-v3/results/SBC-COMPLETO.md#quatro-pausas-correlacionadas-com-o-escalonamento-em-c752)

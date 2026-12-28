@@ -4,10 +4,27 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_docker_pair import clock_identity, compare, reject_observed_host_contention
+from audit_docker_pair import clock_identity, compare, inspect, reject_observed_host_contention
 
 
 class DockerPairTest(unittest.TestCase):
+    def test_excludes_diagnostics_from_other_worktrees(self):
+        markers = {
+            "launch-profile.json": {"sip_process_order": True},
+            "bridge/result.json": {"sip_process_order": {"library_sha256": "probe"}},
+            "bridge/sip-process-order.jsonl": {},
+            "bridge/bridge-sched-meta.json": {},
+            "ng-diagnostic.jsonl": {},
+        }
+        for name, content in markers.items():
+            with self.subTest(marker=name), TemporaryDirectory() as directory:
+                root = Path(directory)
+                marker = root / name
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                marker.write_text(json.dumps(content))
+                with self.assertRaisesRegex(ValueError, "fora da comparação"):
+                    inspect(root / "audit")
+
     def test_requires_clock_binding_media_samples_and_separate_postgres_cpu(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

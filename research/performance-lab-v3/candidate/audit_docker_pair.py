@@ -79,12 +79,27 @@ def clock_identity(run, result, result_hash):
 
 def inspect(audit, *, require_host_coverage=False, require_clock=False):
     run = audit.parent
+    launch = run / "launch-profile.json"
+    profile = read_json(launch) if launch.is_file() else {}
+    bridge_path = run / "bridge/result.json"
+    result = read_json(bridge_path) if bridge_path.is_file() else {}
+    if (profile.get("sip_process_order") or result.get("sip_process_order")
+            or (run / "bridge/sip-process-order.jsonl").exists()):
+        raise ValueError(f"{run}: diagnóstico de ordem SIP/NG fora da comparação")
+    if profile.get("ng_diagnostic") or (run / "ng-diagnostic.jsonl").exists():
+        raise ValueError(f"{run}: sonda NG fora da comparação")
+    if (profile.get("sched_diagnostic") or result.get("bridge_engine_sched_diagnostic")
+            or (run / "sched-diagnostic.json").exists() or (run / "bridge/bridge-sched-meta.json").exists()):
+        raise ValueError(f"{run}: diagnóstico tracefs fora da comparação")
+    for marker in ("docker-control-interrupted.json", "invalidated-host-observation.txt"):
+        if (run / marker).exists():
+            raise ValueError(f"{run}: execução invalidada pelo lançador ({marker})")
     gates = (audit / "gates.tsv").read_text().splitlines()
     if len(gates) != len(GATES) or set(gates) != {f"{name}\t0" for name in GATES}:
         raise ValueError(f"{audit}: a auditoria completa de mídia precisa passar")
 
-    bridge_path = run / "bridge/result.json"
-    result = read_json(bridge_path)
+    if not result:
+        result = read_json(bridge_path)
     reject_observed_host_contention(run / "host-observations.tsv", result["window"],
                                     require_coverage=require_host_coverage)
     wire = read_json(audit / "wire.out")

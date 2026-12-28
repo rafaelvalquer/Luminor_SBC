@@ -2,6 +2,8 @@
 
 ## SBC completo
 
+A sonda exclusiva do OpenSIPS vinculou 3.408 operações NG e seus envios SIP correspondentes aos datagramas da captura em c752/90 s. O auditor comprovou a ordem por TID e não observou inversões nesse ensaio. O segundo recorte RTP ficou fora do gate, com p99 de até 7,512 ms. A configuração instrumentada permanece fora do comparador de capacidade. [Evidências](results/SBC-COMPLETO.md#ordem-sipng-no-processo-sob-carga)
+
 O par c752/90 s com ocupação de vCPU mostrou tarefas fora do conjunto rastreado ao longo das oito maiores esperas dos pollers, com apenas 1–7 µs de softirq pareada. A inferência é limitada ao escalonamento no guest. Os dois braços completaram 1.704 chamadas e replays SIP/NG excluíram a comparação oficial. O canário de uprobe direto obteve 100 eventos em processo-filho. [Evidências](results/SBC-COMPLETO.md#ocupação-das-vcpus-durante-a-espera-dos-pollers)
 
 O par de rotação Bridge 4×1 c752/90 s passou no executor e no auditor de afinidade. Ambos os braços concluíram 1.704 chamadas. A NG 22251 apresentou cerca de 5,4 ms entre wakeup e despacho nas pausas das vCPUs 18 e 20. O resultado é inconclusivo para atribuir a causa à instância ou à CPU. O replay completo passou no controle. O braço rotacionado apresentou um INVITE capturado 63,642 µs antes do ACK de OFFER. Separadamente, o canário strace vinculou 12 INVITEs aos ACKs NG consumidos nos processos OpenSIPS. [Contraprovas](results/SBC-COMPLETO.md#contraprova-com-rotação-dos-pollers)

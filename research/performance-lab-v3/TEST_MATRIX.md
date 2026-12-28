@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Ordem SIP/NG por processo, Bridge 4×1 no Docker | PASS diagnóstico | 768 operações vinculadas no c32 e 3.408 no c752, com cobertura BPF e ordem intraprocesso comprovada. O c752 excedeu o p99 RTP no segundo recorte. [Evidências](results/SBC-COMPLETO.md#ordem-sipng-no-processo-sob-carga) |
 | Ocupação por vCPU, Bridge c752/90 s | PASS diagnóstico, par excluído da capacidade | Quatro instâncias por braço. Oito maiores esperas com ocupação integral de TIDs não rastreados no guest, de 4,051 a 6,966 ms, e 1 a 7 µs de softirq pareada. Os replays SIP/NG reprovaram. [Evidências](results/SBC-COMPLETO.md#ocupação-das-vcpus-durante-a-espera-dos-pollers) |
 | Replay de pings independentes no canário c32 | PASS diagnóstico opt-in | 7.055 datagramas, um empate de pongs entre instâncias e 384 origens CDR com mídia aprovada. O controle c752 com empate de `statistics` foi recusado pela opção. [Evidências](results/SBC-COMPLETO.md#ocupação-das-vcpus-durante-a-espera-dos-pollers) |
 | Contraprova de afinidade Bridge 4×1 c752/90 s | INCONCLUSIVE para causa e ganho | O trace confirmou a rotação de vCPU. A espera pronta da NG 22251 durante a pausa foi de aproximadamente 5,4 ms nos dois braços. [Evidência](results/SBC-COMPLETO.md#contraprova-com-rotação-dos-pollers) |
