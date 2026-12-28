@@ -2,6 +2,8 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+No Ryzen, o pacote W2 `0a2901ce` passou a corrida entre confirmação B2BE e publicação B2BL com instrumentação de bancada. Cinco segundos de pausa preservaram o diálogo. Quinze segundos permitiram o encerramento por 408 e a drenagem do egresso. Os PCAPs, a restauração do módulo e o rollback foram conferidos. [Prova e hashes](docs/development/routing-p5.md#repetição-da-janela-b2beb2bl-no-ryzen)
+
 Na regressão de alocação da P5, a base OpenSIPS 3.6.10 perdeu o diálogo e alterou o prazo. A candidata manteve ambos e liberou a trava. No retry, instalou a cópia antes de liberar o objeto anterior. Passaram a execução nativa e ASan/UBSan. O próximo gate acompanha a falha no fluxo SIP completo. [Teste e manifesto](docs/development/routing-p5.md#falha-de-alocação-ao-publicar-o-diálogo).
 
 O pacote `0a2901ce` completou o failover quando o 2xx suspenso retomou antes do prazo gerenciado. O ingresso recebeu 200 em 6,162 s e ambas as pernas encerraram com ACK e BYE/200. Os cinco cenários drenaram a zero, e o rollback restaurou os hashes de SIP e mídia. [PCAP, journal e hashes](docs/installation/v0.1.0-qualification-report.md#retomada-do-2xx-antes-do-prazo-no-pacote-p5).

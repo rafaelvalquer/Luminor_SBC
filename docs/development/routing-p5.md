@@ -676,6 +676,23 @@ As capturas têm SHA-256 `eaa3915000bf636d900a49c6f1df56ace2ad776f3399e048d4e1aa
 
 A revisão independente confirmou que o callback nativo `b2b_add_dlginfo` já troca o prazo inicial pelo lifetime da chamada. A decisão experimental preserva apenas os estados vivos confirmados e estabelecidos, sem redefinir esse lifetime. Para integração, resta limitar a espera se o callback nunca retornar, verificar a concorrência com CANCEL em outra célula e separar o hook de pausa dos módulos destinados à distribuição. A validação da resposta antes da atualização do TM e a verificação do destino efetivo a partir de Contact e Record-Route também continuam abertas.
 
+##### Repetição da janela B2BE/B2BL no Ryzen
+
+A proteção de `a363a740` preserva a confirmação por até oito ticks além do prazo de estabelecimento original. O cleaner consulta o estado da entidade sob a trava B2BE. Se a entidade ainda está pendente, o helper adquire a referência do TM pelo par hash/label, solta a trava B2BE, consulta a decisão sob a trava de resposta do TM e libera a referência. O callback publica a nova cópia de diálogo e o lifetime da chamada sob a trava B2BL.
+
+A repetição usou Debian 13 QEMU sem NIC no AMD Ryzen 9 5950X, manifesto `0a2901ce2aea4fc0f2c823b2efeee897b63acfad4bf435bfcfd9e928c56e473e` e Alpha `d0127333`. A configuração gerenciada publicou prazo de 3 s e varredura de 1 s. A build de bancada usou a fonte OpenSIPS 3.6.10 do manifesto de origem `3c1efc45ba181eda6a4e65cb9fb74eb9d9b12872f29ef95ffa615b05dd83dbce`. O injetor pausou somente o diálogo com tag `lab-hold-confirm`, após soltar a trava B2BE, imediatamente antes de publicar no B2BL.
+
+| Cenário | Resultado |
+| --- | --- |
+| Controle após publicação | A primária respondeu 503, o alternativo completou a chamada e o NG drenou de uma sessão para zero. |
+| Pausa de 5 s | Três varreduras preservaram a entidade confirmada. O ingresso recebeu 200 em 7,078 s. As duas pernas completaram ACK e BYE/200. O NG drenou de uma sessão para zero. |
+| Pausa de 15 s | Sete varreduras adiaram a remoção. O ingresso recebeu 408/ACK em 10,658 s, antes da retomada do callback. O alternativo completou ACK e BYE/200. A retomada manteve o ingresso encerrado e o NG ficou em zero. |
+| Rollback | O módulo e os manifestos anteriores foram restaurados e conferidos. O rollback devolveu o mesmo hash SIP e a chamada direta após o rollback manteve oito amostras PCMA por ponta e zero sessões ao final. |
+
+As duas capturas passaram em `lab/check-p5-setup-confirm-race.py`. Seus SHA-256 são `45091b38e7b7db791439db70cad882cdbe0566c5756ebacc836c802abd5fe633` e `596c6a58ad3de3e8e90772d5ae6c5fc58e4958e1b278061cb599feb5b4bec20e`, respectivamente. O índice `SHA256SUMS` tem hash `7828497aa86cf328912311b88b2a64ee3f48e97e8ac75d3f6bcb9b1dcd9205b0` e está em `LuminorP7Recovery:/root/luminor-p7/p5-b2be-installed.TkGCBJ/evidence`.
+
+O build de laboratório aceita `LUMINOR_OPENSIPS_TEST_P5_B2BE_CONFIRMATION_PAUSE=5` ou `15`, junto com Recovery e W2 diferido. A saída recebe a marca `INSTRUMENTED` e o empacotador de distribuição recusa a opção. QG2, QG3 e QG5 passaram para a janela de handoff UDP IPv4 verificada nesse pacote. O cruzamento de CANCEL com outra chamada e a ordem das mutações transitórias do TM continuam com verificações próprias. QG10 depende da composição e da validação do bundle de distribuição.
+
 #### Destino do 2xx tardio e publicação do diálogo
 
 O bundle experimental `3348fb06e2564276561c80481b6bff89663445cf93f5edcf4ea6091db9f938f3` (`0.1.0~ngid8defer16+guardlab3+w2deferred1`) foi instalado em Debian 13 QEMU isolado. A bancada limitou o encerramento tardio a UDP IPv4 com oferta no INVITE e destino fixado ao peer da tentativa. A validação do protótipo usa o parser SIP nativo e verifica Contact e o conjunto de rotas.
