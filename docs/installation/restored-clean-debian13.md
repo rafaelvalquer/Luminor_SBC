@@ -1,5 +1,24 @@
 # Restauração integrada em Debian 13 limpo
 
+## Restauração e reboot da candidata 59cfe137
+
+O Ryzen instalou a candidata `59cfe137` em dois Debian 13 QEMU. A origem concluiu a sequência SSH, Console, política de rotas, rollback e continuidade administrativa. Também validou a consulta de mídia e a exportação na API instalada antes da captura coordenada. O destino instalou o mesmo manifesto a partir do arquivo com recuperação e montou o disco de backup somente para leitura.
+
+O teste recusou o digest incorreto antes de alterar o destino. Com o digest correto, os hashes dos três arquivos de configuração e das dez tabelas comparadas conferiram com o estado da origem. Após a primeira chamada e o reboot, o identificador de boot mudou e os hashes do estado retido permaneceram iguais.
+
+Após a restauração e após o reboot, as chamadas PCMA completaram failover SIP 503 → 200, oito pacotes RTP por direção, RTCP bilateral e BYE 200. Os dois PCAPs terminaram sem descartes pelo kernel e o RTPengine voltou a zero sessões. As contagens de sessões, CDRs e tentativas passaram de 5, 27 e 7 para 6, 34 e 9 após a primeira chamada e para 7, 41 e 11 após a segunda.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Índice da origem | `1b2b83169179ee195d6214089148629eb953f6818b700953ef87804153738880` |
+| Índice do disco de backup | `2a5b961524d2371c46e87066d74f92e0f0ca2e27ea9c93bbb6c4a4f6e6da8102` |
+| Índice do destino | `9cef3c64fcf6722e3525b842624e90fb01e7f3698d7f00ec43fd6cba2bb613db` |
+| Índice das evidências do destino | `5e19d4df4046c26d8a94bf768ae06bc11f530bb4d8a27e6307eecfbc47520fde` |
+| PCAP após a restauração | `cd45f4b3ffb840144650e38b9f4c44eb59d83602453cebe4f3077d047bbca665` |
+| PCAP após o reboot | `f29ae4006b7c7593d388496ea3ff39ecdba16d578aa973c77e503cc4c6554735` |
+
+As evidências da origem estão em `LuminorP7Recovery:/root/luminor-p7/v010-r3-ssh-policy-integration.crT11H` e as do destino em `LuminorP7Recovery:/root/luminor-p7/v010-cli-tls-integrated-restore.p4OuWZ`. [Composição e teste da API instalada](v0.1.0-qualification-report.md#candidata-com-verificação-das-observações-de-mídia)
+
 ## Restauração e reboot da candidata 0a160595
 
 O Ryzen instalou `0a160595` em dois Debian 13 QEMU. Na origem, a CLI verificou 40 arquivos do bundle. O mesmo boot passou a consulta de chamadas no Console via SSH, a publicação e o rollback da rota, a continuidade durante a parada administrativa e a captura coordenada. O destino iniciou sem NIC e com o disco de backup somente para leitura.
