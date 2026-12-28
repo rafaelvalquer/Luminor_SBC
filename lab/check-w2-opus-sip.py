@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from runpy import run_path
 import subprocess
+from tempfile import NamedTemporaryFile
+import time
 
 from rtpengine_ng import exchange
 
@@ -21,6 +23,7 @@ CALL = DEPLOY["call"]
 CONFIG = Path("/etc/luminor/sbc/opensips.cfg")
 MEDIA = Path("/etc/luminor/sbc/rtpengine.conf")
 EXECUTOR = "luminor-sbc-deploy.service"
+LADDER_TABLE = "luminor.sip_trace_message"
 
 
 def sdp(leg, pt, codec, *, mixed=False):
@@ -114,6 +117,46 @@ def verify(route, endpoint, codecs, *, callee_signaling=None):
         return evidence
 
 
+def check_named_listeners(revision, token, evidence):
+    with NamedTemporaryFile(dir="/run") as credential:
+        credential.write(token.encode("ascii"))
+        credential.flush()
+        result = subprocess.run([
+            "/opt/luminor/sbc/bin/luminorctl", "--json", "network", "check",
+            "--revision", str(revision), "--token-file", credential.name,
+        ], check=False, capture_output=True, text=True, timeout=12)
+    (evidence / "named-listeners.json").write_text(result.stdout)
+    result.check_returncode()
+    observed = json.loads(result.stdout)["expected_revision"]["sockets"]
+    for port in (5060, 5062):
+        socket, = [item for item in observed if item["port"] == port and item["transport"] == "udp"]
+        assert socket["in_local_inventory"] and socket["observed_socket"] == "exact", socket
+
+
+def ladder_query(query):
+    return subprocess.check_output(["runuser", "-u", "postgres", "--", "psql", "-XAtq",
+                                    "-d", "luminor_alpha", "-v", "ON_ERROR_STOP=1", "-c", query], text=True, timeout=5)
+
+
+def confirm_named_ladder(after_id, evidence):
+    expected = {(leg, direction, method) for leg, direction in (("ingress", "in"), ("egress", "out"))
+                for method in ("INVITE", "ACK", "BYE")}
+    until = time.monotonic() + 15
+    while time.monotonic() < until:
+        rows = ladder_query(f"SELECT trace_id, leg, direction, method FROM {LADDER_TABLE} "
+                            f"WHERE id > {after_id} AND status IS NULL ORDER BY id")
+        traces = {}
+        for line in rows.splitlines():
+            trace, leg, direction, method = line.split("|")
+            traces.setdefault(trace, set()).add((leg, direction, method))
+        if len(traces) == 2 and all(expected <= observed for observed in traces.values()):
+            (evidence / "named-ladder.txt").write_text(rows)
+            return
+        time.sleep(.25)
+    (evidence / "named-ladder.txt").write_text(rows)
+    raise AssertionError("SIP Ladder did not record both named-dialog legs and directions")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", type=Path)
@@ -166,6 +209,9 @@ def main():
     revision = DEPLOY["draft"](profile, "Opus: conversão fixa nas duas orientações", token)
     active = DEPLOY["publish"]("publish", revision, active, EXECUTOR, CONFIG, token)
     assert "# luminor-requires: fixed-transcode-opus-v3" in CONFIG.read_text()
+    if args.named_fqdn:
+        check_named_listeners(revision["id"], token, args.evidence)
+        after_id = int(ladder_query(f"SELECT coalesce(max(id), 0) FROM {LADDER_TABLE}"))
 
     for route, endpoint, codecs in (
         ("7000", "192.168.56.30", (PCMA, OPUS)),
@@ -173,6 +219,8 @@ def main():
     ):
         report = verify(route, endpoint, codecs, callee_signaling=callee_signaling)
         (args.evidence / f"opus-{route}.json").write_text(json.dumps(report, indent=2) + "\n")
+    if args.named_fqdn:
+        confirm_named_ladder(after_id, args.evidence)
     DEPLOY["publish"]("rollback", baseline, active, EXECUTOR, CONFIG, token)
     assert "# luminor-requires: fixed-transcode-opus-v3" not in CONFIG.read_text()
     assert media_hash == sha256(MEDIA.read_bytes()).hexdigest()
