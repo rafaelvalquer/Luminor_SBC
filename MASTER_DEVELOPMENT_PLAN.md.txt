@@ -1,6 +1,8 @@
 # LUMINOR SBC — MASTER DEVELOPMENT PROMPT
 ## Desenvolvimento integral do produto v0.1.0 — Functional Prototype
 
+O rastreamento de execução da entrega está no [estado do projeto](PROJECT_STATUS.md), no [relatório de qualificação](docs/installation/v0.1.0-qualification-report.md) e na [matriz dos 46 critérios](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010).
+
 # 1. PAPEL E RESPONSABILIDADE
 
 Atue simultaneamente como:

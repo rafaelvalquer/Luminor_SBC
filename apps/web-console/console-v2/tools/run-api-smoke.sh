@@ -30,9 +30,7 @@ install -d -m 0700 -o postgres -g postgres "$work/db"
 pg=1
 export PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=luminor_console_v2
 createdb "$PGDATABASE"
-for migration in "$migrations"/*.sql; do
-    awk '/^-- \+goose Down/ { exit } { print }' "$migration" | psql -Xq -v ON_ERROR_STOP=1 -f -
-done
+"$bin/goose" -dir "$migrations" postgres "host=$PGHOST user=$PGUSER dbname=$PGDATABASE sslmode=disable" up
 psql -Xq -v ON_ERROR_STOP=1 <<'SQL'
 CREATE ROLE luminor_console_api LOGIN;
 GRANT USAGE ON SCHEMA luminor TO luminor_console_api;

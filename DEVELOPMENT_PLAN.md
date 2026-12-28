@@ -15,6 +15,8 @@
 
 Os critérios de cada fase e da homologação continuam definidos no plano mestre, seções 45 e 50. As metas de carga e os requisitos de evidência estão nas seções 39–42.
 
+O checkpoint da composição v0.1.0 referencia o Core integrado ao Console 2.0, CLI, Toolkit, captura PCAP e schema PostgreSQL 23. A prova instalada em Debian 13 e os casos da P5 no Ryzen estão separados da evidência histórica de carga. [Relatório de qualificação](docs/installation/v0.1.0-qualification-report.md#composição-instalada-no-ryzen)
+
 As frentes de mídia, rede, roteamento e console podem avançar em paralelo quando trabalham sobre contratos estáveis. Consulte o [registro de integração da Alpha](docs/development/alpha-workstreams.md) para dependências, responsáveis e evidências. A homologação mantém os critérios do plano mestre.
 
 Para o item 19 da v0.1.0, o launcher de distribuição seleciona PRACK e re-INVITE confiável com `negotiated-v2`. O preflight aprovou os trios v1 e v2 e recusou a mistura e a substituição de pacotes. A retenção de quota após o DELETE da perna primária foi corrigida no encerramento da mídia do RTPengine. O manifesto `213a9e3e` passou a mídia instalada e os dois boots da P7. O cenário integral ainda depende de uma topologia autorizada com ext4 dedicado e acesso SSH e web externos. [Prova instalada](docs/installation/config-deb.md#trio-confiável-corrigido-instalado-em-debian-13) · [P7 local](docs/installation/unified-debian13.md#persistência-p7-na-candidata-213a9e3e).

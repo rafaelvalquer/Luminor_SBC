@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from runpy import run_path
 
+from rtpengine_ng import exchange
+
 
 LAB = Path(__file__).resolve().parent
 SIP = run_path(str(LAB / "check-p2-deferred-reinvite-sip.py"))
@@ -103,7 +105,8 @@ def verify(route, endpoint, codecs):
                                  for side in (0, 1) for abort in (True, False)]}
         calls = SIP["request"]("list")["calls"]
         assert len(calls) == 1
-        query = SIP["request"]("query", **{"call-id": calls[0], "codec-usage": 1, "codec-reservation": 1})
+        query = exchange({"command": "query", "call-id": calls[0], "codec-usage": 1, "codec-reservation": 1})
+        assert query["result"] == "ok", query
         assert query["codec-usage"] == query["codec-reservation"] == AUDIO["ZERO"], query
         call.finish()
         evidence["sessions_remaining"] = 0
