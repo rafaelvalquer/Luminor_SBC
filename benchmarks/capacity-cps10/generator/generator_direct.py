@@ -43,6 +43,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--sipp", type=Path, default=Path("/usr/bin/sipp"))
     p.add_argument("--gen-cpus", required=True)
+    p.add_argument("--sipp-no-stdin", action="store_true", help="executa SIPp com -nostdin")
     p.add_argument("--uac-cpus", required=True)
     p.add_argument("--uas-cpus", required=True)
     p.add_argument("--g729-lib", type=Path, default=None)
@@ -91,6 +92,7 @@ def main() -> int:
             "target_calls": args.calls, "caps": args.caps, "window_s": args.window,
             "settle_s": args.settle, "gen_cpus": gen_cpus, "uac_cpus": uac_cpus,
             "uas_cpus": uas_cpus, "tcpdump_cpu": args.tcpdump_cpu,
+            "sipp_no_stdin": args.sipp_no_stdin,
             "shard_count": shard_count, "max_calls_per_shard": args.max_calls_per_shard,
             "shards": [
                 {"index": s.index, "uac_ip": s.uac_ip, "uas_ip": s.uas_ip,
@@ -206,6 +208,8 @@ def main() -> int:
                 "-trace_stat", "-stf", str(out / f"{uas_label}.csv"), "-fd", "1",
                 "-trace_err", "-error_file", str(out / f"{uas_label}_errors.log"),
             ]
+            if args.sipp_no_stdin:
+                uas_cmd.append("-nostdin")
             spawn(uas_label, uas_cmd, f"{uas_label}.log", uas_cpus)
         time.sleep(0.6)
         for name in uas_names:
@@ -237,6 +241,8 @@ def main() -> int:
                 "-trace_stat", "-stf", str(out / f"{uac_label}.csv"), "-fd", "1",
                 "-trace_err", "-error_file", str(out / f"{uac_label}_errors.log"),
             ]
+            if args.sipp_no_stdin:
+                uac_cmd.append("-nostdin")
             spawn(uac_label, uac_cmd, f"{uac_label}.log", uac_cpus)
             actual_epoch = time.time()
             launch_records.append({

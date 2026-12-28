@@ -332,6 +332,7 @@ def main() -> int:
                         help="diretório extra de bibliotecas do SIPp (ex.: bundle Debian 13)")
     parser.add_argument("--sbc-cpus", required=True)
     parser.add_argument("--gen-cpus", required=True)
+    parser.add_argument("--sipp-no-stdin", action="store_true", help="executa SIPp com -nostdin")
     parser.add_argument("--uac-cpus", default=None)
     parser.add_argument("--uas-cpus", default=None)
     parser.add_argument("--rc2-lib", type=Path, default=None)
@@ -408,6 +409,7 @@ def main() -> int:
             "capture": args.capture,
             "rtp_capture": args.rtp_capture,
             "rtp_sample_seconds": args.rtp_sample_seconds,
+            "sipp_no_stdin": args.sipp_no_stdin,
             "tcpdump_cpu": args.tcpdump_cpu,
             "sipp_lib_dir": str(args.sipp_lib_dir) if args.sipp_lib_dir else None,
             "runtime": str(args.runtime),
@@ -653,6 +655,8 @@ def main() -> int:
                 "-trace_stat", "-stf", str(out / f"{uas_label}.csv"), "-fd", "1",
                 "-trace_err", "-error_file", str(out / f"{uas_label}_errors.log"),
             ]
+            if args.sipp_no_stdin:
+                uas_cmd.append("-nostdin")
             spawn(uas_label, uas_cmd, f"{uas_label}.log", uas_cpus, extra_env=sipp_env)
         time.sleep(0.6)
         for name in uas_names:
@@ -687,6 +691,8 @@ def main() -> int:
                 "-trace_stat", "-stf", str(out / f"{uac_label}.csv"), "-fd", "1",
                 "-trace_err", "-error_file", str(out / f"{uac_label}_errors.log"),
             ]
+            if args.sipp_no_stdin:
+                uac_cmd.append("-nostdin")
             spawn(uac_label, uac_cmd, f"{uac_label}.log", uac_cpus, extra_env=sipp_env)
             actual_epoch = time.time()
             launch_records.append({

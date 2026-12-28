@@ -58,6 +58,8 @@ O trio Debian de bancada sem instrumentação passou o upgrade, os sete hashes d
 
 A comparação local RTP em A/B/B/A completou 1.704 chamadas PCMA ↔ G.729, chegando a 100 simultâneas a 10 CPS. As amostras RTP das oito rodadas preservaram a ordem e as sessões drenaram. No patamar de 100, a candidata consumiu cerca de 3,6% mais CPU média do RTPengine e o gerador usou quase toda a CPU reservada. A evidência mantém QG7 aberto para repetir com gerador externo e folga. [Séries, métricas e hashes](docs/development/media-p2.md#comparação-local-da-ordem-rtp-sob-carga-g729).
 
+A opção de SIPp sem stdin liberou a margem do gerador no patamar de 100 chamadas a 10 CPS. O novo A/B/B/A completou 1.408 chamadas PCMA ↔ G.729 e os tons passaram em 64 fluxos amostrados. A candidata usou 7,8% mais CPU do RTPengine em média e teve p99 RTP menor nos dois braços. QG7 ainda exige atribuir o custo e repetir com gerador em outro host. [Métricas e áudio](docs/development/media-p2.md#comparação-g729-com-folga-no-gerador).
+
 ## Destino do 2xx tardio e publicação do diálogo
 
 A auditoria do bundle de bancada `3348fb06` confirmou três ACKs e dois BYEs pelo destino UDP da tentativa, além de CANCEL comum com 200, 487 e ACK. O verificador versionado passou no PCAP e em 14 regressões. O patch de `b2b_add_dlginfo` preserva os dados anteriores se a alocação falhar e publica o lifetime após instalar o novo diálogo. O módulo compilou em fonte OpenSIPS 3.6.10 com revisão independente. [Resultados e próximos gates](docs/development/routing-p5.md#destino-do-2xx-tardio-e-publicação-do-diálogo).

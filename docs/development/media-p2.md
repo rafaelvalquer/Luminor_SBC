@@ -1241,3 +1241,23 @@ python3 benchmarks/capacity-cps10/generator/experiment.py \
   --g729-lib /usr/lib/x86_64-linux-gnu/libbcg729.so.0 --shards 1 \
   --capture sip --rtp-sample-seconds 8 --keep-full-pcap --qualification --out "$arm_dir"
 ```
+
+
+## Comparação G.729 com folga no gerador
+
+A opção `--sipp-no-stdin` reproduz no executor do produto o diagnóstico da linha de pesquisa em `e0445972`. Ela passa `-nostdin` ao UAC e ao UAS e grava a escolha nos parâmetros da rodada. Está disponível nos executores completo e direto.
+
+O controle direto G.729, sem SBC, executou a mesma oferta de 20 sessões a 4 CPS com e sem a opção. Os dois braços completaram 62/62 chamadas, sem retransmissões SIP. Com a opção, a CPU média do gerador caiu de 99,931% para 2,438% das duas CPUs reservadas. A amostra RTP teve 31 fluxos observados e payload 18 nos dois braços. O índice em `LuminorP7Recovery:/root/luminor-p7/p2-sipp-direct-nostdin.09oPMB/validated.sha256` conferiu com SHA-256 `cc06cf408553af8ba9a871defe6bc934a7877c4b9271ed115f79e2185e70784d`.
+
+A nova série A/B/B/A manteve 100 sessões ativas a 10 CPS, 20 s de janela e os mesmos ELFs, codecs, parâmetros de chamada e afinidades do ensaio anterior de 100 sessões. Acrescente `--sipp-no-stdin` ao comando de reprodução e use `--rtp-sample-seconds 4` para preservar os PCAPs sem exceder o limite de retenção. Em cada série conferiram os hashes de OpenSIPS, configuração, compilador, SIPp, biblioteca G.729, cenários e tons. O índice em `LuminorP7Recovery:/root/luminor-p7/p2-send-order-abba-nostdin.7jyzzm/validated.sha256` tem SHA-256 `30ad2a1c0d41f2ab1d69ac0b21b93d493e21bd4885ddb2edaee3eeae3fb52ade`.
+
+| Braço | Chamadas completas | p99 SIP | p99 trânsito RTP | CPU RTPengine (% de um núcleo) | CPU gerador (% de duas CPUs) | Pico RSS SBC | Maior p99 de jitter no egresso |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A1 | 352/352 | 16,581 ms | 49,284 ms | 64,158% | 7,421% | 389,33 MiB | 1,173 ms |
+| B1 | 352/352 | 14,982 ms | 26,009 ms | 70,250% | 8,325% | 395,08 MiB | 1,253 ms |
+| B2 | 352/352 | 22,956 ms | 21,946 ms | 67,000% | 7,889% | 390,58 MiB | 1,067 ms |
+| A2 | 352/352 | 15,389 ms | 43,128 ms | 63,212% | 7,395% | 389,33 MiB | 0,693 ms |
+
+As 1.408 chamadas terminaram sem retransmissões SIP, erros de encaminhamento NG ou sessões residuais. As quatro direções RTP passaram a análise de sequência, sem inversões nem perdas internas estimadas na amostra e com zero descartes de captura. Houve um aviso interno RTP do SIPp em A1 e em B1. A auditoria independente decodificou oito fluxos por codec e braço. As 858 janelas avaliadas dos 64 fluxos corresponderam ao tom esperado, após 200 ms de aquecimento do decodificador G.729 em cada fluxo. O índice em `LuminorP7Recovery:/root/luminor-p7/p2-send-order-tones.sUUZns/validated.sha256` tem SHA-256 `85af676aa1702e8c93a4ef8e4eb698c636e7bfec112f813be6182de028f277b8`.
+
+Nesta série, as médias do RTPengine foram 63,685% de uma CPU na referência e 68,625% na candidata. O aumento observado foi de 4,940 pontos percentuais, cerca de 7,8% relativo. A cauda de trânsito RTP foi menor nos dois braços da candidata. A série tem duas rodadas por variante no mesmo host WSL, com carga e duração fixas. O próximo diagnóstico é atribuir a CPU adicional aos caminhos imediato e agendado, usando contadores e perfil separados. A imagem local `luminor-sbc-prof:local` confirmou acesso às métricas de ciclos e tempo de CPU com a capacidade Docker `PERFMON`. A prova de capacidade requer repetir o ensaio entre hosts, com gerador folgado e janela sustentada.
