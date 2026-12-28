@@ -10,6 +10,7 @@ from audit_bridge_udp_stage import audit
 PEERS = (41000, 41001)
 RELAY = 42000
 OFFSET_NS = 1_798_463_323_000_000_000
+BUFFER_PORTS = (RELAY, RELAY + 1)
 
 
 def frame(sport, dport, packet):
@@ -59,6 +60,25 @@ class BridgeUdpStageTest(unittest.TestCase):
     def run_audit(self, relay_ports=(RELAY,)):
         return audit(self.pcap, self.events, PEERS, relay_ports, capture_log=self.tcpdump_log,
                      expected_per_direction=1)
+
+    def binary_fixture(self, *, version=1, stride=216, capacity=8192, slots=4, overflow=0,
+                       published=1, bad_port=False, extra_record=False, padding=b"\0" * 4):
+        self.fixture(relay_ports=BUFFER_PORTS)
+        records = []
+        for slot, line in enumerate(self.events.read_text(encoding="ascii").splitlines()):
+            stage, before, after, realtime, tid, fd, encoded = line.split("\t")
+            local = BUFFER_PORTS[0 if slot in (0, 3) else 1]
+            if bad_port and slot == 1:
+                local = BUFFER_PORTS[0]
+            records.append(struct.pack("<QQQIIIBBH172s4s", *map(int, (before, after, realtime, tid, fd)),
+                                       published if slot == 2 else 1, 1 if stage == "recv" else 2,
+                                       0, local, bytes.fromhex(encoded), padding))
+        header = struct.pack("<8sIIIIII", b"LURTPB1\0", version, stride, capacity, slots, overflow, 0)
+        # A ordem de reserva dos slots pode intercalar direções diferentes.
+        payload = b"".join(records[slot] for slot in (2, 0, 3, 1))
+        if extra_record:
+            payload += records[0]
+        self.events.write_bytes(header + payload.ljust(8192 * 216, b"\0"))
 
     def test_exact_nanoseconds_and_both_directions(self):
         self.fixture()
@@ -126,6 +146,54 @@ class BridgeUdpStageTest(unittest.TestCase):
         self.tcpdump_log.write_text("5 packets captured\n0 packets dropped by kernel\n", encoding="ascii")
         with self.assertRaisesRegex(ValueError, "final coerente"):
             self.run_audit()
+
+    def test_binary_matches_both_pcap_directions_without_requiring_slot_time_order(self):
+        self.fixture(relay_ports=BUFFER_PORTS)
+        reference = self.run_audit(BUFFER_PORTS)
+        self.binary_fixture()
+        report = self.run_audit(BUFFER_PORTS)
+        self.assertEqual(report["packets"], reference["packets"])
+        self.assertEqual(report["directions"], reference["directions"])
+        self.assertEqual(report["event_buffer"], {
+            "version": 1, "record_size": 216, "capacity": 8192, "reserved_slots": 4, "overflow": 0,
+        })
+
+    def test_rejects_invalid_buffer_header_and_size(self):
+        for options in ({"version": 2}, {"stride": 215}, {"capacity": 8191}):
+            with self.subTest(**options):
+                self.binary_fixture(**options)
+                with self.assertRaisesRegex(ValueError, "cabeçalho.*inválido"):
+                    self.run_audit(BUFFER_PORTS)
+        for change in (lambda raw: raw[:-1], lambda raw: raw + b"\0"):
+            self.binary_fixture()
+            self.events.write_bytes(change(self.events.read_bytes()))
+            with self.assertRaisesRegex(ValueError, "tamanho.*capacidade"):
+                self.run_audit(BUFFER_PORTS)
+
+    def test_rejects_buffer_overflow_or_invalid_reservation_total(self):
+        for options in ({"overflow": 1}, {"slots": 8193}):
+            with self.subTest(**options):
+                self.binary_fixture(**options)
+                with self.assertRaisesRegex(ValueError, "capacidade.*perdas"):
+                    self.run_audit(BUFFER_PORTS)
+
+    def test_rejects_unpublished_or_excess_slots(self):
+        self.binary_fixture(published=0)
+        with self.assertRaisesRegex(ValueError, "sem publicação"):
+            self.run_audit(BUFFER_PORTS)
+        self.binary_fixture(extra_record=True)
+        with self.assertRaisesRegex(ValueError, "além dos slots"):
+            self.run_audit(BUFFER_PORTS)
+
+    def test_rejects_binary_send_from_the_wrong_relay_port(self):
+        self.binary_fixture(bad_port=True)
+        with self.assertRaisesRegex(ValueError, "porta local.*diverge"):
+            self.run_audit(BUFFER_PORTS)
+
+    def test_rejects_nonzero_binary_record_padding(self):
+        self.binary_fixture(padding=b"\0\0\0\x01")
+        with self.assertRaisesRegex(ValueError, "campos.*inválidos"):
+            self.run_audit(BUFFER_PORTS)
 
 
 if __name__ == "__main__":

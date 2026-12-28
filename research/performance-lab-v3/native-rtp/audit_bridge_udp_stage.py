@@ -21,6 +21,12 @@ from rtp_analysis import _ipv4_udp
 RTP_BYTES = 172
 WALL_TOLERANCE_NS = 200_000
 PACKET_HEX = re.compile(rf"[0-9a-fA-F]{{{2 * RTP_BYTES}}}")
+BUFFER_MAGIC = b"LURTPB1\0"
+BUFFER_CAPACITY = 8192
+BUFFER_HEADER = struct.Struct("<8sIIIIII")
+# Examine os quatro bytes de padding em vez de descartá-los no parser.
+BUFFER_RECORD = struct.Struct("<QQQIIIBBH172s4s")
+BUFFER_STAGES = {1: "recv", 2: "send"}
 
 
 @dataclass(frozen=True)
@@ -30,6 +36,7 @@ class Event:
     realtime_ns: int
     tid: int
     fd: int
+    local_port: int | None = None
 
     @property
     def offset_ns(self):
@@ -48,27 +55,74 @@ def rtp_id(packet):
     return struct.unpack_from("!HII", packet, 2)
 
 
-def event_packets(path):
-    indexed = {"recv": {}, "send": {}}
-    offsets = []
+def index_event(indexed, offsets, stage, event, packet):
+    if (stage not in indexed or not 0 < event.before_ns <= event.after_ns or event.realtime_ns <= 0
+            or event.tid <= 0 or event.fd < 0):
+        raise ValueError("campos de evento inválidos")
+    rtp_id(packet)
+    if packet in indexed[stage]:
+        raise ValueError("evento UDP duplicado")
+    indexed[stage][packet] = event
+    offsets.append(event.offset_ns)
+
+
+def read_tsv_events(path, indexed, offsets):
     with path.open(encoding="ascii") as events:
         for number, line in enumerate(events, 1):
             try:
                 stage, before, after, realtime, tid, fd, encoded = line.rstrip("\n").split("\t")
                 event = Event(*map(int, (before, after, realtime, tid, fd)))
-                if (stage not in indexed or not PACKET_HEX.fullmatch(encoded)
-                        or not 0 < event.before_ns <= event.after_ns or event.realtime_ns <= 0
-                        or event.tid <= 0 or event.fd < 0):
+                if not PACKET_HEX.fullmatch(encoded):
                     raise ValueError("campos de evento inválidos")
-                packet = bytes.fromhex(encoded)
-                rtp_id(packet)
-                if packet in indexed[stage]:
-                    raise ValueError("evento UDP duplicado")
-                indexed[stage][packet] = event
-                offsets.append(event.offset_ns)
+                index_event(indexed, offsets, stage, event, bytes.fromhex(encoded))
             except ValueError as error:
                 raise ValueError(f"TSV de eventos, linha {number}: {error}") from error
-    return indexed, offsets
+
+
+def read_buffer_events(stream, indexed, offsets):
+    header = stream.read(BUFFER_HEADER.size)
+    if len(header) != BUFFER_HEADER.size:
+        raise ValueError("cabeçalho do buffer UDP truncado")
+    magic, version, stride, capacity, reserved, overflow, zero = BUFFER_HEADER.unpack(header)
+    if (magic, version, stride, capacity, zero) != (BUFFER_MAGIC, 1, BUFFER_RECORD.size, BUFFER_CAPACITY, 0):
+        raise ValueError("cabeçalho do buffer UDP inválido")
+    if overflow or reserved > capacity:
+        raise ValueError(f"buffer UDP excedeu a capacidade ou registrou perdas "
+                         f"({reserved} reservas, flag de perda {overflow})")
+    size = capacity * stride
+    records = stream.read(size + 1)
+    if len(records) != size:
+        raise ValueError("tamanho do buffer UDP diverge da capacidade declarada")
+    if any(records[reserved * stride:]):
+        raise ValueError("buffer UDP contém dados além dos slots reservados")
+
+    for slot in range(reserved):
+        before, after, realtime, tid, fd, published, stage, zero, port, packet, padding = (
+            BUFFER_RECORD.unpack_from(records, slot * stride)
+        )
+        try:
+            if published != 1:
+                raise ValueError("slot reservado sem publicação válida")
+            if stage not in BUFFER_STAGES or zero or not port or any(padding) or max(tid, fd) >= 2**31:
+                raise ValueError("campos de evento binário inválidos")
+            index_event(indexed, offsets, BUFFER_STAGES[stage], Event(before, after, realtime, tid, fd, port), packet)
+        except ValueError as error:
+            raise ValueError(f"buffer UDP, slot {slot}: {error}") from error
+    return {
+        "version": version, "record_size": stride, "capacity": capacity, "reserved_slots": reserved, "overflow": overflow,
+    }
+
+
+def event_packets(path):
+    indexed = {"recv": {}, "send": {}}
+    offsets = []
+    with path.open("rb") as stream:
+        if stream.read(len(BUFFER_MAGIC)) == BUFFER_MAGIC:
+            stream.seek(0)
+            metadata = read_buffer_events(stream, indexed, offsets)
+            return indexed, offsets, metadata
+    read_tsv_events(path, indexed, offsets)
+    return indexed, offsets, None
 
 
 def wire_packets(path, peers, relays):
@@ -134,7 +188,7 @@ def audit(pcap, event_log, peers, relay_ports, *, capture_log=None, expected_per
         captured = [line for line in stats if line.endswith(" packets captured")]
         if drops != ["0 packets dropped by kernel"] or captured != [f"{records} packets captured"]:
             raise ValueError("captura sem estatística final coerente ou com descartes")
-    events, offsets = event_packets(event_log)
+    events, offsets, event_buffer = event_packets(event_log)
     if not ingress or any(table.keys() != ingress.keys() for table in (egress, *events.values())):
         raise ValueError("cardinalidade ou conteúdo diverge entre ingresso, recepção, envio e egresso")
     span_ns = max(offsets) - min(offsets)
@@ -154,6 +208,9 @@ def audit(pcap, event_log, peers, relay_ports, *, capture_log=None, expected_per
         seen_ids.add(identity)
         if egress_side != side:
             raise ValueError(f"perna de saída incorreta para SSRC {ssrc} sequência {seq}")
+        if (recv.local_port is not None and recv.local_port != relays[side]
+                or send.local_port is not None and send.local_port != relays[1 - side]):
+            raise ValueError(f"porta local da sonda diverge do PCAP para SSRC {ssrc} sequência {seq}")
         if recv.after_ns > send.before_ns:
             raise ValueError(f"envio começa antes do retorno da recepção para SSRC {ssrc} sequência {seq}")
         recv_from_wire = recv.realtime_ns - wire_in.realtime_ns
@@ -193,13 +250,16 @@ def audit(pcap, event_log, peers, relay_ports, *, capture_log=None, expected_per
     inputs = {"pcap": digest(pcap), "events": digest(event_log)}
     if capture_log is not None:
         inputs["capture_log"] = digest(capture_log)
-    return {
+    report = {
         "status": "PASS", "scope": "canary_ipv4_loopback_pcma",
         "inputs_sha256": inputs, "pcap_records": records, "capture_kernel_drops_verified": capture_log is not None,
         "expected_packets_per_direction": expected_per_direction, "endpoint_by_port": endpoints,
         "cross_clock_tolerance_ns": WALL_TOLERANCE_NS, "sampled_wall_clock_offset_span_ns": span_ns,
         "directions": directions, "packets": rows,
     }
+    if event_buffer is not None:
+        report["event_buffer"] = event_buffer
+    return report
 
 
 def main():
