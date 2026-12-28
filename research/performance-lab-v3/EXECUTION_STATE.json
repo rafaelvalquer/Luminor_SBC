@@ -729,6 +729,18 @@
     "linux_regressions": 21,
     "powershell_negative_preflight_checks": 4
   },
+  "ryzen_bridge_ng_probe_clock_audit": {
+    "classification": "PASS_CORRELATION_WSL_LOOPBACK_RTPENGINE",
+    "executor_revision": "d708a3a7",
+    "docker_full_sbc_canary": "BLOCKED_API_TIMEOUT",
+    "pongs_matched_across_both_clocks": 204,
+    "wire_rtt_p99_ns_by_ng_port": {"22250": 121346, "22251": 130101, "22252": 132958, "22253": 137736},
+    "linux_regressions": 27,
+    "artifact": ".work/ng-probe-monotonic-evidence/audit-ng-probe.json",
+    "artifact_sha256": "bd6435e09f08e35e2a38838baf0b18b52d637a8f831d8b6e79f69e6cc4db2b3a",
+    "fixture": ".work/ng-probe-monotonic-marker-smoke.py",
+    "fixture_sha256": "303461325f75393a856205160cb5b5a4d8ea8a194a9cf0c547109aeb298e1c7a"
+  },
   "ryzen_rc2_g729_second_decoder": {
     "classification": "FAIL_TONAL_REPRODUZIDO",
     "input_directory": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139",

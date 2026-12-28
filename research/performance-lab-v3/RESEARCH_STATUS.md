@@ -2,6 +2,8 @@
 
 ## SBC completo
 
+O [Auditor d708a3a7](https://github.com/rafaelvalquer/Luminor_SBC/blob/d708a3a7/research/performance-lab-v3/candidate/audit_ng_probe.py) vinculou 204 pings e respostas ao PCAP e ao sidecar BPF no WSL isolado com quatro RTPengines locais. O RTT monotônico no fio teve p99 de 121 a 138 µs por instância, sem tráfego SIP/RTP. Docker completo e sobrecarga continuam pendentes.
+
 A [Sonda NG bcff2225](https://github.com/rafaelvalquer/Luminor_SBC/blob/bcff2225/research/performance-lab-v3/candidate/ng_probe.py) passou em namespace WSL descartável com quatro RTPengines, 51 lotes e 204 respostas pareadas ao PCAP, sem descartes de captura. A captura curta dependeu do modo imediato. A integração com SBC completo e a medição de sobrecarga seguem pendentes no Docker do Ryzen.
 
 O replay de controle confirmou egressos RTP das instâncias vizinhas durante as pausas. Um ANSWER da própria NG 22250 respondeu após o início de uma pausa distinta. A pausa de 20,906 ms da NG 22253 ficou sem transação NG natural na mesma instância. [Correlação RTP/NG](results/SBC-COMPLETO.md#controle-ng-durante-as-pausas-rtp)
