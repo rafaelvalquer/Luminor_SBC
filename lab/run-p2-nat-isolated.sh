@@ -7,8 +7,19 @@ out=$(realpath -m -- "${1:?use a new evidence directory}")
 mode=${2:-rtp}
 reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
 expected_media=${LUMINOR_LAB_EXPECT_MEDIA_MODE:-USERSPACE}
+p4_set=${LUMINOR_LAB_NAT_P4_SET:-}
+active_ng=2223
+rtp_ports=20000-20199
 case $mode in rtp|sdes-ingress|sdes-both) ;; *) exit 2 ;; esac
 case $expected_media in USERSPACE|KERNEL) ;; *) exit 2 ;; esac
+if [[ -n $p4_set ]]; then
+    [[ $mode == rtp && $expected_media == USERSPACE && ( $p4_set == 43 || $p4_set == 44 ) ]]
+    p4_runtime=$(realpath -e -- "${LUMINOR_LAB_NAT_P4_RUNTIME:?use the sealed P4 runtime}")
+    active_ng=$((22230 + p4_set - 43))
+    idle_ng=22230
+    if [[ $p4_set == 43 ]]; then idle_ng=22231; fi
+    rtp_ports=30000-30199
+fi
 if [[ $reinvite != 0 ]]; then
     [[ $mode != rtp && ( $reinvite == compatible-change || $reinvite == reverse || $reinvite == reverse-change ||
         $reinvite == reverse-flow-closed ) ]] || exit 2
@@ -78,7 +89,7 @@ table ip luminor_lab_nat {
     chain forward {
         type filter hook forward priority filter; policy drop;
         ct state established accept
-        iifname "nat-lan" oifname "nat-wan" ip saddr $uac ip daddr $sbc udp dport { 5060, 20000-20199 } accept
+        iifname "nat-lan" oifname "nat-wan" ip saddr $uac ip daddr $sbc udp dport { 5060, $rtp_ports } accept
         iifname "nat-lan" oifname "nat-wan" ip saddr $uac ip daddr $sbc tcp dport 5061 accept
     }
     chain postrouting {
@@ -97,7 +108,23 @@ render_options=()
 if [[ $reinvite == reverse-flow-closed ]]; then render_options=(--rtp-timeout 5 --silent-timeout 5); fi
 python3 "$repo/lab/render-p0.py" --uac "$gateway" --sbc "$sbc" --uas "$uas" --out config "${render_options[@]}"
 profile=$repo/engines/opensips/templates/p1-trunks.example.json
-if [[ $mode != rtp ]]; then
+if [[ -n $p4_set ]]; then
+    PYTHONPATH="$repo/research/performance-lab-v3/multi-instance:$repo/research/performance-lab-v3/candidate" \
+        python3 -B - "$p4_set" "$p4_runtime" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+from bridge_config import bridge_profile
+from run import runtime_manifest
+
+selected = int(sys.argv[1])
+runtime_manifest(Path(sys.argv[2]))
+Path("profile.json").write_text(json.dumps(bridge_profile()))
+Path("p4-check.json").write_text(json.dumps({"nat_set": selected, "ng_port": 22230 + selected - 43}))
+PY
+    profile=profile.json
+elif [[ $mode != rtp ]]; then
     mkdir pki
     bash "$repo/lab/generate-tls-lab-pki.sh" pki P2-NAT-Lab sbc uac uas > pki.log 2>&1
     python3 - "$profile" "$mode" <<'PY'
@@ -124,14 +151,65 @@ PY
 fi
 python3 "$repo/engines/opensips/compile-trunks.py" "$profile" --out compiled.cfg
 mv compiled.cfg config/opensips.cfg
-python3 -u "$repo/lab/run-p0-sbc.py" --config-dir config --module-dir "$modules" --logs engines > launcher.log 2>&1 &
-engine=$!; pids+=("$engine")
-for ((attempt=0; attempt<60; attempt++)); do
-    grep -q 'Listeners available' launcher.log && break
-    kill -0 "$engine"
-    sleep .25
-done
-grep 'Listeners available' launcher.log
+snapshot_ng() {
+    python3 -B "$repo/lab/rtpengine_ng.py" --port "$active_ng" "$@"
+}
+idle_is_empty() {
+    if [[ -n $p4_set ]]; then
+        python3 -B "$repo/lab/rtpengine_ng.py" --port "$idle_ng" list > "$1"
+        python3 -c 'import json, sys; assert json.load(sys.stdin)["calls"] == []' < "$1"
+    fi
+}
+if [[ -n $p4_set ]]; then
+    PYTHONPATH="$repo/research/performance-lab-v3/multi-instance" python3 -B - "$p4_set" "$p4_runtime" <<'PY'
+from pathlib import Path
+import sys
+
+from bridge_config import make_layout, render_sets
+
+selected = int(sys.argv[1])
+path = Path("config/opensips.cfg")
+layout = make_layout("2x2", (16, 18, 20, 22))
+other, = (daemon.set_id for daemon in layout if daemon.set_id != selected)
+config = render_sets(path.read_text(), layout, {"pbx_0": selected, "pbx_1": other})
+path.write_text(f'mpath="{sys.argv[2]}/modules/"\n{config}')
+PY
+    for index in 0 1; do
+        cpus=16,18
+        [[ $index == 0 ]] || cpus=20,22
+        ng_port=$((22230 + index))
+        taskset -c "$cpus" env LD_LIBRARY_PATH="$p4_runtime/lib" "$p4_runtime/bin/rtpengine" \
+            --config-file=none --foreground --log-stderr --table=-1 --interface="$sbc" \
+            --listen-ng="127.0.0.1:$ng_port" --num-threads=2 --delete-delay=0 \
+            --port-min=$((30000 + 100 * index)) --port-max=$((30099 + 100 * index)) > "rtpengine-$ng_port.log" 2>&1 &
+        pids+=("$!")
+        python3 -B "$repo/lab/rtpengine_ng.py" --port "$ng_port" --wait 10 ping
+    done
+    env LD_LIBRARY_PATH="$p4_runtime/lib" "$p4_runtime/bin/opensips" -C -f "$out/config/opensips.cfg" > opensips-check.log 2>&1
+    taskset -c 16,18,20,22 env LD_LIBRARY_PATH="$p4_runtime/lib" "$p4_runtime/bin/opensips" \
+        -m 64 -F -P "$out/opensips.pid" -f "$out/config/opensips.cfg" > launcher.log 2>&1 &
+    engine=$!; pids+=("$engine")
+    sip_bound() {
+        # IPv4 192.168.56.20 e UDP 5060 no formato de /proc/net/udp.
+        awk '$2 == "1438A8C0:13C4" { found=1 } END { exit !found }' /proc/net/udp
+    }
+    for ((attempt=0; attempt<60; attempt++)); do
+        sip_bound && break
+        kill -0 "$engine"
+        sleep .25
+    done
+    sip_bound
+    idle_is_empty sessions-idle-before.json
+else
+    python3 -u "$repo/lab/run-p0-sbc.py" --config-dir config --module-dir "$modules" --logs engines > launcher.log 2>&1 &
+    engine=$!; pids+=("$engine")
+    for ((attempt=0; attempt<60; attempt++)); do
+        grep -q 'Listeners available' launcher.log && break
+        kill -0 "$engine"
+        sleep .25
+    done
+    grep 'Listeners available' launcher.log
+fi
 ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw uac.alaw
 ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
 capture_filter=udp
@@ -211,9 +289,10 @@ PY
     calling=$!; pids+=("$calling")
 fi
 sleep 3.5
-python3 "$repo/lab/rtpengine_ng.py" list > sessions-active.json
+snapshot_ng list > sessions-active.json
+idle_is_empty sessions-idle-active.json
 call_id=$(python3 -c 'import json, sys; call, = json.load(sys.stdin)["calls"]; print(call)' < sessions-active.json)
-python3 "$repo/lab/rtpengine_ng.py" query "$call_id" > streams-active.json
+snapshot_ng query "$call_id" > streams-active.json
 python3 - "$expected_media" <<'PY'
 import json
 from pathlib import Path
@@ -236,8 +315,9 @@ if [[ $reinvite == reverse-flow-closed ]]; then
         sleep .5
     done
 fi
-python3 "$repo/lab/rtpengine_ng.py" list > sessions-after.json
+snapshot_ng list > sessions-after.json
 python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
+idle_is_empty sessions-idle-after.json
 
 if [[ $mode == rtp ]]; then
     python3 "$scenarios/check-sip-dialogs.py" sbc.pcap --uac "$gateway" | tee dialogs.txt

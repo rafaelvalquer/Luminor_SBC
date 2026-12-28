@@ -52,3 +52,17 @@ Ao comando de falha, acrescente `--daemon-failure-mi-module /mi_datagram.so` e m
 ### DTMF RFC 4733 nos dois sets
 
 Use o mesmo contêiner isolado, runtime e trava com outro diretório de saída. Troque `--daemon-failure` por `--rfc4733` e dispense o módulo MI. Dois diálogos Bridge PCMA negociam PT101 para os eventos. O replay mantém o gate de PCMA dos outros modos e verifica separadamente a sequência de áudio e eventos desta fixture.
+
+### NAT IPv4 e RTP simétrico nos dois sets
+
+Em um Debian descartável, use o runtime selado, SIPp 3.7.9 em `PATH` e `ip`, `nft`, `nsenter`, `unshare`, `ffmpeg`, `tcpdump` e `tshark`. `LUMINOR_LAB_NFT` pode apontar para o nftables arquivado com suas dependências. Execute os sets em sequência. O canário usa as CPUs lógicas 16,18,20,22 para o SBC.
+
+```bash
+export LUMINOR_LAB_NAT_P4_RUNTIME=/lab/runtime-selado
+for set in 43 44; do
+    LUMINOR_LAB_NAT_P4_SET="$set" \
+        bash lab/run-p2-nat-isolated.sh "/lab/evidence/nat-set-$set" rtp
+done
+```
+
+O roteador privado traduz SIP para a origem autorizada e RTP da porta 21000 para a porta 41000. O PBX continua anunciando `10.61.0.2` no SDP. A topologia carrega os dois daemons com duas threads e faixas disjuntas. Em cada execução, o trunk real seleciona um set e o inventário identifica a chamada somente na porta NG esperada. A captura confirma áudio PCMA de 440 e 880 Hz, 200 pacotes por direção, o RTP de retorno no endereço e porta externos, dois diálogos B2BUA e resposta 403 na porta SIP não autorizada. Após o BYE, ambas as portas NG devem responder com inventário vazio. A prova cobre o NAT UDP em userspace no plano SIP e de mídia da candidata 2×2.
