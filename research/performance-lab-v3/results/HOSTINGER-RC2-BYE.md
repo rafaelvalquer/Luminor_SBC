@@ -105,3 +105,28 @@ O Standard RC.2 passou em 13+13 CAPS por 300 s. Completou 3.900 chamadas por cla
 | Total | 1,074 | 2,307 | 4,640 |
 
 Em 29 intervalos completos ancorados no primeiro pacote da captura, o steal médio foi de 7,21% e 7,28% nas vCPUs do SBC, com máximos de 26,44% e 26,03%. A CPU do PostgreSQL registrou 22,72% de iowait em média. A vCPU do gerador registrou 14,46% de tempo em execução em média, excluídos idle, steal e iowait. O preflight do segundo braço passou às 03:16 UTC com 2.627.692 KiB livres em disco e 8.940 MiB de RAM disponível. [Hashes e resultados](../EXECUTION_STATE.json)
+
+### Luminor corrigido na mesma oferta de 26 CAPS
+
+O Luminor RC.2 completou 3.900 chamadas por classe, com pico NG de 96 sessões, 3.120.000 registros de mídia, 40 janelas tonais aprovadas, 39.000 marcos CDR, zero descartes de captura e zero resíduos. O processo manteve o executável RTPengine `79c51373…` e mapeou a biblioteca Optimized `0e681d98…` no início e no fim. O campo de variante do executor permaneceu como `reference` porque a campanha reutilizou a mesma suíte. O mapa de memória identifica a biblioteca efetivamente carregada.
+
+| Latência interna | p50, ms | p95, ms | p99, ms |
+| --- | ---: | ---: | ---: |
+| Bridge | 1,235 | 2,733 | 8,561 |
+| Transcoding | 1,110 | 2,590 | 10,207 |
+| Total | 1,179 | 2,665 | 9,373 |
+
+O resultado reprovou o gate de p99 em ambas as classes e no agregado. O slice registrou 173,362 s de CPU e 880,08 MiB de memória, com zero throttling. O consumo de CPU foi 8,15% maior que o Standard nessa ordem, como observação diagnóstica. O steal médio nas CPUs do SBC subiu para 8,32% e 8,45%, com máximos de 28,70% e 28,57%. O iowait médio da CPU do PostgreSQL foi de 25,96%, e a CPU do gerador ficou em 15,79% de execução, excluídos idle, steal e iowait. As duas janelas estabeleceram a mesma taxa e o segundo braço perdeu elegibilidade pela latência. O disco chegou a 986.788 KiB livres, abaixo dos 1.536 MiB exigidos pelo preflight para repetir esse degrau. A ordem inversa fica pendente de espaço para preservar a nova captura. [Hashes e resultados](../EXECUTION_STATE.json)
+
+O replay de cabeçalhos verificou zero perda de sequência, duplicação e reordenação nos fluxos completos de ambos os braços. As latências de encaminhamento RTP são diagnósticas do Perfil F e usaram três recortes. Os p99 do RTP Bridge no Standard chegaram a 18,800 e 18,427 ms, com p95 abaixo de 1,2 ms. O p99 interno aprovado do Standard mede sinalização no percurso do SBC. A cauda de mídia amostral deve constar na avaliação de estabilidade.
+
+| Métrica da captura | Standard Reference | Luminor Optimized |
+| --- | ---: | ---: |
+| SIP INVITE→200 p50/p95/p99 Bridge | 1,890 / 3,979 / 7,455 ms | 2,012 / 4,575 / 14,204 ms |
+| SIP INVITE→200 p50/p95/p99 transcoding | 1,583 / 3,510 / 7,028 ms | 1,808 / 4,006 / 13,589 ms |
+| RTP Bridge ida p50/p95/p99 | 0,044 / 0,889 / 18,800 ms | 0,034 / 0,162 / 0,361 ms |
+| RTP Bridge volta p50/p95/p99 | 0,045 / 1,168 / 18,427 ms | 0,040 / 0,184 / 0,449 ms |
+| Maior jitter p99 por fluxo em Bridge, ingresso / egresso | 11,959 / 16,626 ms | 7,539 / 7,536 ms |
+| Maior jitter p99 por fluxo em transcoding, ingresso / egresso | 12,490 / 11,064 ms | 7,254 / 1,429 ms |
+
+Após a drenagem, às 03:29 UTC, o volume tinha 962.380 KiB livres. Aguardam espaço a ordem inversa e a comparação prolongada. Os artefatos da rodada permanecem preservados.

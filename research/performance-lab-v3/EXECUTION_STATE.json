@@ -315,7 +315,21 @@
       "cdr_events": 8200,
       "residual_ng_sessions": 0
     },
-    "next": "Medir o controle Bridge 1x4 em c688/90 s na mesma revisão. Diagnosticar a cauda RTP inicial e a ordenação SIP/NG sob carga antes de nova confirmação sustentada."
+    "bridge_1x4_control_693e9f53": {
+      "classification": "INVALID_MEASUREMENT",
+      "directory": "E:/Luminor-SBC-evidence/bridge-c688-w90-i1-20261228-032156-37d377a202",
+      "result_sha256": "2985fb84eed94af2b5bb53ec76e41981fb360dfcc1c11882e3c0ae9492362269",
+      "active_average": 689.039,
+      "calls_completed": 1640,
+      "caps_observed": 10,
+      "seconds": 90,
+      "sbc_process_cpu_seconds": 142.06,
+      "sbc_peak_rss_mib": 345.36,
+      "third_rtp_sample_p99_ms": {"forward": 5.976, "reverse": 4.574},
+      "cdr_events": 8200,
+      "residual_ng_sessions": 0
+    },
+    "next": "Fechar o replay do controle Bridge 1x4 em c688/90 s e fazer uma repetição na mesma revisão. Diagnosticar a cauda RTP e a ordenação SIP/NG sob carga antes de nova confirmação sustentada."
   },
   "ryzen_full_pass_through": {
     "classification": "PASS_FUNCIONAL_C32_PCMU_G729",
@@ -709,12 +723,18 @@
     "media_process_sha256": "ccbf30a3971acb610a620687a9cc1022e8ec3a618c87dc7cabe50d1fb83f2887",
     "generator_summary_sha256": "ae23b1bab7fbcf11ab14328fb6f40bdcca6298769bdd1d5970466fd5733b4a25",
     "route_audit_sha256": "3783a2febcc608a8e9a3f8c1c48d6f83d866eabbe5cd50bae37cbc9e90fa5b3c",
+    "sip_rtp_audit_sha256": "891406cd798a9047f8eb902519e400e394541c8457ae106e525170c2714dd770",
     "reference_library_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
     "seconds": 300,
     "caps_bridge": 13,
     "caps_transcode": 13,
     "calls_completed_by_class": {"bridge": 3900, "transcode": 3900},
     "route_p99_ms": {"bridge": 4.64, "transcode": 4.635, "total": 4.64, "limit": 5},
+    "sip_establishment_p99_ms": {"bridge": 7.455, "transcode": 7.028},
+    "bridge_rtp_forwarding_p99_ms": {"forward": 18.8, "reverse": 18.427},
+    "sampled_jitter_flow_p99_max_ms": {
+      "bridge_ingress": 11.959, "bridge_egress": 16.626, "transcode_ingress": 12.49, "transcode_egress": 11.064
+    },
     "slice_cpu_seconds": 160.302136,
     "slice_peak_memory_bytes": 921870336,
     "peak_sampled_ng_sessions": 98,
@@ -727,14 +747,45 @@
     "generator_cpu_busy_pct_excluding_steal_and_iowait": 14.4628
   },
   "hostinger_luminor_rc2_c26": {
-    "classification": "EM_EXECUCAO",
+    "classification": "FAIL_LATENCIA_INTERNA",
     "directory": "/var/tmp/lf.AtByRnQp/luminor-p7-native.fWflgHsa/1-individual",
     "runner_log": ".work/profile-f-optimized-c26-20261228-031630.log",
     "cpu_watch": ".work/hostinger-optimized-watch-20261228-031615.tsv",
+    "cpu_window": ".work/hostinger-optimized-c26-cpu-window-20261228-031630.json",
+    "host_cpu_series_sha256": "9d551f36e152d4c91069b18a395cd7635471c539452d25c1ea81c34be9a47a65",
+    "host_cpu_window_sha256": "8b05208f686c73d648820f33d3c5bb0915f2c30dafc3afa62bb67fd001925657",
+    "result_sha256": "b11c22f0e57985367eae4e0adb926618fa4eab48b2de20bcae7dd616917c5a0b",
+    "sip_rtp_pcap_sha256": "2542f12d98d8a581d48b11daf57da13b5cca2ab171e686694129e73870f8396b",
+    "ng_pcap_sha256": "dc7ff4173418dfb0fe13ac5ba342411b9d3006e474c5e62503a2c42b0a4cbbe0",
+    "media_process_sha256": "2064c4089063d1971f1d39d37cb873cb39c3275663b30ca89a1daf8932aeeed2",
+    "generator_summary_sha256": "58db5b2507bc3e2c691493cb032d90767ef137c4c5f19962141b17dcd4dc1697",
+    "route_audit_sha256": "0a4c0ece04139b433f1f19d376d235a194dc03022b878171dd5a84f96ba3ecc8",
+    "sip_rtp_audit_sha256": "9faf1c36b592c5ef9ca1390a3b165ff51207131343b36b97dc5657dd8400e09e",
+    "optimized_library_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
     "preflight_var_tmp_available_kib": 2627692,
+    "during_teardown_var_tmp_available_kib": 986788,
+    "after_drain_var_tmp_available_kib": 962380,
+    "required_var_tmp_available_kib": 1572864,
     "seconds": 300,
     "caps_bridge": 13,
-    "caps_transcode": 13
+    "caps_transcode": 13,
+    "calls_completed_by_class": {"bridge": 3900, "transcode": 3900},
+    "route_p99_ms": {"bridge": 8.561, "transcode": 10.207, "total": 9.373, "limit": 5},
+    "sip_establishment_p99_ms": {"bridge": 14.204, "transcode": 13.589},
+    "bridge_rtp_forwarding_p99_ms": {"forward": 0.361, "reverse": 0.449},
+    "sampled_jitter_flow_p99_max_ms": {
+      "bridge_ingress": 7.539, "bridge_egress": 7.536, "transcode_ingress": 7.254, "transcode_egress": 1.429
+    },
+    "slice_cpu_seconds": 173.361825,
+    "slice_peak_memory_bytes": 922832896,
+    "peak_sampled_ng_sessions": 96,
+    "cdr_milestones": 39000,
+    "media_records": 3120000,
+    "capture_drops": 0,
+    "residual_ng_sessions": 0,
+    "sbc_steal_mean_pct": [8.3232, 8.4549],
+    "postgres_iowait_mean_pct": 25.9621,
+    "generator_cpu_busy_pct_excluding_steal_and_iowait": 15.7865
   },
   "hostinger_standard_rc2_repeat": {
     "classification": "FAIL_LATENCIA_INTERNA",

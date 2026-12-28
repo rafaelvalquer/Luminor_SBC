@@ -2,9 +2,9 @@
 
 ## SBC completo
 
-Ryzen Docker. Bridge 4×1 c688/90 s a 10 CAPS passou no executor, no replay RTP contínuo e no replay monotônico SIP/NG. Foram 1.640 chamadas, 95,69 s de CPU dos processos SBC, RSS de 446,68 MiB, 8.200 eventos CDR e zero resíduos. O comparador aceitou o braço. A comparação direta exige o 1×4 na mesma revisão. [Evidências](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível)
+Ryzen Docker. Bridge 4×1 c688/90 s a 10 CAPS passou no executor, no replay RTP contínuo e no replay monotônico SIP/NG. Foram 1.640 chamadas, 95,69 s de CPU dos processos SBC, RSS de 446,68 MiB, 8.200 eventos CDR e zero resíduos. O comparador aceitou o braço. O primeiro controle 1×4 na mesma revisão excedeu o gate RTP no terceiro recorte. [Evidências](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível)
 
-Hostinger. O controle Standard RC.2 passou a 13+13 CAPS por 300 s com 7.800 chamadas e pico de 98 sessões. O p99 interno foi de 4,640 ms em Bridge e 4,635 ms em transcoding. A memória atingiu 879,16 MiB, com 160,302 s de CPU do slice. O preflight Luminor passou com 2.627.692 KiB livres e a comparação em mesma oferta foi iniciada. [Evidências](results/HOSTINGER-RC2-BYE.md#controle-corrigido-a-26-caps)
+Hostinger. O controle Standard RC.2 passou a 13+13 CAPS por 300 s com 7.800 chamadas e pico de 98 sessões. O p99 interno foi de 4,640 ms em Bridge e 4,635 ms em transcoding. O Luminor concluiu a mesma oferta e reprovou com p99 de 8,561 e 10,207 ms nas respectivas classes. O disco ficou abaixo do orçamento de preflight para a ordem inversa. [Evidências](results/HOSTINGER-RC2-BYE.md#luminor-corrigido-na-mesma-oferta-de-26-caps)
 
 Ryzen Docker. O controle G.729 1×8 em c496/60 s passou nos sete gates e no replay, com o gerador a 61,16% de duas vCPUs. O 2×4 completou a mesma carga e ficou fora do pareamento por inversões de timestamp e correlação SIP/NG. Na repetição Bridge c688/1.800 s, o snapshot CDR corrigido passou com 93.700 eventos conciliados e spool drenado. O primeiro recorte de mídia e a correlação SIP/NG permaneceram inválidos para capacidade. [Evidências](results/SBC-COMPLETO.md)
 

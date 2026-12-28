@@ -355,6 +355,8 @@ O executor registrou 689,017 sessões em média, 1.640 estabelecimentos e encerr
 
 Evidências em `E:/Luminor-SBC-evidence/bridge-c688-w90-i4-20261228-030029-f69e5c15b0`. SHA-256 do resultado `66e911f666cb60d886c093dde6525d462adaee0347117f2494fdcac4050c3537`, replay `2f73cc1a7ca41193829a2c13b784f66371244d2ee5af5be6fca03fae3841d59a` e qualificação `c0d066a20bce8d55bf9b354d170cca0d2845e4812de023de6de959d23d8b44d2`. Para comparar CPU e RSS, use o controle 1×4 em c688/90 s com a mesma revisão, imagens e perfil de captura.
 
+O primeiro controle 1×4 em `693e9f53` concluiu 1.640 chamadas, manteve 689,039 sessões em média a 10 CAPS e drenou a zero após conciliar 8.200 eventos CDR. Consumiu 142,06 s de CPU do SBC e 345,36 MiB de RSS de pico. O terceiro recorte registrou p99 RTP de 5,976 ms na ida e 4,574 ms na volta, com zero descartes de captura. O executor classificou a rodada como `INVALID_MEASUREMENT`. O consumo é diagnóstico. Evidências em `E:/Luminor-SBC-evidence/bridge-c688-w90-i1-20261228-032156-37d377a202`, com SHA-256 do resultado `2985fb84eed94af2b5bb53ec76e41981fb360dfcc1c11882e3c0ae9492362269`.
+
 ## Resumo comparativo por bancada
 
 **Ryzen 9 5950X, Docker/WSL2.** Os patamares abaixo usam o SBC completo com o plano administrativo em execução. CPU em segundos dos processos do SBC e memória como RSS de pico do SBC. Os p99 SIP usam a captura monotônica de ingresso na janela sustentada e os RTP são os maiores por direção nos recortes.
@@ -373,7 +375,7 @@ Evidências em `E:/Luminor-SBC-evidence/bridge-c688-w90-i4-20261228-030029-f69e5
 | Cenário no Perfil F | Referência anterior | Controle ou candidata | Pico / CAPS / janela | CPU do slice / memória | p99 interno Bridge / transcode | Situação |
 | --- | --- | --- | --- | --- | --- | --- |
 | Mistura corrigida Bridge + Standard | Perfil F histórico 117 sessões no pico a 16+16 CAPS/300 s | Standard Reference | 98 / 13+13 / 300 s | 160,302 s / 879,16 MiB | 4,640 / 4,635 ms | PASS exploratório. O próximo patamar, 14+14 CAPS, excedeu 5 ms após três tentativas com a fixture corrigida. |
-| Mistura corrigida Bridge + Luminor | Controle Standard corrigido na mesma oferta | Luminor Optimized | 13+13 CAPS/300 s em execução | — | — | Pareamento em andamento. |
+| Mistura corrigida Bridge + Luminor | Controle Standard corrigido na mesma oferta | Luminor Optimized | 96 / 13+13 / 300 s | 173,362 s / 880,08 MiB | 8,561 / 10,207 ms | FAIL de latência. Mídia, CDR e drenagem passaram. A ordem inversa ficou abaixo do espaço mínimo de captura exigido. |
 
 [Evidência e limites da Hostinger](HOSTINGER-RC2-BYE.md#controle-corrigido-a-26-caps)
 
@@ -381,9 +383,9 @@ Evidências em `E:/Luminor-SBC-evidence/bridge-c688-w90-i4-20261228-030029-f69e5
 
 ## Recomendação do ciclo
 
-Use o Perfil F histórico de uma instância como referência reproduzível. As duas janelas Standard RC.2 com a fixture corrigida a 28 CAPS passaram em mídia e drenagem e reprovaram em latência interna. O ensaio Luminor corrigido em carga aguarda um controle aprovado. A variante de poller 16 também segue em avaliação por latência e variabilidade. No Ryzen, os dois pares c688 do SBC completo sustentam a candidatura 2×2 para novos patamares de Bridge. Na Lightsail, o escopo permanece funcional até haver infraestrutura de carga. [Controle corrigido](HOSTINGER-RC2-BYE.md#segunda-janela-corrigida-a-28-caps)
+Use o Perfil F Standard de uma instância como referência reproduzível na Hostinger. Com a fixture corrigida, o Standard passou a 13+13 CAPS e reprovou a 14+14 CAPS. O Luminor reprovou a latência interna em 13+13 CAPS. A variante de poller 16 segue inconclusiva por latência e variabilidade. No Ryzen, os dois pares c688 do SBC completo sustentam a candidatura 2×2 para Bridge. Na Lightsail, o escopo permanece funcional até haver infraestrutura de carga. [Comparação corrigida](HOSTINGER-RC2-BYE.md#luminor-corrigido-na-mesma-oferta-de-26-caps)
 
-A correlação dos três BYEs que receberam 408 localizou a falha na fixture de recepção de ACK. A comparação corrigida aguarda um controle Standard com o mesmo orçamento que passe no limite interno de 5 ms, com CPU, steal e I/O do PostgreSQL registrados ao longo da janela. [Diagnóstico e gates](HOSTINGER-RC2-BYE.md)
+A correlação dos três BYEs que receberam 408 localizou a falha na fixture de recepção de ACK. O par corrigido de 26 CAPS registrou steal e iowait maiores no braço Luminor. A reprovação é válida para a rodada observada. A capacidade de atribuir o delta de CPU à troca de biblioteca depende de uma nova janela comparável e do espaço para preservar os artefatos. [Diagnóstico e gates](HOSTINGER-RC2-BYE.md)
 
 ### Caminho de integração e reversão
 
