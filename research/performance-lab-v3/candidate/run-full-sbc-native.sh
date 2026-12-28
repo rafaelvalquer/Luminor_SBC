@@ -52,6 +52,9 @@ mount_ro() {
     mount --bind "$1" "$root/$2"
     mount -o remount,bind,ro "$root/$2"
 }
+# O namespace PID do navegador remonta /proc depois do chroot.
+# Torne a raiz descartável um ponto de montagem na montagem privada.
+mount --bind "$root" "$root"
 mkdir -p "$root"/{repo,runtime,bin-lab,web,modules,browser/probe,evidence,shared,scratch,clock-bin} \
     "$root"/sys/{fs/cgroup,devices/system/cpu} "$root/dev/shm"
 mount_ro "$repo" repo
