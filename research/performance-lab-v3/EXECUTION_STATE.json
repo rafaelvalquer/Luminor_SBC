@@ -1,5 +1,17 @@
 {
   "schema": 1,
+  "bridge_2x2_rtcp_through_nat": {
+    "classification": "PASS_FUNCTIONAL_RTCP_IPV4_NAT",
+    "revision": "44df176875edf8911fe3b4d1ebfd38d1190d4b88",
+    "directory": "E:/Luminor-SBC-evidence/p4-nat-rtcp.5qmsEVqA",
+    "manifest_sha256": "fb30f13ab955960280ebdf7aacaa2cbc501b63adad1a7b33603ea2b77073f9e1",
+    "rtcp_reports_per_set": 2,
+    "wire_rtcp_records_on_sbc_per_set": 4,
+    "wire_rtcp_records_on_client_per_set": 2,
+    "pcma_packets_per_direction_per_set": 200,
+    "capture_drops": 0,
+    "capacity_eligible": false
+  },
   "bridge_2x2_nat_ipv4": {
     "classification": "PASS_FUNCTIONAL_SIGNALING_AND_MEDIA",
     "revision": "7e46ac11924be3b4f38b01299a69b5a7ae9efe8f",

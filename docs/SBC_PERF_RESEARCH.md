@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O Bridge 2×2 passou a prova RTCP por NAT IPv4 nos sets 43 e 44. Em cada execução, um Receiver Report atravessou cada direção. Os PCAPs confirmaram as portas 21001 no PBX, 41001 na face externa do NAT e as portas nos pools do daemon selecionado. O mesmo diálogo manteve 200 pacotes PCMA por direção e drenou os inventários NG. O Docker do Ryzen continua expirando. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/44df176875edf8911fe3b4d1ebfd38d1190d4b88) [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O Bridge 2×2 passou RTP simétrico atrás de NAT IPv4 nos sets 43 e 44, em Linux WSL2 com OpenSIPS B2BUA e os dois RTPengines selados. Cada execução confirmou 200 pacotes PCMA por direção, 20 de 20 janelas de tom por ponta, zero perda, duplicação ou descarte de captura e inventário NG vazio após BYE. A regressão é funcional nos planos SIP e mídia, sem teste de capacidade. O Docker ainda não responde. [Implementação e reprodução](https://github.com/rafaelvalquer/Luminor_SBC/commit/7e46ac11924be3b4f38b01299a69b5a7ae9efe8f) [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 A ordem inversa Optimized → Standard a 13+13 CAPS/300 s terminou na Hostinger. O Standard concluiu 7.800 chamadas, drenou as sessões e registrou 205,06 s de CPU e 891,89 MiB de memória de pico do slice. Reprovou o p99 interno em 10,630/8,329 ms. O Bridge teve p99 RTP amostral de 0,945/0,861 ms. O par permanece inconclusivo para eficiência devido à falha dos dois braços no gate interno e à diferença de steal. [Resultados e hashes](../research/performance-lab-v3/results/HOSTINGER-RC2-BYE.md#controle-standard-na-ordem-inversa)

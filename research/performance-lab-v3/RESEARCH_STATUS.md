@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O Bridge 2×2 verificou relatórios RTCP nos dois sentidos através do NAT IPv4 em cada set. As capturas confirmaram a tradução de porta, uso do relay correspondente e zero descartes. A mídia PCMA e a drenagem continuaram aprovadas nos mesmos diálogos. [Código](https://github.com/rafaelvalquer/Luminor_SBC/commit/44df176875edf8911fe3b4d1ebfd38d1190d4b88) [Manifesto](EXECUTION_STATE.json)
+
 O controle NAT IPv4 do Bridge 2×2 aprovou cada set do OpenSIPS B2BUA/RTPengine com PCMA nos dois sentidos e recusa de origem na porta SIP alternativa. O daemon vizinho permaneceu sem sessão e ambos os inventários drenaram a zero. Os seis testes existentes do cliente de mídia também passaram. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/7e46ac11924be3b4f38b01299a69b5a7ae9efe8f) [Evidências](EXECUTION_STATE.json)
 
 O controle Standard completou a ordem inversa na Hostinger, com 7.800 chamadas, zero sessões residuais e replay amostral RTP aprovado. O p99 interno reprovou em 10,630 ms no Bridge e 8,329 ms no transcoding, com steal médio em torno de 16%. O Optimized também reprovou, sob cerca de 23,68% de steal. A ordem inversa não qualifica eficiência nem capacidade superior. [Comparação](results/HOSTINGER-RC2-BYE.md#controle-standard-na-ordem-inversa)
