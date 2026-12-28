@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O primeiro Bridge c32 do Perfil F nativo após a correção do SIPp estabeleceu 85 chamadas e encerrou 51 antes de ser invalidado pelo Console. Chromium não criou o namespace aninhado porque a raiz do chroot não era ponto de montagem. A montagem privada corrigida passou no teste isolado do navegador, e a rodada anterior foi drenada. A repetição completa aguarda a nova janela sem QEMU. [Correção](https://github.com/rafaelvalquer/Luminor_SBC/commit/d1132ea21f1f1e73e45132003285d5d46b370e4f) [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O Perfil F nativo separa PostgreSQL e SBC em cgroups v2 privados. O preflight no Ryzen verificou a visibilidade de CPU e memória no cgroup isolado. O comparador exige dois registros de concorrência, série local e outras distribuições WSL, além de identidade da bancada, manifesto de pacotes e replay de relógio. Passaram 16 testes do comparador. O canário aguarda a conclusão das regressões QEMU observadas no Ryzen. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/0f9a8cacee6b27ba318560b13a764e7cc67114ba)
 
 Chromium e Playwright passaram a inicialização sem rede no chroot Debian do Perfil F, com UID 65533. Uma VM QEMU encerrou e outra iniciou na mesma distribuição. O monitor nativo confirmou ambos os estados e marcou falha de observação simulada como indeterminada. O canário do SBC completo aguarda uma janela exclusiva. [Monitor](https://github.com/rafaelvalquer/Luminor_SBC/commit/c5a326aa3d0a9f8e44ed0dcfb288036efd44108d)

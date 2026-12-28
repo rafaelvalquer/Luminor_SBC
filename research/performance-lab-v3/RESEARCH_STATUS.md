@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O Bridge c32 nativo estabeleceu 85 chamadas antes da falha de namespace no navegador. A raiz descartável foi tornada um ponto de montagem privado e o smoke do Chromium no namespace PID aninhado passou. Nenhum resultado de capacidade foi extraído da rodada inválida. [Correção](https://github.com/rafaelvalquer/Luminor_SBC/commit/d1132ea21f1f1e73e45132003285d5d46b370e4f) [Manifesto](EXECUTION_STATE.json)
+
 O Perfil F nativo tem cgroups privados para PostgreSQL e SBC, identidade de máquina distinta e auditoria de concorrência local e entre distribuições. O preflight verificou os contadores do cgroup WSL2 e os 16 testes do comparador passaram. A fila do canário observou concorrência QEMU antes de iniciar a carga. [Código](https://github.com/rafaelvalquer/Luminor_SBC/commit/0f9a8cacee6b27ba318560b13a764e7cc67114ba)
 
 O smoke sem rede do navegador do Perfil F nativo passou com Chromium/Playwright e UID 65533. A verificação de concorrência encontrou uma nova VM QEMU após o término da anterior. A carga permanece aguardando janela exclusiva. [Monitor e encaminhamento](https://github.com/rafaelvalquer/Luminor_SBC/commit/c5a326aa3d0a9f8e44ed0dcfb288036efd44108d)

@@ -5,6 +5,16 @@
     "revision": "078a925f7c23024158ed78252236bc8e399847aa",
     "host_monitor_revision": "c5a326aa3d0a9f8e44ed0dcfb288036efd44108d",
     "measurement_isolation_revision": "0f9a8cacee6b27ba318560b13a764e7cc67114ba",
+    "console_mount_fix_revision": "d1132ea21f1f1e73e45132003285d5d46b370e4f",
+    "console_mount_smoke": "PASS_NESTED_PID_NAMESPACE",
+    "bridge_c32_console_failure": {
+      "classification": "INVALID_MEASUREMENT",
+      "established": 85,
+      "completed": 51,
+      "directory": "E:/Luminor-SBC-evidence/native-profile-f-c32-console.cS1JVb2o",
+      "manifest_sha256": "7b18f52dfeacf33b4be14898ad239ff131a6b24f97fa4d3db559c430d7494c64",
+      "result_sha256": "deff014254d484c621661e0e5cba41e9c7c2a729b8c073a269f692173ffa0581"
+    },
     "cgroup_v2_preflight": "PASS_SCOPED_CPU_AND_MEMORY_COUNTERS",
     "native_pair_auditor_tests": 16,
     "runtime_distribution": "LuminorP7Recovery",
