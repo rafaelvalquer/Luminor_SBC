@@ -437,14 +437,40 @@
       "calls_attempted": 0
     },
     "bridge_4x1_c1000": {
-      "classification": "EM_EXECUCAO",
+      "classification": "INVALID_MEASUREMENT_NG_WALL_CLOCK",
       "directory": "E:/Luminor-SBC-evidence/bridge-c1000-w120-i4-20261228-042255-110afd7608",
+      "result_sha256": "1b565948c20c637c40179c57dd80033f5eaaddd00b49a6b1b409e2d57d6ab791",
+      "wall_ng_diagnostic": ".work/bridge-c1000-110afd7608-ng-clock-diagnostic.json",
+      "wall_ng_diagnostic_sha256": "c4d7848da131ff35a74eda2a57f45fff523892d8bcb2a4294327217dab92e6fc",
+      "supplemental_clock_audit_sha256": "f59428780d95612b16c5f4367237e47f0170c2684179c510edfad6d808211143",
+      "sip_ng_monotonic_lifecycle": "PASS",
+      "supplemental_rtp_replay": "PASS",
       "calls_requested": 1000,
       "configured_caps": 10,
       "seconds": 120,
-      "instances": 4
+      "instances": 4,
+      "active_average": 1001.025,
+      "calls_completed": 2252,
+      "cdr_events": 11260,
+      "residual_ng_sessions": 0,
+      "sbc_cpu_seconds": 185.13,
+      "sbc_peak_rss_mib": 475.41,
+      "maximum_rtp_direction_p99_ms": 3.803,
+      "sustained_sip_monotonic_p99_ms": 13.330708,
+      "supplemental_rtp_records": 45040002,
+      "stable_rtp_directions": 4364,
+      "delete_ack_minus_request_us": {"original_wall": -1115.083694, "sidecar_wall": -1115, "sidecar_monotonic": 359.379}
     },
-    "next": "Auditar o Bridge 4x1 em c1000/120 s após a aprovação de c832. A comparação de CPU em c688 segue inconclusiva. Qualificar a captura RTP monotônica e medir sua sobrecarga antes de confirmar janelas sustentadas."
+    "bridge_4x1_c832_300s": {
+      "classification": "EM_EXECUCAO",
+      "directory": "E:/Luminor-SBC-evidence/bridge-c832-w300-i4-20261228-043550-9fff186ca6",
+      "calls_requested": 832,
+      "configured_caps": 10,
+      "seconds": 300,
+      "instances": 4,
+      "scratch_mib": 768
+    },
+    "next": "Auditar c832 em cinco minutos. O c1000 passou no replay suplementar e ficou inválido pelo padrão convencional. Qualificar a captura monotônica e sua sobrecarga antes de nova tentativa de limite e pareamento."
   },
   "ryzen_full_pass_through": {
     "classification": "PASS_FUNCIONAL_C32_PCMU_G729",

@@ -1,6 +1,6 @@
 # Próxima ação
 
-O [Bridge 4×1 c832/90 s no Ryzen](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível) passou no executor e nos replays. Audite o c1000/120 s, em curso a 10 CAPS. A janela de 120 s cobre a duração de 100 s por chamada mais a drenagem. Os controles 1×4 da mesma revisão em c688 reprovaram a cauda RTP e, na repetição, seis inversões de timestamp de parede. Qualifique o carimbo monotônico com paridade de captura e sobrecarga medida antes de repetir a comparação 1×4. Rode o comparador com `--require-host-coverage --require-clock` quando ambos os braços passarem.
+O [Bridge 4×1 c832/90 s no Ryzen](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível) passou no executor e nos replays. O c1000/120 s ficou inválido pela ordem de um DELETE no PCAP e passou no replay suplementar. Audite c832/300 s, em curso com `-ScratchMiB 768`. Qualifique o carimbo monotônico com paridade de captura e sobrecarga medida antes de repetir a comparação 1×4. Rode o comparador com `--require-host-coverage --require-clock` quando ambos os braços passarem.
 
 Na Hostinger, o [par corrigido a 13+13 CAPS/300 s](results/HOSTINGER-RC2-BYE.md#luminor-corrigido-na-mesma-oferta-de-26-caps) terminou com Standard aprovado pelo gate de rota e Luminor reprovado no p99 interno. O replay de cabeçalhos também diagnosticou uma cauda de encaminhamento RTP no Standard. Antes de repetir na ordem inversa, disponibilize pelo menos 2.319 MiB conforme o preflight e confirme uma janela comparável de steal e I/O. Preserve as capturas atuais.
 
