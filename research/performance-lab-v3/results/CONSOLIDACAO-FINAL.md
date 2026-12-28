@@ -202,6 +202,22 @@ Os replays confirmaram 18.624.002 registros RTP por braço, com zero perdas dete
 
 O comparador aprovou o 1×4 individualmente com cobertura do host e relógio obrigatórios. c600/90 s a 10 CAPS é o maior G.729 diretamente aprovado no SBC completo do Ryzen nesta campanha, com 150 chamadas nominais por vCPU. O 4×1 demonstrou mídia íntegra na mesma oferta, com pareamento inelegível pelo marcador de interrupção. O ganho de capacidade da configuração candidata sobre o controle continua indeterminado.
 
+### Par nativo 1×4 e 4×1 a c600
+
+No Perfil F nativo, ambos concluíram 1.552 chamadas G.729 a 10 CAPS na campanha c600/90 s. O comparador aceitou a mesma revisão, pacote Debian, gerador SIPp, escopo de CPU e coleta de relógio. O replay conciliou 18.624.002 registros RTP por braço, sem perda, duplicação ou reordenação detectada nas direções estáveis. O CDR conciliou todas as chamadas e o inventário terminou vazio.
+
+| Métrica | 1×4 | 4×1 |
+| --- | ---: | ---: |
+| Chamadas ativas médias | 601,011 | 601,022 |
+| CPU SBC por pacote NG (µs) | 20,226 | 13,687 |
+| Pico RSS SBC (MiB) | 331,17 | 430,45 |
+| SIP p99 no gerador (ms) | 4,083 | 24,499 |
+| SIP p99 monotônico de ingresso durante a janela (ms) | 2,381 | 1,868 |
+| RTP p99 do primeiro recorte (ms) | 0,357 | 3,485 |
+| Jitter de ingresso máximo do primeiro recorte (ms) | 13,330 | 11,949 |
+
+A redução de CPU SBC por pacote foi de 32,33%, com RSS 29,98% maior. O p99 RTP direcional máximo dos três recortes do 4×1 foi de 4,107 ms, dentro do limite de 5 ms. A ocupação das CPUs observadas foi 12,888 pontos percentuais menor no braço 4×1 e o gerador também consumiu menos CPU por pacote NG. A magnitude do ganho ainda pede repetição em ordem inversa. O maior patamar elegível dos dois braços é c600, com 150 chamadas nominais por vCPU. [Manifesto e relatório](../EXECUTION_STATE.json)
+
 
 ## Reprodução do par Bridge
 
@@ -258,7 +274,7 @@ CPU legada em percentual usa o orçamento de vCPUs do SBC. CPU candidata em segu
 | --- | --- | --- | ---: | ---: | --- | --- |
 | Bridge | c2000/300 s a 10 CAPS, mídia amostral | 4×1 c752/300 s. c832/90 s com outra revisão do SIPp | 81,076% | 331,92 s no c752 | Replay c752 íntegro, RTP p99 4,263 ms | 2×2 reduziu CPU/pacote em 11,13% e 12,95% em c688/90 s nas duas ordens. O 4×1 reprovou qualidade em c1000 e c2000 |
 | G.711 pass-through | c500/60 s a 10 CAPS, mídia amostral | 2×2 c496/60 s em uma rodada | 36,072% | 57,75 s | RTP p99 1,168 ms no braço aprovado. Repetição excedeu o gate | Inconclusivo em c496 |
-| G.729 pass-through | c500/60 s a 10 CAPS, mídia amostral | 1×4 c600/90 s. 2×2 e 4×1 c496/60 s | 36,165% no legado c500 | 100,95 s no 1×4 c600 e 57,52 s no 2×2 c496 | RTP p99 3,119 ms no par elegível, sem perdas nas direções estáveis. c520 reprovou RTP | 2×2 com −21,51% e −19,09% de CPU/pacote e +10,39% e +10,11% de RSS. 4×1 com −19,67% de CPU/pacote e +4,84% de RSS no par válido c496 |
+| G.729 pass-through | c500/60 s a 10 CAPS, mídia amostral | 1×4 e 4×1 c600/90 s no Perfil F nativo. 2×2 c496/60 s no Docker | 36,165% no legado c500 | 20,226 µs/pacote no 1×4 e 13,687 no 4×1 nativo a c600 | RTP p99 direcional de até 4,107 ms no 4×1 c600, sem perda observada nas direções estáveis | 4×1 com −32,33% de CPU SBC/pacote e +29,98% de RSS a c600 no nativo. 2×2 com −21,51% e −19,09% a c496 no Docker. |
 | Transcoding Standard | c200/60 s, par histórico da síntese | 1×4 c150/30 s funcional | 33,5% na síntese legada | — | Áudio tonal aprovado em 1×4. 2×2 bloqueado pelo egresso G.729 | Capacidade completa pendente |
 | Transcoding Luminor | c200/60 s, par histórico da síntese | 1×4 c150/30 s funcional | 31,4% na síntese legada | — | Áudio tonal aprovado em 1×4. 2×2 bloqueado pelo egresso G.729 | Capacidade completa pendente |
 

@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O par G.729 nativo c600/90 s a 10 CAPS passou com o mesmo orçamento de quatro CPUs e 1.552 chamadas concluídas por braço. O 4×1 reduziu a CPU SBC por pacote NG de 20,226 para 13,687 µs (−32,33%). O RSS subiu de 331,17 para 430,45 MiB (+29,98%). Os 18.624.002 registros RTP por braço, o CDR e a drenagem passaram. O RTP p99 do primeiro recorte subiu de 0,357 para 3,485 ms no agregado, com máximo direcional do 4×1 de 4,107 ms. O resultado confirma eficiência nessa comparação a c600. O próximo patamar é c648/90 s a 10 CAPS, começando pelo 4×1. [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 Em nova repetição, o 4×1 c600 manteve média de 601,022 chamadas ativas a 10 CAPS na janela de 90 s. Os três recortes tiveram payload G.729 verificado e p99 por direção de até 3,681 ms. Uma nova VM QEMU apareceu 6,491 s após a janela, durante a drenagem. O executor terminou em `FAIL` por interrupção, com 1.015 de 1.552 chamadas concluídas e sem verificação final de sessões residuais. O par continua inelegível e o patamar superior permanece pendente. [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 A repetição do 4×1 c600 iniciou após confirmarmos Windows e WSL livres às 19:59:55 UTC. O QEMU do Android Emulator voltou às 20:00:28 UTC. O observador externo encerrou a tentativa com zero chamadas concluídas e `INVALID_MEASUREMENT`. Para retomar, reserve uma janela que impeça o reinício tanto do emulador no Windows quanto das regressões no WSL. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)

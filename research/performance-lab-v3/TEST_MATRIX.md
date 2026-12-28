@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.729 Perfil F nativo Ryzen c600/90 s a 10 CAPS, 1×4 e 4×1 | PASS comparativo exploratório | −32,33% CPU SBC/pacote e +29,98% RSS no 4×1. Ambos concluíram 1.552 chamadas, com RTP, CDR, relógio, concorrência e drenagem aprovados. RTP p99 direcional até 4,107 ms no 4×1. [Evidências](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c600/90 s a 10 CAPS, repetição 4×1 | INVALID_MEASUREMENT | Média observada de 601,022 ativas. Três recortes aprovados em payload, p99 direcional até 3,681 ms e zero descartes do capturador. QEMU interrompeu a drenagem após a janela, com 1.015 de 1.552 chamadas concluídas. [Evidências](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c600/90 s a 10 CAPS, primeiro 4×1 | INVALID_MEASUREMENT | QEMU surgiu 56,777 s após o início da sustentação. Os dois recortes anteriores passaram na verificação de payload e tiveram RTP p99 de até 1,089 ms. O resultado terminal registra 617 chamadas concluídas e interrupção. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c600/90 s a 10 CAPS | PASS controle 1×4, 4×1 pendente | 1.552 concluídas, média de 601,011 ativas, 331,17 MiB RSS, zero resíduos e mídia conciliada em 2.962 direções estáveis. [Evidência](EXECUTION_STATE.json) |
