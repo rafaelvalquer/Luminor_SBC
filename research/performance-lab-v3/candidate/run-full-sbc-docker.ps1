@@ -63,10 +63,35 @@ $out = (New-Item -ItemType Directory -Path (Join-Path $evidence "${Mode}-c${Call
 Write-Output "Evidência $out"
 $monitor = Join-Path $PSScriptRoot 'sample_docker_lab.ps1'
 
-$image = docker image inspect -f '{{.Id}}' 'luminor-p4-console-gate:isolated'
-if ($LASTEXITCODE -or $image -notmatch '^sha256:[a-f0-9]{64}$') { throw 'Imagem local do SBC indisponível.' }
-$pgImage = docker image inspect -f '{{.Id}}' 'luminor-alpha-postgres-py:local'
-if ($LASTEXITCODE -or $pgImage -notmatch '^sha256:[a-f0-9]{64}$') { throw 'Imagem local do PostgreSQL indisponível.' }
+$script:preserveRun = $false
+. (Join-Path $PSScriptRoot 'invoke-lab-native-command.ps1')
+
+function Suspend-RunControl([string]$Reason, [string]$Operation) {
+    $script:preserveRun = $true
+    [ordered]@{
+        timestamp_utc = [DateTimeOffset]::UtcNow.ToString('o')
+        reason = $Reason
+        operation = $Operation
+        trial = $trial
+        postgres = $pg
+        volume = $volume
+        label = $label
+    } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM (Join-Path $out 'docker-control-interrupted.json')
+    throw "Controle da rodada interrompido ($Reason, $Operation). Confirme o estado pelo rótulo $label."
+}
+
+function Invoke-RunDocker([string[]]$ArgumentList, [int]$TimeoutSeconds = 7) {
+    $command = Invoke-LabNativeCommand 'docker.exe' $ArgumentList $TimeoutSeconds
+    if ($command.TimedOut) { Suspend-RunControl "timeout de ${TimeoutSeconds}s" $ArgumentList[0] }
+    return $command
+}
+
+$imageProbe = Invoke-RunDocker @('image','inspect','-f','{{.Id}}','luminor-p4-console-gate:isolated')
+$image = $imageProbe.Lines -join ''
+if ($imageProbe.ExitCode -ne 0 -or $image -notmatch '^sha256:[a-f0-9]{64}$') { throw 'Imagem local do SBC indisponível.' }
+$pgImageProbe = Invoke-RunDocker @('image','inspect','-f','{{.Id}}','luminor-alpha-postgres-py:local')
+$pgImage = $pgImageProbe.Lines -join ''
+if ($pgImageProbe.ExitCode -ne 0 -or $pgImage -notmatch '^sha256:[a-f0-9]{64}$') { throw 'Imagem local do PostgreSQL indisponível.' }
 $revision = git -C $repo rev-parse HEAD
 if ($LASTEXITCODE) { throw 'Não foi possível identificar a revisão da bancada.' }
 $sources = @(
@@ -80,7 +105,8 @@ $sources = @(
     'research/performance-lab-v3/candidate/docker_clock.py',
     'research/performance-lab-v3/candidate/docker-isolated.sh',
     'research/performance-lab-v3/candidate/run-full-sbc-docker.ps1',
-    'research/performance-lab-v3/candidate/sample_docker_lab.ps1'
+    'research/performance-lab-v3/candidate/sample_docker_lab.ps1',
+    'research/performance-lab-v3/candidate/invoke-lab-native-command.ps1'
 )
 $sourceHashes = [ordered]@{}
 foreach ($relative in $sources) {
@@ -101,6 +127,7 @@ $monitorJob = $null
 $sampled = $false
 $reservation = [System.Threading.Mutex]::new($false, 'Local\LuminorFullSbcDocker')
 $reserved = $false
+$resourcesAttempted = $false
 
 try {
     try { $reserved = $reservation.WaitOne(0) }
@@ -108,24 +135,45 @@ try {
     if (!$reserved) { throw 'Outro lançador já reservou a bancada do SBC completo.' }
     $null = & $monitor -Distribution $Distribution -Container $trial -OutputPath (Join-Path $out 'host-preflight.tsv') -ProbeTimeoutSeconds 7 -PreflightOnly
 
-    docker volume create --label $label $volume | Out-Null
-    if ($LASTEXITCODE) { throw 'Falha ao criar o volume da rodada.' }
-    docker run -d --pull never --network none --read-only --name $pg --label $label --cpuset-cpus 4 `
-        --env "LUMINOR_P4_CDR_LONG_SNAPSHOT=$([int]$PostgresLongSnapshot.IsPresent)" `
-        --tmpfs "/tmp:rw,size=${PostgresTmpMiB}m" --mount "type=bind,source=$repo,target=/repo,readonly" `
-        --mount "type=bind,source=$bin,target=/bin-lab,readonly" `
-        --mount "type=volume,src=$volume,dst=/shared" --entrypoint /bin/sh $pgImage -c $setup | Out-Null
-    if ($LASTEXITCODE) { throw 'Falha ao iniciar o PostgreSQL da rodada.' }
+    $previousContainers = Invoke-RunDocker @('ps','-a','--filter','label=io.luminor.lab-run','--format','{{.Names}}')
+    $previousVolumes = Invoke-RunDocker @('volume','ls','--filter','label=io.luminor.lab-run','--format','{{.Name}}')
+    if ($previousContainers.ExitCode -ne 0 -or $previousVolumes.ExitCode -ne 0) {
+        Suspend-RunControl 'inventário anterior indeterminado' 'preflight'
+    }
+    $previous = @($previousContainers.Lines | Where-Object { $_ -cmatch '^luminor-(v3-full|p4-pg)-[a-f0-9]{10}$' })
+    $previous += @($previousVolumes.Lines | Where-Object { $_ -cmatch '^luminor-p4-db-[a-f0-9]{10}$' })
+    if ($previous.Count) {
+        throw "Reconcilie os recursos de ensaios anteriores antes da carga: $($previous -join ', ')."
+    }
+
+    $resourcesAttempted = $true
+    $created = Invoke-RunDocker @('volume','create','--label',$label,$volume)
+    if ($created.ExitCode -ne 0) { throw 'Falha ao criar o volume da rodada.' }
+    $pgArguments = @(
+        'run','-d','--pull','never','--network','none','--read-only','--name',$pg,'--label',$label,'--cpuset-cpus','4',
+        '--env',"LUMINOR_P4_CDR_LONG_SNAPSHOT=$([int]$PostgresLongSnapshot.IsPresent)",
+        '--tmpfs',"/tmp:rw,size=${PostgresTmpMiB}m",'--mount',"type=bind,source=$repo,target=/repo,readonly",
+        '--mount',"type=bind,source=$bin,target=/bin-lab,readonly",
+        '--mount',"type=volume,src=$volume,dst=/shared",'--entrypoint','/bin/sh',$pgImage,'-c',$setup
+    )
+    $started = Invoke-RunDocker $pgArguments 30
+    if ($started.ExitCode -ne 0) { throw 'Falha ao iniciar o PostgreSQL da rodada.' }
     $ready = $false
     for ($i = 0; $i -lt 30; $i++) {
-        docker exec $pg test -f /shared/ready 2>$null
-        if ($LASTEXITCODE -eq 0) { $ready = $true; break }
-        if ((docker inspect -f '{{.State.Running}}' $pg) -ne 'true') { break }
+        $check = Invoke-RunDocker @('exec',$pg,'test','-f','/shared/ready')
+        if ($check.ExitCode -eq 0) { $ready = $true; break }
+        $pgState = Invoke-RunDocker @('inspect','-f','{{.State.Running}}',$pg)
+        if ($pgState.ExitCode -ne 0 -or ($pgState.Lines -join '') -ne 'true') { break }
         Start-Sleep -Seconds 1
     }
     if (!$ready) { throw 'PostgreSQL não ficou pronto.' }
 
-    $monitorJob = Start-Job -FilePath $monitor -ArgumentList $Distribution,$trial,$tsv,5,120,6
+    $monitorJob = Start-Job -ArgumentList $monitor,$Distribution,$trial,$tsv -ScriptBlock {
+        param($MonitorPath, $WslDistribution, $TrialName, $TsvPath)
+        $ErrorActionPreference = 'Stop'
+        & $MonitorPath -Distribution $WslDistribution -Container $TrialName -OutputPath $TsvPath `
+            -IntervalSeconds 5 -StartTimeoutSeconds 120 -ProbeTimeoutSeconds 6
+    }
     $observed = $false
     for ($i = 0; $i -lt 25; $i++) {
         if ((Test-Path -LiteralPath $tsv) -and (Get-Content -LiteralPath $tsv -Tail 1) -match '\t\t1\t$') {
@@ -137,40 +185,43 @@ try {
     }
     if (!$observed) { throw 'Monitor não confirmou a bancada livre antes da carga.' }
 
-    docker run -d --name $trial --label $label --pull never --network none --read-only `
-        --cap-add NET_ADMIN --cap-add SYS_ADMIN --cap-add SYS_PTRACE --cap-add BPF `
-        --tmpfs /clock-bin:rw,exec,nosuid,nodev,size=4m --tmpfs "/scratch:rw,size=${ScratchMiB}m" `
-        --tmpfs /tmp:rw,size=64m --tmpfs /browser/tmp:rw,size=128m,mode=1777 --shm-size 128m `
-        --cpuset-cpus '6,8,10,12,14,16,18,20,22,24,26,28,30' `
-        -e LUMINOR_DOCKER_CLOCK_CONTROL=1 -e LUMINOR_DOCKER_WIRE=1 -e LUMINOR_DOCKER_WIRE_FORMAT=gzip `
-        -e LUMINOR_DOCKER_P4_FULL=1 -e LUMINOR_DOCKER_P4_SHARD_COUNT=8 -e LUMINOR_DOCKER_P4_RTP_QUIET=1 `
-        -e LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 -e HOME=/tmp -e TMPDIR=/tmp -e XDG_CONFIG_HOME=/tmp -e NODE_PATH=/modules `
-        @sippArgs `
-        --mount "type=bind,source=$repo,target=/repo,readonly" `
-        --mount "type=bind,source=$runtimePath,target=/runtime,readonly" `
-        --mount "type=bind,source=$bin,target=/bin-lab,readonly" `
-        --mount "type=bind,source=$out,target=/evidence" --mount "type=volume,src=$volume,dst=/shared" `
-        --mount "type=bind,source=$modules,target=/browser/modules,readonly" `
-        --mount "type=bind,source=$probe,target=/browser/probe/p4_console_probe.cjs,readonly" `
-        --mount "type=bind,source=$web,target=/web,readonly" `
-        --mount 'type=volume,src=luminor-benchmark-ryzen-lock,dst=/lock' --entrypoint /usr/bin/flock `
-        $image -n /lock/lock unshare --pid --fork --kill-child --mount-proc /bin/bash `
-        /evidence/runner.sh $Mode $Calls $Window $Instances $Caps | Out-Null
-    if ($LASTEXITCODE) { throw 'Falha ao iniciar o SBC da rodada.' }
+    $trialArguments = @(
+        'run','-d','--name',$trial,'--label',$label,'--pull','never','--network','none','--read-only',
+        '--cap-add','NET_ADMIN','--cap-add','SYS_ADMIN','--cap-add','SYS_PTRACE','--cap-add','BPF',
+        '--tmpfs','/clock-bin:rw,exec,nosuid,nodev,size=4m','--tmpfs',"/scratch:rw,size=${ScratchMiB}m",
+        '--tmpfs','/tmp:rw,size=64m','--tmpfs','/browser/tmp:rw,size=128m,mode=1777','--shm-size','128m',
+        '--cpuset-cpus','6,8,10,12,14,16,18,20,22,24,26,28,30',
+        '-e','LUMINOR_DOCKER_CLOCK_CONTROL=1','-e','LUMINOR_DOCKER_WIRE=1','-e','LUMINOR_DOCKER_WIRE_FORMAT=gzip',
+        '-e','LUMINOR_DOCKER_P4_FULL=1','-e','LUMINOR_DOCKER_P4_SHARD_COUNT=8','-e','LUMINOR_DOCKER_P4_RTP_QUIET=1',
+        '-e','LUMINOR_DOCKER_P4_SAMPLE_GUARD=1','-e','HOME=/tmp','-e','TMPDIR=/tmp','-e','XDG_CONFIG_HOME=/tmp',
+        '-e','NODE_PATH=/modules'
+    ) + $sippArgs + @(
+        '--mount',"type=bind,source=$repo,target=/repo,readonly",
+        '--mount',"type=bind,source=$runtimePath,target=/runtime,readonly",
+        '--mount',"type=bind,source=$bin,target=/bin-lab,readonly",
+        '--mount',"type=bind,source=$out,target=/evidence",'--mount',"type=volume,src=$volume,dst=/shared",
+        '--mount',"type=bind,source=$modules,target=/browser/modules,readonly",
+        '--mount',"type=bind,source=$probe,target=/browser/probe/p4_console_probe.cjs,readonly",
+        '--mount',"type=bind,source=$web,target=/web,readonly",
+        '--mount','type=volume,src=luminor-benchmark-ryzen-lock,dst=/lock','--entrypoint','/usr/bin/flock',
+        $image,'-n','/lock/lock','unshare','--pid','--fork','--kill-child','--mount-proc','/bin/bash',
+        '/evidence/runner.sh',$Mode,$Calls,$Window,$Instances,$Caps
+    )
+    $started = Invoke-RunDocker $trialArguments 30
+    if ($started.ExitCode -ne 0) { throw 'Falha ao iniciar o SBC da rodada.' }
 
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $sampleAt = [Math]::Clamp($Calls / $Caps + $Window / 2, 20, 100)
     $contended = $false
     $observationsRead = 0
-    while ((docker inspect -f '{{.State.Running}}' $trial) -eq 'true') {
-        if (!$sampled -and $clock.Elapsed.TotalSeconds -ge $sampleAt) {
-            $sample = @(docker exec $pg sh -c 'for f in cpu.stat memory.current memory.peak cpuset.cpus.effective; do printf "%s\n" "$f"; cat "/sys/fs/cgroup/$f"; done')
-            if ($LASTEXITCODE -eq 0) {
-                @([DateTimeOffset]::UtcNow.ToString('o')) + $sample |
-                    Set-Content -Encoding utf8NoBOM (Join-Path $out 'postgres-resources-sample.txt')
-                $sampled = $true
-            }
+    while ($true) {
+        $trialState = Invoke-RunDocker @('inspect','-f','{{.State.Running}}',$trial)
+        $running = $trialState.Lines -join ''
+        if ($trialState.ExitCode -ne 0 -or $running -cnotin 'true','false') {
+            Suspend-RunControl 'estado do executor indeterminado' 'inspect'
         }
+        if ($running -ceq 'false') { break }
+
         $conflict = $null
         foreach ($line in (Get-Content -LiteralPath $tsv | Select-Object -Skip $observationsRead)) {
             $fields = $line -split "`t",4
@@ -180,21 +231,35 @@ try {
             $competingWsl = $fields[2] -eq '0' -and $fields[3] -match '^[1-9][0-9]*(,[1-9][0-9]*)*$'
             if ($foreign.Count -or $competingWsl) { $conflict = $line; break }
         }
-        if ($conflict -or $monitorJob.State -eq 'Failed') {
+        if ($conflict) {
             @([DateTimeOffset]::UtcNow.ToString('o'), $conflict, $monitorJob.State) |
                 Set-Content -Encoding utf8NoBOM (Join-Path $out 'invalidated-host-observation.txt')
             $contended = $true
-            docker stop --time 20 $trial | Out-Null
-            if ($LASTEXITCODE) { throw 'Falha ao encerrar o contêiner da rodada.' }
+            $stopped = Invoke-RunDocker @('stop','--time','20',$trial) 25
+            if ($stopped.ExitCode -ne 0) { Suspend-RunControl 'encerramento do executor indeterminado' 'stop' }
             break
+        }
+        if ($monitorJob.State -notin 'Running','NotStarted') {
+            Suspend-RunControl 'observador indisponível' 'host-observer'
+        }
+        if (!$sampled -and $clock.Elapsed.TotalSeconds -ge $sampleAt) {
+            $sample = Invoke-RunDocker @('exec',$pg,'sh','-c','for f in cpu.stat memory.current memory.peak cpuset.cpus.effective; do printf "%s\n" "$f"; cat "/sys/fs/cgroup/$f"; done')
+            if ($sample.ExitCode -eq 0) {
+                @([DateTimeOffset]::UtcNow.ToString('o')) + $sample.Lines |
+                    Set-Content -Encoding utf8NoBOM (Join-Path $out 'postgres-resources-sample.txt')
+                $sampled = $true
+            }
         }
         Start-Sleep -Seconds 5
     }
-    if ($LASTEXITCODE) { throw 'Falha ao consultar o estado do ensaio.' }
     $null = Wait-Job $monitorJob -Timeout 25
+    if (!$contended -and $monitorJob.State -ne 'Completed') {
+        Suspend-RunControl 'observador sem encerramento confirmado' 'host-observer'
+    }
     Receive-Job $monitorJob
-    $exitCode = docker inspect -f '{{.State.ExitCode}}' $trial
-    if ($LASTEXITCODE) { throw 'Falha ao consultar o resultado do executor.' }
+    $trialExit = Invoke-RunDocker @('inspect','-f','{{.State.ExitCode}}',$trial)
+    $exitCode = $trialExit.Lines -join ''
+    if ($trialExit.ExitCode -ne 0) { throw 'Falha ao consultar o resultado do executor.' }
     if ($contended) { throw 'Rodada invalidada pela observação da bancada.' }
     if ($exitCode -ne '0') { throw "O executor terminou com código $exitCode." }
     if ($monitorJob.State -ne 'Completed' -or !$sampled) {
@@ -211,27 +276,34 @@ finally {
                 }
                 catch { Write-Warning 'Não foi possível remover o observador desta rodada.' }
             }
-            foreach ($item in @(@{Name=$trial; Log='executor.log'}, @{Name=$pg; Log='postgres-provision.log'})) {
+            if ($resourcesAttempted -and !$script:preserveRun) {
                 try {
-                    $owner = docker inspect -f '{{ index .Config.Labels "io.luminor.lab-run" }}' $item.Name 2>$null
-                    if ($LASTEXITCODE -eq 0 -and $owner -ceq $id) {
-                        try { docker logs $item.Name 2>&1 | Set-Content -Encoding utf8NoBOM (Join-Path $out $item.Log) }
-                        catch { Write-Warning "Não foi possível salvar $($item.Log)." }
-                        docker stop --time 20 $item.Name | Out-Null
-                        docker rm $item.Name | Out-Null
-                        if ($LASTEXITCODE) { Write-Warning "Contêiner da rodada preservado: $($item.Name)" }
+                    $inventory = Invoke-RunDocker @('ps','-a','--filter',"label=$label",'--format','{{.Names}}')
+                    if ($inventory.ExitCode -ne 0) { Suspend-RunControl 'inventário da rodada indeterminado' 'ps' }
+                    foreach ($item in @(@{Name=$trial; Log='executor.log'}, @{Name=$pg; Log='postgres-provision.log'})) {
+                        if ($item.Name -cnotin $inventory.Lines) { continue }
+                        $owner = Invoke-RunDocker @('inspect','-f','{{.Id}} {{index .Config.Labels "io.luminor.lab-run"}}',$item.Name)
+                        $identity = $owner.Lines -join ''
+                        if ($owner.ExitCode -ne 0) { Suspend-RunControl 'identidade do contêiner indeterminada' 'inspect' }
+                        if ($identity -cmatch "^([a-f0-9]{64}) $id$") { $containerId = $Matches[1] }
+                        else { Suspend-RunControl 'identidade do contêiner divergente' 'inspect' }
+                        $logs = Invoke-RunDocker @('logs',$containerId) 15
+                        if ($logs.ExitCode -ne 0) { Suspend-RunControl 'coleta de log do contêiner incompleta' 'logs' }
+                        @($logs.Lines) + @($logs.ErrorText) |
+                            Set-Content -Encoding utf8NoBOM (Join-Path $out $item.Log)
+                        $stopped = Invoke-RunDocker @('stop','--time','20',$containerId) 25
+                        if ($stopped.ExitCode -ne 0) { throw "Contêiner da rodada preservado: $($item.Name)" }
+                        $removed = Invoke-RunDocker @('rm',$containerId)
+                        if ($removed.ExitCode -ne 0) { throw "Contêiner da rodada preservado: $($item.Name)" }
+                    }
+                    $owner = Invoke-RunDocker @('volume','inspect','-f','{{ index .Labels "io.luminor.lab-run" }}',$volume)
+                    if ($owner.ExitCode -eq 0 -and ($owner.Lines -join '') -ceq $id) {
+                        $removed = Invoke-RunDocker @('volume','rm',$volume)
+                        if ($removed.ExitCode -ne 0) { throw "Volume da rodada preservado: $volume" }
                     }
                 }
-                catch { Write-Warning "Não foi possível limpar $($item.Name)." }
+                catch { Write-Warning $_.Exception.Message }
             }
-            try {
-                $owner = docker volume inspect -f '{{ index .Labels "io.luminor.lab-run" }}' $volume 2>$null
-                if ($LASTEXITCODE -eq 0 -and $owner -ceq $id) {
-                    docker volume rm $volume | Out-Null
-                    if ($LASTEXITCODE) { Write-Warning "Volume da rodada preservado: $volume" }
-                }
-            }
-            catch { Write-Warning "Não foi possível limpar o volume da rodada $volume." }
         }
     }
     finally {

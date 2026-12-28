@@ -79,6 +79,9 @@ def clock_identity(run, result, result_hash):
 
 def inspect(audit, *, require_host_coverage=False, require_clock=False):
     run = audit.parent
+    for marker in ("docker-control-interrupted.json", "invalidated-host-observation.txt"):
+        if (run / marker).exists():
+            raise ValueError(f"{run}: execução invalidada pelo lançador ({marker})")
     gates = (audit / "gates.tsv").read_text().splitlines()
     if len(gates) != len(GATES) or set(gates) != {f"{name}\t0" for name in GATES}:
         raise ValueError(f"{audit}: a auditoria completa de mídia precisa passar")

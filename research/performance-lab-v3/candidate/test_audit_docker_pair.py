@@ -4,10 +4,18 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_docker_pair import clock_identity, compare, reject_observed_host_contention
+from audit_docker_pair import clock_identity, compare, inspect, reject_observed_host_contention
 
 
 class DockerPairTest(unittest.TestCase):
+    def test_rejects_launcher_invalidation_before_accepting_media(self):
+        for marker in ("docker-control-interrupted.json", "invalidated-host-observation.txt"):
+            with self.subTest(marker=marker), TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / marker).touch()
+                with self.assertRaisesRegex(ValueError, "execução invalidada pelo lançador"):
+                    inspect(root / "audit")
+
     def test_requires_clock_binding_media_samples_and_separate_postgres_cpu(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
