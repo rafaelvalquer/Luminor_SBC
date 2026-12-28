@@ -367,7 +367,9 @@ bash research/performance-lab-v3/candidate/run-full-sbc-native.sh \
   "$native_lab/bridge-c32-4x1" bridge 32 30 4 10
 ```
 
-As fontes, o runtime e os binários são montados somente para leitura. O PostgreSQL usa um socket Unix e o navegador acessa apenas o Console no loopback da rede privada. A prova usa o mesmo executor, CDR, verificador de relógio e captura contínua. O identificador de máquina é `ryzen-wsl2-native`. Qualifique o canário e refaça a baseline em condições equivalentes antes de comparar capacidade nesse ambiente.
+As fontes, o runtime e os binários são montados somente para leitura. O PostgreSQL usa um socket Unix e o navegador acessa apenas o Console no loopback da rede privada. A prova usa o mesmo executor, CDR, verificador de relógio e captura contínua. O identificador de máquina é `ryzen-wsl2-native`.
+
+Antes de iniciar, verifique as distribuições WSL ativas com o preflight Windows. Durante a rodada, `native-host-observations.tsv` registra a concorrência observada na distribuição que executa o chroot. O monitor ignora os processos do namespace de rede da própria bancada. Um processo concorrente ou uma observação interrompida gera `invalidated-host-observation.txt` e o launcher encerra somente os processos da rodada. Qualifique o canário e refaça a baseline em condições equivalentes antes de comparar capacidade nesse ambiente.
 
 #### Executor Docker
 

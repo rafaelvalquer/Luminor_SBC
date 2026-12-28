@@ -72,20 +72,33 @@ mount -t tmpfs -o size=1024m,mode=755 tmpfs "$root/scratch"
 mount -t tmpfs -o size=8m,mode=755 tmpfs "$root/clock-bin"
 
 pg_pid=
-cleanup() {
-    if [[ -n $pg_pid ]]; then
-        local init
-        init=$(awk 'NF == 1 {print $1}' "/proc/$pg_pid/task/$pg_pid/children" 2>/dev/null || true)
-        if [[ $init =~ ^[1-9][0-9]*$ && $(readlink "/proc/$init/root") == "$root" &&
-              $(awk '/^NSpid:/ {print $NF}' "/proc/$init/status") == 1 ]]; then
-            kill -TERM "$init" 2>/dev/null || true
-        else
-            kill -KILL "$pg_pid" 2>/dev/null || true
-        fi
-        wait "$pg_pid" 2>/dev/null || true
+monitor_pid=
+trial_pid=
+stop_namespace() {
+    local parent=$1 init attempt
+    init=$(awk 'NF == 1 {print $1}' "/proc/$parent/task/$parent/children" 2>/dev/null || true)
+    if [[ $init =~ ^[1-9][0-9]*$ && $(readlink "/proc/$init/root") == "$root" &&
+          $(awk '/^NSpid:/ {print $NF}' "/proc/$init/status") == 1 ]]; then
+        kill -TERM "$init" 2>/dev/null || true
+        for ((attempt=0; attempt<25; attempt++)); do
+            kill -0 "$parent" 2>/dev/null || break
+            sleep .2
+        done
     fi
+    kill -KILL "$parent" 2>/dev/null || true
+    wait "$parent" 2>/dev/null || true
+}
+cleanup() {
+    if [[ -n $monitor_pid ]]; then
+        kill -TERM "$monitor_pid" 2>/dev/null || true
+        wait "$monitor_pid" 2>/dev/null || true
+    fi
+    if [[ -n $trial_pid ]]; then stop_namespace "$trial_pid"; fi
+    if [[ -n $pg_pid ]]; then stop_namespace "$pg_pid"; fi
 }
 trap cleanup EXIT
+taskset -c 2 bash "$here/sample-native-lab.sh" > "$evidence/native-host-observations.tsv" 2> "$evidence/native-host-monitor.log" &
+monitor_pid=$!
 enter=(unshare --mount --propagation private --pid --fork --kill-child "--mount-proc=$root/proc" chroot "$root")
 taskset -c 4 "${enter[@]}" env PATH=/usr/lib/postgresql/17/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     sh -ec 'tr -d "\r" < /repo/research/performance-lab-v3/multi-instance/p4_inventory_postgres.sh > /tmp/p4-pg.sh
@@ -98,8 +111,21 @@ for ((attempt=0; attempt<90; attempt++)); do
     sleep 1
 done
 [[ -f $root/shared/ready ]]
+kill -0 "$monitor_pid"
 taskset -c 6,8,10,12,14,16,18,20,22,24,26,28,30 "${enter[@]}" \
     env LUMINOR_LAB_MACHINE=ryzen-wsl2-native LUMINOR_DOCKER_WIRE=1 LUMINOR_DOCKER_WIRE_FORMAT=gzip \
     LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT=8 \
     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
-    /bin/bash /evidence/runner.sh "$@" > "$evidence/executor.log" 2>&1
+    /bin/bash /evidence/runner.sh "$@" > "$evidence/executor.log" 2>&1 &
+trial_pid=$!
+trial_status=0
+finished=
+wait -n -p finished "$trial_pid" "$monitor_pid" || trial_status=$?
+if [[ ${finished:-} == "$trial_pid" ]]; then trial_pid=; fi
+if [[ -n $trial_pid ]] || ! kill -0 "$monitor_pid" || ! awk -F '\t' 'NF {if ($2 != "quiet") invalid=1; count++} END {exit (invalid || count < 2)}' \
+    "$evidence/native-host-observations.tsv"; then
+    printf 'Observação do host interrompida ou com concorrência. Consulte native-host-observations.tsv.\n' \
+        | tee "$evidence/invalidated-host-observation.txt" >&2
+    exit 2
+fi
+exit "$trial_status"
