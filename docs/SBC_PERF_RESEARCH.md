@@ -445,3 +445,6 @@ O bundle 31f997a9 passou a prova SIP, RTP e RTCP das duas orientações do Opus 
 
 
 O backup e restore do bundle 8a50af4d passaram com mTLS e reboot no destino limpo do Ryzen. As hipóteses e os baselines de CPS, latência, jitter, CPU e RAM foram preservados. O bundle ea758077 passou na VM com duas chamadas Opus, duas portas verificadas pela CLI, 52 eventos no SIP Ladder e rollback para b1. O próximo passo atômico é conferir a troca b1→b2→b1 com a guarda de recuperação no bundle 67b1d9aa.
+
+
+A prova de rede verificou uma chamada SIP e PCMA/RTCP sobre VLAN 802.1Q 173, com IPs locais de SIP e mídia distintos. Os baselines de CPS, latência, jitter, CPU e RAM e a hipótese de observabilidade permanecem vigentes. O próximo passo funcional mantém a validação instalada do rollback e do restore b2 no bundle 67b1d9aa.
