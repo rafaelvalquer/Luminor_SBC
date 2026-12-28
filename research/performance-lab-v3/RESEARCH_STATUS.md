@@ -2,7 +2,7 @@
 
 ## SBC completo
 
-Ryzen Docker. Bridge 4×1 c832/90 s a 10 CAPS aprovou o executor e os replays, 144 sessões nominais acima do seu c688/90 s. O c1000/120 s reprovou a ordem de um DELETE no PCAP e passou no replay suplementar. Em c832/300 s, a primeira prova ficou fora da comparação por ordem SIP/NG e a repetição excedeu o gate RTP no recorte intermediário. O refinamento de cinco minutos usa c752, aprovado em 90 s. [Evidências](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível)
+Ryzen Docker. Bridge 4×1 c832/90 s a 10 CAPS aprovou o executor e os replays, 144 sessões nominais acima do seu c688/90 s. O c1000/120 s reprovou a ordem de um DELETE no PCAP e passou no replay suplementar. Em c832/300 s, a primeira prova ficou fora da comparação por ordem SIP/NG e a repetição excedeu o gate RTP, além de falhar na correlação monotônica. O refinamento c752/300 s está em execução. [Evidências](results/SBC-COMPLETO.md#bridge-41-no-ryzen-com-o-executor-reproduzível)
 
 Hostinger. O controle Standard RC.2 passou a 13+13 CAPS por 300 s com 7.800 chamadas e pico de 98 sessões. O p99 interno foi de 4,640 ms em Bridge e 4,635 ms em transcoding. O Luminor concluiu a mesma oferta e reprovou com p99 de 8,561 e 10,207 ms nas respectivas classes. O disco ficou abaixo do orçamento de preflight para a ordem inversa. [Evidências](results/HOSTINGER-RC2-BYE.md#luminor-corrigido-na-mesma-oferta-de-26-caps)
 

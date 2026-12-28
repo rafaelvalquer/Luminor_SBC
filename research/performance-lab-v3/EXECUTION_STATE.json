@@ -509,6 +509,8 @@
       "control_clock_offset_diagnostic_sha256": "881ab9dec6622fd12dc737e9ed6f43633a59e71063e898206ec9ab6ec31aaee7",
       "sample_cpu_diagnostic": ".work/bridge-c832-b54d5e1b67-middle-rtp-cpu-diagnostic.json",
       "sample_cpu_diagnostic_sha256": "fbcc34f2022846ac983df6851af440988a34849e3ccf4278b52566afec12aa08",
+      "shard_rtp_cadence_diagnostic": ".work/bridge-c832-b54d5e1b67-middle-rtp-cadence.json",
+      "shard_rtp_cadence_diagnostic_sha256": "b2c4c4e57a1b245cae4e671e9ad04dab148e15cd2bc884f48d99b70bc7f065b6",
       "seconds": 300,
       "calls_requested": 832,
       "configured_caps": 10,
@@ -524,9 +526,22 @@
       "second_rtp_sample_flows_p95_above_5ms": 24,
       "second_rtp_sample_affected_shard": 7,
       "second_rtp_sample_affected_ng_port": 22253,
-      "second_rtp_sample_control_clock_offset_range_ms": 0.146729
+      "second_rtp_sample_control_clock_offset_range_ms": 0.146729,
+      "continuous_rtp_replay": "PASS",
+      "continuous_rtp_records": 64629762,
+      "stable_rtp_directions": 7626,
+      "monotonic_sip_ng_replay": "FAIL_CORRELACAO_PERNAS_SIP_NG"
     },
-    "next": "Fechar o replay da repetição c832/300 s reprovada no p99 RTP. Confirmar em cinco minutos c752/90 s já aprovado. O c1000 passou no replay suplementar e ficou inválido pelo padrão convencional."
+    "bridge_4x1_c752_300s": {
+      "classification": "EM_EXECUCAO",
+      "directory": "E:/Luminor-SBC-evidence/bridge-c752-w300-i4-20261228-051519-7878f6ffc6",
+      "calls_requested": 752,
+      "configured_caps": 10,
+      "seconds": 300,
+      "instances": 4,
+      "scratch_mib": 768
+    },
+    "next": "Auditar c752 em cinco minutos. Nos ensaios c832/300 s, preservar o resultado convencional e as falhas de latência e correlação monotônica. Qualificar o relógio dos eventos sob carga antes do próximo pareamento."
   },
   "ryzen_full_pass_through": {
     "classification": "PASS_FUNCIONAL_C32_PCMU_G729",
