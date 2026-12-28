@@ -76,3 +76,39 @@ exit ` + test.launcherStatus + "\n"
 		})
 	}
 }
+
+func TestRestoreNamedLadderRequiresExplicitCapabilityBeforeRename(t *testing.T) {
+	previous := []byte(ladderV2Requirement + "\n")
+	for _, test := range []struct {
+		name   string
+		result string
+		ok     bool
+	}{
+		{"collector confirmed", `printf 'b2\n'`, true},
+		{"legacy wrapper returns success without confirmation", "exit 0", false},
+		{"collector is incompatible", "exit 69", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			launcher := filepath.Join(dir, "launcher")
+			staged := filepath.Join(dir, "staged")
+			active := filepath.Join(dir, "active")
+			script := "#!/bin/sh\nset -eu\ntest \"$1\" = --check-ladder-b2-artifact\n" + test.result + "\n"
+			for path, contents := range map[string][]byte{staged: previous, active: []byte("old"), launcher: []byte(script)} {
+				if err := os.WriteFile(path, contents, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := replaceRestoredConfig(staged, active, previous, launcher); (err == nil) != test.ok {
+				t.Fatalf("unexpected replacement result: %v", err)
+			}
+			want := "old"
+			if test.ok {
+				want = string(previous)
+			}
+			if actual, err := os.ReadFile(active); err != nil || string(actual) != want {
+				t.Fatalf("active config = %q, %v; want %q", actual, err, want)
+			}
+		})
+	}
+}

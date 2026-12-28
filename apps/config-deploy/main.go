@@ -149,7 +149,11 @@ func apply(store configuration.Store, operation configuration.Deployment, legacy
 		return "failed", err
 	}
 	rollback := operation.Operation == "rollback"
-	if !rollback {
+	if rollback && policy.ladderContextV2 {
+		if err := checkLadderV2Capability(ctx, "/usr/lib/luminor/sbc/opensips-runtime.sh", file); err != nil {
+			return "failed", err
+		}
+	} else if !rollback {
 		if err := policy.consumersReady(ctx); err != nil {
 			return "failed", fmt.Errorf("observability preflight: %w", err)
 		}
@@ -304,11 +308,19 @@ func replaceRestoredConfig(staged, destination string, previous []byte, launcher
 		}
 	}
 	if ladderV2Required(string(previous)) {
-		if err := exec.CommandContext(ctx, launcher, "--check", staged).Run(); err != nil {
-			return fmt.Errorf("previous configuration requires a compatible SIP Ladder b2 runtime: %w", err)
+		if err := checkLadderV2Capability(ctx, launcher, staged); err != nil {
+			return err
 		}
 	}
 	return os.Rename(staged, destination)
+}
+
+func checkLadderV2Capability(ctx context.Context, launcher, artifact string) error {
+	output, err := exec.CommandContext(ctx, launcher, "--check-ladder-b2-artifact", artifact).Output()
+	if err != nil || string(output) != "b2\n" {
+		return errors.New("configuration requires a compatible SIP Ladder b2 runtime and collector")
+	}
+	return nil
 }
 
 func validate(ctx context.Context, draft configuration.Draft) error {

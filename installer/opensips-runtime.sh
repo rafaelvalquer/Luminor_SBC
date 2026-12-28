@@ -7,11 +7,88 @@ mode=${1:-}
 config=${2:-}
 destination=${3:-}
 case "$mode" in
-    --check|--check-w2-artifact|--check-ng-identity-artifact|--check-setup-retention-artifact|--check-opus-v3-artifact)
+    --check|--check-w2-artifact|--check-ng-identity-artifact|--check-setup-retention-artifact|--check-opus-v3-artifact|--check-ladder-b2-artifact)
         (( $# == 2 )) || exit 2 ;;
     --prepare|--start|--activate) (( $# == 3 )) || exit 2 ;;
-    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --check-w2-artifact CONFIG | --check-setup-retention-artifact CONFIG | --check-opus-v3-artifact CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
+    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --check-w2-artifact CONFIG | --check-setup-retention-artifact CONFIG | --check-opus-v3-artifact CONFIG | --check-ladder-b2-artifact CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
 esac
+
+ladder_collector_can_receive_context() {
+    local pid= marker_pid= capability= extra= attempt
+    local expected=$1
+    local marker=/run/luminor-sbc-sip-trace/listener-context
+    if [[ $expected == b2 ]]; then marker+=-v2; fi
+    for attempt in {1..15}; do
+        pid=$(systemctl show --property=MainPID --value luminor-sbc-sip-trace.service 2>/dev/null) || return 1
+        if [[ $expected == b2 && $pid == 0 ]]; then return 0; fi
+        if [[ $pid =~ ^[1-9][0-9]*$ && -f $marker && ! -L $marker ]] &&
+           read -r capability marker_pid extra < "$marker" &&
+           [[ $capability == "$expected" && $pid == "$marker_pid" && -z $extra ]]; then
+            return 0
+        fi
+        if ((attempt < 15)); then sleep .1; fi
+    done
+    # During an outage the installed pair still needs to emit the enriched format.
+    # A live process with no matching readiness marker can be an older collector.
+    [[ $pid == 0 ]]
+}
+
+ladder_v2_context() {
+    LC_ALL=C awk -v correlation="$1" '
+        function valid_ip(value, octets, j) {
+            if (split(value, octets, /[.]/) != 4 || octets[1]+0 == 0 || octets[1]+0 >= 224) return 0
+            for (j = 1; j <= 4; j++)
+                if (octets[j] !~ /^(0|[1-9][0-9]?[0-9]?)$/ || octets[j]+0 > 255) return 0
+            return 1
+        }
+        function add(protocol, ip, port, endpoint) {
+            if (!valid_ip(ip) || port !~ /^[1-9][0-9]+$/ || length(port) > 5 || port+0 < 1024 || port+0 > 65535) {
+                invalid = 1
+                return
+            }
+            endpoint = protocol ip "/" port
+            if (seen[endpoint]++) return
+            endpoints = endpoints (endpoints == "" ? "" : ",") endpoint
+            count++
+        }
+        $0 ~ correlation { correlations++ }
+        $0 == "# luminor-requires: ladder-bind-context-b2" { markers++ }
+        /^[[:space:]]*trace\("luminor_ladder", "b", "sip", , , \$var\(ladder_correlation\)\);$/ { emissions++ }
+        /^[[:space:]]*(include_file|import_file)([^[:alnum:]_]|$)/ { invalid = 1 }
+        $0 == "socket=hep_udp:127.0.0.1:9061" { hep++; next }
+        $0 == "socket=udp:127.0.0.1:15060" { next }
+        /^[[:space:]]*socket[[:space:]]*=/ {
+            if (split($1, socket, ":") != 3 || socket[1] !~ /^socket=(udp|tcp|tls)$/ || ++listeners > 32) {
+                invalid = 1
+                next
+            }
+            protocol = socket[1] == "socket=udp" ? "u" : (socket[1] == "socket=tcp" ? "t" : "s")
+            add(protocol, socket[2], socket[3])
+            if (NF == 3 && $2 == "as" && split($3, alias, ":") == 2) add(protocol, alias[1], alias[2])
+            else if (NF != 1) invalid = 1
+        }
+        END {
+            if (invalid || markers != 1 || correlations != 1 || emissions != 1 || hep != 1 || count < 1 || count > 64) exit 1
+            print "b2:" endpoints
+        }
+    ' "$config"
+}
+
+ladder_correlation='^[[:space:]]*pv_printf\(\$var\(ladder_correlation\), "[A-Za-z0-9_.-]+:\$shv\(cdr_generation\):\$var\(ladder_call\)"\);$'
+
+ladder_v2_installed() {
+    [[ $(/opt/luminor/sbc/bin/luminor-sip-trace-collector listener-context-version-v2 2>/dev/null) == b2 ]]
+}
+
+if [[ $mode == --check-ladder-b2-artifact ]]; then
+    if ladder_v2_installed && ladder_v2_context "$ladder_correlation" >/dev/null &&
+       ladder_collector_can_receive_context b2; then
+        printf 'b2\n'
+        exit 0
+    fi
+    echo 'SIP Ladder b2 requires a compatible runtime and collector' >&2
+    exit 69
+fi
 
 ng_identity_manifest=$(dirname -- "$0")/b2b-ng-context-identity-v1.sha256
 ng_identity=${LUMINOR_B2B_NG_CONTEXT_IDENTITY-}
@@ -501,69 +578,12 @@ journal_is_usable() {
        $(stat -c '%d:%a:%h' -- "$file") == "$expected_device:640:1" ]]
 }
 
-ladder_collector_can_receive_context() {
-    local pid= marker_pid= capability= extra= attempt
-    local expected=$1
-    local marker=/run/luminor-sbc-sip-trace/listener-context
-    if [[ $expected == b2 ]]; then marker+=-v2; fi
-    for attempt in {1..15}; do
-        pid=$(systemctl show --property=MainPID --value luminor-sbc-sip-trace.service 2>/dev/null) || return 1
-        if [[ $pid =~ ^[1-9][0-9]*$ && -f $marker && ! -L $marker ]] &&
-           read -r capability marker_pid extra < "$marker" &&
-           [[ $capability == "$expected" && $pid == "$marker_pid" && -z $extra ]]; then
-            return 0
-        fi
-        if ((attempt < 15)); then sleep .1; fi
-    done
-    # During an outage the installed pair still needs to emit the enriched format.
-    # A live process with no matching readiness marker can be an older collector.
-    [[ $pid == 0 ]]
-}
-
-ladder_v2_context() {
-    LC_ALL=C awk -v correlation="$1" '
-        function valid_ip(value, octets, j) {
-            if (split(value, octets, /[.]/) != 4 || octets[1]+0 == 0 || octets[1]+0 >= 224) return 0
-            for (j = 1; j <= 4; j++)
-                if (octets[j] !~ /^(0|[1-9][0-9]?[0-9]?)$/ || octets[j]+0 > 255) return 0
-            return 1
-        }
-        function add(protocol, ip, port, endpoint) {
-            if (!valid_ip(ip) || port !~ /^[1-9][0-9]+$/ || length(port) > 5 || port+0 < 1024 || port+0 > 65535) {
-                invalid = 1
-                return
-            }
-            endpoint = protocol ip "/" port
-            if (seen[endpoint]++) return
-            endpoints = endpoints (endpoints == "" ? "" : ",") endpoint
-            count++
-        }
-        $0 ~ correlation { correlations++ }
-        $0 == "# luminor-requires: ladder-bind-context-b2" { markers++ }
-        $0 == "socket=udp:127.0.0.1:15060" || $0 == "socket=hep_udp:127.0.0.1:9061" { next }
-        /^[[:space:]]*socket[[:space:]]*=/ {
-            if (split($1, socket, ":") != 3 || socket[1] !~ /^socket=(udp|tcp|tls)$/ || ++listeners > 32) {
-                invalid = 1
-                next
-            }
-            protocol = socket[1] == "socket=udp" ? "u" : (socket[1] == "socket=tcp" ? "t" : "s")
-            add(protocol, socket[2], socket[3])
-            if (NF == 3 && $2 == "as" && split($3, alias, ":") == 2) add(protocol, alias[1], alias[2])
-            else if (NF != 1) invalid = 1
-        }
-        END {
-            if (invalid || markers != 1 || correlations != 1 || count < 1 || count > 64) exit 1
-            print "b2:" endpoints
-        }
-    ' "$config"
-}
-
 render_ladder_bind_context() {
     local context version=b1
-    local correlation='^[[:space:]]*pv_printf\(\$var\(ladder_correlation\), "[A-Za-z0-9_.-]+:\$shv\(cdr_generation\):\$var\(ladder_call\)"\);$'
+    local correlation=$ladder_correlation
     if grep -Fqx '# luminor-requires: ladder-bind-context-b2' "$config"; then
         version=b2
-        if [[ $(/opt/luminor/sbc/bin/luminor-sip-trace-collector listener-context-version-v2 2>/dev/null) != b2 ]] ||
+        if ! ladder_v2_installed ||
            ! context=$(ladder_v2_context "$correlation"); then
             echo 'SIP Ladder b2 requires named sockets and a compatible installed collector' >&2
             return 69
