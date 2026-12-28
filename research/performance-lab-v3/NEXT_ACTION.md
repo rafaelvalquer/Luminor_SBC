@@ -1,5 +1,7 @@
 # Próxima ação
 
+A sonda ampliada já passou com RTPengine selado e payload real em ambas as direções no WSL isolado. Retome no canário c32 do SBC completo com 131.072 slots após recuperar o Docker. [Canário isolado](results/SBC-COMPLETO.md#buffer-ampliado-no-rtpengine-selado)
+
 O replay offline de compatibilidade passou com os artefatos arquivados do c32. Na tentativa de retomada, as consultas Docker pelo Windows e pelo WSL integrado expiraram antes de listar os containers. A próxima verificação é listar os containers do rótulo `io.luminor.lab-run=9b26e0d947` após recuperar o daemon e preservar seus logs antes da limpeza. [Evidências](results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32)
 
 O Windows atingiu zero bytes livres em C: durante o G.729 4×1 c600. Ambos os executores e replays passaram. O controle 1×4 é elegível. A interrupção do Docker e da cobertura no 4×1 invalida o par. A geração SIPp encerrou. Após recuperar espaço e resposta do Docker, confira apenas o rótulo io.luminor.lab-run=9b26e0d947, preserve os logs e encerre os recursos pendentes da rodada. Depois, repita o par c600 com os mesmos limites e confirme a janela sustentada antes de aumentar o patamar. [Evidências](results/CONSOLIDACAO-FINAL.md#comparação-acima-da-referência-ryzen)

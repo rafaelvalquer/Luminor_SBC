@@ -7,6 +7,16 @@
     "default_records": 8192,
     "max_records": 131072,
     "offline_wsl_tests": 39,
+    "isolated_rtpengine_canary": {
+      "classification": "PASS_ISOLATED_FUNCTIONAL",
+      "directory": "E:/Luminor-SBC-evidence/p4-sealed-runtime-f1874d9f.m1UOtDII",
+      "frames_per_direction": 2200,
+      "published_slots": 8800,
+      "capture_kernel_drops": 0,
+      "events_sha256": "6fc56b85a821ed294f8c98cc5c46efcb6a5ab741c64bcc3f14b85b275f584427",
+      "wire_sha256": "ae0a59043ed9acb0a3a59b09624795135af0e97d8577bb51e9d1dc26dd03dcdd",
+      "capacity_eligible": false
+    },
     "archived_c32_replay": {
       "classification": "PASS_OFFLINE_COMPATIBILITY",
       "source_directory": "E:/Luminor-SBC-evidence/bridge-c32-w30-i4-20261228-142144-4aeedceb95/bridge",

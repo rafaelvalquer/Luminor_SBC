@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O canário isolado da sonda de 131.072 slots passou com 8.800 eventos publicados no RTPengine selado, áudio PCMA sintético íntegro e drenagem NG. A qualificação do c32 no SBC completo segue pendente. [Evidências](results/SBC-COMPLETO.md#buffer-ampliado-no-rtpengine-selado)
+
 O dimensionamento da sonda UDP foi qualificado offline em 39 testes. O máximo é de 131.072 registros, contra 8.192 por padrão. A capacidade deriva do tamanho selado do memfd e a exportação exige a saída do daemon instrumentado. O replay da captura real c32 confirmou que a revisão lê o formato anterior e reproduz a correlação com o escalonador. A qualificação ao vivo continua pendente. O Docker do Ryzen expirou consultas de inventário pelo Windows e pelo WSL integrado, com 109 MiB livres no volume do sistema. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/f1874d9fb65a813f8ad8c4f5d8abf6c52db47e23) [Evidências](results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32)
 
 O G.729 c496 tem dois perfis com economia pareada comprovada sobre 1×4. Em c600/90 s, os dois braços completaram 1.552 chamadas com mídia capturada sem descartes. Os replays provaram SIP/NG, RTP e CDR nos dois braços. O 1×4 passou a qualificação individual. A interrupção do Docker por falta de espaço em C: deixou o 4×1 inelegível ao pareamento. [Resultados](results/CONSOLIDACAO-FINAL.md)
