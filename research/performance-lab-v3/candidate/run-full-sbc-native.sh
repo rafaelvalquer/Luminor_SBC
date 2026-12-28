@@ -24,8 +24,10 @@ udp_diagnostic=${LUMINOR_NATIVE_UDP_STAGE_DIAGNOSTIC:-0}
 diagnostic_env=(LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=0 LUMINOR_DOCKER_UDP_STAGE_RECORDS=
     LUMINOR_DOCKER_SCHED_DIAGNOSTIC=0 LUMINOR_DOCKER_SCHED_RTP_SAMPLE=0 LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=0)
 if [[ $udp_diagnostic == 1 ]]; then
-    if [[ $1 != bridge || $2 != 32 || $3 != 30 || $4 != 4 || $5 != 10 || -z $external ]]; then
-        printf '%s\n' 'A sonda UDP nativa exige Bridge 4×1, c32/30 s, 10 CAPS e observação externa.' >&2
+    if [[ $4 != 4 || $5 != 10 || -z $external ||
+        ( ! ( $1 == bridge && $2 == 32 && $3 == 30 ) &&
+          ! ( $1 == passthrough_g729 && ( ( $2 == 32 && $3 == 30 ) || ( $2 == 640 && $3 == 90 ) ) ) ) ]]; then
+        printf '%s\n' 'A sonda UDP nativa exige 4×1 a 10 CAPS com observação externa. Use Bridge c32/30 s ou G.729 c32/30 s ou c640/90 s.' >&2
         exit 2
     fi
     diagnostic_env=(LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=1 LUMINOR_DOCKER_UDP_STAGE_RECORDS=131072

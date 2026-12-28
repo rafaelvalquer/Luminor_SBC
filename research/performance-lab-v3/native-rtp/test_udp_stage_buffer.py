@@ -75,6 +75,32 @@ class UdpStageBufferTests(unittest.TestCase):
                 finally:
                     os.close(fd)
 
+    def test_constructor_requires_p4_for_g729_and_rejects_unknown_codec(self):
+        fd = os.memfd_create("udp-stage-codec", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
+        self.addCleanup(os.close, fd)
+        os.ftruncate(fd, BUFFER_HEADER.size + 216 * RECORDS + 16)
+        fcntl.fcntl(fd, fcntl.F_ADD_SEALS, fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK)
+        env = {"LD_PRELOAD": str(self.library),
+               "LUMINOR_UDP_STAGE_EXE": str(self.executable),
+               "LUMINOR_UDP_STAGE_MEMFD": str(fd),
+               "LUMINOR_UDP_STAGE_TRACK_PORTS": "1"}
+        for codec, p4, message in (("G729", False, b"coleta G729 exige buffer P4"),
+                                   ("PCMU", True, b"codec de coleta"),
+                                   ("G729", True, None)):
+            with self.subTest(codec=codec, p4=p4):
+                child_env = dict(env, LUMINOR_UDP_STAGE_CODEC=codec)
+                if p4:
+                    child_env["LUMINOR_UDP_STAGE_P4_PORTS"] = "32000:32099"
+                child = subprocess.run([self.executable], env=child_env, pass_fds=(fd,),
+                                       capture_output=True)
+                if message:
+                    self.assertEqual(child.returncode, 126, child.stderr)
+                    self.assertIn(message, child.stderr)
+                else:
+                    self.assertEqual(child.returncode, 0, child.stderr)
+                    header = BUFFER_HEADER.unpack(os.pread(fd, BUFFER_HEADER.size, 0))
+                    self.assertEqual(header, (b"LURTPB1\0", 1, 216, RECORDS, 0, 0, 0))
+
     def test_export_rejects_unconfirmed_writer(self):
         probe = self.probe(RECORDS)
         with TemporaryDirectory() as directory:

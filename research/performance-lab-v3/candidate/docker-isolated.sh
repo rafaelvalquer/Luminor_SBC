@@ -64,10 +64,12 @@ else
 fi
 
 if [[ $udp_stage_diagnostic == 1 ]]; then
-    if [[ $profile != bridge || $full != 1 || $sample_guard != 1 || $sched_diagnostic != 1 ||
-        $sched_rtp_sample != 1 || $calls != 32 || $window != 30 || $instances != 4 || $caps != 10 ||
-        $rotate_relay_cpus != 0 ]]; then
-        printf '%s\n' 'A sonda UDP exige Bridge completo 4×1, c32/30 s, 10 CAPS, afinidade padrão, guardas e tracefs no primeiro recorte.' >&2
+    if [[ $full != 1 || $sample_guard != 1 || $sched_diagnostic != 1 ||
+        $sched_rtp_sample != 1 || $instances != 4 || $caps != 10 || $rotate_relay_cpus != 0 ||
+        ( ! ( $profile == bridge && $calls == 32 && $window == 30 ) &&
+          ! ( $profile == passthrough_g729 && ( ( $calls == 32 && $window == 30 ) ||
+                                               ( $calls == 640 && $window == 90 ) ) ) ) ]]; then
+        printf '%s\n' 'A sonda UDP exige SBC completo 4×1 a 10 CAPS, afinidade padrão, guardas e tracefs no primeiro recorte. Use Bridge c32/30 s ou G.729 c32/30 s ou c640/90 s.' >&2
         exit 2
     fi
 fi
@@ -109,7 +111,7 @@ if [[ $sip_order == 1 ]]; then
     mode_args+=(--sip-process-order "$library")
 fi
 if [[ $sched_diagnostic == 1 ]]; then
-    [[ $full == 1 && $profile == bridge && $caps == 10 && ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} == 1 ]]
+    [[ $full == 1 && ( $profile == bridge || $udp_stage_diagnostic == 1 ) && $caps == 10 && ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} == 1 ]]
     ((calls <= 752 && window <= 120))
     if [[ $rotate_relay_cpus == 1 ]]; then
         [[ $instances == 4 ]]

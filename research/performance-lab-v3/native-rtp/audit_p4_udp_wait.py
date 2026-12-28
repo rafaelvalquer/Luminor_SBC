@@ -6,10 +6,11 @@ import json
 from pathlib import Path
 
 from audit_bridge_udp_stage import digest
+from audit_p4_udp_stage import SCOPES
 
 
 def correlate(udp, scheduler):
-    if udp["status"] != "PASS" or udp["scope"] != "first_bridge_p4_pcma_window_ng22252":
+    if udp["status"] != "PASS" or udp["scope"] not in SCOPES.values():
         raise ValueError("Relatório UDP fora do escopo.")
     hashes = ("result.json", "rtp_sample.pcap", "bridge-sched-meta.json")
     if any(udp["inputs_sha256"][name] != scheduler["inputs_sha256"][name] for name in hashes):

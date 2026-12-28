@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 import json
 from pathlib import Path
+import struct
 import sys
 
 from audit_bridge_udp_stage import (
@@ -19,6 +20,12 @@ from audit_virtio_sched_trace import checked_cpus, checked_tasks, clock_window, 
 
 MAX_BUFFER_CAPACITY = 131072
 TARGET_NG = 22252
+G729_NG = 22253
+SCOPES = {
+    ("bridge", "PCMA", TARGET_NG): "first_bridge_p4_pcma_window_ng22252",
+    ("passthrough_g729", "G729", G729_NG): "first_g729_p4_window_ng22253",
+}
+RTP_FORMATS = {"PCMA": (8, RTP_BYTES), "G729": (18, 32)}
 TARGET_IP = "192.168.56.20"
 EDGE_NS = 10_000_000
 EDGE_PAIR_LIMIT_NS = 1_000_000
@@ -30,14 +37,24 @@ class P4WirePacket(WirePacket):
     peer: str
 
 
+def checked_rtp_id(packet, codec):
+    if codec == "PCMA":
+        return rtp_id(packet)
+    pt, size = RTP_FORMATS[codec]
+    if len(packet) != size or packet[0] != 0x80 or packet[1] & 127 != pt:
+        raise ValueError(f"RTP incompatível com {codec}")
+    return struct.unpack_from("!HII", packet, 2)
+
+
 def manifest(directory):
     result = json.loads((directory / "result.json").read_bytes())
     arm = result["bridge_udp_stage"]
-    if (result["mode"] != "bridge" or arm["ng_port"] != TARGET_NG or arm["sample"] != 1
+    scope = (result["mode"], arm.get("codec", "PCMA"), arm["ng_port"])
+    if (scope not in SCOPES or arm["sample"] != 1
             or arm["events_file"] != "bridge-udp-events.bin" or arm["address"] != TARGET_IP):
-        raise ValueError("esperada coleta da primeira amostra Bridge na instância NG 22252")
+        raise ValueError("primeira amostra UDP P4 com modo, codec ou instância incompatível")
     daemons = result["p4"]["daemons"]
-    target = [daemon for daemon in daemons if daemon["ng_port"] == TARGET_NG]
+    target = [daemon for daemon in daemons if daemon["ng_port"] == arm["ng_port"]]
     if len(target) != 1:
         raise ValueError("instância P4 ausente ou ambígua no manifesto")
     target = target[0]
@@ -79,7 +96,8 @@ def capture_manifest(directory, result):
     return pcap, directory / attempt["log"], bounds
 
 
-def wire_observations(pcap, capture_log, ports, peers):
+def wire_observations(pcap, capture_log, ports, peers, codec="PCMA"):
+    pt, size = RTP_FORMATS[codec]
     indexed = defaultdict(list)
     records = 0
     for records, (at, frame) in enumerate(pcap_records(pcap, minimum=14, maximum=65535), 1):
@@ -93,14 +111,14 @@ def wire_observations(pcap, capture_log, ports, peers):
             stage, port, peer = "send", sport, dst
         else:
             continue
-        # RTCP e mensagens auxiliares na faixa não são registradas pela sonda PCMA.
-        if len(payload) < 2 or payload[0] >> 6 != 2 or payload[1] & 127 != 8:
+        # RTCP e mensagens auxiliares na faixa não são registradas pela sonda do codec.
+        if len(payload) < 2 or payload[0] >> 6 != 2 or payload[1] & 127 != pt:
             continue
         if (peer not in peers or frame[12:15] != b"\x08\x00\x45"
-                or int.from_bytes(frame[20:22], "big") & 0x3FFF or ip_total != 28 + RTP_BYTES
-                or int.from_bytes(frame[38:40], "big") != 8 + RTP_BYTES):
-            raise ValueError(f"PCAP registro {records}: datagrama PCMA fora do escopo P4")
-        rtp_id(payload)
+                or int.from_bytes(frame[20:22], "big") & 0x3FFF or ip_total != 28 + size
+                or int.from_bytes(frame[38:40], "big") != 8 + size):
+            raise ValueError(f"PCAP registro {records}: datagrama {codec} fora do escopo P4")
+        checked_rtp_id(payload, codec)
         indexed[stage, port, payload].append(P4WirePacket(at, records, peer))
     lines = capture_log.read_text(encoding="utf-8", errors="replace").splitlines()
     dropped = [line for line in lines if line.endswith(" packets dropped by kernel")]
@@ -111,6 +129,8 @@ def wire_observations(pcap, capture_log, ports, peers):
 
 
 def event_observations(path, arm, ports):
+    codec = arm.get("codec", "PCMA")
+    _, rtp_size = RTP_FORMATS[codec]
     # O leitor do canário de par único indexa pelo payload e rejeita repetição.
     # No P4 o mesmo payload pode ocorrer em múltiplas chamadas e portas.
     first, last = (integer(arm[key], key, 1) for key in ("arm_start_monotonic_ns", "arm_end_monotonic_ns"))
@@ -143,7 +163,10 @@ def event_observations(path, arm, ports):
                 or not realtime or not 0 < tid < 2**31 or fd >= 2**31
                 or zero or any(padding) or port not in ports):
             raise ValueError(f"buffer UDP, slot {slot}: evento inválido ou fora do arm")
-        rtp_id(payload)
+        if any(payload[rtp_size:]):
+            raise ValueError(f"buffer UDP, slot {slot}: preenchimento inválido")
+        payload = payload[:rtp_size]
+        checked_rtp_id(payload, codec)
         event = Event(before, after, realtime, tid, fd, port)
         indexed[BUFFER_STAGES[stage], port, payload].append(event)
         offsets.append(event.offset_ns)
@@ -157,7 +180,7 @@ def trace_bindings(meta, arm, bounds, tids):
     start_ticks = integer(arm["relay_start_ticks"], "relay_start_ticks", 1)
     eligible = [row for row in meta["engines"]["rtpengine"] if row["local_pid"] == pid]
     if (len(eligible) != 1 or eligible[0]["start_ticks"] != start_ticks or meta["clock"] != "mono"
-            or meta["relay_ports"].get(str(pid)) != TARGET_NG):
+            or meta["relay_ports"].get(str(pid)) != arm["ng_port"]):
         raise ValueError("identidade do daemon no tracefs diverge do arm")
     checked_cpus(meta["overruns"])
     roster = checked_tasks(meta["tasks"])
@@ -165,11 +188,11 @@ def trace_bindings(meta, arm, bounds, tids):
     observed = {
         task["local_tid"]: {"local_tid": task["local_tid"], "host_tid": host_tid, "comm": task["comm"]}
         for host_tid, task in roster.items()
-        if (task["process_pid"] == pid and task["role"] == "rtpengine" and task.get("ng_port") == TARGET_NG
+        if (task["process_pid"] == pid and task["role"] == "rtpengine" and task.get("ng_port") == arm["ng_port"]
             and task["start_ticks"] == local_threads.get(task["local_tid"]))
     }
     if not tids <= observed.keys():
-        raise ValueError("TID observado na sonda não está vinculado ao daemon NG 22252")
+        raise ValueError("TID observado na sonda não está vinculado ao daemon selecionado")
     _, mapped, uncertainty = clock_window(
         meta["anchors"],
         {"host_window_start": _epoch_seconds(bounds[0]), "host_window_end": _epoch_seconds(bounds[1])},
@@ -246,7 +269,7 @@ def payload_counts(observations):
     return counts
 
 
-def match_observations(wires, events, bounds, opposite_peers):
+def match_observations(wires, events, bounds, opposite_peers, codec="PCMA"):
     counts = {}
     metrics = defaultdict(list)
     recv_outliers = []
@@ -285,7 +308,7 @@ def match_observations(wires, events, bounds, opposite_peers):
                     elapsed = event.realtime_ns - wire.realtime_ns
                     metrics["ingress_to_recv_return"].append(elapsed)
                     metrics["recv_syscall"].append(event.after_ns - event.before_ns)
-                    seq, _, ssrc = rtp_id(key[2])
+                    seq, _, ssrc = checked_rtp_id(key[2], codec)
                     recv_outliers.append({
                         "delay_ns": elapsed, "ingress_realtime_ns": wire.realtime_ns, "pcap_record": wire.record,
                         "recv_enter_monotonic_ns": event.before_ns, "recv_return_monotonic_ns": event.after_ns,
@@ -302,6 +325,7 @@ def match_observations(wires, events, bounds, opposite_peers):
         counts[stage] = dict(totals)
 
     pipeline = Counter()
+    pipeline_outliers = []
     for (stage, payload), (wire_in, recv) in unique_payloads.items():
         if stage != "recv" or ("send", payload) not in unique_payloads:
             continue
@@ -314,12 +338,27 @@ def match_observations(wires, events, bounds, opposite_peers):
                 or wire_in.realtime_ns > wire_out.realtime_ns):
             pipeline["incompatible_order_ignored"] += 1
             continue
-        metrics["recv_return_to_send_entry"].append(send.before_ns - recv.after_ns)
-        metrics["ingress_to_egress"].append(wire_out.realtime_ns - wire_in.realtime_ns)
+        processing_ns = send.before_ns - recv.after_ns
+        forwarding_ns = wire_out.realtime_ns - wire_in.realtime_ns
+        metrics["recv_return_to_send_entry"].append(processing_ns)
+        metrics["ingress_to_egress"].append(forwarding_ns)
+        if codec == "G729":
+            pipeline_outliers.append({
+                "ingress_to_egress_ns": forwarding_ns,
+                "ingress_to_recv_return_ns": recv.realtime_ns - wire_in.realtime_ns,
+                "recv_return_to_send_entry_ns": processing_ns,
+                "ingress_realtime_ns": wire_in.realtime_ns,
+                "recv_return_monotonic_ns": recv.after_ns,
+                "send_enter_monotonic_ns": send.before_ns,
+                "ingress_record": wire_in.record, "egress_record": wire_out.record,
+                "recv_local_tid": recv.tid, "send_local_tid": send.tid,
+                "recv_rtp_port": recv.local_port, "send_rtp_port": send.local_port,
+            })
         pipeline["measured"] += 1
     summarized = {name: {"samples": len(values), **summarize(values)} for name, values in metrics.items()}
     return (counts, summarized, dict(pipeline),
-            sorted(recv_outliers, key=lambda row: (-row["delay_ns"], row["pcap_record"]))[:5])
+            sorted(recv_outliers, key=lambda row: (-row["delay_ns"], row["pcap_record"]))[:5],
+            sorted(pipeline_outliers, key=lambda row: (-row["ingress_to_egress_ns"], row["ingress_record"]))[:5])
 
 
 def audit(directory):
@@ -338,15 +377,24 @@ def audit(directory):
     meta_path = directory / "bridge-sched-meta.json"
     meta = json.loads(meta_path.read_bytes())
     tid_mapping, mapped, uncertainty = trace_bindings(meta, arm, bounds, tids)
-    wires, records = wire_observations(pcap, capture_log, ports, opposite_peers)
-    stages, delays, pipeline, outliers = match_observations(wires, events, bounds, opposite_peers)
+    codec = arm.get("codec", "PCMA")
+    wires, records = wire_observations(pcap, capture_log, ports, opposite_peers, codec)
+    stages, delays, pipeline, outliers, pipeline_outliers = match_observations(
+        wires, events, bounds, opposite_peers, codec)
     host_tid = {row["local_tid"]: row["host_tid"] for row in tid_mapping}
     for row in outliers:
         row["host_tid"] = host_tid[row["local_tid"]]
+    pipeline_report = {}
+    if codec == "G729":
+        for row in pipeline_outliers:
+            row["recv_host_tid"] = host_tid[row["recv_local_tid"]]
+            row["send_host_tid"] = host_tid[row["send_local_tid"]]
+        pipeline_report["longest_unique_forwarding"] = pipeline_outliers
     return {
-        "status": "PASS", "scope": "first_bridge_p4_pcma_window_ng22252",
+        **pipeline_report,
+        "status": "PASS", "scope": SCOPES[result["mode"], codec, arm["ng_port"]],
         "capacity_eligible": False,
-        "ng_port": TARGET_NG, "address": TARGET_IP, "port_range": [ports.start, ports.stop - 1],
+        "ng_port": arm["ng_port"], "address": TARGET_IP, "port_range": [ports.start, ports.stop - 1],
         "event_buffer": buffer, "pcap_records": records, "capture_kernel_drops_verified": True,
         "payload_window_realtime_ns": bounds, "edge_margin_ns": EDGE_NS,
         "edge_policy": "sobra permitida fora da janela útil menos 10 ms em cada extremidade",

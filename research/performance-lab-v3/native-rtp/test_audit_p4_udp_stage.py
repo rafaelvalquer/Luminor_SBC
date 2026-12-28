@@ -83,7 +83,7 @@ class P4UdpAuditTests(unittest.TestCase):
             "tracing_start_ns": 800_000_000, "tracing_end_ns": 1_100_000_000,
         }
 
-    def write(self, *, published=1, overflow=0, tid=100, drops=0, capacity=BUFFER_CAPACITY):
+    def write(self, *, published=1, overflow=0, tid=100, drops=0, capacity=BUFFER_CAPACITY, payload=RTP):
         contents = bytes.fromhex("4d3cb2a1") + struct.pack("<HHIIII", 2, 4, 0, 0, 65535, 1)
         for at, data in self.records:
             seconds, fraction = divmod(OFFSET + at, 10**9)
@@ -91,7 +91,7 @@ class P4UdpAuditTests(unittest.TestCase):
         self.pcap.write_bytes(contents)
         self.log.write_text(f"{len(self.records)} packets captured\n{drops} packets dropped by kernel\n")
         body = b"".join(BUFFER_RECORD.pack(before, after, OFFSET + after, tid, 9, published,
-                                          stage, 0, port, RTP, bytes(4))
+                                          stage, 0, port, payload, bytes(4))
                         for before, after, stage, port in self.events)
         self.buffer.write_bytes(BUFFER_HEADER.pack(BUFFER_MAGIC, 1, BUFFER_RECORD.size, capacity,
                                                   len(self.events), overflow, 0)
@@ -158,6 +158,30 @@ class P4UdpAuditTests(unittest.TestCase):
         self.assertEqual(worst["recv_return_monotonic_ns"], 921_200_000)
         self.assertEqual(worst["ingress_realtime_ns"], OFFSET + 920_000_000)
         self.assertEqual(worst["host_tid"], 84866)
+
+    def test_g729_reconciles_padded_slots_on_ng22253(self):
+        rtp = struct.pack("!BBHII", 0x80, 18, 71, 375, 14) + bytes(20)
+        self.records = [(920_000_000, frame(PEER, RELAY, 20000, LOCAL, rtp)),
+                        (925_500_000, frame(RELAY, "192.168.56.152", LOCAL + 2, 20010, rtp))]
+        self.events = [(921_100_000, 921_200_000, 1, LOCAL),
+                       (925_490_000, 925_510_000, 2, LOCAL + 2)]
+        self.result["mode"] = "passthrough_g729"
+        self.result["bridge_udp_stage"].update(codec="G729", ng_port=22253)
+        self.result["p4"]["daemons"][0]["ng_port"] = 22253
+        self.result["p4"]["daemons"][1]["ng_port"] = 22252
+        self.meta["relay_ports"]["91"] = 22253
+        self.meta["tasks"][0]["ng_port"] = 22253
+        self.write(payload=rtp)
+        report = audit(self.directory)
+        self.assertEqual(report["scope"], "first_g729_p4_window_ng22253")
+        packet, = report["longest_unique_forwarding"]
+        self.assertEqual(packet["ingress_to_egress_ns"], 5_500_000)
+        self.assertEqual(packet["ingress_to_recv_return_ns"], 1_200_000)
+        self.assertEqual(packet["recv_return_to_send_entry_ns"], 4_290_000)
+        self.assertEqual(packet["recv_host_tid"], 84866)
+        self.write(payload=rtp + b"\x01")
+        with self.assertRaisesRegex(ValueError, "preenchimento inválido"):
+            audit(self.directory)
 
     def test_rejects_missing_and_extra_interior_events(self):
         fixtures = [self.events[:2] + self.events[3:], self.events + [(940_000_000, 940_010_000, 1, LOCAL)]]

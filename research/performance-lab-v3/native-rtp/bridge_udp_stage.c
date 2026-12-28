@@ -18,8 +18,9 @@
 #include <time.h>
 #include <unistd.h>
 
-/* Exclusivo para diagnóstico PCMA em loopback nas bancadas autorizadas. */
+/* Sonda de diagnóstico nas bancadas autorizadas. FRAME_SIZE é o tamanho do slot v1. */
 enum { FRAME_SIZE = 172, FIRST_MEDIA = 30000, LAST_MEDIA = 30099, MAX_RECORDS = 4096 };
+enum { PCMA_PT = 8, G729_PT = 18, G729_FRAME_SIZE = 32 };
 enum { BUFFER_RECORDS = 8192, MAX_BUFFER_RECORDS = 131072, RECV_STAGE = 1, SEND_STAGE = 2 };
 enum { TRACKED_FDS = 8192, FD_PORT_MASK = 0xffff, FD_BUSY = 0x10000,
        FD_QUARANTINED = 0x20000, FD_NEXT = 0x40000 };
@@ -70,6 +71,8 @@ static const struct capture_window *window;
 static uint32_t media_address = INADDR_LOOPBACK;
 static uint16_t media_first = FIRST_MEDIA, media_last = LAST_MEDIA;
 static int track_ports;
+static size_t frame_size = FRAME_SIZE;
+static uint8_t payload_type = PCMA_PT;
 static _Atomic uint64_t port_by_fd[TRACKED_FDS];
 
 static void fail(const char *message)
@@ -163,6 +166,15 @@ __attribute__((constructor)) static void initialize(void)
         if (!fd_text || !track_ports)
             fail("bridge-udp-stage: coleta P4 exige buffer e registro de portas\n");
         p4_scope(p4_ports);
+    }
+    const char *codec = getenv("LUMINOR_UDP_STAGE_CODEC");
+    if (codec && strcmp(codec, "PCMA") != 0) {
+        if (strcmp(codec, "G729") != 0)
+            fail("bridge-udp-stage: codec de coleta inválido\n");
+        if (!p4_ports)
+            fail("bridge-udp-stage: coleta G729 exige buffer P4\n");
+        frame_size = G729_FRAME_SIZE;
+        payload_type = G729_PT;
     }
     if (fd_text) {
         if (path)
@@ -319,21 +331,22 @@ static uint16_t observed_port(int fd, _Atomic uint64_t *slot, uint64_t before)
     return atomic_load_explicit(slot, memory_order_acquire) == before ? port : 0;
 }
 
-static int gather_pcma(const struct msghdr *message, unsigned char packet[FRAME_SIZE])
+static int gather_rtp(const struct msghdr *message, unsigned char packet[FRAME_SIZE])
 {
     size_t position = 0;
-    for (size_t index = 0; index < message->msg_iovlen && position < FRAME_SIZE; index++) {
+    for (size_t index = 0; index < message->msg_iovlen && position < frame_size; index++) {
         const struct iovec *vec = &message->msg_iov[index];
-        size_t length = vec->iov_len < FRAME_SIZE - position ? vec->iov_len : FRAME_SIZE - position;
+        size_t remaining = frame_size - position;
+        size_t length = vec->iov_len < remaining ? vec->iov_len : remaining;
         if (length == 0)
             continue;
         memcpy(packet + position, vec->iov_base, length);
         position += length;
     }
-    return position == FRAME_SIZE && packet[0] == 0x80 && (packet[1] & 0x7f) == 8;
+    return position == frame_size && packet[0] == 0x80 && (packet[1] & 0x7f) == payload_type;
 }
 
-static void record_buffered(uint8_t stage, int fd, uint16_t port, unsigned char packet[FRAME_SIZE],
+static void record_buffered(uint8_t stage, int fd, uint16_t port, const unsigned char packet[FRAME_SIZE],
                             uint64_t start, uint64_t end, uint64_t wall)
 {
     if (atomic_load_explicit(&buffer->overflow, memory_order_relaxed))
@@ -351,14 +364,16 @@ static void record_buffered(uint8_t stage, int fd, uint16_t port, unsigned char 
     row->fd = (uint32_t)fd;
     row->stage = stage;
     row->port = port;
-    memcpy(row->packet, packet, FRAME_SIZE);
+    memcpy(row->packet, packet, frame_size);
+    if (frame_size < FRAME_SIZE)
+        memset(row->packet + frame_size, 0, FRAME_SIZE - frame_size);
     atomic_store_explicit(&row->published, 1, memory_order_release);
 }
 
 static void observe(uint8_t stage, int fd, const struct msghdr *message,
                     ssize_t result, uint64_t start, _Atomic uint64_t *slot, uint64_t before)
 {
-    if (!start || result != FRAME_SIZE)
+    if (!start || result != (ssize_t)frame_size)
         return;
     int saved = errno;
     uint64_t end = timestamp(CLOCK_MONOTONIC);
@@ -369,7 +384,7 @@ static void observe(uint8_t stage, int fd, const struct msghdr *message,
     uint64_t wall = timestamp(CLOCK_REALTIME);
     unsigned char packet[FRAME_SIZE];
     uint16_t port = observed_port(fd, slot, before);
-    if (port && gather_pcma(message, packet)) {
+    if (port && gather_rtp(message, packet)) {
         if (buffer) {
             record_buffered(stage, fd, port, packet, start, end, wall);
             errno = saved;
@@ -401,7 +416,7 @@ ssize_t recvmsg(int fd, struct msghdr *message, int flags)
     uint64_t before = slot ? atomic_load_explicit(slot, memory_order_acquire) : 0;
     uint64_t start = start_observation();
     ssize_t result = next_recvmsg(fd, message, flags);
-    if (result == FRAME_SIZE && !(message->msg_flags & MSG_TRUNC) && !(flags & (MSG_PEEK | MSG_TRUNC)))
+    if (result == (ssize_t)frame_size && !(message->msg_flags & MSG_TRUNC) && !(flags & (MSG_PEEK | MSG_TRUNC)))
         observe(RECV_STAGE, fd, message, result, start, slot, before);
     return result;
 }

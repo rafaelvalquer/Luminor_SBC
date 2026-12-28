@@ -667,8 +667,14 @@ def main() -> int:
         or args.rtpengine_epoll_observer
     ):
         parser.error("--rtpengine-p6-tracefs exige Bridge veth com drenagem, lote P6 e observador epoll desligado")
+    udp_stage_scope = (
+        (mode == "bridge" and (args.calls, args.window) == (32, 30))
+        or (mode == "passthrough_g729" and (args.calls, args.window) in ((32, 30), (640, 90)))
+    )
+    g729_udp_stage = mode == "passthrough_g729" and args.bridge_udp_stage_so is not None and udp_stage_scope
+    udp_target_ng = bridge_udp_probe.G729_NG_PORT if g729_udp_stage else bridge_udp_probe.NG_PORT
     if args.bridge_engine_sched and (
-        mode != "bridge" or not args.exploration or args.qualification or args.veth_generator_netns
+        (mode != "bridge" and not g729_udp_stage) or not args.exploration or args.qualification or args.veth_generator_netns
         or args.rtpengine_p6_recv_batch or args.rtpengine_epoll_observer
     ):
         parser.error("--bridge-engine-sched exige Bridge exploratório em loopback e sem observadores de dataplane concorrentes")
@@ -686,12 +692,12 @@ def main() -> int:
             or not bridge_udp_probe.RECORDS <= args.bridge_udp_stage_records <= bridge_udp_probe.MAX_RECORDS):
         parser.error("--bridge-udp-stage-records exige sonda UDP e capacidade de 8192 a 131072")
     if args.bridge_udp_stage_so is not None and (
-        mode != "bridge" or not args.p4_full_services or args.p4_instances != 4
-        or args.calls != 32 or args.caps != 10 or args.window != 30 or not args.bridge_engine_sched
+        not udp_stage_scope or not args.p4_full_services or args.p4_instances != 4
+        or args.caps != 10 or not args.bridge_engine_sched
         or args.bridge_sched_rtp_sample != 1 or args.p4_rotate_relay_cpus
         or not args.p4_sample_guard or args.rtp_capture != "sample" or args.rtp_sample_seconds != 1.2
     ):
-        parser.error("--bridge-udp-stage-so exige Bridge completo c32 4×1 a 10 CAPS por 30 s, tracefs no primeiro recorte e guardas RTP")
+        parser.error("--bridge-udp-stage-so exige SBC completo 4×1 a 10 CAPS, tracefs no primeiro recorte e guardas RTP: Bridge c32/30 s ou G.729 c32/30 s e c640/90 s")
     if args.bridge_sched_rtp_sample is not None and args.rtp_sample_seconds is not None:
         duration = args.rtp_sample_seconds
         if not 0 < duration <= P4_SCHED_SLICE_S - 2 * (P4_SCHED_RTP_MARGIN_S + rtp_guard_s):
@@ -1187,12 +1193,12 @@ def main() -> int:
                 command = [relay_binary] + rtpengine_extra_args(
                     port, p4_layout.targets[port], int(total_runtime_s),
                     [f"--num-threads={len(daemon.cpus)}"], media_ports=(daemon.port_min, daemon.port_max))
-                if args.bridge_udp_stage_so and port == bridge_udp_probe.NG_PORT:
+                if args.bridge_udp_stage_so and port == udp_target_ng:
                     library = args.bridge_udp_stage_so.resolve(strict=True)
                     evidence = result["bridge_udp_stage"] = {"library_sha256": digest(library)}
                     udp_stage = bridge_udp_probe.UdpProbe(
                         library, Path(relay_binary).resolve(strict=True), daemon, evidence,
-                        capacity=args.bridge_udp_stage_records or bridge_udp_probe.RECORDS)
+                        capacity=args.bridge_udp_stage_records or bridge_udp_probe.RECORDS, codec=p4_codec)
                     proc = spawn(name, command, name + ".log", list(daemon.cpus),
                                  udp_stage.child_env(), pass_fds=(udp_stage.fd,))
                     udp_stage_writer = proc
@@ -1201,7 +1207,7 @@ def main() -> int:
                 additional_relays[name] = proc
                 wait_ping(port, proc)
                 relay_instances[port] = (proc.pid, process_roots[proc.pid])
-                if udp_stage is not None and port == bridge_udp_probe.NG_PORT:
+                if udp_stage is not None and port == udp_target_ng:
                     evidence.update(relay_pid=proc.pid, relay_start_ticks=process_roots[proc.pid])
                 result["p4"]["startup"][port] = poller_snapshot(proc.pid)
             result["p4"]["processes"] = relay_instances
@@ -1216,7 +1222,7 @@ def main() -> int:
                                                   "loaded_libraries": mapped_shared_libraries(pid)}
                 if udp_stage is not None:
                     loaded = str(udp_stage.library) in loaded_runtime[daemon.ng_port]["loaded_libraries"]
-                    if loaded != (daemon.ng_port == bridge_udp_probe.NG_PORT):
+                    if loaded != (daemon.ng_port == udp_target_ng):
                         raise RuntimeError(f"Escopo da sonda UDP divergente no NG {daemon.ng_port}")
                 relay_sockets[daemon.ng_port] = socket_inode(pid, daemon.ng_port)
                 startup = result["p4"]["startup"][daemon.ng_port]

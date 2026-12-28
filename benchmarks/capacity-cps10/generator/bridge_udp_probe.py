@@ -1,4 +1,4 @@
-"""Escopo, disparo e exportação do diagnóstico UDP em memória no Bridge c32."""
+"""Escopo, disparo e exportação do diagnóstico UDP em memória no SBC P4."""
 
 import fcntl
 from hashlib import sha256
@@ -8,6 +8,7 @@ import time
 
 
 NG_PORT = 22252
+G729_NG_PORT = 22253
 SBC_IP = "192.168.56.20"
 ARTIFACT = "bridge-udp-events.bin"
 HEADER = struct.Struct("<8s6I")
@@ -19,17 +20,18 @@ WINDOW_BYTES = 16
 
 
 class UdpProbe:
-    def __init__(self, library, executable, daemon, evidence, *, capacity=RECORDS):
+    def __init__(self, library, executable, daemon, evidence, *, capacity=RECORDS, codec="PCMA"):
         if type(capacity) is not int or not RECORDS <= capacity <= MAX_RECORDS:
             raise ValueError("Capacidade inválida do buffer UDP.")
         self.capacity = capacity
         self.buffer_bytes = HEADER.size + capacity * RECORD_BYTES
-        if daemon.ng_port != NG_PORT:
+        target = {"PCMA": NG_PORT, "G729": G729_NG_PORT}.get(codec)
+        if target is None or daemon.ng_port != target:
             raise ValueError("A sonda UDP exige o daemon NG selecionado.")
         self.library = library
         self.executable = executable
         self.evidence = evidence
-        evidence.update(ng_port=NG_PORT, sample=1, address=SBC_IP,
+        evidence.update(ng_port=target, codec=codec, sample=1, address=SBC_IP,
                         relay_port_min=daemon.port_min, relay_port_max=daemon.port_max, events_file=ARTIFACT,
                         buffer_capacity=capacity)
         self.fd = os.memfd_create("luminor-bridge-udp-stage", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
@@ -44,7 +46,8 @@ class UdpProbe:
         low, high = (self.evidence[key] for key in ("relay_port_min", "relay_port_max"))
         return {"LD_PRELOAD": str(self.library), "LUMINOR_UDP_STAGE_EXE": str(self.executable),
                 "LUMINOR_UDP_STAGE_MEMFD": str(self.fd), "LUMINOR_UDP_STAGE_TRACK_PORTS": "1",
-                "LUMINOR_UDP_STAGE_P4_PORTS": f"{low}:{high}"}
+                "LUMINOR_UDP_STAGE_P4_PORTS": f"{low}:{high}",
+                "LUMINOR_UDP_STAGE_CODEC": self.evidence["codec"]}
 
     def arm(self, seconds):
         if "arm_start_monotonic_ns" in self.evidence or not 0 < seconds <= 2:
