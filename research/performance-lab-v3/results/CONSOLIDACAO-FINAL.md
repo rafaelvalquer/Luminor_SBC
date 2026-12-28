@@ -144,6 +144,12 @@ O replay suplementar do 1×4 reconciliou 2.252 origens CDR, 45.040.002 registros
 
 A auditoria independente do 4×1 aprovou os 45.040.002 registros RTP na continuidade por cabeçalho, o balanço dos DELETEs e a integridade dos payloads amostrais. A reprovação é de latência, em dois recortes com captura íntegra. SHA-256 da auditoria contínua `e91dc55b19e4f28d4eba84820769b9cb7c13c35fd23f470466688417915c26f1`. O 4×1 sai da disputa de Bridge em c1000 e acima nesta bancada. O 2×2 segue como referência de eficiência restrita a c688. [Checkpoint](../EXECUTION_STATE.json)
 
+O replay monotônico do 4×1 confirmou as 2.252 origens CDR e manteve reprovados os recortes 1 e 3. O maior p99 por direção foi de 11,013 ms. SHA-256 desse replay `1b94c4676cbc2cc166c24f945eae922f578a62193d663ee466c81acb3e796c54`.
+
+## Pass-through G.729 c496 no Ryzen
+
+O 4×1 passou os sete gates em c32/30 s. Foram 384 chamadas, PT 18 preservado, RTP p99 de 0,222 ms, CDR conciliado e zero sessões residuais. A comparação de concorrência iniciou em c496/60 s a 10 CAPS, com 2×2, 1×4 e 4×1 em execução serial e a mesma imagem, quatro vCPUs SBC, SIPp 3.7.9 e serviços completos. O limite de mídia por recorte é 800.000 pacotes, suficiente para o patamar, e o ring contínuo é de 64 MiB. Os gates permanecem os mesmos usados no Bridge. [Execução](../EXECUTION_STATE.json)
+
 ## Reprodução do par Bridge
 
 Execute em uma worktree completa da revisão experimental com o runtime selado, os binários Go dos serviços e o build do Console conforme o [guia do laboratório](https://github.com/rafaelvalquer/Luminor_SBC/blob/190bb183/research/performance-lab-v3/candidate/README.md#bancada-dedicada-para-capacidade). O recorte inicial usa o mesmo launcher de 190bb183 nos dois braços. O [preflight publicado](https://github.com/rafaelvalquer/Luminor_SBC/commit/ed89ef3b) antecipa a validação da duração e da packetização nas execuções futuras. Passou em nove casos no PowerShell e em revisão independente das fronteiras numéricas.
