@@ -1,0 +1,116 @@
+--- a/modules/rtp_relay/rtp_relay.h
++++ b/modules/rtp_relay/rtp_relay.h
+@@ -42,6 +42,9 @@
+ #define RTP_RELAY_SESS_FAILED_SETUP_DELETE (1U << 6)
+ #define RTP_RELAY_SESS_SETUP_DELETE_CONFIRMED (1U << 7)
+
++/* The caller advertises the optional pointer below. */
++#define RTP_RELAY_SESS_AUDIO_CODEC (1U << 8)
++
+ /* The session owns these bytes. A zero tag length means no verified offer. */
+ struct rtp_relay_media_key {
+ 	unsigned char call_digest[32], node_digest[32];
+@@ -57,6 +60,7 @@
+ 	struct luminor_rtcp_quality *quality; /* Two caller-owned sides, delete only. */
+ 	struct luminor_rtcp_window *window;
+ 	int window_decoded;
++	struct luminor_received_audio_codec *codecs; /* Two caller-owned sides, delete only. */
+ };
+
+ struct rtp_relay_session {
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -123,6 +123,7 @@
+
+ extern int rtp_relay_test_media_attempt_log;
+ extern int rtp_relay_media_rtcp_quality;
++extern int rtp_relay_media_audio_codec;
+ extern int rtp_relay_media_rtcp_windows;
+ int rtp_relay_media_attempt(struct sip_msg *, str *, str *, str *, int *);
+
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -145,6 +145,7 @@
+ static const param_export_t mod_params[] = {
+ 	{"media_observations", INT_PARAM, &media_observations},
+ 	{"media_rtcp_quality", INT_PARAM, &rtp_relay_media_rtcp_quality},
++	{"media_audio_codec", INT_PARAM, &rtp_relay_media_audio_codec},
+ 	{"media_rtcp_windows", INT_PARAM, &rtp_relay_media_rtcp_windows},
+ 	{"b2b_ng_context_identity", INT_PARAM, &rtp_relay_b2b_ng_context_identity},
+ 	{"codec_transactions", INT_PARAM, &rtp_relay_codec_transactions},
+@@ -221,6 +222,11 @@
+ 	if (rtp_relay_media_rtcp_quality != 0 &&
+ 			(rtp_relay_media_rtcp_quality != 1 || !media_observations)) {
+ 		LM_ERR("media_rtcp_quality must be 0 or 1 and requires media_observations when enabled\n");
++		return -1;
++	}
++	if (rtp_relay_media_audio_codec != 0 &&
++			(rtp_relay_media_audio_codec != 1 || !media_observations)) {
++		LM_ERR("media_audio_codec must be 0 or 1 and requires media_observations when enabled\n");
+ 		return -1;
+ 	}
+ 	if (rtp_relay_media_rtcp_windows != 0 &&
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -46,6 +46,7 @@
+ static int media_attempt_tm_idx = -1;
+ int rtp_relay_test_media_attempt_log;
+ int rtp_relay_media_rtcp_quality;
++int rtp_relay_media_audio_codec;
+ int rtp_relay_media_rtcp_windows;
+ static int rtp_relay_deferred_tm_idx = -1;
+ static rtpe_direction_v1_f rtp_relay_direction;
+@@ -3613,6 +3614,10 @@
+ 			capture.quality = observation.quality;
+ 			info->flags |= RTP_RELAY_SESS_RTCP_QUALITY;
+ 		}
++		if (rtp_relay_media_audio_codec) {
++			capture.codecs = observation.codecs;
++			info->flags |= RTP_RELAY_SESS_AUDIO_CODEC;
++		}
+ 		if (rtp_relay_media_rtcp_windows && sess->media_attempt->window_open) {
+ 			capture.window = &window;
+ 			info->flags |= RTP_RELAY_SESS_RTCP_WINDOW;
+@@ -3622,7 +3627,8 @@
+ 	ret = sess->relay->funcs.delete(info, &sess->server,
+ 			(ctx && ctx->delete.s?&ctx->delete:NULL),
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_DELETE));
+-	info->flags &= ~(RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_QUALITY | RTP_RELAY_SESS_RTCP_WINDOW);
++	info->flags &= ~(RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_QUALITY |
++			RTP_RELAY_SESS_RTCP_WINDOW | RTP_RELAY_SESS_AUDIO_CODEC);
+ 	info->media = NULL;
+ 	if (ret >= 0 && capture.window)
+ 		media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_CLOSE, capture.window_decoded ? &window : NULL);
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -3303,7 +3303,7 @@
+
+ static int rtpe_function_call_simple_target(struct sip_msg *msg, enum rtpe_operation op,
+ 		str *flags_str, struct rtpe_set *set, str *node, pv_spec_t *spvar, int pinned_delete,
+-		struct rtp_relay_media_exchange *media, int capture_quality, int capture_window,
++		struct rtp_relay_media_exchange *media, unsigned int stats_flags, int capture_window,
+ 		const str *failed_setup_id, int *zero_delay)
+ {
+ 	bencode_buffer_t bencbuf;
+@@ -3334,8 +3334,10 @@
+ 		str ingress = {key->tags[RTP_RELAY_CALLER], key->tag_len[RTP_RELAY_CALLER]};
+ 		str egress = {key->tags[RTP_RELAY_CALLEE], key->tag_len[RTP_RELAY_CALLEE]};
+ 		media->decoded = luminor_media_from_ng(ret, &ingress, &egress, media->stats) == 0;
+-		if (media->decoded && capture_quality && media->quality)
++		if (media->decoded && (stats_flags & RTP_RELAY_SESS_RTCP_QUALITY) && media->quality)
+ 			luminor_media_quality_from_ng(ret, &ingress, &egress, media->stats, media->quality);
++		if (media->decoded && (stats_flags & RTP_RELAY_SESS_AUDIO_CODEC) && media->codecs)
++			luminor_media_codecs_from_ng(ret, &ingress, &egress, media->codecs);
+ 	}
+ 	if (op == OP_DELETE && rtpengine_stats_used) {
+ 		/* if statistics are to be used, store stats in the ctx, if possible */
+@@ -5635,7 +5637,8 @@
+ 	ret = rtpe_function_call_simple_target(msg, OP_DELETE, newflags, rset, &server->node, NULL,
+ 			(sess->flags & (RTP_RELAY_SESS_PENDING_CODEC_DELETE | RTP_RELAY_SESS_FAILED_SETUP_DELETE)) && server->node.len,
+ 			(sess->flags & RTP_RELAY_SESS_MEDIA_CAPTURE) ? sess->media : NULL,
+-			sess->flags & RTP_RELAY_SESS_RTCP_QUALITY, sess->flags & RTP_RELAY_SESS_RTCP_WINDOW,
++			sess->flags & (RTP_RELAY_SESS_RTCP_QUALITY | RTP_RELAY_SESS_AUDIO_CODEC),
++			sess->flags & RTP_RELAY_SESS_RTCP_WINDOW,
+ 			(sess->flags & RTP_RELAY_SESS_FAILED_SETUP_DELETE) ? sess->callid : NULL, &zero_delay);
+ 	if (ret >= 0 && zero_delay)
+ 		sess->flags |= RTP_RELAY_SESS_SETUP_DELETE_CONFIRMED;

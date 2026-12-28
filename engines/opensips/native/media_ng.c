@@ -249,6 +249,74 @@ int luminor_media_from_ng(bencode_item_t *reply, const str *ingress_tag,
 	return -1;
 }
 
+/* RTPengine chooses the audio codec using the primary stream of the media. */
+static void read_received_audio_codec(const bencode_item_t *leg,
+		struct luminor_received_audio_codec *out, int *budget)
+{
+	struct field parts[] = {{"medias", NULL}};
+	const bencode_item_t *media, *codec = NULL;
+	size_t len;
+
+	if (read_fields(leg, parts, 1, budget) < 0 || !parts[0].value ||
+			parts[0].value->type != BENCODE_LIST)
+		return;
+	for (media = parts[0].value->child; media; media = media->sibling) {
+		struct field fields[] = {{"type", NULL}, {"streams", NULL}, {"codec", NULL}};
+		struct field stream[] = {{"flags", NULL}, {"stats", NULL}};
+		struct field stats[] = {{"packets", NULL}};
+		int64_t packets;
+
+		if (--*budget < 0 || read_fields(media, fields, 3, budget) < 0 ||
+				!fields[0].value || fields[0].value->type != BENCODE_STRING)
+			return;
+		if (!literal(fields[0].value, "audio"))
+			continue;
+		if (!fields[1].value || fields[1].value->type != BENCODE_LIST)
+			return;
+		if (!fields[1].value->child)
+			continue;
+		if (read_fields(fields[1].value->child, stream, 2, budget) < 0 ||
+				read_flags(stream[0].value, budget) != FLAG_RTP ||
+				read_fields(stream[1].value, stats, 1, budget) < 0 ||
+				nonnegative(stats[0].value, &packets) < 0)
+			return;
+		if (!packets)
+			continue;
+		if (codec || !fields[2].value || fields[2].value->type != BENCODE_STRING)
+			return;
+		codec = fields[2].value;
+	}
+	if (!codec)
+		return;
+	len = codec->iov[1].iov_len;
+	if (luminor_audio_codec_valid(codec->iov[1].iov_base, len)) {
+		memcpy(out->name, codec->iov[1].iov_base, len);
+		out->name[len] = '\0';
+	}
+}
+
+void luminor_media_codecs_from_ng(bencode_item_t *reply, const str *ingress_tag,
+		const str *egress_tag, struct luminor_received_audio_codec out[2])
+{
+	struct field fields[] = {{"tags", NULL}};
+	const bencode_item_t *key, *leg;
+	int budget = MAX_VISITS;
+
+	memset(out, 0, 2 * sizeof(*out));
+	if (read_fields(reply, fields, 1, &budget) < 0 || !fields[0].value ||
+			fields[0].value->type != BENCODE_DICTIONARY)
+		return;
+	for (key = fields[0].value->child; key; key = leg->sibling) {
+		leg = key->sibling;
+		if (--budget < 0 || !leg)
+			return;
+		if (bytes_equal(key, ingress_tag->s, ingress_tag->len))
+			read_received_audio_codec(leg, &out[0], &budget);
+		else if (bytes_equal(key, egress_tag->s, egress_tag->len))
+			read_received_audio_codec(leg, &out[1], &budget);
+	}
+}
+
 /* The terminal per-SSRC average identifies the reporter, not the source it
  * measured. Accept it only if both RTP streams establish one reciprocal pair. */
 struct ssrc_pair {

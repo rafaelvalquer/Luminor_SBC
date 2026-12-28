@@ -63,6 +63,15 @@ static void quality_limits(void)
 	strcpy(out, "unchanged");
 	assert(luminor_media_format(&observation, out, (size_t)len) == -1);
 	assert(strcmp(out, "unchanged") == 0);
+	strcpy(observation.codecs[0].name, "abcdefghijklmnopqrstuvwx/48000/2");
+	strcpy(observation.codecs[1].name, observation.codecs[0].name);
+	len = luminor_media_format(&observation, out, sizeof out);
+	assert(len > 0 && (size_t)len < sizeof out && strncmp(out, "m3|", 3) == 0);
+	assert(strstr(out, "|abcdefghijklmnopqrstuvwx/48000/2|abcdefghijklmnopqrstuvwx/48000/2\n"));
+	strcpy(out, "unchanged");
+	assert(luminor_media_format(&observation, out, (size_t)len) == -1);
+	assert(strcmp(out, "unchanged") == 0);
+	memset(observation.codecs, 0, sizeof observation.codecs);
 	observation.quality[1].reported_source_ssrc--;
 	assert(luminor_media_format_m1(&observation, m1, sizeof m1) > 0);
 	assert(luminor_media_format(&observation, out, sizeof out) > 0 && strcmp(out, m1) == 0);
@@ -147,6 +156,13 @@ int main(void)
 	memset(&altered.stats, 0, sizeof altered.stats);
 	rejects(&altered);
 	quality_limits();
+	altered = event;
+	strcpy(altered.codecs[0].name, "PCMA/8000");
+	strcpy(altered.codecs[1].name, "opus/48000/2");
+	assert(luminor_media_format(&altered, out, sizeof out) > 0);
+	assert(strncmp(out, "m3|", 3) == 0 && strstr(out, "|-|-|-|-|-|-|-|-|-|-|-|-|-|-|PCMA/8000|-\n"));
+	strcpy(altered.codecs[0].name, "codec|8000");
+	assert(luminor_media_format(&altered, out, sizeof out) > 0 && strcmp(out, expected) == 0);
 	window_sequence_limits();
 	return 0;
 }

@@ -23,6 +23,30 @@
 #define POS STREAM(RTP, PORT2, "i2e", "i344e", "i1e")
 #define MAX_WIRE "i9223372036854775807e"
 #define C(p,b,e) { .packets = p, .bytes = b, .errors = e, .present = 1 }
+#define AUDIO(codec, stream) "d4:type5:audio5:codec" codec \
+	"8:protocol7:RTP/AVP5:flagsle7:streamsl" stream "ee"
+#define AUDIO_NO_CODEC(stream) "d4:type5:audio8:protocol7:RTP/AVP5:flagsle7:streamsl" stream "ee"
+
+static int check_codecs(const char *wire, const char *ingress, const char *egress)
+{
+	const str from = {"A", 1}, to = {"B", 1};
+	struct luminor_received_audio_codec codecs[2];
+	struct luminor_media_stats stats;
+	bencode_buffer_t buffer;
+	bencode_item_t *root;
+	int rc = 1;
+
+	memset(codecs, 0xa5, sizeof codecs);
+	if (bencode_buffer_init(&buffer))
+		return 1;
+	root = bencode_decode_expect(&buffer, wire, (int)strlen(wire), BENCODE_DICTIONARY);
+	if (root && luminor_media_from_ng(root, &from, &to, &stats) == 0) {
+		luminor_media_codecs_from_ng(root, &from, &to, codecs);
+		rc = strcmp(codecs[0].name, ingress) || strcmp(codecs[1].name, egress);
+	}
+	bencode_buffer_free(&buffer);
+	return rc;
+}
 
 static int project(const char *wire, size_t len, const str *in, const str *out,
 		struct luminor_media_stats *stats)
@@ -232,8 +256,23 @@ int main(int argc, char **argv)
 	FILE *file;
 	str in, out;
 
-	if (argc == 1)
-		return unit() || window_unit();
+	if (argc == 1) {
+		int failed = unit() || window_unit() ||
+			check_codecs(REPLY(A(AUDIO("9:PCMA/8000", POS))
+				B(AUDIO("12:opus/48000/2", POS))), "PCMA/8000", "opus/48000/2") ||
+			check_codecs(REPLY(A(AUDIO("9:PCMA/8000", ZERO))
+				B(AUDIO("12:opus/48000/2", POS))), "", "opus/48000/2") ||
+			check_codecs(REPLY(A(AUDIO("9:PCMA/8000", POS)
+				AUDIO("12:opus/48000/2", STREAM(RTP, PORT1, "i1e", "i10e", "i0e")))
+				B(AUDIO("12:opus/48000/2", POS))), "", "opus/48000/2") ||
+			check_codecs(REPLY(A(AUDIO("9:PCMA/8000", POS)
+				AUDIO_NO_CODEC(STREAM(RTP, PORT1, "i1e", "i10e", "i0e")))
+				B(AUDIO("12:opus/48000/2", POS))), "", "opus/48000/2") ||
+			check_codecs(REPLY(A(AUDIO("11:PCMA|x/8000", POS))
+				B(AUDIO("12:opus/48000/2", POS))), "", "opus/48000/2");
+		puts(failed ? "FAIL: native media codec controls" : "PASS: native media codec controls");
+		return failed;
+	}
 	if (argc != 2 && argc != 4) {
 		fprintf(stderr, "usage: %s [reply.bencode [ingress-tag egress-tag]]\n", argv[0]);
 		return 2;

@@ -10,6 +10,11 @@
 int luminor_media_from_ng(bencode_item_t *reply, const str *ingress_tag,
 		const str *egress_tag, struct luminor_media_stats *out);
 
+/* Call after luminor_media_from_ng verified this reply and its leg tags.
+ * An unavailable or ambiguous codec leaves that side empty. */
+void luminor_media_codecs_from_ng(bencode_item_t *reply, const str *ingress_tag,
+		const str *egress_tag, struct luminor_received_audio_codec out[2]);
+
 /* On ambiguity or absence return -1 without changing out or the m1 counters. */
 int luminor_media_quality_from_ng(bencode_item_t *reply, const str *ingress_tag,
 		const str *egress_tag, const struct luminor_media_stats *stats,

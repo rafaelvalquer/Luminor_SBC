@@ -29,15 +29,21 @@ func main() {
 		fmt.Println("r1 r2")
 		return
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "verify-active-routing-r2" || os.Args[1] == "verify-active-routing-r3") {
+	if len(os.Args) > 1 && (os.Args[1] == "verify-active-routing-r2" || os.Args[1] == "verify-active-routing-r3" ||
+		os.Args[1] == "verify-active-media-m3") {
 		if len(os.Args) != 3 {
 			slog.Error("routing journal capability requires one absolute journal path")
 			os.Exit(2)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		verify := cdrspool.VerifyActiveRoutingProvenance
-		if os.Args[1] == "verify-active-routing-r3" {
+		var verify func(context.Context, string, string) error
+		switch os.Args[1] {
+		case "verify-active-routing-r2":
+			verify = cdrspool.VerifyActiveRoutingProvenance
+		case "verify-active-routing-r3":
 			verify = cdrspool.VerifyActiveRoutingEvaluation
+		case "verify-active-media-m3":
+			verify = cdrspool.VerifyActiveMediaCodecs
 		}
 		err := verify(ctx, "/run/luminor-cdr-metrics/metrics.sock", os.Args[2])
 		cancel()
@@ -53,6 +59,14 @@ func main() {
 			os.Exit(2)
 		}
 		fmt.Println("r3")
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "media-observation-format" {
+		if len(os.Args) != 2 {
+			slog.Error("media observation format does not accept arguments")
+			os.Exit(2)
+		}
+		fmt.Println("m3")
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "capture-rtcp" {

@@ -37,7 +37,7 @@ static int digest(const char *value, size_t size)
 }
 
 static int format_media(const struct luminor_media_observation *event,
-		char *out, size_t capacity, int quality)
+		char *out, size_t capacity, int quality, const char *const codecs[2])
 {
 	char line[LUMINOR_MEDIA_LINE_SIZE];
 	size_t i, used;
@@ -54,7 +54,7 @@ static int format_media(const struct luminor_media_observation *event,
 		return -1;
 
 	written = snprintf(line, sizeof line, "m%d|%s|%s|%s|%" PRIu32 "|%" PRId64
-			"|%" PRId64 "|%s|%s", quality ? 2 : 1, event->node, event->generation,
+			"|%" PRId64 "|%s|%s", codecs ? 3 : quality ? 2 : 1, event->node, event->generation,
 			event->logical_call, event->attempt,
 			event->observed_us / INT64_C(1000000), event->observed_us % INT64_C(1000000),
 			event->ng_session_sha256, event->branch[0] ? event->branch : "-");
@@ -81,11 +81,11 @@ static int format_media(const struct luminor_media_observation *event,
 		used += (size_t)written;
 	}
 
-	if (quality) {
+	if (quality || codecs) {
 		for (i = 0; i < 2; i++) {
 			const struct luminor_rtcp_quality *q = &event->quality[i];
 
-			if (!q->samples) {
+			if (!quality || !q->samples) {
 				written = snprintf(line + used, sizeof line - used, "|-|-|-|-|-|-|-");
 			} else {
 				char rtt[11] = "-";
@@ -100,6 +100,14 @@ static int format_media(const struct luminor_media_observation *event,
 				return -1;
 			used += (size_t)written;
 		}
+	}
+
+	if (codecs) {
+		written = snprintf(line + used, sizeof line - used, "|%s|%s",
+				codecs[0] ? codecs[0] : "-", codecs[1] ? codecs[1] : "-");
+		if (written < 0 || (size_t)written >= sizeof line - used)
+			return -1;
+		used += (size_t)written;
 	}
 
 	if (!measured || used + 1 >= sizeof line || used + 1 >= capacity)
@@ -168,13 +176,14 @@ static int format_window(const struct luminor_media_observation *event, char *ou
 int luminor_media_format_m1(const struct luminor_media_observation *event,
 		char *out, size_t capacity)
 {
-	return format_media(event, out, capacity, 0);
+	return format_media(event, out, capacity, 0, NULL);
 }
 
 int luminor_media_format(const struct luminor_media_observation *event,
 		char *out, size_t capacity)
 {
 	int quality = 0;
+	const char *codecs[2] = {NULL, NULL};
 
 	if (event && event->window_kind != LUMINOR_RTCP_WINDOW_NONE)
 		return format_window(event, out, capacity);
@@ -186,6 +195,15 @@ int luminor_media_format(const struct luminor_media_observation *event,
 			(!a->samples || !b->samples ||
 			 (a->reporter_ssrc == b->reported_source_ssrc &&
 			  a->reported_source_ssrc == b->reporter_ssrc));
+		for (unsigned int side = 0; side < 2; side++) {
+			const char *name = event->codecs[side].name;
+			const char *end = memchr(name, '\0', sizeof event->codecs[side].name);
+			const struct luminor_media_counters *rtp = &event->stats.streams[side * 2];
+
+			if (rtp->present == 1 && rtp->packets > 0 && end &&
+					luminor_audio_codec_valid(name, (size_t)(end - name)))
+				codecs[side] = name;
+		}
 	}
-	return format_media(event, out, capacity, quality);
+	return format_media(event, out, capacity, quality, (codecs[0] || codecs[1]) ? codecs : NULL);
 }

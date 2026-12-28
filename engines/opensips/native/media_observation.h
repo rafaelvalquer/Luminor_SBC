@@ -6,6 +6,41 @@
 #include <stdint.h>
 
 #define LUMINOR_MEDIA_LINE_SIZE 768
+#define LUMINOR_AUDIO_CODEC_SIZE 33
+
+struct luminor_received_audio_codec {
+	char name[LUMINOR_AUDIO_CODEC_SIZE];
+};
+
+static inline int luminor_codec_alnum(unsigned char ch)
+{
+	return (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') ||
+		(ch >= 'a' && ch <= 'z');
+}
+
+static inline int luminor_audio_codec_valid(const char *value, size_t len)
+{
+	size_t pos = 0;
+	unsigned int part;
+
+	if (!value || len < 3 || len >= LUMINOR_AUDIO_CODEC_SIZE ||
+			!luminor_codec_alnum(value[0]))
+		return 0;
+	for (; pos < len && value[pos] != '/'; pos++)
+		if (!luminor_codec_alnum(value[pos]) && value[pos] != '_' &&
+				value[pos] != '.' && value[pos] != '+' && value[pos] != '-')
+			return 0;
+	for (part = 0; part < 2; part++) {
+		if (pos == len || value[pos++] != '/' || pos == len ||
+				value[pos] < '1' || value[pos] > '9')
+			return 0;
+		while (++pos < len && value[pos] >= '0' && value[pos] <= '9')
+			;
+		if (pos == len)
+			return 1;
+	}
+	return 0;
+}
 
 struct luminor_media_counters {
 	int64_t packets;
@@ -76,6 +111,7 @@ struct luminor_media_observation {
 		struct {
 			struct luminor_media_stats stats;
 			struct luminor_rtcp_quality quality[2]; /* Ingress and egress reporters. */
+			struct luminor_received_audio_codec codecs[2]; /* Ingress and egress audio. */
 		};
 		struct luminor_rtcp_window window;
 	};

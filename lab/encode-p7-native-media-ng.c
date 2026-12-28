@@ -45,7 +45,8 @@ int main(int argc, char **argv)
 	int rc;
 	str ingress, egress;
 
-	if ((argc != 11 && (argc != 12 || strcmp(argv[11], "quality"))) ||
+	if ((argc != 11 && (argc != 12 ||
+			(strcmp(argv[11], "quality") && strcmp(argv[11], "codecs")))) ||
 			copy_arg(observation.node, sizeof observation.node, argv[2]) ||
 			copy_arg(observation.generation, sizeof observation.generation, argv[3]) ||
 			copy_arg(observation.logical_call, sizeof observation.logical_call, argv[4]) ||
@@ -79,6 +80,8 @@ int main(int argc, char **argv)
 	if (!rc && argc == 12)
 		luminor_media_quality_from_ng(document, &ingress, &egress,
 				&observation.stats, observation.quality);
+	if (!rc && argc == 12 && !strcmp(argv[11], "codecs"))
+		luminor_media_codecs_from_ng(document, &ingress, &egress, observation.codecs);
 	bencode_buffer_free(&buffer);
 	memset(reply, 0, length);
 
