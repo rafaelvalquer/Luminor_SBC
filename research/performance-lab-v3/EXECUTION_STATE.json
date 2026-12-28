@@ -1,5 +1,16 @@
 {
   "schema": 1,
+  "bridge_c1000_instance_gap_replay": {
+    "classification": "DIAGNOSTIC_ARCHIVED_PCAP",
+    "directory": "E:/Luminor-SBC-evidence/c1000-instance-gaps-20261228",
+    "script_sha256": "94916488111cc650127e5348338fbc7f3adae5a4c54c3b5dec6055f9675c50a9",
+    "report_sha256": "53093b7f123706253168d04a17893e61a6b430bdf766ef7cc6c439b9c9a95053",
+    "longest_candidate_gap_ms": 20.392,
+    "candidate_ng_port": 22252,
+    "candidate_gap_ingress": 436,
+    "longest_control_gap_ms": 1.847,
+    "capacity_eligible": false
+  },
   "p0_udp_buffer_capacity": {
     "classification": "PASS_OFFLINE_DOCKER_CANARY_PENDING",
     "branch": "research/luminor-sbc-udp-buffer",

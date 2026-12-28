@@ -1,5 +1,7 @@
 # Próxima ação
 
+No próximo canário de Bridge, mantenha a instância NG 22252 no diagnóstico. Ela teve a maior lacuna de egresso do replay c1000, com tráfego de entrada e atividade nas três vizinhas. A próxima prova correlaciona os estágios UDP com tracefs no c32 ampliado antes de tentar reproduzir as pausas em carga maior. [Replay c1000](results/CONSOLIDACAO-FINAL.md#refinamento-c1000-com-captura-ampliada)
+
 Após recuperar o Docker, use a revisão `abb730c5` ou posterior e confirme a ausência de concorrência nas distribuições WSL ativas antes de iniciar a carga. O monitor detectou QEMU na distribuição de recuperação durante o preflight isolado. [Monitor da bancada](https://github.com/rafaelvalquer/Luminor_SBC/commit/abb730c580cd419faf8de8913aee70589c9617f1)
 
 A sonda ampliada já passou com RTPengine selado e payload real em ambas as direções no WSL isolado. Retome no canário c32 do SBC completo com 131.072 slots após recuperar o Docker. [Canário isolado](results/SBC-COMPLETO.md#buffer-ampliado-no-rtpengine-selado)

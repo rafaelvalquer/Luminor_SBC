@@ -117,6 +117,10 @@ No último recorte, excederam 5 ms de p95 4.004 de 4.008 direções no controle 
 
 O recorte de refinamento c1000/120 s começou no 4×1 na revisão 0b9acc60, após 15 testes do comparador no Linux. Ele usa os mesmos binários, a mesma oferta de 10 CAPS e os buffers de captura ampliados. O launcher inclui a captura rejeitada no manifesto e mantém os mesmos limites de qualidade. A classificação depende dos dois braços e de suas auditorias. [Estado](../EXECUTION_STATE.json)
 
+O replay por instância verificou os hashes, a contagem de quadros e zero descarte nos seis recortes RTP. Dentro das janelas úteis, atribuiu o PCMA pelo endereço de mídia do SBC e pela faixa RTP registrada de cada daemon. No primeiro recorte do 4×1, os quadros 165848 e 169322 delimitaram 20,392 ms sem egresso da NG 22252. Houve 436 ingressos para ela entre esses quadros e 487, 655 e 516 egressos das NG 22250, 22251 e 22253. As quatro instâncias tiveram pelo menos uma lacuna acima de 11 ms nos três recortes, com pelo menos um ingresso no intervalo de cada maior lacuna. A maior lacuna correspondente do 1×4 foi de 1,847 ms. A comparação é diagnóstica, pois o braço 1×4 original ficou inválido no gate SIP/NG.
+
+O pico de p99 RTP de 10,917 ms veio do terceiro recorte. A lacuna de 20,392 ms veio do primeiro. Os registros das demais instâncias mostram que a captura continuou nesse intervalo. A identificação da causa da pausa mais longa ainda exige correlação com escalonamento e estágios internos. O script arquivado recebe os dois diretórios de rodada e é executado da raiz de `abb730c5` com `python -B audit-c1000-instance-gaps.py CANDIDATA CONTROLE`. [Artefatos e hashes](../EXECUTION_STATE.json)
+
 ### Refinamento c1000 com captura ampliada
 
 O 4×1 concluiu 2.252 de 2.252 chamadas a 10 CAPS e manteve média de 1.001,029 ativas, com 250–251 sessões por instância. Console, CDR e contadores NG passaram no executor, com zero sessões residuais. O SBC usou 187,53 s de CPU e 471,44 MiB de RSS. O gerador usou 41,031% do orçamento de quatro vCPUs. O p99 SIP do gerador foi de 32,574 ms.

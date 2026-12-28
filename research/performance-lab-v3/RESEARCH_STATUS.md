@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O replay c1000/120 s confirmou 20,392 ms sem egresso na NG 22252 em 4×1, apesar de 436 ingressos e atividade nas três vizinhas. As outras três instâncias também tiveram lacunas acima de 11 ms. A próxima prova combina eventos UDP e tracefs, quando o Docker voltar a responder. [Replay c1000](results/CONSOLIDACAO-FINAL.md#refinamento-c1000-com-captura-ampliada)
+
 O preflight observou QEMU na distribuição WSL de recuperação. O monitor ampliado confirmou o processo fora da distribuição nominal e preservou as VMs. A campanha de carga aguarda uma bancada livre e controle Docker operacional. [Implementação e escopo](https://github.com/rafaelvalquer/Luminor_SBC/commit/abb730c580cd419faf8de8913aee70589c9617f1)
 
 O canário isolado da sonda de 131.072 slots passou com 8.800 eventos publicados no RTPengine selado, áudio PCMA sintético íntegro e drenagem NG. A qualificação do c32 no SBC completo segue pendente. [Evidências](results/SBC-COMPLETO.md#buffer-ampliado-no-rtpengine-selado)

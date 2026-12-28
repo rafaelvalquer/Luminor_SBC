@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O replay Bridge c1000/120 s confirmou 20,392 ms sem egresso da NG 22252 em 4×1, com 436 ingressos para ela enquanto as demais emitiam. O 1×4 exibiu até 1,847 ms sob o mesmo filtro. A evidência por instância é diagnóstica. A localização causal exige o próximo canário com eventos UDP e escalonamento. O Docker continua expirando e C: caiu para aproximadamente 14 MiB livres. [Reprodução e hashes](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#refinamento-c1000-com-captura-ampliada)
+
 O monitor da bancada Ryzen cobre as distribuições WSL ativas desde `abb730c5`. Na verificação ao vivo, identificou QEMU na `LuminorP7Recovery` enquanto a distribuição configurada para o ensaio estava parada. Essa concorrência invalida a qualificação da bancada enquanto persistir. O daemon Docker continua sem responder e o volume C: registrou aproximadamente 100 MiB livres. [Correção do monitor](https://github.com/rafaelvalquer/Luminor_SBC/commit/abb730c580cd419faf8de8913aee70589c9617f1)
 
 No Debian WSL do Ryzen, o RTPengine selado publicou 8.800 eventos no memfd P4 de 131.072 slots, acima do limite padrão de 8.192. O auditor vinculou todos os eventos aos payloads PCMA esperados nas duas direções, com zero descarte de captura e drenagem NG confirmada. O canário foi isolado. A próxima validação é o diagnóstico c32 com buffer ampliado no SBC completo, depois da recuperação do Docker. [Evidência e reprodução](../research/performance-lab-v3/results/SBC-COMPLETO.md#buffer-ampliado-no-rtpengine-selado)
