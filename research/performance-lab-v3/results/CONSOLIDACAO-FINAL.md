@@ -109,6 +109,14 @@ As quatro portas NG do 4×1 mantiveram 500–501 sessões cada. A CPU por instâ
 
 O resultado 4×1 tem SHA-256 `ec5d70b8da62cdde801d5c1e3d149f7f26ab765674a20287aa1d546765741e3a` e seu log do recorder `664f1da93805e06e40dd293036e03874a8238b3bb49744a317891ac3b23cf080`. A próxima comparação é c1000/120 s a 10 CAPS, com ordem 4×1 → 1×4 e ampliação igual dos limites de captura. O c832/90 s e o c752/300 s continuam como maiores aprovações completas do 4×1 nos respectivos recortes. [Caminhos e hashes](../EXECUTION_STATE.json)
 
+### Auditoria independente do c2000
+
+No 1×4, o replay monotônico confirmou o SIP/NG original, os DELETEs e as 5.052 origens CDR. O p99 de estabelecimento SIP no ingresso foi de 64,071 ms pelo relógio monotônico. No 4×1, os seis descartes impediram o vínculo com o PCAP SIP/NG original e a auditoria dos DELETEs. As direções de mídia dos recortes 1 e 3 preservaram os payloads em ambos os braços, com 240.440 e 240.244 pares RTP no 1×4 e 240.293 e 225.818 no 4×1. O recorte 2 ficou incompleto nos dois.
+
+No último recorte, excederam 5 ms de p95 4.004 de 4.008 direções no controle e 4.006 de 4.006 no 4×1, espalhadas pelos oito shards. No 4×1, as vCPUs do SBC registraram 98,0–98,5% e as do gerador 94,3–95,5% de ocupação no intervalo de 2 s que envolveu o recorte. Esse intervalo mostra pressão simultânea dos dois lados. A média por instância e a conservação de payload não explicam sozinhas a cauda. A autoria da pausa no host permanece em aberto. [Manifestos offline](../EXECUTION_STATE.json)
+
+O recorte de refinamento c1000/120 s começou no 4×1 na revisão 0b9acc60, após 15 testes do comparador no Linux. Ele usa os mesmos binários, a mesma oferta de 10 CAPS e os buffers de captura ampliados. O launcher inclui a captura rejeitada no manifesto e mantém os mesmos limites de qualidade. A classificação depende dos dois braços e de suas auditorias. [Estado](../EXECUTION_STATE.json)
+
 ## Reprodução do par Bridge
 
 Execute em uma worktree completa da revisão experimental com o runtime selado, os binários Go dos serviços e o build do Console conforme o [guia do laboratório](https://github.com/rafaelvalquer/Luminor_SBC/blob/190bb183/research/performance-lab-v3/candidate/README.md#bancada-dedicada-para-capacidade). O recorte inicial usa o mesmo launcher de 190bb183 nos dois braços. O [preflight publicado](https://github.com/rafaelvalquer/Luminor_SBC/commit/ed89ef3b) antecipa a validação da duração e da packetização nas execuções futuras. Passou em nove casos no PowerShell e em revisão independente das fronteiras numéricas.
@@ -133,6 +141,14 @@ $perfil = @{
 ```
 
 O launcher usa containers e volume descartáveis identificados por rótulo, registra o resultado e encerra somente os recursos da rodada. Se houver falha de controle, verifique os recursos daquele identificador antes de nova carga. Para voltar ao perfil de referência, use `-Instances 1` com o mesmo manifesto, após a drenagem. Esse procedimento vale no laboratório. Uma promoção ao pacote Debian requer as regressões de ciclo de vida, roteamento, mídia, observabilidade e rollback do produto.
+
+### Campanhas complementares
+
+O Perfil F nativo da Hostinger tem uma prova de 30 minutos a 2+2 CAPS contínuos com 7.200 chamadas, 204,211 s de CPU, p99 interno de 3,520/3,128 ms em Bridge/Standard e zero descartes de captura. A série histórica de 300 s passou a 16+16 e reprovou a 17+17 CAPS. O par corrigido de pesquisa usa a oferta de 13+13 CAPS e mede variantes RC.2 sob outro perfil. [Série nativa](https://github.com/rafaelvalquer/Luminor_SBC/commit/82952a8a) · [Par corrigido](HOSTINGER-RC2-BYE.md)
+
+No RC.2 Optimized nativo monomodo Hostinger, c44 passou três janelas de 1.800 s com duas vCPUs para o SBC e 4 CAPS de abertura. O p99 interno ficou entre 1,843 e 2,166 ms e a CPU do cgroup entre 450,894 e 506,321 s. Em c50, duas janelas passaram e a terceira reprovou em 11,193 ms de p99. A margem c35 passou. Esses ensaios usaram mídia longa e abertura, com serviços distintos do Perfil F. [c44 repetido](https://github.com/rafaelvalquer/Luminor_SBC/commit/3410604b) · [c50 reprovado](https://github.com/rafaelvalquer/Luminor_SBC/commit/e27956ee)
+
+No Ryzen, o Bridge anterior aprovou c1000/60 s duas vezes a 10 CAPS em 1×4 e falhou c2000 com dois pacotes reversos ausentes. A fixture usou ptime de 50 ms e captura amostral. Serve como informação de bancada, com outro perfil de mídia e observabilidade. [Campanha](https://github.com/rafaelvalquer/Luminor_SBC/commit/81148144) · [Repetição](https://github.com/rafaelvalquer/Luminor_SBC/commit/db288343)
 
 ## Gráficos do Ryzen
 
