@@ -387,6 +387,26 @@ QG1, QG2, QG3, QG5, QG6, QG8, QG9 e QG10 cobertos nesta etapa pela revisão inde
 
 ### Routing Trace das tentativas de saída
 
+#### Integridade da tentativa consultada
+
+O identificador público da tentativa e seu horário devem coincidir com as colunas `attempt` e `observed_us` da linha persistida. Routing Trace e exportação comercial usam a mesma verificação. Uma chamada sem observações retorna a lista vazia. A presença de um registro inconsistente retorna HTTP 503 antes de entregar os fatos da chamada.
+
+No Ryzen, a fixture PostgreSQL 17.12 com schema 23 reproduziu a resposta HTTP 200 indevida ao executar os leitores de `9d736721` com os testes atuais. A correção passou `TestCallExportPostgres`, a suíte dos pacotes `apps/management-api` e `internal/routingtrace`, o vet e a repetição do caso integrado com o detector de corridas. A revisão independente conferiu a junção para chamadas sem fatos e o tratamento uniforme das divergências. O log `LuminorP7Recovery:/root/luminor-p7/p7-route-identity.ICznIZ/run.log` tem SHA-256 `185daa115d3174a09dd7a52a9f48e51be4912c43396fefad551ebef7ef7dbcb5`.
+
+#### Contrato proposto para descartes e admissão da chamada
+
+A próxima revisão deve registrar as decisões executadas na engine sob a identidade de nó, geração, chamada lógica e primeira tentativa já usada pelo CDR. Um descarte exige a execução do ramo que excluiu o candidato. Isso inclui o probe que o tornou inelegível ou a regra de transformação que invalidou um alternativo avaliado. Membros elegíveis que perderam na escolha e regras cuja avaliação foi interrompida ficam fora da lista de descartes. A disponibilidade do trunk é registrada a partir do resultado que a engine usou. A gravação evita uma segunda leitura da disponibilidade, que poderia observar outro estado.
+
+Registre as verificações de taxa que passaram e a reserva atômica de sessão que retornou sucesso. A observação usa o resultado da chamada existente a `rl_check` ou à reserva, sem repetir as operações. O resultado descreve as verificações SIP realizadas, com escopos de admissão enumerados. As recusas anteriores a um diálogo conservam o fluxo `a1` e a identidade da transação. A quota de transcoding do RTPengine e seus erros pertencem à observação de mídia.
+
+O formato proposto `r3` estende os fatos da primeira tentativa. Identificadores e motivos têm tamanho e valores limitados. A lista respeita os 32 membros máximos do grupo. A admissão comporta quatro checagens de taxa e até cinco categorias de sessão. O registro inteiro deve caber no limite de 4.096 bytes do journal. A projeção mantém a chave imutável existente. Uma lista observada vazia tem representação própria. Uma tentativa histórica ou uma transferência de contexto sem evidência mantém a avaliação ausente. O mesmo fato tem uma linha por tentativa, inclusive após failover e replay.
+
+A ativação exige capacidade explícita no compilador, launcher, instalador e coletor ativo. O preflight e a publicação devem recusar a revisão antes da troca do ativo quando faltar a capacidade do leitor. Os perfis legados mantêm o artefato e as linhas `r1` e `r2`. O downgrade preserva journal, cursor e fila e usa o fluxo de retomada compatível.
+
+**Gates da implementação.** QG1 cobre o contrato e a revisão de arquitetura. QG2 e QG8 exigem casos positivos, lista observada vazia, contexto ausente, fatos malformados, registros legados e replay. QG3 e QG5 exigem observar seleção, reserva, egressos, failover, áudio e drenagem em chamadas funcionais no Ryzen. QG6 verifica os limites e a ausência de números, credenciais, SDP e cabeçalhos na nova projeção. QG7 exige demonstrar paridade do artefato com o recurso desativado e escrita limitada no modo ativo, dentro do escopo funcional. QG9 e QG10 cobrem revisão independente e capacidade na instalação, publicação e recuperação. Esses gates pertencem à implementação e ao pacote que emitirem o novo formato.
+
+#### Projeção das tentativas em r1 e r2
+
 O compilador OpenSIPS aceita `--routing-trace` junto com `--cdr-journal` e os demais parâmetros CDR. O gancho do INVITE local registra a política aplicada, rota ou ordinal do perfil legado, grupo, tronco de ingresso, próximo salto preparado, perfil de mídia e set solicitado quando disponível. Uma tentativa de retry leva a resposta SIP que acionou o callback do B2BUA. A captura lê o domínio e a porta da URI de destino quando ela existe e, no outro caso, usa a Request-URI local. O registro local é uma evidência da preparação da tentativa. O PCAP da homologação confirma quais INVITEs saíram. URI completa, número, credenciais, cabeçalhos e SDP ficam fora do journal. [Variáveis de destino do OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/script-corevar/#domain-of-destination-uri---dd)
 
 O arquivo `<journal-cdr>.routing` usa linhas `r1` com campos limitados. O coletor usa `--routing-state-dir` ou `LUMINOR_CDR_ROUTING_STATE_DIR` para uma pasta própria, com modo 0700 e UID do serviço. Journal, cursor e fila de Routing Trace são independentes do CDR comercial. O coletor confirma a gravação em PostgreSQL e deduplica pela chave nó, geração, chamada lógica e tentativa. Uma reentrega divergente conserva a primeira observação e retém a entrada divergente na fila. A migração `00013` cria a projeção e o instalador aplica os grants para papéis criados no bootstrap.

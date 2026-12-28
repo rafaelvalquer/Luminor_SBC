@@ -164,10 +164,9 @@ func readCallExportFacts(ctx context.Context, tx pgx.Tx, scope callSearchScope) 
 			return nil, err
 		}
 		if routeNumber != nil {
-			var route routingtrace.Attempt
-			if json.Unmarshal(routeData, &route) != nil || !route.Valid() || int64(route.Number) != *routeNumber ||
-				routeObserved == nil || route.ObservedUS != *routeObserved {
-				return nil, errors.New("invalid retained routing observation")
+			route, err := decodeRetainedRoutingAttempt(routeData, *routeNumber, routeObserved)
+			if err != nil {
+				return nil, err
 			}
 			item.Routing = &route
 		}

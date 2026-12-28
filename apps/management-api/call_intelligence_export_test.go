@@ -199,6 +199,21 @@ func TestCallExportPostgres(t *testing.T) {
 	request("/export", params.Encode()+"&after=", operator, 400)
 	request("/export", params.Encode()+"&after=unknown", operator, 400)
 	request("/export", params.Encode()+"&node=duplicate", operator, 400)
+
+	traceQuery := url.Values{"node": {node}, "boot": {"boot-a"}, "logical_call": {"call-001"}}
+	request("/routing", traceQuery.Encode(), "", 401)
+	request("/routing", traceQuery.Encode(), viewer, 403)
+	var trace callRoutingTraceResult
+	if err := json.Unmarshal(request("/routing", traceQuery.Encode(), operator, 200).Body.Bytes(), &trace); err != nil ||
+		len(trace.Attempts) != 3 || trace.Truncated || trace.Attempts[1] != success {
+		t.Fatalf("unexpected routing trace: %+v (%v)", trace, err)
+	}
+	emptyQuery := url.Values{"node": {node}, "boot": {"boot-a"}, "logical_call": {"no-start"}}
+	if err := json.Unmarshal(request("/routing", emptyQuery.Encode(), operator, 200).Body.Bytes(), &trace); err != nil ||
+		trace.Attempts == nil || len(trace.Attempts) != 0 {
+		t.Fatalf("unexpected routing trace for a call without observations: %+v (%v)", trace, err)
+	}
+
 	readExport := func(want int) [][]string {
 		t.Helper()
 		rec := request("/export", params.Encode(), operator, 200)
@@ -271,9 +286,14 @@ func TestCallExportPostgres(t *testing.T) {
 	request("/export", params.Encode(), operator, 413)
 	exec(`DELETE FROM luminor.cdr_milestone WHERE node=$1 AND logical_call='more-900'`, node)
 	readExport(1000)
-	// A retained observation with a mismatched attempt is an error, not an inferred value.
+	// Both readers reject facts that disagree with the persisted identity.
 	exec(`UPDATE luminor.call_routing_attempt SET facts=jsonb_set(facts,'{attempt}','99') WHERE node=$1 AND boot='boot-a' AND logical_call='call-001' AND attempt=2`, node)
 	request("/export", params.Encode(), operator, 503)
+	request("/routing", traceQuery.Encode(), operator, 503)
+	exec(`UPDATE luminor.call_routing_attempt SET facts=jsonb_set(jsonb_set(facts,'{attempt}',to_jsonb(attempt)),'{observed_us}',to_jsonb(observed_us + 1))
+		WHERE node=$1 AND boot='boot-a' AND logical_call='call-001' AND attempt=2`, node)
+	request("/export", params.Encode(), operator, 503)
+	request("/routing", traceQuery.Encode(), operator, 503)
 }
 
 func TestCallExportConsistentSnapshot(t *testing.T) {

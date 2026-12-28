@@ -44,7 +44,7 @@ func loadCallRoutingTrace(ctx context.Context, pool *pgxpool.Pool, id callIntell
 	if pool == nil {
 		return result, errors.New("database unavailable")
 	}
-	rows, err := pool.Query(ctx, `SELECT r.facts
+	rows, err := pool.Query(ctx, `SELECT r.attempt, r.observed_us, r.facts
 		FROM luminor.commercial_session AS c
 		LEFT JOIN luminor.call_routing_attempt AS r ON
 		    (r.node,r.boot,r.logical_call)=(c.node,c.boot,c.logical_call)
@@ -57,16 +57,17 @@ func loadCallRoutingTrace(ctx context.Context, pool *pgxpool.Pool, id callIntell
 	found := false
 	for rows.Next() {
 		found = true
+		var number, observed *int64
 		var raw []byte
-		if err := rows.Scan(&raw); err != nil {
+		if err := rows.Scan(&number, &observed, &raw); err != nil {
 			return result, err
 		}
-		if raw == nil {
+		if number == nil {
 			continue
 		}
-		var observation routingtrace.Attempt
-		if json.Unmarshal(raw, &observation) != nil || !observation.Valid() {
-			return result, errors.New("invalid retained routing observation")
+		observation, err := decodeRetainedRoutingAttempt(raw, *number, observed)
+		if err != nil {
+			return result, err
 		}
 		result.Attempts = append(result.Attempts, observation)
 	}
@@ -81,4 +82,13 @@ func loadCallRoutingTrace(ctx context.Context, pool *pgxpool.Pool, id callIntell
 		result.Truncated = true
 	}
 	return result, nil
+}
+
+func decodeRetainedRoutingAttempt(raw []byte, number int64, observed *int64) (routingtrace.Attempt, error) {
+	var attempt routingtrace.Attempt
+	if json.Unmarshal(raw, &attempt) != nil || !attempt.Valid() || int64(attempt.Number) != number ||
+		observed == nil || attempt.ObservedUS != *observed {
+		return routingtrace.Attempt{}, errors.New("invalid retained routing observation")
+	}
+	return attempt, nil
 }
