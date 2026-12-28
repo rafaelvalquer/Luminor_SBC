@@ -17,7 +17,8 @@ param(
     [switch]$NgDiagnostic,
     [switch]$SchedDiagnostic,
     [switch]$RotateRelayCpus,
-    [switch]$SchedCpuOccupancy
+    [switch]$SchedCpuOccupancy,
+    [switch]$SipProcessOrder
 )
 
 $ErrorActionPreference = 'Stop'
@@ -49,6 +50,10 @@ if ($RotateRelayCpus -and (!$SchedDiagnostic -or $Instances -ne 4)) {
 }
 if ($SchedCpuOccupancy -and (!$SchedDiagnostic -or $Instances -ne 4)) {
     throw 'A ocupação de CPUs exige diagnóstico de escalonamento Bridge 4×1.'
+}
+if ($SipProcessOrder -and ($Mode -cne 'bridge' -or $Instances -ne 4 -or $Caps -ne 10 -or
+        $Calls -gt 752 -or $Window -gt 120 -or $NgDiagnostic -or $SchedDiagnostic)) {
+    throw 'A ordem SIP/NG por processo exige Bridge 4×1, 10 CAPS, até c752/120 s e sem outras sondas.'
 }
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
 $runtimePath = (Resolve-Path -LiteralPath $Runtime).Path
@@ -116,6 +121,7 @@ $sources = @(
     'research/performance-lab-v3/multi-instance/p4_inventory_postgres.sh',
     'research/performance-lab-v3/candidate/docker-run.py',
     'research/performance-lab-v3/candidate/docker_clock.py',
+    'research/performance-lab-v3/candidate/sip_process_order.c',
     'research/performance-lab-v3/candidate/ng_probe.py',
     'research/performance-lab-v3/network/bridge_sched_trace.py',
     'research/performance-lab-v3/network/virtio_sched_trace.py',
@@ -139,6 +145,7 @@ foreach ($relative in $sources) {
     sched_diagnostic = [bool]$SchedDiagnostic
     rotate_relay_cpus = [bool]$RotateRelayCpus
     sched_cpu_occupancy = [bool]$SchedCpuOccupancy
+    sip_process_order = [bool]$SipProcessOrder
     shards = 8; source_sha256 = $sourceHashes
 } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM (Join-Path $out 'launch-profile.json')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docker-isolated.sh') -Destination (Join-Path $out 'runner.sh')
@@ -218,7 +225,8 @@ try {
         '-e','NODE_PATH=/modules','-e',"LUMINOR_DOCKER_NG_DIAGNOSTIC=$([int]$NgDiagnostic.IsPresent)",
         '-e',"LUMINOR_DOCKER_SCHED_DIAGNOSTIC=$([int]$SchedDiagnostic.IsPresent)",
         '-e',"LUMINOR_DOCKER_ROTATE_RELAY_CPUS=$([int]$RotateRelayCpus.IsPresent)",
-        '-e',"LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=$([int]$SchedCpuOccupancy.IsPresent)"
+        '-e',"LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=$([int]$SchedCpuOccupancy.IsPresent)",
+        '-e',"LUMINOR_DOCKER_SIP_PROCESS_ORDER=$([int]$SipProcessOrder.IsPresent)"
     ) + $sippArgs + @(
         '--mount',"type=bind,source=$repo,target=/repo,readonly",
         '--mount',"type=bind,source=$runtimePath,target=/runtime,readonly",

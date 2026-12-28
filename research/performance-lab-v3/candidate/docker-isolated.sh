@@ -12,6 +12,8 @@ sipp_sha256=${LUMINOR_DOCKER_SIPP_SHA256:-}
 sched_diagnostic=${LUMINOR_DOCKER_SCHED_DIAGNOSTIC:-0}
 rotate_relay_cpus=${LUMINOR_DOCKER_ROTATE_RELAY_CPUS:-0}
 cpu_occupancy=${LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY:-0}
+sip_order=${LUMINOR_DOCKER_SIP_PROCESS_ORDER:-0}
+[[ $sip_order == 0 || $sip_order == 1 ]]
 [[ $sched_diagnostic == 0 || $sched_diagnostic == 1 ]]
 [[ $rotate_relay_cpus == 0 || ( $rotate_relay_cpus == 1 && $sched_diagnostic == 1 ) ]]
 [[ $cpu_occupancy == 0 || ( $cpu_occupancy == 1 && $sched_diagnostic == 1 ) ]]
@@ -64,6 +66,15 @@ ip link set lo up
 } > /evidence/environment.txt
 
 launch=()
+if [[ $sip_order == 1 ]]; then
+    [[ $full == 1 && $profile == bridge && $instances == 4 && $caps == 10 && $sched_diagnostic == 0 &&
+        ${LUMINOR_DOCKER_NG_DIAGNOSTIC:-0} == 0 && ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} == 1 ]]
+    ((calls <= 752 && window <= 120))
+    library=/clock-bin/sip-process-order.so
+    cc -O2 -Wall -Wextra -Werror -fPIC -shared /repo/research/performance-lab-v3/candidate/sip_process_order.c -o "$library" -ldl
+    chmod 0555 "$library"
+    mode_args+=(--sip-process-order "$library")
+fi
 if [[ $sched_diagnostic == 1 ]]; then
     [[ $full == 1 && $profile == bridge && $caps == 10 && ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} == 1 ]]
     ((calls <= 752 && window <= 120))

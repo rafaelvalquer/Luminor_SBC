@@ -81,6 +81,8 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
     run = audit.parent
     if (run / "ng-diagnostic.jsonl").exists():
         raise ValueError(f"{run}: rodada diagnóstica com sonda NG fora da comparação")
+    if (run / "bridge/sip-process-order.jsonl").exists():
+        raise ValueError(f"{run}: diagnóstico de ordem SIP/NG fora da comparação")
     if (run / "sched-diagnostic.json").exists() or (run / "bridge/bridge-sched-meta.json").exists():
         raise ValueError(f"{run}: rodada diagnóstica com tracefs fora da comparação")
     launch = run / "launch-profile.json"
@@ -88,6 +90,8 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
         profile = read_json(launch)
         if profile.get("ng_diagnostic"):
             raise ValueError(f"{run}: lançamento com sonda NG fora da comparação")
+        if profile.get("sip_process_order"):
+            raise ValueError(f"{run}: lançamento diagnóstico de ordem SIP/NG fora da comparação")
         if profile.get("sched_diagnostic"):
             raise ValueError(f"{run}: lançamento com tracefs fora da comparação")
     for marker in ("docker-control-interrupted.json", "invalidated-host-observation.txt"):
@@ -95,6 +99,8 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
             raise ValueError(f"{run}: execução invalidada pelo lançador ({marker})")
     bridge_path = run / "bridge/result.json"
     result = read_json(bridge_path) if bridge_path.is_file() else None
+    if result is not None and result.get("sip_process_order"):
+        raise ValueError(f"{run}: resultado diagnóstico de ordem SIP/NG fora da comparação")
     if result is not None and result.get("bridge_engine_sched_diagnostic"):
         raise ValueError(f"{run}: resultado diagnóstico com tracefs fora da comparação")
     gates = (audit / "gates.tsv").read_text().splitlines()

@@ -600,6 +600,8 @@ def main() -> int:
                         help="triagem Bridge P4 com quatro ou oito shards e reserva fixa de mídia")
     parser.add_argument("--p4-full-services", action="store_true",
                         help="ativa CDR, Node Agent, Management API e Console no P4 Docker sem transcodificação")
+    parser.add_argument("--sip-process-order", type=Path,
+                        help="biblioteca do diagnóstico da ordem SIP/NG no processo OpenSIPS")
     parser.add_argument("--p4-native-selection", action="store_true",
                         help="agrupa os sockets no mesmo set para seleção nativa do OpenSIPS")
     parser.add_argument("--p4-rotate-relay-cpus", action="store_true",
@@ -692,6 +694,12 @@ def main() -> int:
     if args.p4_full_services and (mode not in P4_MODES or args.p4_instances not in (1, 2, 4)
                                   or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) != 4):
         parser.error("--p4-full-services exige P4 por trunk sem transcodificação com quatro CPUs do SBC")
+    if args.sip_process_order and (
+        mode != "bridge" or not args.p4_full_services or args.p4_instances != 4
+        or args.caps != 10 or args.calls > 752 or args.window > 120
+        or args.bridge_engine_sched
+    ):
+        parser.error("--sip-process-order exige Bridge P4 completo 4×1, até c752/120 s e sem tracefs")
     if args.p4_rotate_relay_cpus and (
         not args.bridge_engine_sched or not args.p4_full_services or args.p4_instances != 4
     ):
@@ -1092,6 +1100,7 @@ def main() -> int:
     services = None
     console_started = False
     cdr_probes = {}
+    sip_order_log = None
     try:
         if args.p4_full_services:
             from capacity_services import CapacityServices
@@ -1211,6 +1220,16 @@ def main() -> int:
             sip_prefix = services.sip_prefix
             sip_pid = services.sip_pid
             sip_config = services.sip_config
+        if args.sip_process_order:
+            library = args.sip_process_order.resolve(strict=True)
+            result["sip_process_order"] = {"library_sha256": digest(library)}
+            sip_order_log = sip_config.parent / "sip-process-order.jsonl"
+            sip_order_log.touch(mode=0o600, exist_ok=False)
+            publisher = sip_config.parent.stat()
+            os.chown(sip_order_log, publisher.st_uid, publisher.st_gid)
+            sip_prefix = [*sip_prefix, "/usr/bin/env", f"LD_PRELOAD={library}",
+                          f"LUMINOR_SIP_ORDER_EXE={(args.runtime / 'bin/opensips').resolve(strict=True)}",
+                          f"LUMINOR_SIP_ORDER_LOG={sip_order_log}"]
         sip_cmd = [*sip_prefix, str(args.runtime / "bin/opensips"), "-m", str(shm), "-F", "-P", str(sip_pid),
                    "-f", str(sip_config)]
         sip = spawn("opensips", sip_cmd, "opensips.log", parse_cpus(args.sbc_cpus))
@@ -1635,6 +1654,16 @@ def main() -> int:
             result["errors"].append(f"falha ao fechar instância tracefs: {exc}")
             result["failed"] = True
         cleanup()
+        if sip_order_log is not None:
+            try:
+                artifact = out / "sip-process-order.jsonl"
+                shutil.copyfile(sip_order_log, artifact)
+                result["sip_process_order"]["trace_sha256"] = digest(artifact)
+                if not artifact.stat().st_size:
+                    raise ValueError("trace SIP/NG vazio")
+            except (OSError, ValueError) as exc:
+                result["errors"].append(f"falha no diagnóstico de ordem SIP/NG: {exc}")
+                result["failed"] = True
         if services is not None:
             try:
                 services.close()

@@ -30,6 +30,21 @@ class DockerPairTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "rodada diagnóstica com sonda NG"):
                 inspect(root / "audit")
 
+    def test_rejects_process_order_diagnostic_from_each_marker(self):
+        markers = {
+            "launch-profile.json": {"sip_process_order": True},
+            "bridge/sip-process-order.jsonl": {},
+            "bridge/result.json": {"sip_process_order": {"library_sha256": "probe"}},
+        }
+        for name, content in markers.items():
+            with self.subTest(name=name), TemporaryDirectory() as directory:
+                root = Path(directory)
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(content))
+                with self.assertRaisesRegex(ValueError, "ordem SIP/NG fora da comparação"):
+                    inspect(root / "audit")
+
     def test_rejects_tracefs_from_launch_marker_artifact_or_result(self):
         markers = {
             "launch-profile.json": {"sched_diagnostic": True},
