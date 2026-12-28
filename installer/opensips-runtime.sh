@@ -53,7 +53,7 @@ ladder_v2_context() {
         }
         $0 ~ correlation { correlations++ }
         $0 == "# luminor-requires: ladder-bind-context-b2" { markers++ }
-        /^[[:space:]]*trace\("luminor_ladder", "b", "sip", , , \$var\(ladder_correlation\)\);$/ { emissions++ }
+        /^[[:space:]]*trace[(]"luminor_ladder", "b", "sip", , , [$]var[(]ladder_correlation[)][)];$/ { emissions++ }
         /^[[:space:]]*(include_file|import_file)([^[:alnum:]_]|$)/ { invalid = 1 }
         $0 == "socket=hep_udp:127.0.0.1:9061" { hep++; next }
         $0 == "socket=udp:127.0.0.1:15060" { next }
@@ -74,7 +74,8 @@ ladder_v2_context() {
     ' "$config"
 }
 
-ladder_correlation='^[[:space:]]*pv_printf\(\$var\(ladder_correlation\), "[A-Za-z0-9_.-]+:\$shv\(cdr_generation\):\$var\(ladder_call\)"\);$'
+# Bracket expressions keep the literal characters intact in awk -v assignments.
+ladder_correlation='^[[:space:]]*pv_printf[(][$]var[(]ladder_correlation[)], "[A-Za-z0-9_.-]+:[$]shv[(]cdr_generation[)]:[$]var[(]ladder_call[)]"[)];$'
 
 ladder_v2_installed() {
     [[ $(/opt/luminor/sbc/bin/luminor-sip-trace-collector listener-context-version-v2 2>/dev/null) == b2 ]]
@@ -635,7 +636,7 @@ render_ladder_bind_context() {
     fi
     LC_ALL=C awk -v correlation="$correlation" -v context="$context" -v version="$version" '
         $0 ~ correlation {
-            sub(/"\);$/, ":" context "\");")
+            sub(/"[)];$/, ":" context "\");")
             print "# luminor-ladder-bind-context: " version
         }
         { print }

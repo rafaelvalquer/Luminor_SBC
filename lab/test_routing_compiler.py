@@ -73,8 +73,9 @@ class RoutingCompilerTest(unittest.TestCase):
             self.assertIn("# luminor-requires: ladder-bind-context-b2", output.read_text())
             script = r'''set -eu
 source <(sed -n '/^ladder_v2_context() {$/,/^}$/p' "$1")
+source <(sed -n '/^ladder_correlation=/p' "$1")
 config=$2
-ladder_v2_context '^[[:space:]]*pv_printf\(\$var\(ladder_correlation\), '
+ladder_v2_context "$ladder_correlation"
 '''
             command = ["bash", "-c", script, "named-ladder", launcher, output]
             self.assertEqual(subprocess.check_output(command, text=True).strip(),
