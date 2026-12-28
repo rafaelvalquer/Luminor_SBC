@@ -74,6 +74,8 @@ O gerador do soak passou a recolher a falha de qualquer perna SIPp durante a ofe
 
 O piloto do soak ganhou validação de tamanho, ordem, cadência e cobertura RTP por fluxo. A reaplicação ao PCAP histórico confirmou 240 fluxos e 24.000 RTP por perna. O verificador de tons também passou com captura somente leitura e saída separada. A suíte Linux passou 28 testes. [Captura, testes e índices](docs/development/soak-ng-recovery.md#cobertura-rtp-por-fluxo-no-piloto).
 
+O piloto ao vivo com os dois launchers completou 480 chamadas PCMA e PCMA ↔ G.729, somadas as duas classes, com 64 s observados, os quatro tons confirmados e zero sessões após a drenagem. A execução usou o runtime histórico em dois contêineres do mesmo host. A janela de 72 horas com gerador independente em outro host e a prova P7 com ext4 dedicado seguem pendentes. [Resultados e manifesto](docs/development/soak-ng-recovery.md#piloto-ao-vivo-com-os-dois-launchers).
+
 ## Destino do 2xx tardio e publicação do diálogo
 
 A auditoria do bundle de bancada `3348fb06` confirmou três ACKs e dois BYEs pelo destino UDP da tentativa, além de CANCEL comum com 200, 487 e ACK. O verificador versionado passou no PCAP e em 14 regressões. O patch de `b2b_add_dlginfo` preserva os dados anteriores se a alocação falhar e publica o lifetime após instalar o novo diálogo. O módulo compilou em fonte OpenSIPS 3.6.10 com revisão independente. [Resultados e próximos gates](docs/development/routing-p5.md#destino-do-2xx-tardio-e-publicação-do-diálogo).

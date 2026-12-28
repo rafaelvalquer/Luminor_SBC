@@ -105,3 +105,14 @@ O piloto de 60 s grava um PCAP. O verificador de tons lê a captura no diretóri
 O resumo do piloto exige que cada perna tenha a quantidade esperada de fluxos RTP, identificados por porta e SSRC. A fixture usa pacotes de áudio de 20 ms, 160 bytes em PCMA e 20 em G.729. Cada fluxo deve apresentar pelo menos 95 pacotes válidos numa extensão de até 100 posições de sequência. O oráculo recusa repetição, inversão, cabeçalho sem áudio, tamanho incompatível e timestamp fora da cadência de 20 ms. O soak longo sem PCAP mantém o resumo SIPp por perna.
 
 O replay do PCAP arquivado `fdac808e8fa8d1dbffa19bfecab4c6333c66bfb4c35f0c81175c7e7a86099e6b` confirmou 240 fluxos por perna, com 100 pacotes por fluxo e 24.000 RTP por perna. O índice `LuminorP7Recovery:/root/luminor-p7/soak-flow-coverage.qZfEOD/validated.sha256` tem SHA-256 `d63149356443928ddd46a46206c75629388f59d51098c114bd8a729d7d766ab8`. A suíte Linux passou 28 testes, incluindo a virada de sequência e timestamp, fluxo incompleto, duplicação e cadência divergente.
+
+
+## Piloto ao vivo com os dois launchers
+
+Em 28/12/2026 UTC, os launchers de SBC e gerador da revisão `d169fdc1` passaram no mesmo host Docker, em contêineres separados, rede interna e reserva exclusiva da bancada. O volume histórico `luminor-ngfix-assets` foi montado em leitura. A tentativa anterior parou antes de iniciar o SBC, porque `sipp -v` do SIPp 3.7.3 da imagem `luminor-sbc-lab:candidate-20261129` retornou 99 após exibir a versão. O runner local passou a aceitar esse retorno somente com a versão esperada e conferiu os hashes dos dois binários antes da repetição.
+
+Foram ofertados 4 CPS de Bridge PCMA e 4 CPS de PCMA ↔ G.729 durante 60 s. Os dois contêineres saíram com código zero. O SIPp contou 240 chamadas em cada classe, sem falhas ou retransmissões. Cada uma das quatro pernas teve 240 fluxos, com 100 pacotes RTP por fluxo. A captura registrou 197.280 pacotes e zero descartes do kernel. O verificador aprovou 10 de 10 janelas de tom em cada perna. O supervisor registrou `drained`, 64 s observados, zero erros NG e zero sessões na consulta final. O pico amostrado foi de 28 sessões e 363.212.800 bytes de memória no cgroup do SBC. As quatro amostras mostraram zero OOM e zero throttling.
+
+O manifesto `LuminorP7Recovery:/root/luminor-p7/soak-headless-pilot.ftqWMw/validated.sha256` foi conferido com `sha256sum --strict --quiet -c validated.sha256` e tem SHA-256 `445d23540cc806fd6cfd9106e81bb86e872d9db53b1b92a48084b01c08625a65`. O PCAP tem SHA-256 `5cd380beb230383774316a8a7cf0f0e83ca0c77dd76377f70b5890b6fa1258c1`. O manifesto inclui versões e hashes do runtime, resumos dos dois launchers, logs, amostras e relatório de tons.
+
+O escopo aprovado é o piloto funcional no runtime histórico. A campanha de 72 horas requer reserva de bancada, gerador em outro host e espaço para os artefatos. A prova P7 externa segue condicionada a ext4 dedicado. QG7 requer séries comparáveis no hardware de referência.

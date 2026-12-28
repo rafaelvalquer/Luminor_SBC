@@ -417,3 +417,6 @@ O launcher do soak passou a reconhecer a falha de qualquer uma das quatro pernas
 
 
 A reaplicação da captura histórica do soak confirmou 240 fluxos de 100 RTP e os tons nas quatro pernas, protegendo o PCAP contra escrita. Os controles do piloto passaram a detectar cobertura concentrada, duplicação e extensão de sequência incompatível com a fixture. A suíte passou 28 testes e os baselines de CPS, latência, jitter, CPU e RAM seguem vigentes. O próximo passo é concluir o piloto já enfileirado com as novas verificações. [Cobertura por fluxo](development/soak-ng-recovery.md#cobertura-rtp-por-fluxo-no-piloto).
+
+
+O piloto ao vivo confirmou a oferta de 8 CPS na fixture mista, com 480 chamadas, quatro direções de áudio e drenagem em 64 s observados pelo supervisor. As quatro amostras registraram pico de 28 sessões e 346,39 MiB no cgroup do SBC, sem OOM ou throttling observado. O ensaio funcional preserva os baselines de capacidade, latência, jitter, CPU e RAM, e a hipótese sobre o custo de observabilidade segue para QG7. O próximo passo do soak é reservar a janela entre SBC e gerador em hosts distintos e repetir o preflight dos launchers nesse par antes das 72 horas. [Resultados e manifesto](development/soak-ng-recovery.md#piloto-ao-vivo-com-os-dois-launchers).
