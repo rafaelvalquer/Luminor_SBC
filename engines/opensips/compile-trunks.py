@@ -31,6 +31,7 @@ from simulate_routing_numbers_v2 import (  # noqa: E402
 
 TEMPLATE = Path(__file__).resolve().parent / "templates" / "p0.cfg"
 PRIVATE_NETWORKS = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
+NON_UNICAST_PEER_NETWORKS = tuple(map(IPv4Network, ("0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/3")))
 SIP_PORTS = {"udp": 5060, "tcp": 5060, "tls": 5061}
 CALLER_ID_NUMBER = re.compile(r"\+?[0-9]{1,15}")
 NUMBER_SEPARATORS = "-.()"
@@ -223,7 +224,7 @@ def simulate_headers(profile, inbound, raw, response_number=None, *, caller_numb
     number = response_number if response else request[1]
     if instant is None:
         instant = int(time.time())
-    (_, _, _, _, _, _, routes, _, _, _, _, _, _, plan, _, header_rules, _) = read_profile(
+    (_, _, _, _, _, _, routes, _, _, _, _, _, _, plan, _, header_rules, _, _) = read_profile(
         profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
     v2 = plan is not None and not any(route.inbound == inbound and not route.v2 for route in routes)
     if v2:
@@ -308,11 +309,14 @@ def require_fields(data, required):
         raise ValueError(f"expected exactly these fields: {', '.join(required)}")
 
 
-def address(value):
+def address(value, *, allow_public=False):
     if not isinstance(value, str):
-        raise ValueError("expected a private IPv4 string")
+        raise ValueError("expected an IPv4 string" if allow_public else "expected a private IPv4 string")
     ip = IPv4Address(value)
-    if not any(ip in network for network in PRIVATE_NETWORKS):
+    if allow_public:
+        if any(ip in network for network in NON_UNICAST_PEER_NETWORKS):
+            raise ValueError(f"{ip} is not a unicast IPv4 SIP peer")
+    elif not any(ip in network for network in PRIVATE_NETWORKS):
         raise ValueError(f"{ip} is outside the private laboratory networks")
     return str(ip)
 
@@ -324,15 +328,50 @@ def is_endpoint_hostname(value):
             and re.search(r"[a-z]", value.rsplit(".", 1)[-1]) is not None)
 
 
-def read_resolved_endpoints(settings):
+def read_resolved_endpoints(settings, allow_public=False):
     if not isinstance(settings, dict):
         raise ValueError("resolved_endpoints must be an object mapping FQDNs to approved IPv4 addresses")
     endpoints = {}
     for hostname, ip in settings.items():
         if not is_endpoint_hostname(hostname):
             raise ValueError("resolved_endpoints requires lowercase DNS names without a final dot")
-        endpoints[hostname] = address(ip)
+        endpoints[hostname] = address(ip, allow_public=allow_public)
     return endpoints
+
+
+def read_network_groups(settings, endpoints, referenced_endpoints, allow_public):
+    if not isinstance(settings, dict):
+        raise ValueError("network_groups must be an object")
+    groups = {}
+    for name, members in settings.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
+            raise ValueError("network_groups names must be lowercase identifiers")
+        if not isinstance(members, list) or not members:
+            raise ValueError(f"{name}: network group needs a non-empty list of IPv4, CIDR or approved FQDN entries")
+        networks = []
+        for value in members:
+            if not isinstance(value, str):
+                raise ValueError(f"{name}: expected IPv4, CIDR or approved FQDN")
+            if is_endpoint_hostname(value):
+                if value not in endpoints:
+                    raise ValueError(f"{name}: FQDN requires an approved IPv4 address in resolved_endpoints")
+                referenced_endpoints.add(value)
+                network = IPv4Network(endpoints[value])
+            elif "/" in value:
+                network = IPv4Network(value)
+                if str(network) != value:
+                    raise ValueError(f"{name}: CIDR must use a canonical IPv4 prefix")
+                if any(network.overlaps(block) for block in NON_UNICAST_PEER_NETWORKS):
+                    raise ValueError(f"{name}: CIDR must contain only unicast IPv4 peers")
+                if not allow_public and not any(network.subnet_of(block) for block in PRIVATE_NETWORKS):
+                    raise ValueError(f"{name}: CIDR is outside the private laboratory networks")
+            else:
+                network = IPv4Network(address(value, allow_public=allow_public))
+            if any(network.overlaps(existing) for existing in networks):
+                raise ValueError(f"{name}: network group entries overlap")
+            networks.append(network)
+        groups[name] = tuple(sorted(networks))
+    return groups
 
 
 def validate_advertised_address(value):
@@ -435,11 +474,14 @@ def read_caller_id_policy(name, settings):
     return CallerIDPolicy(tuple(sorted(allowed)), replacement)
 
 
-def read_trunks(rows, listener, sip_listeners=None, endpoints=None):
+def read_trunks(rows, listener, sip_listeners=None, endpoints=None, *, groups=None,
+                referenced_endpoints=None, allow_public=False):
     if not isinstance(rows, list) or not rows:
         raise ValueError("trunks must be a non-empty list")
     sip_listeners = sip_listeners or {}
     endpoints = endpoints or {}
+    groups = groups or {}
+    referenced_endpoints = set() if referenced_endpoints is None else referenced_endpoints
     trunks = {}
     inbound = set()
     outbound = set()
@@ -454,7 +496,6 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None):
         if socket.advertised_ip:
             listener_addresses.add(socket.advertised_ip)
     referenced_listeners = set()
-    referenced_endpoints = set()
     for row in rows:
         fields = ("id", "direction", "address", "port")
         if sip_listeners:
@@ -466,7 +507,7 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None):
         if isinstance(row, dict) and "reuse_tls_flow" in row:
             fields += ("reuse_tls_flow",)
         if isinstance(row, dict):
-            fields += tuple(field for field in ("max_caps", "max_sessions", "caller_id") if field in row)
+            fields += tuple(field for field in ("max_caps", "max_sessions", "caller_id", "source_group") if field in row)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -485,7 +526,7 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None):
             ip = endpoints[host]
             referenced_endpoints.add(host)
         else:
-            ip = address(host)
+            ip = address(host, allow_public=allow_public)
         if sip_listeners:
             reference = row["listener"]
             if not isinstance(reference, str) or reference not in sip_listeners:
@@ -498,6 +539,12 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None):
                 raise ValueError(f"{name}: reuse_tls_flow requires an inbound TLS trunk and a Boolean value")
             if row["reuse_tls_flow"]:
                 tls_flows.add(name)
+        if "source_group" in row:
+            group = row["source_group"]
+            if direction != "inbound" or not isinstance(group, str) or group not in groups:
+                raise ValueError(f"{name}: source_group requires an inbound trunk and a configured network group")
+            if transport == "tls" and name not in tls_flows:
+                raise ValueError(f"{name}: TLS source_group requires reuse_tls_flow")
         for field, limits in (("max_caps", caps), ("max_sessions", session_limits)):
             if field in row:
                 limit = row[field]
@@ -541,6 +588,30 @@ def read_trunks(rows, listener, sip_listeners=None, endpoints=None):
     if endpoints.keys() - referenced_endpoints:
         raise ValueError("every resolved endpoint must be referenced by a trunk")
     return trunks, digest, tls_flows, caps, session_limits, caller_id
+
+
+def read_source_networks(rows, trunks, sip_listeners, groups):
+    referenced_groups = {row["source_group"] for row in rows if "source_group" in row}
+    if groups.keys() - referenced_groups:
+        raise ValueError("every network group must be referenced by an inbound trunk")
+    sources = {row["id"]: groups[row["source_group"]] for row in rows if "source_group" in row}
+    if not sources:
+        return sources
+    reserved = {IPv4Address(ip) for direction, ip, _, _ in trunks.values() if direction == "outbound"}
+    for socket in sip_listeners.values():
+        reserved.add(IPv4Address(socket.bind))
+        if socket.advertised_ip:
+            reserved.add(IPv4Address(socket.advertised_ip))
+    ingress_addresses = {name: IPv4Network(ip) for name, (direction, ip, _, _) in trunks.items()
+                         if direction == "inbound"}
+    for name, networks in sources.items():
+        for network in networks:
+            if any(ip in network for ip in reserved):
+                raise ValueError(f"{name}: source_group overlaps a listener, advertised address or outbound SIP peer")
+            for other, primary in ingress_addresses.items():
+                if other != name and any(network.overlaps(peer) for peer in (primary, *sources.get(other, ()))):
+                    raise ValueError(f"{name}: source_group overlaps the inbound source of {other}")
+    return sources
 
 
 def read_ip_group_limits(settings, trunks):
@@ -2666,17 +2737,28 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False):
         fields += ("sip_listeners",)
     if isinstance(profile, dict) and "resolved_endpoints" in profile:
         fields += ("resolved_endpoints",)
+    if isinstance(profile, dict):
+        fields += tuple(field for field in ("allow_public_sip_peers", "network_groups") if field in profile)
     require_fields(profile, fields)
     global_caps = profile.get("global_max_caps")
     if "global_max_caps" in profile and (type(global_caps) is not int or not 1 <= global_caps <= 2147483647):
         raise ValueError("global_max_caps requires a positive signed 32-bit integer")
     listener = profile["listener"] if "sip_listeners" in profile else address(profile["listener"])
     sip_listeners = read_sip_listeners(profile, listener)
+    allow_public = profile.get("allow_public_sip_peers", False)
+    if type(allow_public) is not bool or (allow_public and not sip_listeners):
+        raise ValueError("allow_public_sip_peers requires a Boolean and named listeners when enabled")
+    if "network_groups" in profile and not sip_listeners:
+        raise ValueError("network_groups requires named SIP listeners")
     if "advertised_ip" in profile:
         validate_advertised_address(profile["advertised_ip"])
-    endpoints = read_resolved_endpoints(profile.get("resolved_endpoints", {}))
+    endpoints = read_resolved_endpoints(profile.get("resolved_endpoints", {}), allow_public)
+    referenced_endpoints = set()
+    network_groups = read_network_groups(profile.get("network_groups", {}), endpoints, referenced_endpoints, allow_public)
     trunks, digest, tls_flows, caps, session_limits, caller_id = read_trunks(
-        profile["trunks"], listener, sip_listeners, endpoints)
+        profile["trunks"], listener, sip_listeners, endpoints, groups=network_groups,
+        referenced_endpoints=referenced_endpoints, allow_public=allow_public)
+    source_networks = read_source_networks(profile["trunks"], trunks, sip_listeners, network_groups)
     if any(ip == profile.get("advertised_ip") for _, ip, _, _ in trunks.values()):
         raise ValueError("advertised_ip must be distinct from the trunk addresses")
     group_limits = read_ip_group_limits(profile.get("ip_groups", {}), trunks)
@@ -2723,7 +2805,7 @@ def read_profile(profile, *, rc2_affinity=False, negotiated_v3=False):
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
     return (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows, caps,
             session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization, header_rules,
-            sip_listeners)
+            sip_listeners, source_networks)
 
 
 def admission_refusal(reason, policy, scope, cause, observe, indent):
@@ -3058,7 +3140,8 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
             raise ValueError("engine session limits require a supported RC.2 engine and a positive signed 32-bit integer")
     (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows,
      caps, session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization,
-     header_rules, sip_listeners) = read_profile(profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
+     header_rules, sip_listeners, source_networks) = read_profile(
+         profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
     trunk_listeners = ({trunk["id"]: (trunk["listener"], sip_listeners[trunk["listener"]])
                         for trunk in profile["trunks"]} if sip_listeners else {})
     advertised_ip = profile.get("advertised_ip")
@@ -3148,13 +3231,17 @@ event_route[E_RTPENGINE_NOTIFICATION] {
     for name, (direction, ip, port, transport) in sorted(trunks.items()):
         if direction == "inbound":
             source_port = f" && $sp == {port}" if transport == "udp" else ""
+            source_match = f'$si == "{ip}"'
+            if name in source_networks:
+                ranges = [f'$si == {network}' for network in source_networks[name]]
+                source_match = f'({" || ".join([source_match, *ranges])})'
             socket_match, destination_match = "", []
             if sip_listeners:
                 socket = trunk_listeners[name][1]
                 socket_match = f" && {socket.ingress_match()}"
                 destination_match = [f'    if ({socket.destination_match()}) {{ $var(local_sip_destination) = 1; }}']
             ingress.extend([
-                f'if ($si == "{ip}" && $socket_in(proto) == "{transport.upper()}"{source_port}{socket_match}) {{',
+                f'if ({source_match} && $socket_in(proto) == "{transport.upper()}"{source_port}{socket_match}) {{',
                 f'    $var(ingress_trunk) = "{name}";', *destination_match, "}"])
     options_domain = f'$rd == "{listener}"'
     if advertised_ip is not None:
@@ -3370,7 +3457,7 @@ def evaluate_v2_group(group, b, instant, call_id):
 
 
 def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None, *, rc2_affinity=False, negotiated_v3=False):
-    (listener, trunks, _, caller_id, _, _, routes, _, _, _, _, _, _, plan, normalization, _, _) = read_profile(
+    (listener, trunks, _, caller_id, _, _, routes, _, _, _, _, _, _, plan, normalization, _, _, _) = read_profile(
         profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
     if plan is None or inbound not in trunks or trunks[inbound][0] != "inbound":
         raise ValueError("V2 simulation requires a V2 profile and a configured ingress")
@@ -3487,7 +3574,7 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None,
 
 
 def simulate(profile, inbound, number, instant, call_id=None, *, rc2_affinity=False, negotiated_v3=False):
-    listener, trunks, _, _, _, transports, routes, *_, number_normalization, _, sip_listeners = read_profile(
+    listener, trunks, _, _, _, transports, routes, *_, number_normalization, _, sip_listeners, _ = read_profile(
         profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3)
     if "tls" in transports:
         tls_parameters(profile["tls"], listener, trunks, sip_listeners)
