@@ -1,5 +1,28 @@
 {
   "schema": 1,
+  "ryzen_native_g729_c600_candidate_interrupted_during_drain": {
+    "classification": "INVALID_OBSERVED_HOST_CONTENTION_DURING_DRAIN",
+    "executor_classification": "FAIL",
+    "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c600-4x1-20261228-200837",
+    "window_start_utc": "2026-12-28T20:10:00.775968Z",
+    "window_end_utc": "2026-12-28T20:11:30.775968Z",
+    "local_busy_at_utc": "2026-12-28T20:11:37.266568469Z",
+    "wsl_qemu_pid": 24011,
+    "created_calls": 1552,
+    "completed_calls": 1015,
+    "reported_sustained_active_avg": 601.022,
+    "reported_caps": 10,
+    "residual_sessions_verified": false,
+    "rtp_samples_forward_p99_ms": [3.681, 0.789, 0.882],
+    "rtp_samples_reverse_p99_ms": [1.572, 0.313, 0.347],
+    "rtp_samples_kernel_capture_drops": [0, 0, 0],
+    "rtp_payload_audit_path": "sustained-samples.iany5y3w",
+    "rtp_payload_audit_sha256": ["25758065de01583f1c95c216044e47860b7eb4e08010f50f96d1dbc46c250165", "71982eeb3d621af4705734dac8812d4893bf07430efb8fa4dbd81d7ed00732e5", "426ece76d4d0b3e6f3e92a90cdf3b0b6c73c7b5db57303d9bc81bb6dae5dc9d6"],
+    "result_sha256": "ae3d29f59ebd89a9759e0414cd76f792d8f1168735dc2031acbe77e364941989",
+    "local_observations_sha256": "023e39ed6e9667faa8b2e49ce64450cd7aa59e48a540aa775a5c358240c528a3",
+    "external_observations_sha256": "9d0a9adab5f8a720d9735cd7b69f3a9f4087da04d2226b44efa6fd2e461fd114"
+  },
   "ryzen_native_g729_c600_candidate_interrupted_by_windows_emulator": {
     "classification": "INVALID_MEASUREMENT",
     "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
