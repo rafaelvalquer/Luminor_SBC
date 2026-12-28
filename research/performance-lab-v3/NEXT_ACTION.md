@@ -1,6 +1,6 @@
 # Próxima ação
 
-O Windows atingiu zero bytes livres em C: durante o G.729 4×1 c600. Ambos os executores exportaram PASS, mas a perda do controle e da cobertura do Docker invalida o par. A geração SIPp encerrou. Após recuperar espaço e resposta do Docker, confira apenas o rótulo io.luminor.lab-run=9b26e0d947, preserve os logs e encerre os recursos pendentes da rodada. Depois, repita o par c600 com os mesmos limites e confirme a janela sustentada antes de aumentar o patamar. [Evidências](results/CONSOLIDACAO-FINAL.md#comparação-acima-da-referência-ryzen)
+O Windows atingiu zero bytes livres em C: durante o G.729 4×1 c600. Ambos os executores e replays passaram. O controle 1×4 é elegível. A interrupção do Docker e da cobertura no 4×1 invalida o par. A geração SIPp encerrou. Após recuperar espaço e resposta do Docker, confira apenas o rótulo io.luminor.lab-run=9b26e0d947, preserve os logs e encerre os recursos pendentes da rodada. Depois, repita o par c600 com os mesmos limites e confirme a janela sustentada antes de aumentar o patamar. [Evidências](results/CONSOLIDACAO-FINAL.md#comparação-acima-da-referência-ryzen)
 O G.729 4×1 recuperou a cobertura e passou no par c496, com 19,67% menos CPU/pacote. O par c600/90 s foi exportado após a interrupção de observação. Audite as evidências sem reclassificar a rodada afetada pelo disco. [Consolidação](results/CONSOLIDACAO-FINAL.md)
 
 

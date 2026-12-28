@@ -363,7 +363,7 @@
     }
   },
   "final_engine_g729_c600": {
-    "classification": "INVALID_PAIR_DOCKER_CONTROL_INTERRUPTED",
+    "classification": "CONTROL_ELIGIBLE_CANDIDATE_REPLAY_PASS_PAIR_INVALID",
     "calls": 600,
     "caps": 10,
     "window_s": 90,
@@ -408,7 +408,30 @@
       "workspace_drive_free_bytes_observed": 61427712,
       "docker_status": "Windows pipe timeout",
       "sipp_status": "Nenhum processo SIPp após a drenagem",
-      "resource_cleanup_status": "Pendente de confirmação do daemon"
+      "resource_cleanup_status": "Pendente de confirmação do daemon",
+      "last_system_drive_free_bytes": 126984192,
+      "last_workspace_drive_free_bytes": 60145664
+    },
+    "control_eligible_sha256": "7671ccae1c6051c115a3873e72c03e10f534278ba6bc758c0a80d3ca051b2503",
+    "control_clock_audit_sha256": "5e366b3dba69b475455b4715523e7812a5bddb1ec06b1c3899e3cce6ae69a6c0",
+    "candidate_clock_audit_sha256": "e759d054eb17d7cc8106099539622783a2099f66089e57f14ef8de9797b3ceb",
+    "control_wire_audit_sha256": "6d69075405b3b79d78c0a76d7ae9250ef6f961fb0582da01f51e04e2ac3e24bc",
+    "candidate_wire_audit_sha256": "725173eb6fd1fbc01f51190998c63fb2a6f35e59b584bfc4b3ebe26bd41706a5",
+    "control_replay": {
+      "status": "PASS",
+      "records": 18624002,
+      "stable_directions": 2962,
+      "cdr_origins": 1552,
+      "sip_monotonic_ingress_p99_ms": 8.227588,
+      "max_directional_rtp_p99_ms": 4.133
+    },
+    "candidate_replay": {
+      "status": "PASS",
+      "records": 18624002,
+      "stable_directions": 2964,
+      "cdr_origins": 1552,
+      "sip_monotonic_ingress_p99_ms": 2.8752,
+      "max_directional_rtp_p99_ms": 1.313
     }
   },
   "ryzen_rtp_pause_research": {

@@ -194,6 +194,11 @@ O 1×4 c600 passou no executor com 1.552 chamadas concluídas, média de 601,011
 
 Os dois executores reconciliaram o CDR. O 4×1 consumiu 11,01% menos CPU por pacote e +33,14% RSS nos valores observados. Às 16:12:58 UTC, o lançador registrou timeout no Docker e encerrou a observação do host. O Windows reportou zero bytes livres em C: durante o incidente. A geração do 4×1 terminou e os arquivos foram exportados em E:. O marcador de interrupção impede o comparador de aprovar o par, mesmo com o resultado do executor intacto. As novas cargas ficam bloqueadas até recuperar espaço e controle do Docker. [Métricas, artefatos e hashes](../EXECUTION_STATE.json)
 
+Os replays confirmaram 18.624.002 registros RTP por braço, com zero perdas detectadas, duplicações ou reordenações em 2.962 direções estáveis no 1×4 e 2.964 no 4×1. As 1.552 origens CDR foram conciliadas por braço. O maior p99 RTP direcional nos recortes foi de 4,133 ms no 1×4 e 1,313 ms no 4×1. O p99 SIP monotônico de ingresso foi de 8,228 e 2,875 ms, respectivamente. Os recortes de payload passaram nas duas direções.
+
+O comparador aprovou o 1×4 individualmente com cobertura do host e relógio obrigatórios. c600/90 s a 10 CAPS é o maior G.729 diretamente aprovado no SBC completo do Ryzen nesta campanha, com 150 chamadas nominais por vCPU. O 4×1 demonstrou mídia íntegra na mesma oferta, com pareamento inelegível pelo marcador de interrupção. O ganho de capacidade da configuração candidata sobre o controle continua indeterminado.
+
+
 ## Reprodução do par Bridge
 
 Execute em uma worktree completa da revisão experimental com o runtime selado, os binários Go dos serviços e o build do Console conforme o [guia do laboratório](https://github.com/rafaelvalquer/Luminor_SBC/blob/190bb183/research/performance-lab-v3/candidate/README.md#bancada-dedicada-para-capacidade). O recorte inicial usa o mesmo launcher de 190bb183 nos dois braços. O [preflight publicado](https://github.com/rafaelvalquer/Luminor_SBC/commit/ed89ef3b) antecipa a validação da duração e da packetização nas execuções futuras. Passou em nove casos no PowerShell e em revisão independente das fronteiras numéricas.
@@ -233,6 +238,8 @@ Os patamares de cinco minutos e a eficiência pareada usam recortes distintos. O
 
 ![Patamares Bridge de cinco minutos no Ryzen](ryzen-bridge-capacidade.png)
 
+![Patamares G.729 aprovados por topologia](ryzen-g729-capacidade.png)
+
 ![Redução de CPU do SBC por pacote em pares válidos](ryzen-eficiencia-pareada.png)
 
 ## Comparativo por máquina
@@ -245,11 +252,11 @@ CPU legada em percentual usa o orçamento de vCPUs do SBC. CPU candidata em segu
 | --- | --- | --- | ---: | ---: | --- | --- |
 | Bridge | c2000/300 s a 10 CAPS, mídia amostral | 4×1 c752/300 s. c832/90 s com outra revisão do SIPp | 81,076% | 331,92 s no c752 | Replay c752 íntegro, RTP p99 4,263 ms | 2×2 reduziu CPU/pacote em 11,13% e 12,95% em c688/90 s nas duas ordens. O 4×1 reprovou qualidade em c1000 e c2000 |
 | G.711 pass-through | c500/60 s a 10 CAPS, mídia amostral | 2×2 c496/60 s em uma rodada | 36,072% | 57,75 s | RTP p99 1,168 ms no braço aprovado. Repetição excedeu o gate | Inconclusivo em c496 |
-| G.729 pass-through | c500/60 s a 10 CAPS, mídia amostral | 2×2 c496/60 s com repetição | 36,165% | 54,61 s no par elegível | RTP p99 3,119 ms no par elegível, sem perdas nas direções estáveis. c520 reprovou RTP | −21,51% e −19,09% de CPU/pacote nos dois pares aprovados, com +10,39% e +10,11% de RSS |
+| G.729 pass-through | c500/60 s a 10 CAPS, mídia amostral | 1×4 c600/90 s. 2×2 e 4×1 c496/60 s | 36,165% no legado c500 | 100,95 s no 1×4 c600 e 57,52 s no 2×2 c496 | RTP p99 3,119 ms no par elegível, sem perdas nas direções estáveis. c520 reprovou RTP | 2×2 com −21,51% e −19,09% de CPU/pacote e +10,39% e +10,11% de RSS. 4×1 com −19,67% de CPU/pacote e +4,84% de RSS no par válido c496 |
 | Transcoding Standard | c200/60 s, par histórico da síntese | 1×4 c150/30 s funcional | 33,5% na síntese legada | — | Áudio tonal aprovado em 1×4. 2×2 bloqueado pelo egresso G.729 | Capacidade completa pendente |
 | Transcoding Luminor | c200/60 s, par histórico da síntese | 1×4 c150/30 s funcional | 31,4% na síntese legada | — | Áudio tonal aprovado em 1×4. 2×2 bloqueado pelo egresso G.729 | Capacidade completa pendente |
 
-Em quatro vCPUs, os pontos completos aprovados do Bridge equivalem a 188 chamadas nominais por vCPU em cinco minutos e 208 em 90 s, com outra versão do SIPp na janela curta. G.729 c496 equivale a 124 chamadas por vCPU por 60 s. A campanha separada de estabelecimento chegou a 160 CAPS em Bridge c256/30 s, com reserva RTP de 100%. A série de capacidade por CPU não foi executada porque a configuração ainda não passou na seleção de capacidade. [Resultados completos](SBC-COMPLETO.md) · [Par de transcoding histórico](https://github.com/rafaelvalquer/Luminor_SBC/blob/3dc39222/benchmarks/capacity-cps10/BENCHMARK_RESULTS.md#13-standard-versus-luminor-ryzen-transcoding-c200-janela-60-s)
+Em quatro vCPUs, os pontos completos aprovados do Bridge equivalem a 188 chamadas nominais por vCPU em cinco minutos e 208 em 90 s, com outra versão do SIPp na janela curta. G.729 c496 equivale a 124 chamadas por vCPU por 60 s. O controle 1×4 c600 equivale a 150 por vCPU por 90 s. A campanha separada de estabelecimento chegou a 160 CAPS em Bridge c256/30 s, com reserva RTP de 100%. A série de capacidade por CPU não foi executada porque a configuração ainda não passou na seleção de capacidade. [Resultados completos](SBC-COMPLETO.md) · [Par de transcoding histórico](https://github.com/rafaelvalquer/Luminor_SBC/blob/3dc39222/benchmarks/capacity-cps10/BENCHMARK_RESULTS.md#13-standard-versus-luminor-ryzen-transcoding-c200-janela-60-s)
 
 ### Hostinger, duas vCPUs SBC e duas para geração
 
