@@ -144,16 +144,19 @@ CREATE TEMP TABLE luminor_restore_capture_gap AS
 
 DO $$
 BEGIN
-    IF (SELECT enabled FROM pg_temp.luminor_restore_capture_gap) THEN
-        IF to_regclass('public.goose_db_version') IS NOT NULL THEN
-            UPDATE pg_temp.luminor_restore_capture_gap
-            SET destination_version = (
-                SELECT max(version_id) FROM (
-                    SELECT DISTINCT ON (version_id) version_id, is_applied
-                    FROM public.goose_db_version ORDER BY version_id, id DESC
-                ) AS latest WHERE is_applied
-            );
+    IF to_regclass('public.goose_db_version') IS NOT NULL THEN
+        UPDATE pg_temp.luminor_restore_capture_gap
+        SET destination_version = (
+            SELECT max(version_id) FROM (
+                SELECT DISTINCT ON (version_id) version_id, is_applied
+                FROM public.goose_db_version ORDER BY version_id, id DESC
+            ) AS latest WHERE is_applied
+        );
+        IF (SELECT destination_version > 23 FROM pg_temp.luminor_restore_capture_gap) THEN
+            RAISE EXCEPTION 'destination PostgreSQL schema is newer than this restore';
         END IF;
+    END IF;
+    IF (SELECT enabled FROM pg_temp.luminor_restore_capture_gap) THEN
         DROP TRIGGER IF EXISTS sip_trace_preserve_capture_gap ON luminor.sip_trace;
         DROP FUNCTION IF EXISTS luminor.preserve_sip_trace_capture_gap();
     END IF;
@@ -186,9 +189,10 @@ restore_migration_up() {
 }
 
 restore_capture_gap_sql() {
-    local capture_gap tls_diagnostic
+    local capture_gap tls_diagnostic packet_capture
     capture_gap=$(restore_migration_up "${1:-/usr/share/luminor/sbc/migrations/00021_sip_trace_capture_gap.sql}") || return
     tls_diagnostic=$(restore_migration_up "${2:-/usr/share/luminor/sbc/migrations/00022_sip_trace_tls_diagnostic.sql}") || return
+    packet_capture=$(restore_migration_up "${3:-/opt/luminor/sbc/alpha/current/migrations/00023_packet_capture_permissions.sql}") || return
     cat <<SQL
 DO \$upgrade\$
 DECLARE
@@ -198,10 +202,13 @@ $capture_gap
     tls_migration constant text := \$tls_diagnostic\$
 $tls_diagnostic
 \$tls_diagnostic\$;
+    pcap_migration constant text := \$packet_capture\$
+$packet_capture
+\$packet_capture\$;
     restored_version bigint;
     destination_version constant bigint := (SELECT c.destination_version FROM pg_temp.luminor_restore_capture_gap c);
 BEGIN
-    IF destination_version IN (21, 22) THEN
+    IF destination_version IS NOT NULL THEN
         IF to_regclass('public.goose_db_version') IS NULL THEN
             RAISE EXCEPTION 'restored PostgreSQL migration history is missing';
         END IF;
@@ -209,6 +216,9 @@ BEGIN
             SELECT DISTINCT ON (version_id) version_id, is_applied
             FROM public.goose_db_version ORDER BY version_id, id DESC
         ) AS latest WHERE is_applied;
+        IF restored_version > destination_version THEN
+            RAISE EXCEPTION 'destination cannot restore a newer PostgreSQL schema';
+        END IF;
     END IF;
 
     IF (SELECT enabled FROM pg_temp.luminor_restore_capture_gap) AND NOT EXISTS (
@@ -216,9 +226,9 @@ BEGIN
           AND attname = 'capture_gap' AND NOT attisdropped
     ) THEN
         IF restored_version IS DISTINCT FROM 20 OR
-           destination_version IS NULL OR destination_version NOT IN (21, 22) OR
+           destination_version IS NULL OR destination_version NOT IN (21, 22, 23) OR
            migration !~ '[^[:space:]]' THEN
-            RAISE EXCEPTION 'SIP capture gap restore requires schema 20, destination 21 or 22 and the installed migration 21';
+            RAISE EXCEPTION 'SIP capture gap restore requires schema 20, destination 21, 22 or 23 and the installed migration 21';
         END IF;
         EXECUTE migration;
         IF NOT EXISTS (
@@ -234,15 +244,17 @@ BEGIN
         restored_version := 21;
     END IF;
 
-    IF destination_version = 22 THEN
+    IF destination_version IN (22, 23) THEN
         IF restored_version = 21 THEN
             IF tls_migration !~ '[^[:space:]]' THEN
                 RAISE EXCEPTION 'SIP TLS diagnostic restore requires the installed migration 22';
             END IF;
             EXECUTE tls_migration;
             INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (22, true);
-        ELSIF restored_version IS DISTINCT FROM 22 THEN
-            RAISE EXCEPTION 'SIP TLS diagnostic restore requires source schema 20, 21 or 22';
+            restored_version := 22;
+        ELSIF restored_version IS DISTINCT FROM 22 AND
+              (destination_version <> 23 OR restored_version IS DISTINCT FROM 23) THEN
+            RAISE EXCEPTION 'SIP TLS diagnostic restore requires source schema 20 through the destination version';
         END IF;
         IF NOT EXISTS (
             SELECT FROM pg_constraint WHERE conrelid = to_regclass('luminor.sip_trace_message')
@@ -250,8 +262,28 @@ BEGIN
         ) THEN
             RAISE EXCEPTION 'SIP TLS diagnostic constraint missing after PostgreSQL restore';
         END IF;
-    ELSIF destination_version = 21 AND restored_version > destination_version THEN
-        RAISE EXCEPTION 'destination cannot restore a newer SIP trace schema';
+    END IF;
+
+    IF destination_version = 23 THEN
+        IF restored_version = 22 THEN
+            IF pcap_migration !~ '[^[:space:]]' THEN
+                RAISE EXCEPTION 'Packet Capture restore requires the installed migration 23';
+            END IF;
+            EXECUTE pcap_migration;
+            INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (23, true);
+        ELSIF restored_version IS DISTINCT FROM 23 THEN
+            RAISE EXCEPTION 'Packet Capture restore requires a reconciled source schema';
+        END IF;
+        IF NOT EXISTS (
+            SELECT FROM pg_constraint c
+            JOIN pg_attribute a ON a.attrelid = c.conrelid AND c.conkey = ARRAY[a.attnum]
+            WHERE c.conrelid = to_regclass('luminor.audit_events') AND c.contype = 'c'
+              AND c.conname = 'audit_events_packet_capture_id_check' AND c.convalidated
+              AND a.attname = 'packet_capture_id' AND a.atttypid = 'text'::regtype
+              AND pg_get_expr(c.conbin, c.conrelid) = '(packet_capture_id ~ ''^[a-f0-9]{32}$''::text)'
+        ) THEN
+            RAISE EXCEPTION 'Packet Capture audit constraint missing after PostgreSQL restore';
+        END IF;
     END IF;
 END
 \$upgrade\$;
@@ -292,7 +324,7 @@ SQL
             CREATE TABLE IF NOT EXISTS luminor_lab_recovery.observability_commit (token uuid PRIMARY KEY);
             INSERT INTO luminor_lab_recovery.observability_commit VALUES ('$3');")
     fi
-    capture_gap=$(restore_capture_gap_sql "${4:-}" "${5:-}") || return
+    capture_gap=$(restore_capture_gap_sql "${4:-}" "${5:-}" "${6:-}") || return
     pg --single-transaction "${witness[@]}" "${capture_acl[@]}" --command="$prepare_restore_capture_gap" \
         --file=- --command="$capture_gap" --command="$check" "${apply_acl[@]}" "${receipt[@]}" <"$1"
 }

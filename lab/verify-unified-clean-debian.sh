@@ -60,12 +60,63 @@ if bash "$input/installer/install-v0.1.sh" "${args[@]}" --manifest-sha256 "$dige
 fi
 grep -Fq 'existing installation' "$evidence/reinstall-rejected.log"
 sha256sum --check --quiet "$evidence/profile-before.sha256"
+for tool in htop sngrep; do
+    [[ $(command -v "$tool") == "/usr/bin/$tool" ]]
+    [[ $(dpkg-query -W -f='${db:Status-Abbrev}' "$tool") == 'ii ' ]]
+    [[ $(apt-mark showmanual "$tool") == "$tool" ]]
+done
+runuser -u nobody -- /usr/bin/htop --version >"$evidence/diagnostics.txt"
+runuser -u nobody -- /usr/bin/sngrep -V >>"$evidence/diagnostics.txt"
+test_dependencies=(sip-tester ffmpeg)
+capture_paths=(/usr/bin/htop /usr/bin/sngrep)
+if [[ -f $input/installer/diagnostics-packages.txt ]]; then
+    while read -r package binary; do
+        command -v "$binary"
+        [[ $(dpkg-query -W -f='${db:Status-Abbrev}' "$package") == 'ii ' ]]
+        [[ $(apt-mark showmanual "$package") == "$package" ]]
+    done <"$input/installer/diagnostics-packages.txt" >"$evidence/diagnostic-commands.txt"
+    runuser -u nobody -- nc.openbsd -h >"$evidence/netcat-help.txt" 2>&1 || [[ $? == 1 ]]
+    grep -Fq 'OpenBSD netcat' "$evidence/netcat-help.txt"
+    runuser -u nobody -- tcpdump --version >>"$evidence/diagnostics.txt"
+    runuser -u nobody -- tshark --version >>"$evidence/diagnostics.txt"
+    [[ $(stat -c '%u:%g:%a' /usr/bin/mtr-packet) =~ ^0:0:4?750$ ]]
+    runuser -u nobody -- test ! -x /usr/bin/mtr-packet
+    grep -Eq '^ENABLED=(false|"false")$' /etc/default/sysstat
+    for unit in sysstat.service sysstat-collect.timer sysstat-rotate.timer sysstat-summary.timer; do
+        [[ $(systemctl is-enabled "$unit" || true) == masked ]]
+        ! systemctl is-active --quiet "$unit" || exit 1
+    done
+    capture_paths+=(/usr/bin/dumpcap "$(command -v tcpdump)" "$(command -v tshark)" "$(command -v ngrep)" "$(command -v iftop)")
+else
+    test_dependencies+=(tcpdump tshark)
+fi
+python3 - "${capture_paths[@]}" <<'PY'
+import errno
+import os
+import stat
+import sys
+
+for path in sys.argv[1:]:
+    metadata = os.stat(path)
+    assert not metadata.st_mode & (stat.S_ISUID | stat.S_ISGID), path
+    try:
+        capabilities = os.getxattr(path, "security.capability")
+    except OSError as error:
+        if error.errno != errno.ENODATA:
+            raise
+    else:
+        raise AssertionError((path, capabilities))
+PY
+if pgrep -x 'sngrep|dumpcap|tcpdump|tshark|ngrep|iftop|nload|iotop|sadc' >/dev/null; then
+    echo 'Unexpected running diagnostics process' >&2
+    exit 1
+fi
 for unit in luminor-sbc-alpha.target luminor-sbc-signaling.service luminor-sbc-cdr-spool.service luminor-sbc-sip-trace.service; do
     systemctl is-enabled --quiet "$unit"
 done
 ss -H -ltn 'sport = :8080' | awk '$4 == "127.0.0.1:8080" { found=1 } END { exit !found }'
 [[ -z $(ss -H -ltn 'sport = :5432') ]]
-apt-get install -y --no-download --no-install-recommends sip-tester tcpdump tshark ffmpeg >"$evidence/test-tools.log" 2>&1
+apt-get install -y --no-download --no-install-recommends "${test_dependencies[@]}" >"$evidence/test-tools.log" 2>&1
 if [[ ${LUMINOR_CLEAN_BACKUP:-} ]]; then
     bash "$input/restore-unified-clean-debian.sh" "$input" "$evidence" "$LUMINOR_CLEAN_BACKUP"
 fi

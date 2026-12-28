@@ -38,14 +38,32 @@ type ngReply struct {
 	Result     string          `json:"result"`
 	Calls      []string        `json:"calls"`
 	Statistics json.RawMessage `json:"statistics"`
+	Tags       json.RawMessage `json:"tags"`
 }
 
 func ReadStatistics(ctx context.Context) (Statistics, error) {
-	reply, err := request(ctx, "statistics", "ok", 0)
+	stats, _, err := ReadStatisticsSample(ctx)
+	return stats, err
+}
+
+// ReadStatisticsSample exposes the existing bounded response for read-only diagnostics.
+// A valid response remains available when its legacy aggregate cannot be decoded.
+func ReadStatisticsSample(ctx context.Context) (Statistics, json.RawMessage, error) {
+	return readStatisticsAt(ctx, controlAddress)
+}
+
+// ReadStatisticsLoopback samples a locally verified RTPengine NG endpoint.
+func ReadStatisticsLoopback(ctx context.Context, port uint16) (Statistics, json.RawMessage, error) {
+	return readStatisticsAt(ctx, fmt.Sprintf("127.0.0.1:%d", port))
+}
+
+func readStatisticsAt(ctx context.Context, address string) (Statistics, json.RawMessage, error) {
+	reply, err := requestAt(ctx, address, "statistics", "ok", 0)
 	if err != nil {
-		return Statistics{}, err
+		return Statistics{}, nil, err
 	}
-	return decodeStatistics(reply.Statistics)
+	stats, err := decodeStatistics(reply.Statistics)
+	return stats, reply.Statistics, err
 }
 
 func decodeStatistics(data json.RawMessage) (Statistics, error) {
@@ -107,16 +125,23 @@ func request(ctx context.Context, command, expected string, limit int) (ngReply,
 	return requestAt(ctx, controlAddress, command, expected, limit)
 }
 
+type ngRequest struct {
+	Command string `json:"command"`
+	Limit   int    `json:"limit,omitempty"`
+	CallID  string `json:"call-id,omitempty"`
+}
+
 func requestAt(ctx context.Context, address, command, expected string, limit int) (ngReply, error) {
+	return exchange(ctx, address, expected, ngRequest{Command: command, Limit: limit})
+}
+
+func exchange(ctx context.Context, address, expected string, input ngRequest) (ngReply, error) {
 	var random [12]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		return ngReply{}, err
 	}
 	cookie := hex.EncodeToString(random[:])
-	payload, err := json.Marshal(struct {
-		Command string `json:"command"`
-		Limit   int    `json:"limit,omitempty"`
-	}{command, limit})
+	payload, err := json.Marshal(input)
 	if err != nil {
 		return ngReply{}, err
 	}
@@ -152,7 +177,7 @@ func requestAt(ctx context.Context, address, command, expected string, limit int
 		return ngReply{}, fmt.Errorf("decode RTPengine reply: %w", err)
 	}
 	if reply.Result != expected {
-		return ngReply{}, fmt.Errorf("RTPengine rejected %s or returned an unexpected result", command)
+		return ngReply{}, fmt.Errorf("RTPengine rejected %s or returned an unexpected result", input.Command)
 	}
 	return reply, nil
 }

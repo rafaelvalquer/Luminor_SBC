@@ -19,6 +19,45 @@ Envie `{"username":"admin","password":"..."}` em `POST /api/v1/auth/login` usand
 
 A migração `00007_network_inventory.sql` concede `network:read` a admin e operator. Com essa permissão, `GET /api/v1/network/interfaces` consulta o inventário IPv4 e IPv6 do namespace em que o Node Agent executa. O viewer continua limitado às permissões de sistema e recebe 403 para o inventário. Consulte os [contratos da Alpha](../development/alpha-workstreams.md).
 
+## Packet Capture
+
+A captura é opcional. A API autentica a sessão e consulta um executor local pelo socket Unix privado `/run/luminor-packet-capture/control.sock`. Provisione o executor e o acesso ao grupo dedicado conforme o [guia do Node Agent](node-agent.md). A API continua sem privilégios de captura. O inventário apresenta o nó local quando o executor está disponível e a sessão tem permissão. Um executor indisponível retorna HTTP 503.
+
+A migração `00017_packet_capture_permissions.sql` concede as operações abaixo ao papel `admin`, exigido também pela API. O executor restringe as operações e o histórico ao proprietário autenticado. Um identificador ausente ou de outro usuário recebe 404. O acesso a RTP, RTCP, SIP com mídia, TCP e UDP genéricos, tráfego geral e `interface: "any"` exige também `packetcapture:full`, concedida explicitamente. Uma concessão por papel alcança todas as contas com aquele papel. Restrinja a ativação a nós cuja administração autoriza a visibilidade sobre o tráfego capturado.
+
+| Operação HTTP | Permissão |
+| --- | --- |
+| `GET /api/v1/packet-captures/options` | `packetcapture:read` |
+| `GET /api/v1/packet-captures/metrics` | `packetcapture:read` e `packetcapture:full` |
+| `GET /api/v1/packet-captures` | `packetcapture:read` |
+| `GET /api/v1/packet-captures/{id}` | `packetcapture:read` |
+| `POST /api/v1/packet-captures` | `packetcapture:start` |
+| `POST /api/v1/packet-captures/{id}/stop` | `packetcapture:stop` |
+| `GET /api/v1/packet-captures/{id}/download` | `packetcapture:download` |
+| `DELETE /api/v1/packet-captures/{id}` | `packetcapture:delete` |
+
+Consulte `options` para saber o identificador do nó, as interfaces autorizadas, as opções de tráfego e os limites efetivos. Exemplo de corpo JSON para solicitar uma captura de SIP com filtro de endereço em qualquer direção:
+
+```json
+{
+  "node": "sbc-local",
+  "interface": "eth0",
+  "profile": "sip",
+  "duration_seconds": 60,
+  "filters": {
+    "host_ip": "192.0.2.4"
+  }
+}
+```
+
+Use o valor de `node` e o nome da interface retornados pelo executor. O perfil padrão é SIP. Os outros perfis previstos são `rtp`, `rtcp`, `sip_rtp_rtcp`, `tcp`, `udp`, `icmp` e `general`. Os filtros opcionais são `source_ip`, `destination_ip`, `host_ip`, `cidr`, `source_port`, `destination_port`, `port_from`, `port_to` e `protocol`. A API limita pedidos a 300 segundos e 500.000.000 bytes. O executor pode aplicar limites menores. A criação retorna HTTP 202 e um identificador hexadecimal de 32 caracteres. Consulte o detalhe para acompanhar tamanho, duração, motivo de término e data de expiração. Uma captura continua sob controle do executor quando o navegador é fechado.
+
+O download exige a sessão autorizada e retorna o PCAP como anexo em streaming com `Cache-Control: no-store`. A API não publica um link estático ou reutilizável sem a sessão. A exclusão bem-sucedida retorna HTTP 204. Filtros inválidos são recusados com 422, conflito de estado ou concorrência com 409 e armazenamento insuficiente com 507.
+
+A API registra solicitações, resultados e recusas na tabela de auditoria. O evento guarda o operador, quando conhecido, e o identificador da captura, quando válido. A credencial de serviço da API usa o privilégio de inserção existente em `luminor.audit_events`. O executor audita as transições assíncronas no journal de serviço. Os registros da API não incluem filtros, tokens, caminhos locais ou conteúdo do PCAP.
+
+O endpoint autenticado de métricas devolve até 4 KiB com dados agregados do nó em formato Prometheus. As séries não incluem IDs de captura, usuários ou identificadores de chamada.
+
 ## Distribuir o console estático da Alpha
 
 No ambiente de desenvolvimento, execute `npm ci` e `npm run build` em `apps/web-console`. Copie `dist` para um diretório dedicado, como `/opt/luminor/sbc/web`, com os artefatos de build legíveis pelo serviço. Mantenha a escrita restrita ao administrador e configure `-web-root=/opt/luminor/sbc/web` nos argumentos de inicialização de `luminor-management-api`. O binário Go serve o HTML e os assets na mesma origem das rotas da API. O SBC pode ser acessado pelo navegador por um túnel SSH para `127.0.0.1:8080`. O runtime de produção usa o binário Go e os arquivos estáticos.

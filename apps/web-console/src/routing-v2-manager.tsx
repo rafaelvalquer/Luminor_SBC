@@ -10,11 +10,16 @@ import { RouteForm } from "./routing-v2-route-form";
 import { RouteDeploymentStatus, RouteRevisionReview, useRouteDeployment } from "./routing-v2-review";
 import { RoutingV2Simulation } from "./routing-v2-simulation";
 import { TranscodingDiagnostics } from "./transcoding-diagnostics";
+import type { RevisionComparison } from "./revision-comparison";
 
 type ProfileRevision = Revision & { profile: Profile };
 type RouteDeployment = ReturnType<typeof useRouteDeployment>;
 
-export function RoutingManager({ access, canEdit }: { access: Access; canEdit: boolean }) {
+type ArtifactProjection = (comparison: RevisionComparison) => RevisionComparison;
+
+export function RoutingManager({ access, canEdit, projectArtifact }: {
+  access: Access; canEdit: boolean; projectArtifact?: ArtifactProjection;
+}) {
   const [cursor, setCursor] = useState<number | null>(null);
   const [selectedRevision, setSelectedRevision] = useState<Revision | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -56,20 +61,20 @@ export function RoutingManager({ access, canEdit }: { access: Access; canEdit: b
         </div>
       </section>
       {revision && <RoutingRevision key={revision.id}
-        access={access} revisionId={revision.id} canEdit={canEdit} deployment={deployment} />}
+        access={access} revisionId={revision.id} canEdit={canEdit} deployment={deployment} projectArtifact={projectArtifact} />}
     </>
   );
 }
 
-function RoutingRevision({ access, revisionId, canEdit, deployment }: {
-  access: Access; revisionId: number; canEdit: boolean; deployment: RouteDeployment;
+function RoutingRevision({ access, revisionId, canEdit, deployment, projectArtifact }: {
+  access: Access; revisionId: number; canEdit: boolean; deployment: RouteDeployment; projectArtifact?: ArtifactProjection;
 }) {
   const [refresh, setRefresh] = useState(0);
   const revision = useResource<ProfileRevision>(access, `/config/versions/${revisionId}`, refresh);
   return (
     <>
       <Data resource={revision}>{(item) =>
-        <RouteDraft access={access} revision={item} canEdit={canEdit} deployment={deployment} />}</Data>
+        <RouteDraft access={access} revision={item} canEdit={canEdit} deployment={deployment} projectArtifact={projectArtifact} />}</Data>
       {revision && "error" in revision && <button type="button" onClick={() => setRefresh(refresh + 1)}>Recarregar perfil</button>}
     </>
   );
@@ -84,8 +89,8 @@ function nextCopyId(id: string, rows: RoutingRoute[]) {
 
 type OpenEditor = { initial: RoutingRoute; index: number; generation: number };
 
-function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }: {
-  access: Access; revision: ProfileRevision; canEdit: boolean; deployment: RouteDeployment;
+function RouteDraft({ access: { token, expire }, revision, canEdit, deployment, projectArtifact }: {
+  access: Access; revision: ProfileRevision; canEdit: boolean; deployment: RouteDeployment; projectArtifact?: ArtifactProjection;
 }) {
   const [rows, setRows] = useState(() => revision.profile.routing_v2?.routes ?? []);
   const [selected, setSelected] = useState<OpenEditor | null>(null);
@@ -384,7 +389,7 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
         </div>}
         {notice && <p role="status" className="route-feedback">{notice}</p>}
         {compiled && <RouteRevisionReview access={{ token, expire }} base={revision.id} target={compiled}
-          deployment={deployment} rc2Draft={hasRC2Media(compiled.profile)} />}
+          deployment={deployment} rc2Draft={hasRC2Media(compiled.profile)} projectArtifact={projectArtifact} />}
       </section>}
       {canEdit && (hasRC2Media(revision.profile) || (deployment.enabled && revision.profile.routing_v2))
         && !changes && !compiled && <section className="panel route-section">
@@ -392,7 +397,7 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
           {hasRC2Media(revision.profile) ? `Revisar rascunho RC.2 #${revision.id}` : `Revisar publicação da revisão #${revision.id}`}
         </button>
         {reviewSaved && <RouteRevisionReview access={{ token, expire }} base={revision.id} target={revision}
-          deployment={deployment} rc2Draft={hasRC2Media(revision.profile)} />}
+          deployment={deployment} rc2Draft={hasRC2Media(revision.profile)} projectArtifact={projectArtifact} />}
       </section>}
 
       {simulationRevision.profile.routing_v2 &&

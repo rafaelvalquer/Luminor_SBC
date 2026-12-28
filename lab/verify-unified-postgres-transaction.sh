@@ -26,7 +26,7 @@ runuser -u postgres -- pg_ctl -D "$root/cluster" -l "$root/cluster/server.log" -
 runuser -u postgres -- createdb --host="$socket" luminor_alpha
 [[ $(pg -c "SELECT current_setting('cluster_name'),current_setting('listen_addresses'),current_setting('fsync')") == 'luminor_restore_proof||on' ]]
 runuser -u postgres -- "$goose" -dir "$(dirname -- "${BASH_SOURCE[0]}")/../database/migrations" \
-    postgres "host=$socket port=5432 dbname=luminor_alpha user=postgres sslmode=disable" up
+    postgres "host=$socket port=5432 dbname=luminor_alpha user=postgres sslmode=disable" up-to 22
 pg <<'SQL'
 REVOKE CONNECT, TEMP ON DATABASE luminor_alpha FROM PUBLIC;
 INSERT INTO luminor.commercial_session VALUES ('fixture', repeat('a',32), repeat('b',64));
@@ -194,14 +194,14 @@ pg -c 'DELETE FROM luminor.sip_trace'
 restore_postgres "$root/gap.sql" '1|1|1|1|1|1|1' '' "$migration"
 [[ $(pg -c "$gap_sql") == 't|t|1|1' && $(pg -c "$version_sql") == 21 ]]
 
-pg -c 'INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (23, true)'
+pg -c 'INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (24, true)'
 if restore_postgres "$root/pre-gap.sql" '1|1|1|1|1|1|1' '' "$migration" >"$root/gap-future.log" 2>&1; then
     echo 'accepted the v20 bridge on a newer destination' >&2
     exit 1
 fi
-grep -Fq 'requires schema 20, destination 21' "$root/gap-future.log"
-[[ $(pg -c "$gap_sql") == 't|t|1|1' && $(pg -c "$version_sql") == 23 ]]
-pg -c 'DELETE FROM public.goose_db_version WHERE version_id = 23'
+grep -Fq 'destination PostgreSQL schema is newer than this restore' "$root/gap-future.log"
+[[ $(pg -c "$gap_sql") == 't|t|1|1' && $(pg -c "$version_sql") == 24 ]]
+pg -c 'DELETE FROM public.goose_db_version WHERE version_id = 24'
 printf 'P8 POSTGRESQL SIP CAPTURE GAP RESTORE, MIGRATION AND ROLLBACK PASS\n'
 
 migration_tls=$migration_dir/00022_sip_trace_tls_diagnostic.sql
@@ -238,6 +238,55 @@ if runuser -u postgres -- "$goose" -dir "$migration_dir" postgres "$dsn" down-to
 fi
 [[ $(pg -c "$version_sql") == 22 && $(pg -c "$tls_sql") == tls ]]
 printf 'P8 POSTGRESQL SIP TLS DIAGNOSTIC RESTORE 20/21/22 PASS\n'
+
+migration_pcap=$migration_dir/00023_packet_capture_permissions.sql
+runuser -u postgres -- "$goose" -dir "$migration_dir" postgres "$dsn" up-to 23
+pcap_grants_sql="SELECT string_agg(permission, ',' ORDER BY permission)
+    FROM luminor.role_permissions WHERE role_name = 'admin' AND permission LIKE 'packetcapture:%'"
+pcap_defaults='packetcapture:delete,packetcapture:download,packetcapture:read,packetcapture:start,packetcapture:stop'
+pg -c "INSERT INTO luminor.audit_events (event_type, packet_capture_id)
+    VALUES ('packetcapture.download', repeat('b', 32))"
+pcap_audit_sql="SELECT event_type || ':' || packet_capture_id FROM luminor.audit_events WHERE packet_capture_id IS NOT NULL"
+audit_record=packetcapture.download:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+if restore_postgres "$root/tls.sql" '1|1|1|1|1|1|1' '' "$migration" "$migration_tls" "$root/missing-pcap.sql" >"$root/pcap-failed.log" 2>&1; then
+    echo 'accepted missing Packet Capture migration' >&2
+    exit 1
+fi
+grep -Fq 'Packet Capture restore requires the installed migration 23' "$root/pcap-failed.log"
+[[ $(pg -c "$version_sql") == 23 && $(pg -c "$pcap_audit_sql") == "$audit_record" ]]
+
+for dump in pre-gap gap tls; do
+    restore_postgres "$root/$dump.sql" '1|1|1|1|1|1|1' '' "$migration" "$migration_tls" "$migration_pcap"
+    [[ $(pg -c "$version_sql") == 23 && $(pg -c "$pcap_grants_sql") == "$pcap_defaults" ]]
+    [[ -z $(pg -c "$pcap_audit_sql") ]]
+done
+pg -c "INSERT INTO luminor.audit_events (event_type, packet_capture_id)
+    VALUES ('packetcapture.download', repeat('b', 32));
+    DELETE FROM luminor.role_permissions WHERE role_name = 'admin' AND permission = 'packetcapture:read'"
+runuser -u postgres -- pg_dump --host="$socket" --no-owner --no-acl --format=custom luminor_alpha >"$root/pcap.dump"
+prepare_postgres_restore "$root/pcap.dump" "$root/pcap.sql"
+pg -c 'DELETE FROM luminor.audit_events'
+restore_postgres "$root/pcap.sql" '1|1|1|1|1|1|1' '' "$migration" "$migration_tls" "$migration_pcap"
+[[ $(pg -c "$version_sql") == 23 && $(pg -c "$pcap_audit_sql") == "$audit_record" ]]
+[[ $(pg -c "$pcap_grants_sql") == "${pcap_defaults/,packetcapture:read/}" ]]
+
+pg -c 'INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (24, true)'
+if restore_postgres "$root/pcap.sql" '1|1|1|1|1|1|1' '' "$migration" "$migration_tls" "$migration_pcap" >"$root/pcap-future.log" 2>&1; then
+    echo 'accepted a known Packet Capture backup on a newer destination' >&2
+    exit 1
+fi
+grep -Fq 'destination PostgreSQL schema is newer than this restore' "$root/pcap-future.log"
+[[ $(pg -c "$version_sql") == 24 && $(pg -c "$pcap_audit_sql") == "$audit_record" ]]
+runuser -u postgres -- dropdb --host="$socket" luminor_alpha
+runuser -u postgres -- createdb --host="$socket" luminor_alpha
+runuser -u postgres -- "$goose" -dir "$migration_dir" postgres "$dsn" up-to 20
+if restore_postgres "$root/pcap.sql" '1|1|1|1|1|1|1' '' "$migration" "$migration_tls" "$migration_pcap" >"$root/pcap-newer-source.log" 2>&1; then
+    echo 'accepted a Packet Capture backup newer than the destination' >&2
+    exit 1
+fi
+grep -Fq 'destination cannot restore a newer PostgreSQL schema' "$root/pcap-newer-source.log"
+[[ $(pg -c "$version_sql") == 20 && $(pg -c "SELECT count(*) FROM luminor.audit_events") == 0 ]]
+printf 'P8 POSTGRESQL PACKET CAPTURE RESTORE 20/21/22/23 PASS\n'
 
 postgres --version
 printf 'P8 POSTGRESQL RESTORE TRANSACTION PASS\n'

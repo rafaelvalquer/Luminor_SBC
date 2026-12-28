@@ -1,0 +1,113 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { createRequire } = require("node:module");
+const { resolve } = require("node:path");
+const { chromium } = createRequire(resolve(__dirname, "../../package.json"))("playwright");
+
+const base = "http://127.0.0.1:8080";
+const api = `${base}/api/v1`;
+const password = readFileSync(0, "utf8").trim();
+
+async function authenticate(page, username) {
+  const login = page.waitForResponse((response) => response.url() === `${api}/auth/login`);
+  await page.getByLabel("Usuário", { exact: true }).fill(username);
+  await page.getByLabel("Senha", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  const response = await login;
+  assert.equal(response.status(), 200);
+  await page.getByRole("heading", { name: "Visão geral", exact: true }).waitFor();
+  return (await response.json()).access_token;
+}
+
+async function verify() {
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROME_EXECUTABLE });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
+    page.setDefaultTimeout(12_000);
+    const outbound = [];
+    page.on("request", (request) => {
+      if (!request.url().startsWith(`${base}/`)) outbound.push(new URL(request.url()).origin);
+    });
+    const response = await page.goto(base);
+    assert.match(response.headers()["content-security-policy"], /default-src 'self'/);
+    for (const [selector, attribute, type] of [["script[src]", "src", /javascript/], ["link[rel=stylesheet]", "href", /text\/css/]]) {
+      const path = await page.locator(selector).first().getAttribute(attribute);
+      assert.match(path, /^\.\/assets\//);
+      const asset = await page.request.get(new URL(path, base).href);
+      assert.equal(asset.status(), 200);
+      assert.match(asset.headers()["content-type"], type);
+    }
+    assert.equal((await page.request.get(`${api}/network/interfaces`)).status(), 401);
+    assert.equal((await page.request.get(`${base}/design.html`)).status(), 404);
+    const token = await authenticate(page, "admin");
+    const headers = { Authorization: `Bearer ${token}` };
+
+    await page.getByRole("link", { name: "Rede", exact: true }).click();
+    const interfaces = page.getByRole("table", { name: "Interfaces do Node Agent" });
+    await interfaces.getByText("127.0.0.1/8", { exact: true }).waitFor();
+    await interfaces.getByText("::1/128", { exact: true }).waitFor();
+
+    const profile = JSON.parse(readFileSync("/opt/luminor/sbc/lib/opensips/templates/p1-trunks.example.json"));
+    const draftResponse = await page.request.post(`${api}/config/drafts`, { headers, data: { description: "Console V2 smoke", profile } });
+    if (draftResponse.status() !== 201) {
+      const failure = await draftResponse.json();
+      throw new Error(`Draft HTTP ${draftResponse.status()}: ${(failure.diagnostics ?? []).map(({ field, code }) => `${field}/${code}`).join(", ")}`);
+    }
+    const draft = await draftResponse.json();
+    assert.match(draft.profile_sha256, /^[a-f0-9]{64}$/);
+    await page.getByRole("link", { name: "Configuração SIP", exact: true }).click();
+    await page.getByRole("table", { name: "Trunks da revisão" }).getByRole("button", { name: "pbx", exact: true }).waitFor();
+
+    await page.getByRole("link", { name: "Simulação e cabeçalhos", exact: true }).click();
+    const legacy = page.getByRole("region", { name: "Simulação por revisão", exact: true });
+    await legacy.getByLabel("Revisão", { exact: true }).fill(String(draft.id));
+    await legacy.getByLabel("Trunk de ingresso").fill("pbx");
+    await legacy.getByLabel("Número recebido").fill("7000");
+    await legacy.getByRole("button", { name: "Simular", exact: true }).click();
+    await page.getByRole("region", { name: /Decisão simulada/ }).getByText("operator_a", { exact: true }).waitFor();
+
+    const v2 = structuredClone(profile);
+    delete v2.routes;
+    v2.trunks.find((trunk) => trunk.id === "pbx").caller_id = { allowed: ["6000"] };
+    v2.media_profiles = { voz: { caller: "rtp", callee: "rtp" } };
+    const keep = { source: "original", kind: "keep" };
+    v2.routing_v2 = { routes: [{ id: "rota-7000", name: "Rota 7000", description: "", enabled: true, priority: 100,
+      period: {}, direction: "outbound", inbound: "pbx", target: { trunk: "operator_a" }, media_profile: "voz",
+      a: { filter: { source: "original", kind: "any" }, manipulation: keep },
+      b: { filter: { source: "original", kind: "exact", value: "7000" }, manipulation: keep },
+    }] };
+    const modern = await page.request.post(`${api}/config/drafts`, { headers, data: { description: "Console V2 A/B smoke", profile: v2 } });
+    if (modern.status() !== 201) {
+      const failure = await modern.json();
+      throw new Error(`Draft V2 HTTP ${modern.status()}: ${(failure.diagnostics ?? []).map(({ field, code }) => `${field}/${code}`).join(", ")}`);
+    }
+    await page.getByRole("link", { name: "Gerenciador de rotas" }).click();
+    await page.getByLabel("NAP Origem da simulação").selectOption("pbx");
+    await page.getByLabel("Número A recebido", { exact: true }).fill("6000");
+    await page.getByLabel("Número B recebido", { exact: true }).fill("7000");
+    const result = page.waitForResponse((response) => response.url() === `${api}/routing/simulate-v2`);
+    await page.getByRole("button", { name: "Simular revisão", exact: true }).click();
+    const simulation = await result;
+    assert.equal(simulation.status(), 200);
+    assert.equal((await simulation.json()).decision.selected, "rota-7000");
+    const deployments = await page.request.get(`${api}/config/deployments`, { headers });
+    assert.equal(deployments.status(), 200);
+    assert.deepEqual(await deployments.json(), { active: null, latest: null });
+
+    const created = await page.request.post(`${api}/users`, { headers, data: { username: "viewer", role: "viewer", password } });
+    assert.equal(created.status(), 201);
+    await page.getByRole("button", { name: "Sair", exact: true }).click();
+    await page.getByText("Sessão encerrada.", { exact: true }).waitFor();
+    assert.equal((await page.request.get(`${api}/network/interfaces`, { headers })).status(), 401);
+    const viewer = await authenticate(page, "viewer");
+    assert.equal((await page.request.get(`${api}/network/interfaces`, { headers: { Authorization: `Bearer ${viewer}` } })).status(), 403);
+    assert.equal(await page.getByRole("link", { name: "Rede", exact: true }).count(), 0);
+    assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
+    assert.deepEqual(outbound, []);
+    console.log("PASS: assets e CSP, login, inventário IPv4/IPv6, compilação, simulações legada e A/B, ACL de viewer e revogação");
+  } finally {
+    await browser.close();
+  }
+}
+
+verify().catch((error) => { console.error(error.message); process.exitCode = 1; });

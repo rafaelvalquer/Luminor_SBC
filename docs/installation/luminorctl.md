@@ -1,5 +1,7 @@
 # luminorctl
 
+O [Packet Capture do Console 2.0](packet-capture.md) permite capturas sob demanda com autorização administrativa. O terminal continua sujeito à política de suporte do host. Use `tcpdump`, `tshark` e `sngrep` somente nas operações autorizadas e trate arquivos PCAP como dados sensíveis.
+
 Compile em um host de build com Go 1.24 ou compatível. Na raiz do monorepo:
 
 ```bash
@@ -21,6 +23,20 @@ Copie o binário para a VM Debian 13 que executa as [unidades do SBC](config-deb
 `status` consulta as duas unidades no systemd. `health` também exige que elas estejam ativas e que o RTPengine responda ao ping NG em loopback. `media sessions` consulta até 64 identificadores e indica quando alcança esse limite. O código 0 indica execução bem-sucedida, 1 indica falha de consulta ou saúde, e 2 indica uso inválido.
 
 Quando a bancada estiver disponível, verifique o código de saída e o JSON com as engines ativas, com uma unidade parada e com a porta NG indisponível. Em uma chamada, compare a lista de sessões antes, durante e depois do BYE.
+
+## Ferramentas de suporte no host
+
+O instalador unificado disponibiliza o Diagnostics Toolkit no terminal Debian. Use a conta de suporte autorizada e a política de acesso ao host. As permissões de `luminorctl`, da API e dos arquivos de diagnóstico continuam sendo aplicadas separadamente.
+
+- `htop` mostra os processos e o consumo de CPU e memória que a conta consegue consultar.
+- `sngrep` pode abrir um PCAP de diagnóstico que a conta já esteja autorizada a ler, com `sngrep -I /caminho/privado/chamada.pcap`. A coleta ao vivo exige autorização explícita e o acesso privilegiado já concedido pela política do host. Trate PCAPs como dados sensíveis e use o armazenamento privado de suporte.
+- `iostat`, `pidstat` e `sar` fazem parte do `sysstat`; `iotop` e `lsof` ajudam a examinar I/O e arquivos abertos.
+- `ip`, `ethtool`, `conntrack`, `iftop`, `nload`, `mtr`, `traceroute` e `dig` ajudam no diagnóstico de rede, conforme os privilégios disponíveis. As sondas de `mtr` exigem acesso à conta root de suporte.
+- `tcpdump`, `tshark` e `ngrep` analisam tráfego; `curl`, `openssl`, `jq`, `strace`, `sipsak` e `nc.openbsd` atendem diagnósticos de serviço e protocolo.
+
+O provisionamento preserva as permissões da captura ao vivo para as contas já autorizadas no host. Para conferir as ferramentas sem abrir sockets nem capturar tráfego, use `htop --version`, `sngrep -V`, `tcpdump --version`, `tshark --version` e `nc.openbsd -h`. [Instalador unificado](unified-debian13.md)
+
+Para verificar a distribuição antes da instalação ou atualização, use `luminorctl upgrade --check` com o digest do manifesto raiz publicado. A CLI atual verifica 37 arquivos nos bundles do Toolkit. Os formatos anteriores continuam com 16 ou 14 arquivos. Para validar um bundle atual, use a CLI compatível ou `install-v0.1.sh --validate-input` de procedência confirmada.
 
 ## Configuração
 

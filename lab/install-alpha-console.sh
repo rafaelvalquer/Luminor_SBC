@@ -24,6 +24,9 @@ socket=/var/run/postgresql
 db=luminor_alpha
 role=luminor_alpha_api
 
+exec 8>/run/lock/luminor-sbc-alpha-install.lock
+flock -n 8 || { echo 'Outra instalacao Alpha esta em andamento.' >&2; exit 69; }
+
 (cd "$source" && sha256sum --strict --check --quiet SHA256SUMS)
 [[ $(cat "$source/COMMIT") == "$release" ]]
 for path in bin/goose bin/luminor-admin-bootstrap bin/luminor-management-api bin/luminor-node-agent \
@@ -33,6 +36,29 @@ for path in bin/goose bin/luminor-admin-bootstrap bin/luminor-management-api bin
 done
 test -d "$source/migrations"
 test -z "$(find "$source" ! -type d ! -type f -print -quit)"
+(
+    cd "$source"
+    diff -q <(find migrations -type f -print | LC_ALL=C sort) \
+        <(cut -c67- SHA256SUMS | sed -n '/^migrations\//p' | LC_ALL=C sort)
+    if [[ -f migrate-alpha.sh || -f migrations/00023_packet_capture_permissions.sql ]]; then
+        test -f migrate-alpha.sh
+        [[ $(grep -Fxc migrate-alpha.sh <(cut -c67- SHA256SUMS)) == 1 ]]
+    fi
+)
+if [[ -e $source/frontend.env ]]; then
+    cmp -s "$source/frontend.env" <(printf '%s\n' \
+        'LUMINOR_SBC_WEB_ROOT=/opt/luminor/sbc/alpha/current/web-console-v2')
+    (
+        cd "$source"
+        diff -q <(find web-console-v2 -type f -print | LC_ALL=C sort) \
+            <(cut -c67- SHA256SUMS | sed -n '/^web-console-v2\//p' | LC_ALL=C sort)
+        for path in frontend.env web-console-v2/index.html bin/luminorctl bin/luminor-config-deploy \
+            units/luminor-sbc-deploy.service units/luminor-sbc-deploy-recover@.service; do
+            test -f "$path"
+            grep -Fxq "$path" <(cut -c67- SHA256SUMS)
+        done
+    )
+fi
 deploy_available=0
 if [[ -f $source/bin/luminor-config-deploy ]]; then
     deploy_units=0
@@ -256,16 +282,24 @@ REVOKE CONNECT, TEMP ON DATABASE luminor_alpha FROM PUBLIC;
 GRANT CONNECT ON DATABASE luminor_alpha TO luminor_alpha_api;
 SQL
 
-if [[ -n $previous && $previous != "releases/$release" ]]; then
-    backup=$(mktemp "$state/backups/$(date -u +%Y%m%dT%H%M%SZ)-${previous##*/}.XXXXXXXX")
+if [[ -n $previous && $previous != "releases/$release" ]] ||
+   [[ -z $previous && -f $destination/migrate-alpha.sh &&
+      $(psql -At --dbname="$db" -c "SELECT to_regclass('public.goose_db_version') IS NOT NULL") == t ]]; then
+    backup_origin=${previous##*/}
+    backup=$(mktemp "$state/backups/$(date -u +%Y%m%dT%H%M%SZ)-${backup_origin:-pre-schema23}.XXXXXXXX")
     if ! pg_root pg_dump --format=custom --dbname="$db" >"$backup"; then
         rm -f "$backup"
         exit 1
     fi
 fi
 
-runuser -u postgres -- "$destination/bin/goose" -dir "$destination/migrations" \
-    postgres "host=$socket port=5432 dbname=$db user=postgres sslmode=disable" up
+schema_dsn="host=$socket port=5432 dbname=$db user=postgres sslmode=disable"
+if [[ -f $destination/migrate-alpha.sh ]]; then
+    runuser -u postgres -- bash "$destination/migrate-alpha.sh" \
+        "$destination/bin/goose" "$destination/migrations" "$schema_dsn"
+else
+    runuser -u postgres -- "$destination/bin/goose" -dir "$destination/migrations" postgres "$schema_dsn" up
+fi
 psql -q --dbname="$db" <<'SQL'
 GRANT USAGE ON SCHEMA luminor TO luminor_alpha_api;
 GRANT SELECT ON luminor.users, luminor.roles, luminor.role_permissions, luminor.sessions, luminor.user_totp TO luminor_alpha_api;
@@ -473,7 +507,9 @@ LoadCredential=
 LoadCredential=db_url:/etc/luminor/sbc/alpha/db-url
 LoadCredential=totp_key:/etc/luminor/sbc/alpha/totp-key
 ExecStart=
-ExecStart=/opt/luminor/sbc/alpha/current/bin/luminor-management-api --web-root /opt/luminor/sbc/alpha/current/web
+Environment=LUMINOR_SBC_WEB_ROOT=/opt/luminor/sbc/alpha/current/web
+EnvironmentFile=-/opt/luminor/sbc/alpha/current/frontend.env
+ExecStart=/opt/luminor/sbc/alpha/current/bin/luminor-management-api --web-root ${LUMINOR_SBC_WEB_ROOT}
 Environment=GOMAXPROCS=2 GOMEMLIMIT=96MiB
 UNIT
 chmod 0644 "/etc/systemd/system/$target" "/etc/systemd/system/$api.d/alpha.conf" \

@@ -2,6 +2,8 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+A candidata local combina o Core `966df0b0` e a integração `615a2f00`. O schema PostgreSQL 23 passou as três origens de atualização e o restore transacional. A suíte Go, o vet, os builds dos dois Consoles e 31 testes Playwright do Console 2.0 com fixtures passaram. O próximo gate é instalar o bundle combinado no Ryzen com o inventário TLS e Toolkit, arranque das engines, captura PCAP e recuperação. [Schema e hashes](docs/development/packet-capture-schema.md)
+
 Na regressão de alocação da P5, a base OpenSIPS 3.6.10 perdeu o diálogo e alterou o prazo. A candidata manteve ambos e liberou a trava. No retry, instalou a cópia antes de liberar o objeto anterior. Passaram a execução nativa e ASan/UBSan. O próximo gate acompanha a falha no fluxo SIP completo. [Teste e manifesto](docs/development/routing-p5.md#falha-de-alocação-ao-publicar-o-diálogo).
 
 O pacote `0a2901ce` completou o failover quando o 2xx suspenso retomou antes do prazo gerenciado. O ingresso recebeu 200 em 6,162 s e ambas as pernas encerraram com ACK e BYE/200. Os cinco cenários drenaram a zero, e o rollback restaurou os hashes de SIP e mídia. [PCAP, journal e hashes](docs/installation/v0.1.0-qualification-report.md#retomada-do-2xx-antes-do-prazo-no-pacote-p5).
@@ -1303,3 +1305,7 @@ O Alpha `15bb044` preserva a edição ao atualizar a lista de revisões. Chromiu
 | P7–P9 | Backlog remanescente | PARTIAL | `DEVELOPMENT_PLAN.md` | Matriz inicial | Pendente | Dependências por fase | Avançar a partir do laboratório |
 
 Ambiente de desenvolvimento observado em 28/11/2026: Windows NT 10.0.19045, `ssh.exe` disponível, Git 2.56.1.windows.1 invocado por caminho absoluto e repositório inicializado. Plano fornecido como `MASTER_DEVELOPMENT_PLAN.md.txt`.
+
+## Diagnostics Toolkit e Packet Capture
+
+A branch de integração reúne o catálogo de diagnóstico Debian e a captura web opt-in do Console 2.0. A instalação offline do catálogo e a chamada PCMA passaram em QEMU. Chromium, Management API, PostgreSQL e o executor real passaram no fluxo de captura, parada e download. A habilitação operacional aguarda a prova sob carga na bancada dedicada. [Estado da integração](docs/development/unified-integration/PROJECT_STATUS.md#diagnostics-toolkit-e-packet-capture) · [Provisionamento](docs/installation/packet-capture.md)

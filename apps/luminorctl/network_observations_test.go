@@ -1,0 +1,69 @@
+package main
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/rafaelvalquer/Luminor_SBC/internal/network"
+)
+
+func TestRevisionSocketsCompareExactAndWildcard(t *testing.T) {
+	want, err := revisionSockets("socket=tls:192.0.2.20:5061\nsocket=udp:127.0.0.1:15060\nsocket=hep_udp:127.0.0.1:9061\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inventory := &network.Inventory{Interfaces: []network.Interface{
+		{Addresses: []network.Address{{Address: "127.0.0.1"}, {Address: "::ffff:192.0.2.20"}}},
+	}}
+	listeners := []listener{
+		{Transport: "tcp", Address: "::ffff:192.0.2.20", Port: 5061},
+		{Transport: "udp", Address: "0.0.0.0", Port: 15060},
+		{Transport: "udp", Address: "::", Port: 9061},
+	}
+	rows := compareRevisionSockets(want, inventory, listeners)
+	if rows[0].Binding != "exact" || rows[1].Binding != "wildcard_observed" || rows[2].Binding != "absent" {
+		t.Fatalf("unexpected bindings: %+v", rows)
+	}
+	for _, row := range rows {
+		if row.Local == nil || !*row.Local {
+			t.Fatalf("configured address should be present: %+v", row)
+		}
+	}
+}
+
+func TestRevisionSocketsUnavailableAndInvalid(t *testing.T) {
+	rows, err := revisionSockets("socket=udp:192.0.2.20:5060")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := compareRevisionSockets(rows, nil, nil)
+	if got[0].Local != nil || got[0].Binding != "unknown" {
+		t.Fatalf("missing inventory should stay unknown: %+v", got)
+	}
+	for _, wire := range []string{
+		"",
+		"socket=udp:0.0.0.0:5060",
+		"socket=tls:hostname:5061",
+		"socket=unsupported:127.0.0.1:5060",
+		"socket=tls:192.0.2.20:7500",
+	} {
+		if _, err := revisionSockets(wire); err == nil {
+			t.Fatalf("unsupported or unavailable socket was accepted: %q", wire)
+		}
+	}
+}
+
+func TestAssessLinkCounters(t *testing.T) {
+	for _, tt := range []struct{ wire, want string }{
+		{`[{"ifindex":1,"ifname":"lo","stats64":{"rx":{"errors":0,"dropped":0},"tx":{"errors":0,"dropped":0}}}]`, "PASS"},
+		{`[{"ifindex":1,"ifname":"lo","stats64":{"rx":{"errors":0,"dropped":0},"tx":{"errors":0}}}]`, "UNKNOWN"},
+		{`[{"ifindex":1,"ifname":"lo","stats64":{"rx":{"errors":0,"dropped":5},"tx":{"errors":0}}}]`, "WARN"},
+		{`[{"ifindex":1,"ifname":"lo"}]`, "UNKNOWN"},
+		{`[]`, "UNKNOWN"},
+	} {
+		state, _, _ := assessLinkCounters(json.RawMessage(tt.wire))
+		if state != tt.want {
+			t.Fatalf("%s: got %s, want %s", tt.wire, state, tt.want)
+		}
+	}
+}

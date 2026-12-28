@@ -1,12 +1,25 @@
 # Instalador único da v0.1.0 para Debian 13
 
-O instalador reúne os pacotes de sinalização e mídia, PostgreSQL, migrações, API, console estático e CDR. O SIP Ladder pode ser habilitado explicitamente para cada tronco de entrada autorizado. O comando pressupõe Debian 13 amd64 limpo, systemd como PID 1 e a interface SIP já configurada. A API e o controle NG ficam no loopback.
+O instalador reúne os pacotes de sinalização e mídia, PostgreSQL, migrações, API, console estático, CLI, CDR e o Diagnostics Toolkit. O SIP Ladder pode ser habilitado explicitamente para cada tronco de entrada autorizado. O comando pressupõe Debian 13 amd64 limpo, systemd como PID 1 e a interface SIP já configurada. A API e o controle NG ficam no loopback.
 
 ## Preparar o conjunto distribuível
 
-Use `installer/packages/build-unified-bundle.sh ALPHA_TAR_GZ PACKAGE_DIR OUTPUT_DIR`. O diretório de pacotes deve conter OpenSIPS 3.6, os módulos de autenticação da mesma versão e os cinco pacotes Luminor de configuração, módulos OpenSIPS, RTPengine, CDR e SIP Ladder. A montagem imprime o SHA-256 do manifesto raiz que será fornecido a `--manifest-sha256`. Distribua o digest por um canal confiável junto com a referência do bundle.
+Use `installer/packages/build-unified-bundle.sh ALPHA_TAR_GZ PACKAGE_DIR OUTPUT_DIR`. O diretório de pacotes deve conter OpenSIPS 3.6, os módulos de autenticação da mesma versão, os cinco pacotes Luminor de configuração, módulos OpenSIPS, RTPengine, CDR e SIP Ladder e os `.deb` oficiais do catálogo [`installer/diagnostics-packages.txt`](../../installer/diagnostics-packages.txt). O manifesto cobre o catálogo e o conteúdo dos `.deb`. A montagem imprime o digest raiz para `--manifest-sha256`. Distribua esse digest por um canal confiável.
 
 Para perfis com SIP sobre TLS, inclua também `opensips-tls-module`, `opensips-tlsmgm-module` e `opensips-tls-openssl-module` do repositório oficial, todos para Debian 13 amd64 e com a versão Debian exata do core. O instalador exige o conjunto completo e confere os módulos no diretório Debian que o OpenSIPS carrega. Prepare no host os caminhos de certificado, chave e CAs declarados no perfil e disponibilize-os para as unidades de sinalização e do Node Agent. Os arquivos do perfil ficam no host. [Repositório APT oficial do OpenSIPS](https://apt.opensips.org/).
+
+Em um host de preparação Debian 13 amd64, atualize os índices APT autenticados e baixe as versões candidatas do Debian a partir da raiz do checkout.
+
+```bash
+mapfile -t packages < <(cut -d ' ' -f 1 installer/diagnostics-packages.txt)
+(cd "$PACKAGE_DIR" && apt-get download "${packages[@]}")
+```
+
+O catálogo mantém `htop` e `sngrep`. `bind9-dnsutils` fornece o pacote virtual `dnsutils` no Debian 13. [Pacote virtual no Debian](https://packages.debian.org/trixie/dnsutils)
+
+Prepare os índices autenticados Debian Trixie, Debian Security e Trixie Updates para resolver as dependências. O instalador respeita o pin exato do `rtpengine-daemon` declarado pelo pacote Luminor. Em modo `--offline`, preserve os índices e pré-carregue o cache APT das dependências transitivas para a mesma imagem Debian. Bundles históricos sem catálogo instalam os diagnósticos quando trazem o par de pacotes `htop` e `sngrep`. [Preparação testada na integração](../development/unified-integration/INSTALLATION_GUIDE.md)
+
+Para instalações a partir de ISO ou Cloud, a imagem Debian deve entregar o bundle verificado e usar `installer/install-v0.1.sh` como ponto de entrada. Os pipelines específicos de ISO e Cloud seguem pendentes.
 
 ### Inventário dos artefatos distribuídos
 
@@ -25,8 +38,6 @@ O recorte usa a árvore npm instalada de produção, com versões, licenças e r
 A prova local do empacotador usou binários Go sintéticos e o build real do Console. O arquivo em `.worktrees/p7-frontend-sbom-test/alpha-test/build/release/sbom/console-npm.cdx.json` tem SHA-256 `2d13709938c957fe2a14edd7abdc8d27a5c447c0e60b1dbf029cd91099cd79a2`. A execução do inventário com pacote Debian sintético conferiu arquivo e manifesto, aceitou o tarball legado e recusou digest incorreto antes de criar o diretório de saída. O manifesto de `inventory-test.Bwo88L/with-sbom-inventory` tem SHA-256 `b4f81393430ef7a9f2cb0348453c0fb95cf9cdf29992380fef2767806079aa4f`. A instalação de uma candidata que inclua esse CycloneDX ainda precisa ser verificada em Debian 13.
 
 Para o bundle defer7 recuperado, o build do Console com Node 22.17.0, `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0` reproduziu byte a byte os três assets do Alpha `d09edc0`. O diretório `.worktrees/p7-defer7-offline-recovery/console-defer7` guarda o CycloneDX npm de produção, o SHA-256 do lockfile, os hashes dos assets e o vínculo com a revisão e o manifesto original. O SHA-256 de seu manifesto é `c59fee452f00faa99929beaac199ca20307e9ae8603dad28d8c0195eaae36efa`. Esse inventário acompanha o bundle externamente.
-
-O host precisa ter os repositórios Debian Trixie e Debian Security configurados para resolver as dependências. O instalador respeita o pin exato do `rtpengine-daemon` declarado pelo pacote Luminor. Em operação offline, preserve os índices APT e pré-carregue o cache dos pacotes Debian correspondentes. O instalador faz o APT rodar sem acesso à rede nessa modalidade.
 
 ### Alpha com paridade W2 em 6e5b0e17
 
@@ -414,9 +425,23 @@ sudo bash installer/install-v0.1.sh \
   --node sbc-01
 ```
 
-Acrescente `--sip-ladder-trunk pbx` se o tronco `pbx` deve emitir HEP. Repita a opção para outros troncos autorizados. Para habilitar captura, mantenha a dupla OpenSIPS e coletor em um namespace de rede confiável. Use `--offline` quando o cache APT estiver preparado. Com Python 3 já disponível no host, use `--validate-input` para conferir o inventário, as dependências fixadas, os hashes, a compilação do perfil e a coerência dos endereços SIP e NG antes da instalação. Essa verificação dispensa o IP local já atribuído e termina antes do APT e da ativação de serviços.
+Acrescente `--sip-ladder-trunk pbx` se o tronco `pbx` deve emitir HEP. Repita a opção para outros troncos autorizados e mantenha o OpenSIPS e o coletor HEP em um namespace de rede confiável. Use `--offline` quando o cache APT estiver preparado. Com Python 3 já disponível no host, use `--validate-input` para conferir o inventário, as dependências fixadas, os hashes, a compilação do perfil e a coerência dos endereços SIP e NG antes da instalação. Essa verificação dispensa o IP local já atribuído e termina antes do APT e da ativação de serviços.
 
 O instalador recusa uma instalação existente para preservar a configuração e as credenciais. Em uma instalação nova, o usuário administrativo é `admin`. Recupere a senha inicial no host, no arquivo protegido `/etc/luminor/sbc/alpha/initial-admin-password`, e abra `http://127.0.0.1:8080/` por um túnel SSH quando o acesso for remoto. O login e os arquivos de mídia e sinalização ficam no host. Para atualização ou recuperação, use o [fluxo de restauração](restored-clean-debian13.md).
+
+### CLI e Console 2.0
+
+O bundle administrativo publica a CLI em `/opt/luminor/sbc/bin/luminorctl`. Execute `/opt/luminor/sbc/bin/luminorctl version` para conferir a versão instalada. A seleção do Console 2.0 usa o arquivo `frontend.env` coberto pelo manifesto do tar administrativo. A interface selecionada usa o endereço da API indicado acima. [Comandos e diagnóstico](luminorctl.md) · [Guia da integração](../development/unified-integration/INSTALLATION_GUIDE.md)
+
+### Diagnostics Toolkit e captura PCAP
+
+O APT registra as ferramentas do catálogo como instaladas manualmente. Isso preserva os pacotes durante a limpeza automática sem bloquear atualizações do Debian. O instalador preserva versões iguais ou mais recentes já configuradas na imagem base. Em uma recuperação em outro host, use o bundle correspondente ao fluxo de restauração. [Diagnóstico e permissões](luminorctl.md#ferramentas-de-suporte-no-host) · [apt-mark](https://manpages.debian.org/trixie/apt/apt-mark.8.en.html)
+
+No bundle do Toolkit, a coleta periódica do `sysstat` fica desativada por debconf e pelos masks das unidades. O `dumpcap` permanece sem privilégios de captura e o helper do `mtr-tiny` é restrito à conta root por override persistente do `dpkg`. Imagens com coleta `sysstat` já habilitada, privilégios de captura preexistentes em `dumpcap` ou overrides e diversões incompatíveis exigem revisão administrativa antes do provisionamento. [sysstat no Debian](https://packages.debian.org/trixie/sysstat) · [tshark no Debian](https://packages.debian.org/trixie/tshark) · [mtr-tiny no Debian](https://packages.debian.org/trixie/mtr-tiny)
+
+O Packet Capture do Console 2.0 depende do executor presente no bundle administrativo, de um volume dedicado e de configuração explícita do nó. Em um banco persistente, preserve o backup anterior à atualização e use o fluxo de migração do bundle para chegar ao schema 23 e conservar o histórico de auditoria e as permissões legadas. Após atualizar o banco, siga o procedimento de provisionamento do serviço e das interfaces autorizadas. [Packet Capture](packet-capture.md)
+
+Na integração anterior, o Toolkit de 22 pacotes passou em Debian 13 offline com uma chamada PCMA. Na revisão `6122fba9`, os ensaios da API e da interface de captura passaram com PostgreSQL, Chromium e `tcpdump` em contêineres isolados. O executor dessa revisão também concluiu a captura durante o reinício do Node Agent em uma VM Debian 13. A instalação conjunta com o Core e as engines W2 mais recentes ainda requer ensaio com o bundle final. [Matriz de integração](../development/unified-integration/TEST_MATRIX.md#diagnostics-toolkit-e-packet-capture)
 
 ## Habilitar proveniência de roteamento r2
 

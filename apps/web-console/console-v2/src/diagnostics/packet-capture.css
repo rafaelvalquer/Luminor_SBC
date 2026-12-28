@@ -1,0 +1,5 @@
+.console-v2 .v2-capture-grid { display: grid; gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.console-v2 .v2-capture-filters { min-inline-size: 0; margin: 0; padding: var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--radius); }
+.console-v2 .v2-capture-filter-summary { display: block; min-inline-size: 10rem; overflow-wrap: anywhere; }

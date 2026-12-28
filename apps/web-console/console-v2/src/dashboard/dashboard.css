@@ -1,0 +1,11 @@
+.console-v2 .v2-metric-grid, .console-v2 .v2-dashboard-columns { display: grid; gap: var(--space-4); }
+.console-v2 .v2-metric-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.console-v2 .v2-dashboard-columns { grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); }
+.console-v2 .v2-bars { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-3); }
+.console-v2 .v2-bars li { display: grid; grid-template-columns: 3rem minmax(0, 1fr) max-content; gap: var(--space-2); align-items: center; }
+.console-v2 .v2-bars li strong { font-variant-numeric: tabular-nums; }
+.console-v2 .v2-bar-track { display: block; block-size: .65rem; background: var(--surface-raised); border-radius: 1rem; }
+.console-v2 .v2-bar-track > span { display: block; block-size: 100%; border-radius: inherit; background: var(--accent-fill); }
+.console-v2 .v2-trend ul { list-style: none; padding: 0; margin: .3rem 0 0; display: flex; gap: .25rem; block-size: 2.2rem; }
+.console-v2 .v2-trend li { flex: 1 1 0; min-inline-size: 0; display: flex; align-items: end; background: var(--surface-raised); border-radius: .2rem; }
+.console-v2 .v2-trend li span { inline-size: 100%; background: var(--accent-fill); border-radius: .2rem; }

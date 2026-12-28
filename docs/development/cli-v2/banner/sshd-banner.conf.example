@@ -1,0 +1,2 @@
+# Aplicar somente se o administrador aprovar o banner pré-autenticação.
+Banner /etc/luminor/sbc/issue.luminor
