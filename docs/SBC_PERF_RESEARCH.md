@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A repetição do 4×1 c600 iniciou após confirmarmos Windows e WSL livres às 19:59:55 UTC. O QEMU do Android Emulator voltou às 20:00:28 UTC. O observador externo encerrou a tentativa com zero chamadas concluídas e `INVALID_MEASUREMENT`. Para retomar, reserve uma janela que impeça o reinício tanto do emulador no Windows quanto das regressões no WSL. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 Os dois recortes RTP do 4×1 c600 encerrados antes do QEMU passaram na verificação de payload G.729 em ambas as direções. O p99 de encaminhamento foi de 0,791/0,340 ms no primeiro recorte e 1,089/0,467 ms no segundo, com zero descartes do capturador em ambos. A rodada permanece inválida para o par por perda da janela sustentada e do terceiro recorte. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O primeiro 4×1 nativo c600 após o controle aprovado foi interrompido às 19:44:41 UTC, 56,777 s depois do início da janela sustentada, quando a regressão `run-v010-r3-admin-continuity.sh` iniciou QEMU. O resultado terminal registra 617 chamadas concluídas e `INVALID_MEASUREMENT`. Repita somente o 4×1 em janela exclusiva antes de considerar o avanço de carga. [Evidência](../research/performance-lab-v3/EXECUTION_STATE.json)
