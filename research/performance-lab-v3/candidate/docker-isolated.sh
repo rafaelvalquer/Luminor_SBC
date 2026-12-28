@@ -3,6 +3,8 @@ set -euo pipefail
 umask 077
 
 profile=${1:?informe standard-c16, bridge, passthrough_g711 ou passthrough_g729}
+machine=${LUMINOR_LAB_MACHINE:-ryzen-docker-wsl2}
+[[ $machine == ryzen-docker-wsl2 || $machine == ryzen-wsl2-native ]]
 quiet=${LUMINOR_DOCKER_P4_RTP_QUIET:-0}
 sample_guard=${LUMINOR_DOCKER_P4_SAMPLE_GUARD:-0}
 rtp_sample_packets=${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-800000}
@@ -142,7 +144,7 @@ PYTHONPATH=/repo/research/performance-lab-v3/candidate python3 -B -c 'from pathl
 exec "${launch[@]}" taskset -c 14 python3 -B /repo/research/performance-lab-v3/candidate/docker-run.py \
     /repo/benchmarks/capacity-cps10/generator/experiment.py \
     --runtime /runtime --compile-trunks /repo/engines/opensips/compile-trunks.py --sipp /usr/bin/sipp \
-    --machine ryzen-docker-wsl2 --run-id "$profile-c$calls" \
+    --machine "$machine" --run-id "$profile-c$calls" \
     --calls "$calls" --caps "$caps" --window "$window" --settle 5 --sbc-cpus 16,18,20,22 \
     --gen-cpus 24,26,28,30 --tcpdump-cpu 14 --tcpdump-user root \
     --sipp-no-stdin --capture sip --keep-full-pcap --rtp-capture sample \

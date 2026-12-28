@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Executa o Perfil F existente em um rootfs descartável no WSL, sem Docker.
+set -euo pipefail
+umask 077
+
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+repo=$(cd -- "$here/../../.." && pwd)
+root=$(realpath -e -- "${1:?rootfs preparado}")
+runtime=$(realpath -e -- "${2:?runtime selado}")
+services=$(realpath -e -- "${3:?binários administrativos}")
+console=$(realpath -e -- "${4:?Console compilado e node_modules}")
+sipp=$(realpath -e -- "${5:?binário SIPp}")
+evidence=$(realpath -m -- "${6:?novo diretório de evidência}")
+shift 6
+[[ $# == 5 && $EUID == 0 && $root == /var/tmp/luminor-native-perf.*/rootfs ]]
+[[ -f $root/.luminor-profile-f-root && -x $root/usr/lib/postgresql/17/bin/pg_ctl ]]
+[[ -s ${root%/*}/packages.tsv && -x $root/usr/bin/chromium && -x $root/usr/local/bin/p4-console-browser ]]
+[[ -f $console/dist/index.html && -f $console/node_modules/playwright/package.json ]]
+[[ -x $sipp && ${evidence%/*} == "${root%/*}" && ! -e $evidence ]]
+
+if [[ -z ${LUMINOR_NATIVE_PARENT_NET:-} ]]; then
+    exec flock -n -o /dev/shm/luminor-native-profile-f.lock \
+        env LUMINOR_NATIVE_PARENT_NET="$(readlink /proc/self/ns/net)" \
+        unshare --mount --propagation private --net -- "$BASH" "$0" \
+        "$root" "$runtime" "$services" "$console" "$sipp" "$evidence" "$@"
+fi
+[[ $(readlink /proc/self/ns/net) != "$LUMINOR_NATIVE_PARENT_NET" ]]
+[[ $(ip -o link show | awk -F': ' '{print $2}') == lo ]]
+[[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
+for process in sipp opensips rtpengine qemu-system-x86; do
+    if pgrep -x "$process" >/dev/null; then
+        printf 'Bancada ocupada por %s\n' "$process" >&2
+        exit 2
+    fi
+done
+
+mkdir -- "$evidence"
+printf 'Evidência %s\n' "$evidence"
+tr -d '\r' < "$here/docker-isolated.sh" > "$evidence/runner.sh"
+{
+    printf 'revision %s\n' "${LUMINOR_NATIVE_REVISION:-unavailable}"
+    sha256sum "$here/run-full-sbc-native.sh" "$evidence/runner.sh" "$sipp" "$runtime/SHA256SUMS"
+    sha256sum "$services"/{admin-bootstrap,cdr-spool,management-api,node-agent}
+    sha256sum "$console/dist/index.html" "$console/node_modules/playwright/package.json"
+    sha256sum "$repo/research/performance-lab-v3/multi-instance/p4_console_probe.cjs"
+    chroot "$root" dpkg-query -W
+} > "$evidence/native-inputs.txt"
+
+mount_ro() {
+    mount --bind "$1" "$root/$2"
+    mount -o remount,bind,ro "$root/$2"
+}
+mkdir -p "$root"/{repo,runtime,bin-lab,web,modules,browser/probe,evidence,shared,scratch,clock-bin} \
+    "$root"/sys/{fs/cgroup,devices/system/cpu} "$root/dev/shm"
+mount_ro "$repo" repo
+mount_ro "$runtime" runtime
+mount_ro "$services" bin-lab
+mount_ro "$console/dist" web
+mount_ro "$console/node_modules" modules
+touch "$root/browser/probe/p4_console_probe.cjs"
+mount_ro "$repo/research/performance-lab-v3/multi-instance/p4_console_probe.cjs" browser/probe/p4_console_probe.cjs
+touch "$root/usr/bin/sipp"
+mount_ro "$sipp" usr/bin/sipp
+chroot "$root" /lib64/ld-linux-x86-64.so.2 --list /usr/bin/sipp > "$evidence/sipp-libraries.txt"
+mount_ro /sys/devices/system/cpu sys/devices/system/cpu
+mount_ro /sys/fs/cgroup sys/fs/cgroup
+mount --bind "$evidence" "$root/evidence"
+mount -t tmpfs -o size=512m,mode=1777 tmpfs "$root/tmp"
+mount -t tmpfs -o size=160m,mode=1777 tmpfs "$root/dev/shm"
+mount -t tmpfs -o size=96m,mode=755 tmpfs "$root/shared"
+mount -t tmpfs -o size=1024m,mode=755 tmpfs "$root/scratch"
+mount -t tmpfs -o size=8m,mode=755 tmpfs "$root/clock-bin"
+
+pg_pid=
+cleanup() {
+    if [[ -n $pg_pid ]]; then
+        local init
+        init=$(awk 'NF == 1 {print $1}' "/proc/$pg_pid/task/$pg_pid/children" 2>/dev/null || true)
+        if [[ $init =~ ^[1-9][0-9]*$ && $(readlink "/proc/$init/root") == "$root" &&
+              $(awk '/^NSpid:/ {print $NF}' "/proc/$init/status") == 1 ]]; then
+            kill -TERM "$init" 2>/dev/null || true
+        else
+            kill -KILL "$pg_pid" 2>/dev/null || true
+        fi
+        wait "$pg_pid" 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT
+enter=(unshare --mount --propagation private --pid --fork --kill-child "--mount-proc=$root/proc" chroot "$root")
+taskset -c 4 "${enter[@]}" env PATH=/usr/lib/postgresql/17/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    sh -ec 'tr -d "\r" < /repo/research/performance-lab-v3/multi-instance/p4_inventory_postgres.sh > /tmp/p4-pg.sh
+        exec sh /tmp/p4-pg.sh /repo/database/migrations /bin-lab/admin-bootstrap' \
+    > "$evidence/postgres-provision.log" 2>&1 &
+pg_pid=$!
+for ((attempt=0; attempt<90; attempt++)); do
+    [[ -f $root/shared/ready ]] && break
+    kill -0 "$pg_pid"
+    sleep 1
+done
+[[ -f $root/shared/ready ]]
+taskset -c 6,8,10,12,14,16,18,20,22,24,26,28,30 "${enter[@]}" \
+    env LUMINOR_LAB_MACHINE=ryzen-wsl2-native LUMINOR_DOCKER_WIRE=1 LUMINOR_DOCKER_WIRE_FORMAT=gzip \
+    LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT=8 \
+    LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
+    /bin/bash /evidence/runner.sh "$@" > "$evidence/executor.log" 2>&1

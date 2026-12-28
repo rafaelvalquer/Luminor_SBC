@@ -355,6 +355,22 @@ Para Standard c16, acrescente a montagem somente leitura da biblioteca Reference
 
 ### Bridge P4 com CDR, API e Console sob carga
 
+#### Alternativa nativa em WSL2
+
+Prepare uma raiz descartável Debian 13 amd64 sob `/var/tmp/luminor-native-perf.*/rootfs` de uma distribuição respaldada por volume ext4 com espaço. Use debootstrap com verificação de assinatura Debian e instale dentro da raiz PostgreSQL 17, gosu, Node.js, Chromium, tcpdump, tshark, Python, ffmpeg, iproute2, procps, util-linux, o compilador C e as dependências do SIPp selado, incluindo `libgsl28` e `libsctp1`. Durante a instalação, desabilite o início automático de serviços com `policy-rc.d` retornando 101 e a criação automática do cluster PostgreSQL com `create_main_cluster = false`. Grave `dpkg-query -W` em `packages.tsv` ao lado de `rootfs`.
+
+Instale na raiz somente os quatro módulos CDR já verificados do pacote OpenSIPS 3.6.10 em `/usr/lib/x86_64-linux-gnu/opensips/modules`. Para `/usr/local/bin/p4-console-browser`, use um wrapper executável que lance `/usr/bin/node /browser/probe/p4_console_probe.cjs --chrome /usr/bin/chromium "$@"` com UID/GID 65533, grupos suplementares limpos e namespace PID próprio. Crie o marcador vazio `rootfs/.luminor-profile-f-root` após o preparo. Os binários administrativos, o runtime de mídia, o build do Console e o SIPp permanecem nos diretórios selados de origem.
+
+```bash
+bash research/performance-lab-v3/candidate/run-full-sbc-native.sh \
+  "$rootfs" "$runtime" "$service_binaries" "$console_build" "$sipp" \
+  "$native_lab/bridge-c32-4x1" bridge 32 30 4 10
+```
+
+As fontes, o runtime e os binários são montados somente para leitura. O PostgreSQL usa um socket Unix e o navegador acessa apenas o Console no loopback da rede privada. A prova usa o mesmo executor, CDR, verificador de relógio e captura contínua. O identificador de máquina é `ryzen-wsl2-native`. Qualifique o canário e refaça a baseline em condições equivalentes antes de comparar capacidade nesse ambiente.
+
+#### Executor Docker
+
 Use a imagem `console-gate.Dockerfile` e os binários e volumes do [canário integrado](../results/P4-INVENTORY.md#canário-com-cdr-e-console). Reserve as CPUs 16,18,20,22 para o SBC, 24,26,28,30 para SIPp, 14 para o executor e captura SIP, 12 para a captura RTP, 10 para compressão, 8 para PostgreSQL e 6 para Chromium. Inicie o PostgreSQL com a fixture e um volume vazio por braço. Monte o volume, os binários e o Console no contêiner SBC. Separe a área de captura do disco do projeto e confirme o espaço exigido pelo recorder. No contêiner descartável, use `NET_ADMIN`, `SYS_ADMIN` e `SYS_PTRACE` para controlar namespaces e permitir a leitura de mapas e memória do OpenSIPS com UID dedicado. Mantenha `--network none`.
 
 Use `LUMINOR_DOCKER_P4_FULL=1`, `LUMINOR_DOCKER_P4_SHARD_COUNT=8`, `LUMINOR_DOCKER_WIRE=1`, `LUMINOR_DOCKER_WIRE_FORMAT=gzip`, `LUMINOR_DOCKER_P4_RTP_QUIET=1` e `LUMINOR_DOCKER_P4_SAMPLE_GUARD=1`. Sob a trava Docker da bancada, invoque `unshare --pid --fork --kill-child --mount-proc /bin/bash /repo/research/performance-lab-v3/candidate/docker-isolated.sh bridge 688 90 2 10`. Use `1` para o controle 1×4 e `4` para 4×1. Oito shards distribuem a oferta no mesmo orçamento de quatro CPUs SBC nas três topologias.
