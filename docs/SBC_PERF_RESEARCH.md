@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A segunda tentativa do controle 1×4 c624/300 s perdeu a rampa para QEMU. A regressão `run-v010-m3-installed.sh` abriu uma VM após a partida e o observador interrompeu a rodada com 162 chamadas criadas e zero concluídas. O controle requer uma janela exclusiva até a drenagem. O 4×1 aprovado ocupou a bancada por cerca de 7 min e 22 s entre início e fim do executor. [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O controle 1×4 nativo G.729 c624/300 s foi interrompido antes de criar chamadas, após a detecção de QEMU no WSL. A aprovação individual do 4×1 por cinco minutos permanece válida. A auditoria independente da baseline `55daf2c` verificou o conteúdo, o caminho e o modo das 710 entradas da árvore congelada. [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O 4×1 nativo G.729 passou c624/300 s a 10 CAPS. Concluiu 3.676 chamadas, média de 625,007 ativas e zero resíduos. O replay conciliou 45.876.482 registros RTP em 7.212 direções estáveis, com payload íntegro e p99 direcional máximo de 3,970 ms. SIP/NG monotônico, CDR e cobertura dos monitores passaram. O controle 1×4 de cinco minutos ainda está pendente. [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)

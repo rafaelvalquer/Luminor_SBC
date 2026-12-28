@@ -1,5 +1,18 @@
 {
   "schema": 1,
+  "ryzen_native_g729_c624_w300_control_interrupted_during_ramp": {
+    "classification": "INVALID_MEASUREMENT",
+    "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c624-w300-1x4-20261228-224627",
+    "local_busy_at_utc": "2026-12-28T22:46:57.938981164Z",
+    "wsl_qemu_pid": 19210,
+    "wsl_qemu_launcher": "run-v010-m3-installed.sh",
+    "created_calls": 162,
+    "completed_calls": 0,
+    "result_sha256": "14ac78e1a97c55f8492d5044d6c4bd709215b78d4f8887891916287ff2bff42f",
+    "local_observations_sha256": "724785b8e2a70f9698717c0cd5cbddd77277dafe89f3f70cd9bde7b90a3c289b",
+    "external_observations_sha256": "ae251b00f92cb8eab71709db8ab8aa292daae8dba43a2180bafa473cfca20753"
+  },
   "baseline_tree_integrity_recheck": {
     "classification": "PASS_FROZEN_BASELINE_GIT_OBJECTS",
     "baseline_commit": "55daf2c190dffe94be1d90b7129c36ad043c922e",

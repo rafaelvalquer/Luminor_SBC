@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.729 Perfil F nativo Ryzen c624/300 s a 10 CAPS, segunda tentativa 1×4 | INVALID_MEASUREMENT | QEMU iniciou durante a rampa. Foram 162 chamadas criadas e zero concluídas. [Evidência](EXECUTION_STATE.json) |
 | Baseline congelada `55daf2c`, caminhos, modos e conteúdo | PASS integridade dos objetos Git | Verificados 710 blobs, sendo 7 executáveis, e 7.245.909 bytes. [Hashes](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c624/300 s a 10 CAPS, primeira tentativa 1×4 | INVALID_MEASUREMENT | QEMU no WSL iniciou antes da geração de chamadas. Zero chamadas criadas ou concluídas. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c624/300 s a 10 CAPS, 4×1 | PASS de cinco minutos, controle pendente | 3.676 concluídas, 625,007 ativas em média, zero resíduos e 45.876.482 registros RTP conciliados. P99 direcional máximo de 3,970 ms. [Evidência](EXECUTION_STATE.json) |
