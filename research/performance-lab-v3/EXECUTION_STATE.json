@@ -1495,10 +1495,12 @@
     }
   },
   "rc1_g729_sealed_capacity_confirmation": {
-    "classification": "PREPARED_AFTER_PACKAGE_VM",
+    "classification": "RUNNING_PENDING_AUDIT",
     "revision": "985fb356",
     "reference_revision": "ec5e037c71aa3487e1bf3f6ecc157c746655f0fb",
     "reference_artifact": "/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1500-w300-4x1-cdrnice5-20261229-052550",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1500-w300-4x1-rc1-admission-20261229-114934",
+    "executor_session": 46908,
     "requested_calls": 1500,
     "window_seconds": 300,
     "caps": 10,
@@ -1507,12 +1509,24 @@
     "cdr_nice": 5
   },
   "rc1_lab_debian_package": {
-    "classification": "BUILD_VERIFIED_VM_QUEUED",
+    "classification": "PASS_DEBIAN_VM_INSTALL_ACTIVE_REMOVE_GUARD_ROLLBACK_PURGE",
     "revision": "f267cb03",
     "package": "luminor-sbc-rc1-lab_0.1.0~dev1+rc1lab1_amd64.deb",
     "sha256": "d296ff58e789e058503e7b817ab8708550f8bed757de2d657e73c76f01710b4b",
     "input": "/var/tmp/luminor-rc1-systemd-input.1yr0ifIR",
-    "executor_session": 1610
+    "evidence_path": "/var/tmp/luminor-rc1-systemd-transition.20261229-114419",
+    "cdr": {"origins": 8, "records": 40},
+    "hashes": {
+      "proof/package-result.txt": "ffaf79ec90fd7fd837fc1c5951b1cc3c74744bf38dd4a96f349efae12da3b669",
+      "proof/package-install.log": "2a9735a77d52496384169788b35cce0a168a4b72422abb934bf627ff395c6f31",
+      "proof/package-payload.log": "bdc1404ed0bce4fc08ca37cbbf79106c508e5ad1c25db082d491d6b39712e297",
+      "proof/package-remove-active.log": "9e1da55f7b8f3b61a29add54fe3d00efc0e59434cbfdfaacf55f26f6058310ff",
+      "proof/package-remove.log": "57e89ae8d50481c6b0c22364128bfab9d206dc4dfe893c4e72b8ecf3240c1dc4",
+      "proof/package-units.log": "e8a4e00c0b389599311374175575f1376d8c1503bd8db5d56166a9b84812aace",
+      "proof/queue-result.json": "b30511c1b76273094f9af3399fb60a9173f69826ed50a89e8d86b1eff3728a05",
+      "proof/cdr/calls.log": "09984e2c6ed159934016764c291a6e3620d9d9486cef92b92358efc095c420b5",
+      "inputs.sha256": "3c24b08ddbe62b0bd5cad8c0bc801ca9af5d928dee213ddc0a35ef1e7264f887"
+    }
   },
   "rc1_admin_systemd_execution": {
     "revision": "2ab0fec96a710082a6c45def355fa99832c02632",
