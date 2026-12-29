@@ -73,6 +73,14 @@ O inventário de 501 pacotes do destino coincidiu byte a byte com o da VM restau
 
 As evidências ficam em `LuminorP7Recovery:/root/luminor-p7/v010-fdc94b59-postgres-port-release/cross-manifest-restore.btl2dz` e o inventário consolidado em `installed-sbom` no diretório da distribuição. [Arquivo e manifesto](v0.1.0-qualification-report.md#distribuição-interna-com-diagnóstico-postgresql)
 
+### Reboot do destino restaurado em bb730d8d
+
+A repetição restaurou o mesmo snapshot em Debian 13 QEMU e completou a chamada de controle antes de desligar a VM. O segundo boot usou os mesmos discos. O ID de boot mudou, o UUID do ext4 de observabilidade foi preservado e as unidades ficaram prontas pelo systemd. Antes de gerar tráfego novo, a comparação confirmou os três arquivos, as linhas das dez tabelas e o ELF ativo do RTPengine. O inventário antes da segunda chamada continha seis sessões, 34 eventos CDR e nove tentativas.
+
+A chamada PCMA após o reboot completou failover SIP 503 → 200, oito pacotes RTP por sentido, RTCP bilateral e BYE 200. O relay encerrou com zero sessões, e os totais passaram a sete sessões, 41 eventos CDR e 11 tentativas, com as linhas anteriores preservadas. A verificação final conferiu o mesmo hash do disco de backup.
+
+O índice em `LuminorP7Recovery:/root/luminor-p7/v010-fdc94b59-postgres-port-release/cross-manifest-reboot.51UySK` tem SHA-256 `071ab176bab685bcacc8860f837c1ce7b1f680962ecc0abbe2095b1bc5526895`. O PCAP pós-reboot tem SHA-256 `6c8a10039a48a52b22de97a07155e49e27b58ce47bf78412e70af859a1168060`, e o estado antes da chamada tem SHA-256 `0d465ff82b860c383a08c6d0d9dfbb107b90f1f3f8b8f6bd6116bf0d8c6c95de`.
+
 ## Restauração das recusas por quota em 61214f6e
 
 A origem e o destino instalaram o manifesto `61214f6e` em Debian 13 QEMU sem NIC no Ryzen. A origem publicou o perfil de conversão PCMA → Opus, registrou uma recusa por quota, reverteu a publicação e capturou o histórico `mf1` e `m3` com o PostgreSQL acessível por socket Unix. O destino usou o mesmo disco de backup, montado somente para leitura, e conferiu o hash antes e depois do restore.
