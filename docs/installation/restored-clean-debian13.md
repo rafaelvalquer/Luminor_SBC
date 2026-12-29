@@ -19,6 +19,21 @@ Os 32 pacotes distribuídos conferiram nas duas VMs. O inventário completo do d
 
 As evidências ficam em `LuminorP7Recovery:/root/luminor-p7/v010-g722-v5-integrated.rTsz2r`. A cópia de entrega inclui o inventário do destino, o SBOM instalado e seu índice.
 
+### Reboot da W2 v5 restaurada
+
+O Ryzen repetiu a restauração do mesmo backup somente leitura em Debian 13 QEMU e desligou o destino após uma chamada PCMA com failover. A segunda inicialização usou os mesmos discos, mudou o ID de boot e preservou o UUID do ext4 de observabilidade. Antes de originar nova chamada, a prova confirmou os três arquivos de configuração, as dez tabelas e o ELF ativo do RTPengine nos dois boots. O inventário após o reboot coincidiu byte a byte com os 501 pacotes usados no SBOM instalado.
+
+A chamada após o reboot completou SIP 503 → 200, oito pacotes RTP por direção, RTCP bilateral e BYE 200, com zero sessões no relay. A nova chamada preservou o histórico e elevou os totais de seis para sete sessões, de 34 para 41 CDRs e de nove para 11 tentativas. O hash do disco de backup conferiu ao final.
+
+| Evidência do reboot | SHA-256 |
+| --- | --- |
+| Índice | `84d0ad5b37bceb2d9c058bbb8d4aacc886dcc48179a64a8e4aa39fc33b71414d` |
+| PCAP da chamada | `cda47e12b63928b3c133a8d6f3a1ce51f27cbdbb8141d776e31a4781658f6f05` |
+| Estado após boot e antes da chamada | `f1ca3731b9f4a6390a46c0eb02d3327cd8a31586e61950634cf2e36027c73c01` |
+| Estado após a chamada | `1e5beee6392c5e4d8ed096a23d0a61c91dcf0adbbda98b073cf34ebd39dd2aea` |
+
+As evidências ficam em `LuminorP7Recovery:/root/luminor-p7/v010-g722-v5-reboot.RUtDDe`. O ensaio cobre o volume dedicado na topologia privada do Ryzen.
+
 ## Snapshot integral da candidata 85ad1e3f
 
 A VM de origem Debian 13 QEMU offline instalou o manifesto `85ad1e3f` no Ryzen, durante a janela exclusiva coordenada pela trava da campanha. O ensaio confirmou a ausência dos emissores opcionais durante o mascaramento do spool e sua retomada após reativá-lo. A captura incluiu a recusa por quota, o histórico de codecs, a configuração Alpha, os journals, as filas e o PostgreSQL. O manifesto de snapshot no formato 2 registrou duas sessões, sete eventos CDR, 13 mensagens SIP Ladder, duas tentativas e duas janelas RTCP, com zero conflitos e observações RTCP na captura.
