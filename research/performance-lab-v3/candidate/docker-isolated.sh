@@ -20,6 +20,8 @@ cpu_occupancy=${LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY:-0}
 sched_rtp_sample=${LUMINOR_DOCKER_SCHED_RTP_SAMPLE:-0}
 udp_stage_diagnostic=${LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC:-0}
 udp_stage_records=${LUMINOR_DOCKER_UDP_STAGE_RECORDS:-}
+udp_stage_profile=${LUMINOR_DOCKER_UDP_STAGE_PROFILE:-}
+[[ -z $udp_stage_profile || ( $udp_stage_profile == bridge-c1000 && $udp_stage_diagnostic == 1 ) ]]
 if [[ -n $udp_stage_records ]]; then
     [[ $udp_stage_diagnostic == 1 && $udp_stage_records =~ ^[1-9][0-9]{3,5}$ ]]
     ((udp_stage_records >= 8192 && udp_stage_records <= 131072))
@@ -65,9 +67,20 @@ fi
 
 if [[ $udp_stage_diagnostic == 1 ]]; then
     if [[ $profile != bridge || $full != 1 || $sample_guard != 1 || $sched_diagnostic != 1 ||
-        $sched_rtp_sample != 1 || $calls != 32 || $window != 30 || $instances != 4 || $caps != 10 ||
-        $rotate_relay_cpus != 0 ]]; then
-        printf '%s\n' 'A sonda UDP exige Bridge completo 4×1, c32/30 s, 10 CAPS, afinidade padrão, guardas e tracefs no primeiro recorte.' >&2
+        $sched_rtp_sample != 1 || $instances != 4 || $caps != 10 || $rotate_relay_cpus != 0 ]]; then
+        printf '%s\n' 'A sonda UDP exige Bridge completo 4×1, 10 CAPS, afinidade padrão, guardas e tracefs no primeiro recorte.' >&2
+        exit 2
+    fi
+    if [[ $udp_stage_profile == bridge-c1000 ]]; then
+        if [[ $machine != ryzen-wsl2-native || $calls != 1000 || $window != 120 || $shard_count != 8 ||
+            $cpu_occupancy != 1 || $quiet != 1 || $udp_stage_records != 131072 || $rtp_sample_packets != 1200000 ||
+            -n $port_reserve || $sip_order != 0 || ${LUMINOR_DOCKER_NG_DIAGNOSTIC:-0} != 0 ||
+            ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} != 1 ]]; then
+            printf '%s\n' 'O diagnóstico Bridge c1000 exige o perfil WSL nativo selado.' >&2
+            exit 2
+        fi
+    elif [[ $calls != 32 || $window != 30 ]]; then
+        printf '%s\n' 'A sonda UDP sem o perfil bridge-c1000 exige c32/30 s.' >&2
         exit 2
     fi
 fi
@@ -110,7 +123,9 @@ if [[ $sip_order == 1 ]]; then
 fi
 if [[ $sched_diagnostic == 1 ]]; then
     [[ $full == 1 && $profile == bridge && $caps == 10 && ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} == 1 ]]
-    ((calls <= 752 && window <= 120))
+    if [[ $udp_stage_profile != bridge-c1000 ]]; then
+        ((calls <= 752 && window <= 120))
+    fi
     if [[ $rotate_relay_cpus == 1 ]]; then
         [[ $instances == 4 ]]
         mode_args+=(--p4-rotate-relay-cpus)

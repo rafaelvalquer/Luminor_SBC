@@ -377,6 +377,22 @@ Para uma comparação no WSL, inicie `sample-native-other-wsl.ps1` no Windows co
 
 Para investigar as pausas RTP no executor nativo, repita o canário Bridge com `LUMINOR_NATIVE_UDP_STAGE_DIAGNOSTIC=1`, a observação externa ativa e um diretório de evidência novo. O executor usa 131.072 registros da sonda UDP, os TIDs e a ocupação por CPU do tracefs e as guardas do primeiro recorte. Audite `bridge/` com `native-rtp/audit_p4_udp_stage.py` e `capacity/audit_bridge_engine_sched.py --rtp-sample 1`, ambos em `research/performance-lab-v3/`. Passe os dois relatórios JSON ao `native-rtp/audit_p4_udp_wait.py` para correlacionar a espera do poller com o caminho UDP. O comparador rejeita esse braço instrumentado. Se a interrupção impedir a limpeza do tracefs, use o nome exato de `sched-diagnostic.json` para reconciliar a instância antes de repetir.
 
+Para investigar a pausa histórica na NG 22252, use o mesmo runtime e
+gerador selados no executor nativo, com `LUMINOR_NATIVE_UDP_STAGE_DIAGNOSTIC=bridge-c1000`
+e os argumentos `bridge 1000 120 4 10`. A admissão exige observação externa,
+oito shards, afinidades padrão, três recortes até 1.200.000 pacotes,
+scratch de 1.536 MiB e tracefs no primeiro recorte. O manifesto registra
+o perfil. O WSL usa o recorder gzip e buffer de 131.072 KiB. O braço
+Docker histórico usou buffer de 65.536 KiB.
+
+O auditor verifica os hashes, os observadores e as guardas da janela,
+localiza o maior intervalo de egresso sem pacotes com ingressos dentro
+dele e relata os estágios dos pares RTP identificáveis. A correlação
+compara os ingressos mais lentos do intervalo com a maior espera pronta
+observada do mesmo poller, incluindo incerteza do relógio e a quantidade
+de ingressos sem uma espera vinculada. Use os mesmos três comandos de
+replay do canário. O relatório do c1000 tem escopo diagnóstico.
+
 #### Executor Docker
 
 Use a imagem `console-gate.Dockerfile` e os binários e volumes do [canário integrado](../results/P4-INVENTORY.md#canário-com-cdr-e-console). Reserve as CPUs 16,18,20,22 para o SBC, 24,26,28,30 para SIPp, 14 para o executor e captura SIP, 12 para a captura RTP, 10 para compressão, 8 para PostgreSQL e 6 para Chromium. Inicie o PostgreSQL com a fixture e um volume vazio por braço. Monte o volume, os binários e o Console no contêiner SBC. Separe a área de captura do disco do projeto e confirme o espaço exigido pelo recorder. No contêiner descartável, use `NET_ADMIN`, `SYS_ADMIN` e `SYS_PTRACE` para controlar namespaces e permitir a leitura de mapas e memória do OpenSIPS com UID dedicado. Mantenha `--network none`.

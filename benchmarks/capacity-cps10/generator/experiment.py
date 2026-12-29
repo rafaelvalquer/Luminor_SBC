@@ -594,7 +594,7 @@ def main() -> int:
     parser.add_argument("--bridge-udp-stage-records", type=int,
                         help="capacidade da sonda UDP P4 em registros")
     parser.add_argument("--bridge-udp-stage-so", type=Path,
-                        help="sonda UDP isolada no primeiro recorte Bridge completo c32")
+                        help="sonda UDP isolada no primeiro recorte Bridge completo")
     parser.add_argument("--bridge-sched-buffer-kib", type=int, default=None,
                         help="buffer tracefs por CPU, em KiB")
     parser.add_argument("--bridge-sched-cpu-occupancy", action="store_true",
@@ -672,8 +672,13 @@ def main() -> int:
         or args.rtpengine_p6_recv_batch or args.rtpengine_epoll_observer
     ):
         parser.error("--bridge-engine-sched exige Bridge exploratório em loopback e sem observadores de dataplane concorrentes")
+    udp_stage_profile = os.environ.get("LUMINOR_DOCKER_UDP_STAGE_PROFILE", "")
+    if udp_stage_profile and (udp_stage_profile != "bridge-c1000" or args.bridge_udp_stage_so is None):
+        parser.error("O perfil diagnóstico UDP exige a sonda e aceita somente bridge-c1000")
+    udp_stage_c1000 = udp_stage_profile == "bridge-c1000"
     if args.bridge_engine_sched and args.p4_instances and (
-        not args.p4_full_services or args.calls > 752 or args.window > 120 or args.caps != 10
+        not args.p4_full_services or (args.calls > 752 and not udp_stage_c1000)
+        or args.window > 120 or args.caps != 10
     ):
         parser.error("tracefs P4 exige SBC completo, 10 CAPS, até c752 e até 120 s")
     if args.bridge_sched_rtp_sample is not None and (
@@ -685,13 +690,32 @@ def main() -> int:
             not args.bridge_udp_stage_so
             or not bridge_udp_probe.RECORDS <= args.bridge_udp_stage_records <= bridge_udp_probe.MAX_RECORDS):
         parser.error("--bridge-udp-stage-records exige sonda UDP e capacidade de 8192 a 131072")
-    if args.bridge_udp_stage_so is not None and (
-        mode != "bridge" or not args.p4_full_services or args.p4_instances != 4
-        or args.calls != 32 or args.caps != 10 or args.window != 30 or not args.bridge_engine_sched
-        or args.bridge_sched_rtp_sample != 1 or args.p4_rotate_relay_cpus
-        or not args.p4_sample_guard or args.rtp_capture != "sample" or args.rtp_sample_seconds != 1.2
-    ):
-        parser.error("--bridge-udp-stage-so exige Bridge completo c32 4×1 a 10 CAPS por 30 s, tracefs no primeiro recorte e guardas RTP")
+    if args.bridge_udp_stage_so is not None:
+        if (
+            mode != "bridge" or not args.p4_full_services or args.p4_instances != 4
+            or args.caps != 10 or not args.bridge_engine_sched or args.bridge_sched_rtp_sample != 1
+            or args.p4_rotate_relay_cpus or not args.p4_sample_guard
+            or args.rtp_capture != "sample" or args.rtp_sample_seconds != 1.2
+        ):
+            parser.error("--bridge-udp-stage-so exige Bridge completo 4×1 a 10 CAPS, tracefs no primeiro recorte e guardas RTP")
+        if udp_stage_c1000:
+            if (
+                args.machine != "ryzen-wsl2-native" or (args.calls, args.window, args.shards) != (1000, 120, 8)
+                or args.bridge_udp_stage_records != bridge_udp_probe.MAX_RECORDS or not args.bridge_sched_cpu_occupancy
+                or (args.rtp_sample_packets, args.rtp_sample_count) != (1200000, 3)
+                or parse_cpus(args.sbc_cpus) != [16, 18, 20, 22] or parse_cpus(args.gen_cpus) != [24, 26, 28, 30]
+                or args.uac_cpus is not None or args.uas_cpus is not None or args.tcpdump_cpu != 14
+                or args.p4_native_selection or args.p4_port_reserve_pct != 25 or not args.p4_rtp_quiet
+                or tuning or args.rtpengine_threads is not None or args.sip_process_order
+                or args.settle != 5 or args.repeat != 1
+                or args.capture != "sip" or not args.keep_full_pcap or not args.strict_measurement
+                or os.environ.get("LUMINOR_DOCKER_CLOCK_CONTROL") != "1"
+                or os.environ.get("LUMINOR_DOCKER_WIRE") != "1"
+                or os.environ.get("LUMINOR_DOCKER_NG_DIAGNOSTIC", "0") != "0"
+            ):
+                parser.error("bridge-c1000 exige o perfil WSL nativo selado, c1000/120 s, oito shards e 131072 slots")
+        elif (args.calls, args.window) != (32, 30):
+            parser.error("--bridge-udp-stage-so sem perfil bridge-c1000 exige c32/30 s")
     if args.bridge_sched_rtp_sample is not None and args.rtp_sample_seconds is not None:
         duration = args.rtp_sample_seconds
         if not 0 < duration <= P4_SCHED_SLICE_S - 2 * (P4_SCHED_RTP_MARGIN_S + rtp_guard_s):
@@ -1190,6 +1214,8 @@ def main() -> int:
                 if args.bridge_udp_stage_so and port == bridge_udp_probe.NG_PORT:
                     library = args.bridge_udp_stage_so.resolve(strict=True)
                     evidence = result["bridge_udp_stage"] = {"library_sha256": digest(library)}
+                    if udp_stage_c1000:
+                        evidence["profile"] = udp_stage_profile
                     udp_stage = bridge_udp_probe.UdpProbe(
                         library, Path(relay_binary).resolve(strict=True), daemon, evidence,
                         capacity=args.bridge_udp_stage_records or bridge_udp_probe.RECORDS)

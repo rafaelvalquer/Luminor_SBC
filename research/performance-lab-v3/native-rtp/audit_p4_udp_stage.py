@@ -2,6 +2,7 @@
 """Concilia os eventos UDP de uma instância P4 com a primeira amostra RTP."""
 
 import argparse
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 import json
@@ -30,12 +31,48 @@ class P4WirePacket(WirePacket):
     peer: str
 
 
+def verify_c1000_profile(directory, result, arm):
+    parameters = result["parameters"]
+    profile = arm.get("profile")
+    if profile is None and parameters.get("target_calls", 32) == 32:
+        return
+    if (profile != "bridge-c1000" or result["machine"] != "ryzen-wsl2-native"
+            or (parameters["target_calls"], parameters["window_s"], parameters["caps"],
+                parameters["shard_count"]) != (1000, 120, 10, 8)
+            or parameters["sbc_cpus"] != [16, 18, 20, 22]
+            or len(result["p4"]["daemons"]) != 4 or len(result["rtp_samples"]) != 3
+            or any(sample["packet_cap"] != 1_200_000 for sample in result["rtp_samples"])
+            or arm.get("buffer_capacity") != MAX_BUFFER_CAPACITY
+            or arm["arm_end_monotonic_ns"] - arm["arm_start_monotonic_ns"] != 1_700_000_000):
+        raise ValueError("resultado fora do perfil diagnóstico Bridge c1000 selado")
+    result_path = directory / "result.json"
+    matches = [line for line in (directory / "manifest.sha256").read_text().splitlines()
+               if line.endswith("  result.json")]
+    if matches != [f"{digest(result_path)}  result.json"]:
+        raise ValueError("resultado Bridge c1000 diverge do manifesto")
+    run = directory.parent
+    if (run / "invalidated-host-observation.txt").exists():
+        raise ValueError("observador invalidou o diagnóstico Bridge c1000")
+    declarations = (run / "native-inputs.txt").read_text().splitlines()
+    if [line for line in declarations if line.startswith("udp_stage_profile ")] != [
+        "udp_stage_profile bridge-c1000"
+    ] or "udp_stage_diagnostic 1" not in declarations:
+        raise ValueError("manifesto nativo diverge do perfil Bridge c1000")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "candidate"))
+    from audit_docker_pair import reject_observed_host_contention
+
+    for name, external in (("native-host-observations.tsv", False), ("native-external-host-observations.tsv", True)):
+        reject_observed_host_contention(run / name, result["window"], require_coverage=True,
+                                        native=True, external=external)
+
+
 def manifest(directory):
     result = json.loads((directory / "result.json").read_bytes())
     arm = result["bridge_udp_stage"]
     if (result["mode"] != "bridge" or arm["ng_port"] != TARGET_NG or arm["sample"] != 1
             or arm["events_file"] != "bridge-udp-events.bin" or arm["address"] != TARGET_IP):
         raise ValueError("esperada coleta da primeira amostra Bridge na instância NG 22252")
+    verify_c1000_profile(directory, result, arm)
     daemons = result["p4"]["daemons"]
     target = [daemon for daemon in daemons if daemon["ng_port"] == TARGET_NG]
     if len(target) != 1:
@@ -246,7 +283,48 @@ def payload_counts(observations):
     return counts
 
 
-def match_observations(wires, events, bounds, opposite_peers):
+def longest_active_egress_gap(wires, bounds):
+    """Localiza a maior pausa de egresso do daemon com pelo menos um ingresso."""
+    start, end = bounds
+    ingress = sorted(packet.realtime_ns for (stage, _, _), packets in wires.items() if stage == "recv"
+                     for packet in packets if start + EDGE_NS <= packet.realtime_ns < end - EDGE_NS)
+    egress = sorted((packet.realtime_ns, packet.record) for (stage, _, _), packets in wires.items() if stage == "send"
+                    for packet in packets if start + EDGE_NS <= packet.realtime_ns < end - EDGE_NS)
+    best = None
+    for (left, left_record), (right, right_record) in zip(egress, egress[1:]):
+        if right <= left or (best is not None and right - left <= best["duration_ns"]):
+            continue
+        count = bisect_left(ingress, right) - bisect_right(ingress, left)
+        if count:
+            best = {"realtime_ns": [left, right], "duration_ns": right - left,
+                    "egress_pcap_records": [left_record, right_record], "ingress_packets": count}
+    return best
+
+
+def egress_from_other_daemons(pcap, daemons, gap):
+    """Conta o egresso PCMA dos outros daemons durante a pausa medida."""
+    others = {daemon["ng_port"]: range(daemon["port_min"], daemon["port_max"] + 1)
+              for daemon in daemons if daemon["ng_port"] != TARGET_NG}
+    counts = {port: 0 for port in others}
+    left, right = gap["realtime_ns"]
+    for at, frame in pcap_records(pcap, minimum=14, maximum=65535):
+        if not left < at < right:
+            continue
+        udp = _ipv4_udp(frame, 1)
+        if udp is None:
+            continue
+        src, _, sport, _, payload, _ = udp
+        if src != TARGET_IP or len(payload) != RTP_BYTES or payload[0] != 0x80 or payload[1] & 127 != 8:
+            continue
+        matches = [port for port, ports in others.items() if sport in ports]
+        if len(matches) > 1:
+            raise ValueError("egresso de outra instância tem atribuição ambígua")
+        if matches:
+            counts[matches[0]] += 1
+    return counts
+
+
+def match_observations(wires, events, bounds, opposite_peers, *, gap=None):
     counts = {}
     metrics = defaultdict(list)
     recv_outliers = []
@@ -302,6 +380,7 @@ def match_observations(wires, events, bounds, opposite_peers):
         counts[stage] = dict(totals)
 
     pipeline = Counter()
+    gap_metrics = defaultdict(list)
     for (stage, payload), (wire_in, recv) in unique_payloads.items():
         if stage != "recv" or ("send", payload) not in unique_payloads:
             continue
@@ -317,6 +396,19 @@ def match_observations(wires, events, bounds, opposite_peers):
         metrics["recv_return_to_send_entry"].append(send.before_ns - recv.after_ns)
         metrics["ingress_to_egress"].append(wire_out.realtime_ns - wire_in.realtime_ns)
         pipeline["measured"] += 1
+        if gap and gap["realtime_ns"][0] < wire_in.realtime_ns < gap["realtime_ns"][1]:
+            gap_metrics["ingress_to_recv_return"].append(recv.realtime_ns - wire_in.realtime_ns)
+            gap_metrics["recv_return_to_send_entry"].append(send.before_ns - recv.after_ns)
+            gap_metrics["send_entry_to_egress"].append(wire_out.realtime_ns - send.before_ns - send.offset_ns)
+    if gap:
+        gap["paired_pipeline_delays_ns"] = {
+            name: {"samples": len(values), **summarize(values)} for name, values in gap_metrics.items()
+        }
+        left, right = gap["realtime_ns"]
+        gap["longest_ingress_to_recv_return"] = sorted(
+            (row for row in recv_outliers if left < row["ingress_realtime_ns"] < right),
+            key=lambda row: (-row["delay_ns"], row["pcap_record"]),
+        )[:5]
     summarized = {name: {"samples": len(values), **summarize(values)} for name, values in metrics.items()}
     return (counts, summarized, dict(pipeline),
             sorted(recv_outliers, key=lambda row: (-row["delay_ns"], row["pcap_record"]))[:5])
@@ -339,11 +431,16 @@ def audit(directory):
     meta = json.loads(meta_path.read_bytes())
     tid_mapping, mapped, uncertainty = trace_bindings(meta, arm, bounds, tids)
     wires, records = wire_observations(pcap, capture_log, ports, opposite_peers)
-    stages, delays, pipeline, outliers = match_observations(wires, events, bounds, opposite_peers)
+    high_profile = arm.get("profile") == "bridge-c1000"
+    gap = longest_active_egress_gap(wires, bounds) if high_profile else None
+    if gap:
+        gap["other_daemon_egress_packets"] = egress_from_other_daemons(pcap, result["p4"]["daemons"], gap)
+    stages, delays, pipeline, outliers = match_observations(wires, events, bounds, opposite_peers, gap=gap)
     host_tid = {row["local_tid"]: row["host_tid"] for row in tid_mapping}
-    for row in outliers:
+    for row in outliers + (gap["longest_ingress_to_recv_return"] if gap else []):
         row["host_tid"] = host_tid[row["local_tid"]]
     return {
+        **({"diagnostic_profile": arm["profile"], "longest_active_egress_gap": gap} if high_profile else {}),
         "status": "PASS", "scope": "first_bridge_p4_pcma_window_ng22252",
         "capacity_eligible": False,
         "ng_port": TARGET_NG, "address": TARGET_IP, "port_range": [ports.start, ports.stop - 1],

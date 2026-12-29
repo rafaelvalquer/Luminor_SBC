@@ -8,6 +8,22 @@ from pathlib import Path
 from audit_bridge_udp_stage import digest
 
 
+def overlap_bounds(packet, wait, offsets, uncertainty):
+    low, high = offsets
+    start, end = wait["window_monotonic_ns"]
+    at = packet["ingress_realtime_ns"]
+    received = packet["recv_return_monotonic_ns"]
+    last_ingress = at - low + uncertainty
+    first_ingress = at - high - uncertainty
+    return {
+        **packet,
+        "estimated_overlap_ns": max(0, min(received, end) - max(at - high, start)),
+        "overlap_lower_bound_ns": max(0, min(received, end) - max(last_ingress, start)),
+        "overlap_upper_bound_ns": max(0, min(received, end) - max(first_ingress, start)),
+        "recv_entry_after_dispatch_ns": packet["recv_enter_monotonic_ns"] - end,
+    }
+
+
 def correlate(udp, scheduler):
     if udp["status"] != "PASS" or udp["scope"] != "first_bridge_p4_pcma_window_ng22252":
         raise ValueError("Relatório UDP fora do escopo.")
@@ -23,29 +39,33 @@ def correlate(udp, scheduler):
         raise ValueError("Auditores registraram incertezas de relógio diferentes.")
     waits = {row["host_tid"]: row for row in window["cpu_occupancy"]["poller_longest_waits"]
              if row["ng_port"] == udp["ng_port"] and not row["window_clipped"]}
-    low, high = udp["wall_clock_offset_ns"]
-    rows = []
-    for packet in udp["longest_unique_ingress_to_recv_return"]:
-        wait = waits[packet["host_tid"]]
-        start, end = wait["window_monotonic_ns"]
-        at = packet["ingress_realtime_ns"]
-        received = packet["recv_return_monotonic_ns"]
-        last_ingress = at - low + uncertainty
-        first_ingress = at - high - uncertainty
-        rows.append({
-            **packet,
-            "estimated_overlap_ns": max(0, min(received, end) - max(at - high, start)),
-            "overlap_lower_bound_ns": max(0, min(received, end) - max(last_ingress, start)),
-            "overlap_upper_bound_ns": max(0, min(received, end) - max(first_ingress, start)),
-            "recv_entry_after_dispatch_ns": packet["recv_enter_monotonic_ns"] - end,
-        })
-    if not rows:
+    offsets = udp["wall_clock_offset_ns"]
+    high_profile = udp.get("diagnostic_profile") == "bridge-c1000"
+    outliers = udp["longest_unique_ingress_to_recv_return"]
+    rows = [overlap_bounds(packet, waits[packet["host_tid"]], offsets, uncertainty)
+            for packet in outliers if not high_profile or packet["host_tid"] in waits]
+    if not rows and not high_profile:
         raise ValueError("Sem pacotes únicos para correlacionar.")
-    return {
+    report = {
         "status": "PASS", "scope": "overlap_not_causal_attribution", "capacity_eligible": False,
         "ng_port": udp["ng_port"], "clock_uncertainty_used_ns": uncertainty,
         "poller_waits": list(waits.values()), "packets": rows,
     }
+    if high_profile:
+        report["packets_without_wait"] = len(outliers) - len(rows)
+        gap = udp["longest_active_egress_gap"]
+        report["longest_active_egress_gap"] = None
+        if gap is not None:
+            candidates = gap["longest_ingress_to_recv_return"]
+            pinned = [overlap_bounds(packet, waits[packet["host_tid"]], offsets, uncertainty)
+                      for packet in candidates if packet["host_tid"] in waits]
+            report["longest_active_egress_gap"] = {
+                **gap,
+                "comparison": "poller_longest_ready_interval_only",
+                "packets_with_wait": pinned,
+                "packets_without_wait": len(candidates) - len(pinned),
+            }
+    return report
 
 
 def main():

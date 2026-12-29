@@ -20,16 +20,39 @@ shift 6
 external=${LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS:-}
 [[ -z $external || ( $external == /* && -f $external && -r $external ) ]]
 udp_diagnostic=${LUMINOR_NATIVE_UDP_STAGE_DIAGNOSTIC:-0}
-[[ $udp_diagnostic == 0 || $udp_diagnostic == 1 ]]
+udp_profile=
+scratch_mib=1024
+case "$udp_diagnostic" in
+    0) ;;
+    1) udp_calls=32; udp_window=30 ;;
+    bridge-c1000)
+        udp_diagnostic=1
+        udp_profile=bridge-c1000
+        udp_calls=1000
+        udp_window=120
+        scratch_mib=1536
+        if [[ ${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-1200000} != 1200000 ]]; then
+            printf '%s\n' 'O diagnóstico Bridge c1000 exige 1.200.000 pacotes por recorte.' >&2
+            exit 2
+        fi
+        ;;
+    *) printf '%s\n' 'Selecione 0, 1 ou bridge-c1000 para a sonda UDP nativa.' >&2; exit 2 ;;
+esac
 diagnostic_env=(LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=0 LUMINOR_DOCKER_UDP_STAGE_RECORDS=
-    LUMINOR_DOCKER_SCHED_DIAGNOSTIC=0 LUMINOR_DOCKER_SCHED_RTP_SAMPLE=0 LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=0)
+    LUMINOR_DOCKER_UDP_STAGE_PROFILE= LUMINOR_DOCKER_SCHED_DIAGNOSTIC=0
+    LUMINOR_DOCKER_SCHED_RTP_SAMPLE=0 LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=0)
 if [[ $udp_diagnostic == 1 ]]; then
-    if [[ $1 != bridge || $2 != 32 || $3 != 30 || $4 != 4 || $5 != 10 || -z $external ]]; then
-        printf '%s\n' 'A sonda UDP nativa exige Bridge 4×1, c32/30 s, 10 CAPS e observação externa.' >&2
+    if [[ $1 != bridge || $2 != "$udp_calls" || $3 != "$udp_window" || $4 != 4 || $5 != 10 || -z $external ]]; then
+        printf 'A sonda UDP nativa exige Bridge 4×1, c%s/%s s, 10 CAPS e observação externa.\n' \
+            "$udp_calls" "$udp_window" >&2
         exit 2
     fi
     diagnostic_env=(LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=1 LUMINOR_DOCKER_UDP_STAGE_RECORDS=131072
-        LUMINOR_DOCKER_SCHED_DIAGNOSTIC=1 LUMINOR_DOCKER_SCHED_RTP_SAMPLE=1 LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=1)
+        LUMINOR_DOCKER_UDP_STAGE_PROFILE="$udp_profile" LUMINOR_DOCKER_SCHED_DIAGNOSTIC=1
+        LUMINOR_DOCKER_SCHED_RTP_SAMPLE=1 LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=1)
+    if [[ $udp_profile == bridge-c1000 ]]; then
+        diagnostic_env+=(LUMINOR_DOCKER_RTP_SAMPLE_PACKETS=1200000)
+    fi
 fi
 
 if [[ -z ${LUMINOR_NATIVE_PARENT_NET:-} ]]; then
@@ -56,6 +79,9 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
     printf 'revision %s\n' "${LUMINOR_NATIVE_REVISION:-unavailable}"
     printf 'rootfs_packages_sha256 %s\n' "$(sha256sum "$evidence/native-rootfs-packages.tsv" | cut -d ' ' -f 1)"
     printf 'udp_stage_diagnostic %s\n' "$udp_diagnostic"
+    if [[ $udp_profile == bridge-c1000 ]]; then
+        printf 'udp_stage_profile %s\nscratch_mib %s\nrtp_sample_packets 1200000\n' "$udp_profile" "$scratch_mib"
+    fi
     sha256sum "$here/run-full-sbc-native.sh" "$evidence/runner.sh" "$sipp" "$runtime/SHA256SUMS"
     sha256sum "$services"/{admin-bootstrap,cdr-spool,management-api,node-agent}
     sha256sum "$console/dist/index.html" "$console/node_modules/playwright/package.json"
@@ -88,7 +114,7 @@ mount --bind "$evidence" "$root/evidence"
 mount -t tmpfs -o size=512m,mode=1777 tmpfs "$root/tmp"
 mount -t tmpfs -o size=160m,mode=1777 tmpfs "$root/dev/shm"
 mount -t tmpfs -o size=96m,mode=755 tmpfs "$root/shared"
-mount -t tmpfs -o size=1024m,mode=755 tmpfs "$root/scratch"
+mount -t tmpfs -o "size=${scratch_mib}m,mode=755" tmpfs "$root/scratch"
 mount -t tmpfs -o size=8m,mode=755 tmpfs "$root/clock-bin"
 
 pg_pid=
