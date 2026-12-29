@@ -2067,7 +2067,14 @@
     "generator_cpus": 4,
     "instances": 4,
     "pool_ranges": [[19000, 21999], [22254, 25253], [25254, 28253], [28254, 31253]],
-    "offline_tests_passed": 38
+    "offline_tests_passed": 38,
+    "udp_namespace_preflight": {
+      "status": "PASS",
+      "media_bind_count": 12000,
+      "control_bind_count": 6,
+      "ephemeral_ports": [32768, 60999],
+      "fixture_sha256": "3f90e0d5ad5e7c2318900929ddbc8ba28c63313f571e336ad6c832dcb5b04506"
+    }
   },
   "rc1_g729_c2000_v381": {
     "classification": "PASS_EXECUTOR_PENDING_INDEPENDENT_AUDIT",
@@ -2106,7 +2113,11 @@
     "instances": 4,
     "sipp_processes_observed": 8,
     "executor_session": 84740,
-    "audit_queue_session": 69250,
+    "audit_session": 41900,
+    "audit_superseded_wait_session": 69250,
+    "audit_workdir_name": "c2000-audit.vgVFNwvy",
+    "audit_completed_gates": ["manifest", "delete", "payload-1", "payload-2", "payload-3"],
+    "audit_launcher_sha256": "44c59cfcd7bc40a9664c63318584a214140f1672072b4fe700227a3dcb523273",
     "run_id": "20261229-191539",
     "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c2000-w300-4x1-rc1-sipp-v381-20261229-191539"
   },
