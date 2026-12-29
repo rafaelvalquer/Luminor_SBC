@@ -4,6 +4,8 @@ O relatório parcial reúne as provas das candidatas, os manifestos verificados 
 
 A Hostinger instalou o manifesto W2 v5 `53499f7a` após autorização de transferência. Quatro chamadas PCMA em loopback passaram na instalação inicial, após reboot, após publicação e após rollback. A API autenticada confirmou o Ladder e o relay terminou sem sessões. O reboot preservou os cinco CDRs e as dez mensagens Ladder da primeira chamada, o volume ext4 e os hashes de configuração. [Instalação e provas funcionais](docs/installation/v0.1.0-qualification-report.md#instalação-e-chamadas-da-w2-v5-na-hostinger)
 
+A mesma instalação completou PCMA com PBX e operadora em namespaces privados separados. O SBC entregou 200 pacotes por ponta, sem tráfego direto entre os peers. A repetição confirmou a restauração das rotas e das regras nftables e a API devolveu seis chamadas completas, incluindo as duas rodadas roteadas, e zero sessões de mídia. [Prova com peers roteados](docs/installation/v0.1.0-qualification-report.md#peers-privados-roteados-na-hostinger)
+
 O ELF RTPengine da W2 v5 passou a checagem local de ligação com as quatro bibliotecas FFmpeg 7.1.6 disponíveis na Hostinger. O mesmo ELF foi confirmado em execução durante a prova PCMA na VPS. [Versões e evidências](docs/installation/v0.1.0-qualification-report.md#volume-persistente-na-hostinger)
 
 O README aponta para a candidata W2 v5. Os comandos do guia passaram com o arquivo `53499f7a` e verificaram o tar, o manifesto do instalador e os índices de distribuição, pacotes e recuperação. O controle com um arquivo inválido foi recusado antes da extração. [Verificação da candidata](docs/installation/unified-debian13.md#verificar-a-candidata-w2-v5)
