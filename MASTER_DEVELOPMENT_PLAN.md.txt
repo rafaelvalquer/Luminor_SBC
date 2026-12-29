@@ -3025,6 +3025,8 @@ O relatório de qualificação vincula as provas de distribuição, os avisos de
 
 O manifesto interno `fdc94b59` reúne provas de instalação por SSH, Console 2.0, publicação, continuidade de telefonia, restauração e empacotamento. Os critérios abaixo conservam na matriz a topologia e o escopo de cada ensaio. A promoção externa depende da conclusão dos controles da topologia candidata. [Prova integrada](docs/installation/v0.1.0-qualification-report.md#ssh-console-política-e-recuperação-em-fdc94b59) · [Notas da candidata](CHANGELOG.md#v010--candidata-interna-fdc94b59)
 
+A distribuição interna `bb730d8d` reutiliza os binários e os pacotes de `fdc94b59` e incorpora o diagnóstico de porta do PostgreSQL. O arquivo e o SBOM foram reproduzidos, e a nova distribuição passou instalação offline e chamada de controle no Ryzen. [Composição e hashes](docs/installation/v0.1.0-qualification-report.md#distribuição-interna-com-diagnóstico-postgresql)
+
 1. Provisionar uma VM Debian Linux Minimal limpa.
 2. Acessar o servidor via SSH.
 3. Executar o instalador automatizado.
