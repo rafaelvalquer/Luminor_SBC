@@ -297,6 +297,8 @@ Em quatro vCPUs, os pontos completos aprovados do Bridge equivalem a 188 chamada
 
 ### Hostinger, duas vCPUs SBC e duas para geração
 
+A campanha `HOSTINGER-NEW-ENGINE-20261228` fixou as 15 rodadas e vinculou cada controle histórico aprovado ao resultado bruto. O preflight encontrou 894 MiB livres no único volume de dados. A reinstalação autorizada depende de preservar as evidências fora da VPS. [Campanha, manifesto e estado](HOSTINGER-LEGACY-VS-NEW-ENGINE.md)
+
 | Modalidade | Legado A a 10 CAPS | CPU e RSS no legado A | Qualidade amostral no legado | Candidata e situação |
 | --- | --- | --- | --- | --- |
 | Bridge | c2000, 3×1800 s | 82,776–88,143%, 301,76–316,69 MiB | SIP p99 30,473–137,038 ms. RTP p99 11,051–48,399 ms, zero perdas amostrais | Sem par monomodo da candidata. Gerador historicamente até 94,889% |

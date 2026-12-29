@@ -1,0 +1,662 @@
+{
+  "schema": 1,
+  "campaign": "HOSTINGER-NEW-ENGINE-20261228",
+  "status": "BLOCKED_PREFLIGHT",
+  "historical_revision": "3dc3922265982c3d118e52e5fbaa35b042e61593",
+  "topology": {
+    "cpu_model": "AMD EPYC 9355P",
+    "sbc_cpus": [
+      0,
+      1
+    ],
+    "generator_cpus": [
+      2,
+      3
+    ],
+    "postgres_budget": "pending verification"
+  },
+  "preflight": {
+    "observed_utc": "2026-12-29T00:23:12Z",
+    "root_free_mib": 894,
+    "var_tmp_used_gib_rounded": 184,
+    "separate_evidence_volume": false,
+    "visible_load_processes": 0,
+    "completed_runs": 0
+  },
+  "cases": [
+    {
+      "mode": "bridge",
+      "calls": 2000,
+      "caps": 10,
+      "window_s": 1800,
+      "history": [
+        {
+          "repeat": 1,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/bridge/c2000/w1800-r1/result.json",
+          "sha256": "f3ce9b4739a521282e4ffaf5ab46f006c5818a0b3b32bab6e33e9fee870bf4e4",
+          "classification": "PASS",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 3,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 2048,
+            "mode_spec": {
+              "uac_codec": "PCMA",
+              "uas_codec": "PCMA",
+              "ng_port": 2223,
+              "rc2_engine": null,
+              "relay_policy": "bridge"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 87.347,
+            "sbc_rss_peak_mb": 316.69,
+            "setup_p99_ms": 137.038,
+            "rtp_forward_delay_p95_ms": 41.631,
+            "rtp_forward_delay_p99_ms": 48.399,
+            "host_steal_avg_pct": 1.166
+          }
+        },
+        {
+          "repeat": 2,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/bridge/c2000/w1800-r2/result.json",
+          "sha256": "16a01cf6c96c145cd03c432eafd89bb89422411391135b7dc4e217ae86750012",
+          "classification": "PASS",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 3,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 2048,
+            "mode_spec": {
+              "uac_codec": "PCMA",
+              "uas_codec": "PCMA",
+              "ng_port": 2223,
+              "rc2_engine": null,
+              "relay_policy": "bridge"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 88.143,
+            "sbc_rss_peak_mb": 301.76,
+            "setup_p99_ms": 38.217,
+            "rtp_forward_delay_p95_ms": 37.787,
+            "rtp_forward_delay_p99_ms": 44.569,
+            "host_steal_avg_pct": 0.829
+          }
+        },
+        {
+          "repeat": 3,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/bridge/c2000/w1800-r3/result.json",
+          "sha256": "fc49601c9f2bd0fcca4ffbf2a4153198c14c50f4b5d6694dc3b6042c1c637f00",
+          "classification": "PASS",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 3,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 2048,
+            "mode_spec": {
+              "uac_codec": "PCMA",
+              "uas_codec": "PCMA",
+              "ng_port": 2223,
+              "rc2_engine": null,
+              "relay_policy": "bridge"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 82.776,
+            "sbc_rss_peak_mb": 306.86,
+            "setup_p99_ms": 30.473,
+            "rtp_forward_delay_p95_ms": 8.233,
+            "rtp_forward_delay_p99_ms": 11.051,
+            "host_steal_avg_pct": 0.652
+          }
+        }
+      ],
+      "rejected_history": [],
+      "candidate_topology": null,
+      "candidate_sha256": null,
+      "runs": [
+        {
+          "id": "HOSTINGER-NEW-ENGINE-20261228/bridge/r1",
+          "status": "PENDING_PREFLIGHT",
+          "evidence_sha256": null
+        },
+        {
+          "id": "HOSTINGER-NEW-ENGINE-20261228/bridge/r2",
+          "status": "PENDING_PREFLIGHT",
+          "evidence_sha256": null
+        },
+        {
+          "id": "HOSTINGER-NEW-ENGINE-20261228/bridge/r3",
+          "status": "PENDING_PREFLIGHT",
+          "evidence_sha256": null
+        }
+      ]
+    },
+    {
+      "mode": "passthrough_g711",
+      "calls": 1000,
+      "caps": 10,
+      "window_s": 1800,
+      "history": [
+        {
+          "repeat": 1,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/passthrough_g711/c1000/w1800-r1/result.json",
+          "sha256": "46728d1d913b948ae65249b8c885deb3dc6e96b22fd664070cf63c4e55f2d572",
+          "classification": "PASS",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 2,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 512,
+            "mode_spec": {
+              "uac_codec": "PCMU",
+              "uas_codec": "PCMU",
+              "ng_port": 2223,
+              "rc2_engine": null,
+              "relay_policy": "bridge"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 53.134,
+            "sbc_rss_peak_mb": 1149.18,
+            "setup_p99_ms": 53.981,
+            "rtp_forward_delay_p95_ms": 2.881,
+            "rtp_forward_delay_p99_ms": 6.392,
+            "host_steal_avg_pct": 5.613
+          }
+        },
+        {
+          "repeat": 2,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/passthrough_g711/c1000/w1800-r2/result.json",
+          "sha256": "046b2318cff3a1f6ae71d7ea8a5dfee83c87745ba6ecfe9d237466629936ceb3",
+          "classification": "PASS",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 2,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 512,
+            "mode_spec": {
+              "uac_codec": "PCMU",
+              "uas_codec": "PCMU",
+              "ng_port": 2223,
+              "rc2_engine": null,
+              "relay_policy": "bridge"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 52.428,
+            "sbc_rss_peak_mb": 1152.53,
+            "setup_p99_ms": 83.697,
+            "rtp_forward_delay_p95_ms": 4.569,
+            "rtp_forward_delay_p99_ms": 7.347,
+            "host_steal_avg_pct": 5.268
+          }
+        },
+        {
+          "repeat": 3,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/passthrough_g711/c1000/w1800-r3/result.json",
+          "sha256": "5392d05638e35374060e9cb3fedbde455c74c12aa884259745512a27357b9855",
+          "classification": "PASS",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 2,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 512,
+            "mode_spec": {
+              "uac_codec": "PCMU",
+              "uas_codec": "PCMU",
+              "ng_port": 2223,
+              "rc2_engine": null,
+              "relay_policy": "bridge"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 51.568,
+            "sbc_rss_peak_mb": 1156.98,
+            "setup_p99_ms": 87.05,
+            "rtp_forward_delay_p95_ms": 3.009,
+            "rtp_forward_delay_p99_ms": 5.522,
+            "host_steal_avg_pct": 5.622
+          }
+        }
+      ],
+      "rejected_history": [],
+      "candidate_topology": null,
+      "candidate_sha256": null,
+      "runs": [
+        {
+          "id": "HOSTINGER-NEW-ENGINE-20261228/passthrough_g711/r1",
+          "status": "PENDING_PREFLIGHT",
+          "evidence_sha256": null
+        },
+        {
+          "id": "HOSTINGER-NEW-ENGINE-20261228/passthrough_g711/r2",
+          "status": "PENDING_PREFLIGHT",
+          "evidence_sha256": null
+        },
+        {
+          "id": "HOSTINGER-NEW-ENGINE-20261228/passthrough_g711/r3",
+          "status": "PENDING_PREFLIGHT",
+          "evidence_sha256": null
+        }
+      ]
+    },
+    {
+      "mode": "passthrough_g729",
+      "calls": 1000,
+      "caps": 10,
+      "window_s": 1800,
+      "history": [
+        {
+          "repeat": 3,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/passthrough_g729/c1000/w1800-r3/result.json",
+          "sha256": "d502d88f6f2411b4133b69f15b97000b6bcfbaf44e717a74a2a38a36d170cfe8",
+          "classification": "PASS",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 2,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 512,
+            "mode_spec": {
+              "uac_codec": "G729",
+              "uas_codec": "G729",
+              "ng_port": 2223,
+              "rc2_engine": null,
+              "relay_policy": "bridge"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 55.73,
+            "sbc_rss_peak_mb": 1152.83,
+            "setup_p99_ms": 73.067,
+            "rtp_forward_delay_p95_ms": 4.181,
+            "rtp_forward_delay_p99_ms": 7.044,
+            "host_steal_avg_pct": 7.885
+          }
+        },
+        {
+          "repeat": 4,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/passthrough_g729/c1000/w1800-r4/result.json",
+          "sha256": "c8b49fb39a9c112dc3674420befc9becba68063d2ad66d0c5b908d30581885c7",
+          "classification": "PASS",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 2,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 512,
+            "mode_spec": {
+              "uac_codec": "G729",
+              "uas_codec": "G729",
+              "ng_port": 2223,
+              "rc2_engine": null,
+              "relay_policy": "bridge"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 49.444,
+            "sbc_rss_peak_mb": 1147.05,
+            "setup_p99_ms": 78.614,
+            "rtp_forward_delay_p95_ms": 4.57,
+            "rtp_forward_delay_p99_ms": 6.65,
+            "host_steal_avg_pct": 4.576
+          }
+        },
+        {
+          "repeat": 5,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/passthrough_g729/c1000/w1800-r5/result.json",
+          "sha256": "894496f7dd687c82b3283ae777fb592e0f94920ec72745b8dcb69ce4ad039705",
+          "classification": "PASS",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 2,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 512,
+            "mode_spec": {
+              "uac_codec": "G729",
+              "uas_codec": "G729",
+              "ng_port": 2223,
+              "rc2_engine": null,
+              "relay_policy": "bridge"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 53.483,
+            "sbc_rss_peak_mb": 1152.2,
+            "setup_p99_ms": 174.937,
+            "rtp_forward_delay_p95_ms": 3.285,
+            "rtp_forward_delay_p99_ms": 5.586,
+            "host_steal_avg_pct": 7.105
+          }
+        }
+      ],
+      "rejected_history": [
+        {
+          "repeat": 1,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/passthrough_g729/c1000/w1800-r1/result.json",
+          "sha256": "7eafc4c806e01b1f8b0e591d9dbb343e0cb5fdf558c7d015739cabb206d14102",
+          "classification": "DEGRADED",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 2,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 512,
+            "mode_spec": {
+              "uac_codec": "G729",
+              "uas_codec": "G729",
+              "ng_port": 2223,
+              "rc2_engine": null,
+              "relay_policy": "bridge"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 56.028,
+            "sbc_rss_peak_mb": 1160.34,
+            "setup_p99_ms": 320.786,
+            "rtp_forward_delay_p95_ms": 52.146,
+            "rtp_forward_delay_p99_ms": 64.726,
+            "host_steal_avg_pct": 9.976
+          }
+        },
+        {
+          "repeat": 2,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/passthrough_g729/c1000/w1800-r2/result.json",
+          "sha256": "f95855115b02f85a310ac0cdd3db22ba2849b9e779296d46cb7c1f5abf82f257",
+          "classification": "FAIL",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 2,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 512,
+            "mode_spec": {
+              "uac_codec": "G729",
+              "uas_codec": "G729",
+              "ng_port": 2223,
+              "rc2_engine": null,
+              "relay_policy": "bridge"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 50.722,
+            "sbc_rss_peak_mb": 1166.85,
+            "setup_p99_ms": 92.862,
+            "rtp_forward_delay_p95_ms": 3.28,
+            "rtp_forward_delay_p99_ms": 6.253,
+            "host_steal_avg_pct": 5.983
+          }
+        }
+      ],
+      "candidate_topology": null,
+      "candidate_sha256": null,
+      "runs": [
+        {
+          "id": "HOSTINGER-NEW-ENGINE-20261228/passthrough_g729/r1",
+          "status": "PENDING_PREFLIGHT",
+          "evidence_sha256": null
+        },
+        {
+          "id": "HOSTINGER-NEW-ENGINE-20261228/passthrough_g729/r2",
+          "status": "PENDING_PREFLIGHT",
+          "evidence_sha256": null
+        },
+        {
+          "id": "HOSTINGER-NEW-ENGINE-20261228/passthrough_g729/r3",
+          "status": "PENDING_PREFLIGHT",
+          "evidence_sha256": null
+        }
+      ]
+    },
+    {
+      "mode": "standard",
+      "calls": 100,
+      "caps": 10,
+      "window_s": 1800,
+      "history": [
+        {
+          "repeat": 1,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/standard/c100/w1800-r1/result.json",
+          "sha256": "5147be62540efa4248ceb223a6308c00a966b6698345a11021cb5491f393927a",
+          "classification": "PASS",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 1,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 128,
+            "mode_spec": {
+              "uac_codec": "PCMA",
+              "uas_codec": "G729",
+              "ng_port": 22230,
+              "rc2_engine": "reference",
+              "relay_policy": "PCMA_to_G729"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 18.666,
+            "sbc_rss_peak_mb": 194.68,
+            "setup_p99_ms": 2.876,
+            "rtp_forward_delay_p95_ms": 21.193,
+            "rtp_forward_delay_p99_ms": 43.297,
+            "host_steal_avg_pct": 0.512
+          }
+        },
+        {
+          "repeat": 2,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/standard/c100/w1800-r2/result.json",
+          "sha256": "c2ad6e5a53d71e00b7cb3712c138df0b873eb9da8458af1635bc352611be195f",
+          "classification": "PASS",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 1,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 128,
+            "mode_spec": {
+              "uac_codec": "PCMA",
+              "uas_codec": "G729",
+              "ng_port": 22230,
+              "rc2_engine": "reference",
+              "relay_policy": "PCMA_to_G729"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 19.251,
+            "sbc_rss_peak_mb": 212.07,
+            "setup_p99_ms": 3.348,
+            "rtp_forward_delay_p95_ms": 20.82,
+            "rtp_forward_delay_p99_ms": 41.435,
+            "host_steal_avg_pct": 0.762
+          }
+        },
+        {
+          "repeat": 3,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/standard/c100/w1800-r3/result.json",
+          "sha256": "e2c5eee1708e4fce7652c5a307a5d1f1f8bec20a6d502a9654dc7230de9deb18",
+          "classification": "PASS",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 1,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 128,
+            "mode_spec": {
+              "uac_codec": "PCMA",
+              "uas_codec": "G729",
+              "ng_port": 22230,
+              "rc2_engine": "reference",
+              "relay_policy": "PCMA_to_G729"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 19.621,
+            "sbc_rss_peak_mb": 200.57,
+            "setup_p99_ms": 3.795,
+            "rtp_forward_delay_p95_ms": 43.915,
+            "rtp_forward_delay_p99_ms": 45.083,
+            "host_steal_avg_pct": 0.9
+          }
+        }
+      ],
+      "rejected_history": [],
+      "candidate_topology": null,
+      "candidate_sha256": null,
+      "runs": [
+        {
+          "id": "HOSTINGER-NEW-ENGINE-20261228/standard/r1",
+          "status": "PENDING_PREFLIGHT",
+          "evidence_sha256": null
+        },
+        {
+          "id": "HOSTINGER-NEW-ENGINE-20261228/standard/r2",
+          "status": "PENDING_PREFLIGHT",
+          "evidence_sha256": null
+        },
+        {
+          "id": "HOSTINGER-NEW-ENGINE-20261228/standard/r3",
+          "status": "PENDING_PREFLIGHT",
+          "evidence_sha256": null
+        }
+      ]
+    },
+    {
+      "mode": "luminor",
+      "calls": 100,
+      "caps": 10,
+      "window_s": 1800,
+      "history": [
+        {
+          "repeat": 1,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/luminor/c100/w1800-r1/result.json",
+          "sha256": "95d0e1173c87f975a281b0f6682014f4ff1905c3411b25785f4eff77d1fc1521",
+          "classification": "PASS",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 1,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 128,
+            "mode_spec": {
+              "uac_codec": "PCMA",
+              "uas_codec": "G729",
+              "ng_port": 22231,
+              "rc2_engine": "optimized",
+              "relay_policy": "PCMA_to_G729"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 18.517,
+            "sbc_rss_peak_mb": 209.84,
+            "setup_p99_ms": 2.851,
+            "rtp_forward_delay_p95_ms": 21.647,
+            "rtp_forward_delay_p99_ms": 42.712,
+            "host_steal_avg_pct": 0.674
+          }
+        },
+        {
+          "repeat": 2,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/luminor/c100/w1800-r2/result.json",
+          "sha256": "b4371056be384aa2f18ffa3b46f8c290ba6b4fc7d88643ad32f9d7808587581c",
+          "classification": "PASS",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 1,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 128,
+            "mode_spec": {
+              "uac_codec": "PCMA",
+              "uas_codec": "G729",
+              "ng_port": 22231,
+              "rc2_engine": "optimized",
+              "relay_policy": "PCMA_to_G729"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 18.166,
+            "sbc_rss_peak_mb": 208.91,
+            "setup_p99_ms": 2.889,
+            "rtp_forward_delay_p95_ms": 20.934,
+            "rtp_forward_delay_p99_ms": 44.45,
+            "host_steal_avg_pct": 0.672
+          }
+        },
+        {
+          "repeat": 3,
+          "artifact": "benchmarks/capacity-cps10/results/hostinger/luminor/c100/w1800-r3/result.json",
+          "sha256": "b59ff692c357589146b991f223edc73bdcf506804b3c4495c5f0824603b7c627",
+          "classification": "PASS",
+          "parameters": {
+            "settle_s": 3,
+            "shard_count": 1,
+            "capture": "sip",
+            "rtp_capture": "sample",
+            "rtp_sample_seconds": 1,
+            "opensips_shm_mib": 128,
+            "mode_spec": {
+              "uac_codec": "PCMA",
+              "uas_codec": "G729",
+              "ng_port": 22231,
+              "rc2_engine": "optimized",
+              "relay_policy": "PCMA_to_G729"
+            }
+          },
+          "metrics": {
+            "sbc_cpu_avg_pct": 18.354,
+            "sbc_rss_peak_mb": 203.82,
+            "setup_p99_ms": 3.179,
+            "rtp_forward_delay_p95_ms": 21.939,
+            "rtp_forward_delay_p99_ms": 45.176,
+            "host_steal_avg_pct": 0.637
+          }
+        }
+      ],
+      "rejected_history": [],
+      "candidate_topology": null,
+      "candidate_sha256": null,
+      "runs": [
+        {
+          "id": "HOSTINGER-NEW-ENGINE-20261228/luminor/r1",
+          "status": "PENDING_PREFLIGHT",
+          "evidence_sha256": null
+        },
+        {
+          "id": "HOSTINGER-NEW-ENGINE-20261228/luminor/r2",
+          "status": "PENDING_PREFLIGHT",
+          "evidence_sha256": null
+        },
+        {
+          "id": "HOSTINGER-NEW-ENGINE-20261228/luminor/r3",
+          "status": "PENDING_PREFLIGHT",
+          "evidence_sha256": null
+        }
+      ]
+    }
+  ]
+}

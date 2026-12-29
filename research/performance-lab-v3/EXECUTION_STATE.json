@@ -1,5 +1,13 @@
 {
   "schema": 1,
+  "hostinger_new_engine_20261228": {
+    "classification": "BLOCKED_PREFLIGHT",
+    "manifest": "results/HOSTINGER-NEW-ENGINE-20261228.json",
+    "report": "results/HOSTINGER-LEGACY-VS-NEW-ENGINE.md",
+    "runs_started": 0,
+    "runs_required": 15,
+    "next": "Confirmar destino privado independente e backup verificável antes da reinstalação autorizada; qualificar o executor monomodo com observabilidade"
+  },
   "ryzen_native_g729_c640_cdr_contention": {
     "classification": "INVALID_MEASUREMENT_CAPACITY_FIRST_DIAGNOSTIC_SAMPLE_VALID",
     "revision": "a072293df90f4023cf5cf6d5fa91f025d0964c65",
