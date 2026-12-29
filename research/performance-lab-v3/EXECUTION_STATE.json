@@ -1512,7 +1512,10 @@
     }
   },
   "ryzen_pcmu_c848_followup": {
-    "classification": "OFFLINE_PREFLIGHT_PASS_LOAD_PENDING_PCMA",
+    "classification": "RUNNING_LEGACY_NATIVE_LOCK",
+    "executor_session": 25939,
+    "run_stamp": "20261229-205218",
+    "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/pcmu-c848-w90-2x2-followup-20261229-205218",
     "revision": "ec5e037c71aa3487e1bf3f6ecc157c746655f0fb",
     "calls": 848,
     "window_seconds": 90,
@@ -2211,7 +2214,14 @@
     "traffic_started": false
   },
   "g729_sip_process_order_diagnostic": {
-    "classification": "RUNNING_DIAGNOSTIC_LEGACY_NATIVE_LOCK",
+    "classification": "PASS_PROCESS_ORDER_DIAGNOSTIC_INVERSION_NOT_REPRODUCED",
+    "executor_exit": 0,
+    "audit_exit": 0,
+    "audit_directory": "sip-process-audit.aqCbsx37",
+    "dialog_pairs": 384,
+    "transactions": 768,
+    "capture_inversions": {"bpf": 0, "pcap": 0},
+    "audit_report_sha256": "d1d2bd96f80b95828bb1f28c09ea99ff305fd457b684fc47785fe461d545754c",
     "executor_session": 81762,
     "audit_queue_session": 73445,
     "audit_waiter_sha256": "c38a3ff28c3b42faaf724e3389b0a8362876d46d97ee55201f60d17fac19bff7",
