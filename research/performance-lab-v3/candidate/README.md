@@ -383,6 +383,8 @@ O executor nativo G.729 grava `native-service-tids.jsonl` na CPU 2 a partir do c
 
 Para testar a prioridade do CDR spool sem instrumentação de escalonamento, execute o perfil G.729 4×1 a 10 CAPS com `LUMINOR_NATIVE_CDR_NICE=5`. O executor confere a prioridade efetiva na partida e ao iniciar a sonda do Console sob carga. O gate de CDR continua obrigatório. Retorne ao perfil original removendo a variável. Compare o efeito em rodadas próprias da 4×1 com o mesmo orçamento de CPU e a mesma revisão.
 
+A contraprova PCMA usa `LUMINOR_NATIVE_CDR_NICE=5` e os argumentos `bridge 1248 150 2 10`, com quatro vCPUs do SBC e o mesmo gerador e captura do c1248 anterior. A rodada anterior preserva a reprovação de latência em 10,432 ms. A contraprova deve manter o limite de 5 ms, os critérios SIP/RTP e a conciliação CDR. Se passar, repita o resultado antes de atribuir efeito ao spool.
+
 Para reproduzir o patamar G.729 de 1.500 chamadas por 300 s com a admissão selada, use os mesmos insumos e a observação externa do Perfil F nativo. O módulo MI deve ser o do canário já verificado.
 
 ```bash

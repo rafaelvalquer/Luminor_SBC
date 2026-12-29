@@ -48,10 +48,13 @@ if [[ $rc1_ports == 1 && $2 == 1640 ]]; then
     [[ -n $rc1_mi ]] || { echo 'A RC.1 c1640 exige admissão selada.' >&2; exit 2; }
     rc1_last_port=32207
 fi
-if [[ $cdr_nice != 0 ]] &&
-   [[ $cdr_nice != 5 || $1 != passthrough_g729 || $4 != 4 || $5 != 10 || $udp_diagnostic != 0 || -z $external ]]; then
-    printf '%s\n' 'O ajuste de prioridade CDR exige G.729 4×1 a 10 CAPS, sem sonda e com observação externa.' >&2
-    exit 2
+if [[ $cdr_nice != 0 ]]; then
+    if [[ $cdr_nice != 5 || $5 != 10 || $udp_diagnostic != 0 || -z $external ]] ||
+        ! { [[ $1 == passthrough_g729 && $4 == 4 ]] ||
+            [[ $1 == bridge && $2 == 1248 && $3 == 150 && $4 == 2 ]]; }; then
+        printf '%s\n' 'CDR nice 5 exige G.729 4×1 ou PCMA 2×2 c1248/150 s a 10 CAPS, sem sonda e com observação externa.' >&2
+        exit 2
+    fi
 fi
 [[ $udp_diagnostic == 0 || $udp_diagnostic == 1 ]]
 diagnostic_env=(LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=0 LUMINOR_DOCKER_UDP_STAGE_RECORDS=
