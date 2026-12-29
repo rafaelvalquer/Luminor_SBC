@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.711 PCMA 2×2 Perfil F Ryzen c1000/120 s a 10 CAPS | PASS no executor. Replay pendente. | 2.252 concluídas, zero resíduos e p99 RTP direcional de 1,156 ms. SR/RR ausente nos recortes. |
 | G.729 4×1 Perfil F Ryzen c1500/300 s a 10 CAPS | PASS de cinco minutos | 4.552 concluídas, zero resíduos, p99 RTP de 2,437 ms. 136.560.002 registros conciliados, com pré-BYE, SIP/NG e CDR aprovados. |
 | G.729 4×1 Perfil F Ryzen c1640/300 s a 10 CAPS | Reprovado no gate pré-BYE independente | 4.692 concluídas, zero resíduos e p99 de 3,108 ms. Uma direção terminou 18,761 ms antes do BYE, abaixo de 20 ms. |
 | G.729 4×1 Perfil F Ryzen c1800/300 s a 10 CAPS, repetição | Qualidade reprovada. Executor INVALID_MEASUREMENT. | 4.852 concluídas, zero resíduos, captura sem descarte, p99 RTP de 8,024 ms na ida do primeiro recorte. |
