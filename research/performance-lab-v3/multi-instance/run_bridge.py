@@ -499,8 +499,11 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                     if phase == "initial":
                         require_drained(observed)
                     else:
-                        if any(observed["media"][str(port)]["sessions"] != len(expected[port]) for port in ports):
-                            raise RuntimeError("snapshot NG não cobre todas as sessões esperadas")
+                        for port in ports:
+                            snapshot = observed["media"][str(port)]
+                            count = len(expected[port])
+                            if snapshot != {"listed": count, "sessions": count, "truncated": False}:
+                                raise RuntimeError("snapshot NG não cobre todas as sessões esperadas")
                         if not observed["sip_after"]["entities"] or not observed["sip_after"]["tuples"]:
                             raise RuntimeError("snapshot MI não detectou os diálogos ativos")
                         try:
