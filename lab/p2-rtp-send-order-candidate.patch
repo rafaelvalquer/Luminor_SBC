@@ -13,27 +13,113 @@
  	GTree *entries;
 --- a/daemon/timerthread.c
 +++ b/daemon/timerthread.c
-@@ -201,6 +201,8 @@
+@@ -172,15 +172,9 @@
+ 	mutex_unlock(&tt->lock);
+ }
+ 
+-static int timerthread_queue_run_one(struct timerthread_queue *ttq,
+-		struct timerthread_queue_entry *ttqe,
+-		void (*run_func)(struct timerthread_queue *, void *)) {
+-	if (ttqe->when.tv_sec && timeval_cmp(&ttqe->when, &rtpe_now) > 0) {
+-		if(timeval_diff(&ttqe->when, &rtpe_now) > 1000) // not to queue packet less than 1ms
+-			return -1; // not yet
+-	}
+-	run_func(ttq, ttqe);
+-	return 0;
++static bool timerthread_queue_entry_due(const struct timerthread_queue_entry *ttqe) {
++	return !ttqe->when.tv_sec || timeval_cmp(&ttqe->when, &rtpe_now) <= 0
++		|| timeval_diff(&ttqe->when, &rtpe_now) <= 1000; // don't queue for less than 1ms
+ }
+ 
+ 
+@@ -196,20 +190,20 @@
+ 	while (g_tree_nnodes(ttq->entries)) {
+ 		struct timerthread_queue_entry *ttqe = g_tree_find_first(ttq->entries, NULL, NULL);
+ 		assert(ttqe != NULL);
++		// Keep the key in the tree until delivery owns the entry.
++		if (!timerthread_queue_entry_due(ttqe)) {
++			next_send = ttqe->when;
++			break;
++		}
+ 		g_tree_remove(ttq->entries, ttqe);
+ 
  		mutex_unlock(&ttq->lock);
  
- 		int ret = timerthread_queue_run_one(ttq, ttqe, ttq->run_later_func);
-+		if (!ret && ttq->ordered_send)
+-		int ret = timerthread_queue_run_one(ttq, ttqe, ttq->run_later_func);
++		ttq->run_later_func(ttq, ttqe);
++		if (ttq->ordered_send)
 +			g_atomic_int_add(&ttq->pending_send, -1);
  
  		mutex_lock(&ttq->lock);
+-
+-		if (!ret)
+-			continue;
+-		// couldn't send the last one. remember time to schedule
+-		g_tree_insert(ttq->entries, ttqe, ttqe);
+-		next_send = ttqe->when;
+-		break;
+ 	}
  
-@@ -283,7 +285,9 @@
+ 	mutex_unlock(&ttq->lock);
+@@ -269,22 +263,28 @@
+ 	return ttq;
+ }
+ 
+-int __ttqe_find_last_idx(const void *a, const void *b) {
+-	const struct timerthread_queue_entry *ttqe_a = a;
+-	void **data = (void **) b;
+-	const struct timerthread_queue_entry *ttqe_b = data[0];
+-	int ret = timeval_cmp(&ttqe_b->when, &ttqe_a->when);
++struct ttqe_index_search {
++	const struct timeval *when;
++	unsigned int next_index;
++};
++
++static int ttqe_find_next_index(const void *key, const void *ptr) {
++	const struct timerthread_queue_entry *entry = key;
++	struct ttqe_index_search *search = (void *) ptr;
++	int ret = timeval_cmp(search->when, &entry->when);
+ 	if (ret)
+ 		return ret;
+-	// same timestamp. track highest seen idx
+-	if (GPOINTER_TO_UINT(data[1]) < ttqe_a->idx)
+-		data[1] = GUINT_TO_POINTER(ttqe_a->idx);
+-	return 1; // and continue to higher idx
++	search->next_index = MAX(search->next_index, entry->idx + 1);
++	return 1; // continue to the highest index at the same deadline
  }
  void timerthread_queue_push(struct timerthread_queue *ttq, struct timerthread_queue_entry *ttqe) {
  	// can we send immediately?
 -	if (ttq->run_now_func && timerthread_queue_run_one(ttq, ttqe, ttq->run_now_func) == 0)
 +	if (ttq->run_now_func
 +			&& (!ttq->ordered_send || !ttqe->when.tv_sec || g_atomic_int_get(&ttq->pending_send) == 0)
-+			&& timerthread_queue_run_one(ttq, ttqe, ttq->run_now_func) == 0)
++			&& timerthread_queue_entry_due(ttqe)) {
++		ttq->run_now_func(ttq, ttqe);
  		return;
++	}
  
  	// queue for sending
-@@ -319,6 +323,8 @@
+ 
+@@ -305,20 +305,17 @@
+ 
+ 	mutex_lock(&ttq->lock);
+ 
+-	// check for most common case: no timestamp collision exists
+-	if (!g_tree_lookup(ttq->entries, ttqe))
+-		;
+-	else {
+-		// something else exists with the same timestamp. find the highest idx
+-		void *data[2];
+-		data[0] = ttqe;
+-		data[1] = 0;
+-		g_tree_search(ttq->entries, __ttqe_find_last_idx, data);
+-		ttqe->idx = GPOINTER_TO_UINT(data[1] + 1);
++	// An ordered queue can still contain a later index while index 0 is in flight.
++	if (ttq->ordered_send || g_tree_lookup(ttq->entries, ttqe)) {
++		struct ttqe_index_search search = {.when = &ttqe->when};
++		g_tree_search(ttq->entries, ttqe_find_next_index, &search);
++		ttqe->idx = search.next_index;
+ 	}
  
  	// this hands over ownership of cp, so we must copy the timeval out
  	struct timeval tv_send = ttqe->when;
@@ -42,7 +128,7 @@
  	g_tree_insert(ttq->entries, ttqe, ttqe);
  	struct timerthread_queue_entry *first_ttqe = g_tree_find_first(ttq->entries, NULL, NULL);
  	mutex_unlock(&ttq->lock);
-@@ -347,6 +353,8 @@
+@@ -347,6 +344,8 @@
  		g_tree_remove(ttq->entries, ttqe);
  		if (ttq->entry_free_func)
  			ttq->entry_free_func(ttqe);
@@ -51,7 +137,7 @@
  		num++;
  	}
  
-@@ -369,6 +377,8 @@
+@@ -369,6 +368,8 @@
                  mutex_unlock(&ttq->lock);
  
                  ttq->run_later_func(ttq, ttqe);

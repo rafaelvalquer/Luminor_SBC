@@ -12,16 +12,30 @@ struct observation {
 
 struct fixture_queue {
 	struct timerthread_queue queue;
-	struct observation sent[2];
+	struct observation sent[3];
 	unsigned int count;
 	struct timerthread_queue_entry *push_during_callback;
 };
+
+#ifdef LUMINOR_TEST_LOCKED_DEADLINE
+static GTree *future_queue_entries;
+static unsigned int future_removals;
+
+gboolean __real_g_tree_remove(GTree *tree, gconstpointer key);
+
+gboolean __wrap_g_tree_remove(GTree *tree, gconstpointer key)
+{
+	if (tree == future_queue_entries)
+		future_removals++;
+	return __real_g_tree_remove(tree, key);
+}
+#endif
 
 static void record(struct timerthread_queue *queue, void *object, const char *route)
 {
 	struct fixture_queue *fixture = (struct fixture_queue *)queue;
 	const struct timerthread_queue_entry *entry = object;
-	assert(fixture->count < 2);
+	assert(fixture->count < G_N_ELEMENTS(fixture->sent));
 	fixture->sent[fixture->count++] = (struct observation){GPOINTER_TO_UINT(entry->source), route};
 }
 
@@ -176,6 +190,77 @@ static void exercise_jitter_reset_flush(void)
 	free_fixture(fixture, &timer);
 }
 
+static void exercise_equal_deadlines(void)
+{
+	struct timerthread timer = {0};
+	struct fixture_queue *fixture = new_fixture(&timer);
+	struct timerthread_queue_entry first = {
+		.when = {.tv_sec = 1, .tv_usec = 20000},
+		.source = GUINT_TO_POINTER(132),
+	};
+	struct timerthread_queue_entry second = {
+		.when = first.when,
+		.source = GUINT_TO_POINTER(133),
+	};
+
+	rtpe_now = (struct timeval){.tv_sec = 1, .tv_usec = 18999};
+	timerthread_queue_push(&fixture->queue, &first);
+#ifdef LUMINOR_TEST_LOCKED_DEADLINE
+	future_queue_entries = fixture->queue.entries;
+	future_removals = 0;
+#endif
+	timerthread_queue_run(&fixture->queue);
+#ifdef LUMINOR_TEST_LOCKED_DEADLINE
+	future_queue_entries = NULL;
+	assert(future_removals == 0);
+#endif
+	assert(fixture->count == 0 && g_tree_nnodes(fixture->queue.entries) == 1);
+	timerthread_queue_push(&fixture->queue, &second);
+	assert(fixture->count == 0 && g_tree_nnodes(fixture->queue.entries) == 2);
+
+	rtpe_now.tv_usec++;
+	timerthread_queue_run(&fixture->queue);
+	assert(fixture->count == 2 && g_tree_nnodes(fixture->queue.entries) == 0);
+	assert(fixture->sent[0].sequence == 132 && fixture->sent[1].sequence == 133);
+	puts("equal deadlines: retained the future head and drained 132 then 133 at the 1 ms threshold");
+	free_fixture(fixture, &timer);
+}
+
+#ifdef LUMINOR_TEST_ORDERED_SEND
+static void exercise_equal_deadline_during_callback(void)
+{
+	struct timerthread timer = {0};
+	struct fixture_queue *fixture = new_fixture(&timer);
+	struct timerthread_queue_entry first = {
+		.when = {.tv_sec = 1, .tv_usec = 20000},
+		.source = GUINT_TO_POINTER(132),
+	};
+	struct timerthread_queue_entry second = {
+		.when = first.when,
+		.source = GUINT_TO_POINTER(133),
+	};
+	struct timerthread_queue_entry third = {
+		.when = first.when,
+		.source = GUINT_TO_POINTER(134),
+	};
+
+	rtpe_now = (struct timeval){.tv_sec = 1, .tv_usec = 18999};
+	timerthread_queue_push(&fixture->queue, &first);
+	timerthread_queue_push(&fixture->queue, &second);
+	assert(fixture->count == 0 && g_tree_nnodes(fixture->queue.entries) == 2);
+
+	fixture->push_during_callback = &third;
+	rtpe_now = first.when;
+	timerthread_queue_run(&fixture->queue);
+	assert(fixture->count == 3 && g_tree_nnodes(fixture->queue.entries) == 0);
+	assert(fixture->sent[0].sequence == 132 && fixture->sent[1].sequence == 133);
+	assert(fixture->sent[2].sequence == 134);
+
+	puts("equal deadlines during callback: drained 132, 133, then 134");
+	free_fixture(fixture, &timer);
+}
+#endif
+
 int main(int argc, char **argv)
 {
 	if (argc != 2 || (strcmp(argv[1], "--expect-overtake") && strcmp(argv[1], "--require-order"))) {
@@ -189,5 +274,10 @@ int main(int argc, char **argv)
 	const bool raw_ordered = exercise("untimed raw packet with scheduled output pending", false, false, true);
 	exercise_flush();
 	exercise_jitter_reset_flush();
+	exercise_equal_deadlines();
+#ifdef LUMINOR_TEST_ORDERED_SEND
+	if (expected_order)
+		exercise_equal_deadline_during_callback();
+#endif
 	return control && delayed == expected_order && during_callback == expected_order && !raw_ordered ? 0 : 1;
 }
