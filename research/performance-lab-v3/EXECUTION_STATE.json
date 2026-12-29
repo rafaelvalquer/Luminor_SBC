@@ -2057,6 +2057,15 @@
       "c1640_30min_estimated_gib_before_replay": 22.47
     }
   },
+  "rc1_g729_high_sustained_profile": {
+    "classification": "OFFLINE_CONTRACT_PASS_LOAD_PENDING_SELECTION",
+    "revision": "ca618a2c41d02523c57ba6730996cd7edf4eb0cc",
+    "target_profiles": [2000, 2400],
+    "confirmation_window_seconds": 600,
+    "rtp_sample_count": 3,
+    "rtp_sample_packet_cap": 2000000,
+    "offline_tests_passed": 38
+  },
   "rc1_g729_c2400_followup": {
     "classification": "QUEUED_CONDITIONAL_ON_C2000_AUDIT",
     "queue_session": 23302,

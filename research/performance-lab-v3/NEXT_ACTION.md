@@ -1,5 +1,7 @@
 # Próxima ação
 
+A revisão experimental ca618a2c habilita a confirmação de 600 s para c2000 e c2400 com a RC.1 selada. O executor, o gerador e o auditor conferem a duração e mantêm os três recortes com teto de dois milhões, admissão fechada na partida e CDR em nice 5. Passaram 38 testes offline. Escolha o maior patamar exploratório com aprovação independente para a confirmação de dez minutos. As filas atuais usam as revisões já fixadas.
+
 A sessão 23302 está enfileirada para c2400/300 s a 10 CAPS. O preflight offline conferiu a revisão, a fixture de portas, os hashes do SIPp 3.8.1, do MI e dos insumos usados no c2000. A prova negativa recusou a partida enquanto faltava o manifesto terminal. A fila exige os dois replays e a elegibilidade com status zero, ausência de QEMU e trava livre. Antes da carga, o lançador volta a conferir os hashes e o vínculo dos relatórios com as métricas e a mídia da referência.
 
 A sessão 63466 aguarda a auditoria c2400. O preflight da fila confirmou a revisão limpa 0cba330d e localizou a referência c2000. O replay só pode iniciar após o manifesto c2000 aprovado e o fechamento dos artefatos do novo teste, sob a trava exclusiva com verificação de relógio e cobertura da bancada.

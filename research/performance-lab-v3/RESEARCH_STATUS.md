@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A revisão experimental ca618a2c habilita a confirmação de 600 s para c2000 e c2400 com a RC.1 selada. O executor, o gerador e o auditor conferem a duração e mantêm os três recortes com teto de dois milhões, admissão fechada na partida e CDR em nice 5. Passaram 38 testes offline. Escolha o maior patamar exploratório com aprovação independente para a confirmação de dez minutos. As filas atuais usam as revisões já fixadas.
+
 A sessão 23302 está enfileirada para c2400/300 s a 10 CAPS. O preflight offline conferiu a revisão, a fixture de portas, os hashes do SIPp 3.8.1, do MI e dos insumos usados no c2000. A prova negativa recusou a partida enquanto faltava o manifesto terminal. A fila exige os dois replays e a elegibilidade com status zero, ausência de QEMU e trava livre. Antes da carga, o lançador volta a conferir os hashes e o vínculo dos relatórios com as métricas e a mídia da referência.
 
 A prova de portas do c2400 ligou simultaneamente 12.000 portas de mídia e seis sockets de controle no namespace descartável, sem rotas externas e sem tráfego. A faixa efêmera efetiva foi 32768–60999. A fixture elevou o limite de descritores apenas no seu próprio processo. A carga segue condicionada ao c2000.
