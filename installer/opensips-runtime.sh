@@ -329,6 +329,12 @@ fi
 w2_journal=${LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL:-}
 w2_storage=
 fixed_codec_deferred_release=0
+standard_affinity_release=0
+standard_affinity=${LUMINOR_W2_STANDARD_AFFINITY-0}
+case "$standard_affinity" in
+    0|1) ;;
+    *) echo 'LUMINOR_W2_STANDARD_AFFINITY must be 0 or 1' >&2; exit 69 ;;
+esac
 w2_deferred=${LUMINOR_RTCP_W2_DEFERRED:-0}
 case "$w2_deferred" in
     0) ;;
@@ -340,6 +346,46 @@ case "$w2_deferred" in
         ;;
     *) echo 'LUMINOR_RTCP_W2_DEFERRED must be 0 or 1' >&2; exit 69 ;;
 esac
+standard_affinity_artifact() {
+    LC_ALL=C awk -v selected="$standard_affinity" '
+        $0 == "# luminor-requires: w2-standard-affinity-v1" { markers++ }
+        /^[[:space:]]*modparam[[:space:]]*[(][^,]*,[[:space:]]*"codec_standard_set"/ {
+            selectors++
+            if ($0 == "modparam(\"rtp_relay\", \"codec_standard_set\", 43)") expected++
+        }
+        /^[[:space:]]*if[[:space:]]*[(].*rtp_relay_select_b2b_standard[[:space:]]*[(]/ { requests++ }
+        /^[[:space:]]*if[[:space:]]*[(].*[{] [$]b2b_logic[.]ctx[(]media_relay_mode[)] = "standard"; [}]$/ {
+            standard_policy++
+        }
+        /^[[:space:]]*modparam[[:space:]]*[(][^,]*,[[:space:]]*"rtpengine_sock"/ {
+            sockets++
+            if ($0 == "modparam(\"rtpengine\", \"rtpengine_sock\", \"udp:127.0.0.1:2223\")") w2++
+            if ($0 == "modparam(\"rtpengine\", \"rtpengine_sock\", \"43 == udp:127.0.0.1:2224\")") standard++
+        }
+        END {
+            if (!selected) exit (markers || selectors || requests || standard_policy)
+            exit !(markers == 1 && selectors == 1 && expected == 1 && requests <= 1 &&
+                requests == standard_policy + 0 &&
+                sockets == 2 && w2 == 1 && standard == 1)
+        }
+    ' "$config"
+}
+if ! standard_affinity_artifact; then
+    echo 'The OpenSIPS artifact does not match the selected Standard/W2 media affinity' >&2
+    exit 69
+fi
+if [[ $standard_affinity == 1 ]]; then
+    if [[ $standard_affinity_release != 1 || $w2_deferred != 1 || $fixed_codec_deferred_release != 5 || $ng_identity != 1 ]]; then
+        echo 'Standard/W2 affinity requires the approved pair, W2 capture and B2B NG identity' >&2
+        exit 69
+    fi
+    if [[ ( $mode == --activate || $mode == --start ) ]] &&
+       { ! systemctl is-active --quiet luminor-sbc-media.service ||
+         ! systemctl is-active --quiet luminor-sbc-media-standard.service; }; then
+        echo 'Standard/W2 affinity requires both ready media services' >&2
+        exit 69
+    fi
+fi
 opus_requirements=$(LC_ALL=C awk '$0 == "# luminor-requires: fixed-transcode-opus-v3" { count++ } END { print count+0 }' "$config")
 if [[ $opus_requirements != 0 || $mode == --check-opus-v3-artifact ]]; then
     opus_manifest=$(dirname -- "$0")/b2b-fixed-opus-v3.sha256
@@ -894,6 +940,9 @@ while IFS= read -r requirement; do
             ;;
         '# luminor-requires: ladder-bind-context-b2')
             grep -Fqx '# luminor-ladder-bind-context: b2' -- "$temporary" || exit 69
+            ;;
+        '# luminor-requires: w2-standard-affinity-v1')
+            [[ $standard_affinity == 1 ]] || exit 69
             ;;
         '# luminor-requires:'*)
             echo 'Unsupported Luminor OpenSIPS capability' >&2

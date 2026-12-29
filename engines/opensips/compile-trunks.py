@@ -3945,8 +3945,8 @@ def main():
     rc2_mode = parser.add_mutually_exclusive_group()
     rc2_mode.add_argument("--rc2-affinity", action="store_true", help="enable fixed local RC.2 RTPengine sets for lab output")
     rc2_mode.add_argument("--rc2-draft", action="store_true", help="compile explicit RC.2 media choices as draft artifacts")
-    rc2_mode.add_argument("--w2-standard-draft", action="store_true",
-                          help="compile the Standard/W2 dialog selection for a compatible lab runtime")
+    rc2_mode.add_argument("--w2-standard-affinity", "--w2-standard-draft", dest="w2_standard_draft",
+                          action="store_true", help="compile the Standard/W2 dialog selection")
     parser.add_argument("--rc2-standard-max-sessions", type=int, help="cap Standard sessions in RC.2 lab output")
     parser.add_argument("--rc2-optimized-max-sessions", type=int, help="cap Luminor Optimized sessions in RC.2 lab output")
     parser.add_argument("--at", help="simulation time in UTC (YYYY-MM-DDTHH:MM:SSZ)")
@@ -3995,8 +3995,6 @@ def main():
         parser.error("--register requires --out")
     if args.rc2_affinity and args.out is None:
         parser.error("--rc2-affinity requires --out")
-    if args.w2_standard_draft and args.out is None:
-        parser.error("--w2-standard-draft requires --out")
     engine_session_limits = {
         engine: limit for engine, limit in (
             ("standard", args.rc2_standard_max_sessions),

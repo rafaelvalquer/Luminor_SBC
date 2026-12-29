@@ -10,6 +10,8 @@ O contexto da sessão mantém modo, set, nó e identidade técnica a partir da p
 
 ### Compilação do rascunho
 
+`--w2-standard-affinity` é o nome usado pelo Node Agent. O modo exige a seleção explícita `LUMINOR_W2_STANDARD_AFFINITY=1`, W2 diferido, identidade NG e negotiated-v5. Compilação, simulação e prévias usam a mesma opção. O launcher valida o marcador, o set, os sockets NG e a presença da guarda de seleção antes de usar o artefato. Na partida, também confere o trio instalado e exige os dois serviços prontos. O instalador precisa aplicar a mesma seleção a sinalização, agent, deploy e recuperação.
+
 `--w2-standard-draft` emite o artefato de laboratório com `--negotiated-v5` e `--ng-context-identity`. A seleção usa o perfil efetivo após o roteamento. Perfis com uma ou duas pernas SDES pedem Standard e precisam declarar os codecs, mantendo o áudio e o DTMF em passagem direta. Perfis RTP preservam W2 para a transcodificação. O retry aciona o relay pelo contexto B2B com set fixado. O marcador `w2-standard-affinity-v1` exige suporte no launcher e nos módulos, ainda pendente no pacote distribuído. As provas em VM precisam cobrir mídia mista e retry por 503 no set original.
 
 A fixture `LuminorP7Recovery:/root/luminor-p7/v010-w2-standard-compiled-profile.yzDds0T9` aplica o renderizador do compilador a partir do perfil publicado e prepara a validação com `opensips -C` e os módulos v3. O índice de scripts tem SHA-256 `80cd9f748cabed80cf67e8e5877f31d36907017c85cd02959a8252f9c980485b`. A VM aguarda a prova de rollback na fila do Ryzen.
@@ -21,6 +23,10 @@ A VM encerrou com `DUAL_DIALOG_FIXTURE=PASS`. O perfil de entrada tem SHA-256 `8
 Os empacotadores OpenSIPS e RTPengine aceitam `--rtcp-w2-standard` com `negotiated-v5` e geram a revisão Debian `+w2deferred5`. A compilação OpenSIPS aplica o patch v3 após a pilha W2 v5 e verifica seu digest. O empacotador de configuração exige `X-Luminor-W2-Media-Affinity: w2-standard-affinity-v1` nas duas engines e grava o mesmo marcador no terceiro `.deb`. O preflight e a verificação instalada também conferem o marcador para a versão pareada. A seleção de mídia ainda usa o modo previsto pelo perfil publicado e pelo launcher.
 
 O diretório `LuminorP7Recovery:/root/luminor-p7/v010-w2-standard-paired-preflight.ZagVCl95` reúne os três pacotes no bundle interno. Os SHA-256 são `2bb6bebb68da417ef6ffeb839d6454c5118c4fc09983d87c7a5dae1d646d9d24` para OpenSIPS, `1de078ea12b494663adb4904c2feb67cfdd5eef78db95ff7e6280cbddddb7159` para RTPengine e `77b5f1f978a921803e42e97ef642a81af97e44f42f35e7f414b6da82a6ca2afb` para configuração. A validação offline do instalador passou. O empacotador recusou um controle cujo RTPengine tinha a versão correta e o marcador ausente. A prova da instalação do trio e a ativação Standard seguem pendentes.
+
+A primeira execução em VM usou o instalador anterior e rejeitou o sufixo novo. A R2 com o instalador correspondente aprovou o preflight e parou no APT pela ausência de nove pacotes do FFmpeg. O índice da R2 em `LuminorP7Recovery:/root/luminor-p7/v010-w2-standard-paired-vm-r2.KnwMd9Ag/evidence.Yrc52s` tem SHA-256 `263f8c50cbbe4b564e07acd2ab07740a40b25570ae70f52e2b70b11a3bce9503`. A R3 reaproveita o mesmo trio com as versões exatas do cache da compilação.
+
+O pacote de bancada do seletor tem SHA-256 `e36822b040d90cf54e3cc2b9a9845864ce1a28ed42a5ad6f8f7cb2cfb90737ba`. A candidata move `Requires=luminor-sbc-media.service` para o drop-in vendor `20-require-primary-media.conf`, e a versão de controle traz a dependência na unidade base. A instalação dual deve mascarar o drop-in vendor, adicionar `Wants` e `After` para ambos os relays e reaplicar a seleção autenticada na recuperação. A revisão independente confirmou a solução e identificou que o preflight deve verificar os pacotes extraídos. A verificação do trio instalado fica no launcher após o APT.
 
 ## Instalação
 

@@ -67,12 +67,14 @@ class RoutingCompilerTest(unittest.TestCase):
             source = Path(directory) / "profile.json"
             output = Path(directory) / "opensips.cfg"
             source.write_text(json.dumps(profile), encoding="utf-8")
-            command = [sys.executable, COMPILER, source, "--out", output, "--w2-standard-draft"]
+            options = [sys.executable, COMPILER, source, "--w2-standard-affinity"]
+            command = options + ["--out", output]
             missing = subprocess.run(command, capture_output=True, text=True)
             self.assertNotEqual(missing.returncode, 0)
             self.assertIn("requires negotiated-v5, B2B NG identity", missing.stderr)
             self.assertFalse(output.exists())
-            command += ["--ng-context-identity", "--negotiated-v5"]
+            prerequisites = ["--ng-context-identity", "--negotiated-v5"]
+            command += prerequisites
             subprocess.run(command, check=True)
             compiled = output.read_text(encoding="utf-8")
             self.assertIn("# luminor-requires: w2-standard-affinity-v1", compiled)
@@ -84,6 +86,34 @@ class RoutingCompilerTest(unittest.TestCase):
             self.assertLess(select_at, compiled.index("!rtp_relay_select_b2b_standard()", select_at))
             self.assertEqual(compiled.count("rtp_relay_select_b2b_standard()"), 1)
             self.assertIn('        rtp_relay_engage("rtpengine");', compiled)
+            decision = json.loads(subprocess.check_output(
+                options + prerequisites + ["--simulate", "pbx", "7002"]))
+            self.assertEqual(decision["artifact_sha256"], sha256(compiled.encode("utf-8")).hexdigest())
+
+            if sys.platform.startswith("linux"):
+                launcher = OPEN_SIPS.parents[1] / "installer/opensips-runtime.sh"
+                script = r'''set -eu
+source <(sed -n '/^standard_affinity_artifact() {$/,/^}$/p' "$1")
+config=$2
+standard_affinity=$3
+standard_affinity_artifact
+'''
+                gate = ["bash", "-c", script, "standard-affinity", launcher, output]
+                subprocess.run(gate + ["1"], check=True)
+                self.assertNotEqual(subprocess.run(gate + ["0"]).returncode, 0)
+                output.write_text(compiled.replace("127.0.0.1:2224", "127.0.0.1:2223"),
+                                  encoding="utf-8")
+                self.assertNotEqual(subprocess.run(gate + ["1"]).returncode, 0)
+                output.write_text(compiled + "# luminor-requires: w2-standard-affinity-v1\n",
+                                  encoding="utf-8")
+                self.assertNotEqual(subprocess.run(gate + ["1"]).returncode, 0)
+                output.write_text(compiled.replace("!rtp_relay_select_b2b_standard()", "false"),
+                                  encoding="utf-8")
+                self.assertNotEqual(subprocess.run(gate + ["1"]).returncode, 0)
+                output.unlink()
+                subprocess.run([sys.executable, COMPILER, EXAMPLE, "--out", output], check=True)
+                subprocess.run(gate + ["0"], check=True)
+                self.assertNotEqual(subprocess.run(gate + ["1"]).returncode, 0)
             output.unlink()
             for change in ({"sip_info_to_rtp": True}, {"allowed_codecs": ["PCMA"], "dtmf_info_leg": "caller"}):
                 with self.subTest(change=change):

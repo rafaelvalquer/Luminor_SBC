@@ -109,22 +109,31 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "compiler unavailable"})
 		return
 	}
-	flags := []string{"--rc2-draft"}
 	ngIdentity, err := configuration.NGIdentityRequired()
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "B2B NG identity compiler contract unavailable"})
 		return
 	}
+	g722V5, err := configuration.FixedG722V5Enabled()
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "negotiated G.722 compiler contract unavailable"})
+		return
+	}
+	standardAffinity, err := configuration.W2StandardAffinityEnabled(ngIdentity, g722V5)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Standard/W2 compiler contract unavailable"})
+		return
+	}
+	mediaMode := "--rc2-draft"
+	if standardAffinity {
+		mediaMode = "--w2-standard-affinity"
+	}
+	flags := []string{mediaMode}
 	if ngIdentity {
 		flags = append(flags, "--ng-context-identity")
 	}
 	if os.Getenv("LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL") != "" {
 		flags = append(flags, "--media-observations")
-	}
-	g722V5, err := configuration.FixedG722V5Enabled()
-	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "negotiated G.722 compiler contract unavailable"})
-		return
 	}
 	if g722V5 {
 		flags = append(flags, "--negotiated-v5")

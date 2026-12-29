@@ -290,6 +290,13 @@ if ((w2_deferred_pair)); then
     fi
     sed -i 's/^DEFERRED_PAIR_RELEASE = False$/DEFERRED_PAIR_RELEASE = True/' "$media_launcher"
     install -Dm0755 "$root/installer/verify-w2-deferred-runtime.sh" "$release/verify-w2-deferred-runtime.sh"
+    if [[ $affinity_capability ]]; then
+        if [[ $(grep -Fxc 'standard_affinity_release=0' "$launcher") != 1 ]]; then
+            echo 'The OpenSIPS launcher lacks the Standard/W2 selector' >&2
+            exit 1
+        fi
+        sed -i 's/^standard_affinity_release=0$/standard_affinity_release=1/' "$launcher"
+    fi
     install -Dm0644 "$root/infrastructure/systemd/luminor-sbc-media-standard.service" \
         "$stage/usr/lib/systemd/system/luminor-sbc-media-standard.service"
     install -Dm0644 "$root/infrastructure/systemd/luminor-sbc-media.service.d/20-ng-owner.conf" \
@@ -301,6 +308,18 @@ for component in media signaling deploy deploy-recover@; do
     unit=luminor-sbc-$component.service
     install -Dm0644 "$root/infrastructure/systemd/$unit" "$stage/usr/lib/systemd/system/$unit"
 done
+if [[ $affinity_capability ]]; then
+    signaling_unit=$stage/usr/lib/systemd/system/luminor-sbc-signaling.service
+    requirement='Requires=luminor-sbc-media.service'
+    sed -i 's/\r$//' "$signaling_unit"
+    if [[ $(grep -Fxc "$requirement" "$signaling_unit") != 1 ]]; then
+        echo 'The signaling unit lacks its canonical W2 dependency' >&2
+        exit 1
+    fi
+    sed -i '/^Requires=luminor-sbc-media[.]service$/d' "$signaling_unit"
+    install -d -m 0755 "$signaling_unit.d"
+    printf '[Unit]\n%s\n' "$requirement" >"$signaling_unit.d/20-require-primary-media.conf"
+fi
 install -Dm0644 "$root/infrastructure/systemd/luminor-sbc-media-rc2@.service" "$stage/usr/lib/systemd/system/luminor-sbc-media-rc2@.service"
 for stream in routing cdr rtcp-window; do
     for kind in service timer; do
