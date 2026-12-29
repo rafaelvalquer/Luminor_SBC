@@ -144,6 +144,8 @@ A consulta de mídia confirmou que a perna concreta da rota direta usa o transpo
 
 A conversão fixa G.722 ↔ PCMA/PCMU passou em quatro rotas SIP de bancada, com oito reofertas, áudio, RTCP, controle de quota e zero sessões após DELETE. A próxima etapa é integrar a capacidade versionada ao trio Debian e ao caminho de publicação e recuperação. [Capturas e regressões](docs/installation/v0.1.0-qualification-report.md#conversão-fixa-g711-e-g722-em-sip-de-bancada)
 
+O trio W2 v5 e o Alpha `9266b845` foram gerados e verificados. Os testes do compilador, do controle Go e as recusas do empacotador passaram. A prova na VM Debian do Ryzen está pendente e inclui publicação, chamada, recuperação e rollback. [Pacotes e hashes](docs/installation/v0.1.0-qualification-report.md#capacidade-integrada-w2-v5)
+
 O repositório passou a incluir o README exigido pelo plano mestre, com arquitetura, requisitos, instalação, primeira chamada, acesso administrativo e limites da candidata. [Guia de entrada](README.md)
 
 A instalação de `bb730d8d` em Debian 13 QEMU passou os controles de identidade, credenciais, sockets, grants SQL, RBAC, MFA e revogação. A chamada de controle com transcodificação, re-INVITE e rollback passou na mesma VM. [Controles da candidata](docs/installation/v0.1.0-qualification-report.md#controles-administrativos-instalados-em-bb730d8d)
