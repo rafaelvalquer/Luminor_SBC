@@ -1,5 +1,6 @@
 """Mídia funcional RC.2 para o canário P4, sem métricas de capacidade."""
 from hashlib import sha256
+import math
 from pathlib import Path
 from runpy import run_path
 import select
@@ -20,6 +21,12 @@ INITIAL_SEQUENCE = 1000
 MAX_ACTIVE_PHASES = 16
 STIMULUS_VERSION = "rc2-continuous-source-v2"
 LEGACY_STIMULUS_VERSION = "rc2-phase-reset-v1"
+SPEECH_STIMULUS_VERSION = "rc2-speech-8k-v1"
+SPEECH_FRAMES = 444
+SPEECH_INPUTS = (
+    ("speech-8k.alaw", "4db27cc7bf08fe4067d9f44040c53da2e14362e41abf4b240f4dfdd329f7f72c"),
+    ("speech-8k.g729", "d84707f650e164e7a20b1ea084a8c0dc139c8683f1e3e34d31bbd2a31fa0be7b"),
+)
 
 
 def build_sdp(leg):
@@ -75,26 +82,12 @@ def capture_bytes(packets):
     return sha256(b"".join(packets)).hexdigest()
 
 
-class ToneMedia:
-    def __init__(self, output, reference):
-        directory = output / "tones"
-        directory.mkdir()
+class MediaSampler:
+    def __init__(self):
         self.phases = []
         self.fixtures = []
         self.fixture_artifacts = []
         self.sequences = {}
-        for index, hz in enumerate(FREQUENCIES):
-            side = index % 2
-            path = directory / f"{index}-{hz}.bin"
-            seconds = MAX_ACTIVE_PHASES * FRAMES / 50
-            if side == 0:
-                media.ensure_g711(path, "PCMA", hz, seconds)
-            else:
-                media.ensure_g729(path, reference, hz, seconds)
-            whole_file = path.read_bytes()
-            self.fixtures.append(whole_file)
-            self.fixture_artifacts.append({"path": f"tones/{path.name}", "frequency_hz": hz,
-                                           "file_bytes": len(whole_file), "file_sha256": sha256(whole_file).hexdigest()})
 
     def sample(self, stage, active, retired=()):
         monitored = {leg.rtp: (index, side) for index, call in (*active, *retired)
@@ -103,7 +96,7 @@ class ToneMedia:
         sent = {(index, side): [] for index, side in monitored.values()}
         started = time.time()
         deadline = time.monotonic()
-        for _ in range(FRAMES):
+        for _ in range(self.frames_per_phase):
             for index, call in active:
                 sequence = self.sequences.get(index, INITIAL_SEQUENCE)
                 for side, leg in enumerate(call.legs):
@@ -115,8 +108,8 @@ class ToneMedia:
                     sent[index, side].append(packet)
                 self.sequences[index] = sequence + 1
             deadline += 0.020
-            self.receive(monitored, traces, deadline)
-        self.receive(monitored, traces, time.monotonic() + 0.20)
+            self.receive(monitored, traces, deadline, frame_limit=self.frames_per_phase)
+        self.receive(monitored, traces, time.monotonic() + 0.20, frame_limit=self.frames_per_phase)
         ended = time.time()
         flows = []
         for index, call in (*active, *retired):
@@ -132,12 +125,12 @@ class ToneMedia:
         self.phases.append({"name": stage, "start_epoch": started, "end_epoch": ended, "flows": flows})
 
     @staticmethod
-    def receive(monitored, traces, deadline):
+    def receive(monitored, traces, deadline, *, frame_limit=FRAMES):
         while time.monotonic() < deadline:
             ready, _, _ = select.select(monitored, [], [], max(0, deadline - time.monotonic()))
             for sock in ready:
                 traces[monitored[sock]].append(sock.recvfrom(8192))
-                if len(traces[monitored[sock]]) > FRAMES * 2:
+                if len(traces[monitored[sock]]) > frame_limit * 2:
                     raise ValueError("rajada RTP excedeu o limite do canário RC.2")
 
     def evidence(self):
@@ -147,9 +140,55 @@ class ToneMedia:
             count = self.sequences.get(lane, INITIAL_SEQUENCE) - INITIAL_SEQUENCE
             sent = content[:count * FRAME_BYTES[side]]
             fixtures.append({**metadata, "tx_bytes": len(sent), "tx_sha256": sha256(sent).hexdigest()})
-        return {"stimulus_version": STIMULUS_VERSION, "frames_per_phase": FRAMES,
+        return {"stimulus_version": self.stimulus_version, "frames_per_phase": self.frames_per_phase,
                 "fixtures": fixtures, "phases": self.phases}
 
+
+class ToneMedia(MediaSampler):
+    frames_per_phase = FRAMES
+    stimulus_version = STIMULUS_VERSION
+
+    def __init__(self, output, reference):
+        super().__init__()
+        directory = output / "tones"
+        directory.mkdir()
+        for index, hz in enumerate(FREQUENCIES):
+            side = index % 2
+            path = directory / f"{index}-{hz}.bin"
+            seconds = MAX_ACTIVE_PHASES * FRAMES / 50
+            if side == 0:
+                media.ensure_g711(path, "PCMA", hz, seconds)
+            else:
+                media.ensure_g729(path, reference, hz, seconds)
+            whole_file = path.read_bytes()
+            self.fixtures.append(whole_file)
+            self.fixture_artifacts.append({"path": f"tones/{path.name}", "frequency_hz": hz,
+                                           "file_bytes": len(whole_file), "file_sha256": sha256(whole_file).hexdigest()})
+
+
+class SpeechMedia(MediaSampler):
+    frames_per_phase = SPEECH_FRAMES
+    stimulus_version = SPEECH_STIMULUS_VERSION
+
+    def __init__(self, fixture_directory):
+        super().__init__()
+        sealed = []
+        for side, (name, expected) in enumerate(SPEECH_INPUTS):
+            content = (fixture_directory / name).read_bytes()
+            if len(content) != SPEECH_FRAMES * FRAME_BYTES[side] or sha256(content).hexdigest() != expected:
+                raise ValueError(f"fixture de voz RC.2 divergente: {name}")
+            sealed.append((content, {"path": name, "file_bytes": len(content), "file_sha256": expected}))
+        for _ in range(len(FREQUENCIES) // len(CODECS)):
+            for content, artifact in sealed:
+                self.fixtures.append(content)
+                self.fixture_artifacts.append(artifact)
+
+    def sample(self, stage, active, retired=()):
+        if stage != "before-cancel":
+            return
+        if self.phases or retired or len(active) != len(self.fixtures) // len(CODECS):
+            raise ValueError("a prova de voz RC.2 exige uma janela única com as quatro chamadas ativas")
+        super().sample(stage, active)
 
 def fixture_frame(content, side, sequence):
     offset = (sequence - INITIAL_SEQUENCE) * FRAME_BYTES[side]
@@ -245,13 +284,7 @@ def decode_track(auditor, codec, frequency, segments, *, continuous):
             offset = end
 
 
-def verify_media(packets, lifecycle, evidence, tail_at):
-    auditor = media_auditor()
-    version = evidence.get("stimulus_version", LEGACY_STIMULUS_VERSION)
-    if version not in (LEGACY_STIMULUS_VERSION, STIMULUS_VERSION):
-        raise ValueError("versão desconhecida do estímulo RC.2")
-    continuous = version == STIMULUS_VERSION
-    phases = evidence["phases"]
+def verified_transport(packets, lifecycle, phases, tail_at, frames_per_phase):
     if not phases:
         raise ValueError("canário RC.2 sem amostras de mídia")
     ordered = sorted(packets, key=lambda packet: packet.time)
@@ -261,7 +294,6 @@ def verify_media(packets, lifecycle, evidence, tail_at):
         deleted = closed.get((packet.dst, packet.dport))
         if deleted is not None and deleted < packet.time < tail_at:
             raise ValueError("egresso RTP residual após DELETE no canário RC.2")
-    results, tracks = [], {}
     for phase in phases:
         start, end = phase["start_epoch"], phase["end_epoch"]
         if not start < end < tail_at:
@@ -307,28 +339,117 @@ def verify_media(packets, lifecycle, evidence, tail_at):
             if not active and start <= lane["active"]["delete_confirmed_at"]:
                 raise ValueError("atividade da lane RC.2 divergente do ciclo BYE/DELETE")
             tx, rx = by_tuple[local + relay], by_tuple[relay + local]
-            expected = FRAMES if active else 0
+            expected = frames_per_phase if active else 0
             if (len(tx) != expected or len(rx) != expected or flow["tx_count"] != expected
                     or flow["rx_count"] != expected
                     or capture_bytes(tx) != flow["tx_sha256"] or capture_bytes(rx) != flow["rx_sha256"]):
                 raise ValueError(f'{phase["name"]}: mídia ausente, residual ou divergente do socket na lane {flow["lane"]}')
-            if not active:
+            rows.append((flow, tx, rx))
+        yield phase, rows
+
+
+def verify_rtp_frames(auditor, datagrams, codec):
+    frames = [auditor["rtp_frame"](packet, codec) for packet in datagrams]
+    if not all(frames) or len({key[2] for key, _ in frames}) != 1:
+        raise ValueError("codec RTP ou SSRC incoerente na direção RC.2")
+    if len(auditor["longest_contiguous"](frames)) != len(frames):
+        raise ValueError("lacuna, duplicação ou reordenação RTP na direção RC.2")
+    return frames
+
+
+def verify_media(packets, lifecycle, evidence, tail_at):
+    auditor = media_auditor()
+    version = evidence.get("stimulus_version", LEGACY_STIMULUS_VERSION)
+    if version not in (LEGACY_STIMULUS_VERSION, STIMULUS_VERSION):
+        raise ValueError("versão desconhecida do estímulo RC.2")
+    continuous = version == STIMULUS_VERSION
+    results, tracks = [], {}
+    for phase, observed in verified_transport(packets, lifecycle, evidence["phases"], tail_at, FRAMES):
+        rows = []
+        for flow, tx, rx in observed:
+            if not tx:
                 rows.append({**flow, "silence_after_delete": True})
                 continue
+            side = flow["side"]
             codec = CODECS[side]
             row = {**flow, "codec": codec}
             own_hz = FREQUENCIES[2 * flow["lane"] + side]
             peer_hz = FREQUENCIES[2 * flow["lane"] + 1 - side]
-            for key, packets_in_direction, frequency in (("tx_tone", tx, own_hz), ("rx_tone", rx, peer_hz)):
-                frames = [auditor["rtp_frame"](packet, codec) for packet in packets_in_direction]
-                if not all(frames) or len({key[2] for key, _ in frames}) != 1:
-                    raise ValueError("codec RTP ou SSRC incoerente na direção RC.2")
-                contiguous = auditor["longest_contiguous"](frames)
-                if len(contiguous) != len(frames):
-                    raise ValueError("lacuna, duplicação ou reordenação RTP na direção RC.2")
+            for key, datagrams, frequency in (("tx_tone", tx, own_hz), ("rx_tone", rx, peer_hz)):
+                frames = verify_rtp_frames(auditor, datagrams, codec)
                 tracks.setdefault((flow["lane"], side, key, codec, frequency), []).append((row, key, frames))
             rows.append(row)
-        results.append({"name": phase["name"], "start_epoch": start, "end_epoch": end, "flows": rows})
+        results.append({"name": phase["name"], "start_epoch": phase["start_epoch"],
+                        "end_epoch": phase["end_epoch"], "flows": rows})
     for (_, _, _, codec, frequency), segments in tracks.items():
         decode_track(auditor, codec, frequency, segments, continuous=continuous)
     return results
+
+
+def speech_metrics(auditor, datagrams, side, *, expected_input=None):
+    codec = CODECS[side]
+    frames = verify_rtp_frames(auditor, datagrams, codec)
+    payload = b"".join(data for _, data in frames)
+    payload_digest = sha256(payload).hexdigest()
+    if expected_input is not None and payload_digest != expected_input:
+        raise ValueError(f"payload TX {codec} diverge da fixture de voz RC.2")
+    # One decoder invocation per fixed-SSRC track preserves the full G.729 history.
+    samples = auditor["decode"](codec, payload)
+    if len(samples) != len(frames) * 160:
+        raise ValueError("duração PCM divergente na trilha de voz RC.2")
+    low, high = min(samples), max(samples)
+    peak = max(abs(low), abs(high))
+    if not peak:
+        raise ValueError("trilha de voz RC.2 decodificada em silêncio")
+    if low == high:
+        raise ValueError("trilha de voz RC.2 decodificada como sinal constante")
+    rms = math.sqrt(sum(sample * sample for sample in samples) / len(samples))
+    clipped = sum(sample in (-32768, 32767) for sample in samples)
+    if clipped:
+        raise ValueError(f"trilha de voz RC.2 {codec} com {clipped} amostras no limite PCM")
+    return {
+        "ssrc": frames[0][0][2], "rtp_packets": len(frames), "payload_sha256": payload_digest,
+        "pcm_samples": len(samples), "pcm_sha256": sha256(struct.pack(f"<{len(samples)}h", *samples)).hexdigest(),
+        "peak_dbfs": round(20 * math.log10(peak / 32768), 3),
+        "rms_dbfs": round(20 * math.log10(rms / 32768), 3), "clipped_samples": clipped,
+    }
+
+
+def verify_speech(packets, lifecycle, evidence, tail_at):
+    phases = evidence["phases"]
+    if (evidence.get("stimulus_version") != SPEECH_STIMULUS_VERSION
+            or evidence.get("frames_per_phase") != SPEECH_FRAMES
+            or len(lifecycle) != len(FREQUENCIES) // len(CODECS)
+            or [phase["name"] for phase in phases] != ["before-cancel"]):
+        raise ValueError("estímulo ou janela da prova complementar de voz RC.2 inválida")
+    expected_fixtures = [
+        {"path": name, "file_bytes": SPEECH_FRAMES * FRAME_BYTES[side], "file_sha256": digest,
+         "tx_bytes": SPEECH_FRAMES * FRAME_BYTES[side], "tx_sha256": digest}
+        for _ in lifecycle for side, (name, digest) in enumerate(SPEECH_INPUTS)
+    ]
+    if evidence.get("fixtures") != expected_fixtures:
+        raise ValueError("manifesto transmitido diverge da fixture de voz RC.2")
+    lower = max(max(lane["active"]["cycles"][0]["ack_at"]) for lane in lifecycle)
+    upper = min(lane["cancelled"]["invite_at"] for lane in lifecycle)
+    phase = phases[0]
+    if not lower <= phase["start_epoch"] < phase["end_epoch"] <= upper:
+        raise ValueError("janela de voz RC.2 fora do intervalo ACK–CANCEL")
+
+    auditor = media_auditor()
+    _, observed = next(verified_transport(packets, lifecycle, phases, tail_at, SPEECH_FRAMES))
+    rows = []
+    for flow, tx, rx in observed:
+        side = flow["side"]
+        if not tx:
+            raise ValueError("a prova de voz RC.2 exige mídia nas quatro chamadas")
+        rows.append({
+            **flow, "codec": CODECS[side],
+            "tx_voice": speech_metrics(auditor, tx, side, expected_input=SPEECH_INPUTS[side][1]),
+            "rx_voice": speech_metrics(auditor, rx, side),
+        })
+    return {
+        "status": "PASS", "scope": "functional_rc2_synthetic_speech", "capacity_eligible": False,
+        "tonal_gate_evaluated": False, "payload_isolation_evaluated": False,
+        "content_fidelity_evaluated": False,
+        "phases": [{**phase, "flows": rows}],
+    }

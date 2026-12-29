@@ -227,6 +227,11 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         if not shutil.which(tool):
             raise ValueError(f"Executável ausente: {tool}")
     config = prepare(args.out, args.arm, cpus, args.runtime / "modules", dialogs=args.dialogs, transcode=bool(rc2))
+    rc2_media = None
+    if args.rc2_speech_fixture is not None:
+        from bridge_rc2 import SpeechMedia
+
+        rc2_media = SpeechMedia(args.rc2_speech_fixture)
     setup_network(args.parent_netns, args.out, peers)
     if not args.lifecycle:
         scenarios.write_scenarios(args.out, "bridge", 14, [number for _, _, number in peers])
@@ -330,13 +335,12 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             controls_ng[probe.call_id.decode()] = sessions
 
         lanes = None
-        tone_media = None
         if args.lifecycle:
-            if rc2:
-                tone_media = media_class(args.out, args.g729_lib)
+            if rc2 and rc2_media is None:
+                rc2_media = media_class(args.out, args.g729_lib)
             os.sched_setaffinity(0, gen_cpus)
             try:
-                lanes = exercise(layout, daemons, dialogs=args.dialogs, media=tone_media)
+                lanes = exercise(layout, daemons, dialogs=args.dialogs, media=rc2_media)
             finally:
                 os.sched_setaffinity(0, allowed)
             codes = {}
@@ -386,8 +390,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         else:
             ng_evidence["lifecycle"] = lanes
         write_json(args.out / "ng.json", ng_evidence)
-        if tone_media is not None:
-            media_evidence = tone_media.evidence()
+        if rc2_media is not None:
+            media_evidence = rc2_media.evidence()
             write_json(args.out / "rc2-media-live.json", media_evidence)
         marker_port, marker_payload = capture_barrier(cap, capture)
         stop(cap, signal.SIGINT)
@@ -413,11 +417,18 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                              for path in (config, args.out / "profile.json", args.out / "media-affinity.json",
                                           args.out / "ng.json", capture, *binaries)}}
         if rc2:
-            from bridge_rc2 import verify_media, verify_phase_plan
+            if args.rc2_speech_fixture is None:
+                from bridge_rc2 import verify_media, verify_phase_plan
 
-            verify_phase_plan(media_evidence["phases"], evidence, capture_tail_at)
-            media_evidence["phases"] = verify_media(packets, evidence, media_evidence, capture_tail_at)
-            result["scope"] = "functional_rc2_synthetic_tones"
+                verify_phase_plan(media_evidence["phases"], evidence, capture_tail_at)
+                media_evidence["phases"] = verify_media(packets, evidence, media_evidence, capture_tail_at)
+                result["scope"] = "functional_rc2_synthetic_tones"
+            else:
+                from bridge_rc2 import verify_speech
+
+                media_evidence["speech_verification"] = verify_speech(packets, evidence, media_evidence, capture_tail_at)
+                result.update(scope="functional_rc2_synthetic_speech_complement", capacity_eligible=False,
+                              tonal_gate="separate_required")
             result["rc2"] = {"variant": args.rc2_variant, "reference_sha256": reference_hash,
                              "loaded_runtime": mappings, "media": media_evidence}
             for name in ("rc2-runtime.json", "rc2-media-live.json"):
@@ -444,6 +455,8 @@ def main() -> None:
     parser.add_argument("--rc2-variant", choices=("reference", "optimized"))
     parser.add_argument("--rc2-lib", type=Path)
     parser.add_argument("--g729-lib", type=Path, help="biblioteca Reference local para a fixture G.729")
+    parser.add_argument("--rc2-speech-fixture", type=Path, metavar="DIRETÓRIO",
+                        help="voz sintética complementar RC.2 em 1×4 ou 2×2")
     parser.add_argument("--userns", action="store_true", help="cria também um namespace de usuário")
     parser.add_argument("--parent-netns", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -454,11 +467,12 @@ def main() -> None:
     elif args.sipp is None:
         parser.error("--sipp é obrigatório para o ensaio Bridge SIPp")
     if args.rc2_variant:
-        if args.arm != "2x2" or not (args.lifecycle and args.rc2_lib and args.g729_lib):
-            parser.error("RC.2 exige --arm 2x2, --lifecycle e os dois caminhos de biblioteca")
-    elif args.rc2_lib or args.g729_lib:
-        parser.error("caminhos RC.2 exigem --rc2-variant")
-    for item in ("runtime", "sipp", "sipp_lib_dir", "out", "rc2_lib", "g729_lib"):
+        arms = ("2x2",) if args.rc2_speech_fixture is None else ("1x4", "2x2")
+        if args.arm not in arms or not (args.lifecycle and args.rc2_lib and args.g729_lib):
+            parser.error("RC.2 exige um braço permitido, --lifecycle e os dois caminhos de biblioteca")
+    elif args.rc2_lib or args.g729_lib or args.rc2_speech_fixture is not None:
+        parser.error("caminhos de biblioteca ou voz RC.2 exigem --rc2-variant")
+    for item in ("runtime", "sipp", "sipp_lib_dir", "out", "rc2_lib", "g729_lib", "rc2_speech_fixture"):
         value = getattr(args, item)
         if value is not None:
             setattr(args, item, value.resolve())

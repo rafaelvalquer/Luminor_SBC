@@ -320,6 +320,35 @@ Optimized v2 passou nos gates SIP, NG e RTP não tonais nas mesmas 17 fases e re
 
 O controle offline variou duas frequências em seis níveis e obteve payloads iguais entre as bibliotecas. A degradação tonal variou com o nível de forma não monotônica. O ensaio qualifica os estímulos sintéticos usados na investigação. A qualidade de voz continua indeterminada. Evidência em `E:/Luminor-SBC-evidence/rc2-offline-level-control-v2.dab711ec/level-control.json`, SHA-256 `531acefff6ab343e7e80de4c6ebd7d5c751b5d775524359da2d93c6c07d04ad1`.
 
+#### Prova complementar de voz sintética RC.2
+
+No laboratório isolado, repita `multi-instance/run_bridge.py` com
+`--lifecycle --rc2-speech-fixture DIRETÓRIO_PRIVADO` em `--arm 1x4` e
+`--arm 2x2`. Use `--runtime` para o mesmo runtime e
+`--cpus 16,18,20,22 --gen-cpus 24,26,28,30` na bancada Ryzen.
+Informe um novo `--out` para cada execução e selecione
+`--rc2-variant reference|optimized`. `--g729-lib` sempre aponta para
+Reference e `--rc2-lib` seleciona a variante carregada por cada daemon.
+A fixture privada contém `speech-8k.alaw` e `speech-8k.g729`, verificados
+por SHA-256 antes de criar a rede. Os 444 pacotes de 20 ms de cada
+direção passam uma vez pelo SBC antes do primeiro CANCEL. O ciclo SIP
+ainda verifica CANCEL, re-INVITE, BYE e ausência de mídia residual.
+
+Compare as duas direções, os codecs negociados, a relação entre captura
+e socket, a continuidade RTP e as métricas PCM. Os fluxos recebem o
+mesmo estímulo. O teste verifica o isolamento das tuplas, e a prova
+tonal com estímulos distintos verifica o isolamento de conteúdo.
+Arquive relatórios e hashes. Preserve arquivos de voz, bibliotecas e
+capturas no diretório local autorizado.
+
+O escopo `functional_rc2_synthetic_speech_complement` cobre sinalização
+e mídia e indica `capacity_eligible: false`. O replay verifica a decodificação
+e as métricas de sinal. A fidelidade e a audibilidade exigem avaliação
+própria. Use o Perfil F para medir a
+capacidade com os serviços administrativos, CDR e Console. A promoção
+continua condicionada à prova tonal do mesmo perfil e aos gates
+funcionais e de qualidade do projeto.
+
 #### Comparação RC.2 1×8 → 1×4 a c16/30 s
 
 Standard e Luminor aprovaram ambos os orçamentos a 4 CPS e 4 CAPS, com 158 tentativas e 158 chamadas concluídas por braço. Os dois pares usaram poller 128, o mesmo gerador e os mesmos hashes de fonte por modo. O áudio foi verificado em amostras de tons decodificados nas duas direções.
