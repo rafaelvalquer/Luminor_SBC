@@ -100,7 +100,7 @@ Os dois recortes completos falharam o limite direcional de 5 ms. Os p99 ida/volt
 | --- | --- | --- | --- |
 | Bridge | 2×2 para investigação | c2000/300 s concluído com violação de latência | Sem candidata aprovada no alvo. |
 | G.711 | 2×2 | PCMA e PCMU c500/60 s | Patamar igualado em SIP, mídia e CDR. RTCP sob carga pendente. |
-| G.729 | 4×1 | c624/300 s, 156 chamadas por vCPU | 22,95% menos CPU do SBC por pacote a c624 versus 1×4, com 98,28 MiB a mais de RSS. Ambos passaram no mesmo patamar. |
+| G.729 | 4×1 | c624/300 s, 156 chamadas por vCPU. c640/90 s com spool em nice 5, 160 por vCPU. | 22,95% menos CPU do SBC por pacote a c624 versus 1×4, com 98,28 MiB a mais de RSS. Ambos passaram no mesmo patamar. |
 | Standard | Reference 1×4 | c200/60 s com replay independente aprovado | Decisão formal pendente pelo resultado bruto. RTCP sob carga pendente. |
 | Luminor | Optimized 1×4 | c200/60 s | Priorizar Optimized para transcoding. RTCP sob carga e repetição comparativa pendentes. |
 

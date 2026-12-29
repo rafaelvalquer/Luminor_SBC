@@ -118,18 +118,26 @@ def main():
     limit = state["ryzen_native_g729_c640_candidate_terminal_rtp_limit"]
     limit_p99 = f'{limit["reverse_p99_ms"]:.3f}'.replace(".", ",")
     dark, teal, blue = "#243e68", "#06756f", "#52729b"
+    capacities = [
+        ("1×4 · WSL2 nativo · 300 s", refined["target_calls"], dark),
+        ("4×1 · WSL2 nativo · 300 s", refined["target_calls"], teal),
+        ("2×2 · Docker · 60 s", 496, blue),
+    ]
+    nice_attempts = (value for key, value in state.items()
+                     if key.startswith("ryzen_native_g729_cdr_nice5_c")
+                     and value["classification"].startswith("PASS"))
+    best_nice = max(nice_attempts, key=lambda value: value["target_calls"], default=None)
+    if best_nice:
+        capacities.append((f'4×1 · nice 5 · {best_nice["window_s"]} s', best_nice["target_calls"], teal))
+    maximum = 100 * (1 + max(value for _, value, _ in capacities) // 100)
     draw(
         "ryzen-g729-capacidade-atual.svg",
         "G.729 no Ryzen · patamares aprovados",
         "Quatro vCPUs para o SBC completo · 10 CAPS · chamadas simultâneas nominais",
-        [
-            ("1×4 · WSL2 nativo · 300 s", refined["target_calls"], dark),
-            ("4×1 · WSL2 nativo · 300 s", refined["target_calls"], teal),
-            ("2×2 · Docker · 60 s", 496, blue),
-        ],
-        700,
+        capacities,
+        maximum,
         100,
-        footnote=f"O 4×1 a c{refined['next_target_calls']} ficou fora por p99 RTP de {limit_p99} ms na volta.",
+        footnote=f"Com prioridade padrão, c640 ficou fora pelo p99 de {limit_p99} ms na volta.",
     )
     draw(
         "ryzen-eficiencia-pareada-atual.svg",
