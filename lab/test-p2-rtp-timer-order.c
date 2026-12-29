@@ -138,6 +138,44 @@ static void exercise_flush(void)
 	free_fixture(fixture, &timer);
 }
 
+static void exercise_jitter_reset_flush(void)
+{
+	struct timerthread timer = {0};
+	timerthread_init(&timer, 1, timerthread_queue_run);
+	struct fixture_queue *fixture = timerthread_queue_new(
+		"P2 jitter flush test", sizeof(*fixture), &timer, NULL, record_later, NULL, NULL);
+	struct timerthread_queue_entry buffered = {
+		.when = {.tv_sec = 2, .tv_usec = 30000},
+		.source = GUINT_TO_POINTER(132),
+	};
+	struct timerthread_queue_entry fresh = {
+		.when = {.tv_sec = 2, .tv_usec = 60000},
+		.source = GUINT_TO_POINTER(133),
+	};
+
+	rtpe_now = (struct timeval){.tv_sec = 2, .tv_usec = 1000};
+	timerthread_queue_push(&fixture->queue, &buffered);
+	timerthread_queue_run(&fixture->queue);
+	assert(fixture->count == 0 && g_tree_nnodes(fixture->queue.entries) == 1);
+
+	/* The jitter buffer reset drains pending data through the deferred callback. */
+	timerthread_queue_flush_data(&fixture->queue);
+	assert(fixture->count == 1 && fixture->sent[0].sequence == 132);
+	assert(g_tree_nnodes(fixture->queue.entries) == 0);
+
+	rtpe_now = buffered.when;
+	timerthread_queue_run(&fixture->queue);
+	assert(fixture->count == 1);
+	timerthread_queue_push(&fixture->queue, &fresh);
+	assert(fixture->count == 1);
+	rtpe_now = fresh.when;
+	timerthread_queue_run(&fixture->queue);
+	assert(fixture->count == 2 && fixture->sent[1].sequence == 133);
+	assert(g_tree_nnodes(fixture->queue.entries) == 0);
+	puts("jitter reset flush: drained one future entry once, then released fresh media at its deadline");
+	free_fixture(fixture, &timer);
+}
+
 int main(int argc, char **argv)
 {
 	if (argc != 2 || (strcmp(argv[1], "--expect-overtake") && strcmp(argv[1], "--require-order"))) {
@@ -150,5 +188,6 @@ int main(int argc, char **argv)
 	const bool during_callback = exercise("new push while the timer callback is in flight", false, true, false);
 	const bool raw_ordered = exercise("untimed raw packet with scheduled output pending", false, false, true);
 	exercise_flush();
+	exercise_jitter_reset_flush();
 	return control && delayed == expected_order && during_callback == expected_order && !raw_ordered ? 0 : 1;
 }
