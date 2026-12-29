@@ -89,6 +89,14 @@ O OpenSIPS 3.6.10 registra o callback de resposta local no `TMCB_REQUEST_IN` qua
 
 Evidências no diretório privado de laboratório `/var/tmp/luminor-rc1-admission-live.OPLxZDtM/proof`. SHA-256 da captura `2ea9f2f0554ed4e7de3df785e9bfd82b203a74a3cdc424aea0c41ea331581ab5`. SHA-256 do OpenSIPS efetivo `267d85706c1f27aeb4d0562d5fe50416f33c24a4c08c2db97ae6ed2507a5af12`.
 
+## Fechamento com quatro diálogos ativos
+
+Em Debian descartável no Ryzen, a revisão `109e1d32` restaurou OFFER e ANSWER NG. O ensaio abortou porque a fixture comparou listas com conjuntos. O replay da captura confirmou o 503 e o ACK do novo INVITE sem encaminhamento ou oferta, e os mesmos quatro identificadores NG antes e depois da recusa. A revisão `057d213d` usou a mesma representação de inventário no ciclo SIP, conferiu a geração das sessões e acrescentou uma amostra de mídia após fechar a admissão. [Manifesto](../EXECUTION_STATE.json)
+
+O ensaio corrigido passou com Bridge PCMA 4×1. A admissão começou fechada e recusou um primeiro INVITE. Após a abertura, quatro chamadas foram estabelecidas, uma por NG 22230–22233. As quatro passaram CANCEL de uma tentativa paralela e re-INVITE dos diálogos ativos. A fixture fechou a admissão após testemunhar a transação TM de um novo INVITE, obteve 503 com ACK da mesma transação e verificou zero INVITEs de saída e zero ofertas NG desde a tentativa até o fim da captura. Cada chamada anterior recebeu oito pacotes com payload íntegro por direção após o fechamento, preservou sua sessão e completou o BYE. A leitura final encontrou zero entidades B2BUA, tuplas, transações TM e sessões NG sob as mesmas gerações de daemon. O namespace ficou vazio ao terminar. A captura teve 2.535 pacotes e zero descartes. [Executor](https://github.com/rafaelvalquer/Luminor_SBC/commit/057d213d) · [Hashes](../EXECUTION_STATE.json)
+
+A prova funcional usa a fixture Bridge com uma pausa deliberada para reproduzir a concorrência. A próxima etapa é incluir o gate sem a pausa no selo G.729, validar o artefato efetivo e vincular a transição aos serviços do Debian descartável.
+
 ## Ativação e rollback pendentes de ensaio
 
 Preserve a revisão ativa, os hashes dos artefatos, o mapa de trunks e sets e a configuração de serviços do controle. No Debian descartável, gere e valide a revisão candidata com o compilador de trunks e `opensips -C`. Confirme as interfaces, as portas e a afinidade efetiva antes de admitir chamadas. O opt-in deve selecionar a topologia por revisão e manter o mesmo set para as pernas do diálogo.

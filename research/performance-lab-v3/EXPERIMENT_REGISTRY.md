@@ -2,7 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
-| FULL-SBC-RYZEN-RC1-ADMISSION-FENCE | FAIL funcional na primeira execução. Correção em validação. | 503 no arranque fechado. Ao abrir, a resposta da primeira chamada saiu sem âncora RTP. [Evidências](results/RC1-G729-PREFLIGHT.md#primeira-tentativa-do-bloqueio-de-admissões) |
+| FULL-SBC-RYZEN-RC1-ADMISSION-FENCE | PASS funcional em Bridge PCMA | 503/ACK com INVITE no TM, ausência de oferta NG, amostra RTP íntegra nos quatro diálogos e drenagem em zero. [Evidências](results/RC1-G729-PREFLIGHT.md#fechamento-com-quatro-diálogos-ativos) |
 | FULL-SBC-RYZEN-RC1-DRAIN | PASS funcional da observação | Quatro sets com identidade estável e concordância de inventários SIP e NG. A prova de bloqueio de novas admissões segue pendente. [Prova](results/RC1-G729-PREFLIGHT.md#observação-de-drenagem-antes-da-troca) |
 | FULL-SBC-RYZEN-RC1-SEALED-REVISION | PASS experimental | Selo reproduzido, configuração efetiva conferida, canário com mídia íntegra e trava testada na API e no banco. [Prova](results/RC1-G729-PREFLIGHT.md#revisão-selada-e-validação-da-fila-administrativa) |
 | FULL-SBC-RYZEN-RC1-G729-REFERENCE-RELAUNCH | PASS funcional | O 1×4 retornou por relançamento e drenou 384 chamadas. A transação da API ainda precisa aplicar as duas partes. [Prova](results/RC1-G729-PREFLIGHT.md#retorno-funcional-à-referência) |

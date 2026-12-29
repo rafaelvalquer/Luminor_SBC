@@ -18,7 +18,7 @@ ao final dela.
 
 ## Checkpoint Codex
 
-A primeira execução do gate SIP começou fechada e devolveu 503, mas a primeira chamada após abrir apresentou NG OFFER sem NG ANSWER e SDP sem âncora. A correção `109e1d32` prepara o contexto RTP antes do TM e mantém a última checagem antes do B2BUA. A repetição aguarda a trava exclusiva do Ryzen. O G.729 4×1 de 1.500 chamadas por 300 s a 10 CAPS mediu p99 RTP direcional de 2,437 ms, CPU SBC de 49,708% e RSS de 500,27 MiB. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)
+O gate SIP passou na fixture Bridge PCMA 4×1 `057d213d`. Um novo INVITE recebeu 503 e ACK após o registro no TM, sem INVITE de saída ou oferta NG. As quatro chamadas ativas preservaram o RTP bidirecional e terminaram por BYE com inventários zerados e gerações de daemon estáveis. O G.729 4×1 de 1.500 chamadas por 300 s a 10 CAPS mediu p99 RTP direcional de 2,437 ms, CPU SBC de 49,708% e RSS de 500,27 MiB. O próximo passo é vincular o gate sem a pausa da fixture à revisão selada G.729. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)
 
 A prova local de drenagem 4×1 em Bridge PCMA detectou oito entidades B2BUA, quatro tuplas, 12 transações TM e uma sessão em cada NG com as quatro chamadas ativas. A troca foi recusada pelo observador. Depois de CANCEL, re-INVITE e BYE no ciclo da fixture, TM, B2BUA e os quatro NG ficaram vazios sob a mesma geração de daemon. O rascunho de bloqueio SIP que inicia fechado passou no opensips -C. A próxima etapa é fechar a admissão com chamadas ativas, rejeitar um novo INVITE e verificar o encerramento das chamadas anteriores antes de integrar a troca sob systemd. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 

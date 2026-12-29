@@ -1494,6 +1494,43 @@
       "corrected_audit_rtp_directional_p99_ms": 20.744
     }
   },
+  "rc1_sip_admission_fence": {
+    "classification": "PASS_FUNCTIONAL_BRIDGE_PCMA",
+    "revision": "057d213d251fa105c957c1d85d9350725020d1b0",
+    "evidence_path": "/var/tmp/luminor-rc1-admission-live.oiLQmStY/proof",
+    "sha256": {
+      "result.json": "0f9aef94dbc5aa2de1d888b5760c755a9698d37730663f441f8aeec8bdc208de",
+      "rc1-admission.json": "7a2ed4b75cc865986299a6b715d53b61147295ef3165f7284cdf9565221310c7",
+      "rc1-drain.json": "7ca068b60f2b2d36ffdf3694ad70f8dfb3ab16c53c003442ae19990f7c3b0e1a",
+      "opensips.cfg": "c332d98f8a637581e65aaf7bbe56b50e5ea374c24590cc33b74c204b67eea874",
+      "bridge.pcap": "2dad34778f78809df6c4a83fe51fdbd1cc51e86094ce60f560c259e377c84600",
+      "tcpdump.log": "3ee6f5a84fed36372ad5a9c9087681a829bae8544dbe42c5d8ce5e4d4460a047"
+    },
+    "dialogs": 4,
+    "arm": "4x1",
+    "ng_ports": [22230, 22231, 22232, 22233],
+    "sip_closed_on_start": true,
+    "concurrent_invite": {
+      "tm_witness": 1,
+      "final_status": 503,
+      "matching_ack": true,
+      "forwarded_invites": 0,
+      "ng_offers_after_boundary_invite": 0
+    },
+    "rtp_packets_received_per_direction_per_dialog_after_close": 8,
+    "capture_packets": 2535,
+    "capture_kernel_drops": 0,
+    "final_sip": {"entities": 0, "tuples": 0, "transactions": 0},
+    "final_ng_sessions": [0, 0, 0, 0],
+    "teardown": "namespace_empty",
+    "previous_attempt": {
+      "classification": "INVALID_FIXTURE_INVENTORY_TYPE_MISMATCH",
+      "revision": "109e1d325a887706aaac514008c636150a13de0b",
+      "evidence_path": "/var/tmp/luminor-rc1-admission-live.njqiBJ5X/proof",
+      "pcap_sha256": "bab51988b50f656920e50e18bfd61a57788b9e156fac2a72eec5e98c1096285a",
+      "opensips_sha256": "91d13db7da38fe6e9da6bbcf5b2f2e71da3a909ce2dfade0d6f9666484f1f836"
+    }
+  },
   "rc1_sip_ng_drain_and_admission_draft": {
     "classification": "PASS_FUNCTIONAL_DRAIN_OBSERVATION_AND_ADMISSION_PARSE_ONLY",
     "revision": "b683f90b53f6ac4e998ff8cc028fd246bb459770",
