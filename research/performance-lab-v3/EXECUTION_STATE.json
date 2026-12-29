@@ -1809,7 +1809,7 @@
     "real_systemd_postgres_projection": "PENDING"
   },
   "rc1_debian_g729_c1640_opt_in": {
-    "classification": "OFFLINE_PASS_VM_PENDING",
+    "classification": "OFFLINE_PASS_VM_QUEUED",
     "revision": "2c57e292cae0a75cfe34d4eeca802625835ac7f2",
     "python_linux_tests_passed": 46,
     "independent_review": "PASS_AFTER_OPT_IN_GUARD_ADDED",
@@ -1821,7 +1821,13 @@
     "fixture_manifest_sha256": "3c9c8a0a0a448f0f0ff26691ce18326b85b614d37895950f7f4f3480a061e753",
     "media_pools_match_native": true,
     "fallback_1x4_bytes_unchanged_in_same_fixture_mode": true,
-    "vm_scope": "functional_lifecycle_not_capacity"
+    "vm_scope": "functional_lifecycle_not_capacity",
+    "vm_preflight": "PASS_PINNED_FIXTURE_PACKAGE_RUNTIME_AND_BOOT_INPUTS",
+    "vm_runtime_member_hashes_verified": 184,
+    "vm_queue_session": 82647,
+    "vm_queue_dependency": "BRIDGE_C1000_AUDIT_TERMINAL_AND_EXCLUSIVE_RYZEN",
+    "source_branch": "research/luminor-sbc-rc1-package-next",
+    "source_branch_published": true
   },
   "rc1_auditor_cpu_optimization": {
     "classification": "OFFLINE_AND_REAL_CAPTURE_PARITY_PASS",
