@@ -1,0 +1,769 @@
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -45,6 +45,7 @@
+ static int pv_parse_rtp_relay_ctx(pv_spec_p sp, const str *in);
+ static int pv_init_rtp_relay_var(pv_spec_p sp, int param);
+ static int rtp_relay_engage(struct sip_msg *msg, struct rtp_relay *relay, int *set);
++static int rtp_relay_select_b2b_standard(struct sip_msg *msg);
+ static int fixup_rtp_relay(void **param);
+ 
+ static int mod_preinit(void);
+@@ -66,6 +67,8 @@
+ 	{"rtp_relay_prefetch_b2b_v1", (cmd_function)rtp_relay_prefetch_b2b_v1, {{0,0,0}}, 0},
+ 	{"rtp_relay_select_codec_transition", (cmd_function)rtp_relay_select_codec_transition, {
+ 		{CMD_PARAM_STR, 0, 0}, {0,0,0}}, REQUEST_ROUTE},
++	{"rtp_relay_select_b2b_standard", (cmd_function)rtp_relay_select_b2b_standard,
++		{{0,0,0}}, REQUEST_ROUTE},
+ 	{"rtp_relay_engage", (cmd_function)rtp_relay_engage, {
+ 		{CMD_PARAM_STR, fixup_rtp_relay, 0},
+ 		{CMD_PARAM_INT|CMD_PARAM_OPT, 0, 0},
+@@ -129,6 +132,7 @@
+ char *rtp_relay_route_copy_delete_name = "rtp_relay_copy_delete";
+ 
+ int rtp_relay_codec_transactions;
++int rtp_relay_codec_standard_set = -1;
+ int rtp_relay_b2b_ng_context_identity;
+ int rtp_relay_codec_transition_reoffers;
+ int rtp_relay_codec_deferred_reoffers;
+@@ -150,6 +154,7 @@
+ 	{"media_rtcp_windows", INT_PARAM, &rtp_relay_media_rtcp_windows},
+ 	{"b2b_ng_context_identity", INT_PARAM, &rtp_relay_b2b_ng_context_identity},
+ 	{"codec_transactions", INT_PARAM, &rtp_relay_codec_transactions},
++	{"codec_standard_set", INT_PARAM, &rtp_relay_codec_standard_set},
+ 	{"codec_transition_reoffers", INT_PARAM, &rtp_relay_codec_transition_reoffers},
+ 	{"codec_deferred_reoffers", INT_PARAM, &rtp_relay_codec_deferred_reoffers},
+ 	{"codec_reliable_reoffers", INT_PARAM, &rtp_relay_codec_reliable_reoffers},
+@@ -220,6 +225,12 @@
+ 
+ static int mod_init(void)
+ {
++	if (rtp_relay_codec_standard_set != -1 &&
++			(rtp_relay_codec_standard_set <= 0 || !rtp_relay_codec_transactions ||
++			 !rtp_relay_b2b_ng_context_identity)) {
++		LM_ERR("codec_standard_set requires a positive set, codec transactions and B2B NG identity\n");
++		return -1;
++	}
+ 	if (rtp_relay_media_rtcp_quality != 0 &&
+ 			(rtp_relay_media_rtcp_quality != 1 || !media_observations)) {
+ 		LM_ERR("media_rtcp_quality must be 0 or 1 and requires media_observations when enabled\n");
+@@ -870,6 +881,33 @@
+ 	return 0;
+ }
+ 
++/* Only stages trusted script policy. The B2B tuple owns the decision
++ * once the original relay context is attached. The proxy path has no
++ * access to the reserved set through this selector. */
++static int rtp_relay_select_b2b_standard(struct sip_msg *msg)
++{
++	struct rtp_relay_ctx *ctx;
++	int ret = -1;
++
++	if (rtp_relay_codec_standard_set <= 0 ||
++			msg->first_line.type != SIP_REQUEST || msg->REQ_METHOD != METHOD_INVITE ||
++			parse_headers(msg, HDR_TO_F, 0) < 0 || !msg->to ||
++			parse_to_header(msg) < 0 || get_to(msg)->tag_value.len)
++		return -1;
++	ctx = rtp_relay_get_ctx();
++	if (!ctx)
++		return -1;
++
++	RTP_RELAY_CTX_LOCK(ctx);
++	if (!rtp_relay_ctx_engaged(ctx) && !rtp_relay_ctx_b2b(ctx) &&
++			list_empty(&ctx->sessions)) {
++		ctx->codec_standard_requested = 1;
++		ret = 1;
++	}
++	RTP_RELAY_CTX_UNLOCK(ctx);
++	return ret;
++}
++
+ static int rtp_relay_engage(struct sip_msg *msg, struct rtp_relay *relay, int *set)
+ {
+ 	str peer_tag = STR_NULL;
+--- a/modules/rtp_relay/rtp_relay.h
++++ b/modules/rtp_relay/rtp_relay.h
+@@ -45,6 +45,11 @@
+ /* The caller advertises the optional pointer below. */
+ #define RTP_RELAY_SESS_AUDIO_CODEC (1U << 8)
+ #define RTP_RELAY_SESS_OFFER_REFUSAL (1U << 9)
++/* Use the explicit single-node NG set throughout this dialog. */
++#define RTP_RELAY_SESS_STRICT_SET (1U << 10)
++/* Operation-local: track the first Standard offer at the NG send boundary. */
++#define RTP_RELAY_SESS_TRACK_INITIAL_OFFER (1U << 11)
++#define RTP_RELAY_SESS_INITIAL_OFFER_ATTEMPTED (1U << 12)
+ 
+ /* The session owns these bytes. A zero tag length means no verified offer. */
+ struct rtp_relay_media_key {
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -141,6 +141,7 @@
+ 		unsigned id, unsigned entry, str *callid, str *from_tag, str *to_tag);
+ static void rtp_relay_delete_ctx(struct rtp_relay_ctx *ctx,
+ 		struct rtp_relay_sess *sess, int leg, int final);
++static void rtp_relay_standard_setup_cleanup(struct rtp_relay_ctx *ctx);
+ 
+ 
+ str *rtp_relay_flags_get_str(enum rtp_relay_var_flags flags)
+@@ -430,6 +431,8 @@
+ 		list_del(&ctx->list);
+ 		lock_stop_write(rtp_relay_contexts_lock);
+ 	} else {
++		if (!rtp_relay_shutting_down && ctx->standard_setup_cleanup)
++			rtp_relay_standard_setup_cleanup(ctx);
+ 		if (!rtp_relay_shutting_down && ctx->codec_pending_generation) {
+ 			struct rtp_relay_sess *sess = rtp_relay_initial_codec_sess(ctx);
+ 
+@@ -507,9 +510,26 @@
+ 	return 1;
+ }
+ 
++static int dialog_set_pinned(const struct rtp_relay_ctx *ctx)
++{
++	return ctx && __atomic_load_n(&ctx->codec_dialog_set_pinned, __ATOMIC_ACQUIRE);
++}
++
++static int uses_standard_set(const struct rtp_relay_ctx *ctx)
++{
++	return dialog_set_pinned(ctx) &&
++		ctx->codec_dialog_set == rtp_relay_codec_standard_set;
++}
++
++static int codec_transactions_enabled(const struct rtp_relay_ctx *ctx)
++{
++	return rtp_relay_codec_transactions && !uses_standard_set(ctx);
++}
++
+ static int deferred_reoffer_enabled(const struct rtp_relay_ctx *ctx)
+ {
+-	return rtp_relay_codec_deferred_reoffers && rtp_relay_ctx_b2b(ctx) && ctx->established;
++	return rtp_relay_codec_deferred_reoffers && codec_transactions_enabled(ctx) &&
++		rtp_relay_ctx_b2b(ctx) && ctx->established;
+ }
+ 
+ static int deferred_incoming_matches(const struct rtp_relay_deferred_offer *offer, const struct cell *t)
+@@ -1828,7 +1848,7 @@
+ 	msg = ps->req;
+ 	if (msg && deferred_reoffer_enabled(ctx) && deferred_local_reply(ctx, t, ps, msg, body))
+ 		return;
+-	codec_mode = rtp_relay_codec_transactions && rtp_relay_ctx_b2b(ctx);
++	codec_mode = codec_transactions_enabled(ctx) && rtp_relay_ctx_b2b(ctx);
+ 	if (codec_mode) {
+ 		int owner;
+ 
+@@ -1847,7 +1867,7 @@
+ 		/* A local rejection can follow a successful downstream transaction.
+ 		 * The downstream reply callback has no failure from which to delete media. */
+ 		RTP_RELAY_CTX_LOCK(ctx);
+-		if (!rtp_relay_ctx_established(ctx)) {
++		if (!ctx->standard_setup_cleanup && !rtp_relay_ctx_established(ctx)) {
+ 			sess = codec_mode ? rtp_relay_initial_codec_sess(ctx) : rtp_relay_get_sess(ctx, ctx->last_branch);
+ 			if (sess && ((codec_mode && ctx->codec_pending_generation)
+ 						|| (rtp_sess_pending(sess) && rtp_sess_ongoing(sess)))) {
+@@ -1959,10 +1979,18 @@
+ 				}
+ 			}
+ 		}
+-		if (rpl_lump)
+-			replace_lump_rpl(rpl_lump, new_body.s, new_body.len, LUMP_RPL_NODUP);
+-		else
++		if (rpl_lump) {
++			ret = replace_lump_rpl(rpl_lump, new_body.s, new_body.len, LUMP_RPL_NODUP);
++			if (ctx->standard_setup_cleanup == sess) {
++				if (ret < 0) {
++					pkg_free(new_body.s);
++					goto failed;
++				}
++				ctx->standard_setup_cleanup = NULL;
++			}
++		} else {
+ 			pkg_free(new_body.s);
++		}
+ 		if (codec_mode && ps->code >= 200) {
+ 			ctx->codec_pending_generation = 0;
+ 			shm_str_clean(&ctx->codec_provisional_sdp);
+@@ -1974,6 +2002,10 @@
+ 	}
+ 	LM_ERR("could not anchor local SIP answer\n");
+ failed:
++	if (ctx->standard_setup_cleanup) {
++		rtp_relay_standard_setup_cleanup(ctx);
++		protect_answer = 1;
++	}
+ 	if (codec_mode) {
+ 		shm_str_clean(&ctx->codec_provisional_sdp);
+ 		sess = rtp_relay_initial_codec_sess(ctx);
+@@ -2039,7 +2071,7 @@
+ 		RTP_RELAY_CTX_UNREF(ctx);
+ 	} else if (deferred_reoffer_enabled(ctx)) {
+ 		deferred_mark_incoming(ctx, t, ps->req);
+-	} else if (rtp_relay_codec_transactions && t && t != T_UNDEFINED &&
++	} else if (codec_transactions_enabled(ctx) && t && t != T_UNDEFINED &&
+ 			ps->req->REQ_METHOD == METHOD_INVITE &&
+ 			parse_headers(ps->req, HDR_TO_F, 0) >= 0 && ps->req->to &&
+ 			parse_to_header(ps->req) >= 0 && !get_to(ps->req)->tag_value.len) {
+@@ -2279,6 +2311,48 @@
+ 		!template->live_id && !template->media_attempt;
+ }
+ 
++/* A Standard setup can compensate only its exclusive initial media
++ * allocation, using the immutable identity bound by the B2B owner. */
++static int owns_standard_initial_offer(const struct rtp_relay_ctx *ctx,
++		const struct rtp_relay_sess *sess)
++{
++	return uses_standard_set(ctx) && rtp_relay_ctx_b2b(ctx) &&
++		!ctx->established && !rtp_relay_ctx_established(ctx) &&
++		!rtp_sess_success(sess) && sess->server.set == ctx->codec_dialog_set &&
++		sess->relay && str_match(&sess->relay->name, &rtpengine_provider_name) &&
++		failed_setup_only_attempt(ctx, sess) && list_empty(&ctx->copy_contexts) &&
++		ctx->dlg_callid.len > 0 &&
++		ctx->callid.len == ctx->dlg_callid.len + 1 + B2BL_NG_NONCE_LEN &&
++		ctx->callid.s[ctx->dlg_callid.len] == '~' &&
++		!memcmp(ctx->callid.s, ctx->dlg_callid.s, ctx->dlg_callid.len);
++}
++
++/* The context lock protects the owned session and its reserved node.
++ * Use the provider's exact failed-setup DELETE and omit leg options:
++ * neither a script override nor another set may select the target. */
++static void rtp_relay_standard_setup_cleanup(struct rtp_relay_ctx *ctx)
++{
++	struct rtp_relay_sess *sess = ctx->standard_setup_cleanup;
++	struct rtp_relay_session info = {
++		.branch = RTP_RELAY_ALL_BRANCHES,
++		.flags = RTP_RELAY_SESS_STRICT_SET | RTP_RELAY_SESS_FAILED_SETUP_DELETE |
++			RTP_RELAY_SESS_DELETE_ALL_BRANCHES,
++		.callid = &ctx->callid,
++	};
++
++	if (!sess || ctx->standard_setup_cleanup_done ||
++			!owns_standard_initial_offer(ctx, sess) || !sess->server.node.len)
++		return;
++	if (sess->relay->funcs.delete(&info, &sess->server, NULL, NULL) >= 0 &&
++			(info.flags & RTP_RELAY_SESS_SETUP_DELETE_CONFIRMED)) {
++		ctx->standard_setup_cleanup_done = 1;
++		rtp_sess_reset_pending(sess);
++		rtp_sess_reset_ongoing(sess);
++	} else {
++		LM_WARN("Standard initial offer cleanup remains unconfirmed\n");
++	}
++}
++
+ /* Called with the relay context locked. The TM final precedes B2BL's
+  * retry decision; the same policy therefore covers finals without an alternate.
+  * A wildcard delete is safe only for the sole media attempt and no copies. */
+@@ -2335,6 +2409,12 @@
+ 		}
+ 		if (type == TMCB_LOCAL_COMPLETED)
+ 			rpl->final_seen = 1;
++	}
++	if (ctx->standard_setup_cleanup == rpl->sess) {
++		if (type == TMCB_LOCAL_COMPLETED)
++			rtp_relay_standard_setup_cleanup(ctx);
++		RTP_RELAY_CTX_UNLOCK(ctx);
++		return;
+ 	}
+ 	if (ctx->established == rpl->sess &&
+ 			(p->rpl == FAKED_REPLY || p->rpl->REPLY_STATUS >= 300)) {
+@@ -2484,7 +2564,7 @@
+ 	if (!ctx)
+ 		return;
+ 
+-	codec_mode = rtp_relay_codec_transactions && rtp_relay_ctx_b2b(ctx);
++	codec_mode = codec_transactions_enabled(ctx) && rtp_relay_ctx_b2b(ctx);
+ 	if (codec_mode && p->req->REQ_METHOD != METHOD_INVITE) {
+ 		body = get_body_part(p->req, TYPE_APPLICATION, SUBTYPE_SDP);
+ 		if (body && body->len)
+@@ -2732,15 +2812,46 @@
+ static int bind_ng_ctx(void *ptr, const char *identity, int len)
+ {
+ 	struct rtp_relay_ctx *ctx = ptr;
++	struct rtp_relay_sess *initial = NULL;
+ 	str id = {(char *)identity, len};
+ 	int rc = -1;
+ 
+ 	RTP_RELAY_CTX_LOCK(ctx);
+-	if (!rtp_relay_ctx_b2b(ctx) && !ctx->callid.len && shm_str_sync(&ctx->callid, &id) >= 0) {
+-		rtp_relay_ctx_set_b2b(ctx);
+-		RTP_RELAY_CTX_REF_UNSAFE(ctx, 1);
+-		rc = 0;
+-	}
++	if (rtp_relay_ctx_b2b(ctx) || ctx->callid.len)
++		goto out;
++	if (rtp_relay_codec_standard_set > 0 && !list_empty(&ctx->sessions) &&
++			ctx->sessions.next == ctx->sessions.prev) {
++		struct rtp_relay_sess *sess =
++			list_entry(ctx->sessions.next, struct rtp_relay_sess, list);
++
++		if (sess->index == RTP_RELAY_ALL_BRANCHES && !sess->server.node.s &&
++				!(sess->state & ~RTP_RELAY_SESS_STATE_LATE) && sess->relay &&
++				str_match(&sess->relay->name, &rtpengine_provider_name)) {
++			if (sess->server.set < -1)
++				goto out;
++			initial = sess;
++		}
++	}
++	if (ctx->codec_standard_requested && (!initial ||
++			(initial->server.set != -1 && initial->server.set != 0))) {
++		LM_ERR("Standard media selection requires the original B2B relay template\n");
++		goto out;
++	}
++	if (shm_str_sync(&ctx->callid, &id) < 0)
++		goto out;
++	rtp_relay_ctx_set_b2b(ctx);
++	if (initial) {
++		int set = initial->server.set == -1 ? 0 : initial->server.set;
++
++		if (ctx->codec_standard_requested)
++			set = rtp_relay_codec_standard_set;
++		initial->server.set = set;
++		ctx->codec_dialog_set = set;
++		__atomic_store_n(&ctx->codec_dialog_set_pinned, 1, __ATOMIC_RELEASE);
++	}
++	RTP_RELAY_CTX_REF_UNSAFE(ctx, 1);
++	rc = 0;
++out:
+ 	RTP_RELAY_CTX_UNLOCK(ctx);
+ 	return rc;
+ }
+@@ -2752,7 +2863,8 @@
+ 	int rc = -1;
+ 
+ 	RTP_RELAY_CTX_LOCK(ctx);
+-	if (!ctx->setup_retirement_uncertain && rtp_relay_ctx_b2b(ctx) && str_match(&ctx->callid, &id)) {
++	if (!ctx->setup_retirement_uncertain && !ctx->standard_setup_cleanup &&
++			rtp_relay_ctx_b2b(ctx) && str_match(&ctx->callid, &id)) {
+ 		RTP_RELAY_CTX_REF_UNSAFE(ctx, 1);
+ 		rc = 0;
+ 	}
+@@ -2800,7 +2912,7 @@
+ 	if (rtp_relay_tmb.register_tmcb(ps->req, t, TMCB_LOCAL_REQUEST_OUT,
+ 				rtp_relay_b2b_tm_req, ctx, rtp_relay_ctx_release)!=1) {
+ 		LM_ERR("failed to install TMCB_LOCAL_REQUEST_OUT callback\n");
+-		if (rtp_relay_codec_transactions ||
++		if (codec_transactions_enabled(ctx) ||
+ 				(rtp_relay_b2b_ng_context_identity && ps->code == METHOD_INVITE))
+ 			t->flags |= T_BLOCK_LOCAL_REQUEST_FLAG;
+ 		if (owned)
+@@ -3326,6 +3438,13 @@
+ 		LM_BUG("no relay found!\n");
+ 		return -1;
+ 	}
++	if (rtp_relay_codec_standard_set > 0 &&
++			sess->server.set == rtp_relay_codec_standard_set &&
++			str_match(&sess->relay->name, &rtpengine_provider_name) &&
++			!uses_standard_set(ctx)) {
++		LM_ERR("reserved Standard offer requires an attached B2B dialog\n");
++		return -1;
++	}
+ 	/* if we have a body in the session, use it */
+ 	if (RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_BODY)) {
+ 		info->body = RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_BODY);
+@@ -3383,13 +3502,29 @@
+ 		if (rtp_relay_media_offer_refusal)
+ 			info->flags |= RTP_RELAY_SESS_OFFER_REFUSAL;
+ 		info->media = &capture;
+-	} else if (rtp_relay_media_rtcp_windows && sess->media_attempt && sess->media_attempt->window_open &&
++	} else if (rtp_relay_media_rtcp_windows && !uses_standard_set(ctx) &&
++			sess->media_attempt && sess->media_attempt->window_open &&
+ 			str_match(&sess->relay->name, &rtpengine_provider_name)) {
+ 		capture = (struct rtp_relay_media_exchange){
+ 			.key = &sess->media_attempt->media, .branch = sess->index, .window = &window,
+ 		};
+ 		info->flags |= RTP_RELAY_SESS_RTCP_WINDOW;
+ 		info->media = &capture;
++	}
++	if (dialog_set_pinned(ctx))
++		info->flags |= RTP_RELAY_SESS_STRICT_SET;
++	if (uses_standard_set(ctx) && !ctx->established && !rtp_relay_ctx_established(ctx) &&
++			!rtp_sess_pending(sess)) {
++		if (ctx->standard_setup_cleanup || !owns_standard_initial_offer(ctx, sess)) {
++			if (generation)
++				pkg_free(transaction_flags.s);
++			info->flags &= ~(RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_WINDOW |
++					RTP_RELAY_SESS_OFFER_REFUSAL);
++			info->media = NULL;
++			LM_ERR("Standard initial media setup lacks exclusive ownership\n");
++			return -1;
++		}
++		info->flags |= RTP_RELAY_SESS_TRACK_INITIAL_OFFER;
+ 	}
+ 	ret = sess->relay->funcs.offer(info, &sess->server, body,
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_IP),
+@@ -3399,8 +3534,11 @@
+ 			global_flags,
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_SELF),
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER));
++	if (info->flags & RTP_RELAY_SESS_INITIAL_OFFER_ATTEMPTED)
++		ctx->standard_setup_cleanup = sess;
+ 	info->flags &= ~(RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_WINDOW |
+-			RTP_RELAY_SESS_OFFER_REFUSAL);
++			RTP_RELAY_SESS_OFFER_REFUSAL | RTP_RELAY_SESS_TRACK_INITIAL_OFFER |
++			RTP_RELAY_SESS_INITIAL_OFFER_ATTEMPTED);
+ 	info->media = NULL;
+ 	if (ret >= 0 && capture.window)
+ 		media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_CUT, capture.window_decoded ? &window : NULL);
+@@ -3417,14 +3555,22 @@
+ 			media_attempt_observe(sess, &observation);
+ 		}
+ 		LM_ERR("could not engage offer!\n");
++		if (ctx->standard_setup_cleanup == sess)
++			rtp_relay_standard_setup_cleanup(ctx);
+ 		return -1;
+ 	}
+ 	if (body && body == &ret_body) {
+ 		if (rtp_relay_replace_body(info->msg, body) < 0) {
+ 			pkg_free(body->s);
++			if (ctx->standard_setup_cleanup == sess)
++				rtp_relay_standard_setup_cleanup(ctx);
+ 			return -2;
+ 		}
+ 	}
++	/* With an output body, the local response caller still owns the
++	 * SDP installation. Otherwise NG/apply has finished here. */
++	if (ctx->standard_setup_cleanup == sess && (!body || body == &ret_body))
++		ctx->standard_setup_cleanup = NULL;
+ 	rtp_sess_set_ongoing(sess);
+ 	rtp_sess_set_pending(sess);
+ 	return 1;
+@@ -3494,8 +3640,8 @@
+ 			return -1;
+ 		global_flags = &transaction_flags;
+ 	}
+-	if (rtp_relay_media_rtcp_windows && sess->media_attempt &&
+-			sess->media_attempt->media.tag_len[RTP_RELAY_CALLER] &&
++	if (rtp_relay_media_rtcp_windows && !uses_standard_set(ctx) &&
++			sess->media_attempt && sess->media_attempt->media.tag_len[RTP_RELAY_CALLER] &&
+ 			((info->flags & RTP_RELAY_SESS_FINAL_ANSWER) ||
+ 			 (info->msg && info->msg != FAKED_REPLY && info->msg->first_line.type == SIP_REPLY &&
+ 			  info->msg->first_line.u.reply.statuscode >= 200 &&
+@@ -3507,6 +3653,8 @@
+ 		info->flags |= RTP_RELAY_SESS_RTCP_WINDOW;
+ 		info->media = &capture;
+ 	}
++	if (dialog_set_pinned(ctx))
++		info->flags |= RTP_RELAY_SESS_STRICT_SET;
+ 	ret = sess->relay->funcs.answer(info, &sess->server, body,
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_IP),
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_TYPE),
+@@ -3662,12 +3810,14 @@
+ 			capture.codecs = observation.codecs;
+ 			info->flags |= RTP_RELAY_SESS_AUDIO_CODEC;
+ 		}
+-		if (rtp_relay_media_rtcp_windows && sess->media_attempt->window_open) {
++		if (rtp_relay_media_rtcp_windows && !uses_standard_set(ctx) && sess->media_attempt->window_open) {
+ 			capture.window = &window;
+ 			info->flags |= RTP_RELAY_SESS_RTCP_WINDOW;
+ 		}
+ 		info->media = &capture;
+ 	}
++	if (dialog_set_pinned(ctx))
++		info->flags |= RTP_RELAY_SESS_STRICT_SET;
+ 	ret = sess->relay->funcs.delete(info, &sess->server,
+ 			(ctx && ctx->delete.s?&ctx->delete:NULL),
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_DELETE));
+@@ -4273,6 +4423,8 @@
+ 	struct rtp_relay_ctx *ctx = *(struct rtp_relay_ctx **)(p->param);
+ 
+ 	RTP_RELAY_CTX_LOCK(ctx);
++	if (ctx->standard_setup_cleanup)
++		goto end;
+ 	switch (type) {
+ 		case TMCB_RESPONSE_FWDED:
+ 		case TMCB_ON_FAILURE:
+@@ -4375,6 +4527,24 @@
+ 		return -1;
+ 	}
+ 
++	if (ctx->standard_setup_cleanup) {
++		LM_ERR("cannot reuse a Standard dialog after a failed initial offer\n");
++		return -1;
++	}
++	if (dialog_set_pinned(ctx)) {
++		if (!str_match(&relay->name, &rtpengine_provider_name) ||
++				(set && *set != ctx->codec_dialog_set)) {
++			LM_ERR("cannot change a pinned media set\n");
++			return -1;
++		}
++		set = &ctx->codec_dialog_set;
++	} else if (rtp_relay_codec_standard_set > 0 && set &&
++			*set == rtp_relay_codec_standard_set &&
++			str_match(&relay->name, &rtpengine_provider_name)) {
++		LM_ERR("reserved Standard set requires an attached B2B dialog\n");
++		return -1;
++	}
++
+ 	if (route_type != LOCAL_ROUTE) {
+ 		if (!rtp_relay_ctx_engaged(ctx)) {
+ 
+@@ -4961,7 +5131,7 @@
+ 			goto next;
+ 		if (node && str_strcmp(node, &ctx->established->server.node))
+ 			goto next;
+-		if (rtp_relay_ctx_pending(ctx))
++		if (rtp_relay_ctx_pending(ctx) || ctx->codec_dialog_set_pinned)
+ 			goto next;
+ 		ctmp = rtp_relay_new_tmp(ctx, new_set, new_node);
+ 		if (!ctmp)
+@@ -5093,6 +5263,13 @@
+ 		return 0;
+ 	}
+ 
++	if (ctx->codec_dialog_set_pinned) {
++		RTP_RELAY_CTX_UNLOCK(ctx);
++		lock_stop_read(rtp_relay_contexts_lock);
++		if (jflags)
++			cJSON_Delete(jflags);
++		return init_mi_error(409, MI_SSTR("RTP relay set is pinned"));
++	}
+ 	ctmp = rtp_relay_new_tmp(ctx, set, node);
+ 	RTP_RELAY_CTX_UNLOCK(ctx);
+ 	lock_stop_read(rtp_relay_contexts_lock);
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -179,6 +179,12 @@
+ 	int b2b_offer_leg, b2b_proposed_leg;
+ 	unsigned long long last_session_id;
+ 	unsigned int setup_retirement_uncertain;
++	/* Requested by script before the first engage. Published as pinned
++	 * only when the initial template is attached to the B2B identity. */
++	int codec_standard_requested, codec_dialog_set, codec_dialog_set_pinned;
++	/* Under lock. Owned by the sessions list until the B2B context ends. */
++	struct rtp_relay_sess *standard_setup_cleanup;
++	int standard_setup_cleanup_done;
+ 	long long codec_generation, codec_pending_generation; /* under lock, for the B2B NG call-id */
+ 	int codec_aborting;
+ 	int codec_request_started;
+@@ -264,6 +270,7 @@
+ void rtp_relay_prefetch_b2b_v1(str *key);
+ 
+ extern int rtp_relay_codec_transactions;
++extern int rtp_relay_codec_standard_set;
+ extern int rtp_relay_codec_transition_reoffers;
+ int rtp_relay_select_codec_transition(struct sip_msg *, str *);
+ extern int rtp_relay_codec_deferred_reoffers;
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -3047,7 +3047,8 @@
+ static bencode_item_t *rtpe_function_call(bencode_buffer_t *bencbuf, struct sip_msg *msg,
+ 	enum rtpe_operation op, str *flags_str, str *body_in, pv_spec_t *spvar,
+ 	struct rtpe_set *set, str *snode, bencode_item_t *extra_dict, int pinned_delete,
+-	struct rtp_relay_media_exchange *media, int capture_window, const str *failed_setup_id, int *zero_delay)
++	struct rtp_relay_media_exchange *media, int capture_window, const str *failed_setup_id,
++	int *zero_delay, int strict_set, unsigned int *offer_flags)
+ {
+ 	struct ng_flags_parse ng_flags;
+ 	bencode_item_t *resp;
+@@ -3091,8 +3092,12 @@
+ 	}
+ 
+ 	/*** set can be passed into this routine. If it is NULL, then attempt to determine it. ***/
+-	if (!set && pinned_delete) {
+-		err = "Pinned RTPengine cleanup requires the original set";
++	if (strict_set && db_url.s) {
++		err = "Pinned RTPengine dialogs require statically configured sets";
++		goto error;
++	}
++	if (!set && (pinned_delete || strict_set)) {
++		err = "Pinned RTPengine command requires the original set";
+ 		goto error;
+ 	}
+ 	if (!set) {
+@@ -3123,12 +3128,18 @@
+ 		 * The "sock_var" can be used by subsequent rtpengine_* commands to direct the command
+ 		 * toward a specific RTPEngine instance.
+ 		 */
+-		if (pinned_delete) {
++		if (strict_set && (!set || !set->rn_first || set->rn_first->rn_next)) {
++			err = "A pinned relay set requires exactly one RTPengine node";
++			RTPE_STOP_READ();
++			goto error;
++		}
++		if (pinned_delete || (strict_set && op == OP_DELETE)) {
+ 			/* Timeout suppresses new selection. Cleanup still owns this node. */
+ 			unsigned int admin_until;
+ 
+ 			node = NULL;
+-			if (my_version == *list_version || update_rtpengines(0) >= 0)
++			if (snode && snode->len &&
++					(my_version == *list_version || update_rtpengines(0) >= 0))
+ 				node = lookup_rtpe_node(set, snode);
+ 			if (node) {
+ 				admin_until = __atomic_load_n(&node->rn_admin_recheck_ticks, __ATOMIC_ACQUIRE);
+@@ -3136,6 +3147,8 @@
+ 						admin_until == MI_MAX_RECHECK_TICKS || admin_until > get_ticks())
+ 					node = NULL;
+ 			}
++		} else if (strict_set) {
++			node = snode && snode->len ? get_rtpe_node(snode, set) : NULL;
+ 		} else if (spvar && (socket_val.rs.len > 0)) {
+ 			LM_DBG("Sending command [%d] to RTPEngine socket: [%.*s] set id: [%d]\n", op, (int)(socket_val.rs.len), (char *)(socket_val.rs.s), set->id_set);
+ 			node = lookup_rtpe_node(set, &socket_val.rs);
+@@ -3167,6 +3180,8 @@
+ 			goto error;
+ 		}
+ 
++		if (offer_flags && op == OP_OFFER)
++			*offer_flags |= RTP_RELAY_SESS_INITIAL_OFFER_ATTEMPTED;
+ 		cp = send_rtpe_command(node, ng_flags.dict, &ret);
+ 		if (cp) {
+ 			/*** process reply ***/
+@@ -3198,7 +3213,7 @@
+ 					} else {
+ 						LM_ERR("proxy replied with error: %.*s\n", error.len, error.s);
+ 					}
+-					if (!pinned_delete && rtpe_check_ignore_node(&error)) {
++					if (!pinned_delete && !strict_set && rtpe_check_ignore_node(&error)) {
+ 						cp = NULL;
+ 						if (!rtpe_add_ignore_node(&ignore_list, node))
+ 							LM_ERR("could not add node to ignore list!\n");
+@@ -3215,7 +3230,7 @@
+ 			}
+ 		}
+ 		if (!cp) {
+-			if (pinned_delete) {
++			if (pinned_delete || strict_set) {
+ 				RTPE_STOP_READ();
+ 				goto error;
+ 			}
+@@ -3304,7 +3319,7 @@
+ static int rtpe_function_call_simple_target(struct sip_msg *msg, enum rtpe_operation op,
+ 		str *flags_str, struct rtpe_set *set, str *node, pv_spec_t *spvar, int pinned_delete,
+ 		struct rtp_relay_media_exchange *media, unsigned int stats_flags, int capture_window,
+-		const str *failed_setup_id, int *zero_delay)
++		const str *failed_setup_id, int *zero_delay, int strict_set)
+ {
+ 	bencode_buffer_t bencbuf;
+ 	struct rtpe_ctx *ctx;
+@@ -3313,10 +3328,10 @@
+ 	if (set_rtpengine_set_from_avp(msg) == -1)
+ 		return -1;
+ 
+-	ret = rtpe_function_call(&bencbuf, msg, op, flags_str, NULL, spvar, set, node, NULL, pinned_delete, media, capture_window, failed_setup_id, zero_delay);
++	ret = rtpe_function_call(&bencbuf, msg, op, flags_str, NULL, spvar, set, node, NULL, pinned_delete, media, capture_window, failed_setup_id, zero_delay, strict_set, NULL);
+ 	if (!ret)
+ 		return -1;
+-	if (pinned_delete && bencode_dictionary_get_strcmp(ret, "result", "ok")) {
++	if ((pinned_delete || strict_set) && bencode_dictionary_get_strcmp(ret, "result", "ok")) {
+ 		bencode_buffer_free(&bencbuf);
+ 		return -1;
+ 	}
+@@ -3364,18 +3379,20 @@
+ static int rtpe_function_call_simple(struct sip_msg *msg, enum rtpe_operation op,
+ 		str *flags_str, struct rtpe_set *set, str *node, pv_spec_t *spvar)
+ {
+-	return rtpe_function_call_simple_target(msg, op, flags_str, set, node, spvar, 0, NULL, 0, 0, NULL, NULL);
++	return rtpe_function_call_simple_target(msg, op, flags_str, set, node, spvar, 0, NULL, 0, 0, NULL, NULL, 0);
+ }
+ 
+ static bencode_item_t *rtpe_function_call_ok_target(bencode_buffer_t *bencbuf, struct sip_msg *msg,
+ 		enum rtpe_operation op, str *flags_str, str *body, pv_spec_t *spvar,
+ 		struct rtpe_set *set, str *node, bencode_item_t *dict,
+-		struct rtp_relay_media_exchange *media, unsigned int capture_flags)
++		struct rtp_relay_media_exchange *media, unsigned int capture_flags,
++		unsigned int *offer_flags)
+ {
+ 	bencode_item_t *ret;
+ 
+ 	ret = rtpe_function_call(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, 0,
+-			media, capture_flags & RTP_RELAY_SESS_RTCP_WINDOW, NULL, NULL);
++			media, capture_flags & RTP_RELAY_SESS_RTCP_WINDOW, NULL, NULL,
++			capture_flags & RTP_RELAY_SESS_STRICT_SET, offer_flags);
+ 	if (!ret)
+ 		return NULL;
+ 
+@@ -3394,7 +3411,7 @@
+ 		enum rtpe_operation op, str *flags_str, str *body, pv_spec_t *spvar,
+ 		struct rtpe_set *set, str *node, bencode_item_t *dict)
+ {
+-	return rtpe_function_call_ok_target(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, NULL, 0);
++	return rtpe_function_call_ok_target(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, NULL, 0, NULL);
+ }
+ 
+ 
+@@ -4340,7 +4357,8 @@
+ static int
+ rtpengine_offer_answer_body(struct sip_msg *msg, str *flags, str *node,
+ 		pv_spec_t *spvar, str *body, str *outbody, struct rtpe_set *set, int op,
+-		struct rtp_relay_media_exchange *media, unsigned int capture_flags)
++		struct rtp_relay_media_exchange *media, unsigned int capture_flags,
++		unsigned int *offer_flags)
+ {
+ 	bencode_buffer_t bencbuf;
+ 	bencode_item_t *dict;
+@@ -4356,7 +4374,7 @@
+ 		oldbody = *body;
+ 	}
+ 
+-	dict = rtpe_function_call_ok_target(&bencbuf, msg, op, flags, &oldbody, spvar, set, node, NULL, media, capture_flags);
++	dict = rtpe_function_call_ok_target(&bencbuf, msg, op, flags, &oldbody, spvar, set, node, NULL, media, capture_flags, offer_flags);
+ 	if (!dict)
+ 		return -1;
+ 
+@@ -4400,7 +4418,7 @@
+ 	str newbody;
+ 	pv_value_t val;
+ 	int ret = rtpengine_offer_answer_body(msg, flags, node,
+-			spvar, body, (bpvar?&newbody:NULL), NULL, op, NULL, 0);
++			spvar, body, (bpvar?&newbody:NULL), NULL, op, NULL, 0, NULL);
+ 	if (ret < 0)
+ 		return -1;
+ 	/* if we have a variable to store into, use it */
+@@ -5563,10 +5581,22 @@
+ 	struct rtpe_set* rset;
+ 	str *newflags, *node;
+ 	pv_value_t val;
+-	int ret;
++	int ret, strict_set = sess->flags & RTP_RELAY_SESS_STRICT_SET;
+ 
+ 	RTPE_START_READ();
+-	if (!server->node.s) {
++	if (strict_set) {
++		/* The relay owns this server under its context lock. Allocate the
++		 * shared node identity before any offer can create remote state. */
++		rset = select_rtpe_set(server->set);
++		if (db_url.s || !rset || !rset->rn_first || rset->rn_first->rn_next ||
++				(server->node.s ? !str_match(&server->node, &rset->rn_first->rn_url) :
++				 fill_rtpengine_node(server, &rset->rn_first->rn_url) < 0)) {
++			LM_ERR("cannot reserve the node for a pinned RTPengine offer\n");
++			RTPE_STOP_READ();
++			return -1;
++		}
++		node = &server->node;
++	} else if (!server->node.s) {
+ 		node = NULL;
+ 		rset = rtpengine_get_set(server->set);
+ 		if (!rset) {
+@@ -5586,11 +5616,12 @@
+ 	if (!newflags)
+ 		return -1;
+ 	ret = rtpengine_offer_answer_body(sess->msg, newflags, node,
+-			&media_pvar, sess->body, body, rset, OP_OFFER,
++			strict_set ? NULL : &media_pvar, sess->body, body, rset, OP_OFFER,
+ 			(sess->flags & (RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_WINDOW)) ? sess->media : NULL,
+-			sess->flags & (RTP_RELAY_SESS_RTCP_WINDOW | RTP_RELAY_SESS_OFFER_REFUSAL));
++			sess->flags & (RTP_RELAY_SESS_RTCP_WINDOW | RTP_RELAY_SESS_OFFER_REFUSAL | RTP_RELAY_SESS_STRICT_SET),
++			strict_set && (sess->flags & RTP_RELAY_SESS_TRACK_INITIAL_OFFER) ? &sess->flags : NULL);
+ 	pkg_free(newflags->s);
+-	if (ret >= 0) {
++	if (ret >= 0 && !strict_set) {
+ 		if (pv_get_spec_value(sess->msg, &media_pvar, &val) >= 0)
+ 			fill_rtpengine_node(server, &val.rs);
+ 		else
+@@ -5620,7 +5651,7 @@
+ 	ret = rtpengine_offer_answer_body(sess->msg, newflags, &server->node,
+ 			NULL, sess->body, body, rset, OP_ANSWER,
+ 			(sess->flags & RTP_RELAY_SESS_RTCP_WINDOW) ? sess->media : NULL,
+-			sess->flags & RTP_RELAY_SESS_RTCP_WINDOW);
++			sess->flags & (RTP_RELAY_SESS_RTCP_WINDOW | RTP_RELAY_SESS_STRICT_SET), NULL);
+ 	pkg_free(newflags->s);
+ 	return ret;
+ }
+@@ -5650,7 +5681,8 @@
+ 			(sess->flags & RTP_RELAY_SESS_MEDIA_CAPTURE) ? sess->media : NULL,
+ 			sess->flags & (RTP_RELAY_SESS_RTCP_QUALITY | RTP_RELAY_SESS_AUDIO_CODEC),
+ 			sess->flags & RTP_RELAY_SESS_RTCP_WINDOW,
+-			(sess->flags & RTP_RELAY_SESS_FAILED_SETUP_DELETE) ? sess->callid : NULL, &zero_delay);
++			(sess->flags & RTP_RELAY_SESS_FAILED_SETUP_DELETE) ? sess->callid : NULL, &zero_delay,
++			sess->flags & RTP_RELAY_SESS_STRICT_SET);
+ 	if (ret >= 0 && zero_delay)
+ 		sess->flags |= RTP_RELAY_SESS_SETUP_DELETE_CONFIRMED;
+ 	if (is_dummy_sip_msg(msg) == 0)

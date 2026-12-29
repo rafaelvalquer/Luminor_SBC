@@ -12,6 +12,8 @@ O contexto da sessão mantém modo, set, nó e identidade técnica a partir da p
 
 `--w2-standard-draft` emite o artefato de laboratório com `--negotiated-v5` e `--ng-context-identity`. A seleção usa o perfil efetivo após o roteamento. Perfis com uma ou duas pernas SDES pedem Standard e precisam declarar os codecs, mantendo o áudio e o DTMF em passagem direta. Perfis RTP preservam W2 para a transcodificação. O retry aciona o relay pelo contexto B2B com set fixado. O marcador `w2-standard-affinity-v1` exige suporte no launcher e nos módulos, ainda pendente no pacote distribuído. As provas em VM precisam cobrir mídia mista e retry por 503 no set original.
 
+A fixture `LuminorP7Recovery:/root/luminor-p7/v010-w2-standard-compiled-profile.yzDds0T9` aplica o renderizador do compilador a partir do perfil publicado e prepara a validação com `opensips -C` e os módulos v3. O índice de scripts tem SHA-256 `80cd9f748cabed80cf67e8e5877f31d36907017c85cd02959a8252f9c980485b`. A VM aguarda a prova de rollback na fila do Ryzen.
+
 ## Instalação
 
 O RTPengine oferece sets de forma nativa no OpenSIPS. Propõe-se usar o set padrão para W2 e um set dedicado para Standard, com dois processos do mesmo executável verificado. O daemon W2 exige geração nas ofertas e respostas com admissão direcional. O PREPARE diferido atual atende RTP/AVP e recusa SDES. O daemon Standard usa as operações NG de oferta e resposta para SDES-SRTP, com restrições de codec que impeçam o acesso à transcodificação sujeita à admissão W2. Usar um único daemon exigiria um novo contrato entre admissão e negociação segura, incluindo o ciclo de vida do PREPARE.
