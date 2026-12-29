@@ -146,6 +146,8 @@ A conversão fixa G.722 ↔ PCMA/PCMU passou em quatro rotas SIP de bancada, com
 
 O trio W2 v5 e o Alpha `9266b845` passaram a instalação na VM Debian do Ryzen após o preflight recusar os três trios mistos. A API publicou G.722 com Opus, as quatro conversões G.722 passaram oito reofertas com áudio e RTCP, a recuperação restaurou o perfil publicado e o rollback retomou PCMA com zero sessões residuais. A suíte Go completa passou. [Instalação, capturas e hashes](docs/installation/v0.1.0-qualification-report.md#publicação-recuperação-e-rollback-da-conversão-fixa-instalada)
 
+A distribuição interna W2 v5 preservou o manifesto `53499f7a` em duas gerações idênticas do arquivo e do SBOM. A cópia de entrega foi verificada no workspace. A Lightsail tinha 1,3 GiB livres na raiz, e a Hostinger, 894 MiB. A consulta por SSH confirmou que as duas ainda aguardam a montagem ext4 dedicada para a prova externa. [Distribuição e hashes](docs/installation/v0.1.0-qualification-report.md#arquivo-de-distribuição-interna-w2-v5)
+
 O repositório passou a incluir o README exigido pelo plano mestre, com arquitetura, requisitos, instalação, primeira chamada, acesso administrativo e limites da candidata. [Guia de entrada](README.md)
 
 A instalação de `bb730d8d` em Debian 13 QEMU passou os controles de identidade, credenciais, sockets, grants SQL, RBAC, MFA e revogação. A chamada de controle com transcodificação, re-INVITE e rollback passou na mesma VM. [Controles da candidata](docs/installation/v0.1.0-qualification-report.md#controles-administrativos-instalados-em-bb730d8d)
