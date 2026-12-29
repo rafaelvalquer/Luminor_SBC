@@ -18,7 +18,7 @@ try {
                   elseif ($wsl.Status -eq 1 -and $windows.Status -eq 1) { 'quiet' }
                   else { 'unknown' }
         $stamp = [DateTimeOffset]::UtcNow.ToString('o')
-        $processIds = @($wsl.Pids | ForEach-Object { "wsl:$_" }) + @($windows.Pids | ForEach-Object { "windows:$_" })
+        $processIds = @($wsl.Origins | ForEach-Object { "wsl:$_" }) + @($windows.Pids | ForEach-Object { "windows:$_" })
         $writer.WriteLine("$stamp`t$status`t$($processIds -join ',')`twindows+other-wsl")
         if ($status -ne 'quiet') { exit 2 }
         Start-Sleep -Seconds 3
