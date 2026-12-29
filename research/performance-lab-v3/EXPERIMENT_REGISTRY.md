@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-RYZEN-RC1-ADMISSION-FENCE | Preflight aprovado, execução funcional pendente | Sintaxe OpenSIPS validada. A fixture verifica a recusa antes do ingresso e durante o fechamento, com INVITE em TM, ACK e ausência de oferta NG. [Executor](https://github.com/rafaelvalquer/Luminor_SBC/commit/677d78ad) |
 | FULL-SBC-RYZEN-RC1-DRAIN | PASS funcional da observação | Quatro sets com identidade estável e concordância de inventários SIP e NG. A prova de bloqueio de novas admissões segue pendente. [Prova](results/RC1-G729-PREFLIGHT.md#observação-de-drenagem-antes-da-troca) |
 | FULL-SBC-RYZEN-RC1-SEALED-REVISION | PASS experimental | Selo reproduzido, configuração efetiva conferida, canário com mídia íntegra e trava testada na API e no banco. [Prova](results/RC1-G729-PREFLIGHT.md#revisão-selada-e-validação-da-fila-administrativa) |
 | FULL-SBC-RYZEN-RC1-G729-REFERENCE-RELAUNCH | PASS funcional | O 1×4 retornou por relançamento e drenou 384 chamadas. A transação da API ainda precisa aplicar as duas partes. [Prova](results/RC1-G729-PREFLIGHT.md#retorno-funcional-à-referência) |
