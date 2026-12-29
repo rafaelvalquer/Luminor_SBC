@@ -6,6 +6,8 @@ No Ryzen, a VM de origem instalou a W2 v5 pelo arquivo de entrega e passou SSH, 
 
 O teste contínuo de estabilidade de 72 horas está dispensado para o aceite da v0.1.0. Os resultados parciais ficam disponíveis como evidência histórica. [Critério 43](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
 
+A W2 v5 passou o download autenticado de PCAP pelo Console 2.0 no Ryzen. O arquivo de 5.838 bytes conferiu entre navegador e API. O executor usou volume ext4 dedicado e a auditoria confirmou dois downloads e um pedido negado. [Console, auditoria e hashes](docs/installation/v0.1.0-qualification-report.md#download-autenticado-de-pcap-pelo-console-na-w2-v5)
+
 A conferência de 1.488 arquivos da W2 v5 confirmou a dependência G.729 do Debian e a ausência dos três artefatos identificados da RC.2 privada. A repetição do download autenticado de PCAP pelo Console está na fila do Ryzen. [Procedência da W2 v5](docs/installation/v0.1.0-qualification-report.md#procedência-do-codec-g729-da-w2-v5)
 
 A W2 v5 passou chamadas TCP e UDP na mesma instalação, com mídia bilateral, SIP Ladder Standard e CLI. Os empacotadores recusaram as dez opções de instrumentação de laboratório antes da geração dos artefatos. [Listeners](docs/installation/v0.1.0-qualification-report.md#listeners-tcp-e-udp-na-w2-v5) · [Empacotamento](docs/installation/v0.1.0-qualification-report.md#separação-dos-pacotes-de-distribuição-e-de-laboratório)
