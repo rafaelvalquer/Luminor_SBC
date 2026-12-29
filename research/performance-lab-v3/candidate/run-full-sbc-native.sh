@@ -19,6 +19,15 @@ shift 6
 [[ -x $sipp && ${evidence%/*} == "${root%/*}" && ! -e $evidence ]]
 external=${LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS:-}
 [[ -z $external || ( $external == /* && -f $external && -r $external ) ]]
+shard_count=${LUMINOR_NATIVE_SHARD_COUNT:-8}
+if [[ $shard_count != 4 && $shard_count != 8 ]]; then
+    printf '%s\n' 'O Perfil F nativo aceita quatro ou oito shards SIPp.' >&2
+    exit 2
+fi
+if [[ ! $2 =~ ^[1-9][0-9]{0,3}$ ]] || (( $2 % shard_count != 0 )); then
+    printf '%s\n' 'As chamadas solicitadas devem ser divisíveis pelo número de shards SIPp.' >&2
+    exit 2
+fi
 udp_diagnostic=${LUMINOR_NATIVE_UDP_STAGE_DIAGNOSTIC:-0}
 cdr_nice=${LUMINOR_NATIVE_CDR_NICE:-0}
 if [[ $cdr_nice != 0 ]] &&
@@ -64,6 +73,7 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
     printf 'revision %s\n' "${LUMINOR_NATIVE_REVISION:-unavailable}"
     printf 'rootfs_packages_sha256 %s\n' "$(sha256sum "$evidence/native-rootfs-packages.tsv" | cut -d ' ' -f 1)"
     printf 'udp_stage_diagnostic %s\n' "$udp_diagnostic"
+    if [[ $shard_count != 8 ]]; then printf 'shard_count %s\n' "$shard_count"; fi
     if [[ $cdr_nice != 0 ]]; then printf 'cdr_nice %s\n' "$cdr_nice"; fi
     sha256sum "$here/run-full-sbc-native.sh" "$evidence/runner.sh" "$sipp" "$runtime/SHA256SUMS"
     sha256sum "$services"/{admin-bootstrap,cdr-spool,management-api,node-agent}
@@ -217,7 +227,7 @@ if [[ $udp_diagnostic == 1 && $1 == passthrough_g729 ]]; then
 fi
 enter sbc "$sbc_cpus" \
     env LUMINOR_LAB_MACHINE=ryzen-wsl2-native LUMINOR_DOCKER_WIRE=1 LUMINOR_DOCKER_WIRE_FORMAT=gzip \
-    LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT=8 \
+    LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
     LUMINOR_DOCKER_ROTATE_RELAY_CPUS=0 LUMINOR_DOCKER_SIP_PROCESS_ORDER=0 LUMINOR_DOCKER_NG_DIAGNOSTIC=0 \
     LUMINOR_DOCKER_P4_CDR_NICE="$cdr_nice" "${diagnostic_env[@]}" \
