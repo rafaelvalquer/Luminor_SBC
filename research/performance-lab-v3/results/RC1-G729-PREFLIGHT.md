@@ -97,6 +97,12 @@ O ensaio corrigido passou com Bridge PCMA 4×1. A admissão começou fechada e r
 
 A prova funcional usa a fixture Bridge com uma pausa deliberada para reproduzir a concorrência. A próxima etapa é incluir o gate sem a pausa no selo G.729, validar o artefato efetivo e vincular a transição aos serviços do Debian descartável.
 
+## Selo G.729 com admissão fechada
+
+O renderizador vincula o bloqueio sem pausa ao selo G.729 opt-in e registra o SHA-256 do módulo cfgutils requerido. Sem a opção, o selo e o artefato do canário anterior foram reproduzidos byte a byte. Com a opção, o compilador CDR reutiliza a declaração única de cfgutils, e a verificação do OpenSIPS efetivo confere o caminho do módulo, o estado inicial e os dois blocos de admissão antes do B2BUA. Testes negativos rejeitaram a troca do hash, o arranque aberto e a remoção ou o deslocamento das checagens. Passaram 13 testes RC.1 e 51 Bridge. [Código](https://github.com/rafaelvalquer/Luminor_SBC/commit/92edfa23)
+
+Em Debian descartável, o `opensips -C` aprovou a configuração G.729 efetiva com o overlay CDR. O preflight reutilizou o perfil e o OpenSIPS pré-overlay do canário de 384 chamadas e conferiu o hash do cfgutils diretamente no sistema de arquivos do Debian. O ensaio foi de sintaxe e reprodutibilidade do selo. A abertura do gate via MI privado após a prontidão dos quatro NG permanece como próxima prova em execução. [Hashes](../EXECUTION_STATE.json)
+
 ## Ativação e rollback pendentes de ensaio
 
 Preserve a revisão ativa, os hashes dos artefatos, o mapa de trunks e sets e a configuração de serviços do controle. No Debian descartável, gere e valide a revisão candidata com o compilador de trunks e `opensips -C`. Confirme as interfaces, as portas e a afinidade efetiva antes de admitir chamadas. O opt-in deve selecionar a topologia por revisão e manter o mesmo set para as pernas do diálogo.

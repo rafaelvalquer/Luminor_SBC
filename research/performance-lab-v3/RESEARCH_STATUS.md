@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O selo G.729 opt-in já incorpora o bloqueio sem pausa e o hash de cfgutils. A configuração efetiva com CDR passou no parser e o selo anterior foi reproduzido byte a byte. A próxima prova verifica a abertura via MI e o canário G.729. [Preflight](results/RC1-G729-PREFLIGHT.md#selo-g729-com-admissão-fechada)
+
 O fechamento de admissões passou em Bridge PCMA 4×1. A fixture confirmou 503 e ACK para um INVITE já registrado no TM, mídia íntegra nas quatro chamadas anteriores e os inventários SIP e NG zerados depois dos BYEs. A próxima etapa integra o gate ao artefato selado G.729. [Prova](results/RC1-G729-PREFLIGHT.md#fechamento-com-quatro-diálogos-ativos)
 
 A prova local de drenagem 4×1 em Bridge PCMA detectou oito entidades B2BUA, quatro tuplas, 12 transações TM e uma sessão em cada NG com as quatro chamadas ativas. A troca foi recusada pelo observador. Depois de CANCEL, re-INVITE e BYE no ciclo da fixture, TM, B2BUA e os quatro NG ficaram vazios sob a mesma geração de daemon. O rascunho de bloqueio SIP que inicia fechado passou no opensips -C. A próxima etapa é fechar a admissão com chamadas ativas, rejeitar um novo INVITE e verificar o encerramento das chamadas anteriores antes de integrar a troca sob systemd. [Manifesto](EXECUTION_STATE.json)

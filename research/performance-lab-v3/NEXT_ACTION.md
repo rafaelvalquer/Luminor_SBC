@@ -1,6 +1,6 @@
 # Próxima ação
 
-Inclua o gate de admissão sem a pausa da fixture na revisão selada G.729 4×1. Compare o selo recalculado, passe o OpenSIPS efetivo pelo parser e confirme em canário o arranque fechado, a abertura após prontidão dos quatro NG e a mídia bidirecional. Preserve a recusa administrativa até integrar e testar a transição e a compensação sob systemd. [Prova do gate](results/RC1-G729-PREFLIGHT.md#fechamento-com-quatro-diálogos-ativos)
+Ligue o executor G.729 4×1 ao selo opt-in já verificado no parser. Acrescente o MI privado por execução, confira a identidade de cfgutils, verifique a recusa no arranque fechado e permita abertura apenas depois da prontidão dos quatro NG. Execute o canário com mídia bidirecional e CDR. Preserve a recusa administrativa até testar a transição e a compensação sob systemd. [Preflight do selo](results/RC1-G729-PREFLIGHT.md#selo-g729-com-admissão-fechada)
 
 A prova local de drenagem 4×1 em Bridge PCMA detectou oito entidades B2BUA, quatro tuplas, 12 transações TM e uma sessão em cada NG com as quatro chamadas ativas. A troca foi recusada pelo observador. Depois de CANCEL, re-INVITE e BYE no ciclo da fixture, TM, B2BUA e os quatro NG ficaram vazios sob a mesma geração de daemon. O rascunho de bloqueio SIP que inicia fechado passou no opensips -C. A próxima etapa é fechar a admissão com chamadas ativas, rejeitar um novo INVITE e verificar o encerramento das chamadas anteriores antes de integrar a troca sob systemd. [Manifesto](EXECUTION_STATE.json)
 

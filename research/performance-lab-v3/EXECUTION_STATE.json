@@ -1494,6 +1494,21 @@
       "corrected_audit_rtp_directional_p99_ms": 20.744
     }
   },
+  "rc1_g729_admission_seal_preflight": {
+    "classification": "PASS_SEAL_CDR_OVERLAY_AND_PARSE",
+    "revision": "92edfa23c4cc3f9a6ebc46ec40585b2d3e31accb",
+    "evidence_path": "/var/tmp/luminor-rc1-g729-gate-seal.kh0R3e5G",
+    "old_canary_seal_reproduced_exactly": true,
+    "initial_admission": "closed",
+    "sha256": {
+      "opensips.rc1.cfg": "349410bd5e56d2edf5047ca15d53890074eef54c1a3b4552d726255eb03bea2c",
+      "rc1-revision.json": "bdd22b156119deeb7ee809e86c05cfe50777fa33eccfe867f6b08af9fe5b3ec1",
+      "opensips.cfg": "83a366293e6bc927ddde5dfde703ce978a01c520c24179862c388379da793118",
+      "cfgutils.so": "12590d928e7158132bd0632c7dc37805ca4e9f536e1b3d3fe44460f33bf5bc14",
+      "opensips-check.log": "a35202c007d4e2d40acacde3230e22a31d212f9b3049410fdb0dcaedfb6114d3"
+    },
+    "next": "Passar o artefato selado pelo executor G.729 com MI privado. Confirmar estado fechado, prontidão dos quatro sets, abertura, mídia e CDR."
+  },
   "rc1_sip_admission_fence": {
     "classification": "PASS_FUNCTIONAL_BRIDGE_PCMA",
     "revision": "057d213d251fa105c957c1d85d9350725020d1b0",

@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| RC.1 G.729, selo com admissão fechada | PASS de selo, overlay CDR e parser | Hash de cfgutils fixado; selo histórico reproduzido. Abertura em runtime pendente. [Evidência](results/RC1-G729-PREFLIGHT.md#selo-g729-com-admissão-fechada) |
 | RC.1, fechamento de admissões 4×1 | PASS funcional em Bridge PCMA | 503 e ACK com INVITE registrado no TM, sem encaminhamento ou oferta NG. Quatro diálogos preservaram RTP e drenaram por BYE. [Evidências](results/RC1-G729-PREFLIGHT.md#fechamento-com-quatro-diálogos-ativos) |
 | RC.1, sonda de drenagem 4×1 | PASS funcional em Bridge PCMA | Quatro diálogos ativos impediram a troca. Após BYE, B2BUA, TM e os quatro NG ficaram vazios. Rascunho do bloqueio de admissão aprovado no parser. [Prova](results/RC1-G729-PREFLIGHT.md#observação-de-drenagem-antes-da-troca) |
 | RC.1 G.729, revisão selada e proteção administrativa | PASS funcional e negativo HTTP | 384 chamadas auditadas. Publish e rollback do rascunho recusados com 409. Controle enfileirado com 202. [Prova](results/RC1-G729-PREFLIGHT.md#revisão-selada-e-validação-da-fila-administrativa) |
