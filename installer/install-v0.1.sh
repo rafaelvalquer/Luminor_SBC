@@ -57,6 +57,7 @@ if [[ $observability_storage ]]; then
     mode=$(stat -c %a -- "$observability_storage")
     [[ $(stat -c %u -- "$observability_storage") == 0 ]] && (( (8#$mode & 0022) == 0 )) ||
         die 'observability mount must be owned and writable only by root'
+    ((8#$mode & 0011)) || die 'observability mount must allow traversal by unprivileged services'
     ((${#trunks[@]} == 0)) || die 'declare SIP Ladder trunks inside the observability profile'
 fi
 if [[ $w2_capture_id ]]; then

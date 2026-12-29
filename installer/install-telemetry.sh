@@ -87,6 +87,7 @@ if (($# >= 5)); then
        [[ $storage_device == "$(stat -c %d /)" || $storage_device == "$(stat -c %d /var/lib)" ]]; then
         die 'observability requires a separate root-owned mount without group or other write access'
     fi
+    ((8#$storage_mode & 0011)) || die 'observability mount must allow traversal by unprivileged services'
     storage_unit=$(systemd-escape --path --suffix=mount -- "$storage")
     cdr_journal=$storage/cdr/events.log
     routing_journal=$storage/routing/events.log
