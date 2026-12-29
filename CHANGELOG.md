@@ -7,6 +7,7 @@
 - Integra OpenSIPS 3.6 LTS com B2BUA, RTPengine e políticas de roteamento publicadas pelo plano administrativo. O ensaio integrado confirmou manipulação de números, failover após SIP 503, rollback e continuidade de uma chamada durante a parada da API, do Node Agent e do PostgreSQL. [Ensaio integrado](docs/installation/v0.1.0-qualification-report.md#ssh-console-e-recuperação-no-ensaio-integrado-de-85ad1e3f)
 - Valida PCMA e PCMU com transcodificação fixa para G.729, SDP nas duas pernas, RTP e RTCP bidirecionais e retorno à ponte G.711 após rollback. A ordem RTP após renegociação PCMU ↔ G.729 conserva um critério próprio na matriz. [Prova das chamadas de oferta inicial](docs/installation/v0.1.0-qualification-report.md#chamadas-g711-e-g729-no-manifesto-85ad1e3f)
 - Valida PCMA ↔ Opus nas duas orientações, com renegociação, RTP, RTCP e associação de listeners nomeados ao SIP Ladder. [Chamadas e ciclo de rollback](docs/installation/v0.1.0-qualification-report.md#pcma-e-opus-com-listeners-nomeados-em-85ad1e3f)
+- Valida SIP mTLS e mídia RTP em endereços separados após restauração e reboot. A chamada de controle confirmou TLS 1.3 nas duas pernas SIP, RTP bilateral e SIP Ladder. [Prova em duas VMs](docs/installation/restored-clean-debian13.md#restauração-mtls-e-endereços-sip-e-rtp-em-85ad1e3f)
 
 ### Administração e observabilidade
 

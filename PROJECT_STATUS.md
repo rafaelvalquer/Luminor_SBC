@@ -72,6 +72,8 @@ O Ryzen validou no manifesto `85ad1e3f` a sequência integrada de instalação p
 
 A candidata `85ad1e3f` passou PCMA ↔ Opus em ambas as orientações na Lightsail, com dois listeners UDP nomeados, endereços de tronco fixados por FQDN e correlação com 52 mensagens no SIP Ladder. As oito renegociações previstas passaram e o ciclo de rollback recuperou o contexto `b1` e a revisão inicial. [Mídia, listeners e hashes](docs/installation/v0.1.0-qualification-report.md#pcma-e-opus-com-listeners-nomeados-em-85ad1e3f)
 
+Em duas VMs Debian 13 offline no Ryzen, `85ad1e3f` restaurou SIP mTLS em `192.168.56.21:5061` e mídia em `192.168.56.22`. A VM de destino iniciou com mídia em `.23`, recuperou `.22` e preservou a configuração e os endereços após reboot. Uma chamada usou TLS 1.3 nas duas pernas, registrou o SIP Ladder e confirmou RTP bilateral em `.22`. As recusas de digest e de chave TLS ausente passaram. [Restauração, captura e hashes](docs/installation/restored-clean-debian13.md#restauração-mtls-e-endereços-sip-e-rtp-em-85ad1e3f)
+
 No Ryzen, o pacote W2 `0a2901ce` passou a corrida entre confirmação B2BE e publicação B2BL com instrumentação de bancada. Cinco segundos de pausa preservaram o diálogo. Quinze segundos permitiram o encerramento por 408 e a drenagem do egresso. Os PCAPs, a restauração do módulo e o rollback foram conferidos. [Prova e hashes](docs/development/routing-p5.md#repetição-da-janela-b2beb2bl-no-ryzen)
 A candidata local combina o Core `966df0b0` e a integração `615a2f00`. O schema PostgreSQL 23 passou as três origens de atualização e o restore transacional. A suíte Go, o vet, os builds dos dois Consoles e 31 testes Playwright do Console 2.0 com fixtures passaram. [Schema e hashes](docs/development/packet-capture-schema.md)
 

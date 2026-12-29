@@ -16,6 +16,22 @@ A VM de destino iniciou com uma raiz Debian 13 limpa e montou o disco de backup 
 
 O SHA-256 do disco de backup conferiu antes e depois do restore. O índice conjunto tem SHA-256 `dff3dad10db941fe570fb174617495d07edd97ad8a9ffebd083d9121ff526f94`, o índice do destino tem SHA-256 `e91c4875535b593538eae8ef6c1e648693d5ad311cef43727fd65f967f4237bb` e o resultado da chamada tem SHA-256 `60a3ba49fc619c512a974ffb49bf5d10142af1dab2a05411866bdb8a80bbea80`. As duas VMs desligaram normalmente e o executor confirmou a liberação da janela. [Candidata interna e SBOM](v0.1.0-qualification-report.md#candidata-interna-com-a-validação-da-montagem)
 
+### Restauração mTLS e endereços SIP e RTP em 85ad1e3f
+
+Duas VMs Debian 13 QEMU offline no Ryzen instalaram o manifesto `85ad1e3f`. A origem publicou o listener SIP mTLS em `192.168.56.21:5061` e usou `192.168.56.22` para mídia. O destino iniciou com mídia em `192.168.56.23` e montou o snapshot em somente leitura. A validação recusou uma chave TLS ausente e um digest incorreto. As comparações de estado confirmaram que as duas recusas preservaram a configuração e os registros verificados.
+
+O restore recuperou o endereço de mídia `.22`. O reboot preservou os hashes da configuração, os endereços, as rotas e o histórico verificado pelo ensaio. A chamada após o reboot usou TLS 1.3 nas duas pernas SIP, produziu registros b2 do SIP Ladder e recebeu oito pacotes RTP em cada direção. A captura comprovou os quatro fluxos de entrada e saída esperados em `.22`, com os peers de bancada `.10` e `.30`. O NG seguiu restrito a `127.0.0.1:2223`. Os endereços pertencem à rede privada da fixture.
+
+As evidências estão em `LuminorP7Recovery:/root/luminor-p7/v010-85ad1e3f-tls-address.gvYbGT`. O disco de backup preservado conferiu pelo SHA-256.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Índice conjunto | `289c6c31e52e63bb1c87746e3fd67d57a85a909c759b40d0ba1f49ff7a976e49` |
+| Manifesto do snapshot | `7259e3471e9f65ba5f613c29efcb092f88b917cb0da50b4f75d2740b40fa93ce` |
+| Disco de backup | `86ae91e1015979cf8a9c789d4d1cdc50810aa6b68e8eedca39e2e5fc639b54d0` |
+| Inventário de rede após reboot | `60aa878b2fb8100da275e096d581d61808791c0020eb61583c348ea79820d103` |
+| PCAP após reboot | `98f8cc5eb52e6be062163b5fecfec24b2aca3b34aa4d87fe579d9fb4bdd589cd` |
+
 ## Restauração das recusas por quota em 61214f6e
 
 A origem e o destino instalaram o manifesto `61214f6e` em Debian 13 QEMU sem NIC no Ryzen. A origem publicou o perfil de conversão PCMA → Opus, registrou uma recusa por quota, reverteu a publicação e capturou o histórico `mf1` e `m3` com o PostgreSQL acessível por socket Unix. O destino usou o mesmo disco de backup, montado somente para leitura, e conferiu o hash antes e depois do restore.
