@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.729 Perfil F Ryzen c704/90 s a 10 CAPS, 4×1 com spool em nice 5 | PASS exploratório | 1.656 concluídas, zero resíduos, 23.316.482 registros RTP, p99 direcional de 1,899 ms e CDR conciliado. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F Ryzen c672/90 s a 10 CAPS, 4×1 com spool em nice 5 | PASS exploratório | 1.624 concluídas, zero resíduos, 21.826.562 registros RTP, p99 direcional de até 3,175 ms e CDR conciliado. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen c640/90 s a 10 CAPS, 4×1 com spool em nice 5 | PASS exploratório | 1.592 concluídas, zero resíduos, integridade de 20.377.602 registros RTP, p99 direcional até 4,576 ms, CDR conciliado. [Evidência](EXECUTION_STATE.json) |
 | Campanha Ryzen Bridge 2×2, c2000/300 s a 10 CAPS | INVALID_MEASUREMENT e latência fora do limite | 5.052 concluídas e zero resíduos. Recorte 2 truncado. Os recortes completos registraram p99 RTP até 34,826 ms. |
