@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A guarda da auditoria c2000 usa o Git do Windows quando o Git nativo não está disponível no WSL. O preflight da sessão substituta 69250 confirmou 805c1af95981a1bab5814227d4d7f0782043b1e9 sem alterações locais. A carga na sessão 69266 permanece condicionada aos dois replays aprovados de c1640/600 s.
+
 Os dois replays do G.729 RC.1 4×1 c1640/1800 s a 10 CAPS reprovaram a folga pré-BYE/DELETE em uma direção reversa da NG 22250. A menor folga foi de 4,067 ms antes de BYE e 4,529 ms antes de DELETE, abaixo dos 20 ms exigidos. A direção recebeu e encaminhou os 8.200 quadros esperados. Foram conciliados 645.897.602 registros RTP e 39.242 direções estáveis, sem perda, duplicação ou reordenação observada. Passaram SIP/NG, o vínculo dos marcadores, os três recortes de payload e os 19.692 CDRs. O comparador de braço aprovado não foi emitido. O maior patamar auditado aprovado permanece c1640/300 s. [Manifesto](EXECUTION_STATE.json)
 
 O auditor otimizado reproduziu byte a byte o relatório convencional aprovado do c1640/300 s. A sessão 83502 conciliou 153.897.602 registros e 9.244 direções estáveis com SHA-256 idêntico. A passagem consumiu 954,501 s de CPU do processo. O percentual de redução obtido na captura sintética segue como medida daquele teste. O preflight dos insumos c2000 passou, e a guarda de lançamento bloqueou a carga enquanto faltava o veredito dos replays de 30 minutos. [Manifesto](EXECUTION_STATE.json)
