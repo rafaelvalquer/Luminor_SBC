@@ -17,7 +17,7 @@ fi
 
 own_net=$(readlink /proc/self/ns/net)
 pattern='qemu-system-x86|sipp|rtpengine|opensips'
-vm_suite='(^|[[:space:]])([^[:space:]]*/)?run-v[0-9]{3}-[^[:space:]/]+\.sh([[:space:]]|$)'
+vm_suite='(^|[[:space:]])([^[:space:]]*/)?(run|retry)-v[0-9]{3}-[^[:space:]/]+\.sh([[:space:]]|$)'
 while :; do
     stamp=$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)
     status=quiet
