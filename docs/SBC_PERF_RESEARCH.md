@@ -18,6 +18,10 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A revalidação SSH da Hostinger confirmou 914.532 KiB livres no volume de `/var/tmp`, abaixo dos 2.319 MiB exigidos pelo Perfil F. A VPS permanece com quatro vCPUs EPYC 9355P. A validação usou somente leitura. O G.729 c1640 no Ryzen continua na fila exclusiva. [Limitações por máquina](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#hostinger-duas-vcpus-sbc-e-duas-para-geração)
+
+A Lightsail respondeu por SSH com duas vCPUs Xeon 8259CL, 962.276 KiB de RAM total e 1.343.828 KiB livres no volume de `/var/tmp`. O orçamento atual fica abaixo da bancada de capacidade da RC.1. Os créditos de CPU permanecem sem verificação. [Limitações da Lightsail](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#aws-lightsail-uma-vcpu-sbc-e-uma-para-geração)
+
 A auditoria confirmou G.729 4×1 com admissão selada no Ryzen em c1500/300 s a 10 CAPS. Foram 4.552 chamadas concluídas, média de 1.501,012 ativas e zero sessões residuais. O replay monotônico conciliou SIP/NG, CDR e 136.560.002 registros RTP em 8.964 direções estáveis, além de confirmar os dois observadores de host. CPU do SBC de 48,667% das quatro vCPUs, RSS de 507,11 MiB e RTP p99 direcional de até 2,988 ms. A folga mínima antes de BYE foi de 114,343 ms. O executor nativo c1640 está na fila exclusiva. [Resultado consolidado](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#confirmação-com-admissão-selada)
 
 Os sete gates do c1500 selado passaram e o auditor reconstruiu o selo e confirmou a cobertura das duas séries do host. O RTP contínuo conciliou 136.560.002 registros em 8.964 direções estáveis, com zero discrepâncias, perdas, duplicações ou reordenações observadas. Nas 2.992 direções qualificadas, a folga mínima foi de 114,343 ms até BYE e 114,967 ms até DELETE. O replay monotônico projetou um mapa de mídia próprio e está reprocessando a captura. [Artefatos](../research/performance-lab-v3/EXECUTION_STATE.json)

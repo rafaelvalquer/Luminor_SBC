@@ -297,7 +297,7 @@ Em quatro vCPUs, os pontos completos aprovados do Bridge equivalem a 188 chamada
 
 ### Hostinger, duas vCPUs SBC e duas para geração
 
-O preflight de leitura confirma quatro vCPUs AMD EPYC 9355P, KVM, kernel Debian `6.12.118+deb13-amd64` e 893 MiB livres no volume de dados. O Perfil F pede 2.319 MiB e não há outro volume de dados persistente montado. A VPS segue bloqueada para a carga até disponibilizar espaço. [Manifesto](../EXECUTION_STATE.json)
+O preflight de leitura confirma quatro vCPUs AMD EPYC 9355P, KVM e kernel Debian `6.12.118+deb13-amd64`. A revalidação encontrou 914.532 KiB livres no volume de `/var/tmp`, aproximadamente 893 MiB. O Perfil F requer 2.319 MiB. A carga continua bloqueada por disco. [Manifesto](../EXECUTION_STATE.json)
 
 | Modalidade | Legado A a 10 CAPS | CPU e RSS no legado A | Qualidade amostral no legado | Candidata e situação |
 | --- | --- | --- | --- | --- |
@@ -312,6 +312,8 @@ O preflight de leitura confirma quatro vCPUs AMD EPYC 9355P, KVM, kernel Debian 
 Na ordem inversa Optimized → Standard a 13+13 CAPS por 300 s, cada braço concluiu 7.800 chamadas, drenou as sessões e reprovou o p99 interno de 5 ms em ambas as classes. O steal médio nas CPUs do SBC foi de aproximadamente 23,68% e 16,02%, respectivamente. O par é inelegível para atribuir diferença à engine. O Standard da primeira ordem permanece como a referência aprovada nesse perfil de oferta. [Ordem inversa](HOSTINGER-RC2-BYE.md#controle-standard-na-ordem-inversa)
 
 ### AWS Lightsail, uma vCPU SBC e uma para geração
+
+A revalidação SSH confirmou a instância funcional com duas vCPUs Xeon 8259CL, 962.276 KiB de RAM total e aproximadamente 1.312 MiB livres no volume de `/var/tmp`. O ambiente continua abaixo do orçamento da candidata 4×1 e do espaço do Perfil F. Os créditos de CPU seguem sem medição. [Manifesto](../EXECUTION_STATE.json)
 
 | Modalidade | Legado B a 10 CAPS/60 s | CPU e RSS do legado | SIP / RTP p99, ms | Candidata e situação |
 | --- | --- | --- | --- | --- |

@@ -3500,6 +3500,34 @@
     "residual_sessions": 0,
     "capacity_eligible": false
   },
+  "lightsail_readonly_preflight_20261229_repeat": {
+    "classification": "BLOCKED_CAPACITY_ENVIRONMENT",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8259CL CPU @ 2.50GHz",
+    "vcpus": 2,
+    "threads_per_core_reported": 2,
+    "hypervisor": "KVM",
+    "kernel": "6.12.116+deb13-cloud-amd64",
+    "mem_total_kib": 962276,
+    "mem_available_kib": 705276,
+    "persistent_free_kib": 1343828,
+    "free_inodes": 2212799,
+    "cpu_credits_verified": false,
+    "load_started": false
+  },
+  "hostinger_readonly_preflight_20261229_repeat": {
+    "classification": "BLOCKED_DISK",
+    "cpu_model": "AMD EPYC 9355P 32-Core Processor",
+    "vcpus": 4,
+    "threads_per_core_reported": 1,
+    "hypervisor": "KVM",
+    "kernel": "6.12.118+deb13-amd64",
+    "persistent_free_kib": 914532,
+    "filesystem_mount": "/",
+    "free_inodes": 12610955,
+    "mem_available_kib": 9165708,
+    "profile_f_required_mib": 2319,
+    "load_started": false
+  },
   "hostinger_readonly_preflight_20261229": {
     "classification": "BLOCKED_DISK",
     "cpu_model": "AMD EPYC 9355P 32-Core Processor",
