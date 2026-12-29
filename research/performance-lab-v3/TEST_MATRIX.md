@@ -2,7 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
-| G.729 4×1 Perfil F Ryzen c1640/300 s a 10 CAPS | PASS no executor. Replays em andamento. | 4.692 concluídas, zero resíduos, p99 RTP direcional de 3,108 ms e zero descartes na captura de cabeçalhos. |
+| G.729 4×1 Perfil F Ryzen c1640/300 s a 10 CAPS | Reprovado no gate pré-BYE independente | 4.692 concluídas, zero resíduos e p99 de 3,108 ms. Uma direção terminou 18,761 ms antes do BYE, abaixo de 20 ms. |
 | G.729 4×1 Perfil F Ryzen c1800/300 s a 10 CAPS, repetição | Qualidade reprovada. Executor INVALID_MEASUREMENT. | 4.852 concluídas, zero resíduos, captura sem descarte, p99 RTP de 8,024 ms na ida do primeiro recorte. |
 | G.729 4×1 Perfil F Ryzen c1800/300 s a 10 CAPS | INVALID_MEASUREMENT | Processo concorrente detectado após 57,638 s de sustentação. Primeiro recorte íntegro anterior ao corte teve p99 de 3,333/4,017 ms. |
 | G.729 4×1 Perfil F Ryzen c2000/300 s a 10 CAPS, segunda rodada | INVALID_MEASUREMENT | O monitor externo detectou um processo durante a sustentação. Primeiro recorte íntegro anterior ao corte teve p99 RTP de 5,680/5,424 ms. |

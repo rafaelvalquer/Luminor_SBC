@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A auditoria c1640/300 s confirmou a reprovação no gate pré-BYE. Uma das 2.712 direções elegíveis, na NG 22253, entregou 8.200 pacotes em cada perna sem discrepância, mas o último RTP antecedeu o BYE em 18,761 ms e o DELETE em 19,342 ms, frente ao mínimo de 20 ms. O replay monotônico confirmou o mesmo resultado. SIP/NG, CDR, payload amostral e pares RTP passaram, com p99 direcional de 3,108 ms. A próxima rodada confirma c1500/300 s, em vez de escalar para c1720. [Manifesto](EXECUTION_STATE.json)
+
 O executor aprovou G.729 4×1 c1640/300 s a 10 CAPS. Foram 4.692 concluídas, média de 1.641,010 ativas e zero resíduos. CPU de 53,655% das quatro vCPUs do SBC e 55,217% das quatro CPUs do gerador. RSS de 513,55 MiB e p99 RTP direcional de 3,108 ms. A captura contínua registrou 153.897.602 pacotes e zero descartes. Dois replays offline em CPUs separadas verificam os gates existentes. Se ambos passarem, refine em c1720 entre o c1640 e a violação observada em c1800. [Manifesto](EXECUTION_STATE.json)
 
 A repetição c1800/300 s G.729 4×1 manteve média de 1.801,012 sessões, concluiu 4.852 chamadas e drenou a zero, com a bancada livre. CPU SBC de 59,34% das quatro vCPUs, gerador de 58,024%, RSS de 525,20 MiB e CDR aprovado. O primeiro recorte completo falhou o gate direcional de 5 ms, com 8,024/5,232 ms. As outras duas janelas ficaram abaixo do limite. A captura contínua reportou 174.672.002 registros e zero descartes. O próximo teste é c1640/300 s a 10 CAPS, quatro shards com 410 chamadas cada. [Manifesto](EXECUTION_STATE.json)
