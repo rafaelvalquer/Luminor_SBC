@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="302" viewBox="0 0 940 302" role="img" aria-labelledby="title description">
+<title id="title">Transcoding no Ryzen · CPU do SBC</title>
+<desc id="description">Par c200/60 s a 10 CAPS · custo por pacote NG Redução observada de 0,67% no Luminor. Filtro de pesquisa de 5%.</desc>
+<rect width="940" height="302" fill="#f7f9fc"/>
+<g font-family="Inter, Segoe UI, sans-serif">
+<text x="34" y="54" font-size="30" fill="#172a47" font-weight="700" text-anchor="start">Transcoding no Ryzen · CPU do SBC</text>
+<text x="35" y="86" font-size="16" fill="#475870" font-weight="400" text-anchor="start">Par c200/60 s a 10 CAPS · custo por pacote NG</text>
+<line x1="367" x2="367" y1="120" y2="218" stroke="#d9e1ec"/>
+<text x="367" y="242" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">0 µs</text>
+<line x1="445" x2="445" y1="120" y2="218" stroke="#d9e1ec"/>
+<text x="445" y="242" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">10 µs</text>
+<line x1="522" x2="522" y1="120" y2="218" stroke="#d9e1ec"/>
+<text x="522" y="242" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">20 µs</text>
+<line x1="600" x2="600" y1="120" y2="218" stroke="#d9e1ec"/>
+<text x="600" y="242" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">30 µs</text>
+<line x1="678" x2="678" y1="120" y2="218" stroke="#d9e1ec"/>
+<text x="678" y="242" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">40 µs</text>
+<line x1="755" x2="755" y1="120" y2="218" stroke="#d9e1ec"/>
+<text x="755" y="242" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">50 µs</text>
+<line x1="833" x2="833" y1="120" y2="218" stroke="#d9e1ec"/>
+<text x="833" y="242" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">60 µs</text>
+<text x="35" y="150" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Standard Reference</text>
+<rect x="367" y="132" width="326" height="25" rx="4" fill="#52729b"/>
+<text x="702" y="150" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">41,92 µs</text>
+<text x="35" y="193" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Luminor Optimized</text>
+<rect x="367" y="175" width="323" height="25" rx="4" fill="#06756f"/>
+<text x="699" y="193" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">41,64 µs</text>
+<text x="35" y="280" font-size="14" fill="#475870" font-weight="400" text-anchor="start">Redução observada de 0,67% no Luminor. Filtro de pesquisa de 5%.</text>
+</g>
+</svg>

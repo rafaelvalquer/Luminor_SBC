@@ -105,10 +105,56 @@ def draw_legacy_campaign(campaign):
              footnote="Percentis amostrais. Bridge em vermelho e Standard reavaliado em ocre.")
 
 
+def draw_transcoding_followup(campaign):
+    pair = campaign.get("transcoding_c200_corrected_pair")
+    if not pair:
+        return
+
+    blue, teal = "#52729b", "#06756f"
+    standard, luminor = pair["arms"]
+    capacities = [
+        (f'Standard 1×4 · {pair["window_s"]} s', pair["target_calls"], blue),
+        (f'Luminor 1×4 · {pair["window_s"]} s', pair["target_calls"], teal),
+    ]
+    followups = sorted(
+        (row for name, row in campaign.items()
+         if name.startswith("luminor_c") and name.endswith("_followup")
+         and row["classification"].startswith("PASS")),
+        key=lambda row: (row["target_calls"], row["window_s"]),
+    )
+    for row in followups:
+        capacities.append((f'Luminor 1×4 · {row["window_s"]} s', row["target_calls"], teal))
+    maximum = 100 * (1 + max(value for _, value, _ in capacities) // 100)
+    draw(
+        "ryzen-transcoding-capacidade-atual.svg",
+        "Transcoding no Ryzen · patamares aprovados",
+        "SBC completo 1×4 · 10 CAPS · quatro vCPUs para o SBC",
+        capacities,
+        maximum,
+        100,
+        footnote="Resultados exploratórios com auditoria. Standard e Luminor foram pareados em 200 chamadas.",
+    )
+    reduction = f'{-pair["candidate_sbc_cpu_per_packet_delta_percent"]:.2f}'.replace(".", ",")
+    draw(
+        "ryzen-transcoding-cpu-pareada-atual.svg",
+        "Transcoding no Ryzen · CPU do SBC",
+        "Par c200/60 s a 10 CAPS · custo por pacote NG",
+        [
+            ("Standard Reference", standard["sbc_cpu_us_per_packet"], blue),
+            ("Luminor Optimized", luminor["sbc_cpu_us_per_packet"], teal),
+        ],
+        60,
+        10,
+        suffix=" µs",
+        footnote=f"Redução observada de {reduction}% no Luminor. Filtro de pesquisa de 5%.",
+    )
+
+
 def main():
     state = json.loads((RESULTS.parent / "EXECUTION_STATE.json").read_text(encoding="utf-8"))
     if "legacy_competition_campaign" in state and "historical_metrics" in state["legacy_competition_campaign"]:
         draw_legacy_campaign(state["legacy_competition_campaign"])
+        draw_transcoding_followup(state["legacy_competition_campaign"])
     native = state["ryzen_native_g729_c600_pair_approved"]
     refined = state["ryzen_native_g729_c624_pair_approved"]
     sustained = state["ryzen_native_g729_c624_w300_control_230608"]
