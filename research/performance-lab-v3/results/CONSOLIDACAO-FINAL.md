@@ -297,7 +297,7 @@ Em quatro vCPUs, os pontos completos aprovados do Bridge equivalem a 188 chamada
 
 ### Hostinger, duas vCPUs SBC e duas para geração
 
-O preflight de leitura confirma quatro vCPUs AMD EPYC 9355P, KVM e kernel Debian `6.12.118+deb13-amd64`. A revalidação encontrou 914.532 KiB livres no volume de `/var/tmp`, aproximadamente 893 MiB. O Perfil F requer 2.319 MiB. A carga continua bloqueada por disco. [Manifesto](../EXECUTION_STATE.json)
+O preflight confirma quatro vCPUs AMD EPYC 9355P, KVM e kernel Debian `6.12.118+deb13-amd64`. A remoção de quatro imagens temporárias de VM elevou o espaço livre em `/var/tmp` de 914.532 para 8.938.212 KiB, acima dos 2.319 MiB exigidos pelo Perfil F. A qualificação do gerador e a verificação do orçamento efetivo de CPU antecedem a comparação G.729. [Manifesto](../EXECUTION_STATE.json)
 
 | Modalidade | Legado A a 10 CAPS | CPU e RSS no legado A | Qualidade amostral no legado | Candidata e situação |
 | --- | --- | --- | --- | --- |

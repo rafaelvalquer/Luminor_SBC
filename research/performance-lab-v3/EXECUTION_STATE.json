@@ -3532,6 +3532,21 @@
     "cpu_credits_verified": false,
     "load_started": false
   },
+  "hostinger_lab_cleanup_20261229": {
+    "classification": "PASS_DISK_PREFLIGHT_AFTER_LAB_VM_IMAGE_CLEANUP",
+    "filesystem_mount": "/",
+    "free_before_kib": 914532,
+    "free_after_kib": 8938212,
+    "freed_kib": 8023680,
+    "profile_f_required_mib": 2319,
+    "removed_files": [
+      "/var/tmp/luminor-ack-930470b/images/install.ext4",
+      "/var/tmp/luminor-ack-930470b/images/restore.ext4",
+      "/var/tmp/luminor-final-8aad674/images/install.ext4",
+      "/var/tmp/luminor-final-8aad674/images/restore.ext4"
+    ],
+    "load_started": false
+  },
   "hostinger_readonly_preflight_20261229_repeat": {
     "classification": "BLOCKED_DISK",
     "cpu_model": "AMD EPYC 9355P 32-Core Processor",
