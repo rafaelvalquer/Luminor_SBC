@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-RYZEN-RC1-SYSTEMD-LIVE-RECOVERY | PASS funcional | Perda do controlador após abertura e antes do registro de confirmação. Um diálogo G.729 preservado até BYE e retorno ao 1×4. [Evidências](results/RC1-G729-PREFLIGHT.md#retomada-com-chamada-g729-ativa) |
 | FULL-SBC-RYZEN-RC1-SYSTEMD-TRANSITION | PASS funcional em Debian descartável | Falha controlada na partida do set 53, compensação para 1×4, ativação 4×1 e retorno normal com SIP/RTP e journal CDR. [Evidências](results/RC1-G729-PREFLIGHT.md#troca-e-compensação-sob-systemd) |
 | FULL-SBC-RYZEN-RC1-SYSTEMD-ROLLBACK-PREFLIGHT | PASS de pré-requisitos | Debian systemd sem NIC e controle 1×4 fechado aprovados. Ativação e compensação pendentes. [Evidência](results/RC1-G729-PREFLIGHT.md#bancada-systemd-e-perfil-14-de-retorno) |
 | FULL-SBC-RYZEN-RC1-G729-SEALED-GATE-CANARY | PASS funcional | Arranque fechado atestado no MI e comprovado no replay SIP. Abertura com quatro NG prontos. 384 chamadas auditadas e zero resíduos. [Evidência](results/RC1-G729-PREFLIGHT.md#canário-g729-com-abertura-após-prontidão) |

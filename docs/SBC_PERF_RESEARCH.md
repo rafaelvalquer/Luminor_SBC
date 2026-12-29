@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A retomada real da RC.1 preservou um diálogo G.729 com o controlador original interrompido após a abertura. O novo processo recusou admissões, confirmou RTP antes e depois do fechamento, esperou o BYE e voltou ao 1×4. O ensaio conciliou nove origens e 45 registros CDR. O maior patamar experimental permanece c1500/300 s a 10 CAPS no Ryzen. A próxima ação liga o diário por ID à autorização e à fila no PostgreSQL. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)
+
 A troca RC.1 G.729 e a compensação após falha de partida no set 53 passaram sob systemd em Debian descartável. Foram sete diálogos, oito pacotes íntegros por direção em cada um, 35 registros CDR e zero listeners remanescentes. A capacidade experimental vigente continua c1500/300 s a 10 CAPS no Ryzen. A próxima prova é retomar uma transição interrompida após abertura, com chamada ainda ativa. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)
 
 A VM de homologação local passou no preflight de systemd 257 como PID 1 e na prova de rede privada sem NIC. O selo de retorno G.729 1×4 com admissão inicialmente fechada passou no parser e preservou o selo 4×1 anterior. O canário G.729 4×1 mantém p99 RTP direcional de 0,362 ms e RSS de 380,73 MiB a c32/30 s e 10 CAPS. O próximo passo é trocar gerações sob systemd e testar compensação. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)

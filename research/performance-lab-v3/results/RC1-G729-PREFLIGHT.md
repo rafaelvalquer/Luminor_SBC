@@ -121,7 +121,15 @@ Na VM Debian descartável sem NIC, o controlador registrou cada intenção antes
 
 Foram sete diálogos G.729 concluídos, com oito pacotes de áudio íntegros por direção em cada um. A fixture verificou os quatro sets na geração ativa, sete origens SIP em 35 registros do journal CDR, inventários SIP e NG vazios no final e liberação dos listeners. O ensaio cobre a falha de partida e a volta com processos reais sob systemd. A retomada após interrupção entre abertura e confirmação durável passou nos testes de controlador. A prova em VM desse ponto, a drenagem com diálogos ativos na troca systemd e a publicação pela API e PostgreSQL ainda estão pendentes. [Evidência e hashes](../EXECUTION_STATE.json)
 
-## Ativação administrativa e retomada pendentes
+## Retomada com chamada G.729 ativa
+
+Na VM Debian, o primeiro controlador abriu o 4×1 pelo MI e saiu com código 77 antes de confirmar a abertura no diário. A fixture estabeleceu uma chamada G.729 enquanto a intenção de abertura ainda estava pendente. Um novo processo de recuperação fechou a admissão, devolveu 503 a um INVITE de outro trunk e registrou uma sessão em NG 22250, duas entidades B2BUA, uma tupla e três transações TM. A chamada anterior recebeu oito pacotes íntegros por direção antes e depois do fechamento. As invocações do OpenSIPS e dos quatro RTPengines permaneceram as mesmas durante a espera.
+
+Depois do BYE, o recibo comprovou inventários SIP e NG vazios antes da parada. O controlador restaurou e reabriu o 1×4, que concluiu outra chamada G.729 com áudio bidirecional. A suíte completa conciliou nove origens em 45 registros do journal CDR e liberou todos os listeners. A prova cobre a perda do processo controlador com o guest em execução. [Ensaio](https://github.com/rafaelvalquer/Luminor_SBC/commit/33bd0c4d) · [Hashes](../EXECUTION_STATE.json)
+
+O controlador experimental também passou nas regressões de identificação por deployment. A geração anterior esperada é verificada antes dos efeitos, o mesmo ID identifica o recibo durável e a retomada recusa outro ID. A associação ainda precisa chegar da fila do PostgreSQL e do ator autorizado pela API. [Contrato local](https://github.com/rafaelvalquer/Luminor_SBC/commit/a003fe5e)
+
+## Ativação administrativa pendente
 
 Preserve a revisão ativa, os hashes dos artefatos, o mapa de trunks e sets e a configuração de serviços do controle. No Debian descartável, gere e valide a revisão candidata com o compilador de trunks e `opensips -C`. Confirme as interfaces, as portas e a afinidade efetiva antes de admitir chamadas. O opt-in deve selecionar a topologia por revisão e manter o mesmo set para as pernas do diálogo.
 

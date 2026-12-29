@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A retomada após perda do controlador passou em VM systemd com uma chamada G.729 ativa. O novo processo devolveu 503 a outra chamada, preservou áudio e invocações até o BYE, drenou e restaurou o 1×4. O diário por ID já tem regressões locais. Falta integrar a autorização via API e PostgreSQL. [Evidências](results/RC1-G729-PREFLIGHT.md#retomada-com-chamada-g729-ativa)
+
 A fixture G.729 em Debian passou a troca 1×4/4×1, a restauração 1×4 após falha injetada no set 53 e o retorno explícito. Confirmou sete diálogos com áudio bidirecional e journal CDR conciliado. Falta exercitar retomada com chamadas ativas em systemd e vincular a autorização administrativa. [Evidência](results/RC1-G729-PREFLIGHT.md#troca-e-compensação-sob-systemd)
 
 A VM Debian sem NIC comprovou systemd 257, rede privada da unidade e desligamento limpo. O artefato de retorno 1×4 já inicia fechado e passou no parser com CDR. A próxima etapa aplica e restaura as duas gerações completas sob systemd. [Preflight](results/RC1-G729-PREFLIGHT.md#bancada-systemd-e-perfil-14-de-retorno)

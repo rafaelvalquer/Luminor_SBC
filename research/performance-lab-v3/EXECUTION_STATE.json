@@ -1494,6 +1494,40 @@
       "corrected_audit_rtp_directional_p99_ms": 20.744
     }
   },
+  "rc1_systemd_live_recovery": {
+    "classification": "PASS_SYSTEMD_LIVE_G729_RECOVERY",
+    "revision": "33bd0c4dc175e023ff9d748a5db06f2d6a802923",
+    "evidence_path": "/var/tmp/luminor-rc1-systemd-transition.20261229-105226",
+    "sha256": {
+      "proof/transition-result.json": "0af2aab03c0def408e37e6410195479e37ca5a0d0bc2abead5ee6bd21c5bb12f",
+      "proof/live-recovery.log": "a791e1c768c3601ace74eeb528bed5ee17049e590e3d1f7525c1d023a1f8c207",
+      "proof/cdr/calls.log": "1124d8924d20f90f5146037f4ddc30cd378c10aa16debb14845f4834dad7a6ac",
+      "proof/sbc-journal.log": "1a4ecc1a68d50c6a9f1c6ff01de23d9f9d32dcf06fa18827025af6759bfb19d8",
+      "serial.log": "bd50e8284a550db12f92de9b2a941daf74a3a658cff85035360e372e418de76e",
+      "inputs.sha256": "3d980b6375dea97b48a8f80ed8881f313476f8aa32987b8b386287ec8135bbc4"
+    },
+    "controller_exit_after_open": 77,
+    "durable_open_confirmed_at_exit": false,
+    "live_ng_port": 22250,
+    "busy_sip": {"entities": 2, "tuples": 1, "transactions": 3},
+    "busy_ng_sessions": [1, 0, 0, 0],
+    "new_invite_status": 503,
+    "rtp_packets_per_direction_before_close": [8, 8],
+    "rtp_packets_per_direction_after_close": [8, 8],
+    "final_sip_before_stop": {"entities": 0, "tuples": 0, "transactions": 0},
+    "final_ng_sessions_before_stop": [0, 0, 0, 0],
+    "recovery_status": "restored",
+    "restored_profile": "1x4",
+    "cdr_origins": 9,
+    "cdr_records": 45,
+    "final_listeners_released": true,
+    "deployment_id_binding": {
+      "revision": "a003fe5e2fa9f471ad5f805f24b6669f872d581a",
+      "classification": "PASS_LOCAL_JOURNAL_REGRESSION",
+      "tests": 22,
+      "postgresql_authorization_pending": true
+    }
+  },
   "rc1_systemd_transition_fixture": {
     "classification": "PASS_SYSTEMD_SWITCH_AND_COMPENSATION_G729_LAB",
     "controller_revision": "fedad7933025e0b9de4e89565a632ced009a035c",
