@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| RC.1 G.729, retorno por relançamento 1×4 c32 | PASS funcional local | 384 concluídas, p99 RTP direcional 0,101 ms. Um único socket NG configurado, porta drenada e teardown aprovados. [Prova](results/RC1-G729-PREFLIGHT.md#retorno-funcional-à-referência) |
 | RC.1 G.729 c32 com pools fixos c1500 | PASS funcional no SBC descartável | 384 concluídas, p99 RTP direcional 0,198 ms. Sessões, portas, CDR e listeners conciliados. [Canário](results/RC1-G729-PREFLIGHT.md#canário-no-sbc-completo) |
 | RC.1 G.729 c1500, plano de portas | PASS de planejador e bind isolado | Quatro pools conciliados com a carga aprovada. Layout alternativo aceitou 7.508 binds em loopback. Ativação e rollback pendentes. [Preflight RC.1](results/RC1-G729-PREFLIGHT.md#revalidação-c1500-e-faixa-de-portas-para-o-ensaio-de-instalação) |
 | Transcoding Ryzen 1×4 c200, c400 e c600 | Diagnóstico offline com 15 recortes verificados | Cauda persistente por diálogo em c600. Pausa global longa sem suporte no egresso agregado observado. [Replay](results/CAMPANHA-LEGADO.md#diagnóstico-de-cauda-por-diálogo-em-transcoding) |

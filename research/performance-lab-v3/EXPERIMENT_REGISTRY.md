@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-RYZEN-RC1-G729-REFERENCE-RELAUNCH | PASS funcional | O 1×4 retornou por relançamento e drenou 384 chamadas. A transação da API ainda precisa aplicar as duas partes. [Prova](results/RC1-G729-PREFLIGHT.md#retorno-funcional-à-referência) |
 | FULL-SBC-RYZEN-RC1-G729-FIXED-POOLS | PASS funcional | Pools fixos de c1500 em c32/30 s, quatro pollers, 384 chamadas e zero resíduos. Rollback administrativo pendente. [Prova](results/RC1-G729-PREFLIGHT.md#canário-no-sbc-completo) |
 | FULL-SBC-RYZEN-TRANSCODING-TAIL-C600 | INCONCLUSIVE para causa | Atrasos de pelo menos 40 ms por diálogo em ambos os braços. Maior lacuna agregada de 6,444 ms nos diálogos estáveis. [Replay](results/CAMPANHA-LEGADO.md#diagnóstico-de-cauda-por-diálogo-em-transcoding) |
 | FULL-SBC-RYZEN-G729-CDR-SCHEDULING | PROMISING, validação de capacidade pendente | CDR spool confirmado na espera do poller NG 22253 em recorte concluído antes de interferência. Variante opt-in nice 5 aguarda a qualificação c640 sem sonda. [Manifesto](EXECUTION_STATE.json) |

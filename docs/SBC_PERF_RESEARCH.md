@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A referência G.729 1×4 voltou por relançamento no SBC descartável após a drenagem do 4×1 RC.1. O canário c32/30 s a 10 CAPS concluiu 384 chamadas, com p99 RTP direcional de 0,101 ms. SIP/NG, mídia e CDR passaram no replay. Somente NG 22250 atendeu chamadas e os listeners foram removidos ao final. O próximo gate é vincular a topologia de mídia à revisão administrativa e ensaiar ativação e rollback pela API em Debian descartável com systemd. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O canário da RC.1 G.729 4×1 com os pools fixos de c1500 passou no Debian descartável do Ryzen a c32/30 s e 10 CAPS. Concluiu 384 chamadas, com p99 RTP direcional de até 0,198 ms. Os quatro daemons drenaram as sessões e as portas RTP ficaram vazias. O replay independente passou SIP/NG, mídia e CDR. A publicação administrativa atual aplica somente a revisão OpenSIPS. O provisionamento e rollback dos quatro daemons ainda precisam de contrato próprio. O retorno funcional a 1×4 por relançamento aguarda a trava compartilhada do laboratório. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O preflight RC.1 reproduziu os quatro pools do G.729 c1500 e verificou zero portas e sessões residuais por instância. Um layout alternativo fora da faixa efêmera do WSL passou 7.508 binds UDP em namespace descartável. A próxima etapa de integração é validar a ativação opt-in e o rollback no SBC descartável. [Preflight](../research/performance-lab-v3/results/RC1-G729-PREFLIGHT.md)

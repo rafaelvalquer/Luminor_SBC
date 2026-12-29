@@ -51,6 +51,12 @@ O replay confirmou 245.762 registros de cabeçalhos RTP, 626 direções estávei
 
 Use `LUMINOR_NATIVE_RC1_PORTS=1 LUMINOR_NATIVE_SHARD_COUNT=4 LUMINOR_NATIVE_CDR_NICE=5` na chamada do executor nativo com `passthrough_g729 32 30 4 10` e monitor externo. O guard reforçado em [8fcb9341](https://github.com/rafaelvalquer/Luminor_SBC/commit/8fcb9341) valida no gerador o modo nativo e a faixa efêmera efetiva. O comparador identifica a configuração de pools separadamente do perfil histórico.
 
+## Retorno funcional à referência
+
+O executor voltou a 1×4 com o opt-in desligado, após a remoção dos listeners da candidata. A primeira tentativa foi recusada antes da carga pela trava compartilhada, que uma regressão QEMU mantinha. O relançamento aguardou a saída da regressão e as verificações do WSL. A revisão `8fcb9341` usou apenas NG 22250, pool 32000–32159 e as quatro vCPUs no mesmo daemon. O OpenSIPS executou a configuração SHA-256 `e0465ab7d112da518ea3162ccbdcb8f534a5d2ccc6f6a37a26659fb64c6bb45f`.
+
+A rodada c32/30 s a 10 CAPS concluiu 384 chamadas. O p99 SIP foi de 2,147 ms e o p99 RTP direcional máximo, de 0,101 ms. O replay conciliou 245.762 registros RTP, 626 direções estáveis, SIP/NG e CDR. O número de sessões, portas em uso e listeners remanescentes foi zero após o encerramento. A revisão da candidata e a de retorno tiveram pools distintos e foram qualificadas individualmente. O diretório histórico do braço candidato contém `1x4` no rótulo do executor. Seu manifesto e a configuração em execução comprovam quatro instâncias e quatro sockets NG. [Hashes](../EXECUTION_STATE.json)
+
 ## Fronteira com a publicação administrativa
 
 O artefato bruto do canário contém `udp:127.0.0.1:2223` e tem SHA-256 `4823abdb403f116e693049154cdc5c1c9df0b0f0701cce75fde9b78fdf5c4ffd`. Após o renderizador P4, o artefato com os sets 50–53 tem SHA-256 `4e39b9b7b051eb6e01b351d8de60bcbadbf073006b34858f4d17f3e2bf0323b3`. O mesmo executor instalou os sockets NG e os pools e removeu os processos no teardown. O serviço de mídia empacotado valida apenas o socket padrão, e o deploy da API reinicia e verifica o OpenSIPS. [Compilador administrativo](../../../apps/node-agent/compiler.go) · [Serviço de mídia](../../../infrastructure/systemd/luminor-sbc-media.service) · [Readiness do deploy](../../../apps/config-deploy/readiness.go)

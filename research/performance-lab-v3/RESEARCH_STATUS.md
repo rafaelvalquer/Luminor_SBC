@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A referência G.729 1×4 voltou por relançamento no SBC descartável após a drenagem do 4×1 RC.1. O canário c32/30 s a 10 CAPS concluiu 384 chamadas, com p99 RTP direcional de 0,101 ms. SIP/NG, mídia e CDR passaram no replay. Somente NG 22250 atendeu chamadas e os listeners foram removidos ao final. O próximo gate é vincular a topologia de mídia à revisão administrativa e ensaiar ativação e rollback pela API em Debian descartável com systemd. [Manifesto](EXECUTION_STATE.json)
+
 O canário da RC.1 G.729 4×1 com os pools fixos de c1500 passou no Debian descartável do Ryzen a c32/30 s e 10 CAPS. Concluiu 384 chamadas, com p99 RTP direcional de até 0,198 ms. Os quatro daemons drenaram as sessões e as portas RTP ficaram vazias. O replay independente passou SIP/NG, mídia e CDR. A publicação administrativa atual aplica somente a revisão OpenSIPS. O provisionamento e rollback dos quatro daemons ainda precisam de contrato próprio. O retorno funcional a 1×4 por relançamento aguarda a trava compartilhada do laboratório. [Manifesto](EXECUTION_STATE.json)
 
 A candidata G.729 4×1 c1500 tem preflight de topologia e portas verificado. O laboratório confirmou 7.508 binds UDP simultâneos fora da faixa efêmera em namespace descartável. [Preflight RC.1](results/RC1-G729-PREFLIGHT.md#revalidação-c1500-e-faixa-de-portas-para-o-ensaio-de-instalação)
