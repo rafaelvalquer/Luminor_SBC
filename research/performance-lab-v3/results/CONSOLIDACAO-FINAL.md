@@ -265,6 +265,10 @@ No RC.2 Optimized nativo monomodo Hostinger, c44 passou três janelas de 1.800 s
 
 No Ryzen, o Bridge anterior aprovou c1000/60 s duas vezes a 10 CAPS em 1×4 e falhou c2000 com dois pacotes reversos ausentes. A fixture usou ptime de 50 ms e captura amostral. Serve como informação de bancada, com outro perfil de mídia e observabilidade. [Campanha](https://github.com/rafaelvalquer/Luminor_SBC/commit/81148144) · [Repetição](https://github.com/rafaelvalquer/Luminor_SBC/commit/db288343)
 
+### Primeira janela selada G.729 de 30 minutos no Ryzen
+
+Os dois replays do G.729 RC.1 4×1 c1640/1800 s a 10 CAPS reprovaram a folga pré-BYE/DELETE em uma direção reversa da NG 22250. A menor folga foi de 4,067 ms antes de BYE e 4,529 ms antes de DELETE, abaixo dos 20 ms exigidos. A direção recebeu e encaminhou os 8.200 quadros esperados. Foram conciliados 645.897.602 registros RTP e 39.242 direções estáveis, sem perda, duplicação ou reordenação observada. Passaram SIP/NG, o vínculo dos marcadores, os três recortes de payload e os 19.692 CDRs. O comparador de braço aprovado não foi emitido. O maior patamar auditado aprovado permanece c1640/300 s. CPU média do SBC de 54,979% das quatro vCPUs, CPU do gerador de 56,489%, RSS de 515,74 MiB, SIP p99 de 5,323 ms e RTP p99 direcional de até 1,835 ms nos recortes. O diálogo reprovado encerrou por BYE a 1.330,490 s do início da janela. O relatório convencional de cabeçalhos e o replay monotônico registraram a mesma falha. [Manifesto](../EXECUTION_STATE.json)
+
 ## Gráficos do Ryzen
 
 Os patamares de cinco minutos e a eficiência pareada usam recortes distintos. O gráfico de eficiência considera os braços elegíveis documentados na matriz, com CPU acumulada dos processos do SBC por pacote NG. A eficiência de escalabilidade por CPU exige uma série de capacidade com controle de uma CPU e gates iguais. Essa série ainda está pendente.

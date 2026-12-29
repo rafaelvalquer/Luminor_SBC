@@ -1,6 +1,6 @@
 # Próxima ação
 
-Acompanhe a sessão 18982 até encerrar os replays convencional e monotônico de G.729 RC.1 4×1 c1640/1800 s. O executor 63654 terminou com código zero. Os replays estão nas CPUs 2 e 4 sob a trava exclusiva do Ryzen. Confira o comparador, integridade e continuidade RTP, intervalo pré-BYE/DELETE, CDR e monitores antes de classificar a primeira janela de estabilidade. [Manifesto](EXECUTION_STATE.json)
+A sessão 18982 terminou com os dois replays reprovados pelo intervalo pré-BYE/DELETE em uma direção da NG 22250. Com a bancada livre, extraia as quatro tuplas do diálogo identificado da captura contínua e compare os instantes do último ingresso, egresso, BYE e DELETE. Use a evidência para distinguir atraso de emissão do gerador e atraso de encaminhamento. A tentativa c2000 permanece condicionada à qualificação. [Manifesto](EXECUTION_STATE.json)
 
 Com o veredito c1640 de 30 min e as condições de bancada confirmados, use a candidata `3f1c5ebb` para o próximo patamar G.729 4×1, c2000/300 s a 10 CAPS. Preserve os quatro CPUs do SBC, o gerador independente em quatro CPUs, a admissão selada, 2 milhões de pacotes por recorte e a janela de cinco minutos. Registre as diferenças de duração da chamada e rampa e classifique o patamar somente após os dois replays. [Reprodução](https://github.com/rafaelvalquer/Luminor_SBC/commit/3f1c5ebb)
 
