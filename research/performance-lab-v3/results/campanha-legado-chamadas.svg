@@ -1,64 +1,70 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="940" height="646" viewBox="0 0 940 646" role="img" aria-labelledby="title description">
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="732" viewBox="0 0 940 732" role="img" aria-labelledby="title description">
 <title id="title">Campanha Ryzen · chamadas simultâneas</title>
-<desc id="description">Carga histórica e patamares com SIP, RTP, CDR e drenagem auditados O gráfico mostra cargas diretamente exercidas, com janelas de 60 s ou 300 s.</desc>
-<rect width="940" height="646" fill="#f7f9fc"/>
+<desc id="description">Carga histórica e patamares observados no Perfil F Vermelho indica Bridge inválido. O Standard passou em replay independente.</desc>
+<rect width="940" height="732" fill="#f7f9fc"/>
 <g font-family="Inter, Segoe UI, sans-serif">
 <text x="34" y="54" font-size="30" fill="#172a47" font-weight="700" text-anchor="start">Campanha Ryzen · chamadas simultâneas</text>
-<text x="35" y="86" font-size="16" fill="#475870" font-weight="400" text-anchor="start">Carga histórica e patamares com SIP, RTP, CDR e drenagem auditados</text>
-<line x1="367" x2="367" y1="120" y2="562" stroke="#d9e1ec"/>
-<text x="367" y="586" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">0</text>
-<line x1="409" x2="409" y1="120" y2="562" stroke="#d9e1ec"/>
-<text x="409" y="586" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">200</text>
-<line x1="452" x2="452" y1="120" y2="562" stroke="#d9e1ec"/>
-<text x="452" y="586" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">400</text>
-<line x1="494" x2="494" y1="120" y2="562" stroke="#d9e1ec"/>
-<text x="494" y="586" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">600</text>
-<line x1="536" x2="536" y1="120" y2="562" stroke="#d9e1ec"/>
-<text x="536" y="586" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">800</text>
-<line x1="579" x2="579" y1="120" y2="562" stroke="#d9e1ec"/>
-<text x="579" y="586" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">1000</text>
-<line x1="621" x2="621" y1="120" y2="562" stroke="#d9e1ec"/>
-<text x="621" y="586" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">1200</text>
-<line x1="664" x2="664" y1="120" y2="562" stroke="#d9e1ec"/>
-<text x="664" y="586" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">1400</text>
-<line x1="706" x2="706" y1="120" y2="562" stroke="#d9e1ec"/>
-<text x="706" y="586" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">1600</text>
-<line x1="748" x2="748" y1="120" y2="562" stroke="#d9e1ec"/>
-<text x="748" y="586" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">1800</text>
-<line x1="791" x2="791" y1="120" y2="562" stroke="#d9e1ec"/>
-<text x="791" y="586" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">2000</text>
-<line x1="833" x2="833" y1="120" y2="562" stroke="#d9e1ec"/>
-<text x="833" y="586" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">2200</text>
+<text x="35" y="86" font-size="16" fill="#475870" font-weight="400" text-anchor="start">Carga histórica e patamares observados no Perfil F</text>
+<line x1="367" x2="367" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="367" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">0</text>
+<line x1="409" x2="409" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="409" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">200</text>
+<line x1="452" x2="452" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="452" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">400</text>
+<line x1="494" x2="494" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="494" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">600</text>
+<line x1="536" x2="536" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="536" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">800</text>
+<line x1="579" x2="579" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="579" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">1000</text>
+<line x1="621" x2="621" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="621" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">1200</text>
+<line x1="664" x2="664" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="664" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">1400</text>
+<line x1="706" x2="706" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="706" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">1600</text>
+<line x1="748" x2="748" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="748" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">1800</text>
+<line x1="791" x2="791" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="791" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">2000</text>
+<line x1="833" x2="833" y1="120" y2="648" stroke="#d9e1ec"/>
+<text x="833" y="672" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">2200</text>
 <text x="35" y="150" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Bridge · carga histórica</text>
 <rect x="367" y="132" width="424" height="25" rx="4" fill="#6b7280"/>
 <text x="800" y="150" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">2000</text>
-<text x="35" y="193" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.711 PCMA · carga histórica</text>
-<rect x="367" y="175" width="106" height="25" rx="4" fill="#6b7280"/>
-<text x="482" y="193" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">500</text>
-<text x="35" y="236" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.711 PCMA · Perfil F aprovado</text>
-<rect x="367" y="218" width="106" height="25" rx="4" fill="#06756f"/>
+<text x="35" y="193" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Bridge · Perfil F inválido</text>
+<rect x="367" y="175" width="424" height="25" rx="4" fill="#a2412b"/>
+<text x="800" y="193" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">2000</text>
+<text x="35" y="236" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.711 PCMA · carga histórica</text>
+<rect x="367" y="218" width="106" height="25" rx="4" fill="#6b7280"/>
 <text x="482" y="236" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">500</text>
-<text x="35" y="279" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.711 PCMU · carga histórica</text>
-<rect x="367" y="261" width="106" height="25" rx="4" fill="#6b7280"/>
+<text x="35" y="279" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.711 PCMA · Perfil F aprovado</text>
+<rect x="367" y="261" width="106" height="25" rx="4" fill="#06756f"/>
 <text x="482" y="279" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">500</text>
-<text x="35" y="322" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.711 PCMU · Perfil F aprovado</text>
-<rect x="367" y="304" width="106" height="25" rx="4" fill="#06756f"/>
+<text x="35" y="322" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.711 PCMU · carga histórica</text>
+<rect x="367" y="304" width="106" height="25" rx="4" fill="#6b7280"/>
 <text x="482" y="322" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">500</text>
-<text x="35" y="365" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.729 · carga histórica</text>
-<rect x="367" y="347" width="106" height="25" rx="4" fill="#6b7280"/>
+<text x="35" y="365" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.711 PCMU · Perfil F aprovado</text>
+<rect x="367" y="347" width="106" height="25" rx="4" fill="#06756f"/>
 <text x="482" y="365" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">500</text>
-<text x="35" y="408" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.729 · Perfil F aprovado</text>
-<rect x="367" y="390" width="106" height="25" rx="4" fill="#06756f"/>
+<text x="35" y="408" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.729 · carga histórica</text>
+<rect x="367" y="390" width="106" height="25" rx="4" fill="#6b7280"/>
 <text x="482" y="408" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">500</text>
-<text x="35" y="451" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Standard · carga histórica</text>
-<rect x="367" y="433" width="42" height="25" rx="4" fill="#6b7280"/>
-<text x="418" y="451" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">200</text>
-<text x="35" y="494" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Luminor · carga histórica</text>
+<text x="35" y="451" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.729 · Perfil F aprovado</text>
+<rect x="367" y="433" width="106" height="25" rx="4" fill="#06756f"/>
+<text x="482" y="451" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">500</text>
+<text x="35" y="494" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Standard · carga histórica</text>
 <rect x="367" y="476" width="42" height="25" rx="4" fill="#6b7280"/>
 <text x="418" y="494" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">200</text>
-<text x="35" y="537" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Luminor · Perfil F aprovado</text>
-<rect x="367" y="519" width="42" height="25" rx="4" fill="#06756f"/>
+<text x="35" y="537" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Standard · replay Standard</text>
+<rect x="367" y="519" width="42" height="25" rx="4" fill="#835c18"/>
 <text x="418" y="537" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">200</text>
-<text x="35" y="624" font-size="14" fill="#475870" font-weight="400" text-anchor="start">O gráfico mostra cargas diretamente exercidas, com janelas de 60 s ou 300 s.</text>
+<text x="35" y="580" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Luminor · carga histórica</text>
+<rect x="367" y="562" width="42" height="25" rx="4" fill="#6b7280"/>
+<text x="418" y="580" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">200</text>
+<text x="35" y="623" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Luminor · Perfil F aprovado</text>
+<rect x="367" y="605" width="42" height="25" rx="4" fill="#06756f"/>
+<text x="418" y="623" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">200</text>
+<text x="35" y="710" font-size="14" fill="#475870" font-weight="400" text-anchor="start">Vermelho indica Bridge inválido. O Standard passou em replay independente.</text>
 </g>
 </svg>

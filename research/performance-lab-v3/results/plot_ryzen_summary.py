@@ -57,6 +57,16 @@ def draw_legacy_campaign(campaign):
     results = {mode: campaign[key] for mode, key in result_keys.items()
                if key in campaign and campaign[key]["classification"].startswith("PASS")}
     blue, teal, gray = "#52729b", "#06756f", "#6b7280"
+    rejected, replay = "#a2412b", "#835c18"
+    diagnostics = (
+        ("bridge", "bridge_2x2_attempt", "Perfil F inválido", rejected, "quality_decision"),
+        ("standard", "standard_second_attempt", "replay Standard", replay, "replay_classification"),
+    )
+    labels = {mode: ("Perfil F aprovado", teal) for mode in results}
+    for mode, key, description, color, evidence_key in diagnostics:
+        if evidence_key in campaign.get(key, {}):
+            results[mode] = campaign[key]
+            labels[mode] = (description, color)
 
     calls, cpu, memory, quality = [], [], [], []
     for mode, name in names.items():
@@ -65,19 +75,21 @@ def draw_legacy_campaign(campaign):
         if mode not in results:
             continue
         arm = results[mode]
-        calls.append((f"{name} · Perfil F aprovado", arm["calls_requested"], teal))
+        description, color = labels[mode]
+        requested = arm.get("calls_requested", arm.get("requested_calls", reference["calls"]))
+        calls.append((f"{name} · {description}", requested, color))
         cpu.extend([(f"{name} · legado", reference["sbc_cpu_pct_four_vcpus"], blue),
-                    (f"{name} · Perfil F", arm["sbc_cpu_pct_four_vcpus"], teal)])
+                    (f"{name} · {description}", arm["sbc_cpu_pct_four_vcpus"], color)])
         memory.extend([(f"{name} · legado", reference["rss_mib"], blue),
-                       (f"{name} · Perfil F", arm["rss_mib"], teal)])
+                       (f"{name} · {description}", arm["rss_mib"], color)])
         quality.extend([(f"{name} · RTP p95", arm["max_rtp_directional_p95_ms"], blue),
-                        (f"{name} · RTP p99", arm["max_rtp_directional_p99_ms"], teal),
+                        (f"{name} · RTP p99", arm["max_rtp_directional_p99_ms"], color),
                         (f"{name} · Jitter p95", arm["max_rtp_leg_jitter_sample_p95_ms"], blue),
-                        (f"{name} · Jitter p99", arm["max_rtp_leg_jitter_sample_p99_ms"], teal)])
+                        (f"{name} · Jitter p99", arm["max_rtp_leg_jitter_sample_p99_ms"], color)])
 
     draw("campanha-legado-chamadas.svg", "Campanha Ryzen · chamadas simultâneas",
-         "Carga histórica e patamares com SIP, RTP, CDR e drenagem auditados",
-         calls, 2200, 200, footnote="O gráfico mostra cargas diretamente exercidas, com janelas de 60 s ou 300 s.")
+         "Carga histórica e patamares observados no Perfil F",
+         calls, 2200, 200, footnote="Vermelho indica Bridge inválido. O Standard passou em replay independente.")
     if cpu:
         draw("campanha-legado-cpu.svg", "Campanha Ryzen · CPU do SBC",
              "Percentual das quatro vCPUs no legado e no Perfil F", cpu, 100, 20, suffix="%",
@@ -90,7 +102,7 @@ def draw_legacy_campaign(campaign):
         draw("campanha-legado-latencia-jitter.svg", "Campanha Ryzen · latência e jitter",
              "Maior valor dos percentis calculados por direção nos recortes do Perfil F",
              quality, limit, 5, suffix=" ms",
-             footnote="A distribuição é amostral. RTCP requer prova complementar.")
+             footnote="Percentis amostrais. Bridge em vermelho e Standard reavaliado em ocre.")
 
 
 def main():

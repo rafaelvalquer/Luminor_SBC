@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O Bridge 2×2 c2000/300 s concluiu 5.052 chamadas a 10 CAPS e drenou a zero, com CPU de 66,706% das quatro vCPUs e RSS de 470,48 MiB. O resultado ficou inválido e os dois recortes completos passaram de 5 ms, com p99 de até 34,826 ms. A reanálise do Standard e do Luminor c200/60 s passou áudio, RTP, SIP/NG e CDR. A CPU observada do Optimized foi 5,38% menor. O Standard mantém o veredicto bruto inválido. Próximo ensaio é G.729 4×1 c640/90 s com `nice=5` no spool, após preflight exclusivo. [Campanha](../research/performance-lab-v3/results/CAMPANHA-LEGADO.md)
+
 O Bridge 2×2 iniciou c2000/300 s a 10 CAPS no Ryzen com quatro CPUs SBC e quatro shards SIPp, revisão `a5278071`. O emulador Windows já havia saído e o preflight observou a bancada livre. A segunda rodada Standard da revisão `4f2e30ce` completou 852 chamadas, com 404 pernas transcodificadas e drenagem a zero. O executor a classificou como inválida porque dois recortes incluíram um diálogo em drenagem com um único par RTP. O corretivo `f341bf15` exige as duas direções nos diálogos ativos no recorte inteiro e preserva o pareamento e a continuidade de todos os pacotes, inclusive durante a drenagem. Cinco regressões de mídia passaram. Falta validar os recortes ou repetir o Standard com o corretivo, depois do Bridge. [Campanha](../research/performance-lab-v3/results/CAMPANHA-LEGADO.md)
 
 O Luminor RC.2 Optimized no Perfil F 1×4 passou c200/60 s a 10 CAPS. As 852 chamadas foram concluídas e o inventário drenou a zero. O replay conferiu 3.408.002 registros RTP, três recortes tonais, ordem SIP/NG, CDR e os monitores. O Standard será repetido na mesma revisão de execução `4f2e30ce`. [Campanha](../research/performance-lab-v3/results/CAMPANHA-LEGADO.md)

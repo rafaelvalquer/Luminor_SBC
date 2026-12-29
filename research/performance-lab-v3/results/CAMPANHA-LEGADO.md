@@ -34,11 +34,11 @@ O executor nativo aceita quatro shards SIPp para entregar 500 chamadas exatas, 1
 
 | Modalidade | Legado | Nova engine | Diferença de capacidade comprovada | CPU legado | CPU nova | Memória nova | Resultado |
 | --- | ---: | --- | --- | ---: | --- | --- | --- |
-| Bridge | 2.000 / 300 s | 2×2 e 4×1 em avaliação | — | 81,076% | — | — | O 4×1 histórico do Perfil F em c2000 foi inválido. O mesmo perfil excedeu 5 ms em c1000. O resultado de 2×2 em c2000 segue pendente. |
+| Bridge | 2.000 / 300 s | 2×2, 2.000 / 300 s observadas | — | 81,076% | 66,706% | 470,48 MiB RSS | Medição inválida no executor. Dois recortes completos excederam 5 ms. O 4×1 permanece inelegível neste ponto. |
 | G.711 PCMA | 500 / 60 s | 2×2, 500 / 60 s | 0 no ponto obrigatório | 36,953% | 21,424% | 352,71 MiB RSS | PASS RTP/SIP/CDR e drenagem. Sem prova RTCP nos recortes. |
 | G.711 PCMU | 500 / 60 s | 2×2, 500 / 60 s | 0 no ponto obrigatório | 36,072% | 21,801% | 354,18 MiB RSS | PASS RTP/SIP/CDR e drenagem. Sem prova RTCP nos recortes. |
 | Pass-through G.729 | 500 / 60 s | 4×1, 500 / 60 s | 0 no ponto obrigatório | 36,165% | 17,712% | 421,84 MiB RSS | PASS RTP/SIP/CDR e drenagem. Sem prova RTCP nos recortes. |
-| Transcoding Standard | 200 / 60 s | Reference 1×4 | — | 33,525% | — | — | Primeira rodada inválida por perda do monitor. Segunda rodada inválida por dois recortes com chamada em drenagem. |
+| Transcoding Standard | 200 / 60 s | Reference 1×4, 200 / 60 s observadas | — | 33,525% | 21,585% | 341,41 MiB RSS | PASS no replay independente da segunda rodada. O bruto permanece inválido para o comparador formal. |
 | Transcoding Luminor | 200 / 60 s | Optimized 1×4, 200 / 60 s | 0 no ponto obrigatório | 31,402% | 20,424% | 341,87 MiB RSS | PASS de RTP, tons, SIP, CDR e drenagem. Sem prova RTCP nos recortes. |
 
 Os pares de G.729 em c624/300 s demonstram economia de CPU à mesma carga e preservam a decisão anterior. O gráfico documenta esse resultado separadamente da competição nos patamares históricos. [Comparação sustentada](CONSOLIDACAO-FINAL.md#g729-c624-por-cinco-minutos-no-ryzen)
@@ -82,11 +82,29 @@ O Standard executou com 404 pernas transcodificadas registradas e 852 chamadas c
 
 ### Standard c200/60 s · segunda rodada
 
-A segunda rodada Standard da revisão `4f2e30ce` completou 852 chamadas, com 404 pernas transcodificadas e drenagem a zero. O executor a classificou como inválida porque dois recortes incluíram um diálogo em drenagem com um único par RTP. O corretivo `f341bf15` exige as duas direções nos diálogos ativos no recorte inteiro e preserva o pareamento e a continuidade de todos os pacotes, inclusive durante a drenagem. Cinco regressões de mídia passaram. Falta validar os recortes ou repetir o Standard com o corretivo, depois do Bridge. O resultado bruto se encontra em `transcoding-standard-c200-w60-1x4-campaign-20261229-010342/bridge/result.json`, SHA-256 `de61b1f1bbd33e07c8bda0a86fa6d6ce7bb867a7208f2a48ac74e5af0547c78f`. [Corretivo](https://github.com/rafaelvalquer/Luminor_SBC/commit/f341bf15)
+A rodada concluiu 852 chamadas a 10 CAPS, média de 201,008 ativas, 404 pernas transcodificadas no pico e zero resíduos. O executor classificou a captura como inválida depois de exigir tráfego nas duas direções de um diálogo em drenagem nos recortes 1 e 3. O replay corrigido verifica a integridade de cada pacote, inclusive na drenagem, e exige as duas direções nos diálogos ativos durante o recorte inteiro. Cada peer teve ao menos 47 diálogos reunindo esses critérios, acima do mínimo de 45. O replay conciliou 3.408.002 registros RTP, 1.562 direções estáveis, SIP/NG monotônico, CDR e cobertura dos monitores. Os três recortes tonais passaram. O maior p95/p99 RTP foi 20,242/21,623 ms. O maior p95/p99 de jitter foi 6,093/7,521 ms. SIP p99 de 2,346 ms. Nenhum recorte trouxe SR/RR. Preserve o veredicto bruto para o comparador estrito. [Auditor](https://github.com/rafaelvalquer/Luminor_SBC/commit/f341bf15) [Hashes](../EXECUTION_STATE.json)
 
 ### Luminor RC.2 c200/60 s · Optimized 1×4
 
 A biblioteca Optimized de hash `0e681d98…` foi confirmada nos mapas do RTPengine. O Perfil F manteve média de 201,008 chamadas, completou 852 a 10 CAPS e drenou a zero. Os sete gates, o replay monotônico, o áudio tonal e o vínculo dos CDRs passaram. O auditor contínuo conciliou 3.408.002 registros em 1.562 direções estáveis. O maior p95/p99 RTP por direção foi 20,228/20,744 ms. O jitter chegou a p95/p99 de 6,346/8,328 ms. A CPU do SBC foi de 40,845 µs por pacote NG e o RSS de 341,87 MiB, ou 1,709 MiB por chamada nominal. Os recortes RTP não contêm SR/RR. [Evidência](../EXECUTION_STATE.json)
+
+### Bridge c2000/300 s · 2×2
+
+O Perfil F sustentou média de 2.001,007 chamadas, entre 2.001 e 2.002, a 10 CAPS. Concluiu as 5.052 chamadas, conciliou CDR e drenou a zero. CPU do SBC de 66,706% das quatro vCPUs e do SIPp de 63,471% das quatro CPUs do gerador. RSS de 470,48 MiB, 0,235 MiB por chamada nominal. SIP p99 de 16,562 ms. Os monitores registraram bancada livre. O coletor contínuo informou 202.080.002 registros e zero descartes. O recorte 2 atingiu o limite de pacotes e ficou fora da análise de percentis.
+
+Os dois recortes completos falharam o limite direcional de 5 ms. Os p99 ida/volta foram 31,086/34,826 ms e 9,541/7,248 ms. O maior RTP p95 foi 9,840 ms e o maior jitter p95/p99 foi 11,872/13,086 ms. O executor preserva a rodada como inválida. As amostras completas documentam a violação de latência, suficiente para rejeitar c2000 como ponto de integração. O 4×1 segue inelegível neste mesmo ponto, com reprovação anterior em c1000 e captura inválida em c2000. A causa da cauda em 2×2 precisa de evidência por instância. A captura sem descarte dá material para o diagnóstico de ingestão e egresso. [Manifestos](../EXECUTION_STATE.json)
+
+### Decisão por modalidade
+
+| Modalidade | Configuração prioritária | Maior evidência da candidata nesta série | Decisão |
+| --- | --- | --- | --- |
+| Bridge | 2×2 para investigação | c2000/300 s concluído com violação de latência | Sem candidata aprovada no alvo. |
+| G.711 | 2×2 | PCMA e PCMU c500/60 s | Patamar igualado em SIP, mídia e CDR. RTCP sob carga pendente. |
+| G.729 | 4×1 | c624/300 s, 156 chamadas por vCPU | 22,95% menos CPU do SBC por pacote a c624 versus 1×4, com 98,28 MiB a mais de RSS. Ambos passaram no mesmo patamar. |
+| Standard | Reference 1×4 | c200/60 s com replay independente aprovado | Decisão formal pendente pelo resultado bruto. RTCP sob carga pendente. |
+| Luminor | Optimized 1×4 | c200/60 s | Priorizar Optimized para transcoding. RTCP sob carga e repetição comparativa pendentes. |
+
+O replay corrigido também passou nos três recortes Luminor. Com os dois braços a 201,008 chamadas ativas em média e 10 CAPS, a diferença observada de CPU do SBC foi de 21,585% para 20,424% das quatro vCPUs, ou 5,38% a menos no Optimized. O RSS foi 341,41 → 341,87 MiB, o maior p99 de RTP 21,623 → 20,744 ms e o maior p99 amostral de jitter 7,521 → 8,328 ms. A medição mostra uma ordem de execução e o comparador estrito preserva a rejeição original do braço Standard. A diferença é um resultado observado com revisão, orçamento e oferta equivalentes. Falta repetição válida para confirmar o ganho em CPU e avaliar a variação do jitter. A campanha ainda não comprovou aumento de capacidade sobre o legado.
 
 ## Gráficos
 

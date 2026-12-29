@@ -2,11 +2,11 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
-| Campanha Ryzen Bridge 2×2, c2000/300 s a 10 CAPS | Em execução | Preflight livre e quatro shards SIPp, revisão `a5278071`. |
+| Campanha Ryzen Bridge 2×2, c2000/300 s a 10 CAPS | INVALID_MEASUREMENT e latência fora do limite | 5.052 concluídas e zero resíduos. Recorte 2 truncado. Os recortes completos registraram p99 RTP até 34,826 ms. |
 | Campanha Ryzen G.711 PCMA 2×2, c500/60 s a 10 CAPS | PASS de RTP, SIP, CDR e drenagem | 1.152 chamadas concluídas, p99 RTP de até 1,153 ms. SR/RR ausente nos recortes. |
 | Campanha Ryzen G.711 PCMU 2×2, c500/60 s a 10 CAPS | PASS de RTP, SIP, CDR e drenagem | 1.152 chamadas concluídas, p99 RTP de até 1,975 ms. SR/RR ausente nos recortes. |
 | Campanha Ryzen G.729 4×1, c500/60 s a 10 CAPS | PASS de RTP, SIP, CDR e drenagem | 1.152 chamadas concluídas, p99 RTP de até 1,292 ms. |
-| Campanha Ryzen Standard Reference 1×4, c200/60 s a 10 CAPS | Duas medições inválidas no executor | Perda do monitor na primeira. Na segunda, dois recortes incluíram diálogo em drenagem. Regressão offline `f341bf15`. |
+| Campanha Ryzen Standard Reference 1×4, c200/60 s a 10 CAPS | Replay independente PASS. Bruto inválido. | 852 chamadas concluídas e drenagem a zero. Os três recortes do segundo braço passaram com `f341bf15`. SR/RR ausente nos recortes. |
 | Campanha Ryzen Luminor Optimized 1×4, c200/60 s a 10 CAPS | PASS de RTP, tons, SIP, CDR e drenagem | 852 chamadas concluídas, p99 RTP de até 20,744 ms. SR/RR ausente nos recortes. |
 | G.729 Perfil F nativo Ryzen c640/90 s, 4×1 com sonda calibrada | INVALID_MEASUREMENT, primeiro recorte diagnóstico válido | Interferência MF1 restore posterior ao primeiro recorte. CDR spool ocupou a vCPU 22 durante uma espera pronta de 1,554 ms com confirmação de geração de TID nas duas bordas. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen, contraprova c640/90 s com coleta externa de TIDs | Evidência parcial | Executor PASS, p99 direcional 3,988 ms. O replay corrigido conciliou 13.338 pacotes. Escalonador mostrou até 6,933 ms de espera. Identidade exige calibração de namespace. [Evidência](EXECUTION_STATE.json) |
