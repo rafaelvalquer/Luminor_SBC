@@ -2302,8 +2302,36 @@
     "availability_sha256": "83b4160ef98fd0b9396806da240214a048c38de7b1de0bc5667eb880778f6a48",
     "traffic_started": false
   },
+  "bridge_native_c1000_udp_stage": {
+    "classification": "PREFLIGHT_PASS_DIAGNOSTIC_QUEUED",
+    "revision": "98ad64113cc8d353703668f3e9059e1529d88eb2",
+    "calls": 1000,
+    "seconds": 120,
+    "caps": 10,
+    "sbc_vcpus": 4,
+    "shards": 8,
+    "ng_port": 22252,
+    "probe_buffer_capacity": 131072,
+    "sample_packet_cap": 1200000,
+    "probe_window_s": 1.7,
+    "historical_result_sha256": "5bad8ae4584001807fa09403dd67212d587a99cba6e6b4f3c2c7b25d098d73c0",
+    "historical_egress_gap_ms": 20.392,
+    "historical_gap_ingress": 436,
+    "matched_build_inputs": [
+      "opensips",
+      "rtpengine",
+      "sipp",
+      "compile-trunks.py"
+    ],
+    "integrated_tests_passed": 20,
+    "launch_contract_admission_vectors": 24,
+    "synthetic_shell_cases": 22,
+    "launch_session": 89554,
+    "audit_session": 39191,
+    "capacity_eligible": false
+  },
   "g729_c2000_passive_ingress": {
-    "classification": "RUNNING_DIAGNOSTIC_ONLY",
+    "classification": "INVALID_MEASUREMENT_EXECUTOR_REPLAY_PENDING",
     "revision": "2809043d677e206c510da94150b67e23b4691a97",
     "calls": 2000,
     "seconds": 300,
@@ -2323,7 +2351,41 @@
     "audit_session": 70346,
     "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c2000-w300-4x1-rc1-passive-tap-20261229-212310",
     "launcher_sha256": "f7b01551567502ef9896642bb0356d88640c42729662dfb008c55bc2a7e64da4",
-    "audit_launcher_sha256": "8930324b48cd1ae8350d51e90f58033c7107ff08f88446b754ca5e3c67edc95c"
+    "audit_launcher_sha256": "8930324b48cd1ae8350d51e90f58033c7107ff08f88446b754ca5e3c67edc95c",
+    "executor_exit": 1,
+    "calls_completed": 5052,
+    "calls_failed": 0,
+    "active_calls_average": 2001.008,
+    "residual_sessions": 0,
+    "sbc_cpu_pct_four_vcpus": 65.725,
+    "generator_cpu_pct": 42.309,
+    "sbc_rss_mib": 545.51,
+    "sip_p99_ms": 7.564,
+    "rtp_directional_p99_ms": [
+      [
+        5.834,
+        5.584
+      ],
+      [
+        1.485,
+        1.547
+      ],
+      [
+        1.289,
+        1.39
+      ]
+    ],
+    "wire_records": 202080002,
+    "wire_kernel_drops": 0,
+    "protocol_collector_status": "PASS",
+    "local_quiet_samples": 386,
+    "external_quiet_samples": 253,
+    "sha256": {
+      "result.json": "8cefe22308c4d6e62c984cba04ea42dd8c7faa1b36d98367026750d629efb9b7",
+      "wire/manifest.sha256": "b8cffa686266b45922e4c08a3953375062c9ab2f8e7223c4dc00c34bf8fd0bab",
+      "protocol-report.json": "5ce4864090bf6ccf8a9b93c812215be5d2c250880857f2bdba80d74ee89c7f5d",
+      "collector.json": "c788c504f2e00799b749e10539ff716254f2790e320b4ddb4e6bcf933d71ec0d"
+    }
   },
   "g729_early_ingress_diagnostic": {
     "classification": "PASS_PAIRED_CANARY_DIAGNOSTIC_ONLY",

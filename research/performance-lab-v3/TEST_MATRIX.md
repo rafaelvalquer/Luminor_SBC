@@ -6,7 +6,8 @@ O modo serial do executor nativo passou a verificação de sintaxe e três casos
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
-| G.729 RC.1 4×1 c2000/300 s ETH_P_ALL passivo | DIAGNÓSTICO EM EXECUÇÃO | 10 CAPS, mesma referência c1640/600 s e replay exclusivo preparado. [Manifesto](EXECUTION_STATE.json) |
+| G.729 RC.1 4×1 c2000/300 s ETH_P_ALL passivo | EXECUTOR INVÁLIDO, REPLAY DIAGNÓSTICO PENDENTE | 5.052 concluídas, 202.080.002 registros sem descartes, p99 RTP de até 5,834 ms. [Manifesto](EXECUTION_STATE.json) |
+| Bridge WSL 4×1 c1000/120 s, sonda UDP e tracefs | PREFLIGHT PASS, DIAGNÓSTICO ENFILEIRADO | 1.000 chamadas a 10 CAPS, 131.072 slots na NG 22252. [Manifesto](EXECUTION_STATE.json) |
 | G.729 RC.1 4×1 c32/30 s ETH_P_ALL | PASS DIAGNÓSTICO | 384 diálogos e 768 transações, zero inversões ou empates no BPF e no PCAP. [Manifesto](EXECUTION_STATE.json) |
 | Bridge nativo 4×1 c32/30 s, sonda UDP e tracefs | PASS DIAGNÓSTICO SBC COMPLETO | 2.720 slots utilizados sem overflow e 532 trajetos UDP completos. Três replays aprovados. [Manifesto](EXECUTION_STATE.json) |
 | PCMU 2×2 c848/90 s a 10 CAPS | PASS INDEPENDENTE, EXPERIMENTAL | 1.800 concluídas, 30.528.002 registros, zero perda, duplicação ou reordenação, p99 RTP direcional de até 2,615 ms, SIP/NG e CDR aprovados. [Manifesto](EXECUTION_STATE.json) |
