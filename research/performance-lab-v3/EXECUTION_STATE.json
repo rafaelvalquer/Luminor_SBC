@@ -2192,6 +2192,25 @@
     "availability_sha256": "83b4160ef98fd0b9396806da240214a048c38de7b1de0bc5667eb880778f6a48",
     "traffic_started": false
   },
+  "g729_sip_process_order_diagnostic": {
+    "classification": "PASS_OFFLINE_DIAGNOSTIC_NOT_RUN",
+    "revision": "784e4b71f1fa2fd42527cdb7d68eb7cfbcc1cec5",
+    "calls": 32,
+    "window_seconds": 30,
+    "caps": 10,
+    "instances": 4,
+    "rtp_payload_type": 18,
+    "offline_tests_passed": 39,
+    "eligible_for_capacity": false
+  },
+  "bridge_native_c32_udp_stage_preflight": {
+    "classification": "PASS_OFFLINE_NATIVE_INPUTS_DIAGNOSTIC_NOT_RUN",
+    "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
+    "runtime_packages_verified": 462,
+    "manifest_sha256": "f0bc6ca5e9d43fc9a73046af04f1b9ebf569ae495890a2745537881d8b9640c8",
+    "udp_stage_records": 131072,
+    "eligible_for_capacity": false
+  },
   "wsl_udp_tap_order_fixture": {
     "classification": "PASS_DIAGNOSTIC_C2000_INVERSION_NOT_REPRODUCED",
     "revision": "5467d352",

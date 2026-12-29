@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O diagnóstico de ordem SIP/NG dentro do OpenSIPS foi adaptado para o canário G.729 selado c32/30 s a 10 CAPS na revisão 784e4b71. O auditor exige PT18, vínculo por TID e bytes e correspondência entre capturas. O perfil instrumentado permanece fora da comparação de capacidade. Passaram 39 testes offline. A alternativa nativa ao canário Bridge Docker também passou no preflight de insumos na revisão 548b0a45. Ela usa 131.072 registros em c32/30 s e constitui diagnóstico separado no WSL. Nenhuma das duas cargas diagnósticas foi iniciada.
+
 A verificação independente dos contadores da contraprova PCMA c1248 aprovou a cobertura local e externa da janela e apurou 14,046 µs de CPU do SBC por pacote NG. O controle anterior também cobriu a janela, mas seu resultado inválido impediu a comparação pareada de CPU. O SIP p99 bruto foi 10,635 ms na candidata e 6,513 ms no controle. A diferença permanece descritiva até uma comparação elegível. A captura RTP contínua segue em replay.
 
 O preflight offline do diagnóstico Bridge c32/30 s na revisão f1874d9f conferiu os insumos existentes e o runtime selado de 184 membros. O manifesto local preserva hashes, parâmetros da sonda de 131.072 eventos e as imagens da âncora. A API Docker Desktop não respondeu na verificação pelo cliente; a disponibilidade do ambiente Docker segue bloqueada. Nenhuma carga foi iniciada, nenhuma trava de benchmark foi tomada e o serviço não foi reiniciado.

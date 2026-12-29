@@ -1,5 +1,7 @@
 # Próxima ação
 
+O diagnóstico de ordem SIP/NG dentro do OpenSIPS foi adaptado para o canário G.729 selado c32/30 s a 10 CAPS na revisão 784e4b71. O auditor exige PT18, vínculo por TID e bytes e correspondência entre capturas. O perfil instrumentado permanece fora da comparação de capacidade. Passaram 39 testes offline. A alternativa nativa ao canário Bridge Docker também passou no preflight de insumos na revisão 548b0a45. Ela usa 131.072 registros em c32/30 s e constitui diagnóstico separado no WSL. Nenhuma das duas cargas diagnósticas foi iniciada.
+
 O diagnóstico UDP no WSL comparou 256 trocas causais e as mesmas 512 tramas em ETH_P_IP, ETH_P_ALL e PCAP, sem descartes ou inversões. O tap ETH_P_IP marcou o ACK 17,462 µs e a resposta 19,787 µs mais tarde na mediana das diferenças pareadas. A inversão do c2000 não apareceu nessa fixture sem SBC. O próximo diagnóstico deve verificar o recebimento do ACK e o envio SIP dentro do OpenSIPS G.729 por TID. A auditoria PCMA c1248 iniciou após fechar a fixture, na sessão 1647. Manifesto, DELETE e os três recortes de áudio já passaram.
 
 A consulta SSH de infraestrutura encontrou quatro vCPUs e 101.890 MiB livres na Hostinger, com as unidades de produção luminor-sbc-signaling e luminor-sbc-media ativas. O levantamento não alterou os serviços. A Lightsail respondeu com duas vCPUs, 709.360 KiB de memória disponível e 1.313 MiB de disco livre. Há SIPp e tcpdump nos dois hosts. Nenhuma carga ou transferência foi executada. A qualificação do gerador externo e do enlace privado permanece pendente.
