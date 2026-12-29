@@ -1498,6 +1498,9 @@
     "classification": "PREPARED_OFFLINE",
     "revision": "73a255492cffc3fb268ce94a1ff3009d131ae63d",
     "reproduction_revision": "20df2fce8e5ba0e669ddd83f38b359b0a07a6ac2",
+    "paired_revision_from_original_control": "f29122df22bd3bc715884503fcc2ba0907943673",
+    "paired_base_revision": "ec5e037c71aa3487e1bf3f6ecc157c746655f0fb",
+    "paired_offline_regressions_passed": 21,
     "sipp_shards": 4,
     "rtp_sample_packet_cap": 1200000,
     "mode": "bridge",
@@ -1841,15 +1844,30 @@
         "full_sbc_canary_clock_sha256": "e39804f26dbcf4a87678b80046c12a80c7ea5bcd8c23adb494fd8203fbd27122",
         "full_sbc_canary_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c32-w30-4x1-rc1-sipp-v381-20261229-170948/sipp-startup-audit.qxiaAaKO",
         "sustained_trial": {
-          "state": "RUNNING",
+          "state": "INVALID_MEASUREMENT_STOPPED_FOR_WINDOW_CHANGE",
           "session": 50135,
+          "executor_exit_code": 1,
           "audit_session": 44322,
-          "audit_commit": "ffe3c9ca",
+          "audit_exit_code": 143,
           "calls": 1640,
           "caps": 10,
           "window_seconds": 1800,
           "startup_probe": false,
+          "partial_capture_seconds_after_window_start": 534.041,
+          "capture_kernel_drops": 0,
+          "partial_result_sha256": "b0a1e68bbc3da5b3bd14e544e1686ce5a5b424d5dcb6118e0eeb0f21a8f87b66",
+          "wire_manifest_sha256": "6fd69d18c7137f8dd0636424f1d178e2362bd7c64c3ef497824e56f414817f7c",
           "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1640-w1800-4x1-rc1-sipp-v381-20261229-171130"
+        },
+        "ten_minute_trial": {
+          "state": "QUEUED_BEHIND_EXCLUSIVE_LAB_LOCK",
+          "session": 12145,
+          "commit": "987e5d82eb2bd72bf64d8485f7c0889b05efa327",
+          "calls": 1640,
+          "caps": 10,
+          "window_seconds": 600,
+          "startup_probe": false,
+          "offline_regressions_passed": 24
         }
       },
       "c2000_followup_with_same_generator": {
@@ -1864,7 +1882,8 @@
           "rc1-c2000-v381-audit.sh": "807fe3d6afaac418ec094e4e7d72a141674aa6126d90e073db7d83785740f889"
         }
       },
-      "next_measurement": "Complete and audit the 1640-call 30-minute run with SIPp 3.8.1 before c2000",
+      "ten_minute_c2000_launcher": "run-rc1-g729-c2000-v381-w600.ps1",
+      "next_measurement": "Complete and audit the 1640-call 10-minute run with SIPp 3.8.1 before c2000",
       "future_diagnostic_auditor_commit": "ffe3c9ca",
       "future_diagnostic_auditor_unit_tests_passed": 38,
       "local_summarizer": "summarize-rc1-prebye-flow.py",
