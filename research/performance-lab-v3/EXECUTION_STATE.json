@@ -1494,6 +1494,38 @@
       "corrected_audit_rtp_directional_p99_ms": 20.744
     }
   },
+  "rc1_systemd_transition_fixture": {
+    "classification": "PASS_SYSTEMD_SWITCH_AND_COMPENSATION_G729_LAB",
+    "controller_revision": "fedad7933025e0b9de4e89565a632ced009a035c",
+    "fixture_revision": "1b2cfef7938be279dd46b8ce954493ae595b2cad",
+    "evidence_path": "/var/tmp/luminor-rc1-systemd-transition.20261229-104242",
+    "sha256": {
+      "proof/transition-result.json": "82474acc2a314fc114f28f1840d91daa3303bd3d15b5591476f80786f18284ca",
+      "proof/cdr/calls.log": "f0d20c7e711ddf8442b8e1d43eb76e4ca91cac269f3fa7c049ac67453270812c",
+      "proof/sbc-journal.log": "239986fcab2f8c02f393948c6d7b25f7073a8980cfe037d6831d84dd71fbe469",
+      "proof/vm-exercise.status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "serial.log": "d52b0c64a671f97825d54e0248d220b9a1c79a2c4da993cd50d6a6076e8775d0",
+      "inputs.sha256": "2758a3467c8e7a3248667bb17bdd7345b1db0f4ee7c2974a537b062215dd6240"
+    },
+    "generations": {
+      "1x4": "1dc3b275a1ee12a49dda25602cf468b490a4aecc17b88d613e770a4af5643008",
+      "4x1": "78ae386286141a1c3a44fda9273687188cd7598c2fc1f71c60a34ed2b2e70805"
+    },
+    "failed_set": 53,
+    "fault_injection": "ExecStartPre=/bin/false",
+    "successful_media_dialogs": 7,
+    "verified_packets_per_direction_per_dialog": 8,
+    "cdr_origins": 7,
+    "cdr_records": 35,
+    "initial_refusal": 503,
+    "final_listeners_released": true,
+    "final_sip": {"entities": 0, "tuples": 0, "transactions": 0},
+    "first_attempt": {
+      "classification": "FAIL_FIXTURE_SERVICE_USER_NOT_PROVISIONED",
+      "status": "217/USER",
+      "evidence_path": "/var/tmp/luminor-rc1-systemd-transition.20261229-103935"
+    }
+  },
   "rc1_systemd_and_rollback_preflight": {
     "classification": "PASS_SYSTEMD_VM_AND_CLOSED_1X4_PARSE",
     "guest": {

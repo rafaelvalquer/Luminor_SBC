@@ -115,7 +115,13 @@ Uma VM Debian descartável com kernel 6.12.122 iniciou systemd 257 como PID 1 so
 
 O perfil de retorno G.729 1×4 recebeu um selo próprio com arranque fechado. Os quatro trunks usam set 50 e NG 22250, com quatro CPUs e pool RTP 24000–31499. O `opensips -C` aprovou a configuração com CDR e o selo 4×1 anterior foi reproduzido byte a byte. Os pools e o NG 22250 se sobrepõem, então a troca precisa confirmar que as unidades da revisão anterior pararam antes de iniciar a nova. A prova 1×4 nesta etapa cobre o artefato e o parser. [Código](https://github.com/rafaelvalquer/Luminor_SBC/commit/546093d2) · [Hashes](../EXECUTION_STATE.json)
 
-## Ativação e rollback pendentes de ensaio
+## Troca e compensação sob systemd
+
+Na VM Debian descartável sem NIC, o controlador registrou cada intenção antes de agir, fechou e drenou o 1×4, parou sinalização antes da mídia e selecionou a geração 4×1. A falha injetada em `ExecStartPre` do set 53 interrompeu a partida antes de abrir admissões na candidata. A compensação parou a geração incompleta, restaurou o 1×4 fechado e reabriu após verificar a invocação do OpenSIPS e o socket NG correto. Depois, a ativação saudável do 4×1 e um retorno explícito para 1×4 também passaram. A primeira tentativa da fixture parou em `217/USER`, antes de iniciar mídia. A repetição provisionou as duas contas somente na VM. [Controlador](https://github.com/rafaelvalquer/Luminor_SBC/commit/fedad793) · [Ensaio](https://github.com/rafaelvalquer/Luminor_SBC/commit/1b2cfef7)
+
+Foram sete diálogos G.729 concluídos, com oito pacotes de áudio íntegros por direção em cada um. A fixture verificou os quatro sets na geração ativa, sete origens SIP em 35 registros do journal CDR, inventários SIP e NG vazios no final e liberação dos listeners. O ensaio cobre a falha de partida e a volta com processos reais sob systemd. A retomada após interrupção entre abertura e confirmação durável passou nos testes de controlador. A prova em VM desse ponto, a drenagem com diálogos ativos na troca systemd e a publicação pela API e PostgreSQL ainda estão pendentes. [Evidência e hashes](../EXECUTION_STATE.json)
+
+## Ativação administrativa e retomada pendentes
 
 Preserve a revisão ativa, os hashes dos artefatos, o mapa de trunks e sets e a configuração de serviços do controle. No Debian descartável, gere e valide a revisão candidata com o compilador de trunks e `opensips -C`. Confirme as interfaces, as portas e a afinidade efetiva antes de admitir chamadas. O opt-in deve selecionar a topologia por revisão e manter o mesmo set para as pernas do diálogo.
 
