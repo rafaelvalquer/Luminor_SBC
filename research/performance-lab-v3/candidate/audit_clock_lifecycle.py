@@ -3,6 +3,7 @@
 
 import argparse
 from collections import Counter
+from hashlib import sha256
 import json
 from math import ceil
 from pathlib import Path
@@ -19,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "capacity/monotonic
 from protocol_canary import MAX_FRAME, MIN_FRAME, NG_COMMANDS, control_records, parse_udp, parser_sip, verify as verify_control
 from canary import pcap_records
 from audit_delete_rtp_counters import reconcile
-from audit_p4_rtp_headers import audit as audit_headers, recorder_evidence
+from audit_p4_rtp_headers import audit as audit_headers, marker_identity, recorder_evidence
 from capacity_config import CapacityLayout
 from capacity_media import sample_complete, verify_flow_bindings
 from bridge_capture import Packet, read_ng
@@ -174,8 +175,8 @@ def payload_replay(bridge, result, sessions, codec):
     return proof
 
 
-def reuse_wire_report(run, result, captured, window, count, recorder_hashes, codec, report_path):
-    """Reusa o replay de cabeçalhos somente se os dois mapas de mídia coincidirem."""
+def reuse_wire_report(run, result, captured, window, count, recorder_hashes, codec, report_path, marker_frames):
+    """Reusa o replay só com os mesmos mapas RTP e a prova dos quadros de cobertura."""
     if report_path is None:
         return None
     original = {(row["ng_port"], row["deleted"]): row for row in result["p4"]["wire"]["media_sessions"]}
@@ -183,13 +184,19 @@ def reuse_wire_report(run, result, captured, window, count, recorder_hashes, cod
                  for key, row in captured.items()}
     if not original or original != projected:
         return None
-    report = json.loads(report_path.read_bytes())
+    raw_report = report_path.read_bytes()
+    report = json.loads(raw_report)
     original_hashes = {"capture.pcap": result["capture_file"]["sha256"], "result.json": digest(run / "bridge/result.json")}
     if (report["status"] != "PASS" or report["scope"] != "p4_bridge_wire_rtp_headers_only"
             or report["codec"] != codec or report["records"] != count or tuple(report["window_epoch"]) != window
             or report["inputs_sha256"] != {"bridge": original_hashes, "recorder": recorder_hashes}):
         raise ValueError("o replay RTP fornecido diverge dos insumos da rodada")
-    return report
+    if "recorder_marker_identity" not in report:
+        return None
+    expected_markers = {name.decode("ascii"): marker_identity(frame, 1) for name, frame in marker_frames.items()}
+    if report["recorder_marker_identity"] != expected_markers:
+        raise ValueError("bytes ou enlace dos marcadores RTP divergem da captura de controle Ethernet")
+    return report, sha256(raw_report).hexdigest()
 
 
 def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *, validate_payload=False, wire_report=None):
@@ -223,14 +230,16 @@ def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *
     window = (measured["start_epoch"], measured["end_epoch"])
     count, hashes, interval, capture = recorder_evidence(run / "wire")
     marker_frames = {BEGIN: records[0][1], END: records[-1][1]}
-    headers = reuse_wire_report(run, result, captured, window, count, hashes, codec, wire_report)
-    reused = headers is not None
-    if not reused:
+    reused = reuse_wire_report(run, result, captured, window, count, hashes, codec, wire_report, marker_frames)
+    if reused is not None:
+        headers, wire_sha256 = reused
+    else:
         headers = audit_headers(_iter_pcap(capture, strict_records=True), captured, window, count, interval, codec=codec,
                                 quiet_frames=result["schedule"].get("p4_quiet_media_frames_per_direction"),
                                 marker_frames=marker_frames)
     markers = [wall[records[0][1]], wall[records[-1][1]]]
-    if any(abs(left - right) > 2e-6 for left, right in zip(markers, headers["recorder_marker_epochs"], strict=True)):
+    if any(type(right) not in (int, float) or not abs(left - right) <= 2e-6
+           for left, right in zip(markers, headers["recorder_marker_epochs"], strict=True)):
         raise ValueError("Marcadores da captura RTP divergentes dos datagramas no sidecar.")
     report = {"scope": "supplemental_rtp_headers_and_delete_counters", "counters": counters, "headers": headers,
               "markers_equal_across_recorders": True,
@@ -241,8 +250,8 @@ def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *
         report["payload_samples"] = payload_replay(run / "bridge", result, list(captured.values()), codec)
         if not all(sample["complete"] for sample in report["payload_samples"]):
             report["status"] = "FAIL"
-    if reused:
-        report["reused_wire_sha256"] = digest(wire_report)
+    if reused is not None:
+        report["reused_wire_sha256"] = wire_sha256
     return report
 
 
@@ -340,7 +349,7 @@ def main():
     parser.add_argument("--validate-payload", action="store_true",
                         help="revalida os três recortes de payload e o p99 RTP com os diálogos projetados")
     parser.add_argument("--reuse-wire-report", type=Path,
-                        help="reusa a auditoria contínua se os mapas RTP projetado e original forem idênticos")
+                        help="reusa auditoria contínua somente com mapas RTP e quadros de cobertura idênticos")
     parser.add_argument("--verify-cdr", action="store_true",
                         help="concilia as origens do journal CDR com as pernas SIP monotônicas")
     args = parser.parse_args()

@@ -1,10 +1,11 @@
+from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from audit_clock_lifecycle import lifecycle_datagrams, media_replay, replay, reuse_wire_report, sip_setup, split_rc1_startup
+from audit_clock_lifecycle import BEGIN, END, lifecycle_datagrams, media_replay, replay, reuse_wire_report, sip_setup, split_rc1_startup
 from protocol_canary import Datagram
 
 
@@ -47,13 +48,29 @@ class ClockLifecycleTest(unittest.TestCase):
                                         "recorder": recorder}}
             path.write_text(json.dumps(report))
             projected = {(22250, 2.0): {**session, "bye_frames": [2, 3]}}
+            marker_frames = {BEGIN: b"ethernet-begin", END: b"ethernet-end"}
+
+            def reuse(count=10, frames=marker_frames):
+                return reuse_wire_report(root, result, projected, (1.0, 2.0), count, recorder, "PCMA", path, frames)
+
             with patch("audit_clock_lifecycle.digest", return_value="result"):
-                self.assertEqual(reuse_wire_report(root, result, projected, (1.0, 2.0), 10, recorder, "PCMA", path),
-                                 report)
+                self.assertIsNone(reuse())  # Relatório histórico sem vínculo dos quadros.
+                report["recorder_marker_identity"] = {
+                    name.decode(): {"linktype": 1, "sha256": sha256(frame).hexdigest()}
+                    for name, frame in marker_frames.items()
+                }
+                path.write_text(json.dumps(report))
+                self.assertEqual(reuse(), (report, sha256(path.read_bytes()).hexdigest()))
                 with self.assertRaisesRegex(ValueError, "diverge dos insumos"):
-                    reuse_wire_report(root, result, projected, (1.0, 2.0), 11, recorder, "PCMA", path)
+                    reuse(count=11)
+                with self.assertRaisesRegex(ValueError, "bytes ou enlace"):
+                    reuse(frames={**marker_frames, BEGIN: b"another-ethernet-frame"})
+                report["recorder_marker_identity"][END.decode()]["linktype"] = 113
+                path.write_text(json.dumps(report))
+                with self.assertRaisesRegex(ValueError, "bytes ou enlace"):
+                    reuse()
                 projected[(22250, 2.0)]["first_bye"] = 1.6
-                self.assertIsNone(reuse_wire_report(root, result, projected, (1.0, 2.0), 10, recorder, "PCMA", path))
+                self.assertIsNone(reuse())
 
     def test_sip_setup_filters_the_cohort_without_losing_monotonic_delays(self):
         inbound = Datagram("192.168.56.10", "192.168.56.20", 5060, 5060, b"a")
@@ -102,8 +119,11 @@ class ClockLifecycleTest(unittest.TestCase):
               patch("audit_clock_lifecycle.recorder_evidence", return_value=(2, {}, (1, 2), Path("rtp.pcap"))),
               patch("audit_clock_lifecycle.audit_headers",
                     return_value={"status": "PASS", "recorder_marker_epochs": [1.0, 2.0]}) as audit):
-            result = media_replay(Path("run"), result, Path("clock"), list(zip(ticks, frames)), 1000, [session], "PCMA")
+            proof = media_replay(Path("run"), result, Path("clock"), list(zip(ticks, frames)), 1000, [session], "PCMA")
+            audit.return_value = {"status": "PASS", "recorder_marker_epochs": [float("nan"), 2.0]}
+            with self.assertRaisesRegex(ValueError, "Marcadores da captura RTP"):
+                media_replay(Path("run"), result, Path("clock"), list(zip(ticks, frames)), 1000, [session], "PCMA")
         projected = audit.call_args.args[1][22250, 1.6]
         self.assertEqual(projected["first_bye"], 1.3)
         self.assertEqual(projected["closed"], 2.15)
-        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(proof["status"], "PASS")

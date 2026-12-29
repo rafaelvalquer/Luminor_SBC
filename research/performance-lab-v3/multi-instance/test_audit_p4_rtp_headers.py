@@ -84,6 +84,31 @@ class HeaderAuditTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f"IPv4/RTP {codec}"):
                     self.replay(frames(payload_type=pt, ip_total=size + 1), codec=codec)
 
+    def test_reports_the_capture_bytes_and_linktype_of_each_marker(self):
+        packets = frames()
+        raw_begin, raw_end = b"raw-begin", b"raw-end"
+        begin, end = packets[0][1], packets[-1][1]
+        packets[0] = (packets[0][0], raw_begin, 1)
+        packets[-1] = (packets[-1][0], raw_end, 113)
+
+        def decode(raw, _):
+            if raw == raw_begin:
+                return begin
+            if raw == raw_end:
+                return end
+            return raw
+
+        with patch("audit_p4_rtp_headers._ipv4_udp", side_effect=decode):
+            report = audit(packets, {(22250, 5.1): MEDIA}, WINDOW, len(packets), (0.6, 5.5),
+                           record_marker_identity=True)
+            self.assertEqual(report["recorder_marker_identity"], {
+                "LUMINOR-P4-WIRE-BEGIN": {"linktype": 1, "sha256": sha256(raw_begin).hexdigest()},
+                "LUMINOR-P4-WIRE-END": {"linktype": 113, "sha256": sha256(raw_end).hexdigest()},
+            })
+            with self.assertRaisesRegex(ValueError, "bytes do marcador RTP"):
+                audit(packets, {(22250, 5.1): MEDIA}, WINDOW, len(packets), (0.6, 5.5),
+                      marker_frames={b"LUMINOR-P4-WIRE-BEGIN": raw_begin, b"LUMINOR-P4-WIRE-END": raw_end})
+
     def test_wraparound_and_window_edges_match_using_guard_data(self):
         report = self.replay(frames())
         self.assertEqual(report["status"], "PASS")

@@ -34,7 +34,7 @@ record delete python3 -B "$lab/multi-instance/audit_delete_rtp_counters.py" "$ru
 for sample in 1 2 3; do
     record "payload-$sample" python3 -B "$lab/regression-tests/audit_pcma_payload.py" "$run/bridge" --sample "$sample"
 done
-record wire python3 -B "$lab/multi-instance/audit_p4_rtp_headers.py" "$run/bridge" "$run/wire"
+record wire python3 -B "$lab/multi-instance/audit_p4_rtp_headers.py" "$run/bridge" "$run/wire" --record-marker-identity
 record result python3 -B - "$run/bridge/result.json" <<'PY'
 import json
 from pathlib import Path

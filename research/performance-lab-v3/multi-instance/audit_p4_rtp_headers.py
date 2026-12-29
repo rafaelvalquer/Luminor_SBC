@@ -6,7 +6,7 @@ from bisect import bisect_right
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 import gzip
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 import json
 import math
 from pathlib import Path
@@ -226,8 +226,12 @@ def flow_index(sessions, window):
     return flows, starts, directions
 
 
+def marker_identity(frame, linktype):
+    return {"linktype": linktype, "sha256": sha256(frame).hexdigest()}
+
+
 def audit(packets, sessions, window, expected_records, recorder_interval, *, codec="PCMA", quiet_frames=None,
-          marker_frames=None):
+          marker_frames=None, record_marker_identity=False):
     start, stop = window
     if not all(map(math.isfinite, window)) or not 0 < stop - start <= MAX_WINDOW_S:
         raise ValueError(f"janela RTP inválida ou acima de {MAX_WINDOW_S} s")
@@ -279,6 +283,7 @@ def audit(packets, sessions, window, expected_records, recorder_interval, *, cod
         resident.discard(index)
 
     markers = {}
+    marker_evidence = {}
     records = unowned = 0
     for records, (at, raw, link) in enumerate(packets, 1):
         if not math.isfinite(at):
@@ -302,6 +307,8 @@ def audit(packets, sessions, window, expected_records, recorder_interval, *, cod
             if marker_frames is not None and (link != 1 or raw != marker_frames.get(data)):
                 raise ValueError("bytes do marcador RTP divergentes da captura de controle Ethernet")
             markers[data] = (records, at)
+            if record_marker_identity:
+                marker_evidence[data.decode("ascii")] = marker_identity(raw, link)
             continue
         if not start - GUARD_S <= at <= stop + GUARD_S:
             continue
@@ -347,6 +354,8 @@ def audit(packets, sessions, window, expected_records, recorder_interval, *, cod
         "peak_resident_directions": peak_resident, "resident_directions_retired_before_eof": retired_before_eof,
         "totals": dict(totals), "directions": rows,
     }
+    if record_marker_identity:
+        report["recorder_marker_identity"] = marker_evidence
     if quiet_frames is not None:
         if not qualified_quiet or quiet_failures:
             report["status"] = "FAIL"
@@ -370,6 +379,8 @@ def main():
     ))
     parser.add_argument("bridge", type=Path, help="diretório da prova SIP/NG P4")
     parser.add_argument("recorder", type=Path, help="diretório do recorder de cabeçalhos RTP")
+    parser.add_argument("--record-marker-identity", action="store_true",
+                        help="registra tipo de enlace e SHA-256 do quadro integral de cada marcador")
     args = parser.parse_args()
     try:
         sessions, bridge_hashes, codec_label = evidence(args.bridge)
@@ -380,7 +391,7 @@ def main():
         count, recorder_hashes, interval, capture = recorder_evidence(args.recorder)
         quiet_frames = result.get("schedule", {}).get("p4_quiet_media_frames_per_direction")
         report = audit(_iter_pcap(capture, strict_records=True), sessions, window, count, interval,
-                       codec=codec, quiet_frames=quiet_frames)
+                       codec=codec, quiet_frames=quiet_frames, record_marker_identity=args.record_marker_identity)
     except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
         parser.exit(2, f"Evidência RTP inconclusiva: {error}\n")
     report["inputs_sha256"] = {"bridge": bridge_hashes, "recorder": recorder_hashes}
