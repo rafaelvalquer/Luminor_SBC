@@ -1,0 +1,204 @@
+diff --git a/daemon/call_interfaces.c b/daemon/call_interfaces.c
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -4435,11 +4435,9 @@
+ 		if (!*monologue)
+ 			return "From-tag given, but no such tag exists";
+ 	}
+-	if (*monologue)
+-		__monologue_unconfirm(*monologue, "media blocking signalling event");
+ 	return NULL;
+ }
+-static const char *media_block_match(call_t **call, struct call_monologue **monologue,
++static const char *media_block_select(call_t **call, struct call_monologue **monologue,
+ 		sdp_ng_flags *flags, bencode_item_t *input, enum call_opmode opmode)
+ {
+ 	*call = NULL;
+@@ -4457,12 +4455,19 @@
+ 	if (flags->all == ALL_ALL) // explicitly non-directional, so skip the rest
+ 		return NULL;
+ 
+-	const char *err = media_block_match1(*call, monologue, flags, opmode);
+-	if (err)
++	return media_block_match1(*call, monologue, flags, opmode);
++}
++
++static const char *media_block_match(call_t **call, struct call_monologue **monologue,
++		sdp_ng_flags *flags, bencode_item_t *input, enum call_opmode opmode)
++{
++	const char *err = media_block_select(call, monologue, flags, input, opmode);
++	if (err || !*monologue)
+ 		return err;
+ 
++	__monologue_unconfirm(*monologue, "media blocking signalling event");
+ 	// for generic ops, handle set-label here if given
+-	if (IS_OP_OTHER(opmode) && flags->set_label.len && *monologue) {
++	if (IS_OP_OTHER(opmode) && flags->set_label.len) {
+ 		call_str_cpy(*call, &(*monologue)->label, &flags->set_label);
+ 		t_hash_table_replace((*call)->labels, &(*monologue)->label, *monologue);
+ 	}
+@@ -4505,6 +4510,8 @@
+ 	const char *err = media_block_match1(*call, &ml, flags, opmode);
+ 	if (err)
+ 		return err;
++	if (ml)
++		__monologue_unconfirm(ml, "media blocking signalling event");
+ 	if (ml) {
+ 		for (int i = 0; i < ml->medias->len; i++)
+ 		{
+@@ -4932,15 +4939,21 @@
+ 
+ #ifdef WITH_TRANSCODING
+ static const char *play_media_select_party(call_t **call, monologues_q *monologues,
+-		bencode_item_t *input, sdp_ng_flags *flags)
++		bencode_item_t *input, sdp_ng_flags *flags, bool defer_match_effects)
+ {
+ 	struct call_monologue *monologue;
+ 
+ 	t_queue_init(monologues);
+ 
+-	const char *err = media_block_match(call, &monologue, flags, input, OP_PLAY_MEDIA);
++	const char *err = defer_match_effects
++		? media_block_select(call, &monologue, flags, input, OP_PLAY_MEDIA)
++		: media_block_match(call, &monologue, flags, input, OP_PLAY_MEDIA);
+ 	if (err)
+ 		return err;
++	if (defer_match_effects && flags->set_label.len)
++		return "Participant relabeling unavailable with codec direction admission";
++	if (defer_match_effects && flags->all == ALL_ALL)
++		return "DTMF injection requires one participant with codec direction admission";
+ 	if (flags->all == ALL_ALL)
+ 		t_queue_append(monologues, &(*call)->monologues);
+ 	else if (!monologue)
+@@ -4959,7 +4972,7 @@
+ 	const char *err = NULL;
+ 	g_auto(sdp_ng_flags) flags;
+ 
+-	err = play_media_select_party(&call, &monologues, input, &flags);
++	err = play_media_select_party(&call, &monologues, input, &flags, false);
+ 	if (err)
+ 		return err;
+ 
+@@ -5018,7 +5031,7 @@
+ 	long long last_frame_pos = 0;
+ 	g_auto(sdp_ng_flags) flags;
+ 
+-	err = play_media_select_party(&call, &monologues, input, &flags);
++	err = play_media_select_party(&call, &monologues, input, &flags, false);
+ 	if (err)
+ 		return err;
+ 
+@@ -5050,9 +5063,19 @@
+ 	const char *err = NULL;
+ 	g_auto(sdp_ng_flags) flags;
+ 
+-	err = play_media_select_party(&call, &monologues, input, &flags);
++	err = play_media_select_party(&call, &monologues, input, &flags,
++			rtpe_config.codec_direction_admission);
+ 	if (err)
+ 		return err;
++
++	if (rtpe_config.codec_direction_admission) {
++		const struct call_monologue *leg = monologues.head->data;
++		unsigned int media_count = 0;
++		for (unsigned int i = 0; i < leg->medias->len; i++)
++			media_count += leg->medias->pdata[i] != NULL;
++		if (media_count != 1)
++			return "DTMF injection requires one media with codec direction admission";
++	}
+ 
+ 	// validate input parameters
+ 
+@@ -5110,8 +5133,10 @@
+ 		// XXX fall back to generating a secondary stream
+ 
+ found:
+-		ML_SET(monologue, DTMF_INJECTION_ACTIVE);
+-		dialogue_unconfirm(monologue, "DTMF playback");
++		if (!rtpe_config.codec_direction_admission) {
++			ML_SET(monologue, DTMF_INJECTION_ACTIVE);
++			dialogue_unconfirm(monologue, "DTMF playback");
++		}
+ 
+ 		for (unsigned int i = 0; i < monologue->medias->len; i++)
+ 		{
+diff --git a/daemon/dtmf.c b/daemon/dtmf.c
+--- a/daemon/dtmf.c
++++ b/daemon/dtmf.c
+@@ -854,6 +854,15 @@
+ 	if (!csh)
+ 		return "No matching codec SSRC handler";
+ 
++	if (rtpe_config.codec_direction_admission) {
++		if (ch_pt < 0) {
++			obj_put_o((struct obj *) csh);
++			return "Negotiated RFC 4733 payload required with codec direction admission";
++		}
++		ML_SET(monologue, DTMF_INJECTION_ACTIVE);
++		dialogue_unconfirm(monologue, "DTMF playback");
++	}
++
+ 	// if we don't have a DTMF payload type, we have to generate PCM
+ 	if (ch_pt == -1 && ch->dtmf_injector)
+ 		return dtmf_inject_pcm(media, sink, monologue, ps, ssrc_in, ch, csh, code, volume, duration,
+diff --git a/daemon/control_ng.c b/daemon/control_ng.c
+--- a/daemon/control_ng.c
++++ b/daemon/control_ng.c
+@@ -300,6 +300,8 @@
+ 			case CSH_LOOKUP("list"):
+ 			case CSH_LOOKUP("statistics"):
+ 			case CSH_LOOKUP("codec abort"):
++			case CSH_LOOKUP("play DTMF"):
++				/* Injection uses the handlers admitted by offer/answer. */
+ 				break;
+ 			default:
+ 				errstr = "Command unavailable with codec direction admission";
+diff --git a/daemon/call.c b/daemon/call.c
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -2990,7 +2990,7 @@
+ 
+ static bool codec_plan_supported_monologue(struct call_monologue *ml) {
+ 	return !ml || (!ml->dtmf_delay && !ml->num_dtmf_triggers
+-			&& !ML_ISSET(ml, DETECT_DTMF) && !ML_ISSET(ml, INJECT_DTMF)
++			&& !ML_ISSET(ml, DETECT_DTMF)
+ 			&& dtmf_get_block_mode(ml->call, ml) == BLOCK_DTMF_OFF);
+ }
+ 
+@@ -3091,7 +3091,7 @@
+ 	if (rtpe_config.use_audio_player != UAP_ON_DEMAND
+ 			|| (flags->audio_player != AP_DEFAULT && flags->audio_player != AP_OFF)
+ 			|| flags->trickle_ice || flags->media_echo != MEO_DEFAULT || flags->generate_mid
+-			|| flags->block_dtmf || flags->inject_dtmf || flags->recording_vsc
++			|| flags->block_dtmf || flags->recording_vsc
+ 			|| flags->t38_force || flags->t38_decode || flags->t38_stop
+ 			|| (dialogue->sender && dialogue->sender == dialogue->recipient)
+ 			|| !codec_plan_supported_monologue(dialogue->sender)
+@@ -3111,8 +3111,10 @@
+ 	GHashTable *mid[2], *used[2];
+ 	for (unsigned int i = 0; i < 2; i++) {
+ 		staged_legs[i].call = &scratch;
+-		if (active_legs[i])
++		if (active_legs[i]) {
+ 			staged_legs[i].tag = active_legs[i]->tag;
++			bf_copy_same(&staged_legs[i].ml_flags, &active_legs[i]->ml_flags, ML_FLAG_INJECT_DTMF);
++		}
+ 		mid[i] = g_hash_table_new((GHashFunc) str_hash, (GEqualFunc) str_equal);
+ 		used[i] = g_hash_table_new(g_direct_hash, g_direct_equal);
+ 	}
+diff --git a/daemon/codec.c b/daemon/codec.c
+--- a/daemon/codec.c
++++ b/daemon/codec.c
+@@ -6668,6 +6668,12 @@
+ 	bool asymmetric = !!flags->allow_asymmetric_codecs;
+ 	bool ok = false;
+ 
++	/* The flagged pass injects toward sender. Keep that flag on its
++	 * detached monologue for later sections, as handler application does.
++	 */
++	if (flags->inject_dtmf)
++		ML_SET(sender->monologue, INJECT_DTMF);
++
+ 	if (flags->opmode == OP_OFFER) {
+ 		codecs_offer_prepare(recipient, sender, incoming, flags);
+ 		if (!codec_plan_pass(&from_recipient, recipient, sender, flags, asymmetric, active[1], active[0]))

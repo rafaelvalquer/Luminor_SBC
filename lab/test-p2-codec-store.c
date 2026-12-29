@@ -238,6 +238,39 @@ static void test_dtmf_route_policy(void) {
 	puts("PASS: codec policy keeps DTMF blocking at source and injection at destination");
 }
 
+static void test_plan_dtmf_injection(void) {
+	struct call_monologue detached[2] = {0}, live[2] = {0};
+	struct call_media staged[2] = {0}, active[2] = {0};
+	struct call_media *previous[] = { &active[0], &active[1] };
+	for (unsigned int i = 0; i < G_N_ELEMENTS(staged); i++) {
+		staged[i].type_id = MT_AUDIO;
+		staged[i].protocol = &transport_protocols[PROTO_RTP_AVP];
+		staged[i].monologue = &detached[i];
+		active[i].monologue = &live[i];
+		codec_store_init(&staged[i].codecs, &staged[i]);
+	}
+	struct stream_params section = { .rtp_endpoint.port = 18000 };
+	struct codec_store incoming = {0};
+	codec_store_init(&incoming, NULL);
+	codec_store_add_raw(&incoming, rtp_payload_type_dup(rtp_get_rfc_payload_type(8)));
+	bf_set(&section.sp_flags, SP_FLAG_RECV | SP_FLAG_SEND);
+	sdp_ng_flags flags = { .opmode = OP_OFFER, .inject_dtmf = true, .audio_player = AP_OFF };
+	struct codec_quota_vector usage = {0};
+
+	g_assert_true(codec_plan_section(&usage, NULL, staged, previous, &incoming, &section, &flags, false));
+	g_assert_true(ML_ISSET(&detached[0], INJECT_DTMF));
+	g_assert_false(ML_ISSET(&detached[1], INJECT_DTMF));
+	g_assert_false(ML_ISSET(&live[0], INJECT_DTMF));
+	g_assert_false(ML_ISSET(&live[1], INJECT_DTMF));
+	for (unsigned int i = 0; i < CODEC_QUOTA_CLASSES; i++)
+		g_assert_cmpuint(usage.units[i], ==, 0);
+
+	codec_store_cleanup(&incoming);
+	for (unsigned int i = 0; i < G_N_ELEMENTS(staged); i++)
+		codec_store_cleanup(&staged[i].codecs);
+	puts("PASS: planned DTMF injection stays on the detached destination without charging a codec direction");
+}
+
 static void test_handler_route_policy(void) {
 	struct call_media source = { .type_id = MT_AUDIO };
 	struct call_media sink = { .type_id = MT_AUDIO };
@@ -616,6 +649,7 @@ void luminor_test_codec_store_prepare(void) {
 	test_prepared_answer_mapping();
 	test_answer_t38_destination();
 	test_dtmf_route_policy();
+	test_plan_dtmf_injection();
 	test_handler_route_policy();
 	test_unpublished_transcoder(8, 18);
 	test_unpublished_transcoder(0, 18);

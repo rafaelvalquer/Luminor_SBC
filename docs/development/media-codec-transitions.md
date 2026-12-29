@@ -1090,3 +1090,19 @@ Em uma raiz Debian 13.8 amd64 descartável no WSL, a suíte nativa passou os 20 
 | ELF da build padrão | `20105a54edae17d9982406935a955144e52c22668b3e751f1373a911f4e3636c` |
 | ELF da build W2 diferida com Opus | `6622c9f6ef0b3d9c44e845082ede31395e5c47fb2a6acddfe3b893b5e7c332ba` |
 | Patch testado | `0e4bb7d02dee74b1a0858f78ca9a66591c4494fbc144e8dbf4e2bd23d5878304` |
+
+### Injeção RFC 4733 com admissão direcional
+
+O planejador copia a flag de injeção para as pernas temporárias e projeta sua ativação no destino da passagem correspondente. O comando NG `play DTMF` usa o handler já instalado. Sob admissão, aceita um participante com uma mídia e exige o payload RFC 4733 selecionado. A seleção preserva etiquetas, endpoints e flags até o aceite. O fluxo legado de reprodução mantém a política anterior.
+
+O controle e a candidata rodaram em namespaces Debian 13 amd64 sem interfaces externas, com `codec-direction-limits=0,0,0,0`. O controle retornou `Codec direction plan unavailable` na oferta válida. A candidata concluiu oferta e resposta PCMA com PT101, injetou o dígito 5 de 120 ms e enviou três relatórios finais. Uso e reserva das quatro direções ficaram em zero antes e depois da operação. Relabel, seleção de todos os participantes, ausência de RTP prévio e falta de payload RFC 4733 receberam recusas com etiquetas, endpoints, flags e quota preservados. A lista NG voltou a zero após DELETE. A revisão independente conferiu a seleção sem mutação e as guardas que evitam um aceite parcial.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Log dos 21 controles nativos | `05375ae383a3f95ef26b6c37bf0a6990028a1b2d85ffe5a0aafd9867422d02be` |
+| ELF W2 testado | `bfff6f3206f42d2c28341339e8c14ec1a1d8b3ea6ff600ca41a897a9ca8a1a45` |
+| Resultado do controle anterior | `ab1fe362b8175f354190b849c8be248719446683dd0ca94b0065bff5544adeec` |
+| Resultado positivo da candidata | `f47aea5439dc4c0b6c3cb8e698308f6aa2db9e5287a22e97be89f935e71b3066` |
+| Resultado sem payload de evento | `314df6962f7d9738af02b3df7e674dd3406031de60567c1087f77b4fe4390114` |
+
+Os relatórios estão em `LuminorP7Debian13:/var/tmp/luminor-dtmf-build.X191Db/debian/var/tmp/dtmf-inject-ng.kv4ykV`. O teste exercita NG e RTP/AVP. A conversão instalada SIP INFO ↔ RFC 4733 depende ainda da projeção do bloqueio direcional e da contabilização do pico durante a recomposição dos handlers.
