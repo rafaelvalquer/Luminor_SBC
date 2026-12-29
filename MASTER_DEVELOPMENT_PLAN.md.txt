@@ -2802,6 +2802,8 @@ O manifesto `0a160595` passou a captura integrada e a restauração em Debian 13
 
 O manifesto interno `9cd804a5` passou instalação offline e reinicialização com journals em ext4 em contêiner na Lightsail. A restauração SQL conferiu o histórico em uma base vazia e a chamada de controle retomou RTP, RTCP e a projeção. A restauração completa da mesma distribuição em Debian limpo e o cenário integral da seção 50 permanecem com critérios próprios. [Prova em contêiner](docs/installation/v0.1.0-qualification-report.md#persistência-em-ext4-entre-inicializações-isoladas)
 
+O manifesto interno `85ad1e3f` passou backup e restauração integral em duas VMs Debian 13 offline no Ryzen. O destino recusou o digest incorreto, recuperou a configuração e o histórico autenticado e concluiu uma chamada PCMA com RTP e RTCP. A homologação na topologia candidata conserva os critérios da seção 50. [Prova em duas VMs](docs/installation/restored-clean-debian13.md#snapshot-integral-da-candidata-85ad1e3f)
+
 ## P9 — Final Homologation
 
 - Matriz completa de testes.

@@ -1,5 +1,21 @@
 # Restauração integrada em Debian 13 limpo
 
+## Snapshot integral da candidata 85ad1e3f
+
+A VM de origem Debian 13 QEMU offline instalou o manifesto `85ad1e3f` no Ryzen, durante a janela exclusiva coordenada pela trava da campanha. O ensaio confirmou a ausência dos emissores opcionais durante o mascaramento do spool e sua retomada após reativá-lo. A captura incluiu a recusa por quota, o histórico de codecs, a configuração Alpha, os journals, as filas e o PostgreSQL. O manifesto de snapshot no formato 2 registrou duas sessões, sete eventos CDR, 13 mensagens SIP Ladder, duas tentativas e duas janelas RTCP, com zero conflitos e observações RTCP na captura.
+
+O disco de backup foi preservado em `LuminorP7Recovery:/root/luminor-p7/v010-85ad1e3f-p8.b0gRjQ/capture/backup.raw`. O índice de evidências da origem conferiu.
+
+| Evidência da origem | SHA-256 |
+| --- | --- |
+| Manifesto do snapshot | `1cf7b2a33f6bef778621ffa4228226d1ae2141d55568f9b282f8878dc236a69d` |
+| Disco de backup | `fa407bb2e6cd597110a0efd8bd26e2daeeb095d4cbfbb60474a5dbb6d3791601` |
+| Índice de evidências | `ec948f1063aa9197398dabc1fca1f3b6fe2e9e757b971a19e56b8d4f33b6d404` |
+
+A VM de destino iniciou com uma raiz Debian 13 limpa e montou o disco de backup em somente leitura. A tentativa com digest incorreto retornou erro e os hashes da configuração, os journals e as contagens SQL conferiram antes e depois dessa recusa. Com o digest correto, os três arquivos de configuração ativos conferiram byte a byte com o snapshot. As consultas autenticadas do histórico `mf1` e `m3` e o inventário dos 501 pacotes Debian instalados foram idênticos aos da origem. A chamada PCMA após a restauração entregou oito pacotes RTP por direção e RTCP bilateral, completou BYE e drenou a sessão no RTPengine.
+
+O SHA-256 do disco de backup conferiu antes e depois do restore. O índice conjunto tem SHA-256 `dff3dad10db941fe570fb174617495d07edd97ad8a9ffebd083d9121ff526f94`, o índice do destino tem SHA-256 `e91c4875535b593538eae8ef6c1e648693d5ad311cef43727fd65f967f4237bb` e o resultado da chamada tem SHA-256 `60a3ba49fc619c512a974ffb49bf5d10142af1dab2a05411866bdb8a80bbea80`. As duas VMs desligaram normalmente e o executor confirmou a liberação da janela. [Candidata interna e SBOM](v0.1.0-qualification-report.md#candidata-interna-com-a-validação-da-montagem)
+
 ## Restauração das recusas por quota em 61214f6e
 
 A origem e o destino instalaram o manifesto `61214f6e` em Debian 13 QEMU sem NIC no Ryzen. A origem publicou o perfil de conversão PCMA → Opus, registrou uma recusa por quota, reverteu a publicação e capturou o histórico `mf1` e `m3` com o PostgreSQL acessível por socket Unix. O destino usou o mesmo disco de backup, montado somente para leitura, e conferiu o hash antes e depois do restore.
