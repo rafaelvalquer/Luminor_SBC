@@ -1,0 +1,23 @@
+[Unit]
+Description=Luminor RC.1 disposable VM CDR spool
+ConditionKernelCommandLine=luminor.rc1_fixture=1
+
+[Service]
+Type=exec
+User=luminor-rc1-cdr
+SupplementaryGroups=65532
+Nice=5
+LoadCredential=cdr-postgres-dsn:/tmp/rc1-queue-pg/cdr-postgres-dsn
+RuntimeDirectory=luminor-rc1-cdr-evi luminor-rc1-cdr-admission
+RuntimeDirectoryMode=0700
+StateDirectory=luminor-rc1-lab-cdr
+StateDirectoryMode=0700
+ExecStart=/opt/luminor-rc1/bin/cdr-spool --node rc1-systemd-lab --state-dir /var/lib/luminor-rc1-lab-cdr --admission-socket /run/luminor-rc1-cdr-admission/spool.sock --evi-socket /run/luminor-rc1-cdr-evi/events.sock --evi-journal /proof/cdr/calls.log --evi-uid 65532 --evi-gid 65532
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+TimeoutStopSec=15s
+UMask=0077

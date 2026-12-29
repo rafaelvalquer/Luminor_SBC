@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import runpy
 import secrets
+import stat
 import subprocess
 import sys
 import time
@@ -16,6 +17,11 @@ EVIDENCE = Path("/evidence")
 WORK = Path("/tmp/rc1-queue-pg")
 BASE = Path("/repo/research/performance-lab-v3/candidate")
 SYSTEMD = os.environ.get("LUMINOR_LAB_RC1_SYSTEMD") == "1"
+CDR_SPOOL = Path("/opt/luminor-rc1/bin/cdr-spool")
+CDR_UNIT = "luminor-rc1-lab-cdr.service"
+CDR_EVI = Path("/run/luminor-rc1-cdr-evi/events.sock")
+CDR_JOURNAL = EVIDENCE / "cdr/calls.log"
+CDR_STATE = Path("/var/lib/luminor-rc1-lab-cdr")
 
 
 def post(route, body, expected, token=None):
@@ -88,8 +94,9 @@ def register_generations(profile_bytes, artifact, revision, validation, baseline
     if not SYSTEMD:
         Path("/opt/luminor-rc1/runtime").symlink_to(runtime)
     builder = runpy.run_path(str(BASE / "systemd/prepare-fixture.py"))
+    use_spool = SYSTEMD and CDR_SPOOL.is_file()
     builder["write_generations"](
-        stage, compile_input, Path("/usr/lib/x86_64-linux-gnu/opensips/modules/cfgutils.so")
+        stage, compile_input, Path("/usr/lib/x86_64-linux-gnu/opensips/modules/cfgutils.so"), cdr_spool=use_spool
     )
     ids = json.loads((stage / "revisions.json").read_bytes())
     for instances, generation in ids.items():
@@ -128,6 +135,71 @@ def runtime_executor(*args):
 
 def deployment_status(id_):
     return sql("SELECT status FROM luminor.configuration_deployments WHERE id=:'id';", id=id_)
+
+
+def cdr_spool_priority(suite):
+    from system_sampler import process_start_ticks
+
+    state, pid, invocation, job = suite["rc1_systemd"].unit_status(CDR_UNIT)
+    proc = Path("/proc") / str(pid)
+    if state != "active" or not pid or not invocation or job or (proc / "exe").resolve() != CDR_SPOOL.resolve():
+        raise RuntimeError("a unidade CDR não conserva o executável esperado")
+    start = process_start_ticks(pid)
+    evi = CDR_EVI.stat()
+    if (not start or not stat.S_ISSOCK(evi.st_mode) or (evi.st_uid, evi.st_gid) != (65530, 65532)
+            or stat.S_IMODE(evi.st_mode) != 0o660 or os.sched_getaffinity(pid) != {0, 1, 2, 3}):
+        raise RuntimeError("identidade ou afinidade do spool CDR fora da fixture")
+    priorities = []
+    for task in (proc / "task").iterdir():
+        try:
+            priorities.append(os.getpriority(os.PRIO_PROCESS, int(task.name)))
+        except ProcessLookupError:
+            continue
+    if set(priorities) != {5} or process_start_ticks(pid) != start:
+        raise RuntimeError("prioridade ou geração do spool CDR mudou")
+    return {"identity": {"pid": pid, "start_ticks": start, "invocation": invocation, "evi_inode": evi.st_ino,
+                         "sha256": digest((proc / "exe").read_bytes())},
+            "nice": 5, "threads": len(priorities)}
+
+
+def cdr_spool_projection():
+    from p4_cdr import parse_journal, read_limited, spool_drain, verify_snapshot
+
+    journal = CDR_JOURNAL.stat()
+    _, rows = parse_journal(read_limited(CDR_JOURNAL))
+    # A série funcional é pequena. Contagens integrais tornam qualquer truncamento detectável.
+    snapshot_sql = """
+    SELECT json_build_object(
+        'counts', json_build_object(
+            'sessions', (SELECT count(*) FROM luminor.commercial_session),
+            'events', (SELECT count(*) FROM luminor.cdr_event),
+            'milestones', (SELECT count(*) FROM luminor.cdr_milestone)),
+        'sessions', (SELECT coalesce(json_agg(s), '[]') FROM
+            (SELECT node, boot, logical_call FROM luminor.commercial_session LIMIT 64) s),
+        'events', (SELECT coalesce(json_agg(json_build_object('id', e.id, 'event', convert_from(e.payload, 'UTF8')::json)), '[]')
+            FROM (SELECT id, payload FROM luminor.cdr_event LIMIT 128) e),
+        'milestones', (SELECT coalesce(json_agg(m), '[]') FROM
+            (SELECT * FROM luminor.cdr_milestone LIMIT 128) m));
+    """
+    if not rows or len(rows) > 128:
+        raise ValueError("journal CDR fora da janela funcional da fixture")
+    deadline = time.monotonic() + 15
+    env = {**os.environ, "PGOPTIONS": "-c default_transaction_read_only=on -c statement_timeout=3000"}
+    while time.monotonic() < deadline:
+        raw = subprocess.check_output(["psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-c", snapshot_sql],
+                                      env=env, timeout=4)
+        snapshot = json.loads(raw)
+        if snapshot["counts"]["events"] >= len(rows):
+            verify_snapshot(snapshot, rows)
+            drain = spool_drain(CDR_STATE, journal)
+            if drain and drain["cursor_bytes"] == drain["journal_bytes"] and not drain["pending_events"]:
+                after = CDR_JOURNAL.stat()
+                if ((after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns) !=
+                        (journal.st_dev, journal.st_ino, journal.st_size, journal.st_mtime_ns)):
+                    raise RuntimeError("journal mudou durante a prova de entrega CDR")
+                return {"status": "PASS", "postgres": snapshot["counts"], "drain": drain}
+        time.sleep(0.1)
+    raise RuntimeError("projeção ou drenagem CDR não foi comprovada")
 
 
 def verify_runtime(admin, route, request, pending, ids, state):
@@ -175,14 +247,17 @@ def verify_runtime(admin, route, request, pending, ids, state):
     assert deferred["deployment_id"] == replacement["id"] and deferred["local_status"] == "applied"
     assert deployment_status(replacement["id"]) == "applying" and backend.selected() == ids["4"]
     suite["smoke"]("admin-candidate-before-reconcile", new_rows, origins)
+    candidate_spool = cdr_spool_priority(suite) if CDR_SPOOL.is_file() else None
     active = backend.ready(new_base, new_rows)
     receipt = runtime_executor("reconcile", str(replacement["id"]))
     assert receipt["deployment_id"] == replacement["id"] and receipt["status"] == "applied"
     assert deployment_status(replacement["id"]) == "applied" and backend.ready(new_base, new_rows) == active
-    return replacement, {"port_conflict_rejected_id": rejected_id,
-                         "same_invocations_after_port_rejection": True,
-                         "compensated_id": pending["id"], "reconciled_id": replacement["id"],
-                         "same_invocations_after_reconcile": True}
+    proof = {"port_conflict_rejected_id": rejected_id, "same_invocations_after_port_rejection": True,
+             "compensated_id": pending["id"], "reconciled_id": replacement["id"],
+             "same_invocations_after_reconcile": True}
+    if candidate_spool is not None:
+        proof["candidate_spool_priority"] = candidate_spool
+    return replacement, proof
 
 
 def main():
@@ -222,6 +297,7 @@ def main():
         backend = suite["SystemdLab"]()
         Path("/var/lib/luminor-rc1-lab/generations").symlink_to(EVIDENCE / "generations-proof/generations")
         origins = set()
+        spool_start = cdr_spool_priority(suite) if CDR_SPOOL.is_file() else None
         backend.select(ids["1"])
         backend.start_closed(ids["1"])
         backend.open(ids["1"])
@@ -301,10 +377,17 @@ def main():
         assert applied["deployment_id"] == rollback["id"] and applied["status"] == "applied"
         assert deployment_status(rollback["id"]) == "applied" and backend.selected() == ids["1"]
         suite["smoke"]("admin-rollback", backend.validate(ids["1"])[1], origins)
-        runtime_result["cdr"] = suite["cdr_proof"](origins)
         Path("/var/lib/luminor-rc1-lab/managed-by-postgres").unlink()
         runtime_result["drain"] = backend.quiesce(ids["1"])
         runtime_result["teardown"] = backend.stop(ids["1"])
+        runtime_result["cdr"] = suite["cdr_proof"](origins)
+        if spool_start is not None:
+            cdr = cdr_spool_projection()
+            cdr["priority"] = {"startup": spool_start, "candidate": runtime_result.pop("candidate_spool_priority"),
+                               "final": cdr_spool_priority(suite)}
+            if any(p["identity"] != spool_start["identity"] for p in cdr["priority"].values()):
+                raise RuntimeError("a unidade CDR reiniciou durante a troca ou retorno")
+            runtime_result["cdr_spool"] = cdr
     else:
         claim("rollback")
     (EVIDENCE / "queue-result.json").write_text(json.dumps({

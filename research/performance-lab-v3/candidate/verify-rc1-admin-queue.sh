@@ -7,6 +7,14 @@ export PGHOST=/tmp/rc1-queue-pg/socket PGUSER=postgres PGDATABASE=rc1_queue
 [[ $(ip -o link show | wc -l) == 1 && -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
 [[ -f /.luminor-profile-f-root && ! -e /tmp/rc1-queue-pg ]]
 work=/tmp/rc1-queue-pg
+cdr_unit=luminor-rc1-lab-cdr.service
+cdr_fixture=0
+if [[ ${LUMINOR_LAB_RC1_SYSTEMD:-0} == 1 && -x /opt/luminor-rc1/bin/cdr-spool ]]; then
+    [[ $(cat /proc/1/comm) == systemd && " $(cat /proc/cmdline) " == *' luminor.rc1_fixture=1 '* ]]
+    mountpoint -q /proof
+    (cd /opt/luminor-rc1 && sha256sum --check --strict cdr-spool.sha256)
+    cdr_fixture=1
+fi
 install -d -m 0711 "$work"
 install -d -m 0755 -o postgres -g postgres "$PGHOST"
 install -d -m 0700 -o postgres -g postgres "$work/db"
@@ -18,12 +26,20 @@ rc1_queue_accounts root postgres
 rc1_queue_accounts root luminor_rc1_lab_api
 rc1_queue_accounts root luminor_rc1_lab_worker
 AUTH
+if ((cdr_fixture)); then
+    ! getent passwd 65530 >/dev/null
+    ! getent group 65530 >/dev/null
+    groupadd --gid 65530 luminor-rc1-cdr
+    useradd --uid 65530 --gid 65530 --no-create-home --shell /usr/sbin/nologin luminor-rc1-cdr
+    printf 'rc1_queue_accounts luminor-rc1-cdr luminor_rc1_lab_cdr\n' >> "$work/db/pg_ident.conf"
+fi
 runuser -u postgres -- pg_ctl -D "$work/db" -o "-h '' -k $PGHOST" -l "$work/db/server.log" -w start >/dev/null
 api= agent=
 cleanup() {
     for pid in "$api" "$agent"; do
         if [[ -n $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
+    if ((cdr_fixture)); then systemctl stop "$cdr_unit" || true; fi
     runuser -u postgres -- pg_ctl -D "$work/db" -m fast -w stop >/dev/null
 }
 trap cleanup EXIT
@@ -58,6 +74,36 @@ printf 'host=%s dbname=%s user=luminor_rc1_lab_api sslmode=disable\n' "$PGHOST" 
 export LUMINOR_LAB_RC1_QUEUE_DSN="host=$PGHOST dbname=$PGDATABASE user=postgres sslmode=disable"
 if [[ ${LUMINOR_LAB_RC1_SYSTEMD:-0} == 1 ]]; then
     printf 'host=%s dbname=%s user=luminor_rc1_lab_worker sslmode=disable\n' "$PGHOST" "$PGDATABASE" > "$work/postgres-dsn"
+fi
+if ((cdr_fixture)); then
+    psql -Xq -v ON_ERROR_STOP=1 <<'SQL'
+CREATE ROLE luminor_rc1_lab_cdr LOGIN;
+GRANT CONNECT ON DATABASE rc1_queue TO luminor_rc1_lab_cdr;
+GRANT USAGE ON SCHEMA luminor TO luminor_rc1_lab_cdr;
+GRANT SELECT, INSERT ON luminor.cdr_event, luminor.commercial_session, luminor.cdr_milestone TO luminor_rc1_lab_cdr;
+GRANT UPDATE (observed_us, sip_response, producer_sequence) ON luminor.cdr_milestone TO luminor_rc1_lab_cdr;
+SQL
+    printf 'host=%s dbname=%s user=luminor_rc1_lab_cdr sslmode=disable\n' "$PGHOST" "$PGDATABASE" > "$work/cdr-postgres-dsn"
+    [[ $(runuser -u luminor-rc1-cdr -- psql -XqAt -h "$PGHOST" -d "$PGDATABASE" -U luminor_rc1_lab_cdr \
+        -v ON_ERROR_STOP=1 -c 'SELECT current_user') == luminor_rc1_lab_cdr ]]
+    [[ ! -e /proof/cdr/calls.log && ! -L /proof/cdr/calls.log ]]
+    install -d -m 0750 -o 65532 -g 65532 /proof/cdr
+    install -m 0640 -o 65532 -g 65532 /dev/null /proof/cdr/calls.log
+    install -m 0644 "/repo/research/performance-lab-v3/candidate/systemd/$cdr_unit" "/run/systemd/system/$cdr_unit"
+    systemctl daemon-reload
+    systemd-analyze verify "/run/systemd/system/$cdr_unit"
+    systemctl start "$cdr_unit"
+    cdr_ready() {
+        local evi=/run/luminor-rc1-cdr-evi/events.sock
+        [[ -S $evi && -S /run/luminor-rc1-cdr-admission/spool.sock &&
+           $(stat -c '%u:%g:%a' "$evi") == 65530:65532:660 ]]
+    }
+    for attempt in {1..30}; do
+        cdr_ready && break
+        systemctl is-active --quiet "$cdr_unit"
+        sleep .1
+    done
+    cdr_ready
 fi
 (cd /runtime/modules && sha256sum tm.so b2b_logic.so rtp_relay.so rtpengine.so) > "$work/module-sha256.txt"
 env LD_LIBRARY_PATH=/runtime/lib:/runtime/modules LUMINOR_PATCHED_MODULE_DIR=/usr/lib/luminor/sbc/opensips/modules \

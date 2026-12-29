@@ -33,7 +33,7 @@ def copy_bundle(stage, runtime, module, library):
         shutil.copyfile(HERE / name, stage / name)
 
 
-def write_generations(stage, bridge, cfgutils):
+def write_generations(stage, bridge, cfgutils, *, cdr_spool=False):
     original = json.loads((bridge / "result.json").read_bytes())
     inputs = original["hashes_inputs"]
     for name in ("opensips", "rtpengine"):
@@ -47,13 +47,14 @@ def write_generations(stage, bridge, cfgutils):
     base = base.replace(old_mpath, b'mpath="/opt/luminor-rc1/runtime/modules/"', 1)
     enable_cdr = runpy.run_path(str(REPO / "engines/opensips/compile-trunks.py"))["enable_cdr_events"]
     selected = {}
+    evi_socket = "/run/luminor-rc1-cdr-evi/events.sock" if cdr_spool else "/proof/cdr/events.sock"
     for instances in (1, 4):
         artifact, manifest = seal_revision(
-            profile, base, [0, 1, 2, 3], inputs, cdr_nice=0, media_instances=instances,
+            profile, base, [0, 1, 2, 3], inputs, cdr_nice=5 if cdr_spool else 0, media_instances=instances,
             admission_cfgutils_sha256=digest_bytes(cfgutils.read_bytes())
         )
         rendered = enable_cdr(
-            artifact.decode(), "/proof/cdr/events.sock", "rc1-systemd-lab",
+            artifact.decode(), evi_socket, "rc1-systemd-lab",
             f"{instances:032x}", journal="/proof/cdr/calls.log"
         )
         for module in CDR_MODULES:
@@ -88,9 +89,10 @@ def main():
         parser.add_argument(parameter, type=Path)
     parser.add_argument("--admin-binaries", type=Path)
     parser.add_argument("--lab-deb", type=Path)
+    parser.add_argument("--cdr-spool", type=Path, help="binário CDR verificado da bancada")
     args = parser.parse_args()
-    if args.lab_deb is not None and args.admin_binaries is None:
-        parser.error("--lab-deb exige --admin-binaries")
+    if (args.lab_deb is not None or args.cdr_spool is not None) and args.admin_binaries is None:
+        parser.error("--lab-deb e --cdr-spool exigem --admin-binaries")
     os.umask(0o022)
     copy_bundle(args.stage, args.runtime, args.mi_module, args.g729_library)
     if args.admin_binaries is None:
@@ -100,6 +102,13 @@ def main():
     bin_dir.mkdir()
     for name in ("management-api", "node-agent", "admin-bootstrap", "queue-test", "config-deploy"):
         shutil.copy2(args.admin_binaries / name, bin_dir / name)
+    if args.cdr_spool is not None:
+        if not args.cdr_spool.is_file() or not os.access(args.cdr_spool, os.X_OK):
+            raise ValueError("binário CDR da bancada inexistente ou sem permissão de execução")
+        target = bin_dir / "cdr-spool"
+        shutil.copy2(args.cdr_spool, target)
+        target.chmod(0o755)
+        (args.stage / "cdr-spool.sha256").write_text(f"{digest_bytes(target.read_bytes())}  bin/cdr-spool\n")
     for relative in ("engines/opensips", "database/migrations"):
         shutil.copytree(REPO / relative, args.stage / "repo" / relative, ignore=shutil.ignore_patterns("__pycache__"))
     installer = args.stage / "repo/installer"
