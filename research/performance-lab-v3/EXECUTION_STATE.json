@@ -6282,6 +6282,19 @@
     "g729_sha256": "d84707f650e164e7a20b1ea084a8c0dc139c8683f1e3e34d31bbd2a31fa0be7b",
     "fixture_report_sha256": "d68a10a8ef730a334980ce01ac7efe0efe3f0e5196b393ea18b1fee7335668c7"
   },
+  "ryzen_approved_nominal_calls_per_vcpu_chart": {
+    "path": "results/ryzen-chamadas-por-vcpu-aprovadas.svg",
+    "generator": "results/plot_ryzen_summary.py",
+    "budget_vcpus": 4,
+    "caps": 10,
+    "rtp_directional_p99_limit_ms": 5,
+    "charted_points": [
+      {"mode": "bridge", "topology": "4x1", "calls": 752, "window_s": 300, "nominal_calls_per_vcpu": 188},
+      {"mode": "pcma", "topology": "2x2", "calls": 1000, "window_s": 120, "nominal_calls_per_vcpu": 250},
+      {"mode": "pcmu", "topology": "2x2", "calls": 800, "window_s": 90, "nominal_calls_per_vcpu": 200},
+      {"mode": "g729", "topology": "4x1", "calls": 1640, "window_s": 300, "nominal_calls_per_vcpu": 410}
+    ]
+  },
   "external_generator_requalification": {
     "checked_at_utc": "2026-12-29T17:19:29Z",
     "classification": "NOT_QUALIFIED_FOR_HOSTINGER_CAPACITY",

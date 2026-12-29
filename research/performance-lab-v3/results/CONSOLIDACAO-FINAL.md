@@ -279,7 +279,11 @@ Os patamares de cinco minutos e a eficiência pareada usam recortes distintos. O
 
 ![Redução de CPU do SBC por pacote em pares válidos](ryzen-eficiencia-pareada-atual.svg)
 
-Gere novamente os dois gráficos com `python3 -B research/performance-lab-v3/results/plot_ryzen_summary.py`. Os gráficos usam o manifesto de execução e preservam os PNGs da rodada histórica.
+![Chamadas simultâneas nominais por vCPU nos patamares aprovados](ryzen-chamadas-por-vcpu-aprovadas.svg)
+
+O gráfico por vCPU divide as chamadas nominais aprovadas pelo orçamento de quatro vCPUs do SBC. Os pontos atuais são 188 Bridge, 250 PCMA, 200 PCMU e 410 G.729 por vCPU. As janelas e topologias estão nas legendas.
+
+Gere novamente os SVGs com `python3 -B research/performance-lab-v3/results/plot_ryzen_summary.py`. Os gráficos usam o manifesto de execução e preservam os PNGs da rodada histórica.
 
 ## Comparativo por máquina
 

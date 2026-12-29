@@ -177,6 +177,8 @@ def draw_g729_capacity(state):
         ("rc1_g729_sealed_capacity_confirmation", "retry_classification"),
         ("rc1_g729_sealed_c1640", "classification"),
         ("rc1_g729_sustained_30min", "classification"),
+        ("rc1_g729_sustained_10min", "classification"),
+        ("rc1_g729_c2000_v381", "classification"),
     )
     for key, verdict in sealed_runs:
         trial = state.get(key, {})
@@ -196,6 +198,42 @@ def draw_g729_capacity(state):
     )
 
 
+def draw_approved_calls_per_vcpu(state):
+    bridge = state["ryzen_full_bridge_capacity"]["bridge_4x1_c752_300s_sipp_379"]
+    campaign = state["legacy_competition_campaign"]
+    cases = [
+        ("Bridge · 4×1", bridge, "calls_requested", "seconds", "maximum_rtp_direction_p99_ms", "#243e68"),
+        ("PCMA · 2×2", campaign["pcma_c1000_followup"], "requested_calls", "duration_s",
+         "max_rtp_directional_p99_ms", "#52729b"),
+        ("PCMU · 2×2", campaign["pcmu_c800_followup"], "requested_calls", "duration_s",
+         "max_rtp_directional_p99_ms", "#52729b"),
+    ]
+    sealed = [state.get(key, {}) for key in
+              ("rc1_g729_sealed_c1640", "rc1_g729_sustained_10min", "rc1_g729_c2000_v381")]
+    g729 = max((case for case in sealed
+                if case.get("classification", "").startswith("PASS_SUSTAINED_")
+                and case["classification"].endswith("_INDEPENDENT_AUDIT")
+                and case.get("cpus") == 4 and case.get("rtp_directional_sample_p99_max_ms", float("inf")) <= 5),
+               key=lambda case: (case["requested_calls"], case["window_seconds"]), default=None)
+    if g729:
+        cases.append(("G.729 RC.1 · 4×1", g729, "requested_calls", "window_seconds",
+                      "rtp_directional_sample_p99_max_ms", "#06756f"))
+    rows = []
+    for name, case, calls, window, p99, color in cases:
+        if case["classification"].startswith("PASS") and case[p99] <= 5:
+            count = case[calls]
+            rows.append((f"{name} · c{count} / {case[window]} s", count / 4, color))
+    step = 100
+    maximum = step * (1 + int(max(value for _, value, _ in rows) / step))
+    draw(
+        "ryzen-chamadas-por-vcpu-aprovadas.svg",
+        "Ryzen · chamadas por vCPU",
+        "SBC completo · quatro vCPUs · 10 CAPS · RTP p99 direcional de até 5 ms",
+        rows, maximum, step,
+        footnote="Chamadas nominais divididas por quatro. Cada barra usa a duração indicada.",
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--g729-only", action="store_true", help="atualiza somente o gráfico de capacidade G.729")
@@ -204,6 +242,7 @@ def main():
     draw_g729_capacity(state)
     if args.g729_only:
         return
+    draw_approved_calls_per_vcpu(state)
     if "legacy_competition_campaign" in state and "historical_metrics" in state["legacy_competition_campaign"]:
         draw_legacy_campaign(state["legacy_competition_campaign"])
         draw_transcoding_followup(state["legacy_competition_campaign"])
