@@ -1884,6 +1884,13 @@
           "native_host_observations_sha256": "787c0bb63586a3944959bf3371252d3f48a9f292db0d77ba2541b93cd1aee418",
           "external_host_observations_sha256": "dfb7ec12a5b647fa3300bf8e4837053a563fa8ee98e9333c643fc92fedcc06ba",
           "partial_cdr_sha256": "c22247f0cc6c9a708d285a3fb533fe00ef65938a8d3f597600248b07a4b88f33",
+          "ng_valid_samples": 939,
+          "ng_samples_at_or_above_target": 605,
+          "ng_target_sample_span_seconds": 604,
+          "ng_target_samples_mean_active": 1642,
+          "ng_last_valid_sample_active": 0,
+          "sample_capture_packet_counts": [642915, 931202, 631449],
+          "sample_capture_kernel_drops": [0, 0, 0],
           "wire_capture_final_manifest": false,
           "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1640-w600-4x1-rc1-sipp-v381-20261229-172937",
           "commit": "987e5d82eb2bd72bf64d8485f7c0889b05efa327",
@@ -1894,9 +1901,10 @@
           "offline_regressions_passed": 24
         },
         "ten_minute_observer_retest": {
-          "state": "QUEUED_BEHIND_EXCLUSIVE_LAB_LOCK",
+          "state": "RUNNING",
           "session": 50108,
           "audit_session": 63541,
+          "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1640-w600-4x1-rc1-sipp-v381-observer-retry-20261229-175408",
           "commit": "f6c6d8fbc9e16813b702d88b7355d41d61f7e015",
           "offline_observer_cases_passed": 4,
           "calls": 1640,
@@ -1926,6 +1934,14 @@
         "deployed_in_observer_retest": false
       },
       "ten_minute_c2000_launcher": "run-rc1-g729-c2000-v381-w600.ps1",
+      "ten_minute_c2000_conditional_queue_session": 69266,
+      "ten_minute_c2000_current_candidate_commit": "805c1af95981a1bab5814227d4d7f0782043b1e9",
+      "ten_minute_c2000_offline_regressions_passed": 43,
+      "ten_minute_c2000_private_launcher_hashes": {
+        "wait-rc1-g729-c2000-after-w600.ps1": "b42ffbde4b73a7d9649beacc4c5a008b5f75a3fbf5757fc94a860985c30a7b2b",
+        "run-rc1-g729-c2000-v381-w600.ps1": "8f900b30a7612e28eabdc242cc9b4f8df541606854b2812239c36b551679941a",
+        "rc1-c2000-v381-audit.sh": "5d17972f7dea6d46d4dfdca1445c46f29e6e142b66e7b905eff5c16b1f4ddaeb"
+      },
       "ten_minute_c2000_offline_inputs": "PASS",
       "ten_minute_c2000_live_gate_without_reports": "REFUSED_AS_EXPECTED",
       "next_measurement": "Complete and audit the 1640-call 10-minute run with SIPp 3.8.1 before c2000",
