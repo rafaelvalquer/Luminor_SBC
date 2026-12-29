@@ -268,7 +268,8 @@ def audit(packets, sessions, window, expected_records, recorder_interval, *, cod
                 before_delete = delete - last_media if have_both else None
                 enough_quiet = have_both and before_bye >= MIN_QUIET_S and before_delete >= MIN_QUIET_S
                 exact_frames = incoming.window_packets == outgoing.window_packets == quiet_frames
-                quiet_failures += not (enough_quiet and exact_frames)
+                passed = enough_quiet and exact_frames
+                quiet_failures += not passed
                 if have_both:
                     minimum_bye_s = min(minimum_bye_s, before_bye)
                     minimum_delete_s = min(minimum_delete_s, before_delete)
@@ -276,8 +277,18 @@ def audit(packets, sessions, window, expected_records, recorder_interval, *, cod
                     "last_media_to_bye_ms": round(before_bye * 1000, 3) if have_both else None,
                     "last_media_to_delete_request_ms": round(before_delete * 1000, 3) if have_both else None,
                     "exact_frames": exact_frames,
-                    "passed": enough_quiet and exact_frames,
+                    "passed": passed,
                 }
+                if not passed:
+                    rows[index]["pre_bye_quiet"]["failure_last_packets"] = {
+                        name: {
+                            "epoch": stream.last,
+                            "to_bye_ms": round((bye - stream.last) * 1000, 3) if stream.last is not None else None,
+                            "to_delete_request_ms": round((delete - stream.last) * 1000, 3)
+                            if stream.last is not None else None,
+                        }
+                        for name, stream in (("ingress", incoming), ("egress", outgoing))
+                    }
         for stream in (direction.ingress, direction.egress):
             stream.seen = stream.in_window = None
         resident.discard(index)

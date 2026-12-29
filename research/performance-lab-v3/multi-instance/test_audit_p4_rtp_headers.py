@@ -48,8 +48,8 @@ def frames(*, dropped=(), reorder=False, duplicate=False, pause=False, payload_t
 
 
 class HeaderAuditTests(unittest.TestCase):
-    def replay_quiet(self, *, first_bye=4.8, window=(0.8, 5.5), expected=151):
-        packets = frames()
+    def replay_quiet(self, *, first_bye=4.8, window=(0.8, 5.5), expected=151, packets=None):
+        packets = frames() if packets is None else list(packets)
         packets[0] = (-0.3, *packets[0][1:])
         packets[-1] = (6.6, *packets[-1][1:])
         session = dict(MEDIA, answered=1.2, first_bye=first_bye, delete_request=4.9, deleted=5.09)
@@ -63,12 +63,33 @@ class HeaderAuditTests(unittest.TestCase):
         self.assertEqual(passed["pre_bye_quiet"]["qualified_directions"], 2)
         self.assertAlmostEqual(passed["pre_bye_quiet"]["minimum_to_bye_ms"], 194.0)
         self.assertAlmostEqual(passed["pre_bye_quiet"]["minimum_to_delete_request_ms"], 294.0)
+        self.assertTrue(all("failure_last_packets" not in row["pre_bye_quiet"] for row in passed["directions"]))
         for result in (self.replay_quiet(first_bye=4.61), self.replay_quiet(expected=150)):
             self.assertEqual(result["status"], "FAIL")
             self.assertEqual(result["pre_bye_quiet"]["failed_directions"], 2)
         incomplete = self.replay_quiet(window=(1.0, 5.5))
         self.assertEqual(incomplete["status"], "FAIL")
         self.assertEqual(incomplete["pre_bye_quiet"]["qualified_directions"], 0)
+
+    def test_pre_bye_failure_distinguishes_ingress_and_egress_timing(self):
+        late_source = self.replay_quiet(first_bye=4.61)
+        for row in late_source["directions"]:
+            stamps = row["pre_bye_quiet"]["failure_last_packets"]
+            self.assertEqual(stamps["ingress"]["to_bye_ms"], 14.0)
+            self.assertEqual(stamps["egress"]["to_bye_ms"], 4.0)
+
+        packets = frames()
+        reverse_egress = (MEDIA["answer"][0], MEDIA["caller"][0], MEDIA["answer"][1], MEDIA["caller"][1])
+        last_index = max(i for i, (_, fields, _) in enumerate(packets) if fields[:4] == reverse_egress)
+        packets[last_index] = (4.794, *packets[last_index][1:])
+        late_relay = self.replay_quiet(packets=sorted(packets, key=lambda entry: entry[0]))
+        self.assertEqual(late_relay["pre_bye_quiet"]["failed_directions"], 1)
+        failed, = [r for r in late_relay["directions"] if not r["pre_bye_quiet"]["passed"]]
+        self.assertEqual(failed["direction"], "reverse")
+        stamps = failed["pre_bye_quiet"]["failure_last_packets"]
+        self.assertEqual(stamps["ingress"]["to_bye_ms"], 204.0)
+        self.assertEqual(stamps["egress"]["to_bye_ms"], 6.0)
+        self.assertEqual(stamps["egress"]["to_delete_request_ms"], 106.0)
 
     def replay(self, packets, count=None, codec="PCMA"):
         with patch("audit_p4_rtp_headers._ipv4_udp", side_effect=lambda raw, _: raw):
