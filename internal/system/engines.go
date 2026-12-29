@@ -20,9 +20,10 @@ type UnitStatus struct {
 }
 
 type Report struct {
-	Units   []UnitStatus `json:"units"`
-	NG      string       `json:"rtpengine_ng,omitempty"`
-	Healthy *bool        `json:"healthy,omitempty"`
+	Units      []UnitStatus `json:"units"`
+	NG         string       `json:"rtpengine_ng,omitempty"`
+	StandardNG string       `json:"rtpengine_standard_ng,omitempty"`
+	Healthy    *bool        `json:"healthy,omitempty"`
 }
 
 func inspectUnit(ctx context.Context, unit string) UnitStatus {

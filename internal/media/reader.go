@@ -28,6 +28,17 @@ func NewReader(standardPort uint16) (Reader, error) {
 	return Reader{primary: controlAddress, standard: standard}, nil
 }
 
+// StandardHealth reports the optional relay's direct NG availability.
+func (r Reader) StandardHealth(ctx context.Context) string {
+	if r.standard == "" {
+		return ""
+	}
+	if _, err := requestAt(ctx, r.standard, "ping", "pong", 0); err != nil {
+		return "unavailable"
+	}
+	return "pong"
+}
+
 func (r Reader) List(ctx context.Context) (SessionList, error) {
 	if r.standard == "" {
 		return List(ctx)

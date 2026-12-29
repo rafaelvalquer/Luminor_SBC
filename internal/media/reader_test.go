@@ -42,6 +42,8 @@ func testRelay(t *testing.T, calls []string, stats string) *net.UDPConn {
 			}
 			var response []byte
 			switch input.Command {
+			case "ping":
+				response = []byte(`{"result":"pong"}`)
 			case "list":
 				response = sessionList
 			case "statistics":
@@ -80,6 +82,9 @@ func TestReaderIncludesStandardRelayAndReportsItsLoss(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(stats, wantStats) {
 		t.Fatalf("combined statistics = %+v, %v; want %+v", stats, err, wantStats)
 	}
+	if health := reader.StandardHealth(t.Context()); health != "pong" {
+		t.Fatalf("available Standard relay returned health %q", health)
+	}
 
 	if err := standard.Close(); err != nil {
 		t.Fatal(err)
@@ -89,6 +94,9 @@ func TestReaderIncludesStandardRelayAndReportsItsLoss(t *testing.T) {
 	}
 	if stats, err := reader.ReadStatistics(t.Context()); err == nil || stats != (Statistics{}) {
 		t.Fatalf("unavailable Standard relay returned statistics %+v, %v", stats, err)
+	}
+	if health := reader.StandardHealth(t.Context()); health != "unavailable" {
+		t.Fatalf("unavailable Standard relay returned health %q", health)
 	}
 }
 
@@ -116,7 +124,7 @@ func TestNewReaderKeepsPrimaryAndStandardPortsDistinct(t *testing.T) {
 	if _, err := NewReader(2223); err == nil {
 		t.Fatal("accepted the primary port as a separate relay")
 	}
-	if reader, err := NewReader(0); err != nil || reader != (Reader{}) {
+	if reader, err := NewReader(0); err != nil || reader != (Reader{}) || reader.StandardHealth(t.Context()) != "" {
 		t.Fatalf("disabled Standard relay = %+v, %v", reader, err)
 	}
 }

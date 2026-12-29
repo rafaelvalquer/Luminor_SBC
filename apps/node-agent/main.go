@@ -104,6 +104,12 @@ func handlerWithHealth(healthHistory http.HandlerFunc, mediaReader media.Reader)
 		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 		defer cancel()
 		report, ok := system.Inspect(ctx, true, system.SignalingUnit, system.MediaUnit)
+		report.StandardNG = mediaReader.StandardHealth(ctx)
+		if report.StandardNG == "unavailable" {
+			ok = false
+			healthy := false
+			report.Healthy = &healthy
+		}
 		code := http.StatusOK
 		if !ok {
 			code = http.StatusServiceUnavailable

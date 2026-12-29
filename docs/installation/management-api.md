@@ -19,6 +19,8 @@ Envie `{"username":"admin","password":"..."}` em `POST /api/v1/auth/login` usand
 
 Quando o Node Agent é iniciado com `-standard-ng-port` para uma instalação com dois relays locais, a lista de mídia alterna entre os dois nós até o limite de 64 chamadas. A lista e as métricas de mídia retornam 503 se qualquer um dos nós estiver indisponível. Os indicadores instantâneos somam os dois relays. O Prometheus mantém os contadores separados pelos rótulos `relay="primary"` e `relay="standard"`, pois um relay pode reiniciar independentemente do outro. No formato JSON os contadores primários permanecem nos campos existentes e os do segundo relay ficam em `standard_totals`. A configuração padrão consulta apenas `127.0.0.1:2223` e mantém a exposição anterior.
 
+Nesse modo, `GET /api/v1/system/health` inclui `rtpengine_standard_ng` com estado `pong` ou `unavailable`. A indisponibilidade do Standard também produz HTTP 503 na consulta de saúde.
+
 A migração `00007_network_inventory.sql` concede `network:read` a admin e operator. Com essa permissão, `GET /api/v1/network/interfaces` consulta o inventário IPv4 e IPv6 do namespace em que o Node Agent executa. O viewer continua limitado às permissões de sistema e recebe 403 para o inventário. Consulte os [contratos da Alpha](../development/alpha-workstreams.md).
 
 ## Packet Capture
