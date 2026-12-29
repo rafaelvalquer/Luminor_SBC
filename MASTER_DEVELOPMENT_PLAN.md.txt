@@ -2800,6 +2800,8 @@ Quando o snapshot final do RTPengine mistura amostras de mais de uma fonte, a pr
 
 O manifesto `0a160595` passou a captura integrada e a restauração em Debian 13 limpo no Ryzen. Os dados foram conferidos antes e depois do reboot e duas chamadas confirmaram PCMA, failover e drenagem. Os demais recortes da P8 seguem na matriz. [Manifestos e capturas](docs/installation/restored-clean-debian13.md#restauração-e-reboot-da-candidata-0a160595)
 
+O manifesto interno `9cd804a5` passou instalação offline e reinicialização com journals em ext4 em contêiner na Lightsail. A restauração SQL conferiu o histórico em uma base vazia e a chamada de controle retomou RTP, RTCP e a projeção. A restauração completa da mesma distribuição em Debian limpo e o cenário integral da seção 50 permanecem com critérios próprios. [Prova em contêiner](docs/installation/v0.1.0-qualification-report.md#persistência-em-ext4-entre-inicializações-isoladas)
+
 ## P9 — Final Homologation
 
 - Matriz completa de testes.
