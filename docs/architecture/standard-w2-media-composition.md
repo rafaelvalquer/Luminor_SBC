@@ -8,6 +8,10 @@ O OpenSIPS seleciona o modo pela política compilada do diálogo antes de abrir 
 
 O contexto da sessão mantém modo, set, nó e identidade técnica a partir da primeira oferta, inclusive em respostas, reofertas e encerramento. Uma tentativa anterior precisa passar pelo seu próprio encerramento antes de descartar a referência ao relay. A indisponibilidade do nó produz rejeição controlada para a operação que precisa dele. O relay que permanece saudável continua atendendo os diálogos que possui.
 
+### Compilação do rascunho
+
+`--w2-standard-draft` emite o artefato de laboratório com `--negotiated-v5` e `--ng-context-identity`. A seleção usa o perfil efetivo após o roteamento. Perfis com uma ou duas pernas SDES pedem Standard e precisam declarar os codecs, mantendo o áudio e o DTMF em passagem direta. Perfis RTP preservam W2 para a transcodificação. O retry aciona o relay pelo contexto B2B com set fixado. O marcador `w2-standard-affinity-v1` exige suporte no launcher e nos módulos, ainda pendente no pacote distribuído. As provas em VM precisam cobrir mídia mista e retry por 503 no set original.
+
 ## Instalação
 
 O RTPengine oferece sets de forma nativa no OpenSIPS. Propõe-se usar o set padrão para W2 e um set dedicado para Standard, com dois processos do mesmo executável verificado. O daemon W2 exige geração nas ofertas e respostas com admissão direcional. O PREPARE diferido atual atende RTP/AVP e recusa SDES. O daemon Standard usa as operações NG de oferta e resposta para SDES-SRTP, com restrições de codec que impeçam o acesso à transcodificação sujeita à admissão W2. Usar um único daemon exigiria um novo contrato entre admissão e negociação segura, incluindo o ciclo de vida do PREPARE.

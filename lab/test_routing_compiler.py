@@ -52,6 +52,49 @@ def legacy_secure_failover_profile():
 
 
 class RoutingCompilerTest(unittest.TestCase):
+    def test_w2_standard_draft_selects_secure_profiles_before_relay_engagement(self):
+        profile = legacy_secure_failover_profile()
+        profile["media_profiles"].update(
+            mixed={"caller": "sdes", "callee": "rtp", "allowed_codecs": ["PCMA"]},
+            transcode={"caller": "rtp", "callee": "rtp", "allowed_codecs": ["PCMU"],
+                       "transcode_to": "G729", "telephone_event": False},
+        )
+        profile["routes"] += [
+            {"inbound": "pbx", "number": "7001", "outbound": "operator_a", "media_profile": "transcode"},
+            {"inbound": "pbx", "number": "7002", "outbound": "operator_b", "media_profile": "mixed"},
+        ]
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "profile.json"
+            output = Path(directory) / "opensips.cfg"
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            command = [sys.executable, COMPILER, source, "--out", output, "--w2-standard-draft"]
+            missing = subprocess.run(command, capture_output=True, text=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("requires negotiated-v5, B2B NG identity", missing.stderr)
+            self.assertFalse(output.exists())
+            command += ["--ng-context-identity", "--negotiated-v5"]
+            subprocess.run(command, check=True)
+            compiled = output.read_text(encoding="utf-8")
+            self.assertIn("# luminor-requires: w2-standard-affinity-v1", compiled)
+            self.assertIn('modparam("rtpengine", "rtpengine_sock", "udp:127.0.0.1:2223")', compiled)
+            self.assertIn('modparam("rtpengine", "rtpengine_sock", "43 == udp:127.0.0.1:2224")', compiled)
+            selector = ('$var(media_profile) == "mixed" || $var(media_profile) == "secure")'
+                        ' { $b2b_logic.ctx(media_relay_mode) = "standard"; }')
+            select_at = compiled.index(selector)
+            self.assertLess(select_at, compiled.index("!rtp_relay_select_b2b_standard()", select_at))
+            self.assertEqual(compiled.count("rtp_relay_select_b2b_standard()"), 1)
+            self.assertIn('        rtp_relay_engage("rtpengine");', compiled)
+            output.unlink()
+            for change in ({"sip_info_to_rtp": True}, {"allowed_codecs": ["PCMA"], "dtmf_info_leg": "caller"}):
+                with self.subTest(change=change):
+                    candidate = deepcopy(profile)
+                    candidate["media_profiles"]["secure"].update(change)
+                    source.write_text(json.dumps(candidate), encoding="utf-8")
+                    rejected = subprocess.run(command, capture_output=True, text=True)
+                    self.assertNotEqual(rejected.returncode, 0)
+                    self.assertIn("Standard media requires an explicit codec list", rejected.stderr)
+                    self.assertFalse(output.exists())
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "requires the Debian signaling launcher")
     def test_named_ladder_context_keeps_binds_and_aliases_separate(self):
         profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))

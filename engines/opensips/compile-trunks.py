@@ -2933,6 +2933,32 @@ def check_v2_artifact_size(profile, config):
         raise RoutePlanError("routing_v2", "compiled configuration exceeds 512 KiB")
 
 
+def render_w2_standard_affinity(config, profiles):
+    socket = 'modparam("rtpengine", "rtpengine_sock", "udp:127.0.0.1:2223")'
+    engage = '    if (!rtp_relay_engage("rtpengine")) {'
+    if config.count(socket) != 1 or config.count(engage) != 1:
+        raise ValueError("missing unique RTPengine anchors in the compiled template")
+    secure = []
+    for name, media in sorted(profiles.items()):
+        if media.uses_sdes:
+            if (not media.allowed or media.transcode_to or media.sip_info_to_rtp or media.rtp_to_sip_info
+                    or media.dtmf_info_leg):
+                raise ValueError(f"{name}: Standard media requires an explicit codec list and pass-through audio and DTMF")
+            secure.append(name)
+    config = config.replace(socket, socket + '\n'
+                            'modparam("rtpengine", "rtpengine_sock", "43 == udp:127.0.0.1:2224")\n'
+                            'modparam("rtp_relay", "codec_standard_set", 43)', 1)
+    policy = '    $b2b_logic.ctx(media_relay_mode) = "w2";\n'
+    guard = engage
+    if secure:
+        selection = " || ".join(f'$var(media_profile) == "{name}"' for name in secure)
+        policy += f'    if ({selection}) {{ $b2b_logic.ctx(media_relay_mode) = "standard"; }}\n'
+        guard = ('    if (($b2b_logic.ctx(media_relay_mode) == "standard" && !rtp_relay_select_b2b_standard()) ||\n'
+                 '        !rtp_relay_engage("rtpengine")) {')
+    # The B2B relay context pins the set at setup and reuses it for local retries.
+    return '# luminor-requires: w2-standard-affinity-v1\n' + config.replace(engage, policy + guard, 1)
+
+
 def render_rc2_affinity(config, profiles):
     """Bind the initial and retry relay commands to one immutable B2B choice."""
     original = 'modparam("rtpengine", "rtpengine_sock", "udp:127.0.0.1:2223")'
@@ -3195,12 +3221,15 @@ def enable_routing_attempts(config, node, journal, trace_journal, *, admission=F
 
 
 def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=False, negotiated_v3=False, negotiated_v5=False,
+                    w2_standard_draft=False,
                     engine_session_limits=None, routing_trace=False, routing_admission=False, routing_unmatched=False,
                     routing_availability=False, trace_provenance=False, trace_evaluation=False):
     if engine_session_limits is None:
         engine_session_limits = {}
     if engine_session_limits and not rc2_affinity:
         raise ValueError("engine session limits require --rc2-affinity")
+    if w2_standard_draft and (rc2_affinity or not ng_context_identity or not negotiated_v5):
+        raise ValueError("a Standard/W2 draft requires negotiated-v5, B2B NG identity and no RC.2 affinity")
     for engine, limit in engine_session_limits.items():
         if engine not in ("standard", "luminor_optimized") or type(limit) is not int or not 1 <= limit <= 2147483647:
             raise ValueError("engine session limits require a supported RC.2 engine and a positive signed 32-bit integer")
@@ -3452,6 +3481,8 @@ event_route[E_RTPENGINE_NOTIFICATION] {
                             "".join(line + "\n" for line in admission) + engage, 1)
     if rc2_affinity:
         config = render_rc2_affinity(config, profiles)
+    if w2_standard_draft:
+        config = render_w2_standard_affinity(config, profiles)
     if ng_context_identity:
         relay = 'loadmodule "rtp_relay.so"\n'
         if config.count(relay) != 1:
@@ -3914,6 +3945,8 @@ def main():
     rc2_mode = parser.add_mutually_exclusive_group()
     rc2_mode.add_argument("--rc2-affinity", action="store_true", help="enable fixed local RC.2 RTPengine sets for lab output")
     rc2_mode.add_argument("--rc2-draft", action="store_true", help="compile explicit RC.2 media choices as draft artifacts")
+    rc2_mode.add_argument("--w2-standard-draft", action="store_true",
+                          help="compile the Standard/W2 dialog selection for a compatible lab runtime")
     parser.add_argument("--rc2-standard-max-sessions", type=int, help="cap Standard sessions in RC.2 lab output")
     parser.add_argument("--rc2-optimized-max-sessions", type=int, help="cap Luminor Optimized sessions in RC.2 lab output")
     parser.add_argument("--at", help="simulation time in UTC (YYYY-MM-DDTHH:MM:SSZ)")
@@ -3962,6 +3995,8 @@ def main():
         parser.error("--register requires --out")
     if args.rc2_affinity and args.out is None:
         parser.error("--rc2-affinity requires --out")
+    if args.w2_standard_draft and args.out is None:
+        parser.error("--w2-standard-draft requires --out")
     engine_session_limits = {
         engine: limit for engine, limit in (
             ("standard", args.rc2_standard_max_sessions),
@@ -3994,6 +4029,7 @@ def main():
         negotiated_v5 = args.negotiated_v5
         config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"), rc2_affinity=rc2_affinity,
                                  negotiated_v3=negotiated_v3, negotiated_v5=negotiated_v5,
+                                 w2_standard_draft=args.w2_standard_draft,
                                  ng_context_identity=args.ng_context_identity,
                                  engine_session_limits=engine_session_limits,
                                  routing_trace=args.routing_trace or (observability is not None and observability[0] == "standard"),
