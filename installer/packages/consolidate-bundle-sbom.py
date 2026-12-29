@@ -96,6 +96,8 @@ def consolidate(bundle, inventory, expected, *, installed=None, installed_sha256
         values = {"debian:architecture": arch, "luminor:bundle:path": "packages/" + filename}
         values.update({f"debian:{k.lower()}": v for k, v in fields.items() if k not in {"Package", "Version", "Architecture"}})
         docs = {path: digest for path, digest in files.items() if path.startswith(f"debian/{name}/usr/share/doc/")}
+        if not docs:
+            raise ValueError(f"Debian package has no license evidence in the inventory: {name}")
         values["luminor:license:evidence"] = json.dumps(docs, sort_keys=True)
         components[ref] = component(ref, name, "library", version=version, digest=checksum, properties=values)
         deb_refs[name] = ref
