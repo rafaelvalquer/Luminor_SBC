@@ -20,6 +20,10 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#if defined(EARLY_INGRESS_TAP_EXPERIMENT) && !defined(CONTROL_ONLY)
+#error "O experimento de tap antecipado exige o perfil seletivo e a netns isolada"
+#endif
+
 #if defined(CONTROL_ONLY) && !defined(FULL_DATAGRAM)
 #define FULL_DATAGRAM
 #endif
@@ -457,7 +461,13 @@ int main(int argc, char **argv)
         return 1;
     }
     int ignore = 1;
-    struct sockaddr_ll address = {.sll_family = AF_PACKET, .sll_protocol = htons(ETH_P_IP), .sll_ifindex = index};
+#ifdef EARLY_INGRESS_TAP_EXPERIMENT
+    /* ETH_P_ALL entra no tap anterior à entrega IPv4. O seletor IPv4/UDP continua ativo. */
+    const uint16_t tap_protocol = ETH_P_ALL;
+#else
+    const uint16_t tap_protocol = ETH_P_IP;
+#endif
+    struct sockaddr_ll address = {.sll_family = AF_PACKET, .sll_protocol = htons(tap_protocol), .sll_ifindex = index};
     if (setsockopt(packet, SOL_PACKET, PACKET_IGNORE_OUTGOING, &ignore, sizeof(ignore)) < 0 ||
         setsockopt(packet, SOL_SOCKET, SO_ATTACH_BPF, &filter, sizeof(filter)) < 0 ||
         bind(packet, (const struct sockaddr *)&address, sizeof(address)) < 0) {
