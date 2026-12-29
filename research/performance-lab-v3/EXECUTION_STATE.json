@@ -1494,6 +1494,18 @@
       "corrected_audit_rtp_directional_p99_ms": 20.744
     }
   },
+  "rc1_g729_sealed_c1640": {
+    "classification": "PASS_OFFLINE_PENDING_C1500_AUDIT",
+    "revision": "a6d34a019786f63a12fc632cc25160982ca692b3",
+    "requested_calls": 1640,
+    "window_seconds": 300,
+    "caps": 10,
+    "cpus": 4,
+    "instances": 4,
+    "calls_and_reserve_per_instance": [410, 103],
+    "pool_ranges": [[24000, 26051], [26052, 28103], [28104, 30155], [30156, 32207]],
+    "unit_tests_passed": 40
+  },
   "rc1_g729_sealed_capacity_confirmation": {
     "classification": "INVALID_MEASUREMENT",
     "revision": "985fb356",
