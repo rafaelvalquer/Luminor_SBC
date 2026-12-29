@@ -1494,6 +1494,157 @@
       "corrected_audit_rtp_directional_p99_ms": 20.744
     }
   },
+  "rc1_sip_ng_drain_and_admission_draft": {
+    "classification": "PASS_FUNCTIONAL_DRAIN_OBSERVATION_AND_ADMISSION_PARSE_ONLY",
+    "revision": "b683f90b53f6ac4e998ff8cc028fd246bb459770",
+    "evidence_path": "/var/tmp/luminor-rc1-drain.NvFJ7bN9/proof",
+    "result_sha256": "aad5373d3a0af7d4d0e447511ec598fa2bd356834e4d47b033dc85be18fbf442",
+    "drain_sha256": "a048f794f6887e9ad0be69fd568812003ade0b0117a6f9483a3389584047ee2c",
+    "opensips_sha256": "7491bdf4f93946abdb61b614be87b1e8c7ac6895a790e149c338779fff72be85",
+    "mode": "Bridge PCMA functional lifecycle",
+    "status": "PASS",
+    "arm": "4x1",
+    "teardown": "namespace_empty",
+    "dialogs": 4,
+    "evidence": {
+      "daemon_generations": {
+        "22230": {
+          "pid": 21,
+          "start_ticks": 8065479,
+          "inode": "22581281",
+          "netns": "net:[4026533958]"
+        },
+        "22231": {
+          "pid": 34,
+          "start_ticks": 8065519,
+          "inode": "22563712",
+          "netns": "net:[4026533958]"
+        },
+        "22232": {
+          "pid": 47,
+          "start_ticks": 8065539,
+          "inode": "22566767",
+          "netns": "net:[4026533958]"
+        },
+        "22233": {
+          "pid": 60,
+          "start_ticks": 8065560,
+          "inode": "22573220",
+          "netns": "net:[4026533958]"
+        }
+      },
+      "initial": {
+        "sip_before": {
+          "entities": 0,
+          "tuples": 0,
+          "transactions": 0
+        },
+        "media": {
+          "22230": {
+            "listed": 0,
+            "sessions": 0,
+            "truncated": false
+          },
+          "22231": {
+            "listed": 0,
+            "sessions": 0,
+            "truncated": false
+          },
+          "22232": {
+            "listed": 0,
+            "sessions": 0,
+            "truncated": false
+          },
+          "22233": {
+            "listed": 0,
+            "sessions": 0,
+            "truncated": false
+          }
+        },
+        "sip_after": {
+          "entities": 0,
+          "tuples": 0,
+          "transactions": 0
+        }
+      },
+      "established": {
+        "sip_before": {
+          "entities": 8,
+          "tuples": 4,
+          "transactions": 12
+        },
+        "media": {
+          "22230": {
+            "listed": 1,
+            "sessions": 1,
+            "truncated": false
+          },
+          "22231": {
+            "listed": 1,
+            "sessions": 1,
+            "truncated": false
+          },
+          "22232": {
+            "listed": 1,
+            "sessions": 1,
+            "truncated": false
+          },
+          "22233": {
+            "listed": 1,
+            "sessions": 1,
+            "truncated": false
+          }
+        },
+        "sip_after": {
+          "entities": 8,
+          "tuples": 4,
+          "transactions": 12
+        }
+      },
+      "active_refused": true,
+      "drained": {
+        "sip_before": {
+          "entities": 0,
+          "tuples": 0,
+          "transactions": 0
+        },
+        "media": {
+          "22230": {
+            "listed": 0,
+            "sessions": 0,
+            "truncated": false
+          },
+          "22231": {
+            "listed": 0,
+            "sessions": 0,
+            "truncated": false
+          },
+          "22232": {
+            "listed": 0,
+            "sessions": 0,
+            "truncated": false
+          },
+          "22233": {
+            "listed": 0,
+            "sessions": 0,
+            "truncated": false
+          }
+        },
+        "sip_after": {
+          "entities": 0,
+          "tuples": 0,
+          "transactions": 0
+        }
+      }
+    },
+    "admission_parse": {
+      "path": "/var/tmp/luminor-rc1-admission-parse.Ob4qGDCF",
+      "draft_sha256": "7347c126eda24028e57d08a90d4ed87f52e706fce4529f07908cad9c50975a56",
+      "cfgutils_sha256": "12590d928e7158132bd0632c7dc37805ca4e9f536e1b3d3fe44460f33bf5bc14",
+      "parser_log_sha256": "bbb2b34c97008ddb4445656be25014308e8570ac1d44d936b84b1babb1ec96a4",
+      "result": "PASS_OPENSiPS_CONFIG_CHECK_NOT_EXECUTED"
+    }
+  },
   "rc1_g729_sealed_revision_and_deployment_guard": {
     "rc1_revision_sha256": "64d78c005d2609c0e684ca033be5d2b0a28c771eeece97214243931ecc51a432",
     "rc1_effective_config_sha256": "297462755a959c466fe826e091c734e559c7b56bef765e2f42fcfb8cf2e0021b",
