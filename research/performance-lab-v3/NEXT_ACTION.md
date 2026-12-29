@@ -1,5 +1,7 @@
 # Próxima ação
 
+O executor aprovou c1500/300 s no G.729 4×1 a 10 CAPS. Concluiu 4.552 chamadas e drenou a zero, com média de 1.501,013 ativas, p99 RTP direcional de 2,437 ms e captura de 136.560.002 registros sem descarte. CPU do SBC de 49,708% e do gerador de 51,538% em seus respectivos grupos de quatro CPUs. RSS de 500,27 MiB. Os replays independentes estão em execução. Depois de encerrar o G.729, o próximo ensaio será G.711 PCMA 2×2 c1000/120 s a 10 CAPS, seguido de PCMU em rodada própria. [Manifesto](EXECUTION_STATE.json)
+
 A auditoria c1640/300 s confirmou a reprovação no gate pré-BYE. Uma das 2.712 direções elegíveis, na NG 22253, entregou 8.200 pacotes em cada perna sem discrepância, mas o último RTP antecedeu o BYE em 18,761 ms e o DELETE em 19,342 ms, frente ao mínimo de 20 ms. O replay monotônico confirmou o mesmo resultado. SIP/NG, CDR, payload amostral e pares RTP passaram, com p99 direcional de 3,108 ms. A próxima rodada confirma c1500/300 s, em vez de escalar para c1720. [Manifesto](EXECUTION_STATE.json)
 
 O executor aprovou G.729 4×1 c1640/300 s a 10 CAPS. Foram 4.692 concluídas, média de 1.641,010 ativas e zero resíduos. CPU de 53,655% das quatro vCPUs do SBC e 55,217% das quatro CPUs do gerador. RSS de 513,55 MiB e p99 RTP direcional de 3,108 ms. A captura contínua registrou 153.897.602 pacotes e zero descartes. Dois replays offline em CPUs separadas verificam os gates existentes. Se ambos passarem, refine em c1720 entre o c1640 e a violação observada em c1800. [Manifesto](EXECUTION_STATE.json)
