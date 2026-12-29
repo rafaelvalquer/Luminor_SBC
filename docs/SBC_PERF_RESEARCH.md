@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A candidata para a próxima subida exploratória de G.729 está na revisão 0cba330d, em 2.400 chamadas, 300 s, 10 CAPS e quatro vCPUs. Os quatro pools reservam 600 chamadas mais 150 por instância, fora das portas NG. Passaram 38 testes offline no Linux, incluindo layout, selo de admissão e contrato do auditor. A carga só pode entrar na fila após aprovação independente do c2000 e qualificação das portas, disco e bancada do novo patamar.
+
 A rodada exploratória G.729 RC.1 4×1 c2000/300 s a 10 CAPS terminou com PASS do executor, 5.052 chamadas concluídas e zero falhas ou sessões residuais. A média foi de 2.001,008 chamadas ativas. CPU média do SBC de 69,842% das quatro vCPUs, CPU do gerador de 46,505% e RSS de 544,96 MiB. SIP p99 de 7,170 ms e RTP p99 direcional de até 2,940 ms em três recortes sem descarte. A captura contínua registrou 202.080.002 pacotes sem descarte de kernel. Os observadores local e externo registraram 388 e 255 amostras quiet. A auditoria 69250 espera a regressão QEMU liberar a bancada. O maior patamar com os dois replays aprovados continua c1640/600 s.
 
 ## Comparação direta de capacidade no SBC completo
