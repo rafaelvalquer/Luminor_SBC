@@ -85,6 +85,7 @@ if [[ ${3:-} == --rtcp-w2 || ${3:-} == --rtcp-w2-deferred ]]; then
 fi
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-share-dtmf-route-policy.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-project-dtmf-injection.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-admit-dtmf-block-rebuild.patch"
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1
@@ -115,6 +116,7 @@ if [[ ${3:-} == --test-codec-store ]]; then
     grep -Fx 'PASS: synthetic T.38 response retained the player payload and tracker' "$out/test-transcode.log"
     grep -Fx 'PASS: codec policy keeps DTMF blocking at source and injection at destination' "$out/test-transcode.log"
     grep -Fx 'PASS: planned DTMF injection stays on the detached destination without charging a codec direction' "$out/test-transcode.log"
+    grep -Fx 'PASS: DTMF rebuild peak kept a codec class moving to another payload' "$out/test-transcode.log"
     grep -Fx 'PASS: RTP route planning kept payload order and propagated player policy' "$out/test-transcode.log"
     grep -Fx 'PASS: planned Opus destination matched creation, reuse and reset' "$out/test-transcode.log"
     grep -Fx 'PASS: staged G.711/G.729 handlers preserved live sequencers and statistics' "$out/test-transcode.log"

@@ -1106,3 +1106,20 @@ O controle e a candidata rodaram em namespaces Debian 13 amd64 sem interfaces ex
 | Resultado sem payload de evento | `314df6962f7d9738af02b3df7e674dd3406031de60567c1087f77b4fe4390114` |
 
 Os relatórios estão em `LuminorP7Debian13:/var/tmp/luminor-dtmf-build.X191Db/debian/var/tmp/dtmf-inject-ng.kv4ykV`. O teste exercita NG e RTP/AVP. A conversão instalada SIP INFO ↔ RFC 4733 depende ainda da projeção do bloqueio direcional e da contabilização do pico durante a recomposição dos handlers.
+
+### Bloqueio direcional DTMF com reserva de codecs
+
+O planejador W2 projeta o modo de bloqueio, o atraso de DTMF e as flags persistentes na perna temporária. Para a recomposição síncrona de handlers, calcula as classes G.711 ↔ G.729 nas rotas de áudio afetadas. Quando o SDP segue imediatamente, uma classe que aparece em outro payload recebe cobertura adicional, inclusive se a rota estava inativa. O comando NG direcional reserva antes de alterar a perna e liquida no estado observado sob o lock da chamada. Uma operação durante a transação normal preserva a reserva anterior e a geração. Mudanças durante um PREPARE diferido ou com gatilho assíncrono recebem recusa.
+
+A revisão independente confirmou que o novo teste com PT 8 e 96 cobre a perda de reserva identificada na primeira versão. O limite aplicado ao SDP usa um teto conservador. Com a quota cheia, a classe acrescentada em outro payload pode provocar recusa mesmo quando o SDP final manteria a mesma demanda. A seleção legado para diagnóstico de bloqueio conservou o comportamento anterior.
+
+A build padrão passou os 22 controles nativos e a build W2 com Opus compilou em Debian 13.8 amd64. O ensaio NG confirmou bloqueio embutido na oferta, reaplicação antes da resposta, bloqueio direcional, desbloqueio e sequência inativo → sendrecv em PCMA/RFC 4733. A mídia atravessou o SBC, os eventos apareceram somente nas janelas liberadas e as quatro reservas da chamada DTMF ficaram zeradas. O segundo ensaio ocupou a quota G.729 → PCMA com outra chamada. O bloqueio DTMF preservou as reservas, portas e flags dessa chamada, uma tentativa adicional recebeu recusa e a readmissão passou depois do DELETE. As sessões terminaram vazias.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| ELF W2 | `60053306fe1a90e091dfaf5009f3c198db369528184b7d32659a7e9dab486a20` |
+| Log dos 22 controles nativos | `3a0ac9f0224abec461632758a5e1332efc3c7bc564c2cb4ffc36594bc585cb1c` |
+| Ensaio com as quatro quotas zeradas | `d3b76e115b5a76821af3e0fc609bf234c1692288e485783408095fdd16c1854c` |
+| Ensaio com G.729 concorrente | `475bb0c0e8eb368ffacf064d7c0ca21133925732e4deb197c824fbbcecf73f8e` |
+
+Os artefatos estão em `LuminorP7Debian13:/var/tmp/luminor-dtmf-build.X191Db/debian/var/tmp`, nos diretórios `dtmf-policy.9ZLhSJ`, `dtmf-block-ng.jOyXDo` e `dtmf-block-ng.z7M9We`. O ensaio comprova os comandos NG com RTP/AVP. A aceitação integrada exige instalar o novo par W2 e repetir SIP INFO ↔ RFC 4733 nas duas orientações, com mTLS, SRTP, áudio e BYE.

@@ -1,0 +1,423 @@
+diff --git a/daemon/call.c b/daemon/call.c
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -2989,9 +2989,9 @@
+ }
+ 
+ static bool codec_plan_supported_monologue(struct call_monologue *ml) {
+-	return !ml || (!ml->dtmf_delay && !ml->num_dtmf_triggers
+-			&& !ML_ISSET(ml, DETECT_DTMF)
+-			&& dtmf_get_block_mode(ml->call, ml) == BLOCK_DTMF_OFF);
++	return !ml || (!ml->num_dtmf_triggers && (rtpe_config.codec_direction_admission
++			|| (!ml->dtmf_delay && !ML_ISSET(ml, DETECT_DTMF)
++				&& dtmf_get_block_mode(ml->call, ml) == BLOCK_DTMF_OFF)));
+ }
+ 
+ static bool codec_plan_prepare_media(struct call_media *staged, struct call_media *active,
+@@ -3091,7 +3091,8 @@
+ 	if (rtpe_config.use_audio_player != UAP_ON_DEMAND
+ 			|| (flags->audio_player != AP_DEFAULT && flags->audio_player != AP_OFF)
+ 			|| flags->trickle_ice || flags->media_echo != MEO_DEFAULT || flags->generate_mid
+-			|| flags->block_dtmf || flags->recording_vsc
++			|| (flags->block_dtmf && (!rtpe_config.codec_direction_admission || call_dtmf_block_has_triggers(flags)))
++			|| flags->recording_vsc
+ 			|| flags->t38_force || flags->t38_decode || flags->t38_stop
+ 			|| (dialogue->sender && dialogue->sender == dialogue->recipient)
+ 			|| !codec_plan_supported_monologue(dialogue->sender)
+@@ -3113,10 +3114,21 @@
+ 		staged_legs[i].call = &scratch;
+ 		if (active_legs[i]) {
+ 			staged_legs[i].tag = active_legs[i]->tag;
+-			bf_copy_same(&staged_legs[i].ml_flags, &active_legs[i]->ml_flags, ML_FLAG_INJECT_DTMF);
++			staged_legs[i].block_dtmf = active_legs[i]->block_dtmf;
++			staged_legs[i].dtmf_delay = active_legs[i]->dtmf_delay;
++			bf_copy_same(&staged_legs[i].ml_flags, &active_legs[i]->ml_flags,
++					ML_FLAG_INJECT_DTMF | ML_FLAG_DETECT_DTMF);
+ 		}
+ 		mid[i] = g_hash_table_new((GHashFunc) str_hash, (GEqualFunc) str_equal);
+ 		used[i] = g_hash_table_new(g_direct_hash, g_direct_equal);
++	}
++
++	if (flags->block_dtmf) {
++		staged_legs[0].block_dtmf = call_dtmf_block_mode(flags);
++		if (call_dtmf_block_rebuilds(flags)) {
++			bf_set_clear(&staged_legs[0].ml_flags, ML_FLAG_DETECT_DTMF, flags->detect_dtmf);
++			staged_legs[0].dtmf_delay = flags->dtmf_delay;
++		}
+ 	}
+ 
+ 	bool ok = true;
+diff --git a/daemon/codec.c b/daemon/codec.c
+--- a/daemon/codec.c
++++ b/daemon/codec.c
+@@ -1948,6 +1948,14 @@
+ 
+ #ifdef WITH_TRANSCODING
+ /* Neither lookup touches the hot-path handler cache. */
++static unsigned int codec_handler_conversion_class(const struct codec_handler *handler)
++{
++	if (!handler || !handler->transcoder || !handler->source_pt.codec_def || !handler->dest_pt.codec_def)
++		return 0;
++	return codec_quota_conversion_class(handler->source_pt.codec_def->rtpname,
++			handler->dest_pt.codec_def->rtpname);
++}
++
+ static unsigned int codec_media_conversion_classes(const struct call_media *source,
+ 		struct call_media *sink, const struct codec_store *codecs)
+ {
+@@ -1957,10 +1965,7 @@
+ 	for (const rtp_pt_list *pt = codecs->codec_prefs.head; pt; pt = pt->next) {
+ 		const struct codec_handler *handler = codec_handler_lookup(source->codec_handlers,
+ 				pt->data->payload_type, sink);
+-		if (!handler || !handler->transcoder || !handler->source_pt.codec_def || !handler->dest_pt.codec_def)
+-			continue;
+-		classes |= codec_quota_conversion_class(handler->source_pt.codec_def->rtpname,
+-				handler->dest_pt.codec_def->rtpname);
++		classes |= codec_handler_conversion_class(handler);
+ 	}
+ 	return classes;
+ }
+@@ -6630,17 +6635,21 @@
+ 	return true;
+ }
+ 
++static unsigned int codec_plan_entry_conversion_class(const struct codec_direction_entry *entry)
++{
++	if (entry->answer.passthrough || !entry->source->codec_def || !entry->answer.destination->codec_def)
++		return 0;
++	return codec_quota_conversion_class(entry->source->codec_def->rtpname,
++			entry->answer.destination->codec_def->rtpname);
++}
++
+ static unsigned int codec_plan_conversion_classes(const struct codec_direction_plan *plan) {
+ 	GHashTableIter iter;
+ 	void *value;
+ 	unsigned int classes = 0;
+ 	g_hash_table_iter_init(&iter, plan->routes);
+-	while (g_hash_table_iter_next(&iter, NULL, &value)) {
+-		const struct codec_direction_entry *entry = value;
+-		if (!entry->answer.passthrough && entry->source->codec_def && entry->answer.destination->codec_def)
+-			classes |= codec_quota_conversion_class(entry->source->codec_def->rtpname,
+-					entry->answer.destination->codec_def->rtpname);
+-	}
++	while (g_hash_table_iter_next(&iter, NULL, &value))
++		classes |= codec_plan_entry_conversion_class(value);
+ 	return classes;
+ }
+ 
+@@ -6656,6 +6665,105 @@
+ 	return rtp->selected_sfd && rtp->selected_sfd->socket.fd >= 0;
+ }
+ #endif
++
++#ifdef WITH_TRANSCODING
++/* A following SDP can retain a different subset of input payloads than the
++ * current store. An old charge only covers its own input payload in that case.
++ */
++static unsigned int codec_dtmf_sdp_new_classes(const struct codec_direction_plan *plan,
++		const struct call_media *source, struct call_media *sink)
++{
++	if (!t_hash_table_is_set(source->codec_handlers))
++		return codec_plan_conversion_classes(plan);
++	GHashTableIter iter;
++	void *key, *value;
++	unsigned int classes = 0;
++	g_hash_table_iter_init(&iter, plan->routes);
++	while (g_hash_table_iter_next(&iter, &key, &value)) {
++		unsigned int projected = codec_plan_entry_conversion_class(value);
++		const struct codec_handler *installed = codec_handler_lookup(source->codec_handlers,
++				GPOINTER_TO_INT(key), sink);
++		classes |= projected & ~codec_handler_conversion_class(installed);
++	}
++	return classes;
++}
++
++static bool codec_dtmf_route_active(struct call_media *source, const struct call_media *sink)
++{
++	if (!MEDIA_ISSET(source, RECV) || !MEDIA_ISSET(sink, SEND))
++		return false;
++	for (const packet_stream_list *stream = source->streams.head; stream; stream = stream->next) {
++		if (!codec_stream_has_rtp_socket(stream->data))
++			continue;
++		for (const sink_handler_list *route = stream->data->rtp_sinks.head; route; route = route->next) {
++			const struct sink_handler *handler = route->data;
++			if (!handler->attrs.rtcp_only && !handler->attrs.egress
++					&& codec_stream_has_rtp_socket(handler->sink) && handler->sink->media == sink)
++				return true;
++		}
++	}
++	return false;
++}
++#endif
++
++/* A directional rebuild runs under the call write lock with unchanged stores
++ * and ports. When followed by SDP, also account for a rebuilt dormant pair
++ * that the SDP could reactivate before replacing its handlers.
++ */
++bool codec_dtmf_rebuild_extra(struct call_monologue *leg, const sdp_ng_flags *flags,
++		bool unblock, bool sdp_follows, struct codec_quota_vector *extra)
++{
++	*extra = (struct codec_quota_vector) {0};
++#ifdef WITH_TRANSCODING
++	if (!leg)
++		return true;
++	if (rtpe_config.use_audio_player != UAP_ON_DEMAND || leg->num_dtmf_triggers)
++		return false;
++
++	struct call_monologue projected = {
++		.call = leg->call,
++		.block_dtmf = unblock ? BLOCK_DTMF_OFF : call_dtmf_block_mode(flags),
++		.dtmf_delay = unblock ? leg->dtmf_delay : flags->dtmf_delay,
++	};
++	bf_copy_same(&projected.ml_flags, &leg->ml_flags, ML_FLAG_INJECT_DTMF);
++	bf_set_clear(&projected.ml_flags, ML_FLAG_DETECT_DTMF, flags->detect_dtmf);
++	for (unsigned int i = 0; i < leg->medias->len; i++) {
++		struct call_media *source = leg->medias->pdata[i];
++		if (!source || !source->media_subscribers.head || !proto_is_rtp(source->protocol))
++			continue;
++		if (source->media_subscribers.length != 1)
++			return false;
++		struct media_subscription *sub = source->media_subscribers.head->data;
++		struct call_media *sink = sub->media;
++		if (!sink || !proto_is_rtp(sink->protocol))
++			continue;
++		if (!sub->attrs.offer_answer || sub->attrs.rtcp_only || sub->attrs.egress
++				|| source == sink || source->type_id != MT_AUDIO || sink->type_id != MT_AUDIO
++				|| MEDIA_ISSET(source, ECHO) || MEDIA_ISSET(sink, AUDIO_PLAYER))
++			return false;
++
++		bool active = codec_dtmf_route_active(source, sink);
++		if (!active && !sdp_follows)
++			continue;
++		struct codec_direction_plan plan = {0};
++		struct codec_route_policy policy = {
++			.ptime_override = MEDIA_ISSET(source, PTIME_OVERRIDE) || MEDIA_ISSET(sink, PTIME_OVERRIDE),
++		};
++		codec_route_dtmf_policy(&policy, &projected, sink->monologue);
++		if (!codec_direction_plan_build_after(&plan, source, sink, policy, NULL, source, sink))
++			return false;
++		unsigned int classes = active && sdp_follows
++			? codec_dtmf_sdp_new_classes(&plan, source, sink)
++			: codec_plan_conversion_classes(&plan);
++		codec_direction_plan_clear(&plan);
++		if (active && !sdp_follows)
++			classes &= ~codec_media_conversion_classes(source, sink, &source->codecs);
++		for (unsigned int c = CODEC_QUOTA_PCMA_TO_G729; c < CODEC_QUOTA_CLASSES; c++)
++			extra->units[c] += !!(classes & (1U << c));
++	}
++#endif
++	return true;
++}
+ 
+ /* Work stores are owned by the caller. The active pair is only a reuse reference. */
+ bool codec_plan_section(struct codec_quota_vector *usage, struct codec_usage_step *step,
+diff --git a/daemon/call_interfaces.c b/daemon/call_interfaces.c
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -3551,7 +3551,8 @@
+ 	bool check_render = admission && (opmode == OP_OFFER || established_final)
+ 		&& parsed.length == 1 && !flags.reset
+ 		&& !dialogue.initial && dialogue.known_subscription && dialogue.recipient;
+-	bool prepare_sdp = check_render && opmode == OP_OFFER && call->codec_direction && !call->codec_direction->transaction
++	bool prepare_sdp = check_render && opmode == OP_OFFER && !flags.block_dtmf
++		&& call->codec_direction && !call->codec_direction->transaction
+ 		&& call->codec_direction->last_transaction && !call->recording
+ 		&& can_prepare_offer_sdp(&dialogue, &streams, &flags);
+ 	bool has_codec_plan = (want_codec_plan || want_call_plan || want_peak || admission)
+@@ -3565,6 +3566,21 @@
+ 			call_release_codec_transcoding(call);
+ 		errstr = "Codec direction plan unavailable";
+ 		goto out;
++	}
++
++	/* The DTMF rebuild precedes SDP application and can leave new handlers
++	 * in place while the SDP graph changes. Cover both stages in one peak.
++	 */
++	if (admission && flags.block_dtmf && call_dtmf_block_rebuilds(&flags)) {
++		struct codec_quota_vector extra;
++		if (!codec_dtmf_rebuild_extra(dialogue.sender, &flags, false, true, &extra)) {
++			if (reserved_here)
++				call_release_codec_transcoding(call);
++			errstr = "DTMF rebuild plan unavailable";
++			goto out;
++		}
++		for (unsigned int i = CODEC_QUOTA_PCMA_TO_G729; i < CODEC_QUOTA_CLASSES; i++)
++			peak.units[i] += extra.units[i];
+ 	}
+ 
+ 	if (no_usable_stream) {
+@@ -4654,13 +4670,26 @@
+ 
+ 	codec_update_all_handlers(ml);
+ }
++enum block_dtmf_mode call_dtmf_block_mode(const sdp_ng_flags *flags)
++{
++	if (flags->block_dtmf_mode)
++		return flags->block_dtmf_mode;
++	return flags->block_dtmf_mode_trigger || flags->trigger.len ? BLOCK_DTMF_OFF : BLOCK_DTMF_DROP;
++}
++
++bool call_dtmf_block_rebuilds(const sdp_ng_flags *flags)
++{
++	return is_dtmf_replace_mode(call_dtmf_block_mode(flags)) || flags->delay_buffer >= 0 || flags->trigger.len;
++}
++
++bool call_dtmf_block_has_triggers(const sdp_ng_flags *flags)
++{
++	return flags->trigger.len || flags->trigger_end.len
++		|| flags->block_dtmf_mode_trigger || flags->block_dtmf_mode_trigger_end;
++}
++
+ static void call_set_dtmf_block(call_t *call, struct call_monologue *monologue, sdp_ng_flags *flags) {
+-	enum block_dtmf_mode mode = BLOCK_DTMF_DROP;
+-	// special case default: if there's a trigger, default block mode is none
+-	if (flags->block_dtmf_mode_trigger || flags->trigger.len)
+-		mode = BLOCK_DTMF_OFF;
+-	if (flags->block_dtmf_mode)
+-		mode = flags->block_dtmf_mode;
++	enum block_dtmf_mode mode = call_dtmf_block_mode(flags);
+ 
+ 	if (monologue) {
+ 		ilog(LOG_INFO, "Blocking directional DTMF (tag '" STR_FORMAT_M "')",
+@@ -4672,7 +4701,7 @@
+ 		call->block_dtmf = mode;
+ 	}
+ 
+-	if (is_dtmf_replace_mode(mode) || flags->delay_buffer >= 0 || flags->trigger.len) {
++	if (call_dtmf_block_rebuilds(flags)) {
+ 		if (monologue)
+ 			call_monologue_set_block_mode(monologue, flags);
+ 		else {
+@@ -4684,19 +4713,69 @@
+ 	}
+ 
+ }
++static const char *call_dtmf_change_begin(call_t **call, struct call_monologue **monologue,
++		sdp_ng_flags *flags, bencode_item_t *input, enum call_opmode opmode, bool *reserved)
++{
++	if (!rtpe_config.codec_direction_admission)
++		return media_block_match(call, monologue, flags, input, opmode);
++
++	const char *err = media_block_select(call, monologue, flags, input, opmode);
++	if (err)
++		return err;
++	if (!*monologue || flags->set_label.len)
++		return "DTMF block changes require one existing participant with codec direction admission";
++	if ((*call)->codec_direction && (*call)->codec_direction->deferred)
++		return "DTMF block change unavailable during a deferred codec offer";
++	if ((*monologue)->num_dtmf_triggers || call_dtmf_block_has_triggers(flags))
++		return "DTMF triggers unavailable with codec direction admission";
++
++	bool unblock = opmode == OP_UNBLOCK_DTMF;
++	bool rebuild = unblock
++		? is_dtmf_replace_mode((*monologue)->block_dtmf) || flags->delay_buffer >= 0
++		: call_dtmf_block_rebuilds(flags);
++	if (rebuild) {
++		struct codec_quota_vector peak, extra;
++		if (!codec_dtmf_rebuild_extra(*monologue, flags, unblock, false, &extra))
++			return "DTMF rebuild plan unavailable";
++		codec_call_usage_partition(*call, NULL, NULL, &peak);
++		for (unsigned int i = CODEC_QUOTA_PCMA_TO_G729; i < CODEC_QUOTA_CLASSES; i++)
++			peak.units[i] += extra.units[i];
++		if (!call_codec_direction_begin(*call, peak))
++			return "Codec conversion limit reached";
++		*reserved = true;
++	}
++	__monologue_unconfirm(*monologue, "media blocking signalling event");
++	return NULL;
++}
++
++static const char *call_dtmf_change_finish(call_t **call, bool reserved)
++{
++	if (!reserved || call_codec_direction_finish(*call, (*call)->codec_direction->transaction != 0))
++		return NULL;
++
++	ilog(LOG_ERR, "Codec usage exceeded the admitted DTMF rebuild peak");
++	CALL_SET(*call, DROP_TRAFFIC);
++	(*call)->codec_transcoding_failed = true;
++	rwlock_unlock_w(&(*call)->master_lock);
++	call_destroy(*call);
++	obj_release(*call);
++	return "Codec usage exceeded the admitted DTMF rebuild peak";
++}
++
+ const char *call_block_dtmf_ng(bencode_item_t *input, bencode_item_t *output) {
+ 	g_autoptr(call_t) call = NULL;
+ 	struct call_monologue *monologue;
+ 	const char *errstr = NULL;
+ 	g_auto(sdp_ng_flags) flags;
+ 
+-	errstr = media_block_match(&call, &monologue, &flags, input, OP_BLOCK_DTMF);
++	bool reserved = false;
++	errstr = call_dtmf_change_begin(&call, &monologue, &flags, input, OP_BLOCK_DTMF, &reserved);
+ 	if (errstr)
+ 		return errstr;
+ 
+ 	call_set_dtmf_block(call, monologue, &flags);
+ 
+-	return NULL;
++	return call_dtmf_change_finish(&call, reserved);
+ }
+ 
+ const char *call_unblock_dtmf_ng(bencode_item_t *input, bencode_item_t *output) {
+@@ -4705,7 +4784,8 @@
+ 	const char *errstr = NULL;
+ 	g_auto(sdp_ng_flags) flags;
+ 
+-	errstr = media_block_match(&call, &monologue, &flags, input, OP_UNBLOCK_DTMF);
++	bool reserved = false;
++	errstr = call_dtmf_change_begin(&call, &monologue, &flags, input, OP_UNBLOCK_DTMF, &reserved);
+ 	if (errstr)
+ 		return errstr;
+ 
+@@ -4755,7 +4835,7 @@
+ 		}
+ 	}
+ 
+-	return NULL;
++	return call_dtmf_change_finish(&call, reserved);
+ }
+ 
+ static const char *call_block_silence_media(bencode_item_t *input, bool on_off, const char *ucase_verb,
+diff --git a/daemon/control_ng.c b/daemon/control_ng.c
+--- a/daemon/control_ng.c
++++ b/daemon/control_ng.c
+@@ -300,8 +300,10 @@
+ 			case CSH_LOOKUP("list"):
+ 			case CSH_LOOKUP("statistics"):
+ 			case CSH_LOOKUP("codec abort"):
++			case CSH_LOOKUP("block DTMF"):
++			case CSH_LOOKUP("unblock DTMF"):
+ 			case CSH_LOOKUP("play DTMF"):
+-				/* Injection uses the handlers admitted by offer/answer. */
++				/* DTMF handlers account for any codec rebuild under admission. */
+ 				break;
+ 			default:
+ 				errstr = "Command unavailable with codec direction admission";
+diff --git a/include/codec.h b/include/codec.h
+--- a/include/codec.h
++++ b/include/codec.h
+@@ -16,6 +16,10 @@
+ struct codec_handler;
+ struct codec_quota_vector;
+ struct codec_usage_step;
++struct call_monologue;
++
++bool codec_dtmf_rebuild_extra(struct call_monologue *, const sdp_ng_flags *,
++		bool unblock, bool sdp_follows, struct codec_quota_vector *);
+ 
+ struct codec_store;
+ struct stream_params;
+diff --git a/include/call_interfaces.h b/include/call_interfaces.h
+--- a/include/call_interfaces.h
++++ b/include/call_interfaces.h
+@@ -291,6 +291,9 @@
+ void add_media_to_sub_list(subscription_q *q, struct call_media *media, struct call_monologue *ml);
+ 
+ void save_last_sdp(struct call_monologue *ml, str *sdp, sdp_sessions_q *parsed, sdp_streams_q *streams);
++enum block_dtmf_mode call_dtmf_block_mode(const sdp_ng_flags *);
++bool call_dtmf_block_rebuilds(const sdp_ng_flags *);
++bool call_dtmf_block_has_triggers(const sdp_ng_flags *);
+ void call_ng_flags_init(sdp_ng_flags *out, enum call_opmode opmode);
+ void call_ng_free_flags(sdp_ng_flags *flags);
+ void call_unlock_release(call_t *c);

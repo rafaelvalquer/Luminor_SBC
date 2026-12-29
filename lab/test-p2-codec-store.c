@@ -271,6 +271,42 @@ static void test_plan_dtmf_injection(void) {
 	puts("PASS: planned DTMF injection stays on the detached destination without charging a codec direction");
 }
 
+static void test_dtmf_rebuild_payload_peak(void) {
+	struct call_monologue legs[2] = {0};
+	struct call_media source = {
+		.type_id = MT_AUDIO, .protocol = &transport_protocols[PROTO_RTP_AVP], .monologue = &legs[0],
+	};
+	struct call_media sink = {
+		.type_id = MT_AUDIO, .protocol = &transport_protocols[PROTO_RTP_AVP], .monologue = &legs[1],
+	};
+	source.media_subscribers_ht = subscription_ht_new();
+	codec_store_init(&source.codecs, &source);
+	codec_store_init(&sink.codecs, &sink);
+	codec_store_add_raw(&source.codecs, rtp_payload_type_dup(rtp_get_rfc_payload_type(8)));
+	codec_store_add_raw(&sink.codecs, rtp_payload_type_dup(rtp_get_rfc_payload_type(18)));
+	codec_handlers_update(&source, &sink);
+	unsigned int g729 = 1U << CODEC_QUOTA_PCMA_TO_G729;
+	g_assert_cmpuint(codec_media_conversion_classes(&source, &sink, &source.codecs), ==, g729);
+
+	struct codec_direction_plan plan = {0};
+	g_assert_true(codec_direction_plan_build(&plan, &source, &sink, (struct codec_route_policy) {0}));
+	g_assert_cmpuint(codec_dtmf_sdp_new_classes(&plan, &source, &sink), ==, 0);
+	codec_direction_plan_clear(&plan);
+
+	rtp_payload_type *alternate = rtp_payload_type_dup(rtp_get_rfc_payload_type(8));
+	alternate->payload_type = 96;
+	codec_store_add_raw(&source.codecs, alternate);
+	g_assert_true(codec_direction_plan_build(&plan, &source, &sink, (struct codec_route_policy) {0}));
+	g_assert_cmpuint(codec_dtmf_sdp_new_classes(&plan, &source, &sink), ==, g729);
+	codec_direction_plan_clear(&plan);
+	codec_handlers_free(&source);
+	codec_handlers_free(&sink);
+	codec_store_cleanup(&source.codecs);
+	codec_store_cleanup(&sink.codecs);
+	t_hash_table_destroy(source.media_subscribers_ht);
+	puts("PASS: DTMF rebuild peak kept a codec class moving to another payload");
+}
+
 static void test_handler_route_policy(void) {
 	struct call_media source = { .type_id = MT_AUDIO };
 	struct call_media sink = { .type_id = MT_AUDIO };
@@ -650,6 +686,7 @@ void luminor_test_codec_store_prepare(void) {
 	test_answer_t38_destination();
 	test_dtmf_route_policy();
 	test_plan_dtmf_injection();
+	test_dtmf_rebuild_payload_peak();
 	test_handler_route_policy();
 	test_unpublished_transcoder(8, 18);
 	test_unpublished_transcoder(0, 18);
