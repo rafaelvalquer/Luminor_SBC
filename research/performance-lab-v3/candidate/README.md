@@ -383,7 +383,20 @@ O executor nativo G.729 grava `native-service-tids.jsonl` na CPU 2 a partir do c
 
 Para testar a prioridade do CDR spool sem instrumentação de escalonamento, execute o perfil G.729 4×1 a 10 CAPS com `LUMINOR_NATIVE_CDR_NICE=5`. O executor confere a prioridade efetiva na partida e ao iniciar a sonda do Console sob carga. O gate de CDR continua obrigatório. Retorne ao perfil original removendo a variável. Compare o efeito em rodadas próprias da 4×1 com o mesmo orçamento de CPU e a mesma revisão.
 
-A contraprova PCMA usa `LUMINOR_NATIVE_CDR_NICE=5` e os argumentos `bridge 1248 150 2 10`, com quatro vCPUs do SBC e o mesmo gerador e captura do c1248 anterior. A rodada anterior preserva a reprovação de latência em 10,432 ms. A contraprova deve manter o limite de 5 ms, os critérios SIP/RTP e a conciliação CDR. Se passar, repita o resultado antes de atribuir efeito ao spool.
+A contraprova PCMA repete as 1.248 chamadas por 150 s a 10 CAPS do ensaio anterior. Use os mesmos insumos, quatro shards SIPp e os três recortes de 1,2 s com teto de 1.200.000 pacotes por recorte. O resultado anterior registrou o SBC nas CPUs 16, 18, 20 e 22, o gerador nas CPUs 24, 26, 28 e 30 e a captura na CPU 14.
+
+```bash
+LUMINOR_NATIVE_REVISION="$(git rev-parse HEAD)" \
+LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS="$host_observations" \
+LUMINOR_NATIVE_SHARD_COUNT=4 LUMINOR_NATIVE_CDR_NICE=5 \
+LUMINOR_NATIVE_RC1_PORTS=0 LUMINOR_NATIVE_RC1_MI_MODULE= \
+LUMINOR_DOCKER_RTP_SAMPLE_PACKETS=1200000 \
+bash research/performance-lab-v3/candidate/run-full-sbc-native.sh \
+  "$rootfs" "$runtime" "$service_binaries" "$console_build" "$sipp" \
+  "$native_lab/pcma-c1248-w150-2x2-nice5-$run_id" bridge 1248 150 2 10
+```
+
+Confira no resultado os hashes dos insumos, as afinidades, a prioridade efetiva do spool, os quatro shards, os três recortes e os descartes da captura contínua. Preserve a reprovação anterior com p99 RTP direcional de até 10,432 ms. A contraprova mantém o limite de 5 ms e os critérios SIP, RTP e CDR. Se passar, repita o resultado antes de atribuir efeito ao spool.
 
 Para reproduzir o patamar G.729 de 1.500 chamadas por 300 s com a admissão selada, use os mesmos insumos e a observação externa do Perfil F nativo. O módulo MI deve ser o do canário já verificado.
 
