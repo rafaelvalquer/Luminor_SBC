@@ -120,6 +120,10 @@ Os braços abaixo usaram quatro vCPUs para o SBC, quatro CPUs para o gerador, 10
 
 Em c1500/180 s, a auditoria conciliou 100.560.002 registros RTP em 6.564 direções estáveis, sem perda, duplicação ou reordenação detectada nos fluxos auditados. O p95 RTP direcional foi de até 2,669 ms e o jitter p95/p99 por perna de até 10,144/11,861 ms nos recortes. Esse patamar equivale a 375 chamadas nominais por vCPU em três minutos. A janela de cinco minutos também passou. Nela, o p95 RTP foi de até 1,684 ms e o jitter p95/p99 de até 9,657/11,539 ms nos recortes. O par c624 permanece a evidência direta para comparar economia de CPU com o legado sob a mesma carga. [Manifestos](../EXECUTION_STATE.json) [Gráfico de capacidade G.729](ryzen-g729-capacidade-atual.svg)
 
+## G.711 2×2 · evolução para 1.000 chamadas
+
+Os dois perfis mantiveram média de 1.001,017 ativas, concluíram 2.252 chamadas a 10 CAPS durante 120 s e drenaram a zero. O PCMA teve p99 RTP direcional de até 1,156 ms, CPU SBC de 37,788% de quatro vCPUs, RSS de 387,63 MiB e aprovação na auditoria de 45.040.002 registros RTP, SIP/NG e CDR. O PCMU usou 34,076% de CPU SBC e 396,07 MiB de RSS, e seu primeiro recorte excedeu 5 ms, com p99 de ida de 6,311 ms. Os recortes de ambas as rodadas ficaram sem SR/RR. O próximo PCMA sobe para 1.500 chamadas e o PCMU refina em 800. [Manifestos](../EXECUTION_STATE.json)
+
 ## Gráficos
 
 ![Chamadas simultâneas](campanha-legado-chamadas.svg)

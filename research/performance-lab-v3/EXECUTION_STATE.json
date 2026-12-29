@@ -202,7 +202,7 @@
       "next_window_s": 90
     },
     "pcma_c1000_followup": {
-      "classification": "RAW_PASS_AUDIT_PENDING",
+      "classification": "PASS_RTP_SIP_CDR",
       "codec": "PCMA",
       "mode": "bridge",
       "topology": "2x2",
@@ -223,12 +223,23 @@
       "max_rtp_leg_jitter_sample_p95_ms": 10.133,
       "max_rtp_leg_jitter_sample_p99_ms": 12.098,
       "rtcp_sr_rr_in_payload_samples": 0,
-      "clock_probe": "PENDING",
+      "clock_probe": "PASS",
       "cdr": "PASS",
       "recorder_packets_reported": 45040002,
       "recorder_kernel_drops": 0,
       "result_sha256": "f5fe93bb2bab42a5733abf5570f9920ef7a22aa11ee37edf3837845eae09eb3b",
-      "sampled_jitter_rtcp_sha256": "5895d56a447ce1fe5a4e845957624e0a8222429d20e758787374478b1ff18814"
+      "sampled_jitter_rtcp_sha256": "5895d56a447ce1fe5a4e845957624e0a8222429d20e758787374478b1ff18814",
+      "audit_directory": "audit.kxssXyPc",
+      "rtp_records": 45040002,
+      "stable_rtp_directions": 4362,
+      "pss_peak_sampled_bytes": 290083840,
+      "sbc_cpu_us_per_ng_packet": 15.115086674984292,
+      "wire_audit_sha256": "ad3ce801135b24b7da74f0765effb1af708e88b48fcd9f36ee3a3633f92af5f7",
+      "clock_audit_sha256": "026c1dd0dbf1adf6c44ae191f816699c334a3d3ea0a28e1ca5c1aea3d11795a5",
+      "local_host_sha256": "b9801518507b153fdd67116536b7d7c6413f3589d1f1fa29e344ce27a73b6455",
+      "external_host_sha256": "efac2b1332795c208f1cd073ee34fb2db302536b20df33c1116bd483250848a5",
+      "next_target_calls": 1500,
+      "next_duration_s": 180
     },
     "pcma_result": {
       "classification": "PASS_FULL_SBC_RTP_SIP_CDR",
