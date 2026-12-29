@@ -1,5 +1,7 @@
 # Próxima ação
 
+A rodada G.729 4×1 c880/90 s já havia iniciado quando o alvo mudou. Após sua drenagem, execute diretamente c1500/180 s a 10 CAPS com quatro shards de 375 chamadas, quatro vCPUs SBC e spool em nice 5. A janela de 180 s comporta o diálogo de 150 s mais a margem de coleta. Preserve o resultado c880 e faça sua auditoria fora da carga de c1500. Mantenha o p99 RTP direcional de 5 ms e as provas SIP, mídia, CDR e monitores.
+
 O G.729 4×1 com spool em nice 5 passou c800/90 s a 10 CAPS. Foram 1.752 concluídas, média de 801,022 ativas, zero resíduos, p99 RTP direcional de 4,039 ms, CPU de 12,816 µs/pacote NG e RSS de 447,50 MiB. A fila c880 exige bancada livre. Confirmado o limite e repetida a janela de cinco minutos, a sequência Ryzen passa para PCMA e PCMU 2×2 em c600/90 s e depois para Standard/Luminor. Na Hostinger, use referências e orçamento próprios. [Manifesto](EXECUTION_STATE.json)
 
 O G.729 4×1 com prioridade experimental do CDR passou c752/90 s a 10 CAPS. Foram 1.704 chamadas concluídas, média de 753,022 ativas, zero resíduos e CDR conciliado. P99 RTP direcional de 1,973 ms, CPU de 13,046 µs/pacote NG e RSS de 445,57 MiB. Próxima carga c800. [Manifesto](EXECUTION_STATE.json)

@@ -2,6 +2,8 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.729 Perfil F Ryzen c1500/180 s a 10 CAPS, 4×1 com spool em nice 5 | Preparado | Quatro shards de 375 chamadas. Aguarda a drenagem do c880 e a qualificação exclusiva. |
+| G.729 Perfil F Ryzen c880/90 s a 10 CAPS, 4×1 com spool em nice 5 | PASS no executor. Replay pendente. | 1.832 concluídas, zero resíduos, p99 direcional de 4,590 ms. A auditoria independente fica depois da carga direta c1500. |
 | G.729 Perfil F Ryzen c800/90 s a 10 CAPS, 4×1 com spool em nice 5 | PASS exploratório | 1.752 concluídas, zero resíduos, 28.032.002 registros RTP, p99 direcional de 4,039 ms e CDR conciliado. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F Ryzen c752/90 s a 10 CAPS, 4×1 com spool em nice 5 | PASS exploratório | 1.704 concluídas, zero resíduos, 25.628.162 registros RTP, p99 direcional de 1,973 ms e CDR conciliado. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F Ryzen c704/90 s a 10 CAPS, 4×1 com spool em nice 5 | PASS exploratório | 1.656 concluídas, zero resíduos, 23.316.482 registros RTP, p99 direcional de 1,899 ms e CDR conciliado. [Evidência](EXECUTION_STATE.json) |
