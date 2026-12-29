@@ -59,7 +59,7 @@ Use o lançador nativo do Perfil F com `LUMINOR_NATIVE_SHARD_COUNT=4`, o SIPp se
 | Standard | `standard 200 60 1 10` |
 | Luminor | `luminor 200 60 1 10` |
 
-Standard e Luminor usam o executor `8aa388c7` com `LUMINOR_NATIVE_RC2_ROOT` apontando à release interna verificada. O executor monta somente o ELF selecionado em modo somente leitura e verifica seu hash no processo. Ambos usam o mesmo encoder da fixture G.729. A auditoria compara a negociação nos dois lados, os contadores DELETE, a continuidade RTP e os tons decodificados. O comparador `audit_docker_pair.py --codec-variants` exige duas auditorias aprovadas e rejeita diferenças de perfil fora da seleção Reference/Optimized. [Executor e gates](https://github.com/rafaelvalquer/Luminor_SBC/commit/8aa388c7)
+Standard e Luminor usaram o executor `4f2e30ce` nos braços da comparação com `LUMINOR_NATIVE_RC2_ROOT` apontando à release interna verificada. O executor monta somente o ELF selecionado em modo somente leitura e verifica seu hash no processo. Ambos usam o mesmo encoder da fixture G.729. A auditoria compara a negociação nos dois lados, os contadores DELETE, a continuidade RTP e os tons decodificados. O comparador `audit_docker_pair.py --codec-variants` exige duas auditorias aprovadas e rejeita diferenças de perfil fora da seleção Reference/Optimized. [Executor e gates](https://github.com/rafaelvalquer/Luminor_SBC/commit/4f2e30ce)
 
 
 ### G.729 c500/60 s · 4×1
@@ -92,7 +92,7 @@ A biblioteca Optimized de hash `0e681d98…` foi confirmada nos mapas do RTPengi
 
 O Perfil F sustentou média de 2.001,007 chamadas, entre 2.001 e 2.002, a 10 CAPS. Concluiu as 5.052 chamadas, conciliou CDR e drenou a zero. CPU do SBC de 66,706% das quatro vCPUs e do SIPp de 63,471% das quatro CPUs do gerador. RSS de 470,48 MiB, 0,235 MiB por chamada nominal. SIP p99 de 16,562 ms. Os monitores registraram bancada livre. O coletor contínuo informou 202.080.002 registros e zero descartes. O recorte 2 atingiu o limite de pacotes e ficou fora da análise de percentis.
 
-Os dois recortes completos falharam o limite direcional de 5 ms. Os p99 ida/volta foram 31,086/34,826 ms e 9,541/7,248 ms. O maior RTP p95 foi 9,840 ms e o maior jitter p95/p99 foi 11,872/13,086 ms. O executor preserva a rodada como inválida. As amostras completas documentam a violação de latência, suficiente para rejeitar c2000 como ponto de integração. O 4×1 segue inelegível neste mesmo ponto, com reprovação anterior em c1000 e captura inválida em c2000. A causa da cauda em 2×2 precisa de evidência por instância. A captura sem descarte dá material para o diagnóstico de ingestão e egresso. [Manifestos](../EXECUTION_STATE.json)
+Os dois recortes completos falharam o limite direcional de 5 ms. Os p99 ida/volta foram 31,086/34,826 ms e 9,541/7,248 ms. O maior RTP p95 foi 9,840 ms e o maior jitter p95/p99 foi 11,872/13,086 ms. O executor preserva a rodada como inválida. As amostras completas documentam a violação de latência, suficiente para rejeitar c2000 como ponto de integração. O 4×1 segue inelegível neste mesmo ponto, com reprovação anterior em c1000 e captura inválida em c2000. O replay por daemon encontrou uma lacuna de 8,921 ms sem egresso na NG 22250, com três ingressos nessa instância e 178 egressos na NG 22251. A NG 22251 também apresentou lacunas de 8,556 e 8,818 ms com o outro daemon encaminhando. A captura continuou durante as lacunas. As contagens de ingresso foram baixas nas maiores lacunas, e o replay ainda não atribui a cauda inteira ao escalonador ou ao processamento interno. [Manifestos](../EXECUTION_STATE.json)
 
 ### Decisão por modalidade
 
@@ -100,7 +100,7 @@ Os dois recortes completos falharam o limite direcional de 5 ms. Os p99 ida/volt
 | --- | --- | --- | --- |
 | Bridge | 2×2 para investigação | c2000/300 s concluído com violação de latência | Sem candidata aprovada no alvo. |
 | G.711 | 2×2 | PCMA e PCMU c500/60 s | Patamar igualado em SIP, mídia e CDR. RTCP sob carga pendente. |
-| G.729 | 4×1 | c624/300 s, 156 chamadas por vCPU. c640/90 s com spool em nice 5, 160 por vCPU. | 22,95% menos CPU do SBC por pacote a c624 versus 1×4, com 98,28 MiB a mais de RSS. Ambos passaram no mesmo patamar. |
+| G.729 | 4×1 | c624/300 s, 156 chamadas por vCPU. c672/90 s com spool em nice 5, 168 por vCPU. | 22,95% menos CPU do SBC por pacote a c624 versus 1×4, com 98,28 MiB a mais de RSS. Ambos passaram no mesmo patamar. |
 | Standard | Reference 1×4 | c200/60 s com replay independente aprovado | Decisão formal pendente pelo resultado bruto. RTCP sob carga pendente. |
 | Luminor | Optimized 1×4 | c200/60 s | Priorizar Optimized para transcoding. RTCP sob carga e repetição comparativa pendentes. |
 

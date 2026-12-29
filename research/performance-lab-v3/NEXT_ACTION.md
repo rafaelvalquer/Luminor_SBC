@@ -1,5 +1,7 @@
 # Próxima ação
 
+O G.729 4×1 com prioridade experimental do CDR passou c672/90 s a 10 CAPS. Concluiu 1.624 chamadas e drenou a zero, com média de 673,022 ativas, p99 RTP direcional de 3,175 ms, CPU de 14,262 µs por pacote NG, RSS de 438,26 MiB e CDR conciliado. O próximo ponto é c704, 88 chamadas por shard, para manter os oito shards sem arredondamento do alvo. c624 segue como maior comparação pareada de cinco minutos. [Manifesto](EXECUTION_STATE.json)
+
 O G.729 4×1 do Perfil F com `nice=5` só no spool passou c640/90 s a 10 CAPS. Concluiu 1.592 chamadas com média de 641,022 ativas e zero resíduos. Os replays passaram mídia, SIP/NG, CDR e cobertura dos monitores, com 20.377.602 registros RTP e p99 direcional de até 4,576 ms. CPU de 13,697 µs por pacote NG e RSS de 433,93 MiB. O teste c672 usa a mesma configuração. A referência sustentada continua c624/300 s. [Manifesto](EXECUTION_STATE.json)
 
 O Bridge 2×2 c2000/300 s concluiu 5.052 chamadas a 10 CAPS e drenou a zero, com CPU de 66,706% das quatro vCPUs e RSS de 470,48 MiB. O resultado ficou inválido e os dois recortes completos passaram de 5 ms, com p99 de até 34,826 ms. A reanálise do Standard e do Luminor c200/60 s passou áudio, RTP, SIP/NG e CDR. A CPU observada do Optimized foi 5,38% menor. O Standard mantém o veredicto bruto inválido. Próximo ensaio é G.729 4×1 c640/90 s com `nice=5` no spool, após preflight exclusivo. [Campanha](results/CAMPANHA-LEGADO.md)
