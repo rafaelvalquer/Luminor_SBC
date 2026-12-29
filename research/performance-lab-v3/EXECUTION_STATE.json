@@ -1852,6 +1852,18 @@
           "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1640-w1800-4x1-rc1-sipp-v381-20261229-171130"
         }
       },
+      "c2000_followup_with_same_generator": {
+        "candidate_commit": "3f1c5ebb99095aa59ea00d4f3c727dfb61b0dc75",
+        "offline_inputs": "PASS",
+        "live_gate_without_sustained_reports": "REFUSED_AS_EXPECTED",
+        "launch_script": "run-rc1-g729-c2000-v381.ps1",
+        "sha256": {
+          "run-rc1-g729-c2000-v381.ps1": "77d7a84834897033e66bb9bc91acfc13956f183ede0d3f10e4bf93619938f91f",
+          "rc1-c2000-v381-preflight.sh": "1a6aaf6ecf11f19ada0bc783ee9954563d23068fd80268dd9e3a8d6c157329ec",
+          "rc1-c2000-v381-launch.sh": "26faa933986ad7c582884a199ad5af0656f8349ed7c6e24f23fb8f72342d90e9",
+          "rc1-c2000-v381-audit.sh": "807fe3d6afaac418ec094e4e7d72a141674aa6126d90e073db7d83785740f889"
+        }
+      },
       "next_measurement": "Complete and audit the 1640-call 30-minute run with SIPp 3.8.1 before c2000",
       "future_diagnostic_auditor_commit": "ffe3c9ca",
       "future_diagnostic_auditor_unit_tests_passed": 38,
