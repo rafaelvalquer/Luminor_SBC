@@ -1497,6 +1497,9 @@
   "ryzen_pcma_c1248_cdr_priority_retest": {
     "classification": "PREPARED_OFFLINE",
     "revision": "73a255492cffc3fb268ce94a1ff3009d131ae63d",
+    "reproduction_revision": "20df2fce8e5ba0e669ddd83f38b359b0a07a6ac2",
+    "sipp_shards": 4,
+    "rtp_sample_packet_cap": 1200000,
     "mode": "bridge",
     "codec": "PCMA",
     "instances": 2,

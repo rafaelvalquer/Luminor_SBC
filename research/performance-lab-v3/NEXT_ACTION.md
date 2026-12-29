@@ -8,7 +8,7 @@ Na Hostinger, disco, trava e wrapper SIPp 3.7.7 passaram no preflight. Para comp
 
 No c1640 da revisão `a6d34a01`, confira os pools 24000–32207 abaixo da faixa efêmera efetiva e o teto de 2 milhões por recorte. Audite o intervalo de 20 ms antes de BYE e DELETE e compare ao primeiro c1640 reprovado, preservando o veredito anterior. [Perfil e comando](https://github.com/rafaelvalquer/Luminor_SBC/blob/a6d34a01/research/performance-lab-v3/candidate/README.md#alternativa-nativa-em-wsl2)
 
-Depois da prova G.729, execute a contraprova PCMA 2×2 c1248/150 s a 10 CAPS com o spool em nice 5. Preserve os arquivos do c1248 reprovado e verifique a mesma oferta, RTP p99 de até 5 ms e conciliação CDR. [Perfil](https://github.com/rafaelvalquer/Luminor_SBC/commit/73a25549)
+Depois da prova G.729, execute a contraprova PCMA 2×2 c1248/150 s a 10 CAPS com o spool em nice 5. Reutilize as quatro CPUs do SBC, os quatro shards SIPp e o teto de 1.200.000 pacotes por recorte confirmados no resultado anterior. Preserve o c1248 reprovado e verifique os hashes dos insumos, a mesma oferta, RTP p99 de até 5 ms e conciliação CDR. [Comando](https://github.com/rafaelvalquer/Luminor_SBC/commit/20df2fce)
 
 Antes de integrar a RC.1 às unidades de produção, valide a entrega do controle entre o executor genérico e a RC.1, incluindo o retorno explícito ao executor anterior. Preserve `recovery_required` em caso indeterminado. [Prova integrada](results/RC1-G729-PREFLIGHT.md#execução-administrativa-integrada)
 
