@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "regression-tests"))
-from audit_pcma_payload import SBC_IP, _ipv4_udp, _iter_pcap, rtp_frame
+from audit_pcma_payload import CODEC_BY_MODE, SBC_IP, _ipv4_udp, _iter_pcap, rtp_frame
 
 
 def digest(path):
@@ -40,7 +40,10 @@ def read_sample(result_path, sample_number):
     fingerprint = digest(capture)
     if fingerprint != record["sha256"] or capture.stat().st_size != record["bytes"]:
         raise ValueError("PCAP diverge do resultado da rodada")
-    return result, sample, capture, fingerprint
+    codec = CODEC_BY_MODE.get(result.get("mode"))
+    if codec is None:
+        raise ValueError("A auditoria de drenagem exige Bridge ou pass-through sem transcodificação")
+    return result, sample, capture, fingerprint, codec
 
 
 def shard_routes(result):
@@ -53,7 +56,7 @@ def shard_routes(result):
 
 def locate(result_path, sample_number):
     """Identifica candidatos por instância, sem inferir pareamento nem drenagem."""
-    result, sample, capture, fingerprint = read_sample(result_path, sample_number)
+    result, sample, capture, fingerprint, codec = read_sample(result_path, sample_number)
     routes = {}
     for _, port, caller, callee in shard_routes(result):
         for peer in caller, callee:
@@ -67,7 +70,7 @@ def locate(result_path, sample_number):
         if not left <= timestamp < right:
             continue
         udp = _ipv4_udp(raw, link)
-        if udp is None or (route := routes.get(udp[:2])) is None or rtp_frame(udp[4]) is None:
+        if udp is None or (route := routes.get(udp[:2])) is None or rtp_frame(udp[4], codec) is None:
             continue
         port, ingress = route
         if ingress:
@@ -85,7 +88,7 @@ def locate(result_path, sample_number):
             if count:
                 pauses.append({"ng_port": port, "egress_frames": [first, last],
                                "egress_gap_us": stop - start, "observed_ingress": count})
-    return {"scope": "unpaired_pause_candidates", "sample": sample_number, "capture": capture.name,
+    return {"scope": "unpaired_pause_candidates", "codec": codec, "sample": sample_number, "capture": capture.name,
             "capture_sha256": fingerprint, "result_sha256": digest(result_path),
             "candidates": sorted(pauses, key=lambda row: -row["egress_gap_us"])}
 
@@ -93,7 +96,7 @@ def locate(result_path, sample_number):
 def audit(result_path, sample_number, ng_port, first_frame, last_frame):
     if not 0 < first_frame < last_frame:
         raise ValueError("Numeração dos quadros inválida")
-    result, sample, capture, fingerprint = read_sample(result_path, sample_number)
+    result, sample, capture, fingerprint, codec = read_sample(result_path, sample_number)
     legs = {}
     neighboring_egress = {}
     for index, port, caller, callee in shard_routes(result):
@@ -121,7 +124,7 @@ def audit(result_path, sample_number, ng_port, first_frame, last_frame):
         nearby_port = neighboring_egress.get(udp[:2])
         if leg is None and nearby_port is None:
             continue
-        rtp = rtp_frame(udp[4])
+        rtp = rtp_frame(udp[4], codec)
         if rtp is None:
             continue
         identity, payload = rtp
@@ -169,6 +172,7 @@ def audit(result_path, sample_number, ng_port, first_frame, last_frame):
         "run_id": result["run_id"],
         "result_sha256": digest(result_path),
         "ng_port": ng_port,
+        "codec": codec,
         "capture": capture.name,
         "capture_sha256": fingerprint,
         "egress_frames": [first_frame, last_frame],

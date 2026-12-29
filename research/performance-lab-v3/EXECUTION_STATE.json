@@ -8226,6 +8226,14 @@
       22252
     ],
     "trace_window": "first RTP sample",
+    "pause_drain_replay": {
+      "synthetic_windows": "PASS",
+      "synthetic_wsl": "PASS",
+      "tests": 2,
+      "archive_live_replay": "PENDING_LAB_LOCK",
+      "ng_port": 22250,
+      "egress_frames": [413140, 415506]
+    },
     "required_host_coverage": [
       "native",
       "external"
