@@ -2,7 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
-| G.729 Perfil F Ryzen c1500/180 s a 10 CAPS, 4×1 com spool em nice 5 | PASS no executor. Auditoria independente em andamento. | 3.352 concluídas, zero resíduos, p99 RTP direcional de 3,497 ms e captura contínua com 100.560.002 registros e zero descartes. |
+| G.729 Perfil F Ryzen c1500/180 s a 10 CAPS, 4×1 com spool em nice 5 | PASS independente de 180 s | 3.352 concluídas, zero resíduos, p99 RTP direcional de 3,497 ms, 100.560.002 registros reconciliados, zero descartes e CDR conciliado. |
 | G.729 Perfil F Ryzen c880/90 s a 10 CAPS, 4×1 com spool em nice 5 | PASS no executor. Replay pendente. | 1.832 concluídas, zero resíduos, p99 direcional de 4,590 ms. A auditoria independente fica depois da carga direta c1500. |
 | G.729 Perfil F Ryzen c800/90 s a 10 CAPS, 4×1 com spool em nice 5 | PASS exploratório | 1.752 concluídas, zero resíduos, 28.032.002 registros RTP, p99 direcional de 4,039 ms e CDR conciliado. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F Ryzen c752/90 s a 10 CAPS, 4×1 com spool em nice 5 | PASS exploratório | 1.704 concluídas, zero resíduos, 25.628.162 registros RTP, p99 direcional de 1,973 ms e CDR conciliado. [Evidência](EXECUTION_STATE.json) |

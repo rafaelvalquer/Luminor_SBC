@@ -556,7 +556,7 @@
     "result_sha256": "cda9ddc2b5b0fd4c38f3d08e9cf243c7d29dbe5469a7dd10fe1f93f720f58049"
   },
   "ryzen_native_g729_cdr_nice5_c1500_direct": {
-    "classification": "RAW_PASS_INDEPENDENT_AUDIT_RUNNING",
+    "classification": "PASS_180S",
     "target_calls": 1500,
     "window_s": 180,
     "caps_requested": 10,
@@ -601,7 +601,23 @@
     "recorder_kernel_drops": 0,
     "truncated_rtp_samples": 0,
     "next_target_if_audit_passes": 2000,
-    "next_window_s": 300
+    "next_window_s": 300,
+    "audit_directory": "audit.MpagqnLA",
+    "rtp_records": 100560002,
+    "stable_rtp_directions": 6564,
+    "max_sampled_directional_rtp_p95_ms": 2.669,
+    "max_sampled_directional_rtp_p99_ms": 3.497,
+    "max_rtp_leg_jitter_sample_p95_ms": 10.144,
+    "max_rtp_leg_jitter_sample_p99_ms": 11.861,
+    "sbc_cpu_us_per_ng_packet": 12.900779678162085,
+    "pss_peak_sampled_bytes": 334415872,
+    "wire_audit_sha256": "9689cfeaed82b46e3f1acca076c7b913cde545e9e77a547ea308b7ae257e8029",
+    "clock_audit_sha256": "5d3d25267fe71a0547514b49dcec9e674eef5ee11ab71f5e4e79f488973ba793",
+    "local_host_sha256": "f6ae590a56afb53f5ca3df5337b27a21096f0f44b069be08bb8bd89f45f88c8b",
+    "external_host_sha256": "a3a4c7381208c4d1c407635e170a96a5c83f33b35dad30ec73a7472d70fd0807",
+    "sampled_jitter_rtcp_sha256": "2508fafdaa82b9b4cfc6e8e484767b68be478aa8812f05154ecf5c257ba398db",
+    "rtcp_sr_rr_in_payload_samples": 0,
+    "executor_cpu_diagnostic": "187.508% of one logical CPU summed across the media processes, under the four-CPU budget"
   },
   "ryzen_native_g729_cdr_nice5_candidate": {
     "classification": "READY_FOR_LAB",

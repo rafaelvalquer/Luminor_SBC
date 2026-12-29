@@ -1,5 +1,7 @@
 # Próxima ação
 
+O replay independente aprovou G.729 4×1 c1500/180 s a 10 CAPS, com média de 1.501,017 sessões, 3.352 chamadas concluídas e zero resíduos. O replay conciliou 100.560.002 registros RTP em 6.564 direções estáveis, SIP/NG monotônico, payload amostral, CDR e cobertura dos monitores. P99 RTP direcional de 3,497 ms e CPU de 12,901 µs por pacote NG. Próxima carga c2000/300 s a 10 CAPS, com o mesmo orçamento e quatro shards. Para PCMA e PCMU, a folga de CPU e a mídia dos c500 permitem adotar c1000/120 s como próximo alvo, em rodadas separadas, após o G.729. [Manifesto](EXECUTION_STATE.json)
+
 O G.729 4×1 c1500/180 s a 10 CAPS terminou com PASS no executor. Concluiu 3.352 chamadas, manteve média de 1.501,017 ativas e drenou a zero. CPU de 48,377% no SBC e 48,113% no gerador, cada um com quatro CPUs. RSS de 501,60 MiB, p99 RTP direcional de 3,497 ms e zero descartes na captura contínua. O replay independente decide a aprovação. Se confirmar, pule diretamente para c2000/300 s, com quatro shards e teto de coleta ampliado para evitar o truncamento observado anteriormente a c2000. [Manifesto](EXECUTION_STATE.json)
 
 O G.729 c1500/180 s a 10 CAPS iniciou às 02:50 UTC após a suíte TLS/address encerrar e cinco verificações livres. Acompanhe a rampa, os 180 s de sustentação, a drenagem e a auditoria. [Manifesto](EXECUTION_STATE.json)
