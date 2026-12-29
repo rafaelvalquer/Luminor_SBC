@@ -163,6 +163,112 @@
       "max_rtp_leg_jitter_sample_p95_ms": 9.375,
       "max_rtp_leg_jitter_sample_p99_ms": 11.101,
       "rtcp_sr_rr_in_payload_samples": 0
+    },
+    "pcma_result": {
+      "classification": "PASS_FULL_SBC_RTP_SIP_CDR",
+      "codec": "PCMA",
+      "topology": "2x2",
+      "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g711-pcma-c500-w60-2x2-campaign-20261229-004204",
+      "audit_directory": "audit.eAFhJUcd",
+      "calls_requested": 500,
+      "duration_s": 60,
+      "caps_observed": 10.0,
+      "calls_completed": 1152,
+      "calls_active_avg": 501.025,
+      "residual_sessions": 0,
+      "result_sha256": "18337115c01ed7c3f9f6f8f1448b18e59bd80fe443f1d712c1a410979664a45c",
+      "wire_audit_sha256": "ab6222689d9bfc868a8e9885be993796765cb0cf21157fb1d9ab44b5b374d910",
+      "clock_audit_sha256": "1932b73e4df4ab8dec052537cac1ac6dadbe14f9210dd2118d8dd86d235c0d7d",
+      "local_host_sha256": "6a195da7b9cb8eaadcd8e4edcada7c706d3f09e35956860da76edadd56f3f749",
+      "external_host_sha256": "db6ced2718c6347a3531e6fd595975dc2faebd4cb2a7d700a02f88df13d183a4",
+      "sampled_jitter_rtcp_sha256": "c0177a1313b0b5f4912f6264905850402c701aba1b683abb6532d69e0c0a6696",
+      "rtp_records": 11520002,
+      "stable_rtp_directions": 2162,
+      "sbc_cpu_pct_four_vcpus": 21.424,
+      "sbc_cpu_us_per_ng_packet": 17.138094193758764,
+      "rss_mib": 352.71,
+      "pss_peak_sampled_bytes": 267717632,
+      "sip_p99_ms": 20.484,
+      "max_rtp_directional_p95_ms": 0.396,
+      "max_rtp_directional_p99_ms": 1.153,
+      "max_rtp_leg_jitter_sample_p95_ms": 9.218,
+      "max_rtp_leg_jitter_sample_p99_ms": 11.759,
+      "rtcp_sr_rr_in_payload_samples": 0
+    },
+    "standard_first_attempt": {
+      "classification": "INVALID_MEASUREMENT_HOST_OBSERVATION_UNKNOWN",
+      "calls_requested": 200,
+      "window_requested_s": 60,
+      "calls_completed": 852,
+      "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/transcoding-standard-c200-w60-1x4-campaign-20261229-004854",
+      "revision": "8aa388c732c420f29ac1ed2a926d90183be0e4f1",
+      "replay_revision": "4f2e30ce",
+      "max_transcoded_legs": 404,
+      "rtp_records": 3408002,
+      "stable_rtp_directions": 1562,
+      "rtp_header_replay_sha256": "a18ac09bfc2ab771b447cd2eac35811a16dce35bc36a2c6c0c4b449c0308ab13",
+      "ng_delete_replay_sha256": "882bdc013744ee5f20490015ff116d01b4eb5fe301a6f85ab8c89c4fb08149d3",
+      "matched_ng_delete_calls": 852,
+      "ng_delete_differences": 0,
+      "sample_exact_codec_pairs": 72067,
+      "timestamp_offset_ticks_forward_reverse": [
+        80,
+        0
+      ],
+      "directional_p99_rtp_ms": [
+        [
+          20.875,
+          20.679
+        ],
+        [
+          20.797,
+          20.677
+        ],
+        [
+          20.767,
+          20.638
+        ]
+      ],
+      "tonal_replay_sha256": [
+        "c448b177a0bf18b396d6444365ce8aeed293aaf4fa5453384022e6d1d3affb9e",
+        "dc413cd401e510a343ccaa1b49d2f0ea548b2cf6e72bd16c02632c571fdabbf3",
+        "022c46ba125b2337e2f06ca946f9a6cf401249a1abbcdc589a985ac97d3b4a31"
+      ]
+    },
+    "luminor_result": {
+      "classification": "PASS_FULL_SBC_RTP_SIP_CDR",
+      "codec": "PCMA ↔ G729",
+      "variant": "optimized",
+      "topology": "1x4",
+      "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/transcoding-luminor-c200-w60-1x4-campaign-20261229-005640",
+      "revision": "4f2e30ce4ba2c2640d0b143746ddc83f84a63f76",
+      "auditor_revision": "db043a20",
+      "audit_directory": "audit.UJSLFnnN",
+      "calls_requested": 200,
+      "duration_s": 60,
+      "caps_observed": 10.0,
+      "calls_completed": 852,
+      "calls_active_avg": 201.008,
+      "residual_sessions": 0,
+      "rc2_loaded_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "result_sha256": "182b48596765cea320fccc383da4dc926218e563d53e89bf54c19b5d1aa668af",
+      "wire_audit_sha256": "05a1542827f8c59ebc9d335cf389865a49678d0c62c70986f89c78861ac49214",
+      "clock_audit_sha256": "3e5d29710aa25bea78de5d343c671c234f91f48ed6768eb30a1afa41ff7174c8",
+      "sampled_jitter_rtcp_sha256": "916262fdcee64d86d2b9080fd20ab398d436fd1d141815861657e9c7cd14ca8d",
+      "local_host_sha256": "6ce6eaf7081efee7448f03ab3a692ec4408a2ffb069687fb55e68c0b5190cde9",
+      "external_host_sha256": "8b5637ad33ed4d2b7a87647aff2eceed78b23c02e6579acb3717e3e5815490be",
+      "rtp_records": 3408002,
+      "stable_rtp_directions": 1562,
+      "sbc_cpu_pct_four_vcpus": 20.424,
+      "sbc_cpu_us_per_ng_packet": 40.845346130411905,
+      "rss_mib": 341.87,
+      "pss_peak_sampled_bytes": 290560000,
+      "sip_p99_ms": 2.305,
+      "max_rtp_directional_p95_ms": 20.228,
+      "max_rtp_directional_p99_ms": 20.744,
+      "max_rtp_leg_jitter_sample_p95_ms": 6.346,
+      "max_rtp_leg_jitter_sample_p99_ms": 8.328,
+      "rtcp_sr_rr_in_payload_samples": 0
     }
   },
   "ryzen_native_g729_c640_cdr_contention": {

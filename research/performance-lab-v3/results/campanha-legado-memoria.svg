@@ -1,34 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="940" height="388" viewBox="0 0 940 388" role="img" aria-labelledby="title description">
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="560" viewBox="0 0 940 560" role="img" aria-labelledby="title description">
 <title id="title">Campanha Ryzen · memória RSS do SBC</title>
 <desc id="description">RSS somado dos processos do SBC por rodada O RSS somado pode contar páginas compartilhadas em mais de um processo.</desc>
-<rect width="940" height="388" fill="#f7f9fc"/>
+<rect width="940" height="560" fill="#f7f9fc"/>
 <g font-family="Inter, Segoe UI, sans-serif">
 <text x="34" y="54" font-size="30" fill="#172a47" font-weight="700" text-anchor="start">Campanha Ryzen · memória RSS do SBC</text>
 <text x="35" y="86" font-size="16" fill="#475870" font-weight="400" text-anchor="start">RSS somado dos processos do SBC por rodada</text>
-<line x1="367" x2="367" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="367" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">0 MiB</text>
-<line x1="460" x2="460" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="460" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">100 MiB</text>
-<line x1="553" x2="553" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="553" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">200 MiB</text>
-<line x1="647" x2="647" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="647" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">300 MiB</text>
-<line x1="740" x2="740" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="740" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">400 MiB</text>
-<line x1="833" x2="833" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="833" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">500 MiB</text>
-<text x="35" y="150" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.711 PCMU · legado</text>
-<rect x="367" y="132" width="208" height="25" rx="4" fill="#52729b"/>
-<text x="584" y="150" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">222,83 MiB</text>
-<text x="35" y="193" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.711 PCMU · Perfil F</text>
-<rect x="367" y="175" width="330" height="25" rx="4" fill="#06756f"/>
-<text x="706" y="193" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">354,18 MiB</text>
-<text x="35" y="236" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.729 · legado</text>
-<rect x="367" y="218" width="210" height="25" rx="4" fill="#52729b"/>
-<text x="586" y="236" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">225,39 MiB</text>
-<text x="35" y="279" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.729 · Perfil F</text>
-<rect x="367" y="261" width="393" height="25" rx="4" fill="#06756f"/>
-<text x="769" y="279" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">421,84 MiB</text>
-<text x="35" y="366" font-size="14" fill="#475870" font-weight="400" text-anchor="start">O RSS somado pode contar páginas compartilhadas em mais de um processo.</text>
+<line x1="367" x2="367" y1="120" y2="476" stroke="#d9e1ec"/>
+<text x="367" y="500" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">0 MiB</text>
+<line x1="460" x2="460" y1="120" y2="476" stroke="#d9e1ec"/>
+<text x="460" y="500" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">100 MiB</text>
+<line x1="553" x2="553" y1="120" y2="476" stroke="#d9e1ec"/>
+<text x="553" y="500" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">200 MiB</text>
+<line x1="647" x2="647" y1="120" y2="476" stroke="#d9e1ec"/>
+<text x="647" y="500" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">300 MiB</text>
+<line x1="740" x2="740" y1="120" y2="476" stroke="#d9e1ec"/>
+<text x="740" y="500" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">400 MiB</text>
+<line x1="833" x2="833" y1="120" y2="476" stroke="#d9e1ec"/>
+<text x="833" y="500" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">500 MiB</text>
+<text x="35" y="150" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.711 PCMA · legado</text>
+<rect x="367" y="132" width="209" height="25" rx="4" fill="#52729b"/>
+<text x="585" y="150" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">224,64 MiB</text>
+<text x="35" y="193" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.711 PCMA · Perfil F</text>
+<rect x="367" y="175" width="329" height="25" rx="4" fill="#06756f"/>
+<text x="705" y="193" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">352,71 MiB</text>
+<text x="35" y="236" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.711 PCMU · legado</text>
+<rect x="367" y="218" width="208" height="25" rx="4" fill="#52729b"/>
+<text x="584" y="236" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">222,83 MiB</text>
+<text x="35" y="279" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.711 PCMU · Perfil F</text>
+<rect x="367" y="261" width="330" height="25" rx="4" fill="#06756f"/>
+<text x="706" y="279" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">354,18 MiB</text>
+<text x="35" y="322" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.729 · legado</text>
+<rect x="367" y="304" width="210" height="25" rx="4" fill="#52729b"/>
+<text x="586" y="322" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">225,39 MiB</text>
+<text x="35" y="365" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.729 · Perfil F</text>
+<rect x="367" y="347" width="393" height="25" rx="4" fill="#06756f"/>
+<text x="769" y="365" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">421,84 MiB</text>
+<text x="35" y="408" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Luminor · legado</text>
+<rect x="367" y="390" width="376" height="25" rx="4" fill="#52729b"/>
+<text x="752" y="408" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">403,14 MiB</text>
+<text x="35" y="451" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Luminor · Perfil F</text>
+<rect x="367" y="433" width="319" height="25" rx="4" fill="#06756f"/>
+<text x="695" y="451" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">341,87 MiB</text>
+<text x="35" y="538" font-size="14" fill="#475870" font-weight="400" text-anchor="start">O RSS somado pode contar páginas compartilhadas em mais de um processo.</text>
 </g>
 </svg>

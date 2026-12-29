@@ -1,5 +1,9 @@
 # Próxima ação
 
+O Luminor RC.2 Optimized no Perfil F 1×4 passou c200/60 s a 10 CAPS. As 852 chamadas foram concluídas e o inventário drenou a zero. O replay conferiu 3.408.002 registros RTP, três recortes tonais, ordem SIP/NG, CDR e os monitores. O Standard será repetido na mesma revisão de execução `4f2e30ce`. [Campanha](results/CAMPANHA-LEGADO.md)
+
+PCMU e PCMA 2×2 passaram em c500/60 s a 10 CAPS, com 1.152 chamadas concluídas por variante e zero sessões residuais. P99 RTP direcional de até 1,975 ms em PCMU e 1,153 ms em PCMA. Os replays verificaram SIP/NG, RTP e CDR. A fixture não gerou SR/RR nos recortes observados. Próximo ponto é Standard c200/60 s seguido de Luminor. [Campanha](results/CAMPANHA-LEGADO.md)
+
 O G.729 4×1 c500/60 s passou os replays. Audite PCMU 2×2 c500/60 s e avance a PCMA com a mesma topologia. Preserve a ausência de SR/RR observados no G.729. [Campanha](results/CAMPANHA-LEGADO.md)
 
 Conclua o G.729 4×1 c500/60 s já em execução e seus replays independentes. Execute PCMA/PCMU 2×2 a c500/60 s, Bridge c2000/300 s nos perfis elegíveis e Standard/Luminor a c200/60 s no novo executor. Preserve os patamares exatos, a revisão, o gerador separado e a cobertura dos monitores. A variante CDR nice 5 segue como comparação separada. [Campanha](results/CAMPANHA-LEGADO.md)

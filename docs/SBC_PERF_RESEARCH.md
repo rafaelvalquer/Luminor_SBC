@@ -16,6 +16,10 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O Luminor RC.2 Optimized no Perfil F 1×4 passou c200/60 s a 10 CAPS. As 852 chamadas foram concluídas e o inventário drenou a zero. O replay conferiu 3.408.002 registros RTP, três recortes tonais, ordem SIP/NG, CDR e os monitores. O Standard será repetido na mesma revisão de execução `4f2e30ce`. [Campanha](../research/performance-lab-v3/results/CAMPANHA-LEGADO.md)
+
+PCMU e PCMA 2×2 passaram em c500/60 s a 10 CAPS, com 1.152 chamadas concluídas por variante e zero sessões residuais. P99 RTP direcional de até 1,975 ms em PCMU e 1,153 ms em PCMA. Os replays verificaram SIP/NG, RTP e CDR. A fixture não gerou SR/RR nos recortes observados. Próximo ponto é Standard c200/60 s seguido de Luminor. [Campanha](../research/performance-lab-v3/results/CAMPANHA-LEGADO.md)
+
 A campanha G.729 4×1 aprovou o patamar obrigatório c500/60 s em SIP, RTP, CDR e drenagem. Concluiu 1.152 chamadas a 10 CAPS. P99 RTP direcional até 1,292 ms, CPU de 14,169 µs/pacote NG e RSS de 421,84 MiB. O próximo cenário é PCMU 2×2 c500/60 s. [Campanha](../research/performance-lab-v3/results/CAMPANHA-LEGADO.md)
 
 A campanha passou aos patamares do anexo mais recente. O G.729 4×1 c500/60 s iniciou às 00:27 UTC no Perfil F com quatro shards. O executor Experimental RC.2 para Standard e Luminor c200/60 s passou as regressões offline e tem as bibliotecas verificadas localmente. [Campanha](../research/performance-lab-v3/results/CAMPANHA-LEGADO.md)

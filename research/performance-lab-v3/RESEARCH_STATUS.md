@@ -1,5 +1,9 @@
 # Estado da pesquisa 3.0
 
+O Luminor RC.2 Optimized no Perfil F 1×4 passou c200/60 s a 10 CAPS. As 852 chamadas foram concluídas e o inventário drenou a zero. O replay conferiu 3.408.002 registros RTP, três recortes tonais, ordem SIP/NG, CDR e os monitores. O Standard será repetido na mesma revisão de execução `4f2e30ce`. [Campanha](results/CAMPANHA-LEGADO.md)
+
+PCMU e PCMA 2×2 passaram em c500/60 s a 10 CAPS, com 1.152 chamadas concluídas por variante e zero sessões residuais. P99 RTP direcional de até 1,975 ms em PCMU e 1,153 ms em PCMA. Os replays verificaram SIP/NG, RTP e CDR. A fixture não gerou SR/RR nos recortes observados. Próximo ponto é Standard c200/60 s seguido de Luminor. [Campanha](results/CAMPANHA-LEGADO.md)
+
 O G.729 4×1 c500/60 s obrigatório terminou com PASS no SBC completo, 1.152 chamadas concluídas e zero resíduos. A captura contínua auditou 11.520.002 registros RTP. Próximo cenário é PCMU 2×2 c500/60 s. [Campanha](results/CAMPANHA-LEGADO.md)
 
 A sonda calibrada confirmou que o CDR spool ocupou a vCPU da NG 22253 ao longo de uma espera pronta de 1,554 ms. O maior pacote da amostra levou 1,617 ms, com 4,559 µs entre recepção e envio. O recorte encerrou 81 s antes de MF1 restore ocupar o WSL. A rodada foi interrompida com 947 chamadas concluídas e permanece inválida para capacidade. A candidata experimental usa `nice=5` só no spool, preserva a afinidade e exige as verificações de CDR. [Artefatos](EXECUTION_STATE.json)

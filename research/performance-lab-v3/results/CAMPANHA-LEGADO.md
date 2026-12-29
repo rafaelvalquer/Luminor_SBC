@@ -35,11 +35,11 @@ O executor nativo aceita quatro shards SIPp para entregar 500 chamadas exatas, 1
 | Modalidade | Legado | Nova engine | Diferença de capacidade comprovada | CPU legado | CPU nova | Memória nova | Resultado |
 | --- | ---: | --- | --- | ---: | --- | --- | --- |
 | Bridge | 2.000 / 300 s | 2×2 e 4×1 em avaliação | — | 81,076% | — | — | O 4×1 histórico do Perfil F em c2000 foi inválido. O mesmo perfil excedeu 5 ms em c1000. O resultado de 2×2 em c2000 segue pendente. |
-| G.711 PCMA | 500 / 60 s | 2×2 | — | 36,953% | — | — | Pendente no patamar exato |
+| G.711 PCMA | 500 / 60 s | 2×2, 500 / 60 s | 0 no ponto obrigatório | 36,953% | 21,424% | 352,71 MiB RSS | PASS RTP/SIP/CDR e drenagem. Sem prova RTCP nos recortes. |
 | G.711 PCMU | 500 / 60 s | 2×2, 500 / 60 s | 0 no ponto obrigatório | 36,072% | 21,801% | 354,18 MiB RSS | PASS RTP/SIP/CDR e drenagem. Sem prova RTCP nos recortes. |
 | Pass-through G.729 | 500 / 60 s | 4×1, 500 / 60 s | 0 no ponto obrigatório | 36,165% | 17,712% | 421,84 MiB RSS | PASS RTP/SIP/CDR e drenagem. Sem prova RTCP nos recortes. |
-| Transcoding Standard | 200 / 60 s | Reference 1×4 | — | 33,525% | — | — | O novo executor e os gates passaram offline. Falta a rodada c200. |
-| Transcoding Luminor | 200 / 60 s | Optimized 1×4 | — | 31,402% | — | — | ELF interno Optimized verificado. Falta a rodada c200. |
+| Transcoding Standard | 200 / 60 s | Reference 1×4 | — | 33,525% | — | — | Primeira rodada inválida por perda do monitor. Replays diagnósticos passaram. |
+| Transcoding Luminor | 200 / 60 s | Optimized 1×4, 200 / 60 s | 0 no ponto obrigatório | 31,402% | 20,424% | 341,87 MiB RSS | PASS de RTP, tons, SIP, CDR e drenagem. Sem prova RTCP nos recortes. |
 
 Os pares de G.729 em c624/300 s demonstram economia de CPU à mesma carga e preservam a decisão anterior. O gráfico documenta esse resultado separadamente da competição nos patamares históricos. [Comparação sustentada](CONSOLIDACAO-FINAL.md#g729-c624-por-cinco-minutos-no-ryzen)
 
@@ -71,6 +71,18 @@ O SBC usou 14,169 µs de CPU por pacote NG. O RSS foi de 421,84 MiB e o PSS amos
 ### G.711 PCMU c500/60 s · 2×2
 
 O PCMU manteve 501,025 chamadas ativas em média, concluiu 1.152 a 10 CAPS e drenou a zero. O replay contínuo passou em 11.520.002 registros RTP, com 2.162 direções estáveis. SIP/NG monotônico, payload amostral e CDR passaram. O p99 SIP foi de 16,577 ms. Os maiores p95/p99 RTP por direção foram 0,667/1,975 ms e, para jitter por perna nos recortes, 9,375/11,101 ms. O SBC usou 17,440 µs de CPU por pacote NG e 354,18 MiB de RSS, ou 0,708 MiB por chamada nominal. Os recortes não contêm SR/RR. [Evidência](../EXECUTION_STATE.json)
+
+### G.711 PCMA c500/60 s · 2×2
+
+O PCMA manteve média de 501,025 ativas, concluiu 1.152 chamadas a 10 CAPS e drenou a zero. A captura contínua passou em 11.520.002 registros RTP, com 2.162 direções estáveis. SIP/NG, mídia e CDR passaram. O p99 SIP foi de 20,484 ms. Os maiores p95/p99 RTP por direção foram 0,396/1,153 ms. O jitter por perna chegou a 9,218/11,759 ms nos maiores p95/p99 amostrais. O SBC usou 17,138 µs de CPU por pacote NG e 352,71 MiB de RSS, ou 0,705 MiB por chamada nominal. Os recortes não contêm SR/RR. [Evidência](../EXECUTION_STATE.json)
+
+### Standard c200/60 s · primeira rodada inválida
+
+O Standard executou com 404 pernas transcodificadas registradas e 852 chamadas concluídas. O observador local perdeu a condição de bancada confiável ao final da rodada. Preserve a tentativa como inválida para capacidade. O replay posterior conciliou os 852 DELETEs e 3.408.002 registros RTP sem falta de pares, duplicação ou reordenação nos fluxos observados. Os três recortes tonais passaram com o decoder de referência. O maior p99 por direção foi de 20,875 ms na ida e 20,679 ms na volta. O vínculo de 72.067 pacotes comprovou um deslocamento constante de +80 ticks na saída G.729, com SSRC e sequência preservados e sem deslocamento na volta. Os contadores SSRC de ingress registraram um evento adicional de payload por pacote, com a contagem no fio confirmada pelos contadores do stream. [Artefatos](../EXECUTION_STATE.json)
+
+### Luminor RC.2 c200/60 s · Optimized 1×4
+
+A biblioteca Optimized de hash `0e681d98…` foi confirmada nos mapas do RTPengine. O Perfil F manteve média de 201,008 chamadas, completou 852 a 10 CAPS e drenou a zero. Os sete gates, o replay monotônico, o áudio tonal e o vínculo dos CDRs passaram. O auditor contínuo conciliou 3.408.002 registros em 1.562 direções estáveis. O maior p95/p99 RTP por direção foi 20,228/20,744 ms. O jitter chegou a p95/p99 de 6,346/8,328 ms. A CPU do SBC foi de 40,845 µs por pacote NG e o RSS de 341,87 MiB, ou 1,709 MiB por chamada nominal. Os recortes RTP não contêm SR/RR. [Evidência](../EXECUTION_STATE.json)
 
 ## Gráficos
 
