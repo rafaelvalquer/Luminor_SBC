@@ -1579,7 +1579,7 @@
     "vm_scope": "functional_lifecycle_not_capacity"
   },
   "rc1_auditor_cpu_optimization": {
-    "classification": "OFFLINE_PARITY_PASS_REAL_CAPTURE_PENDING",
+    "classification": "OFFLINE_AND_REAL_CAPTURE_PARITY_PASS",
     "campaign_base": "a9fbd6f4fa486877bb83487f75dc1d163b293024",
     "revision": "8e72ec9776277ea26b6f92daade5fb12b19adc52",
     "synthetic_rtp_records": 640002,
@@ -1608,8 +1608,14 @@
     ],
     "current_audit_unchanged": 18982,
     "real_parity": {
-      "classification": "RUNNING",
+      "classification": "PASS_BYTE_IDENTICAL",
       "session": 83502,
+      "exit_code": 0,
+      "real_s": 981.474,
+      "user_cpu_s": 947.210,
+      "system_cpu_s": 7.291,
+      "verified_stable_directions": 9244,
+      "output_report_sha256": "98771ef6df910b57b9139c48d9a7a4eafa922ba7a3432d850f9bd00a9c136c76",
       "audit_cpu": 8,
       "source_case": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1640-w300-4x1-rc1-admission-20261229-130227",
       "historical_report_sha256": "98771ef6df910b57b9139c48d9a7a4eafa922ba7a3432d850f9bd00a9c136c76",
@@ -1677,7 +1683,16 @@
       1640
     ],
     "independent_review": "PASS_EXPERIMENTAL",
-    "preceding_stability_session": 18982
+    "preceding_stability_session": 18982,
+    "launch_preflight": {
+      "classification": "INPUTS_PASS_REFERENCE_GATE_PENDING",
+      "local_launcher": "run-rc1-g729-c2000-after-audit.ps1",
+      "local_launcher_sha256": "9b45d8567226895413d1e4c09153feda720264fb19c1a3b1b770b711950ff3fb",
+      "local_gate_script_sha256": "db217006537267318d21185bf95802a830869b58ed6801d71dee32830a4e4782",
+      "local_load_script_sha256": "b44d7514572a7bbb0cd01b4a52c10050066ecb4e920497736ee002b471e6b899",
+      "local_artifact_root": "C:/Users/Asus/.codex/visualizations/2026/12/25/01a2af9f-eab9-70d1-9d01-eca730dcd5e3",
+      "observer_starts_only_after_reference_gate": true
+    }
   },
   "rc1_g729_sustained_30min": {
     "classification": "EXECUTOR_PASS_INDEPENDENT_AUDIT_RUNNING",

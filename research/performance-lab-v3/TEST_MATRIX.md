@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | RC.1 G.729 nativo 4×1 c2000/300 s a 10 CAPS | PREPARED_OFFLINE | Quatro pools abaixo da faixa efêmera, 10.000 binds, 62 testes e auditoria com o mesmo limite de mídia. [Manifesto](EXECUTION_STATE.json) |
 | Vínculo dos marcadores para reuso do replay RTP | PASS offline | SHA-256 dos quadros completos, enlace idêntico, fallback para histórico sem prova e negativos de divergência e NaN. [Manifesto](EXECUTION_STATE.json) |
-| Otimização do auditor de cabeçalhos contínuos RTP | PASS de paridade sintética, validação em captura real pendente | 640.002 registros, 320 direções, oito replays, relatórios idênticos e 36 testes na base da campanha. [Manifesto](EXECUTION_STATE.json) |
+| Otimização do auditor de cabeçalhos contínuos RTP | PASS de paridade sintética e real | Relatório real c1640 de cinco minutos byte a byte idêntico para 153.897.602 registros. 36 testes Linux na revisão do auditor. [Manifesto](EXECUTION_STATE.json) |
 | RC.1, opt-in do perfil G.729 c1640 no pacote Debian | PASS offline, VM pendente | Quatro pools iguais ao selo nativo, rollback 1×4 idêntico, 46 testes Linux e duas builds iguais. [Manifesto](EXECUTION_STATE.json) |
 | RC.1, spool CDR real em nice 5 na VM | PASS de preparação, execução integrada pendente | Binário da campanha nativa conferido, dois selos novos e dois legados byte a byte, regressões Go e Python. [Manifesto](EXECUTION_STATE.json) |
 | RC.1, colisão de portas efêmeras antes da troca | PASS offline, VM pendente | Recibo de recusa com zero efeitos e reconciliação da geração anterior. 38 testes Python, Go e duas builds idênticas. [Pacote](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental) |

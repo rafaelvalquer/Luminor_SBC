@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O auditor otimizado reproduziu byte a byte o relatório convencional aprovado do c1640/300 s. A sessão 83502 conciliou 153.897.602 registros e 9.244 direções estáveis com SHA-256 idêntico. A passagem consumiu 954,501 s de CPU do processo. O percentual de redução obtido na captura sintética segue como medida daquele teste. O preflight dos insumos c2000 passou, e a guarda de lançamento bloqueou a carga enquanto faltava o veredito dos replays de 30 minutos. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O próximo degrau G.729 4×1 está preparado em c2000/300 s a 10 CAPS. A prova em namespace próprio ligou as 10.000 portas dos quatro pools, os quatro sockets NG, o marcador e 16 portas do gerador. A faixa efêmera permaneceu em 32768–60999. Passaram 62 testes, oito casos de seleção do lançador e a reprodução byte a byte dos selos c1500/c1640. A carga c2000 depende do veredito do c1640 e da fila do Ryzen. [Candidata](https://github.com/rafaelvalquer/Luminor_SBC/commit/3f1c5ebb)
 
 O reuso opcional do relatório RTP exige o mesmo mapa de mídia e o SHA-256 dos dois quadros Ethernet de cobertura. Relatório histórico sem a prova executa o replay completo. Divergência de quadro, enlace ou timestamp invalida a evidência fornecida. Passaram 37 testes Linux e revisão independente. Os replays ativos permanecem nas revisões de origem. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/c6892699)
