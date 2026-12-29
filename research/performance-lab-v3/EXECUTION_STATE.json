@@ -8233,7 +8233,9 @@
       "synthetic_windows": "PASS",
       "synthetic_wsl": "PASS",
       "tests": 2,
-      "archive_live_replay": "PENDING_LAB_LOCK",
+      "archival_replay": "QUEUED_AFTER_RC2_VOICE",
+      "local_queue_session": 31435,
+      "local_waiter_sha256": "003defc5e5e379fa27cc1cc5adf05a168a80b91bd1a8117b81be30d09475cd27",
       "ng_port": 22250,
       "egress_frames": [413140, 415506]
     },
