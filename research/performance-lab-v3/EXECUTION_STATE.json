@@ -1495,7 +1495,11 @@
     }
   },
   "ryzen_pcma_c1248_cdr_priority_retest": {
-    "classification": "QUEUED_LEGACY_NATIVE_LOCK",
+    "classification": "RUNNING_LEGACY_NATIVE_LOCK",
+    "executor_session": 92554,
+    "run_stamp": "20261229-202115",
+    "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/pcma-c1248-w150-2x2-nice5-paired-20261229-202115",
+    "audit_launcher_sha256": "66e38ee84b011cf9f4c0b7ed14ad15a7eb0bd17ce93eb643a7b1713a5828ce8d",
     "queue_session": 92554,
     "queue_timeout_seconds": 7200,
     "preflight_rechecked": "PASS",

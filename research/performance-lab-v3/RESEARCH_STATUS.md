@@ -1,6 +1,6 @@
 # Estado da pesquisa 3.0
 
-A contraprova PCMA Ryzen 2×2 c1248/150 s a 10 CAPS está enfileirada na sessão 92554. O preflight conferiu o controle e os insumos na revisão f29122df. A regressão QEMU detém a trava nativa. O lançador de referência mantém os observadores externos e a exclusividade, e a execução fica registrada como externa ao cgroup do coordenador. A comparação preserva quatro vCPUs do SBC, quatro shards SIPp 3.7.9 e três recortes de 1,2 milhão de pacotes. A intervenção é CDR nice 5. A validação exige p99 RTP direcional até 5 ms e replays independentes, com drenagem e CDR verificados.
+A contraprova PCMA c1248 iniciou na sessão 92554 após a regressão liberar a bancada. Foram observados dois RTPengines, oito processos SIPp e amostras locais sem concorrência. O perfil mantém 150 s a 10 CAPS, quatro vCPUs do SBC e CDR nice 5. O replay independente está preparado para os artefatos fechados, com confirmação de RTP direcional, SIP, CDR e cobertura da bancada.
 
 A primeira execução coordenada foi g729-c2000-control-integrity (classe B), com uma CPU de execução e o par SMT reservado. O trabalho passou em 5,7 s e verificou a correspondência de 91.746 datagramas de controle entre as capturas, sem recuo de relógio ou salto de offset detectado. Esse escopo confirma a integridade do conjunto de pacotes. A divergência de ordem monotônica continua tornando o benchmark c2000 inelegível. Próximo passo é comparar os pontos de entrega ETH_P_IP e ETH_P_ALL numa troca causal UDP controlada antes de repetir carga.
 
