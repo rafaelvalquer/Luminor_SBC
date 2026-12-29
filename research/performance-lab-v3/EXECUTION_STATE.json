@@ -6136,6 +6136,30 @@
     "caps_transcode": 14,
     "seconds": 300
   },
+  "external_generator_requalification": {
+    "checked_at_utc": "2026-12-29T17:19:29Z",
+    "classification": "NOT_QUALIFIED_FOR_HOSTINGER_CAPACITY",
+    "hostinger_vcpus": 4,
+    "hostinger_cpu": "AMD EPYC 9355P",
+    "hostinger_var_tmp_free_gib_display": 101,
+    "lightsail_vcpus": 2,
+    "lightsail_cpu": "Intel Xeon Platinum 8259CL",
+    "lightsail_memory_total_kib": 962276,
+    "lightsail_var_tmp_free_gib_display": 1.3,
+    "lightsail_cpu_credits": "not_measured",
+    "historical_routed_functional": {
+      "revision": "2899e98d",
+      "source": "lab/performance/PERFORMANCE_RESULTS.md",
+      "caps": 4,
+      "window_seconds": 60,
+      "calls": 240,
+      "rtp_sequence_gaps": 0,
+      "load_scope": "functional_only"
+    },
+    "historical_stress_observed_deficit_between_captures": true,
+    "historical_temp_runner_assets_present": false,
+    "remote_benchmark_started": false
+  },
   "lightsail_requalification": {
     "checked_at_utc": "2026-12-27T23:23:51Z",
     "classification": "DISPONIVEL_FUNCIONAL_E_CAPACIDADE_PENDENTE",

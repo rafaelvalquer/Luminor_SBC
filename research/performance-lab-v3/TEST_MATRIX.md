@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Gerador externo para a RC.1 Hostinger sob quatro vCPUs SBC | NOT_QUALIFIED | Hostinger com 101 GiB livres. Lightsail com duas vCPUs, 1,3 GiB livres e evidência funcional de 4 CAPS. Ensaios históricos de stress tiveram lacunas entre capturas. [Comparativo](results/CONSOLIDACAO-FINAL.md#hostinger-duas-vcpus-sbc-e-duas-para-geração) |
 | RC.1 G.729 c32/30 s com sonda SIPp 3.7.9 no SBC completo | PASS funcional auditado | 384 diálogos, 96 marcas por UAS, p99 ACK até reprodução de 0,077 ms e p99 reprodução até primeiro RTP de 101,562 ms. Persiste a fila para validar 3.8.1. [Manifesto](EXECUTION_STATE.json) |
 | RC.1 G.729 4×1 c1640/1800 s a 10 CAPS com SIPp 3.8.1 | RUNNING | Mesmos gates de mídia e sinalização. Sonda de início desligada durante a carga. [Manifesto](EXECUTION_STATE.json) |
 | RC.1 G.729 c32/30 s com sonda SIPp 3.8.1 no SBC completo | PASS funcional auditado | 384 diálogos e p99 de 0,865 ms da ação de reprodução ao primeiro RTP reverso. SIP/NG, áudio, RTP e CDR passaram. [Manifesto](EXECUTION_STATE.json) |
