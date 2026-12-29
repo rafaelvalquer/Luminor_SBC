@@ -136,6 +136,8 @@ No segundo boot do destino `bb730d8d`, a VM preservou o UUID do volume de observ
 
 A candidata `bb730d8d` passou oferta inicial G.722 em ponte, com 200 RTP por direção, áudio decodificado e RTCP. A rota recusou PCMA com SIP 488. O primeiro re-INVITE G.722 retornou SIP 503 antes do egresso. A matriz preserva a falha de renegociação e o limite do par PCMA → G.722 no compilador. [Quadros e áudio](docs/installation/v0.1.0-qualification-report.md#ponte-g722-e-recusa-no-re-invite-em-bb730d8d)
 
+No Ryzen, uma build experimental do RTPengine completou as reofertas G.722 dos dois lados pelo NG e preservou RTP, RTCP, portas e contadores direcionais após COMMIT e ABORT. As regressões PCMA, PCMU, G.729 e Opus passaram. O próximo passo é aplicar a seleção de G.722 no OpenSIPS com capacidade versionada nos três pacotes e repetir a prova SIP instalada. [Comparação, revisão e índice](docs/installation/v0.1.0-qualification-report.md#renegociação-g722-no-controle-ng-em-bancada)
+
 O repositório passou a incluir o README exigido pelo plano mestre, com arquitetura, requisitos, instalação, primeira chamada, acesso administrativo e limites da candidata. [Guia de entrada](README.md)
 
 A instalação de `bb730d8d` em Debian 13 QEMU passou os controles de identidade, credenciais, sockets, grants SQL, RBAC, MFA e revogação. A chamada de controle com transcodificação, re-INVITE e rollback passou na mesma VM. [Controles da candidata](docs/installation/v0.1.0-qualification-report.md#controles-administrativos-instalados-em-bb730d8d)
