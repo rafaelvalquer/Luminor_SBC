@@ -132,3 +132,24 @@ class TransitionTest(unittest.TestCase):
         with self.transition.locked():
             with self.assertRaises(BlockingIOError):
                 Transition(self.path, self.backend).switch(NEW)
+
+    def test_bound_deployment_refuses_a_stale_generation_before_stopping(self):
+        with self.assertRaisesRegex(RuntimeError, "não corresponde à autorização"):
+            self.transition.switch(NEW, deployment_id=12, expected_generation=NEW)
+        self.assertTrue(self.backend.running)
+        self.assertTrue(self.backend.admitting)
+        self.assertFalse(list(self.path.joinpath("transitions").glob("*.json")))
+
+    def test_bound_deployment_recovery_requires_exact_id_and_retains_receipt(self):
+        self.backend.interrupt_open = True
+        with self.assertRaises(KeyboardInterrupt):
+            self.transition.switch(NEW, deployment_id=12, expected_generation=OLD)
+        for wrong in (None, 13):
+            with self.assertRaisesRegex(RuntimeError, "vinculado ao diário"):
+                self.transition.recover(deployment_id=wrong)
+        self.assertTrue(self.backend.admitting)
+        report = self.transition.recover(deployment_id=12)
+        self.assertEqual(report["status"], "restored")
+        self.assertEqual(self.transition.receipt(12), report)
+        with self.assertRaisesRegex(RuntimeError, "já registrado"):
+            self.transition.switch(NEW, deployment_id=12, expected_generation=OLD)

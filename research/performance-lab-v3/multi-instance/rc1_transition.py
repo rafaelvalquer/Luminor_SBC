@@ -82,16 +82,32 @@ class Transition:
         event.update(confirmed=True, proof=proof)
         atomic_json(path, journal)
 
-    def switch(self, target):
+    def deployment_path(self, deployment_id):
+        if type(deployment_id) is not int or not 0 < deployment_id < 2**63:
+            raise ValueError("identificador de deployment RC.1 inválido")
+        return self.journal / f"deployment-{deployment_id}.json"
+
+    def switch(self, target, *, deployment_id=None, expected_generation=None):
         with self.locked():
             if self.pending() is not None:
                 raise RuntimeError("recupere a transição RC.1 pendente antes de outra troca")
             previous = self.backend.selected()
+            if deployment_id is not None:
+                path = self.deployment_path(deployment_id)
+                if path.exists():
+                    raise RuntimeError("deployment RC.1 já registrado; consulte seu recibo")
+                if expected_generation != previous:
+                    raise RuntimeError("a geração anterior não corresponde à autorização")
+            else:
+                if expected_generation is not None:
+                    raise ValueError("geração esperada exige o identificador de deployment")
+                path = self.journal / f"{uuid.uuid4().hex}.json"
             self.validate_pair(previous, target)
             if previous == target:
                 raise ValueError("a revisão solicitada já está selecionada")
-            path = self.journal / f"{uuid.uuid4().hex}.json"
             journal = {"previous": previous, "target": target, "status": "pending", "events": []}
+            if deployment_id is not None:
+                journal["deployment_id"] = deployment_id
             atomic_json(path, journal)
             try:
                 self.replace(path, journal, previous, target)
@@ -130,12 +146,22 @@ class Transition:
         journal["status"] = "restored"
         atomic_json(path, journal)
 
-    def recover(self):
+    def recover(self, *, deployment_id=None):
         with self.locked():
+            bound_path = self.deployment_path(deployment_id) if deployment_id is not None else None
             pending = self.pending()
             if pending is None:
                 raise RuntimeError("nenhuma transição RC.1 pendente")
             path, journal = pending
+            if journal.get("deployment_id") != deployment_id or bound_path is not None and path != bound_path:
+                raise RuntimeError("a retomada exige o deployment vinculado ao diário")
             self.validate_pair(journal["previous"], journal["target"])
             self.restore(path, journal)
+            return journal
+
+    def receipt(self, deployment_id):
+        with self.locked():
+            journal = json.loads(self.deployment_path(deployment_id).read_bytes())
+            if journal.get("deployment_id") != deployment_id:
+                raise RuntimeError("identidade de deployment divergente no recibo")
             return journal

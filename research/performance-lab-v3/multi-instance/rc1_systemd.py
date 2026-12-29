@@ -309,9 +309,14 @@ def launch(backend, role, set_id):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("recover")
+    recover = sub.add_parser("recover")
+    recover.add_argument("--deployment-id", type=int)
+    receipt = sub.add_parser("receipt")
+    receipt.add_argument("deployment_id", type=int)
     switch = sub.add_parser("switch")
     switch.add_argument("revision")
+    switch.add_argument("--deployment-id", type=int)
+    switch.add_argument("--expected-generation")
     launcher = sub.add_parser("launch")
     launcher.add_argument("role", choices=("sip", "media"))
     launcher.add_argument("set_id", nargs="?", type=int, choices=MEDIA_UNITS)
@@ -335,7 +340,13 @@ def main():
     if os.geteuid() != 0:
         raise RuntimeError("troca RC.1 exige o controlador da VM")
     transaction = Transition(STATE, backend)
-    report = transaction.switch(args.revision) if args.command == "switch" else transaction.recover()
+    if args.command == "switch":
+        report = transaction.switch(args.revision, deployment_id=args.deployment_id,
+                                    expected_generation=args.expected_generation)
+    elif args.command == "recover":
+        report = transaction.recover(deployment_id=args.deployment_id)
+    else:
+        report = transaction.receipt(args.deployment_id)
     print(json.dumps(report))
 
 
