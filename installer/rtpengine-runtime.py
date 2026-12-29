@@ -153,8 +153,7 @@ def sip_sockets(path, media_bind, rtp_ranges):
     return list(dict.fromkeys(sockets))
 
 
-def media_pair(primary_path, standard_path, signaling_path=None):
-    primary, standard = map(read_pair_config, (primary_path, standard_path))
+def media_pair(primary, standard, signaling_path=None):
     validate_media_policy(primary)
     validate_deferred_media(primary)
     if any(key == "homer" or key.startswith("homer-") for key in primary):
@@ -187,6 +186,30 @@ def media_pair(primary_path, standard_path, signaling_path=None):
     return resources
 
 
+def verify_deferred_pair():
+    helper = Path(__file__).with_name("verify-w2-deferred-runtime.sh")
+    if subprocess.run(["/bin/bash", helper]).returncode:
+        raise ValueError("the installed RTCP W2 deferred engine pair did not verify")
+
+
+def standard_command(config, primary_path, mode):
+    if not DEFERRED_PAIR_RELEASE or mode != "USERSPACE":
+        raise ValueError("the Standard relay requires a paired W2 release in USERSPACE")
+    if os.environ.get("LUMINOR_RTCP_W2_DEFERRED", "0") != "0" or "LUMINOR_RTCP_CAPTURE_ID" in os.environ:
+        raise ValueError("the Standard relay cannot use the W2 capture environment")
+    primary, standard = map(read_pair_config, (primary_path, config))
+    media_pair(primary, standard)
+    verify_deferred_pair()
+    binary = media_binary()
+    if binary != str(LUMINOR_RTPENGINE):
+        raise ValueError("the Standard relay requires the packaged Luminor RTPengine")
+    launch = [binary, "--config-file=none", "--foreground", "--log-stderr", "--nftables-chain=", "--table=-1"]
+    launch.extend(f"--{key}={standard[key]}" for key in ("interface", "listen-ng", "port-min", "port-max"))
+    if "delete-delay" in standard:
+        launch.append(f"--delete-delay={int(standard['delete-delay'])}")
+    return launch, "Standard relay in userspace"
+
+
 def command(config, mode, instance=None):
     deferred = os.environ.get("LUMINOR_RTCP_W2_DEFERRED", "0")
     capture_id = os.environ.get("LUMINOR_RTCP_CAPTURE_ID")
@@ -195,9 +218,7 @@ def command(config, mode, instance=None):
     if deferred == "1" and (not DEFERRED_PAIR_RELEASE or not capture_id or instance is not None):
         raise ValueError("RTCP W2 deferred reoffers require the paired RTPengine and W2 capture")
     if DEFERRED_PAIR_RELEASE:
-        helper = Path(__file__).with_name("verify-w2-deferred-runtime.sh")
-        if subprocess.run(["/bin/bash", helper]).returncode:
-            raise ValueError("the installed RTCP W2 deferred engine pair did not verify")
+        verify_deferred_pair()
     settings = ConfigParser(interpolation=None, strict=instance is not None or deferred == "1")
     with config.open(encoding="utf-8") as stream:
         settings.read_file(stream)
@@ -261,6 +282,8 @@ def main():
     selection.add_argument("--rc2", choices=("reference", "optimized"))
     selection.add_argument("--check-standard-pair", type=Path, metavar="STANDARD_CONF",
                            help="validate both relay files and print their RTP resources")
+    selection.add_argument("--standard-for", type=Path, metavar="W2_CONF",
+                           help="launch the Standard relay paired with this W2 configuration")
     parser.add_argument("--signaling-config", type=Path, metavar="OPENSIPS_CFG",
                         help="check compiled SIP sockets with the relay pair")
     parser.add_argument("config", type=Path)
@@ -269,7 +292,8 @@ def main():
         parser.error("--signaling-config requires --check-standard-pair")
     if args.check_standard_pair is not None:
         try:
-            print(json.dumps(media_pair(args.config, args.check_standard_pair, args.signaling_config)))
+            primary, standard = map(read_pair_config, (args.config, args.check_standard_pair))
+            print(json.dumps(media_pair(primary, standard, args.signaling_config)))
         except (ConfigError, OSError, ValueError) as error:
             parser.exit(1, f"RTPengine pair: {error}\n")
         return
@@ -282,7 +306,10 @@ def main():
             from rtpengine_rc2 import INSTANCES, library_identity
             instance = INSTANCES[args.rc2]
             library_identity(instance)
-        launch, decision = command(args.config, mode, instance)
+        if args.standard_for is not None:
+            launch, decision = standard_command(args.config, args.standard_for, mode)
+        else:
+            launch, decision = command(args.config, mode, instance)
         if instance is not None:
             # Supply only the verified ELF, without changing dependency search paths.
             launch = ["/usr/bin/env", f"LD_PRELOAD={instance.library}", *launch]

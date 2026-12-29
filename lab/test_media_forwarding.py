@@ -126,6 +126,25 @@ class MediaForwardingTest(unittest.TestCase):
                                "codec-direction-limits=1,1,1,1\n", encoding="utf-8")
             secondary = base + "listen-ng=127.0.0.1:2224\nport-min=20400\nport-max=20599\n"
             standard.write_text(secondary, encoding="utf-8")
+            with patch.dict(runtime.os.environ, {}, clear=True), \
+                    patch.object(runtime, "verify_deferred_pair") as verify, \
+                    patch.object(runtime, "media_binary", return_value=str(runtime.LUMINOR_RTPENGINE)):
+                with self.assertRaisesRegex(ValueError, "requires a paired W2 release"):
+                    runtime.standard_command(standard, primary, "USERSPACE")
+                with patch.object(runtime, "DEFERRED_PAIR_RELEASE", True):
+                    launch, decision = runtime.standard_command(standard, primary, "USERSPACE")
+                    self.assertEqual(launch, [str(runtime.LUMINOR_RTPENGINE), "--config-file=none",
+                                             "--foreground", "--log-stderr", "--nftables-chain=", "--table=-1",
+                                             "--interface=192.0.2.20!198.51.100.20", "--listen-ng=127.0.0.1:2224",
+                                             "--port-min=20400", "--port-max=20599"])
+                    self.assertEqual(decision, "Standard relay in userspace")
+                    with patch.dict(runtime.os.environ, {"LUMINOR_RTCP_CAPTURE_ID": "271"}):
+                        with self.assertRaisesRegex(ValueError, "cannot use the W2 capture environment"):
+                            runtime.standard_command(standard, primary, "USERSPACE")
+                    standard.write_text(secondary + "delete-delay=008\n", encoding="utf-8")
+                    launch, _ = runtime.standard_command(standard, primary, "USERSPACE")
+                    self.assertEqual(launch[-1], "--delete-delay=8")
+                self.assertEqual(verify.call_count, 2)
             args = [sys.executable, "-B", str(ROOT / "installer/rtpengine-runtime.py"),
                     "--check-standard-pair", str(standard), str(primary)]
             result = subprocess.run(args, check=True, text=True, capture_output=True)
@@ -175,7 +194,7 @@ class MediaForwardingTest(unittest.TestCase):
                 with self.subTest(error=error):
                     standard.write_text(content, encoding="utf-8")
                     with self.assertRaisesRegex(ValueError, error):
-                        runtime.media_pair(primary, standard)
+                        runtime.media_pair(runtime.read_pair_config(primary), runtime.read_pair_config(standard))
 
     def test_standard_pair_rejects_ambiguous_relay_configuration(self):
         with TemporaryDirectory() as directory:

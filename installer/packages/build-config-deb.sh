@@ -280,6 +280,10 @@ if ((w2_deferred_pair)); then
     fi
     sed -i 's/^DEFERRED_PAIR_RELEASE = False$/DEFERRED_PAIR_RELEASE = True/' "$media_launcher"
     install -Dm0755 "$root/installer/verify-w2-deferred-runtime.sh" "$release/verify-w2-deferred-runtime.sh"
+    install -Dm0644 "$root/infrastructure/systemd/luminor-sbc-media-standard.service" \
+        "$stage/usr/lib/systemd/system/luminor-sbc-media-standard.service"
+    install -Dm0644 "$root/infrastructure/systemd/luminor-sbc-media.service.d/20-ng-owner.conf" \
+        "$stage/usr/lib/systemd/system/luminor-sbc-media.service.d/20-ng-owner.conf"
 fi
 install -Dm0644 "$root/installer/rtpengine_rc2.py" "$stage/usr/lib/luminor/sbc/rtpengine_rc2.py"
 install -Dm0644 "$root/infrastructure/nftables/render-firewall.py" "$stage/usr/lib/luminor/sbc/render-firewall.py"
