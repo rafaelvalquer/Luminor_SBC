@@ -1684,6 +1684,24 @@
     ],
     "independent_review": "PASS_EXPERIMENTAL",
     "preceding_stability_session": 18982,
+    "historical_attempt_recheck": {
+      "source_hashes_match": true,
+      "historical_profiles_sealed": false,
+      "historical_c2000_media_ports": [32000, 41999],
+      "c2000_first": "INVALID_TRUNCATED_RTP_SAMPLE_AND_LATE_HOST_INTERFERENCE",
+      "c2000_second": "INVALID_HOST_INTERFERENCE_AND_PRE_INTERFERENCE_RTP_P99_OVER_5_MS",
+      "c1800_quiet_diagnostic": {
+        "quality_decision": "FAILED_DIRECTIONAL_RTP_P99_5_MS",
+        "historical_media_ports": [32000, 41007],
+        "p99_directional_ms": [8.024, 5.232],
+        "ng_22252_gap_ms": 14.132,
+        "gap_start_s_after_sustained_start": 2.322,
+        "ingress_during_gap": 155,
+        "other_instance_egress_during_gap": 960,
+        "overlap_with_console_probe": true,
+        "causal_attribution": "UNPROVEN"
+      }
+    },
     "launch_preflight": {
       "classification": "INPUTS_PASS_REFERENCE_GATE_PENDING",
       "local_launcher": "run-rc1-g729-c2000-after-audit.ps1",
