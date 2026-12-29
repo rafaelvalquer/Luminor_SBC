@@ -49,8 +49,54 @@ def draw(filename, title, subtitle, rows, maximum, step, *, suffix="", footnote)
     (RESULTS / filename).write_text("\n".join(graphic) + "\n", encoding="utf-8", newline="\n")
 
 
+def draw_legacy_campaign(campaign):
+    references = campaign["historical_metrics"]
+    names = {"bridge": "Bridge", "pcma": "G.711 PCMA", "pcmu": "G.711 PCMU",
+             "g729": "G.729", "standard": "Standard", "luminor": "Luminor"}
+    result_keys = {"g729": "g729_attempt", **{mode: f"{mode}_result" for mode in names if mode != "g729"}}
+    results = {mode: campaign[key] for mode, key in result_keys.items()
+               if key in campaign and campaign[key]["classification"].startswith("PASS")}
+    blue, teal, gray = "#52729b", "#06756f", "#6b7280"
+
+    calls, cpu, memory, quality = [], [], [], []
+    for mode, name in names.items():
+        reference = references[mode]
+        calls.append((f"{name} · carga histórica", reference["calls"], gray))
+        if mode not in results:
+            continue
+        arm = results[mode]
+        calls.append((f"{name} · Perfil F aprovado", arm["calls_requested"], teal))
+        cpu.extend([(f"{name} · legado", reference["sbc_cpu_pct_four_vcpus"], blue),
+                    (f"{name} · Perfil F", arm["sbc_cpu_pct_four_vcpus"], teal)])
+        memory.extend([(f"{name} · legado", reference["rss_mib"], blue),
+                       (f"{name} · Perfil F", arm["rss_mib"], teal)])
+        quality.extend([(f"{name} · RTP p95", arm["max_rtp_directional_p95_ms"], blue),
+                        (f"{name} · RTP p99", arm["max_rtp_directional_p99_ms"], teal),
+                        (f"{name} · Jitter p95", arm["max_rtp_leg_jitter_sample_p95_ms"], blue),
+                        (f"{name} · Jitter p99", arm["max_rtp_leg_jitter_sample_p99_ms"], teal)])
+
+    draw("campanha-legado-chamadas.svg", "Campanha Ryzen · chamadas simultâneas",
+         "Carga histórica e patamares com SIP, RTP, CDR e drenagem auditados",
+         calls, 2200, 200, footnote="O gráfico mostra cargas diretamente exercidas, com janelas de 60 s ou 300 s.")
+    if cpu:
+        draw("campanha-legado-cpu.svg", "Campanha Ryzen · CPU do SBC",
+             "Percentual das quatro vCPUs no legado e no Perfil F", cpu, 100, 20, suffix="%",
+             footnote="Gerador, serviços e instrumentos diferem entre o legado e o Perfil F.")
+        draw("campanha-legado-memoria.svg", "Campanha Ryzen · memória RSS do SBC",
+             "RSS somado dos processos do SBC por rodada", memory, 500, 100, suffix=" MiB",
+             footnote="O RSS somado pode contar páginas compartilhadas em mais de um processo.")
+        highest = max(value for _, value, _ in quality)
+        limit = max(15, 5 * (int(highest / 5) + 1))
+        draw("campanha-legado-latencia-jitter.svg", "Campanha Ryzen · latência e jitter",
+             "Maior valor dos percentis calculados por direção nos recortes do Perfil F",
+             quality, limit, 5, suffix=" ms",
+             footnote="A distribuição é amostral. RTCP requer prova complementar.")
+
+
 def main():
     state = json.loads((RESULTS.parent / "EXECUTION_STATE.json").read_text(encoding="utf-8"))
+    if "legacy_competition_campaign" in state and "historical_metrics" in state["legacy_competition_campaign"]:
+        draw_legacy_campaign(state["legacy_competition_campaign"])
     native = state["ryzen_native_g729_c600_pair_approved"]
     refined = state["ryzen_native_g729_c624_pair_approved"]
     sustained = state["ryzen_native_g729_c624_w300_control_230608"]

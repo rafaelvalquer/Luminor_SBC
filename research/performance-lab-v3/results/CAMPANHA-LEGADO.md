@@ -36,7 +36,7 @@ O executor nativo aceita quatro shards SIPp para entregar 500 chamadas exatas, 1
 | --- | ---: | --- | --- | ---: | --- | --- | --- |
 | Bridge | 2.000 / 300 s | 2×2 e 4×1 em avaliação | — | 81,076% | — | — | O 4×1 histórico do Perfil F em c2000 foi inválido. O mesmo perfil excedeu 5 ms em c1000. O resultado de 2×2 em c2000 segue pendente. |
 | G.711 PCMA | 500 / 60 s | 2×2 | — | 36,953% | — | — | Pendente no patamar exato |
-| G.711 PCMU | 500 / 60 s | 2×2 | — | 36,072% | — | — | Pendente no patamar exato. A aprovação anterior foi em c496. |
+| G.711 PCMU | 500 / 60 s | 2×2, 500 / 60 s | 0 no ponto obrigatório | 36,072% | 21,801% | 354,18 MiB RSS | PASS RTP/SIP/CDR e drenagem. Sem prova RTCP nos recortes. |
 | Pass-through G.729 | 500 / 60 s | 4×1, 500 / 60 s | 0 no ponto obrigatório | 36,165% | 17,712% | 421,84 MiB RSS | PASS RTP/SIP/CDR e drenagem. Sem prova RTCP nos recortes. |
 | Transcoding Standard | 200 / 60 s | Reference 1×4 | — | 33,525% | — | — | O novo executor e os gates passaram offline. Falta a rodada c200. |
 | Transcoding Luminor | 200 / 60 s | Optimized 1×4 | — | 31,402% | — | — | ELF interno Optimized verificado. Falta a rodada c200. |
@@ -67,3 +67,17 @@ Standard e Luminor usam o executor `8aa388c7` com `LUMINOR_NATIVE_RC2_ROOT` apon
 O SBC completo processou 1.152 chamadas a 10 CAPS, com média de 501,033 ativas e zero sessões residuais. Os sete gates e a validação monotônica SIP/NG, mídia e CDR passaram. O replay contínuo conciliou 11.520.002 registros RTP em 2.164 direções estáveis. Os três recortes passaram em integridade, perda, duplicação e reordenação. Os maiores p95 e p99 de encaminhamento por direção nos recortes foram 0,992 e 1,292 ms. O maior p95/p99 de jitter por perna foi 10,030/12,091 ms. Os recortes não contêm SR/RR e não verificam o encaminhamento RTCP.
 
 O SBC usou 14,169 µs de CPU por pacote NG. O RSS foi de 421,84 MiB e o PSS amostrado chegou a 270,18 MiB. A carga nominal foi de 125 chamadas por vCPU e 0,844 MiB de RSS por chamada. O SIP p99 foi de 24,835 ms. A coluna de CPU histórica usa outro conjunto de serviços, SIPp e instrumentação. A evidência pareada da economia de CPU continua sendo a rodada c624/300 s. [Manifesto e auditorias](../EXECUTION_STATE.json)
+
+### G.711 PCMU c500/60 s · 2×2
+
+O PCMU manteve 501,025 chamadas ativas em média, concluiu 1.152 a 10 CAPS e drenou a zero. O replay contínuo passou em 11.520.002 registros RTP, com 2.162 direções estáveis. SIP/NG monotônico, payload amostral e CDR passaram. O p99 SIP foi de 16,577 ms. Os maiores p95/p99 RTP por direção foram 0,667/1,975 ms e, para jitter por perna nos recortes, 9,375/11,101 ms. O SBC usou 17,440 µs de CPU por pacote NG e 354,18 MiB de RSS, ou 0,708 MiB por chamada nominal. Os recortes não contêm SR/RR. [Evidência](../EXECUTION_STATE.json)
+
+## Gráficos
+
+![Chamadas simultâneas](campanha-legado-chamadas.svg)
+
+![CPU do SBC](campanha-legado-cpu.svg)
+
+![Memória RSS](campanha-legado-memoria.svg)
+
+![Latência e jitter](campanha-legado-latencia-jitter.svg)

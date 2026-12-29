@@ -94,7 +94,76 @@
       "decoder": "ffmpeg G729 available in the native rootfs",
       "command_suffix": "standard|luminor 200 60 1 10"
     },
-    "report": "results/CAMPANHA-LEGADO.md"
+    "report": "results/CAMPANHA-LEGADO.md",
+    "historical_metrics": {
+      "bridge": {
+        "calls": 2000,
+        "sbc_cpu_pct_four_vcpus": 81.076,
+        "rss_mib": 351.83,
+        "max_rtp_directional_p99_ms": 10.288
+      },
+      "pcma": {
+        "calls": 500,
+        "sbc_cpu_pct_four_vcpus": 36.953,
+        "rss_mib": 224.64,
+        "max_rtp_directional_p99_ms": 0.085
+      },
+      "pcmu": {
+        "calls": 500,
+        "sbc_cpu_pct_four_vcpus": 36.072,
+        "rss_mib": 222.83,
+        "max_rtp_directional_p99_ms": 0.072
+      },
+      "g729": {
+        "calls": 500,
+        "sbc_cpu_pct_four_vcpus": 36.165,
+        "rss_mib": 225.39,
+        "max_rtp_directional_p99_ms": 0.206
+      },
+      "standard": {
+        "calls": 200,
+        "sbc_cpu_pct_four_vcpus": 33.525,
+        "rss_mib": 435.14,
+        "max_rtp_directional_p99_ms": 58.283
+      },
+      "luminor": {
+        "calls": 200,
+        "sbc_cpu_pct_four_vcpus": 31.402,
+        "rss_mib": 403.14,
+        "max_rtp_directional_p99_ms": 60.524
+      }
+    },
+    "pcmu_result": {
+      "classification": "PASS_FULL_SBC_RTP_SIP_CDR",
+      "codec": "PCMU",
+      "topology": "2x2",
+      "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g711-pcmu-c500-w60-2x2-campaign-20261229-003514",
+      "audit_directory": "audit.GeNyEJ7U",
+      "calls_requested": 500,
+      "duration_s": 60,
+      "caps_observed": 10.0,
+      "calls_completed": 1152,
+      "calls_active_avg": 501.025,
+      "residual_sessions": 0,
+      "result_sha256": "7e5cdf93c72cbe20794e1e57ef7977c1ac9d746d54467b109cd8ce813694de44",
+      "wire_audit_sha256": "acff992be2ec89828cc9993a16e5912ebd11eea32236c02b4787e578de69e8f5",
+      "clock_audit_sha256": "cb91b839a7a641add8a33eec3ccf0d5bf9ec97571d9f2d2492a75393b0d90abb",
+      "local_host_sha256": "c022808c4e099c5a20db2d5ab3aecd8c7864602bbcbf3e8f1ea3ced314aa55e7",
+      "external_host_sha256": "c7b758d4afdc0c50b9b1050c89015b63d0437b4876c8d9fad8409afa5dd23d69",
+      "sampled_jitter_rtcp_sha256": "b356f3bc4dc2add5b8304f748b76ff0e206706686ae259ca359d9a76cdaf1e44",
+      "rtp_records": 11520002,
+      "stable_rtp_directions": 2162,
+      "sbc_cpu_pct_four_vcpus": 21.801,
+      "sbc_cpu_us_per_ng_packet": 17.439696613682077,
+      "rss_mib": 354.18,
+      "pss_peak_sampled_bytes": 267738112,
+      "sip_p99_ms": 16.577,
+      "max_rtp_directional_p95_ms": 0.667,
+      "max_rtp_directional_p99_ms": 1.975,
+      "max_rtp_leg_jitter_sample_p95_ms": 9.375,
+      "max_rtp_leg_jitter_sample_p99_ms": 11.101,
+      "rtcp_sr_rr_in_payload_samples": 0
+    }
   },
   "ryzen_native_g729_c640_cdr_contention": {
     "classification": "INVALID_MEASUREMENT_CAPACITY_FIRST_DIAGNOSTIC_SAMPLE_VALID",
