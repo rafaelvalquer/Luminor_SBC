@@ -38,7 +38,7 @@ O executor nativo aceita quatro shards SIPp para entregar 500 chamadas exatas, 1
 | G.711 PCMA | 500 / 60 s | 2×2, 500 / 60 s | 0 no ponto obrigatório | 36,953% | 21,424% | 352,71 MiB RSS | PASS RTP/SIP/CDR e drenagem. Sem prova RTCP nos recortes. |
 | G.711 PCMU | 500 / 60 s | 2×2, 500 / 60 s | 0 no ponto obrigatório | 36,072% | 21,801% | 354,18 MiB RSS | PASS RTP/SIP/CDR e drenagem. Sem prova RTCP nos recortes. |
 | Pass-through G.729 | 500 / 60 s | 4×1, 500 / 60 s | 0 no ponto obrigatório | 36,165% | 17,712% | 421,84 MiB RSS | PASS RTP/SIP/CDR e drenagem. Sem prova RTCP nos recortes. |
-| Transcoding Standard | 200 / 60 s | Reference 1×4 | — | 33,525% | — | — | Primeira rodada inválida por perda do monitor. Replays diagnósticos passaram. |
+| Transcoding Standard | 200 / 60 s | Reference 1×4 | — | 33,525% | — | — | Primeira rodada inválida por perda do monitor. Segunda rodada inválida por dois recortes com chamada em drenagem. |
 | Transcoding Luminor | 200 / 60 s | Optimized 1×4, 200 / 60 s | 0 no ponto obrigatório | 31,402% | 20,424% | 341,87 MiB RSS | PASS de RTP, tons, SIP, CDR e drenagem. Sem prova RTCP nos recortes. |
 
 Os pares de G.729 em c624/300 s demonstram economia de CPU à mesma carga e preservam a decisão anterior. O gráfico documenta esse resultado separadamente da competição nos patamares históricos. [Comparação sustentada](CONSOLIDACAO-FINAL.md#g729-c624-por-cinco-minutos-no-ryzen)
@@ -79,6 +79,10 @@ O PCMA manteve média de 501,025 ativas, concluiu 1.152 chamadas a 10 CAPS e dre
 ### Standard c200/60 s · primeira rodada inválida
 
 O Standard executou com 404 pernas transcodificadas registradas e 852 chamadas concluídas. O observador local perdeu a condição de bancada confiável ao final da rodada. Preserve a tentativa como inválida para capacidade. O replay posterior conciliou os 852 DELETEs e 3.408.002 registros RTP sem falta de pares, duplicação ou reordenação nos fluxos observados. Os três recortes tonais passaram com o decoder de referência. O maior p99 por direção foi de 20,875 ms na ida e 20,679 ms na volta. O vínculo de 72.067 pacotes comprovou um deslocamento constante de +80 ticks na saída G.729, com SSRC e sequência preservados e sem deslocamento na volta. Os contadores SSRC de ingress registraram um evento adicional de payload por pacote, com a contagem no fio confirmada pelos contadores do stream. [Artefatos](../EXECUTION_STATE.json)
+
+### Standard c200/60 s · segunda rodada
+
+A segunda rodada Standard da revisão `4f2e30ce` completou 852 chamadas, com 404 pernas transcodificadas e drenagem a zero. O executor a classificou como inválida porque dois recortes incluíram um diálogo em drenagem com um único par RTP. O corretivo `f341bf15` exige as duas direções nos diálogos ativos no recorte inteiro e preserva o pareamento e a continuidade de todos os pacotes, inclusive durante a drenagem. Cinco regressões de mídia passaram. Falta validar os recortes ou repetir o Standard com o corretivo, depois do Bridge. O resultado bruto se encontra em `transcoding-standard-c200-w60-1x4-campaign-20261229-010342/bridge/result.json`, SHA-256 `de61b1f1bbd33e07c8bda0a86fa6d6ce7bb867a7208f2a48ac74e5af0547c78f`. [Corretivo](https://github.com/rafaelvalquer/Luminor_SBC/commit/f341bf15)
 
 ### Luminor RC.2 c200/60 s · Optimized 1×4
 

@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O Bridge 2×2 iniciou c2000/300 s a 10 CAPS no Ryzen com quatro CPUs SBC e quatro shards SIPp, revisão `a5278071`. O emulador Windows já havia saído e o preflight observou a bancada livre. A segunda rodada Standard da revisão `4f2e30ce` completou 852 chamadas, com 404 pernas transcodificadas e drenagem a zero. O executor a classificou como inválida porque dois recortes incluíram um diálogo em drenagem com um único par RTP. O corretivo `f341bf15` exige as duas direções nos diálogos ativos no recorte inteiro e preserva o pareamento e a continuidade de todos os pacotes, inclusive durante a drenagem. Cinco regressões de mídia passaram. Falta validar os recortes ou repetir o Standard com o corretivo, depois do Bridge. [Campanha](results/CAMPANHA-LEGADO.md)
+
 O Luminor RC.2 Optimized no Perfil F 1×4 passou c200/60 s a 10 CAPS. As 852 chamadas foram concluídas e o inventário drenou a zero. O replay conferiu 3.408.002 registros RTP, três recortes tonais, ordem SIP/NG, CDR e os monitores. O Standard será repetido na mesma revisão de execução `4f2e30ce`. [Campanha](results/CAMPANHA-LEGADO.md)
 
 PCMU e PCMA 2×2 passaram em c500/60 s a 10 CAPS, com 1.152 chamadas concluídas por variante e zero sessões residuais. P99 RTP direcional de até 1,975 ms em PCMU e 1,153 ms em PCMA. Os replays verificaram SIP/NG, RTP e CDR. A fixture não gerou SR/RR nos recortes observados. Próximo ponto é Standard c200/60 s seguido de Luminor. [Campanha](results/CAMPANHA-LEGADO.md)
