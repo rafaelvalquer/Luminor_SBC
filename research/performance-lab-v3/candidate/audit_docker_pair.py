@@ -7,9 +7,10 @@ from datetime import datetime
 import json
 from pathlib import Path
 import re
+import sys
 
 from audit_p4 import replay_window
-from run import digest
+from run import REPO, digest
 from scenarios import P4_CODEC_BY_MODE
 
 
@@ -20,6 +21,34 @@ NATIVE_MACHINE = "ryzen-wsl2-native"
 
 def read_json(path):
     return json.loads(path.read_bytes())
+
+
+def inspect_rc1_revision(bridge, result):
+    cfg = bridge / "opensips.cfg"
+    artifact = cfg.read_bytes() if cfg.is_file() else b""
+    manifest = bridge / "rc1-revision.json"
+    expected = result["p4"].get("rc1_revision_sha256")
+    effective = result["p4"].get("rc1_effective_config_sha256")
+    marked = artifact.startswith(b"# luminor-requires: rc1-g729-lab-v1\n")
+    if not (expected is not None or effective is not None or manifest.exists() or marked):
+        return {}  # Older RC.1 runs precede the seal.
+    if not result["p4"].get("rc1_ports") or not (expected and effective and manifest.is_file() and marked):
+        raise ValueError("selo ou configuração efetiva RC.1 ausente ou incompatível com o perfil")
+    sys.path.insert(0, str(REPO / "research/performance-lab-v3/multi-instance"))
+    from rc1_revision import verify_effective_config, verify_revision
+
+    sealed = (bridge / "opensips.rc1.cfg").read_bytes()
+    verify_revision((bridge / "profile.json").read_bytes(), (bridge / "opensips.base.cfg").read_bytes(),
+                    sealed, manifest.read_bytes(), expected, result["parameters"]["sbc_cpus"],
+                    result["hashes_inputs"], cdr_nice=result["p4_full_services"].get("cdr_nice", 0))
+    if digest(cfg) != effective or effective != result["config_sha256"]:
+        raise ValueError("configuração efetiva RC.1 diverge da rodada auditada")
+    verify_effective_config(sealed, artifact)
+    topology = read_json(manifest)["media"]
+    if (result["p4"]["daemons"] != topology["daemons"]
+            or result["p4"]["ingress_trunk_sets"] != topology["trunk_sets"]):
+        raise ValueError("topologia observada diverge da revisão RC.1 selada")
+    return {"rc1_revision_sha256": expected, "rc1_effective_config_sha256": effective}
 
 
 def reject_observed_host_contention(path, window, *, require_coverage=False, native=False, external=False):
@@ -147,6 +176,8 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
             or wire["inputs_sha256"]["bridge"]["result.json"] != digest(bridge_path)):
         raise ValueError(f"{audit}: o replay deve comprovar o mesmo resultado P4 e ambiente")
 
+    rc1_evidence = inspect_rc1_revision(bridge_path.parent, result)
+
     recorder_path = run / "wire/recorder.json"
     recorder = read_json(recorder_path)
     if wire["inputs_sha256"]["recorder"]["recorder.json"] != digest(recorder_path):
@@ -234,6 +265,7 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
             or container["memory_events_delta"]["oom_kill"] != 0):
         raise ValueError(f"{audit}: escopo do contêiner incompleto, com throttling ou OOM")
     return {
+        **rc1_evidence,
         "audit": str(audit), "instances": instances, "mode": result["mode"],
         "start": result["started_utc"], "end": result["ended_utc"],
         "result_sha256": wire["inputs_sha256"]["bridge"]["result.json"], "wire_audit_sha256": digest(audit / "wire.out"),

@@ -993,12 +993,23 @@ def main() -> int:
                        modules_dir, rc2, relay_line)
     if p4_layout:
         cfg_path = out / "opensips.cfg"
-        cfg_path.write_text(p4_layout.render(cfg_path.read_text(encoding="utf-8")), encoding="utf-8")
         result["p4"] = p4_layout.evidence()
         result["p4"]["port_reserve_pct"] = args.p4_port_reserve_pct
         if args.p4_rc1_ports:
+            from rc1_revision import digest_bytes, seal_revision
+
+            base = cfg_path.read_bytes()
+            artifact, manifest = seal_revision(profile_path.read_bytes(), base, relay_cpus, hashes_inputs,
+                                               cdr_nice=args.p4_cdr_nice)
+            (out / "opensips.base.cfg").write_bytes(base)
+            (out / "opensips.rc1.cfg").write_bytes(artifact)
+            cfg_path.write_bytes(artifact)
+            (out / "rc1-revision.json").write_bytes(manifest)
+            result["p4"]["rc1_revision_sha256"] = digest_bytes(manifest)
             result["p4"]["rc1_ports"] = True
             result["p4"]["ephemeral_port_range"] = [ephemeral_min, ephemeral_max]
+        else:
+            cfg_path.write_text(p4_layout.render(cfg_path.read_text(encoding="utf-8")), encoding="utf-8")
     if rc2:
         # O modulo rtpengine faz health-check de todos os sockets declarados.
         # Remove o socket RC.2 nao utilizado nesta rodada para nao desabilitar
@@ -1300,6 +1311,14 @@ def main() -> int:
             sip_prefix = services.sip_prefix
             sip_pid = services.sip_pid
             sip_config = services.sip_config
+        if args.p4_rc1_ports:
+            from rc1_revision import verify_effective_config
+
+            effective = sip_config.read_bytes()
+            verify_effective_config((out / "opensips.rc1.cfg").read_bytes(), effective)
+            result["p4"]["rc1_effective_config_sha256"] = digest_bytes(effective)
+            if result["p4"]["rc1_effective_config_sha256"] != result["config_sha256"]:
+                raise ValueError("configuração RC.1 do processo difere da cópia em evidência")
         if args.sip_process_order:
             library = args.sip_process_order.resolve(strict=True)
             result["sip_process_order"] = {"library_sha256": digest(library)}

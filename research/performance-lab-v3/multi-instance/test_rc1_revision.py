@@ -1,0 +1,53 @@
+import json
+import unittest
+
+from bridge_config import ENGAGE, INIT, SOCKET
+from rc1_revision import ENGINE_INPUTS, MARKER, digest_bytes, seal_revision, verify_effective_config, verify_revision
+
+
+class RC1RevisionTest(unittest.TestCase):
+    profile = b'{"schema_version":1}\n'
+    base = "\n".join((SOCKET, "    # END ingress policy", "    # END destination policy", ENGAGE, INIT, "")).encode()
+    cpus = [16, 18, 20, 22]
+    hashes = {key: "a" * 64 for key in ENGINE_INPUTS}
+
+    def test_seal_is_stable_and_keeps_the_observed_ng_topology(self):
+        artifact, manifest = seal_revision(self.profile, self.base, self.cpus, self.hashes, cdr_nice=5)
+        self.assertTrue(artifact.startswith(MARKER))
+        self.assertEqual(
+            seal_revision(self.profile, self.base, self.cpus, dict(reversed(tuple(self.hashes.items()))), cdr_nice=5),
+            (artifact, manifest),
+        )
+        media = json.loads(manifest)["media"]
+        self.assertEqual([d["ng_port"] for d in media["daemons"]], [22250, 22251, 22252, 22253])
+        self.assertEqual([d["cpus"] for d in media["daemons"]], [[16], [18], [20], [22]])
+        self.assertEqual(media["trunk_sets"], {f"pbx_{i}": 50 + i for i in range(4)})
+        verify_revision(self.profile, self.base, artifact, manifest, digest_bytes(manifest),
+                        self.cpus, self.hashes, cdr_nice=5)
+
+    def test_rejects_edit_or_splice_even_if_the_new_manifest_has_a_valid_digest(self):
+        artifact, manifest = seal_revision(self.profile, self.base, self.cpus, self.hashes, cdr_nice=5)
+        swapped = manifest.replace(b'"ng_port":22253', b'"ng_port":22252')
+        cases = (
+            (self.profile, artifact.replace(b"22253", b"22252"), manifest, digest_bytes(manifest), self.cpus),
+            (self.profile, artifact, swapped, digest_bytes(swapped), self.cpus),
+            (self.profile, artifact, manifest, digest_bytes(swapped), self.cpus),
+            (b"{}", artifact, manifest, digest_bytes(manifest), self.cpus),
+            (self.profile, artifact, manifest, digest_bytes(manifest), [18, 16, 20, 22]),
+        )
+        for index, (profile, sip, layout, expected, cpus) in enumerate(cases):
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                verify_revision(profile, self.base, sip, layout, expected, cpus, self.hashes, cdr_nice=5)
+
+    def test_refuses_an_invalid_base_or_missing_component(self):
+        for base, hashes in ((b"", self.hashes), (MARKER + self.base, self.hashes), (self.base, {})):
+            with self.subTest(base=base), self.assertRaises(ValueError):
+                seal_revision(self.profile, base, self.cpus, hashes, cdr_nice=5)
+
+    def test_effective_artifact_allows_cdr_overlay_but_rejects_media_edit(self):
+        sealed, _ = seal_revision(self.profile, self.base, self.cpus, self.hashes, cdr_nice=5)
+        post_overlay = sealed + b'loadmodule "cfgutils.so"\n'
+        verify_effective_config(sealed, post_overlay)
+        for modified in (post_overlay.replace(b"22253", b"22252"), post_overlay[len(MARKER):]):
+            with self.assertRaisesRegex(ValueError, "roteamento"):
+                verify_effective_config(sealed, modified)

@@ -13,9 +13,13 @@ var ErrDeploymentUnavailable = errors.New("revision requires approval or another
 var ErrDeploymentState = errors.New("deployment is no longer in the expected state")
 var ErrActiveDeploymentChanged = errors.New("active deployment changed since review")
 var ErrRC2MediaDraft = errors.New("RC.2 media drafts cannot be deployed")
+var ErrRC1MediaDraft = errors.New("RC.1 laboratory media drafts cannot be deployed")
 
 func CheckDeployableArtifact(artifact string) error {
 	for line := range strings.SplitSeq(artifact, "\n") {
+		if strings.TrimSpace(line) == "# luminor-requires: rc1-g729-lab-v1" {
+			return ErrRC1MediaDraft
+		}
 		if line == "# luminor-requires: rc2-media-draft-v1" {
 			return ErrRC2MediaDraft
 		}

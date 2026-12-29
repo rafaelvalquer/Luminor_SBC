@@ -139,6 +139,27 @@ func TestDeploymentGeneration(t *testing.T) {
 		state.Active == nil || state.Active.ID != rollback.ID || state.Active.RevisionID != revisions[0] {
 		t.Fatalf("stale request changed history: %+v, %v", state, err)
 	}
+	var mediaDraft int64
+	if err := pool.QueryRow(ctx, `
+		WITH revision AS (
+			INSERT INTO luminor.configuration_revisions
+				(description, profile, profile_sha256, opensips_config, opensips_sha256)
+			VALUES ('RC.1 laboratory topology', convert_to('{}', 'UTF8'), repeat('0', 64),
+				'# luminor-requires: rc1-g729-lab-v1', repeat('0', 64)) RETURNING id
+		)
+		INSERT INTO luminor.configuration_validations (revision_id, result)
+		SELECT id, 'approved' FROM revision RETURNING revision_id`).Scan(&mediaDraft); err != nil {
+		t.Fatal(err)
+	}
+	for _, operation := range []string{"publish", "rollback"} {
+		if _, err := store.RequestDeployment(ctx, mediaDraft, actor, operation, true, &rollback.ID); !errors.Is(err, ErrRC1MediaDraft) {
+			t.Fatalf("%s returned %v for approved RC.1 draft", operation, err)
+		}
+	}
+	state, err = store.GetDeploymentState(ctx)
+	if err != nil || state.Active == nil || state.Latest == nil || state.Active.ID != rollback.ID || state.Latest.ID != rollback.ID {
+		t.Fatalf("refused draft changed the deployment history: %+v, %v", state, err)
+	}
 	failed := request(revisions[1], rollback.ID, "publish")
 	complete(failed, "failed")
 	state, err = store.GetDeploymentState(ctx)

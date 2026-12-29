@@ -317,6 +317,8 @@ func requestDeployment(store configuration.Store, operation string) http.Handler
 		switch {
 		case errors.Is(err, configuration.ErrActiveDeploymentChanged):
 			jsonResponse(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "active_deployment_changed"})
+		case errors.Is(err, configuration.ErrRC1MediaDraft):
+			jsonResponse(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "rc1_media_draft"})
 		case errors.Is(err, configuration.ErrRC2MediaDraft):
 			jsonResponse(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "rc2_media_draft"})
 		case errors.Is(err, configuration.ErrDeploymentUnavailable):

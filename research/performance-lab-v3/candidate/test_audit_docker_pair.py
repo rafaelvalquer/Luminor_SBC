@@ -4,10 +4,22 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from audit_docker_pair import clock_identity, compare, inspect, reject_observed_host_contention
+from audit_docker_pair import clock_identity, compare, inspect, inspect_rc1_revision, reject_observed_host_contention
 
 
 class DockerPairTest(unittest.TestCase):
+    def test_rc1_seal_cannot_be_hidden_by_disabling_opt_in(self):
+        with TemporaryDirectory() as directory:
+            bridge = Path(directory)
+            (bridge / "opensips.cfg").write_bytes(b"# luminor-requires: rc1-g729-lab-v1\n")
+            with self.assertRaisesRegex(ValueError, "incompatível"):
+                inspect_rc1_revision(bridge, {"p4": {"rc1_ports": False}})
+            (bridge / "opensips.cfg").write_bytes(b"# ordinary config\n")
+            self.assertEqual(inspect_rc1_revision(bridge, {"p4": {"rc1_ports": True}}), {})
+            (bridge / "rc1-revision.json").write_bytes(b"{}")
+            with self.assertRaisesRegex(ValueError, "incompatível"):
+                inspect_rc1_revision(bridge, {"p4": {"rc1_ports": True}})
+
     def test_native_coverage_requires_order_and_rejects_contention(self):
         with TemporaryDirectory() as directory:
             log = Path(directory) / "native-host-observations.tsv"
