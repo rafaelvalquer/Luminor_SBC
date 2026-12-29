@@ -299,6 +299,12 @@ if [[ -n $trial_pid ]] || ! kill -0 "$monitor_pid" || ! bash "$here/sample-nativ
     "$evidence/native-host-observations.tsv"; then
     printf 'Observação do host interrompida ou com concorrência. Consulte native-host-observations.tsv.\n' \
         | tee "$evidence/invalidated-host-observation.txt" >&2
+    # Após sair o último SIPp, dê aos gravadores tempo limitado para fechar a evidência privada.
+    if [[ -n $trial_pid && -f $root/scratch/bridge/traffic-ended ]] &&
+       timeout 120 tail --pid="$trial_pid" --sleep-interval=.2 -f /dev/null; then
+        wait "$trial_pid" || true
+        trial_pid=
+    fi
     exit 2
 fi
 exit "$trial_status"

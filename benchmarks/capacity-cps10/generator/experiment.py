@@ -1755,6 +1755,9 @@ def main() -> int:
                 result["events"].append(f"{name}_generator_exit_rc_{rc}")
             if is_rtpcheck_exit(rc) and name not in sipp_rtpcheck_warnings:
                 sipp_rtpcheck_warnings.append(name)
+        if (args.machine == "ryzen-wsl2-native" and args.p4_full_services
+                and all(code is not None for code in (*uac_rcs.values(), *uas_rcs.values()))):
+            (out / "traffic-ended").touch(exist_ok=False)
         if args.sipp_start_probe:
             for name, evidence in result["sipp_start_probe"]["uas"].items():
                 probe = processes[f"{name}_start_probe"]
