@@ -26,6 +26,14 @@ Os IDs de revisão e de operação são distintos. `config deployment --current`
 
 Em `sip_listeners`, declare cada endereço local, porta e transporte. Se o trunk usa NAT, registre também o endereço e a porta anunciados nesse listener. Selecione o listener pelo campo `listener` do trunk e mantenha o bind principal no `listener` do perfil. Provisione os endereços e VLANs no Debian antes de publicar. O Node Agent informa o inventário observado do host. Para trunks UDP ou TCP com FQDN, confirme o IPv4 aprovado no rascunho e registre a associação em `resolved_endpoints`. Siga os requisitos de [IP público direto](#ip-público-direto) para trunk com IPv4 público. Mudanças de associação passam por uma nova revisão. [Contrato da revisão](../development/v0.1.0-finalization.md#gates-de-promoção)
 
+### Atualização dos pacotes W2
+
+Em uma janela de manutenção, valide o bundle de destino e o de retorno com `luminorctl upgrade --check --release-dir DIRETÓRIO --manifest-sha256 SHA256_DO_MANIFESTO`. Guarde os pacotes anteriores e verifique o backup da configuração, do PostgreSQL e dos journals. Registre as versões instaladas e confira com `luminorctl --json media sessions` que a mídia drenou antes de parar as engines.
+
+Simule com `apt-get -s install`, passando na mesma operação os caminhos absolutos dos três arquivos do bundle para `luminor-sbc-config`, `luminor-sbc-opensips-modules` e `luminor-sbc-rtpengine`. Confira que o APT selecionou as versões do manifesto e que a transação cabe na janela. Pare a sinalização, depois a mídia. Aplique a transação com os mesmos arquivos, execute `systemctl daemon-reload` e inicie mídia e sinalização. Confira as versões dos três pacotes, a saúde, os registros já persistidos e uma nova chamada.
+
+Para retornar à versão anterior, drene as sessões e repita a sequência com os três pacotes de retorno e a opção `--allow-downgrades` do APT. A alteração de revisão de roteamento continua disponível em [Publicação e rollback](#publicação-e-rollback). [Prova do upgrade e do rollback W2](v0.1.0-qualification-report.md#upgrade-pareado-e-rollback-de-fdc94b59)
+
 ### Diagnóstico de chamadas e recuperação
 
 No SBC, confira as engines, a resposta NG e as sessões de mídia observadas no momento do incidente.
