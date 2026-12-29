@@ -253,8 +253,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
     actions = {}
     with ExitStack() as stack:
         mi_server = None
-        if args.daemon_failure_mi_module is not None:
-            module = args.daemon_failure_mi_module
+        module = args.daemon_failure_mi_module or args.drain_mi_module
+        if module is not None:
             if (not module.is_file() or module.name != "mi_datagram.so"
                     or not re.fullmatch(r'/[^"\\\x00-\x1f]+', str(module))):
                 raise ValueError("Módulo MI inválido para a fixture.")
@@ -403,6 +403,7 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         inventory = None
         hold_measurements = {}
         cleanup_path = args.out / "sip-cleanup.json"
+        drain_proof = None
         if args.daemon_failure:
             os.sched_setaffinity(0, gen_cpus)
             try:
@@ -470,8 +471,32 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                 clocks["launcher"] = process_cpu_ticks(os.getpid())
                 hold_measurements[edge] = {"monotonic": time.monotonic(), "rounds": rounds, "cpu_ticks": clocks}
 
+            if args.drain_mi_module is not None:
+                from rc1_drain import ActiveDialogs, drain_snapshot, require_drained
+                drain_proof = {}
+                if mi_server is None:
+                    raise RuntimeError("A prova de drenagem exige MI privado.")
+
             def observe_inventory(phase, expected):
                 nonlocal active_projection
+                if drain_proof is not None and phase in ("initial", "established"):
+                    observed = drain_snapshot(mi_server, ports)
+                    drain_proof[phase] = observed
+                    if phase == "initial":
+                        require_drained(observed)
+                    else:
+                        if any(observed["media"][str(port)]["sessions"] != len(expected[port]) for port in ports):
+                            raise RuntimeError("snapshot NG não cobre todas as sessões esperadas")
+                        if not observed["sip_after"]["entities"] or not observed["sip_after"]["tuples"]:
+                            raise RuntimeError("snapshot MI não detectou os diálogos ativos")
+                        try:
+                            require_drained(observed)
+                        except ActiveDialogs:
+                            drain_proof["active_refused"] = True
+                        else:
+                            raise RuntimeError("o gate de drenagem aceitou chamadas ativas")
+                if inventory is None:
+                    return
                 inventory.check(phase, expected)
                 if phase == "established" and cdr is not None:
                     from p4_cdr import verify_active_projection
@@ -520,7 +545,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                             "após a recuperação NG", snapshot(ports), recovering=True)
                 lanes = exercise(layout, daemons, dialogs=args.dialogs, hold_seconds=args.media_hold_seconds,
                                  hold_observer=observe_hold,
-                                 inventory_observer=observe_inventory if inventory is not None else None,
+                                 inventory_observer=observe_inventory
+                                 if inventory is not None or drain_proof is not None else None,
                                  live_media_observer=observe_console if args.console_browser is not None else None)
                 if cdr is not None:
                     from p4_cdr import verify_cdr
@@ -540,6 +566,17 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             drained = snapshot(ports)
             if any(drained.values()):
                 raise RuntimeError("o inventário final de ciclo SIP contém sessões")
+            if drain_proof is not None:
+                def final_sample():
+                    observed = drain_snapshot(mi_server, ports)
+                    try:
+                        require_drained(observed)
+                    except ActiveDialogs:
+                        return None
+                    return observed
+
+                drain_proof["drained"] = wait_for(final_sample, 45, "drenagem conjunta SIP/NG")
+                write_json(args.out / "rc1-drain.json", drain_proof)
         else:
             def sipp_args(role, index, address, base_rtp):
                 return ["-sf", str(args.out / f"{role}_{index}.xml"), "-i", address, "-p", "5060",
@@ -632,7 +669,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         else:
             evidence = verify_lifecycle(packets, lanes, capture_tail_at)
             scope = "functional_lifecycle"
-        cleanup_failed = (mi_server is not None and evidence["lost"]["sip_cleanup"]["status"] != "PASS")
+        cleanup_failed = (args.daemon_failure_mi_module is not None
+                          and evidence["lost"]["sip_cleanup"]["status"] != "PASS")
         result = {"scope": scope,
                   "status": "FAIL" if cleanup_failed else "PASS", "arm": args.arm,
                   "calls": evidence, "sipp_exit_codes": codes, "capture_tail_at": capture_tail_at,
@@ -652,8 +690,11 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                 result["hashes"][str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
         if hold_path is not None:
             result["hashes"][str(hold_path)] = hashlib.sha256(hold_path.read_bytes()).hexdigest()
-        if mi_server is not None:
+        if args.daemon_failure_mi_module is not None:
             result["hashes"][str(cleanup_path)] = hashlib.sha256(cleanup_path.read_bytes()).hexdigest()
+        if drain_proof is not None:
+            path = args.out / "rc1-drain.json"
+            result["hashes"][str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
     verify_teardown(args.out, actions)
     result["teardown"] = "namespace_empty"
     temporary = args.out / "result.json.tmp"
@@ -689,6 +730,8 @@ def main() -> None:
     parser.add_argument("--console-cpu", type=int, help="CPU reservada ao navegador")
     parser.add_argument("--daemon-failure-mi-module", type=Path,
                         help="módulo mi_datagram.so para provar a limpeza B2BUA após BYE no set perdido")
+    parser.add_argument("--drain-mi-module", type=Path,
+                        help="observa a drenagem SIP/NG no canário --lifecycle")
     parser.add_argument("--monotonic-probe", type=Path, help="coletor FULL_DATAGRAM para a prova de relógio")
     parser.add_argument("--media-hold-seconds", "--monotonic-hold-seconds", type=int, default=0,
                         help="tempo adicional de mídia ativa antes de CANCEL e re-INVITE")
@@ -712,6 +755,8 @@ def main() -> None:
         parser.error("A prova do Console exige --console-web, --console-browser, --console-cpu e --inventory-api")
     if args.userns and (args.cdr_spool is not None or args.console_browser is not None):
         parser.error("CDR e Console exigem os UIDs dedicados do contêiner de laboratório")
+    if args.drain_mi_module and (not args.lifecycle or args.cdr_spool is not None):
+        parser.error("--drain-mi-module exige --lifecycle com OpenSIPS e MI do mesmo UID")
     if args.daemon_failure_mi_module and not args.daemon_failure:
         parser.error("--daemon-failure-mi-module exige --daemon-failure")
     if args.daemon_failure:
@@ -736,7 +781,7 @@ def main() -> None:
         parser.error("--allow-independent-rtp-ties exige --monotonic-probe")
     if args.monotonic_probe:
         args.monotonic_probe = args.monotonic_probe.resolve()
-    for item in ("runtime", "sipp", "sipp_lib_dir", "out", "daemon_failure_mi_module", "inventory_cli", "inventory_agent",
+    for item in ("runtime", "sipp", "sipp_lib_dir", "out", "daemon_failure_mi_module", "drain_mi_module", "inventory_cli", "inventory_agent",
                  "inventory_api", "inventory_api_credentials", "cdr_spool", "cdr_modules",
                  "console_web", "console_browser"):
         value = getattr(args, item)
