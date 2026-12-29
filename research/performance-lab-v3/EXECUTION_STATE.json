@@ -2462,6 +2462,21 @@
         "audit_directory": "audit.FVeHHS6M",
         "raw_result_gate_exit": 1
       }
+    },
+    "rtp_reuse_timestamp_diagnostic": {
+      "classification": "PCAP_CONVERSION_NORMALIZED_EXACT_REUSE_STILL_REJECTED",
+      "revision": "31393b9f93649a07bcc7435a665d07ae0078669e",
+      "offline_tests_passed": 65,
+      "sessions_per_map": 5052,
+      "common_delete_keys_before_conversion": 3732,
+      "common_delete_keys_after_conversion": 5052,
+      "remaining_differences": {
+        "offered": 1
+      },
+      "remaining_offered_delta_us": 0.95367431640625,
+      "report_sha256": "dbf22557fe612185b89e0cdca20b1ec65684fee2027cf309a2f948407f1cc4f6",
+      "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-g729-passive-pcap-delta.K6qLg1oW",
+      "requires_wire_rescan": true
     }
   },
   "g729_early_ingress_diagnostic": {
