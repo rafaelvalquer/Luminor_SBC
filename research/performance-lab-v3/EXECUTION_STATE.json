@@ -6958,6 +6958,28 @@
     "levels_below_native_tonal_gate": {"800": [0.5, 1], "1040": [1]},
     "g729_canary_gate_changed": false
   },
+  "rc2_speech_sip_rtp_canary": {
+    "classification": "PREFLIGHT_PASS_FUNCTIONAL_CANARY_QUEUED",
+    "revision": "b109f4276cf74ada6fa7d31798380f2d5bd1ff08",
+    "branch": "research/luminor-sbc-rc2-speech",
+    "offline_tests_passed": 54,
+    "cli_admission_cases": 7,
+    "profiles": [
+      "1x4/reference",
+      "1x4/optimized",
+      "2x2/reference",
+      "2x2/optimized"
+    ],
+    "calls_per_arm": 4,
+    "rtp_packets_per_direction": 444,
+    "rtp_packetization_ms": 20,
+    "capacity_eligible": false,
+    "tonal_gate_evaluated": false,
+    "content_fidelity_evaluated": false,
+    "launch_session": 9478,
+    "queue_dependency": "RC1_C1640_SYSTEMD_VM_TERMINAL_AND_EXCLUSIVE_RYZEN",
+    "launcher_sha256": "efa39035d4a3b89f19658f8f27342408514d75cbaa182b41ccd57f9007dbc2fc"
+  },
   "rc2_native_speech_pair": {
     "fixture_and_pair_report_hashes_reverified": true,
     "next_scope": "FULL_SBC_COMPLEMENTARY_SPEECH_CANARY_WITH_UNCHANGED_TONAL_GATE",
