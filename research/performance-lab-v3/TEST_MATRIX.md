@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| RC.1, G.729 4×1 c1640/1800 s a 10 CAPS | PASS do executor, auditoria independente em curso | 19.692 concluídas, zero resíduos, p99 SIP de 5,323 ms e p99 RTP direcional de até 1,835 ms nos recortes. [Manifesto](EXECUTION_STATE.json) |
 | RC.1, autorização API e fila PostgreSQL | PASS administrativo de laboratório | Permissões, validação, seleção por geração, reivindicação exclusiva e rollback HTTP após nova aprovação. [Evidências](results/RC1-G729-PREFLIGHT.md#autorização-pela-api-e-fila-postgresql) |
 | RC.1, execução pela fila e reconciliação sob systemd | PASS funcional em VM Debian | Compensação do set 53, aplicação 4×1, reconciliação com as mesmas invocações e rollback autorizado 1×4. Sete chamadas G.729, 35 registros CDR e liberação dos listeners. [Prova integrada](results/RC1-G729-PREFLIGHT.md#execução-administrativa-integrada) |
 | RC.1, pacote Debian opt-in | PASS funcional em VM Debian | Instalação e seleção dos caminhos empacotados, recusa de purga em uso, chamada G.729 após a recusa, rollback e purga final. Oito diálogos e 40 registros CDR. [Prova do pacote](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental) |

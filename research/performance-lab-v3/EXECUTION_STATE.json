@@ -1511,7 +1511,32 @@
     "selection_cases_passed": 6
   },
   "rc1_g729_sustained_30min": {
-    "classification": "RUNNING_PENDING_AUDIT",
+    "classification": "EXECUTOR_PASS_INDEPENDENT_AUDIT_RUNNING",
+    "executor_exit_code": 0,
+    "audit_session": 18982,
+    "audit_cpus": [
+      2,
+      4
+    ],
+    "audit_stage": "replay.XgSbBGZq",
+    "executor_observations": {
+      "calls_active_average": 1641.002,
+      "attempted_established_completed_calls": 19692,
+      "residual_ng_sessions": 0,
+      "sip_p99_ms": 5.323,
+      "max_directional_rtp_p99_ms": 1.835,
+      "sbc_cpu_pct_of_four_vcpus": 54.979,
+      "generator_cpu_pct_of_four_vcpus": 56.489,
+      "sbc_peak_rss_mib": 515.74,
+      "kernel_capture_drops": 0,
+      "windows_quiet_samples": 736,
+      "windows_monitor_max_gap_s": 3.229
+    },
+    "checkpoint_sha256": {
+      "bridge/result.json": "1a1c4b7f64dfb658735c3f7065728ebaf100c46015ea21aaf3ee3a6e7b3918d2",
+      "wire/manifest.sha256": "b92bc380fb78cb1c623bffa4deacc93e81cdf8ad1cc8a67b43909362f4c0217e",
+      "windows_external_observer": "b0121d4745708556e26b5834f063f640af94606bd5f4a58d6f4e29cdb0ec6fa1"
+    },
     "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1640-w1800-4x1-rc1-admission-20261229-140246",
     "revision": "a9fbd6f4fa486877bb83487f75dc1d163b293024",
     "qualified_short_window_calls": 1640,
