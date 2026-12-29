@@ -16,9 +16,10 @@ NG = 22250
 MARKER = b"tail"
 
 
-def capture(payload, codec):
-    def sdp(host, port):
-        return f"c=IN IP4 {host}\r\nm=audio {port} RTP/AVP {payload}\r\na=rtpmap:{payload} {codec}\r\n"
+def capture(payload, codec, *, peer=None, shared_relay=False):
+    def sdp(host, port, *, destination=False):
+        pt, name = peer if destination and peer else (payload, codec)
+        return f"c=IN IP4 {host}\r\nm=audio {port} RTP/AVP {pt}\r\na=rtpmap:{pt} {name}\r\n"
 
     def packet(src, dst, src_port, dst_port, body):
         return src, dst, src_port, dst_port, body, len(body)
@@ -39,7 +40,10 @@ def capture(payload, codec):
         ports = (NG, 49000) if reply else (49000, NG)
         return packet("127.0.0.1", "127.0.0.1", *ports, f"{operation} {json.dumps(fields)}".encode())
 
-    caller, callee, offered, answered = sdp(UAC, 21000), sdp(UAS, 23000), sdp(SBC, 32000), sdp(SBC, 32002)
+    caller = sdp(UAC, 21000)
+    callee = sdp(UAS, 23000, destination=True)
+    offered = sdp(SBC, 32000, destination=True)
+    answered = sdp(SBC, 32000 if shared_relay else 32002)
     return [
         sip(UAC, SBC, "in", "INVITE", 1, description=caller),
         ng("offer", caller), ng("offer", offered, reply=True),
@@ -55,6 +59,39 @@ def capture(payload, codec):
 
 
 class CapacityCodecTest(unittest.TestCase):
+    def test_transcoding_binds_each_sip_and_ng_description_to_its_codec(self):
+        layout = SimpleNamespace(daemons=[SimpleNamespace(ng_port=NG, set_id=43, port_min=32000, port_max=32199)],
+                                 trunk_sets={"pbx_0": 43}, native=False)
+        shards = [SimpleNamespace(uac_ip=UAC, uas_ip=UAS, index=0)]
+        packets = capture(8, "PCMA/8000", peer=(18, "G729/8000"), shared_relay=True)
+        frames = [(now, packet, 1) for now, packet in enumerate(packets, 1)]
+        expected = {"expected_packets": len(frames), "peer_payload_type": 18, "peer_rtpmap": "G729/8000"}
+        with (patch("capacity_wire._iter_pcap", return_value=frames),
+              patch("capacity_wire._ipv4_udp", side_effect=lambda packet, _: packet)):
+            proof = audit(Path("wire.pcap"), layout, shards, [1], MARKER, **expected)
+            self.assertEqual(proof["confirmed_operations"], 3)
+            self.assertEqual(proof["sip_legs_with_bye_200"], 2)
+            session = proof["media_sessions"][0]
+            self.assertEqual(session["caller"], (UAC, 21000))
+            self.assertEqual(session["callee"], (UAS, 23000))
+            self.assertEqual(session["offer"], (SBC, 32000))
+            self.assertEqual(session["answer"], (SBC, 32000))
+            for index, (now, packet, kind) in enumerate(frames[:8]):
+                with self.subTest(frame=now), self.assertRaisesRegex(ValueError, "redefiniu"):
+                    src, dst, sport, dport, description, _ = packet
+                    wrong_codec = (description.replace(b"PCMA/8000", b"G729/8000")
+                                   if b"PCMA/8000" in description
+                                   else description.replace(b"G729/8000", b"PCMA/8000"))
+                    frames[index] = (now, (src, dst, sport, dport, wrong_codec, len(wrong_codec)), kind)
+                    try:
+                        audit(Path("wire.pcap"), layout, shards, [1], MARKER, **expected)
+                    finally:
+                        frames[index] = (now, packet, kind)
+            frames[:] = [(now, packet, 1) for now, packet in enumerate(
+                capture(8, "PCMA/8000", shared_relay=True), 1)]
+            with self.assertRaisesRegex(ValueError, "portas fora da reserva"):
+                audit(Path("wire.pcap"), layout, shards, [1], MARKER, expected_packets=len(frames))
+
     def test_exact_g729_rejects_a_fixture_with_extra_packet_without_touching_it(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "voice.g729"

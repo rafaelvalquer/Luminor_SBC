@@ -3,7 +3,10 @@ from collections import Counter, defaultdict
 import struct
 
 from bridge_capture import rtp
-from rtp_analysis import _ipv4_udp, _iter_pcap
+from rtp_analysis import _ipv4_udp, _iter_pcap, _percentiles
+
+
+TRANSCODE_PAYLOAD_BYTES = {8: 160, 18: 20}
 
 
 def sample_complete(rows, same_dialogue_pairs, delay, minimum_streams, shard_count):
@@ -20,7 +23,49 @@ def sample_complete(rows, same_dialogue_pairs, delay, minimum_streams, shard_cou
                     for direction in ("forward", "reverse")))
 
 
-def verify_flow_bindings(path, sessions, *, payload_type=8, window=None) -> dict:
+def transcode_metrics(sessions, ingress_packets, egress_packets, matched, window):
+    def inside(at):
+        return window is None or window[0] <= at < window[1]
+
+    if any(inside(at) and key not in matched for packets in (ingress_packets, egress_packets)
+           for key, (_, at) in packets.items()):
+        raise ValueError("a janela útil contém RTP transcodificado sem identidade correspondente")
+
+    streams = defaultdict(list)
+    delays = {"forward": [], "reverse": []}
+    for key, (index, arrival) in ingress_packets.items():
+        if key not in matched:
+            continue
+        _, sent = egress_packets[key]
+        if not (inside(arrival) or inside(sent)):
+            continue
+        _, direction, seq, timestamp, ssrc = key
+        if sent < arrival:
+            raise ValueError("RTP transcodificado foi observado no egresso antes do ingresso")
+        streams[index, direction].append((seq, timestamp, ssrc, arrival, sent))
+        delays[direction].append((sent - arrival) * 1000)
+    peers = Counter()
+    if not streams or any((index, "reverse" if direction == "forward" else "forward") not in streams
+                          for index, direction in streams):
+        raise ValueError("amostra sem pares RTP bidirecionais por diálogo")
+    for (index, direction), observations in streams.items():
+        for previous, current in zip(observations, observations[1:]):
+            seq, timestamp, ssrc, arrival, sent = current
+            if ((seq - previous[0]) % 65536 != 1 or (timestamp - previous[1]) % (1 << 32) != 160
+                    or ssrc != previous[2] or arrival < previous[3] or sent < previous[4]):
+                raise ValueError("continuidade de sequência, timestamp ou SSRC RTP divergente por diálogo")
+        peer_side = "callee" if direction == "forward" else "caller"
+        peers[sessions[index][peer_side][0]] += 1
+    return {
+        "matched_dialogues_by_peer": dict(peers),
+        "delay_samples_by_direction": {direction: len(values) for direction, values in delays.items()},
+        "delay_p99_ms": {direction: _percentiles(values)["p99"] for direction, values in delays.items()},
+    }
+
+
+def verify_flow_bindings(path, sessions, *, payload_type=8, peer_payload_type=None, window=None) -> dict:
+    if peer_payload_type is not None and {payload_type, peer_payload_type} != TRANSCODE_PAYLOAD_BYTES.keys():
+        raise ValueError("a prova de dois codecs exige os PTs PCMA e G729")
     flows = defaultdict(list)
     peers = set()
     for index, session in enumerate(sessions):
@@ -45,13 +90,19 @@ def verify_flow_bindings(path, sessions, *, payload_type=8, window=None) -> dict
         src, dst, sport, dport, data, _ = datagram
         if not (src in peers or dst in peers) or not rtp(data):
             continue
-        if len(data) < 12 or data[1] & 127 != payload_type:
+        if peer_payload_type is None and (len(data) < 12 or data[1] & 127 != payload_type):
             raise ValueError(f"payload type RTP diferente de {payload_type} em amostra P4")
         owners = [(index, direction, ingress)
                   for start, stop, index, direction, ingress in flows[src, sport, dst, dport] if start <= at <= stop]
         if len(owners) != 1:
             raise ValueError(f"RTP fora das tuplas SDP ou da vigência do diálogo: {src}:{sport} → {dst}:{dport}")
         index, direction, ingress = owners[0]
+        if peer_payload_type is not None:
+            caller_leg = (direction == "forward") == ingress
+            expected_type = payload_type if caller_leg else peer_payload_type
+            if (len(data) != 12 + TRANSCODE_PAYLOAD_BYTES[expected_type] or data[0] != 0x80
+                    or data[1] & 127 != expected_type):
+                raise ValueError(f"RTP sem PT {expected_type} e tamanho esperado na perna negociada")
         session = sessions[index]
         packet_id = (session["caller"][0], direction, *struct.unpack_from("!HII", data, 2))
         current = ingress_packets if ingress else egress_packets
@@ -65,10 +116,14 @@ def verify_flow_bindings(path, sessions, *, payload_type=8, window=None) -> dict
     matched = ingress_packets.keys() & egress_packets.keys()
     if any(ingress_packets[key][0] != egress_packets[key][0] for key in matched):
         raise ValueError("pacote RTP observado em diálogos diferentes no ingresso e no egresso")
+    metrics = {}
     if window is not None:
         if not first <= window[0] - 0.10 or not last >= window[1] + 0.10:
             raise ValueError("amostra P4 sem margem RTP observada antes e depois da janela")
+    if peer_payload_type is not None:
+        metrics = transcode_metrics(sessions, ingress_packets, egress_packets, matched, window)
+    if window is not None:
         matched = {key for key in matched if window[0] <= ingress_packets[key][1] < window[1]
                    or window[0] <= egress_packets[key][1] < window[1]}
     return {"packets_by_ng_port": dict(counts), "checked_packets": counts.total(),
-            "same_dialogue_pairs": len(matched)}
+            "same_dialogue_pairs": len(matched), **metrics}

@@ -14,7 +14,9 @@ import sys
 from run import REPO, digest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "regression-tests"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "multi-instance"))
 from audit_pcma_payload import FORMATS, rtp_frame
+from capacity_media import verify_flow_bindings
 from media import DECODE
 from rtp_analysis import _ipv4_udp, _iter_pcap
 from scenarios import SBC_IP
@@ -62,7 +64,7 @@ def tones(samples, frequency):
     return windows, passed
 
 
-def audit_sample(run, sample, peers):
+def verified_capture(run, sample):
     metadata = sample["capture_file"]
     name = metadata["path"]
     if Path(name).name != name or sample["packet_cap_hit"] or sample["capture_log_dropped"] != "0 packets dropped by kernel":
@@ -70,9 +72,15 @@ def audit_sample(run, sample, peers):
     path = run / name
     if path.stat().st_size != metadata["bytes"] or digest(path) != metadata["sha256"]:
         raise ValueError("PCAP RTP divergente do resultado")
+    return path
+
+
+def audit_tones(path, peers, *, window=None):
     groups = {peer: defaultdict(list) for peer in peers}
     wrong_codec = dict.fromkeys(peers, 0)
-    for _, raw, linktype in _iter_pcap(path, strict_records=True):
+    for at, raw, linktype in _iter_pcap(path, strict_records=True):
+        if window is not None and not window[0] <= at < window[1]:
+            continue
         packet = _ipv4_udp(raw, linktype)
         if packet is None:
             continue
@@ -107,22 +115,79 @@ def audit_sample(run, sample, peers):
                             "pass": windows >= 2 and matched >= math.ceil(windows * 0.9)})
         rows.append({"destination": peer, "codec": codec, "frequency_hz": frequency, "seen": len(groups[peer]),
                      "eligible": len(eligible), "wrong_codec_datagrams": wrong_codec[peer], "tested": streams})
-    return {"capture_sha256": metadata["sha256"], "directions": rows}
+    return rows
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("run", type=Path)
-    args = parser.parse_args()
-    result = json.loads((args.run / "result.json").read_bytes())
-    if result["mode"] not in ("standard", "luminor") or result["classification"] != "PASS":
-        parser.error("informe uma rodada Standard ou Luminor com captura aprovada")
+def audit_sample(run, sample, peers):
+    path = verified_capture(run, sample)
+    return {"capture_sha256": sample["capture_file"]["sha256"], "directions": audit_tones(path, peers)}
+
+
+def tone_peers(result):
     fixtures = result["fixtures"]
     peers = {}
     for shard in result["parameters"]["shards"]:
         for dest, source in (("uac", "uas"), ("uas", "uac")):
             peers[shard[f"{dest}_ip"]] = fixtures[dest]["codec"], fixtures[source]["frequency_hz"]
-    samples = [audit_sample(args.run, sample, peers) for sample in result["rtp_samples"]]
+    return peers
+
+
+def audit_transcoded_sample(run: Path, result: dict, sample: dict, sessions: list):
+    """Verifica os dois sentidos na janela útil, com p99 pareado sem limiar novo."""
+    fixtures = result["fixtures"]
+    if (result["mode"] not in ("standard", "luminor")
+            or (fixtures["uac"]["codec"], fixtures["uas"]["codec"]) != ("PCMA", "G729")):
+        raise ValueError("a prova de áudio P4 exige UAC PCMA e UAS G729")
+    if sample.get("available") is not True or sample.get("packet_cap_hit") is not False:
+        raise ValueError("amostra RTP indisponível ou sem prova de limite de pacotes")
+    window = tuple(sample.get("payload_window_epoch", ()))
+    if (len(window) != 2 or not all(map(math.isfinite, window))
+            or not sample["start_epoch"] <= window[0] < window[1] <= sample["end_epoch"]):
+        raise ValueError("janela útil RTP sem guardas de captura comprovadas")
+    path = verified_capture(run, sample)
+    peers = tone_peers(result)
+    shards = result["parameters"]["shards"]
+    if not shards or len(peers) != 2 * len(shards):
+        raise ValueError("peers de áudio ausentes ou compartilhados entre shards")
+    minimum = math.ceil(result["parameters"]["target_calls"] * 0.9 / len(shards))
+    if minimum < 1:
+        raise ValueError("cobertura mínima de áudio inválida")
+    bindings = verify_flow_bindings(path, sessions, payload_type=FORMATS["PCMA"][0],
+                                    peer_payload_type=FORMATS["G729"][0], window=window)
+    try:
+        rows = audit_tones(path, peers, window=window)
+    except subprocess.SubprocessError as exc:
+        raise ValueError("falha ao decodificar o áudio G729 da captura") from exc
+    coverage = bindings["matched_dialogues_by_peer"]
+    complete = all(coverage.get(row["destination"], 0) >= minimum and row["eligible"] >= minimum
+                   and not row["wrong_codec_datagrams"] and len(row["tested"]) >= min(MAX_STREAMS, minimum)
+                   and all(test["pass"] for test in row["tested"]) for row in rows)
+    return {
+        "complete": complete, "delay_p99_ms": bindings["delay_p99_ms"],
+        "capture_sha256": sample["capture_file"]["sha256"], "bindings": bindings, "directions": rows,
+        "minimum_dialogues_per_peer": minimum, "g729_decoder_preroll_ms": 200,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", type=Path)
+    parser.add_argument("--sample", type=int, choices=(1, 2, 3))
+    args = parser.parse_args()
+    result = json.loads((args.run / "result.json").read_bytes())
+    if result["mode"] not in ("standard", "luminor") or result["classification"] != "PASS":
+        parser.error("informe uma rodada Standard ou Luminor com captura aprovada")
+    captures = result["rtp_samples"]
+    if args.sample is not None:
+        captures = captures[args.sample - 1:args.sample]
+    if result.get("p4", {}).get("peer_codec") == "G729":
+        sessions = result["p4"]["wire"]["media_sessions"]
+        samples = [audit_transcoded_sample(args.run, sample, sessions) for sample in captures]
+        complete = bool(samples) and all(sample["complete"] for sample in samples)
+        print(json.dumps({"status": "PASS" if complete else "FAIL", "captures": samples}, indent=2))
+        return int(not complete)
+    peers = tone_peers(result)
+    samples = [audit_sample(args.run, sample, peers) for sample in captures]
     if not samples:
         parser.error("rodada sem amostras RTP")
     passed = all(row["tested"] and not row["wrong_codec_datagrams"] and all(

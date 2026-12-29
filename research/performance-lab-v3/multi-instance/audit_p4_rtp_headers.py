@@ -217,14 +217,18 @@ def flow_index(sessions, window):
     return flows, starts, directions
 
 
-def audit(packets, sessions, window, expected_records, recorder_interval, *, codec="PCMA", quiet_frames=None,
-          marker_frames=None):
+def audit(packets, sessions, window, expected_records, recorder_interval, *, codec="PCMA", peer_codec=None,
+          quiet_frames=None, marker_frames=None):
     start, stop = window
     if not all(map(math.isfinite, window)) or not 0 < stop - start <= MAX_WINDOW_S:
         raise ValueError(f"janela RTP inválida ou acima de {MAX_WINDOW_S} s")
+    if peer_codec is not None and {codec, peer_codec} != {"PCMA", "G729"}:
+        raise ValueError("o perfil RTP de dois codecs exige PCMA e G729")
     flows, starts, directions = flow_index(sessions, window)
-    payload_type = CODEC_PROFILE[codec]["pt"]
-    expected_ip_bytes = 20 + 8 + 12 + RTP_20MS_BYTES[codec]
+    caller_format = (CODEC_PROFILE[codec]["pt"], 20 + 8 + 12 + RTP_20MS_BYTES[codec])
+    callee_codec = peer_codec or codec
+    callee_format = (CODEC_PROFILE[callee_codec]["pt"], 20 + 8 + 12 + RTP_20MS_BYTES[callee_codec])
+    formats = {caller_format, callee_format}
     pending = deque(sorted((min(direction.closed, stop + GUARD_S), index)
                            for index, direction in enumerate(directions)))
     rows = [None] * len(directions)
@@ -300,7 +304,7 @@ def audit(packets, sessions, window, expected_records, recorder_interval, *, cod
             raise ValueError("a ordem do PCAP não comprova cobertura RTP")
         if len(data) >= 2 and data[0] >> 6 == 2 and 192 <= data[1] <= 223:
             continue  # RTCP usa o mesmo filtro UDP do recorder.
-        if len(data) < 12 or data[0] != 0x80 or data[1] & 0x7f != payload_type or ip_total != expected_ip_bytes:
+        if len(data) < 12 or data[0] != 0x80 or (data[1] & 0x7f, ip_total) not in formats:
             raise ValueError(f"cabeçalho IPv4/RTP {codec} inesperado no registro {records}")
         key = src, sport, dst, dport
         owner = bisect_right(starts.get(key, ()), at) - 1
@@ -311,6 +315,14 @@ def audit(packets, sessions, window, expected_records, recorder_interval, *, cod
         if rows[index] is not None:
             raise ValueError(f"registro RTP pertence a uma direção já encerrada: {records}")
         direction = directions[index]
+        if peer_codec is not None:
+            caller_leg = (direction.name == "forward") == (stream is direction.ingress)
+            expected_format = caller_format if caller_leg else callee_format
+            if (data[1] & 0x7f, ip_total) != expected_format:
+                expected_codec = codec if caller_leg else peer_codec
+                raise ValueError(f"cabeçalho IPv4/RTP diferente de {expected_codec} na perna do registro {records}")
+        # Transcoding may change RTP identity. Until an independent mapping is
+        # qualified, a rewritten SSRC, sequence or timestamp must fail the gate.
         direction.observe(stream, at, *struct.unpack_from("!HII", data, 2), start <= at < stop)
         if stream.seen is not None and index not in resident:
             resident.add(index)
@@ -338,6 +350,8 @@ def audit(packets, sessions, window, expected_records, recorder_interval, *, cod
         "peak_resident_directions": peak_resident, "resident_directions_retired_before_eof": retired_before_eof,
         "totals": dict(totals), "directions": rows,
     }
+    if peer_codec is not None:
+        report["peer_codec"] = peer_codec
     if quiet_frames is not None:
         if not qualified_quiet or quiet_failures:
             report["status"] = "FAIL"
@@ -363,15 +377,16 @@ def main():
     parser.add_argument("recorder", type=Path, help="diretório do recorder de cabeçalhos RTP")
     args = parser.parse_args()
     try:
-        sessions, bridge_hashes, codec_label = evidence(args.bridge)
+        sessions, bridge_hashes, codec_label, peer_label = evidence(args.bridge, include_peer=True)
         codec = codec_label.decode().removesuffix("/8000")
+        peer_codec = peer_label.decode().removesuffix("/8000") if peer_label else None
         result = json.loads((args.bridge / "result.json").read_bytes())
         measured = result["window"]
         window = (measured["start_epoch"], measured["end_epoch"])
         count, recorder_hashes, interval, capture = recorder_evidence(args.recorder)
         quiet_frames = result.get("schedule", {}).get("p4_quiet_media_frames_per_direction")
         report = audit(_iter_pcap(capture, strict_records=True), sessions, window, count, interval,
-                       codec=codec, quiet_frames=quiet_frames)
+                       codec=codec, peer_codec=peer_codec, quiet_frames=quiet_frames)
     except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
         parser.exit(2, f"Evidência RTP inconclusiva: {error}\n")
     report["inputs_sha256"] = {"bridge": bridge_hashes, "recorder": recorder_hashes}

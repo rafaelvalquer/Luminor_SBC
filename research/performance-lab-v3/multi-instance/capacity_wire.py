@@ -16,16 +16,27 @@ COMMANDS = (b"offer", b"answer", b"delete")
 
 
 def audit(path: Path, layout, shards, expected_by_shard: list[int], marker: bytes,
-          *, expected_packets: int, payload_type=8, rtpmap=None) -> dict:
+          *, expected_packets: int, payload_type=8, rtpmap=None,
+          peer_payload_type=None, peer_rtpmap=None) -> dict:
     return audit_records(_iter_pcap(path, strict_records=True), layout, shards, expected_by_shard, marker,
-                         expected_packets=expected_packets, payload_type=payload_type, rtpmap=rtpmap)
+                         expected_packets=expected_packets, payload_type=payload_type, rtpmap=rtpmap,
+                         peer_payload_type=peer_payload_type, peer_rtpmap=peer_rtpmap)
 
 
 def audit_records(records, layout, shards, expected_by_shard: list[int], marker: bytes,
                   *, expected_packets: int, payload_type=8, rtpmap=None, marker_port=TAIL_PORT,
-                  marker_source_port=TAIL_PORT, include_bye_frames=False) -> dict:
+                  marker_source_port=TAIL_PORT, include_bye_frames=False,
+                  peer_payload_type=None, peer_rtpmap=None) -> dict:
+    transcoding = peer_payload_type is not None
+    if ((peer_payload_type is None) != (peer_rtpmap is None)
+            or (transcoding and peer_payload_type == payload_type)):
+        raise ValueError("codec da perna de destino exige PT distinto e rtpmap")
+    if transcoding and payload_type == 8 and rtpmap is None:
+        rtpmap = "PCMA/8000"
     daemons = {daemon.ng_port: daemon for daemon in layout.daemons}
     media = partial(media_address, payload_type=payload_type, rtpmap=rtpmap)
+    peer_media = (partial(media_address, payload_type=peer_payload_type, rtpmap=peer_rtpmap)
+                  if transcoding else media)
     sip_media = media if payload_type != 8 or rtpmap is not None else None
     callers = {shard.uac_ip: shard for shard in shards}
     requests, responses = {}, {}
@@ -38,7 +49,13 @@ def audit_records(records, layout, shards, expected_by_shard: list[int], marker:
             raise ValueError("captura P4 contém datagrama inválido")
         src, dst, sport, dport, data, _ = packet
         if sport == dport == 5060:
-            if message := parse_sip(frame, at, packet, sdp_parser=sip_media):
+            # Destino: INVITE originado pelo SBC e resposta recebida pelo SBC.
+            parser = sip_media
+            if transcoding:
+                response = data.startswith(b"SIP/2.0 ")
+                if (dst if response else src) == SBC_IP:
+                    parser = peer_media
+            if message := parse_sip(frame, at, packet, sdp_parser=parser):
                 sip[message.call].append(message)
             continue
         if src != "127.0.0.1" or dst != "127.0.0.1":
@@ -105,8 +122,8 @@ def audit_records(records, layout, shards, expected_by_shard: list[int], marker:
         if not (offer[1] <= answer[0] and answer[1] <= delete[0]):
             raise ValueError("confirmações NG fora de ordem")
         caller_media = media(offer[3][b"sdp"])
-        callee_media = media(answer[3][b"sdp"])
-        offer_media = media(offer[4][b"sdp"])
+        callee_media = peer_media(answer[3][b"sdp"])
+        offer_media = peer_media(offer[4][b"sdp"])
         answer_media = media(answer[4][b"sdp"])
         shard = callers.get(caller_media[0])
         if shard is None or callee_media[0] != shard.uas_ip:
@@ -115,10 +132,10 @@ def audit_records(records, layout, shards, expected_by_shard: list[int], marker:
         daemon = daemons[port]
         if daemon.set_id != layout.trunk_sets[f"pbx_{shard.index}"]:
             raise ValueError("oferta NG encaminhada para o set incorreto")
-        relay_addresses = {offer_media, answer_media}
-        if len(relay_addresses) != 2 or any(
+        # A transcodificação distingue os papéis pelo codec mesmo se a tupla for compartilhada.
+        if (not transcoding and offer_media == answer_media) or any(
                 address != SBC_IP or media_port % 2 or not daemon.port_min <= media_port <= daemon.port_max
-                for address, media_port in relay_addresses):
+                for address, media_port in (offer_media, answer_media)):
             raise ValueError("SDP NG anunciou portas fora da reserva do daemon")
         left = [dialogue for dialogue in inbound[shard.uac_ip, caller_media, answer_media]
                 if dialogue[0].time <= offer[0] and answer[1] <= dialogue[1].time <= delete[0]]

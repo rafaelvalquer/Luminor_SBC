@@ -1,3 +1,4 @@
+import struct
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -6,6 +7,50 @@ from capacity_media import verify_flow_bindings
 
 
 class CapacityMediaTest(unittest.TestCase):
+    def test_transcode_validates_all_four_legs_and_measures_identity_matched_delay(self):
+        caller, callee, sbc = "192.168.56.10", "192.168.56.30", "192.168.56.20"
+        session = {"caller": (caller, 21000), "callee": (callee, 23000),
+                   "offer": (sbc, 32000), "answer": (sbc, 32002), "offered": 1, "answered": 2,
+                   "deleted": 5, "closed": 6, "ng_port": 22250}
+
+        def packet(pt, seq, ssrc):
+            return struct.pack("!BBHII", 128, pt, seq, seq * 160, ssrc) + bytes(160 if pt == 8 else 20)
+
+        frames = []
+        for seq in range(75):
+            at = 2.75 + seq * 0.02
+            pcma_in, g729_out = packet(8, seq, 11), packet(18, seq, 11)
+            g729_in, pcma_out = packet(18, seq, 12), packet(8, seq, 12)
+            frames.extend(((at, (caller, sbc, 21000, 32002, pcma_in, 200), 1),
+                           (at, (callee, sbc, 23000, 32000, g729_in, 60), 1),
+                           (at + 0.003, (sbc, callee, 32000, 23000, g729_out, 60), 1),
+                           (at + 0.006, (sbc, caller, 32002, 21000, pcma_out, 200), 1)))
+        with (patch("capacity_media._iter_pcap", return_value=frames) as read,
+              patch("capacity_media._ipv4_udp", side_effect=lambda raw, _: raw)):
+            def replay():
+                return verify_flow_bindings(Path("capture.pcap"), [session], peer_payload_type=18, window=(3, 4))
+
+            proof = replay()
+            self.assertEqual(proof["delay_p99_ms"], {"forward": 3.0, "reverse": 6.0})
+            self.assertEqual(proof["matched_dialogues_by_peer"], {caller: 1, callee: 1})
+            useful = 4 * 30
+            for index in range(useful, useful + 4):
+                with self.subTest(leg=index - useful):
+                    modified = frames.copy()
+                    at, raw, kind = modified[index]
+                    data = raw[4]
+                    wrong = packet(18 if data[1] == 8 else 8, 30, 11)
+                    modified[index] = (at, (*raw[:4], wrong, raw[5]), kind)
+                    read.return_value = modified
+                    with self.assertRaisesRegex(ValueError, "perna negociada"):
+                        replay()
+            read.return_value = frames[:useful + 2] + frames[useful + 3:]
+            with self.assertRaisesRegex(ValueError, "sem identidade correspondente"):
+                replay()
+            read.return_value = [item for item in frames if item[1][4][11] != 12]
+            with self.assertRaisesRegex(ValueError, "bidirecionais por diálogo"):
+                replay()
+
     def test_guard_keeps_egress_past_the_logical_edge_and_rejects_truncated_capture(self):
         caller, callee, sbc = "192.168.56.10", "192.168.56.30", "192.168.56.20"
         session = {"caller": (caller, 21000), "callee": (callee, 23000),

@@ -23,7 +23,8 @@ def record(at, origin, target, data, ip_total=200):
     return at, (origin[0], target[0], origin[1], target[1], data, ip_total), 1
 
 
-def frames(*, dropped=(), reorder=False, duplicate=False, pause=False, payload_type=8, ip_total=200):
+def frames(*, dropped=(), reorder=False, duplicate=False, pause=False, payload_type=8, ip_total=200,
+           peer_format=None):
     marker = (LOCAL, PORT)
     packets = [record(.75, (LOCAL, 65400), marker, b"LUMINOR-P4-WIRE-BEGIN")]
     for i in range(151):
@@ -34,15 +35,20 @@ def frames(*, dropped=(), reorder=False, duplicate=False, pause=False, payload_t
             at = 1.596 + i * .02
             if pause and name == "forward" and i >= 70:
                 at += .35
-            data = struct.pack("!BBHII", 0x80, payload_type, (65510 + i) & 0xffff,
-                               (0xfffffd00 + i * 160) & 0xffffffff, 11 if name == "forward" else 12)
+            identity = ((65510 + i) & 0xffff, (0xfffffd00 + i * 160) & 0xffffffff,
+                        11 if name == "forward" else 12)
+            caller_format = payload_type, ip_total
+            callee_format = peer_format or caller_format
+            incoming, outgoing = (caller_format, callee_format) if name == "forward" else (callee_format, caller_format)
+            ingress_data = struct.pack("!BBHII", 0x80, incoming[0], *identity)
+            egress_data = struct.pack("!BBHII", 0x80, outgoing[0], *identity)
             if (name, "ingress", i) not in dropped:
-                packets.append(record(at, MEDIA[source], MEDIA[relay_in], data, ip_total))
+                packets.append(record(at, MEDIA[source], MEDIA[relay_in], ingress_data, incoming[1]))
             if (name, "egress", i) not in dropped:
                 delay = .04 if reorder and (name, i) == ("forward", 60) else .01
-                packets.append(record(at + delay, MEDIA[relay_out], MEDIA[sink], data, ip_total))
+                packets.append(record(at + delay, MEDIA[relay_out], MEDIA[sink], egress_data, outgoing[1]))
                 if duplicate and (name, i) == ("forward", 50):
-                    packets.append(record(at + delay + .001, MEDIA[relay_out], MEDIA[sink], data, ip_total))
+                    packets.append(record(at + delay + .001, MEDIA[relay_out], MEDIA[sink], egress_data, outgoing[1]))
     packets.append(record(5.25, (LOCAL, 65400), marker, b"LUMINOR-P4-WIRE-END"))
     return sorted(packets, key=lambda packet: packet[0])
 
@@ -70,9 +76,10 @@ class HeaderAuditTests(unittest.TestCase):
         self.assertEqual(incomplete["status"], "FAIL")
         self.assertEqual(incomplete["pre_bye_quiet"]["qualified_directions"], 0)
 
-    def replay(self, packets, count=None, codec="PCMA"):
+    def replay(self, packets, count=None, codec="PCMA", peer_codec=None):
         with patch("audit_p4_rtp_headers._ipv4_udp", side_effect=lambda raw, _: raw):
-            return audit(packets, {(22250, 5.1): MEDIA}, WINDOW, count or len(packets), (0.6, 5.5), codec=codec)
+            return audit(packets, {(22250, 5.1): MEDIA}, WINDOW, count or len(packets), (0.6, 5.5),
+                         codec=codec, peer_codec=peer_codec)
 
     def test_continuous_pass_through_requires_correct_payload_type_and_size(self):
         for codec, pt, size in (("PCMU", 0, 200), ("G729", 18, 60)):
@@ -83,6 +90,37 @@ class HeaderAuditTests(unittest.TestCase):
                     self.replay(frames(payload_type=8, ip_total=size), codec=codec)
                 with self.assertRaisesRegex(ValueError, f"IPv4/RTP {codec}"):
                     self.replay(frames(payload_type=pt, ip_total=size + 1), codec=codec)
+
+    def test_transcoding_requires_explicit_codec_and_correct_format_on_every_leg(self):
+        packets = frames(peer_format=(18, 60))
+        report = self.replay(packets, peer_codec="G729")
+        self.assertEqual((report["status"], report["codec"], report["peer_codec"]), ("PASS", "PCMA", "G729"))
+        self.assertNotIn("peer_codec", self.replay(frames()))
+        with self.assertRaisesRegex(ValueError, "IPv4/RTP PCMA"):
+            self.replay(packets)
+        with self.assertRaisesRegex(ValueError, "PCMA e G729"):
+            self.replay(packets, peer_codec="PCMU")
+        with self.assertRaisesRegex(ValueError, "diferente de G729 na perna"):
+            self.replay(frames(), peer_codec="G729")
+        with self.assertRaisesRegex(ValueError, "IPv4/RTP"):
+            self.replay(frames(peer_format=(18, 61)), peer_codec="G729")
+
+    def test_transcoding_retains_continuity_and_identity_gates(self):
+        broken = frames(peer_format=(18, 60), dropped={("forward", "egress", 45)}, reorder=True, duplicate=True)
+        report = self.replay(broken, peer_codec="G729")
+        self.assertEqual(report["status"], "FAIL")
+        for key in ("ingress_without_egress", "duplicates", "reordered", "egress_sequence_gaps"):
+            self.assertEqual(report["totals"][key], 1, key)
+
+        rewritten = []
+        for at, raw, link in frames(peer_format=(18, 60)):
+            src, dst, sport, dport, data, ip_total = raw
+            if (src, sport, dst, dport) == (*MEDIA["offer"], *MEDIA["callee"]):
+                data = data[:8] + struct.pack("!I", 99)
+            rewritten.append((at, (src, dst, sport, dport, data, ip_total), link))
+        report = self.replay(rewritten, peer_codec="G729")
+        self.assertEqual(report["status"], "FAIL")
+        self.assertGreater(report["totals"]["identity_discrepancies"], 0)
 
     def test_wraparound_and_window_edges_match_using_guard_data(self):
         report = self.replay(frames())
