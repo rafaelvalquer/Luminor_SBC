@@ -56,7 +56,7 @@ function Get-LabWindowsProcesses {
         return @{ Status = [int]($processIds.Count -eq 0); Pids = $processIds }
     }
     catch {
-        return @{ Status = 2; Pids = @() }
+        return @{ Status = 2; Pids = @(); Reason = 'windows-process-query' }
     }
 }
 
@@ -65,23 +65,25 @@ function Get-LabWslProcesses([string]$Distribution, [string]$Pattern, [int]$Time
     $encoding = if ($env:WSL_UTF8 -eq '1') { [Text.Encoding]::UTF8 } else { [Text.Encoding]::Unicode }
     $list = Invoke-LabNativeCommand 'wsl.exe' @('--list', '--running', '--quiet') $TimeoutSeconds $encoding
     if ($list.TimedOut -or $list.ExitCode -ne 0 -or !$list.Lines.Count) {
-        return @{ Status = 2; Pids = @(); Origins = @() }
+        $reason = if ($list.TimedOut) { 'wsl-list-timeout' } else { 'wsl-list-unavailable' }
+        return @{ Status = 2; Pids = @(); Origins = @(); Reason = $reason }
     }
     $names = @($list.Lines | ForEach-Object { $_.Trim([char]0xFEFF).Trim() })
     if ($names | Where-Object { !$_ -or $_.StartsWith('-') -or $_ -match '[\x00-\x1f\x7f\ufffd]' }) {
-        return @{ Status = 2; Pids = @(); Origins = @() }
+        return @{ Status = 2; Pids = @(); Origins = @(); Reason = 'wsl-list-invalid' }
     }
     $pids = [System.Collections.Generic.List[string]]::new()
     $origins = [System.Collections.Generic.List[string]]::new()
     foreach ($name in (@($Distribution) + $names | Select-Object -Unique)) {
         if ($name -notin $names -or $name -eq $ExcludeDistribution) { continue }
+        $origin = [Uri]::EscapeDataString($name)
         $probe = Invoke-LabNativeCommand 'wsl.exe' @('-d', $name, '--exec', 'pgrep', '-x', $Pattern) $TimeoutSeconds
         if ($probe.TimedOut -or $probe.ExitCode -notin 0,1 -or
                 (($probe.ExitCode -eq 0) -ne ($probe.Lines.Count -gt 0)) -or
                 ($probe.Lines | Where-Object { $_ -notmatch '^[1-9][0-9]*$' })) {
-            return @{ Status = 2; Pids = @(); Origins = @() }
+            $reason = if ($probe.TimedOut) { 'wsl-process-timeout' } else { 'wsl-process-unavailable' }
+            return @{ Status = 2; Pids = @(); Origins = @(); Reason = "$reason/$origin" }
         }
-        $origin = [Uri]::EscapeDataString($name)
         foreach ($processId in $probe.Lines) {
             $pids.Add($processId)
             $origins.Add("$origin/$processId")
