@@ -2,13 +2,17 @@
 
 import hashlib
 import importlib.util
+import os
+import socket
+import subprocess
+import sys
 from configparser import ConfigParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from rtpengine_ng import summarize_session
+from rtpengine_ng import ng_socket_inode, ping_owned, summarize_session
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,6 +124,39 @@ class MediaForwardingTest(unittest.TestCase):
                 stream.update({"last kernel packet": kernel, "last user packet": user})
                 result, = summarize_session(response, "example")["streams"]
                 self.assertEqual(result["forwarding"], expected)
+
+    @unittest.skipUnless(sys.platform == "linux", "requires Linux procfs")
+    def test_ng_socket_must_belong_to_the_selected_process(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as ng:
+            ng.bind(("127.0.0.1", 0))
+            port = ng.getsockname()[1]
+            own_proc = Path(f"/proc/{os.getpid()}")
+            self.assertEqual(os.readlink(own_proc / "fd" / str(ng.fileno())),
+                             f"socket:[{ng_socket_inode(own_proc, port)}]")
+            child = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"],
+                                     stdin=subprocess.PIPE)
+            try:
+                with self.assertRaisesRegex(ValueError, "does not own"):
+                    ping_owned(Path(f"/proc/{child.pid}"), port)
+            finally:
+                child.communicate(timeout=2)
+
+    def test_ping_rejects_socket_replacement(self):
+        with patch("rtpengine_ng.os.path.samestat", return_value=True), \
+                patch("rtpengine_ng.Path.stat"), \
+                patch("rtpengine_ng.ng_socket_inode", side_effect=("24", "25")), \
+                patch("rtpengine_ng.exchange", return_value={"result": "pong"}):
+            with self.assertRaisesRegex(ValueError, "replaced its NG socket"):
+                ping_owned(Path("/proc/123"), 2223)
+
+    @unittest.skipUnless(sys.platform == "linux", "requires Linux procfs")
+    def test_ng_ownership_requires_an_unconnected_listener(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as ng:
+            ng.bind(("127.0.0.1", 0))
+            port = ng.getsockname()[1]
+            ng.connect(("127.0.0.1", 12345))
+            with self.assertRaisesRegex(ValueError, "exclusive IPv4 loopback"):
+                ng_socket_inode(Path("/proc/self"), port)
 
 
 if __name__ == "__main__":

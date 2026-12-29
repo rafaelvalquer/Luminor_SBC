@@ -31,3 +31,9 @@ O Routing Trace deve registrar o modo efetivo escolhido para o diálogo. O ident
 | QG7 | A instalação funcional identifica os dois relays e mantém as referências de capacidade separadas por topologia. A prova de capacidade usa bancada própria. |
 | QG8 | Instalação limpa, reboot, publicação, rollback e restauração. O backup inclui as duas configurações, ou a entrada autenticada para regenerá-las, e as opções de serviço. A falha ou reinício independente de um relay aparece no histórico, e uma chamada no outro mantém mídia e termina normalmente. |
 | QG9, QG10 | Revisão independente do contrato, builds identificadas no manifesto, verificação das unidades, e prova da composição pelo pacote instalado. |
+
+## Prova local de prontidão NG
+
+No Debian 13 WSL, o ELF RTPengine W2 v5 `aaffb58e` abriu NG no loopback de um namespace privado. O daemon e a sonda rodaram como processos distintos com o mesmo UID sem privilégios, sem capacidades ambient e com `no-new-privs`. `python3 -B lab/rtpengine_ng.py --owner-pid PID --port PORTA ping` devolveu `pong` nas portas 2223 e 2224 em duas partidas. Em cada rodada, a mesma sonda recusou o PID de um terceiro processo com o daemon ativo e aceitou novamente o PID correto. Os logs do daemon e dos dois negativos estão em `LuminorP7Recovery:/tmp/luminor-ng-startup.zOC5btTD`. `python3 -B lab/test_media_forwarding.py -v` aprovou nove testes, incluindo socket conectado, troca de inode durante o ping e PID sem propriedade do socket.
+
+A revisão exige repetir o controle no `ExecStartPost`, com o `MAINPID` sob `DynamicUser` antes e depois do reinício da unidade. A verificação local prova a sonda e o protocolo NG.
