@@ -177,6 +177,22 @@ class BridgeRTPSampleSelectionTest(unittest.TestCase):
         self.assertFalse(report["capacity_eligible"])
         self.assertEqual(report["ready_ng_port"], 22252)
         self.assertEqual(self.analyze.call_args.kwargs["ready_intervals_ng_port"], 22252)
+
+        capture = self.result["rtp_samples"][0]["capture_file"]
+        pause = self.root / "pause.json"
+        data = {"ng_port": 22252, "capture": capture["path"], "capture_sha256": capture["sha256"],
+                "result_sha256": sha256((self.root / "result.json").read_bytes()).hexdigest(),
+                "egress_window_epoch_ns": [101_200_000_000, 101_300_000_000]}
+        pause.write_text(json.dumps(data), encoding="utf-8")
+        report = audit(self.root, rtp_sample=1, pause=pause, ready_ng_port=22252)
+        self.assertEqual(list(report["windows"]), ["first_rtp_sample", "rtp_egress_pause"])
+        self.assertEqual(self.analyze.call_args.args[2],
+                         {"host_window_start": Decimal("101.2"), "host_window_end": Decimal("101.3")})
+        self.assertEqual(self.analyze.call_args.kwargs["ready_intervals_ng_port"], 22252)
+        data["ng_port"] = 22250
+        pause.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "outra instância, captura ou rodada"):
+            audit(self.root, rtp_sample=1, pause=pause, ready_ng_port=22252)
         with self.assertRaisesRegex(ValueError, "seleção da NG exige"):
             audit(self.root, rtp_sample=1, ready_ng_port=22253)
         with self.assertRaisesRegex(ValueError, "inventário de TIDs deve pertencer"):

@@ -238,7 +238,10 @@ def audit(run, setup=None, first_rtp_only=False, pause=None, *, rtp_sample=None,
         raise ValueError("A sonda G.729 não corresponde à amostra ou à instância rastreada.")
     for name, (start, stop) in windows.items():
         with trace_path.open(encoding="utf-8") as trace:
-            kwargs = {"ready_intervals_ng_port": g729_ng} if g729_ng is not None and name == "first_rtp_sample" else {}
+            collect_ready = g729_ng is not None and (
+                name == "first_rtp_sample" or (ready_ng_port is not None and name == "rtp_egress_pause")
+            )
+            kwargs = {"ready_intervals_ng_port": g729_ng} if collect_ready else {}
             reports[name] = analyze(trace, window_metadata, {"host_window_start": start, "host_window_end": stop},
                                     **kwargs)
     main_window = next(iter(windows))

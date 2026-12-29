@@ -568,6 +568,7 @@ interposição SIP estejam desligadas.
 
 Audite as NG 22250 e 22252 separadamente com
 `capacity/audit_bridge_engine_sched.py RODADA/bridge --rtp-sample 1 --ready-ng-port 22250 --lab-tids RODADA/native-service-tids.jsonl`.
+Passe o relatório de drenagem do mesmo recorte com `--pause-report PAUSA.json` para extrair os intervalos do poller também durante a pausa. O auditor exige a mesma porta NG e os hashes do resultado e do PCAP.
 Para diagnosticar uma pausa medida, o argumento `--pause-report` exige
 o hash do resultado e do PCAP da mesma rodada e a janela exata da pausa.
 O replay identifica um serviço na maior espera pronta somente quando
