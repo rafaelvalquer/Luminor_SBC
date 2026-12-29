@@ -17,4 +17,7 @@ func TestPostgreSQLDiagnosticChecksManagedCluster(t *testing.T) {
 	if found != 1 {
 		t.Fatalf("expected one managed PostgreSQL diagnostic, got %d", found)
 	}
+	if unit := journalUnits["postgresql"]; unit != managedCluster {
+		t.Fatalf("PostgreSQL journal must query %s, got %q", managedCluster, unit)
+	}
 }

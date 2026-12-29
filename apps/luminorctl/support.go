@@ -26,7 +26,7 @@ const maxBundleBytes = 256 << 10
 var journalUnits = map[string]string{
 	"opensips": "luminor-sbc-signaling.service", "rtpengine": "luminor-sbc-media.service",
 	"node-agent": "luminor-sbc-agent.service", "management-api": "luminor-sbc-api.service",
-	"postgresql": "postgresql.service", "cdr-spool": "luminor-sbc-cdr-spool.service",
+	"postgresql": managedPostgresUnit, "cdr-spool": "luminor-sbc-cdr-spool.service",
 	"sip-ladder": "luminor-sbc-sip-trace.service",
 	"standard":   "luminor-sbc-media-rc2@reference.service", "optimized": "luminor-sbc-media-rc2@optimized.service",
 }

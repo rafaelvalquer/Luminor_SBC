@@ -27,6 +27,7 @@ import (
 
 const agentSocket = "/run/luminor-sbc-agent/control.sock"
 const schemaVersion = 1
+const managedPostgresUnit = "postgresql@17-main.service"
 
 type outputBuffer struct {
 	bytes.Buffer
@@ -136,7 +137,7 @@ var services = []service{
 	{system.MediaUnit, "RTPengine", false},
 	{"luminor-sbc-api.service", "Management API", false},
 	{"luminor-sbc-agent.service", "Node Agent", false},
-	{"postgresql@17-main.service", "PostgreSQL", false},
+	{managedPostgresUnit, "PostgreSQL", false},
 	{"luminor-sbc-cdr-spool.service", "CDR Spool", true},
 	{"luminor-sbc-sip-trace.service", "SIP Ladder", true},
 	{system.RC2StandardUnit, "RC.2 Standard", true},
