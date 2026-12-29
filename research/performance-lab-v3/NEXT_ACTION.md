@@ -1,5 +1,7 @@
 # Próxima ação
 
+O replay de escalonamento da revisão cddaec02 mede os intervalos prontos do poller durante a pausa de egresso da própria captura. A NG selecionada e os hashes do PCAP e do resultado devem coincidir com o relatório de drenagem. Passaram 27 testes WSL do auditor e da leitura tracefs, além do preflight da revisão. A execução real aguarda a fila do Ryzen.
+
 O auditor de drenagem RTP agora localiza a pausa e confere a coorte G.729 pelo PT 18, pelo payload de 20 bytes e pelos hashes do recorte e do resultado. O mesmo contrato permanece ativo para Bridge PCMA. Dois testes sintéticos passaram no Windows e no WSL, incluindo rejeição de payload alterado e de transcoding. O replay arquivado na NG 22250 aguarda a trava exclusiva. O relatório de drenagem alimenta o tracefs com os limites da pausa no próprio PCAP da rodada.
 
 O diagnóstico de escalonamento G.729 RC.1 4×1 c2000/300 s a 10 CAPS está pronto para uma janela exclusiva. A revisão 0398a633 preserva o tap passivo e limita o tracefs ao primeiro recorte RTP. O replay confere a cobertura dos observadores local e externo, as quatro CPUs e as gerações dos TIDs. Os alvos são a pausa de egresso na NG 22250 e a cauda de ida na NG 22252. Passaram 81 testes no WSL e o preflight offline dos insumos. A execução fica pendente atrás das rodadas já enfileiradas. O perfil é inelegível para capacidade. [Código](https://github.com/rafaelvalquer/Luminor_SBC/commit/0398a633ca3c3aabdd672a0053bdcde5791b726f)

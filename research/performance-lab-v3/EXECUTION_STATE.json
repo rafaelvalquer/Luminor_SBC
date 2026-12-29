@@ -8226,6 +8226,9 @@
       22252
     ],
     "trace_window": "first RTP sample",
+    "pause_trace_revision": "cddaec022cf7ab7481954437207942d6ab61ab21",
+    "pause_trace_tests_wsl_passed": 27,
+    "pause_trace_preflight": "PASS",
     "pause_drain_replay": {
       "synthetic_windows": "PASS",
       "synthetic_wsl": "PASS",
