@@ -2067,6 +2067,16 @@
     "guest_smt_groups": 16,
     "physical_isolation_verified": false,
     "first_campaign_priority": "G729_C2000_CLOCK_ORDER_DIAGNOSIS",
+    "first_coordinated_job": {
+      "id": "g729-c2000-control-integrity",
+      "class": "B",
+      "status": "PASS_CONTROL_CAPTURE_INTEGRITY",
+      "duration_seconds": 5.7,
+      "matched_control_packets": 91746,
+      "capture_realtime_backsteps": 0,
+      "sampled_realtime_offset_shifts": 0,
+      "report_sha256": "82343e6acf12e29694e32f9166713f3e2e68475a30b72e614833c546547afeaf"
+    },
     "new_official_load_started": false
   },
   "rc1_g729_high_sustained_profile": {
