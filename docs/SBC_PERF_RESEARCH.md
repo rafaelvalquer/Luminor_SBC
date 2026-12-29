@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O PCMA 2×2 c1248/150 s concluiu 2.800 chamadas e drenou a zero. P99 RTP de 10,432 ms na ida e 6,377 ms na volta no primeiro recorte íntegro. CPU SBC de 45,522% e RSS de 408,63 MiB. O replay localizou 12,182 ms sem egresso na NG 22251, com quatro ingressos e 355 egressos na outra instância. O maior patamar PCMA independente permanece c1000/120 s. O PCMU refina em c900/120 s após a aprovação de c800/90 s. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 A auditoria independente aprovou PCMU 2×2 c800/90 s a 10 CAPS. Foram 1.752 concluídas, média de 801,017 ativas, zero resíduos, 28.032.002 registros RTP conciliados, SIP/NG e CDR aprovados. O p99 RTP direcional foi de 2,720 ms e a CPU do SBC de 30,368% das quatro vCPUs. O próximo ensaio é PCMA c1248/150 s, entre os patamares c1000 aprovado e c1500 reprovado. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O PCMA 2×2 c1500/180 s concluiu 3.352 chamadas e drenou a zero. O primeiro recorte íntegro registrou p99 RTP direcional de 11,790/8,476 ms, acima dos 5 ms. CPU SBC de 50,647% das quatro vCPUs, gerador de 50,236%, RSS de 428,47 MiB e zero descartes na captura contínua. O maior patamar PCMA aprovado continua c1000/120 s. O PCMU c800 está na fila para refinar seu limite. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
