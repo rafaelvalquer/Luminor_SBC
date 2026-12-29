@@ -1495,7 +1495,7 @@
     }
   },
   "rc1_g729_sealed_c1640": {
-    "classification": "RUNNING_PENDING_AUDIT",
+    "classification": "PASS_EXECUTOR_PENDING_INDEPENDENT_AUDIT",
     "revision": "a6d34a019786f63a12fc632cc25160982ca692b3",
     "requested_calls": 1640,
     "window_seconds": 300,
@@ -1506,6 +1506,23 @@
     "pool_ranges": [[24000, 26051], [26052, 28103], [28104, 30155], [30156, 32207]],
     "unit_tests_passed": 40,
     "executor_session": 41697,
+    "audit_session": 31951,
+    "calls_completed": 4692,
+    "active_calls_avg": 1641.012,
+    "sbc_cpu_pct_four_vcpus": 52.482,
+    "generator_cpu_pct_four_vcpus": 51.120,
+    "rss_mib": 516.85,
+    "sip_p99_ms": 9.977,
+    "rtp_directional_sample_p99_max_ms": 4.176,
+    "residual_sessions": 0,
+    "rtp_sample_packet_cap": 2000000,
+    "rc1_seal": "26c429a69b8c953229c02621753d8da4eba14f1a2028afe91520bbe479a63ac1",
+    "rc1_effective_config_sha256": "3403f4eefd724fcc925ad37d02d966bb40e404c3eee09bcede016dd244e93f37",
+    "hashes": {
+      "bridge/result.json": "2f0abc5211f19e7cd413980878c74e76741752930055522a82ec5d3b9dc0e7fa",
+      "native-host-observations.tsv": "b26cd50a4251a2b5419d6ecb70864212bc9b1c3dc1f32c6778cffed4427e73e8",
+      "native-external-host-observations.tsv": "eae3a17b8be987aab1c973baf7fba1f4fdb91cadeb45f332065a2928ba8596a3"
+    },
     "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1640-w300-4x1-rc1-admission-20261229-130227"
   },
   "rc1_g729_sealed_capacity_confirmation": {

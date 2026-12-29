@@ -1,6 +1,6 @@
 # Próxima ação
 
-Acompanhe a sessão 41697, que iniciou c1640/300 s a 10 CAPS às 13:02:27 UTC no Ryzen exclusivo. Os sete gates, o replay monotônico, o CDR, os monitores e o selo passaram no c1500. [Resultado](results/CONSOLIDACAO-FINAL.md#confirmação-com-admissão-selada)
+Acompanhe a auditoria c1640/300 s a 10 CAPS na sessão 31951. O executor concluiu 4.692 chamadas e aprovou os recortes, com RTP p99 direcional de até 4,176 ms. O replay precisa confirmar a folga mínima de 20 ms e a integridade de toda a mídia. [Manifesto](EXECUTION_STATE.json)
 
 No c1640 da revisão `a6d34a01`, confira os pools 24000–32207 abaixo da faixa efêmera efetiva e o teto de 2 milhões por recorte. Audite o intervalo de 20 ms antes de BYE e DELETE e compare ao primeiro c1640 reprovado, preservando o veredito anterior. [Perfil e comando](https://github.com/rafaelvalquer/Luminor_SBC/blob/a6d34a01/research/performance-lab-v3/candidate/README.md#alternativa-nativa-em-wsl2)
 

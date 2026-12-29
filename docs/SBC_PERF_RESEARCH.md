@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O executor aprovou G.729 RC.1 4×1 c1640/300 s a 10 CAPS. Foram 4.692 concluídas, média de 1.641,012 ativas e zero sessões residuais. CPU do SBC de 52,482% das quatro vCPUs e do gerador de 51,120% em quatro CPUs próprias. RSS de 516,85 MiB, SIP p99 de 9,977 ms e RTP p99 direcional de até 4,176 ms. Os três recortes ficaram abaixo do teto e o kernel registrou zero descartes. O replay contínuo e monotônico segue pendente. A referência válida permanece c1500/300 s. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O ensaio G.729 RC.1 4×1 c1640/300 s a 10 CAPS iniciou às 13:02:27 UTC após quatro verificações de bancada livre. A revisão `a6d34a01` usa quatro shards de 410 chamadas, admissão selada e o mesmo gate pré-BYE. A referência válida permanece c1500/300 s com SIP p99 de 7,792 ms, RTP p99 direcional de 2,988 ms e 48,667% de CPU do SBC no orçamento de quatro vCPUs. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 A revalidação SSH da Hostinger confirmou 914.532 KiB livres no volume de `/var/tmp`, abaixo dos 2.319 MiB exigidos pelo Perfil F. A VPS permanece com quatro vCPUs EPYC 9355P. A validação usou somente leitura. O G.729 c1640 no Ryzen continua na fila exclusiva. [Limitações por máquina](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#hostinger-duas-vcpus-sbc-e-duas-para-geração)
