@@ -618,7 +618,7 @@ def main() -> int:
     parser.add_argument("--p4-rotate-relay-cpus", action="store_true",
                         help="gira apenas as afinidades RTPengine no diagnóstico Bridge 4×1")
     parser.add_argument("--p4-rc1-ports", action="store_true", help="usa os pools fixos da candidata RC.1 G.729")
-    parser.add_argument("--p4-rc1-mi-module", type=Path, help="qualifica o gate selado no canário nativo RC.1")
+    parser.add_argument("--p4-rc1-mi-module", type=Path, help="qualifica o gate selado no G.729 nativo RC.1")
     parser.add_argument("--p4-port-reserve-pct", type=int, default=25,
                         help="reserva RTP do laboratório P4 por instância (0 a 100%%, padrão 25%%)")
     parser.add_argument("--strict-measurement", action="store_true",
@@ -738,12 +738,13 @@ def main() -> int:
         or args.caps != 10 or args.bridge_engine_sched
     ):
         parser.error("--p4-rc1-ports exige o perfil nativo G.729 4×1 completo a 10 CAPS sem sonda")
-    if args.p4_rc1_mi_module is not None and (
-        not args.p4_rc1_ports or args.calls != 32 or args.window != 30
-        or args.p4_rc1_mi_module != Path("/scratch/mi_datagram.so")
-        or not args.p4_rc1_mi_module.is_file()
-    ):
-        parser.error("--p4-rc1-mi-module exige o canário nativo RC.1 c32/30 s e o módulo MI privado")
+    if args.p4_rc1_mi_module is not None:
+        canary = (args.calls, args.window) == (32, 30)
+        confirmation = (args.calls, args.window, args.p4_cdr_nice) == (1500, 300, 5)
+        if (not args.p4_rc1_ports or not (canary or confirmation)
+                or args.p4_rc1_mi_module != Path("/scratch/mi_datagram.so")
+                or not args.p4_rc1_mi_module.is_file()):
+            parser.error("--p4-rc1-mi-module exige o MI privado e c32/30 s ou c1500/300 s com CDR nice 5")
     if args.p4_rc1_ports:
         try:
             ephemeral_min, ephemeral_max = map(

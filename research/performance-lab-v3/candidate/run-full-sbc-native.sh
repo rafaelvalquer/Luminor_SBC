@@ -35,7 +35,11 @@ rc1_mi=${LUMINOR_NATIVE_RC1_MI_MODULE:-}
 [[ $rc1_ports == 0 || ( $rc1_ports == 1 && $1 == passthrough_g729 && $4 == 4 &&
    $5 == 10 && $shard_count == 4 && $udp_diagnostic == 0 && -n $external ) ]]
 if [[ -n $rc1_mi ]]; then
-    [[ $rc1_ports == 1 && $2 == 32 && $3 == 30 ]]
+    if [[ $rc1_ports != 1 ]] || ! { [[ $2 == 32 && $3 == 30 ]] ||
+        [[ $2 == 1500 && $3 == 300 && $cdr_nice == 5 ]]; }; then
+        printf '%s\n' 'O MI da RC.1 exige o canário c32/30 s ou a confirmação c1500/300 s com CDR nice 5.' >&2
+        exit 2
+    fi
     rc1_mi=$(realpath -e -- "$rc1_mi")
     [[ -f $rc1_mi && ${rc1_mi##*/} == mi_datagram.so ]]
 fi

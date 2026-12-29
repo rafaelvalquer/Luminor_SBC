@@ -383,6 +383,20 @@ O executor nativo G.729 grava `native-service-tids.jsonl` na CPU 2 a partir do c
 
 Para testar a prioridade do CDR spool sem instrumentação de escalonamento, execute o perfil G.729 4×1 a 10 CAPS com `LUMINOR_NATIVE_CDR_NICE=5`. O executor confere a prioridade efetiva na partida e ao iniciar a sonda do Console sob carga. O gate de CDR continua obrigatório. Retorne ao perfil original removendo a variável. Compare o efeito em rodadas próprias da 4×1 com o mesmo orçamento de CPU e a mesma revisão.
 
+Para reproduzir o patamar G.729 de 1.500 chamadas por 300 s com a admissão selada, use os mesmos insumos e a observação externa do Perfil F nativo. O módulo MI deve ser o do canário já verificado.
+
+```bash
+LUMINOR_NATIVE_REVISION="$(git rev-parse HEAD)" \
+LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS="$host_observations" \
+LUMINOR_NATIVE_SHARD_COUNT=4 LUMINOR_NATIVE_CDR_NICE=5 \
+LUMINOR_NATIVE_RC1_PORTS=1 LUMINOR_NATIVE_RC1_MI_MODULE="$mi_datagram" \
+bash research/performance-lab-v3/candidate/run-full-sbc-native.sh \
+  "$rootfs" "$runtime" "$service_binaries" "$console_build" "$sipp" \
+  "$native_lab/g729-c1500-w300-4x1-rc1-admission" passthrough_g729 1500 300 4 10
+```
+
+O lançador usa os mesmos quatro shards e limites de mídia da campanha anterior. Confira a recusa SIP 503 inicial, os quatro NG prontos antes da abertura, o selo, SIP/NG, CDR, replay RTP e a drenagem. A carga mede a configuração de mídia e admissão no executor nativo. A prova de instalação, troca via fila e rollback do pacote roda na VM systemd.
+
 
 
 #### Executor Docker
