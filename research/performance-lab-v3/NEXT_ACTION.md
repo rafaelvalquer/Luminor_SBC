@@ -12,7 +12,7 @@ Depois da prova G.729, execute a contraprova PCMA 2×2 c1248/150 s a 10 CAPS com
 
 Antes de integrar a RC.1 às unidades de produção, valide a entrega do controle entre o executor genérico e a RC.1, incluindo o retorno explícito ao executor anterior. Preserve `recovery_required` em caso indeterminado. [Prova integrada](results/RC1-G729-PREFLIGHT.md#execução-administrativa-integrada)
 
-Na próxima regressão isolada em VM Debian, use a build reproduzível da revisão `c0189c18` para comprovar a nova checagem de remoção sob systemd real. Confira a recusa enquanto a fila ou as unidades estiverem em uso e a purga após o rollback e a drenagem. [Pacote](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
+Na próxima regressão isolada em VM Debian, use o pacote `09be772d`, que inclui a correção de remoção. A fixture limita a colisão efêmera ao alvo 4×1, preserva as invocações do 1×4 e reconcilia a recusa antes de retentar. Confira também a recusa de remoção em uso e a purga após rollback e drenagem. [Pacote e evidências](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
 
 A prova local de drenagem 4×1 em Bridge PCMA detectou oito entidades B2BUA, quatro tuplas, 12 transações TM e uma sessão em cada NG com as quatro chamadas ativas. A troca foi recusada pelo observador. Depois de CANCEL, re-INVITE e BYE no ciclo da fixture, TM, B2BUA e os quatro NG ficaram vazios sob a mesma geração de daemon. O rascunho de bloqueio SIP que inicia fechado passou no opensips -C. A próxima etapa é fechar a admissão com chamadas ativas, rejeitar um novo INVITE e verificar o encerramento das chamadas anteriores antes de integrar a troca sob systemd. [Manifesto](EXECUTION_STATE.json)
 

@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O pacote RC.1 ganhou checagem de colisão de portas efêmeras antes de fechar a admissão, com recibo verificável e geração anterior preservada. Passaram 38 testes Python, config-deploy em Go, revisão independente e duas builds Debian idênticas. A fixture com a nova recusa e a entrega via PostgreSQL aguarda a bancada. [Pacote](../research/performance-lab-v3/results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
+
 O pacote Debian experimental foi reconstruído em `c0189c18` com a lista de unidades corrigida. Passaram 18 casos do script de remoção, os 19 hashes do payload e duas builds offline iguais byte a byte. A regressão em VM da nova build aguarda a bancada. [Pacote](../research/performance-lab-v3/results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
 
 A contraprova PCMA 2×2 de c1248/150 s a 10 CAPS está preparada em branch própria. Ela aplica nice 5 ao spool CDR e conserva o limite RTP de 5 ms. O ponto anterior registrou p99 de 10,432 ms. Passaram 16 regressões de topologia e selo e seis casos de seleção. A captura do c1248 anterior confirma quatro shards e teto de 1.200.000 pacotes em cada um dos três recortes. Esses parâmetros estão explícitos no comando da contraprova. Os replays da carga G.729 de 30 minutos mantêm a prioridade na bancada. [Comando](https://github.com/rafaelvalquer/Luminor_SBC/commit/20df2fce)
