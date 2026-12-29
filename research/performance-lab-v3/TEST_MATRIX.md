@@ -6,7 +6,7 @@ O modo serial do executor nativo passou a verificação de sintaxe e três casos
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
-| PCMU 2×2 c848/90 s a 10 CAPS | PASS DO EXECUTOR, REPLAY EM EXECUÇÃO | 1.800 concluídas a 10 CAPS, p99 RTP direcional de até 2,615 ms, zero sessões residuais. [Manifesto](EXECUTION_STATE.json) |
+| PCMU 2×2 c848/90 s a 10 CAPS | PASS INDEPENDENTE, EXPERIMENTAL | 1.800 concluídas, 30.528.002 registros, zero perda, duplicação ou reordenação, p99 RTP direcional de até 2,615 ms, SIP/NG e CDR aprovados. [Manifesto](EXECUTION_STATE.json) |
 | PCMA 2×2 c1248/150 s, contraprova CDR nice 5 | INELEGÍVEL NO REPLAY MONOTÔNICO | Replay convencional PASS. P99 RTP de até 4,665 ms nos recortes. Divergência de ordem SIP/NG entre capturas. [Manifesto](EXECUTION_STATE.json) |
 | Reference/Optimized, par tonal RC.2 e varredura offline | REPRODUCED_FAIL_BOTH | As 16 trilhas do par são idênticas, com os mesmos dez erros por variante. Em 12 condições offline, os encoders foram bit a bit iguais e as falhas dependeram do nível de forma não monotônica. [Evidência](results/SBC-COMPLETO.md#contraprova-do-decoder-g729) |
 | Reference 2×2, controle offline do encoder tonal | REPRODUCED_FAIL | Os 3.100 quadros de egresso aos 800 e 1.040 Hz coincidiram com o encoder offline. Os mesmos gates reprovaram ao vivo e offline. [Evidência](results/SBC-COMPLETO.md#contraprova-do-decoder-g729) |

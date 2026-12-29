@@ -1512,7 +1512,7 @@
     }
   },
   "ryzen_pcmu_c848_followup": {
-    "classification": "PASS_EXECUTOR_INDEPENDENT_REPLAY_RUNNING",
+    "classification": "PASS_FULL_SBC_RTP_SIP_CDR_EXPLORATORY",
     "executor_exit": 0,
     "audit_directory": "pcmu-audit.SdZvPzA4",
     "raw_executor": {
@@ -1595,6 +1595,28 @@
     "launch_hashes": {
       "run-pcmu-c848.ps1": "f437530caa892816f729a957e53b0c6f468a9bf11721af7fc4c5d202bdb1740c",
       "pcmu-c848-launch.sh": "d04d084535e49f454f8b3c825bceae1b95b8fc12b761c5f9e4e78883bc9a82ad"
+    },
+    "independent_replay": {
+      "conventional_exit": 0,
+      "monotonic_exit": 0,
+      "eligibility_exit": 0,
+      "conventional_directory": "audit.ppdyHKfH",
+      "rtp_records": 30528002,
+      "stable_rtp_directions": 3458,
+      "rtp_loss": 0,
+      "rtp_duplicates": 0,
+      "rtp_reordered": 0,
+      "rtp_payload_identity_discrepancies": 0,
+      "unowned_rtp_records_in_window": 0,
+      "control_packets": 31755,
+      "max_rtp_directional_p99_ms": 2.615,
+      "sbc_cpu_us_per_ng_packet": 15.234726484455027,
+      "sha256": {
+        "wire.out": "b3eb26d6bc4fe0c21dc1c16636e5bc945b3ca3ef033d0d7f3cf826a883532b06",
+        "clock-audit.json": "d56fc082b39fa62f6ac89bd83bb4b4514d0b1cc22fa005c61e61019be30656ec",
+        "comparison-arm.json": "8eee34de5fd1ec91357ac65e2b78006d5ba1db986998fd1f357374f997895f74",
+        "reports.sha256": "5ae28c65e698b510750c421e806f404fa34fcd3efd9ca2b04c36acd73905f124"
+      }
     }
   },
   "ryzen_pcma_c1248_cdr_priority_retest": {
