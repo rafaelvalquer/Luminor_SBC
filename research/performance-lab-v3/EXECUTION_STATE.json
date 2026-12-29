@@ -1908,7 +1908,20 @@
           "audit_session": 63541,
           "audit_coordinator_directory": "sustained-audit.xWZYE0ag",
           "audit_conventional_directory": "audit.roriWTgF",
-          "completed_audit_gates": ["manifest", "delete", "payload-1", "payload-2", "payload-3"],
+          "completed_audit_gates": ["manifest", "delete", "payload-1", "payload-2", "payload-3", "wire", "result"],
+          "conventional_replay": {
+            "status": "PASS",
+            "records": 252297602,
+            "stable_directions": 15244,
+            "ingress_without_egress": 0,
+            "duplicates": 0,
+            "reordered": 0,
+            "qualified_pre_bye_directions": 8712,
+            "minimum_pre_bye_ms": 123.084,
+            "minimum_pre_delete_ms": 123.693,
+            "wire_report_sha256": "ca9b1ab432b40ecdc87b93e3627858f5f52150d66fbe1cb6128daded8df9b259"
+          },
+          "monotonic_replay": "RUNNING",
           "independent_host_window_coverage": "PASS_LOCAL_AND_EXTERNAL",
           "independent_admission_seal": {
             "status": "PASS",
