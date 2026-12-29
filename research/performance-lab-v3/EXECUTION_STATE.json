@@ -652,7 +652,7 @@
     "sample_2_post_window_capture_s": 0.9751,
     "first_competitor_utc": "2026-12-29T03:36:48.3367019Z",
     "executor_ended_utc": "2026-12-29T03:35:31.002729Z",
-    "concurrent_qemu_pid": 17960,
+    "competing_wsl_pid": 17960,
     "result_sha256": "61611e33b000f1be1e904a5610a845e1546d9c121f48e609b3484006a94d4e9b",
     "retry_packet_cap": 2000000
   },
@@ -670,7 +670,7 @@
     "calls_created": 2939,
     "calls_completed": 937,
     "first_competitor_utc": "2026-12-29T03:44:49.6817927Z",
-    "competing_qemu_pid": 8423,
+    "competing_wsl_pid": 8423,
     "pre_interference_sample_window_epoch": [
       1798515804.2339885,
       1798515805.4339886
@@ -683,6 +683,30 @@
     "result_sha256": "f8a31dc747a905bd2fb2c92a33551d765bc143a8689b05f9a384cae2733fdd05",
     "next_target_calls": 1800,
     "next_window_s": 300
+  },
+  "ryzen_native_g729_cdr_nice5_c1800_first": {
+    "classification": "INVALID_MEASUREMENT_PRE_INTERFERENCE_LATENCY_DIAGNOSTIC",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1800-w300-4x1-cdrnice5-20261229-034642",
+    "source_revision": "a527807152e9f1e59f973d2add409862e60cacb8",
+    "target_calls": 1800,
+    "window_s": 300,
+    "caps_requested": 10,
+    "generator_shards": 4,
+    "cdr_nice": 5,
+    "packet_cap": 2000000,
+    "calls_created": 2449,
+    "calls_completed": 647,
+    "first_competition_utc": "2026-12-29T03:51:00.5982926Z",
+    "competing_wsl_pid": 2294,
+    "observed_window_before_competition_s": 57.638,
+    "pre_competition_rtp_p99_ms": {
+      "forward": 3.333,
+      "reverse": 4.017
+    },
+    "sample_truncated": false,
+    "recorder_packets_reported": 55749130,
+    "recorder_kernel_drops": 0,
+    "result_sha256": "88def40afd73248399123a6db8406216edb04abbc2b86ba53d3aad97fa2415e1"
   },
   "ryzen_native_g729_cdr_nice5_candidate": {
     "classification": "READY_FOR_LAB",

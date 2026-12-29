@@ -2,7 +2,8 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
-| G.729 4×1 Perfil F Ryzen c2000/300 s a 10 CAPS, segunda rodada | INVALID_MEASUREMENT | VM iniciou durante a sustentação. Primeiro recorte íntegro anterior ao corte teve p99 RTP de 5,680/5,424 ms. |
+| G.729 4×1 Perfil F Ryzen c1800/300 s a 10 CAPS | INVALID_MEASUREMENT | Processo concorrente detectado após 57,638 s de sustentação. Primeiro recorte íntegro anterior ao corte teve p99 de 3,333/4,017 ms. |
+| G.729 4×1 Perfil F Ryzen c2000/300 s a 10 CAPS, segunda rodada | INVALID_MEASUREMENT | O monitor externo detectou um processo durante a sustentação. Primeiro recorte íntegro anterior ao corte teve p99 RTP de 5,680/5,424 ms. |
 | G.729 4×1 Perfil F Ryzen c2000/300 s a 10 CAPS, primeira rodada | INVALID_MEASUREMENT | 5.052 concluídas, zero resíduos e p99 até 4,665 ms nos recortes completos. Recorte 2 atingiu o teto e a finalização detectou VM. |
 | G.729 Perfil F Ryzen c1500/180 s a 10 CAPS, 4×1 com spool em nice 5 | PASS independente de 180 s | 3.352 concluídas, zero resíduos, p99 RTP direcional de 3,497 ms, 100.560.002 registros reconciliados, zero descartes e CDR conciliado. |
 | G.729 Perfil F Ryzen c880/90 s a 10 CAPS, 4×1 com spool em nice 5 | PASS no executor. Replay pendente. | 1.832 concluídas, zero resíduos, p99 direcional de 4,590 ms. A auditoria independente fica depois da carga direta c1500. |
