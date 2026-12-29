@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O canário da RC.1 G.729 selada passou no Ryzen a c32/30 s e 10 CAPS. Confirmou recusa SIP no arranque, abertura pelo MI após prontidão dos quatro NG e 384 chamadas concluídas com RTP e CDR auditados. O próximo gate é ativação e compensação sob systemd. [Canário](results/RC1-G729-PREFLIGHT.md#canário-g729-com-abertura-após-prontidão)
+
 O selo G.729 opt-in já incorpora o bloqueio sem pausa e o hash de cfgutils. A configuração efetiva com CDR passou no parser e o selo anterior foi reproduzido byte a byte. A próxima prova verifica a abertura via MI e o canário G.729. [Preflight](results/RC1-G729-PREFLIGHT.md#selo-g729-com-admissão-fechada)
 
 O fechamento de admissões passou em Bridge PCMA 4×1. A fixture confirmou 503 e ACK para um INVITE já registrado no TM, mídia íntegra nas quatro chamadas anteriores e os inventários SIP e NG zerados depois dos BYEs. A próxima etapa integra o gate ao artefato selado G.729. [Prova](results/RC1-G729-PREFLIGHT.md#fechamento-com-quatro-diálogos-ativos)

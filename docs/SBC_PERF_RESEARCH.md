@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O G.729 4×1 selado iniciou fechado, recusou um INVITE com 503 e abriu após a prontidão dos quatro NG. O canário de 32 chamadas por 30 s a 10 CAPS concluiu 384 chamadas, com p99 SIP de 2,078 ms, p99 RTP direcional de 0,362 ms e RSS de 380,73 MiB. SIP/NG, mídia, CDR, drenagem e cobertura do host passaram no replay. A capacidade experimental de referência continua c1500/300 s a 10 CAPS. A próxima ação é validar a transição e a compensação sob systemd. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O bloqueio de admissão sem pausa foi incluído no selo G.729 opt-in em `92edfa23`. O preflight reproduziu o selo anterior byte a byte e o OpenSIPS 3.6.10 aceitou a configuração nova com CDR. Falta provar a abertura via MI privado, após a prontidão dos quatro NG, no canário funcional G.729. O resultado de capacidade vigente da candidata segue c1500/300 s a 10 CAPS, com p99 RTP direcional de 2,437 ms, CPU SBC de 49,708% e RSS de 500,27 MiB. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)
 
 O gate SIP passou na fixture Bridge PCMA 4×1 `057d213d`. Um novo INVITE recebeu 503 e ACK após o registro no TM, sem INVITE de saída ou oferta NG. As quatro chamadas ativas preservaram o RTP bidirecional e terminaram por BYE com inventários zerados e gerações de daemon estáveis. O G.729 4×1 de 1.500 chamadas por 300 s a 10 CAPS mediu p99 RTP direcional de 2,437 ms, CPU SBC de 49,708% e RSS de 500,27 MiB. O próximo passo é vincular o gate sem a pausa da fixture à revisão selada G.729. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)

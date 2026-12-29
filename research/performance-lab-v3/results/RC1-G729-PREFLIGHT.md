@@ -103,6 +103,12 @@ O renderizador vincula o bloqueio sem pausa ao selo G.729 opt-in e registra o SH
 
 Em Debian descartável, o `opensips -C` aprovou a configuração G.729 efetiva com o overlay CDR. O preflight reutilizou o perfil e o OpenSIPS pré-overlay do canário de 384 chamadas e conferiu o hash do cfgutils diretamente no sistema de arquivos do Debian. O ensaio foi de sintaxe e reprodutibilidade do selo. A abertura do gate via MI privado após a prontidão dos quatro NG permanece como próxima prova em execução. [Hashes](../EXECUTION_STATE.json)
 
+## Canário G.729 com abertura após prontidão
+
+A revisão `b5dd2cc1` executou c32/30 s a 10 CAPS no Ryzen com o Perfil F completo, os pools 24000–31503 e o MI privado do mesmo UID do OpenSIPS. O executor confirmou o arranque fechado, enviou um INVITE G.729 que recebeu 503, verificou os quatro NG vazios e prontos em 22250–22253 e abriu a admissão via MI. O canário completou 384 chamadas, com média de 33 ativas, p99 SIP de 2,078 ms, p99 RTP direcional de 0,362 ms, RSS de 380,73 MiB e drenagem a zero. Passaram os sete gates convencionais e a cobertura da bancada. [Executor](https://github.com/rafaelvalquer/Luminor_SBC/commit/b5dd2cc1) · [Hashes](../EXECUTION_STATE.json)
+
+A captura monotônica também registrou o INVITE de partida, o 503 e o ACK. O replay validou a transação completa sem INVITE de saída ou OFFER NG e conciliou integralmente os 4.224 datagramas SIP, 1.152 pedidos NG e 1.152 respostas NG da carga com o PCAP original. Foram auditados 245.762 registros RTP, os três recortes de payload e as origens CDR. O replay publicado reproduziu o relatório byte a byte. A prova estabelece o arranque fechado e a abertura do artefato selado no laboratório. [Auditor](https://github.com/rafaelvalquer/Luminor_SBC/commit/b1cc0853)
+
 ## Ativação e rollback pendentes de ensaio
 
 Preserve a revisão ativa, os hashes dos artefatos, o mapa de trunks e sets e a configuração de serviços do controle. No Debian descartável, gere e valide a revisão candidata com o compilador de trunks e `opensips -C`. Confirme as interfaces, as portas e a afinidade efetiva antes de admitir chamadas. O opt-in deve selecionar a topologia por revisão e manter o mesmo set para as pernas do diálogo.
