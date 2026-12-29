@@ -24,7 +24,7 @@ def sample_complete(rows, same_dialogue_pairs, delay, minimum_streams, shard_cou
                     for direction in ("forward", "reverse")))
 
 
-def transcode_metrics(sessions, ingress_packets, egress_packets, matched, window):
+def transcode_metrics(sessions, ingress_packets, egress_packets, matched, window, *, inspect_tail=False):
     def inside(at):
         return window is None or window[0] <= at < window[1]
 
@@ -60,14 +60,22 @@ def transcode_metrics(sessions, ingress_packets, egress_packets, matched, window
         peer_side = "callee" if direction == "forward" else "caller"
         if index in stable:
             peers[sessions[index][peer_side][0]] += 1
+    diagnostics = {}
+    if inspect_tail:
+        from transcode_tail import summarize_tail
+        diagnostics["tail"] = summarize_tail(sessions, streams, stable, window)
     return {
+        **diagnostics,
         "matched_dialogues_by_peer": dict(peers),
         "delay_samples_by_direction": {direction: len(values) for direction, values in delays.items()},
         "delay_p99_ms": {direction: _percentiles(values)["p99"] for direction, values in delays.items()},
     }
 
 
-def verify_flow_bindings(path, sessions, *, payload_type=8, peer_payload_type=None, window=None) -> dict:
+def verify_flow_bindings(path, sessions, *, payload_type=8, peer_payload_type=None,
+                         window=None, inspect_tail=False) -> dict:
+    if inspect_tail and (peer_payload_type is None or window is None):
+        raise ValueError("o diagnóstico de cauda exige dois codecs e uma janela útil")
     if peer_payload_type is not None and {payload_type, peer_payload_type} != TRANSCODE_PAYLOAD_BYTES.keys():
         raise ValueError("a prova de dois codecs exige os PTs PCMA e G729")
     flows = defaultdict(list)
@@ -128,7 +136,8 @@ def verify_flow_bindings(path, sessions, *, payload_type=8, peer_payload_type=No
         if not first <= window[0] - 0.10 or not last >= window[1] + 0.10:
             raise ValueError("amostra P4 sem margem RTP observada antes e depois da janela")
     if peer_payload_type is not None:
-        metrics = transcode_metrics(sessions, ingress_packets, egress_packets, matched, window)
+        metrics = transcode_metrics(sessions, ingress_packets, egress_packets, matched, window,
+                                    inspect_tail=inspect_tail)
     if window is not None:
         matched = {key for key in matched if window[0] <= ingress_packets[key][1] < window[1]
                    or window[0] <= egress_packets[key][1] < window[1]}

@@ -7,6 +7,21 @@ from capacity_media import transcode_metrics, verify_flow_bindings
 
 
 class CapacityMediaTest(unittest.TestCase):
+    def test_transcode_tail_distinguishes_egress_gap_from_other_direction(self):
+        from transcode_tail import summarize_tail
+
+        forward = [(1, 160, 9, 3.01, 3.015), (2, 320, 9, 3.03, 3.085)]
+        reverse = [(1, 160, 8, 3.019, 3.024), (2, 320, 8, 3.039, 3.044),
+                   (3, 480, 8, 3.059, 3.064), (4, 640, 8, 3.079, 3.084)]
+        result = summarize_tail([{"caller": ("caller", 21000)}],
+                                {(0, "forward"): forward, (0, "reverse"): reverse}, {0}, (3.0, 3.1))
+        self.assertEqual(result["forward"]["late_packets"], 1)
+        self.assertEqual(result["forward"]["late_packets_after_ingress_gap_ge_40_ms"], 0)
+        self.assertEqual(result["reverse"]["late_packets"], 0)
+        self.assertEqual(result["egress_gaps"]["forward"]["other_direction_egress_in_gap"], 4)
+        self.assertEqual(result["egress_gaps"]["forward"]["pending_at_midpoint"], 1)
+        self.assertEqual(result["egress_gaps"]["both"]["gap_ms"], 20.0)
+
     def test_transcode_validates_all_four_legs_and_measures_identity_matched_delay(self):
         caller, callee, sbc = "192.168.56.10", "192.168.56.30", "192.168.56.20"
         session = {"caller": (caller, 21000), "callee": (callee, 23000),
