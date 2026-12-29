@@ -1,6 +1,6 @@
 # Próxima ação
 
-A rodada exploratória G.729 4×1 c2000/300 s a 10 CAPS entrou em execução no Ryzen com a revisão 805c1af9 e SIPp 3.8.1. A sessão 84740 verificou os insumos e a referência c1640/600 s e aguardou a regressão QEMU. Foram observados quatro RTPengines e oito processos SIPp, com os dois monitores quiet no início. A sessão 69250 aguarda os artefatos fechados para auditar RTP, sinalização, CDR e cobertura da bancada.
+A rodada exploratória G.729 RC.1 4×1 c2000/300 s a 10 CAPS terminou com PASS do executor, 5.052 chamadas concluídas e zero falhas ou sessões residuais. A média foi de 2.001,008 chamadas ativas. CPU média do SBC de 69,842% das quatro vCPUs, CPU do gerador de 46,505% e RSS de 544,96 MiB. SIP p99 de 7,170 ms e RTP p99 direcional de até 2,940 ms em três recortes sem descarte. A captura contínua registrou 202.080.002 pacotes sem descarte de kernel. Os observadores local e externo registraram 388 e 255 amostras quiet. A auditoria 69250 espera a regressão QEMU liberar a bancada. O maior patamar com os dois replays aprovados continua c1640/600 s.
 
 Para a auditoria c2000, a sessão 69250 usa o lançador local `wait-rc1-c2000-v381-replay-git-interop.sh`, SHA-256 `afc71dcf3114d8c0315506ab283df56ab725719b682e6053e027089490bb8b01`. O modo `--verify-worktree` passou. A sessão substitui 50974 e espera a carga terminar antes de adquirir a trava da bancada.
 
