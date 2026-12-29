@@ -50,6 +50,12 @@ As evidências estão em `LuminorP7Recovery:/root/luminor-p7/v010-fdc94b59-tls-a
 | Inventário de rede após reboot | `60aa878b2fb8100da275e096d581d61808791c0020eb61583c348ea79820d103` |
 | PCAP após reboot | `67d9eed3356450b3d2f8d70c2f2a179c2738b51c3632bb65f0dd143f09b0eda1` |
 
+## Restauração do ensaio integrado em fdc94b59
+
+Após o ensaio de instalação por SSH, Console, publicação, rollback e continuidade administrativa, a VM de origem no Ryzen capturou o snapshot com 5 sessões, 27 eventos CDR e 7 tentativas. Uma segunda VM Debian 13 instalou o mesmo manifesto, recusou o digest incorreto sem alterar o estado inicial e restaurou três arquivos de configuração e as linhas de dez tabelas a partir do disco somente para leitura.
+
+A prova verificou o mesmo ELF ativo do RTPengine nas duas VMs. A nova chamada PCMA concluiu failover 503 → 200, entregou oito pacotes RTP por sentido, confirmou RTCP bilateral e terminou com BYE 200 e zero sessões NG. Os totais no destino passaram a 6 sessões, 34 CDRs e 9 tentativas. [Sequência, índices e PCAP](v0.1.0-qualification-report.md#ssh-console-política-e-recuperação-em-fdc94b59)
+
 ## Restauração das recusas por quota em 61214f6e
 
 A origem e o destino instalaram o manifesto `61214f6e` em Debian 13 QEMU sem NIC no Ryzen. A origem publicou o perfil de conversão PCMA → Opus, registrou uma recusa por quota, reverteu a publicação e capturou o histórico `mf1` e `m3` com o PostgreSQL acessível por socket Unix. O destino usou o mesmo disco de backup, montado somente para leitura, e conferiu o hash antes e depois do restore.
