@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O G.729 4×1 c1500/180 s a 10 CAPS terminou com PASS no executor. Concluiu 3.352 chamadas, manteve média de 1.501,017 ativas e drenou a zero. CPU de 48,377% no SBC e 48,113% no gerador, cada um com quatro CPUs. RSS de 501,60 MiB, p99 RTP direcional de 3,497 ms e zero descartes na captura contínua. O replay independente decide a aprovação. Se confirmar, pule diretamente para c2000/300 s, com quatro shards e teto de coleta ampliado para evitar o truncamento observado anteriormente a c2000. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 A rodada G.729 4×1 c880/90 s já havia iniciado quando o alvo mudou. Após sua drenagem, execute diretamente c1500/180 s a 10 CAPS com quatro shards de 375 chamadas, quatro vCPUs SBC e spool em nice 5. A janela de 180 s comporta o diálogo de 150 s mais a margem de coleta. Preserve o resultado c880 e faça sua auditoria fora da carga de c1500. Mantenha o p99 RTP direcional de 5 ms e as provas SIP, mídia, CDR e monitores.
 
 O G.729 4×1 com spool em nice 5 passou c800/90 s a 10 CAPS. Foram 1.752 concluídas, média de 801,022 ativas, zero resíduos, p99 RTP direcional de 4,039 ms, CPU de 12,816 µs/pacote NG e RSS de 447,50 MiB. A fila c880 exige bancada livre. Confirmado o limite e repetida a janela de cinco minutos, a sequência Ryzen passa para PCMA e PCMU 2×2 em c600/90 s e depois para Standard/Luminor. Na Hostinger, use referências e orçamento próprios. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)

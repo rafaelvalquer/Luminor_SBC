@@ -1,5 +1,9 @@
 # Próxima ação
 
+O G.729 4×1 c1500/180 s a 10 CAPS terminou com PASS no executor. Concluiu 3.352 chamadas, manteve média de 1.501,017 ativas e drenou a zero. CPU de 48,377% no SBC e 48,113% no gerador, cada um com quatro CPUs. RSS de 501,60 MiB, p99 RTP direcional de 3,497 ms e zero descartes na captura contínua. O replay independente decide a aprovação. Se confirmar, pule diretamente para c2000/300 s, com quatro shards e teto de coleta ampliado para evitar o truncamento observado anteriormente a c2000. [Manifesto](EXECUTION_STATE.json)
+
+O G.729 c1500/180 s a 10 CAPS iniciou às 02:50 UTC após a suíte TLS/address encerrar e cinco verificações livres. Acompanhe a rampa, os 180 s de sustentação, a drenagem e a auditoria. [Manifesto](EXECUTION_STATE.json)
+
 O primeiro preflight c1500 encerrou sem sinalização às 02:46 UTC por VMs QEMU consecutivas. A fila estendida espera a suíte TLS/address inteira, confirma cinco amostras livres e aplica c1500/180 s a 10 CAPS somente com a bancada exclusiva. A instrução é aguardar a regressão. [Manifesto](EXECUTION_STATE.json)
 
 A rodada G.729 4×1 c880/90 s já havia iniciado quando o alvo mudou. Após sua drenagem, execute diretamente c1500/180 s a 10 CAPS com quatro shards de 375 chamadas, quatro vCPUs SBC e spool em nice 5. A janela de 180 s comporta o diálogo de 150 s mais a margem de coleta. Preserve o resultado c880 e faça sua auditoria fora da carga de c1500. Mantenha o p99 RTP direcional de 5 ms e as provas SIP, mídia, CDR e monitores.

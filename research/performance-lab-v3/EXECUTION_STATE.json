@@ -556,7 +556,7 @@
     "result_sha256": "cda9ddc2b5b0fd4c38f3d08e9cf243c7d29dbe5469a7dd10fe1f93f720f58049"
   },
   "ryzen_native_g729_cdr_nice5_c1500_direct": {
-    "classification": "WAITING_FOR_EXCLUSIVE_BENCH",
+    "classification": "RAW_PASS_INDEPENDENT_AUDIT_RUNNING",
     "target_calls": 1500,
     "window_s": 180,
     "caps_requested": 10,
@@ -580,7 +580,28 @@
       "first_observation_utc": "2026-12-29T02:46:49Z",
       "observed_suite": "85ad1e3f-tls-address",
       "action": "wait_for_suite_and_confirm_quiet"
-    }
+    },
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1500-w180-4x1-cdrnice5-20261229-025048",
+    "queue_released_utc": "2026-12-29T02:50:48Z",
+    "external_monitor_file": "ryzen-native-g729-c1500-w180-4x1-cdrnice5-20261229-025048.tsv",
+    "result_sha256": "45535968942d65b1efe3549c8b33109f0a3f25a5281208bef9503820741bb5c8",
+    "calls_completed": 3352,
+    "active_calls_avg": 1501.017,
+    "active_calls_min": 1501,
+    "active_calls_max": 1502,
+    "residual_sessions": 0,
+    "caps_observed": 10,
+    "sbc_cpu_pct_four_vcpus": 48.377,
+    "generator_cpu_pct_four_vcpus": 48.113,
+    "rss_mib": 501.6,
+    "sip_p99_ms": 11.894,
+    "cdr": "PASS",
+    "raw_rtp_directional_p99_ms": 3.497,
+    "recorder_packets_reported": 100560002,
+    "recorder_kernel_drops": 0,
+    "truncated_rtp_samples": 0,
+    "next_target_if_audit_passes": 2000,
+    "next_window_s": 300
   },
   "ryzen_native_g729_cdr_nice5_candidate": {
     "classification": "READY_FOR_LAB",
