@@ -1,5 +1,9 @@
 # Próxima ação
 
+O G.729 4×1 c500/60 s passou os replays. Audite PCMU 2×2 c500/60 s e avance a PCMA com a mesma topologia. Preserve a ausência de SR/RR observados no G.729. [Campanha](results/CAMPANHA-LEGADO.md)
+
+Conclua o G.729 4×1 c500/60 s já em execução e seus replays independentes. Execute PCMA/PCMU 2×2 a c500/60 s, Bridge c2000/300 s nos perfis elegíveis e Standard/Luminor a c200/60 s no novo executor. Preserve os patamares exatos, a revisão, o gerador separado e a cobertura dos monitores. A variante CDR nice 5 segue como comparação separada. [Campanha](results/CAMPANHA-LEGADO.md)
+
 O tracefs calibrado identificou o CDR spool durante esperas dos pollers NG 22251 e NG 22253. Rode a 4×1 G.729 c640/90 s a 10 CAPS com `LUMINOR_NATIVE_CDR_NICE=5` e sem sonda. Confirme prioridade efetiva, áudio, SIP, reconciliação PostgreSQL e journal CDR, cobertura e drenagem. Se passar, prossiga para c672 e valide estabilidade com repetição de mesma topologia. [Evidência](EXECUTION_STATE.json)
 
 Aguarde a saída do runner MF1 r2, PID 7921, e de seu QEMU antes de executar a sonda c640 com a calibração `71be601f` e o guard de VM `52b77328`. Use os dados coletados no cgroup e a calibração do tracefs para identificar as tarefas nas duas bordas das maiores esperas. Preserve o p99 de 3,988 ms da tentativa anterior como diagnóstico incompleto. [Manifesto](EXECUTION_STATE.json)

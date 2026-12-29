@@ -21,10 +21,10 @@
 <text x="766" y="285" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">600</text>
 <line x1="833" x2="833" y1="120" y2="261" stroke="#d9e1ec"/>
 <text x="833" y="285" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">700</text>
-<text x="35" y="150" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">1×4 · WSL2 nativo · 90 s</text>
+<text x="35" y="150" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">1×4 · WSL2 nativo · 300 s</text>
 <rect x="367" y="132" width="415" height="25" rx="4" fill="#243e68"/>
 <text x="791" y="150" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">624</text>
-<text x="35" y="193" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">4×1 · WSL2 nativo · 90 s</text>
+<text x="35" y="193" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">4×1 · WSL2 nativo · 300 s</text>
 <rect x="367" y="175" width="415" height="25" rx="4" fill="#06756f"/>
 <text x="791" y="193" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">624</text>
 <text x="35" y="236" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">2×2 · Docker · 60 s</text>

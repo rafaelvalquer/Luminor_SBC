@@ -353,9 +353,11 @@ Par 4×1 → 1×4 no Perfil F completo em WSL2. A revisão congelada foi `548b0a
 | CPU do SBC por pacote NG | 17,929 µs | 13,815 µs |
 | CPU do RTPengine por pacote NG | 17,034 µs | 12,903 µs |
 | RSS somado do SBC | 335,96 MiB | 434,24 MiB |
+| Pico amostrado de PSS do SBC | 256,45 MiB | 278,01 MiB |
+| Pico amostrado de memória privada do SBC | 238,39 MiB | 238,76 MiB |
 | Pico amostrado do cgroup da rodada | 2.077,96 MiB | 1.861,41 MiB |
 | P99 SIP de estabelecimento | 2,014 ms | 2,667 ms |
 | Maior p99 RTP direcional entre recortes | 0,538 ms | 3,970 ms |
 | Maior jitter de entrada registrado pelo comparador | 13,646 ms | 13,169 ms |
 
-O 4×1 usou **22,95% menos CPU do SBC por pacote**. O RSS somado cresceu **29,25%**, ou 98,28 MiB. O cgroup inclui o gerador e os demais processos da rodada. A ocupação das CPUs observadas no guest foi de 23,237% no controle e 7,206% na candidata. O SIPp também consumiu menos CPU no braço candidato, de 19,168 para 14,978 µs por pacote NG. Registre essa variação ao interpretar a magnitude da economia. As comparações anteriores de 90 s corroboram a direção do ganho, com magnitudes diferentes. Ambos os braços aprovaram o mesmo patamar. [Hashes e artefatos](../EXECUTION_STATE.json)
+O 4×1 usou **22,95% menos CPU do SBC por pacote**. O RSS somado cresceu **29,25%**, ou 98,28 MiB. Em 27 amostras de `smaps_rollup` por braço, o pico de PSS subiu **8,41%** e o de memória privada subiu **0,15%**. O cgroup inclui o gerador e os demais processos da rodada. A ocupação das CPUs observadas no guest foi de 23,237% no controle e 7,206% na candidata. O SIPp também consumiu menos CPU no braço candidato, de 19,168 para 14,978 µs por pacote NG. Registre essa variação ao interpretar a magnitude da economia. As comparações anteriores de 90 s corroboram a direção do ganho, com magnitudes diferentes. Ambos os braços aprovaram o mesmo patamar. [Hashes e artefatos](../EXECUTION_STATE.json)

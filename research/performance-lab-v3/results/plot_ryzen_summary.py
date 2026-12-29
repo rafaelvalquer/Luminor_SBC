@@ -53,6 +53,7 @@ def main():
     state = json.loads((RESULTS.parent / "EXECUTION_STATE.json").read_text(encoding="utf-8"))
     native = state["ryzen_native_g729_c600_pair_approved"]
     refined = state["ryzen_native_g729_c624_pair_approved"]
+    sustained = state["ryzen_native_g729_c624_w300_control_230608"]
     docker = state["final_engine_g729_c496"]
     bridge = state["ryzen_full_bridge_capacity"]
     first = state["ryzen_full_pass_through"]["g729_c496_first_pair"]
@@ -64,8 +65,8 @@ def main():
         "G.729 no Ryzen · patamares aprovados",
         "Quatro vCPUs para o SBC completo · 10 CAPS · chamadas simultâneas nominais",
         [
-            ("1×4 · WSL2 nativo · 90 s", refined["target_calls"], dark),
-            ("4×1 · WSL2 nativo · 90 s", refined["target_calls"], teal),
+            ("1×4 · WSL2 nativo · 300 s", refined["target_calls"], dark),
+            ("4×1 · WSL2 nativo · 300 s", refined["target_calls"], teal),
             ("2×2 · Docker · 60 s", 496, blue),
         ],
         700,
@@ -78,7 +79,8 @@ def main():
         "Pares exploratórios elegíveis · cada topologia comparada com seu controle 1×4",
         [
             ("G.729 c600 · nativo · 4×1", -native["candidate_sbc_cpu_delta_pct"], teal),
-            ("G.729 c624 · nativo · 4×1", -refined["candidate_sbc_cpu_delta_pct"], teal),
+            ("G.729 c624 · 4×1 · 90 s", -refined["candidate_sbc_cpu_delta_pct"], teal),
+            ("G.729 c624 · 4×1 · 300 s", -sustained["sbc_cpu_delta_percent"], teal),
             ("G.729 c496 · Docker · 4×1", -docker["pair_4x1"]["sbc_cpu_per_packet_delta_percent"], blue),
             ("G.729 c496 · Docker · 2×2 (1)", -first["sbc_cpu_us_per_ng_packet_delta_pct"], blue),
             ("G.729 c496 · Docker · 2×2 (2)", -docker["pair_2x2"]["sbc_cpu_per_packet_delta_percent"], blue),

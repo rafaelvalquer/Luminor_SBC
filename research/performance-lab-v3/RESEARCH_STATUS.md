@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O G.729 4×1 c500/60 s obrigatório terminou com PASS no SBC completo, 1.152 chamadas concluídas e zero resíduos. A captura contínua auditou 11.520.002 registros RTP. Próximo cenário é PCMU 2×2 c500/60 s. [Campanha](results/CAMPANHA-LEGADO.md)
+
 A sonda calibrada confirmou que o CDR spool ocupou a vCPU da NG 22253 ao longo de uma espera pronta de 1,554 ms. O maior pacote da amostra levou 1,617 ms, com 4,559 µs entre recepção e envio. O recorte encerrou 81 s antes de MF1 restore ocupar o WSL. A rodada foi interrompida com 947 chamadas concluídas e permanece inválida para capacidade. A candidata experimental usa `nice=5` só no spool, preserva a afinidade e exige as verificações de CDR. [Artefatos](EXECUTION_STATE.json)
 
 A contraprova c640 instrumentada registrou p99 RTP direcional de 3,988 ms no executor e 1.592 chamadas sem resíduos. A conciliação inicial rejeitou 42 pares únicos que atravessavam a borda interna. O replay corrigido conciliou 13.338 pacotes. O tracefs registrou esperas de até 6,933 ms. Os números de TID do tracefs e do cgroup externo pertencem a namespaces diferentes. A calibração por perf passou 79 regressões offline. A regressão QEMU `run-v010-mf1-installed.sh` voltou a ocupar o Ryzen antes da contraprova calibrada. [Evidências](EXECUTION_STATE.json)

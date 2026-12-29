@@ -1,5 +1,101 @@
 {
   "schema": 1,
+  "legacy_competition_campaign": {
+    "historical_commit": "3dc3922265982c3d118e52e5fbaa35b042e61593",
+    "sbc_cpus": [
+      16,
+      18,
+      20,
+      22
+    ],
+    "caps": 10,
+    "ptime_ms": 20,
+    "native_sipp_shards": 4,
+    "targets": [
+      {
+        "mode": "bridge",
+        "calls": 2000,
+        "seconds": 300,
+        "topologies": [
+          "2x2",
+          "4x1"
+        ]
+      },
+      {
+        "mode": "passthrough_g711",
+        "codec": "PCMA",
+        "calls": 500,
+        "seconds": 60,
+        "topology": "2x2",
+        "executor_mode": "bridge"
+      },
+      {
+        "mode": "passthrough_g711",
+        "codec": "PCMU",
+        "calls": 500,
+        "seconds": 60,
+        "topology": "2x2"
+      },
+      {
+        "mode": "passthrough_g729",
+        "calls": 500,
+        "seconds": 60,
+        "topology": "4x1"
+      },
+      {
+        "mode": "standard",
+        "calls": 200,
+        "seconds": 60,
+        "topology": "1x4"
+      },
+      {
+        "mode": "luminor",
+        "calls": 200,
+        "seconds": 60,
+        "topology": "1x4"
+      }
+    ],
+    "g729_attempt": {
+      "classification": "PASS_FULL_SBC_RTP_SIP_CDR",
+      "revision": "a527807152e9f1e59f973d2add409862e60cacb8",
+      "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c500-w60-4x1-campaign-20261229-002753",
+      "audit_directory": "audit.IkrlAyRy",
+      "calls_requested": 500,
+      "duration_s": 60,
+      "caps_observed": 10.0,
+      "calls_completed": 1152,
+      "calls_active_avg": 501.033,
+      "result_sha256": "4a448511a45135de0347eac657cbb10754299e7e1bf5e18ea405ded7cfaf8b20",
+      "wire_audit_sha256": "7797e2adce892afe4ae1af514b9665b9ddf4425495cd09bf2a1674c96514aeff",
+      "clock_audit_sha256": "d8fcd2d8af2c57f0036f6ba24f5621d9baf77f186c3847610ed67d0118bace9b",
+      "local_host_sha256": "a3e210006942811fe75acf8e4eccb58abd713c806bf4f7a4cab21eadd8ed1c5b",
+      "external_host_sha256": "76a489a85b62c7a0178149f850a8b921deb2950be1eadb50bc68914129afa22a",
+      "sampled_jitter_rtcp_sha256": "a801ce34e9c81c71b6f8792ae95d6292ff01296a7ad80095fcfbc4afcabd989b",
+      "rtp_records": 11520002,
+      "stable_rtp_directions": 2164,
+      "residual_sessions": 0,
+      "sbc_cpu_pct_four_vcpus": 17.712,
+      "sbc_cpu_us_per_ng_packet": 14.168766276709226,
+      "rss_mib": 421.84,
+      "pss_peak_sampled_bytes": 283303936,
+      "sip_p99_ms": 24.835,
+      "max_rtp_directional_p95_ms": 0.992,
+      "max_rtp_directional_p99_ms": 1.292,
+      "max_rtp_leg_jitter_sample_p95_ms": 10.03,
+      "max_rtp_leg_jitter_sample_p99_ms": 12.091,
+      "rtcp_sr_rr_in_payload_samples": 0,
+      "rtcp_coverage": "no reports in the sample; RTCP functionality unverified by this run"
+    },
+    "transcoding_readiness": {
+      "classification": "PASS_OFFLINE_LIVE_VALIDATION_PENDING",
+      "revision": "8aa388c7",
+      "rc2_archive_sha256": "63792ebdd7a6df3b4a11950c7d03f15eba1016529cc35256ed5a72769f104f50",
+      "trusted_local_mount": "LuminorP7Recovery:/var/tmp/luminor-native-rc2-campaign.t3_i11qk",
+      "decoder": "ffmpeg G729 available in the native rootfs",
+      "command_suffix": "standard|luminor 200 60 1 10"
+    },
+    "report": "results/CAMPANHA-LEGADO.md"
+  },
   "ryzen_native_g729_c640_cdr_contention": {
     "classification": "INVALID_MEASUREMENT_CAPACITY_FIRST_DIAGNOSTIC_SAMPLE_VALID",
     "revision": "a072293df90f4023cf5cf6d5fa91f025d0964c65",
@@ -165,6 +261,11 @@
     "sip_p99_ms_control_candidate": [2.014, 2.667],
     "sbc_cpu_us_per_ng_packet_control_candidate": [17.92868317035245, 13.814614677836486],
     "sbc_rss_mib_control_candidate": [335.96, 434.24],
+    "sbc_smaps_rollup_samples_per_arm": 27,
+    "sbc_pss_peak_bytes_control_candidate": [268902400, 291515392],
+    "sbc_private_peak_bytes_control_candidate": [249974784, 250355712],
+    "rtpengine_pss_peak_bytes_control_candidate": [69980160, 91015168],
+    "rtpengine_private_peak_bytes_control_candidate": [69521408, 68292608],
     "guest_selected_busy_pct_control_candidate": [23.237, 7.206],
     "sipp_cpu_us_per_ng_packet_control_candidate": [19.167842402957003, 14.977668561479751],
     "sbc_cpu_delta_percent": -22.946852557019604,

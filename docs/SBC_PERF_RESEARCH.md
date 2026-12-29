@@ -16,6 +16,10 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A campanha G.729 4×1 aprovou o patamar obrigatório c500/60 s em SIP, RTP, CDR e drenagem. Concluiu 1.152 chamadas a 10 CAPS. P99 RTP direcional até 1,292 ms, CPU de 14,169 µs/pacote NG e RSS de 421,84 MiB. O próximo cenário é PCMU 2×2 c500/60 s. [Campanha](../research/performance-lab-v3/results/CAMPANHA-LEGADO.md)
+
+A campanha passou aos patamares do anexo mais recente. O G.729 4×1 c500/60 s iniciou às 00:27 UTC no Perfil F com quatro shards. O executor Experimental RC.2 para Standard e Luminor c200/60 s passou as regressões offline e tem as bibliotecas verificadas localmente. [Campanha](../research/performance-lab-v3/results/CAMPANHA-LEGADO.md)
+
 A sonda calibrada confirmou que o CDR spool ocupou a vCPU da NG 22253 ao longo de uma espera pronta de 1,554 ms. O maior pacote da amostra levou 1,617 ms, com 4,559 µs entre recepção e envio. O recorte encerrou 81 s antes de MF1 restore ocupar o WSL. A rodada foi interrompida com 947 chamadas concluídas e permanece inválida para capacidade. A candidata experimental usa `nice=5` só no spool, preserva a afinidade e exige as verificações de CDR. [Artefatos](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 A contraprova c640 instrumentada registrou p99 RTP direcional de 3,988 ms no executor e 1.592 chamadas sem resíduos. A conciliação inicial rejeitou 42 pares únicos que atravessavam a borda interna. O replay corrigido conciliou 13.338 pacotes. O tracefs registrou esperas de até 6,933 ms. Os números de TID do tracefs e do cgroup externo pertencem a namespaces diferentes. A calibração por perf passou 79 regressões offline. A regressão QEMU `run-v010-mf1-installed.sh` voltou a ocupar o Ryzen antes da contraprova calibrada. [Evidências](../research/performance-lab-v3/EXECUTION_STATE.json)
