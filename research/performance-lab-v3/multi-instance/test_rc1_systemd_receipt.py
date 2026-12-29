@@ -1,11 +1,20 @@
+from copy import deepcopy
+from dataclasses import asdict
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import socket
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
 if sys.platform == "win32":
     raise unittest.SkipTest("validação de recibo do controlador Linux")
 
-from rc1_systemd import SystemdLab, ephemeral_ports, media_port_overlap
+from capacity_config import capacity_layout
+from rc1_systemd import SystemdLab, ephemeral_ports, evi_listener_inode, media_port_overlap, startup_spool, validate_media_rows
 
 
 class SystemdReceiptTest(unittest.TestCase):
@@ -91,3 +100,130 @@ class SystemdReceiptTest(unittest.TestCase):
                     action("a" * 64)
             mi.assert_called_once_with("read")
             systemctl.assert_not_called()
+
+
+    def test_expanded_plan_requires_exact_integer_rows_trunks_and_priority(self):
+        plan = capacity_layout([0, 1, 2, 3], 4, 1640, shards=4, rc1_ports=True)
+        media = json.loads(json.dumps({"capacity_calls": 1640, "cdr_nice": 5,
+                                       "daemons": [asdict(row) for row in plan.daemons],
+                                       "trunk_sets": plan.trunk_sets}))
+        self.assertEqual(validate_media_rows(media), media["daemons"])
+        for field, value in (("capacity_calls", 1640.0), ("capacity_calls", 1644), ("cdr_nice", 0), ("cdr_nice", 5.0)):
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                validate_media_rows({**media, field: value})
+        with self.assertRaisesRegex(ValueError, "pool ou socket"):
+            validate_media_rows({key: value for key, value in media.items() if key != "capacity_calls"})
+        for index, field, value in ((0, "port_max", 26049), (3, "port_max", 32209),
+                                    (0, "ng_port", 22350), (1, "cpus", [True]), (1, "cpus", [0])):
+            changed = deepcopy(media)
+            changed["daemons"][index][field] = value
+            with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, "quatro pools"):
+                validate_media_rows(changed)
+        with self.assertRaisesRegex(ValueError, "quatro pools"):
+            validate_media_rows({**media, "trunk_sets": {**plan.trunk_sets, "pbx_2": 50}})
+
+    def test_expanded_descriptor_requires_opt_in_marker(self):
+        plan = capacity_layout([0, 1, 2, 3], 4, 1640, shards=4, rc1_ports=True)
+        media = {"capacity_calls": 1640, "cdr_nice": 5,
+                 "daemons": [asdict(row) for row in plan.daemons], "trunk_sets": plan.trunk_sets}
+        with TemporaryDirectory() as temp:
+            state = Path(temp)
+            contents = {"opensips.cfg": b"effective", "opensips.rc1.cfg": b"sealed",
+                        "rc1-revision.json": json.dumps({"media": media}).encode()}
+            receipt = json.dumps({name: sha256(raw).hexdigest() for name, raw in contents.items()},
+                                 sort_keys=True).encode()
+            revision = sha256(receipt).hexdigest()
+            dest = state / "generations" / revision
+            dest.mkdir(parents=True)
+            for name, raw in {**contents, "generation.json": receipt}.items():
+                (dest / name).write_bytes(raw)
+            with (patch("rc1_systemd.STATE", state),
+                  patch("rc1_systemd.EXPAND_G729", state / "missing-marker"),
+                  self.assertRaisesRegex(ValueError, "opt-in")):
+                SystemdLab().validate(revision)
+
+    def test_expanded_start_checks_spool_before_starting_any_unit(self):
+        backend = SystemdLab()
+        rows = [{"port_min": 30156, "port_max": 32207}]
+        with (patch.object(backend, "validate", return_value=(None, rows)),
+              patch("rc1_systemd.assert_start_ports"),
+              patch("rc1_systemd.startup_spool", side_effect=RuntimeError("spool ausente")),
+              patch("rc1_systemd.systemctl") as systemctl):
+            with self.assertRaisesRegex(RuntimeError, "spool ausente"):
+                backend.start_closed("a" * 64)
+            systemctl.assert_not_called()
+
+    def test_expanded_open_refuses_changed_spool_before_opening_mi(self):
+        backend = SystemdLab()
+        backend.closed_spool = {"invocation": "started"}
+        rows = [{"port_min": 30156, "port_max": 32207}]
+        revision = "a" * 64
+        with (patch.object(backend, "validate", return_value=(None, rows)),
+              patch.object(backend, "selected", return_value=revision),
+              patch.object(backend, "mi", return_value=0) as mi,
+              patch.object(backend, "startup_ready", return_value={"cdr_spool": {"invocation": "restarted"}})):
+            with self.assertRaisesRegex(RuntimeError, "spool esperado"):
+                backend.open(revision)
+            mi.assert_called_once_with("read")
+
+    def test_expanded_open_requires_same_spool_after_opening_mi(self):
+        backend = SystemdLab()
+        backend.closed_spool = {"invocation": "started"}
+        revision = "a" * 64
+        rows = [{"port_min": 30156, "port_max": 32207}]
+        with (patch.object(backend, "validate", return_value=(None, rows)),
+              patch.object(backend, "selected", return_value=revision),
+              patch.object(backend, "mi", side_effect=[0, 1]),
+              patch("rc1_systemd.assert_start_ports"),
+              patch.object(backend, "startup_ready", side_effect=[
+                  {"cdr_spool": backend.closed_spool}, {"cdr_spool": {"invocation": "restarted"}}
+              ])):
+            with self.assertRaisesRegex(RuntimeError, "abertura na mesma geração"):
+                backend.open(revision)
+
+    def test_startup_spool_requires_runtime_hash_but_legacy_does_not_read_it(self):
+        expanded = [{"port_min": 30156, "port_max": 32207}]
+        legacy = [{"port_min": 24000, "port_max": 31499}]
+        identity = {"sha256": "a" * 64, "pid": 25}
+        with (patch("pathlib.Path.read_bytes", return_value=json.dumps({"cdr-spool": "a" * 64}).encode()) as read,
+              patch("rc1_systemd.cdr_spool_priority", return_value={"identity": identity}) as probe):
+            self.assertIsNone(startup_spool(Path("/legacy"), legacy))
+            read.assert_not_called()
+            probe.assert_not_called()
+            self.assertEqual(startup_spool(Path("/target"), expanded), identity)
+            identity["sha256"] = "b" * 64
+            with self.assertRaisesRegex(RuntimeError, "binário selado"):
+                startup_spool(Path("/target"), expanded)
+
+    def test_expanded_receipt_binds_historical_spool_and_allows_qualified_restart(self):
+        backend = SystemdLab()
+        old, new = "a" * 64, "b" * 64
+        historical = {"invocation": "first", "sha256": "c" * 64}
+        current = {"invocation": "second", "sha256": "c" * 64}
+        identity = {"sip": {"invocation": "original"}, "media": {}}
+        ready = {**identity, "cdr_spool": historical}
+        events = [{"effect": "start_closed", "generation": new, "confirmed": True, "proof": ready},
+                  {"effect": "open", "generation": new, "confirmed": True,
+                   "proof": {"admission": "open", "identity": ready}}]
+        journal = {"previous": old, "target": new, "status": "applied", "events": events}
+        with (patch.object(backend, "validate", return_value=(None, [])),
+              patch.object(backend, "selected", return_value=new),
+              patch.object(backend, "ready", return_value=identity),
+              patch.object(backend, "mi", return_value=1),
+              patch("rc1_systemd.startup_spool", return_value=current)):
+            backend.verify_terminal(journal, old, new)
+            events[0]["proof"] = {**ready, "cdr_spool": current}
+            with self.assertRaisesRegex(RuntimeError, "partida e à abertura"):
+                backend.verify_terminal(journal, old, new)
+
+
+    def test_evi_listener_must_be_held_by_the_spool_process(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "evi.sock"
+            with patch("rc1_systemd.CDR_EVI", path):
+                with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as listener:
+                    listener.bind(str(path))
+                    fd = Path(f"/proc/self/fd/{listener.fileno()}").readlink().name
+                    self.assertEqual(f"socket:[{evi_listener_inode(os.getpid())}]", fd)
+                with self.assertRaisesRegex(RuntimeError, "listener datagrama"):
+                    evi_listener_inode(os.getpid())

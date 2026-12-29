@@ -1,10 +1,12 @@
 """Systemd backend for the disposable RC.1 G.729 VM."""
 import argparse
+from dataclasses import asdict
 import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import time
@@ -13,7 +15,7 @@ import uuid
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "benchmarks/capacity-cps10/generator"))
 
-from capacity_config import socket_inode
+from capacity_config import capacity_layout, socket_inode
 import ng
 from rc1_admission import CFGUTILS, VARIABLE, change_switch, read_switch
 from rc1_drain import ActiveDialogs, drain_snapshot, require_drained
@@ -33,6 +35,17 @@ MI = Path("/run/luminor-rc1-lab-sip/server.sock")
 MI_MODULE = RUNTIME / "mi_datagram.so"
 SIP_UID = 65532
 EPHEMERAL_PORTS = Path("/proc/sys/net/ipv4/ip_local_port_range")
+LEGACY_POOL_END = 31503
+EXPAND_G729 = Path("/opt/luminor-rc1/rc1-c1640")
+CDR_SPOOL = Path("/opt/luminor-rc1/bin/cdr-spool")
+CDR_UNIT = "luminor-rc1-lab-cdr.service"
+CDR_EVI = Path("/run/luminor-rc1-cdr-evi/events.sock")
+CDR_JOURNAL = Path("/proof/cdr/calls.log")
+CDR_NODE = "rc1-systemd-lab"
+CDR_ARGS = [str(CDR_SPOOL), "--node", CDR_NODE, "--state-dir", "/var/lib/luminor-rc1-lab-cdr",
+            "--admission-socket", "/run/luminor-rc1-cdr-admission/spool.sock",
+            "--evi-socket", str(CDR_EVI), "--evi-journal", str(CDR_JOURNAL),
+            "--evi-uid", str(SIP_UID), "--evi-gid", str(SIP_UID)]
 
 
 def digest(path):
@@ -130,11 +143,88 @@ def assert_start_ports(rows):
         raise RuntimeError("pools RTP da geração colidem com a faixa efêmera IPv4")
 
 
+def evi_listener_inode(pid):
+    process = Path("/proc") / str(pid)
+    inodes = {fields[6] for line in (process / "net/unix").read_text().splitlines()[1:]
+              if len(fields := line.split(maxsplit=7)) == 8 and fields[4] == "0002" and fields[7] == str(CDR_EVI)}
+    if len(inodes) != 1:
+        raise RuntimeError("socket EVI não tem um listener datagrama exclusivo")
+    inode, = inodes
+    for fd in (process / "fd").iterdir():
+        try:
+            if fd.readlink() == Path(f"socket:[{inode}]"):
+                return inode
+        except FileNotFoundError:
+            continue
+    raise RuntimeError("socket EVI não pertence ao processo do spool")
+
+
+def cdr_spool_priority():
+    identity = process_identity(CDR_UNIT, CDR_ARGS, cpus=[0, 1, 2, 3])
+    proc = Path("/proc") / str(identity["pid"])
+    evi = CDR_EVI.stat()
+    if (not stat.S_ISSOCK(evi.st_mode) or (evi.st_uid, evi.st_gid) != (65530, SIP_UID)
+            or stat.S_IMODE(evi.st_mode) != 0o660):
+        raise RuntimeError("socket EVI fora dos limites da fixture RC.1")
+    listener = evi_listener_inode(identity["pid"])
+    priorities = []
+    for task in (proc / "task").iterdir():
+        try:
+            priorities.append(os.getpriority(os.PRIO_PROCESS, int(task.name)))
+        except ProcessLookupError:
+            continue
+    binary_sha = digest(proc / "exe")
+    if (set(priorities) != {5} or process_identity(CDR_UNIT, CDR_ARGS, cpus=[0, 1, 2, 3]) != identity
+            or CDR_EVI.stat().st_ino != evi.st_ino or evi_listener_inode(identity["pid"]) != listener):
+        raise RuntimeError("prioridade ou geração do spool CDR mudou")
+    return {"identity": {**identity, "evi_inode": evi.st_ino, "listener_inode": listener, "sha256": binary_sha},
+            "nice": 5, "threads": len(priorities)}
+
+
+def validate_media_rows(media):
+    rows = media["daemons"]
+    if "capacity_calls" in media:
+        if (type(media["capacity_calls"]) is not int or media["capacity_calls"] != 1640
+                or type(media["cdr_nice"]) is not int or media["cdr_nice"] != 5):
+            raise ValueError("perfil RC.1 expandido exige c1640 e spool em nice 5")
+        plan = capacity_layout([0, 1, 2, 3], 4, 1640, shards=4, rc1_ports=True)
+        expected = [asdict(row) for row in plan.daemons]
+        if (json.dumps(rows, sort_keys=True) != json.dumps(expected, sort_keys=True)
+                or json.dumps(media["trunk_sets"], sort_keys=True) != json.dumps(plan.trunk_sets, sort_keys=True)):
+            raise ValueError("o plano RC.1 expandido diverge dos quatro pools selados")
+        return rows
+    if len(rows) not in (1, 4) or [row["set_id"] for row in rows] != list(range(50, 50 + len(rows))):
+        raise ValueError("conjunto RTPengine inválido")
+    cpus = [cpu for row in rows for cpu in row["cpus"]]
+    if sorted(cpus) != [0, 1, 2, 3] or any(len(row["cpus"]) != 4 // len(rows) for row in rows):
+        raise ValueError("orçamento de CPU inválido para a VM RC.1")
+    last = 23999
+    for row in rows:
+        first, end = row["port_min"], row["port_max"]
+        if (row["ng_port"] != row["set_id"] + 22200
+                or not 24000 <= first < end <= LEGACY_POOL_END or first <= last
+                or first % 2 != 0 or end % 2 != 1):
+            raise ValueError("pool ou socket NG inválido")
+        last = end
+    return rows
+
+
+def startup_spool(base, rows):
+    if not any(row["port_max"] > LEGACY_POOL_END for row in rows):
+        return None
+    receipt = json.loads((base / "generation.json").read_bytes())
+    identity = cdr_spool_priority()["identity"]
+    if identity["sha256"] != receipt["cdr-spool"]:
+        raise RuntimeError("spool CDR executado difere do binário selado")
+    return identity
+
+
 class SystemdLab:
     def __init__(self, sealed_hashes=None, worker_fd=None):
         self.quiescent = None
         self.sealed_hashes = sealed_hashes
         self.worker_fd = worker_fd
+        self.closed_spool = None
 
     def selected(self):
         target = (STATE / "current").readlink()
@@ -151,9 +241,19 @@ class SystemdLab:
             raise ValueError("descritor da geração RC.1 não confere com seu identificador")
         inputs = json.loads(receipt.read_bytes())
         paths = {name: directory / name for name in ("opensips.cfg", "opensips.rc1.cfg", "rc1-revision.json")}
-        if set(inputs) != {*paths, "mi_datagram.so"} or any(digest(p) != inputs[k] for k, p in paths.items()):
+        if any(digest(p) != inputs.get(k) for k, p in paths.items()):
             raise ValueError("arquivos da geração RC.1 não conferem com seu descritor")
         spec = json.loads(paths["rc1-revision.json"].read_bytes())
+        expected_inputs = {*paths, "mi_datagram.so"}
+        if "capacity_calls" in spec["media"]:
+            if not EXPAND_G729.is_file() or EXPAND_G729.is_symlink():
+                raise ValueError("perfil RC.1 expandido exige o opt-in da fixture")
+            expected_inputs.add("cdr-spool")
+            spool_sha256 = inputs.get("cdr-spool")
+            if not isinstance(spool_sha256, str) or not REVISION.fullmatch(spool_sha256):
+                raise ValueError("hash do spool CDR ausente no descritor expandido")
+        if set(inputs) != expected_inputs:
+            raise ValueError("arquivos da geração RC.1 não conferem com seu descritor")
         if self.sealed_hashes is not None and self.sealed_hashes.get(revision) != inputs["opensips.rc1.cfg"]:
             raise ValueError("selo OpenSIPS da geração diverge da autorização PostgreSQL")
         if (spec["opensips_sha256"] != inputs["opensips.rc1.cfg"] or spec["media"]["codec"] != "G729"
@@ -172,21 +272,15 @@ class SystemdLab:
                      'modparam("mi_datagram", "unix_socket_mode", 0600)\n').encode()
         if effective.count(mi_config) != 1:
             raise ValueError("MI privado ausente na configuração efetiva")
-        rows = spec["media"]["daemons"]
-        if len(rows) not in (1, 4) or [row["set_id"] for row in rows] != list(range(50, 50 + len(rows))):
-            raise ValueError("conjunto RTPengine inválido")
-        cpus = [cpu for row in rows for cpu in row["cpus"]]
-        if sorted(cpus) != [0, 1, 2, 3] or any(len(row["cpus"]) != 4 // len(rows) for row in rows):
-            raise ValueError("orçamento de CPU inválido para a VM RC.1")
-        last = 23999
-        for row in rows:
-            first, end = row["port_min"], row["port_max"]
-            if (row["ng_port"] != row["set_id"] + 22200
-                    or not 24000 <= first < end <= 31503 or first <= last
-                    or first % 2 != 0 or end % 2 != 1):
-                raise ValueError("pool ou socket NG inválido")
-            last = end
-        return directory, rows
+        if "cdr-spool" in inputs:
+            cdr_lines = (f'subscribe_event("E_LUMINOR_P7_CDR", "unix:{CDR_EVI}");',
+                         f'subscribe_event("E_LUMINOR_CDR_JOURNAL", "flatstore:{CDR_JOURNAL}");',
+                         f'$avp(cdr_value) = "{CDR_NODE}";')
+            notifications = (b'subscribe_event("E_LUMINOR_P7_CDR",', b'subscribe_event("E_LUMINOR_CDR_JOURNAL",')
+            if (any(effective.count(line.encode()) != 1 for line in cdr_lines)
+                    or any(effective.count(token) != 1 for token in notifications)):
+                raise ValueError("publicação CDR do perfil expandido difere do spool selado")
+        return directory, validate_media_rows(spec["media"])
 
     def select(self, revision):
         self.validate(revision)
@@ -229,6 +323,13 @@ class SystemdLab:
     def ready(self, base, rows):
         return {"sip": process_identity(SIP_UNIT, sip_argv(base)), "media": self.media_ready(rows)}
 
+    def startup_ready(self, base, rows):
+        identity = self.ready(base, rows)
+        spool = startup_spool(base, rows)
+        if spool is not None:
+            identity["cdr_spool"] = spool
+        return identity
+
     def mi(self, action, ports=()):
         inherited = (self.worker_fd,) if self.worker_fd is not None else ()
         result = subprocess.check_output(
@@ -258,6 +359,7 @@ class SystemdLab:
     def start_closed(self, revision):
         base, rows = self.validate(revision)
         assert_start_ports(rows)
+        self.closed_spool = startup_spool(base, rows)
         systemctl("start", *(MEDIA_UNITS[row["set_id"]] for row in rows))
         media = wait_runtime(lambda: self.media_ready(rows))
         systemctl("start", SIP_UNIT)
@@ -266,18 +368,19 @@ class SystemdLab:
             if time.monotonic() >= deadline:
                 raise RuntimeError("OpenSIPS não disponibilizou o MI")
             time.sleep(0.1)
-        identity = self.ready(base, rows)
-        if identity["media"] != media or self.mi("read") != 0 or self.ready(base, rows) != identity:
-            raise RuntimeError("a geração RC.1 não iniciou fechada")
+        identity = self.startup_ready(base, rows)
+        if (identity["media"] != media or identity.get("cdr_spool") != self.closed_spool
+                or self.mi("read") != 0 or self.startup_ready(base, rows) != identity):
+            raise RuntimeError("a geração RC.1 não iniciou fechada com o spool esperado")
         return identity
 
     def open(self, revision):
         base, rows = self.validate(revision)
-        identity = self.ready(base, rows)
-        if self.selected() != revision or self.mi("read") != 0:
-            raise RuntimeError("abertura exige a geração selecionada e fechada")
+        identity = self.startup_ready(base, rows)
+        if self.selected() != revision or self.mi("read") != 0 or identity.get("cdr_spool") != self.closed_spool:
+            raise RuntimeError("abertura exige a geração selecionada, fechada e com o spool esperado")
         assert_start_ports(rows)
-        if self.mi("open") != 1 or self.ready(base, rows) != identity:
+        if self.mi("open") != 1 or self.startup_ready(base, rows) != identity:
             raise RuntimeError("não foi possível comprovar abertura na mesma geração")
         return {"admission": "open", "identity": identity}
 
@@ -380,7 +483,19 @@ class SystemdLab:
                 or proof.get("admission") != "open" or self.selected() != generation):
             raise RuntimeError("a geração efetiva diverge do recibo terminal")
         identity = self.ready(base, rows)
-        if identity != proof.get("identity") or self.mi("read") != 1 or self.ready(base, rows) != identity:
+        open_identity = proof.get("identity", {}).copy()
+        historical_spool = open_identity.pop("cdr_spool", None)
+        live_spool = startup_spool(base, rows)
+        if live_spool is not None:
+            started = next((event for event in reversed(journal["events"][:-1])
+                            if event["effect"] == "start_closed" and event["generation"] == generation), {})
+            if (not started.get("confirmed") or not historical_spool
+                    or started["proof"].get("cdr_spool") != historical_spool
+                    or historical_spool["sha256"] != live_spool["sha256"]):
+                raise RuntimeError("o recibo não vincula o spool selado à partida e à abertura")
+        elif historical_spool is not None:
+            raise RuntimeError("o recibo incluiu spool fora do perfil expandido")
+        if identity != open_identity or self.mi("read") != 1 or self.ready(base, rows) != identity:
             raise RuntimeError("as invocações ativas ou a admissão divergem do recibo")
 
 

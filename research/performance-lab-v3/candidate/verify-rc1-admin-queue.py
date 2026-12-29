@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import runpy
 import secrets
-import stat
 import subprocess
 import sys
 import time
@@ -18,8 +17,7 @@ WORK = Path("/tmp/rc1-queue-pg")
 BASE = Path("/repo/research/performance-lab-v3/candidate")
 SYSTEMD = os.environ.get("LUMINOR_LAB_RC1_SYSTEMD") == "1"
 CDR_SPOOL = Path("/opt/luminor-rc1/bin/cdr-spool")
-CDR_UNIT = "luminor-rc1-lab-cdr.service"
-CDR_EVI = Path("/run/luminor-rc1-cdr-evi/events.sock")
+EXPAND_G729 = Path("/opt/luminor-rc1/rc1-c1640")
 CDR_JOURNAL = EVIDENCE / "cdr/calls.log"
 CDR_STATE = Path("/var/lib/luminor-rc1-lab-cdr")
 
@@ -96,7 +94,8 @@ def register_generations(profile_bytes, artifact, revision, validation, baseline
     builder = runpy.run_path(str(BASE / "systemd/prepare-fixture.py"))
     use_spool = SYSTEMD and CDR_SPOOL.is_file()
     builder["write_generations"](
-        stage, compile_input, Path("/usr/lib/x86_64-linux-gnu/opensips/modules/cfgutils.so"), cdr_spool=use_spool
+        stage, compile_input, Path("/usr/lib/x86_64-linux-gnu/opensips/modules/cfgutils.so"),
+        cdr_spool=CDR_SPOOL if use_spool else None, expand_g729=SYSTEMD and EXPAND_G729.is_file()
     )
     ids = json.loads((stage / "revisions.json").read_bytes())
     for instances, generation in ids.items():
@@ -135,31 +134,6 @@ def runtime_executor(*args):
 
 def deployment_status(id_):
     return sql("SELECT status FROM luminor.configuration_deployments WHERE id=:'id';", id=id_)
-
-
-def cdr_spool_priority(suite):
-    from system_sampler import process_start_ticks
-
-    state, pid, invocation, job = suite["rc1_systemd"].unit_status(CDR_UNIT)
-    proc = Path("/proc") / str(pid)
-    if state != "active" or not pid or not invocation or job or (proc / "exe").resolve() != CDR_SPOOL.resolve():
-        raise RuntimeError("a unidade CDR não conserva o executável esperado")
-    start = process_start_ticks(pid)
-    evi = CDR_EVI.stat()
-    if (not start or not stat.S_ISSOCK(evi.st_mode) or (evi.st_uid, evi.st_gid) != (65530, 65532)
-            or stat.S_IMODE(evi.st_mode) != 0o660 or os.sched_getaffinity(pid) != {0, 1, 2, 3}):
-        raise RuntimeError("identidade ou afinidade do spool CDR fora da fixture")
-    priorities = []
-    for task in (proc / "task").iterdir():
-        try:
-            priorities.append(os.getpriority(os.PRIO_PROCESS, int(task.name)))
-        except ProcessLookupError:
-            continue
-    if set(priorities) != {5} or process_start_ticks(pid) != start:
-        raise RuntimeError("prioridade ou geração do spool CDR mudou")
-    return {"identity": {"pid": pid, "start_ticks": start, "invocation": invocation, "evi_inode": evi.st_ino,
-                         "sha256": digest((proc / "exe").read_bytes())},
-            "nice": 5, "threads": len(priorities)}
 
 
 def cdr_spool_projection():
@@ -210,8 +184,10 @@ def verify_runtime(admin, route, request, pending, ids, state):
     active = backend.ready(old_base, old_rows)
     ephemeral = Path("/proc/sys/net/ipv4/ip_local_port_range")
     original = ephemeral.read_text()
-    conflicting = max(row["port_max"] for row in old_rows) + 1
-    assert conflicting <= max(row["port_max"] for row in new_rows)
+    old_end = max(row["port_max"] for row in old_rows)
+    new_end = max(row["port_max"] for row in new_rows)
+    conflicting = 31504 if new_end > 31503 else old_end + 1
+    assert old_end < conflicting <= new_end
     assert int(original.split()[1]) > conflicting
     try:
         ephemeral.write_text(f"{conflicting} {original.split()[1]}\n")
@@ -247,7 +223,7 @@ def verify_runtime(admin, route, request, pending, ids, state):
     assert deferred["deployment_id"] == replacement["id"] and deferred["local_status"] == "applied"
     assert deployment_status(replacement["id"]) == "applying" and backend.selected() == ids["4"]
     suite["smoke"]("admin-candidate-before-reconcile", new_rows, origins)
-    candidate_spool = cdr_spool_priority(suite) if CDR_SPOOL.is_file() else None
+    candidate_spool = suite["rc1_systemd"].cdr_spool_priority() if CDR_SPOOL.is_file() else None
     active = backend.ready(new_base, new_rows)
     receipt = runtime_executor("reconcile", str(replacement["id"]))
     assert receipt["deployment_id"] == replacement["id"] and receipt["status"] == "applied"
@@ -297,7 +273,7 @@ def main():
         backend = suite["SystemdLab"]()
         Path("/var/lib/luminor-rc1-lab/generations").symlink_to(EVIDENCE / "generations-proof/generations")
         origins = set()
-        spool_start = cdr_spool_priority(suite) if CDR_SPOOL.is_file() else None
+        spool_start = suite["rc1_systemd"].cdr_spool_priority() if CDR_SPOOL.is_file() else None
         backend.select(ids["1"])
         backend.start_closed(ids["1"])
         backend.open(ids["1"])
@@ -384,7 +360,7 @@ def main():
         if spool_start is not None:
             cdr = cdr_spool_projection()
             cdr["priority"] = {"startup": spool_start, "candidate": runtime_result.pop("candidate_spool_priority"),
-                               "final": cdr_spool_priority(suite)}
+                               "final": suite["rc1_systemd"].cdr_spool_priority()}
             if any(p["identity"] != spool_start["identity"] for p in cdr["priority"].values()):
                 raise RuntimeError("a unidade CDR reiniciou durante a troca ou retorno")
             runtime_result["cdr_spool"] = cdr

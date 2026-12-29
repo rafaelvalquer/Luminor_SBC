@@ -33,7 +33,7 @@ def copy_bundle(stage, runtime, module, library):
         shutil.copyfile(HERE / name, stage / name)
 
 
-def write_generations(stage, bridge, cfgutils, *, cdr_spool=False):
+def write_generations(stage, bridge, cfgutils, *, cdr_spool=None, expand_g729=False):
     original = json.loads((bridge / "result.json").read_bytes())
     inputs = original["hashes_inputs"]
     for name in ("opensips", "rtpengine"):
@@ -46,12 +46,15 @@ def write_generations(stage, bridge, cfgutils, *, cdr_spool=False):
         raise ValueError("mpath original não corresponde ao canário nativo")
     base = base.replace(old_mpath, b'mpath="/opt/luminor-rc1/runtime/modules/"', 1)
     enable_cdr = runpy.run_path(str(REPO / "engines/opensips/compile-trunks.py"))["enable_cdr_events"]
+    if expand_g729 and not cdr_spool:
+        raise ValueError("o perfil expandido exige o spool CDR da fixture")
     selected = {}
     evi_socket = "/run/luminor-rc1-cdr-evi/events.sock" if cdr_spool else "/proof/cdr/events.sock"
     for instances in (1, 4):
+        capacity = 1640 if expand_g729 and instances == 4 else 1500
         artifact, manifest = seal_revision(
             profile, base, [0, 1, 2, 3], inputs, cdr_nice=5 if cdr_spool else 0, media_instances=instances,
-            admission_cfgutils_sha256=digest_bytes(cfgutils.read_bytes())
+            admission_cfgutils_sha256=digest_bytes(cfgutils.read_bytes()), capacity_calls=capacity
         )
         rendered = enable_cdr(
             artifact.decode(), evi_socket, "rc1-systemd-lab",
@@ -72,6 +75,8 @@ def write_generations(stage, bridge, cfgutils, *, cdr_spool=False):
         files = {"opensips.cfg": effective, "opensips.rc1.cfg": artifact, "rc1-revision.json": manifest}
         descriptor = {name: digest_bytes(data) for name, data in files.items()}
         descriptor["mi_datagram.so"] = digest_bytes((stage / "runtime/mi_datagram.so").read_bytes())
+        if capacity == 1640:
+            descriptor["cdr-spool"] = digest_bytes(cdr_spool.read_bytes())
         receipt = (json.dumps(descriptor, sort_keys=True) + "\n").encode()
         generation = digest_bytes(receipt)
         directory = stage / "generations" / generation
@@ -90,9 +95,12 @@ def main():
     parser.add_argument("--admin-binaries", type=Path)
     parser.add_argument("--lab-deb", type=Path)
     parser.add_argument("--cdr-spool", type=Path, help="binário CDR verificado da bancada")
+    parser.add_argument("--expand-g729", action="store_true", help="habilita só o perfil G.729 4×1 selado c1640")
     args = parser.parse_args()
     if (args.lab_deb is not None or args.cdr_spool is not None) and args.admin_binaries is None:
         parser.error("--lab-deb e --cdr-spool exigem --admin-binaries")
+    if args.expand_g729 and (args.lab_deb is None or args.cdr_spool is None):
+        parser.error("--expand-g729 exige --lab-deb e --cdr-spool")
     os.umask(0o022)
     copy_bundle(args.stage, args.runtime, args.mi_module, args.g729_library)
     if args.admin_binaries is None:
@@ -124,6 +132,8 @@ def main():
         shutil.copyfile(args.lab_deb, archive)
         (args.stage / "rc1-lab.deb.sha256").write_text(f"{digest_bytes(archive.read_bytes())}  {archive.name}\n")
         (args.stage / "repo/research/performance-lab-v3/multi-instance/rc1_systemd.py").unlink()
+    if args.expand_g729:
+        (args.stage / "rc1-c1640").touch()
     (args.stage / "admin-fixture").touch()
 
 
