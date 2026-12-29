@@ -90,7 +90,23 @@ def reoffer(call, side, payloads, *, bad_answer=False):
     expect(peer.sip, "ACK", cseq=offer.fields["cseq"].replace("INVITE", "ACK"), call_id=peer.call_id)
 
 
-def verify_audio(call, source, inputs, out, *, offset, min_spacing=False):
+def decode_g729_window(path, payload, history):
+    # Each 10-byte G.729 frame yields 80 signed 16-bit samples. Decode the
+    # received prefix first so the new window starts with the call's state.
+    assert len(payload) % 10 == 0 and len(history) % 10 == 0
+    decoded = subprocess.run(["ffmpeg", "-v", "error", "-f", "g729", "-i", "pipe:0",
+                              "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"],
+                             input=bytes(history) + payload, stdout=subprocess.PIPE, check=True).stdout
+    assert len(decoded) == 16 * (len(history) + len(payload))
+    with wave.open(str(path), "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(8000)
+        audio.writeframes(decoded[len(history) * 16:])
+    history.extend(payload)
+
+
+def verify_audio(call, source, inputs, out, *, offset, min_spacing=False, g729_history=None):
     codecs = ("alaw" if source == 8 else "mulaw", "g729")
     samples = [(inputs / f"input.{codec}").read_bytes() for codec in codecs]
     captured = [BytesIO(), BytesIO()]
@@ -100,9 +116,12 @@ def verify_audio(call, source, inputs, out, *, offset, min_spacing=False):
     for codec, buffer, expected_hz, result in zip(codecs, captured, (880, 440), counters, strict=True):
         assert result["packets"] >= 190 and result["unexpected"] == 0 and not result["discontinuities"], result
         decoded = out / f"{codec}-{offset}.wav"
-        source_args = ["-f", codec] if codec == "g729" else ["-f", codec, "-ar", "8000", "-ac", "1"]
-        subprocess.run(["ffmpeg", "-v", "error", *source_args, "-i", "pipe:0", str(decoded)],
-                       input=buffer.getvalue(), check=True)
+        if codec == "g729" and g729_history is not None:
+            decode_g729_window(decoded, buffer.getvalue(), g729_history)
+        else:
+            source_args = ["-f", codec] if codec == "g729" else ["-f", codec, "-ar", "8000", "-ac", "1"]
+            subprocess.run(["ffmpeg", "-v", "error", *source_args, "-i", "pipe:0", str(decoded)],
+                           input=buffer.getvalue(), check=True)
         result["tone"] = TONES["verify"](str(decoded), expected_hz)
         with wave.open(str(decoded)) as audio:
             result["samples"] = audio.getnframes()
@@ -174,10 +193,12 @@ def main():
                 check_quota(stack, call)
             folder = args.audio_evidence / f"{source}-{int(retry)}"
             folder.mkdir()
-            media = [verify_audio(call, source, args.tones, folder, offset=0)]
+            g729_history = bytearray()
+            media = [verify_audio(call, source, args.tones, folder, offset=0, g729_history=g729_history)]
             for side in (0, 1):
                 reoffer(call, side, (source, 18))
-                media.append(verify_audio(call, source, args.tones, folder, offset=225 * (side + 1)))
+                media.append(verify_audio(call, source, args.tones, folder, offset=225 * (side + 1),
+                                          g729_history=g729_history))
                 if source == 8:
                     check_negative_offer(call, side)
             call.finish()

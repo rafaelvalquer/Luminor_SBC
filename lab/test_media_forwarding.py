@@ -9,9 +9,11 @@ import subprocess
 import sys
 from configparser import ConfigParser
 from pathlib import Path
+from runpy import run_path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+import wave
 
 from rtpengine_ng import ng_socket_inode, ping_owned, summarize_session
 
@@ -23,6 +25,24 @@ spec.loader.exec_module(runtime)
 
 
 class MediaForwardingTest(unittest.TestCase):
+    def test_g729_audio_windows_keep_decoder_history(self):
+        decode = run_path(str(ROOT / "lab/check-transcode-profile-sip.py"))["decode_g729_window"]
+        first_payload, second_payload = b"a" * 10, b"b" * 10
+        first_pcm, second_pcm = b"\1\0" * 80, b"\2\0" * 80
+        history = bytearray()
+        with TemporaryDirectory() as directory, patch.object(subprocess, "run") as ffmpeg:
+            first = Path(directory) / "first.wav"
+            second = Path(directory) / "second.wav"
+            ffmpeg.return_value.stdout = first_pcm
+            decode(first, first_payload, history)
+            ffmpeg.return_value.stdout = first_pcm + second_pcm
+            decode(second, second_payload, history)
+            self.assertEqual(ffmpeg.call_args.kwargs["input"], first_payload + second_payload)
+            self.assertEqual(history, first_payload + second_payload)
+            with wave.open(str(second), "rb") as output:
+                self.assertEqual(output.getnframes(), 80)
+                self.assertEqual(output.readframes(80), second_pcm)
+
     def test_luminor_daemon_requires_its_manifest_and_matching_hash(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
