@@ -14,6 +14,8 @@ Leia [estado persistente](EXECUTION_STATE.json), [próxima ação](NEXT_ACTION.m
 
 ## Evidência que orienta a retomada
 
+O transcoding no Ryzen já tem pares c200 e c600 e diagnóstico offline de cauda por direção. No G.729, a candidata 4×1 c1500 tem resultado de cinco minutos e preflight de pools para a instalação descartável. [Transcoding](results/CAMPANHA-LEGADO.md#diagnóstico-de-cauda-por-diálogo-em-transcoding) · [RC.1](results/RC1-G729-PREFLIGHT.md#revalidação-c1500-e-faixa-de-portas-para-o-ensaio-de-instalação)
+
 - O c32 do SBC completo aprovou controle e coleta UDP com 384 chamadas por braço. O caso mais lento antes de recvmsg coincidiu com uma espera pronta de 1,720 ms na NG 22252. A contraprova c752 depende de ampliar e qualificar o buffer selado. [Evidências](results/SBC-COMPLETO.md#fila-udp-da-ng-22252-no-bridge-completo-c32)
 
 - Reoferta, DELETE, reciclagem e calibração do TID guest passaram no runtime selado. A próxima coleta deve se limitar à NG 22252 no c32 do SBC completo e vincular o buffer ao recorte PCAP. [Evidências](results/SBC-COMPLETO.md#reoferta-e-reciclagem-no-rtpengine-selado)

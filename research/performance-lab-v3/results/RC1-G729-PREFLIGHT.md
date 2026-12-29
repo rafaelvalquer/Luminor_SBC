@@ -22,6 +22,27 @@ O [planejador de laboratório](../multi-instance/plan.py) reproduziu os quatro c
 
 A faixa efêmera observada no namespace padrão do WSL foi `32768–60999`. Ela sobrepõe o pool do controle e três pools da candidata. Antes de usar um layout persistente, confira a faixa efêmera efetiva e as reservas no namespace de destino, os sockets já ocupados e a cobertura da política nftables. Valide endereços de bind e mantenha o controle NG local. Essa checagem pertence ao ambiente de destino.
 
+## Revalidação c1500 e faixa de portas para o ensaio de instalação
+
+O planejador reproduziu a topologia 4×1 de c1500/300 s, com maior evidência sustentada no Ryzen a 10 CAPS. O artefato bruto tem SHA-256 `3b98d99415441047989b65bb964580f94a5e5a3e1e22ceb6d9da69de4ab2a283`, e o replay monotônico tem SHA-256 `192feee35c0cbc04b6335cfbef59fb19a47b16be3c98739eea4801b9fd9b74df`. O artefato mostrou afinidade por trunk, 375 chamadas por instância, reserva de 94 chamadas e zero sessões e portas em uso no fechamento em cada porta NG. O perfil medido aplicou `nice=5` ao spool CDR. [Carga e auditoria](CONSOLIDACAO-FINAL.md#confirmação-c1500-por-cinco-minutos)
+
+| Set | vCPU | Porta NG | Pool observado c1500 | Pool alternativo para instalação local |
+| --- | ---: | ---: | --- | --- |
+| 50 | 16 | 22250 | 32000–33875 | 24000–25875 |
+| 51 | 18 | 22251 | 33876–35751 | 25876–27751 |
+| 52 | 20 | 22252 | 35752–37627 | 27752–29627 |
+| 53 | 22 | 22253 | 37628–39503 | 29628–31503 |
+
+A faixa efêmera do WSL observado permanece em 32768–60999, sem reservas de portas. Os quatro pools medidos incluem portas dessa faixa. O plano alternativo fica abaixo dela e foi conferido em namespace descartável, com 7.508 binds UDP simultâneos em loopback, dos quais 7.504 correspondem aos pools e quatro ao NG. O teste de bind comprova a disponibilidade no namespace criado. Na instalação é preciso conferir endereços de mídia, faixas efêmeras, reservas e sockets da máquina de destino. O ensaio com SBC, chamadas ativas, publicação da revisão e rollback ainda precisa de validação.
+
+Para reproduzir o plano no namespace com a mesma faixa efêmera:
+
+```sh
+python3 research/performance-lab-v3/multi-instance/plan.py \
+  --cpus 16,18,20,22 --instances 4 --calls 1500 \
+  --first-port 24000 --last-port 32767 --reserve-pct 25
+```
+
 ## Ativação e rollback pendentes de ensaio
 
 Preserve a revisão ativa, os hashes dos artefatos, o mapa de trunks e sets e a configuração de serviços do controle. No Debian descartável, gere e valide a revisão candidata com o compilador de trunks e `opensips -C`. Confirme as interfaces, as portas e a afinidade efetiva antes de admitir chamadas. O opt-in deve selecionar a topologia por revisão e manter o mesmo set para as pernas do diálogo.

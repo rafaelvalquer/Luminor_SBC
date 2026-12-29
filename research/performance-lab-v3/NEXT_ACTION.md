@@ -1,5 +1,7 @@
 # Próxima ação
 
+Na frente RC.1 G.729, o plano c1500 e o bind dos pools alternativos passaram. Execute o ensaio funcional de ativação opt-in e rollback em SBC Debian descartável após confirmar a rede, a política de portas e a configuração publicável. [Preflight RC.1](results/RC1-G729-PREFLIGHT.md#revalidação-c1500-e-faixa-de-portas-para-o-ensaio-de-instalação)
+
 O replay diagnóstico de 15 recortes de transcoding ligou cada pacote à sessão SIP/NG e à direção. Em c600, as maiores lacunas de egresso agregado dos diálogos estáveis ficaram entre 4,267 e 6,444 ms, com cauda de pelo menos 40 ms concentrada por diálogo na ida em ambas as variantes. Na volta, o pico do Luminor atingiu 2.939 de 34.963 pares no primeiro recorte e caiu a zero nos dois restantes. O dado orienta o próximo diagnóstico para filas e temporização por diálogo, com vínculo à oferta e à espera do worker. Mantenha Standard como referência de transcoding e preserve a carga de 600 até localizar a causa. [Manifesto](EXECUTION_STATE.json)
 
 O par de transcoding c600/120 s a 10 CAPS passou no comparador estrito no Ryzen, com 1.852 concluídas e zero resíduos por braço. Standard e Luminor usaram 54,382% e 53,494% de CPU SBC. O Luminor reduziu o custo por pacote NG em 1,63%, abaixo do filtro de 5%, com p99 RTP direcional maior, 56,876 ms contra 49,743 ms. Mantenha Standard como referência do transcoding. O próximo diagnóstico deve investigar a cauda RTP comum de ida e a cauda de volta do Luminor antes de aumentar a carga. [Manifesto](EXECUTION_STATE.json)

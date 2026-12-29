@@ -1494,6 +1494,43 @@
       "corrected_audit_rtp_directional_p99_ms": 20.744
     }
   },
+  "rc1_g729_c1500_layout_preflight": {
+    "classification": "PASS_PLANNER_AND_ISOLATED_UDP_BIND_ONLY",
+    "result_sha256": "3b98d99415441047989b65bb964580f94a5e5a3e1e22ceb6d9da69de4ab2a283",
+    "clock_audit_sha256": "192feee35c0cbc04b6335cfbef59fb19a47b16be3c98739eea4801b9fd9b74df",
+    "cpu_ids": [
+      16,
+      18,
+      20,
+      22
+    ],
+    "simultaneous_udp_binds": 7508,
+    "alternate_port_ranges": [
+      [
+        24000,
+        25875
+      ],
+      [
+        25876,
+        27751
+      ],
+      [
+        27752,
+        29627
+      ],
+      [
+        29628,
+        31503
+      ]
+    ],
+    "calls_per_instance": 375,
+    "reserve_per_instance": 94,
+    "report": "results/RC1-G729-PREFLIGHT.md",
+    "isolated_ephemeral_range": [
+      32768,
+      60999
+    ]
+  },
   "ryzen_native_g729_c640_cdr_contention": {
     "classification": "INVALID_MEASUREMENT_CAPACITY_FIRST_DIAGNOSTIC_SAMPLE_VALID",
     "revision": "a072293df90f4023cf5cf6d5fa91f025d0964c65",
