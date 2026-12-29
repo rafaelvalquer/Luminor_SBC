@@ -26,6 +26,8 @@ Os IDs de revisão e de operação são distintos. `config deployment --current`
 
 Em `sip_listeners`, declare cada endereço local, porta e transporte. Se o trunk usa NAT, registre também o endereço e a porta anunciados nesse listener. Selecione o listener pelo campo `listener` do trunk e mantenha o bind principal no `listener` do perfil. Provisione os endereços e VLANs no Debian antes de publicar. O Node Agent informa o inventário observado do host. Para trunks UDP ou TCP com FQDN, confirme o IPv4 aprovado no rascunho e registre a associação em `resolved_endpoints`. Siga os requisitos de [IP público direto](#ip-público-direto) para trunk com IPv4 público. Mudanças de associação passam por uma nova revisão. [Contrato da revisão](../development/v0.1.0-finalization.md#gates-de-promoção)
 
+Use uma rota por transporte SIP. O listener de cada trunk e as duas pernas da rota devem usar o mesmo transporte. Quando a rota aponta para um grupo de operadoras, todos os destinos do grupo seguem o transporte da origem. Um mesmo nó pode atender rotas TCP e UDP em listeners distintos.
+
 ### Atualização dos pacotes W2
 
 Em uma janela de manutenção, valide o bundle de destino e o de retorno com `luminorctl upgrade --check --release-dir DIRETÓRIO --manifest-sha256 SHA256_DO_MANIFESTO`. Guarde os pacotes anteriores e verifique o backup da configuração, do PostgreSQL e dos journals. Registre as versões instaladas e confira com `luminorctl --json media sessions` que a mídia drenou antes de parar as engines.
