@@ -204,6 +204,40 @@ static void test_answer_t38_destination(void) {
 	puts("PASS: synthetic T.38 response retained the player payload and tracker");
 }
 
+static void test_dtmf_route_policy(void) {
+	call_t call = {0};
+	struct call_monologue source = { .call = &call, .block_dtmf = BLOCK_DTMF_SILENCE };
+	struct call_monologue sink = { .call = &call };
+	struct codec_route_policy forward = {0}, reverse = {0};
+	ML_SET(&source, DETECT_DTMF);
+	ML_SET(&sink, INJECT_DTMF);
+
+	codec_route_dtmf_policy(&forward, &source, &sink);
+	codec_route_dtmf_policy(&reverse, &sink, &source);
+	g_assert_true(forward.block_pcm_dtmf);
+	g_assert_true(forward.block_dtmf);
+	g_assert_true(forward.detect_pcm_dtmf);
+	g_assert_true(forward.inject_dtmf);
+	g_assert_true(forward.force_transcoding);
+	g_assert_false(reverse.block_pcm_dtmf);
+	g_assert_false(reverse.block_dtmf);
+	g_assert_false(reverse.detect_pcm_dtmf);
+	g_assert_false(reverse.inject_dtmf);
+	g_assert_false(reverse.force_transcoding);
+
+	source.block_dtmf = BLOCK_DTMF_OFF;
+	source.dtmf_delay = 40;
+	codec_route_dtmf_policy(&forward, &source, &sink);
+	g_assert_true(forward.block_pcm_dtmf);
+	g_assert_false(forward.block_dtmf);
+	g_assert_true(forward.force_transcoding);
+
+	codec_route_dtmf_policy(&forward, NULL, NULL);
+	g_assert_false(forward.inject_dtmf);
+	g_assert_false(forward.force_transcoding);
+	puts("PASS: codec policy keeps DTMF blocking at source and injection at destination");
+}
+
 static void test_handler_route_policy(void) {
 	struct call_media source = { .type_id = MT_AUDIO };
 	struct call_media sink = { .type_id = MT_AUDIO };
@@ -581,6 +615,7 @@ void luminor_test_codec_store_prepare(void) {
 	test_codec_snapshot_remap();
 	test_prepared_answer_mapping();
 	test_answer_t38_destination();
+	test_dtmf_route_policy();
 	test_handler_route_policy();
 	test_unpublished_transcoder(8, 18);
 	test_unpublished_transcoder(0, 18);

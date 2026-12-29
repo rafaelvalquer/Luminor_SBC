@@ -1073,3 +1073,20 @@ A primeira execução na Lightsail concluiu as chamadas, mas o auditor reprovou 
 | journal | 503b76d47886e3e6d81c4541fc469829f34f14961329370f8c8a7c6c30a8a488 |
 | routing | 5c3a421a745441180acd50c9faf4a1b61d0739ff4da06b7b0ef73d7f00c7c337 |
 | reliable-media-wire.json | 2431ed978cdb29f1224982fc85bee15e902421ff5bae782977816588224d8764 |
+
+## Política direcional de DTMF no planejador de codecs
+
+A revisão de `85ad1e3f` confirmou que a retomada de SIP INFO ↔ RFC 4733 sob W2 exige que o planejador e os handlers apliquem as mesmas regras por perna. O protocolo NG já permite solicitar injeção nas mensagens de oferta e resposta e configurar bloqueio por participante. Essas opções nativas não alimentavam a projeção local usada pela admissão direcional do Luminor. [Documentação do protocolo NG do RTPengine](https://rtpengine.readthedocs.io/en/latest/ng_control_protocol.html) · [Regressão instalada](../installation/v0.1.0-qualification-report.md#conversão-dtmf-sob-admissão-de-codecs)
+
+A base é o RTPengine 12.5.1.31, distribuição Debian com licença GPLv3 e fonte `c9f867e2211b34737621d029d187c6cddec030e36dddc5276d575a18b3221d4f`. O patch compartilha o cálculo de bloqueio e detecção na origem e de injeção no destino, incluindo as decisões de processamento de PCM. A função escreve somente na política de codecs recebida. O código que aplica os handlers mantém a atualização efetiva da perna. O planejador consome a política direcional sem instalar handlers.
+
+A revisão independente conferiu os quatro trechos do patch contra a fonte fixada e confirmou a equivalência no caminho de aplicação. As guardas de admissão continuam em vigor nesta etapa. A próxima etapa precisa projetar o estado DTMF dos monólogos temporários, tratar a recomposição de handlers pelo comando de bloqueio e preservar o pico da reserva de G.711 ↔ G.729 antes de habilitar a conversão. O patch pode ser retirado quando o planejador e a aplicação consumirem a mesma decisão na implementação que substituir esse fluxo.
+
+Em uma raiz Debian 13.8 amd64 descartável no WSL, a suíte nativa passou os 20 controles da receita de build, incluindo direção de DTMF, reserva concorrente e as quatro conversões G.711 ↔ G.729. A build separada com W2 diferido e Opus negociado compilou. As duas execuções ocorreram em namespaces sem rede. As saídas e os binários estão em `LuminorP7Debian13:/var/tmp/luminor-dtmf-build.X191Db/debian/var/tmp/dtmf-policy.f8eALJ`.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Log da suíte nativa | `44c63827eb8cbad911963d07c17e7eb2da340d26fc6ac271c9a6a71f6a5b55a5` |
+| ELF da build padrão | `20105a54edae17d9982406935a955144e52c22668b3e751f1373a911f4e3636c` |
+| ELF da build W2 diferida com Opus | `6622c9f6ef0b3d9c44e845082ede31395e5c47fb2a6acddfe3b893b5e7c332ba` |
+| Patch testado | `0e4bb7d02dee74b1a0858f78ca9a66591c4494fbc144e8dbf4e2bd23d5878304` |

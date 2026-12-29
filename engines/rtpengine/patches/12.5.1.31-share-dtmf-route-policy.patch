@@ -1,0 +1,88 @@
+diff --git a/daemon/codec.c b/daemon/codec.c
+--- a/daemon/codec.c
++++ b/daemon/codec.c
+@@ -1368,6 +1368,19 @@
+ 	bool force_transcoding;
+ };
+ 
++/* DTMF blocking follows the source, and injection follows the destination. */
++static void codec_route_dtmf_policy(struct codec_route_policy *policy,
++		struct call_monologue *source, struct call_monologue *sink)
++{
++	enum block_dtmf_mode mode = dtmf_get_block_mode(NULL, source);
++	policy->block_pcm_dtmf = is_pcm_dtmf_block_mode(mode) || (source && source->dtmf_delay);
++	policy->block_dtmf = is_dtmf_replace_mode(mode);
++	policy->detect_dtmf = source && source->num_dtmf_triggers;
++	policy->detect_pcm_dtmf = source && ML_ISSET(source, DETECT_DTMF);
++	policy->inject_dtmf = sink && ML_ISSET(sink, INJECT_DTMF);
++	policy->force_transcoding = policy->block_pcm_dtmf || policy->block_dtmf || policy->use_player;
++}
++
+ /* Planning changes only the negotiation-local policy. A null destination means passthrough. */
+ static struct codec_handler_route codec_plan_handler_route(rtp_payload_type *pt,
+ 		struct codec_route_policy *policy)
+@@ -1644,26 +1657,10 @@
+ 	// payload type to keep track of this.
+ 	g_autoptr(GHashTable) output_transcoders = g_hash_table_new(g_direct_hash, g_direct_equal);
+ 
+-	enum block_dtmf_mode dtmf_block_mode = dtmf_get_block_mode(NULL, monologue);
+-	bool do_pcm_dtmf_blocking = is_pcm_dtmf_block_mode(dtmf_block_mode);
+-	bool do_dtmf_blocking = is_dtmf_replace_mode(dtmf_block_mode);
+-
+-	if (monologue->dtmf_delay) // received DTMF must be replaced by silence initially, therefore:
+-		do_pcm_dtmf_blocking = true;
+-
+-	bool do_dtmf_detect = false;
+-	if (monologue->num_dtmf_triggers)
+-		do_dtmf_detect = true;
+-
+ 	if (a.flags && a.flags->inject_dtmf)
+ 		ML_SET(other_monologue, INJECT_DTMF);
+ 
+-	bool inject_dtmf = !!ML_ISSET(other_monologue, INJECT_DTMF);
+-	bool use_ssrc_passthrough = MEDIA_ISSET(receiver, ECHO) || inject_dtmf;
+ 	bool ptime_override = MEDIA_ISSET(sink, PTIME_OVERRIDE) || MEDIA_ISSET(receiver, PTIME_OVERRIDE);
+-
+-	// do we have to force everything through the transcoding engine even if codecs match?
+-	bool force_transcoding = do_pcm_dtmf_blocking || do_dtmf_blocking || use_audio_player;
+ 
+ 	struct codec_route_policy policy = {
+ 		.sink = &sink->codecs,
+@@ -1672,16 +1669,12 @@
+ 		.supplemental_sinks = supplemental_sinks,
+ 		.preferred = pref_dest_codec,
+ 		.allow_asymmetric = !!a.allow_asymmetric,
+-		.block_pcm_dtmf = do_pcm_dtmf_blocking,
+-		.block_dtmf = do_dtmf_blocking,
+-		.detect_dtmf = do_dtmf_detect,
+-		.detect_pcm_dtmf = !!ML_ISSET(monologue, DETECT_DTMF),
+ 		.ptime_override = ptime_override,
+-		.inject_dtmf = inject_dtmf,
+ 		.player_on_transcoding = rtpe_config.use_audio_player == UAP_TRANSCODING,
+ 		.use_player = use_audio_player,
+-		.force_transcoding = force_transcoding,
+ 	};
++	codec_route_dtmf_policy(&policy, monologue, other_monologue);
++	bool use_ssrc_passthrough = MEDIA_ISSET(receiver, ECHO) || policy.inject_dtmf;
+ 
+ 	for (__auto_type l = receiver->codecs.codec_prefs.head; l; l = l->next) {
+ 		rtp_payload_type *pt = l->data;
+@@ -6615,11 +6608,13 @@
+ 		struct call_media *active_source, struct call_media *active_sink)
+ {
+ 	struct codec_direction_plan next = {0};
+-	if (!codec_direction_plan_build_after(&next, source, sink, (struct codec_route_policy) {
+-			.flags = flags,
+-			.allow_asymmetric = asymmetric,
+-			.ptime_override = MEDIA_ISSET(source, PTIME_OVERRIDE) || MEDIA_ISSET(sink, PTIME_OVERRIDE),
+-	}, pending, active_source, active_sink))
++	struct codec_route_policy policy = {
++		.flags = flags,
++		.allow_asymmetric = asymmetric,
++		.ptime_override = MEDIA_ISSET(source, PTIME_OVERRIDE) || MEDIA_ISSET(sink, PTIME_OVERRIDE),
++	};
++	codec_route_dtmf_policy(&policy, source->monologue, sink->monologue);
++	if (!codec_direction_plan_build_after(&next, source, sink, policy, pending, active_source, active_sink))
+ 		return false;
+ 
+ 	codec_store_cleanup(&source->codecs);
