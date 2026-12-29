@@ -11,6 +11,8 @@
 
 - Valida PCMA sobre SRTP nas duas pernas de uma chamada mTLS 1.3 entre redes privadas roteadas. A captura confirmou ancoragem no SBC, áudio bidirecional e remoção da sessão após BYE. [Prova instalada](docs/installation/v0.1.0-qualification-report.md#mtls-e-srtp-em-redes-privadas-roteadas)
 
+- Valida DTMF RFC 4733 direto em SRTP. A conversão com SIP INFO reproduziu SIP 503 sob a admissão W2 nos dois arranjos de perna e bloqueia a homologação dessa funcionalidade. [Provas e hashes](docs/installation/v0.1.0-qualification-report.md#conversão-dtmf-sob-admissão-de-codecs)
+
 ### Administração e observabilidade
 
 - Integra Management API, Node Agent, Console 2.0 e `luminorctl`. A CLI consulta o estado do cluster PostgreSQL efetivo. A validação local confirmou RBAC, TOTP e revogação de sessões. [API](docs/installation/management-api.md) · [CLI](docs/installation/luminorctl.md) · [Console](docs/development/console-v2/ENTREGA.md)
