@@ -39,7 +39,7 @@ def inspect_rc1_revision(bridge, result):
     if calls in (2000, 2400):
         samples = result.get("rtp_samples", [])
         if (result.get("machine") != NATIVE_MACHINE or result["parameters"].get("caps") != 10
-                or result.get("window", {}).get("duration_s") != 300 or len(samples) != 3
+                or result.get("window", {}).get("duration_s") not in (300, 600) or len(samples) != 3
                 or any(sample.get("packet_cap") != 2_000_000 for sample in samples)):
             raise ValueError(f"parâmetros observados incompatíveis com o perfil RC.1 c{calls}")
     sys.path.insert(0, str(REPO / "research/performance-lab-v3/multi-instance"))

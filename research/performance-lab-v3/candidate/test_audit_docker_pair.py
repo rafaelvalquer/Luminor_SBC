@@ -29,7 +29,7 @@ class DockerPairTest(unittest.TestCase):
             result = {"p4": {"rc1_ports": True}, "parameters": {"target_calls": 1500}}
             self.assertEqual(inspect_rc1_revision(bridge, result), {})
 
-    def test_rc1_high_load_rejects_different_capture_budget_before_binding_seal(self):
+    def test_rc1_high_load_accepts_only_exploratory_and_sustained_capture_contracts(self):
         with TemporaryDirectory() as directory:
             bridge = Path(directory)
             (bridge / "opensips.cfg").write_bytes(b"# luminor-requires: rc1-g729-lab-v1\n")
@@ -40,8 +40,18 @@ class DockerPairTest(unittest.TestCase):
                       "window": {"duration_s": 300}, "rtp_samples": [{"packet_cap": 800000}] * 3}
             for calls in (2000, 2400):
                 result["parameters"]["target_calls"] = calls
-                with self.subTest(calls=calls), self.assertRaisesRegex(ValueError, "parâmetros observados"):
-                    inspect_rc1_revision(bridge, result)
+                for duration, cap, accepted in ((300, 2_000_000, True), (600, 2_000_000, True),
+                                                (600, 800_000, False), (900, 2_000_000, False)):
+                    result["window"]["duration_s"] = duration
+                    result["rtp_samples"] = [{"packet_cap": cap}] * 3
+                    with self.subTest(calls=calls, duration=duration, cap=cap):
+                        if accepted:
+                            # A valid capture contract proceeds to reading the sealed artifact.
+                            with self.assertRaisesRegex(FileNotFoundError, "opensips.rc1.cfg"):
+                                inspect_rc1_revision(bridge, result)
+                        else:
+                            with self.assertRaisesRegex(ValueError, "parâmetros observados"):
+                                inspect_rc1_revision(bridge, result)
 
     def test_native_coverage_requires_order_and_rejects_contention(self):
         with TemporaryDirectory() as directory:
