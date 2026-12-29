@@ -2368,16 +2368,40 @@
     "eligible_for_capacity": false
   },
   "bridge_native_c32_udp_stage_preflight": {
-    "classification": "PASS_OFFLINE_NATIVE_INPUTS_DIAGNOSTIC_QUEUED",
+    "classification": "PASS_FULL_SBC_DIAGNOSTIC_UDP_TRACEFS",
     "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
     "runtime_packages_verified": 462,
     "manifest_sha256": "f0bc6ca5e9d43fc9a73046af04f1b9ebf569ae495890a2745537881d8b9640c8",
     "udp_stage_records": 131072,
     "eligible_for_capacity": false,
     "launch_session": 24306,
-    "audit_session": 8752,
+    "audit_session": 26507,
     "launcher_sha256": "4c13c89cb39411da86d1c06512c0ca2d45eba5228fb0c759ed90024b09eb12c9",
-    "runner_sha256": "aaa6d0e2c93c3f33390c4550abccf2d3959fa5faba5cb1bf209d43aa477d677c"
+    "runner_sha256": "aaa6d0e2c93c3f33390c4550abccf2d3959fa5faba5cb1bf209d43aa477d677c",
+    "initial_audit_session": 8752,
+    "initial_audit_exit": 15,
+    "launch_exit": 0,
+    "audit_exit": 0,
+    "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/bridge-c32-w30-4x1-native-udp-20261229-211040-734",
+    "audit_directory": "bridge-udp-audit.Hx32oOQK",
+    "calls_completed": 384,
+    "residual_sessions": 0,
+    "sip_p99_ms": 2.185,
+    "reserved_slots": 2720,
+    "overflow": 0,
+    "pcap_records": 12499,
+    "verified_no_kernel_capture_drops": true,
+    "interior_matched_each_stage": 947,
+    "udp_pipeline_measured": 532,
+    "outlier_overlap_count": 0,
+    "outliers_compared": 5,
+    "sha256": {
+      "result.json": "ca0797183f4d5725309a375722aeb5fd92b73f0da6d7a31c433e78f16fa5e161",
+      "udp.json": "6d6e02935275562172964282073d0b5fde30bac7fce9e449e4401c8268b3b836",
+      "sched.json": "bd11b0681267442fb9687723199b1e89a8b0bc1009930214ffb91a15d1c22248",
+      "pair.json": "1057e4ef53af42188ca441815e774055315c504b1b97596a42d5b8d9d990da9e",
+      "reports.sha256": "839af68d5d306c2eb7fb465809c578f290a0cbdf4f32a06e03d24c63755a7e77"
+    }
   },
   "wsl_udp_tap_order_fixture": {
     "classification": "PASS_DIAGNOSTIC_C2000_INVERSION_NOT_REPRODUCED",
