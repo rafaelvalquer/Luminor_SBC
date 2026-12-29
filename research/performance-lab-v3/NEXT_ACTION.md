@@ -2,6 +2,8 @@
 
 Acompanhe a sessão 18982 até encerrar os replays convencional e monotônico de G.729 RC.1 4×1 c1640/1800 s. O executor 63654 terminou com código zero. Os replays estão nas CPUs 2 e 4 sob a trava exclusiva do Ryzen. Confira o comparador, integridade e continuidade RTP, intervalo pré-BYE/DELETE, CDR e monitores antes de classificar a primeira janela de estabilidade. [Manifesto](EXECUTION_STATE.json)
 
+Antes de usar `8e72ec97` em uma nova campanha, reproduza a auditoria convencional da captura real c1640/300 s e compare o resultado do auditor original em condições de bancada. O executor ativo continua no checkout da revisão da rodada. [Validação offline](EXECUTION_STATE.json)
+
 O preflight de disco encontrou 792,31 GiB livres na raiz Linux e 576,18 GiB no volume do VHD do WSL. Confira o espaço efetivo antes da janela de 30 minutos e mantenha os pools, a captura e os critérios de qualidade da janela curta. [Procedimento](https://github.com/rafaelvalquer/Luminor_SBC/blob/a9fbd6f4/research/performance-lab-v3/candidate/README.md#alternativa-nativa-em-wsl2)
 
 Na Hostinger, disco, trava e wrapper SIPp 3.7.7 passaram no preflight. Para comparar a RC.1 4×1 sob quatro vCPUs dedicadas ao SBC, qualifique um gerador externo e implante o executor monomodo em ambiente isolado. Preserve a campanha histórica local de duas vCPUs por grupo como referência separada. [Comparativo](results/CONSOLIDACAO-FINAL.md#hostinger-duas-vcpus-sbc-e-duas-para-geração)

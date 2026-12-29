@@ -1578,6 +1578,36 @@
     "fallback_1x4_bytes_unchanged_in_same_fixture_mode": true,
     "vm_scope": "functional_lifecycle_not_capacity"
   },
+  "rc1_auditor_cpu_optimization": {
+    "classification": "OFFLINE_PARITY_PASS_REAL_CAPTURE_PENDING",
+    "campaign_base": "a9fbd6f4fa486877bb83487f75dc1d163b293024",
+    "revision": "8e72ec9776277ea26b6f92daade5fb12b19adc52",
+    "synthetic_rtp_records": 640002,
+    "synthetic_stable_directions": 320,
+    "synthetic_capture_sha256": "40a9a03eae0a06e13054d80291d8c5741d39a10f7a0b74312a4c84b856c0a882",
+    "baseline_process_cpu_s": [
+      4.7516,
+      4.896,
+      4.8226,
+      8.1471
+    ],
+    "candidate_process_cpu_s": [
+      3.5708,
+      3.5997,
+      3.664,
+      7.2261
+    ],
+    "median_reduction_pct": 25.26,
+    "order": "ABBABAAB",
+    "linux_tests_on_campaign_base": 36,
+    "report_equality_negative_cases": [
+      "packet_loss",
+      "reorder",
+      "duplication",
+      "media_pause"
+    ],
+    "current_audit_unchanged": 18982
+  },
   "rc1_g729_sustained_30min": {
     "classification": "EXECUTOR_PASS_INDEPENDENT_AUDIT_RUNNING",
     "executor_exit_code": 0,
