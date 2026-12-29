@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O gráfico de chamadas por vCPU e a comparação do Ryzen usam os resultados auditados mais recentes. PCMU 2×2 está em c848/90 s a 10 CAPS, 212 chamadas por vCPU, p99 RTP de 2,615 ms e RSS de 381,95 MiB. O G.729 RC.1 4×1 permanece em c1640/600 s a 10 CAPS, 410 chamadas por vCPU. A regeneração validou o SVG e exigiu os três vereditos do replay PCMU. Nenhuma carga nova foi executada.
+
 O replay offline de drenagem do recorte histórico G.729 c2000 entrou na fila local 31435. O lançador validou a sintaxe e os insumos. Ele espera o manifesto verificado dos quatro braços de voz RC.2 e adquire a trava nativa antes de ler o PCAP. A saída privada registra separadamente a localização da pausa e a drenagem na NG 22250. A execução ainda não começou.
 
 O replay de escalonamento da revisão cddaec02 mede os intervalos prontos do poller durante a pausa de egresso da própria captura. A NG selecionada e os hashes do PCAP e do resultado devem coincidir com o relatório de drenagem. Passaram 27 testes WSL do auditor e da leitura tracefs, além do preflight da revisão. A execução real aguarda a fila do Ryzen.

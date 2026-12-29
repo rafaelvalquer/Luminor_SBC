@@ -205,9 +205,17 @@ def draw_approved_calls_per_vcpu(state):
         ("Bridge · 4×1", bridge, "calls_requested", "seconds", "maximum_rtp_direction_p99_ms", "#243e68"),
         ("PCMA · 2×2", campaign["pcma_c1000_followup"], "requested_calls", "duration_s",
          "max_rtp_directional_p99_ms", "#52729b"),
-        ("PCMU · 2×2", campaign["pcmu_c800_followup"], "requested_calls", "duration_s",
-         "max_rtp_directional_p99_ms", "#52729b"),
     ]
+    pcmu = state.get("ryzen_pcmu_c848_followup", {})
+    replay = pcmu.get("independent_replay", {})
+    if (pcmu.get("classification") == "PASS_FULL_SBC_RTP_SIP_CDR_EXPLORATORY"
+            and pcmu.get("instances") == 2 and pcmu.get("caps") == 10
+            and all(replay.get(gate) == 0 for gate in ("conventional_exit", "monotonic_exit", "eligibility_exit"))):
+        cases.append(("PCMU · 2×2", {**pcmu, **replay}, "calls", "window_seconds",
+                      "max_rtp_directional_p99_ms", "#52729b"))
+    else:
+        cases.append(("PCMU · 2×2", campaign["pcmu_c800_followup"], "requested_calls", "duration_s",
+                      "max_rtp_directional_p99_ms", "#52729b"))
     sealed = [state.get(key, {}) for key in
               ("rc1_g729_sealed_c1640", "rc1_g729_sustained_10min", "rc1_g729_c2000_v381")]
     g729 = max((case for case in sealed
