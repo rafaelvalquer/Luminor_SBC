@@ -12,6 +12,8 @@ O teste contínuo de estabilidade de 72 horas está dispensado para o aceite da 
 
 A auditoria da instalação limpa da W2 v5 no Ryzen conferiu os hashes do inventário, do boot e do Console. Entre os 509 pacotes da VM estavam OpenSIPS 3.6.10, RTPengine 12.5.1.31 e PostgreSQL 17.12. O inventário não contém servidor gráfico nem gerenciador de desktop, e o navegador autenticou o administrador provisionado. [Instalação e hashes](docs/installation/v0.1.0-qualification-report.md#instalação-e-captura-da-w2-v5-no-ryzen)
 
+A W2 v5 confirmou no Ryzen HMR, transformação dos números de origem e destino, sessão ativa e telemetria real no Console. O ID conferiu com o RTPengine, a contagem passou de 0 para 1 e voltou a 0, e a API e o navegador exibiram os mesmos contadores amostrados. O rollback retomou a revisão 1 e passou uma nova chamada PCMA. [Console, PCAP e hashes](docs/installation/v0.1.0-qualification-report.md#chamada-ativa-e-métricas-do-console-na-w2-v5)
+
 A W2 v5 passou a VLAN 173 no Ryzen. A chamada usou endereços SIP e RTP separados, preservou a rede e encerrou com zero sessões no relay. Os hashes das engines em execução e dos cinco módulos OpenSIPS mapeados conferiram. [VLAN e hashes](docs/installation/v0.1.0-qualification-report.md#vlan-173-e-identidade-das-engines-na-w2-v5)
 
 A W2 v5 passou o download autenticado de PCAP pelo Console 2.0 no Ryzen. O arquivo de 5.838 bytes conferiu entre navegador e API. O executor usou volume ext4 dedicado e a auditoria confirmou dois downloads e um pedido negado. [Console, auditoria e hashes](docs/installation/v0.1.0-qualification-report.md#download-autenticado-de-pcap-pelo-console-na-w2-v5)
