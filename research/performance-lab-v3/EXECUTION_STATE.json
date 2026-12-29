@@ -1512,7 +1512,71 @@
     }
   },
   "ryzen_pcmu_c848_followup": {
-    "classification": "RUNNING_LEGACY_NATIVE_LOCK",
+    "classification": "PASS_EXECUTOR_INDEPENDENT_REPLAY_RUNNING",
+    "executor_exit": 0,
+    "audit_directory": "pcmu-audit.SdZvPzA4",
+    "raw_executor": {
+      "classification": "PASS",
+      "metrics": {
+        "successful_calls": 1800,
+        "failed_calls": 0,
+        "active_avg": 849.017,
+        "caps_observed": 10,
+        "sbc_cpu_avg_pct": 32.298,
+        "gen_sipp_cpu_avg_pct": 33.247,
+        "sbc_rss_peak_mb": 381.95,
+        "setup_p99_ms": 6.315,
+        "ng_calls_after_bye": 0,
+        "ng_relayedpackets_delta": 7547231,
+        "rtp_payload_types": [
+          0
+        ]
+      },
+      "rtp": [
+        [
+          2.381,
+          2.615
+        ],
+        [
+          0.538,
+          0.981
+        ],
+        [
+          1.455,
+          1.734
+        ]
+      ],
+      "rtp_drops": [
+        "0 packets dropped by kernel",
+        "0 packets dropped by kernel",
+        "0 packets dropped by kernel"
+      ],
+      "rtp_caps_hit": [
+        false,
+        false,
+        false
+      ],
+      "wire_log": [
+        "30528002 packets captured",
+        "61056004 packets received by filter",
+        "0 packets dropped by kernel"
+      ],
+      "invalidated": false,
+      "hashes": {
+        "bridge/result.json": "5d84aacc8abf3a625e4541733344070db4b2ec657ca2de0a57443a60a9ad017d",
+        "wire/manifest.sha256": "6754b9ce9f5a8570ef408d5633b4b6b6325c9357afae268300a6a4b6284c5a54",
+        "native-host-observations.tsv": "507e4c396fc19eeaf0bbc7d6eada5a0c6cfcebcc5a892d4bc0c1e8082bcaf863",
+        "native-external-host-observations.tsv": "7a0b878534922aa1dc9e645bd3382b629adc3e119aa57ceb33eb4bc5ee7ff5cd"
+      },
+      "host": {
+        "native-host-observations.tsv": {
+          "quiet": 146
+        },
+        "native-external-host-observations.tsv": {
+          "quiet": 98
+        }
+      }
+    },
     "executor_session": 25939,
     "audit_queue_session": 79092,
     "audit_launcher_sha256": "769d3fb618a683cc82333df9f6a04561cbea53fbcaeb0dc2a06067730a61ecd8",

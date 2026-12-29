@@ -1,5 +1,7 @@
 # Próxima ação
 
+O executor PCMU 2×2 c848/90 s a 10 CAPS passou com 1.800 chamadas concluídas, 849,017 ativas em média e zero falhas ou sessões residuais. RTP p99 direcional máximo de 2,615 ms nos três recortes íntegros, SIP p99 de 6,315 ms, CPU SBC de 32,298%, gerador de 33,247% e RSS de 381,95 MiB. A captura contínua contém 30.528.002 registros sem descarte de kernel. A auditoria independente 79092 está em execução. O novo patamar segue pendente de validação SIP/NG, mídia, CDR e cobertura.
+
 O PCMU c848 alcançou 849 sessões NG ativas em uma amostra, com 424/425 por daemon e 66 observações locais quiet. A sessão 79092 aguarda o fechamento da captura e dos observadores para revisar SIP/NG, RTP PT0, CDR e elegibilidade. A auditoria usa a revisão ec5e037c e a mesma trava exclusiva da carga.
 
 O canário G.729 de ordem SIP/NG c32/30 s passou em 384 pares de diálogos e 768 transações, com vínculo por TID e bytes e sem inversões ou empates no BPF ou PCAP. A inversão observada em c2000 e PCMA c1248 não foi reproduzida nessa escala. Após a liberação da trava, iniciou PCMU 2×2 c848/90 s a 10 CAPS na sessão 25939, com os insumos da revisão ec5e037c e referência c800 conferidos.
