@@ -1,6 +1,8 @@
 # Estado da pesquisa 3.0
 
-O replay convencional c1640/600 s passou os sete gates. Conciliou 252.297.602 registros, 15.244 direções estáveis e zero perda, duplicação ou reordenação. Nas 8.712 direções qualificadas para a folga final, os mínimos foram 123,084 ms antes de BYE e 123,693 ms antes de DELETE, com limite de 20 ms. O replay monotônico segue ativo e lê a captura RTP contínua.
+No Ryzen, a RC.1 selada 4×1 passou 1.640 chamadas G.729 por 600 s a 10 CAPS com SIPp 3.8.1. Quatro vCPUs do SBC e quatro CPUs do gerador. Foram 7.692 chamadas concluídas e conciliadas por CDR, com 1.641,004 ativas em média e zero sessões residuais. CPU SBC de 54,083%, CPU do gerador de 36,410%, RSS de 516,33 MiB, SIP p99 de 4,554 ms e RTP p99 direcional de até 1,213 ms. Os dois replays passaram. Em 252.297.602 registros RTP houve zero perdas, duplicações, reordenações ou descartes. A menor folga pré-BYE foi de 123,084 ms, ante 20 ms exigidos. A comparação de eficiência pareada continua vinculada ao c624.
+
+O replay convencional c1640/600 s passou os sete gates. Conciliou 252.297.602 registros, 15.244 direções estáveis e zero perda, duplicação ou reordenação. Nas 8.712 direções qualificadas para a folga final, os mínimos foram 123,084 ms antes de BYE e 123,693 ms antes de DELETE, com limite de 20 ms. O replay monotônico concluiu a releitura integral e passou.
 
 A guarda da auditoria c2000 usa o Git do Windows quando o Git nativo não está disponível no WSL. O preflight da sessão substituta 69250 confirmou 805c1af95981a1bab5814227d4d7f0782043b1e9 sem alterações locais. A espera 69266 expirou sem iniciar carga. A nova sessão 84740 aguarda os dois replays de c1640/600 s antes da partida.
 

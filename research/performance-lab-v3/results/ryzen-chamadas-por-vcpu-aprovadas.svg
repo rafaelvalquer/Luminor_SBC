@@ -26,7 +26,7 @@
 <text x="35" y="236" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">PCMU · 2×2 · c800 / 90 s</text>
 <rect x="367" y="218" width="186" height="25" rx="4" fill="#52729b"/>
 <text x="562" y="236" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">200,00</text>
-<text x="35" y="279" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.729 RC.1 · 4×1 · c1640 / 300 s</text>
+<text x="35" y="279" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">G.729 RC.1 · 4×1 · c1640 / 600 s</text>
 <rect x="367" y="261" width="382" height="25" rx="4" fill="#06756f"/>
 <text x="758" y="279" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">410,00</text>
 <text x="35" y="366" font-size="14" fill="#475870" font-weight="400" text-anchor="start">Chamadas nominais divididas por quatro. Cada barra usa a duração indicada.</text>
