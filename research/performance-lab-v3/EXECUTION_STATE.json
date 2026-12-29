@@ -1495,12 +1495,14 @@
     }
   },
   "rc1_g729_sustained_30min": {
-    "classification": "PREPARED_WITH_C1640_AUDITED",
+    "classification": "QUEUED_AFTER_VERIFIED_SHORT_WINDOW",
     "revision": "a9fbd6f4fa486877bb83487f75dc1d163b293024",
     "qualified_short_window_calls": 1640,
     "window_seconds": 1800,
     "caps": 10,
     "cpus_sbc": 4,
+    "executor_session": 63654,
+    "short_window_gate": "PASS_MONOTONIC_MEDIA_CDR_AND_ARTIFACT_HASHES",
     "unit_tests_passed": 40,
     "storage_preflight": {
       "wsl_root_free_kib": 830801804,

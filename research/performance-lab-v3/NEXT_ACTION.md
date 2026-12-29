@@ -1,6 +1,6 @@
 # Próxima ação
 
-Execute a prova de estabilidade G.729 RC.1 4×1 c1640/1800 s a 10 CAPS no Ryzen com `a9fbd6f4`. A auditoria independente da janela curta passou. O lançamento deve conferir o resultado monotônico, o relatório do braço e os hashes registrados, depois aguardar a fila exclusiva. [Manifesto](EXECUTION_STATE.json)
+Acompanhe a sessão 63654, em fila exclusiva para a prova de estabilidade G.729 RC.1 4×1 c1640/1800 s a 10 CAPS. O lançamento conferiu o resultado monotônico, os CDRs, o selo e quatro hashes da rodada curta antes de entrar na fila. [Manifesto](EXECUTION_STATE.json)
 
 O preflight de disco encontrou 792,31 GiB livres na raiz Linux e 576,18 GiB no volume do VHD do WSL. Confira o espaço efetivo antes da janela de 30 minutos e mantenha os pools, a captura e os critérios de qualidade da janela curta. [Procedimento](https://github.com/rafaelvalquer/Luminor_SBC/blob/a9fbd6f4/research/performance-lab-v3/candidate/README.md#alternativa-nativa-em-wsl2)
 
