@@ -6195,6 +6195,21 @@
     "levels_below_native_tonal_gate": {"800": [0.5, 1], "1040": [1]},
     "g729_canary_gate_changed": false
   },
+  "rc2_native_speech_pair": {
+    "classification": "PASS_OFFLINE_BIT_IDENTICAL_ON_SPEECH_FIXTURE",
+    "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-rc2-voice-pair.VYdLKRNT",
+    "processes": "one_per_variant",
+    "g729_10ms_frames": 888,
+    "g729_sha256": "73c2e763cafcf46c06b072b6b9cb5f6d487995de45740ff34c01bf5b27a86117",
+    "native_pcm_sha256": "1cd5c5077da7cc197bf2373d26f02b73d5e2eafaceff87d0f5d8863efc585276",
+    "native_peak_dbfs": -14.428,
+    "clipped_samples": 0,
+    "status_through_full_sbc": "NOT_RUN",
+    "reports_sha256": {
+      "reference.json": "eef239175a5eda81a00b42730340339e28ae3e86b33010e89f5f9482fa71428e",
+      "optimized.json": "5f9f415966b18bec072ac994c37ccd6fa6dccb927837792de50fc597592c4fa6"
+    }
+  },
   "rc2_synthetic_voice_fixture": {
     "classification": "PASS_OFFLINE_CODEC_FIXTURE",
     "scope": "supplement_without_replacing_tonal_gate",
