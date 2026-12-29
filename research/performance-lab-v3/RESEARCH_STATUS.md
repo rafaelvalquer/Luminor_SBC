@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O pacote Debian experimental RC.1 foi construído e seu conteúdo passou na conferência SHA-256 após a extração. A VM está na fila exclusiva do Ryzen para verificar instalação, seleção do executável empacotado, recusa de remoção com o 1×4 ativo e purga após rollback e drenagem. [Pacote e ensaio](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
+
 A fila RC.1 passou em VM Debian com PostgreSQL e systemd reais. A falha do set 53 foi compensada no 1×4. O executor reconciliou a aplicação 4×1 pelo mesmo ID e preservou todas as invocações. O rollback autorizado restaurou o 1×4. A prova conciliou sete chamadas G.729 e 35 registros CDR e liberou os listeners após o teardown. O próximo gate usa o pacote Debian experimental. [Prova integrada](results/RC1-G729-PREFLIGHT.md#execução-administrativa-integrada)
 
 A autorização RC.1 passou em API, Node Agent e PostgreSQL reais: 403 por papel, 409 por bloqueios e 202 para publicação ou rollback autorizados. O teste com concorrência transferiu uma única reivindicação. A conclusão de runtime foi simulada na fixture administrativa; falta executá-la via systemd com o mesmo ID da fila. [Evidências](results/RC1-G729-PREFLIGHT.md#autorização-pela-api-e-fila-postgresql)

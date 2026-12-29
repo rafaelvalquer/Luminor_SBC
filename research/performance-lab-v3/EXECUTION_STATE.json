@@ -1494,6 +1494,14 @@
       "corrected_audit_rtp_directional_p99_ms": 20.744
     }
   },
+  "rc1_lab_debian_package": {
+    "classification": "BUILD_VERIFIED_VM_QUEUED",
+    "revision": "f267cb03",
+    "package": "luminor-sbc-rc1-lab_0.1.0~dev1+rc1lab1_amd64.deb",
+    "sha256": "d296ff58e789e058503e7b817ab8708550f8bed757de2d657e73c76f01710b4b",
+    "input": "/var/tmp/luminor-rc1-systemd-input.1yr0ifIR",
+    "executor_session": 1610
+  },
   "rc1_admin_systemd_execution": {
     "revision": "2ab0fec96a710082a6c45def355fa99832c02632",
     "classification": "PASS_POSTGRES_SYSTEMD_COMPENSATION_RECONCILE_ROLLBACK",
