@@ -2,7 +2,7 @@
 
 O replay convencional c1640/600 s passou os sete gates. Conciliou 252.297.602 registros, 15.244 direções estáveis e zero perda, duplicação ou reordenação. Nas 8.712 direções qualificadas para a folga final, os mínimos foram 123,084 ms antes de BYE e 123,693 ms antes de DELETE, com limite de 20 ms. O replay monotônico segue ativo e lê a captura RTP contínua.
 
-A guarda da auditoria c2000 usa o Git do Windows quando o Git nativo não está disponível no WSL. O preflight da sessão substituta 69250 confirmou 805c1af95981a1bab5814227d4d7f0782043b1e9 sem alterações locais. A carga na sessão 69266 permanece condicionada aos dois replays aprovados de c1640/600 s.
+A guarda da auditoria c2000 usa o Git do Windows quando o Git nativo não está disponível no WSL. O preflight da sessão substituta 69250 confirmou 805c1af95981a1bab5814227d4d7f0782043b1e9 sem alterações locais. A espera 69266 expirou sem iniciar carga. A nova sessão 84740 aguarda os dois replays de c1640/600 s antes da partida.
 
 Os dois replays do G.729 RC.1 4×1 c1640/1800 s a 10 CAPS reprovaram a folga pré-BYE/DELETE em uma direção reversa da NG 22250. A menor folga foi de 4,067 ms antes de BYE e 4,529 ms antes de DELETE, abaixo dos 20 ms exigidos. A direção recebeu e encaminhou os 8.200 quadros esperados. Foram conciliados 645.897.602 registros RTP e 39.242 direções estáveis, sem perda, duplicação ou reordenação observada. Passaram SIP/NG, o vínculo dos marcadores, os três recortes de payload e os 19.692 CDRs. O comparador de braço aprovado não foi emitido. O maior patamar auditado aprovado permanece c1640/300 s. [Manifesto](EXECUTION_STATE.json)
 
