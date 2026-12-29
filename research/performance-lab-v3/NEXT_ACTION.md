@@ -1,5 +1,7 @@
 # Próxima ação
 
+O diagnóstico tracefs G.729 4×1 c2000/300 s a 10 CAPS da revisão cddaec02 entrou na fila local 43597. A próxima execução exige manifesto e dois vereditos aprovados do replay arquivado, seguidos da verificação da bancada. O preflight dos insumos passou. A coleta ao vivo continua pendente e o perfil é inelegível para capacidade.
+
 O replay offline de drenagem do recorte histórico G.729 c2000 entrou na fila local 31435. O lançador validou a sintaxe e os insumos. Ele espera o manifesto verificado dos quatro braços de voz RC.2 e adquire a trava nativa antes de ler o PCAP. A saída privada registra separadamente a localização da pausa e a drenagem na NG 22250. A execução ainda não começou.
 
 O replay de escalonamento da revisão cddaec02 mede os intervalos prontos do poller durante a pausa de egresso da própria captura. A NG selecionada e os hashes do PCAP e do resultado devem coincidir com o relatório de drenagem. Passaram 27 testes WSL do auditor e da leitura tracefs, além do preflight da revisão. A execução real aguarda a fila do Ryzen.

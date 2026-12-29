@@ -8218,7 +8218,9 @@
   "completion_criteria": "../performance-lab-v2/COMPLETION_CRITERIA.md",
   "g729_rc1_c2000_first_rtp_scheduler_diagnostic": {
     "revision": "0398a633ca3c3aabdd672a0053bdcde5791b726f",
-    "status": "OFFLINE_PREFLIGHT_PASS_LIVE_PENDING",
+    "status": "QUEUED_AFTER_ARCHIVAL_DRAIN",
+    "local_queue_session": 43597,
+    "local_waiter_sha256": "b160f3d80ff9f030f1aa25b0db1033c579c7fcec693f87546d612ba541038c16",
     "wsl_unit_tests_passed": 81,
     "capacity_eligible": false,
     "ng_ports": [
