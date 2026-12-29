@@ -32,6 +32,24 @@ As evidências estão em `LuminorP7Recovery:/root/luminor-p7/v010-85ad1e3f-tls-a
 | Inventário de rede após reboot | `60aa878b2fb8100da275e096d581d61808791c0020eb61583c348ea79820d103` |
 | PCAP após reboot | `98f8cc5eb52e6be062163b5fecfec24b2aca3b34aa4d87fe579d9fb4bdd589cd` |
 
+### Restauração mTLS e endereços SIP e RTP em fdc94b59
+
+Duas VMs Debian 13 QEMU offline no Ryzen instalaram o manifesto `fdc94b59` na janela exclusiva. A origem publicou SIP mTLS em `192.168.56.21:5061` e mídia em `192.168.56.22`. O destino iniciou com mídia em `192.168.56.23` e montou o disco de backup somente para leitura. A validação recusou chave TLS ausente e digest incorreto. Os controles compararam arquivos e estado antes e depois das recusas.
+
+O restore repôs o endereço de mídia `.22`. O reboot preservou a configuração, os endereços, as rotas e o histórico autenticado. As chamadas de controle após restore e reboot acrescentaram um registro ao SIP Ladder em cada etapa e preservaram os hashes das exportações dos registros anteriores. A chamada após o reboot usou TLS 1.3 nas duas pernas SIP. O PCAP registrou os quatro fluxos RTP esperados com os peers `.10` e `.30`. O NG permaneceu em `127.0.0.1:2223`.
+
+O inventário de 501 pacotes Debian foi idêntico na origem e no destino. O ensaio verificou os três pacotes W2 na versão `0.1.0~ngid8defer22+lab.opus6.dtmf1+w2deferred2` e conferiu o mesmo ELF RTPengine ativo na origem, no destino e após reboot. A validação do snapshot usou mídia RTP. [SRTP, DTMF e SBOM da instalação](v0.1.0-qualification-report.md#conversão-dtmf-instalada-no-manifesto-fdc94b59)
+
+As evidências estão em `LuminorP7Recovery:/root/luminor-p7/v010-fdc94b59-tls-address.n9SuSd`. O disco de backup conferiu antes e depois do restore e o índice conjunto foi revalidado.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Índice conjunto | `3007c68bc70c77f967ece68da1be0bcbbabedcb9582891b5caf6e03ac6d997d1` |
+| Manifesto do snapshot | `91ebd7806a643c4f68bfe71d0b19d1df762325bd23109d04c6151ecac97c752c` |
+| Disco de backup | `3f605fd86f68fa7defa6f552aa0216fb16e238ec388545cf9aa2e6a542fb81d9` |
+| Inventário de rede após reboot | `60aa878b2fb8100da275e096d581d61808791c0020eb61583c348ea79820d103` |
+| PCAP após reboot | `67d9eed3356450b3d2f8d70c2f2a179c2738b51c3632bb65f0dd143f09b0eda1` |
+
 ## Restauração das recusas por quota em 61214f6e
 
 A origem e o destino instalaram o manifesto `61214f6e` em Debian 13 QEMU sem NIC no Ryzen. A origem publicou o perfil de conversão PCMA → Opus, registrou uma recusa por quota, reverteu a publicação e capturou o histórico `mf1` e `m3` com o PostgreSQL acessível por socket Unix. O destino usou o mesmo disco de backup, montado somente para leitura, e conferiu o hash antes e depois do restore.
