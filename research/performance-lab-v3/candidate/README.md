@@ -399,6 +399,8 @@ O lançador usa os mesmos quatro shards e limites de mídia da campanha anterior
 
 O próximo patamar selado disponível é `passthrough_g729 1640 300 4 10`. Use os mesmos parâmetros e um diretório de evidência novo. Atribua `LUMINOR_DOCKER_RTP_SAMPLE_PACKETS=2000000` para usar o teto dos recortes da referência c1640. O selo vincula quatro pools com 410 chamadas e reserva de 103 por instância, no intervalo 24000–32207. O executor confere a faixa efêmera real e exige admissão selada antes de iniciar. O pacote da VM conserva os pools verificados do perfil anterior. O c1640 deve passar integralmente no replay, incluindo o intervalo mínimo de 20 ms antes de BYE e DELETE.
 
+Para a prova de estabilidade, selecione o maior perfil que passou na auditoria independente de 300 s. Mude a janela para 1800 s no mesmo comando `passthrough_g729 CHAMADAS 1800 4 10` e use um diretório novo por repetição. Preserve o teto de recorte e os hashes dos insumos do perfil escolhido. Confira espaço na raiz Linux e no volume que contém o VHD do WSL antes de iniciar. Dimensione a reserva a partir das capturas da janela curta, incluindo rampa, sustentação, drenagem e arquivos do replay. Mantenha a observação externa até o encerramento e confira o CDR final, as sessões e portas residuais e os dois replays de mídia.
+
 
 
 #### Executor Docker

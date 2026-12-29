@@ -36,8 +36,8 @@ rc1_mi=${LUMINOR_NATIVE_RC1_MI_MODULE:-}
    $5 == 10 && $shard_count == 4 && $udp_diagnostic == 0 && -n $external ) ]]
 if [[ -n $rc1_mi ]]; then
     if [[ $rc1_ports != 1 ]] || ! { [[ $2 == 32 && $3 == 30 ]] ||
-        [[ ( $2 == 1500 || $2 == 1640 ) && $3 == 300 && $cdr_nice == 5 ]]; }; then
-        printf '%s\n' 'O MI da RC.1 exige c32/30 s ou c1500/c1640 por 300 s com CDR nice 5.' >&2
+        [[ ( $2 == 1500 || $2 == 1640 ) && ( $3 == 300 || $3 == 1800 ) && $cdr_nice == 5 ]]; }; then
+        printf '%s\n' 'O MI da RC.1 exige c32/30 s ou c1500/c1640 por 300/1800 s com CDR nice 5.' >&2
         exit 2
     fi
     rc1_mi=$(realpath -e -- "$rc1_mi")
