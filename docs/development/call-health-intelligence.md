@@ -1446,6 +1446,8 @@ O executor publicou o perfil de ponte e depois o perfil PCMA → Opus. Com quota
 | Manifesto da candidata interna | `61214f6ec871b5ac3dedc05c910e6b3747b2711b00680ecc68633a5b87e61740` |
 | Índice da chamada instalada, em `LuminorP7Recovery:/root/luminor-p7/v010-mf1-installed.ZvC6OG` | `d84aae3a440a63f5055b340a13c5b217fba58d2149820d78c38c9f5956b6f42f` |
 
+A repetição na VM de origem P8 capturou os fatos `mf1` e `m3` no snapshot cujo manifesto tem SHA-256 `ed4002ccd3882abb3bd62a850af73cc66b734be7a4ee9110508abfeb00d03b21`. As duas consultas autenticadas têm SHA-256 `581eebc1ce01e51e58255b276191320e0468a9e4dcfb6b6cb5756b5ccb4d4a4d`. O índice da origem tem SHA-256 `b3a3fcf1e7ed2e4aa25746a6d3dc8ff5baeb158ffe7d3c7997c6526b4e36dfcc` em `LuminorP7Recovery:/root/luminor-p7/v010-mf1-restored.XHJrLG/capture`.
+
 O parâmetro nativo `media_offer_refusal` começa em zero. A integração da seleção pelo perfil, do preflight e da prova com uma chamada real no Debian instalado segue pendente. No Ryzen, os módulos pareados compilaram, as três variantes aceitaram o patch e ASan e UBSan passaram a classificação e a serialização. O PostgreSQL comprovou replay idempotente e preservação do primeiro fato em conflito. A consulta autenticada, a exportação, a guarda do inode e os testes de recuperação passaram. O teste do Chrome confirmou a causa na mídia e na linha do tempo.
 
 | Evidência no Ryzen | SHA-256 do índice |
