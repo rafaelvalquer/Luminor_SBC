@@ -2067,7 +2067,9 @@
     "offline_tests_passed": 38
   },
   "rc1_g729_c2400_followup": {
-    "classification": "QUEUED_CONDITIONAL_ON_C2000_AUDIT",
+    "classification": "BLOCKED_C2000_MONOTONIC_GATE",
+    "load_queue_exit": 2,
+    "audit_queue_exit": 1,
     "queue_session": 23302,
     "audit_queue_session": 63466,
     "audit_queue_preflight": "PASS_REFERENCE_AND_CLEAN_REVISION",
@@ -2100,7 +2102,24 @@
     }
   },
   "rc1_g729_c2000_v381": {
-    "classification": "PASS_EXECUTOR_PENDING_INDEPENDENT_AUDIT",
+    "classification": "INELIGIBLE_MONOTONIC_SIP_NG_ORDER_DIVERGENCE",
+    "conventional_replay_exit": 0,
+    "monotonic_replay_exit": 1,
+    "audit_diagnosis": {
+      "ng_port": 22252,
+      "sip_minus_ng_answer_ack_us_monotonic": -113.091,
+      "sip_minus_ng_answer_ack_us_original_pcap": 62.0,
+      "sip_minus_ng_answer_ack_us_sidecar_wall": 62.0,
+      "sampled_offset_steps": 0
+    },
+    "conventional_replay": {
+      "records": 202080002,
+      "stable_directions": 9962,
+      "minimum_pre_bye_ms": 181.8,
+      "wire_sha256": "b77b0307a45d3c494f1b7e97c808838e7097331d22bd2a68f12af66048116f73",
+      "gates_sha256": "3830d36715712e1c8f8c7a42a58cdb05120008666a3fa7dcc51891466189d055",
+      "status_sha256": "40a46adac7c1176211730920b77d5329e4ab2d85c10ac15d9b83825a7d63db24"
+    },
     "executor_exit_code": 0,
     "observed_caps": 10,
     "active_calls_avg": 2001.008,

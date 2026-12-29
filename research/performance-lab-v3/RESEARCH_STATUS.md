@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+Em c2000/300 s, o replay convencional passou com 202.080.002 registros, 9.962 direções estáveis e zero perdas, duplicações ou reordenações. A folga pré-BYE mínima foi 181,800 ms. O replay monotônico reprovou a correlação SIP/NG na NG 22252. Para os mesmos datagramas, o sidecar monotônico registrou o 200 OK SIP 113,091 µs antes da resposta NG ANSWER, enquanto o PCAP original e o PCAP de controle registraram o 200 OK 62,000 µs depois. O diagnóstico não confirmou a ordem dentro do OpenSIPS. O c2000 fica inelegível e as duas filas c2400 foram encerradas pela guarda.
+
 A validação independente dos artefatos de controle do c2000 confirmou a recusa SIP 503 na partida, a abertura após os quatro sockets NG prontos e os hashes do selo e da configuração efetiva. As amostras da janela tiveram intervalo máximo de 2,087 s no observador local e 3,233 s no externo. O replay dos contadores CPU/NG conciliou 59.816.036 pacotes e 13,965 µs de CPU do SBC por pacote. O replay contínuo de mídia segue em execução.
 
 A revisão experimental ca618a2c habilita a confirmação de 600 s para c2000 e c2400 com a RC.1 selada. O executor, o gerador e o auditor conferem a duração e mantêm os três recortes com teto de dois milhões, admissão fechada na partida e CDR em nice 5. Passaram 38 testes offline. Escolha o maior patamar exploratório com aprovação independente para a confirmação de dez minutos. As filas atuais usam as revisões já fixadas.
