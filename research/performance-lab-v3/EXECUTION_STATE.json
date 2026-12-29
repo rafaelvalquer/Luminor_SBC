@@ -1495,7 +1495,14 @@
     }
   },
   "ryzen_pcma_c1248_cdr_priority_retest": {
-    "classification": "PREPARED_OFFLINE",
+    "classification": "QUEUED_LEGACY_NATIVE_LOCK",
+    "queue_session": 92554,
+    "queue_timeout_seconds": 7200,
+    "preflight_rechecked": "PASS",
+    "queue_launcher_sha256": "0c96b5e02a85bb3bcecdea7152afbe40c0033bdbcc67e9d78d67cb2d2ad89d28",
+    "queue_gate_sha256": "74fcac7b18c9337517110ae6a0cef4385912dfb74e94390906960b7700d8770b",
+    "control_p99_directional_ms": [10.432, 6.377],
+    "control_egress_gap_ms": 12.182,
     "revision": "73a255492cffc3fb268ce94a1ff3009d131ae63d",
     "reproduction_revision": "20df2fce8e5ba0e669ddd83f38b359b0a07a6ac2",
     "paired_revision_from_original_control": "f29122df22bd3bc715884503fcc2ba0907943673",

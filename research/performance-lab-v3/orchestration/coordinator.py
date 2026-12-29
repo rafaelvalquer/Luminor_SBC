@@ -361,10 +361,15 @@ def markdown(report):
             lines.append(f"| {job['id']} | {job['class']} | {job['state']} | {duration} |")
     else:
         lines.append("A fila ainda não contém trabalhos registrados.")
-    lines.extend(("", "## Estado das rodadas G.729 recentes", "", "| Rodada | Evidência |", "| --- | --- |"))
-    for key in ("rc1_g729_sustained_10min", "rc1_g729_c2000_v381", "rc1_g729_c2400_followup"):
+    lines.extend(("", "## Pontos de retomada da pesquisa", "", "| Rodada | Estado registrado |", "| --- | --- |"))
+    for key, label in (
+        ("rc1_g729_sustained_10min", "G.729 c1640 · 10 min"),
+        ("rc1_g729_c2000_v381", "G.729 c2000 · 5 min"),
+        ("rc1_g729_c2400_followup", "G.729 c2400 · 5 min"),
+        ("ryzen_pcma_c1248_cdr_priority_retest", "PCMA c1248 · CDR nice 5"),
+    ):
         if key in report["research"]:
-            lines.append(f"| `{key}` | `{report['research'][key]}` |")
+            lines.append(f"| {label} | `{report['research'][key]}` |")
     return "\n".join(lines) + "\n"
 
 
