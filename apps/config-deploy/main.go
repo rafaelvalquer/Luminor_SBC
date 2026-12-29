@@ -37,6 +37,9 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) > 1 && os.Args[1] == "rc1-lab" {
+		return runRC1Lab(os.Args[2:])
+	}
 	var recoveryID int64
 	if len(os.Args) != 1 {
 		if len(os.Args) != 3 || os.Args[1] != "recover" {

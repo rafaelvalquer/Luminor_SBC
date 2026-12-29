@@ -1,5 +1,6 @@
 """Systemd backend for the disposable RC.1 G.729 VM."""
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -22,6 +23,9 @@ from system_sampler import process_start_ticks
 
 
 STATE = Path("/var/lib/luminor-rc1-lab")
+MANAGED = STATE / "managed-by-postgres"
+WORKER_LOCK = STATE / "config-deploy.lock"
+WORKER_FD = 3
 RUNTIME = Path("/opt/luminor-rc1/runtime")
 SIP_UNIT = "luminor-rc1-lab-sip.service"
 MEDIA_UNITS = {n: f"luminor-rc1-lab-media@{n}.service" for n in range(50, 54)}
@@ -41,6 +45,25 @@ def command(*args, timeout=30):
 
 def systemctl(*args):
     return command("systemctl", *args)
+
+
+def wait_runtime(probe, timeout=12):
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            return probe()
+        except (OSError, RuntimeError, subprocess.CalledProcessError):
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.15)
+
+
+def require_worker_lock():
+    held = os.fstat(WORKER_FD)
+    expected = WORKER_LOCK.stat()
+    if (held.st_dev, held.st_ino) != (expected.st_dev, expected.st_ino) or expected.st_uid != 0:
+        raise RuntimeError("o controlador RC.1 exige a trava do executor PostgreSQL")
+    fcntl.flock(WORKER_FD, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 def guest_guard():
@@ -88,8 +111,10 @@ def media_argv(row):
 
 
 class SystemdLab:
-    def __init__(self):
+    def __init__(self, sealed_hashes=None, worker_fd=None):
         self.quiescent = None
+        self.sealed_hashes = sealed_hashes
+        self.worker_fd = worker_fd
 
     def selected(self):
         target = (STATE / "current").readlink()
@@ -109,6 +134,8 @@ class SystemdLab:
         if set(inputs) != {*paths, "mi_datagram.so"} or any(digest(p) != inputs[k] for k, p in paths.items()):
             raise ValueError("arquivos da geração RC.1 não conferem com seu descritor")
         spec = json.loads(paths["rc1-revision.json"].read_bytes())
+        if self.sealed_hashes is not None and self.sealed_hashes.get(revision) != inputs["opensips.rc1.cfg"]:
+            raise ValueError("selo OpenSIPS da geração diverge da autorização PostgreSQL")
         if (spec["opensips_sha256"] != inputs["opensips.rc1.cfg"] or spec["media"]["codec"] != "G729"
                 or spec["admission"]["initial_state"] != "closed"
                 or spec["admission"]["cfgutils_sha256"] != digest(Path(CFGUTILS))
@@ -183,23 +210,18 @@ class SystemdLab:
         return {"sip": process_identity(SIP_UNIT, sip_argv(base)), "media": self.media_ready(rows)}
 
     def mi(self, action, ports=()):
-        result = command("setpriv", f"--reuid={SIP_UID}", f"--regid={SIP_UID}", "--clear-groups", "--",
-                         sys.executable, "-B", str(Path(__file__).resolve()), "mi", action, *map(str, ports),
-                         timeout=8)
+        inherited = (self.worker_fd,) if self.worker_fd is not None else ()
+        result = subprocess.check_output(
+            ["setpriv", f"--reuid={SIP_UID}", f"--regid={SIP_UID}", "--clear-groups", "--",
+             sys.executable, "-B", str(Path(__file__).resolve()), "mi", action, *map(str, ports)],
+            timeout=8, text=True, pass_fds=inherited
+        )
         return json.loads(result)
 
     def start_closed(self, revision):
         base, rows = self.validate(revision)
         systemctl("start", *(MEDIA_UNITS[row["set_id"]] for row in rows))
-        deadline = time.monotonic() + 10
-        while True:
-            try:
-                media = self.media_ready(rows)
-                break
-            except (OSError, RuntimeError):
-                if time.monotonic() >= deadline:
-                    raise
-                time.sleep(0.15)
+        media = wait_runtime(lambda: self.media_ready(rows))
         systemctl("start", SIP_UNIT)
         deadline = time.monotonic() + 10
         while not MI.is_socket():
@@ -241,7 +263,7 @@ class SystemdLab:
         base, rows = self.validate(revision)
         state, pid, _, job = unit_status(SIP_UNIT)
         if state in ("inactive", "failed") and not pid and not job:
-            self.quiescent = self.stopped_sip_proof(rows)
+            self.quiescent = wait_runtime(lambda: self.stopped_sip_proof(rows))
             return self.quiescent
         identity = self.ready(base, rows)
         if self.mi("close") != 0:
@@ -294,6 +316,26 @@ class SystemdLab:
         if live:
             systemctl("stop", *live)
 
+    def verify_terminal(self, journal, previous, target):
+        if (journal["previous"], journal["target"]) != (previous, target):
+            raise RuntimeError("o recibo local diverge das gerações autorizadas")
+        old_base, old_rows = self.validate(previous)
+        new_base, new_rows = self.validate(target)
+        if journal["status"] == "applied":
+            generation, base, rows = target, new_base, new_rows
+        elif journal["status"] == "restored":
+            generation, base, rows = previous, old_base, old_rows
+        else:
+            raise RuntimeError("o recibo local não é terminal")
+        last = journal["events"][-1]
+        proof = last.get("proof", {})
+        if (last["effect"] != "open" or not last["confirmed"] or last["generation"] != generation
+                or proof.get("admission") != "open" or self.selected() != generation):
+            raise RuntimeError("a geração efetiva diverge do recibo terminal")
+        identity = self.ready(base, rows)
+        if identity != proof.get("identity") or self.mi("read") != 1 or self.ready(base, rows) != identity:
+            raise RuntimeError("as invocações ativas ou a admissão divergem do recibo")
+
 
 def launch(backend, role, set_id):
     base, rows = backend.validate(backend.selected())
@@ -317,6 +359,14 @@ def main():
     switch.add_argument("revision")
     switch.add_argument("--deployment-id", type=int)
     switch.add_argument("--expected-generation")
+    authorized = ("authorize-transition", "recover-authorized", "verify-receipt")
+    for name in authorized:
+        bound = sub.add_parser(name)
+        bound.add_argument("deployment_id", type=int)
+        bound.add_argument("previous")
+        bound.add_argument("target")
+        bound.add_argument("previous_sealed")
+        bound.add_argument("target_sealed")
     launcher = sub.add_parser("launch")
     launcher.add_argument("role", choices=("sip", "media"))
     launcher.add_argument("set_id", nargs="?", type=int, choices=MEDIA_UNITS)
@@ -330,10 +380,25 @@ def main():
             print(json.dumps(drain_snapshot(MI, args.ports)))
         else:
             if args.action != "read":
+                if MANAGED.exists():
+                    require_worker_lock()
                 change_switch(MI, int(args.action == "open"))
             print(read_switch(MI, VARIABLE))
         return
-    backend = SystemdLab()
+    sealed_hashes = None
+    worker_fd = None
+    if MANAGED.exists() and args.command in ("switch", "recover"):
+        raise RuntimeError("a VM RC.1 está sob controle exclusivo da fila PostgreSQL")
+    if args.command in authorized:
+        if not MANAGED.exists():
+            raise RuntimeError("a VM não está no modo de execução PostgreSQL")
+        require_worker_lock()
+        worker_fd = WORKER_FD
+        if (args.previous == args.target or not all(REVISION.fullmatch(value) for value in
+                (args.previous, args.target, args.previous_sealed, args.target_sealed))):
+            raise ValueError("gerações ou hashes PostgreSQL inválidos")
+        sealed_hashes = {args.previous: args.previous_sealed, args.target: args.target_sealed}
+    backend = SystemdLab(sealed_hashes, worker_fd)
     if args.command == "launch":
         launch(backend, args.role, args.set_id)
         return
@@ -345,6 +410,14 @@ def main():
                                     expected_generation=args.expected_generation)
     elif args.command == "recover":
         report = transaction.recover(deployment_id=args.deployment_id)
+    elif args.command == "authorize-transition":
+        report = transaction.switch(args.target, deployment_id=args.deployment_id, expected_generation=args.previous)
+    elif args.command == "recover-authorized":
+        report = transaction.recover(deployment_id=args.deployment_id, expected_pair=(args.previous, args.target))
+    elif args.command == "verify-receipt":
+        report = transaction.receipt(
+            args.deployment_id, verify=lambda journal: backend.verify_terminal(journal, args.previous, args.target)
+        )
     else:
         report = transaction.receipt(args.deployment_id)
     print(json.dumps(report))

@@ -8,12 +8,14 @@ from pathlib import Path
 import runpy
 import secrets
 import subprocess
+import sys
 import time
 
 
 EVIDENCE = Path("/evidence")
 WORK = Path("/tmp/rc1-queue-pg")
 BASE = Path("/repo/research/performance-lab-v3/candidate")
+SYSTEMD = os.environ.get("LUMINOR_LAB_RC1_SYSTEMD") == "1"
 
 
 def post(route, body, expected, token=None):
@@ -83,7 +85,8 @@ def register_generations(profile_bytes, artifact, revision, validation, baseline
         "lab-bcg729.so": "/runtime/lib/libbcg729.so.0", "mi_datagram.so": "/evidence/mi_datagram.so"
     }.items():
         (runtime / name).symlink_to(dest)
-    Path("/opt/luminor-rc1/runtime").symlink_to(runtime)
+    if not SYSTEMD:
+        Path("/opt/luminor-rc1/runtime").symlink_to(runtime)
     builder = runpy.run_path(str(BASE / "systemd/prepare-fixture.py"))
     builder["write_generations"](
         stage, compile_input, Path("/usr/lib/x86_64-linux-gnu/opensips/modules/cfgutils.so")
@@ -91,6 +94,11 @@ def register_generations(profile_bytes, artifact, revision, validation, baseline
     ids = json.loads((stage / "revisions.json").read_bytes())
     for instances, generation in ids.items():
         config = stage / "generations" / generation
+        if SYSTEMD:
+            for directory in (stage, config.parent, config):
+                directory.chmod(0o755)
+            for asset in config.iterdir():
+                asset.chmod(0o644)
         with (stage / f"parser-{instances}.log").open("x") as log:
             subprocess.run(
                 ["/runtime/bin/opensips", "-C", "-f", str(config / "opensips.cfg")],
@@ -108,6 +116,49 @@ def register_generations(profile_bytes, artifact, revision, validation, baseline
     VALUES (:'deployment', :'generation');
     """, deployment=baseline, generation=ids["1"])
     return ids
+
+
+def runtime_executor(*args):
+    output = subprocess.check_output(
+        [str(EVIDENCE / "config-deploy"), "rc1-lab", *args],
+        env={**os.environ, "CREDENTIALS_DIRECTORY": str(WORK)}, text=True, timeout=115
+    )
+    return json.loads(output)
+
+
+def deployment_status(id_):
+    return sql("SELECT status FROM luminor.configuration_deployments WHERE id=:'id';", id=id_)
+
+
+def verify_runtime(admin, route, request, pending, ids, state):
+    backend, suite, origins = state
+    old_base, old_rows = backend.validate(ids["1"])
+    new_base, new_rows = backend.validate(ids["4"])
+    fault = Path("/run/systemd/system/luminor-rc1-lab-media@53.service.d")
+    fault.mkdir()
+    override = fault / "failure.conf"
+    override.write_text("[Service]\nExecStartPre=/bin/false\n")
+    suite["systemctl"]("daemon-reload")
+    try:
+        failed = runtime_executor("apply")
+        assert failed["deployment_id"] == pending["id"] and failed["local_status"] == "restored"
+        assert deployment_status(pending["id"]) == "failed" and backend.selected() == ids["1"]
+        suite["smoke"]("admin-compensated", old_rows, origins)
+    finally:
+        override.unlink()
+        fault.rmdir()
+        suite["systemctl"]("daemon-reload")
+    replacement = post(route, request, 202, admin)
+    deferred = runtime_executor("apply", "--leave-applying")
+    assert deferred["deployment_id"] == replacement["id"] and deferred["local_status"] == "applied"
+    assert deployment_status(replacement["id"]) == "applying" and backend.selected() == ids["4"]
+    suite["smoke"]("admin-candidate-before-reconcile", new_rows, origins)
+    active = backend.ready(new_base, new_rows)
+    receipt = runtime_executor("reconcile", str(replacement["id"]))
+    assert receipt["deployment_id"] == replacement["id"] and receipt["status"] == "applied"
+    assert deployment_status(replacement["id"]) == "applied" and backend.ready(new_base, new_rows) == active
+    return replacement, {"compensated_id": pending["id"], "reconciled_id": replacement["id"],
+                         "same_invocations_after_reconcile": True}
 
 
 def main():
@@ -135,12 +186,25 @@ def main():
     assert approval["result"] == "approved"
     baseline = post("config/publish", {"revision_id": revision, "restart_authorized": True,
                                        "expected_active_deployment_id": 0}, 202, admin)
-    claim("baseline")
     stored = get(f"config/versions/{revision}", admin)
     profile_bytes = json.dumps(stored["profile"], sort_keys=True, separators=(",", ":")).encode()
     artifact = stored["opensips_config"]
     assert digest(profile_bytes) == base["profile_sha256"] and digest(artifact.encode()) == base["opensips_sha256"]
     ids = register_generations(profile_bytes, artifact, revision, approval["id"], baseline["id"])
+    runtime = None
+    if SYSTEMD:
+        sys.path.insert(0, "/repo/research/performance-lab-v3/multi-instance")
+        suite = runpy.run_path("/opt/luminor-rc1/exercise.py")
+        backend = suite["SystemdLab"]()
+        Path("/var/lib/luminor-rc1-lab/generations").symlink_to(EVIDENCE / "generations-proof/generations")
+        origins = set()
+        backend.select(ids["1"])
+        backend.start_closed(ids["1"])
+        backend.open(ids["1"])
+        suite["smoke"]("admin-baseline", backend.validate(ids["1"])[1], origins)
+        Path("/var/lib/luminor-rc1-lab/managed-by-postgres").touch(mode=0o644, exist_ok=False)
+        runtime = backend, suite, origins
+    claim("baseline")
     request = {"target_generation": ids["4"], "expected_active_deployment_id": baseline["id"],
                "restart_authorized": True}
 
@@ -176,7 +240,11 @@ def main():
     assert pending["target_generation"] == ids["4"] and pending["previous_generation"] == ids["1"]
     assert pending["validation_id"] == newer["id"]
     post(route, request, 409, admin)
-    claim("candidate")
+    runtime_result = None
+    if SYSTEMD:
+        pending, runtime_result = verify_runtime(admin, route, request, pending, ids, runtime)
+    else:
+        claim("candidate")
     row = sql("""
     SELECT u.username, d.status, d.validation_id, b.expected_active_deployment_id,
            b.previous_generation_sha256, b.target_generation_sha256
@@ -184,8 +252,10 @@ def main():
     JOIN luminor.configuration_deployments d ON d.id=b.deployment_id
     JOIN luminor.users u ON u.id=d.actor_id WHERE d.id=:'id';
     """, id=pending["id"])
-    assert row.split("|") == ["admin", "applying", str(newer["id"]), str(baseline["id"]), ids["1"], ids["4"]]
-    claim("mark-candidate-applied", pending["id"])
+    publish_state = "applied" if SYSTEMD else "applying"
+    assert row.split("|") == ["admin", publish_state, str(newer["id"]), str(baseline["id"]), ids["1"], ids["4"]]
+    if not SYSTEMD:
+        claim("mark-candidate-applied", pending["id"])
     post("config/publish", {"revision_id": revision, "restart_authorized": True,
                             "expected_active_deployment_id": pending["id"]}, 409, admin)
     renewed = post("config/validate", {"revision_id": revision}, 200, admin)
@@ -195,12 +265,23 @@ def main():
                     "expected_active_deployment_id": pending["id"], "restart_authorized": True}, 202, admin)
     assert rollback["previous_generation"] == ids["4"] and rollback["target_generation"] == ids["1"]
     assert rollback["validation_id"] == renewed["id"]
-    claim("rollback")
+    if SYSTEMD:
+        applied = runtime_executor("apply")
+        assert applied["deployment_id"] == rollback["id"] and applied["status"] == "applied"
+        assert deployment_status(rollback["id"]) == "applied" and backend.selected() == ids["1"]
+        suite["smoke"]("admin-rollback", backend.validate(ids["1"])[1], origins)
+        runtime_result["cdr"] = suite["cdr_proof"](origins)
+        Path("/var/lib/luminor-rc1-lab/managed-by-postgres").unlink()
+        runtime_result["drain"] = backend.quiesce(ids["1"])
+        runtime_result["teardown"] = backend.stop(ids["1"])
+    else:
+        claim("rollback")
     (EVIDENCE / "queue-result.json").write_text(json.dumps({
         "status": "PASS", "deployment_id": pending["id"], "validation_id": newer["id"], "active_id": baseline["id"],
-        "actor": "admin", "generations": ids, "status_after_claim": "applying",
+        "actor": "admin", "generations": ids, "publish_status": publish_state,
         "rollback_id": rollback["id"], "rollback_validation_id": renewed["id"],
-        "runtime_completion": "fixture_simulated",
+        "runtime_completion": "systemd" if SYSTEMD else "fixture_simulated",
+        "runtime_evidence": runtime_result,
     }, sort_keys=True) + "\n")
 
 

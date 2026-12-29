@@ -10,7 +10,14 @@ work=/tmp/rc1-queue-pg
 install -d -m 0711 "$work"
 install -d -m 0755 -o postgres -g postgres "$PGHOST"
 install -d -m 0700 -o postgres -g postgres "$work/db"
-runuser -u postgres -- initdb -D "$work/db" --auth-local=trust --auth-host=reject --no-locale >/dev/null
+runuser -u postgres -- initdb -D "$work/db" --auth-local=peer --auth-host=reject --no-locale >/dev/null
+printf 'local all all peer map=rc1_queue_accounts\n' > "$work/db/pg_hba.conf"
+cat > "$work/db/pg_ident.conf" <<'AUTH'
+rc1_queue_accounts postgres postgres
+rc1_queue_accounts root postgres
+rc1_queue_accounts root luminor_rc1_lab_api
+rc1_queue_accounts root luminor_rc1_lab_worker
+AUTH
 runuser -u postgres -- pg_ctl -D "$work/db" -o "-h '' -k $PGHOST" -l "$work/db/server.log" -w start >/dev/null
 api= agent=
 cleanup() {
@@ -30,6 +37,7 @@ openssl rand -hex 24 > "$work/admin-password"
 openssl rand -hex 32 > "$work/totp-key"
 psql -Xq -v ON_ERROR_STOP=1 <<'SQL'
 CREATE ROLE luminor_rc1_lab_api LOGIN;
+CREATE ROLE luminor_rc1_lab_worker LOGIN;
 GRANT USAGE ON SCHEMA luminor TO luminor_rc1_lab_api;
 GRANT SELECT ON luminor.users, luminor.roles, luminor.role_permissions, luminor.sessions, luminor.user_totp TO luminor_rc1_lab_api;
 GRANT INSERT ON luminor.sessions, luminor.audit_events TO luminor_rc1_lab_api;
@@ -38,9 +46,19 @@ GRANT UPDATE (revoked_at) ON luminor.sessions TO luminor_rc1_lab_api;
 GRANT SELECT, INSERT ON luminor.configuration_revisions, luminor.configuration_validations,
     luminor.configuration_deployments, luminor.configuration_rc1_deployments TO luminor_rc1_lab_api;
 GRANT SELECT ON luminor.configuration_rc1_generations, luminor.configuration_rc1_baselines TO luminor_rc1_lab_api;
+GRANT USAGE ON SCHEMA luminor TO luminor_rc1_lab_worker;
+GRANT SELECT ON luminor.configuration_revisions, luminor.configuration_validations,
+    luminor.configuration_deployments, luminor.configuration_rc1_generations,
+    luminor.configuration_rc1_baselines, luminor.configuration_rc1_deployments,
+    luminor.users, luminor.role_permissions TO luminor_rc1_lab_worker;
+GRANT UPDATE (status, finished_at) ON luminor.configuration_deployments TO luminor_rc1_lab_worker;
+GRANT INSERT ON luminor.audit_events TO luminor_rc1_lab_worker;
 SQL
 printf 'host=%s dbname=%s user=luminor_rc1_lab_api sslmode=disable\n' "$PGHOST" "$PGDATABASE" > "$work/db-url"
 export LUMINOR_LAB_RC1_QUEUE_DSN="host=$PGHOST dbname=$PGDATABASE user=postgres sslmode=disable"
+if [[ ${LUMINOR_LAB_RC1_SYSTEMD:-0} == 1 ]]; then
+    printf 'host=%s dbname=%s user=luminor_rc1_lab_worker sslmode=disable\n' "$PGHOST" "$PGDATABASE" > "$work/postgres-dsn"
+fi
 (cd /runtime/modules && sha256sum tm.so b2b_logic.so rtp_relay.so rtpengine.so) > "$work/module-sha256.txt"
 env LD_LIBRARY_PATH=/runtime/lib:/runtime/modules LUMINOR_PATCHED_MODULE_DIR=/usr/lib/luminor/sbc/opensips/modules \
     LUMINOR_MODULES_MANIFEST="$work/module-sha256.txt" \

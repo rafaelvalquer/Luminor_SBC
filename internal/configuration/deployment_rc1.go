@@ -171,8 +171,13 @@ func (s Store) CompleteRC1Deployment(ctx context.Context, id int64, result strin
 			UPDATE luminor.configuration_deployments d SET status = $2,
 				finished_at = CASE WHEN $2 = 'recovery_required' THEN NULL ELSE CURRENT_TIMESTAMP END
 			FROM luminor.configuration_rc1_deployments rc1
-			WHERE d.id = $1 AND rc1.deployment_id = d.id AND d.status = 'applying'
+			WHERE d.id = $1 AND rc1.deployment_id = d.id
+				AND (d.status = 'applying' OR (d.status = 'recovery_required' AND $2 IN ('applied', 'failed')))
 				AND d.operation IN ('rc1_publish', 'rc1_rollback')
+				AND ($2 = 'recovery_required' OR rc1.expected_active_deployment_id = (
+					SELECT id FROM luminor.configuration_deployments
+					WHERE status = 'applied' ORDER BY id DESC LIMIT 1
+				))
 			RETURNING d.actor_id, d.revision_id, d.operation, d.status
 		)
 		INSERT INTO luminor.audit_events (actor_id, event_type, configuration_revision_id)

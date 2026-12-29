@@ -146,7 +146,7 @@ class Transition:
         journal["status"] = "restored"
         atomic_json(path, journal)
 
-    def recover(self, *, deployment_id=None):
+    def recover(self, *, deployment_id=None, expected_pair=None):
         with self.locked():
             bound_path = self.deployment_path(deployment_id) if deployment_id is not None else None
             pending = self.pending()
@@ -155,13 +155,17 @@ class Transition:
             path, journal = pending
             if journal.get("deployment_id") != deployment_id or bound_path is not None and path != bound_path:
                 raise RuntimeError("a retomada exige o deployment vinculado ao diário")
+            if expected_pair is not None and expected_pair != (journal["previous"], journal["target"]):
+                raise RuntimeError("gerações do diário divergem da autorização da retomada")
             self.validate_pair(journal["previous"], journal["target"])
             self.restore(path, journal)
             return journal
 
-    def receipt(self, deployment_id):
+    def receipt(self, deployment_id, *, verify=None):
         with self.locked():
             journal = json.loads(self.deployment_path(deployment_id).read_bytes())
             if journal.get("deployment_id") != deployment_id:
                 raise RuntimeError("identidade de deployment divergente no recibo")
+            if verify is not None:
+                verify(journal)
             return journal

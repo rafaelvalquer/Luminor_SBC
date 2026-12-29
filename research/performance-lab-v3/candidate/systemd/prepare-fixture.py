@@ -86,10 +86,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for parameter in ("stage", "runtime", "mi_module", "g729_library", "bridge", "cfgutils"):
         parser.add_argument(parameter, type=Path)
+    parser.add_argument("--admin-binaries", type=Path)
     args = parser.parse_args()
     os.umask(0o022)
     copy_bundle(args.stage, args.runtime, args.mi_module, args.g729_library)
-    write_generations(args.stage, args.bridge, args.cfgutils)
+    if args.admin_binaries is None:
+        write_generations(args.stage, args.bridge, args.cfgutils)
+        return
+    bin_dir = args.stage / "bin"
+    bin_dir.mkdir()
+    for name in ("management-api", "node-agent", "admin-bootstrap", "queue-test", "config-deploy"):
+        shutil.copy2(args.admin_binaries / name, bin_dir / name)
+    for relative in ("engines/opensips", "database/migrations"):
+        shutil.copytree(REPO / relative, args.stage / "repo" / relative, ignore=shutil.ignore_patterns("__pycache__"))
+    installer = args.stage / "repo/installer"
+    installer.mkdir()
+    shutil.copy2(REPO / "installer/opensips-runtime.sh", installer)
+    candidate = args.stage / "repo/research/performance-lab-v3/candidate"
+    shutil.copytree(HERE, candidate / "systemd", ignore=shutil.ignore_patterns("__pycache__"))
+    for name in ("verify-rc1-admin-queue.sh", "verify-rc1-admin-queue.py"):
+        shutil.copy2(HERE.parent / name, candidate)
+    shutil.copy2(args.bridge / "profile.json", args.stage / "profile-input.json")
+    (args.stage / "admin-fixture").touch()
 
 
 if __name__ == "__main__":

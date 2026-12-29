@@ -147,8 +147,10 @@ class TransitionTest(unittest.TestCase):
         for wrong in (None, 13):
             with self.assertRaisesRegex(RuntimeError, "vinculado ao diário"):
                 self.transition.recover(deployment_id=wrong)
+        with self.assertRaisesRegex(RuntimeError, "divergem da autorização"):
+            self.transition.recover(deployment_id=12, expected_pair=(NEW, OLD))
         self.assertTrue(self.backend.admitting)
-        report = self.transition.recover(deployment_id=12)
+        report = self.transition.recover(deployment_id=12, expected_pair=(OLD, NEW))
         self.assertEqual(report["status"], "restored")
         self.assertEqual(self.transition.receipt(12), report)
         with self.assertRaisesRegex(RuntimeError, "já registrado"):
