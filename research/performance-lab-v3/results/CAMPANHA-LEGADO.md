@@ -106,6 +106,19 @@ Os dois recortes completos falharam o limite direcional de 5 ms. Os p99 ida/volt
 
 O replay corrigido também passou nos três recortes Luminor. Com os dois braços a 201,008 chamadas ativas em média e 10 CAPS, a diferença observada de CPU do SBC foi de 21,585% para 20,424% das quatro vCPUs, ou 5,38% a menos no Optimized. O RSS foi 341,41 → 341,87 MiB, o maior p99 de RTP 21,623 → 20,744 ms e o maior p99 amostral de jitter 7,521 → 8,328 ms. A medição mostra uma ordem de execução e o comparador estrito preserva a rejeição original do braço Standard. A diferença é um resultado observado com revisão, orçamento e oferta equivalentes. Falta repetição válida para confirmar o ganho em CPU e avaliar a variação do jitter. A campanha ainda não comprovou aumento de capacidade sobre o legado.
 
+## G.729 4×1 · evolução acima do ponto obrigatório
+
+Os braços abaixo usaram quatro vCPUs para o SBC, quatro CPUs para o gerador, 10 CAPS, ptime de 20 ms e prioridade `nice=5` no CDR spool. O c1500 e os patamares seguintes usaram quatro shards SIPp. A referência pareada em c624/300 s continua como medida direta de redução de CPU do 4×1 frente ao 1×4, de 22,95% por pacote.
+
+| Alvo | Janela | Ativas médias | Concluídas | CPU SBC / gerador | RSS SBC | Maior p99 RTP direcional | Decisão |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1.500 | 180 s | 1.501,017 | 3.352 | 48,377% / 48,113% | 501,60 MiB | 3,497 ms | **PASS**. RTP contínuo, payload, SIP/NG, CDR e observação passaram. |
+| 1.640 | 300 s | 1.641,010 | 4.692 | 53,655% / 55,217% | 513,55 MiB | 3,108 ms | **Falhou o pré-BYE**. Um par terminou 18,761 ms antes do BYE, abaixo de 20 ms. |
+| 1.800 | 300 s | 1.801,012 | 4.852 | 59,340% / 58,024% | 525,20 MiB | 8,024 ms | **Reprovado por latência RTP**. Captura completa e sem descartes. |
+| 2.000 | 300 s | 2.001,037 | 5.052 | 66,739% / 64,059% | 535,11 MiB | 4,665 ms nos recortes completos | **Inválido**. Um recorte atingiu o teto e a finalização detectou concorrência. A segunda tentativa foi interrompida durante a sustentação. |
+
+Em c1500/180 s, a auditoria conciliou 100.560.002 registros RTP em 6.564 direções estáveis, sem perda, duplicação ou reordenação detectada nos fluxos auditados. O p95 RTP direcional foi de até 2,669 ms e o jitter p95/p99 por perna de até 10,144/11,861 ms nos recortes. Esse patamar equivale a 375 chamadas nominais por vCPU em três minutos. A confirmação de cinco minutos em c1500 está na fila. [Manifestos](../EXECUTION_STATE.json) [Gráfico de capacidade G.729](ryzen-g729-capacidade-atual.svg)
+
 ## Gráficos
 
 ![Chamadas simultâneas](campanha-legado-chamadas.svg)
