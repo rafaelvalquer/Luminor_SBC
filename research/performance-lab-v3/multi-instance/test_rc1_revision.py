@@ -1,7 +1,11 @@
 import json
+from pathlib import Path
+import runpy
+import sys
 import unittest
 
 from bridge_config import ENGAGE, INIT, SOCKET
+from rc1_admission import CFGUTILS, FIRST_CHECK, INIT_CLOSED, TRANSACTION_GATE, WITNESS
 from rc1_revision import ENGINE_INPUTS, MARKER, digest_bytes, seal_revision, verify_effective_config, verify_revision
 
 
@@ -51,3 +55,39 @@ class RC1RevisionTest(unittest.TestCase):
         for modified in (post_overlay.replace(b"22253", b"22252"), post_overlay[len(MARKER):]):
             with self.assertRaisesRegex(ValueError, "roteamento"):
                 verify_effective_config(sealed, modified)
+
+    def test_sealed_gate_survives_actual_cdr_overlay_and_rejects_tampering(self):
+        repo = Path(__file__).resolve().parents[3]
+        base = (repo / "engines/opensips/templates/p0.cfg").read_bytes()
+        base = base.replace(b"\r\n", b"\n")
+        module_hash = "b" * 64
+        options = {"cdr_nice": 5, "admission_cfgutils_sha256": module_hash}
+        sealed, manifest = seal_revision(self.profile, base, self.cpus, self.hashes, **options)
+        self.assertEqual(json.loads(manifest)["admission"],
+                         {"initial_state": "closed", "cfgutils_sha256": module_hash})
+        self.assertNotIn(WITNESS.encode(), sealed)
+        verify_revision(self.profile, base, sealed, manifest, digest_bytes(manifest), self.cpus, self.hashes, **options)
+        with self.assertRaises(ValueError):
+            verify_revision(self.profile, base, sealed, manifest, digest_bytes(manifest), self.cpus, self.hashes,
+                            cdr_nice=5, admission_cfgutils_sha256="c" * 64)
+
+        import_paths = sys.path.copy()
+        try:
+            compiler = runpy.run_path(str(repo / "engines/opensips/compile-trunks.py"))
+        finally:
+            sys.path[:] = import_paths
+        config = compiler["enable_cdr_events"](sealed.decode(), "/tmp/evi.sock", "test", "0" * 32)
+        self.assertEqual(config.count('loadmodule "cfgutils.so"'), 1)
+        effective = config.replace('loadmodule "cfgutils.so"', f'loadmodule "{CFGUTILS}"')
+        verify_effective_config(sealed, effective.encode())
+        mutations = (
+            effective.replace(INIT_CLOSED, INIT_CLOSED.replace("i:0", "i:1")),
+            effective.replace(FIRST_CHECK, ""),
+            effective.replace(TRANSACTION_GATE, ""),
+            effective.replace(TRANSACTION_GATE, "").replace(FIRST_CHECK, TRANSACTION_GATE + FIRST_CHECK),
+            effective.replace(TRANSACTION_GATE, TRANSACTION_GATE + "    exit;\n"),
+            effective.replace(CFGUTILS, "/tmp/other/cfgutils.so"),
+        )
+        for index, changed in enumerate(mutations):
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, "bloqueio"):
+                verify_effective_config(sealed, changed.encode())

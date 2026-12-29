@@ -16,7 +16,7 @@ def digest_bytes(data: bytes) -> str:
 
 
 def seal_revision(profile: bytes, base: bytes, cpus: list[int], hashes: dict[str, str],
-                  *, cdr_nice: int) -> tuple[bytes, bytes]:
+                  *, cdr_nice: int, admission_cfgutils_sha256: str | None = None) -> tuple[bytes, bytes]:
     """Return the rendered draft and a canonical manifest. Never start a daemon here."""
     if cdr_nice not in (0, 5):
         raise ValueError("prioridade do spool fora das opções verificadas para a RC.1")
@@ -41,15 +41,26 @@ def seal_revision(profile: bytes, base: bytes, cpus: list[int], hashes: dict[str
             "daemons": [asdict(daemon) for daemon in layout.daemons],
         },
     }
+    if admission_cfgutils_sha256 is not None:
+        if not re.fullmatch(r"[0-9a-f]{64}", admission_cfgutils_sha256):
+            raise ValueError("hash do cfgutils da revisão RC.1 inválido")
+        from rc1_admission import render_closed
+
+        artifact = render_closed(artifact, before_cdr_overlay=True)
+        manifest["opensips_sha256"] = digest_bytes(artifact)
+        manifest["admission"] = {"initial_state": "closed", "cfgutils_sha256": admission_cfgutils_sha256}
     return artifact, (json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
 
 
 def verify_revision(profile: bytes, base: bytes, artifact: bytes, manifest: bytes,
-                    expected_sha256: str, cpus: list[int], hashes: dict[str, str], *, cdr_nice: int) -> None:
+                    expected_sha256: str, cpus: list[int], hashes: dict[str, str], *,
+                    cdr_nice: int, admission_cfgutils_sha256: str | None = None) -> None:
     """Rebuild the pair using trusted inputs and compare against an external manifest hash."""
     if digest_bytes(manifest) != expected_sha256:
         raise ValueError("hash do manifesto RC.1 divergente da referência")
-    expected_artifact, expected_manifest = seal_revision(profile, base, cpus, hashes, cdr_nice=cdr_nice)
+    expected_artifact, expected_manifest = seal_revision(
+        profile, base, cpus, hashes, cdr_nice=cdr_nice, admission_cfgutils_sha256=admission_cfgutils_sha256
+    )
     if artifact != expected_artifact or manifest != expected_manifest:
         raise ValueError("artefato ou topologia RC.1 diverge do plano reproduzido")
 
@@ -62,3 +73,7 @@ def verify_effective_config(sealed: bytes, effective: bytes) -> None:
 
     if not effective.startswith(MARKER) or media_routes(sealed) != media_routes(effective):
         raise ValueError("a configuração efetiva modificou o roteamento de mídia RC.1")
+    from rc1_admission import VARIABLE, verify_closed_config
+
+    if VARIABLE.encode() in sealed:
+        verify_closed_config(effective)
