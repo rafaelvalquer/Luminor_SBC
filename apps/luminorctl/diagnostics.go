@@ -136,7 +136,7 @@ var services = []service{
 	{system.MediaUnit, "RTPengine", false},
 	{"luminor-sbc-api.service", "Management API", false},
 	{"luminor-sbc-agent.service", "Node Agent", false},
-	{"postgresql.service", "PostgreSQL", false},
+	{"postgresql@17-main.service", "PostgreSQL", false},
 	{"luminor-sbc-cdr-spool.service", "CDR Spool", true},
 	{"luminor-sbc-sip-trace.service", "SIP Ladder", true},
 	{system.RC2StandardUnit, "RC.2 Standard", true},
