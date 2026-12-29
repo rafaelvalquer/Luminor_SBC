@@ -1,5 +1,21 @@
 # Restauração integrada em Debian 13 limpo
 
+## Restauração das recusas por quota em 61214f6e
+
+A origem e o destino instalaram o manifesto `61214f6e` em Debian 13 QEMU sem NIC no Ryzen. A origem publicou o perfil de conversão PCMA → Opus, registrou uma recusa por quota, reverteu a publicação e capturou o histórico `mf1` e `m3` com o PostgreSQL acessível por socket Unix. O destino usou o mesmo disco de backup, montado somente para leitura, e conferiu o hash antes e depois do restore.
+
+A primeira prova de destino consultou o arquivo de runtime logo após o systemd iniciar o launcher. A repetição aguardou SIP 200 a `OPTIONS` e conferiu `opensips.cfg`, `rtpengine.conf` e `observability-compiler.env` com o snapshot. O spool confirmou `mf1` e `m3` no journal ativo e o runtime manteve os dois emissores habilitados. As respostas autenticadas da origem e do destino ficaram idênticas byte a byte, assim como o inventário dos 501 pacotes instalados. A chamada de controle após o restore completou PCMA com oito pacotes RTP por direção, RTCP bilateral, BYE 200 e zero sessões residuais no RTPengine.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Manifesto do snapshot | `ed4002ccd3882abb3bd62a850af73cc66b734be7a4ee9110508abfeb00d03b21` |
+| Disco de backup | `7b38cbe8ae4eec6964be944e73537c99079c9087c62c8e5f2ae2afee6996b6af` |
+| Consultas da API na origem e no destino | `581eebc1ce01e51e58255b276191320e0468a9e4dcfb6b6cb5756b5ccb4d4a4d` |
+| Controle PCMA após restore | `60a3ba49fc619c512a974ffb49bf5d10142af1dab2a05411866bdb8a80bbea80` |
+| Índice do ensaio de destino | `15b350cc89cd2c24cb3e2a8bf6d432b37435eae966c06c31361b51491aa9537f` |
+
+A origem está em `LuminorP7Recovery:/root/luminor-p7/v010-mf1-restored.XHJrLG/capture` e o destino em `LuminorP7Recovery:/root/luminor-p7/v010-mf1-restored-ready.PtBVjQ`. O disco de backup foi preservado em `LuminorP7Recovery:/root/luminor-p7/v010-mf1-backup-retained.KMNbN0`. [Candidata e SBOM](v0.1.0-qualification-report.md#candidata-com-histórico-de-recusas-por-quota)
+
 ## Restauração do histórico de codecs em 56ce1736
 
 Dois Debian 13 QEMU sem NIC instalaram a composição `56ce1736` no Ryzen. A origem publicou as duas orientações PCMA ↔ Opus, reverteu o perfil e capturou a configuração e o histórico com o PostgreSQL acessível por socket Unix. O disco preservado foi montado somente para leitura no destino.
@@ -447,6 +463,8 @@ O restore do segundo guest está documentado na seção seguinte.
 ## Restore da observabilidade em um segundo guest
 
 O helper `lab/restore-unified-observability.py` exige um snapshot em volume dedicado somente para leitura, o SHA-256 do manifesto obtido na origem, e os journals, as filas, os arquivos frios e o PostgreSQL de destino vazios. Ele confere o nó, o inventário e os hashes antes de publicar arquivos. A operação usa os mesmos locks da captura e conserva os inodes iniciais dos journals enquanto a transação PostgreSQL está pendente. Os cursores históricos ficam na mídia de backup.
+
+Depois de iniciar as unidades, confirme a prontidão da sinalização antes de inspecionar o arquivo efetivo ou consultar os dados restaurados. Quando o perfil contém o listener de prontidão, confira uma resposta SIP 200 a `OPTIONS` em `127.0.0.1:15060`. Em perfis Standard com `m3` ou `mf1`, confirme também que o spool reconheceu o formato no journal ativo e que a emissão correspondente está habilitada no runtime. Depois, consulte o histórico pela API e faça uma chamada de controle.
 
 O ensaio em QEMU sem NIC usou a captura ext4 de SHA-256 `1b14fdf800e01c4b94aac8d755f89e4639fc774eb7fde05bbba14774d7f7188a`, Debian 13.7, PostgreSQL 17.12 e o pacote de configuração `0.1.1~p7sweepqg7`. O guest recusou hash e nó divergentes. Uma dependência SQL criada no destino forçou erro depois da publicação dos arquivos. A transação abortou, os journals retornaram aos mesmos inodes vazios e o spool continuou parado. A primeira partida descobriu um erro ao abrir o dump no subprocesso com um descritor do Python. A execução aprovada passou o dump aberto pela entrada padrão.
 

@@ -1436,7 +1436,7 @@ No Ryzen, passaram 29 testes do compilador, 14 testes de captura e restauração
 
 No Debian 13 limpo do Ryzen, com Alpha `b06809c1`, o manifesto `61214f6e` passou pelo instalador e pela verificação dos 40 arquivos com a CLI. Com o spool mascarado, o preflight offline confirmou `m3` e `mf1` e a confirmação ativa falhou. O OpenSIPS voltou a responder a OPTIONS em até cinco segundos com os dois emissores desabilitados e voltou a habilitá-los após a retomada do spool.
 
-O executor publicou o perfil de ponte e depois o perfil PCMA → Opus. Com quota zero de conversão, o PCAP confirmou a causa NG, o chamador recebeu SIP 503, e nenhum INVITE chegou ao egresso. A API retornou `transcoding_quota` na tentativa 1 da chamada identificada pelo CDR. Depois do rollback, a chamada PCMA entregou oito pacotes RTP e um RTCP em cada sentido. O fato `m3` da chamada de controle registrou `PCMA/8000` nas duas pernas. O próximo passo da P8 é recuperar os fatos de uma origem instalada em um segundo Debian limpo.
+O executor publicou o perfil de ponte e depois o perfil PCMA → Opus. Com quota zero de conversão, o PCAP confirmou a causa NG, o chamador recebeu SIP 503, e nenhum INVITE chegou ao egresso. A API retornou `transcoding_quota` na tentativa 1 da chamada identificada pelo CDR. Depois do rollback, a chamada PCMA entregou oito pacotes RTP e um RTCP em cada sentido. O fato `m3` da chamada de controle registrou `PCMA/8000` nas duas pernas. O destino P8 recuperou os dois fatos byte a byte pela API e completou uma nova chamada PCMA. [Restauração no mesmo manifesto](../installation/restored-clean-debian13.md#restauração-das-recusas-por-quota-em-61214f6e)
 
 | Evidência da ativação | SHA-256 |
 | --- | --- |
