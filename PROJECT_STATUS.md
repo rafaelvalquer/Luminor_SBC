@@ -68,6 +68,8 @@ Na Lightsail, `85ad1e3f` passou a publicação e o rollback do perfil fixo G.729
 
 A varredura dos nove binários Go distribuídos em `85ad1e3f` retornou zero achados contra a revisão do catálogo Go publicada em 16/12/2026 às 21:59:06 UTC. O conjunto abrange os sete executáveis do Alpha e os dois coletores. [Catálogo e evidências](docs/installation/v0.1.0-qualification-report.md#varredura-dos-binários-go-da-candidata-85ad1e3f)
 
+O Ryzen validou no manifesto `85ad1e3f` a sequência integrada de instalação por SSH, Console no Chromium, publicação, rollback, continuidade durante a parada administrativa e captura no mesmo boot. A segunda VM restaurou esse snapshot, recusou digest divergente sem mutação e conferiu três arquivos e dez tabelas. A chamada com failover após a recuperação confirmou RTP, RTCP, BYE 200 e zero sessões no RTPengine. [Prova integrada e hashes](docs/installation/v0.1.0-qualification-report.md#ssh-console-e-recuperação-no-ensaio-integrado-de-85ad1e3f)
+
 No Ryzen, o pacote W2 `0a2901ce` passou a corrida entre confirmação B2BE e publicação B2BL com instrumentação de bancada. Cinco segundos de pausa preservaram o diálogo. Quinze segundos permitiram o encerramento por 408 e a drenagem do egresso. Os PCAPs, a restauração do módulo e o rollback foram conferidos. [Prova e hashes](docs/development/routing-p5.md#repetição-da-janela-b2beb2bl-no-ryzen)
 A candidata local combina o Core `966df0b0` e a integração `615a2f00`. O schema PostgreSQL 23 passou as três origens de atualização e o restore transacional. A suíte Go, o vet, os builds dos dois Consoles e 31 testes Playwright do Console 2.0 com fixtures passaram. [Schema e hashes](docs/development/packet-capture-schema.md)
 
