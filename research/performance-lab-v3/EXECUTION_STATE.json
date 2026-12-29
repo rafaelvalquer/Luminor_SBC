@@ -555,6 +555,33 @@
     "cdr": "PASS",
     "result_sha256": "cda9ddc2b5b0fd4c38f3d08e9cf243c7d29dbe5469a7dd10fe1f93f720f58049"
   },
+  "ryzen_native_g729_cdr_nice5_c1500_direct": {
+    "classification": "WAITING_FOR_EXCLUSIVE_BENCH",
+    "target_calls": 1500,
+    "window_s": 180,
+    "caps_requested": 10,
+    "topology": "4x1",
+    "sbc_cpus": 4,
+    "generator_shards": 4,
+    "calls_per_shard": 375,
+    "cdr_nice": 5,
+    "source_revision": "a527807152e9f1e59f973d2add409862e60cacb8",
+    "first_preflight": {
+      "observed_from_utc": "2026-12-29T02:38:31Z",
+      "last_observation_utc": "2026-12-29T02:46:29Z",
+      "exit_code": 2,
+      "traffic_started": false,
+      "concurrent_qemu_pids": [
+        6149,
+        6763
+      ]
+    },
+    "retry": {
+      "first_observation_utc": "2026-12-29T02:46:49Z",
+      "observed_suite": "85ad1e3f-tls-address",
+      "action": "wait_for_suite_and_confirm_quiet"
+    }
+  },
   "ryzen_native_g729_cdr_nice5_candidate": {
     "classification": "READY_FOR_LAB",
     "revision": "76993cad",
