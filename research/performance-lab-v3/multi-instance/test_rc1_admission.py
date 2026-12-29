@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks/capacit
 
 from bridge_config import render_sets
 from capacity_config import capacity_layout
-from rc1_admission import DESTINATION, VARIABLE, render_closed
+from rc1_admission import BOUNDARY_CALL, DESTINATION, VARIABLE, WITNESS, render_boundary_witness, render_closed
 from rc1_revision import MARKER
 
 
@@ -34,3 +34,12 @@ class RC1AdmissionTest(unittest.TestCase):
                         render_closed(self.artifact)):
             with self.subTest(fixture=fixture[:50]), self.assertRaises(ValueError):
                 render_closed(fixture)
+
+    def test_boundary_witness_comes_after_the_transaction_and_before_the_recheck(self):
+        cfg = render_boundary_witness(self.artifact).decode("utf-8")
+        gate = cfg.split(DESTINATION, 1)[1].split("$rtp_relay =", 1)[0]
+        witness = gate.index(f"$shv({WITNESS}) = 1")
+        self.assertIn(f'if ($ci == "{BOUNDARY_CALL.decode()}")', gate)
+        self.assertLess(gate.index("t_newtran()"), witness)
+        self.assertLess(witness, gate.index('t_reply(503,'))
+        self.assertNotIn(WITNESS, render_closed(self.artifact).decode("utf-8"))

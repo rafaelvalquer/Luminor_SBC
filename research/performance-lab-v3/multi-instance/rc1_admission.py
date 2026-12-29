@@ -1,11 +1,15 @@
 """Render a closed-on-start admission gate for the sealed RC.1 laboratory profile."""
 import argparse
 from pathlib import Path
+import runpy
 
 from rc1_revision import MARKER
 
 
 VARIABLE = "luminor_rc1_admission"
+WITNESS = "luminor_rc1_boundary"
+BOUNDARY_CALL = b"p4-rc1-admission-boundary"
+CLOSED_REASON = "RC.1 Admission Closed"
 DESTINATION = "# END destination policy\n"
 CFGUTILS = "/usr/lib/x86_64-linux-gnu/opensips/modules/cfgutils.so"
 
@@ -36,6 +40,84 @@ def render_closed(artifact: bytes) -> bytes:
     }}
 """
     return config.replace(DESTINATION, DESTINATION + gate, 1).encode("utf-8")
+
+
+
+def render_boundary_witness(artifact: bytes) -> bytes:
+    """Instrument only the uniquely named INVITE in the isolated acceptance test."""
+    text = render_closed(artifact).decode("utf-8")
+    init = f'modparam("cfgutils", "shvset", "{VARIABLE}=i:0")\n'
+    second_check = f'    if ($shv({VARIABLE}) != 1) {{\n        t_reply(503,'
+    if text.count(init) != 1 or text.count(second_check) != 1:
+        raise ValueError("âncoras do gate RC.1 ausentes na fixture de fronteira")
+    witness = f"""    if ($ci == "{BOUNDARY_CALL.decode()}") {{
+        $shv({WITNESS}) = 1;
+        sleep(2);
+    }}
+"""
+    return text.replace(init, init + f'modparam("cfgutils", "shvset", "{WITNESS}=i:0")\n', 1).replace(
+        second_check, witness + second_check, 1
+    ).encode("utf-8")
+
+
+
+def read_switch(server, name):
+    from opensips_statistics import request_mi
+
+    reply = request_mi(server.parent, "shv_get", {"name": name})
+    row = reply.get("VAR") if isinstance(reply, dict) else None
+    value = row.get("value") if isinstance(row, dict) else None
+    if (not isinstance(row, dict) or row.get("name") != name or row.get("type") != "integer"
+            or type(value) is not int or value not in (0, 1)):
+        raise ValueError("MI não confirmou a variável compartilhada da admissão")
+    return value
+
+
+def change_switch(server, value):
+    from opensips_statistics import request_mi
+
+    request_mi(server.parent, "shv_set", {"name": VARIABLE, "type": "int", "value": value})
+    if read_switch(server, VARIABLE) != value:
+        raise ValueError("MI não confirmou o estado solicitado da admissão")
+
+
+def close_with_pending_invite(server, caller, source, number, wait_for):
+    lab = Path(__file__).resolve().parents[3] / "lab"
+    sip = runpy.run_path(str(lab / "sip_cancel.py"))
+    if read_switch(server, VARIABLE) != 1 or read_switch(server, WITNESS) != 0:
+        raise ValueError("estado inicial inesperado no cenário de fronteira")
+    packet, headers, uri, original = sip["invite"](number, source, media_port=23000)
+    headers[2] = call_id = f"Call-ID: {BOUNDARY_CALL.decode()}"
+    caller.settimeout(4)
+    caller.send(packet.replace(original.encode(), call_id.encode(), 1))
+    wait_for(lambda: read_switch(server, WITNESS) == 1, 1.5, "transação INVITE antes da segunda checagem")
+    change_switch(server, 0)
+    sip["finish"](caller, (packet, headers, uri, call_id), 503, CLOSED_REASON)
+    return {"witness": 1, "closed": True, "final_status": 503}
+
+
+def verify_boundary(packets, ports, source):
+    from bridge_capture import read_ng, sip_values
+    from bridge_config import SBC_IP
+
+    source_packets = [p for p in packets if p.sport == p.dport == 5060
+                      and sip_values(p.data, rb"Call-ID|i") == [BOUNDARY_CALL]]
+    starts = [p.time for p in source_packets if p.src == source and p.dst == SBC_IP
+              and p.data.startswith(b"INVITE ") and sip_values(p.data, b"CSeq") == [b"1 INVITE"]]
+    finals = [p.time for p in source_packets if p.src == SBC_IP and p.dst == source
+              and p.data.startswith(b"SIP/2.0 503 RC.1 Admission Closed\r\n")
+              and sip_values(p.data, b"CSeq") == [b"1 INVITE"]]
+    acks = [p.time for p in source_packets if p.src == source and p.dst == SBC_IP
+            and p.data.startswith(b"ACK ") and sip_values(p.data, b"CSeq") == [b"1 ACK"]]
+    if not starts or not finals or not any(min(starts) < min(finals) <= at for at in acks):
+        raise ValueError("captura sem INVITE, 503 e ACK correlacionados na fronteira")
+    for p in packets:
+        if min(starts) <= p.time <= min(finals):
+            if p.src == SBC_IP and p.data.startswith(b"INVITE "):
+                raise ValueError("INVITE recusado gerou uma perna SIP de saída")
+            if p.src == p.dst == "127.0.0.1" and p.dport in ports and read_ng(p.data)[1].get(b"command") == b"offer":
+                raise ValueError("INVITE recusado gerou OFFER NG")
+    return {"invite_at": min(starts), "response_at": min(finals), "ack_at": min(at for at in acks if at >= min(finals))}
 
 
 def main():

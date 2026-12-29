@@ -264,9 +264,13 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
             anchor = 'loadmodule "tm.so"'
             if original.count(anchor) != 1 or "mi_datagram" in original:
                 raise ValueError("A configuração P4 não oferece um ponto único para o socket MI.")
-            config.write_text(original.replace(anchor, anchor + f'\nloadmodule "{module}"\n'
-                                               f'modparam("mi_datagram", "socket_name", "{mi_server}")\n'
-                                               'modparam("mi_datagram", "unix_socket_mode", 0600)', 1))
+            candidate = original.replace(anchor, anchor + f'\nloadmodule "{module}"\n'
+                                         f'modparam("mi_datagram", "socket_name", "{mi_server}")\n'
+                                         'modparam("mi_datagram", "unix_socket_mode", 0600)', 1)
+            if args.rc1_admission_fence:
+                from rc1_admission import MARKER, render_boundary_witness
+                candidate = render_boundary_witness(MARKER + candidate.encode("utf-8")).decode("utf-8")
+            config.write_text(candidate, encoding="utf-8")
             binaries = (*binaries, module)
 
         def launch(name, argv, affinity=None, env=None, termination=signal.SIGTERM, stdin=None):
@@ -390,12 +394,21 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         if len(peers) == 4:
             controls += (Control(peers[0][0], peers[-1][2], b"p4-denied-other-trunk", 404),)
         controls_ng = {}
+        fence_proof = None
+        if args.rc1_admission_fence:
+            from rc1_admission import VARIABLE, change_switch, close_with_pending_invite, read_switch, verify_boundary
+            if read_switch(mi_server, VARIABLE) != 0:
+                raise RuntimeError("OpenSIPS iniciou com admissão aberta")
+            controls += (Control(peers[0][0], peers[0][2], b"p4-rc1-startup-closed", 503),)
+            fence_proof = {"closed_on_start": True}
         for probe in controls:
             reject_call(probe)
             sessions = snapshot(ports)
             if any(sessions.values()):
                 raise RuntimeError("Um controle SIP recusado alocou sessão NG.")
             controls_ng[probe.call_id.decode()] = sessions
+        if fence_proof is not None:
+            change_switch(mi_server, 1)
 
         lanes = None
         failure = None
@@ -538,6 +551,13 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                     raise RuntimeError("Console não confirmou telemetria e autenticação.")
                 console_evidence = {**evidence, "bidirectional_rtp_sample_rounds": rounds}
 
+            def close_admission(caller, expected):
+                fence_proof["boundary"] = close_with_pending_invite(
+                    mi_server, caller, peers[0][0], peers[0][2], wait_for
+                )
+                if snapshot(ports) != expected:
+                    raise RuntimeError("a tentativa recusada modificou as sessões NG ativas")
+
             os.sched_setaffinity(0, gen_cpus)
             try:
                 if inventory is not None:
@@ -564,7 +584,8 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                                  hold_observer=observe_hold,
                                  inventory_observer=observe_inventory
                                  if inventory is not None or drain_proof is not None else None,
-                                 live_media_observer=observe_console if args.console_browser is not None else None)
+                                 live_media_observer=observe_console if args.console_browser is not None else None,
+                                 before_bye=close_admission if fence_proof is not None else None)
                 if cdr is not None:
                     from p4_cdr import verify_cdr
                     if cdr.poll() is not None:
@@ -674,6 +695,11 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         packets = parse_rows(rows)
         capture_tail_at = verify_capture_tail(packets, marker_port, marker_payload)
         verify_controls(packets, controls, ports)
+        if fence_proof is not None:
+            if read_switch(mi_server, VARIABLE) != 0:
+                raise RuntimeError("a admissão reabriu antes de finalizar a drenagem")
+            fence_proof["wire"] = verify_boundary(packets, ports, peers[0][0])
+            write_json(args.out / "rc1-admission.json", fence_proof)
         if failure is not None:
             evidence = verify_failure(packets, failure, capture_tail_at)
             scope = "functional_daemon_failure"
@@ -712,6 +738,9 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         if drain_proof is not None:
             path = args.out / "rc1-drain.json"
             result["hashes"][str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+        if fence_proof is not None:
+            path = args.out / "rc1-admission.json"
+            result["hashes"][str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
     verify_teardown(args.out, actions)
     result["teardown"] = "namespace_empty"
     temporary = args.out / "result.json.tmp"
@@ -747,6 +776,8 @@ def main() -> None:
     parser.add_argument("--console-cpu", type=int, help="CPU reservada ao navegador")
     parser.add_argument("--daemon-failure-mi-module", type=Path,
                         help="módulo mi_datagram.so para provar a limpeza B2BUA após BYE no set perdido")
+    parser.add_argument("--rc1-admission-fence", action="store_true",
+                        help="prova privada de concorrência no gate de admissão RC.1")
     parser.add_argument("--drain-mi-module", type=Path,
                         help="observa a drenagem SIP/NG no canário --lifecycle")
     parser.add_argument("--monotonic-probe", type=Path, help="coletor FULL_DATAGRAM para a prova de relógio")
@@ -772,6 +803,8 @@ def main() -> None:
         parser.error("A prova do Console exige --console-web, --console-browser, --console-cpu e --inventory-api")
     if args.userns and (args.cdr_spool is not None or args.console_browser is not None):
         parser.error("CDR e Console exigem os UIDs dedicados do contêiner de laboratório")
+    if args.rc1_admission_fence and (not args.drain_mi_module or args.arm != "4x1"):
+        parser.error("--rc1-admission-fence exige a prova de drenagem no braço 4×1")
     if args.drain_mi_module and (not args.lifecycle or args.cdr_spool is not None):
         parser.error("--drain-mi-module exige --lifecycle com OpenSIPS e MI do mesmo UID")
     if args.daemon_failure_mi_module and not args.daemon_failure:

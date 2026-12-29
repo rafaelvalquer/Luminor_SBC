@@ -83,7 +83,7 @@ def cancel_on_channels(call, number, cancelled, expect, witness):
 
 
 def exercise(layout, processes, *, dialogs, hold_seconds=0, hold_observer=None, inventory_observer=None,
-             live_media_observer=None):
+             live_media_observer=None, before_bye=None):
     sys.path.append(str(LAB))
     sip = runpy.run_path(str(LAB / "check-p2-deferred-reinvite-sip.py"))
     cancelled = runpy.run_path(str(LAB / "sip_cancel.py"))
@@ -191,6 +191,9 @@ def exercise(layout, processes, *, dialogs, hold_seconds=0, hold_observer=None, 
             lane["media_samples"] = call.received
             if any(hits != [sip["WIDTH"], sip["WIDTH"]] for hits in call.received.values()):
                 raise ValueError("amostra RTP PCMA perdeu payload em uma das pernas")
+
+        if before_bye is not None:
+            before_bye(participants[0][0].legs[0].sip, expected)
 
         for (call, daemon, _), lane in zip(participants, lanes, strict=True):
             call.hangup()
