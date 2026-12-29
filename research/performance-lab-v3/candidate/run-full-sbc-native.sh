@@ -56,7 +56,18 @@ if [[ $sip_order != 0 && ! ( $sip_order == 1 && $rc1_ports == 1 && -n $rc1_mi &&
     printf '%s\n' 'O diagnóstico de ordem SIP/NG nativo aceita apenas G.729 RC.1 selada c32/30 s a 10 CAPS.' >&2
     exit 2
 fi
-if [[ $early_ingress != 0 && ! ( $early_ingress == 1 && $sip_order == 1 && $cdr_nice == 5 ) ]]; then
+if [[ $early_ingress == passive-c2000 ]]; then
+    if [[ $rc1_ports != 1 || $2 != 2000 || $3 != 300 || $cdr_nice != 5 || $sip_order != 0 ||
+        -z $rc1_mi || -z $external || ${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-} != 2000000 ]]; then
+        printf '%s\n' 'O tap passivo exige G.729 RC.1 c2000/300 s, CDR nice 5, MI selada e 2 milhões de pacotes por recorte.' >&2
+        exit 2
+    fi
+    if ! printf '%s  %s\n' 'e69da45f00689508dcab569fc2888eebcd2a66a5e2a05a50e7a030adc42a67b2' \
+        "$rc1_mi" | sha256sum --strict --check --status -; then
+        printf '%s\n' 'O módulo MI diverge do insumo selado do c2000.' >&2
+        exit 2
+    fi
+elif [[ $early_ingress != 0 && ! ( $early_ingress == 1 && $sip_order == 1 && $cdr_nice == 5 ) ]]; then
     printf '%s\n' 'O tap antecipado exige o diagnóstico SIP/NG G.729 RC.1 selado com CDR nice 5.' >&2
     exit 2
 fi
@@ -120,7 +131,9 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
     printf 'revision %s\n' "${LUMINOR_NATIVE_REVISION:-unavailable}"
     printf 'rootfs_packages_sha256 %s\n' "$(sha256sum "$evidence/native-rootfs-packages.tsv" | cut -d ' ' -f 1)"
     printf 'udp_stage_diagnostic %s\n' "$udp_diagnostic"
-    if [[ $sip_order == 1 ]]; then
+    if [[ $early_ingress == passive-c2000 ]]; then
+        printf 'clock_control_tap ETH_P_ALL\nclock_control_profile passive-c2000\n'
+    elif [[ $sip_order == 1 ]]; then
         if [[ $early_ingress == 1 ]]; then
             printf 'clock_control_tap ETH_P_ALL\n'
         else

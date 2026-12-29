@@ -106,6 +106,20 @@ class DockerPairTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "diagnóstico UDP"):
                     inspect(root / "audit")
 
+    def test_rejects_passive_clock_diagnostic_in_either_manifest(self):
+        markers = {
+            "bridge/result.json": {"clock_control_profile": "passive-c2000"},
+            "clock-control/collector.json": {"tap_protocol": "ETH_P_ALL"},
+        }
+        for name, content in markers.items():
+            with self.subTest(name=name), TemporaryDirectory() as directory:
+                root = Path(directory)
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(content))
+                with self.assertRaisesRegex(ValueError, "coletor diagnóstico"):
+                    inspect(root / "audit")
+
     def test_rejects_process_order_diagnostic_from_each_marker(self):
         markers = {
             "launch-profile.json": {"sip_process_order": True},

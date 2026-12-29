@@ -78,7 +78,16 @@ else
     exit 2
 fi
 
-if [[ $early_ingress != 0 && ! ( $early_ingress == 1 && $sip_order == 1 &&
+if [[ $early_ingress == passive-c2000 ]]; then
+    if [[ $machine != ryzen-wsl2-native || $profile != passthrough_g729 || $full != 1 || $rc1_ports != 1 ||
+        $rc1_mi != /scratch/mi_datagram.so || $calls != 2000 || $window != 300 || $instances != 4 || $caps != 10 ||
+        $shard_count != 4 || $cdr_nice != 5 || $rtp_sample_packets != 2000000 || $sample_guard != 1 || $quiet != 1 ||
+        $sip_order != 0 || $sched_diagnostic != 0 || $udp_stage_diagnostic != 0 || -n $port_reserve ||
+        ${LUMINOR_DOCKER_NG_DIAGNOSTIC:-0} != 0 || ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} != 1 ]]; then
+        printf '%s\n' 'O tap passivo só está disponível no perfil nativo G.729 RC.1 c2000/300 s selado.' >&2
+        exit 2
+    fi
+elif [[ $early_ingress != 0 && ! ( $early_ingress == 1 && $sip_order == 1 &&
     $machine == ryzen-wsl2-native && $profile == passthrough_g729 && $full == 1 && $rc1_ports == 1 &&
     $rc1_mi == /scratch/mi_datagram.so && $calls == 32 && $window == 30 &&
     $instances == 4 && $caps == 10 && $shard_count == 4 && $cdr_nice == 5 ) ]]; then

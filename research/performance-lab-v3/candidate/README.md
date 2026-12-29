@@ -531,6 +531,24 @@ Mantenha os gates SIP, RTP e CDR existentes. Esse ensaio compara a
 instrumentação. Resultados e veredictos históricos permanecem vinculados
 ao coletor usado em cada rodada.
 
+Para investigar a divergência de ordem que ocorreu em c2000, execute o
+perfil passivo com `LUMINOR_NATIVE_CLOCK_EARLY_INGRESS=passive-c2000` e
+`passthrough_g729 2000 300 4 10`. Use o WSL nativo isolado, o mesmo
+runtime RC.1, SIPp selado, quatro shards, CDR nice 5, MI privado,
+três recortes de até dois milhões de pacotes e observação externa.
+Nesse perfil o OpenSIPS executa sem biblioteca de interposição e a
+captura de controle usa `ETH_P_ALL`. Reserve as mesmas CPUs do controle.
+
+Após fechar a coleta, execute a auditoria convencional e depois
+`audit_clock_lifecycle.py DIRETÓRIO_DA_RODADA --media --bind-original --validate-payload --verify-cdr --allow-independent-sip-ties`.
+Acrescente `--reuse-wire-report AUDIT/wire.out` quando a auditoria de
+cabeçalhos da mesma rodada estiver disponível. O replay exige o selo RC.1,
+a cobertura dos observadores, a prova da recusa inicial, a correspondência
+entre capturas e a identidade do coletor no manifesto e nos relatórios.
+O resultado indica `capacity_eligible: false`. Se houver nova inversão,
+a divergência persiste sob o coletor antecipado. Um replay que passe
+qualifica somente a observação desta rodada.
+
 Use `-SipProcessOrder` no Bridge 4×1 a 10 CAPS, até c752 por 120 s, para interpor apenas as operações UDP do OpenSIPS no laboratório. O executor compila a biblioteca local, preserva o processo como publisher sem privilégios e registra chamadas bem-sucedidas com bytes, portas e timestamps monotônicos. Rode `python3 -B research/performance-lab-v3/candidate/audit_sip_process_order.py DIRETÓRIO_DA_RODADA`. O auditor exige o vínculo de OFFER e ANSWER por cookie, porta, direção, SDP e pernas SIP, incluindo ocorrência inequívoca na captura BPF. Ele mantém no relatório tanto a ordem comprovada por TID quanto os empates e inversões da captura. A opção fica separada de tracefs e da sonda NG ativa. A abertura e a escrita do arquivo acrescentam overhead. Preserve os bytes SIP/NG no diretório protegido da bancada e publique apenas o relatório e os hashes. O comparador exclui essa configuração.
 
 

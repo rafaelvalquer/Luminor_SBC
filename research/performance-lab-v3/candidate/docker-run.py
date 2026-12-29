@@ -21,6 +21,7 @@ ZIP_CPU = 10
 MARKER_PORT = 31998
 CAPTURE = "rtp-headers.pcap"
 LOG = "rtp-headers.log"
+PASSIVE_CLOCK_PROFILE = "passive-c2000"
 FILTER = (
     "udp and ((((src host 192.168.56.20 and dst net 192.168.56.0/24)"
     " or (dst host 192.168.56.20 and src net 192.168.56.0/24)) and not port 5060)"
@@ -184,6 +185,52 @@ def record_ng_diagnostic(instances):
             time.sleep(0.25)
 
 
+def validate_passive_clock_profile(argv, clock_enabled, ng_enabled):
+    values = {
+        "--machine": "ryzen-wsl2-native",
+        "--mode": "passthrough_g729",
+        "--calls": "2000",
+        "--window": "300",
+        "--caps": "10",
+        "--p4-instances": "4",
+        "--shards": "4",
+        "--p4-cdr-nice": "5",
+        "--p4-rc1-mi-module": "/scratch/mi_datagram.so",
+        "--capture": "sip",
+        "--rtp-capture": "sample",
+        "--rtp-sample-packets": "2000000",
+        "--rtp-sample-count": "3",
+        "--rtp-sample-seconds": "1.2",
+    }
+    flags = {
+        "--p4-full-services", "--p4-rc1-ports", "--p4-rtp-quiet", "--p4-sample-guard",
+        "--keep-full-pcap", "--strict-measurement", "--exploration",
+    }
+    excluded = {
+        "--sip-process-order", "--bridge-engine-sched", "--bridge-sched-rtp-sample",
+        "--bridge-sched-cpu-occupancy", "--bridge-sched-buffer-kib", "--p4-rotate-relay-cpus",
+        "--bridge-udp-stage-so", "--bridge-udp-stage-records", "--p4-native-selection",
+        "--p4-port-reserve-pct", "--repeat",
+    }
+    required = values.keys() | flags
+    guarded = required | excluded
+    options = [argument.partition("=")[0] for argument in argv if argument.startswith("--")]
+    arguments = dict(zip(argv, argv[1:]))
+    if (
+        clock_enabled != "1" or ng_enabled != "0"
+        or os.environ.get("LUMINOR_DOCKER_WIRE") != "1"
+        or os.environ.get("LUMINOR_DOCKER_WIRE_FORMAT") != "gzip"
+        or os.environ.get("LUMINOR_DOCKER_WIRE_BUFFER_KIB") != "131072"
+        or any(options.count(option) != 1 or option not in argv for option in required)
+        or any(
+            any(name.startswith(option) for name in guarded)
+            for option in options if option not in required
+        )
+        or any(arguments.get(option) != value for option, value in values.items())
+    ):
+        raise SystemExit("O tap passivo exige o perfil nativo G.729 RC.1 c2000/300 s selado.")
+
+
 def main():
     sys.argv = sys.argv[1:]
     sys.path.insert(0, str(Path(sys.argv[0]).parent))
@@ -197,7 +244,9 @@ def main():
         raise SystemExit("LUMINOR_DOCKER_NG_DIAGNOSTIC aceita 0 ou 1.")
     clock_enabled = os.environ.get("LUMINOR_DOCKER_CLOCK_CONTROL", "0")
     early_ingress = os.environ.get("LUMINOR_DOCKER_CLOCK_EARLY_INGRESS", "0")
-    if early_ingress not in {"0", "1"} or (early_ingress == "1" and (
+    if early_ingress == PASSIVE_CLOCK_PROFILE:
+        validate_passive_clock_profile(sys.argv[1:], clock_enabled, ng_enabled)
+    elif early_ingress not in {"0", "1"} or (early_ingress == "1" and (
             clock_enabled != "1" or ng_enabled != "0" or "--sip-process-order" not in sys.argv
             or sys.argv[sys.argv.index("--mode") + 1] != "passthrough_g729"
             or sys.argv[sys.argv.index("--machine") + 1] != "ryzen-wsl2-native"
@@ -221,7 +270,6 @@ def main():
         if not (buffer_value.isascii() and buffer_value.isdecimal() and len(buffer_value) <= 6
                 and 8192 <= int(buffer_value) <= 131072):
             raise SystemExit("LUMINOR_DOCKER_WIRE_BUFFER_KIB aceita inteiros de 8192 a 131072.")
-        recorder = record_wire(calls, window, wire_format == "gzip", clock_enabled == "1", int(buffer_value))
         if clock_enabled == "1":
             instances = int(sys.argv[sys.argv.index("--p4-instances") + 1])
             if early_ingress == "1" and (
@@ -231,7 +279,8 @@ def main():
                     or sys.argv[sys.argv.index("--p4-cdr-nice") + 1] != "5"):
                 raise SystemExit("Tap antecipado exige c32/30 s a 10 CAPS, quatro instâncias e CDR nice 5.")
             clock = record_control(instances, MARKER_PORT, immediate=ng_enabled == "1",
-                                   early_ingress=early_ingress == "1")
+                                   early_ingress=early_ingress != "0")
+        recorder = record_wire(calls, window, wire_format == "gzip", clock_enabled == "1", int(buffer_value))
     if ng_enabled == "1":
         if (clock_enabled != "1" or os.environ.get("LUMINOR_DOCKER_P4_FULL") != "1"
                 or sys.argv[sys.argv.index("--mode") + 1] != "bridge"
@@ -240,10 +289,11 @@ def main():
             raise SystemExit("A sonda exige Bridge P4 completo, sidecar, 10 CAPS, até c752 e até 120 s.")
         ng_diagnostic = record_ng_diagnostic(instances)
     exit_status = None
+    trial_metadata = {"CLOCK_CONTROL_PROFILE": early_ingress} if early_ingress == PASSIVE_CLOCK_PROFILE else None
     try:
         with clock, recorder as wire, ng_diagnostic:
             try:
-                runpy.run_path(sys.argv[0], run_name="__main__")
+                runpy.run_path(sys.argv[0], init_globals=trial_metadata, run_name="__main__")
             except SystemExit as exc:
                 exit_status = exc.code
         if wire is not None and not wire["complete"]:

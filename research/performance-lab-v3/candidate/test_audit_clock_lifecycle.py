@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from audit_clock_lifecycle import BEGIN, END, lifecycle_datagrams, media_replay, replay, reuse_wire_report, sip_setup, split_rc1_startup
+from audit_clock_lifecycle import passive_clock_profile, passive_clock_proof
 from protocol_canary import Datagram
 
 
@@ -30,6 +31,44 @@ class ClockLifecycleTest(unittest.TestCase):
             self.assertEqual(proof["sip_datagrams"], 3)
             with self.assertRaisesRegex(ValueError, "OFFER NG"):
                 split_rc1_startup([*records[:2], (1, offer), *records[2:]], (22250,), source, "7000")
+
+    def test_passive_profile_rejects_unbound_or_duplicate_manifest(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            marker = "clock_control_profile passive-c2000\nclock_control_tap ETH_P_ALL\n"
+            manifest = root / "native-inputs.txt"
+            result = {"clock_control_profile": "passive-c2000"}
+            self.assertFalse(passive_clock_profile(root, {}))
+            with self.assertRaisesRegex(ValueError, "manifesto nativo"):
+                passive_clock_profile(root, result)
+            manifest.write_text(marker + marker)
+            with self.assertRaisesRegex(ValueError, "manifesto nativo"):
+                passive_clock_profile(root, result)
+            manifest.write_text(marker)
+            with self.assertRaisesRegex(ValueError, "manifesto nativo"):
+                passive_clock_profile(root, {})
+
+    def test_passive_clock_binds_collector_and_current_capture_hashes(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            control = root / "clock-control"
+            control.mkdir()
+            result = {"clock_control_profile": "passive-c2000"}
+            collector = {"tap_protocol": "ETH_P_ALL", "timestamp": "bpf_ktime_get_ns", "packet_ignore_outgoing": True,
+                         "build_definitions": ["-DFULL_DATAGRAM", "-DCONTROL_ONLY", "-DEARLY_INGRESS_TAP_EXPERIMENT"]}
+            hashes = {"wall.pcap": "pcap", "monotonic.bin": "bpf", "tcpdump.log": "log"}
+            protocol = {"status": "PASS", "collector": collector, "inputs_sha256": hashes}
+            path = control / "collector.json"
+            path.write_text(json.dumps(collector))
+            (control / "protocol-report.json").write_text(json.dumps(protocol))
+            proof = passive_clock_proof(root, result, hashes)
+            self.assertFalse(proof["capacity_eligible"])
+            self.assertEqual(proof["collector_sha256"], sha256(path.read_bytes()).hexdigest())
+            with self.assertRaisesRegex(ValueError, "hashes de controle"):
+                passive_clock_proof(root, result, {**hashes, "wall.pcap": "mismatch"})
+            path.write_text(json.dumps({**collector, "tap_protocol": "ETH_P_IP"}))
+            with self.assertRaisesRegex(ValueError, "ETH_P_ALL"):
+                passive_clock_proof(root, result, hashes)
 
     def test_cdr_replay_requires_binding_to_original_capture(self):
         with self.assertRaisesRegex(ValueError, "vínculo com o PCAP original"):

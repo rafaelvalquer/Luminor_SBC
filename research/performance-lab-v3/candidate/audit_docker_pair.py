@@ -187,6 +187,11 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
             raise ValueError(f"{run}: execução invalidada pelo lançador ({marker})")
     bridge_path = run / "bridge/result.json"
     result = read_json(bridge_path) if bridge_path.is_file() else None
+    if result is not None and "clock_control_profile" in result:
+        raise ValueError(f"{run}: coletor diagnóstico fora da comparação de capacidade")
+    collector = run / "clock-control/collector.json"
+    if collector.is_file() and read_json(collector).get("tap_protocol") == "ETH_P_ALL":
+        raise ValueError(f"{run}: coletor diagnóstico fora da comparação de capacidade")
     if result is not None and result.get("sip_process_order"):
         raise ValueError(f"{run}: resultado diagnóstico de ordem SIP/NG fora da comparação")
     if result is not None and "bridge_udp_stage" in result:

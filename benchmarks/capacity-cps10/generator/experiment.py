@@ -2344,6 +2344,9 @@ def main() -> int:
     result["classification"] = classification
     result["classification_reasons"] = reasons
     result["limit_cause"] = limit_cause(result, classification)
+    clock_control_profile = globals().get("CLOCK_CONTROL_PROFILE")
+    if clock_control_profile is not None:
+        result["clock_control_profile"] = clock_control_profile
     save_json(out / "result.json", result)
 
     # Manifesto de arquivos mantidos (sem PCAP integral removido)

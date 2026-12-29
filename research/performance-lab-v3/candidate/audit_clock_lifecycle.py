@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "capacity/monotonic
 from protocol_canary import MAX_FRAME, MIN_FRAME, NG_COMMANDS, control_records, parse_udp, parser_sip, verify as verify_control
 from canary import pcap_records
 from audit_delete_rtp_counters import reconcile
+from audit_docker_pair import NATIVE_MACHINE, inspect_rc1_revision, reject_observed_host_contention
 from audit_p4_rtp_headers import audit as audit_headers, marker_identity, recorder_evidence
 from capacity_config import CapacityLayout
 from capacity_media import sample_complete, verify_flow_bindings
@@ -255,6 +256,60 @@ def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *
     return report
 
 
+def passive_clock_proof(run, result, replayed_hashes):
+    """Vincula a origem dos timestamps ao perfil diagnóstico e às duas capturas."""
+    control = run / "clock-control"
+    collector_path = control / "collector.json"
+    protocol_path = control / "protocol-report.json"
+    collector = json.loads(collector_path.read_bytes())
+    protocol = json.loads(protocol_path.read_bytes())
+    if (not isinstance(collector, dict) or collector.get("tap_protocol") != "ETH_P_ALL"
+            or collector.get("timestamp") != "bpf_ktime_get_ns"
+            or collector.get("packet_ignore_outgoing") is not True
+            or collector.get("build_definitions") != [
+                "-DFULL_DATAGRAM", "-DCONTROL_ONLY", "-DEARLY_INGRESS_TAP_EXPERIMENT"
+            ]
+            or protocol.get("status") != "PASS" or protocol.get("collector") != collector
+            or protocol.get("inputs_sha256") != replayed_hashes):
+        raise ValueError("coletor ETH_P_ALL ou hashes de controle divergentes da qualificação")
+    return {
+        "profile": result["clock_control_profile"],
+        "tap_protocol": collector["tap_protocol"],
+        "collector_sha256": digest(collector_path),
+        "protocol_report_sha256": digest(protocol_path),
+        "capacity_eligible": False,
+    }
+
+
+def passive_clock_profile(run, result):
+    native = run / "native-inputs.txt"
+    declarations = native.read_text(encoding="utf-8").splitlines() if native.is_file() else []
+    profiles = [line for line in declarations if line.startswith("clock_control_profile ")]
+    if "clock_control_profile" not in result and not profiles:
+        return False
+    taps = [line for line in declarations if line.startswith("clock_control_tap ")]
+    if (result.get("clock_control_profile") != "passive-c2000"
+            or profiles != ["clock_control_profile passive-c2000"]
+            or taps != ["clock_control_tap ETH_P_ALL"]):
+        raise ValueError("perfil passivo diverge do manifesto nativo")
+    parameters = result["parameters"]
+    p4 = result["p4"]
+    if (result["machine"] != NATIVE_MACHINE or result["mode"] != "passthrough_g729"
+            or (parameters["target_calls"], parameters["window_s"], parameters["caps"],
+                parameters["shard_count"]) != (2000, 300, 10, 4)
+            or len(p4["daemons"]) != 4 or len(parameters["sbc_cpus"]) != 4
+            or not p4.get("rc1_ports") or not p4.get("rc1_admission")
+            or result["p4_full_services"].get("cdr_nice") != 5
+            or result.get("sip_process_order") or (run / "bridge/sip-process-order.jsonl").exists()):
+        raise ValueError("perfil observado diverge do diagnóstico passivo RC.1 c2000")
+    if not inspect_rc1_revision(run / "bridge", result):
+        raise ValueError("diagnóstico passivo exige o selo RC.1 c2000")
+    for name, external in (("native-host-observations.tsv", False), ("native-external-host-observations.tsv", True)):
+        reject_observed_host_contention(run / name, result["window"], require_coverage=True, native=True,
+                                        external=external)
+    return True
+
+
 def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_original=False, validate_payload=False,
            wire_report=None, verify_cdr=False):
     if verify_cdr and not bind_original:
@@ -264,6 +319,9 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
     fingerprint = digest(bridge)
     if f"{fingerprint}  result.json" not in (bridge.parent / "manifest.sha256").read_text().splitlines():
         raise ValueError("Resultado Bridge com hash divergente do manifesto.")
+    passive = passive_clock_profile(run, result)
+    if passive and not (include_media and bind_original and validate_payload and verify_cdr):
+        raise ValueError("diagnóstico passivo exige replay integral de SIP/NG, RTP, áudio e CDR")
     control = run / "clock-control"
     p4 = result["p4"]
     daemons = tuple(Daemon(**row) for row in p4["daemons"])
@@ -283,6 +341,7 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
                             ng_ports={daemon.ng_port for daemon in daemons}, rtp_pt=media["pt"],
                             control_only=True, marker_ports={MARKER_PORT},
                             independent_sip_peers=peers if allow_independent_sip_ties else None)
+    collector_identity = passive_clock_proof(run, result, report["inputs_sha256"]) if passive else None
     records = sorted(control_records(control / "monotonic.bin"), key=lambda record: record[0])
     admission = None
     if p4.get("rc1_admission") is not None:
@@ -313,6 +372,10 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
         "sip_invite_to_200_monotonic": sip_setup(records, sum(expected)),
         "lifecycle": lifecycle,
     }
+    if collector_identity is not None:
+        output["capacity_eligible"] = False
+        output["clock_control_identity"] = collector_identity
+        output["clock_control_identity"]["native_inputs_sha256"] = digest(run / "native-inputs.txt")
     if admission is not None:
         output["rc1_startup_refusal"] = admission
     if verify_cdr:
