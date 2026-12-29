@@ -2,6 +2,8 @@
 
 Acompanhe a sessão 18982 até encerrar os replays convencional e monotônico de G.729 RC.1 4×1 c1640/1800 s. O executor 63654 terminou com código zero. Os replays estão nas CPUs 2 e 4 sob a trava exclusiva do Ryzen. Confira o comparador, integridade e continuidade RTP, intervalo pré-BYE/DELETE, CDR e monitores antes de classificar a primeira janela de estabilidade. [Manifesto](EXECUTION_STATE.json)
 
+Com o veredito c1640 de 30 min e as condições de bancada confirmados, use a candidata `3f1c5ebb` para o próximo patamar G.729 4×1, c2000/300 s a 10 CAPS. Preserve os quatro CPUs do SBC, o gerador independente em quatro CPUs, a admissão selada, 2 milhões de pacotes por recorte e a janela de cinco minutos. Registre as diferenças de duração da chamada e rampa e classifique o patamar somente após os dois replays. [Reprodução](https://github.com/rafaelvalquer/Luminor_SBC/commit/3f1c5ebb)
+
 Acompanhe também a sessão 83502 do experimento de paridade. O auditor `8e72ec97` lê a captura real já encerrada c1640/300 s em CPU 8, com prioridade de I/O ociosa. O executor conferiu o SHA-256 do relatório convencional histórico e precisa obter resultado byte a byte idêntico. Os replays da janela longa continuam nas CPUs 2 e 4. [Manifesto](EXECUTION_STATE.json)
 
 O preflight de disco encontrou 792,31 GiB livres na raiz Linux e 576,18 GiB no volume do VHD do WSL. Confira o espaço efetivo antes da janela de 30 minutos e mantenha os pools, a captura e os critérios de qualidade da janela curta. [Procedimento](https://github.com/rafaelvalquer/Luminor_SBC/blob/a9fbd6f4/research/performance-lab-v3/candidate/README.md#alternativa-nativa-em-wsl2)

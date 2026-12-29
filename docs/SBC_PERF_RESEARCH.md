@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O próximo degrau G.729 4×1 está preparado em c2000/300 s a 10 CAPS. A prova em namespace próprio ligou as 10.000 portas dos quatro pools, os quatro sockets NG, o marcador e 16 portas do gerador. A faixa efêmera permaneceu em 32768–60999. Passaram 62 testes, oito casos de seleção do lançador e a reprodução byte a byte dos selos c1500/c1640. A carga c2000 depende do veredito do c1640 e da fila do Ryzen. [Candidata](https://github.com/rafaelvalquer/Luminor_SBC/commit/3f1c5ebb)
+
 O reuso opcional do relatório RTP exige o mesmo mapa de mídia e o SHA-256 dos dois quadros Ethernet de cobertura. Relatório histórico sem a prova executa o replay completo. Divergência de quadro, enlace ou timestamp invalida a evidência fornecida. Passaram 37 testes Linux e revisão independente. Os replays ativos permanecem nas revisões de origem. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/c6892699)
 
 O replay de paridade do auditor otimizado foi iniciado na sessão 83502, isolado na CPU 8 e com prioridade de I/O ociosa. Usa a captura já aprovada do G.729 c1640/300 s e o relatório histórico conferido por hash. O próximo passo da qualificação é confirmar a comparação byte a byte. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)

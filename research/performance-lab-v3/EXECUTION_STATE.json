@@ -1631,6 +1631,54 @@
       83502
     ]
   },
+  "ryzen_rc1_g729_c2000_candidate": {
+    "classification": "OFFLINE_PREPARED_BENCHMARK_PENDING",
+    "revision": "3f1c5ebb99095aa59ea00d4f3c727dfb61b0dc75",
+    "target_calls": 2000,
+    "caps": 10,
+    "window_seconds": 300,
+    "call_duration_seconds": 200,
+    "cpus_sbc": 4,
+    "cpus_generator": 4,
+    "shards": 4,
+    "pool_ranges": [
+      [
+        22400,
+        24899
+      ],
+      [
+        24900,
+        27399
+      ],
+      [
+        27400,
+        29899
+      ],
+      [
+        29900,
+        32399
+      ]
+    ],
+    "calls_and_reserve_per_instance": [
+      500,
+      125
+    ],
+    "effective_ephemeral_ports_in_bind_probe": [
+      32768,
+      60999
+    ],
+    "isolated_udp_bind_probe_sbc_ports": 10000,
+    "isolated_udp_bind_probe_generator_ports": 16,
+    "rtp_sample_packet_cap": 2000000,
+    "python_regressions": 62,
+    "launcher_guard_cases": 8,
+    "historical_seals_byte_identical": [
+      1500,
+      1640
+    ],
+    "independent_review": "PASS_EXPERIMENTAL",
+    "preceding_stability_session": 18982
+  },
   "rc1_g729_sustained_30min": {
     "classification": "EXECUTOR_PASS_INDEPENDENT_AUDIT_RUNNING",
     "executor_exit_code": 0,
