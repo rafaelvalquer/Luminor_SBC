@@ -1,0 +1,22 @@
+# Histórico de versões
+
+## v0.1.0 · candidata interna 85ad1e3f
+
+### Telefonia e mídia
+
+- Integra OpenSIPS 3.6 LTS com B2BUA, RTPengine e políticas de roteamento publicadas pelo plano administrativo. O ensaio integrado confirmou manipulação de números, failover após SIP 503, rollback e continuidade de uma chamada durante a parada da API, do Node Agent e do PostgreSQL. [Ensaio integrado](docs/installation/v0.1.0-qualification-report.md#ssh-console-e-recuperação-no-ensaio-integrado-de-85ad1e3f)
+- Valida PCMA e PCMU com transcodificação fixa para G.729, SDP nas duas pernas, RTP e RTCP bidirecionais e retorno à ponte G.711 após rollback. A ordem RTP após renegociação PCMU ↔ G.729 conserva um critério próprio na matriz. [Prova das chamadas de oferta inicial](docs/installation/v0.1.0-qualification-report.md#chamadas-g711-e-g729-no-manifesto-85ad1e3f)
+
+### Administração e observabilidade
+
+- Integra Management API, Node Agent, Console 2.0 e `luminorctl`. A CLI consulta o estado do cluster PostgreSQL efetivo. A validação local confirmou RBAC, TOTP e revogação de sessões. [API](docs/installation/management-api.md) · [CLI](docs/installation/luminorctl.md) · [Console](docs/development/console-v2/ENTREGA.md)
+- Integra CDR, SIP Ladder e Routing Trace. O snapshot integral conserva configurações, journals, filas e o histórico no PostgreSQL. O destino limpo conciliou três arquivos e dez tabelas do ensaio integrado e completou uma nova chamada. [Recuperação](docs/installation/restored-clean-debian13.md#snapshot-integral-da-candidata-85ad1e3f) · [Destino do ensaio integrado](docs/installation/v0.1.0-qualification-report.md#ssh-console-e-recuperação-no-ensaio-integrado-de-85ad1e3f)
+
+### Instalação e distribuição
+
+- Empacota a instalação offline para Debian 13 amd64 com 32 pacotes Debian, os utilitários de recuperação e os inventários de licenças. O instalador recusa a montagem de observabilidade quando apenas root pode atravessar a raiz. [Guia de instalação e operação](docs/installation/unified-debian13.md) · [Arquivo e SBOM da distribuição](docs/installation/v0.1.0-qualification-report.md#candidata-interna-com-a-validação-da-montagem)
+- Vincula o SBOM da instalação a 501 pacotes verificados nas duas VMs do ensaio de recuperação. Os nove binários Go foram analisados contra a revisão registrada do catálogo oficial. [SBOM instalado](docs/installation/v0.1.0-qualification-report.md#sbom-da-instalação-de-85ad1e3f) · [Varredura dos binários](docs/installation/v0.1.0-qualification-report.md#varredura-dos-binários-go-da-candidata-85ad1e3f)
+
+### Critérios pendentes de homologação
+
+Esta candidata destina-se à validação interna. A entrega comercial exige concluir o cenário na topologia candidata, os critérios residuais de SIP e mídia e os controles externos previstos na matriz. A distribuição da RC.2 usa autorização própria. A etapa de 72 horas está dispensada e as medições históricas de capacidade continuam vinculadas às topologias e aos manifestos em que foram realizadas. [Matriz de aceite](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010) · [Procedência da RC.2](docs/installation/transcoding-rc2.md)
