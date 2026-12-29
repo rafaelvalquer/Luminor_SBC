@@ -134,6 +134,8 @@ def reject_observed_host_contention(path, window, *, require_coverage=False, nat
 
 def clock_identity(run, result, result_hash):
     report = read_json(run / "clock-audit.json")
+    if report.get("capacity_eligible") is False:
+        raise ValueError(f"{run}: replay diagnóstico fora da comparação de capacidade")
     protocol = read_json(run / "clock-control/protocol-report.json")
     binding = report["original_capture_binding"]
     media = report["supplemental_media"]

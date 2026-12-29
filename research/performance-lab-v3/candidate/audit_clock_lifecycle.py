@@ -311,7 +311,9 @@ def passive_clock_profile(run, result):
 
 
 def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_original=False, validate_payload=False,
-           wire_report=None, verify_cdr=False):
+           wire_report=None, verify_cdr=False, control_diagnostic=False):
+    if control_diagnostic and (not bind_original or include_media or validate_payload or verify_cdr or wire_report):
+        raise ValueError("diagnóstico de controle exige vínculo original e uso exclusivo de SIP/NG")
     if verify_cdr and not bind_original:
         raise ValueError("A conciliação CDR exige vínculo com o PCAP original.")
     bridge = run / "bridge/result.json"
@@ -320,7 +322,7 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
     if f"{fingerprint}  result.json" not in (bridge.parent / "manifest.sha256").read_text().splitlines():
         raise ValueError("Resultado Bridge com hash divergente do manifesto.")
     passive = passive_clock_profile(run, result)
-    if passive and not (include_media and bind_original and validate_payload and verify_cdr):
+    if passive and not control_diagnostic and not (include_media and bind_original and validate_payload and verify_cdr):
         raise ValueError("diagnóstico passivo exige replay integral de SIP/NG, RTP, áudio e CDR")
     control = run / "clock-control"
     p4 = result["p4"]
@@ -372,6 +374,8 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
         "sip_invite_to_200_monotonic": sip_setup(records, sum(expected)),
         "lifecycle": lifecycle,
     }
+    if control_diagnostic:
+        output.update(scope="diagnostic_sip_ng_order_only", capacity_eligible=False, sustained_media_replayed=False)
     if collector_identity is not None:
         output["capacity_eligible"] = False
         output["clock_control_identity"] = collector_identity
@@ -415,6 +419,8 @@ def main():
                         help="reusa auditoria contínua somente com mapas RTP e quadros de cobertura idênticos")
     parser.add_argument("--verify-cdr", action="store_true",
                         help="concilia as origens do journal CDR com as pernas SIP monotônicas")
+    parser.add_argument("--control-diagnostic", action="store_true",
+                        help="diagnostica apenas a ordem SIP/NG, sem produzir elegibilidade de capacidade")
     args = parser.parse_args()
     if args.validate_payload and not (args.media and args.bind_original):
         parser.error("--validate-payload exige --media e --bind-original")
@@ -425,7 +431,8 @@ def main():
     try:
         report = replay(args.run, include_media=args.media, allow_independent_sip_ties=args.allow_independent_sip_ties,
                         bind_original=args.bind_original, validate_payload=args.validate_payload,
-                        wire_report=args.reuse_wire_report, verify_cdr=args.verify_cdr)
+                        wire_report=args.reuse_wire_report, verify_cdr=args.verify_cdr,
+                        control_diagnostic=args.control_diagnostic)
         print(json.dumps(report, indent=2))
     except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
         print(str(error), file=sys.stderr)

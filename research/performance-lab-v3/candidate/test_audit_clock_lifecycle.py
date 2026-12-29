@@ -70,6 +70,15 @@ class ClockLifecycleTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "ETH_P_ALL"):
                 passive_clock_proof(root, result, hashes)
 
+    def test_control_diagnostic_requires_original_capture_and_excludes_other_gates(self):
+        invalid = ({}, {"bind_original": True, "include_media": True},
+                   {"bind_original": True, "verify_cdr": True},
+                   {"bind_original": True, "validate_payload": True},
+                   {"bind_original": True, "wire_report": Path("wire.json")})
+        for options in invalid:
+            with self.subTest(options=options), self.assertRaisesRegex(ValueError, "uso exclusivo de SIP/NG"):
+                replay(Path("inexistente"), control_diagnostic=True, **options)
+
     def test_cdr_replay_requires_binding_to_original_capture(self):
         with self.assertRaisesRegex(ValueError, "vínculo com o PCAP original"):
             replay(Path("inexistente"), verify_cdr=True)

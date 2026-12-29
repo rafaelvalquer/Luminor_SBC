@@ -549,6 +549,13 @@ O resultado indica `capacity_eligible: false`. Se houver nova inversão,
 a divergência persiste sob o coletor antecipado. Um replay que passe
 qualifica somente a observação desta rodada.
 
+Para verificar a hipótese de ordem antes da leitura da captura contínua,
+execute `audit_clock_lifecycle.py DIRETÓRIO_DA_RODADA --control-diagnostic --bind-original --allow-independent-sip-ties`.
+O diagnóstico vincula a captura de controle, confirma a ordem SIP/NG e
+emite `capacity_eligible: false`. Preserve a saída em um relatório
+diagnóstico separado. Use o replay integral para avaliar áudio, RTP,
+CDR e os critérios de capacidade.
+
 Use `-SipProcessOrder` no Bridge 4×1 a 10 CAPS, até c752 por 120 s, para interpor apenas as operações UDP do OpenSIPS no laboratório. O executor compila a biblioteca local, preserva o processo como publisher sem privilégios e registra chamadas bem-sucedidas com bytes, portas e timestamps monotônicos. Rode `python3 -B research/performance-lab-v3/candidate/audit_sip_process_order.py DIRETÓRIO_DA_RODADA`. O auditor exige o vínculo de OFFER e ANSWER por cookie, porta, direção, SDP e pernas SIP, incluindo ocorrência inequívoca na captura BPF. Ele mantém no relatório tanto a ordem comprovada por TID quanto os empates e inversões da captura. A opção fica separada de tracefs e da sonda NG ativa. A abertura e a escrita do arquivo acrescentam overhead. Preserve os bytes SIP/NG no diretório protegido da bancada e publique apenas o relatório e os hashes. O comparador exclui essa configuração.
 
 

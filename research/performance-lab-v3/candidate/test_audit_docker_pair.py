@@ -120,6 +120,13 @@ class DockerPairTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "coletor diagnóstico"):
                     inspect(root / "audit")
 
+    def test_clock_identity_refuses_control_diagnostic_before_using_any_timing(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "clock-audit.json").write_text(json.dumps({"status": "PASS", "capacity_eligible": False}))
+            with self.assertRaisesRegex(ValueError, "replay diagnóstico"):
+                clock_identity(root, {}, "result")
+
     def test_rejects_process_order_diagnostic_from_each_marker(self):
         markers = {
             "launch-profile.json": {"sip_process_order": True},
