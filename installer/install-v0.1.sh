@@ -227,7 +227,7 @@ if ((deferred_pair)); then
     pair_version=${release_versions[luminor-sbc-config]}
     fixed_codec_capability=${fixed_codec_markers[luminor-sbc-config]}
     case "$pair_version:$fixed_codec_capability" in
-        *+w2deferred1:|*+w2deferred1:negotiated-v[12]|*+w2deferred2:negotiated-v3|*+w2deferred3:negotiated-v4) ;;
+        *+w2deferred1:|*+w2deferred1:negotiated-v[12]|*+w2deferred2:negotiated-v3|*+w2deferred3:negotiated-v4|*+w2deferred4:negotiated-v5) ;;
         *) die 'unsupported W2 fixed codec capability or pair version' ;;
     esac
     for package in "${deferred_packages[@]}"; do
@@ -333,6 +333,12 @@ if ((deferred_pair)); then
     (cd -- "$rtp_root" && sha256sum -- rtpengine/rtpengine) >> "$work/w2-pair.expected"
     cmp -s "$work/w2-pair.expected" "$pair_manifest" ||
         die 'RTCP W2 deferred manifest does not match the packaged runtime'
+    if [[ $fixed_codec_capability == negotiated-v5 ]]; then
+        g722_manifest="$config_runtime/b2b-fixed-g722-v5.sha256"
+        [[ -f $g722_manifest && $(realpath -e -- "$g722_manifest") == "$g722_manifest" ]] &&
+            cmp -s "$g722_manifest" "$sip_root/opensips/runtime-sha256.txt" ||
+            die 'Fixed G.722 manifest does not match the packaged OpenSIPS runtime'
+    fi
 fi
 if ((!validate_only)); then
     [[ $(cat /proc/1/comm) == systemd ]] || die 'systemd must be PID 1'
@@ -404,7 +410,12 @@ PY
 seed=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 compile=(python3 -B "$work/alpha/opensips/compile-trunks.py" "$work/profile.json" --out "$work/config/opensips.cfg")
 if ((ng_context_identity)); then compile+=(--ng-context-identity); fi
-if ((w2_deferred)) && [[ $fixed_codec_capability == negotiated-v[34] ]]; then compile+=(--negotiated-v3); fi
+if ((w2_deferred)); then
+    case "$fixed_codec_capability" in
+        negotiated-v[34]) compile+=(--negotiated-v3) ;;
+        negotiated-v5) compile+=(--negotiated-v5) ;;
+    esac
+fi
 if [[ $w2_capture_id ]]; then
     ((declared)) || die 'RTCP W2 requires standard observability'
     compile+=(--rc2-draft --media-observations)
@@ -728,7 +739,7 @@ installed_ready() {
     if ((w2_deferred)); then
         grep -Fqx 'modparam("rtp_relay", "codec_transactions", 1)' /run/luminor-sbc-signaling/opensips.cfg &&
             grep -Fqx 'modparam("rtp_relay", "codec_deferred_reoffers", 1)' /run/luminor-sbc-signaling/opensips.cfg || return 1
-        if [[ $fixed_codec_capability == negotiated-v[234] ]]; then
+        if [[ $fixed_codec_capability == negotiated-v[2345] ]]; then
             grep -Fqx 'modparam("b2b_entities", "passthru_prack", 1)' /run/luminor-sbc-signaling/opensips.cfg &&
                 grep -Fqx 'modparam("rtp_relay", "codec_reliable_reoffers", 1)' /run/luminor-sbc-signaling/opensips.cfg || return 1
         fi

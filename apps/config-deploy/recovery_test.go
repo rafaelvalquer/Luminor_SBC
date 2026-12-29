@@ -113,6 +113,52 @@ func TestRestoreNamedLadderRequiresExplicitCapabilityBeforeRename(t *testing.T) 
 	}
 }
 
+func TestRestoreFixedG722RequiresExplicitCapabilityBeforeRename(t *testing.T) {
+	const old = "active configuration\n"
+	for _, test := range []struct {
+		name, previous, result string
+		ok                     bool
+	}{
+		{"confirmed", configuration.FixedG722V5Marker, `printf 'g722-v5\n'`, true},
+		{"Opus and G.722", configuration.FixedOpusV3Marker + "\n" + configuration.FixedG722V5Marker, `printf 'g722-v5\n'`, true},
+		{"legacy wrapper succeeds silently", configuration.FixedG722V5Marker, "exit 0", false},
+		{"v4 launcher refuses", configuration.FixedG722V5Marker, "exit 69", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			launcher, staged, active := filepath.Join(dir, "launcher"), filepath.Join(dir, "staged"), filepath.Join(dir, "active")
+			previous := test.previous + "\n"
+			script := `#!/bin/sh
+set -eu
+test "$2" = "${0%/*}/staged"
+grep -Fxq 'active configuration' "${0%/*}/active"
+case "$1" in
+    --check-opus-v3-artifact) grep -Fxq '` + configuration.FixedOpusV3Marker + `' "$2"; exit 0 ;;
+    --check-g722-v5-artifact) grep -Fxq '` + configuration.FixedG722V5Marker + `' "$2"; ` + test.result + ` ;;
+    *) exit 2 ;;
+esac
+`
+			for path, contents := range map[string]string{staged: previous, active: old, launcher: script} {
+				if err := os.WriteFile(path, []byte(contents), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := replaceRestoredConfig(staged, active, []byte(previous), launcher); (err == nil) != test.ok {
+				t.Fatalf("unexpected replacement result: %v", err)
+			}
+			want := old
+			if test.ok {
+				want = previous
+			} else if data, err := os.ReadFile(staged); err != nil || string(data) != previous {
+				t.Fatalf("staged revision changed on refusal: %q, %v", data, err)
+			}
+			if got, err := os.ReadFile(active); err != nil || string(got) != want {
+				t.Fatalf("active config = %q, %v; want %q", got, err, want)
+			}
+		})
+	}
+}
+
 func TestRestoreRoutingR3RequiresExplicitCapabilityBeforeRename(t *testing.T) {
 	old := []byte(routingR2Requirement + "\n")
 	for _, test := range []struct {

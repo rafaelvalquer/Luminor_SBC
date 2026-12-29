@@ -450,7 +450,7 @@ ladder_v2_context "$ladder_correlation"
             runtime = Path(folder) / launcher.name
             artifact = runtime.with_name("draft.cfg")
             source = launcher.read_text(encoding="utf-8").replace("deferred_pair_release=0", "deferred_pair_release=1", 1)
-            for version in (1, 2, 3, 4):
+            for version in (1, 2, 3, 4, 5):
                 runtime.write_text(source.replace("fixed_codec_deferred_release=0",
                                                   f"fixed_codec_deferred_release={version}", 1), encoding="utf-8")
                 reliable_guard = 69 if version >= 2 else 0
@@ -493,6 +493,10 @@ ladder_v2_context "$ladder_correlation"
                     self.assertIn('b2b_has_fixed_audio_codec($var(transcode_offer_codec))', cfg)
                     self.assertIn('codec-except-PCMA codec-mask-PCMA codec-transcode-opus/48000/2"', cfg)
                     self.assertIn('codec-except-opus codec-mask-opus codec-transcode-PCMA"', cfg)
+                    before = artifact.read_bytes()
+                    artifact.unlink()
+                    subprocess.run([*command, "--negotiated-v5"], check=True)
+                    self.assertEqual(artifact.read_bytes(), before)
                     artifact.unlink()
                     for changes in ({"strict_rtp_payloads": False}, {"telephone_event": True}, {"callee": "sdes"},
                                     {"allowed_codecs": ["PCMU"]}, {"allowed_codecs": [caller, callee]}):
@@ -509,6 +513,40 @@ ladder_v2_context "$ladder_correlation"
                 subprocess.run([*command, "--negotiated-v3"], check=True)
                 self.assertEqual(artifact.read_bytes(), legacy)
                 artifact.unlink()
+
+    def test_fixed_g722_uses_v5_and_keeps_other_transcode_routes(self):
+        profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        base = {"caller": "rtp", "callee": "rtp", "telephone_event": False}
+        pairs = (("PCMA", "G722"), ("PCMU", "G722"), ("G722", "PCMA"), ("G722", "PCMU"),
+                 ("PCMA", "G729"), ("PCMA", "opus"))
+        route = profile["routes"][0]
+        profile["routes"] = [{**route, "number": str(7000 + index), "media_profile": f"pair_{index}"}
+                             for index in range(len(pairs))]
+        profile["media_profiles"] = {f"pair_{index}": {**base, "allowed_codecs": [caller], "transcode_to": callee}
+                                     for index, (caller, callee) in enumerate(pairs)}
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "profile.json"
+            artifact = source.with_name("opensips.cfg")
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            command = [sys.executable, COMPILER, source, "--out", artifact]
+            self.assertNotEqual(subprocess.run([*command, "--negotiated-v3"], capture_output=True).returncode, 0)
+            subprocess.run([*command, "--negotiated-v5"], check=True)
+            cfg = artifact.read_text(encoding="utf-8")
+            self.assertIn("# luminor-requires: fixed-transcode-g722-v5\n", cfg)
+            self.assertIn("# luminor-requires: fixed-transcode-opus-v3\n", cfg)
+            for caller, callee in pairs:
+                target = "opus/48000/2" if callee == "opus" else callee
+                self.assertIn(f'codec-except-{caller} codec-mask-{caller} codec-transcode-{target}"', cfg)
+                self.assertIn(f'$b2b_logic.ctx(transcode_target) = "{callee}";', cfg)
+            result = subprocess.check_output([sys.executable, COMPILER, source, "--negotiated-v5",
+                                              "--simulate", route["inbound"], "7000"])
+            self.assertEqual(json.loads(result)["selected"]["media_profile"], "pair_0")
+            for options in ({"strict_rtp_payloads": False}, {"telephone_event": True},
+                            {"callee": "sdes"}, {"transcoding_engine": "luminor_optimized"}):
+                profile["media_profiles"]["pair_0"].update(options)
+                source.write_text(json.dumps(profile), encoding="utf-8")
+                self.assertNotEqual(subprocess.run([*command, "--negotiated-v5"], capture_output=True).returncode, 0)
+                profile["media_profiles"]["pair_0"] = {**base, "allowed_codecs": ["PCMA"], "transcode_to": "G722"}
 
     def test_transcode_policy_is_directional_and_fails_closed(self):
         profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))

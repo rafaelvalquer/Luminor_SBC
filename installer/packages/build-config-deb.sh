@@ -22,7 +22,7 @@ approved_modules=
 approved_media=
 w2_deferred_pair=0
 if [[ ${3:-} == --w2-deferred-pair ]]; then
-    if (($# != 7)) || [[ $version != *+w2deferred[123] ]]; then
+    if (($# != 7)) || [[ $version != *+w2deferred[1234] ]]; then
         printf '%s\n' '--w2-deferred-pair requires approved engine packages, their SHA-256 digests, and a supported deferred version.' >&2
         exit 2
     fi
@@ -103,6 +103,8 @@ if ((w2_deferred_pair)) || { (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; }
                 [[ $version == *+w2deferred2 ]] || { echo 'Opus v3 capability requires +w2deferred2' >&2; exit 1; } ;;
             negotiated-v4)
                 [[ $version == *+w2deferred3 ]] || { echo 'G.722 v4 capability requires +w2deferred3' >&2; exit 1; } ;;
+            negotiated-v5)
+                [[ $version == *+w2deferred4 ]] || { echo 'Fixed G.722 v5 capability requires +w2deferred4' >&2; exit 1; } ;;
             *) echo 'Unsupported OpenSIPS W2 fixed codec capability' >&2; exit 1 ;;
         esac
         case "$setup_retention_capability" in
@@ -269,8 +271,11 @@ if ((w2_deferred_pair)); then
             exit 1
         fi
         sed -i "s/^fixed_codec_deferred_release=0$/fixed_codec_deferred_release=${fixed_codec_capability#negotiated-v}/" "$launcher"
-        if [[ $fixed_codec_capability == negotiated-v[34] ]]; then
+        if [[ $fixed_codec_capability == negotiated-v[345] ]]; then
             install -m 0644 "$release/opensips-runtime-v1.sha256" "$release/b2b-fixed-opus-v3.sha256"
+        fi
+        if [[ $fixed_codec_capability == negotiated-v5 ]]; then
+            install -m 0644 "$release/opensips-runtime-v1.sha256" "$release/b2b-fixed-g722-v5.sha256"
         fi
     fi
     sed -i 's/^DEFERRED_PAIR_RELEASE = False$/DEFERRED_PAIR_RELEASE = True/' "$media_launcher"

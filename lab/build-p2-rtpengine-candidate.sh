@@ -3,6 +3,7 @@
 set -euo pipefail
 opus_mode=${LUMINOR_RTPENGINE_NEGOTIATED_V3:-0}
 g722_bridge=${LUMINOR_RTPENGINE_NEGOTIATED_V4:-0}
+g722_fixed=${LUMINOR_RTPENGINE_NEGOTIATED_V5:-0}
 fixed_g722_lab=${LUMINOR_LAB_FIXED_G722:-0}
 if [[ $opus_mode != 0 && ( $opus_mode != 1 || ${3:-} != --rtcp-w2-deferred ) ]]; then
     echo 'LUMINOR_RTPENGINE_NEGOTIATED_V3=1 requires --rtcp-w2-deferred' >&2
@@ -10,6 +11,10 @@ if [[ $opus_mode != 0 && ( $opus_mode != 1 || ${3:-} != --rtcp-w2-deferred ) ]];
 fi
 if [[ $g722_bridge != 0 && ( $g722_bridge != 1 || ${3:-} != --rtcp-w2-deferred ) ]]; then
     echo 'LUMINOR_RTPENGINE_NEGOTIATED_V4=1 requires --rtcp-w2-deferred' >&2
+    exit 2
+fi
+if [[ $g722_fixed != 0 && ( $g722_fixed != 1 || ${3:-} != --rtcp-w2-deferred ) ]]; then
+    echo 'LUMINOR_RTPENGINE_NEGOTIATED_V5=1 requires --rtcp-w2-deferred' >&2
     exit 2
 fi
 if [[ $fixed_g722_lab != 0 && ( $fixed_g722_lab != 1 || $g722_bridge != 1 ) ]]; then
@@ -88,7 +93,7 @@ if [[ ${3:-} == --rtcp-w2 || ${3:-} == --rtcp-w2-deferred ]]; then
     if [[ $3 == --rtcp-w2-deferred ]]; then
         patch -F0 -p1 < "$patches/12.5.1.31-bind-deferred-rtcp-branch.patch"
         patch -F0 -p1 < "$patches/12.5.1.31-project-negotiated-deferred-sdp.patch"
-        if [[ $opus_mode == 1 || $g722_bridge == 1 ]]; then
+        if [[ $opus_mode == 1 || $g722_bridge == 1 || $g722_fixed == 1 ]]; then
             patch -F0 -p1 < "$patches/12.5.1.31-project-pcma-opus.patch"
         fi
     fi
@@ -96,11 +101,13 @@ fi
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-share-dtmf-route-policy.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-project-dtmf-injection.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-admit-dtmf-block-rebuild.patch"
-if [[ $g722_bridge == 1 ]]; then
+if [[ $g722_bridge == 1 || $g722_fixed == 1 ]]; then
     patch -F0 -p1 < "$patches/12.5.1.31-project-g722-bridge.patch"
 fi
+if [[ $g722_fixed == 1 || $fixed_g722_lab == 1 ]]; then
+    patch -F0 -p1 < "$patches/12.5.1.31-project-g722-fixed-codecs.patch"
+fi
 if [[ $fixed_g722_lab == 1 ]]; then
-    patch -F0 -p1 < "$repo/lab/patches/12.5.1.31-project-g722-fixed-lab.patch"
     printf '%s\n' 'fixed-g722-lab' >"$out/INSTRUMENTED"
 fi
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then

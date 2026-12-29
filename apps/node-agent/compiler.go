@@ -121,13 +121,22 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 	if os.Getenv("LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL") != "" {
 		flags = append(flags, "--media-observations")
 	}
-	opusV3, err := configuration.FixedOpusV3Enabled()
+	g722V5, err := configuration.FixedG722V5Enabled()
 	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "negotiated Opus compiler contract unavailable"})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "negotiated G.722 compiler contract unavailable"})
 		return
 	}
-	if opusV3 {
-		flags = append(flags, "--negotiated-v3")
+	if g722V5 {
+		flags = append(flags, "--negotiated-v5")
+	} else {
+		opusV3, err := configuration.FixedOpusV3Enabled()
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "negotiated Opus compiler contract unavailable"})
+			return
+		}
+		if opusV3 {
+			flags = append(flags, "--negotiated-v3")
+		}
 	}
 	compileArgs := append([]string{"-I", compilerPath, input, "--out", output}, flags...)
 	command := exec.CommandContext(ctx, "/usr/bin/python3", compileArgs...)

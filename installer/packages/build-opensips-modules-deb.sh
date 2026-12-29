@@ -29,12 +29,17 @@ deferred_w2=0
 if [[ ${3:-} == --rtcp-w2-deferred ]]; then deferred_w2=1; fi
 opus_v3=${LUMINOR_OPENSIPS_NEGOTIATED_V3:-0}
 bridge_v4=${LUMINOR_OPENSIPS_NEGOTIATED_V4:-0}
+fixed_v5=${LUMINOR_OPENSIPS_NEGOTIATED_V5:-0}
 [[ $opus_v3 == 0 || ( $opus_v3 == 1 && $deferred_w2 == 1 ) ]] || {
     echo 'Negotiated Opus v3 requires a W2 deferred package.' >&2
     exit 2
 }
 [[ $bridge_v4 == 0 || ( $bridge_v4 == 1 && $deferred_w2 == 1 ) ]] || {
     echo 'Negotiated G.722 v4 requires a W2 deferred package.' >&2
+    exit 2
+}
+[[ $fixed_v5 == 0 || ( $fixed_v5 == 1 && $deferred_w2 == 1 ) ]] || {
+    echo 'Negotiated fixed G.722 v5 requires a W2 deferred package.' >&2
     exit 2
 }
 ordered_shutdown=${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-$deferred_w2}
@@ -52,7 +57,9 @@ if [[ $version == *+w2deferred* ]]; then
     echo 'Pass a base Debian version outside the reserved +w2deferred namespace.' >&2
     exit 2
 fi
-if ((bridge_v4)); then
+if ((fixed_v5)); then
+    version+=+w2deferred4
+elif ((bridge_v4)); then
     version+=+w2deferred3
 elif ((opus_v3)); then
     version+=+w2deferred2
@@ -70,6 +77,7 @@ if [[ $deferred_w2 == 1 ]]; then
         LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE=1 \
         LUMINOR_OPENSIPS_NEGOTIATED_V3="$opus_v3" \
         LUMINOR_OPENSIPS_NEGOTIATED_V4="$bridge_v4" \
+        LUMINOR_OPENSIPS_NEGOTIATED_V5="$fixed_v5" \
         bash "$root/lab/build-p2-opensips-candidate.sh" "$work/build"
 else
     bash "$root/lab/build-p2-opensips-candidate.sh" "$work/build"
@@ -166,11 +174,16 @@ fi
 if [[ $deferred_w2 == 1 ]]; then
     install -m 0644 "$root/engines/opensips/patches/3.6.10-"{capture-deferred-rtcp-windows,bind-deferred-rtcp-branch,project-fixed-codecs-deferred,accept-policy-final-after-anchored-answer,retain-abandoned-b2b-setup}.patch "$doc/"
     sed -i '/^Description:/i X-Luminor-RTCP-W2-Deferred: sip-ng-receipts-v1' "$stage/DEBIAN/control"
-    if ((opus_v3 || bridge_v4)); then
+    if ((opus_v3 || bridge_v4 || fixed_v5)); then
         install -m 0644 "$root/engines/opensips/patches/3.6.10-project-opus-fixed-codecs.patch" "$doc/"
     fi
-    if ((bridge_v4)); then
+    if ((bridge_v4 || fixed_v5)); then
         install -m 0644 "$root/engines/opensips/patches/3.6.10-project-g722-bridge.patch" "$doc/"
+    fi
+    if ((fixed_v5)); then
+        install -m 0644 "$root/engines/opensips/patches/3.6.10-project-g722-fixed-codecs.patch" "$doc/"
+        sed -i '/^Description:/i X-Luminor-W2-Fixed-Codecs: negotiated-v5' "$stage/DEBIAN/control"
+    elif ((bridge_v4)); then
         sed -i '/^Description:/i X-Luminor-W2-Fixed-Codecs: negotiated-v4' "$stage/DEBIAN/control"
     elif ((opus_v3)); then
         sed -i '/^Description:/i X-Luminor-W2-Fixed-Codecs: negotiated-v3' "$stage/DEBIAN/control"

@@ -7,7 +7,7 @@ mode=${1:-}
 config=${2:-}
 destination=${3:-}
 case "$mode" in
-    --check|--check-w2-artifact|--check-ng-identity-artifact|--check-setup-retention-artifact|--check-opus-v3-artifact|--check-ladder-b2-artifact|--check-routing-r3-artifact|--check-media-m3-artifact|--check-media-m3-offline-artifact|--check-media-mf1-artifact|--check-media-mf1-offline-artifact)
+    --check|--check-w2-artifact|--check-ng-identity-artifact|--check-setup-retention-artifact|--check-opus-v3-artifact|--check-g722-v5-artifact|--check-ladder-b2-artifact|--check-routing-r3-artifact|--check-media-m3-artifact|--check-media-m3-offline-artifact|--check-media-mf1-artifact|--check-media-mf1-offline-artifact)
         (( $# == 2 )) || exit 2 ;;
     --prepare|--start|--activate) (( $# == 3 )) || exit 2 ;;
     *) echo 'Usage: opensips-runtime.sh --check CONFIG | --check-*-artifact CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
@@ -260,7 +260,7 @@ if [[ $mode == --check-routing-r3-artifact ]]; then
     printf '%s\n' r3
     exit 0
 fi
-if [[ $routing_r2_path && $mode != --check && $mode != --check-w2-artifact &&
+if [[ $routing_r2_path && $mode != --check && $mode != --check-w2-artifact && $mode != --check-g722-v5-artifact &&
       $mode != --check-media-*-artifact && $mode != --activate ]]; then
     echo 'Routing provenance r2 requires guarded signaling activation' >&2
     exit 69
@@ -305,7 +305,7 @@ if ! media_codec_journal=$(media_observation_journal media-observation-m3 media_
     echo 'Media observation requires one canonical parameter per capability and a shared media and routing journal' >&2
     exit 69
 fi
-if [[ ( $media_codec_journal || $media_refusal_journal ) && $mode != --check && $mode != --check-w2-artifact &&
+if [[ ( $media_codec_journal || $media_refusal_journal ) && $mode != --check && $mode != --check-w2-artifact && $mode != --check-g722-v5-artifact &&
       $mode != --check-media-*-artifact && $mode != --activate ]]; then
     echo 'Media observation requires guarded signaling activation' >&2
     exit 69
@@ -341,7 +341,7 @@ esac
 opus_requirements=$(LC_ALL=C awk '$0 == "# luminor-requires: fixed-transcode-opus-v3" { count++ } END { print count+0 }' "$config")
 if [[ $opus_requirements != 0 || $mode == --check-opus-v3-artifact ]]; then
     opus_manifest=$(dirname -- "$0")/b2b-fixed-opus-v3.sha256
-    if [[ $opus_requirements != 1 || $w2_deferred != 1 || $fixed_codec_deferred_release != [34] ||
+    if [[ $opus_requirements != 1 || $w2_deferred != 1 || $fixed_codec_deferred_release != [345] ||
           ! -f $opus_manifest || -L $opus_manifest ||
           $(stat -c '%u:%g:%a:%h' -- "$opus_manifest") != 0:0:644:1 ]] ||
        ! cmp -s -- "$opus_manifest" "$release_manifest"; then
@@ -353,7 +353,18 @@ if [[ $opus_requirements != 0 || $mode == --check-opus-v3-artifact ]]; then
         exit 0
     fi
 fi
-if [[ $w2_deferred == 1 && $fixed_codec_deferred_release != [1234] ]] &&
+g722_requirements=$(LC_ALL=C awk '$0 == "# luminor-requires: fixed-transcode-g722-v5" { count++ } END { print count+0 }' "$config")
+if [[ $g722_requirements != 0 || $mode == --check-g722-v5-artifact ]]; then
+    g722_manifest=$(dirname -- "$0")/b2b-fixed-g722-v5.sha256
+    if [[ $g722_requirements != 1 || $w2_deferred != 1 || $fixed_codec_deferred_release != 5 ||
+          ! -f $g722_manifest || -L $g722_manifest ||
+          $(stat -c '%u:%g:%a:%h' -- "$g722_manifest") != 0:0:644:1 ]] ||
+       ! cmp -s -- "$g722_manifest" "$release_manifest"; then
+        echo 'Fixed G.722 transcoding requires the approved negotiated-v5 W2 pair and its activation' >&2
+        exit 69
+    fi
+fi
+if [[ $w2_deferred == 1 && $fixed_codec_deferred_release != [12345] ]] &&
     LC_ALL=C grep -Eq \
     '^# luminor-requires: fixed-transcode-policy-v1$|^[[:space:]]*b2b_reject_policy_answer\(\);[[:space:]]*$' -- "$config"; then
     echo 'Fixed transcoding profiles require support in RTCP W2 deferred reoffers' >&2
@@ -361,7 +372,7 @@ if [[ $w2_deferred == 1 && $fixed_codec_deferred_release != [1234] ]] &&
 fi
 if [[ $w2_journal ]]; then
     if [[ ! $w2_journal =~ ^(/[A-Za-z0-9_.-]+)+/rtcp-window/events\.log$ ||
-          $w2_journal =~ /\.\.?/ || ( $mode != --check && $mode != --check-w2-artifact &&
+          $w2_journal =~ /\.\.?/ || ( $mode != --check && $mode != --check-w2-artifact && $mode != --check-g722-v5-artifact &&
           $mode != --check-media-*-artifact && $mode != --activate ) ]]; then
         echo 'RTCP W2 requires a canonical journal path and guarded signaling activation' >&2
         exit 69
@@ -382,7 +393,7 @@ render_w2() {
     LC_ALL=C awk -v enabled="$enabled" -v journal="$w2_journal" -v storage="$w2_storage" \
         -v combined="$w2_deferred" -v codec_release="$fixed_codec_deferred_release" '
         BEGIN {
-            reliable = combined && (codec_release >= 2 && codec_release <= 4)
+            reliable = combined && (codec_release >= 2 && codec_release <= 5)
             observations = "modparam(\"rtp_relay\", \"media_observations\", 1)"
             media = "    subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\", \"flatstore:" storage "/routing/events.log\");"
         }
@@ -451,6 +462,13 @@ if [[ $mode == --check-w2-artifact ]]; then
     [[ $w2_journal ]] || { echo 'RTCP W2 preflight requires the journal path' >&2; exit 69; }
     render_w2 1 >/dev/null
     exit
+fi
+
+if [[ $mode == --check-g722-v5-artifact ]]; then
+    bash "$(dirname -- "$0")/verify-w2-deferred-runtime.sh"
+    render_w2 1 >/dev/null
+    printf '%s\n' g722-v5
+    exit 0
 fi
 
 if ((deferred_pair_release)); then
@@ -868,6 +886,9 @@ while IFS= read -r requirement; do
             ;;
         '# luminor-requires: fixed-transcode-opus-v3')
             [[ $opus_requirements == 1 ]] || exit 69
+            ;;
+        '# luminor-requires: fixed-transcode-g722-v5')
+            [[ $g722_requirements == 1 ]] || exit 69
             ;;
         '# luminor-requires: ladder-bind-context-b2')
             grep -Fqx '# luminor-ladder-bind-context: b2' -- "$temporary" || exit 69

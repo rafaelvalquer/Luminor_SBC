@@ -140,6 +140,10 @@ func apply(store configuration.Store, operation configuration.Deployment, legacy
 	if err := validate(ctx, draft); err != nil {
 		return "failed", errors.New("OpenSIPS did not validate the staged configuration")
 	}
+	const launcher = "/usr/lib/luminor/sbc/opensips-runtime.sh"
+	if err := checkFixedG722Capability(ctx, launcher, file, next); err != nil {
+		return "failed", err
+	}
 	approved, err := store.DeploymentApprovalCurrent(ctx, operation)
 	if err != nil || !approved {
 		return "failed", errors.New("recorded validation is no longer current")
@@ -150,7 +154,6 @@ func apply(store configuration.Store, operation configuration.Deployment, legacy
 	}
 	rollback := operation.Operation == "rollback"
 	if rollback {
-		const launcher = "/usr/lib/luminor/sbc/opensips-runtime.sh"
 		if policy.ladderContextV2 {
 			if err := checkLadderV2Capability(ctx, launcher, file); err != nil {
 				return "failed", err
@@ -327,6 +330,9 @@ func replaceRestoredConfig(staged, destination string, previous []byte, launcher
 			return fmt.Errorf("previous configuration requires the negotiated Opus v3 runtime: %w", err)
 		}
 	}
+	if err := checkFixedG722Capability(ctx, launcher, staged, previous); err != nil {
+		return err
+	}
 	if needsRoutingR3 {
 		output, err := exec.CommandContext(ctx, launcher, "--check-routing-r3-artifact", staged).Output()
 		if err != nil || string(output) != "r3\n" {
@@ -351,6 +357,20 @@ func replaceRestoredConfig(staged, destination string, previous []byte, launcher
 		}
 	}
 	return os.Rename(staged, destination)
+}
+
+func checkFixedG722Capability(ctx context.Context, launcher, artifact string, contents []byte) error {
+	for line := range bytes.SplitSeq(contents, []byte{'\n'}) {
+		if string(bytes.TrimSpace(line)) != configuration.FixedG722V5Marker {
+			continue
+		}
+		output, err := exec.CommandContext(ctx, launcher, "--check-g722-v5-artifact", artifact).Output()
+		if err != nil || string(output) != "g722-v5\n" {
+			return errors.New("configuration requires the negotiated G.722 v5 runtime")
+		}
+		break
+	}
+	return nil
 }
 
 func checkMediaObservationCapability(ctx context.Context, launcher, mode, artifact, format string) error {
