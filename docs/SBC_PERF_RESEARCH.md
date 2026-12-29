@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A fila RC.1 passou em VM Debian com PostgreSQL e systemd reais. A falha do set 53 foi compensada no 1×4. O executor reconciliou a aplicação 4×1 pelo mesmo ID e preservou todas as invocações. O rollback autorizado restaurou o 1×4. A prova conciliou sete chamadas G.729 e 35 registros CDR e liberou os listeners após o teardown. A próxima etapa é validar instalação e rollback com o pacote Debian experimental. O maior patamar medido permanece c1500/300 s a 10 CAPS no Ryzen no perfil de capacidade anterior. [Prova integrada](../research/performance-lab-v3/results/RC1-G729-PREFLIGHT.md#execução-administrativa-integrada)
+
 O executor RC.1 passou a ligar a fila PostgreSQL ao recibo systemd pelo ID e pelos selos. Na primeira VM integrada, a falha programada do set 53 revelou que a compensação precisava esperar os sockets NG dos processos em partida. A repetição corrigida aguarda a bancada exclusiva. O maior patamar experimental do G.729 4×1 segue em c1500/300 s a 10 CAPS no Ryzen, com p99 RTP de 2,437 ms, CPU SBC de 49,708% e RSS de 500,27 MiB. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)
 
 A fila RC.1 de laboratório passou na autorização e reivindicação reais em API, Node Agent e PostgreSQL. A publicação 4×1 e o rollback 1×4 após revalidação receberam 202; a conclusão local foi simulada para o ensaio HTTP. A referência de capacidade continua c1500/300 s a 10 CAPS no Ryzen. A próxima ação liga o ID da fila ao controlador systemd e valida a reconciliação real. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)

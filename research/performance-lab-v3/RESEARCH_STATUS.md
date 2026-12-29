@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A fila RC.1 passou em VM Debian com PostgreSQL e systemd reais. A falha do set 53 foi compensada no 1×4. O executor reconciliou a aplicação 4×1 pelo mesmo ID e preservou todas as invocações. O rollback autorizado restaurou o 1×4. A prova conciliou sete chamadas G.729 e 35 registros CDR e liberou os listeners após o teardown. O próximo gate usa o pacote Debian experimental. [Prova integrada](results/RC1-G729-PREFLIGHT.md#execução-administrativa-integrada)
+
 A autorização RC.1 passou em API, Node Agent e PostgreSQL reais: 403 por papel, 409 por bloqueios e 202 para publicação ou rollback autorizados. O teste com concorrência transferiu uma única reivindicação. A conclusão de runtime foi simulada na fixture administrativa; falta executá-la via systemd com o mesmo ID da fila. [Evidências](results/RC1-G729-PREFLIGHT.md#autorização-pela-api-e-fila-postgresql)
 
 A retomada após perda do controlador passou em VM systemd com uma chamada G.729 ativa. O novo processo devolveu 503 a outra chamada, preservou áudio e invocações até o BYE, drenou e restaurou o 1×4. O diário por ID já tem regressões locais. Falta integrar a autorização via API e PostgreSQL. [Evidências](results/RC1-G729-PREFLIGHT.md#retomada-com-chamada-g729-ativa)

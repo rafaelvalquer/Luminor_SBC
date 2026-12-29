@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-RYZEN-RC1-ADMIN-SYSTEMD | PASS funcional em VM Debian | Compensação no set 53, troca 4×1, reconciliação sem reinício e rollback 1×4 pelo PostgreSQL real. Sete diálogos G.729 e 35 registros CDR. [Prova integrada](results/RC1-G729-PREFLIGHT.md#execução-administrativa-integrada) |
 | FULL-SBC-RYZEN-RC1-ADMIN-QUEUE | PASS administrativo | API e Node Agent reais, PostgreSQL isolado, duas gerações validadas e pedido único reivindicado. O teste de rollback usou conclusão simulada. [Evidências](results/RC1-G729-PREFLIGHT.md#autorização-pela-api-e-fila-postgresql) |
 | FULL-SBC-RYZEN-RC1-SYSTEMD-LIVE-RECOVERY | PASS funcional | Perda do controlador após abertura e antes do registro de confirmação. Um diálogo G.729 preservado até BYE e retorno ao 1×4. [Evidências](results/RC1-G729-PREFLIGHT.md#retomada-com-chamada-g729-ativa) |
 | FULL-SBC-RYZEN-RC1-SYSTEMD-TRANSITION | PASS funcional em Debian descartável | Falha controlada na partida do set 53, compensação para 1×4, ativação 4×1 e retorno normal com SIP/RTP e journal CDR. [Evidências](results/RC1-G729-PREFLIGHT.md#troca-e-compensação-sob-systemd) |

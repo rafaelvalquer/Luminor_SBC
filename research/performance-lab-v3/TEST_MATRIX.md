@@ -2,7 +2,8 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
-| RC.1, autorização API e fila PostgreSQL | PASS administrativo de laboratório | Permissões, validação real, seleção por geração, reivindicação exclusiva e rollback HTTP após nova aprovação. Execução systemd nesta fila pendente. [Evidências](results/RC1-G729-PREFLIGHT.md#autorização-pela-api-e-fila-postgresql) |
+| RC.1, autorização API e fila PostgreSQL | PASS administrativo de laboratório | Permissões, validação, seleção por geração, reivindicação exclusiva e rollback HTTP após nova aprovação. [Evidências](results/RC1-G729-PREFLIGHT.md#autorização-pela-api-e-fila-postgresql) |
+| RC.1, execução pela fila e reconciliação sob systemd | PASS funcional em VM Debian | Compensação do set 53, aplicação 4×1, reconciliação com as mesmas invocações e rollback autorizado 1×4. Sete chamadas G.729, 35 registros CDR e liberação dos listeners. [Prova integrada](results/RC1-G729-PREFLIGHT.md#execução-administrativa-integrada) |
 | RC.1, retomada após abertura com chamada G.729 ativa | PASS funcional na VM Debian | 503 ao novo diálogo, RTP íntegro no diálogo anterior, mesma invocação até drenagem e retorno 1×4. [Evidências](results/RC1-G729-PREFLIGHT.md#retomada-com-chamada-g729-ativa) |
 | RC.1 G.729, troca e compensação sob systemd | PASS funcional na VM Debian | Falha no set 53 restaurou 1×4. Ativação 4×1 e retorno explícito também passaram. Sete diálogos com áudio e CDR conciliados. [Evidências](results/RC1-G729-PREFLIGHT.md#troca-e-compensação-sob-systemd) |
 | RC.1, VM systemd e artefato de retorno 1×4 | PASS de bancada e parser | PID 1 systemd, unidade com loopback isolado, desligamento limpo. Perfil fechado 1×4 selado com CDR. Troca de serviços pendente. [Pré-requisitos](results/RC1-G729-PREFLIGHT.md#bancada-systemd-e-perfil-14-de-retorno) |

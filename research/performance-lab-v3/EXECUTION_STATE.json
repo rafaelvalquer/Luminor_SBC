@@ -1496,7 +1496,7 @@
   },
   "rc1_admin_systemd_execution": {
     "revision": "2ab0fec96a710082a6c45def355fa99832c02632",
-    "classification": "FIXTURE_RETRY_PENDING",
+    "classification": "PASS_POSTGRES_SYSTEMD_COMPENSATION_RECONCILE_ROLLBACK",
     "first_attempt": {
       "evidence_path": "/var/tmp/luminor-rc1-systemd-transition.20261229-111643",
       "status": "recovery_required",
@@ -1504,6 +1504,25 @@
       "cause": "a prova de socket NG detectou processo em partida durante a compensação"
     },
     "retry_input": "/var/tmp/luminor-rc1-systemd-input.r1Xt2nJO",
+    "evidence_path": "/var/tmp/luminor-rc1-systemd-transition.20261229-112634",
+    "deployment": {
+      "baseline_id": 1,
+      "compensated_id": 2,
+      "published_and_reconciled_id": 4,
+      "rollback_id": 5,
+      "rollback_validation_id": 3,
+      "same_invocations_after_reconcile": true
+    },
+    "cdr": {"origins": 7, "records": 35},
+    "listeners_released": true,
+    "sha256": {
+      "proof/queue-result.json": "593c2a69a27df6cc27b74c2f88edae5890fdda8afbc3ee6d7341a58cdd6a1432",
+      "proof/vm-exercise.log": "80486e6379ae15766fa8684d3af0346282b4b67ddcf75b8cd4a41f6ccb3cc027",
+      "proof/cdr/calls.log": "a5d8dab08af020141155b47b5694067bb2375b27c8c507044976ac2fe2b21a5d",
+      "proof/sbc-journal.log": "e2c07ea2f8c40e60ffcf830b59c4ee23d5da959a6cfc0496f2e80de33a7ca85b",
+      "serial.log": "9adb4a924b20970c13a3ccfc0dff7c458281a49b265b46586acd0b9714adbcd1",
+      "inputs.sha256": "2c42106d6b22cfdfad7a030a8fb0461a394a58b293fcb9543a986c6c3903ffff"
+    },
     "python_regressions_passed": 23,
     "go_regressions_passed": ["apps/config-deploy", "apps/management-api", "internal/configuration"]
   },
