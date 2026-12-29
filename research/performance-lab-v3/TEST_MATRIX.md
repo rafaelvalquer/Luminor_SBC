@@ -6,7 +6,8 @@ O modo serial do executor nativo passou a verificação de sintaxe e três casos
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
-| G.729 RC.1 4×1 c2000/300 s ETH_P_ALL passivo | EXECUTOR INVÁLIDO, FIO E DIAGNÓSTICO SIP/NG PASS | 202.080.002 registros, 9.962 direções sem perdas, p99 RTP direcional de 5,834 ms. Replay integral ativo. [Manifesto](EXECUTION_STATE.json) |
+| G.729 RC.1 4×1 c2000/300 s, tracefs do primeiro recorte RTP | PREFLIGHT PASS, EXECUÇÃO PENDENTE | 81 testes WSL. Observadores local e externo exigidos para o replay. NG 22250 e 22252. [Código](https://github.com/rafaelvalquer/Luminor_SBC/commit/0398a633ca3c3aabdd672a0053bdcde5791b726f) |
+| G.729 RC.1 4×1 c2000/300 s ETH_P_ALL passivo | FAIL DE LATÊNCIA, SIP/NG, CDR E RTP CONTÍNUO PASS | 202.080.002 registros e 9.962 direções estáveis sem perdas. Primeiro p99 RTP de 5,834/5,584 ms. [Manifesto](EXECUTION_STATE.json) |
 | Bridge WSL 4×1 c1000/120 s, sonda UDP e tracefs | PREFLIGHT PASS, DIAGNÓSTICO ENFILEIRADO | 1.000 chamadas a 10 CAPS, 131.072 slots na NG 22252. [Manifesto](EXECUTION_STATE.json) |
 | G.729 RC.1 4×1 c32/30 s ETH_P_ALL | PASS DIAGNÓSTICO | 384 diálogos e 768 transações, zero inversões ou empates no BPF e no PCAP. [Manifesto](EXECUTION_STATE.json) |
 | Bridge nativo 4×1 c32/30 s, sonda UDP e tracefs | PASS DIAGNÓSTICO SBC COMPLETO | 2.720 slots utilizados sem overflow e 532 trajetos UDP completos. Três replays aprovados. [Manifesto](EXECUTION_STATE.json) |

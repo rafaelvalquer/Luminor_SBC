@@ -429,9 +429,13 @@ O replay restringiu o pareamento RTP ao par UAC/UAS de cada shard, conferiu seu 
 
 O maior p99 de ida ocorreu na NG 22252. Na NG 22250 coincidiram o maior p99 de volta e o maior intervalo sem egresso do recorte. Os dois alvos são úteis para ligar os pacotes lentos a eventos do poller em uma prova posterior. As rodadas têm escopo diagnóstico. Atribuir efeito ao coletor ou medir ganho de capacidade exige um par elegível.
 
+Os três intervalos do sampler que abrangem o primeiro recorte mediram até 81,967% de ocupação por vCPU no passivo e 80,165% na referência. Os maiores percentuais de softirq foram 15,254% e 18,898%, respectivamente. O guest registrou zero steal. O maior percentual de ocupação no passivo foi na vCPU 18, da NG 22251. Nessa NG, os p99 de ida e volta ficaram abaixo de 5 ms. A granularidade de aproximadamente 1 s exige correlacionar o tracefs com a captura para atribuir cada pausa. [Contadores](../EXECUTION_STATE.json)
+
 ### Ordem SIP/NG no G.729 c2000 passivo
 
 O diagnóstico da revisão bb5622e8 vinculou cada captura do sidecar ao PCAP original. O braço ETH_P_IP repetiu a falha de correlação de um ciclo NG com as duas pernas SIP. O braço ETH_P_ALL aprovou 15.156 operações NG, 10.104 pernas SIP com BYE confirmado e 1.263 chamadas por porta NG. A auditoria convencional da mídia contínua passou com 202.080.002 registros e 9.962 direções estáveis. A primeira janela teve p99 RTP direcional de 5,834 ms frente ao gate de 5 ms. A carga continua inelegível. A origem da falha do controle exige reprodução pareada. [Manifesto](../EXECUTION_STATE.json)
+
+O replay monotônico integral confirmou o resultado de ordem e conciliou 5.052 origens CDR. O p99 SIP inbound na janela sustentada foi de 5,398 ms. O fio foi relido e confirmou novamente 202.080.002 registros e 9.962 direções sem perda, duplicação, reordenação ou divergência de identidade. O primeiro gate de payload reprovou por latência de 5,834/5,584 ms. Os outros dois recortes passaram. [Manifesto terminal](../EXECUTION_STATE.json)
 
 ### Primeira rodada G.729 c2000/300 s
 

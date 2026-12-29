@@ -2337,7 +2337,7 @@
     "capacity_eligible": false
   },
   "g729_c2000_passive_ingress": {
-    "classification": "INVALID_MEASUREMENT_WIRE_AND_CONTROL_DIAGNOSTIC_PASS_FULL_REPLAY_RUNNING",
+    "classification": "FAIL_DIRECTIONAL_RTP_P99_5_MS_FULL_REPLAY",
     "revision": "2809043d677e206c510da94150b67e23b4691a97",
     "calls": 2000,
     "seconds": 300,
@@ -2378,7 +2378,7 @@
       ],
       [
         1.289,
-        1.39
+        1.388
       ]
     ],
     "wire_records": 202080002,
@@ -2532,6 +2532,54 @@
         "reverse_p99_ms",
         "matched_rtp_packets_two_directions"
       ]
+    },
+    "first_sample_guest_cpu": {
+      "scope": "coarse_intervals_around_first_rtp_capture_no_causal_attribution",
+      "verified_manifest": "bridge/manifest.sha256",
+      "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-g729-c2000-first-sample-cpu.htkat7hd",
+      "report_sha256": "da889289a22b968cee0af9ff7e455251a569043f06d17070edfe3dc441a4d866",
+      "sample_intervals_per_arm": 3,
+      "reference": {
+        "max_busy_pct": 80.165,
+        "max_softirq_pct": 18.898,
+        "max_steal_pct": 0
+      },
+      "passive": {
+        "max_busy_pct": 81.967,
+        "max_busy_guest_vcpu": 18,
+        "max_softirq_pct": 15.254,
+        "max_steal_pct": 0
+      }
+    },
+    "terminal_replay": {
+      "conventional_exit": 1,
+      "clock_exit": 1,
+      "audit_session_exit": 1,
+      "sip_ng": "PASS",
+      "cdr": "PASS",
+      "cdr_calls": 5052,
+      "supplemental_media": "FAIL",
+      "continuous_rtp_headers": "PASS",
+      "records": 202080002,
+      "stable_directions": 9962,
+      "loss": 0,
+      "duplicates": 0,
+      "reordered": 0,
+      "identity_discrepancies": 0,
+      "payload_gates": [
+        false,
+        true,
+        true
+      ],
+      "sustained_sip_p99_ms": {
+        "inbound": 5.398366,
+        "outbound": 0.559079
+      },
+      "wire_report_reused": false,
+      "audit_directory": "passive-clock-audit.zHXvDguX",
+      "clock_report_sha256": "22f306ef8b960e7e407d132b3bbb12f16a4d1e64c27aa785317fce7aa12eb4df",
+      "report_manifest_sha256": "4c5df6e3b403edb32f665e92be4dcebe755c8ad4652555c1cda387cd432ebd64",
+      "capacity_eligible": false
     }
   },
   "g729_early_ingress_diagnostic": {
@@ -8167,5 +8215,21 @@
     "Os contêineres de outros projetos retomaram sem cpuset exclusivo ao reiniciar o Docker. A próxima série de performance exige uma janela dedicada.",
     "O Windows rejeitou a abertura de novos processos com HRESULT 0x80070070 depois de C: chegar a cerca de 21 MiB livres."
   ],
-  "completion_criteria": "../performance-lab-v2/COMPLETION_CRITERIA.md"
+  "completion_criteria": "../performance-lab-v2/COMPLETION_CRITERIA.md",
+  "g729_rc1_c2000_first_rtp_scheduler_diagnostic": {
+    "revision": "0398a633ca3c3aabdd672a0053bdcde5791b726f",
+    "status": "OFFLINE_PREFLIGHT_PASS_LIVE_PENDING",
+    "wsl_unit_tests_passed": 81,
+    "capacity_eligible": false,
+    "ng_ports": [
+      22250,
+      22252
+    ],
+    "trace_window": "first RTP sample",
+    "required_host_coverage": [
+      "native",
+      "external"
+    ],
+    "next": "Run after the existing exclusive Ryzen queue. Bind the observed pause and compare poller ready wait on NG 22250 and 22252."
+  }
 }
