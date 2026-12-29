@@ -1531,6 +1531,10 @@
     "classification": "PASS_EXECUTOR_INDEPENDENT_REPLAY_RUNNING",
     "audit_session": 1647,
     "audit_directory": "pcma-audit.5ckzRfWg",
+    "control_and_candidate_window_host_coverage": "PASS_LOCAL_AND_EXTERNAL",
+    "candidate_sbc_cpu_us_per_ng_packet": 14.046,
+    "control_cpu_comparison": "INELIGIBLE_ORIGINAL_INVALID_MEASUREMENT",
+    "raw_sip_p99_control_candidate_ms": [6.513, 10.635],
     "audit_completed_gates": ["manifest", "delete", "payload-1", "payload-2", "payload-3"],
     "audit_waiter_sha256": "2d5cb5077fd9ca008cc9478d4a1882183d0d22998a7363d1234ea817bfb90d9e",
     "raw_executor": {

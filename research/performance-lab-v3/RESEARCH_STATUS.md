@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A verificação independente dos contadores da contraprova PCMA c1248 aprovou a cobertura local e externa da janela e apurou 14,046 µs de CPU do SBC por pacote NG. O controle anterior também cobriu a janela, mas seu resultado inválido impediu a comparação pareada de CPU. O SIP p99 bruto foi 10,635 ms na candidata e 6,513 ms no controle. A diferença permanece descritiva até uma comparação elegível. A captura RTP contínua segue em replay.
+
 O preflight offline do diagnóstico Bridge c32/30 s na revisão f1874d9f conferiu os insumos existentes e o runtime selado de 184 membros. O manifesto local preserva hashes, parâmetros da sonda de 131.072 eventos e as imagens da âncora. A API Docker Desktop não respondeu na verificação pelo cliente; a disponibilidade do ambiente Docker segue bloqueada. Nenhuma carga foi iniciada, nenhuma trava de benchmark foi tomada e o serviço não foi reiniciado.
 
 O diagnóstico UDP no WSL comparou 256 trocas causais e as mesmas 512 tramas em ETH_P_IP, ETH_P_ALL e PCAP, sem descartes ou inversões. O tap ETH_P_IP marcou o ACK 17,462 µs e a resposta 19,787 µs mais tarde na mediana das diferenças pareadas. A inversão do c2000 não apareceu nessa fixture sem SBC. O próximo diagnóstico deve verificar o recebimento do ACK e o envio SIP dentro do OpenSIPS G.729 por TID. A auditoria PCMA c1248 iniciou após fechar a fixture, na sessão 1647. Manifesto, DELETE e os três recortes de áudio já passaram.
