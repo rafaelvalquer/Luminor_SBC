@@ -1494,6 +1494,19 @@
       "corrected_audit_rtp_directional_p99_ms": 20.744
     }
   },
+  "rc1_admin_systemd_execution": {
+    "revision": "2ab0fec96a710082a6c45def355fa99832c02632",
+    "classification": "FIXTURE_RETRY_PENDING",
+    "first_attempt": {
+      "evidence_path": "/var/tmp/luminor-rc1-systemd-transition.20261229-111643",
+      "status": "recovery_required",
+      "failed_set": 53,
+      "cause": "a prova de socket NG detectou processo em partida durante a compensação"
+    },
+    "retry_input": "/var/tmp/luminor-rc1-systemd-input.r1Xt2nJO",
+    "python_regressions_passed": 23,
+    "go_regressions_passed": ["apps/config-deploy", "apps/management-api", "internal/configuration"]
+  },
   "rc1_admin_queue_gate": {
     "classification": "PASS_HTTP_POSTGRES_NODE_AGENT_AUTHORIZATION_AND_CLAIM",
     "revision": "d78e173bc67f13e1c4e44a46546736def95ff03a",

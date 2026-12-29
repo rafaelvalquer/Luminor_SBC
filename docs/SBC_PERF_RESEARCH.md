@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O executor RC.1 passou a ligar a fila PostgreSQL ao recibo systemd pelo ID e pelos selos. Na primeira VM integrada, a falha programada do set 53 revelou que a compensação precisava esperar os sockets NG dos processos em partida. A repetição corrigida aguarda a bancada exclusiva. O maior patamar experimental do G.729 4×1 segue em c1500/300 s a 10 CAPS no Ryzen, com p99 RTP de 2,437 ms, CPU SBC de 49,708% e RSS de 500,27 MiB. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)
+
 A fila RC.1 de laboratório passou na autorização e reivindicação reais em API, Node Agent e PostgreSQL. A publicação 4×1 e o rollback 1×4 após revalidação receberam 202; a conclusão local foi simulada para o ensaio HTTP. A referência de capacidade continua c1500/300 s a 10 CAPS no Ryzen. A próxima ação liga o ID da fila ao controlador systemd e valida a reconciliação real. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)
 
 A retomada real da RC.1 preservou um diálogo G.729 com o controlador original interrompido após a abertura. O novo processo recusou admissões, confirmou RTP antes e depois do fechamento, esperou o BYE e voltou ao 1×4. O ensaio conciliou nove origens e 45 registros CDR. O maior patamar experimental permanece c1500/300 s a 10 CAPS no Ryzen. A próxima ação liga o diário por ID à autorização e à fila no PostgreSQL. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)
