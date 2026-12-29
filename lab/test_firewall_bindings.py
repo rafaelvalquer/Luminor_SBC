@@ -41,3 +41,30 @@ class FirewallBindingsTest(unittest.TestCase):
         config = render(self.primary, self.sip_peers, self.media_peers, "10000-39999",
                         media_bind=self.media, sip_listeners=sockets)
         self.assertIn("ip daddr 192.168.56.20 udp dport 20000 ip saddr != @sip_peers", config)
+
+    def test_standard_relay_has_a_separate_media_range_and_private_ng(self):
+        config = render(self.primary, self.sip_peers, self.media_peers, "20000-20199",
+                        media_bind=self.media, standard_ports="20400-20599")
+        self.assertIn("ip daddr 192.168.56.21 udp dport { 20000-20199, 20400-20599 } ip saddr != @media_peers", config)
+        self.assertIn('iifname != "lo" ip daddr { 192.168.56.20, 192.168.56.21, 127.0.0.1 }'
+                      ' udp dport { 2223, 2224 } counter drop', config)
+
+    def test_dual_relay_rejects_conflicting_ranges_and_listeners(self):
+        addresses = self.primary, self.sip_peers, self.media_peers
+        for standard in ("19900-20000", "20199-20299", "20001-20009"):
+            with self.subTest(standard=standard), self.assertRaisesRegex(ValueError, "overlap"):
+                render(*addresses, "20000-20199", standard_ports=standard)
+        for standard in ("20399-20200", "1023-1030", "65500-65536", "2220-2223", "5059-5062"):
+            with self.subTest(standard=standard), self.assertRaisesRegex(ValueError, "signaling and NG"):
+                render(*addresses, "20000-20199", standard_ports=standard)
+        for primary, standard in (("2224-2250", "20000-20199"), ("20000-20199", "2224-2250")):
+            with self.subTest(primary=primary), self.assertRaisesRegex(ValueError, "Standard NG control port"):
+                render(*addresses, primary, standard_ports=standard)
+        for listener, message in (("udp:192.168.56.20:2224", "Standard NG control port"),
+                                  ("udp:192.168.56.20:20399", "UDP media range")):
+            with self.subTest(listener=listener), self.assertRaisesRegex(ValueError, message):
+                render(*addresses, "20000-20199", standard_ports="20200-20399",
+                       sip_listeners=[sip_listener(listener)])
+        config = render(*addresses, "20000-20199", standard_ports="20200-20399",
+                        sip_listeners=[sip_listener("tcp:192.168.56.20:2224")])
+        self.assertIn("ip daddr 192.168.56.20 tcp dport 2224 ip saddr != @sip_peers", config)

@@ -12,13 +12,21 @@ def peer_set(networks):
     return ", ".join(str(network) for network in merged)
 
 
-def media_range(raw):
-    try:
-        low, high = map(int, raw.split("-"))
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError("expected a media port range LOW-HIGH") from exc
+def media_bounds(raw):
+    start, dash, end = raw.partition("-")
+    low, high = int(start), int(end if dash else start)
     if not 1024 <= low <= high <= 65535 or any(low <= port <= high for port in (2223, 5060, 5061)):
-        raise argparse.ArgumentTypeError("media range must avoid the signaling and NG control ports")
+        raise ValueError("media range must avoid the signaling and NG control ports")
+    return low, high
+
+
+def media_range(raw):
+    if "-" not in raw:
+        raise argparse.ArgumentTypeError("expected a media port range LOW-HIGH")
+    try:
+        low, high = media_bounds(raw)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
     return f"{low}-{high}" if low != high else str(low)
 
 
@@ -35,7 +43,7 @@ def sip_listener(raw):
     return ("tcp" if transport == "tls" else transport), ip, port
 
 
-def render(bind, sip_peers, media_peers, ports, *, media_bind=None, sip_listeners=()):
+def render(bind, sip_peers, media_peers, ports, *, media_bind=None, sip_listeners=(), standard_ports=None):
     media_bind = bind if media_bind is None else media_bind
     sip_addresses = {address for _, address, _ in sip_listeners}
     for address in (bind, media_bind, *sip_addresses):
@@ -47,12 +55,27 @@ def render(bind, sip_peers, media_peers, ports, *, media_bind=None, sip_listener
     media = peer_set(media_peers)
     control = ", ".join(str(address) for address in dict.fromkeys(
         (bind, media_bind, *sorted(sip_addresses), IPv4Address("127.0.0.1"))))
+    media_ports = ports
+    ng_ports = "2223"
+    ranges = [media_bounds(ports)]
+    if standard_ports is not None:
+        primary_low, primary_high = ranges[0]
+        standard_low, standard_high = media_bounds(standard_ports)
+        if primary_low <= standard_high and standard_low <= primary_high:
+            raise ValueError("the primary and Standard RTP ranges overlap")
+        ranges.append((standard_low, standard_high))
+        if any(low <= 2224 <= high for low, high in ranges):
+            raise ValueError("RTP ranges must avoid the Standard NG control port")
+        media_ports = f"{{ {ports}, {standard_ports} }}"
+        ng_ports = "{ 2223, 2224 }"
     if sip_listeners:
-        media_bounds = [int(part) for part in ports.split("-")]
         sip_rules = []
         for transport, address, port in sorted(set(sip_listeners)):
-            if transport == "udp" and address == media_bind and media_bounds[0] <= port <= media_bounds[-1]:
-                raise ValueError("a SIP listener conflicts with the UDP media range")
+            if transport == "udp":
+                if standard_ports is not None and port == 2224:
+                    raise ValueError("a SIP listener conflicts with the Standard NG control port")
+                if address == media_bind and any(low <= port <= high for low, high in ranges):
+                    raise ValueError("a SIP listener conflicts with the UDP media range")
             sip_rules.append(f"        ip daddr {address} {transport} dport {port} ip saddr != @sip_peers counter drop")
         signaling = "\n".join(sip_rules)
     else:
@@ -76,8 +99,8 @@ table inet luminor_sbc {{
     chain input {{
         type filter hook input priority filter; policy accept;
 {signaling}
-        ip daddr {media_bind} udp dport {ports} ip saddr != @media_peers counter drop
-        iifname != "lo" ip daddr {{ {control} }} udp dport 2223 counter drop
+        ip daddr {media_bind} udp dport {media_ports} ip saddr != @media_peers counter drop
+        iifname != "lo" ip daddr {{ {control} }} udp dport {ng_ports} counter drop
     }}
 }}
 """
@@ -91,11 +114,13 @@ def main():
     parser.add_argument("--sip-peer", type=IPv4Network, action="append", required=True)
     parser.add_argument("--media-peer", type=IPv4Network, action="append", required=True)
     parser.add_argument("--media-ports", type=media_range, default="10000-39999")
+    parser.add_argument("--standard-media-ports", type=media_range, help="RTP range of the additional Standard relay")
     parser.add_argument("--out", type=Path, required=True, help="new nftables file")
     args = parser.parse_args()
     try:
         rules = render(args.bind, args.sip_peer, args.media_peer, args.media_ports,
-                       media_bind=args.media_bind, sip_listeners=args.sip_listener)
+                       media_bind=args.media_bind, sip_listeners=args.sip_listener,
+                       standard_ports=args.standard_media_ports)
         with args.out.open("x", encoding="utf-8", newline="\n") as output:
             output.write(rules)
     except (OSError, ValueError) as exc:
