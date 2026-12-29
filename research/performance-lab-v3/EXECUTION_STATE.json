@@ -1516,6 +1516,8 @@
     },
     "retry_revision": "f9671e1158ca7472cd496d26a4ebf96e86ab97ab",
     "retry_executor_session": 41435,
+    "retry_classification": "RUNNING_PENDING_AUDIT",
+    "retry_artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1500-w300-4x1-rc1-admission-20261229-115954",
     "requested_calls": 1500,
     "window_seconds": 300,
     "caps": 10,

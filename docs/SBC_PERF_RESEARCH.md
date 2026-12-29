@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A repetição G.729 4×1 c1500/300 s a 10 CAPS começou às 11:59:54 UTC no Ryzen, com a revisão `f9671e11`, após quatro verificações consecutivas de bancada livre. O veredito depende da drenagem, do selo, dos gates SIP/RTP/CDR e das duas séries de observação. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O primeiro c1500/300 s a 10 CAPS com admissão selada foi invalidado quando o observador externo perdeu a consulta ao WSL. O ensaio abriu a admissão após os quatro NG prontos, estabeleceu 1.626 chamadas e foi interrompido no começo da sustentação. A revisão `f9671e11` dá até oito segundos a cada consulta, registra a causa de falhas e preserva o limite de 15 segundos de cobertura. A referência válida continua G.729 4×1 c1500/300 s com RTP p99 direcional de 2,437 ms e CPU SBC de 49,708%. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O pacote Debian RC.1 passou na VM. Após a recusa da purga com o 1×4 ativo, o ensaio confirmou nova chamada G.729 íntegra, aplicou o 4×1, reconciliou o mesmo recibo e voltou ao 1×4. A auditoria conciliou oito diálogos e 40 registros CDR. Após a drenagem, a purga removeu o executável e as unidades. O próximo braço é a confirmação nativa G.729 4×1 c1500/300 s a 10 CAPS com a admissão selada. [Prova do pacote](../research/performance-lab-v3/results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
