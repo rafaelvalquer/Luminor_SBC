@@ -6165,6 +6165,27 @@
     "caps_transcode": 14,
     "seconds": 300
   },
+  "rc2_synthetic_voice_fixture": {
+    "classification": "PASS_OFFLINE_CODEC_FIXTURE",
+    "scope": "supplement_without_replacing_tonal_gate",
+    "source": "original_text_synthesized_by_local_sapi",
+    "source_sample_rate_hz": 8000,
+    "channels": 1,
+    "duration_seconds": 8.88,
+    "normalized_peak_dbfs": -12,
+    "pcma_peak_dbfs": -12.178,
+    "g729_decoded_peak_dbfs": -14.048,
+    "g729_10ms_frames": 888,
+    "rtp_20ms_packets": 444,
+    "clipped_samples": 0,
+    "private_fixture": "LuminorP7Recovery:/var/tmp/luminor-rc2-voice.oReLyqOp/fixture",
+    "local_preparer": "prepare-rc2-voice-fixture.py",
+    "preparer_sha256": "9e609abbb6be60f446e4e73aba76687de52fea8a3f6d07ca3248ecad21ec5707",
+    "source_sha256": "e00fe65562afc7bdd99c478a881d1fd33ba1a99be90c0799b35923e04749182a",
+    "pcma_sha256": "4db27cc7bf08fe4067d9f44040c53da2e14362e41abf4b240f4dfdd329f7f72c",
+    "g729_sha256": "d84707f650e164e7a20b1ea084a8c0dc139c8683f1e3e34d31bbd2a31fa0be7b",
+    "fixture_report_sha256": "d68a10a8ef730a334980ce01ac7efe0efe3f0e5196b393ea18b1fee7335668c7"
+  },
   "external_generator_requalification": {
     "checked_at_utc": "2026-12-29T17:19:29Z",
     "classification": "NOT_QUALIFIED_FOR_HOSTINGER_CAPACITY",
