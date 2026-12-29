@@ -140,6 +140,8 @@ No Ryzen, uma build experimental do RTPengine completou as reofertas G.722 dos d
 
 O trio W2 `negotiated-v4` foi construído no Ryzen com a seleção da ponte G.722 no OpenSIPS e o controle NG 2 no RTPengine. Os campos dos três pacotes conferiram e os controles do empacotador recusaram divergência de versão ou de capacidade. O ELF empacotado passou as regressões NG com G.722, G.729 e Opus. O preflight na VM recusou os três trios mistos e a instalação v4 ativou as duas engines. O primeiro re-INVITE voltou a receber SIP 503 local, sem oferta NG observada no relay. [Pacotes, captura e hashes](docs/installation/v0.1.0-qualification-report.md#pacotes-w2-v4-para-a-ponte-g722)
 
+A consulta de mídia confirmou que a perna concreta da rota direta usa o transporte padrão e não preenche o campo que a guarda v4 exigia. O módulo corrigido passou as duas reofertas SIP em loopback, com RTP, RTCP e DELETE verificados. A qualificação instalada usa um novo trio para repetir as chamadas e o rollback. [Comparação em Debian isolado](docs/installation/v0.1.0-qualification-report.md#guarda-de-transporte-da-perna-concreta)
+
 O repositório passou a incluir o README exigido pelo plano mestre, com arquitetura, requisitos, instalação, primeira chamada, acesso administrativo e limites da candidata. [Guia de entrada](README.md)
 
 A instalação de `bb730d8d` em Debian 13 QEMU passou os controles de identidade, credenciais, sockets, grants SQL, RBAC, MFA e revogação. A chamada de controle com transcodificação, re-INVITE e rollback passou na mesma VM. [Controles da candidata](docs/installation/v0.1.0-qualification-report.md#controles-administrativos-instalados-em-bb730d8d)

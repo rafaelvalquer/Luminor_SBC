@@ -29,7 +29,7 @@
  			int length = snprintf(rtcp_branch, sizeof rtcp_branch, "br%d", media->branch);
 --- a/modules/rtp_relay/rtp_relay_ctx.c
 +++ b/modules/rtp_relay/rtp_relay_ctx.c
-@@ -672,17 +672,22 @@
+@@ -672,17 +672,21 @@
  {
  	static str profile = str_init("RTP/AVP");
  	static str strict_payloads = str_init("strict-payloads");
@@ -48,13 +48,11 @@
  		return -1;
  	replace_flags[RTP_RELAY_CALLEE] = replace_flags[RTP_RELAY_CALLER];
  	for (leg = RTP_RELAY_CALLER; leg <= RTP_RELAY_CALLEE; leg++) {
--		if (!sess->legs[leg] || rtp_leg_disabled(sess->legs[leg]))
-+		if (!sess->legs[leg] || rtp_leg_disabled(sess->legs[leg])
-+				|| (g722_bridge && !str_match(&sess->legs[leg]->flags[RTP_RELAY_FLAGS_TYPE], &profile)))
+ 		if (!sess->legs[leg] || rtp_leg_disabled(sess->legs[leg]))
  			return -1;
  		for (field = RTP_RELAY_FLAGS_FIRST; field < RTP_RELAY_FLAGS_DELETE; field++) {
  			str *flag = &sess->legs[leg]->flags[field];
-@@ -696,6 +701,10 @@
+@@ -696,6 +700,10 @@
  				return -1;
  			}
  		}
