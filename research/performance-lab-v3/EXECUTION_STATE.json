@@ -1528,7 +1528,25 @@
     }
   },
   "ryzen_pcma_c1248_cdr_priority_retest": {
-    "classification": "PASS_EXECUTOR_INDEPENDENT_REPLAY_RUNNING",
+    "classification": "INELIGIBLE_MONOTONIC_SIP_NG_ORDER_DIVERGENCE",
+    "conventional_replay_exit": 0,
+    "monotonic_replay_exit": 1,
+    "eligibility_exit": 2,
+    "conventional_replay": {
+      "wire_records": 69888002,
+      "stable_directions": 5458,
+      "loss_duplicates_reordered": [0, 0, 0],
+      "wire_sha256": "3058e23134485ed894d00fb5a880956e207e1bc82aaf19e07a220bbdfd18f34d",
+      "status_sha256": "11c280be7c377e78a667bcea9e164630ae0b3b7104a3e5df433a421667f0abcc"
+    },
+    "monotonic_order_diagnosis": {
+      "ng_port": 22251,
+      "cycles_before_failure": 2313,
+      "ng_answer_after_uas_200_us_monotonic": -29.911,
+      "ng_answer_after_uas_200_us_original_pcap": 271,
+      "ng_answer_after_uas_200_us_sidecar_wall": 271,
+      "sampled_offset_steps": 0
+    },
     "audit_session": 1647,
     "audit_directory": "pcma-audit.5ckzRfWg",
     "control_and_candidate_window_host_coverage": "PASS_LOCAL_AND_EXTERNAL",
@@ -2193,7 +2211,12 @@
     "traffic_started": false
   },
   "g729_sip_process_order_diagnostic": {
-    "classification": "PASS_OFFLINE_DIAGNOSTIC_NOT_RUN",
+    "classification": "QUEUED_DIAGNOSTIC_LEGACY_NATIVE_LOCK",
+    "queue_session": 81762,
+    "launcher_preflight": "PASS_10_INPUT_HASHES",
+    "queue_wrapper_sha256": "2b0fb37cdd6d3791189c8ccfc35c6a91a84dd1ad4677189a3fea5c00f16c8613",
+    "queue_gate_sha256": "371e1e991b30ca89cca6006b98fedac394a9f55fbceb47c37f4f66abac68cf07",
+    "launcher_sha256": "af484992c74513fd8fed0ef7d5691edb0380d71a8ef93f44fc627a145c12eaa4",
     "revision": "784e4b71f1fa2fd42527cdb7d68eb7cfbcc1cec5",
     "calls": 32,
     "window_seconds": 30,
