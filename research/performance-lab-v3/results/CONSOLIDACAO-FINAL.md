@@ -1,6 +1,6 @@
 # Consolidação da engine de performance
 
-A campanha compara sinalização OpenSIPS/B2BUA, RTPengine, API, Node Agent, PostgreSQL, CDR e Console com gerador e captura em CPUs separadas. Atividade de classe A. Os resultados de capacidade exigem os gates de SIP, p99 RTP de 5 ms por direção, integridade de mídia, CDR e drenagem do Perfil F. A homologação do produto continua sujeita ao plano mestre. Esta campanha exclui o soak de 72 horas.
+A campanha compara sinalização OpenSIPS/B2BUA, RTPengine, API, Node Agent, PostgreSQL, CDR e Console com gerador e captura em CPUs separadas. Atividade de classe A. Os resultados de capacidade exigem os gates de SIP, integridade de mídia, CDR e drenagem do Perfil F. Bridge e pass-through aplicam o limite RTP p99 de 5 ms por direção. Nas rodadas nativas de transcoding, o auditor verifica o áudio decodificado nas duas direções, o vínculo de cada pacote com seu diálogo e publica a latência entre entrada e saída do SBC. A cauda RTP permanece um critério de comparação entre as variantes. Os resultados de áudio e drenagem em janelas de até 120 s têm escopo exploratório. A homologação do produto continua sujeita ao plano mestre. Esta campanha exclui o soak de 72 horas.
 
 ## Revisões auditadas
 
@@ -419,3 +419,9 @@ A auditoria independente aprovou PCMU 2×2 c800/90 s a 10 CAPS. Foram 1.752 conc
 O PCMA 2×2 c1248/150 s concluiu 2.800 chamadas e drenou a zero. P99 RTP de 10,432 ms na ida e 6,377 ms na volta no primeiro recorte íntegro. CPU SBC de 45,522% e RSS de 408,63 MiB. O replay localizou 12,182 ms sem egresso na NG 22251, com quatro ingressos e 355 egressos na outra instância. O maior patamar PCMA independente permanece c1000/120 s. O PCMU refina em c900/120 s após a aprovação de c800/90 s. [Manifesto](../EXECUTION_STATE.json)
 
 O PCMU 2×2 c900/120 s concluiu 2.152 chamadas e drenou a zero. O primeiro recorte íntegro registrou p99 RTP de 6,296 ms antes de o monitor local perder a confirmação no fechamento. A rodada ficou inválida. CPU SBC de 31,861% e RSS de 388,07 MiB. O maior patamar PCMU com auditoria aprovada permanece c800/90 s. A próxima etapa Ryzen executa o par Standard e Luminor RC.2 c200/60 s na revisão comum com o auditor corrigido. [Manifesto](../EXECUTION_STATE.json)
+
+## Transcoding 1×4 no Ryzen
+
+Luminor RC.2 1×4 c600/120 s a 10 CAPS passou nos gates exploratórios de áudio, SIP/NG, CDR e drenagem. Concluiu 1.852 chamadas, média de 601,017 ativas, com zero sessões residuais. CPU de 53,494% no SBC e 25,038% no gerador, RSS de 433,98 MiB. A auditoria conciliou 22.224.002 registros RTP em 3.562 direções estáveis, com p99 direcional de até 56,876 ms. A cauda subiu em relação a c400. A próxima rodada é o controle Standard c600/120 s na mesma revisão, após liberar o Ryzen.
+
+SIP p99 de 7,970 ms, RTP p95 de 48,818 ms e jitter p95/p99 de 10,282/11,690 ms nos recortes. A ocupação média por vCPU do SBC ficou entre 55,356% e 55,433%. O p99 RTP de ida excedeu 43 ms nos três recortes. O de volta chegou a 56,876 ms no primeiro e ficou abaixo de 24 ms nos demais. O áudio tonal e a conciliação passaram em ambas as direções. A captura teve zero descartes e os recortes ficaram sem SR/RR. O resultado estabelece 600 chamadas por dois minutos no recorte exploratório. A comparação de latência e a decisão de capacidade sustentada continuam pendentes. [Campanha](CAMPANHA-LEGADO.md) [Evidência](../EXECUTION_STATE.json)

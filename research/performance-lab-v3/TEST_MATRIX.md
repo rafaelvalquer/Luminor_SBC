@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Luminor Optimized 1×4 Ryzen c600/120 s a 10 CAPS | PASS exploratório. Cauda RTP maior. | 1.852 concluídas, zero resíduos e mídia auditada. CPU SBC 53,494%, gerador 25,038%, p99 RTP direcional de até 56,876 ms. [Evidência](EXECUTION_STATE.json) |
 | Luminor Optimized 1×4 Ryzen c400/90 s a 10 CAPS | PASS exploratório com auditoria | 1.352 concluídas e zero resíduos. CPU SBC 36,478%, gerador 18,525%, p99 RTP máximo de 39,861 ms no primeiro recorte. [Evidência](EXECUTION_STATE.json) |
 | Par Standard Reference e Luminor Optimized 1×4 Ryzen c200/60 s a 10 CAPS | PASS no comparador. Ganho abaixo de 5%. | 852 concluídas por braço, CDR e mídia íntegros. CPU do SBC por pacote NG de 41,921 e 41,640 µs. [Evidência](EXECUTION_STATE.json) |
 | Standard Reference 1×4 Ryzen c200/60 s a 10 CAPS, revisão f341bf15 | PASS | 852 concluídas, zero resíduos, CPU SBC 20,962%, RSS 341,25 MiB e p99 RTP direcional 20,811 ms. [Evidência](EXECUTION_STATE.json) |

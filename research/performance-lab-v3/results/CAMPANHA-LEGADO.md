@@ -159,3 +159,9 @@ Luminor RC.2 1×4 c400/90 s a 10 CAPS passou no SBC completo e no replay indepen
 SIP p99 de 3,736 ms. RTP p95 de 21,209 ms. Jitter p95/p99 de 8,047/9,686 ms. Os outros dois recortes registraram p99 direcional de até 22,081 ms. Áudio tonal, SIP/NG, CDR e monitores passaram. Nenhum SR/RR apareceu nos recortes, e a captura teve zero descartes. A ocupação média das quatro vCPUs do SBC ficou entre 35,044% e 35,337%. A rodada mede a capacidade exploratória do Luminor. A comparação com Standard em carga equivalente continua pendente. [Evidência](../EXECUTION_STATE.json)
 
 [Patamares aprovados de transcoding](ryzen-transcoding-capacidade-atual.svg) · [CPU no par de 200 chamadas](ryzen-transcoding-cpu-pareada-atual.svg)
+
+### Luminor Optimized c600 no Ryzen
+
+Luminor RC.2 1×4 c600/120 s a 10 CAPS passou nos gates exploratórios de áudio, SIP/NG, CDR e drenagem. Concluiu 1.852 chamadas, média de 601,017 ativas, com zero sessões residuais. CPU de 53,494% no SBC e 25,038% no gerador, RSS de 433,98 MiB. A auditoria conciliou 22.224.002 registros RTP em 3.562 direções estáveis, com p99 direcional de até 56,876 ms. A cauda subiu em relação a c400. A próxima rodada é o controle Standard c600/120 s na mesma revisão, após liberar o Ryzen.
+
+SIP p99 de 7,970 ms, RTP p95 de 48,818 ms e jitter p95/p99 de 10,282/11,690 ms nos recortes. A ocupação média por vCPU do SBC ficou entre 55,356% e 55,433%. O p99 RTP de ida excedeu 43 ms nos três recortes. O de volta chegou a 56,876 ms no primeiro e ficou abaixo de 24 ms nos demais. O áudio tonal e a conciliação passaram em ambas as direções. A captura teve zero descartes e os recortes ficaram sem SR/RR. O resultado estabelece 600 chamadas por dois minutos no recorte exploratório. A comparação de latência e a decisão de capacidade sustentada continuam pendentes. [Evidência](../EXECUTION_STATE.json)
