@@ -1,0 +1,134 @@
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2459,6 +2459,13 @@
+ 	BRIDGE_CODEC_DOWNGRADE,
+ };
+ 
++/* Values carried by the NG codec-project-negotiated integer. */
++enum deferred_codec_projection {
++	DEFERRED_PROJECTION_NONE = 0,
++	DEFERRED_PROJECTION_TRANSCODE = 1,
++	DEFERRED_PROJECTION_G722_BRIDGE = 2,
++};
++
+ /* The offer owns the unmodified input parse and the rendered response until settlement. */
+ struct deferred_codec_offer {
+ 	struct timeval rtcp_cut;
+@@ -2473,7 +2480,7 @@
+ 	char *fingerprint;
+ 	unsigned int sockets[4];
+ 	bool bridge_swap;
+-	bool project_negotiated;
++	enum deferred_codec_projection projection;
+ 	enum bridge_codec_transition bridge_transition;
+ };
+ 
+@@ -2500,7 +2507,8 @@
+ 			continue;
+ 		if (!bencode_strcmp(key, "codec-project-negotiated")) {
+ 			if (!allow_projection || has_projection || key->sibling->type != BENCODE_INTEGER
+-					|| key->sibling->value != 1)
++					|| (key->sibling->value != DEFERRED_PROJECTION_TRANSCODE
++						&& key->sibling->value != DEFERRED_PROJECTION_G722_BRIDGE))
+ 				return false;
+ 			has_projection = true;
+ 			continue;
+@@ -2565,6 +2573,16 @@
+ 
+ static int direction_payload(const struct codec_store *codecs) {
+ 	return direction_active_payload(codecs, false);
++}
++
++static int direction_g722_payload(const struct codec_store *codecs) {
++	if (codecs->codec_prefs.length != 1)
++		return -1;
++	const rtp_payload_type *pt = codecs->codec_prefs.head->data;
++	static const str encoding = STR_CONST_INIT("G722");
++	return pt->payload_type == 9 && pt->clock_rate == 8000 && pt->channels == 1
++			&& !pt->codec_opts.len && !pt->rtcp_fb.length && !pt->format_parameters.len
++			&& !str_casecmp_str(&pt->encoding, &encoding) ? 9 : -1;
+ }
+ 
+ static bool direction_sink_matches(const sink_handler_q *sinks, const struct packet_stream *peer,
+@@ -2711,7 +2729,8 @@
+ 
+ static bool deferred_direction_pair(const struct call_dialogue_plan *dialogue,
+ 		const struct stream_params *sp, offer_sdp_plan *plan, unsigned int sockets[4], int *source_pt,
+-		bool *bridge_swap, enum bridge_codec_transition transition, bool answering, bool project_negotiated)
++		bool *bridge_swap, enum bridge_codec_transition transition, bool answering,
++		enum deferred_codec_projection projection)
+ {
+ 	struct call_media *source = dialogue->sender->medias->pdata[0];
+ 	struct call_media *dest = dialogue->recipient->medias->pdata[0];
+@@ -2719,20 +2738,24 @@
+ 	struct packet_stream *dst_rtp = dest->streams.head->data;
+ 	struct packet_stream *src_rtcp = source->streams.head->next->data;
+ 	struct packet_stream *dst_rtcp = dest->streams.head->next->data;
+-	int src_pt = direction_active_payload(&source->codecs, project_negotiated);
+-	int dst_pt = direction_active_payload(&dest->codecs, project_negotiated);
++	bool project_negotiated = projection == DEFERRED_PROJECTION_TRANSCODE;
++	bool g722_bridge = projection == DEFERRED_PROJECTION_G722_BRIDGE;
++	int src_pt = g722_bridge ? direction_g722_payload(&source->codecs)
++		: direction_active_payload(&source->codecs, project_negotiated);
++	int dst_pt = g722_bridge ? direction_g722_payload(&dest->codecs)
++		: direction_active_payload(&dest->codecs, project_negotiated);
+ 	bool transcoding = src_pt != dst_pt;
+ 	bool opus_pair = project_negotiated && ((src_pt >= 96 && dst_pt == 8) || (src_pt == 8 && dst_pt >= 96));
+ 	bool upgrade = transition == BRIDGE_CODEC_UPGRADE;
+ 	bool downgrade = transition == BRIDGE_CODEC_DOWNGRADE;
+-	int proposed_pt = direction_payload(&sp->codecs);
++	int proposed_pt = g722_bridge ? direction_g722_payload(&sp->codecs) : direction_payload(&sp->codecs);
+ #ifdef WITH_TRANSCODING
+ 	*bridge_swap = !transcoding && ((src_pt == 8 && proposed_pt == 0) || (src_pt == 0 && proposed_pt == 8));
+ #endif
+ 	if (project_negotiated && (!transcoding || transition || *bridge_swap))
+ 		return false;
+ 	if (src_pt < 0 || dst_pt < 0 || (!project_negotiated && !*bridge_swap && !transition && proposed_pt != src_pt)
+-			|| (!*bridge_swap && !transition && !transcoding && src_pt != 8 && src_pt != 0)
++			|| (!*bridge_swap && !transition && !transcoding && !g722_bridge && src_pt != 8 && src_pt != 0)
+ 			|| (upgrade && (transcoding || (src_pt != 8 && src_pt != 0)
+ 					|| proposed_pt != (answering ? 18 : src_pt)))
+ 			|| (downgrade && ((answering ? src_pt : dst_pt) != 18
+@@ -2761,7 +2784,7 @@
+ 		return false;
+ 
+ 	const struct stream_params *prior = dialogue->sender->last_in_sdp_streams.head->data;
+-	if (project_negotiated) {
++	if (projection != DEFERRED_PROJECTION_NONE) {
+ 		const rtp_payload_type *active = source->codecs.codec_prefs.head->data;
+ 		if (!direction_contains_payload(&prior->codecs, active) || !direction_contains_payload(&sp->codecs, active))
+ 			return false;
+@@ -3140,8 +3163,9 @@
+ 		return "Codec transaction does not match the pending offer";
+ 
+ 	struct deferred_codec_offer *offer = state->deferred;
+-	bool project_negotiated = offer ? offer->project_negotiated :
+-		bencode_dictionary_get(input, "codec-project-negotiated") != NULL;
++	enum deferred_codec_projection projection = offer ? offer->projection :
++		bencode_dictionary_get_integer(input, "codec-project-negotiated", DEFERRED_PROJECTION_NONE);
++	bool project_negotiated = projection == DEFERRED_PROJECTION_TRANSCODE;
+ 	enum bridge_codec_transition transition = offer ? offer->bridge_transition
+ 		: streams->length == 1 ? bridge_codec_options(input,
+ 				direction_payload(&streams->head->data->codecs)) : BRIDGE_CODEC_UNCHANGED;
+@@ -3180,10 +3204,10 @@
+ 	bool bridge_swap = false;
+ 	if (dialogue.sender->deleted || dialogue.recipient->deleted
+ 			|| !deferred_direction_pair(&dialogue, sp, &plan, sockets, &source_pt, &bridge_swap,
+-				transition, offer != NULL, project_negotiated))
++				transition, offer != NULL, projection))
+ 		return "Codec defer requires unchanged supported codecs and RTP endpoints";
+ 	bool compare_bridge = bridge_swap || (transition && offer);
+-	if (project_negotiated ? !direction_projected_sdp(dialogue.sender, sdp, parsed, source_pt)
++	if (projection != DEFERRED_PROJECTION_NONE ? !direction_projected_sdp(dialogue.sender, sdp, parsed, source_pt)
+ 			: !direction_only_sdp(&dialogue.sender->last_in_sdp, sdp, compare_bridge ? source_pt : -1,
+ 				compare_bridge ? direction_payload(&sp->codecs) : -1, transition != BRIDGE_CODEC_UNCHANGED))
+ 		return "Codec defer requires unchanged supported codecs and RTP endpoints";
+@@ -3252,7 +3276,7 @@
+ 			.rtcp_pending_epoch = rtcp_pending_epoch,
+ 			.sdp = *sdp, .parsed = *parsed, .streams = *streams, .rewrite = rewrite,
+ 			.rendered = g_steal_pointer(&rendered), .fingerprint = g_steal_pointer(&fingerprint),
+-			.bridge_swap = bridge_swap, .bridge_transition = transition, .project_negotiated = project_negotiated,
++			.bridge_swap = bridge_swap, .bridge_transition = transition, .projection = projection,
+ 		};
+ 		memcpy(state->deferred->sockets, sockets, sizeof(sockets));
+ 		*sdp = STR_NULL;

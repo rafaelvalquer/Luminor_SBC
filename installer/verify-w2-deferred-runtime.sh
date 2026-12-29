@@ -12,7 +12,7 @@ manifest=$root/rtcp-w2-deferred-pair-v1.manifest
 
 version=$(dpkg-query -W -f='${Version}' luminor-sbc-config) ||
     die 'missing Luminor configuration package'
-[[ $version == *+w2deferred[12] ]] || die 'unexpected installed configuration version'
+[[ $version == *+w2deferred[123] ]] || die 'unexpected installed configuration version'
 for package in luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpengine; do
     installed=$(dpkg-query -W -f='${db:Status-Status} ${db:Status-Eflag} ${Version}' "$package") ||
         die "missing installed package $package"
@@ -21,7 +21,7 @@ for package in luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpen
     codec=$(dpkg-query -W -f='${X-Luminor-W2-Fixed-Codecs}' "$package") ||
         die "missing installed codec capability for $package"
     case "$version:$codec" in
-        *+w2deferred1:|*+w2deferred1:negotiated-v[12]|*+w2deferred2:negotiated-v3) ;;
+        *+w2deferred1:|*+w2deferred1:negotiated-v[12]|*+w2deferred2:negotiated-v3|*+w2deferred3:negotiated-v4) ;;
         *) die "installed codec capability for $package does not match the release version" ;;
     esac
 done

@@ -1,0 +1,67 @@
+--- a/modules/rtpengine/rtpengine_direction.h
++++ b/modules/rtpengine/rtpengine_direction.h
+@@ -30,6 +30,7 @@
+ #define RTPE_DIRECTION_REPLACE_ORIGIN 1U
+ #define RTPE_DIRECTION_REPLACE_CONNECTION 2U
+ #define RTPE_DIRECTION_PROJECT_NEGOTIATED 4U
++#define RTPE_DIRECTION_PROJECT_G722_BRIDGE 8U
+ 
+ /* from/to are in the orientation of the offer for every operation.
+  * SDP is output in pkg memory for a confirmed prepare or commit. */
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -5378,9 +5378,14 @@
+ 		}
+ 	}
+ 	if (op == RTPE_DIRECTION_PREPARE) {
++		int projection = 0;
++
++		if (replace_flags & RTPE_DIRECTION_PROJECT_G722_BRIDGE)
++			projection = 2;
++		else if (replace_flags & RTPE_DIRECTION_PROJECT_NEGOTIATED)
++			projection = 1;
+ 		if (!bencode_dictionary_add_integer(dict, "codec-defer", 1)
+-				|| ((replace_flags & RTPE_DIRECTION_PROJECT_NEGOTIATED)
+-					&& !bencode_dictionary_add_integer(dict, "codec-project-negotiated", 1)))
++				|| (projection && !bencode_dictionary_add_integer(dict, "codec-project-negotiated", projection)))
+ 			goto done;
+ 		if (media && media->branch != RTP_RELAY_ALL_BRANCHES) {
+ 			int length = snprintf(rtcp_branch, sizeof rtcp_branch, "br%d", media->branch);
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -672,17 +672,22 @@
+ {
+ 	static str profile = str_init("RTP/AVP");
+ 	static str strict_payloads = str_init("strict-payloads");
++	/* Match the complete compiler profile, including the absence of DTMF. */
++	static const str g722 = str_init("codec-strip-all codec-except-G722");
++	static const str g722_strict = str_init("codec-strip-all codec-except-G722 strict-payloads");
++	int g722_bridge = str_match(&ctx->flags, &g722) || str_match(&ctx->flags, &g722_strict);
+ 	int leg, field;
+ 
+ 	if (str_match(&ctx->flags, &strict_payloads))
+ 		return deferred_fixed_codec_options(sess, replace_flags);
+ 
+ 	replace_flags[RTP_RELAY_CALLER] = 0;
+-	if (deferred_replace_options(&ctx->flags, &replace_flags[RTP_RELAY_CALLER]) < 0)
++	if (!g722_bridge && deferred_replace_options(&ctx->flags, &replace_flags[RTP_RELAY_CALLER]) < 0)
+ 		return -1;
+ 	replace_flags[RTP_RELAY_CALLEE] = replace_flags[RTP_RELAY_CALLER];
+ 	for (leg = RTP_RELAY_CALLER; leg <= RTP_RELAY_CALLEE; leg++) {
+-		if (!sess->legs[leg] || rtp_leg_disabled(sess->legs[leg]))
++		if (!sess->legs[leg] || rtp_leg_disabled(sess->legs[leg])
++				|| (g722_bridge && !str_match(&sess->legs[leg]->flags[RTP_RELAY_FLAGS_TYPE], &profile)))
+ 			return -1;
+ 		for (field = RTP_RELAY_FLAGS_FIRST; field < RTP_RELAY_FLAGS_DELETE; field++) {
+ 			str *flag = &sess->legs[leg]->flags[field];
+@@ -696,6 +701,10 @@
+ 				return -1;
+ 			}
+ 		}
++	}
++	if (g722_bridge) {
++		replace_flags[RTP_RELAY_CALLER] |= RTPE_DIRECTION_PROJECT_G722_BRIDGE;
++		replace_flags[RTP_RELAY_CALLEE] |= RTPE_DIRECTION_PROJECT_G722_BRIDGE;
+ 	}
+ 	return 0;
+ }

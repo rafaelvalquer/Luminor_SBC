@@ -227,7 +227,7 @@ if ((deferred_pair)); then
     pair_version=${release_versions[luminor-sbc-config]}
     fixed_codec_capability=${fixed_codec_markers[luminor-sbc-config]}
     case "$pair_version:$fixed_codec_capability" in
-        *+w2deferred1:|*+w2deferred1:negotiated-v[12]|*+w2deferred2:negotiated-v3) ;;
+        *+w2deferred1:|*+w2deferred1:negotiated-v[12]|*+w2deferred2:negotiated-v3|*+w2deferred3:negotiated-v4) ;;
         *) die 'unsupported W2 fixed codec capability or pair version' ;;
     esac
     for package in "${deferred_packages[@]}"; do
@@ -404,7 +404,7 @@ PY
 seed=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 compile=(python3 -B "$work/alpha/opensips/compile-trunks.py" "$work/profile.json" --out "$work/config/opensips.cfg")
 if ((ng_context_identity)); then compile+=(--ng-context-identity); fi
-if ((w2_deferred)) && [[ $fixed_codec_capability == negotiated-v3 ]]; then compile+=(--negotiated-v3); fi
+if ((w2_deferred)) && [[ $fixed_codec_capability == negotiated-v[34] ]]; then compile+=(--negotiated-v3); fi
 if [[ $w2_capture_id ]]; then
     ((declared)) || die 'RTCP W2 requires standard observability'
     compile+=(--rc2-draft --media-observations)
@@ -728,7 +728,7 @@ installed_ready() {
     if ((w2_deferred)); then
         grep -Fqx 'modparam("rtp_relay", "codec_transactions", 1)' /run/luminor-sbc-signaling/opensips.cfg &&
             grep -Fqx 'modparam("rtp_relay", "codec_deferred_reoffers", 1)' /run/luminor-sbc-signaling/opensips.cfg || return 1
-        if [[ $fixed_codec_capability == negotiated-v[23] ]]; then
+        if [[ $fixed_codec_capability == negotiated-v[234] ]]; then
             grep -Fqx 'modparam("b2b_entities", "passthru_prack", 1)' /run/luminor-sbc-signaling/opensips.cfg &&
                 grep -Fqx 'modparam("rtp_relay", "codec_reliable_reoffers", 1)' /run/luminor-sbc-signaling/opensips.cfg || return 1
         fi

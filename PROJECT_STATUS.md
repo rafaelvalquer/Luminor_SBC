@@ -138,6 +138,8 @@ A candidata `bb730d8d` passou oferta inicial G.722 em ponte, com 200 RTP por dir
 
 No Ryzen, uma build experimental do RTPengine completou as reofertas G.722 dos dois lados pelo NG e preservou RTP, RTCP, portas e contadores direcionais após COMMIT e ABORT. As regressões PCMA, PCMU, G.729 e Opus passaram. O próximo passo é aplicar a seleção de G.722 no OpenSIPS com capacidade versionada nos três pacotes e repetir a prova SIP instalada. [Comparação, revisão e índice](docs/installation/v0.1.0-qualification-report.md#renegociação-g722-no-controle-ng-em-bancada)
 
+O trio W2 `negotiated-v4` foi construído no Ryzen com a seleção da ponte G.722 no OpenSIPS e o controle NG 2 no RTPengine. Os campos dos três pacotes conferiram e os controles do empacotador recusaram divergência de versão ou de capacidade. O ELF empacotado passou as regressões NG com G.722, G.729 e Opus. A prova SIP instalada usa o mesmo trio e permanece em validação. [Pacotes e hashes](docs/installation/v0.1.0-qualification-report.md#pacotes-w2-v4-para-a-ponte-g722)
+
 O repositório passou a incluir o README exigido pelo plano mestre, com arquitetura, requisitos, instalação, primeira chamada, acesso administrativo e limites da candidata. [Guia de entrada](README.md)
 
 A instalação de `bb730d8d` em Debian 13 QEMU passou os controles de identidade, credenciais, sockets, grants SQL, RBAC, MFA e revogação. A chamada de controle com transcodificação, re-INVITE e rollback passou na mesma VM. [Controles da candidata](docs/installation/v0.1.0-qualification-report.md#controles-administrativos-instalados-em-bb730d8d)

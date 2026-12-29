@@ -450,16 +450,17 @@ ladder_v2_context "$ladder_correlation"
             runtime = Path(folder) / launcher.name
             artifact = runtime.with_name("draft.cfg")
             source = launcher.read_text(encoding="utf-8").replace("deferred_pair_release=0", "deferred_pair_release=1", 1)
-            for version in (1, 2):
+            for version in (1, 2, 3, 4):
                 runtime.write_text(source.replace("fixed_codec_deferred_release=0",
                                                   f"fixed_codec_deferred_release={version}", 1), encoding="utf-8")
+                reliable_guard = 69 if version >= 2 else 0
                 cases = (("canonical module", module, 0),
-                         ("missing module", "", 69 if version == 2 else 0),
-                         ("duplicate module", module * 2, 69 if version == 2 else 0),
+                         ("missing module", "", reliable_guard),
+                         ("duplicate module", module * 2, reliable_guard),
                          ("manual PRACK", module + 'modparam("b2b_entities", "passthru_prack", 0)\n',
-                          69 if version == 2 else 0),
+                          reliable_guard),
                          ("codec transition", module + 'modparam("rtp_relay", "codec_transition_reoffers", 1)\n',
-                          69 if version == 2 else 0),
+                          reliable_guard),
                          ("manual reliable media", module + 'modparam("rtp_relay", "codec_reliable_reoffers", 1)\n', 69),
                          ("manual recovery", module + 'modparam("rtp_relay", "codec_recovery_reoffers", 1)\n', 69))
                 for scenario, prefix, expected in cases:

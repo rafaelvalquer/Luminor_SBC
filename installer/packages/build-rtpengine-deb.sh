@@ -16,7 +16,10 @@ if [[ $version == *+w2deferred* ]]; then
 fi
 capability=negotiated-v2
 if [[ ${4:-} == --rtcp-w2-deferred ]]; then
-    if [[ ${LUMINOR_RTPENGINE_NEGOTIATED_V3:-0} == 1 ]]; then
+    if [[ ${LUMINOR_RTPENGINE_NEGOTIATED_V4:-0} == 1 ]]; then
+        version+=+w2deferred3
+        capability=negotiated-v4
+    elif [[ ${LUMINOR_RTPENGINE_NEGOTIATED_V3:-0} == 1 ]]; then
         version+=+w2deferred2
         capability=negotiated-v3
     else

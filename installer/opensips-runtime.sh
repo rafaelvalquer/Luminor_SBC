@@ -341,11 +341,11 @@ esac
 opus_requirements=$(LC_ALL=C awk '$0 == "# luminor-requires: fixed-transcode-opus-v3" { count++ } END { print count+0 }' "$config")
 if [[ $opus_requirements != 0 || $mode == --check-opus-v3-artifact ]]; then
     opus_manifest=$(dirname -- "$0")/b2b-fixed-opus-v3.sha256
-    if [[ $opus_requirements != 1 || $w2_deferred != 1 || $fixed_codec_deferred_release != 3 ||
+    if [[ $opus_requirements != 1 || $w2_deferred != 1 || $fixed_codec_deferred_release != [34] ||
           ! -f $opus_manifest || -L $opus_manifest ||
           $(stat -c '%u:%g:%a:%h' -- "$opus_manifest") != 0:0:644:1 ]] ||
        ! cmp -s -- "$opus_manifest" "$release_manifest"; then
-        echo 'Fixed Opus transcoding requires the approved negotiated-v3 W2 pair and its activation' >&2
+        echo 'Fixed Opus transcoding requires an approved Opus-capable W2 pair and its activation' >&2
         exit 69
     fi
     if [[ $mode == --check-opus-v3-artifact ]]; then
@@ -353,7 +353,7 @@ if [[ $opus_requirements != 0 || $mode == --check-opus-v3-artifact ]]; then
         exit 0
     fi
 fi
-if [[ $w2_deferred == 1 && $fixed_codec_deferred_release != [123] ]] &&
+if [[ $w2_deferred == 1 && $fixed_codec_deferred_release != [1234] ]] &&
     LC_ALL=C grep -Eq \
     '^# luminor-requires: fixed-transcode-policy-v1$|^[[:space:]]*b2b_reject_policy_answer\(\);[[:space:]]*$' -- "$config"; then
     echo 'Fixed transcoding profiles require support in RTCP W2 deferred reoffers' >&2
@@ -382,7 +382,7 @@ render_w2() {
     LC_ALL=C awk -v enabled="$enabled" -v journal="$w2_journal" -v storage="$w2_storage" \
         -v combined="$w2_deferred" -v codec_release="$fixed_codec_deferred_release" '
         BEGIN {
-            reliable = combined && (codec_release == 2 || codec_release == 3)
+            reliable = combined && (codec_release >= 2 && codec_release <= 4)
             observations = "modparam(\"rtp_relay\", \"media_observations\", 1)"
             media = "    subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\", \"flatstore:" storage "/routing/events.log\");"
         }
