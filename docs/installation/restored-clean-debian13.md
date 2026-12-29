@@ -1,5 +1,24 @@
 # Restauração integrada em Debian 13 limpo
 
+## Restauração da W2 v5 a partir do próprio ensaio
+
+A segunda VM Debian 13 no Ryzen instalou o arquivo W2 v5 do manifesto `53499f7a` e montou em somente leitura o backup da sequência SSH e Console da primeira VM. A tentativa com digest incorreto preservou o estado verificado. Com o digest correto, os três arquivos de configuração e as dez tabelas do PostgreSQL conferiram com a captura. O SHA-256 do disco de backup permaneceu idêntico. [Captura da origem](v0.1.0-qualification-report.md#instalação-e-captura-da-w2-v5-no-ryzen)
+
+A chamada PCMA após o restore recebeu 503 da rota primária e 200 da alternativa, entregou oito pacotes RTP em cada direção e RTCP bilateral, completou BYE com 200 e deixou zero sessões no relay. A nova chamada preservou o histórico e elevou a contagem de cinco para seis sessões, de 27 para 34 CDRs e de sete para nove tentativas de roteamento.
+
+Os 32 pacotes distribuídos conferiram nas duas VMs. O inventário completo do destino contém 501 pacotes, e o da origem com as ferramentas de instalação por SSH contém 509. Duas gerações do SBOM CycloneDX 1.5 do destino passaram a validação de schema e produziram bytes idênticos, com 606 componentes.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Índice do ensaio encadeado | `75c5930797b036149ee5a891436e7a75d6f9a1995752c1b52676ac9bc0c5aa99` |
+| Índice do destino | `7b0bb91507678013ea984dde66779ade84eda8735d4c13277dc0277d65070f8e` |
+| PCAP da chamada após o restore | `ef3bf95738ccf14436084809d1b9caf084350f0fca1cc530b407e9bfff90ee5a` |
+| Inventário instalado do destino | `e2442916009a62ee6619f2826d162d73c16df5f3bf9c8547e3f7cca36a698ce7` |
+| SBOM instalado do destino | `f3ed990f74210db07c91c551082eba4b7de601a4cf9449c5b95abeb0ec547a61` |
+| `INSTALLED-SBOM.sha256` | `f6ca2d11250927ceb4f28e2804b1dc1e490fa38d3bf1a880825c394c23c0dfb5` |
+
+As evidências ficam em `LuminorP7Recovery:/root/luminor-p7/v010-g722-v5-integrated.rTsz2r`. A cópia de entrega inclui o inventário do destino, o SBOM instalado e seu índice.
+
 ## Snapshot integral da candidata 85ad1e3f
 
 A VM de origem Debian 13 QEMU offline instalou o manifesto `85ad1e3f` no Ryzen, durante a janela exclusiva coordenada pela trava da campanha. O ensaio confirmou a ausência dos emissores opcionais durante o mascaramento do spool e sua retomada após reativá-lo. A captura incluiu a recusa por quota, o histórico de codecs, a configuração Alpha, os journals, as filas e o PostgreSQL. O manifesto de snapshot no formato 2 registrou duas sessões, sete eventos CDR, 13 mensagens SIP Ladder, duas tentativas e duas janelas RTCP, com zero conflitos e observações RTCP na captura.

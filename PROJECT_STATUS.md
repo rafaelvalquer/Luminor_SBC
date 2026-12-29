@@ -2,7 +2,7 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
-No Ryzen, a VM de origem instalou a W2 v5 pelo arquivo de entrega e passou SSH, Console, publicação e rollback de política, continuidade de chamadas e captura do backup. O inventário dos 509 pacotes instalados gerou duas cópias idênticas do SBOM CycloneDX. A restauração do mesmo backup em outra VM tem prova própria. Os commits `3789c11d` e `68700841` passaram no Quality First. [Prova da origem](docs/installation/v0.1.0-qualification-report.md#instalação-e-captura-da-w2-v5-no-ryzen)
+No Ryzen, a VM de origem instalou a W2 v5 pelo arquivo de entrega e passou SSH, Console, publicação e rollback de política, continuidade de chamadas e captura do backup. A segunda VM recusou o digest incorreto sem alterar o estado verificado, restaurou três arquivos e dez tabelas e completou failover PCMA com RTP, RTCP e zero sessões residuais. O inventário dos 501 pacotes do destino gerou duas cópias idênticas do SBOM CycloneDX. Os commits `3789c11d` e `68700841` passaram no Quality First. [Prova da origem](docs/installation/v0.1.0-qualification-report.md#instalação-e-captura-da-w2-v5-no-ryzen) · [Restauração e SBOM](docs/installation/restored-clean-debian13.md#restauração-da-w2-v5-a-partir-do-próprio-ensaio)
 
 O teste contínuo de estabilidade de 72 horas está dispensado para o aceite da v0.1.0. Os resultados parciais ficam disponíveis como evidência histórica. [Critério 43](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
 
