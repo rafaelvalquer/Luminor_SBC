@@ -1566,6 +1566,19 @@
     "residual_sessions": 0,
     "capacity_eligible": false
   },
+  "hostinger_readonly_preflight_20261229": {
+    "classification": "BLOCKED_DISK",
+    "cpu_model": "AMD EPYC 9355P 32-Core Processor",
+    "vcpus": 4,
+    "threads_per_core_reported": 1,
+    "hypervisor": "KVM",
+    "kernel": "6.12.118+deb13-amd64",
+    "persistent_free_kib": 914040,
+    "persistent_other_data_volume_mounted": false,
+    "profile_f_required_mib": 2319,
+    "free_inodes": 12610951,
+    "load_started": false
+  },
   "hostinger_profile_f_archive_preflight": {
     "classification": "PASS_ARCHIVE_AND_FIRST_ARM_PREFLIGHT",
     "disk_available_kib": 972072,

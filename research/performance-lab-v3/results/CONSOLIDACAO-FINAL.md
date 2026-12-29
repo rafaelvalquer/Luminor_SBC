@@ -297,6 +297,8 @@ Em quatro vCPUs, os pontos completos aprovados do Bridge equivalem a 188 chamada
 
 ### Hostinger, duas vCPUs SBC e duas para geração
 
+O preflight de leitura confirma quatro vCPUs AMD EPYC 9355P, KVM, kernel Debian `6.12.118+deb13-amd64` e 893 MiB livres no volume de dados. O Perfil F pede 2.319 MiB e não há outro volume de dados persistente montado. A VPS segue bloqueada para a carga até disponibilizar espaço. [Manifesto](../EXECUTION_STATE.json)
+
 | Modalidade | Legado A a 10 CAPS | CPU e RSS no legado A | Qualidade amostral no legado | Candidata e situação |
 | --- | --- | --- | --- | --- |
 | Bridge | c2000, 3×1800 s | 82,776–88,143%, 301,76–316,69 MiB | SIP p99 30,473–137,038 ms. RTP p99 11,051–48,399 ms, zero perdas amostrais | Sem par monomodo da candidata. Gerador historicamente até 94,889% |
