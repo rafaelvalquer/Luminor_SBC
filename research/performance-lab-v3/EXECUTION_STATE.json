@@ -6178,6 +6178,23 @@
     "same_window_counts_wire_and_offline": true,
     "counts_include_preroll": true
   },
+  "rc2_cross_variant_tonal_control": {
+    "classification": "REPRODUCED_FAIL_BOTH",
+    "streams_compared": 16,
+    "identical_payload_streams": 16,
+    "matching_g729_egress_frames": 5800,
+    "faults_per_variant": 10,
+    "same_failure_windows": true,
+    "private_capture_comparison": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-optimized.561135a8/rc2-cross-variant-offline-diagnostic.json",
+    "capture_comparison_sha256": "09bdcad89839c0374a13389d733ec0c3676b79023c58cb256d1f775717995e65",
+    "private_offline_level_control": "E:/Luminor-SBC-evidence/rc2-offline-level-control-v2.dab711ec/level-control.json",
+    "level_control_sha256": "531acefff6ab343e7e80de4c6ebd7d5c751b5d775524359da2d93c6c07d04ad1",
+    "tested_frequencies_hz": [800, 1040],
+    "level_ratios": [0.125, 0.25, 0.5, 0.75, 1, 1.25],
+    "native_encoder_and_decoder_equivalent_in_all_level_controls": true,
+    "levels_below_native_tonal_gate": {"800": [0.5, 1], "1040": [1]},
+    "g729_canary_gate_changed": false
+  },
   "rc2_synthetic_voice_fixture": {
     "classification": "PASS_OFFLINE_CODEC_FIXTURE",
     "scope": "supplement_without_replacing_tonal_gate",
