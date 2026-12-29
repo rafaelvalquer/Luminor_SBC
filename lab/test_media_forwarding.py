@@ -132,6 +132,33 @@ class MediaForwardingTest(unittest.TestCase):
             self.assertEqual(json.loads(result.stdout), {
                 "media_bind": "192.0.2.20", "w2_rtp": "20000-20199", "standard_rtp": "20400-20599",
             })
+            signaling = Path(directory) / "opensips.cfg"
+            signaling.write_text("socket=hep_udp:127.0.0.1:9061\nsocket=udp:127.0.0.1:15060\n"
+                                 "socket=udp:192.0.2.20:5060 as 198.51.100.20:5060\n"
+                                 "socket=tls:192.0.2.20:20400\n"
+                                 "socket=udp:192.0.2.21:20000\n", encoding="utf-8")
+            result = subprocess.run(args + ["--signaling-config", str(signaling)], check=True,
+                                    text=True, capture_output=True)
+            self.assertEqual(json.loads(result.stdout)["sip_listeners"],
+                             ["udp:192.0.2.20:5060", "tls:192.0.2.20:20400", "udp:192.0.2.21:20000"])
+            for socket_line, error in (
+                ("socket=udp:192.0.2.20:20000", "overlaps an RTP range"),
+                ("socket=udp:192.0.2.20:20599", "overlaps an RTP range"),
+                ("socket=udp:192.0.2.21:2224", "uses an NG control port"),
+                ("socket=udp:0.0.0.0:5060", "specific IPv4 bind"),
+                ("socket=udp:[::]:5060", "compiled IPv4 SIP socket"),
+                ("socket=udp:192.0.2.20:5060 as 127.0.0.1:5060", "invalid advertised"),
+                ("socket=udp:192.0.2.20:5060 as 198.51.100.20:999", "invalid advertised"),
+                ('include_file "other.cfg"\nsocket=udp:192.0.2.20:5060', "self-contained"),
+                ("socket=udp:127.0.0.1:15060", "non-loopback SIP socket"),
+            ):
+                with self.subTest(socket=socket_line):
+                    signaling.write_text(socket_line + "\n", encoding="utf-8")
+                    invalid = subprocess.run(args + ["--signaling-config", str(signaling)],
+                                             text=True, capture_output=True)
+                    self.assertNotEqual(invalid.returncode, 0)
+                    self.assertEqual(invalid.stdout, "")
+                    self.assertIn(error, invalid.stderr)
             for content, error in (
                 (secondary.replace("20400", "20199"), "ranges overlap"),
                 (secondary.replace("20400", "2224"), "avoid the NG"),

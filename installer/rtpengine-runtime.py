@@ -119,7 +119,41 @@ def pair_rtp_range(section):
     return low, high
 
 
-def media_pair(primary_path, standard_path):
+def sip_sockets(path, media_bind, rtp_ranges):
+    sockets = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if re.match(r"(?:include_file|import_file)\b", line):
+            raise ValueError("the compiled SIP socket inventory must be self-contained")
+        if not re.match(r"socket\s*=", line):
+            continue
+        if line == "socket=hep_udp:127.0.0.1:9061":
+            continue
+        match = re.fullmatch(r"socket=(udp|tcp|tls):([0-9.]+):([0-9]{1,5})(?: as ([0-9.]+):([0-9]{1,5}))?", line)
+        if match is None:
+            raise ValueError("expected a compiled IPv4 SIP socket directive")
+        transport, host, port_text, alias_host, alias_port = match.groups()
+        address, port = IPv4Address(host), int(port_text)
+        if address.packed[0] == 0 or address.is_multicast or address.is_reserved or not 1 <= port <= 65535:
+            raise ValueError("the compiled SIP socket requires a specific IPv4 bind and valid port")
+        if alias_host is not None:
+            alias = IPv4Address(alias_host)
+            if (alias.packed[0] == 0 or alias.is_multicast or alias.is_reserved or alias.is_loopback
+                    or alias.is_link_local or not 1024 <= int(alias_port) <= 65535):
+                raise ValueError("the compiled SIP socket has an invalid advertised address or port")
+        if transport == "udp":
+            if port in (2223, 2224):
+                raise ValueError("a compiled SIP socket uses an NG control port")
+            if host == media_bind and any(low <= port <= high for low, high in rtp_ranges):
+                raise ValueError("a compiled SIP socket overlaps an RTP range on the media bind")
+        if not address.is_loopback:
+            sockets.append(f"{transport}:{address}:{port}")
+    if not sockets:
+        raise ValueError("the compiled profile requires a non-loopback SIP socket")
+    return list(dict.fromkeys(sockets))
+
+
+def media_pair(primary_path, standard_path, signaling_path=None):
     primary, standard = map(read_pair_config, (primary_path, standard_path))
     validate_media_policy(primary)
     validate_deferred_media(primary)
@@ -145,8 +179,12 @@ def media_pair(primary_path, standard_path):
     standard_low, standard_high = pair_rtp_range(standard)
     if w2_low <= standard_high and standard_low <= w2_high:
         raise ValueError("the W2 and Standard RTP ranges overlap")
-    return {"media_bind": bind, "w2_rtp": f"{w2_low}-{w2_high}",
-            "standard_rtp": f"{standard_low}-{standard_high}"}
+    resources = {"media_bind": bind, "w2_rtp": f"{w2_low}-{w2_high}",
+                 "standard_rtp": f"{standard_low}-{standard_high}"}
+    if signaling_path is not None:
+        ranges = ((w2_low, w2_high), (standard_low, standard_high))
+        resources["sip_listeners"] = sip_sockets(signaling_path, bind, ranges)
+    return resources
 
 
 def command(config, mode, instance=None):
@@ -223,11 +261,15 @@ def main():
     selection.add_argument("--rc2", choices=("reference", "optimized"))
     selection.add_argument("--check-standard-pair", type=Path, metavar="STANDARD_CONF",
                            help="validate both relay files and print their RTP resources")
+    parser.add_argument("--signaling-config", type=Path, metavar="OPENSIPS_CFG",
+                        help="check compiled SIP sockets with the relay pair")
     parser.add_argument("config", type=Path)
     args = parser.parse_args()
+    if args.signaling_config is not None and args.check_standard_pair is None:
+        parser.error("--signaling-config requires --check-standard-pair")
     if args.check_standard_pair is not None:
         try:
-            print(json.dumps(media_pair(args.config, args.check_standard_pair)))
+            print(json.dumps(media_pair(args.config, args.check_standard_pair, args.signaling_config)))
         except (ConfigError, OSError, ValueError) as error:
             parser.exit(1, f"RTPengine pair: {error}\n")
         return
