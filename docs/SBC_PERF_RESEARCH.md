@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A consulta SSH de infraestrutura encontrou quatro vCPUs e 101.890 MiB livres na Hostinger, com as unidades de produção luminor-sbc-signaling e luminor-sbc-media ativas. O levantamento não alterou os serviços. A Lightsail respondeu com duas vCPUs, 709.360 KiB de memória disponível e 1.313 MiB de disco livre. Há SIPp e tcpdump nos dois hosts. Nenhuma carga ou transferência foi executada. A qualificação do gerador externo e do enlace privado permanece pendente.
+
 O preflight offline do PCMU 2×2 c848/90 s a 10 CAPS passou com a revisão ec5e037c, preservando o gerador SIPp 3.7.9, quatro shards e o perfil do c800 aprovado. Os hashes do executável, do runner e dos insumos de mídia e serviços foram conferidos. O launcher recusou a revisão errada e opções conflitantes. A reserva do recorder é de 6.078.464.000 bytes. A carga continua pendente, após o fechamento da contraprova PCMA e com janela exclusiva. O c900 excedeu 5 ms em recorte íntegro antes de a rodada ficar inválida pelo observador.
 
 O executor da contraprova PCMA 2×2 c1248/150 s a 10 CAPS concluiu 2.800 chamadas, sem falhas ou resíduos, com 1.249,013 ativas em média. Os p99 RTP de ida/volta foram 4,665/3,246, 3,345/3,576 e 3,124/3,205 ms, sem descartes ou recortes truncados. O spool registrou nice 5 na partida e na sustentação. CPU SBC 43,824%, gerador 42,003%, RSS 409,09 MiB e SIP p99 10,635 ms. O executor marcou PASS. A aprovação de capacidade e a atribuição causal ao nice 5 ainda não foram demonstradas.

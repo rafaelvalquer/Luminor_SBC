@@ -1,4 +1,21 @@
 {
+  "remote_generator_readonly_inventory": {
+    "classification": "SSH_READONLY_PASS_CAPACITY_UNQUALIFIED",
+    "hostinger": {
+      "cpus": 4,
+      "disk_available_mib": 101890,
+      "sbc_signaling_and_media_units_active": true,
+      "kernel": "6.12.122+deb13-amd64"
+    },
+    "lightsail": {
+      "cpus": 2,
+      "memory_available_kib": 709360,
+      "disk_available_mib": 1313,
+      "kernel": "6.12.116+deb13-cloud-amd64"
+    },
+    "load_started": false,
+    "remaining": "AUTHORISED_PRIVATE_LINK_AND_GENERATOR_CAPACITY"
+  },
   "schema": 1,
   "legacy_competition_campaign": {
     "historical_commit": "3dc3922265982c3d118e52e5fbaa35b042e61593",
