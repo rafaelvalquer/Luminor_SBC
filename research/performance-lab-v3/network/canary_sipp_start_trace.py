@@ -29,6 +29,7 @@ source.mkdir(mode=0o700)
 
 sys.path.insert(0, str(repo / 'benchmarks/capacity-cps10/generator'))
 from scenarios import render_uac, render_uas
+from sipp_start_probe import playback_offset
 from rtp_analysis import _iter_pcap, _ipv4_udp
 
 def digest(path):
@@ -43,7 +44,7 @@ def offset():
         intervals.append((wall - last, wall - first))
     return min(intervals, key=lambda pair: pair[1] - pair[0])
 
-assert digest(sipp) == 'd903da291250c18eaad8ae3f06bc2783797c00af65c5a7f8024aa70264ff58a8'
+probe_offset = playback_offset(sipp)
 sp.run(['ip','link','set','lo','up'], check=True)
 for role in ('uac','uas'):
     xml = render_uac('G729') if role == 'uac' else render_uas('G729', 5000)
@@ -90,7 +91,7 @@ with ExitStack() as stack:
         time.sleep(0.05)
     else:
         raise RuntimeError('UAS sem socket de escuta')
-    probe = launch([helper,uas.pid,pmu,sipp,'72cc0'],'probe',stdin=sp.PIPE,stdout=sp.PIPE)
+    probe = launch([helper,uas.pid,pmu,sipp,probe_offset],'probe',stdin=sp.PIPE,stdout=sp.PIPE)
     ready(probe.stdout,'ready')
     uac = launch([sipp,'127.0.0.3:15060','-sf','uac.xml','-i','127.0.0.2','-p','15060','-mi','127.0.0.2',
                   '-min_rtp_port','24100','-max_rtp_port','24147','-m','1','-d','1160','-timeout','10s','-nostdin'],'uac')

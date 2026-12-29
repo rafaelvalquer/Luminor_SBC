@@ -37,6 +37,7 @@ import rtp_analysis  # noqa: E402
 import scenarios  # noqa: E402
 import sharding  # noqa: E402
 import sip_analysis  # noqa: E402
+import sipp_start_probe  # noqa: E402
 import system_sampler  # noqa: E402
 
 UAC_IP = "192.168.56.10"
@@ -736,9 +737,13 @@ def main() -> int:
         args.machine != "ryzen-wsl2-native" or mode != "passthrough_g729" or not args.p4_full_services
         or (args.calls, args.window, args.caps, args.p4_instances) != (32, 30, 10, 4)
         or not args.p4_rtp_quiet or args.tcpdump_cpu is None or not args.sipp_start_probe[1].isdigit()
-        or digest(args.sipp) != "d903da291250c18eaad8ae3f06bc2783797c00af65c5a7f8024aa70264ff58a8"
     ):
         parser.error("A sonda SIPp exige o canário nativo G.729 4×1 c32/30 s, 10 CAPS e SIPp qualificado.")
+    if args.sipp_start_probe:
+        try:
+            sipp_probe_offset = sipp_start_probe.playback_offset(args.sipp)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
     if args.p4_full_services and (mode not in P4_MODES or args.p4_instances not in (1, 2, 4)
                                   or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) != 4):
         parser.error("--p4-full-services exige P4 por trunk sem transcodificação com quatro CPUs do SBC")
@@ -1503,7 +1508,7 @@ def main() -> int:
 
         if args.sipp_start_probe:
             helper, pmu_type = args.sipp_start_probe
-            result["sipp_start_probe"] = {"clock": "CLOCK_MONOTONIC", "offset_hex": "72cc0",
+            result["sipp_start_probe"] = {"clock": "CLOCK_MONOTONIC", "offset_hex": sipp_probe_offset,
                                           "helper_sha256": digest(Path(helper)), "uas": {}}
             for name in uas_names:
                 pid = processes[name].pid
@@ -1511,7 +1516,7 @@ def main() -> int:
                     raise RuntimeError(f"O PID de {name} não executa o SIPp qualificado")
                 label = f"{name}_start_probe"
                 trace = out / f"{label}.tsv"
-                probe = spawn(label, [helper, str(pid), pmu_type, str(args.sipp), "72cc0"],
+                probe = spawn(label, [helper, str(pid), pmu_type, str(args.sipp), sipp_probe_offset],
                               trace.name, [args.tcpdump_cpu], stdin=subprocess.PIPE, clean_libs=True)
                 deadline = time.monotonic() + 3.0
                 while not trace.read_bytes().startswith(b"ready\n"):
