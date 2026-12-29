@@ -1514,6 +1514,9 @@
   "ryzen_pcmu_c848_followup": {
     "classification": "RUNNING_LEGACY_NATIVE_LOCK",
     "executor_session": 25939,
+    "audit_queue_session": 79092,
+    "audit_launcher_sha256": "769d3fb618a683cc82333df9f6a04561cbea53fbcaeb0dc2a06067730a61ecd8",
+    "audit_waiter_sha256": "86641afe77119609d23b3cae6557329ea31f74405152071424e5009ec8308988",
     "run_stamp": "20261229-205218",
     "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/pcmu-c848-w90-2x2-followup-20261229-205218",
     "revision": "ec5e037c71aa3487e1bf3f6ecc157c746655f0fb",

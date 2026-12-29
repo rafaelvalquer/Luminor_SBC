@@ -1,5 +1,7 @@
 # Próxima ação
 
+O PCMU c848 alcançou 849 sessões NG ativas em uma amostra, com 424/425 por daemon e 66 observações locais quiet. A sessão 79092 aguarda o fechamento da captura e dos observadores para revisar SIP/NG, RTP PT0, CDR e elegibilidade. A auditoria usa a revisão ec5e037c e a mesma trava exclusiva da carga.
+
 O canário G.729 de ordem SIP/NG c32/30 s passou em 384 pares de diálogos e 768 transações, com vínculo por TID e bytes e sem inversões ou empates no BPF ou PCAP. A inversão observada em c2000 e PCMA c1248 não foi reproduzida nessa escala. Após a liberação da trava, iniciou PCMU 2×2 c848/90 s a 10 CAPS na sessão 25939, com os insumos da revisão ec5e037c e referência c800 conferidos.
 
 O canário de ordem SIP/NG G.729 4×1 c32/30 s a 10 CAPS iniciou na sessão 81762 após a regressão liberar a bancada. O preflight conferiu os dez insumos da revisão 784e4b71. Foram observados quatro RTPengines e oito SIPp, com monitor local quiet. A sessão 73445 aguarda o fechamento dos artefatos antes de conferir o vínculo de processo e a ordem das capturas. O canário tem escopo diagnóstico.
