@@ -1,5 +1,7 @@
 # Próxima ação
 
+A contraprova passiva G.729 RC.1 4×1 iniciou 2.000 chamadas por 300 s a 10 CAPS na revisão 2809043d. O coletor ETH_P_ALL com relógio BPF está na CPU 8, com quatro RTPengines e oito SIPp observados. Os insumos, a referência c1640/600 s e 62 testes offline passaram. A sessão 72310 executa a carga e a sessão 70346 aguarda a captura fechada para conferir SIP/NG, RTP, áudio, CDR e cobertura. O perfil passivo é diagnóstico e a comparação de capacidade exclui esse braço.
+
 O replay G.729 RC.1 4×1 c32/30 s a 10 CAPS com ETH_P_ALL vinculou 384 diálogos e 768 transações por TID e bytes, sem inversões nem empates no BPF ou PCAP. O controle ETH_P_IP também passou nesse patamar. A divergência do c2000 não se reproduziu nessa carga e a validade daquele resultado permanece inalterada. A investigação segue pela qualificação do coletor passivo sob carga sem a interposição diagnóstica no OpenSIPS.
 
 O diagnóstico UDP/tracefs Bridge 4×1 c32/30 s a 10 CAPS na revisão 548b0a45 passou no SBC completo. Foram 384 concluídas, zero falhas ou resíduos e SIP p99 de 2,185 ms. A NG 22252 publicou 2.720 de 131.072 slots, sem overflow. O PCAP teve 12.499 registros e zero descartes. O replay vinculou 947 identidades em cada etapa interna e mediu 532 trajetos UDP completos. Os cinco ingressos mais lentos não coincidiram com a maior espera pronta do poller nesse recorte. A qualidade do recorte permite usar a sonda para investigar a pausa. A capacidade e a causalidade sob carga alta permanecem sem conclusão.

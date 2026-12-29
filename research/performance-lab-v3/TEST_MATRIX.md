@@ -6,6 +6,7 @@ O modo serial do executor nativo passou a verificação de sintaxe e três casos
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.729 RC.1 4×1 c2000/300 s ETH_P_ALL passivo | DIAGNÓSTICO EM EXECUÇÃO | 10 CAPS, mesma referência c1640/600 s e replay exclusivo preparado. [Manifesto](EXECUTION_STATE.json) |
 | G.729 RC.1 4×1 c32/30 s ETH_P_ALL | PASS DIAGNÓSTICO | 384 diálogos e 768 transações, zero inversões ou empates no BPF e no PCAP. [Manifesto](EXECUTION_STATE.json) |
 | Bridge nativo 4×1 c32/30 s, sonda UDP e tracefs | PASS DIAGNÓSTICO SBC COMPLETO | 2.720 slots utilizados sem overflow e 532 trajetos UDP completos. Três replays aprovados. [Manifesto](EXECUTION_STATE.json) |
 | PCMU 2×2 c848/90 s a 10 CAPS | PASS INDEPENDENTE, EXPERIMENTAL | 1.800 concluídas, 30.528.002 registros, zero perda, duplicação ou reordenação, p99 RTP direcional de até 2,615 ms, SIP/NG e CDR aprovados. [Manifesto](EXECUTION_STATE.json) |
