@@ -35,20 +35,45 @@ def inspect_rc1_revision(bridge, result):
     if not result["p4"].get("rc1_ports") or not (expected and effective and manifest.is_file() and marked):
         raise ValueError("selo ou configuração efetiva RC.1 ausente ou incompatível com o perfil")
     sys.path.insert(0, str(REPO / "research/performance-lab-v3/multi-instance"))
+    from rc1_admission import CFGUTILS
     from rc1_revision import verify_effective_config, verify_revision
 
     sealed = (bridge / "opensips.rc1.cfg").read_bytes()
+    revision = read_json(manifest)
+    topology = revision["media"]
+    cfgutils = None
+    admission = result["p4"].get("rc1_admission")
+    if "admission" in revision or admission is not None:
+        cfgutils = result["p4_full_services"]["component_sha256"][CFGUTILS]
+        inputs = (bridge.parent / "native-inputs.txt").read_text(encoding="utf-8")
+        mi_hashes = re.findall(r"(?m)^rc1_mi_datagram_sha256 ([0-9a-f]{64})$", inputs)
+        private_mi = (
+            rb'\nloadmodule "/scratch/mi_datagram\.so"\n'
+            rb'modparam\("mi_datagram", "socket_name", "/tmp/p4-services-[a-z0-9_]+/sip/server\.sock"\)\n'
+            rb'modparam\("mi_datagram", "unix_socket_mode", 0600\)\n'
+        )
+        if (not isinstance(admission, dict) or admission.get("closed_on_start") is not True
+                or admission.get("closed_invite_status") != 503
+                or admission.get("opened_after_ng_ready") is not True
+                or admission.get("cfgutils_sha256") != cfgutils
+                or admission.get("ng_ports") != sorted(d["ng_port"] for d in topology["daemons"])
+                or mi_hashes != [admission.get("mi_datagram_sha256")]
+                or len(re.findall(private_mi, artifact)) != 1):
+            raise ValueError("prova de abertura da admissão RC.1 incompatível com o selo")
     verify_revision((bridge / "profile.json").read_bytes(), (bridge / "opensips.base.cfg").read_bytes(),
                     sealed, manifest.read_bytes(), expected, result["parameters"]["sbc_cpus"],
-                    result["hashes_inputs"], cdr_nice=result["p4_full_services"].get("cdr_nice", 0))
+                    result["hashes_inputs"], cdr_nice=result["p4_full_services"].get("cdr_nice", 0),
+                    admission_cfgutils_sha256=cfgutils)
     if digest(cfg) != effective or effective != result["config_sha256"]:
         raise ValueError("configuração efetiva RC.1 diverge da rodada auditada")
     verify_effective_config(sealed, artifact)
-    topology = read_json(manifest)["media"]
     if (result["p4"]["daemons"] != topology["daemons"]
             or result["p4"]["ingress_trunk_sets"] != topology["trunk_sets"]):
         raise ValueError("topologia observada diverge da revisão RC.1 selada")
-    return {"rc1_revision_sha256": expected, "rc1_effective_config_sha256": effective}
+    proof = {"rc1_revision_sha256": expected, "rc1_effective_config_sha256": effective}
+    if admission is not None:
+        proof["rc1_admission"] = admission
+    return proof
 
 
 def reject_observed_host_contention(path, window, *, require_coverage=False, native=False, external=False):

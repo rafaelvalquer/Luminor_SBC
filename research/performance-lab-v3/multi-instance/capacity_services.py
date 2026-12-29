@@ -87,7 +87,7 @@ class CapacityServices:
                                         if not path.is_symlink() and path.is_file()}}
         self._directory = None
 
-    def configure(self, cfg_path):
+    def configure(self, cfg_path, *, rc1_mi_module=None):
         """Acrescenta CDR após o render P4 e prepara a cópia legível pelo publisher SIP."""
         if self._directory is not None:
             raise RuntimeError("Perfil completo já configurado.")
@@ -107,6 +107,9 @@ class CapacityServices:
             self.agent_socket = self._directory / "agent" / "control.sock"
             self.sip_config = self._directory / "sip" / "opensips.cfg"
             self.sip_pid = self._directory / "sip" / "opensips.pid"
+            self.rc1_mi_server = None
+            if rc1_mi_module is not None:
+                self.rc1_mi_server = self.sip_config.parent / "server.sock"
             self.journal = self._directory / "journal" / "cdr.log"
             self.journal.touch(mode=0o640, exist_ok=False)
             os.chown(self.journal, PUBLISHER_ID, PUBLISHER_ID)
@@ -125,6 +128,10 @@ class CapacityServices:
                 if config.count(anchor) != 1:
                     raise ValueError(f"Módulo CDR ausente ou repetido na configuração P4: {name}")
                 config = config.replace(anchor, f'loadmodule "{library}"', 1)
+            if self.rc1_mi_server is not None:
+                from rc1_admission import attach_lab_mi
+
+                config = attach_lab_mi(config, rc1_mi_module, self.rc1_mi_server)
             self.sip_config.write_text(config, encoding="utf-8")
             os.chown(self.sip_config, 0, PUBLISHER_ID)
             self.sip_config.chmod(0o640)

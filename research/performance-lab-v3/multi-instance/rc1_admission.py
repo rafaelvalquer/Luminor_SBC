@@ -3,6 +3,8 @@ import argparse
 from pathlib import Path
 import runpy
 import re
+import socket
+import subprocess
 import sys
 
 from rc1_revision import MARKER
@@ -124,6 +126,39 @@ def change_switch(server, value):
         raise ValueError("MI não confirmou o estado solicitado da admissão")
 
 
+def attach_lab_mi(config, module, server):
+    anchor = f'loadmodule "{CFGUTILS}"\n'
+    if (config.count(anchor) != 1 or "mi_datagram" in config or str(module) != "/scratch/mi_datagram.so"
+            or server.name != "server.sock" or len(str(server)) > 107
+            or not re.fullmatch(r"/tmp/p4-services-[a-z0-9_]+/sip/server\.sock", str(server))):
+        raise ValueError("parâmetros inválidos para o MI privado da RC.1")
+    return config.replace(anchor, anchor + f'loadmodule "{module}"\n'
+                          f'modparam("mi_datagram", "socket_name", "{server}")\n'
+                          'modparam("mi_datagram", "unix_socket_mode", 0600)\n', 1)
+
+
+def publisher_switch(prefix, server, action):
+    command = [*prefix, sys.executable, "-B", str(Path(__file__).resolve()),
+               "--mi-action", action, str(server)]
+    return int(subprocess.check_output(command, text=True, timeout=4).strip())
+
+
+def refuse_startup_invite(source, number):
+    if str(LAB) not in sys.path:
+        sys.path.append(str(LAB))
+    sip = runpy.run_path(str(LAB / "sip_cancel.py"))
+    packet, headers, uri, call_id = sip["invite"](number, source, media_port=23000)
+    header, body = packet.decode("ascii").split("\r\n\r\n", 1)
+    body = body.replace("RTP/AVP 8", "RTP/AVP 18").replace("rtpmap:8 PCMA/8000", "rtpmap:18 G729/8000")
+    packet = sip["wire"](header.split("\r\n")[:-1], body)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as caller:
+        caller.settimeout(3)
+        caller.bind((source, 5060))
+        caller.connect(sip["SBC"])
+        caller.send(packet)
+        sip["finish"](caller, (packet, headers, uri, call_id), 503, CLOSED_REASON)
+
+
 def close_with_pending_invite(server, caller, source, number, wait_for):
     sip = runpy.run_path(str(LAB / "sip_cancel.py"))
     if read_switch(server, VARIABLE) != 1 or read_switch(server, WITNESS) != 0:
@@ -184,9 +219,19 @@ def verify_boundary(packets, ports, source, tail_at):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact", type=Path)
-    parser.add_argument("out", type=Path)
+    parser.add_argument("out", type=Path, nargs="?")
+    parser.add_argument("--mi-action", choices=("read", "open"))
     args = parser.parse_args()
     try:
+        if args.mi_action is not None:
+            if args.out is not None or args.artifact.name != "server.sock":
+                parser.error("informe apenas o socket de controle MI")
+            if args.mi_action == "open":
+                change_switch(args.artifact, 1)
+            print(read_switch(args.artifact, VARIABLE))
+            return
+        if args.out is None:
+            parser.error("informe o arquivo de saída do renderizador")
         content = render_closed(args.artifact.read_bytes())
         with args.out.open("xb") as output:
             output.write(content)

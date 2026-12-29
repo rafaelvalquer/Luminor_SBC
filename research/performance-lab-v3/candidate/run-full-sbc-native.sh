@@ -31,8 +31,14 @@ fi
 udp_diagnostic=${LUMINOR_NATIVE_UDP_STAGE_DIAGNOSTIC:-0}
 cdr_nice=${LUMINOR_NATIVE_CDR_NICE:-0}
 rc1_ports=${LUMINOR_NATIVE_RC1_PORTS:-0}
+rc1_mi=${LUMINOR_NATIVE_RC1_MI_MODULE:-}
 [[ $rc1_ports == 0 || ( $rc1_ports == 1 && $1 == passthrough_g729 && $4 == 4 &&
    $5 == 10 && $shard_count == 4 && $udp_diagnostic == 0 && -n $external ) ]]
+if [[ -n $rc1_mi ]]; then
+    [[ $rc1_ports == 1 && $2 == 32 && $3 == 30 ]]
+    rc1_mi=$(realpath -e -- "$rc1_mi")
+    [[ -f $rc1_mi && ${rc1_mi##*/} == mi_datagram.so ]]
+fi
 if [[ $cdr_nice != 0 ]] &&
    [[ $cdr_nice != 5 || $1 != passthrough_g729 || $4 != 4 || $5 != 10 || $udp_diagnostic != 0 || -z $external ]]; then
     printf '%s\n' 'O ajuste de prioridade CDR exige G.729 4×1 a 10 CAPS, sem sonda e com observação externa.' >&2
@@ -89,6 +95,9 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
         printf 'rc1_ports 24000–31503\n'
         printf 'rc1_ephemeral_port_range %s–%s\n' "$ephemeral_min" "$ephemeral_max"
     fi
+    if [[ -n $rc1_mi ]]; then
+        printf 'rc1_mi_datagram_sha256 %s\n' "$(sha256sum "$rc1_mi" | cut -d ' ' -f 1)"
+    fi
     sha256sum "$here/run-full-sbc-native.sh" "$evidence/runner.sh" "$sipp" "$runtime/SHA256SUMS"
     sha256sum "$services"/{admin-bootstrap,cdr-spool,management-api,node-agent}
     sha256sum "$console/dist/index.html" "$console/node_modules/playwright/package.json"
@@ -122,6 +131,12 @@ mount -t tmpfs -o size=512m,mode=1777 tmpfs "$root/tmp"
 mount -t tmpfs -o size=160m,mode=1777 tmpfs "$root/dev/shm"
 mount -t tmpfs -o size=96m,mode=755 tmpfs "$root/shared"
 mount -t tmpfs -o size=1024m,mode=755 tmpfs "$root/scratch"
+rc1_mi_guest=
+if [[ -n $rc1_mi ]]; then
+    rc1_mi_guest=/scratch/mi_datagram.so
+    touch "$root$rc1_mi_guest"
+    mount_ro "$rc1_mi" "${rc1_mi_guest#/}"
+fi
 mount -t tmpfs -o size=8m,mode=755 tmpfs "$root/clock-bin"
 
 pg_pid=
@@ -244,7 +259,8 @@ enter sbc "$sbc_cpus" \
     LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
     LUMINOR_DOCKER_ROTATE_RELAY_CPUS=0 LUMINOR_DOCKER_SIP_PROCESS_ORDER=0 LUMINOR_DOCKER_NG_DIAGNOSTIC=0 \
-    LUMINOR_DOCKER_P4_CDR_NICE="$cdr_nice" LUMINOR_DOCKER_P4_RC1_PORTS="$rc1_ports" "${diagnostic_env[@]}" \
+    LUMINOR_DOCKER_P4_CDR_NICE="$cdr_nice" LUMINOR_DOCKER_P4_RC1_PORTS="$rc1_ports" \
+    LUMINOR_DOCKER_P4_RC1_MI_MODULE="$rc1_mi_guest" "${diagnostic_env[@]}" \
     /bin/bash /evidence/runner.sh "$@" > "$evidence/executor.log" 2>&1 &
 trial_pid=$!
 trial_status=0

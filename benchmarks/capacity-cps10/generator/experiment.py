@@ -618,6 +618,7 @@ def main() -> int:
     parser.add_argument("--p4-rotate-relay-cpus", action="store_true",
                         help="gira apenas as afinidades RTPengine no diagnóstico Bridge 4×1")
     parser.add_argument("--p4-rc1-ports", action="store_true", help="usa os pools fixos da candidata RC.1 G.729")
+    parser.add_argument("--p4-rc1-mi-module", type=Path, help="qualifica o gate selado no canário nativo RC.1")
     parser.add_argument("--p4-port-reserve-pct", type=int, default=25,
                         help="reserva RTP do laboratório P4 por instância (0 a 100%%, padrão 25%%)")
     parser.add_argument("--strict-measurement", action="store_true",
@@ -737,6 +738,12 @@ def main() -> int:
         or args.caps != 10 or args.bridge_engine_sched
     ):
         parser.error("--p4-rc1-ports exige o perfil nativo G.729 4×1 completo a 10 CAPS sem sonda")
+    if args.p4_rc1_mi_module is not None and (
+        not args.p4_rc1_ports or args.calls != 32 or args.window != 30
+        or args.p4_rc1_mi_module != Path("/scratch/mi_datagram.so")
+        or not args.p4_rc1_mi_module.is_file()
+    ):
+        parser.error("--p4-rc1-mi-module exige o canário nativo RC.1 c32/30 s e o módulo MI privado")
     if args.p4_rc1_ports:
         try:
             ephemeral_min, ephemeral_max = map(
@@ -991,6 +998,7 @@ def main() -> int:
                       f'codec-mask-PCMA codec-transcode-G729";')
     compile_sbc_config(args.compile_trunks, profile_path, out / "opensips.raw.cfg", out / "opensips.cfg",
                        modules_dir, rc2, relay_line)
+    rc1_cfgutils_hash = None
     if p4_layout:
         cfg_path = out / "opensips.cfg"
         result["p4"] = p4_layout.evidence()
@@ -998,9 +1006,14 @@ def main() -> int:
         if args.p4_rc1_ports:
             from rc1_revision import digest_bytes, seal_revision
 
+            if args.p4_rc1_mi_module is not None:
+                from rc1_admission import CFGUTILS
+
+                rc1_cfgutils_hash = digest(Path(CFGUTILS))
             base = cfg_path.read_bytes()
             artifact, manifest = seal_revision(profile_path.read_bytes(), base, relay_cpus, hashes_inputs,
-                                               cdr_nice=args.p4_cdr_nice)
+                                               cdr_nice=args.p4_cdr_nice,
+                                               admission_cfgutils_sha256=rc1_cfgutils_hash)
             (out / "opensips.base.cfg").write_bytes(base)
             (out / "opensips.rc1.cfg").write_bytes(artifact)
             cfg_path.write_bytes(artifact)
@@ -1183,7 +1196,7 @@ def main() -> int:
             sbc_cpus = parse_cpus(args.sbc_cpus)
             services = CapacityServices(p4_layout, out, arm, sbc_cpus, browser_cpu=6,
                                         cdr_nice=args.p4_cdr_nice)
-            services.configure(out / "opensips.cfg")
+            services.configure(out / "opensips.cfg", rc1_mi_module=args.p4_rc1_mi_module)
             cdr_reader = trace_stack.enter_context(ThreadPoolExecutor(max_workers=1, thread_name_prefix="p4-cdr"))
 
             def observe_active_cdr():
@@ -1342,6 +1355,34 @@ def main() -> int:
         time.sleep(1.0)
         if sip.poll() is not None:
             raise RuntimeError("OpenSIPS encerrou após iniciar")
+        if rc1_cfgutils_hash is not None:
+            from rc1_admission import CFGUTILS, publisher_switch, refuse_startup_invite
+
+            server = services.rc1_mi_server
+            deadline = time.monotonic() + 5
+            while not server.is_socket():
+                if sip.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("OpenSIPS não disponibilizou o MI privado")
+                time.sleep(0.05)
+            mapped = mapped_shared_libraries(sip.pid)
+            if (CFGUTILS not in mapped or str(args.p4_rc1_mi_module) not in mapped
+                    or digest(Path(CFGUTILS)) != rc1_cfgutils_hash):
+                raise RuntimeError("OpenSIPS não carregou os módulos da admissão selada")
+            if publisher_switch(sip_prefix, server, "read") != 0:
+                raise RuntimeError("a revisão RC.1 não iniciou com a admissão fechada")
+            refuse_startup_invite(shards[0].uac_ip, shards[0].called_number)
+            check_p4_relays(check_sockets=True)
+            for port in relay_instances:
+                if not ng.ping(port=port, timeout=0.3) or ng.list_calls(port=port, limit=1)["count"]:
+                    raise RuntimeError(f"NG {port} indisponível ou com mídia antes de abrir a admissão")
+            check_p4_relays(check_sockets=True)
+            if publisher_switch(sip_prefix, server, "open") != 1:
+                raise RuntimeError("o MI não confirmou abertura da admissão RC.1")
+            result["p4"]["rc1_admission"] = {
+                "closed_on_start": True, "closed_invite_status": 503, "opened_after_ng_ready": True,
+                "ng_ports": sorted(relay_instances), "cfgutils_sha256": rc1_cfgutils_hash,
+                "mi_datagram_sha256": digest(args.p4_rc1_mi_module),
+            }
         module = (modules_dir / "rtpengine.so").resolve()
         try:
             info = module.stat()

@@ -12,6 +12,7 @@ rtp_sample_packets=${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-800000}
 ((rtp_sample_packets >= 800000 && rtp_sample_packets <= 2000000))
 port_reserve=${LUMINOR_DOCKER_P4_PORT_RESERVE_PCT:-}
 rc1_ports=${LUMINOR_DOCKER_P4_RC1_PORTS:-0}
+rc1_mi=${LUMINOR_DOCKER_P4_RC1_MI_MODULE:-}
 shard_count=${LUMINOR_DOCKER_P4_SHARD_COUNT:-4}
 full=${LUMINOR_DOCKER_P4_FULL:-0}
 sipp_sha256=${LUMINOR_DOCKER_SIPP_SHA256:-}
@@ -64,6 +65,10 @@ elif [[ ( $# == 4 || $# == 5 ) && ( $profile == bridge || $profile == passthroug
         mode_args+=(--p4-cdr-nice "$cdr_nice")
     fi
     if [[ $rc1_ports == 1 ]]; then mode_args+=(--p4-rc1-ports); fi
+    if [[ -n $rc1_mi ]]; then
+        [[ $rc1_ports == 1 && $rc1_mi == /scratch/mi_datagram.so ]]
+        mode_args+=(--p4-rc1-mi-module "$rc1_mi")
+    fi
     if [[ -n $port_reserve ]]; then mode_args+=(--p4-port-reserve-pct "$port_reserve"); fi
     if [[ $quiet == 1 ]]; then mode_args+=(--p4-rtp-quiet); fi
     if [[ $sample_guard == 1 ]]; then mode_args+=(--p4-sample-guard); fi
