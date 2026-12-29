@@ -43,6 +43,14 @@ python3 research/performance-lab-v3/multi-instance/plan.py \
   --first-port 24000 --last-port 32767 --reserve-pct 25
 ```
 
+## Canário no SBC completo
+
+A revisão `45f106f6` ativou os pools fixos de c1500 sob o canário funcional de 32 chamadas por 30 s a 10 CAPS. O Debian descartável usou as quatro vCPUs do SBC, um poller por instância, quatro shards SIPp e `nice=5` no spool CDR. A execução manteve média de 33 chamadas ativas e concluiu 384. SIP p99 de 1,862 ms e RTP p99 direcional máximo de 0,198 ms. Os quatro daemons registraram zero sessões e zero portas RTP em uso após a drenagem. Seus listeners desapareceram ao encerrar o ensaio.
+
+O replay confirmou 245.762 registros de cabeçalhos RTP, 626 direções estáveis, o vínculo SIP/NG e os CDRs. As capturas verificadas registraram 21 números de portas usados tanto em endpoints SIPp quanto em endpoints RTPengine, sempre em IPs distintos. O SBC negociou o IP de mídia 192.168.56.20 nas duas pernas. O auditor passou os três recortes de payload. O perfil medido mantém o alcance de c32 para os pools fixos. O consumo de CPU desse canário funcional não é uma estimativa de capacidade. [Manifesto](../EXECUTION_STATE.json)
+
+Use `LUMINOR_NATIVE_RC1_PORTS=1 LUMINOR_NATIVE_SHARD_COUNT=4 LUMINOR_NATIVE_CDR_NICE=5` na chamada do executor nativo com `passthrough_g729 32 30 4 10` e monitor externo. O guard reforçado em [8fcb9341](https://github.com/rafaelvalquer/Luminor_SBC/commit/8fcb9341) valida no gerador o modo nativo e a faixa efêmera efetiva. O comparador identifica a configuração de pools separadamente do perfil histórico.
+
 ## Ativação e rollback pendentes de ensaio
 
 Preserve a revisão ativa, os hashes dos artefatos, o mapa de trunks e sets e a configuração de serviços do controle. No Debian descartável, gere e valide a revisão candidata com o compilador de trunks e `opensips -C`. Confirme as interfaces, as portas e a afinidade efetiva antes de admitir chamadas. O opt-in deve selecionar a topologia por revisão e manter o mesmo set para as pernas do diálogo.

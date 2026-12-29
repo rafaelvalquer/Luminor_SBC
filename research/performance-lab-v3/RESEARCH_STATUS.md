@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O canário da RC.1 G.729 4×1 com os pools fixos de c1500 passou no Debian descartável do Ryzen a c32/30 s e 10 CAPS. Concluiu 384 chamadas, com p99 RTP direcional de até 0,198 ms. Os quatro daemons drenaram as sessões e as portas RTP ficaram vazias. O replay independente passou SIP/NG, mídia e CDR. A publicação administrativa atual aplica somente a revisão OpenSIPS. O provisionamento e rollback dos quatro daemons ainda precisam de contrato próprio. O retorno funcional a 1×4 por relançamento aguarda a trava compartilhada do laboratório. [Manifesto](EXECUTION_STATE.json)
+
 A candidata G.729 4×1 c1500 tem preflight de topologia e portas verificado. O laboratório confirmou 7.508 binds UDP simultâneos fora da faixa efêmera em namespace descartável. [Preflight RC.1](results/RC1-G729-PREFLIGHT.md#revalidação-c1500-e-faixa-de-portas-para-o-ensaio-de-instalação)
 
 O replay diagnóstico de 15 recortes de transcoding ligou cada pacote à sessão SIP/NG e à direção. Em c600, as maiores lacunas de egresso agregado dos diálogos estáveis ficaram entre 4,267 e 6,444 ms, com cauda de pelo menos 40 ms concentrada por diálogo na ida em ambas as variantes. Na volta, o pico do Luminor atingiu 2.939 de 34.963 pares no primeiro recorte e caiu a zero nos dois restantes. O dado orienta o próximo diagnóstico para filas e temporização por diálogo, com vínculo à oferta e à espera do worker. Mantenha Standard como referência de transcoding e preserve a carga de 600 até localizar a causa. [Manifesto](EXECUTION_STATE.json)

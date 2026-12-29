@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| RC.1 G.729 c32 com pools fixos c1500 | PASS funcional no SBC descartável | 384 concluídas, p99 RTP direcional 0,198 ms. Sessões, portas, CDR e listeners conciliados. [Canário](results/RC1-G729-PREFLIGHT.md#canário-no-sbc-completo) |
 | RC.1 G.729 c1500, plano de portas | PASS de planejador e bind isolado | Quatro pools conciliados com a carga aprovada. Layout alternativo aceitou 7.508 binds em loopback. Ativação e rollback pendentes. [Preflight RC.1](results/RC1-G729-PREFLIGHT.md#revalidação-c1500-e-faixa-de-portas-para-o-ensaio-de-instalação) |
 | Transcoding Ryzen 1×4 c200, c400 e c600 | Diagnóstico offline com 15 recortes verificados | Cauda persistente por diálogo em c600. Pausa global longa sem suporte no egresso agregado observado. [Replay](results/CAMPANHA-LEGADO.md#diagnóstico-de-cauda-por-diálogo-em-transcoding) |
 | Par Standard e Luminor 1×4 Ryzen c600/120 s a 10 CAPS | PASS no comparador. Economia abaixo de 5% e cauda maior no Luminor. | 1.852 concluídas e zero resíduos por braço. CPU SBC por pacote de 36,257 e 35,664 µs. RTP p99 de 49,743 e 56,876 ms. [Evidência](EXECUTION_STATE.json) |
