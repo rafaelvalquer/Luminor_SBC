@@ -2139,6 +2139,39 @@
     "audit_session": 41900,
     "audit_superseded_wait_session": 69250,
     "audit_workdir_name": "c2000-audit.vgVFNwvy",
+    "independent_control_precheck": {
+      "admission": {
+        "closed_invite_status": 503,
+        "opened_after_ng_ready": true,
+        "ng_ports": [
+          22250,
+          22251,
+          22252,
+          22253
+        ]
+      },
+      "revision_sha256": "3174f80d08fed6d1ecad638d59966251ac1aba2c866d42165d5242dc4a1cda2f",
+      "effective_config_sha256": "af29e24e85ce29a35b91aed9089d620d4f7492adfc0aace840873211a61e72ab",
+      "host_coverage": {
+        "native-host-observations.tsv": {
+          "during": 145,
+          "max_gap_s": 2.087
+        },
+        "native-external-host-observations.tsv": {
+          "during": 93,
+          "max_gap_s": 3.233
+        }
+      },
+      "sbc_cpus": [
+        16,
+        18,
+        20,
+        22
+      ],
+      "ng_packets": 59816036,
+      "sbc_cpu_us_per_packet": 13.964649880844663,
+      "console_and_cdr_executor": "PASS"
+    },
     "audit_completed_gates": ["manifest", "delete", "payload-1", "payload-2", "payload-3"],
     "audit_launcher_sha256": "44c59cfcd7bc40a9664c63318584a214140f1672072b4fe700227a3dcb523273",
     "run_id": "20261229-191539",

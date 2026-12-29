@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A validação independente dos artefatos de controle do c2000 confirmou a recusa SIP 503 na partida, a abertura após os quatro sockets NG prontos e os hashes do selo e da configuração efetiva. As amostras da janela tiveram intervalo máximo de 2,087 s no observador local e 3,233 s no externo. O replay dos contadores CPU/NG conciliou 59.816.036 pacotes e 13,965 µs de CPU do SBC por pacote. O replay contínuo de mídia segue em execução.
+
 A revisão experimental ca618a2c habilita a confirmação de 600 s para c2000 e c2400 com a RC.1 selada. O executor, o gerador e o auditor conferem a duração e mantêm os três recortes com teto de dois milhões, admissão fechada na partida e CDR em nice 5. Passaram 38 testes offline. Escolha o maior patamar exploratório com aprovação independente para a confirmação de dez minutos. As filas atuais usam as revisões já fixadas.
 
 A sessão 23302 está enfileirada para c2400/300 s a 10 CAPS. O preflight offline conferiu a revisão, a fixture de portas, os hashes do SIPp 3.8.1, do MI e dos insumos usados no c2000. A prova negativa recusou a partida enquanto faltava o manifesto terminal. A fila exige os dois replays e a elegibilidade com status zero, ausência de QEMU e trava livre. Antes da carga, o lançador volta a conferir os hashes e o vínculo dos relatórios com as métricas e a mídia da referência.
