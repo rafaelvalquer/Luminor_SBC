@@ -136,6 +136,41 @@ class SIPProcessOrderTest(unittest.TestCase):
         self.assertLess(answer["bpf_sip_minus_reply_ns"], 0)
         self.assertGreater(answer["pcap_sip_minus_reply_ns"], 0)
 
+    def test_g729_early_tap_requires_matching_native_and_protocol_manifests(self):
+        events, captured = dialogue(pt=18, rtpmap="G729/8000")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            artifacts(root, events, captured)
+            write_wall(root, captured)
+            g729_result(root)
+            clock = root / "clock-control"
+            collector = {"tap_protocol": "ETH_P_ALL", "executable_sha256": "a" * 64}
+            (clock / "collector.json").write_text(json.dumps(collector))
+            with self.assertRaisesRegex(ValueError, "manifesto do canário"):
+                audit(root)
+            (root / "native-inputs.txt").write_text("clock_control_tap ETH_P_IP\n")
+            with self.assertRaisesRegex(ValueError, "identificação do tap"):
+                audit(root)
+            (root / "native-inputs.txt").write_text("clock_control_tap ETH_P_ALL\n")
+            protocol = {
+                "status": "PASS",
+                "collector": collector,
+                "inputs_sha256": {
+                    name: hashlib.sha256((clock / name).read_bytes()).hexdigest()
+                    for name in ("monotonic.bin", "wall.pcap", "tcpdump.log")
+                },
+            }
+            report_path = clock / "protocol-report.json"
+            report_path.write_text(json.dumps(protocol))
+            report = audit(root)
+            self.assertEqual(report["clock_collector"], collector)
+            self.assertIn("clock_protocol", report["inputs_sha256"])
+            self.assertFalse(report["capacity_eligible"])
+            protocol["inputs_sha256"]["wall.pcap"] = "b" * 64
+            report_path.write_text(json.dumps(protocol))
+            with self.assertRaisesRegex(ValueError, "qualificação de capturas"):
+                audit(root)
+
     def test_g729_rejects_other_payload_type_or_mapping(self):
         for pt, mapping in ((8, "PCMA/8000"), (18, "G729/16000")):
             with self.subTest(pt=pt, mapping=mapping):

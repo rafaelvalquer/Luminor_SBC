@@ -33,6 +33,7 @@ cdr_nice=${LUMINOR_NATIVE_CDR_NICE:-0}
 rc1_ports=${LUMINOR_NATIVE_RC1_PORTS:-0}
 rc1_mi=${LUMINOR_NATIVE_RC1_MI_MODULE:-}
 sip_order=${LUMINOR_NATIVE_SIP_PROCESS_ORDER_DIAGNOSTIC:-0}
+early_ingress=${LUMINOR_NATIVE_CLOCK_EARLY_INGRESS:-0}
 [[ $rc1_ports == 0 || ( $rc1_ports == 1 && $1 == passthrough_g729 && $4 == 4 &&
    $5 == 10 && $shard_count == 4 && $udp_diagnostic == 0 && -n $external ) ]]
 if [[ -n $rc1_mi ]]; then
@@ -53,6 +54,10 @@ if [[ $sip_order != 0 && ! ( $sip_order == 1 && $rc1_ports == 1 && -n $rc1_mi &&
     $1 == passthrough_g729 && $2 == 32 && $3 == 30 && $4 == 4 && $5 == 10 && $shard_count == 4 &&
     $udp_diagnostic == 0 && -n $external ) ]]; then
     printf '%s\n' 'O diagnóstico de ordem SIP/NG nativo aceita apenas G.729 RC.1 selada c32/30 s a 10 CAPS.' >&2
+    exit 2
+fi
+if [[ $early_ingress != 0 && ! ( $early_ingress == 1 && $sip_order == 1 && $cdr_nice == 5 ) ]]; then
+    printf '%s\n' 'O tap antecipado exige o diagnóstico SIP/NG G.729 RC.1 selado com CDR nice 5.' >&2
     exit 2
 fi
 rc1_first_port=24000
@@ -115,6 +120,13 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
     printf 'revision %s\n' "${LUMINOR_NATIVE_REVISION:-unavailable}"
     printf 'rootfs_packages_sha256 %s\n' "$(sha256sum "$evidence/native-rootfs-packages.tsv" | cut -d ' ' -f 1)"
     printf 'udp_stage_diagnostic %s\n' "$udp_diagnostic"
+    if [[ $sip_order == 1 ]]; then
+        if [[ $early_ingress == 1 ]]; then
+            printf 'clock_control_tap ETH_P_ALL\n'
+        else
+            printf 'clock_control_tap ETH_P_IP\n'
+        fi
+    fi
     if [[ $shard_count != 8 ]]; then printf 'shard_count %s\n' "$shard_count"; fi
     if [[ $cdr_nice != 0 ]]; then printf 'cdr_nice %s\n' "$cdr_nice"; fi
     if [[ $rc1_ports == 1 ]]; then
@@ -282,7 +294,8 @@ if [[ $udp_diagnostic == 1 && $1 == passthrough_g729 ]]; then
 fi
 enter sbc "$sbc_cpus" \
     env LUMINOR_LAB_MACHINE=ryzen-wsl2-native LUMINOR_DOCKER_WIRE=1 LUMINOR_DOCKER_WIRE_FORMAT=gzip \
-    LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
+    LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_CLOCK_EARLY_INGRESS="$early_ingress" \
+    LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
     LUMINOR_DOCKER_ROTATE_RELAY_CPUS=0 LUMINOR_DOCKER_SIP_PROCESS_ORDER="$sip_order" LUMINOR_DOCKER_NG_DIAGNOSTIC=0 \
     LUMINOR_DOCKER_P4_CDR_NICE="$cdr_nice" LUMINOR_DOCKER_P4_RC1_PORTS="$rc1_ports" \

@@ -512,6 +512,25 @@ monotônico e do PCAP de parede sem comparar timestamps entre os relógios.
 Mantenha o trace e as duas capturas no diretório privado. O resultado
 instrumentado indica `capacity_eligible: false` e fica fora do comparador.
 
+Para a comparação diagnóstica nesse mesmo canário, acrescente
+`LUMINOR_NATIVE_CLOCK_EARLY_INGRESS=1` ao lançador selado e mantenha
+`LUMINOR_NATIVE_CDR_NICE=5`. O padrão é `ETH_P_IP`. A variante compila
+o mesmo seletor SIP/NG com `EARLY_INGRESS_TAP_EXPERIMENT` e vincula o
+socket a `ETH_P_ALL`. As duas variantes mantêm `PACKET_IGNORE_OUTGOING`,
+o timestamp BPF monotônico e a captura independente de parede. Registre
+`native-inputs.txt`, `clock-control/collector.json` (tap, filtro,
+definições de build, hashes de fonte e executável) e o relatório do auditor.
+
+Qualifique na bancada exclusiva antes de adotar a variante em outro
+cenário. Rode os dois braços do canário selado com o mesmo gerador, CPUs,
+MI, janela e CAPS em diretórios separados. Exija a prontidão dos
+coletores, zero descartes em BPF e PCAP, par exato dos datagramas e
+vínculo causal por PID/TID no OpenSIPS, com PT 18 e duas pernas SIP.
+Registre empates e inversões separadamente para cada tap e relógio.
+Mantenha os gates SIP, RTP e CDR existentes. Esse ensaio compara a
+instrumentação. Resultados e veredictos históricos permanecem vinculados
+ao coletor usado em cada rodada.
+
 Use `-SipProcessOrder` no Bridge 4×1 a 10 CAPS, até c752 por 120 s, para interpor apenas as operações UDP do OpenSIPS no laboratório. O executor compila a biblioteca local, preserva o processo como publisher sem privilégios e registra chamadas bem-sucedidas com bytes, portas e timestamps monotônicos. Rode `python3 -B research/performance-lab-v3/candidate/audit_sip_process_order.py DIRETÓRIO_DA_RODADA`. O auditor exige o vínculo de OFFER e ANSWER por cookie, porta, direção, SDP e pernas SIP, incluindo ocorrência inequívoca na captura BPF. Ele mantém no relatório tanto a ordem comprovada por TID quanto os empates e inversões da captura. A opção fica separada de tracefs e da sonda NG ativa. A abertura e a escrita do arquivo acrescentam overhead. Preserve os bytes SIP/NG no diretório protegido da bancada e publique apenas o relatório e os hashes. O comparador exclui essa configuração.
 
 

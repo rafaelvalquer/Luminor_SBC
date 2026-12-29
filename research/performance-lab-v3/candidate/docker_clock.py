@@ -50,10 +50,14 @@ def ready(process, path, marker):
 
 
 @contextmanager
-def record_control(instances, marker_port, *, immediate=False):
+def record_control(instances, marker_port, *, immediate=False, early_ingress=False):
     DESTINATION.mkdir(exist_ok=False)
-    subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-DFULL_DATAGRAM",
-                    "-DCONTROL_ONLY", str(SOURCE / "socket_probe.c"), "-o", str(BINARY)], check=True)
+    source = SOURCE / "socket_probe.c"
+    definitions = ["-DFULL_DATAGRAM", "-DCONTROL_ONLY"]
+    if early_ingress:
+        definitions.append("-DEARLY_INGRESS_TAP_EXPERIMENT")
+    subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *definitions,
+                    str(source), "-o", str(BINARY)], check=True)
     ports = [value for port in range(22250, 22250 + instances) for value in ("--ng-port", str(port))]
     ports += ["--marker-port", str(marker_port)]
     expression = subprocess.check_output([str(BINARY), *ports, "--print-filter"], text=True).strip()
@@ -67,6 +71,16 @@ def record_control(instances, marker_port, *, immediate=False):
     capture += ["-n", "-i", "lo", "-Q", "in", "-y", "EN10MB", "-s", "0",
                 "-Z", "root", "-w", str(DESTINATION / "wall.pcap"), expression]
     sensor = pin + [str(BINARY), *ports]
+    collector = {"cpu": CPU, "filter": expression, "source_sha256": digest(source),
+                 "executable_sha256": digest(BINARY), "immediate": immediate,
+                 "pcap_buffer_kib": IMMEDIATE_BUFFER_KIB if immediate else None,
+                 "pcap_packet_flush": not immediate,
+                 "tap_protocol": "ETH_P_ALL" if early_ingress else "ETH_P_IP",
+                 "timestamp": "bpf_ktime_get_ns", "packet_ignore_outgoing": True,
+                 "build_definitions": definitions}
+    with (DESTINATION / "collector.json").open("x") as manifest:
+        json.dump(collector, manifest, indent=2)
+        manifest.write("\n")
     pcap_log, ticks, sensor_log = (DESTINATION / name for name in ("tcpdump.log", "monotonic.bin", "probe.log"))
     with (pcap_log.open("xb") as pcap_errors, ticks.open("xb") as clock,
           sensor_log.open("xb") as clock_errors, recording(capture, subprocess.DEVNULL, pcap_errors) as tcpdump,
@@ -81,10 +95,7 @@ def record_control(instances, marker_port, *, immediate=False):
     audit = [sys.executable, "-B", str(SOURCE / "protocol_canary.py"), str(DESTINATION),
              "--control-only", *ports]
     report = json.loads(subprocess.check_output(audit, text=True))
-    report["collector"] = {"cpu": CPU, "filter": expression, "source_sha256": digest(SOURCE / "socket_probe.c"),
-                           "executable_sha256": digest(BINARY), "immediate": immediate,
-                           "pcap_buffer_kib": IMMEDIATE_BUFFER_KIB if immediate else None,
-                           "pcap_packet_flush": not immediate}
+    report["collector"] = collector
     with (DESTINATION / "protocol-report.json").open("x") as output:
         json.dump(report, output, indent=2)
         output.write("\n")

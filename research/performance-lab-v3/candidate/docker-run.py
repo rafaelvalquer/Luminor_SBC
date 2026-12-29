@@ -196,6 +196,14 @@ def main():
     if ng_enabled not in {"0", "1"}:
         raise SystemExit("LUMINOR_DOCKER_NG_DIAGNOSTIC aceita 0 ou 1.")
     clock_enabled = os.environ.get("LUMINOR_DOCKER_CLOCK_CONTROL", "0")
+    early_ingress = os.environ.get("LUMINOR_DOCKER_CLOCK_EARLY_INGRESS", "0")
+    if early_ingress not in {"0", "1"} or (early_ingress == "1" and (
+            clock_enabled != "1" or ng_enabled != "0" or "--sip-process-order" not in sys.argv
+            or sys.argv[sys.argv.index("--mode") + 1] != "passthrough_g729"
+            or sys.argv[sys.argv.index("--machine") + 1] != "ryzen-wsl2-native"
+            or "--p4-rc1-mi-module" not in sys.argv or "--p4-rc1-ports" not in sys.argv
+            or "--p4-full-services" not in sys.argv)):
+        raise SystemExit("Tap antecipado exige o diagnóstico G.729 RC.1 selado e a captura de controle.")
     wire_enabled = os.environ.get("LUMINOR_DOCKER_WIRE", "0")
     if wire_enabled not in {"0", "1"}:
         raise SystemExit("LUMINOR_DOCKER_WIRE aceita 0 ou 1.")
@@ -216,7 +224,14 @@ def main():
         recorder = record_wire(calls, window, wire_format == "gzip", clock_enabled == "1", int(buffer_value))
         if clock_enabled == "1":
             instances = int(sys.argv[sys.argv.index("--p4-instances") + 1])
-            clock = record_control(instances, MARKER_PORT, immediate=ng_enabled == "1")
+            if early_ingress == "1" and (
+                    (calls, window, instances) != (32, 30, 4)
+                    or sys.argv[sys.argv.index("--caps") + 1] != "10"
+                    or sys.argv[sys.argv.index("--shards") + 1] != "4"
+                    or sys.argv[sys.argv.index("--p4-cdr-nice") + 1] != "5"):
+                raise SystemExit("Tap antecipado exige c32/30 s a 10 CAPS, quatro instâncias e CDR nice 5.")
+            clock = record_control(instances, MARKER_PORT, immediate=ng_enabled == "1",
+                                   early_ingress=early_ingress == "1")
     if ng_enabled == "1":
         if (clock_enabled != "1" or os.environ.get("LUMINOR_DOCKER_P4_FULL") != "1"
                 or sys.argv[sys.argv.index("--mode") + 1] != "bridge"

@@ -339,6 +339,29 @@ def audit(directory):
         hashes["result"] = hashlib.sha256(content).hexdigest()
     report = audit_rows(read_process(paths["process"]), read_capture(paths["bpf"], paths.get("pcap")),
                         codec=codecs[mode])
+    native = directory / "native-inputs.txt"
+    native_taps = [line.split()[1] for line in native.read_text(encoding="utf-8").splitlines()
+                   if line.startswith("clock_control_tap ")] if native.is_file() else []
+    collector_path = directory / "clock-control/collector.json"
+    if native_taps or collector_path.is_file():
+        raw_collector = collector_path.read_bytes()
+        collector = json.loads(raw_collector)
+        tap = collector.get("tap_protocol")
+        if tap not in {"ETH_P_ALL", "ETH_P_IP"} or (native_taps and native_taps != [tap]):
+            raise ValueError("identificação do tap diverge do manifesto nativo")
+        if tap == "ETH_P_ALL":
+            if mode != "passthrough_g729" or native_taps != [tap]:
+                raise ValueError("tap antecipado exige o manifesto do canário nativo G.729")
+            protocol_path = directory / "clock-control/protocol-report.json"
+            raw_protocol = protocol_path.read_bytes()
+            protocol = json.loads(raw_protocol)
+            expected = {paths[key].name: hashes[key] for key in ("bpf", "pcap", "pcap_log")}
+            if (protocol.get("status") != "PASS" or protocol.get("collector") != collector
+                    or protocol.get("inputs_sha256") != expected):
+                raise ValueError("tap antecipado sem qualificação de capturas vinculada ao coletor")
+            hashes["clock_protocol"] = hashlib.sha256(raw_protocol).hexdigest()
+        report["clock_collector"] = collector
+        hashes["clock_collector"] = hashlib.sha256(raw_collector).hexdigest()
     return {**report, "inputs_sha256": hashes}
 
 

@@ -27,6 +27,7 @@ if [[ -n $udp_stage_records ]]; then
     ((udp_stage_records >= 8192 && udp_stage_records <= 131072))
 fi
 sip_order=${LUMINOR_DOCKER_SIP_PROCESS_ORDER:-0}
+early_ingress=${LUMINOR_DOCKER_CLOCK_EARLY_INGRESS:-0}
 [[ $sip_order == 0 || $sip_order == 1 ]]
 [[ $sched_diagnostic == 0 || $sched_diagnostic == 1 ]]
 [[ $rotate_relay_cpus == 0 || ( $rotate_relay_cpus == 1 && $sched_diagnostic == 1 ) ]]
@@ -74,6 +75,14 @@ elif [[ ( $# == 4 || $# == 5 ) && ( $profile == bridge || $profile == passthroug
     if [[ $sample_guard == 1 ]]; then mode_args+=(--p4-sample-guard); fi
 else
     printf '%s\n' 'Uso: docker-isolated.sh standard-c16 | {bridge,passthrough_g711,passthrough_g729} CHAMADAS JANELA INSTÂNCIAS [CAPS]' >&2
+    exit 2
+fi
+
+if [[ $early_ingress != 0 && ! ( $early_ingress == 1 && $sip_order == 1 &&
+    $machine == ryzen-wsl2-native && $profile == passthrough_g729 && $full == 1 && $rc1_ports == 1 &&
+    $rc1_mi == /scratch/mi_datagram.so && $calls == 32 && $window == 30 &&
+    $instances == 4 && $caps == 10 && $shard_count == 4 && $cdr_nice == 5 ) ]]; then
+    printf '%s\n' 'O tap antecipado só está disponível no canário G.729 RC.1 selado.' >&2
     exit 2
 fi
 
