@@ -54,7 +54,9 @@ if [ -e /var/lib/luminor-rc1-lab/managed-by-postgres ]; then
     exit 1
 fi
 if [ "$(cat /proc/1/comm 2>/dev/null)" = systemd ]; then
-    for unit in luminor-rc1-lab-sip.service +        luminor-rc1-lab-media@50.service luminor-rc1-lab-media@51.service +        luminor-rc1-lab-media@52.service luminor-rc1-lab-media@53.service; do
+    for unit in luminor-rc1-lab-sip.service \
+        luminor-rc1-lab-media@50.service luminor-rc1-lab-media@51.service \
+        luminor-rc1-lab-media@52.service luminor-rc1-lab-media@53.service; do
         state=$(systemctl show -p ActiveState --value "$unit")
         job=$(systemctl show -p Job --value "$unit")
         if [ "$state" != inactive ] || { [ -n "$job" ] && [ "$job" != 0 ]; }; then
