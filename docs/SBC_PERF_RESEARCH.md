@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+Os sete gates do c1500 selado passaram e o auditor reconstruiu o selo e confirmou a cobertura das duas séries do host. O RTP contínuo conciliou 136.560.002 registros em 8.964 direções estáveis, com zero discrepâncias, perdas, duplicações ou reordenações observadas. Nas 2.992 direções qualificadas, a folga mínima foi de 114,343 ms até BYE e 114,967 ms até DELETE. O replay monotônico projetou um mapa de mídia próprio e está reprocessando a captura. [Artefatos](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 A auditoria independente do c1500 selado está em execução. O manifesto, os contadores de DELETE e os três recortes de payload passaram. O replay lê a captura RTP contínua de 4,53 GB para verificar perdas, duplicações, reordenação e a folga antes de BYE e DELETE. A referência válida anterior permanece c1500/300 s a 10 CAPS no Ryzen. [Artefatos](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O perfil nativo experimental c1640 foi preparado em branch separada. Mantém quatro vCPUs, quatro shards, 10 CAPS, janela de 300 s e admissão selada. Usa 410 chamadas e reserva de 103 por instância nos pools 24000–32207. Passaram 40 testes offline e a revisão confirmou que os selos c1500 permanecem idênticos byte a byte. A carga de 1.640 depende do veredito da auditoria das 1.500. [Código](https://github.com/rafaelvalquer/Luminor_SBC/commit/a6d34a01)
