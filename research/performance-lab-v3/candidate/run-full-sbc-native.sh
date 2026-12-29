@@ -52,7 +52,7 @@ fi
 rc2_reference=
 rc2_selected=
 if [[ $1 == standard || $1 == luminor ]]; then
-    [[ ( ( $2 == 200 && $3 == 60 ) || ( $2 == 400 && $3 == 90 ) ) &&
+    [[ ( ( $2 == 200 && $3 == 60 ) || ( $2 == 400 && $3 == 90 ) || ( $2 == 600 && $3 == 120 ) ) &&
         $4 == 1 && $5 == 10 && $udp_diagnostic == 0 && $cdr_nice == 0 && -n $external ]]
     rc2_root=$(realpath -e -- "${LUMINOR_NATIVE_RC2_ROOT:?release RC.2 interna verificada}")
     rc2_reference=$(realpath -e -- "$rc2_root/reference/lib/libbcg729.so.0")

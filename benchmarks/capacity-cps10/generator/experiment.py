@@ -732,11 +732,11 @@ def main() -> int:
     p4_layout = None
     if args.p4_transcoding and (
         mode not in ("standard", "luminor") or not args.p4_full_services or args.p4_instances != 1
-        or (args.calls, args.window) not in {(200, 60), (400, 90)} or args.caps != 10
+        or (args.calls, args.window) not in {(200, 60), (400, 90), (600, 120)} or args.caps != 10
         or args.p4_native_selection
         or not args.rc2_lib or not args.g729_lib or args.bridge_engine_sched
     ):
-        parser.error("--p4-transcoding exige Standard/Luminor completo 1×4, c200/60 s ou c400/90 s a 10 CAPS e bibliotecas verificadas")
+        parser.error("--p4-transcoding exige Standard/Luminor completo 1×4, c200/60 s, c400/90 s ou c600/120 s a 10 CAPS e bibliotecas verificadas")
     p4_mode = mode in P4_MODES or args.p4_transcoding
     if args.p4_full_services and (not p4_mode or args.p4_instances not in (1, 2, 4)
                                   or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) != 4):

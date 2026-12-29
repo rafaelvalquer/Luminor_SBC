@@ -59,7 +59,8 @@ elif [[ ( $# == 4 || $# == 5 ) &&
     if [[ $full == 1 ]]; then mode_args+=(--p4-full-services); fi
     if [[ $profile == standard || $profile == luminor ]]; then
         [[ $machine == ryzen-wsl2-native && $full == 1 &&
-            ( ( $calls == 200 && $window == 60 ) || ( $calls == 400 && $window == 90 ) ) &&
+            ( ( $calls == 200 && $window == 60 ) || ( $calls == 400 && $window == 90 ) ||
+              ( $calls == 600 && $window == 120 ) ) &&
             $instances == 1 && $caps == 10 && $sched_diagnostic == 0 && -r /codec-lab/selected.so ]]
         mode_args+=(--p4-transcoding --rc2-lib /codec-lab/selected.so
             --g729-lib /usr/lib/x86_64-linux-gnu/libbcg729.so.0)
