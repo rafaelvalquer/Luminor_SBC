@@ -2396,6 +2396,13 @@ def is_fixed_g722_pair(allowed, target):
                                  (("G722",), "PCMA"), (("G722",), "PCMU"))
 
 
+def is_standard_fixed_g722(entry, negotiated_v5):
+    if not negotiated_v5 or not isinstance(entry, dict) or entry.get("transcoding_engine") != "standard":
+        return False
+    allowed = entry.get("allowed_codecs")
+    return isinstance(allowed, list) and is_fixed_g722_pair(tuple(allowed), entry.get("transcode_to"))
+
+
 def read_media_profiles(settings, *, rc2_affinity=False, negotiated_v3=False, negotiated_v5=False):
     if not isinstance(settings, dict):
         raise ValueError("media_profiles must be an object keyed by profile name")
@@ -2405,7 +2412,7 @@ def read_media_profiles(settings, *, rc2_affinity=False, negotiated_v3=False, ne
             raise ValueError("media profile names must be lowercase identifiers")
         optional = ("allowed_codecs", "preferred_codecs", "telephone_event", "strict_rtp_payloads", "sip_info_to_rtp",
                     "rtp_to_sip_info", "dtmf_info_leg", "transcode_to")
-        if rc2_affinity:
+        if rc2_affinity or is_standard_fixed_g722(entry, negotiated_v5):
             optional += ("transcoding_engine",)
         fields = ("caller", "callee")
         if isinstance(entry, dict):
@@ -3979,7 +3986,8 @@ def main():
         media = profile.get("media_profiles", {}) if isinstance(profile, dict) else {}
         rc2_draft = (
             args.rc2_draft and isinstance(media, dict)
-            and any(isinstance(entry, dict) and "transcoding_engine" in entry for entry in media.values())
+            and any(isinstance(entry, dict) and "transcoding_engine" in entry
+                    and not is_standard_fixed_g722(entry, args.negotiated_v5) for entry in media.values())
         )
         rc2_affinity = args.rc2_affinity or rc2_draft
         negotiated_v3 = args.negotiated_v3

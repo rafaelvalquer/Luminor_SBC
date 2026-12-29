@@ -260,7 +260,8 @@ if [[ $mode == --check-routing-r3-artifact ]]; then
     printf '%s\n' r3
     exit 0
 fi
-if [[ $routing_r2_path && $mode != --check && $mode != --check-w2-artifact && $mode != --check-g722-v5-artifact &&
+if [[ $routing_r2_path && $mode != --check && $mode != --check-w2-artifact &&
+      $mode != --check-opus-v3-artifact && $mode != --check-g722-v5-artifact &&
       $mode != --check-media-*-artifact && $mode != --activate ]]; then
     echo 'Routing provenance r2 requires guarded signaling activation' >&2
     exit 69
@@ -305,7 +306,8 @@ if ! media_codec_journal=$(media_observation_journal media-observation-m3 media_
     echo 'Media observation requires one canonical parameter per capability and a shared media and routing journal' >&2
     exit 69
 fi
-if [[ ( $media_codec_journal || $media_refusal_journal ) && $mode != --check && $mode != --check-w2-artifact && $mode != --check-g722-v5-artifact &&
+if [[ ( $media_codec_journal || $media_refusal_journal ) && $mode != --check && $mode != --check-w2-artifact &&
+      $mode != --check-opus-v3-artifact && $mode != --check-g722-v5-artifact &&
       $mode != --check-media-*-artifact && $mode != --activate ]]; then
     echo 'Media observation requires guarded signaling activation' >&2
     exit 69

@@ -524,16 +524,18 @@ ladder_v2_context "$ladder_correlation"
                              for index in range(len(pairs))]
         profile["media_profiles"] = {f"pair_{index}": {**base, "allowed_codecs": [caller], "transcode_to": callee}
                                      for index, (caller, callee) in enumerate(pairs)}
+        profile["media_profiles"]["pair_0"]["transcoding_engine"] = "standard"
         with TemporaryDirectory() as folder:
             source = Path(folder) / "profile.json"
             artifact = source.with_name("opensips.cfg")
             source.write_text(json.dumps(profile), encoding="utf-8")
             command = [sys.executable, COMPILER, source, "--out", artifact]
             self.assertNotEqual(subprocess.run([*command, "--negotiated-v3"], capture_output=True).returncode, 0)
-            subprocess.run([*command, "--negotiated-v5"], check=True)
+            subprocess.run([*command, "--negotiated-v5", "--rc2-draft"], check=True)
             cfg = artifact.read_text(encoding="utf-8")
             self.assertIn("# luminor-requires: fixed-transcode-g722-v5\n", cfg)
             self.assertIn("# luminor-requires: fixed-transcode-opus-v3\n", cfg)
+            self.assertNotIn("# luminor-requires: rc2-media-draft-v1", cfg)
             for caller, callee in pairs:
                 target = "opus/48000/2" if callee == "opus" else callee
                 self.assertIn(f'codec-except-{caller} codec-mask-{caller} codec-transcode-{target}"', cfg)
