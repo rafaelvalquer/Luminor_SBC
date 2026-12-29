@@ -33,8 +33,8 @@
 <rect x="367" y="218" width="289" height="25" rx="4" fill="#52729b"/>
 <text x="665" y="236" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">496</text>
 <text x="35" y="279" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">4×1 · nice 5 · 90 s</text>
-<rect x="367" y="261" width="410" height="25" rx="4" fill="#06756f"/>
-<text x="786" y="279" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">704</text>
+<rect x="367" y="261" width="438" height="25" rx="4" fill="#06756f"/>
+<text x="814" y="279" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">752</text>
 <text x="35" y="366" font-size="14" fill="#475870" font-weight="400" text-anchor="start">Com prioridade padrão, c640 ficou fora pelo p99 de 5,085 ms na volta.</text>
 </g>
 </svg>

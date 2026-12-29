@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O G.729 4×1 com prioridade experimental do CDR passou c752/90 s a 10 CAPS. Foram 1.704 chamadas concluídas, média de 753,022 ativas, zero resíduos e CDR conciliado. P99 RTP direcional de 1,973 ms, CPU de 13,046 µs/pacote NG e RSS de 445,57 MiB. Próxima carga c800. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O G.729 4×1 com prioridade experimental do CDR passou c704/90 s a 10 CAPS. Foram 1.656 chamadas concluídas, média de 705,022 ativas, zero resíduos e CDR conciliado. O maior p99 RTP foi 1,899 ms, CPU 14,148 µs/pacote NG e RSS 440,60 MiB. O preflight c752 aguarda bancada exclusiva com o mesmo perfil. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O G.729 4×1 com prioridade experimental do CDR passou c672/90 s a 10 CAPS. Concluiu 1.624 chamadas e drenou a zero, com média de 673,022 ativas, p99 RTP direcional de 3,175 ms, CPU de 14,262 µs por pacote NG, RSS de 438,26 MiB e CDR conciliado. O próximo ponto é c704, 88 chamadas por shard, para manter os oito shards sem arredondamento do alvo. c624 segue como maior comparação pareada de cinco minutos. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
