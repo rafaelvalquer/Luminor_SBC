@@ -370,6 +370,10 @@ Baseline de observação Ryzen: Bridge c1000, 10 CAPS, quatro CPUs lógicas do S
 
 Estado atual: consulte research/performance-lab-v2/EXECUTION_STATE.json e CODEX_HANDOVER.md. O histórico abaixo registra as conclusões anteriores à auditoria.
 
+## Manutenção da bancada Hostinger
+
+Após autorização para limpeza sem backup, foram removidas duas raízes Debian descartáveis da regressão `luminor-unified-4d09b71`. A verificação confirmou a remoção e a liberação de 2.506.895.360 bytes, com cerca de 101 GiB disponíveis. Os relatórios da regressão foram preservados. A remoção em lote de diretórios com resultados e evidências foi recusada pela revisão automática. A comparação de capacidade na Hostinger segue condicionada à qualificação do gerador externo. No Ryzen, a próxima ação continua sendo concluir o diagnóstico de ingresso e egresso RTP pré-BYE da rodada G.729 c1640/1.800 s.
+
 ## Hipótese atual
 
 O dataplane RTP se beneficia de: batching de syscalls (joelho no lote 8), filas SPSC por
