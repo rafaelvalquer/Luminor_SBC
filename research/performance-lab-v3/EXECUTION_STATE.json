@@ -1909,6 +1909,14 @@
           "audit_coordinator_directory": "sustained-audit.xWZYE0ag",
           "audit_conventional_directory": "audit.roriWTgF",
           "completed_audit_gates": ["manifest", "delete", "payload-1", "payload-2", "payload-3"],
+          "independent_host_window_coverage": "PASS_LOCAL_AND_EXTERNAL",
+          "independent_admission_seal": {
+            "status": "PASS",
+            "closed_invite_status": 503,
+            "opened_after_ng_ready": true,
+            "ng_ports": [22250, 22251, 22252, 22253],
+            "revision_sha256": "26c429a69b8c953229c02621753d8da4eba14f1a2028afe91520bbe479a63ac1"
+          },
           "successful_calls": 7692,
           "failed_calls": 0,
           "average_active_calls": 1641.004,
@@ -1957,6 +1965,8 @@
       },
       "ten_minute_c2000_launcher": "run-rc1-g729-c2000-v381-w600.ps1",
       "ten_minute_c2000_conditional_queue_session": 69266,
+      "ten_minute_c2000_audit_queue_session": 50974,
+      "ten_minute_c2000_audit_queue_launcher": "wait-rc1-c2000-v381-replay.sh",
       "ten_minute_c2000_current_candidate_commit": "805c1af95981a1bab5814227d4d7f0782043b1e9",
       "ten_minute_c2000_offline_regressions_passed": 43,
       "ten_minute_c2000_private_launcher_hashes": {
