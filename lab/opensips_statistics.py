@@ -25,17 +25,17 @@ def request_mi(directory, method, params=None, *, max_response_bytes=4096):
     if params is not None:
         request["params"] = params
     # OpenSIPS replies from a different datagram socket. Check the kernel-supplied UID and JSON-RPC id.
-    reply_path = directory / "client.sock"
+    reply_path = directory / f"{identity[:6]}.sock"
     creds = struct.Struct("3i")
-    try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client:
-            client.settimeout(1)
-            client.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
-            client.bind(str(reply_path))
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client:
+        client.settimeout(1)
+        client.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+        client.bind(str(reply_path))
+        try:
             client.sendto(json.dumps(request).encode("ascii"), str(path))
             data, ancillary, flags, _ = client.recvmsg(max_response_bytes, socket.CMSG_SPACE(creds.size))
-    finally:
-        reply_path.unlink(missing_ok=True)
+        finally:
+            reply_path.unlink(missing_ok=True)
     if flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC):
         raise RuntimeError("OpenSIPS returned a truncated MI sample")
     senders = [creds.unpack(payload)[1] for level, kind, payload in ancillary

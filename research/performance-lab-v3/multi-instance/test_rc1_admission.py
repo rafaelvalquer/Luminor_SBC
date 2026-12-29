@@ -1,6 +1,10 @@
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+import json
 from pathlib import Path
+import socket
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -9,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks/capacit
 from bridge_capture import Packet
 from bridge_config import SBC_IP, render_sets
 from capacity_config import capacity_layout
-from rc1_admission import B2B_INIT, BOUNDARY_CALL, DESTINATION, VARIABLE, WITNESS, render_boundary_witness, render_closed, verify_boundary, read_switch
+from rc1_admission import B2B_INIT, BOUNDARY_CALL, DESTINATION, VARIABLE, WITNESS, render_boundary_witness, render_closed, verify_boundary, read_switch, request_switch
 from rc1_revision import MARKER
 
 
@@ -20,6 +24,26 @@ class RC1AdmissionTest(unittest.TestCase):
         layout = capacity_layout([16, 18, 20, 22], 4, 1500, rc1_ports=True)
         self.artifact = MARKER + render_sets(self.base.read_text(encoding="utf-8"),
                                             layout.daemons, layout.trunk_sets).encode("utf-8")
+
+    @unittest.skipUnless(hasattr(socket, "SO_PASSCRED"), "o MI privado valida credenciais Linux")
+    def test_two_mi_clients_have_distinct_reply_sockets(self):
+        with TemporaryDirectory() as directory, socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as server:
+            endpoint = Path(directory) / "server.sock"
+            server.bind(str(endpoint))
+            endpoint.chmod(0o600)
+            server.settimeout(2)
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                first = executor.submit(request_switch, endpoint, "first", None)
+                second = executor.submit(request_switch, endpoint, "second", None)
+                requests = [server.recvfrom(4096) for _ in range(2)]
+                self.assertNotEqual(requests[0][1], requests[1][1])
+                for packet, reply in reversed(requests):
+                    request = json.loads(packet)
+                    response = {"jsonrpc": "2.0", "id": request["id"], "result": request["method"]}
+                    server.sendto(json.dumps(response).encode(), reply)
+                self.assertEqual(first.result(), "first")
+                self.assertEqual(second.result(), "second")
+            self.assertEqual(list(endpoint.parent.iterdir()), [endpoint])
 
     def test_gate_is_closed_on_start_and_checks_again_after_tm_registration(self):
         artifact = render_closed(self.artifact).decode("utf-8")

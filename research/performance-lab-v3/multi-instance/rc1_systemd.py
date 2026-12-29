@@ -247,19 +247,26 @@ class SystemdLab:
         if self.mi("close") != 0:
             raise RuntimeError("o MI não confirmou fechamento")
         deadline = time.monotonic() + 45
+        first_busy = None
         while True:
             snapshot = self.mi("drain", (row["ng_port"] for row in rows))
             try:
                 require_drained(snapshot)
                 break
             except ActiveDialogs:
+                if first_busy is None:
+                    first_busy = snapshot
+                    print("RC.1 aguarda drenagem de sessões ou transações", file=sys.stderr, flush=True)
                 if time.monotonic() >= deadline:
                     raise
                 time.sleep(0.25)
         if self.mi("read") != 0 or self.ready(base, rows) != identity:
             raise RuntimeError("a geração mudou enquanto drenava")
         self.quiescent = identity
-        return {"identity": identity, "drain": snapshot}
+        proof = {"identity": identity, "drain": snapshot}
+        if first_busy is not None:
+            proof["first_busy"] = first_busy
+        return proof
 
     def stop(self, revision):
         base, rows = self.validate(revision)

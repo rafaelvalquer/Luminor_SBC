@@ -93,7 +93,7 @@ ConditionKernelCommandLine=luminor.rc1_fixture=1
 Type=oneshot
 StandardOutput=journal+console
 StandardError=journal+console
-TimeoutStartSec=270
+TimeoutStartSec=330
 ExecStart=/bin/bash /etc/systemd/system/luminor-rc1-transition.sh
 ExecStopPost=/usr/bin/systemctl --no-block poweroff
 UNIT
@@ -120,7 +120,7 @@ debugfs -R 'cat /etc/systemd/system/luminor-rc1-transition.service' "$out/root.r
 sha256sum -- "$out/input.raw" > "$out/input-disk.sha256"
 
 qemu_status=0
-timeout --kill-after=15s 330s qemu-system-x86_64 \
+timeout --kill-after=15s 390s qemu-system-x86_64 \
     -L /usr/share/qemu -bios /usr/share/seabios/bios.bin \
     -machine q35,accel=tcg -cpu max -smp 4 -m 2048 -nodefaults -nic none \
     -display none -monitor none -no-reboot -serial "file:$out/serial.log" \
