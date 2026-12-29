@@ -1,0 +1,105 @@
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -1023,12 +1023,18 @@
+ 	sdp_payload_attr_t *payload;
+ 	sdp_attr_t *attr;
+ 	unsigned int port, pt;
+-	int opus;
++	int opus, static_pt = -1;
+ 
+ 	if (!codec || !sdp || sdp->sessions_num != 1 || sdp->streams_num != 1)
+ 		return -1;
+ 	opus = str_match_nt(codec, "opus");
+-	if (!opus && !str_match_nt(codec, "PCMA"))
++	if (str_match_nt(codec, "PCMA"))
++		static_pt = 8;
++	else if (str_match_nt(codec, "PCMU"))
++		static_pt = 0;
++	else if (str_match_nt(codec, "G722"))
++		static_pt = 9;
++	else if (!opus)
+ 		return -1;
+ 	stream = sdp->sessions->streams;
+ 	if (!stream || !str_match_nt(&stream->media, "audio") ||
+@@ -1067,11 +1073,19 @@
+ 		spec.len = end - p;
+ 		if (opus)
+ 			formats[pt] = pt >= 96 && str_casematch_nt(&spec, "opus/48000/2") ? MATCH : OTHER;
++		else if (pt != static_pt)
++			formats[pt] = OTHER;
++		else if (static_pt == 8)
++			formats[pt] = (str_casematch_nt(&spec, "PCMA/8000")
++					|| str_casematch_nt(&spec, "PCMA/8000/1")) ? MATCH : OTHER;
++		else if (static_pt == 0)
++			formats[pt] = (str_casematch_nt(&spec, "PCMU/8000")
++					|| str_casematch_nt(&spec, "PCMU/8000/1")) ? MATCH : OTHER;
+ 		else
+-			formats[pt] = pt == 8 && (str_casematch_nt(&spec, "PCMA/8000") ||
+-					str_casematch_nt(&spec, "PCMA/8000/1")) ? MATCH : OTHER;
+-	}
+-	if (!opus && formats[8] == LISTED)
++			formats[pt] = (str_casematch_nt(&spec, "G722/8000")
++					|| str_casematch_nt(&spec, "G722/8000/1")) ? MATCH : OTHER;
++	}
++	if (!opus && formats[static_pt] == LISTED)
+ 		return 1;
+ 	for (pt = 0; pt < 128; pt++)
+ 		if (formats[pt] == MATCH)
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -644,6 +644,14 @@
+ 		str_init("replace-origin replace-session-connection codec-strip-full codec-except-PCMA codec-mask-PCMA codec-transcode-opus/48000/2"),
+ 		str_init("replace-origin replace-session-connection codec-strip-full codec-except-G729 codec-mask-G729 codec-transcode-PCMU"),
+ 	};
++	static const str g711[] = {
++		str_init("replace-origin replace-session-connection codec-strip-full codec-except-PCMA codec-mask-PCMA codec-transcode-G722"),
++		str_init("replace-origin replace-session-connection codec-strip-full codec-except-PCMU codec-mask-PCMU codec-transcode-G722"),
++	};
++	static const str g722[] = {
++		str_init("replace-origin replace-session-connection codec-strip-full codec-except-G722 codec-mask-G722 codec-transcode-PCMA"),
++		str_init("replace-origin replace-session-connection codec-strip-full codec-except-G722 codec-mask-G722 codec-transcode-PCMU"),
++	};
+ 	for (int leg = RTP_RELAY_CALLER; leg <= RTP_RELAY_CALLEE; leg++) {
+ 		if (!sess->legs[leg] || rtp_leg_disabled(sess->legs[leg])
+ 				|| !str_match(&sess->legs[leg]->flags[RTP_RELAY_FLAGS_TYPE], &types))
+@@ -660,6 +668,17 @@
+ 			replace_flags[RTP_RELAY_CALLER] = replace_flags[RTP_RELAY_CALLEE] =
+ 				RTPE_DIRECTION_REPLACE_ORIGIN | RTPE_DIRECTION_REPLACE_CONNECTION
+ 				| RTPE_DIRECTION_PROJECT_NEGOTIATED;
++			return 0;
++		}
++	}
++	const str *ingress = &sess->legs[RTP_RELAY_CALLER]->flags[RTP_RELAY_FLAGS_SELF];
++	const str *egress = &sess->legs[RTP_RELAY_CALLEE]->flags[RTP_RELAY_FLAGS_SELF];
++	for (unsigned int law = 0; law < sizeof(g711) / sizeof(g711[0]); law++) {
++		if ((str_match(ingress, &g711[law]) && str_match(egress, &g722[law]))
++				|| (str_match(ingress, &g722[law]) && str_match(egress, &g711[law]))) {
++			replace_flags[RTP_RELAY_CALLER] = replace_flags[RTP_RELAY_CALLEE] =
++				RTPE_DIRECTION_REPLACE_ORIGIN | RTPE_DIRECTION_REPLACE_CONNECTION
++				| RTPE_DIRECTION_PROJECT_G722_TRANSCODE;
+ 			return 0;
+ 		}
+ 	}
+--- a/modules/rtpengine/rtpengine_direction.h
++++ b/modules/rtpengine/rtpengine_direction.h
+@@ -31,6 +31,7 @@
+ #define RTPE_DIRECTION_REPLACE_CONNECTION 2U
+ #define RTPE_DIRECTION_PROJECT_NEGOTIATED 4U
+ #define RTPE_DIRECTION_PROJECT_G722_BRIDGE 8U
++#define RTPE_DIRECTION_PROJECT_G722_TRANSCODE 16U
+ 
+ /* from/to are in the orientation of the offer for every operation.
+  * SDP is output in pkg memory for a confirmed prepare or commit. */
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -5380,7 +5380,9 @@
+ 	if (op == RTPE_DIRECTION_PREPARE) {
+ 		int projection = 0;
+ 
+-		if (replace_flags & RTPE_DIRECTION_PROJECT_G722_BRIDGE)
++		if (replace_flags & RTPE_DIRECTION_PROJECT_G722_TRANSCODE)
++			projection = 3;
++		else if (replace_flags & RTPE_DIRECTION_PROJECT_G722_BRIDGE)
+ 			projection = 2;
+ 		else if (replace_flags & RTPE_DIRECTION_PROJECT_NEGOTIATED)
+ 			projection = 1;

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import time
 
 
-def check(binary, modules):
+def check(binary, modules, *, fixed_g722=False):
     with TemporaryDirectory() as folder, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
         root = Path(folder)
         client.bind(("127.0.0.1", 0))
@@ -64,6 +64,18 @@ route {{
             ("opus", "audio 6020 RTP/SAVP 111", ["111 opus/48000/2"], 488),
             ("opus", "audio 6020 RTP/AVP 111", ["111 opus/48000/2\r\nm=audio 6030 RTP/AVP 8"], 488),
         ]
+        if fixed_g722:
+            cases.extend([
+                ("G722", "audio 6020 RTP/AVP 9", [], 200),
+                ("G722", "audio 6020 RTP/AVP 8 9", ["9 g722/8000/1"], 200),
+                ("G722", "audio 6020 RTP/AVP 9", ["9 G722/16000"], 488),
+                ("G722", "audio 6020 RTP/AVP 9", ["9 G722/8000/2"], 488),
+                ("G722", "audio 6020 RTP/AVP 99", ["99 G722/8000"], 488),
+                ("G722", "audio 6020 RTP/AVP 9", ["9 G722/8000", "9 G722/8000"], 488),
+                ("PCMU", "audio 6020 RTP/AVP 0", [], 200),
+                ("PCMU", "audio 6020 RTP/AVP 0", ["0 PCMU/8000/1"], 200),
+                ("PCMU", "audio 6020 RTP/AVP 0", ["0 PCMA/8000"], 488),
+            ])
         log = root / "opensips.log"
         with log.open("wb") as output:
             server = subprocess.Popen([*command, "-F"], stdout=output, stderr=output)
@@ -101,5 +113,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("modules", type=Path)
+    parser.add_argument("--fixed-g722", action="store_true", help="test static G.722 and PCMU in the lab build")
     args = parser.parse_args()
-    check(args.binary.resolve(), args.modules.resolve())
+    check(args.binary.resolve(), args.modules.resolve(), fixed_g722=args.fixed_g722)

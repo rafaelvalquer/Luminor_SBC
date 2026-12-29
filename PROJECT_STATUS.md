@@ -142,6 +142,8 @@ O trio W2 `negotiated-v4` foi construído no Ryzen com a seleção da ponte G.72
 
 A consulta de mídia confirmou que a perna concreta da rota direta usa o transporte padrão e deixa vazio o campo que a guarda v4 exigia. O trio `g722guard1+w2deferred3` instalado no Ryzen passou as duas reofertas SIP, preservou áudio e RTCP nas três janelas e reverteu à revisão 1 com chamada PCMA de controle e zero sessões residuais. O RTPengine também converteu G.722 ↔ PCMA e G.722 ↔ PCMU no NG direto. Falta integrar a conversão fixa aos perfis do produto e validar sua renegociação SIP. [Prova instalada e conversão independente](docs/installation/v0.1.0-qualification-report.md#ponte-g722-instalada-com-rollback)
 
+A conversão fixa G.722 ↔ PCMA/PCMU passou em quatro rotas SIP de bancada, com oito reofertas, áudio, RTCP, controle de quota e zero sessões após DELETE. A próxima etapa é integrar a capacidade versionada ao trio Debian e ao caminho de publicação e recuperação. [Capturas e regressões](docs/installation/v0.1.0-qualification-report.md#conversão-fixa-g711-e-g722-em-sip-de-bancada)
+
 O repositório passou a incluir o README exigido pelo plano mestre, com arquitetura, requisitos, instalação, primeira chamada, acesso administrativo e limites da candidata. [Guia de entrada](README.md)
 
 A instalação de `bb730d8d` em Debian 13 QEMU passou os controles de identidade, credenciais, sockets, grants SQL, RBAC, MFA e revogação. A chamada de controle com transcodificação, re-INVITE e rollback passou na mesma VM. [Controles da candidata](docs/installation/v0.1.0-qualification-report.md#controles-administrativos-instalados-em-bb730d8d)

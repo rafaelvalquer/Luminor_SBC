@@ -11,6 +11,7 @@ ordered_shutdown=${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-0}
 w2_deferred=${LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE:-0}
 negotiated_v3=${LUMINOR_OPENSIPS_NEGOTIATED_V3:-0}
 negotiated_v4=${LUMINOR_OPENSIPS_NEGOTIATED_V4:-0}
+fixed_g722_lab=${LUMINOR_LAB_FIXED_G722:-0}
 abandoned_ticket=${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0}
 tm_destroy_observer=${LUMINOR_OPENSIPS_TEST_TM_DESTROY_OBSERVER:-0}
 ng_identity_faults=${LUMINOR_OPENSIPS_TEST_NG_IDENTITY_FAULTS:-0}
@@ -25,6 +26,7 @@ p5_confirmation_pause=${LUMINOR_OPENSIPS_TEST_P5_B2BE_CONFIRMATION_PAUSE:-0}
 [[ $w2_deferred == 0 || $w2_deferred == 1 ]]
 [[ $negotiated_v3 == 0 || ( $negotiated_v3 == 1 && $w2_deferred == 1 && $recovery == 1 ) ]]
 [[ $negotiated_v4 == 0 || ( $negotiated_v4 == 1 && $w2_deferred == 1 && $recovery == 1 ) ]]
+[[ $fixed_g722_lab == 0 || ( $fixed_g722_lab == 1 && $negotiated_v4 == 1 ) ]]
 [[ $abandoned_ticket == 0 || ( $abandoned_ticket == 1 && $allocation_faults == 0 && $send_failure == 0 ) ]]
 [[ $allocation_faults == 0 || ( $allocation_faults == 1 && $recovery == 1 ) ]]
 [[ $send_failure == 0 || ( $send_failure == 1 && $recovery == 1 && $allocation_faults == 0 ) ]]
@@ -153,6 +155,10 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-capture-terminal-audio-co
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-observe-initial-media-refusal.patch"
 if [[ $negotiated_v4 == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-project-g722-bridge.patch"
+fi
+if [[ $fixed_g722_lab == 1 ]]; then
+    patch -F0 -p1 < "$repo/lab/patches/3.6.10-project-g722-fixed-lab.patch"
+    printf '%s\n' 'fixed-g722-lab' >"$out/INSTRUMENTED"
 fi
 if [[ $ng_identity_faults == 1 ]]; then
     python3 -B "$repo/lab/inject-p2-ng-context-identity-faults.py" "$PWD"

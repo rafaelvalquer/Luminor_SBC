@@ -16,7 +16,8 @@ if [[ ${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0} != 0 ||
       ${LUMINOR_OPENSIPS_TEST_TM_DESTROY_OBSERVER:-0} != 0 ||
       ${LUMINOR_OPENSIPS_TEST_P5_SETUP_LIFECYCLE:-0} != 0 ||
       ${LUMINOR_OPENSIPS_TEST_P5_B2BE_CONFIRMATION_PAUSE:-0} != 0 ||
-      ${LUMINOR_OPENSIPS_TEST_NG_IDENTITY_FAULTS:-0} != 0 ]]; then
+      ${LUMINOR_OPENSIPS_TEST_NG_IDENTITY_FAULTS:-0} != 0 ||
+      ${LUMINOR_LAB_FIXED_G722:-0} != 0 ]]; then
     printf '%s\n' 'Instrumented builds are for the isolated lab only.' >&2
     exit 2
 fi

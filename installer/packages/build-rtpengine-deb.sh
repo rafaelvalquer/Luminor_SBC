@@ -9,6 +9,10 @@ if [[ $# != 3 && ( $# != 4 || ( $4 != --rtcp-w2 && $4 != --rtcp-w2-deferred ) ) 
     printf 'Usage: bash %s DEBIAN_VERSION SOURCE_ARCHIVE NEW_OUTPUT_DIR [--rtcp-w2|--rtcp-w2-deferred]\n' "$0" >&2
     exit 2
 fi
+if [[ ${LUMINOR_LAB_FIXED_G722:-0} != 0 ]]; then
+    echo 'Experimental fixed G.722 builds are for the isolated lab only.' >&2
+    exit 2
+fi
 version=$1
 if [[ $version == *+w2deferred* ]]; then
     echo 'Pass a base Debian version outside the reserved +w2deferred namespace.' >&2
