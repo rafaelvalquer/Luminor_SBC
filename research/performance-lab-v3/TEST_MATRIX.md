@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Coordenação multiagente: 33 testes WSL e fixture real de fila, cgroup e auditoria descartável aprovados. [Operação](orchestration/README.md)
+
 O modo serial do executor nativo passou a verificação de sintaxe e três casos com auditores simulados em uma fixture isolada. A carga e os replays reais mantêm o veredito próprio.
 
 | Caso | Estado | Evidência |

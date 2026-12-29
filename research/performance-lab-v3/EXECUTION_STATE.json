@@ -2057,6 +2057,18 @@
       "c1640_30min_estimated_gib_before_replay": 22.47
     }
   },
+  "multi_agent_orchestration": {
+    "classification": "IMPLEMENTED_DISPOSABLE_TESTS_PASS",
+    "roles_defined": 7,
+    "local_suite_tests_passed": 33,
+    "linux_cgroup_smoke": "PASS",
+    "topology": "linux-guest",
+    "guest_logical_cpus": 32,
+    "guest_smt_groups": 16,
+    "physical_isolation_verified": false,
+    "first_campaign_priority": "G729_C2000_CLOCK_ORDER_DIAGNOSIS",
+    "new_official_load_started": false
+  },
   "rc1_g729_high_sustained_profile": {
     "classification": "OFFLINE_CONTRACT_PASS_LOAD_PENDING_SELECTION",
     "revision": "ca618a2c41d02523c57ba6730996cd7edf4eb0cc",

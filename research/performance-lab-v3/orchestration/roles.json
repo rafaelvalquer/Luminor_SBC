@@ -1,0 +1,58 @@
+{
+  "coordinator": {
+    "id": "coordinator",
+    "title": "Coordenação do laboratório",
+    "responsibilities": ["Fila e recursos", "Admissão e recuperação", "Integração e publicação"]
+  },
+  "agents": [
+    {
+      "id": "g729",
+      "title": "Performance G.729",
+      "classes": ["A", "B", "C"],
+      "responsibilities": ["Capacidade no SBC completo", "Afinidade, workers e CDR nice 5", "Latência RTP"],
+      "constraints": ["Use os resultados c1500, c1640, c2000 e c2400", "Repita apenas quando faltar evidência"]
+    },
+    {
+      "id": "g711",
+      "title": "Performance G.711",
+      "classes": ["A", "B", "C"],
+      "responsibilities": ["PCMA e PCMU", "Topologias 2×2 e 4×1", "Pausas RTP e distribuição de chamadas"],
+      "constraints": ["Supere PCMA c1000 e PCMU c800 com RTP p99 direcional de até 5 ms"]
+    },
+    {
+      "id": "bridge",
+      "title": "Performance Bridge",
+      "classes": ["A", "B", "C"],
+      "responsibilities": ["Fila, escalonamento e pausas RTP por instância", "Comparação com o legado c2000"],
+      "constraints": ["Diagnostique reprovações anteriores antes de repetir uma carga"]
+    },
+    {
+      "id": "transcoding",
+      "title": "Performance de transcoding",
+      "classes": ["A", "B", "C"],
+      "responsibilities": ["Standard e Luminor Optimized", "Custo e cauda de latência nas duas direções"],
+      "constraints": ["Preserve o controle Standard e os critérios tonais"]
+    },
+    {
+      "id": "cpu-kernel",
+      "title": "CPU e kernel",
+      "classes": ["B"],
+      "responsibilities": ["SMT, CCD e afinidade", "Sensor de escalonamento, contenção e memória"],
+      "constraints": ["Vincule cada alteração a uma hipótese e evidência"]
+    },
+    {
+      "id": "auditor",
+      "title": "Auditoria independente",
+      "classes": ["A", "B", "C"],
+      "responsibilities": ["SIP, RTP, RTCP e CDR", "Integridade, qualidade, recursos e drenagem"],
+      "constraints": ["Reserve o volume de leitura intensiva", "Use os gates existentes"]
+    },
+    {
+      "id": "infrastructure",
+      "title": "Infraestrutura do laboratório",
+      "classes": ["B", "C"],
+      "responsibilities": ["Qualificação de host, gerador, armazenamento e rede", "Hostinger e Lightsail"],
+      "constraints": ["Preserve o orçamento histórico Hostinger 2+2 quando aplicável"]
+    }
+  ]
+}
