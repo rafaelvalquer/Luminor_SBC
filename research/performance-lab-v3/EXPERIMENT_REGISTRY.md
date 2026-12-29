@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-RYZEN-RC1-G729-SEALED-C1640-W300 | PASS experimental auditado | 4.692 chamadas concluídas a 10 CAPS, 153.897.602 registros RTP, zero resíduos e folga mínima pré-BYE de 140,045 ms. A estabilidade de 30 minutos ainda precisa ser medida. [Resultado](results/CONSOLIDACAO-FINAL.md#confirmação-com-admissão-selada) |
 | FULL-SBC-RYZEN-RC1-G729-SEALED-C1500-W300 | PASS experimental auditado | Quatro vCPUs, 10 CAPS, 4.552 chamadas concluídas, 136.560.002 registros RTP conciliados e zero resíduos. Carga c1640 em fila. [Resultado](results/CONSOLIDACAO-FINAL.md#confirmação-com-admissão-selada) |
 | FULL-SBC-RYZEN-RC1-ADMIN-SYSTEMD | PASS funcional em VM Debian | Compensação no set 53, troca 4×1, reconciliação sem reinício e rollback 1×4 pelo PostgreSQL real. Sete diálogos G.729 e 35 registros CDR. [Prova integrada](results/RC1-G729-PREFLIGHT.md#execução-administrativa-integrada) |
 | FULL-SBC-RYZEN-RC1-ADMIN-QUEUE | PASS administrativo | API e Node Agent reais, PostgreSQL isolado, duas gerações validadas e pedido único reivindicado. O teste de rollback usou conclusão simulada. [Evidências](results/RC1-G729-PREFLIGHT.md#autorização-pela-api-e-fila-postgresql) |

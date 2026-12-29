@@ -1495,10 +1495,9 @@
     }
   },
   "rc1_g729_sustained_30min": {
-    "classification": "PREPARED_OFFLINE_PENDING_C1640_VERDICT",
+    "classification": "PREPARED_WITH_C1640_AUDITED",
     "revision": "a9fbd6f4fa486877bb83487f75dc1d163b293024",
-    "qualified_short_window_calls": 1500,
-    "candidate_short_window_calls_under_audit": 1640,
+    "qualified_short_window_calls": 1640,
     "window_seconds": 1800,
     "caps": 10,
     "cpus_sbc": 4,
@@ -1513,7 +1512,7 @@
     }
   },
   "rc1_g729_sealed_c1640": {
-    "classification": "PASS_CONTINUOUS_RTP_SEAL_AND_HOST_PENDING_MONOTONIC_REPLAY",
+    "classification": "PASS_SUSTAINED_300S_SEALED_ADMISSION_INDEPENDENT_AUDIT",
     "revision": "a6d34a019786f63a12fc632cc25160982ca692b3",
     "requested_calls": 1640,
     "window_seconds": 300,
@@ -1532,6 +1531,7 @@
     "calls_completed": 4692,
     "active_calls_avg": 1641.012,
     "sbc_cpu_pct_four_vcpus": 52.482,
+    "sbc_cpu_us_per_ng_packet": 12.800568071220175,
     "generator_cpu_pct_four_vcpus": 51.120,
     "rss_mib": 516.85,
     "sip_p99_ms": 9.977,
@@ -1542,12 +1542,17 @@
     "pre_bye_qualified_directions": 2712,
     "pre_bye_minimum_ms": 140.045,
     "pre_delete_minimum_ms": 140.505,
+    "clock_binding": "PASS",
+    "monotonic_media": "PASS",
+    "cdr_reconciled_calls": 4692,
     "rtp_sample_packet_cap": 2000000,
     "rc1_seal": "26c429a69b8c953229c02621753d8da4eba14f1a2028afe91520bbe479a63ac1",
     "rc1_effective_config_sha256": "3403f4eefd724fcc925ad37d02d966bb40e404c3eee09bcede016dd244e93f37",
     "hashes": {
       "bridge/result.json": "2f0abc5211f19e7cd413980878c74e76741752930055522a82ec5d3b9dc0e7fa",
       "audit.6yWBZzrT/wire.out": "98771ef6df910b57b9139c48d9a7a4eafa922ba7a3432d850f9bd00a9c136c76",
+      "clock-audit.json": "75d4bc51eb4fcc93b9355e21a79874de2dd987e3ea8d94c13757d43817715e2e",
+      "audit.6yWBZzrT/comparison-arm.json": "2d4ecdfc562986c987f219a99b737316ec6e3c38ec8f0c8a4a84b6132c6f9cc0",
       "native-host-observations.tsv": "b26cd50a4251a2b5419d6ecb70864212bc9b1c3dc1f32c6778cffed4427e73e8",
       "native-external-host-observations.tsv": "eae3a17b8be987aab1c973baf7fba1f4fdb91cadeb45f332065a2928ba8596a3"
     },

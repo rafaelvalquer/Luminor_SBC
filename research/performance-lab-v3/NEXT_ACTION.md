@@ -1,8 +1,8 @@
 # Próxima ação
 
-Acompanhe o replay monotônico do c1640/300 s a 10 CAPS na sessão 31951. Os sete gates convencionais, os monitores e o selo já passaram, com folga mínima de 140,045 ms antes de BYE. A janela de 30 minutos depende do veredito monotônico. [Manifesto](EXECUTION_STATE.json)
+Execute a prova de estabilidade G.729 RC.1 4×1 c1640/1800 s a 10 CAPS no Ryzen com `a9fbd6f4`. A auditoria independente da janela curta passou. O lançamento deve conferir o resultado monotônico, o relatório do braço e os hashes registrados, depois aguardar a fila exclusiva. [Manifesto](EXECUTION_STATE.json)
 
-O lançador `a9fbd6f4` está pronto para 30 minutos a 10 CAPS no Ryzen. Use 1.640 chamadas se a auditoria curta passar, ou 1.500 se o c1640 reprovar. O preflight de disco encontrou 792,31 GiB livres na raiz Linux e 576,18 GiB no volume do VHD do WSL. Estime novamente o espaço efetivo antes de iniciar e mantenha os pools e os critérios de qualidade da janela curta. [Procedimento](https://github.com/rafaelvalquer/Luminor_SBC/blob/a9fbd6f4/research/performance-lab-v3/candidate/README.md#alternativa-nativa-em-wsl2)
+O preflight de disco encontrou 792,31 GiB livres na raiz Linux e 576,18 GiB no volume do VHD do WSL. Confira o espaço efetivo antes da janela de 30 minutos e mantenha os pools, a captura e os critérios de qualidade da janela curta. [Procedimento](https://github.com/rafaelvalquer/Luminor_SBC/blob/a9fbd6f4/research/performance-lab-v3/candidate/README.md#alternativa-nativa-em-wsl2)
 
 Na Hostinger, disco, trava e wrapper SIPp 3.7.7 passaram no preflight. Para comparar a RC.1 4×1 sob quatro vCPUs dedicadas ao SBC, qualifique um gerador externo e implante o executor monomodo em ambiente isolado. Preserve a campanha histórica local de duas vCPUs por grupo como referência separada. [Comparativo](results/CONSOLIDACAO-FINAL.md#hostinger-duas-vcpus-sbc-e-duas-para-geração)
 
