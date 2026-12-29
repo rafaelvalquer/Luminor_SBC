@@ -4,6 +4,7 @@
 
 - Inclui o diagnóstico da porta do PostgreSQL no instalador do Console. A montagem reutiliza o Alpha e os 32 pacotes Debian de `fdc94b59`. O arquivo com recuperação e o SBOM são reproduzíveis.
 - Passou instalação limpa em Debian 13 no Ryzen, verificação de 40 arquivos pela CLI e chamada PCMA sobre VLAN com RTP e RTCP nos dois sentidos. A prova externa permanece na matriz. [Distribuição e evidências](docs/installation/v0.1.0-qualification-report.md#distribuição-interna-com-diagnóstico-postgresql)
+- Restaurou o snapshot de `fdc94b59` em uma VM limpa, preservando configuração e histórico. A chamada de controle passou com failover SIP 503 → 200. O SBOM do destino vincula 501 pacotes Debian instalados. [Restauração e SBOM instalado](docs/installation/restored-clean-debian13.md#restauração-de-fdc94b59-em-bb730d8d)
 
 ## v0.1.0 · candidata interna fdc94b59
 

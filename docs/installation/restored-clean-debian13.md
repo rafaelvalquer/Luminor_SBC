@@ -56,6 +56,23 @@ Após o ensaio de instalação por SSH, Console, publicação, rollback e contin
 
 A prova verificou o mesmo ELF ativo do RTPengine nas duas VMs. A nova chamada PCMA concluiu failover 503 → 200, entregou oito pacotes RTP por sentido, confirmou RTCP bilateral e terminou com BYE 200 e zero sessões NG. Os totais no destino passaram a 6 sessões, 34 CDRs e 9 tentativas. [Sequência, índices e PCAP](v0.1.0-qualification-report.md#ssh-console-política-e-recuperação-em-fdc94b59)
 
+## Restauração de fdc94b59 em bb730d8d
+
+Uma VM Debian 13 QEMU sem interface externa no Ryzen instalou `bb730d8d` e montou somente para leitura o disco de backup do ensaio integrado de `fdc94b59`. O SHA-256 do disco permaneceu `c2cdf74424ddd3d597f550ee85a0f2e8ee50687d54319806491110c9787f721b` antes e depois. O destino recusou um digest inválido do snapshot e preservou o estado inicial. A restauração com o digest correto conferiu três arquivos de configuração byte a byte e reconciliou os registros de dez tabelas com a origem.
+
+Após o restore, a chamada PCMA completou failover SIP 503 → 200, entregou oito pacotes RTP por sentido, confirmou RTCP bilateral e fechou com BYE 200 e zero sessões NG. O destino preservou o histórico anterior e passou de cinco para seis sessões, de 27 para 34 eventos CDR e de sete para nove tentativas.
+
+O inventário de 501 pacotes do destino coincidiu byte a byte com o da VM restaurada em `fdc94b59`. Os 32 pacotes distribuídos constam no inventário. Duas gerações do SBOM instalado de `bb730d8d` produziram o mesmo arquivo CycloneDX 1.5 de 606 componentes e passaram a validação de schema.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Índice da restauração | `69ce9600d2c4da26d5cf53b926685dae3e61346b65dd85bb90b5ebbeb1fe9d44` |
+| Captura da chamada pós-restore | `ad8748bb604b979a2f0b930de18bb51a0e8b955262c449efbe726af68c164249` |
+| Inventário Debian colocado no SBOM | `469001efaa60427d311a7d63d358805c8447cbd91b04859b27797c3999008919` |
+| SBOM instalado | `65e3ff17b7b1f34f16f8e9024f32bad8b0e36f805814dcd5d42724a2f2250e6f` |
+
+As evidências ficam em `LuminorP7Recovery:/root/luminor-p7/v010-fdc94b59-postgres-port-release/cross-manifest-restore.btl2dz` e o inventário consolidado em `installed-sbom` no diretório da distribuição. [Arquivo e manifesto](v0.1.0-qualification-report.md#distribuição-interna-com-diagnóstico-postgresql)
+
 ## Restauração das recusas por quota em 61214f6e
 
 A origem e o destino instalaram o manifesto `61214f6e` em Debian 13 QEMU sem NIC no Ryzen. A origem publicou o perfil de conversão PCMA → Opus, registrou uma recusa por quota, reverteu a publicação e capturou o histórico `mf1` e `m3` com o PostgreSQL acessível por socket Unix. O destino usou o mesmo disco de backup, montado somente para leitura, e conferiu o hash antes e depois do restore.
