@@ -1,6 +1,6 @@
 # Próxima ação
 
-Acompanhe a sessão 41697, que aguarda a fila exclusiva do Ryzen para c1640/300 s a 10 CAPS. Os sete gates, o replay monotônico, o CDR, os monitores e o selo passaram no c1500. [Resultado](results/CONSOLIDACAO-FINAL.md#confirmação-com-admissão-selada)
+Acompanhe a sessão 41697, que iniciou c1640/300 s a 10 CAPS às 13:02:27 UTC no Ryzen exclusivo. Os sete gates, o replay monotônico, o CDR, os monitores e o selo passaram no c1500. [Resultado](results/CONSOLIDACAO-FINAL.md#confirmação-com-admissão-selada)
 
 No c1640 da revisão `a6d34a01`, confira os pools 24000–32207 abaixo da faixa efêmera efetiva e o teto de 2 milhões por recorte. Audite o intervalo de 20 ms antes de BYE e DELETE e compare ao primeiro c1640 reprovado, preservando o veredito anterior. [Perfil e comando](https://github.com/rafaelvalquer/Luminor_SBC/blob/a6d34a01/research/performance-lab-v3/candidate/README.md#alternativa-nativa-em-wsl2)
 

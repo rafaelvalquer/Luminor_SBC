@@ -1495,7 +1495,7 @@
     }
   },
   "rc1_g729_sealed_c1640": {
-    "classification": "QUEUED_RYZEN_EXCLUSIVE_LAB",
+    "classification": "RUNNING_PENDING_AUDIT",
     "revision": "a6d34a019786f63a12fc632cc25160982ca692b3",
     "requested_calls": 1640,
     "window_seconds": 300,
@@ -1505,7 +1505,8 @@
     "calls_and_reserve_per_instance": [410, 103],
     "pool_ranges": [[24000, 26051], [26052, 28103], [28104, 30155], [30156, 32207]],
     "unit_tests_passed": 40,
-    "executor_session": 41697
+    "executor_session": 41697,
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1640-w300-4x1-rc1-admission-20261229-130227"
   },
   "rc1_g729_sealed_capacity_confirmation": {
     "classification": "INVALID_MEASUREMENT",
