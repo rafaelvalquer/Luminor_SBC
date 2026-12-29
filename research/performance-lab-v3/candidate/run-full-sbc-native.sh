@@ -39,10 +39,10 @@ if [[ -n $rc1_mi ]]; then
         ( $2 == 32 && $3 == 30 ) ||
         ( $cdr_nice == 5 && (
             ( ( $2 == 1500 || $2 == 1640 ) && ( $3 == 300 || $3 == 1800 ) ) ||
-            ( $2 == 2000 && $3 == 300 && ${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-} == 2000000 )
+            ( ( $2 == 2000 || $2 == 2400 ) && $3 == 300 && ${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-} == 2000000 )
         ) )
     ) ]]; then
-        printf '%s\n' 'MI RC.1: c32/30 s, c1500/c1640 por 300/1800 s ou c2000/300 s com teto de dois milhões; cargas com CDR nice 5.' >&2
+        printf '%s\n' 'MI RC.1: c32/30 s, c1500/c1640 por 300/1800 s ou c2000/c2400 por 300 s com teto de dois milhões; cargas com CDR nice 5.' >&2
         exit 2
     fi
     rc1_mi=$(realpath -e -- "$rc1_mi")
@@ -55,6 +55,7 @@ if [[ $rc1_ports == 1 ]] && (( $2 > 1500 )); then
     case "$2" in
         1640) rc1_last_port=32207 ;;
         2000) rc1_first_port=22400; rc1_last_port=32399 ;;
+        2400) rc1_first_port=19000; rc1_last_port=31253 ;;
         *) echo 'Patamar RC.1 expandido sem plano de portas.' >&2; exit 2 ;;
     esac
 fi

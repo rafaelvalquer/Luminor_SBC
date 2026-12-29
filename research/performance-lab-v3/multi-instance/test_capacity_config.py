@@ -100,6 +100,18 @@ class CapacityLayoutTest(unittest.TestCase):
             with self.subTest(instances=instances, calls=calls), self.assertRaises(ValueError):
                 capacity_layout(cpus, instances, calls, rc1_ports=True)
 
+    def test_rc1_c2400_preserves_the_cpu_budget_and_avoids_control_ports(self):
+        cpus = [16, 18, 20, 22]
+        plan = capacity_layout(cpus, 4, 2400, rc1_ports=True)
+        self.assertEqual(list(plan.targets.items()), [(22250 + i, 600) for i in range(4)])
+        self.assertEqual([d.cpus for d in plan.daemons], [(cpu,) for cpu in cpus])
+        self.assertEqual([(d.port_min, d.port_max) for d in plan.daemons],
+                         [(19000, 21999), (22254, 25253), (25254, 28253), (28254, 31253)])
+        self.assertEqual(plan.trunk_sets, {f"pbx_{i}": 50 + i for i in range(4)})
+        for instances, calls in ((1, 2400), (2, 2400), (4, 2396), (4, 2404)):
+            with self.subTest(instances=instances, calls=calls), self.assertRaises(ValueError):
+                capacity_layout(cpus, instances, calls, rc1_ports=True)
+
     def test_rc1_c1640_keeps_the_cpu_budget_and_stays_below_ephemeral_ports(self):
         cpus = [16, 18, 20, 22]
         plan = capacity_layout(cpus, 4, 1640, rc1_ports=True)

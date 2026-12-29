@@ -31,7 +31,7 @@ def seal_revision(profile: bytes, base: bytes, cpus: list[int], hashes: dict[str
         raise ValueError("o controle 1×4 da RC.1 exige admissão fechada no arranque")
     if capacity_calls != 1500 and (capacity_calls not in RC1_EXPANDED_POOLS or media_instances != 4
                                    or cdr_nice != 5 or admission_cfgutils_sha256 is None):
-        raise ValueError("o selo de c1640/c2000 exige 4×1, admissão fechada e spool em nice 5")
+        raise ValueError("o selo da capacidade expandida exige 4×1, admissão fechada e spool em nice 5")
     layout = capacity_layout(cpus, media_instances, capacity_calls, shards=4, rc1_ports=True)
     artifact = MARKER + layout.render(base.decode("utf-8")).encode("utf-8")
     manifest = {

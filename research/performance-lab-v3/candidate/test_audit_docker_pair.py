@@ -23,13 +23,13 @@ class DockerPairTest(unittest.TestCase):
     def test_rc1_expanded_uses_no_legacy_path_without_seal(self):
         with TemporaryDirectory() as directory:
             bridge = Path(directory)
-            for calls in (1640, 2000):
+            for calls in (1640, 2000, 2400):
                 with self.subTest(calls=calls), self.assertRaisesRegex(ValueError, "selo"):
                     inspect_rc1_revision(bridge, {"p4": {"rc1_ports": True}, "parameters": {"target_calls": calls}})
             result = {"p4": {"rc1_ports": True}, "parameters": {"target_calls": 1500}}
             self.assertEqual(inspect_rc1_revision(bridge, result), {})
 
-    def test_rc1_c2000_rejects_different_capture_budget_before_binding_seal(self):
+    def test_rc1_high_load_rejects_different_capture_budget_before_binding_seal(self):
         with TemporaryDirectory() as directory:
             bridge = Path(directory)
             (bridge / "opensips.cfg").write_bytes(b"# luminor-requires: rc1-g729-lab-v1\n")
@@ -38,8 +38,10 @@ class DockerPairTest(unittest.TestCase):
                              "rc1_effective_config_sha256": "effective"},
                       "parameters": {"target_calls": 2000, "caps": 10}, "machine": "ryzen-wsl2-native",
                       "window": {"duration_s": 300}, "rtp_samples": [{"packet_cap": 800000}] * 3}
-            with self.assertRaisesRegex(ValueError, "parâmetros observados"):
-                inspect_rc1_revision(bridge, result)
+            for calls in (2000, 2400):
+                result["parameters"]["target_calls"] = calls
+                with self.subTest(calls=calls), self.assertRaisesRegex(ValueError, "parâmetros observados"):
+                    inspect_rc1_revision(bridge, result)
 
     def test_native_coverage_requires_order_and_rejects_contention(self):
         with TemporaryDirectory() as directory:

@@ -36,12 +36,12 @@ def inspect_rc1_revision(bridge, result):
         return {}  # Older RC.1 runs precede the seal.
     if not result["p4"].get("rc1_ports") or not (expected and effective and manifest.is_file() and marked):
         raise ValueError("selo ou configuração efetiva RC.1 ausente ou incompatível com o perfil")
-    if calls == 2000:
+    if calls in (2000, 2400):
         samples = result.get("rtp_samples", [])
         if (result.get("machine") != NATIVE_MACHINE or result["parameters"].get("caps") != 10
                 or result.get("window", {}).get("duration_s") != 300 or len(samples) != 3
                 or any(sample.get("packet_cap") != 2_000_000 for sample in samples)):
-            raise ValueError("parâmetros observados incompatíveis com o perfil RC.1 c2000")
+            raise ValueError(f"parâmetros observados incompatíveis com o perfil RC.1 c{calls}")
     sys.path.insert(0, str(REPO / "research/performance-lab-v3/multi-instance"))
     from rc1_admission import CFGUTILS
     from rc1_revision import verify_effective_config, verify_revision

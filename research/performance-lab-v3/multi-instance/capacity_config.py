@@ -6,7 +6,7 @@ from bridge_config import Daemon, render_sets
 from plan import allocate
 
 
-RC1_EXPANDED_POOLS = {1640: (24000, 32207), 2000: (22400, 32399)}
+RC1_EXPANDED_POOLS = {1640: (24000, 32207), 2000: (22400, 32399), 2400: (19000, 31253)}
 
 
 @dataclass(frozen=True)
@@ -43,10 +43,10 @@ def capacity_layout(cpus: list[int], instances: int, calls: int, *, native: bool
         expanded = calls in RC1_EXPANDED_POOLS and instances == 4
         if (len(cpus) != 4 or instances not in (1, 4) or native or shards != 4
                 or (calls > 1500 and not expanded) or port_reserve_pct != 25):
-            raise ValueError("RC.1 exige quatro shards, reserva de 25% e até 1.500 chamadas ou c1640/c2000 em 4×1")
+            raise ValueError("RC.1 exige quatro shards, reserva de 25% e até 1.500 chamadas ou c1640/c2000/c2400 em 4×1")
         first, last = RC1_EXPANDED_POOLS[calls] if expanded else (24000, 31503)
         media_plan = allocate(cpus, instances, calls if expanded else 1500,
-                              first=first, last=last, reserve_pct=port_reserve_pct)
+                              first=first, last=last, reserve_pct=port_reserve_pct, skip_ng=calls == 2400)
     daemons = tuple(
         Daemon(50 if native else row["set"], row["ng_port"], row["port_min"], row["port_max"], tuple(row["cpus"]))
         for row in media_plan["instances"]

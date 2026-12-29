@@ -4,7 +4,7 @@ import argparse
 import json
 
 
-def allocate(cpus, instances, target, first=32000, last=63999, reserve_pct=25):
+def allocate(cpus, instances, target, first=32000, last=63999, reserve_pct=25, *, skip_ng=False):
     if len(cpus) not in (4, 8) or len(set(cpus)) != len(cpus) or min(cpus) < 0:
         raise ValueError("informe quatro ou oito CPUs lógicas distintas")
     if instances < 1 or instances > len(cpus) or len(cpus) % instances:
@@ -21,12 +21,16 @@ def allocate(cpus, instances, target, first=32000, last=63999, reserve_pct=25):
         assigned = calls + int(index < remainder)
         reserved = (assigned * reserve_pct + 99) // 100
         # Duas pernas podem reservar dois pares RTP/RTCP por chamada.
-        end = first + 4 * (assigned + reserved) - 1
+        width = 4 * (assigned + reserved)
+        end = first + width - 1
+        if max(first, 22250) <= min(end, 22250 + instances - 1):
+            if not skip_ng:
+                raise ValueError("faixa RTP sobrepõe sockets NG do ensaio")
+            first = 22250 + instances + instances % 2
+            end = first + width - 1
         if end > last:
             raise ValueError(f"pool RTP esgotado na instância {index + 1}")
         ng_port = 22250 + index
-        if max(first, 22250) <= min(end, 22250 + instances - 1):
-            raise ValueError("faixa RTP sobrepõe sockets NG do ensaio")
         set_id = 50 + index
         output.append({
             "set": set_id, "cpus": cpus[index * workers:(index + 1) * workers],
