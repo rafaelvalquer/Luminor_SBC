@@ -112,6 +112,8 @@ Na Lightsail, `fdc94b59` completou uma chamada mTLS e SRTP através de NAT IPv4 
 
 O Quality First de `4b7392c8` concluiu os três jobs de regressão de laboratório, Go e Console. O relatório vincula a execução aos resultados instalados de `fdc94b59` e registra os cinco casos do Alpha omitidos no job de navegador. [Resultados do CI](docs/installation/v0.1.0-qualification-report.md#quality-first-da-composição-fdc94b59)
 
+Na Lightsail, `fdc94b59` confirmou o histórico de falha transitória e sustentada do controle NG, recuperação do relay e parada das duas unidades. O reinício do Node Agent preservou o histórico e marcou a lacuna de observação. A retomada das engines foi registrada e a chamada PCMA posterior passou com RTP e RTCP bilaterais. [Histórico e hashes](docs/installation/v0.1.0-qualification-report.md#histórico-de-saúde-após-falha-e-reinício-em-fdc94b59)
+
 A consulta externa em 29/12 confirmou um único disco de dados por host e `/var/lib` na partição raiz das duas VPS. A Lightsail tem 1.341 MiB livres na raiz e a Hostinger, 893 MiB. A prova de persistência externa aguarda o provisionamento de um volume dedicado e a reinstalação da Hostinger aguarda a verificação do backup em destino privado. [Pré-requisitos externos](docs/installation/v0.1.0-qualification-report.md#pré-requisitos-da-prova-externa-de-85ad1e3f)
 
 No Ryzen, o pacote W2 `0a2901ce` passou a corrida entre confirmação B2BE e publicação B2BL com instrumentação de bancada. Cinco segundos de pausa preservaram o diálogo. Quinze segundos permitiram o encerramento por 408 e a drenagem do egresso. Os PCAPs, a restauração do módulo e o rollback foram conferidos. [Prova e hashes](docs/development/routing-p5.md#repetição-da-janela-b2beb2bl-no-ryzen)
