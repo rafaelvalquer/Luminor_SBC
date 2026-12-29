@@ -6,6 +6,8 @@ No Ryzen, a VM de origem instalou a W2 v5 pelo arquivo de entrega e passou SSH, 
 
 O teste contínuo de estabilidade de 72 horas está dispensado para o aceite da v0.1.0. Os resultados parciais ficam disponíveis como evidência histórica. [Critério 43](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
 
+A W2 v5 passou chamadas TCP e UDP na mesma instalação, com mídia bilateral, SIP Ladder Standard e CLI. Os empacotadores recusaram as dez opções de instrumentação de laboratório antes da geração dos artefatos. [Listeners](docs/installation/v0.1.0-qualification-report.md#listeners-tcp-e-udp-na-w2-v5) · [Empacotamento](docs/installation/v0.1.0-qualification-report.md#separação-dos-pacotes-de-distribuição-e-de-laboratório)
+
 A W2 v5 instalada no Ryzen passou PCMU ↔ G.729 na oferta inicial e nos dois re-INVITEs. Os quatro fluxos monitorados após a segunda reoferta ficaram em ordem. A chamada passou áudio e RTCP nas duas pernas, e o rollback recuperou a ponte PCMU. [PCAP e índices](docs/installation/v0.1.0-qualification-report.md#pcmu-e-g729-com-áudio-contínuo-na-w2-v5)
 
 O `govulncheck` retornou zero achados para os nove binários Go distribuídos na W2 v5. A migração do PostgreSQL passou os casos limpo, Core e legado com o Goose desta candidata. A suíte de restore transacional foi reenfileirada após ajustar a permissão de leitura da fixture. [Varredura e catálogo](docs/installation/v0.1.0-qualification-report.md#varredura-dos-binários-go-da-w2-v5) · [Migração](docs/installation/v0.1.0-qualification-report.md#migração-postgresql-com-o-goose-da-w2-v5)
