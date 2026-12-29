@@ -46,9 +46,11 @@ def transcode_metrics(sessions, ingress_packets, egress_packets, matched, window
         streams[index, direction].append((seq, timestamp, ssrc, arrival, sent))
         delays[direction].append((sent - arrival) * 1000)
     peers = Counter()
-    if not streams or any((index, "reverse" if direction == "forward" else "forward") not in streams
-                          for index, direction in streams):
-        raise ValueError("amostra sem pares RTP bidirecionais por diálogo")
+    stable = {index for index, session in enumerate(sessions)
+              if window is None or session["answered"] <= window[0] and session["deleted"] >= window[1]}
+    if not stable or any((index, direction) not in streams
+                         for index in stable for direction in ("forward", "reverse")):
+        raise ValueError("amostra sem pares RTP bidirecionais nos diálogos ativos durante todo o recorte")
     for (index, direction), observations in streams.items():
         for previous, current in zip(observations, observations[1:]):
             seq, timestamp, ssrc, arrival, sent = current
@@ -56,7 +58,8 @@ def transcode_metrics(sessions, ingress_packets, egress_packets, matched, window
                     or ssrc != previous[2] or arrival < previous[3] or sent < previous[4]):
                 raise ValueError("continuidade de sequência, timestamp ou SSRC RTP divergente por diálogo")
         peer_side = "callee" if direction == "forward" else "caller"
-        peers[sessions[index][peer_side][0]] += 1
+        if index in stable:
+            peers[sessions[index][peer_side][0]] += 1
     return {
         "matched_dialogues_by_peer": dict(peers),
         "delay_samples_by_direction": {direction: len(values) for direction, values in delays.items()},

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from capacity_media import verify_flow_bindings
+from capacity_media import transcode_metrics, verify_flow_bindings
 
 
 class CapacityMediaTest(unittest.TestCase):
@@ -48,8 +48,25 @@ class CapacityMediaTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "sem identidade correspondente"):
                 replay()
             read.return_value = [item for item in frames if item[1][4][11] != 12]
-            with self.assertRaisesRegex(ValueError, "bidirecionais por diálogo"):
+            with self.assertRaisesRegex(ValueError, "bidirecionais nos diálogos"):
                 replay()
+
+    def test_transcode_drain_inside_recorte_preserves_pair_gate_and_excludes_partial_dialogue(self):
+        sessions = [
+            {"caller": ("a", 1), "callee": ("b", 2), "answered": 0, "deleted": 5},
+            {"caller": ("a", 3), "callee": ("b", 4), "answered": 0, "deleted": 3.1},
+        ]
+        forward = ("a", "forward", 5, 800, 11)
+        reverse = ("a", "reverse", 6, 960, 12)
+        draining = ("a", "forward", 7, 1120, 13)
+        ingress = {forward: (0, 3.04), reverse: (0, 3.05), draining: (1, 3.01)}
+        egress = {forward: (0, 3.06), reverse: (0, 3.07), draining: (1, 3.03)}
+        proof = transcode_metrics(sessions, ingress, egress, ingress.keys() & egress.keys(), (3, 4))
+        self.assertEqual(proof["matched_dialogues_by_peer"], {"a": 1, "b": 1})
+        self.assertEqual(proof["delay_samples_by_direction"], {"forward": 2, "reverse": 1})
+        del egress[draining]
+        with self.assertRaisesRegex(ValueError, "sem identidade correspondente"):
+            transcode_metrics(sessions, ingress, egress, ingress.keys() & egress.keys(), (3, 4))
 
     def test_guard_keeps_egress_past_the_logical_edge_and_rejects_truncated_capture(self):
         caller, callee, sbc = "192.168.56.10", "192.168.56.30", "192.168.56.20"
