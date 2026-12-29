@@ -22,7 +22,7 @@ approved_modules=
 approved_media=
 w2_deferred_pair=0
 if [[ ${3:-} == --w2-deferred-pair ]]; then
-    if (($# != 7)) || [[ $version != *+w2deferred[1234] ]]; then
+    if (($# != 7)) || [[ $version != *+w2deferred[12345] ]]; then
         printf '%s\n' '--w2-deferred-pair requires approved engine packages, their SHA-256 digests, and a supported deferred version.' >&2
         exit 2
     fi
@@ -68,6 +68,8 @@ chmod 0755 "$stage"
 ng_context_identity=0
 fixed_codec_capability=
 setup_retention_capability=
+affinity_capability=
+if [[ $version == *+w2deferred5 ]]; then affinity_capability=w2-standard-affinity-v1; fi
 
 if ((w2_deferred_pair)) || { (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; }; then
     package_copy="$stage/approved-modules.deb"
@@ -82,6 +84,10 @@ if ((w2_deferred_pair)) || { (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; }
     fi
     deferred_capability=$(dpkg-deb -f "$package_copy" X-Luminor-RTCP-W2-Deferred)
     fixed_codec_capability=$(dpkg-deb -f "$package_copy" X-Luminor-W2-Fixed-Codecs)
+    if [[ $(dpkg-deb -f "$package_copy" X-Luminor-W2-Media-Affinity) != "$affinity_capability" ]]; then
+        echo 'The approved OpenSIPS media affinity does not match the pair version' >&2
+        exit 1
+    fi
     setup_retention_capability=$(dpkg-deb -f "$package_copy" X-Luminor-B2B-Setup-Retention)
     ng_identity_capability=$(dpkg-deb -f "$package_copy" X-Luminor-B2B-NG-Identity)
     case "$ng_identity_capability" in
@@ -104,7 +110,7 @@ if ((w2_deferred_pair)) || { (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; }
             negotiated-v4)
                 [[ $version == *+w2deferred3 ]] || { echo 'G.722 v4 capability requires +w2deferred3' >&2; exit 1; } ;;
             negotiated-v5)
-                [[ $version == *+w2deferred4 ]] || { echo 'Fixed G.722 v5 capability requires +w2deferred4' >&2; exit 1; } ;;
+                [[ $version == *+w2deferred[45] ]] || { echo 'Fixed G.722 v5 capability requires +w2deferred4 or +w2deferred5' >&2; exit 1; } ;;
             *) echo 'Unsupported OpenSIPS W2 fixed codec capability' >&2; exit 1 ;;
         esac
         case "$setup_retention_capability" in
@@ -192,6 +198,10 @@ if ((w2_deferred_pair)); then
     fi
     if [[ $(dpkg-deb -f "$media_copy" X-Luminor-W2-Fixed-Codecs) != "$fixed_codec_capability" ]]; then
         echo 'The W2 fixed codec capabilities of the engine packages do not match' >&2
+        exit 1
+    fi
+    if [[ $(dpkg-deb -f "$media_copy" X-Luminor-W2-Media-Affinity) != "$affinity_capability" ]]; then
+        echo 'The approved RTPengine media affinity does not match the pair version' >&2
         exit 1
     fi
     extracted="$stage/approved-media"
@@ -338,6 +348,9 @@ if ((w2_deferred_pair)); then
     sed -i '/^Description:/i X-Luminor-RTCP-W2-Activation: paired-codec-defer-v1' "$stage/DEBIAN/control"
     if [[ $fixed_codec_capability ]]; then
         sed -i "/^Description:/i X-Luminor-W2-Fixed-Codecs: $fixed_codec_capability" "$stage/DEBIAN/control"
+    fi
+    if [[ $affinity_capability ]]; then
+        sed -i "/^Description:/i X-Luminor-W2-Media-Affinity: $affinity_capability" "$stage/DEBIAN/control"
     fi
 fi
 

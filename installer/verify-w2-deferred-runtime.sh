@@ -12,7 +12,9 @@ manifest=$root/rtcp-w2-deferred-pair-v1.manifest
 
 version=$(dpkg-query -W -f='${Version}' luminor-sbc-config) ||
     die 'missing Luminor configuration package'
-[[ $version == *+w2deferred[1234] ]] || die 'unexpected installed configuration version'
+[[ $version == *+w2deferred[12345] ]] || die 'unexpected installed configuration version'
+affinity=
+if [[ $version == *+w2deferred5 ]]; then affinity=w2-standard-affinity-v1; fi
 for package in luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpengine; do
     installed=$(dpkg-query -W -f='${db:Status-Status} ${db:Status-Eflag} ${Version}' "$package") ||
         die "missing installed package $package"
@@ -21,9 +23,12 @@ for package in luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpen
     codec=$(dpkg-query -W -f='${X-Luminor-W2-Fixed-Codecs}' "$package") ||
         die "missing installed codec capability for $package"
     case "$version:$codec" in
-        *+w2deferred1:|*+w2deferred1:negotiated-v[12]|*+w2deferred2:negotiated-v3|*+w2deferred3:negotiated-v4|*+w2deferred4:negotiated-v5) ;;
+        *+w2deferred1:|*+w2deferred1:negotiated-v[12]|*+w2deferred2:negotiated-v3|*+w2deferred3:negotiated-v4|*+w2deferred[45]:negotiated-v5) ;;
         *) die "installed codec capability for $package does not match the release version" ;;
     esac
+    installed_affinity=$(dpkg-query -W -f='${X-Luminor-W2-Media-Affinity}' "$package") ||
+        die "could not read media affinity for $package"
+    [[ $installed_affinity == "$affinity" ]] || die "installed media affinity for $package does not match the pair version"
 done
 
 mapfile -t header < <(head -n 5 "$manifest")

@@ -4,9 +4,9 @@ set -euo pipefail
 export LC_ALL=C
 umask 022
 
-if [[ $# != 2 && ( $# != 3 || $3 != --rtcp-w2-deferred ) ]] ||
+if [[ $# != 2 && ( $# != 3 || ( $3 != --rtcp-w2-deferred && $3 != --rtcp-w2-standard ) ) ]] ||
    [[ ! ${1:-} =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
-    printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR [--rtcp-w2-deferred]\n' "$0" >&2
+    printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR [--rtcp-w2-deferred|--rtcp-w2-standard]\n' "$0" >&2
     exit 2
 fi
 if [[ ${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0} != 0 ||
@@ -21,12 +21,14 @@ if [[ ${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0} != 0 ||
     printf '%s\n' 'Instrumented builds are for the isolated lab only.' >&2
     exit 2
 fi
-if [[ ${LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE:-0} != 0 ]]; then
+if [[ ${LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE:-0} != 0 || ${LUMINOR_OPENSIPS_W2_STANDARD_AFFINITY:-0} != 0 ]]; then
     printf '%s\n' 'Deferred W2 builds are for the isolated lab only.' >&2
     exit 2
 fi
 deferred_w2=0
-if [[ ${3:-} == --rtcp-w2-deferred ]]; then deferred_w2=1; fi
+standard_affinity=0
+if [[ ${3:-} == --rtcp-w2-deferred || ${3:-} == --rtcp-w2-standard ]]; then deferred_w2=1; fi
+if [[ ${3:-} == --rtcp-w2-standard ]]; then standard_affinity=1; fi
 opus_v3=${LUMINOR_OPENSIPS_NEGOTIATED_V3:-0}
 bridge_v4=${LUMINOR_OPENSIPS_NEGOTIATED_V4:-0}
 fixed_v5=${LUMINOR_OPENSIPS_NEGOTIATED_V5:-0}
@@ -42,6 +44,10 @@ fixed_v5=${LUMINOR_OPENSIPS_NEGOTIATED_V5:-0}
     echo 'Negotiated fixed G.722 v5 requires a W2 deferred package.' >&2
     exit 2
 }
+if ((standard_affinity)) && [[ $fixed_v5 != 1 ]]; then
+    echo 'Standard/W2 affinity requires negotiated-v5.' >&2
+    exit 2
+fi
 ordered_shutdown=${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-$deferred_w2}
 if [[ $ordered_shutdown != 0 && $ordered_shutdown != 1 ]]; then
     printf '%s\n' 'LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE must be 0 or 1.' >&2
@@ -57,7 +63,9 @@ if [[ $version == *+w2deferred* ]]; then
     echo 'Pass a base Debian version outside the reserved +w2deferred namespace.' >&2
     exit 2
 fi
-if ((fixed_v5)); then
+if ((standard_affinity)); then
+    version+=+w2deferred5
+elif ((fixed_v5)); then
     version+=+w2deferred4
 elif ((bridge_v4)); then
     version+=+w2deferred3
@@ -78,6 +86,7 @@ if [[ $deferred_w2 == 1 ]]; then
         LUMINOR_OPENSIPS_NEGOTIATED_V3="$opus_v3" \
         LUMINOR_OPENSIPS_NEGOTIATED_V4="$bridge_v4" \
         LUMINOR_OPENSIPS_NEGOTIATED_V5="$fixed_v5" \
+        LUMINOR_OPENSIPS_W2_STANDARD_AFFINITY="$standard_affinity" \
         bash "$root/lab/build-p2-opensips-candidate.sh" "$work/build"
 else
     bash "$root/lab/build-p2-opensips-candidate.sh" "$work/build"
@@ -191,6 +200,11 @@ if [[ $deferred_w2 == 1 ]]; then
         sed -i '/^Description:/i X-Luminor-W2-Fixed-Codecs: negotiated-v2' "$stage/DEBIAN/control"
     fi
     sed -i '/^Description:/i X-Luminor-B2B-Setup-Retention: v1' "$stage/DEBIAN/control"
+fi
+
+if ((standard_affinity)); then
+    install -m 0644 "$root/lab/p2-w2-dialog-media-mode-v3.patch" "$doc/"
+    sed -i '/^Description:/i X-Luminor-W2-Media-Affinity: w2-standard-affinity-v1' "$stage/DEBIAN/control"
 fi
 
 package="luminor-sbc-opensips-modules_${version}_amd64.deb"

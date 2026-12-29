@@ -4,9 +4,9 @@ set -euo pipefail
 export LC_ALL=C
 umask 022
 
-if [[ $# != 3 && ( $# != 4 || ( $4 != --rtcp-w2 && $4 != --rtcp-w2-deferred ) ) ]] ||
+if [[ $# != 3 && ( $# != 4 || ( $4 != --rtcp-w2 && $4 != --rtcp-w2-deferred && $4 != --rtcp-w2-standard ) ) ]] ||
    [[ ! ${1:-} =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
-    printf 'Usage: bash %s DEBIAN_VERSION SOURCE_ARCHIVE NEW_OUTPUT_DIR [--rtcp-w2|--rtcp-w2-deferred]\n' "$0" >&2
+    printf 'Usage: bash %s DEBIAN_VERSION SOURCE_ARCHIVE NEW_OUTPUT_DIR [--rtcp-w2|--rtcp-w2-deferred|--rtcp-w2-standard]\n' "$0" >&2
     exit 2
 fi
 if [[ ${LUMINOR_LAB_FIXED_G722:-0} != 0 ]]; then
@@ -19,8 +19,21 @@ if [[ $version == *+w2deferred* ]]; then
     exit 2
 fi
 capability=negotiated-v2
-if [[ ${4:-} == --rtcp-w2-deferred ]]; then
-    if [[ ${LUMINOR_RTPENGINE_NEGOTIATED_V5:-0} == 1 ]]; then
+build_mode=${4:-}
+standard_affinity=0
+if [[ $build_mode == --rtcp-w2-standard ]]; then
+    if [[ ${LUMINOR_RTPENGINE_NEGOTIATED_V5:-0} != 1 ]]; then
+        echo 'Standard/W2 affinity requires negotiated-v5.' >&2
+        exit 2
+    fi
+    standard_affinity=1
+    build_mode=--rtcp-w2-deferred
+fi
+if [[ $build_mode == --rtcp-w2-deferred ]]; then
+    if ((standard_affinity)); then
+        version+=+w2deferred5
+        capability=negotiated-v5
+    elif [[ ${LUMINOR_RTPENGINE_NEGOTIATED_V5:-0} == 1 ]]; then
         version+=+w2deferred4
         capability=negotiated-v5
     elif [[ ${LUMINOR_RTPENGINE_NEGOTIATED_V4:-0} == 1 ]]; then
@@ -40,7 +53,9 @@ output=$(cd -- "$3" && pwd -P)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
-bash "$root/lab/build-p2-rtpengine-candidate.sh" "$archive" "$work/build" "${@:4}"
+build_args=()
+if [[ $build_mode ]]; then build_args+=("$build_mode"); fi
+bash "$root/lab/build-p2-rtpengine-candidate.sh" "$archive" "$work/build" "${build_args[@]}"
 stage=$work/package
 binary=$stage/usr/lib/luminor/sbc/rtpengine/rtpengine
 doc=$stage/usr/share/doc/luminor-sbc-rtpengine
@@ -67,12 +82,15 @@ Description: RTPengine daemon with negotiated payload filtering for Luminor SBC
  The daemon and patches are installed separately from the Debian RTPengine.
 CONTROL
 
-if [[ ${4:-} == --rtcp-w2 || ${4:-} == --rtcp-w2-deferred ]]; then
+if [[ $build_mode == --rtcp-w2 || $build_mode == --rtcp-w2-deferred ]]; then
     sed -i '/^Description:/i X-Luminor-RTCP-W2: unix-monologues-v1' "$stage/DEBIAN/control"
 fi
-if [[ ${4:-} == --rtcp-w2-deferred ]]; then
+if [[ $build_mode == --rtcp-w2-deferred ]]; then
     sed -i '/^Description:/i X-Luminor-RTCP-W2-Deferred: sip-ng-receipts-v1' "$stage/DEBIAN/control"
     sed -i "/^Description:/i X-Luminor-W2-Fixed-Codecs: $capability" "$stage/DEBIAN/control"
+fi
+if ((standard_affinity)); then
+    sed -i '/^Description:/i X-Luminor-W2-Media-Affinity: w2-standard-affinity-v1' "$stage/DEBIAN/control"
 fi
 
 package="luminor-sbc-rtpengine_${version}_amd64.deb"

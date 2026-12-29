@@ -213,21 +213,25 @@ if [[ -e $ng_identity_env || -L $ng_identity_env ]]; then
 fi
 deferred_pair=0
 deferred_packages=(luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-config)
-declare -A deferred_markers=() fixed_codec_markers=() release_versions=()
+declare -A deferred_markers=() fixed_codec_markers=() affinity_markers=() release_versions=()
 for package in "${deferred_packages[@]}"; do
     deferred_capability=$(dpkg-deb -f "${packages[$package]}" X-Luminor-RTCP-W2-Deferred)
     release_version=$(dpkg-deb -f "${packages[$package]}" Version)
     deferred_markers[$package]=$deferred_capability
     fixed_codec_markers[$package]=$(dpkg-deb -f "${packages[$package]}" X-Luminor-W2-Fixed-Codecs)
+    affinity_markers[$package]=$(dpkg-deb -f "${packages[$package]}" X-Luminor-W2-Media-Affinity)
     release_versions[$package]=$release_version
-    if [[ $deferred_capability || ${fixed_codec_markers[$package]} || $release_version == *+w2deferred* ]]; then deferred_pair=1; fi
+    if [[ $deferred_capability || ${fixed_codec_markers[$package]} || ${affinity_markers[$package]} ||
+          $release_version == *+w2deferred* ]]; then deferred_pair=1; fi
 done
 if ((deferred_pair)); then
     [[ $w2_capture_id ]] || die 'candidate packages require explicit RTCP W2 capture'
     pair_version=${release_versions[luminor-sbc-config]}
     fixed_codec_capability=${fixed_codec_markers[luminor-sbc-config]}
+    affinity_capability=
+    if [[ $pair_version == *+w2deferred5 ]]; then affinity_capability=w2-standard-affinity-v1; fi
     case "$pair_version:$fixed_codec_capability" in
-        *+w2deferred1:|*+w2deferred1:negotiated-v[12]|*+w2deferred2:negotiated-v3|*+w2deferred3:negotiated-v4|*+w2deferred4:negotiated-v5) ;;
+        *+w2deferred1:|*+w2deferred1:negotiated-v[12]|*+w2deferred2:negotiated-v3|*+w2deferred3:negotiated-v4|*+w2deferred[45]:negotiated-v5) ;;
         *) die 'unsupported W2 fixed codec capability or pair version' ;;
     esac
     for package in "${deferred_packages[@]}"; do
@@ -236,6 +240,8 @@ if ((deferred_pair)); then
             die "RTCP W2 deferred pair marker or version mismatch for $package"
         [[ ${fixed_codec_markers[$package]} == "$fixed_codec_capability" ]] ||
             die "W2 fixed codec capability mismatch for $package"
+        [[ ${affinity_markers[$package]} == "$affinity_capability" ]] ||
+            die "W2 media affinity capability mismatch for $package"
     done
     ((validate_only || w2_deferred)) || die 'installation of the candidate pair requires --rtcp-w2-deferred'
 elif ((w2_deferred)); then

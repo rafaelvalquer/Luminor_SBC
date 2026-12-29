@@ -14,6 +14,14 @@ O contexto da sessão mantém modo, set, nó e identidade técnica a partir da p
 
 A fixture `LuminorP7Recovery:/root/luminor-p7/v010-w2-standard-compiled-profile.yzDds0T9` aplica o renderizador do compilador a partir do perfil publicado e prepara a validação com `opensips -C` e os módulos v3. O índice de scripts tem SHA-256 `80cd9f748cabed80cf67e8e5877f31d36907017c85cd02959a8252f9c980485b`. A VM aguarda a prova de rollback na fila do Ryzen.
 
+A VM encerrou com `DUAL_DIALOG_FIXTURE=PASS`. O perfil de entrada tem SHA-256 `855af08a647b1020a39444a4e738f7ed6df51f0d675c5cdbf2ca1c10b86ff9a3` e o OpenSIPS executou o artefato `3204eab95cd9a4a1457c03ad01d971335959215ed286b102bafa7b85eb2bd1f5`. O W2 original e o híbrido entregaram 200 pacotes por ponta e fase, com 20/20 janelas, WAVs idênticos e zero sessões ao final. Os re-INVITEs SRTP com e sem troca de portas e o DELETE compensatório passaram. O índice `evidence.CEmzls/SHA256SUMS` conferiu com SHA-256 `8c588415f147a3e66c324c5cc625f9328020d9cc92be0387c969505cb8ec0f`. A prova cobre o perfil de duas pernas SDES e a rota PCMU/G.729. Mídia mista e retry com o set fixado seguem como casos próprios.
+
+### Identidade da candidata pareada
+
+Os empacotadores OpenSIPS e RTPengine aceitam `--rtcp-w2-standard` com `negotiated-v5` e geram a revisão Debian `+w2deferred5`. A compilação OpenSIPS aplica o patch v3 após a pilha W2 v5 e verifica seu digest. O empacotador de configuração exige `X-Luminor-W2-Media-Affinity: w2-standard-affinity-v1` nas duas engines e grava o mesmo marcador no terceiro `.deb`. O preflight e a verificação instalada também conferem o marcador para a versão pareada. A seleção de mídia ainda usa o modo previsto pelo perfil publicado e pelo launcher.
+
+O diretório `LuminorP7Recovery:/root/luminor-p7/v010-w2-standard-paired-preflight.ZagVCl95` reúne os três pacotes no bundle interno. Os SHA-256 são `2bb6bebb68da417ef6ffeb839d6454c5118c4fc09983d87c7a5dae1d646d9d24` para OpenSIPS, `1de078ea12b494663adb4904c2feb67cfdd5eef78db95ff7e6280cbddddb7159` para RTPengine e `77b5f1f978a921803e42e97ef642a81af97e44f42f35e7f414b6da82a6ca2afb` para configuração. A validação offline do instalador passou. O empacotador recusou um controle cujo RTPengine tinha a versão correta e o marcador ausente. A prova da instalação do trio e a ativação Standard seguem pendentes.
+
 ## Instalação
 
 O RTPengine oferece sets de forma nativa no OpenSIPS. Propõe-se usar o set padrão para W2 e um set dedicado para Standard, com dois processos do mesmo executável verificado. O daemon W2 exige geração nas ofertas e respostas com admissão direcional. O PREPARE diferido atual atende RTP/AVP e recusa SDES. O daemon Standard usa as operações NG de oferta e resposta para SDES-SRTP, com restrições de codec que impeçam o acesso à transcodificação sujeita à admissão W2. Usar um único daemon exigiria um novo contrato entre admissão e negociação segura, incluindo o ciclo de vida do PREPARE.
