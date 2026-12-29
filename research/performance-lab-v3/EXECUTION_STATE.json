@@ -6165,6 +6165,19 @@
     "caps_transcode": 14,
     "seconds": 300
   },
+  "rc2_offline_encoder_control": {
+    "classification": "REPRODUCED_TONAL_FAILURE_OFFLINE",
+    "private_evidence": "E:/Luminor-SBC-evidence/rc2-p4-lifecycle-v2-reference.53ca0139/rc2-level-and-encoder-control-v2.json",
+    "sha256": "88f1535c54e604817542b271cfb5cad79893900705dd494fc4501a699d632e1a",
+    "rtp_payload_frames_matching_offline": 3100,
+    "frame_offset": 0,
+    "reference_lanes": [
+      {"tone_hz": 800, "frames": 1500, "pcm_input_peak": 3776, "ffmpeg_windows_below_floor": 3, "reference_windows_below_floor": 36},
+      {"tone_hz": 1040, "frames": 1600, "pcm_input_peak": 4032, "ffmpeg_windows_below_floor": 7, "reference_windows_below_floor": 55}
+    ],
+    "same_window_counts_wire_and_offline": true,
+    "counts_include_preroll": true
+  },
   "rc2_synthetic_voice_fixture": {
     "classification": "PASS_OFFLINE_CODEC_FIXTURE",
     "scope": "supplement_without_replacing_tonal_gate",

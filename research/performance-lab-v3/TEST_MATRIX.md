@@ -3,6 +3,7 @@
 | Caso | Estado | Evidência |
 | --- | --- | --- |
 | PCMA 2×2 c1248/150 s, contraprova CDR nice 5 sobre controle exato | PREPARED_OFFLINE | Insumos originais conferidos, SIPp 3.7.9, quatro shards e três recortes preservados. 21 regressões offline. [Manifesto](EXECUTION_STATE.json) |
+| Reference 2×2, controle offline do encoder tonal | REPRODUCED_FAIL | Os 3.100 quadros de egresso aos 800 e 1.040 Hz coincidiram com o encoder offline. Os mesmos gates reprovaram ao vivo e offline. [Evidência](results/SBC-COMPLETO.md#contraprova-do-decoder-g729) |
 | Fixture de voz sintética PCMA → G.729 → PCM | PASS offline | 8,88 s, 888 quadros G.729 de 10 ms e zero amostras recortadas. Prova complementar do canário RC.2 pendente. [Manifesto](EXECUTION_STATE.json) |
 | Gerador externo para a RC.1 Hostinger sob quatro vCPUs SBC | NOT_QUALIFIED | Hostinger com 101 GiB livres. Lightsail com duas vCPUs, 1,3 GiB livres e evidência funcional de 4 CAPS. Ensaios históricos de stress tiveram lacunas entre capturas. [Comparativo](results/CONSOLIDACAO-FINAL.md#hostinger-duas-vcpus-sbc-e-duas-para-geração) |
 | RC.1 G.729 c32/30 s com sonda SIPp 3.7.9 no SBC completo | PASS funcional auditado | 384 diálogos, 96 marcas por UAS, p99 ACK até reprodução de 0,077 ms e p99 reprodução até primeiro RTP de 101,562 ms. Persiste a fila para validar 3.8.1. [Manifesto](EXECUTION_STATE.json) |
