@@ -4,6 +4,7 @@ import struct
 
 from bridge_capture import rtp
 from rtp_analysis import _ipv4_udp, _iter_pcap, _percentiles
+from scenarios import transcode_input_timestamp
 
 
 TRANSCODE_PAYLOAD_BYTES = {8: 160, 18: 20}
@@ -104,7 +105,10 @@ def verify_flow_bindings(path, sessions, *, payload_type=8, peer_payload_type=No
                     or data[1] & 127 != expected_type):
                 raise ValueError(f"RTP sem PT {expected_type} e tamanho esperado na perna negociada")
         session = sessions[index]
-        packet_id = (session["caller"][0], direction, *struct.unpack_from("!HII", data, 2))
+        seq, timestamp, ssrc = struct.unpack_from("!HII", data, 2)
+        if peer_payload_type is not None:
+            timestamp = transcode_input_timestamp(timestamp, forward=direction == "forward", ingress=ingress)
+        packet_id = (session["caller"][0], direction, seq, timestamp, ssrc)
         current = ingress_packets if ingress else egress_packets
         if packet_id in current:
             raise ValueError("identidade RTP repetida no mesmo lado do shard")

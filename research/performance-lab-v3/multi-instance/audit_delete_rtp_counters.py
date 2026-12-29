@@ -11,10 +11,11 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "network"))
 from audit_ng_rtp_counters import rtp_streams, ssrc_counters
 from analyze_ng_capture import _ipv4_udp, _iter_pcap, read_ng
-from scenarios import CODEC_PROFILE, MODES, P4_CODEC_BY_MODE, RTP_20MS_BYTES
+from scenarios import CODEC_PROFILE, MODES, P4_CODEC_BY_MODE, RTP_20MS_BYTES, transcode_input_timestamp
 
 TRANSCODING_MODES = {"standard", "luminor"}
-RTP_PACKET_BYTES = {CODEC_PROFILE[name]["rtpmap"].encode(): 12 + RTP_20MS_BYTES[name]
+RTP_HEADER_BYTES = 12
+RTP_PACKET_BYTES = {CODEC_PROFILE[name]["rtpmap"].encode(): RTP_HEADER_BYTES + RTP_20MS_BYTES[name]
                     for name in ("PCMA", "G729")}
 
 
@@ -100,19 +101,34 @@ def ordered_streams(reply, session, codec, peer_codec=None):
     return caller, callee
 
 
-def counters(stream, stats_key, ssrc_key):
+def counters(stream, stats_key, ssrc_key, *, duplicated_ingress=False, packet_bytes=None):
     stats = stream[stats_key]
     packets, size, errors = (stats[field] for field in (b"packets", b"bytes", b"errors"))
     if any(type(value) is not int or value < 0 for value in (packets, size, errors)):
         raise ValueError("contador RTP inválido")
     by_ssrc = ssrc_counters(stream, ssrc_key) if packets or stream.get(ssrc_key) else {}
-    if (any(type(p) is not int or p <= 0 or type(b) is not int or b <= 0
+    copies = 2 if duplicated_ingress else 1
+    if (any(type(p) is not int or p <= 0 or p % copies or type(b) is not int or b <= 0
             or type(seq) is not int or not 0 <= seq < 2**16
             or type(ts) is not int or not 0 <= ts < 2**32 for p, b, seq, ts in by_ssrc.values())
-            or sum(row[0] for row in by_ssrc.values()) != packets
-            or sum(row[1] for row in by_ssrc.values()) != size):
+            or sum(row[0] for row in by_ssrc.values()) != copies * packets
+            or (packet_bytes is None and sum(row[1] for row in by_ssrc.values()) != size)):
         raise ValueError("contadores RTP de fluxo e SSRC incompletos ou divergentes")
-    return packets, errors, by_ssrc
+    valid_bytes = True
+    if packet_bytes is not None:
+        # No ingresso RC.2, o SSRC conta o pacote no fio e uma segunda vez só o payload.
+        bytes_per_frame = 2 * packet_bytes - RTP_HEADER_BYTES if duplicated_ingress else packet_bytes
+        valid_bytes = size == packets * packet_bytes and all(
+            byte_count == (count // copies) * bytes_per_frame for count, byte_count, _, _ in by_ssrc.values())
+    return packets, errors, by_ssrc, valid_bytes
+
+
+def transcoding_identity(rows, *, forward, ingress):
+    copies = 2 if ingress else 1
+    return {
+        ssrc: (count // copies, sequence, transcode_input_timestamp(timestamp, forward=forward, ingress=ingress))
+        for ssrc, (count, _, sequence, timestamp) in rows.items()
+    }
 
 
 def reconcile(packets, sessions, *, codec=b"PCMA/8000", peer_codec=None):
@@ -164,20 +180,20 @@ def reconcile(packets, sessions, *, codec=b"PCMA/8000", peer_codec=None):
             ("forward", caller, callee, codec, peer_codec),
             ("reverse", callee, caller, peer_codec, codec),
         ):
-            ingress, in_errors, received = counters(source, b"stats", b"ingress SSRCs")
-            egress, out_errors, sent = counters(sink, b"stats_out", b"egress SSRCs")
+            ingress, in_errors, received, in_bytes_match = counters(
+                source, b"stats", b"ingress SSRCs", duplicated_ingress=peer_codec is not None,
+                packet_bytes=RTP_PACKET_BYTES[source_codec] if peer_codec is not None else None)
+            egress, out_errors, sent, out_bytes_match = counters(
+                sink, b"stats_out", b"egress SSRCs",
+                packet_bytes=RTP_PACKET_BYTES[sink_codec] if peer_codec is not None else None)
             totals.update(ingress=ingress, egress=egress, errors=in_errors + out_errors)
             if peer_codec is None:
                 same_identity = received == sent
-                valid_bytes = True
             else:
-                # O P4 usa 20 ms e cabeçalho RTP fixo. A conversão só muda o tamanho.
-                same_identity = (received.keys() == sent.keys() and all(
-                    row[0] == sent[ssrc][0] and row[2:] == sent[ssrc][2:] for ssrc, row in received.items()))
-                valid_bytes = all(
-                    size == count * RTP_PACKET_BYTES[side_codec]
-                    for rows, side_codec in ((received, source_codec), (sent, sink_codec))
-                    for count, size, _, _ in rows.values())
+                forward = name == "forward"
+                same_identity = (transcoding_identity(received, forward=forward, ingress=True)
+                                 == transcoding_identity(sent, forward=forward, ingress=False))
+            valid_bytes = in_bytes_match and out_bytes_match
             if not ingress or ingress != egress or not same_identity or not valid_bytes or in_errors or out_errors:
                 difference = {"call_id": call_id.decode(), "ng_port": sport, "direction": name,
                               "request_frame": request, "response_frame": frame, "ingress_ssrc": received,
@@ -200,6 +216,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, epilog=(
         "Confere pacotes, bytes e o último seq/timestamp por SSRC no RTPengine. "
         "Standard e Luminor exigem 172/32 bytes RTP por pacote PCMA/G.729 de 20 ms. "
+        "No SSRC de ingresso, exigem contagem de pacote mais payload e, no egresso G.729, timestamp +80 ticks. "
         "O resultado não mede entrega no receptor, reordenação nem integridade de payload no fio."
     ))
     parser.add_argument("bridge", type=Path, help="diretório do result.json e da captura SIP/NG do P4")

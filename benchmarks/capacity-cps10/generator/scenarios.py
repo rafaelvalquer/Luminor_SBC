@@ -38,6 +38,13 @@ CODEC_PROFILE = {
     "PCMU": {"pt": 0, "extension": "mulaw", "suffix": "mulaw", "rtpmap": "PCMU/8000"},
     "G729": {"pt": 18, "extension": "g729", "suffix": "g729", "rtpmap": "G729/8000"},
 }
+def transcode_input_timestamp(timestamp: int, *, forward: bool, ingress: bool) -> int:
+    """Projeta o timestamp no eixo de ingresso do P4 RC.2 PCMA ↔ G.729."""
+    # Os três recortes do Standard conciliaram o mesmo SSRC/seq com +80 ticks
+    # no egresso G.729. O sentido G.729 → PCMA preservou o timestamp de entrada.
+    return (timestamp - 80) % (1 << 32) if forward and not ingress else timestamp
+
+
 P4_CODEC_BY_MODE = {"bridge": "PCMA", "passthrough_g711": "PCMU", "passthrough_g729": "G729"}
 RC2_ELF_SHA256 = {
     "reference": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",

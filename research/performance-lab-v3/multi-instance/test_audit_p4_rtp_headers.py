@@ -24,7 +24,7 @@ def record(at, origin, target, data, ip_total=200):
 
 
 def frames(*, dropped=(), reorder=False, duplicate=False, pause=False, payload_type=8, ip_total=200,
-           peer_format=None):
+           peer_format=None, transcoding_offset=80):
     marker = (LOCAL, PORT)
     packets = [record(.75, (LOCAL, 65400), marker, b"LUMINOR-P4-WIRE-BEGIN")]
     for i in range(151):
@@ -41,7 +41,10 @@ def frames(*, dropped=(), reorder=False, duplicate=False, pause=False, payload_t
             callee_format = peer_format or caller_format
             incoming, outgoing = (caller_format, callee_format) if name == "forward" else (callee_format, caller_format)
             ingress_data = struct.pack("!BBHII", 0x80, incoming[0], *identity)
-            egress_data = struct.pack("!BBHII", 0x80, outgoing[0], *identity)
+            seq, timestamp, ssrc = identity
+            if peer_format is not None and name == "forward":
+                timestamp = (timestamp + transcoding_offset) % (1 << 32)
+            egress_data = struct.pack("!BBHII", 0x80, outgoing[0], seq, timestamp, ssrc)
             if (name, "ingress", i) not in dropped:
                 packets.append(record(at, MEDIA[source], MEDIA[relay_in], ingress_data, incoming[1]))
             if (name, "egress", i) not in dropped:
@@ -96,6 +99,8 @@ class HeaderAuditTests(unittest.TestCase):
         report = self.replay(packets, peer_codec="G729")
         self.assertEqual((report["status"], report["codec"], report["peer_codec"]), ("PASS", "PCMA", "G729"))
         self.assertNotIn("peer_codec", self.replay(frames()))
+        wrong_offset = self.replay(frames(peer_format=(18, 60), transcoding_offset=0), peer_codec="G729")
+        self.assertGreater(wrong_offset["totals"]["identity_discrepancies"], 0)
         with self.assertRaisesRegex(ValueError, "IPv4/RTP PCMA"):
             self.replay(packets)
         with self.assertRaisesRegex(ValueError, "PCMA e G729"):

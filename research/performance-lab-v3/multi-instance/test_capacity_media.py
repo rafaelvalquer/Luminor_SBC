@@ -13,13 +13,13 @@ class CapacityMediaTest(unittest.TestCase):
                    "offer": (sbc, 32000), "answer": (sbc, 32002), "offered": 1, "answered": 2,
                    "deleted": 5, "closed": 6, "ng_port": 22250}
 
-        def packet(pt, seq, ssrc):
-            return struct.pack("!BBHII", 128, pt, seq, seq * 160, ssrc) + bytes(160 if pt == 8 else 20)
+        def packet(pt, seq, ssrc, offset=0):
+            return struct.pack("!BBHII", 128, pt, seq, seq * 160 + offset, ssrc) + bytes(160 if pt == 8 else 20)
 
         frames = []
         for seq in range(75):
             at = 2.75 + seq * 0.02
-            pcma_in, g729_out = packet(8, seq, 11), packet(18, seq, 11)
+            pcma_in, g729_out = packet(8, seq, 11), packet(18, seq, 11, 80)
             g729_in, pcma_out = packet(18, seq, 12), packet(8, seq, 12)
             frames.extend(((at, (caller, sbc, 21000, 32002, pcma_in, 200), 1),
                            (at, (callee, sbc, 23000, 32000, g729_in, 60), 1),

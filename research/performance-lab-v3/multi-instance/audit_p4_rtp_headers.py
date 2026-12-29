@@ -16,7 +16,7 @@ import zlib
 
 from audit_delete_rtp_counters import evidence
 from rtp_analysis import _ipv4_udp, _iter_pcap
-from scenarios import CODEC_PROFILE, RTP_20MS_BYTES
+from scenarios import CODEC_PROFILE, RTP_20MS_BYTES, transcode_input_timestamp
 
 
 PORT = 31998
@@ -321,9 +321,11 @@ def audit(packets, sessions, window, expected_records, recorder_interval, *, cod
             if (data[1] & 0x7f, ip_total) != expected_format:
                 expected_codec = codec if caller_leg else peer_codec
                 raise ValueError(f"cabeçalho IPv4/RTP diferente de {expected_codec} na perna do registro {records}")
-        # Transcoding may change RTP identity. Until an independent mapping is
-        # qualified, a rewritten SSRC, sequence or timestamp must fail the gate.
-        direction.observe(stream, at, *struct.unpack_from("!HII", data, 2), start <= at < stop)
+        sequence, timestamp, ssrc = struct.unpack_from("!HII", data, 2)
+        if peer_codec is not None:
+            timestamp = transcode_input_timestamp(timestamp, forward=direction.name == "forward",
+                                                  ingress=stream is direction.ingress)
+        direction.observe(stream, at, sequence, timestamp, ssrc, start <= at < stop)
         if stream.seen is not None and index not in resident:
             resident.add(index)
             peak_resident = max(peak_resident, len(resident))

@@ -13,24 +13,31 @@ LOCAL = "127.0.0.1"
 CLIENT, PORT = 49000, 22250
 
 
-def stream(host, port, media, incoming, outgoing, packet_bytes):
-    def ssrc(identity):
-        return {b"SSRC": identity, b"packets": 1, b"bytes": packet_bytes, b"last RTP seq": 10,
-                b"last RTP timestamp": 1600}
+def stream(host, port, media, incoming, outgoing, packet_bytes, *, transcoding=False, forward_egress=False):
+    packets = 1000 if transcoding else 1
+    wire_bytes = packets * packet_bytes
+    ingress_packets = 2 * packets if transcoding else packets
+    ingress_bytes = packets * (2 * packet_bytes - 12) if transcoding else wire_bytes
+    egress_timestamp = 1680 if forward_egress else 1600
 
     return {b"flags": [b"RTP"], b"local port": media,
             b"endpoint": {b"address": host.encode(), b"port": port, b"family": b"IPv4"},
-            b"stats": {b"packets": 1, b"bytes": packet_bytes, b"errors": 0},
-            b"stats_out": {b"packets": 1, b"bytes": packet_bytes, b"errors": 0},
-            b"ingress SSRCs": [ssrc(incoming)], b"egress SSRCs": [ssrc(outgoing)]}
+            b"stats": {b"packets": packets, b"bytes": wire_bytes, b"errors": 0},
+            b"stats_out": {b"packets": packets, b"bytes": wire_bytes, b"errors": 0},
+            b"ingress SSRCs": [{b"SSRC": incoming, b"packets": ingress_packets, b"bytes": ingress_bytes,
+                                b"last RTP seq": 10, b"last RTP timestamp": 1600}],
+            b"egress SSRCs": [{b"SSRC": outgoing, b"packets": packets, b"bytes": wire_bytes,
+                               b"last RTP seq": 10, b"last RTP timestamp": egress_timestamp}]}
 
 
 def fixture(codec=b"PCMA/8000", *, peer_codec=None, peer_packet_bytes=32):
     caller = ["192.168.56.10", 21000]
     callee = ["192.168.56.30", 23000]
     answer_port = 32000 if peer_codec else 32002
-    streams = (stream(*caller, answer_port, 1, 2, 172),
-               stream(*callee, 32000, 2, 1, peer_packet_bytes if peer_codec else 172))
+    transcoding = peer_codec is not None
+    streams = (stream(*caller, answer_port, 1, 2, 172, transcoding=transcoding),
+               stream(*callee, 32000, 2, 1, peer_packet_bytes if transcoding else 172,
+                      transcoding=transcoding, forward_egress=transcoding))
     tags = {str(i).encode(): {b"medias": [{b"codec": name, b"streams": [entry]}]}
             for i, (entry, name) in enumerate(zip(streams, (codec, peer_codec or codec)))}
     reply = {b"result": b"ok", b"tags": tags}
@@ -83,7 +90,7 @@ class DeleteCountersTest(unittest.TestCase):
         reply[b"tags"] = dict(reversed(list(reply[b"tags"].items())))
         report = self.replay(sessions, packets, reply, peer_codec=b"G729/8000")
         self.assertEqual((report["peer_codec"], report["ingress"], report["egress"], report["differences"]),
-                         ("G729/8000", 2, 2, []))
+                         ("G729/8000", 2000, 2000, []))
         with self.assertRaisesRegex(ValueError, "PCMA/8000 por perna"):
             self.replay(sessions, packets, reply)
         streams[0][b"endpoint"][b"port"] += 2
@@ -95,8 +102,8 @@ class DeleteCountersTest(unittest.TestCase):
             self.replay(sessions, packets, reply, peer_codec=b"G729/8000")
 
     def test_transcoding_detects_different_ssrc_packets_sequence_timestamp_and_errors(self):
-        for field, value in ((b"SSRC", 42), (b"packets", 2), (b"last RTP seq", 11),
-                             (b"last RTP timestamp", 1760), (b"errors", 1)):
+        for field, value in ((b"SSRC", 42), (b"packets", 1001), (b"last RTP seq", 11),
+                             (b"last RTP timestamp", 1600), (b"errors", 1)):
             with self.subTest(field=field):
                 streams, reply, sessions, packets = fixture(peer_codec=b"G729/8000")
                 peer = streams[1]
@@ -105,13 +112,32 @@ class DeleteCountersTest(unittest.TestCase):
                 else:
                     peer[b"egress SSRCs"][0][field] = value
                 if field == b"packets":
-                    peer[b"stats_out"].update({b"packets": 2, b"bytes": 64})
-                    peer[b"egress SSRCs"][0][b"bytes"] = 64
+                    peer[b"stats_out"].update({b"packets": 1001, b"bytes": 32032})
+                    peer[b"egress SSRCs"][0][b"bytes"] = 32032
                 report = self.replay(sessions, packets, reply, peer_codec=b"G729/8000")
                 difference, = report["differences"]
                 self.assertEqual(difference["direction"], "forward")
                 self.assertEqual(difference["ssrc_packet_seq_timestamp_match"], field == b"errors")
                 self.assertTrue(difference["rtp_packet_bytes_match"])
+
+    def test_transcoding_requires_ingress_ssrc_to_count_exactly_twice_per_frame(self):
+        for count in (1000, 1999, 2002):
+            with self.subTest(count=count):
+                streams, reply, sessions, packets = fixture(peer_codec=b"G729/8000")
+                streams[0][b"ingress SSRCs"][0][b"packets"] = count
+                with self.assertRaisesRegex(ValueError, "contadores RTP de fluxo e SSRC"):
+                    self.replay(sessions, packets, reply, peer_codec=b"G729/8000")
+
+    def test_transcoding_wrapped_forward_timestamp_passes_and_reverse_offset_fails(self):
+        streams, reply, sessions, packets = fixture(peer_codec=b"G729/8000")
+        streams[0][b"ingress SSRCs"][0][b"last RTP timestamp"] = (1 << 32) - 40
+        streams[1][b"egress SSRCs"][0][b"last RTP timestamp"] = 40
+        self.assertEqual(self.replay(sessions, packets, reply, peer_codec=b"G729/8000")["differences"], [])
+        streams[0][b"egress SSRCs"][0][b"last RTP timestamp"] += 80
+        report = self.replay(sessions, packets, reply, peer_codec=b"G729/8000")
+        difference, = report["differences"]
+        self.assertEqual(difference["direction"], "reverse")
+        self.assertFalse(difference["ssrc_packet_seq_timestamp_match"])
 
     def test_transcoding_rejects_other_byte_accounting_even_when_packet_identity_matches(self):
         _, reply, sessions, packets = fixture(peer_codec=b"G729/8000", peer_packet_bytes=20)
