@@ -1,0 +1,96 @@
+"""Stage sealed generations and runtime for the isolated systemd VM."""
+import argparse
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import sys
+
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[3]
+LAB = REPO / "research/performance-lab-v3/multi-instance"
+sys.path[:0] = [str(REPO / "benchmarks/capacity-cps10/generator"), str(LAB)]
+
+from bridge_config import CDR_MODULES
+from rc1_admission import CFGUTILS
+from rc1_revision import digest_bytes, seal_revision, verify_effective_config
+
+
+def copy_bundle(stage, runtime, module, library):
+    stage.mkdir(mode=0o755)
+    shutil.copytree(runtime, stage / "runtime", symlinks=True)
+    shutil.copyfile(module, stage / "runtime/mi_datagram.so")
+    shutil.copyfile(library, stage / "runtime/lab-bcg729.so")
+    for relative in ("benchmarks/capacity-cps10/generator", "research/performance-lab-v3/multi-instance"):
+        shutil.copytree(REPO / relative, stage / "repo" / relative, ignore=shutil.ignore_patterns("__pycache__"))
+    lab = stage / "repo/lab"
+    lab.mkdir()
+    for name in ("check-p2-deferred-reinvite-sip.py", "opensips_statistics.py", "rtpengine_ng.py", "sip_cancel.py"):
+        shutil.copyfile(REPO / "lab" / name, lab / name)
+    for name in ("exercise.sh", "exercise.py", "luminor-rc1-lab-sip.service", "luminor-rc1-lab-media@.service"):
+        shutil.copyfile(HERE / name, stage / name)
+
+
+def write_generations(stage, bridge, cfgutils):
+    original = json.loads((bridge / "result.json").read_bytes())
+    inputs = original["hashes_inputs"]
+    for name in ("opensips", "rtpengine"):
+        assert digest_bytes((stage / "runtime/bin" / name).read_bytes()) == inputs[name]
+    assert digest_bytes((stage / "runtime/lab-bcg729.so").read_bytes()) == inputs["g729_encoder_lib"]
+    profile = (bridge / "profile.json").read_bytes()
+    base = (bridge / "opensips.base.cfg").read_bytes()
+    old_mpath = b'mpath="/runtime/modules/"'
+    if base.count(old_mpath) != 1:
+        raise ValueError("mpath original não corresponde ao canário nativo")
+    base = base.replace(old_mpath, b'mpath="/opt/luminor-rc1/runtime/modules/"', 1)
+    enable_cdr = runpy.run_path(str(REPO / "engines/opensips/compile-trunks.py"))["enable_cdr_events"]
+    selected = {}
+    for instances in (1, 4):
+        artifact, manifest = seal_revision(
+            profile, base, [0, 1, 2, 3], inputs, cdr_nice=0, media_instances=instances,
+            admission_cfgutils_sha256=digest_bytes(cfgutils.read_bytes())
+        )
+        rendered = enable_cdr(
+            artifact.decode(), "/proof/cdr/events.sock", "rc1-systemd-lab",
+            f"{instances:032x}", journal="/proof/cdr/calls.log"
+        )
+        for module in CDR_MODULES:
+            old = f'loadmodule "{module}.so"'
+            if rendered.count(old) != 1:
+                raise ValueError(f"declaração de módulo inesperada: {module}")
+            rendered = rendered.replace(old, f'loadmodule "/usr/lib/x86_64-linux-gnu/opensips/modules/{module}.so"', 1)
+        anchor = f'loadmodule "{CFGUTILS}"\n'
+        effective = rendered.replace(
+            anchor, anchor + 'loadmodule "/opt/luminor-rc1/runtime/mi_datagram.so"\n'
+            'modparam("mi_datagram", "socket_name", "/run/luminor-rc1-lab-sip/server.sock")\n'
+            'modparam("mi_datagram", "unix_socket_mode", 0600)\n', 1
+        ).encode()
+        verify_effective_config(artifact, effective)
+        files = {"opensips.cfg": effective, "opensips.rc1.cfg": artifact, "rc1-revision.json": manifest}
+        descriptor = {name: digest_bytes(data) for name, data in files.items()}
+        descriptor["mi_datagram.so"] = digest_bytes((stage / "runtime/mi_datagram.so").read_bytes())
+        receipt = (json.dumps(descriptor, sort_keys=True) + "\n").encode()
+        generation = digest_bytes(receipt)
+        directory = stage / "generations" / generation
+        directory.mkdir(parents=True)
+        for name, data in {**files, "generation.json": receipt}.items():
+            (directory / name).write_bytes(data)
+        selected[str(instances)] = generation
+    (stage / "revisions.json").write_text(json.dumps(selected, sort_keys=True) + "\n")
+    print(json.dumps(selected, sort_keys=True))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for parameter in ("stage", "runtime", "mi_module", "g729_library", "bridge", "cfgutils"):
+        parser.add_argument(parameter, type=Path)
+    args = parser.parse_args()
+    os.umask(0o022)
+    copy_bundle(args.stage, args.runtime, args.mi_module, args.g729_library)
+    write_generations(args.stage, args.bridge, args.cfgutils)
+
+
+if __name__ == "__main__":
+    main()

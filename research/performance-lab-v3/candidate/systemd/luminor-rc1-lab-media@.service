@@ -1,0 +1,17 @@
+[Unit]
+Description=Luminor RC.1 disposable VM media set %i
+ConditionKernelCommandLine=luminor.rc1_fixture=1
+
+[Service]
+Type=exec
+User=65533
+Group=65533
+Environment=LD_LIBRARY_PATH=/opt/luminor-rc1/runtime/lib:/opt/luminor-rc1/runtime/modules
+ExecStart=/usr/bin/python3 -B /opt/luminor-rc1/repo/research/performance-lab-v3/multi-instance/rc1_systemd.py launch media %i
+TimeoutStartSec=15s
+TimeoutStopSec=10s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077

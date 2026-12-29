@@ -21,6 +21,7 @@ SBC = ("192.168.56.20", 5060)
 ENDPOINTS = ("192.168.56.10", "192.168.56.30")
 MEDIA = (21000, 22000)
 WIDTH = 8
+PAYLOAD_TYPES = {"PCMA": 8, "PCMU": 0, "G729": 18}
 
 
 @dataclass
@@ -127,7 +128,7 @@ class Leg:
 
     def sdp(self, direction, *, codec="PCMA"):
         self.version += 1
-        payload_type = {"PCMA": 8, "PCMU": 0}[codec]
+        payload_type = PAYLOAD_TYPES[codec]
         return "\r\n".join(("v=0", f"o=lab {9000 + self.side} {self.version} IN IP4 {self.address}",
                             "s=luminor-reinvite", f"c=IN IP4 {self.address}", "t=0 0",
                             f"m=audio {MEDIA[self.side]} RTP/AVP {payload_type}",
@@ -183,7 +184,7 @@ class Call:
     def establish(self, codec="PCMA", *, relay_host=SBC[0]):
         caller, callee = self.legs
         self.codec = codec
-        self.payload_type = {"PCMA": 8, "PCMU": 0}[codec]
+        self.payload_type = PAYLOAD_TYPES[codec]
         cseq, _ = caller.send_request("INVITE", body=caller.sdp("sendrecv", codec=codec))
         invite = forwarded_invite(caller, callee)
         callee.relay_port = validate_sdp(invite.body, "sendrecv", self.payload_type, relay_host=relay_host)
@@ -206,13 +207,16 @@ class Call:
     def source_id(self, side):
         return self.ssrc_base + side
 
+    def payload(self, side, sequence):
+        return bytes([self.samples[side]]) * 160
+
     def sample(self, name):
         hits = [set(), set()]
         first = self.sequence
         for seq in range(first, first + WIDTH):
             for index, leg in enumerate(self.legs):
                 packet = struct.pack("!BBHII", 0x80, self.payload_type, seq, seq * 160, self.source_id(index))
-                packet += bytes([self.samples[index]]) * 160
+                packet += self.payload(index, seq)
                 leg.rtp.sendto(packet, (SBC[0], leg.relay_port))
             deadline = time.monotonic() + .02
             while True:
@@ -229,7 +233,7 @@ class Call:
                         continue
                     expected = (0x80, self.payload_type, received * 160, self.source_id(1 - index))
                     assert (v, payload, timestamp, ssrc) == expected, (name, packet[:12].hex())
-                    assert packet[12:] == bytes([self.samples[1 - index]]) * 160
+                    assert packet[12:] == self.payload(1 - index, received)
                     assert received not in hits[index] and first <= received <= seq, (name, index, received)
                     hits[index].add(received)
         self.sequence += WIDTH

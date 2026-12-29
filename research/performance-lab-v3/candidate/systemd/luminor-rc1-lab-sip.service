@@ -1,0 +1,20 @@
+[Unit]
+Description=Luminor RC.1 disposable VM signaling
+ConditionKernelCommandLine=luminor.rc1_fixture=1
+
+[Service]
+Type=exec
+User=65532
+Group=65532
+Environment=LD_LIBRARY_PATH=/opt/luminor-rc1/runtime/lib:/opt/luminor-rc1/runtime/modules
+RuntimeDirectory=luminor-rc1-lab-sip
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/python3 -B /opt/luminor-rc1/repo/research/performance-lab-v3/multi-instance/rc1_systemd.py launch sip
+TimeoutStartSec=15s
+TimeoutStopSec=10s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/proof/cdr
+UMask=0077

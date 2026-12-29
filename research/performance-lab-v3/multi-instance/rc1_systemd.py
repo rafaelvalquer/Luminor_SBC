@@ -1,0 +1,336 @@
+"""Systemd backend for the disposable RC.1 G.729 VM."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+import uuid
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO / "benchmarks/capacity-cps10/generator"))
+
+from capacity_config import socket_inode
+import ng
+from rc1_admission import CFGUTILS, VARIABLE, change_switch, read_switch
+from rc1_drain import ActiveDialogs, drain_snapshot, require_drained
+from rc1_revision import verify_effective_config
+from rc1_transition import REVISION, Transition, sync_directory
+from system_sampler import process_start_ticks
+
+
+STATE = Path("/var/lib/luminor-rc1-lab")
+RUNTIME = Path("/opt/luminor-rc1/runtime")
+SIP_UNIT = "luminor-rc1-lab-sip.service"
+MEDIA_UNITS = {n: f"luminor-rc1-lab-media@{n}.service" for n in range(50, 54)}
+MI = Path("/run/luminor-rc1-lab-sip/server.sock")
+MI_MODULE = RUNTIME / "mi_datagram.so"
+SIP_UID = 65532
+
+
+def digest(path):
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def command(*args, timeout=30):
+    return subprocess.check_output(args, text=True, timeout=timeout).strip()
+
+
+def systemctl(*args):
+    return command("systemctl", *args)
+
+
+def guest_guard():
+    if ("luminor.rc1_fixture=1" not in Path("/proc/cmdline").read_text().split()
+            or Path("/proc/1/comm").read_text().strip() != "systemd"):
+        raise RuntimeError("operação permitida somente no Debian descartável da RC.1")
+    interfaces = json.loads(command("ip", "-j", "link", "show"))
+    if [link["ifname"] for link in interfaces] != ["lo"]:
+        raise RuntimeError("a VM RC.1 deve usar somente loopback")
+
+
+def unit_status(unit):
+    properties = "ActiveState,MainPID,InvocationID,Job"
+    values = dict(line.split("=", 1) for line in systemctl("show", f"--property={properties}", unit).splitlines())
+    job = values.get("Job", "")
+    return values["ActiveState"], int(values["MainPID"]), values["InvocationID"], "" if job == "0" else job
+
+
+def process_identity(unit, argv, *, port=None, cpus=None):
+    state, pid, invocation, job = unit_status(unit)
+    if state != "active" or not pid or not invocation or job:
+        raise RuntimeError(f"unidade {unit} sem invocação ativa estável")
+    start = process_start_ticks(pid)
+    process = Path("/proc") / str(pid)
+    actual = process.joinpath("cmdline").read_bytes().rstrip(b"\0").decode().split("\0")
+    if (start is None or process.joinpath("exe").resolve(strict=True) != Path(argv[0]).resolve(strict=True)
+            or actual != argv or cpus is not None and os.sched_getaffinity(pid) != set(cpus)):
+        raise RuntimeError(f"executável, argumentos ou afinidade divergentes em {unit}")
+    proof = {"pid": pid, "invocation": invocation, "start_ticks": start}
+    if port is not None:
+        proof["socket_inode"] = socket_inode(pid, port)
+    return proof
+
+
+def sip_argv(base):
+    return [str(RUNTIME / "bin/opensips"), "-m", "128", "-F", "-P", str(MI.with_name("opensips.pid")),
+            "-f", str(base / "opensips.cfg")]
+
+
+def media_argv(row):
+    return [str(RUNTIME / "bin/rtpengine"), "--config-file=none", "--foreground", "--log-stderr",
+            "--delete-delay=0", "--table=-1", "--interface=192.168.56.20",
+            f'--listen-ng=127.0.0.1:{row["ng_port"]}', f'--num-threads={len(row["cpus"])}',
+            f'--port-min={row["port_min"]}', f'--port-max={row["port_max"]}']
+
+
+class SystemdLab:
+    def __init__(self):
+        self.quiescent = None
+
+    def selected(self):
+        target = (STATE / "current").readlink()
+        if target.parent != Path("generations") or not REVISION.fullmatch(target.name):
+            raise ValueError("ponteiro RC.1 inválido")
+        return target.name
+
+    def validate(self, revision):
+        if not REVISION.fullmatch(revision):
+            raise ValueError("geração RC.1 inválida")
+        directory = STATE / "generations" / revision
+        receipt = directory / "generation.json"
+        if digest(receipt) != revision:
+            raise ValueError("descritor da geração RC.1 não confere com seu identificador")
+        inputs = json.loads(receipt.read_bytes())
+        paths = {name: directory / name for name in ("opensips.cfg", "opensips.rc1.cfg", "rc1-revision.json")}
+        if set(inputs) != {*paths, "mi_datagram.so"} or any(digest(p) != inputs[k] for k, p in paths.items()):
+            raise ValueError("arquivos da geração RC.1 não conferem com seu descritor")
+        spec = json.loads(paths["rc1-revision.json"].read_bytes())
+        if (spec["opensips_sha256"] != inputs["opensips.rc1.cfg"] or spec["media"]["codec"] != "G729"
+                or spec["admission"]["initial_state"] != "closed"
+                or spec["admission"]["cfgutils_sha256"] != digest(Path(CFGUTILS))
+                or spec["media"]["ng_address"] != "127.0.0.1" or spec["media"]["kernel_table"] != -1
+                or digest(MI_MODULE) != inputs["mi_datagram.so"]):
+            raise ValueError("configuração ou módulos não correspondem à geração RC.1")
+        for name in ("opensips", "rtpengine"):
+            if digest(RUNTIME / "bin" / name) != spec["inputs_sha256"][name]:
+                raise ValueError(f"executável {name} não corresponde à geração")
+        effective = paths["opensips.cfg"].read_bytes()
+        verify_effective_config(paths["opensips.rc1.cfg"].read_bytes(), effective)
+        mi_config = (f'loadmodule "{MI_MODULE}"\n'
+                     f'modparam("mi_datagram", "socket_name", "{MI}")\n'
+                     'modparam("mi_datagram", "unix_socket_mode", 0600)\n').encode()
+        if effective.count(mi_config) != 1:
+            raise ValueError("MI privado ausente na configuração efetiva")
+        rows = spec["media"]["daemons"]
+        if len(rows) not in (1, 4) or [row["set_id"] for row in rows] != list(range(50, 50 + len(rows))):
+            raise ValueError("conjunto RTPengine inválido")
+        cpus = [cpu for row in rows for cpu in row["cpus"]]
+        if sorted(cpus) != [0, 1, 2, 3] or any(len(row["cpus"]) != 4 // len(rows) for row in rows):
+            raise ValueError("orçamento de CPU inválido para a VM RC.1")
+        last = 23999
+        for row in rows:
+            first, end = row["port_min"], row["port_max"]
+            if (row["ng_port"] != row["set_id"] + 22200
+                    or not 24000 <= first < end <= 31503 or first <= last
+                    or first % 2 != 0 or end % 2 != 1):
+                raise ValueError("pool ou socket NG inválido")
+            last = end
+        return directory, rows
+
+    def select(self, revision):
+        self.validate(revision)
+        self.assert_stopped()
+        staged = STATE / f".current-{uuid.uuid4().hex}"
+        staged.symlink_to(Path("generations") / revision)
+        try:
+            staged.replace(STATE / "current")
+            sync_directory(STATE)
+        finally:
+            staged.unlink(missing_ok=True)
+        return {"selected": self.selected()}
+
+    @staticmethod
+    def assert_unit_stopped(unit, port):
+        state, pid, _, job = unit_status(unit)
+        if state not in ("inactive", "failed") or pid or job or command("ss", "-H", "-lun", f"sport = :{port}"):
+            raise RuntimeError(f"unidade {unit} ainda possui processo, job ou socket")
+
+    def assert_stopped(self):
+        self.assert_unit_stopped(SIP_UNIT, 5060)
+        for number, unit in MEDIA_UNITS.items():
+            self.assert_unit_stopped(unit, number + 22200)
+
+    def assert_other_media_stopped(self, rows):
+        for number in MEDIA_UNITS.keys() - {row["set_id"] for row in rows}:
+            self.assert_unit_stopped(MEDIA_UNITS[number], number + 22200)
+
+    def media_ready(self, rows):
+        self.assert_other_media_stopped(rows)
+        identity = {}
+        for row in rows:
+            port = row["ng_port"]
+            identity[str(port)] = process_identity(MEDIA_UNITS[row["set_id"]], media_argv(row),
+                                                   port=port, cpus=row["cpus"])
+            if not ng.ping(port=port, timeout=0.4):
+                raise RuntimeError(f"NG {port} não respondeu")
+        return identity
+
+    def ready(self, base, rows):
+        return {"sip": process_identity(SIP_UNIT, sip_argv(base)), "media": self.media_ready(rows)}
+
+    def mi(self, action, ports=()):
+        result = command("setpriv", f"--reuid={SIP_UID}", f"--regid={SIP_UID}", "--clear-groups", "--",
+                         sys.executable, "-B", str(Path(__file__).resolve()), "mi", action, *map(str, ports),
+                         timeout=8)
+        return json.loads(result)
+
+    def start_closed(self, revision):
+        base, rows = self.validate(revision)
+        systemctl("start", *(MEDIA_UNITS[row["set_id"]] for row in rows))
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                media = self.media_ready(rows)
+                break
+            except (OSError, RuntimeError):
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.15)
+        systemctl("start", SIP_UNIT)
+        deadline = time.monotonic() + 10
+        while not MI.is_socket():
+            if time.monotonic() >= deadline:
+                raise RuntimeError("OpenSIPS não disponibilizou o MI")
+            time.sleep(0.1)
+        identity = self.ready(base, rows)
+        if identity["media"] != media or self.mi("read") != 0 or self.ready(base, rows) != identity:
+            raise RuntimeError("a geração RC.1 não iniciou fechada")
+        return identity
+
+    def open(self, revision):
+        base, rows = self.validate(revision)
+        identity = self.ready(base, rows)
+        if self.selected() != revision or self.mi("read") != 0:
+            raise RuntimeError("abertura exige a geração selecionada e fechada")
+        if self.mi("open") != 1 or self.ready(base, rows) != identity:
+            raise RuntimeError("não foi possível comprovar abertura na mesma geração")
+        return {"admission": "open", "identity": identity}
+
+    def stopped_sip_proof(self, rows):
+        self.assert_unit_stopped(SIP_UNIT, 5060)
+        self.assert_other_media_stopped(rows)
+        identity = {}
+        for row in rows:
+            port = row["ng_port"]
+            unit = MEDIA_UNITS[row["set_id"]]
+            state, _, _, job = unit_status(unit)
+            if state == "active" and not job:
+                identity[str(port)] = process_identity(unit, media_argv(row), port=port, cpus=row["cpus"])
+                counters = ng.statistics(port=port).get("currentstatistics", {})
+                if counters.get("sessionstotal") != 0 or ng.list_calls(port=port, limit=1)["count"]:
+                    raise RuntimeError(f"NG {port} contém sessão sem sinalização")
+            else:
+                self.assert_unit_stopped(unit, port)
+        return {"sip_stopped": True, "media": identity}
+
+    def quiesce(self, revision):
+        base, rows = self.validate(revision)
+        state, pid, _, job = unit_status(SIP_UNIT)
+        if state in ("inactive", "failed") and not pid and not job:
+            self.quiescent = self.stopped_sip_proof(rows)
+            return self.quiescent
+        identity = self.ready(base, rows)
+        if self.mi("close") != 0:
+            raise RuntimeError("o MI não confirmou fechamento")
+        deadline = time.monotonic() + 45
+        while True:
+            snapshot = self.mi("drain", (row["ng_port"] for row in rows))
+            try:
+                require_drained(snapshot)
+                break
+            except ActiveDialogs:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.25)
+        if self.mi("read") != 0 or self.ready(base, rows) != identity:
+            raise RuntimeError("a geração mudou enquanto drenava")
+        self.quiescent = identity
+        return {"identity": identity, "drain": snapshot}
+
+    def stop(self, revision):
+        base, rows = self.validate(revision)
+        if self.quiescent is None:
+            raise RuntimeError("nenhuma prova de drenagem para autorizar a parada")
+        if self.quiescent.get("sip_stopped"):
+            if self.stopped_sip_proof(rows) != self.quiescent:
+                raise RuntimeError("invocação de mídia mudou durante a compensação")
+        else:
+            require_drained(self.mi("drain", (row["ng_port"] for row in rows)))
+            if self.ready(base, rows) != self.quiescent or self.mi("read") != 0:
+                raise RuntimeError("invocação mudou depois da drenagem")
+        self.stop_live((SIP_UNIT,))
+        self.stop_live(MEDIA_UNITS.values())
+        self.assert_stopped()
+        return {"listeners_released": True}
+
+    @staticmethod
+    def stop_live(units):
+        live = []
+        for unit in units:
+            state, pid, _, job = unit_status(unit)
+            if state not in ("inactive", "failed") or pid or job:
+                live.append(unit)
+        if live:
+            systemctl("stop", *live)
+
+
+def launch(backend, role, set_id):
+    base, rows = backend.validate(backend.selected())
+    if role == "sip":
+        args = sip_argv(base)
+    else:
+        row, = (r for r in rows if r["set_id"] == set_id)
+        os.sched_setaffinity(0, row["cpus"])
+        args = media_argv(row)
+    os.execv(args[0], args)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("recover")
+    switch = sub.add_parser("switch")
+    switch.add_argument("revision")
+    launcher = sub.add_parser("launch")
+    launcher.add_argument("role", choices=("sip", "media"))
+    launcher.add_argument("set_id", nargs="?", type=int, choices=MEDIA_UNITS)
+    mi = sub.add_parser("mi")
+    mi.add_argument("action", choices=("open", "close", "read", "drain"))
+    mi.add_argument("ports", nargs="*", type=int)
+    args = parser.parse_args()
+    guest_guard()
+    if args.command == "mi":
+        if args.action == "drain":
+            print(json.dumps(drain_snapshot(MI, args.ports)))
+        else:
+            if args.action != "read":
+                change_switch(MI, int(args.action == "open"))
+            print(read_switch(MI, VARIABLE))
+        return
+    backend = SystemdLab()
+    if args.command == "launch":
+        launch(backend, args.role, args.set_id)
+        return
+    if os.geteuid() != 0:
+        raise RuntimeError("troca RC.1 exige o controlador da VM")
+    transaction = Transition(STATE, backend)
+    report = transaction.switch(args.revision) if args.command == "switch" else transaction.recover()
+    print(json.dumps(report))
+
+
+if __name__ == "__main__":
+    main()
