@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Transcoding Ryzen 1×4 c200, c400 e c600 | Diagnóstico offline com 15 recortes verificados | Cauda persistente por diálogo em c600. Pausa global longa sem suporte no egresso agregado observado. [Replay](results/CAMPANHA-LEGADO.md#diagnóstico-de-cauda-por-diálogo-em-transcoding) |
 | Par Standard e Luminor 1×4 Ryzen c600/120 s a 10 CAPS | PASS no comparador. Economia abaixo de 5% e cauda maior no Luminor. | 1.852 concluídas e zero resíduos por braço. CPU SBC por pacote de 36,257 e 35,664 µs. RTP p99 de 49,743 e 56,876 ms. [Evidência](EXECUTION_STATE.json) |
 | Luminor Optimized 1×4 Ryzen c600/120 s a 10 CAPS | PASS exploratório. Cauda RTP maior. | 1.852 concluídas, zero resíduos e mídia auditada. CPU SBC 53,494%, gerador 25,038%, p99 RTP direcional de até 56,876 ms. [Evidência](EXECUTION_STATE.json) |
 | Luminor Optimized 1×4 Ryzen c400/90 s a 10 CAPS | PASS exploratório com auditoria | 1.352 concluídas e zero resíduos. CPU SBC 36,478%, gerador 18,525%, p99 RTP máximo de 39,861 ms no primeiro recorte. [Evidência](EXECUTION_STATE.json) |

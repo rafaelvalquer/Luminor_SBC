@@ -492,6 +492,534 @@
       "longest_gap_ingress_packets": 3,
       "longest_gap_other_instance_egress_packets": 178
     },
+    "transcoding_tail_offline": {
+      "classification": "INCONCLUSIVE_FOR_ROOT_CAUSE",
+      "auditor_revision": "0b968ed6f4b0332aacfb5af159dbbef763aaa6a4",
+      "tail_ms": 40,
+      "ingress_bin_ms": 20,
+      "runs": [
+        {
+          "label": "c200_standard",
+          "path": "/var/tmp/luminor-native-perf.ZdUoSOis/transcoding-standard-c200-w60-1x4-pair-f341-20261229-071755/rtp-tail-diagnostic-v2.json",
+          "sha256": "3ab824f7808e19478a8efe38fb97349f6f917c5f11627ba69cdc5eb557107f4d",
+          "result_sha256": "e67246462988d58a3a9d04ba024e0ef054579f4577a0d1358866d46adcee1198",
+          "samples": [
+            {
+              "pcap_sha256": "f1dc2a5c52c0ddeecc8fa40beb7682a4ebbc26b24f83df6bfd6997a35066347e",
+              "p99_ms": {
+                "forward": 20.811,
+                "reverse": 20.731
+              },
+              "forward": {
+                "packets": 11393,
+                "late_packets": 34,
+                "stable_dialogues": 190,
+                "late_dialogues": 1,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "reverse": {
+                "packets": 11368,
+                "late_packets": 0,
+                "stable_dialogues": 190,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "max_egress_gap_ms": {
+                "both": 7.991,
+                "forward": 16.756,
+                "reverse": 18.267
+              },
+              "opposite_egress_during_max_gap": {
+                "forward": 190,
+                "reverse": 190
+              }
+            },
+            {
+              "pcap_sha256": "a139a1f976ec4a12437024a54d31d6d4d4616dc398cba27596aebadef3ee67d0",
+              "p99_ms": {
+                "forward": 20.542,
+                "reverse": 20.666
+              },
+              "forward": {
+                "packets": 11337,
+                "late_packets": 0,
+                "stable_dialogues": 189,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "reverse": {
+                "packets": 11230,
+                "late_packets": 0,
+                "stable_dialogues": 189,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "max_egress_gap_ms": {
+                "both": 7.497,
+                "forward": 16.063,
+                "reverse": 18.417
+              },
+              "opposite_egress_during_max_gap": {
+                "forward": 189,
+                "reverse": 189
+              }
+            },
+            {
+              "pcap_sha256": "4d22248ed7cd215261396a5ff699cc08e7209a31f0372a02f92480439dd773a9",
+              "p99_ms": {
+                "forward": 20.63,
+                "reverse": 20.556
+              },
+              "forward": {
+                "packets": 11395,
+                "late_packets": 0,
+                "stable_dialogues": 190,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "reverse": {
+                "packets": 11389,
+                "late_packets": 0,
+                "stable_dialogues": 190,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "max_egress_gap_ms": {
+                "both": 7.097,
+                "forward": 15.73,
+                "reverse": 18.386
+              },
+              "opposite_egress_during_max_gap": {
+                "forward": 190,
+                "reverse": 190
+              }
+            }
+          ]
+        },
+        {
+          "label": "c200_luminor",
+          "path": "/var/tmp/luminor-native-perf.ZdUoSOis/transcoding-luminor-c200-w60-1x4-pair-f341-20261229-073426/rtp-tail-diagnostic-v2.json",
+          "sha256": "2e080ee92ecba44a87f7f5acb9d159217ce623a7edcdddb5d8c82207b8c84f10",
+          "result_sha256": "5882277b5258c223325cae99d8a8abbbb273f7ddcb4557ff1df193d3480d60a0",
+          "samples": [
+            {
+              "pcap_sha256": "0fd2db4b6c2863bd2e6286bb9c4b062665c18916154a9a45623f9d91d7623795",
+              "p99_ms": {
+                "forward": 21.08,
+                "reverse": 20.609
+              },
+              "forward": {
+                "packets": 11378,
+                "late_packets": 51,
+                "stable_dialogues": 190,
+                "late_dialogues": 1,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "reverse": {
+                "packets": 11384,
+                "late_packets": 0,
+                "stable_dialogues": 190,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "max_egress_gap_ms": {
+                "both": 11.011,
+                "forward": 14.763,
+                "reverse": 18.589
+              },
+              "opposite_egress_during_max_gap": {
+                "forward": 190,
+                "reverse": 190
+              }
+            },
+            {
+              "pcap_sha256": "53be0a62e7f702c032bbdba5d70f0e9af58780935705fbb5c1892e4f9c725222",
+              "p99_ms": {
+                "forward": 20.864,
+                "reverse": 20.82
+              },
+              "forward": {
+                "packets": 11337,
+                "late_packets": 0,
+                "stable_dialogues": 189,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "reverse": {
+                "packets": 11327,
+                "late_packets": 0,
+                "stable_dialogues": 189,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "max_egress_gap_ms": {
+                "both": 10.655,
+                "forward": 14.276,
+                "reverse": 17.806
+              },
+              "opposite_egress_during_max_gap": {
+                "forward": 189,
+                "reverse": 189
+              }
+            },
+            {
+              "pcap_sha256": "5f168c4ac2db62dfb53f162111981653e21187b64605930db9e0dc612329eede",
+              "p99_ms": {
+                "forward": 20.621,
+                "reverse": 20.635
+              },
+              "forward": {
+                "packets": 11337,
+                "late_packets": 0,
+                "stable_dialogues": 189,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "reverse": {
+                "packets": 11337,
+                "late_packets": 0,
+                "stable_dialogues": 189,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "max_egress_gap_ms": {
+                "both": 10.907,
+                "forward": 14.493,
+                "reverse": 18.22
+              },
+              "opposite_egress_during_max_gap": {
+                "forward": 189,
+                "reverse": 189
+              }
+            }
+          ]
+        },
+        {
+          "label": "c400_luminor",
+          "path": "/var/tmp/luminor-native-perf.ZdUoSOis/transcoding-luminor-c400-w90-1x4-capacity-b83-20261229-074513/rtp-tail-diagnostic-v2.json",
+          "sha256": "7a9530f5ac86cc3efa9da2deeb0760f3e9d5dcf6f6cccbfc89b2183217ad1bea",
+          "result_sha256": "924685243114cf71ab370ccfb70ac3198204b47c31b7488e26bdefbe8ea5f5ee",
+          "samples": [
+            {
+              "pcap_sha256": "ae082a2e9f789d8ea8214367019f5b394f7e3be8b1014fe0704634e782089e55",
+              "p99_ms": {
+                "forward": 39.861,
+                "reverse": 21.868
+              },
+              "forward": {
+                "packets": 23375,
+                "late_packets": 208,
+                "stable_dialogues": 390,
+                "late_dialogues": 6,
+                "dialogues_with_at_least_90_pct_late": 1,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "reverse": {
+                "packets": 23365,
+                "late_packets": 0,
+                "stable_dialogues": 390,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "max_egress_gap_ms": {
+                "both": 10.716,
+                "forward": 15.097,
+                "reverse": 18.037
+              },
+              "opposite_egress_during_max_gap": {
+                "forward": 390,
+                "reverse": 390
+              }
+            },
+            {
+              "pcap_sha256": "980009da402d768abcab45c6fd92501da227a60f27b9af2b967656f4e25dd915",
+              "p99_ms": {
+                "forward": 21.475,
+                "reverse": 21.727
+              },
+              "forward": {
+                "packets": 23287,
+                "late_packets": 0,
+                "stable_dialogues": 389,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "reverse": {
+                "packets": 23274,
+                "late_packets": 0,
+                "stable_dialogues": 389,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "max_egress_gap_ms": {
+                "both": 10.729,
+                "forward": 15.414,
+                "reverse": 17.829
+              },
+              "opposite_egress_during_max_gap": {
+                "forward": 389,
+                "reverse": 389
+              }
+            },
+            {
+              "pcap_sha256": "fdbc03ca4aa5c1c36a31ff538d2c39e4ec7656b60295df46cdcdc3e18f52f854",
+              "p99_ms": {
+                "forward": 21.814,
+                "reverse": 22.081
+              },
+              "forward": {
+                "packets": 23158,
+                "late_packets": 108,
+                "stable_dialogues": 389,
+                "late_dialogues": 2,
+                "dialogues_with_at_least_90_pct_late": 1,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "reverse": {
+                "packets": 23309,
+                "late_packets": 0,
+                "stable_dialogues": 389,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "max_egress_gap_ms": {
+                "both": 11.101,
+                "forward": 15.681,
+                "reverse": 17.597
+              },
+              "opposite_egress_during_max_gap": {
+                "forward": 389,
+                "reverse": 389
+              }
+            }
+          ]
+        },
+        {
+          "label": "c600_luminor",
+          "path": "/var/tmp/luminor-native-perf.ZdUoSOis/transcoding-luminor-c600-w120-1x4-capacity-ddf-20261229-080435/rtp-tail-diagnostic-v2.json",
+          "sha256": "e1144ac60d0c367450c2c8a0466875da68c79a0f09b45f392570e91d7c69a85f",
+          "result_sha256": "3876a18e5aebe31e272b700ca6641b8f10f3bbd254a8c36c2e48b0eb603a2884",
+          "samples": [
+            {
+              "pcap_sha256": "a632c61f2127f5aecbb0544a434db35dd6416b6a8cbe41c7e67b1698d804b663",
+              "p99_ms": {
+                "forward": 45.679,
+                "reverse": 56.876
+              },
+              "forward": {
+                "packets": 35071,
+                "late_packets": 1383,
+                "stable_dialogues": 590,
+                "late_dialogues": 107,
+                "dialogues_with_at_least_90_pct_late": 7,
+                "late_packets_after_ingress_gap_ge_40_ms": 3
+              },
+              "reverse": {
+                "packets": 34963,
+                "late_packets": 2939,
+                "stable_dialogues": 590,
+                "late_dialogues": 170,
+                "dialogues_with_at_least_90_pct_late": 4,
+                "late_packets_after_ingress_gap_ge_40_ms": 4
+              },
+              "max_egress_gap_ms": {
+                "both": 4.267,
+                "forward": 10.513,
+                "reverse": 5.923
+              },
+              "opposite_egress_during_max_gap": {
+                "forward": 344,
+                "reverse": 16
+              }
+            },
+            {
+              "pcap_sha256": "89fd392749eec8917e10b319ed9e740bd88c266cfc64d031ca1c20adcb95f723",
+              "p99_ms": {
+                "forward": 43.258,
+                "reverse": 23.434
+              },
+              "forward": {
+                "packets": 35173,
+                "late_packets": 1453,
+                "stable_dialogues": 590,
+                "late_dialogues": 28,
+                "dialogues_with_at_least_90_pct_late": 18,
+                "late_packets_after_ingress_gap_ge_40_ms": 14
+              },
+              "reverse": {
+                "packets": 35342,
+                "late_packets": 0,
+                "stable_dialogues": 590,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "max_egress_gap_ms": {
+                "both": 5.6,
+                "forward": 12.924,
+                "reverse": 17.003
+              },
+              "opposite_egress_during_max_gap": {
+                "forward": 590,
+                "reverse": 590
+              }
+            },
+            {
+              "pcap_sha256": "e8e2e127e88f04373266eb77958168acbb4936805a284e10c5044da26f5b47f1",
+              "p99_ms": {
+                "forward": 43.868,
+                "reverse": 23.215
+              },
+              "forward": {
+                "packets": 35309,
+                "late_packets": 1005,
+                "stable_dialogues": 590,
+                "late_dialogues": 19,
+                "dialogues_with_at_least_90_pct_late": 13,
+                "late_packets_after_ingress_gap_ge_40_ms": 3
+              },
+              "reverse": {
+                "packets": 35324,
+                "late_packets": 0,
+                "stable_dialogues": 590,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "max_egress_gap_ms": {
+                "both": 6.444,
+                "forward": 12.664,
+                "reverse": 17.267
+              },
+              "opposite_egress_during_max_gap": {
+                "forward": 590,
+                "reverse": 590
+              }
+            }
+          ]
+        },
+        {
+          "label": "c600_standard",
+          "path": "/var/tmp/luminor-native-perf.ZdUoSOis/transcoding-standard-c600-w120-1x4-capacity-ddf-20261229-081855/rtp-tail-diagnostic-v2.json",
+          "sha256": "2a72a2ee2ecc0a4464d3e09c1940dbdce7f4e0a2b48ed593cc5bf48792611771",
+          "result_sha256": "097a49423ba4a5615fb91b507bc4a9a5533b6860fa6a8e77a57ceed6cda16ac6",
+          "samples": [
+            {
+              "pcap_sha256": "2e412dbb6501fa30410a20795d1a2dff4c7c14b10db16e729633c341fb071a9f",
+              "p99_ms": {
+                "forward": 43.111,
+                "reverse": 23.25
+              },
+              "forward": {
+                "packets": 35295,
+                "late_packets": 626,
+                "stable_dialogues": 589,
+                "late_dialogues": 13,
+                "dialogues_with_at_least_90_pct_late": 6,
+                "late_packets_after_ingress_gap_ge_40_ms": 3
+              },
+              "reverse": {
+                "packets": 35195,
+                "late_packets": 17,
+                "stable_dialogues": 589,
+                "late_dialogues": 1,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "max_egress_gap_ms": {
+                "both": 5.285,
+                "forward": 13.105,
+                "reverse": 17.373
+              },
+              "opposite_egress_during_max_gap": {
+                "forward": 450,
+                "reverse": 588
+              }
+            },
+            {
+              "pcap_sha256": "25520b5e4982f4503b339ac532dedf6188dfdbee529744cd837c36c3dd12d8ef",
+              "p99_ms": {
+                "forward": 46.74,
+                "reverse": 22.512
+              },
+              "forward": {
+                "packets": 35309,
+                "late_packets": 1835,
+                "stable_dialogues": 590,
+                "late_dialogues": 34,
+                "dialogues_with_at_least_90_pct_late": 27,
+                "late_packets_after_ingress_gap_ge_40_ms": 5
+              },
+              "reverse": {
+                "packets": 34830,
+                "late_packets": 0,
+                "stable_dialogues": 590,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "max_egress_gap_ms": {
+                "both": 5.444,
+                "forward": 13.67,
+                "reverse": 16.572
+              },
+              "opposite_egress_during_max_gap": {
+                "forward": 530,
+                "reverse": 589
+              }
+            },
+            {
+              "pcap_sha256": "2ec3b7c4eed07ba251be0af1e25b1ce8489e94b7f651914491b7e1a757c6ef50",
+              "p99_ms": {
+                "forward": 49.743,
+                "reverse": 22.84
+              },
+              "forward": {
+                "packets": 35309,
+                "late_packets": 1869,
+                "stable_dialogues": 590,
+                "late_dialogues": 37,
+                "dialogues_with_at_least_90_pct_late": 22,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "reverse": {
+                "packets": 35321,
+                "late_packets": 0,
+                "stable_dialogues": 590,
+                "late_dialogues": 0,
+                "dialogues_with_at_least_90_pct_late": 0,
+                "late_packets_after_ingress_gap_ge_40_ms": 0
+              },
+              "max_egress_gap_ms": {
+                "both": 6.017,
+                "forward": 13.794,
+                "reverse": 17.726
+              },
+              "opposite_egress_during_max_gap": {
+                "forward": 518,
+                "reverse": 590
+              }
+            }
+          ]
+        }
+      ]
+    },
     "transcoding_c600_pair": {
       "classification": "PASS_PAIRED_EXPLORATORY_NO_RELEVANT_CPU_GAIN_HIGHER_LUMINOR_RTP_TAIL",
       "revision": "ddf84ef7c358b11ac9ef9be769a1ba1637b8f969",

@@ -184,3 +184,19 @@ O par de transcoding c600/120 s a 10 CAPS passou no comparador estrito no Ryzen,
 | Jitter p95/p99 dos recortes | 10,045/11,609 ms | 10,282/11,690 ms |
 
 Os dois braços passaram nos replays de ciclo SIP/NG, CDR, payload e cobertura dos monitores. Cada rodada conciliou 22.224.002 registros de cabeçalhos RTP em 3.562 direções estáveis e terminou sem descartes de captura. Nenhum SR/RR apareceu nos recortes. O p99 de ida superou 43 ms nas três janelas de ambas as variantes. A sequência Luminor → Standard inverteu a ordem usada em c200, em outro patamar. As vCPUs selecionadas do host tiveram ocupação média de 39,625% e 32,966%, respectivamente. A carga de 600 por dois minutos é evidência de capacidade exploratória das duas bibliotecas. A preferência de integração permanece com Standard até que uma alteração demonstre vantagem reproduzível de eficiência e cauda de latência. [Evidências](../EXECUTION_STATE.json) · [Patamares auditados](ryzen-transcoding-capacidade-atual.svg) · [CPU pareada](ryzen-transcoding-cpu-pareada-atual.svg)
+
+## Diagnóstico de cauda por diálogo em transcoding
+
+O auditor reutiliza o vínculo por tupla SDP, vigência, sequência, timestamp normalizado e SSRC. As contagens diagnósticas usam apenas pares com ambos os timestamps dentro da janela útil e diálogos ativos durante todo o recorte. O p99 original do auditor permanece no manifesto. O valor de 40 ms identifica a cauda para análise e não altera os critérios de aprovação. Foram processados três recortes por rodada nos pares c200 e c600, além do Luminor c400. [Auditor](https://github.com/rafaelvalquer/Luminor_SBC/commit/0b968ed6f4b0332aacfb5af159dbbef763aaa6a4)
+
+| Rodada | Pares de ida com ≥40 ms por recorte | Diálogos com ≥90% dos pares de ida na cauda | Maior lacuna de egresso agregado por recorte |
+| --- | --- | --- | --- |
+| Standard c200 | 34 / 0 / 0 | 0 / 0 / 0 | 7,991 / 7,497 / 7,097 ms |
+| Luminor c200 | 51 / 0 / 0 | 0 / 0 / 0 | 11,011 / 10,655 / 10,907 ms |
+| Luminor c400 | 208 / 0 / 108 | 1 / 0 / 1 | 10,716 / 10,729 / 11,101 ms |
+| Standard c600 | 626 / 1.835 / 1.869 | 6 / 27 / 22 | 5,285 / 5,444 / 6,017 ms |
+| Luminor c600 | 1.383 / 1.453 / 1.005 | 7 / 18 / 13 | 4,267 / 5,600 / 6,444 ms |
+
+Dos 8.171 pares de ida c600 na cauda das duas rodadas, 28 vieram imediatamente após um intervalo de ingresso de pelo menos 40 ms no mesmo diálogo. Nos dois braços c600, cada maior lacuna unidirecional teve egresso simultâneo na direção oposta. O egresso agregado observado não sustenta a hipótese de uma paralisação da instância com a duração de todos os atrasos de 40 ms. O resultado não atribui a causa a codec, fila, relógio de mídia ou escalonamento e não exclui pausas menores. O recorte 1 do Luminor, na volta, teve 2.939 de 34.963 pares na cauda em 170 diálogos estáveis. O Standard teve 17 pares em um diálogo no recorte correspondente. Os recortes 2 e 3 ficaram com zero pares nessa cauda nos dois braços. [Hashes e distribuições](../EXECUTION_STATE.json)
+
+Reproduza no worktree do auditor com `python3 -B research/performance-lab-v3/candidate/audit_transcode_tail.py DIRETÓRIO_BRIDGE SHA256_RESULTADO`. O comando valida os hashes dos recortes e o resultado aprovado. A saída contém contagens agregadas, sem payload ou identificação dos diálogos. Os PCAPs permanecem no laboratório.
