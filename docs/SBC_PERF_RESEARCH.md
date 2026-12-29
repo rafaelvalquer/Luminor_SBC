@@ -52,7 +52,7 @@ A prova G.729 RC.1 4×1 c1640/1800 s a 10 CAPS iniciou às 14:02:46 UTC no Ryzen
 
 O executor concluiu G.729 RC.1 4×1 c1640/1800 s a 10 CAPS no Ryzen. Foram 19.692 tentativas, estabelecimentos e conclusões, média de 1.641,002 ativas e zero sessões residuais. O SBC usou 54,979% de quatro vCPUs e 515,74 MiB de RSS. O gerador usou 56,489% das quatro vCPUs próprias. SIP p99 de 5,323 ms, RTP p99 direcional de até 1,835 ms nos três recortes e zero descartes de captura pelo kernel. O observador externo registrou 736 amostras sem interferência. O veredito de estabilidade depende dos replays SIP/NG, RTP e CDR em andamento. A hipótese de estabilidade segue em teste. Próximo passo atômico é fechar os dois replays da sessão 18982 e o comparador. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
-A prova G.729 4×1 c1640/1800 s a 10 CAPS entrou na fila exclusiva do Ryzen. O comando conferiu quatro hashes, os vereditos RTP e monotônico, 4.692 CDRs e o selo da rodada curta antes de reservar a bancada. Ainda falta obter a janela de 30 minutos. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+A prova G.729 4×1 c1640/1800 s a 10 CAPS entrou na fila exclusiva do Ryzen. O comando conferiu quatro hashes, os vereditos RTP e monotônico, 4.692 CDRs e o selo da rodada curta antes de reservar a bancada. A confirmação sustentada desta campanha usa 600 s. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 A auditoria independente confirmou 1.640 chamadas G.729 simultâneas por 300 s a 10 CAPS no Ryzen, com a RC.1 4×1 e admissão selada. Foram 4.692 concluídas, média de 1.641,012 ativas e zero resíduos. O replay monotônico aprovou SIP/NG, CDR e 153.897.602 registros RTP, com folga mínima de 140,045 ms antes de BYE e 140,505 ms antes de DELETE. O SBC usou 52,482% de quatro vCPUs e 516,85 MiB de RSS. O RTP p99 direcional nos recortes foi de até 4,176 ms. O próximo passo é a prova de 30 minutos nesse patamar. [Resultado consolidado](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#confirmação-com-admissão-selada)
 
@@ -375,6 +375,8 @@ Estado atual: consulte research/performance-lab-v2/EXECUTION_STATE.json e CODEX_
 Após autorização para limpeza sem backup, foram removidas duas raízes Debian descartáveis da regressão `luminor-unified-4d09b71`. A verificação confirmou a remoção e a liberação de 2.506.895.360 bytes, com cerca de 101 GiB disponíveis. Os relatórios da regressão foram preservados. A remoção em lote de diretórios com resultados e evidências foi recusada pela revisão automática. A comparação de capacidade na Hostinger segue condicionada à qualificação do gerador externo. No Ryzen, a próxima ação continua sendo concluir o diagnóstico de ingresso e egresso RTP pré-BYE da rodada G.729 c1640/1.800 s.
 
 ## Hipótese atual
+
+A confirmação sustentada desta campanha usa 600 s. O preflight da prova de instalação e rollback do pacote 2c57e292 conferiu a fixture c1640, o pacote Debian, os 184 hashes do runtime e os insumos de boot. A execução funcional em VM fica na fila exclusiva.
 
 O dataplane RTP se beneficia de: batching de syscalls (joelho no lote 8), filas SPSC por
 worker em vez de MPMC compartilhado, lote adaptativo com orçamento de latência, separação
