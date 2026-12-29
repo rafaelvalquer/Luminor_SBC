@@ -112,6 +112,10 @@ def draw_transcoding_followup(campaign):
 
     blue, teal = "#52729b", "#06756f"
     standard, luminor = pair["arms"]
+    cpu = [
+        ("Standard Reference · c200", standard["sbc_cpu_us_per_packet"], blue),
+        ("Luminor Optimized · c200", luminor["sbc_cpu_us_per_packet"], teal),
+    ]
     capacities = [
         (f'Standard 1×4 · {pair["window_s"]} s', pair["target_calls"], blue),
         (f'Luminor 1×4 · {pair["window_s"]} s', pair["target_calls"], teal),
@@ -124,6 +128,14 @@ def draw_transcoding_followup(campaign):
     )
     for row in followups:
         capacities.append((f'Luminor 1×4 · {row["window_s"]} s', row["target_calls"], teal))
+    high_pair = campaign.get("transcoding_c600_pair")
+    if high_pair:
+        high_standard, high_luminor = sorted(high_pair["arms"], key=lambda arm: arm["mode"] != "standard")
+        capacities.append((f'Standard 1×4 · {high_pair["window_s"]} s', high_pair["target_calls"], blue))
+        cpu.extend([
+            ("Standard Reference · c600", high_standard["sbc_cpu_us_per_packet"], blue),
+            ("Luminor Optimized · c600", high_luminor["sbc_cpu_us_per_packet"], teal),
+        ])
     maximum = 100 * (1 + max(value for _, value, _ in capacities) // 100)
     draw(
         "ryzen-transcoding-capacidade-atual.svg",
@@ -132,21 +144,17 @@ def draw_transcoding_followup(campaign):
         capacities,
         maximum,
         100,
-        footnote="Resultados exploratórios com auditoria. Standard e Luminor foram pareados em 200 chamadas.",
+        footnote="Resultados exploratórios. A cauda RTP nos patamares maiores consta no relatório.",
     )
-    reduction = f'{-pair["candidate_sbc_cpu_per_packet_delta_percent"]:.2f}'.replace(".", ",")
     draw(
         "ryzen-transcoding-cpu-pareada-atual.svg",
         "Transcoding no Ryzen · CPU do SBC",
-        "Par c200/60 s a 10 CAPS · custo por pacote NG",
-        [
-            ("Standard Reference", standard["sbc_cpu_us_per_packet"], blue),
-            ("Luminor Optimized", luminor["sbc_cpu_us_per_packet"], teal),
-        ],
+        "Rodadas pareadas a 10 CAPS · custo por pacote NG",
+        cpu,
         60,
         10,
         suffix=" µs",
-        footnote=f"Redução observada de {reduction}% no Luminor. Filtro de pesquisa de 5%.",
+        footnote="Cada par usa a mesma concorrência, revisão e orçamento de CPUs.",
     )
 
 

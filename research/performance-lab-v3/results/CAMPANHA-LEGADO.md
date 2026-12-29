@@ -165,3 +165,22 @@ SIP p99 de 3,736 ms. RTP p95 de 21,209 ms. Jitter p95/p99 de 8,047/9,686 ms. Os 
 Luminor RC.2 1×4 c600/120 s a 10 CAPS passou nos gates exploratórios de áudio, SIP/NG, CDR e drenagem. Concluiu 1.852 chamadas, média de 601,017 ativas, com zero sessões residuais. CPU de 53,494% no SBC e 25,038% no gerador, RSS de 433,98 MiB. A auditoria conciliou 22.224.002 registros RTP em 3.562 direções estáveis, com p99 direcional de até 56,876 ms. A cauda subiu em relação a c400. A próxima rodada é o controle Standard c600/120 s na mesma revisão, após liberar o Ryzen.
 
 SIP p99 de 7,970 ms, RTP p95 de 48,818 ms e jitter p95/p99 de 10,282/11,690 ms nos recortes. A ocupação média por vCPU do SBC ficou entre 55,356% e 55,433%. O p99 RTP de ida excedeu 43 ms nos três recortes. O de volta chegou a 56,876 ms no primeiro e ficou abaixo de 24 ms nos demais. O áudio tonal e a conciliação passaram em ambas as direções. A captura teve zero descartes e os recortes ficaram sem SR/RR. O resultado estabelece 600 chamadas por dois minutos no recorte exploratório. A comparação de latência e a decisão de capacidade sustentada continuam pendentes. [Evidência](../EXECUTION_STATE.json)
+
+### Controle Standard e comparação em c600
+
+O par de transcoding c600/120 s a 10 CAPS passou no comparador estrito no Ryzen, com 1.852 concluídas e zero resíduos por braço. Standard e Luminor usaram 54,382% e 53,494% de CPU SBC. O Luminor reduziu o custo por pacote NG em 1,63%, abaixo do filtro de 5%, com p99 RTP direcional maior, 56,876 ms contra 49,743 ms. Mantenha Standard como referência do transcoding. O próximo diagnóstico deve investigar a cauda RTP comum de ida e a cauda de volta do Luminor antes de aumentar a carga.
+
+| Métrica em c600 | Standard Reference | Luminor Optimized |
+| --- | ---: | ---: |
+| Chamadas ativas em média | 601,012 | 601,017 |
+| Chamadas concluídas | 1.852 | 1.852 |
+| CPU do SBC em quatro vCPUs | 54,382% | 53,494% |
+| CPU do gerador em quatro CPUs | 26,622% | 25,038% |
+| CPU do SBC por pacote NG | 36,257 µs | 35,664 µs |
+| RSS do SBC | 436,05 MiB | 433,98 MiB |
+| SIP p99 | 7,488 ms | 7,970 ms |
+| RTP p95 dos recortes | 40,476 ms | 48,818 ms |
+| RTP p99 direcional máximo | 49,743 ms | 56,876 ms |
+| Jitter p95/p99 dos recortes | 10,045/11,609 ms | 10,282/11,690 ms |
+
+Os dois braços passaram nos replays de ciclo SIP/NG, CDR, payload e cobertura dos monitores. Cada rodada conciliou 22.224.002 registros de cabeçalhos RTP em 3.562 direções estáveis e terminou sem descartes de captura. Nenhum SR/RR apareceu nos recortes. O p99 de ida superou 43 ms nas três janelas de ambas as variantes. A sequência Luminor → Standard inverteu a ordem usada em c200, em outro patamar. As vCPUs selecionadas do host tiveram ocupação média de 39,625% e 32,966%, respectivamente. A carga de 600 por dois minutos é evidência de capacidade exploratória das duas bibliotecas. A preferência de integração permanece com Standard até que uma alteração demonstre vantagem reproduzível de eficiência e cauda de latência. [Evidências](../EXECUTION_STATE.json) · [Patamares auditados](ryzen-transcoding-capacidade-atual.svg) · [CPU pareada](ryzen-transcoding-cpu-pareada-atual.svg)

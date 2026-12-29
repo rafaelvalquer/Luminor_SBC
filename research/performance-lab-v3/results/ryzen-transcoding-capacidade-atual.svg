@@ -1,26 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="940" height="388" viewBox="0 0 940 388" role="img" aria-labelledby="title description">
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="431" viewBox="0 0 940 431" role="img" aria-labelledby="title description">
 <title id="title">Transcoding no Ryzen · patamares aprovados</title>
-<desc id="description">SBC completo 1×4 · 10 CAPS · quatro vCPUs para o SBC Resultados exploratórios com auditoria. Standard e Luminor foram pareados em 200 chamadas.</desc>
-<rect width="940" height="388" fill="#f7f9fc"/>
+<desc id="description">SBC completo 1×4 · 10 CAPS · quatro vCPUs para o SBC Resultados exploratórios. A cauda RTP nos patamares maiores consta no relatório.</desc>
+<rect width="940" height="431" fill="#f7f9fc"/>
 <g font-family="Inter, Segoe UI, sans-serif">
 <text x="34" y="54" font-size="30" fill="#172a47" font-weight="700" text-anchor="start">Transcoding no Ryzen · patamares aprovados</text>
 <text x="35" y="86" font-size="16" fill="#475870" font-weight="400" text-anchor="start">SBC completo 1×4 · 10 CAPS · quatro vCPUs para o SBC</text>
-<line x1="367" x2="367" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="367" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">0</text>
-<line x1="434" x2="434" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="434" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">100</text>
-<line x1="500" x2="500" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="500" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">200</text>
-<line x1="567" x2="567" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="567" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">300</text>
-<line x1="633" x2="633" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="633" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">400</text>
-<line x1="700" x2="700" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="700" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">500</text>
-<line x1="766" x2="766" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="766" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">600</text>
-<line x1="833" x2="833" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="833" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">700</text>
+<line x1="367" x2="367" y1="120" y2="347" stroke="#d9e1ec"/>
+<text x="367" y="371" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">0</text>
+<line x1="434" x2="434" y1="120" y2="347" stroke="#d9e1ec"/>
+<text x="434" y="371" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">100</text>
+<line x1="500" x2="500" y1="120" y2="347" stroke="#d9e1ec"/>
+<text x="500" y="371" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">200</text>
+<line x1="567" x2="567" y1="120" y2="347" stroke="#d9e1ec"/>
+<text x="567" y="371" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">300</text>
+<line x1="633" x2="633" y1="120" y2="347" stroke="#d9e1ec"/>
+<text x="633" y="371" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">400</text>
+<line x1="700" x2="700" y1="120" y2="347" stroke="#d9e1ec"/>
+<text x="700" y="371" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">500</text>
+<line x1="766" x2="766" y1="120" y2="347" stroke="#d9e1ec"/>
+<text x="766" y="371" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">600</text>
+<line x1="833" x2="833" y1="120" y2="347" stroke="#d9e1ec"/>
+<text x="833" y="371" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">700</text>
 <text x="35" y="150" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Standard 1×4 · 60 s</text>
 <rect x="367" y="132" width="133" height="25" rx="4" fill="#52729b"/>
 <text x="509" y="150" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">200</text>
@@ -33,6 +33,9 @@
 <text x="35" y="279" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Luminor 1×4 · 120 s</text>
 <rect x="367" y="261" width="399" height="25" rx="4" fill="#06756f"/>
 <text x="775" y="279" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">600</text>
-<text x="35" y="366" font-size="14" fill="#475870" font-weight="400" text-anchor="start">Resultados exploratórios com auditoria. Standard e Luminor foram pareados em 200 chamadas.</text>
+<text x="35" y="322" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">Standard 1×4 · 120 s</text>
+<rect x="367" y="304" width="399" height="25" rx="4" fill="#52729b"/>
+<text x="775" y="322" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">600</text>
+<text x="35" y="409" font-size="14" fill="#475870" font-weight="400" text-anchor="start">Resultados exploratórios. A cauda RTP nos patamares maiores consta no relatório.</text>
 </g>
 </svg>
