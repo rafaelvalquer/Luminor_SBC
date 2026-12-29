@@ -1,5 +1,7 @@
 # Próxima ação
 
+O tracefs calibrado identificou o CDR spool durante esperas dos pollers NG 22251 e NG 22253. Rode a 4×1 G.729 c640/90 s a 10 CAPS com `LUMINOR_NATIVE_CDR_NICE=5` e sem sonda. Confirme prioridade efetiva, áudio, SIP, reconciliação PostgreSQL e journal CDR, cobertura e drenagem. Se passar, prossiga para c672 e valide estabilidade com repetição de mesma topologia. [Evidência](EXECUTION_STATE.json)
+
 Aguarde a saída do runner MF1 r2, PID 7921, e de seu QEMU antes de executar a sonda c640 com a calibração `71be601f` e o guard de VM `52b77328`. Use os dados coletados no cgroup e a calibração do tracefs para identificar as tarefas nas duas bordas das maiores esperas. Preserve o p99 de 3,988 ms da tentativa anterior como diagnóstico incompleto. [Manifesto](EXECUTION_STATE.json)
 
 O par c624/300 s encerrou o controle 1×4. O diagnóstico 4×1 a c640 localizou espera pronta de 5,653 ms no poller NG 22253 ocupada por uma tarefa ainda sem identidade. Mapeie TIDs do grupo privado da rodada nas duas bordas da espera para escolher a correção. Reteste c640 sem sonda depois da correção e avance para c672 apenas após os gates. [Manifesto](EXECUTION_STATE.json)

@@ -1,5 +1,42 @@
 {
   "schema": 1,
+  "ryzen_native_g729_c640_cdr_contention": {
+    "classification": "INVALID_MEASUREMENT_CAPACITY_FIRST_DIAGNOSTIC_SAMPLE_VALID",
+    "revision": "a072293df90f4023cf5cf6d5fa91f025d0964c65",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c640-w90-4x1-calibrated-probe-20261228-235649",
+    "audit_directory": "udp-diagnosis.jpaj1pyl",
+    "first_capture_window_end_utc": "2026-12-28T23:58:17.964739Z",
+    "first_competitor_utc": "2026-12-28T23:59:39.674512453Z",
+    "competing_vm_runner": "run-v010-mf1-restore.sh",
+    "competing_vm_runner_pid": 13744,
+    "calls_completed_total": 947,
+    "max_directional_p99_rtp_ms_first_capture": 0.944,
+    "udp_pipeline_packets": 13718,
+    "ng22253_cdr_spool_scheduled_ns": 1554000,
+    "ng22251_cdr_spool_scheduled_ns": 133000,
+    "ng22253_worst_forwarding_ns": 1617000,
+    "ng22253_worst_recv_to_send_ns": 4559,
+    "ng22253_worst_runnable_overlap_ns": [
+      963225,
+      1554000
+    ],
+    "result_sha256": "c64cd482549a545cd494b71f9415dcfa983124a4a5c951a8adf42eca285a7af1",
+    "service_tids_sha256": "40704f83afc2635994fb89d96436f6a61104677c73cd866028a9de6c8fce4bac",
+    "udp_audit_sha256": "167e76cccefdf0ac2a1e5bb3326fca09a931fd43118115ecb709e3fcf63ec87d",
+    "scheduler_audit_sha256": "5550326b34d60841aa09ad30ea7d289af74097220afae49fbe9fc71153cf2ecd",
+    "overlap_audit_sha256": "c97c98983968616f4786a75cd6c3b95b014180c0a3aa96a170c05f941d51757c",
+    "next": "test CDR spool nice=5 on G729 c640/90 s without probe; preserve journal, projection, quality and CPU budget"
+  },
+  "ryzen_native_g729_cdr_nice5_candidate": {
+    "classification": "READY_FOR_LAB",
+    "revision": "76993cad",
+    "scope": "G729 full SBC 4x1, 10 CAPS, same four vCPUs, no UDP probe, positive nice only for CDR spool",
+    "offline_regression_tests": {
+      "cdr": 7,
+      "topology_comparator": 16
+    },
+    "rollback": "run without LUMINOR_NATIVE_CDR_NICE=5"
+  },
   "ryzen_native_g729_tail_c640_task_probe": {
     "classification": "PASS_DIAGNOSTIC_REPLAY_IDENTITY_UNRESOLVED",
     "revision": "862f443f42ee08d3bdeca83a5c375f0da5a1b095",

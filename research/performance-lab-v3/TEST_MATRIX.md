@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.729 Perfil F nativo Ryzen c640/90 s, 4×1 com sonda calibrada | INVALID_MEASUREMENT, primeiro recorte diagnóstico válido | Interferência MF1 restore posterior ao primeiro recorte. CDR spool ocupou a vCPU 22 durante uma espera pronta de 1,554 ms com confirmação de geração de TID nas duas bordas. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen, contraprova c640/90 s com coleta externa de TIDs | Evidência parcial | Executor PASS, p99 direcional 3,988 ms. O replay corrigido conciliou 13.338 pacotes. Escalonador mostrou até 6,933 ms de espera. Identidade exige calibração de namespace. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen, 4×1 c640/90 s a 10 CAPS com sonda | Diagnóstico válido, medição de capacidade inválida | P99 6,336 ms na ida. Maior espera pronta da NG 22253 de 5,653 ms com outra tarefa na vCPU 22. 1.592 concluídas, zero resíduos. [Evidência](EXECUTION_STATE.json) |
 | G.729 Perfil F nativo Ryzen, sonda 4×1 c32/30 s a 10 CAPS | PASS funcional e diagnóstico | 384 chamadas concluídas, zero resíduos, p99 RTP direcional máximo 0,156 ms. A NG 22253 conciliou 676 pacotes de identidade única do ingresso ao egresso. [Evidência](EXECUTION_STATE.json) |

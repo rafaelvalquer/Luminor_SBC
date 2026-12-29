@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-RYZEN-G729-CDR-SCHEDULING | PROMISING, validação de capacidade pendente | CDR spool confirmado na espera do poller NG 22253 em recorte concluído antes de interferência. Variante opt-in nice 5 aguarda a qualificação c640 sem sonda. [Manifesto](EXECUTION_STATE.json) |
 | FULL-SBC-RYZEN-G729-UDP-WAIT-C640 | PASS diagnóstico, INCONCLUSIVE para correção | Sonda conciliou 14.155 pacotes e atribuiu a maior parte da demora observada à espera pronta do poller na NG 22253. O TID ocupante ainda não tem identidade verificada. [Evidência](EXECUTION_STATE.json) |
 | FULL-SBC-RYZEN-G729-UDP-WAIT-C32 | PASS diagnóstico | Canário 4×1 c32/30 s a 10 CAPS. 2.720 eventos, sem overflow e com vínculo PCAP, UDP e tracefs no SBC completo. [Evidência](EXECUTION_STATE.json) |
 | FULL-SBC-RYZEN-NATIVE-G729-C624-W300 | PROMISING, par aprovado por cinco minutos | c624/300 s a 10 CAPS, 3.676 concluídas por braço, RTP íntegro no replay e zero resíduos. O 4×1 mediu 22,95% menos CPU do SBC por pacote, p99 RTP direcional de 3,970 ms contra 0,538 ms e 98,28 MiB adicionais de RSS. [Evidência](EXECUTION_STATE.json) |
