@@ -87,7 +87,10 @@ def main():
     for parameter in ("stage", "runtime", "mi_module", "g729_library", "bridge", "cfgutils"):
         parser.add_argument(parameter, type=Path)
     parser.add_argument("--admin-binaries", type=Path)
+    parser.add_argument("--lab-deb", type=Path)
     args = parser.parse_args()
+    if args.lab_deb is not None and args.admin_binaries is None:
+        parser.error("--lab-deb exige --admin-binaries")
     os.umask(0o022)
     copy_bundle(args.stage, args.runtime, args.mi_module, args.g729_library)
     if args.admin_binaries is None:
@@ -107,6 +110,11 @@ def main():
     for name in ("verify-rc1-admin-queue.sh", "verify-rc1-admin-queue.py"):
         shutil.copy2(HERE.parent / name, candidate)
     shutil.copy2(args.bridge / "profile.json", args.stage / "profile-input.json")
+    if args.lab_deb is not None:
+        archive = args.stage / "rc1-lab.deb"
+        shutil.copyfile(args.lab_deb, archive)
+        (args.stage / "rc1-lab.deb.sha256").write_text(f"{digest_bytes(archive.read_bytes())}  {archive.name}\n")
+        (args.stage / "repo/research/performance-lab-v3/multi-instance/rc1_systemd.py").unlink()
     (args.stage / "admin-fixture").touch()
 
 

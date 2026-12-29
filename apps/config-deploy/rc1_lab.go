@@ -22,12 +22,14 @@ import (
 )
 
 const (
-	rc1Controller        = "/opt/luminor-rc1/repo/research/performance-lab-v3/multi-instance/rc1_systemd.py"
 	rc1WorkerLock        = "/var/lib/luminor-rc1-lab/config-deploy.lock"
 	rc1DBTimeout         = 5 * time.Second
 	rc1ControllerTimeout = 180 * time.Second
 	maxRC1ReceiptBytes   = 1024 * 1024
 )
+
+// The opt-in Debian lab package binds its controller path at build time.
+var rc1Controller = "/opt/luminor-rc1/repo/research/performance-lab-v3/multi-instance/rc1_systemd.py"
 
 type rc1Receipt struct {
 	DeploymentID int64  `json:"deployment_id"`

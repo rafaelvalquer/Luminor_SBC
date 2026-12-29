@@ -14,6 +14,8 @@ FIXTURE = Path("/opt/luminor-rc1")
 PROOF = Path("/proof")
 sys.path[:0] = [str(FIXTURE / "repo/research/performance-lab-v3/multi-instance"),
                str(FIXTURE / "repo/benchmarks/capacity-cps10/generator"), str(FIXTURE / "repo/lab")]
+if (FIXTURE / "rc1-lab.deb").is_file():
+    sys.path.insert(0, "/usr/lib/luminor-rc1-lab/repo/research/performance-lab-v3/multi-instance")
 
 from bridge_config import QUAD_PEERS
 from media import ensure_g729

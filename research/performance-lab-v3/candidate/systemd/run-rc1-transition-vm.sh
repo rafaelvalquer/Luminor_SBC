@@ -100,6 +100,9 @@ UNIT
 chmod 0644 "$out/luminor-rc1-transition.service"
 sha256sum -- "$0" "$kernel" "$initrd" "${root%/*}/packages.tsv" "$input/exercise.sh" \
     "$out/guest.sh" "$out/luminor-rc1-transition.service" > "$out/inputs.sha256"
+if [[ -f $input/rc1-lab.deb ]]; then
+    sha256sum -- "$input/rc1-lab.deb" >> "$out/inputs.sha256"
+fi
 qemu-system-x86_64 --version > "$out/qemu-version.txt"
 
 truncate -s 5G "$out/root.raw"

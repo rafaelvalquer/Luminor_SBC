@@ -202,6 +202,13 @@ def main():
         backend.start_closed(ids["1"])
         backend.open(ids["1"])
         suite["smoke"]("admin-baseline", backend.validate(ids["1"])[1], origins)
+        if Path("/opt/luminor-rc1/rc1-lab.deb").is_file():
+            result = subprocess.run(["dpkg", "--purge", "luminor-sbc-rc1-lab"],
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
+            (EVIDENCE / "package-remove-active.log").write_bytes(result.stdout)
+            assert result.returncode != 0 and "ainda está em uso".encode() in result.stdout
+            assert backend.selected() == ids["1"]
+            suite["smoke"]("admin-baseline-after-remove-denied", backend.validate(ids["1"])[1], origins)
         Path("/var/lib/luminor-rc1-lab/managed-by-postgres").touch(mode=0o644, exist_ok=False)
         runtime = backend, suite, origins
     claim("baseline")
