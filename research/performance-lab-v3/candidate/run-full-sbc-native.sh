@@ -85,7 +85,10 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
     printf 'udp_stage_diagnostic %s\n' "$udp_diagnostic"
     if [[ $shard_count != 8 ]]; then printf 'shard_count %s\n' "$shard_count"; fi
     if [[ $cdr_nice != 0 ]]; then printf 'cdr_nice %s\n' "$cdr_nice"; fi
-    if [[ $rc1_ports == 1 ]]; then printf 'rc1_ports 24000–31503\n'; fi
+    if [[ $rc1_ports == 1 ]]; then
+        printf 'rc1_ports 24000–31503\n'
+        printf 'rc1_ephemeral_port_range %s–%s\n' "$ephemeral_min" "$ephemeral_max"
+    fi
     sha256sum "$here/run-full-sbc-native.sh" "$evidence/runner.sh" "$sipp" "$runtime/SHA256SUMS"
     sha256sum "$services"/{admin-bootstrap,cdr-spool,management-api,node-agent}
     sha256sum "$console/dist/index.html" "$console/node_modules/playwright/package.json"

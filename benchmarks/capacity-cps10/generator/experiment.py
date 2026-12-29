@@ -733,10 +733,19 @@ def main() -> int:
                                   or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) != 4):
         parser.error("--p4-full-services exige P4 por trunk sem transcodificação com quatro CPUs do SBC")
     if args.p4_rc1_ports and (
-        mode != "passthrough_g729" or not args.p4_full_services or args.p4_instances != 4
+        args.machine != "ryzen-wsl2-native" or mode != "passthrough_g729" or not args.p4_full_services or args.p4_instances != 4
         or args.caps != 10 or args.bridge_engine_sched
     ):
-        parser.error("--p4-rc1-ports exige G.729 4×1 completo a 10 CAPS sem sonda de escalonamento")
+        parser.error("--p4-rc1-ports exige o perfil nativo G.729 4×1 completo a 10 CAPS sem sonda")
+    if args.p4_rc1_ports:
+        try:
+            ephemeral_min, ephemeral_max = map(
+                int, Path("/proc/sys/net/ipv4/ip_local_port_range").read_text().split()
+            )
+        except (OSError, ValueError):
+            parser.error("--p4-rc1-ports exige a faixa efêmera efetiva do namespace")
+        if ephemeral_min <= 31503 and ephemeral_max >= 24000:
+            parser.error("--p4-rc1-ports sobrepõe a faixa efêmera efetiva do namespace")
     if args.p4_cdr_nice and (mode != "passthrough_g729" or not args.p4_full_services
                              or args.p4_instances != 4 or args.caps != 10 or args.bridge_engine_sched):
         parser.error("--p4-cdr-nice exige G.729 completo 4×1 a 10 CAPS sem sonda de escalonamento")
@@ -989,6 +998,7 @@ def main() -> int:
         result["p4"]["port_reserve_pct"] = args.p4_port_reserve_pct
         if args.p4_rc1_ports:
             result["p4"]["rc1_ports"] = True
+            result["p4"]["ephemeral_port_range"] = [ephemeral_min, ephemeral_max]
     if rc2:
         # O modulo rtpengine faz health-check de todos os sockets declarados.
         # Remove o socket RC.2 nao utilizado nesta rodada para nao desabilitar
