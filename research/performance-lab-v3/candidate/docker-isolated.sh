@@ -155,6 +155,14 @@ if [[ $sched_diagnostic == 1 ]]; then
     ' tracefs-launch "$tracefs")
 fi
 
+sipp_start_pmu=${LUMINOR_DOCKER_SIPP_START_PMU:-}
+if [[ -n $sipp_start_pmu ]]; then
+    [[ $machine == ryzen-wsl2-native && $sipp_start_pmu =~ ^[0-9]+$ ]]
+    cc -std=c11 -O2 -Wall -Wextra -Werror /repo/research/performance-lab-v3/network/sipp_start_trace.c \
+        -o /clock-bin/sipp-start-trace
+    mode_args+=(--sipp-start-probe /clock-bin/sipp-start-trace "$sipp_start_pmu")
+fi
+
 export PYTHONDONTWRITEBYTECODE=1
 PYTHONPATH=/repo/research/performance-lab-v3/candidate python3 -B -c 'from pathlib import Path; from run import runtime_manifest; runtime_manifest(Path("/runtime"))'
 exec "${launch[@]}" taskset -c 14 python3 -B /repo/research/performance-lab-v3/candidate/docker-run.py \

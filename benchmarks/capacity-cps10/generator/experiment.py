@@ -591,6 +591,8 @@ def main() -> int:
                         help="janela de escalonamento em segundos a partir do lançamento do SIPp")
     parser.add_argument("--bridge-sched-rtp-sample", type=int, choices=(1, 2, 3),
                         help="alinha o tracefs ao recorte RTP selecionado no Bridge P4")
+    parser.add_argument("--sipp-start-probe", nargs=2, metavar=("HELPER", "PMU_TYPE"),
+                        help="coleta experimental do início RTP nos UAS do canário nativo G.729")
     parser.add_argument("--bridge-udp-stage-records", type=int,
                         help="capacidade da sonda UDP P4 em registros")
     parser.add_argument("--bridge-udp-stage-so", type=Path,
@@ -730,6 +732,13 @@ def main() -> int:
             parser.error("informe um arquivo de observador sem espaços ou dois-pontos no caminho")
     spec = scenarios.MODES[mode]
     p4_layout = None
+    if args.sipp_start_probe and (
+        args.machine != "ryzen-wsl2-native" or mode != "passthrough_g729" or not args.p4_full_services
+        or (args.calls, args.window, args.caps, args.p4_instances) != (32, 30, 10, 4)
+        or not args.p4_rtp_quiet or args.tcpdump_cpu is None or not args.sipp_start_probe[1].isdigit()
+        or digest(args.sipp) != "d903da291250c18eaad8ae3f06bc2783797c00af65c5a7f8024aa70264ff58a8"
+    ):
+        parser.error("A sonda SIPp exige o canário nativo G.729 4×1 c32/30 s, 10 CAPS e SIPp qualificado.")
     if args.p4_full_services and (mode not in P4_MODES or args.p4_instances not in (1, 2, 4)
                                   or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) != 4):
         parser.error("--p4-full-services exige P4 por trunk sem transcodificação com quatro CPUs do SBC")
@@ -1492,6 +1501,25 @@ def main() -> int:
             if proc.poll() is not None:
                 raise RuntimeError(f"UAS SIPp {name} encerrou na partida (rc={proc.returncode})")
 
+        if args.sipp_start_probe:
+            helper, pmu_type = args.sipp_start_probe
+            result["sipp_start_probe"] = {"clock": "CLOCK_MONOTONIC", "offset_hex": "72cc0",
+                                          "helper_sha256": digest(Path(helper)), "uas": {}}
+            for name in uas_names:
+                pid = processes[name].pid
+                if not os.path.samefile(f"/proc/{pid}/exe", args.sipp):
+                    raise RuntimeError(f"O PID de {name} não executa o SIPp qualificado")
+                label = f"{name}_start_probe"
+                trace = out / f"{label}.tsv"
+                probe = spawn(label, [helper, str(pid), pmu_type, str(args.sipp), "72cc0"],
+                              trace.name, [args.tcpdump_cpu], stdin=subprocess.PIPE, clean_libs=True)
+                deadline = time.monotonic() + 3.0
+                while not trace.read_bytes().startswith(b"ready\n"):
+                    if probe.poll() is not None or time.monotonic() >= deadline:
+                        raise RuntimeError(f"Sonda SIPp sem prontidão para {name}")
+                    time.sleep(0.01)
+                result["sipp_start_probe"]["uas"][name] = {"pid": pid, "file": trace.name}
+
         # Amostragem e início do UAC (shards defasados para somar CAPS exato)
         sampler = system_sampler.Sampler(out / "sampler.jsonl",
                                          parse_cpus(args.sbc_cpus) + parse_cpus(args.gen_cpus),
@@ -1722,6 +1750,18 @@ def main() -> int:
                 result["events"].append(f"{name}_generator_exit_rc_{rc}")
             if is_rtpcheck_exit(rc) and name not in sipp_rtpcheck_warnings:
                 sipp_rtpcheck_warnings.append(name)
+        if args.sipp_start_probe:
+            for name, evidence in result["sipp_start_probe"]["uas"].items():
+                probe = processes[f"{name}_start_probe"]
+                probe.stdin.close()
+                if probe.wait(timeout=5) != 0:
+                    raise RuntimeError(f"Coleta de início RTP incompleta para {name}")
+                lines = (out / evidence["file"]).read_text(encoding="utf-8").splitlines()
+                samples = [tuple(map(int, row.split("\t"))) for row in lines[1:]]
+                if not samples or any(pid != evidence["pid"] or tid != pid or at <= 0
+                                      for pid, tid, at in samples):
+                    raise RuntimeError(f"Marcas de início RTP inválidas para {name}")
+                evidence["samples"] = len(samples)
         time.sleep(1.0)
         # Encerra captura
         if tcpdump_proc is not None and not p4_layout:

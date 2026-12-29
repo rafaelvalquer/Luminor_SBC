@@ -30,6 +30,14 @@ if [[ ! $2 =~ ^[1-9][0-9]{0,3}$ ]] || (( $2 % shard_count != 0 )); then
 fi
 udp_diagnostic=${LUMINOR_NATIVE_UDP_STAGE_DIAGNOSTIC:-0}
 cdr_nice=${LUMINOR_NATIVE_CDR_NICE:-0}
+sipp_probe=${LUMINOR_NATIVE_SIPP_START_PROBE:-0}
+[[ $sipp_probe == 0 || ( $sipp_probe == 1 && $udp_diagnostic == 0 && $1 == passthrough_g729 &&
+   $2 == 32 && $3 == 30 && $4 == 4 && $5 == 10 && -n $external ) ]]
+sipp_probe_pmu=
+if [[ $sipp_probe == 1 ]]; then
+    read -r sipp_probe_pmu < /sys/bus/event_source/devices/uprobe/type
+    [[ $sipp_probe_pmu =~ ^[0-9]+$ ]]
+fi
 rc1_ports=${LUMINOR_NATIVE_RC1_PORTS:-0}
 rc1_mi=${LUMINOR_NATIVE_RC1_MI_MODULE:-}
 [[ $rc1_ports == 0 || ( $rc1_ports == 1 && $1 == passthrough_g729 && $4 == 4 &&
@@ -269,7 +277,8 @@ enter sbc "$sbc_cpus" \
     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
     LUMINOR_DOCKER_ROTATE_RELAY_CPUS=0 LUMINOR_DOCKER_SIP_PROCESS_ORDER=0 LUMINOR_DOCKER_NG_DIAGNOSTIC=0 \
     LUMINOR_DOCKER_P4_CDR_NICE="$cdr_nice" LUMINOR_DOCKER_P4_RC1_PORTS="$rc1_ports" \
-    LUMINOR_DOCKER_P4_RC1_MI_MODULE="$rc1_mi_guest" "${diagnostic_env[@]}" \
+    LUMINOR_DOCKER_P4_RC1_MI_MODULE="$rc1_mi_guest" LUMINOR_DOCKER_SIPP_START_PMU="$sipp_probe_pmu" \
+    "${diagnostic_env[@]}" \
     /bin/bash /evidence/runner.sh "$@" > "$evidence/executor.log" 2>&1 &
 trial_pid=$!
 trial_status=0
