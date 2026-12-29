@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O par Standard Reference e Luminor Optimized 1×4 c200/60 s passou no comparador estrito a 10 CAPS. Cada braço concluiu 852 chamadas, manteve média de 201,008 ativas e drenou a zero. O SBC mediu 20,962% de CPU e 341,25 MiB de RSS no Standard e 20,822% e 341,52 MiB no Luminor. O Luminor usou 0,67% menos CPU do SBC por pacote NG e 0,87% menos CPU do RTPengine por pacote NG. O ganho ficou abaixo do limiar de 5%. O próximo patamar é Luminor 1×4 c400/90 s a 10 CAPS, na branch de capacidade. [Manifesto](EXECUTION_STATE.json)
+
 Standard Reference 1×4 c200/60 s a 10 CAPS passou no executor e no replay independente. Concluiu 852 chamadas, manteve média de 201,008 ativas e drenou a zero. O replay conciliou 3.408.002 registros RTP em 1.562 direções estáveis, verificados com SIP/NG, CDR e monitores. CPU do SBC de 20,962% das quatro vCPUs, gerador de 9,568%, RSS de 341,25 MiB e p99 RTP direcional de 20,811 ms. O braço Luminor RC.2 aguarda preflight para repetir a mesma revisão e o mesmo patamar. [Manifesto](EXECUTION_STATE.json)
 
 O PCMU 2×2 c900/120 s concluiu 2.152 chamadas e drenou a zero. O primeiro recorte íntegro registrou p99 RTP de 6,296 ms antes de o monitor local perder a confirmação no fechamento. A rodada ficou inválida. CPU SBC de 31,861% e RSS de 388,07 MiB. O maior patamar PCMU com auditoria aprovada permanece c800/90 s. A próxima etapa Ryzen executa o par Standard e Luminor RC.2 c200/60 s na revisão comum com o auditor corrigido. [Manifesto](EXECUTION_STATE.json)

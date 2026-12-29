@@ -137,3 +137,17 @@ Os dois perfis mantiveram média de 1.001,017 ativas, concluíram 2.252 chamadas
 ### Repetição Standard e Luminor com auditor corrigido
 
 Standard Reference 1×4 c200/60 s a 10 CAPS passou no executor e no replay independente. Concluiu 852 chamadas, manteve média de 201,008 ativas e drenou a zero. O replay conciliou 3.408.002 registros RTP em 1.562 direções estáveis, verificados com SIP/NG, CDR e monitores. CPU do SBC de 20,962% das quatro vCPUs, gerador de 9,568%, RSS de 341,25 MiB e p99 RTP direcional de 20,811 ms. O braço Luminor RC.2 aguarda preflight para repetir a mesma revisão e o mesmo patamar. [Hashes](../EXECUTION_STATE.json)
+
+O par Standard Reference e Luminor Optimized 1×4 c200/60 s passou no comparador estrito a 10 CAPS. Cada braço concluiu 852 chamadas, manteve média de 201,008 ativas e drenou a zero. O SBC mediu 20,962% de CPU e 341,25 MiB de RSS no Standard e 20,822% e 341,52 MiB no Luminor. O Luminor usou 0,67% menos CPU do SBC por pacote NG e 0,87% menos CPU do RTPengine por pacote NG. O ganho ficou abaixo do limiar de 5%. O próximo patamar é Luminor 1×4 c400/90 s a 10 CAPS, na branch de capacidade.
+
+| Métrica | Standard | Luminor |
+| --- | ---: | ---: |
+| CPU do SBC por pacote NG | 41,921 µs | 41,640 µs |
+| CPU do RTPengine por pacote NG | 39,193 µs | 38,853 µs |
+| SIP p99 | 2,171 ms | 2,238 ms |
+| RTP p95 dos recortes | 20,332 ms | 20,225 ms |
+| RTP p99 direcional máximo do replay | 20,811 ms | 21,080 ms |
+| Jitter p95/p99 dos recortes | 6,433/8,046 ms | 6,731/8,245 ms |
+| Registros RTP conciliados | 3.408.002 | 3.408.002 |
+
+O replay verificou SIP/NG monotônico, payload tonal nas duas direções, drenagem, CDR e cobertura independente dos monitores. Os recortes ficaram sem SR/RR. A ocupação das vCPUs selecionadas do host variou de 17,809% a 29,675% entre braços. Houve uma ordem de execução. O ensaio sustenta equivalência funcional no patamar e mantém a decisão de desempenho em aberto. [Perfil de 400 chamadas](https://github.com/rafaelvalquer/Luminor_SBC/commit/b83c549b) [Evidências](../EXECUTION_STATE.json)

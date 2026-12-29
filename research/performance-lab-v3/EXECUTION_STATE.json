@@ -492,6 +492,128 @@
       "longest_gap_ingress_packets": 3,
       "longest_gap_other_instance_egress_packets": 178
     },
+    "transcoding_c200_corrected_pair": {
+      "classification": "PASS_PAIRED_EXPLORATORY_NO_RELEVANT_CPU_GAIN",
+      "revision": "f341bf157ff570bf7300b0ede6e4b82405ee8227",
+      "target_calls": 200,
+      "window_s": 60,
+      "shards": 4,
+      "sbc_cpus": 4,
+      "first_sbc_cpu_pct": 20.962,
+      "second_sbc_cpu_pct": 20.822,
+      "rtp_p99_directional_max_ms": [
+        20.811,
+        21.08
+      ],
+      "rtp_p95_from_window_replay_ms": [
+        20.332,
+        20.225
+      ],
+      "jitter_p95_ms": [
+        6.433,
+        6.731
+      ],
+      "jitter_p99_ms": [
+        8.046,
+        8.245
+      ],
+      "sr_rr_count": [
+        0,
+        0
+      ],
+      "rtp_header_records": [
+        3408002,
+        3408002
+      ],
+      "residual_sessions": [
+        0,
+        0
+      ],
+      "luminor_clock_audit_sha256": "4e48bda06fd24fecc1be418dcdc6eed21c3adf68b2aecbfa4ab85c12b920f369",
+      "rtp_window_reports_sha256": [
+        "d3a393e71d79fd801cee15adbe6206c92f253cb345c4d1f19a8fd6ed1c2346fa",
+        "34879f3361d72c067b71aecd9ebc33ba2852517516256365cd0f3c20baae8571"
+      ],
+      "next_profile_revision": "b83c549b",
+      "next_profile_mode": "luminor",
+      "next_profile_calls": 400,
+      "next_profile_window_s": 90,
+      "scope": "native_wsl2_loopback_exploratory",
+      "cpu_counter_scope": "process_ticks_native_trial_cgroup_and_guest_vcpu_counters",
+      "arms": [
+        {
+          "audit": "/var/tmp/luminor-native-perf.ZdUoSOis/transcoding-standard-c200-w60-1x4-pair-f341-20261229-071755/audit.vQAjxFPO",
+          "instances": 1,
+          "mode": "standard",
+          "start": "2026-12-29T07:18:04.466354+00:00",
+          "end": "2026-12-29T07:19:59.020625+00:00",
+          "result_sha256": "e67246462988d58a3a9d04ba024e0ef054579f4577a0d1358866d46adcee1198",
+          "wire_audit_sha256": "b4c6c348e20a2224f2d7bf3838465d3825e32299dee09b9bbdad9c7983a0b387",
+          "docker_image": null,
+          "postgres_image": null,
+          "scratch_mib": null,
+          "postgres_tmp_mib": null,
+          "postgres_long_snapshot": false,
+          "tested_source_sha256": null,
+          "calls": 852,
+          "active_calls_avg": 201.008,
+          "caps": 10,
+          "ng_packets": 1180067,
+          "ng_packets_per_second": 20001.13559322034,
+          "cpu_us_per_packet": 39.19268990659005,
+          "sbc_cpu_us_per_packet": 41.92134853360021,
+          "sipp_cpu_us_per_ng_packet": 19.134506769530883,
+          "container_cpu_us_per_ng_packet": 66.11748146503545,
+          "container_cpu_s": 78.023058,
+          "container_cpu_cores_avg": 1.3224247118644068,
+          "container_mem_peak_sampled_mib": 694.77734375,
+          "rtpengine_core_pct": 78.39,
+          "host_selected_busy_pct": 17.809,
+          "rss_mib": 341.25,
+          "sip_p99_ms": 2.171,
+          "rtp_p99_ms": 20.756,
+          "ingress_jitter_max_ms": 8.163
+        },
+        {
+          "audit": "/var/tmp/luminor-native-perf.ZdUoSOis/transcoding-luminor-c200-w60-1x4-pair-f341-20261229-073426/audit.cJ4UgPV0",
+          "instances": 1,
+          "mode": "luminor",
+          "start": "2026-12-29T07:34:33.491171+00:00",
+          "end": "2026-12-29T07:36:27.678397+00:00",
+          "result_sha256": "5882277b5258c223325cae99d8a8abbbb273f7ddcb4557ff1df193d3480d60a0",
+          "wire_audit_sha256": "b700a083e64668fcec4d0e77b6d5edcfcf4f1d0e5c1ecd9d67045c7582a8dafc",
+          "docker_image": null,
+          "postgres_image": null,
+          "scratch_mib": null,
+          "postgres_tmp_mib": null,
+          "postgres_long_snapshot": false,
+          "tested_source_sha256": null,
+          "calls": 852,
+          "active_calls_avg": 201.008,
+          "caps": 10,
+          "ng_packets": 1180102,
+          "ng_packets_per_second": 20001.728813559323,
+          "cpu_us_per_packet": 38.852573760573236,
+          "sbc_cpu_us_per_packet": 41.64046836629376,
+          "sipp_cpu_us_per_ng_packet": 19.472893021111734,
+          "container_cpu_us_per_ng_packet": 66.17300962120224,
+          "container_cpu_s": 78.090901,
+          "container_cpu_cores_avg": 1.323574593220339,
+          "container_mem_peak_sampled_mib": 648.1171875,
+          "rtpengine_core_pct": 77.712,
+          "host_selected_busy_pct": 29.675,
+          "rss_mib": 341.52,
+          "sip_p99_ms": 2.238,
+          "rtp_p99_ms": 20.711,
+          "ingress_jitter_max_ms": 7.041
+        }
+      ],
+      "candidate_cpu_delta_percent": -0.8678050596359399,
+      "candidate_minus_control_selected_busy_pp": 11.866,
+      "candidate_minus_control_sipp_cpu_us_per_ng_packet": 0.33838625158085023,
+      "candidate_container_cpu_per_packet_delta_percent": 0.08398407642939976,
+      "candidate_sbc_cpu_per_packet_delta_percent": -0.6700170131247574
+    },
     "standard_corrected_pair": {
       "classification": "PASS_COMPLETE_SBC_AND_INDEPENDENT_AUDIT",
       "revision": "f341bf157ff570bf7300b0ede6e4b82405ee8227",
