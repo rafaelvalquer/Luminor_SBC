@@ -698,7 +698,7 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
         if fence_proof is not None:
             if read_switch(mi_server, VARIABLE) != 0:
                 raise RuntimeError("a admissão reabriu antes de finalizar a drenagem")
-            fence_proof["wire"] = verify_boundary(packets, ports, peers[0][0])
+            fence_proof["wire"] = verify_boundary(packets, ports, peers[0][0], capture_tail_at)
             write_json(args.out / "rc1-admission.json", fence_proof)
         if failure is not None:
             evidence = verify_failure(packets, failure, capture_tail_at)

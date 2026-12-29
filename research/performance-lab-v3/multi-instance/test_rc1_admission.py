@@ -1,12 +1,14 @@
+from dataclasses import replace
 from pathlib import Path
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks/capacity-cps10/generator"))
 
-from bridge_config import render_sets
+from bridge_capture import Packet
+from bridge_config import SBC_IP, render_sets
 from capacity_config import capacity_layout
-from rc1_admission import BOUNDARY_CALL, DESTINATION, VARIABLE, WITNESS, render_boundary_witness, render_closed
+from rc1_admission import BOUNDARY_CALL, DESTINATION, VARIABLE, WITNESS, render_boundary_witness, render_closed, verify_boundary
 from rc1_revision import MARKER
 
 
@@ -43,3 +45,23 @@ class RC1AdmissionTest(unittest.TestCase):
         self.assertLess(gate.index("t_newtran()"), witness)
         self.assertLess(witness, gate.index('t_reply(503,'))
         self.assertNotIn(WITNESS, render_closed(self.artifact).decode("utf-8"))
+
+    def test_capture_requires_matching_ack_and_no_late_offer(self):
+        caller = "192.168.56.10"
+        headers = b"Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK1\r\nCall-ID: " + BOUNDARY_CALL + b"\r\n"
+        invite = Packet(1, caller, SBC_IP, 5060, 5060,
+                        b"INVITE sip:7000 SIP/2.0\r\n" + headers + b"CSeq: 1 INVITE\r\n\r\n")
+        final = Packet(2, SBC_IP, caller, 5060, 5060,
+                       b"SIP/2.0 503 RC.1 Admission Closed\r\n" + headers +
+                       b"To: <sip:7000>;tag=closed\r\nCSeq: 1 INVITE\r\n\r\n")
+        ack = Packet(3, caller, SBC_IP, 5060, 5060,
+                     b"ACK sip:7000 SIP/2.0\r\n" + headers +
+                     b"To: <sip:7000>;tag=closed\r\nCSeq: 1 ACK\r\n\r\n")
+        self.assertEqual(verify_boundary([invite, final, ack], (22230,), caller, 4)["ack_at"], 3)
+        changed_ack = replace(ack, data=ack.data.replace(b"z9hG4bK1", b"z9hG4bK2"))
+        contradictory = replace(final, data=final.data.replace(b"503 RC.1 Admission Closed", b"200 OK"))
+        late_offer = Packet(3.5, "127.0.0.1", "127.0.0.1", 31000, 22230, b'1 {"command":"offer"}')
+        for packets in ([invite, final, changed_ack], [invite, contradictory, final, ack],
+                        [invite, final, ack, late_offer]):
+            with self.assertRaises(ValueError):
+                verify_boundary(packets, (22230,), caller, 4)

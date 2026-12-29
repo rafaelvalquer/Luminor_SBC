@@ -2,6 +2,8 @@
 import argparse
 from pathlib import Path
 import runpy
+import re
+import sys
 
 from rc1_revision import MARKER
 
@@ -11,6 +13,7 @@ WITNESS = "luminor_rc1_boundary"
 BOUNDARY_CALL = b"p4-rc1-admission-boundary"
 CLOSED_REASON = "RC.1 Admission Closed"
 DESTINATION = "# END destination policy\n"
+LAB = Path(__file__).resolve().parents[3] / "lab"
 CFGUTILS = "/usr/lib/x86_64-linux-gnu/opensips/modules/cfgutils.so"
 
 
@@ -62,6 +65,8 @@ def render_boundary_witness(artifact: bytes) -> bytes:
 
 
 def read_switch(server, name):
+    if str(LAB) not in sys.path:
+        sys.path.append(str(LAB))
     from opensips_statistics import request_mi
 
     reply = request_mi(server.parent, "shv_get", {"name": name})
@@ -74,6 +79,8 @@ def read_switch(server, name):
 
 
 def change_switch(server, value):
+    if str(LAB) not in sys.path:
+        sys.path.append(str(LAB))
     from opensips_statistics import request_mi
 
     request_mi(server.parent, "shv_set", {"name": VARIABLE, "type": "int", "value": value})
@@ -82,8 +89,7 @@ def change_switch(server, value):
 
 
 def close_with_pending_invite(server, caller, source, number, wait_for):
-    lab = Path(__file__).resolve().parents[3] / "lab"
-    sip = runpy.run_path(str(lab / "sip_cancel.py"))
+    sip = runpy.run_path(str(LAB / "sip_cancel.py"))
     if read_switch(server, VARIABLE) != 1 or read_switch(server, WITNESS) != 0:
         raise ValueError("estado inicial inesperado no cenário de fronteira")
     packet, headers, uri, original = sip["invite"](number, source, media_port=23000)
@@ -96,28 +102,47 @@ def close_with_pending_invite(server, caller, source, number, wait_for):
     return {"witness": 1, "closed": True, "final_status": 503}
 
 
-def verify_boundary(packets, ports, source):
+def verify_boundary(packets, ports, source, tail_at):
     from bridge_capture import read_ng, sip_values
     from bridge_config import SBC_IP
 
-    source_packets = [p for p in packets if p.sport == p.dport == 5060
+    source_packets = [p for p in packets if p.time < tail_at and p.sport == p.dport == 5060
                       and sip_values(p.data, rb"Call-ID|i") == [BOUNDARY_CALL]]
-    starts = [p.time for p in source_packets if p.src == source and p.dst == SBC_IP
+    starts = [p for p in source_packets if p.src == source and p.dst == SBC_IP
               and p.data.startswith(b"INVITE ") and sip_values(p.data, b"CSeq") == [b"1 INVITE"]]
-    finals = [p.time for p in source_packets if p.src == SBC_IP and p.dst == source
-              and p.data.startswith(b"SIP/2.0 503 RC.1 Admission Closed\r\n")
+    finals = [p for p in source_packets if p.src == SBC_IP and p.dst == source
+              and re.match(rb"SIP/2\.0 [2-6][0-9]{2} ", p.data)
               and sip_values(p.data, b"CSeq") == [b"1 INVITE"]]
-    acks = [p.time for p in source_packets if p.src == source and p.dst == SBC_IP
+    acks = [p for p in source_packets if p.src == source and p.dst == SBC_IP
             and p.data.startswith(b"ACK ") and sip_values(p.data, b"CSeq") == [b"1 ACK"]]
-    if not starts or not finals or not any(min(starts) < min(finals) <= at for at in acks):
+    if not starts or not finals or not acks:
         raise ValueError("captura sem INVITE, 503 e ACK correlacionados na fronteira")
+
+    invite, final, ack = (min(group, key=lambda p: p.time) for group in (starts, finals, acks))
+    if not invite.time < final.time <= ack.time or any(
+        not p.data.startswith(b"SIP/2.0 503 RC.1 Admission Closed\r\n") for p in finals
+    ):
+        raise ValueError("resposta final contraditória na fronteira de admissão")
+
+    def branch(packet):
+        via = sip_values(packet.data, rb"Via|v")
+        found = re.search(rb"(?:^|;)branch=([^;\s,]+)", via[0]) if len(via) == 1 else None
+        if found is None:
+            raise ValueError("Via sem branch inequívoco na fronteira de admissão")
+        return found[1]
+
+    to = sip_values(final.data, rb"To|t")
+    if (len(to) != 1 or any(branch(p) != branch(invite) for p in (*finals, *acks))
+            or any(sip_values(p.data, rb"To|t") != to for p in (*finals, *acks))):
+        raise ValueError("ACK ou resposta fora da transação de recusa")
+
     for p in packets:
-        if min(starts) <= p.time <= min(finals):
+        if invite.time <= p.time < tail_at:
             if p.src == SBC_IP and p.data.startswith(b"INVITE "):
                 raise ValueError("INVITE recusado gerou uma perna SIP de saída")
             if p.src == p.dst == "127.0.0.1" and p.dport in ports and read_ng(p.data)[1].get(b"command") == b"offer":
                 raise ValueError("INVITE recusado gerou OFFER NG")
-    return {"invite_at": min(starts), "response_at": min(finals), "ack_at": min(at for at in acks if at >= min(finals))}
+    return {"invite_at": invite.time, "response_at": final.time, "ack_at": ack.time}
 
 
 def main():
