@@ -731,9 +731,14 @@ def main() -> int:
     if args.p4_full_services and (mode not in P4_MODES or args.p4_instances not in (1, 2, 4)
                                   or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) != 4):
         parser.error("--p4-full-services exige P4 por trunk sem transcodificação com quatro CPUs do SBC")
-    if args.p4_cdr_nice and (mode != "passthrough_g729" or not args.p4_full_services
-                             or args.p4_instances != 4 or args.caps != 10 or args.bridge_engine_sched):
-        parser.error("--p4-cdr-nice exige G.729 completo 4×1 a 10 CAPS sem sonda de escalonamento")
+    if args.p4_cdr_nice:
+        g729_variant = (mode, args.p4_instances) == ("passthrough_g729", 4)
+        pcma_retest = (args.machine, mode, args.p4_instances, args.calls, args.window) == (
+            "ryzen-wsl2-native", "bridge", 2, 1248, 150)
+        if not ((g729_variant or pcma_retest) and args.p4_full_services
+                and args.caps == 10 and not args.bridge_engine_sched):
+            parser.error("--p4-cdr-nice exige G.729 4×1 ou PCMA nativo 2×2 c1248/150 s, "
+                         "com SBC completo, 10 CAPS e sem sonda de escalonamento")
     if args.sip_process_order and (
         mode != "bridge" or not args.p4_full_services or args.p4_instances != 4
         or args.caps != 10 or args.calls > 752 or args.window > 120
