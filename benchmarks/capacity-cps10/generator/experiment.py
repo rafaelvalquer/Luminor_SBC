@@ -760,12 +760,15 @@ def main() -> int:
     if args.p4_cdr_nice and (mode != "passthrough_g729" or not args.p4_full_services
                              or args.p4_instances != 4 or args.caps != 10 or args.bridge_engine_sched):
         parser.error("--p4-cdr-nice exige G.729 completo 4×1 a 10 CAPS sem sonda de escalonamento")
-    if args.sip_process_order and (
-        mode != "bridge" or not args.p4_full_services or args.p4_instances != 4
-        or args.caps != 10 or args.calls > 752 or args.window > 120
-        or args.bridge_engine_sched
-    ):
-        parser.error("--sip-process-order exige Bridge P4 completo 4×1, até c752/120 s e sem tracefs")
+    if args.sip_process_order:
+        bridge_order = mode == "bridge" and args.calls <= 752 and args.window <= 120
+        g729_order = (mode == "passthrough_g729" and args.machine == "ryzen-wsl2-native"
+                      and args.p4_rc1_ports and args.p4_rc1_mi_module is not None
+                      and (args.calls, args.window, args.shards) == (32, 30, 4))
+        if (not (bridge_order or g729_order) or not args.p4_full_services or args.p4_instances != 4
+                or args.caps != 10 or args.bridge_engine_sched or args.bridge_udp_stage_so or args.qualification):
+            parser.error("--sip-process-order exige P4 4×1 a 10 CAPS, Bridge até c752/120 s"
+                         " ou G.729 RC.1 nativo selado c32/30 s, sem outra sonda nem qualificação")
     if args.p4_rotate_relay_cpus and (
         not args.bridge_engine_sched or not args.p4_full_services or args.p4_instances != 4
     ):
@@ -1343,7 +1346,7 @@ def main() -> int:
                 raise ValueError("configuração RC.1 do processo difere da cópia em evidência")
         if args.sip_process_order:
             library = args.sip_process_order.resolve(strict=True)
-            result["sip_process_order"] = {"library_sha256": digest(library)}
+            result["sip_process_order"] = {"library_sha256": digest(library), "capacity_eligible": False}
             sip_order_log = sip_config.parent / "sip-process-order.jsonl"
             sip_order_log.touch(mode=0o600, exist_ok=False)
             publisher = sip_config.parent.stat()

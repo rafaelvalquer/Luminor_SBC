@@ -32,6 +32,7 @@ udp_diagnostic=${LUMINOR_NATIVE_UDP_STAGE_DIAGNOSTIC:-0}
 cdr_nice=${LUMINOR_NATIVE_CDR_NICE:-0}
 rc1_ports=${LUMINOR_NATIVE_RC1_PORTS:-0}
 rc1_mi=${LUMINOR_NATIVE_RC1_MI_MODULE:-}
+sip_order=${LUMINOR_NATIVE_SIP_PROCESS_ORDER_DIAGNOSTIC:-0}
 [[ $rc1_ports == 0 || ( $rc1_ports == 1 && $1 == passthrough_g729 && $4 == 4 &&
    $5 == 10 && $shard_count == 4 && $udp_diagnostic == 0 && -n $external ) ]]
 if [[ -n $rc1_mi ]]; then
@@ -47,6 +48,12 @@ if [[ -n $rc1_mi ]]; then
     fi
     rc1_mi=$(realpath -e -- "$rc1_mi")
     [[ -f $rc1_mi && ${rc1_mi##*/} == mi_datagram.so ]]
+fi
+if [[ $sip_order != 0 && ! ( $sip_order == 1 && $rc1_ports == 1 && -n $rc1_mi &&
+    $1 == passthrough_g729 && $2 == 32 && $3 == 30 && $4 == 4 && $5 == 10 && $shard_count == 4 &&
+    $udp_diagnostic == 0 && -n $external ) ]]; then
+    printf '%s\n' 'O diagnóstico de ordem SIP/NG nativo aceita apenas G.729 RC.1 selada c32/30 s a 10 CAPS.' >&2
+    exit 2
 fi
 rc1_first_port=24000
 rc1_last_port=31503
@@ -277,7 +284,7 @@ enter sbc "$sbc_cpus" \
     env LUMINOR_LAB_MACHINE=ryzen-wsl2-native LUMINOR_DOCKER_WIRE=1 LUMINOR_DOCKER_WIRE_FORMAT=gzip \
     LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
-    LUMINOR_DOCKER_ROTATE_RELAY_CPUS=0 LUMINOR_DOCKER_SIP_PROCESS_ORDER=0 LUMINOR_DOCKER_NG_DIAGNOSTIC=0 \
+    LUMINOR_DOCKER_ROTATE_RELAY_CPUS=0 LUMINOR_DOCKER_SIP_PROCESS_ORDER="$sip_order" LUMINOR_DOCKER_NG_DIAGNOSTIC=0 \
     LUMINOR_DOCKER_P4_CDR_NICE="$cdr_nice" LUMINOR_DOCKER_P4_RC1_PORTS="$rc1_ports" \
     LUMINOR_DOCKER_P4_RC1_MI_MODULE="$rc1_mi_guest" "${diagnostic_env[@]}" \
     /bin/bash /evidence/runner.sh "$@" > "$evidence/executor.log" 2>&1 &

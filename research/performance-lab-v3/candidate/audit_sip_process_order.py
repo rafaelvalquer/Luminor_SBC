@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Correlaciona a ordem SIP/NG observada no processo com o sidecar BPF."""
+"""Correlaciona a ordem SIP/NG no processo com as capturas BPF e de parede."""
 
 import argparse
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from functools import partial
 import hashlib
 import ipaddress
 import json
@@ -17,13 +18,20 @@ from protocol_canary import (
     MAX_CONTROL_BYTES,
     MAX_CONTROL_PACKETS,
     Datagram,
+    MAX_FRAME,
+    MIN_FRAME,
     control_records,
+    index_records,
     parse_udp,
     parser_sip,
     read_ng,
     sip_values,
 )
 from bridge_capture import media_address
+from canary import pcap_records
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks/capacity-cps10/generator"))
+from scenarios import CODEC_PROFILE
 
 
 NG_PORTS = range(22250, 22254)
@@ -45,6 +53,7 @@ class Capture:
     packet: Datagram
     stamp: int
     position: int
+    wall_stamp: int | None = None
 
 
 @dataclass(frozen=True)
@@ -105,14 +114,30 @@ def read_process(path):
     return events
 
 
-def read_capture(path):
+def read_capture(path, wall_path=None):
     if path.stat().st_size > MAX_CONTROL_BYTES:
         raise ValueError("captura BPF excede o limite de bytes")
+    wall = None
+    if wall_path is not None:
+        if wall_path.stat().st_size > MAX_CONTROL_BYTES:
+            raise ValueError("PCAP de controle excede o limite de bytes")
+        wall = index_records(
+            pcap_records(wall_path, minimum=MIN_FRAME, maximum=MAX_FRAME, full=True),
+            "PCAP de controle", limit=MAX_CONTROL_PACKETS,
+        )
     rows = []
     for i, (stamp, frame) in enumerate(control_records(path), 1):
         if i > MAX_CONTROL_PACKETS:
             raise ValueError("captura BPF excede o limite de registros")
-        rows.append(Capture(parse_udp(frame), stamp, i))
+        wall_stamp = None
+        if wall is not None:
+            match = wall.pop(frame, None)
+            if match is None:
+                raise ValueError("trama BPF sem par exato no PCAP de controle")
+            wall_stamp, _ = match
+        rows.append(Capture(parse_udp(frame), stamp, i, wall_stamp))
+    if wall:
+        raise ValueError("tramas do PCAP de controle sem correspondência no BPF")
     return rows
 
 
@@ -165,7 +190,10 @@ def sdp(body):
     return value.rstrip(b"\r\n")
 
 
-def audit_rows(events, captured):
+def audit_rows(events, captured, *, codec="PCMA"):
+    profile = CODEC_PROFILE[codec]
+    rtpmap = profile["rtpmap"] if codec == "G729" else None
+    media = partial(media_address, payload_type=profile["pt"], rtpmap=rtpmap)
     requests, responses, _ = classify(events)
     captured_requests, captured_responses, sip = classify(captured)
     if not requests or requests.keys() != captured_requests.keys():
@@ -202,8 +230,8 @@ def audit_rows(events, captured):
             raise ValueError("operação NG sem identidade de sessão")
         status = None if command == b"offer" else 200
         original, rewritten = sdp(body), sdp(reply)
-        original_ip, _ = media_address(original)
-        rewritten_ip, _ = media_address(rewritten)
+        original_ip, _ = media(original)
+        rewritten_ip, _ = media(rewritten)
         if rewritten_ip != CONTROL_SBC_IP:
             raise ValueError("SDP reescrito fora do SBC")
         origin = one([msg for msg in sip.get((False, status, original, None), {}).values()
@@ -225,7 +253,7 @@ def audit_rows(events, captured):
         ack_bpf = one(wires[ack.packet], "ACK NG sem BPF de identidade única")
         if len(captured_requests[key]) != 1 or len(captured_responses.get(key, ())) != 1:
             raise ValueError("troca NG sem cobertura BPF inequívoca")
-        claims[target.capture.packet] = {
+        observation = {
             "operation": command.decode("ascii"),
             "ng_port": key[1],
             "origin_peer": origin.peer,
@@ -241,6 +269,14 @@ def audit_rows(events, captured):
             "bpf_reply_minus_request_ns": ack_bpf.stamp - req_bpf.stamp,
             "bpf_sip_minus_reply_ns": target.capture.stamp - ack_bpf.stamp,
         }
+        if req_bpf.wall_stamp is not None:
+            wall_request, wall_ack, wall_sip = req_bpf.wall_stamp, ack_bpf.wall_stamp, target.capture.wall_stamp
+            observation.update(
+                pcap_realtime_ns=[wall_request, wall_ack, wall_sip],
+                pcap_reply_minus_request_ns=wall_ack - wall_request,
+                pcap_sip_minus_reply_ns=wall_sip - wall_ack,
+            )
+        claims[target.capture.packet] = observation
 
     overlapping_send_returns = 0
     for pair in pairs.values():
@@ -255,7 +291,8 @@ def audit_rows(events, captured):
         raise ValueError("cobertura de envios SIP diverge entre processo e BPF")
 
     transactions = list(claims.values())
-    return {"scope": "diagnostic_sip_process_order", "dialog_pairs": len(pairs),
+    report = {"scope": "diagnostic_sip_process_order", "capacity_eligible": False,
+              "codec": codec, "payload_type": profile["pt"], "dialog_pairs": len(pairs),
             "transactions": len(transactions),
             "overlapping_offer_send_returns": overlapping_send_returns,
             "bpf_inversions": {
@@ -267,23 +304,41 @@ def audit_rows(events, captured):
                 for name in ("bpf_reply_minus_request_ns", "bpf_sip_minus_reply_ns")
             },
             "evidence": transactions}
+    if transactions and "pcap_realtime_ns" in transactions[0]:
+        wall_fields = ("pcap_reply_minus_request_ns", "pcap_sip_minus_reply_ns")
+        report["pcap_inversions"] = {name: sum(row[name] < 0 for row in transactions) for name in wall_fields}
+        report["pcap_ties"] = {name: sum(row[name] == 0 for row in transactions) for name in wall_fields}
+    return report
 
 
 def audit(directory):
     paths = {"process": directory / "bridge/sip-process-order.jsonl",
              "bpf": directory / "clock-control/monotonic.bin"}
-    report = audit_rows(read_process(paths["process"]), read_capture(paths["bpf"]))
+    result_path = directory / "bridge/result.json"
+    content = result_path.read_bytes() if result_path.is_file() else None
+    result = json.loads(content) if content is not None else {}
+    mode = result.get("mode", "bridge")
+    codecs = {"bridge": "PCMA", "passthrough_g729": "G729"}
+    if mode not in codecs:
+        raise ValueError(f"modo sem diagnóstico de ordem SIP/NG: {mode}")
+    if mode == "passthrough_g729":
+        paths["pcap"] = directory / "clock-control/wall.pcap"
+        paths["pcap_log"] = directory / "clock-control/tcpdump.log"
+        if "0 packets dropped by kernel" not in paths["pcap_log"].read_text(encoding="ascii").splitlines():
+            raise ValueError("PCAP de controle sem confirmação de zero descartes")
     hashes = {}
     for key, path in paths.items():
         with path.open("rb") as stream:
             hashes[key] = hashlib.file_digest(stream, "sha256").hexdigest()
-    result_path = directory / "bridge/result.json"
-    if result_path.is_file():
-        content = result_path.read_bytes()
-        diagnostic = json.loads(content).get("sip_process_order", {})
+    if content is not None:
+        diagnostic = result.get("sip_process_order", {})
         if not isinstance(diagnostic, dict) or diagnostic.get("trace_sha256") != hashes["process"]:
             raise ValueError("SHA-256 do trace diverge do resultado da rodada")
+        if mode == "passthrough_g729" and diagnostic.get("capacity_eligible") is not False:
+            raise ValueError("rastreio G.729 sem declaração de inelegibilidade de capacidade")
         hashes["result"] = hashlib.sha256(content).hexdigest()
+    report = audit_rows(read_process(paths["process"]), read_capture(paths["bpf"], paths.get("pcap")),
+                        codec=codecs[mode])
     return {**report, "inputs_sha256": hashes}
 
 

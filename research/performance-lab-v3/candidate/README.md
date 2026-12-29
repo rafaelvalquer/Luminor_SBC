@@ -501,6 +501,17 @@ Para a prova independente de abertura e fechamento, execute o comando `unshare` 
 
 #### Ordem SIP/NG dentro do OpenSIPS
 
+No WSL nativo, o mesmo diagnóstico pode ser ativado com
+`LUMINOR_NATIVE_SIP_PROCESS_ORDER_DIAGNOSTIC=1` no lançador RC.1 selado
+para `passthrough_g729 32 30 4 10`. Preserve o MI privado e o observador
+externo do perfil selado. A configuração aceita somente esse canário
+G.729. Rode `python3 -B research/performance-lab-v3/candidate/audit_sip_process_order.py DIRETÓRIO_DA_RODADA`
+para verificar PT 18, mapeamento G.729 e o retorno de ACK NG antes do envio
+SIP no mesmo PID/TID. O relatório vincula por bytes os datagramas do BPF
+monotônico e do PCAP de parede sem comparar timestamps entre os relógios.
+Mantenha o trace e as duas capturas no diretório privado. O resultado
+instrumentado indica `capacity_eligible: false` e fica fora do comparador.
+
 Use `-SipProcessOrder` no Bridge 4×1 a 10 CAPS, até c752 por 120 s, para interpor apenas as operações UDP do OpenSIPS no laboratório. O executor compila a biblioteca local, preserva o processo como publisher sem privilégios e registra chamadas bem-sucedidas com bytes, portas e timestamps monotônicos. Rode `python3 -B research/performance-lab-v3/candidate/audit_sip_process_order.py DIRETÓRIO_DA_RODADA`. O auditor exige o vínculo de OFFER e ANSWER por cookie, porta, direção, SDP e pernas SIP, incluindo ocorrência inequívoca na captura BPF. Ele mantém no relatório tanto a ordem comprovada por TID quanto os empates e inversões da captura. A opção fica separada de tracefs e da sonda NG ativa. A abertura e a escrita do arquivo acrescentam overhead. Preserve os bytes SIP/NG no diretório protegido da bancada e publique apenas o relatório e os hashes. O comparador exclui essa configuração.
 
 

@@ -116,9 +116,14 @@ if [[ $udp_stage_diagnostic == 1 ]]; then
     fi
 fi
 if [[ $sip_order == 1 ]]; then
-    [[ $full == 1 && $profile == bridge && $instances == 4 && $caps == 10 && $sched_diagnostic == 0 &&
+    [[ $full == 1 && $instances == 4 && $caps == 10 && $sched_diagnostic == 0 && $udp_stage_diagnostic == 0 &&
         ${LUMINOR_DOCKER_NG_DIAGNOSTIC:-0} == 0 && ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} == 1 ]]
-    ((calls <= 752 && window <= 120))
+    if [[ $profile == bridge ]]; then
+        ((calls <= 752 && window <= 120))
+    else
+        [[ $machine == ryzen-wsl2-native && $profile == passthrough_g729 && $rc1_ports == 1 &&
+            $rc1_mi == /scratch/mi_datagram.so && $calls == 32 && $window == 30 && $shard_count == 4 ]]
+    fi
     library=/clock-bin/sip-process-order.so
     cc -O2 -Wall -Wextra -Werror -fPIC -shared /repo/research/performance-lab-v3/candidate/sip_process_order.c -o "$library" -ldl
     chmod 0555 "$library"

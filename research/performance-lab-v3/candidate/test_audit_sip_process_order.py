@@ -1,4 +1,5 @@
 import dataclasses
+import hashlib
 import json
 from pathlib import Path
 import socket
@@ -14,8 +15,11 @@ CALLER = "192.168.56.10"
 CALLEE = "192.168.56.30"
 
 
-def sdp(ip, port):
-    return f"c=IN IP4 {ip}\r\nm=audio {port} RTP/AVP 8\r\n".encode()
+def sdp(ip, port, pt=8, rtpmap=None):
+    body = f"c=IN IP4 {ip}\r\nm=audio {port} RTP/AVP {pt}\r\n"
+    if rtpmap:
+        body += f"a=rtpmap:{pt} {rtpmap}\r\n"
+    return body.encode()
 
 
 def invite(body, call, link=None, answer=False):
@@ -36,12 +40,12 @@ def ng(port, cookie, *, command=None, body, session="same-ng-session"):
     return Datagram("127.0.0.1", "127.0.0.1", src, dst, cookie.encode() + b" " + json.dumps(payload).encode())
 
 
-def dialogue(offset=0, *, reuse_rewritten=False):
+def dialogue(offset=0, *, reuse_rewritten=False, pt=8, rtpmap=None):
     a, b = f"left-{offset}", f"right-{offset}"
-    ingress = sdp(CALLER, 10000 + offset)
-    egress = sdp(CALLEE, 12000 + offset)
-    offer_sdp = sdp(SBC, 21000 + (0 if reuse_rewritten else offset))
-    answer_sdp = sdp(SBC, 22000 + (0 if reuse_rewritten else offset))
+    ingress = sdp(CALLER, 10000 + offset, pt, rtpmap)
+    egress = sdp(CALLEE, 12000 + offset, pt, rtpmap)
+    offer_sdp = sdp(SBC, 21000 + (0 if reuse_rewritten else offset), pt, rtpmap)
+    answer_sdp = sdp(SBC, 22000 + (0 if reuse_rewritten else offset), pt, rtpmap)
     offer = ng(22250, f"offer-{offset}", command="offer", body=ingress)
     offer_ack = ng(22250, f"offer-{offset}", body=offer_sdp)
     answer = ng(22250, f"answer-{offset}", command="answer", body=egress)
@@ -92,7 +96,77 @@ def artifacts(root, events, captured, *, drops=0):
         stream.write(struct.pack("<QIQ", 0, 0, drops))
 
 
+def write_wall(root, captured):
+    with (root / "clock-control/wall.pcap").open("wb") as stream:
+        stream.write(struct.pack("<IHHIIII", 0xA1B23C4D, 2, 4, 0, 0, 8192, 1))
+        for i, row in enumerate(captured):
+            frame = ethernet(row.packet)
+            stream.write(struct.pack("<IIII", 100, i * 100, len(frame), len(frame)) + frame)
+    (root / "clock-control/tcpdump.log").write_text("0 packets dropped by kernel\n")
+
+
+def g729_result(root, *, capacity_eligible=False):
+    trace = (root / "bridge/sip-process-order.jsonl").read_bytes()
+    (root / "bridge/result.json").write_text(json.dumps({
+        "mode": "passthrough_g729",
+        "sip_process_order": {
+            "trace_sha256": hashlib.sha256(trace).hexdigest(),
+            "capacity_eligible": capacity_eligible,
+        },
+    }))
+
+
 class SIPProcessOrderTest(unittest.TestCase):
+    def test_g729_links_causal_answer_in_process_despite_bpf_inversion(self):
+        events, captured = dialogue(pt=18, rtpmap="G729/8000")
+        captured[-2] = dataclasses.replace(captured[-2], stamp=170)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            artifacts(root, events, captured)
+            write_wall(root, captured)
+            g729_result(root)
+            report = audit(root)
+        self.assertEqual(report["codec"], "G729")
+        self.assertEqual(report["payload_type"], 18)
+        self.assertFalse(report["capacity_eligible"])
+        self.assertEqual(report["pcap_inversions"]["pcap_sip_minus_reply_ns"], 0)
+        self.assertIn("pcap", report["inputs_sha256"])
+        answer = next(item for item in report["evidence"] if item["operation"] == "answer")
+        self.assertLess(answer["process_ns"]["reply_end"], answer["process_ns"]["sip_start"])
+        self.assertLess(answer["bpf_sip_minus_reply_ns"], 0)
+        self.assertGreater(answer["pcap_sip_minus_reply_ns"], 0)
+
+    def test_g729_rejects_other_payload_type_or_mapping(self):
+        for pt, mapping in ((8, "PCMA/8000"), (18, "G729/16000")):
+            with self.subTest(pt=pt, mapping=mapping):
+                events, captured = dialogue(pt=pt, rtpmap=mapping)
+                with self.assertRaisesRegex(ValueError, "PT 18"):
+                    audit_rows(events, captured, codec="G729")
+
+    def test_g729_rejects_missing_wall_match_and_capture_drops(self):
+        events, captured = dialogue(pt=18, rtpmap="G729/8000")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            artifacts(root, events, captured)
+            g729_result(root)
+            write_wall(root, captured[:-1])
+            with self.assertRaisesRegex(ValueError, "sem par exato"):
+                audit(root)
+            write_wall(root, captured)
+            (root / "clock-control/tcpdump.log").write_text("1 packet dropped by kernel\n")
+            with self.assertRaisesRegex(ValueError, "zero descartes"):
+                audit(root)
+
+    def test_g729_rejects_diagnostic_marked_as_capacity_eligible(self):
+        events, captured = dialogue(pt=18, rtpmap="G729/8000")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            artifacts(root, events, captured)
+            write_wall(root, captured)
+            g729_result(root, capacity_eligible=True)
+            with self.assertRaisesRegex(ValueError, "inelegibilidade"):
+                audit(root)
+
     def test_reports_capture_inversion_despite_order_in_process(self):
         events, captured = dialogue()
         with tempfile.TemporaryDirectory() as tmp:
