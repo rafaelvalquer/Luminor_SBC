@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O PCMU 2×2 c1000/120 s concluiu 2.252 chamadas e drenou a zero. A bancada ficou livre, os três recortes foram íntegros e o p99 RTP de ida chegou a 6,311 ms no primeiro, acima dos 5 ms. CPU SBC de 34,076% das quatro vCPUs, gerador de 34,628% e RSS de 396,07 MiB. O replay localizou 15,181 ms sem egresso na NG 22251, com quatro ingressos e 222 egressos na outra instância. Preserve o veredicto inválido do executor e a reprovação de latência dos recortes. Refine PCMU abaixo de 1.000. Se o replay do PCMA c1000 passar, a próxima carga PCMA será c1500/180 s. [Manifesto](EXECUTION_STATE.json)
+
 O G.711 PCMA 2×2 c1000/120 s a 10 CAPS passou no executor. Foram 2.252 chamadas concluídas, média de 1.001,017 ativas e zero resíduos. P99 RTP direcional de 1,156 ms e CPU do SBC de 37,788% das quatro vCPUs. O PCMU c1000 entra em rodada própria antes dos replays pesados do PCMA. [Manifesto](EXECUTION_STATE.json)
 
 A auditoria independente confirmou G.729 4×1 c1500/300 s a 10 CAPS. Foram 4.552 chamadas concluídas, média de 1.501,013 ativas e zero resíduos. O replay conciliou 136.560.002 registros RTP em 8.962 direções estáveis, o gate pré-BYE, SIP/NG monotônico e CDR. CPU SBC de 49,708% das quatro vCPUs, gerador de 51,538% em quatro CPUs próprias, RSS de 500,27 MiB e p99 RTP direcional de 2,437 ms. c1500 é o maior patamar sustentado comprovado da candidata. A próxima carga é G.711 PCMA 2×2 c1000/120 s a 10 CAPS. [Manifesto](EXECUTION_STATE.json)
