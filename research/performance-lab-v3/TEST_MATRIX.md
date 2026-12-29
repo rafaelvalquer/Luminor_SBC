@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| SIPp 3.7.9, início RTP G.729 em chamada direta isolada | PASS diagnóstico | Cinco chamadas, 50 RTP por direção, zero descartes de captura. ACK até reprodução de 0,075 a 0,096 ms e reprodução até primeiro RTP reverso de 109,050 a 114,984 ms. [Manifesto](EXECUTION_STATE.json) |
 | RC.1 G.729 nativo 4×1 c2000/300 s a 10 CAPS | PREPARED_OFFLINE | Quatro pools abaixo da faixa efêmera, 10.000 binds, 62 testes e auditoria com o mesmo limite de mídia. [Manifesto](EXECUTION_STATE.json) |
 | Vínculo dos marcadores para reuso do replay RTP | PASS offline | SHA-256 dos quadros completos, enlace idêntico, fallback para histórico sem prova e negativos de divergência e NaN. [Manifesto](EXECUTION_STATE.json) |
 | Otimização do auditor de cabeçalhos contínuos RTP | PASS de paridade sintética e real | Relatório real c1640 de cinco minutos byte a byte idêntico para 153.897.602 registros. 36 testes Linux na revisão do auditor. [Manifesto](EXECUTION_STATE.json) |

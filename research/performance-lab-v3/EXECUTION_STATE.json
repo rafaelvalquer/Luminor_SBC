@@ -1772,7 +1772,22 @@
         "fixture_source_sha256": "3f3e89eae9928776c55c1fee7c15bd4276b0ed5c03182270216716eee2251575",
         "fixture_binary_sha256": "499ebbccf444087a0f44737a4d88165c20ed7dfbb97022ea9ac9a981a2ab0d6a"
       },
-      "next_measurement": "Classify reverse media startup from UAS ACK ingress, RTP playback action and UDP timestamps",
+      "sipp_startup_canary": {
+        "scope": "isolated_direct_sipp_diagnostic",
+        "commit": "3b5da845",
+        "sequential_calls": 5,
+        "rtp_packets_per_direction_per_call": 50,
+        "capture_kernel_drops": 0,
+        "ack_to_play_ms": [0.075438, 0.095960],
+        "play_to_first_rtp_ms": [109.050426, 114.983662],
+        "ack_to_first_rtp_ms": [109.127168, 115.073280],
+        "clock_calibration_span_max_ns": 150,
+        "private_artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-sipp-start-tracked.ppwIiVsM/case",
+        "result_sha256": "515ba718cfe004be07b285216a471fa471cb6990a90e834d41b7dedb6da8b122",
+        "pcap_sha256": "6b1258af85c0951fb76b8bb9e6e7149a6a522d5d1d33ea842074d8e037d7ddb8",
+        "upstream_playback_loop": "https://github.com/SIPp/sipp/blob/v3.7.9/src/rtpstream.cpp#L1152-L1210"
+      },
+      "next_measurement": "Repeat UAS startup probe in the full SBC and qualify a playback wakeup fix with the original wire gates",
       "future_diagnostic_auditor_commit": "ffe3c9ca",
       "future_diagnostic_auditor_unit_tests_passed": 38,
       "local_summarizer": "summarize-rc1-prebye-flow.py",
