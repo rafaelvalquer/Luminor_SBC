@@ -24,6 +24,23 @@ Use o perfil TLS mútuo do [guia da P1](trunks-p1.md). Acrescente o objeto `medi
 3. Gere tons diferentes e valide o áudio decodificado em ambos os endpoints. Para a perna SRTP, use áudio recebido pelo cliente ou uma captura decodificada na bancada com chave temporária. Remova chaves do material compartilhado.
 4. Repita com um endpoint de saída que só ofereça RTP e confirme se a rota SDES rejeita a negociação incompatível. Confira ainda o encerramento por BYE e a liberação da sessão com a sonda NG.
 
+### Conversão fixa G.711 e G.722
+
+Com o trio W2 v5 ativo, um perfil RTP/RTP pode converter entre G.722 e PCMA ou PCMU em qualquer orientação. O exemplo recebe PCMA e anuncia G.722 ao tronco. Para inverter o sentido, troque os valores de `allowed_codecs` e `transcode_to`. A rota seleciona o perfil pelo nome em `media_profile`.
+
+```json
+{
+  "caller": "rtp",
+  "callee": "rtp",
+  "allowed_codecs": ["PCMA"],
+  "transcode_to": "G722",
+  "strict_rtp_payloads": true,
+  "telephone_event": false
+}
+```
+
+O perfil usa a engine padrão. O G.722 aparece no SDP como payload estático 9, com relógio RTP de 8 kHz e um canal. Nas reofertas, preserve o payload negociado, os endereços e as portas. O Node Agent seleciona o contrato v5 pela capacidade do trio instalado. [Pacotes W2](../installation/config-deb.md#preflight-do-par-de-engines-w2) · [Evidência SIP e NG](../installation/v0.1.0-qualification-report.md#publicação-recuperação-e-rollback-da-conversão-fixa-instalada)
+
 ### Recusa de resposta incompatível em rota direta
 
 Em 29/11/2026, a primeira chamada de controle recebeu 200 com o tronco em RTP/AVP apesar de o perfil exigir SDES. O compilador passou a usar a validação B2BUA da resposta inicial para todas as rotas que exigem SDES no egresso. No contêiner Debian 13.7 amd64 usado no [ensaio SDES](routing-p5.md#sdes-nas-duas-pernas), RTP/AVP e chave SDES inválida passaram a resultar em 488 com ACK no chamador, ACK e BYE no tronco e zero sessões NG. O controle com chaves válidas preservou dois diálogos TLS, áudio PCMA autenticado nas duas pernas e limpeza por BYE.

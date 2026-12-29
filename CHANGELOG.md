@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## v0.1.0 · distribuição interna W2 v5
+
+- Integra a conversão fixa G.722 ↔ PCMA/PCMU com o trio W2 v5. A prova instalada no Ryzen confirmou oito reofertas, áudio e RTCP bilaterais, recuperação do perfil misto com Opus e rollback com chamada PCMA. [Prova instalada](docs/installation/v0.1.0-qualification-report.md#publicação-recuperação-e-rollback-da-conversão-fixa-instalada)
+- Gera o arquivo interno com os 32 pacotes Debian, os utilitários de recuperação e o SBOM CycloneDX reproduzível. O manifesto `53499f7a` identifica o pacote em qualificação. [Arquivo e hashes](docs/installation/v0.1.0-qualification-report.md#arquivo-de-distribuição-interna-w2-v5)
+
 ## v0.1.0 · distribuição interna bb730d8d
 
 - Inclui o diagnóstico da porta do PostgreSQL no instalador do Console. A montagem reutiliza o Alpha e os 32 pacotes Debian de `fdc94b59`. O arquivo com recuperação e o SBOM são reproduzíveis.
