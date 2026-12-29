@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| RC.1, fechamento de admissões 4×1 | FAIL funcional em `677d78ad`. Correção aguardando bancada. | Arranque fechado com 503 e ACK. A primeira chamada aberta ficou sem NG ANSWER. [Evidências](results/RC1-G729-PREFLIGHT.md#primeira-tentativa-do-bloqueio-de-admissões) |
 | RC.1, sonda de drenagem 4×1 | PASS funcional em Bridge PCMA | Quatro diálogos ativos impediram a troca. Após BYE, B2BUA, TM e os quatro NG ficaram vazios. Rascunho do bloqueio de admissão aprovado no parser. [Prova](results/RC1-G729-PREFLIGHT.md#observação-de-drenagem-antes-da-troca) |
 | RC.1 G.729, revisão selada e proteção administrativa | PASS funcional e negativo HTTP | 384 chamadas auditadas. Publish e rollback do rascunho recusados com 409. Controle enfileirado com 202. [Prova](results/RC1-G729-PREFLIGHT.md#revisão-selada-e-validação-da-fila-administrativa) |
 | RC.1 G.729, retorno por relançamento 1×4 c32 | PASS funcional local | 384 concluídas, p99 RTP direcional 0,101 ms. Um único socket NG configurado, porta drenada e teardown aprovados. [Prova](results/RC1-G729-PREFLIGHT.md#retorno-funcional-à-referência) |

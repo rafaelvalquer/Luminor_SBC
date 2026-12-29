@@ -81,6 +81,14 @@ No Debian descartável do Ryzen, a fixture Bridge PCMA 4×1 nas portas NG 22230�
 
 O rascunho em [b683f90b](https://github.com/rafaelvalquer/Luminor_SBC/commit/b683f90b) renderizou o gate fechado sobre a configuração RC.1 pré-CDR. O `opensips -C` aprovou o resultado em Debian, com o `cfgutils.so` empacotado no ambiente. A primeira tentativa buscou o módulo no runtime selado e falhou. O caminho explícito do módulo corrigiu o preflight. O rascunho preserva o marcador que impede publicação administrativa e modifica os bytes do artefato selado original. A ativação desse rascunho ainda exige validá-lo no ciclo SIP concorrente e incluí-lo no selo da revisão. [Hashes do rascunho](../EXECUTION_STATE.json)
 
+## Primeira tentativa do bloqueio de admissões
+
+Na fixture Bridge PCMA 4×1, a revisão `677d78ad` iniciou fechada, devolveu 503 ao INVITE inicial e recebeu o ACK. Ao abrir, a primeira chamada normal emitiu NG OFFER, mas a resposta 200 propagou o SDP do UAS sem âncora RTP. A captura não registrou NG ANSWER. A fixture abortou antes do INVITE concorrente e da drenagem.
+
+O OpenSIPS 3.6.10 registra o callback de resposta local no `TMCB_REQUEST_IN` quando já existe contexto de mídia. A correção moveu `t_newtran` para depois de `rtp_relay_engage`, que prepara o contexto local, e antes de `b2b_init_request`, preservando a recusa inicial e a segunda checagem antes de encaminhar. A correção também verifica CANCEL antes de iniciar o B2BUA. Resta validar o caminho aberto com OFFER e ANSWER, a fronteira com 503 e ACK sem OFFER e a drenagem na mesma execução. Passaram 12 testes unitários RC.1 e 51 Bridge. [Correção](https://github.com/rafaelvalquer/Luminor_SBC/commit/109e1d32)
+
+Evidências no diretório privado de laboratório `/var/tmp/luminor-rc1-admission-live.OPLxZDtM/proof`. SHA-256 da captura `2ea9f2f0554ed4e7de3df785e9bfd82b203a74a3cdc424aea0c41ea331581ab5`. SHA-256 do OpenSIPS efetivo `267d85706c1f27aeb4d0562d5fe50416f33c24a4c08c2db97ae6ed2507a5af12`.
+
 ## Ativação e rollback pendentes de ensaio
 
 Preserve a revisão ativa, os hashes dos artefatos, o mapa de trunks e sets e a configuração de serviços do controle. No Debian descartável, gere e valide a revisão candidata com o compilador de trunks e `opensips -C`. Confirme as interfaces, as portas e a afinidade efetiva antes de admitir chamadas. O opt-in deve selecionar a topologia por revisão e manter o mesmo set para as pernas do diálogo.

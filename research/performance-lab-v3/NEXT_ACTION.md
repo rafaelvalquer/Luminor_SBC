@@ -1,6 +1,6 @@
 # Próxima ação
 
-Acompanhe o executor da fixture publicado em [677d78ad](https://github.com/rafaelvalquer/Luminor_SBC/commit/677d78ad). Depois da liberação da trava do Ryzen, verifique o 503 e o ACK do INVITE registrado no TM, a ausência de INVITE de saída e de oferta NG, os BYEs das quatro chamadas anteriores e os inventários SIP e NG vazios. Preserve o PCAP e a identidade dos daemons. O ensaio usa tráfego Bridge PCMA sintético em namespace local.
+Acompanhe a repetição com [109e1d32](https://github.com/rafaelvalquer/Luminor_SBC/commit/109e1d32). Confirme primeiro OFFER e ANSWER NG com a admissão aberta. Depois verifique 503 e ACK do INVITE registrado no TM, ausência de INVITE de saída e de oferta NG, BYEs das quatro chamadas anteriores e inventários SIP e NG vazios. Preserve o PCAP e a identidade dos daemons. O ensaio usa tráfego Bridge PCMA sintético em namespace local.
 
 A prova local de drenagem 4×1 em Bridge PCMA detectou oito entidades B2BUA, quatro tuplas, 12 transações TM e uma sessão em cada NG com as quatro chamadas ativas. A troca foi recusada pelo observador. Depois de CANCEL, re-INVITE e BYE no ciclo da fixture, TM, B2BUA e os quatro NG ficaram vazios sob a mesma geração de daemon. O rascunho de bloqueio SIP que inicia fechado passou no opensips -C. A próxima etapa é fechar a admissão com chamadas ativas, rejeitar um novo INVITE e verificar o encerramento das chamadas anteriores antes de integrar a troca sob systemd. [Manifesto](EXECUTION_STATE.json)
 
