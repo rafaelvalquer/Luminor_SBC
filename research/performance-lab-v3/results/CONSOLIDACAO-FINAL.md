@@ -416,6 +416,19 @@ O mesmo auditor arquivado do c1800 verificou os três PCAPs de cada braço G.729
 
 No recorte 1 da contraprova, a NG 22250 teve 300 ingressos entre os registros de egresso 413140 e 415506. No mesmo intervalo as NG 22251, 22252 e 22253 tiveram 331, 315 e 424 egressos. As quatro pausas máximas por instância no recorte ficaram entre 4,973 e 6,465 ms. O intervalo da NG 22250 começou cerca de 2,258 s após o início da sustentação. A sonda do Console iniciou em 0,148 s e confirmou em 2,943 s. Na referência, as pausas do primeiro recorte também caíram entre início e confirmação dessa sonda. Esses dados localizam os intervalos que precisam de correlação com o escalonador e o caminho UDP. A atribuição entre variante, serviços e coletor exige uma prova pareada com a instrumentação no mesmo recorte.
 
+### Latência do primeiro recorte G.729 c2000 por instância
+
+O replay restringiu o pareamento RTP ao par UAC/UAS de cada shard, conferiu seu set e sua porta NG e reproduziu o p99 global registrado nas duas rodadas. A soma dos pares por NG coincidiu com a contagem do cálculo global. [Prova e hashes](../EXECUTION_STATE.json)
+
+| Porta NG | CPU do SBC no Ryzen | Referência ETH_P_IP, p99 ida / volta | Contraprova ETH_P_ALL, p99 ida / volta |
+| --- | ---: | ---: | ---: |
+| 22250 | 16 | 0,694 / 0,885 ms | 5,298 / 6,664 ms |
+| 22251 | 18 | 0,908 / 0,875 ms | 3,502 / 4,460 ms |
+| 22252 | 20 | 1,644 / 1,488 ms | 7,340 / 6,456 ms |
+| 22253 | 22 | 1,906 / 1,558 ms | 6,428 / 4,184 ms |
+
+O maior p99 de ida ocorreu na NG 22252. Na NG 22250 coincidiram o maior p99 de volta e o maior intervalo sem egresso do recorte. Os dois alvos são úteis para ligar os pacotes lentos a eventos do poller em uma prova posterior. As rodadas têm escopo diagnóstico. Atribuir efeito ao coletor ou medir ganho de capacidade exige um par elegível.
+
 ### Ordem SIP/NG no G.729 c2000 passivo
 
 O diagnóstico da revisão bb5622e8 vinculou cada captura do sidecar ao PCAP original. O braço ETH_P_IP repetiu a falha de correlação de um ciclo NG com as duas pernas SIP. O braço ETH_P_ALL aprovou 15.156 operações NG, 10.104 pernas SIP com BYE confirmado e 1.263 chamadas por porta NG. A auditoria convencional da mídia contínua passou com 202.080.002 registros e 9.962 direções estáveis. A primeira janela teve p99 RTP direcional de 5,834 ms frente ao gate de 5 ms. A carga continua inelegível. A origem da falha do controle exige reprodução pareada. [Manifesto](../EXECUTION_STATE.json)

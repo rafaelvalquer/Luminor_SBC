@@ -2477,6 +2477,61 @@
       "report_sha256": "dbf22557fe612185b89e0cdca20b1ec65684fee2027cf309a2f948407f1cc4f6",
       "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-g729-passive-pcap-delta.K6qLg1oW",
       "requires_wire_rescan": true
+    },
+    "first_sample_delay_by_ng": {
+      "classification": "DIAGNOSTIC_SAMPLE_WITH_GLOBAL_P99_PARITY",
+      "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-g729-c2000-delay-by-ng.xiUnacjT",
+      "scanner_sha256": "33bbd38a850991ffc88a84252313a6781c7229a07a8dcb819e07ffb9c6369b3e",
+      "report_sha256": "ccc32c77edd006c0a8d9df34f1f406968d6c1b5224d2f0fbde47010e6512c3f6",
+      "reference": {
+        "22250": [
+          0.694,
+          0.885,
+          59989
+        ],
+        "22251": [
+          0.908,
+          0.875,
+          59979
+        ],
+        "22252": [
+          1.644,
+          1.488,
+          59977
+        ],
+        "22253": [
+          1.906,
+          1.558,
+          59957
+        ]
+      },
+      "passive": {
+        "22250": [
+          5.298,
+          6.664,
+          59978
+        ],
+        "22251": [
+          3.502,
+          4.46,
+          59999
+        ],
+        "22252": [
+          7.34,
+          6.456,
+          60000
+        ],
+        "22253": [
+          6.428,
+          4.184,
+          59998
+        ]
+      },
+      "row_fields": [
+        "forward_p99_ms",
+        "reverse_p99_ms",
+        "matched_rtp_packets_two_directions"
+      ]
     }
   },
   "g729_early_ingress_diagnostic": {
