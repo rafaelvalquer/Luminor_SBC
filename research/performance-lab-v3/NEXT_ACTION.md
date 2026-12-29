@@ -1,5 +1,7 @@
 # Próxima ação
 
+Nas próximas cargas, use saltos maiores quando a rodada anterior passar nos gates com margem de CPU no SBC e no gerador. Confira também a ocupação por worker e instância, a distância até o limite de p99 RTP e a capacidade de captura. Com CPU baixa e violação de mídia, refine o intervalo ou investigue o gargalo. Mantenha o orçamento de CPUs e os 10 CAPS nas comparações de concorrência.
+
 O PCMU 2×2 c900/120 s concluiu 2.152 chamadas e drenou a zero. O primeiro recorte íntegro registrou p99 RTP de 6,296 ms antes de o monitor local perder a confirmação no fechamento. A rodada ficou inválida. CPU SBC de 31,861% e RSS de 388,07 MiB. O maior patamar PCMU com auditoria aprovada permanece c800/90 s. A próxima etapa Ryzen executa o par Standard e Luminor RC.2 c200/60 s na revisão comum com o auditor corrigido. [Manifesto](EXECUTION_STATE.json)
 
 O PCMA 2×2 c1248/150 s concluiu 2.800 chamadas e drenou a zero. P99 RTP de 10,432 ms na ida e 6,377 ms na volta no primeiro recorte íntegro. CPU SBC de 45,522% e RSS de 408,63 MiB. O replay localizou 12,182 ms sem egresso na NG 22251, com quatro ingressos e 355 egressos na outra instância. O maior patamar PCMA independente permanece c1000/120 s. O PCMU refina em c900/120 s após a aprovação de c800/90 s. [Manifesto](EXECUTION_STATE.json)
