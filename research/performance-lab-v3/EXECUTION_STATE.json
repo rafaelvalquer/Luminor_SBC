@@ -1746,7 +1746,9 @@
       "cause": "pending_filtered_replay",
       "diagnostic_session": 88457,
       "private_filtered_artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-rc1-prebye-trace.FRYy4im4",
-      "diagnostic_launch": "QUEUED_BEHIND_EXCLUSIVE_LAB_LOCK",
+      "diagnostic_launch": "RUNNING_UNDER_EXCLUSIVE_LAB_LOCK",
+      "future_diagnostic_auditor_commit": "ffe3c9ca",
+      "future_diagnostic_auditor_unit_tests_passed": 38,
       "local_summarizer": "summarize-rc1-prebye-flow.py",
       "local_summarizer_sha256": "113613d16466513abdb6999f58e5f89c96bd3069267e2a0798237f00cb96c8b1"
     },
