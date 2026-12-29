@@ -2211,7 +2211,11 @@
     "traffic_started": false
   },
   "g729_sip_process_order_diagnostic": {
-    "classification": "QUEUED_DIAGNOSTIC_LEGACY_NATIVE_LOCK",
+    "classification": "RUNNING_DIAGNOSTIC_LEGACY_NATIVE_LOCK",
+    "executor_session": 81762,
+    "audit_queue_session": 73445,
+    "audit_waiter_sha256": "c38a3ff28c3b42faaf724e3389b0a8362876d46d97ee55201f60d17fac19bff7",
+    "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c32-w30-4x1-rc1-sip-process-order-20261229-205028-163",
     "queue_session": 81762,
     "launcher_preflight": "PASS_10_INPUT_HASHES",
     "queue_wrapper_sha256": "2b0fb37cdd6d3791189c8ccfc35c6a91a84dd1ad4677189a3fea5c00f16c8613",

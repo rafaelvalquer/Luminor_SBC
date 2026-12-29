@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O canário de ordem SIP/NG G.729 4×1 c32/30 s a 10 CAPS iniciou na sessão 81762 após a regressão liberar a bancada. O preflight conferiu os dez insumos da revisão 784e4b71. Foram observados quatro RTPengines e oito SIPp, com monitor local quiet. A sessão 73445 aguarda o fechamento dos artefatos antes de conferir o vínculo de processo e a ordem das capturas. O canário tem escopo diagnóstico.
+
 O replay convencional da contraprova PCMA c1248/150 s passou com 69.888.002 registros, 5.458 direções estáveis e zero perdas, duplicações ou reordenações. O replay monotônico reprovou a correlação na NG 22251 após 2.313 ciclos. Para os mesmos datagramas, o ANSWER NG apareceu 29,911 µs antes do 200 OK UAS no sidecar monotônico e 271 µs depois no PCAP original e no PCAP de controle. O resultado fica inelegível para capacidade. O canário diagnóstico G.729 c32/30 s na revisão 784e4b71 passou no preflight e aguarda a regressão QEMU na sessão 81762.
 
 O diagnóstico de ordem SIP/NG dentro do OpenSIPS foi adaptado para o canário G.729 selado c32/30 s a 10 CAPS na revisão 784e4b71. O auditor exige PT18, vínculo por TID e bytes e correspondência entre capturas. O perfil instrumentado permanece fora da comparação de capacidade. Passaram 39 testes offline. A alternativa nativa ao canário Bridge Docker também passou no preflight de insumos na revisão 548b0a45. Ela usa 131.072 registros em c32/30 s e constitui diagnóstico separado no WSL. Nenhuma das duas cargas diagnósticas foi iniciada.
