@@ -2337,7 +2337,7 @@
     "capacity_eligible": false
   },
   "g729_c2000_passive_ingress": {
-    "classification": "INVALID_MEASUREMENT_EXECUTOR_REPLAY_PENDING",
+    "classification": "INVALID_MEASUREMENT_WIRE_AND_CONTROL_DIAGNOSTIC_PASS_FULL_REPLAY_RUNNING",
     "revision": "2809043d677e206c510da94150b67e23b4691a97",
     "calls": 2000,
     "seconds": 300,
@@ -2432,6 +2432,36 @@
         ]
       },
       "causal_attribution": "PENDING"
+    },
+    "partial_replay": {
+      "control_diagnostic": {
+        "revision": "bb5622e80500a1de20f3ff608e79cc9c00002d78",
+        "offline_tests_passed": 64,
+        "reference_status": "FAIL_CONTROL_LIFECYCLE",
+        "passive_status": "PASS_CONTROL_LIFECYCLE",
+        "startup_refusal_sip_status": 503,
+        "control_datagrams_after_refusal": 91743,
+        "ng_operations": 15156,
+        "sip_legs_with_bye_200": 10104,
+        "calls_per_ng": 1263,
+        "capacity_eligible": false,
+        "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-g729-control-cli.j3L8pxdu",
+        "passive_report_sha256": "ecb2a5289af8ba474ce2fce7887a77f2764c30262ee31099884fdb1404f8dab0",
+        "reports_manifest_sha256": "26c6fe5bb75d30528cafac585d119a15d396b995e34d39f9c17f13b81ba073b1",
+        "independent_cross_check_sha256": "5a359fe1596103daf6c5a757eca6d9df55d7a0f09ec7a8f64fa8cc99509d122a"
+      },
+      "continuous_wire": {
+        "status": "PASS",
+        "records": 202080002,
+        "stable_directions": 9962,
+        "loss": 0,
+        "duplicates": 0,
+        "reordered": 0,
+        "identity_discrepancies": 0,
+        "report_sha256": "5a0fcf30f31b038f70f02fb9b61dc055dacd5fcab62ae9bf181ff6e2e96848b2",
+        "audit_directory": "audit.FVeHHS6M",
+        "raw_result_gate_exit": 1
+      }
     }
   },
   "g729_early_ingress_diagnostic": {
