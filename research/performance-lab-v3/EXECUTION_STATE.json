@@ -1513,7 +1513,7 @@
     }
   },
   "rc1_g729_sealed_c1640": {
-    "classification": "PASS_EXECUTOR_PENDING_INDEPENDENT_AUDIT",
+    "classification": "PASS_CONTINUOUS_RTP_SEAL_AND_HOST_PENDING_MONOTONIC_REPLAY",
     "revision": "a6d34a019786f63a12fc632cc25160982ca692b3",
     "requested_calls": 1640,
     "window_seconds": 300,
@@ -1526,7 +1526,7 @@
     "executor_session": 41697,
     "audit_session": 31951,
     "audit_directory": "audit.6yWBZzrT",
-    "audit_gates_passed": ["manifest", "delete", "payload-1", "payload-2", "payload-3"],
+    "audit_gates_passed": ["manifest", "delete", "payload-1", "payload-2", "payload-3", "wire", "result"],
     "host_coverage": "PASS_LOCAL_AND_EXTERNAL",
     "rc1_seal_audit": "PASS",
     "calls_completed": 4692,
@@ -1537,11 +1537,17 @@
     "sip_p99_ms": 9.977,
     "rtp_directional_sample_p99_max_ms": 4.176,
     "residual_sessions": 0,
+    "rtp_records": 153897602,
+    "rtp_stable_directions": 9244,
+    "pre_bye_qualified_directions": 2712,
+    "pre_bye_minimum_ms": 140.045,
+    "pre_delete_minimum_ms": 140.505,
     "rtp_sample_packet_cap": 2000000,
     "rc1_seal": "26c429a69b8c953229c02621753d8da4eba14f1a2028afe91520bbe479a63ac1",
     "rc1_effective_config_sha256": "3403f4eefd724fcc925ad37d02d966bb40e404c3eee09bcede016dd244e93f37",
     "hashes": {
       "bridge/result.json": "2f0abc5211f19e7cd413980878c74e76741752930055522a82ec5d3b9dc0e7fa",
+      "audit.6yWBZzrT/wire.out": "98771ef6df910b57b9139c48d9a7a4eafa922ba7a3432d850f9bd00a9c136c76",
       "native-host-observations.tsv": "b26cd50a4251a2b5419d6ecb70864212bc9b1c3dc1f32c6778cffed4427e73e8",
       "native-external-host-observations.tsv": "eae3a17b8be987aab1c973baf7fba1f4fdb91cadeb45f332065a2928ba8596a3"
     },

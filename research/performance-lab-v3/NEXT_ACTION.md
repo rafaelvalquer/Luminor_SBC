@@ -1,6 +1,6 @@
 # Próxima ação
 
-Acompanhe a auditoria c1640/300 s a 10 CAPS na sessão 31951. O executor concluiu 4.692 chamadas e aprovou os recortes, com RTP p99 direcional de até 4,176 ms. O replay precisa confirmar a folga mínima de 20 ms e a integridade de toda a mídia. [Manifesto](EXECUTION_STATE.json)
+Acompanhe o replay monotônico do c1640/300 s a 10 CAPS na sessão 31951. Os sete gates convencionais, os monitores e o selo já passaram, com folga mínima de 140,045 ms antes de BYE. A janela de 30 minutos depende do veredito monotônico. [Manifesto](EXECUTION_STATE.json)
 
 O lançador `a9fbd6f4` está pronto para 30 minutos a 10 CAPS no Ryzen. Use 1.640 chamadas se a auditoria curta passar, ou 1.500 se o c1640 reprovar. O preflight de disco encontrou 792,31 GiB livres na raiz Linux e 576,18 GiB no volume do VHD do WSL. Estime novamente o espaço efetivo antes de iniciar e mantenha os pools e os critérios de qualidade da janela curta. [Procedimento](https://github.com/rafaelvalquer/Luminor_SBC/blob/a9fbd6f4/research/performance-lab-v3/candidate/README.md#alternativa-nativa-em-wsl2)
 
