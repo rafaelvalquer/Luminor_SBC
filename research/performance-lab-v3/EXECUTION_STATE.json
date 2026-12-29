@@ -1531,6 +1531,8 @@
     "retry_classification": "PASS_EXECUTOR_PENDING_INDEPENDENT_AUDIT",
     "retry_artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1500-w300-4x1-rc1-admission-20261229-115954",
     "retry_audit_session": 23282,
+    "retry_audit_directory": "audit.CCpk1f9y",
+    "retry_audit_gates_passed": ["manifest", "delete", "payload-1", "payload-2", "payload-3"],
     "retry_calls_completed": 4552,
     "retry_active_calls_avg": 1501.012,
     "retry_sbc_cpu_pct_four_vcpus": 48.667,

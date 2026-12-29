@@ -1,6 +1,6 @@
 # Próxima ação
 
-Acompanhe a auditoria independente na sessão 23282, na fila exclusiva do Ryzen. O executor aprovou c1500/300 s a 10 CAPS e concluiu 4.552 chamadas. A auditoria confere os sete gates, o replay monotônico SIP/NG/CDR, a cobertura do host e o selo. Compare o resultado com a referência `ec5e037c`, registrando as diferenças de pool, admissão e limite de recorte. [Manifesto](EXECUTION_STATE.json) · [Prova do pacote](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
+Acompanhe a auditoria independente na sessão 23282. O manifesto, os contadores de DELETE e os três recortes de payload passaram. Aguarde o replay contínuo, a verificação monotônica SIP/NG/CDR e as provas de cobertura do host e selo. Compare o resultado com a referência `ec5e037c`, registrando as diferenças de pool, admissão e limite de recorte. [Manifesto](EXECUTION_STATE.json) · [Prova do pacote](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
 
 Se a auditoria confirmar o c1500, execute o perfil nativo G.729 4×1 c1640/300 s a 10 CAPS no Ryzen com a revisão `a6d34a01`. Confira os pools 24000–32207 abaixo da faixa efêmera efetiva, mantenha o teto de 2 milhões por recorte e preserve o intervalo auditado de 20 ms antes de BYE e DELETE. Use a janela exclusiva e compare ao primeiro c1640 reprovado, mantendo o veredito anterior. [Perfil e comando](https://github.com/rafaelvalquer/Luminor_SBC/blob/a6d34a01/research/performance-lab-v3/candidate/README.md#alternativa-nativa-em-wsl2)
 

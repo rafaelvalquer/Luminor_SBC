@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A auditoria independente do c1500 selado está em execução. O manifesto, os contadores de DELETE e os três recortes de payload passaram. O replay lê a captura RTP contínua de 4,53 GB para verificar perdas, duplicações, reordenação e a folga antes de BYE e DELETE. A referência válida anterior permanece c1500/300 s a 10 CAPS no Ryzen. [Artefatos](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O perfil nativo experimental c1640 foi preparado em branch separada. Mantém quatro vCPUs, quatro shards, 10 CAPS, janela de 300 s e admissão selada. Usa 410 chamadas e reserva de 103 por instância nos pools 24000–32207. Passaram 40 testes offline e a revisão confirmou que os selos c1500 permanecem idênticos byte a byte. A carga de 1.640 depende do veredito da auditoria das 1.500. [Código](https://github.com/rafaelvalquer/Luminor_SBC/commit/a6d34a01)
 
 O executor aprovou a repetição G.729 4×1 c1500/300 s a 10 CAPS com admissão selada. Foram 4.552 concluídas, média de 1.501,012 ativas e zero resíduos. CPU no SBC de 48,667% das quatro vCPUs, gerador de 49,744%, RSS de 507,11 MiB, SIP p99 de 7,792 ms e RTP p99 direcional de até 2,988 ms nos recortes. A auditoria independente da mídia, SIP/NG, CDR, cobertura do host e selo aguarda a regressão de VLAN na fila exclusiva. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
