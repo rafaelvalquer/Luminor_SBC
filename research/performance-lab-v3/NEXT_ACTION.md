@@ -2,6 +2,8 @@
 
 Acompanhe a auditoria c1640/300 s a 10 CAPS na sessão 31951. O executor concluiu 4.692 chamadas e aprovou os recortes, com RTP p99 direcional de até 4,176 ms. O replay precisa confirmar a folga mínima de 20 ms e a integridade de toda a mídia. [Manifesto](EXECUTION_STATE.json)
 
+Na Hostinger, disco, trava e wrapper SIPp 3.7.7 passaram no preflight. Para comparar a RC.1 4×1 sob quatro vCPUs dedicadas ao SBC, qualifique um gerador externo e implante o executor monomodo em ambiente isolado. Preserve a campanha histórica local de duas vCPUs por grupo como referência separada. [Comparativo](results/CONSOLIDACAO-FINAL.md#hostinger-duas-vcpus-sbc-e-duas-para-geração)
+
 No c1640 da revisão `a6d34a01`, confira os pools 24000–32207 abaixo da faixa efêmera efetiva e o teto de 2 milhões por recorte. Audite o intervalo de 20 ms antes de BYE e DELETE e compare ao primeiro c1640 reprovado, preservando o veredito anterior. [Perfil e comando](https://github.com/rafaelvalquer/Luminor_SBC/blob/a6d34a01/research/performance-lab-v3/candidate/README.md#alternativa-nativa-em-wsl2)
 
 Antes de integrar a RC.1 às unidades de produção, valide a entrega do controle entre o executor genérico e a RC.1, incluindo o retorno explícito ao executor anterior. Preserve `recovery_required` em caso indeterminado. [Prova integrada](results/RC1-G729-PREFLIGHT.md#execução-administrativa-integrada)

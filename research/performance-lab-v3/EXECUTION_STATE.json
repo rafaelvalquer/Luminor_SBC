@@ -1507,6 +1507,8 @@
     "unit_tests_passed": 40,
     "executor_session": 41697,
     "audit_session": 31951,
+    "host_coverage": "PASS_LOCAL_AND_EXTERNAL",
+    "rc1_seal_audit": "PASS",
     "calls_completed": 4692,
     "active_calls_avg": 1641.012,
     "sbc_cpu_pct_four_vcpus": 52.482,
@@ -3530,6 +3532,21 @@
     "persistent_free_kib": 1343828,
     "free_inodes": 2212799,
     "cpu_credits_verified": false,
+    "load_started": false
+  },
+  "hostinger_rc1_campaign_preflight": {
+    "classification": "PASS_LOCAL_PREFLIGHT_PENDING_EXTERNAL_GENERATOR_AND_MONOMODE_RUNTIME",
+    "persistent_free_kib": 8938212,
+    "exclusive_lock_available": true,
+    "sipp_version": "3.7.7",
+    "sipp_executable_sha256": "0e5f7d9d62a4082284a998db52a18490ccb04cbb0e2e2f6bd31d09872e55a4ac",
+    "retained_suite_manifest_sha256": "ca2312b5fe1d7f56574a8350eeb319a4da22732bc3f6ecbc48a8741d972a1725",
+    "ssh_cgroup_effective_vcpus": [0, 1, 2, 3],
+    "ssh_cgroup_cpu_quota": "unlimited",
+    "idle_window_s": 30.001,
+    "idle_steal_pct_per_vcpu": [0.0, 0.067, 0.0, 0.067],
+    "external_generator_qualified": false,
+    "rc1_monomode_runner_in_retained_suite": false,
     "load_started": false
   },
   "hostinger_lab_cleanup_20261229": {

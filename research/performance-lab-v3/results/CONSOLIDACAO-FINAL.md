@@ -299,6 +299,8 @@ Em quatro vCPUs, os pontos completos aprovados do Bridge equivalem a 188 chamada
 
 O preflight confirma quatro vCPUs AMD EPYC 9355P, KVM e kernel Debian `6.12.118+deb13-amd64`. A remoção de quatro imagens temporárias de VM elevou o espaço livre em `/var/tmp` de 914.532 para 8.938.212 KiB, acima dos 2.319 MiB exigidos pelo Perfil F. A qualificação do gerador e a verificação do orçamento efetivo de CPU antecedem a comparação G.729. [Manifesto](../EXECUTION_STATE.json)
 
+A Hostinger passou no preflight de disco, exclusividade e execução do wrapper SIPp 3.7.7. Em 30 s sem carga, as quatro vCPUs efetivas da sessão SSH tiveram steal de 0 a 0,067%, sem quota de CPU na hierarquia observada. A comparação 4×1 exige um gerador externo qualificado, pois essas quatro vCPUs correspondem ao orçamento exclusivo do SBC no Ryzen. A suíte retida contém o executor de tráfego misto. O executor monomodo da RC.1 ainda precisa ser disponibilizado para o ensaio. O steal precisa ser medido durante cada braço, pois a amostra em repouso não representa a janela de carga. [Preflight e hashes](../EXECUTION_STATE.json)
+
 | Modalidade | Legado A a 10 CAPS | CPU e RSS no legado A | Qualidade amostral no legado | Candidata e situação |
 | --- | --- | --- | --- | --- |
 | Bridge | c2000, 3×1800 s | 82,776–88,143%, 301,76–316,69 MiB | SIP p99 30,473–137,038 ms. RTP p99 11,051–48,399 ms, zero perdas amostrais | Sem par monomodo da candidata. Gerador historicamente até 94,889% |

@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A Hostinger passou no preflight de disco, exclusividade e execução do wrapper SIPp 3.7.7. Em 30 s sem carga, as quatro vCPUs efetivas da sessão SSH tiveram steal de 0 a 0,067%, sem quota de CPU na hierarquia observada. A comparação 4×1 exige um gerador externo qualificado, pois essas quatro vCPUs correspondem ao orçamento exclusivo do SBC no Ryzen. A suíte retida contém o executor de tráfego misto. O executor monomodo da RC.1 ainda precisa ser disponibilizado para o ensaio. No Ryzen, os dois monitores e a reconstrução do selo c1640 passaram. O replay independente da mídia segue em fila. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 A limpeza autorizada na Hostinger removeu quatro imagens temporárias de VM de ensaios concluídos. O volume de `/var/tmp` passou de 914.532 para 8.938.212 KiB livres. O espaço agora supera os 2.319 MiB exigidos pelo Perfil F. A qualificação do gerador e a comparação com orçamento equivalente continuam pendentes. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O executor aprovou G.729 RC.1 4×1 c1640/300 s a 10 CAPS. Foram 4.692 concluídas, média de 1.641,012 ativas e zero sessões residuais. CPU do SBC de 52,482% das quatro vCPUs e do gerador de 51,120% em quatro CPUs próprias. RSS de 516,85 MiB, SIP p99 de 9,977 ms e RTP p99 direcional de até 4,176 ms. Os três recortes ficaram abaixo do teto e o kernel registrou zero descartes. O replay contínuo e monotônico segue pendente. A referência válida permanece c1500/300 s. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
