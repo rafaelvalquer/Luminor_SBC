@@ -109,6 +109,12 @@ A revisão `b5dd2cc1` executou c32/30 s a 10 CAPS no Ryzen com o Perfil F comple
 
 A captura monotônica também registrou o INVITE de partida, o 503 e o ACK. O replay validou a transação completa sem INVITE de saída ou OFFER NG e conciliou integralmente os 4.224 datagramas SIP, 1.152 pedidos NG e 1.152 respostas NG da carga com o PCAP original. Foram auditados 245.762 registros RTP, os três recortes de payload e as origens CDR. O replay publicado reproduziu o relatório byte a byte. A prova estabelece o arranque fechado e a abertura do artefato selado no laboratório. [Auditor](https://github.com/rafaelvalquer/Luminor_SBC/commit/b1cc0853)
 
+## Bancada systemd e perfil 1×4 de retorno
+
+Uma VM Debian descartável com kernel 6.12.122 iniciou systemd 257 como PID 1 sob QEMU 10.0.13. A VM iniciou sem NIC, a unidade de prova usou somente loopback em sua rede privada e os serviços de produto estavam ausentes. O marcador passou no console serial e a VM desligou normalmente. O primeiro boot gravou o mesmo resultado no disco, mas o lançador saiu com erro porque a saída da unidade estava no journal e não no console. A repetição incluiu as duas fontes de evidência. Depois dela, a revisão independente restringiu os nomes de entrada para evitar ambiguidades no `debugfs` e no QEMU. [Lançador](https://github.com/rafaelvalquer/Luminor_SBC/commit/d6872d17) · [Hashes](../EXECUTION_STATE.json)
+
+O perfil de retorno G.729 1×4 recebeu um selo próprio com arranque fechado. Os quatro trunks usam set 50 e NG 22250, com quatro CPUs e pool RTP 24000–31499. O `opensips -C` aprovou a configuração com CDR e o selo 4×1 anterior foi reproduzido byte a byte. Os pools e o NG 22250 se sobrepõem, então a troca precisa confirmar que as unidades da revisão anterior pararam antes de iniciar a nova. A prova 1×4 nesta etapa cobre o artefato e o parser. [Código](https://github.com/rafaelvalquer/Luminor_SBC/commit/546093d2) · [Hashes](../EXECUTION_STATE.json)
+
 ## Ativação e rollback pendentes de ensaio
 
 Preserve a revisão ativa, os hashes dos artefatos, o mapa de trunks e sets e a configuração de serviços do controle. No Debian descartável, gere e valide a revisão candidata com o compilador de trunks e `opensips -C`. Confirme as interfaces, as portas e a afinidade efetiva antes de admitir chamadas. O opt-in deve selecionar a topologia por revisão e manter o mesmo set para as pernas do diálogo.

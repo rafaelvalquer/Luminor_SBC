@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| RC.1, VM systemd e artefato de retorno 1×4 | PASS de bancada e parser | PID 1 systemd, unidade com loopback isolado, desligamento limpo. Perfil fechado 1×4 selado com CDR. Troca de serviços pendente. [Pré-requisitos](results/RC1-G729-PREFLIGHT.md#bancada-systemd-e-perfil-14-de-retorno) |
 | RC.1 G.729 selada, arranque fechado e abertura | PASS funcional c32/30 s | 503 e ACK confirmados no sidecar. Abriu após quatro NG prontos. 384 chamadas, RTP/CDR e drenagem aprovados. [Canário](results/RC1-G729-PREFLIGHT.md#canário-g729-com-abertura-após-prontidão) |
 | RC.1 G.729, selo com admissão fechada | PASS de selo, overlay CDR e parser | Hash de cfgutils fixado; selo histórico reproduzido. Abertura em runtime pendente. [Evidência](results/RC1-G729-PREFLIGHT.md#selo-g729-com-admissão-fechada) |
 | RC.1, fechamento de admissões 4×1 | PASS funcional em Bridge PCMA | 503 e ACK com INVITE registrado no TM, sem encaminhamento ou oferta NG. Quatro diálogos preservaram RTP e drenaram por BYE. [Evidências](results/RC1-G729-PREFLIGHT.md#fechamento-com-quatro-diálogos-ativos) |

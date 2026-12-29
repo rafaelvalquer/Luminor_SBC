@@ -1494,6 +1494,34 @@
       "corrected_audit_rtp_directional_p99_ms": 20.744
     }
   },
+  "rc1_systemd_and_rollback_preflight": {
+    "classification": "PASS_SYSTEMD_VM_AND_CLOSED_1X4_PARSE",
+    "guest": {
+      "revision": "d6872d17277b795b8b0fef04d3f791c44c5809b4",
+      "evidence_path": "/var/tmp/luminor-rc1-systemd-qualify.20261229-102644",
+      "systemd_version": "257.13-1~deb13u1",
+      "kernel": "6.12.122+deb13-amd64",
+      "qemu_version": "10.0.13",
+      "no_virtual_nic": true,
+      "unit_loopback_only": true,
+      "clean_poweroff": true,
+      "qualified_sha256": "2ed72c5c7dcedde02b769d155bdff9f55c949bc09ed6e3bccd626130dcd6d32c",
+      "serial_sha256": "56770b396f97cdcaa5838e25a262c1653fc25d021043773d0f5b1e79971b3a39",
+      "inputs_manifest_sha256": "2fab2dd296cce6d6cfc8ec7d4c19657c7c6c79dc8389d7832382138832f0e9cf"
+    },
+    "control": {
+      "revision": "546093d26bfdb403c90109b53221d5c59f90fb2b",
+      "evidence_path": "/var/tmp/luminor-rc1-g729-control-seal.OlXQUI4t",
+      "admission": "closed",
+      "ng_port": 22250,
+      "rtp_ports": [24000, 31499],
+      "sealed_sha256": "0483ebc261baa9935654ed4e36dab9ab05869837c5f9d9623716f1f4d1de85f4",
+      "manifest_sha256": "6451a6b61b97292a3679609a41c2e300ed61eb67ce3ea4eac121c6af5c2eec1e",
+      "effective_sha256": "df58a3aff5d03a1dcc561fae765664f1a0ce7a865ad84435dcf21a7ae7d95951",
+      "parser_log_sha256": "16f17fd4b27092db90b9044dd536f045b0b9c4443e47e52855aca83e5a56f75d",
+      "prior_4x1_seal_reproduced_exactly": true
+    }
+  },
   "rc1_g729_sealed_gate_canary": {
     "classification": "PASS_FUNCTIONAL_SEALED_G729_AND_STARTUP_REFUSAL",
     "revision": "b5dd2cc1c7b7b81388c4bd115a5488482ce2e26b",

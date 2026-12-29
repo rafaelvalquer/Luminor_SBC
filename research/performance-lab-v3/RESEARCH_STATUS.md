@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A VM Debian sem NIC comprovou systemd 257, rede privada da unidade e desligamento limpo. O artefato de retorno 1×4 já inicia fechado e passou no parser com CDR. A próxima etapa aplica e restaura as duas gerações completas sob systemd. [Preflight](results/RC1-G729-PREFLIGHT.md#bancada-systemd-e-perfil-14-de-retorno)
+
 O canário da RC.1 G.729 selada passou no Ryzen a c32/30 s e 10 CAPS. Confirmou recusa SIP no arranque, abertura pelo MI após prontidão dos quatro NG e 384 chamadas concluídas com RTP e CDR auditados. O próximo gate é ativação e compensação sob systemd. [Canário](results/RC1-G729-PREFLIGHT.md#canário-g729-com-abertura-após-prontidão)
 
 O selo G.729 opt-in já incorpora o bloqueio sem pausa e o hash de cfgutils. A configuração efetiva com CDR passou no parser e o selo anterior foi reproduzido byte a byte. A próxima prova verifica a abertura via MI e o canário G.729. [Preflight](results/RC1-G729-PREFLIGHT.md#selo-g729-com-admissão-fechada)

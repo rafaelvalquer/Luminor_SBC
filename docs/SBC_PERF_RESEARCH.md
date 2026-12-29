@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A VM de homologação local passou no preflight de systemd 257 como PID 1 e na prova de rede privada sem NIC. O selo de retorno G.729 1×4 com admissão inicialmente fechada passou no parser e preservou o selo 4×1 anterior. O canário G.729 4×1 mantém p99 RTP direcional de 0,362 ms e RSS de 380,73 MiB a c32/30 s e 10 CAPS. O próximo passo é trocar gerações sob systemd e testar compensação. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)
+
 O G.729 4×1 selado iniciou fechado, recusou um INVITE com 503 e abriu após a prontidão dos quatro NG. O canário de 32 chamadas por 30 s a 10 CAPS concluiu 384 chamadas, com p99 SIP de 2,078 ms, p99 RTP direcional de 0,362 ms e RSS de 380,73 MiB. SIP/NG, mídia, CDR, drenagem e cobertura do host passaram no replay. A capacidade experimental de referência continua c1500/300 s a 10 CAPS. A próxima ação é validar a transição e a compensação sob systemd. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O bloqueio de admissão sem pausa foi incluído no selo G.729 opt-in em `92edfa23`. O preflight reproduziu o selo anterior byte a byte e o OpenSIPS 3.6.10 aceitou a configuração nova com CDR. Falta provar a abertura via MI privado, após a prontidão dos quatro NG, no canário funcional G.729. O resultado de capacidade vigente da candidata segue c1500/300 s a 10 CAPS, com p99 RTP direcional de 2,437 ms, CPU SBC de 49,708% e RSS de 500,27 MiB. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)

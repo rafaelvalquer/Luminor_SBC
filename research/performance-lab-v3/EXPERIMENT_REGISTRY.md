@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-RYZEN-RC1-SYSTEMD-ROLLBACK-PREFLIGHT | PASS de pré-requisitos | Debian systemd sem NIC e controle 1×4 fechado aprovados. Ativação e compensação pendentes. [Evidência](results/RC1-G729-PREFLIGHT.md#bancada-systemd-e-perfil-14-de-retorno) |
 | FULL-SBC-RYZEN-RC1-G729-SEALED-GATE-CANARY | PASS funcional | Arranque fechado atestado no MI e comprovado no replay SIP. Abertura com quatro NG prontos. 384 chamadas auditadas e zero resíduos. [Evidência](results/RC1-G729-PREFLIGHT.md#canário-g729-com-abertura-após-prontidão) |
 | FULL-SBC-RYZEN-RC1-G729-ADMISSION-SEAL | PASS offline | Gate e módulo vinculados ao selo opt-in. Overlay CDR e parser aceitos no Debian. [Evidência](results/RC1-G729-PREFLIGHT.md#selo-g729-com-admissão-fechada) |
 | FULL-SBC-RYZEN-RC1-ADMISSION-FENCE | PASS funcional em Bridge PCMA | 503/ACK com INVITE no TM, ausência de oferta NG, amostra RTP íntegra nos quatro diálogos e drenagem em zero. [Evidências](results/RC1-G729-PREFLIGHT.md#fechamento-com-quatro-diálogos-ativos) |
