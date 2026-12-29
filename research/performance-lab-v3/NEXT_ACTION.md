@@ -1,5 +1,7 @@
 # Próxima ação
 
+A auditoria independente aprovou PCMU 2×2 c800/90 s a 10 CAPS. Foram 1.752 concluídas, média de 801,017 ativas, zero resíduos, 28.032.002 registros RTP conciliados, SIP/NG e CDR aprovados. O p99 RTP direcional foi de 2,720 ms e a CPU do SBC de 30,368% das quatro vCPUs. O próximo ensaio é PCMA c1248/150 s, entre os patamares c1000 aprovado e c1500 reprovado. [Manifesto](EXECUTION_STATE.json)
+
 O PCMA 2×2 c1500/180 s concluiu 3.352 chamadas e drenou a zero. O primeiro recorte íntegro registrou p99 RTP direcional de 11,790/8,476 ms, acima dos 5 ms. CPU SBC de 50,647% das quatro vCPUs, gerador de 50,236%, RSS de 428,47 MiB e zero descartes na captura contínua. O maior patamar PCMA aprovado continua c1000/120 s. O PCMU c800 está na fila para refinar seu limite. [Manifesto](EXECUTION_STATE.json)
 
 O replay confirmou G.711 PCMA 2×2 c1000/120 s a 10 CAPS. A rodada concluiu 2.252 chamadas e drenou a zero. Foram conciliados 45.040.002 registros RTP em 4.362 direções estáveis, além de SIP/NG, CDR e os monitores. P99 de 1,156 ms, CPU SBC de 37,788% das quatro vCPUs e RSS de 387,63 MiB. O PCMA avança a c1500/180 s. PCMU c1000 ultrapassou o gate RTP e será refinado em c800/90 s. [Manifesto](EXECUTION_STATE.json)

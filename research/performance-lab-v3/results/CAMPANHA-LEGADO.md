@@ -122,7 +122,7 @@ Em c1500/180 s, a auditoria conciliou 100.560.002 registros RTP em 6.564 direç�
 
 ## G.711 2×2 · evolução para 1.000 chamadas
 
-Os dois perfis mantiveram média de 1.001,017 ativas, concluíram 2.252 chamadas a 10 CAPS durante 120 s e drenaram a zero. O PCMA teve p99 RTP direcional de até 1,156 ms, CPU SBC de 37,788% de quatro vCPUs, RSS de 387,63 MiB e aprovação na auditoria de 45.040.002 registros RTP, SIP/NG e CDR. O PCMU usou 34,076% de CPU SBC e 396,07 MiB de RSS, e seu primeiro recorte excedeu 5 ms, com p99 de ida de 6,311 ms. Os recortes de ambas as rodadas ficaram sem SR/RR. Em 1.500 chamadas por 180 s, o PCMA manteve todas as chamadas e drenou a zero, com CPU de 50,647%. O primeiro recorte íntegro excedeu o limite de 5 ms, com p99 de 11,790 ms. O PCMU refina em 800. [Manifestos](../EXECUTION_STATE.json)
+Os dois perfis mantiveram média de 1.001,017 ativas, concluíram 2.252 chamadas a 10 CAPS durante 120 s e drenaram a zero. O PCMA teve p99 RTP direcional de até 1,156 ms, CPU SBC de 37,788% de quatro vCPUs, RSS de 387,63 MiB e aprovação na auditoria de 45.040.002 registros RTP, SIP/NG e CDR. O PCMU usou 34,076% de CPU SBC e 396,07 MiB de RSS, e seu primeiro recorte excedeu 5 ms, com p99 de ida de 6,311 ms. Os recortes de ambas as rodadas ficaram sem SR/RR. Em 1.500 chamadas por 180 s, o PCMA manteve todas as chamadas e drenou a zero, com CPU de 50,647%. O primeiro recorte íntegro excedeu o limite de 5 ms, com p99 de 11,790 ms. O PCMU 2×2 passou em 800 chamadas por 90 s, com 1.752 concluídas, p99 RTP de 2,720 ms e CPU SBC de 30,368%. Os replays de SIP/NG, RTP e CDR passaram. [Manifestos](../EXECUTION_STATE.json)
 
 ## Gráficos
 
