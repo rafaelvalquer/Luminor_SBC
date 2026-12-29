@@ -67,8 +67,8 @@ def reject_observed_host_contention(path, window, *, require_coverage=False, nat
             raise ValueError(f"{path}: observação nativa incompleta ou concorrente nos limites da janela")
 
 
-def clock_identity(run, result, result_hash):
-    report = read_json(run / "clock-audit.json")
+def clock_identity(run, result, result_hash, *, report_path=None):
+    report = read_json(report_path or run / "clock-audit.json")
     protocol = read_json(run / "clock-control/protocol-report.json")
     binding = report["original_capture_binding"]
     media = report["supplemental_media"]
@@ -230,8 +230,11 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
             "cdr_nice": full.get("cdr_nice", 0),
         }
     identity["has_clock_sidecar"] = (run / "clock-control").is_dir()
-    if native or require_clock or (run / "clock-audit.json").is_file():
-        identity["clock_control"] = clock_identity(run, result, digest(bridge_path))
+    clock_report = audit / "clock-audit.json"
+    if not clock_report.is_file():
+        clock_report = run / "clock-audit.json"
+    if native or require_clock or clock_report.is_file():
+        identity["clock_control"] = clock_identity(run, result, digest(bridge_path), report_path=clock_report)
     row = result["metrics_row"]
     if row["ng_calls_after_bye"] or row["active_avg"] <= 0 or row["caps_observed"] <= 0:
         raise ValueError(f"{audit}: concorrência, CAPS ou drenagem inválidos")

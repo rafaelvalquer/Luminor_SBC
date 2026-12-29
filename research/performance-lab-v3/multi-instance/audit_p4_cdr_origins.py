@@ -7,11 +7,11 @@ import json
 from pathlib import Path
 import sys
 
-from audit_delete_rtp_counters import _ipv4_udp, _iter_pcap, evidence
+from audit_delete_rtp_counters import _ipv4_udp, _iter_pcap, evidence, media_codecs
 from bridge_capture import media_address
 from bridge_config import SBC_IP
 from p4_cdr import parse_journal_record
-from scenarios import CODEC_PROFILE, P4_CODEC_BY_MODE
+from scenarios import CODEC_PROFILE
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "opensips"))
 from audit_sip_ng_teardown import leg, parse_sip
@@ -37,7 +37,9 @@ def reconcile_origins(directory, result, records, verified_sessions, hashes):
         stream.seek(0)
         journal_origins = {parse_journal_record(line.rstrip(b"\n"))[1]["origin"] for line in stream}
 
-    media = CODEC_PROFILE[P4_CODEC_BY_MODE[result["mode"]]]
+    label, peer_codec = media_codecs(result)
+    media = CODEC_PROFILE[label.decode().removesuffix("/8000")]
+    caller_ips = {shard["uac_ip"] for shard in result["parameters"]["shards"]} if peer_codec else set()
     sdp_parser = None if media["pt"] == 8 else partial(
         media_address, payload_type=media["pt"], rtpmap=media["rtpmap"])
     inbound = defaultdict(list)
@@ -45,6 +47,10 @@ def reconcile_origins(directory, result, records, verified_sessions, hashes):
         datagram = _ipv4_udp(raw, kind)
         if datagram is None:
             raise ValueError("datagrama inválido na captura SIP/NG")
+        # O origin do journal é exclusivamente o Call-ID da perna de entrada.
+        # A perna de saída transcodificada já é verificada no replay SIP/NG.
+        if peer_codec and (datagram[1] if datagram[0] == SBC_IP else datagram[0]) not in caller_ips:
+            continue
         if message := parse_sip(frame, at, datagram, sdp_parser=sdp_parser):
             inbound[message.call].append(message)
     call_origins = set()
