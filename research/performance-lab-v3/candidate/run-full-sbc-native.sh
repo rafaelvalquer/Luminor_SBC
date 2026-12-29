@@ -30,6 +30,9 @@ if [[ ! $2 =~ ^[1-9][0-9]{0,3}$ ]] || (( $2 % shard_count != 0 )); then
 fi
 udp_diagnostic=${LUMINOR_NATIVE_UDP_STAGE_DIAGNOSTIC:-0}
 cdr_nice=${LUMINOR_NATIVE_CDR_NICE:-0}
+rc1_ports=${LUMINOR_NATIVE_RC1_PORTS:-0}
+[[ $rc1_ports == 0 || ( $rc1_ports == 1 && $1 == passthrough_g729 && $4 == 4 &&
+   $5 == 10 && $shard_count == 4 && $udp_diagnostic == 0 && -n $external ) ]]
 if [[ $cdr_nice != 0 ]] &&
    [[ $cdr_nice != 5 || $1 != passthrough_g729 || $4 != 4 || $5 != 10 || $udp_diagnostic != 0 || -z $external ]]; then
     printf '%s\n' 'O ajuste de prioridade CDR exige G.729 4×1 a 10 CAPS, sem sonda e com observação externa.' >&2
@@ -58,6 +61,13 @@ fi
 [[ $(readlink /proc/self/ns/net) != "$LUMINOR_NATIVE_PARENT_NET" ]]
 [[ $(ip -o link show | awk -F': ' '{print $2}') == lo ]]
 [[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
+if [[ $rc1_ports == 1 ]]; then
+    read -r ephemeral_min ephemeral_max < /proc/sys/net/ipv4/ip_local_port_range
+    if (( ephemeral_min <= 31503 && ephemeral_max >= 24000 )); then
+        printf '%s\n' 'Os pools da RC.1 sobrepõem a faixa efêmera efetiva do namespace.' >&2
+        exit 2
+    fi
+fi
 for process in sipp opensips rtpengine qemu-system-x86; do
     if pgrep -x "$process" >/dev/null; then
         printf 'Bancada ocupada por %s\n' "$process" >&2
@@ -75,6 +85,7 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
     printf 'udp_stage_diagnostic %s\n' "$udp_diagnostic"
     if [[ $shard_count != 8 ]]; then printf 'shard_count %s\n' "$shard_count"; fi
     if [[ $cdr_nice != 0 ]]; then printf 'cdr_nice %s\n' "$cdr_nice"; fi
+    if [[ $rc1_ports == 1 ]]; then printf 'rc1_ports 24000–31503\n'; fi
     sha256sum "$here/run-full-sbc-native.sh" "$evidence/runner.sh" "$sipp" "$runtime/SHA256SUMS"
     sha256sum "$services"/{admin-bootstrap,cdr-spool,management-api,node-agent}
     sha256sum "$console/dist/index.html" "$console/node_modules/playwright/package.json"
@@ -230,7 +241,7 @@ enter sbc "$sbc_cpus" \
     LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
     LUMINOR_DOCKER_ROTATE_RELAY_CPUS=0 LUMINOR_DOCKER_SIP_PROCESS_ORDER=0 LUMINOR_DOCKER_NG_DIAGNOSTIC=0 \
-    LUMINOR_DOCKER_P4_CDR_NICE="$cdr_nice" "${diagnostic_env[@]}" \
+    LUMINOR_DOCKER_P4_CDR_NICE="$cdr_nice" LUMINOR_DOCKER_P4_RC1_PORTS="$rc1_ports" "${diagnostic_env[@]}" \
     /bin/bash /evidence/runner.sh "$@" > "$evidence/executor.log" 2>&1 &
 trial_pid=$!
 trial_status=0

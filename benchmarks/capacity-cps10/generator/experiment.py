@@ -617,6 +617,7 @@ def main() -> int:
                         help="agrupa os sockets no mesmo set para seleção nativa do OpenSIPS")
     parser.add_argument("--p4-rotate-relay-cpus", action="store_true",
                         help="gira apenas as afinidades RTPengine no diagnóstico Bridge 4×1")
+    parser.add_argument("--p4-rc1-ports", action="store_true", help="usa os pools fixos da candidata RC.1 G.729")
     parser.add_argument("--p4-port-reserve-pct", type=int, default=25,
                         help="reserva RTP do laboratório P4 por instância (0 a 100%%, padrão 25%%)")
     parser.add_argument("--strict-measurement", action="store_true",
@@ -731,6 +732,11 @@ def main() -> int:
     if args.p4_full_services and (mode not in P4_MODES or args.p4_instances not in (1, 2, 4)
                                   or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) != 4):
         parser.error("--p4-full-services exige P4 por trunk sem transcodificação com quatro CPUs do SBC")
+    if args.p4_rc1_ports and (
+        mode != "passthrough_g729" or not args.p4_full_services or args.p4_instances != 4
+        or args.caps != 10 or args.bridge_engine_sched
+    ):
+        parser.error("--p4-rc1-ports exige G.729 4×1 completo a 10 CAPS sem sonda de escalonamento")
     if args.p4_cdr_nice and (mode != "passthrough_g729" or not args.p4_full_services
                              or args.p4_instances != 4 or args.caps != 10 or args.bridge_engine_sched):
         parser.error("--p4-cdr-nice exige G.729 completo 4×1 a 10 CAPS sem sonda de escalonamento")
@@ -775,7 +781,7 @@ def main() -> int:
         try:
             p4_layout = capacity_layout(
                 relay_cpus, args.p4_instances, args.calls, native=args.p4_native_selection,
-                port_reserve_pct=args.p4_port_reserve_pct, shards=args.shards)
+                port_reserve_pct=args.p4_port_reserve_pct, shards=args.shards, rc1_ports=args.p4_rc1_ports)
         except ValueError as exc:
             parser.error(str(exc))
         args.shards = p4_layout.shard_count
@@ -981,6 +987,8 @@ def main() -> int:
         cfg_path.write_text(p4_layout.render(cfg_path.read_text(encoding="utf-8")), encoding="utf-8")
         result["p4"] = p4_layout.evidence()
         result["p4"]["port_reserve_pct"] = args.p4_port_reserve_pct
+        if args.p4_rc1_ports:
+            result["p4"]["rc1_ports"] = True
     if rc2:
         # O modulo rtpengine faz health-check de todos os sockets declarados.
         # Remove o socket RC.2 nao utilizado nesta rodada para nao desabilitar

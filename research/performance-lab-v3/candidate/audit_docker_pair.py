@@ -191,6 +191,7 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
         "kernel": environment["kernel"], "cpu_model": environment["cpu_model"],
         "cpuset": cpu["cpus_allowed"], "cgroup": limits, "selection": result["p4"]["selection"],
         "port_reserve_pct": result["p4"].get("port_reserve_pct", 25),
+        "rc1_ports": result["p4"].get("rc1_ports", False),
         "runner_sha256": digest(run / "runner.sh"),
         "recorder": {key: recorder.get(key) for key in ("format", "cpu", "compression_cpu", "snaplen", "filter", "argv")},
         "quiet_ms": schedule.get("rtp_quiet_ms", 0), "fixtures": result["fixtures"],

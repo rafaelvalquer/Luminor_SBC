@@ -27,16 +27,22 @@ class CapacityLayout:
 
 
 def capacity_layout(cpus: list[int], instances: int, calls: int, *, native: bool = False,
-                    port_reserve_pct: int = 25, shards: int | None = None) -> CapacityLayout:
+                    port_reserve_pct: int = 25, shards: int | None = None,
+                    rc1_ports: bool = False) -> CapacityLayout:
     shards = len(cpus) if shards is None else shards
     if shards not in (4, 8) or instances not in (1, 2, 4, 8) or shards % instances or calls < shards or calls % shards:
         raise ValueError("P4 exige quatro ou oito shards, distribuídos igualmente entre instâncias e chamadas")
     if native and instances < 2:
         raise ValueError("a seleção nativa exige dois ou mais sockets no set")
     planned = allocate(cpus, instances, calls, reserve_pct=port_reserve_pct)
+    media_plan = planned
+    if rc1_ports:
+        if len(cpus) != 4 or instances != 4 or native or shards != 4 or calls > 1500 or port_reserve_pct != 25:
+            raise ValueError("os pools da RC.1 exigem 4×1 por trunk, quatro shards e reserva de 25% até 1.500 chamadas")
+        media_plan = allocate(cpus, instances, 1500, first=24000, last=31503, reserve_pct=port_reserve_pct)
     daemons = tuple(
         Daemon(50 if native else row["set"], row["ng_port"], row["port_min"], row["port_max"], tuple(row["cpus"]))
-        for row in planned["instances"]
+        for row in media_plan["instances"]
     )
     return CapacityLayout(
         daemons, {f"pbx_{index}": daemons[index % instances].set_id for index in range(shards)},

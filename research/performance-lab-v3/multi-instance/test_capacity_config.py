@@ -61,6 +61,20 @@ class CapacityLayoutTest(unittest.TestCase):
         self.assertEqual([(daemon.port_min, daemon.port_max) for daemon in expanded.daemons],
                          [(32000, 32511), (32512, 33023)])
 
+    def test_rc1_keeps_full_media_pools_during_a_functional_canary(self):
+        cpus = [16, 18, 20, 22]
+        canary = capacity_layout(cpus, 4, 32, rc1_ports=True)
+        full = capacity_layout(cpus, 4, 1500, rc1_ports=True)
+        self.assertEqual(canary.daemons, full.daemons)
+        self.assertEqual(list(canary.targets.values()), [8] * 4)
+        self.assertEqual(list(full.targets.values()), [375] * 4)
+        self.assertEqual([(d.port_min, d.port_max) for d in full.daemons],
+                         [(24000, 25875), (25876, 27751), (27752, 29627), (29628, 31503)])
+        with self.assertRaises(ValueError):
+            capacity_layout(cpus, 2, 32, rc1_ports=True)
+        with self.assertRaises(ValueError):
+            capacity_layout(cpus, 4, 1504, rc1_ports=True)
+
     def test_native_shares_a_set_without_changing_pools_or_workers(self):
         base = "\n".join((SOCKET, "    # END ingress policy", "    # END destination policy",
                           ENGAGE, INIT, ""))

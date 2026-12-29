@@ -11,6 +11,7 @@ rtp_sample_packets=${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-800000}
 [[ $rtp_sample_packets =~ ^[1-9][0-9]{5,6}$ ]]
 ((rtp_sample_packets >= 800000 && rtp_sample_packets <= 2000000))
 port_reserve=${LUMINOR_DOCKER_P4_PORT_RESERVE_PCT:-}
+rc1_ports=${LUMINOR_DOCKER_P4_RC1_PORTS:-0}
 shard_count=${LUMINOR_DOCKER_P4_SHARD_COUNT:-4}
 full=${LUMINOR_DOCKER_P4_FULL:-0}
 sipp_sha256=${LUMINOR_DOCKER_SIPP_SHA256:-}
@@ -34,6 +35,7 @@ sip_order=${LUMINOR_DOCKER_SIP_PROCESS_ORDER:-0}
 [[ $quiet == 0 || ( $quiet == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ $sample_guard == 0 || ( $sample_guard == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 [[ -z $port_reserve || $profile != standard-c16 ]]
+[[ $rc1_ports == 0 || ( $rc1_ports == 1 && $machine == ryzen-wsl2-native && $profile == passthrough_g729 ) ]]
 [[ $shard_count == 4 || ( $shard_count == 8 && $profile != standard-c16 ) ]]
 [[ $full == 0 || ( $full == 1 && $profile != standard-c16 && ${LUMINOR_DOCKER_WIRE:-0} == 1 ) ]]
 if [[ -n $sipp_sha256 ]]; then
@@ -61,6 +63,7 @@ elif [[ ( $# == 4 || $# == 5 ) && ( $profile == bridge || $profile == passthroug
             $caps == 10 && $sched_diagnostic == 0 ]]
         mode_args+=(--p4-cdr-nice "$cdr_nice")
     fi
+    if [[ $rc1_ports == 1 ]]; then mode_args+=(--p4-rc1-ports); fi
     if [[ -n $port_reserve ]]; then mode_args+=(--p4-port-reserve-pct "$port_reserve"); fi
     if [[ $quiet == 1 ]]; then mode_args+=(--p4-rtp-quiet); fi
     if [[ $sample_guard == 1 ]]; then mode_args+=(--p4-sample-guard); fi
