@@ -3023,6 +3023,8 @@ Use a [matriz de aceite](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v0
 
 O relatório de qualificação vincula as provas de distribuição, os avisos de licença, o SBOM e o histórico de codecs aos manifestos que passaram cada teste. A seção 50 exige a composição integral na candidata de entrega. [Resultados das candidatas](docs/installation/v0.1.0-qualification-report.md)
 
+O manifesto interno `fdc94b59` reúne provas de instalação por SSH, Console 2.0, publicação, continuidade de telefonia, restauração e empacotamento. Os critérios abaixo conservam na matriz a topologia e o escopo de cada ensaio. A promoção externa depende da conclusão dos controles da topologia candidata. [Prova integrada](docs/installation/v0.1.0-qualification-report.md#ssh-console-política-e-recuperação-em-fdc94b59) · [Notas da candidata](CHANGELOG.md#v010--candidata-interna-fdc94b59)
+
 1. Provisionar uma VM Debian Linux Minimal limpa.
 2. Acessar o servidor via SSH.
 3. Executar o instalador automatizado.

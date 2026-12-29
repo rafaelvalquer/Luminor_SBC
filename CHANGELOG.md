@@ -1,27 +1,25 @@
 # Histórico de versões
 
-## v0.1.0 · candidata interna 85ad1e3f
+## v0.1.0 · candidata interna fdc94b59
 
 ### Telefonia e mídia
 
-- Integra OpenSIPS 3.6 LTS com B2BUA, RTPengine e políticas de roteamento publicadas pelo plano administrativo. O ensaio integrado confirmou manipulação de números, failover após SIP 503, rollback e continuidade de uma chamada durante a parada da API, do Node Agent e do PostgreSQL. [Ensaio integrado](docs/installation/v0.1.0-qualification-report.md#ssh-console-e-recuperação-no-ensaio-integrado-de-85ad1e3f)
-- Valida PCMA e PCMU com transcodificação fixa para G.729, SDP nas duas pernas, RTP e RTCP bidirecionais e retorno à ponte G.711 após rollback. A ordem RTP após renegociação PCMU ↔ G.729 conserva um critério próprio na matriz. [Prova das chamadas de oferta inicial](docs/installation/v0.1.0-qualification-report.md#chamadas-g711-e-g729-no-manifesto-85ad1e3f)
-- Valida PCMA ↔ Opus nas duas orientações, com renegociação, RTP, RTCP e associação de listeners nomeados ao SIP Ladder. [Chamadas e ciclo de rollback](docs/installation/v0.1.0-qualification-report.md#pcma-e-opus-com-listeners-nomeados-em-85ad1e3f)
-- Valida SIP mTLS e mídia RTP em endereços separados após restauração e reboot. A chamada de controle confirmou TLS 1.3 nas duas pernas SIP, RTP bilateral e SIP Ladder. [Prova em duas VMs](docs/installation/restored-clean-debian13.md#restauração-mtls-e-endereços-sip-e-rtp-em-85ad1e3f)
-
-- Valida PCMA sobre SRTP nas duas pernas de uma chamada mTLS 1.3 entre redes privadas roteadas. A captura confirmou ancoragem no SBC, áudio bidirecional e remoção da sessão após BYE. [Prova instalada](docs/installation/v0.1.0-qualification-report.md#mtls-e-srtp-em-redes-privadas-roteadas)
-
-- Valida DTMF RFC 4733 direto em SRTP. A conversão com SIP INFO reproduziu SIP 503 sob a admissão W2 nos dois arranjos de perna e bloqueia a homologação dessa funcionalidade. [Provas e hashes](docs/installation/v0.1.0-qualification-report.md#conversão-dtmf-sob-admissão-de-codecs)
+- Integra OpenSIPS 3.6 LTS com B2BUA, RTPengine e políticas de roteamento publicadas pelo plano administrativo. O ensaio integrado confirmou manipulação de números, failover após SIP 503, rollback e continuidade de uma chamada durante a parada da API, do Node Agent e do PostgreSQL. [Ensaio integrado](docs/installation/v0.1.0-qualification-report.md#ssh-console-política-e-recuperação-em-fdc94b59)
+- Valida PCMA e PCMU com transcodificação fixa para G.729, RTP e RTCP bidirecionais e retorno à ponte G.711 após rollback. A ordem RTP após renegociação PCMU ↔ G.729 conserva um critério próprio na matriz. [Prova das chamadas de oferta inicial](docs/installation/v0.1.0-qualification-report.md#conversão-g711-e-g729-em-fdc94b59)
+- Valida PCMA ↔ Opus nas duas orientações, com renegociação, RTP, RTCP e associação de listeners nomeados ao SIP Ladder. [Chamadas e ciclo de rollback](docs/installation/v0.1.0-qualification-report.md#pcma-e-opus-com-listeners-nomeados-em-fdc94b59)
+- Valida SIP mTLS e mídia RTP em endereços separados após restauração e reboot. A chamada de controle confirmou TLS 1.3 nas duas pernas SIP, RTP bilateral e SIP Ladder. [Prova em duas VMs](docs/installation/restored-clean-debian13.md#restauração-mtls-e-endereços-sip-e-rtp-em-fdc94b59)
+- Corrige a conversão DTMF SIP INFO ↔ RFC 4733 no W2. O ensaio confirmou dígitos e duração com SIP INFO em cada perna, áudio PCMA autenticado sobre SRTP e remoção da sessão depois do BYE. [Prova instalada](docs/installation/v0.1.0-qualification-report.md#conversão-dtmf-instalada-no-manifesto-fdc94b59)
 
 ### Administração e observabilidade
 
 - Integra Management API, Node Agent, Console 2.0 e `luminorctl`. A CLI consulta o estado do cluster PostgreSQL efetivo. A validação local confirmou RBAC, TOTP e revogação de sessões. [API](docs/installation/management-api.md) · [CLI](docs/installation/luminorctl.md) · [Console](docs/development/console-v2/ENTREGA.md)
-- Integra CDR, SIP Ladder e Routing Trace. O snapshot integral conserva configurações, journals, filas e o histórico no PostgreSQL. O destino limpo conciliou três arquivos e dez tabelas do ensaio integrado e completou uma nova chamada. [Recuperação](docs/installation/restored-clean-debian13.md#snapshot-integral-da-candidata-85ad1e3f) · [Destino do ensaio integrado](docs/installation/v0.1.0-qualification-report.md#ssh-console-e-recuperação-no-ensaio-integrado-de-85ad1e3f)
+- Integra CDR, SIP Ladder e Routing Trace. O snapshot integral conserva configurações, journals, filas e o histórico no PostgreSQL. O destino limpo conciliou três arquivos e dez tabelas do ensaio integrado e completou uma nova chamada. [Recuperação do ensaio integrado](docs/installation/restored-clean-debian13.md#restauração-do-ensaio-integrado-em-fdc94b59)
 
 ### Instalação e distribuição
 
-- Empacota a instalação offline para Debian 13 amd64 com 32 pacotes Debian, os utilitários de recuperação e os inventários de licenças. O instalador recusa a montagem de observabilidade quando apenas root pode atravessar a raiz. [Guia de instalação e operação](docs/installation/unified-debian13.md) · [Arquivo e SBOM da distribuição](docs/installation/v0.1.0-qualification-report.md#candidata-interna-com-a-validação-da-montagem)
-- Vincula o SBOM da instalação a 501 pacotes verificados nas duas VMs do ensaio de recuperação. Os nove binários Go foram analisados contra a revisão registrada do catálogo oficial. [SBOM instalado](docs/installation/v0.1.0-qualification-report.md#sbom-da-instalação-de-85ad1e3f) · [Varredura dos binários](docs/installation/v0.1.0-qualification-report.md#varredura-dos-binários-go-da-candidata-85ad1e3f)
+- O manifesto `fdc94b59329df1f1bbcebfc90c5783b53daeee7b5c191dd34f3205226e3f7893` identifica o arquivo interno com SHA-256 `79bcda79923b75ac3ba7cd2ee63769b026a6e51e4d9f9be955bb99d78ae3f898`. [Arquivo e SBOM da distribuição](docs/installation/v0.1.0-qualification-report.md#conversão-dtmf-instalada-no-manifesto-fdc94b59)
+- Empacota a instalação offline para Debian 13 amd64 com 32 pacotes Debian, os utilitários de recuperação e os inventários de licenças. Valida a atualização e o retorno dos três pacotes W2 preservando a configuração e o histórico. [Guia de instalação e operação](docs/installation/unified-debian13.md) · [Upgrade e rollback](docs/installation/v0.1.0-qualification-report.md#upgrade-pareado-e-rollback-de-fdc94b59)
+- Vincula o SBOM da instalação a 501 pacotes verificados nas duas VMs da P8. Os nove binários Go conferiram com os hashes das entradas da varredura histórica, com a revisão do catálogo registrada. [SBOM instalado](docs/installation/v0.1.0-qualification-report.md#sbom-da-instalação-de-fdc94b59) · [Identidade dos binários](docs/installation/v0.1.0-qualification-report.md#identidade-dos-executáveis-go-em-fdc94b59)
 
 ### Critérios pendentes de homologação
 
