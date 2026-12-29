@@ -22,7 +22,7 @@ from audit_delete_rtp_counters import reconcile
 from audit_p4_rtp_headers import audit as audit_headers, recorder_evidence
 from capacity_config import CapacityLayout
 from capacity_media import sample_complete, verify_flow_bindings
-from bridge_capture import read_ng
+from bridge_capture import Packet, read_ng
 from bridge_config import Daemon
 from capacity_wire import audit_records
 
@@ -72,6 +72,38 @@ def bind_original_capture(bridge, result, records, ng_ports):
         raise ValueError("os datagramas relevantes da captura original divergem do sidecar monotônico")
     return {"status": "PASS", "capture_sha256": fingerprint,
             "counts": {name: frames.total() for name, frames in original.items()}}
+
+
+def split_rc1_startup(records, ports, source, number):
+    """Verify the isolated pre-load refusal before matching the load captures."""
+    from rc1_admission import verify_boundary
+
+    prefix = []
+    sip_indices = []
+    for index, (timestamp, frame) in enumerate(records):
+        packet = parse_udp(frame)
+        if packet.sport == packet.dport == 5060 and SBC_IP in (packet.src, packet.dst):
+            if len(sip_indices) == 3:
+                tail_at = timestamp
+                break
+            sip_indices.append(index)
+        prefix.append(Packet(timestamp, packet.src, packet.dst, packet.sport, packet.dport, packet.payload))
+    else:
+        raise ValueError("captura monotônica sem a carga posterior à recusa RC.1")
+
+    invite = prefix[sip_indices[0]]
+    call_id, cseq, method, status = parser_sip(invite.data)
+    expected_request = f"INVITE sip:{number}@{SBC_IP}:5060 SIP/2.0\r\n".encode()
+    if (invite.src != source or invite.dst != SBC_IP or not invite.data.startswith(expected_request)
+            or b"\r\nm=audio 23000 RTP/AVP 18\r\n" not in invite.data
+            or (cseq, method, status) != (1, b"INVITE", None) or not call_id):
+        raise ValueError("primeiro INVITE não corresponde à prova de arranque G.729")
+    boundary = verify_boundary(prefix, ports, source, tail_at, call_id=call_id)
+    if not boundary["invite_at"] < boundary["response_at"] <= boundary["ack_at"] < tail_at:
+        raise ValueError("recusa RC.1 fora da janela anterior à carga")
+    indices = set(sip_indices)
+    load = [record for index, record in enumerate(records) if index not in indices]
+    return load, {"status": "PASS", "sip_datagrams": len(indices), "final_status": 503, **boundary}
 
 
 def sip_setup(records, expected_calls, *, invite_ticks=None):
@@ -243,6 +275,14 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
                             control_only=True, marker_ports={MARKER_PORT},
                             independent_sip_peers=peers if allow_independent_sip_ties else None)
     records = sorted(control_records(control / "monotonic.bin"), key=lambda record: record[0])
+    admission = None
+    if p4.get("rc1_admission") is not None:
+        if not bind_original or result["mode"] != "passthrough_g729":
+            raise ValueError("prova de arranque RC.1 exige vínculo com a captura original G.729")
+        records, admission = split_rc1_startup(
+            records, {daemon.ng_port for daemon in daemons}, shards[0].uac_ip, shards[0].called_number
+        )
+    expected_records = report["packets"] - (admission["sip_datagrams"] if admission else 0)
     if bind_original:
         binding = bind_original_capture(bridge, result, records, {daemon.ng_port for daemon in daemons})
     first = parse_udp(records[0][1])
@@ -252,18 +292,20 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
         raise ValueError("O ciclo precisa estar delimitado pelos marcadores BEGIN e END originais.")
     origin = records[0][0]
     packets = (((timestamp - origin) / 1e9, frame, 1) for timestamp, frame in records)
-    lifecycle = audit_records(packets, layout, shards, expected, END, expected_packets=report["packets"],
+    lifecycle = audit_records(packets, layout, shards, expected, END, expected_packets=expected_records,
                               payload_type=media["pt"], rtpmap=media["rtpmap"], marker_port=MARKER_PORT,
                               marker_source_port=None, include_bye_frames=include_media)
     sessions = lifecycle.pop("media_sessions")
     output = {
         "status": "PASS", "scope": "p4_sip_ng_lifecycle_monotonic_only",
         "mode": result["mode"], "recorded_classification": result["classification"],
-        "packets": report["packets"], "sampled_realtime_offset_shifts": report["sampled_realtime_offset_shifts"],
+        "packets": expected_records, "sampled_realtime_offset_shifts": report["sampled_realtime_offset_shifts"],
         "result_sha256": fingerprint, "control_sha256": report["inputs_sha256"],
         "sip_invite_to_200_monotonic": sip_setup(records, sum(expected)),
         "lifecycle": lifecycle,
     }
+    if admission is not None:
+        output["rc1_startup_refusal"] = admission
     if verify_cdr:
         from audit_p4_cdr_origins import reconcile_origins
 

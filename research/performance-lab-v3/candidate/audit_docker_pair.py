@@ -131,6 +131,10 @@ def clock_identity(run, result, result_hash):
             or binding["status"] != "PASS" or binding["capture_sha256"] != result["capture_file"]["sha256"]
             or media["status"] != "PASS" or len(payload) != 3 or not all(item["complete"] for item in payload)):
         raise ValueError(f"{run}: replay monotônico ou vínculo com a mídia incompleto")
+    if result.get("p4", {}).get("rc1_admission") is not None:
+        startup = report.get("rc1_startup_refusal", {})
+        if startup.get("status") != "PASS" or startup.get("final_status") != 503 or startup.get("sip_datagrams") != 3:
+            raise ValueError(f"{run}: replay não comprovou a recusa de arranque RC.1")
     names = ("monotonic.bin", "wall.pcap", "tcpdump.log")
     expected = {name: digest(run / "clock-control" / name) for name in names}
     if report["control_sha256"] != expected or protocol["inputs_sha256"] != expected:

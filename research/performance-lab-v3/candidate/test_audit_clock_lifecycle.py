@@ -4,11 +4,32 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from audit_clock_lifecycle import lifecycle_datagrams, media_replay, replay, reuse_wire_report, sip_setup
+from audit_clock_lifecycle import lifecycle_datagrams, media_replay, replay, reuse_wire_report, sip_setup, split_rc1_startup
 from protocol_canary import Datagram
 
 
 class ClockLifecycleTest(unittest.TestCase):
+    def test_rc1_startup_refusal_requires_exact_transaction_and_no_offer(self):
+        source, sbc = "192.168.56.10", "192.168.56.20"
+        uri = b"sip:7000@192.168.56.20:5060"
+        common = b"Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bKone\r\nCall-ID: rc1\r\n"
+        to = b"To: <" + uri + b">;tag=closed\r\n"
+        invite = Datagram(source, sbc, 5060, 5060, b"INVITE " + uri + b" SIP/2.0\r\n" +
+                          common + b"CSeq: 1 INVITE\r\n\r\nm=audio 23000 RTP/AVP 18\r\n")
+        reply = Datagram(sbc, source, 5060, 5060,
+                         b"SIP/2.0 503 RC.1 Admission Closed\r\n" + common + to + b"CSeq: 1 INVITE\r\n\r\n")
+        ack = Datagram(source, sbc, 5060, 5060, b"ACK " + uri + b" SIP/2.0\r\n" +
+                       common + to + b"CSeq: 1 ACK\r\n\r\n")
+        launch = Datagram(source, sbc, 5060, 5060, b"INVITE load")
+        offer = Datagram("127.0.0.1", "127.0.0.1", 33333, 22250, b"abc d7:command5:offere")
+        records = [(0, invite), (1, reply), (2, ack), (3, launch)]
+        with patch("audit_clock_lifecycle.parse_udp", side_effect=lambda frame: frame):
+            load, proof = split_rc1_startup(records, (22250,), source, "7000")
+            self.assertEqual(load, [(3, launch)])
+            self.assertEqual(proof["sip_datagrams"], 3)
+            with self.assertRaisesRegex(ValueError, "OFFER NG"):
+                split_rc1_startup([*records[:2], (1, offer), *records[2:]], (22250,), source, "7000")
+
     def test_cdr_replay_requires_binding_to_original_capture(self):
         with self.assertRaisesRegex(ValueError, "vínculo com o PCAP original"):
             replay(Path("inexistente"), verify_cdr=True)

@@ -173,12 +173,12 @@ def close_with_pending_invite(server, caller, source, number, wait_for):
     return {"witness": 1, "closed": True, "final_status": 503}
 
 
-def verify_boundary(packets, ports, source, tail_at):
+def verify_boundary(packets, ports, source, tail_at, *, call_id=BOUNDARY_CALL):
     from bridge_capture import read_ng, sip_values
     from bridge_config import SBC_IP
 
     source_packets = [p for p in packets if p.time < tail_at and p.sport == p.dport == 5060
-                      and sip_values(p.data, rb"Call-ID|i") == [BOUNDARY_CALL]]
+                      and sip_values(p.data, rb"Call-ID|i") == [call_id]]
     starts = [p for p in source_packets if p.src == source and p.dst == SBC_IP
               and p.data.startswith(b"INVITE ") and sip_values(p.data, b"CSeq") == [b"1 INVITE"]]
     finals = [p for p in source_packets if p.src == SBC_IP and p.dst == source
