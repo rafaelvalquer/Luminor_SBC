@@ -1513,6 +1513,20 @@
     "unit_tests_passed": 16,
     "selection_cases_passed": 6
   },
+  "rc1_package_prerm_reproducible": {
+    "classification": "OFFLINE_PASS_VM_RETEST_PENDING",
+    "revision": "c0189c18ad39ae87674416a2baa3a0ce5addfbfa",
+    "historical_argument_error_reproduced": true,
+    "maintainer_script_fixture_cases_passed": 18,
+    "payload_hashes_verified": 19,
+    "source_date_epoch": 1798555965,
+    "go": "1.26.12 linux/amd64",
+    "dpkg_deb": "1.22.22 amd64",
+    "offline_byte_identical_builds": 2,
+    "archive": "luminor-sbc-rc1-lab_0.1.0+rc1lab.c0189c18_amd64.deb",
+    "archive_sha256": "9cf4e240e1c714c57a8cfde0d8863d0c31cf27305557c315cbba881632d3889e",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-rc1-package-c0189c18.MwtfcypN"
+  },
   "rc1_g729_sustained_30min": {
     "classification": "EXECUTOR_PASS_INDEPENDENT_AUDIT_RUNNING",
     "executor_exit_code": 0,
