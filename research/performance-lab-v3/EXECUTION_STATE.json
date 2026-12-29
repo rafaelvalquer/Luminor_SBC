@@ -1494,6 +1494,22 @@
       "corrected_audit_rtp_directional_p99_ms": 20.744
     }
   },
+  "ryzen_pcmu_c848_followup": {
+    "classification": "OFFLINE_PREFLIGHT_PASS_LOAD_PENDING_PCMA",
+    "revision": "ec5e037c71aa3487e1bf3f6ecc157c746655f0fb",
+    "calls": 848,
+    "window_seconds": 90,
+    "caps": 10,
+    "instances": 2,
+    "sipp_shards": 4,
+    "rtp_sample_packet_cap": 800000,
+    "recorder_reserved_bytes": 6078464000,
+    "reference_result_sha256_prefix": "e446cd4b",
+    "launch_hashes": {
+      "run-pcmu-c848.ps1": "f437530caa892816f729a957e53b0c6f468a9bf11721af7fc4c5d202bdb1740c",
+      "pcmu-c848-launch.sh": "d04d084535e49f454f8b3c825bceae1b95b8fc12b761c5f9e4e78883bc9a82ad"
+    }
+  },
   "ryzen_pcma_c1248_cdr_priority_retest": {
     "classification": "RUNNING_LEGACY_NATIVE_LOCK",
     "executor_session": 92554,

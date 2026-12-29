@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O preflight offline do PCMU 2×2 c848/90 s a 10 CAPS passou com a revisão ec5e037c, preservando o gerador SIPp 3.7.9, quatro shards e o perfil do c800 aprovado. Os hashes do executável, do runner e dos insumos de mídia e serviços foram conferidos. O launcher recusou a revisão errada e opções conflitantes. A reserva do recorder é de 6.078.464.000 bytes. A carga continua pendente, após o fechamento da contraprova PCMA e com janela exclusiva. O c900 excedeu 5 ms em recorte íntegro antes de a rodada ficar inválida pelo observador.
+
 A contraprova PCMA c1248 iniciou na sessão 92554 após a regressão liberar a bancada. Foram observados dois RTPengines, oito processos SIPp e amostras locais sem concorrência. O perfil mantém 150 s a 10 CAPS, quatro vCPUs do SBC e CDR nice 5. O replay independente está preparado para os artefatos fechados, com confirmação de RTP direcional, SIP, CDR e cobertura da bancada.
 
 A primeira execução coordenada foi g729-c2000-control-integrity (classe B), com uma CPU de execução e o par SMT reservado. O trabalho passou em 5,7 s e verificou a correspondência de 91.746 datagramas de controle entre as capturas, sem recuo de relógio ou salto de offset detectado. Esse escopo confirma a integridade do conjunto de pacotes. A divergência de ordem monotônica continua tornando o benchmark c2000 inelegível. Próximo passo é comparar os pontos de entrega ETH_P_IP e ETH_P_ALL numa troca causal UDP controlada antes de repetir carga.
