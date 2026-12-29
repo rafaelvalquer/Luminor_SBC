@@ -123,6 +123,12 @@ O replay por instância verificou os hashes, a contagem de quadros e zero descar
 
 O pico de p99 RTP de 10,917 ms veio do terceiro recorte. A lacuna de 20,392 ms veio do primeiro. Os registros das demais instâncias mostram que a captura continuou nesse intervalo. A identificação da causa da pausa mais longa ainda exige correlação com escalonamento e estágios internos. O script arquivado recebe os dois diretórios de rodada e é executado da raiz de `abb730c5` com `python -B audit-c1000-instance-gaps.py CANDIDATA CONTROLE`. [Artefatos e hashes](../EXECUTION_STATE.json)
 
+### Sonda UDP e escalonamento no Bridge nativo
+
+O canário Bridge 4×1 no Ryzen, com 32 chamadas por 30 s a 10 CAPS, validou os três replays independentes. A sonda da NG 22252 publicou 2.720 de 131.072 slots, sem overflow. No primeiro recorte íntegro, houve 947 correspondências por etapa na janela interna e 532 trajetos UDP completos. Os cinco maiores tempos entre ingresso e retorno de recepção tiveram limite superior de sobreposição igual a zero com a maior espera pronta do poller. A incerteza das fronteiras do relógio do escalonador foi de até 0,603 ms. O canário qualifica a coleta, com validade diagnóstica. [Evidência e hashes](../EXECUTION_STATE.json)
+
+O patamar para investigar a pausa é Bridge 4×1 c1000/120 s a 10 CAPS no primeiro recorte da NG 22252, onde a captura anterior verificou 20,392 ms sem egresso apesar de 436 ingressos. A ampliação do perfil deve preservar a janela da sonda de 1,7 s e exigir paridade dos insumos, afinidade dedicada e captura sem descartes. Com 250 sessões na instância, dois sentidos, um pacote a cada 20 ms e dois eventos por pacote, a projeção nominal é de 85.000 slots nessa janela. A admissão deve prever rajadas e o replay precisa verificar os slots efetivos e a ausência de overflow. A comparação causal depende de observar uma nova pausa e medir sua sobreposição com o escalonador no mesmo recorte.
+
 ### Refinamento c1000 com captura ampliada
 
 O 4×1 concluiu 2.252 de 2.252 chamadas a 10 CAPS e manteve média de 1.001,029 ativas, com 250–251 sessões por instância. Console, CDR e contadores NG passaram no executor, com zero sessões residuais. O SBC usou 187,53 s de CPU e 471,44 MiB de RSS. O gerador usou 41,031% do orçamento de quatro vCPUs. O p99 SIP do gerador foi de 32,574 ms.
