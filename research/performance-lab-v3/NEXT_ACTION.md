@@ -8,6 +8,8 @@ Na Hostinger, disco, trava e wrapper SIPp 3.7.7 passaram no preflight. Para comp
 
 No c1640 da revisão `a6d34a01`, confira os pools 24000–32207 abaixo da faixa efêmera efetiva e o teto de 2 milhões por recorte. Audite o intervalo de 20 ms antes de BYE e DELETE e compare ao primeiro c1640 reprovado, preservando o veredito anterior. [Perfil e comando](https://github.com/rafaelvalquer/Luminor_SBC/blob/a6d34a01/research/performance-lab-v3/candidate/README.md#alternativa-nativa-em-wsl2)
 
+Depois da prova G.729, execute a contraprova PCMA 2×2 c1248/150 s a 10 CAPS com o spool em nice 5. Preserve os arquivos do c1248 reprovado e verifique a mesma oferta, RTP p99 de até 5 ms e conciliação CDR. [Perfil](https://github.com/rafaelvalquer/Luminor_SBC/commit/73a25549)
+
 Antes de integrar a RC.1 às unidades de produção, valide a entrega do controle entre o executor genérico e a RC.1, incluindo o retorno explícito ao executor anterior. Preserve `recovery_required` em caso indeterminado. [Prova integrada](results/RC1-G729-PREFLIGHT.md#execução-administrativa-integrada)
 
 A prova local de drenagem 4×1 em Bridge PCMA detectou oito entidades B2BUA, quatro tuplas, 12 transações TM e uma sessão em cada NG com as quatro chamadas ativas. A troca foi recusada pelo observador. Depois de CANCEL, re-INVITE e BYE no ciclo da fixture, TM, B2BUA e os quatro NG ficaram vazios sob a mesma geração de daemon. O rascunho de bloqueio SIP que inicia fechado passou no opensips -C. A próxima etapa é fechar a admissão com chamadas ativas, rejeitar um novo INVITE e verificar o encerramento das chamadas anteriores antes de integrar a troca sob systemd. [Manifesto](EXECUTION_STATE.json)

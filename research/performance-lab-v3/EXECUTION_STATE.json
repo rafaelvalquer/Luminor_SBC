@@ -1494,6 +1494,22 @@
       "corrected_audit_rtp_directional_p99_ms": 20.744
     }
   },
+  "ryzen_pcma_c1248_cdr_priority_retest": {
+    "classification": "PREPARED_OFFLINE",
+    "revision": "73a255492cffc3fb268ce94a1ff3009d131ae63d",
+    "mode": "bridge",
+    "codec": "PCMA",
+    "instances": 2,
+    "cpus_sbc": 4,
+    "calls": 1248,
+    "window_seconds": 150,
+    "caps": 10,
+    "cdr_nice": 5,
+    "reference_p99_ms": 10.432,
+    "required_directional_p99_ms": 5,
+    "unit_tests_passed": 16,
+    "selection_cases_passed": 6
+  },
   "rc1_g729_sustained_30min": {
     "classification": "RUNNING_PENDING_AUDIT",
     "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1640-w1800-4x1-rc1-admission-20261229-140246",
