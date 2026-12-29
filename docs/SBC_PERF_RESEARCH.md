@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A rodada exploratória G.729 4×1 c2000/300 s a 10 CAPS entrou em execução no Ryzen com a revisão 805c1af9 e SIPp 3.8.1. A sessão 84740 verificou os insumos e a referência c1640/600 s e aguardou a regressão QEMU. Foram observados quatro RTPengines e oito processos SIPp, com os dois monitores quiet no início. A sessão 69250 aguarda os artefatos fechados para auditar RTP, sinalização, CDR e cobertura da bancada.
+
 ## Comparação direta de capacidade no SBC completo
 
 No Ryzen, a RC.1 selada 4×1 passou 1.640 chamadas G.729 por 600 s a 10 CAPS com SIPp 3.8.1. Quatro vCPUs do SBC e quatro CPUs do gerador. Foram 7.692 chamadas concluídas e conciliadas por CDR, com 1.641,004 ativas em média e zero sessões residuais. CPU SBC de 54,083%, CPU do gerador de 36,410%, RSS de 516,33 MiB, SIP p99 de 4,554 ms e RTP p99 direcional de até 1,213 ms. Os dois replays passaram. Em 252.297.602 registros RTP houve zero perdas, duplicações, reordenações ou descartes. A menor folga pré-BYE foi de 123,084 ms, ante 20 ms exigidos. A comparação de eficiência pareada continua vinculada ao c624.
