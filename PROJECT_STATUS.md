@@ -2,6 +2,8 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+No Ryzen, a VM de origem instalou a W2 v5 pelo arquivo de entrega e passou SSH, Console, publicação e rollback de política, continuidade de chamadas e captura do backup. O inventário dos 509 pacotes instalados gerou duas cópias idênticas do SBOM CycloneDX. A restauração do mesmo backup em outra VM tem prova própria. Os commits `3789c11d` e `68700841` passaram no Quality First. [Prova da origem](docs/installation/v0.1.0-qualification-report.md#instalação-e-captura-da-w2-v5-no-ryzen)
+
 O teste contínuo de estabilidade de 72 horas está dispensado para o aceite da v0.1.0. Os resultados parciais ficam disponíveis como evidência histórica. [Critério 43](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
 
 O manifesto `1bc61b69`, do Alpha `5ffe50b0`, passou a instalação limpa no Ryzen com Opus nos dois sentidos, failover e rollback do Ladder b2. No mesmo manifesto, passaram backup, restauração e reboot com mTLS, instalação por SSH e download PCAP pelo Console 2.0. Os dois workflows Quality First passaram em Go, Lab offline e Console. A distribuição e os dois SBOMs foram conferidos. O cenário integral da seção 50 conserva os gates pendentes na matriz. [Testes e hashes](docs/installation/v0.1.0-qualification-report.md#candidata-com-sip-ladder-portátil)
