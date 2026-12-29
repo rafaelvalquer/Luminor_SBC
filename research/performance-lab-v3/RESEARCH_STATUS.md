@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O diagnóstico G.729 RC.1 4×1 c32/30 s a 10 CAPS com ETH_P_ALL passou no preflight dos dez insumos selados. A sessão 92656 aguarda o manifesto terminal do PCMU c848 e a bancada livre. A sessão 15536 aguarda os artefatos do canário para comparar a ordem SIP/NG com o controle ETH_P_IP na mesma carga. A revisão a0a39f0a passou em 77 testes offline. O canário instrumentado tem escopo diagnóstico e o coletor padrão continua ETH_P_IP.
+
 O executor PCMU 2×2 c848/90 s a 10 CAPS passou com 1.800 chamadas concluídas, 849,017 ativas em média e zero falhas ou sessões residuais. RTP p99 direcional máximo de 2,615 ms nos três recortes íntegros, SIP p99 de 6,315 ms, CPU SBC de 32,298%, gerador de 33,247% e RSS de 381,95 MiB. A captura contínua contém 30.528.002 registros sem descarte de kernel. A auditoria independente 79092 está em execução. O novo patamar segue pendente de validação SIP/NG, mídia, CDR e cobertura.
 
 O canário G.729 de ordem SIP/NG c32/30 s passou em 384 pares de diálogos e 768 transações, com vínculo por TID e bytes e sem inversões ou empates no BPF ou PCAP. A inversão observada em c2000 e PCMA c1248 não foi reproduzida nessa escala. Após a liberação da trava, iniciou PCMU 2×2 c848/90 s a 10 CAPS na sessão 25939, com os insumos da revisão ec5e037c e referência c800 conferidos.

@@ -2280,6 +2280,23 @@
     "availability_sha256": "83b4160ef98fd0b9396806da240214a048c38de7b1de0bc5667eb880778f6a48",
     "traffic_started": false
   },
+  "g729_early_ingress_diagnostic": {
+    "classification": "PREFLIGHT_PASS_QUEUED_DIAGNOSTIC_ONLY",
+    "revision": "a0a39f0aa41481d040c76e4c94c07a94d5c85d7c",
+    "collector": "ETH_P_ALL",
+    "control_collector": "ETH_P_IP",
+    "calls": 32,
+    "seconds": 30,
+    "caps": 10,
+    "sbc_vcpus": 4,
+    "rtpengine_instances": 4,
+    "workers_per_instance": 1,
+    "offline_tests_passed": 77,
+    "preflight_verified_inputs": 10,
+    "capacity_eligible": false,
+    "launch_session": 92656,
+    "audit_session": 15536
+  },
   "g729_sip_process_order_diagnostic": {
     "classification": "PASS_PROCESS_ORDER_DIAGNOSTIC_INVERSION_NOT_REPRODUCED",
     "executor_exit": 0,
