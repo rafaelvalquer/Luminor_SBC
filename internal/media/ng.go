@@ -25,10 +25,18 @@ type SessionList struct {
 }
 
 type Statistics struct {
-	Sessions         uint64 `json:"sessions"`
-	TranscodedMedia  uint64 `json:"transcoded_media"`
-	PacketsPerSecond uint64 `json:"packets_per_second"`
-	BytesPerSecond   uint64 `json:"bytes_per_second"`
+	Sessions         uint64       `json:"sessions"`
+	TranscodedMedia  uint64       `json:"transcoded_media"`
+	PacketsPerSecond uint64       `json:"packets_per_second"`
+	BytesPerSecond   uint64       `json:"bytes_per_second"`
+	RelayedPackets   uint64       `json:"relayed_packets"`
+	RelayErrors      uint64       `json:"relay_errors"`
+	RejectedSessions uint64       `json:"rejected_sessions"`
+	StandardTotals   *RelayTotals `json:"standard_totals,omitempty"`
+}
+
+// RelayTotals are counters tied to the lifetime of an individual relay.
+type RelayTotals struct {
 	RelayedPackets   uint64 `json:"relayed_packets"`
 	RelayErrors      uint64 `json:"relay_errors"`
 	RejectedSessions uint64 `json:"rejected_sessions"`
@@ -111,7 +119,11 @@ func PingLoopback(ctx context.Context, port uint16) error {
 }
 
 func List(ctx context.Context) (SessionList, error) {
-	reply, err := request(ctx, "list", "ok", ListLimit)
+	return listAt(ctx, controlAddress)
+}
+
+func listAt(ctx context.Context, address string) (SessionList, error) {
+	reply, err := requestAt(ctx, address, "list", "ok", ListLimit)
 	if err != nil {
 		return SessionList{}, err
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -77,10 +78,10 @@ func statisticsHandler[T any](collect func(context.Context) (T, error), unavaila
 }
 
 func handler() http.Handler {
-	return handlerWithHealth(nil)
+	return handlerWithHealth(nil, media.Reader{})
 }
 
-func handlerWithHealth(healthHistory http.HandlerFunc) http.Handler {
+func handlerWithHealth(healthHistory http.HandlerFunc, mediaReader media.Reader) http.Handler {
 	mux := http.NewServeMux()
 	if healthHistory != nil {
 		mux.HandleFunc("GET /v1/health/history", healthHistory)
@@ -110,7 +111,7 @@ func handlerWithHealth(healthHistory http.HandlerFunc) http.Handler {
 		writeJSON(w, code, report)
 	})
 	mux.HandleFunc("GET /v1/media/sessions", func(w http.ResponseWriter, r *http.Request) {
-		sessions, err := media.List(r.Context())
+		sessions, err := mediaReader.List(r.Context())
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "media query unavailable"})
 			return
@@ -124,7 +125,7 @@ func handlerWithHealth(healthHistory http.HandlerFunc) http.Handler {
 	})
 	var mediaCounter, linuxCounter, sipCounter collectionCounter
 	collectSIP := os.Getenv("LUMINOR_SBC_SIP_METRICS") == "1"
-	mux.HandleFunc("GET /v1/media/statistics", statisticsHandler(media.ReadStatistics, "media statistics unavailable", &mediaCounter))
+	mux.HandleFunc("GET /v1/media/statistics", statisticsHandler(mediaReader.ReadStatistics, "media statistics unavailable", &mediaCounter))
 	mux.HandleFunc("GET /v1/system/statistics", statisticsHandler(system.ReadLinuxStatistics, "Linux statistics unavailable", &linuxCounter))
 	if collectSIP {
 		mux.HandleFunc("GET /v1/sip/statistics", statisticsHandler(sipmetrics.NewLocalReader(), "SIP statistics unavailable", &sipCounter))
@@ -148,7 +149,14 @@ func handlerWithHealth(healthHistory http.HandlerFunc) http.Handler {
 	})
 }
 
-func run(ctx context.Context, socket string) error {
+func run(ctx context.Context, socket string, standardNGPort uint) error {
+	if standardNGPort > 65535 {
+		return fmt.Errorf("invalid Standard RTPengine NG port %d", standardNGPort)
+	}
+	mediaReader, err := media.NewReader(uint16(standardNGPort))
+	if err != nil {
+		return err
+	}
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
 	if err != nil {
 		return err
@@ -160,7 +168,7 @@ func run(ctx context.Context, socket string) error {
 	healthHistory, stopHealth := startHealthMonitor(ctx, os.Getenv("LUMINOR_SBC_HEALTH_STATE_DIR"), os.Getenv("LUMINOR_SBC_SIP_METRICS") == "1")
 	defer stopHealth()
 	server := &http.Server{
-		Handler:           handlerWithHealth(healthHistory),
+		Handler:           handlerWithHealth(healthHistory, mediaReader),
 		ReadHeaderTimeout: 2 * time.Second,
 		ReadTimeout:       4 * time.Second,
 		WriteTimeout:      6 * time.Second,
@@ -189,11 +197,12 @@ func run(ctx context.Context, socket string) error {
 
 func main() {
 	socket := flag.String("socket", "/run/luminor-sbc-agent/control.sock", "local Unix socket path")
+	standardNGPort := flag.Uint("standard-ng-port", 0, "loopback NG port of the additional Standard RTPengine, or zero")
 	flag.Parse()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	if err := run(ctx, *socket); err != nil {
+	if err := run(ctx, *socket, *standardNGPort); err != nil {
 		slog.Error("node agent stopped", "error", err)
 		os.Exit(1)
 	}

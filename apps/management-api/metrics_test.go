@@ -73,3 +73,44 @@ func TestMediaMetricsFormat(t *testing.T) {
 		})
 	}
 }
+
+func TestMediaMetricsKeepsRelayCountersIndependent(t *testing.T) {
+	for _, sample := range []struct {
+		json string
+		want []string
+	}{
+		{
+			`{"sessions":2,"relayed_packets":1000,"relay_errors":10,"rejected_sessions":11,"standard_totals":{"relayed_packets":500,"relay_errors":6,"rejected_sessions":7}}`,
+			[]string{
+				"luminor_sbc_rtpengine_sessions 2\n",
+				"luminor_sbc_rtpengine_relayed_packets_total{relay=\"primary\"} 1000\n",
+				"luminor_sbc_rtpengine_relayed_packets_total{relay=\"standard\"} 500\n",
+			},
+		},
+		{
+			`{"sessions":1,"relayed_packets":1010,"relay_errors":10,"rejected_sessions":11,"standard_totals":{"relayed_packets":10,"relay_errors":0,"rejected_sessions":0}}`,
+			[]string{
+				"luminor_sbc_rtpengine_sessions 1\n",
+				"luminor_sbc_rtpengine_relayed_packets_total{relay=\"primary\"} 1010\n",
+				"luminor_sbc_rtpengine_relayed_packets_total{relay=\"standard\"} 10\n",
+				"luminor_sbc_rtpengine_relay_errors_total{relay=\"standard\"} 0\n",
+				"luminor_sbc_rtpengine_rejected_sessions_total{relay=\"standard\"} 0\n",
+			},
+		},
+	} {
+		client := &http.Client{Transport: compilerTestTransport(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(sample.json))}, nil
+		})}
+		response := httptest.NewRecorder()
+		mediaMetrics(client).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/media/metrics", nil))
+		body := response.Body.String()
+		if response.Code != http.StatusOK || strings.Contains(body, "\nluminor_sbc_rtpengine_relayed_packets_total ") {
+			t.Fatalf("unexpected aggregate counter or response: %d %s", response.Code, body)
+		}
+		for _, expected := range sample.want {
+			if !strings.Contains(body, expected) {
+				t.Errorf("missing series %q from %s", expected, body)
+			}
+		}
+	}
+}

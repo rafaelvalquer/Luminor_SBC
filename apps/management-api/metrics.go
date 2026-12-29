@@ -32,21 +32,34 @@ func mediaMetrics(client *http.Client) http.HandlerFunc {
 		}
 
 		setPrometheusHeaders(w)
+		var standard media.RelayTotals
+		if statistics.StandardTotals != nil {
+			standard = *statistics.StandardTotals
+		}
 		for _, metric := range []struct {
 			name, help, kind string
-			value            uint64
+			value, standard  uint64
 		}{
-			{"sessions", "Current RTPengine sessions across all origins.", "gauge", statistics.Sessions},
-			{"transcoded_media", "Current media streams reported as transcoding by RTPengine.", "gauge", statistics.TranscodedMedia},
-			{"packets_per_second", "Packet rate reported by RTPengine.", "gauge", statistics.PacketsPerSecond},
-			{"bytes_per_second", "Byte rate reported by RTPengine.", "gauge", statistics.BytesPerSecond},
-			{"relayed_packets_total", "Packets relayed since RTPengine started.", "counter", statistics.RelayedPackets},
-			{"relay_errors_total", "Packet relay errors since RTPengine started.", "counter", statistics.RelayErrors},
-			{"rejected_sessions_total", "Sessions rejected since RTPengine started.", "counter", statistics.RejectedSessions},
+			{"sessions", "Current RTPengine sessions across all origins.", "gauge", statistics.Sessions, 0},
+			{"transcoded_media", "Current media streams reported as transcoding by RTPengine.", "gauge", statistics.TranscodedMedia, 0},
+			{"packets_per_second", "Packet rate reported by RTPengine.", "gauge", statistics.PacketsPerSecond, 0},
+			{"bytes_per_second", "Byte rate reported by RTPengine.", "gauge", statistics.BytesPerSecond, 0},
+			{"relayed_packets_total", "Packets relayed since RTPengine started.", "counter", statistics.RelayedPackets, standard.RelayedPackets},
+			{"relay_errors_total", "Packet relay errors since RTPengine started.", "counter", statistics.RelayErrors, standard.RelayErrors},
+			{"rejected_sessions_total", "Sessions rejected since RTPengine started.", "counter", statistics.RejectedSessions, standard.RejectedSessions},
 		} {
 			name := "luminor_sbc_rtpengine_" + metric.name
-			if _, err := fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s %s\n%s %d\n",
-				name, metric.help, name, metric.kind, name, metric.value); err != nil {
+			if _, err := fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s %s\n", name, metric.help, name, metric.kind); err != nil {
+				return
+			}
+			var err error
+			if metric.kind == "counter" && statistics.StandardTotals != nil {
+				_, err = fmt.Fprintf(w, "%s{relay=\"primary\"} %d\n%s{relay=\"standard\"} %d\n",
+					name, metric.value, name, metric.standard)
+			} else {
+				_, err = fmt.Fprintf(w, "%s %d\n", name, metric.value)
+			}
+			if err != nil {
 				return
 			}
 		}
