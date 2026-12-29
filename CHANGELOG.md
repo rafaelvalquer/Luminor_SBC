@@ -9,6 +9,8 @@
 - Valida PCMA ↔ Opus nas duas orientações, com renegociação, RTP, RTCP e associação de listeners nomeados ao SIP Ladder. [Chamadas e ciclo de rollback](docs/installation/v0.1.0-qualification-report.md#pcma-e-opus-com-listeners-nomeados-em-85ad1e3f)
 - Valida SIP mTLS e mídia RTP em endereços separados após restauração e reboot. A chamada de controle confirmou TLS 1.3 nas duas pernas SIP, RTP bilateral e SIP Ladder. [Prova em duas VMs](docs/installation/restored-clean-debian13.md#restauração-mtls-e-endereços-sip-e-rtp-em-85ad1e3f)
 
+- Valida PCMA sobre SRTP nas duas pernas de uma chamada mTLS 1.3 entre redes privadas roteadas. A captura confirmou ancoragem no SBC, áudio bidirecional e remoção da sessão após BYE. [Prova instalada](docs/installation/v0.1.0-qualification-report.md#mtls-e-srtp-em-redes-privadas-roteadas)
+
 ### Administração e observabilidade
 
 - Integra Management API, Node Agent, Console 2.0 e `luminorctl`. A CLI consulta o estado do cluster PostgreSQL efetivo. A validação local confirmou RBAC, TOTP e revogação de sessões. [API](docs/installation/management-api.md) · [CLI](docs/installation/luminorctl.md) · [Console](docs/development/console-v2/ENTREGA.md)
