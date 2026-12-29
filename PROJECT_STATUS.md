@@ -60,6 +60,8 @@ O instalador unificado e o auxiliar de telemetria passam a rejeitar uma raiz de 
 
 A candidata interna `85ad1e3f` incorpora os instaladores de `ee2586cd` e preserva o Alpha, os 32 pacotes Debian e os utilitários de recuperação da versão anterior. O arquivo e o SBOM foram reproduzidos byte a byte. A instalação offline em Debian 13 limpo na Lightsail passou, incluindo o diagnóstico do PostgreSQL e a chamada PCMA com RTP e RTCP. [Candidata atual e hashes](docs/installation/v0.1.0-qualification-report.md#candidata-interna-com-a-validação-da-montagem)
 
+O mesmo manifesto passou os controles administrativos locais na Lightsail. A prova verificou identidades dos serviços, credenciais, sockets, papel PostgreSQL da API, RBAC, MFA e revogação de sessões. Uma chamada PCMA confirmou RTP e RTCP após o ensaio. [Controles e evidências](docs/installation/v0.1.0-qualification-report.md#controles-administrativos-no-manifesto-85ad1e3f)
+
 No Ryzen, o pacote W2 `0a2901ce` passou a corrida entre confirmação B2BE e publicação B2BL com instrumentação de bancada. Cinco segundos de pausa preservaram o diálogo. Quinze segundos permitiram o encerramento por 408 e a drenagem do egresso. Os PCAPs, a restauração do módulo e o rollback foram conferidos. [Prova e hashes](docs/development/routing-p5.md#repetição-da-janela-b2beb2bl-no-ryzen)
 A candidata local combina o Core `966df0b0` e a integração `615a2f00`. O schema PostgreSQL 23 passou as três origens de atualização e o restore transacional. A suíte Go, o vet, os builds dos dois Consoles e 31 testes Playwright do Console 2.0 com fixtures passaram. [Schema e hashes](docs/development/packet-capture-schema.md)
 
