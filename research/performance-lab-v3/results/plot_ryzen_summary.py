@@ -126,7 +126,7 @@ def main():
     nice_attempts = (value for key, value in state.items()
                      if key.startswith("ryzen_native_g729_cdr_nice5_c")
                      and value["classification"].startswith("PASS"))
-    best_nice = max(nice_attempts, key=lambda value: value["target_calls"], default=None)
+    best_nice = max(nice_attempts, key=lambda value: (value["target_calls"], value["window_s"]), default=None)
     if best_nice:
         capacities.append((f'4×1 · nice 5 · {best_nice["window_s"]} s', best_nice["target_calls"], teal))
     maximum = 100 * (1 + max(value for _, value, _ in capacities) // 100)

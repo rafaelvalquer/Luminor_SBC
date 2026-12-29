@@ -100,7 +100,7 @@ Os dois recortes completos falharam o limite direcional de 5 ms. Os p99 ida/volt
 | --- | --- | --- | --- |
 | Bridge | 2×2 para investigação | c2000/300 s concluído com violação de latência | Sem candidata aprovada no alvo. |
 | G.711 | 2×2 | PCMA e PCMU c500/60 s | Patamar igualado em SIP, mídia e CDR. RTCP sob carga pendente. |
-| G.729 | 4×1 | c624/300 s, 156 chamadas por vCPU. c1500/180 s com spool em nice 5, 375 por vCPU. | 22,95% menos CPU do SBC por pacote a c624 versus 1×4, com 98,28 MiB a mais de RSS. Ambos passaram no mesmo patamar. |
+| G.729 | 4×1 | c1500/300 s com spool em nice 5, 375 chamadas por vCPU. Par 1×4/4×1 em c624/300 s. | 22,95% menos CPU do SBC por pacote a c624 versus 1×4, com 98,28 MiB a mais de RSS. Ambos passaram no mesmo patamar. |
 | Standard | Reference 1×4 | c200/60 s com replay independente aprovado | Decisão formal pendente pelo resultado bruto. RTCP sob carga pendente. |
 | Luminor | Optimized 1×4 | c200/60 s | Priorizar Optimized para transcoding. RTCP sob carga e repetição comparativa pendentes. |
 
@@ -113,11 +113,12 @@ Os braços abaixo usaram quatro vCPUs para o SBC, quatro CPUs para o gerador, 10
 | Alvo | Janela | Ativas médias | Concluídas | CPU SBC / gerador | RSS SBC | Maior p99 RTP direcional | Decisão |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | 1.500 | 180 s | 1.501,017 | 3.352 | 48,377% / 48,113% | 501,60 MiB | 3,497 ms | **PASS**. RTP contínuo, payload, SIP/NG, CDR e observação passaram. |
+| 1.500 | 300 s | 1.501,013 | 4.552 | 49,708% / 51,538% | 500,27 MiB | 2,437 ms | **PASS sustentado**. RTP, pré-BYE, SIP/NG, CDR e monitores aprovados. |
 | 1.640 | 300 s | 1.641,010 | 4.692 | 53,655% / 55,217% | 513,55 MiB | 3,108 ms | **Falhou o pré-BYE**. Um par terminou 18,761 ms antes do BYE, abaixo de 20 ms. |
 | 1.800 | 300 s | 1.801,012 | 4.852 | 59,340% / 58,024% | 525,20 MiB | 8,024 ms | **Reprovado por latência RTP**. Captura completa e sem descartes. |
 | 2.000 | 300 s | 2.001,037 | 5.052 | 66,739% / 64,059% | 535,11 MiB | 4,665 ms nos recortes completos | **Inválido**. Um recorte atingiu o teto e a finalização detectou concorrência. A segunda tentativa foi interrompida durante a sustentação. |
 
-Em c1500/180 s, a auditoria conciliou 100.560.002 registros RTP em 6.564 direções estáveis, sem perda, duplicação ou reordenação detectada nos fluxos auditados. O p95 RTP direcional foi de até 2,669 ms e o jitter p95/p99 por perna de até 10,144/11,861 ms nos recortes. Esse patamar equivale a 375 chamadas nominais por vCPU em três minutos. A confirmação de cinco minutos em c1500 está na fila. [Manifestos](../EXECUTION_STATE.json) [Gráfico de capacidade G.729](ryzen-g729-capacidade-atual.svg)
+Em c1500/180 s, a auditoria conciliou 100.560.002 registros RTP em 6.564 direções estáveis, sem perda, duplicação ou reordenação detectada nos fluxos auditados. O p95 RTP direcional foi de até 2,669 ms e o jitter p95/p99 por perna de até 10,144/11,861 ms nos recortes. Esse patamar equivale a 375 chamadas nominais por vCPU em três minutos. A janela de cinco minutos também passou. Nela, o p95 RTP foi de até 1,684 ms e o jitter p95/p99 de até 9,657/11,539 ms nos recortes. O par c624 permanece a evidência direta para comparar economia de CPU com o legado sob a mesma carga. [Manifestos](../EXECUTION_STATE.json) [Gráfico de capacidade G.729](ryzen-g729-capacidade-atual.svg)
 
 ## Gráficos
 

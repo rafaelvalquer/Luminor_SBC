@@ -824,7 +824,7 @@
     "next_window_s": 300
   },
   "ryzen_native_g729_cdr_nice5_c1500_w300": {
-    "classification": "RAW_PASS_INDEPENDENT_AUDIT_RUNNING",
+    "classification": "PASS_SUSTAINED_300S",
     "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1500-w300-4x1-cdrnice5-20261229-052550",
     "source_revision": "ec5e037c71aa3487e1bf3f6ecc157c746655f0fb",
     "topology": "4x1",
@@ -849,7 +849,23 @@
     "recorder_packets_reported": 136560002,
     "recorder_kernel_drops": 0,
     "truncated_rtp_samples": 0,
-    "result_sha256": "3b98d99415441047989b65bb964580f94a5e5a3e1e22ceb6d9da69de4ab2a283"
+    "result_sha256": "3b98d99415441047989b65bb964580f94a5e5a3e1e22ceb6d9da69de4ab2a283",
+    "audit_directory": "audit.lK8qX6PI",
+    "rtp_records": 136560002,
+    "stable_rtp_directions": 8962,
+    "max_sampled_directional_rtp_p95_ms": 1.684,
+    "max_sampled_directional_rtp_p99_ms": 2.437,
+    "max_rtp_leg_jitter_sample_p95_ms": 9.657,
+    "max_rtp_leg_jitter_sample_p99_ms": 11.539,
+    "sbc_cpu_us_per_ng_packet": 13.25547760856388,
+    "pss_peak_sampled_bytes": 333530112,
+    "clock_audit_sha256": "192feee35c0cbc04b6335cfbef59fb19a47b16be3c98739eea4801b9fd9b74df",
+    "wire_audit_sha256": "65201bf85aa79d86e2268bb29387ac221553489459b76676b15599daa5de802b",
+    "local_host_sha256": "18bd941013809cea1699bafb17a41eea4442fb38c2379007505d26e5f177f1b1",
+    "external_host_sha256": "59f14829638a96b5e3894d887d303e6984f099067992b72366e0d61de76cd202",
+    "sampled_jitter_rtcp_sha256": "29a7386e89ddacde8ff6d13366e1e67cfec63384e5e742c3af4a18d12d3debfb",
+    "rtcp_sr_rr_in_payload_samples": 0,
+    "pre_bye_quiet": "PASS"
   },
   "ryzen_native_g729_cdr_nice5_candidate": {
     "classification": "READY_FOR_LAB",

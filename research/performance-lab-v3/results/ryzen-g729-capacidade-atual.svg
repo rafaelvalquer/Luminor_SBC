@@ -48,7 +48,7 @@
 <text x="35" y="236" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">2×2 · Docker · 60 s</text>
 <rect x="367" y="218" width="144" height="25" rx="4" fill="#52729b"/>
 <text x="520" y="236" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">496</text>
-<text x="35" y="279" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">4×1 · nice 5 · 180 s</text>
+<text x="35" y="279" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">4×1 · nice 5 · 300 s</text>
 <rect x="367" y="261" width="437" height="25" rx="4" fill="#06756f"/>
 <text x="813" y="279" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">1500</text>
 <text x="35" y="366" font-size="14" fill="#475870" font-weight="400" text-anchor="start">Com prioridade padrão, c640 ficou fora pelo p99 de 5,085 ms na volta.</text>
