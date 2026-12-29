@@ -166,7 +166,15 @@ if ! command -v pg_lsclusters >/dev/null || [[ ! -d /etc/postgresql/17/main ]]; 
     apt-get update
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-17 postgresql-client-17
 fi
-[[ $(pg_lsclusters --no-header | awk '$1==17 && $2=="main" { print $3 }') == 5432 ]]
+if ! cluster_port=$(pg_lsclusters --no-header | awk '$1==17 && $2=="main" { print $3 }'); then
+    printf 'Falha ao consultar a porta configurada do cluster PostgreSQL 17/main.\n' >&2
+    exit 1
+fi
+if [[ $cluster_port != 5432 ]]; then
+    printf 'O console Alpha requer PostgreSQL 17/main na porta 5432. Porta detectada: %s.\n' \
+        "${cluster_port:-cluster ausente}" >&2
+    exit 1
+fi
 
 install -d -m 0755 "$root" "$root/releases"
 install -d -m 0700 "$config" "$state" "$state/backups"
