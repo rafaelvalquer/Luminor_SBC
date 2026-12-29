@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A entrada da VM Debian para o pacote `09be772d` foi preparada e conferida. Os hashes de OpenSIPS, RTPengine, biblioteca G.729 e compilador coincidem com os do selo nativo. O kernel, initrd e inventário do rootfs conferem com a última prova de pacote da VM. A regressão aguarda a fila do Ryzen. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O pacote RC.1 ganhou checagem de colisão de portas efêmeras antes de fechar a admissão, com recibo verificável e geração anterior preservada. Passaram 38 testes Python, config-deploy em Go, revisão independente e duas builds Debian idênticas. A fixture com a nova recusa e a entrega via PostgreSQL aguarda a bancada. [Pacote](../research/performance-lab-v3/results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
 
 O pacote Debian experimental foi reconstruído em `c0189c18` com a lista de unidades corrigida. Passaram 18 casos do script de remoção, os 19 hashes do payload e duas builds offline iguais byte a byte. A regressão em VM da nova build aguarda a bancada. [Pacote](../research/performance-lab-v3/results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)

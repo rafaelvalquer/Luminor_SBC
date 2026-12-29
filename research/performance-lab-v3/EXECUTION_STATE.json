@@ -1538,7 +1538,16 @@
     "archive_sha256": "09aaa4a6a5811484d2eceb7b95ef2c3a88ce43711096169c5817f8773719b2d7",
     "archive": "LuminorP7Recovery:/var/tmp/luminor-rc1-package-09be772d.71FkaXl0/a/luminor-sbc-rc1-lab_0.1.0+rc1lab.09be772d_amd64.deb",
     "current_port_ceiling": 31503,
-    "vm_fixture_scope": "rejected_before_effects_and_reconcile_without_runtime_changes"
+    "vm_fixture_scope": "rejected_before_effects_and_reconcile_without_runtime_changes",
+    "vm_fixture_input": "LuminorP7Recovery:/var/tmp/luminor-rc1-systemd-input.jJ8RnaJa",
+    "vm_fixture_manifest_sha256": "e0a6278efb0b67ef7183f26f2ee62eb31b275ec772862d3eb56dcabd86bc954c",
+    "vm_fixture_input_assets_match_native_seal": true,
+    "vm_fixture_boot": {
+      "rootfs": "/var/tmp/luminor-native-perf.ZdUoSOis/rootfs",
+      "kernel": "/boot/vmlinuz-6.12.122+deb13-amd64",
+      "initrd": "/boot/initrd.img-6.12.122+deb13-amd64",
+      "kernel_initrd_and_rootfs_packages_match_previous": true
+    }
   },
   "rc1_g729_sustained_30min": {
     "classification": "EXECUTOR_PASS_INDEPENDENT_AUDIT_RUNNING",
