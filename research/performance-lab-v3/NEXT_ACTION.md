@@ -1,6 +1,6 @@
 # Próxima ação
 
-Acompanhe a sessão 41435. A repetição c1500/300 s a 10 CAPS iniciou às 11:59:54 UTC após quatro verificações livres do Ryzen pela revisão `f9671e11`. O primeiro braço foi invalidado por observação WSL desconhecida. A repetição mantém admissão selada, quatro shards e CDR em `nice=5` e registra a causa de qualquer falha de consulta. Ao encerrar, audite os sete gates e confira o novo braço frente à referência `ec5e037c`, registrando as diferenças de pool e de admissão. [Manifesto](EXECUTION_STATE.json) · [Prova do pacote](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
+Acompanhe a auditoria independente na sessão 23282, na fila exclusiva do Ryzen. O executor aprovou c1500/300 s a 10 CAPS e concluiu 4.552 chamadas. A auditoria confere os sete gates, o replay monotônico SIP/NG/CDR, a cobertura do host e o selo. Compare o resultado com a referência `ec5e037c`, registrando as diferenças de pool, admissão e limite de recorte. [Manifesto](EXECUTION_STATE.json) · [Prova do pacote](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
 
 Antes de integrar a RC.1 às unidades de produção, valide a entrega do controle entre o executor genérico e a RC.1, incluindo o retorno explícito ao executor anterior. Preserve `recovery_required` em caso indeterminado. [Prova integrada](results/RC1-G729-PREFLIGHT.md#execução-administrativa-integrada)
 

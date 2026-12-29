@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O executor aprovou a repetição G.729 4×1 c1500/300 s a 10 CAPS com admissão selada. Foram 4.552 concluídas, média de 1.501,012 ativas e zero resíduos. CPU no SBC de 48,667% das quatro vCPUs, gerador de 49,744%, RSS de 507,11 MiB, SIP p99 de 7,792 ms e RTP p99 direcional de até 2,988 ms nos recortes. A auditoria independente da mídia, SIP/NG, CDR, cobertura do host e selo aguarda a regressão de VLAN na fila exclusiva. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 A repetição G.729 4×1 c1500/300 s a 10 CAPS começou às 11:59:54 UTC no Ryzen, com a revisão `f9671e11`, após quatro verificações consecutivas de bancada livre. O veredito depende da drenagem, do selo, dos gates SIP/RTP/CDR e das duas séries de observação. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O primeiro c1500/300 s a 10 CAPS com admissão selada foi invalidado quando o observador externo perdeu a consulta ao WSL. O ensaio abriu a admissão após os quatro NG prontos, estabeleceu 1.626 chamadas e foi interrompido no começo da sustentação. A revisão `f9671e11` dá até oito segundos a cada consulta, registra a causa de falhas e preserva o limite de 15 segundos de cobertura. A referência válida continua G.729 4×1 c1500/300 s com RTP p99 direcional de 2,437 ms e CPU SBC de 49,708%. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
