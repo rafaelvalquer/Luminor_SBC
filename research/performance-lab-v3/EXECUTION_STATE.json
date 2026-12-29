@@ -1495,7 +1495,7 @@
     }
   },
   "rc1_g729_sealed_c1640": {
-    "classification": "PASS_OFFLINE_PENDING_C1500_AUDIT",
+    "classification": "QUEUED_RYZEN_EXCLUSIVE_LAB",
     "revision": "a6d34a019786f63a12fc632cc25160982ca692b3",
     "requested_calls": 1640,
     "window_seconds": 300,
@@ -1504,7 +1504,8 @@
     "instances": 4,
     "calls_and_reserve_per_instance": [410, 103],
     "pool_ranges": [[24000, 26051], [26052, 28103], [28104, 30155], [30156, 32207]],
-    "unit_tests_passed": 40
+    "unit_tests_passed": 40,
+    "executor_session": 41697
   },
   "rc1_g729_sealed_capacity_confirmation": {
     "classification": "INVALID_MEASUREMENT",
@@ -1528,12 +1529,16 @@
     },
     "retry_revision": "f9671e1158ca7472cd496d26a4ebf96e86ab97ab",
     "retry_executor_session": 41435,
-    "retry_classification": "PASS_CONTINUOUS_RTP_SEAL_AND_HOST_PENDING_MONOTONIC_REPLAY",
+    "retry_classification": "PASS_SUSTAINED_300S_SEALED_ADMISSION_INDEPENDENT_AUDIT",
     "retry_artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1500-w300-4x1-rc1-admission-20261229-115954",
     "retry_audit_session": 23282,
     "retry_audit_directory": "audit.CCpk1f9y",
     "retry_audit_gates_passed": ["manifest", "delete", "payload-1", "payload-2", "payload-3", "wire", "result"],
     "retry_host_coverage": "PASS_LOCAL_AND_EXTERNAL",
+    "retry_clock_binding": "PASS",
+    "retry_monotonic_media": "PASS",
+    "retry_cdr_reconciled_calls": 4552,
+    "retry_sbc_cpu_us_per_ng_packet": 12.97797706011116,
     "retry_rtp_records": 136560002,
     "retry_rtp_stable_directions": 8964,
     "retry_pre_bye_qualified_directions": 2992,
@@ -1541,7 +1546,12 @@
     "retry_pre_delete_minimum_ms": 114.967,
     "retry_hashes": {
       "bridge/result.json": "67699c187aec9229a51db7a5f8106eecfb6ed3cd93eda3ea11d12f67c0faac3b",
-      "audit.CCpk1f9y/wire.out": "ff2143f919484c959711bf8fd2a397850e55750b3e8642bc3c46f373d6a3aaba"
+      "audit.CCpk1f9y/wire.out": "ff2143f919484c959711bf8fd2a397850e55750b3e8642bc3c46f373d6a3aaba",
+      "clock-audit.json": "744290605725f89aed40cbea5259368ec488b7339e21a1898f5bff5f64f3d60b",
+      "audit.CCpk1f9y/comparison-arm.json": "e684d84ce58f2a31e9fb81700155f521cde18bf9f8e2b9a8f5942f97fded094f",
+      "native-host-observations.tsv": "fb1beeecf470ee62e6579035b4fe2854a0428d0753bd56691313164905ca0ace",
+      "native-external-host-observations.tsv": "6b522f3a1f7b52fd92f04ec94e49545130566647ce276fecc55b1e1b57408751",
+      "bridge/cdr.journal": "b67b185e6e9e138ce2d761294c8a8c6d604f9c91adf6ea8dc38de7b268213a31"
     },
     "retry_calls_completed": 4552,
     "retry_active_calls_avg": 1501.012,

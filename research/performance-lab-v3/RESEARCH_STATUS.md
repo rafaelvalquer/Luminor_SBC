@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A auditoria confirmou G.729 4×1 com admissão selada no Ryzen em c1500/300 s a 10 CAPS. Foram 4.552 chamadas concluídas, média de 1.501,012 ativas e zero sessões residuais. O replay monotônico conciliou SIP/NG, CDR e 136.560.002 registros RTP em 8.964 direções estáveis, além de confirmar os dois observadores de host. CPU do SBC de 48,667% das quatro vCPUs, RSS de 507,11 MiB e RTP p99 direcional de até 2,988 ms. A próxima medição é c1640/300 s, preservando o gate pré-BYE de 20 ms. [Resultado consolidado](results/CONSOLIDACAO-FINAL.md#confirmação-com-admissão-selada)
+
 O pacote Debian RC.1 passou na VM. Após a recusa da purga com o 1×4 ativo, o ensaio confirmou nova chamada G.729 íntegra, aplicou o 4×1, reconciliou o mesmo recibo e voltou ao 1×4. A auditoria conciliou oito diálogos e 40 registros CDR. Após a drenagem, a purga removeu o executável e as unidades. [Prova do pacote](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
 
 O pacote Debian experimental RC.1 foi construído e seu conteúdo passou na conferência SHA-256 após a extração. A VM está na fila exclusiva do Ryzen para verificar instalação, seleção do executável empacotado, recusa de remoção com o 1×4 ativo e purga após rollback e drenagem. [Pacote e ensaio](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)

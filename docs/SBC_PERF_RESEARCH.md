@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A auditoria confirmou G.729 4×1 com admissão selada no Ryzen em c1500/300 s a 10 CAPS. Foram 4.552 chamadas concluídas, média de 1.501,012 ativas e zero sessões residuais. O replay monotônico conciliou SIP/NG, CDR e 136.560.002 registros RTP em 8.964 direções estáveis, além de confirmar os dois observadores de host. CPU do SBC de 48,667% das quatro vCPUs, RSS de 507,11 MiB e RTP p99 direcional de até 2,988 ms. A folga mínima antes de BYE foi de 114,343 ms. O executor nativo c1640 está na fila exclusiva. [Resultado consolidado](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#confirmação-com-admissão-selada)
+
 Os sete gates do c1500 selado passaram e o auditor reconstruiu o selo e confirmou a cobertura das duas séries do host. O RTP contínuo conciliou 136.560.002 registros em 8.964 direções estáveis, com zero discrepâncias, perdas, duplicações ou reordenações observadas. Nas 2.992 direções qualificadas, a folga mínima foi de 114,343 ms até BYE e 114,967 ms até DELETE. O replay monotônico projetou um mapa de mídia próprio e está reprocessando a captura. [Artefatos](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 A auditoria independente do c1500 selado está em execução. O manifesto, os contadores de DELETE e os três recortes de payload passaram. O replay lê a captura RTP contínua de 4,53 GB para verificar perdas, duplicações, reordenação e a folga antes de BYE e DELETE. A referência válida anterior permanece c1500/300 s a 10 CAPS no Ryzen. [Artefatos](../research/performance-lab-v3/EXECUTION_STATE.json)

@@ -1,8 +1,8 @@
 # Próxima ação
 
-Acompanhe a sessão 23282 até o fim da verificação monotônica SIP/NG/CDR. Os sete gates convencionais, a reconstrução do selo e a cobertura dos monitores passaram. O replay monotônico está percorrendo novamente a captura RTP com seu próprio mapa de mídia. Compare o resultado com a referência `ec5e037c`, registrando as diferenças de pool, admissão e limite de recorte. [Manifesto](EXECUTION_STATE.json) · [Prova do pacote](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
+Acompanhe a sessão 41697, que aguarda a fila exclusiva do Ryzen para c1640/300 s a 10 CAPS. Os sete gates, o replay monotônico, o CDR, os monitores e o selo passaram no c1500. [Resultado](results/CONSOLIDACAO-FINAL.md#confirmação-com-admissão-selada)
 
-Se a auditoria confirmar o c1500, execute o perfil nativo G.729 4×1 c1640/300 s a 10 CAPS no Ryzen com a revisão `a6d34a01`. Confira os pools 24000–32207 abaixo da faixa efêmera efetiva, mantenha o teto de 2 milhões por recorte e preserve o intervalo auditado de 20 ms antes de BYE e DELETE. Use a janela exclusiva e compare ao primeiro c1640 reprovado, mantendo o veredito anterior. [Perfil e comando](https://github.com/rafaelvalquer/Luminor_SBC/blob/a6d34a01/research/performance-lab-v3/candidate/README.md#alternativa-nativa-em-wsl2)
+No c1640 da revisão `a6d34a01`, confira os pools 24000–32207 abaixo da faixa efêmera efetiva e o teto de 2 milhões por recorte. Audite o intervalo de 20 ms antes de BYE e DELETE e compare ao primeiro c1640 reprovado, preservando o veredito anterior. [Perfil e comando](https://github.com/rafaelvalquer/Luminor_SBC/blob/a6d34a01/research/performance-lab-v3/candidate/README.md#alternativa-nativa-em-wsl2)
 
 Antes de integrar a RC.1 às unidades de produção, valide a entrega do controle entre o executor genérico e a RC.1, incluindo o retorno explícito ao executor anterior. Preserve `recovery_required` em caso indeterminado. [Prova integrada](results/RC1-G729-PREFLIGHT.md#execução-administrativa-integrada)
 
