@@ -1916,6 +1916,15 @@
           "rc1-c2000-v381-audit.sh": "807fe3d6afaac418ec094e4e7d72a141674aa6126d90e073db7d83785740f889"
         }
       },
+      "observer_failure_evidence_retention": {
+        "classification": "PASS_OFFLINE",
+        "commit": "72f9aafb2e3986767b4825094e68454e3cfcd0af",
+        "fixture": "LuminorP7Recovery:/var/tmp/luminor-retain-invalid-test.tD7H517n",
+        "offline_cases_passed": 2,
+        "post_traffic_max_wait_seconds": 120,
+        "invalidates_on_observer_failure": true,
+        "deployed_in_observer_retest": false
+      },
       "ten_minute_c2000_launcher": "run-rc1-g729-c2000-v381-w600.ps1",
       "ten_minute_c2000_offline_inputs": "PASS",
       "ten_minute_c2000_live_gate_without_reports": "REFUSED_AS_EXPECTED",
