@@ -2391,6 +2391,47 @@
       "wire/manifest.sha256": "b8cffa686266b45922e4c08a3953375062c9ab2f8e7223c4dc00c34bf8fd0bab",
       "protocol-report.json": "5ce4864090bf6ccf8a9b93c812215be5d2c250880857f2bdba80d74ee89c7f5d",
       "collector.json": "c788c504f2e00799b749e10539ff716254f2790e320b4ddb4e6bcf933d71ec0d"
+    },
+    "egress_gap_replay": {
+      "classification": "PASS_ARCHIVAL_SAMPLE_DIAGNOSTIC_ONLY",
+      "samples_per_arm": 3,
+      "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-g729-c2000-instance-gaps.YBjSli2C",
+      "auditor_sha256": "22c65cfac0384d34bbe1d784e55a6d1ad3920cdf8aa6c1c0356cdc0873e6209f",
+      "report_sha256": "b7cdec5215183eb6772dce0384c7cf92e0066bcb84e8155c4b682fb258748c4f",
+      "passive_longest_gap_ms": 6.465,
+      "passive_longest_gap_ng_port": 22250,
+      "passive_longest_gap_frames": [
+        413140,
+        415506
+      ],
+      "passive_longest_gap_ingress": 300,
+      "passive_longest_gap_other_egress": {
+        "22251": 331,
+        "22252": 315,
+        "22253": 424
+      },
+      "passive_first_recort_sha256": "aa653b033e3130d69d51a9f5c39dadfe47c4e9afc6d9058a64525e25a21ab170",
+      "passive_sample_max_gap_ms": [
+        6.465,
+        2.353,
+        2.659
+      ],
+      "control_sample_max_gap_ms": [
+        3.603,
+        3.53,
+        2.501
+      ],
+      "console_probe_window_s_since_sustain_start": {
+        "passive": [
+          0.148,
+          2.943
+        ],
+        "control": [
+          0.172,
+          12.818
+        ]
+      },
+      "causal_attribution": "PENDING"
     }
   },
   "g729_early_ingress_diagnostic": {

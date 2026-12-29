@@ -404,6 +404,18 @@ O replay independente aprovou G.729 4×1 c1500/180 s a 10 CAPS, com média de 1.
 
 O SBC usou 48,377% de quatro vCPUs e 501,60 MiB de RSS. O SIPp usou 48,113% de quatro CPUs próprias. RTP p95/p99 de até 2,669/3,497 ms por direção e jitter p95/p99 de até 10,144/11,861 ms. Os quatro shards substituíram os oito usados em c800 para atingir exatamente c1500. O resultado equivale a 375 chamadas nominais por vCPU por 180 s. A evidência de cinco minutos ainda está em c624. [Manifesto](../EXECUTION_STATE.json)
 
+### Pausas de egresso no G.729 c2000 passivo
+
+O mesmo auditor arquivado do c1800 verificou os três PCAPs de cada braço G.729 c2000/300 s do Ryzen. Ele exigiu os hashes dos recortes, zero descartes do tcpdump e ausência de truncamento no limite da amostra. A classificação das duas rodadas segue registrada no manifesto. [Evidências](../EXECUTION_STATE.json)
+
+| Recorte RTP | Maior pausa com ingresso, referência ETH_P_IP | Maior pausa com ingresso, contraprova ETH_P_ALL |
+| --- | ---: | ---: |
+| 1 | 3,603 ms | 6,465 ms |
+| 2 | 3,530 ms | 2,353 ms |
+| 3 | 2,501 ms | 2,659 ms |
+
+No recorte 1 da contraprova, a NG 22250 teve 300 ingressos entre os registros de egresso 413140 e 415506. No mesmo intervalo as NG 22251, 22252 e 22253 tiveram 331, 315 e 424 egressos. As quatro pausas máximas por instância no recorte ficaram entre 4,973 e 6,465 ms. O intervalo da NG 22250 começou cerca de 2,258 s após o início da sustentação. A sonda do Console iniciou em 0,148 s e confirmou em 2,943 s. Na referência, as pausas do primeiro recorte também caíram entre início e confirmação dessa sonda. Esses dados localizam os intervalos que precisam de correlação com o escalonador e o caminho UDP. A atribuição entre variante, serviços e coletor exige uma prova pareada com a instrumentação no mesmo recorte.
+
 ### Primeira rodada G.729 c2000/300 s
 
 A primeira rodada G.729 4×1 c2000/300 s concluiu 5.052 chamadas, média de 2.001,037 ativas, e drenou a zero. CPU de 66,739% no SBC e 64,059% no gerador, com quatro CPUs reservadas para cada um. A captura contínua registrou 202.080.002 quadros e zero descartes. Os recortes completos 1 e 3 tiveram p99 direcional de até 4,665 ms. O recorte 2 atingiu um milhão de registros após 2,498 s de coleta. A observação externa registrou um processo concorrente no WSL 77,334 s após o fim registrado pelo executor, durante a finalização do lançador. Preserve INVALID_MEASUREMENT. A repetição mantém 10 CAPS, a janela útil dos recortes e o limite de 5 ms, com teto de dois milhões para a captura. [Manifesto](../EXECUTION_STATE.json)
