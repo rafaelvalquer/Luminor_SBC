@@ -1560,7 +1560,10 @@
       0
     ],
     "listeners_after_stop": [],
-    "guard_revision": "8fcb9341580b62a6a941dc4d01b6d0dea4caed42"
+    "guard_revision": "8fcb9341580b62a6a941dc4d01b6d0dea4caed42",
+    "raw_opensips_sha256": "4823abdb403f116e693049154cdc5c1c9df0b0f0701cce75fde9b78fdf5c4ffd",
+    "rendered_opensips_sha256": "4e39b9b7b051eb6e01b351d8de60bcbadbf073006b34858f4d17f3e2bf0323b3",
+    "docker_direct_opt_in_negative": "rejected before execution, CLI exit 2"
   },
   "rc1_g729_c1500_layout_preflight": {
     "classification": "PASS_PLANNER_AND_ISOLATED_UDP_BIND_ONLY",

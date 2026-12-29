@@ -51,6 +51,12 @@ O replay confirmou 245.762 registros de cabeçalhos RTP, 626 direções estávei
 
 Use `LUMINOR_NATIVE_RC1_PORTS=1 LUMINOR_NATIVE_SHARD_COUNT=4 LUMINOR_NATIVE_CDR_NICE=5` na chamada do executor nativo com `passthrough_g729 32 30 4 10` e monitor externo. O guard reforçado em [8fcb9341](https://github.com/rafaelvalquer/Luminor_SBC/commit/8fcb9341) valida no gerador o modo nativo e a faixa efêmera efetiva. O comparador identifica a configuração de pools separadamente do perfil histórico.
 
+## Fronteira com a publicação administrativa
+
+O artefato bruto do canário contém `udp:127.0.0.1:2223` e tem SHA-256 `4823abdb403f116e693049154cdc5c1c9df0b0f0701cce75fde9b78fdf5c4ffd`. Após o renderizador P4, o artefato com os sets 50–53 tem SHA-256 `4e39b9b7b051eb6e01b351d8de60bcbadbf073006b34858f4d17f3e2bf0323b3`. O mesmo executor instalou os sockets NG e os pools e removeu os processos no teardown. O serviço de mídia empacotado valida apenas o socket padrão, e o deploy da API reinicia e verifica o OpenSIPS. [Compilador administrativo](../../../apps/node-agent/compiler.go) · [Serviço de mídia](../../../infrastructure/systemd/luminor-sbc-media.service) · [Readiness do deploy](../../../apps/config-deploy/readiness.go)
+
+O contrato a implementar na branch experimental precisa ligar o perfil de mídia e os dois artefatos à mesma revisão, validar seus hashes e verificar por NG cada socket configurado antes de reabrir admissões. A mudança estrutural deve passar pela autorização de reinício já exigida pelo executor. A validação deve recusar a aplicação com sessões em curso e preservar o conjunto ativo até a drenagem autorizada. Se a prontidão de qualquer set falhar após a troca, o teste deve conferir a compensação das duas partes e a equivalência da revisão restaurada, incluindo chamadas funcionais após o rollback. O WSL do canário inicializa sem systemd em PID 1. Esse teste integrado exige o Debian descartável com systemd e o pacote experimental com cumprimento do contrato.
+
 ## Ativação e rollback pendentes de ensaio
 
 Preserve a revisão ativa, os hashes dos artefatos, o mapa de trunks e sets e a configuração de serviços do controle. No Debian descartável, gere e valide a revisão candidata com o compilador de trunks e `opensips -C`. Confirme as interfaces, as portas e a afinidade efetiva antes de admitir chamadas. O opt-in deve selecionar a topologia por revisão e manter o mesmo set para as pernas do diálogo.
