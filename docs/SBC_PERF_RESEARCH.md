@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O pós-teste c2000 está preparado para conferir revisão, veredito do executor, cobertura externa e os três recortes antes de iniciar a auditoria paralela. A sessão 18982 continua até fechar o veredito da carga de 30 minutos, que decide a liberação do próximo ensaio. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 A revisão dos JSONs históricos c1800/c2000 confirmou que o c2000 anterior usou pools 32000–41999 sem admissão selada. A primeira rodada ficou inválida com recorte truncado e interferência na finalização. A segunda ficou inválida com interferência, e o recorte anterior já excedeu 5 ms. O c1800 em bancada livre reprovou o limite RTP, com lacuna localizada de 14,132 ms na NG 22252. A candidata c2000 selada foi preparada como um ensaio dessa configuração diferente, com replays e critérios preservados. [Evidências](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#segunda-rodada-g729-c2000-e-refinamento)
 
 O auditor otimizado reproduziu byte a byte o relatório convencional aprovado do c1640/300 s. A sessão 83502 conciliou 153.897.602 registros e 9.244 direções estáveis com SHA-256 idêntico. A passagem consumiu 954,501 s de CPU do processo. O percentual de redução obtido na captura sintética segue como medida daquele teste. O preflight dos insumos c2000 passou, e a guarda de lançamento bloqueou a carga enquanto faltava o veredito dos replays de 30 minutos. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)

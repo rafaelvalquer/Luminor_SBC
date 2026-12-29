@@ -1708,6 +1708,9 @@
       "local_launcher_sha256": "9b45d8567226895413d1e4c09153feda720264fb19c1a3b1b770b711950ff3fb",
       "local_gate_script_sha256": "db217006537267318d21185bf95802a830869b58ed6801d71dee32830a4e4782",
       "local_load_script_sha256": "b44d7514572a7bbb0cd01b4a52c10050066ecb4e920497736ee002b471e6b899",
+      "post_run_audit_script": "rc1-c2000-followup-audit.sh",
+      "post_run_audit_script_sha256": "8106cab4d2dfd2662cdef95d83f978f927dbe3487b3178c90815f225d68cb6c9",
+      "post_run_audit_cpus": [2, 4],
       "local_artifact_root": "C:/Users/Asus/.codex/visualizations/2026/12/25/01a2af9f-eab9-70d1-9d01-eca730dcd5e3",
       "observer_starts_only_after_reference_gate": true
     }
