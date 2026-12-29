@@ -134,6 +134,28 @@ def verify_runtime(admin, route, request, pending, ids, state):
     backend, suite, origins = state
     old_base, old_rows = backend.validate(ids["1"])
     new_base, new_rows = backend.validate(ids["4"])
+    suite["guest_guard"]()
+    active = backend.ready(old_base, old_rows)
+    ephemeral = Path("/proc/sys/net/ipv4/ip_local_port_range")
+    original = ephemeral.read_text()
+    conflicting = max(row["port_max"] for row in old_rows) + 1
+    assert conflicting <= max(row["port_max"] for row in new_rows)
+    assert int(original.split()[1]) > conflicting
+    try:
+        ephemeral.write_text(f"{conflicting} {original.split()[1]}\n")
+        declined = runtime_executor("apply", "--leave-applying")
+        assert declined["deployment_id"] == pending["id"] and declined["local_status"] == "rejected"
+        assert deployment_status(pending["id"]) == "applying"
+        assert backend.selected() == ids["1"] and backend.ready(old_base, old_rows) == active
+        assert backend.mi("read") == 1
+    finally:
+        ephemeral.write_text(original)
+    receipt = runtime_executor("reconcile", str(pending["id"]))
+    assert receipt["status"] == "failed" and receipt["local_status"] == "rejected"
+    assert deployment_status(pending["id"]) == "failed" and backend.ready(old_base, old_rows) == active
+    suite["smoke"]("admin-baseline-after-port-rejection", old_rows, origins)
+    rejected_id = pending["id"]
+    pending = post(route, request, 202, admin)
     fault = Path("/run/systemd/system/luminor-rc1-lab-media@53.service.d")
     fault.mkdir()
     override = fault / "failure.conf"
@@ -157,7 +179,9 @@ def verify_runtime(admin, route, request, pending, ids, state):
     receipt = runtime_executor("reconcile", str(replacement["id"]))
     assert receipt["deployment_id"] == replacement["id"] and receipt["status"] == "applied"
     assert deployment_status(replacement["id"]) == "applied" and backend.ready(new_base, new_rows) == active
-    return replacement, {"compensated_id": pending["id"], "reconciled_id": replacement["id"],
+    return replacement, {"port_conflict_rejected_id": rejected_id,
+                         "same_invocations_after_port_rejection": True,
+                         "compensated_id": pending["id"], "reconciled_id": replacement["id"],
                          "same_invocations_after_reconcile": True}
 
 

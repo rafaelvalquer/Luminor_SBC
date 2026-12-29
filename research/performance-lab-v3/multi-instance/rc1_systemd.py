@@ -32,6 +32,7 @@ MEDIA_UNITS = {n: f"luminor-rc1-lab-media@{n}.service" for n in range(50, 54)}
 MI = Path("/run/luminor-rc1-lab-sip/server.sock")
 MI_MODULE = RUNTIME / "mi_datagram.so"
 SIP_UID = 65532
+EPHEMERAL_PORTS = Path("/proc/sys/net/ipv4/ip_local_port_range")
 
 
 def digest(path):
@@ -108,6 +109,25 @@ def media_argv(row):
             "--delete-delay=0", "--table=-1", "--interface=192.168.56.20",
             f'--listen-ng=127.0.0.1:{row["ng_port"]}', f'--num-threads={len(row["cpus"])}',
             f'--port-min={row["port_min"]}', f'--port-max={row["port_max"]}']
+
+
+def ephemeral_ports():
+    return [int(value) for value in EPHEMERAL_PORTS.read_text().split()]
+
+
+def media_port_overlap(rows, port_range):
+    if (not isinstance(port_range, list) or len(port_range) != 2
+            or any(type(port) is not int for port in port_range)
+            or not 1 <= port_range[0] <= port_range[1] <= 65535):
+        raise ValueError("faixa efêmera IPv4 inválida")
+    low, high = port_range
+    return [[row["port_min"], row["port_max"]] for row in rows
+            if low <= row["port_max"] and high >= row["port_min"]]
+
+
+def assert_start_ports(rows):
+    if media_port_overlap(rows, ephemeral_ports()):
+        raise RuntimeError("pools RTP da geração colidem com a faixa efêmera IPv4")
 
 
 class SystemdLab:
@@ -218,8 +238,26 @@ class SystemdLab:
         )
         return json.loads(result)
 
+    def open_identity(self, revision, base, rows):
+        identity = self.ready(base, rows)
+        if self.selected() != revision or self.mi("read") != 1 or self.ready(base, rows) != identity:
+            raise RuntimeError("geração anterior ou admissão mudou durante a checagem")
+        return identity
+
+    def preflight(self, previous, target):
+        _, target_rows = self.validate(target)
+        port_range = ephemeral_ports()
+        conflicts = media_port_overlap(target_rows, port_range)
+        if not conflicts:
+            return None
+        previous_base, previous_rows = self.validate(previous)
+        identity = self.open_identity(previous, previous_base, previous_rows)
+        return {"reason": "rtp_ephemeral_overlap", "ephemeral_ports": port_range,
+                "conflicts": conflicts, "identity": identity}
+
     def start_closed(self, revision):
         base, rows = self.validate(revision)
+        assert_start_ports(rows)
         systemctl("start", *(MEDIA_UNITS[row["set_id"]] for row in rows))
         media = wait_runtime(lambda: self.media_ready(rows))
         systemctl("start", SIP_UNIT)
@@ -238,6 +276,7 @@ class SystemdLab:
         identity = self.ready(base, rows)
         if self.selected() != revision or self.mi("read") != 0:
             raise RuntimeError("abertura exige a geração selecionada e fechada")
+        assert_start_ports(rows)
         if self.mi("open") != 1 or self.ready(base, rows) != identity:
             raise RuntimeError("não foi possível comprovar abertura na mesma geração")
         return {"admission": "open", "identity": identity}
@@ -321,6 +360,14 @@ class SystemdLab:
             raise RuntimeError("o recibo local diverge das gerações autorizadas")
         old_base, old_rows = self.validate(previous)
         new_base, new_rows = self.validate(target)
+        if journal["status"] == "rejected":
+            preflight = journal.get("preflight", {})
+            conflicts = media_port_overlap(new_rows, preflight.get("ephemeral_ports"))
+            if (journal["events"] or preflight.get("reason") != "rtp_ephemeral_overlap"
+                    or not conflicts or conflicts != preflight.get("conflicts")
+                    or self.open_identity(previous, old_base, old_rows) != preflight.get("identity")):
+                raise RuntimeError("recibo de recusa RC.1 não confirma a geração anterior intacta")
+            return
         if journal["status"] == "applied":
             generation, base, rows = target, new_base, new_rows
         elif journal["status"] == "restored":
@@ -343,6 +390,7 @@ def launch(backend, role, set_id):
         args = sip_argv(base)
     else:
         row, = (r for r in rows if r["set_id"] == set_id)
+        assert_start_ports(rows)
         os.sched_setaffinity(0, row["cpus"])
         args = media_argv(row)
     os.execv(args[0], args)

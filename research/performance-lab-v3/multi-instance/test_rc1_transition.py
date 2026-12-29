@@ -20,6 +20,8 @@ class Backend:
         self.running = True
         self.admitting = True
         self.fail_start = False
+        self.rejected = None
+        self.shared_ports_overlap = False
         self.interrupt_open = False
         self.busy = False
 
@@ -29,6 +31,11 @@ class Backend:
     def validate(self, revision):
         if revision not in (OLD, NEW):
             raise ValueError("revisão desconhecida")
+
+    def preflight(self, previous, target):
+        if previous != self.current or not self.admitting:
+            raise RuntimeError("preflight sem controle aberto")
+        return self.rejected
 
     def intent(self, effect, revision):
         files = list((self.path / "transitions").glob("*.json"))
@@ -59,6 +66,8 @@ class Backend:
 
     def start_closed(self, revision):
         self.intent("start_closed", revision)
+        if self.shared_ports_overlap:
+            raise RuntimeError("pools RTP colidem com a faixa efêmera")
         self.running = True
         if self.fail_start and revision == NEW:
             raise RuntimeError("um set NG não respondeu")
@@ -90,6 +99,20 @@ class TransitionTest(unittest.TestCase):
         self.assertTrue(self.backend.admitting)
         self.assertEqual(self.backend.current, NEW)
 
+    def test_preflight_rejects_without_closing_and_retains_terminal_receipt(self):
+        self.backend.rejected = {"reason": "rtp_ephemeral_overlap"}
+        report = self.transition.switch(NEW, deployment_id=12, expected_generation=OLD)
+        self.assertEqual(report["status"], "rejected")
+        self.assertEqual(report["events"], [])
+        self.assertEqual(report["preflight"], self.backend.rejected)
+        self.assertEqual(self.transition.receipt(12), report)
+        self.assertTrue(self.backend.running)
+        self.assertTrue(self.backend.admitting)
+        self.assertEqual(self.backend.current, OLD)
+        self.assertIsNone(self.transition.pending())
+        self.backend.rejected = None
+        self.assertEqual(self.transition.switch(NEW, deployment_id=13, expected_generation=OLD)["status"], "applied")
+
     def test_failed_readiness_restores_the_closed_control_then_opens_it(self):
         self.backend.fail_start = True
         result = self.transition.switch(NEW)
@@ -99,6 +122,20 @@ class TransitionTest(unittest.TestCase):
         self.assertEqual(result["events"][-1]["effect"], "open")
         self.assertTrue(self.backend.admitting)
         self.assertEqual(self.backend.current, OLD)
+
+    def test_late_shared_collision_defers_recovery_until_original_can_start(self):
+        self.backend.shared_ports_overlap = True
+        with self.assertRaisesRegex(RuntimeError, "faixa efêmera"):
+            self.transition.switch(NEW, deployment_id=12, expected_generation=OLD)
+        self.assertEqual(self.backend.current, OLD)
+        self.assertFalse(self.backend.running)
+        self.assertFalse(self.backend.admitting)
+        self.assertEqual(self.transition.receipt(12)["status"], "pending")
+        self.backend.shared_ports_overlap = False
+        report = self.transition.recover(deployment_id=12, expected_pair=(OLD, NEW))
+        self.assertEqual(report["status"], "restored")
+        self.assertTrue(self.backend.running)
+        self.assertTrue(self.backend.admitting)
 
     def test_recovery_requires_drain_after_interruption_with_admission_open(self):
         self.backend.interrupt_open = True

@@ -189,7 +189,7 @@ func verifyRC1Receipt(execution configuration.RC1Execution, lock *os.File) (rc1R
 	if err != nil {
 		return rc1Receipt{}, err
 	}
-	if !receipt.matches(execution) || (receipt.Status != "applied" && receipt.Status != "restored") {
+	if !receipt.matches(execution) || (receipt.Status != "applied" && receipt.Status != "restored" && receipt.Status != "rejected") {
 		return rc1Receipt{}, errors.New("RC.1 receipt conflicts with the authorized deployment")
 	}
 	return receipt, nil
@@ -226,7 +226,7 @@ func callRC1Controller(lock *os.File, action string, args ...string) (rc1Receipt
 
 func completeRC1Receipt(store configuration.Store, id int64, receipt rc1Receipt) error {
 	status := "applied"
-	if receipt.Status == "restored" {
+	if receipt.Status == "restored" || receipt.Status == "rejected" {
 		status = "failed"
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), rc1DBTimeout)

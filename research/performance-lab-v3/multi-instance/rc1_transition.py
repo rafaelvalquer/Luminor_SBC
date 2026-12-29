@@ -10,7 +10,7 @@ import tempfile
 import uuid
 
 
-TERMINAL = {"applied", "restored"}
+TERMINAL = {"applied", "restored", "rejected"}
 BACKEND_ERRORS = (OSError, RuntimeError, ValueError, subprocess.SubprocessError)
 REVISION = re.compile(r"[0-9a-f]{64}")
 
@@ -108,6 +108,11 @@ class Transition:
             journal = {"previous": previous, "target": target, "status": "pending", "events": []}
             if deployment_id is not None:
                 journal["deployment_id"] = deployment_id
+            rejection = self.backend.preflight(previous, target)
+            if rejection is not None:
+                journal.update(status="rejected", preflight=rejection)
+                atomic_json(path, journal)
+                return journal
             atomic_json(path, journal)
             try:
                 self.replace(path, journal, previous, target)
