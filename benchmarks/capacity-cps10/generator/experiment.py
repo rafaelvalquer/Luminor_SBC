@@ -754,11 +754,11 @@ def main() -> int:
         parser.error("--p4-rc1-ports exige o perfil nativo G.729 4×1 completo a 10 CAPS sem sonda")
     if args.p4_rc1_mi_module is not None:
         canary = (args.calls, args.window) == (32, 30)
-        confirmation = args.calls in (1500, 1640) and args.window in (300, 1800) and args.p4_cdr_nice == 5
+        confirmation = args.calls in (1500, 1640) and args.window in (300, 600, 1800) and args.p4_cdr_nice == 5
         if (not args.p4_rc1_ports or not (canary or confirmation)
                 or args.p4_rc1_mi_module != Path("/scratch/mi_datagram.so")
                 or not args.p4_rc1_mi_module.is_file()):
-            parser.error("--p4-rc1-mi-module exige MI privado e c32/30 s ou c1500/c1640 por 300/1800 s com CDR nice 5")
+            parser.error("--p4-rc1-mi-module exige MI privado e c32/30 s ou c1500/c1640 por 300/600/1800 s com CDR nice 5")
     if args.p4_rc1_ports:
         if args.calls == 1640 and args.p4_rc1_mi_module is None:
             parser.error("o perfil RC.1 c1640 exige admissão selada")
