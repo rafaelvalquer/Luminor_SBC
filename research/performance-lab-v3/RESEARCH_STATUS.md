@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O preflight offline do diagnóstico Bridge c32/30 s na revisão f1874d9f conferiu os insumos existentes e o runtime selado de 184 membros. O manifesto local preserva hashes, parâmetros da sonda de 131.072 eventos e as imagens da âncora. A API Docker Desktop não respondeu na verificação pelo cliente; a disponibilidade do ambiente Docker segue bloqueada. Nenhuma carga foi iniciada, nenhuma trava de benchmark foi tomada e o serviço não foi reiniciado.
+
 O diagnóstico UDP no WSL comparou 256 trocas causais e as mesmas 512 tramas em ETH_P_IP, ETH_P_ALL e PCAP, sem descartes ou inversões. O tap ETH_P_IP marcou o ACK 17,462 µs e a resposta 19,787 µs mais tarde na mediana das diferenças pareadas. A inversão do c2000 não apareceu nessa fixture sem SBC. O próximo diagnóstico deve verificar o recebimento do ACK e o envio SIP dentro do OpenSIPS G.729 por TID. A auditoria PCMA c1248 iniciou após fechar a fixture, na sessão 1647. Manifesto, DELETE e os três recortes de áudio já passaram.
 
 A pré-verificação de transcoding conferiu os hashes dos payloads de voz sintética PCMA e G.729, do manifesto da fixture e dos relatórios offline Reference e Optimized. A fixture continua disponível e serve apenas para complementar o gate tonal histórico no próximo canário. O transcoding 2×2 permanece inelegível pelas nove janelas de egresso reprovadas pelos dois decodificadores. Nenhum teste de carga foi iniciado.
