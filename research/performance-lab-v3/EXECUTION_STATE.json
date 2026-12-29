@@ -1563,6 +1563,21 @@
     "independent_review": "PASS_OFFLINE",
     "real_systemd_postgres_projection": "PENDING"
   },
+  "rc1_debian_g729_c1640_opt_in": {
+    "classification": "OFFLINE_PASS_VM_PENDING",
+    "revision": "2c57e292cae0a75cfe34d4eeca802625835ac7f2",
+    "python_linux_tests_passed": 46,
+    "independent_review": "PASS_AFTER_OPT_IN_GUARD_ADDED",
+    "package_sha256": "2bda54b37ae6ac8fe3344ce90b6b761179a6e6f41bf0f8dc651556c33b78b841",
+    "python_payload_hashes_verified": 19,
+    "identical_offline_packages": 2,
+    "package": "LuminorP7Recovery:/var/tmp/luminor-rc1-package-2c57e292.IcrdjPJS/a/luminor-sbc-rc1-lab_0.1.0+rc1lab.2c57e292_amd64.deb",
+    "fixture_input": "LuminorP7Recovery:/var/tmp/luminor-rc1-systemd-input.u9s8Ehkr",
+    "fixture_manifest_sha256": "3c9c8a0a0a448f0f0ff26691ce18326b85b614d37895950f7f4f3480a061e753",
+    "media_pools_match_native": true,
+    "fallback_1x4_bytes_unchanged_in_same_fixture_mode": true,
+    "vm_scope": "functional_lifecycle_not_capacity"
+  },
   "rc1_g729_sustained_30min": {
     "classification": "EXECUTOR_PASS_INDEPENDENT_AUDIT_RUNNING",
     "executor_exit_code": 0,

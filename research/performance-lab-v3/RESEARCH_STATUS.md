@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O pacote experimental `2c57e292` prepara o opt-in c1640 com os quatro pools e o mapa de trunks da carga nativa. A guarda exige o marcador no disco de entrada, a admissão selada e o spool em nice 5 com o executável, os argumentos e o socket EVI verificados. A mesma invocação deve atravessar a partida e a abertura. O perfil 1×4 de retorno continuou idêntico na comparação byte a byte. Passaram 46 testes Linux e duas builds Debian idênticas. A VM ainda precisa comprovar instalação, transição, CDR e rollback. [Manifesto](EXECUTION_STATE.json)
+
 A fixture opcional da RC.1 foi preparada com o mesmo binário do spool CDR da campanha nativa. A unidade de laboratório é configurada em nice 5, usa identidade peer dedicada no PostgreSQL e prevê conferir a mesma invocação durante a troca e o retorno, além de reconciliar journal, eventos, marcos, sessões e cursor após a drenagem SIP. Os dois selos antigos foram reproduzidos byte a byte. Os dois selos novos registram nice 5 com os mesmos pools. Passaram 38 testes Python e os testes Go do spool. A prova integrada na VM permanece pendente. [Manifesto](EXECUTION_STATE.json)
 
 O pacote RC.1 ganhou checagem de colisão de portas efêmeras antes de fechar a admissão, com recibo verificável e geração anterior preservada. Passaram 38 testes Python, config-deploy em Go, revisão independente e duas builds Debian idênticas. A fixture com a nova recusa e a entrega via PostgreSQL aguarda a bancada. [Pacote](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
