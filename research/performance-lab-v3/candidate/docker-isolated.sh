@@ -55,6 +55,12 @@ elif [[ ( $# == 4 || $# == 5 ) && ( $profile == bridge || $profile == passthroug
     ((calls >= shard_count && calls <= 4000 && calls % shard_count == 0 && window >= 30 && window <= 1800))
     mode_args=(--mode "$profile" --p4-instances "$instances" --shards "$shard_count")
     if [[ $full == 1 ]]; then mode_args+=(--p4-full-services); fi
+    cdr_nice=${LUMINOR_DOCKER_P4_CDR_NICE:-0}
+    if [[ $cdr_nice != 0 ]]; then
+        [[ $cdr_nice == 5 && $full == 1 && $profile == passthrough_g729 && $instances == 4 &&
+            $caps == 10 && $sched_diagnostic == 0 ]]
+        mode_args+=(--p4-cdr-nice "$cdr_nice")
+    fi
     if [[ -n $port_reserve ]]; then mode_args+=(--p4-port-reserve-pct "$port_reserve"); fi
     if [[ $quiet == 1 ]]; then mode_args+=(--p4-rtp-quiet); fi
     if [[ $sample_guard == 1 ]]; then mode_args+=(--p4-sample-guard); fi

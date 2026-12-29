@@ -381,6 +381,9 @@ Para investigar G.729 4×1, use o mesmo executor nativo com os argumentos finais
 
 O executor nativo G.729 grava `native-service-tids.jsonl` na CPU 2 a partir do cgroup privado da rodada. Acrescente `--lab-tids DIRETÓRIO_DA_RODADA/native-service-tids.jsonl` ao cruzamento de UDP e escalonamento. Ele classifica o ocupante registrado durante as maiores esperas quando observa o mesmo TID e a mesma geração antes e depois do intervalo. Os únicos serviços nomeados são CDR spool, Node Agent e Management API, vinculados aos binários do rootfs do laboratório.
 
+Para testar a prioridade do CDR spool sem instrumentação de escalonamento, execute o perfil G.729 4×1 a 10 CAPS com `LUMINOR_NATIVE_CDR_NICE=5`. O executor confere a prioridade efetiva na partida e ao iniciar a sonda do Console sob carga. O gate de CDR continua obrigatório. Retorne ao perfil original removendo a variável. Compare o efeito em rodadas próprias da 4×1 com o mesmo orçamento de CPU e a mesma revisão.
+
+
 
 #### Executor Docker
 

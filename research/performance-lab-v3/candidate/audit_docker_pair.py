@@ -213,6 +213,7 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
         identity["full_services"] = {
             "components": full["component_sha256"], "web": full["web_sha256"],
             "cdr_window_observed": "cdr_at_window_start" in full and "active_cdr" in full,
+            "cdr_nice": full.get("cdr_nice", 0),
         }
     identity["has_clock_sidecar"] = (run / "clock-control").is_dir()
     if native or require_clock or (run / "clock-audit.json").is_file():

@@ -607,6 +607,8 @@ def main() -> int:
                         help="rodada curta de qualificação do gerador (não homologa capacidade)")
     parser.add_argument("--p4-instances", type=int, choices=(1, 2, 4, 8),
                         help="triagem Bridge P4 com quatro ou oito shards e reserva fixa de mídia")
+    parser.add_argument("--p4-cdr-nice", type=int, choices=(0, 5), default=0,
+                        help="Prioridade nice do CDR spool no G.729 completo 4×1.")
     parser.add_argument("--p4-full-services", action="store_true",
                         help="ativa CDR, Node Agent, Management API e Console no P4 Docker sem transcodificação")
     parser.add_argument("--sip-process-order", type=Path,
@@ -729,6 +731,9 @@ def main() -> int:
     if args.p4_full_services and (mode not in P4_MODES or args.p4_instances not in (1, 2, 4)
                                   or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) != 4):
         parser.error("--p4-full-services exige P4 por trunk sem transcodificação com quatro CPUs do SBC")
+    if args.p4_cdr_nice and (mode != "passthrough_g729" or not args.p4_full_services
+                             or args.p4_instances != 4 or args.caps != 10 or args.bridge_engine_sched):
+        parser.error("--p4-cdr-nice exige G.729 completo 4×1 a 10 CAPS sem sonda de escalonamento")
     if args.sip_process_order and (
         mode != "bridge" or not args.p4_full_services or args.p4_instances != 4
         or args.caps != 10 or args.calls > 752 or args.window > 120
@@ -1147,7 +1152,8 @@ def main() -> int:
             from p4_cdr import read_load_cdr_counts, verify_load_cdr
             arm = f"{args.p4_instances}x{4 // args.p4_instances}"
             sbc_cpus = parse_cpus(args.sbc_cpus)
-            services = CapacityServices(p4_layout, out, arm, sbc_cpus, browser_cpu=6)
+            services = CapacityServices(p4_layout, out, arm, sbc_cpus, browser_cpu=6,
+                                        cdr_nice=args.p4_cdr_nice)
             services.configure(out / "opensips.cfg")
             cdr_reader = trace_stack.enter_context(ThreadPoolExecutor(max_workers=1, thread_name_prefix="p4-cdr"))
 

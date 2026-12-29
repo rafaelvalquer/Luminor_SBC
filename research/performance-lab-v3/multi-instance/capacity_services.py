@@ -47,11 +47,14 @@ class CapacityServices:
     """Mantém a fixture privada. O executor é responsável pelos processos registrados."""
 
     def __init__(self, layout, out, arm, sbc_cpus, browser_cpu, assets_dir=Path("/bin-lab"),
-                 credentials_root=Path("/shared"), web=Path("/web")):
+                 credentials_root=Path("/shared"), web=Path("/web"), *, cdr_nice=0):
         self.daemons = tuple(getattr(layout, "daemons", layout))
         self.out = Path(out)
         self.sbc_cpus = list(sbc_cpus)
         self.browser_cpu = browser_cpu
+        self.cdr_nice = cdr_nice
+        if cdr_nice and (os.getpriority(os.PRIO_PROCESS, 0) != 0 or not os.access("/usr/bin/nice", os.X_OK)):
+            raise ValueError("O perfil CDR experimental exige nice inicial zero e /usr/bin/nice.")
         self.credentials = Path(credentials_root) / arm
         self.web = Path(web).resolve()
         self.cdr_dsn = validate_cdr_credentials(self.credentials, arm)
@@ -160,6 +163,25 @@ class CapacityServices:
         verify_health(health, self.daemons)
         self.evidence["health"] = health
         self.check_live()
+        self.check_cdr_priority("startup")
+
+    def check_cdr_priority(self, phase):
+        if not self.cdr_nice:
+            return
+        proc = self.processes["cdr_spool"]
+        tids = Path(f"/proc/{proc.pid}/task")
+        priorities = []
+        for tid in tids.iterdir():
+            try:
+                priorities.append(os.getpriority(os.PRIO_PROCESS, int(tid.name)))
+            except ProcessLookupError:
+                continue
+        if set(priorities) != {self.cdr_nice}:
+            raise RuntimeError("Prioridade efetiva das threads CDR diverge do perfil experimental.")
+        self.evidence["cdr_nice"] = self.cdr_nice
+        self.evidence.setdefault("cdr_nice_checks", {})[phase] = {
+            "epoch": time.time(), "threads": len(priorities), "nice": self.cdr_nice,
+        }
 
     def start_console(self, spawn, expect_sessions):
         if self.console is not None or type(expect_sessions) is not int or expect_sessions < 1:
@@ -167,6 +189,7 @@ class CapacityServices:
         if "health" not in self.evidence:
             raise RuntimeError("O perfil completo precisa passar pelo preflight antes do Console.")
         self.check_live()
+        self.check_cdr_priority("sustained")
         argv = ["--expect-sessions", str(expect_sessions), "--minimum-sessions"]
         browser_env = {"NODE_PATH": "/modules", "HOME": "/tmp", "TMPDIR": "/tmp", "XDG_CONFIG_HOME": "/tmp"}
         with (self.credentials / "password").open("rb") as password:
@@ -212,7 +235,10 @@ class CapacityServices:
             self._directory = None
 
     def _spawn(self, spawn, name, argv, *, cpus=None, **kwargs):
-        proc = spawn(name, [str(self.executables[name]), *argv], f"{name}.log",
+        cmd = [str(self.executables[name]), *argv]
+        if name == "cdr_spool" and self.cdr_nice:
+            cmd = ["/usr/bin/nice", "-n", str(self.cdr_nice), *cmd]
+        proc = spawn(name, cmd, f"{name}.log",
                      self.sbc_cpus if cpus is None else cpus, clean_libs=True, **kwargs)
         self.processes[name] = proc
         return proc
