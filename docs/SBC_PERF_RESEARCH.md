@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O executor de auditoria paralela está preparado para a janela longa. Reutiliza os auditores convencionais e monotônicos do checkout da própria carga em CPUs de núcleos distintos, sob a mesma trava. O teste simulado confirmou a publicação no sucesso e a ausência de links finais quando qualquer replay ou comparador falha. A execução com a captura de 30 minutos ainda depende do encerramento da carga.
+
 A prova G.729 RC.1 4×1 c1640/1800 s a 10 CAPS iniciou às 14:02:46 UTC no Ryzen, após quatro verificações de bancada livre. O maior patamar auditado permanece c1640/300 s até o encerramento e o replay da janela longa. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 A prova G.729 4×1 c1640/1800 s a 10 CAPS entrou na fila exclusiva do Ryzen. O comando conferiu quatro hashes, os vereditos RTP e monotônico, 4.692 CDRs e o selo da rodada curta antes de reservar a bancada. Ainda falta obter a janela de 30 minutos. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
