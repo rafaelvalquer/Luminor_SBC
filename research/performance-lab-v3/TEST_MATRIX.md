@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.711 PCMA 2×2 Perfil F Ryzen c1500/180 s a 10 CAPS | Qualidade reprovada. Executor INVALID_MEASUREMENT. | 3.352 concluídas, zero resíduos e p99 RTP de 11,790 ms no recorte 1 íntegro. |
 | G.711 PCMU 2×2 Perfil F Ryzen c1000/120 s a 10 CAPS | Qualidade reprovada. Executor INVALID_MEASUREMENT. | 2.252 concluídas e zero resíduos. Recorte 1 íntegro com p99 de 6,311 ms. |
 | G.711 PCMA 2×2 Perfil F Ryzen c1000/120 s a 10 CAPS | PASS independente de RTP, SIP/NG e CDR | 2.252 concluídas, zero resíduos, p99 de 1,156 ms e 45.040.002 registros conciliados. SR/RR ausente nos recortes. |
 | G.729 4×1 Perfil F Ryzen c1500/300 s a 10 CAPS | PASS de cinco minutos | 4.552 concluídas, zero resíduos, p99 RTP de 2,437 ms. 136.560.002 registros conciliados, com pré-BYE, SIP/NG e CDR aprovados. |
