@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Replay an already closed native SBC run using two physical cores.
+# Replay an already closed native SBC run.
 set -euo pipefail
 umask 077
 
+serial_reuse=0
+if [[ ${1:-} == --serial-reuse ]]; then
+    serial_reuse=1
+    shift
+fi
 if [[ $# != 4 || $EUID != 0 || ! $2 =~ ^[0-9]+$ || ! $3 =~ ^[0-9]+$ ]]; then
-    printf 'Uso como root: %s RODADA_CONCLUIDA CPU_RTP CPU_MONOTONICA DIRETORIO_DOS_AUDITORES\n' "$0" >&2
+    printf 'Uso como root: %s [--serial-reuse] RODADA_CONCLUIDA CPU_RTP CPU_MONOTONICA DIRETORIO_DOS_AUDITORES\n' "$0" >&2
     exit 2
 fi
 run=$(realpath -e -- "$1")
@@ -18,7 +23,7 @@ done
 [[ -s $run/bridge/result.json && -s $run/bridge/manifest.sha256 && -s $run/wire/manifest.sha256 ]]
 siblings=$(cat "/sys/devices/system/cpu/cpu$wire_cpu/topology/thread_siblings_list")
 clock_siblings=$(cat "/sys/devices/system/cpu/cpu$clock_cpu/topology/thread_siblings_list")
-if [[ $siblings == "$clock_siblings" ]]; then
+if ((!serial_reuse)) && [[ $siblings == "$clock_siblings" ]]; then
     echo 'Use CPUs de núcleos físicos distintos para os dois replays.' >&2
     exit 2
 fi
@@ -87,16 +92,33 @@ trap 'cancelled=1' INT TERM
 setsid taskset -c "$wire_cpu" bash "$here/audit-docker-bridge.sh" "$run" \
     > "$work/conventional.log" 2> "$work/conventional.stderr" &
 wire_pid=$!
+wire_status=0
+reuse=()
+if ((serial_reuse)); then
+    trap stop INT TERM
+    if ((cancelled)); then stop; fi
+    wait "$wire_pid" || wire_status=$?
+    wire_pid=
+    if ((wire_status)); then
+        printf 'conventional_status=%s clock_status=not_run\n' "$wire_status" | tee "$work/status.txt"
+        exit 1
+    fi
+    audit=$(head -n 1 "$work/conventional.log")
+    [[ $audit == "$run"/audit.* && -f $audit/gates.tsv && -s $audit/wire.out ]]
+    reuse=(--reuse-wire-report "$audit/wire.out")
+    trap 'cancelled=1' INT TERM
+fi
 setsid taskset -c "$clock_cpu" python3 -B "$here/audit_clock_lifecycle.py" "$run" \
-    --media --bind-original --validate-payload --verify-cdr \
+    --media --bind-original --validate-payload --verify-cdr "${reuse[@]}" \
     > "$work/clock-audit.json" 2> "$work/clock-audit.stderr" &
 clock_pid=$!
 trap stop INT TERM
 if ((cancelled)); then stop; fi
 
-wire_status=0
-wait "$wire_pid" || wire_status=$?
-wire_pid=
+if [[ -n $wire_pid ]]; then
+    wait "$wire_pid" || wire_status=$?
+    wire_pid=
+fi
 clock_status=0
 wait "$clock_pid" || clock_status=$?
 clock_pid=

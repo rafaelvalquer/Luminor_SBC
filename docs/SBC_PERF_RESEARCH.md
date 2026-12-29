@@ -378,6 +378,8 @@ Após autorização para limpeza sem backup, foram removidas duas raízes Debian
 
 O replay contínuo c1640/600 s segue ativo após aprovação do manifesto, DELETE e dos três recortes de payload. A fila da auditoria c2000 foi substituída pela sessão 69250. O preflight verificou a revisão limpa 805c1af9 com o Git do Windows pelo WSL.
 
+O executor versionado de replays agora oferece o modo serial opcional com reaproveitamento do relatório RTP sob a mesma trava. Uma fixture shell com auditores simulados verificou o modo serial aprovado, a interrupção após falha convencional e a exigência de núcleos distintos no modo paralelo. O replay real c1640 continua na sessão 63541.
+
 A confirmação sustentada desta campanha usa 600 s. O preflight da prova de instalação e rollback do pacote 2c57e292 conferiu a fixture c1640, o pacote Debian, os 184 hashes do runtime e os insumos de boot. A execução funcional em VM fica na fila exclusiva.
 
 O dataplane RTP se beneficia de: batching de syscalls (joelho no lote 8), filas SPSC por

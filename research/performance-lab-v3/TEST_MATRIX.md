@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+O modo serial do executor nativo passou a verificação de sintaxe e três casos com auditores simulados em uma fixture isolada. A carga e os replays reais mantêm o veredito próprio.
+
 | Caso | Estado | Evidência |
 | --- | --- | --- |
 | PCMA 2×2 c1248/150 s, contraprova CDR nice 5 sobre controle exato | PREPARED_OFFLINE | Insumos originais conferidos, SIPp 3.7.9, quatro shards e três recortes preservados. 21 regressões offline. [Manifesto](EXECUTION_STATE.json) |
