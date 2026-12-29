@@ -1,5 +1,7 @@
 # Próxima ação
 
+Standard Reference 1×4 c200/60 s a 10 CAPS passou no executor e no replay independente. Concluiu 852 chamadas, manteve média de 201,008 ativas e drenou a zero. O replay conciliou 3.408.002 registros RTP em 1.562 direções estáveis, verificados com SIP/NG, CDR e monitores. CPU do SBC de 20,962% das quatro vCPUs, gerador de 9,568%, RSS de 341,25 MiB e p99 RTP direcional de 20,811 ms. O braço Luminor RC.2 aguarda preflight para repetir a mesma revisão e o mesmo patamar. [Manifesto](EXECUTION_STATE.json)
+
 Nas próximas cargas, use saltos maiores quando a rodada anterior passar nos gates com margem de CPU no SBC e no gerador. Confira também a ocupação por worker e instância, a distância até o limite de p99 RTP e a capacidade de captura. Com CPU baixa e violação de mídia, refine o intervalo ou investigue o gargalo. Mantenha o orçamento de CPUs e os 10 CAPS nas comparações de concorrência.
 
 O PCMU 2×2 c900/120 s concluiu 2.152 chamadas e drenou a zero. O primeiro recorte íntegro registrou p99 RTP de 6,296 ms antes de o monitor local perder a confirmação no fechamento. A rodada ficou inválida. CPU SBC de 31,861% e RSS de 388,07 MiB. O maior patamar PCMU com auditoria aprovada permanece c800/90 s. A próxima etapa Ryzen executa o par Standard e Luminor RC.2 c200/60 s na revisão comum com o auditor corrigido. [Manifesto](EXECUTION_STATE.json)

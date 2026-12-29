@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| Standard Reference 1×4 Ryzen c200/60 s a 10 CAPS, revisão f341bf15 | PASS | 852 concluídas, zero resíduos, CPU SBC 20,962%, RSS 341,25 MiB e p99 RTP direcional 20,811 ms. [Evidência](EXECUTION_STATE.json) |
 | G.711 PCMU 2×2 Perfil F Ryzen c900/120 s a 10 CAPS | INVALID_MEASUREMENT | 2.152 concluídas e zero resíduos. O recorte 1 íntegro registrou p99 de 6,296 ms antes de o monitor local perder a cobertura. |
 | G.711 PCMA 2×2 Perfil F Ryzen c1248/150 s a 10 CAPS | Qualidade reprovada. Executor INVALID_MEASUREMENT. | 2.800 concluídas, zero resíduos e p99 RTP direcional de 10,432 ms no primeiro recorte íntegro. |
 | G.711 PCMU 2×2 Perfil F Ryzen c800/90 s a 10 CAPS | PASS independente de RTP, SIP/NG e CDR | 1.752 concluídas, zero resíduos, p99 de 2,720 ms. SR/RR ausente nos recortes. |
