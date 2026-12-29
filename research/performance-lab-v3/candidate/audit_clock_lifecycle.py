@@ -200,10 +200,16 @@ def reuse_wire_report(run, result, captured, window, count, recorder_hashes, cod
     return report, sha256(raw_report).hexdigest()
 
 
+def epoch_from_pcap_ns(timestamp):
+    """Converte o tempo do sidecar com a mesma aritmética do parser PCAP de RTP."""
+    seconds, nanoseconds = divmod(timestamp, 1_000_000_000)
+    return seconds + nanoseconds / 1_000_000_000
+
+
 def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *, validate_payload=False, wire_report=None):
     # Use the original wall timestamp of each matched control packet for RTP association.
     # NG and SIP causality have already been verified on the monotonic timeline.
-    wall = {frame: timestamp / 1e9 for timestamp, frame in pcap_records(
+    wall = {frame: epoch_from_pcap_ns(timestamp) for timestamp, frame in pcap_records(
         sidecar / "wall.pcap", minimum=MIN_FRAME, maximum=MAX_FRAME, full=True)}
     epochs = {timestamp - origin: wall[frame] for timestamp, frame in records}
 
@@ -395,7 +401,7 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
     if bind_original:
         output["original_capture_binding"] = binding
         window = result["window"]
-        wall = {frame: timestamp / 1e9 for timestamp, frame in pcap_records(
+        wall = {frame: epoch_from_pcap_ns(timestamp) for timestamp, frame in pcap_records(
             control / "wall.pcap", minimum=MIN_FRAME, maximum=MAX_FRAME, full=True)}
         sustained_ticks = {timestamp for timestamp, frame in records
                            if window["start_epoch"] <= wall[frame] < window["end_epoch"]}

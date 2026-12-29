@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from audit_clock_lifecycle import BEGIN, END, lifecycle_datagrams, media_replay, replay, reuse_wire_report, sip_setup, split_rc1_startup
+from audit_clock_lifecycle import BEGIN, END, epoch_from_pcap_ns, lifecycle_datagrams, media_replay, replay, reuse_wire_report, sip_setup, split_rc1_startup
 from audit_clock_lifecycle import passive_clock_profile, passive_clock_proof
 from protocol_canary import Datagram
 
@@ -83,11 +83,16 @@ class ClockLifecycleTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "vínculo com o PCAP original"):
             replay(Path("inexistente"), verify_cdr=True)
 
+    def test_sidecar_epoch_matches_fractional_conversion_of_pcap_parser(self):
+        timestamp = 1_798_579_000_000_002_000
+        self.assertEqual(epoch_from_pcap_ns(timestamp), 1_798_579_000.000002)
+        self.assertNotEqual(epoch_from_pcap_ns(timestamp), timestamp / 1e9)
+
     def test_wire_reuse_requires_identical_projected_dialogues_and_input_hashes(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             path = root / "wire.out"
-            session = {"ng_port": 22250, "deleted": 2.0, "first_bye": 1.5}
+            session = {"ng_port": 22250, "offered": 1.0, "deleted": 2.0, "first_bye": 1.5}
             result = {"p4": {"wire": {"media_sessions": [session]}}, "capture_file": {"sha256": "control"}}
             recorder = {"recorder.json": "recording"}
             report = {"status": "PASS", "scope": "p4_bridge_wire_rtp_headers_only", "codec": "PCMA",
@@ -109,6 +114,9 @@ class ClockLifecycleTest(unittest.TestCase):
                 }
                 path.write_text(json.dumps(report))
                 self.assertEqual(reuse(), (report, sha256(path.read_bytes()).hexdigest()))
+                projected[(22250, 2.0)]["offered"] = 1.000001
+                self.assertIsNone(reuse())
+                projected[(22250, 2.0)]["offered"] = session["offered"]
                 with self.assertRaisesRegex(ValueError, "diverge dos insumos"):
                     reuse(count=11)
                 with self.assertRaisesRegex(ValueError, "bytes ou enlace"):
