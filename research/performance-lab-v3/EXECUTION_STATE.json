@@ -656,6 +656,34 @@
     "result_sha256": "61611e33b000f1be1e904a5610a845e1546d9c121f48e609b3484006a94d4e9b",
     "retry_packet_cap": 2000000
   },
+  "ryzen_native_g729_cdr_nice5_c2000_second": {
+    "classification": "INVALID_MEASUREMENT_PRE_INTERFERENCE_LATENCY_DIAGNOSTIC",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c2000-w300-4x1-cdrnice5-20261229-033939",
+    "source_revision": "a527807152e9f1e59f973d2add409862e60cacb8",
+    "target_calls": 2000,
+    "window_s": 300,
+    "caps_requested": 10,
+    "call_duration_s": 200,
+    "generator_shards": 4,
+    "cdr_nice": 5,
+    "packet_cap": 2000000,
+    "calls_created": 2939,
+    "calls_completed": 937,
+    "first_competitor_utc": "2026-12-29T03:44:49.6817927Z",
+    "competing_qemu_pid": 8423,
+    "pre_interference_sample_window_epoch": [
+      1798515804.2339885,
+      1798515805.4339886
+    ],
+    "pre_interference_sample_forward_rtp_p99_ms": 5.68,
+    "pre_interference_sample_reverse_rtp_p99_ms": 5.424,
+    "pre_interference_sample_truncated": false,
+    "recorder_packets_reported": 77546598,
+    "recorder_kernel_drops": 0,
+    "result_sha256": "f8a31dc747a905bd2fb2c92a33551d765bc143a8689b05f9a384cae2733fdd05",
+    "next_target_calls": 1800,
+    "next_window_s": 300
+  },
   "ryzen_native_g729_cdr_nice5_candidate": {
     "classification": "READY_FOR_LAB",
     "revision": "76993cad",
