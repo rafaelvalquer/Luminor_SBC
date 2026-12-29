@@ -2303,7 +2303,7 @@
     "traffic_started": false
   },
   "g729_early_ingress_diagnostic": {
-    "classification": "PREFLIGHT_PASS_QUEUED_DIAGNOSTIC_ONLY",
+    "classification": "EXECUTOR_COMPLETED_DIAGNOSTIC_REPLAY_QUEUED",
     "revision": "a0a39f0aa41481d040c76e4c94c07a94d5c85d7c",
     "collector": "ETH_P_ALL",
     "control_collector": "ETH_P_IP",
@@ -2317,7 +2317,17 @@
     "preflight_verified_inputs": 10,
     "capacity_eligible": false,
     "launch_session": 92656,
-    "audit_session": 15536
+    "audit_session": 15536,
+    "launch_exit": 0,
+    "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c32-w30-4x1-rc1-early-tap-20261229-210417-744",
+    "calls_completed": 384,
+    "calls_failed": 0,
+    "active_calls_average": 33.0,
+    "residual_sessions": 0,
+    "sip_p99_ms": 2.295,
+    "rtp_payload_type": 18,
+    "collector_metadata_sha256": "c788c504f2e00799b749e10539ff716254f2790e320b4ddb4e6bcf933d71ec0d",
+    "result_sha256": "611955d247b46f1d17fa7984cf2ada5d6bd58ed628d3c64d5a06d3a32987403d"
   },
   "g729_sip_process_order_diagnostic": {
     "classification": "PASS_PROCESS_ORDER_DIAGNOSTIC_INVERSION_NOT_REPRODUCED",

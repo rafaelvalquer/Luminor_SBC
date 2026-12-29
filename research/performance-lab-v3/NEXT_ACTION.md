@@ -1,6 +1,6 @@
 # Próxima ação
 
-O diagnóstico G.729 RC.1 4×1 c32/30 s a 10 CAPS com ETH_P_ALL passou no preflight dos dez insumos selados. A sessão 92656 aguarda o manifesto terminal do PCMU c848 e a bancada livre. A sessão 15536 aguarda os artefatos do canário para comparar a ordem SIP/NG com o controle ETH_P_IP na mesma carga. A revisão a0a39f0a passou em 77 testes offline. O canário instrumentado tem escopo diagnóstico e o coletor padrão continua ETH_P_IP.
+O canário G.729 RC.1 4×1 c32/30 s a 10 CAPS confirmou o coletor ETH_P_ALL com relógio bpf_ktime_get_ns. Concluiu 384 chamadas em PT18, sem falhas nem resíduos e com SIP p99 de 2,295 ms. A sessão 15536 aguarda a trava exclusiva durante a regressão QEMU para verificar TID, bytes e ordem SIP/NG. O resultado tem escopo diagnóstico.
 
 A auditoria independente aprovou PCMU 2×2 com 848 chamadas por 90 s a 10 CAPS. Foram 1.800 chamadas concluídas, 849,017 ativas em média e zero resíduos. O replay conciliou 30.528.002 registros RTP e 3.458 direções estáveis, sem perda, duplicação, reordenação ou divergência de payload. Passaram a ordem monotônica SIP/NG, CDR e a cobertura do host. P99 RTP direcional máximo de 2,615 ms, SIP p99 de 6,315 ms, CPU do SBC de 32,298% das quatro vCPUs e RSS de 381,95 MiB. O patamar supera o PCMU c800/90 s em 6% nesta bancada e configuração. Segue como resultado experimental de 90 s.
 
