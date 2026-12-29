@@ -1,5 +1,9 @@
 # Próxima ação
 
+A repetição c1800/300 s G.729 4×1 manteve média de 1.801,012 sessões, concluiu 4.852 chamadas e drenou a zero, com a bancada livre. CPU SBC de 59,34% das quatro vCPUs, gerador de 58,024%, RSS de 525,20 MiB e CDR aprovado. O primeiro recorte completo falhou o gate direcional de 5 ms, com 8,024/5,232 ms. As outras duas janelas ficaram abaixo do limite. A captura contínua reportou 174.672.002 registros e zero descartes. O próximo teste é c1640/300 s a 10 CAPS, quatro shards com 410 chamadas cada. [Manifesto](EXECUTION_STATE.json)
+
+Após 19 amostras consecutivas sem concorrência, a repetição G.729 c1800/300 s a 10 CAPS iniciou às 04:00 UTC com a revisão `ec5e037c`. O último recorte de monitoramento alcançou 1.801 sessões, com 450–451 por daemon. Aguardam-se os contadores finais e as auditorias de mídia, CDR e relógio. [Manifesto](EXECUTION_STATE.json)
+
 O observador externo agora registra a distribuição WSL junto ao PID quando detecta concorrência. Três verificações offline cobriram PIDs repetidos entre distribuições, exclusão da distribuição de laboratório e retorno desconhecido. O critério de bancada exclusiva permanece igual. [Monitor](https://github.com/rafaelvalquer/Luminor_SBC/commit/ec5e037c)
 
 O c1800/300 s G.729 4×1 foi interrompido por atividade em outra distribuição WSL 57,638 s após o início da sustentação. O único recorte completo anterior ao corte teve p99 RTP de 3,333 ms na ida e 4,017 ms na volta, sem descarte de captura. A rodada permanece inválida. O maior patamar desta candidata validado integralmente é c1500/180 s. A repetição c1800 depende de uma janela exclusiva de aproximadamente 15 minutos no Ryzen. [Manifesto](EXECUTION_STATE.json)

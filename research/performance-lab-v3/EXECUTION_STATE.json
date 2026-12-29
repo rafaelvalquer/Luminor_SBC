@@ -708,6 +708,63 @@
     "recorder_kernel_drops": 0,
     "result_sha256": "88def40afd73248399123a6db8406216edb04abbc2b86ba53d3aad97fa2415e1"
   },
+  "ryzen_native_g729_cdr_nice5_c1800_retry": {
+    "classification": "INVALID_MEASUREMENT",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1800-w300-4x1-cdrnice5-20261229-040040",
+    "source_revision": "ec5e037c71aa3487e1bf3f6ecc157c746655f0fb",
+    "target_calls": 1800,
+    "window_s": 300,
+    "caps_requested": 10,
+    "generator_shards": 4,
+    "packet_cap": 2000000,
+    "cdr_nice": 5,
+    "quiet_preflight_samples": 19,
+    "queue_released_utc": "2026-12-29T04:00:40Z",
+    "quality_decision": "FAILED_DIRECTIONAL_RTP_P99_5_MS",
+    "host_observation": "QUIET_THROUGH_FINALIZATION",
+    "calls_completed": 4852,
+    "active_calls_avg": 1801.012,
+    "active_calls_min": 1801,
+    "active_calls_max": 1802,
+    "residual_sessions": 0,
+    "caps_observed": 10,
+    "sbc_cpu_pct_four_vcpus": 59.34,
+    "generator_cpu_pct_four_vcpus": 58.024,
+    "rss_mib": 525.2,
+    "sip_p99_ms": 10.009,
+    "cdr": "PASS",
+    "recorder_packets_reported": 174672002,
+    "recorder_kernel_drops": 0,
+    "truncated_rtp_samples": 0,
+    "max_rtp_directional_p95_ms": 4.34,
+    "max_rtp_directional_p99_ms": 8.024,
+    "rtp_p99_ms_by_sample": [
+      {
+        "forward": 8.024,
+        "reverse": 5.232
+      },
+      {
+        "forward": 4.019,
+        "reverse": 2.971
+      },
+      {
+        "forward": 3.652,
+        "reverse": 2.866
+      }
+    ],
+    "max_rtp_leg_jitter_sample_p95_ms": 10.476,
+    "max_rtp_leg_jitter_sample_p99_ms": 11.746,
+    "sampled_jitter_rtcp_sha256": "6ceb827df7dbfaca037a4b3d81c1786c6249387f64ff3130ff618d6e23ee48c9",
+    "result_sha256": "c63ef9c6d2a920375ad95d29f85a98022858904670e37e69a1ab17bb016e0556",
+    "instance_gap_audit": "instance-gaps.uc5ru89m",
+    "instance_gap_script_sha256": "22c65cfac0384d34bbe1d784e55a6d1ad3920cdf8aa6c1c0356cdc0873e6209f",
+    "instance_gap_report_sha256": "5ad2b5fef350b0a16a082813cd8c468f4354dcba9fdc8e64d534b30c59880bfd",
+    "longest_instance_gap_ms": 14.132,
+    "longest_gap_ng_port": 22252,
+    "longest_gap_ingress_packets": 155,
+    "next_target_calls": 1640,
+    "next_window_s": 300
+  },
   "ryzen_native_g729_cdr_nice5_candidate": {
     "classification": "READY_FOR_LAB",
     "revision": "76993cad",

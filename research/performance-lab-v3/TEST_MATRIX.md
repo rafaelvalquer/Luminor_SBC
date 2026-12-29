@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| G.729 4×1 Perfil F Ryzen c1800/300 s a 10 CAPS, repetição | Qualidade reprovada. Executor INVALID_MEASUREMENT. | 4.852 concluídas, zero resíduos, captura sem descarte, p99 RTP de 8,024 ms na ida do primeiro recorte. |
 | G.729 4×1 Perfil F Ryzen c1800/300 s a 10 CAPS | INVALID_MEASUREMENT | Processo concorrente detectado após 57,638 s de sustentação. Primeiro recorte íntegro anterior ao corte teve p99 de 3,333/4,017 ms. |
 | G.729 4×1 Perfil F Ryzen c2000/300 s a 10 CAPS, segunda rodada | INVALID_MEASUREMENT | O monitor externo detectou um processo durante a sustentação. Primeiro recorte íntegro anterior ao corte teve p99 RTP de 5,680/5,424 ms. |
 | G.729 4×1 Perfil F Ryzen c2000/300 s a 10 CAPS, primeira rodada | INVALID_MEASUREMENT | 5.052 concluídas, zero resíduos e p99 até 4,665 ms nos recortes completos. Recorte 2 atingiu o teto e a finalização detectou VM. |
