@@ -200,7 +200,8 @@ func backupPath(id int64) string {
 
 func recoverDeployment(ctx context.Context, store configuration.Store, id int64, legacyPrefix []byte) error {
 	operation, err := store.GetDeployment(ctx, id)
-	if err != nil || (operation.Status != "applying" && operation.Status != "recovery_required") {
+	if err != nil || (operation.Status != "applying" && operation.Status != "recovery_required") ||
+		(operation.Operation != "publish" && operation.Operation != "rollback") {
 		return errors.New("operation is unavailable or does not require recovery")
 	}
 	path := backupPath(id)

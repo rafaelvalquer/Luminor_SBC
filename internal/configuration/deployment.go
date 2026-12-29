@@ -95,7 +95,7 @@ func (s Store) ClaimDeployment(ctx context.Context) (Deployment, error) {
 	err := s.Pool.QueryRow(ctx, `
 		WITH claimed AS (
 			UPDATE luminor.configuration_deployments SET status = 'applying'
-			WHERE status = 'pending'
+			WHERE status = 'pending' AND operation IN ('publish', 'rollback')
 			RETURNING id, revision_id, previous_revision_id, validation_id, operation,
 				status, restart_authorized, requested_at, actor_id
 		), audited AS (
@@ -125,7 +125,7 @@ func (s Store) CompleteDeployment(ctx context.Context, id int64, result string) 
 		WITH completed AS (
 			UPDATE luminor.configuration_deployments SET status = $2,
 				finished_at = CASE WHEN $2 = 'recovery_required' THEN NULL ELSE CURRENT_TIMESTAMP END
-			WHERE id = $1 AND status = 'applying'
+			WHERE id = $1 AND status = 'applying' AND operation IN ('publish', 'rollback')
 			RETURNING actor_id, revision_id, operation, status
 		)
 		INSERT INTO luminor.audit_events (actor_id, event_type, configuration_revision_id)
@@ -159,6 +159,7 @@ func (s Store) RecordDeploymentRecovery(ctx context.Context, id int64) error {
 			UPDATE luminor.configuration_deployments
 			SET status = 'failed', finished_at = CURRENT_TIMESTAMP
 			WHERE id = $1 AND status IN ('applying', 'recovery_required')
+				AND operation IN ('publish', 'rollback')
 			RETURNING revision_id, operation
 		)
 		INSERT INTO luminor.audit_events (event_type, configuration_revision_id)
@@ -174,6 +175,9 @@ func (s Store) RecordDeploymentRecovery(ctx context.Context, id int64) error {
 
 func (s Store) RequestDeployment(ctx context.Context, revision, actor int64, operation string, restart bool, expectedActiveID *int64) (Deployment, error) {
 	var deployment Deployment
+	if operation != "publish" && operation != "rollback" {
+		return deployment, ErrDeploymentUnavailable
+	}
 	tx, err := s.beginDeploymentChange(ctx)
 	if err != nil {
 		return deployment, err
@@ -181,13 +185,14 @@ func (s Store) RequestDeployment(ctx context.Context, revision, actor int64, ope
 	defer tx.Rollback(ctx)
 	var activeID int64
 	var activeRevision *int64
+	var activeOperation string
 	if err := tx.QueryRow(ctx, `
-		SELECT COALESCE(active.id, 0), active.revision_id
+		SELECT COALESCE(active.id, 0), active.revision_id, COALESCE(active.operation, '')
 		FROM (SELECT 1) baseline
 		LEFT JOIN LATERAL (
-			SELECT id, revision_id FROM luminor.configuration_deployments
+			SELECT id, revision_id, operation FROM luminor.configuration_deployments
 			WHERE status = 'applied' ORDER BY id DESC LIMIT 1
-		) active ON true`).Scan(&activeID, &activeRevision); err != nil {
+		) active ON true`).Scan(&activeID, &activeRevision, &activeOperation); err != nil {
 		return deployment, err
 	}
 	if expectedActiveID != nil && *expectedActiveID != activeID {
@@ -204,6 +209,9 @@ func (s Store) RequestDeployment(ctx context.Context, revision, actor int64, ope
 	if err := CheckDeployableArtifact(artifact); err != nil {
 		return deployment, err
 	}
+	if activeOperation != "" && activeOperation != "publish" && activeOperation != "rollback" {
+		return deployment, ErrDeploymentUnavailable
+	}
 	err = tx.QueryRow(ctx, `
 		WITH latest_validation AS (
 			SELECT id, result FROM luminor.configuration_validations
@@ -213,7 +221,8 @@ func (s Store) RequestDeployment(ctx context.Context, revision, actor int64, ope
 				(revision_id, previous_revision_id, actor_id, validation_id, operation, restart_authorized)
 			SELECT $1, $5, $2, id, $3, $4 FROM latest_validation
 			WHERE result = 'approved' AND ($3 = 'publish' OR EXISTS (
-				SELECT 1 FROM luminor.configuration_deployments WHERE revision_id = $1 AND status = 'applied'
+				SELECT 1 FROM luminor.configuration_deployments
+				WHERE revision_id = $1 AND status = 'applied' AND operation IN ('publish', 'rollback')
 			))
 			ON CONFLICT DO NOTHING
 			RETURNING id, revision_id, previous_revision_id, validation_id, operation, status, restart_authorized, requested_at

@@ -151,8 +151,15 @@ func agentRequest(ctx context.Context, client *http.Client, path string, dest an
 }
 
 func routes(client *http.Client, store auth.Store, shutdown context.Context, collectors scrapeCredentials) http.Handler {
+	return routesWithRC1Lab(client, store, shutdown, collectors, false)
+}
+
+func routesWithRC1Lab(client *http.Client, store auth.Store, shutdown context.Context, collectors scrapeCredentials, rc1LabDeploy bool) http.Handler {
 	router := chi.NewRouter()
 	registerConfiguration(router, client, store)
+	if rc1LabDeploy {
+		registerRC1LabDeployment(router, store)
+	}
 	registerUsers(router.With(requirePermission(store, "users:manage")), store)
 	registerSIPTraces(router.With(requirePermission(store, "siptrace:read")), store.Pool)
 	registerCallIntelligence(router.With(requirePermission(store, "siptrace:read")), store.Pool)
@@ -246,7 +253,7 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	return router
 }
 
-func serve(ctx context.Context, socket string, store auth.Store, webDirectory string, collectors scrapeCredentials) error {
+func serve(ctx context.Context, socket string, store auth.Store, webDirectory string, collectors scrapeCredentials, rc1LabDeploy bool) error {
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", socket)
@@ -262,7 +269,7 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 			return http.ErrUseLastResponse
 		},
 	}
-	handler := routes(client, store, ctx, collectors)
+	handler := routesWithRC1Lab(client, store, ctx, collectors, rc1LabDeploy)
 	if webDirectory != "" {
 		root, err := openWebConsole(webDirectory)
 		if err != nil {
@@ -316,6 +323,7 @@ func main() {
 	totpPath := flag.String("totp-key-file", totpCredential, "path to the hex-encoded TOTP encryption key")
 	socket := flag.String("agent-socket", "/run/luminor-sbc-agent/control.sock", "node agent Unix socket")
 	webDirectory := flag.String("web-root", "", "directory containing the static web console")
+	rc1LabDeploy := flag.Bool("rc1-lab-deploy", false, "enable RC.1 deployment requests on the local laboratory API")
 	flag.Parse()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	mediaCollector, err := loadMetricsCredential(directory, "metrics_token", metricsTokenPrefix)
@@ -386,7 +394,7 @@ func main() {
 	}
 	defer pool.Close()
 	collectors := scrapeCredentials{media: mediaCollector, system: systemCollector, sip: sipCollector, collection: collectionCollector, cdr: cdrScraper}
-	if err := serve(ctx, *socket, auth.Store{Pool: pool, TOTP: totp}, *webDirectory, collectors); err != nil {
+	if err := serve(ctx, *socket, auth.Store{Pool: pool, TOTP: totp}, *webDirectory, collectors, *rc1LabDeploy); err != nil {
 		slog.Error("management API stopped", "error", err)
 		os.Exit(1)
 	}
