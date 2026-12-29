@@ -110,6 +110,8 @@ A auditoria dos PCAPs de failover normal de `fdc94b59`, durante a parada adminis
 
 Na Lightsail, `fdc94b59` completou uma chamada mTLS e SRTP através de NAT IPv4 em rede privada. As capturas confirmaram a tradução da porta, os dois fluxos ancorados, os 200 pacotes autenticados por ponta e o áudio decodificado. O BYE drenou a sessão. [NAT, SRTP e hashes](docs/installation/v0.1.0-qualification-report.md#mtls-e-srtp-através-de-nat-ipv4-em-fdc94b59)
 
+O Quality First de `4b7392c8` concluiu os três jobs de regressão de laboratório, Go e Console. O relatório vincula a execução aos resultados instalados de `fdc94b59` e registra os cinco casos do Alpha omitidos no job de navegador. [Resultados do CI](docs/installation/v0.1.0-qualification-report.md#quality-first-da-composição-fdc94b59)
+
 A consulta externa em 29/12 confirmou um único disco de dados por host e `/var/lib` na partição raiz das duas VPS. A Lightsail tem 1.341 MiB livres na raiz e a Hostinger, 893 MiB. A prova de persistência externa aguarda o provisionamento de um volume dedicado e a reinstalação da Hostinger aguarda a verificação do backup em destino privado. [Pré-requisitos externos](docs/installation/v0.1.0-qualification-report.md#pré-requisitos-da-prova-externa-de-85ad1e3f)
 
 No Ryzen, o pacote W2 `0a2901ce` passou a corrida entre confirmação B2BE e publicação B2BL com instrumentação de bancada. Cinco segundos de pausa preservaram o diálogo. Quinze segundos permitiram o encerramento por 408 e a drenagem do egresso. Os PCAPs, a restauração do módulo e o rollback foram conferidos. [Prova e hashes](docs/development/routing-p5.md#repetição-da-janela-b2beb2bl-no-ryzen)
