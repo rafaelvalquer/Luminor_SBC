@@ -1511,7 +1511,81 @@
     }
   },
   "ryzen_pcma_c1248_cdr_priority_retest": {
-    "classification": "RUNNING_LEGACY_NATIVE_LOCK",
+    "classification": "PASS_EXECUTOR_INDEPENDENT_REPLAY_PENDING",
+    "raw_executor": {
+      "classification": "PASS",
+      "metrics": {
+        "successful_calls": 2800,
+        "failed_calls": 0,
+        "active_avg": 1249.013,
+        "caps_observed": 10,
+        "sbc_cpu_avg_pct": 43.824,
+        "gen_sipp_cpu_avg_pct": 42.003,
+        "sbc_rss_peak_mb": 409.09,
+        "setup_p99_ms": 10.635,
+        "ng_calls_after_bye": 0,
+        "ng_relayedpackets_delta": 18595374
+      },
+      "rtp": [
+        [
+          4.665,
+          3.246
+        ],
+        [
+          3.345,
+          3.576
+        ],
+        [
+          3.124,
+          3.205
+        ]
+      ],
+      "rtp_drops": [
+        "0 packets dropped by kernel",
+        "0 packets dropped by kernel",
+        "0 packets dropped by kernel"
+      ],
+      "rtp_caps_hit": [
+        false,
+        false,
+        false
+      ],
+      "full_services": {
+        "cdr_nice": 5,
+        "cdr_nice_checks": {
+          "startup": {
+            "epoch": 1798575700.211201,
+            "threads": 9,
+            "nice": 5
+          },
+          "sustained": {
+            "epoch": 1798575832.760986,
+            "threads": 10,
+            "nice": 5
+          }
+        }
+      },
+      "wire_log": [
+        "69888002 packets captured",
+        "139776004 packets received by filter",
+        "0 packets dropped by kernel"
+      ],
+      "invalidated": false,
+      "hashes": {
+        "bridge/result.json": "bba3a784eadfc3dcdb2a154bdb2d62f22e447cf1a1eb9ae3f028fdf86a1e88d2",
+        "wire/manifest.sha256": "30270e20a4df71bba576da00d730c82e6d8c3142d5f459b84de516f1d26d7071",
+        "native-host-observations.tsv": "54c34fb22b4afb1029efcf38766386a3053f77eedb39af3cf9dda9e8d476c2b9",
+        "native-external-host-observations.tsv": "292335f1ef96d14881254a4df2c66289260ca970dba22c1b599ba433d72ce68a"
+      },
+      "host": {
+        "native-host-observations.tsv": {
+          "quiet": 222
+        },
+        "native-external-host-observations.tsv": {
+          "quiet": 146
+        }
+      }
+    },
     "executor_session": 92554,
     "run_stamp": "20261229-202115",
     "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/pcma-c1248-w150-2x2-nice5-paired-20261229-202115",
