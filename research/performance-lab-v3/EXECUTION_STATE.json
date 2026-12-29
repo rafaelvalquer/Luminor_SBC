@@ -2058,7 +2058,18 @@
     }
   },
   "rc1_g729_c2400_followup": {
-    "classification": "OFFLINE_TESTS_PASS_LOAD_PENDING_C2000_AUDIT",
+    "classification": "QUEUED_CONDITIONAL_ON_C2000_AUDIT",
+    "queue_session": 23302,
+    "queue_timeout_seconds": 10800,
+    "inputs_preflight": "PASS",
+    "live_gate_without_c2000_audit": "REFUSED_AS_EXPECTED",
+    "launcher_hashes": {
+      "run-rc1-g729-c2400-v381.ps1": "c9209a9155076d6add39f5ac5e19504442c727aec34ed4216808163956a888e2",
+      "rc1-c2400-v381-preflight.sh": "777766ae837b2f12f73af4f0736433bb2b3f5b887b53f7ac081ba10a45556b40",
+      "rc1-c2400-v381-launch.sh": "b8677c49199667f1b464dce178d4608dbd72d8a16c8e43abc54d33dea3637848",
+      "wait-rc1-g729-c2400.sh": "c8701d64b3e690cdd8b6b278e0a3630187edd27e23d802c9e03752824c415e6f",
+      "wait-rc1-g729-c2400.ps1": "142d8358882a9763c4b03e3c32e8dc9edd00fc58052f9c2ab983b982ba33eb75"
+    },
     "revision": "0cba330d4962a44d307371e2fc8c9cf782030dca",
     "requested_calls": 2400,
     "window_seconds": 300,
