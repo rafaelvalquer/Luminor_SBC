@@ -5,15 +5,17 @@
 ### Telefonia e mídia
 
 - Integra OpenSIPS 3.6 LTS com B2BUA, RTPengine e políticas de roteamento publicadas pelo plano administrativo. O ensaio integrado confirmou manipulação de números, failover após SIP 503, rollback e continuidade de uma chamada durante a parada da API, do Node Agent e do PostgreSQL. [Ensaio integrado](docs/installation/v0.1.0-qualification-report.md#ssh-console-política-e-recuperação-em-fdc94b59)
-- Valida PCMA e PCMU com transcodificação fixa para G.729, RTP e RTCP bidirecionais e retorno à ponte G.711 após rollback. A ordem RTP após renegociação PCMU ↔ G.729 conserva um critério próprio na matriz. [Prova das chamadas de oferta inicial](docs/installation/v0.1.0-qualification-report.md#conversão-g711-e-g729-em-fdc94b59)
+- Valida PCMA e PCMU com transcodificação fixa para G.729, RTP e RTCP bidirecionais e retorno à ponte G.711 após rollback. Na chamada PCMU com re-INVITE de cada ponta, os quatro fluxos RTP mantiveram a ordem após a segunda renegociação. [Oferta inicial](docs/installation/v0.1.0-qualification-report.md#conversão-g711-e-g729-em-fdc94b59) · [Renegociação](docs/installation/v0.1.0-qualification-report.md#renegociação-do-perfil-fixo-pcmu-e-g729-em-fdc94b59)
 - Valida PCMA ↔ Opus nas duas orientações, com renegociação, RTP, RTCP e associação de listeners nomeados ao SIP Ladder. [Chamadas e ciclo de rollback](docs/installation/v0.1.0-qualification-report.md#pcma-e-opus-com-listeners-nomeados-em-fdc94b59)
 - Valida SIP mTLS e mídia RTP em endereços separados após restauração e reboot. A chamada de controle confirmou TLS 1.3 nas duas pernas SIP, RTP bilateral e SIP Ladder. [Prova em duas VMs](docs/installation/restored-clean-debian13.md#restauração-mtls-e-endereços-sip-e-rtp-em-fdc94b59)
+- Confirma SIP e RTP/RTCP em endereços separados na VLAN 802.1Q 173 de uma VM Debian 13, com quadros marcados em ambos os sentidos e rede preservada pelo instalador. [Prova no Ryzen](docs/installation/v0.1.0-qualification-report.md#instalação-da-candidata-fdc94b59-na-vlan-do-ryzen)
 - Corrige a conversão DTMF SIP INFO ↔ RFC 4733 no W2. O ensaio confirmou dígitos e duração com SIP INFO em cada perna, áudio PCMA autenticado sobre SRTP e remoção da sessão depois do BYE. [Prova instalada](docs/installation/v0.1.0-qualification-report.md#conversão-dtmf-instalada-no-manifesto-fdc94b59)
 
 ### Administração e observabilidade
 
 - Integra Management API, Node Agent, Console 2.0 e `luminorctl`. A CLI consulta o estado do cluster PostgreSQL efetivo. A validação local confirmou RBAC, TOTP e revogação de sessões. [API](docs/installation/management-api.md) · [CLI](docs/installation/luminorctl.md) · [Console](docs/development/console-v2/ENTREGA.md)
 - Integra CDR, SIP Ladder e Routing Trace. O snapshot integral conserva configurações, journals, filas e o histórico no PostgreSQL. O destino limpo conciliou três arquivos e dez tabelas do ensaio integrado e completou uma nova chamada. [Recuperação do ensaio integrado](docs/installation/restored-clean-debian13.md#restauração-do-ensaio-integrado-em-fdc94b59)
+- Preserva o histórico de saúde durante o reinício do Node Agent e distingue a perda da telemetria SIP de uma parada da sinalização. A prova do exportador confirmou uma chamada PCMA durante a perda de telemetria. [Histórico de saúde](docs/installation/v0.1.0-qualification-report.md#histórico-de-saúde-após-falha-e-reinício-em-fdc94b59) · [Sonda SIP](docs/installation/v0.1.0-qualification-report.md#sonda-do-exportador-sip-instalada-em-fdc94b59)
 
 ### Instalação e distribuição
 
