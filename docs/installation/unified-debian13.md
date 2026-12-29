@@ -501,6 +501,33 @@ A distribuição da revisão de código `cac2f99090e4c2c1f880c1074142ef499cf50c9
 
 A cópia verificada fica em `E:/Luminor-SBC-transcode-guard-cac2f990`.
 
+## Verificar a candidata W2 v5
+
+Obtenha o arquivo `luminor-sbc-v0.1.0-internal-w2v5.tar.gz` pelo canal autorizado. No diretório que contém o arquivo, verifique o SHA-256, extraia em um diretório novo e confira o manifesto que será entregue ao instalador. [Arquivo, SBOM e hashes](v0.1.0-qualification-report.md#arquivo-de-distribuição-interna-w2-v5)
+
+```bash
+(
+  set -euo pipefail
+  arquivo=luminor-sbc-v0.1.0-internal-w2v5.tar.gz
+  destino=luminor-w2-v5
+  printf '%s  %s\n' \
+    b11aa75d70126eec3cc4dfcc3bc40c22dc164331174de5a4a579e62699d5b2d3 "$arquivo" |
+    sha256sum --strict -c -
+  mkdir -- "$destino"
+  tar -xzf "$arquivo" -C "$destino"
+  cd "$destino"
+  sha256sum --strict --quiet -c SHA256SUMS
+  printf '%s  %s\n' \
+    53499f7a75fa76c5f324b57b13960f966296e6eaf7ab0951ae4ed413c7d1568f bundle/SHA256SUMS |
+    sha256sum --strict -c -
+  (cd bundle && sha256sum --strict --quiet -c SHA256SUMS)
+  (cd bundle/packages && sha256sum --strict --quiet -c SHA256SUMS)
+  (cd recovery && sha256sum --strict --quiet -c SHA256SUMS)
+)
+```
+
+Use o caminho absoluto de `luminor-w2-v5/bundle` em `--release-dir` e o segundo digest em `--manifest-sha256`. Para instalação com o perfil Standard e RTCP W2, siga também os parâmetros de armazenamento e mídia do perfil. [RTCP W2 em instalação limpa](#habilitar-rtcp-w2-em-uma-instalação-limpa)
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.

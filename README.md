@@ -1,6 +1,6 @@
 # Luminor SBC
 
-O Luminor SBC é um controlador de borda de sessões SIP para interligar PABXs e operadoras. A versão 0.1.0 reúne sinalização, mídia, roteamento, administração e diagnóstico em um nó Debian sem ambiente gráfico. A distribuição `bb730d8d` é a candidata interna validada em laboratório. Consulte a matriz para saber em qual manifesto e topologia cada recurso foi verificado. [Relatório de qualificação](docs/installation/v0.1.0-qualification-report.md) · [Matriz de aceite](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
+O Luminor SBC é um controlador de borda de sessões SIP para interligar PABXs e operadoras. A versão 0.1.0 reúne sinalização, mídia, roteamento, administração e diagnóstico em um nó Debian sem ambiente gráfico. A candidata interna em qualificação é a W2 v5, manifesto `53499f7a`. Consulte a matriz para saber em qual manifesto e topologia cada recurso foi verificado. [Relatório de qualificação](docs/installation/v0.1.0-qualification-report.md#estado-da-candidata-w2-v5) · [Matriz de aceite](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
 
 ## Arquitetura
 
@@ -12,7 +12,7 @@ O Luminor SBC é um controlador de borda de sessões SIP para interligar PABXs e
 
 Use Debian 13 amd64 limpo, com systemd como PID 1 e acesso administrativo por SSH. Provisione interfaces, endereços SIP e de mídia e regras do firewall antes da instalação. Restrinja as origens e destinos a troncos autorizados. Para o perfil Standard com RTCP W2, disponibilize um filesystem ext4 persistente e separado de `/` e `/var/lib`, conforme o manual.
 
-1. Obtenha a distribuição interna pelo canal autorizado. Confira o SHA-256 do arquivo e use o digest do manifesto do bundle correspondente. [Artefatos e hashes da candidata](docs/development/v0.1.0-finalization.md#referências-da-candidata-interna-atual)
+1. Obtenha a distribuição interna pelo canal autorizado e confira o SHA-256 do arquivo e o digest do manifesto antes da instalação. [Verificação da W2 v5](docs/installation/unified-debian13.md#verificar-a-candidata-w2-v5)
 2. Adapte o perfil de troncos e a configuração de mídia aos endereços da bancada. Os exemplos indicam os campos exigidos. [Perfil de troncos](engines/opensips/templates/p1-trunks.example.json) · [Configuração RTPengine](engines/rtpengine/templates/p0.conf)
 3. Execute o instalador primeiro com `--validate-input`. Depois que o preflight passar, execute novamente com os mesmos parâmetros e sem essa opção. O manual descreve o cache APT para instalação offline e os requisitos para NAT, IP direto e listeners nomeados. [Comandos de instalação](docs/installation/unified-debian13.md#executar-a-instalação) · [Ativação de RTCP W2](docs/installation/unified-debian13.md#habilitar-rtcp-w2-em-uma-instalação-limpa)
 
