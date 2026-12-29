@@ -1494,6 +1494,18 @@
       "corrected_audit_rtp_directional_p99_ms": 20.744
     }
   },
+  "rc1_g729_sealed_capacity_confirmation": {
+    "classification": "PREPARED_AFTER_PACKAGE_VM",
+    "revision": "985fb356",
+    "reference_revision": "ec5e037c71aa3487e1bf3f6ecc157c746655f0fb",
+    "reference_artifact": "/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1500-w300-4x1-cdrnice5-20261229-052550",
+    "requested_calls": 1500,
+    "window_seconds": 300,
+    "caps": 10,
+    "instances": 4,
+    "shards": 4,
+    "cdr_nice": 5
+  },
   "rc1_lab_debian_package": {
     "classification": "BUILD_VERIFIED_VM_QUEUED",
     "revision": "f267cb03",

@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O executor nativo aceita G.729 4×1 c1500/300 s a 10 CAPS com a admissão selada e CDR em `nice=5`. A revisão original de capacidade registrou 49,708% de CPU SBC, 500,27 MiB de RSS e RTP p99 direcional de 2,437 ms. O braço de confirmação mantém os quatro shards, o orçamento de CPU e o SIPp selado. A instalação e o rollback do pacote continuam na fila da VM. [Preparação do executor](https://github.com/rafaelvalquer/Luminor_SBC/commit/985fb356)
+
 O pacote Debian experimental RC.1 foi construído e seu conteúdo passou na conferência SHA-256 após a extração. A VM está na fila exclusiva do Ryzen para verificar instalação, seleção do executável empacotado, recusa de remoção com o 1×4 ativo e purga após rollback e drenagem. A referência de capacidade permanece G.729 4×1 c1500/300 s a 10 CAPS. [Pacote e ensaio](../research/performance-lab-v3/results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
 
 A fila RC.1 passou em VM Debian com PostgreSQL e systemd reais. A falha do set 53 foi compensada no 1×4. O executor reconciliou a aplicação 4×1 pelo mesmo ID e preservou todas as invocações. O rollback autorizado restaurou o 1×4. A prova conciliou sete chamadas G.729 e 35 registros CDR e liberou os listeners após o teardown. A próxima etapa é validar instalação e rollback com o pacote Debian experimental. O maior patamar medido permanece c1500/300 s a 10 CAPS no Ryzen no perfil de capacidade anterior. [Prova integrada](../research/performance-lab-v3/results/RC1-G729-PREFLIGHT.md#execução-administrativa-integrada)
