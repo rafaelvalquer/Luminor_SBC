@@ -2,6 +2,8 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+A Hostinger passou o preflight do armazenamento externo antes e depois do reboot. `/var/lib/luminor-observability` usa ext4 de 32 GiB em um arquivo pré-alocado no disco da VPS. A montagem voltou pelo systemd com o mesmo UUID, preservou o arquivo de teste e deixou 98 GiB livres na raiz. A instalação e o ensaio funcional da W2 v5 seguem pendentes. [Provisionamento e evidências](docs/installation/v0.1.0-qualification-report.md#volume-persistente-na-hostinger)
+
 O README aponta para a candidata W2 v5. Os comandos do guia passaram com o arquivo `53499f7a` e verificaram o tar, o manifesto do instalador e os índices de distribuição, pacotes e recuperação. O controle com um arquivo inválido foi recusado antes da extração. [Verificação da candidata](docs/installation/unified-debian13.md#verificar-a-candidata-w2-v5)
 
 No Ryzen, a VM de origem instalou a W2 v5 pelo arquivo de entrega e passou SSH, Console, publicação e rollback de política, continuidade de chamadas e captura do backup. A segunda VM recusou o digest incorreto sem alterar o estado verificado, restaurou três arquivos e dez tabelas e completou failover PCMA com RTP, RTCP e zero sessões residuais. O inventário dos 501 pacotes do destino gerou duas cópias idênticas do SBOM CycloneDX. Os commits `3789c11d` e `68700841` passaram no Quality First. [Prova da origem](docs/installation/v0.1.0-qualification-report.md#instalação-e-captura-da-w2-v5-no-ryzen) · [Restauração e SBOM](docs/installation/restored-clean-debian13.md#restauração-da-w2-v5-a-partir-do-próprio-ensaio)
