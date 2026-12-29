@@ -1,0 +1,33 @@
+# Composição da mídia Standard e W2
+
+Proposta para a candidata seguinte à W2 v5. A [prova atual](../installation/v0.1.0-qualification-report.md#protótipo-standard-e-w2-no-mesmo-opensips) cobre uma renegociação SRTP no protótipo e parte da regressão W2. A instalação da composição ainda precisa ser qualificada.
+
+## Seleção e propriedade da sessão
+
+O OpenSIPS seleciona o modo pela política compilada do diálogo antes de abrir a sessão NG. A decisão usa as exigências das pernas seguras, a admissão direcional e as conversões permitidas. O compilador só admite uma rota com alternativas quando o mesmo modo satisfaz todas as tentativas. Migrar um diálogo entre modos exigiria um novo contrato de encerramento e propriedade por tentativa.
+
+O contexto da sessão mantém modo, set, nó e identidade técnica a partir da primeira oferta, inclusive em respostas, reofertas e encerramento. Uma tentativa anterior precisa passar pelo seu próprio encerramento antes de descartar a referência ao relay. A indisponibilidade do nó produz rejeição controlada para a operação que precisa dele. O relay que permanece saudável continua atendendo os diálogos que possui.
+
+## Instalação
+
+O RTPengine oferece sets de forma nativa no OpenSIPS. Propõe-se usar o set padrão para W2 e um set dedicado para Standard, com dois processos do mesmo executável verificado. O daemon W2 exige geração nas ofertas e respostas com admissão direcional. O PREPARE diferido atual atende RTP/AVP e recusa SDES. O daemon Standard usa as operações NG de oferta e resposta para SDES-SRTP, com restrições de codec que impeçam o acesso à transcodificação sujeita à admissão W2. Usar um único daemon exigiria um novo contrato entre admissão e negociação segura, incluindo o ciclo de vida do PREPARE.
+
+Cada processo precisa de unidade própria, configuração verificada, endpoint NG exclusivo em loopback e faixa RTP sem sobreposição. A composição inicial deve provar o caminho USERSPACE existente. O launcher e o instalador precisam verificar manifesto e par de engines antes de ativar os serviços. A prontidão de cada unidade deve vincular o `pong` ao socket do `MAINPID` esperado, seguindo o padrão já usado na unidade de comparação local. O instalador deve verificar a união das duas faixas RTP autorizadas. A faixa de laboratório 20200–20399 está dentro da faixa primária padrão 10000–39999 e exige reserva em outra faixa ou redimensionamento comprovado. As duas portas NG permanecem excluídas da exposição remota.
+
+O Node Agent consulta os dois endpoints quando a composição está ativa, mantém os contadores separados e reporta indisponibilidade de cada relay. A verificação pelo NG complementa o estado das unidades no systemd. O coletor do histórico operacional precisa identificar a unidade e a invocação de cada relay para registrar quedas e reinícios independentes.
+
+Usar dependências de ativação e ordem (`Wants=` e `After=`) e verificar a prontidão dos dois relays na partida da composição. Uma parada posterior de mídia deve preservar a sinalização para o outro relay. O teste deve cobrir a configuração atual de dependências da unidade de sinalização e repetir a falha nos dois sentidos.
+
+O Routing Trace deve registrar o modo efetivo escolhido para o diálogo. O identificador do set pode coincidir com um valor usado na comparação RC.2. O histórico de qualidade deve indicar indisponibilidade quando só houver evidência RTCP no fio. Ladder, CDR e Routing Trace continuam obrigatórios nesse caso. Para publicar qualidade medida por tentativa Standard, a correlação precisa provar sessão, perna, fonte, SSRC e intervalo diante de reoferta e failover. A captura Standard precisa de identidade distinta antes de entrar no coletor. As janelas W2 permanecem vinculadas ao relay e à tentativa que as produziram.
+
+## Gates da candidata instalada
+
+| Gate | Evidência exigida |
+| --- | --- |
+| QG1, QG2 | Compilador e runtime aplicam a mesma política por diálogo. Rejeitar perfis sem modo comum e conferir modo, sessão e tentativa no Routing Trace. |
+| QG3 | Mídia bilateral e RTCP, reofertas SRTP com portas estáveis e alteradas, controle W2 com quotas e teardown no set original. Conferir correlação da qualidade registrada e ausência de atribuição cruzada. |
+| QG4, QG5 | Revisão de referências e concorrência no módulo C. Na mesma instância, chamadas simultâneas mantêm afinidade. A limpeza de primeira oferta Standard com resposta perdida usa a identidade original e libera a sessão. |
+| QG6 | NG exclusivamente local, faixas distintas, restrições de codec no ramo Standard, proteção contra open relay e preservação das regras de rede do host. |
+| QG7 | A instalação funcional identifica os dois relays e mantém as referências de capacidade separadas por topologia. A prova de capacidade usa bancada própria. |
+| QG8 | Instalação limpa, reboot, publicação, rollback e restauração. O backup inclui as duas configurações, ou a entrada autenticada para regenerá-las, e as opções de serviço. A falha ou reinício independente de um relay aparece no histórico, e uma chamada no outro mantém mídia e termina normalmente. |
+| QG9, QG10 | Revisão independente do contrato, builds identificadas no manifesto, verificação das unidades, e prova da composição pelo pacote instalado. |
