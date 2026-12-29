@@ -397,6 +397,8 @@ bash research/performance-lab-v3/candidate/run-full-sbc-native.sh \
 
 O lançador usa os mesmos quatro shards e limites de mídia da campanha anterior. Confira a recusa SIP 503 inicial, os quatro NG prontos antes da abertura, o selo, SIP/NG, CDR, replay RTP e a drenagem. A carga mede a configuração de mídia e admissão no executor nativo. A prova de instalação, troca via fila e rollback do pacote roda na VM systemd.
 
+O próximo patamar selado disponível é `passthrough_g729 1640 300 4 10`. Use os mesmos parâmetros e um diretório de evidência novo. Atribua `LUMINOR_DOCKER_RTP_SAMPLE_PACKETS=2000000` para usar o teto dos recortes da referência c1640. O selo vincula quatro pools com 410 chamadas e reserva de 103 por instância, no intervalo 24000–32207. O executor confere a faixa efêmera real e exige admissão selada antes de iniciar. O pacote da VM conserva os pools verificados do perfil anterior. O c1640 deve passar integralmente no replay, incluindo o intervalo mínimo de 20 ms antes de BYE e DELETE.
+
 
 
 #### Executor Docker

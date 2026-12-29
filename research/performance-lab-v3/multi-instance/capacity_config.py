@@ -37,9 +37,12 @@ def capacity_layout(cpus: list[int], instances: int, calls: int, *, native: bool
     planned = allocate(cpus, instances, calls, reserve_pct=port_reserve_pct)
     media_plan = planned
     if rc1_ports:
-        if len(cpus) != 4 or instances not in (1, 4) or native or shards != 4 or calls > 1500 or port_reserve_pct != 25:
-            raise ValueError("os pools da RC.1 exigem 1×4 ou 4×1 por trunk, quatro shards e reserva de 25% até 1.500 chamadas")
-        media_plan = allocate(cpus, instances, 1500, first=24000, last=31503, reserve_pct=port_reserve_pct)
+        expanded = calls == 1640 and instances == 4
+        if (len(cpus) != 4 or instances not in (1, 4) or native or shards != 4
+                or (calls > 1500 and not expanded) or port_reserve_pct != 25):
+            raise ValueError("RC.1 exige quatro shards, reserva de 25% e até 1.500 chamadas ou c1640 em 4×1")
+        media_plan = allocate(cpus, instances, 1640 if expanded else 1500, first=24000,
+                              last=32207 if expanded else 31503, reserve_pct=port_reserve_pct)
     daemons = tuple(
         Daemon(50 if native else row["set"], row["ng_port"], row["port_min"], row["port_max"], tuple(row["cpus"]))
         for row in media_plan["instances"]

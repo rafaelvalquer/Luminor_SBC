@@ -20,6 +20,15 @@ class DockerPairTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "incompatível"):
                 inspect_rc1_revision(bridge, {"p4": {"rc1_ports": True}})
 
+    def test_rc1_c1640_uses_no_legacy_path_without_seal(self):
+        with TemporaryDirectory() as directory:
+            bridge = Path(directory)
+            result = {"p4": {"rc1_ports": True}, "parameters": {"target_calls": 1640}}
+            with self.assertRaisesRegex(ValueError, "selo"):
+                inspect_rc1_revision(bridge, result)
+            result["parameters"]["target_calls"] = 1500
+            self.assertEqual(inspect_rc1_revision(bridge, result), {})
+
     def test_native_coverage_requires_order_and_rejects_contention(self):
         with TemporaryDirectory() as directory:
             log = Path(directory) / "native-host-observations.tsv"

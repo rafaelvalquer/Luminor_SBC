@@ -88,6 +88,17 @@ class CapacityLayoutTest(unittest.TestCase):
         self.assertIn("50 == udp:127.0.0.1:22250 udp:127.0.0.1:22251", rendered)
         self.assertEqual(rendered.count('rtp_relay_engage("rtpengine", 50)'), 1)
 
+    def test_rc1_c1640_keeps_the_cpu_budget_and_stays_below_ephemeral_ports(self):
+        cpus = [16, 18, 20, 22]
+        plan = capacity_layout(cpus, 4, 1640, rc1_ports=True)
+        self.assertEqual(list(plan.targets.values()), [410] * 4)
+        self.assertEqual([d.cpus for d in plan.daemons], [(16,), (18,), (20,), (22,)])
+        self.assertEqual([(d.port_min, d.port_max) for d in plan.daemons],
+                         [(24000, 26051), (26052, 28103), (28104, 30155), (30156, 32207)])
+        for instances, calls in ((1, 1640), (4, 1636), (4, 1644)):
+            with self.subTest(instances=instances, calls=calls), self.assertRaises(ValueError):
+                capacity_layout(cpus, instances, calls, rc1_ports=True)
+
     def test_eight_cpu_arms_keep_eight_shards_and_640_ports(self):
         cpus = [4, 6, 8, 10, 16, 18, 20, 22]
         for instances in (1, 2, 4, 8):

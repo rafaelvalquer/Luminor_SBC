@@ -30,7 +30,8 @@ def inspect_rc1_revision(bridge, result):
     expected = result["p4"].get("rc1_revision_sha256")
     effective = result["p4"].get("rc1_effective_config_sha256")
     marked = artifact.startswith(b"# luminor-requires: rc1-g729-lab-v1\n")
-    if not (expected is not None or effective is not None or manifest.exists() or marked):
+    requires_c1640_seal = result["p4"].get("rc1_ports") and result.get("parameters", {}).get("target_calls") == 1640
+    if not (requires_c1640_seal or expected is not None or effective is not None or manifest.exists() or marked):
         return {}  # Older RC.1 runs precede the seal.
     if not result["p4"].get("rc1_ports") or not (expected and effective and manifest.is_file() and marked):
         raise ValueError("selo ou configuração efetiva RC.1 ausente ou incompatível com o perfil")
@@ -63,6 +64,7 @@ def inspect_rc1_revision(bridge, result):
     verify_revision((bridge / "profile.json").read_bytes(), (bridge / "opensips.base.cfg").read_bytes(),
                     sealed, manifest.read_bytes(), expected, result["parameters"]["sbc_cpus"],
                     result["hashes_inputs"], cdr_nice=result["p4_full_services"].get("cdr_nice", 0),
+                    capacity_calls=max(1500, result["parameters"]["target_calls"]),
                     admission_cfgutils_sha256=cfgutils)
     if digest(cfg) != effective or effective != result["config_sha256"]:
         raise ValueError("configuração efetiva RC.1 diverge da rodada auditada")

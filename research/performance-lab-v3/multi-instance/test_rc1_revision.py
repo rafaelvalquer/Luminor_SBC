@@ -108,3 +108,19 @@ class RC1RevisionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "diverge"):
             verify_revision(self.profile, base, artifact, manifest, digest_bytes(manifest), self.cpus, self.hashes,
                             **options)
+
+    def test_c1640_seal_binds_the_expanded_pools_and_requires_closed_admission(self):
+        base = (Path(__file__).resolve().parents[3] / "engines/opensips/templates/p0.cfg").read_text().encode()
+        options = {"cdr_nice": 5, "admission_cfgutils_sha256": "b" * 64}
+        artifact, manifest = seal_revision(self.profile, base, self.cpus, self.hashes,
+                                           capacity_calls=1640, **options)
+        plan = json.loads(manifest)
+        self.assertEqual(plan["media"]["capacity_calls"], 1640)
+        self.assertEqual(plan["media"]["daemons"][-1]["port_max"], 32207)
+        verify_revision(self.profile, base, artifact, manifest, digest_bytes(manifest), self.cpus, self.hashes,
+                        capacity_calls=1640, **options)
+        with self.assertRaises(ValueError):
+            verify_revision(self.profile, base, artifact, manifest, digest_bytes(manifest), self.cpus, self.hashes,
+                            **options)
+        with self.assertRaises(ValueError):
+            seal_revision(self.profile, base, self.cpus, self.hashes, cdr_nice=5, capacity_calls=1640)

@@ -740,20 +740,20 @@ def main() -> int:
         parser.error("--p4-rc1-ports exige o perfil nativo G.729 4×1 completo a 10 CAPS sem sonda")
     if args.p4_rc1_mi_module is not None:
         canary = (args.calls, args.window) == (32, 30)
-        confirmation = (args.calls, args.window, args.p4_cdr_nice) == (1500, 300, 5)
+        confirmation = args.calls in (1500, 1640) and (args.window, args.p4_cdr_nice) == (300, 5)
         if (not args.p4_rc1_ports or not (canary or confirmation)
                 or args.p4_rc1_mi_module != Path("/scratch/mi_datagram.so")
                 or not args.p4_rc1_mi_module.is_file()):
-            parser.error("--p4-rc1-mi-module exige o MI privado e c32/30 s ou c1500/300 s com CDR nice 5")
+            parser.error("--p4-rc1-mi-module exige MI privado e c32/30 s ou c1500/c1640 por 300 s com CDR nice 5")
     if args.p4_rc1_ports:
+        if args.calls == 1640 and args.p4_rc1_mi_module is None:
+            parser.error("o perfil RC.1 c1640 exige admissão selada")
         try:
             ephemeral_min, ephemeral_max = map(
                 int, Path("/proc/sys/net/ipv4/ip_local_port_range").read_text().split()
             )
         except (OSError, ValueError):
             parser.error("--p4-rc1-ports exige a faixa efêmera efetiva do namespace")
-        if ephemeral_min <= 31503 and ephemeral_max >= 24000:
-            parser.error("--p4-rc1-ports sobrepõe a faixa efêmera efetiva do namespace")
     if args.p4_cdr_nice and (mode != "passthrough_g729" or not args.p4_full_services
                              or args.p4_instances != 4 or args.caps != 10 or args.bridge_engine_sched):
         parser.error("--p4-cdr-nice exige G.729 completo 4×1 a 10 CAPS sem sonda de escalonamento")
@@ -801,6 +801,10 @@ def main() -> int:
                 port_reserve_pct=args.p4_port_reserve_pct, shards=args.shards, rc1_ports=args.p4_rc1_ports)
         except ValueError as exc:
             parser.error(str(exc))
+        if args.p4_rc1_ports and any(
+            d.port_min <= ephemeral_max and d.port_max >= ephemeral_min for d in p4_layout.daemons
+        ):
+            parser.error("--p4-rc1-ports sobrepõe a faixa efêmera efetiva do namespace")
         args.shards = p4_layout.shard_count
         if os.getpid() != 1:
             parser.error("P4 exige que o executor seja PID 1 no namespace descartável")
@@ -1014,6 +1018,7 @@ def main() -> int:
             base = cfg_path.read_bytes()
             artifact, manifest = seal_revision(profile_path.read_bytes(), base, relay_cpus, hashes_inputs,
                                                cdr_nice=args.p4_cdr_nice,
+                                               capacity_calls=max(1500, args.calls),
                                                admission_cfgutils_sha256=rc1_cfgutils_hash)
             (out / "opensips.base.cfg").write_bytes(base)
             (out / "opensips.rc1.cfg").write_bytes(artifact)
