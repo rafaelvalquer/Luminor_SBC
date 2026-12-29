@@ -1,5 +1,6 @@
 """Render the eligible Ryzen capacity and CPU comparisons as portable SVGs."""
 
+import argparse
 import json
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -158,19 +159,8 @@ def draw_transcoding_followup(campaign):
     )
 
 
-def main():
-    state = json.loads((RESULTS.parent / "EXECUTION_STATE.json").read_text(encoding="utf-8"))
-    if "legacy_competition_campaign" in state and "historical_metrics" in state["legacy_competition_campaign"]:
-        draw_legacy_campaign(state["legacy_competition_campaign"])
-        draw_transcoding_followup(state["legacy_competition_campaign"])
-    native = state["ryzen_native_g729_c600_pair_approved"]
+def draw_g729_capacity(state):
     refined = state["ryzen_native_g729_c624_pair_approved"]
-    sustained = state["ryzen_native_g729_c624_w300_control_230608"]
-    docker = state["final_engine_g729_c496"]
-    bridge = state["ryzen_full_bridge_capacity"]
-    first = state["ryzen_full_pass_through"]["g729_c496_first_pair"]
-    limit = state["ryzen_native_g729_c640_candidate_terminal_rtp_limit"]
-    limit_p99 = f'{limit["reverse_p99_ms"]:.3f}'.replace(".", ",")
     dark, teal, blue = "#243e68", "#06756f", "#52729b"
     capacities = [
         ("1×4 · WSL2 nativo · 300 s", refined["target_calls"], dark),
@@ -183,16 +173,47 @@ def main():
     best_nice = max(nice_attempts, key=lambda value: (value["target_calls"], value["window_s"]), default=None)
     if best_nice:
         capacities.append((f'4×1 · nice 5 · {best_nice["window_s"]} s', best_nice["target_calls"], teal))
-    maximum = 100 * (1 + max(value for _, value, _ in capacities) // 100)
+    sealed_runs = (
+        ("rc1_g729_sealed_capacity_confirmation", "retry_classification"),
+        ("rc1_g729_sealed_c1640", "classification"),
+        ("rc1_g729_sustained_30min", "classification"),
+    )
+    for key, verdict in sealed_runs:
+        trial = state.get(key, {})
+        if trial.get(verdict, "").endswith("_INDEPENDENT_AUDIT") and trial[verdict].startswith("PASS_SUSTAINED_"):
+            capacities.append((f'RC.1 4×1 selada · {trial["window_seconds"]} s', trial["requested_calls"], teal))
+    highest = max(value for _, value, _ in capacities)
+    step = 200 if highest >= 1200 else 100
+    maximum = step * ((highest + step - 1) // step)
     draw(
         "ryzen-g729-capacidade-atual.svg",
         "G.729 no Ryzen · patamares aprovados",
         "Quatro vCPUs para o SBC completo · 10 CAPS · chamadas simultâneas nominais",
         capacities,
         maximum,
-        100,
-        footnote=f"Com prioridade padrão, c640 ficou fora pelo p99 de {limit_p99} ms na volta.",
+        step,
+        footnote="Os pontos selados exigem replay independente. A duração está indicada em cada perfil.",
     )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--g729-only", action="store_true", help="atualiza somente o gráfico de capacidade G.729")
+    args = parser.parse_args()
+    state = json.loads((RESULTS.parent / "EXECUTION_STATE.json").read_text(encoding="utf-8"))
+    draw_g729_capacity(state)
+    if args.g729_only:
+        return
+    if "legacy_competition_campaign" in state and "historical_metrics" in state["legacy_competition_campaign"]:
+        draw_legacy_campaign(state["legacy_competition_campaign"])
+        draw_transcoding_followup(state["legacy_competition_campaign"])
+    native = state["ryzen_native_g729_c600_pair_approved"]
+    refined = state["ryzen_native_g729_c624_pair_approved"]
+    sustained = state["ryzen_native_g729_c624_w300_control_230608"]
+    docker = state["final_engine_g729_c496"]
+    bridge = state["ryzen_full_bridge_capacity"]
+    first = state["ryzen_full_pass_through"]["g729_c496_first_pair"]
+    dark, teal, blue = "#243e68", "#06756f", "#52729b"
     draw(
         "ryzen-eficiencia-pareada-atual.svg",
         "Ryzen · redução de CPU SBC por pacote",
