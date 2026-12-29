@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O G.729 4×1 com spool em nice 5 passou c800/90 s a 10 CAPS. Foram 1.752 concluídas, média de 801,022 ativas, zero resíduos, p99 RTP direcional de 4,039 ms, CPU de 12,816 µs/pacote NG e RSS de 447,50 MiB. A fila c880 exige bancada livre. Confirmado o limite e repetida a janela de cinco minutos, a sequência Ryzen passa para PCMA e PCMU 2×2 em c600/90 s e depois para Standard/Luminor. Na Hostinger, use referências e orçamento próprios. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O G.729 4×1 com prioridade experimental do CDR passou c752/90 s a 10 CAPS. Foram 1.704 chamadas concluídas, média de 753,022 ativas, zero resíduos e CDR conciliado. P99 RTP direcional de 1,973 ms, CPU de 13,046 µs/pacote NG e RSS de 445,57 MiB. Próxima carga c800. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O G.729 4×1 com prioridade experimental do CDR passou c704/90 s a 10 CAPS. Foram 1.656 chamadas concluídas, média de 705,022 ativas, zero resíduos e CDR conciliado. O maior p99 RTP foi 1,899 ms, CPU 14,148 µs/pacote NG e RSS 440,60 MiB. O preflight c752 aguarda bancada exclusiva com o mesmo perfil. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)

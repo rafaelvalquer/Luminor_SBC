@@ -7,34 +7,36 @@
 <text x="35" y="86" font-size="16" fill="#475870" font-weight="400" text-anchor="start">Quatro vCPUs para o SBC completo · 10 CAPS · chamadas simultâneas nominais</text>
 <line x1="367" x2="367" y1="120" y2="304" stroke="#d9e1ec"/>
 <text x="367" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">0</text>
-<line x1="425" x2="425" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="425" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">100</text>
-<line x1="483" x2="483" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="483" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">200</text>
-<line x1="542" x2="542" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="542" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">300</text>
-<line x1="600" x2="600" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="600" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">400</text>
-<line x1="658" x2="658" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="658" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">500</text>
-<line x1="717" x2="717" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="717" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">600</text>
-<line x1="775" x2="775" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="775" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">700</text>
+<line x1="419" x2="419" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="419" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">100</text>
+<line x1="471" x2="471" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="471" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">200</text>
+<line x1="522" x2="522" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="522" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">300</text>
+<line x1="574" x2="574" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="574" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">400</text>
+<line x1="626" x2="626" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="626" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">500</text>
+<line x1="678" x2="678" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="678" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">600</text>
+<line x1="729" x2="729" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="729" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">700</text>
+<line x1="781" x2="781" y1="120" y2="304" stroke="#d9e1ec"/>
+<text x="781" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">800</text>
 <line x1="833" x2="833" y1="120" y2="304" stroke="#d9e1ec"/>
-<text x="833" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">800</text>
+<text x="833" y="328" font-size="13" fill="#475870" font-weight="400" text-anchor="middle">900</text>
 <text x="35" y="150" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">1×4 · WSL2 nativo · 300 s</text>
-<rect x="367" y="132" width="363" height="25" rx="4" fill="#243e68"/>
-<text x="739" y="150" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">624</text>
+<rect x="367" y="132" width="323" height="25" rx="4" fill="#243e68"/>
+<text x="699" y="150" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">624</text>
 <text x="35" y="193" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">4×1 · WSL2 nativo · 300 s</text>
-<rect x="367" y="175" width="363" height="25" rx="4" fill="#06756f"/>
-<text x="739" y="193" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">624</text>
+<rect x="367" y="175" width="323" height="25" rx="4" fill="#06756f"/>
+<text x="699" y="193" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">624</text>
 <text x="35" y="236" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">2×2 · Docker · 60 s</text>
-<rect x="367" y="218" width="289" height="25" rx="4" fill="#52729b"/>
-<text x="665" y="236" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">496</text>
+<rect x="367" y="218" width="257" height="25" rx="4" fill="#52729b"/>
+<text x="633" y="236" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">496</text>
 <text x="35" y="279" font-size="15" fill="#172a47" font-weight="400" text-anchor="start">4×1 · nice 5 · 90 s</text>
-<rect x="367" y="261" width="438" height="25" rx="4" fill="#06756f"/>
-<text x="814" y="279" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">752</text>
+<rect x="367" y="261" width="414" height="25" rx="4" fill="#06756f"/>
+<text x="790" y="279" font-size="15" fill="#172a47" font-weight="650" text-anchor="start">800</text>
 <text x="35" y="366" font-size="14" fill="#475870" font-weight="400" text-anchor="start">Com prioridade padrão, c640 ficou fora pelo p99 de 5,085 ms na volta.</text>
 </g>
 </svg>
