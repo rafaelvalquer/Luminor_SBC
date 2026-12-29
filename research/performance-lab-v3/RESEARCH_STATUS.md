@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A pré-verificação de transcoding conferiu os hashes dos payloads de voz sintética PCMA e G.729, do manifesto da fixture e dos relatórios offline Reference e Optimized. A fixture continua disponível e serve apenas para complementar o gate tonal histórico no próximo canário. O transcoding 2×2 permanece inelegível pelas nove janelas de egresso reprovadas pelos dois decodificadores. Nenhum teste de carga foi iniciado.
+
 A consulta SSH de infraestrutura encontrou quatro vCPUs e 101.890 MiB livres na Hostinger, com as unidades de produção luminor-sbc-signaling e luminor-sbc-media ativas. O levantamento não alterou os serviços. A Lightsail respondeu com duas vCPUs, 709.360 KiB de memória disponível e 1.313 MiB de disco livre. Há SIPp e tcpdump nos dois hosts. Nenhuma carga ou transferência foi executada. A qualificação do gerador externo e do enlace privado permanece pendente.
 
 O preflight offline do PCMU 2×2 c848/90 s a 10 CAPS passou com a revisão ec5e037c, preservando o gerador SIPp 3.7.9, quatro shards e o perfil do c800 aprovado. Os hashes do executável, do runner e dos insumos de mídia e serviços foram conferidos. O launcher recusou a revisão errada e opções conflitantes. A reserva do recorder é de 6.078.464.000 bytes. A carga continua pendente, após o fechamento da contraprova PCMA e com janela exclusiva. O c900 excedeu 5 ms em recorte íntegro antes de a rodada ficar inválida pelo observador.

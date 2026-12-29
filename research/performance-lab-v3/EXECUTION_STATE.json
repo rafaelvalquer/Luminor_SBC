@@ -6628,6 +6628,8 @@
     "g729_canary_gate_changed": false
   },
   "rc2_native_speech_pair": {
+    "fixture_and_pair_report_hashes_reverified": true,
+    "next_scope": "FULL_SBC_COMPLEMENTARY_SPEECH_CANARY_WITH_UNCHANGED_TONAL_GATE",
     "classification": "PASS_OFFLINE_BIT_IDENTICAL_ON_SPEECH_FIXTURE",
     "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-rc2-voice-pair.VYdLKRNT",
     "processes": "one_per_variant",
