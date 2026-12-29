@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A autorização RC.1 passou em API, Node Agent e PostgreSQL reais: 403 por papel, 409 por bloqueios e 202 para publicação ou rollback autorizados. O teste com concorrência transferiu uma única reivindicação. A conclusão de runtime foi simulada na fixture administrativa; falta executá-la via systemd com o mesmo ID da fila. [Evidências](results/RC1-G729-PREFLIGHT.md#autorização-pela-api-e-fila-postgresql)
+
 A retomada após perda do controlador passou em VM systemd com uma chamada G.729 ativa. O novo processo devolveu 503 a outra chamada, preservou áudio e invocações até o BYE, drenou e restaurou o 1×4. O diário por ID já tem regressões locais. Falta integrar a autorização via API e PostgreSQL. [Evidências](results/RC1-G729-PREFLIGHT.md#retomada-com-chamada-g729-ativa)
 
 A fixture G.729 em Debian passou a troca 1×4/4×1, a restauração 1×4 após falha injetada no set 53 e o retorno explícito. Confirmou sete diálogos com áudio bidirecional e journal CDR conciliado. Falta exercitar retomada com chamadas ativas em systemd e vincular a autorização administrativa. [Evidência](results/RC1-G729-PREFLIGHT.md#troca-e-compensação-sob-systemd)

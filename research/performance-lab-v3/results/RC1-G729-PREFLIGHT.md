@@ -129,7 +129,13 @@ Depois do BYE, o recibo comprovou inventários SIP e NG vazios antes da parada. 
 
 O controlador experimental também passou nas regressões de identificação por deployment. A geração anterior esperada é verificada antes dos efeitos, o mesmo ID identifica o recibo durável e a retomada recusa outro ID. A associação ainda precisa chegar da fila do PostgreSQL e do ator autorizado pela API. [Contrato local](https://github.com/rafaelvalquer/Luminor_SBC/commit/a003fe5e)
 
-## Ativação administrativa pendente
+## Autorização pela API e fila PostgreSQL
+
+A rota de laboratório, ativada explicitamente por `--rc1-lab-deploy`, recebeu a geração alvo, a autorização de reinício e o ID da aplicação ativa esperada. O Node Agent recompilou o perfil e validou o artefato base real. Os selos derivado 1×4 e 4×1 passaram no parser OpenSIPS e foram registrados pelo provisionador local. O PostgreSQL vinculou o ID da nova operação à validação, ao ator autenticado e aos dois selos no mesmo slot de deployment. A migração usa `00024`; as versões 21–23 já aparecem no histórico da main. [Implementação e lançador](https://github.com/rafaelvalquer/Luminor_SBC/commit/d78e173b)
+
+Em Debian descartável, viewer e operator receberam 403 para publicar ou reverter. A ausência de autorização, a aplicação ativa obsoleta, a validação desatualizada e um pedido concorrente receberam 409. A API aceitou o pedido admin com 202, e uma única reivindicação ganhou a fila. O executor genérico recusou a reivindicação e a conclusão RC.1. A rota genérica manteve 409 para rascunhos RC.1. Após atualizar a aprovação do mesmo perfil base, o rollback para a geração 1×4 anteriormente aplicada recebeu 202 e foi reivindicado com o novo ID de validação. O ensaio simulou no banco a conclusão de runtime para preparar o cenário de rollback. [Evidências do ensaio](../EXECUTION_STATE.json)
+
+## Execução administrativa integrada pendente
 
 Preserve a revisão ativa, os hashes dos artefatos, o mapa de trunks e sets e a configuração de serviços do controle. No Debian descartável, gere e valide a revisão candidata com o compilador de trunks e `opensips -C`. Confirme as interfaces, as portas e a afinidade efetiva antes de admitir chamadas. O opt-in deve selecionar a topologia por revisão e manter o mesmo set para as pernas do diálogo.
 

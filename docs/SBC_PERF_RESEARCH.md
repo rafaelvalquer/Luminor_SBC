@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A fila RC.1 de laboratório passou na autorização e reivindicação reais em API, Node Agent e PostgreSQL. A publicação 4×1 e o rollback 1×4 após revalidação receberam 202; a conclusão local foi simulada para o ensaio HTTP. A referência de capacidade continua c1500/300 s a 10 CAPS no Ryzen. A próxima ação liga o ID da fila ao controlador systemd e valida a reconciliação real. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)
+
 A retomada real da RC.1 preservou um diálogo G.729 com o controlador original interrompido após a abertura. O novo processo recusou admissões, confirmou RTP antes e depois do fechamento, esperou o BYE e voltou ao 1×4. O ensaio conciliou nove origens e 45 registros CDR. O maior patamar experimental permanece c1500/300 s a 10 CAPS no Ryzen. A próxima ação liga o diário por ID à autorização e à fila no PostgreSQL. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)
 
 A troca RC.1 G.729 e a compensação após falha de partida no set 53 passaram sob systemd em Debian descartável. Foram sete diálogos, oito pacotes íntegros por direção em cada um, 35 registros CDR e zero listeners remanescentes. A capacidade experimental vigente continua c1500/300 s a 10 CAPS no Ryzen. A próxima prova é retomar uma transição interrompida após abertura, com chamada ainda ativa. [Próxima ação](../research/performance-lab-v3/NEXT_ACTION.md)

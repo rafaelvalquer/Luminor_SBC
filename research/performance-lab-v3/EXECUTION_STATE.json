@@ -1494,6 +1494,28 @@
       "corrected_audit_rtp_directional_p99_ms": 20.744
     }
   },
+  "rc1_admin_queue_gate": {
+    "classification": "PASS_HTTP_POSTGRES_NODE_AGENT_AUTHORIZATION_AND_CLAIM",
+    "revision": "d78e173bc67f13e1c4e44a46546736def95ff03a",
+    "evidence_path": "/var/tmp/luminor-rc1-admin-queue.iMFDNqBE",
+    "migration": "00024_rc1_lab_deployments.sql",
+    "deployment": {"baseline_id": 1, "publish_id": 2, "publish_validation": 2, "rollback_id": 4, "rollback_validation": 3},
+    "generations": {
+      "1x4": "0663f2707c6b5cdd2b5773ed292e5f00ea410e560682fcfd9ed985962e478ae1",
+      "4x1": "9f7b1c339716a66e57063a4b181ca4c6adadc1a44342de14bad6e2ef25cd0af3"
+    },
+    "sha256": {
+      "queue-result.json": "183253126a35a1d28f91d9cf1f23adaa4bb0fc4640abdb90edd5a4ce933925cc",
+      "http-results.log": "37f43ab9f482e2b70106c42017b138600f70cf5d43b7ef105d1135383d792f88",
+      "inputs.sha256": "41103f60473119c62ce827dd8b9f044ff6f81bdfe56237928633034bd3931cd6",
+      "management-api": "75c0f66d81db6a8210601b21b5c30e6a41a98e7c5e136e23d047896ec1f4eaf7",
+      "node-agent": "0ef3eb26530874b85d15893fbd9867c192303ab587c6ea31a008942eda6c7b61",
+      "generations-proof/parser-1.log": "9dd0b7ce3ae4c4f978031e3aa732ac168fcf1e1f40eed23a8da22bd006707545",
+      "generations-proof/parser-4.log": "082d7645dda1322a38538ed482919d98470bcd9bbce401d21e7e758285b09"
+    },
+    "runtime_completion": "fixture_simulated",
+    "next": "Conciliar claim e recibo systemd pelo mesmo ID de deployment em VM descartável."
+  },
   "rc1_systemd_live_recovery": {
     "classification": "PASS_SYSTEMD_LIVE_G729_RECOVERY",
     "revision": "33bd0c4dc175e023ff9d748a5db06f2d6a802923",
