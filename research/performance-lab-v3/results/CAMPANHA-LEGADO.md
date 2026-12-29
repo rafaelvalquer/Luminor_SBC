@@ -151,3 +151,9 @@ O par Standard Reference e Luminor Optimized 1×4 c200/60 s passou no comparador
 | Registros RTP conciliados | 3.408.002 | 3.408.002 |
 
 O replay verificou SIP/NG monotônico, payload tonal nas duas direções, drenagem, CDR e cobertura independente dos monitores. Os recortes ficaram sem SR/RR. A ocupação das vCPUs selecionadas do host variou de 17,809% a 29,675% entre braços. Houve uma ordem de execução. O ensaio sustenta equivalência funcional no patamar e mantém a decisão de desempenho em aberto. [Perfil de 400 chamadas](https://github.com/rafaelvalquer/Luminor_SBC/commit/b83c549b) [Evidências](../EXECUTION_STATE.json)
+
+### Luminor Optimized c400 no Ryzen
+
+Luminor RC.2 1×4 c400/90 s a 10 CAPS passou no SBC completo e no replay independente. Concluiu 1.352 chamadas, manteve média de 401,011 ativas e drenou a zero. O SBC usou 36,478% das quatro vCPUs e o gerador, 18,525% de quatro CPUs próprias. RSS de 382,16 MiB. A auditoria conciliou 10.816.002 registros RTP em 2.562 direções estáveis. O p99 RTP direcional de 39,861 ms no primeiro recorte merece atenção no próximo patamar. A rodada de 600 chamadas por 120 s a 10 CAPS aguarda janela livre.
+
+SIP p99 de 3,736 ms. RTP p95 de 21,209 ms. Jitter p95/p99 de 8,047/9,686 ms. Os outros dois recortes registraram p99 direcional de até 22,081 ms. Áudio tonal, SIP/NG, CDR e monitores passaram. Nenhum SR/RR apareceu nos recortes, e a captura teve zero descartes. A ocupação média das quatro vCPUs do SBC ficou entre 35,044% e 35,337%. A rodada mede a capacidade exploratória do Luminor. A comparação com Standard em carga equivalente continua pendente. [Evidência](../EXECUTION_STATE.json)

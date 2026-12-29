@@ -16,6 +16,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+Luminor RC.2 1×4 c400/90 s a 10 CAPS passou no SBC completo e no replay independente. Concluiu 1.352 chamadas, manteve média de 401,011 ativas e drenou a zero. O SBC usou 36,478% das quatro vCPUs e o gerador, 18,525% de quatro CPUs próprias. RSS de 382,16 MiB. A auditoria conciliou 10.816.002 registros RTP em 2.562 direções estáveis. O p99 RTP direcional de 39,861 ms no primeiro recorte merece atenção no próximo patamar. A rodada de 600 chamadas por 120 s a 10 CAPS aguarda janela livre. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O par Standard Reference e Luminor Optimized 1×4 c200/60 s passou no comparador estrito a 10 CAPS. Cada braço concluiu 852 chamadas, manteve média de 201,008 ativas e drenou a zero. O SBC mediu 20,962% de CPU e 341,25 MiB de RSS no Standard e 20,822% e 341,52 MiB no Luminor. O Luminor usou 0,67% menos CPU do SBC por pacote NG e 0,87% menos CPU do RTPengine por pacote NG. O ganho ficou abaixo do limiar de 5%. O próximo patamar é Luminor 1×4 c400/90 s a 10 CAPS, na branch de capacidade. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 Standard Reference 1×4 c200/60 s a 10 CAPS passou no executor e no replay independente. Concluiu 852 chamadas, manteve média de 201,008 ativas e drenou a zero. O replay conciliou 3.408.002 registros RTP em 1.562 direções estáveis, verificados com SIP/NG, CDR e monitores. CPU do SBC de 20,962% das quatro vCPUs, gerador de 9,568%, RSS de 341,25 MiB e p99 RTP direcional de 20,811 ms. O braço Luminor RC.2 aguarda preflight para repetir a mesma revisão e o mesmo patamar. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
