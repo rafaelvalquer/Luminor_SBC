@@ -100,6 +100,8 @@ Em `fdc94b59`, uma nova VM Debian 13 no Ryzen passou HMR na prévia e no INVITE 
 
 Na Lightsail, `fdc94b59` registrou a recusa SIP 503 por quota de transcodificação no journal e na consulta autenticada do Call Intelligence. Após o rollback, a chamada de controle passou e o histórico recuperou PCMA nas duas pernas. [Quota, histórico e hashes](docs/installation/v0.1.0-qualification-report.md#quota-de-transcodificação-no-call-intelligence-em-fdc94b59)
 
+Em `fdc94b59`, a VM Debian 13 no Ryzen aprovou captura SIP em disco ext4 dedicado, consulta do Ladder e download autenticado pelo Console 2.0. O arquivo do navegador conferiu com o da API e a auditoria confirmou os dois downloads concluídos e a recusa depois do logout. [PCAP, controles de acesso e hashes](docs/installation/v0.1.0-qualification-report.md#download-autenticado-de-pcap-pelo-console-20-em-fdc94b59)
+
 A consulta externa em 29/12 confirmou um único disco de dados por host e `/var/lib` na partição raiz das duas VPS. A Lightsail tem 1.341 MiB livres na raiz e a Hostinger, 893 MiB. A prova de persistência externa aguarda o provisionamento de um volume dedicado e a reinstalação da Hostinger aguarda a verificação do backup em destino privado. [Pré-requisitos externos](docs/installation/v0.1.0-qualification-report.md#pré-requisitos-da-prova-externa-de-85ad1e3f)
 
 No Ryzen, o pacote W2 `0a2901ce` passou a corrida entre confirmação B2BE e publicação B2BL com instrumentação de bancada. Cinco segundos de pausa preservaram o diálogo. Quinze segundos permitiram o encerramento por 408 e a drenagem do egresso. Os PCAPs, a restauração do módulo e o rollback foram conferidos. [Prova e hashes](docs/development/routing-p5.md#repetição-da-janela-b2beb2bl-no-ryzen)
