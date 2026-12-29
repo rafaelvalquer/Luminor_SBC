@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A prova G.729 RC.1 4×1 c1640/1800 s a 10 CAPS iniciou às 14:02:46 UTC no Ryzen, após quatro verificações de bancada livre. O maior patamar auditado permanece c1640/300 s até o encerramento e o replay da janela longa. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 A prova G.729 4×1 c1640/1800 s a 10 CAPS entrou na fila exclusiva do Ryzen. O comando conferiu quatro hashes, os vereditos RTP e monotônico, 4.692 CDRs e o selo da rodada curta antes de reservar a bancada. Ainda falta obter a janela de 30 minutos. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 A auditoria independente confirmou 1.640 chamadas G.729 simultâneas por 300 s a 10 CAPS no Ryzen, com a RC.1 4×1 e admissão selada. Foram 4.692 concluídas, média de 1.641,012 ativas e zero resíduos. O replay monotônico aprovou SIP/NG, CDR e 153.897.602 registros RTP, com folga mínima de 140,045 ms antes de BYE e 140,505 ms antes de DELETE. O SBC usou 52,482% de quatro vCPUs e 516,85 MiB de RSS. O RTP p99 direcional nos recortes foi de até 4,176 ms. O próximo passo é a prova de 30 minutos nesse patamar. [Resultado consolidado](../research/performance-lab-v3/results/CONSOLIDACAO-FINAL.md#confirmação-com-admissão-selada)

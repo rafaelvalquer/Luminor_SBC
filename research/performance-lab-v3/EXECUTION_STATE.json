@@ -1495,7 +1495,8 @@
     }
   },
   "rc1_g729_sustained_30min": {
-    "classification": "QUEUED_AFTER_VERIFIED_SHORT_WINDOW",
+    "classification": "RUNNING_PENDING_AUDIT",
+    "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1640-w1800-4x1-rc1-admission-20261229-140246",
     "revision": "a9fbd6f4fa486877bb83487f75dc1d163b293024",
     "qualified_short_window_calls": 1640,
     "window_seconds": 1800,
