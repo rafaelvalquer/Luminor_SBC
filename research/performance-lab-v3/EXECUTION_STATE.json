@@ -1813,9 +1813,46 @@
         "bin_sha256": "ef2e158727f8b197a24c2bde93a9bfd333bddab8876a9d11538ef28f0a8ef4a5",
         "play_probe_offset_hex": "23bba0",
         "source": "https://github.com/SIPp/sipp/blob/v3.8.1/src/rtpstream.cpp#L2904-L2919",
-        "queued_isolated_canary_session": 86610
+        "isolated_canary_session": 86610,
+        "isolated_canary_exit_code": 0,
+        "isolated_canary_results": {
+          "calls": 5,
+          "packets_per_direction": 50,
+          "kernel_capture_drops": 0,
+          "play_to_first_rtp_range_ms": [0.080450, 0.093065],
+          "last_reverse_rtp_to_bye_range_ms": [188.242944, 200.143872],
+          "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-sipp-start-v381.BXcDlHj3",
+          "result_sha256": [
+            "54d7300230df75707c71c998c6e1e41c0dde93abe6746e8d340b11fb5f760422",
+            "52290c4f061d4a0b3442842fb048203deac053d3527f51c6aa39e200e1b2bb6e",
+            "0b56e2daaf90abfef375d89eb71636b129129e5632ffbfe45a705c9356604b00",
+            "7900d0bcd31177b0df62585a969fdee7945c69798fa9230ae24d4de18c2f682b",
+            "a16a056a0e588243d525bc62d600341081b70558c762db9a57c322344553bfab"
+          ]
+        },
+        "full_sbc_canary_session": 79174,
+        "full_sbc_canary_commit": "e86bb0235da2d6f4c13c710fe244dd70bad2f087",
+        "full_sbc_canary_exit_code": 0,
+        "full_sbc_canary_verdict": "PASS",
+        "full_sbc_canary_dialogs": 384,
+        "full_sbc_canary_play_to_first_rtp_p99_ms": 0.864696,
+        "full_sbc_canary_play_to_first_rtp_max_ms": 0.961045,
+        "full_sbc_canary_startup_sha256": "4907ddbf0b99a71c773d4c3e808ca17b944265adf485b5153f6f8a93653cecf5",
+        "full_sbc_canary_clock_sha256": "e39804f26dbcf4a87678b80046c12a80c7ea5bcd8c23adb494fd8203fbd27122",
+        "full_sbc_canary_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c32-w30-4x1-rc1-sipp-v381-20261229-170948/sipp-startup-audit.qxiaAaKO",
+        "sustained_trial": {
+          "state": "RUNNING",
+          "session": 50135,
+          "audit_session": 44322,
+          "audit_commit": "ffe3c9ca",
+          "calls": 1640,
+          "caps": 10,
+          "window_seconds": 1800,
+          "startup_probe": false,
+          "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1640-w1800-4x1-rc1-sipp-v381-20261229-171130"
+        }
       },
-      "next_measurement": "Compare SIPp 3.8.1 direct startup canary and then repeat the same full SBC canary before load",
+      "next_measurement": "Complete and audit the 1640-call 30-minute run with SIPp 3.8.1 before c2000",
       "future_diagnostic_auditor_commit": "ffe3c9ca",
       "future_diagnostic_auditor_unit_tests_passed": 38,
       "local_summarizer": "summarize-rc1-prebye-flow.py",

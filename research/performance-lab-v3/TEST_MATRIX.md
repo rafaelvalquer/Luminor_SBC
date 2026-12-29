@@ -3,6 +3,9 @@
 | Caso | Estado | Evidência |
 | --- | --- | --- |
 | RC.1 G.729 c32/30 s com sonda SIPp 3.7.9 no SBC completo | PASS funcional auditado | 384 diálogos, 96 marcas por UAS, p99 ACK até reprodução de 0,077 ms e p99 reprodução até primeiro RTP de 101,562 ms. Persiste a fila para validar 3.8.1. [Manifesto](EXECUTION_STATE.json) |
+| RC.1 G.729 4×1 c1640/1800 s a 10 CAPS com SIPp 3.8.1 | RUNNING | Mesmos gates de mídia e sinalização. Sonda de início desligada durante a carga. [Manifesto](EXECUTION_STATE.json) |
+| RC.1 G.729 c32/30 s com sonda SIPp 3.8.1 no SBC completo | PASS funcional auditado | 384 diálogos e p99 de 0,865 ms da ação de reprodução ao primeiro RTP reverso. SIP/NG, áudio, RTP e CDR passaram. [Manifesto](EXECUTION_STATE.json) |
+| SIPp 3.8.1, início RTP G.729 em chamada direta isolada | PASS diagnóstico | Cinco chamadas, 50 RTP por direção, zero descartes, 0,080 a 0,093 ms entre a ação e o primeiro RTP. [Manifesto](EXECUTION_STATE.json) |
 | SIPp 3.7.9, início RTP G.729 em chamada direta isolada | PASS diagnóstico | Cinco chamadas, 50 RTP por direção, zero descartes de captura. ACK até reprodução de 0,075 a 0,096 ms e reprodução até primeiro RTP reverso de 109,050 a 114,984 ms. [Manifesto](EXECUTION_STATE.json) |
 | RC.1 G.729 nativo 4×1 c2000/300 s a 10 CAPS | PREPARED_OFFLINE | Quatro pools abaixo da faixa efêmera, 10.000 binds, 62 testes e auditoria com o mesmo limite de mídia. [Manifesto](EXECUTION_STATE.json) |
 | Vínculo dos marcadores para reuso do replay RTP | PASS offline | SHA-256 dos quadros completos, enlace idêntico, fallback para histórico sem prova e negativos de divergência e NaN. [Manifesto](EXECUTION_STATE.json) |
