@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from decimal import Decimal
 from hashlib import sha256
 import json
@@ -6,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from audit_bridge_engine_sched import anchors_covering_capture, audit, bounded_coverage, first_rtp_window, verify_roster
+from audit_bridge_engine_sched import anchors_covering_capture, audit, bounded_coverage, correlate_trial_services, first_rtp_window, verify_roster
 
 
 class BridgeEngineSchedAuditTest(unittest.TestCase):
@@ -89,7 +90,8 @@ class BridgeRTPSampleSelectionTest(unittest.TestCase):
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
+        self.root = Path(directory.name) / "bridge"
+        self.root.mkdir()
         self.result = {
             "bridge_engine_sched_diagnostic": True, "run_id": "trial", "classification": "diagnostic",
             "window": {"start_epoch": 100, "end_epoch": 105},
@@ -120,7 +122,7 @@ class BridgeRTPSampleSelectionTest(unittest.TestCase):
         }
         (self.root / "bridge-sched-trace.txt").touch()
         roster = patch("audit_bridge_engine_sched.verify_roster", return_value={22250})
-        roster.start()
+        self.roster = roster.start()
         self.addCleanup(roster.stop)
         analyze = patch("audit_bridge_engine_sched.analyze", return_value={"tasks": [
             {"role": "opensips", "running": {"total_ns": 1}},
@@ -132,6 +134,73 @@ class BridgeRTPSampleSelectionTest(unittest.TestCase):
     def save(self):
         (self.root / "result.json").write_text(json.dumps(self.result), encoding="utf-8")
         (self.root / "bridge-sched-meta.json").write_text(json.dumps(self.meta), encoding="utf-8")
+
+    def test_only_sealed_g729_c2000_may_select_ready_intervals(self):
+        self.save()
+        with self.assertRaisesRegex(ValueError, "seleção da NG exige"):
+            audit(self.root, rtp_sample=1, ready_ng_port=22250)
+
+        ports = {22250, 22251, 22252, 22253}
+        self.roster.return_value = ports
+        self.meta["occupancy_cpus"] = [16, 18, 20, 22]
+        self.result.update(
+            sched_diagnostic_profile="g729-c2000", clock_control_profile="passive-c2000",
+            machine="ryzen-wsl2-native", mode="passthrough_g729", bridge_sched_rtp_sample=1,
+            parameters={"target_calls": 2000, "window_s": 300, "caps": 10, "shard_count": 4,
+                        "sbc_cpus": [16, 18, 20, 22]},
+        )
+        self.analyze.return_value["tasks"] += [
+            {"role": "rtpengine", "ng_port": port, "running": {"total_ns": 1}} for port in (22251, 22252, 22253)
+        ]
+        (self.root.parent / "native-inputs.txt").write_text(
+            "sched_diagnostic_profile g729-c2000\nclock_control_profile passive-c2000\n")
+        self.save()
+        names = ("result.json", "bridge-sched-meta.json", "bridge-sched-trace.txt")
+        (self.root / "manifest.sha256").write_text("".join(
+            f"{sha256((self.root / name).read_bytes()).hexdigest()}  {name}\n" for name in names
+        ))
+        with self.assertRaisesRegex(ValueError, "observação do host ausente"):
+            audit(self.root, rtp_sample=1, ready_ng_port=22252)
+        timestamps = [datetime.fromtimestamp(epoch, timezone.utc).isoformat() for epoch in (99, 101, 103, 106)]
+        local = self.root.parent / "native-host-observations.tsv"
+        external = self.root.parent / "native-external-host-observations.tsv"
+        local.write_text("".join(f"{stamp}\tquiet\t\n" for stamp in timestamps))
+        external.write_text("".join(f"{stamp}\tquiet\t\twindows+other-wsl\n" for stamp in timestamps))
+        for path, suffix in ((local, ""), (external, "\twindows+other-wsl")):
+            quiet = path.read_text()
+            path.write_text(quiet.replace(f"{timestamps[2]}\tquiet\t{suffix}",
+                                          f"{timestamps[2]}\tbusy\t8905{suffix}"))
+            with self.assertRaisesRegex(ValueError, "concorrência de laboratório"):
+                audit(self.root, rtp_sample=1, ready_ng_port=22252)
+            path.write_text(quiet)
+        report = audit(self.root, rtp_sample=1, ready_ng_port=22252)
+        self.assertFalse(report["capacity_eligible"])
+        self.assertEqual(report["ready_ng_port"], 22252)
+        self.assertEqual(self.analyze.call_args.kwargs["ready_intervals_ng_port"], 22252)
+        with self.assertRaisesRegex(ValueError, "seleção da NG exige"):
+            audit(self.root, rtp_sample=1, ready_ng_port=22253)
+        with self.assertRaisesRegex(ValueError, "inventário de TIDs deve pertencer"):
+            audit(self.root, rtp_sample=1, ready_ng_port=22252, lab_tids=self.root/"external.jsonl")
+        (self.root / "bridge-sched-trace.txt").write_text("trilha divergente")
+        with self.assertRaisesRegex(ValueError, "Hash de bridge-sched-trace.txt"):
+            audit(self.root, rtp_sample=1, ready_ng_port=22250)
+
+    def test_binds_service_generation_to_the_selected_ng_only(self):
+        lab_tids = self.root.parent / "native-service-tids.jsonl"
+        identity = {"pidns": 17, "namespace_tid": 8, "start_ticks": 123, "tid": 45,
+                    "tgid": 43, "class": "cdr-spool"}
+        lab_tids.write_text("\n".join(json.dumps({"monotonic_ns": start,
+                                                   "scan_end_monotonic_ns": end,
+                                                   "status": "ok", "threads": [identity]})
+                                      for start, end in [(1, 10), (40, 41)]) + "\n")
+        wait = {"host_tid": 100, "ng_port": 22252, "window_clipped": False, "window_monotonic_ns": [20, 30],
+                "untracked_tid_scheduled_ns": {"45": 5}}
+        window = {"cpu_occupancy": {"poller_longest_waits": [wait, {**wait, "ng_port": 22250}]}}
+        calibration = [{"host_tid": 45, "pidns": 17, "local_tid": 8, "start_ticks": 123}]
+        result, = correlate_trial_services(self.root, lab_tids, window, calibration, 22252)
+        self.assertEqual(result["ng_port"], 22252)
+        self.assertEqual(result["occupants"][0]["class"], "cdr-spool")
+        self.assertTrue(result["occupants"][0]["same_trial_generation_at_both_edges"])
 
     def test_selects_second_sample_and_preserves_legacy_output(self):
         self.save()

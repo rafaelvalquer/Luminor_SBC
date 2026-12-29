@@ -17,6 +17,7 @@ shard_count=${LUMINOR_DOCKER_P4_SHARD_COUNT:-4}
 full=${LUMINOR_DOCKER_P4_FULL:-0}
 sipp_sha256=${LUMINOR_DOCKER_SIPP_SHA256:-}
 sched_diagnostic=${LUMINOR_DOCKER_SCHED_DIAGNOSTIC:-0}
+sched_profile=${LUMINOR_DOCKER_SCHED_PROFILE:-}
 rotate_relay_cpus=${LUMINOR_DOCKER_ROTATE_RELAY_CPUS:-0}
 cpu_occupancy=${LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY:-0}
 sched_rtp_sample=${LUMINOR_DOCKER_SCHED_RTP_SAMPLE:-0}
@@ -44,6 +45,12 @@ if [[ -n $sipp_sha256 ]]; then
     [[ $full == 1 && $sipp_sha256 =~ ^[a-f0-9]{64}$ ]]
     printf '%s  /usr/bin/sipp\n' "$sipp_sha256" | sha256sum --strict --check -
 fi
+if [[ -n $sched_profile ]] &&
+   [[ $sched_profile != g729-c2000 || $early_ingress != passive-c2000 || $sched_diagnostic != 1 ||
+      $sched_rtp_sample != 1 || $cpu_occupancy != 1 || $rotate_relay_cpus != 0 ]]; then
+    printf '%s\n' 'O tracefs G.729 c2000 exige o tap passivo, ocupação de CPU e o primeiro recorte na afinidade padrão.' >&2
+    exit 2
+fi
 if [[ $profile == standard-c16 && $# == 1 ]]; then
     calls=16
     caps=4
@@ -62,7 +69,7 @@ elif [[ ( $# == 4 || $# == 5 ) && ( $profile == bridge || $profile == passthroug
     cdr_nice=${LUMINOR_DOCKER_P4_CDR_NICE:-0}
     if [[ $cdr_nice != 0 ]]; then
         [[ $cdr_nice == 5 && $full == 1 && $profile == passthrough_g729 && $instances == 4 &&
-            $caps == 10 && $sched_diagnostic == 0 ]]
+            $caps == 10 && ( $sched_diagnostic == 0 || $sched_profile == g729-c2000 ) ]]
         mode_args+=(--p4-cdr-nice "$cdr_nice")
     fi
     if [[ $rc1_ports == 1 ]]; then mode_args+=(--p4-rc1-ports); fi
@@ -82,7 +89,8 @@ if [[ $early_ingress == passive-c2000 ]]; then
     if [[ $machine != ryzen-wsl2-native || $profile != passthrough_g729 || $full != 1 || $rc1_ports != 1 ||
         $rc1_mi != /scratch/mi_datagram.so || $calls != 2000 || $window != 300 || $instances != 4 || $caps != 10 ||
         $shard_count != 4 || $cdr_nice != 5 || $rtp_sample_packets != 2000000 || $sample_guard != 1 || $quiet != 1 ||
-        $sip_order != 0 || $sched_diagnostic != 0 || $udp_stage_diagnostic != 0 || -n $port_reserve ||
+        $sip_order != 0 || ( $sched_diagnostic != 0 && $sched_profile != g729-c2000 ) ||
+        $udp_stage_diagnostic != 0 || -n $port_reserve ||
         ${LUMINOR_DOCKER_NG_DIAGNOSTIC:-0} != 0 || ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} != 1 ]]; then
         printf '%s\n' 'O tap passivo só está disponível no perfil nativo G.729 RC.1 c2000/300 s selado.' >&2
         exit 2
@@ -148,8 +156,11 @@ if [[ $sip_order == 1 ]]; then
     mode_args+=(--sip-process-order "$library")
 fi
 if [[ $sched_diagnostic == 1 ]]; then
-    [[ $full == 1 && ( $profile == bridge || $udp_stage_diagnostic == 1 ) && $caps == 10 && ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} == 1 ]]
-    ((calls <= 752 && window <= 120))
+    [[ $full == 1 && ( $profile == bridge || $udp_stage_diagnostic == 1 || $sched_profile == g729-c2000 ) &&
+        $caps == 10 && ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} == 1 ]]
+    if [[ $sched_profile != g729-c2000 ]]; then
+        ((calls <= 752 && window <= 120))
+    fi
     if [[ $rotate_relay_cpus == 1 ]]; then
         [[ $instances == 4 ]]
         mode_args+=(--p4-rotate-relay-cpus)

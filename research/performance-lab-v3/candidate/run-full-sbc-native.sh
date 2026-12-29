@@ -34,6 +34,8 @@ rc1_ports=${LUMINOR_NATIVE_RC1_PORTS:-0}
 rc1_mi=${LUMINOR_NATIVE_RC1_MI_MODULE:-}
 sip_order=${LUMINOR_NATIVE_SIP_PROCESS_ORDER_DIAGNOSTIC:-0}
 early_ingress=${LUMINOR_NATIVE_CLOCK_EARLY_INGRESS:-0}
+sched_diagnostic=${LUMINOR_NATIVE_SCHED_DIAGNOSTIC:-0}
+sched_profile=
 [[ $rc1_ports == 0 || ( $rc1_ports == 1 && $1 == passthrough_g729 && $4 == 4 &&
    $5 == 10 && $shard_count == 4 && $udp_diagnostic == 0 && -n $external ) ]]
 if [[ -n $rc1_mi ]]; then
@@ -87,6 +89,13 @@ if [[ $cdr_nice != 0 ]] &&
     exit 2
 fi
 [[ $udp_diagnostic == 0 || $udp_diagnostic == 1 ]]
+if [[ $sched_diagnostic != 0 ]]; then
+    if [[ $sched_diagnostic != 1 || $early_ingress != passive-c2000 ]]; then
+        printf '%s\n' 'O tracefs nativo opt-in exige o perfil passivo G.729 RC.1 c2000/300 s selado.' >&2
+        exit 2
+    fi
+    sched_profile=g729-c2000
+fi
 diagnostic_env=(LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=0 LUMINOR_DOCKER_UDP_STAGE_RECORDS=
     LUMINOR_DOCKER_SCHED_DIAGNOSTIC=0 LUMINOR_DOCKER_SCHED_RTP_SAMPLE=0 LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=0)
 if [[ $udp_diagnostic == 1 ]]; then
@@ -97,6 +106,9 @@ if [[ $udp_diagnostic == 1 ]]; then
         exit 2
     fi
     diagnostic_env=(LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=1 LUMINOR_DOCKER_UDP_STAGE_RECORDS=131072
+        LUMINOR_DOCKER_SCHED_DIAGNOSTIC=1 LUMINOR_DOCKER_SCHED_RTP_SAMPLE=1 LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=1)
+elif [[ -n $sched_profile ]]; then
+    diagnostic_env=(LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=0 LUMINOR_DOCKER_UDP_STAGE_RECORDS=
         LUMINOR_DOCKER_SCHED_DIAGNOSTIC=1 LUMINOR_DOCKER_SCHED_RTP_SAMPLE=1 LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=1)
 fi
 
@@ -131,6 +143,7 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
     printf 'revision %s\n' "${LUMINOR_NATIVE_REVISION:-unavailable}"
     printf 'rootfs_packages_sha256 %s\n' "$(sha256sum "$evidence/native-rootfs-packages.tsv" | cut -d ' ' -f 1)"
     printf 'udp_stage_diagnostic %s\n' "$udp_diagnostic"
+    if [[ -n $sched_profile ]]; then printf 'sched_diagnostic_profile %s\n' "$sched_profile"; fi
     if [[ $early_ingress == passive-c2000 ]]; then
         printf 'clock_control_tap ETH_P_ALL\nclock_control_profile passive-c2000\n'
     elif [[ $sip_order == 1 ]]; then
@@ -289,7 +302,7 @@ kill -0 "$monitor_pid"
         cat "$cgroup/postgres/$resource"
     done
 } > "$evidence/postgres-resources-sample.txt"
-if [[ $udp_diagnostic == 1 && $1 == passthrough_g729 ]]; then
+if [[ $1 == passthrough_g729 && ( $udp_diagnostic == 1 || -n $sched_profile ) ]]; then
     service_sampler="$here/sample-native-g729-service-tids.py"
     sha256sum -- "$service_sampler" > "$evidence/native-service-tids-sampler.sha256"
     taskset -c 2 python3 -Bu "$service_sampler" "$cgroup/sbc" "$root" \
@@ -308,6 +321,7 @@ fi
 enter sbc "$sbc_cpus" \
     env LUMINOR_LAB_MACHINE=ryzen-wsl2-native LUMINOR_DOCKER_WIRE=1 LUMINOR_DOCKER_WIRE_FORMAT=gzip \
     LUMINOR_DOCKER_CLOCK_CONTROL=1 LUMINOR_DOCKER_CLOCK_EARLY_INGRESS="$early_ingress" \
+    LUMINOR_DOCKER_SCHED_PROFILE="$sched_profile" \
     LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
     LUMINOR_DOCKER_ROTATE_RELAY_CPUS=0 LUMINOR_DOCKER_SIP_PROCESS_ORDER="$sip_order" LUMINOR_DOCKER_NG_DIAGNOSTIC=0 \

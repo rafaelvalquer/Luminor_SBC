@@ -556,6 +556,25 @@ emite `capacity_eligible: false`. Preserve a saída em um relatório
 diagnóstico separado. Use o replay integral para avaliar áudio, RTP,
 CDR e os critérios de capacidade.
 
+#### Tracefs no G.729 RC.1 c2000
+
+No executor nativo, combine `LUMINOR_NATIVE_SCHED_DIAGNOSTIC=1` com
+`LUMINOR_NATIVE_CLOCK_EARLY_INGRESS=passive-c2000` e o perfil selado
+`passthrough_g729 2000 300 4 10`. A coleta mede a ocupação por CPU e a
+espera pronta dos pollers no primeiro recorte. Mantenha os quatro
+shards, o MI privado, CDR nice 5, os observadores e as CPUs da
+contraprova passiva. O perfil exige que as sondas UDP e NG e a
+interposição SIP estejam desligadas.
+
+Audite as NG 22250 e 22252 separadamente com
+`capacity/audit_bridge_engine_sched.py RODADA/bridge --rtp-sample 1 --ready-ng-port 22250 --lab-tids RODADA/native-service-tids.jsonl`.
+Para diagnosticar uma pausa medida, o argumento `--pause-report` exige
+o hash do resultado e do PCAP da mesma rodada e a janela exata da pausa.
+O replay identifica um serviço na maior espera pronta somente quando
+o mesmo TID e geração aparecem nos snapshots das duas bordas.
+A interpretação requer a sobreposição com a pausa e a incerteza das
+âncoras. O perfil é diagnóstico e registra `capacity_eligible: false`.
+
 Use `-SipProcessOrder` no Bridge 4×1 a 10 CAPS, até c752 por 120 s, para interpor apenas as operações UDP do OpenSIPS no laboratório. O executor compila a biblioteca local, preserva o processo como publisher sem privilégios e registra chamadas bem-sucedidas com bytes, portas e timestamps monotônicos. Rode `python3 -B research/performance-lab-v3/candidate/audit_sip_process_order.py DIRETÓRIO_DA_RODADA`. O auditor exige o vínculo de OFFER e ANSWER por cookie, porta, direção, SDP e pernas SIP, incluindo ocorrência inequívoca na captura BPF. Ele mantém no relatório tanto a ordem comprovada por TID quanto os empates e inversões da captura. A opção fica separada de tracefs e da sonda NG ativa. A abertura e a escrita do arquivo acrescentam overhead. Preserve os bytes SIP/NG no diretório protegido da bancada e publique apenas o relatório e os hashes. O comparador exclui essa configuração.
 
 

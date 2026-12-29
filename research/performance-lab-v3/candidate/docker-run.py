@@ -5,6 +5,7 @@ from hashlib import file_digest
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import signal
@@ -185,7 +186,7 @@ def record_ng_diagnostic(instances):
             time.sleep(0.25)
 
 
-def validate_passive_clock_profile(argv, clock_enabled, ng_enabled):
+def validate_passive_clock_profile(argv, clock_enabled, ng_enabled, sched_profile):
     values = {
         "--machine": "ryzen-wsl2-native",
         "--mode": "passthrough_g729",
@@ -206,12 +207,23 @@ def validate_passive_clock_profile(argv, clock_enabled, ng_enabled):
         "--p4-full-services", "--p4-rc1-ports", "--p4-rtp-quiet", "--p4-sample-guard",
         "--keep-full-pcap", "--strict-measurement", "--exploration",
     }
+    scheduler_options = {
+        "--bridge-engine-sched", "--bridge-sched-rtp-sample", "--bridge-sched-cpu-occupancy",
+        "--bridge-sched-buffer-kib",
+    }
     excluded = {
-        "--sip-process-order", "--bridge-engine-sched", "--bridge-sched-rtp-sample",
-        "--bridge-sched-cpu-occupancy", "--bridge-sched-buffer-kib", "--p4-rotate-relay-cpus",
+        "--sip-process-order", "--bridge-sched-slice", "--p4-rotate-relay-cpus",
         "--bridge-udp-stage-so", "--bridge-udp-stage-records", "--p4-native-selection",
         "--p4-port-reserve-pct", "--repeat",
     }
+    if sched_profile:
+        excluded.add("--sample-sipp-tasks")
+        values.update({"--bridge-sched-rtp-sample": "1", "--bridge-sched-buffer-kib": "8192",
+                       "--sbc-cpus": "16,18,20,22", "--gen-cpus": "24,26,28,30", "--tcpdump-cpu": "14",
+                       "--settle": "5"})
+        flags.update({"--bridge-engine-sched", "--bridge-sched-cpu-occupancy"})
+    else:
+        excluded |= scheduler_options
     required = values.keys() | flags
     guarded = required | excluded
     options = [argument.partition("=")[0] for argument in argv if argument.startswith("--")]
@@ -229,6 +241,12 @@ def validate_passive_clock_profile(argv, clock_enabled, ng_enabled):
         or any(arguments.get(option) != value for option, value in values.items())
     ):
         raise SystemExit("O tap passivo exige o perfil nativo G.729 RC.1 c2000/300 s selado.")
+    if sched_profile:
+        start = argv.index("--bridge-engine-sched") + 1
+        trace_args = argv[start:start + 3]
+        if (len(trace_args) != 3 or trace_args[:2] != ["/clock-bin/tracefs", "/clock-bin/trace-tid"]
+                or re.fullmatch(r"luminor_bridge_[0-9a-f]{12}", trace_args[2]) is None):
+            raise SystemExit("O tracefs G.729 c2000 exige montagem privada e calibração de TIDs.")
 
 
 def main():
@@ -244,8 +262,11 @@ def main():
         raise SystemExit("LUMINOR_DOCKER_NG_DIAGNOSTIC aceita 0 ou 1.")
     clock_enabled = os.environ.get("LUMINOR_DOCKER_CLOCK_CONTROL", "0")
     early_ingress = os.environ.get("LUMINOR_DOCKER_CLOCK_EARLY_INGRESS", "0")
+    sched_profile = os.environ.get("LUMINOR_DOCKER_SCHED_PROFILE", "")
+    if sched_profile and (sched_profile != "g729-c2000" or early_ingress != PASSIVE_CLOCK_PROFILE):
+        raise SystemExit("O tracefs G.729 c2000 exige o tap passivo nativo selado.")
     if early_ingress == PASSIVE_CLOCK_PROFILE:
-        validate_passive_clock_profile(sys.argv[1:], clock_enabled, ng_enabled)
+        validate_passive_clock_profile(sys.argv[1:], clock_enabled, ng_enabled, sched_profile)
     elif early_ingress not in {"0", "1"} or (early_ingress == "1" and (
             clock_enabled != "1" or ng_enabled != "0" or "--sip-process-order" not in sys.argv
             or sys.argv[sys.argv.index("--mode") + 1] != "passthrough_g729"
@@ -290,6 +311,8 @@ def main():
         ng_diagnostic = record_ng_diagnostic(instances)
     exit_status = None
     trial_metadata = {"CLOCK_CONTROL_PROFILE": early_ingress} if early_ingress == PASSIVE_CLOCK_PROFILE else None
+    if sched_profile:
+        trial_metadata["SCHED_DIAGNOSTIC_PROFILE"] = sched_profile
     try:
         with clock, recorder as wire, ng_diagnostic:
             try:

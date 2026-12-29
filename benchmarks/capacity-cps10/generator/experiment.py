@@ -675,15 +675,35 @@ def main() -> int:
         (mode == "bridge" and (args.calls, args.window) == (32, 30))
         or (mode == "passthrough_g729" and (args.calls, args.window) in ((32, 30), (640, 90)))
     )
+    sched_profile = globals().get("SCHED_DIAGNOSTIC_PROFILE")
+    g729_sched = sched_profile == "g729-c2000"
+    if sched_profile is not None and (
+        not g729_sched or globals().get("CLOCK_CONTROL_PROFILE") != "passive-c2000"
+        or args.machine != "ryzen-wsl2-native" or mode != "passthrough_g729"
+        or (args.calls, args.window, args.caps, args.p4_instances, args.shards) != (2000, 300, 10, 4, 4)
+        or not args.p4_full_services or not args.p4_rc1_ports or args.p4_rc1_mi_module is None
+        or args.p4_cdr_nice != 5 or not args.p4_rtp_quiet or not args.p4_sample_guard
+        or not args.bridge_engine_sched or args.bridge_sched_rtp_sample != 1
+        or not args.bridge_sched_cpu_occupancy or args.bridge_sched_buffer_kib != 8192
+        or args.p4_rotate_relay_cpus or args.bridge_sched_slice or args.bridge_udp_stage_so or args.sip_process_order
+        or args.sample_sipp_tasks
+        or args.rtp_capture != "sample" or (args.rtp_sample_seconds, args.rtp_sample_packets) != (1.2, 2_000_000)
+        or parse_cpus(args.sbc_cpus) != [16, 18, 20, 22]
+        or parse_cpus(args.gen_cpus) != [24, 26, 28, 30]
+        or args.uac_cpus is not None or args.uas_cpus is not None or args.tcpdump_cpu != 14
+        or args.p4_port_reserve_pct != 25 or args.settle != 5 or args.repeat != 1 or not args.strict_measurement
+    ):
+        parser.error("tracefs G.729 exige RC.1 c2000/300 s com tap passivo e ocupação de CPU no primeiro recorte")
     g729_udp_stage = mode == "passthrough_g729" and args.bridge_udp_stage_so is not None and udp_stage_scope
     udp_target_ng = bridge_udp_probe.G729_NG_PORT if g729_udp_stage else bridge_udp_probe.NG_PORT
     if args.bridge_engine_sched and (
-        (mode != "bridge" and not g729_udp_stage) or not args.exploration or args.qualification or args.veth_generator_netns
+        (mode != "bridge" and not (g729_udp_stage or g729_sched))
+        or not args.exploration or args.qualification or args.veth_generator_netns
         or args.rtpengine_p6_recv_batch or args.rtpengine_epoll_observer
     ):
         parser.error("--bridge-engine-sched exige Bridge exploratório em loopback e sem observadores de dataplane concorrentes")
     if args.bridge_engine_sched and args.p4_instances and (
-        not args.p4_full_services or args.calls > 752 or args.window > 120 or args.caps != 10
+        not args.p4_full_services or ((args.calls > 752 or args.window > 120) and not g729_sched) or args.caps != 10
     ):
         parser.error("tracefs P4 exige SBC completo, 10 CAPS, até c752 e até 120 s")
     if args.bridge_sched_rtp_sample is not None and (
@@ -735,7 +755,7 @@ def main() -> int:
         parser.error("--p4-full-services exige P4 por trunk sem transcodificação com quatro CPUs do SBC")
     if args.p4_rc1_ports and (
         args.machine != "ryzen-wsl2-native" or mode != "passthrough_g729" or not args.p4_full_services or args.p4_instances != 4
-        or args.caps != 10 or args.bridge_engine_sched
+        or args.caps != 10 or (args.bridge_engine_sched and not g729_sched)
     ):
         parser.error("--p4-rc1-ports exige o perfil nativo G.729 4×1 completo a 10 CAPS sem sonda")
     if args.p4_rc1_mi_module is not None:
@@ -758,7 +778,8 @@ def main() -> int:
         except (OSError, ValueError):
             parser.error("--p4-rc1-ports exige a faixa efêmera efetiva do namespace")
     if args.p4_cdr_nice and (mode != "passthrough_g729" or not args.p4_full_services
-                             or args.p4_instances != 4 or args.caps != 10 or args.bridge_engine_sched):
+                             or args.p4_instances != 4 or args.caps != 10
+                             or (args.bridge_engine_sched and not g729_sched)):
         parser.error("--p4-cdr-nice exige G.729 completo 4×1 a 10 CAPS sem sonda de escalonamento")
     if args.sip_process_order:
         bridge_order = mode == "bridge" and args.calls <= 752 and args.window <= 120
@@ -917,6 +938,8 @@ def main() -> int:
         result["rtpengine_p6_diagnostic"] = "tracefs_recvmmsg"
     if args.bridge_engine_sched:
         result["bridge_engine_sched_diagnostic"] = True
+    if g729_sched:
+        result["sched_diagnostic_profile"] = sched_profile
 
     # Identidade e hashes
     try:
@@ -1431,7 +1454,7 @@ def main() -> int:
                     args.bridge_sched_slice = (offset, P4_SCHED_SLICE_S)
             trace_buffer = args.bridge_sched_buffer_kib or 8192
             diagnostic_services = ({proc.pid: process_roots[proc.pid] for proc in services.processes.values()}
-                                   if g729_udp_stage else {})
+                                   if g729_udp_stage or g729_sched else {})
             arm_sched_trace = trace_stack.enter_context(bridge_sched_trace.observe(
                 roots, tracefs, helper, instance, out, args.bridge_sched_slice, trace_buffer,
                 relay_ports=relay_ports, occupancy_cpus=sbc_cpus if args.bridge_sched_cpu_occupancy else (),

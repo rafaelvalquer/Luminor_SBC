@@ -29,6 +29,14 @@ ENV = {
 }
 
 
+SCHED_ARGS = [
+    *ARGS, "--sbc-cpus", "16,18,20,22", "--gen-cpus", "24,26,28,30", "--tcpdump-cpu", "14", "--settle", "5",
+    "--bridge-engine-sched", "/clock-bin/tracefs", "/clock-bin/trace-tid", "luminor_bridge_0123456789ab",
+    "--bridge-sched-rtp-sample", "1", "--bridge-sched-buffer-kib", "8192", "--bridge-sched-cpu-occupancy",
+]
+SCHED_ENV = dict(ENV, LUMINOR_DOCKER_SCHED_PROFILE="g729-c2000")
+
+
 def replace_option(argv, name, value):
     updated = argv.copy()
     updated[updated.index(name) + 1] = value
@@ -63,6 +71,42 @@ class ClockLaunchTest(unittest.TestCase):
         experiment.assert_called_once_with(
             "experiment.py", init_globals={"CLOCK_CONTROL_PROFILE": "passive-c2000"}, run_name="__main__",
         )
+
+    def test_c2000_sched_keeps_passive_capture_and_labels_experiment(self):
+        code, clock, wire, experiment = self.run_wrapper(SCHED_ARGS, SCHED_ENV)
+        self.assertEqual(code, 0)
+        clock.assert_called_once_with(4, docker_run.MARKER_PORT, immediate=False, early_ingress=True)
+        wire.assert_called_once_with(2000, 300, True, True, 131072)
+        experiment.assert_called_once_with(
+            "experiment.py",
+            init_globals={"CLOCK_CONTROL_PROFILE": "passive-c2000", "SCHED_DIAGNOSTIC_PROFILE": "g729-c2000"},
+            run_name="__main__",
+        )
+
+    def test_sched_profile_rejects_drift_before_recorders(self):
+        cases = [
+            (SCHED_ARGS, ENV),
+            (ARGS, SCHED_ENV),
+            (SCHED_ARGS, dict(SCHED_ENV, LUMINOR_DOCKER_CLOCK_EARLY_INGRESS="0")),
+            (SCHED_ARGS, dict(SCHED_ENV, LUMINOR_DOCKER_SCHED_PROFILE="other")),
+            (SCHED_ARGS, dict(SCHED_ENV, LUMINOR_DOCKER_NG_DIAGNOSTIC="1")),
+            (replace_option(SCHED_ARGS, "--sbc-cpus", "18,16,20,22"), SCHED_ENV),
+            (replace_option(SCHED_ARGS, "--bridge-sched-buffer-kib", "4096"), SCHED_ENV),
+            (replace_option(SCHED_ARGS, "--bridge-sched-rtp-sample", "2"), SCHED_ENV),
+            (replace_option(SCHED_ARGS, "--bridge-engine-sched", "/sys/kernel/tracing"), SCHED_ENV),
+            ([*SCHED_ARGS, "--bridge-sched-slice", "1", "6"], SCHED_ENV),
+            ([*SCHED_ARGS, "--p4-rotate-relay-cpus"], SCHED_ENV),
+            ([*SCHED_ARGS, "--sample-sipp-tasks"], SCHED_ENV),
+            ([*SCHED_ARGS, "--sip-process-order", "/clock-bin/sip.so"], SCHED_ENV),
+            ([*SCHED_ARGS, "--bridge-udp-stage-so", "/clock-bin/udp.so"], SCHED_ENV),
+        ]
+        for args, env in cases:
+            with self.subTest(args=args, env=env):
+                code, clock, wire, experiment = self.run_wrapper(args, env)
+                self.assertRegex(code, "tracefs|tap passivo")
+                clock.assert_not_called()
+                wire.assert_not_called()
+                experiment.assert_not_called()
 
     def test_existing_taps_keep_their_original_selection_and_no_new_marker(self):
         canary = replace_option(replace_option(ARGS, "--calls", "32"), "--window", "30")
