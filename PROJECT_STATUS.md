@@ -134,6 +134,8 @@ Uma VM limpa no Ryzen restaurou em `bb730d8d` o snapshot do ensaio integrado de 
 
 No segundo boot do destino `bb730d8d`, a VM preservou o UUID do volume de observabilidade, três arquivos de configuração, dez tabelas e o ELF ativo do RTPengine. A chamada pós-reboot completou failover 503 → 200 com PCMA e RTCP bilaterais e zero sessões finais. O histórico anterior permaneceu e o destino chegou a sete sessões. Os jobs Quality First da mudança do instalador e do checkpoint de restauração passaram. [Prova de reboot](docs/installation/restored-clean-debian13.md#reboot-do-destino-restaurado-em-bb730d8d) · [CI da restauração](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/52478007765)
 
+O repositório passou a incluir o README exigido pelo plano mestre, com arquitetura, requisitos, instalação, primeira chamada, acesso administrativo e limites da candidata. [Guia de entrada](README.md)
+
 A instalação de `bb730d8d` em Debian 13 QEMU passou os controles de identidade, credenciais, sockets, grants SQL, RBAC, MFA e revogação. A chamada de controle com transcodificação, re-INVITE e rollback passou na mesma VM. [Controles da candidata](docs/installation/v0.1.0-qualification-report.md#controles-administrativos-instalados-em-bb730d8d)
 
 A variante `2b86d2c9` sustentou duas chamadas PCMU ↔ G.729 com mídia sobreposta e `io_uring` ativo. Após o primeiro BYE, a segunda sessão conservou o ID NG e a ordem RTP. O rollback e a drenagem passaram. Às 09:44 UTC, a Lightsail seguia sem a montagem ext4 dedicada. [PCAP e oráculo](docs/installation/v0.1.0-qualification-report.md#duas-chamadas-pcmu-e-g729-sobrepostas-com-io_uring) · [Topologia externa](docs/installation/v0.1.0-qualification-report.md#pré-requisitos-da-prova-externa-de-85ad1e3f)
