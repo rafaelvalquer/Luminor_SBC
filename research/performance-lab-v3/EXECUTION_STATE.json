@@ -2303,7 +2303,7 @@
     "traffic_started": false
   },
   "g729_early_ingress_diagnostic": {
-    "classification": "EXECUTOR_COMPLETED_DIAGNOSTIC_REPLAY_QUEUED",
+    "classification": "PASS_PAIRED_CANARY_DIAGNOSTIC_ONLY",
     "revision": "a0a39f0aa41481d040c76e4c94c07a94d5c85d7c",
     "collector": "ETH_P_ALL",
     "control_collector": "ETH_P_IP",
@@ -2327,7 +2327,18 @@
     "sip_p99_ms": 2.295,
     "rtp_payload_type": 18,
     "collector_metadata_sha256": "c788c504f2e00799b749e10539ff716254f2790e320b4ddb4e6bcf933d71ec0d",
-    "result_sha256": "611955d247b46f1d17fa7984cf2ada5d6bd58ed628d3c64d5a06d3a32987403d"
+    "result_sha256": "611955d247b46f1d17fa7984cf2ada5d6bd58ed628d3c64d5a06d3a32987403d",
+    "audit_directory": "sip-process-audit.UCNQR6wM",
+    "audit_exit": 0,
+    "dialog_pairs": 384,
+    "transactions": 768,
+    "bpf_inversions": 0,
+    "bpf_ties": 0,
+    "pcap_inversions": 0,
+    "pcap_ties": 0,
+    "report_sha256": "c33d784988ff7dd51df219ae3938510a371ba2675bbceb306c4efbf0c1c71deb",
+    "report_manifest_sha256": "c3699303af717b672196093c5c282fe623ea3905262ee375a34a266c54fc082c",
+    "historical_c2000_revalidation": false
   },
   "g729_sip_process_order_diagnostic": {
     "classification": "PASS_PROCESS_ORDER_DIAGNOSTIC_INVERSION_NOT_REPRODUCED",
@@ -2357,12 +2368,16 @@
     "eligible_for_capacity": false
   },
   "bridge_native_c32_udp_stage_preflight": {
-    "classification": "PASS_OFFLINE_NATIVE_INPUTS_DIAGNOSTIC_NOT_RUN",
+    "classification": "PASS_OFFLINE_NATIVE_INPUTS_DIAGNOSTIC_QUEUED",
     "revision": "548b0a455e14bd6a83104fe0abc18251b7a5c0fe",
     "runtime_packages_verified": 462,
     "manifest_sha256": "f0bc6ca5e9d43fc9a73046af04f1b9ebf569ae495890a2745537881d8b9640c8",
     "udp_stage_records": 131072,
-    "eligible_for_capacity": false
+    "eligible_for_capacity": false,
+    "launch_session": 24306,
+    "audit_session": 8752,
+    "launcher_sha256": "4c13c89cb39411da86d1c06512c0ca2d45eba5228fb0c759ed90024b09eb12c9",
+    "runner_sha256": "aaa6d0e2c93c3f33390c4550abccf2d3959fa5faba5cb1bf209d43aa477d677c"
   },
   "wsl_udp_tap_order_fixture": {
     "classification": "PASS_DIAGNOSTIC_C2000_INVERSION_NOT_REPRODUCED",

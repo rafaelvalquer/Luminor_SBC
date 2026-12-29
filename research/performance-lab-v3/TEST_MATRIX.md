@@ -6,7 +6,8 @@ O modo serial do executor nativo passou a verificação de sintaxe e três casos
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
-| G.729 RC.1 4×1 c32/30 s ETH_P_ALL | DIAGNÓSTICO EXECUTADO, REPLAY NA FILA | 384 concluídas em PT18, zero resíduos. Ordem SIP/NG ainda em verificação. [Manifesto](EXECUTION_STATE.json) |
+| G.729 RC.1 4×1 c32/30 s ETH_P_ALL | PASS DIAGNÓSTICO | 384 diálogos e 768 transações, zero inversões ou empates no BPF e no PCAP. [Manifesto](EXECUTION_STATE.json) |
+| Bridge nativo 4×1 c32/30 s, sonda UDP e tracefs | DIAGNÓSTICO ENFILEIRADO | Gate de exclusividade após o G.729, sonda de 131.072 slots na NG 22252. [Manifesto](EXECUTION_STATE.json) |
 | PCMU 2×2 c848/90 s a 10 CAPS | PASS INDEPENDENTE, EXPERIMENTAL | 1.800 concluídas, 30.528.002 registros, zero perda, duplicação ou reordenação, p99 RTP direcional de até 2,615 ms, SIP/NG e CDR aprovados. [Manifesto](EXECUTION_STATE.json) |
 | PCMA 2×2 c1248/150 s, contraprova CDR nice 5 | INELEGÍVEL NO REPLAY MONOTÔNICO | Replay convencional PASS. P99 RTP de até 4,665 ms nos recortes. Divergência de ordem SIP/NG entre capturas. [Manifesto](EXECUTION_STATE.json) |
 | Reference/Optimized, par tonal RC.2 e varredura offline | REPRODUCED_FAIL_BOTH | As 16 trilhas do par são idênticas, com os mesmos dez erros por variante. Em 12 condições offline, os encoders foram bit a bit iguais e as falhas dependeram do nível de forma não monotônica. [Evidência](results/SBC-COMPLETO.md#contraprova-do-decoder-g729) |

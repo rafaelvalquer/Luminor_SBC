@@ -1,6 +1,8 @@
 # SBC_PERF_RESEARCH.md
 
-O canário G.729 RC.1 4×1 c32/30 s a 10 CAPS confirmou o coletor ETH_P_ALL com relógio bpf_ktime_get_ns. Concluiu 384 chamadas em PT18, sem falhas nem resíduos e com SIP p99 de 2,295 ms. A sessão 15536 aguarda a trava exclusiva durante a regressão QEMU para verificar TID, bytes e ordem SIP/NG. O resultado tem escopo diagnóstico.
+O replay G.729 RC.1 4×1 c32/30 s a 10 CAPS com ETH_P_ALL vinculou 384 diálogos e 768 transações por TID e bytes, sem inversões nem empates no BPF ou PCAP. O controle ETH_P_IP também passou nesse patamar. A divergência do c2000 não se reproduziu nessa carga e a validade daquele resultado permanece inalterada. A investigação segue pela qualificação do coletor passivo sob carga sem a interposição diagnóstica no OpenSIPS.
+
+O diagnóstico UDP/tracefs Bridge 4×1 c32/30 s a 10 CAPS foi enfileirado no WSL nativo na revisão 548b0a45. A sessão 24306 exige o manifesto íntegro do replay G.729, bancada livre e preflight de insumos antes da carga. A sessão 8752 aguarda a captura fechada para verificar a sonda de 131.072 slots, os TIDs, escalonamento e correspondência dos datagramas do primeiro recorte na porta NG 22252. O escopo é diagnóstico.
 
 A auditoria independente aprovou PCMU 2×2 com 848 chamadas por 90 s a 10 CAPS. Foram 1.800 chamadas concluídas, 849,017 ativas em média e zero resíduos. O replay conciliou 30.528.002 registros RTP e 3.458 direções estáveis, sem perda, duplicação, reordenação ou divergência de payload. Passaram a ordem monotônica SIP/NG, CDR e a cobertura do host. P99 RTP direcional máximo de 2,615 ms, SIP p99 de 6,315 ms, CPU do SBC de 32,298% das quatro vCPUs e RSS de 381,95 MiB. O patamar supera o PCMU c800/90 s em 6% nesta bancada e configuração. Segue como resultado experimental de 90 s.
 
