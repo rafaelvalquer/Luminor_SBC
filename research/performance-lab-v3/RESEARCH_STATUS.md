@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A fixture opcional da RC.1 foi preparada com o mesmo binário do spool CDR da campanha nativa. A unidade de laboratório é configurada em nice 5, usa identidade peer dedicada no PostgreSQL e prevê conferir a mesma invocação durante a troca e o retorno, além de reconciliar journal, eventos, marcos, sessões e cursor após a drenagem SIP. Os dois selos antigos foram reproduzidos byte a byte. Os dois selos novos registram nice 5 com os mesmos pools. Passaram 38 testes Python e os testes Go do spool. A prova integrada na VM permanece pendente. [Manifesto](EXECUTION_STATE.json)
+
 O pacote RC.1 ganhou checagem de colisão de portas efêmeras antes de fechar a admissão, com recibo verificável e geração anterior preservada. Passaram 38 testes Python, config-deploy em Go, revisão independente e duas builds Debian idênticas. A fixture com a nova recusa e a entrega via PostgreSQL aguarda a bancada. [Pacote](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
 
 O pacote Debian experimental foi reconstruído em `c0189c18` com a lista de unidades corrigida. Passaram 18 casos do script de remoção, os 19 hashes do payload e duas builds offline iguais byte a byte. A regressão em VM da nova build aguarda a bancada. [Pacote](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)

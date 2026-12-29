@@ -2,6 +2,7 @@
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
+| RC.1, spool CDR real em nice 5 na VM | PASS de preparação, execução integrada pendente | Binário da campanha nativa conferido, dois selos novos e dois legados byte a byte, regressões Go e Python. [Manifesto](EXECUTION_STATE.json) |
 | RC.1, colisão de portas efêmeras antes da troca | PASS offline, VM pendente | Recibo de recusa com zero efeitos e reconciliação da geração anterior. 38 testes Python, Go e duas builds idênticas. [Pacote](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental) |
 | RC.1, revisão do script de remoção | PASS offline, regressão instalada pendente | 18 casos, 19 hashes de payload e duas builds Debian idênticas. [Pacote](results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental) |
 | RC.1, G.729 4×1 c1640/1800 s a 10 CAPS | PASS do executor, auditoria independente em curso | 19.692 concluídas, zero resíduos, p99 SIP de 5,323 ms e p99 RTP direcional de até 1,835 ms nos recortes. [Manifesto](EXECUTION_STATE.json) |

@@ -1549,6 +1549,20 @@
       "kernel_initrd_and_rootfs_packages_match_previous": true
     }
   },
+  "rc1_vm_native_cdr_spool": {
+    "classification": "OFFLINE_PASS_VM_PENDING",
+    "fixture_revision": "1bc658255f84b3ae4d4f76860b4464d1ac63dc0b",
+    "package_revision": "09be772d195db1378099281bd090337a2e73b665",
+    "spool_sha256": "09dbd2a25d34768d61e0b70d6a8eea1bfbe3bb4db91e8a86eaf8245c2870fdbc",
+    "fixture_input": "LuminorP7Recovery:/var/tmp/luminor-rc1-systemd-input.TBbBQT4o",
+    "fixture_manifest_sha256": "30597d83c8b626d21df18d61b8236364838fb1926050285289b606e6fed83642",
+    "legacy_seals_reproduced_byte_for_byte": 2,
+    "spool_nice5_seals_verified": 2,
+    "linux_python_tests_passed": 38,
+    "go_cdrspool_tests": "PASS",
+    "independent_review": "PASS_OFFLINE",
+    "real_systemd_postgres_projection": "PENDING"
+  },
   "rc1_g729_sustained_30min": {
     "classification": "EXECUTOR_PASS_INDEPENDENT_AUDIT_RUNNING",
     "executor_exit_code": 0,

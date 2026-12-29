@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A fixture opcional da RC.1 foi preparada com o mesmo binário do spool CDR da campanha nativa. A unidade de laboratório é configurada em nice 5, usa identidade peer dedicada no PostgreSQL e prevê conferir a mesma invocação durante a troca e o retorno, além de reconciliar journal, eventos, marcos, sessões e cursor após a drenagem SIP. Os dois selos antigos foram reproduzidos byte a byte. Os dois selos novos registram nice 5 com os mesmos pools. Passaram 38 testes Python e os testes Go do spool. A prova integrada na VM permanece pendente. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 A entrada da VM Debian para o pacote `09be772d` foi preparada e conferida. Os hashes de OpenSIPS, RTPengine, biblioteca G.729 e compilador coincidem com os do selo nativo. O kernel, initrd e inventário do rootfs conferem com a última prova de pacote da VM. A regressão aguarda a fila do Ryzen. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O pacote RC.1 ganhou checagem de colisão de portas efêmeras antes de fechar a admissão, com recibo verificável e geração anterior preservada. Passaram 38 testes Python, config-deploy em Go, revisão independente e duas builds Debian idênticas. A fixture com a nova recusa e a entrega via PostgreSQL aguarda a bancada. [Pacote](../research/performance-lab-v3/results/RC1-G729-PREFLIGHT.md#pacote-debian-experimental)
