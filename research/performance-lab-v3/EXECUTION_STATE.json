@@ -2060,6 +2060,9 @@
   "rc1_g729_c2400_followup": {
     "classification": "QUEUED_CONDITIONAL_ON_C2000_AUDIT",
     "queue_session": 23302,
+    "audit_queue_session": 63466,
+    "audit_queue_preflight": "PASS_REFERENCE_AND_CLEAN_REVISION",
+    "audit_queue_script_sha256": "9fab71289be91ce0843d97fcd7c1c5faa6ce33bb19e9d57d5acb9123764b1e08",
     "queue_timeout_seconds": 10800,
     "inputs_preflight": "PASS",
     "live_gate_without_c2000_audit": "REFUSED_AS_EXPECTED",

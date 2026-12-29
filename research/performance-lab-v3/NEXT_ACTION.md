@@ -2,6 +2,8 @@
 
 A sessão 23302 está enfileirada para c2400/300 s a 10 CAPS. O preflight offline conferiu a revisão, a fixture de portas, os hashes do SIPp 3.8.1, do MI e dos insumos usados no c2000. A prova negativa recusou a partida enquanto faltava o manifesto terminal. A fila exige os dois replays e a elegibilidade com status zero, ausência de QEMU e trava livre. Antes da carga, o lançador volta a conferir os hashes e o vínculo dos relatórios com as métricas e a mídia da referência.
 
+A sessão 63466 aguarda a auditoria c2400. O preflight da fila confirmou a revisão limpa 0cba330d e localizou a referência c2000. O replay só pode iniciar após o manifesto c2000 aprovado e o fechamento dos artefatos do novo teste, sob a trava exclusiva com verificação de relógio e cobertura da bancada.
+
 A prova de portas do c2400 ligou simultaneamente 12.000 portas de mídia e seis sockets de controle no namespace descartável, sem rotas externas e sem tráfego. A faixa efêmera efetiva foi 32768–60999. A fixture elevou o limite de descritores apenas no seu próprio processo. A carga segue condicionada ao c2000.
 
 A candidata para a próxima subida exploratória de G.729 está na revisão 0cba330d, em 2.400 chamadas, 300 s, 10 CAPS e quatro vCPUs. Os quatro pools reservam 600 chamadas mais 150 por instância, fora das portas NG. Passaram 38 testes offline no Linux, incluindo layout, selo de admissão e contrato do auditor. A carga só pode iniciar após aprovação independente do c2000 e qualificação das portas, disco e bancada do novo patamar.
