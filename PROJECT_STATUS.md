@@ -106,6 +106,10 @@ Na Lightsail, `fdc94b59` passou a verificação de privilégios dos quatro servi
 
 No Ryzen, o Goose e o migrador empacotados em `fdc94b59` passaram a atualização do legado 17 e do Core 22 para o schema 23. Auditoria, concessões e revogações de PCAP foram preservadas. O helper de recuperação passou restaurações transacionais com dumps dos schemas 20 a 23 e os controles de falha conferiram o estado anterior do destino. [Compatibilidade PostgreSQL e hashes](docs/installation/v0.1.0-qualification-report.md#migração-legada-e-restauração-postgresql-em-fdc94b59)
 
+A auditoria dos PCAPs de failover normal de `fdc94b59`, durante a parada administrativa e após o restore, confirmou uma tentativa por operadora, um único diálogo confirmado de egresso, ACKs e BYEs completos e uma sessão comercial por chamada. [Contagem de diálogos e hashes](docs/installation/v0.1.0-qualification-report.md#contagem-de-diálogos-no-failover-normal-de-fdc94b59)
+
+Na Lightsail, `fdc94b59` completou uma chamada mTLS e SRTP através de NAT IPv4 em rede privada. As capturas confirmaram a tradução da porta, os dois fluxos ancorados, os 200 pacotes autenticados por ponta e o áudio decodificado. O BYE drenou a sessão. [NAT, SRTP e hashes](docs/installation/v0.1.0-qualification-report.md#mtls-e-srtp-através-de-nat-ipv4-em-fdc94b59)
+
 A consulta externa em 29/12 confirmou um único disco de dados por host e `/var/lib` na partição raiz das duas VPS. A Lightsail tem 1.341 MiB livres na raiz e a Hostinger, 893 MiB. A prova de persistência externa aguarda o provisionamento de um volume dedicado e a reinstalação da Hostinger aguarda a verificação do backup em destino privado. [Pré-requisitos externos](docs/installation/v0.1.0-qualification-report.md#pré-requisitos-da-prova-externa-de-85ad1e3f)
 
 No Ryzen, o pacote W2 `0a2901ce` passou a corrida entre confirmação B2BE e publicação B2BL com instrumentação de bancada. Cinco segundos de pausa preservaram o diálogo. Quinze segundos permitiram o encerramento por 408 e a drenagem do egresso. Os PCAPs, a restauração do módulo e o rollback foram conferidos. [Prova e hashes](docs/development/routing-p5.md#repetição-da-janela-b2beb2bl-no-ryzen)
