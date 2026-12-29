@@ -8,6 +8,7 @@ a entrada e a saída correspondente do RTPengine).
 from __future__ import annotations
 
 import math
+from socket import inet_ntoa
 import struct
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -102,8 +103,8 @@ def _ipv4_udp(data: bytes, linktype: int):
         return None
     end = min(total, len(ip))
     sport, dport = struct.unpack_from("!HH", ip, ihl)
-    src = ".".join(str(b) for b in ip[12:16])
-    dst = ".".join(str(b) for b in ip[16:20])
+    src = inet_ntoa(ip[12:16])
+    dst = inet_ntoa(ip[16:20])
     return src, dst, sport, dport, ip[ihl + 8:end], total
 
 

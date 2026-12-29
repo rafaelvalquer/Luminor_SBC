@@ -110,16 +110,23 @@ class Stream:
                 self.in_window = bytearray(BITMAP_BYTES)
             self.in_window[byte] |= bit
             self.window_packets += 1
-            self.window_low = index if self.window_low is None else min(index, self.window_low)
-            self.window_high = index if self.window_high is None else max(index, self.window_high)
+            if self.window_low is None or index < self.window_low:
+                self.window_low = index
+            if self.window_high is None or index > self.window_high:
+                self.window_high = index
             self.duplicates += duplicate
             self.reordered += (not duplicate and self.highest_index is not None and index < self.highest_index)
             if not duplicate and self.last is not None:
-                self.max_gap_s = max(self.max_gap_s, at - self.last)
+                gap = at - self.last
+                if gap > self.max_gap_s:
+                    self.max_gap_s = gap
         self.seen[byte] |= bit
-        self.highest_index = index if self.highest_index is None else max(index, self.highest_index)
-        self.first = at if self.first is None else min(at, self.first)
-        self.last = at if self.last is None else max(at, self.last)
+        if self.highest_index is None or index > self.highest_index:
+            self.highest_index = index
+        if self.first is None or at < self.first:
+            self.first = at
+        if self.last is None or at > self.last:
+            self.last = at
 
     def missing_from(self, other):
         observed = int.from_bytes(self.in_window or b"", "little")
@@ -162,8 +169,10 @@ class Direction:
         if (ssrc != source or (timestamp - tick) & 0xffffffff != (160 * index) & 0xffffffff):
             self.divergences += 1
             return
-        self.min_index = min(self.min_index, index)
-        self.max_index = max(self.max_index, index)
+        if index < self.min_index:
+            self.min_index = index
+        if index > self.max_index:
+            self.max_index = index
         if self.max_index - self.min_index >= SEQUENCE_HALF:
             raise ValueError("sequência RTP atingiu meia-volta no mesmo diálogo")
         stream.observe(at, index, in_window)

@@ -14,6 +14,7 @@ printf '%s\n' "$out"
 sha256sum -- "$lab/candidate/audit-docker-bridge.sh" \
     "$lab/multi-instance/audit_delete_rtp_counters.py" \
     "$lab/multi-instance/audit_p4_rtp_headers.py" \
+    "$lab/../../benchmarks/capacity-cps10/generator/rtp_analysis.py" \
     "$lab/regression-tests/audit_pcma_payload.py" > "$out/auditor-sources.sha256"
 
 failed=0
