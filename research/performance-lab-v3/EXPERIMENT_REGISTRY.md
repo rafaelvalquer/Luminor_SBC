@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-RYZEN-RC1-SEALED-REVISION | PASS experimental | Selo reproduzido, configuração efetiva conferida, canário com mídia íntegra e trava testada na API e no banco. [Prova](results/RC1-G729-PREFLIGHT.md#revisão-selada-e-validação-da-fila-administrativa) |
 | FULL-SBC-RYZEN-RC1-G729-REFERENCE-RELAUNCH | PASS funcional | O 1×4 retornou por relançamento e drenou 384 chamadas. A transação da API ainda precisa aplicar as duas partes. [Prova](results/RC1-G729-PREFLIGHT.md#retorno-funcional-à-referência) |
 | FULL-SBC-RYZEN-RC1-G729-FIXED-POOLS | PASS funcional | Pools fixos de c1500 em c32/30 s, quatro pollers, 384 chamadas e zero resíduos. Rollback administrativo pendente. [Prova](results/RC1-G729-PREFLIGHT.md#canário-no-sbc-completo) |
 | FULL-SBC-RYZEN-TRANSCODING-TAIL-C600 | INCONCLUSIVE para causa | Atrasos de pelo menos 40 ms por diálogo em ambos os braços. Maior lacuna agregada de 6,444 ms nos diálogos estáveis. [Replay](results/CAMPANHA-LEGADO.md#diagnóstico-de-cauda-por-diálogo-em-transcoding) |
