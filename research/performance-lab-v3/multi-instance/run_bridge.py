@@ -551,12 +551,10 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                     raise RuntimeError("Console não confirmou telemetria e autenticação.")
                 console_evidence = {**evidence, "bidirectional_rtp_sample_rounds": rounds}
 
-            def close_admission(caller, expected):
+            def close_admission(caller):
                 fence_proof["boundary"] = close_with_pending_invite(
                     mi_server, caller, peers[0][0], peers[0][2], wait_for
                 )
-                if snapshot(ports) != expected:
-                    raise RuntimeError("a tentativa recusada modificou as sessões NG ativas")
 
             os.sched_setaffinity(0, gen_cpus)
             try:

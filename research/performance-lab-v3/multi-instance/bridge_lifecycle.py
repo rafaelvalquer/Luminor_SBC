@@ -193,7 +193,17 @@ def exercise(layout, processes, *, dialogs, hold_seconds=0, hold_observer=None, 
                 raise ValueError("amostra RTP PCMA perdeu payload em uma das pernas")
 
         if before_bye is not None:
-            before_bye(participants[0][0].legs[0].sip, expected)
+            before_bye(participants[0][0].legs[0].sip)
+            if snapshot(ports) != expected:
+                raise ValueError("a tentativa recusada modificou as sessões NG ativas")
+            for (call, daemon, _), lane in zip(participants, lanes, strict=True):
+                port = daemon.ng_port
+                check_identity(port)
+                if query_generation(port, lane["active_ng"]) != lane["active_generation"]:
+                    raise ValueError("o bloqueio de admissão alterou a geração de uma sessão ativa")
+                call.sample("after-admission-close")
+                if call.received["after-admission-close"] != [sip["WIDTH"], sip["WIDTH"]]:
+                    raise ValueError("amostra RTP PCMA incompleta após fechar a admissão")
 
         for (call, daemon, _), lane in zip(participants, lanes, strict=True):
             call.hangup()
