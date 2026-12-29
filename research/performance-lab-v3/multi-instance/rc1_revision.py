@@ -4,7 +4,7 @@ import json
 import re
 from dataclasses import asdict
 
-from capacity_config import capacity_layout
+from capacity_config import RC1_EXPANDED_POOLS, capacity_layout
 
 
 MARKER = b"# luminor-requires: rc1-g729-lab-v1\n"
@@ -21,15 +21,17 @@ def seal_revision(profile: bytes, base: bytes, cpus: list[int], hashes: dict[str
     """Return the rendered draft and a canonical manifest. Never start a daemon here."""
     if cdr_nice not in (0, 5):
         raise ValueError("prioridade do spool fora das opções verificadas para a RC.1")
+    if type(capacity_calls) is not int:
+        raise ValueError("capacidade da revisão RC.1 deve ser inteira")
     if any(not re.fullmatch(r"[0-9a-f]{64}", hashes.get(key, "")) for key in ENGINE_INPUTS):
         raise ValueError("hash de componente da RC.1 ausente ou inválido")
     if MARKER in base:
         raise ValueError("o ponto de partida deve ser o OpenSIPS antes do renderizador RC.1")
     if media_instances != 4 and (media_instances != 1 or admission_cfgutils_sha256 is None):
         raise ValueError("o controle 1×4 da RC.1 exige admissão fechada no arranque")
-    if capacity_calls != 1500 and (capacity_calls != 1640 or media_instances != 4
+    if capacity_calls != 1500 and (capacity_calls not in RC1_EXPANDED_POOLS or media_instances != 4
                                    or cdr_nice != 5 or admission_cfgutils_sha256 is None):
-        raise ValueError("o selo de c1640 exige 4×1, admissão fechada e spool em nice 5")
+        raise ValueError("o selo de c1640/c2000 exige 4×1, admissão fechada e spool em nice 5")
     layout = capacity_layout(cpus, media_instances, capacity_calls, shards=4, rc1_ports=True)
     artifact = MARKER + layout.render(base.decode("utf-8")).encode("utf-8")
     manifest = {
@@ -47,7 +49,7 @@ def seal_revision(profile: bytes, base: bytes, cpus: list[int], hashes: dict[str
             "daemons": [asdict(daemon) for daemon in layout.daemons],
         },
     }
-    if capacity_calls == 1640:
+    if capacity_calls in RC1_EXPANDED_POOLS:
         manifest["media"]["capacity_calls"] = capacity_calls
     if admission_cfgutils_sha256 is not None:
         if not re.fullmatch(r"[0-9a-f]{64}", admission_cfgutils_sha256):

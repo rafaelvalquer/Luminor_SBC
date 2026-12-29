@@ -399,6 +399,21 @@ O lançador usa os mesmos quatro shards e limites de mídia da campanha anterior
 
 O próximo patamar selado disponível é `passthrough_g729 1640 300 4 10`. Use os mesmos parâmetros e um diretório de evidência novo. Atribua `LUMINOR_DOCKER_RTP_SAMPLE_PACKETS=2000000` para usar o teto dos recortes da referência c1640. O selo vincula quatro pools com 410 chamadas e reserva de 103 por instância, no intervalo 24000–32207. O executor confere a faixa efêmera real e exige admissão selada antes de iniciar. O pacote da VM conserva os pools verificados do perfil anterior. O c1640 deve passar integralmente no replay, incluindo o intervalo mínimo de 20 ms antes de BYE e DELETE.
 
+Para comparar um patamar acima de c1640 após a auditoria da referência, o perfil nativo c2000 usa quatro vCPUs do SBC, quatro shards, 10 CAPS e 300 s de sustentação. As quatro instâncias reservam 500 chamadas mais 125 de margem cada, nos pools 22400–24899, 24900–27399, 27400–29899 e 29900–32399. O lançador confere a faixa efêmera efetiva do namespace e a admissão selada continua obrigatória. Confira pelo menos 31,7 GiB livres para a guarda da captura contínua e mantenha teto de 2 milhões por recorte.
+
+```bash
+LUMINOR_NATIVE_REVISION="$(git rev-parse HEAD)" \
+LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS="$host_observations" \
+LUMINOR_NATIVE_SHARD_COUNT=4 LUMINOR_NATIVE_CDR_NICE=5 \
+LUMINOR_NATIVE_RC1_PORTS=1 LUMINOR_NATIVE_RC1_MI_MODULE="$mi_datagram" \
+LUMINOR_DOCKER_RTP_SAMPLE_PACKETS=2000000 \
+bash research/performance-lab-v3/candidate/run-full-sbc-native.sh \
+  "$rootfs" "$runtime" "$service_binaries" "$console_build" "$sipp" \
+  "$native_lab/g729-c2000-w300-4x1-rc1-admission-$run_id" passthrough_g729 2000 300 4 10
+```
+
+Salve os dois replays e a comparação antes de julgar o patamar. Os critérios incluem perdas, p99 RTP direcional, três recortes íntegros, folga pré-BYE/DELETE de 20 ms, CDR e ausência de sessões residuais. A comparação deve registrar as diferenças de duração de chamada e de rampa entre as concorrências, mesmo mantendo a janela sustentada e a taxa de 10 CAPS.
+
 Para a prova de estabilidade, selecione o maior perfil que passou na auditoria independente de 300 s. Mude a janela para 1800 s no mesmo comando `passthrough_g729 CHAMADAS 1800 4 10` e use um diretório novo por repetição. Preserve o teto de recorte e os hashes dos insumos do perfil escolhido. Confira espaço na raiz Linux e no volume que contém o VHD do WSL antes de iniciar. Dimensione a reserva a partir das capturas da janela curta, incluindo rampa, sustentação, drenagem e arquivos do replay. Mantenha a observação externa até o encerramento e confira o CDR final, as sessões e portas residuais e os dois replays de mídia.
 
 

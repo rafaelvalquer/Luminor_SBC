@@ -35,18 +35,28 @@ rc1_mi=${LUMINOR_NATIVE_RC1_MI_MODULE:-}
 [[ $rc1_ports == 0 || ( $rc1_ports == 1 && $1 == passthrough_g729 && $4 == 4 &&
    $5 == 10 && $shard_count == 4 && $udp_diagnostic == 0 && -n $external ) ]]
 if [[ -n $rc1_mi ]]; then
-    if [[ $rc1_ports != 1 ]] || ! { [[ $2 == 32 && $3 == 30 ]] ||
-        [[ ( $2 == 1500 || $2 == 1640 ) && ( $3 == 300 || $3 == 1800 ) && $cdr_nice == 5 ]]; }; then
-        printf '%s\n' 'O MI da RC.1 exige c32/30 s ou c1500/c1640 por 300/1800 s com CDR nice 5.' >&2
+    if [[ $rc1_ports != 1 || ! (
+        ( $2 == 32 && $3 == 30 ) ||
+        ( $cdr_nice == 5 && (
+            ( ( $2 == 1500 || $2 == 1640 ) && ( $3 == 300 || $3 == 1800 ) ) ||
+            ( $2 == 2000 && $3 == 300 && ${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-} == 2000000 )
+        ) )
+    ) ]]; then
+        printf '%s\n' 'MI RC.1: c32/30 s, c1500/c1640 por 300/1800 s ou c2000/300 s com teto de dois milhões; cargas com CDR nice 5.' >&2
         exit 2
     fi
     rc1_mi=$(realpath -e -- "$rc1_mi")
     [[ -f $rc1_mi && ${rc1_mi##*/} == mi_datagram.so ]]
 fi
+rc1_first_port=24000
 rc1_last_port=31503
-if [[ $rc1_ports == 1 && $2 == 1640 ]]; then
-    [[ -n $rc1_mi ]] || { echo 'A RC.1 c1640 exige admissão selada.' >&2; exit 2; }
-    rc1_last_port=32207
+if [[ $rc1_ports == 1 ]] && (( $2 > 1500 )); then
+    [[ -n $rc1_mi ]] || { echo 'A RC.1 expandida exige admissão selada.' >&2; exit 2; }
+    case "$2" in
+        1640) rc1_last_port=32207 ;;
+        2000) rc1_first_port=22400; rc1_last_port=32399 ;;
+        *) echo 'Patamar RC.1 expandido sem plano de portas.' >&2; exit 2 ;;
+    esac
 fi
 if [[ $cdr_nice != 0 ]] &&
    [[ $cdr_nice != 5 || $1 != passthrough_g729 || $4 != 4 || $5 != 10 || $udp_diagnostic != 0 || -z $external ]]; then
@@ -78,7 +88,7 @@ fi
 [[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
 if [[ $rc1_ports == 1 ]]; then
     read -r ephemeral_min ephemeral_max < /proc/sys/net/ipv4/ip_local_port_range
-    if (( ephemeral_min <= rc1_last_port && ephemeral_max >= 24000 )); then
+    if (( ephemeral_min <= rc1_last_port && ephemeral_max >= rc1_first_port )); then
         printf '%s\n' 'Os pools da RC.1 sobrepõem a faixa efêmera efetiva do namespace.' >&2
         exit 2
     fi
@@ -101,7 +111,7 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
     if [[ $shard_count != 8 ]]; then printf 'shard_count %s\n' "$shard_count"; fi
     if [[ $cdr_nice != 0 ]]; then printf 'cdr_nice %s\n' "$cdr_nice"; fi
     if [[ $rc1_ports == 1 ]]; then
-        printf 'rc1_ports 24000–%s\n' "$rc1_last_port"
+        printf 'rc1_ports %s–%s\n' "$rc1_first_port" "$rc1_last_port"
         printf 'rc1_ephemeral_port_range %s–%s\n' "$ephemeral_min" "$ephemeral_max"
     fi
     if [[ -n $rc1_mi ]]; then

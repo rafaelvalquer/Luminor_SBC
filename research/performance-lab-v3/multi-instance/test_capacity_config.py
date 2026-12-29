@@ -88,6 +88,18 @@ class CapacityLayoutTest(unittest.TestCase):
         self.assertIn("50 == udp:127.0.0.1:22250 udp:127.0.0.1:22251", rendered)
         self.assertEqual(rendered.count('rtp_relay_engage("rtpengine", 50)'), 1)
 
+    def test_rc1_c2000_reserves_exact_pools_without_changing_ng_or_cpu_budget(self):
+        cpus = [16, 18, 20, 22]
+        plan = capacity_layout(cpus, 4, 2000, rc1_ports=True)
+        self.assertEqual(list(plan.targets.items()), [(22250 + i, 500) for i in range(4)])
+        self.assertEqual([d.cpus for d in plan.daemons], [(cpu,) for cpu in cpus])
+        self.assertEqual([(d.port_min, d.port_max) for d in plan.daemons],
+                         [(22400, 24899), (24900, 27399), (27400, 29899), (29900, 32399)])
+        self.assertEqual(plan.trunk_sets, {f"pbx_{i}": 50 + i for i in range(4)})
+        for instances, calls in ((1, 2000), (2, 2000), (4, 1996), (4, 2004)):
+            with self.subTest(instances=instances, calls=calls), self.assertRaises(ValueError):
+                capacity_layout(cpus, instances, calls, rc1_ports=True)
+
     def test_rc1_c1640_keeps_the_cpu_budget_and_stays_below_ephemeral_ports(self):
         cpus = [16, 18, 20, 22]
         plan = capacity_layout(cpus, 4, 1640, rc1_ports=True)

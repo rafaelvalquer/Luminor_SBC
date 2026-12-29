@@ -30,11 +30,18 @@ def inspect_rc1_revision(bridge, result):
     expected = result["p4"].get("rc1_revision_sha256")
     effective = result["p4"].get("rc1_effective_config_sha256")
     marked = artifact.startswith(b"# luminor-requires: rc1-g729-lab-v1\n")
-    requires_c1640_seal = result["p4"].get("rc1_ports") and result.get("parameters", {}).get("target_calls") == 1640
-    if not (requires_c1640_seal or expected is not None or effective is not None or manifest.exists() or marked):
+    calls = result.get("parameters", {}).get("target_calls", 0)
+    requires_expanded_seal = result["p4"].get("rc1_ports") and calls > 1500
+    if not (requires_expanded_seal or expected is not None or effective is not None or manifest.exists() or marked):
         return {}  # Older RC.1 runs precede the seal.
     if not result["p4"].get("rc1_ports") or not (expected and effective and manifest.is_file() and marked):
         raise ValueError("selo ou configuração efetiva RC.1 ausente ou incompatível com o perfil")
+    if calls == 2000:
+        samples = result.get("rtp_samples", [])
+        if (result.get("machine") != NATIVE_MACHINE or result["parameters"].get("caps") != 10
+                or result.get("window", {}).get("duration_s") != 300 or len(samples) != 3
+                or any(sample.get("packet_cap") != 2_000_000 for sample in samples)):
+            raise ValueError("parâmetros observados incompatíveis com o perfil RC.1 c2000")
     sys.path.insert(0, str(REPO / "research/performance-lab-v3/multi-instance"))
     from rc1_admission import CFGUTILS
     from rc1_revision import verify_effective_config, verify_revision
@@ -44,6 +51,8 @@ def inspect_rc1_revision(bridge, result):
     topology = revision["media"]
     cfgutils = None
     admission = result["p4"].get("rc1_admission")
+    if requires_expanded_seal and ("admission" not in revision or admission is None):
+        raise ValueError("prova de abertura da admissão RC.1 ausente no perfil expandido")
     if "admission" in revision or admission is not None:
         cfgutils = result["p4_full_services"]["component_sha256"][CFGUTILS]
         inputs = (bridge.parent / "native-inputs.txt").read_text(encoding="utf-8")
