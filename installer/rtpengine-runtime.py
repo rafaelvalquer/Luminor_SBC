@@ -3,6 +3,8 @@
 import argparse
 from configparser import ConfigParser, Error as ConfigError
 from hashlib import file_digest
+from ipaddress import IPv4Address
+import json
 import os
 from pathlib import Path
 import re
@@ -91,6 +93,62 @@ def validate_deferred_media(section):
             raise ValueError("RTCP W2 deferred reoffers require four explicit codec-direction-limits")
 
 
+def read_pair_config(path):
+    settings = ConfigParser(interpolation=None, delimiters=("=",), comment_prefixes=("#",),
+                            empty_lines_in_values=False)
+    settings.optionxform = str
+    with path.open(encoding="utf-8") as stream:
+        settings.read_file(stream)
+    if settings.sections() != ["rtpengine"] or settings.defaults():
+        raise ValueError("each relay requires one explicit rtpengine section")
+    section = settings["rtpengine"]
+    if any("\n" in value for value in section.values()):
+        raise ValueError("relay config values must fit on one line")
+    return section
+
+
+def pair_rtp_range(section):
+    raw = section.get("port-min", ""), section.get("port-max", "")
+    if not all(re.fullmatch(r"[1-9][0-9]{0,4}", value) for value in raw):
+        raise ValueError("both relays require explicit decimal RTP bounds")
+    low, high = map(int, raw)
+    if not 1024 <= low <= high <= 65535 or any(low <= port <= high for port in (2223, 2224, 5060, 5061)):
+        raise ValueError("RTP bounds must avoid the NG and default SIP ports")
+    if low + low % 2 + 3 > high:
+        raise ValueError("each relay requires two complete RTP/RTCP port pairs")
+    return low, high
+
+
+def media_pair(primary_path, standard_path):
+    primary, standard = map(read_pair_config, (primary_path, standard_path))
+    validate_media_policy(primary)
+    validate_deferred_media(primary)
+    if any(key == "homer" or key.startswith("homer-") for key in primary):
+        raise ValueError("RTCP W2 capture owns all Homer options in the media service")
+    if set(standard) - {"interface", "listen-ng", "port-min", "port-max", "table", "delete-delay"}:
+        raise ValueError("unsupported directive in the Standard relay configuration")
+    if standard.get("listen-ng") != "127.0.0.1:2224":
+        raise ValueError("the Standard relay requires local NG on port 2224")
+    if primary.get("table", "-1") != "-1" or standard.get("table", "-1") != "-1":
+        raise ValueError("the relay pair requires USERSPACE")
+    if "delete-delay" in standard and not re.fullmatch(r"[0-9]{1,6}", standard["delete-delay"]):
+        raise ValueError("invalid Standard relay delete-delay")
+    interface = primary.get("interface", "")
+    if interface != standard.get("interface"):
+        raise ValueError("the relay pair requires one common media interface")
+    bind, separator, advertised = interface.partition("!")
+    for address in (bind, advertised) if separator else (bind,):
+        ip = IPv4Address(address)
+        if ip.packed[0] == 0 or ip.is_multicast or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            raise ValueError("the media interface requires unicast IPv4 outside loopback and link-local")
+    w2_low, w2_high = pair_rtp_range(primary)
+    standard_low, standard_high = pair_rtp_range(standard)
+    if w2_low <= standard_high and standard_low <= w2_high:
+        raise ValueError("the W2 and Standard RTP ranges overlap")
+    return {"media_bind": bind, "w2_rtp": f"{w2_low}-{w2_high}",
+            "standard_rtp": f"{standard_low}-{standard_high}"}
+
+
 def command(config, mode, instance=None):
     deferred = os.environ.get("LUMINOR_RTCP_W2_DEFERRED", "0")
     capture_id = os.environ.get("LUMINOR_RTCP_CAPTURE_ID")
@@ -161,9 +219,18 @@ def command(config, mode, instance=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rc2", choices=("reference", "optimized"))
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--rc2", choices=("reference", "optimized"))
+    selection.add_argument("--check-standard-pair", type=Path, metavar="STANDARD_CONF",
+                           help="validate both relay files and print their RTP resources")
     parser.add_argument("config", type=Path)
     args = parser.parse_args()
+    if args.check_standard_pair is not None:
+        try:
+            print(json.dumps(media_pair(args.config, args.check_standard_pair)))
+        except (ConfigError, OSError, ValueError) as error:
+            parser.exit(1, f"RTPengine pair: {error}\n")
+        return
     mode = os.environ.get("LUMINOR_MEDIA_MODE", "USERSPACE")
     if mode not in {"AUTO", "KERNEL", "USERSPACE"}:
         parser.error("LUMINOR_MEDIA_MODE must be AUTO, KERNEL or USERSPACE")

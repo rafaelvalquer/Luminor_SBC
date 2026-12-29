@@ -2,6 +2,7 @@
 
 import hashlib
 import importlib.util
+import json
 import os
 import socket
 import subprocess
@@ -114,6 +115,50 @@ class MediaForwardingTest(unittest.TestCase):
             settings["rtpengine"] = {key: value}
             with self.subTest(key=key), self.assertRaises(ValueError):
                 runtime.validate_media_policy(settings["rtpengine"])
+
+    def test_standard_pair_preflight_uses_the_configured_resource_ranges(self):
+        with TemporaryDirectory() as directory:
+            primary = Path(directory) / "rtpengine.conf"
+            standard = Path(directory) / "rtpengine-standard.conf"
+            interface = "interface=192.0.2.20!198.51.100.20\n"
+            base = "[rtpengine]\n" + interface
+            primary.write_text(base + "listen-ng=127.0.0.1:2223\nport-min=20000\nport-max=20199\n"
+                               "codec-direction-limits=1,1,1,1\n", encoding="utf-8")
+            secondary = base + "listen-ng=127.0.0.1:2224\nport-min=20400\nport-max=20599\n"
+            standard.write_text(secondary, encoding="utf-8")
+            args = [sys.executable, "-B", str(ROOT / "installer/rtpengine-runtime.py"),
+                    "--check-standard-pair", str(standard), str(primary)]
+            result = subprocess.run(args, check=True, text=True, capture_output=True)
+            self.assertEqual(json.loads(result.stdout), {
+                "media_bind": "192.0.2.20", "w2_rtp": "20000-20199", "standard_rtp": "20400-20599",
+            })
+            for content, error in (
+                (secondary.replace("20400", "20199"), "ranges overlap"),
+                (secondary.replace("20400", "2224"), "avoid the NG"),
+                (secondary.replace("20599", "65536"), "avoid the NG"),
+                (secondary.replace("20599", "20402"), "two complete RTP/RTCP"),
+                (secondary.replace("20400", "20401").replace("20599", "20404"), "two complete RTP/RTCP"),
+                (secondary.replace("port-min=20400\n", ""), "explicit decimal"),
+                (secondary.replace("127.0.0.1", "0.0.0.0"), "requires local NG"),
+                (secondary.replace("192.0.2.20", "192.0.2.21"), "common media interface"),
+                (secondary + "listen-http=127.0.0.1:8080\n", "unsupported directive"),
+                (secondary + "codec-direction-limits=-1,-1,-1,-1\n", "unsupported directive"),
+                (secondary + "table=42\n", "requires USERSPACE"),
+            ):
+                with self.subTest(error=error):
+                    standard.write_text(content, encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, error):
+                        runtime.media_pair(primary, standard)
+
+    def test_standard_pair_rejects_ambiguous_relay_configuration(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "rtpengine.conf"
+            path.write_text("[DEFAULT]\nlisten-ng=127.0.0.1:2224\n[rtpengine]\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "one explicit rtpengine section"):
+                runtime.read_pair_config(path)
+            path.write_text("[rtpengine]\nport-min=20000\nport-min=22000\n", encoding="utf-8")
+            with self.assertRaises(runtime.ConfigError):
+                runtime.read_pair_config(path)
 
     def test_kernel_flag_requires_packet_evidence(self):
         stream = {"flags": ["RTP", "kernelized"], "stats": {"packets": 100}}
