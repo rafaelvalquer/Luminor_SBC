@@ -2,13 +2,14 @@ from dataclasses import replace
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks/capacity-cps10/generator"))
 
 from bridge_capture import Packet
 from bridge_config import SBC_IP, render_sets
 from capacity_config import capacity_layout
-from rc1_admission import BOUNDARY_CALL, DESTINATION, VARIABLE, WITNESS, render_boundary_witness, render_closed, verify_boundary
+from rc1_admission import BOUNDARY_CALL, DESTINATION, VARIABLE, WITNESS, render_boundary_witness, render_closed, verify_boundary, read_switch
 from rc1_revision import MARKER
 
 
@@ -65,3 +66,9 @@ class RC1AdmissionTest(unittest.TestCase):
                         [invite, final, ack, late_offer]):
             with self.assertRaises(ValueError):
                 verify_boundary(packets, (22230,), caller, 4)
+
+    def test_mi_named_query_replies_with_type_and_value(self):
+        server = Path("/tmp/server.sock")
+        with patch("rc1_admission.request_switch", return_value={"VAR": {"type": "integer", "value": 0}}) as query:
+            self.assertEqual(read_switch(server, VARIABLE), 0)
+            query.assert_called_once_with(server, "shv_get", {"name": VARIABLE})

@@ -64,26 +64,25 @@ def render_boundary_witness(artifact: bytes) -> bytes:
 
 
 
-def read_switch(server, name):
+def request_switch(server, method, params):
     if str(LAB) not in sys.path:
         sys.path.append(str(LAB))
     from opensips_statistics import request_mi
 
-    reply = request_mi(server.parent, "shv_get", {"name": name})
+    return request_mi(server.parent, method, params)
+
+
+def read_switch(server, name):
+    reply = request_switch(server, "shv_get", {"name": name})
     row = reply.get("VAR") if isinstance(reply, dict) else None
     value = row.get("value") if isinstance(row, dict) else None
-    if (not isinstance(row, dict) or row.get("name") != name or row.get("type") != "integer"
-            or type(value) is not int or value not in (0, 1)):
+    if not isinstance(row, dict) or row.get("type") != "integer" or type(value) is not int or value not in (0, 1):
         raise ValueError("MI não confirmou a variável compartilhada da admissão")
     return value
 
 
 def change_switch(server, value):
-    if str(LAB) not in sys.path:
-        sys.path.append(str(LAB))
-    from opensips_statistics import request_mi
-
-    request_mi(server.parent, "shv_set", {"name": VARIABLE, "type": "int", "value": value})
+    request_switch(server, "shv_set", {"name": VARIABLE, "type": "int", "value": value})
     if read_switch(server, VARIABLE) != value:
         raise ValueError("MI não confirmou o estado solicitado da admissão")
 
