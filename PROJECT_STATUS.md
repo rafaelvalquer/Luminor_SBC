@@ -54,6 +54,8 @@ A Lightsail gerou o manifesto interno `9cd804a5` com a CLI verificada de `f8da00
 
 O instalador offline de `9cd804a5` passou em um contêiner Debian 13 limpo na Lightsail. A CLI empacotada reportou `PASS → FAIL → PASS` para `postgresql@17-main.service` e consultou 19 eventos do cluster. A API recuperou o acesso local após o reinício. A chamada PCMA entregou oito pacotes RTP por direção e RTCP bilateral, com zero sessões de mídia após BYE. A persistência e a topologia externa conservam seus gates próprios. [Instalação e resultados](docs/installation/v0.1.0-qualification-report.md#instalação-limpa-e-diagnóstico-do-postgresql)
 
+A verificação após o ensaio confirmou que a Lightsail ainda tem apenas o disco raiz de 40 GB e que o ponto dedicado de observabilidade segue ausente. O teste persistente de `9cd804a5` aguarda um Debian com volume dedicado disponível. A reinstalação da Hostinger aguarda o destino privado indicado pelo responsável e a conferência do backup dos cerca de 184 GiB de evidências.
+
 No Ryzen, o pacote W2 `0a2901ce` passou a corrida entre confirmação B2BE e publicação B2BL com instrumentação de bancada. Cinco segundos de pausa preservaram o diálogo. Quinze segundos permitiram o encerramento por 408 e a drenagem do egresso. Os PCAPs, a restauração do módulo e o rollback foram conferidos. [Prova e hashes](docs/development/routing-p5.md#repetição-da-janela-b2beb2bl-no-ryzen)
 A candidata local combina o Core `966df0b0` e a integração `615a2f00`. O schema PostgreSQL 23 passou as três origens de atualização e o restore transacional. A suíte Go, o vet, os builds dos dois Consoles e 31 testes Playwright do Console 2.0 com fixtures passaram. [Schema e hashes](docs/development/packet-capture-schema.md)
 
