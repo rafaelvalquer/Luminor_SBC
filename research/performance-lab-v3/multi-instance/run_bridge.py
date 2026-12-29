@@ -472,15 +472,29 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                 hold_measurements[edge] = {"monotonic": time.monotonic(), "rounds": rounds, "cpu_ticks": clocks}
 
             if args.drain_mi_module is not None:
+                from bridge_daemon_failure import daemon_identity
                 from rc1_drain import ActiveDialogs, drain_snapshot, require_drained
-                drain_proof = {}
                 if mi_server is None:
                     raise RuntimeError("A prova de drenagem exige MI privado.")
+                def daemon_generations():
+                    return {str(port): daemon_identity(proc, port)
+                            for proc, port in zip(daemons, ports, strict=True)}
+
+                generations = daemon_generations()
+                drain_proof = {"daemon_generations": generations}
+
+                def observe_drain():
+                    if daemon_generations() != generations:
+                        raise RuntimeError("geração RTPengine mudou antes da leitura de drenagem")
+                    observed = drain_snapshot(mi_server, ports)
+                    if daemon_generations() != generations:
+                        raise RuntimeError("geração RTPengine mudou durante a leitura de drenagem")
+                    return observed
 
             def observe_inventory(phase, expected):
                 nonlocal active_projection
                 if drain_proof is not None and phase in ("initial", "established"):
-                    observed = drain_snapshot(mi_server, ports)
+                    observed = observe_drain()
                     drain_proof[phase] = observed
                     if phase == "initial":
                         require_drained(observed)
@@ -568,7 +582,7 @@ def run(args, cpus: tuple[int, ...], gen_cpus: tuple[int, ...]) -> None:
                 raise RuntimeError("o inventário final de ciclo SIP contém sessões")
             if drain_proof is not None:
                 def final_sample():
-                    observed = drain_snapshot(mi_server, ports)
+                    observed = observe_drain()
                     try:
                         require_drained(observed)
                     except ActiveDialogs:
