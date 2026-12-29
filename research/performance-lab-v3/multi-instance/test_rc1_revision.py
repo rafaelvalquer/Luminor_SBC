@@ -91,3 +91,20 @@ class RC1RevisionTest(unittest.TestCase):
         for index, changed in enumerate(mutations):
             with self.subTest(index=index), self.assertRaisesRegex(ValueError, "bloqueio"):
                 verify_effective_config(sealed, changed.encode())
+
+    def test_control_can_only_be_sealed_with_closed_admission(self):
+        base = (Path(__file__).resolve().parents[3] / "engines/opensips/templates/p0.cfg").read_text().encode()
+        with self.assertRaisesRegex(ValueError, "admissão fechada"):
+            seal_revision(self.profile, base, self.cpus, self.hashes, cdr_nice=5, media_instances=1)
+        options = {"cdr_nice": 5, "admission_cfgutils_sha256": "b" * 64}
+        artifact, manifest = seal_revision(self.profile, base, self.cpus, self.hashes, media_instances=1, **options)
+        media = json.loads(manifest)["media"]
+        self.assertEqual(media["trunk_sets"], {f"pbx_{index}": 50 for index in range(4)})
+        self.assertEqual(media["daemons"], [
+            {"set_id": 50, "cpus": self.cpus, "ng_port": 22250, "port_min": 24000, "port_max": 31499},
+        ])
+        verify_revision(self.profile, base, artifact, manifest, digest_bytes(manifest), self.cpus, self.hashes,
+                        media_instances=1, **options)
+        with self.assertRaisesRegex(ValueError, "diverge"):
+            verify_revision(self.profile, base, artifact, manifest, digest_bytes(manifest), self.cpus, self.hashes,
+                            **options)

@@ -16,7 +16,8 @@ def digest_bytes(data: bytes) -> str:
 
 
 def seal_revision(profile: bytes, base: bytes, cpus: list[int], hashes: dict[str, str],
-                  *, cdr_nice: int, admission_cfgutils_sha256: str | None = None) -> tuple[bytes, bytes]:
+                  *, cdr_nice: int, admission_cfgutils_sha256: str | None = None,
+                  media_instances: int = 4) -> tuple[bytes, bytes]:
     """Return the rendered draft and a canonical manifest. Never start a daemon here."""
     if cdr_nice not in (0, 5):
         raise ValueError("prioridade do spool fora das opções verificadas para a RC.1")
@@ -24,7 +25,9 @@ def seal_revision(profile: bytes, base: bytes, cpus: list[int], hashes: dict[str
         raise ValueError("hash de componente da RC.1 ausente ou inválido")
     if MARKER in base:
         raise ValueError("o ponto de partida deve ser o OpenSIPS antes do renderizador RC.1")
-    layout = capacity_layout(cpus, 4, 1500, shards=4, rc1_ports=True)
+    if media_instances != 4 and (media_instances != 1 or admission_cfgutils_sha256 is None):
+        raise ValueError("o controle 1×4 da RC.1 exige admissão fechada no arranque")
+    layout = capacity_layout(cpus, media_instances, 1500, shards=4, rc1_ports=True)
     artifact = MARKER + layout.render(base.decode("utf-8")).encode("utf-8")
     manifest = {
         "schema": "luminor-rc1-g729-lab-v1",
@@ -54,12 +57,14 @@ def seal_revision(profile: bytes, base: bytes, cpus: list[int], hashes: dict[str
 
 def verify_revision(profile: bytes, base: bytes, artifact: bytes, manifest: bytes,
                     expected_sha256: str, cpus: list[int], hashes: dict[str, str], *,
-                    cdr_nice: int, admission_cfgutils_sha256: str | None = None) -> None:
+                    cdr_nice: int, admission_cfgutils_sha256: str | None = None,
+                    media_instances: int = 4) -> None:
     """Rebuild the pair using trusted inputs and compare against an external manifest hash."""
     if digest_bytes(manifest) != expected_sha256:
         raise ValueError("hash do manifesto RC.1 divergente da referência")
     expected_artifact, expected_manifest = seal_revision(
-        profile, base, cpus, hashes, cdr_nice=cdr_nice, admission_cfgutils_sha256=admission_cfgutils_sha256
+        profile, base, cpus, hashes, cdr_nice=cdr_nice, admission_cfgutils_sha256=admission_cfgutils_sha256,
+        media_instances=media_instances
     )
     if artifact != expected_artifact or manifest != expected_manifest:
         raise ValueError("artefato ou topologia RC.1 diverge do plano reproduzido")
