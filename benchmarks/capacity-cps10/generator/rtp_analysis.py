@@ -138,7 +138,7 @@ def _extend_seq(prev: int, cur: int, cycle: int) -> tuple[int, int]:
     return cur + cycle, cycle
 
 
-def analyze_flow(flow: Flow) -> dict[str, Any]:
+def analyze_flow(flow: Flow, *, jitter_observations: list[float] | None = None) -> dict[str, Any]:
     pkts = sorted(flow.packets, key=lambda p: p.at)
     if not pkts:
         return {}
@@ -187,6 +187,8 @@ def analyze_flow(flow: Flow) -> dict[str, Any]:
         prev_arrival = p.at
         prev_ts = p.ts
         prev_seq = p.seq
+    if jitter_observations is not None:
+        jitter_observations.extend(jitters_ms)
     duration = max(1e-6, pkts[-1].at - pkts[0].at)
     return {
         "src": pkts[0].src,
@@ -214,6 +216,32 @@ def analyze_flow(flow: Flow) -> dict[str, Any]:
     }
 
 
+def rtcp_report_types(payload: bytes) -> tuple[int, ...]:
+    """Reconhece SR/RR e os demais blocos do datagrama RTCP observado."""
+    if len(payload) < 8 or payload[1] not in (200, 201):
+        return ()
+    offset = 0
+    kinds = []
+    while offset < len(payload):
+        if offset + 4 > len(payload):
+            return ()
+        first, kind, words = struct.unpack_from("!BBH", payload, offset)
+        size = (words + 1) * 4
+        end = offset + size
+        if first >> 6 != 2 or not 192 <= kind <= 223 or end > len(payload):
+            return ()
+        padding = payload[end - 1] if first & 0x20 else 0
+        if first & 0x20 and (end != len(payload) or not 0 < padding <= size - 4):
+            return ()
+        if kind in (200, 201):
+            minimum = (28 if kind == 200 else 8) + (first & 31) * 24
+            if size - padding < minimum:
+                return ()
+        kinds.append(kind)
+        offset = end
+    return tuple(kinds)
+
+
 def analyze_rtp(path: Path, *, uac_ip: str | list[str] | set[str],
                 sbc_ip: str | list[str] | set[str],
                 uas_ip: str | list[str] | set[str],
@@ -225,6 +253,7 @@ def analyze_rtp(path: Path, *, uac_ip: str | list[str] | set[str],
     grouped: dict[tuple, Flow] = {}
     total_packets = 0
     non_rtp = 0
+    rtcp_datagrams = {}
     first_at = last_at = None
     for at, data, linktype in _iter_pcap(path):
         if window and not (window[0] <= at <= window[1]):
@@ -239,6 +268,15 @@ def analyze_rtp(path: Path, *, uac_ip: str | list[str] | set[str],
         if sport in (5060,) or dport in (5060,):
             continue
         total_packets += 1
+        control_types = rtcp_report_types(payload)
+        if control_types:
+            endpoints = (src, dst)
+            counters = rtcp_datagrams.setdefault(endpoints, {"datagrams": 0, "sr": 0, "rr": 0})
+            counters["datagrams"] += 1
+            counters["sr"] += control_types.count(200)
+            counters["rr"] += control_types.count(201)
+            non_rtp += 1
+            continue
         if len(payload) < 12 or payload[0] >> 6 != 2:
             non_rtp += 1
             continue
@@ -259,6 +297,15 @@ def analyze_rtp(path: Path, *, uac_ip: str | list[str] | set[str],
                                       seq=seq, ts=ts, ssrc=ssrc, pt=pt, marker=marker,
                                       payload_len=len(payload) - 12, total_len=total))
     directions = ("uac_to_sbc", "sbc_to_uas", "uas_to_sbc", "sbc_to_uac")
+    rtcp_by_direction = {
+        direction: {
+            key: sum(counters[key] for (src, dst), counters in rtcp_datagrams.items()
+                     if src in source and dst in destination)
+            for key in ("datagrams", "sr", "rr")
+        }
+        for direction, (source, destination) in zip(
+            directions, ((uac_set, sbc_set), (sbc_set, uas_set), (uas_set, sbc_set), (sbc_set, uac_set)), strict=True)
+    }
     flows_by_direction: dict[str, list[Flow]] = {d: [] for d in directions}
     for flow in grouped.values():
         src, _sp, dst, _dp = flow.key
@@ -274,7 +321,8 @@ def analyze_rtp(path: Path, *, uac_ip: str | list[str] | set[str],
     flow_metrics: dict[str, list[dict[str, Any]]] = {}
     direction_summary: dict[str, Any] = {}
     for direction in directions:
-        metrics = [analyze_flow(f) for f in flows_by_direction[direction]]
+        packet_jitter_ms = []
+        metrics = [analyze_flow(f, jitter_observations=packet_jitter_ms) for f in flows_by_direction[direction]]
         metrics = [m for m in metrics if m]
         flow_metrics[direction] = metrics
         packets = sum(m["packets"] for m in metrics)
@@ -283,7 +331,7 @@ def analyze_rtp(path: Path, *, uac_ip: str | list[str] | set[str],
         jitter_values: list[float] = []
         for m in metrics:
             duration = max(duration, m["duration_s"])
-            # cada fluxo contribui com seu jitter final
+            # Cada fluxo contribui com seu p99 de jitter.
             if m["jitter_ms"]["p99"] is not None:
                 jitter_values.append(m["jitter_ms"]["p99"])
         direction_summary[direction] = {
@@ -299,6 +347,7 @@ def analyze_rtp(path: Path, *, uac_ip: str | list[str] | set[str],
             "out_of_order": sum(m["out_of_order"] for m in metrics),
             "adjacent_packets": sum(m["adjacent_packets"] for m in metrics),
             "adjacent_160_ticks": sum(m["adjacent_160_ticks"] for m in metrics),
+            "jitter_ms": _percentiles(packet_jitter_ms),
             "jitter_ms_max_per_flow": round(max(jitter_values), 3) if jitter_values else None,
             "jitter_ms_avg_per_flow": round(sum(jitter_values) / len(jitter_values), 3) if jitter_values else None,
         }
@@ -384,6 +433,7 @@ def analyze_rtp(path: Path, *, uac_ip: str | list[str] | set[str],
         "available": True,
         "packets_analyzed": total_packets,
         "non_rtp_packets": non_rtp,
+        "rtcp_by_direction": rtcp_by_direction,
         "first_at": first_at,
         "last_at": last_at,
         "directions": direction_summary,

@@ -49,6 +49,19 @@ if [[ $udp_diagnostic == 1 ]]; then
         LUMINOR_DOCKER_SCHED_DIAGNOSTIC=1 LUMINOR_DOCKER_SCHED_RTP_SAMPLE=1 LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=1)
 fi
 
+rc2_reference=
+rc2_selected=
+if [[ $1 == standard || $1 == luminor ]]; then
+    [[ $2 == 200 && $3 == 60 && $4 == 1 && $5 == 10 && $udp_diagnostic == 0 && $cdr_nice == 0 && -n $external ]]
+    rc2_root=$(realpath -e -- "${LUMINOR_NATIVE_RC2_ROOT:?release RC.2 interna verificada}")
+    rc2_reference=$(realpath -e -- "$rc2_root/reference/lib/libbcg729.so.0")
+    rc2_optimized=$(realpath -e -- "$rc2_root/optimized/lib/libbcg729.so.0")
+    [[ $rc2_reference == "$rc2_root/reference/"* && $rc2_optimized == "$rc2_root/optimized/"* ]]
+    printf '%s  %s\n' d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d "$rc2_reference"         0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b "$rc2_optimized" | sha256sum --status --check
+    rc2_selected=$rc2_reference
+    if [[ $1 == luminor ]]; then rc2_selected=$rc2_optimized; fi
+fi
+
 if [[ -z ${LUMINOR_NATIVE_PARENT_NET:-} ]]; then
     exec flock -n -o /dev/shm/luminor-native-profile-f.lock \
         env LUMINOR_NATIVE_PARENT_NET="$(readlink /proc/self/ns/net)" \
@@ -75,6 +88,10 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
     printf 'udp_stage_diagnostic %s\n' "$udp_diagnostic"
     if [[ $shard_count != 8 ]]; then printf 'shard_count %s\n' "$shard_count"; fi
     if [[ $cdr_nice != 0 ]]; then printf 'cdr_nice %s\n' "$cdr_nice"; fi
+    if [[ -n $rc2_selected ]]; then
+        # Preserve os hashes, sem expor o caminho da release privada.
+        printf 'rc2_lib %s\n' "$(sha256sum "$rc2_selected" | cut -d ' ' -f 1)"
+    fi
     sha256sum "$here/run-full-sbc-native.sh" "$evidence/runner.sh" "$sipp" "$runtime/SHA256SUMS"
     sha256sum "$services"/{admin-bootstrap,cdr-spool,management-api,node-agent}
     sha256sum "$console/dist/index.html" "$console/node_modules/playwright/package.json"
@@ -94,6 +111,11 @@ mkdir -p "$root"/{repo,runtime,bin-lab,web,modules,browser/probe,evidence,shared
 install -d -m 0755 "$root/browser" "$root/browser/probe" "$root/modules"
 mount_ro "$repo" repo
 mount_ro "$runtime" runtime
+if [[ -n $rc2_selected ]]; then
+    install -d -m 0755 "$root/codec-lab"
+    touch "$root/codec-lab/selected.so"
+    mount_ro "$rc2_selected" codec-lab/selected.so
+fi
 mount_ro "$services" bin-lab
 mount_ro "$console/dist" web
 mount_ro "$console/node_modules" modules

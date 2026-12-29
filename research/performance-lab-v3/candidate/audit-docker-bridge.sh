@@ -30,8 +30,13 @@ record manifest sha256sum --strict --check manifest.sha256
 if ((failed)); then exit "$failed"; fi
 
 record delete python3 -B "$lab/multi-instance/audit_delete_rtp_counters.py" "$run/bridge"
+mode=$(python3 -B -c 'import json; print(json.load(open("result.json"))["mode"])')
 for sample in 1 2 3; do
-    record "payload-$sample" python3 -B "$lab/regression-tests/audit_pcma_payload.py" "$run/bridge" --sample "$sample"
+    if [[ $mode == standard || $mode == luminor ]]; then
+        record "payload-$sample" python3 -B "$lab/candidate/audit_codec_audio.py" "$run/bridge" --sample "$sample"
+    else
+        record "payload-$sample" python3 -B "$lab/regression-tests/audit_pcma_payload.py" "$run/bridge" --sample "$sample"
+    fi
 done
 record wire python3 -B "$lab/multi-instance/audit_p4_rtp_headers.py" "$run/bridge" "$run/wire"
 record result python3 -B - "$run/bridge/result.json" <<'PY'

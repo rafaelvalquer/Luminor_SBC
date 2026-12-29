@@ -202,8 +202,9 @@ def main():
     if clock_enabled not in {"0", "1"} or (clock_enabled == "1" and wire_enabled != "1"):
         raise SystemExit("O sidecar de relógio aceita 0 ou 1 e precisa da captura contínua de referência.")
     if wire_enabled == "1":
-        if sys.argv[sys.argv.index("--mode") + 1] not in P4_CODEC_BY_MODE:
-            raise SystemExit("A captura contínua exige um perfil P4 sem transcodificação.")
+        mode = sys.argv[sys.argv.index("--mode") + 1]
+        if mode not in P4_CODEC_BY_MODE and not ("--p4-transcoding" in sys.argv and mode in ("standard", "luminor")):
+            raise SystemExit("A captura contínua exige um perfil P4 suportado.")
         calls = int(sys.argv[sys.argv.index("--calls") + 1])
         window = int(sys.argv[sys.argv.index("--window") + 1])
         wire_format = os.environ.get("LUMINOR_DOCKER_WIRE_FORMAT", "raw")

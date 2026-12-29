@@ -39,6 +39,10 @@ CODEC_PROFILE = {
     "G729": {"pt": 18, "extension": "g729", "suffix": "g729", "rtpmap": "G729/8000"},
 }
 P4_CODEC_BY_MODE = {"bridge": "PCMA", "passthrough_g711": "PCMU", "passthrough_g729": "G729"}
+RC2_ELF_SHA256 = {
+    "reference": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+    "optimized": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+}
 RTP_20MS_BYTES = {"PCMA": 160, "PCMU": 160, "G729": 20}
 UAC_IP = "192.168.56.10"
 SBC_IP = "192.168.56.20"

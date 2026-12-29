@@ -10,7 +10,7 @@ import re
 
 from audit_p4 import replay_window
 from run import digest
-from scenarios import P4_CODEC_BY_MODE
+from scenarios import P4_CODEC_BY_MODE, RC2_ELF_SHA256
 
 
 GATES = {"manifest", "delete", "payload-1", "payload-2", "payload-3", "wire", "result"}
@@ -140,8 +140,14 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
         reject_observed_host_contention(run / "host-observations.tsv", result["window"],
                                         require_coverage=require_host_coverage)
     wire = read_json(audit / "wire.out")
-    codec = P4_CODEC_BY_MODE.get(result.get("mode"))
-    if (codec is None or wire.get("codec", "PCMA") != codec
+    mode = result["mode"]
+    codec = P4_CODEC_BY_MODE.get(mode)
+    peer_codec = None
+    if mode in ("standard", "luminor"):
+        codec, peer_codec = "PCMA", "G729"
+        if not native or result["p4"].get("peer_codec") != peer_codec or "p4_full_services" not in result:
+            raise ValueError(f"{audit}: transcoding exige o Perfil F nativo completo")
+    if (codec is None or wire.get("codec", "PCMA") != codec or wire.get("peer_codec") != peer_codec
             or bool(result["environment"]["dockerenv"]) == native
             or wire["scope"] != "p4_bridge_wire_rtp_headers_only" or wire["status"] != "PASS"
             or wire["inputs_sha256"]["bridge"]["result.json"] != digest(bridge_path)):
@@ -154,6 +160,14 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
 
     runtime = result["p4"]["loaded_runtime"]
     instances = len(runtime)
+    if peer_codec:
+        library = result["parameters"]["rc2_lib"]
+        variant = "reference" if mode == "standard" else "optimized"
+        expected = RC2_ELF_SHA256[variant]
+        if (instances != 1 or not library or result["hashes_inputs"].get("rc2_lib") != expected
+                or any(row.get("rc2_lib_sha256") != expected or library not in row["loaded_libraries"]
+                       for row in runtime.values())):
+            raise ValueError(f"{audit}: biblioteca RC.2 selecionada não comprovada no RTPengine")
     if instances not in (1, 2, 4):
         raise ValueError(f"{audit}: topologia fora do orçamento de quatro CPUs")
     cpu, observed, delta = replay_window(run, result, instances, verify_cgroups=True)
@@ -257,9 +271,26 @@ def inspect(audit, *, require_host_coverage=False, require_clock=False):
     }, identity
 
 
-def compare(arms):
+def codec_variant_identity(identity):
+    profile = identity["profile"]
+    return {
+        **identity, "mode": "transcoding",
+        "runtime": {key: value for key, value in identity["runtime"].items() if key != "rc2_lib"},
+        "profile": {**profile, "mode_spec": {
+            key: value for key, value in profile["mode_spec"].items() if key not in ("rc2_engine", "ng_port")
+        }},
+    }
+
+
+def compare(arms, *, codec_variants=False):
     (first, first_identity), (second, second_identity) = arms
-    differences = sorted(key for key in first_identity if first_identity[key] != second_identity[key])
+    if codec_variants:
+        if ({first["mode"], second["mode"]} != {"standard", "luminor"}
+                or first["instances"] != 1 or second["instances"] != 1):
+            raise ValueError("o par RC.2 exige Standard e Luminor nativos com uma instância cada")
+        first_identity, second_identity = map(codec_variant_identity, (first_identity, second_identity))
+    differences = sorted(key for key in first_identity.keys() | second_identity.keys()
+                         if first_identity.get(key) != second_identity.get(key))
     if differences:
         raise ValueError(f"perfis diferentes entre as rodadas: {', '.join(differences)}")
     for field in ("docker_image", "tested_source_sha256"):
@@ -274,14 +305,15 @@ def compare(arms):
         raise ValueError("proveniência diferente entre as rodadas: postgres_tmp_mib")
     if first.get("postgres_long_snapshot", False) != second.get("postgres_long_snapshot", False):
         raise ValueError("proveniência diferente entre as rodadas: postgres_long_snapshot")
-    if {first["instances"], second["instances"]} not in ({1, 2}, {1, 4}):
+    if not codec_variants and {first["instances"], second["instances"]} not in ({1, 2}, {1, 4}):
         raise ValueError("o par exige o controle 1×4 e uma candidata 2×2 ou 4×1")
     if datetime.fromisoformat(first["end"]) > datetime.fromisoformat(second["start"]):
         raise ValueError("rodadas sobrepostas ou fora de ordem cronológica")
     for field in ("active_calls_avg", "caps", "ng_packets_per_second"):
         if abs(first[field] / second[field] - 1) > 0.01:
             raise ValueError(f"diferença superior a 1% na carga entregue: {field}")
-    control, candidate = sorted((first, second), key=lambda row: row["instances"])
+    order = (lambda row: row["mode"] != "standard") if codec_variants else (lambda row: row["instances"])
+    control, candidate = sorted((first, second), key=order)
     return 100 * (candidate["cpu_us_per_packet"] / control["cpu_us_per_packet"] - 1)
 
 
@@ -292,7 +324,10 @@ def main():
                         help="exige observações do host antes, durante e depois da janela sustentada")
     parser.add_argument("--require-clock", action="store_true",
                         help="exige replay monotônico vinculado ao PCAP original em cada braço")
+    parser.add_argument("--codec-variants", action="store_true", help="Compara Standard e Luminor no mesmo Perfil F 1×4.")
     args = parser.parse_args()
+    if args.codec_variants and len(args.audits) != 2:
+        parser.error("--codec-variants exige dois braços")
     if len(args.audits) not in (1, 2):
         parser.error("use um braço para revisar CPU/NG ou dois para comparar topologias")
     try:
@@ -308,9 +343,10 @@ def main():
             "arms": [row for row, _ in arms],
         }
         if len(arms) == 2:
-            control, candidate = sorted(report["arms"], key=lambda row: row["instances"])
+            order = (lambda row: row["mode"] != "standard") if args.codec_variants else (lambda row: row["instances"])
+            control, candidate = sorted(report["arms"], key=order)
             prefix = "dual" if candidate["instances"] == 2 else "candidate"
-            report[f"{prefix}_cpu_delta_percent"] = compare(arms)
+            report[f"{prefix}_cpu_delta_percent"] = compare(arms, codec_variants=args.codec_variants)
             report[f"{prefix}_minus_control_selected_busy_pp"] = (
                 candidate["host_selected_busy_pct"] - control["host_selected_busy_pct"]
             )

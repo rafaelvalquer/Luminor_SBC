@@ -168,6 +168,22 @@ class DockerPairTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "controle 1×4"):
             compare((quad, (dict(control[0], instances=2), control[1])))
 
+    def test_compares_verified_rc2_variants_without_ignoring_the_rest_of_the_runtime(self):
+        first, second = (row for row, _ in self.arms())
+        pair = tuple((dict(row, instances=1, mode=mode), {
+            "mode": mode, "runtime": {"rtpengine": "shared", "rc2_lib": variant},
+            "profile": {"mode_spec": {"rc2_engine": variant, "ng_port": port,
+                                      "uac_codec": "PCMA", "uas_codec": "G729"}},
+        }) for row, mode, variant, port in (
+            (first, "luminor", "optimized", 22231), (second, "standard", "reference", 22230),
+        ))
+        self.assertAlmostEqual(compare(pair, codec_variants=True), -20.0)
+        with self.assertRaisesRegex(ValueError, "perfis diferentes"):
+            compare(pair)
+        pair[1][1]["runtime"]["rtpengine"] = "changed"
+        with self.assertRaisesRegex(ValueError, "runtime"):
+            compare(pair, codec_variants=True)
+
     def test_requires_same_postgres_image_when_recorded(self):
         first, second = self.arms()
         representative = (dict(first[0], postgres_image="a"), first[1])

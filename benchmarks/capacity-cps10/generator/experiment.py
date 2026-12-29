@@ -607,6 +607,8 @@ def main() -> int:
                         help="rodada curta de qualificação do gerador (não homologa capacidade)")
     parser.add_argument("--p4-instances", type=int, choices=(1, 2, 4, 8),
                         help="triagem Bridge P4 com quatro ou oito shards e reserva fixa de mídia")
+    parser.add_argument("--p4-transcoding", action="store_true",
+                        help="Qualificação Standard ou Luminor no Perfil F 1×4.")
     parser.add_argument("--p4-cdr-nice", type=int, choices=(0, 5), default=0,
                         help="Prioridade nice do CDR spool no G.729 completo 4×1.")
     parser.add_argument("--p4-full-services", action="store_true",
@@ -728,9 +730,16 @@ def main() -> int:
             parser.error("informe um arquivo de observador sem espaços ou dois-pontos no caminho")
     spec = scenarios.MODES[mode]
     p4_layout = None
-    if args.p4_full_services and (mode not in P4_MODES or args.p4_instances not in (1, 2, 4)
+    if args.p4_transcoding and (
+        mode not in ("standard", "luminor") or not args.p4_full_services or args.p4_instances != 1
+        or (args.calls, args.window, args.caps) != (200, 60, 10) or args.p4_native_selection
+        or not args.rc2_lib or not args.g729_lib or args.bridge_engine_sched
+    ):
+        parser.error("--p4-transcoding exige Standard/Luminor completo 1×4, c200/60 s a 10 CAPS e bibliotecas verificadas")
+    p4_mode = mode in P4_MODES or args.p4_transcoding
+    if args.p4_full_services and (not p4_mode or args.p4_instances not in (1, 2, 4)
                                   or args.p4_native_selection or len(parse_cpus(args.sbc_cpus)) != 4):
-        parser.error("--p4-full-services exige P4 por trunk sem transcodificação com quatro CPUs do SBC")
+        parser.error("--p4-full-services exige P4 por trunk com quatro CPUs do SBC e um perfil suportado")
     if args.p4_cdr_nice and (mode != "passthrough_g729" or not args.p4_full_services
                              or args.p4_instances != 4 or args.caps != 10 or args.bridge_engine_sched):
         parser.error("--p4-cdr-nice exige G.729 completo 4×1 a 10 CAPS sem sonda de escalonamento")
@@ -753,11 +762,11 @@ def main() -> int:
     if args.p4_port_reserve_pct != 25 and args.p4_instances is None:
         parser.error("--p4-port-reserve-pct exige --p4-instances")
     if args.p4_instances is not None:
-        if (mode not in P4_MODES or not args.exploration or args.qualification or tuning
+        if (not p4_mode or not args.exploration or args.qualification or tuning
                 or args.expect_poller_threads is not None
                 or args.capture != "sip" or args.rtp_capture != "sample" or args.rtp_sample_count != 3
                 or not args.keep_full_pcap):
-            parser.error("P4 exige encaminhamento sem transcodificação, modo exploratório, "
+            parser.error("P4 exige perfil suportado, modo exploratório, "
                          "captura SIP integral e três amostras RTP")
         p4_dir = HERE.parents[2] / "research/performance-lab-v3/multi-instance"
         sys.path.insert(0, str(p4_dir))
@@ -769,6 +778,12 @@ def main() -> int:
         from audit_pcma_payload import audit as audit_p4_payload
         p4_codec = spec["uac_codec"]
         p4_media = scenarios.CODEC_PROFILE[p4_codec]
+        p4_peer = {}
+        if args.p4_transcoding:
+            peer = scenarios.CODEC_PROFILE[spec["uas_codec"]]
+            p4_peer = {"peer_payload_type": peer["pt"], "peer_rtpmap": peer["rtpmap"]}
+            sys.path.insert(0, str(p4_dir.parent / "candidate"))
+            from audit_codec_audio import audit_transcoded_sample
         relay_cpus = parse_cpus(args.sbc_cpus)
         if args.p4_rotate_relay_cpus:
             relay_cpus = relay_cpus[1:] + relay_cpus[:1]
@@ -813,10 +828,10 @@ def main() -> int:
     if args.p5_veth_drain:
         rtp_quiet_ms = P5_VETH_DRAIN_MS
     if args.p4_rtp_quiet:
-        if (mode not in P4_MODES or not p4_layout or args.p5_veth_drain
+        if (not p4_mode or not p4_layout or args.p5_veth_drain
                 or media_frames < 1 or abs(call_duration_s * 50 - media_frames) > 1e-9
                 or args.window <= call_duration_s + P4_RTP_QUIET_MS / 1000 + 1):
-            parser.error("--p4-rtp-quiet exige P4 sem transcodificação, mídia em múltiplos de 20 ms e janela que cubra diálogos completos")
+            parser.error("--p4-rtp-quiet exige P4, mídia em múltiplos de 20 ms e janela que cubra diálogos completos")
         rtp_quiet_ms = P4_RTP_QUIET_MS
     rc2 = spec["rc2_engine"] is not None
     if rc2 and args.rc2_lib is None:
@@ -912,6 +927,10 @@ def main() -> int:
     g729_lib = args.g729_lib or (args.runtime / "lib/libbcg729.so.0")
     if g729_lib.exists():
         hashes_inputs["g729_encoder_lib"] = digest(g729_lib)
+    if args.p4_transcoding:
+        if (hashes_inputs.get("rc2_lib") != scenarios.RC2_ELF_SHA256[spec["rc2_engine"]]
+                or hashes_inputs.get("g729_encoder_lib") != "3c8586e46fc25e4cfb5a7d4ad76c0861e45116e8960c8541005dda8c29810c2d"):
+            raise SystemExit("artefato RC.2 ou encoder de fixture não corresponde ao histórico verificado")
     result["hashes_inputs"] = hashes_inputs
 
     if not generator_prefix:
@@ -966,7 +985,7 @@ def main() -> int:
     # Configuração OpenSIPS
     profile_path = out / "profile.json"
     engine_value = None
-    if rc2:
+    if rc2 and not args.p4_transcoding:
         engine_value = "standard" if spec["rc2_engine"] == "reference" else "luminor_optimized"
     write_profile(profile_path, engine_value, shards)
     modules_dir = args.runtime / "modules"
@@ -975,13 +994,21 @@ def main() -> int:
         relay_line = ('$rtp_relay = "replace-origin replace-session-connection '
                       f'codec-mask-PCMA codec-transcode-G729";')
     compile_sbc_config(args.compile_trunks, profile_path, out / "opensips.raw.cfg", out / "opensips.cfg",
-                       modules_dir, rc2, relay_line)
+                       modules_dir, rc2 and not args.p4_transcoding, relay_line)
     if p4_layout:
         cfg_path = out / "opensips.cfg"
-        cfg_path.write_text(p4_layout.render(cfg_path.read_text(encoding="utf-8")), encoding="utf-8")
+        config = cfg_path.read_text(encoding="utf-8")
+        if args.p4_transcoding:
+            from bridge_config import ENGAGE
+            if config.count(ENGAGE) != 1:
+                raise RuntimeError("âncora para ativação do transcoding P4 ausente ou ambígua")
+            config = config.replace(ENGAGE, f"    {relay_line}\n{ENGAGE}", 1)
+        cfg_path.write_text(p4_layout.render(config), encoding="utf-8")
         result["p4"] = p4_layout.evidence()
         result["p4"]["port_reserve_pct"] = args.p4_port_reserve_pct
-    if rc2:
+        if args.p4_transcoding:
+            result["p4"]["peer_codec"] = spec["uas_codec"]
+    if rc2 and not args.p4_transcoding:
         # O modulo rtpengine faz health-check de todos os sockets declarados.
         # Remove o socket RC.2 nao utilizado nesta rodada para nao desabilitar
         # o modulo quando a instancia inativa nao responde.
@@ -1226,6 +1253,11 @@ def main() -> int:
                     raise RuntimeError(f"executável do RTPengine divergente no NG {daemon.ng_port}")
                 loaded_runtime[daemon.ng_port] = {"executable_sha256": executable_sha256,
                                                   "loaded_libraries": mapped_shared_libraries(pid)}
+                if args.p4_transcoding:
+                    library = str(args.rc2_lib.resolve(strict=True))
+                    if library not in loaded_runtime[daemon.ng_port]["loaded_libraries"]:
+                        raise RuntimeError("biblioteca RC.2 selecionada ausente dos mapas RTPengine")
+                    loaded_runtime[daemon.ng_port]["rc2_lib_sha256"] = digest(Path(library))
                 if udp_stage is not None:
                     loaded = str(udp_stage.library) in loaded_runtime[daemon.ng_port]["loaded_libraries"]
                     if loaded != (daemon.ng_port == udp_target_ng):
@@ -1896,7 +1928,8 @@ def main() -> int:
                     raise ValueError("captura P4 sem contagem e descartes verificáveis")
                 result["p4"]["wire"] = audit_p4_wire(
                     pcap_path, p4_layout, shards, calls_per_shard, p4_capture_marker,
-                    expected_packets=counts[0], payload_type=p4_media["pt"], rtpmap=p4_media["rtpmap"])
+                    expected_packets=counts[0], payload_type=p4_media["pt"], rtpmap=p4_media["rtpmap"],
+                    **p4_peer)
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 result["p4"]["wire_error"] = str(exc)
         # Mantém amostra pequena no Git e remove o PCAP integral (ou preserva se pedido).
@@ -1987,6 +2020,10 @@ def main() -> int:
                     < sample["end_epoch"] <= window_start + (index + 1) * third):
                 continue
             try:
+                if args.p4_transcoding:
+                    media_proof.update(audit_transcoded_sample(
+                        out, result, sample, result["p4"].get("wire", {}).get("media_sessions", [])))
+                    continue
                 rows = audit_p4_payload(out / path, result["parameters"]["shards"],
                                         stream_delays=True, codec=p4_codec, window=sample.get("payload_window_epoch"))
                 media_proof["rows"] = rows
@@ -2233,6 +2270,8 @@ def main() -> int:
         if p4_layout.native:
             observed_min = result.get("system", {}).get("ng_max", {}).get("sessions_min") or 0
             counters_ok &= observed_min >= math.ceil(0.9 * args.calls)
+        if args.p4_transcoding:
+            counters_ok &= (row.get("ng_transcoded_max") or 0) >= 2 * args.calls
         proof["counters_verified"] = counters_ok
         positive = any(row.get("count", 0) > 0 or
                        (row.get("statistics", {}).get("currentstatistics", {}).get("sessionsown") or 0) > 0

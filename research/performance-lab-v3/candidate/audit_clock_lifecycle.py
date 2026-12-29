@@ -10,7 +10,7 @@ import sys
 import zlib
 
 from run import digest
-from scenarios import CODEC_PROFILE, P4_CODEC_BY_MODE, SBC_IP
+from scenarios import CODEC_PROFILE, SBC_IP
 from sharding import Shard
 from rtp_analysis import _iter_pcap
 
@@ -142,7 +142,7 @@ def payload_replay(bridge, result, sessions, codec):
     return proof
 
 
-def reuse_wire_report(run, result, captured, window, count, recorder_hashes, codec, report_path):
+def reuse_wire_report(run, result, captured, window, count, recorder_hashes, codec, report_path, *, peer_codec=None):
     """Reusa o replay de cabeçalhos somente se os dois mapas de mídia coincidirem."""
     if report_path is None:
         return None
@@ -154,13 +154,15 @@ def reuse_wire_report(run, result, captured, window, count, recorder_hashes, cod
     report = json.loads(report_path.read_bytes())
     original_hashes = {"capture.pcap": result["capture_file"]["sha256"], "result.json": digest(run / "bridge/result.json")}
     if (report["status"] != "PASS" or report["scope"] != "p4_bridge_wire_rtp_headers_only"
-            or report["codec"] != codec or report["records"] != count or tuple(report["window_epoch"]) != window
+            or report["codec"] != codec or report.get("peer_codec") != peer_codec
+            or report["records"] != count or tuple(report["window_epoch"]) != window
             or report["inputs_sha256"] != {"bridge": original_hashes, "recorder": recorder_hashes}):
         raise ValueError("o replay RTP fornecido diverge dos insumos da rodada")
     return report
 
 
-def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *, validate_payload=False, wire_report=None):
+def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *, validate_payload=False,
+                 wire_report=None, peer_codec=None):
     # Use the original wall timestamp of each matched control packet for RTP association.
     # NG and SIP causality have already been verified on the monotonic timeline.
     wall = {frame: timestamp / 1e9 for timestamp, frame in pcap_records(
@@ -186,15 +188,17 @@ def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *
     if len(sessions) != len(media_sessions) or len(captured) != len(media_sessions):
         raise ValueError("O vínculo dos DELETEs precisa ser único no eixo usado pelo auditor.")
     packets = (((timestamp - origin) / 1e9, frame, 1) for timestamp, frame in records)
-    counters = reconcile(packets, sessions, codec=f"{codec}/8000".encode())
+    peer_label = f"{peer_codec}/8000".encode() if peer_codec else None
+    counters = reconcile(packets, sessions, codec=f"{codec}/8000".encode(), peer_codec=peer_label)
     measured = result["window"]
     window = (measured["start_epoch"], measured["end_epoch"])
     count, hashes, interval, capture = recorder_evidence(run / "wire")
     marker_frames = {BEGIN: records[0][1], END: records[-1][1]}
-    headers = reuse_wire_report(run, result, captured, window, count, hashes, codec, wire_report)
+    headers = reuse_wire_report(run, result, captured, window, count, hashes, codec, wire_report, peer_codec=peer_codec)
     reused = headers is not None
     if not reused:
-        headers = audit_headers(_iter_pcap(capture, strict_records=True), captured, window, count, interval, codec=codec,
+        headers = audit_headers(_iter_pcap(capture, strict_records=True), captured, window, count, interval,
+                                codec=codec, peer_codec=peer_codec,
                                 quiet_frames=result["schedule"].get("p4_quiet_media_frames_per_direction"),
                                 marker_frames=marker_frames)
     markers = [wall[records[0][1]], wall[records[-1][1]]]
@@ -206,7 +210,15 @@ def media_replay(run, result, sidecar, records, origin, media_sessions, codec, *
               "recorder_sha256": hashes,
               "status": "PASS" if not counters["differences"] and headers["status"] == "PASS" else "FAIL"}
     if validate_payload:
-        report["payload_samples"] = payload_replay(run / "bridge", result, list(captured.values()), codec)
+        if peer_codec:
+            from audit_codec_audio import audit_transcoded_sample
+            samples = result["rtp_samples"]
+            if len(samples) != 3:
+                raise ValueError("A prova de áudio transcodificado exige os três recortes.")
+            report["payload_samples"] = [audit_transcoded_sample(run / "bridge", result, sample, list(captured.values()))
+                                         for sample in samples]
+        else:
+            report["payload_samples"] = payload_replay(run / "bridge", result, list(captured.values()), codec)
         if not all(sample["complete"] for sample in report["payload_samples"]):
             report["status"] = "FAIL"
     if reused:
@@ -230,7 +242,14 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
                             {int(port): count for port, count in p4["calls_target_by_ng_port"].items()},
                             p4["selection"] == "opensips_native")
     shards = [Shard(**row) for row in result["parameters"]["shards"]]
-    codec = P4_CODEC_BY_MODE[result["mode"]]
+    from audit_delete_rtp_counters import media_codecs
+    label, peer_label = media_codecs(result)
+    codec = label.decode().removesuffix("/8000")
+    peer_codec = peer_label.decode().removesuffix("/8000") if peer_label else None
+    peer_options = {}
+    if peer_codec:
+        peer = CODEC_PROFILE[peer_codec]
+        peer_options = {"peer_payload_type": peer["pt"], "peer_rtpmap": peer["rtpmap"]}
     media = CODEC_PROFILE[codec]
     expected = result["schedule"]["calls_per_shard"]
     if len(expected) != len(shards) or len(expected) != layout.shard_count:
@@ -254,7 +273,7 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
     packets = (((timestamp - origin) / 1e9, frame, 1) for timestamp, frame in records)
     lifecycle = audit_records(packets, layout, shards, expected, END, expected_packets=report["packets"],
                               payload_type=media["pt"], rtpmap=media["rtpmap"], marker_port=MARKER_PORT,
-                              marker_source_port=None, include_bye_frames=include_media)
+                              marker_source_port=None, include_bye_frames=include_media, **peer_options)
     sessions = lifecycle.pop("media_sessions")
     output = {
         "status": "PASS", "scope": "p4_sip_ng_lifecycle_monotonic_only",
@@ -273,7 +292,8 @@ def replay(run, *, include_media=False, allow_independent_sip_ties=False, bind_o
         output["cdr_origins"] = reconcile_origins(bridge.parent, result, cdr_packets, len(sessions), hashes)
     if include_media:
         output["supplemental_media"] = media_replay(run, result, control, records, origin, sessions, codec,
-                                                    validate_payload=validate_payload, wire_report=wire_report)
+                                                    validate_payload=validate_payload, wire_report=wire_report,
+                                                    peer_codec=peer_codec)
     if bind_original:
         output["original_capture_binding"] = binding
         window = result["window"]

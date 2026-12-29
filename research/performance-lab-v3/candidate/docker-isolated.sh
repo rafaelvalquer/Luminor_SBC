@@ -46,7 +46,9 @@ if [[ $profile == standard-c16 && $# == 1 ]]; then
     window=30
     mode_args=(--mode standard --rtpengine-threads 4 --rtpengine-poller-size 128
         --rc2-lib /codec/libbcg729.so.0 --g729-lib /codec/libbcg729.so.0)
-elif [[ ( $# == 4 || $# == 5 ) && ( $profile == bridge || $profile == passthrough_g711 || $profile == passthrough_g729 ) ]]; then
+elif [[ ( $# == 4 || $# == 5 ) &&
+        ( $profile == bridge || $profile == passthrough_g711 || $profile == passthrough_g729 ||
+          $profile == standard || $profile == luminor ) ]]; then
     calls=$2
     window=$3
     instances=$4
@@ -55,6 +57,12 @@ elif [[ ( $# == 4 || $# == 5 ) && ( $profile == bridge || $profile == passthroug
     ((calls >= shard_count && calls <= 4000 && calls % shard_count == 0 && window >= 30 && window <= 1800))
     mode_args=(--mode "$profile" --p4-instances "$instances" --shards "$shard_count")
     if [[ $full == 1 ]]; then mode_args+=(--p4-full-services); fi
+    if [[ $profile == standard || $profile == luminor ]]; then
+        [[ $machine == ryzen-wsl2-native && $full == 1 && $calls == 200 && $window == 60 &&
+            $instances == 1 && $caps == 10 && $sched_diagnostic == 0 && -r /codec-lab/selected.so ]]
+        mode_args+=(--p4-transcoding --rc2-lib /codec-lab/selected.so
+            --g729-lib /usr/lib/x86_64-linux-gnu/libbcg729.so.0)
+    fi
     cdr_nice=${LUMINOR_DOCKER_P4_CDR_NICE:-0}
     if [[ $cdr_nice != 0 ]]; then
         [[ $cdr_nice == 5 && $full == 1 && $profile == passthrough_g729 && $instances == 4 &&
