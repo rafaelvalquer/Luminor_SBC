@@ -18,6 +18,10 @@ ao final dela.
 
 ## Checkpoint Codex
 
+O reuso opcional do relatório RTP exige o mesmo mapa de mídia e o SHA-256 dos dois quadros Ethernet de cobertura. Relatório histórico sem a prova executa o replay completo. Divergência de quadro, enlace ou timestamp invalida a evidência fornecida. Passaram 37 testes Linux e revisão independente. Os replays ativos permanecem nas revisões de origem. [Implementação](https://github.com/rafaelvalquer/Luminor_SBC/commit/c6892699)
+
+O replay de paridade do auditor otimizado foi iniciado na sessão 83502, isolado na CPU 8 e com prioridade de I/O ociosa. Usa a captura já aprovada do G.729 c1640/300 s e o relatório histórico conferido por hash. O próximo passo da qualificação é confirmar a comparação byte a byte. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
+
 O auditor de cabeçalhos RTP reduziu a mediana de CPU do processo de 4,8593 s para 3,63185 s em oito passagens balanceadas sobre uma captura sintética de 640.002 registros e 320 direções estáveis. Os relatórios coincidiram também nos controles de perda, reordenação, duplicação e pausa de mídia. Passaram 36 testes na base da campanha e uma revisão independente. A redução de 25,26% mede apenas o verificador offline. A sessão 18982 continua com o auditor original. A candidata precisa reproduzir o relatório de uma captura real de referência antes da próxima campanha. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 O pacote experimental `2c57e292` prepara o opt-in c1640 com os quatro pools e o mapa de trunks da carga nativa. A guarda exige o marcador no disco de entrada, a admissão selada e o spool em nice 5 com o executável, os argumentos e o socket EVI verificados. A mesma invocação deve atravessar a partida e a abertura. O perfil 1×4 de retorno continuou idêntico na comparação byte a byte. Passaram 46 testes Linux e duas builds Debian idênticas. A VM ainda precisa comprovar instalação, transição, CDR e rollback. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)

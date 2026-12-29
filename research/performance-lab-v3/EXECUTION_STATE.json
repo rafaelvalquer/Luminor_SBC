@@ -1606,7 +1606,30 @@
       "duplication",
       "media_pause"
     ],
-    "current_audit_unchanged": 18982
+    "current_audit_unchanged": 18982,
+    "real_parity": {
+      "classification": "RUNNING",
+      "session": 83502,
+      "audit_cpu": 8,
+      "source_case": "LuminorP7Recovery:/var/tmp/luminor-native-perf.ZdUoSOis/g729-c1640-w300-4x1-rc1-admission-20261229-130227",
+      "historical_report_sha256": "98771ef6df910b57b9139c48d9a7a4eafa922ba7a3432d850f9bd00a9c136c76",
+      "artifact_directory": "LuminorP7Recovery:/var/tmp/luminor-rc1-header-parity.cHgpJyvV",
+      "expected_records": 153897602
+    }
+  },
+  "rc1_auditor_marker_binding_reuse": {
+    "classification": "OFFLINE_PASS",
+    "revision": "c6892699419d231508918815c0f61b9283c0ea48",
+    "linux_tests_passed": 37,
+    "independent_review": "PASS",
+    "same_projected_media_map_required": true,
+    "whole_frame_sha256_and_ethernet_linktype": true,
+    "missing_historical_marker_identity": "FULL_REPLAY",
+    "wrong_marker_identity_or_timestamp": "REJECT",
+    "active_sessions_unchanged": [
+      18982,
+      83502
+    ]
   },
   "rc1_g729_sustained_30min": {
     "classification": "EXECUTOR_PASS_INDEPENDENT_AUDIT_RUNNING",
