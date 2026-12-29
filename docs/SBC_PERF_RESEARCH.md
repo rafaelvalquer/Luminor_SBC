@@ -18,6 +18,8 @@ ao final dela.
 
 ## Checkpoint Codex
 
+A revisão `a9fbd6f4` permite executar a prova G.729 de 30 minutos a 10 CAPS com admissão selada, quatro vCPUs e os pools do patamar escolhido. As 40 regressões offline passaram. A carga longa depende do replay c1640, que já confirmou o manifesto, os contadores de DELETE e os três recortes de payload. [Lançador](https://github.com/rafaelvalquer/Luminor_SBC/commit/a9fbd6f4)
+
 A Hostinger passou no preflight de disco, exclusividade e execução do wrapper SIPp 3.7.7. Em 30 s sem carga, as quatro vCPUs efetivas da sessão SSH tiveram steal de 0 a 0,067%, sem quota de CPU na hierarquia observada. A comparação 4×1 exige um gerador externo qualificado, pois essas quatro vCPUs correspondem ao orçamento exclusivo do SBC no Ryzen. A suíte retida contém o executor de tráfego misto. O executor monomodo da RC.1 ainda precisa ser disponibilizado para o ensaio. No Ryzen, os dois monitores e a reconstrução do selo c1640 passaram. O replay independente da mídia segue em fila. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)
 
 A limpeza autorizada na Hostinger removeu quatro imagens temporárias de VM de ensaios concluídos. O volume de `/var/tmp` passou de 914.532 para 8.938.212 KiB livres. O espaço agora supera os 2.319 MiB exigidos pelo Perfil F. A qualificação do gerador e a comparação com orçamento equivalente continuam pendentes. [Manifesto](../research/performance-lab-v3/EXECUTION_STATE.json)

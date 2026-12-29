@@ -1494,6 +1494,16 @@
       "corrected_audit_rtp_directional_p99_ms": 20.744
     }
   },
+  "rc1_g729_sustained_30min": {
+    "classification": "PREPARED_OFFLINE_PENDING_C1640_VERDICT",
+    "revision": "a9fbd6f4fa486877bb83487f75dc1d163b293024",
+    "qualified_short_window_calls": 1500,
+    "candidate_short_window_calls_under_audit": 1640,
+    "window_seconds": 1800,
+    "caps": 10,
+    "cpus_sbc": 4,
+    "unit_tests_passed": 40
+  },
   "rc1_g729_sealed_c1640": {
     "classification": "PASS_EXECUTOR_PENDING_INDEPENDENT_AUDIT",
     "revision": "a6d34a019786f63a12fc632cc25160982ca692b3",
@@ -1507,6 +1517,8 @@
     "unit_tests_passed": 40,
     "executor_session": 41697,
     "audit_session": 31951,
+    "audit_directory": "audit.6yWBZzrT",
+    "audit_gates_passed": ["manifest", "delete", "payload-1", "payload-2", "payload-3"],
     "host_coverage": "PASS_LOCAL_AND_EXTERNAL",
     "rc1_seal_audit": "PASS",
     "calls_completed": 4692,
