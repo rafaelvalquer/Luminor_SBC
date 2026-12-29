@@ -182,7 +182,7 @@ def main():
         captures = captures[args.sample - 1:args.sample]
     if result.get("p4", {}).get("peer_codec") == "G729":
         sessions = result["p4"]["wire"]["media_sessions"]
-        samples = [audit_transcoded_sample(args.run, sample, sessions) for sample in captures]
+        samples = [audit_transcoded_sample(args.run, result, sample, sessions) for sample in captures]
         complete = bool(samples) and all(sample["complete"] for sample in samples)
         print(json.dumps({"status": "PASS" if complete else "FAIL", "captures": samples}, indent=2))
         return int(not complete)
