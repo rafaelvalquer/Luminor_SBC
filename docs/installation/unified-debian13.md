@@ -622,7 +622,7 @@ Em 14/12/2026, o executor `lab/verify-unified-clean-debian.sh` chamou o instalad
 - O PostgreSQL armazenou cinco marcos de CDR e dez mensagens Ladder, cinco em cada perna. O Chrome autenticou no console instalado, exibiu as dez linhas do Ladder e três entradas do CDR da mesma chamada e confirmou o logout.
 - O guest e o proxy descartáveis foram encerrados. O SBC e o gerador do ensaio de 72 horas continuaram ativos, com os mesmos horários de início.
 
-O bundle validado usou o Alpha de `4d09b71570165d6710b84caa2234456d39fb34f2`, OpenSIPS e módulos de autenticação `3.6.10-1`, módulos Luminor `0.1.0~lab2`, pacotes de RTPengine e configuração `0.1.0~pilot1`, daemon Debian `12.5.1.31-1`, CDR e SIP Ladder `0.1.0~unified1` e PostgreSQL `17.12-0+deb13u1`. A homologação integral ainda depende do conjunto final de pacotes e dos demais itens da [matriz](../../TEST_MATRIX.md#rastreabilidade-da-definition-of-done).
+O bundle validado usou o Alpha de `4d09b71570165d6710b84caa2234456d39fb34f2`, OpenSIPS e módulos de autenticação `3.6.10-1`, módulos Luminor `0.1.0~lab2`, pacotes de RTPengine e configuração `0.1.0~pilot1`, daemon Debian `12.5.1.31-1`, CDR e SIP Ladder `0.1.0~unified1` e PostgreSQL `17.12-0+deb13u1`. A homologação integral ainda depende do conjunto final de pacotes e dos demais itens da [matriz](../../TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010).
 
 | Arquivo da validação | SHA-256 |
 | --- | --- |

@@ -17,6 +17,8 @@ Os critérios de cada fase e da homologação continuam definidos no plano mestr
 
 ## Finalização da v0.1.0
 
+A W2 v5, manifesto `53499f7a`, é a distribuição interna em qualificação. O Ryzen já confirmou instalação, chamadas, publicação, restauração e reboot. O ensaio integral externo depende do volume ext4 dedicado em uma das VPS, e a P5 mantém o critério residual de concorrência. [Relatório da W2 v5](docs/installation/v0.1.0-qualification-report.md#estado-da-candidata-w2-v5) · [Matriz da seção 50](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
+
 O manifesto de bancada `56ce1736` confirmou instalação, publicação e rollback PCMA ↔ Opus com histórico de codec por perna. O destino limpo recuperou o mesmo histórico. O arquivo com recuperação e os SBOMs têm hashes próprios e os 32 pacotes Debian têm evidência de licença. O manifesto `61214f6e` confirmou a causa de recusa de transcodificação no histórico da tentativa e a chamada PCMA de controle após rollback. A prova do backup e restauração com o fato `mf1` real está na P8. [Composição e provas](docs/installation/v0.1.0-qualification-report.md#composição-de-bancada-com-histórico-de-codecs) · [Histórico de recusas](docs/development/call-health-intelligence.md#recusa-inicial-de-transcodificação-no-histórico)
 
 Acompanhe o estado da composição e os bloqueios no [status](PROJECT_STATUS.md) e use a [matriz da seção 50](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010) para fechar o cenário integral. As referências históricas de capacidade ficam vinculadas às respectivas topologias. A rodada atual usa o Ryzen para instalação, SIP, mídia, publicação e recuperação. A campanha de 72 horas está dispensada.
