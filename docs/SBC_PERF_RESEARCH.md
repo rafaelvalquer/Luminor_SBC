@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O diagnóstico UDP no WSL comparou 256 trocas causais e as mesmas 512 tramas em ETH_P_IP, ETH_P_ALL e PCAP, sem descartes ou inversões. O tap ETH_P_IP marcou o ACK 17,462 µs e a resposta 19,787 µs mais tarde na mediana das diferenças pareadas. A inversão do c2000 não apareceu nessa fixture sem SBC. O próximo diagnóstico deve verificar o recebimento do ACK e o envio SIP dentro do OpenSIPS G.729 por TID. A auditoria PCMA c1248 iniciou após fechar a fixture, na sessão 1647. Manifesto, DELETE e os três recortes de áudio já passaram.
+
 A consulta SSH de infraestrutura encontrou quatro vCPUs e 101.890 MiB livres na Hostinger, com as unidades de produção luminor-sbc-signaling e luminor-sbc-media ativas. O levantamento não alterou os serviços. A Lightsail respondeu com duas vCPUs, 709.360 KiB de memória disponível e 1.313 MiB de disco livre. Há SIPp e tcpdump nos dois hosts. Nenhuma carga ou transferência foi executada. A qualificação do gerador externo e do enlace privado permanece pendente.
 
 O preflight offline do PCMU 2×2 c848/90 s a 10 CAPS passou com a revisão ec5e037c, preservando o gerador SIPp 3.7.9, quatro shards e o perfil do c800 aprovado. Os hashes do executável, do runner e dos insumos de mídia e serviços foram conferidos. O launcher recusou a revisão errada e opções conflitantes. A reserva do recorder é de 6.078.464.000 bytes. A carga continua pendente, após o fechamento da contraprova PCMA e com janela exclusiva. O c900 excedeu 5 ms em recorte íntegro antes de a rodada ficar inválida pelo observador.

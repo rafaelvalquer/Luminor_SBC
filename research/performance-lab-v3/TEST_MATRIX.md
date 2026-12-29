@@ -6,7 +6,7 @@ O modo serial do executor nativo passou a verificação de sintaxe e três casos
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
-| PCMA 2×2 c1248/150 s, contraprova CDR nice 5 sobre controle exato | PASS EXECUTOR, REPLAY PENDENTE | 2.800 concluídas, zero resíduos, p99 RTP direcional de até 4,665 ms. Spool verificado em nice 5. [Manifesto](EXECUTION_STATE.json) |
+| PCMA 2×2 c1248/150 s, contraprova CDR nice 5 sobre controle exato | PASS EXECUTOR, REPLAY EM EXECUÇÃO | 2.800 concluídas, zero resíduos, p99 RTP direcional de até 4,665 ms. Spool verificado em nice 5. [Manifesto](EXECUTION_STATE.json) |
 | Reference/Optimized, par tonal RC.2 e varredura offline | REPRODUCED_FAIL_BOTH | As 16 trilhas do par são idênticas, com os mesmos dez erros por variante. Em 12 condições offline, os encoders foram bit a bit iguais e as falhas dependeram do nível de forma não monotônica. [Evidência](results/SBC-COMPLETO.md#contraprova-do-decoder-g729) |
 | Reference 2×2, controle offline do encoder tonal | REPRODUCED_FAIL | Os 3.100 quadros de egresso aos 800 e 1.040 Hz coincidiram com o encoder offline. Os mesmos gates reprovaram ao vivo e offline. [Evidência](results/SBC-COMPLETO.md#contraprova-do-decoder-g729) |
 | Voz sintética nas bibliotecas RC.2 Reference e Optimized | PASS offline comparativo | 888 quadros codificados e PCM decodificado iguais, zero recortes. Equivalência da amostra offline. [Manifesto](EXECUTION_STATE.json) |
