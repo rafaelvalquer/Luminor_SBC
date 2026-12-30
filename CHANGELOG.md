@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## v0.1.0 · candidata de bancada Standard/W2 b6216561
+
+- Inclui o diagnóstico de prazo do Node Agent, com registro distinto para compilação e checagem OpenSIPS. Mantém os 32 pacotes Debian da candidata `a83325aa`. [Composição](docs/installation/v0.1.0-qualification-report.md#composição-standardw2-b6216561)
+- Passou instalação por SSH, navegação no Console, chamada ativa, reescrita numérica e rollback. Os dois SBOMs foram reproduzidos, com 509 pacotes identificados na instalação por SSH. [Console e inventário](docs/installation/v0.1.0-qualification-report.md#console-instalado-e-chamada-ativa-em-b6216561)
+- Passou backup, restauração em Debian limpo e reboot com chamadas Standard SRTP e W2 PCMU ↔ G.729. [Recuperação](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-b6216561)
+
 ## v0.1.0 · candidata de bancada Standard/W2 a83325aa
 
 - Registra implantação, revisão e motivo da recusa no executor de publicação. A validação em Debian 13 confirmou HTTP 409, continuidade da chamada, preservação da configuração ativa e recuperação no rollback seguinte. [Prova instalada](docs/installation/v0.1.0-qualification-report.md#diagnóstico-de-validação-de-publicação-em-a83325aa)
