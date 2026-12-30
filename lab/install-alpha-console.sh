@@ -224,10 +224,27 @@ if [[ -n $(psql -At -c "SELECT datname FROM pg_database
 fi
 
 ng_identity_smoke() (
-    artifact=$(mktemp) || exit 1
-    trap 'rm -f -- "$artifact"' EXIT
+    workspace=$(mktemp -d) || exit 1
+    trap 'rm -f -- "$workspace/profile.json" "$workspace/opensips.cfg"; rmdir -- "$workspace"' EXIT
+    artifact=$workspace/opensips.cfg
+    profile=$source/fixtures/p1-trunks.example.json
+    compiler_env=/etc/luminor/sbc/observability-compiler.env
+    # Keep the smoke profile compatible with the Agent's media observation mode.
+    if [[ -f $compiler_env ]] &&
+        grep -q '^LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=.' "$compiler_env"; then
+        python3 -B - "$profile" >"$workspace/profile.json" <<'PY' || exit 1
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as fixture:
+    profile = json.load(fixture)
+profile["observability"] = {"level": "standard"}
+json.dump(profile, sys.stdout)
+PY
+        profile=$workspace/profile.json
+    fi
     curl -fsS --max-time 5 --unix-socket /run/luminor-sbc-agent/control.sock \
-        --data-binary @"$source/fixtures/p1-trunks.example.json" http://localhost/v1/config/compile >"$artifact" || exit 1
+        --data-binary @"$profile" http://localhost/v1/config/compile >"$artifact" || exit 1
     "$launcher" --check-ng-identity-artifact "$artifact"
 )
 was_active=0
