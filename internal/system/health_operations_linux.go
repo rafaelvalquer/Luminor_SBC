@@ -137,8 +137,7 @@ func (checkpoint *operationsCheckpoint) observeComponent(current HealthComponent
 		if incident.Unit != current.Unit || incident.Status != "open" {
 			continue
 		}
-		if isRC2Unit(current.Unit) && current.Reason == rc2NotConfigured &&
-			current.Process == "unknown" && current.Functional == HealthUnknown {
+		if current.RC2OutOfScope() {
 			incident.Status, incident.FinalState = "dismissed", "unknown"
 			incident.DismissedAt, incident.LatestEvidence = current.ObservedAt, current.Reason
 			return true

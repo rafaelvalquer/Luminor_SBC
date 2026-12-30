@@ -274,6 +274,30 @@ func inspectServices(ctx context.Context, targets []service) []checkResult {
 	return results
 }
 
+func functionalObservation(item system.HealthComponent) (string, any, string) {
+	evidence := map[string]any{"functional": item.Functional, "assessment": item.Assessment, "sample_time": item.ObservedAt}
+	if item.RC2OutOfScope() {
+		return "SKIPPED", evidence, "Instância RC.2 fora do escopo operacional"
+	}
+	const reason = "Avaliação existente do Health Intelligence"
+	switch item.Assessment.State {
+	case "healthy":
+		return "PASS", evidence, reason
+	case "degraded":
+		return "WARN", evidence, reason
+	case "unavailable":
+		return "FAIL", evidence, reason
+	}
+	switch item.Functional {
+	case system.HealthHealthy:
+		return "PASS", evidence, reason
+	case system.HealthUnavailable:
+		return "FAIL", evidence, reason
+	default:
+		return "UNKNOWN", evidence, reason
+	}
+}
+
 func collectDoctor(ctx context.Context) doctorReport {
 	report := doctorReport{Schema: schemaVersion, Host: identifyHost(), Summary: map[string]int{"PASS": 0, "WARN": 0, "FAIL": 0, "UNKNOWN": 0, "SKIPPED": 0}}
 	for _, result := range inspectServices(ctx, services) {
@@ -342,27 +366,7 @@ func collectDoctor(ctx context.Context) doctorReport {
 			continue
 		}
 		report.check(ctx, target.unit+"/functional", target.name, "funcional", "Consultar a última amostra funcional e as evidências da engine.", func(context.Context) (string, any, string) {
-			result := "UNKNOWN"
-			switch item.Assessment.State {
-			case "healthy":
-				result = "PASS"
-			case "degraded":
-				result = "WARN"
-			case "unavailable":
-				result = "FAIL"
-			default:
-				switch item.Functional {
-				case system.HealthHealthy:
-					result = "PASS"
-				case system.HealthUnavailable:
-					result = "FAIL"
-				}
-			}
-			if target.optional && item.Process == "stopped" {
-				result = "SKIPPED"
-			}
-			evidence := map[string]any{"functional": item.Functional, "assessment": item.Assessment, "sample_time": item.ObservedAt}
-			return result, evidence, "Avaliação existente do Health Intelligence"
+			return functionalObservation(item)
 		})
 	}
 	diagnoseOperations(ctx, &report)

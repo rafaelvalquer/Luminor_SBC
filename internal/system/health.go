@@ -30,6 +30,12 @@ type HealthComponent struct {
 	Assessment    HealthAssessment `json:"assessment,omitzero"`
 }
 
+// RC2OutOfScope reports an observed RC.2 instance without effective configuration.
+func (component HealthComponent) RC2OutOfScope() bool {
+	return isRC2Unit(component.Unit) && component.Reason == rc2NotConfigured &&
+		component.Process == "unknown" && component.Functional == HealthUnknown
+}
+
 // HealthAssessment is the temporal interpretation of probe results.
 // Functional still carries the most recent direct observation.
 type HealthAssessment struct {

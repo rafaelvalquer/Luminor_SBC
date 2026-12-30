@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O Doctor corrigido classificou as duas instâncias RC.2 fora de escopo como `SKIPPED` na comparação com o binário instalado na Hostinger. A regressão preservou `FAIL` para uma instância configurada e parada. A correção aguarda empacotamento e ativação. [Correção e índices](docs/installation/v0.1.0-qualification-report.md#correção-do-escopo-rc2-no-doctor)
+
 Na Hostinger, o Console de `b84b7053` passou criação de contas, RBAC, TOTP, revogação e Packet Capture autenticado. O Diagnostics Toolkit e o bundle da CLI passaram; o Doctor classificou como inconclusivas as duas instâncias RC.2 fora de escopo. [Administração e captura](docs/installation/v0.1.0-qualification-report.md#administração-e-packet-capture-em-b84b7053-na-hostinger) · [Diagnóstico](docs/installation/v0.1.0-qualification-report.md#diagnostics-toolkit-em-b84b7053-na-hostinger)
 
 Na Hostinger, o reboot de `b84b7053` preservou o volume, a revisão 6, as configurações e o conteúdo dos journals e do banco. Passaram o acesso ao histórico no Console, Standard SRTP com re-INVITE, rollback e o retorno ao W2, com relays vazios. [Reboot e índices](docs/installation/v0.1.0-qualification-report.md#persistência-de-b84b7053-após-reboot-na-hostinger)
