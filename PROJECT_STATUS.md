@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O REGISTER de saída tem prova de bancada na P1. A auditoria de `676f10f1` confirmou que o pacote contém o módulo registrante. A distribuição offline ainda precisa do driver PostgreSQL, do schema e do provisionamento pelo fluxo gerenciado. [Inventário e índice](docs/installation/v0.1.0-qualification-report.md#register-de-saída-na-distribuição-676f10f1)
+
 A candidata `676f10f1` passou quatro chamadas G.722 ↔ PCMA/PCMU no Ryzen, com oito reofertas confirmadas, áudio e RTCP. A recuperação após a interrupção controlada manteve o artefato publicado. O rollback seguinte restaurou a revisão de controle e completou PCMA. [G.722, recuperação e índice](docs/installation/v0.1.0-qualification-report.md#g722-e-recuperação-da-configuração-na-composição-676f10f1)
 
 A conversão SIP INFO ↔ RFC 4733 passou no Ryzen com INFO em cada perna, mídia PCMA bilateral e rollback na candidata `676f10f1`. Passaram os dígitos 5/120 ms e 9/240 ms e a recusa do INFO na perna RFC 4733. [DTMF e índice](docs/installation/v0.1.0-qualification-report.md#conversão-dtmf-na-composição-676f10f1)
