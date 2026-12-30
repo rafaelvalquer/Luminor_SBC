@@ -665,6 +665,18 @@ O primeiro destino instalou a composição a partir dos arquivos salvos e parou 
 
 O empacotador de configuração agora instala os quatro utilitários em `/usr/lib/luminor/sbc/recovery/`. A extração de um pacote Debian de ensaio conferiu os quatro arquivos, seus hashes, a propriedade `root:root`, o modo 0644 e os pontos de entrada de captura e restauração. O índice `LuminorP7Recovery:/root/luminor-p7/v010-recovery-cli-package-eih9ebjc/SHA256SUMS` tem SHA-256 `dedb90733c3ee8d4d41f765ee1e1d7f5f39e25cb06dcfccb17e421833083b978`.
 
+### Executar pela CLI de recuperação
+
+No Debian 13 QEMU isolado, use a CLI instalada com o pacote de configuração que traz os executores. Prepare os volumes dedicados e pare os serviços conforme o procedimento de captura ou restauração. Na origem, escolha um diretório de saída novo. No destino, monte o snapshot autenticado em somente leitura e provisione o REGISTER antes de aplicar o backup.
+
+```bash
+sudo luminorctl backup --archive-root /mnt/arquivos --output /mnt/backup/snapshot --include-alpha
+sudo luminorctl restore --apply --backup-dir /mnt/backup/snapshot \
+  --manifest-sha256 SHA256_MANIFESTO --archive-root /mnt/arquivos
+```
+
+Use `luminorctl restore --recover` no mesmo destino, com os serviços parados, caso uma restauração interrompida tenha deixado o marcador de recuperação. O modo `restore --check` conserva a conferência do antigo manifesto de backup integrado. Os modos de execução mantêm os controles dos utilitários de recuperação de VM.
+
 ## Captura coordenada da observabilidade
 
 O helper de laboratório `lab/capture-unified-observability.py` captura o dump, os dois journals ativos, as filas duráveis e os arquivos frios em um guest Debian offline com systemd. Pare sinalização, spool, SIP Trace, Management API e Node Agent. Mantenha o PostgreSQL por socket Unix. Forneça o mount dos arquivos frios e um caminho novo em outro mount dedicado, também separado do journal. O helper adquire os locks de deploy, writer e dos dois spools antes de copiar. Os cursores de origem ficam no backup como evidência de inode e offset.

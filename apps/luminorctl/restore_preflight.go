@@ -12,7 +12,6 @@ import (
 	"strings"
 )
 
-const restoreUnavailable = "Operação de produção indisponível: falta interface homologada de restore"
 const backupRevisionFile = "revision.txt"
 
 var backupRevision = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -34,17 +33,44 @@ type restoreCheck struct {
 	Impact         []string `json:"potential_impact"`
 }
 
-func restoreCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
+func restoreCommand(ctx, recoveryContext context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
 	if len(args) == 0 {
-		return dependencyCommand(ctx, "restore", restoreUnavailable, args, out, errOut, asJSON)
+		return dependencyCommand(ctx, "restore", "Informe --check, --apply ou --recover. Consulte --help.", args, out, errOut, asJSON)
 	}
-	return command(ctx, "restore", "--check --backup-dir DIRETÓRIO --manifest-sha256 SHA256 --target-revision REVISÃO", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
+	const usage = "--check --backup-dir DIRETÓRIO --manifest-sha256 SHA256 --target-revision REVISÃO\n" +
+		"       luminorctl [--json] restore --apply --backup-dir ABS --manifest-sha256 SHA256 --archive-root ABS\n" +
+		"       luminorctl [--json] restore --recover"
+	return command(ctx, "restore", usage, args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
 		check := flags.Bool("check", false, "conferir o manifesto de recuperação e a revisão de destino informada")
+		apply := flags.Bool("apply", false, "restaurar snapshot coordenado em Debian 13 QEMU isolado")
+		recover := flags.Bool("recover", false, "retomar restauração coordenada interrompida")
 		directory := flags.String("backup-dir", "", "diretório privado do conjunto de recuperação")
 		sha := flags.String("manifest-sha256", "", "SHA-256 do manifesto obtido de fonte confiável")
 		target := flags.String("target-revision", "", "revisão Alpha de destino, com 40 dígitos hexadecimais minúsculos")
+		archive := flags.String("archive-root", "", "caminho absoluto do volume de arquivos frios")
 		return func(ctx context.Context, w io.Writer, jsonOutput bool) error {
+			set := make(map[string]bool)
+			flags.Visit(func(option *flag.Flag) { set[option.Name] = true })
+			if *recover {
+				if len(set) != 1 {
+					return usageError("--recover é uma operação independente")
+				}
+				return executeRecovery(recoveryContext, w, jsonOutput, "restore_recover", restoreHelper, "--recover")
+			}
 			digest, valid := releaseDigest(*sha)
+			if *apply {
+				if set["check"] || set["recover"] || set["target-revision"] {
+					return usageError("--apply só aceita --backup-dir, --manifest-sha256 e --archive-root")
+				}
+				if !valid || !recoveryPath(*directory) || !recoveryPath(*archive) {
+					return usageError("--apply exige --backup-dir e --archive-root absolutos e --manifest-sha256 com 64 dígitos hexadecimais")
+				}
+				return executeRecovery(recoveryContext, w, jsonOutput, "restore", restoreHelper,
+					*directory, strings.ToLower(*sha), *archive)
+			}
+			if set["apply"] || set["recover"] || set["archive-root"] {
+				return usageError("--check só aceita --backup-dir, --manifest-sha256 e --target-revision")
+			}
 			if !*check || *directory == "" || !valid || !backupRevision.MatchString(*target) {
 				return usageError("informe --check, --backup-dir, --manifest-sha256 (64 hex) e --target-revision (40 hex minúsculos)")
 			}

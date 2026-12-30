@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A CLI ganhou executores empacotados para `backup`, `restore --apply` e `restore --recover` no fluxo Debian 13 QEMU isolado. Passaram as regressões Go, o detector de corridas da CLI e a compilação dos testes para Windows. A prova ponta a ponta da CLI instalada segue pendente. [Contrato operacional](docs/installation/restored-clean-debian13.md#executar-pela-cli-de-recuperação)
+
 O instalador unificado do manifesto `2ce161d7` passou em Debian 13 limpo no Ryzen. O usuário `opensips` leu o PostgreSQL pelo socket Unix, a API do Node Agent recusou a alteração do endpoint e o registrante renovou a inscrição em 59,30 s. O SBOM de distribuição de `d9bc58c9` foi reproduzido e validado com 35 pacotes Debian. A recuperação em duas VMs segue em ensaio. [Provas, inventário e hashes](docs/installation/v0.1.0-qualification-report.md#instalação-unificada-com-register-no-ryzen)
 
 A prova de exportação no Ryzen confirmou o ciclo de reprovisionamento do REGISTER com o arquivo em modo 0600, seguido de renovação em 59,24 s. O snapshot completo inclui credenciais e endpoints no manifesto autenticado. [Evidências](docs/installation/v0.1.0-qualification-report.md#provisionamento-gerenciado-do-register-no-ryzen)

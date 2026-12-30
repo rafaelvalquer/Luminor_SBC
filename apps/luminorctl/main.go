@@ -86,7 +86,7 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 	if flags.Arg(0) == "config" {
 		return runConfig(ctx, flags.Args()[1:], out, errOut, *jsonOutput)
 	}
-	if code, handled := operationsCommand(ctx, flags.Args(), out, errOut, *jsonOutput); handled {
+	if code, handled := operationsCommand(ctx, parent, flags.Args(), out, errOut, *jsonOutput); handled {
 		return code
 	}
 	if code, handled := telephonyCommand(ctx, flags.Args(), out, errOut, *jsonOutput); handled {

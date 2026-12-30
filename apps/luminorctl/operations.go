@@ -434,7 +434,7 @@ func diagnoseOperations(ctx context.Context, report *doctorReport) {
 	diagnoseLinkRoutes(ctx, report)
 }
 
-func operationsCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) (int, bool) {
+func operationsCommand(ctx, recoveryContext context.Context, args []string, out, errOut io.Writer, asJSON bool) (int, bool) {
 	if len(args) == 0 {
 		return 0, false
 	}
@@ -442,9 +442,9 @@ func operationsCommand(ctx context.Context, args []string, out, errOut io.Writer
 	case "upgrade":
 		return upgradeCommand(ctx, args[1:], out, errOut, asJSON), true
 	case "restore":
-		return restoreCommand(ctx, args[1:], out, errOut, asJSON), true
+		return restoreCommand(ctx, recoveryContext, args[1:], out, errOut, asJSON), true
 	case "backup":
-		return dependencyCommand(ctx, args[0], "Operação de produção indisponível: falta interface homologada de "+args[0], args[1:], out, errOut, asJSON), true
+		return backupCommand(recoveryContext, args[1:], out, errOut, asJSON), true
 	}
 	if len(args) < 2 {
 		return 0, false
