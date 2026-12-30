@@ -28,6 +28,8 @@ O manifesto `30f46ddf` passou instalação limpa e troca de portas RTP e RTCP no
 
 O Ryzen também confirmou RTCP em portas explicitadas no SDP e a repetição do COMMIT em `096f7a68`. A retransmissão com novo cookie NG preservou o recibo e os quatro destinos. A chamada encerrou pelo BYE e os dois relays ficaram vazios. [PCAP e auditoria](docs/installation/v0.1.0-qualification-report.md#rtcp-explícito-e-repetição-do-commit-no-pcma2)
 
+No mesmo manifesto, o re-INVITE iniciado pelo tronco confirmou a troca RTP e RTCP nos dois destinos, com os sockets locais preservados. O fio registrou dez RTP no destino antigo durante PREPARE e 200 RTP e cinco RTCP em cada ponta após COMMIT. [Prova reversa](docs/installation/v0.1.0-qualification-report.md#troca-iniciada-pelo-tronco-no-pcma2)
+
 O mesmo arquivo passou backup, recusa do digest incorreto, restauração em Debian 13 limpo e reboot no Ryzen. As chamadas Standard SRTP e W2 PCMU ↔ G.729 passaram após a restauração e o reboot. O inventário pós-reboot registrou 501 identidades Debian. [Recuperação e hashes](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-096f7a68)
 
 A cópia local de `096f7a68` reuniu os dois SBOMs, o inventário da VM instalada por SSH e o arquivo com 32 pacotes. A auditoria verificou os hashes, as licenças e 509 identidades Debian instaladas. [Arquivo e inventário](docs/installation/v0.1.0-qualification-report.md#arquivo-de-distribuição-e-inventário-instalado-do-pcma2)
