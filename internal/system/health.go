@@ -2,10 +2,12 @@ package system
 
 import (
 	"encoding/hex"
+	"strings"
 	"time"
 )
 
 const HealthHistoryLimit = 128
+const StandardMediaUnit = "luminor-sbc-media-standard.service"
 
 type HealthStatus string
 
@@ -47,23 +49,29 @@ type HealthEvent struct {
 }
 
 type HealthSnapshot struct {
-	BootID           string             `json:"boot_id,omitempty"`
-	ObservedAt       time.Time          `json:"observed_at,omitzero"`
-	Components       []HealthComponent  `json:"components"`
-	History          []HealthEvent      `json:"history"`
-	HistoryTruncated bool               `json:"history_truncated"`
-	StorageAvailable bool               `json:"storage_available"`
-	Stale            bool               `json:"stale"`
-	Transcoding      *TranscodingHealth `json:"transcoding,omitempty"`
-	Operations       *HealthOperations  `json:"operations,omitempty"`
-}
-
-// TranscodingHealth keeps optional RC.2 evidence compatible with the base health feed.
-type TranscodingHealth struct {
+	BootID           string            `json:"boot_id,omitempty"`
+	ObservedAt       time.Time         `json:"observed_at,omitzero"`
 	Components       []HealthComponent `json:"components"`
 	History          []HealthEvent     `json:"history"`
 	HistoryTruncated bool              `json:"history_truncated"`
 	StorageAvailable bool              `json:"storage_available"`
+	Stale            bool              `json:"stale"`
+	Transcoding      *HealthSeries     `json:"transcoding,omitempty"`
+	StandardMedia    *HealthSeries     `json:"standard_media,omitempty"`
+	Operations       *HealthOperations `json:"operations,omitempty"`
+}
+
+// HealthSeries keeps optional observations separate from the base health feed.
+type HealthSeries struct {
+	Components       []HealthComponent `json:"components"`
+	History          []HealthEvent     `json:"history"`
+	HistoryTruncated bool              `json:"history_truncated"`
+	StorageAvailable bool              `json:"storage_available"`
+}
+
+func ValidHealthInvocation(value string) bool {
+	raw, err := hex.DecodeString(value)
+	return len(raw) == 16 && err == nil && strings.Trim(value, "0") != ""
 }
 
 const (

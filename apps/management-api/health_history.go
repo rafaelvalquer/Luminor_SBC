@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
 )
+
+const maxAgentHealthHistoryResponse = 192 << 10
 
 func healthHistory(client *http.Client) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -15,7 +18,7 @@ func healthHistory(client *http.Client) http.HandlerFunc {
 		defer cancel()
 
 		var snapshot system.HealthSnapshot
-		status, err := agentRequest(ctx, client, "/v1/health/history", &snapshot)
+		status, err := agentRequestWithLimit(ctx, client, "/v1/health/history", &snapshot, maxAgentHealthHistoryResponse)
 		if err != nil || status != http.StatusOK || !validHealthSnapshot(snapshot) {
 			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "health history unavailable"})
 			return
@@ -31,23 +34,34 @@ func validHealthSnapshot(snapshot system.HealthSnapshot) bool {
 	rc2 := snapshot.Transcoding
 	return validHealthSeries(snapshot.Components, snapshot.History, snapshot.Stale, system.SignalingUnit, system.MediaUnit) &&
 		(rc2 == nil || validHealthSeries(rc2.Components, rc2.History, snapshot.Stale, system.RC2StandardUnit, system.RC2OptimizedUnit)) &&
+		validStandardMediaHealth(snapshot.StandardMedia, snapshot.Stale) &&
 		(snapshot.Operations == nil || snapshot.Operations.Valid())
 }
 
-func validHealthSeries(components []system.HealthComponent, history []system.HealthEvent, stale bool, firstUnit, secondUnit string) bool {
-	if len(components) != 2 || history == nil || len(history) > system.HealthHistoryLimit {
+func validStandardMediaHealth(series *system.HealthSeries, stale bool) bool {
+	if series == nil {
+		return true
+	}
+	if !validHealthSeries(series.Components, series.History, stale, system.StandardMediaUnit) {
 		return false
 	}
-	var first, second bool
+	item := series.Components[0]
+	if item.InvocationID != "" && !system.ValidHealthInvocation(item.InvocationID) {
+		return false
+	}
+	return item.Functional != system.HealthHealthy || (item.InvocationID != "" && item.Reason == "ng_pong")
+}
+
+func validHealthSeries(components []system.HealthComponent, history []system.HealthEvent, stale bool, units ...string) bool {
+	if len(components) != len(units) || history == nil || len(history) > system.HealthHistoryLimit {
+		return false
+	}
+	seen := make(map[string]bool, len(units))
 	for _, item := range components {
-		switch item.Unit {
-		case firstUnit:
-			first = true
-		case secondUnit:
-			second = true
-		default:
+		if !slices.Contains(units, item.Unit) || seen[item.Unit] {
 			return false
 		}
+		seen[item.Unit] = true
 		if !validHealthStatus(item.Functional) || item.DurationMS < 0 || !validComponentAssessment(item) ||
 			(item.Process != "running" && item.Process != "stopped" && item.Process != "unknown") ||
 			(item.Functional == system.HealthHealthy && (item.Process != "running" || item.ObservedAt.IsZero())) ||
@@ -55,12 +69,9 @@ func validHealthSeries(components []system.HealthComponent, history []system.Hea
 			return false
 		}
 	}
-	if !first || !second {
-		return false
-	}
 	for _, event := range history {
 		if event.ObservedAt.IsZero() || !validEventAssessment(event) ||
-			(event.Unit != "" && event.Unit != firstUnit && event.Unit != secondUnit) ||
+			(event.Unit != "" && !slices.Contains(units, event.Unit)) ||
 			(event.Previous != "" && !validHealthStatus(event.Previous)) ||
 			(event.Current != "" && !validHealthStatus(event.Current)) {
 			return false

@@ -125,6 +125,10 @@ func loginHandler(store auth.Store) http.HandlerFunc {
 }
 
 func agentRequest(ctx context.Context, client *http.Client, path string, dest any) (int, error) {
+	return agentRequestWithLimit(ctx, client, path, dest, maxAgentResponse)
+}
+
+func agentRequestWithLimit(ctx context.Context, client *http.Client, path string, dest any, limit int) (int, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://localhost"+path, nil)
 	if err != nil {
 		return 0, err
@@ -137,11 +141,11 @@ func agentRequest(ctx context.Context, client *http.Client, path string, dest an
 	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusServiceUnavailable {
 		return 0, fmt.Errorf("unexpected agent HTTP status: %d", response.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(response.Body, maxAgentResponse+1))
+	body, err := io.ReadAll(io.LimitReader(response.Body, int64(limit)+1))
 	if err != nil {
 		return 0, err
 	}
-	if len(body) > maxAgentResponse {
+	if len(body) > limit {
 		return 0, errors.New("agent response exceeded the allowed size")
 	}
 	if err := json.Unmarshal(body, dest); err != nil {

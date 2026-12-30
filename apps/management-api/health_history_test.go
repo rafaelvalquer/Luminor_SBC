@@ -18,12 +18,22 @@ func TestHealthHistoryRetentionFitsAgentResponseLimit(t *testing.T) {
 	event := system.HealthEvent{Kind: "state_observed", Unit: system.RC2OptimizedUnit, ObservedAt: at,
 		PreviousObservedAt: at.Add(-time.Second), Previous: system.HealthUnavailable, Current: system.HealthUnavailable,
 		Reason: "health_assessment_changed", Assessment: system.HealthAssessment{State: "unavailable", Phase: "sustained"}}
-	events := make([]system.HealthEvent, system.HealthHistoryLimit)
-	for i := range events {
-		events[i] = event
+	events := func(unit string) []system.HealthEvent {
+		series := make([]system.HealthEvent, system.HealthHistoryLimit)
+		for i := range series {
+			series[i] = event
+			series[i].Unit = unit
+		}
+		return series
 	}
-	snapshot := system.HealthSnapshot{ObservedAt: at, History: events,
-		Transcoding: &system.TranscodingHealth{History: events}, Operations: &system.HealthOperations{Node: strings.Repeat("a", 64)}}
+	snapshot := system.HealthSnapshot{ObservedAt: at, History: events(system.MediaUnit),
+		Transcoding:   &system.HealthSeries{History: events(system.RC2OptimizedUnit)},
+		StandardMedia: &system.HealthSeries{History: events(system.StandardMediaUnit)},
+		Operations:    &system.HealthOperations{Node: strings.Repeat("a", 64)}}
+	snapshot.StandardMedia.Components = []system.HealthComponent{{
+		Unit: system.StandardMediaUnit, Process: "running", Functional: system.HealthHealthy, InvocationID: strings.Repeat("c", 32),
+		Reason: "ng_pong", ObservedAt: at, ObservedSince: at.Add(-time.Minute), LastValidAt: at,
+	}}
 	for _, unit := range []string{system.SignalingUnit, system.MediaUnit, system.RC2StandardUnit, system.RC2OptimizedUnit} {
 		snapshot.Operations.Availability = append(snapshot.Operations.Availability, system.HealthAvailability{
 			Unit: unit, From: at.Add(-time.Hour), Through: at, AvailableMS: 1_000_000, UnavailableMS: 1_000_000, UnknownMS: 1_000_000,
@@ -49,9 +59,10 @@ func TestHealthHistoryRetentionFitsAgentResponseLimit(t *testing.T) {
 		snapshot.Operations.Incidents = append(snapshot.Operations.Incidents, incident)
 	}
 	body, err := json.Marshal(snapshot)
-	if err != nil || len(body) > maxAgentResponse {
-		t.Fatalf("retained health snapshot size = %d; accepted limit = %d; encoding error = %v", len(body), maxAgentResponse, err)
+	if err != nil || len(body) > maxAgentHealthHistoryResponse {
+		t.Fatalf("retained health snapshot size = %d; accepted limit = %d; encoding error = %v", len(body), maxAgentHealthHistoryResponse, err)
 	}
+	t.Logf("retained health snapshot size = %d bytes; accepted limit = %d", len(body), maxAgentHealthHistoryResponse)
 }
 
 func TestHealthHistoryProxyPreservesStaleEvidence(t *testing.T) {
@@ -134,7 +145,7 @@ func TestHealthSnapshotRejectsUnsupportedHealthyClaims(t *testing.T) {
 		t.Fatal("accepted a confirmed healthy assessment for a stopped process")
 	}
 	snapshot.Components[1].Process, snapshot.Components[1].Functional = "running", system.HealthHealthy
-	snapshot.Transcoding = &system.TranscodingHealth{
+	snapshot.Transcoding = &system.HealthSeries{
 		Components: []system.HealthComponent{
 			{Unit: system.RC2StandardUnit, Process: "unknown", Functional: system.HealthUnknown},
 			{Unit: system.RC2OptimizedUnit, Process: "running", Functional: system.HealthHealthy, ObservedAt: stamp},
@@ -147,5 +158,57 @@ func TestHealthSnapshotRejectsUnsupportedHealthyClaims(t *testing.T) {
 	snapshot.Transcoding.History[0].Unit = system.MediaUnit
 	if validHealthSnapshot(snapshot) {
 		t.Fatal("accepted a base engine event in the RC.2 history")
+	}
+}
+
+func TestHealthSnapshotValidatesOptionalStandardMedia(t *testing.T) {
+	stamp := time.Date(2026, 12, 15, 6, 12, 0, 0, time.UTC)
+	base := system.HealthSnapshot{
+		ObservedAt: stamp,
+		Components: []system.HealthComponent{
+			{Unit: system.SignalingUnit, Process: "unknown", Functional: system.HealthUnknown},
+			{Unit: system.MediaUnit, Process: "running", Functional: system.HealthHealthy, ObservedAt: stamp},
+		},
+		History: []system.HealthEvent{},
+	}
+	if !validHealthSnapshot(base) {
+		t.Fatal("rejected a legacy snapshot without the Standard series")
+	}
+	for _, tc := range []struct {
+		name       string
+		unit       string
+		eventUnit  string
+		invocation string
+		status     system.HealthStatus
+		reason     string
+		rejected   bool
+	}{
+		{name: "pong", status: system.HealthHealthy, reason: "ng_pong", invocation: strings.Repeat("a", 32)},
+		{name: "probe failure", status: system.HealthUnavailable, reason: "ng_probe_failed", invocation: strings.Repeat("a", 32)},
+		{name: "missing identity", status: system.HealthHealthy, reason: "ng_pong", rejected: true},
+		{name: "invalid identity", status: system.HealthHealthy, reason: "ng_pong", invocation: strings.Repeat("0", 32), rejected: true},
+		{name: "missing pong", status: system.HealthHealthy, reason: "functional_probe_unavailable", invocation: strings.Repeat("a", 32), rejected: true},
+		{name: "primary component", unit: system.MediaUnit, status: system.HealthUnknown, rejected: true},
+		{name: "RC.2 history", eventUnit: system.RC2StandardUnit, status: system.HealthUnknown, rejected: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snapshot := base
+			unit := tc.unit
+			if unit == "" {
+				unit = system.StandardMediaUnit
+			}
+			eventUnit := tc.eventUnit
+			if eventUnit == "" {
+				eventUnit = system.StandardMediaUnit
+			}
+			snapshot.StandardMedia = &system.HealthSeries{
+				Components: []system.HealthComponent{{Unit: unit, Process: "running", Functional: tc.status,
+					Reason: tc.reason, ObservedAt: stamp, InvocationID: tc.invocation}},
+				History: []system.HealthEvent{{Kind: "unit_restarted", Unit: eventUnit, ObservedAt: stamp}},
+			}
+			if accepted := validHealthSnapshot(snapshot); accepted == tc.rejected {
+				t.Fatalf("health snapshot accepted = %t, expected rejection = %t", accepted, tc.rejected)
+			}
+		})
 	}
 }

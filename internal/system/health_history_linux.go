@@ -7,23 +7,28 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
 )
 
 const (
-	healthInterval       = 10 * time.Second
-	healthMaxAge         = 3 * healthInterval
-	healthHistoryLimit   = HealthHistoryLimit
-	healthCheckpointName = "health-checkpoint.json"
-	healthStageName      = ".health-checkpoint.stage"
-	rc2CheckpointName    = "health-rc2-checkpoint.json"
-	rc2StageName         = ".health-rc2-checkpoint.stage"
-	opsCheckpointName    = "health-operations.json"
-	opsStageName         = ".health-operations.stage"
-	healthCheckpointMax  = 128 << 10
+	healthInterval              = 10 * time.Second
+	healthMaxAge                = 3 * healthInterval
+	healthHistoryLimit          = HealthHistoryLimit
+	healthCheckpointName        = "health-checkpoint.json"
+	healthStageName             = ".health-checkpoint.stage"
+	rc2CheckpointName           = "health-rc2-checkpoint.json"
+	rc2StageName                = ".health-rc2-checkpoint.stage"
+	standardMediaCheckpointName = "health-standard-media-checkpoint.json"
+	standardMediaStageName      = ".health-standard-media-checkpoint.stage"
+	opsCheckpointName           = "health-operations.json"
+	opsStageName                = ".health-operations.stage"
+	healthCheckpointMax         = 128 << 10
 )
 
 type savedHealthComponent struct {
@@ -48,17 +53,21 @@ type healthCheckpoint struct {
 type healthView struct {
 	checkpoint, rc2                  healthCheckpoint
 	sampled, persisted, rc2Persisted bool
+	standardMedia                    healthCheckpoint
+	standardMediaPersisted           bool
 	operations                       operationsCheckpoint
 	opsPersisted                     bool
 }
 
 // HealthMonitor owns a single observation loop and its private persistent directory.
 type HealthMonitor struct {
-	root             *os.Root
-	dir              *os.File
-	view             atomic.Pointer[healthView]
-	rc2StoreWritable bool
-	opsStoreWritable bool
+	root                       *os.Root
+	dir                        *os.File
+	view                       atomic.Pointer[healthView]
+	rc2StoreWritable           bool
+	opsStoreWritable           bool
+	standardMediaEnabled       bool
+	standardMediaStoreWritable bool
 }
 
 func OpenHealthMonitor(path string) (*HealthMonitor, error) {
@@ -110,6 +119,22 @@ func (monitor *HealthMonitor) Close() error {
 	return errors.Join(monitor.root.Close(), monitor.dir.Close())
 }
 
+// EnableStandardMedia restores the optional Standard series before the monitor starts.
+func (monitor *HealthMonitor) EnableStandardMedia() error {
+	monitor.standardMediaEnabled = true
+	snapshot, err := loadHealthSeries(monitor.root, standardMediaCheckpointName, StandardMediaUnit)
+	if err == nil {
+		if removeErr := monitor.root.Remove(standardMediaStageName); !errors.Is(removeErr, os.ErrNotExist) {
+			err = removeErr
+		}
+	}
+	monitor.standardMediaStoreWritable = err == nil
+	view := *monitor.view.Load()
+	view.standardMedia, view.standardMediaPersisted = snapshot, monitor.standardMediaStoreWritable
+	monitor.view.Store(&view)
+	return err
+}
+
 // EnableOperations binds the operational ledger before the monitor starts.
 func (monitor *HealthMonitor) EnableOperations(node string) error {
 	if !ValidHealthNode(node) {
@@ -144,7 +169,7 @@ func loadHealthCheckpoint(root *os.Root) (healthCheckpoint, error) {
 	return loadHealthSeries(root, healthCheckpointName, SignalingUnit, MediaUnit)
 }
 
-func loadHealthSeries(root *os.Root, filename, firstUnit, secondUnit string) (healthCheckpoint, error) {
+func loadHealthSeries(root *os.Root, filename string, units ...string) (healthCheckpoint, error) {
 	content, err := readHealthState(root, filename)
 	if errors.Is(err, os.ErrNotExist) {
 		return healthCheckpoint{Version: 1}, nil
@@ -155,9 +180,18 @@ func loadHealthSeries(root *os.Root, filename, firstUnit, secondUnit string) (he
 	var snapshot healthCheckpoint
 	if json.Unmarshal(content, &snapshot) != nil ||
 		snapshot.Version != 1 || len(snapshot.History) > healthHistoryLimit ||
-		len(snapshot.Components) != 2 || snapshot.Components[0].Unit != firstUnit ||
-		snapshot.Components[1].Unit != secondUnit || snapshot.ObservedAt.IsZero() {
+		len(snapshot.Components) != len(units) || snapshot.ObservedAt.IsZero() {
 		return healthCheckpoint{}, errors.New("invalid health checkpoint data")
+	}
+	for i, unit := range units {
+		if snapshot.Components[i].Unit != unit {
+			return healthCheckpoint{}, errors.New("invalid health checkpoint unit")
+		}
+	}
+	for _, event := range snapshot.History {
+		if event.Unit != "" && !slices.Contains(units, event.Unit) {
+			return healthCheckpoint{}, errors.New("invalid health checkpoint event unit")
+		}
 	}
 	return snapshot, nil
 }
@@ -219,6 +253,9 @@ func (monitor *HealthMonitor) Run(ctx context.Context, sipProbe func(context.Con
 	persisted, rc2Persisted := view.persisted, view.rc2Persisted
 	agentRestarted := !snapshot.ObservedAt.IsZero()
 	rc2Resumed := !rc2.ObservedAt.IsZero()
+	standardMedia, standardMediaPersisted := view.standardMedia, view.standardMediaPersisted
+	standardMediaLastSaved := standardMedia.ObservedAt
+	standardMediaResumed := !standardMedia.ObservedAt.IsZero()
 	operations, opsPersisted := view.operations, view.opsPersisted
 	opsLastSaved := operations.ObservedAt
 	opsResumed := true
@@ -227,6 +264,10 @@ func (monitor *HealthMonitor) Run(ctx context.Context, sipProbe func(context.Con
 		boot := readHealthBootID()
 		components := readEngineHealth(ctx, sipProbe)
 		transcoding := readTranscodingHealth(ctx)
+		var standard []HealthComponent
+		if monitor.standardMediaEnabled {
+			standard = []HealthComponent{readStandardMediaHealth(ctx, readRC2Unit, media.PingLoopback)}
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -250,6 +291,17 @@ func (monitor *HealthMonitor) Run(ctx context.Context, sipProbe func(context.Con
 				rc2LastSaved = now
 			}
 		}
+		if monitor.standardMediaEnabled {
+			var changed bool
+			standardMedia, changed = observeHealthWithPolicy(standardMedia, now, boot, standard, standardMediaResumed, policy)
+			standardMediaResumed = false
+			if monitor.standardMediaStoreWritable && (changed || !standardMediaPersisted || now.Sub(standardMediaLastSaved) >= healthMaxAge) {
+				standardMediaPersisted = monitor.saveSeries(standardMedia, standardMediaStageName, standardMediaCheckpointName) == nil
+				if standardMediaPersisted {
+					standardMediaLastSaved = now
+				}
+			}
+		}
 		snapshot, rc2 = next, nextRC2
 		if operations.Node != "" {
 			var changed bool
@@ -263,6 +315,7 @@ func (monitor *HealthMonitor) Run(ctx context.Context, sipProbe func(context.Con
 			}
 		}
 		monitor.view.Store(&healthView{checkpoint: snapshot, rc2: rc2, sampled: true, persisted: persisted, rc2Persisted: rc2Persisted,
+			standardMedia: standardMedia, standardMediaPersisted: standardMediaPersisted,
 			operations: operations, opsPersisted: opsPersisted})
 		select {
 		case <-ctx.Done():
@@ -279,7 +332,7 @@ func readHealthBootID() string {
 	}
 	id := strings.TrimSpace(string(data))
 	if len(id) != 36 || id[8] != '-' || id[13] != '-' || id[18] != '-' || id[23] != '-' ||
-		!validHealthInvocation(strings.ReplaceAll(id, "-", "")) {
+		!ValidHealthInvocation(strings.ReplaceAll(id, "-", "")) {
 		return ""
 	}
 	return id
@@ -404,9 +457,21 @@ func (monitor *HealthMonitor) Snapshot(now time.Time) HealthSnapshot {
 		result.BootID = ""
 	}
 	if rc2 := view.rc2; len(rc2.Components) != 0 {
-		result.Transcoding = &TranscodingHealth{Components: visibleHealthComponents(rc2.Components, stale),
+		result.Transcoding = &HealthSeries{Components: visibleHealthComponents(rc2.Components, stale),
 			History: append([]HealthEvent{}, rc2.History...), HistoryTruncated: rc2.HistoryTruncated,
 			StorageAvailable: view.rc2Persisted}
+	}
+	if monitor.standardMediaEnabled {
+		standard := view.standardMedia
+		components := visibleHealthComponents(standard.Components, stale)
+		if len(components) == 0 {
+			components = append(components, HealthComponent{
+				Unit: StandardMediaUnit, Process: "unknown", Functional: HealthUnknown, Reason: "awaiting_first_observation",
+			})
+		}
+		result.StandardMedia = &HealthSeries{Components: components,
+			History: append([]HealthEvent{}, standard.History...), HistoryTruncated: standard.HistoryTruncated,
+			StorageAvailable: view.standardMediaPersisted}
 	}
 	result.Components = make([]HealthComponent, 0, 2)
 	if len(state.Components) == 0 {

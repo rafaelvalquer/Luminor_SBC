@@ -31,6 +31,11 @@ func startHealthMonitor(ctx context.Context, directory string, collectSIP bool) 
 				slog.Warn("health history could not close its state")
 			}
 		}()
+		if os.Getenv("LUMINOR_W2_STANDARD_AFFINITY") == "1" {
+			if err := monitor.EnableStandardMedia(); err != nil {
+				slog.Warn("Standard media health persistence unavailable", "error", err)
+			}
+		}
 		if node := os.Getenv("LUMINOR_SBC_HEALTH_NODE"); node != "" {
 			if err := monitor.EnableOperations(node); err != nil {
 				slog.Warn("operational health persistence unavailable", "error", err)

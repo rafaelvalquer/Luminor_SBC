@@ -3,9 +3,77 @@ package system
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestStandardMediaCheckpointIsOptionalAndKeepsRestartHistory(t *testing.T) {
+	directory := t.TempDir()
+	if err := os.Chmod(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	first, err := OpenHealthMonitor(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { first.Close() })
+	observed := time.Date(2026, 12, 14, 20, 0, 0, 0, time.UTC)
+	if first.Snapshot(observed).StandardMedia != nil {
+		t.Fatal("reported Standard media with the option disabled")
+	}
+	if err := first.EnableStandardMedia(); err != nil {
+		t.Fatal(err)
+	}
+	if initial := first.Snapshot(observed).StandardMedia; len(initial.Components) != 1 ||
+		initial.Components[0].Unit != StandardMediaUnit || initial.Components[0].Functional != HealthUnknown {
+		t.Fatalf("Standard snapshot before sampling: %+v", initial)
+	}
+	sample := HealthComponent{Unit: StandardMediaUnit, ObservedAt: observed, Process: "running",
+		Functional: HealthHealthy, Reason: "ng_pong", InvocationID: strings.Repeat("a", 32)}
+	saved, _ := observeHealth(healthCheckpoint{}, observed, "boot", []HealthComponent{sample}, false)
+	if err := first.saveSeries(saved, standardMediaStageName, standardMediaCheckpointName); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := OpenHealthMonitor(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	after := observed.Add(15 * time.Second)
+	if disabled := reopened.Snapshot(after); disabled.StandardMedia != nil || len(disabled.History) != 0 {
+		t.Fatalf("disabled Standard series appeared in snapshot: %+v", disabled)
+	}
+	if err := reopened.EnableStandardMedia(); err != nil {
+		t.Fatal(err)
+	}
+	stale := reopened.Snapshot(after).StandardMedia
+	if stale == nil || !stale.StorageAvailable || len(stale.History) != 1 ||
+		stale.Components[0].Functional != HealthUnknown || stale.Components[0].InvocationID != sample.InvocationID {
+		t.Fatalf("Standard checkpoint did not resume as historical evidence: %+v", stale)
+	}
+	sample.ObservedAt, sample.InvocationID = after, strings.Repeat("b", 32)
+	sample.Functional, sample.Reason = HealthUnavailable, "ng_probe_failed"
+	next, changed := observeHealth(reopened.view.Load().standardMedia, after, "boot", []HealthComponent{sample}, true)
+	if !changed || len(next.History) != 4 || next.History[1].Kind != "observation_gap" ||
+		next.History[2].Kind != "unit_restarted" || next.History[2].Unit != StandardMediaUnit ||
+		next.History[3].Current != HealthUnavailable {
+		t.Fatalf("Standard restart or probe failure was lost: %+v", next.History)
+	}
+	state := *reopened.view.Load()
+	state.checkpoint, _ = observeHealth(healthCheckpoint{}, after, "boot", testEngineHealth(after, "base"), false)
+	state.standardMedia, state.sampled = next, true
+	reopened.view.Store(&state)
+	fresh := reopened.Snapshot(after)
+	if fresh.Components[1].Unit != MediaUnit || fresh.Components[1].Functional != HealthHealthy ||
+		fresh.StandardMedia.Components[0].Functional != HealthUnavailable {
+		t.Fatalf("Standard NG failure crossed into primary health: %+v", fresh)
+	}
+}
 
 func testEngineHealth(at time.Time, invocation string) []HealthComponent {
 	return []HealthComponent{

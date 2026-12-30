@@ -2,9 +2,7 @@ package system
 
 import (
 	"context"
-	"encoding/hex"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
@@ -14,26 +12,12 @@ func readEngineHealth(ctx context.Context, sipProbe func(context.Context) error)
 	components := make([]HealthComponent, 0, 2)
 	for _, unit := range []string{SignalingUnit, MediaUnit} {
 		start := time.Now()
-		part, cancel := context.WithTimeout(ctx, time.Second)
-		snapshot, err := readRC2Unit(part, unit)
-		cancel()
-		component := HealthComponent{Unit: unit, Process: "unknown", Functional: HealthUnknown, Reason: "systemd_query_failed"}
-		if err == nil {
-			switch {
-			case snapshot.load == "loaded" && snapshot.active == "active" && snapshot.sub == "running":
-				component.Process, component.Reason = "running", "functional_probe_unavailable"
-				if validHealthInvocation(snapshot.invocation) {
-					component.InvocationID = snapshot.invocation
-				}
-				if unit == MediaUnit {
-					probeEngine(ctx, &component, media.Ping, "ng_pong", "ng_probe_failed", HealthUnavailable)
-				} else if sipProbe != nil {
-					probeEngine(ctx, &component, sipProbe, "sip_metrics_ok", "sip_metrics_probe_failed", HealthUnknown)
-				}
-			case snapshot.load == "not-found" || snapshot.active == "inactive" || snapshot.active == "failed":
-				component.Process, component.Functional, component.Reason = "stopped", HealthUnavailable, "unit_not_running"
-			default:
-				component.Reason = "unit_state_transitional"
+		component := readEngineProcess(ctx, unit, readRC2Unit)
+		if component.Process == "running" {
+			if unit == MediaUnit {
+				probeEngine(ctx, &component, media.Ping, "ng_pong", "ng_probe_failed", HealthUnavailable)
+			} else if sipProbe != nil {
+				probeEngine(ctx, &component, sipProbe, "sip_metrics_ok", "sip_metrics_probe_failed", HealthUnknown)
 			}
 		}
 		component.ObservedAt = time.Now().UTC()
@@ -41,6 +25,51 @@ func readEngineHealth(ctx context.Context, sipProbe func(context.Context) error)
 		components = append(components, component)
 	}
 	return components
+}
+
+func readEngineProcess(ctx context.Context, unit string, readUnit func(context.Context, string) (rc2Snapshot, error)) HealthComponent {
+	part, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	snapshot, err := readUnit(part, unit)
+	component := HealthComponent{Unit: unit, Process: "unknown", Functional: HealthUnknown, Reason: "systemd_query_failed"}
+	if err != nil {
+		return component
+	}
+	switch {
+	case snapshot.load == "loaded" && snapshot.active == "active" && snapshot.sub == "running":
+		component.Process, component.Reason = "running", "functional_probe_unavailable"
+		if ValidHealthInvocation(snapshot.invocation) {
+			component.InvocationID = snapshot.invocation
+		}
+	case snapshot.load == "not-found" || snapshot.active == "inactive" || snapshot.active == "failed":
+		component.Process, component.Functional, component.Reason = "stopped", HealthUnavailable, "unit_not_running"
+	default:
+		component.Reason = "unit_state_transitional"
+	}
+	return component
+}
+
+func readStandardMediaHealth(ctx context.Context, readUnit func(context.Context, string) (rc2Snapshot, error),
+	ping func(context.Context, uint16) error) HealthComponent {
+	start := time.Now()
+	component := readEngineProcess(ctx, StandardMediaUnit, readUnit)
+	if component.Process == "running" {
+		if component.InvocationID == "" {
+			component.Reason = "systemd_invocation_unavailable"
+		} else {
+			probeEngine(ctx, &component, func(ctx context.Context) error {
+				return ping(ctx, 2224)
+			}, "ng_pong", "ng_probe_failed", HealthUnavailable)
+			current := readEngineProcess(ctx, StandardMediaUnit, readUnit)
+			if current.InvocationID != component.InvocationID {
+				component = HealthComponent{Unit: StandardMediaUnit, Process: "unknown",
+					Functional: HealthUnknown, Reason: "systemd_invocation_unconfirmed"}
+			}
+		}
+	}
+	component.ObservedAt = time.Now().UTC()
+	component.DurationMS = time.Since(start).Milliseconds()
+	return component
 }
 
 func readTranscodingHealth(ctx context.Context) []HealthComponent {
@@ -55,7 +84,7 @@ func readTranscodingHealth(ctx context.Context) []HealthComponent {
 			Reason: "rc2_" + report.Status, ObservedAt: time.Now().UTC(), DurationMS: time.Since(start).Milliseconds()}
 		if report.running {
 			component.Process = "running"
-			if validHealthInvocation(report.invocation) {
+			if ValidHealthInvocation(report.invocation) {
 				component.InvocationID = report.invocation
 			}
 		}
@@ -86,9 +115,4 @@ func probeEngine(ctx context.Context, component *HealthComponent, probe func(con
 	} else {
 		component.Functional, component.Reason = failedStatus, failure
 	}
-}
-
-func validHealthInvocation(value string) bool {
-	raw, err := hex.DecodeString(value)
-	return len(raw) == 16 && err == nil && strings.Trim(value, "0") != ""
 }

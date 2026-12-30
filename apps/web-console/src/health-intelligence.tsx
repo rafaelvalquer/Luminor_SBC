@@ -12,10 +12,14 @@ type HealthEvent = {
   previous?: string; current?: string; reason: string;
   assessment?: Assessment;
 };
-type Snapshot = {
-  observed_at?: string; components: ComponentHealth[]; history: HealthEvent[];
-  history_truncated: boolean; storage_available: boolean; stale: boolean;
-  transcoding?: { components: ComponentHealth[]; history: HealthEvent[]; history_truncated: boolean; storage_available: boolean };
+type HealthSeries = {
+  components: ComponentHealth[]; history: HealthEvent[];
+  history_truncated: boolean; storage_available: boolean;
+};
+type Snapshot = HealthSeries & {
+  observed_at?: string; stale: boolean;
+  transcoding?: HealthSeries;
+  standard_media?: HealthSeries;
   operations?: Operations;
 };
 type Operations = {
@@ -29,6 +33,7 @@ type Operations = {
 
 const components: Record<string, string> = {
   "luminor-sbc-signaling.service": "OpenSIPS", "luminor-sbc-media.service": "RTPengine",
+  "luminor-sbc-media-standard.service": "RTPengine Standard",
   "luminor-sbc-media-rc2@reference.service": "RC.2 Standard",
   "luminor-sbc-media-rc2@optimized.service": "RC.2 Luminor Optimized",
 };
@@ -98,12 +103,18 @@ export function HealthIntelligence({ access, refresh }: { access: Access; refres
   return <Data resource={resource}>{(snapshot) => {
     const observed = Date.parse(snapshot.observed_at ?? "");
     const cutoff = observed - hours * 3600000;
-    const instances = [...snapshot.components, ...(snapshot.transcoding?.components ?? [])];
+    const additional = [
+      { scope: "RC.2", series: snapshot.transcoding },
+      { scope: "RTPengine Standard", series: snapshot.standard_media },
+    ];
+    const instances = [...snapshot.components, ...additional.flatMap(({ series }) => series?.components ?? [])];
     const baseEvents = new Set(snapshot.history.filter((event) => !event.unit).map(gapKey));
-    const rc2Events = snapshot.transcoding?.history
-      .filter((event) => event.unit || !baseEvents.has(gapKey(event)))
-      .map((event) => ({ ...event, scope: "RC.2" })) ?? [];
-    const history = [...snapshot.history.map((event) => ({ ...event, scope: "Nó" })), ...rc2Events];
+    const history = [
+      ...snapshot.history.map((event) => ({ ...event, scope: "Nó" })),
+      ...additional.flatMap(({ scope, series }) => series?.history
+        .filter((event) => event.unit || !baseEvents.has(gapKey(event)))
+        .map((event) => ({ ...event, scope })) ?? []),
+    ];
     const units = new Set(instances.map((item) => item.unit));
     for (const event of history) {
       if (event.unit) units.add(event.unit);
@@ -112,7 +123,8 @@ export function HealthIntelligence({ access, refresh }: { access: Access; refres
     const events = history.filter((event) =>
       Date.parse(event.observed_at) >= cutoff &&
       (!unit || event.unit === unit || (!event.unit && (event.scope === "Nó" ||
-        snapshot.transcoding?.components.some((item) => item.unit === unit)))),
+        additional.some(({ scope, series }) => event.scope === scope &&
+          series?.components.some((item) => item.unit === unit))))),
     )
       .reverse()
       .sort((left, right) => Date.parse(right.observed_at) - Date.parse(left.observed_at));
@@ -122,7 +134,8 @@ export function HealthIntelligence({ access, refresh }: { access: Access; refres
         <p>Última observação: {when(snapshot.observed_at)}</p>
         {snapshot.stale && <p role="status">A observação atual está indisponível. O histórico permanece visível.</p>}
         {!snapshot.storage_available && <p role="status">Persistência do histórico indisponível.</p>}
-        {snapshot.transcoding?.storage_available === false && <p role="status">Persistência do histórico RC.2 indisponível.</p>}
+        {additional.map(({ scope, series }) => series?.storage_available === false &&
+          <p key={scope} role="status">Persistência do histórico {scope} indisponível.</p>)}
         <div className="table-scroll"><table aria-label="Estado dos componentes">
           <thead><tr><th>Componente</th><th>Processo</th><th>Última sonda</th><th>Evidência</th><th>Classificação</th><th>Última medição válida</th></tr></thead>
           <tbody>{instances.map((item) => <tr key={item.unit}>
@@ -150,7 +163,8 @@ export function HealthIntelligence({ access, refresh }: { access: Access; refres
           {[...units].map((id) => <option key={id} value={id}>{healthComponentLabel(id)}</option>)}
         </select></label>
         {unit && !units.has(unit) && <p role="status">O componente selecionado está ausente do histórico recebido.</p>}
-        {(snapshot.history_truncated || snapshot.transcoding?.history_truncated) && <p role="status">O limite de retenção do histórico foi atingido.</p>}
+        {(snapshot.history_truncated || additional.some(({ series }) => series?.history_truncated)) &&
+          <p role="status">O limite de retenção do histórico foi atingido.</p>}
         {!events.length ? <p role="status">Nenhum evento disponível no período observado.</p> :
           <div className="table-scroll"><table aria-label="Eventos de saúde">
             <thead><tr><th>Observado em</th><th>Componente</th><th>Evento</th><th>Estado anterior</th><th>Estado observado</th><th>Evidência</th><th>Classificação</th></tr></thead>

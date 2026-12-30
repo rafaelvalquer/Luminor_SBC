@@ -4,6 +4,7 @@ const now = new Date("2026-12-14T19:00:00Z");
 const observed = now.toISOString();
 const token = "dashboard-fixture-token";
 const openSIPS = "luminor-sbc-signaling.service";
+const standard = "luminor-sbc-media-standard.service";
 
 async function setup(page: Page, role = "admin") {
   await page.clock.install({ time: now });
@@ -51,6 +52,10 @@ test("dashboard distingue chamadas de mídia, mede CPU por delta e respeita a co
   await page.route("**/api/v1/system/health/history", (route) => route.fulfill({ json: {
     observed_at: observed, stale: true, components: [{ unit: openSIPS, process: "unknown", functional: "unknown" }],
     history: [{ kind: "observation_gap", observed_at: observed }],
+    standard_media: {
+      components: [{ unit: standard, process: "running", functional: "unavailable" }],
+      history: [{ kind: "unit_restarted", unit: standard, observed_at: observed }],
+    },
     operations: { storage_available: true, incidents_truncated: false,
       incidents: [{ id: "fixture-incident", unit: openSIPS, severity: "critical", status: "open", last_occurrence_at: observed }],
       availability: [{ unit: openSIPS, available_ms: 120000, unavailable_ms: 15000, unknown_ms: 10000 }],
@@ -64,6 +69,9 @@ test("dashboard distingue chamadas de mídia, mede CPU por delta e respeita a co
   await expect(page.getByRole("list", { name: "Transações SIP por classe de resposta" })).toContainText("4xx");
   await expect(page.getByText("Coleta desatualizada")).toBeVisible();
   await expect(page.getByText("Lacuna de observação")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Saúde por componente" })
+    .getByRole("row", { name: /RTPengine Standard/ })).toContainText("Indisponível");
+  await expect(page.getByRole("region", { name: "Eventos de disponibilidade" })).toContainText("RTPengine Standard");
   await expect(page.getByRole("region", { name: "Incidentes reportados" })).toContainText("Incidente aberto");
   await expect(page.getByRole("table", { name: "Tempo observado por serviço" })).toContainText("120 s");
   secondSample = true;

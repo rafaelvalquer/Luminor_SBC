@@ -9,6 +9,7 @@ const integer = new Intl.NumberFormat("pt-BR");
 const size = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 const names: Record<string, string> = {
   "luminor-sbc-signaling.service": "OpenSIPS", "luminor-sbc-media.service": "RTPengine",
+  "luminor-sbc-media-standard.service": "RTPengine Standard",
   "luminor-sbc-media-rc2@reference.service": "RC.2 Standard",
   "luminor-sbc-media-rc2@optimized.service": "RC.2 Luminor Optimized",
 };
@@ -27,6 +28,7 @@ type Incident = { id: string; unit: string; severity: string; status: string; la
 type Availability = { unit: string; available_ms: number; unavailable_ms: number; unknown_ms: number };
 type Health = { observed_at?: string; components: HealthRow[]; history: HealthEvent[]; stale: boolean;
   transcoding?: { components: HealthRow[] };
+  standard_media?: { components: HealthRow[]; history: HealthEvent[] };
   operations?: { incidents: Incident[]; availability: Availability[]; storage_available: boolean; incidents_truncated: boolean } };
 
 async function collectHealth(token: string, signal: AbortSignal) {
@@ -85,6 +87,12 @@ export function Dashboard({ access, refresh, role, engineStatus }: {
   const recentSIP = sip.points.at(-1);
   const recentHealth = health.points.at(-1);
   const operations = recentHealth?.data.operations;
+  const recentEvents = [
+    ...(recentHealth?.data.history ?? []),
+    ...(recentHealth?.data.standard_media?.history.filter((event) => event.unit) ?? []),
+  ].filter((event) => event.kind in eventLabels)
+    .sort((left, right) => Date.parse(right.observed_at) - Date.parse(left.observed_at))
+    .slice(0, 5);
   const usage = cpuUsage(resources.points.at(-2)?.data.cpu, recentLinux?.data.cpu);
   const fullSessions = media.points.filter((point) => !point.data.partial).map((point) => point.data.sessions);
 
@@ -132,7 +140,11 @@ export function Dashboard({ access, refresh, role, engineStatus }: {
         <StatsState state={health.status} observed={recentHealth?.observed} />
         {!recentHealth ? engineStatus : <>
           {recentHealth.data.stale && <Stale label="Coleta desatualizada" observedAt={recentHealth.data.observed_at} />}
-          <DataTable label="Saúde por componente" rows={[...recentHealth.data.components, ...(recentHealth.data.transcoding?.components ?? [])]}
+          <DataTable label="Saúde por componente" rows={[
+            ...recentHealth.data.components,
+            ...(recentHealth.data.transcoding?.components ?? []),
+            ...(recentHealth.data.standard_media?.components ?? []),
+          ]}
             rowKey={(component) => component.unit} columns={[
               { id: "name", label: "Componente", cell: (component) => names[component.unit] ?? component.unit },
               { id: "process", label: "Processo", cell: (component) => processes[component.process] ?? "Desconhecido" },
@@ -147,8 +159,8 @@ export function Dashboard({ access, refresh, role, engineStatus }: {
       </Panel>
       <Panel title="Eventos de disponibilidade">
         <StatsState state={health.status} observed={recentHealth?.observed} />
-        {recentHealth && <Timeline entries={recentHealth.data.history.filter((item) => item.kind in eventLabels)
-          .slice(-5).reverse().map((item, index) => ({ id: `${item.observed_at}-${index}`, time: item.observed_at,
+        {recentHealth && <Timeline entries={recentEvents
+          .map((item, index) => ({ id: `${item.observed_at}-${index}`, time: item.observed_at,
             title: eventLabels[item.kind], detail: item.unit ? names[item.unit] ?? item.unit : undefined, tone: "info" }))} />}
       </Panel>
     </div>
