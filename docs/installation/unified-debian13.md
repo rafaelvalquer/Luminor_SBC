@@ -94,6 +94,8 @@ O destino de ensaio `462a4d3bfa1babee073eaf801e5ecaea7f81f0dba9c836d26f42d0a69ac
 
 A primeira execução instalou a revisão de referência e confirmou a leitura da base do registrante por socket Unix. A janela de oito segundos terminou sem um pacote REGISTER na captura. A etapa de atualização ainda não havia começado. O índice `LuminorP7Recovery:/root/luminor-p7/v010-alpha-upgrade-e2e-qyy22d14/evidence.XtE6Yt/SHA256SUMS` tem SHA-256 `6bc05cc657defa77e9880c460df614af295dbbf36657f27875aafdf264dbf3b7`. A repetição usa os mesmos bundles e uma janela maior para a inscrição inicial.
 
+A segunda execução recebeu SIP 401 e 200 do registrador. O controle com o ledger Goose alterado retornou 69 e manteve a revisão de referência e os PIDs. O executor voltou a retornar 69 após a restauração do ledger. O índice `LuminorP7Recovery:/root/luminor-p7/v010-alpha-upgrade-e2e-r2.qNvCfY/evidence.JNJH8q/SHA256SUMS` tem SHA-256 `c7e790648c29d9648c3ecad19f9f1abded657989c21c20092194a1ccc9404424`. A coleta da saída interna do executor está em `LuminorP7Recovery:/root/luminor-p7/v010-alpha-upgrade-e2e-r3.7QnIpo/evidence.qEN65G`.
+
 Para retornar no par verificado, use o instalador corrigido e indique o commit e o diretório extraído do Alpha anterior. Confira o HTTP local, a revisão no Console e a projeção das chamadas no histórico. A compatibilidade da atualização e do retorno entre `91ac0f0b` e `12762952` foi verificada com o mesmo schema e uma chamada PCMA ativa. [Ciclo instalado e resultados](v0.1.0-qualification-report.md#atualização-do-alpha-com-observabilidade-standard)
 
 ### Atualização dos pacotes W2
