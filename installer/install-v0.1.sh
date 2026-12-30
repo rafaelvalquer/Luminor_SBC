@@ -9,11 +9,12 @@ usage() {
     printf '%s\n' 'Usage: install-v0.1.sh --release-dir DIR --manifest-sha256 HEX' \
         '       --profile FILE --media FILE --private-ip IPv4 --node NAME' \
         '       [--media-ip IPv4] [--sip-ladder-trunk NAME] [--observability-storage MOUNT] [--rtcp-w2-capture-id ID]' \
-        '       [--rtcp-w2-deferred] [--offline] [--validate-input]'
+        '       [--rtcp-w2-deferred] [--rtcp-w2-standard-config FILE] [--offline] [--validate-input]'
 }
 
 bundle='' digest='' profile='' media='' private_ip='' media_ip='' node='' observability_storage=''
 offline=0 validate_only=0 w2_deferred=0 w2_capture_id='' w2_journal=''
+standard_affinity=0 standard_media=''
 trunks=()
 while (($#)); do
     case $1 in
@@ -21,7 +22,7 @@ while (($#)); do
         --offline) offline=1; shift ;;
         --validate-input) validate_only=1; shift ;;
         --rtcp-w2-deferred) w2_deferred=1; shift ;;
-        --release-dir|--manifest-sha256|--profile|--media|--private-ip|--media-ip|--node|--sip-ladder-trunk|--observability-storage|--rtcp-w2-capture-id)
+        --release-dir|--manifest-sha256|--profile|--media|--private-ip|--media-ip|--node|--sip-ladder-trunk|--observability-storage|--rtcp-w2-capture-id|--rtcp-w2-standard-config)
             (($# >= 2)) || die "missing value for $1"
             case $1 in
                 --release-dir) bundle=$2 ;; --manifest-sha256) digest=$2 ;;
@@ -29,6 +30,11 @@ while (($#)); do
                 --media-ip) media_ip=$2 ;;
                 --node) node=$2 ;; --sip-ladder-trunk) trunks+=(--sip-ladder-trunk "$2") ;;
                 --observability-storage) observability_storage=$2 ;;
+                --rtcp-w2-standard-config)
+                    ((standard_affinity == 0)) || die 'specify one Standard RTPengine configuration'
+                    standard_affinity=1
+                    standard_media=$2
+                    ;;
                 --rtcp-w2-capture-id)
                     [[ $2 =~ ^[1-9][0-9]{0,9}$ ]] && (( $2 <= 2147483647 )) ||
                         die 'RTCP W2 requires a positive signed 32-bit capture ID'
@@ -65,6 +71,10 @@ if [[ $w2_capture_id ]]; then
     w2_journal=$observability_storage/rtcp-window/events.log
 fi
 if ((w2_deferred)) && [[ ! $w2_capture_id ]]; then die 'RTCP W2 deferred selection requires --rtcp-w2-capture-id'; fi
+if ((standard_affinity)); then
+    ((w2_deferred)) && [[ -f $standard_media && ! -L $standard_media ]] ||
+        die 'Standard/W2 requires --rtcp-w2-deferred and a regular Standard configuration file'
+fi
 bundle=$(realpath -e -- "$bundle")
 installer=$(cd -- "$(dirname -- "$0")" && pwd -P)
 helper=$installer/../lab/install-alpha-console.sh
@@ -247,6 +257,10 @@ if ((deferred_pair)); then
 elif ((w2_deferred)); then
     die 'RTCP W2 deferred selection requires the candidate package pair'
 fi
+if ((standard_affinity)); then
+    [[ $affinity_capability == w2-standard-affinity-v1 && $ng_context_identity == 1 ]] ||
+        die 'Standard/W2 requires the verified affinity pair with B2B NG identity'
+fi
 opensips_version=$(dpkg-deb -f "${packages[opensips]}" Version)
 [[ $opensips_version == "$(dpkg-deb -f "${packages[opensips-auth-modules]}" Version)" ]] || die 'OpenSIPS modules version mismatch'
 dpkg --compare-versions "$opensips_version" ge 3.6 && dpkg --compare-versions "$opensips_version" lt '3.7~' || die 'OpenSIPS 3.6 LTS is required'
@@ -313,6 +327,17 @@ if ((deferred_pair)); then
         [[ -z $fixed_codec_selector || $fixed_codec_selector == fixed_codec_deferred_release=0 ]] ||
             die 'W2 fixed codec launcher requires matching package capabilities'
     fi
+    if ((standard_affinity)); then
+        units_root=$work/w2-config/usr/lib/systemd/system
+        [[ $(grep -Fxc 'standard_affinity_release=1' "$config_runtime/opensips-runtime.sh") == 1 &&
+           -f $units_root/luminor-sbc-media-standard.service &&
+           -f $units_root/luminor-sbc-media.service.d/20-ng-owner.conf &&
+           -f $units_root/luminor-sbc-signaling.service.d/20-require-primary-media.conf ]] ||
+            die 'Standard/W2 requires the paired launcher and readiness units'
+        printf '[Unit]\nRequires=luminor-sbc-media.service\n' |
+            cmp -s -- "$units_root/luminor-sbc-signaling.service.d/20-require-primary-media.conf" - ||
+            die 'unexpected packaged W2 signaling dependency'
+    fi
     sip_sha=$(sha256sum < "$sip_deb")
     rtp_sha=$(sha256sum < "$rtp_deb")
     printf '%s\n' 'schema=sip-ng-receipts-v1' \
@@ -350,7 +375,9 @@ if ((!validate_only)); then
     [[ $(cat /proc/1/comm) == systemd ]] || die 'systemd must be PID 1'
     for path in /etc/luminor/sbc /opt/luminor/sbc/alpha /etc/postgresql/17/main \
         /opt/luminor/sbc/bin/luminorctl /opt/luminor/sbc/bin/luminor-config-deploy \
-        /etc/systemd/system/luminor-sbc-deploy.service /etc/systemd/system/luminor-sbc-deploy-recover@.service; do
+        /etc/systemd/system/luminor-sbc-deploy.service /etc/systemd/system/luminor-sbc-deploy-recover@.service \
+        /etc/systemd/system/luminor-sbc-signaling.service.d/20-require-primary-media.conf \
+        /etc/systemd/system/luminor-sbc-agent.service.d/w2-standard-affinity.conf; do
         [[ ! -e $path && ! -L $path ]] || die "existing installation at $path; use the upgrade or restore workflow"
     done
     for package in "${required[@]}" rtpengine-daemon postgresql-17; do
@@ -360,6 +387,9 @@ if ((!validate_only)); then
 fi
 install -m 0600 -- "$profile" "$work/profile.json"
 install -m 0600 -- "$media" "$work/config/rtpengine.conf"
+if ((standard_affinity)); then
+    install -m 0600 -- "$standard_media" "$work/config/rtpengine-standard.conf"
+fi
 
 apt_options=(--yes --no-install-recommends)
 dependencies=(postgresql-17 postgresql-client-17 python3 util-linux "rtpengine-daemon=$rtpengine_version")
@@ -424,7 +454,9 @@ if ((w2_deferred)); then
 fi
 if [[ $w2_capture_id ]]; then
     ((declared)) || die 'RTCP W2 requires standard observability'
-    compile+=(--rc2-draft --media-observations)
+    media_mode=--rc2-draft
+    if ((standard_affinity)); then media_mode=--w2-standard-affinity; fi
+    compile+=("$media_mode" --media-observations)
     for migration in 00019 00020; do
         compgen -G "$work/alpha/migrations/${migration}_*.sql" >/dev/null ||
             die 'RTCP W2 requires the Alpha database migrations through 00020'
@@ -493,6 +525,7 @@ fi
 
 if [[ $w2_journal ]]; then
     if ((!deferred_pair)); then dpkg-deb -x "${packages[luminor-sbc-config]}" "$work/w2-config"; fi
+    LUMINOR_W2_STANDARD_AFFINITY="$standard_affinity" LUMINOR_B2B_NG_CONTEXT_IDENTITY="$ng_context_identity" \
     LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL="$w2_journal" LUMINOR_RTCP_W2_DEFERRED="$w2_deferred" \
         bash "$work/w2-config/usr/lib/luminor/sbc/opensips-runtime.sh" --check-w2-artifact "$work/config/opensips.cfg"
     python3 - "$work/config/rtpengine.conf" "$w2_deferred" "$work/w2-config/usr/lib/luminor/sbc/rtpengine-runtime.py" <<'PY'
@@ -516,6 +549,10 @@ if sys.argv[2] == "1":
     except ValueError as error:
         sys.exit(str(error))
 PY
+fi
+if ((standard_affinity)); then
+    python3 -B "$config_runtime/rtpengine-runtime.py" --check-standard-pair "$work/config/rtpengine-standard.conf" \
+        --signaling-config "$work/config/opensips.cfg" "$work/config/rtpengine.conf" >"$work/dual-media-resources.json"
 fi
 validate_bindings() {
     python3 - "$work/config/rtpengine.conf" "$work/config/opensips.cfg" "$private_ip" "$media_ip" "${1:-$validate_only}" <<'PY'
@@ -588,7 +625,10 @@ else
 fi
 if ((validate_only)); then
     if ((ng_context_identity)); then printf '%s\n' 'B2B NG identity capability and marked profile verified'; fi
-    if ((w2_deferred)); then
+    if ((standard_affinity)); then
+        printf '%s\n' 'Standard/W2 affinity, package pair and media bindings verified'
+        cat -- "$work/dual-media-resources.json"
+    elif ((w2_deferred)); then
         printf '%s\n' 'RTCP W2 deferred package pair and selected input verified'
     elif ((deferred_pair)); then
         printf '%s\n' 'RTCP W2 deferred package pair and base input verified; activation remains disabled'
@@ -685,6 +725,7 @@ if grep -Fqx '# luminor-requires: cdr-journal-frame-v2' -- "$work/config/opensip
     framed_cdr=1
 fi
 LUMINOR_B2B_NG_CONTEXT_IDENTITY="$ng_context_identity" \
+LUMINOR_W2_STANDARD_AFFINITY="$standard_affinity" \
 LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL="$w2_journal" LUMINOR_RTCP_W2_DEFERRED="$w2_deferred" \
     /usr/lib/luminor/sbc/opensips-runtime.sh --check "$work/config/opensips.cfg"
 if [[ ! -d /etc/postgresql/17/main ]]; then pg_createcluster 17 main; fi
@@ -695,14 +736,19 @@ telemetry=("$node" "$listeners" "$ladder")
 if ((declared)); then telemetry+=("$observability_storage" "$seed"); fi
 if [[ $w2_capture_id ]]; then telemetry+=("$w2_capture_id"); fi
 if ((w2_deferred)); then telemetry+=(--rtcp-w2-deferred); fi
-LUMINOR_B2B_NG_CONTEXT_IDENTITY="$ng_context_identity" bash "$work/installer/install-telemetry.sh" "${telemetry[@]}"
+LUMINOR_B2B_NG_CONTEXT_IDENTITY="$ng_context_identity" LUMINOR_W2_STANDARD_AFFINITY="$standard_affinity" \
+    bash "$work/installer/install-telemetry.sh" "${telemetry[@]}"
 install -m 0644 -- "$work/config/opensips.cfg" "$work/config/rtpengine.conf" /etc/luminor/sbc/
+if ((standard_affinity)); then
+    install -m 0644 -- "$work/config/rtpengine-standard.conf" /etc/luminor/sbc/
+fi
 config_package=${packages[luminor-sbc-config]}
 config_hash=$(sha256sum "$config_package" | cut -d ' ' -f1)
 bash "$work/installer/install.sh" --package "$config_package" --sha256 "$config_hash" \
     --config-dir "$work/config" --private-ip "$private_ip" --non-interactive --start
 systemctl enable luminor-sbc-signaling.service
 units=(luminor-sbc-signaling luminor-sbc-media luminor-sbc-api luminor-sbc-agent luminor-sbc-cdr-spool postgresql@17-main)
+if ((standard_affinity)); then units+=(luminor-sbc-media-standard); fi
 if ((ladder)); then units+=(luminor-sbc-sip-trace); fi
 if [[ $w2_capture_id ]]; then units+=(luminor-sbc-rtcp-capture luminor-sbc-rtcp-admission); fi
 installed_ready() {

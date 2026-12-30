@@ -203,7 +203,11 @@ func run(ctx context.Context, socket string, standardNGPort uint) error {
 
 func main() {
 	socket := flag.String("socket", "/run/luminor-sbc-agent/control.sock", "local Unix socket path")
-	standardNGPort := flag.Uint("standard-ng-port", 0, "loopback NG port of the additional Standard RTPengine, or zero")
+	var standardNGDefault uint
+	if os.Getenv("LUMINOR_W2_STANDARD_AFFINITY") == "1" {
+		standardNGDefault = 2224
+	}
+	standardNGPort := flag.Uint("standard-ng-port", standardNGDefault, "loopback NG port of the additional Standard RTPengine, or zero")
 	flag.Parse()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

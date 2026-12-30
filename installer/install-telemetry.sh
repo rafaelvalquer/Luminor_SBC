@@ -15,6 +15,9 @@ compiler_env=$config/observability-compiler.env
 w2_env=$config/rtcp-w2.env
 ng_identity_env=$config/ng-context-identity.env
 ng_context_identity=${LUMINOR_B2B_NG_CONTEXT_IDENTITY-}
+standard_affinity=${LUMINOR_W2_STANDARD_AFFINITY-0}
+primary_media_dropin=/etc/systemd/system/luminor-sbc-signaling.service.d/20-require-primary-media.conf
+agent_affinity=/etc/systemd/system/luminor-sbc-agent.service.d/w2-standard-affinity.conf
 w2_capture_id=${6-}
 w2_deferred=0
 w2_journal=''
@@ -57,6 +60,31 @@ if (($# == 7)); then
     [[ $7 == --rtcp-w2-deferred ]] || die 'invalid RTCP W2 deferred selection'
     w2_deferred=1
 fi
+case "$standard_affinity" in
+    0)
+        [[ ! -e $primary_media_dropin && ! -L $primary_media_dropin &&
+           ! -e $agent_affinity && ! -L $agent_affinity ]] ||
+            die 'existing signaling media dependency override requires explicit review'
+        ;;
+    1)
+        ((w2_deferred && ng_context_identity)) ||
+            die 'Standard/W2 requires deferred W2 and B2B NG identity'
+        [[ $(dpkg-query -W -f='${X-Luminor-W2-Media-Affinity}' luminor-sbc-config) == w2-standard-affinity-v1 ]] ||
+            die 'Standard/W2 requires the installed affinity package'
+        bash /usr/lib/luminor/sbc/verify-w2-deferred-runtime.sh
+        if [[ -e $primary_media_dropin || -L $primary_media_dropin ]]; then
+            [[ -L $primary_media_dropin && $(readlink -- "$primary_media_dropin") == /dev/null ]] ||
+                die 'cannot replace an existing signaling media dependency override'
+        fi
+        if [[ -e $agent_affinity || -L $agent_affinity ]]; then
+            [[ -f $agent_affinity && ! -L $agent_affinity &&
+               $(stat -c '%u:%g:%a:%h' -- "$agent_affinity") == 0:0:644:1 ]] &&
+                printf '[Service]\nEnvironment=LUMINOR_W2_STANDARD_AFFINITY=1\n' | cmp -s -- "$agent_affinity" - ||
+                die 'cannot replace an existing agent affinity override'
+        fi
+        ;;
+    *) die 'invalid Standard/W2 selection' ;;
+esac
 
 emit_compiler_env() {
     printf 'LUMINOR_OBSERVABILITY_NODE=%s\nLUMINOR_OBSERVABILITY_GENERATION=%s\n' "$node" "$seed"
@@ -215,6 +243,12 @@ cat >/etc/systemd/system/luminor-sbc-signaling.service.d/integrated.conf <<'UNIT
 Wants=luminor-sbc-cdr-spool.service
 After=luminor-sbc-cdr-spool.service
 UNIT
+if ((standard_affinity)); then
+    printf '%s\n' 'Wants=luminor-sbc-media.service luminor-sbc-media-standard.service' \
+        'After=luminor-sbc-media.service luminor-sbc-media-standard.service' \
+        >>/etc/systemd/system/luminor-sbc-signaling.service.d/integrated.conf
+    if [[ ! -L $primary_media_dropin ]]; then ln -sT /dev/null "$primary_media_dropin"; fi
+fi
 ladder_context=0
 if ((ladder)) && [[ $(/opt/luminor/sbc/bin/luminor-sip-trace-collector listener-context-version 2>/dev/null || :) == b1 ]]; then
     ladder_context=1
@@ -250,6 +284,7 @@ if ((durable)); then
             printf 'Environment=LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=%s\nReadWritePaths=-%s/rtcp-window\n' "$w2_journal" "$storage"
         fi
         if ((w2_deferred)); then printf '%s\n' 'Environment=LUMINOR_RTCP_W2_DEFERRED=1'; fi
+        if ((standard_affinity)); then printf '%s\n' 'Environment=LUMINOR_W2_STANDARD_AFFINITY=1'; fi
         cat <<'UNIT'
 ExecStartPre=
 ExecStart=
@@ -356,6 +391,10 @@ if ((durable)); then
     install -d -m 0755 /etc/systemd/system/luminor-sbc-agent.service.d
     printf '[Service]\nEnvironmentFile=%s\n' "$compiler_env" >/etc/systemd/system/luminor-sbc-agent.service.d/observability.conf
     chmod 0644 /etc/systemd/system/luminor-sbc-agent.service.d/observability.conf
+    if ((standard_affinity)) && [[ ! -e $agent_affinity ]]; then
+        printf '[Service]\nEnvironment=LUMINOR_W2_STANDARD_AFFINITY=1\n' >"$agent_affinity"
+        chmod 0644 "$agent_affinity"
+    fi
     if [[ $w2_journal ]]; then
         for unit in deploy.service deploy-recover@.service; do
             dropin=/etc/systemd/system/luminor-sbc-$unit.d
@@ -363,12 +402,23 @@ if ((durable)); then
             {
                 printf '[Service]\nEnvironment=LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=%s\n' "$w2_journal"
                 if ((w2_deferred)); then printf '%s\n' 'Environment=LUMINOR_RTCP_W2_DEFERRED=1'; fi
+                if ((standard_affinity)); then printf '%s\n' 'Environment=LUMINOR_W2_STANDARD_AFFINITY=1'; fi
             } >"$dropin/rtcp-w2.conf"
             chmod 0644 "$dropin/rtcp-w2.conf"
         done
     fi
 fi
 systemctl daemon-reload
+if ((standard_affinity)); then
+    signaling=luminor-sbc-signaling.service
+    requires=" $(systemctl show -p Requires --value "$signaling") "
+    wants=" $(systemctl show -p Wants --value "$signaling") "
+    after=" $(systemctl show -p After --value "$signaling") "
+    for relay in luminor-sbc-media.service luminor-sbc-media-standard.service; do
+        [[ $requires != *" $relay "* && $wants == *" $relay "* && $after == *" $relay "* ]] ||
+            die 'systemd did not load both independent relay dependencies'
+    done
+fi
 if ((durable)); then
     systemctl enable luminor-sbc-cdr-spool.service luminor-sbc-sip-trace.service
     systemctl restart luminor-sbc-cdr-spool.service luminor-sbc-sip-trace.service
