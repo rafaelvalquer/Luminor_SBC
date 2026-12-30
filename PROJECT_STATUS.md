@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O RTPengine corrigido compilou no Debian 13 do Ryzen. No teste NG pareado, o relay anterior recusou a mudança de nome da sessão SDP. A candidata passou 17 controles históricos e oito casos novos de reoferta, com zero sessões residuais. O arquivo de instalação foi montado com o manifesto `676f10f1`. A validação em composição instalada deve confirmar SIP, áudio e ordem RTP de PCMU ↔ G.729. [Compilação, testes e índices](docs/installation/v0.1.0-qualification-report.md#nome-de-sessão-sdp-na-projeção-de-transcodificação)
+
 A negociação inicial PCMU ↔ G.729 passou pelo enlace WireGuard. A primeira reoferta recebeu SIP 503 em duas chamadas com failover e no controle de rota direta. A revisão 6 foi restaurada e a chamada PCMA de controle passou. O controle com nome de sessão SDP preservado passou duas reofertas e três janelas em ordem. [Comparação pareada](docs/installation/v0.1.0-qualification-report.md#reofertas-pcmu-e-g729-com-nome-de-sessão-sdp-preservado) [Reoferta e índices](docs/installation/v0.1.0-qualification-report.md#recusa-da-reoferta-pcmu-e-g729-por-wireguard)
 
 A candidata `eae1ce39` recusou uma origem e um destino fora da política SIP no enlace com a Lightsail. As respostas 403 e 404 receberam ACK e a captura registrou zero INVITEs de egresso até a chamada autorizada. O controle completou com áudio e histórico. [Política SIP e índices](docs/installation/v0.1.0-qualification-report.md#controles-de-origem-e-destino-sip-por-wireguard)

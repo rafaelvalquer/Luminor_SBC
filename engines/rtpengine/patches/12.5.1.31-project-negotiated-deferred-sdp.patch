@@ -214,7 +214,7 @@
  static bool direction_sink_matches(const sink_handler_q *sinks, const struct packet_stream *peer,
  		bool enabled, bool transcoding)
  {
-@@ -2661,9 +2677,35 @@
+@@ -2661,9 +2677,72 @@
  	return baseline && candidate && (!bump || proposed_version > prior_version) && g_string_equal(baseline, candidate);
  }
  
@@ -232,8 +232,35 @@
 +	return found;
 +}
 +
++static bool normalize_session_name(GString *baseline)
++{
++	char *name = NULL;
++	gsize length = 0;
++	bool media_seen = false;
++
++	for (char *line = baseline->str; *line;) {
++		char *end = strchr(line, '\n');
++		if (!end)
++			return false;
++		if (g_str_has_prefix(line, "m="))
++			media_seen = true;
++		if (g_str_has_prefix(line, "s=")) {
++			if (media_seen || name || end == line + 2 || memchr(line + 2, '\r', end - line - 2))
++				return false;
++			name = line + 2;
++			length = end - name;
++		}
++		line = end + 1;
++	}
++	if (!name)
++		return false;
++	/* Retain the line and its position. Only the textual name is irrelevant to media. */
++	g_string_erase(baseline, name - baseline->str, length);
++	return true;
++}
++
 +static bool direction_projected_sdp(const struct call_monologue *sender, const str *sdp,
-+		const sdp_sessions_q *parsed, unsigned int source_pt)
++		const sdp_sessions_q *parsed, unsigned int source_pt, bool allow_session_name_change)
 +{
 +	g_autoptr(GString) prior = sdp_project_audio_payload(&sender->last_in_sdp, &sender->last_in_sdp_parsed, source_pt);
 +	g_autoptr(GString) proposed = sdp_project_audio_payload(sdp, parsed, source_pt);
@@ -241,7 +268,17 @@
 +		return false;
 +	str prior_view = {.s = prior->str, .len = prior->len};
 +	str proposed_view = {.s = proposed->str, .len = proposed->len};
-+	return direction_only_sdp(&prior_view, &proposed_view, -1, -1, false);
++	if (direction_only_sdp(&prior_view, &proposed_view, -1, -1, false))
++		return true;
++	if (!allow_session_name_change)
++		return false;
++
++	guint64 prior_version = 0, proposed_version = 0;
++	g_autoptr(GString) baseline = direction_sdp_baseline(&prior_view, -1, &prior_version);
++	g_autoptr(GString) candidate = direction_sdp_baseline(&proposed_view, -1, &proposed_version);
++	return baseline && candidate && proposed_version > prior_version
++		&& normalize_session_name(baseline) && normalize_session_name(candidate)
++		&& g_string_equal(baseline, candidate);
 +}
 +
  static bool deferred_direction_pair(const struct call_dialogue_plan *dialogue,
@@ -251,7 +288,7 @@
  {
  	struct call_media *source = dialogue->sender->medias->pdata[0];
  	struct call_media *dest = dialogue->recipient->medias->pdata[0];
-@@ -2671,7 +2713,8 @@
+@@ -2671,7 +2750,8 @@
  	struct packet_stream *dst_rtp = dest->streams.head->data;
  	struct packet_stream *src_rtcp = source->streams.head->next->data;
  	struct packet_stream *dst_rtcp = dest->streams.head->next->data;
@@ -261,7 +298,7 @@
  	bool transcoding = src_pt != dst_pt;
  	bool upgrade = transition == BRIDGE_CODEC_UPGRADE;
  	bool downgrade = transition == BRIDGE_CODEC_DOWNGRADE;
-@@ -2679,7 +2722,9 @@
+@@ -2679,7 +2759,9 @@
  #ifdef WITH_TRANSCODING
  	*bridge_swap = !transcoding && ((src_pt == 8 && proposed_pt == 0) || (src_pt == 0 && proposed_pt == 8));
  #endif
@@ -272,7 +309,7 @@
  			|| (!*bridge_swap && !transition && !transcoding && src_pt != 8 && src_pt != 0)
  			|| (upgrade && (transcoding || (src_pt != 8 && src_pt != 0)
  					|| proposed_pt != (answering ? 18 : src_pt)))
-@@ -2709,6 +2754,11 @@
+@@ -2709,6 +2791,11 @@
  		return false;
  
  	const struct stream_params *prior = dialogue->sender->last_in_sdp_streams.head->data;
@@ -284,7 +321,7 @@
  	if (sp->ptime != prior->ptime
  			|| (sp->ptime > 0 && (sp->ptime != source->ptime || sp->ptime != dest->ptime))
  			|| sp->num_ports != prior->num_ports
-@@ -3083,6 +3133,8 @@
+@@ -3083,6 +3170,8 @@
  		return "Codec transaction does not match the pending offer";
  
  	struct deferred_codec_offer *offer = state->deferred;
@@ -293,7 +330,7 @@
  	enum bridge_codec_transition transition = offer ? offer->bridge_transition
  		: streams->length == 1 ? bridge_codec_options(input,
  				direction_payload(&streams->head->data->codecs)) : BRIDGE_CODEC_UNCHANGED;
-@@ -3105,7 +3157,8 @@
+@@ -3105,7 +3194,8 @@
  			|| CALL_ISSET(call, DROP_TRAFFIC) || IS_FOREIGN_CALL(call) || state->lease.pending
  			|| !state->last_transaction || parsed->length != 1 || dialogue.initial || !dialogue.known_subscription
  			|| streams->length != 1 || !deferred_direction_options(input, transition && !offer,
@@ -303,7 +340,7 @@
  			|| !can_prepare_offer_sdp(&dialogue, streams, flags))
  		return "Codec defer requires a stable userspace audio dialogue";
  	if (call->medias.length != 2)
-@@ -3119,9 +3172,13 @@
+@@ -3119,9 +3209,13 @@
  	int source_pt;
  	bool bridge_swap = false;
  	if (dialogue.sender->deleted || dialogue.recipient->deleted
@@ -314,13 +351,13 @@
 +				transition, offer != NULL, project_negotiated))
 +		return "Codec defer requires unchanged supported codecs and RTP endpoints";
 +	bool compare_bridge = bridge_swap || (transition && offer);
-+	if (project_negotiated ? !direction_projected_sdp(dialogue.sender, sdp, parsed, source_pt)
++	if (project_negotiated ? !direction_projected_sdp(dialogue.sender, sdp, parsed, source_pt, true)
 +			: !direction_only_sdp(&dialogue.sender->last_in_sdp, sdp, compare_bridge ? source_pt : -1,
 +				compare_bridge ? direction_payload(&sp->codecs) : -1, transition != BRIDGE_CODEC_UNCHANGED))
  		return "Codec defer requires unchanged supported codecs and RTP endpoints";
  	const bool transcoding = MEDIA_ISSET(plan.recipient, TRANSCODING);
  	struct codec_quota_vector observed;
-@@ -3188,7 +3245,7 @@
+@@ -3188,7 +3282,7 @@
  			.rtcp_pending_epoch = rtcp_pending_epoch,
  			.sdp = *sdp, .parsed = *parsed, .streams = *streams, .rewrite = rewrite,
  			.rendered = g_steal_pointer(&rendered), .fingerprint = g_steal_pointer(&fingerprint),
@@ -329,7 +366,7 @@
  		};
  		memcpy(state->deferred->sockets, sockets, sizeof(sockets));
  		*sdp = STR_NULL;
-@@ -3274,7 +3331,7 @@
+@@ -3274,7 +3368,7 @@
  	long long generation = bencode_dictionary_get_integer(input, "codec-transaction", 0);
  	if (generation <= 0 || !bencode_dictionary_get_str(input, "call-id", &call_id)
  			|| !bencode_dictionary_get_str(input, "from-tag", &from)
@@ -338,7 +375,7 @@
  		return "Codec abort requires a call, tags and positive generation";
  
  	g_autoptr(call_t) call = call_get(&call_id);
-@@ -3343,6 +3400,8 @@
+@@ -3343,6 +3437,8 @@
  	bencode_item_t *defer = bencode_dictionary_get(input, "codec-defer");
  	if (defer && (!admission || opmode != OP_OFFER || defer->type != BENCODE_INTEGER || defer->value != 1))
  		return "Codec defer requires an enabled offer with value 1";

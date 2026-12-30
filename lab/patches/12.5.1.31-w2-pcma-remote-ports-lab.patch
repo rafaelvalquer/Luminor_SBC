@@ -26,12 +26,13 @@
  				return false;
  			has_projection = true;
  			continue;
-@@ -2726,15 +2729,15 @@
+@@ -2726,15 +2729,16 @@
  }
  
  static bool direction_projected_sdp(const struct call_monologue *sender, const str *sdp,
--		const sdp_sessions_q *parsed, unsigned int source_pt)
-+		const sdp_sessions_q *parsed, unsigned int source_pt, bool ports, bool bump)
+-		const sdp_sessions_q *parsed, unsigned int source_pt, bool allow_session_name_change)
++		const sdp_sessions_q *parsed, unsigned int source_pt, bool allow_session_name_change,
++		bool ports, bool bump)
  {
 -	g_autoptr(GString) prior = sdp_project_audio_payload(&sender->last_in_sdp, &sender->last_in_sdp_parsed, source_pt);
 -	g_autoptr(GString) proposed = sdp_project_audio_payload(sdp, parsed, source_pt);
@@ -41,12 +42,12 @@
  		return false;
  	str prior_view = {.s = prior->str, .len = prior->len};
  	str proposed_view = {.s = proposed->str, .len = proposed->len};
--	return direction_only_sdp(&prior_view, &proposed_view, -1, -1, false);
-+	return direction_only_sdp(&prior_view, &proposed_view, -1, -1, bump);
- }
- 
- static bool deferred_direction_pair(const struct call_dialogue_plan *dialogue,
-@@ -2766,7 +2769,7 @@
+-	if (direction_only_sdp(&prior_view, &proposed_view, -1, -1, false))
++	if (direction_only_sdp(&prior_view, &proposed_view, -1, -1, bump))
+ 		return true;
+ 	if (!allow_session_name_change)
+ 		return false;
+@@ -2766,7 +2770,7 @@
  	int proposed_pt = g722_bridge || g722_transcode ? direction_g722_profile_payload(&sp->codecs)
  		: direction_payload(&sp->codecs);
  	/* A PCMA-only route keeps the negotiated payload in both directions. */
@@ -55,7 +56,7 @@
  			&& (src_pt != 8 || dst_pt != 8 || proposed_pt != 8 || transition))
  		return false;
  #ifdef WITH_TRANSCODING
-@@ -2799,7 +2802,8 @@
+@@ -2799,7 +2803,8 @@
  			|| !direction_sink_matches(&dst_rtp->rtp_sinks, src_rtp, MEDIA_ISSET(source, SEND), transcoding)
  			|| !direction_sink_matches(&src_rtcp->rtcp_sinks, dst_rtcp, true, transcoding)
  			|| !direction_sink_matches(&dst_rtcp->rtcp_sinks, src_rtcp, true, transcoding)
@@ -65,7 +66,7 @@
  			|| dialogue->sender->last_in_sdp_streams.length != 1)
  		return false;
  
-@@ -2813,7 +2817,8 @@
+@@ -2813,7 +2818,8 @@
  			|| (sp->ptime > 0 && (sp->ptime != source->ptime || sp->ptime != dest->ptime))
  			|| sp->num_ports != prior->num_ports
  			|| SP_ISSET(sp, IMPLICIT_RTCP) != SP_ISSET(prior, IMPLICIT_RTCP)
@@ -75,7 +76,7 @@
  		return false;
  
  	sockets[0] = src_rtp->selected_sfd->unique_id;
-@@ -3163,6 +3168,101 @@
+@@ -3163,6 +3169,101 @@
  	call_codec_direction_clear_transaction(state);
  }
  
@@ -177,7 +178,7 @@
  static const char *deferred_direction_ng(ng_buffer *ngbuf, bencode_item_t *input, bencode_item_t *output,
  		struct call_codec_direction *state, call_t *call, sdp_ng_flags *flags,
  		str *sdp, sdp_sessions_q *parsed, sdp_streams_q *streams, uint64_t generation,
-@@ -3227,8 +3327,27 @@
+@@ -3227,9 +3328,27 @@
  			|| !deferred_direction_pair(&dialogue, sp, &plan, sockets, &source_pt, &bridge_swap,
  				transition, offer != NULL, projection))
  		return "Codec defer requires unchanged supported codecs and RTP endpoints";
@@ -200,13 +201,13 @@
 +			return "RTP endpoints changed during the deferred offer";
 +	}
  	bool compare_bridge = bridge_swap || (transition && offer);
--	if (projection != DEFERRED_PROJECTION_NONE ? !direction_projected_sdp(dialogue.sender, sdp, parsed, source_pt)
-+	if (projection != DEFERRED_PROJECTION_NONE ? !direction_projected_sdp(dialogue.sender, sdp, parsed, source_pt,
-+				arriving.changed, arriving.changed)
+ 	if (projection != DEFERRED_PROJECTION_NONE ? !direction_projected_sdp(dialogue.sender, sdp, parsed, source_pt,
+-				projection == DEFERRED_PROJECTION_TRANSCODE)
++				projection == DEFERRED_PROJECTION_TRANSCODE, arriving.changed, arriving.changed)
  			: !direction_only_sdp(&dialogue.sender->last_in_sdp, sdp, compare_bridge ? source_pt : -1,
  				compare_bridge ? direction_payload(&sp->codecs) : -1, transition != BRIDGE_CODEC_UNCHANGED))
  		return "Codec defer requires unchanged supported codecs and RTP endpoints";
-@@ -3300,6 +3419,8 @@
+@@ -3300,6 +3420,8 @@
  			.bridge_swap = bridge_swap, .bridge_transition = transition, .projection = projection,
  		};
  		memcpy(state->deferred->sockets, sockets, sizeof(sockets));
@@ -215,7 +216,7 @@
  		*sdp = STR_NULL;
  		t_queue_init(parsed);
  		t_queue_init(streams);
-@@ -3366,6 +3487,8 @@
+@@ -3366,6 +3488,8 @@
  #ifdef WITH_TRANSCODING
  publish:
  #endif

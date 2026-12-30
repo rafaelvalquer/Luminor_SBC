@@ -110,7 +110,7 @@
  	enum bridge_codec_transition transition = offer ? offer->bridge_transition
  		: streams->length == 1 ? bridge_codec_options(input,
  				direction_payload(&streams->head->data->codecs)) : BRIDGE_CODEC_UNCHANGED;
-@@ -3180,10 +3204,10 @@
+@@ -3180,10 +3204,11 @@
  	bool bridge_swap = false;
  	if (dialogue.sender->deleted || dialogue.recipient->deleted
  			|| !deferred_direction_pair(&dialogue, sp, &plan, sockets, &source_pt, &bridge_swap,
@@ -118,12 +118,13 @@
 +				transition, offer != NULL, projection))
  		return "Codec defer requires unchanged supported codecs and RTP endpoints";
  	bool compare_bridge = bridge_swap || (transition && offer);
--	if (project_negotiated ? !direction_projected_sdp(dialogue.sender, sdp, parsed, source_pt)
-+	if (projection != DEFERRED_PROJECTION_NONE ? !direction_projected_sdp(dialogue.sender, sdp, parsed, source_pt)
+-	if (project_negotiated ? !direction_projected_sdp(dialogue.sender, sdp, parsed, source_pt, true)
++	if (projection != DEFERRED_PROJECTION_NONE ? !direction_projected_sdp(dialogue.sender, sdp, parsed, source_pt,
++				projection == DEFERRED_PROJECTION_TRANSCODE)
  			: !direction_only_sdp(&dialogue.sender->last_in_sdp, sdp, compare_bridge ? source_pt : -1,
  				compare_bridge ? direction_payload(&sp->codecs) : -1, transition != BRIDGE_CODEC_UNCHANGED))
  		return "Codec defer requires unchanged supported codecs and RTP endpoints";
-@@ -3252,7 +3276,7 @@
+@@ -3252,7 +3277,7 @@
  			.rtcp_pending_epoch = rtcp_pending_epoch,
  			.sdp = *sdp, .parsed = *parsed, .streams = *streams, .rewrite = rewrite,
  			.rendered = g_steal_pointer(&rendered), .fingerprint = g_steal_pointer(&fingerprint),

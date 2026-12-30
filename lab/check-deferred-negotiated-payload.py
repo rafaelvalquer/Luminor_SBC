@@ -42,7 +42,8 @@ def media_identity(reply):
     }
 
 
-def check_call(port, law, first, *, mixed_initial, reject_unparsed=False, explicit_annexb=True):
+def check_call(port, law, first, *, mixed_initial, reject_unparsed=False, explicit_annexb=True,
+               session_name=None):
     call_id = f"projection-{uuid4().hex}"
     tags = ("a", "b")
     initial = {"a": [101, 18, law] if mixed_initial else [law],
@@ -81,6 +82,10 @@ def check_call(port, law, first, *, mixed_initial, reject_unparsed=False, explic
         mixed = [pt[first], 101] if first == "a" else [pt[first], 0 if law == 8 else 8]
         proposed = body(first, mixed, 2)
         settled = body(second, initial[second], 2)
+        if session_name is not None:
+            name_line = f"s={session_name}\r\n"
+            proposed = proposed.replace("s=-\r\n", name_line)
+            settled = settled.replace("s=-\r\n", "s=Updated answer name\r\n")
         original = control("query", **{"codec-usage": 1, "codec-reservation": 1})
         assert original["result"] == "ok" and sum(original["codec-usage"].values()) == 2, original
         sockets = media_identity(original)
@@ -97,11 +102,29 @@ def check_call(port, law, first, *, mixed_initial, reject_unparsed=False, explic
         wrong_fmtp = proposed.replace("a=sendrecv", f"a=fmtp:{pt[first]} changed=1\r\na=sendrecv")
         for rejected in (wrong_port, malformed, altered_other_attribute, wrong_fmtp):
             assert offer(rejected, 2, **{PROJECT: 1})["result"] == "error", rejected
+        if session_name is not None:
+            rejected_names = (
+                proposed.replace(name_line, "s=\r\n"),
+                proposed.replace(name_line, ""),
+                proposed.replace(name_line, name_line + "s=Duplicate\r\n"),
+                proposed.replace(name_line, "").replace("a=sendrecv", name_line + "a=sendrecv"),
+                proposed.replace(name_line, "s=Embedded\rbreak\r\n"),
+                proposed.replace("o=- 1 2 IN", "o=- 2 2 IN"),
+                proposed.replace("o=- 1 2 IN", "o=- 1 1 IN"),
+                proposed.replace("c=IN IP4 127.0.0.", "c=IN IP4 127.0.1."),
+                proposed.replace("a=sendrecv", "a=ptime:40\r\na=sendrecv"),
+            )
+            for rejected in rejected_names:
+                assert offer(rejected, 2, **{PROJECT: 1})["result"] == "error", rejected
 
         prepared = offer(proposed, 2, **{PROJECT: 1})
         check_payload(prepared, "prepared", pt[second])
         assert media_identity(control("query")) == sockets
         assert offer(proposed, 2, **{PROJECT: 1}) == prepared
+        if session_name is not None:
+            assert name_line in prepared["sdp"]
+            renamed_replay = proposed.replace(name_line, "s=Different replay name\r\n")
+            assert offer(renamed_replay, 2, **{PROJECT: 1})["result"] == "error"
         assert offer(proposed, 2)["result"] == "error"
         assert ng("codec abort", **{"codec-transaction": 2})["codec-phase"] == "aborted"
         assert media_identity(control("query")) == sockets
@@ -112,6 +135,8 @@ def check_call(port, law, first, *, mixed_initial, reject_unparsed=False, explic
         assert ng("answer", **answer, **{PROJECT: 1})["result"] == "error"
         committed = ng("answer", **answer)
         check_payload(committed, "committed", pt[first])
+        if session_name is not None:
+            assert "s=Updated answer name\r\n" in committed["sdp"]
         assert ng("answer", **answer) == committed
         current = control("query", **{"codec-usage": 1, "codec-reservation": 1})
         assert media_identity(current) == sockets
@@ -120,7 +145,8 @@ def check_call(port, law, first, *, mixed_initial, reject_unparsed=False, explic
         return {"law": codecs["a"], "offerer": first, "mixed_initial": mixed_initial,
                 "explicit_annexb": explicit_annexb,
                 "offer": pt[second], "answer": pt[first], "abort": "aborted",
-                "commit": "committed", "quota_unchanged": True}
+                "commit": "committed", "quota_unchanged": True,
+                "session_name_changed": session_name is not None}
     finally:
         deleted = ng("delete", **{"delete delay": 0})
         assert deleted["result"] == "ok", deleted
@@ -129,11 +155,16 @@ def check_call(port, law, first, *, mixed_initial, reject_unparsed=False, explic
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--session-name-change", action="store_true",
+                        help="also exercise session-name changes on patched relays")
     args = parser.parse_args()
     results = [check_call(args.port, law, side, mixed_initial=mixed, explicit_annexb=annexb)
                for law in (8, 0) for side in ("a", "b") for mixed in (False, True)
                for annexb in (True, False)]
     results.append(check_call(args.port, 8, "a", mixed_initial=True, reject_unparsed=True))
+    if args.session_name_change:
+        results.extend(check_call(args.port, law, side, mixed_initial=True, session_name=name)
+                       for law in (8, 0) for side in ("a", "b") for name in ("Updated offer name", " "))
     remaining = exchange({"command": "list", "limit": 64}, port=args.port)
     assert remaining["result"] == "ok" and not remaining["calls"], remaining
     print(json.dumps(results, indent=2))
