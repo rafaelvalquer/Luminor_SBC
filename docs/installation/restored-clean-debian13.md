@@ -809,3 +809,19 @@ O destino recusou um digest incorreto e preservou a configuração e o banco. Co
 Na primeira tentativa a instalação passou, e a fixture parou ao conferir o identificador do Alpha anterior. A repetição usou o Alpha `a1e4d4709a38857a0d41a7ddcae5a6fb39da9712` e concluiu todas as etapas. O índice `LuminorP7Recovery:/root/luminor-p7/v010-eae1ce39-recovery.d77t5Q/evidence.5NNn7x/SHA256SUMS` conferiu com SHA-256 `b61c723b97f79b7f689c106827b6577b96614effe98093f20569eb32608c7192`.
 
 O SBOM CycloneDX reproduzido do destino tem 606 componentes e inclui as 501 identidades Debian observadas. O SHA-256 do inventário é `c0f25b0859a8efcdfa64ca5fda903ca1f362bc5379ce0e5d49c7efb921e46518`. O SHA-256 do SBOM é `fd03a6e5cc452f837b1abe86c9128f676d0350ed28cc7bf492df7284bfe07ae4`.
+
+## Restauração e reboot em 676f10f1
+
+Duas VMs Debian 13 amd64 sem NIC no Ryzen usaram o arquivo de distribuição do manifesto `676f10f11916bda58617233d8b8fb2780c8c25028fbed2a19dab2bcd06b4c63b`. A origem completou chamadas Standard SRTP e W2 PCMU ↔ G.729 e gerou um snapshot de formato 3 com 14 arquivos. O destino montou o disco de backup em modo somente leitura. O controle com digest incorreto preservou as configurações e as tentativas observadas no banco.
+
+A restauração recuperou as configurações do OpenSIPS e dos dois relays e o histórico das duas chamadas. As novas chamadas Standard SRTP e W2 PCMU ↔ G.729 passaram na primeira partida e após reboot. O PostgreSQL evoluiu de uma para três tentativas por relay. Os dois RTPengine em execução corresponderam ao binário `sdpname1` na origem, após a restauração e após o reboot. Ambos terminaram vazios. O CLI conferiu com o arquivo distribuído. O Doctor marcou as duas instâncias opcionais RC.2 como `SKIPPED`. O Health Intelligence registrou as duas instâncias como fora de escopo e zero incidentes abertos de RC.2. O host e as três partidas retornaram código zero.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Manifesto do backup | `0bb3f519c9cb8e2e19e431faed0c53356e33853f419030972e045580916caaf7` |
+| Imagem de backup, conferida antes e depois | `c2870985664f3aa9a689fb1f7a017ff014f8477d2e0fe14dbf30b4f87c75f64d` |
+| Índice do Ryzen em `LuminorP7Recovery:/root/luminor-p7/v010-676f10f1-recovery.JjjMEJ/evidence.nv0zAu/SHA256SUMS` | `0c49ef920292770d399e637c870992c6c91357d0e917ccba46ef7353c5406f27` |
+| Inventário instalado, 501 identidades Debian | `7efabe949aa2dc783300d97f6bb8bb8010077a3335ad5b4ecac87e71d6512ec2` |
+| SBOM da VM restaurada, 606 componentes | `d5737ce56abeb9a187e04849095132bcc62b4eb7e7f7e007c08604f059c3317b` |
+
+Duas gerações do SBOM do destino passaram no schema CycloneDX 1.5 e foram idênticas. O inventário e o SBOM estão na cópia de entrega em `D:/Projetos/Luminor_SBC/.worktrees/v010-release-dual-676f10f1`, com índice `RESTORED-SBOM.sha256` de SHA-256 `0f581c59d8b8f0fb550e83b72479d1b07d473b22f567d9826745eec12aa1b9d8`.
