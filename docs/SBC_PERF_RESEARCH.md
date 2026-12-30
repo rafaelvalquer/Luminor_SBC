@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+Em 30/12/2026, a verificação funcional da Hostinger confirmou uma chamada PCMA da Lightsail com áudio bilateral, histórico SIP e limpeza do WireGuard. Os baselines de CPS, latência, jitter, CPU e RAM permanecem por topologia. O próximo recorte funcional continua sendo o provisionamento protegido do REGISTER. [Prova e índices](installation/v0.1.0-qualification-report.md#chamada-pcma-na-retomada-da-hostinger)
+
 **REGISTER e PostgreSQL local.** O par de pacotes passou no preflight e na simulação offline. O compilador preservou a saída legada e passou a renderizar o DSN Unix. A prova no Ryzen confirmou leitura pelo usuário dinâmico com NSS pareado, recusa de outro UID, registro e renovação em 59,26 s. O próximo recorte funcional é integrar o provisionamento protegido, o modo do launcher e o contrato de publicação e restauração. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. [REGISTER e índice](installation/v0.1.0-qualification-report.md#register-e-renovação-por-socket-unix-no-ryzen)
 
 **Quota de transcodificação em 676f10f1.** Na VM Ryzen, uma chamada PCMA ↔ Opus ocupou a vaga W2. A segunda recebeu SIP 503 e `transcoding_quota` no histórico, com a mídia da primeira preservada. A vaga foi reutilizada após BYE e o rollback passou. Os baselines de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo recorte é integrar o REGISTER de saída ao empacotamento e à operação gerenciada. [Quota e evidências](installation/v0.1.0-qualification-report.md#quota-e-readmissão-na-composição-676f10f1)

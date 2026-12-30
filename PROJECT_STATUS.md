@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A candidata `676f10f1` passou na nova verificação funcional após a retomada da Hostinger. Uma chamada PCMA da Lightsail por WireGuard temporário confirmou áudio bilateral, cinco marcos CDR e dez mensagens SIP Ladder. O túnel foi removido nas duas VPSs e a fila da Lightsail foi liberada. [Prova e índices](docs/installation/v0.1.0-qualification-report.md#chamada-pcma-na-retomada-da-hostinger)
+
 Em `676f10f1`, a VM no Ryzen confirmou a recusa de uma segunda chamada PCMA ↔ Opus com quota de uma sessão W2. A tentativa recebeu SIP 503 e foi registrada como `transcoding_quota`. A chamada original manteve áudio e RTCP. Após o BYE, o segundo tronco completou uma nova chamada e o rollback restaurou a revisão inicial. [Quota e evidências](docs/installation/v0.1.0-qualification-report.md#quota-e-readmissão-na-composição-676f10f1)
 
 O REGISTER por socket Unix passou em Debian 13 isolado no Ryzen. Com NSS pareado, a identidade dinâmica leu o schema dedicado e outro usuário recebeu recusa peer. O OpenSIPS registrou e renovou em 59,26 s, com PostgreSQL sem listener TCP. O ensaio usou provisionamento e unidade descartáveis. [REGISTER e evidências](docs/installation/v0.1.0-qualification-report.md#register-e-renovação-por-socket-unix-no-ryzen)
