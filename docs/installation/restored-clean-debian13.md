@@ -55,7 +55,7 @@ Após reboot, as chamadas voltaram a passar. Os IDs de boot foram distintos e os
 | Índice da origem, destino e reboot | `7adb9210db2780e4a6cd483f28a7a6c47db313cd50e0c6c4585bef73c18949c3` |
 | Inventário das 501 identidades Debian após reboot | `00c3e452584a5235fc736d19431c8f17fba2892e30b601d7ce7dd5f920888158` |
 
-O índice verificado está em `LuminorP7Recovery:/root/luminor-p7/v010-w2-pcma2-recovery.B5AGLz/evidence.1JCDnJ/SHA256SUMS`. O host e os três boots terminaram com código zero. [Pacote e prova de troca de portas](v0.1.0-qualification-report.md#troca-de-portas-no-trio-recompilado)
+O índice verificado está em `LuminorP7Recovery:/root/luminor-p7/v010-w2-pcma2-recovery.B5AGLz/evidence.1JCDnJ/SHA256SUMS`. O host e os três boots terminaram com código zero. O Quality First aprovou o commit `e8369612`. [Pacote e prova de troca de portas](v0.1.0-qualification-report.md#troca-de-portas-no-trio-recompilado) · [Quality First](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/52738780546)
 
 ## Reboot normal do destino restaurado em 91ac0f0b
 
