@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+O manifesto `2ce161d7` passou instalação do REGISTER unificado e renovação em 59,30 s. A CLI e o SBOM autenticaram a distribuição de recuperação `d9bc58c9`, com 35 pacotes Debian. O próximo passo é confirmar a captura, a restauração e o reboot nas VMs da composição de recuperação. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. [Instalação, licenças e índices](installation/v0.1.0-qualification-report.md#instalação-unificada-com-register-no-ryzen)
+
 O export protegido do REGISTER, o reprovisionamento e a renovação em 59,24 s passaram no Ryzen. O manifesto `d9bc58c9` reúne a captura completa e os helpers de recuperação. O próximo passo é verificar as duas VMs e o reboot do destino após a prova da instalação corrigida. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. [Evidências](installation/v0.1.0-qualification-report.md#provisionamento-gerenciado-do-register-no-ryzen)
 
 O teste integrado de `ba16f5b8` passou no preflight e identificou a incompatibilidade entre o usuário estático da unidade de sinalização e a regra peer. A correção seleciona o usuário a partir da unidade integrada. O próximo passo é confirmar a instalação de `2ce161d7` e validar a recuperação das credenciais e dos endpoints no mesmo snapshot. Os baselines de CPS, latência, jitter, CPU e RAM permanecem por topologia. [Falha e índice](installation/v0.1.0-qualification-report.md#provisionamento-gerenciado-do-register-no-ryzen)
