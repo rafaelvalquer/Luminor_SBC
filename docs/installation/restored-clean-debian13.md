@@ -26,6 +26,14 @@ O destino recusou o digest incorreto e preservou o inventário de configuração
 
 O host e os três boots retornaram zero. A imagem de backup montada somente para leitura permaneceu com SHA-256 `691a03f967ce785d0f61a809e1530fdb3bb16ff1b5fa380f9277dfe7d863b88a`. O manifesto do snapshot tem SHA-256 `089d7c4371f51f6a18ba8edb4240f2fadd71243f57db84da41dedcfb7056ff85`. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-dual-be0404a1-recovery-r3.OcQWK7/evidence.HEhUhL/SHA256SUMS` foi verificado com SHA-256 `db63ad4b26fd3c35a60fd4dfabaaffc333dfda54710a46ddf1f9b14dd24b81fe`.
 
+### Restauração e reboot em a83325aa
+
+Duas VMs Debian 13 sem NIC no Ryzen instalaram o arquivo exato `a83325aa`, com Alpha `6fa02609`. A origem completou uma chamada Standard SRTP e uma W2 PCMU/G.729 e capturou um snapshot formato 3 com 14 arquivos, incluindo as três configurações. Na captura, o PostgreSQL tinha uma tentativa por relay e quatro observações RTCP. O roteiro rejeitou, em uma execução preliminar, o digest de `be0404a1` que ainda estava fixado no disco de entrada. Na repetição, o host gravou na entrada o digest que acabara de conferir no arquivo da candidata.
+
+O destino recusou o digest incorreto do snapshot e preservou a configuração e o histórico inicial. Com o digest correto, restaurou as três configurações e uma tentativa por relay e completou uma nova chamada em cada relay. Após o reboot, os serviços iniciaram automaticamente. A VM repetiu as duas chamadas, confirmou os hashes de configuração e o UUID do volume e chegou a três tentativas por relay. Ambos os controles NG terminaram com zero sessões.
+
+Host e os três boots retornaram zero. O manifesto do snapshot tem SHA-256 `f968836bd7044c298ac7499737899dd9b11ee340dd6bad31e7832e70913bf86e`, e a imagem do backup somente leitura manteve SHA-256 `0ca7a9a2a3b30296d450bc59a84a116a50a485d0a61331c1780321dc268b28b9`. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-dual-a83325aa-recovery-r2.q9Ck3a/evidence.QNQM3v/SHA256SUMS` tem SHA-256 `036d0dbc56159dfddcf63f7a35f46f0da7c222c4c3eed83cfc91a87ebcc77cff`. O marcador final do roteiro herdou o nome `BE0404A1_RECOVERY`. Os hashes de entrada e a verificação do Alpha em cada instalação identificam o ensaio como `a83325aa`.
+
 ## Reboot normal do destino restaurado em 91ac0f0b
 
 Um destino Debian 13 no Ryzen restaurou o snapshot autenticado da candidata dual em modo somente leitura. A primeira inicialização completou uma chamada SRTP pelo Standard e outra PCMU ↔ G.729 pelo W2. As projeções do PostgreSQL passaram de uma para duas tentativas por relay. O guest foi desligado normalmente.
