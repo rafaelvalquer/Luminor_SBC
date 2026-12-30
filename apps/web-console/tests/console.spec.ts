@@ -628,6 +628,11 @@ test("Health Intelligence distingue o processo do estado funcional e mostra a la
         initial_state: "unavailable", final_state: "healthy", started_at: "2026-12-14T18:45:00Z",
         last_occurrence_at: "2026-12-14T18:50:00Z", recovered_at: "2026-12-14T18:55:00Z",
         observed_ms: 20_000, reason: "ng_probe_failed", latest_evidence: "ng_pong",
+      }, {
+        id: "b".repeat(32), unit: "luminor-sbc-media-rc2@optimized.service", severity: "critical", status: "dismissed",
+        initial_state: "unavailable", final_state: "unknown", started_at: "2026-12-14T18:45:00Z",
+        last_occurrence_at: "2026-12-14T18:50:00Z", dismissed_at: "2026-12-14T18:56:00Z",
+        observed_ms: 20_000, reason: "rc2_not_running", latest_evidence: "rc2_not_configured",
       }],
       availability: [{
         unit: "luminor-sbc-media.service", from: "2026-12-14T18:00:00Z", through: "2026-12-14T20:00:00Z",
@@ -677,6 +682,8 @@ test("Health Intelligence distingue o processo do estado funcional e mostra a la
   await expect(history.getByText("Node Agent retomado")).toHaveCount(2);
   await expect(history).not.toContainText("RTPengine");
   await expect(page.getByRole("table", { name: "Incidentes de saúde" })).toContainText("Crítica · Resolvido");
+  await expect(page.getByRole("table", { name: "Incidentes de saúde" })
+    .getByRole("row", { name: /RC.2 Luminor Optimized/ })).toContainText("Crítica · Fora de escopo");
   await expect(page.getByRole("table", { name: "Disponibilidade observada" })).toContainText("30 s");
   await expect(page.getByRole("table", { name: "Disponibilidade observada" })).toContainText("75%");
   await page.getByLabel("Período").selectOption("1");

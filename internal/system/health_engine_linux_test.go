@@ -3,6 +3,7 @@ package system
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"strings"
 	"testing"
 )
@@ -57,5 +58,37 @@ func TestStandardMediaHealthDiscardsPongAcrossInvocationChange(t *testing.T) {
 	}, func(context.Context, uint16) error { return nil })
 	if got.Functional != HealthUnknown || got.InvocationID != "" || got.Reason != "systemd_invocation_unconfirmed" {
 		t.Fatalf("attributed a pong across Systemd invocations: %+v", got)
+	}
+}
+
+func TestRC2HealthUsesConfiguredScope(t *testing.T) {
+	for _, tc := range []struct {
+		name, status, active, fileState string
+		config                          error
+		running                         bool
+		wantStatus                      HealthStatus
+		wantReason                      string
+	}{
+		{"optional disabled", "not_running", "inactive", "disabled", fs.ErrNotExist, false, HealthUnknown, rc2NotConfigured},
+		{"optional absent", "not_installed", "inactive", "", fs.ErrNotExist, false, HealthUnknown, rc2NotConfigured},
+		{"configured manual", "not_running", "inactive", "disabled", nil, false, HealthUnavailable, "rc2_not_running"},
+		{"enabled, missing config", "not_running", "inactive", "enabled", fs.ErrNotExist, false, HealthUnavailable, "rc2_not_running"},
+		{"manual start failed", "not_running", "failed", "disabled", fs.ErrNotExist, false, HealthUnavailable, "rc2_not_running"},
+		{"uncertain config", "not_running", "inactive", "disabled", fs.ErrPermission, false, HealthUnknown, "rc2_configuration_unavailable"},
+		{"uncertain unit", "status_unavailable", "", "", fs.ErrNotExist, false, HealthUnknown, "rc2_status_unavailable"},
+		{"running manual", "ready", "active", "disabled", fs.ErrNotExist, true, HealthHealthy, "rc2_ready"},
+		{"running manual NG failure", "ng_unavailable", "active", "disabled", fs.ErrNotExist, true, HealthUnavailable, "rc2_ng_unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report := TranscodingInstance{Unit: RC2StandardUnit, Status: tc.status, Active: tc.active,
+				unitFileState: tc.fileState, running: tc.running}
+			got := rc2HealthComponent(report, func() error { return tc.config })
+			if got.Functional != tc.wantStatus || got.Reason != tc.wantReason {
+				t.Fatalf("unexpected health component: %+v", got)
+			}
+			if tc.wantReason == rc2NotConfigured && got.Process != "unknown" {
+				t.Fatalf("out-of-scope instance recorded a process failure: %+v", got)
+			}
+		})
 	}
 }

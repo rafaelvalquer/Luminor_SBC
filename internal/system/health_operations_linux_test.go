@@ -1,6 +1,7 @@
 package system
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -147,5 +148,105 @@ func TestOperationalHealthRetainsLateRecoveryAndResumesPending(t *testing.T) {
 	if !state.Truncated || len(state.Incidents) != HealthClosedIncidentLimit ||
 		state.Incidents[0].ID != "late" || state.Incidents[0].Status != "resolved" {
 		t.Fatal("late recovery was dropped by retention")
+	}
+}
+
+func TestOperationalRC2DismissalPreservesEvidenceAndReoptIn(t *testing.T) {
+	start := time.Date(2026, 12, 30, 13, 0, 0, 0, time.UTC)
+	before := operationsCheckpoint{Version: 2, Node: "test-node"}
+	failure := HealthComponent{Unit: RC2StandardUnit, Process: "stopped", Functional: HealthUnavailable,
+		Reason: "rc2_not_running", Assessment: HealthAssessment{"unavailable", "critical_stop"}, ObservedAt: start}
+	sample := func(state operationsCheckpoint, raw HealthComponent) operationsCheckpoint {
+		next, _ := advanceOperations(state, raw.ObservedAt, "boot", nil, []savedHealthComponent{{HealthComponent: raw}}, false)
+		if !validOperationsCheckpoint(next, "test-node") {
+			t.Fatalf("invalid checkpoint: %+v", next)
+		}
+		return next
+	}
+	before = sample(before, failure)
+	failure.ObservedAt = start.Add(time.Second)
+	before = sample(before, failure)
+	legacy := before.Incidents[0]
+	disabled := HealthComponent{Unit: RC2StandardUnit, Process: "unknown", Functional: HealthUnknown,
+		Reason: rc2NotConfigured, Assessment: HealthAssessment{"unknown", "unmeasured"}, ObservedAt: start.Add(2 * time.Second)}
+	other := disabled
+	other.Unit = RC2OptimizedUnit
+	before = sample(before, other)
+	if len(before.Incidents) != 1 || before.Incidents[0].Status != "open" {
+		t.Fatal("optional instance changed a different instance's incident")
+	}
+	dismissed := sample(before, disabled)
+	got := dismissed.Incidents[0]
+	if got.Status != "dismissed" || got.FinalState != "unknown" || !got.RecoveredAt.IsZero() ||
+		!got.DismissedAt.Equal(disabled.ObservedAt) || got.ID != legacy.ID || got.ObservedMS != legacy.ObservedMS ||
+		!got.LastOccurrenceAt.Equal(legacy.LastOccurrenceAt) || before.Incidents[0].Status != "open" {
+		t.Fatalf("dismissal changed prior observations or claimed recovery: %+v", got)
+	}
+	disabled.ObservedAt = start.Add(3 * time.Second)
+	dismissed = sample(dismissed, disabled)
+	coverage := dismissed.Series[0]
+	if len(dismissed.Incidents) != 1 || coverage.AvailableMS != 0 || coverage.UnavailableMS != 1000 || coverage.UnknownMS != 2000 {
+		t.Fatalf("disabled interval misclassified: %+v", coverage)
+	}
+	failure.ObservedAt = start.Add(4 * time.Second)
+	reconfigured := sample(dismissed, failure)
+	if len(reconfigured.Incidents) != 2 || reconfigured.Incidents[1].ID == got.ID ||
+		reconfigured.Incidents[1].Status != "open" {
+		t.Fatal("new failure was suppressed after reconfiguration")
+	}
+}
+
+func TestOperationsUpgradePreservesRollbackCheckpoint(t *testing.T) {
+	directory := t.TempDir()
+	if err := os.Chmod(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	monitor, err := OpenHealthMonitor(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer monitor.Close()
+	at := time.Now().UTC()
+	legacy := operationsCheckpoint{Version: 1, Node: "node-a", ObservedAt: at}
+	legacy.observeComponent(HealthComponent{Unit: RC2StandardUnit, Process: "stopped",
+		Functional: HealthUnavailable, Reason: "rc2_not_running", ObservedAt: at,
+		Assessment: HealthAssessment{"unavailable", "critical_stop"}}, "boot", false)
+	if err := monitor.saveSeries(legacy, opsStageName, legacyOpsCheckpointName); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(directory, legacyOpsCheckpointName)
+	original, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := monitor.EnableOperations("node-a"); err != nil {
+		t.Fatal(err)
+	}
+	migrated := monitor.view.Load().operations
+	if migrated.Version != 2 || migrated.Incidents[0].ID != legacy.Incidents[0].ID {
+		t.Fatal("legacy incident was not imported into v2")
+	}
+	now := at.Add(time.Second)
+	disabled := HealthComponent{Unit: RC2StandardUnit, Process: "unknown", Functional: HealthUnknown,
+		Reason: rc2NotConfigured, ObservedAt: now, Assessment: HealthAssessment{"unknown", "unmeasured"}}
+	migrated, _ = advanceOperations(migrated, now, "boot", nil, []savedHealthComponent{{HealthComponent: disabled}}, false)
+	if err := monitor.saveSeries(migrated, opsStageName, opsCheckpointName); err != nil {
+		t.Fatal(err)
+	}
+	if err := monitor.EnableOperations("node-a"); err != nil {
+		t.Fatal(err)
+	}
+	if monitor.view.Load().operations.Incidents[0].Status != "dismissed" {
+		t.Fatal("reloading the v2 checkpoint resurrected the original incident")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(original, after) {
+		t.Fatal("the v1 checkpoint changed during the upgrade")
+	}
+	if err := os.WriteFile(filepath.Join(directory, opsCheckpointName), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := monitor.EnableOperations("node-a"); err == nil || monitor.opsStoreWritable {
+		t.Fatal("invalid v2 was silently replaced with legacy state")
 	}
 }

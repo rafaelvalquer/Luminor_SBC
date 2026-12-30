@@ -26,7 +26,7 @@ type Operations = {
   node: string; storage_available: boolean; incidents_truncated: boolean;
   incidents: {
     id: string; unit: string; severity: string; status: string; initial_state: string; final_state: string;
-    started_at: string; last_occurrence_at: string; recovered_at?: string; observed_ms: number; reason: string; latest_evidence: string;
+    started_at: string; last_occurrence_at: string; recovered_at?: string; dismissed_at?: string; observed_ms: number; reason: string; latest_evidence: string;
   }[];
   availability: { unit: string; from: string; through: string; available_ms: number; unavailable_ms: number; unknown_ms: number }[];
 };
@@ -55,6 +55,7 @@ const reasons: Record<string, string> = {
   rc2_ready: "Biblioteca verificada na partida e resposta NG recebida",
   rc2_ng_unavailable: "Biblioteca verificada na partida, NG sem resposta válida",
   rc2_not_installed: "Instância opcional ausente", rc2_not_running: "Instância fora de execução",
+  rc2_not_configured: "Instância opcional fora de uso", rc2_configuration_unavailable: "Configuração da instância indisponível",
   rc2_status_unavailable: "Consulta ao systemd indisponível", rc2_startup_unverified: "Evidência de partida indisponível",
   rc2_network_namespace_mismatch: "Instância em outro namespace de rede",
   rc2_state_changed: "Estado mudou durante a consulta",
@@ -182,22 +183,22 @@ export function HealthIntelligence({ access, refresh }: { access: Access; refres
 
 function OperationalHealth({ operations, cutoff }: { operations: Operations; cutoff: number }) {
   const incidents = [...operations.incidents].reverse().filter((incident) =>
-    incident.status === "open" || Date.parse(incident.recovered_at ?? "") >= cutoff,
+    incident.status === "open" || Date.parse(incident.recovered_at ?? incident.dismissed_at ?? "") >= cutoff,
   );
   return <>
     <section className="panel" aria-label="Incidentes operacionais">
       <h2>Incidentes operacionais</h2>
       <p>Nó {operations.node}</p>
       {!operations.storage_available && <p role="status">Persistência dos incidentes indisponível.</p>}
-      {operations.incidents_truncated && <p role="status">O registro conserva os 32 incidentes resolvidos mais recentes.</p>}
+      {operations.incidents_truncated && <p role="status">O registro conserva os 32 incidentes encerrados mais recentes.</p>}
       {!incidents.length ? <p>Nenhum incidente registrado no período.</p> :
         <div className="table-scroll"><table aria-label="Incidentes de saúde">
-          <thead><tr><th>Componente</th><th>Severidade e situação</th><th>Estados</th><th>Início</th><th>Última ocorrência</th><th>Recuperação</th><th>Falha observada</th><th>Evidência</th></tr></thead>
+          <thead><tr><th>Componente</th><th>Severidade e situação</th><th>Estados</th><th>Início</th><th>Última ocorrência</th><th>Encerramento</th><th>Falha observada</th><th>Evidência</th></tr></thead>
           <tbody>{incidents.map((incident) => <tr key={incident.id}>
             <th scope="row">{components[incident.unit] ?? incident.unit}</th>
-            <td>{incident.severity === "critical" ? "Crítica" : "Alerta"} · {incident.status === "open" ? "Aberto" : "Resolvido"}</td>
+            <td>{incident.severity === "critical" ? "Crítica" : "Alerta"} · {incident.status === "open" ? "Aberto" : incident.status === "dismissed" ? "Fora de escopo" : "Resolvido"}</td>
             <td>{states[incident.initial_state]} → {states[incident.final_state]}</td>
-            <td>{when(incident.started_at)}</td><td>{when(incident.last_occurrence_at)}</td><td>{when(incident.recovered_at)}</td>
+            <td>{when(incident.started_at)}</td><td>{when(incident.last_occurrence_at)}</td><td>{when(incident.recovered_at ?? incident.dismissed_at)}</td>
             <td>{elapsed(incident.observed_ms)}</td>
             <td>{reasons[incident.reason] ?? "Sem detalhe adicional"}
               {incident.latest_evidence !== incident.reason && <> · {reasons[incident.latest_evidence] ?? "Sem detalhe adicional"}</>}

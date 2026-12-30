@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A correção do Health Intelligence distingue instâncias RC.2 fora de escopo e conserva a evidência dos incidentes encerrados. O checkpoint v2 preserva o arquivo legado para o rollback do Alpha. A correção ainda precisa ser empacotada e exercitada nas instalações da candidata. [Política e compatibilidade](docs/development/call-health-intelligence.md#instâncias-rc2-fora-de-escopo)
+
 O Diagnostics Toolkit de `c2c15fee` conferiu na Hostinger, e a CLI gerou um pacote de suporte com manifesto e hashes válidos. O Health Intelligence registrou dois incidentes críticos para instâncias opcionais RC.2 desabilitadas no systemd. A classificação segue pendente. [Diagnóstico, pacote e índice](docs/installation/v0.1.0-qualification-report.md#diagnostics-toolkit-e-pacote-de-suporte-na-hostinger)
 
 O Packet Capture de `c2c15fee` passou no Console da Hostinger. O download de seis mensagens SIP conferiu com o arquivo do executor, os controles 401 e 404 passaram e o volume temporário foi retirado. [Captura e índices](docs/installation/v0.1.0-qualification-report.md#packet-capture-no-console-da-candidata-c2c15fee)

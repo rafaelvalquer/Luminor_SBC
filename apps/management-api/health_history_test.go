@@ -212,3 +212,31 @@ func TestHealthSnapshotValidatesOptionalStandardMedia(t *testing.T) {
 		})
 	}
 }
+
+func TestHealthHistoryAcceptsDismissedRC2Incident(t *testing.T) {
+	at := time.Date(2026, 12, 30, 13, 0, 0, 0, time.UTC)
+	component := system.RC2OptimizedUnit
+	incident := system.HealthIncident{
+		ID: strings.Repeat("a", 32), Unit: component, Status: "dismissed", Severity: "critical",
+		InitialState: "unavailable", FinalState: "unknown", Reason: "rc2_not_running", LatestEvidence: "rc2_not_configured",
+		StartedAt: at.Add(-time.Minute), LastOccurrenceAt: at.Add(-time.Second), DismissedAt: at,
+	}
+	snapshot := system.HealthSnapshot{
+		Stale: true, ObservedAt: at, History: []system.HealthEvent{},
+		Components: []system.HealthComponent{
+			{Unit: system.SignalingUnit, Process: "unknown", Functional: system.HealthUnknown},
+			{Unit: system.MediaUnit, Process: "unknown", Functional: system.HealthUnknown},
+		},
+		Operations: &system.HealthOperations{
+			Node: "fixture-node", ObservedAt: at, Incidents: []system.HealthIncident{incident},
+			Availability: []system.HealthAvailability{{Unit: component, From: incident.StartedAt, Through: at}},
+		},
+	}
+	if !validHealthSnapshot(snapshot) {
+		t.Fatal("API rejected a valid dismissal")
+	}
+	snapshot.Operations.Incidents[0].RecoveredAt = at
+	if validHealthSnapshot(snapshot) {
+		t.Fatal("API accepted a dismissal falsely marked as recovered")
+	}
+}

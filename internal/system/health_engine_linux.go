@@ -2,6 +2,8 @@ package system
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"time"
 
@@ -80,27 +82,52 @@ func readTranscodingHealth(ctx context.Context) []HealthComponent {
 		probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		report := inspectRC2(probeCtx, instance, namespace, readRC2Unit, media.PingLoopback)
 		cancel()
-		component := HealthComponent{Unit: report.Unit, Process: "unknown", Functional: HealthUnknown,
-			Reason: "rc2_" + report.Status, ObservedAt: time.Now().UTC(), DurationMS: time.Since(start).Milliseconds()}
-		if report.running {
-			component.Process = "running"
-			if ValidHealthInvocation(report.invocation) {
-				component.InvocationID = report.invocation
-			}
-		}
-		switch report.Status {
-		case "ready":
-			component.Functional = HealthHealthy
-		case "ng_unavailable":
-			component.Functional = HealthUnavailable
-		case "not_running":
-			if report.Active == "inactive" || report.Active == "failed" {
-				component.Process, component.Functional = "stopped", HealthUnavailable
-			}
-		}
+		configPath := "/etc/luminor/sbc/rtpengine-rc2-" + instance.variant + ".conf"
+		component := rc2HealthComponent(report, func() error {
+			_, err := os.Lstat(configPath)
+			return err
+		})
+		component.ObservedAt = time.Now().UTC()
+		component.DurationMS = time.Since(start).Milliseconds()
 		components = append(components, component)
 	}
 	return components
+}
+
+func rc2HealthComponent(report TranscodingInstance, checkConfig func() error) HealthComponent {
+	component := HealthComponent{Unit: report.Unit, Process: "unknown", Functional: HealthUnknown,
+		Reason: "rc2_" + report.Status}
+	if report.running {
+		component.Process = "running"
+		if ValidHealthInvocation(report.invocation) {
+			component.InvocationID = report.invocation
+		}
+	}
+	switch report.Status {
+	case "ready":
+		component.Functional = HealthHealthy
+	case "ng_unavailable":
+		component.Functional = HealthUnavailable
+	case "not_running", "not_installed":
+		// A disabled unit may still be expected to run when manually configured.
+		// Require both systemd state and the absence of its effective configuration.
+		if report.Active == "inactive" &&
+			(report.unitFileState == "disabled" || report.unitFileState == "masked" ||
+				report.unitFileState == "masked-runtime" || report.Status == "not_installed") {
+			switch err := checkConfig(); {
+			case errors.Is(err, fs.ErrNotExist):
+				component.Reason = rc2NotConfigured
+				return component
+			case err != nil:
+				component.Reason = "rc2_configuration_unavailable"
+				return component
+			}
+		}
+		if report.Active == "inactive" || report.Active == "failed" {
+			component.Process, component.Functional = "stopped", HealthUnavailable
+		}
+	}
+	return component
 }
 
 func probeEngine(ctx context.Context, component *HealthComponent, probe func(context.Context) error, success, failure string, failedStatus HealthStatus) {

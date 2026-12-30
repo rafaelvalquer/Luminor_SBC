@@ -42,6 +42,7 @@ type TranscodingInstance struct {
 	LibrarySHA256   string `json:"library_sha256,omitempty"`
 	running         bool
 	invocation      string
+	unitFileState   string
 }
 
 type TranscodingReport struct {
@@ -49,12 +50,12 @@ type TranscodingReport struct {
 }
 
 type rc2Snapshot struct {
-	load, active, sub, mainPID, invocation, statusText string
+	load, active, sub, mainPID, invocation, statusText, unitFileState string
 }
 
 func readRC2Unit(ctx context.Context, unit string) (rc2Snapshot, error) {
 	output, err := exec.CommandContext(ctx, "/usr/bin/systemctl", "show", "--no-pager",
-		"--property=LoadState,ActiveState,SubState,MainPID,InvocationID,StatusText", "--", unit).Output()
+		"--property=LoadState,ActiveState,SubState,MainPID,InvocationID,StatusText,UnitFileState", "--", unit).Output()
 	if err != nil {
 		return rc2Snapshot{}, err
 	}
@@ -70,7 +71,7 @@ func readRC2Unit(ctx context.Context, unit string) (rc2Snapshot, error) {
 	}
 	return rc2Snapshot{
 		load: fields["LoadState"], active: fields["ActiveState"], sub: fields["SubState"],
-		mainPID: fields["MainPID"], invocation: fields["InvocationID"], statusText: fields["StatusText"],
+		mainPID: fields["MainPID"], invocation: fields["InvocationID"], statusText: fields["StatusText"], unitFileState: fields["UnitFileState"],
 	}, nil
 }
 
@@ -105,7 +106,7 @@ func inspectRC2(ctx context.Context, instance rc2Instance, namespace string,
 		report.Status = "status_unavailable"
 		return report
 	}
-	report.Load, report.Active = state.load, state.active
+	report.Load, report.Active, report.unitFileState = state.load, state.active, state.unitFileState
 	switch {
 	case state.load == "not-found":
 		report.Status = "not_installed"

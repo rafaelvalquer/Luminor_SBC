@@ -48,11 +48,11 @@ func (checkpoint *operationsCheckpoint) trimResolved() {
 	for len(checkpoint.Incidents) > HealthClosedIncidentLimit {
 		oldest, closed := -1, 0
 		for index, incident := range checkpoint.Incidents {
-			if incident.Status != "resolved" {
+			if incident.Status == "open" {
 				continue
 			}
 			closed++
-			if oldest == -1 || incident.RecoveredAt.Before(checkpoint.Incidents[oldest].RecoveredAt) {
+			if oldest == -1 || incident.closedAt().Before(checkpoint.Incidents[oldest].closedAt()) {
 				oldest = index
 			}
 		}
@@ -64,10 +64,24 @@ func (checkpoint *operationsCheckpoint) trimResolved() {
 	}
 }
 
+func (incident HealthIncident) closedAt() time.Time {
+	if incident.Status == "dismissed" {
+		return incident.DismissedAt
+	}
+	return incident.RecoveredAt
+}
+
 func validOperationsCheckpoint(saved operationsCheckpoint, node string) bool {
-	if saved.Version != 1 || saved.Node != node || saved.ObservedAt.IsZero() ||
+	if (saved.Version != 1 && saved.Version != 2) || saved.Node != node || saved.ObservedAt.IsZero() ||
 		saved.Sequence < uint64(len(saved.Incidents)) || !saved.snapshot(true).Valid() {
 		return false
+	}
+	if saved.Version == 1 {
+		for _, incident := range saved.Incidents {
+			if incident.Status == "dismissed" {
+				return false
+			}
+		}
 	}
 	for _, item := range saved.Series {
 		if item.Last.Unit != item.Unit || !item.Last.ObservedAt.Equal(item.Through) {
@@ -122,6 +136,12 @@ func (checkpoint *operationsCheckpoint) observeComponent(current HealthComponent
 		incident := &checkpoint.Incidents[i]
 		if incident.Unit != current.Unit || incident.Status != "open" {
 			continue
+		}
+		if isRC2Unit(current.Unit) && current.Reason == rc2NotConfigured &&
+			current.Process == "unknown" && current.Functional == HealthUnknown {
+			incident.Status, incident.FinalState = "dismissed", "unknown"
+			incident.DismissedAt, incident.LatestEvidence = current.ObservedAt, current.Reason
+			return true
 		}
 		if current.Assessment.Phase == "confirmed" {
 			incident.Status, incident.FinalState = "resolved", "healthy"

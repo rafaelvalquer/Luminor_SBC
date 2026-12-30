@@ -171,8 +171,9 @@ export function Dashboard({ access, refresh, role, engineStatus }: {
         <Timeline entries={operations.incidents.slice().sort((a, b) =>
           Date.parse(b.last_occurrence_at) - Date.parse(a.last_occurrence_at)).slice(0, 5).map((incident) => ({
           id: incident.id, time: incident.last_occurrence_at,
-          title: incident.status === "open" ? "Incidente aberto" : incident.status === "resolved" ? "Incidente resolvido" : "Estado desconhecido",
-          tone: incident.severity === "critical" ? "danger" : "warning", detail: names[incident.unit] ?? incident.unit,
+          title: incident.status === "open" ? "Incidente aberto" : incident.status === "resolved" ? "Incidente resolvido" :
+            incident.status === "dismissed" ? "Incidente fora de escopo" : "Estado desconhecido",
+          tone: incident.status === "dismissed" ? "info" : incident.severity === "critical" ? "danger" : "warning", detail: names[incident.unit] ?? incident.unit,
         }))} />
       </Panel>
       <Panel title="Disponibilidade observada"><DataTable label="Tempo observado por serviço" rows={operations.availability}

@@ -98,6 +98,7 @@ type HealthIncident struct {
 	StartedAt          time.Time                `json:"started_at"`
 	LastOccurrenceAt   time.Time                `json:"last_occurrence_at"`
 	RecoveredAt        time.Time                `json:"recovered_at,omitzero"`
+	DismissedAt        time.Time                `json:"dismissed_at,omitzero"`
 	ObservedMS         int64                    `json:"observed_ms"`
 	Reason             string                   `json:"reason"`
 	LatestEvidence     string                   `json:"latest_evidence"`
@@ -169,15 +170,22 @@ func (operations HealthOperations) Valid() bool {
 		ids[incident.ID] = true
 		switch incident.Status {
 		case "open":
-			if open[incident.Unit] || !incident.RecoveredAt.IsZero() ||
+			if open[incident.Unit] || !incident.RecoveredAt.IsZero() || !incident.DismissedAt.IsZero() ||
 				(incident.Severity == "warning" && incident.FinalState != "degraded") ||
 				(incident.Severity == "critical" && incident.FinalState != "unavailable") {
 				return false
 			}
 			open[incident.Unit] = true
 		case "resolved":
-			if incident.FinalState != "healthy" || !incident.RecoveredAt.After(incident.LastOccurrenceAt) ||
+			if !incident.DismissedAt.IsZero() || incident.FinalState != "healthy" || !incident.RecoveredAt.After(incident.LastOccurrenceAt) ||
 				incident.RecoveredAt.After(series.Through) {
+				return false
+			}
+			closed++
+		case "dismissed":
+			if !isRC2Unit(incident.Unit) || incident.FinalState != "unknown" ||
+				incident.LatestEvidence != rc2NotConfigured || !incident.RecoveredAt.IsZero() ||
+				!incident.DismissedAt.After(incident.LastOccurrenceAt) || incident.DismissedAt.After(series.Through) {
 				return false
 			}
 			closed++
@@ -203,11 +211,12 @@ func validIncidentIntervals(incident HealthIncident) bool {
 	return true
 }
 
+const rc2NotConfigured = "rc2_not_configured"
+
+func isRC2Unit(unit string) bool {
+	return unit == RC2StandardUnit || unit == RC2OptimizedUnit
+}
+
 func validOperationUnit(unit string) bool {
-	switch unit {
-	case SignalingUnit, MediaUnit, RC2StandardUnit, RC2OptimizedUnit:
-		return true
-	default:
-		return false
-	}
+	return unit == SignalingUnit || unit == MediaUnit || isRC2Unit(unit)
 }

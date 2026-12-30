@@ -26,8 +26,9 @@ const (
 	rc2StageName                = ".health-rc2-checkpoint.stage"
 	standardMediaCheckpointName = "health-standard-media-checkpoint.json"
 	standardMediaStageName      = ".health-standard-media-checkpoint.stage"
-	opsCheckpointName           = "health-operations.json"
-	opsStageName                = ".health-operations.stage"
+	legacyOpsCheckpointName     = "health-operations.json"
+	opsCheckpointName           = "health-operations-v2.json"
+	opsStageName                = ".health-operations-v2.stage"
 	healthCheckpointMax         = 128 << 10
 )
 
@@ -140,15 +141,21 @@ func (monitor *HealthMonitor) EnableOperations(node string) error {
 	if !ValidHealthNode(node) {
 		return errors.New("invalid operational health node")
 	}
-	ledger := operationsCheckpoint{Version: 1, Node: node}
+	ledger := operationsCheckpoint{Version: 2, Node: node}
+	version := 2
 	content, err := readHealthState(monitor.root, opsCheckpointName)
+	if errors.Is(err, os.ErrNotExist) {
+		version = 1
+		content, err = readHealthState(monitor.root, legacyOpsCheckpointName)
+	}
 	switch {
 	case err == nil:
 		var saved operationsCheckpoint
-		if json.Unmarshal(content, &saved) != nil || !validOperationsCheckpoint(saved, node) {
+		if json.Unmarshal(content, &saved) != nil || saved.Version != version || !validOperationsCheckpoint(saved, node) {
 			err = errors.New("operational health checkpoint invalid or belongs to another node")
 		} else {
 			ledger = saved
+			ledger.Version = 2
 		}
 	case errors.Is(err, os.ErrNotExist):
 		err = nil
