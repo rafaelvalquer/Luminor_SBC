@@ -3037,6 +3037,8 @@ O relatório de qualificação vincula as provas de distribuição, os avisos de
 
 A síntese do manifesto `676f10f1` aponta as provas de telefonia, administração, controles de política, recuperação e distribuição do pacote em uso na Hostinger. A matriz mantém os requisitos ainda parciais e as provas de outras topologias com a identificação de seus respectivos manifestos. [Síntese da candidata](docs/installation/v0.1.0-qualification-report.md#síntese-da-candidata-676f10f1)
 
+Na mesma execução entre a Hostinger e a Lightsail, a candidata `676f10f1` passou a publicação com manipulação numérica e HMR, o failover ordinário com transcodificação, a consulta da chamada no Console e o rollback. A matriz vincula a execução aos respectivos critérios. [Execução e índices](docs/installation/v0.1.0-qualification-report.md#publicação-failover-e-console-na-mesma-execução-em-676f10f1)
+
 O manifesto interno `fdc94b59` reúne provas de instalação por SSH, Console 2.0, publicação, continuidade de telefonia, restauração e empacotamento. Os critérios abaixo conservam na matriz a topologia e o escopo de cada ensaio. A promoção externa depende da conclusão dos controles da topologia candidata. [Prova integrada](docs/installation/v0.1.0-qualification-report.md#ssh-console-política-e-recuperação-em-fdc94b59) · [Notas da candidata](CHANGELOG.md#v010--candidata-interna-fdc94b59)
 
 A distribuição interna `bb730d8d` reutiliza os binários e os pacotes de `fdc94b59` e incorpora o diagnóstico de porta do PostgreSQL. O arquivo e o SBOM foram reproduzidos, e a nova distribuição passou instalação offline e chamada de controle no Ryzen. [Composição e hashes](docs/installation/v0.1.0-qualification-report.md#distribuição-interna-com-diagnóstico-postgresql)
