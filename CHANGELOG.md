@@ -6,6 +6,7 @@
 - Confirma publicação e rollback de manipulação numérica e HMR. O enlace entre VPSs também manteve a telefonia durante a parada da API, do Node Agent e do PostgreSQL. [Roteamento e rollback](docs/installation/v0.1.0-qualification-report.md#hmr-e-rollback-na-composição-676f10f1) · [Continuidade](docs/installation/v0.1.0-qualification-report.md#continuidade-sem-backend-na-composição-676f10f1)
 - Valida Console 2.0, CDR, SIP Ladder, Routing Trace, RBAC, TOTP, revogação, Packet Capture e o pacote de suporte da CLI na Hostinger. [Console e acesso](docs/installation/v0.1.0-qualification-report.md#console-e-administração-na-composição-676f10f1) · [Packet Capture](docs/installation/v0.1.0-qualification-report.md#packet-capture-no-console-da-composição-676f10f1) · [Diagnostics](docs/installation/v0.1.0-qualification-report.md#diagnostics-toolkit-e-suporte-na-composição-676f10f1)
 - Confirma backup, restauração em Debian limpo e reboot no Ryzen. A distribuição, a Hostinger e a VM restaurada têm SBOMs verificados. [Recuperação](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-676f10f1) · [Arquivo e índices](docs/installation/v0.1.0-qualification-report.md#reofertas-com-nome-sdp-alterado-na-composição-676f10f1)
+- Confirma PCMA ↔ Opus nas duas orientações no Ryzen, com oito reofertas, mídia bilateral, RTCP e rollback. [Opus e evidências](docs/installation/v0.1.0-qualification-report.md#pcma-e-opus-na-composição-676f10f1)
 
 ## v0.1.0 · candidata Standard/W2 eae1ce39
 

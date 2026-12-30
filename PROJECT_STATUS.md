@@ -1,5 +1,7 @@
 # Estado do projeto
 
+Na candidata `676f10f1`, passaram as duas orientações PCMA ↔ Opus no Ryzen. Foram oito reofertas, com áudio e RTCP preservados, captura sem descartes e nenhuma sessão residual após os BYEs. O rollback restaurou a revisão de controle. [Opus e índice](docs/installation/v0.1.0-qualification-report.md#pcma-e-opus-na-composição-676f10f1)
+
 O manual de operação passou a documentar a configuração PCMA ↔ Opus e a seleção da perna SIP INFO. Os quatro perfis de exemplo compilaram com o pacote da candidata `676f10f1`. [Exemplos e índice](docs/installation/unified-debian13.md#perfis-de-transcodificação-e-dtmf)
 
 Na repetição entre VPSs, o Console mostrou a sessão W2 durante a própria chamada PCMA ↔ G.729. Os contadores passaram de 11.900 para 12.300 pacotes, com 99 pacotes/s, e voltaram a zero sessões no BYE. CDR, Ladder e Routing Trace conferiram. A implantação 70 restaurou a revisão 6 e a chamada de controle passou. [Telemetria e índices](docs/installation/v0.1.0-qualification-report.md#sessão-e-métricas-durante-o-failover-entre-vpss)
