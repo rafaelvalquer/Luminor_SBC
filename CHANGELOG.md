@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## v0.1.0 · candidata de bancada Standard/W2 be0404a1
+
+- Exibe a política DTMF do perfil no Console 2.0, incluindo SIP INFO por perna, conversão direcional, RFC 4733 e desabilitação. [Pacote e verificação](docs/installation/v0.1.0-qualification-report.md#candidata-standardw2-com-modos-dtmf-no-console)
+
 ## v0.1.0 · candidata de bancada Standard/W2 91ac0f0b
 
 - Integra a seleção do relay por diálogo e registra Standard ou W2 no Routing Trace. A instalação no Ryzen confirmou renegociação e áudio com o relay oposto parado. O Console 2.0 exibiu os dois modos recuperados do backup. [Instalação e Console](docs/installation/v0.1.0-qualification-report.md#candidata-standardw2-com-routing-manager-v2)

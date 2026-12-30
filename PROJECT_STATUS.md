@@ -2,7 +2,7 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
-O código do Console 2.0 passou a mostrar o método DTMF de cada perfil, incluindo SIP INFO por perna, as duas direções de conversão, RFC 4733 direto e DTMF desabilitado. A tipagem, o build e as sete verificações Playwright de configuração passaram. A publicação dessa interface em um novo manifesto segue em preparação. [Matriz](TEST_MATRIX.md)
+O código do Console 2.0 passou a mostrar o método DTMF de cada perfil, incluindo SIP INFO por perna, as duas direções de conversão, RFC 4733 direto e DTMF desabilitado. A tipagem, o build e as sete verificações Playwright de configuração passaram. O manifesto interno `be0404a1` contém a correção, passou o preflight dual e conserva os sete binários Go e os 32 pacotes Debian de `91ac0f0b` com os mesmos hashes. A instalação em VM está em validação. [Pacote e evidências](docs/installation/v0.1.0-qualification-report.md#candidata-standardw2-com-modos-dtmf-no-console)
 
 O manifesto `91ac0f0b` passou NAT IPv4 com SIP e mídia anunciados em endereços distintos do bind. As três chamadas confirmaram publicação, mudança de listener e rollback, com RTP/RTCP bilateral, SIP Ladder completo, firewall preservado e zero sessões nos dois relays. [Prova NAT no Ryzen](docs/installation/v0.1.0-qualification-report.md#nat-ipv4-no-manifesto-91ac0f0b)
 
