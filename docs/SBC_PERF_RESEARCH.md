@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+O destino corrigido restaurou `ca0da648` e renovou o REGISTER em 59,25 s após a recuperação e 59,27 s após o reboot. O backup manteve o SHA-256. O próximo passo funcional é conferir publicação e rollback da inscrição e a prova da CLI de recuperação instalada. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. [Restauração e reboot](installation/restored-clean-debian13.md#recuperação-do-register-gerenciado)
+
 A CLI passou nas regressões de despacho dos executores de backup e restore empacotados, incluindo preservação do resultado após cancelamento e o modo legado de checagem. Falta exercitar o executável instalado com snapshot e volumes reais na VM. As provas de REGISTER, publicação e rollback continuam na fila do Ryzen. Os baselines de CPS, latência, jitter, CPU e RAM seguem por topologia. [CLI de recuperação](installation/restored-clean-debian13.md#executar-pela-cli-de-recuperação)
 
 O primeiro destino do snapshot `ca0da648` instalou o REGISTER e parou antes de aplicar o backup porque o launcher consumiu a entrada padrão na primeira checagem. A validação do mesmo artefato passou por descritor reabrível. O próximo passo é repetir o destino e o reboot usando a imagem de origem já conferida. Os baselines de CPS, latência, jitter, CPU e RAM permanecem por topologia. [Recuperação e diagnóstico](installation/restored-clean-debian13.md#recuperação-do-register-gerenciado)
