@@ -7,6 +7,7 @@
 - Confirma as portas RTCP explícitas anunciadas no SDP e o mesmo recibo na repetição do COMMIT. [PCAP e auditoria](docs/installation/v0.1.0-qualification-report.md#rtcp-explícito-e-repetição-do-commit-no-pcma2)
 - Passa backup, restauração em Debian 13 limpo e reboot, com chamadas Standard SRTP e W2 PCMU ↔ G.729. [Recuperação](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-096f7a68)
 - Reproduz o SBOM a partir das 509 identidades Debian da VM instalada por SSH e confere os avisos dos três pacotes próprios. [Arquivo e inventário](docs/installation/v0.1.0-qualification-report.md#arquivo-de-distribuição-e-inventário-instalado-do-pcma2)
+- Confirma no pacote instalado por SSH a publicação de HMR, a chamada ativa no Console e o rollback para a revisão 1. [Console e rollback](docs/installation/v0.1.0-qualification-report.md#instalação-por-ssh-console-e-rollback-no-pcma2)
 
 ## v0.1.0 · candidata de bancada Standard/W2 b6216561
 
