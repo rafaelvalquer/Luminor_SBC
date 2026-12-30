@@ -9,6 +9,7 @@
 - Reproduz o SBOM a partir das 509 identidades Debian da VM instalada por SSH e confere os avisos dos três pacotes próprios. [Arquivo e inventário](docs/installation/v0.1.0-qualification-report.md#arquivo-de-distribuição-e-inventário-instalado-do-pcma2)
 - Confirma no pacote instalado por SSH a publicação de HMR, a chamada ativa no Console e o rollback para a revisão 1. [Console e rollback](docs/installation/v0.1.0-qualification-report.md#instalação-por-ssh-console-e-rollback-no-pcma2)
 - Confirma a troca de portas iniciada pelo tronco e a preservação de RTP e RTCP após recusa SIP 488. [Troca iniciada pelo tronco](docs/installation/v0.1.0-qualification-report.md#troca-iniciada-pelo-tronco-no-pcma2) · [Prova de recusa](docs/installation/v0.1.0-qualification-report.md#recusa-488-e-preservação-da-mídia-no-pcma2)
+- Qualifica na Hostinger a atualização conjunta, as chamadas W2 e Standard SRTP, o rollback de perfil e a persistência após reboot. [Provas na VPS](docs/installation/v0.1.0-qualification-report.md#standardw2-e-reboot-na-hostinger)
 
 ## v0.1.0 · candidata de bancada Standard/W2 b6216561
 

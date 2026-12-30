@@ -17,7 +17,7 @@ Os critérios de cada fase e da homologação continuam definidos no plano mestr
 
 ## Finalização da v0.1.0
 
-A W2 v5, manifesto `53499f7a`, é a referência instalada na Hostinger. O Ryzen confirmou instalação, chamadas, publicação, restauração e reboot. A Hostinger instalou o mesmo pacote no ambiente com volume ext4 dedicado e passou chamadas em loopback e redes privadas roteadas. A P5 mantém o critério residual de concorrência. [Relatório da W2 v5](docs/installation/v0.1.0-qualification-report.md#estado-da-candidata-w2-v5) · [Matriz da seção 50](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
+A W2 v5, manifesto `53499f7a`, passou instalação, publicação, restauração e reboot no Ryzen e chamadas em loopback e redes privadas roteadas na Hostinger. A VPS passou para a PCMA2 `096f7a68` e confirmou os dois relays, rollback e reboot sobre o volume dedicado. A P5 mantém o critério residual de concorrência. [Relatório da W2 v5](docs/installation/v0.1.0-qualification-report.md#estado-da-candidata-w2-v5) · [PCMA2 na Hostinger](docs/installation/v0.1.0-qualification-report.md#standardw2-e-reboot-na-hostinger) · [Matriz da seção 50](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
 
 Em bancada, a candidata PCMA2 `096f7a68` passou instalação, troca de portas RTP e RTCP explícito no W2 sobre mTLS, repetição do COMMIT, backup, restauração e reboot. A receita pareada e o SBOM de distribuição têm evidência própria. A topologia externa conserva uma prova de aceitação própria. [Instalação e chamadas](docs/installation/v0.1.0-qualification-report.md#troca-de-portas-no-trio-recompilado) · [Recuperação](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-096f7a68)
 
