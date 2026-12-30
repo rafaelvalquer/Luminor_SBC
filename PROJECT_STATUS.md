@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A candidata `c2c15fee` repetiu o failover PCMA ↔ G.729 na Hostinger. O fio e o banco confirmaram SIP 503 na primária, um diálogo estabelecido na alternativa e uma chamada lógica com duas tentativas W2. Áudio, RTCP, duas reofertas, consulta no Console e rollback para a revisão 6 passaram. [Failover e índices](docs/installation/v0.1.0-qualification-report.md#failover-pcma--g729-da-candidata-c2c15fee)
+
 No boot de persistência da Hostinger, a candidata `c2c15fee` confirmou Standard SRTP sobre mTLS, re-INVITE e áudio autenticado nas duas pernas. O rollback recuperou a revisão 6 e uma nova chamada W2 passou. [Standard, rollback e W2](docs/installation/v0.1.0-qualification-report.md#standard-srtp-de-c2c15fee-após-reboot)
 
 Na Hostinger, o reboot de `c2c15fee` preservou o volume, as configurações, os journals, o histórico e a revisão 6. Uma nova chamada W2 PCMA passou com áudio bilateral e ambos os relays terminaram vazios. O Console consultou a chamada anterior ao reboot. [Persistência e índices](docs/installation/v0.1.0-qualification-report.md#persistência-de-c2c15fee-após-reboot-na-hostinger)
