@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O Console da candidata `c2c15fee` criou um administrador temporário e um usuário de consulta na Hostinger. Passaram as restrições de papel, TOTP, logout e desativação das contas do ensaio. O inventário confirmou operação headless e binds locais. [Administração, inventário e índices](docs/installation/v0.1.0-qualification-report.md#administração-e-inventário-headless-na-hostinger)
+
 A candidata `c2c15fee` passou publicação de reescrita numérica e HMR na Hostinger. As prévias conferiram com os números e cabeçalhos capturados. O rollback recuperou a revisão 6 e a chamada de controle passou. [Publicação, captura e índice](docs/installation/v0.1.0-qualification-report.md#publicação-de-reescrita-numérica-e-hmr-na-hostinger)
 
 A candidata `c2c15fee` repetiu o failover PCMA ↔ G.729 na Hostinger. O fio e o banco confirmaram SIP 503 na primária, um diálogo estabelecido na alternativa e uma chamada lógica com duas tentativas W2. Áudio, RTCP, duas reofertas, consulta no Console e rollback para a revisão 6 passaram. [Failover e índices](docs/installation/v0.1.0-qualification-report.md#failover-pcma--g729-da-candidata-c2c15fee)
