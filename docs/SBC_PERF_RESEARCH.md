@@ -840,3 +840,5 @@ A Hostinger confirmou continuidade funcional em `eae1ce39` durante a parada admi
 O preflight documentado passou na Hostinger com o instalador empacotado em `eae1ce39` e recusou a falta do identificador de captura. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo passo atômico é verificar a topologia autorizada para completar o cenário integral.
 
 A chamada PCMA da Lightsail para a Hostinger passou em `eae1ce39` por WireGuard temporário. SIP, voz bilateral, CDR, Ladder e limpeza das duas redes conferiram. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo passo atômico é vincular o cenário funcional restante da seção 50 à topologia entre os hosts.
+
+A prova de recusa de configuração em `eae1ce39` confirmou HTTP 422 e RTP bilateral contínuo no enlace WireGuard, com revisão e invocações preservadas. As referências de CPS, latência, jitter, CPU e RAM permanecem por topologia. O próximo passo atômico é executar critérios restantes da seção 50 nesse enlace temporário.

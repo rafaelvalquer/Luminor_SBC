@@ -1,5 +1,7 @@
 # Estado do projeto
 
+Na chamada da Lightsail por WireGuard, a Hostinger recusou um rascunho inválido com HTTP 422. A captura confirmou RTP bilateral antes, durante e depois da recusa. A implantação 44 e as três engines mantiveram seus identificadores, e o túnel foi removido ao final. [Recusa e índices](docs/installation/v0.1.0-qualification-report.md#recusa-de-configuração-durante-a-chamada-por-wireguard)
+
 A candidata `eae1ce39` passou uma chamada da Lightsail para a Hostinger em enlace WireGuard temporário. Áudio bilateral, SIP, CDR e Ladder conferiram. O túnel foi removido e a instalação permaneceu na revisão 6. A prova do enlace permite avançar para as etapas restantes do cenário integral. [Chamada e índices](docs/installation/v0.1.0-qualification-report.md#chamada-por-wireguard-entre-a-lightsail-e-a-hostinger)
 
 O manual Standard/W2 agora usa o caminho do instalador dentro do arquivo extraído e apresenta o preflight completo. A Hostinger verificou o comando com a distribuição `eae1ce39`, incluindo a recusa por falta do identificador de captura. [Comando e índice](docs/installation/unified-debian13.md#composição-standard-e-w2)
