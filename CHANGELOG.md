@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## v0.1.0 · candidata Standard/W2 c2c15fee
+
+- Inclui NG Standard e os caminhos Alpha no inventário da CLI. Passou instalação limpa no Ryzen e atualização do Alpha na Hostinger, com as engines e a revisão dual preservadas. [Arquivo, SBOMs e verificação](docs/installation/v0.1.0-qualification-report.md#candidata-c2c15fee-com-inventário-dual-da-cli)
+
 ## v0.1.0 · candidata de bancada Standard/W2 096f7a68
 
 - Empacota a troca de portas remotas RTP e RTCP para o perfil W2 de PCMA restrito na revisão Debian `+w2pcma2+w2deferred5`. A VM no Ryzen confirmou áudio nas portas novas, preservação dos sockets locais e encerramento das sessões. [Instalação e capturas](docs/installation/v0.1.0-qualification-report.md#troca-de-portas-no-trio-recompilado)

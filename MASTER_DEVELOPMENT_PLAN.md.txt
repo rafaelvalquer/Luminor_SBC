@@ -3,6 +3,8 @@
 
 O rastreamento de execução da entrega está no [estado do projeto](PROJECT_STATUS.md), no [relatório de qualificação](docs/installation/v0.1.0-qualification-report.md) e na [matriz dos 46 critérios](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010).
 
+A candidata `c2c15fee` incorpora a CLI com inventário Standard/W2, preserva os 32 pacotes PCMA2 e está ativa na Hostinger. A instalação em Debian limpo no Ryzen gerou o inventário para o SBOM instalado. Na VPS, a troca do Alpha preservou as engines, o histórico e a revisão 6. [Candidata e hashes](docs/installation/v0.1.0-qualification-report.md#candidata-c2c15fee-com-inventário-dual-da-cli)
+
 A candidata PCMA2 `096f7a68` passou troca de portas RTP e RTCP explícito, repetição do COMMIT no W2, instalação, backup, restauração em Debian limpo e reboot no Ryzen. Na Hostinger, passaram Standard SRTP sobre mTLS, W2, rollback e reboot. O SBOM dos 32 pacotes do arquivo conferiu. [Chamadas e SBOM](docs/installation/v0.1.0-qualification-report.md#troca-de-portas-no-trio-recompilado) · [Restauração](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-096f7a68) · [Hostinger](docs/installation/v0.1.0-qualification-report.md#standardw2-e-reboot-na-hostinger)
 
 A candidata Standard/W2 `b6216561` passou instalação por SSH, Console, rollback, backup, restauração e reboot no Ryzen. A auditoria da entrega conferiu os 32 pacotes distribuídos, os 509 instalados na VM SSH e os avisos próprios nos dois SBOMs. [Candidata e SBOMs](docs/installation/v0.1.0-qualification-report.md#composição-standardw2-b6216561) · [Prova de restauração](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-b6216561)

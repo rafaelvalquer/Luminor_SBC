@@ -1,6 +1,6 @@
 # Luminor SBC
 
-O Luminor SBC é um controlador de borda de sessões SIP para interligar PABXs e operadoras. A versão 0.1.0 reúne sinalização, mídia, roteamento, administração e diagnóstico em um nó Debian sem ambiente gráfico. A candidata PCMA2 `096f7a68` passou a troca de portas RTP e RTCP no W2, restauração e reboot no Ryzen. O pacote e os dois SBOMs foram conferidos. A Hostinger confirmou chamadas Standard e W2, Console, rollback e persistência após reboot com o mesmo manifesto. A matriz vincula cada prova ao manifesto e à topologia ensaiados. [Candidata PCMA2](docs/installation/v0.1.0-qualification-report.md#arquivo-de-distribuição-e-inventário-instalado-do-pcma2) · [Hostinger](docs/installation/v0.1.0-qualification-report.md#standardw2-e-reboot-na-hostinger) · [Matriz de aceite](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
+O Luminor SBC é um controlador de borda de sessões SIP para interligar PABXs e operadoras. A versão 0.1.0 reúne sinalização, mídia, roteamento, administração e diagnóstico em um nó Debian sem ambiente gráfico. A candidata `c2c15fee` está ativa na Hostinger com a CLI corrigida e os mesmos pacotes Standard/W2 de `096f7a68`. O arquivo e os dois SBOMs foram conferidos no Ryzen. A matriz vincula cada prova ao manifesto e à topologia ensaiados. [Candidata e pacote](docs/installation/v0.1.0-qualification-report.md#candidata-c2c15fee-com-inventário-dual-da-cli) · [Matriz de aceite](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
 
 ## Arquitetura
 
