@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A Hostinger manteve a telefonia pelo WireGuard durante 12,158 s de parada administrativa. Uma chamada ativa encerrou com áudio e uma segunda chamada foi estabelecida e encerrada durante a parada. O CDR e o Routing Trace reconciliaram as duas sessões após a retomada. O Ladder marcou lacuna na primeira e voltou a registrar todas as mensagens na chamada de controle. [Continuidade e índices](docs/installation/v0.1.0-qualification-report.md#continuidade-da-telefonia-por-wireguard-sem-backend)
+
 Na chamada da Lightsail por WireGuard, a Hostinger recusou um rascunho inválido com HTTP 422. A captura confirmou RTP bilateral antes, durante e depois da recusa. A implantação 44 e as três engines mantiveram seus identificadores, e o túnel foi removido ao final. [Recusa e índices](docs/installation/v0.1.0-qualification-report.md#recusa-de-configuração-durante-a-chamada-por-wireguard)
 
 A candidata `eae1ce39` passou uma chamada da Lightsail para a Hostinger em enlace WireGuard temporário. Áudio bilateral, SIP, CDR e Ladder conferiram. O túnel foi removido e a instalação permaneceu na revisão 6. A prova do enlace permite avançar para as etapas restantes do cenário integral. [Chamada e índices](docs/installation/v0.1.0-qualification-report.md#chamada-por-wireguard-entre-a-lightsail-e-a-hostinger)
