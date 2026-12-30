@@ -782,3 +782,5 @@ A captura em `v010-dual-91ac0f0b-pcap-console.EbgzEA` aprovou o download do PCAP
 A prova `v010-dual-91ac0f0b-policy.3WV3ye1Z` aprovou SIP 403/404 sem egresso, HTTP 422 durante a chamada, oito janelas RTP/RTCP e rollback. A reanálise de failover normal confirmou ACK dos três finais e BYE nos dois diálogos estabelecidos. O próximo passo atômico é colher o índice da prova VLAN em `v010-dual-91ac0f0b-vlan.ETschqr5`. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia.
 
 A prova VLAN `v010-dual-91ac0f0b-vlan.ETschqr5` aprovou mídia PCMA, RTCP, marcação 173 e preservação da rede local. Os hashes dos processos e dos cinco módulos conferiram. O próximo passo atômico é colher o ensaio UDP/TCP de `v010-dual-91ac0f0b-mixed-listeners.fBf5Dke7`. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia.
+
+A VM em `v010-dual-91ac0f0b-mixed-listeners.fBf5Dke7` passou TCP e UDP, separação de mídia, recusas de manifesto e perfil, reofertas e Ladder. O próximo passo atômico é colher a prova PCMA ↔ Opus em `v010-dual-91ac0f0b-opus.wxMe7txg`. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia.
