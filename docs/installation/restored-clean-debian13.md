@@ -661,6 +661,8 @@ Na instalação unificada do destino, acrescente `--registrant-config /mnt/backu
 
 Na composição `d9bc58c9`, a VM Debian 13 de origem renovou o REGISTER em 59,26 s e gerou o snapshot de formato 3. O manifesto tem 13 arquivos e SHA-256 `ca0da64863296148724ffdee6e5ed78d43c1314ac025fb51f0a7d0c5d7105c5f`. A leitura da imagem ext4 confirmada pelo hash verificou os dois arquivos do REGISTER como regulares, pertencentes a `root:root` e em modo 0600. O registro da origem está em `LuminorP7Recovery:/root/luminor-p7/v010-registrant-snapshot-7htadq90/evidence.o9C3KL/source`. O resultado de restauração e reboot do destino tem prova própria.
 
+O primeiro destino instalou a composição a partir dos arquivos salvos e parou na checagem B2B NG do launcher antes de aplicar o snapshot. A primeira checagem de capacidade consumiu a entrada padrão e a segunda recebeu o fim do fluxo. No teste com o mesmo launcher empacotado e o artefato da origem, `/dev/stdin` retornou 69. A passagem de um descritor reabrível retornou zero. A repetição usa a mesma imagem autenticada da origem e o arquivo de recuperação `f553575e81bcd0698d2abae69b113d3d384a13e22b7cec407b28c99abf81ab52`.
+
 O empacotador de configuração agora instala os quatro utilitários em `/usr/lib/luminor/sbc/recovery/`. A extração de um pacote Debian de ensaio conferiu os quatro arquivos, seus hashes, a propriedade `root:root`, o modo 0644 e os pontos de entrada de captura e restauração. O índice `LuminorP7Recovery:/root/luminor-p7/v010-recovery-cli-package-eih9ebjc/SHA256SUMS` tem SHA-256 `dedb90733c3ee8d4d41f765ee1e1d7f5f39e25cb06dcfccb17e421833083b978`.
 
 ## Captura coordenada da observabilidade

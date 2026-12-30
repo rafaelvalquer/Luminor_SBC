@@ -230,8 +230,9 @@ def check_ng_artifact(artifact, required, *, quiet=False):
         env[NG_VARIABLE] = "1"
         # Resolve the artifact in this process while the snapshot directory is pinned.
         with artifact.open("rb") as source:
-            subprocess.run([NG_LAUNCHER, "--check-ng-identity-artifact", "/dev/stdin"],
-                           stdin=source, check=True, env=env,
+            descriptor = source.fileno()
+            subprocess.run([NG_LAUNCHER, "--check-ng-identity-artifact", f"/proc/self/fd/{descriptor}"],
+                           pass_fds=(descriptor,), check=True, timeout=15, env=env,
                            stdout=subprocess.DEVNULL if quiet else None,
                            stderr=subprocess.DEVNULL if quiet else None)
     elif re.search(r'^# luminor-requires: b2b-ng-context-identity|'

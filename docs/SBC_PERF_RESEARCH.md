@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+O primeiro destino do snapshot `ca0da648` instalou o REGISTER e parou antes de aplicar o backup porque o launcher consumiu a entrada padrão na primeira checagem. A validação do mesmo artefato passou por descritor reabrível. O próximo passo é repetir o destino e o reboot usando a imagem de origem já conferida. Os baselines de CPS, latência, jitter, CPU e RAM permanecem por topologia. [Recuperação e diagnóstico](installation/restored-clean-debian13.md#recuperação-do-register-gerenciado)
+
 A origem de `d9bc58c9` renovou em 59,26 s e produziu o snapshot autenticado `ca0da648` com os dois arquivos do REGISTER em modo 0600. O próximo passo é verificar a restauração no destino e o reboot, com publicação e rollback enfileirados depois. Os baselines de CPS, latência, jitter, CPU e RAM permanecem por topologia. [Prova da captura](installation/restored-clean-debian13.md#recuperação-do-register-gerenciado)
 
 O arquivo de recuperação de `d9bc58c9` foi reproduzido byte a byte. Após a extração, passaram os índices de distribuição, pacotes e utilitários. O próximo passo funcional permanece verificar a restauração no destino e o reboot. Os baselines de CPS, latência, jitter, CPU e RAM seguem por topologia. [Arquivo e hashes](installation/v0.1.0-qualification-report.md#instalação-unificada-com-register-no-ryzen)

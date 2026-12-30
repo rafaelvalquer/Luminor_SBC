@@ -36,7 +36,9 @@ class RestoreRecoveryTests(unittest.TestCase):
         launcher.write_text('#!/bin/sh\nset -eu\n'
                             '[ "$1" = --check-ng-identity-artifact ]\n'
                             '[ "$LUMINOR_B2B_NG_CONTEXT_IDENTITY" = 1 ]\n'
-                            'grep -Fxq "# luminor-requires: b2b-ng-context-identity-v1" "$2"\n')
+                            'awk \'END { exit (NR != 1) }\' "$2"\n'
+                            'awk \'$0 == "# luminor-requires: b2b-ng-context-identity-v1" { found = 1 } '
+                            'END { exit !found }\' "$2"\n')
         launcher.chmod(0o700)
         check.__globals__["NG_LAUNCHER"] = str(launcher)
         artifact = self.root / "opensips.cfg"
