@@ -83,8 +83,10 @@ func observeListeners(ctx context.Context) ([]listener, error) {
 	return observeListenerScope(ctx, false, nil)
 }
 
+var internalListenerPorts = [...]uint16{8080, 18888, 2223, 2224, 22230, 22231}
+
 func listenerFilter(includeRevisionSockets bool, expected []revisionSocket) string {
-	ports := []uint16{5060, 5061, 8080, 5432, 18888, 2223, 22230, 22231}
+	ports := append([]uint16{5060, 5061, 5432}, internalListenerPorts[:]...)
 	if includeRevisionSockets {
 		ports = append(ports, 9061, 15060)
 	}
@@ -216,9 +218,26 @@ func configFiles() []filePolicy {
 	return []filePolicy{
 		inspectFile("/etc/luminor/sbc/opensips.cfg", false),
 		inspectFile("/etc/luminor/sbc/rtpengine.conf", false),
+		inspectFile("/etc/luminor/sbc/rtpengine-standard.conf", false),
+		inspectFile("/etc/luminor/sbc/alpha/db-url", true),
+		inspectFile("/etc/luminor/sbc/alpha/totp-key", true),
 		inspectFile("/etc/luminor/sbc/api-db-url", true),
 		inspectFile("/etc/luminor/sbc/totp-key", true),
 	}
+}
+
+func internalListenerState(listeners []listener) string {
+	state := "unknown"
+	for _, item := range listeners {
+		if !slices.Contains(internalListenerPorts[:], item.Port) {
+			continue
+		}
+		if !item.Loopback {
+			return "non_loopback_listener_observed"
+		}
+		state = "observed_loopback"
+	}
+	return state
 }
 
 type certificatePeriod struct {
@@ -302,22 +321,8 @@ func securityStatus(ctx context.Context, certificate, tokenFile, rolesTokenFile 
 	}
 	listeners, listenErr := observeListeners(ctx)
 	report.Listeners = listeners
-	var confirmed, problem bool
-	for _, item := range listeners {
-		switch item.Port {
-		case 8080, 18888, 2223, 22230, 22231:
-			confirmed = true
-			if !item.Loopback {
-				problem = true
-			}
-		}
-	}
-	if confirmed {
-		report.InternalBindings = "observed_loopback"
-		if problem {
-			report.InternalBindings = "non_loopback_listener_observed"
-		}
-	}
+	report.InternalBindings = internalListenerState(listeners)
+	problem := report.InternalBindings == "non_loopback_listener_observed"
 	data, nftErr := boundedCommand(ctx, "/usr/sbin/nft", "-j", "list", "tables")
 	if nftErr == nil {
 		var inventory struct {

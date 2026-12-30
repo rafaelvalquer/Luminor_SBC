@@ -55,6 +55,29 @@ func TestNamedRevisionSocketsUseDeclaredBinds(t *testing.T) {
 	}
 }
 
+func TestStandardNGListenerPolicy(t *testing.T) {
+	const standard = 2224
+	if filter := listenerFilter(false, nil); !strings.Contains(filter, "sport = :2224") {
+		t.Fatalf("Standard NG is missing from the listener inventory: %s", filter)
+	}
+	for _, test := range []struct {
+		name      string
+		listeners []listener
+		want      string
+	}{
+		{"W2 alone", []listener{{Port: 2223, Loopback: true}}, "observed_loopback"},
+		{"loopback", []listener{{Port: standard, Loopback: true}}, "observed_loopback"},
+		{"exposure", []listener{{Port: 2223, Loopback: true}, {Port: standard}}, "non_loopback_listener_observed"},
+		{"telephone listener", []listener{{Port: 5060}}, "unknown"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := internalListenerState(test.listeners); got != test.want {
+				t.Fatalf("internal listener state = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 func TestRevisionSocketsUnavailableAndInvalid(t *testing.T) {
 	rows, err := revisionSockets("socket=udp:192.0.2.20:5060")
 	if err != nil {

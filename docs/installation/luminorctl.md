@@ -22,6 +22,8 @@ Copie o binário para a VM Debian 13 que executa as [unidades do SBC](config-deb
 
 `status` consulta as duas unidades no systemd. `health` também exige que elas estejam ativas e que o RTPengine responda ao ping NG em loopback. `media sessions` consulta até 64 identificadores e indica quando alcança esse limite. O código 0 indica execução bem-sucedida, 1 indica falha de consulta ou saúde, e 2 indica uso inválido.
 
+`network check` inclui os controles NG do W2 e do Standard nas portas 2223 e 2224. `security status` verifica se os controles internos observados escutam em loopback e inspeciona os modos da configuração Standard e das credenciais Alpha nos caminhos instalados. O inventário de regras nftables depende de acesso ao executável e ao ruleset.
+
 Quando a bancada estiver disponível, verifique o código de saída e o JSON com as engines ativas, com uma unidade parada e com a porta NG indisponível. Em uma chamada, compare a lista de sessões antes, durante e depois do BYE.
 
 ## Ferramentas de suporte no host
