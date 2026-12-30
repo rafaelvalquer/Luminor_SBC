@@ -522,6 +522,11 @@ if grep -Fqx '# luminor-requires: media-offer-refusal-mf1' -- "$work/config/open
        $(dpkg-deb -f "${packages[luminor-sbc-opensips-modules]}" X-Luminor-Media-Offer-Refusal) == mf1 ]] ||
         die 'media refusal mf1 requires compatible OpenSIPS, spool and configuration packages'
 fi
+if ((standard_affinity)); then
+    grep -Fqx '# luminor-requires: routing-relay-affinity-v1' -- "$work/config/opensips.cfg" &&
+        [[ $(dpkg-deb -f "${packages[luminor-sbc-cdr-spool]}" X-Luminor-Routing-Relay-Affinity) == r4 ]] ||
+        die 'Standard/W2 with routing affinity requires an r4-capable spool package'
+fi
 
 if [[ $w2_journal ]]; then
     if ((!deferred_pair)); then dpkg-deb -x "${packages[luminor-sbc-config]}" "$work/w2-config"; fi
@@ -754,6 +759,11 @@ if [[ $w2_capture_id ]]; then units+=(luminor-sbc-rtcp-capture luminor-sbc-rtcp-
 installed_ready() {
     local unit
     for unit in "${units[@]}"; do systemctl is-active --quiet "$unit" || return 1; done
+    if ((standard_affinity)); then
+        grep -Fqx "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:$observability_storage/routing/events.log\");" \
+            /run/luminor-sbc-signaling/opensips.cfg &&
+            /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-routing-r4 "$observability_storage/routing/events.log" || return 1
+    fi
     if ((ng_context_identity)); then
         grep -Fqx '# luminor-requires: b2b-ng-context-identity-v1' /run/luminor-sbc-signaling/opensips.cfg &&
         grep -Fqx 'modparam("rtp_relay", "b2b_ng_context_identity", 1)' /run/luminor-sbc-signaling/opensips.cfg || return 1

@@ -3217,6 +3217,17 @@ def enable_routing_attempts(config, node, journal, trace_journal, *, admission=F
                 "    " + r3_row, "    } else {", "    " + r2_row, "    }",
             ]), 1)
             config = '# luminor-requires: routing-evaluation-v3\n' + config
+    if '# luminor-requires: w2-standard-affinity-v1' in config.splitlines():
+        raise_attempt = '    raise_event("E_LUMINOR_ROUTING_ATTEMPT", , $avp(trace_attempt_row));'
+        if template.count(raise_attempt) != 1:
+            raise ValueError("missing routing relay affinity hook")
+        affinity = '''    if ($b2b_logic.ctx(media_relay_mode) == "standard" || $b2b_logic.ctx(media_relay_mode) == "w2") {
+        pv_printf($var(trace_affinity_row), "r4|$avp(trace_attempt_row)|$b2b_logic.ctx(media_relay_mode)");
+        $avp(trace_attempt_row) := $var(trace_affinity_row);
+    }
+'''
+        template = template.replace(raise_attempt, affinity + raise_attempt, 1)
+        config = '# luminor-requires: routing-relay-affinity-v1\n' + config
     return config + template.replace("@NODE@", node)
 
 

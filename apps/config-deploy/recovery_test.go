@@ -77,23 +77,25 @@ exit ` + test.launcherStatus + "\n"
 	}
 }
 
-func TestRestoreNamedLadderRequiresExplicitCapabilityBeforeRename(t *testing.T) {
-	previous := []byte(ladderV2Requirement + "\n")
+func TestRestoreRequiresExplicitCapabilityBeforeRename(t *testing.T) {
 	for _, test := range []struct {
-		name   string
-		result string
-		ok     bool
+		name, marker, check, result string
+		ok                          bool
 	}{
-		{"collector confirmed", `printf 'b2\n'`, true},
-		{"legacy wrapper returns success without confirmation", "exit 0", false},
-		{"collector is incompatible", "exit 69", false},
+		{"ladder confirmed", ladderV2Requirement, "ladder-b2", `printf 'b2\n'`, true},
+		{"ladder lacks confirmation", ladderV2Requirement, "ladder-b2", "exit 0", false},
+		{"ladder incompatible", ladderV2Requirement, "ladder-b2", "exit 69", false},
+		{"affinity confirmed", routingR4Requirement, "routing-r4", `printf 'r4\n'`, true},
+		{"affinity lacks confirmation", routingR4Requirement, "routing-r4", "exit 0", false},
+		{"affinity incompatible", routingR4Requirement, "routing-r4", `printf 'r3\n'`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()
 			launcher := filepath.Join(dir, "launcher")
 			staged := filepath.Join(dir, "staged")
 			active := filepath.Join(dir, "active")
-			script := "#!/bin/sh\nset -eu\ntest \"$1\" = --check-ladder-b2-artifact\n" + test.result + "\n"
+			previous := []byte(test.marker + "\n")
+			script := "#!/bin/sh\nset -eu\ntest \"$1\" = --check-" + test.check + "-artifact\n" + test.result + "\n"
 			for path, contents := range map[string][]byte{staged: previous, active: []byte("old"), launcher: []byte(script)} {
 				if err := os.WriteFile(path, contents, 0700); err != nil {
 					t.Fatal(err)

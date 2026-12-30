@@ -7,7 +7,7 @@ mode=${1:-}
 config=${2:-}
 destination=${3:-}
 case "$mode" in
-    --check|--check-w2-artifact|--check-ng-identity-artifact|--check-setup-retention-artifact|--check-opus-v3-artifact|--check-g722-v5-artifact|--check-ladder-b2-artifact|--check-routing-r3-artifact|--check-media-m3-artifact|--check-media-m3-offline-artifact|--check-media-mf1-artifact|--check-media-mf1-offline-artifact)
+    --check|--check-w2-artifact|--check-ng-identity-artifact|--check-setup-retention-artifact|--check-opus-v3-artifact|--check-g722-v5-artifact|--check-ladder-b2-artifact|--check-routing-r3-artifact|--check-routing-r4-artifact|--check-media-m3-artifact|--check-media-m3-offline-artifact|--check-media-mf1-artifact|--check-media-mf1-offline-artifact)
         (( $# == 2 )) || exit 2 ;;
     --prepare|--start|--activate) (( $# == 3 )) || exit 2 ;;
     *) echo 'Usage: opensips-runtime.sh --check CONFIG | --check-*-artifact CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
@@ -261,6 +261,7 @@ if [[ $mode == --check-routing-r3-artifact ]]; then
     exit 0
 fi
 if [[ $routing_r2_path && $mode != --check && $mode != --check-w2-artifact &&
+      $mode != --check-routing-r4-artifact &&
       $mode != --check-opus-v3-artifact && $mode != --check-g722-v5-artifact &&
       $mode != --check-media-*-artifact && $mode != --activate ]]; then
     echo 'Routing provenance r2 requires guarded signaling activation' >&2
@@ -307,6 +308,7 @@ if ! media_codec_journal=$(media_observation_journal media-observation-m3 media_
     exit 69
 fi
 if [[ ( $media_codec_journal || $media_refusal_journal ) && $mode != --check && $mode != --check-w2-artifact &&
+      $mode != --check-routing-r4-artifact &&
       $mode != --check-opus-v3-artifact && $mode != --check-g722-v5-artifact &&
       $mode != --check-media-*-artifact && $mode != --activate ]]; then
     echo 'Media observation requires guarded signaling activation' >&2
@@ -374,6 +376,34 @@ if ! standard_affinity_artifact; then
     echo 'The OpenSIPS artifact does not match the selected Standard/W2 media affinity' >&2
     exit 69
 fi
+if ! routing_affinity_path=$(LC_ALL=C awk -v selected="$standard_affinity" '
+    BEGIN {
+        prefix = "    subscribe_event(\042E_LUMINOR_ROUTING_ATTEMPT\042, \042flatstore:"
+        frame = "        pv_printf($var(trace_affinity_row), \042r4|$avp(trace_attempt_row)|$b2b_logic.ctx(media_relay_mode)\042);"
+        replace = "        $avp(trace_attempt_row) := $var(trace_affinity_row);"
+    }
+    $0 == "# luminor-requires: routing-relay-affinity-v1" { markers++ }
+    index($0, "pv_printf($var(trace_affinity_row)") { emitters++; if ($0 == frame) canonical++ }
+    index($0, "$var(trace_affinity_row);") { replacements++; if ($0 == replace) canonical_replace++ }
+    /^[[:space:]]*subscribe_event[[:space:]]*[(][[:space:]]*"E_LUMINOR_ROUTING_ATTEMPT"/ {
+        subscriptions++
+        if (index($0, prefix) == 1) {
+            path = substr($0, length(prefix) + 1, length($0) - length(prefix) - 3)
+            if ($0 != prefix path "\042);" || path !~ /^\/([A-Za-z0-9_.-]+\/)*routing\/events[.]log$/ ||
+                path ~ /\/\.\.?($|\/)/ || length(path) >= 4096) invalid=1
+        }
+    }
+    END {
+        if (!markers && !emitters && !replacements) exit 0
+        if (!selected || markers != 1 || emitters != 1 || canonical != 1 ||
+            replacements != 1 || canonical_replace != 1 || subscriptions != 1 || !path || invalid)
+            exit 69
+        print path
+    }
+' "$config"); then
+    echo 'Routing relay affinity requires the canonical dual journal emitter' >&2
+    exit 69
+fi
 if [[ $standard_affinity == 1 ]]; then
     if [[ $standard_affinity_release != 1 || $w2_deferred != 1 || $fixed_codec_deferred_release != 5 || $ng_identity != 1 ]]; then
         echo 'Standard/W2 affinity requires the approved pair, W2 capture and B2B NG identity' >&2
@@ -421,11 +451,16 @@ fi
 if [[ $w2_journal ]]; then
     if [[ ! $w2_journal =~ ^(/[A-Za-z0-9_.-]+)+/rtcp-window/events\.log$ ||
           $w2_journal =~ /\.\.?/ || ( $mode != --check && $mode != --check-w2-artifact && $mode != --check-g722-v5-artifact &&
+          $mode != --check-routing-r4-artifact &&
           $mode != --check-media-*-artifact && $mode != --activate ) ]]; then
         echo 'RTCP W2 requires a canonical journal path and guarded signaling activation' >&2
         exit 69
     fi
     w2_storage=${w2_journal%/rtcp-window/events.log}
+    if [[ $routing_affinity_path && $routing_affinity_path != "$w2_storage/routing/events.log" ]]; then
+        echo 'Routing relay affinity requires the provisioned W2 routing journal' >&2
+        exit 69
+    fi
     if [[ $mode == --activate && ( ! $writer_lock || $w2_storage != "${LUMINOR_OBSERVABILITY_STORAGE:-}" ) ]]; then
         echo 'RTCP W2 requires the signaling writer lock and the provisioned mount' >&2
         exit 69
@@ -506,10 +541,15 @@ if ((deferred_pair_release)); then
     fi
 fi
 
-if [[ $mode == --check-w2-artifact ]]; then
+if [[ $mode == --check-w2-artifact || $mode == --check-routing-r4-artifact ]]; then
     [[ $w2_journal ]] || { echo 'RTCP W2 preflight requires the journal path' >&2; exit 69; }
     render_w2 1 >/dev/null
-    exit
+    if [[ $mode == --check-routing-r4-artifact ]]; then
+        [[ $routing_affinity_path ]] || exit 69
+        bash "$(dirname -- "$0")/verify-w2-deferred-runtime.sh"
+        printf '%s\n' r4
+    fi
+    exit 0
 fi
 
 if [[ $mode == --check-g722-v5-artifact ]]; then
@@ -521,6 +561,11 @@ fi
 
 if ((deferred_pair_release)); then
     bash "$(dirname -- "$0")/verify-w2-deferred-runtime.sh"
+fi
+if [[ $routing_affinity_path && $mode == --check ]] &&
+   [[ $(timeout 1 /opt/luminor/sbc/bin/luminor-cdr-spool routing-relay-affinity-format 2>/dev/null) != r4 ]]; then
+    echo 'Routing relay affinity requires the installed r4-capable spool' >&2
+    exit 69
 fi
 
 engine_root=/usr/lib/luminor/sbc/opensips
@@ -653,8 +698,8 @@ write_artifact() {
     # Keep the guard and OpenSIPS in the same mount namespace. A missing
     # mount can expose identically named directories on the root device.
     local storage=${LUMINOR_OBSERVABILITY_STORAGE:-} mount_device= drop_cdr=1 drop_routing=1 cdr_file routing_file w2_enabled=0 drop_routing_r2=0
-    local drop_media_codec=0 drop_media_refusal=0
-    local cdr_probe= routing_probe= codec_probe= refusal_probe= reader_deadline=$((SECONDS + 3))
+    local drop_media_codec=0 drop_media_refusal=0 drop_routing_affinity=0
+    local cdr_probe= routing_probe= codec_probe= refusal_probe= affinity_probe= reader_deadline=$((SECONDS + 3))
     [[ $storage =~ ^(/[A-Za-z0-9_.-]+)+$ ]] || {
         echo 'Observability activation requires a configured local journal mount' >&2
         return 69
@@ -678,7 +723,7 @@ write_artifact() {
         fi
         routing_file=$storage/routing/events.log
         if journal_is_usable "$routing_file" "$mount_device"; then
-            if [[ ! $routing_r2_path ]] ||
+            if [[ ! $routing_r2_path && ! $routing_affinity_path ]] ||
                 { [[ $(stat -c '%U:%G' -- "$routing_file") == opensips:luminor-sbc-evi &&
                      $(stat -c '%U:%G:%a:%d' -- "$storage/routing") == "opensips:luminor-sbc-evi:750:$mount_device" ]] &&
                   legacy_journal_boundary "$routing_file"; }; then
@@ -702,6 +747,10 @@ write_artifact() {
             wait_for_observability_reader "verify-active-routing-$routing_format" "$routing_r2_path" "$reader_deadline" &
             routing_probe=$!
         fi
+        if [[ $routing_affinity_path == "$routing_file" ]]; then
+            wait_for_observability_reader verify-active-routing-r4 "$routing_affinity_path" "$reader_deadline" &
+            affinity_probe=$!
+        fi
         if (( media_codec_installed )) && [[ $media_codec_journal == "$routing_file" ]]; then
             wait_for_observability_reader verify-active-media-m3 "$media_codec_journal" "$reader_deadline" &
             codec_probe=$!
@@ -724,6 +773,10 @@ write_artifact() {
             echo 'Routing provenance r2 journal or active reader unavailable; r2 publication disabled for this start' >&2
         fi
     fi
+    if [[ $routing_affinity_path ]] && { [[ ! $affinity_probe ]] || ! wait "$affinity_probe"; }; then
+        drop_routing_affinity=1
+        echo 'Routing relay affinity r4 reader unavailable; routing attempt publication disabled for this start' >&2
+    fi
     if [[ $media_codec_journal ]] && { [[ ! $codec_probe ]] || ! wait "$codec_probe"; }; then
         drop_media_codec=1
         echo 'Media codec m3 journal or active reader unavailable; retaining legacy media observations' >&2
@@ -732,13 +785,15 @@ write_artifact() {
         drop_media_refusal=1
         echo 'Media refusal mf1 journal or active reader unavailable; refusal publication disabled for this start' >&2
     fi
-    if (( ! drop_cdr && ! drop_routing && ! drop_routing_r2 && ! drop_media_codec && ! drop_media_refusal )) && [[ ! $w2_journal ]] &&
+    if (( ! drop_cdr && ! drop_routing && ! drop_routing_r2 && ! drop_routing_affinity &&
+          ! drop_media_codec && ! drop_media_refusal )) && [[ ! $w2_journal ]] &&
        ! grep -Fq 'E_LUMINOR_MEDIA_OBSERVATION' -- "$config"; then
         cat -- "$config"
         return
     fi
     render_w2 "$w2_enabled" | LC_ALL=C awk -v storage="$storage" -v drop_cdr="$drop_cdr" -v drop_routing="$drop_routing" -v cdr_format="$cdr_format" \
         -v drop_routing_r2="$drop_routing_r2" -v routing_r2_path="$routing_r2_path" \
+        -v drop_routing_affinity="$drop_routing_affinity" \
         -v drop_media_codec="$drop_media_codec" -v codec_parameter="$media_codec_parameter" \
         -v drop_media_refusal="$drop_media_refusal" -v refusal_parameter="$media_refusal_parameter" '
         BEGIN {
@@ -753,7 +808,7 @@ write_artifact() {
         drop_media_refusal && $0 == refusal_parameter { next }
         (drop_cdr && ($0 == cdr || (cdr_format == "v2" &&
             $0 ~ /^[[:space:]]*subscribe_event\("E_LUMINOR_CDR_JOURNAL",/))) ||
-            (drop_routing && $0 == routing) ||
+            ((drop_routing || drop_routing_affinity) && $0 == routing) ||
             (drop_routing && routing_r2_path != "" && $0 == admission) ||
             (drop_routing_r2 && ($0 == routing_r2 || $0 == admission_r2)) ||
             ($0 ~ /^[[:space:]]*subscribe_event[[:space:]]*\([[:space:]]*"E_LUMINOR_MEDIA_OBSERVATION"[[:space:]]*,/ &&
@@ -915,6 +970,9 @@ while IFS= read -r requirement; do
             ;;
         '# luminor-requires: routing-evaluation-v3')
             [[ $routing_r2_path && $routing_format == r3 ]] || exit 69
+            ;;
+        '# luminor-requires: routing-relay-affinity-v1')
+            [[ $routing_affinity_path ]] || exit 69
             ;;
         '# luminor-requires: media-observation-m3')
             [[ $media_codec_journal ]] || exit 69

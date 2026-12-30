@@ -30,7 +30,8 @@ func main() {
 		return
 	}
 	if len(os.Args) > 1 && (os.Args[1] == "verify-active-routing-r2" || os.Args[1] == "verify-active-routing-r3" ||
-		os.Args[1] == "verify-active-media-m3" || os.Args[1] == "verify-active-media-mf1") {
+		os.Args[1] == "verify-active-routing-r4" || os.Args[1] == "verify-active-media-m3" ||
+		os.Args[1] == "verify-active-media-mf1") {
 		if len(os.Args) != 3 {
 			slog.Error("routing journal capability requires one absolute journal path")
 			os.Exit(2)
@@ -42,6 +43,8 @@ func main() {
 			verify = cdrspool.VerifyActiveRoutingProvenance
 		case "verify-active-routing-r3":
 			verify = cdrspool.VerifyActiveRoutingEvaluation
+		case "verify-active-routing-r4":
+			verify = cdrspool.VerifyActiveRoutingRelayAffinity
 		case "verify-active-media-m3":
 			verify = cdrspool.VerifyActiveMediaCodecs
 		case "verify-active-media-mf1":
@@ -53,6 +56,14 @@ func main() {
 			slog.Error("running CDR spool has not confirmed the requested routing capability on this journal", "command", os.Args[1])
 			os.Exit(1)
 		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "routing-relay-affinity-format" {
+		if len(os.Args) != 2 {
+			slog.Error("routing relay affinity format does not accept arguments")
+			os.Exit(2)
+		}
+		fmt.Println("r4")
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "routing-evaluation-format" {

@@ -103,6 +103,11 @@ func TestRoutingProvenanceCapabilityChecksLiveImportAndIdentity(t *testing.T) {
 	if err := VerifyActiveRoutingEvaluation(r3Context, socket, journal); err != nil {
 		t.Fatalf("matching r3 import rejected: %v", err)
 	}
+	r4Context, cancelR4 := context.WithTimeout(t.Context(), time.Second)
+	defer cancelR4()
+	if err := VerifyActiveRoutingRelayAffinity(r4Context, socket, journal); err != nil {
+		t.Fatalf("matching r4 import rejected: %v", err)
+	}
 	verifyCodecs := func(path string) error {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()

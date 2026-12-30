@@ -65,6 +65,9 @@ func (supervisor *admissionSupervisor) metricsEndpoint(path string, shared bool,
 	mux.HandleFunc("GET "+routingEvaluationCapabilityRoute, func(w http.ResponseWriter, _ *http.Request) {
 		supervisor.serveRoutingJournalCapability(w, "r3")
 	})
+	mux.HandleFunc("GET "+routingRelayAffinityCapabilityRoute, func(w http.ResponseWriter, _ *http.Request) {
+		supervisor.serveRoutingJournalCapability(w, "r4")
+	})
 	mux.HandleFunc("GET "+mediaCodecsCapabilityRoute, func(w http.ResponseWriter, _ *http.Request) {
 		supervisor.serveRoutingJournalCapability(w, "m3")
 	})

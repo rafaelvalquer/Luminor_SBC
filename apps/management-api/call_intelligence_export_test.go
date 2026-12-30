@@ -135,6 +135,7 @@ func TestCallExportPostgres(t *testing.T) {
 	success := route(2, start+1, "successful-host")
 	success.RetryCode = 503
 	success.EgressTrunk = "selected-operator"
+	success.MediaRelayMode = "w2"
 	success.ProfileSHA256 = strings.Repeat("ab", 32)
 	addRoute(node, "boot-a", "call-001", success)
 	later := route(3, start+2, "later-host")
@@ -308,7 +309,7 @@ func TestCallExportPostgres(t *testing.T) {
 		"ingress_trunk": "entry", "route_rule": "rule", "route_group": "group", "routing_strategy": "priority", "next_hop_port": "5060",
 		"media_profile": "default", "requested_media_engine": "standard", "media_attempt": "2", "ingress_mos_tenths": "43",
 		"ingress_loss_percent": "0", "ingress_jitter_ms": "0", "egress_mos_tenths": "", "egress_loss_percent": "",
-		"selected_egress_trunk": "selected-operator", "configuration_profile_sha256": strings.Repeat("ab", 32)})
+		"selected_egress_trunk": "selected-operator", "configuration_profile_sha256": strings.Repeat("ab", 32), "media_relay_mode": "w2"})
 	assert(lookup("boot-a", "call-002"), map[string]string{"successful_egress_attempt_count": "2", "successful_egress_attempt": "", "routing_basis": "", "next_hop_host": "", "media_attempt": "", "selected_egress_trunk": "", "configuration_profile_sha256": ""})
 	assert(lookup("boot-a", "call-003"), map[string]string{"successful_egress_attempt_count": "0", "routing_basis": "latest_observed", "routing_attempt": "1", "next_hop_host": "latest-host", "media_attempt": "", "selected_egress_trunk": "", "configuration_profile_sha256": strings.Repeat("12", 32)})
 	assert(lookup("boot-b", "call-001"), map[string]string{"successful_egress_attempt_count": "1", "next_hop_host": "different-boot", "media_attempt": "", "selected_egress_trunk": "", "configuration_profile_sha256": ""})

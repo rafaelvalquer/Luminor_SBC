@@ -37,6 +37,8 @@ const (
 	routingR2Emitter            = `pv_printf($avp(trace_attempt_row), "r2|`
 	routingR3Requirement        = "# luminor-requires: routing-evaluation-v3"
 	routingR3Emitter            = `pv_printf($avp(trace_attempt_row), "r3|`
+	routingR4Requirement        = "# luminor-requires: routing-relay-affinity-v1"
+	routingR4Emitter            = `pv_printf($var(trace_affinity_row), "r4|$avp(trace_attempt_row)|$b2b_logic.ctx(media_relay_mode)");`
 	routingAdmissionRequirement = "# luminor-requires: routing-admission-a1"
 	routingAdmissionEvent       = "E_LUMINOR_ROUTING_ADMISSION"
 	mediaCodecRequirement       = "# luminor-requires: media-observation-m3"
@@ -57,6 +59,7 @@ type observabilityPolicy struct {
 	framedCDR           bool
 	routingR2           bool
 	routingR3           bool
+	routingR4           bool
 	routingAdmission    bool
 	mediaCodecHistory   bool
 	mediaRefusalHistory bool
@@ -83,6 +86,12 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 	}
 	if err := json.Unmarshal(profile, &fields); err != nil {
 		return observabilityPolicy{}, errors.New("invalid stored revision profile")
+	}
+	r4Markers, r4Emitters := routingRelayAffinityArtifact(artifact)
+	if (r4Markers != 0 || r4Emitters != 0) &&
+		(r4Markers != 1 || r4Emitters != 1 || len(fields.Observability) == 0 ||
+			w2Journal == "" || deferred != "1" || os.Getenv("LUMINOR_W2_STANDARD_AFFINITY") != "1") {
+		return observabilityPolicy{}, errors.New("routing relay affinity requires its canonical emitter and selected dual runtime")
 	}
 	if len(fields.Observability) == 0 {
 		if ladderV2Required(artifact) {
@@ -176,6 +185,7 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 		framedCDR:           format == "v2",
 		routingR2:           routingFormat != "r1",
 		routingR3:           routingFormat == "r3",
+		routingR4:           r4Markers == 1,
 		routingAdmission:    admission,
 		mediaCodecHistory:   codecHistory,
 		mediaRefusalHistory: refusalHistory,
@@ -207,6 +217,18 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 		return observabilityPolicy{}, errors.New("compiled observability subscriptions are missing or invalid")
 	}
 	return policy, nil
+}
+
+func routingRelayAffinityArtifact(artifact string) (markers, emitters int) {
+	for _, line := range strings.Split(artifact, "\n") {
+		switch strings.TrimSpace(line) {
+		case routingR4Requirement:
+			markers++
+		case routingR4Emitter:
+			emitters++
+		}
+	}
+	return markers, emitters
 }
 
 func cdrFrameArtifactMatches(artifact string, framed bool) bool {
@@ -387,6 +409,9 @@ func (policy observabilityPolicy) consumersReady(ctx context.Context) error {
 	} else if policy.routingR2 && cdrspool.VerifyActiveRoutingProvenance(ctx, spoolMetricsSocket, routingPath) != nil {
 		return errors.New("active CDR spool has not confirmed routing provenance r2 support")
 	}
+	if policy.routingR4 && cdrspool.VerifyActiveRoutingRelayAffinity(ctx, spoolMetricsSocket, routingPath) != nil {
+		return errors.New("active CDR spool has not confirmed routing relay affinity r4 support")
+	}
 	if policy.mediaCodecHistory && cdrspool.VerifyActiveMediaCodecs(ctx, spoolMetricsSocket, routingPath) != nil {
 		return errors.New("active CDR spool has not confirmed media codec history m3 support")
 	}
@@ -530,6 +555,11 @@ func (policy observabilityPolicy) runtimeReady(config []byte) error {
 	}
 	if !routingArtifactMatches(string(config), policy.routingR2, policy.routingR3) {
 		return errors.New("active OpenSIPS runtime has an unexpected routing journal format")
+	}
+	r4Markers, r4Emitters := routingRelayAffinityArtifact(string(config))
+	if (policy.routingR4 && (r4Markers != 1 || r4Emitters != 1)) ||
+		(!policy.routingR4 && (r4Markers != 0 || r4Emitters != 0)) {
+		return errors.New("active runtime has unexpected routing relay affinity")
 	}
 	if !policy.routingAdmissionMatches(string(config)) {
 		return errors.New("active OpenSIPS runtime has an unexpected routing admission configuration")

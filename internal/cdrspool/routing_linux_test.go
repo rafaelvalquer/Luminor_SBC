@@ -172,6 +172,39 @@ func TestRoutingJournalR3DecodesOnlyObservedFirstAttempt(t *testing.T) {
 	}
 }
 
+func TestRoutingJournalR4PreservesInheritedFacts(t *testing.T) {
+	r1 := "r1|fixture-node|" + strings.Repeat("b", 32) + "|" + strings.Repeat("a", 64) +
+		"|1|1800000000|42|pbx|route-1|operators|priority|192.0.2.25|5061|voice|standard|0"
+	r2 := "r2" + r1[2:] + "|operator-2|" + strings.Repeat("ab", 32)
+	r3 := "r3" + r2[2:] + "|operator-1:probe_ineligible|session:standard_engine"
+	for _, legacy := range []string{r1, r2, r3} {
+		old, err := parseRoutingLine([]byte(legacy), "fixture-node")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, relay := range []string{"standard", "w2"} {
+			event, err := parseRoutingLine([]byte("r4|"+legacy+"|"+relay), "fixture-node")
+			if err != nil || event.Identity != old.Identity || event.Attempt != old.Attempt || event.Kind != old.Kind {
+				t.Fatalf("r4 changed routing identity (%v)", err)
+			}
+			var facts routingtrace.Attempt
+			if err := json.Unmarshal(event.CDR, &facts); err != nil || facts.MediaRelayMode != relay {
+				t.Fatalf("missing r4 relay mode: %s (%v)", event.CDR, err)
+			}
+			facts.MediaRelayMode = ""
+			encoded, err := json.Marshal(facts)
+			if err != nil || string(encoded) != string(old.CDR) {
+				t.Fatalf("r4 changed inherited routing facts: %s (%v)", encoded, err)
+			}
+		}
+	}
+	for _, row := range []string{"r4|" + r1, "r4|" + r1 + "|", "r4|" + r1 + "|rc2", "r4|r4|" + r1 + "|w2"} {
+		if _, err := parseRoutingLine([]byte(row), "fixture-node"); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("invalid r4 row accepted (%v)", err)
+		}
+	}
+}
+
 func TestPostgresRoutingJournalReplayAndLegacyConflict(t *testing.T) {
 	ctx, pool, schema := postgresExample(t)
 	table := pgx.Identifier{schema, "call_routing_attempt"}.Sanitize()

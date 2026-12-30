@@ -10,20 +10,21 @@ const AttemptKind = "routing.attempted"
 // Attempt contains routing policy and the next hop observed when the B2BUA
 // emitted an egress INVITE. MediaEngine describes the requested set.
 type Attempt struct {
-	Number        uint32      `json:"attempt"`
-	ObservedUS    int64       `json:"observed_us"`
-	Ingress       string      `json:"ingress"`
-	Route         string      `json:"route"`
-	Group         string      `json:"group,omitempty"`
-	Strategy      string      `json:"strategy"`
-	Host          string      `json:"next_hop_host"`
-	Port          uint16      `json:"next_hop_port,omitempty"`
-	Profile       string      `json:"media_profile,omitempty"`
-	MediaEngine   string      `json:"requested_media_engine,omitempty"`
-	RetryCode     uint16      `json:"retry_sip_code,omitempty"`
-	EgressTrunk   string      `json:"egress_trunk,omitempty"`
-	ProfileSHA256 string      `json:"profile_sha256,omitempty"`
-	Evaluation    *Evaluation `json:"evaluation,omitempty"`
+	Number         uint32      `json:"attempt"`
+	ObservedUS     int64       `json:"observed_us"`
+	Ingress        string      `json:"ingress"`
+	Route          string      `json:"route"`
+	Group          string      `json:"group,omitempty"`
+	Strategy       string      `json:"strategy"`
+	Host           string      `json:"next_hop_host"`
+	Port           uint16      `json:"next_hop_port,omitempty"`
+	Profile        string      `json:"media_profile,omitempty"`
+	MediaEngine    string      `json:"requested_media_engine,omitempty"`
+	MediaRelayMode string      `json:"media_relay_mode,omitempty"`
+	RetryCode      uint16      `json:"retry_sip_code,omitempty"`
+	EgressTrunk    string      `json:"egress_trunk,omitempty"`
+	ProfileSHA256  string      `json:"profile_sha256,omitempty"`
+	Evaluation     *Evaluation `json:"evaluation,omitempty"`
 }
 
 var (
@@ -44,6 +45,9 @@ func (a Attempt) Valid() bool {
 		return false
 	}
 	if a.Evaluation != nil && (a.Number != 1 || a.EgressTrunk == "" || !a.Evaluation.valid(a)) {
+		return false
+	}
+	if a.MediaRelayMode != "" && a.MediaRelayMode != "standard" && a.MediaRelayMode != "w2" {
 		return false
 	}
 	switch a.Strategy {

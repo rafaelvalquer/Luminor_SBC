@@ -20,6 +20,14 @@ func parseRoutingAttemptLine(line []byte, node string) (Event, error) {
 		return Event{}, ErrInvalid
 	}
 	fields := strings.Split(string(line), "|")
+	relayMode := ""
+	if len(fields) > 2 && fields[0] == "r4" {
+		relayMode = fields[len(fields)-1]
+		if relayMode != "standard" && relayMode != "w2" {
+			return Event{}, ErrInvalid
+		}
+		fields = fields[1 : len(fields)-1]
+	}
 	r1 := len(fields) == 16 && fields[0] == "r1"
 	r2 := len(fields) == 18 && fields[0] == "r2"
 	r3 := len(fields) == 20 && fields[0] == "r3"
@@ -45,6 +53,7 @@ func parseRoutingAttemptLine(line []byte, node string) (Event, error) {
 		Number: uint32(attempt), ObservedUS: seconds*1_000_000 + int64(microseconds),
 		Ingress: fields[7], Route: fields[8], Group: optional(fields[9]), Strategy: fields[10],
 		Host: fields[11], Port: uint16(port), Profile: optional(fields[13]), MediaEngine: optional(fields[14]), RetryCode: uint16(retry),
+		MediaRelayMode: relayMode,
 	}
 	if r2 || r3 {
 		if fields[16] == "" || !eviDigest(fields[17], 32) {

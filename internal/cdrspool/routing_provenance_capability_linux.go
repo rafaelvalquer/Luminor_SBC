@@ -15,6 +15,7 @@ import (
 
 const routingProvenanceCapabilityRoute = "/journal/routing-provenance-r2"
 const routingEvaluationCapabilityRoute = "/journal/routing-evaluation-r3"
+const routingRelayAffinityCapabilityRoute = "/journal/routing-relay-affinity-r4"
 const mediaCodecsCapabilityRoute = "/journal/media-codecs-m3"
 const mediaRefusalCapabilityRoute = "/journal/media-refusal-mf1"
 
@@ -151,6 +152,11 @@ func VerifyActiveRoutingProvenance(ctx context.Context, socketPath, journalPath 
 // VerifyActiveRoutingEvaluation confirms r3 support on the same journal inode.
 func VerifyActiveRoutingEvaluation(ctx context.Context, socketPath, journalPath string) error {
 	return verifyActiveRoutingJournal(ctx, socketPath, journalPath, routingEvaluationCapabilityRoute, "r3")
+}
+
+// VerifyActiveRoutingRelayAffinity confirms support for r4 on the active journal.
+func VerifyActiveRoutingRelayAffinity(ctx context.Context, socketPath, journalPath string) error {
+	return verifyActiveRoutingJournal(ctx, socketPath, journalPath, routingRelayAffinityCapabilityRoute, "r4")
 }
 
 // VerifyActiveMediaCodecs confirms m3 support on the same journal inode.

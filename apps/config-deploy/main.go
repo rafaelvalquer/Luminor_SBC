@@ -169,8 +169,11 @@ func apply(store configuration.Store, operation configuration.Deployment, legacy
 				return "failed", err
 			}
 		}
-	} else if err := policy.consumersReady(ctx); err != nil {
-		return "failed", fmt.Errorf("observability preflight: %w", err)
+	}
+	if !rollback || policy.routingR4 {
+		if err := policy.consumersReady(ctx); err != nil {
+			return "failed", fmt.Errorf("observability preflight: %w", err)
+		}
 	}
 	if !changed {
 		if err := signalingReady(ctx, next); err != nil {
@@ -215,7 +218,7 @@ func checkActivatedObservability(policy observabilityPolicy, operation configura
 	if err == nil {
 		return nil
 	}
-	if operation.Operation == "rollback" && !policy.mediaCodecHistory && !policy.mediaRefusalHistory {
+	if operation.Operation == "rollback" && !policy.routingR4 && !policy.mediaCodecHistory && !policy.mediaRefusalHistory {
 		log.Printf("deployment %d: rollback restored signaling with degraded observability: %v", operation.ID, err)
 		return nil
 	}
@@ -337,6 +340,13 @@ func replaceRestoredConfig(staged, destination string, previous []byte, launcher
 		output, err := exec.CommandContext(ctx, launcher, "--check-routing-r3-artifact", staged).Output()
 		if err != nil || string(output) != "r3\n" {
 			return errors.New("previous configuration requires a compatible routing evaluation r3 launcher")
+		}
+	}
+	r4Markers, r4Emitters := routingRelayAffinityArtifact(string(previous))
+	if r4Markers != 0 || r4Emitters != 0 {
+		output, err := exec.CommandContext(ctx, launcher, "--check-routing-r4-artifact", staged).Output()
+		if err != nil || string(output) != "r4\n" {
+			return errors.New("previous configuration requires a compatible routing relay affinity r4 launcher")
 		}
 	}
 	if needsMediaCodecs {

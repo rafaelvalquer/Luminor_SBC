@@ -29,7 +29,7 @@ var callExportColumns = []string{
 	"successful_egress_attempt", "routing_basis", "routing_attempt", "ingress_trunk", "route_rule", "route_group",
 	"routing_strategy", "next_hop_host", "next_hop_port", "media_profile", "requested_media_engine", "routing_retry_sip_code",
 	"media_attempt", "ingress_mos_tenths", "ingress_loss_percent", "ingress_jitter_ms", "egress_mos_tenths", "egress_loss_percent", "egress_jitter_ms",
-	"selected_egress_trunk", "configuration_profile_sha256",
+	"selected_egress_trunk", "configuration_profile_sha256", "media_relay_mode",
 }
 
 type callExportFacts struct {
@@ -239,9 +239,9 @@ func callExportRecord(call callSearchSummary, facts callExportFacts) []string {
 		row = append(row, make([]string, 7)...)
 	}
 	if r := facts.Routing; r != nil {
-		row = append(row, callExportText(r.EgressTrunk), callExportText(r.ProfileSHA256))
+		row = append(row, callExportText(r.EgressTrunk), callExportText(r.ProfileSHA256), callExportText(r.MediaRelayMode))
 	} else {
-		row = append(row, "", "")
+		row = append(row, "", "", "")
 	}
 	return row
 }

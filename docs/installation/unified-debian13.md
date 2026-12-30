@@ -546,6 +546,12 @@ Acrescente `--sip-ladder-trunk pbx` se o tronco `pbx` deve emitir HEP. Repita a 
 
 O instalador recusa uma instalação existente para preservar a configuração e as credenciais. Em uma instalação nova, o usuário administrativo é `admin`. Recupere a senha inicial no host, no arquivo protegido `/etc/luminor/sbc/alpha/initial-admin-password`, e abra `http://127.0.0.1:8080/` por um túnel SSH quando o acesso for remoto. O login e os arquivos de mídia e sinalização ficam no host. Para atualização ou recuperação, use o [fluxo de restauração](restored-clean-debian13.md).
 
+### Composição Standard e W2
+
+No bundle de bancada com afinidade de mídia, acrescente `--rtcp-w2-standard-config /caminho/rtpengine-standard.conf` às opções W2 diferido. Execute primeiro com `--validate-input`. O instalador confere o marcador comum do trio, o suporte r4 do spool e o inventário de mídia e sinalização. Use a saída do preflight para conferir o firewall local. As portas de controle NG 2223 e 2224 usam loopback. As duas faixas RTP devem ser disjuntas.
+
+O serviço Standard usa as rotas com uma ou duas pernas SDES e passagem direta dos codecs declarados. O W2 atende os perfis RTP. A instalação e publicação normais foram verificadas no Ryzen, onde cada serviço completou uma chamada durante a parada do outro relay. Consulte a matriz para os gates restantes da candidata. [Composição Standard/W2](../architecture/standard-w2-media-composition.md#instalação)
+
 ### CLI e Console 2.0
 
 O bundle administrativo publica a CLI em `/opt/luminor/sbc/bin/luminorctl`. Execute `/opt/luminor/sbc/bin/luminorctl version` para conferir a versão instalada. A seleção do Console 2.0 usa o arquivo `frontend.env` coberto pelo manifesto do tar administrativo. A interface selecionada usa o endereço da API indicado acima. [Comandos e diagnóstico](luminorctl.md) · [Guia da integração](../development/unified-integration/INSTALLATION_GUIDE.md)

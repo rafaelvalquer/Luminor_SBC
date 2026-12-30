@@ -28,6 +28,9 @@ if formats=$(timeout 3s "$binary" routing-journal-formats 2>/dev/null) && [[ $fo
         sed -i '/^Description:/i X-Luminor-Routing-Evaluation: r3' "$stage/DEBIAN/control"
     fi
 fi
+if affinity=$(timeout 3s "$binary" routing-relay-affinity-format 2>/dev/null) && [[ $affinity == r4 ]]; then
+    sed -i '/^Description:/i X-Luminor-Routing-Relay-Affinity: r4' "$stage/DEBIAN/control"
+fi
 if media=$(timeout 3s "$binary" media-observation-format 2>/dev/null) && [[ $media == m3 ]]; then
     sed -i '/^Description:/i X-Luminor-Media-Observation: m3' "$stage/DEBIAN/control"
 fi

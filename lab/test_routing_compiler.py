@@ -89,6 +89,18 @@ class RoutingCompilerTest(unittest.TestCase):
             decision = json.loads(subprocess.check_output(
                 options + prerequisites + ["--simulate", "pbx", "7002"]))
             self.assertEqual(decision["artifact_sha256"], sha256(compiled.encode("utf-8")).hexdigest())
+            traced = Path(directory) / "routing.cfg"
+            subprocess.run(options + prerequisites + [
+                "--out", traced, "--cdr-socket", "/run/luminor-sbc-evi/events.sock",
+                "--cdr-node", "fixture", "--cdr-generation", "0" * 32,
+                "--cdr-journal", "/var/lib/fixture/cdr/events.log",
+                "--routing-trace", "--routing-trace-journal", "/var/lib/fixture/routing/events.log",
+            ], check=True)
+            routing = traced.read_text(encoding="utf-8")
+            self.assertIn("# luminor-requires: routing-relay-affinity-v1", routing)
+            self.assertEqual(routing.count('r4|$avp(trace_attempt_row)|$b2b_logic.ctx(media_relay_mode)'), 1)
+            self.assertIn('pv_printf($avp(trace_attempt_row), "r1|', routing)
+            self.assertIn('$avp(trace_attempt_row) := $var(trace_affinity_row);', routing)
 
             if sys.platform.startswith("linux"):
                 launcher = OPEN_SIPS.parents[1] / "installer/opensips-runtime.sh"
