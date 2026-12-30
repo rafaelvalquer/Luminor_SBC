@@ -844,3 +844,5 @@ A chamada PCMA da Lightsail para a Hostinger passou em `eae1ce39` por WireGuard 
 A prova de recusa de configuração em `eae1ce39` confirmou HTTP 422 e RTP bilateral contínuo no enlace WireGuard, com revisão e invocações preservadas. As referências de CPS, latência, jitter, CPU e RAM permanecem por topologia. O próximo passo atômico é executar critérios restantes da seção 50 nesse enlace temporário.
 
 A prova de continuidade em `eae1ce39` confirmou duas chamadas no enlace WireGuard, com uma iniciada durante a parada administrativa. CDR e Routing Trace reconciliaram ambas, e o Ladder voltou a operar na chamada de controle. As referências de CPS, latência, jitter, CPU e RAM permanecem por topologia. O próximo passo atômico é verificar publicação e rollback de rota com mídia entre os hosts.
+
+A candidata `eae1ce39` passou publicação e rollback de HMR e roteamento com chamadas PCMA da Lightsail por WireGuard. Simulador, SIP e Routing Trace conferiram nas duas revisões. As referências de CPS, latência, jitter, CPU e RAM permanecem por topologia. O próximo passo atômico é verificar failover convencional com transcodificação G.711 e G.729 no enlace entre hosts.

@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A Hostinger publicou a revisão 25 e passou uma chamada da Lightsail por WireGuard com reescrita A/B e HMR. O rollback devolveu a revisão 6, o hash original e a rota anterior. As duas chamadas confirmaram voz, CDR, SIP Ladder e o destino no Routing Trace. [Publicação, rollback e índices](docs/installation/v0.1.0-qualification-report.md#publicação-e-rollback-de-roteamento-por-wireguard)
+
 A Hostinger manteve a telefonia pelo WireGuard durante 12,158 s de parada administrativa. Uma chamada ativa encerrou com áudio e uma segunda chamada foi estabelecida e encerrada durante a parada. O CDR e o Routing Trace reconciliaram as duas sessões após a retomada. O Ladder marcou lacuna na primeira e voltou a registrar todas as mensagens na chamada de controle. [Continuidade e índices](docs/installation/v0.1.0-qualification-report.md#continuidade-da-telefonia-por-wireguard-sem-backend)
 
 Na chamada da Lightsail por WireGuard, a Hostinger recusou um rascunho inválido com HTTP 422. A captura confirmou RTP bilateral antes, durante e depois da recusa. A implantação 44 e as três engines mantiveram seus identificadores, e o túnel foi removido ao final. [Recusa e índices](docs/installation/v0.1.0-qualification-report.md#recusa-de-configuração-durante-a-chamada-por-wireguard)
