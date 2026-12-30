@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O manifesto `c2c15fee` passou backup, recusa do digest incorreto, restauração em Debian 13 limpo e reboot no Ryzen. Passaram as chamadas Standard SRTP e W2 PCMU ↔ G.729 nos dois boots do destino. Os relays terminaram vazios e as 501 identidades Debian coincidiram com o inventário da candidata. [Recuperação e hashes](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-c2c15fee)
+
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
 A composição de bancada `b6216561` reuniu o Alpha `dd0dded7` e os mesmos 32 pacotes Debian de `a83325aa`. Passaram o preflight, a instalação por SSH, o Console 2.0 no Chromium, a chamada ativa, a reescrita numérica e o rollback. O Node Agent em execução conferiu com o binário testado, e os dois SBOMs foram reproduzidos e auditados. [Composição e evidências](docs/installation/v0.1.0-qualification-report.md#composição-standardw2-b6216561)

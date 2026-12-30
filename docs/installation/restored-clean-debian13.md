@@ -6,6 +6,14 @@ O snapshot dual de bancada usa `--include-alpha` e formato 3. Preserve o digest 
 
 Na bancada Ryzen com o manifesto de distribuição `91ac0f0b`, a origem instalada publicou a revisão, completou as chamadas Standard SRTP e W2 PCMU/G.729 e projetou uma tentativa de cada relay no PostgreSQL. A captura formato 3 inventariou 15 arquivos, incluindo `opensips.cfg`, `rtpengine.conf` e `rtpengine-standard.conf`. O manifesto do snapshot tem SHA-256 `45e7970bde48c90f319d6ebb5fc4a76c11b6b41262ed05b3298ab013294a555e`. A imagem foi verificada no diretório privado de `LuminorP7Recovery:/root/luminor-p7/v010-dual-restore-proof.OOYFBGfP`. A primeira tentativa de restauração foi recusada antes de publicar os arquivos porque a unidade Standard ainda não satisfazia a checagem de quiescência. Na repetição, a fixture completou a partida e confirmou a parada das unidades antes de chamar o restaurador.
 
+### Restauração e reboot em c2c15fee
+
+Duas VMs Debian 13 sem NIC no Ryzen instalaram o arquivo exato `c2c15fee` com Alpha `0a42ebcf`. A origem criou um snapshot de formato 3 com 14 arquivos. O destino limpo recusou um digest incorreto antes de restaurar a configuração e o histórico com o digest correto.
+
+Standard SRTP e W2 PCMU ↔ G.729 passaram depois da restauração e após um novo boot. Os IDs de boot foram distintos, e o estado persistido conferiu entre ambos. O PostgreSQL terminou com três tentativas por relay, e as portas NG 2223 e 2224 ficaram sem sessões. O SHA-256 da CLI instalada conferiu, e o inventário pós-reboot coincidiu com as 501 identidades Debian do SBOM instalado.
+
+O host e os três boots retornaram zero. O SHA-256 da imagem de backup, montada somente para leitura, permaneceu `58b28dc36dacbfc47c8d1729f84f970aa80c806963789a6a3cefaba757c2b0d9`. O manifesto do snapshot tem SHA-256 `312d95e0e1ace7b6ce6400a8802e4356853ffb4b76c75c26c9c52903cadaedbe`. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-pcma2-cli-recovery.arudvl/evidence.jBrT2c/SHA256SUMS` conferiu com SHA-256 `c400d6d69795f220929426175d2d69162f12c9071b460869d40ca03355f04ae2`.
+
 ### Cortes e retomada da candidata 91ac0f0b
 
 Os três cenários usaram o mesmo backup formato 3 com SHA-256 `d14790b3c156aeb10bf9dcf1399b6dfa62c051424b275cd997968d2aec353453` da imagem e `bf2dbb9079a98f2ea3add5fa065f0d53998354be92e26116f7a226dc5e95bac0` do manifesto. O Standard ficou impedido de iniciar durante a recuperação. Cada destino recuperado voltou com código 0 e respondeu `No pending observability restore` na segunda execução de `--recover`.
