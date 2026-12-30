@@ -4,6 +4,7 @@ set -euo pipefail
 opus_mode=${LUMINOR_RTPENGINE_NEGOTIATED_V3:-0}
 g722_bridge=${LUMINOR_RTPENGINE_NEGOTIATED_V4:-0}
 g722_fixed=${LUMINOR_RTPENGINE_NEGOTIATED_V5:-0}
+pcma_bridge=${LUMINOR_RTPENGINE_W2_PCMA_BRIDGE:-0}
 fixed_g722_lab=${LUMINOR_LAB_FIXED_G722:-0}
 if [[ $opus_mode != 0 && ( $opus_mode != 1 || ${3:-} != --rtcp-w2-deferred ) ]]; then
     echo 'LUMINOR_RTPENGINE_NEGOTIATED_V3=1 requires --rtcp-w2-deferred' >&2
@@ -19,6 +20,10 @@ if [[ $g722_fixed != 0 && ( $g722_fixed != 1 || ${3:-} != --rtcp-w2-deferred ) ]
 fi
 if [[ $fixed_g722_lab != 0 && ( $fixed_g722_lab != 1 || $g722_bridge != 1 ) ]]; then
     echo 'LUMINOR_LAB_FIXED_G722=1 requires LUMINOR_RTPENGINE_NEGOTIATED_V4=1' >&2
+    exit 2
+fi
+if [[ $pcma_bridge != 0 && ( $pcma_bridge != 1 || $g722_fixed != 1 ) ]]; then
+    echo 'LUMINOR_RTPENGINE_W2_PCMA_BRIDGE=1 requires negotiated-v5' >&2
     exit 2
 fi
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
@@ -106,6 +111,9 @@ if [[ $g722_bridge == 1 || $g722_fixed == 1 ]]; then
 fi
 if [[ $g722_fixed == 1 || $fixed_g722_lab == 1 ]]; then
     patch -F0 -p1 < "$patches/12.5.1.31-project-g722-fixed-codecs.patch"
+fi
+if [[ $pcma_bridge == 1 ]]; then
+    patch -F0 -p1 < "$patches/12.5.1.31-project-pcma-bridge.patch"
 fi
 if [[ $fixed_g722_lab == 1 ]]; then
     printf '%s\n' 'fixed-g722-lab' >"$out/INSTRUMENTED"

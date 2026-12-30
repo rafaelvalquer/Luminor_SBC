@@ -16,6 +16,8 @@ O launcher injeta `passthru_prack=1` e `codec_reliable_reoffers=1` somente com o
 
 Para retornar a `negotiated-v1`, reinstale em conjunto os três pacotes versionados e confira os hashes. A conversão fixa continua disponível com a projeção negociada. Para voltar a um trio W2 sem o cabeçalho, publique ou restaure antes uma revisão compatível e confirme a ativação. O launcher desse trio recusa a partida com código 78 se a revisão ativa exigir conversão fixa em W2 diferido.
 
+O ensaio de PCMA restrito no modo Standard/W2 usa `--rtcp-w2-standard-pcma` nas duas receitas Debian de engine, com `LUMINOR_OPENSIPS_NEGOTIATED_V5=1` e `LUMINOR_RTPENGINE_NEGOTIATED_V5=1` nas respectivas builds. As duas receitas acrescentam `+w2pcma1+w2deferred5` à mesma versão-base. Passe a versão resultante, os dois pacotes e os SHA-256 ao gerador de configuração com `--w2-deferred-pair`. Esse trio tem rastreabilidade própria na matriz. [Escopo e controle](v0.1.0-qualification-report.md#controle-de-política-pcma-no-w2)
+
 ### Preflight da capacidade confiável W2
 
 Com `install-v0.1.sh --offline --rtcp-w2-deferred --validate-input`, o preflight aceitou os trios `negotiated-v2` e `negotiated-v1` com o perfil fixo. O trio sem cabeçalho devolveu 78 para esse perfil. Capacidade desconhecida, seletor divergente, cabeçalho ausente em uma só engine, mistura de `negotiated-v1` e `negotiated-v2` com a mesma versão Debian e engine substituída devolveram 1. O build de configuração também recusou o par com capacidade divergente depois de conferir os SHA-256 dos arquivos de teste.

@@ -1,0 +1,31 @@
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2465,6 +2465,7 @@
+ 	DEFERRED_PROJECTION_TRANSCODE = 1,
+ 	DEFERRED_PROJECTION_G722_BRIDGE = 2,
+ 	DEFERRED_PROJECTION_G722_TRANSCODE = 3,
++	DEFERRED_PROJECTION_PCMA_BRIDGE = 4,
+ };
+ 
+ /* The offer owns the unmodified input parse and the rendered response until settlement. */
+@@ -2510,7 +2511,8 @@
+ 			if (!allow_projection || has_projection || key->sibling->type != BENCODE_INTEGER
+ 					|| (key->sibling->value != DEFERRED_PROJECTION_TRANSCODE
+ 						&& key->sibling->value != DEFERRED_PROJECTION_G722_BRIDGE
+-						&& key->sibling->value != DEFERRED_PROJECTION_G722_TRANSCODE))
++						&& key->sibling->value != DEFERRED_PROJECTION_G722_TRANSCODE
++						&& key->sibling->value != DEFERRED_PROJECTION_PCMA_BRIDGE))
+ 				return false;
+ 			has_projection = true;
+ 			continue;
+@@ -2763,6 +2765,10 @@
+ 	bool downgrade = transition == BRIDGE_CODEC_DOWNGRADE;
+ 	int proposed_pt = g722_bridge || g722_transcode ? direction_g722_profile_payload(&sp->codecs)
+ 		: direction_payload(&sp->codecs);
++	/* A PCMA-only route keeps the negotiated payload in both directions. */
++	if (projection == DEFERRED_PROJECTION_PCMA_BRIDGE
++			&& (src_pt != 8 || dst_pt != 8 || proposed_pt != 8 || transition))
++		return false;
+ #ifdef WITH_TRANSCODING
+ 	*bridge_swap = !transcoding && ((src_pt == 8 && proposed_pt == 0) || (src_pt == 0 && proposed_pt == 8));
+ #endif

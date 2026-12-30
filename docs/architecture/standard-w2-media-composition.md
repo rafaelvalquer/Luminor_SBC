@@ -62,6 +62,12 @@ A repetição com manifesto `adb0bdabb16e7b62d345fb93e41b3410c8b5edcee3187fefeae
 
 No mesmo manifesto, o perfil misto foi publicado pela API e completou a chamada após SIP 503 do primeiro tronco. O destino primário recebeu ACK e ambos os destinos usaram a faixa Standard. O chamador recebeu 200 PCMA autenticados em SRTP, o destino alternativo recebeu RTP, e os tons passaram em 20/20 janelas nas duas pontas. O PostgreSQL registrou `standard` nas duas tentativas e vinculou o 503 à segunda. Os dois relays terminaram com zero sessões. O índice `LuminorP7Recovery:/root/luminor-p7/v010-w2-standard-mixed-retry.TbBjD2jS/evidence.E1zsdK/SHA256SUMS` conferiu com SHA-256 `5505790bb97f9d4e10628ed119ca157cca820d60976e19cf11dae3ca7eee9543`.
 
+## Projeção PCMA no W2
+
+O perfil RTP/AVP restrito a PCMA e com `telephone_event=false` usa o W2. O OpenSIPS reconhece o conjunto exato de opções desse perfil e envia a projeção 4 no PREPARE. O RTPengine exige PCMA estático em PT 8 nas duas pernas e na proposta. O COMMIT aplica a mesma verificação com a projeção registrada no PREPARE. A ancoragem conserva as verificações de RTP, RTCP e afinidade por diálogo.
+
+As receitas Debian têm a opção `--rtcp-w2-standard-pcma` para as duas engines. O pacote de configuração confere os binários da revisão `+w2pcma1+w2deferred5`. A prova de instalação deve confirmar o perfil publicado, 200 e ACK nas duas pernas da reoferta, PCMA antes e depois, recusa de SDP fora do perfil e BYE sem sessões residuais. A troca de portas permanece um caso separado. [Controle e evidências](../installation/v0.1.0-qualification-report.md#controle-de-política-pcma-no-w2)
+
 ## Gates da candidata instalada
 
 | Gate | Evidência exigida |

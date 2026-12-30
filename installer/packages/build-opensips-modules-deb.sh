@@ -4,9 +4,9 @@ set -euo pipefail
 export LC_ALL=C
 umask 022
 
-if [[ $# != 2 && ( $# != 3 || ( $3 != --rtcp-w2-deferred && $3 != --rtcp-w2-standard ) ) ]] ||
+if [[ $# != 2 && ( $# != 3 || ( $3 != --rtcp-w2-deferred && $3 != --rtcp-w2-standard && $3 != --rtcp-w2-standard-pcma ) ) ]] ||
    [[ ! ${1:-} =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
-    printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR [--rtcp-w2-deferred|--rtcp-w2-standard]\n' "$0" >&2
+    printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR [--rtcp-w2-deferred|--rtcp-w2-standard|--rtcp-w2-standard-pcma]\n' "$0" >&2
     exit 2
 fi
 if [[ ${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0} != 0 ||
@@ -27,8 +27,12 @@ if [[ ${LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE:-0} != 0 || ${LUMINOR_OPENSIPS_W2
 fi
 deferred_w2=0
 standard_affinity=0
-if [[ ${3:-} == --rtcp-w2-deferred || ${3:-} == --rtcp-w2-standard ]]; then deferred_w2=1; fi
-if [[ ${3:-} == --rtcp-w2-standard ]]; then standard_affinity=1; fi
+pcma_bridge=0
+case ${3:-} in
+    --rtcp-w2-deferred) deferred_w2=1 ;;
+    --rtcp-w2-standard) deferred_w2=1; standard_affinity=1 ;;
+    --rtcp-w2-standard-pcma) deferred_w2=1; standard_affinity=1; pcma_bridge=1 ;;
+esac
 opus_v3=${LUMINOR_OPENSIPS_NEGOTIATED_V3:-0}
 bridge_v4=${LUMINOR_OPENSIPS_NEGOTIATED_V4:-0}
 fixed_v5=${LUMINOR_OPENSIPS_NEGOTIATED_V5:-0}
@@ -59,9 +63,12 @@ if [[ $deferred_w2 == 1 && $ordered_shutdown != 1 ]]; then
 fi
 [[ $(dpkg --print-architecture) == amd64 ]] || { echo 'Build on Debian amd64' >&2; exit 1; }
 version=$1
-if [[ $version == *+w2deferred* ]]; then
-    echo 'Pass a base Debian version outside the reserved +w2deferred namespace.' >&2
+if [[ $version == *+w2deferred* || $version == *+w2pcma* ]]; then
+    echo 'Pass a base Debian version outside the reserved W2 package suffixes.' >&2
     exit 2
+fi
+if ((pcma_bridge)); then
+    version+=+w2pcma1
 fi
 if ((standard_affinity)); then
     version+=+w2deferred5
@@ -87,9 +94,10 @@ if [[ $deferred_w2 == 1 ]]; then
         LUMINOR_OPENSIPS_NEGOTIATED_V4="$bridge_v4" \
         LUMINOR_OPENSIPS_NEGOTIATED_V5="$fixed_v5" \
         LUMINOR_OPENSIPS_W2_STANDARD_AFFINITY="$standard_affinity" \
+        LUMINOR_OPENSIPS_W2_PCMA_BRIDGE="$pcma_bridge" \
         bash "$root/lab/build-p2-opensips-candidate.sh" "$work/build"
 else
-    bash "$root/lab/build-p2-opensips-candidate.sh" "$work/build"
+    LUMINOR_OPENSIPS_W2_PCMA_BRIDGE=0 bash "$root/lab/build-p2-opensips-candidate.sh" "$work/build"
 fi
 if [[ -e $work/build/INSTRUMENTED ]]; then
     printf '%s\n' 'Instrumented OpenSIPS artifacts cannot be packaged.' >&2
@@ -205,6 +213,9 @@ fi
 if ((standard_affinity)); then
     install -m 0644 "$root/lab/p2-w2-dialog-media-mode-v3.patch" "$doc/"
     sed -i '/^Description:/i X-Luminor-W2-Media-Affinity: w2-standard-affinity-v1' "$stage/DEBIAN/control"
+fi
+if ((pcma_bridge)); then
+    install -m 0644 "$root/engines/opensips/patches/3.6.10-project-pcma-bridge.patch" "$doc/"
 fi
 
 package="luminor-sbc-opensips-modules_${version}_amd64.deb"

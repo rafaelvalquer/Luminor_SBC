@@ -1,0 +1,62 @@
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -714,14 +714,21 @@
+ 	/* Match the complete compiler profile, including the absence of DTMF. */
+ 	static const str g722 = str_init("codec-strip-all codec-except-G722");
+ 	static const str g722_strict = str_init("codec-strip-all codec-except-G722 strict-payloads");
+-	int g722_bridge = str_match(&ctx->flags, &g722) || str_match(&ctx->flags, &g722_strict);
++	static const str pcma = str_init("codec-strip-all codec-except-PCMA");
++	static const str pcma_strict = str_init("codec-strip-all codec-except-PCMA strict-payloads");
++	unsigned int projection = 0;
+ 	int leg, field;
+ 
+ 	if (str_match(&ctx->flags, &strict_payloads))
+ 		return deferred_fixed_codec_options(sess, replace_flags);
+ 
++	if (str_match(&ctx->flags, &g722) || str_match(&ctx->flags, &g722_strict))
++		projection = RTPE_DIRECTION_PROJECT_G722_BRIDGE;
++	else if (str_match(&ctx->flags, &pcma) || str_match(&ctx->flags, &pcma_strict))
++		projection = RTPE_DIRECTION_PROJECT_PCMA_BRIDGE;
++
+ 	replace_flags[RTP_RELAY_CALLER] = 0;
+-	if (!g722_bridge && deferred_replace_options(&ctx->flags, &replace_flags[RTP_RELAY_CALLER]) < 0)
++	if (!projection && deferred_replace_options(&ctx->flags, &replace_flags[RTP_RELAY_CALLER]) < 0)
+ 		return -1;
+ 	replace_flags[RTP_RELAY_CALLEE] = replace_flags[RTP_RELAY_CALLER];
+ 	for (leg = RTP_RELAY_CALLER; leg <= RTP_RELAY_CALLEE; leg++) {
+@@ -740,10 +747,8 @@
+ 			}
+ 		}
+ 	}
+-	if (g722_bridge) {
+-		replace_flags[RTP_RELAY_CALLER] |= RTPE_DIRECTION_PROJECT_G722_BRIDGE;
+-		replace_flags[RTP_RELAY_CALLEE] |= RTPE_DIRECTION_PROJECT_G722_BRIDGE;
+-	}
++	replace_flags[RTP_RELAY_CALLER] |= projection;
++	replace_flags[RTP_RELAY_CALLEE] |= projection;
+ 	return 0;
+ }
+ 
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -5398,7 +5398,9 @@
+ 	if (op == RTPE_DIRECTION_PREPARE) {
+ 		int projection = 0;
+ 
+-		if (replace_flags & RTPE_DIRECTION_PROJECT_G722_TRANSCODE)
++		if (replace_flags & RTPE_DIRECTION_PROJECT_PCMA_BRIDGE)
++			projection = 4;
++		else if (replace_flags & RTPE_DIRECTION_PROJECT_G722_TRANSCODE)
+ 			projection = 3;
+ 		else if (replace_flags & RTPE_DIRECTION_PROJECT_G722_BRIDGE)
+ 			projection = 2;
+--- a/modules/rtpengine/rtpengine_direction.h
++++ b/modules/rtpengine/rtpengine_direction.h
+@@ -32,6 +32,7 @@
+ #define RTPE_DIRECTION_PROJECT_NEGOTIATED 4U
+ #define RTPE_DIRECTION_PROJECT_G722_BRIDGE 8U
+ #define RTPE_DIRECTION_PROJECT_G722_TRANSCODE 16U
++#define RTPE_DIRECTION_PROJECT_PCMA_BRIDGE 32U
+ 
+ /* from/to are in the orientation of the offer for every operation.
+  * SDP is output in pkg memory for a confirmed prepare or commit. */

@@ -4,9 +4,9 @@ set -euo pipefail
 export LC_ALL=C
 umask 022
 
-if [[ $# != 3 && ( $# != 4 || ( $4 != --rtcp-w2 && $4 != --rtcp-w2-deferred && $4 != --rtcp-w2-standard ) ) ]] ||
+if [[ $# != 3 && ( $# != 4 || ( $4 != --rtcp-w2 && $4 != --rtcp-w2-deferred && $4 != --rtcp-w2-standard && $4 != --rtcp-w2-standard-pcma ) ) ]] ||
    [[ ! ${1:-} =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
-    printf 'Usage: bash %s DEBIAN_VERSION SOURCE_ARCHIVE NEW_OUTPUT_DIR [--rtcp-w2|--rtcp-w2-deferred|--rtcp-w2-standard]\n' "$0" >&2
+    printf 'Usage: bash %s DEBIAN_VERSION SOURCE_ARCHIVE NEW_OUTPUT_DIR [--rtcp-w2|--rtcp-w2-deferred|--rtcp-w2-standard|--rtcp-w2-standard-pcma]\n' "$0" >&2
     exit 2
 fi
 if [[ ${LUMINOR_LAB_FIXED_G722:-0} != 0 ]]; then
@@ -14,14 +14,19 @@ if [[ ${LUMINOR_LAB_FIXED_G722:-0} != 0 ]]; then
     exit 2
 fi
 version=$1
-if [[ $version == *+w2deferred* ]]; then
-    echo 'Pass a base Debian version outside the reserved +w2deferred namespace.' >&2
+if [[ $version == *+w2deferred* || $version == *+w2pcma* ]]; then
+    echo 'Pass a base Debian version outside the reserved W2 package suffixes.' >&2
     exit 2
 fi
 capability=negotiated-v2
 build_mode=${4:-}
 standard_affinity=0
-if [[ $build_mode == --rtcp-w2-standard ]]; then
+pcma_bridge=0
+if [[ $build_mode == --rtcp-w2-standard-pcma ]]; then
+    pcma_bridge=1
+    version+=+w2pcma1
+fi
+if [[ $build_mode == --rtcp-w2-standard || $build_mode == --rtcp-w2-standard-pcma ]]; then
     if [[ ${LUMINOR_RTPENGINE_NEGOTIATED_V5:-0} != 1 ]]; then
         echo 'Standard/W2 affinity requires negotiated-v5.' >&2
         exit 2
@@ -55,7 +60,8 @@ trap 'rm -rf -- "$work"' EXIT
 
 build_args=()
 if [[ $build_mode ]]; then build_args+=("$build_mode"); fi
-bash "$root/lab/build-p2-rtpengine-candidate.sh" "$archive" "$work/build" "${build_args[@]}"
+LUMINOR_RTPENGINE_W2_PCMA_BRIDGE="$pcma_bridge" \
+    bash "$root/lab/build-p2-rtpengine-candidate.sh" "$archive" "$work/build" "${build_args[@]}"
 stage=$work/package
 binary=$stage/usr/lib/luminor/sbc/rtpengine/rtpengine
 doc=$stage/usr/share/doc/luminor-sbc-rtpengine
@@ -63,7 +69,12 @@ install -d -m 0755 "$stage/DEBIAN" "$doc"
 install -Dm0755 "$work/build/rtpengine" "$binary"
 install -m 0644 "$work/build/SHA256SUMS" "${binary%/*}/SHA256SUMS"
 install -m 0644 "$work/build/source/LICENSE" "$doc/LICENSE"
-install -m 0644 "$root/engines/rtpengine/patches/12.5.1.31-"*.patch "$doc/"
+for source_patch in "$root/engines/rtpengine/patches/12.5.1.31-"*.patch; do
+    if [[ $source_patch == */12.5.1.31-project-pcma-bridge.patch && $pcma_bridge == 0 ]]; then
+        continue
+    fi
+    install -m 0644 "$source_patch" "$doc/"
+done
 
 cd -- "$work"
 mkdir debian
