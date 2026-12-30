@@ -9,12 +9,13 @@ usage() {
     printf '%s\n' 'Usage: install-v0.1.sh --release-dir DIR --manifest-sha256 HEX' \
         '       --profile FILE --media FILE --private-ip IPv4 --node NAME' \
         '       [--media-ip IPv4] [--sip-ladder-trunk NAME] [--observability-storage MOUNT] [--rtcp-w2-capture-id ID]' \
-        '       [--rtcp-w2-deferred] [--rtcp-w2-standard-config FILE] [--offline] [--validate-input]'
+        '       [--rtcp-w2-deferred] [--rtcp-w2-standard-config FILE] [--offline] [--validate-input]' \
+        '       [--registrant-config FILE]'
 }
 
 bundle='' digest='' profile='' media='' private_ip='' media_ip='' node='' observability_storage=''
 offline=0 validate_only=0 w2_deferred=0 w2_capture_id='' w2_journal=''
-standard_affinity=0 standard_media=''
+standard_affinity=0 standard_media='' registrant_source=''
 trunks=()
 while (($#)); do
     case $1 in
@@ -22,7 +23,7 @@ while (($#)); do
         --offline) offline=1; shift ;;
         --validate-input) validate_only=1; shift ;;
         --rtcp-w2-deferred) w2_deferred=1; shift ;;
-        --release-dir|--manifest-sha256|--profile|--media|--private-ip|--media-ip|--node|--sip-ladder-trunk|--observability-storage|--rtcp-w2-capture-id|--rtcp-w2-standard-config)
+        --release-dir|--manifest-sha256|--profile|--media|--private-ip|--media-ip|--node|--sip-ladder-trunk|--observability-storage|--rtcp-w2-capture-id|--rtcp-w2-standard-config|--registrant-config)
             (($# >= 2)) || die "missing value for $1"
             case $1 in
                 --release-dir) bundle=$2 ;; --manifest-sha256) digest=$2 ;;
@@ -30,6 +31,10 @@ while (($#)); do
                 --media-ip) media_ip=$2 ;;
                 --node) node=$2 ;; --sip-ladder-trunk) trunks+=(--sip-ladder-trunk "$2") ;;
                 --observability-storage) observability_storage=$2 ;;
+                --registrant-config)
+                    [[ ! $registrant_source && $2 ]] || die 'specify one REGISTER input file'
+                    registrant_source=$2
+                    ;;
                 --rtcp-w2-standard-config)
                     ((standard_affinity == 0)) || die 'specify one Standard RTPengine configuration'
                     standard_affinity=1
@@ -85,13 +90,23 @@ work=$(mktemp -d /var/tmp/luminor-unified.XXXXXXXX)
 policy=/usr/sbin/policy-rc.d
 saved_policy=''
 policy_active=0
+registrant_activation=0
 restore_policy() {
     if ((policy_active)); then
         if [[ $saved_policy ]]; then mv -Tf -- "$saved_policy" "$policy"; else rm -f -- "$policy"; fi
         policy_active=0
     fi
 }
-cleanup() { restore_policy; rm -rf -- "$work"; }
+cleanup() {
+    local result=$?
+    if ((result != 0 && registrant_activation)); then
+        systemctl stop luminor-sbc-signaling.service ||
+            printf 'FAIL could not stop signaling after incomplete REGISTER installation\n' >&2
+        printf 'REGISTER activation is incomplete. Inspect the systemd unit and the protected PostgreSQL store before starting signaling.\n' >&2
+    fi
+    restore_policy
+    rm -rf -- "$work"
+}
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -121,11 +136,27 @@ if grep -Fxq "$toolkit_manifest" <(cut -c67- "$work/SHA256SUMS"); then
     toolkit=1
     release_helpers+=("$toolkit_manifest")
 fi
+registrant_artifacts=(installer/registrant.py installer/registrant/standard-create.sql installer/registrant/registrant-create.sql)
+registrant_bundle=0
+registrant_artifact_count=0
+for file in "${registrant_artifacts[@]}"; do
+    if grep -Fxq "$file" <(cut -c67- "$work/SHA256SUMS"); then
+        registrant_artifact_count=$((registrant_artifact_count + 1))
+    fi
+done
+if ((registrant_artifact_count)); then
+    ((registrant_artifact_count == ${#registrant_artifacts[@]})) || die 'incomplete REGISTER artifact set in the release manifest'
+    [[ $(realpath -e -- "$bundle/installer/registrant") == "$bundle/installer/registrant" ]] ||
+        die 'invalid REGISTER schema directory'
+    registrant_bundle=1
+    release_helpers+=("${registrant_artifacts[@]}")
+fi
 contains_only "$work/SHA256SUMS" alpha.tar.gz packages/SHA256SUMS "${release_helpers[@]}"
 [[ ! -L $bundle/packages ]] || die 'release package directory is a symlink'
 copy_regular "$bundle/alpha.tar.gz" "$work/alpha.tar.gz"
 copy_regular "$bundle/packages/SHA256SUMS" "$work/packages/SHA256SUMS"
 mkdir "$work/installer" "$work/lab"
+if ((registrant_bundle)); then mkdir "$work/installer/registrant"; fi
 for script in "${release_helpers[@]}"; do
     copy_regular "$bundle/$script" "$work/$script"
 done
@@ -150,9 +181,14 @@ for file in "$work/packages/"*.deb; do
 done
 required=(opensips opensips-auth-modules luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-cdr-spool luminor-sbc-sip-trace)
 for package in "${required[@]}"; do [[ ${packages[$package]+seen} ]] || die "release lacks $package"; done
-[[ ${packages[opensips-postgres-module]+seen} == ${packages[postgresql-client]+seen} ]] ||
-    die 'OpenSIPS PostgreSQL packages must include both the driver and the PostgreSQL client metapackage'
-if [[ ${packages[opensips-postgres-module]+seen} ]]; then
+registrant_packages=(opensips-postgres-module postgresql-client libnss-systemd)
+registrant_package_count=0
+for package in "${registrant_packages[@]}"; do
+    if [[ ${packages[$package]+seen} ]]; then registrant_package_count=$((registrant_package_count + 1)); fi
+done
+((registrant_package_count == registrant_bundle * ${#registrant_packages[@]})) ||
+    die 'REGISTER packages and artifacts must be supplied as a complete set'
+if ((registrant_bundle)); then
     required+=(opensips-postgres-module postgresql-client)
 fi
 declare -A tls_modules=(
@@ -191,7 +227,7 @@ for package in "${diagnostics[@]}"; do
     fi
 done
 ((bundled_diagnostics == 0 || bundled_diagnostics == ${#diagnostics[@]})) || die 'release must include the complete diagnostics set'
-((${#packages[@]} == ${#required[@]} + tls_count + bundled_diagnostics)) || die 'unexpected Debian package inventory'
+((${#packages[@]} == ${#required[@]} + tls_count + bundled_diagnostics + registrant_bundle)) || die 'unexpected Debian package inventory'
 ng_identity_modules=$(dpkg-deb -f "${packages[luminor-sbc-opensips-modules]}" X-Luminor-B2B-NG-Identity)
 ng_identity_config=$(dpkg-deb -f "${packages[luminor-sbc-config]}" X-Luminor-B2B-NG-Identity)
 ng_context_identity=0
@@ -282,7 +318,24 @@ if ((tls_count)); then
             die "OpenSIPS TLS package $package lacks its runtime module"
     done
 fi
-if [[ ${packages[opensips-postgres-module]+seen} ]]; then
+if ((registrant_bundle)); then
+    [[ ${opensips_version%-*} == 3.6.10 ]] || die 'REGISTER schemas must match the OpenSIPS 3.6.10 packages'
+    (cd "$work/installer/registrant" && sha256sum --strict --check --status <<'SCHEMAS'
+536a24242d037b9c98fde86ecc1a570f3a22c5f1e8689967abf12c95e330c6d8  standard-create.sql
+1295df26fdc88f06355613d71d2c1e6d39cf167d197d6ce72230e9b3a8445f4e  registrant-create.sql
+SCHEMAS
+    ) || die 'REGISTER schemas must match the verified OpenSIPS 3.6.10 source'
+    nss_deb=${packages[libnss-systemd]}
+    nss_version=$(dpkg-deb -f "$nss_deb" Version)
+    systemd_state=$(dpkg-query -W -f='${db:Status-Status}:${Architecture}:${Version}' systemd 2>/dev/null) ||
+        die 'REGISTER requires an installed amd64 systemd'
+    [[ $systemd_state == "installed:amd64:$nss_version" && $(dpkg-deb -f "$nss_deb" Architecture) == amd64 ]] &&
+        has_exact_dependency "$nss_deb" systemd "$nss_version" ||
+        die 'REGISTER libnss-systemd must match the installed amd64 systemd version exactly'
+    dpkg-deb -x "$nss_deb" "$work/libnss-systemd"
+    module=$work/libnss-systemd/usr/lib/x86_64-linux-gnu/libnss_systemd.so.2
+    [[ -s $module && -f $module && $(realpath -e -- "$module") == "$module" ]] ||
+        die 'REGISTER libnss-systemd lacks its runtime module'
     postgres_client_deb=${packages[postgresql-client]}
     [[ $(dpkg-deb -f "$postgres_client_deb" Version) == 17+278+deb13u1 &&
        $(dpkg-deb -f "$postgres_client_deb" Architecture) == all &&
@@ -418,6 +471,7 @@ dependencies=(postgresql-17 postgresql-client-17 python3 util-linux "rtpengine-d
 if ((!toolkit)); then dependencies+=(iproute2 curl openssl); fi
 local_packages=()
 for package in "${required[@]}"; do local_packages+=("${packages[$package]}"); done
+if ((registrant_bundle)); then local_packages+=("${packages[libnss-systemd]}"); fi
 if ((tls_count)); then
     for package in "${!tls_modules[@]}"; do local_packages+=("${packages[$package]}"); done
 fi
@@ -467,6 +521,12 @@ PY
 )
 seed=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 compile=(python3 -B "$work/alpha/opensips/compile-trunks.py" "$work/profile.json" --out "$work/config/opensips.cfg")
+if [[ $registrant_source ]]; then
+    ((registrant_bundle)) || die 'REGISTER requires the optional release package and schema set'
+    python3 -IB "$work/installer/registrant.py" check -- "$registrant_source" "$work/profile.json" >"$work/registrant-bindings.json"
+    chown root:root -- "$work/registrant-bindings.json"
+    compile+=(--register-unix --registrant-bindings "$work/registrant-bindings.json")
+fi
 if ((ng_context_identity)); then compile+=(--ng-context-identity); fi
 if ((w2_deferred)); then
     case "$fixed_codec_capability" in
@@ -498,6 +558,10 @@ fi
 
 if grep -Eq '^loadmodule "(proto_tls|tls_mgm|tls_openssl)\.so"$' "$work/config/opensips.cfg"; then
     ((tls_count)) || die 'TLS profile requires the OpenSIPS TLS package set in the release'
+fi
+if [[ $registrant_source ]]; then
+    grep -Fqx '# luminor-requires: registrant-unix-v1' -- "$work/config/opensips.cfg" ||
+        die 'REGISTER requires a compatible Alpha compiler'
 fi
 
 if ((ng_context_identity)); then
@@ -751,12 +815,32 @@ framed_cdr=0
 if grep -Fqx '# luminor-requires: cdr-journal-frame-v2' -- "$work/config/opensips.cfg"; then
     framed_cdr=1
 fi
+runtime_check=--check
+if [[ $registrant_source ]]; then runtime_check=--check-registrant-artifact; fi
 LUMINOR_B2B_NG_CONTEXT_IDENTITY="$ng_context_identity" \
 LUMINOR_W2_STANDARD_AFFINITY="$standard_affinity" \
 LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL="$w2_journal" LUMINOR_RTCP_W2_DEFERRED="$w2_deferred" \
-    /usr/lib/luminor/sbc/opensips-runtime.sh --check "$work/config/opensips.cfg"
+    /usr/lib/luminor/sbc/opensips-runtime.sh "$runtime_check" "$work/config/opensips.cfg"
 if [[ ! -d /etc/postgresql/17/main ]]; then pg_createcluster 17 main; fi
 LUMINOR_B2B_NG_CONTEXT_IDENTITY="$ng_context_identity" bash "$work/lab/install-alpha-console.sh" "$release" "$work/alpha"
+if [[ $registrant_source ]]; then
+    registrant_marker=/etc/luminor/sbc/registrant.enabled
+    registrant_bindings=/etc/luminor/sbc/registrant-bindings.json
+    registrant_dropin=/etc/systemd/system/luminor-sbc-signaling.service.d/registrant.conf
+    [[ ! -e $registrant_marker && ! -L $registrant_marker &&
+       ! -e $registrant_bindings && ! -L $registrant_bindings &&
+       ! -e $registrant_dropin && ! -L $registrant_dropin ]] || die 'existing REGISTER activation requires recovery'
+    python3 -IB "$work/installer/registrant.py" --bindings "$work/registrant-bindings.json" \
+        provision -- "$registrant_source" "$work/profile.json"
+    registrant_activation=1
+    install -d -m 0755 -- "${registrant_dropin%/*}"
+    printf '[Unit]\nWants=postgresql@17-main.service\nAfter=postgresql@17-main.service\n' >"$work/registrant.conf"
+    install -o root -g root -m 0644 -- "$work/registrant.conf" "$registrant_dropin"
+    printf 'registrant-unix-v1\n' >"$work/registrant.enabled"
+    install -o root -g root -m 0644 -- "$work/registrant-bindings.json" "$registrant_bindings"
+    install -o root -g root -m 0644 -- "$work/registrant.enabled" "$registrant_marker"
+    systemctl daemon-reload
+fi
 ladder=0
 if ((declared || ${#trunks[@]})); then ladder=1; fi
 telemetry=("$node" "$listeners" "$ladder")
@@ -838,11 +922,23 @@ if ! installed_ready; then
     systemctl show -p Id -p ActiveState -p SubState "${units[@]}" >&2
     die 'installed services did not become ready'
 fi
-if [[ $w2_journal ]] || ((routing_r2 || ng_context_identity || media_codec_history || media_offer_refusal_history)); then
+if [[ $registrant_source ]]; then
+    registrant_ready=''
+    for _ in {1..20}; do
+        if registrant_ready=$(runuser -u luminor-sbc-signaling -- env -i PATH=/usr/bin:/bin \
+            psql -XAtqw -h /var/run/postgresql -p 5432 -U luminor_registrant -d luminor_registrant \
+            -c 'SELECT EXISTS (SELECT 1 FROM public.registrant)' 2>/dev/null) && [[ $registrant_ready == t ]]; then
+            break
+        fi
+        sleep .25
+    done
+    [[ $registrant_ready == t ]] || die 'SIP signaling identity cannot read its local REGISTER store'
+fi
+if [[ $w2_journal || $registrant_source ]] || ((routing_r2 || ng_context_identity || media_codec_history || media_offer_refusal_history)); then
     curl -fsS --max-time 5 --unix-socket /run/luminor-sbc-agent/control.sock \
         --data-binary @"$work/profile.json" http://localhost/v1/config/compile >"$work/recompiled.cfg" &&
         cmp -s -- "$work/config/opensips.cfg" "$work/recompiled.cfg" ||
-        die 'Node Agent did not preserve required observability when recompiling the installed profile'
+        die 'Node Agent did not preserve the required capabilities when recompiling the installed profile'
 fi
 cli_directory=/opt/luminor/sbc/bin
 if [[ -f $work/alpha/bin/luminorctl ]]; then

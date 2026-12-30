@@ -22,7 +22,8 @@ verify_backup() (
         { print "invalid checksum entry" }
         ' SHA256SUMS | sort
     ) || return 1
-    sha256sum --check --strict --quiet SHA256SUMS
+    sha256sum --check --strict --quiet SHA256SUMS || return 1
+    ! grep -Fqx '# luminor-requires: registrant-unix-v1' opensips.cfg
 )
 
 pg() {
@@ -350,6 +351,8 @@ verify_backup "$backup"
 release=$(cat "$backup/revision.txt")
 app=/opt/luminor/sbc/alpha/current
 config=/etc/luminor/sbc
+[[ ! -e $config/registrant.enabled && ! -L $config/registrant.enabled ]] ||
+    { printf 'A restauração integrada ainda não recupera a base protegida do REGISTER.\n' >&2; exit 1; }
 [[ $(cat "$app/COMMIT") == "$release" ]]
 [[ $(cat "$config/cdr-spool.env") == LUMINOR_CDR_NODE=unified-node ]]
 mapfile -t trace_env <"$config/sip-trace.env"

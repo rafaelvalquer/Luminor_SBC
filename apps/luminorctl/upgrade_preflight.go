@@ -31,6 +31,9 @@ var unifiedManifestEntries = []string{
 	"alpha.tar.gz", packageManifest, "installer/install.sh",
 	"installer/install-telemetry.sh", "installer/preflight.sh", "lab/install-alpha-console.sh",
 }
+var registrantManifestEntries = []string{
+	"installer/registrant.py", "installer/registrant/standard-create.sql", "installer/registrant/registrant-create.sql",
+}
 var releasePackageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+%:~-]*\.deb$`)
 var releaseToolkitEntry = regexp.MustCompile(`^([a-z0-9][a-z0-9+.-]+) [a-zA-Z0-9][a-zA-Z0-9+._-]+$`)
 
@@ -135,7 +138,7 @@ func releaseEntries(data []byte, count int, allowed func(string) bool) ([]releas
 	return entries, nil
 }
 
-func releasePackageEntries(data []byte, toolkit map[string]bool) ([]releaseEntry, error) {
+func releasePackageEntries(data []byte, toolkit map[string]bool, registrant bool) ([]releaseEntry, error) {
 	count := bytes.Count(bytes.TrimSuffix(data, []byte("\n")), []byte("\n")) + 1
 	entries, err := releaseEntries(data, count, releasePackageName.MatchString)
 	if err != nil {
@@ -143,8 +146,22 @@ func releasePackageEntries(data []byte, toolkit map[string]bool) ([]releaseEntry
 	}
 	tls := map[string]bool{"opensips-tls-module": false, "opensips-tls-openssl-module": false, "opensips-tlsmgm-module": false}
 	tlsCount := 0
+	registrantPackages := map[string]string{
+		"opensips-postgres-module": "_amd64.deb",
+		"postgresql-client":        "_all.deb",
+		"libnss-systemd":           "_amd64.deb",
+	}
+	registrantCount := 0
 	for _, entry := range entries {
 		name, fileVersion, _ := strings.Cut(entry.name, "_")
+		if suffix, isRegistrant := registrantPackages[name]; isRegistrant {
+			version, matches := strings.CutSuffix(fileVersion, suffix)
+			if !registrant || suffix == "" || !matches || version == "" || strings.Contains(version, "_") {
+				return nil, errors.New("pacote REGISTER inválido ou duplicado no manifesto")
+			}
+			registrantPackages[name] = ""
+			registrantCount++
+		}
 		if seen, isTLS := tls[name]; isTLS {
 			version, amd64 := strings.CutSuffix(fileVersion, "_amd64.deb")
 			if seen || !amd64 || version == "" || strings.Contains(version, "_") {
@@ -157,7 +174,10 @@ func releasePackageEntries(data []byte, toolkit map[string]bool) ([]releaseEntry
 	if tlsCount != 0 && tlsCount != len(tls) {
 		return nil, errors.New("o manifesto deve incluir o conjunto completo de módulos TLS OpenSIPS")
 	}
-	baseCount := count - tlsCount
+	if registrant && registrantCount != len(registrantPackages) {
+		return nil, errors.New("o manifesto deve incluir o conjunto completo de pacotes REGISTER")
+	}
+	baseCount := count - tlsCount - registrantCount
 	if toolkit != nil {
 		if baseCount != legacyPackageCount+len(toolkit) {
 			return nil, errors.New("quantidade inesperada de entradas no manifesto de pacotes")
@@ -235,9 +255,15 @@ func verifyUpgradeRelease(ctx context.Context, directory string, expected [sha25
 	if err != nil {
 		return 0, err
 	}
-	wanted := unifiedManifestEntries
-	if bytes.Count(bytes.TrimSuffix(manifest, []byte("\n")), []byte("\n")) == len(wanted) {
-		wanted = append(slices.Clone(wanted), toolkitManifest)
+	wanted := slices.Clone(unifiedManifestEntries)
+	count := bytes.Count(bytes.TrimSuffix(manifest, []byte("\n")), []byte("\n")) + 1
+	registrant := count == len(wanted)+len(registrantManifestEntries) ||
+		count == len(wanted)+len(registrantManifestEntries)+1
+	if registrant {
+		wanted = append(wanted, registrantManifestEntries...)
+	}
+	if count == len(wanted)+1 {
+		wanted = append(wanted, toolkitManifest)
 	}
 	entries, err := releaseEntries(manifest, len(wanted), func(name string) bool {
 		return slices.Contains(wanted, name)
@@ -270,7 +296,7 @@ func verifyUpgradeRelease(ctx context.Context, directory string, expected [sha25
 			if err != nil {
 				return 0, err
 			}
-			packages, err = releasePackageEntries(data, toolkit)
+			packages, err = releasePackageEntries(data, toolkit, registrant)
 			if err != nil {
 				return 0, err
 			}

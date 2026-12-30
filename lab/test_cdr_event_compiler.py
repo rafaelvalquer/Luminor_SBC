@@ -51,6 +51,8 @@ class CDRCompilerTests(unittest.TestCase):
         compiled, artifact = self.compile(["--register-unix"], profile, OBSERVABILITY_RUNTIME)
         self.assertEqual(compiled.returncode, 0, compiled.stderr)
         self.assertNotIn("uac_registrant", original)
+        self.assertNotIn("# luminor-requires: registrant", original)
+        self.assertEqual(artifact.splitlines().count("# luminor-requires: registrant-unix-v1"), 1)
         self.assertEqual(artifact.count('loadmodule "uac_registrant.so"'), 1)
         self.assertIn('loadmodule "proto_hep.so"', artifact)
         self.assertIn('subscribe_event("E_LUMINOR_CDR_JOURNAL", "flatstore:/var/lib/luminor/cdr.log")', artifact)
@@ -61,6 +63,36 @@ class CDRCompilerTests(unittest.TestCase):
                                      profile, OBSERVABILITY_RUNTIME)
         self.assertEqual(simulation.returncode, 0, simulation.stderr)
         self.assertEqual(json.loads(simulation.stdout)["artifact_sha256"], sha256(artifact.encode()).hexdigest())
+
+    def test_legacy_registrant_retains_tcp_dsn_without_managed_requirement(self):
+        compiled, artifact = self.compile(["--register"])
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        self.assertIn("postgres://luminor_registrant@127.0.0.1/luminor_registrant", artifact)
+        self.assertNotIn("# luminor-requires: registrant", artifact)
+
+    @unittest.skipUnless(sys.platform == "linux", "requires the Linux launcher")
+    def test_registrant_launcher_requires_canonical_preflight_artifact(self):
+        result, baseline = self.compile([])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result, registrant = self.compile(["--register-unix"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        launcher = ENGINE.parents[1] / "installer/opensips-runtime.sh"
+        with TemporaryDirectory() as directory:
+            config = Path(directory) / "opensips.cfg"
+            for artifact, message in (
+                (baseline, "SIP registrant preflight requires a registrant-unix-v1 artifact"),
+                (registrant.replace("%2Fvar%2Frun%2Fpostgresql", "127.0.0.1"),
+                 "Invalid SIP registrant artifact contract"),
+                (registrant + "# luminor-requires: registrant-unix-v1\n",
+                 "Invalid SIP registrant artifact contract"),
+            ):
+                config.write_text(artifact, encoding="utf-8")
+                check = subprocess.run(
+                    ["bash", launcher, "--check-registrant-artifact", config],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(check.returncode, 69, check.stderr)
+                self.assertIn(message, check.stderr)
 
     def test_observability_runtime_preserves_undeclared_profiles(self):
         for options in ([], OPTIONS):

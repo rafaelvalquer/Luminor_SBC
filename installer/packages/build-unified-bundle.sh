@@ -3,10 +3,11 @@
 set -euo pipefail
 umask 077
 export LC_ALL=C
-[[ $# == 3 ]] || { echo 'Usage: build-unified-bundle.sh ALPHA_TAR_GZ PACKAGE_DIR OUTPUT_DIR' >&2; exit 2; }
+[[ $# == 3 || $# == 4 ]] || { echo 'Usage: build-unified-bundle.sh ALPHA_TAR_GZ PACKAGE_DIR OUTPUT_DIR [REGISTRANT_SOURCE_TAR_GZ]' >&2; exit 2; }
 alpha=$(realpath -e -- "$1")
 packages=$(realpath -e -- "$2")
 output=$(realpath -m -- "$3")
+registrant_source=${4:-}
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 [[ -f $alpha && -d $packages && ! -e $output && ! -L $output ]]
 deb_files=("$packages/"*.deb)
@@ -52,12 +53,43 @@ if ((tls_count != 0 && tls_count != ${#tls[@]})); then
     printf 'OpenSIPS TLS packages must be supplied as a complete set\n' >&2
     exit 1
 fi
+registrant_packages=(opensips-postgres-module postgresql-client libnss-systemd)
+registrant_artifacts=()
 postgres_count=0
-if [[ ${found[opensips-postgres-module]+seen} != ${found[postgresql-client]+seen} ]]; then
-    printf 'OpenSIPS PostgreSQL packages must include both the driver and the PostgreSQL client metapackage\n' >&2
-    exit 1
-fi
-if [[ ${found[opensips-postgres-module]+seen} ]]; then
+for name in "${registrant_packages[@]}"; do
+    if [[ ${found[$name]+seen} ]]; then postgres_count=$((postgres_count + 1)); fi
+done
+if ((postgres_count || $# == 4)); then
+    if ((postgres_count != ${#registrant_packages[@]})) || [[ ! -f $registrant_source || -L $registrant_source ]]; then
+        printf 'REGISTER distribution requires the driver, PostgreSQL client, libnss-systemd and upstream source tarball\n' >&2
+        exit 1
+    fi
+    if [[ ! -s $repo/installer/registrant.py || ! -f $repo/installer/registrant.py || -L $repo/installer/registrant.py ]]; then
+        printf 'REGISTER distribution requires a regular installer/registrant.py\n' >&2
+        exit 1
+    fi
+    source_digest=$(sha256sum <"$registrant_source")
+    if [[ ${source_digest%% *} != 3c1efc45ba181eda6a4e65cb9fb74eb9d9b12872f29ef95ffa615b05dd83dbce ]]; then
+        printf 'REGISTER requires the verified OpenSIPS 3.6.10 source tarball\n' >&2
+        exit 1
+    fi
+    registrant_artifacts=(installer/registrant.py installer/registrant/standard-create.sql installer/registrant/registrant-create.sql)
+    nss_deb=${found[libnss-systemd]}
+    nss_version=$(dpkg-deb -f "$nss_deb" Version)
+    nss_dependencies=$(dpkg-deb -f "$nss_deb" Depends | tr ',' '\n' |
+        sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    if [[ $(dpkg-deb -f "$nss_deb" Architecture) != amd64 ||
+          $(grep -Fxc -- "systemd (= $nss_version)" <<< "$nss_dependencies") != 1 ]] ||
+       ! dpkg-deb -c "$nss_deb" | awk '
+           $6 == "./usr/lib/x86_64-linux-gnu/libnss_systemd.so.2" {
+               if ($1 !~ /^-/ || $3 <= 0 || NF != 6) invalid = 1
+               entries++
+           }
+           END {exit (invalid || entries != 1)}
+       '; then
+        printf 'REGISTER libnss-systemd must be amd64, pin systemd exactly and contain libnss_systemd.so.2\n' >&2
+        exit 1
+    fi
     postgres_client_deb=${found[postgresql-client]}
     [[ $(dpkg-deb -f "$postgres_client_deb" Version) == 17+278+deb13u1 &&
        $(dpkg-deb -f "$postgres_client_deb" Architecture) == all &&
@@ -67,6 +99,10 @@ if [[ ${found[opensips-postgres-module]+seen} ]]; then
     }
     postgres_deb=${found[opensips-postgres-module]}
     opensips_version=$(dpkg-deb -f "${found[opensips]}" Version)
+    if [[ ${opensips_version%-*} != 3.6.10 ]]; then
+        printf 'REGISTER schemas must match the OpenSIPS 3.6.10 packages\n' >&2
+        exit 1
+    fi
     dependencies=$(dpkg-deb -f "$postgres_deb" Depends | tr ',' '\n' |
         sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
     if [[ $(dpkg-deb -f "$postgres_deb" Version) != "$opensips_version" ||
@@ -82,7 +118,6 @@ if [[ ${found[opensips-postgres-module]+seen} ]]; then
         printf 'OpenSIPS PostgreSQL package must match the amd64 core and contain db_postgres.so\n' >&2
         exit 1
     fi
-    postgres_count=2
 fi
 if ((${#found[@]} != ${#core[@]} + ${#diagnostics[@]} + tls_count + postgres_count)); then
     printf 'Unexpected Debian package inventory\n' >&2
@@ -104,7 +139,15 @@ install -m 0755 -- "$repo/installer/install-v0.1.sh" "$repo/installer/install-te
     "$repo/installer/install.sh" "$repo/installer/preflight.sh" "$output/installer/"
 printf '%s\n' "$catalog" >"$output/installer/diagnostics-packages.txt"
 install -m 0755 -- "$repo/lab/install-alpha-console.sh" "$output/lab/"
+if ((postgres_count)); then
+    install -d -m 0700 "$output/installer/registrant"
+    install -m 0600 -- "$repo/installer/registrant.py" "$output/installer/"
+    for schema in standard-create.sql registrant-create.sql; do
+        tar -xOzf "$registrant_source" -- "opensips-3.6.10/scripts/postgres/$schema" >"$output/installer/registrant/$schema"
+    done
+fi
 (cd "$output/packages" && sha256sum -- *.deb >SHA256SUMS)
 (cd "$output" && sha256sum -- alpha.tar.gz packages/SHA256SUMS installer/install.sh \
-    installer/install-telemetry.sh installer/preflight.sh installer/diagnostics-packages.txt lab/install-alpha-console.sh >SHA256SUMS)
+    installer/install-telemetry.sh installer/preflight.sh installer/diagnostics-packages.txt lab/install-alpha-console.sh \
+    "${registrant_artifacts[@]}" >SHA256SUMS)
 sha256sum -- "$output/SHA256SUMS"

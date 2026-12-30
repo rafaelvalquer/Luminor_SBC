@@ -16,6 +16,11 @@ fi
 app=/opt/luminor/sbc/alpha/current
 config=/etc/luminor/sbc
 [[ -f $app/COMMIT && -f $config/opensips.cfg && -f $config/rtpengine.conf ]]
+if [[ -e $config/registrant.enabled || -L $config/registrant.enabled ]] ||
+   grep -Fqx '# luminor-requires: registrant-unix-v1' "$config/opensips.cfg"; then
+    printf 'O backup integrado ainda não inclui a base protegida do REGISTER.\n' >&2
+    exit 1
+fi
 # Derive identity from the installed package pair before touching configuration or DB.
 ng_modules=$(dpkg-query -W -f='${X-Luminor-B2B-NG-Identity}' luminor-sbc-opensips-modules)
 ng_config=$(dpkg-query -W -f='${X-Luminor-B2B-NG-Identity}' luminor-sbc-config)

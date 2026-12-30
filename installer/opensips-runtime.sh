@@ -6,12 +6,74 @@ umask 077
 mode=${1:-}
 config=${2:-}
 destination=${3:-}
+registrant_preflight=0
 case "$mode" in
+    --check-registrant-artifact)
+        (( $# == 2 )) || exit 2
+        registrant_preflight=1
+        mode=--check ;;
     --check|--check-w2-artifact|--check-ng-identity-artifact|--check-setup-retention-artifact|--check-opus-v3-artifact|--check-g722-v5-artifact|--check-ladder-b2-artifact|--check-routing-r3-artifact|--check-routing-r4-artifact|--check-media-m3-artifact|--check-media-m3-offline-artifact|--check-media-mf1-artifact|--check-media-mf1-offline-artifact)
         (( $# == 2 )) || exit 2 ;;
     --prepare|--start|--activate) (( $# == 3 )) || exit 2 ;;
     *) echo 'Usage: opensips-runtime.sh --check CONFIG | --check-*-artifact CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
 esac
+
+registrant_marker=/etc/luminor/sbc/registrant.enabled
+registrant_enabled=0
+if [[ -e $registrant_marker || -L $registrant_marker ]]; then
+    if [[ ! -f $registrant_marker || -L $registrant_marker ||
+          $(stat -c '%u:%g:%a:%h' -- "$registrant_marker") != 0:0:644:1 ]] ||
+       ! printf 'registrant-unix-v1\n' | cmp -s -- "$registrant_marker" -; then
+        echo 'Invalid local SIP registrant selection' >&2
+        exit 69
+    fi
+    registrant_enabled=1
+fi
+if ! registrant_artifact=$(LC_ALL=C awk '
+    BEGIN {
+        marker = "# luminor-requires: registrant-unix-v1"
+        canonical[marker] = 0
+        canonical["loadmodule \"db_postgres.so\""] = 0
+        canonical["loadmodule \"uac_auth.so\""] = 0
+        canonical["loadmodule \"uac_registrant.so\""] = 0
+        canonical["modparam(\"uac_registrant\", \"db_url\", \"postgres://luminor_registrant@%2Fvar%2Frun%2Fpostgresql/luminor_registrant\")"] = 0
+        canonical["modparam(\"uac_registrant\", \"timer_interval\", 10)"] = 0
+        modules = "(^|[^[:alnum:]_])(db_postgres|uac_auth|uac_registrant)([^[:alnum:]_]|$)"
+    }
+    $0 in canonical { canonical[$0]++; next }
+    /^[[:space:]]*#[[:space:]]*luminor-requires:[[:space:]]*registrant/ { invalid = 1 }
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*(mpath|include_file|import_file)([^[:alnum:]_]|$)/ { noncanonical = 1 }
+    /^[[:space:]]*loadmodule([^[:alnum:]_]|$)/ {
+        if ($0 ~ modules) invalid = 1
+        if ($0 !~ /^[[:space:]]*loadmodule[[:space:]]+"[A-Za-z0-9_-]+\.so"[[:space:]]*(#.*)?$/) noncanonical = 1
+    }
+    /^[[:space:]]*modparam([^[:alnum:]_]|$)/ {
+        if ($0 ~ modules) invalid = 1
+        if ($0 !~ /^[[:space:]]*modparam[[:space:]]*\([[:space:]]*"[A-Za-z0-9_-]+"[[:space:]]*,.*\)[[:space:]]*(#.*)?$/) noncanonical = 1
+    }
+    END {
+        required = canonical[marker]
+        if (invalid || required > 1 || (required && noncanonical)) exit 1
+        for (line in canonical)
+            if (canonical[line] != required) exit 1
+        print required
+    }
+' "$config"); then
+    echo 'Invalid SIP registrant artifact contract' >&2
+    exit 69
+fi
+if ((registrant_preflight)); then
+    if [[ $registrant_artifact != 1 ]]; then
+        echo 'SIP registrant preflight requires a registrant-unix-v1 artifact' >&2
+        exit 69
+    fi
+elif [[ $mode == --check || $mode == --prepare || $mode == --start || $mode == --activate ]]; then
+    if [[ $registrant_artifact != "$registrant_enabled" ]]; then
+        echo 'SIP registrant artifact differs from the local selection' >&2
+        exit 69
+    fi
+fi
 
 ladder_collector_can_receive_context() {
     local pid= marker_pid= capability= extra= attempt
@@ -600,6 +662,15 @@ if [[ -z $manifest ]]; then
     fi
 fi
 stock=/usr/lib/x86_64-linux-gnu/opensips/modules
+if [[ $registrant_artifact == 1 ]]; then
+    for module in db_postgres.so uac_auth.so uac_registrant.so; do
+        if [[ ! -f $stock/$module || ! -r $stock/$module ||
+              -e $patched/$module || -L $patched/$module ]]; then
+            echo 'SIP registrant requires the packaged OpenSIPS PostgreSQL and UAC modules' >&2
+            exit 69
+        fi
+    done
+fi
 metrics=${LUMINOR_SBC_SIP_METRICS:-0}
 intake=${LUMINOR_SBC_SIP_METRICS_INTAKE:-0}
 case "$metrics" in
@@ -1001,6 +1072,9 @@ while IFS= read -r requirement; do
             ;;
         '# luminor-requires: w2-standard-affinity-v1')
             [[ $standard_affinity == 1 ]] || exit 69
+            ;;
+        '# luminor-requires: registrant-unix-v1')
+            [[ $registrant_artifact == 1 ]] || exit 69
             ;;
         '# luminor-requires:'*)
             echo 'Unsupported Luminor OpenSIPS capability' >&2

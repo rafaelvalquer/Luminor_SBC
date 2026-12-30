@@ -115,6 +115,11 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "B2B NG identity compiler contract unavailable"})
 		return
 	}
+	registrant, err := configuration.RegistrantEnabled()
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "SIP registrant compiler contract unavailable"})
+		return
+	}
 	g722V5, err := configuration.FixedG722V5Enabled()
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "negotiated G.722 compiler contract unavailable"})
@@ -130,6 +135,9 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		mediaMode = "--w2-standard-affinity"
 	}
 	flags := []string{mediaMode}
+	if registrant {
+		flags = append(flags, "--register-unix", "--registrant-bindings", "/etc/luminor/sbc/registrant-bindings.json")
+	}
 	if ngIdentity {
 		flags = append(flags, "--ng-context-identity")
 	}
@@ -234,6 +242,10 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 	if !simulation {
 		if err := configuration.CheckNGIdentityArtifact(string(artifact), ngIdentity); err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "generated B2B NG identity contract differs"})
+			return
+		}
+		if err := configuration.CheckRegistrantArtifact(string(artifact), registrant); err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "generated SIP registrant contract differs"})
 			return
 		}
 	}

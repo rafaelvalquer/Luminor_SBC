@@ -122,6 +122,16 @@ func apply(store configuration.Store, operation configuration.Deployment, legacy
 	if err := configuration.CheckNGIdentityArtifact(string(previous), ngIdentity); err != nil {
 		return "recovery_required", errors.New("active revision does not match the installed B2B NG identity capability; coordinated transition required")
 	}
+	registrant, err := configuration.RegistrantEnabled()
+	if err != nil {
+		return "failed", err
+	}
+	if err := configuration.CheckRegistrantArtifact(draft.OpenSIPS, registrant); err != nil {
+		return "failed", err
+	}
+	if err := configuration.CheckRegistrantArtifact(string(previous), registrant); err != nil {
+		return "recovery_required", errors.New("active revision does not match the local SIP registrant selection")
+	}
 	if operation.PreviousRevisionID != nil {
 		base, err := store.Get(ctx, *operation.PreviousRevisionID)
 		if err != nil || !matchesRevision(previous, base.OpenSIPS, legacyPrefix) {
@@ -279,6 +289,13 @@ func restore(previous []byte, mode os.FileMode) error {
 		return err
 	}
 	if err := configuration.CheckNGIdentityArtifact(string(previous), ngIdentity); err != nil {
+		return err
+	}
+	registrant, err := configuration.RegistrantEnabled()
+	if err != nil {
+		return err
+	}
+	if err := configuration.CheckRegistrantArtifact(string(previous), registrant); err != nil {
 		return err
 	}
 	file, err := stagedConfig(previous, mode)

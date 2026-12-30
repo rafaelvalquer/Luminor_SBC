@@ -115,6 +115,14 @@ Para distribuir o bundle com os utilitários de recuperação em Debian/QEMU off
 
 Para perfis com SIP sobre TLS, inclua também `opensips-tls-module`, `opensips-tlsmgm-module` e `opensips-tls-openssl-module` do repositório oficial, todos para Debian 13 amd64 e com a versão Debian exata do core. O instalador exige o conjunto completo e confere os módulos no diretório Debian que o OpenSIPS carrega. Prepare no host os caminhos de certificado, chave e CAs declarados no perfil e disponibilize-os para as unidades de sinalização e do Node Agent. Os arquivos do perfil ficam no host. [Repositório APT oficial do OpenSIPS](https://apt.opensips.org/).
 
+### REGISTER de saída por socket Unix
+
+O bundle opcional do REGISTER reúne `opensips-postgres-module` na versão do OpenSIPS, `postgresql-client`, `libnss-systemd` na versão do systemd da imagem e os dois schemas SQL do OpenSIPS 3.6.10. Para montá-lo, passe ao `build-unified-bundle.sh` o tarball upstream verificado como quarto argumento. Use um Alpha e um pacote de configuração com suporte a `registrant-unix-v1`.
+
+Em Debian limpo, prepare um arquivo JSON próprio, pertencente a root, com modo 0400 ou 0600. Passe seu caminho ao instalador por `--registrant-config ARQUIVO`. Cada item de `registrations` requer `trunk`, `aor`, `username`, `password` e `expiry`, de 60 a 3.600 segundos. Use um tronco de saída UDP explícito do perfil. O instalador deriva o registrador e o Contact dos endpoints IPv4 aprovados. O arquivo fica sob controle do operador. As credenciais são gravadas na base local dedicada e o serviço de sinalização a lê por autenticação peer no socket Unix.
+
+O Node Agent preserva os endpoints dos troncos registrados ao compilar e simular novos perfis. Alterações de endereço, porta ou listener desses troncos exigem um procedimento de migração do registro. A recuperação integrada desse modo continua em validação. Até que a captura e a restauração protejam a base dedicada, use o opt-in apenas na bancada. Se a instalação falhar após ativar o modo, o instalador tenta parar a sinalização e preserva a base para diagnóstico.
+
 Em um host de preparação Debian 13 amd64, atualize os índices APT autenticados e baixe as versões candidatas do Debian a partir da raiz do checkout.
 
 ```bash

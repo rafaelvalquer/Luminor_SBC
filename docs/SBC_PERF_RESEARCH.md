@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+O provisionador do REGISTER foi chamado duas vezes no Debian 13 isolado do Ryzen e preservou uma inscrição. O usuário dinâmico leu a base e o OpenSIPS renovou o registro em 59,25 s. O bundle opcional com o provisionador real teve os hashes conferidos. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo passo é compor o Alpha e o pacote de configuração na mesma revisão e ligar o opt-in pelo instalador unificado em VM limpa. [Evidências](installation/v0.1.0-qualification-report.md#provisionamento-gerenciado-do-register-no-ryzen)
+
 Em 30/12/2026, a verificação funcional da Hostinger confirmou uma chamada PCMA da Lightsail com áudio bilateral, histórico SIP e limpeza do WireGuard. Os baselines de CPS, latência, jitter, CPU e RAM permanecem por topologia. O próximo recorte funcional continua sendo o provisionamento protegido do REGISTER. [Prova e índices](installation/v0.1.0-qualification-report.md#chamada-pcma-na-retomada-da-hostinger)
 
 **REGISTER e PostgreSQL local.** O par de pacotes passou no preflight e na simulação offline. O compilador preservou a saída legada e passou a renderizar o DSN Unix. A prova no Ryzen confirmou leitura pelo usuário dinâmico com NSS pareado, recusa de outro UID, registro e renovação em 59,26 s. O próximo recorte funcional é integrar o provisionamento protegido, o modo do launcher e o contrato de publicação e restauração. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. [REGISTER e índice](installation/v0.1.0-qualification-report.md#register-e-renovação-por-socket-unix-no-ryzen)

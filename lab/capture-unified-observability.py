@@ -118,7 +118,15 @@ def alpha_commit():
     return release / "COMMIT"
 
 
+def reject_registrant_snapshot(artifact):
+    marker = ALPHA_CONFIG / "registrant.enabled"
+    if os.path.lexists(marker) or (artifact.is_file() and
+            b"# luminor-requires: registrant-unix-v1" in artifact.read_bytes().splitlines()):
+        raise RuntimeError("complete snapshot requires recovery support for the protected SIP registrant store")
+
+
 def capture_alpha(stage, media_pair=None):
+    reject_registrant_snapshot(ALPHA_CONFIG / "opensips.cfg")
     target = stage / "alpha"
     target.mkdir()
     commit = alpha_commit()
@@ -332,6 +340,8 @@ def quiescent_observability(tools, media_pair=None):
 
 def capture(output, archive_root, tools, include_alpha=False):
     rotation = tools["rotation"]
+    if include_alpha:
+        reject_registrant_snapshot(ALPHA_CONFIG / "opensips.cfg")
     media_pair = selected_media_pair()
     if media_pair is not None and not include_alpha:
         raise RuntimeError("Standard/W2 requires a complete snapshot with --include-alpha")

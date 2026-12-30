@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 import time
 
@@ -46,6 +47,7 @@ RETRYABLE_SIP_RESPONSES = (408, 500, 502, 503, 504)
 MAX_V2_ARTIFACT_BYTES = 512 << 10
 RETRY_CALLER_ID_REQUIREMENT = "# luminor-requires: retry-caller-id-v1"
 NG_CONTEXT_IDENTITY_REQUIREMENT = "# luminor-requires: b2b-ng-context-identity-v1"
+REGISTRANT_UNIX_REQUIREMENT = "# luminor-requires: registrant-unix-v1"
 RC2_DRAFT_REQUIREMENT = "# luminor-requires: rc2-media-draft-v1"
 CDR_JOURNAL_V2_REQUIREMENT = "# luminor-requires: cdr-journal-frame-v2"
 FIXED_TRANSCODE_REQUIREMENT = "# luminor-requires: fixed-transcode-policy-v1"
@@ -342,6 +344,43 @@ def read_resolved_endpoints(settings, allow_public=False):
             raise ValueError("resolved_endpoints requires lowercase DNS names without a final dot")
         endpoints[hostname] = address(ip, allow_public=allow_public)
     return endpoints
+
+
+def check_registrant_bindings(profile, bindings):
+    """Keep the root-managed registration endpoints consistent with published SIP profiles."""
+    if not isinstance(bindings, dict) or not 1 <= len(bindings) <= 128:
+        raise ValueError("invalid local REGISTER endpoint contract")
+    trunks = {row["id"]: row for row in profile["trunks"]}
+    listeners = profile.get("sip_listeners", {})
+    for name, expected in bindings.items():
+        trunk = trunks.get(name)
+        if not trunk or trunk["direction"] != "outbound" or trunk.get("transport", "udp") != "udp":
+            raise ValueError("published profile must preserve registered outbound UDP trunks")
+        listener = listeners[trunk["listener"]] if listeners else {
+            "bind": profile["listener"], "port": 5060, "transport": "udp"
+        }
+        if listener["transport"] != "udp":
+            raise ValueError("published profile must preserve registered UDP listeners")
+        remote = profile.get("resolved_endpoints", {}).get(trunk["address"], trunk["address"])
+        advertised_address = listener.get("advertised_ip", profile.get("advertised_ip", listener["bind"]))
+        advertised_port = listener.get("advertised_port", listener["port"])
+        actual = [f"sip:{remote}:{trunk['port']}", f"{advertised_address}:{advertised_port}",
+                  f"{listener['bind']}:{listener['port']}"]
+        if actual != expected:
+            raise ValueError("published profile must preserve registered SIP endpoints")
+
+
+def read_registrant_bindings(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, "rb") as source:
+        metadata = os.fstat(source.fileno())
+        if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != 0 or metadata.st_gid != 0
+                or metadata.st_nlink != 1 or stat.S_IMODE(metadata.st_mode) not in (0o600, 0o644)):
+            raise ValueError("invalid local REGISTER endpoint contract file")
+        content = source.read(32769)
+    if len(content) > 32768:
+        raise ValueError("local REGISTER endpoint contract exceeds its size limit")
+    return json.loads(content)
 
 
 def read_network_groups(settings, endpoints, referenced_endpoints, allow_public):
@@ -3956,6 +3995,7 @@ def main():
     registration.add_argument("--register", action="store_true", help="enable the P1 TCP database fixture")
     registration.add_argument("--register-unix", action="store_true",
                               help="enable the local registrant database through PostgreSQL's Unix socket")
+    parser.add_argument("--registrant-bindings", type=Path, help="local REGISTER endpoint contract")
     rc2_mode = parser.add_mutually_exclusive_group()
     rc2_mode.add_argument("--rc2-affinity", action="store_true", help="enable fixed local RC.2 RTPengine sets for lab output")
     rc2_mode.add_argument("--rc2-draft", action="store_true", help="compile explicit RC.2 media choices as draft artifacts")
@@ -4017,6 +4057,8 @@ def main():
     }
     if engine_session_limits and not args.rc2_affinity:
         parser.error("engine session limits require --rc2-affinity")
+    if args.registrant_bindings and not args.register_unix:
+        parser.error("--registrant-bindings requires --register-unix")
     try:
         raw_profile = args.profile.read_bytes()
         profile = json.loads(raw_profile.decode("utf-8"))
@@ -4059,6 +4101,8 @@ def main():
                                          media_attempt_binding=args.media_attempt_binding or args.media_observations,
                                          media_observations=args.media_observations)
         if args.register or args.register_unix:
+            if args.registrant_bindings:
+                check_registrant_bindings(profile, read_registrant_bindings(args.registrant_bindings))
             if not any(line.startswith("socket=udp:") and line != "socket=udp:127.0.0.1:15060"
                        for line in config.splitlines()):
                 raise ValueError("the P1 registrant profile requires UDP")
@@ -4077,6 +4121,8 @@ def main():
                 'modparam("b2b_entities", "db_mode", 0)\n',
                 1,
             )
+            if args.register_unix:
+                config = f"{REGISTRANT_UNIX_REQUIREMENT}\n{config}"
             check_v2_artifact_size(profile, config)
         if simulation:
             instant = tariff_time(args.at) if args.at is not None else int(time.time())

@@ -21,6 +21,10 @@ func releaseFixture(t *testing.T, extraPackages ...string) (string, [sha256.Size
 }
 
 func catalogReleaseFixture(t *testing.T, catalog []byte, extraPackages []string) (string, [sha256.Size]byte) {
+	return fullReleaseFixture(t, catalog, extraPackages, nil)
+}
+
+func fullReleaseFixture(t *testing.T, catalog []byte, extraPackages, extraFiles []string) (string, [sha256.Size]byte) {
 	t.Helper()
 	dir := t.TempDir()
 	var packageIndex strings.Builder
@@ -34,7 +38,7 @@ func catalogReleaseFixture(t *testing.T, catalog []byte, extraPackages []string)
 		fmt.Fprintf(&packageIndex, "%x  %s\n", sha256.Sum256(payload), name)
 	}
 	var rootIndex strings.Builder
-	rootFiles := unifiedManifestEntries
+	rootFiles := append(slices.Clone(unifiedManifestEntries), extraFiles...)
 	if catalog != nil {
 		rootFiles = append(append([]string(nil), rootFiles...), toolkitManifest)
 	}
@@ -52,6 +56,31 @@ func catalogReleaseFixture(t *testing.T, catalog []byte, extraPackages []string)
 	payload := []byte(rootIndex.String())
 	writeReleaseFixture(t, dir, "SHA256SUMS", payload)
 	return dir, sha256.Sum256(payload)
+}
+
+func TestUpgradePreflightWithRegistrant(t *testing.T) {
+	packages := []string{"opensips-postgres-module_3.6.10-1_amd64.deb",
+		"postgresql-client_17+278+deb13u1_all.deb", "libnss-systemd_257.13-1~deb13u1_amd64.deb"}
+	dir, digest := fullReleaseFixture(t, nil, packages, registrantManifestEntries)
+	if count, err := verifyUpgradeRelease(t.Context(), dir, digest); err != nil || count != 20 {
+		t.Fatalf("bundle com REGISTER: %d arquivos, erro %v", count, err)
+	}
+	invalid := []struct {
+		packages []string
+		files    []string
+	}{
+		{packages, nil},
+		{packages, registrantManifestEntries[:2]},
+		{packages[:2], registrantManifestEntries},
+		{append(slices.Clone(packages[:2]), "libnss-systemd_257.13_arm64.deb"), registrantManifestEntries},
+		{append(slices.Clone(packages[:2]), "postgresql-client_18_all.deb"), registrantManifestEntries},
+	}
+	for _, test := range invalid {
+		dir, digest := fullReleaseFixture(t, nil, test.packages, test.files)
+		if _, err := verifyUpgradeRelease(t.Context(), dir, digest); err == nil {
+			t.Fatalf("aceitou inventário incompleto ou inválido: %v, %v", test.packages, test.files)
+		}
+	}
 }
 
 func TestUpgradePreflightWithFullToolkit(t *testing.T) {

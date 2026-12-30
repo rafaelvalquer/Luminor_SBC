@@ -350,6 +350,7 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
         check_restore_artifact(active_artifact, required, config, capture_id, media_pair)
     snapshot_alpha = root / "alpha"
     snapshot_artifact = snapshot_alpha / "opensips.cfg"
+    CAPTURE["reject_registrant_snapshot"](snapshot_artifact)
     if media_pair is None and snapshot_artifact.exists():
         check_restore_artifact(snapshot_artifact, required, config, capture_id, media_pair)
     standard = CAPTURE["STANDARD_CONFIG"]
@@ -526,6 +527,7 @@ def main():
                 or {entry.name for entry in Path("/sys/class/net").iterdir()} != {"lo"}):
             raise RuntimeError("use a dedicated, offline QEMU guest with systemd")
         tools = runpy.run_path(CAPTURE["MAINTENANCE"])
+        CAPTURE["reject_registrant_snapshot"](CAPTURE["ALPHA_CONFIG"] / "opensips.cfg")
         if args.recover:
             if any((args.snapshot, args.manifest_sha256, args.archive_root)) or args.pause_after not in (None, "media-rollback"):
                 raise RuntimeError("recover takes no snapshot or archive arguments")
