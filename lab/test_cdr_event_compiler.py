@@ -70,6 +70,29 @@ class CDRCompilerTests(unittest.TestCase):
         self.assertIn("postgres://luminor_registrant@127.0.0.1/luminor_registrant", artifact)
         self.assertNotIn("# luminor-requires: registrant", artifact)
 
+    @unittest.skipUnless(sys.platform == "linux" and os.geteuid() == 0 and os.getegid() == 0,
+                         "requires a root-owned REGISTER endpoint contract on Linux")
+    def test_registrant_reports_changed_endpoint_in_compiler_diagnostics(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        profile["trunks"][1]["address"] = "192.168.56.32"
+        with TemporaryDirectory() as folder:
+            bindings = Path(folder) / "bindings.json"
+            bindings.write_text(json.dumps({
+                "operator_a": ["sip:192.168.56.30:5060", "192.168.56.20:5060", "192.168.56.20:5060"],
+            }), encoding="utf-8")
+            bindings.chmod(0o600)
+            result, artifact = self.compile(
+                ["--register-unix", "--registrant-bindings", bindings], profile,
+                {"LUMINOR_COMPILER_DIAGNOSTICS": "1"},
+            )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIsNone(artifact)
+        self.assertEqual(json.loads(result.stdout)["diagnostics"], [{
+            "field": "trunks",
+            "code": "registered_endpoint_changed",
+            "message": "published profile must preserve registered SIP endpoints",
+        }])
+
     @unittest.skipUnless(sys.platform == "linux", "requires the Linux launcher")
     def test_registrant_launcher_requires_canonical_preflight_artifact(self):
         result, baseline = self.compile([])

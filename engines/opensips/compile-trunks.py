@@ -346,6 +346,15 @@ def read_resolved_endpoints(settings, allow_public=False):
     return endpoints
 
 
+class RegistrantEndpointError(ValueError):
+    field = "trunks"
+    diagnostic_code = "registered_endpoint_changed"
+
+    def __init__(self, message):
+        super().__init__(message)
+        self.diagnostic_message = message
+
+
 def check_registrant_bindings(profile, bindings):
     """Keep the root-managed registration endpoints consistent with published SIP profiles."""
     if not isinstance(bindings, dict) or not 1 <= len(bindings) <= 128:
@@ -355,19 +364,19 @@ def check_registrant_bindings(profile, bindings):
     for name, expected in bindings.items():
         trunk = trunks.get(name)
         if not trunk or trunk["direction"] != "outbound" or trunk.get("transport", "udp") != "udp":
-            raise ValueError("published profile must preserve registered outbound UDP trunks")
+            raise RegistrantEndpointError("published profile must preserve registered outbound UDP trunks")
         listener = listeners[trunk["listener"]] if listeners else {
             "bind": profile["listener"], "port": 5060, "transport": "udp"
         }
         if listener["transport"] != "udp":
-            raise ValueError("published profile must preserve registered UDP listeners")
+            raise RegistrantEndpointError("published profile must preserve registered UDP listeners")
         remote = profile.get("resolved_endpoints", {}).get(trunk["address"], trunk["address"])
         advertised_address = listener.get("advertised_ip", profile.get("advertised_ip", listener["bind"]))
         advertised_port = listener.get("advertised_port", listener["port"])
         actual = [f"sip:{remote}:{trunk['port']}", f"{advertised_address}:{advertised_port}",
                   f"{listener['bind']}:{listener['port']}"]
         if actual != expected:
-            raise ValueError("published profile must preserve registered SIP endpoints")
+            raise RegistrantEndpointError("published profile must preserve registered SIP endpoints")
 
 
 def read_registrant_bindings(path):

@@ -6,6 +6,8 @@ ao final dela.
 
 ## Hipótese atual
 
+O Alpha e o pacote de configuração recompostos passaram a conferência de 46 arquivos pela CLI, no manifesto `ba16f5b8`. O próximo passo é conferir a instalação e a ativação do serviço na VM desse manifesto e preparar a prova da recuperação do REGISTER. Nenhuma medição de desempenho foi acrescentada aos baselines de CPS, latência, jitter, CPU e RAM. [Composição e evidências](installation/v0.1.0-qualification-report.md#provisionamento-gerenciado-do-register-no-ryzen)
+
 O provisionador do REGISTER foi chamado duas vezes no Debian 13 isolado do Ryzen e preservou uma inscrição. O usuário dinâmico leu a base e o OpenSIPS renovou o registro em 59,25 s. O bundle opcional com o provisionador real teve os hashes conferidos. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo passo é compor o Alpha e o pacote de configuração na mesma revisão e ligar o opt-in pelo instalador unificado em VM limpa. [Evidências](installation/v0.1.0-qualification-report.md#provisionamento-gerenciado-do-register-no-ryzen)
 
 Em 30/12/2026, a verificação funcional da Hostinger confirmou uma chamada PCMA da Lightsail com áudio bilateral, histórico SIP e limpeza do WireGuard. Os baselines de CPS, latência, jitter, CPU e RAM permanecem por topologia. O próximo recorte funcional continua sendo o provisionamento protegido do REGISTER. [Prova e índices](installation/v0.1.0-qualification-report.md#chamada-pcma-na-retomada-da-hostinger)
