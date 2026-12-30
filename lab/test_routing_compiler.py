@@ -52,6 +52,54 @@ def legacy_secure_failover_profile():
 
 
 class RoutingCompilerTest(unittest.TestCase):
+    @unittest.skipUnless(sys.platform.startswith("linux"), "requires the Debian Alpha installer")
+    def test_alpha_update_smoke_profile_matches_agent_observability(self):
+        root = OPEN_SIPS.parents[1]
+        installer = (root / "lab/install-alpha-console.sh").read_text(encoding="latin-1")
+        smoke = installer[installer.index("ng_identity_smoke() ("):installer.index("\nwas_active=0")]
+        smoke = smoke.replace("/etc/luminor/sbc/observability-compiler.env", '"$fixture_env"')
+        script = smoke + r'''
+set -eu
+source=$1
+fixture_env=$2/agent.env
+compiler=$3
+launcher=check_artifact
+curl() {
+    while [[ $1 != --data-binary ]]; do shift; done
+    [[ ${compile_failure:-0} == 0 ]] || return 22
+    local options=(--ng-context-identity)
+    if grep -q '^LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=.' "$fixture_env"; then
+        options+=(--negotiated-v5 --w2-standard-affinity --media-observations)
+    fi
+    python3 -B "$compiler" "${2#@}" "${options[@]}" --out "$fixture_env.mock.cfg" || return 22
+    cat -- "$fixture_env.mock.cfg"
+    rm -- "$fixture_env.mock.cfg"
+}
+check_artifact() {
+    [[ $1 == --check-ng-identity-artifact && ${launcher_failure:-0} == 0 ]] &&
+        grep -Fxq '# luminor-requires: b2b-ng-context-identity-v1' "$2"
+}
+: >"$fixture_env"
+ng_identity_smoke
+printf '%s\n' 'LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=/var/lib/luminor-observability/rtcp-window/events.log' >"$fixture_env"
+ng_identity_smoke
+if compile_failure=1 ng_identity_smoke; then exit 1; fi
+if launcher_failure=1 ng_identity_smoke; then exit 1; fi
+'''
+        with TemporaryDirectory() as folder:
+            workspace = Path(folder)
+            (workspace / "fixtures").mkdir()
+            (workspace / "fixtures/p1-trunks.example.json").write_bytes(EXAMPLE.read_bytes())
+            runtime = {
+                "LUMINOR_OBSERVABILITY_NODE": "alpha-smoke",
+                "LUMINOR_OBSERVABILITY_GENERATION": "a" * 32,
+                "LUMINOR_OBSERVABILITY_CDR_SOCKET": "/run/luminor-sbc-evi/events.sock",
+                "LUMINOR_OBSERVABILITY_CDR_JOURNAL": "/var/lib/luminor-observability/cdr/events.log",
+                "LUMINOR_OBSERVABILITY_ROUTING_JOURNAL": "/var/lib/luminor-observability/routing/events.log",
+            }
+            subprocess.run(["bash", "-c", script, "alpha-smoke", workspace, workspace, COMPILER],
+                           env=os.environ | runtime, check=True, cwd=workspace)
+
     def test_w2_standard_draft_selects_secure_profiles_before_relay_engagement(self):
         profile = legacy_secure_failover_profile()
         profile["media_profiles"].update(
