@@ -77,6 +77,36 @@ def wait_for_browser_request(active, token):
     raise RuntimeError("No browser deployment request received")
 
 
+def parse_media_metrics(body):
+    prefix = "luminor_sbc_rtpengine_"
+    counters = {"relayed_packets_total", "relay_errors_total", "rejected_sessions_total"}
+    values = {}
+    primary = {}
+    standard = {}
+    for line in body.decode("ascii").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        series, sample = line.split()
+        assert series.startswith(prefix), line
+        name, _, labels = series.removeprefix(prefix).partition("{")
+        value = int(sample)
+        assert name and value >= 0, line
+        if "{" not in series:
+            assert name not in values, line
+            values[name] = value
+            continue
+        assert name in counters and labels in ('relay="primary"}', 'relay="standard"}'), line
+        relay = primary if labels == 'relay="primary"}' else standard
+        assert name not in relay, line
+        relay[name] = value
+    if primary or standard:
+        assert primary.keys() == standard.keys() == counters
+        assert not counters.intersection(values)
+        # The Console stream exposes the primary counters and the combined gauges.
+        values.update(primary)
+    return values
+
+
 def media_metrics(token, expected=200):
     connection = HTTPConnection("127.0.0.1", 8080, timeout=6)
     try:
@@ -89,14 +119,7 @@ def media_metrics(token, expected=200):
             return None
         assert response.getheader("Content-Type").startswith("text/plain; version=0.0.4")
         assert response.getheader("Cache-Control") == "no-store"
-        prefix = "luminor_sbc_rtpengine_"
-        values = {}
-        for line in body.decode("ascii").splitlines():
-            if not line.startswith("#"):
-                name, value = line.split()
-                assert name.startswith(prefix) and "{" not in name, line
-                values[name.removeprefix(prefix)] = int(value)
-        return values
+        return parse_media_metrics(body)
     finally:
         connection.close()
 
