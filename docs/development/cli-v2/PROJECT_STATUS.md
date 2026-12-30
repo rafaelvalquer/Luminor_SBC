@@ -81,9 +81,9 @@ A [prova HTTP da Management API no Doctor](TEST_MATRIX.md#resposta-http-da-manag
 
 A [auditoria Go de a1637d8](TEST_MATRIX.md#auditoria-go-do-candidato-a1637d8) conferiu o hash do binário publicado, retornou zero achados no catálogo oficial consultado e repetiu testes globais, vet e detector de corridas na revisão exportada.
 
-A [checagem local de upgrade](TEST_MATRIX.md#integridade-local-do-bundle-de-upgrade) verifica manifestos e arquivos do bundle unificado com digest de referência. A fixture do empacotador oficial confirmou 14 arquivos, recusa de divergências e escopo de integridade. O executor de upgrade depende de interface de produção homologada.
+A checagem local de upgrade verifica os manifestos e os arquivos do bundle unificado com digest de referência. A fixture histórica do empacotador oficial confirmou 14 arquivos, recusa de divergências e escopo de integridade. O executor empacotado de `upgrade --apply --alpha-only` exige a compatibilidade do trio instalado e das migrações. [Atualização do Alpha](../../installation/unified-debian13.md#atualização-do-plano-administrativo)
 
-A [checagem de recuperação](TEST_MATRIX.md#integridade-local-do-conjunto-de-recuperação) conferiu o manifesto privado, o dump PostgreSQL e a igualdade da revisão indicada. Backup e restauração operacionais continuam dependentes de interfaces de produção homologadas.
+A checagem de recuperação conferiu o manifesto privado, o dump PostgreSQL e a igualdade da revisão indicada. As duas VMs Debian 13 no Ryzen passaram backup, retomada após interrupção, restauração e reboot pela CLI instalada. [Procedimento e evidências](../../installation/restored-clean-debian13.md#prova-da-cli-instalada-no-ryzen)
 
 A [fixture para inspeção visual nativa](TEST_MATRIX.md#preparação-da-inspeção-visual-no-windows) disponibiliza sessões descartáveis para Windows Terminal e PuTTY sem publicar portas. A preparação e a limpeza foram verificadas. O registro visual dos dois clientes e a comparação de carga em bancada dedicada permanecem pendentes.
 
