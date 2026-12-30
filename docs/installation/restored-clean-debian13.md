@@ -18,7 +18,15 @@ Os três cenários usaram o mesmo backup formato 3 com SHA-256 `d14790b3c156aeb1
 
 As evidências ficam em `LuminorP7Recovery:/root/luminor-p7/v010-dual-restore-proof.bVdMuyxJ/verified-prefix.sha256`, `LuminorP7Recovery:/root/luminor-p7/v010-dual-restore-resumed.YdbcX5DR/verified-rollback.sha256` e `LuminorP7Recovery:/root/luminor-p7/v010-dual-restore-commit.Xkb7YPMx/SHA256SUMS`. No segundo corte, o terminal escreveu o marcador após o prompt de login na mesma linha. O corte controlado preservou uma cópia verificada dos discos, e a retomada usou essa cópia. O ensaio pós-commit aceitou ambos os formatos do marcador. Os logs originais e os índices dos três cenários foram preservados.
 
-### Reboot normal do destino restaurado em 91ac0f0b
+### Restauração e reboot em be0404a1
+
+Duas VMs Debian 13 sem NIC no Ryzen instalaram o manifesto `be0404a1`. A origem publicou a revisão com Standard SRTP e W2 PCMU/G.729, completou uma chamada em cada relay e capturou um snapshot formato 3 com 16 arquivos. O roteiro incluiu as três configurações de sinalização e mídia.
+
+O destino recusou o digest incorreto e preservou o inventário de configuração e o histórico inicialmente vazio. Com o digest correto, restaurou uma tentativa de cada relay e os três arquivos de configuração. Concluiu uma chamada Standard e outra W2 antes e depois do reboot, com relays iniciados automaticamente. Após as chamadas posteriores à reinicialização, o PostgreSQL registrou três tentativas por relay e as duas portas NG terminaram com zero sessões. Os IDs de boot foram distintos. Os hashes das três configurações e o UUID do volume conferiram entre os boots.
+
+O host e os três boots retornaram zero. A imagem de backup montada somente para leitura permaneceu com SHA-256 `691a03f967ce785d0f61a809e1530fdb3bb16ff1b5fa380f9277dfe7d863b88a`. O manifesto do snapshot tem SHA-256 `089d7c4371f51f6a18ba8edb4240f2fadd71243f57db84da41dedcfb7056ff85`. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-dual-be0404a1-recovery-r3.OcQWK7/evidence.HEhUhL/SHA256SUMS` foi verificado com SHA-256 `db63ad4b26fd3c35a60fd4dfabaaffc333dfda54710a46ddf1f9b14dd24b81fe`.
+
+## Reboot normal do destino restaurado em 91ac0f0b
 
 Um destino Debian 13 no Ryzen restaurou o snapshot autenticado da candidata dual em modo somente leitura. A primeira inicialização completou uma chamada SRTP pelo Standard e outra PCMU ↔ G.729 pelo W2. As projeções do PostgreSQL passaram de uma para duas tentativas por relay. O guest foi desligado normalmente.
 
