@@ -554,6 +554,8 @@ A distribuição de bancada `91ac0f0b` contém os 32 pacotes Debian e os utilit�
 
 O bloco acima aprovou a cópia local da candidata. Um arquivo inválido retornou código 1 antes de criar o diretório de destino. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-dual-91ac0f0b-guide.9M10i74p/SHA256SUMS` tem digest `beed475fa5d0726263e52acb3d17358e0749cee28109fe17829aaa87b41aea59`.
 
+Para verificar a candidata `be0404a1` com a correção do Console, use o mesmo bloco no diretório desse arquivo. Substitua `manifesto` por `be0404a1a2c3c1bfc117ef9d4ddb25e9dbcb53271205285777c2bc1c453ee8f2` e o SHA-256 de `"$arquivo"` por `7ea956397e4764da31583ffcbdcba01d4931ef369951b7624b047f6d09fc20cf`. A execução com esses valores conferiu os índices e recusou um arquivo inválido antes de extrair. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-dual-be0404a1-guide.3EuzE9/SHA256SUMS` tem SHA-256 `78cd869f54f449c8a2eebc40680f47f1d6790ec820619811a0a071ad5005508c`. [Candidata do Console](v0.1.0-qualification-report.md#candidata-standardw2-com-modos-dtmf-no-console)
+
 Use o caminho absoluto de `luminor-standard-w2/bundle` em `--release-dir` e o digest de `bundle/SHA256SUMS` em `--manifest-sha256`. Execute o preflight com os arquivos de perfil e mídia do destino, conforme as opções da composição dual. [Instalação Standard/W2](#composição-standard-e-w2) · [Recuperação Standard/W2](restored-clean-debian13.md#restauração-da-composição-standardw2)
 
 ## Executar a instalação
