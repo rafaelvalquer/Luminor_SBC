@@ -836,3 +836,5 @@ A auditoria de `eae1ce39` conferiu a biblioteca G.729 efetivamente carregada na 
 A chamada PCMA da Lightsail para a Hostinger passou em `eae1ce39` com SIP e RTP transportados por SSH. Os dois tons, o histórico CDR, o SIP Ladder e a limpeza conferiram. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo passo atômico é conferir a disponibilidade de enlace IP autorizado entre as pontas para o aceite na topologia de destino.
 
 A Hostinger confirmou continuidade funcional em `eae1ce39` durante a parada administrativa de 8,507 s. Passaram duas reofertas, áudio, RTCP, BYE, projeção das tentativas e a chamada de controle após rollback. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo passo atômico é conferir os pré-requisitos do enlace IP autorizado para o cenário integral.
+
+O preflight documentado passou na Hostinger com o instalador empacotado em `eae1ce39` e recusou a falta do identificador de captura. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo passo atômico é verificar a topologia autorizada para completar o cenário integral.

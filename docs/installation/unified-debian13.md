@@ -30,7 +30,7 @@ Use uma rota por transporte SIP. O listener de cada trunk e as duas pernas da ro
 
 ### Atualização do plano administrativo
 
-Use a atualização isolada do Alpha quando a mudança se limitar ao plano administrativo e os pacotes Debian e as migrações do destino e do retorno forem compatíveis. Verifique os dois bundles com `luminorctl upgrade --check` e guarde a configuração e o backup coordenado antes da mudança. Extraia `bundle/alpha.tar.gz` verificado em um diretório privado e execute `sudo bash DIRETÓRIO_DO_BUNDLE/lab/install-alpha-console.sh COMMIT_COMPLETO DIRETÓRIO_DO_ALPHA_EXTRAÍDO`. Avise os operadores da janela de indisponibilidade da API, do Agent e do PostgreSQL.
+Use a atualização isolada do Alpha quando a mudança se limitar ao plano administrativo e os pacotes Debian e as migrações do destino e do retorno forem compatíveis. Verifique os dois bundles com `luminorctl upgrade --check` e guarde a configuração e o backup coordenado antes da mudança. A partir da raiz extraída do arquivo verificado, extraia `bundle/alpha.tar.gz` em um diretório privado. Leia o commit completo em `COMMIT` dentro do Alpha extraído e execute `sudo bash bundle/lab/install-alpha-console.sh COMMIT_COMPLETO DIRETÓRIO_DO_ALPHA_EXTRAÍDO`. Avise os operadores da janela de indisponibilidade da API, do Agent e do PostgreSQL.
 
 Para retornar no par verificado, use o instalador corrigido e indique o commit e o diretório extraído do Alpha anterior. Confira o HTTP local, a revisão no Console e a projeção das chamadas no histórico. A compatibilidade da atualização e do retorno entre `91ac0f0b` e `12762952` foi verificada com o mesmo schema e uma chamada PCMA ativa. [Ciclo instalado e resultados](v0.1.0-qualification-report.md#atualização-do-alpha-com-observabilidade-standard)
 
@@ -580,11 +580,11 @@ Use o caminho absoluto de `luminor-standard-w2/bundle` em `--release-dir` e o di
 
 ## Executar a instalação
 
-Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.
+Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Para uma instalação com um relay, execute a partir da raiz extraída do arquivo verificado. Para a candidata Standard/W2, use a composição descrita abaixo.
 
 ```bash
-sudo bash installer/install-v0.1.sh \
-  --release-dir /srv/luminor-release \
+sudo bash bundle/installer/install-v0.1.sh \
+  --release-dir "$PWD/bundle" \
   --manifest-sha256 HASH_PUBLICADO \
   --profile /srv/profile.json \
   --media /srv/rtpengine.conf \
@@ -598,7 +598,28 @@ O instalador recusa uma instalação existente para preservar a configuração e
 
 ### Composição Standard e W2
 
-No bundle de bancada com afinidade de mídia, acrescente `--rtcp-w2-standard-config /caminho/rtpengine-standard.conf` às opções W2 diferido. Execute primeiro com `--validate-input`. O instalador confere o marcador comum do trio, o suporte r4 do spool e o inventário de mídia e sinalização. Use a saída do preflight para conferir o firewall local. As portas de controle NG 2223 e 2224 usam loopback. As duas faixas RTP devem ser disjuntas.
+Na raiz extraída da candidata Standard/W2, use o procedimento abaixo. Ajuste os arquivos, o endereço e o nome do nó ao seu ambiente. Use um perfil Standard com observabilidade e declare no perfil quais troncos emitem SIP Ladder. Prepare a montagem dedicada de journals e os dois arquivos de mídia. Vincule o controle NG em `127.0.0.1:2223` para W2 e em `127.0.0.1:2224` para Standard. As faixas RTP devem ser disjuntas.
+
+```bash
+bundle="$PWD/bundle"
+manifesto=eae1ce390b28283e4d9fc85c347a58e23507e9dcf8eed3e105014156fe56253b
+profile=/srv/profile.json
+media_w2=/srv/rtpengine.conf
+media_standard=/srv/rtpengine-standard.conf
+ip_sip=192.168.56.20
+no=sbc-01
+journal=/var/lib/luminor-observability
+
+sudo bash "$bundle/installer/install-v0.1.sh" \
+  --release-dir "$bundle" --manifest-sha256 "$manifesto" \
+  --profile "$profile" --media "$media_w2" --private-ip "$ip_sip" --node "$no" \
+  --observability-storage "$journal" --rtcp-w2-capture-id 271 \
+  --rtcp-w2-deferred --rtcp-w2-standard-config "$media_standard" --validate-input
+```
+
+Se o bind RTP usar outro IPv4 local, acrescente `--media-ip`. O preflight deve confirmar `Standard/W2 affinity, package pair and media bindings verified` e listar as duas faixas RTP e os listeners SIP. Confira esses valores com a política de rede e execute com os mesmos argumentos, retirando `--validate-input`, no Debian limpo destinado à instalação.
+
+Na Hostinger, o exemplo passou com a candidata `eae1ce39` e os arquivos do nó. A CLI instalada também confirmou o manifesto com `upgrade --check`. O controle sem identificador de captura e montagem recusou o preflight com código 1. Os hashes da configuração, as invocações das engines e a implantação 44 na revisão 6 permaneceram iguais. O índice em `luminor-hostinger-vps:/root/luminor-v010-w2v5-hostinger/evidence/eae1-runbook.Nls22z/SHA256SUMS` tem SHA-256 `f72c44926cbe461ca57891c563c25b2069f37ab8c282888a4ffa10573477fc40`.
 
 O serviço Standard usa as rotas com uma ou duas pernas SDES e passagem direta dos codecs declarados. O W2 atende os perfis RTP. A instalação e publicação normais foram verificadas no Ryzen. O teste de continuidade iniciou uma chamada em cada relay, parou o relay oposto durante o diálogo e verificou a renegociação e o áudio nas duas pontas. Consulte o histórico de saúde do componente correspondente no Console e confirme o modo da tentativa no Routing Trace ao diagnosticar essa composição. [Composição Standard/W2](../architecture/standard-w2-media-composition.md#instalação) · [Continuidade e evidências](v0.1.0-qualification-report.md#continuidade-de-diálogos-standardw2)
 

@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O manual Standard/W2 agora usa o caminho do instalador dentro do arquivo extraído e apresenta o preflight completo. A Hostinger verificou o comando com a distribuição `eae1ce39`, incluindo a recusa por falta do identificador de captura. [Comando e índice](docs/installation/unified-debian13.md#composição-standard-e-w2)
+
 Na Hostinger, `eae1ce39` preservou uma chamada PCMA ↔ G.729 durante 8,507 s de parada administrativa. Duas reofertas, áudio, RTCP e BYE passaram. A retomada reconciliou sete marcos CDR e duas tentativas W2. A implantação 44 restaurou a revisão 6 e passou uma nova chamada PCMA. [Continuidade e índices](docs/installation/v0.1.0-qualification-report.md#continuidade-sem-backend-administrativo-em-eae1ce39-na-hostinger)
 
 A candidata `eae1ce39` segue ativa na Hostinger. Uma chamada originada na Lightsail por transporte SSH conferiu SIP, áudio PCMA bilateral, cinco eventos CDR e dez mensagens do SIP Ladder. A rede voltou ao estado anterior e os dois relays terminaram vazios. O aceite integral com enlace IP próprio segue pendente. [Chamada e índices](docs/installation/v0.1.0-qualification-report.md#chamada-entre-a-lightsail-e-a-hostinger-em-eae1ce39)
