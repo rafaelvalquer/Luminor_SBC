@@ -18,6 +18,14 @@ Os três cenários usaram o mesmo backup formato 3 com SHA-256 `d14790b3c156aeb1
 
 As evidências ficam em `LuminorP7Recovery:/root/luminor-p7/v010-dual-restore-proof.bVdMuyxJ/verified-prefix.sha256`, `LuminorP7Recovery:/root/luminor-p7/v010-dual-restore-resumed.YdbcX5DR/verified-rollback.sha256` e `LuminorP7Recovery:/root/luminor-p7/v010-dual-restore-commit.Xkb7YPMx/SHA256SUMS`. No segundo corte, o terminal escreveu o marcador após o prompt de login na mesma linha. O corte controlado preservou uma cópia verificada dos discos, e a retomada usou essa cópia. O ensaio pós-commit aceitou ambos os formatos do marcador. Os logs originais e os índices dos três cenários foram preservados.
 
+### Reboot normal do destino restaurado em 91ac0f0b
+
+Um destino Debian 13 no Ryzen restaurou o snapshot autenticado da candidata dual em modo somente leitura. A primeira inicialização completou uma chamada SRTP pelo Standard e outra PCMU ↔ G.729 pelo W2. As projeções do PostgreSQL passaram de uma para duas tentativas por relay. O guest foi desligado normalmente.
+
+A segunda inicialização usou os mesmos discos, com ID de boot distinto. O UUID de observabilidade e os SHA-256 de `opensips.cfg`, `rtpengine.conf` e `rtpengine-standard.conf` conferiram. Sinalização, relays e spool iniciaram automaticamente antes das novas chamadas. As duas tentativas anteriores por relay estavam presentes antes das chamadas, e os totais terminaram em três por relay. O NG 2223 e o NG 2224 confirmaram zero sessões. Os hashes da imagem de entrada e do backup permaneceram idênticos.
+
+Os dois guests e o host retornaram zero. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-dual-91ac0f0b-clean-reboot.Y8GLGVX5/SHA256SUMS` tem SHA-256 `e6e975fac47da37e4d9edd130467b77616907426d2dba7dbe2229d5312f27534`.
+
 ## Restauração da W2 v5 a partir do próprio ensaio
 
 A segunda VM Debian 13 no Ryzen instalou o arquivo W2 v5 do manifesto `53499f7a` e montou em somente leitura o backup da sequência SSH e Console da primeira VM. A tentativa com digest incorreto preservou o estado verificado. Com o digest correto, os três arquivos de configuração e as dez tabelas do PostgreSQL conferiram com a captura. O SHA-256 do disco de backup permaneceu idêntico. [Captura da origem](v0.1.0-qualification-report.md#instalação-e-captura-da-w2-v5-no-ryzen)
