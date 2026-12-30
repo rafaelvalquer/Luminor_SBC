@@ -18,10 +18,16 @@ ng_context_identity=${LUMINOR_B2B_NG_CONTEXT_IDENTITY-}
 standard_affinity=${LUMINOR_W2_STANDARD_AFFINITY-0}
 primary_media_dropin=/etc/systemd/system/luminor-sbc-signaling.service.d/20-require-primary-media.conf
 agent_affinity=/etc/systemd/system/luminor-sbc-agent.service.d/w2-standard-affinity.conf
+agent_health=/etc/systemd/system/luminor-sbc-agent.service.d/w2-standard-health.conf
 w2_capture_id=${6-}
 w2_deferred=0
 w2_journal=''
 die() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
+emit_standard_health() {
+    printf '[Service]\nStateDirectory=luminor-sbc-health\nStateDirectoryMode=0700\n'
+    printf 'Environment=LUMINOR_SBC_HEALTH_STATE_DIR=/var/lib/luminor-sbc-health\n'
+    printf 'Environment=LUMINOR_SBC_HEALTH_NODE=%s\n' "$node"
+}
 case "$ng_context_identity" in ''|0|1) ;; *) die 'invalid B2B NG identity selection' ;; esac
 ng_identity_manifest=/usr/lib/luminor/sbc/b2b-ng-context-identity-v1.sha256
 ng_identity_caps=()
@@ -63,7 +69,7 @@ fi
 case "$standard_affinity" in
     0)
         [[ ! -e $primary_media_dropin && ! -L $primary_media_dropin &&
-           ! -e $agent_affinity && ! -L $agent_affinity ]] ||
+           ! -e $agent_affinity && ! -L $agent_affinity && ! -e $agent_health && ! -L $agent_health ]] ||
             die 'existing signaling media dependency override requires explicit review'
         ;;
     1)
@@ -81,6 +87,12 @@ case "$standard_affinity" in
                $(stat -c '%u:%g:%a:%h' -- "$agent_affinity") == 0:0:644:1 ]] &&
                 printf '[Service]\nEnvironment=LUMINOR_W2_STANDARD_AFFINITY=1\n' | cmp -s -- "$agent_affinity" - ||
                 die 'cannot replace an existing agent affinity override'
+        fi
+        if [[ -e $agent_health || -L $agent_health ]]; then
+            [[ -f $agent_health && ! -L $agent_health &&
+               $(stat -c '%u:%g:%a:%h' -- "$agent_health") == 0:0:644:1 ]] &&
+                emit_standard_health | cmp -s -- "$agent_health" - ||
+                die 'cannot replace an existing Standard health override'
         fi
         ;;
     *) die 'invalid Standard/W2 selection' ;;
@@ -394,6 +406,10 @@ if ((durable)); then
     if ((standard_affinity)) && [[ ! -e $agent_affinity ]]; then
         printf '[Service]\nEnvironment=LUMINOR_W2_STANDARD_AFFINITY=1\n' >"$agent_affinity"
         chmod 0644 "$agent_affinity"
+    fi
+    if ((standard_affinity)) && [[ ! -e $agent_health ]]; then
+        emit_standard_health >"$agent_health"
+        chmod 0644 "$agent_health"
     fi
     if [[ $w2_journal ]]; then
         for unit in deploy.service deploy-recover@.service; do

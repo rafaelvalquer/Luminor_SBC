@@ -377,7 +377,8 @@ if ((!validate_only)); then
         /opt/luminor/sbc/bin/luminorctl /opt/luminor/sbc/bin/luminor-config-deploy \
         /etc/systemd/system/luminor-sbc-deploy.service /etc/systemd/system/luminor-sbc-deploy-recover@.service \
         /etc/systemd/system/luminor-sbc-signaling.service.d/20-require-primary-media.conf \
-        /etc/systemd/system/luminor-sbc-agent.service.d/w2-standard-affinity.conf; do
+        /etc/systemd/system/luminor-sbc-agent.service.d/w2-standard-affinity.conf \
+        /etc/systemd/system/luminor-sbc-agent.service.d/w2-standard-health.conf; do
         [[ ! -e $path && ! -L $path ]] || die "existing installation at $path; use the upgrade or restore workflow"
     done
     for package in "${required[@]}" rtpengine-daemon postgresql-17; do

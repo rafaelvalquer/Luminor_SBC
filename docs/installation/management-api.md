@@ -21,6 +21,8 @@ Quando o Node Agent é iniciado com `-standard-ng-port` para uma instalação co
 
 Nesse modo, `GET /api/v1/system/health` inclui `rtpengine_standard_ng` com estado `pong` ou `unavailable`. A indisponibilidade do Standard também produz HTTP 503 na consulta de saúde.
 
+`GET /api/v1/system/health/history` inclui `standard_media` quando a composição está habilitada e o coletor de histórico está provisionado. A série contém o estado, as observações e os reinícios da unidade `luminor-sbc-media-standard.service`. O instalador dual reserva um diretório privado persistente de estado para o Node Agent.
+
 A migração `00007_network_inventory.sql` concede `network:read` a admin e operator. Com essa permissão, `GET /api/v1/network/interfaces` consulta o inventário IPv4 e IPv6 do namespace em que o Node Agent executa. O viewer continua limitado às permissões de sistema e recebe 403 para o inventário. Consulte os [contratos da Alpha](../development/alpha-workstreams.md).
 
 ## Packet Capture
@@ -133,6 +135,8 @@ Para revisões com `observability`, o executor verifica antes da publicação o 
 ## Avaliação no Routing Trace
 
 `GET /api/v1/call-intelligence/calls/routing` exige `siptrace:read` e consulta a chamada pela identidade completa do CDR. Em um perfil Standard com `observability.routing_journal_format` igual a `r3`, a primeira tentativa pode trazer `evaluation.excluded_candidates` e `evaluation.passed_admission_checks`. Os descartes identificam o tronco e o motivo observado. As admissões indicam as verificações SIP bem-sucedidas e seus escopos. Cada lista vazia representa uma avaliação registrada sem itens naquela lista. As tentativas legadas e as de retry omitem `evaluation`.
+
+Uma tentativa emitida pela composição dual pode incluir `media_relay_mode` com `standard` ou `w2`. O valor identifica a seleção fixada para o diálogo e aparece também na exportação comercial. O campo histórico `requested_media_engine` mantém o contrato existente. A publicação e o rollback de uma revisão com o emissor r4 exigem a confirmação do leitor ativo no journal.
 
 No Console 2.0, abra a chamada em Call Intelligence, consulte o Routing Trace e expanda **Avaliação de roteamento** na primeira tentativa que oferecer esse detalhe. A ativação exige o coletor compatível com `r3` e a confirmação do arquivo ativo do Routing Trace. Se esse coletor estiver indisponível no início do serviço de sinalização, a publicação no Routing Trace fica suspensa até uma nova ativação com o coletor disponível. [Contrato e guardas de ativação](../development/call-health-intelligence.md#emissão-e-guardas-do-r3)
 
