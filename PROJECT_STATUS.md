@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A auditoria de `eae1ce39` conferiu 1.496 arquivos, os avisos dos três pacotes próprios e a biblioteca G.729 carregada pelos relays na Hostinger. Os três artefatos identificados da RC.2 privada ficaram fora do conteúdo inspecionado. [Procedência e índices](docs/installation/v0.1.0-qualification-report.md#procedência-g729-e-limite-da-rc2-em-eae1ce39)
+
 Na Hostinger, `eae1ce39` passou reescrita numérica, HMR no Console e no fio, rollback e telemetria de chamada ativa. O failover PCMA ↔ G.729 confirmou duas tentativas, um diálogo alternativo e duas reofertas. [HMR e telemetria](docs/installation/v0.1.0-qualification-report.md#roteamento-hmr-e-telemetria-em-eae1ce39-na-hostinger) · [Failover](docs/installation/v0.1.0-qualification-report.md#failover-pcma-e-g729-em-eae1ce39-na-hostinger)
 
 No Ryzen, `eae1ce39` passou backup, restauração e reboot em Debian limpo. Standard SRTP e W2 PCMU ↔ G.729 passaram nos dois boots do destino. O Doctor marcou as duas instâncias opcionais RC.2 como `SKIPPED`, e ambos os relays ficaram vazios. [Recuperação e índices](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-eae1ce39)
