@@ -1,5 +1,9 @@
 # Restauração integrada em Debian 13 limpo
 
+## Restauração da composição Standard/W2
+
+O snapshot dual de bancada usa `--include-alpha` e formato 3. Preserve o digest confiável do manifesto e provisione o destino com o mesmo trio, a composição habilitada e os mesmos recursos SIP e RTP. A captura exige que a sinalização, os dois relays e os gravadores estejam parados. O restore valida os três arquivos de configuração com o digest autenticado, mantém as unidades guardadas durante a transação e usa a testemunha do PostgreSQL para retomar após uma interrupção. Use `--recover` no mesmo destino quando houver estado pendente. A qualificação em VM ainda exige cortes entre as publicações do trio e durante a recuperação. [Contrato e evidências](../architecture/standard-w2-media-composition.md#instalação)
+
 ## Restauração da W2 v5 a partir do próprio ensaio
 
 A segunda VM Debian 13 no Ryzen instalou o arquivo W2 v5 do manifesto `53499f7a` e montou em somente leitura o backup da sequência SSH e Console da primeira VM. A tentativa com digest incorreto preservou o estado verificado. Com o digest correto, os três arquivos de configuração e as dez tabelas do PostgreSQL conferiram com a captura. O SHA-256 do disco de backup permaneceu idêntico. [Captura da origem](v0.1.0-qualification-report.md#instalação-e-captura-da-w2-v5-no-ryzen)

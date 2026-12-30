@@ -165,6 +165,32 @@ class RestoreRecoveryTests(unittest.TestCase):
         self.assertFalse(self.state.exists())
         self.assertFalse(any(self.root.glob(".restore-*")))
 
+    def test_dual_rollback_resumes_after_cut_between_media_files(self):
+        signaling = self.item("opensips.cfg", True)
+        primary = self.item("rtpengine.conf", True)
+        standard = self.item("rtpengine-standard.conf", True)
+        self.publish(signaling)
+        self.publish(primary)
+        entries = (signaling, primary, standard)
+
+        def cut_after_primary(final):
+            if final.name == "rtpengine.conf":
+                raise RuntimeError("fixture rollback cut")
+
+        with self.assertRaisesRegex(RuntimeError, "fixture rollback cut"):
+            self.recovery["settle"]({"files": entries}, False, self.exchange, lambda _: None,
+                                    after_rollback_exchange=cut_after_primary)
+        self.assertTrue(self.state.exists())
+        self.assertEqual(self.recovery["fingerprint"](Path(signaling["final"])), signaling["new"])
+        self.assertEqual(self.recovery["fingerprint"](Path(primary["final"])), primary["original"])
+        self.assertEqual(self.recovery["fingerprint"](Path(standard["final"])), standard["original"])
+
+        self.settle(entries, False)
+        for entry in entries:
+            self.assertEqual(self.recovery["fingerprint"](Path(entry["final"])), entry["original"])
+        self.assertFalse(self.state.exists())
+        self.assertFalse(any(self.root.glob(".restore-*")))
+
     def test_discards_only_individually_reserved_files(self):
         token = "2fc8ddc2-0977-4cf9-ada4-7458dcf42459"
         final = self.root / "existing"

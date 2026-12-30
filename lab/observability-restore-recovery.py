@@ -110,7 +110,7 @@ def cluster_identity(db):
 
 
 def prepare(stage, token, db, sync_dir, *, w2=False, media_codec_history=False,
-            media_offer_refusal_history=False, media_pair=None):
+            media_offer_refusal_history=False, routing_relay_affinity=False, media_pair=None):
     if os.path.lexists(STATE):
         raise RuntimeError("recover the previous restore before continuing")
     guard_services(sync_dir, w2=w2, media_pair=media_pair)
@@ -134,6 +134,8 @@ def prepare(stage, token, db, sync_dir, *, w2=False, media_codec_history=False,
         state["media_codec_history"] = True
     if media_offer_refusal_history:
         state["media_offer_refusal_history"] = True
+    if routing_relay_affinity:
+        state["routing_relay_affinity"] = True
     if media_pair is not None:
         state["media_pair_sha256"] = media_pair
     write_state(state, sync_dir)
@@ -164,6 +166,7 @@ def load_state():
     if (state["format"] != 1 or state.get("phase", "prepared") not in ("preparing", "prepared")
             or type(state.get("media_codec_history", False)) is not bool
             or type(state.get("media_offer_refusal_history", False)) is not bool
+            or type(state.get("routing_relay_affinity", False)) is not bool
             or ("media_pair_sha256" in state and
                 (not isinstance(state["media_pair_sha256"], str)
                  or not re.fullmatch(r"[0-9a-f]{64}", state["media_pair_sha256"])))
@@ -223,7 +226,7 @@ def discard_preparation(state, sync_dir):
     STATE.unlink()
     sync_dir(STATE.parent)
 
-def settle(state, did_commit, rename, sync_dir):
+def settle(state, did_commit, rename, sync_dir, *, after_rollback_exchange=None):
     actions = []
     for entry in state["files"]:
         final, reserve = paths(entry)
@@ -247,5 +250,7 @@ def settle(state, did_commit, rename, sync_dir):
             rename(final, reserve, 2)  # RENAME_EXCHANGE
         reserve.unlink(missing_ok=True)
         sync_dir(final.parent)
+        if undo == "exchange" and after_rollback_exchange is not None:
+            after_rollback_exchange(final)
     STATE.unlink()
     sync_dir(STATE.parent)

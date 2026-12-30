@@ -34,11 +34,14 @@ def unique_fields(fields):
 MEDIA_READERS = {
     "m3": ("media-observation-format", "media_codec_history"),
     "mf1": ("media-offer-refusal-format", "media_offer_refusal_history"),
+    "r4": ("routing-relay-affinity-format", "routing_relay_affinity"),
 }
 
 
 def queued_media_format(payload):
     event = json.loads(payload)
+    if event["Kind"] == "routing.attempted" and "media_relay_mode" in event["CDR"]:
+        return "r4"
     if event["Kind"] != "media.finalized":
         return None
     observation = event["CDR"]
@@ -439,7 +442,8 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
 
             state = RECOVERY["prepare"](stage, token, db, CAPTURE["fsync_dir"], w2=capture_id is not None,
                                         media_codec_history="m3" in media_formats,
-                                        media_offer_refusal_history="mf1" in media_formats, media_pair=media_pair)
+                                        media_offer_refusal_history="mf1" in media_formats,
+                                        routing_relay_affinity="r4" in media_formats, media_pair=media_pair)
             staged = []
             prepared_digests = {}
             for index, ((source, destination, owner, original), entry) in enumerate(
@@ -478,6 +482,8 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                 CAPTURE["fsync_dir"](destination.parent)
                 if index == 0:
                     pause_for_cut("publication", cut)
+                if media_pair is not None and destination == primary:
+                    pause_for_cut("media-publication", cut)
 
             pg_started = True
             sql.seek(0)
@@ -511,7 +517,8 @@ def main():
     parser.add_argument("manifest_sha256", nargs="?")
     parser.add_argument("archive_root", type=Path, nargs="?")
     parser.add_argument("--recover", action="store_true")
-    parser.add_argument("--pause-after", choices=("preparation", "publication", "commit"))
+    parser.add_argument("--pause-after", choices=("preparation", "publication", "media-publication",
+                                                  "media-rollback", "commit"))
     args = parser.parse_args()
     try:
         virt = subprocess.check_output(["systemd-detect-virt", "--vm"], text=True).strip()
@@ -520,7 +527,7 @@ def main():
             raise RuntimeError("use a dedicated, offline QEMU guest with systemd")
         tools = runpy.run_path(CAPTURE["MAINTENANCE"])
         if args.recover:
-            if any((args.snapshot, args.manifest_sha256, args.archive_root, args.pause_after)):
+            if any((args.snapshot, args.manifest_sha256, args.archive_root)) or args.pause_after not in (None, "media-rollback"):
                 raise RuntimeError("recover takes no snapshot or archive arguments")
             media_pair = CAPTURE["selected_media_pair"]()
             with CAPTURE["quiescent_observability"](tools, media_pair) as (config, _, _, _, capture_id):
@@ -530,6 +537,8 @@ def main():
                 state = RECOVERY["load_state"]()
                 if state.get("media_pair_sha256") != media_pair:
                     raise RuntimeError("installed Standard/W2 media selection differs from restore state")
+                if args.pause_after and (media_pair is None or state.get("phase") == "preparing"):
+                    raise RuntimeError("media rollback cut requires a published Standard/W2 restore")
                 required = installed_ng_context_identity()
                 if state.get("phase") == "preparing":
                     active_artifact = CAPTURE["ALPHA_CONFIG"] / "opensips.cfg"
@@ -543,13 +552,23 @@ def main():
                     print("Discarded interrupted restore preparation")
                 else:
                     did_commit = RECOVERY["committed"](state, db)
+                    if args.pause_after and did_commit:
+                        raise RuntimeError("media rollback cut requires an uncommitted restore")
                     check_signaling_recovery(state, required, did_commit, config, capture_id, media_pair)
                     check_media_recovery(state, did_commit)
-                    RECOVERY["settle"](state, did_commit, tools["rename"], CAPTURE["fsync_dir"])
+
+                    def after_media_rollback(final):
+                        if final == CAPTURE["ALPHA_CONFIG"] / "rtpengine.conf":
+                            pause_for_cut("media-rollback", args.pause_after)
+
+                    RECOVERY["settle"](state, did_commit, tools["rename"], CAPTURE["fsync_dir"],
+                                       after_rollback_exchange=after_media_rollback if args.pause_after else None)
                     print("Recovered committed restore" if did_commit else "Rolled back interrupted restore")
             return
         if not all((args.snapshot, args.manifest_sha256, args.archive_root)):
             raise RuntimeError("restore needs snapshot, manifest digest and archive directory")
+        if args.pause_after == "media-rollback":
+            raise RuntimeError("media rollback cut requires --recover")
         if os.path.lexists(RECOVERY["STATE"]):
             raise RuntimeError("recover the previous restore before continuing")
         tools["mount_device"](args.snapshot.parent)
@@ -564,6 +583,8 @@ def main():
             config = tools["settings"](tools["BASE"] / "observability-compiler.env")
             capture_id = CAPTURE["w2_capture_id"](config, tools)
             media_pair = CAPTURE["selected_media_pair"]()
+            if args.pause_after == "media-publication" and media_pair is None:
+                raise RuntimeError("media publication cut requires a Standard/W2 destination")
             counts, media_formats, config_digests = verified_snapshot_manifest(
                 root, args.manifest_sha256, config[CAPTURE["NODE_KEY"]], capture_id, media_pair=media_pair)
             locked = stack.enter_context(CAPTURE["quiescent_observability"](tools, media_pair))

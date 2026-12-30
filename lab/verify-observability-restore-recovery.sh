@@ -6,7 +6,8 @@ input=${1:?fixture directory}
 evidence=${2:?output directory}
 cut=${3:?cut point}
 [[ $EUID == 0 && $(systemd-detect-virt --vm) == qemu && $(ls /sys/class/net) == lo ]]
-[[ $cut == baseline || $cut == preparation || $cut == publication || $cut == commit ]]
+[[ $cut == baseline || $cut == preparation || $cut == publication || $cut == media-publication ||
+   $cut == media-rollback || $cut == commit ]]
 lab=$(dirname -- "$0")
 root=/etc/luminor/sbc
 journal=/mnt/proof-journal
@@ -20,7 +21,7 @@ mount -o ro /dev/vde "$backup"
 source "$lab/restore-unified-clean-debian.sh"
 systemctl start postgresql@17-main.service
 
-# Verify manifest V2 without changing the restored guest or starting replay.
+# Verify a W2 or dual manifest without changing the restored guest or starting replay.
 verify_w2() {
     local baseline=/var/lib/p8-w2-proof-before
     local digest=$1 snapshot=$2 unit guards residue boot_id
@@ -51,7 +52,9 @@ config = tools["settings"](tools["BASE"] / "observability-compiler.env")
 capture_id = capture["w2_capture_id"](config, tools)
 if capture_id is None:
     raise RuntimeError("the verifier requires a provisioned W2 profile")
-expected_counts, _ = restore["snapshot_manifest"](source, digest, config[capture["NODE_KEY"]], capture_id)
+media_pair = capture["selected_media_pair"]()
+expected_counts, _ = restore["snapshot_manifest"](source, digest, config[capture["NODE_KEY"]], capture_id,
+                                                  media_pair=media_pair)
 tables = capture["count_tables"](capture_id)
 query = "SELECT " + ", ".join(f"(SELECT count(*) FROM luminor.{table})" for table in tables)
 counts = [int(value) for value in restore["db"](
@@ -116,7 +119,7 @@ for section, directories in (("archive", {name: archive / name for name in strea
                     acl = (0, gid, 0o600)
                 check_payload(destination / entry, info, source / section / name / entry, acl)
 if (source / "alpha").is_dir():
-    for name, (destination, mode) in capture["ALPHA_FILES"].items():
+    for name, (destination, mode) in capture["alpha_files"](media_pair).items():
         state["alpha"][name] = signature(destination)
         if action == "committed":
             check_payload(destination, state["alpha"][name], source / "alpha" / name, (0, 0, mode))
@@ -140,16 +143,23 @@ PY
         sync -f "$baseline"
         return
     fi
+    if [[ $cut == media-publication || $cut == media-rollback ]]; then
+        [[ -f $snapshot/alpha/rtpengine-standard.conf ]]
+    fi
     [[ -s $root/observability-restore.pending && -s $baseline ]]
     [[ -s $baseline.boot-id && $(<"$baseline.boot-id") != "$boot_id" ]]
     cp -- "$baseline.boot-id" "$evidence/previous-boot-id"
     printf '%s\n' "$boot_id" >"$evidence/recovery-boot-id"
-    guards=$(python3 -B - "$lab/observability-restore-recovery.py" <<'PY'
+    guards=$(python3 -B - "$lab/observability-restore-recovery.py" "$snapshot" <<'PY'
 import runpy
+from pathlib import Path
 import sys
 
 recovery = runpy.run_path(sys.argv[1])
-print("\n".join((*recovery["UNITS"], *recovery["W2_UNITS"])))
+units = (*recovery["UNITS"], *recovery["W2_UNITS"])
+if (Path(sys.argv[2]) / "alpha/rtpengine-standard.conf").is_file():
+    units += (recovery["STANDARD_UNIT"],)
+print("\n".join(units))
 PY
     )
     while IFS= read -r unit; do
@@ -167,6 +177,20 @@ PY
     elif cmp -s "$baseline" "$evidence/pre-recovery.json"; then
         printf 'cut did not interrupt a published file\n' >&2
         exit 1
+    fi
+    if [[ $cut == media-publication || $cut == media-rollback ]]; then
+        python3 -B - "$baseline" "$evidence/pre-recovery.json" "$cut" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+before, interrupted = [json.loads(Path(path).read_text())["alpha"] for path in sys.argv[1:3]]
+published = {name for name in ("opensips.cfg", "rtpengine.conf", "rtpengine-standard.conf")
+             if before[name] != interrupted[name]}
+expected = {"opensips.cfg", "rtpengine.conf"} if sys.argv[3] == "media-publication" else {"opensips.cfg"}
+if published != expected:
+    raise RuntimeError(f"wrong publication boundary: {sorted(published)}")
+PY
     fi
     python3 -B "$lab/restore-unified-observability.py" --recover >"$evidence/recovery.txt"
     [[ ! -e $root/observability-restore.pending ]]
