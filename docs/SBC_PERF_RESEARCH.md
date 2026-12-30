@@ -6,6 +6,10 @@ ao final dela.
 
 ## Hipótese atual
 
+A atualização isolada do Alpha pela CLI ganhou estágio autenticado, comparação dos executáveis e configuração do trio instalado, proteção do ledger de migrações e verificação do processo PostgreSQL quando o REGISTER está ativo. Passaram os controles da CLI e dos scripts. O próximo passo é executar a atualização e o retorno em VM sem NIC e conferir o REGISTER. Os baselines de CPS, latência, jitter, CPU e RAM seguem por topologia. [Contrato de atualização](installation/unified-debian13.md#atualização-do-plano-administrativo)
+
+Em `d9bc58c9`, a publicação e o rollback restauraram a revisão, preservaram o conteúdo da base do REGISTER e mantiveram a renovação em 59,30 s. O próximo passo é verificar a recuperação pela CLI instalada e a atualização isolada do Alpha na VM. Os baselines de CPS, latência, jitter, CPU e RAM seguem por topologia. [Publicação e índices](installation/v0.1.0-qualification-report.md#publicação-e-rollback-com-register)
+
 O destino corrigido restaurou `ca0da648` e renovou o REGISTER em 59,25 s após a recuperação e 59,27 s após o reboot. O backup manteve o SHA-256. O próximo passo funcional é conferir publicação e rollback da inscrição e a prova da CLI de recuperação instalada. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. [Restauração e reboot](installation/restored-clean-debian13.md#recuperação-do-register-gerenciado)
 
 A CLI passou nas regressões de despacho dos executores de backup e restore empacotados, incluindo preservação do resultado após cancelamento e o modo legado de checagem. Falta exercitar o executável instalado com snapshot e volumes reais na VM. As provas de REGISTER, publicação e rollback continuam na fila do Ryzen. Os baselines de CPS, latência, jitter, CPU e RAM seguem por topologia. [CLI de recuperação](installation/restored-clean-debian13.md#executar-pela-cli-de-recuperação)

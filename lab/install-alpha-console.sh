@@ -26,6 +26,21 @@ role=luminor_alpha_api
 
 exec 8>/run/lock/luminor-sbc-alpha-install.lock
 flock -n 8 || { echo 'Outra instalacao Alpha esta em andamento.' >&2; exit 69; }
+previous=$(readlink "$root/current" || :)
+if [[ ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]]; then
+    if [[ ! $LUMINOR_ALPHA_EXPECT_CURRENT =~ ^releases/[0-9a-f]{40}$ ||
+          $previous != "$LUMINOR_ALPHA_EXPECT_CURRENT" ]]; then
+        echo 'A revisão Alpha ativa mudou antes da atualização.' >&2
+        exit 69
+    fi
+    deployment_lock=/etc/luminor/sbc/opensips.cfg.deployment-lock
+    if [[ -e $deployment_lock || -L $deployment_lock ]]; then
+        [[ -f $deployment_lock && ! -L $deployment_lock &&
+           $(stat -c '%u:%g:%a:%h' "$deployment_lock") == 0:0:600:1 ]] || exit 69
+    fi
+    exec 7<>"$deployment_lock"
+    flock -n 7 || { echo 'Há uma publicação local em andamento.' >&2; exit 69; }
+fi
 
 (cd "$source" && sha256sum --strict --check --quiet SHA256SUMS)
 [[ $(cat "$source/COMMIT") == "$release" ]]
@@ -45,6 +60,17 @@ test -z "$(find "$source" ! -type d ! -type f -print -quit)"
         [[ $(grep -Fxc migrate-alpha.sh <(cut -c67- SHA256SUMS)) == 1 ]]
     fi
 )
+if [[ ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]]; then
+    active=$root/$previous
+    [[ $(cat "$active/COMMIT") == "${previous##*/}" ]]
+    (cd "$active" && sha256sum --strict --check --quiet SHA256SUMS)
+    if ! diff -q \
+        <(grep -E '^[0-9a-f]{64}  (migrations/|units/|sysusers/|migrate-alpha\.sh$|frontend\.env$)' "$active/SHA256SUMS" | LC_ALL=C sort) \
+        <(grep -E '^[0-9a-f]{64}  (migrations/|units/|sysusers/|migrate-alpha\.sh$|frontend\.env$)' "$source/SHA256SUMS" | LC_ALL=C sort) >/dev/null; then
+        echo 'A atualização isolada requer migrações, unidades e layout Alpha idênticos.' >&2
+        exit 69
+    fi
+fi
 if [[ -e $source/frontend.env ]]; then
     cmp -s "$source/frontend.env" <(printf '%s\n' \
         'LUMINOR_SBC_WEB_ROOT=/opt/luminor/sbc/alpha/current/web-console-v2')
@@ -93,6 +119,36 @@ ng_identity_env=/etc/luminor/sbc/ng-context-identity.env
 ng_identity_modules=$(dpkg-query -W -f='${X-Luminor-B2B-NG-Identity}' luminor-sbc-opensips-modules 2>/dev/null || true)
 ng_identity_config=$(dpkg-query -W -f='${X-Luminor-B2B-NG-Identity}' luminor-sbc-config 2>/dev/null || true)
 ng_identity_runtime=0
+registrant=0
+shared_postgres=${LUMINOR_ALPHA_SHARED_POSTGRES:-0}
+[[ $shared_postgres == 0 || ( $shared_postgres == 1 && ! $previous ) ]] || exit 69
+registrant_dir=/etc/luminor/sbc
+registrant_profile=$registrant_dir/registrant-profile.json
+registrant_marker=$registrant_dir/registrant.enabled
+registrant_bindings=$registrant_dir/registrant-bindings.json
+if [[ -e $registrant_marker || -L $registrant_marker ]]; then
+    if [[ ! -f $registrant_marker || -L $registrant_marker ||
+          $(stat -c '%u:%g:%a:%h' "$registrant_marker") != 0:0:644:1 ||
+          ! -f $registrant_bindings || -L $registrant_bindings ||
+          $(stat -c '%u:%g:%a:%h' "$registrant_bindings") != 0:0:644:1 ]] ||
+       ! printf 'registrant-unix-v1\n' | cmp -s -- "$registrant_marker" -; then
+        echo 'Seleção gerenciada de REGISTER incompleta ou inválida.' >&2
+        exit 69
+    fi
+    if [[ -e $registrant_profile || -L $registrant_profile ]]; then
+        [[ -f $registrant_profile && ! -L $registrant_profile &&
+           $(stat -c '%u:%g:%a:%h' "$registrant_profile") == 0:0:600:1 ]] || exit 69
+    fi
+    if ! python3 -B "$source/opensips/compile-trunks.py" --help | grep -- '--registrant-bindings' >/dev/null; then
+        echo 'O Alpha selecionado não suporta o contrato REGISTER instalado.' >&2
+        exit 69
+    fi
+    registrant=1
+    shared_postgres=1
+elif [[ -e $registrant_profile || -L $registrant_profile || -e $registrant_bindings || -L $registrant_bindings ]]; then
+    echo 'Seleção gerenciada de REGISTER incompleta.' >&2
+    exit 69
+fi
 if [[ $ng_identity_modules == v1 && $ng_identity_config == v1 && -f $ng_identity_manifest && ! -L $ng_identity_manifest ]]; then
     ng_identity_runtime=1
     if ! python3 -B "$source/opensips/compile-trunks.py" --help | grep -- '--ng-context-identity' >/dev/null; then
@@ -168,6 +224,10 @@ if ((ng_identity_runtime && !paired_runtime)); then
 fi
 
 if ! command -v pg_lsclusters >/dev/null || [[ ! -d /etc/postgresql/17/main ]]; then
+    if [[ ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]]; then
+        echo 'A atualização isolada do Alpha exige PostgreSQL já instalado.' >&2
+        exit 69
+    fi
     apt-get update
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-17 postgresql-client-17
 fi
@@ -181,6 +241,10 @@ if [[ $cluster_port != 5432 ]]; then
     exit 1
 fi
 
+if [[ ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]] && ! systemctl is-active --quiet "$cluster"; then
+    echo 'A atualização isolada requer o PostgreSQL em execução.' >&2
+    exit 69
+fi
 install -d -m 0755 "$root" "$root/releases"
 install -d -m 0700 "$config" "$state" "$state/backups"
 if [[ ! -e $destination ]]; then
@@ -199,7 +263,6 @@ if [[ -f $destination/opensips/opensips-runtime.sh ]]; then
     chmod 0755 "$destination/opensips/opensips-runtime.sh"
 fi
 
-previous=$(readlink "$root/current" || :)
 select_release() {
     local temporary=$root/.current.$$
     ln -s "$1" "$temporary"
@@ -208,16 +271,44 @@ select_release() {
 
 route_before=$(ip route show default)
 links_before=$(ip -o link show)
-engines_before=$(systemctl show luminor-sbc-signaling.service luminor-sbc-media.service -p ActiveState -p MainPID)
-for path in /etc/luminor/sbc/opensips.cfg /etc/luminor/sbc/rtpengine.conf; do
+engine_units=(luminor-sbc-signaling.service luminor-sbc-media.service)
+if [[ $(systemctl show -P LoadState luminor-sbc-media-standard.service) == loaded ]]; then
+    engine_units+=(luminor-sbc-media-standard.service)
+fi
+engines_before=$(systemctl show "${engine_units[@]}" -p ActiveState -p MainPID)
+for path in /etc/luminor/sbc/opensips.cfg /etc/luminor/sbc/rtpengine.conf /etc/luminor/sbc/rtpengine-standard.conf; do
     [[ ! -f $path ]] || sha256sum "$path"
 done >"$state/engine-config-before.sha256"
 
 pg_root() { runuser -u postgres -- env PGHOST="$socket" PGPORT=5432 "$@"; }
 psql() { pg_root psql -X --no-psqlrc --set=ON_ERROR_STOP=1 "$@"; }
-systemctl start "$cluster"
+if [[ ! ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]]; then systemctl start "$cluster"; fi
+if ((registrant)) && [[ $(psql -At -c "SELECT count(*) FROM pg_database
+    WHERE datname = 'luminor_registrant' AND pg_get_userbyid(datdba) = 'postgres'
+    AND shobj_description(oid, 'pg_database') = 'luminor-sbc registrant-unix-v1'") != 1 ]]; then
+    echo 'Não foi possível confirmar a base PostgreSQL gerenciada do REGISTER.' >&2
+    exit 69
+fi
+if [[ ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]]; then
+    if [[ $(psql -At --dbname="$db" -c "SELECT count(*) FROM luminor.configuration_deployments
+        WHERE status IN ('pending', 'applying', 'recovery_required')") != 0 ]]; then
+        echo 'Resolva a publicação Alpha pendente antes da atualização.' >&2
+        exit 69
+    fi
+    expected_versions=$(find "$source/migrations" -maxdepth 1 -type f -name '*.sql' -printf '%f\n' |
+        LC_ALL=C awk -F_ '$1 ~ /^[0-9]+$/ && $1 > 0 { print $1+0; next } { exit 1 }' | sort -n)
+    applied_versions=$(psql -At --dbname="$db" -c 'SELECT version_id FROM (
+        SELECT DISTINCT ON (version_id) version_id, is_applied
+        FROM public.goose_db_version WHERE version_id > 0 ORDER BY version_id, id DESC
+    ) ledger WHERE is_applied ORDER BY version_id')
+    if [[ ! $expected_versions || $expected_versions != "$applied_versions" ]]; then
+        echo 'O PostgreSQL precisa ter todas as migrações Alpha já aplicadas.' >&2
+        exit 69
+    fi
+fi
 if [[ -n $(psql -At -c "SELECT datname FROM pg_database
     WHERE datname NOT IN ('postgres', 'template0', 'template1', 'luminor_alpha')
+      AND NOT ($registrant = 1 AND datname = 'luminor_registrant')
     LIMIT 1") ]]; then
     echo 'Use um cluster PostgreSQL 17/main dedicado ao console Alpha.' >&2
     exit 1
@@ -230,7 +321,27 @@ ng_identity_smoke() (
     profile=$source/fixtures/p1-trunks.example.json
     compiler_env=/etc/luminor/sbc/observability-compiler.env
     # Keep the smoke profile compatible with the Agent's media observation mode.
-    if [[ -f $compiler_env ]] &&
+    if ((registrant)); then
+        if [[ -f $registrant_profile ]]; then
+            profile=$registrant_profile
+        else
+            local active_digest profile_hex
+            active_digest=$(sha256sum -- /etc/luminor/sbc/opensips.cfg | cut -d' ' -f1) || exit 1
+            [[ $active_digest =~ ^[0-9a-f]{64}$ ]] || exit 1
+            profile_hex=$(psql -At --dbname="$db" -c "SELECT encode(r.profile, 'hex')
+                FROM luminor.configuration_deployments d
+                JOIN luminor.configuration_revisions r ON r.id = d.revision_id
+                WHERE d.id = (SELECT max(id) FROM luminor.configuration_deployments WHERE status = 'applied')
+                  AND r.opensips_sha256 = '$active_digest'") || exit 1
+            if [[ ! $profile_hex ]]; then
+                echo 'Publique uma revisão compatível com o REGISTER para validar a atualização Alpha.' >&2
+                exit 1
+            fi
+            printf '%s\n' "$profile_hex" | python3 -B -c \
+                'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read()))' >"$workspace/profile.json" || exit 1
+            profile=$workspace/profile.json
+        fi
+    elif [[ -f $compiler_env ]] &&
         grep -q '^LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=.' "$compiler_env"; then
         python3 -B - "$profile" >"$workspace/profile.json" <<'PY' || exit 1
 import json
@@ -245,42 +356,58 @@ PY
     fi
     curl -fsS --max-time 5 --unix-socket /run/luminor-sbc-agent/control.sock \
         --data-binary @"$profile" http://localhost/v1/config/compile >"$artifact" || exit 1
-    "$launcher" --check-ng-identity-artifact "$artifact"
+    if ((registrant)); then
+        grep -Fqx '# luminor-requires: registrant-unix-v1' "$artifact" || exit 1
+    fi
+    if ((ng_identity_runtime)); then
+        "$launcher" --check-ng-identity-artifact "$artifact"
+    fi
 )
+administrative_units=("$target" "$api" "$agent")
+if ((!registrant)); then administrative_units+=("$cluster"); fi
+cluster_dropin=/etc/systemd/system/$cluster.d/luminor-alpha.conf
+cluster_pid=$(systemctl show -P MainPID "$cluster")
+shared_cluster_ready() {
+    ((!registrant)) ||
+        [[ $cluster_pid =~ ^[1-9][0-9]*$ &&
+           $(systemctl show -P MainPID "$cluster") == "$cluster_pid" &&
+           " $(systemctl show -P PartOf "$cluster") " != *" $target "* ]]
+}
 was_active=0
 previous_ng_verified=0
 if systemctl is-active --quiet "$api"; then
     was_active=1
-    if ((ng_identity_runtime)) && [[ $previous =~ ^releases/[0-9a-f]{40}$ ]] && ng_identity_smoke; then
+    if ((ng_identity_runtime || registrant)) && [[ $previous =~ ^releases/[0-9a-f]{40}$ ]] && ng_identity_smoke; then
         previous_ng_verified=1
     fi
 fi
+if [[ ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]] &&
+   ((!was_active || ((ng_identity_runtime || registrant) && !previous_ng_verified))); then
+    echo 'A revisão Alpha ativa não passou na checagem de saúde para retorno.' >&2
+    exit 69
+fi
 restore_api() {
     local status=$?
-    if ((status != 0 && ng_identity_runtime)); then
-        systemctl stop "$target" "$api" "$agent" "$cluster" || :
+    if ((status != 0 && (ng_identity_runtime || registrant))); then
+        systemctl stop "${administrative_units[@]}" || :
         if ((previous_ng_verified)) && select_release "$previous" &&
-            systemctl start "$target" && ng_identity_smoke; then
+            systemctl daemon-reload && systemctl start "$target" && ng_identity_smoke &&
+            shared_cluster_ready; then
             echo 'Alpha anterior recuperado com identidade NG verificada.' >&2
         else
-            systemctl stop "$target" "$api" "$agent" "$cluster" || :
+            systemctl stop "${administrative_units[@]}" || :
             systemctl disable "$target" || :
-            echo 'Alpha/Agent interrompidos: n�o foi comprovada a compatibilidade da recupera��o com identidade NG.' >&2
+            echo 'Alpha/Agent interrompidos: não foi comprovada a compatibilidade da recuperação com identidade NG.' >&2
         fi
         echo 'Verifique a compatibilidade do schema e o backup antes de recuperar os dados.' >&2
     elif [[ $status != 0 && -n $previous ]]; then
         select_release "$previous"
-        systemctl stop "$target" "$api" "$agent" "$cluster" || :
+        systemctl stop "${administrative_units[@]}" || :
         if [[ $was_active == 1 ]]; then systemctl start "$target" || :; fi
         echo 'Verifique a compatibilidade do schema e o backup antes de recuperar os dados.' >&2
     fi
     exit "$status"
 }
-trap restore_api EXIT
-if [[ -n $previous ]]; then
-    systemctl stop "$target" "$api" "$agent" "$cluster"
-fi
-
 setting=/etc/postgresql/17/main/conf.d/luminor-alpha.conf
 pending=$(mktemp)
 cat >"$pending" <<'PGCONF'
@@ -292,6 +419,29 @@ maintenance_work_mem = 16MB
 max_parallel_workers = 0
 jit = off
 PGCONF
+if ((registrant)) && ! cmp -s "$pending" "$setting"; then
+    rm -f -- "$pending"
+    echo 'O cluster do REGISTER requer configuração PostgreSQL estável durante a atualização Alpha.' >&2
+    exit 69
+fi
+if ((registrant)) && [[ " $(systemctl show -P PartOf "$cluster") " == *" $target "* ]]; then
+    if [[ ! -f $cluster_dropin || -L $cluster_dropin ||
+          $(stat -c '%u:%g:%a:%h' "$cluster_dropin") != 0:0:644:1 ]] ||
+       ! printf '[Unit]\nPartOf=%s\n' "$target" | cmp -s -- "$cluster_dropin" -; then
+        echo 'O PostgreSQL do REGISTER ainda depende da parada do Alpha.' >&2
+        exit 69
+    fi
+    detached=$(mktemp "${cluster_dropin%/*}/.luminor-alpha.XXXXXXXX")
+    printf '[Unit]\n' >"$detached"
+    chmod 0644 "$detached"
+    mv -Tf -- "$detached" "$cluster_dropin"
+    systemctl daemon-reload
+fi
+shared_cluster_ready || { echo 'Não foi possível preservar o PostgreSQL do REGISTER.' >&2; exit 69; }
+trap restore_api EXIT
+if [[ -n $previous ]]; then
+    systemctl stop "${administrative_units[@]}"
+fi
 if ! cmp -s "$pending" "$setting"; then
     install -m 0644 "$pending" "$setting"
     systemctl restart "$cluster"
@@ -329,7 +479,9 @@ if [[ -n $previous && $previous != "releases/$release" ]] ||
 fi
 
 schema_dsn="host=$socket port=5432 dbname=$db user=postgres sslmode=disable"
-if [[ -f $destination/migrate-alpha.sh ]]; then
+if [[ ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]]; then
+    printf 'Migrações Alpha conferidas no PostgreSQL.\n'
+elif [[ -f $destination/migrate-alpha.sh ]]; then
     runuser -u postgres -- bash "$destination/migrate-alpha.sh" \
         "$destination/bin/goose" "$destination/migrations" "$schema_dsn"
 else
@@ -454,6 +606,7 @@ SQL
     fi
 fi
 
+if [[ ! ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]]; then
 cat >/etc/systemd/system/"$target" <<'UNIT'
 [Unit]
 Description=Luminor SBC console Alpha de laboratório
@@ -491,10 +644,8 @@ if ((deploy_available)); then
 fi
 install -d -m 0755 "/etc/systemd/system/$cluster.d"
 
-cat >/etc/systemd/system/"$cluster.d"/luminor-alpha.conf <<'UNIT'
-[Unit]
-PartOf=luminor-sbc-alpha.target
-UNIT
+printf '[Unit]\n' >"$cluster_dropin"
+if ((!shared_postgres)); then printf 'PartOf=%s\n' "$target" >>"$cluster_dropin"; fi
 
 cat >/etc/systemd/system/"$agent.d"/alpha.conf <<'UNIT'
 [Unit]
@@ -549,30 +700,40 @@ Environment=GOMAXPROCS=2 GOMEMLIMIT=96MiB
 UNIT
 chmod 0644 "/etc/systemd/system/$target" "/etc/systemd/system/$api.d/alpha.conf" \
     "/etc/systemd/system/$agent.d/alpha.conf" "/etc/systemd/system/$cluster.d/luminor-alpha.conf"
+fi
 
 select_release "releases/$release"
 systemctl daemon-reload
 systemd-analyze verify "$agent" "$api" "$target"
 if ((deploy_available)); then systemd-analyze verify "$deploy" luminor-sbc-deploy-recover@1.service; fi
 systemctl stop "$agent"
-systemctl enable "$target"
+if [[ ! ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]]; then systemctl enable "$target"; fi
 systemctl start "$api" "$target"
+alpha_ready=0
 for attempt in {1..30}; do
-    if curl --fail --silent --max-time 2 http://127.0.0.1:8080/ | grep -q 'Luminor SBC'; then break; fi
+    if curl --fail --silent --max-time 2 http://127.0.0.1:8080/ | grep 'Luminor SBC' >/dev/null; then
+        alpha_ready=1
+        break
+    fi
     sleep 1
 done
+if ((!alpha_ready)); then
+    echo 'O Console Alpha não apresentou a interface esperada após a ativação.' >&2
+    exit 69
+fi
 curl --fail --silent --output /dev/null --write-out 'HTTP localhost 8080: %{http_code}\n' \
     --max-time 3 http://127.0.0.1:8080/
 [[ $(ss -Hltn '( sport = :8080 )' | awk '{print $4}') == 127.0.0.1:8080 ]]
-if ((ng_identity_runtime)); then
+if ((ng_identity_runtime || registrant)); then
     ng_identity_smoke
 fi
 [[ -z $(ss -Hltn '( sport = :5432 )') ]]
 [[ $(ip route show default) == "$route_before" ]]
 [[ $(ip -o link show) == "$links_before" ]]
-[[ $(systemctl show luminor-sbc-signaling.service luminor-sbc-media.service -p ActiveState -p MainPID) == "$engines_before" ]]
+[[ $(systemctl show "${engine_units[@]}" -p ActiveState -p MainPID) == "$engines_before" ]]
+shared_cluster_ready
 if [[ -s $state/engine-config-before.sha256 ]]; then sha256sum -c "$state/engine-config-before.sha256"; fi
 systemctl is-active "$target" "$api" "$agent" "$cluster"
-systemctl is-enabled "$target"
+if [[ ! ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]]; then systemctl is-enabled "$target"; fi
 printf 'Release instalada: %s\n' "$release"
 trap - EXIT

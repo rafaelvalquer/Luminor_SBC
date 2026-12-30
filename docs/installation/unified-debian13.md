@@ -77,6 +77,17 @@ Os quatro perfis do exemplo compilaram com o pacote `luminor-sbc-config` do mani
 
 Use a atualização isolada do Alpha quando a mudança se limitar ao plano administrativo e os pacotes Debian e as migrações do destino e do retorno forem compatíveis. Verifique os dois bundles com `luminorctl upgrade --check` e guarde a configuração e o backup coordenado antes da mudança. A partir da raiz extraída do arquivo verificado, extraia `bundle/alpha.tar.gz` em um diretório privado. Leia o commit completo em `COMMIT` dentro do Alpha extraído e execute `sudo bash bundle/lab/install-alpha-console.sh COMMIT_COMPLETO DIRETÓRIO_DO_ALPHA_EXTRAÍDO`. Avise os operadores da janela de indisponibilidade da API, do Agent e do PostgreSQL.
 
+A CLI com o executor empacotado oferece a atualização do Alpha sobre o trio Debian instalado. O comando compara o conteúdo do trio, as unidades e as migrações do Alpha, e exige que a base já tenha todas as migrações esperadas. Em instalação com REGISTER gerenciado, o PostgreSQL da sinalização mantém a identidade, o socket e o processo durante a troca administrativa.
+
+```bash
+sudo luminorctl upgrade --apply --alpha-only \
+  --release-dir /mnt/release/bundle --manifest-sha256 SHA256_DO_MANIFESTO
+```
+
+Para voltar a uma revisão Alpha compatível, aponte o mesmo comando para o bundle autenticado daquela revisão. O modo `--check` continua disponível para verificar integridade antes da janela.
+
+Para uma instalação anterior do REGISTER que ainda não guarda o perfil de instalação em `/etc/luminor/sbc/registrant-profile.json`, a atualização verifica o perfil da revisão publicada correspondente ao artefato ativo. Se a configuração ainda estiver na revisão inicial do instalador, publique um perfil compatível com os endpoints registrados antes da atualização.
+
 Para retornar no par verificado, use o instalador corrigido e indique o commit e o diretório extraído do Alpha anterior. Confira o HTTP local, a revisão no Console e a projeção das chamadas no histórico. A compatibilidade da atualização e do retorno entre `91ac0f0b` e `12762952` foi verificada com o mesmo schema e uma chamada PCMA ativa. [Ciclo instalado e resultados](v0.1.0-qualification-report.md#atualização-do-alpha-com-observabilidade-standard)
 
 ### Atualização dos pacotes W2

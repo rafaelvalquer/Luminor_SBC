@@ -440,7 +440,7 @@ func operationsCommand(ctx, recoveryContext context.Context, args []string, out,
 	}
 	switch args[0] {
 	case "upgrade":
-		return upgradeCommand(ctx, args[1:], out, errOut, asJSON), true
+		return upgradeCommand(ctx, recoveryContext, args[1:], out, errOut, asJSON), true
 	case "restore":
 		return restoreCommand(ctx, recoveryContext, args[1:], out, errOut, asJSON), true
 	case "backup":

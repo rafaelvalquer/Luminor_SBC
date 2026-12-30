@@ -256,9 +256,10 @@ sed -i 's/\r$//' "$maintenance"
 recovery="$stage/usr/lib/luminor/sbc/recovery"
 install -d -m 0755 "$recovery"
 for helper in capture-unified-observability.py restore-unified-observability.py \
-    observability-restore-recovery.py restore-unified-clean-debian.sh; do
+    observability-restore-recovery.py restore-unified-clean-debian.sh install-alpha-console.sh; do
     install -m 0644 "$root/lab/$helper" "$recovery/"
 done
+install -m 0644 "$root/installer/upgrade-alpha.sh" "$recovery/"
 compiler="$stage/opt/luminor/sbc/lib/opensips"
 install -Dm0755 "$root/engines/opensips/compile-trunks.py" "$compiler/compile-trunks.py"
 for module in routing_numbers_v2.py routing_plan_v2.py routing_v2_egress_policies.py render_routing_numbers_v2.py simulate_routing_numbers_v2.py; do

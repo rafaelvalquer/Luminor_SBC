@@ -26,13 +26,18 @@ func catalogReleaseFixture(t *testing.T, catalog []byte, extraPackages []string)
 
 func fullReleaseFixture(t *testing.T, catalog []byte, extraPackages, extraFiles []string) (string, [sha256.Size]byte) {
 	t.Helper()
-	dir := t.TempDir()
-	var packageIndex strings.Builder
 	names := make([]string, 0, legacyPackageCount+len(extraPackages))
 	for n := range legacyPackageCount {
 		names = append(names, fmt.Sprintf("test-package-%d_0.1_amd64.deb", n))
 	}
-	for _, name := range append(names, extraPackages...) {
+	return releaseFixtureWithPackages(t, catalog, append(names, extraPackages...), extraFiles)
+}
+
+func releaseFixtureWithPackages(t *testing.T, catalog []byte, names, extraFiles []string) (string, [sha256.Size]byte) {
+	t.Helper()
+	dir := t.TempDir()
+	var packageIndex strings.Builder
+	for _, name := range names {
 		payload := []byte("synthetic package " + name)
 		writeReleaseFixture(t, dir, "packages/"+name, payload)
 		fmt.Fprintf(&packageIndex, "%x  %s\n", sha256.Sum256(payload), name)

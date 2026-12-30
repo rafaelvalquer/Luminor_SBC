@@ -834,7 +834,10 @@ LUMINOR_W2_STANDARD_AFFINITY="$standard_affinity" \
 LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL="$w2_journal" LUMINOR_RTCP_W2_DEFERRED="$w2_deferred" \
     /usr/lib/luminor/sbc/opensips-runtime.sh "$runtime_check" "$work/config/opensips.cfg"
 if [[ ! -d /etc/postgresql/17/main ]]; then pg_createcluster 17 main; fi
-LUMINOR_B2B_NG_CONTEXT_IDENTITY="$ng_context_identity" bash "$work/lab/install-alpha-console.sh" "$release" "$work/alpha"
+shared_postgres=0
+if [[ $registrant_source ]]; then shared_postgres=1; fi
+LUMINOR_B2B_NG_CONTEXT_IDENTITY="$ng_context_identity" LUMINOR_ALPHA_SHARED_POSTGRES="$shared_postgres" \
+    bash "$work/lab/install-alpha-console.sh" "$release" "$work/alpha"
 ladder=0
 if ((declared || ${#trunks[@]})); then ladder=1; fi
 telemetry=("$node" "$listeners" "$ladder")
@@ -846,9 +849,11 @@ LUMINOR_B2B_NG_CONTEXT_IDENTITY="$ng_context_identity" LUMINOR_W2_STANDARD_AFFIN
 if [[ $registrant_source ]]; then
     registrant_marker=/etc/luminor/sbc/registrant.enabled
     registrant_bindings=/etc/luminor/sbc/registrant-bindings.json
+    registrant_profile=/etc/luminor/sbc/registrant-profile.json
     registrant_dropin=/etc/systemd/system/luminor-sbc-signaling.service.d/registrant.conf
     [[ ! -e $registrant_marker && ! -L $registrant_marker &&
        ! -e $registrant_bindings && ! -L $registrant_bindings &&
+       ! -e $registrant_profile && ! -L $registrant_profile &&
        ! -e $registrant_dropin && ! -L $registrant_dropin ]] || die 'existing REGISTER activation requires recovery'
     registrant_user=$(systemctl show -P User luminor-sbc-signaling.service)
     registrant_dynamic=$(systemctl show -P DynamicUser luminor-sbc-signaling.service)
@@ -863,6 +868,7 @@ if [[ $registrant_source ]]; then
     install -o root -g root -m 0644 -- "$work/registrant.conf" "$registrant_dropin"
     printf 'registrant-unix-v1\n' >"$work/registrant.enabled"
     install -o root -g root -m 0644 -- "$work/registrant-bindings.json" "$registrant_bindings"
+    install -o root -g root -m 0600 -- "$work/profile.json" "$registrant_profile"
     install -o root -g root -m 0644 -- "$work/registrant.enabled" "$registrant_marker"
     systemctl daemon-reload
 fi

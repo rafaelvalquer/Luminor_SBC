@@ -1,5 +1,9 @@
 # Estado do projeto
 
+A configuração com REGISTER ativo passou duas publicações e rollback pelo executor systemd. A revisão de referência voltou com o mesmo SHA-256 e a mesma inscrição. Após o rollback, o REGISTER renovou em 59,30 s. [Evidências](docs/installation/v0.1.0-qualification-report.md#publicação-e-rollback-com-register)
+
+A CLI ganhou a atualização isolada do Alpha com verificação do bundle, do trio instalado, das unidades e do ledger de migrações. A prova de atualização e retorno pela CLI instalada segue pendente. [Contrato da atualização](docs/installation/unified-debian13.md#atualização-do-plano-administrativo)
+
 A VM de destino restaurou o snapshot com REGISTER, recusou o digest incorreto e a tentativa de provisionar um endpoint divergente e confirmou a renovação após a restauração e após o reboot. A imagem de backup permaneceu íntegra. [Prova e hashes](docs/installation/restored-clean-debian13.md#recuperação-do-register-gerenciado)
 
 A CLI ganhou executores empacotados para `backup`, `restore --apply` e `restore --recover` no fluxo Debian 13 QEMU isolado. Passaram as regressões Go, o detector de corridas da CLI e a compilação dos testes para Windows. A prova ponta a ponta da CLI instalada segue pendente. [Contrato operacional](docs/installation/restored-clean-debian13.md#executar-pela-cli-de-recuperação)

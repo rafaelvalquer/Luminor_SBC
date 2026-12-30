@@ -17,7 +17,6 @@ import (
 )
 
 const (
-	upgradeUnavailable     = "Operação de produção indisponível: falta interface homologada de upgrade"
 	releaseManifestSize    = 16 << 10
 	releaseArtifactSize    = 1 << 30
 	legacyPackageCount     = 7
@@ -52,16 +51,31 @@ type upgradeCheck struct {
 	Executor string `json:"executor"`
 }
 
-func upgradeCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
+func upgradeCommand(ctx, maintenanceContext context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
 	if len(args) == 0 {
-		return dependencyCommand(ctx, "upgrade", upgradeUnavailable, args, out, errOut, asJSON)
+		return dependencyCommand(ctx, "upgrade", "Informe --check ou --apply --alpha-only. Consulte --help.", args, out, errOut, asJSON)
 	}
-	return command(ctx, "upgrade", "--check --release-dir DIRETÓRIO --manifest-sha256 SHA256", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
+	const usage = "--check --release-dir DIRETÓRIO --manifest-sha256 SHA256\n" +
+		"       luminorctl [--json] upgrade --apply --alpha-only --release-dir ABS --manifest-sha256 SHA256"
+	return command(ctx, "upgrade", usage, args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
 		check := flags.Bool("check", false, "conferir o manifesto e os hashes da release local")
+		apply := flags.Bool("apply", false, "executar a atualização do plano administrativo")
+		alphaOnly := flags.Bool("alpha-only", false, "manter os pacotes de configuração, sinalização e mídia")
 		release := flags.String("release-dir", "", "diretório do bundle unificado")
 		sha := flags.String("manifest-sha256", "", "SHA-256 do manifesto obtido de fonte confiável")
 		return func(ctx context.Context, w io.Writer, jsonOutput bool) error {
 			digest, valid := releaseDigest(*sha)
+			set := make(map[string]bool)
+			flags.Visit(func(option *flag.Flag) { set[option.Name] = true })
+			if *apply {
+				if set["check"] || !*alphaOnly || !valid || !recoveryPath(*release) {
+					return usageError("informe --apply --alpha-only, --release-dir absoluto e --manifest-sha256 com 64 dígitos hexadecimais")
+				}
+				return executeAlphaUpgrade(maintenanceContext, w, jsonOutput, *release, digest)
+			}
+			if set["apply"] || set["alpha-only"] {
+				return usageError("use --apply e --alpha-only fora do modo --check")
+			}
 			if !*check || *release == "" || !valid {
 				return usageError("informe --check, --release-dir e --manifest-sha256 com 64 dígitos hexadecimais")
 			}
@@ -243,6 +257,10 @@ func readReleaseToolkit(data []byte) (map[string]bool, error) {
 }
 
 func verifyUpgradeRelease(ctx context.Context, directory string, expected [sha256.Size]byte) (int, error) {
+	return verifyUpgradeReleaseTo(ctx, directory, expected, "")
+}
+
+func verifyUpgradeReleaseTo(ctx context.Context, directory string, expected [sha256.Size]byte, stage string) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
@@ -288,11 +306,8 @@ func verifyUpgradeRelease(ctx context.Context, directory string, expected [sha25
 		}
 	}
 	for _, entry := range entries {
-		if entry.name == toolkitManifest {
-			continue
-		}
 		if entry.name == packageManifest {
-			data, err := readReleaseManifest(ctx, root, entry.name, entry.sum)
+			data, err := readReleaseManifest(ctx, root, packageManifest, entry.sum)
 			if err != nil {
 				return 0, err
 			}
@@ -300,15 +315,38 @@ func verifyUpgradeRelease(ctx context.Context, directory string, expected [sha25
 			if err != nil {
 				return 0, err
 			}
+			break
+		}
+	}
+	var selected map[string]bool
+	if stage != "" {
+		selected, err = alphaStagePackageFiles(packages)
+		if err != nil {
+			return 0, err
+		}
+	}
+	for _, entry := range entries {
+		if entry.name == toolkitManifest || entry.name == packageManifest {
 			continue
 		}
-		if err := verifyReleaseArtifact(ctx, root, entry, &remaining); err != nil {
+		if entry.name == "alpha.tar.gz" && stage != "" {
+			err = stageReleaseArtifact(ctx, root, entry, &remaining, stage)
+		} else {
+			err = verifyReleaseArtifact(ctx, root, entry, &remaining)
+		}
+		if err != nil {
 			return 0, err
 		}
 	}
 	for _, entry := range packages {
+		filename := entry.name
 		entry.name = "packages/" + entry.name
-		if err := verifyReleaseArtifact(ctx, root, entry, &remaining); err != nil {
+		if selected[filename] {
+			err = stageReleaseArtifact(ctx, root, entry, &remaining, stage)
+		} else {
+			err = verifyReleaseArtifact(ctx, root, entry, &remaining)
+		}
+		if err != nil {
 			return 0, err
 		}
 	}
@@ -327,8 +365,12 @@ func readReleaseManifest(ctx context.Context, root *os.File, name string, expect
 }
 
 func verifyReleaseArtifact(ctx context.Context, root *os.File, entry releaseEntry, remaining *int64) error {
+	return copyVerifiedReleaseArtifact(ctx, root, entry, remaining, io.Discard)
+}
+
+func copyVerifiedReleaseArtifact(ctx context.Context, root *os.File, entry releaseEntry, remaining *int64, destination io.Writer) error {
 	hash := sha256.New()
-	count, err := copyReleaseFile(ctx, root, entry.name, hash, *remaining)
+	count, err := copyReleaseFile(ctx, root, entry.name, io.MultiWriter(destination, hash), *remaining)
 	if err != nil {
 		return err
 	}
