@@ -1,5 +1,7 @@
 # Estado do projeto
 
+No boot de persistência da Hostinger, a candidata `c2c15fee` confirmou Standard SRTP sobre mTLS, re-INVITE e áudio autenticado nas duas pernas. O rollback recuperou a revisão 6 e uma nova chamada W2 passou. [Standard, rollback e W2](docs/installation/v0.1.0-qualification-report.md#standard-srtp-de-c2c15fee-após-reboot)
+
 Na Hostinger, o reboot de `c2c15fee` preservou o volume, as configurações, os journals, o histórico e a revisão 6. Uma nova chamada W2 PCMA passou com áudio bilateral e ambos os relays terminaram vazios. O Console consultou a chamada anterior ao reboot. [Persistência e índices](docs/installation/v0.1.0-qualification-report.md#persistência-de-c2c15fee-após-reboot-na-hostinger)
 
 Na Hostinger, uma chamada PCMA em `c2c15fee` confirmou a transição de sessões `0 → 1 → 0`, a identidade do relay W2 e a progressão dos pacotes no Console 2.0. Áudio, BYE, CDR e Ladder também passaram. [Chamada ativa e índices](docs/installation/v0.1.0-qualification-report.md#chamada-ativa-e-telemetria-na-hostinger)
