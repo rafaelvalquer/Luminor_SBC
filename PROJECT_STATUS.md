@@ -32,6 +32,8 @@ O mesmo arquivo passou backup, recusa do digest incorreto, restauração em Debi
 
 A cópia local de `096f7a68` reuniu os dois SBOMs, o inventário da VM instalada por SSH e o arquivo com 32 pacotes. A auditoria verificou os hashes, as licenças e 509 identidades Debian instaladas. [Arquivo e inventário](docs/installation/v0.1.0-qualification-report.md#arquivo-de-distribuição-e-inventário-instalado-do-pcma2)
 
+O preflight local aceitou o trio PCMA2 e recusou o arquivo de teste que misturava o RTPengine anterior com os outros dois pacotes PCMA2. A conferência entre `b6216561` e `096f7a68` mostrou 29 pacotes idênticos e manteve o Alpha com o mesmo hash. [Comparação e controle negativo](docs/installation/v0.1.0-qualification-report.md#arquivo-de-distribuição-e-inventário-instalado-do-pcma2)
+
 No ensaio por SSH com `096f7a68`, o Console acompanhou a chamada ativa e o Ryzen confirmou HMR, reescrita numérica, mídia bilateral e rollback para a revisão 1. A primeira execução registrou HTTP 503 no login da etapa HMR. A repetição passou e preservou o mesmo inventário Debian. A causa do 503 segue aberta. [Console e rollback](docs/installation/v0.1.0-qualification-report.md#instalação-por-ssh-console-e-rollback-no-pcma2)
 
 A Hostinger confirmou por SSH 101.880 MiB livres na raiz e 31.605 MiB livres no ext4 de observabilidade. A W2 v5 está ativa. O ensaio externo da PCMA2 aguarda a autorização de transferência e instalação desse manifesto. [Preflight em leitura](docs/installation/v0.1.0-qualification-report.md#prontidão-da-hostinger-para-o-pcma2)
