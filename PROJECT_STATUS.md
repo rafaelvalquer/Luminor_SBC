@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A candidata `eae1ce39` recusou uma origem e um destino fora da política SIP no enlace com a Lightsail. As respostas 403 e 404 receberam ACK e a captura registrou zero INVITEs de egresso até a chamada autorizada. O controle completou com áudio e histórico. [Política SIP e índices](docs/installation/v0.1.0-qualification-report.md#controles-de-origem-e-destino-sip-por-wireguard)
+
 O Console de `eae1ce39` abriu externamente a chamada G.729 originada na Lightsail e mostrou CDR, Ladder e as duas tentativas W2. Passaram criação de contas, RBAC, TOTP e revogação. A Hostinger manteve a implantação 48 na revisão 6. [Console e índices](docs/installation/v0.1.0-qualification-report.md#console-e-acesso-administrativo-na-candidata-eae1ce39)
 
 A chamada da Lightsail via WireGuard passou failover SIP 503 e transcodificação PCMA ↔ G.729 na Hostinger. A alternativa confirmou um diálogo, com duas tentativas W2 e áudio nos dois sentidos. O rollback restaurou a revisão 6, e a chamada PCMA de controle passou. [Failover e índices](docs/installation/v0.1.0-qualification-report.md#failover-pcma-e-g729-por-wireguard)
