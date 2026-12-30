@@ -1,6 +1,8 @@
 # Estado do projeto
 
-O Doctor corrigido classificou as duas instâncias RC.2 fora de escopo como `SKIPPED` na comparação com o binário instalado na Hostinger. A regressão preservou `FAIL` para uma instância configurada e parada. A correção aguarda empacotamento e ativação. [Correção e índices](docs/installation/v0.1.0-qualification-report.md#correção-do-escopo-rc2-no-doctor)
+A candidata `eae1ce39` está ativa na Hostinger. O ciclo de upgrade, rollback e reaplicação do Doctor preservou a revisão 6 e as engines. A chamada W2 passou depois da reaplicação. A distribuição e os SBOMs foram reproduzidos. [Pacote e ativação](docs/installation/v0.1.0-qualification-report.md#candidata-eae1ce39-com-a-correção-do-doctor)
+
+O Doctor corrigido classificou as duas instâncias RC.2 fora de escopo como `SKIPPED` na comparação com o binário instalado na Hostinger. A regressão preservou `FAIL` para uma instância configurada e parada. A correção foi empacotada e ativada em `eae1ce39`. [Correção e índices](docs/installation/v0.1.0-qualification-report.md#correção-do-escopo-rc2-no-doctor)
 
 Na Hostinger, o Console de `b84b7053` passou criação de contas, RBAC, TOTP, revogação e Packet Capture autenticado. O Diagnostics Toolkit e o bundle da CLI passaram; o Doctor classificou como inconclusivas as duas instâncias RC.2 fora de escopo. [Administração e captura](docs/installation/v0.1.0-qualification-report.md#administração-e-packet-capture-em-b84b7053-na-hostinger) · [Diagnóstico](docs/installation/v0.1.0-qualification-report.md#diagnostics-toolkit-em-b84b7053-na-hostinger)
 
@@ -20,7 +22,7 @@ A candidata `b84b7053` passou backup, restauração em Debian limpo e reboot no 
 
 Na Hostinger, `b84b7053` manteve a chamada durante 8,48 s de parada administrativa, recusou rascunho inválido com mídia ativa e confirmou SIP 403/404 sem egresso. Os rollbacks recuperaram a revisão 6. [Continuidade e controles SIP](docs/installation/v0.1.0-qualification-report.md#continuidade-e-controles-sip-em-b84b7053)
 
-A Hostinger está no manifesto `b84b7053` com Alpha `739e57ce`. Os dois incidentes RC.2 foram encerrados por saída de escopo e o Console confirmou a mudança. A revisão 6, o histórico e as engines foram preservados, e a nova chamada W2 PCMA passou. [Pacote, migração e ativação](docs/installation/v0.1.0-qualification-report.md#composição-b84b7053-com-a-correção-do-health-intelligence)
+Na atualização anterior, a Hostinger recebeu o manifesto `b84b7053` com Alpha `739e57ce`. Os dois incidentes RC.2 foram encerrados por saída de escopo e o Console confirmou a mudança. A revisão 6, o histórico e as engines foram preservados, e a nova chamada W2 PCMA passou. [Pacote, migração e ativação](docs/installation/v0.1.0-qualification-report.md#composição-b84b7053-com-a-correção-do-health-intelligence)
 
 A correção do Health Intelligence distingue instâncias RC.2 fora de escopo e conserva a evidência dos incidentes encerrados. O checkpoint v2 preserva o arquivo legado para o rollback do Alpha. A correção foi empacotada em `b84b7053` e verificada na VM e na Hostinger. [Política e compatibilidade](docs/development/call-health-intelligence.md#instâncias-rc2-fora-de-escopo)
 

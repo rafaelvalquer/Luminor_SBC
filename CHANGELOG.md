@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## v0.1.0 · candidata Standard/W2 eae1ce39
+
+- Alinha o Doctor ao escopo de RC.2. A VPS completou atualização, rollback, reaplicação e uma chamada W2 com a revisão dual 6 preservada. [Pacote, SBOMs e ativação](docs/installation/v0.1.0-qualification-report.md#candidata-eae1ce39-com-a-correção-do-doctor)
+
 ## v0.1.0 · candidata Standard/W2 b84b7053
 
 - Corrige a classificação de instâncias opcionais RC.2 desligadas e preserva o histórico no novo checkpoint. A Hostinger manteve a revisão 6 e as engines durante a atualização do Alpha. A chamada PCMA de controle passou. [Pacote, SBOMs e ativação](docs/installation/v0.1.0-qualification-report.md#composição-b84b7053-com-a-correção-do-health-intelligence)
