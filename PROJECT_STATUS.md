@@ -2,6 +2,8 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+O compilador empacotado em `91ac0f0b` aceitou os perfis RTP/AVP de conversão SIP INFO ↔ RFC 4733 e recusou os equivalentes com SDES. A chamada de bancada com origem corrigida chegou ao ACK. A coleta de áudio depende da repetição com os tons de referência no executor. [Contrato e evidências DTMF](docs/installation/v0.1.0-qualification-report.md#contrato-dtmf-no-manifesto-91ac0f0b)
+
 A candidata dual `91ac0f0b` passou PCMA ↔ G.722 e PCMU ↔ G.722, com oito reofertas, RTP e RTCP no Ryzen. O executor recuperou a configuração publicada após interromper um rollback e concluiu o rollback seguinte com uma chamada PCMA. [Prova de mídia e recuperação](docs/installation/v0.1.0-qualification-report.md#g722-no-manifesto-91ac0f0b)
 
 A cópia Windows do manifesto dual `91ac0f0b` passou a verificação dos quatro índices internos, dos 32 pacotes nos dois SBOMs e dos avisos de licença contidos nos três pacotes próprios. [Auditoria da entrega](docs/installation/v0.1.0-qualification-report.md#auditoria-da-cópia-windows-da-candidata-dual)
