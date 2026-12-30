@@ -102,6 +102,14 @@ O arquivo de distribuição de `04a1fa65` tem SHA-256 `7f2cf71bfe0643d4b350b314b
 
 O ensaio de `04a1fa65` chegou à validação do launcher com REGISTER ativo. O launcher exige que o artefato tenha o mesmo modo REGISTER da instalação. O instalador Alpha agora verifica o artefato ativo como `opensips`, com as opções de mídia e observabilidade da unidade de sinalização. A revisão independente testou a seleção do artefato, a lista de variáveis e a propagação de erro do systemd. O índice da execução anterior tem SHA-256 `0bee874bf406024f7cf3990e60e27d47dd68e8e790f25c7d05fe10b92c658e4a`. O novo ensaio usa `56ab8ff9` e `ccd5d126` em `LuminorP7Recovery:/root/luminor-p7/v010-alpha-upgrade-e2e-r6.FnFjEI/evidence.6Dwwai`.
 
+#### Prova da atualização Alpha instalada
+
+Em Debian 13 QEMU isolado no Ryzen, a CLI instalada atualizou o Alpha de `528c849d` para `135b56d2` e voltou a `528c849d`. O processo da Management API usou o executável de cada revisão selecionada. Os dois comandos retornaram zero. Um template operacional divergente e um ledger Goose alterado receberam código 69. Os PIDs do OpenSIPS, dos dois relays e do PostgreSQL permaneceram iguais nos controles, na atualização e no retorno. O registrador sintético respondeu aos dois ciclos SIP 401 → 200, com renovação em 59,94 s e zero descartes no kernel. Host e guest retornaram zero.
+
+O índice `LuminorP7Recovery:/root/luminor-p7/v010-alpha-upgrade-e2e-r6.FnFjEI/evidence.6Dwwai/SHA256SUMS` tem SHA-256 `9b1ae6960dfec6da61767a564c63ba0f343726eb20fb862dcb6b3e840635ac63`. O manifesto interno do destino é `ccd5d12628662ea90fbe2b355e169de27266aa5adda96a86c00bfbcb74c668a0`.
+
+A cópia interna em `D:/Projetos/Luminor_SBC/.worktrees/v010-release-alpha-ccd5d126` contém o arquivo de distribuição, o SBOM CycloneDX 1.5, os avisos de licença e a procedência dos schemas. As duas gerações do arquivo e do SBOM foram idênticas. O arquivo tem SHA-256 `da92b521e788166f074f73c482662926fc42c290ddb743be7cd0ce1a4b93635c`, o SBOM tem `b2334d59927a99960aa80f74ca12589510ed353d6c1ed3026bbd011f7a01200e` e o índice local tem `2281d768a3bf3737facfcede4f7671f6bf1cb4f15e28ec7d921c6d0da17d97e6`.
+
 Para retornar no par verificado, use o instalador corrigido e indique o commit e o diretório extraído do Alpha anterior. Confira o HTTP local, a revisão no Console e a projeção das chamadas no histórico. A compatibilidade da atualização e do retorno entre `91ac0f0b` e `12762952` foi verificada com o mesmo schema e uma chamada PCMA ativa. [Ciclo instalado e resultados](v0.1.0-qualification-report.md#atualização-do-alpha-com-observabilidade-standard)
 
 ### Atualização dos pacotes W2
