@@ -100,6 +100,8 @@ O diagnóstico seguinte identificou a comparação da documentação que o `dpkg
 
 O arquivo de distribuição de `04a1fa65` tem SHA-256 `7f2cf71bfe0643d4b350b314bba40c10ef72228bedce4a4f5d4853f3f1a0f5c8`. O SBOM CycloneDX 1.5 foi reproduzido byte a byte com SHA-256 `6c50f6a12ce2b68ff8f65d789dc95ac7cbe2e0f67ff8232266d57ee5f6d0c323`. O índice `LuminorP7Recovery:/root/luminor-p7/v010-alpha-upgrade-e2e-r4.C7QKIm/distribution/SHA256SUMS` conferiu com SHA-256 `8c9574a2a4d2cf9da2391e09f909169e421993668e9052f7265417fc2f136a20`.
 
+O ensaio de `04a1fa65` chegou à validação do launcher com REGISTER ativo. O launcher exige que o artefato tenha o mesmo modo REGISTER da instalação. O instalador Alpha agora verifica o artefato ativo como `opensips`, com as opções de mídia e observabilidade da unidade de sinalização. A revisão independente testou a seleção do artefato, a lista de variáveis e a propagação de erro do systemd. O índice da execução anterior tem SHA-256 `0bee874bf406024f7cf3990e60e27d47dd68e8e790f25c7d05fe10b92c658e4a`. O novo ensaio usa `56ab8ff9` e `ccd5d126` em `LuminorP7Recovery:/root/luminor-p7/v010-alpha-upgrade-e2e-r6.FnFjEI/evidence.6Dwwai`.
+
 Para retornar no par verificado, use o instalador corrigido e indique o commit e o diretório extraído do Alpha anterior. Confira o HTTP local, a revisão no Console e a projeção das chamadas no histórico. A compatibilidade da atualização e do retorno entre `91ac0f0b` e `12762952` foi verificada com o mesmo schema e uma chamada PCMA ativa. [Ciclo instalado e resultados](v0.1.0-qualification-report.md#atualização-do-alpha-com-observabilidade-standard)
 
 ### Atualização dos pacotes W2

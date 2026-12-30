@@ -186,6 +186,28 @@ if [[ -e /usr/lib/luminor/sbc/b2b-fixed-g722-v5.sha256 ]] &&
     exit 69
 fi
 paired_runtime=0
+validate_signaling_launcher() {
+    local validator_user=nobody assignment raw_environment
+    if ((registrant)); then
+        local -a signaling_environment=() validation_environment=()
+        raw_environment=$(systemctl show -P Environment luminor-sbc-signaling.service) || return
+        read -r -a signaling_environment <<<"$raw_environment"
+        for assignment in "${signaling_environment[@]}"; do
+            case $assignment in
+                LUMINOR_W2_STANDARD_AFFINITY=*|LUMINOR_RTCP_W2_DEFERRED=*|\
+                LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=*|LUMINOR_OBSERVABILITY_STORAGE=*|\
+                LUMINOR_SIP_LADDER_BIND_CONTEXT=*|LUMINOR_SBC_SIP_METRICS=*|LUMINOR_SBC_SIP_METRICS_INTAKE=*)
+                    validation_environment+=("$assignment") ;;
+            esac
+        done
+        runuser -u opensips -- env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 \
+            "${validation_environment[@]}" \
+            "$launcher" --check /etc/luminor/sbc/opensips.cfg
+        return
+    fi
+    if id luminor-agent >/dev/null 2>&1; then validator_user=luminor-agent; fi
+    runuser -u "$validator_user" -- "$launcher" --check /usr/share/luminor/sbc/examples/opensips.cfg
+}
 if [[ -n $runtime_kind || -e $launcher_manifest || -L $launcher_manifest ||
       -e $engine_dir/runtime-sha256.txt || -L $engine_dir/runtime-sha256.txt ||
       -e $engine_dir/opensips || -L $engine_dir/opensips ]] ||
@@ -204,9 +226,7 @@ if [[ -n $runtime_kind || -e $launcher_manifest || -L $launcher_manifest ||
         echo 'O launcher OpenSIPS instalado diverge do pacote de configuração.' >&2
         exit 69
     fi
-    validator_user=nobody
-    if id luminor-agent >/dev/null 2>&1; then validator_user=luminor-agent; fi
-    runuser -u "$validator_user" -- "$launcher" --check /usr/share/luminor/sbc/examples/opensips.cfg
+    validate_signaling_launcher
     paired_runtime=1
 fi
 if ((ng_identity_runtime && !paired_runtime)); then
@@ -218,9 +238,7 @@ if ((ng_identity_runtime && !paired_runtime)); then
         echo 'O launcher OpenSIPS instalado diverge do pacote de configuração de identidade NG.' >&2
         exit 69
     fi
-    validator_user=nobody
-    if id luminor-agent >/dev/null 2>&1; then validator_user=luminor-agent; fi
-    runuser -u "$validator_user" -- "$launcher" --check /usr/share/luminor/sbc/examples/opensips.cfg
+    validate_signaling_launcher
 fi
 
 if ! command -v pg_lsclusters >/dev/null || [[ ! -d /etc/postgresql/17/main ]]; then
