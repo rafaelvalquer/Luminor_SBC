@@ -2,6 +2,8 @@
 
 Em `676f10f1`, a VM no Ryzen confirmou a recusa de uma segunda chamada PCMA ↔ Opus com quota de uma sessão W2. A tentativa recebeu SIP 503 e foi registrada como `transcoding_quota`. A chamada original manteve áudio e RTCP. Após o BYE, o segundo tronco completou uma nova chamada e o rollback restaurou a revisão inicial. [Quota e evidências](docs/installation/v0.1.0-qualification-report.md#quota-e-readmissão-na-composição-676f10f1)
 
+O REGISTER por socket Unix passou em Debian 13 isolado no Ryzen. Com NSS pareado, a identidade dinâmica leu o schema dedicado e outro usuário recebeu recusa peer. O OpenSIPS registrou e renovou em 59,26 s, com PostgreSQL sem listener TCP. O ensaio usou provisionamento e unidade descartáveis. [REGISTER e evidências](docs/installation/v0.1.0-qualification-report.md#register-e-renovação-por-socket-unix-no-ryzen)
+
 O compilador passou a gerar REGISTER por socket Unix local com opção explícita. As regressões conferiram o hash da simulação, a observabilidade e a saída legada. [Compilação e escopo](docs/installation/v0.1.0-qualification-report.md#compilação-do-registrante-por-socket-unix)
 
 O par opcional para REGISTER passou no empacotamento, no preflight e na simulação APT sem rede nem download em Debian 13. O bundle anterior conservou o digest `676f10f1`. [Driver e evidências](docs/installation/v0.1.0-qualification-report.md#driver-postgresql-na-preparação-do-register)

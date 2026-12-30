@@ -6,7 +6,7 @@ ao final dela.
 
 ## Hipótese atual
 
-**REGISTER e PostgreSQL local.** O par de pacotes passou no preflight e na simulação offline. O compilador passou a renderizar o DSN Unix sem credencial no artefato. O próximo resultado dependente é a prova do driver, do acesso restrito e da renovação real na VM Ryzen. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. [Compilação](installation/v0.1.0-qualification-report.md#compilação-do-registrante-por-socket-unix)
+**REGISTER e PostgreSQL local.** O par de pacotes passou no preflight e na simulação offline. O compilador preservou a saída legada e passou a renderizar o DSN Unix. A prova no Ryzen confirmou leitura pelo usuário dinâmico com NSS pareado, recusa de outro UID, registro e renovação em 59,26 s. O próximo recorte funcional é integrar o provisionamento protegido, o modo do launcher e o contrato de publicação e restauração. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. [REGISTER e índice](installation/v0.1.0-qualification-report.md#register-e-renovação-por-socket-unix-no-ryzen)
 
 **Quota de transcodificação em 676f10f1.** Na VM Ryzen, uma chamada PCMA ↔ Opus ocupou a vaga W2. A segunda recebeu SIP 503 e `transcoding_quota` no histórico, com a mídia da primeira preservada. A vaga foi reutilizada após BYE e o rollback passou. Os baselines de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo recorte é integrar o REGISTER de saída ao empacotamento e à operação gerenciada. [Quota e evidências](installation/v0.1.0-qualification-report.md#quota-e-readmissão-na-composição-676f10f1)
 
