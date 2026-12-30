@@ -1,5 +1,7 @@
 # Estado do projeto
 
+Na Hostinger, a candidata `c2c15fee` confirmou a gravação de CDR, roteamento e RTCP no ext4 dedicado e a correlação com o PostgreSQL e o Ladder a partir da captura PCMA roteada. [Preflight, correlação e índice](docs/installation/v0.1.0-qualification-report.md#correlação-p7-no-ext4-da-hostinger)
+
 O manifesto `c2c15fee` passou backup, recusa do digest incorreto, restauração em Debian 13 limpo e reboot no Ryzen. Passaram as chamadas Standard SRTP e W2 PCMU ↔ G.729 nos dois boots do destino. Os relays terminaram vazios e as 501 identidades Debian coincidiram com o inventário da candidata. [Recuperação e hashes](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-c2c15fee)
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
