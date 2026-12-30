@@ -1,5 +1,7 @@
 # Estado do projeto
 
+Na Hostinger, o reboot de `c2c15fee` preservou o volume, as configurações, os journals, o histórico e a revisão 6. Uma nova chamada W2 PCMA passou com áudio bilateral e ambos os relays terminaram vazios. O Console consultou a chamada anterior ao reboot. [Persistência e índices](docs/installation/v0.1.0-qualification-report.md#persistência-de-c2c15fee-após-reboot-na-hostinger)
+
 Na Hostinger, uma chamada PCMA em `c2c15fee` confirmou a transição de sessões `0 → 1 → 0`, a identidade do relay W2 e a progressão dos pacotes no Console 2.0. Áudio, BYE, CDR e Ladder também passaram. [Chamada ativa e índices](docs/installation/v0.1.0-qualification-report.md#chamada-ativa-e-telemetria-na-hostinger)
 
 O Console 2.0 de `c2c15fee` passou acesso pelo túnel SSH, login, consulta de CDR, SIP Ladder, Routing Trace e revogação após logout na Hostinger. Os 17 arquivos servidos conferiram com a distribuição. [Console e hashes](docs/installation/v0.1.0-qualification-report.md#console-20-da-candidata-na-hostinger)
