@@ -6,7 +6,7 @@ O código do Console 2.0 passou a mostrar o método DTMF de cada perfil, incluin
 
 O manifesto `91ac0f0b` passou NAT IPv4 com SIP e mídia anunciados em endereços distintos do bind. As três chamadas confirmaram publicação, mudança de listener e rollback, com RTP/RTCP bilateral, SIP Ladder completo, firewall preservado e zero sessões nos dois relays. [Prova NAT no Ryzen](docs/installation/v0.1.0-qualification-report.md#nat-ipv4-no-manifesto-91ac0f0b)
 
-O compilador empacotado em `91ac0f0b` aceitou os perfis RTP/AVP de conversão SIP INFO ↔ RFC 4733 e recusou os equivalentes com SDES. A chamada de bancada com origem corrigida chegou ao ACK. A coleta de áudio depende da repetição com os tons de referência no executor. [Contrato e evidências DTMF](docs/installation/v0.1.0-qualification-report.md#contrato-dtmf-no-manifesto-91ac0f0b)
+O compilador empacotado em `91ac0f0b` aceitou os perfis RTP/AVP de conversão SIP INFO ↔ RFC 4733 e recusou os equivalentes com SDES. A VM aprovou as chamadas com SIP INFO no chamador e no tronco, mTLS, áudio PCMA, dígitos 5/120 ms e 9/240 ms e rollback. [Conversão e evidências DTMF](docs/installation/v0.1.0-qualification-report.md#conversão-dtmf-instalada-no-manifesto-91ac0f0b)
 
 A candidata dual `91ac0f0b` passou PCMA ↔ G.722 e PCMU ↔ G.722, com oito reofertas, RTP e RTCP no Ryzen. O executor recuperou a configuração publicada após interromper um rollback e concluiu o rollback seguinte com uma chamada PCMA. [Prova de mídia e recuperação](docs/installation/v0.1.0-qualification-report.md#g722-no-manifesto-91ac0f0b)
 
