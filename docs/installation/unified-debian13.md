@@ -536,16 +536,16 @@ Use o caminho absoluto de `luminor-w2-v5/bundle` em `--release-dir` e o segundo 
 
 ## Verificar a candidata Standard/W2
 
-A distribuição de bancada `91ac0f0b` contém os 32 pacotes Debian e os utilitários de recuperação. Os SBOMs CycloneDX de distribuição e da imagem instalada acompanham o arquivo como documentos separados. Obtenha o pacote e os digests pelo canal autorizado. Execute a verificação a partir do diretório que contém o arquivo. [Candidata, hashes e evidências](v0.1.0-qualification-report.md#candidata-standardw2-com-routing-manager-v2)
+A candidata `b84b7053` contém os 32 pacotes Debian e os utilitários de recuperação. Os SBOMs CycloneDX de distribuição e da instalação na Hostinger acompanham o arquivo. Obtenha o pacote e os digests pelo canal autorizado e execute a verificação no diretório que contém o arquivo. [Candidata, hashes e evidências](v0.1.0-qualification-report.md#composição-b84b7053-com-a-correção-do-health-intelligence)
 
 ```bash
 (
   set -euo pipefail
   arquivo=luminor-sbc-v0.1.0-lab.tar.gz
   destino=luminor-standard-w2
-  manifesto=91ac0f0b3b03d0e7a8d2bdc9c006cd1dc4e498a16909bbb6965570e8ea21c217
+  manifesto=b84b70534db88d48b737f28a7a780f889f2c9efb0b11d15e76e5be385e38ec79
   printf '%s  %s\n' \
-    557433c6644fce8de869b1f6c2d6a8b10e1c42dc34f7886422ff4c46a4897556 "$arquivo" |
+    df0cb68af04779e8b9804f6539f3cea6585bcd44cea8be0f26a0b74339f82670 "$arquivo" |
     sha256sum --strict -c -
   mkdir -- "$destino"
   tar -xzf "$arquivo" -C "$destino"
@@ -558,7 +558,9 @@ A distribuição de bancada `91ac0f0b` contém os 32 pacotes Debian e os utilit�
 )
 ```
 
-O bloco acima aprovou a cópia local da candidata. Um arquivo inválido retornou código 1 antes de criar o diretório de destino. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-dual-91ac0f0b-guide.9M10i74p/SHA256SUMS` tem digest `beed475fa5d0726263e52acb3d17358e0749cee28109fe17829aaa87b41aea59`.
+O bloco acima conferiu o pacote `b84b7053` e recusou um arquivo inválido com código 1 antes de criar o destino. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-b84b-guide.dxB4gq/SHA256SUMS` tem SHA-256 `94d9c50e16478452e54ee0788f67598093baa2ce29b159d5a462b113937d633d`.
+
+Para a candidata anterior `91ac0f0b`, use `manifesto=91ac0f0b3b03d0e7a8d2bdc9c006cd1dc4e498a16909bbb6965570e8ea21c217` e SHA-256 do arquivo `557433c6644fce8de869b1f6c2d6a8b10e1c42dc34f7886422ff4c46a4897556`. O índice da prova anterior em `LuminorP7Recovery:/root/luminor-p7/v010-dual-91ac0f0b-guide.9M10i74p/SHA256SUMS` tem digest `beed475fa5d0726263e52acb3d17358e0749cee28109fe17829aaa87b41aea59`.
 
 Para verificar a candidata `be0404a1` com a correção do Console, use o mesmo bloco no diretório desse arquivo. Substitua `manifesto` por `be0404a1a2c3c1bfc117ef9d4ddb25e9dbcb53271205285777c2bc1c453ee8f2` e o SHA-256 de `"$arquivo"` por `7ea956397e4764da31583ffcbdcba01d4931ef369951b7624b047f6d09fc20cf`. A execução com esses valores conferiu os índices e recusou um arquivo inválido antes de extrair. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-dual-be0404a1-guide.3EuzE9/SHA256SUMS` tem SHA-256 `78cd869f54f449c8a2eebc40680f47f1d6790ec820619811a0a071ad5005508c`. [Candidata do Console](v0.1.0-qualification-report.md#candidata-standardw2-com-modos-dtmf-no-console)
 

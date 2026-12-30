@@ -1,5 +1,7 @@
 # Estado do projeto
 
+Na Hostinger, `b84b7053` manteve a chamada durante 8,48 s de parada administrativa, recusou rascunho inválido com mídia ativa e confirmou SIP 403/404 sem egresso. Os rollbacks recuperaram a revisão 6. [Continuidade e controles SIP](docs/installation/v0.1.0-qualification-report.md#continuidade-e-controles-sip-em-b84b7053)
+
 A Hostinger está no manifesto `b84b7053` com Alpha `739e57ce`. Os dois incidentes RC.2 foram encerrados por saída de escopo e o Console confirmou a mudança. A revisão 6, o histórico e as engines foram preservados, e a nova chamada W2 PCMA passou. [Pacote, migração e ativação](docs/installation/v0.1.0-qualification-report.md#composição-b84b7053-com-a-correção-do-health-intelligence)
 
 A correção do Health Intelligence distingue instâncias RC.2 fora de escopo e conserva a evidência dos incidentes encerrados. O checkpoint v2 preserva o arquivo legado para o rollback do Alpha. A correção foi empacotada em `b84b7053` e verificada na VM e na Hostinger. [Política e compatibilidade](docs/development/call-health-intelligence.md#instâncias-rc2-fora-de-escopo)
