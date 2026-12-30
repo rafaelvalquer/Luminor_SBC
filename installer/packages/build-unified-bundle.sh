@@ -36,7 +36,7 @@ for package in "${deb_files[@]}"; do
             exit 1
         fi
     fi
-    found[$name]=1
+    found[$name]=$package
 done
 for name in "${core[@]}"; do
     if [[ ! ${found[$name]+seen} ]]; then
@@ -52,7 +52,39 @@ if ((tls_count != 0 && tls_count != ${#tls[@]})); then
     printf 'OpenSIPS TLS packages must be supplied as a complete set\n' >&2
     exit 1
 fi
-if ((${#found[@]} != ${#core[@]} + ${#diagnostics[@]} + tls_count)); then
+postgres_count=0
+if [[ ${found[opensips-postgres-module]+seen} != ${found[postgresql-client]+seen} ]]; then
+    printf 'OpenSIPS PostgreSQL packages must include both the driver and the PostgreSQL client metapackage\n' >&2
+    exit 1
+fi
+if [[ ${found[opensips-postgres-module]+seen} ]]; then
+    postgres_client_deb=${found[postgresql-client]}
+    [[ $(dpkg-deb -f "$postgres_client_deb" Version) == 17+278+deb13u1 &&
+       $(dpkg-deb -f "$postgres_client_deb" Architecture) == all &&
+       $(dpkg-deb -f "$postgres_client_deb" Depends) == postgresql-client-17 ]] || {
+        printf 'PostgreSQL client metapackage must match the Debian 13 PostgreSQL 17 release\n' >&2
+        exit 1
+    }
+    postgres_deb=${found[opensips-postgres-module]}
+    opensips_version=$(dpkg-deb -f "${found[opensips]}" Version)
+    dependencies=$(dpkg-deb -f "$postgres_deb" Depends | tr ',' '\n' |
+        sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    if [[ $(dpkg-deb -f "$postgres_deb" Version) != "$opensips_version" ||
+          $(dpkg-deb -f "$postgres_deb" Architecture) != amd64 ||
+          $(grep -Fxc -- "opensips (= $opensips_version)" <<< "$dependencies") != 1 ]] ||
+       ! dpkg-deb -c "$postgres_deb" | awk '
+           $6 == "./usr/lib/x86_64-linux-gnu/opensips/modules/db_postgres.so" {
+               if ($1 !~ /^-/ || $3 <= 0 || NF != 6) invalid = 1
+               entries++
+           }
+           END {exit (invalid || entries != 1)}
+       '; then
+        printf 'OpenSIPS PostgreSQL package must match the amd64 core and contain db_postgres.so\n' >&2
+        exit 1
+    fi
+    postgres_count=2
+fi
+if ((${#found[@]} != ${#core[@]} + ${#diagnostics[@]} + tls_count + postgres_count)); then
     printf 'Unexpected Debian package inventory\n' >&2
     exit 1
 fi

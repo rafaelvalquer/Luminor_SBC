@@ -150,6 +150,11 @@ for file in "$work/packages/"*.deb; do
 done
 required=(opensips opensips-auth-modules luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-cdr-spool luminor-sbc-sip-trace)
 for package in "${required[@]}"; do [[ ${packages[$package]+seen} ]] || die "release lacks $package"; done
+[[ ${packages[opensips-postgres-module]+seen} == ${packages[postgresql-client]+seen} ]] ||
+    die 'OpenSIPS PostgreSQL packages must include both the driver and the PostgreSQL client metapackage'
+if [[ ${packages[opensips-postgres-module]+seen} ]]; then
+    required+=(opensips-postgres-module postgresql-client)
+fi
 declare -A tls_modules=(
     [opensips-tls-module]=proto_tls.so
     [opensips-tls-openssl-module]=tls_openssl.so
@@ -276,6 +281,22 @@ if ((tls_count)); then
         [[ -s $module && -f $module && $(realpath -e -- "$module") == "$module" ]] ||
             die "OpenSIPS TLS package $package lacks its runtime module"
     done
+fi
+if [[ ${packages[opensips-postgres-module]+seen} ]]; then
+    postgres_client_deb=${packages[postgresql-client]}
+    [[ $(dpkg-deb -f "$postgres_client_deb" Version) == 17+278+deb13u1 &&
+       $(dpkg-deb -f "$postgres_client_deb" Architecture) == all &&
+       $(dpkg-deb -f "$postgres_client_deb" Depends) == postgresql-client-17 ]] ||
+        die 'PostgreSQL client metapackage must match the Debian 13 PostgreSQL 17 release'
+    postgres_deb=${packages[opensips-postgres-module]}
+    [[ $(dpkg-deb -f "$postgres_deb" Version) == "$opensips_version" &&
+       $(dpkg-deb -f "$postgres_deb" Architecture) == amd64 ]] &&
+        has_exact_dependency "$postgres_deb" opensips "$opensips_version" ||
+        die 'OpenSIPS PostgreSQL package must match the amd64 core version'
+    dpkg-deb -x "$postgres_deb" "$work/opensips-postgres-module"
+    module=$work/opensips-postgres-module/usr/lib/x86_64-linux-gnu/opensips/modules/db_postgres.so
+    [[ -s $module && -f $module && $(realpath -e -- "$module") == "$module" ]] ||
+        die 'OpenSIPS PostgreSQL package lacks its runtime module'
 fi
 rtpengine_dep=$(dpkg-deb -f "${packages[luminor-sbc-rtpengine]}" Depends)
 rtpengine_pin_pattern='(^|,)[[:space:]]*rtpengine-daemon[[:space:]]*\(=[[:space:]]*([0-9A-Za-z.+:~_-]+)\)([[:space:]]*,|$)'
