@@ -6,6 +6,9 @@
 - Recupera os arquivos dos dois relays e a sinalização pelo snapshot formato 3. Os cenários de corte validaram rollback, retomada do rollback e recuperação do estado confirmado pelo PostgreSQL. [Recuperação](docs/installation/restored-clean-debian13.md#cortes-e-retomada-da-candidata-91ac0f0b)
 - Empacota os 32 pacotes Debian e os utilitários de recuperação. Os SBOMs CycloneDX identificam a distribuição e os 501 pacotes da instalação ensaiada. [Verificação do pacote](docs/installation/unified-debian13.md#verificar-a-candidata-standardw2)
 
+- Publica e reverte o listener SIP mTLS com SIP Ladder completo. A prova no Ryzen confirmou TLS 1.3 nas duas pernas antes e depois da mudança de endereço. [Listener mTLS](docs/installation/v0.1.0-qualification-report.md#listener-mtls-no-manifesto-91ac0f0b)
+- Valida PCMA e PCMU ↔ G.722 nas quatro orientações, com oito reofertas, RTCP bilateral e rollback para ponte PCMA. [G.722 e recuperação](docs/installation/v0.1.0-qualification-report.md#g722-no-manifesto-91ac0f0b)
+
 ## v0.1.0 · distribuição interna W2 v5
 
 - Integra a conversão fixa G.722 ↔ PCMA/PCMU com o trio W2 v5. A prova instalada no Ryzen confirmou oito reofertas, áudio e RTCP bilaterais, recuperação do perfil misto com Opus e rollback com chamada PCMA. [Prova instalada](docs/installation/v0.1.0-qualification-report.md#publicação-recuperação-e-rollback-da-conversão-fixa-instalada)
