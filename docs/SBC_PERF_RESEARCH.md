@@ -838,3 +838,5 @@ A chamada PCMA da Lightsail para a Hostinger passou em `eae1ce39` com SIP e RTP 
 A Hostinger confirmou continuidade funcional em `eae1ce39` durante a parada administrativa de 8,507 s. Passaram duas reofertas, áudio, RTCP, BYE, projeção das tentativas e a chamada de controle após rollback. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo passo atômico é conferir os pré-requisitos do enlace IP autorizado para o cenário integral.
 
 O preflight documentado passou na Hostinger com o instalador empacotado em `eae1ce39` e recusou a falta do identificador de captura. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo passo atômico é verificar a topologia autorizada para completar o cenário integral.
+
+A chamada PCMA da Lightsail para a Hostinger passou em `eae1ce39` por WireGuard temporário. SIP, voz bilateral, CDR, Ladder e limpeza das duas redes conferiram. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo passo atômico é vincular o cenário funcional restante da seção 50 à topologia entre os hosts.
