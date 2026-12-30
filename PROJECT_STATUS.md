@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A candidata `b84b7053` passou backup, restauração em Debian limpo e reboot no Ryzen. As chamadas Standard SRTP e W2 PCMU ↔ G.729 passaram no destino, com os dois relays drenados. O SBOM da VM recuperada tem 501 identidades Debian. [Recuperação e índices](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-b84b7053)
+
 Na Hostinger, `b84b7053` manteve a chamada durante 8,48 s de parada administrativa, recusou rascunho inválido com mídia ativa e confirmou SIP 403/404 sem egresso. Os rollbacks recuperaram a revisão 6. [Continuidade e controles SIP](docs/installation/v0.1.0-qualification-report.md#continuidade-e-controles-sip-em-b84b7053)
 
 A Hostinger está no manifesto `b84b7053` com Alpha `739e57ce`. Os dois incidentes RC.2 foram encerrados por saída de escopo e o Console confirmou a mudança. A revisão 6, o histórico e as engines foram preservados, e a nova chamada W2 PCMA passou. [Pacote, migração e ativação](docs/installation/v0.1.0-qualification-report.md#composição-b84b7053-com-a-correção-do-health-intelligence)

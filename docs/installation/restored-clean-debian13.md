@@ -6,6 +6,16 @@ O snapshot dual de bancada usa `--include-alpha` e formato 3. Preserve o digest 
 
 Na bancada Ryzen com o manifesto de distribuição `91ac0f0b`, a origem instalada publicou a revisão, completou as chamadas Standard SRTP e W2 PCMU/G.729 e projetou uma tentativa de cada relay no PostgreSQL. A captura formato 3 inventariou 15 arquivos, incluindo `opensips.cfg`, `rtpengine.conf` e `rtpengine-standard.conf`. O manifesto do snapshot tem SHA-256 `45e7970bde48c90f319d6ebb5fc4a76c11b6b41262ed05b3298ab013294a555e`. A imagem foi verificada no diretório privado de `LuminorP7Recovery:/root/luminor-p7/v010-dual-restore-proof.OOYFBGfP`. A primeira tentativa de restauração foi recusada antes de publicar os arquivos porque a unidade Standard ainda não satisfazia a checagem de quiescência. Na repetição, a fixture completou a partida e confirmou a parada das unidades antes de chamar o restaurador.
 
+### Restauração e reboot em b84b7053
+
+Duas VMs Debian 13 sem NIC no Ryzen instalaram o arquivo `b84b7053` com Alpha `739e57ce`. A origem confirmou uma chamada por relay e capturou um snapshot formato 3 com 14 arquivos. O destino recusou o digest incorreto sem alterar o inventário nem o histórico. Com o digest correto, restaurou as três configurações de telefonia e os registros da origem.
+
+Standard SRTP e W2 PCMU ↔ G.729 passaram após a restauração e após o reboot. A revisão e as configurações conferiram entre os dois boots do destino. O PostgreSQL registrou três tentativas por relay e as portas NG 2223 e 2224 terminaram sem sessões. A API mostrou as duas instâncias opcionais RC.2 fora de escopo e zero incidentes abertos para elas nos dois boots. A CLI instalada conferiu com o pacote.
+
+O host e os três estágios da VM retornaram zero. O manifesto do backup tem SHA-256 `13044af91b2b680f0cce2926a43111c29b4c1d7d290cf1f1891d2792db8bafbd`. O backup montado somente para leitura manteve o SHA-256 `184a2786f7ea3a11436eb5cc361ed2bf18a231fbb7f25983086cdc22c7a075e8`. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-b84b-recovery.Ys3Dda/evidence.KgHggu/SHA256SUMS` tem SHA-256 `f656c6e7a7d4338728343cca1fb742d371063c955b2df1eaea503d46ba723673`.
+
+O inventário pós-reboot registrou 501 identidades Debian. As duas gerações do SBOM instalado no Ryzen conferiram, com 606 componentes e SHA-256 `25997b0a119580b2a3f9c2de7c0bbedc61ef99c5e05f201748576275766a7e5d`. O inventário e o SBOM ficam ao lado dos arquivos da Hostinger na cópia de entrega.
+
 ### Restauração e reboot em c2c15fee
 
 Duas VMs Debian 13 sem NIC no Ryzen instalaram o arquivo exato `c2c15fee` com Alpha `0a42ebcf`. A origem criou um snapshot de formato 3 com 14 arquivos. O destino limpo recusou um digest incorreto antes de restaurar a configuração e o histórico com o digest correto.
