@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A candidata `eae1ce39` segue ativa na Hostinger. Uma chamada originada na Lightsail por transporte SSH conferiu SIP, áudio PCMA bilateral, cinco eventos CDR e dez mensagens do SIP Ladder. A rede voltou ao estado anterior e os dois relays terminaram vazios. O aceite integral com enlace IP próprio segue pendente. [Chamada e índices](docs/installation/v0.1.0-qualification-report.md#chamada-entre-a-lightsail-e-a-hostinger-em-eae1ce39)
+
 A auditoria de `eae1ce39` conferiu 1.496 arquivos, os avisos dos três pacotes próprios e a biblioteca G.729 carregada pelos relays na Hostinger. Os três artefatos identificados da RC.2 privada ficaram fora do conteúdo inspecionado. [Procedência e índices](docs/installation/v0.1.0-qualification-report.md#procedência-g729-e-limite-da-rc2-em-eae1ce39)
 
 Na Hostinger, `eae1ce39` passou reescrita numérica, HMR no Console e no fio, rollback e telemetria de chamada ativa. O failover PCMA ↔ G.729 confirmou duas tentativas, um diálogo alternativo e duas reofertas. [HMR e telemetria](docs/installation/v0.1.0-qualification-report.md#roteamento-hmr-e-telemetria-em-eae1ce39-na-hostinger) · [Failover](docs/installation/v0.1.0-qualification-report.md#failover-pcma-e-g729-em-eae1ce39-na-hostinger)
