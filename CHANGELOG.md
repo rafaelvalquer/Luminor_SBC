@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## v0.1.0 · candidata de bancada Standard/W2 a83325aa
+
+- Registra implantação, revisão e motivo da recusa no executor de publicação. A validação em Debian 13 confirmou HTTP 409, continuidade da chamada, preservação da configuração ativa e recuperação no rollback seguinte. [Prova instalada](docs/installation/v0.1.0-qualification-report.md#diagnóstico-de-validação-de-publicação-em-a83325aa)
+- Confirma backup, restauração em destino limpo e partida após reboot com chamadas Standard SRTP e W2 PCMU ↔ G.729. [Recuperação](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-a83325aa)
+- Vincula os 32 pacotes de distribuição e os 501 pacotes instalados aos dois SBOMs. Os três avisos próprios conferiram com os arquivos nos pacotes Debian. [Auditoria do pacote](docs/installation/v0.1.0-qualification-report.md#auditoria-do-arquivo-e-dos-sboms-de-a83325aa)
+
+## v0.1.0 · candidata de bancada Standard/W2 12762952
+
+- Corrige a sonda de compatibilidade do instalador Alpha em instalações com observabilidade Standard e confirma atualização e retorno durante uma chamada ativa. [Ciclo de atualização](docs/installation/v0.1.0-qualification-report.md#atualização-do-alpha-com-observabilidade-standard)
+
 ## v0.1.0 · candidata de bancada Standard/W2 be0404a1
 
 - Exibe a política DTMF do perfil no Console 2.0, incluindo SIP INFO por perna, conversão direcional, RFC 4733 e desabilitação. [Pacote e verificação](docs/installation/v0.1.0-qualification-report.md#candidata-standardw2-com-modos-dtmf-no-console)
