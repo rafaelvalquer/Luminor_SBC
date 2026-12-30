@@ -4,6 +4,8 @@ O relatório parcial reúne as provas das candidatas, os manifestos verificados 
 
 O código do Console 2.0 passou a mostrar o método DTMF de cada perfil, incluindo SIP INFO por perna, as duas direções de conversão, RFC 4733 direto e DTMF desabilitado. A tipagem, o build e as sete verificações Playwright de configuração passaram. A publicação dessa interface em um novo manifesto segue em preparação. [Matriz](TEST_MATRIX.md)
 
+O manifesto `91ac0f0b` passou NAT IPv4 com SIP e mídia anunciados em endereços distintos do bind. As três chamadas confirmaram publicação, mudança de listener e rollback, com RTP/RTCP bilateral, SIP Ladder completo, firewall preservado e zero sessões nos dois relays. [Prova NAT no Ryzen](docs/installation/v0.1.0-qualification-report.md#nat-ipv4-no-manifesto-91ac0f0b)
+
 O compilador empacotado em `91ac0f0b` aceitou os perfis RTP/AVP de conversão SIP INFO ↔ RFC 4733 e recusou os equivalentes com SDES. A chamada de bancada com origem corrigida chegou ao ACK. A coleta de áudio depende da repetição com os tons de referência no executor. [Contrato e evidências DTMF](docs/installation/v0.1.0-qualification-report.md#contrato-dtmf-no-manifesto-91ac0f0b)
 
 A candidata dual `91ac0f0b` passou PCMA ↔ G.722 e PCMU ↔ G.722, com oito reofertas, RTP e RTCP no Ryzen. O executor recuperou a configuração publicada após interromper um rollback e concluiu o rollback seguinte com uma chamada PCMA. [Prova de mídia e recuperação](docs/installation/v0.1.0-qualification-report.md#g722-no-manifesto-91ac0f0b)
