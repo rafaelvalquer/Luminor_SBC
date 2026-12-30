@@ -88,6 +88,8 @@ Para voltar a uma revisão Alpha compatível, aponte o mesmo comando para o bund
 
 Para uma instalação anterior do REGISTER que ainda não guarda o perfil de instalação em `/etc/luminor/sbc/registrant-profile.json`, a atualização verifica o perfil da revisão publicada correspondente ao artefato ativo. Se a configuração ainda estiver na revisão inicial do instalador, publique um perfil compatível com os endpoints registrados antes da atualização.
 
+O trio de ensaio `alphaupgrade1+w2deferred5` foi montado e conferido em Debian 13. O pacote de configuração entrega `upgrade-alpha.sh` e `install-alpha-console.sh` como arquivos regulares em `/usr/lib/luminor/sbc/recovery/`, com proprietário `root:root`, modo 0644 e hashes idênticos aos do código-fonte. O índice `LuminorP7Recovery:/root/luminor-p7/v010-alpha-upgrade-candidate-h30f2s7j/SHA256SUMS` tem SHA-256 `625dad03ca1fa6f78e7b957f4df47ffbbb4e0696381b7e3d399632cd6b18b231`. A execução com systemd e o retorno serão verificados no par de revisões da VM.
+
 Para retornar no par verificado, use o instalador corrigido e indique o commit e o diretório extraído do Alpha anterior. Confira o HTTP local, a revisão no Console e a projeção das chamadas no histórico. A compatibilidade da atualização e do retorno entre `91ac0f0b` e `12762952` foi verificada com o mesmo schema e uma chamada PCMA ativa. [Ciclo instalado e resultados](v0.1.0-qualification-report.md#atualização-do-alpha-com-observabilidade-standard)
 
 ### Atualização dos pacotes W2
