@@ -47,6 +47,10 @@ export type TranscodingEngine = keyof typeof transcodingEngineLabels;
 export type MediaProfile = {
   caller: "rtp" | "sdes";
   callee: "rtp" | "sdes";
+  telephone_event?: boolean;
+  sip_info_to_rtp?: boolean;
+  rtp_to_sip_info?: boolean;
+  dtmf_info_leg?: "caller" | "callee";
   transcoding_engine?: TranscodingEngine;
 };
 

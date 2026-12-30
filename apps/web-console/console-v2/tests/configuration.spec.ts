@@ -11,7 +11,14 @@ const profile = {
     { id: "operadora", direction: "outbound", address: "192.168.60.30", port: 5060 },
   ],
   ip_groups: { filiais: { members: ["pbx"], max_sessions: 20 } },
-  media_profiles: { pcma: { caller: "rtp", callee: "rtp", allowed_codecs: ["PCMA"], preferred_codecs: ["PCMA"] } },
+  media_profiles: {
+    pcma: { caller: "rtp", callee: "rtp", allowed_codecs: ["PCMA"], preferred_codecs: ["PCMA"] },
+    sem_dtmf: { caller: "rtp", callee: "rtp", telephone_event: false },
+    info_origem: { caller: "rtp", callee: "rtp", dtmf_info_leg: "caller" },
+    info_destino: { caller: "rtp", callee: "rtp", dtmf_info_leg: "callee" },
+    info_para_rtp: { caller: "rtp", callee: "rtp", sip_info_to_rtp: true },
+    rtp_para_info: { caller: "rtp", callee: "rtp", rtp_to_sip_info: true },
+  },
   routing_v2: { routes: [{ id: "principal", name: "Rota principal", description: "", enabled: true, priority: 100,
     period: {}, direction: "outbound", inbound: "pbx", target: { trunk: "operadora" }, media_profile: "pcma", a: numberPolicy, b: numberPolicy }] },
 };
@@ -59,7 +66,19 @@ test("inventário observado e configuração por revisão têm fontes distintas"
   await page.getByRole("tab", { name: "IP Groups" }).click();
   await expect(page.getByRole("table", { name: "Grupos IP da revisão" })).toContainText("filiais");
   await page.getByRole("tab", { name: "Perfis de mídia" }).click();
-  await expect(page.getByRole("table", { name: "Perfis de mídia da revisão" })).toContainText("PCMA");
+  const media = page.getByRole("table", { name: "Perfis de mídia da revisão" });
+  await expect(media).toContainText("PCMA");
+  for (const [name, label] of [
+    ["pcma", "RFC 4733"],
+    ["sem_dtmf", "DTMF desabilitado"],
+    ["info_origem", "SIP INFO na origem · RFC 4733 no destino"],
+    ["info_destino", "RFC 4733 na origem · SIP INFO no destino"],
+    ["info_para_rtp", "SIP INFO → RFC 4733"],
+    ["rtp_para_info", "RFC 4733 → SIP INFO"],
+  ]) {
+    const row = media.getByRole("row").filter({ has: page.getByRole("cell", { name, exact: true }) });
+    await expect(row.getByRole("cell", { name: label, exact: true })).toBeVisible();
+  }
 });
 
 test("edição de trunk valida IPv4, exige revisão e preserva o restante do perfil", async ({ page }) => {

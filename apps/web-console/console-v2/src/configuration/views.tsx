@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { NetworkInventory } from "../../../src/api";
 import { Data, useResource, type Access } from "../../../src/resources";
 import { RoutingManager } from "../../../src/routing-v2-manager";
-import { targetKind, targetName, transcodingEngineLabels, type Profile } from "../../../src/routing-v2-model";
+import { targetKind, targetName, transcodingEngineLabels, type MediaProfile, type Profile } from "../../../src/routing-v2-model";
 import { Button, Field, Modal, Select, Tabs } from "../design/controls";
 import { DataTable, Panel, ResourceState, Status } from "../design/operations";
 import { ProfilePicker, record, scalar, type ProfileRevision } from "./profile";
@@ -132,6 +132,15 @@ function strings(value: unknown) {
   return Array.isArray(value) ? value.filter((item) => typeof item === "string").join(", ") || "—" : "—";
 }
 
+function dtmfLabel(profile: MediaProfile) {
+  if (profile.telephone_event === false) return "DTMF desabilitado";
+  if (profile.dtmf_info_leg === "caller") return "SIP INFO na origem · RFC 4733 no destino";
+  if (profile.dtmf_info_leg === "callee") return "RFC 4733 na origem · SIP INFO no destino";
+  if (profile.sip_info_to_rtp === true) return "SIP INFO → RFC 4733";
+  if (profile.rtp_to_sip_info === true) return "RFC 4733 → SIP INFO";
+  return "RFC 4733";
+}
+
 function MediaProfiles({ profile }: { profile: Profile }) {
   return <Panel title="Perfis de mídia configurados">
     <DataTable label="Perfis de mídia da revisão" rows={Object.entries(profile.media_profiles ?? {})} rowKey={([name]) => name}
@@ -141,7 +150,7 @@ function MediaProfiles({ profile }: { profile: Profile }) {
         { id: "callee", label: "Destino", cell: ([, item]) => item.callee.toUpperCase() },
         { id: "codecs", label: "Codecs permitidos", cell: ([, item]) => strings(record(item).allowed_codecs) },
         { id: "order", label: "Ordem de preferência", cell: ([, item]) => strings(record(item).preferred_codecs) },
-        { id: "dtmf", label: "DTMF", cell: ([, item]) => record(item).telephone_event === false ? "Telephone-event desabilitado" : "Telephone-event" },
+        { id: "dtmf", label: "DTMF", cell: ([, item]) => dtmfLabel(item) },
         { id: "engine", label: "Engine solicitada", cell: ([, item]) => item.transcoding_engine ?
           transcodingEngineLabels[item.transcoding_engine] ?? "—" : "—" },
       ]} />
