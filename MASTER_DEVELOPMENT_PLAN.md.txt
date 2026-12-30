@@ -7,6 +7,8 @@ A candidata interna W2 v5, manifesto `53499f7a`, reúne a consulta ao Routing Tr
 
 A candidata de bancada Standard/W2 `91ac0f0b` passou instalação Debian 13, publicação pela API, continuidade de diálogos e três cenários de interrupção da restauração no Ryzen. O Console 2.0 apresentou o modo do relay nas tentativas restauradas. A cópia de entrega conferiu os 32 pacotes nos dois SBOMs e os avisos dentro dos três pacotes próprios. A matriz vincula cada prova ao manifesto ensaiado e mantém os critérios restantes da composição integral. [Candidata e hashes](docs/installation/v0.1.0-qualification-report.md#candidata-standardw2-com-routing-manager-v2) · [Guia de verificação](docs/installation/unified-debian13.md#verificar-a-candidata-standardw2)
 
+A variante Standard/W2 `be0404a1` adiciona a exibição dos modos DTMF no Console 2.0 e mantém os sete binários Go e os 32 pacotes Debian da base `91ac0f0b`. A VM Debian 13 publicou os seis perfis pela API, serviu os arquivos do Console verificados e completou uma chamada PCMA. [Manifesto e evidências](docs/installation/v0.1.0-qualification-report.md#candidata-standardw2-com-modos-dtmf-no-console)
+
 O [guia de administração e operação](docs/installation/unified-debian13.md#administração-e-operação) descreve acesso SSH, publicação, rollback, diagnóstico de chamadas e recuperação em Debian 13.
 
 A [prova instalada do histórico de recusas](docs/development/call-health-intelligence.md#recusa-inicial-de-transcodificação-no-histórico) confirma o caminho do controle NG até a consulta da tentativa, a retomada da sinalização sem o spool e o rollback para uma chamada PCMA no Ryzen.
