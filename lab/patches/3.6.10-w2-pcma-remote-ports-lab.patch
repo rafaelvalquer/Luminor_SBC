@@ -1,0 +1,11 @@
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -5399,7 +5399,7 @@
+ 		int projection = 0;
+ 
+ 		if (replace_flags & RTPE_DIRECTION_PROJECT_PCMA_BRIDGE)
+-			projection = 4;
++			projection = 5;
+ 		else if (replace_flags & RTPE_DIRECTION_PROJECT_G722_TRANSCODE)
+ 			projection = 3;
+ 		else if (replace_flags & RTPE_DIRECTION_PROJECT_G722_BRIDGE)

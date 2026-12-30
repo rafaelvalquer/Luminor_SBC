@@ -70,6 +70,10 @@ As receitas Debian têm a opção `--rtcp-w2-standard-pcma` para as duas engines
 
 Na revisão da troca de portas, a reserva de `call_prepare_media_ports` pertence a uma operação NG sob a mesma trava. O plano usa referências que expiram ao fim dessa operação. Uma extensão do contrato diferido precisa preservar a ancoragem ativa até o COMMIT, guardar os endpoints antigos e propostos por valor e manter a identidade da perna e da geração. O primeiro recorte da extensão considera apenas portas remotas RTP e RTCP com endereços e sockets locais estáveis. Os critérios incluem confirmar as duas direções após uma resposta aceita e preservar a mídia nas portas anteriores após uma recusa.
 
+O protótipo usa o valor NG 5. O PREPARE registra os quatro endpoints anunciados e os IDs dos sockets. A resposta inverte a ordem das pernas, e o COMMIT valida os quatro valores antes de atualizar os destinos sob a trava de escrita da chamada. O mapa de sockets pertence à perna oposta à do destino anunciado. A validação confere a interface e os descritores ativos desse mapa. O PREPARE retém o SDP pendente, e os ponteiros de atualização ficam na pilha do COMMIT. O processamento de mídia usa a mesma trava em leitura. Pacotes já submetidos antes do COMMIT podem chegar pela porta anterior.
+
+Os patches de bancada aplicam a extensão após a projeção PCMA de cada engine, com OpenSIPS 3.6.10 e RTPengine 12.5.1.31. O teste nativo usa o parser da versão fixada para comparar portas com sufixo `/1`, RTCP explícito e formatos inválidos. O teste instalado cobre RTP e RTCP implícito, aprendizado confirmado, pacote atrasado e afinidade W2. A promoção exige provar recusa, repetição e instalação a partir das fontes fixadas. [Patch OpenSIPS](../../lab/patches/3.6.10-w2-pcma-remote-ports-lab.patch) · [Patch RTPengine](../../lab/patches/12.5.1.31-w2-pcma-remote-ports-lab.patch) · [Teste do parser](../../lab/test-p2-w2-pcma-remote-ports.c)
+
 ## Gates da candidata instalada
 
 | Gate | Evidência exigida |

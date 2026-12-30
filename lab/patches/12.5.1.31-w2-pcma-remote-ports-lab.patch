@@ -1,0 +1,350 @@
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2466,6 +2466,7 @@
+ 	DEFERRED_PROJECTION_G722_BRIDGE = 2,
+ 	DEFERRED_PROJECTION_G722_TRANSCODE = 3,
+ 	DEFERRED_PROJECTION_PCMA_BRIDGE = 4,
++	DEFERRED_PROJECTION_PCMA_REMOTE_PORTS = 5,
+ };
+ 
+ /* The offer owns the unmodified input parse and the rendered response until settlement. */
+@@ -2481,6 +2482,7 @@
+ 	GString *rendered;
+ 	char *fingerprint;
+ 	unsigned int sockets[4];
++	endpoint_t advertised[4];
+ 	bool bridge_swap;
+ 	enum deferred_codec_projection projection;
+ 	enum bridge_codec_transition bridge_transition;
+@@ -2512,7 +2514,8 @@
+ 					|| (key->sibling->value != DEFERRED_PROJECTION_TRANSCODE
+ 						&& key->sibling->value != DEFERRED_PROJECTION_G722_BRIDGE
+ 						&& key->sibling->value != DEFERRED_PROJECTION_G722_TRANSCODE
+-						&& key->sibling->value != DEFERRED_PROJECTION_PCMA_BRIDGE))
++						&& key->sibling->value != DEFERRED_PROJECTION_PCMA_BRIDGE
++						&& key->sibling->value != DEFERRED_PROJECTION_PCMA_REMOTE_PORTS))
+ 				return false;
+ 			has_projection = true;
+ 			continue;
+@@ -2726,15 +2729,15 @@
+ }
+ 
+ static bool direction_projected_sdp(const struct call_monologue *sender, const str *sdp,
+-		const sdp_sessions_q *parsed, unsigned int source_pt)
++		const sdp_sessions_q *parsed, unsigned int source_pt, bool ports, bool bump)
+ {
+-	g_autoptr(GString) prior = sdp_project_audio_payload(&sender->last_in_sdp, &sender->last_in_sdp_parsed, source_pt);
+-	g_autoptr(GString) proposed = sdp_project_audio_payload(sdp, parsed, source_pt);
++	g_autoptr(GString) prior = sdp_project_audio_payload(&sender->last_in_sdp, &sender->last_in_sdp_parsed, source_pt, ports);
++	g_autoptr(GString) proposed = sdp_project_audio_payload(sdp, parsed, source_pt, ports);
+ 	if (!prior || !proposed)
+ 		return false;
+ 	str prior_view = {.s = prior->str, .len = prior->len};
+ 	str proposed_view = {.s = proposed->str, .len = proposed->len};
+-	return direction_only_sdp(&prior_view, &proposed_view, -1, -1, false);
++	return direction_only_sdp(&prior_view, &proposed_view, -1, -1, bump);
+ }
+ 
+ static bool deferred_direction_pair(const struct call_dialogue_plan *dialogue,
+@@ -2766,7 +2769,7 @@
+ 	int proposed_pt = g722_bridge || g722_transcode ? direction_g722_profile_payload(&sp->codecs)
+ 		: direction_payload(&sp->codecs);
+ 	/* A PCMA-only route keeps the negotiated payload in both directions. */
+-	if (projection == DEFERRED_PROJECTION_PCMA_BRIDGE
++	if ((projection == DEFERRED_PROJECTION_PCMA_BRIDGE || projection == DEFERRED_PROJECTION_PCMA_REMOTE_PORTS)
+ 			&& (src_pt != 8 || dst_pt != 8 || proposed_pt != 8 || transition))
+ 		return false;
+ #ifdef WITH_TRANSCODING
+@@ -2799,7 +2802,8 @@
+ 			|| !direction_sink_matches(&dst_rtp->rtp_sinks, src_rtp, MEDIA_ISSET(source, SEND), transcoding)
+ 			|| !direction_sink_matches(&src_rtcp->rtcp_sinks, dst_rtcp, true, transcoding)
+ 			|| !direction_sink_matches(&dst_rtcp->rtcp_sinks, src_rtcp, true, transcoding)
+-			|| memcmp(&sp->rtp_endpoint, &src_rtp->advertised_endpoint, sizeof(sp->rtp_endpoint))
++			|| (projection != DEFERRED_PROJECTION_PCMA_REMOTE_PORTS
++				&& memcmp(&sp->rtp_endpoint, &src_rtp->advertised_endpoint, sizeof(sp->rtp_endpoint)))
+ 			|| dialogue->sender->last_in_sdp_streams.length != 1)
+ 		return false;
+ 
+@@ -2813,7 +2817,8 @@
+ 			|| (sp->ptime > 0 && (sp->ptime != source->ptime || sp->ptime != dest->ptime))
+ 			|| sp->num_ports != prior->num_ports
+ 			|| SP_ISSET(sp, IMPLICIT_RTCP) != SP_ISSET(prior, IMPLICIT_RTCP)
+-			|| memcmp(&sp->rtcp_endpoint, &prior->rtcp_endpoint, sizeof(sp->rtcp_endpoint)))
++			|| (projection != DEFERRED_PROJECTION_PCMA_REMOTE_PORTS
++				&& memcmp(&sp->rtcp_endpoint, &prior->rtcp_endpoint, sizeof(sp->rtcp_endpoint))))
+ 		return false;
+ 
+ 	sockets[0] = src_rtp->selected_sfd->unique_id;
+@@ -3163,6 +3168,101 @@
+ 	call_codec_direction_clear_transaction(state);
+ }
+ 
++struct deferred_remote_ports {
++	struct packet_stream *streams[2];
++	struct endpoint_map *map;
++	endpoint_t proposed[2];
++	bool changed;
++};
++
++/* The whole call is write-locked. These pointers stay on the COMMIT stack. */
++static bool deferred_remote_ports_plan(struct deferred_remote_ports *plan,
++		struct call_media *origin, struct call_media *peer, const struct stream_params *sp)
++{
++	struct packet_stream *rtp = origin->streams.head->data;
++	struct packet_stream *rtcp = origin->streams.head->next->data;
++	endpoint_t proposed_rtcp = sp->rtcp_endpoint;
++	if (SP_ISSET(sp, IMPLICIT_RTCP)) {
++		if (sp->rtp_endpoint.port == 65535)
++			return false;
++		proposed_rtcp = sp->rtp_endpoint;
++		proposed_rtcp.port++;
++	}
++	*plan = (struct deferred_remote_ports) {
++		.streams = {rtp, rtcp},
++		.proposed = {sp->rtp_endpoint, proposed_rtcp},
++	};
++	for (unsigned int i = 0; i < G_N_ELEMENTS(plan->streams); i++) {
++		const struct packet_stream *stream = plan->streams[i];
++		const endpoint_t *active = &stream->advertised_endpoint;
++		const endpoint_t *next = &plan->proposed[i];
++		if (!active->address.family || !next->address.family || !next->port
++				|| !sockaddr_eq(&active->address, &next->address))
++			return false;
++		if (active->port == next->port)
++			continue;
++		const struct intf_address local = {.type = socktype_udp, .addr = next->address};
++		if (is_local_endpoint(&local, next->port))
++			return false;
++		plan->changed = true;
++	}
++	if (!plan->changed)
++		return true;
++	if (!SP_ISSET(sp, SEND) || !SP_ISSET(sp, RECV) || !MEDIA_ISSET(origin, SEND)
++			|| !MEDIA_ISSET(origin, RECV) || MEDIA_ISSET(origin, ASYMMETRIC)
++			|| SP_ISSET(sp, RTCP_MUX) || MEDIA_ISSET(origin, LOOP_CHECK)
++			|| (sockaddr_eq(&plan->proposed[0].address, &plan->proposed[1].address)
++				&& plan->proposed[0].port == plan->proposed[1].port))
++		return false;
++	for (unsigned int i = 0; i < G_N_ELEMENTS(plan->streams); i++) {
++		const struct packet_stream *stream = plan->streams[i];
++		if (PS_ISSET(stream, MEDIA_HANDOVER)
++				|| memcmp(&stream->endpoint, &stream->advertised_endpoint, sizeof(endpoint_t)))
++			return false;
++		/* A silent stream must keep its current learning policy. */
++		if (stream->advertised_endpoint.port != plan->proposed[i].port && stream->el_flags != EL_OFF
++				&& (!PS_ISSET(stream, RECEIVED) || !PS_ISSET(stream, CONFIRMED)))
++			return false;
++	}
++
++	/* The opposite media owns the local socket map indexed by this remote RTP endpoint. */
++	if (peer->endpoint_maps.length != 1)
++		return false;
++	struct endpoint_map *map = peer->endpoint_maps.head->data;
++	if (map->wildcard || map->logical_intf != peer->logical_intf
++			|| map->num_ports != 2 || map->intf_sfds.length != 1
++			|| memcmp(&map->endpoint, &rtp->advertised_endpoint, sizeof(endpoint_t)))
++		return false;
++	const struct sfd_intf_list *intf = map->intf_sfds.head->data;
++	if (intf->list.length != 2)
++		return false;
++	const struct packet_stream *peer_rtp = peer->streams.head->data;
++	const struct packet_stream *peer_rtcp = peer->streams.head->next->data;
++	if (intf->list.head->data != peer_rtp->selected_sfd || intf->list.head->next->data != peer_rtcp->selected_sfd
++			|| intf->list.head->data->stream != peer_rtp || intf->list.head->next->data->stream != peer_rtcp)
++		return false;
++	plan->map = map;
++	return true;
++}
++
++static void deferred_remote_ports_apply(const struct deferred_remote_ports *plan)
++{
++	if (!plan->changed)
++		return;
++	for (unsigned int i = 0; i < G_N_ELEMENTS(plan->streams); i++) {
++		struct packet_stream *stream = plan->streams[i];
++		const endpoint_t *next = &plan->proposed[i];
++		if (stream->advertised_endpoint.port == next->port)
++			continue;
++		stream->advertised_endpoint = *next;
++		stream->endpoint = *next;
++		stream->learned_endpoint = *next;
++		memset(stream->detected_endpoints, 0, sizeof(stream->detected_endpoints));
++		PS_SET(stream, CONFIRMED);
++	}
++	plan->map->endpoint = plan->proposed[0];
++}
++
+ static const char *deferred_direction_ng(ng_buffer *ngbuf, bencode_item_t *input, bencode_item_t *output,
+ 		struct call_codec_direction *state, call_t *call, sdp_ng_flags *flags,
+ 		str *sdp, sdp_sessions_q *parsed, sdp_streams_q *streams, uint64_t generation,
+@@ -3227,8 +3327,27 @@
+ 			|| !deferred_direction_pair(&dialogue, sp, &plan, sockets, &source_pt, &bridge_swap,
+ 				transition, offer != NULL, projection))
+ 		return "Codec defer requires unchanged supported codecs and RTP endpoints";
++	const bool remote_ports = projection == DEFERRED_PROJECTION_PCMA_REMOTE_PORTS;
++	struct deferred_remote_ports arriving = {0}, pending = {0};
++	endpoint_t active_ports[4];
++	if (remote_ports) {
++		struct call_media *sender = dialogue.sender->medias->pdata[0];
++		struct call_media *recipient = dialogue.recipient->medias->pdata[0];
++		if (!deferred_remote_ports_plan(&arriving, sender, recipient, sp))
++			return "Codec defer requires a stable PCMA remote port change";
++		for (unsigned int i = 0; i < 2; i++) {
++			struct packet_stream *other = (i ? recipient->streams.head->next : recipient->streams.head)->data;
++			active_ports[i] = arriving.streams[i]->advertised_endpoint;
++			active_ports[i + 2] = other->advertised_endpoint;
++		}
++		if (offer && (memcmp(active_ports, &offer->advertised[2], 2 * sizeof(*active_ports))
++				|| memcmp(&active_ports[2], offer->advertised, 2 * sizeof(*active_ports))
++				|| !deferred_remote_ports_plan(&pending, recipient, sender, offer->streams.head->data)))
++			return "RTP endpoints changed during the deferred offer";
++	}
+ 	bool compare_bridge = bridge_swap || (transition && offer);
+-	if (projection != DEFERRED_PROJECTION_NONE ? !direction_projected_sdp(dialogue.sender, sdp, parsed, source_pt)
++	if (projection != DEFERRED_PROJECTION_NONE ? !direction_projected_sdp(dialogue.sender, sdp, parsed, source_pt,
++				arriving.changed, arriving.changed)
+ 			: !direction_only_sdp(&dialogue.sender->last_in_sdp, sdp, compare_bridge ? source_pt : -1,
+ 				compare_bridge ? direction_payload(&sp->codecs) : -1, transition != BRIDGE_CODEC_UNCHANGED))
+ 		return "Codec defer requires unchanged supported codecs and RTP endpoints";
+@@ -3300,6 +3419,8 @@
+ 			.bridge_swap = bridge_swap, .bridge_transition = transition, .projection = projection,
+ 		};
+ 		memcpy(state->deferred->sockets, sockets, sizeof(sockets));
++		if (remote_ports)
++			memcpy(state->deferred->advertised, active_ports, sizeof(active_ports));
+ 		*sdp = STR_NULL;
+ 		t_queue_init(parsed);
+ 		t_queue_init(streams);
+@@ -3366,6 +3487,8 @@
+ #ifdef WITH_TRANSCODING
+ publish:
+ #endif
++	deferred_remote_ports_apply(&pending);
++	deferred_remote_ports_apply(&arriving);
+ 	sdp_commit_replace(dialogue.sender, &offer->rewrite);
+ 	save_last_sdp(dialogue.recipient, &offer->sdp, &offer->parsed, &offer->streams);
+ 	sdp_commit_replace(dialogue.recipient, &rewrite);
+--- a/daemon/sdp.c
++++ b/daemon/sdp.c
+@@ -1484,13 +1484,14 @@
+ 
+ 
+ /* Codec attributes skipped by the parser must not survive projection. */
+-static bool sdp_projection_gap_clean(const char *start, const char *end)
++static bool sdp_projection_gap_clean(const char *start, const char *end, bool ports)
+ {
+ 	while (start < end) {
+ 		size_t available = end - start;
+ 		if ((available >= 9 && !memcmp(start, "a=rtpmap:", 9))
+ 				|| (available >= 7 && !memcmp(start, "a=fmtp:", 7))
+-				|| (available >= 10 && !memcmp(start, "a=rtcp-fb:", 10)))
++				|| (available >= 10 && !memcmp(start, "a=rtcp-fb:", 10))
++				|| (ports && available >= 7 && !memcmp(start, "a=rtcp:", 7)))
+ 			return false;
+ 		const char *newline = memchr(start, '\n', available);
+ 		if (!newline)
+@@ -1517,8 +1518,22 @@
+ 	return p > start && p < end && (*p == ' ' || *p == '\t') && (int) parsed == pt;
+ }
+ 
++static bool sdp_projection_port(const str *token, long expected)
++{
++	if (token->len < 1 || token->len > 5 || expected < 1 || expected > 65535)
++		return false;
++	long number = 0;
++	for (int i = 0; i < token->len; i++) {
++		if (!g_ascii_isdigit(token->s[i]))
++			return false;
++		number = number * 10 + token->s[i] - '0';
++	}
++	return number == expected;
++}
++
+ /* For comparison only. The original SDP and parsed session remain owned by its caller. */
+-GString *sdp_project_audio_payload(const str *body, const sdp_sessions_q *sessions, unsigned int keep)
++GString *sdp_project_audio_payload(const str *body, const sdp_sessions_q *sessions, unsigned int keep,
++		bool ports)
+ {
+ 	if (sessions->length != 1 || keep > 127)
+ 		return NULL;
+@@ -1553,16 +1568,48 @@
+ 	const char *end = body->s + body->len;
+ 	if (media->formats.s < body->s || media->formats.s > end
+ 			|| media->formats.len > end - media->formats.s
+-			|| !sdp_projection_gap_clean(body->s, media->formats.s))
++			|| !sdp_projection_gap_clean(body->s, media->formats.s, ports))
+ 		return NULL;
+ 	g_autoptr(GString) projected = g_string_sized_new(body->len);
+-	g_string_append_len(projected, body->s, media->formats.s - body->s);
++	const char *prefix = body->s;
++	if (ports) {
++		str port = media->port;
++		if (media->port_count != 1 || attr_get_by_id(&session->attributes, ATTR_RTCP)
++				|| port.s < prefix || port.s >= media->formats.s
++				|| port.len > media->formats.s - port.s)
++			return NULL;
++		if (port.len > 2 && !memcmp(port.s + port.len - 2, "/1", 2))
++			port.len -= 2;
++		if (!sdp_projection_port(&port, media->port_num))
++			return NULL;
++		g_string_append_len(projected, prefix, port.s - prefix);
++		g_string_append_c(projected, '#');
++		prefix = port.s + port.len;
++	}
++	g_string_append_len(projected, prefix, media->formats.s - prefix);
+ 	g_string_append_len(projected, retained->s, retained->len);
+ 	const char *cursor = media->formats.s + media->formats.len;
+-	bool retained_rtpmap = false, retained_fmtp = false;
++	bool retained_rtpmap = false, retained_fmtp = false, retained_rtcp = false;
+ 	for (const attributes_list *node = media->attributes.list.head; node; node = node->next) {
+ 		const struct sdp_attribute *attr = node->data;
+ 		int pt, offset;
++		if (ports && attr->attr == ATTR_RTCP) {
++			const str *line = &attr->full_line;
++			str value = attr->strs.value, port;
++			int prefix_len = sizeof("a=rtcp:") - 1;
++			if (retained_rtcp || line->s < cursor || line->s > end || line->len > end - line->s
++					|| line->len <= prefix_len || value.s != line->s + prefix_len
++					|| value.len > line->len - prefix_len || !sdp_projection_gap_clean(cursor, line->s, true)
++					|| !str_token_sep(&port, &value, ' ') || !sdp_projection_port(&port, attr->rtcp.port_num))
++				return NULL;
++			retained_rtcp = true;
++			g_string_append_len(projected, cursor, port.s - cursor);
++			g_string_append_c(projected, '#');
++			cursor = port.s + port.len;
++			g_string_append_len(projected, cursor, line->s + line->len - cursor);
++			cursor = line->s + line->len;
++			continue;
++		}
+ 		switch (attr->attr) {
+ 			case ATTR_RTPMAP:
+ 				pt = attr->rtpmap.rtp_pt.payload_type;
+@@ -1591,7 +1638,7 @@
+ 		}
+ 		if (attr->full_line.s < cursor || attr->full_line.s > end
+ 				|| attr->full_line.len > end - attr->full_line.s
+-				|| !sdp_projection_gap_clean(cursor, attr->full_line.s)
++				|| !sdp_projection_gap_clean(cursor, attr->full_line.s, ports)
+ 				|| !sdp_projection_attribute_payload(&attr->full_line, offset, pt))
+ 			return NULL;
+ 		if (pt != -1 && (pt < 0 || pt > 127 || !formats[pt]))
+@@ -1602,7 +1649,7 @@
+ 			g_string_append_len(projected, attr->full_line.s, attr->full_line.len);
+ 		cursor = attr->full_line.s + attr->full_line.len;
+ 	}
+-	if (!sdp_projection_gap_clean(cursor, end))
++	if (!sdp_projection_gap_clean(cursor, end, ports))
+ 		return NULL;
+ 	g_string_append_len(projected, cursor, end - cursor);
+ 	return g_steal_pointer(&projected);
+--- a/include/sdp.h
++++ b/include/sdp.h
+@@ -64,7 +64,7 @@
+ int sdp_streams(const sdp_sessions_q *sessions, sdp_streams_q *streams, sdp_ng_flags *);
+ void sdp_streams_clear(sdp_streams_q *);
+ void sdp_sessions_clear(sdp_sessions_q *sessions);
+-GString *sdp_project_audio_payload(const str *, const sdp_sessions_q *, unsigned int);
++GString *sdp_project_audio_payload(const str *, const sdp_sessions_q *, unsigned int, bool);
+ typedef struct {
+ 	str session_name;
+ 	GString *last_out_sdp;
