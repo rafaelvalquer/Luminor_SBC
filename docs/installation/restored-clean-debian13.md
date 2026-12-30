@@ -2,7 +2,21 @@
 
 ## Restauração da composição Standard/W2
 
-O snapshot dual de bancada usa `--include-alpha` e formato 3. Preserve o digest confiável do manifesto e provisione o destino com o mesmo trio, a composição habilitada e os mesmos recursos SIP e RTP. A captura exige que a sinalização, os dois relays e os gravadores estejam parados. O restore valida os três arquivos de configuração com o digest autenticado, mantém as unidades guardadas durante a transação e usa a testemunha do PostgreSQL para retomar após uma interrupção. Use `--recover` no mesmo destino quando houver estado pendente. A qualificação em VM ainda exige cortes entre as publicações do trio e durante a recuperação. [Contrato e evidências](../architecture/standard-w2-media-composition.md#instalação)
+O snapshot dual de bancada usa `--include-alpha` e formato 3. Preserve o digest confiável do manifesto e provisione o destino com o mesmo trio, a composição habilitada e os mesmos recursos SIP e RTP. A captura exige que a sinalização, os dois relays e os gravadores estejam parados. O restore valida os três arquivos de configuração com o digest autenticado, mantém as unidades guardadas durante a transação e usa a testemunha do PostgreSQL para retomar após uma interrupção. Use `--recover` no mesmo destino quando houver estado pendente. A prova com cortes no Ryzen aprovou a retomada em três cenários com o mesmo backup somente leitura. [Contrato e evidências](../architecture/standard-w2-media-composition.md#instalação)
+
+Na bancada Ryzen com o manifesto de distribuição `91ac0f0b`, a origem instalada publicou a revisão, completou as chamadas Standard SRTP e W2 PCMU/G.729 e projetou uma tentativa de cada relay no PostgreSQL. A captura formato 3 inventariou 15 arquivos, incluindo `opensips.cfg`, `rtpengine.conf` e `rtpengine-standard.conf`. O manifesto do snapshot tem SHA-256 `45e7970bde48c90f319d6ebb5fc4a76c11b6b41262ed05b3298ab013294a555e`. A imagem foi verificada no diretório privado de `LuminorP7Recovery:/root/luminor-p7/v010-dual-restore-proof.OOYFBGfP`. A primeira tentativa de restauração foi recusada antes de publicar os arquivos porque a unidade Standard ainda não satisfazia a checagem de quiescência. Na repetição, a fixture completou a partida e confirmou a parada das unidades antes de chamar o restaurador.
+
+### Cortes e retomada da candidata 91ac0f0b
+
+Os três cenários usaram o mesmo backup formato 3 com SHA-256 `d14790b3c156aeb10bf9dcf1399b6dfa62c051424b275cd997968d2aec353453` da imagem e `bf2dbb9079a98f2ea3add5fa065f0d53998354be92e26116f7a226dc5e95bac0` do manifesto. O Standard ficou impedido de iniciar durante a recuperação. Cada destino recuperado voltou com código 0 e respondeu `No pending observability restore` na segunda execução de `--recover`.
+
+| Cenário | Resultado após reiniciar | Índice SHA-256 verificado |
+| --- | --- | --- |
+| Corte entre os dois arquivos de mídia | O rollback recuperou o inventário e os inodes do destino vazio. Uma nova chamada em cada relay gravou uma tentativa por modo no PostgreSQL | `833e630f4d4daa4ee14ff30510ae6f382d7498a0d4978bfb0a1b23c3a6a93e5b` |
+| Novo corte durante o rollback | O rollback reiniciado recuperou o mesmo inventário. As duas chamadas pós-recuperação passaram com uma tentativa por modo | `77026c7ca33a3a5cd25872117a66052e06f28dbf12480f2ac24abb777144992b` |
+| Corte após o commit PostgreSQL | A recuperação preservou os arquivos autenticados e os registros do snapshot. As chamadas pós-recuperação passaram e o PostgreSQL ficou com duas tentativas por modo | `216b4551bc7774c279a0bcf690e7b706cd351586a7b1d3fcad39865d3fbd8cd8` |
+
+As evidências ficam em `LuminorP7Recovery:/root/luminor-p7/v010-dual-restore-proof.bVdMuyxJ/verified-prefix.sha256`, `LuminorP7Recovery:/root/luminor-p7/v010-dual-restore-resumed.YdbcX5DR/verified-rollback.sha256` e `LuminorP7Recovery:/root/luminor-p7/v010-dual-restore-commit.Xkb7YPMx/SHA256SUMS`. No segundo corte, o terminal escreveu o marcador após o prompt de login na mesma linha. O corte controlado preservou uma cópia verificada dos discos, e a retomada usou essa cópia. O ensaio pós-commit aceitou ambos os formatos do marcador. Os logs originais e os índices dos três cenários foram preservados.
 
 ## Restauração da W2 v5 a partir do próprio ensaio
 
