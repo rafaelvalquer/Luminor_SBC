@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A conversão SIP INFO ↔ RFC 4733 passou no Ryzen com INFO em cada perna, mídia PCMA bilateral e rollback na candidata `676f10f1`. Passaram os dígitos 5/120 ms e 9/240 ms e a recusa do INFO na perna RFC 4733. [DTMF e índice](docs/installation/v0.1.0-qualification-report.md#conversão-dtmf-na-composição-676f10f1)
+
 Na candidata `676f10f1`, passaram as duas orientações PCMA ↔ Opus no Ryzen. Foram oito reofertas, com áudio e RTCP preservados, captura sem descartes e nenhuma sessão residual após os BYEs. O rollback restaurou a revisão de controle. [Opus e índice](docs/installation/v0.1.0-qualification-report.md#pcma-e-opus-na-composição-676f10f1)
 
 O manual de operação passou a documentar a configuração PCMA ↔ Opus e a seleção da perna SIP INFO. Os quatro perfis de exemplo compilaram com o pacote da candidata `676f10f1`. [Exemplos e índice](docs/installation/unified-debian13.md#perfis-de-transcodificação-e-dtmf)
