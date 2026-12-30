@@ -1,5 +1,11 @@
 # Estado do projeto
 
+No Ryzen, `b84b7053` passou chamadas em listeners TCP e UDP distintos. Cada chamada completou duas reofertas, RTCP bilateral e 22 mensagens no SIP Ladder. As recusas de manifesto divergente e transporte cruzado passaram. [Listeners e índice](docs/installation/v0.1.0-qualification-report.md#listeners-tcp-e-udp-no-manifesto-b84b7053)
+
+No Ryzen, `b84b7053` confirmou SIP e RTP em endereços distintos na VLAN 173, áudio PCMA, RTCP bilateral e cinco módulos OpenSIPS carregados com os hashes esperados. [VLAN e índice](docs/installation/v0.1.0-qualification-report.md#vlan-173-no-manifesto-b84b7053)
+
+No Ryzen, `b84b7053` completou três chamadas PCMA através de NAT IPv4, antes e depois da troca de listener e após o rollback. Os dois lados da tradução, o RTCP e o SIP Ladder completo conferiram. [NAT, pacote e índice](docs/installation/v0.1.0-qualification-report.md#nat-ipv4-no-manifesto-b84b7053)
+
 Na Hostinger, a P7 de `b84b7053` confirmou o ext4 gravável `7:0` e conciliou os journals da chamada de failover com o PostgreSQL. Conferiram os ordinais 1 e 2, sete marcos CDR e seis janelas RTCP. [Correlação e índices](docs/installation/v0.1.0-qualification-report.md#correlação-dos-journals-em-b84b7053-na-hostinger)
 
 A candidata `b84b7053` passou backup, restauração em Debian limpo e reboot no Ryzen. As chamadas Standard SRTP e W2 PCMU ↔ G.729 passaram no destino, com os dois relays drenados. O SBOM da VM recuperada tem 501 identidades Debian. [Recuperação e índices](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-b84b7053)
