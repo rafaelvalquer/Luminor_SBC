@@ -2,6 +2,8 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+O manifesto dual `91ac0f0b` passou a publicação e o rollback do listener SIP mTLS no Ryzen. As quatro chamadas completaram TLS 1.3 nas duas pernas, áudio PCMA e dez mensagens classificadas no SIP Ladder por chamada. [Prova instalada](docs/installation/v0.1.0-qualification-report.md#listener-mtls-no-manifesto-91ac0f0b)
+
 A Hostinger instalou o manifesto W2 v5 `53499f7a` após autorização de transferência. Quatro chamadas PCMA em loopback passaram na instalação inicial, após reboot, após publicação e após rollback. A API autenticada confirmou o Ladder e o relay terminou sem sessões. O reboot preservou os cinco CDRs e as dez mensagens Ladder da primeira chamada, o volume ext4 e os hashes de configuração. [Instalação e provas funcionais](docs/installation/v0.1.0-qualification-report.md#instalação-e-chamadas-da-w2-v5-na-hostinger)
 
 A mesma instalação completou PCMA com PBX e operadora em namespaces privados separados. O SBC entregou 200 pacotes por ponta, sem tráfego direto entre os peers. A repetição confirmou a restauração das rotas e das regras nftables e a API devolveu seis chamadas completas, incluindo as duas rodadas roteadas, e zero sessões de mídia. [Prova com peers roteados](docs/installation/v0.1.0-qualification-report.md#peers-privados-roteados-na-hostinger)
