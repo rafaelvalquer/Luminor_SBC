@@ -6,6 +6,10 @@ ao final dela.
 
 ## Hipótese atual
 
+O export protegido do REGISTER, o reprovisionamento e a renovação em 59,24 s passaram no Ryzen. O manifesto `d9bc58c9` reúne a captura completa e os helpers de recuperação. O próximo passo é verificar as duas VMs e o reboot do destino após a prova da instalação corrigida. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. [Evidências](installation/v0.1.0-qualification-report.md#provisionamento-gerenciado-do-register-no-ryzen)
+
+O teste integrado de `ba16f5b8` passou no preflight e identificou a incompatibilidade entre o usuário estático da unidade de sinalização e a regra peer. A correção seleciona o usuário a partir da unidade integrada. O próximo passo é confirmar a instalação de `2ce161d7` e validar a recuperação das credenciais e dos endpoints no mesmo snapshot. Os baselines de CPS, latência, jitter, CPU e RAM permanecem por topologia. [Falha e índice](installation/v0.1.0-qualification-report.md#provisionamento-gerenciado-do-register-no-ryzen)
+
 O Alpha e o pacote de configuração recompostos passaram a conferência de 46 arquivos pela CLI, no manifesto `ba16f5b8`. O próximo passo é conferir a instalação e a ativação do serviço na VM desse manifesto e preparar a prova da recuperação do REGISTER. Nenhuma medição de desempenho foi acrescentada aos baselines de CPS, latência, jitter, CPU e RAM. [Composição e evidências](installation/v0.1.0-qualification-report.md#provisionamento-gerenciado-do-register-no-ryzen)
 
 O provisionador do REGISTER foi chamado duas vezes no Debian 13 isolado do Ryzen e preservou uma inscrição. O usuário dinâmico leu a base e o OpenSIPS renovou o registro em 59,25 s. O bundle opcional com o provisionador real teve os hashes conferidos. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo passo é compor o Alpha e o pacote de configuração na mesma revisão e ligar o opt-in pelo instalador unificado em VM limpa. [Evidências](installation/v0.1.0-qualification-report.md#provisionamento-gerenciado-do-register-no-ryzen)

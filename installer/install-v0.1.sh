@@ -10,12 +10,12 @@ usage() {
         '       --profile FILE --media FILE --private-ip IPv4 --node NAME' \
         '       [--media-ip IPv4] [--sip-ladder-trunk NAME] [--observability-storage MOUNT] [--rtcp-w2-capture-id ID]' \
         '       [--rtcp-w2-deferred] [--rtcp-w2-standard-config FILE] [--offline] [--validate-input]' \
-        '       [--registrant-config FILE]'
+        '       [--registrant-config FILE [--registrant-expected-bindings FILE]]'
 }
 
 bundle='' digest='' profile='' media='' private_ip='' media_ip='' node='' observability_storage=''
 offline=0 validate_only=0 w2_deferred=0 w2_capture_id='' w2_journal=''
-standard_affinity=0 standard_media='' registrant_source=''
+standard_affinity=0 standard_media='' registrant_source='' registrant_expected_bindings=''
 trunks=()
 while (($#)); do
     case $1 in
@@ -23,7 +23,7 @@ while (($#)); do
         --offline) offline=1; shift ;;
         --validate-input) validate_only=1; shift ;;
         --rtcp-w2-deferred) w2_deferred=1; shift ;;
-        --release-dir|--manifest-sha256|--profile|--media|--private-ip|--media-ip|--node|--sip-ladder-trunk|--observability-storage|--rtcp-w2-capture-id|--rtcp-w2-standard-config|--registrant-config)
+        --release-dir|--manifest-sha256|--profile|--media|--private-ip|--media-ip|--node|--sip-ladder-trunk|--observability-storage|--rtcp-w2-capture-id|--rtcp-w2-standard-config|--registrant-config|--registrant-expected-bindings)
             (($# >= 2)) || die "missing value for $1"
             case $1 in
                 --release-dir) bundle=$2 ;; --manifest-sha256) digest=$2 ;;
@@ -34,6 +34,10 @@ while (($#)); do
                 --registrant-config)
                     [[ ! $registrant_source && $2 ]] || die 'specify one REGISTER input file'
                     registrant_source=$2
+                    ;;
+                --registrant-expected-bindings)
+                    [[ ! $registrant_expected_bindings && $2 ]] || die 'specify one expected REGISTER endpoint contract'
+                    registrant_expected_bindings=$2
                     ;;
                 --rtcp-w2-standard-config)
                     ((standard_affinity == 0)) || die 'specify one Standard RTPengine configuration'
@@ -51,6 +55,11 @@ while (($#)); do
     esac
 done
 ((EUID == 0)) || die 'run the installer as root'
+if [[ $registrant_expected_bindings ]]; then
+    [[ $registrant_source && -f $registrant_expected_bindings && ! -L $registrant_expected_bindings &&
+       $(stat -c '%u:%g:%a:%h' -- "$registrant_expected_bindings") == 0:0:600:1 ]] ||
+        die 'REGISTER recovery requires its configuration and a protected endpoint contract'
+fi
 [[ $(. /etc/os-release; printf '%s:%s' "$ID" "$VERSION_ID") == debian:13 && $(dpkg --print-architecture) == amd64 ]] ||
     die 'Debian 13 amd64 is required'
 [[ -d $bundle && -f $profile && -f $media && $digest =~ ^[a-fA-F0-9]{64}$ &&
@@ -523,7 +532,10 @@ seed=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 compile=(python3 -B "$work/alpha/opensips/compile-trunks.py" "$work/profile.json" --out "$work/config/opensips.cfg")
 if [[ $registrant_source ]]; then
     ((registrant_bundle)) || die 'REGISTER requires the optional release package and schema set'
-    python3 -IB "$work/installer/registrant.py" check -- "$registrant_source" "$work/profile.json" >"$work/registrant-bindings.json"
+    registrant_check=()
+    if [[ $registrant_expected_bindings ]]; then registrant_check+=(--bindings "$registrant_expected_bindings"); fi
+    python3 -IB "$work/installer/registrant.py" "${registrant_check[@]}" \
+        check -- "$registrant_source" "$work/profile.json" >"$work/registrant-bindings.json"
     chown root:root -- "$work/registrant-bindings.json"
     compile+=(--register-unix --registrant-bindings "$work/registrant-bindings.json")
 fi
@@ -823,6 +835,14 @@ LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL="$w2_journal" LUMINOR_RTCP_W2_DEFERRED
     /usr/lib/luminor/sbc/opensips-runtime.sh "$runtime_check" "$work/config/opensips.cfg"
 if [[ ! -d /etc/postgresql/17/main ]]; then pg_createcluster 17 main; fi
 LUMINOR_B2B_NG_CONTEXT_IDENTITY="$ng_context_identity" bash "$work/lab/install-alpha-console.sh" "$release" "$work/alpha"
+ladder=0
+if ((declared || ${#trunks[@]})); then ladder=1; fi
+telemetry=("$node" "$listeners" "$ladder")
+if ((declared)); then telemetry+=("$observability_storage" "$seed"); fi
+if [[ $w2_capture_id ]]; then telemetry+=("$w2_capture_id"); fi
+if ((w2_deferred)); then telemetry+=(--rtcp-w2-deferred); fi
+LUMINOR_B2B_NG_CONTEXT_IDENTITY="$ng_context_identity" LUMINOR_W2_STANDARD_AFFINITY="$standard_affinity" \
+    bash "$work/installer/install-telemetry.sh" "${telemetry[@]}"
 if [[ $registrant_source ]]; then
     registrant_marker=/etc/luminor/sbc/registrant.enabled
     registrant_bindings=/etc/luminor/sbc/registrant-bindings.json
@@ -830,8 +850,13 @@ if [[ $registrant_source ]]; then
     [[ ! -e $registrant_marker && ! -L $registrant_marker &&
        ! -e $registrant_bindings && ! -L $registrant_bindings &&
        ! -e $registrant_dropin && ! -L $registrant_dropin ]] || die 'existing REGISTER activation requires recovery'
-    python3 -IB "$work/installer/registrant.py" --bindings "$work/registrant-bindings.json" \
+    registrant_user=$(systemctl show -P User luminor-sbc-signaling.service)
+    registrant_dynamic=$(systemctl show -P DynamicUser luminor-sbc-signaling.service)
+    [[ $registrant_user == opensips && $registrant_dynamic == no ]] ||
+        die 'the integrated signaling unit must use its static OpenSIPS identity'
+    python3 -IB "$work/installer/registrant.py" --service-user "$registrant_user" --bindings "$work/registrant-bindings.json" \
         provision -- "$registrant_source" "$work/profile.json"
+    install -o root -g root -m 0600 -- "$work/installer/registrant.py" /usr/lib/luminor/sbc/registrant.py
     registrant_activation=1
     install -d -m 0755 -- "${registrant_dropin%/*}"
     printf '[Unit]\nWants=postgresql@17-main.service\nAfter=postgresql@17-main.service\n' >"$work/registrant.conf"
@@ -841,14 +866,6 @@ if [[ $registrant_source ]]; then
     install -o root -g root -m 0644 -- "$work/registrant.enabled" "$registrant_marker"
     systemctl daemon-reload
 fi
-ladder=0
-if ((declared || ${#trunks[@]})); then ladder=1; fi
-telemetry=("$node" "$listeners" "$ladder")
-if ((declared)); then telemetry+=("$observability_storage" "$seed"); fi
-if [[ $w2_capture_id ]]; then telemetry+=("$w2_capture_id"); fi
-if ((w2_deferred)); then telemetry+=(--rtcp-w2-deferred); fi
-LUMINOR_B2B_NG_CONTEXT_IDENTITY="$ng_context_identity" LUMINOR_W2_STANDARD_AFFINITY="$standard_affinity" \
-    bash "$work/installer/install-telemetry.sh" "${telemetry[@]}"
 install -m 0644 -- "$work/config/opensips.cfg" "$work/config/rtpengine.conf" /etc/luminor/sbc/
 if ((standard_affinity)); then
     install -m 0644 -- "$work/config/rtpengine-standard.conf" /etc/luminor/sbc/
@@ -925,7 +942,7 @@ fi
 if [[ $registrant_source ]]; then
     registrant_ready=''
     for _ in {1..20}; do
-        if registrant_ready=$(runuser -u luminor-sbc-signaling -- env -i PATH=/usr/bin:/bin \
+        if registrant_ready=$(runuser -u "$registrant_user" -- env -i PATH=/usr/bin:/bin \
             psql -XAtqw -h /var/run/postgresql -p 5432 -U luminor_registrant -d luminor_registrant \
             -c 'SELECT EXISTS (SELECT 1 FROM public.registrant)' 2>/dev/null) && [[ $registrant_ready == t ]]; then
             break

@@ -646,6 +646,19 @@ Para repetir no contêiner Debian sem NIC com PostgreSQL 17 e um binário Goose 
 
 A transação cobre os objetos presentes no dump da mesma release. A retomada dos serviços após falha, os arquivos frios e a recuperação coordenada dos journals permanecem na prova com os guests empacotados.
 
+## Recuperação do REGISTER gerenciado
+
+O snapshot completo com `--include-alpha` inclui `alpha/registrant.json` e `alpha/registrant-bindings.json` quando a sinalização usa REGISTER gerenciado. Ambos ficam em modo 0600 e seus hashes entram no manifesto. O primeiro contém credenciais de troncos. Preserve o snapshot em armazenamento privado e o SHA-256 autenticado do manifesto em separado.
+
+No Debian 13 limpo e isolado, monte o volume dedicado do snapshot em somente leitura. Verifique os arquivos antes de provisionar a base local. Substitua `SHA256_MANIFESTO` pelo hash conferido na origem.
+
+```bash
+sudo python3 -IB recovery/restore-unified-observability.py \
+  --verify-registrant-input /mnt/backup/snapshot SHA256_MANIFESTO
+```
+
+Na instalação unificada do destino, acrescente `--registrant-config /mnt/backup/snapshot/alpha/registrant.json` e `--registrant-expected-bindings /mnt/backup/snapshot/alpha/registrant-bindings.json`. Use um perfil SIP cujos troncos registrados tenham os endpoints salvos. O instalador compara o contrato antes de habilitar a sinalização. Na restauração completa, o helper compara os registros e os endpoints da base já provisionada com o snapshot antes de aplicar a configuração e os dados de observabilidade. Após o reboot, confira o REGISTER autenticado e a renovação no registrador do laboratório.
+
 ## Captura coordenada da observabilidade
 
 O helper de laboratório `lab/capture-unified-observability.py` captura o dump, os dois journals ativos, as filas duráveis e os arquivos frios em um guest Debian offline com systemd. Pare sinalização, spool, SIP Trace, Management API e Node Agent. Mantenha o PostgreSQL por socket Unix. Forneça o mount dos arquivos frios e um caminho novo em outro mount dedicado, também separado do journal. O helper adquire os locks de deploy, writer e dos dois spools antes de copiar. Os cursores de origem ficam no backup como evidência de inode e offset.

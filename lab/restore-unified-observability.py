@@ -13,6 +13,7 @@ import shutil
 import signal
 import stat
 import subprocess
+import tempfile
 import uuid
 
 
@@ -22,6 +23,11 @@ DB_RESTORE = LAB / "restore-unified-clean-debian.sh"
 RECOVERY = runpy.run_path(str(LAB / "observability-restore-recovery.py"))
 RENAME_NOREPLACE, RENAME_EXCHANGE = 1, 2
 DUAL_CONFIG_NAMES = ("opensips.cfg", "rtpengine.conf", CAPTURE["STANDARD_CONFIG"].name)
+REGISTRANT_EXPORT_NAME = CAPTURE["REGISTRANT_EXPORT_NAME"]
+REGISTRANT_BINDINGS_NAME = CAPTURE["REGISTRANT_BINDINGS_NAME"]
+REGISTRANT_NAMES = {REGISTRANT_EXPORT_NAME, REGISTRANT_BINDINGS_NAME}
+REGISTRANT_SNAPSHOT_FILES = {f"alpha/{name}" for name in REGISTRANT_NAMES}
+REGISTRANT_MAX_BYTES = 64 * 1024
 
 
 def unique_fields(fields):
@@ -127,12 +133,16 @@ def verified_snapshot_manifest(root, trusted_hash, node, capture_id=None, *, med
         raise RuntimeError("invalid snapshot counts")
     if not isinstance(manifest["files"], dict) or files.keys() != manifest["files"].keys():
         raise RuntimeError("snapshot inventory differs from manifest")
+    registrant_files = REGISTRANT_SNAPSHOT_FILES & files.keys()
+    if any(files[name].lstat().st_gid != 0 for name in registrant_files):
+        raise RuntimeError("invalid REGISTER snapshot group")
     allowed_streams = "|".join(streams)
     allowed_queues = "|".join(sorted(queue_names))
     media_formats = set()
     media_prefixes = {f"{version}|".encode("ascii"): version for version in MEDIA_READERS}
     for name, path in files.items():
-        valid = (name in mandatory or re.fullmatch(rf"({allowed_streams})\.source-cursor\.json", name)
+        valid = (name in mandatory or name in REGISTRANT_SNAPSHOT_FILES
+                 or re.fullmatch(rf"({allowed_streams})\.source-cursor\.json", name)
                  or re.fullmatch(rf"queues/({allowed_queues})/[0-9a-f]{{64}}\.cdr", name)
                  or re.fullmatch(r"archive/cdr/[0-9a-f]{32}\.(cdr|json|expired\.json|recovery\.json)", name)
                  or any(re.fullmatch(rf"archive/{stream}/[0-9a-f]{{32}}\.(r1|json|expired\.json)", name)
@@ -171,6 +181,13 @@ def verified_snapshot_manifest(root, trusted_hash, node, capture_id=None, *, med
     config_digests = {}
     if media_pair is not None:
         config_digests = {name: manifest["files"][f"alpha/{name}"] for name in DUAL_CONFIG_NAMES}
+    snapshot_signaling = files.get("alpha/opensips.cfg")
+    registered = snapshot_signaling is not None and CAPTURE["registrant_artifact_selected"](snapshot_signaling)
+    if registrant_files != (REGISTRANT_SNAPSHOT_FILES if registered else set()):
+        raise RuntimeError("REGISTER snapshot files and signaling selection differ")
+    if registered:
+        config_digests["opensips.cfg"] = manifest["files"]["alpha/opensips.cfg"]
+        config_digests.update((name, manifest["files"][f"alpha/{name}"]) for name in REGISTRANT_NAMES)
     return counts, media_formats, config_digests
 
 
@@ -247,6 +264,138 @@ def check_restore_artifact(artifact, required, config, capture_id, media_pair=No
             raise RuntimeError(f"restore configuration requires media observation {version}")
 
 
+def check_registrant_selection(artifact):
+    installed = CAPTURE["registrant_selected"]()
+    selected = os.path.lexists(artifact) and CAPTURE["registrant_artifact_selected"](artifact)
+    if selected != installed:
+        raise RuntimeError("restore signaling differs from the installed REGISTER selection")
+    return installed
+
+
+def open_registrant_input(path, mode, *, device=None):
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    source = os.fdopen(os.open(path, flags), "rb")
+    try:
+        info = os.fstat(source.fileno())
+        if ((info.st_mode, info.st_uid, info.st_gid, info.st_nlink) != (stat.S_IFREG | mode, 0, 0, 1)
+                or device is not None and info.st_dev != device):
+            raise RuntimeError("invalid mode, owner or device for protected REGISTER input")
+        return source
+    except BaseException:
+        source.close()
+        raise
+
+
+def read_registrant_json(path, expected_digest=None, *, mode=0o600, device=None):
+    with open_registrant_input(path, mode, device=device) as source:
+        data = source.read(REGISTRANT_MAX_BYTES + 1)
+    if not data or len(data) > REGISTRANT_MAX_BYTES:
+        raise RuntimeError("invalid size for protected REGISTER input")
+    if expected_digest is not None and hashlib.sha256(data).hexdigest() != expected_digest:
+        raise RuntimeError("REGISTER snapshot input differs from its authenticated checksum")
+    try:
+        return json.loads(data, object_pairs_hook=unique_fields)
+    except ValueError:
+        raise RuntimeError("invalid protected REGISTER input") from None
+
+
+def registrant_records(path, expected_digest=None, *, device=None):
+    config = read_registrant_json(path, expected_digest, device=device)
+    records = config.get("registrations") if isinstance(config, dict) and config.keys() == {"registrations"} else None
+    if not isinstance(records, list) or not 1 <= len(records) <= 128:
+        raise RuntimeError("invalid protected REGISTER export")
+    fields = ("trunk", "aor", "username", "password")
+    result = []
+    for row in records:
+        if (not isinstance(row, dict) or row.keys() != {*fields, "expiry"}
+                or any(not isinstance(row[field], str) for field in fields)
+                or type(row["expiry"]) is not int):
+            raise RuntimeError("invalid protected REGISTER export")
+        result.append(tuple(row[field] for field in fields) + (row["expiry"],))
+    if len(result) != len(set(result)):
+        raise RuntimeError("duplicate protected REGISTER export entry")
+    return sorted(result)
+
+
+def registrant_bindings(path, expected_digest=None, *, mode=0o600, device=None):
+    bindings = read_registrant_json(path, expected_digest, mode=mode, device=device)
+    if (not isinstance(bindings, dict) or not 1 <= len(bindings) <= 128
+            or any(not isinstance(endpoints, list) or len(endpoints) != 3
+                   or any(not isinstance(endpoint, str) or not endpoint for endpoint in endpoints)
+                   for endpoints in bindings.values())):
+        raise RuntimeError("invalid protected REGISTER endpoint contract")
+    return bindings
+
+
+def verify_registrant_destination(active, snapshot, authenticated):
+    installed = check_registrant_selection(active)
+    selected = os.path.lexists(snapshot) and CAPTURE["registrant_artifact_selected"](snapshot)
+    if installed != selected or (authenticated.keys() & REGISTRANT_NAMES) != (REGISTRANT_NAMES if selected else set()):
+        raise RuntimeError("restore snapshot and installed REGISTER selection differ")
+    if not installed:
+        return
+    records = registrant_records(snapshot.with_name(REGISTRANT_EXPORT_NAME), authenticated[REGISTRANT_EXPORT_NAME])
+    expected = registrant_bindings(snapshot.with_name(REGISTRANT_BINDINGS_NAME),
+                                  authenticated[REGISTRANT_BINDINGS_NAME])
+    local = CAPTURE["ALPHA_CONFIG"] / REGISTRANT_BINDINGS_NAME
+    if registrant_bindings(local, mode=0o644) != expected:
+        raise RuntimeError("restore REGISTER endpoints differ from the provisioned destination")
+    with tempfile.TemporaryDirectory(prefix="luminor-registrant-", dir="/run") as temporary:
+        exported = Path(temporary) / REGISTRANT_EXPORT_NAME
+        CAPTURE["export_registrant"](exported)
+        if registrant_records(exported) != records:
+            raise RuntimeError("restore REGISTER export differs from the provisioned destination")
+
+
+def authenticated_registrant_input(root, trusted_hash):
+    """Verify the provisioning input without requiring an installed SBC."""
+    device = root.stat().st_dev
+    alpha = root / "alpha"
+    info = alpha.lstat()
+    if (info.st_mode, info.st_uid, info.st_gid, info.st_dev) != (stat.S_IFDIR | 0o700, 0, 0, device):
+        raise RuntimeError("invalid REGISTER snapshot configuration directory")
+    with open_registrant_input(root / "manifest.json", 0o600, device=device) as manifest_file:
+        if hashlib.file_digest(manifest_file, "sha256").hexdigest() != trusted_hash:
+            raise RuntimeError("snapshot manifest hash mismatch")
+        manifest_file.seek(0)
+        manifest = json.load(manifest_file, object_pairs_hook=unique_fields)
+    files = manifest.get("files") if isinstance(manifest, dict) else None
+    required = REGISTRANT_SNAPSHOT_FILES | {"alpha/opensips.cfg"}
+    if (not isinstance(files, dict) or not required <= files.keys()
+            or any(not isinstance(files[name], str) or not re.fullmatch(r"[0-9a-f]{64}", files[name])
+                   for name in required)):
+        raise RuntimeError("snapshot manifest lacks authenticated REGISTER input")
+    with open_registrant_input(alpha / "opensips.cfg", 0o600, device=device) as signaling:
+        if hashlib.file_digest(signaling, "sha256").hexdigest() != files["alpha/opensips.cfg"]:
+            raise RuntimeError("snapshot signaling checksum mismatch")
+    if not CAPTURE["registrant_artifact_selected"](alpha / "opensips.cfg"):
+        raise RuntimeError("snapshot signaling does not select REGISTER")
+    records = registrant_records(alpha / REGISTRANT_EXPORT_NAME, files[f"alpha/{REGISTRANT_EXPORT_NAME}"], device=device)
+    bindings = registrant_bindings(alpha / REGISTRANT_BINDINGS_NAME, files[f"alpha/{REGISTRANT_BINDINGS_NAME}"], device=device)
+    if set(bindings) != {row[0] for row in records}:
+        raise RuntimeError("snapshot REGISTER endpoints and registrations differ")
+
+
+def verify_registrant_input_mount(root, trusted_hash):
+    if not root.is_absolute() or root.resolve(strict=True) != root:
+        raise RuntimeError("REGISTER snapshot must be an absolute canonical directory")
+    mount = root.parent
+    mount_info = mount.stat()
+    if (not mount.is_mount() or mount_info.st_uid != 0 or mount_info.st_mode & 0o022
+            or mount_info.st_dev in (Path("/").stat().st_dev, Path("/var/lib").stat().st_dev)):
+        raise RuntimeError("REGISTER snapshot requires a separate root-owned mount")
+    descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(descriptor)
+        if (info.st_mode, info.st_uid, info.st_gid, info.st_dev) != (stat.S_IFDIR | 0o700, 0, 0, mount_info.st_dev):
+            raise RuntimeError("invalid REGISTER snapshot directory")
+        if not os.fstatvfs(descriptor).f_flag & os.ST_RDONLY:
+            raise RuntimeError("REGISTER snapshot mount must be read-only")
+        authenticated_registrant_input(Path(f"/proc/self/fd/{descriptor}"), trusted_hash)
+    finally:
+        os.close(descriptor)
+
+
 def recoverable_file(state, destination, committed):
     for entry in state["files"]:
         if Path(entry["final"]) != destination:
@@ -263,6 +412,9 @@ def recoverable_file(state, destination, committed):
 def check_signaling_recovery(state, required, committed, config, capture_id, media_pair=None):
     signaling = CAPTURE["ALPHA_CONFIG"] / "opensips.cfg"
     candidate = recoverable_file(state, signaling, committed)
+    registered = check_registrant_selection(candidate if candidate is not None else signaling)
+    if registered and candidate is None:
+        raise RuntimeError("REGISTER restore requires a complete snapshot")
     if media_pair is not None:
         primary = recoverable_file(state, CAPTURE["ALPHA_CONFIG"] / "rtpengine.conf", committed)
         standard = recoverable_file(state, CAPTURE["STANDARD_CONFIG"], committed)
@@ -272,6 +424,8 @@ def check_signaling_recovery(state, required, committed, config, capture_id, med
         check_staged_signaling(candidate, required, config, capture_id, media_pair)
     if candidate is not None:
         check_restore_artifact(candidate, required, config, capture_id, media_pair)
+        if registered and media_pair is None:
+            check_staged_signaling(candidate, required, config, capture_id)
         return
     # A journal-only restoration does not exchange signaling configuration.
     if required or signaling.exists():
@@ -350,13 +504,15 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
         check_restore_artifact(active_artifact, required, config, capture_id, media_pair)
     snapshot_alpha = root / "alpha"
     snapshot_artifact = snapshot_alpha / "opensips.cfg"
-    CAPTURE["reject_registrant_snapshot"](snapshot_artifact)
+    authenticated = config_digests or {}
+    managed_registrant = REGISTRANT_EXPORT_NAME in authenticated
+    verify_registrant_destination(active_artifact, snapshot_artifact, authenticated)
     if media_pair is None and snapshot_artifact.exists():
         check_restore_artifact(snapshot_artifact, required, config, capture_id, media_pair)
     standard = CAPTURE["STANDARD_CONFIG"]
     primary = CAPTURE["ALPHA_CONFIG"] / "rtpengine.conf"
     if media_pair is not None:
-        if config_digests is None or config_digests.keys() != set(DUAL_CONFIG_NAMES):
+        if authenticated.keys() - REGISTRANT_NAMES != set(DUAL_CONFIG_NAMES):
             raise RuntimeError("Standard/W2 restore requires authenticated configuration digests")
         CAPTURE["check_media_pair"](primary, standard, active_artifact)
         check_staged_signaling(active_artifact, required, config, capture_id, media_pair)
@@ -451,8 +607,8 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                     zip(stage, state["files"], strict=True)):
                 temporary = destination.parent / Path(entry["reserve"]).name
                 expected_sha256 = None
-                if media_pair is not None and destination in alpha_targets:
-                    expected_sha256 = config_digests.get(destination.name)
+                if destination in alpha_targets:
+                    expected_sha256 = authenticated.get(destination.name)
                 stage_file(source, temporary, owner, cut if index == 0 else None,
                            expected_sha256=expected_sha256, source_device=input_device)
                 if expected_sha256 is not None:
@@ -465,6 +621,8 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                 raise RuntimeError("B2B NG identity selection changed during restore preparation")
             if CAPTURE["selected_media_pair"]() != media_pair:
                 raise RuntimeError("installed Standard/W2 media selection changed during restore preparation")
+            if check_registrant_selection(active_artifact) != managed_registrant:
+                raise RuntimeError("installed REGISTER selection changed during restore preparation")
             if media_pair is not None:
                 prepared_media = {destination: temporary for temporary, destination, _ in staged}
                 media_paths = (primary, standard, active_artifact)
@@ -505,7 +663,7 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                     did_commit = pg_started and RECOVERY["committed"](state, db)
                     if pg_succeeded and not did_commit:
                         raise RuntimeError("PostgreSQL acknowledged restore without a durable witness")
-                    if media_pair is not None:
+                    if media_pair is not None or managed_registrant:
                         check_signaling_recovery(state, required, did_commit, config, capture_id, media_pair)
                     check_media_recovery(state, did_commit)
                     RECOVERY["settle"](state, did_commit, tools["rename"], CAPTURE["fsync_dir"])
@@ -518,6 +676,8 @@ def main():
     parser.add_argument("manifest_sha256", nargs="?")
     parser.add_argument("archive_root", type=Path, nargs="?")
     parser.add_argument("--recover", action="store_true")
+    parser.add_argument("--verify-registrant-input", action="store_true",
+                        help="authenticate a read-only snapshot's REGISTER input before installation")
     parser.add_argument("--pause-after", choices=("preparation", "publication", "media-publication",
                                                   "media-rollback", "commit"))
     args = parser.parse_args()
@@ -526,8 +686,14 @@ def main():
         if (os.geteuid() != 0 or os.getegid() != 0 or virt != "qemu" or Path("/proc/1/comm").read_text().strip() != "systemd"
                 or {entry.name for entry in Path("/sys/class/net").iterdir()} != {"lo"}):
             raise RuntimeError("use a dedicated, offline QEMU guest with systemd")
+        if args.verify_registrant_input:
+            if (args.snapshot is None or not re.fullmatch(r"[0-9a-f]{64}", args.manifest_sha256 or "")
+                    or args.archive_root is not None or args.recover or args.pause_after):
+                raise RuntimeError("REGISTER input verification requires only snapshot and manifest digest")
+            verify_registrant_input_mount(args.snapshot, args.manifest_sha256)
+            print("Verified protected REGISTER input")
+            return
         tools = runpy.run_path(CAPTURE["MAINTENANCE"])
-        CAPTURE["reject_registrant_snapshot"](CAPTURE["ALPHA_CONFIG"] / "opensips.cfg")
         if args.recover:
             if any((args.snapshot, args.manifest_sha256, args.archive_root)) or args.pause_after not in (None, "media-rollback"):
                 raise RuntimeError("recover takes no snapshot or archive arguments")
@@ -543,13 +709,7 @@ def main():
                     raise RuntimeError("media rollback cut requires a published Standard/W2 restore")
                 required = installed_ng_context_identity()
                 if state.get("phase") == "preparing":
-                    active_artifact = CAPTURE["ALPHA_CONFIG"] / "opensips.cfg"
-                    if required or active_artifact.exists():
-                        check_restore_artifact(active_artifact, required, config, capture_id, media_pair)
-                    if media_pair is not None:
-                        CAPTURE["check_media_pair"](CAPTURE["ALPHA_CONFIG"] / "rtpengine.conf",
-                                                    CAPTURE["STANDARD_CONFIG"], active_artifact)
-                        check_staged_signaling(active_artifact, required, config, capture_id, media_pair)
+                    check_signaling_recovery(state, required, False, config, capture_id, media_pair)
                     RECOVERY["discard_preparation"](state, CAPTURE["fsync_dir"])
                     print("Discarded interrupted restore preparation")
                 else:

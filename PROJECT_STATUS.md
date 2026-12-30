@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A VM do Ryzen confirmou o ciclo de exportação e reprovisionamento do REGISTER com o arquivo em modo 0600, seguido de renovação em 59,24 s. O snapshot completo agora inclui credenciais e endpoints no manifesto autenticado. A primeira tentativa de instalação integrada revelou a diferença de identidade da sinalização com telemetria. A correção e a restauração em duas VMs estão em validação. [Evidências](docs/installation/v0.1.0-qualification-report.md#provisionamento-gerenciado-do-register-no-ryzen)
+
 O modo gerenciado de REGISTER foi integrado ao código do instalador, do Node Agent e do launcher. O novo provisionador passou duas execuções sobre o PostgreSQL de uma VM no Ryzen. A identidade da sinalização leu a base com peer, outro UID recebeu recusa e o OpenSIPS renovou a inscrição em 59,25 s. Ainda falta instalar o conjunto recomposto pelo fluxo unificado e validar a recuperação da base dedicada. [Provas, hashes e limites](docs/installation/v0.1.0-qualification-report.md#provisionamento-gerenciado-do-register-no-ryzen)
 
 A candidata `676f10f1` passou na nova verificação funcional após a retomada da Hostinger. Uma chamada PCMA da Lightsail por WireGuard temporário confirmou áudio bilateral, cinco marcos CDR e dez mensagens SIP Ladder. O túnel foi removido nas duas VPSs e a fila da Lightsail foi liberada. [Prova e índices](docs/installation/v0.1.0-qualification-report.md#chamada-pcma-na-retomada-da-hostinger)

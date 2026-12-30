@@ -51,6 +51,11 @@ PAIR_MANIFEST = Path("/usr/lib/luminor/sbc/rtcp-w2-deferred-pair-v1.manifest")
 PAIR_VERIFIER = PAIR_MANIFEST.with_name("verify-w2-deferred-runtime.sh")
 RTPENGINE_RUNTIME = PAIR_MANIFEST.with_name("rtpengine-runtime.py")
 STANDARD_VARIABLE = "LUMINOR_W2_STANDARD_AFFINITY"
+REGISTRANT_ARTIFACT_MARKER = b"# luminor-requires: registrant-unix-v1"
+REGISTRANT_SELECTION = b"registrant-unix-v1\n"
+REGISTRANT_EXPORT_NAME = "registrant.json"
+REGISTRANT_BINDINGS_NAME = "registrant-bindings.json"
+REGISTRANT_HELPER = Path("/usr/lib/luminor/sbc/registrant.py")
 
 
 def alpha_files(media_pair):
@@ -118,17 +123,63 @@ def alpha_commit():
     return release / "COMMIT"
 
 
-def reject_registrant_snapshot(artifact):
+def registrant_artifact_selected(artifact):
+    markers = [line for line in artifact.read_bytes().split(b"\n")
+               if re.match(rb"^\s*#\s*luminor-requires:\s*registrant", line)]
+    if not markers:
+        return False
+    if markers != [REGISTRANT_ARTIFACT_MARKER]:
+        raise RuntimeError("invalid REGISTER signaling artifact marker")
+    return True
+
+
+def require_registrant_file(path, mode):
+    info = path.lstat()
+    if (info.st_mode, info.st_uid, info.st_gid, info.st_nlink) != (stat.S_IFREG | mode, 0, 0, 1):
+        raise RuntimeError(f"invalid protected REGISTER file: {path.name}")
+    return info
+
+
+def registrant_selected():
     marker = ALPHA_CONFIG / "registrant.enabled"
-    if os.path.lexists(marker) or (artifact.is_file() and
-            b"# luminor-requires: registrant-unix-v1" in artifact.read_bytes().splitlines()):
-        raise RuntimeError("complete snapshot requires recovery support for the protected SIP registrant store")
+    bindings = ALPHA_CONFIG / REGISTRANT_BINDINGS_NAME
+    selected = os.path.lexists(marker)
+    if selected != os.path.lexists(bindings):
+        raise RuntimeError("incomplete local REGISTER selection")
+    if not selected:
+        return False
+    if require_registrant_file(marker, 0o644).st_size != len(REGISTRANT_SELECTION) or (
+            marker.read_bytes() != REGISTRANT_SELECTION):
+        raise RuntimeError("invalid local REGISTER selection")
+    require_registrant_file(bindings, 0o644)
+    if bindings.resolve(strict=True) != bindings:
+        raise RuntimeError("REGISTER endpoint contract must use a canonical path")
+    return True
+
+
+def export_registrant(destination, *, bindings=None):
+    if bindings is None:
+        bindings = ALPHA_CONFIG / REGISTRANT_BINDINGS_NAME
+    result = subprocess.run(["/usr/bin/python3", "-IB", REGISTRANT_HELPER, "export", "--bindings", bindings, destination],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+    if result.returncode or not require_registrant_file(destination, 0o600).st_size:
+        raise RuntimeError("could not capture the protected REGISTER store")
+
+
+def capture_registrant(target):
+    selected = registrant_selected()
+    if registrant_artifact_selected(target / "opensips.cfg") != selected:
+        raise RuntimeError("REGISTER signaling artifact differs from the local selection")
+    if selected:
+        bindings = ALPHA_CONFIG / REGISTRANT_BINDINGS_NAME
+        snapshot_bindings = target / REGISTRANT_BINDINGS_NAME
+        copy_checked(bindings, snapshot_bindings, bindings.lstat().st_dev, (0, 0, 0o644))
+        export_registrant(target / REGISTRANT_EXPORT_NAME, bindings=snapshot_bindings)
 
 
 def capture_alpha(stage, media_pair=None):
-    reject_registrant_snapshot(ALPHA_CONFIG / "opensips.cfg")
     target = stage / "alpha"
-    target.mkdir()
+    target.mkdir(mode=0o700)
     commit = alpha_commit()
     for name, (source, mode) in {"COMMIT": (commit, 0o644), **alpha_files(media_pair)}.items():
         copy_checked(source, target / name, source.lstat().st_dev, (0, 0, mode))
@@ -139,6 +190,7 @@ def capture_alpha(stage, media_pair=None):
         if b"# luminor-requires: w2-standard-affinity-v1" not in signaling.read_bytes().splitlines():
             raise RuntimeError("Standard/W2 snapshot requires its signaling capability")
         check_media_pair(target / "rtpengine.conf", target / STANDARD_CONFIG.name, signaling)
+    capture_registrant(target)
 
 
 def fsync_dir(path):
@@ -157,7 +209,7 @@ def copy_checked(source, target, device, owner):
         if (before.st_dev != device or before.st_nlink != 1
                 or (before.st_uid, before.st_gid, before.st_mode) != (*owner[:2], stat.S_IFREG | owner[2])):
             raise RuntimeError(f"invalid snapshot input: {source.name}")
-        with target.open("xb") as copy:
+        with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as copy:
             shutil.copyfileobj(data, copy)
             copy.flush()
             os.fsync(copy.fileno())
@@ -340,9 +392,9 @@ def quiescent_observability(tools, media_pair=None):
 
 def capture(output, archive_root, tools, include_alpha=False):
     rotation = tools["rotation"]
-    if include_alpha:
-        reject_registrant_snapshot(ALPHA_CONFIG / "opensips.cfg")
     media_pair = selected_media_pair()
+    if registrant_selected() and not include_alpha:
+        raise RuntimeError("REGISTER requires a complete snapshot with --include-alpha")
     if media_pair is not None and not include_alpha:
         raise RuntimeError("Standard/W2 requires a complete snapshot with --include-alpha")
     with quiescent_observability(tools, media_pair) as locked, ExitStack() as stack:
