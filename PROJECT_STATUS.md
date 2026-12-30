@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O Console de `676f10f1` abriu no navegador a chamada de failover PCMU ↔ G.729, com 25 mensagens SIP e duas tentativas W2. Passaram RBAC, TOTP e revogação. As duas contas temporárias foram desabilitadas. Na mesma instalação, a CLI respondeu `healthy=true` e o pacote de suporte passou a auditoria de manifesto e hashes. O Doctor manteve duas sondas indeterminadas. [Console e índices](docs/installation/v0.1.0-qualification-report.md#console-e-administração-na-composição-676f10f1) · [Diagnostics e pacote de suporte](docs/installation/v0.1.0-qualification-report.md#diagnostics-toolkit-e-suporte-na-composição-676f10f1)
+
 A composição `676f10f1` confirmou publicação, manipulação numérica e HMR na chamada Lightsail–Hostinger. A revisão 33 encaminhou para `operator_b` com os números e cabeçalhos previstos pela API. A implantação 62 restaurou a revisão 6 e a chamada de controle voltou a usar `operator_a`. Áudio, CDR, Ladder e Routing Trace conferiram nas duas chamadas. [Publicação, rollback e índices](docs/installation/v0.1.0-qualification-report.md#hmr-e-rollback-na-composição-676f10f1)
 
 Na Hostinger, `676f10f1` manteve a chamada em curso e completou outra durante 12,148 s sem API, Node Agent e PostgreSQL. Após a retomada, as duas sessões foram recuperadas no CDR. O Ladder sinalizou a lacuna da primeira chamada e voltou completo na chamada de controle. A revisão 6 e as invocações das engines conferiram. [Continuidade, retomada e índices](docs/installation/v0.1.0-qualification-report.md#continuidade-sem-backend-na-composição-676f10f1)
