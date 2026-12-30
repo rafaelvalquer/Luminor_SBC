@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O Diagnostics Toolkit de `c2c15fee` conferiu na Hostinger, e a CLI gerou um pacote de suporte com manifesto e hashes válidos. O Health Intelligence registrou dois incidentes críticos para instâncias opcionais RC.2 desabilitadas no systemd. A classificação segue pendente. [Diagnóstico, pacote e índice](docs/installation/v0.1.0-qualification-report.md#diagnostics-toolkit-e-pacote-de-suporte-na-hostinger)
+
 O Packet Capture de `c2c15fee` passou no Console da Hostinger. O download de seis mensagens SIP conferiu com o arquivo do executor, os controles 401 e 404 passaram e o volume temporário foi retirado. [Captura e índices](docs/installation/v0.1.0-qualification-report.md#packet-capture-no-console-da-candidata-c2c15fee)
 
 O Console da candidata `c2c15fee` criou um administrador temporário e um usuário de consulta na Hostinger. Passaram as restrições de papel, TOTP, logout e desativação das contas do ensaio. O inventário confirmou operação headless e binds locais. [Administração, inventário e índices](docs/installation/v0.1.0-qualification-report.md#administração-e-inventário-headless-na-hostinger)
