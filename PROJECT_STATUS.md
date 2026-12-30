@@ -2,6 +2,8 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+O executor de publicação passou a distinguir no journal os erros de conexão, a interrupção da validação e a resposta HTTP do Node Agent. Os controles Go por socket Unix passaram com detector de corrida e go vet. [Matriz de testes](TEST_MATRIX.md)
+
 A atualização do Alpha em uma instalação Standard/W2 encontrou uma recusa HTTP 503 na sonda interna de compilação. O Node Agent com journal RTCP ativo exige a declaração Standard de observabilidade. A correção passou na regressão offline e na revisão independente. O novo manifesto `12762952` mantém o Alpha e os pacotes Debian de `be0404a1` e contém o instalador corrigido. A VM no Ryzen passou a atualização e o retorno com uma chamada ativa. O ensaio confirmou 267 e 274 janelas bilaterais de RTP/RTCP, manteve os processos e os arquivos das engines, preservou a sessão anterior e projetou a chamada após o BYE. Uma segunda VM instalou `12762952` do zero, publicou os perfis DTMF, completou PCMA e reproduziu o inventário Debian de 501 pacotes. [Atualização e evidências](docs/installation/v0.1.0-qualification-report.md#atualização-do-alpha-com-observabilidade-standard)
 
 A candidata `be0404a1` passou captura, restauração em Debian 13 limpo e reboot no Ryzen. O destino recusou o digest incorreto, recuperou uma tentativa de cada relay e completou novas chamadas Standard SRTP e W2 PCMU/G.729 antes e depois do reboot. Os hashes das três configurações e o UUID do volume conferiram. [Restauração e hashes](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-be0404a1)

@@ -27,6 +27,7 @@ import (
 
 const activeConfig = "/etc/luminor/sbc/opensips.cfg"
 const signalingUnit = "luminor-sbc-signaling.service"
+const agentControlSocket = "/run/luminor-sbc-agent/control.sock"
 
 var modulePath = regexp.MustCompile(`^/[A-Za-z0-9_/.-]+$`)
 
@@ -137,8 +138,9 @@ func apply(store configuration.Store, operation configuration.Deployment, legacy
 		return "failed", err
 	}
 	defer os.Remove(file)
-	if err := validate(ctx, draft); err != nil {
-		return "failed", errors.New("OpenSIPS did not validate the staged configuration")
+	if err := validate(ctx, draft, agentControlSocket); err != nil {
+		return "failed", fmt.Errorf("deployment %d revision %d: OpenSIPS did not validate the staged configuration: %w",
+			operation.ID, operation.RevisionID, err)
 	}
 	const launcher = "/usr/lib/luminor/sbc/opensips-runtime.sh"
 	if err := checkFixedG722Capability(ctx, launcher, file, next); err != nil {
@@ -399,9 +401,9 @@ func checkLadderV2Capability(ctx context.Context, launcher, artifact string) err
 	return nil
 }
 
-func validate(ctx context.Context, draft configuration.Draft) error {
+func validate(ctx context.Context, draft configuration.Draft, socket string) error {
 	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", "/run/luminor-sbc-agent/control.sock")
+		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 	}}
 	defer transport.CloseIdleConnections()
 	client := http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -410,17 +412,20 @@ func validate(ctx context.Context, draft configuration.Draft) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		"http://localhost/v1/config/validate", bytes.NewReader(draft.Profile))
 	if err != nil {
-		return err
+		return errors.New("cannot prepare Node Agent validation request")
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("X-Luminor-Artifact-SHA256", draft.OpenSIPSSHA256)
 	response, err := client.Do(request)
 	if err != nil {
-		return err
+		if ctx.Err() != nil {
+			return fmt.Errorf("Node Agent validation interrupted: %w", ctx.Err())
+		}
+		return errors.New("cannot reach Node Agent validation socket")
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return errors.New("Node Agent declined the revision")
+		return fmt.Errorf("Node Agent declined the revision (HTTP %d)", response.StatusCode)
 	}
 	return nil
 }
