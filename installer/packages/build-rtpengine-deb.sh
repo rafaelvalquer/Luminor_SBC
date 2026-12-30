@@ -4,9 +4,9 @@ set -euo pipefail
 export LC_ALL=C
 umask 022
 
-if [[ $# != 3 && ( $# != 4 || ( $4 != --rtcp-w2 && $4 != --rtcp-w2-deferred && $4 != --rtcp-w2-standard && $4 != --rtcp-w2-standard-pcma ) ) ]] ||
+if [[ $# != 3 && ( $# != 4 || ( $4 != --rtcp-w2 && $4 != --rtcp-w2-deferred && $4 != --rtcp-w2-standard && $4 != --rtcp-w2-standard-pcma && $4 != --rtcp-w2-standard-pcma-ports ) ) ]] ||
    [[ ! ${1:-} =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
-    printf 'Usage: bash %s DEBIAN_VERSION SOURCE_ARCHIVE NEW_OUTPUT_DIR [--rtcp-w2|--rtcp-w2-deferred|--rtcp-w2-standard|--rtcp-w2-standard-pcma]\n' "$0" >&2
+    printf 'Usage: bash %s DEBIAN_VERSION SOURCE_ARCHIVE NEW_OUTPUT_DIR [--rtcp-w2|--rtcp-w2-deferred|--rtcp-w2-standard|--rtcp-w2-standard-pcma|--rtcp-w2-standard-pcma-ports]\n' "$0" >&2
     exit 2
 fi
 if [[ ${LUMINOR_LAB_FIXED_G722:-0} != 0 ]]; then
@@ -22,11 +22,12 @@ capability=negotiated-v2
 build_mode=${4:-}
 standard_affinity=0
 pcma_bridge=0
-if [[ $build_mode == --rtcp-w2-standard-pcma ]]; then
-    pcma_bridge=1
-    version+=+w2pcma1
-fi
-if [[ $build_mode == --rtcp-w2-standard || $build_mode == --rtcp-w2-standard-pcma ]]; then
+pcma_remote_ports=0
+case $build_mode in
+    --rtcp-w2-standard-pcma) pcma_bridge=1; version+=+w2pcma1 ;;
+    --rtcp-w2-standard-pcma-ports) pcma_bridge=1; pcma_remote_ports=1; version+=+w2pcma2 ;;
+esac
+if [[ $build_mode == --rtcp-w2-standard || $pcma_bridge == 1 ]]; then
     if [[ ${LUMINOR_RTPENGINE_NEGOTIATED_V5:-0} != 1 ]]; then
         echo 'Standard/W2 affinity requires negotiated-v5.' >&2
         exit 2
@@ -61,6 +62,7 @@ trap 'rm -rf -- "$work"' EXIT
 build_args=()
 if [[ $build_mode ]]; then build_args+=("$build_mode"); fi
 LUMINOR_RTPENGINE_W2_PCMA_BRIDGE="$pcma_bridge" \
+    LUMINOR_RTPENGINE_W2_PCMA_REMOTE_PORTS="$pcma_remote_ports" \
     bash "$root/lab/build-p2-rtpengine-candidate.sh" "$archive" "$work/build" "${build_args[@]}"
 stage=$work/package
 binary=$stage/usr/lib/luminor/sbc/rtpengine/rtpengine
@@ -75,6 +77,9 @@ for source_patch in "$root/engines/rtpengine/patches/12.5.1.31-"*.patch; do
     fi
     install -m 0644 "$source_patch" "$doc/"
 done
+if ((pcma_remote_ports)); then
+    install -m 0644 "$root/lab/patches/12.5.1.31-w2-pcma-remote-ports-lab.patch" "$doc/"
+fi
 
 cd -- "$work"
 mkdir debian

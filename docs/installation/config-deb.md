@@ -18,6 +18,8 @@ Para retornar a `negotiated-v1`, reinstale em conjunto os três pacotes versiona
 
 O ensaio de PCMA restrito no modo Standard/W2 usa `--rtcp-w2-standard-pcma` nas duas receitas Debian de engine, com `LUMINOR_OPENSIPS_NEGOTIATED_V5=1` e `LUMINOR_RTPENGINE_NEGOTIATED_V5=1` nas respectivas builds. As duas receitas acrescentam `+w2pcma1+w2deferred5` à mesma versão-base. Passe a versão resultante, os dois pacotes e os SHA-256 ao gerador de configuração com `--w2-deferred-pair`. Esse trio tem rastreabilidade própria na matriz. [Escopo e controle](v0.1.0-qualification-report.md#controle-de-política-pcma-no-w2)
 
+O opt-in de bancada `--rtcp-w2-standard-pcma-ports` acrescenta `+w2pcma2+w2deferred5` aos dois pacotes. Use a mesma opção nas duas engines, seguida do gerador de configuração com a versão e os hashes resultantes. O build inclui os patches da projeção 5 nos respectivos `.deb`. A prova cobre PCMA com mudança de portas remotas no W2, com endereços e sockets locais preservados. [Contrato de mídia](../architecture/standard-w2-media-composition.md#projeção-pcma-no-w2) · [Capturas](v0.1.0-qualification-report.md#porta-remota-pcma-no-w2)
+
 ### Preflight da capacidade confiável W2
 
 Com `install-v0.1.sh --offline --rtcp-w2-deferred --validate-input`, o preflight aceitou os trios `negotiated-v2` e `negotiated-v1` com o perfil fixo. O trio sem cabeçalho devolveu 78 para esse perfil. Capacidade desconhecida, seletor divergente, cabeçalho ausente em uma só engine, mistura de `negotiated-v1` e `negotiated-v2` com a mesma versão Debian e engine substituída devolveram 1. O build de configuração também recusou o par com capacidade divergente depois de conferir os SHA-256 dos arquivos de teste.

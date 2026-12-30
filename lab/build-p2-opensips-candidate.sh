@@ -14,6 +14,7 @@ negotiated_v4=${LUMINOR_OPENSIPS_NEGOTIATED_V4:-0}
 negotiated_v5=${LUMINOR_OPENSIPS_NEGOTIATED_V5:-0}
 w2_standard_affinity=${LUMINOR_OPENSIPS_W2_STANDARD_AFFINITY:-0}
 pcma_bridge=${LUMINOR_OPENSIPS_W2_PCMA_BRIDGE:-0}
+pcma_remote_ports=${LUMINOR_OPENSIPS_W2_PCMA_REMOTE_PORTS:-0}
 fixed_g722_lab=${LUMINOR_LAB_FIXED_G722:-0}
 abandoned_ticket=${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0}
 tm_destroy_observer=${LUMINOR_OPENSIPS_TEST_TM_DESTROY_OBSERVER:-0}
@@ -32,6 +33,7 @@ p5_confirmation_pause=${LUMINOR_OPENSIPS_TEST_P5_B2BE_CONFIRMATION_PAUSE:-0}
 [[ $negotiated_v5 == 0 || ( $negotiated_v5 == 1 && $w2_deferred == 1 && $recovery == 1 ) ]]
 [[ $w2_standard_affinity == 0 || ( $w2_standard_affinity == 1 && $negotiated_v5 == 1 && $ordered_shutdown == 1 ) ]]
 [[ $pcma_bridge == 0 || ( $pcma_bridge == 1 && $w2_standard_affinity == 1 ) ]]
+[[ $pcma_remote_ports == 0 || ( $pcma_remote_ports == 1 && $pcma_bridge == 1 ) ]]
 [[ $fixed_g722_lab == 0 || ( $fixed_g722_lab == 1 && $negotiated_v4 == 1 ) ]]
 [[ $abandoned_ticket == 0 || ( $abandoned_ticket == 1 && $allocation_faults == 0 && $send_failure == 0 ) ]]
 [[ $allocation_faults == 0 || ( $allocation_faults == 1 && $recovery == 1 ) ]]
@@ -173,6 +175,9 @@ if [[ $w2_standard_affinity == 1 ]]; then
 fi
 if [[ $pcma_bridge == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-project-pcma-bridge.patch"
+fi
+if [[ $pcma_remote_ports == 1 ]]; then
+    patch -F0 -p1 < "$repo/lab/patches/3.6.10-w2-pcma-remote-ports-lab.patch"
 fi
 if [[ $fixed_g722_lab == 1 ]]; then
     printf '%s\n' 'fixed-g722-lab' >"$out/INSTRUMENTED"
