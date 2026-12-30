@@ -23,8 +23,12 @@ Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes
 | `security status [--certificate PEM] [--token-file ARQUIVO]` | Binding, permissões dos arquivos, inventário nftables, período de um PEM público e projeção opcional da política compilada da revisão aplicada |
 | `security status --roles-token-file ARQUIVO` | Consulta o catálogo administrativo usando uma sessão com `users:manage`. Emite `administrative_policy` com papéis e permissões observados ou com o estado da recusa |
 | `backup`, `restore`, `upgrade` sem opções | Código 1 e dependência de executor operacional homologado |
+| `backup --archive-root ABS --output ABS [--include-alpha]` | Captura o snapshot pela rotina empacotada para Debian 13 QEMU isolado. Use os volumes e a sequência do manual de recuperação |
 | `restore --check --backup-dir DIR --manifest-sha256 HEX --target-revision COMMIT` | Confere o manifesto do conjunto de recuperação Debian 13 e compara a revisão do backup com a revisão Alpha de destino informada. Código 1 para divergência ou falha e 2 para argumentos inválidos |
+| `restore --apply --backup-dir ABS --manifest-sha256 HEX --archive-root ABS` | Aplica o snapshot autenticado no ambiente de recuperação Debian 13 QEMU conforme o manual |
+| `restore --recover` | Reverte a restauração interrompida no mesmo destino, com os serviços parados e o marcador pendente |
 | `upgrade --check --release-dir DIR --manifest-sha256 HEX` | Verifica somente a integridade dos arquivos manifestados do bundle oficial. Informa versão da CLI, plataforma Linux observada e disponibilidade do executor |
+| `upgrade --apply --alpha-only --release-dir ABS --manifest-sha256 HEX` | Atualiza o plano administrativo em Debian 13. Exige o trio instalado e as migrações compatíveis com o destino |
 | `logs --service NOME [--lines N] [--hours N] [--priority N]` | Eventos do journal local, 1–200 linhas, 1–24 horas e prioridade máxima de 0 a 7 |
 | `support-bundle [--output-dir DIR] [--journal] [--token-file ARQUIVO]` | Tar gzip local no diretório do operador. Inclui contagens sanitizadas de rede e mídia. Com `config:read` e integridade confirmada, inclui IDs da revisão e da implantação aplicadas |
 | `banner [--mode full\|simple\|logo] [--ascii] [--no-color]` | Apresentação textual. `--login` ativa as guardas de login e respeita a configuração do host |
@@ -53,6 +57,8 @@ Em `media status`, `media.runtime` é uma projeção da mesma resposta NG `stati
 Em `network check`, `media_bindings` associa o nome lógico e o endereço local que o RTPengine reportou. `in_local_inventory` indica se esse endereço está presente no inventário do namespace consultado. O valor `null` mantém explícita a ausência do inventário. Os endereços anunciados via NAT requerem validação própria.
 
 Na verificação de upgrade, forneça o SHA-256 do manifesto raiz recebido em canal confiável. O código 0 confirma a integridade dos arquivos listados. O JSON usa `scope: manifest_integrity` e informa separadamente `executor: unavailable`. A plataforma é derivada de `/etc/os-release` e da arquitetura de execução da CLI. [Procedimento e cobertura](INTEGRATION_PLAN.md#verificação-local-de-integridade-para-upgrade)
+
+Os modos de execução exigem root e os executores Debian empacotados. Em JSON, confira `status` e `executor_exit_code` quando registrado. Prepare os volumes antes do backup ou da restauração e faça a atualização em uma janela de manutenção. [Recuperação pela CLI](../../installation/restored-clean-debian13.md#executar-pela-cli-de-recuperação) · [Atualização do Alpha](../../installation/unified-debian13.md#atualização-do-plano-administrativo)
 
 Use `luminorctl --json security status --tls-target IP:PORTA --tls-name NOME --tls-ca CA.pem` para registrar uma negociação TLS com um listener do próprio host. A opção `--tls-client-pem` aceita um PEM protegido que reúne o certificado e a chave do cliente. O campo `local_tls` informa o estado e, em caso de sucesso, a versão, a cifra, o período de validade e o SHA-256 do DER público do certificado apresentado pelo servidor.
 

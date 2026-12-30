@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+A instalação de homologação na Hostinger confirmou saúde local por SSH após a prova PCMA pelo WireGuard. Na bancada do Ryzen, a CLI instalada produziu o snapshot com código zero na origem. O próximo passo funcional é verificar a recuperação no destino e a troca de revisões do Alpha. Permanecem as referências históricas de CPS, latência, jitter, CPU e RAM por topologia. [Hostinger](installation/v0.1.0-qualification-report.md#chamada-pcma-na-retomada-da-hostinger) · [Recuperação](installation/restored-clean-debian13.md#executar-pela-cli-de-recuperação)
+
 ## Hipótese atual
 
 A atualização isolada do Alpha pela CLI ganhou estágio autenticado, comparação dos executáveis e configuração do trio instalado, proteção do ledger de migrações e verificação do processo PostgreSQL quando o REGISTER está ativo. Passaram os controles da CLI e dos scripts. O próximo passo é executar a atualização e o retorno em VM sem NIC e conferir o REGISTER. Os baselines de CPS, latência, jitter, CPU e RAM seguem por topologia. [Contrato de atualização](installation/unified-debian13.md#atualização-do-plano-administrativo)

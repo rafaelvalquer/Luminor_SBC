@@ -1,12 +1,14 @@
 # Estado do projeto
 
+A verificação por SSH na Hostinger confirmou sinalização, dois relays de mídia, API, Node Agent e PostgreSQL ativos. A CLI retornou `healthy=true` e `rtpengine_ng=pong`, com cinco sondas administrativas aprovadas e duas opcionais desabilitadas. A raiz do host tinha 98 GiB livres. [Instalação e chamada de controle](docs/installation/v0.1.0-qualification-report.md#chamada-pcma-na-retomada-da-hostinger)
+
 A configuração com REGISTER ativo passou duas publicações e rollback pelo executor systemd. A revisão de referência voltou com o mesmo SHA-256 e a mesma inscrição. Após o rollback, o REGISTER renovou em 59,30 s. [Evidências](docs/installation/v0.1.0-qualification-report.md#publicação-e-rollback-com-register)
 
 A CLI ganhou a atualização isolada do Alpha com verificação do bundle, do trio instalado, das unidades e do ledger de migrações. A prova de atualização e retorno pela CLI instalada segue pendente. [Contrato da atualização](docs/installation/unified-debian13.md#atualização-do-plano-administrativo)
 
 A VM de destino restaurou o snapshot com REGISTER, recusou o digest incorreto e a tentativa de provisionar um endpoint divergente e confirmou a renovação após a restauração e após o reboot. A imagem de backup permaneceu íntegra. [Prova e hashes](docs/installation/restored-clean-debian13.md#recuperação-do-register-gerenciado)
 
-A CLI ganhou executores empacotados para `backup`, `restore --apply` e `restore --recover` no fluxo Debian 13 QEMU isolado. Passaram as regressões Go, o detector de corridas da CLI e a compilação dos testes para Windows. A prova ponta a ponta da CLI instalada segue pendente. [Contrato operacional](docs/installation/restored-clean-debian13.md#executar-pela-cli-de-recuperação)
+A CLI ganhou executores empacotados para `backup`, `restore --apply` e `restore --recover` no fluxo Debian 13 QEMU isolado. Passaram as regressões Go, o detector de corridas da CLI e a compilação dos testes para Windows. O backup pela CLI instalada retornou zero na origem. A recuperação no destino segue em ensaio. [Contrato operacional](docs/installation/restored-clean-debian13.md#executar-pela-cli-de-recuperação)
 
 O instalador unificado do manifesto `2ce161d7` passou em Debian 13 limpo no Ryzen. O usuário `opensips` leu o PostgreSQL pelo socket Unix, a API do Node Agent recusou a alteração do endpoint e o registrante renovou a inscrição em 59,30 s. O SBOM de distribuição de `d9bc58c9` foi reproduzido e validado com 35 pacotes Debian. A recuperação em duas VMs segue em ensaio. [Provas, inventário e hashes](docs/installation/v0.1.0-qualification-report.md#instalação-unificada-com-register-no-ryzen)
 

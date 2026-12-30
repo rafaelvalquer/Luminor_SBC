@@ -665,6 +665,8 @@ O primeiro destino instalou a composição a partir dos arquivos salvos e parou 
 
 A repetição restaurou o snapshot `ca0da648` em Debian 13 limpo. A verificação recusou um digest incorreto e o instalador recusou um perfil com endpoint divergente antes de ativar o REGISTER. Com o snapshot correto, a inscrição autenticada renovou em 59,25 s no destino restaurado e em 59,27 s após o reboot. Nos dois boots o usuário da sinalização leu uma inscrição por socket Unix e recebeu apenas privilégio de leitura. A imagem permaneceu somente leitura e seu SHA-256 conferiu antes e depois, `f49f03d2cf56410ee6521863e186a7840eff88d5a62c7c1970a98f2f14a374e9`. Host, destino e reboot retornaram zero. O índice `LuminorP7Recovery:/root/luminor-p7/v010-registrant-restore-r2-mfoiiwyl/evidence.DYl80d/SHA256SUMS` conferiu com SHA-256 `d8d162b55b0499f195e5ab24674c2507b7978dfa42296196ecffc1f7a530aa54`.
 
+A cópia interna em `D:/Projetos/Luminor_SBC/.worktrees/v010-release-registrant-restore-f553575e` contém o arquivo corrigido, o SBOM do bundle `d9bc58c9`, os avisos de licença e a procedência dos schemas. Os cinco arquivos conferiram com o índice SHA-256 `630b2e2d90a2883f557ca18fd219263de6c5493eb33643e6740f475f02cd7fc2`. Use esse arquivo para a recuperação do bundle `d9bc58c9`.
+
 O empacotador de configuração agora instala os quatro utilitários em `/usr/lib/luminor/sbc/recovery/`. A extração de um pacote Debian de ensaio conferiu os quatro arquivos, seus hashes, a propriedade `root:root`, o modo 0644 e os pontos de entrada de captura e restauração. O índice `LuminorP7Recovery:/root/luminor-p7/v010-recovery-cli-package-eih9ebjc/SHA256SUMS` tem SHA-256 `dedb90733c3ee8d4d41f765ee1e1d7f5f39e25cb06dcfccb17e421833083b978`.
 
 ### Executar pela CLI de recuperação
