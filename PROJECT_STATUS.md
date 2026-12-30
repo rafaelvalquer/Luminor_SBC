@@ -1,5 +1,7 @@
 # Estado do projeto
 
+Em `676f10f1`, a VM no Ryzen confirmou a recusa de uma segunda chamada PCMA ↔ Opus com quota de uma sessão W2. A tentativa recebeu SIP 503 e foi registrada como `transcoding_quota`. A chamada original manteve áudio e RTCP. Após o BYE, o segundo tronco completou uma nova chamada e o rollback restaurou a revisão inicial. [Quota e evidências](docs/installation/v0.1.0-qualification-report.md#quota-e-readmissão-na-composição-676f10f1)
+
 O REGISTER de saída tem prova de bancada na P1. A auditoria de `676f10f1` confirmou que o pacote contém o módulo registrante. A distribuição offline ainda precisa do driver PostgreSQL, do schema e do provisionamento pelo fluxo gerenciado. [Inventário e índice](docs/installation/v0.1.0-qualification-report.md#register-de-saída-na-distribuição-676f10f1)
 
 A candidata `676f10f1` passou quatro chamadas G.722 ↔ PCMA/PCMU no Ryzen, com oito reofertas confirmadas, áudio e RTCP. A recuperação após a interrupção controlada manteve o artefato publicado. O rollback seguinte restaurou a revisão de controle e completou PCMA. [G.722, recuperação e índice](docs/installation/v0.1.0-qualification-report.md#g722-e-recuperação-da-configuração-na-composição-676f10f1)

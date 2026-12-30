@@ -9,6 +9,7 @@
 - Confirma PCMA ↔ Opus nas duas orientações no Ryzen, com oito reofertas, mídia bilateral, RTCP e rollback. [Opus e evidências](docs/installation/v0.1.0-qualification-report.md#pcma-e-opus-na-composição-676f10f1)
 - Confirma conversão SIP INFO ↔ RFC 4733 com INFO nas duas orientações, mídia PCMA e rollback. [DTMF e evidências](docs/installation/v0.1.0-qualification-report.md#conversão-dtmf-na-composição-676f10f1)
 - Confirma os quatro pares G.722 ↔ PCMA/PCMU, oito reofertas, RTCP e recuperação após interrupção controlada. [G.722 e evidências](docs/installation/v0.1.0-qualification-report.md#g722-e-recuperação-da-configuração-na-composição-676f10f1)
+- Verifica quota de uma sessão W2 com recusa SIP 503, diagnóstico por tentativa e readmissão após BYE. [Quota e evidências](docs/installation/v0.1.0-qualification-report.md#quota-e-readmissão-na-composição-676f10f1)
 
 ## v0.1.0 · candidata Standard/W2 eae1ce39
 
