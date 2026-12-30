@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
@@ -199,6 +200,7 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 	if headerPreview {
 		limit = configuration.MaxSIPPreviewJSON
 	}
+	started := time.Now()
 	if err := command.Run(); err != nil {
 		var exit *exec.ExitError
 		rejected := ctx.Err() == nil && errors.As(err, &exit) && exit.ExitCode() == 1
@@ -211,6 +213,9 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 			})
 			return
 		} else {
+			if operation == "validate" {
+				logValidationCommandUnavailable(ctx, "compile_profile", started)
+			}
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "compiler unavailable"})
 			return
 		}
@@ -277,14 +282,28 @@ func validateOpenSIPS(ctx context.Context, w http.ResponseWriter, directory stri
 		return
 	}
 	command := exec.CommandContext(ctx, "/usr/lib/luminor/sbc/opensips-runtime.sh", "--check", config)
+	started := time.Now()
 	if err := command.Run(); err != nil {
 		var exit *exec.ExitError
 		if ctx.Err() == nil && errors.As(err, &exit) && exit.ExitCode() > 0 && exit.ExitCode() != 69 {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "OpenSIPS rejected the configuration"})
 		} else {
+			logValidationCommandUnavailable(ctx, "check_opensips", started)
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "OpenSIPS validation unavailable"})
 		}
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"result": "approved"})
+}
+
+func logValidationCommandUnavailable(ctx context.Context, stage string, started time.Time) {
+	reason := "subprocess_unavailable"
+	switch ctx.Err() {
+	case context.DeadlineExceeded:
+		reason = "deadline_exceeded"
+	case context.Canceled:
+		reason = "request_canceled"
+	}
+	slog.WarnContext(ctx, "configuration validation unavailable",
+		"stage", stage, "reason", reason, "elapsed_ms", time.Since(started).Milliseconds())
 }
