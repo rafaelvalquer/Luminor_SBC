@@ -1,5 +1,7 @@
 # Estado do projeto
 
+Na composição `676f10f1`, a Hostinger recusou origem SIP fora dos troncos configurados com 403 e destino sem rota com 404. A captura confirmou zero INVITEs de egresso até a chamada autorizada. A API também recusou um rascunho com HTTP 422 durante uma chamada com RTP bilateral em ordem. Em ambos os ensaios, a implantação 66, a revisão 6 e as engines foram preservadas. [Política SIP e índices](docs/installation/v0.1.0-qualification-report.md#controles-sip-entre-vpss-na-composição-676f10f1) · [Recusa de configuração](docs/installation/v0.1.0-qualification-report.md#recusa-de-configuração-durante-chamada-na-composição-676f10f1)
+
 Na composição `676f10f1`, PCMA ↔ G.729 passou failover SIP 503, duas reofertas e três janelas de áudio bilateral e RTP em ordem entre Lightsail e Hostinger. A implantação 66 restaurou a revisão 6. A chamada de controle passou, os dois relays foram drenados e o túnel foi removido. [Failover, reofertas e índices](docs/installation/v0.1.0-qualification-report.md#failover-e-reofertas-pcma-e-g729-na-composição-676f10f1)
 
 O Packet Capture de `676f10f1` passou no Console da Hostinger com perfil Somente SIP. O navegador baixou 2.688 bytes idênticos ao PCAP do executor, com seis mensagens da chamada sintética. Passaram as recusas de acesso, a exclusão e a auditoria. O executor e o volume temporário foram retirados, com as engines e a revisão 6 preservadas. [Captura, auditoria e índices](docs/installation/v0.1.0-qualification-report.md#packet-capture-no-console-da-composição-676f10f1)
