@@ -8,6 +8,7 @@
 - Confirma backup, restauração em Debian limpo e reboot no Ryzen. A distribuição, a Hostinger e a VM restaurada têm SBOMs verificados. [Recuperação](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-676f10f1) · [Arquivo e índices](docs/installation/v0.1.0-qualification-report.md#reofertas-com-nome-sdp-alterado-na-composição-676f10f1)
 - Confirma PCMA ↔ Opus nas duas orientações no Ryzen, com oito reofertas, mídia bilateral, RTCP e rollback. [Opus e evidências](docs/installation/v0.1.0-qualification-report.md#pcma-e-opus-na-composição-676f10f1)
 - Confirma conversão SIP INFO ↔ RFC 4733 com INFO nas duas orientações, mídia PCMA e rollback. [DTMF e evidências](docs/installation/v0.1.0-qualification-report.md#conversão-dtmf-na-composição-676f10f1)
+- Confirma os quatro pares G.722 ↔ PCMA/PCMU, oito reofertas, RTCP e recuperação após interrupção controlada. [G.722 e evidências](docs/installation/v0.1.0-qualification-report.md#g722-e-recuperação-da-configuração-na-composição-676f10f1)
 
 ## v0.1.0 · candidata Standard/W2 eae1ce39
 
