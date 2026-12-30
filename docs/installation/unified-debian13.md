@@ -568,6 +568,8 @@ Para verificar o pacote `a83325aa`, que acrescenta o diagnóstico de recusa no e
 
 Para verificar `b6216561`, use o mesmo bloco com `manifesto=b62165617d03e4382e8798dde481f3e1c47f7159dc198ec007b6dcaf338e5d9e` e o SHA-256 do arquivo `0aaf03b6435ea3d316c579f09ba30b12aa42aece2784f82e69ae1bbc34af0e82`. O controle com arquivo inválido retornou código 1 antes da extração. O índice da prova em `LuminorP7Recovery:/root/luminor-p7/v010-dual-b6216561-guide.4kvsd1/SHA256SUMS` tem SHA-256 `edef28b3e59aebcbd94ec8a36639a79a7bc5e59270128baed9e80c7796219ed1`. [Composição e evidências](v0.1.0-qualification-report.md#composição-standardw2-b6216561)
 
+Para verificar a candidata PCMA2, use `arquivo=w2-pcma-prototype.tar.gz`, `manifesto=096f7a680370e0d073159fd8e48a7654124290097f05891098f43cb6a0475bca` e SHA-256 do arquivo `a8b2b94bc94cf03f8f1d713091a20ecc97b7e81d44ec49ae86c8a9bf5c0f6dd2`. A conferência aprovou os quatro índices e recusou o arquivo inválido antes de criar o destino. O índice da prova em `LuminorP7Recovery:/root/luminor-p7/v010-w2-pcma2-guide.IzlTey/SHA256SUMS` tem SHA-256 `6a0552bda3ee47c0f39924969f06f398fe2d761ad61dc05da6e1bb3d618c997d`. [Pacote PCMA2 e SBOM](v0.1.0-qualification-report.md#troca-de-portas-no-trio-recompilado)
+
 Use o caminho absoluto de `luminor-standard-w2/bundle` em `--release-dir` e o digest de `bundle/SHA256SUMS` em `--manifest-sha256`. Execute o preflight com os arquivos de perfil e mídia do destino, conforme as opções da composição dual. [Instalação Standard/W2](#composição-standard-e-w2) · [Recuperação Standard/W2](restored-clean-debian13.md#restauração-da-composição-standardw2)
 
 ## Executar a instalação

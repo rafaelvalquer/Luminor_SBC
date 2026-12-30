@@ -42,6 +42,21 @@ As chamadas Standard e W2 passaram antes e depois do reboot. Os IDs de boot fora
 
 O manifesto do snapshot tem SHA-256 `d99abc8b1ac553ae18434c8510ad5021df1ab7ecd16b089b140585bc7e5c57cf`. A imagem do backup somente leitura manteve SHA-256 `eead2ea17ca1d482e4c61dca05adceab9671bf62ee3a00a148c700eac58b7d78`. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-dual-b6216561-recovery.JQ7zT8/evidence.W60Ikl/SHA256SUMS` tem SHA-256 `12269600441d4662685514977a8c050eba70f35ad37c438254c249eeebf27d69`.
 
+### Restauração e reboot em 096f7a68
+
+Duas VMs Debian 13 sem NIC no Ryzen instalaram o arquivo PCMA2 `096f7a68`. A origem publicou a revisão, completou chamadas Standard SRTP e W2 PCMU ↔ G.729 e capturou 14 arquivos no formato 3 com as três configurações. O destino limpo recusou o digest incorreto com o estado preservado, restaurou o backup somente leitura e completou chamadas nos dois relays.
+
+Após reboot, as chamadas voltaram a passar. Os IDs de boot foram distintos e os hashes dos arquivos restaurados e o UUID do volume conferiram. O PostgreSQL ficou com três tentativas Standard e três W2, e as consultas NG terminaram vazias.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Manifesto do snapshot | `39e25f6fadcaec695d7127bcb49f35a97edb741e0bfd1dfdb2b227c423832db6` |
+| Imagem de backup somente leitura | `5437edb26e55c854f8dfbc3fde23ac06bfcfb1625698e1d9dc61caddef19bf70` |
+| Índice da origem, destino e reboot | `7adb9210db2780e4a6cd483f28a7a6c47db313cd50e0c6c4585bef73c18949c3` |
+| Inventário das 501 identidades Debian após reboot | `00c3e452584a5235fc736d19431c8f17fba2892e30b601d7ce7dd5f920888158` |
+
+O índice verificado está em `LuminorP7Recovery:/root/luminor-p7/v010-w2-pcma2-recovery.B5AGLz/evidence.1JCDnJ/SHA256SUMS`. O host e os três boots terminaram com código zero. [Pacote e prova de troca de portas](v0.1.0-qualification-report.md#troca-de-portas-no-trio-recompilado)
+
 ## Reboot normal do destino restaurado em 91ac0f0b
 
 Um destino Debian 13 no Ryzen restaurou o snapshot autenticado da candidata dual em modo somente leitura. A primeira inicialização completou uma chamada SRTP pelo Standard e outra PCMU ↔ G.729 pelo W2. As projeções do PostgreSQL passaram de uma para duas tentativas por relay. O guest foi desligado normalmente.

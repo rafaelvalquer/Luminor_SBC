@@ -3,6 +3,8 @@
 
 O rastreamento de execução da entrega está no [estado do projeto](PROJECT_STATUS.md), no [relatório de qualificação](docs/installation/v0.1.0-qualification-report.md) e na [matriz dos 46 critérios](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010).
 
+A candidata de bancada PCMA2 `096f7a68` passou troca de portas RTP e RTCP explícito, repetição do COMMIT no W2, instalação, backup, restauração em Debian limpo e reboot no Ryzen. O SBOM dos 32 pacotes do arquivo conferiu. [Chamadas e SBOM](docs/installation/v0.1.0-qualification-report.md#troca-de-portas-no-trio-recompilado) · [Restauração](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-096f7a68)
+
 A candidata Standard/W2 `b6216561` passou instalação por SSH, Console, rollback, backup, restauração e reboot no Ryzen. A auditoria da entrega conferiu os 32 pacotes distribuídos, os 509 instalados na VM SSH e os avisos próprios nos dois SBOMs. A Hostinger permanece na W2 v5. [Candidata e SBOMs](docs/installation/v0.1.0-qualification-report.md#composição-standardw2-b6216561) · [Prova de restauração](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-b6216561)
 
 A candidata interna W2 v5, manifesto `53499f7a`, reúne a consulta ao Routing Trace pelo Console no Ryzen e o arquivo com os 32 pacotes Debian, os utilitários de recuperação e o SBOM. As evidências alimentam os critérios 26 e 45 na topologia ensaiada. [Estado da candidata](docs/installation/v0.1.0-qualification-report.md#estado-da-candidata-w2-v5) · [Arquivo e hashes](docs/installation/v0.1.0-qualification-report.md#arquivo-de-distribuição-interna-w2-v5)

@@ -5,6 +5,7 @@
 - Empacota a troca de portas remotas RTP e RTCP para o perfil W2 de PCMA restrito na revisão Debian `+w2pcma2+w2deferred5`. A VM no Ryzen confirmou áudio nas portas novas, preservação dos sockets locais e encerramento das sessões. [Instalação e capturas](docs/installation/v0.1.0-qualification-report.md#troca-de-portas-no-trio-recompilado)
 - Reproduz o SBOM CycloneDX com 136 componentes e os hashes e avisos de licença dos 32 pacotes Debian. [Distribuição](docs/installation/v0.1.0-qualification-report.md#troca-de-portas-no-trio-recompilado)
 - Confirma as portas RTCP explícitas anunciadas no SDP e o mesmo recibo na repetição do COMMIT. [PCAP e auditoria](docs/installation/v0.1.0-qualification-report.md#rtcp-explícito-e-repetição-do-commit-no-pcma2)
+- Passa backup, restauração em Debian 13 limpo e reboot, com chamadas Standard SRTP e W2 PCMU ↔ G.729. [Recuperação](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-096f7a68)
 
 ## v0.1.0 · candidata de bancada Standard/W2 b6216561
 
