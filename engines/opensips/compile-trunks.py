@@ -3952,7 +3952,10 @@ def main():
                         help="trace SIP metadata for this authorized inbound trunk via local HEP")
     parser.add_argument("--negotiated-v3", action="store_true", help="enable fixed PCMA/Opus profiles on a negotiated-v3 runtime")
     parser.add_argument("--negotiated-v5", action="store_true", help="enable fixed G.711/G.722 and PCMA/Opus profiles on a negotiated-v5 runtime")
-    parser.add_argument("--register", action="store_true", help="enable the local P1 registrant database")
+    registration = parser.add_mutually_exclusive_group()
+    registration.add_argument("--register", action="store_true", help="enable the P1 TCP database fixture")
+    registration.add_argument("--register-unix", action="store_true",
+                              help="enable the local registrant database through PostgreSQL's Unix socket")
     rc2_mode = parser.add_mutually_exclusive_group()
     rc2_mode.add_argument("--rc2-affinity", action="store_true", help="enable fixed local RC.2 RTPengine sets for lab output")
     rc2_mode.add_argument("--rc2-draft", action="store_true", help="compile explicit RC.2 media choices as draft artifacts")
@@ -4055,6 +4058,26 @@ def main():
                                          profile_sha256=sha256(raw_profile).hexdigest() if observability[3] in ("r2", "r3") else None,
                                          media_attempt_binding=args.media_attempt_binding or args.media_observations,
                                          media_observations=args.media_observations)
+        if args.register or args.register_unix:
+            if not any(line.startswith("socket=udp:") and line != "socket=udp:127.0.0.1:15060"
+                       for line in config.splitlines()):
+                raise ValueError("the P1 registrant profile requires UDP")
+            pg_host = "%2Fvar%2Frun%2Fpostgresql" if args.register_unix else "127.0.0.1"
+            config = config.replace(
+                'loadmodule "b2b_entities.so"\n',
+                'loadmodule "db_postgres.so"\nloadmodule "uac_auth.so"\n'
+                'loadmodule "uac_registrant.so"\nloadmodule "b2b_entities.so"\n',
+                1,
+            )
+            config = config.replace(
+                'modparam("b2b_entities", "db_mode", 0)\n',
+                'modparam("uac_registrant", "db_url", '
+                f'"postgres://luminor_registrant@{pg_host}/luminor_registrant")\n'
+                'modparam("uac_registrant", "timer_interval", 10)\n'
+                'modparam("b2b_entities", "db_mode", 0)\n',
+                1,
+            )
+            check_v2_artifact_size(profile, config)
         if simulation:
             instant = tariff_time(args.at) if args.at is not None else int(time.time())
             evaluate = simulate_v2 if args.simulate_v2 else simulate
@@ -4082,25 +4105,6 @@ def main():
             result["artifact_sha256"] = sha256(config.encode("utf-8")).hexdigest()
             print(json.dumps(result))
             return
-        if args.register:
-            if not any(line.startswith("socket=udp:") and line != "socket=udp:127.0.0.1:15060"
-                       for line in config.splitlines()):
-                raise ValueError("the P1 registrant profile requires UDP")
-            config = config.replace(
-                'loadmodule "b2b_entities.so"\n',
-                'loadmodule "db_postgres.so"\nloadmodule "uac_auth.so"\n'
-                'loadmodule "uac_registrant.so"\nloadmodule "b2b_entities.so"\n',
-                1,
-            )
-            config = config.replace(
-                'modparam("b2b_entities", "db_mode", 0)\n',
-                'modparam("uac_registrant", "db_url", '
-                '"postgres://luminor_registrant@127.0.0.1/luminor_registrant")\n'
-                'modparam("uac_registrant", "timer_interval", 10)\n'
-                'modparam("b2b_entities", "db_mode", 0)\n',
-                1,
-            )
-            check_v2_artifact_size(profile, config)
         if args.cdr_socket:
             if args.sip_ladder_trunk:
                 inbound = {entry["id"] for entry in profile["trunks"] if entry["direction"] == "inbound"}

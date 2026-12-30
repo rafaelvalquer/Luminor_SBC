@@ -43,6 +43,25 @@ class CDRCompilerTests(unittest.TestCase):
             result = self.invoke(directory, ["--out", artifact, *options], profile, runtime)
             return result, artifact.read_text(encoding="utf-8") if artifact.exists() else None
 
+    def test_registrant_unix_preserves_observability_and_simulation_hash(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        profile["observability"] = {"level": "standard", "sip_ladder_trunks": ["pbx"]}
+        baseline, original = self.compile([], profile, OBSERVABILITY_RUNTIME)
+        self.assertEqual(baseline.returncode, 0, baseline.stderr)
+        compiled, artifact = self.compile(["--register-unix"], profile, OBSERVABILITY_RUNTIME)
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        self.assertNotIn("uac_registrant", original)
+        self.assertEqual(artifact.count('loadmodule "uac_registrant.so"'), 1)
+        self.assertIn('loadmodule "proto_hep.so"', artifact)
+        self.assertIn('subscribe_event("E_LUMINOR_CDR_JOURNAL", "flatstore:/var/lib/luminor/cdr.log")', artifact)
+        self.assertIn('subscribe_event("E_LUMINOR_ROUTING_ATTEMPT", "flatstore:/var/lib/luminor/routing.log")', artifact)
+        self.assertIn('postgres://luminor_registrant@%2Fvar%2Frun%2Fpostgresql/luminor_registrant', artifact)
+        with TemporaryDirectory() as folder:
+            simulation = self.invoke(folder, ["--register-unix", "--simulate", "pbx", "7000"],
+                                     profile, OBSERVABILITY_RUNTIME)
+        self.assertEqual(simulation.returncode, 0, simulation.stderr)
+        self.assertEqual(json.loads(simulation.stdout)["artifact_sha256"], sha256(artifact.encode()).hexdigest())
+
     def test_observability_runtime_preserves_undeclared_profiles(self):
         for options in ([], OPTIONS):
             original, baseline = self.compile(options)
