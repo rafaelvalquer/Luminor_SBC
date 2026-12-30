@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import subprocess
 import uuid
@@ -23,6 +24,7 @@ W2_UNITS = (
     "luminor-sbc-media.service", "luminor-sbc-rtcp-capture.service", "luminor-sbc-rtcp-admission.service",
     "luminor-sbc-rtcp-window-archive-retention.service", "luminor-sbc-rtcp-window-archive-retention.timer",
 )
+STANDARD_UNIT = "luminor-sbc-media-standard.service"
 WITNESS = "luminor_lab_recovery.observability_commit"
 
 
@@ -53,9 +55,12 @@ def write_state(state, sync_dir, successor=None):
     atomic_write(STATE, body, sync_dir, successor)
 
 
-def guard_services(sync_dir, *, w2=False):
+def guard_services(sync_dir, *, w2=False, media_pair=None):
     body = f"[Unit]\nConditionPathExists=!{STATE}\n".encode("ascii")
-    for unit in (*UNITS, *W2_UNITS) if w2 else UNITS:
+    units = UNITS + (W2_UNITS if w2 else ())
+    if media_pair is not None:
+        units += (STANDARD_UNIT,)
+    for unit in units:
         folder = Path("/etc/systemd/system") / (unit + ".d")
         folder.mkdir(mode=0o755, exist_ok=True)
         dropin = folder / GUARD
@@ -104,10 +109,11 @@ def cluster_identity(db):
     return result[:2]
 
 
-def prepare(stage, token, db, sync_dir, *, w2=False, media_codec_history=False, media_offer_refusal_history=False):
+def prepare(stage, token, db, sync_dir, *, w2=False, media_codec_history=False,
+            media_offer_refusal_history=False, media_pair=None):
     if os.path.lexists(STATE):
         raise RuntimeError("recover the previous restore before continuing")
-    guard_services(sync_dir, w2=w2)
+    guard_services(sync_dir, w2=w2, media_pair=media_pair)
     files = []
     for index, (_, destination, owner, original) in enumerate(stage):
         parent = destination.parent.resolve(strict=True)
@@ -128,11 +134,13 @@ def prepare(stage, token, db, sync_dir, *, w2=False, media_codec_history=False, 
         state["media_codec_history"] = True
     if media_offer_refusal_history:
         state["media_offer_refusal_history"] = True
+    if media_pair is not None:
+        state["media_pair_sha256"] = media_pair
     write_state(state, sync_dir)
     return state
 
 
-def seal(state, sync_dir):
+def seal(state, sync_dir, *, expected_digests=None):
     for entry in state["files"]:
         final, reserve = paths(entry)
         if fingerprint(final) != entry["original"]:
@@ -140,6 +148,9 @@ def seal(state, sync_dir):
         new = fingerprint(reserve)
         if new is None or [new["uid"], new["gid"], new["mode"]] != list(entry["owner"]):
             raise RuntimeError(f"invalid staged restore file: {reserve}")
+        if expected_digests is not None and entry["final"] in expected_digests:
+            if new["sha256"] != expected_digests[entry["final"]]:
+                raise RuntimeError(f"staged restore configuration checksum changed: {final.name}")
         entry["new"] = new
         sync_dir(final.parent)
     state["phase"] = "prepared"
@@ -153,6 +164,9 @@ def load_state():
     if (state["format"] != 1 or state.get("phase", "prepared") not in ("preparing", "prepared")
             or type(state.get("media_codec_history", False)) is not bool
             or type(state.get("media_offer_refusal_history", False)) is not bool
+            or ("media_pair_sha256" in state and
+                (not isinstance(state["media_pair_sha256"], str)
+                 or not re.fullmatch(r"[0-9a-f]{64}", state["media_pair_sha256"])))
             or str(uuid.UUID(state["token"])) != state["token"]):
         raise RuntimeError("invalid restore state identity")
     return state

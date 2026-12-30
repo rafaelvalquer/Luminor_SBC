@@ -28,6 +28,7 @@ WRITERS = ("luminor-sbc-sip-trace.service", "luminor-sbc-api.service",
 NODE_KEY = "LUMINOR_OBSERVABILITY_NODE"
 FORMAT_VERSION = 1
 W2_FORMAT_VERSION = 2
+DUAL_FORMAT_VERSION = 3
 COUNT_TABLES = ("commercial_session", "cdr_milestone", "sip_trace_message", "call_routing_attempt")
 W2_COUNT_TABLES = (*COUNT_TABLES, "call_media_rtcp_window", "call_media_rtcp_window_conflict",
                    "call_media_rtcp_observation")
@@ -42,6 +43,68 @@ ALPHA_FILES = {
     "totp-key": (ALPHA_CONFIG / "alpha/totp-key", 0o600),
     "initial-admin-password": (ALPHA_CONFIG / "alpha/initial-admin-password", 0o600),
 }
+STANDARD_UNIT = "luminor-sbc-media-standard.service"
+STANDARD_CONFIG = ALPHA_CONFIG / "rtpengine-standard.conf"
+STANDARD_SELECTION = Path("/etc/systemd/system/luminor-sbc-agent.service.d/w2-standard-affinity.conf")
+PRIMARY_REQUIREMENT = Path("/etc/systemd/system/luminor-sbc-signaling.service.d/20-require-primary-media.conf")
+PAIR_MANIFEST = Path("/usr/lib/luminor/sbc/rtcp-w2-deferred-pair-v1.manifest")
+PAIR_VERIFIER = PAIR_MANIFEST.with_name("verify-w2-deferred-runtime.sh")
+RTPENGINE_RUNTIME = PAIR_MANIFEST.with_name("rtpengine-runtime.py")
+STANDARD_VARIABLE = "LUMINOR_W2_STANDARD_AFFINITY"
+
+
+def alpha_files(media_pair):
+    if media_pair is None:
+        return ALPHA_FILES
+    return {**ALPHA_FILES, STANDARD_CONFIG.name: (STANDARD_CONFIG, 0o644)}
+
+
+def selected_media_pair():
+    if not os.path.lexists(STANDARD_SELECTION):
+        if os.path.lexists(PRIMARY_REQUIREMENT) or os.path.lexists(STANDARD_CONFIG):
+            raise RuntimeError("incomplete Standard/W2 media selection")
+        return None
+    selection = STANDARD_SELECTION.lstat()
+    mask = PRIMARY_REQUIREMENT.lstat()
+    if ((selection.st_mode, selection.st_uid, selection.st_gid, selection.st_nlink)
+            != (stat.S_IFREG | 0o644, 0, 0, 1)
+            or STANDARD_SELECTION.read_bytes() != f"[Service]\nEnvironment={STANDARD_VARIABLE}=1\n".encode("ascii")
+            or not stat.S_ISLNK(mask.st_mode) or (mask.st_uid, mask.st_gid) != (0, 0)
+            or os.readlink(PRIMARY_REQUIREMENT) != "/dev/null"):
+        raise RuntimeError("invalid persistent Standard/W2 media selection")
+    info = PAIR_MANIFEST.lstat()
+    if ((info.st_mode, info.st_uid, info.st_gid, info.st_nlink) != (stat.S_IFREG | 0o644, 0, 0, 1)
+            or PAIR_MANIFEST.resolve(strict=True) != PAIR_MANIFEST):
+        raise RuntimeError("invalid installed media pair manifest")
+    manifest = PAIR_MANIFEST.read_bytes()
+    if not re.match(rb"schema=sip-ng-receipts-v1\nopensips_version=[^\n]+\+w2deferred5\n", manifest):
+        raise RuntimeError("installed media pair does not support Standard/W2")
+    if subprocess.run(["/bin/bash", PAIR_VERIFIER], stdout=subprocess.DEVNULL,
+                      stderr=subprocess.DEVNULL, timeout=15).returncode:
+        raise RuntimeError("installed Standard/W2 media pair did not verify")
+    if PAIR_MANIFEST.read_bytes() != manifest:
+        raise RuntimeError("installed Standard/W2 media pair changed during verification")
+    return hashlib.sha256(manifest).hexdigest()
+
+
+def check_media_pair(primary, standard, signaling):
+    with ExitStack() as stack:
+        descriptors = tuple(stack.enter_context(path.open("rb")).fileno()
+                            for path in (primary, standard, signaling))
+        primary_fd, standard_fd, signaling_fd = (f"/proc/self/fd/{fd}" for fd in descriptors)
+        result = subprocess.run(["/usr/bin/python3", "-B", RTPENGINE_RUNTIME, "--check-standard-pair", standard_fd,
+                                 "--signaling-config", signaling_fd, primary_fd], pass_fds=descriptors,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+        if result.returncode:
+            raise RuntimeError("invalid Standard/W2 signaling or relay configuration")
+    inventory = json.loads(result.stdout)
+    if (not isinstance(inventory, dict) or inventory.keys() != {"media_bind", "w2_rtp", "standard_rtp", "sip_listeners"}
+            or any(not isinstance(inventory[key], str) for key in ("media_bind", "w2_rtp", "standard_rtp"))
+            or not isinstance(inventory["sip_listeners"], list)
+            or any(not isinstance(listener, str) for listener in inventory["sip_listeners"])):
+        raise RuntimeError("invalid Standard/W2 resource inventory")
+    inventory["sip_listeners"].sort()
+    return inventory
 
 
 def alpha_commit():
@@ -55,14 +118,19 @@ def alpha_commit():
     return release / "COMMIT"
 
 
-def capture_alpha(stage):
+def capture_alpha(stage, media_pair=None):
     target = stage / "alpha"
     target.mkdir()
     commit = alpha_commit()
-    for name, (source, mode) in {"COMMIT": (commit, 0o644), **ALPHA_FILES}.items():
+    for name, (source, mode) in {"COMMIT": (commit, 0o644), **alpha_files(media_pair)}.items():
         copy_checked(source, target / name, source.lstat().st_dev, (0, 0, mode))
     if alpha_commit() != commit:
         raise RuntimeError("Alpha release changed during capture")
+    if media_pair is not None:
+        signaling = target / "opensips.cfg"
+        if b"# luminor-requires: w2-standard-affinity-v1" not in signaling.read_bytes().splitlines():
+            raise RuntimeError("Standard/W2 snapshot requires its signaling capability")
+        check_media_pair(target / "rtpengine.conf", target / STANDARD_CONFIG.name, signaling)
 
 
 def fsync_dir(path):
@@ -222,7 +290,7 @@ def snapshot_streams(capture_id):
 
 
 @contextmanager
-def quiescent_observability(tools):
+def quiescent_observability(tools, media_pair=None):
     rotation = tools["rotation"]
     journal_owner = (pwd.getpwnam("opensips").pw_uid, grp.getgrnam("luminor-sbc-evi").gr_gid)
     spool = pwd.getpwnam("luminor_cdr_writer")
@@ -233,12 +301,18 @@ def quiescent_observability(tools):
                                   group=grp.getgrnam("opensips").gr_gid))
         config = tools["settings"](tools["BASE"] / "observability-compiler.env")
         capture_id = w2_capture_id(config, tools)
+        if selected_media_pair() != media_pair:
+            raise RuntimeError("installed Standard/W2 media selection differs")
+        if media_pair is not None and (capture_id is None or config.get(W2_DEFERRED_KEY) != "1"):
+            raise RuntimeError("Standard/W2 requires deferred W2 observability")
         states = {stream: tools["STATES"][stream] for stream in snapshot_streams(capture_id)}
         writers = WRITERS
         if capture_id is not None:
             states["rtcp-capture"] = W2_CAPTURE_QUEUE
             writers += ("luminor-sbc-media.service", "luminor-sbc-rtcp-capture.service",
                         "luminor-sbc-rtcp-admission.service")
+        if media_pair is not None:
+            writers += (STANDARD_UNIT,)
         queues = {}
         for stream, directory in states.items():
             info = tools["canonical_directory"](directory)
@@ -258,7 +332,10 @@ def quiescent_observability(tools):
 
 def capture(output, archive_root, tools, include_alpha=False):
     rotation = tools["rotation"]
-    with quiescent_observability(tools) as locked, ExitStack() as stack:
+    media_pair = selected_media_pair()
+    if media_pair is not None and not include_alpha:
+        raise RuntimeError("Standard/W2 requires a complete snapshot with --include-alpha")
+    with quiescent_observability(tools, media_pair) as locked, ExitStack() as stack:
         config, queues, journal_owner, spool_uid, capture_id = locked
         enter = stack.enter_context
         node = config[NODE_KEY]
@@ -311,7 +388,7 @@ def capture(output, archive_root, tools, include_alpha=False):
                 copy_checked(record, target / record.name, info.st_dev, (spool_uid, info.st_gid, 0o600))
 
         if include_alpha:
-            capture_alpha(stage)
+            capture_alpha(stage, media_pair)
         counts = postgres_snapshot(stage, capture_id)
         files = {}
         for path in sorted(stage.rglob("*")):
@@ -321,6 +398,10 @@ def capture(output, archive_root, tools, include_alpha=False):
         manifest = {"format": FORMAT_VERSION, "node": node, "counts": counts, "files": files}
         if capture_id is not None:
             manifest.update(format=W2_FORMAT_VERSION, capture_id=capture_id)
+        if media_pair is not None:
+            if selected_media_pair() != media_pair:
+                raise RuntimeError("installed Standard/W2 media selection changed during capture")
+            manifest.update(format=DUAL_FORMAT_VERSION, media_pair_sha256=media_pair)
         with (stage / "manifest.json").open("x", encoding="ascii") as output_manifest:
             json.dump(manifest, output_manifest, sort_keys=True)
             output_manifest.write("\n")

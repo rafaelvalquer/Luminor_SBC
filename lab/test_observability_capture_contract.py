@@ -9,7 +9,7 @@ import runpy
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 LAB = Path(__file__).resolve().parent
@@ -120,11 +120,106 @@ class ObservabilityCaptureContractTest(unittest.TestCase):
             self.assertEqual(locks, list(states.values()))
             self.assertIn("luminor-sbc-rtcp-capture.service", checked_units)
             self.assertIn("luminor-sbc-rtcp-admission.service", checked_units)
+            self.assertNotIn(CAPTURE["STANDARD_UNIT"], checked_units)
+
+            contract[CAPTURE["W2_DEFERRED_KEY"]] = "1"
+            with env.open("a", encoding="ascii") as publisher:
+                publisher.write(f"{CAPTURE['W2_DEFERRED_KEY']}=1\n")
+            media_pair = "a" * 64
+            with patch.dict(context.__wrapped__.__globals__, {
+                "W2_CAPTURE_QUEUE": states["rtcp-capture"],
+                "selected_media_pair": lambda: media_pair,
+            }):
+                with context(tools, media_pair):
+                    self.assertIn(CAPTURE["STANDARD_UNIT"], checked_units)
+                tools["unit_status"] = lambda unit: {} if unit == CAPTURE["STANDARD_UNIT"] else unit_status(unit)
+                with self.assertRaisesRegex(RuntimeError, "stop luminor-sbc-media-standard.service"):
+                    with context(tools, media_pair):
+                        self.fail("active Standard relay was accepted")
+
+    def test_dual_recovery_validates_only_the_side_selected_by_the_database(self):
+        recover = RESTORE["check_signaling_recovery"]
+        pair = "a" * 64
+        root = CAPTURE["ALPHA_CONFIG"]
+        signaling, primary, standard = root / "opensips.cfg", root / "rtpengine.conf", CAPTURE["STANDARD_CONFIG"]
+        paths = {}
+        selected = {}
+        entries = []
+        for index, final in enumerate((signaling, primary, standard)):
+            reserve = root / f".fixture-{index}"
+            old, new = f"old-{index}", f"new-{index}"
+            entries.append({"final": str(final), "reserve": str(reserve), "original": old, "new": new})
+            published = (final, reserve) if index != 1 else (reserve, final)
+            paths[published[0]], paths[published[1]] = new, old
+            selected[final] = published
+        check_pair = Mock()
+        check_signaling = Mock()
+        globals_ = recover.__globals__
+        with patch.dict(globals_["CAPTURE"], {"check_media_pair": check_pair}), \
+                patch.dict(globals_["RECOVERY"], {"paths": lambda entry: (Path(entry["final"]), Path(entry["reserve"])),
+                                                  "fingerprint": paths.get}), \
+                patch.dict(globals_, {"check_staged_signaling": check_signaling, "check_restore_artifact": Mock()}):
+            for committed, index in ((True, 0), (False, 1)):
+                recover({"files": entries}, True, committed, {}, 271, pair)
+                check_pair.assert_called_with(selected[primary][index], selected[standard][index],
+                                              selected[signaling][index])
+                check_signaling.assert_called_with(selected[signaling][index], True, {}, 271, pair)
+            with self.assertRaisesRegex(RuntimeError, "lacks coordinated configuration files"):
+                recover({"files": entries[:-1]}, True, True, {}, 271, pair)
+
+    def test_pair_validator_reads_the_pinned_snapshot_in_its_child(self):
+        check = CAPTURE["check_media_pair"]
+        with TemporaryDirectory() as directory, patch.dict(check.__globals__, {
+            "RTPENGINE_RUNTIME": LAB.parent / "installer" / "rtpengine-runtime.py",
+        }):
+            root = Path(directory)
+            base = "[rtpengine]\ninterface=192.0.2.20\n"
+            (root / "primary").write_text(base + "listen-ng=127.0.0.1:2223\nport-min=20000\n"
+                                          "port-max=20199\ncodec-direction-limits=1,1,1,1\n", encoding="ascii")
+            (root / "standard").write_text(base + "listen-ng=127.0.0.1:2224\nport-min=20200\n"
+                                           "port-max=20399\n", encoding="ascii")
+            (root / "signaling").write_text("socket=udp:192.0.2.20:5060\n", encoding="ascii")
+            with MAINTENANCE["rotation"].pinned_directory(root, MAINTENANCE["rotation"].identity(root.stat())) as pinned:
+                inventory = check(pinned / "primary", pinned / "standard", pinned / "signaling")
+                self.assertEqual(inventory, {"media_bind": "192.0.2.20", "w2_rtp": "20000-20199",
+                                             "standard_rtp": "20200-20399", "sip_listeners": ["udp:192.0.2.20:5060"]})
+                with self.assertRaisesRegex(RuntimeError, "invalid Standard/W2 signaling or relay configuration"):
+                    check(pinned / "primary", pinned / "primary", pinned / "signaling")
+
+    def test_restore_requires_the_provisioned_bind_ranges_and_sip_sockets(self):
+        check = CAPTURE["check_media_pair"]
+        compare = RESTORE["require_matching_media_resources"]
+        with TemporaryDirectory() as directory, patch.dict(check.__globals__, {
+            "RTPENGINE_RUNTIME": LAB.parent / "installer" / "rtpengine-runtime.py",
+        }), patch.dict(compare.__globals__["CAPTURE"], {"check_media_pair": check}):
+            root = Path(directory)
+            active = tuple(root / f"active-{name}" for name in ("primary", "standard", "signaling"))
+            staged = tuple(root / f"staged-{name}" for name in ("primary", "standard", "signaling"))
+            base = "[rtpengine]\ninterface=192.0.2.20\n"
+            primary = base + "listen-ng=127.0.0.1:2223\nport-min=20000\nport-max=20199\ncodec-direction-limits=1,1,1,1\n"
+            standard = base + "listen-ng=127.0.0.1:2224\nport-min=20200\nport-max=20399\n"
+            listeners = ("socket=udp:192.0.2.20:5060\n", "socket=tls:192.0.2.21:5061\n")
+            for file, content in zip(active, (primary, standard, "".join(listeners)), strict=True):
+                file.write_text(content, encoding="ascii")
+            for changed in (
+                    (primary, standard, "".join(reversed(listeners))),
+                    (primary.replace("interface=192.0.2.20", "interface=192.0.2.22"),
+                     standard.replace("interface=192.0.2.20", "interface=192.0.2.22"), "".join(listeners)),
+                    (primary, standard.replace("20399", "20499"), "".join(listeners)),
+                    (primary, standard, "".join(listeners).replace("5061", "5063"))):
+                with self.subTest(configuration=changed):
+                    for file, content in zip(staged, changed, strict=True):
+                        file.write_text(content, encoding="ascii")
+                    if changed == (primary, standard, "".join(reversed(listeners))):
+                        compare(active, staged)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, "resources differ from the provisioned destination"):
+                            compare(active, staged)
 
 
 @unittest.skipUnless(os.geteuid() == 0, "snapshot manifests require root-owned fixtures")
 class ObservabilitySnapshotManifestTest(unittest.TestCase):
-    def make_snapshot(self, root, capture_id, extra_files=None):
+    def make_snapshot(self, root, capture_id, extra_files=None, media_pair=None):
         streams = CAPTURE["snapshot_streams"](capture_id)
         files = {"backup.dump": b"fixture"}
         for stream in streams:
@@ -141,6 +236,8 @@ class ObservabilitySnapshotManifestTest(unittest.TestCase):
             data = b"pending capture"
             files["queues/rtcp-capture/" + "a" * 64 + ".cdr"] = hashlib.sha256(data).digest() + data
             files["archive/rtcp-window/" + "b" * 32 + ".r1"] = b"older W2\n"
+        if media_pair is not None:
+            manifest.update(format=CAPTURE["DUAL_FORMAT_VERSION"], media_pair_sha256=media_pair)
         files.update(extra_files or {})
         manifest["files"] = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
         for name, data in files.items():
@@ -189,6 +286,72 @@ class ObservabilitySnapshotManifestTest(unittest.TestCase):
                     queued.write_bytes(b"corrupt")
                     with self.assertRaisesRegex(RuntimeError, "corrupt spool entry"):
                         RESTORE["snapshot_manifest"](root, digest, "fixture", capture_id)
+
+    def test_dual_snapshot_requires_compatible_pair_and_both_relay_files(self):
+        pair = "a" * 64
+        commit = "b" * 40
+        standard = CAPTURE["STANDARD_CONFIG"].name
+        snapshot_manifest = RESTORE["snapshot_manifest"]
+        with TemporaryDirectory() as path:
+            root = Path(path)
+            (root / "alpha").mkdir(mode=0o700)
+            files = {f"alpha/{name}": b"fixture\n" for name in CAPTURE["alpha_files"](pair)}
+            files["alpha/COMMIT"] = commit.encode("ascii")
+            digest, counts = self.make_snapshot(root, 271, files, media_pair=pair)
+            with patch.dict(snapshot_manifest.__globals__["CAPTURE"], {"alpha_commit": lambda: root / commit / "COMMIT"}):
+                self.assertEqual(snapshot_manifest(root, digest, "fixture", 271, media_pair=pair), (counts, set()))
+            with self.assertRaisesRegex(RuntimeError, "format or node mismatch"):
+                snapshot_manifest(root, digest, "fixture", 271)
+            with self.assertRaisesRegex(RuntimeError, "media pairs differ"):
+                snapshot_manifest(root, digest, "fixture", 271, media_pair="c" * 64)
+            (root / "alpha" / standard).write_text("changed", encoding="ascii")
+            with self.assertRaisesRegex(RuntimeError, "snapshot checksum mismatch"):
+                snapshot_manifest(root, digest, "fixture", 271, media_pair=pair)
+
+    def test_dual_staging_rejects_a_valid_configuration_replaced_after_authentication(self):
+        pair = "a" * 64
+        commit = "b" * 40
+        verify = RESTORE["verified_snapshot_manifest"]
+        stage = RESTORE["stage_file"]
+        check = CAPTURE["check_media_pair"]
+        standard = CAPTURE["STANDARD_CONFIG"].name
+        base = b"[rtpengine]\ninterface=192.0.2.20\n"
+        original = base + b"listen-ng=127.0.0.1:2224\nport-min=20200\nport-max=20399\n"
+        with TemporaryDirectory() as path:
+            root = Path(path)
+            alpha = root / "alpha"
+            alpha.mkdir(mode=0o700)
+            files = {f"alpha/{name}": b"fixture\n" for name in CAPTURE["alpha_files"](pair)}
+            files.update({
+                "alpha/COMMIT": commit.encode("ascii"),
+                "alpha/opensips.cfg": b"socket=udp:192.0.2.20:5060\n",
+                "alpha/rtpengine.conf": base + b"listen-ng=127.0.0.1:2223\nport-min=20000\nport-max=20199\n"
+                                             b"codec-direction-limits=1,1,1,1\n",
+                f"alpha/{standard}": original,
+            })
+            digest, _ = self.make_snapshot(root, 271, files, media_pair=pair)
+            with patch.dict(verify.__globals__["CAPTURE"], {"alpha_commit": lambda: root / commit / "COMMIT"}):
+                _, _, cfg_digests = verify(root, digest, "fixture", 271, media_pair=pair)
+            source = alpha / standard
+            device = root.stat().st_dev
+            staged = root / "original-copy"
+            stage(source, staged, (0, 0, 0o644), expected_sha256=cfg_digests[standard], source_device=device)
+            self.assertEqual(staged.read_bytes(), original)
+
+            replacement = alpha / "new-standard.conf"
+            replacement.write_bytes(original + b"delete-delay=1\n")
+            replacement.chmod(0o600)
+            replacement.replace(source)
+            with patch.dict(check.__globals__, {"RTPENGINE_RUNTIME": LAB.parent / "installer" / "rtpengine-runtime.py"}):
+                check(alpha / "rtpengine.conf", source, alpha / "opensips.cfg")
+            with self.assertRaisesRegex(RuntimeError, "snapshot configuration changed during staging"):
+                stage(source, root / "changed-copy", (0, 0, 0o644), expected_sha256=cfg_digests[standard],
+                      source_device=device)
+            source.unlink()
+            source.symlink_to(staged)
+            with self.assertRaises(OSError):
+                stage(source, root / "symlink-copy", (0, 0, 0o644), expected_sha256=cfg_digests[standard],
+                      source_device=device)
 
 
 if __name__ == "__main__":
