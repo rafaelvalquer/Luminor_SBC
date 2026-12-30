@@ -1,5 +1,7 @@
 # Estado do projeto
 
+Na repetição entre VPSs, o Console mostrou a sessão W2 durante a própria chamada PCMA ↔ G.729. Os contadores passaram de 11.900 para 12.300 pacotes, com 99 pacotes/s, e voltaram a zero sessões no BYE. CDR, Ladder e Routing Trace conferiram. A implantação 70 restaurou a revisão 6 e a chamada de controle passou. [Telemetria e índices](docs/installation/v0.1.0-qualification-report.md#sessão-e-métricas-durante-o-failover-entre-vpss)
+
 A Hostinger e a Lightsail passaram uma execução com publicação da revisão 36, reescrita numérica e HMR, failover SIP 503 e áudio PCMA ↔ G.729. A alternativa completou um diálogo. O Console exibiu o CDR encerrado, as duas tentativas W2 e 13 mensagens no Ladder da mesma chamada. A implantação 68 restaurou a revisão 6, a chamada de controle passou e o WireGuard foi removido. [Execução e índices](docs/installation/v0.1.0-qualification-report.md#publicação-failover-e-console-na-mesma-execução-em-676f10f1)
 
 Duas VMs Debian 13 no Ryzen validaram VLAN 173 e o listener SIP mTLS em `676f10f1`. Passaram a marcação 802.1Q, os binds separados, a mídia PCMA e o RTCP na VLAN. As quatro chamadas mTLS confirmaram TLS 1.3 nas duas pernas, áudio e Ladder completo na publicação, troca de listener, rollback e retomada do coletor. [VLAN e índice](docs/installation/v0.1.0-qualification-report.md#vlan-173-na-composição-676f10f1) · [mTLS e índice](docs/installation/v0.1.0-qualification-report.md#listener-sip-mtls-na-composição-676f10f1)
