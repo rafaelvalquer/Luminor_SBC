@@ -64,9 +64,11 @@ No mesmo manifesto, o perfil misto foi publicado pela API e completou a chamada 
 
 ## Projeção PCMA no W2
 
-O perfil RTP/AVP restrito a PCMA e com `telephone_event=false` usa o W2. O OpenSIPS reconhece o conjunto exato de opções desse perfil e envia a projeção 4 no PREPARE. O RTPengine exige PCMA estático em PT 8 nas duas pernas e na proposta. O COMMIT aplica a mesma verificação com a projeção registrada no PREPARE. A ancoragem conserva as verificações de RTP, RTCP e afinidade por diálogo.
+O perfil RTP/AVP com `allowed_codecs=["PCMA"]`, `telephone_event=false` e sem `preferred_codecs` usa o W2. O OpenSIPS reconhece `codec-strip-all codec-except-PCMA`, com ou sem `strict-payloads`, e envia a projeção 4 no PREPARE. O RTPengine exige PCMA estático em PT 8 nas duas pernas e na proposta. O COMMIT aplica a mesma verificação com a projeção registrada no PREPARE. A ancoragem conserva as verificações de RTP, RTCP e afinidade por diálogo.
 
 As receitas Debian têm a opção `--rtcp-w2-standard-pcma` para as duas engines. O pacote de configuração confere os binários da revisão `+w2pcma1+w2deferred5`. A prova de instalação deve confirmar o perfil publicado, 200 e ACK nas duas pernas da reoferta, PCMA antes e depois, recusa de SDP fora do perfil e BYE sem sessões residuais. A troca de portas permanece um caso separado. [Controle e evidências](../installation/v0.1.0-qualification-report.md#controle-de-política-pcma-no-w2)
+
+Na revisão da troca de portas, a reserva de `call_prepare_media_ports` pertence a uma operação NG sob a mesma trava. O plano usa referências que expiram ao fim dessa operação. Uma extensão do contrato diferido precisa preservar a ancoragem ativa até o COMMIT, guardar os endpoints antigos e propostos por valor e manter a identidade da perna e da geração. O primeiro recorte da extensão considera apenas portas remotas RTP e RTCP com endereços e sockets locais estáveis. Os critérios incluem confirmar as duas direções após uma resposta aceita e preservar a mídia nas portas anteriores após uma recusa.
 
 ## Gates da candidata instalada
 
