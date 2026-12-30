@@ -2,6 +2,8 @@
 
 O relatório parcial reúne as provas das candidatas, os manifestos verificados e os gates da seção 50 que ainda exigem evidência. [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md).
 
+A composição de bancada `b6216561` reuniu o Alpha `dd0dded7` e os mesmos 32 pacotes Debian de `a83325aa`. Passaram o preflight, a instalação por SSH, o Console 2.0 no Chromium, a chamada ativa, a reescrita numérica e o rollback. O Node Agent em execução conferiu com o binário testado, e os dois SBOMs foram reproduzidos e auditados. [Composição e evidências](docs/installation/v0.1.0-qualification-report.md#composição-standardw2-b6216561)
+
 A `a83325aa` manteve uma chamada PCMA ↔ G.729 enquanto API, Node Agent e PostgreSQL estavam parados. As duas execuções confirmaram duas reofertas, RTP/RTCP, BYE, um único diálogo de egresso e uma chamada com duas tentativas no banco. Na primeira execução, o Node Agent recusou o rollback com HTTP 503. Na repetição, o retorno à revisão 1 e a chamada de controle passaram. [Continuidade e evidências](docs/installation/v0.1.0-qualification-report.md#continuidade-sem-backend-administrativo-em-a83325aa)
 
 O Node Agent passou a registrar a fase, o estado do contexto e a duração quando um subprocesso da validação retorna indisponibilidade. No Ryzen, atrasos controlados fizeram a compilação e a checagem OpenSIPS retornarem HTTP 503 com as respectivas fases no journal. Após a retirada dos atrasos, a validação, a continuidade da chamada durante a parada administrativa e o rollback passaram. A prova usou o binário `dd0dded7` em substituição temporária na VM que instalou `a83325aa`. [Diagnóstico e evidências](docs/installation/v0.1.0-qualification-report.md#diagnóstico-por-etapa-no-node-agent)
