@@ -4,7 +4,7 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
-A instalação de homologação na Hostinger confirmou saúde local por SSH após a prova PCMA pelo WireGuard. Na bancada do Ryzen, a CLI instalada produziu o snapshot com código zero na origem. O próximo passo funcional é verificar a recuperação no destino e a troca de revisões do Alpha. Permanecem as referências históricas de CPS, latência, jitter, CPU e RAM por topologia. [Hostinger](installation/v0.1.0-qualification-report.md#chamada-pcma-na-retomada-da-hostinger) · [Recuperação](installation/restored-clean-debian13.md#executar-pela-cli-de-recuperação)
+A instalação de homologação na Hostinger confirmou saúde local por SSH após a prova PCMA pelo WireGuard. Na bancada do Ryzen, passaram backup, retomada e restauração pela CLI instalada, com REGISTER renovado após reboot e hash da imagem preservado. O próximo passo funcional é conferir a troca de revisões do Alpha na VM. Permanecem as referências históricas de CPS, latência, jitter, CPU e RAM por topologia. [Hostinger](installation/v0.1.0-qualification-report.md#chamada-pcma-na-retomada-da-hostinger) · [Recuperação](installation/restored-clean-debian13.md#prova-da-cli-instalada-no-ryzen)
 
 ## Hipótese atual
 

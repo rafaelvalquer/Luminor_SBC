@@ -8,7 +8,7 @@ A CLI ganhou a atualização isolada do Alpha com verificação do bundle, do tr
 
 A VM de destino restaurou o snapshot com REGISTER, recusou o digest incorreto e a tentativa de provisionar um endpoint divergente e confirmou a renovação após a restauração e após o reboot. A imagem de backup permaneceu íntegra. [Prova e hashes](docs/installation/restored-clean-debian13.md#recuperação-do-register-gerenciado)
 
-A CLI ganhou executores empacotados para `backup`, `restore --apply` e `restore --recover` no fluxo Debian 13 QEMU isolado. Passaram as regressões Go, o detector de corridas da CLI e a compilação dos testes para Windows. O backup pela CLI instalada retornou zero na origem. A recuperação no destino segue em ensaio. [Contrato operacional](docs/installation/restored-clean-debian13.md#executar-pela-cli-de-recuperação)
+A CLI instalada passou `backup`, `restore --recover` e `restore --apply` em duas VMs Debian 13 isoladas no Ryzen. O destino retomou uma restauração interrompida e reaplicou o snapshot. O REGISTER renovou após a restauração e o reboot, e o hash da imagem de backup permaneceu igual. [Procedimento e evidências](docs/installation/restored-clean-debian13.md#prova-da-cli-instalada-no-ryzen)
 
 O instalador unificado do manifesto `2ce161d7` passou em Debian 13 limpo no Ryzen. O usuário `opensips` leu o PostgreSQL pelo socket Unix, a API do Node Agent recusou a alteração do endpoint e o registrante renovou a inscrição em 59,30 s. O SBOM de distribuição de `d9bc58c9` foi reproduzido e validado com 35 pacotes Debian. A recuperação em duas VMs segue em ensaio. [Provas, inventário e hashes](docs/installation/v0.1.0-qualification-report.md#instalação-unificada-com-register-no-ryzen)
 

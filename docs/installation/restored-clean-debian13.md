@@ -681,6 +681,14 @@ sudo luminorctl restore --apply --backup-dir /mnt/backup/snapshot \
 
 Use `luminorctl restore --recover` no mesmo destino, com os serviços parados, caso uma restauração interrompida tenha deixado o marcador de recuperação. O modo `restore --check` conserva a conferência do antigo manifesto de backup integrado. Os modos de execução mantêm os controles dos utilitários de recuperação de VM.
 
+### Prova da CLI instalada no Ryzen
+
+Duas VMs Debian 13 amd64 sem NIC usaram o arquivo de distribuição com SHA-256 `6539e0b6a0ec78b268b7015191e68827bb2f55851db5c518afe22acba37f48db`. Na origem, a CLI terminou o backup com código zero e o snapshot conservou a inscrição e os endpoints. O SHA-256 do manifesto do snapshot é `3d17a72107722c56fca50ae21769133d6a86c460d4ac2c3dd14afe13a49c379c`.
+
+O destino recusou o digest incorreto e o perfil de instalação com endpoint divergente. Após uma interrupção controlada na preparação, `restore --recover` removeu o marcador pendente e `restore --apply` aplicou o snapshot. Os dois executores instalados retornaram zero. O REGISTER autenticado renovou em 49,29 s após a restauração e em 59,21 s após o reboot. O host e os três boots retornaram zero.
+
+A imagem de backup ficou somente leitura no destino e conferiu antes e depois com SHA-256 `cc0a5983d8383af07de788b06233692c7edb0989e04297800bd33159cc37eed9`. O índice `LuminorP7Recovery:/root/luminor-p7/v010-recovery-cli-e2e-fj71p8z7/evidence.04pZiQ/SHA256SUMS` conferiu com SHA-256 `4328c63945f756ff578736deb519d24187cef01961af89c9b49324a3294f2904`.
+
 ## Captura coordenada da observabilidade
 
 O helper de laboratório `lab/capture-unified-observability.py` captura o dump, os dois journals ativos, as filas duráveis e os arquivos frios em um guest Debian offline com systemd. Pare sinalização, spool, SIP Trace, Management API e Node Agent. Mantenha o PostgreSQL por socket Unix. Forneça o mount dos arquivos frios e um caminho novo em outro mount dedicado, também separado do journal. O helper adquire os locks de deploy, writer e dos dois spools antes de copiar. Os cursores de origem ficam no backup como evidência de inode e offset.
