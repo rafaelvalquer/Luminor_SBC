@@ -1,5 +1,7 @@
 # Estado do projeto
 
+No Ryzen, `b84b7053` completou quatro chamadas SIP mTLS durante publicação, troca de listener, rollback e retomada do coletor. TLS 1.3 bilateral, RTP PCMA e dez mensagens no SIP Ladder conferiram por chamada. [mTLS e índice](docs/installation/v0.1.0-qualification-report.md#listener-sip-mtls-no-manifesto-b84b7053)
+
 No Ryzen, `b84b7053` passou chamadas em listeners TCP e UDP distintos. Cada chamada completou duas reofertas, RTCP bilateral e 22 mensagens no SIP Ladder. As recusas de manifesto divergente e transporte cruzado passaram. [Listeners e índice](docs/installation/v0.1.0-qualification-report.md#listeners-tcp-e-udp-no-manifesto-b84b7053)
 
 No Ryzen, `b84b7053` confirmou SIP e RTP em endereços distintos na VLAN 173, áudio PCMA, RTCP bilateral e cinco módulos OpenSIPS carregados com os hashes esperados. [VLAN e índice](docs/installation/v0.1.0-qualification-report.md#vlan-173-no-manifesto-b84b7053)
