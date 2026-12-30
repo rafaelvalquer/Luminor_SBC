@@ -67,16 +67,22 @@ for file in "${entries[@]}"; do
     payload=$(mktemp -d "$work/package.XXXXXXXX")
     dpkg-deb -x "$file" "$payload"
     [[ -d $payload/usr && ! -L $payload/usr ]] || die 'pacote Debian sem arquivos de runtime'
-    find "$payload/usr" \( -type f -o -type l \) -print0 >"$work/package-files"
+    runtime=("$payload/usr")
+    if [[ -d $payload/opt/luminor/sbc/lib ]]; then
+        runtime+=("$payload/opt/luminor/sbc/lib")
+    fi
+    # Debian pode omitir a documentação na instalação. O manifesto do bundle
+    # já autenticou o pacote inteiro, inclusive licenças e patches distribuídos.
+    find "${runtime[@]}" -path "$payload/usr/share/doc" -prune -o \( -type f -o -type l \) -print0 >"$work/package-files"
     [[ -s $work/package-files ]] || die 'pacote Debian sem arquivos de runtime'
     while IFS= read -r -d '' entry; do
         installed_path=${entry#"$payload"}
         if [[ -L $entry ]]; then
             [[ -L $installed_path && $(readlink -- "$entry") == "$(readlink -- "$installed_path")" ]] ||
-                die 'o conteúdo do trio instalado difere do bundle'
+                die "o conteúdo do trio instalado difere do bundle em $installed_path"
         else
             [[ -f $installed_path && ! -L $installed_path ]] && cmp -s -- "$entry" "$installed_path" ||
-                die 'o conteúdo do trio instalado difere do bundle'
+                die "o conteúdo do trio instalado difere do bundle em $installed_path"
         fi
     done <"$work/package-files"
 done
