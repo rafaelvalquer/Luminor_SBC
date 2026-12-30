@@ -40,7 +40,7 @@ O preflight local aceitou o trio PCMA2 e recusou o arquivo de teste que misturav
 
 No ensaio por SSH com `096f7a68`, o Console acompanhou a chamada ativa e o Ryzen confirmou HMR, reescrita numérica, mídia bilateral e rollback para a revisão 1. A primeira execução registrou HTTP 503 no login da etapa HMR. A repetição passou e preservou o mesmo inventário Debian. A causa do 503 segue aberta. [Console e rollback](docs/installation/v0.1.0-qualification-report.md#instalação-por-ssh-console-e-rollback-no-pcma2)
 
-A Hostinger confirmou por SSH 101.880 MiB livres na raiz e 31.605 MiB livres no ext4 de observabilidade. A W2 v5 está ativa. O ensaio externo da PCMA2 aguarda a autorização de transferência e instalação desse manifesto. [Preflight em leitura](docs/installation/v0.1.0-qualification-report.md#prontidão-da-hostinger-para-o-pcma2)
+A Hostinger instalou `096f7a68` com o perfil W2 existente. As 32 versões Debian e o Alpha `dd0dded7` conferiram. Passaram uma chamada PCMA com áudio e CDR/Ladder, a preservação do histórico e o preflight de faixas da composição dual. [Instalação na VPS](docs/installation/v0.1.0-qualification-report.md#instalação-nativa-do-pcma2-na-hostinger)
 
 A `a83325aa` manteve uma chamada PCMA ↔ G.729 enquanto API, Node Agent e PostgreSQL estavam parados. As duas execuções confirmaram duas reofertas, RTP/RTCP, BYE, um único diálogo de egresso e uma chamada com duas tentativas no banco. Na primeira execução, o Node Agent recusou o rollback com HTTP 503. Na repetição, o retorno à revisão 1 e a chamada de controle passaram. [Continuidade e evidências](docs/installation/v0.1.0-qualification-report.md#continuidade-sem-backend-administrativo-em-a83325aa)
 
