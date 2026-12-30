@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## v0.1.0 · candidata de bancada Standard/W2 91ac0f0b
+
+- Integra a seleção do relay por diálogo e registra Standard ou W2 no Routing Trace. A instalação no Ryzen confirmou renegociação e áudio com o relay oposto parado. O Console 2.0 exibiu os dois modos recuperados do backup. [Instalação e Console](docs/installation/v0.1.0-qualification-report.md#candidata-standardw2-com-routing-manager-v2)
+- Recupera os arquivos dos dois relays e a sinalização pelo snapshot formato 3. Os cenários de corte validaram rollback, retomada do rollback e recuperação do estado confirmado pelo PostgreSQL. [Recuperação](docs/installation/restored-clean-debian13.md#cortes-e-retomada-da-candidata-91ac0f0b)
+- Empacota os 32 pacotes Debian e os utilitários de recuperação. Os SBOMs CycloneDX identificam a distribuição e os 501 pacotes da instalação ensaiada. [Verificação do pacote](docs/installation/unified-debian13.md#verificar-a-candidata-standardw2)
+
 ## v0.1.0 · distribuição interna W2 v5
 
 - Integra a conversão fixa G.722 ↔ PCMA/PCMU com o trio W2 v5. A prova instalada no Ryzen confirmou oito reofertas, áudio e RTCP bilaterais, recuperação do perfil misto com Opus e rollback com chamada PCMA. [Prova instalada](docs/installation/v0.1.0-qualification-report.md#publicação-recuperação-e-rollback-da-conversão-fixa-instalada)

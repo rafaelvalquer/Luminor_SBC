@@ -528,6 +528,34 @@ Obtenha o arquivo `luminor-sbc-v0.1.0-internal-w2v5.tar.gz` pelo canal autorizad
 
 Use o caminho absoluto de `luminor-w2-v5/bundle` em `--release-dir` e o segundo digest em `--manifest-sha256`. Para instalação com o perfil Standard e RTCP W2, siga também os parâmetros de armazenamento e mídia do perfil. [RTCP W2 em instalação limpa](#habilitar-rtcp-w2-em-uma-instalação-limpa)
 
+## Verificar a candidata Standard/W2
+
+A distribuição de bancada `91ac0f0b` contém os 32 pacotes Debian e os utilitários de recuperação. Os SBOMs CycloneDX de distribuição e da imagem instalada acompanham o arquivo como documentos separados. Obtenha o pacote e os digests pelo canal autorizado. Execute a verificação a partir do diretório que contém o arquivo. [Candidata, hashes e evidências](v0.1.0-qualification-report.md#candidata-standardw2-com-routing-manager-v2)
+
+```bash
+(
+  set -euo pipefail
+  arquivo=luminor-sbc-v0.1.0-lab.tar.gz
+  destino=luminor-standard-w2
+  manifesto=91ac0f0b3b03d0e7a8d2bdc9c006cd1dc4e498a16909bbb6965570e8ea21c217
+  printf '%s  %s\n' \
+    557433c6644fce8de869b1f6c2d6a8b10e1c42dc34f7886422ff4c46a4897556 "$arquivo" |
+    sha256sum --strict -c -
+  mkdir -- "$destino"
+  tar -xzf "$arquivo" -C "$destino"
+  cd "$destino"
+  sha256sum --strict --quiet -c SHA256SUMS
+  printf '%s  bundle/SHA256SUMS\n' "$manifesto" | sha256sum --strict -c -
+  (cd bundle && sha256sum --strict --quiet -c SHA256SUMS)
+  (cd bundle/packages && sha256sum --strict --quiet -c SHA256SUMS)
+  (cd recovery && sha256sum --strict --quiet -c SHA256SUMS)
+)
+```
+
+O bloco acima aprovou a cópia local da candidata. Um arquivo inválido retornou código 1 antes de criar o diretório de destino. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-dual-91ac0f0b-guide.9M10i74p/SHA256SUMS` tem digest `beed475fa5d0726263e52acb3d17358e0749cee28109fe17829aaa87b41aea59`.
+
+Use o caminho absoluto de `luminor-standard-w2/bundle` em `--release-dir` e o digest de `bundle/SHA256SUMS` em `--manifest-sha256`. Execute o preflight com os arquivos de perfil e mídia do destino, conforme as opções da composição dual. [Instalação Standard/W2](#composição-standard-e-w2) · [Recuperação Standard/W2](restored-clean-debian13.md#restauração-da-composição-standardw2)
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Então execute, a partir de um checkout confiável ou do diretório distribuído após verificação da origem do artefato.
