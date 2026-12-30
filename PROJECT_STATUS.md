@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O manual de operação passou a documentar a configuração PCMA ↔ Opus e a seleção da perna SIP INFO. Os quatro perfis de exemplo compilaram com o pacote da candidata `676f10f1`. [Exemplos e índice](docs/installation/unified-debian13.md#perfis-de-transcodificação-e-dtmf)
+
 Na repetição entre VPSs, o Console mostrou a sessão W2 durante a própria chamada PCMA ↔ G.729. Os contadores passaram de 11.900 para 12.300 pacotes, com 99 pacotes/s, e voltaram a zero sessões no BYE. CDR, Ladder e Routing Trace conferiram. A implantação 70 restaurou a revisão 6 e a chamada de controle passou. [Telemetria e índices](docs/installation/v0.1.0-qualification-report.md#sessão-e-métricas-durante-o-failover-entre-vpss)
 
 A Hostinger e a Lightsail passaram uma execução com publicação da revisão 36, reescrita numérica e HMR, failover SIP 503 e áudio PCMA ↔ G.729. A alternativa completou um diálogo. O Console exibiu o CDR encerrado, as duas tentativas W2 e 13 mensagens no Ladder da mesma chamada. A implantação 68 restaurou a revisão 6, a chamada de controle passou e o WireGuard foi removido. [Execução e índices](docs/installation/v0.1.0-qualification-report.md#publicação-failover-e-console-na-mesma-execução-em-676f10f1)

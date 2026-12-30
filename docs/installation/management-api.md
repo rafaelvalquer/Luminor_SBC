@@ -106,6 +106,8 @@ Consulte a operação usando seu ID em `GET /api/v1/config/deployments/{id}` com
 
 O rascunho guarda o perfil normalizado, o texto compilado, o SHA-256 de cada um, o autor e a descrição. A gravação inclui um evento de auditoria na mesma operação. `GET /api/v1/config/versions` retorna até 50 versões por página, da mais recente à mais antiga. Para continuar, envie `before` com o menor ID da página. `GET /api/v1/config/versions/{id}` retorna o conteúdo e o artefato. As consultas exigem `config:read`. Esse fluxo prepara rascunhos sem aplicar mudanças às chamadas.
 
+Os perfis fixos PCMA ↔ Opus e os perfis que definem a perna SIP INFO entram no mesmo campo `profile.media_profiles`. A rota referencia o perfil por `media_profile`. [Exemplos de transcodificação e DTMF](unified-debian13.md#perfis-de-transcodificação-e-dtmf)
+
 ### Rascunhos RC.2
 
 O campo opcional `profile.media_profiles.<nome>.transcoding_engine` aceita `standard` ou `luminor_optimized`. A omissão usa Standard como política de compatibilidade. Quando nenhum perfil declara o campo, o compilador conserva o artefato legado. Uma escolha explícita gera um rascunho RC.2. O campo fica nos bytes da revisão, com o SHA-256 do perfil e do artefato registrado pelo fluxo existente.

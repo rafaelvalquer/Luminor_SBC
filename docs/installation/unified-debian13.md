@@ -28,6 +28,51 @@ Em `sip_listeners`, declare cada endereço local, porta e transporte. Se o trunk
 
 Use uma rota por transporte SIP. O listener de cada trunk e as duas pernas da rota devem usar o mesmo transporte. Quando a rota aponta para um grupo de operadoras, todos os destinos do grupo seguem o transporte da origem. Um mesmo nó pode atender rotas TCP e UDP em listeners distintos.
 
+### Perfis de transcodificação e DTMF
+
+No rascunho, declare os perfis em `media_profiles` e vincule cada rota ao perfil desejado pelo campo `media_profile`. Para uma conversão fixa, `allowed_codecs` indica o codec aceito no ingresso e `transcode_to` indica o codec oferecido no egresso. Os perfis abaixo usam RTP/AVP nos dois lados. Uma rota com a orientação oposta usa o perfil inverso.
+
+```json
+{
+  "media_profiles": {
+    "pcma-opus": {
+      "caller": "rtp",
+      "callee": "rtp",
+      "allowed_codecs": ["PCMA"],
+      "transcode_to": "opus",
+      "telephone_event": false
+    },
+    "opus-pcma": {
+      "caller": "rtp",
+      "callee": "rtp",
+      "allowed_codecs": ["opus"],
+      "transcode_to": "PCMA",
+      "telephone_event": false
+    },
+    "dtmf-info-no-chamador": {
+      "caller": "rtp",
+      "callee": "rtp",
+      "allowed_codecs": ["PCMA"],
+      "telephone_event": true,
+      "dtmf_info_leg": "caller"
+    },
+    "dtmf-info-no-tronco": {
+      "caller": "rtp",
+      "callee": "rtp",
+      "allowed_codecs": ["PCMA"],
+      "telephone_event": true,
+      "dtmf_info_leg": "callee"
+    }
+  }
+}
+```
+
+Em perfis com `dtmf_info_leg`, escolha a perna que usa SIP INFO. A outra perna negocia `telephone-event` pelo RTP. Sinalização SIP mTLS pode ser usada com RTP/AVP. A conversão SIP INFO ↔ RFC 4733 na composição Standard/W2 exige RTP/AVP. Use perfis separados para as rotas que precisam de DTMF e para as que usam conversão fixa de codec.
+
+Simule a rota, valide o rascunho e siga o procedimento de publicação. Confira oferta e resposta SDP de cada perna, áudio nos dois sentidos e os dígitos nos perfis DTMF. Para Opus, associe o tipo de payload ao `a=rtpmap` do SDP da chamada, pois o número é dinâmico. [Publicação e rollback](#publicação-e-rollback)
+
+Os quatro perfis do exemplo compilaram com o pacote `luminor-sbc-config` do manifesto `676f10f1`, em um perfil de bancada com quatro rotas e a composição Standard/W2. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-676f10f1-codecs.TVStjb/manual.BnK1NC/SHA256SUMS` conferiu com SHA-256 `913512ac4a567efb69d19f1016d7b5b7604c2522864308417907e23d5544923e`.
+
 ### Atualização do plano administrativo
 
 Use a atualização isolada do Alpha quando a mudança se limitar ao plano administrativo e os pacotes Debian e as migrações do destino e do retorno forem compatíveis. Verifique os dois bundles com `luminorctl upgrade --check` e guarde a configuração e o backup coordenado antes da mudança. A partir da raiz extraída do arquivo verificado, extraia `bundle/alpha.tar.gz` em um diretório privado. Leia o commit completo em `COMMIT` dentro do Alpha extraído e execute `sudo bash bundle/lab/install-alpha-console.sh COMMIT_COMPLETO DIRETÓRIO_DO_ALPHA_EXTRAÍDO`. Avise os operadores da janela de indisponibilidade da API, do Agent e do PostgreSQL.
