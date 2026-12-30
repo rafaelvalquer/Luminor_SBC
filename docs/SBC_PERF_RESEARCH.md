@@ -6,6 +6,10 @@ ao final dela.
 
 ## Hipótese atual
 
+A origem de `d9bc58c9` renovou em 59,26 s e produziu o snapshot autenticado `ca0da648` com os dois arquivos do REGISTER em modo 0600. O próximo passo é verificar a restauração no destino e o reboot, com publicação e rollback enfileirados depois. Os baselines de CPS, latência, jitter, CPU e RAM permanecem por topologia. [Prova da captura](installation/restored-clean-debian13.md#recuperação-do-register-gerenciado)
+
+O arquivo de recuperação de `d9bc58c9` foi reproduzido byte a byte. Após a extração, passaram os índices de distribuição, pacotes e utilitários. O próximo passo funcional permanece verificar a restauração no destino e o reboot. Os baselines de CPS, latência, jitter, CPU e RAM seguem por topologia. [Arquivo e hashes](installation/v0.1.0-qualification-report.md#instalação-unificada-com-register-no-ryzen)
+
 O manifesto `2ce161d7` passou instalação do REGISTER unificado e renovação em 59,30 s. A CLI e o SBOM autenticaram a distribuição de recuperação `d9bc58c9`, com 35 pacotes Debian. O próximo passo é confirmar a captura, a restauração e o reboot nas VMs da composição de recuperação. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. [Instalação, licenças e índices](installation/v0.1.0-qualification-report.md#instalação-unificada-com-register-no-ryzen)
 
 O export protegido do REGISTER, o reprovisionamento e a renovação em 59,24 s passaram no Ryzen. O manifesto `d9bc58c9` reúne a captura completa e os helpers de recuperação. O próximo passo é verificar as duas VMs e o reboot do destino após a prova da instalação corrigida. As referências de CPS, latência, jitter, CPU e RAM seguem por topologia. [Evidências](installation/v0.1.0-qualification-report.md#provisionamento-gerenciado-do-register-no-ryzen)
