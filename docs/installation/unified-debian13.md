@@ -28,6 +28,12 @@ Em `sip_listeners`, declare cada endereço local, porta e transporte. Se o trunk
 
 Use uma rota por transporte SIP. O listener de cada trunk e as duas pernas da rota devem usar o mesmo transporte. Quando a rota aponta para um grupo de operadoras, todos os destinos do grupo seguem o transporte da origem. Um mesmo nó pode atender rotas TCP e UDP em listeners distintos.
 
+### Atualização do plano administrativo
+
+Use a atualização isolada do Alpha quando a mudança se limitar ao plano administrativo e os pacotes Debian e as migrações do destino e do retorno forem compatíveis. Verifique os dois bundles com `luminorctl upgrade --check` e guarde a configuração e o backup coordenado antes da mudança. Extraia `bundle/alpha.tar.gz` verificado em um diretório privado e execute `sudo bash DIRETÓRIO_DO_BUNDLE/lab/install-alpha-console.sh COMMIT_COMPLETO DIRETÓRIO_DO_ALPHA_EXTRAÍDO`. Avise os operadores da janela de indisponibilidade da API, do Agent e do PostgreSQL.
+
+Para retornar no par verificado, use o instalador corrigido e indique o commit e o diretório extraído do Alpha anterior. Confira o HTTP local, a revisão no Console e a projeção das chamadas no histórico. A compatibilidade da atualização e do retorno entre `91ac0f0b` e `12762952` foi verificada com o mesmo schema e uma chamada PCMA ativa. [Ciclo instalado e resultados](v0.1.0-qualification-report.md#atualização-do-alpha-com-observabilidade-standard)
+
 ### Atualização dos pacotes W2
 
 Em uma janela de manutenção, valide o bundle de destino e o de retorno com `luminorctl upgrade --check --release-dir DIRETÓRIO --manifest-sha256 SHA256_DO_MANIFESTO`. Guarde os pacotes anteriores e verifique o backup da configuração, do PostgreSQL e dos journals. Registre as versões instaladas e confira com `luminorctl --json media sessions` que a mídia drenou antes de parar as engines.
