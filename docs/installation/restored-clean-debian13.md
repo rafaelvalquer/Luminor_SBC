@@ -799,3 +799,13 @@ Os seriais e `verified-results.log` estão no diretório local de evidências `.
 | `preparation-r2` | `2d653bbb6e93ec753ef7fba82b46a987d47cd191edf622955d9332902fa2096e` | `25735a392fed62cbf6d4384f8195df41bcc2695f1a021d5ce2d160ce2f73a747` |
 | `publication-r2` | `91a31e347d485e60fcdaf252d310e06cb71de744d912998be1d22309425b32e2` | `aaebb3b0fa0976d707ae767af758d5ba6c172e8d4f6057c043d9756f3ba0370f` |
 | `commit-r2` | `250070761353aca2fabe99b67d96ac24a5fa6f3b4fa24dbba568cce74931f971` | `6b5fe1dc50c78ec42cc569a12f092c7601a57077f1c4f2cc1bca6677bb15e5e6` |
+
+## Restauração e reboot em eae1ce39
+
+A distribuição `eae1ce390b28283e4d9fc85c347a58e23507e9dcf8eed3e105014156fe56253b` foi instalada e restaurada em duas VMs limpas Debian 13 sem NIC no Ryzen. A origem completou chamadas Standard SRTP e W2 PCMU ↔ G.729 e capturou um snapshot formato 3 de 14 arquivos. O manifesto do backup tem SHA-256 `66c898035bdbe3f4e93dd1824bb1c27d6ad8ec4d143420460620eb629900bbf5`. O disco de backup permaneceu em leitura no destino e conferiu com SHA-256 `97375f9444fa174ce4e16d0b5dca62045b3792d5d73d18dce0f24b5d07f7c322` antes e depois dos boots.
+
+O destino recusou um digest incorreto e preservou a configuração e o banco. Com o digest correto, recuperou as três configurações e completou as duas chamadas na primeira partida e após reboot normal. Os boots tinham identificadores distintos. As duas portas NG terminaram sem sessões e o PostgreSQL ficou com três tentativas por relay. O Health Intelligence manteve duas instâncias opcionais RC.2 fora de escopo e zero incidentes abertos de RC.2. O Doctor marcou ambas como `SKIPPED` nos dois boots. O `luminorctl` instalado conferiu com o pacote.
+
+Na primeira tentativa a instalação passou, e a fixture parou ao conferir o identificador do Alpha anterior. A repetição usou o Alpha `a1e4d4709a38857a0d41a7ddcae5a6fb39da9712` e concluiu todas as etapas. O índice `LuminorP7Recovery:/root/luminor-p7/v010-eae1ce39-recovery.d77t5Q/evidence.5NNn7x/SHA256SUMS` conferiu com SHA-256 `b61c723b97f79b7f689c106827b6577b96614effe98093f20569eb32608c7192`.
+
+O SBOM CycloneDX reproduzido do destino tem 606 componentes e inclui as 501 identidades Debian observadas. O SHA-256 do inventário é `c0f25b0859a8efcdfa64ca5fda903ca1f362bc5379ce0e5d49c7efb921e46518`. O SHA-256 do SBOM é `fd03a6e5cc452f837b1abe86c9128f676d0350ed28cc7bf492df7284bfe07ae4`.

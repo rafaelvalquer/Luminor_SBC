@@ -3037,7 +3037,7 @@ O manifesto interno `fdc94b59` reúne provas de instalação por SSH, Console 2.
 
 A distribuição interna `bb730d8d` reutiliza os binários e os pacotes de `fdc94b59` e incorpora o diagnóstico de porta do PostgreSQL. O arquivo e o SBOM foram reproduzidos, e a nova distribuição passou instalação offline e chamada de controle no Ryzen. [Composição e hashes](docs/installation/v0.1.0-qualification-report.md#distribuição-interna-com-diagnóstico-postgresql)
 
-O manifesto interno `eae1ce39` está em verificação após correção do Doctor. A ativação, o rollback e a chamada de controle W2 passaram na Hostinger. [Distribuição e evidências](docs/installation/v0.1.0-qualification-report.md#candidata-eae1ce39-com-a-correção-do-doctor)
+O manifesto interno `eae1ce39` está em verificação após correção do Doctor. A ativação, o rollback e a chamada de controle W2 passaram na Hostinger. [Distribuição e evidências](docs/installation/v0.1.0-qualification-report.md#candidata-eae1ce39-com-a-correção-do-doctor) A candidata também passou backup, restauração e reboot no Ryzen. [Recuperação](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-eae1ce39)
 
 O manifesto interno `b84b7053` passou o reboot e confirmou a persistência de volume, configuração e histórico na Hostinger. Standard SRTP e W2 passaram após a retomada. A mesma distribuição passou backup e restauração em Debian limpo no Ryzen. [Reboot da candidata](docs/installation/v0.1.0-qualification-report.md#persistência-de-b84b7053-após-reboot-na-hostinger) · [Recuperação](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-b84b7053)
 
