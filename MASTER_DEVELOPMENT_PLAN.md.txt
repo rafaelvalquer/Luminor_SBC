@@ -3037,6 +3037,8 @@ O manifesto interno `fdc94b59` reúne provas de instalação por SSH, Console 2.
 
 A distribuição interna `bb730d8d` reutiliza os binários e os pacotes de `fdc94b59` e incorpora o diagnóstico de porta do PostgreSQL. O arquivo e o SBOM foram reproduzidos, e a nova distribuição passou instalação offline e chamada de controle no Ryzen. [Composição e hashes](docs/installation/v0.1.0-qualification-report.md#distribuição-interna-com-diagnóstico-postgresql)
 
+O manifesto interno `b84b7053` passou o reboot e confirmou a persistência de volume, configuração e histórico na Hostinger. Standard SRTP e W2 passaram após a retomada. A mesma distribuição passou backup e restauração em Debian limpo no Ryzen. [Reboot da candidata](docs/installation/v0.1.0-qualification-report.md#persistência-de-b84b7053-após-reboot-na-hostinger) · [Recuperação](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-b84b7053)
+
 O manifesto interno `c2c15fee` passou a atualização e o acesso externo ao Console 2.0 por túnel SSH na Hostinger. A recuperação do mesmo arquivo em Debian limpo passou no Ryzen. A matriz preserva o escopo de cada ensaio. [Console da candidata](docs/installation/v0.1.0-qualification-report.md#console-20-da-candidata-na-hostinger) · [Recuperação](docs/installation/restored-clean-debian13.md#restauração-e-reboot-em-c2c15fee)
 
 1. Provisionar uma VM Debian Linux Minimal limpa.

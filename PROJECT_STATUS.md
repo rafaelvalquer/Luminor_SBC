@@ -1,5 +1,9 @@
 # Estado do projeto
 
+Na Hostinger, o Console de `b84b7053` passou criação de contas, RBAC, TOTP, revogação e Packet Capture autenticado. O Diagnostics Toolkit e o bundle da CLI passaram; o Doctor classificou como inconclusivas as duas instâncias RC.2 fora de escopo. [Administração e captura](docs/installation/v0.1.0-qualification-report.md#administração-e-packet-capture-em-b84b7053-na-hostinger) · [Diagnóstico](docs/installation/v0.1.0-qualification-report.md#diagnostics-toolkit-em-b84b7053-na-hostinger)
+
+Na Hostinger, o reboot de `b84b7053` preservou o volume, a revisão 6, as configurações e o conteúdo dos journals e do banco. Passaram o acesso ao histórico no Console, Standard SRTP com re-INVITE, rollback e o retorno ao W2, com relays vazios. [Reboot e índices](docs/installation/v0.1.0-qualification-report.md#persistência-de-b84b7053-após-reboot-na-hostinger)
+
 No Ryzen, `b84b7053` completou quatro chamadas SIP mTLS durante publicação, troca de listener, rollback e retomada do coletor. TLS 1.3 bilateral, RTP PCMA e dez mensagens no SIP Ladder conferiram por chamada. [mTLS e índice](docs/installation/v0.1.0-qualification-report.md#listener-sip-mtls-no-manifesto-b84b7053)
 
 No Ryzen, `b84b7053` passou chamadas em listeners TCP e UDP distintos. Cada chamada completou duas reofertas, RTCP bilateral e 22 mensagens no SIP Ladder. As recusas de manifesto divergente e transporte cruzado passaram. [Listeners e índice](docs/installation/v0.1.0-qualification-report.md#listeners-tcp-e-udp-no-manifesto-b84b7053)
