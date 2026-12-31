@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O empacotamento de bancada `66e10c64` exige o RTPengine corrigido pelo Debian para o CVE-2025-53399. A compilação autenticada, as recusas de entrada, os hashes, as fontes correspondentes e o SBOM passaram. A regressão instalada do novo ELF segue no Ryzen. [Composição e evidências](docs/installation/v0.1.0-qualification-report.md#base-de-segurança-debian-no-bundle-66e10c64)
+
 A regressão instalada do bundle `97215e6d` confirmou as duas orientações PCMA ↔ Opus e PCMA ↔ G.722, com áudio bilateral, RTCP, rollback e zero sessões residuais. O aceite combinado da P5 segue bloqueado e ainda não há parecer formal de revisão autorizada. [Regressão de codecs e índice](docs/installation/v0.1.0-qualification-report.md#opus-e-g722-no-bundle-97215e6d) · [Matriz da P5](TEST_MATRIX.md#matriz-de-testes)
 
 O bundle `97215e6d` passou backup, recuperação interrompida, restore e reboot no Ryzen. O REGISTER renovou nos três boots e as duas pernas SIP apareceram no inventário durante as chamadas PCMA W2 no destino restaurado e após reboot. O inventário drenou após cada BYE. O manual do bundle passou a conferência dos índices e recusou um arquivo inválido antes da extração. [Recuperação e evidências](docs/installation/restored-clean-debian13.md#recuperação-com-inventário-sip-no-bundle-97215e6d) · [Manual verificado](docs/installation/unified-debian13.md#verificar-a-candidata-standardw2)

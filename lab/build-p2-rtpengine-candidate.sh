@@ -32,7 +32,7 @@ if [[ $pcma_remote_ports != 0 && ( $pcma_remote_ports != 1 || $pcma_bridge != 1 
     exit 2
 fi
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
-archive=$(realpath -e -- "${1:?provide the RTPengine 12.5.1.31 source archive}")
+archive=$(realpath -e -- "${1:?provide the RTPengine 12.5.1.31 archive or Debian security .dsc}")
 out=$(realpath -m -- "${2:?provide a new output directory}")
 if [[ $# -gt 3 || ( $# == 3 && $3 != --test-codec-store && $3 != --rtcp-w2 && $3 != --rtcp-w2-deferred ) ]]; then
     echo "Usage: $0 ARCHIVE NEW_OUTPUT [--test-codec-store|--rtcp-w2|--rtcp-w2-deferred]" >&2
@@ -41,11 +41,21 @@ fi
 version=$(dpkg-query -W -f='${Version}' rtpengine-daemon)
 [[ $(dpkg --print-architecture) == amd64 && ( $version == 12.5.1.31-1 || $version == 12.5.1.31-1+deb13u1 ) ]] ||
     { echo 'Expected rtpengine-daemon 12.5.1.31-1 or 12.5.1.31-1+deb13u1 on Debian amd64' >&2; exit 1; }
-printf '%s  %s\n' c9f867e2211b34737621d029d187c6cddec030e36dddc5276d575a18b3221d4f "$archive" |
-    sha256sum -c --strict
-mkdir -m 0700 -- "$out"
-mkdir -- "$out/source"
-tar -xzf "$archive" -C "$out/source" --no-same-owner --strip-components=1
+if [[ $archive == *.dsc ]]; then
+    [[ $version == 12.5.1.31-1+deb13u1 ]] ||
+        { echo 'The Debian security source requires rtpengine-daemon 12.5.1.31-1+deb13u1' >&2; exit 1; }
+    # SHA-256 from the authenticated trixie-security Sources index.
+    printf '%s  %s\n' 77a582640427ebadef0623f7c014cda41180054687484defaeb4cfb145d82d0c "$archive" |
+        sha256sum -c --strict
+    mkdir -m 0700 -- "$out"
+    dpkg-source --require-strong-checksums -x "$archive" "$out/source"
+else
+    printf '%s  %s\n' c9f867e2211b34737621d029d187c6cddec030e36dddc5276d575a18b3221d4f "$archive" |
+        sha256sum -c --strict
+    mkdir -m 0700 -- "$out"
+    mkdir -- "$out/source"
+    tar -xzf "$archive" -C "$out/source" --no-same-owner --strip-components=1
+fi
 cd -- "$out/source"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-strict-rtp-payloads.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-confirm-strict-rtp-payloads.patch"

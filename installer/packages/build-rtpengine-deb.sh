@@ -6,7 +6,7 @@ umask 022
 
 if [[ $# != 3 && ( $# != 4 || ( $4 != --rtcp-w2 && $4 != --rtcp-w2-deferred && $4 != --rtcp-w2-standard && $4 != --rtcp-w2-standard-pcma && $4 != --rtcp-w2-standard-pcma-ports ) ) ]] ||
    [[ ! ${1:-} =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
-    printf 'Usage: bash %s DEBIAN_VERSION SOURCE_ARCHIVE NEW_OUTPUT_DIR [--rtcp-w2|--rtcp-w2-deferred|--rtcp-w2-standard|--rtcp-w2-standard-pcma|--rtcp-w2-standard-pcma-ports]\n' "$0" >&2
+    printf 'Usage: bash %s DEBIAN_VERSION DEBIAN_SECURITY_DSC NEW_OUTPUT_DIR [--rtcp-w2|--rtcp-w2-deferred|--rtcp-w2-standard|--rtcp-w2-standard-pcma|--rtcp-w2-standard-pcma-ports]\n' "$0" >&2
     exit 2
 fi
 if [[ ${LUMINOR_LAB_FIXED_G722:-0} != 0 ]]; then
@@ -54,6 +54,8 @@ if [[ $build_mode == --rtcp-w2-deferred ]]; then
 fi
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 archive=$(realpath -e -- "$2")
+[[ $archive == *.dsc ]] ||
+    { echo 'Packaging requires the authenticated RTPengine Debian security .dsc' >&2; exit 2; }
 mkdir -- "$3"
 output=$(cd -- "$3" && pwd -P)
 work=$(mktemp -d)
@@ -71,6 +73,11 @@ install -d -m 0755 "$stage/DEBIAN" "$doc"
 install -Dm0755 "$work/build/rtpengine" "$binary"
 install -m 0644 "$work/build/SHA256SUMS" "${binary%/*}/SHA256SUMS"
 install -m 0644 "$work/build/source/LICENSE" "$doc/LICENSE"
+debian_source=$doc/debian-source
+install -d -m 0755 "$debian_source"
+install -m 0644 "$archive" "$debian_source/rtpengine_12.5.1.31-1+deb13u1.dsc"
+install -m 0644 "$work/build/source/debian/"{changelog,copyright} "$debian_source/"
+cp -a -- "$work/build/source/debian/patches" "$debian_source/"
 for source_patch in "$root/engines/rtpengine/patches/12.5.1.31-"*.patch; do
     if [[ $source_patch == */12.5.1.31-project-pcma-bridge.patch && $pcma_bridge == 0 ]]; then
         continue
@@ -96,7 +103,7 @@ Architecture: amd64
 Section: net
 Priority: optional
 Maintainer: Luminor Software <maintainer@luminor.invalid>
-Depends: rtpengine-daemon (= 12.5.1.31-1), $libraries
+Depends: rtpengine-daemon (= 12.5.1.31-1+deb13u1), $libraries
 Description: RTPengine daemon with negotiated payload filtering for Luminor SBC
  The daemon and patches are installed separately from the Debian RTPengine.
 CONTROL

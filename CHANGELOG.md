@@ -2,6 +2,7 @@
 
 ## v0.1.0 · correções em homologação
 
+- Atualiza a base Debian do RTPengine para `12.5.1.31-1+deb13u1` e incorpora a correção oficial do CVE-2025-53399 ao executável usado pelos dois relays. [Pacote e fontes](docs/installation/v0.1.0-qualification-report.md#base-de-segurança-debian-no-bundle-66e10c64)
 - O inventário SIP instalado confirma estado, rota e próximo salto das pernas ativas. A chamada PCMA W2 e a drenagem passaram na instalação e após reboot em Debian 13. [Inventário e reboot](docs/installation/v0.1.0-qualification-report.md#bundle-de-bancada-d6c2bf96-com-inventário-sip)
 - Corrige a ultrapassagem de pacotes na fila de envio temporizado do W2 no perfil síncrono. A regressão instalada confirmou PCMU ↔ G.729, duas reofertas, ordem dos quatro fluxos, áudio, RTCP e rollback. [Correção e prova instalada](docs/installation/v0.1.0-qualification-report.md#correção-de-ordenação-rtp-no-bundle-97215e6d)
 

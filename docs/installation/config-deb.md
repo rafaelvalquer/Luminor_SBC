@@ -226,11 +226,11 @@ QG2, QG3, QG5, QG6, QG8 e QG10 têm evidências no recorte QEMU com `delete-dela
 
 ### Pacotes candidatos W2 com re-INVITE adiado
 
-Em Debian 13 amd64, use a mesma versão Debian base para os dois empacotadores. Para compilar offline, forneça o tarball OpenSIPS 3.6.10 verificado em `LUMINOR_OPENSIPS_SOURCE_TARBALL` e o tarball fixado do RTPengine 12.5.1.31 como segundo argumento.
+Em Debian 13 amd64, use a mesma versão Debian base para os dois empacotadores. Para compilar offline, forneça o tarball OpenSIPS 3.6.10 verificado em `LUMINOR_OPENSIPS_SOURCE_TARBALL` e o descritor Debian de segurança do RTPengine como segundo argumento. [Fonte Debian](#pacote-do-rtpengine-luminor)
 
 ```bash
 bash installer/packages/build-opensips-modules-deb.sh 0.1.0~test1 /tmp/luminor-opensips-w2 --rtcp-w2-deferred
-bash installer/packages/build-rtpengine-deb.sh 0.1.0~test1 "$RTPENGINE_SOURCE_TARBALL" /tmp/luminor-rtpengine-w2 --rtcp-w2-deferred
+bash installer/packages/build-rtpengine-deb.sh 0.1.0~test1 "$RTPENGINE_SECURITY_DSC" /tmp/luminor-rtpengine-w2 --rtcp-w2-deferred
 (cd /tmp/luminor-opensips-w2 && sha256sum -c SHA256SUMS)
 (cd /tmp/luminor-rtpengine-w2 && sha256sum -c SHA256SUMS)
 ```
@@ -515,14 +515,17 @@ As evidências remotas estão em /home/admin/luminor-lab/p7-paired-package.nnssb
 
 ## Pacote do RTPengine Luminor
 
-No Debian 13 amd64, prepare as dependências de compilação e a fonte original 12.5.1.31. O builder verifica o arquivo-fonte e usa `dpkg-shlibdeps` para registrar as dependências do binário. [Requisitos e hash da fonte](../development/media-p2.md#filtragem-estrita-de-payload-rtp)
+No Debian 13 amd64, prepare as dependências de compilação, `dpkg-dev` e o daemon Debian `12.5.1.31-1+deb13u1`. Com `deb-src` de `trixie-security` habilitado, atualize os índices assinados do APT e obtenha o conjunto de fontes no mesmo diretório. O empacotador verifica o SHA-256 do `.dsc`. O `dpkg-source` verifica os arquivos associados e aplica a série Debian antes dos patches Luminor. O `dpkg-shlibdeps` registra as dependências do binário. [Aviso DSA-6683-1](https://security-tracker.debian.org/tracker/DSA-6683-1) · [Fonte oficial](https://packages.debian.org/trixie/rtpengine-daemon)
 
 ```bash
-bash installer/packages/build-rtpengine-deb.sh 0.1.0~dev1 "$archive" /tmp/luminor-rtpengine-deb
+fonte=$(mktemp -d)
+(cd "$fonte" && apt-get source --download-only rtpengine=12.5.1.31-1+deb13u1)
+dsc=$fonte/rtpengine_12.5.1.31-1+deb13u1.dsc
+bash installer/packages/build-rtpengine-deb.sh 0.1.0~dev1 "$dsc" /tmp/luminor-rtpengine-deb
 (cd /tmp/luminor-rtpengine-deb && sha256sum -c SHA256SUMS)
 ```
 
-O pacote depende do daemon Debian `12.5.1.31-1` e instala o executável Luminor em `/usr/lib/luminor/sbc/rtpengine/rtpengine`. O inicializador confere o manifesto instalado junto ao binário antes de usá-lo, inclusive na verificação de encaminhamento em kernel. As configurações e os arquivos do fornecedor são preservados.
+O pacote depende do daemon Debian `12.5.1.31-1+deb13u1` e instala o executável Luminor em `/usr/lib/luminor/sbc/rtpengine/rtpengine`. O inicializador confere o manifesto instalado junto ao binário antes de usá-lo, inclusive na verificação de encaminhamento em kernel. As configurações e os arquivos do fornecedor são preservados.
 
 Em um perfil de mídia, `telephone_event: false` ativa a filtragem de payload RTP por padrão. Para perfis com `telephone_event: true`, habilite `strict_rtp_payloads: true` quando precisar da mesma política. O compilador aceita `strict_rtp_payloads: false` para manter apenas a política SDP em configurações legadas. Quando a filtragem é exigida, o OpenSIPS só usa o SDP devolvido por um RTPengine que confirme `strict-payloads` na resposta NG.
 
