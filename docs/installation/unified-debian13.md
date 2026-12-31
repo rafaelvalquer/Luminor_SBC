@@ -28,6 +28,13 @@ Com o túnel aberto, acesse `http://127.0.0.1:8080/`. O administrador provisiona
 
 Os IDs de revisão e de operação são distintos. `config deployment --current` retorna a operação ativa e a mais recente. Os comandos autenticados da CLI exigem o token em arquivo privado de modo 0600. [Console 2.0](../development/console-v2/ENTREGA.md) · [Configuração pela CLI](luminorctl.md#configuração) · [Executor e recuperação](management-api.md#executor-local-de-publicação)
 
+Se a publicação ou o rollback falhar, consulte a operação pelo ID e confira se a implantação ativa ainda corresponde à revisão registrada antes da tentativa. No caso de HTTP 503 na validação, correlacione o log do executor com o do Node Agent na janela da operação. O Node Agent registra a etapa `compile_profile` ou `check_opensips`, o motivo e a duração da etapa. O executor que recebe a recusa da validação encerra a operação antes de ativar o artefato. [Evidência do HTTP 503](v0.1.0-qualification-report.md#continuidade-administrativa-no-bundle-43a924bf)
+
+```bash
+sudo journalctl -u luminor-sbc-deploy.service -u luminor-sbc-agent.service \
+  --since '10 minutes ago' --no-pager
+```
+
 Em `sip_listeners`, declare cada endereço local, porta e transporte. Se o trunk usa NAT, registre também o endereço e a porta anunciados nesse listener. Selecione o listener pelo campo `listener` do trunk e mantenha o bind principal no `listener` do perfil. Provisione os endereços e VLANs no Debian antes de publicar. O Node Agent informa o inventário observado do host. Para trunks UDP ou TCP com FQDN, confirme o IPv4 aprovado no rascunho e registre a associação em `resolved_endpoints`. Siga os requisitos de [IP público direto](#ip-público-direto) para trunk com IPv4 público. Mudanças de associação passam por uma nova revisão. [Contrato da revisão](../development/v0.1.0-finalization.md#gates-de-promoção)
 
 Use uma rota por transporte SIP. O listener de cada trunk e as duas pernas da rota devem usar o mesmo transporte. Quando a rota aponta para um grupo de operadoras, todos os destinos do grupo seguem o transporte da origem. Um mesmo nó pode atender rotas TCP e UDP em listeners distintos.
