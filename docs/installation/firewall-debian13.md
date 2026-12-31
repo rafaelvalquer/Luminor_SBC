@@ -48,3 +48,16 @@ O gerador extraído de `43a924bf` produziu a política para o perfil da VM isola
 | `SHA256SUMS` | `1b718e0ff2d77e5b83aa81285707c80099e99022c10be1d996a82a8c97c0d82f` |
 | `tooling.fdQ7xq/SHA256SUMS` | `21b64e05bbd455b56900e35b3c2047aecf2cdef6c1c0affd6b462778223d464f` |
 | `policy.wM3MM7/SHA256SUMS` | `3bb28a72fa7df1097e684eaa43fdd6889f1a94d370c4513ae2982a04f745d943` |
+
+### Persistência em VM isolada da Hostinger
+
+O convidado Debian 13 com `43a924bf` instalou nftables com os pacotes conferidos no preflight. A aplicação e a reaplicação da tabela produziram a mesma política e preservaram a tabela auxiliar. Após o segundo boot, `nftables.service` constava ativo. As duas tabelas foram observadas com o mesmo conteúdo, e os identificadores de boot eram distintos.
+
+O ensaio preliminar registrou a persistência e encerrou com código 3 no segundo boot porque a sonda de serviços correu durante a inicialização da mídia e da sinalização. A repetição aguardou a prontidão dos serviços e passou também as provas de tráfego. Na VM sem NIC QEMU, o veth interno registrou um descarte SIP para a origem fora da lista, com os contadores RTP e NG inalterados nesse controle. A chamada PCMA autorizada confirmou 20 de 20 janelas de tom em cada direção, zero descartes na captura e drenagem dos dois relays. Administração e NG permaneceram em `127.0.0.1`.
+
+Os dois boots e o executor final retornaram zero. Os comparativos do host conferiram antes e depois e o Console da instalação ativa continuou respondendo. A verificação das regras efetivas e do firewall do provedor na implantação definitiva terá evidência própria.
+
+| Índice em `/root/luminor-v010-43a-staging.Pf9QpM/nftables-reboot.43a` | SHA-256 |
+| --- | --- |
+| `evidence.myvWaY/SHA256SUMS`, ensaio preliminar | `5f651aeeded59a3a85697bc1589aafcb46b6a0acf5e0df0eacbde0b08b5d0568` |
+| `evidence.cyV0OS/SHA256SUMS`, ensaio aprovado | `8582c4d5d4bf5fe26297d7d2952e5ba56422b8a861020f1013a0c2771ecdf3d4` |

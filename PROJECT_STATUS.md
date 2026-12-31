@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A política nftables de `43a924bf` passou aplicação, reaplicação e reboot em VM Debian 13 isolada na Hostinger. A tabela auxiliar permaneceu idêntica, o teste registrou um descarte SIP fora da lista e a chamada PCMA permitida passou. A simulação APT no host ativo retornou zero, sem remoções de pacotes. [Persistência nftables](docs/installation/firewall-debian13.md#persistência-em-vm-isolada-da-hostinger) · [Simulação APT](docs/installation/v0.1.0-qualification-report.md#preflight-da-composição-43a924bf-na-hostinger)
+
 O trio Debian de `43a924bf` passou a troca e o retorno do Alpha pela CLI no Ryzen. Os PIDs das engines e do PostgreSQL foram preservados e o REGISTER renovou em 50,02 s. A CLI recusou os dois controles incompatíveis e retornou zero nas duas operações aprovadas. [Ensaio e índice](docs/installation/unified-debian13.md#compatibilidade-do-alpha-na-candidata-43a924bf)
 
 O bundle `43a924bf` passou a manipulação numérica e o failover SIP 503 ordinário no Ryzen. O simulador e o tráfego SIP confirmaram `6100/97000` nos dois destinos. A chamada alternativa entregou PCMA bilateral e o PostgreSQL registrou uma sessão comercial e duas tentativas. Os dois relays drenaram após BYE. [Ensaio e índice](docs/installation/v0.1.0-qualification-report.md#manipulação-numérica-e-failover-ordinário-no-bundle-43a924bf)
