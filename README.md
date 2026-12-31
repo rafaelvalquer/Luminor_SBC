@@ -1,6 +1,6 @@
 # Luminor SBC
 
-O Luminor SBC é um controlador de borda de sessões SIP para interligar PABXs e operadoras. A versão 0.1.0 reúne sinalização, mídia, roteamento, administração e diagnóstico em um nó Debian sem ambiente gráfico. A candidata `676f10f1` está ativa na Hostinger com a correção de reoferta PCMU ↔ G.729. A distribuição inclui os SBOMs do arquivo e da instalação na VPS. A matriz vincula cada prova ao manifesto e à topologia ensaiados. [Candidata e pacote](docs/installation/v0.1.0-qualification-report.md#reofertas-com-nome-sdp-alterado-na-composição-676f10f1) · [Matriz de aceite](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
+O Luminor SBC é um controlador de borda de sessões SIP para interligar PABXs e operadoras. A versão 0.1.0 reúne sinalização, mídia, roteamento, administração e diagnóstico em um nó Debian sem ambiente gráfico. A candidata de laboratório `97215e6d` reúne o inventário SIP e a correção de ordenação da fila W2. A Hostinger opera com `676f10f1`. O relatório vincula cada instalação, hash e SBOM ao manifesto ensaiado. [Candidata de laboratório](docs/installation/v0.1.0-qualification-report.md#correção-de-ordenação-rtp-no-bundle-97215e6d) · [Hostinger](docs/installation/v0.1.0-qualification-report.md#reofertas-com-nome-sdp-alterado-na-composição-676f10f1)
 
 ## Arquitetura
 
@@ -24,4 +24,4 @@ Em uma bancada isolada, confirme a rota com o simulador. Faça a chamada a parti
 
 ## Limites da candidata
 
-O aceite comercial depende da homologação na topologia de destino. A persistência externa, os critérios residuais de SIP e mídia e os controles de segurança externos permanecem registrados na matriz. A variante experimental de ordenação RTP e os artefatos RC.2 têm condições próprias de promoção e distribuição. Os comprovantes de licença e os SBOMs são identificados por manifesto. [Qualificação e limites](docs/installation/v0.1.0-qualification-report.md) · [Licenças e entregáveis](docs/development/v0.1.0-finalization.md#referências-da-candidata-interna-atual)
+O aceite comercial depende da homologação na topologia de destino. A prova da ordenação RTP usa o perfil síncrono da W2. O caso combinado da P5 e os controles externos pendentes estão na matriz. Os comprovantes de licença e os SBOMs são identificados por manifesto. [Matriz de aceite](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010) · [Gates e limites](docs/development/v0.1.0-finalization.md#congelamento-de-funcionalidades-da-v010)

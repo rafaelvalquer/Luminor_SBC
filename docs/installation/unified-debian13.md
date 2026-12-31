@@ -120,6 +120,8 @@ Simule com `apt-get -s install`, passando na mesma operação os caminhos absolu
 
 Para retornar à versão anterior, drene as sessões e repita a sequência com os três pacotes de retorno e a opção `--allow-downgrades` do APT. A alteração de revisão de roteamento continua disponível em [Publicação e rollback](#publicação-e-rollback). [Prova do upgrade e do rollback W2](v0.1.0-qualification-report.md#upgrade-pareado-e-rollback-de-fdc94b59)
 
+O perfil W2 verificado no bundle `97215e6d` usa envio síncrono em PCMU ↔ G.729, com `io-uring` desabilitado. A instalação unificada provisiona o socket e as permissões do inventário SIP quando o pacote declara essa capacidade. O procedimento de troca do trio pressupõe o provisionamento correspondente no destino. [Perfil ensaiado e hashes](v0.1.0-qualification-report.md#correção-de-ordenação-rtp-no-bundle-97215e6d)
+
 ### Diagnóstico de chamadas e recuperação
 
 No SBC, confira as engines, a resposta NG e as sessões de mídia observadas no momento do incidente.
