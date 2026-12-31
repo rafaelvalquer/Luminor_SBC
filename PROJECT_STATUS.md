@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O bundle `43a924bf` reuniu o OpenSIPS 3.6.11 e o RTPengine com a revisão Debian de segurança. O build do core e dos módulos, a revisão independente, `opensips -C`, o SBOM e a auditoria dos artefatos passaram. As regressões instaladas estão na fila exclusiva do Ryzen. [Composição atual](docs/installation/v0.1.0-qualification-report.md#composição-43a924bf-com-opensips-3611)
+
 O empacotamento de bancada `66e10c64` exige o RTPengine corrigido pelo Debian para o CVE-2025-53399. A compilação autenticada, as recusas de entrada, os hashes, as fontes correspondentes e o SBOM passaram. A instalação offline no Ryzen confirmou o daemon Debian corrigido e o ELF dos dois relays. O W2 passou PCMU ↔ G.729 com duas reofertas, áudio, RTCP, ordem RTP, rollback e drenagem. A Standard passou PCMA via TLS/SRTP, com zero sessões residuais. [Regressão Standard](docs/installation/v0.1.0-qualification-report.md#regressão-standard-da-base-de-segurança-66e10c64) [Regressão W2](docs/installation/v0.1.0-qualification-report.md#regressão-w2-da-base-de-segurança-66e10c64) [Composição e evidências](docs/installation/v0.1.0-qualification-report.md#base-de-segurança-debian-no-bundle-66e10c64)
 
 A auditoria de versões Debian cruzou os 25 binários de `66e10c64` e do pacote complementar RTPengine com o catálogo de Trixie. As provas preservam os avisos em aberto e o escopo de cada fornecedor. [Catálogo e índice](docs/installation/v0.1.0-qualification-report.md#cruzamento-de-avisos-debian-do-bundle-66e10c64)
