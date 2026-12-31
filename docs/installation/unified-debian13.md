@@ -116,6 +116,12 @@ A cópia interna em `D:/Projetos/Luminor_SBC/.worktrees/v010-release-alpha-ccd5d
 
 Para retornar no par verificado, use o instalador corrigido e indique o commit e o diretório extraído do Alpha anterior. Confira o HTTP local, a revisão no Console e a projeção das chamadas no histórico. A compatibilidade da atualização e do retorno entre `91ac0f0b` e `12762952` foi verificada com o mesmo schema e uma chamada PCMA ativa. [Ciclo instalado e resultados](v0.1.0-qualification-report.md#atualização-do-alpha-com-observabilidade-standard)
 
+#### Compatibilidade do Alpha na candidata 43a924bf
+
+O comparativo entre os dois bundles do ensaio anterior e `43a924bf` confirmou as mesmas 23 migrações e cinco unidades Alpha por caminho, permissões e SHA-256. Os executores `upgrade-alpha.sh` e `install-alpha-console.sh` do destino verificado `ccd5d126` conferiram com os da candidata. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-43a-alpha-upgrade-contract.bKMgSR/SHA256SUMS` tem SHA-256 `86daad10bc36ecb7b892e3514a4caa5f338af833f43a0821e58f540083f02714`.
+
+O ensaio instalado da candidata usa o trio Debian de `43a924bf` nos dois lados e um bundle de laboratório com o Alpha anterior, apenas para verificar a troca e o retorno. O arquivo de instalação da candidata é o já identificado no manifesto de distribuição.
+
 ### Atualização dos pacotes W2
 
 Em uma janela de manutenção, valide o bundle de destino e o de retorno com `luminorctl upgrade --check --release-dir DIRETÓRIO --manifest-sha256 SHA256_DO_MANIFESTO`. Guarde os pacotes anteriores e verifique o backup da configuração, do PostgreSQL e dos journals. Registre as versões instaladas e confira com `luminorctl --json media sessions` que a mídia drenou antes de parar as engines.
