@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { APIError, request } from "./api";
 
-type Resource<T> = { data: T } | { error: string } | null;
+type Resource<T> = { data: T } | { error: string; status?: number } | null;
 export type Access = { token: string; expire: () => void };
 
 export function errorMessage(error: unknown) {
@@ -19,7 +19,7 @@ export function useResource<T>({ token, expire }: Access, path: string | null, r
       (error: unknown) => {
         if (controller.signal.aborted) return;
         if (error instanceof APIError && error.status === 401) expire();
-        else setResult({ path, refresh, resource: { error: errorMessage(error) } });
+        else setResult({ path, refresh, resource: { error: errorMessage(error), status: error instanceof APIError ? error.status : undefined } });
       },
     );
     return () => controller.abort();
