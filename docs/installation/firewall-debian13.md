@@ -17,7 +17,9 @@ Revise a tabela gerada com os binds, peers e faixas RTP da instalação. Execute
 
 Confirme o acesso SSH, execute uma chamada de um peer autorizado e confira o contador de bloqueio em uma tentativa feita por uma origem de laboratório fora das listas. A execução do gerador não modifica regras no host e o instalador não ativa nem persiste a tabela. Para remover apenas essa política da bancada, use `sudo nft delete table inet luminor_sbc`. [Manual nftables do Debian 13](https://manpages.debian.org/trixie/nftables/nft.8.en.html)
 
-Na implantação definitiva, incorpore o arquivo aprovado à configuração persistente que o host usa para nftables. Valide a configuração completa com `nft --check --file` antes de ativá-la. Após reboot, confira `nft list table inet luminor_sbc`, os listeners, o SSH e as regras de rede do provedor. Para distinguir as camadas de proteção, use uma origem de teste bloqueada pela tabela para confirmar o contador de rede. Para confirmar SIP 403, permita o tráfego dessa origem na rede de ensaio e mantenha-a fora dos trunks. Para confirmar SIP 404, use um trunk autorizado com destino fora da política. Nas duas recusas SIP, confira zero INVITEs de egresso.
+Na implantação definitiva, incorpore o arquivo aprovado à configuração persistente que o host usa para nftables. Valide a configuração completa com `nft --check --file` antes de ativá-la. Use a aplicação transacional da tabela ou o fluxo de recarga vigente no host. A unidade Debian 13 `nftables.service` do pacote avaliado executa `nft flush ruleset` ao parar, por isso a sequência de parada e partida afeta as demais tabelas. Após reboot, confira `nft list table inet luminor_sbc`, os listeners, o SSH e as regras de rede do provedor.
+
+Para distinguir as camadas de proteção, use uma origem de teste bloqueada pela tabela para confirmar o contador de rede. Para confirmar SIP 403, permita o tráfego dessa origem na rede de ensaio e mantenha-a fora dos trunks. Para confirmar SIP 404, use um trunk autorizado com destino fora da política. Nas duas recusas SIP, confira zero INVITEs de egresso.
 
 ## Evidência em namespace isolado
 
