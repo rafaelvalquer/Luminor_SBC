@@ -55,8 +55,10 @@ class RoutingCompilerTest(unittest.TestCase):
     @unittest.skipUnless(sys.platform.startswith("linux"), "requires the Debian Alpha installer")
     def test_alpha_update_smoke_profile_matches_agent_observability(self):
         root = OPEN_SIPS.parents[1]
-        installer = (root / "lab/install-alpha-console.sh").read_text(encoding="latin-1")
-        smoke = installer[installer.index("ng_identity_smoke() ("):installer.index("\nwas_active=0")]
+        installer = (root / "lab/install-alpha-console.sh").read_text(encoding="utf-8")
+        start = installer.index("\nng_identity_smoke() (\n") + 1
+        end = installer.index("\n)\n", start) + len("\n)\n")
+        smoke = installer[start:end]
         smoke = smoke.replace("/etc/luminor/sbc/observability-compiler.env", '"$fixture_env"')
         script = smoke + r'''
 set -eu
@@ -64,6 +66,8 @@ source=$1
 fixture_env=$2/agent.env
 compiler=$3
 launcher=check_artifact
+registrant=0
+ng_identity_runtime=1
 curl() {
     while [[ $1 != --data-binary ]]; do shift; done
     [[ ${compile_failure:-0} == 0 ]] || return 22
