@@ -44,4 +44,15 @@ A [fixture nativa](../../../lab/verify-sip-inventory-native.py) verificou 12 per
 
 O índice conferido fica no Debian de bancada, em `/root/luminor-p7/sip-inventory-stack.5TVEUX/SHA256SUMS`. O SHA-256 de `stack.json` é `e02b40535b5ab142e3609fd09871ca7d14c9a1f873000794d29cd7dafb44a893` e o de `native.json` é `e3977c303806c152d387e0404e9b172e9a9aaadd6278eaf0c4b421f2e7cb47e7`. A compilação cumulativa W2 v5 foi verificada pelo índice `modules-w2.sha256`.
 
-Passaram testes Go, `go vet`, detector de corridas nos quatro pacotes afetados e checagem de sintaxe dos cinco scripts de instalação e compilação alterados. Para o aceite instalado, falta preservar a rota selecionada no ciclo de vida da tentativa de egresso, confrontá-la com a sinalização e repetir a instalação e o reboot em Debian 13. A bancada atual exercitou sinalização e controle de acesso.
+Em Debian sem rede externa, a empacotadora de `a13a6f28` gerou `luminor-sbc-opensips-modules_0.1.0~sipinventory1+w2pcma2+w2deferred5_amd64.deb`. O SHA-256 do pacote é `3d3ec8246513d5b2d273e0f324d51d31b25775769869d35bc81f54b327d47767`. O campo de capacidade e o manifesto dos módulos passaram após a extração. A mesma fixture nativa passou com o executável e os módulos extraídos, registrando seis chamadas, 12 pernas, oito páginas esparsas e lista vazia após encerramento. O índice de evidências fica em `/root/luminor-p7/sip-inventory-deb.kb9WBS/SHA256SUMS`.
+
+Passaram `go test ./...`, `go vet ./...`, `go test -race ./...`, a sintaxe dos instaladores e o workflow Quality First de `a13a6f28`. Para o aceite instalado, falta preservar a rota selecionada no ciclo de vida da tentativa de egresso, confrontá-la com a sinalização e repetir a instalação e o reboot em Debian 13. [Quality First](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/52873040942)
+
+| Gate | Resultado na etapa |
+| --- | --- |
+| QG1 e QG9 | PASS para o contrato de leitura e o patch sobre OpenSIPS 3.6.10. A revisão comparou a consulta dedicada com as listagens MI existentes e verificou a composição W2 v5 |
+| QG2, QG3 e QG5 | PASS em bancada para SIP, paginação, fork, re-INVITE, remoção das pernas e invalidação de cursores. BLOCKED no aceite da rota efetiva e na prova instalada |
+| QG4 | PASS nos arquivos novos instrumentados. BLOCKED para a instrumentação ampliada pelo diagnóstico upstream |
+| QG6 e QG8 | PASS no recorte de autorização, grupo local, método único e regressões Go e offline |
+| QG7 | BLOCKED para medir impacto em carga representativa. A fixture verificou a varredura limitada da tabela esparsa |
+| QG10 | PASS no checkpoint de bancada, com revisão independente e pacote identificado. BLOCKED para homologação integrada em VM |

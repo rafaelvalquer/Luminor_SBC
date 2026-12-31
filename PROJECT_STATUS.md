@@ -1,6 +1,6 @@
 # Estado do projeto
 
-O inventário de diálogos SIP passou na bancada do Ryzen. A CLI consultou seis chamadas pelo OpenSIPS 3.6.10, Node Agent e API com RBAC em PostgreSQL. O ensaio confirmou paginação, encerramento das pernas e restrição do socket local. A rota efetiva por perna e a prova do pacote em Debian 13 com systemd seguem pendentes. [Contrato e evidências](docs/development/cli-v2/API_DEPENDENCIES.md#prova-funcional-no-ryzen)
+O inventário de diálogos SIP de `a13a6f28` passou na bancada do Ryzen. A CLI consultou seis chamadas pelo OpenSIPS 3.6.10, Node Agent e API com RBAC em PostgreSQL. O ensaio confirmou paginação, encerramento das pernas e restrição do socket local. O pacote W2 v5 compilou em Debian isolado e a fixture nativa passou com os binários extraídos. A rota efetiva por perna e a instalação com systemd e reboot seguem pendentes. [Contrato e evidências](docs/development/cli-v2/API_DEPENDENCIES.md#prova-funcional-no-ryzen)
 
 O arquivo `ccd5d126` passou instalação limpa, backup, recuperação de restauração interrompida, aplicação do snapshot e reboot em duas VMs Debian 13 no Ryzen. Passou uma chamada PCMA W2 em cada partida, e o histórico avançou de uma a três tentativas. O REGISTER renovou em 59,23 s após o reboot. [Prova e hashes](docs/installation/restored-clean-debian13.md#recuperação-do-arquivo-ccd5d126-com-telefonia)
 
