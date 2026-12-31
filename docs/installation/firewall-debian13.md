@@ -71,6 +71,19 @@ A captura posterior do editor mostra UDP 51820 com origem personalizada de um ú
 
 Na primeira chamada PCMA pelo novo enlace, o INVITE da Lightsail chegou ao SBC e o gerador recebeu SIP 100. A perna de egresso respondeu SIP 200 na captura, mas o chamador não recebeu o SIP 200 e o ensaio encerrou por timeout antes de validar mídia. As rotas e regras de telefonia adicionadas para o ensaio foram restauradas, e o túnel ponto a ponto permaneceu ativo. O SHA-256 do índice da Hostinger é `8daf764c4443abfa7ff71ca621ff67c77e26994a6c7ae59ae276158afb008e19` em `/root/luminor-v010-w2v5-hostinger/evidence/sec2-persistent-wg-pcma/SHA256SUMS`. O índice da Lightsail em `/var/tmp/luminor-persistent-wg-call.m8WF8I/SHA256SUMS` tem SHA-256 `0acf0b28c73f5a56a3c85046be742cb4aeba0d1991ac88ad0d09e4cba1c0242a`.
 
+##### Chamada PCMA confirmada pelo enlace persistente
+
+Três repetições individuais mantiveram o firewall do provedor habilitado, segundo a confirmação do proprietário. O SIP 200 do INVITE chegou ao chamador e o BYE recebeu SIP 200. A segunda repetição passou sem o rastreio adicional de netfilter. O evento inicial de timeout permanece registrado com causa indeterminada. A candidata e a política persistente permaneceram as mesmas durante as repetições.
+
+Cada direção da terceira chamada apresentou 200 pacotes RTP PCMA, sem duplicação nem lacunas, e quatro segundos do tom esperado em 20 de 20 janelas. O WAV recebido na Lightsail conferiu por SHA-256 com o WAV extraído na Hostinger. A janela SIP da terceira chamada identificou uma sessão comercial, cinco marcos CDR, um Ladder e dez mensagens, mesmo com queda no contador agregado de mensagens. Após os ensaios, a política e as rotas temporárias conferiram com a referência de limpeza, os dois relays ficaram sem sessões, o WireGuard permaneceu ativo e habilitado e o Console respondeu HTTP 200.
+
+| Índice de evidência | SHA-256 |
+| --- | --- |
+| Hostinger, `/root/luminor-v010-w2v5-hostinger/evidence/sec2-persistent-wg-trace/SHA256SUMS` | `de153df3b99382675ac8f4906d7fcc919d06b59577521feffac67f778c8b6def` |
+| Hostinger, `/root/luminor-v010-w2v5-hostinger/evidence/sec2-persistent-wg-confirm/SHA256SUMS` | `7b68c681ce6f8ff93f2de216e0d543a4638a8434d469362f7084bf1a094b6afb` |
+| Hostinger, `/root/luminor-v010-w2v5-hostinger/evidence/sec2-persistent-wg-audio/SHA256SUMS` | `5c2cbd05751e9e46db03ac31fd3349f8b25f3102acd15e147cfd7a7cc9cf432b` |
+| Lightsail, `/var/tmp/luminor-persistent-wg-call.jeGcbm/SHA256SUMS` | `7600833d99f65b34f14f883706de8a1392912c25845873b17fdcb9b5062fe14e` |
+
 ### Persistência em VM isolada da Hostinger
 
 O convidado Debian 13 com `43a924bf` instalou nftables com os pacotes conferidos no preflight. A aplicação e a reaplicação da tabela produziram a mesma política e preservaram a tabela auxiliar. Após o segundo boot, `nftables.service` constava ativo. As duas tabelas foram observadas com o mesmo conteúdo, e os identificadores de boot eram distintos.

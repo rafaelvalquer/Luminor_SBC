@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A telefonia PCMA passou no WireGuard persistente entre Hostinger e Lightsail. Três repetições completaram com SIP 200. A captura nas duas VPSs confirmou áudio bilateral, CDR, Ladder e drenagem. O timeout da primeira tentativa permanece com causa indeterminada. [Resultados e índices](docs/installation/firewall-debian13.md#chamada-pcma-confirmada-pelo-enlace-persistente)
+
 O proprietário reservou para a próxima versão os cinco commits de mudanças e validação do Console da `feature/luminor-sbc-v0.1`. A candidata congelada `43a924bf` segue como referência de homologação. [Escopo das branches](docs/development/v0.1.0-finalization.md#cobertura-da-campanha-funcional-por-manifesto)
 
 O inventário da Hostinger ativa foi registrado no commit `7ffed98c`. Os 11 pacotes OpenSIPS e Luminor e os nove executáveis Go conferiram com o manifesto. O relatório da candidata identifica as evidências disponíveis e as condições para o aceite dos critérios 29, 42 e 44. [Inventário instalado](docs/installation/v0.1.0-qualification-report.md#identidade-dos-pacotes-na-hostinger-ativa) · [Condições de aceite](docs/installation/v0.1.0-qualification-report.md#condições-de-aceite-da-candidata)

@@ -944,3 +944,5 @@ O proprietário reservou as mudanças recentes do Console para a próxima versã
 O proprietário confirmou a associação do firewall e enviou as regras visíveis no editor. Uma nova sessão SSH e o Console da VPS responderam. Falta documentar a associação na lista do hPanel e validar o enlace privado definitivo. As referências de desempenho permanecem vinculadas às bancadas históricas.
 
 O WireGuard persistente entre Hostinger e Lightsail passou handshake e ping bilateral. A primeira chamada PCMA atingiu o tronco de saída, mas expirou antes do SIP 200 no chamador. O próximo passo funcional é comparar essa passagem com a captura da chamada aprovada pelo enlace temporário. As referências históricas de CPS, latência, jitter, CPU e RAM mantêm seu escopo original.
+
+Três repetições PCMA pelo enlace persistente passaram SIP 200, RTP bilateral e drenagem. A captura na Lightsail conferiu o áudio recebido contra a Hostinger. A causa do timeout inicial continua indeterminada. A prova funcional mantém as referências históricas de CPS, latência, jitter, CPU e RAM em seu escopo original.
