@@ -1,6 +1,6 @@
 # Luminor SBC
 
-O Luminor SBC é um controlador de borda de sessões SIP para interligar PABXs e operadoras. A versão 0.1.0 reúne sinalização, mídia, roteamento, administração e diagnóstico em um nó Debian sem ambiente gráfico. A composição de laboratório `66e10c64` inclui o inventário SIP, a fila W2 ordenada e a correção de segurança Debian do RTPengine. As chamadas nos dois relays passaram no Ryzen. A Hostinger opera com `676f10f1`. O relatório vincula cada instalação, hash e SBOM ao manifesto ensaiado. [Composição de laboratório](docs/installation/v0.1.0-qualification-report.md#base-de-segurança-debian-no-bundle-66e10c64) · [Hostinger](docs/installation/v0.1.0-qualification-report.md#reofertas-com-nome-sdp-alterado-na-composição-676f10f1)
+O Luminor SBC é um controlador de borda de sessões SIP para interligar PABXs e operadoras. A versão 0.1.0 reúne sinalização, mídia, roteamento, administração e diagnóstico em um nó Debian sem ambiente gráfico. A composição de laboratório `43a924bf` inclui as correções de segurança do OpenSIPS e do RTPengine, o inventário SIP e a fila W2 ordenada. A chamada TLS/SRTP da Standard passou no Ryzen. A Hostinger opera com `676f10f1`. O relatório vincula cada instalação, hash e SBOM ao manifesto ensaiado. [Composição de laboratório](docs/installation/v0.1.0-qualification-report.md#composição-43a924bf-com-opensips-3611) · [Hostinger](docs/installation/v0.1.0-qualification-report.md#reofertas-com-nome-sdp-alterado-na-composição-676f10f1)
 
 ## Arquitetura
 
@@ -10,7 +10,7 @@ O Luminor SBC é um controlador de borda de sessões SIP para interligar PABXs e
 
 ## Instalação inicial
 
-Use Debian 13 amd64 limpo, com systemd como PID 1 e acesso administrativo por SSH. Provisione interfaces, endereços SIP e de mídia e regras do firewall antes da instalação. Restrinja as origens e destinos a troncos autorizados. Para o perfil Standard com RTCP W2, disponibilize um filesystem ext4 persistente e separado de `/` e `/var/lib`, conforme o manual.
+Use Debian 13 amd64 limpo, com systemd como PID 1 e acesso administrativo por SSH. Provisione interfaces, endereços SIP e de mídia e regras do firewall antes da instalação. Restrinja as origens e destinos a troncos autorizados. Para o perfil Standard com RTCP W2, disponibilize um filesystem ext4 persistente e separado de `/` e `/var/lib`, conforme o manual. [Requisitos de hardware](docs/installation/unified-debian13.md#requisitos-de-hardware)
 
 1. Obtenha a distribuição interna pelo canal autorizado e confira o SHA-256 do arquivo e o digest do manifesto antes da instalação. [Verificação da Standard/W2](docs/installation/unified-debian13.md#verificar-a-candidata-standardw2) · [Verificação da W2 v5](docs/installation/unified-debian13.md#verificar-a-candidata-w2-v5)
 2. Adapte o perfil de troncos e a configuração de mídia aos endereços da bancada. Os exemplos indicam os campos exigidos. [Perfil de troncos](engines/opensips/templates/p1-trunks.example.json) · [Configuração RTPengine](engines/rtpengine/templates/p0.conf)

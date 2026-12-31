@@ -2,6 +2,10 @@
 
 O instalador reúne os pacotes de sinalização e mídia, PostgreSQL, migrações, API, console estático, CLI, CDR e o Diagnostics Toolkit. O SIP Ladder pode ser habilitado explicitamente para cada tronco de entrada autorizado. O comando pressupõe Debian 13 amd64 limpo, systemd como PID 1 e a interface SIP já configurada. A API e o controle NG ficam no loopback.
 
+## Requisitos de hardware
+
+O preflight de produção exige ao menos 2 vCPUs, 3.800 MiB de RAM utilizável e 10 GiB livres no filesystem que contém `/opt`. Para RTCP W2, prepare também a montagem ext4 persistente em dispositivo distinto de `/` e de `/var/lib`. Dimensione a retenção de observabilidade e de capturas no volume dedicado de acordo com a instalação. As medições de capacidade permanecem vinculadas às cargas e topologias ensaiadas. [Preflight](../../installer/preflight.sh) · [Volume W2](#habilitar-rtcp-w2-em-uma-instalação-limpa) · [Referências de capacidade](../development/v0.1.0-finalization.md#evidências-de-limite-funcional-e-carga-histórica)
+
 ## Administração e operação
 
 ### Acesso ao nó
@@ -647,6 +651,8 @@ A candidata `676f10f1` contém os 32 pacotes Debian, a correção de reoferta PC
 ```
 
 O bloco acima conferiu `676f10f1` e recusou um arquivo inválido com código 1 antes de criar o destino. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-676f10f1-guide.hrlLlo/SHA256SUMS` tem SHA-256 `62b9d06c4eeca56f211bee1647f7a3c67b68549f88e1bdf9f366c68004ff4d24`.
+
+Para verificar `43a924bf` com OpenSIPS 3.6.11 e RTPengine da revisão Debian de segurança, use `arquivo=release.tar.gz`, `manifesto=43a924bfd4b8d2d187772c16bd705b49749bf673b0d733a787ce01e18df34c89` e SHA-256 do arquivo `34988d1946d5ff8814033a2ab6e9c68ac87b6565c33c6f2a6f1a47974bfebe34`. O ensaio conferiu os índices e recusou o arquivo inválido com código 1 sem criar o destino. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-43a-guide.tN7YiC/SHA256SUMS` tem SHA-256 `6ada83f2e582f961fc8e0f37080a08f998ae95d76cc184ba2b4410bc060a6247`. [Composição, fontes e SBOM](v0.1.0-qualification-report.md#composição-43a924bf-com-opensips-3611)
 
 Para verificar `66e10c64`, use o mesmo bloco com `arquivo=release.tar.gz`, `manifesto=66e10c64e585588b34b2cf64c80478892ee6da82baa942f7a02ec3b65f558296` e SHA-256 `c25428da22445d0cfc31c203146f81f4e177001491a6ce451eea52f600bab4da`. A instalação requer o pacote Debian `rtpengine-daemon=12.5.1.31-1+deb13u1` e bibliotecas FFmpeg a partir de 7.1.6. O bloco conferiu os índices e recusou o arquivo inválido com código 1 antes de criar o destino. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-66e-guide.Up9qeJ/SHA256SUMS` conferiu com SHA-256 `af15124ce1f4bd4db5a20780b6c1d94ed1a2d2156ef026b9adc9b81f8dc0e3d7`. [Composição, origem e SBOM](v0.1.0-qualification-report.md#base-de-segurança-debian-no-bundle-66e10c64)
 
