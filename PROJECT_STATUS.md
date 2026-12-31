@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O Call Intelligence, o SIP Ladder, o Routing Trace e o Health Intelligence de `43a924bf` passaram pela API instalada no Ryzen. O histórico correlacionou uma chamada encerrada com SIP 200, uma tentativa e dez mensagens Ladder. A API recusou acessos anônimo e com sessão revogada. [Ensaio e índice](docs/installation/v0.1.0-qualification-report.md#call-intelligence-e-health-intelligence-no-bundle-43a924bf)
+
 O Diagnostics Toolkit de `43a924bf` conferiu os 22 pacotes, as permissões e o pacote de suporte em Debian 13 offline no Ryzen. A CLI confirmou saúde e o Doctor registrou a recusa da consulta SQL opcional para o usuário sem autorização no PostgreSQL. [Resultados e índices](docs/development/cli-v2/DIAGNOSTICS.md#diagnostics-toolkit-na-candidata-43a924bf)
 
 A candidata `43a924bf` passou com o perfil da revisão SIP 6 e os arquivos de mídia ativos em VM Debian 13 isolada na Hostinger. O OpenSIPS validou a configuração, os cinco serviços iniciaram, o login local retornou HTTP 200 e a CLI confirmou saúde e zero pernas em 16 páginas. A instalação ativa conservou seu estado observado. [Resultado e índice](docs/installation/v0.1.0-qualification-report.md#instalação-isolada-da-revisão-sip-6)
