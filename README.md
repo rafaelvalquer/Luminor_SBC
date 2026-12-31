@@ -1,6 +1,6 @@
 # Luminor SBC
 
-O Luminor SBC é um controlador de borda de sessões SIP para interligar PABXs e operadoras. A versão 0.1.0 reúne sinalização, mídia, roteamento, administração e diagnóstico em um nó Debian sem ambiente gráfico. A candidata de laboratório `97215e6d` reúne o inventário SIP e a correção de ordenação da fila W2. A Hostinger opera com `676f10f1`. O relatório vincula cada instalação, hash e SBOM ao manifesto ensaiado. [Candidata de laboratório](docs/installation/v0.1.0-qualification-report.md#correção-de-ordenação-rtp-no-bundle-97215e6d) · [Hostinger](docs/installation/v0.1.0-qualification-report.md#reofertas-com-nome-sdp-alterado-na-composição-676f10f1)
+O Luminor SBC é um controlador de borda de sessões SIP para interligar PABXs e operadoras. A versão 0.1.0 reúne sinalização, mídia, roteamento, administração e diagnóstico em um nó Debian sem ambiente gráfico. A composição de laboratório `66e10c64` inclui o inventário SIP, a fila W2 ordenada e a correção de segurança Debian do RTPengine. As chamadas nos dois relays passaram no Ryzen. A Hostinger opera com `676f10f1`. O relatório vincula cada instalação, hash e SBOM ao manifesto ensaiado. [Composição de laboratório](docs/installation/v0.1.0-qualification-report.md#base-de-segurança-debian-no-bundle-66e10c64) · [Hostinger](docs/installation/v0.1.0-qualification-report.md#reofertas-com-nome-sdp-alterado-na-composição-676f10f1)
 
 ## Arquitetura
 
