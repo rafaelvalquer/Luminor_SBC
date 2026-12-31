@@ -940,3 +940,5 @@ Durante o congelamento da v0.1.0, a ida e o retorno na VM da Hostinger, a contin
 O relatório de `43a924bf` vincula a proteção local e o inventário da Hostinger aos critérios de aceite. As referências históricas de CPS, latência, jitter, CPU e RAM permanecem por topologia. O próximo passo de homologação é obter as regras do provedor e confirmar a rota privada definitiva.
 
 O proprietário reservou as mudanças recentes do Console para a próxima versão. O congelamento preserva as hipóteses e os baselines de desempenho acima. O próximo passo segue a coleta das regras efetivas do hPanel e a validação da topologia definitiva.
+
+O proprietário confirmou a associação do firewall e enviou as regras visíveis no editor. Uma nova sessão SSH e o Console da VPS responderam. Falta documentar a associação na lista do hPanel e validar o enlace privado definitivo. As referências de desempenho permanecem vinculadas às bancadas históricas.

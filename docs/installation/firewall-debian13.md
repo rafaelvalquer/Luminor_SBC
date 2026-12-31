@@ -63,6 +63,8 @@ O relay Standard passou a exigir e aguardar a mesma unidade que a sinalização 
 
 O reboot da VPS com `43a924bf` comprovou a inicialização da proteção antes das três engines, a persistência das regras locais e a restauração da chamada PCMA com a Lightsail. A política proposta para operação com um enlace privado permanente e as regras efetivas do provedor ainda precisam de aceite na topologia definitiva. [Reboot e chamada](v0.1.0-qualification-report.md#reboot-e-proteção-local-na-hostinger-ativa)
 
+O proprietário informou que o firewall gerenciado está ativo e associado à VPS do Luminor. A captura do editor mostra `Accept TCP 22` de qualquer origem e `Drop` para o restante. A associação fica registrada como declaração do proprietário, pois a captura mostra somente o editor de regras. Após a confirmação, uma nova sessão SSH entrou sem multiplexação. A proteção local estava ativa e habilitada, os serviços de sinalização, mídia, API, agente e PostgreSQL estavam em execução, e o Console local respondeu HTTP 200. A sessão SSH verifica a continuidade do acesso permitido. A prova de chamada ainda depende do enlace privado definitivo.
+
 ### Persistência em VM isolada da Hostinger
 
 O convidado Debian 13 com `43a924bf` instalou nftables com os pacotes conferidos no preflight. A aplicação e a reaplicação da tabela produziram a mesma política e preservaram a tabela auxiliar. Após o segundo boot, `nftables.service` constava ativo. As duas tabelas foram observadas com o mesmo conteúdo, e os identificadores de boot eram distintos.
