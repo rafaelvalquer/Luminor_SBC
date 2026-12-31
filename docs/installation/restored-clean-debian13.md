@@ -881,6 +881,20 @@ Durante a chamada no destino e após o reboot, a consulta pelo socket Unix do No
 | Imagem de backup em armazenamento restrito | `80b1b803dff5ddd265124dc76fb880d3d9728e1c7d091434c21afcbbe664ec91` |
 | Índice em `LuminorP7Recovery:/root/luminor-p7/v010-freeze-exact-recovery.R8cYpO/evidence.14BiRg/SHA256SUMS` | `1e33948af911e123301e5c7838d65a49f183e49312f2e021ef68cb2e960ca720` |
 
+## Recuperação com inventário SIP no bundle 43a924bf
+
+Duas VMs Debian 13 amd64 sem NIC no Ryzen instalaram `43a924bf`. A origem completou uma chamada PCMA W2, autenticou o REGISTER e criou o snapshot pela CLI com `--include-alpha`. O destino limpo montou a imagem verificada somente para leitura. Os controles recusaram o digest incorreto e o perfil com endpoint divergente. A CLI concluiu a recuperação da restauração interrompida e aplicou o snapshot. O PostgreSQL de destino partiu vazio, sem outras conexões e sem listener TCP.
+
+O REGISTER autenticou e renovou em 49,30 s na origem, 59,26 s no destino restaurado e 59,21 s após reboot. O PostgreSQL registrou a progressão de zero a três tentativas W2. As três chamadas PCMA passaram. No destino, cada chamada teve 20 de 20 janelas de tom verificadas por direção. Os dois RTPengine em execução conferiram com o SHA-256 `6e50c0187e836bfed33e1fc6eaa7801f67af53dd319fa3c694da17cad53e32f6` em cada boot do destino.
+
+No destino restaurado e após reboot, a consulta pelo socket Unix do Node Agent percorreu 16 páginas, encontrou duas pernas confirmadas da mesma chamada, identificou a rota `legacy-1` e o próximo salto da fixture `sip:7000@192.168.56.30:5060`. O inventário drenou após cada BYE. Os três boots e o executor retornaram zero.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Manifesto do snapshot | `01215d45643bf7b928b14a380284c6380e9f0536923212875c6a7ebcddc030da` |
+| Imagem de backup em armazenamento restrito | `ed98455d642062d4c375784b3819eaa7dd3173e50486be385beda45fc0bc693b` |
+| Índice em `LuminorP7Recovery:/root/luminor-p7/v010-sec2-recovery-manifest.49ENVM/evidence.ZlnLT1/SHA256SUMS` | `9c2f8e47116fe8898cbcb80a7fb9e17bb6c80c812432a16fd9fc3f3849c2bd06` |
+
 ## Restauração e reboot em 676f10f1
 
 Duas VMs Debian 13 amd64 sem NIC no Ryzen usaram o arquivo de distribuição do manifesto `676f10f11916bda58617233d8b8fb2780c8c25028fbed2a19dab2bcd06b4c63b`. A origem completou chamadas Standard SRTP e W2 PCMU ↔ G.729 e gerou um snapshot de formato 3 com 14 arquivos. O destino montou o disco de backup em modo somente leitura. O controle com digest incorreto preservou as configurações e as tentativas observadas no banco.
