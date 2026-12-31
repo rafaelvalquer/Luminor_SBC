@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A auditoria do runtime conferiu o ELF do OpenSIPS privado, o ELF de cada relay Standard/W2 e os respectivos pacotes da candidata `43a924bf`. O Debian identifica a revisão ativa do RTPengine como corrigida para a CVE-2025-53399. [Identidade dos processos e fontes](docs/installation/v0.1.0-qualification-report.md#runtime-das-engines-na-hostinger-ativa)
+
 A ordem do proprietário para retirar a validação combinada da P5 do escopo comercial da v0.1.0 está registrada. A aplicação da mudança à release aguarda revisão formal da rejeição automatizada. A reconferência da Hostinger confirmou OpenSIPS `3.6.11-1`, RTPengine Debian `12.5.1.31-1+deb13u1`, os dois relays, o firewall local, o WireGuard e o Console em operação. Os oito arquivos de publicação conferiram por SHA-256. [Ordem e estado do gate](docs/development/v0.1.0-finalization.md#ordem-do-proprietário-sobre-o-escopo-da-p5)
 
 A homologação de rede da v0.1.0 foi aceita no escopo Hostinger–Lightsail para o manifesto `43a924bf`. O WireGuard persistente passou a chamada PCMA com áudio bilateral, e a associação do firewall gerenciado foi confirmada pelo proprietário. O aceite integral ainda exige a evidência da P5 no critério 29 e sua incorporação ao relatório do critério 44. [Condições de aceite](docs/installation/v0.1.0-qualification-report.md#condições-de-aceite-da-candidata)

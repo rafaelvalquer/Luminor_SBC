@@ -956,3 +956,5 @@ O changelog vincula a candidata congelada à prova de rede, aos índices de dist
 A cópia privada para publicação foi preparada com os arquivos imutáveis de `43a924bf`, índice SHA-256 e minuta. A promoção continua condicionada ao aceite da P5. As referências históricas de desempenho mantêm seu escopo original.
 
 A ordem comercial do proprietário foi registrada com a rejeição da aplicação à publicação. A composição ativa e os arquivos de entrega foram reconferidos. As referências históricas de desempenho mantêm seu escopo original.
+
+A identidade do runtime de sinalização, Standard e W2 foi conferida contra a candidata congelada. As referências históricas de desempenho seguem no escopo original. A prova da P5 permanece pendente no aceite da release.
