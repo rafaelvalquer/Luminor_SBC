@@ -115,3 +115,26 @@ test("falha em um módulo lazy mantém o shell, a navegação e o logout", async
   await page.getByRole("button", { name: "Sair", exact: true }).click();
   await expect(page.getByText("Sessão encerrada.")).toBeVisible();
 });
+
+
+test("busca do menu respeita o papel e devolve o foco pelo teclado", async ({ page }) => {
+  await enter(page, { role: "viewer" });
+  await page.getByRole("heading", { name: "Visão geral" }).waitFor();
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("searchbox", { name: "Buscar no menu" });
+  await expect(search).toBeFocused();
+  await search.fill("pcap");
+  await expect(page.getByText("Nenhuma tela encontrada")).toBeVisible();
+  await search.fill("preferencias");
+  await search.press("Enter");
+  await expect(page.getByRole("heading", { name: "Preferências" })).toBeFocused();
+  await page.setViewportSize({ width: 360, height: 800 });
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await menu.click();
+  await expect(search).toBeFocused();
+  await search.press("Escape");
+  await expect(menu).toBeFocused();
+  await page.evaluate(() => { location.hash = "#/users"; });
+  await expect(page.getByText("Seu papel não permite abrir a página solicitada.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Investigar chamada" })).toHaveCount(0);
+});

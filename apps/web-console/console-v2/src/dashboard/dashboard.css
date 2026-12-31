@@ -1,11 +1,47 @@
 .console-v2 .v2-metric-grid, .console-v2 .v2-dashboard-columns { display: grid; gap: var(--space-4); }
-.console-v2 .v2-metric-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
-.console-v2 .v2-dashboard-columns { grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); }
+.console-v2 .v2-metric-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.console-v2 .v2-dashboard-columns { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
 .console-v2 .v2-bars { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-3); }
 .console-v2 .v2-bars li { display: grid; grid-template-columns: 3rem minmax(0, 1fr) max-content; gap: var(--space-2); align-items: center; }
 .console-v2 .v2-bars li strong { font-variant-numeric: tabular-nums; }
 .console-v2 .v2-bar-track { display: block; block-size: .65rem; background: var(--surface-raised); border-radius: 1rem; }
 .console-v2 .v2-bar-track > span { display: block; block-size: 100%; border-radius: inherit; background: var(--accent-fill); }
+.console-v2 .v2-trends { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
 .console-v2 .v2-trend ul { list-style: none; padding: 0; margin: .3rem 0 0; display: flex; gap: .25rem; block-size: 2.2rem; }
-.console-v2 .v2-trend li { flex: 1 1 0; min-inline-size: 0; display: flex; align-items: end; background: var(--surface-raised); border-radius: .2rem; }
+.console-v2 .v2-trend li { flex: 1 1 0; max-inline-size: 1.5rem; min-inline-size: 0; display: flex; align-items: end; background: var(--surface-raised); border-radius: .2rem; }
 .console-v2 .v2-trend li span { inline-size: 100%; background: var(--accent-fill); border-radius: .2rem; }
+
+
+.console-v2 .v2-shortcuts { display: flex; flex-wrap: wrap; gap: .35rem 1.3rem; }
+.console-v2 .v2-shortcuts a { display: inline-flex; align-items: center; gap: .45rem; font-weight: 600; font-size: .88rem;
+  text-decoration: none; padding-block: .35rem; }
+.console-v2 .v2-shortcuts a:hover { text-decoration: underline; }
+.console-v2 .v2-metric-grid .v2-panel { gap: .5rem; }
+.console-v2 .v2-metric-grid h2 { color: var(--muted); font-size: .91rem; font-weight: 600; }
+.console-v2 .v2-metric-grid .muted { font-size: .81rem; }
+.console-v2 .v2-metric-grid .v2-icon { color: var(--accent); }
+.console-v2 .v2-metric-grid .v2-metric { font-size: 2rem; letter-spacing: -.03em; }
+.console-v2 .v2-metric-grid .v2-panel:first-child .v2-metric { color: var(--accent); }
+.console-v2 .v2-source-row, .console-v2 .v2-observation { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.console-v2 .v2-source-row { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-top: -.5rem; }
+.console-v2 .v2-dashboard .v2-table-wrap :is(td, th) { padding-inline: .5rem; }
+.console-v2 .v2-dashboard .v2-bars li:first-child .v2-bar-track > span { background: var(--success); }
+.console-v2 .v2-dashboard .v2-bars li:nth-child(3) .v2-bar-track > span { background: var(--warning); }
+.console-v2 .v2-dashboard .v2-bars li:nth-child(n+4) .v2-bar-track > span { background: var(--danger); }
+.console-v2 .v2-dashboard .v2-timeline li { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); align-items: center; }
+.console-v2 .v2-dashboard .v2-timeline time { grid-column: 1 / -1; }
+.console-v2 .v2-dashboard .v2-status { justify-self: start; }
+.console-v2 .v2-dashboard .v2-gauge { font-variant-numeric: tabular-nums; }
+.console-v2 .v2-dashboard .v2-gauge meter { block-size: 1rem; }
+.console-v2 .v2-dashboard meter::-webkit-meter-bar { border: none; background: var(--surface-raised); }
+.console-v2 .v2-dashboard meter::-webkit-meter-optimum-value { background: var(--accent-fill); }
+@media (max-width: 1190px) {
+  .console-v2 .v2-dashboard-columns { grid-template-columns: minmax(0, 1fr); }
+  .console-v2 .v2-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 430px) {
+  .console-v2 .v2-metric-grid { gap: .6rem; }
+  .console-v2 .v2-metric-grid h2 { font-size: .84rem; }
+  .console-v2 .v2-metric-grid .v2-icon { display: none; }
+  .console-v2 .v2-metric-grid .v2-panel { padding: .75rem; }
+}

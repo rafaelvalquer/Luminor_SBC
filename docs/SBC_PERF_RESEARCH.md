@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+Em 31/12/2026, o Console 2.0 de `2887dc71` passou nos testes locais de navegador e integração da API. Não houve pesquisa ou carga. Hipótese de contenção no epoll e baselines de CPS, latência, jitter, CPU e RAM inalterados. O próximo passo funcional permanece a verificação da recuperação da composição e da topologia externa. Para a interface, conferir as pernas em chamada de controle no laboratório. [Registro](development/console-v2/operacao.md)
+
 A instalação de homologação na Hostinger confirmou saúde local por SSH após a prova PCMA pelo WireGuard. No Ryzen, passaram backup, retomada, restauração e atualização isolada do Alpha pela CLI instalada. A atualização e o retorno preservaram os PIDs das engines e do PostgreSQL, com renovação do REGISTER em 59,94 s. O próximo passo funcional é acompanhar o gate residual da P5 na matriz de aceite. Permanecem as referências históricas de CPS, latência, jitter, CPU e RAM por topologia. [Hostinger](installation/v0.1.0-qualification-report.md#chamada-pcma-na-retomada-da-hostinger) · [Recuperação](installation/restored-clean-debian13.md#prova-da-cli-instalada-no-ryzen) · [Atualização](installation/unified-debian13.md#prova-da-atualização-alpha-instalada)
 
 ## Hipótese atual
@@ -954,3 +956,5 @@ A simulação local de promoção preservou o histórico da feature e a árvore 
 O changelog vincula a candidata congelada à prova de rede, aos índices de distribuição e à pendência da P5. Nenhuma medição de desempenho foi realizada nesta etapa. As referências históricas e o próximo passo de homologação permanecem registrados acima.
 
 A cópia privada para publicação foi preparada com os arquivos imutáveis de `43a924bf`, índice SHA-256 e minuta. A promoção continua condicionada ao aceite da P5. As referências históricas de desempenho mantêm seu escopo original.
+
+A integração do Console 2.0 na branch de desenvolvimento não modifica as engines. Os builds e as regressões de navegador passaram. O próximo passo desta frente é verificar o pacote administrativo. As referências históricas de CPS, latência, jitter, CPU e RAM permanecem no escopo das bancadas originais.

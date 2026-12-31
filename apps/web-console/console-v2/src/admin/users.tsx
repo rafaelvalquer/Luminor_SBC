@@ -83,13 +83,15 @@ export function Users({ access, refresh }: { access: Access; refresh: number }) 
             {user.enabled ? "Ativo" : "Desabilitado"}</Status> },
         ]} />
         <Pagination previous={cursor ? () => setCursors(cursors.slice(0, -1)) : undefined}
-          next={next_after ? () => setCursors([...cursors, next_after]) : undefined} />
+          next={next_after ? () => setCursors([...cursors, next_after]) : undefined}>
+          Página {cursors.length + 1} · {users.length} contas nesta página
+        </Pagination>
       </>}</Data>
     </Panel>
     <Panel title="Permissões por papel"><Data resource={roles}>{(entries) => <DataTable label="Permissões" rows={entries}
       rowKey={(entry) => entry.name} columns={[
         { id: "role", label: "Papel", cell: (entry) => roleNames[entry.name] ?? entry.name },
-        { id: "permissions", label: "Permissões", cell: (entry) => entry.permissions.join(", ") },
+        { id: "permissions", label: "Permissões", cell: (entry) => <div className="inline">{entry.permissions.map((value) => <code key={value}>{value}</code>)}</div> },
       ]} />}</Data></Panel>
     {open && <CreateUser access={access} roles={options} close={() => setOpen(false)} created={(user) => {
       setOpen(false); setGeneration((value) => value + 1); setNotice(`Usuário ${user.username} criado.`);

@@ -1,0 +1,120 @@
+.console-v2 :is(.v2-calls, .v2-call-investigation, .v2-media-live) {
+  min-inline-size: 0;
+}
+
+.console-v2 .v2-calls :is(.panel-actions, .v2-call-investigation-heading) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.console-v2 .v2-calls .panel-actions {
+  margin-block: var(--space-2);
+}
+
+.console-v2 .v2-calls .panel > form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-3);
+  align-items: end;
+  margin-block-start: var(--space-3);
+}
+
+.console-v2 .v2-calls .panel > form label {
+  display: grid;
+  align-items: start;
+  min-inline-size: 0;
+}
+
+.console-v2 .v2-calls .panel > form .panel-actions {
+  grid-column: 1 / -1;
+  margin-block: 0;
+}
+
+.console-v2 .v2-calls .table-scroll {
+  margin-block: var(--space-2);
+}
+
+.console-v2 .v2-call-page-summary {
+  display: grid;
+  gap: var(--space-1);
+  margin-block-start: var(--space-4);
+  padding: var(--space-3);
+  border-inline-start: 3px solid var(--accent);
+  background: var(--surface-raised);
+}
+
+.console-v2 .v2-calls button[aria-current="true"] {
+  background: var(--accent-surface);
+  border-color: var(--accent);
+}
+
+.console-v2 .v2-call-investigation-heading {
+  justify-content: space-between;
+}
+
+.console-v2 .v2-call-investigation-heading h2 {
+  font-size: 1.25rem;
+}
+
+.console-v2 .v2-call-summary .details,
+.console-v2 .v2-media-live .telemetry dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-2);
+  margin-block: var(--space-3);
+}
+
+.console-v2 :is(.v2-call-summary .details, .v2-media-live .telemetry dl) > div {
+  min-inline-size: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-raised);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.console-v2 :is(.v2-call-summary .details, .v2-media-live .telemetry dl) dt {
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+.console-v2 .v2-media-live .telemetry dd {
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.console-v2 .v2-call-state {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: .3rem;
+  color: var(--info);
+  background: var(--info-surface);
+  font-weight: 600;
+}
+
+.console-v2 .v2-call-state[data-state="failed"] {
+  color: var(--danger);
+  background: var(--danger-surface);
+}
+
+.console-v2 .v2-call-state[data-state="answered"] {
+  color: var(--success);
+  background: var(--success-surface);
+}
+
+.console-v2 .v2-call-investigation h2:focus,
+.console-v2 .v2-call-investigation h2:focus-visible {
+  scroll-margin-block-start: 6rem;
+}
+
+
+.console-v2 .v2-health .panel { display: grid; gap: .75rem; grid-template-columns: minmax(0, 1fr); }
+.console-v2 .v2-health .panel > h2 { margin-bottom: 0; }
+.console-v2 .v2-calls .panel > p { margin-block: .5rem; }
+.console-v2 .v2-call-summary .details code { font-size: .81rem; }
+.console-v2 .v2-calls .table-scroll, .console-v2 .v2-health .table-scroll { min-width: 0; }
+@media (min-width: 1000px) {
+  .console-v2 .v2-call-summary .details > div:first-child { grid-column: span 2; }
+}

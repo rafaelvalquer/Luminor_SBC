@@ -1,5 +1,7 @@
 # Luminor SBC Console 2.0
 
+[Guia de operação, integração, empacotamento e retorno ao Alpha](../../../docs/development/console-v2/operacao.md) · [Capturas com dados simulados](../../../docs/development/console-v2/CAPTURAS.md)
+
 Execute na pasta `apps/web-console`, com Node.js 22.12+ e o lockfile do Alpha.
 
 ```sh

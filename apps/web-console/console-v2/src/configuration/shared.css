@@ -10,6 +10,7 @@
 .console-v2 .v2-diagram li { display: grid; align-content: start; gap: var(--space-1); padding: var(--space-3);
   background: var(--surface-raised); border: 1px solid var(--line); border-inline-start: 3px solid var(--accent);
   border-radius: var(--radius); overflow-wrap: anywhere; }
+.console-v2 button.v2-button[aria-pressed="true"] { color: var(--accent); background: var(--accent-surface); }
 .console-v2 .v2-shared .panel { min-inline-size: 0; padding: var(--space-5); border: 1px solid var(--line);
   border-radius: var(--radius); background: var(--surface); }
 .console-v2 .v2-shared .panel > h2 { font-size: 1rem; margin-bottom: var(--space-3); }
@@ -20,7 +21,7 @@
 .console-v2 .v2-shared :is(.route-columns, .route-metadata) { display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-3); align-items: start; }
 .console-v2 .v2-shared .route-form-wide { grid-column: 1 / -1; }
-.console-v2 .v2-shared :is(button, input, select, textarea) { border: 1px solid var(--line); border-radius: .45rem;
+.console-v2 .v2-shared :is(button, input, select, textarea) { border: 1px solid var(--control-line); border-radius: .45rem;
   color: var(--ink); background: var(--surface-raised); padding: .45rem .65rem; min-block-size: 2.5rem; min-inline-size: 0; max-inline-size: 100%; }
 .console-v2 .v2-shared button { cursor: pointer; font-weight: 600; }
 .console-v2 .v2-shared button:disabled { opacity: .65; cursor: default; }

@@ -1,5 +1,9 @@
 # Estado do Console 2.0
 
+A versão operacional de `2887dc71` está integrada em `feature/luminor-sbc-v0.1`. [Diagnóstico, operação, validação e pendências](operacao.md)
+
+## Histórico da frente isolada
+
 Baseline `5d2efb193b502278b2d5cd307f29be90225a5dab`, obtido de `origin/feature/luminor-sbc-v0.1`. O Console 2.0 trabalha em `feature/luminor-sbc-console-v2`, na worktree `.worktrees/console-v2`. A atividade é engenharia convencional. O código e os testes ficam em `apps/web-console/console-v2` e os commits desta frente são publicados somente na branch exclusiva.
 
 ## C0 · Auditoria e isolamento

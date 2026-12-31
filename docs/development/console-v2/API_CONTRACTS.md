@@ -13,6 +13,7 @@ A Management API usa `/api/v1` na mesma origem. `src/api.ts` mantém timeout, si
 | `GET /media/transcoding/instances` | `media:read`. Duas instâncias RC.2, status, unidade e detalhes de versão/verificação opcionais | Diagnóstico por instância. Sessões, workers, quotas e latência por engine aguardam fonte. |
 | `GET /system/metrics` | `network:read`. Formato Prometheus com ticks de CPU, memória e bytes de interface | CPU por delta de duas amostras. Memória por total e disponível da mesma amostra. Contadores de rede do namespace observado. |
 | `GET /sip/metrics` | `system:read`. Contadores de transações TM por categoria, requisições, respostas e métricas opcionais | Transações SIP têm unidade e semântica próprias. O exportador pode estar desabilitado. |
+| `GET /sip/sessions?limit=16&cursor=…` | `siptrace:read`, versão 1, `legs`, `next_cursor`, direção, From, To, alvo e idade quando disponível | Página de pernas SIP sem total lógico. Consulta manual. O cursor expirado retorna 409 e a fonte indisponível retorna 503. |
 | `GET /cdr/metrics` | `system:read`. Coleta, spool, journal e espaço no filesystem do journal quando disponível | A capacidade do filesystem do journal tem escopo próprio. |
 | `GET /network/interfaces` | `network:read`. Interfaces, MTU, flags, endereços e família | Inventário observado, sem operação de escrita Linux. |
 | `GET /call-intelligence/calls` | `siptrace:read`. `calls`, `next`; janela `from`/`to` até 31 dias; filtros, cursor `after` | Até 64 registros por página, sem total. A consulta lista chamadas com início CDR. |
@@ -43,7 +44,7 @@ O dashboard consulta os endpoints de métricas com Bearer da sessão e coleta a 
 | --- | --- |
 | Revisões | `GET /config/versions?before=` lista até 50 metadados. `GET /config/versions/{id}` retorna perfil e artefato, com `config:read`. A interface projeta os campos documentados e oculta referências de credenciais e campos TLS sensíveis. |
 | Rascunho de trunk | `POST /config/drafts`, `config:write`. JSON `{description, profile}`. O perfil completo conserva rotas, políticas e referências existentes durante a edição. O compilador efetua a validação da configuração. |
-| Inventário e configuração | Trunks, `listener`, `ip_groups` e `media_profiles` vêm da revisão. Interfaces observadas vêm de `/network/interfaces`. NAT geral por trunk, identificação de VLAN, sockets SIP observados e utilização por trunk aguardam fontes próprias. |
+| Inventário e configuração | Trunks, `listener`, `ip_groups` e `media_profiles` vêm da revisão. Interfaces observadas vêm de `/network/interfaces`. VLAN e interface pai aparecem quando reportadas. NAT geral por trunk, sockets SIP observados e utilização por trunk aguardam fontes próprias. |
 | Simulação | `POST /routing/simulate`, `/routing/simulate-v2` e `/routing/simulate-headers`, `config:read`. Entrada e resultado conservam a semântica da revisão. O diagrama é uma leitura das regras e destinos do perfil. |
 | Ativação | `POST /config/publish` e `/config/rollback` exigem `config:deploy`, aprovação e controle de revisão ativa. Os controles reutilizados de publicação exigem `VITE_ROUTING_V2_DEPLOY=1`. A confirmação da ativação depende do executor separado. |
 

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+A branch `codex/console-v2-integrado` reúne o Console 2.0 de `2f214018` e a base completa do SBC de `ba57c544`. TypeScript e os builds das duas interfaces passaram. Com o roteamento opt-in e a API simulada, passaram 39 testes do Console 2.0 e 45 do Alpha. Cinco testes do Alpha que exigem ambiente externo ficaram fora desta execução. A candidata congelada continua vinculada ao manifesto e à homologação próprios. [Operação do Console](docs/development/console-v2/operacao.md)
+
+O Console 2.0 de `2887dc71` passou na integração local com o pacote administrativo, API, Node Agent e PostgreSQL 17.12. O menu, o painel e a investigação de chamadas incluem o inventário paginado de pernas SIP. A revisão manteve Alpha, contratos e engines. No Chrome com fixtures passaram 39 casos do Console 2.0 e 45 do Alpha com roteamento opt-in. Chamadas, captura PCAP e retorno ao Alpha na instalação desta versão continuam pendentes. [Operação e evidências](docs/development/console-v2/operacao.md)
+
 A homologação de rede da v0.1.0 foi aceita no escopo Hostinger–Lightsail para o manifesto `43a924bf`. O WireGuard persistente passou a chamada PCMA com áudio bilateral, e a associação do firewall gerenciado foi confirmada pelo proprietário. O aceite integral ainda exige a evidência da P5 no critério 29 e sua incorporação ao relatório do critério 44. [Condições de aceite](docs/installation/v0.1.0-qualification-report.md#condições-de-aceite-da-candidata)
 
 A telefonia PCMA passou no WireGuard persistente entre Hostinger e Lightsail. Três repetições completaram com SIP 200. A captura nas duas VPSs confirmou áudio bilateral, CDR, Ladder e drenagem. O timeout da primeira tentativa permanece com causa indeterminada. [Resultados e índices](docs/installation/firewall-debian13.md#chamada-pcma-confirmada-pelo-enlace-persistente)

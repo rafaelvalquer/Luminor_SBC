@@ -94,7 +94,7 @@ export async function collectMedia(token: string, signal: AbortSignal) {
     const values = await metrics("/media/metrics", token, signal);
     const sessions = values.get("luminor_sbc_rtpengine_sessions");
     if (sessions === undefined) throw new Error("Contagem RTP ausente");
-    return { sessions, partial: false, transcoding: values.get("luminor_sbc_rtpengine_transcoded_media"),
+    return { source: "Métricas RTPengine", sessions, partial: false, transcoding: values.get("luminor_sbc_rtpengine_transcoded_media"),
       packetsPerSecond: values.get("luminor_sbc_rtpengine_packets_per_second") };
   } catch (error) {
     if (!(error instanceof APIError) || ![404, 503].includes(error.status)) throw error;
@@ -103,7 +103,7 @@ export async function collectMedia(token: string, signal: AbortSignal) {
         results.calls.length > results.limit || typeof results.limit_reached !== "boolean") {
       throw new Error("Lista de sessões inválida");
     }
-    return { sessions: results.calls.length, partial: results.limit_reached, transcoding: undefined, packetsPerSecond: undefined };
+    return { source: "Inventário RTPengine", sessions: results.calls.length, partial: results.limit_reached, transcoding: undefined, packetsPerSecond: undefined };
   }
 }
 

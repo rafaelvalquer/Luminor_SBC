@@ -53,8 +53,13 @@ test("chamadas usam cursor opaco e detalhe com tentativas de cada rota", async (
   await page.getByLabel("Fim do período").fill("2026-12-14T19:00");
   await page.getByLabel("Código SIP final").fill("486");
   await page.getByRole("button", { name: "Pesquisar período" }).click();
+  await expect(page.getByText("Página 1 · 1 registro exibido · Há outra página")).toBeVisible();
   await page.getByRole("button", { name: "Próxima", exact: true }).click();
-  await page.getByRole("button", { name: "Detalhes de bbbbbbbbbbbb" }).click();
+  await expect(page.getByText("Página 2 · 1 registro exibido · Fim dos resultados")).toBeVisible();
+  const openDetails = page.getByRole("button", { name: "Detalhes de bbbbbbbbbbbb" });
+  await openDetails.press("Enter");
+  await expect(page.getByRole("heading", { name: "Investigação da chamada" })).toBeFocused();
+  await expect(openDetails).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("table", { name: "Marcos da tentativa 1" })).toContainText("486");
   expect(paged).toBe(true);
 
@@ -62,6 +67,8 @@ test("chamadas usam cursor opaco e detalhe com tentativas de cada rota", async (
   const hideRouting = page.getByRole("button", { name: "Ocultar Routing Trace" });
   const decisions = page.getByRole("table", { name: "Decisões de roteamento por tentativa" });
   const evaluationSummary = page.getByText("Avaliação de roteamento da tentativa 1", { exact: true });
+  await page.getByRole("button", { name: "Routing Trace e eventos" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Eventos observados" })).toBeFocused();
   await showRouting.press("Enter");
   await expect(decisions).toContainText("192.0.2.30");
   await expect(decisions).toContainText("192.0.2.40");
@@ -103,6 +110,90 @@ test("chamadas usam cursor opaco e detalhe com tentativas de cada rota", async (
   await expect(events.getByRole("alert")).toHaveText("Seu papel não tem permissão para esta operação.");
   await expect(decisions).toHaveCount(0);
   await expect(evaluationSummary).toHaveCount(0);
+  await page.getByRole("button", { name: "Fechar investigação" }).press("Enter");
+  await expect(openDetails).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Investigação da chamada" })).toHaveCount(0);
+});
+
+test("investigação em viewport estreita informa captura parcial e consulta Ladder sob demanda", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 820 });
+  await login(page);
+  const identity = { node: "lab", boot: "generation", logical_call: "fixture-call" };
+  const traceID = "a".repeat(64);
+  let ladderReads = 0;
+  await page.route(/\/call-intelligence\/calls\/detail\?/, (route) => {
+    expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual(identity);
+    return route.fulfill({ json: {
+      identity,
+      overview: { state: "establishing", started_us: started, progressed_us: null, answered_us: null,
+        ended_us: null, observation_lost_us: null, setup_us: null, total_us: null, billable_us: null, pdd_us: null,
+        answer_sip_code: null, final_sip_code: null },
+      milestones: [], legs: [], attempts: [], sip_trace: { id: traceID, partial: true }, next: "",
+    } });
+  });
+  await page.route(new RegExp(`/api/v1/sip-traces/${traceID}\\?`), (route) => {
+    ladderReads++;
+    return route.fulfill({ status: 403, json: {} });
+  });
+  await page.route(/\/call-intelligence\/calls\/media\?/, (route) => route.fulfill({ json: {
+    attempts: [{ attempt: 1, observed_us: started + 200_000, ingress: {
+      received_audio_codec: "PCMA",
+      rtp: { packets: 0, bytes: 0, errors: 0 },
+    }, egress: {} }],
+    truncated: true,
+  } }));
+  await page.evaluate(() => { window.location.hash = "#/calls"; });
+  await page.getByLabel("Nó", { exact: true }).fill(identity.node);
+  await page.getByLabel("Geração do OpenSIPS").fill(identity.boot);
+  await page.getByLabel("Luminor Call ID").fill(identity.logical_call);
+  await page.getByRole("button", { name: "Consultar chamada" }).press("Enter");
+  const overview = page.getByRole("region", { name: "Resumo da chamada" });
+  await expect(overview.getByText("Em estabelecimento")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole("button", { name: "Sinalização SIP" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "SIP Ladder" })).toBeFocused();
+  await expect(page.getByText("Captura SIP parcial.")).toBeVisible();
+  expect(ladderReads).toBe(0);
+  await page.getByRole("button", { name: "Abrir SIP Ladder" }).press("Enter");
+  await expect(page.getByRole("region", { name: "Captura SIP associada" }).getByRole("alert"))
+    .toHaveText("Seu papel não tem permissão para esta operação.");
+  expect(ladderReads).toBe(1);
+  await page.getByRole("button", { name: "Mídia e RTCP", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Consultar mídia por tentativa" }).press("Enter");
+  await expect(page.getByText("Exibindo apenas as primeiras tentativas com observações de mídia registradas.")).toBeVisible();
+  await expect(page.getByText("Codec de áudio recebido predominante · Entrada: PCMA · Saída: Sem medição")).toBeVisible();
+  const media = page.getByRole("table", { name: "Contadores de mídia da tentativa 1" });
+  await expect(media.getByRole("row", { name: "Entrada RTP 0 0 0", exact: true })).toBeVisible();
+  await expect(media.getByRole("row", { name: "Saída RTP Sem medição", exact: true })).toBeVisible();
+  await expect(page.getByText("Sem indicadores de qualidade RTCP nesta tentativa.")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Qualidade RTCP da tentativa 1" })).toHaveCount(0);
+});
+
+test("mídia indica limite do inventário e consulta RC.2 sob demanda", async ({ page }) => {
+  await login(page);
+  await page.route("**/api/v1/media/sessions", (route) => route.fulfill({ json: {
+    calls: ["rtp-fixture"], limit: 1, limit_reached: true,
+  } }));
+  let instancesReads = 0;
+  await page.route("**/api/v1/media/transcoding/instances", (route) => {
+    instancesReads++;
+    return route.fulfill({ json: { instances: [
+      { engine: "standard", status: "not_installed", startup_verified: false },
+      { engine: "luminor_optimized", status: "not_running", startup_verified: false },
+    ] } });
+  });
+  await page.evaluate(() => { window.location.hash = "#/media"; });
+  await page.getByRole("tab", { name: "Telemetria" }).press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Sessões RTP" })).toBeFocused();
+  await expect(page.getByText("1 sessão RTP retornada · listagem parcial (limite da API: 1)")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Sessões de mídia do RTPengine" })).toContainText("rtp-fixture");
+  await page.getByRole("tab", { name: "Sessões RTP" }).press("ArrowRight");
+  await expect(page.getByRole("heading", { name: "Relays Standard e W2" })).toBeVisible();
+  expect(instancesReads).toBe(0);
+  await page.getByRole("button", { name: "Consultar diagnóstico das instâncias" }).press("Enter");
+  await expect(page.getByText("Unidade RC.2 ausente")).toBeVisible();
+  await expect(page.getByText("Unidade RTPengine fora de execução")).toBeVisible();
+  expect(instancesReads).toBe(1);
 });
 
 test("SIP Ladder conserva perna, parcialidade e retenção da API", async ({ page }) => {
@@ -181,4 +272,43 @@ test("rollback opt-in exige confirmação e vincula o pedido à implantação at
   await page.getByRole("button", { name: "Solicitar restauração" }).click();
   await expect(page.getByRole("region", { name: "Implantação" })).toContainText("Pendente");
   expect(rollbacks).toBe(1);
+});
+
+
+test("inventário SIP é consultado sob demanda, com cursor opaco, expiração e recusa", async ({ page }) => {
+  let reads = 0;
+  let denied = false;
+  await login(page);
+  await page.route("**/api/v1/sip/sessions?*", (route) => {
+    reads++;
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.get("limit")).toBe("16");
+    if (denied) return route.fulfill({ status: 403, json: {} });
+    if (params.has("cursor")) {
+      expect(params.get("cursor")).toBe("opaque.1");
+      return route.fulfill({ status: 409, json: {} });
+    }
+    return route.fulfill({ json: { version: 1, next_cursor: "opaque.1", legs: [
+      { call_id: "leg-01", call_key: "sample", direction: "ingress", from_tag: "a", to_tag: "b",
+        from_uri: "sip:100@pbx.invalid", to_uri: "sip:200@trunk.invalid", state: "confirmed", age_seconds: 0 },
+    ] } });
+  });
+  await page.getByRole("link", { name: "Investigar chamada" }).click();
+  const inventory = page.getByRole("tab", { name: "Pernas SIP" });
+  await expect(inventory).toBeVisible();
+  expect(reads).toBe(0);
+  await inventory.click();
+  const table = page.getByRole("table", { name: "Pernas do OpenSIPS" });
+  await expect(table).toContainText("sip:100@pbx.invalid");
+  await expect(table).toContainText("0 s");
+  await page.getByLabel("Pesquisar nesta página").fill("ausente");
+  await expect(page.getByText(/0 de 1 pernas nesta página/)).toBeVisible();
+  await page.getByRole("button", { name: "Próxima" }).click();
+  await expect(page.getByRole("alert")).toContainText("cursor expirou");
+  await page.getByRole("button", { name: "Tentar novamente" }).click();
+  await expect(table).toBeVisible();
+  denied = true;
+  await page.getByRole("button", { name: "Atualizar", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("não tem permissão");
+  await expect(table).toHaveCount(0);
 });

@@ -6,15 +6,36 @@ import { DataTable, Notice, Panel, SIPMessage } from "../design/operations";
 import "./shared.css";
 
 type Mode = "legacy" | "invite" | "response";
+type LegacySelection = NonNullable<Simulation["decision"]["selected"]>;
+type LegacyDecision = Omit<Simulation["decision"], "selected"> & {
+  selected: (Omit<LegacySelection, "manipulation"> & {
+    media_profile?: string | null;
+    number_profile?: string | null;
+    next_hop?: string;
+    manipulation?: NonNullable<LegacySelection["manipulation"]> & { strip?: number; prepend?: string };
+    group?: {
+      id: string;
+      alternatives: string[];
+      failover?: { trunks: string[]; responses: number[]; retries: number };
+    };
+  }) | null;
+};
+type LegacySimulation = { revision_id: number; decision: LegacyDecision };
 const modes = [{ value: "legacy", label: "Seleção de rota legada" }, { value: "invite", label: "HMR de INVITE" },
   { value: "response", label: "HMR de resposta" }] as const;
 const sensitiveHeader = /^(authorization|proxy-authorization|www-authenticate|proxy-authenticate)$/i;
+const rejectionLabels: Record<string, string> = {
+  inbound_mismatch: "Outro ingresso",
+  number_mismatch: "Número fora da condição da rota",
+  number_length_mismatch: "Comprimento fora da condição da rota",
+  lower_precedence: "Menor precedência",
+};
 
 export function SimulationPage({ access }: { access: Access }) {
   const [mode, setMode] = useState<Mode>("legacy");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ route: Simulation } | { headers: HeaderSimulation } | null>(null);
+  const [result, setResult] = useState<{ route: LegacySimulation } | { headers: HeaderSimulation } | null>(null);
   const pasted = useRef<string | null>(null);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
@@ -41,7 +62,7 @@ export function SimulationPage({ access }: { access: Access }) {
     const callID = String(input.get("call_id") ?? "");
     const options = { token: access.token, method: "POST" as const, signal: controller.signal };
     try {
-      const next = mode === "legacy" ? { route: await request<Simulation>("/routing/simulate", { ...options, body: { ...common, number } }) } :
+      const next = mode === "legacy" ? { route: await request<LegacySimulation>("/routing/simulate", { ...options, body: { ...common, number } }) } :
         { headers: await request<HeaderSimulation>("/routing/simulate-headers", { ...options, body: {
           ...common, message, ...(mode === "response" ? { number } : {}), ...(numberA ? { number_a: numberA } : {}),
           ...(callID ? { call_id: callID } : {}),
@@ -59,6 +80,9 @@ export function SimulationPage({ access }: { access: Access }) {
 
   return <div className="stack">
     <Panel title="Simulação por revisão">
+      <p className="muted">{mode === "legacy" ?
+        "A seleção aplica as regras da revisão. Disponibilidade e capacidade em tempo real exigem consulta às engines." :
+        "A prévia aplica à mensagem as regras de cabeçalhos da revisão."}</p>
       <form className="stack" onSubmit={submit} aria-busy={pending}>
         <fieldset className="v2-simulation-fields" disabled={pending}>
           <Select label="Tipo de simulação" value={mode} options={modes} onChange={(next) => {
@@ -83,17 +107,46 @@ export function SimulationPage({ access }: { access: Access }) {
       </form>
       {error && <Notice tone="danger">{error}</Notice>}
     </Panel>
-    {result && "route" in result && <Panel title={`Decisão simulada · Revisão #${result.route.revision_id}`}>
-      <dl className="v2-details"><div><dt>Entrada</dt><dd>{result.route.decision.original_number}</dd></div>
-        <div><dt>Número normalizado</dt><dd>{result.route.decision.normalized_number}</dd></div>
-        <div><dt>Destino selecionado</dt><dd>{result.route.decision.selected?.outbound ?? "Nenhum"}</dd></div>
-        {result.route.decision.selected?.uri && <div><dt>URI resultante</dt><dd><code>{result.route.decision.selected.uri}</code></dd></div>}</dl>
-      <DataTable label="Rotas descartadas" rows={result.route.decision.discarded} rowKey={(row) => `${row.outbound}-${row.reason}`} columns={[
-        { id: "target", label: "Destino descartado", cell: (row) => row.outbound }, { id: "reason", label: "Motivo", cell: (row) => row.reason },
-      ]} />
-    </Panel>}
+    {result && "route" in result && <LegacyResult result={result.route} />}
     {result && "headers" in result && <HeaderComparison result={result.headers} />}
   </div>;
+}
+
+function LegacyResult({ result }: { result: LegacySimulation }) {
+  const { original_number, ingress_normalization, normalized_number, selected, discarded } = result.decision;
+  const manipulation = selected?.manipulation;
+  const failover = selected?.group?.failover;
+  return <Panel title={`Decisão simulada · Revisão #${result.revision_id}`}>
+    <p role="status"><strong>{selected ? <>Destino selecionado: <code>{selected.outbound}</code></> : "Nenhuma rota selecionada"}</strong></p>
+    <dl className="v2-details">
+      <div><dt>Número original</dt><dd><code>{original_number}</code></dd></div>
+      {ingress_normalization && <div><dt>Normalização no ingresso</dt><dd><code>{ingress_normalization.number}</code></dd></div>}
+      {ingress_normalization?.e164 && <div><dt>Formato E.164</dt><dd><code>{ingress_normalization.e164}</code></dd></div>}
+      <div><dt>Número resultante</dt><dd><code>{normalized_number}</code></dd></div>
+      {selected?.number_profile && <div><dt>Perfil de número</dt><dd>{selected.number_profile}</dd></div>}
+      {manipulation?.replace_prefix && <div><dt>Substituição de prefixo {manipulation.applied === false && "(sem correspondência)"}</dt>
+        <dd><code>{manipulation.replace_prefix.from} → {manipulation.replace_prefix.to || "(vazio)"}</code></dd></div>}
+      {manipulation?.regex_replace && <div><dt>Expressão de substituição {manipulation.applied === false && "(sem correspondência)"}</dt>
+        <dd><code>{manipulation.regex_replace.pattern} → {manipulation.regex_replace.replacement || "(vazio)"}</code></dd></div>}
+      {!!manipulation?.strip && <div><dt>Caracteres iniciais removidos</dt><dd>{manipulation.strip}</dd></div>}
+      {manipulation?.prepend && <div><dt>Prefixo acrescentado</dt><dd><code>{manipulation.prepend}</code></dd></div>}
+      {selected?.media_profile && <div><dt>Perfil de mídia</dt><dd>{selected.media_profile}</dd></div>}
+      {selected?.group && <div><dt>Grupo selecionado</dt><dd>{selected.group.id}</dd></div>}
+      {selected?.uri && <div><dt>URI resultante</dt><dd><code>{selected.uri}</code></dd></div>}
+      {selected?.next_hop && <div><dt>Próximo salto</dt><dd><code>{selected.next_hop}</code></dd></div>}
+    </dl>
+    {failover && <div>
+      <h3>Retentativas previstas</h3>
+      <p className="muted">Até {failover.retries} retentativa(s) após respostas SIP {failover.responses.join(", ")}.</p>
+      {failover.trunks.length > 0 && <ol>{failover.trunks.map((trunk) => <li key={trunk}><code>{trunk}</code></li>)}</ol>}
+    </div>}
+    {!!selected?.group?.alternatives.length && <p><strong>Alternativas retornadas</strong> · {selected.group.alternatives.join(", ")}</p>}
+    {discarded.length > 0 && <DataTable label="Rotas descartadas"
+      rows={discarded.map((route, index) => ({ ...route, index }))} rowKey={(row) => String(row.index)} columns={[
+        { id: "target", label: "Destino descartado", cell: (row) => row.outbound },
+        { id: "reason", label: "Motivo", cell: (row) => rejectionLabels[row.reason] ?? row.reason },
+      ]} />}
+  </Panel>;
 }
 
 function HeaderComparison({ result }: { result: HeaderSimulation }) {

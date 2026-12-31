@@ -91,6 +91,9 @@ test("inicia por teclado, retoma o histórico, para, baixa PCAP autenticado e ex
   expect(stopCount).toBe(0);
   await page.getByRole("button", { name: "Parar", exact: true }).click();
   await expect(page.getByRole("row", { name: /8 s.*Concluída.*Parada pelo usuário/ })).toBeVisible();
+  await page.getByLabel("Filtrar capturas").selectOption("active");
+  await expect(page.getByText("Nenhum registro encontrado")).toBeVisible();
+  await page.getByLabel("Filtrar capturas").selectOption("all");
   await page.getByRole("button", { name: "Detalhes", exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText("Pacotes descartados0");
   await page.keyboard.press("Escape");
@@ -105,6 +108,7 @@ test("inicia por teclado, retoma o histórico, para, baixa PCAP autenticado e ex
   await expect(page.getByRole("button", { name: "Baixar PCAP", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Excluir", exact: true }).click();
   await expect(page.getByRole("button", { name: "Cancelar", exact: true })).toBeFocused();
+  await expect(page.getByRole("dialog")).toContainText(id);
   await page.getByRole("button", { name: "Excluir PCAP", exact: true }).press("Enter");
   await expect(page.getByText("Nenhum registro encontrado")).toBeVisible();
 });

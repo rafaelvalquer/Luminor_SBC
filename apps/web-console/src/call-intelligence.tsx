@@ -319,8 +319,9 @@ function MediaQualityTable({ attempt, ingress, egress }: { attempt: number; ingr
   </table></div>;
 }
 
-function CallMediaTrace({ access, query, refresh, resource }: {
+function CallMediaTrace({ access, query, refresh, resource, operational }: {
   access: Access; query: string; refresh: number; resource: ReturnType<typeof useResource<MediaTrace>>;
+  operational: boolean;
 }) {
   const [historyAttempt, setHistoryAttempt] = useState<number | null>(null);
   return <Data resource={resource}>{({ attempts, truncated }) => <>
@@ -330,7 +331,7 @@ function CallMediaTrace({ access, query, refresh, resource }: {
       <h3>Tentativa {attempt}</h3>
       <p>Registro final em {instant(observed_us)}</p>
       {offer_refusal === "transcoding_quota" ? <p>{transcodingQuotaRefusal}</p> : <>
-      {(ingress.received_audio_codec || egress.received_audio_codec) && <p>
+      {(operational || ingress.received_audio_codec || egress.received_audio_codec) && <p>
         Codec de áudio recebido predominante · Entrada: {ingress.received_audio_codec ?? "Sem medição"} · Saída: {egress.received_audio_codec ?? "Sem medição"}
       </p>}
       <div className="table-scroll"><table aria-label={`Contadores de mídia da tentativa ${attempt}`}>
@@ -348,6 +349,7 @@ function CallMediaTrace({ access, query, refresh, resource }: {
         </tbody>
       </table></div>
       <MediaQualityTable attempt={attempt} ingress={ingress} egress={egress} />
+      {operational && !ingress.rtcp_quality && !egress.rtcp_quality && <p className="muted">Sem indicadores de qualidade RTCP nesta tentativa.</p>}
       <button type="button" aria-expanded={historyAttempt === attempt}
         onClick={() => setHistoryAttempt(historyAttempt === attempt ? null : attempt)}>
         {historyAttempt === attempt ? "Ocultar" : "Consultar"} histórico RTCP da tentativa {attempt}
@@ -358,7 +360,9 @@ function CallMediaTrace({ access, query, refresh, resource }: {
   </>}</Data>;
 }
 
-function CallDetail({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
+function CallDetail({ access, query, refresh, operational }: {
+  access: Access; query: string; refresh: number; operational: boolean;
+}) {
   const [pages, setPages] = useState([""]);
   const [showLadder, setShowLadder] = useState(false);
   const [showIncidents, setShowIncidents] = useState(false);
@@ -375,13 +379,29 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
   const cursor = pages[pages.length - 1];
   const path = `/call-intelligence/calls/detail?${query}${cursor ? `&after=${encodeURIComponent(cursor)}` : ""}`;
   const resource = useResource<CallReport>(access, path, refresh);
+  const attemptsHeading = useRef<HTMLHeadingElement>(null);
+  const eventsHeading = useRef<HTMLHeadingElement>(null);
+  const mediaHeading = useRef<HTMLHeadingElement>(null);
+  const ladderHeading = useRef<HTMLHeadingElement>(null);
+  const incidentsHeading = useRef<HTMLHeadingElement>(null);
+  const eventActions = <>
+    <button type="button" aria-expanded={showTimeline} onClick={() => setShowTimeline(!showTimeline)}>
+      {showTimeline ? "Ocultar linha do tempo" : "Consultar linha do tempo"}
+    </button>{" "}
+    <button type="button" aria-expanded={showRouting} onClick={() => setShowRouting(!showRouting)}>
+      {showRouting ? "Ocultar Routing Trace" : "Consultar Routing Trace"}
+    </button>
+  </>;
   return <Data resource={resource}>{({ identity, overview, milestones, legs, attempts, sip_trace, next }) => <>
-    <section className="panel" aria-label="Resumo da chamada">
+    <section className={operational ? "panel v2-call-summary" : "panel"} aria-label="Resumo da chamada">
       <h2>Resumo da chamada</h2>
       <dl className="details">
         <div><dt>Luminor Call ID</dt><dd><code>{identity.logical_call}</code></dd></div>
         <div><dt>Nó</dt><dd>{identity.node}</dd></div>
-        <div><dt>Último estado observado</dt><dd>{states[overview.state] ?? states.unknown}</dd></div>
+        {operational && <div><dt>Geração do OpenSIPS</dt><dd><code>{identity.boot}</code></dd></div>}
+        <div><dt>Último estado observado</dt><dd>{operational ?
+          <span className="v2-call-state" data-state={overview.state}>{states[overview.state] ?? states.unknown}</span> :
+          states[overview.state] ?? states.unknown}</dd></div>
         <div><dt>Resposta SIP no encerramento</dt><dd>{overview.final_sip_code ?? unavailable}</dd></div>
         <div><dt>Resposta SIP de atendimento</dt><dd>{overview.answer_sip_code ?? unavailable}</dd></div>
         <div><dt>Início</dt><dd>{instant(overview.started_us)}</dd></div>
@@ -392,10 +412,23 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
         <div><dt>Duração atendida</dt><dd>{duration(overview.billable_us)}</dd></div>
         <div><dt>PDD</dt><dd>{duration(overview.pdd_us)}</dd></div>
       </dl>
+      {operational && <>
+        <p className="muted">Fonte dos marcos e do resultado SIP · CDR. Os números de origem e destino não fazem parte deste registro.</p>
+        {overview.observation_lost_us != null && <p className="notice" role="status">
+          Observação interrompida em {instant(overview.observation_lost_us)}.
+        </p>}
+        <nav className="panel-actions" aria-label="Evidências da chamada">
+          <button type="button" onClick={() => attemptsHeading.current?.focus()}>Tentativas e pernas</button>
+          <button type="button" onClick={() => eventsHeading.current?.focus()}>Routing Trace e eventos</button>
+          <button type="button" onClick={() => mediaHeading.current?.focus()}>Mídia e RTCP</button>
+          {sip_trace && <button type="button" onClick={() => ladderHeading.current?.focus()}>Sinalização SIP</button>}
+          <button type="button" onClick={() => incidentsHeading.current?.focus()}>Incidentes do nó</button>
+        </nav>
+      </>}
       <Milestones events={milestones} label="Marcos da chamada" />
     </section>
     <section className="panel" aria-label="Tentativas de roteamento">
-      <h2>Tentativas de roteamento</h2>
+      <h2 ref={attemptsHeading} tabIndex={operational ? -1 : undefined}>Tentativas de roteamento</h2>
       {!attempts.length && <p role="status">Sem tentativas registradas nesta página.</p>}
       {attempts.map((attempt) => <section key={`${attempt.leg}:${attempt.attempt}`}>
         <h3>Tentativa {attempt.attempt}</h3>
@@ -407,24 +440,22 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
       </section>)}
       {(pages.length > 1 || next) && <div className="panel-actions">
         <button type="button" disabled={pages.length === 1} onClick={() => setPages(pages.slice(0, -1))}>Anterior</button>
+        {operational && <span>Página {pages.length} de pernas e tentativas do CDR</span>}
         <button type="button" disabled={!next} onClick={() => setPages([...pages, next])}>Próxima</button>
       </div>}
     </section>
     <section className="panel" aria-label="Mídia por tentativa">
-      <h2>Mídia por tentativa</h2>
+      <h2 ref={mediaHeading} tabIndex={operational ? -1 : undefined}>Mídia por tentativa</h2>
+      {operational && <p className="muted">Observações finais do RTPengine por perna. A qualidade, quando informada, vem dos relatórios RTCP recebidos.</p>}
       <button type="button" aria-expanded={showMedia} onClick={() => setShowMedia(!showMedia)}>
         {showMedia ? "Ocultar mídia por tentativa" : "Consultar mídia por tentativa"}
       </button>
-      {showMedia && <CallMediaTrace resource={media} access={access} query={query} refresh={refresh} />}
+      {showMedia && <CallMediaTrace resource={media} access={access} query={query} refresh={refresh} operational={operational} />}
     </section>
     <section className="panel" aria-label="Eventos observados">
-      <h2>Eventos observados</h2>
-      <button type="button" aria-expanded={showTimeline} onClick={() => setShowTimeline(!showTimeline)}>
-        {showTimeline ? "Ocultar linha do tempo" : "Consultar linha do tempo"}
-      </button>{" "}
-      <button type="button" aria-expanded={showRouting} onClick={() => setShowRouting(!showRouting)}>
-        {showRouting ? "Ocultar Routing Trace" : "Consultar Routing Trace"}
-      </button>
+      <h2 ref={eventsHeading} tabIndex={operational ? -1 : undefined}>Eventos observados</h2>
+      {operational && <p className="muted">O Routing Trace mostra a rota, o trunk selecionado e a resposta SIP anterior que motivou uma nova tentativa, quando registrada.</p>}
+      {operational ? <div className="panel-actions">{eventActions}</div> : eventActions}
       {showTimeline && <CallTimeline report={{ milestones, legs, attempts }} routing={routing} media={media} mediaRequested={showMedia}
         incidents={incidents} incidentsRequested={showIncidents}
         partial={pages.length > 1 || Boolean(next)} category={category} severity={severity}
@@ -433,7 +464,7 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
         <Data resource={routing}>{(data) => <CallRoutingTrace {...data} />}</Data>}
     </section>
     <section className="panel" aria-label="Incidentes no período da chamada">
-      <h2>Incidentes no período da chamada</h2>
+      <h2 ref={incidentsHeading} tabIndex={operational ? -1 : undefined}>Incidentes no período da chamada</h2>
       <button type="button" aria-expanded={showIncidents} onClick={() => setShowIncidents(!showIncidents)}>
         {showIncidents ? "Ocultar incidentes" : "Consultar possíveis relações"}
       </button>
@@ -443,8 +474,9 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
       </>}
     </section>
     <section className="panel" aria-label="Captura SIP associada">
-      <h2>SIP Ladder</h2>
+      <h2 ref={ladderHeading} tabIndex={operational ? -1 : undefined}>SIP Ladder</h2>
       {sip_trace ? <>
+        {operational && sip_trace.partial && !showLadder && <p className="notice">Captura SIP parcial.</p>}
         <button type="button" aria-expanded={showLadder} onClick={() => setShowLadder(!showLadder)}>
           {showLadder ? "Ocultar SIP Ladder" : "Abrir SIP Ladder"}
         </button>
@@ -642,26 +674,42 @@ function identityQuery(identity: CallIdentity) {
   return new URLSearchParams({ node: identity.node, boot: identity.boot, logical_call: identity.logical_call }).toString();
 }
 
-function SearchResults({ access, query, refresh, open }: {
-  access: Access; query: string; refresh: number; open: (identity: CallIdentity) => void;
+function SearchResults({ access, query, refresh, open, operational, selected }: {
+  access: Access; query: string; refresh: number; open: (identity: CallIdentity, button: HTMLButtonElement) => void;
+  operational: boolean; selected: string;
 }) {
   const [pages, setPages] = useState([""]);
   const cursor = pages[pages.length - 1];
   const resource = useResource<SearchPage>(access,
     `/call-intelligence/calls?${query}${cursor ? `&after=${encodeURIComponent(cursor)}` : ""}`, refresh);
+  const filters = new URLSearchParams(query);
+  const from = filters.get("from");
+  const to = filters.get("to");
+  const node = filters.get("node");
+  const code = filters.get("final_sip_code");
   return <Data resource={resource}>{({ calls, next }) => <>
+    {operational && <div className="v2-call-page-summary">
+      {from && to && <p>Período consultado no horário local · {clock.format(new Date(from))} até {clock.format(new Date(to))} (exclusivo)</p>}
+      {(node || code) && <p>{[node && `Nó ${node}`, code && `SIP final ${code}`].filter(Boolean).join(" · ")}</p>}
+      <p role="status">Página {pages.length} · {calls.length} {calls.length === 1 ? "registro exibido" : "registros exibidos"}
+        {next ? " · Há outra página" : " · Fim dos resultados"}</p>
+    </div>}
     <CallPeriodExport access={access} query={query} />
     {!calls.length ? <p role="status">Sem chamadas com início observado no período.</p> : <>
       <CallPageExport calls={calls} page={pages.length} />
       <div className="table-scroll"><table aria-label="Chamadas no período">
         <thead><tr><th>Início usado na busca</th><th>Nó</th><th>Último estado observado</th><th>Resposta SIP no encerramento</th><th>Chamada</th></tr></thead>
-        <tbody>{calls.map(({ identity, overview, search_started_us }) => <tr key={identityQuery(identity)}>
-          <td>{instant(search_started_us)}</td>
-          <td>{identity.node}</td>
-          <td>{states[overview.state] ?? states.unknown}</td>
-          <td>{overview.final_sip_code ?? unavailable}</td>
-          <td><button type="button" onClick={() => open(identity)}>Detalhes de {identity.logical_call.substring(0, 12)}</button></td>
-        </tr>)}</tbody>
+        <tbody>{calls.map(({ identity, overview, search_started_us }) => {
+          const key = identityQuery(identity);
+          return <tr key={key}>
+            <td>{instant(search_started_us)}</td>
+            <td>{identity.node}</td>
+            <td>{states[overview.state] ?? states.unknown}</td>
+            <td>{overview.final_sip_code ?? unavailable}</td>
+            <td><button type="button" aria-current={operational && selected === key ? true : undefined}
+              onClick={(event) => open(identity, event.currentTarget)}>Detalhes de {identity.logical_call.substring(0, 12)}</button></td>
+          </tr>;
+        })}</tbody>
       </table></div>
     </>}
     {(pages.length > 1 || next) && <div className="panel-actions">
@@ -672,10 +720,33 @@ function SearchResults({ access, query, refresh, open }: {
 }
 
 
-export function CallIntelligence({ access, refresh }: { access: Access; refresh: number }) {
+export function CallIntelligence({ access, refresh, operational = false }: {
+  access: Access; refresh: number; operational?: boolean;
+}) {
   const [query, setQuery] = useState("");
   const [period, setPeriod] = useState<{ calls: string; admissions: string } | null>(null);
   const [periodError, setPeriodError] = useState("");
+  const investigationHeading = useRef<HTMLHeadingElement>(null);
+  const periodSubmit = useRef<HTMLButtonElement>(null);
+  const exactSubmit = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (operational && query) investigationHeading.current?.focus();
+  }, [operational, query]);
+
+  function openCall(identity: string, button: HTMLButtonElement | null) {
+    opener.current = button;
+    if (operational && identity === query) investigationHeading.current?.focus();
+    setQuery(identity);
+  }
+
+  function closeCall() {
+    setQuery("");
+    const fallback = period ? periodSubmit.current : exactSubmit.current;
+    (opener.current?.isConnected ? opener.current : fallback)?.focus();
+  }
+
   function searchPeriod(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -701,33 +772,41 @@ export function CallIntelligence({ access, refresh }: { access: Access; refresh:
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const fields = ["node", "boot", "logical_call"].map((name) => [name, String(data.get(name) ?? "")]);
-    if (fields.every(([, value]) => value)) setQuery(new URLSearchParams(fields).toString());
+    if (fields.every(([, value]) => value)) openCall(new URLSearchParams(fields).toString(), exactSubmit.current);
   }
   return <>
     <section className="panel" aria-label="Chamadas por período">
       <h2>Chamadas por período</h2>
+      {operational && <p className="muted">Filtre pelo início registrado no CDR. A consulta aceita até 31 dias e exibe os resultados por página.</p>}
       <form onSubmit={searchPeriod}>
         <label>Início do período<input name="from" type="datetime-local" required /></label>
         <label>Fim do período<input name="to" type="datetime-local" required /></label>
         <label>Nó do período<input name="period-node" maxLength={128} /></label>
         <label>Código SIP final<input name="final-sip-code" type="number" min={200} max={699} /></label>
-        <div className="panel-actions"><button type="submit">Pesquisar período</button></div>
+        <div className="panel-actions"><button type="submit" ref={periodSubmit}>Pesquisar período</button></div>
       </form>
       {periodError && <p role="alert" className="error">{periodError}</p>}
-      {period && <SearchResults key={period.calls} access={access} query={period.calls} refresh={refresh}
-        open={(identity) => setQuery(identityQuery(identity))} />}
+      {period && <SearchResults key={period.calls} access={access} query={period.calls} refresh={refresh} operational={operational}
+        selected={query} open={(identity, button) => openCall(identityQuery(identity), button)} />}
     </section>
     {period && <RoutingAdmissionPanel key={period.admissions} access={access} query={period.admissions} refresh={refresh} />}
 
     <section className="panel" aria-label="Pesquisar chamada">
       <h2>Pesquisar chamada</h2>
+      {operational && <p className="muted">Use a identidade completa do CDR para consultar uma chamada específica.</p>}
       <form onSubmit={search}>
         <label>Nó<input name="node" maxLength={128} required /></label>
         <label>Geração do OpenSIPS<input name="boot" maxLength={128} required /></label>
         <label>Luminor Call ID<input name="logical_call" maxLength={128} required /></label>
-        <div className="panel-actions"><button type="submit" className="primary">Consultar chamada</button></div>
+        <div className="panel-actions"><button type="submit" className="primary" ref={exactSubmit}>Consultar chamada</button></div>
       </form>
     </section>
-    {query && <CallDetail key={query} access={access} query={query} refresh={refresh} />}
+    {query && (operational ? <section className="v2-call-investigation stack" aria-label="Investigação da chamada">
+      <div className="v2-call-investigation-heading">
+        <h2 tabIndex={-1} ref={investigationHeading}>Investigação da chamada</h2>
+        <button type="button" onClick={closeCall}>Fechar investigação</button>
+      </div>
+      <CallDetail key={query} access={access} query={query} refresh={refresh} operational />
+    </section> : <CallDetail key={query} access={access} query={query} refresh={refresh} operational={false} />)}
   </>;
 }
