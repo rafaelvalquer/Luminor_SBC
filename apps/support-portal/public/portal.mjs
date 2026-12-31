@@ -28,11 +28,12 @@ function showTarget() {
 }
 
 function authState(authorized) {
-  field('login').hidden = authorized || Boolean(passwordRequest);
+  const showWorkspace = authorized && !passwordRequest;
+  field('login').hidden = showWorkspace || Boolean(passwordRequest);
   field('set-password').hidden = !passwordRequest;
-  field('workspace').hidden = !authorized;
-  field('logout').hidden = !authorized;
-  if (!authorized) {
+  field('workspace').hidden = !showWorkspace;
+  field('logout').hidden = !showWorkspace;
+  if (!showWorkspace) {
     clearResponse();
     field('response-form').reset();
     showTarget();
@@ -210,22 +211,30 @@ field('logout').addEventListener('click', async () => {
   }
 });
 
-const emailLink = new URLSearchParams(window.location.hash.slice(1));
-const invites = emailLink.getAll('invite_token');
-const recovery = emailLink.getAll('recovery_token');
-if (invites.length || recovery.length) {
+function readPasswordLink() {
+  const emailLink = new URLSearchParams(window.location.hash.slice(1));
+  const invites = emailLink.getAll('invite_token');
+  const recovery = emailLink.getAll('recovery_token');
+  if (!invites.length && !recovery.length) return false;
+
   window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  field('set-password-form').reset();
   const token = invites[0] ?? recovery[0];
   if (invites.length + recovery.length !== 1 || !token || token.length > 4096) {
+    passwordRequest = undefined;
     authState(false);
     setStatus('O link de convite ou recuperação é inválido.');
-  } else {
-    const type = invites.length ? 'invite' : 'recovery';
-    passwordRequest = { token, type };
-    field('set-password-title').textContent = type === 'invite' ? 'Aceitar convite' : 'Redefinir senha';
-    authState(false);
-    field('new-password').focus();
+    return true;
   }
-} else {
-  await verifySession();
+
+  const type = invites.length ? 'invite' : 'recovery';
+  passwordRequest = { token, type };
+  field('set-password-title').textContent = type === 'invite' ? 'Aceitar convite' : 'Redefinir senha';
+  authState(false);
+  setStatus('');
+  field('new-password').focus();
+  return true;
 }
+
+window.addEventListener('hashchange', readPasswordLink);
+if (!readPasswordLink()) await verifySession();
