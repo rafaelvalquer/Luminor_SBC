@@ -8,7 +8,7 @@ A instalação de homologação na Hostinger confirmou saúde local por SSH apó
 
 ## Hipótese atual
 
-O Packet Capture de `43a924bf` passou na VM Debian 13 offline do Ryzen, com captura SIP sintética, download autenticado e exclusão. O próximo passo acompanha a instalação de `43a924bf` com o perfil da revisão SIP 6 em VM isolada na Hostinger. Os indicadores históricos de CPS, latência, jitter, CPU e RAM permanecem vinculados às bancadas originais. [Packet Capture instalado](installation/packet-capture.md#prova-instalada-no-bundle-43a924bf)
+O Packet Capture de `43a924bf` passou na VM Debian 13 offline do Ryzen, com captura SIP sintética, download autenticado e exclusão. A instalação isolada na Hostinger passou com a revisão SIP 6, com sintaxe, serviços, saúde e paginação confirmadas. O próximo passo de implantação acompanha o aceite na topologia definitiva. Os indicadores históricos de CPS, latência, jitter, CPU e RAM permanecem vinculados às bancadas originais. [Packet Capture instalado](installation/packet-capture.md#prova-instalada-no-bundle-43a924bf) · [Perfil ativo na VM](installation/v0.1.0-qualification-report.md#instalação-isolada-da-revisão-sip-6)
 
 O preflight de `43a924bf` na Hostinger conferiu a revisão SIP 6 e as configurações de mídia em uso. A resolução offline passou nos pacotes de ida e retorno e a CLI da candidata verificou os dois manifestos. Os baselines de CPS, latência, jitter, CPU e RAM seguem vinculados às topologias históricas. O próximo passo de implantação é comprovar a ativação e o retorno preservando a instalação atual. [Preparação na Hostinger](installation/v0.1.0-qualification-report.md#revisão-ativa-e-pacotes-de-ida-e-retorno)
 
