@@ -738,6 +738,8 @@ sudo env LUMINOR_ALPHA_MANAGEMENT_ADDRESS=192.168.56.20 \
 
 Acrescente todos os argumentos da composição escolhida. Informe em `LUMINOR_ALPHA_MANAGEMENT_ADDRESS` o IPv4 privado já atribuído à interface de gestão do SBC e em `LUMINOR_ALPHA_ACTIVATION_SOURCE` o IPv4 privado da estação que fará o primeiro acesso. Fora desse modo, o instalador mantém o acesso em loopback e fornece a senha aleatória em `/etc/luminor/sbc/alpha/initial-admin-password`.
 
+No bundle com suporte SSH, informe também `LUMINOR_SUPPORT_SSH_MANAGEMENT_ADDRESS=192.168.56.20` e `LUMINOR_SUPPORT_SSH_ALLOWED_SOURCE=192.168.56.50/32` no mesmo `sudo env`, adequando os endereços à rede do cliente. O SBC instala a CA pública e o módulo de autenticação, valida a política efetiva e ativa o SSH na porta 22. Para um destino limpo de recuperação, use o endereço e a origem autorizada do destino. Consulte [a ferramenta local de contrachave](luminor-support-access.md#ferramenta-local-em-windows).
+
 Na instalação com rede de gestão, o instalador gera um certificado HTTPS local para o IP e grava o código de ativação por instalação em `/etc/luminor/sbc/alpha/initial-activation-code`. A equipe instaladora entrega o certificado público `/etc/luminor/sbc/alpha/management-cert.pem` e confere seu SHA-256 por um canal confiável antes do acesso do cliente. Entregue o código de ativação ao responsável autorizado por um canal privado, sem incluí-lo em logs ou tickets. A chave do certificado e o código ficam com acesso exclusivo de root no SBC.
 
 Conclua a troca inicial de senha antes de criar o primeiro backup operacional. Na restauração, configure a interface de gestão e a confiança TLS para os endereços do destino. A conta restaurada usa a senha do backup.

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Luminor | Suporte SSH local</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/local.js" type="module"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="brand">Luminor SBC</p>
+      <h1>Suporte SSH local</h1>
+      <p>Cole o desafio da sessão SSH. Confira o equipamento e a credencial no Windows.</p>
+    </header>
+    <form id="form">
+      <label for="challenge">Desafio SSH</label>
+      <textarea id="challenge" rows="3" maxlength="150" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="LSC1.…" required></textarea>
+      <p id="identity" hidden></p>
+      <button id="generate" type="submit">Gerar contrachave</button>
+    </form>
+    <section id="result" hidden>
+      <label for="proof">Contrachave de uso único</label>
+      <textarea id="proof" rows="5" readonly spellcheck="false"></textarea>
+      <button id="copy" type="button">Copiar contrachave</button>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>

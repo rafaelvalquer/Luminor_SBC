@@ -16,11 +16,40 @@ internal sealed class SupportTool : Form
     private readonly Label status = new Label();
 
     [STAThread]
-    public static void Main()
+    public static int Main(string[] args)
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new SupportTool());
+        if (args.Length == 0)
+        {
+            Application.Run(new SupportTool());
+            return 0;
+        }
+        if (args.Length != 2 || args[0] != "--local-portal")
+            return 1;
+
+        try
+        {
+            Console.OutputEncoding = new UTF8Encoding(false);
+            var value = Console.In.ReadLine();
+            if (value == null)
+                throw new InvalidOperationException("Informe o desafio SSH.");
+            var proof = GenerateResponse(value, args[1], null, IntPtr.Zero);
+            if (proof == null)
+                return 2;
+            Console.Out.WriteLine(proof);
+            return 0;
+        }
+        catch (InvalidOperationException error)
+        {
+            Console.Error.WriteLine(error.Message);
+            return 1;
+        }
+        catch (CryptographicException)
+        {
+            Console.Error.WriteLine("Falha ao usar a credencial. Verifique o token, PIN ou provisionamento.");
+            return 1;
+        }
     }
 
     private SupportTool()
@@ -78,53 +107,11 @@ internal sealed class SupportTool : Form
         var value = challenge.Text.Trim();
         try
         {
-            string host = Validate(value);
-            var nonce = value.Split('.')[3];
-            int reference = 0;
-            foreach (char character in nonce)
-                reference = (reference * 33 + character) % 1000000;
-            if (MessageBox.Show(this,
-                "Confirme o identificador com o inventário da Luminor e mantenha a verificação da chave de host do SSH ativa.\n\nReferência " + reference.ToString("D6", CultureInfo.InvariantCulture) + "\n" + host,
-                "Confirmar equipamento", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK)
-                return;
-            using (var authority = LoadAuthority())
-            using (var store = new X509Store(StoreName.My, StoreLocation.CurrentUser))
+            var proof = GenerateResponse(value, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "authority.cer"), this, Handle);
+            if (proof != null)
             {
-                store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
-                var eligible = new X509Certificate2Collection();
-                foreach (var cert in store.Certificates)
-                {
-                    if (IsEligible(cert, authority))
-                        eligible.Add(cert);
-                    else
-                        cert.Dispose();
-                }
-                try
-                {
-                    if (eligible.Count == 0)
-                        throw new InvalidOperationException("Nenhuma credencial individual de suporte foi provisionada neste notebook.");
-                    var selected = X509Certificate2UI.SelectFromCollection(eligible, "Credencial Luminor",
-                        "Selecione sua credencial individual de suporte.", X509SelectionFlag.SingleSelection, Handle);
-                    if (selected.Count == 0)
-                        return;
-                    using (var cert = selected[0])
-                    using (var key = cert.GetECDsaPrivateKey() as ECDsaCng)
-                    {
-                        Validate(value);
-                        if (!IsProtected(key))
-                            throw new InvalidOperationException("A credencial deve usar uma chave protegida por TPM ou smart card.");
-                        var signature = key.SignData(Encoding.ASCII.GetBytes(value), HashAlgorithmName.SHA256);
-                        if (signature.Length != 64)
-                            throw new InvalidOperationException("Formato de assinatura incompatível.");
-                        response.Text = "LSR1." + Base64Url(cert.RawData) + "." + Base64Url(signature);
-                        status.Text = "Cole a resposta na sessão SSH que exibiu o desafio.";
-                    }
-                }
-                finally
-                {
-                    foreach (var cert in eligible)
-                        cert.Dispose();
-                }
+                response.Text = proof;
+                status.Text = "Cole a resposta na sessão SSH que exibiu o desafio.";
             }
         }
         catch (InvalidOperationException error)
@@ -134,6 +121,63 @@ internal sealed class SupportTool : Form
         catch (CryptographicException)
         {
             status.Text = "Falha ao usar a credencial. Verifique o token, PIN ou provisionamento.";
+        }
+    }
+
+    private static string GenerateResponse(string value, string authorityPath, IWin32Window owner, IntPtr windowHandle)
+    {
+        string host = Validate(value);
+        var nonce = value.Split('.')[3];
+        int reference = 0;
+        foreach (char character in nonce)
+            reference = (reference * 33 + character) % 1000000;
+        using (var authority = LoadAuthority(authorityPath))
+        using (var store = new X509Store(StoreName.My, StoreLocation.CurrentUser))
+        {
+            store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+            var eligible = new X509Certificate2Collection();
+            foreach (var cert in store.Certificates)
+            {
+                if (IsEligible(cert, authority))
+                    eligible.Add(cert);
+                else
+                    cert.Dispose();
+            }
+            try
+            {
+                if (eligible.Count == 0)
+                    throw new InvalidOperationException("Nenhuma credencial individual de suporte foi provisionada neste notebook.");
+                var cert = eligible[0];
+                if (eligible.Count > 1)
+                {
+                    var selected = X509Certificate2UI.SelectFromCollection(eligible, "Credencial Luminor",
+                        "Selecione sua credencial individual de suporte.", X509SelectionFlag.SingleSelection, windowHandle);
+                    if (selected.Count == 0)
+                        return null;
+                    cert = selected[0];
+                }
+                if (MessageBox.Show(owner,
+                    "Confira a identidade do equipamento e da credencial antes de gerar a contrachave.\n\nReferência " +
+                    reference.ToString("D6", CultureInfo.InvariantCulture) + "\n" + host + "\n\nCredencial: " +
+                    cert.GetNameInfo(X509NameType.SimpleName, false),
+                    "Confirmar equipamento", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK)
+                    return null;
+                using (var key = cert.GetECDsaPrivateKey() as ECDsaCng)
+                {
+                    Validate(value);
+                    if (!IsProtected(key))
+                        throw new InvalidOperationException("A credencial deve usar uma chave protegida por TPM ou smart card.");
+                    var signature = key.SignData(Encoding.ASCII.GetBytes(value), HashAlgorithmName.SHA256);
+                    if (signature.Length != 64)
+                        throw new InvalidOperationException("Formato de assinatura incompatível.");
+                    return "LSR1." + Base64Url(cert.RawData) + "." + Base64Url(signature);
+                }
+            }
+            finally
+            {
+                foreach (var cert in eligible)
+                    cert.Dispose();
+            }
         }
     }
 
@@ -150,9 +194,8 @@ internal sealed class SupportTool : Form
         return match.Groups[1].Value;
     }
 
-    private static X509Certificate2 LoadAuthority()
+    private static X509Certificate2 LoadAuthority(string path)
     {
-        string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "authority.cer");
         if (!File.Exists(path))
             throw new InvalidOperationException("A autoridade de suporte não foi instalada.");
         return new X509Certificate2(path);
