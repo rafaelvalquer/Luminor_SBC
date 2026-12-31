@@ -3,15 +3,22 @@
 set -euo pipefail
 umask 077
 
-release=${1:?informe o commit Git completo}
-source=$(realpath "${2:?informe o diretório do bundle verificado}")
-[[ $release =~ ^[0-9a-f]{40}$ ]]
+# luminor-capability: management-preflight-v1
+validate_management=0
+if [[ ${1:-} == --validate-management ]]; then
+    [[ $# == 1 ]]
+    validate_management=1
+else
+    release=${1:?informe o commit Git completo}
+    source=$(realpath "${2:?informe o diretório do bundle verificado}")
+    [[ $release =~ ^[0-9a-f]{40}$ ]]
+fi
 [[ $EUID == 0 ]]
 [[ $(uname -m) == x86_64 ]]
 root=/opt/luminor/sbc/alpha
 config=/etc/luminor/sbc/alpha
 state=/var/lib/luminor-sbc-alpha
-destination=$root/releases/$release
+destination=$root/releases/${release:-}
 cluster=postgresql@17-main.service
 api=luminor-sbc-api.service
 agent=luminor-sbc-agent.service
@@ -24,8 +31,10 @@ socket=/var/run/postgresql
 db=luminor_alpha
 role=luminor_alpha_api
 
-exec 8>/run/lock/luminor-sbc-alpha-install.lock
-flock -n 8 || { echo 'Outra instalacao Alpha esta em andamento.' >&2; exit 69; }
+if ((!validate_management)); then
+    exec 8>/run/lock/luminor-sbc-alpha-install.lock
+    flock -n 8 || { echo 'Outra instalacao Alpha esta em andamento.' >&2; exit 69; }
+fi
 management_env=$config/management.env
 management_address=${LUMINOR_ALPHA_MANAGEMENT_ADDRESS:-}
 activation_source=${LUMINOR_ALPHA_ACTIVATION_SOURCE:-}
@@ -49,26 +58,68 @@ if [[ -e $management_env || -L $management_env ]]; then
     management_address=$retained_address
     activation_source=$retained_source
 fi
-if [[ $management_address || $activation_source ]]; then
-    python3 - "$management_address" "$activation_source" <<'PY'
+previous=$(readlink "$root/current" || :)
+discover_management=0
+if [[ ! $management_address && ! $activation_source && ! $previous &&
+      ! -e $management_env && ! -e $config/db-url && ! ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]]; then
+    discover_management=1
+fi
+if [[ $management_address || $activation_source ]] || ((discover_management)); then
+    management=$(python3 - "$management_address" "$activation_source" "$discover_management" <<'PY'
 import ipaddress
+import json
+import subprocess
 import sys
 
-try:
-    local, source = map(ipaddress.IPv4Address, sys.argv[1:])
-except ipaddress.AddressValueError:
-    raise SystemExit("Informe os IPv4 privados da interface de gestão e da estação de ativação.")
+address, source, discover = sys.argv[1:]
 private = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
-if local == source or not all(any(address in network for network in private) for address in (local, source)):
-    raise SystemExit("Gestão e ativação exigem IPv4 privados distintos.")
+
+
+def is_private(address):
+    return any(address in network for network in private)
+
+
+def is_public(address):
+    return address.is_global and not address.is_multicast and not address.is_reserved
+
+
+interfaces = json.loads(subprocess.check_output(["ip", "-j", "-4", "address", "show", "up"]))
+assigned = {
+    ipaddress.IPv4Address(details["local"])
+    for interface in interfaces
+    for details in interface.get("addr_info", [])
+    if details.get("family") == "inet" and details.get("scope") == "global"
+}
+if discover == "1":
+    public = {ip for ip in assigned if is_public(ip)}
+    if not public:
+        sys.exit(0)
+    if len(public) != 1:
+        sys.exit("Há vários IPv4 públicos. Informe LUMINOR_ALPHA_MANAGEMENT_ADDRESS.")
+    address = str(public.pop())
+try:
+    listener = ipaddress.IPv4Address(address)
+except ipaddress.AddressValueError:
+    sys.exit("Informe um IPv4 para LUMINOR_ALPHA_MANAGEMENT_ADDRESS.")
+if not (is_public(listener) or is_private(listener)) or listener not in assigned:
+    sys.exit("O IPv4 de gestão precisa estar atribuído a uma interface ativa.")
+if not source and is_public(listener):
+    source = "any"
+if source != "any":
+    try:
+        client = ipaddress.IPv4Address(source)
+    except ipaddress.AddressValueError:
+        sys.exit("Informe o IPv4 privado da estação de ativação ou use any para ativação por HTTPS.")
+    if not is_private(client) or client == listener:
+        sys.exit("A estação de ativação precisa ter um IPv4 privado distinto.")
+print(listener, source)
 PY
-    if ! ip -4 -o addr show | awk '{split($4,address,"/"); print address[1]}' |
-        grep -Fx "$management_address" >/dev/null; then
-        echo 'O endereço de gestão precisa estar configurado numa interface local.' >&2
-        exit 69
+    )
+    if [[ $management ]]; then
+        read -r management_address activation_source <<<"$management"
     fi
 fi
-previous=$(readlink "$root/current" || :)
+if ((validate_management)); then exit 0; fi
 if [[ ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]]; then
     if [[ ! $LUMINOR_ALPHA_EXPECT_CURRENT =~ ^releases/[0-9a-f]{40}$ ||
           $previous != "$LUMINOR_ALPHA_EXPECT_CURRENT" ]]; then
@@ -852,10 +903,15 @@ if [[ $management_address ]]; then
     printf '%s\n' "Console de gestão: https://$management_address:8080" \
         "Certificado público: $config/management-cert.pem"
     if [[ $(psql -At --dbname="$db" -c 'SELECT count(*) FROM luminor.users WHERE password_change_required') != 0 ]]; then
-        printf '%s\n' "Ativação pendente a partir de $activation_source. Código de ativação em $config/initial-activation-code."
+        if [[ $activation_source == any ]]; then
+            printf '%s\n' "Ativação pendente por HTTPS. Código de ativação em $config/initial-activation-code."
+        else
+            printf '%s\n' "Ativação pendente a partir de $activation_source. Código de ativação em $config/initial-activation-code."
+        fi
     fi
 else
     [[ $listeners == 127.0.0.1:8080 ]]
+    printf '%s\n' 'Console local: http://127.0.0.1:8080/'
 fi
 if ((ng_identity_runtime || registrant)); then
     ng_identity_smoke

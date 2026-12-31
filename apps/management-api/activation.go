@@ -22,6 +22,7 @@ import (
 type activationPolicy struct {
 	codeDigest [sha256.Size]byte
 	source     netip.Addr
+	anySource  bool
 }
 
 type managementTLS struct {
@@ -35,11 +36,17 @@ func loadManagementTLS(directory, address, source string) (managementTLS, error)
 	if address == "" && source == "" {
 		return managementTLS{}, nil
 	}
-	listenIP, listenErr := netip.ParseAddr(address)
-	sourceIP, sourceErr := netip.ParseAddr(source)
-	if listenErr != nil || sourceErr != nil || !managementIP(listenIP) || !managementIP(sourceIP) ||
-		listenIP == sourceIP || directory == "" {
-		return managementTLS{}, errors.New("management requires explicit listener and client IPv4 addresses")
+	listenIP, err := netip.ParseAddr(address)
+	if err != nil || !managementIP(listenIP) || directory == "" {
+		return managementTLS{}, errors.New("management requires a concrete IPv4 listener")
+	}
+	anySource := source == "any" || (source == "" && !listenIP.IsPrivate())
+	var sourceIP netip.Addr
+	if !anySource {
+		sourceIP, err = netip.ParseAddr(source)
+		if err != nil || !managementIP(sourceIP) || !sourceIP.IsPrivate() || listenIP == sourceIP {
+			return managementTLS{}, errors.New("management requires a distinct private IPv4 activation source or any")
+		}
 	}
 	rawCode, err := os.ReadFile(filepath.Join(directory, "initial_activation_code"))
 	if err != nil {
@@ -59,21 +66,21 @@ func loadManagementTLS(directory, address, source string) (managementTLS, error)
 		address: net.JoinHostPort(listenIP.String(), "8080"),
 		cert:    filepath.Join(directory, "management_cert"),
 		key:     filepath.Join(directory, "management_key"),
-		policy:  activationPolicy{codeDigest: sha256.Sum256(code), source: sourceIP},
+		policy:  activationPolicy{codeDigest: sha256.Sum256(code), source: sourceIP, anySource: anySource},
 	}, nil
 }
 
 func managementIP(address netip.Addr) bool {
-	return address.Is4() && address.IsGlobalUnicast() && address.IsPrivate()
+	return address.Is4() && address.IsGlobalUnicast()
 }
 
 func (p activationPolicy) allowsSource(r *http.Request) bool {
-	if r.TLS == nil || !p.source.IsValid() {
+	if r.TLS == nil {
 		return false
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	actual, parseErr := netip.ParseAddr(host)
-	return err == nil && parseErr == nil && actual == p.source
+	return err == nil && parseErr == nil && actual.Is4() && (p.anySource || actual == p.source)
 }
 
 func (p activationPolicy) permitsLogin(r *http.Request, code string) bool {

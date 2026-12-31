@@ -565,6 +565,10 @@ if ! command -v python3 >/dev/null; then
         die 'input verification requires python3 before APT'
     "${apt_runner[@]}" apt-get install "${apt_options[@]}" python3
 fi
+if ((!validate_only)) && command -v ip >/dev/null &&
+   grep -Fxq '# luminor-capability: management-preflight-v1' "$work/lab/install-alpha-console.sh"; then
+    bash "$work/lab/install-alpha-console.sh" --validate-management
+fi
 python3 - "$work/alpha.tar.gz" <<'PY'
 from pathlib import PurePosixPath
 import sys
@@ -1050,4 +1054,4 @@ if ((support_bundle)); then
     bash "$work/$support_dir/install-host.sh" install "$work/$support_dir" \
         "$support_management" "$support_source" "$support_action"
 fi
-printf 'Luminor SBC v0.1.0 installed (%s). Console: http://127.0.0.1:8080/\n' "$release"
+printf 'Luminor SBC v0.1.0 installed (%s).\n' "$release"

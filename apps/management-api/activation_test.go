@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -47,6 +48,48 @@ func TestActivationPolicyRequiresTLSAndRemoteSource(t *testing.T) {
 	}
 }
 
+func TestManagementActivationSource(t *testing.T) {
+	dir := t.TempDir()
+	code := strings.Repeat("a", 64)
+	if err := os.WriteFile(filepath.Join(dir, "initial_activation_code"), []byte(code), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name, listener, source string
+		wantErr, anySource     bool
+	}{
+		{"legacy loopback", "", "", false, false},
+		{"public default", "8.8.8.8", "", false, true},
+		{"public explicit", "8.8.8.8", "any", false, true},
+		{"private explicit allow", "10.203.94.1", "any", false, true},
+		{"private with source", "10.203.94.1", "10.203.94.2", false, false},
+		{"private without source", "10.203.94.1", "", true, false},
+		{"wildcard listener", "0.0.0.0", "any", true, false},
+		{"invalid source", "8.8.8.8", "bad", true, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tls, err := loadManagementTLS(dir, tt.listener, tt.source)
+			if (err != nil) != tt.wantErr || tls.policy.anySource != tt.anySource {
+				t.Fatalf("loadManagementTLS: error %v, anySource %v", err, tls.policy.anySource)
+			}
+			if !tt.anySource {
+				return
+			}
+			for _, remote := range []string{"198.51.100.15:50001", "203.0.113.22:50002", "10.203.94.1:50003"} {
+				request := httptest.NewRequest(http.MethodPost, "https://"+tls.address, nil)
+				request.RemoteAddr = remote
+				if !tls.policy.permitsLogin(request, code) || tls.policy.permitsLogin(request, "bad") {
+					t.Fatal("HTTPS must require the activation code regardless of source")
+				}
+				request.TLS = nil
+				if tls.policy.permitsLogin(request, code) {
+					t.Fatal("activation must require TLS")
+				}
+			}
+		})
+	}
+}
+
 func TestInitialAccessWithPostgreSQL(t *testing.T) {
 	dsn := os.Getenv("LUMINOR_LAB_INITIAL_ACCESS_DSN")
 	if dsn == "" {
@@ -59,7 +102,7 @@ func TestInitialAccessWithPostgreSQL(t *testing.T) {
 	defer pool.Close()
 	store := auth.Store{Pool: pool}
 	code := strings.Repeat("a", 64)
-	policy := activationPolicy{codeDigest: sha256.Sum256([]byte(code)), source: netip.MustParseAddr("192.168.56.50")}
+	policy := activationPolicy{codeDigest: sha256.Sum256([]byte(code)), anySource: true}
 	handler := routesWithActivation(nil, store, t.Context(), scrapeCredentials{}, policy)
 	call := func(method, path, source, token, body string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(method, "https://192.168.56.20:8080/api/v1/"+path, strings.NewReader(body))
@@ -95,11 +138,11 @@ func TestInitialAccessWithPostgreSQL(t *testing.T) {
 		return session
 	}
 
-	const source = "192.168.56.50"
+	const source = "198.51.100.15"
 	check(login(source, "luminor", ""), http.StatusUnauthorized)
-	check(login("192.168.56.51", "luminor", code), http.StatusUnauthorized)
+	check(login("203.0.113.22", "luminor", strings.Repeat("b", 64)), http.StatusUnauthorized)
 	initial := readLogin(login(source, "luminor", code))
-	other := readLogin(login(source, "luminor", code))
+	other := readLogin(login("203.0.113.22", "luminor", code))
 	previous := readLogin(login(source, "luminor", code))
 	if !initial.PasswordChangeRequired || !other.PasswordChangeRequired {
 		t.Fatal("expected activation-only session")

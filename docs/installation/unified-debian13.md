@@ -736,7 +736,11 @@ sudo env LUMINOR_ALPHA_MANAGEMENT_ADDRESS=192.168.56.20 \
   bash bundle/installer/install-v0.1.sh
 ```
 
-Acrescente todos os argumentos da composição escolhida. Informe em `LUMINOR_ALPHA_MANAGEMENT_ADDRESS` o IPv4 privado já atribuído à interface de gestão do SBC e em `LUMINOR_ALPHA_ACTIVATION_SOURCE` o IPv4 privado da estação que fará o primeiro acesso. Fora desse modo, o instalador mantém o acesso em loopback e fornece a senha aleatória em `/etc/luminor/sbc/alpha/initial-admin-password`.
+Acrescente todos os argumentos da composição escolhida. Informe em `LUMINOR_ALPHA_MANAGEMENT_ADDRESS` o IPv4 atribuído à interface de gestão do SBC. Na rede privada, use em `LUMINOR_ALPHA_ACTIVATION_SOURCE` o IPv4 privado da estação que fará o primeiro acesso.
+
+Em uma instalação nova com um único IPv4 público atribuído a uma interface ativa, o instalador detecta esse endereço e abre o Console em `https://IP_PUBLICO:8080`. O primeiro acesso por HTTPS aceita conexões de qualquer origem e exige o código individual. Se houver mais de um IPv4 público, indique qual usar em `LUMINOR_ALPHA_MANAGEMENT_ADDRESS`. Para um IPv4 público informado explicitamente, omitir a origem usa o mesmo padrão. Autorize TCP 8080 no firewall do provedor e no firewall do host conforme a topologia.
+
+Em uma rede com NAT ou proxy TCP, configure o IPv4 privado de gestão. Use `LUMINOR_ALPHA_ACTIVATION_SOURCE=any` quando o ponto de entrada HTTPS deve aceitar a ativação de qualquer origem. Configure o encaminhamento de TCP 8080 e um certificado para o endereço externo antes de usar o navegador. Sem configuração explícita e sem IPv4 público local, a instalação nova mantém o acesso em loopback e fornece a senha aleatória em `/etc/luminor/sbc/alpha/initial-admin-password`. Atualizações preservam a configuração de gestão existente.
 
 No bundle com suporte SSH, informe também `LUMINOR_SUPPORT_SSH_MANAGEMENT_ADDRESS=192.168.56.20` e `LUMINOR_SUPPORT_SSH_ALLOWED_SOURCE=192.168.56.50/32` no mesmo `sudo env`, adequando os endereços à rede do cliente. O SBC instala a CA pública e o módulo de autenticação, valida a política efetiva e ativa o SSH na porta 22. Para um destino limpo de recuperação, use o endereço e a origem autorizada do destino. Consulte [a ferramenta local de contrachave](luminor-support-access.md#ferramenta-local-em-windows).
 
