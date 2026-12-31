@@ -1,6 +1,6 @@
 # Luminor SBC
 
-O Luminor SBC é um controlador de borda de sessões SIP para interligar PABXs e operadoras. A versão 0.1.0 reúne sinalização, mídia, roteamento, administração e diagnóstico em um nó Debian sem ambiente gráfico. A candidata `43a924bf` inclui as correções de segurança do OpenSIPS e do RTPengine, o inventário SIP e a fila W2 ordenada. A chamada TLS/SRTP da Standard, a transcodificação PCMU ↔ G.729 no W2 e o REGISTER passaram no Ryzen. A candidata está ativa na Hostinger e passou uma chamada PCMA com a Lightsail em enlace temporário. [Manifesto e SBOM](docs/installation/v0.1.0-qualification-report.md#composição-43a924bf-com-opensips-3611) · [Ativação e chamada](docs/installation/v0.1.0-qualification-report.md#ativação-da-candidata-na-hostinger)
+O Luminor SBC é um controlador de borda de sessões SIP para interligar PABXs e operadoras. A versão 0.1.0 reúne sinalização, mídia, roteamento, administração e diagnóstico em um nó Debian sem ambiente gráfico. A candidata `43a924bf` inclui as correções de segurança do OpenSIPS e do RTPengine, o inventário SIP e a fila W2 ordenada. A chamada TLS/SRTP da Standard, a transcodificação PCMU ↔ G.729 no W2 e o REGISTER passaram no Ryzen. A candidata está ativa na Hostinger e completou três chamadas PCMA com a Lightsail pelo WireGuard persistente. [Manifesto e SBOM](docs/installation/v0.1.0-qualification-report.md#composição-43a924bf-com-opensips-3611) · [Prova de rede](docs/installation/firewall-debian13.md#chamada-pcma-confirmada-pelo-enlace-persistente)
 
 ## Arquitetura
 
@@ -24,7 +24,7 @@ Em uma bancada isolada, confirme a rota com o simulador. Faça a chamada a parti
 
 ## Limites da candidata
 
-O aceite comercial depende da homologação na topologia de destino. A prova da ordenação RTP usa o perfil síncrono da W2. O caso combinado da P5 e os controles externos pendentes estão na matriz. Os comprovantes de licença e os SBOMs são identificados por manifesto. [Matriz de aceite](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010) · [Gates e limites](docs/development/v0.1.0-finalization.md#congelamento-de-funcionalidades-da-v010)
+A prova de rede tem o escopo Hostinger–Lightsail com o trunk de homologação. A prova da ordenação RTP usa o perfil síncrono da W2. A matriz registra o caso combinado da P5 entre os requisitos de promoção pendentes. Os comprovantes de licença e os SBOMs são identificados por manifesto. [Matriz de aceite](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010) · [Gates e limites](docs/development/v0.1.0-finalization.md#congelamento-de-funcionalidades-da-v010)
 
 ## Referências de operação
 
