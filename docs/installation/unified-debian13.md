@@ -678,6 +678,12 @@ Para verificar `c2c15fee`, use `arquivo=luminor-sbc-v0.1.0-lab.tar.gz`, `manifes
 
 Use o caminho absoluto de `luminor-standard-w2/bundle` em `--release-dir` e o digest de `bundle/SHA256SUMS` em `--manifest-sha256`. Execute o preflight com os arquivos de perfil e mídia do destino, conforme as opções da composição dual. [Instalação Standard/W2](#composição-standard-e-w2) · [Recuperação Standard/W2](restored-clean-debian13.md#restauração-da-composição-standardw2)
 
+## Pacote de recuperação do bundle 43a924bf
+
+O arquivo `luminor-sbc-v0.1.0-recuperacao-43a924bf.tar.gz` contém os utilitários verificados e o vínculo com o manifesto da instalação. Seu SHA-256 é `dc3fe06b9a67546d5d702d729b8d1580f7cb61e2f1c0f64fd8043b4ed817575b`. Após a extração, confira os dois índices conforme `LEIA-ME.md`. Para restaurar um snapshot da CLI que inclua REGISTER, use a instalação do mesmo manifesto e siga o procedimento da CLI. [Restauração em Debian limpo](restored-clean-debian13.md)
+
+Os arquivos de instalação, recuperação, fontes e SBOMs ficam em `LuminorP7Recovery:/root/luminor-p7/v010-sec2-composition.lPeKtb`. O índice `DELIVERY.SHA256SUMS` vincula os índices da distribuição e do SBOM instalado ao pacote de recuperação. O SHA-256 desse índice é `e9c2bdf2d58662f608f7e5bf063aa50e204baddabacfa4379dd100fae8f93702`.
+
 ## Executar a instalação
 
 Prepare um perfil JSON aceito pelo compilador OpenSIPS e um `rtpengine.conf` com `interface` igual ao endereço já atribuído ao host e `listen-ng = 127.0.0.1:2223`. Para uma instalação com um relay, execute a partir da raiz extraída do arquivo verificado. Para a candidata Standard/W2, use a composição descrita abaixo.
