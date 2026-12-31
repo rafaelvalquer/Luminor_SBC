@@ -23,8 +23,10 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=local go build -trimpath -buil
 cc -shared -fPIC -O2 -D_FORTIFY_SOURCE=2 -fstack-protector-strong \
     -Wl,-z,relro,-z,now -Wall -Wextra -Werror \
     -o "$out/pam_luminor_support.so" installer/support-ssh/pam_luminor_support.c -lpam
-install -m 0644 installer/support-ssh/luminor-support-sshd.pam "$out/luminor-support-sshd"
-install -m 0644 installer/support-ssh/sshd_config.example "$out/sshd_config.example"
+# Normalize Windows checkouts before hashing and matching the OpenSSH template.
+sed 's/\r$//' installer/support-ssh/luminor-support-sshd.pam >"$out/luminor-support-sshd"
+sed 's/\r$//' installer/support-ssh/sshd_config.example >"$out/sshd_config.example"
+chmod 0644 "$out/luminor-support-sshd" "$out/sshd_config.example"
 openssl x509 -in "$authority" -out "$out/authority.pem"
 
 (
