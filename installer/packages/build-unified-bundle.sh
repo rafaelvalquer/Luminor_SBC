@@ -3,7 +3,15 @@
 set -euo pipefail
 umask 077
 export LC_ALL=C
-[[ $# == 3 || $# == 4 ]] || { echo 'Usage: build-unified-bundle.sh ALPHA_TAR_GZ PACKAGE_DIR OUTPUT_DIR [REGISTRANT_SOURCE_TAR_GZ]' >&2; exit 2; }
+with_support=1
+if [[ ${1:-} == --without-support-ssh ]]; then
+    with_support=0
+    shift
+fi
+[[ $# == 3 || $# == 4 ]] || {
+    echo 'Usage: build-unified-bundle.sh [--without-support-ssh] ALPHA_TAR_GZ PACKAGE_DIR OUTPUT_DIR [REGISTRANT_SOURCE_TAR_GZ]' >&2
+    exit 2
+}
 alpha=$(realpath -e -- "$1")
 packages=$(realpath -e -- "$2")
 output=$(realpath -m -- "$3")
@@ -15,6 +23,16 @@ declare -A diagnostics=()
 declare -A found=()
 core=(opensips opensips-auth-modules luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-cdr-spool luminor-sbc-sip-trace)
 tls=(opensips-tls-module opensips-tls-openssl-module opensips-tlsmgm-module)
+support_packages=()
+support_artifacts=()
+support_dir=installer/support-ssh
+if ((with_support)); then
+    support_packages=(openssh-server openssh-client openssh-sftp-server libedit2 libfido2-1 libcbor0.10
+        libwrap0 libwtmpdb0 lsb-base runit-helper libtext-charwidth-perl libtext-wrapi18n-perl sensible-utils
+        ucf libpam0g libpam-modules libpam-modules-bin libpam-runtime)
+    support_artifacts=("$support_dir/SHA256SUMS" "$support_dir/install-host.sh")
+    [[ -f $repo/$support_dir/install-host.sh && ! -L $repo/$support_dir/install-host.sh ]]
+fi
 catalog=$(tr -d '\r' <"$repo/installer/diagnostics-packages.txt")
 while IFS= read -r entry; do
     [[ $entry =~ ^([a-z0-9][a-z0-9+.-]+)\ [a-zA-Z0-9][a-zA-Z0-9+._-]+$ ]]
@@ -123,7 +141,35 @@ if ((postgres_count || $# == 4)); then
         exit 1
     fi
 fi
-if ((${#found[@]} != ${#core[@]} + ${#diagnostics[@]} + tls_count + postgres_count)); then
+for name in "${support_packages[@]}"; do
+    if [[ ! ${found[$name]+seen} ]]; then
+        printf 'Missing Debian support SSH package: %s\n' "$name" >&2
+        exit 1
+    fi
+    package=${found[$name]}
+    arch=$(dpkg-deb -f "$package" Architecture)
+    case $name in
+        lsb-base|runit-helper|libtext-wrapi18n-perl|sensible-utils|ucf|libpam-runtime) expected_arch=all ;;
+        *) expected_arch=amd64 ;;
+    esac
+    if [[ $arch != "$expected_arch" || ${package##*/} != "${name}_"*_"${arch}.deb" ]]; then
+        printf 'Invalid Debian support SSH package: %s\n' "$name" >&2
+        exit 1
+    fi
+done
+if ((with_support)); then
+    ssh_version=$(dpkg-deb -f "${found[openssh-server]}" Version)
+    for name in openssh-client openssh-sftp-server; do
+        [[ $(dpkg-deb -f "${found[$name]}" Version) == "$ssh_version" ]] ||
+            { echo 'OpenSSH server, client and SFTP versions must match' >&2; exit 1; }
+    done
+    pam_version=$(dpkg-deb -f "${found[libpam0g]}" Version)
+    for name in libpam-modules libpam-modules-bin libpam-runtime; do
+        [[ $(dpkg-deb -f "${found[$name]}" Version) == "$pam_version" ]] ||
+            { echo 'PAM package versions must match' >&2; exit 1; }
+    done
+fi
+if ((${#found[@]} != ${#core[@]} + ${#diagnostics[@]} + tls_count + postgres_count + ${#support_packages[@]})); then
     printf 'Unexpected Debian package inventory\n' >&2
     exit 1
 fi
@@ -133,6 +179,11 @@ for name in "${!diagnostics[@]}"; do
         exit 1
     fi
 done
+if ((with_support)); then
+    build_support=$(mktemp -d)
+    trap 'rm -rf -- "$build_support"' EXIT
+    bash "$repo/$support_dir/build-debian.sh" "$build_support"
+fi
 mkdir -m 0700 -- "$output"
 install -d "$output/packages" "$output/installer" "$output/lab"
 install -m 0600 -- "$alpha" "$output/alpha.tar.gz"
@@ -143,6 +194,12 @@ install -m 0755 -- "$repo/installer/install-v0.1.sh" "$repo/installer/install-te
     "$repo/installer/install.sh" "$repo/installer/preflight.sh" "$output/installer/"
 printf '%s\n' "$catalog" >"$output/installer/diagnostics-packages.txt"
 install -m 0755 -- "$repo/lab/install-alpha-console.sh" "$output/lab/"
+if ((with_support)); then
+    install -d -m 0700 "$output/$support_dir"
+    install -m 0755 -- "$build_support/luminor-support-ssh" "$repo/$support_dir/install-host.sh" "$output/$support_dir/"
+    install -m 0600 -- "$build_support/"{SHA256SUMS,pam_luminor_support.so,luminor-support-sshd,sshd_config.example,authority.pem} \
+        "$output/$support_dir/"
+fi
 if ((postgres_count)); then
     install -d -m 0700 "$output/installer/registrant"
     install -m 0600 -- "$repo/installer/registrant.py" "$output/installer/"
@@ -153,5 +210,5 @@ fi
 (cd "$output/packages" && sha256sum -- *.deb >SHA256SUMS)
 (cd "$output" && sha256sum -- alpha.tar.gz packages/SHA256SUMS installer/install.sh \
     installer/install-telemetry.sh installer/preflight.sh installer/diagnostics-packages.txt lab/install-alpha-console.sh \
-    "${registrant_artifacts[@]}" >SHA256SUMS)
+    "${registrant_artifacts[@]}" "${support_artifacts[@]}" >SHA256SUMS)
 sha256sum -- "$output/SHA256SUMS"

@@ -12,10 +12,24 @@ command -v go >/dev/null || { echo 'Go toolchain is required for binary build me
 bundle=$(realpath -e -- "$1")
 digest=$2
 out=$(realpath -m -- "$3")
+support_dir=installer/support-ssh
 (
     cd "$bundle"
     printf '%s  SHA256SUMS\n' "$digest" | sha256sum --strict --quiet -c -
     sha256sum --strict --quiet -c SHA256SUMS
+    if grep -Fxq "$support_dir/SHA256SUMS" <(cut -c67- SHA256SUMS); then
+        grep -Fxq "$support_dir/install-host.sh" <(cut -c67- SHA256SUMS)
+        cut -c67- "$support_dir/SHA256SUMS" | sort | cmp - <(
+            printf '%s\n' authority.pem luminor-support-ssh luminor-support-sshd pam_luminor_support.so sshd_config.example
+        )
+        for artifact in "$support_dir"/{SHA256SUMS,luminor-support-ssh,pam_luminor_support.so,luminor-support-sshd,sshd_config.example,authority.pem,install-host.sh}; do
+            [[ -f $artifact && ! -L $artifact ]]
+        done
+        (cd "$support_dir" && sha256sum --strict --quiet -c SHA256SUMS)
+    elif [[ -e $support_dir || -L $support_dir ]]; then
+        echo 'Support SSH files must be authenticated by the bundle manifest' >&2
+        exit 1
+    fi
     cd packages
     sha256sum --strict --quiet -c SHA256SUMS
     awk '{print $2}' SHA256SUMS | sort | cmp - <(printf '%s\n' *.deb)
@@ -42,6 +56,16 @@ for binary in "${alpha_bins[@]}"; do
     go version -m "$binary" | sed '1s|^.*/||' >"$out/go/${binary##*/}.txt"
 done
 
+if [[ -f $bundle/$support_dir/SHA256SUMS ]]; then
+    mkdir "$out/support-ssh"
+    (
+        cd "$bundle/$support_dir"
+        go version -m luminor-support-ssh >"$out/support-ssh/luminor-support-ssh.go.txt"
+        readelf -h -d -n pam_luminor_support.so >"$out/support-ssh/pam_luminor_support.elf.txt"
+        openssl x509 -in authority.pem -noout -fingerprint -sha256 >"$out/support-ssh/authority.fingerprint.txt"
+    )
+fi
+
 for deb in "$bundle/packages/"*.deb; do
     package=$(dpkg-deb -f "$deb" Package)
     [[ $package =~ ^[a-z0-9][a-z0-9+.-]+$ ]]
@@ -58,6 +82,14 @@ for deb in "$bundle/packages/"*.deb; do
                 sort -z | xargs -r -0 -I '{}' cp --parents -- '{}' "$record/"
         )
     fi
+    case $package in
+        openssh-server|openssh-sftp-server)
+            doc=$tree/usr/share/doc/$package
+            if [[ -L $doc && $(readlink -- "$doc") == openssh-client ]]; then
+                printf '%s\n' openssh-client >"$record/shared-doc-package.txt"
+            fi
+            ;;
+    esac
     if [[ -d $tree/opt/luminor/sbc/bin ]]; then
         for binary in "$tree/opt/luminor/sbc/bin/"*; do
             [[ -f $binary && ! -L $binary ]]

@@ -22,9 +22,15 @@ func openReleaseDirectory(path string) (*os.File, error) {
 }
 
 func openReleaseEntry(root *os.File, name string) (*os.File, error) {
-	directory, filename, nested := strings.Cut(name, "/")
 	fd := int(root.Fd())
-	if nested {
+	for {
+		directory, filename, nested := strings.Cut(name, "/")
+		if !nested {
+			break
+		}
+		if directory == "" || directory == "." || directory == ".." {
+			return nil, syscall.EINVAL
+		}
 		child, err := unix.Openat(fd, directory, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 		if err != nil {
 			return nil, err
@@ -32,6 +38,9 @@ func openReleaseEntry(root *os.File, name string) (*os.File, error) {
 		defer unix.Close(child)
 		fd = child
 		name = filename
+	}
+	if name == "" || name == "." || name == ".." {
+		return nil, syscall.EINVAL
 	}
 	entry, err := unix.Openat(fd, name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {

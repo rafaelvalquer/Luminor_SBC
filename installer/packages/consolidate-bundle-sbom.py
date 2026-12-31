@@ -96,6 +96,12 @@ def consolidate(bundle, inventory, expected, *, installed=None, installed_sha256
         values = {"debian:architecture": arch, "luminor:bundle:path": "packages/" + filename}
         values.update({f"debian:{k.lower()}": v for k, v in fields.items() if k not in {"Package", "Version", "Architecture"}})
         docs = {path: digest for path, digest in files.items() if path.startswith(f"debian/{name}/usr/share/doc/")}
+        shared_doc = f"debian/{name}/shared-doc-package.txt"
+        if not docs and name in {"openssh-server", "openssh-sftp-server"} and shared_doc in files:
+            client = f"deb:openssh-client:{arch}:{version}"
+            if (inventory / shared_doc).read_text().strip() == "openssh-client" and deb_refs.get("openssh-client") == client:
+                path = "debian/openssh-client/usr/share/doc/openssh-client/copyright"
+                docs = {path: files[path], shared_doc: files[shared_doc]}
         if not docs:
             raise ValueError(f"Debian package has no license evidence in the inventory: {name}")
         values["luminor:license:evidence"] = json.dumps(docs, sort_keys=True)
@@ -104,6 +110,34 @@ def consolidate(bundle, inventory, expected, *, installed=None, installed_sha256
         dependencies[release].add(ref)
     if package_names != package_files.keys():
         raise ValueError("inventory does not cover the complete .deb payload")
+
+    support_dir = "installer/support-ssh"
+    support_manifest = f"{support_dir}/SHA256SUMS"
+    support = None
+    if support_manifest in bundle_files:
+        support = "luminor:support-ssh:" + bundle_files[support_manifest]
+        support_files = manifest(bundle / support_dir)
+        if support_files.keys() != {"authority.pem", "luminor-support-ssh", "luminor-support-sshd",
+                                    "pam_luminor_support.so", "sshd_config.example"}:
+            raise ValueError("support SSH bundle has an unexpected file inventory")
+        go_record = "support-ssh/luminor-support-ssh.go.txt"
+        elf_record = "support-ssh/pam_luminor_support.elf.txt"
+        ca_record = "support-ssh/authority.fingerprint.txt"
+        values = {"luminor:go:build-info:sha256": files[go_record],
+                  "luminor:elf:build-info:sha256": files[elf_record],
+                  "luminor:support-ssh:ca:fingerprint": (inventory / ca_record).read_text().strip()}
+        components[support] = component(support, "Luminor SBC SSH support", "application",
+                                        digest=bundle_files[support_manifest], properties=values)
+        dependencies[release].add(support)
+        dependencies[support] = {deb_refs[name] for name in ("openssh-server", "libpam0g", "libpam-modules")}
+        support_files["install-host.sh"] = bundle_files[f"{support_dir}/install-host.sh"]
+        for name, digest in support_files.items():
+            path = f"{support_dir}/{name}"
+            ref = "bundle-file:" + path
+            components[ref] = component(ref, name, "file", digest=digest, properties={"luminor:bundle:path": path})
+            dependencies[support].add(ref)
+    elif any(name.startswith("support-ssh/") for name in files):
+        raise ValueError("support SSH inventory has no corresponding bundle payload")
 
     revision = (inventory / "alpha-revision.txt").read_text().strip()
     alpha = "luminor:alpha:" + revision
@@ -138,11 +172,20 @@ def consolidate(bundle, inventory, expected, *, installed=None, installed_sha256
         properties = {"go:toolchain": toolchain, "luminor:go:build-info:sha256": files[name]}
         ref = "go-binary:" + name
         components[ref] = component(ref, binary, "application", properties=properties)
-        parent = alpha if name.startswith("go/") else deb_refs[name.split("/")[1]]
+        if name.startswith("go/"):
+            parent = alpha
+        elif name.startswith("support-ssh/"):
+            if name != go_record or binary != "luminor-support-ssh":
+                raise ValueError("unexpected support SSH Go build information")
+            parent = support
+        else:
+            parent = deb_refs[name.split("/")[1]]
         dependencies.setdefault(parent, set()).add(ref)
         dependencies[ref] = set()
         if parent == alpha:
             dependencies[ref].add("alpha-file:bin/" + binary)
+        elif parent == support:
+            dependencies[ref].add(f"bundle-file:{support_dir}/{binary}")
         last = None
         for row in rows[1:]:
             kind, *fields = row.lstrip("\t").split("\t")

@@ -27,6 +27,14 @@ cd "$stage/content"
     printf '%s  SHA256SUMS\n' "$digest" | sha256sum --strict --quiet -c -
     sha256sum --strict --quiet -c SHA256SUMS
     (cd packages && sha256sum --strict --quiet -c SHA256SUMS)
+    support_dir=installer/support-ssh
+    if grep -Fxq "$support_dir/SHA256SUMS" <(cut -c67- SHA256SUMS); then
+        grep -Fxq "$support_dir/install-host.sh" <(cut -c67- SHA256SUMS)
+        cut -c67- "$support_dir/SHA256SUMS" | sort | cmp - <(
+            printf '%s\n' authority.pem luminor-support-ssh luminor-support-sshd pam_luminor_support.so sshd_config.example
+        )
+        (cd "$support_dir" && sha256sum --strict --quiet -c SHA256SUMS)
+    fi
     if ! cmp -s -- "$repo/installer/install-v0.1.sh" installer/install-v0.1.sh; then
         printf 'Installer does not match the release source\n' >&2
         exit 1
@@ -35,6 +43,9 @@ cd "$stage/content"
         printf '%s\n' SHA256SUMS installer/install-v0.1.sh
         cut -c67- SHA256SUMS
         awk '{print "packages/" $2}' packages/SHA256SUMS
+        if grep -Fxq "$support_dir/SHA256SUMS" <(cut -c67- SHA256SUMS); then
+            awk -v dir="$support_dir" '{print dir "/" $2}' "$support_dir/SHA256SUMS"
+        fi
     } | tr '\n' '\0' | sort -z | cmp - <(find . -type f -printf '%P\0' | sort -z)
 )
 

@@ -24,6 +24,9 @@ const (
 	toolkitPackageCount    = 22
 	packageManifest        = "packages/SHA256SUMS"
 	toolkitManifest        = "installer/diagnostics-packages.txt"
+	supportDirectory       = "installer/support-ssh/"
+	supportManifest        = supportDirectory + "SHA256SUMS"
+	supportInstaller       = supportDirectory + "install-host.sh"
 )
 
 var unifiedManifestEntries = []string{
@@ -32,6 +35,17 @@ var unifiedManifestEntries = []string{
 }
 var registrantManifestEntries = []string{
 	"installer/registrant.py", "installer/registrant/standard-create.sql", "installer/registrant/registrant-create.sql",
+}
+var supportManifestEntries = []string{
+	"luminor-support-ssh", "pam_luminor_support.so", "luminor-support-sshd", "sshd_config.example", "authority.pem",
+}
+var supportPackageSuffixes = map[string]string{
+	"openssh-server": "_amd64.deb", "openssh-client": "_amd64.deb", "openssh-sftp-server": "_amd64.deb",
+	"libedit2": "_amd64.deb", "libfido2-1": "_amd64.deb", "libcbor0.10": "_amd64.deb",
+	"libwrap0": "_amd64.deb", "libwtmpdb0": "_amd64.deb", "lsb-base": "_all.deb",
+	"runit-helper": "_all.deb", "libtext-charwidth-perl": "_amd64.deb", "libtext-wrapi18n-perl": "_all.deb",
+	"sensible-utils": "_all.deb", "ucf": "_all.deb", "libpam0g": "_amd64.deb",
+	"libpam-modules": "_amd64.deb", "libpam-modules-bin": "_amd64.deb", "libpam-runtime": "_all.deb",
 }
 var releasePackageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+%:~-]*\.deb$`)
 var releaseToolkitEntry = regexp.MustCompile(`^([a-z0-9][a-z0-9+.-]+) [a-zA-Z0-9][a-zA-Z0-9+._-]+$`)
@@ -55,21 +69,21 @@ func upgradeCommand(ctx, maintenanceContext context.Context, args []string, out,
 	if len(args) == 0 {
 		return dependencyCommand(ctx, "upgrade", "Informe --check ou --apply --alpha-only. Consulte --help.", args, out, errOut, asJSON)
 	}
-	const usage = "--check --release-dir DIRETÓRIO --manifest-sha256 SHA256\n" +
+	const usage = "--check --release-dir DIRETÃ“RIO --manifest-sha256 SHA256\n" +
 		"       luminorctl [--json] upgrade --apply --alpha-only --release-dir ABS --manifest-sha256 SHA256"
 	return command(ctx, "upgrade", usage, args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
 		check := flags.Bool("check", false, "conferir o manifesto e os hashes da release local")
-		apply := flags.Bool("apply", false, "executar a atualização do plano administrativo")
-		alphaOnly := flags.Bool("alpha-only", false, "manter os pacotes de configuração, sinalização e mídia")
-		release := flags.String("release-dir", "", "diretório do bundle unificado")
-		sha := flags.String("manifest-sha256", "", "SHA-256 do manifesto obtido de fonte confiável")
+		apply := flags.Bool("apply", false, "executar a atualizaÃ§Ã£o do plano administrativo")
+		alphaOnly := flags.Bool("alpha-only", false, "manter os pacotes de configuraÃ§Ã£o, sinalizaÃ§Ã£o e mÃ­dia")
+		release := flags.String("release-dir", "", "diretÃ³rio do bundle unificado")
+		sha := flags.String("manifest-sha256", "", "SHA-256 do manifesto obtido de fonte confiÃ¡vel")
 		return func(ctx context.Context, w io.Writer, jsonOutput bool) error {
 			digest, valid := releaseDigest(*sha)
 			set := make(map[string]bool)
 			flags.Visit(func(option *flag.Flag) { set[option.Name] = true })
 			if *apply {
 				if set["check"] || !*alphaOnly || !valid || !recoveryPath(*release) {
-					return usageError("informe --apply --alpha-only, --release-dir absoluto e --manifest-sha256 com 64 dígitos hexadecimais")
+					return usageError("informe --apply --alpha-only, --release-dir absoluto e --manifest-sha256 com 64 dÃ­gitos hexadecimais")
 				}
 				return executeAlphaUpgrade(maintenanceContext, w, jsonOutput, *release, digest)
 			}
@@ -77,7 +91,7 @@ func upgradeCommand(ctx, maintenanceContext context.Context, args []string, out,
 				return usageError("use --apply e --alpha-only fora do modo --check")
 			}
 			if !*check || *release == "" || !valid {
-				return usageError("informe --check, --release-dir e --manifest-sha256 com 64 dígitos hexadecimais")
+				return usageError("informe --check, --release-dir e --manifest-sha256 com 64 dÃ­gitos hexadecimais")
 			}
 			report := upgradeCheck{
 				Schema: schemaVersion, Status: "failed", Version: version,
@@ -92,7 +106,7 @@ func upgradeCommand(ctx, maintenanceContext context.Context, args []string, out,
 					return writeErr
 				}
 			} else if _, writeErr := fmt.Fprintf(w,
-				"Integridade da release: %s · arquivos verificados: %d\nCLI %s · plataforma observada: %s · executor: indisponível\n",
+				"Integridade da release: %s Â· arquivos verificados: %d\nCLI %s Â· plataforma observada: %s Â· executor: indisponÃ­vel\n",
 				report.Status, report.Verified, report.Version, report.Platform); writeErr != nil {
 				return writeErr
 			}
@@ -144,7 +158,7 @@ func releaseEntries(data []byte, count int, allowed func(string) bool) ([]releas
 		text, name, separated := strings.Cut(line, "  ")
 		sum, valid := releaseDigest(text)
 		if !separated || !valid || !allowed(name) || seen[name] {
-			return nil, errors.New("entrada inválida, inesperada ou duplicada no manifesto")
+			return nil, errors.New("entrada invÃ¡lida, inesperada ou duplicada no manifesto")
 		}
 		seen[name] = true
 		entries = append(entries, releaseEntry{name, sum})
@@ -152,7 +166,7 @@ func releaseEntries(data []byte, count int, allowed func(string) bool) ([]releas
 	return entries, nil
 }
 
-func releasePackageEntries(data []byte, toolkit map[string]bool, registrant bool) ([]releaseEntry, error) {
+func releasePackageEntries(data []byte, toolkit map[string]bool, registrant, support bool) ([]releaseEntry, error) {
 	count := bytes.Count(bytes.TrimSuffix(data, []byte("\n")), []byte("\n")) + 1
 	entries, err := releaseEntries(data, count, releasePackageName.MatchString)
 	if err != nil {
@@ -166,32 +180,43 @@ func releasePackageEntries(data []byte, toolkit map[string]bool, registrant bool
 		"libnss-systemd":           "_amd64.deb",
 	}
 	registrantCount := 0
+	supportPackages := make(map[string]bool, len(supportPackageSuffixes))
 	for _, entry := range entries {
 		name, fileVersion, _ := strings.Cut(entry.name, "_")
 		if suffix, isRegistrant := registrantPackages[name]; isRegistrant {
 			version, matches := strings.CutSuffix(fileVersion, suffix)
 			if !registrant || suffix == "" || !matches || version == "" || strings.Contains(version, "_") {
-				return nil, errors.New("pacote REGISTER inválido ou duplicado no manifesto")
+				return nil, errors.New("pacote REGISTER invÃ¡lido ou duplicado no manifesto")
 			}
 			registrantPackages[name] = ""
 			registrantCount++
 		}
+		if suffix, isSupport := supportPackageSuffixes[name]; isSupport {
+			version, matches := strings.CutSuffix(fileVersion, suffix)
+			if !support || supportPackages[name] || !matches || version == "" || strings.Contains(version, "_") {
+				return nil, errors.New("pacote de suporte SSH inválido ou duplicado no manifesto")
+			}
+			supportPackages[name] = true
+		}
 		if seen, isTLS := tls[name]; isTLS {
 			version, amd64 := strings.CutSuffix(fileVersion, "_amd64.deb")
 			if seen || !amd64 || version == "" || strings.Contains(version, "_") {
-				return nil, errors.New("módulo TLS OpenSIPS inválido ou duplicado no manifesto")
+				return nil, errors.New("mÃ³dulo TLS OpenSIPS invÃ¡lido ou duplicado no manifesto")
 			}
 			tls[name] = true
 			tlsCount++
 		}
 	}
 	if tlsCount != 0 && tlsCount != len(tls) {
-		return nil, errors.New("o manifesto deve incluir o conjunto completo de módulos TLS OpenSIPS")
+		return nil, errors.New("o manifesto deve incluir o conjunto completo de mÃ³dulos TLS OpenSIPS")
 	}
 	if registrant && registrantCount != len(registrantPackages) {
 		return nil, errors.New("o manifesto deve incluir o conjunto completo de pacotes REGISTER")
 	}
-	baseCount := count - tlsCount - registrantCount
+	if support && len(supportPackages) != len(supportPackageSuffixes) {
+		return nil, errors.New("o manifesto deve incluir o conjunto completo de pacotes de suporte SSH")
+	}
+	baseCount := count - tlsCount - registrantCount - len(supportPackages)
 	if toolkit != nil {
 		if baseCount != legacyPackageCount+len(toolkit) {
 			return nil, errors.New("quantidade inesperada de entradas no manifesto de pacotes")
@@ -200,7 +225,7 @@ func releasePackageEntries(data []byte, toolkit map[string]bool, registrant bool
 			name, _, _ := strings.Cut(entry.name, "_")
 			if seen, isTool := toolkit[name]; isTool {
 				if seen || !(strings.HasSuffix(entry.name, "_amd64.deb") || strings.HasSuffix(entry.name, "_all.deb")) {
-					return nil, errors.New("pacote de diagnóstico inválido ou duplicado no manifesto")
+					return nil, errors.New("pacote de diagnÃ³stico invÃ¡lido ou duplicado no manifesto")
 				}
 				toolkit[name] = true
 			}
@@ -221,7 +246,7 @@ func releasePackageEntries(data []byte, toolkit map[string]bool, registrant bool
 			name, _, _ := strings.Cut(entry.name, "_")
 			if seen, isTool := tools[name]; isTool {
 				if seen || !strings.HasSuffix(entry.name, "_amd64.deb") {
-					return nil, errors.New("pacote de diagnóstico inválido ou duplicado no manifesto")
+					return nil, errors.New("pacote de diagnÃ³stico invÃ¡lido ou duplicado no manifesto")
 				}
 				tools[name] = true
 			}
@@ -238,19 +263,19 @@ func readReleaseToolkit(data []byte) (map[string]bool, error) {
 	for line := range strings.SplitSeq(strings.TrimSuffix(string(data), "\n"), "\n") {
 		fields := releaseToolkitEntry.FindStringSubmatch(line)
 		if fields == nil {
-			return nil, errors.New("entrada inválida no catálogo de diagnóstico")
+			return nil, errors.New("entrada invÃ¡lida no catÃ¡logo de diagnÃ³stico")
 		}
 		if _, exists := tools[fields[1]]; exists {
-			return nil, errors.New("pacote duplicado no catálogo de diagnóstico")
+			return nil, errors.New("pacote duplicado no catÃ¡logo de diagnÃ³stico")
 		}
 		tools[fields[1]] = false
 	}
 	if len(tools) != toolkitPackageCount {
-		return nil, errors.New("quantidade inesperada de ferramentas no catálogo")
+		return nil, errors.New("quantidade inesperada de ferramentas no catÃ¡logo")
 	}
 	for _, name := range []string{"htop", "sngrep", "tcpdump", "tshark", "mtr-tiny", "sysstat", "iproute2", "curl", "openssl"} {
 		if _, found := tools[name]; !found {
-			return nil, fmt.Errorf("o catálogo de diagnóstico deve incluir %s", name)
+			return nil, fmt.Errorf("o catÃ¡logo de diagnÃ³stico deve incluir %s", name)
 		}
 	}
 	return tools, nil
@@ -266,57 +291,83 @@ func verifyUpgradeReleaseTo(ctx context.Context, directory string, expected [sha
 	}
 	root, err := openReleaseDirectory(directory)
 	if err != nil {
-		return 0, errors.New("diretório da release inacessível ou inválido")
+		return 0, errors.New("diretÃ³rio da release inacessÃ­vel ou invÃ¡lido")
 	}
 	defer root.Close()
 	manifest, err := readReleaseManifest(ctx, root, "SHA256SUMS", expected)
 	if err != nil {
 		return 0, err
 	}
-	wanted := slices.Clone(unifiedManifestEntries)
 	count := bytes.Count(bytes.TrimSuffix(manifest, []byte("\n")), []byte("\n")) + 1
-	registrant := count == len(wanted)+len(registrantManifestEntries) ||
-		count == len(wanted)+len(registrantManifestEntries)+1
-	if registrant {
-		wanted = append(wanted, registrantManifestEntries...)
-	}
-	if count == len(wanted)+1 {
-		wanted = append(wanted, toolkitManifest)
-	}
-	entries, err := releaseEntries(manifest, len(wanted), func(name string) bool {
-		return slices.Contains(wanted, name)
+	entries, err := releaseEntries(manifest, count, func(name string) bool {
+		return slices.Contains(unifiedManifestEntries, name) || slices.Contains(registrantManifestEntries, name) ||
+			name == toolkitManifest || name == supportManifest || name == supportInstaller
 	})
 	if err != nil {
 		return 0, err
 	}
-	var packages []releaseEntry
-	var toolkit map[string]bool
-	var remaining int64 = releaseArtifactSize
+	byName := make(map[string]releaseEntry, len(entries))
 	for _, entry := range entries {
-		if entry.name == toolkitManifest {
-			data, err := readReleaseManifest(ctx, root, entry.name, entry.sum)
-			if err != nil {
-				return 0, err
-			}
-			toolkit, err = readReleaseToolkit(data)
-			if err != nil {
-				return 0, err
-			}
-			break
+		byName[entry.name] = entry
+	}
+	for _, name := range unifiedManifestEntries {
+		if _, ok := byName[name]; !ok {
+			return 0, fmt.Errorf("entrada obrigatória ausente no manifesto: %s", name)
 		}
 	}
-	for _, entry := range entries {
-		if entry.name == packageManifest {
-			data, err := readReleaseManifest(ctx, root, packageManifest, entry.sum)
-			if err != nil {
-				return 0, err
-			}
-			packages, err = releasePackageEntries(data, toolkit, registrant)
-			if err != nil {
-				return 0, err
-			}
-			break
+	registrantCount := 0
+	for _, name := range registrantManifestEntries {
+		if _, ok := byName[name]; ok {
+			registrantCount++
 		}
+	}
+	registrant := registrantCount != 0
+	if registrant && registrantCount != len(registrantManifestEntries) {
+		return 0, errors.New("o manifesto deve incluir o conjunto completo de arquivos REGISTER")
+	}
+	supportIndex, support := byName[supportManifest]
+	if _, hasInstaller := byName[supportInstaller]; support != hasInstaller {
+		return 0, errors.New("o manifesto deve incluir o conjunto completo de arquivos de suporte SSH")
+	}
+	var remaining int64 = releaseArtifactSize
+	var supportFiles []releaseEntry
+	if support {
+		data, err := readReleaseManifest(ctx, root, supportIndex.name, supportIndex.sum)
+		if err != nil {
+			return 0, err
+		}
+		supportFiles, err = releaseEntries(data, len(supportManifestEntries), func(name string) bool {
+			return slices.Contains(supportManifestEntries, name)
+		})
+		if err != nil {
+			return 0, err
+		}
+		for _, entry := range supportFiles {
+			entry.name = supportDirectory + entry.name
+			if err := verifyReleaseArtifact(ctx, root, entry, &remaining); err != nil {
+				return 0, err
+			}
+		}
+	}
+	var toolkit map[string]bool
+	if entry, ok := byName[toolkitManifest]; ok {
+		data, err := readReleaseManifest(ctx, root, entry.name, entry.sum)
+		if err != nil {
+			return 0, err
+		}
+		toolkit, err = readReleaseToolkit(data)
+		if err != nil {
+			return 0, err
+		}
+	}
+	packageIndex := byName[packageManifest]
+	data, err := readReleaseManifest(ctx, root, packageIndex.name, packageIndex.sum)
+	if err != nil {
+		return 0, err
+	}
+	packages, err := releasePackageEntries(data, toolkit, registrant, support)
+	if err != nil {
+		return 0, err
 	}
 	var selected map[string]bool
 	if stage != "" {
@@ -326,7 +377,7 @@ func verifyUpgradeReleaseTo(ctx context.Context, directory string, expected [sha
 		}
 	}
 	for _, entry := range entries {
-		if entry.name == toolkitManifest || entry.name == packageManifest {
+		if entry.name == toolkitManifest || entry.name == packageManifest || entry.name == supportManifest {
 			continue
 		}
 		if entry.name == "alpha.tar.gz" && stage != "" {
@@ -350,7 +401,7 @@ func verifyUpgradeReleaseTo(ctx context.Context, directory string, expected [sha
 			return 0, err
 		}
 	}
-	return 1 + len(entries) + len(packages), ctx.Err()
+	return 1 + len(entries) + len(packages) + len(supportFiles), ctx.Err()
 }
 
 func readReleaseManifest(ctx context.Context, root *os.File, name string, expected [sha256.Size]byte) ([]byte, error) {
@@ -399,12 +450,12 @@ func copyReleaseFile(ctx context.Context, root *os.File, name string, destinatio
 	}
 	file, err := openReleaseEntry(root, name)
 	if err != nil {
-		return 0, fmt.Errorf("arquivo regular inacessível na release: %s", name)
+		return 0, fmt.Errorf("arquivo regular inacessÃ­vel na release: %s", name)
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		return 0, fmt.Errorf("entrada não regular na release: %s", name)
+		return 0, fmt.Errorf("entrada nÃ£o regular na release: %s", name)
 	}
 	if info.Size() > limit {
 		return 0, fmt.Errorf("limite de leitura da release excedido em %s", name)

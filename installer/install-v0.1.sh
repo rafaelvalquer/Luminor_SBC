@@ -160,16 +160,44 @@ if ((registrant_artifact_count)); then
     registrant_bundle=1
     release_helpers+=("${registrant_artifacts[@]}")
 fi
+support_dir=installer/support-ssh
+support_bundle=0
+support_artifacts=(luminor-support-ssh pam_luminor_support.so luminor-support-sshd sshd_config.example authority.pem)
+if grep -Fxq "$support_dir/SHA256SUMS" <(cut -c67- "$work/SHA256SUMS"); then
+    [[ $(realpath -e -- "$bundle/$support_dir") == "$bundle/$support_dir" ]] ||
+        die 'invalid support SSH artifact directory'
+    support_bundle=1
+    release_helpers+=("$support_dir/SHA256SUMS" "$support_dir/install-host.sh")
+fi
 contains_only "$work/SHA256SUMS" alpha.tar.gz packages/SHA256SUMS "${release_helpers[@]}"
 [[ ! -L $bundle/packages ]] || die 'release package directory is a symlink'
 copy_regular "$bundle/alpha.tar.gz" "$work/alpha.tar.gz"
 copy_regular "$bundle/packages/SHA256SUMS" "$work/packages/SHA256SUMS"
 mkdir "$work/installer" "$work/lab"
 if ((registrant_bundle)); then mkdir "$work/installer/registrant"; fi
+if ((support_bundle)); then mkdir "$work/$support_dir"; fi
 for script in "${release_helpers[@]}"; do
     copy_regular "$bundle/$script" "$work/$script"
 done
 (cd "$work" && sha256sum --strict --check --quiet SHA256SUMS) || die 'release artifact digest mismatch'
+if ((support_bundle)); then
+    contains_only "$work/$support_dir/SHA256SUMS" "${support_artifacts[@]}"
+    for file in "${support_artifacts[@]}"; do
+        copy_regular "$bundle/$support_dir/$file" "$work/$support_dir/$file"
+    done
+    (cd "$work/$support_dir" && sha256sum --strict --check --quiet SHA256SUMS) ||
+        die 'support SSH artifact digest mismatch'
+    support_management=${LUMINOR_SUPPORT_SSH_MANAGEMENT_ADDRESS:-}
+    support_source=${LUMINOR_SUPPORT_SSH_ALLOWED_SOURCE:-}
+    [[ $support_management && $support_source ]] ||
+        die 'support SSH requires LUMINOR_SUPPORT_SSH_MANAGEMENT_ADDRESS and LUMINOR_SUPPORT_SSH_ALLOWED_SOURCE'
+    support_action=start
+    if [[ $(dpkg-query -W -f='${db:Status-Status}' openssh-server 2>/dev/null || true) == installed ]]; then
+        support_action=reload
+    fi
+    bash "$work/$support_dir/install-host.sh" check "$work/$support_dir" \
+        "$support_management" "$support_source" "$support_action"
+fi
 declare -A package_filenames=()
 while IFS= read -r entry; do
     [[ $entry =~ ^[a-f0-9]{64}[[:space:]][[:space:]]([A-Za-z0-9][A-Za-z0-9._+%:~\-]*\.deb)$ ]] || die 'invalid package manifest entry'
@@ -189,6 +217,15 @@ for file in "$work/packages/"*.deb; do
     packages[$package]=$file
 done
 required=(opensips opensips-auth-modules luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-cdr-spool luminor-sbc-sip-trace)
+support_packages=()
+if ((support_bundle)); then
+    support_packages=(openssh-server openssh-client openssh-sftp-server libedit2 libfido2-1 libcbor0.10
+        libwrap0 libwtmpdb0 lsb-base runit-helper libtext-charwidth-perl libtext-wrapi18n-perl
+        sensible-utils ucf libpam0g libpam-modules libpam-modules-bin libpam-runtime)
+    for package in "${support_packages[@]}"; do
+        [[ ${packages[$package]+seen} ]] || die "support SSH release lacks the Debian 13 package $package"
+    done
+fi
 for package in "${required[@]}"; do [[ ${packages[$package]+seen} ]] || die "release lacks $package"; done
 registrant_packages=(opensips-postgres-module postgresql-client libnss-systemd)
 registrant_package_count=0
@@ -236,7 +273,7 @@ for package in "${diagnostics[@]}"; do
     fi
 done
 ((bundled_diagnostics == 0 || bundled_diagnostics == ${#diagnostics[@]})) || die 'release must include the complete diagnostics set'
-((${#packages[@]} == ${#required[@]} + tls_count + bundled_diagnostics + registrant_bundle)) || die 'unexpected Debian package inventory'
+((${#packages[@]} == ${#required[@]} + tls_count + bundled_diagnostics + registrant_bundle + ${#support_packages[@]})) || die 'unexpected Debian package inventory'
 ng_identity_modules=$(dpkg-deb -f "${packages[luminor-sbc-opensips-modules]}" X-Luminor-B2B-NG-Identity)
 ng_identity_config=$(dpkg-deb -f "${packages[luminor-sbc-config]}" X-Luminor-B2B-NG-Identity)
 ng_context_identity=0
@@ -496,6 +533,14 @@ if ((!toolkit)); then dependencies+=(iproute2 curl openssl); fi
 local_packages=()
 for package in "${required[@]}"; do local_packages+=("${packages[$package]}"); done
 if ((registrant_bundle)); then local_packages+=("${packages[libnss-systemd]}"); fi
+for package in "${support_packages[@]}"; do
+    installed=$(dpkg-query -W -f='${db:Status-Status}:${Version}' "$package" 2>/dev/null || true)
+    bundled_version=$(dpkg-deb -f "${packages[$package]}" Version)
+    if [[ $installed == installed:* ]] && dpkg --compare-versions "${installed#installed:}" ge "$bundled_version"; then
+        continue
+    fi
+    local_packages+=("${packages[$package]}")
+done
 if ((tls_count)); then
     for package in "${!tls_modules[@]}"; do local_packages+=("${packages[$package]}"); done
 fi
@@ -832,6 +877,10 @@ if ((toolkit)); then
         'wireshark-common wireshark-common/install-setuid boolean false' | debconf-set-selections
 fi
 "${apt_runner[@]}" apt-get install "${apt_options[@]}" "${local_packages[@]}" "${dependencies[@]}"
+if ((support_bundle)) && [[ $support_action == start ]]; then
+    # APT has configured the package, but policy-rc.d has blocked its startup.
+    systemctl disable ssh.service ssh.socket
+fi
 if ((bundled_diagnostics)); then apt-mark manual "${diagnostics[@]}"; fi
 if ((toolkit)); then
     capture_binary_permissions "${capture_programs[@]}"
@@ -996,5 +1045,9 @@ if [[ -f $work/alpha/bin/luminorctl ]]; then
 fi
 if [[ -f $work/alpha/frontend.env ]]; then
     ln -sT -- ../alpha/current/bin/luminor-config-deploy "$cli_directory/luminor-config-deploy"
+fi
+if ((support_bundle)); then
+    bash "$work/$support_dir/install-host.sh" install "$work/$support_dir" \
+        "$support_management" "$support_source" "$support_action"
 fi
 printf 'Luminor SBC v0.1.0 installed (%s). Console: http://127.0.0.1:8080/\n' "$release"
