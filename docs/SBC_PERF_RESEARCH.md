@@ -957,4 +957,4 @@ O changelog vincula a candidata congelada à prova de rede, aos índices de dist
 
 A cópia privada para publicação foi preparada com os arquivos imutáveis de `43a924bf`, índice SHA-256 e minuta. A promoção continua condicionada ao aceite da P5. As referências históricas de desempenho mantêm seu escopo original.
 
-A integração do Console 2.0 na branch de desenvolvimento não modifica as engines. Os builds e as regressões de navegador passaram. O próximo passo desta frente é verificar o pacote administrativo. As referências históricas de CPS, latência, jitter, CPU e RAM permanecem no escopo das bancadas originais.
+A integração do Console 2.0 na branch de desenvolvimento não modifica as engines. Os builds e as regressões de navegador passaram. O pacote administrativo Linux amd64 de 4d586df9 também passou a conferência do manifesto e contém os dois consoles. As referências históricas de CPS, latência, jitter, CPU e RAM permanecem no escopo das bancadas originais.

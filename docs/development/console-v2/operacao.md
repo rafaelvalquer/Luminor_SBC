@@ -64,3 +64,10 @@ Não houve homologação instalada com chamadas, áudio, disponibilidade por tru
 1. Em Debian descartável, execute os runners de `lab/` para cada cenário e passe o nome do respectivo contêiner ao Playwright. Para timeline e exportações use `verify-call-timeline-live.sh` com `LUMINOR_CALL_TIMELINE_BROWSER_CONTAINER`. Para RTCP use `verify-call-rtcp-browser.sh` com `LUMINOR_RTCP_BROWSER_CONTAINER`. Para Ladder use `verify-sip-trace-export-live.sh` com `LUMINOR_SIP_LADDER_BROWSER_CONTAINER`. Execute os respectivos `tests/*-live.spec.ts`.
 2. Durante uma chamada de controle, confira From/To e estado por perna no OpenSIPS, mídia no relay, captura em volume dedicado e downloads autorizados. Após BYE, confira drenagem, CDR e tentativas, Ladder, codec e RTCP efetivamente disponíveis. Repita com failover e compare o tráfego autorizado com o [runner de captura](../../../lab/verify-packet-capture.sh).
 3. Valide o retorno ao Alpha e a restauração do V2 na instalação descartável, conferindo a revisão e os PIDs como previsto no plano de rollback. A contagem global de chamadas lógicas continua dependente de fonte própria.
+
+
+## Integração com a base atual do SBC
+
+O merge `4d586df9` reuniu o Console 2.0 de `2f214018` e a composição `ba57c544`. A comparação Git confirmou a igualdade dos arquivos do frontend com a origem e do backend, das engines, das migrações e do instalador com a base. Os builds passaram em Node 22.17. Com a API simulada e o opt-in de roteamento, passaram 39 testes do Console 2.0 e 45 testes do Alpha. Cinco testes do Alpha com dependências externas ficaram fora da execução.
+
+O empacotador do repositório gerou `luminor-alpha-4d586df98ab564a465d18fb08a7577545415aaca.tar.gz` com Go 1.26.12 para Linux amd64. O SHA-256 do arquivo é `acd5a6bd8ed3a62f2d78e71ea16e45c5dd7e6e8c6a94dc6d68e8401a271fb94c`. As 75 entradas do manifesto conferiram. O arquivo contém a API, o Node Agent e os dois frontends. `frontend.env` seleciona o Console 2.0. Esta evidência cobre o empacotamento e a regressão local da branch de desenvolvimento.
