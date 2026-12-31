@@ -1,6 +1,6 @@
 # Estado do projeto
 
-No Ryzen, a chamada PCMA de `43a924bf` manteve RTP nos dois sentidos e encerrou durante a parada administrativa. A retomada registrou uma sessão comercial e uma tentativa. A prova do primeiro rollback segue em execução com a consulta de CDR corrigida. [Ensaio e índice](docs/installation/v0.1.0-qualification-report.md#continuidade-administrativa-no-bundle-43a924bf)
+No Ryzen, a chamada PCMA de `43a924bf` manteve RTP nos dois sentidos e encerrou durante a parada administrativa. A retomada registrou uma sessão comercial e uma tentativa. A repetição parou antes da chamada com HTTP 503 por prazo de validação do OpenSIPS. O primeiro rollback após a retomada segue pendente na candidata. [Ensaios e índices](docs/installation/v0.1.0-qualification-report.md#continuidade-administrativa-no-bundle-43a924bf)
 
 Na VM isolada da Hostinger, a troca dos pacotes Debian para `43a924bf` passou com FFmpeg 7.1.6. O retorno ao checkpoint frio de `676f10f1` recuperou os pacotes, a revisão publicada e o histórico após a troca. A etapa do Alpha segue pendente. A instalação ativa conservou o estado observado. [Ensaios e índices](docs/installation/v0.1.0-qualification-report.md#ensaio-isolado-de-migração-e-retorno)
 
