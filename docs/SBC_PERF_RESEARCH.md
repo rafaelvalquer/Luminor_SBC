@@ -952,3 +952,5 @@ O proprietário aceitou a rede de homologação Hostinger–Lightsail após as p
 A simulação local de promoção preservou o histórico da feature e a árvore da candidata, com a main apta a avançar por ancestralidade. O aceite da P5 permanece como condição para a promoção. A simulação conserva as referências históricas de desempenho.
 
 O changelog vincula a candidata congelada à prova de rede, aos índices de distribuição e à pendência da P5. Nenhuma medição de desempenho foi realizada nesta etapa. As referências históricas e o próximo passo de homologação permanecem registrados acima.
+
+A cópia privada para publicação foi preparada com os arquivos imutáveis de `43a924bf`, índice SHA-256 e minuta. A promoção continua condicionada ao aceite da P5. As referências históricas de desempenho mantêm seu escopo original.
