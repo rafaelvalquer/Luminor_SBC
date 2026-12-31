@@ -1,6 +1,6 @@
-import { X509Certificate } from 'node:crypto';
+import { createPrivateKey, X509Certificate } from 'node:crypto';
 import { validateChallenge, validateResponse } from './contract.mjs';
-import { createIdentity, readCookie, sessionCookie, sessionHeader } from './identity.mjs';
+import { createIdentity, signAssertion } from './identity.mjs';
 
 const headers = {
   'cache-control': 'no-store',
@@ -9,12 +9,9 @@ const headers = {
   'x-content-type-options': 'nosniff',
 };
 const routes = new Map([
-  ['/api/support/login', 'GET'],
-  ['/api/support/callback', 'GET'],
   ['/api/support/session', 'GET'],
   ['/api/support/response', 'POST'],
   ['/api/support/installer', 'POST'],
-  ['/api/support/logout', 'POST'],
 ]);
 
 function requireValue(env, key) {
@@ -36,32 +33,21 @@ function requireOrigin(env, key) {
   return url.origin;
 }
 
-export function readConfig(env) {
+function readGatewayConfig(env, origin) {
   const authority = new X509Certificate(requireValue(env, 'SUPPORT_CA_PEM'));
   if (!authority.ca) throw new Error('CA inválida');
 
-  const issuer = requireValue(env, 'SUPPORT_OIDC_ISSUER');
-  httpsURL(issuer);
-  const requireMfa = env.SUPPORT_OIDC_REQUIRE_MFA ?? "0";
-  if (!["0", "1"].includes(requireMfa)) throw new Error("Política MFA inválida");
-  const scope = env.SUPPORT_OIDC_SCOPE?.trim() || 'openid';
-  if (!scope.split(/\s+/).includes('openid')) throw new Error('Escopo inválido');
-
   const gatewayToken = requireValue(env, 'SUPPORT_GATEWAY_TOKEN');
   if (gatewayToken.length < 32) throw new Error('Credencial de integração inválida');
+  const bridgeKey = createPrivateKey(requireValue(env, 'SUPPORT_BRIDGE_PRIVATE_KEY'));
+  if (bridgeKey.asymmetricKeyType !== 'ed25519') throw new Error('Chave da integração inválida');
 
   return {
-    origin: requireOrigin(env, 'SUPPORT_ORIGIN'),
+    origin,
     gatewayOrigin: requireOrigin(env, 'SUPPORT_GATEWAY_ORIGIN'),
     installerOrigin: requireOrigin(env, 'SUPPORT_INSTALLER_ORIGIN'),
-    issuer,
-    clientId: requireValue(env, 'SUPPORT_OIDC_CLIENT_ID'),
-    clientSecret: requireValue(env, 'SUPPORT_OIDC_CLIENT_SECRET'),
-    groupClaim: env.SUPPORT_OIDC_GROUP_CLAIM?.trim() || 'groups',
-    group: requireValue(env, 'SUPPORT_OIDC_GROUP'),
-    requireMfa: requireMfa === "1",
     gatewayToken,
-    scope,
+    bridgeKey,
     authority,
   };
 }
@@ -72,12 +58,6 @@ function json(data, status = 200, extraHeaders) {
 
 function failure(message, status, extraHeaders) {
   return json({ error: message }, status, extraHeaders);
-}
-
-function redirect(location, cookies = []) {
-  const response = new Response(null, { status: 303, headers: { ...headers, location } });
-  for (const cookie of cookies) response.headers.append('set-cookie', cookie);
-  return response;
 }
 
 async function boundedJSON(message, maximum) {
@@ -125,20 +105,22 @@ function installerTicket(data, config, now) {
 export function createHandler({
   env = process.env,
   fetchGateway = fetch,
-  identityFactory = createIdentity,
+  identity = createIdentity(),
   now = Date.now,
 } = {}) {
-  let runtime;
+  let origin;
+  let config;
 
-  async function gateway(config, route, idToken, payload) {
-    const response = await fetchGateway(config.gatewayOrigin + route, {
+  async function gateway(operation, subject, challenge) {
+    const assertion = await signAssertion(config, subject, operation, challenge, now());
+    const response = await fetchGateway(config.gatewayOrigin + '/v1/' + operation, {
       method: 'POST',
       headers: {
         authorization: 'Bearer ' + config.gatewayToken,
         'content-type': 'application/json',
         accept: 'application/json',
       },
-      body: JSON.stringify({ id_token: idToken, ...payload }),
+      body: JSON.stringify({ assertion, challenge }),
       redirect: 'error',
       signal: AbortSignal.timeout(7000),
     });
@@ -156,47 +138,34 @@ export function createHandler({
     if (request.method !== method) return failure('Método não permitido.', 405, { allow: method });
 
     try {
-      if (!runtime) {
-        const config = readConfig(env);
-        runtime = { config, identity: identityFactory(config) };
-      }
+      origin ??= requireOrigin(env, env.SUPPORT_ORIGIN ? 'SUPPORT_ORIGIN' : 'URL');
     } catch {
       return failure('Portal ainda não configurado.', 503);
     }
-    const { config, identity } = runtime;
-    if (url.origin !== config.origin) return failure('Acesso recusado.', 403);
-    if (method === 'POST' && request.headers.get('origin') !== config.origin) {
+
+    if (url.origin !== origin) return failure('Acesso recusado.', 403);
+    if (method === 'POST' && request.headers.get('origin') !== origin) {
       return failure('Origem não autorizada.', 403);
     }
-    if (url.pathname === '/api/support/login') {
-      try {
-        const { location, cookie } = await identity.start();
-        return redirect(location, [cookie]);
-      } catch {
-        return failure('O provedor de identidade está indisponível.', 503);
-      }
-    }
-    if (url.pathname === '/api/support/callback') {
-      try {
-        return redirect('/', await identity.finish(request));
-      } catch {
-        return redirect('/?acesso=recusado');
-      }
-    }
-    if (url.pathname === '/api/support/logout') {
-      return json({ ok: true }, 200, { 'set-cookie': sessionHeader('', 0) });
-    }
 
-    const token = readCookie(request, sessionCookie);
+    let subject;
     try {
-      await identity.authenticate(token);
+      subject = await identity.authorize();
     } catch {
-      return failure('Entre com uma conta autorizada da Luminor.', 401);
+      return failure('Não foi possível verificar a autorização da conta.', 403);
     }
+    if (!subject) return failure('Entre com uma conta autorizada da Luminor.', 401);
     if (url.pathname === '/api/support/session') return json({ authorized: true });
 
+    try {
+      config ??= readGatewayConfig(env, origin);
+    } catch {
+      return failure('O serviço de contrachave e download ainda não foi configurado.', 503);
+    }
+
+    const operation = url.pathname === '/api/support/response' ? 'response' : 'installer-ticket';
     let challenge;
-    if (url.pathname === '/api/support/response') {
+    if (operation === 'response') {
       try {
         ({ challenge } = await boundedJSON(request, 256));
         validateChallenge(challenge, now());
@@ -206,16 +175,13 @@ export function createHandler({
     }
 
     try {
-      if (url.pathname === '/api/support/response') {
-        const data = await gateway(config, '/v1/response', token, { challenge });
-        if (!data) return failure('Solicitação recusada pelo serviço de suporte.', 403);
+      const data = await gateway(operation, subject, challenge);
+      if (!data) return failure('Solicitação recusada pelo serviço de suporte.', 403);
+      if (operation === 'response') {
         validateChallenge(challenge, now());
         validateResponse(data.response, challenge, config.authority, now());
         return json({ response: data.response });
       }
-
-      const data = await gateway(config, '/v1/installer-ticket', token, {});
-      if (!data) return failure('Solicitação recusada pelo serviço de suporte.', 403);
       return json(installerTicket(data, config, now()));
     } catch {
       return failure('O serviço de suporte não entregou um resultado válido. Tente novamente.', 502);

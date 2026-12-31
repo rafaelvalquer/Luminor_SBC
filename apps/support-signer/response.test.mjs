@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign, verify } from 'node:crypto';
-import { authorizedSubject, formatResponse, validateChallenge } from './response.mjs';
+import { formatResponse, validateChallenge } from './response.mjs';
 
 const now = 1798720000000;
 const prefix = 'LSC1.' + 'b'.repeat(64) + '.';
@@ -29,24 +29,4 @@ test('converte assinatura DER do KMS para P1363 e recusa outra chave', () => {
   assert.equal(verify('sha256', message, { key: key.publicKey, dsaEncoding: 'ieee-p1363' }, signature), true);
   assert.throws(() => formatResponse(challenge + 'A', cert, der), /incompatível/);
   assert.throws(() => formatResponse(challenge, { ...cert, raw: Buffer.alloc(700) }, der), /longa demais/);
-});
-
-
-test('rejeita audiência adicional, ausência de MFA e técnico fora da autorização', () => {
-  const config = { clientId: 'support', group: 'staff', groupClaim: 'teams', requireMfa: true, operators: { tech: {} } };
-  const claim = { sub: 'tech', aud: ['support'], auth_time: now / 1000, amr: ['mfa'], teams: ['staff'] };
-  assert.equal(authorizedSubject(claim, config, now), 'tech');
-  const noMfa = { ...config, requireMfa: false };
-  assert.equal(authorizedSubject({ ...claim, amr: ['pwd'] }, noMfa, now), 'tech');
-  assert.throws(() => authorizedSubject({ ...claim, amr: ['pwd'], sub: 'unregistered' }, noMfa, now), /não autorizado/);
-  for (const change of [
-    { aud: ['support', 'other'], azp: 'support' },
-    { azp: 'other' },
-    { amr: ['pwd'] },
-    { teams: ['other'] },
-    { sub: 'unregistered' },
-    { auth_time: now / 1000 - 600 },
-  ]) {
-    assert.throws(() => authorizedSubject({ ...claim, ...change }, config, now), /não autorizado/);
-  }
 });

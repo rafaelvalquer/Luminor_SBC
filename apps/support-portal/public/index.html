@@ -16,7 +16,26 @@
 
       <section id="login" hidden>
         <p>Entre com sua conta Luminor para gerar a contrachave ou baixar a ferramenta offline.</p>
-        <a class="button" href="/api/support/login">Entrar com a conta Luminor</a>
+        <form id="login-form">
+          <label for="email">E-mail</label>
+          <input id="email" name="email" type="email" required maxlength="254" autocomplete="username">
+          <label for="password">Senha</label>
+          <input id="password" name="password" type="password" required maxlength="1024" autocomplete="current-password">
+          <button id="login-submit" type="submit">Entrar</button>
+          <button id="recover" type="button" class="secondary">Recuperar senha</button>
+        </form>
+      </section>
+
+      <section id="set-password" hidden>
+        <h2 id="set-password-title">Defina sua senha</h2>
+        <form id="set-password-form">
+          <label for="new-password">Nova senha</label>
+          <input id="new-password" name="password" type="password" required minlength="12" maxlength="1024"
+            autocomplete="new-password" aria-describedby="new-password-hint">
+          <p id="new-password-hint">Use pelo menos 12 caracteres.</p>
+          <button id="set-password-submit" type="submit">Salvar senha e entrar</button>
+          <button id="return-login" type="button" class="secondary">Voltar</button>
+        </form>
       </section>
 
       <section id="workspace" hidden>

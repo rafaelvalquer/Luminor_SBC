@@ -1,11 +1,12 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { importSPKI } from 'jose';
 import { KMSClient, SignCommand } from '@aws-sdk/client-kms';
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { authorizedSubject, formatResponse, parseCertificate, validateChallenge } from './response.mjs';
+import { formatResponse, parseCertificate, validateChallenge } from './response.mjs';
+import { createBridgeAuthorizer } from './identity.mjs';
 
 const uri = process.env.SUPPORT_SIGNER_CONFIG;
 const secret = process.env.SUPPORT_GATEWAY_TOKEN ?? '';
@@ -18,16 +19,15 @@ function https(value) {
   return url;
 }
 
-https(config.issuer);
-const jwks = createRemoteJWKSet(https(config.jwks));
-if ((config.requireMfa !== undefined && typeof config.requireMfa !== "boolean") ||
-    !config.region || !config.clientId || !config.group || !config.operators ||
+if (https(config.portalOrigin).origin !== config.portalOrigin || !config.identityBridgeKey ||
+    !config.region || !config.operators ||
     !config.artifact?.bucket || !config.artifact.key || !config.artifact.version ||
     !/^[0-9a-f]{64}$/.test(config.artifact.sha256)) {
   throw new Error('Configuração incompleta do gateway');
 }
 const artifactOrigin = https(config.artifact.origin).origin;
 const authority = readFileSync(config.authority);
+const bridge = createBridgeAuthorizer(config, await importSPKI(readFileSync(config.identityBridgeKey, 'utf8'), 'EdDSA'));
 const kms = new KMSClient({ region: config.region, maxAttempts: 1 });
 const s3 = new S3Client({ region: config.region, maxAttempts: 1 });
 const expectedSecret = createHash('sha256').update('Bearer ' + secret).digest();
@@ -47,15 +47,6 @@ async function payload(req) {
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-}
-
-async function authenticate(token) {
-  if (typeof token !== 'string') throw new Error('Credencial ausente');
-  const { payload: user } = await jwtVerify(token, jwks, {
-    issuer: config.issuer, audience: config.clientId, algorithms: ['RS256'],
-    maxTokenAge: '10 min', requiredClaims: ['sub', 'iat', 'exp', 'auth_time']
-  });
-  return authorizedSubject(user, config);
 }
 
 async function sign(subject, challenge) {
@@ -99,7 +90,11 @@ const server = createServer({ requestTimeout: 8000, headersTimeout: 5000 }, asyn
   let subject;
   try {
     body = await payload(req);
-    subject = await authenticate(body.id_token);
+    const operation = req.url === '/v1/response' ? 'response' : 'installer-ticket';
+    if (operation === 'response' && !validateChallenge(body.challenge)) {
+      return reply(res, 400, { error: 'Desafio inválido' });
+    }
+    subject = await bridge(body.assertion, operation, body.challenge);
   } catch {
     return reply(res, 403, { error: 'Acesso negado' });
   }
@@ -110,7 +105,6 @@ const server = createServer({ requestTimeout: 8000, headersTimeout: 5000 }, asyn
   recentRequests.set(rateKey, Date.now());
   try {
     if (req.url === '/v1/installer-ticket') return reply(res, 200, await installer(subject));
-    if (!validateChallenge(body.challenge)) return reply(res, 400, { error: 'Desafio inválido' });
     return reply(res, 200, await sign(subject, body.challenge));
   } catch {
     console.error(JSON.stringify({ event: 'support.operation_failed', subject }));

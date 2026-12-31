@@ -42,7 +42,9 @@ h1 { margin-bottom: 0; font-size: 1.75rem; }
 h2 { font-size: 1.2rem; }
 p { color: var(--muted); line-height: 1.5; }
 label { display: block; margin-bottom: 0.5rem; font-weight: 600; }
-textarea {
+textarea,
+input[type='email'],
+input[type='password'] {
   display: block;
   width: 100%;
   padding: 0.7rem;
@@ -50,9 +52,9 @@ textarea {
   border-radius: 0.5rem;
   background: var(--background);
   color: var(--text);
-  resize: vertical;
+
   font: 0.92rem/1.5 ui-monospace, Consolas, monospace;
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.75rem;
 }
 
 .check {
@@ -63,7 +65,7 @@ textarea {
   font-weight: 400;
 }
 
-button, .button {
+button {
   display: inline-block;
   max-width: 100%;
   padding: 0.65rem 0.85rem;
@@ -98,3 +100,6 @@ button:disabled { cursor: wait; opacity: 0.65; }
   overflow-wrap: anywhere;
 }
 #target dd:last-child { margin-bottom: 0; }
+
+textarea { resize: vertical; }
+#login-form button, #set-password-form button { margin: 0.25rem 0.25rem 0 0; }
