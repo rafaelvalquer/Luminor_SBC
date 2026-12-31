@@ -2,7 +2,7 @@
 
 No Ryzen, a chamada PCMA de `43a924bf` manteve RTP nos dois sentidos e encerrou durante a parada administrativa. A retomada registrou uma sessão comercial e uma tentativa. A prova do primeiro rollback segue em execução com a consulta de CDR corrigida. [Ensaio e índice](docs/installation/v0.1.0-qualification-report.md#continuidade-administrativa-no-bundle-43a924bf)
 
-Na VM isolada da Hostinger, o retorno ao checkpoint frio de `676f10f1` preservou os pacotes, a revisão publicada e o histórico. A tentativa de ida parou antes de instalar pacotes porque a imagem da VM ainda usava FFmpeg 7.1.5. A instalação ativa usa 7.1.6 e conservou o estado observado. [Ensaio e índice](docs/installation/v0.1.0-qualification-report.md#ensaio-isolado-de-migração-e-retorno)
+Na VM isolada da Hostinger, a troca dos pacotes Debian para `43a924bf` passou com FFmpeg 7.1.6. O retorno ao checkpoint frio de `676f10f1` recuperou os pacotes, a revisão publicada e o histórico após a troca. A etapa do Alpha segue pendente. A instalação ativa conservou o estado observado. [Ensaios e índices](docs/installation/v0.1.0-qualification-report.md#ensaio-isolado-de-migração-e-retorno)
 
 O Call Intelligence, o SIP Ladder, o Routing Trace e o Health Intelligence de `43a924bf` passaram pela API instalada no Ryzen. O histórico correlacionou uma chamada encerrada com SIP 200, uma tentativa e dez mensagens Ladder. A API recusou acessos anônimo e com sessão revogada. [Ensaio e índice](docs/installation/v0.1.0-qualification-report.md#call-intelligence-e-health-intelligence-no-bundle-43a924bf)
 
