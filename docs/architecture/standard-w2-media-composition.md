@@ -1,6 +1,6 @@
 # Composição da mídia Standard e W2
 
-Proposta para a candidata seguinte à W2 v5. A [prova atual](../installation/v0.1.0-qualification-report.md#protótipo-standard-e-w2-no-mesmo-opensips) cobre uma renegociação SRTP no protótipo e parte da regressão W2. A instalação da composição ainda precisa ser qualificada.
+A candidata `43a924bf` instala o OpenSIPS 3.6.11 LTS e os relays Standard e W2 no mesmo nó Debian 13. O Standard opera em passagem direta para o perfil seguro ensaiado. A W2 atende os perfis de transcodificação e mantém o modo fixado no contexto do diálogo. As provas instaladas confirmam a chamada PCMA com TLS/SRTP na Standard e PCMU ↔ G.729 com RTCP bilateral e ordenação no perfil síncrono W2. A composição está ativa na Hostinger. [Instalação e pacotes](../installation/unified-debian13.md#composição-standard-e-w2) · [Provas Standard/W2](../installation/v0.1.0-qualification-report.md#síntese-da-candidata-43a924bf)
 
 ## Seleção e propriedade da sessão
 
@@ -12,7 +12,9 @@ O contexto da sessão mantém modo, set, nó e identidade técnica a partir da p
 
 `--w2-standard-affinity` é o nome usado pelo Node Agent. O modo exige a seleção explícita `LUMINOR_W2_STANDARD_AFFINITY=1`, W2 diferido, identidade NG e negotiated-v5. Compilação, simulação e prévias usam a mesma opção. O launcher valida o marcador, o set, os sockets NG e a presença da guarda de seleção antes de usar o artefato. Na partida, também confere o trio instalado e exige os dois serviços prontos. O instalador precisa aplicar a mesma seleção a sinalização, agent, deploy e recuperação.
 
-`--w2-standard-draft` emite o artefato de laboratório com `--negotiated-v5` e `--ng-context-identity`. A seleção usa o perfil efetivo após o roteamento. Perfis com uma ou duas pernas SDES pedem Standard e precisam declarar os codecs, mantendo o áudio e o DTMF em passagem direta. Perfis RTP preservam W2 para a transcodificação. O retry aciona o relay pelo contexto B2B com set fixado. O marcador `w2-standard-affinity-v1` exige suporte no launcher e nos módulos, ainda pendente no pacote distribuído. As provas em VM precisam cobrir mídia mista e retry por 503 no set original.
+`--w2-standard-draft` emite o artefato de laboratório com `--negotiated-v5` e `--ng-context-identity`. A seleção instalada usa o perfil efetivo após o roteamento. Perfis com uma ou duas pernas SDES pedem Standard e precisam declarar os codecs, mantendo o áudio e o DTMF em passagem direta. Perfis RTP preservam W2 para a transcodificação. O retry aciona o relay pelo contexto B2B com set fixado. O marcador `w2-standard-affinity-v1` vincula o launcher aos módulos dos pacotes distribuídos.
+
+#### Evolução da afinidade Standard/W2
 
 A fixture `LuminorP7Recovery:/root/luminor-p7/v010-w2-standard-compiled-profile.yzDds0T9` aplica o renderizador do compilador a partir do perfil publicado e prepara a validação com `opensips -C` e os módulos v3. O índice de scripts tem SHA-256 `80cd9f748cabed80cf67e8e5877f31d36907017c85cd02959a8252f9c980485b`. A VM aguarda a prova de rollback na fila do Ryzen.
 

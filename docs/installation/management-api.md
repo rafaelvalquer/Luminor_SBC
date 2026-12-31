@@ -1,6 +1,10 @@
-# API de diagnóstico
+# API administrativa e de diagnóstico
 
-Compile em um host de build com Go 1.24 ou compatível:
+O instalador unificado de `43a924bf` provisiona a API, o Node Agent, o Console 2.0 e o banco PostgreSQL. A unidade `luminor-sbc-api.service` usa o binário selecionado por `/opt/luminor/sbc/alpha/current` e escuta em `127.0.0.1:8080`. O systemd entrega `db_url` e `totp_key` a partir dos arquivos protegidos `/etc/luminor/sbc/alpha/db-url` e `/etc/luminor/sbc/alpha/totp-key`. Para administração remota, use o túnel SSH descrito no manual. [Instalação e acesso ao nó](unified-debian13.md#acesso-ao-nó)
+
+## Instalação manual para desenvolvimento
+
+Para compilar fora do pacote distribuído, use a versão Go de `go.mod`:
 
 ```bash
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
@@ -12,6 +16,8 @@ Na VM Debian 13, instale o binário em `/opt/luminor/sbc/bin/luminor-management-
 Prepare o [banco de identidade](identity-postgresql.md) e o primeiro administrador. Grave a configuração de conexão da função PostgreSQL da API em `/etc/luminor/sbc/api-db-url`, com permissão 0600 e acesso restrito a root. O systemd entrega o valor ao processo por `LoadCredential`. Para execução manual, informe `-db-url-file`. A credencial de operação anterior deixa de ser aceita.
 
 Use uma função PostgreSQL separada da função de migração. Ela precisa de `CONNECT` no banco, `USAGE` no schema `luminor`, `SELECT` em `users`, `roles`, `role_permissions`, `sessions` e `user_totp`, `INSERT` em `sessions`, `audit_events` e `user_totp`, `INSERT (username, password_hash, role_name)` em `users`, `UPDATE (revoked_at)` em `sessions` e `UPDATE` em `user_totp`.
+
+## Autenticação e consultas administrativas
 
 Envie `{"username":"admin","password":"..."}` em `POST /api/v1/auth/login` usando um cliente que leia a senha por entrada protegida. O retorno inclui `access_token` e `expires_at`. Use o token em `Authorization: Bearer`. A sessão expira em oito horas, armazena no PostgreSQL somente o hash do token e pode ser revogada por `POST /api/v1/auth/logout`. O login limita a taxa e a quantidade de verificações Argon2 concorrentes no processo.
 
