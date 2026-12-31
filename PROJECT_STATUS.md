@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O trio Debian de `43a924bf` passou a troca e o retorno do Alpha pela CLI no Ryzen. Os PIDs das engines e do PostgreSQL foram preservados e o REGISTER renovou em 50,02 s. A CLI recusou os dois controles incompatíveis e retornou zero nas duas operações aprovadas. [Ensaio e índice](docs/installation/unified-debian13.md#compatibilidade-do-alpha-na-candidata-43a924bf)
+
 O bundle `43a924bf` passou a manipulação numérica e o failover SIP 503 ordinário no Ryzen. O simulador e o tráfego SIP confirmaram `6100/97000` nos dois destinos. A chamada alternativa entregou PCMA bilateral e o PostgreSQL registrou uma sessão comercial e duas tentativas. Os dois relays drenaram após BYE. [Ensaio e índice](docs/installation/v0.1.0-qualification-report.md#manipulação-numérica-e-failover-ordinário-no-bundle-43a924bf)
 
 O bundle `43a924bf` passou a regressão de HMR no OpenSIPS 3.6.11 instalado. A publicação, a recusa HTTP 422, os cabeçalhos no INVITE e no SIP 200 e o rollback foram verificados. A política nftables do perfil isolado passou `nft --check` na Hostinger. A aplicação e a persistência da política definitiva permanecem como requisitos de implantação. [HMR e rollback](docs/installation/v0.1.0-qualification-report.md#hmr-publicação-e-rollback-no-bundle-43a924bf) · [Preflight na Hostinger](docs/installation/firewall-debian13.md#preparação-da-política-na-hostinger)

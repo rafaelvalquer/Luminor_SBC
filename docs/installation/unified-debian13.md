@@ -120,7 +120,9 @@ Para retornar no par verificado, use o instalador corrigido e indique o commit e
 
 O comparativo entre os dois bundles do ensaio anterior e `43a924bf` confirmou as mesmas 23 migrações e cinco unidades Alpha por caminho, permissões e SHA-256. Os executores `upgrade-alpha.sh` e `install-alpha-console.sh` do destino verificado `ccd5d126` conferiram com os da candidata. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-43a-alpha-upgrade-contract.bKMgSR/SHA256SUMS` tem SHA-256 `86daad10bc36ecb7b892e3514a4caa5f338af833f43a0821e58f540083f02714`.
 
-O ensaio instalado da candidata usa o trio Debian de `43a924bf` nos dois lados e um bundle de laboratório com o Alpha anterior, apenas para verificar a troca e o retorno. O arquivo de instalação da candidata é o já identificado no manifesto de distribuição.
+Em uma VM Debian 13 sem NIC no Ryzen, o ensaio instalado usou o trio Debian de `43a924bf` nas duas operações. A CLI trocou o Alpha `d6c2bf96` por `135b56d2` pelo bundle de laboratório `a3176c08`, com os mesmos pacotes Debian. Em seguida, a CLI voltou ao Alpha `d6c2bf96` usando o arquivo de entrega já identificado no manifesto. Os dois comandos retornaram zero e a Management API executou o binário da revisão selecionada em cada etapa.
+
+Um template operacional alterado e um ledger Goose incompleto foram recusados com código 69. Os PIDs do OpenSIPS, dos relays Standard e W2 e do PostgreSQL permaneceram iguais após as recusas, a troca e o retorno. O registrador respondeu SIP 401 e 200 nos dois ciclos e renovou em 50,02 s. A captura registrou zero descartes no kernel. O convidado e o executor retornaram zero. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-sec2-alpha-return.59diPh/evidence.xTQHa4/SHA256SUMS` tem SHA-256 `ad52873f1c818b415675f52fee5ec8d62b429a5623090ba762f1b8ee5d1f4554`.
 
 ### Atualização dos pacotes W2
 
