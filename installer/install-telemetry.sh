@@ -331,13 +331,16 @@ for unit in agent deploy deploy-recover@; do
 done
 inventory_agent=/etc/systemd/system/luminor-sbc-agent.service.d/sip-inventory.conf
 if ((sip_inventory)); then
-    inventory_agent_config=$'[Service]\nSupplementaryGroups=luminor-sip-inventory\n'
+    previous_inventory_agent_config=$'[Service]\nSupplementaryGroups=luminor-sip-inventory\n'
+    inventory_agent_config=$'[Service]\nEnvironment=LUMINOR_SIP_INVENTORY=1\nSupplementaryGroups=luminor-sip-inventory\n'
     if [[ -e $inventory_agent || -L $inventory_agent ]]; then
         [[ -f $inventory_agent && ! -L $inventory_agent &&
-           $(stat -c '%u:%g:%a' -- "$inventory_agent") == 0:0:644 ]] &&
-            printf '%s' "$inventory_agent_config" | cmp -s -- "$inventory_agent" - ||
+           $(stat -c '%u:%g:%a:%h' -- "$inventory_agent") == 0:0:644:1 ]] &&
+            { printf '%s' "$inventory_agent_config" | cmp -s -- "$inventory_agent" - ||
+              printf '%s' "$previous_inventory_agent_config" | cmp -s -- "$inventory_agent" -; } ||
             die 'existing SIP inventory agent setup differs'
-    else
+    fi
+    if ! printf '%s' "$inventory_agent_config" | cmp -s -- "$inventory_agent" -; then
         install -m 0644 <(printf '%s' "$inventory_agent_config") "$inventory_agent"
     fi
 fi

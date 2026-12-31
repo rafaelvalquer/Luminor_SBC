@@ -322,7 +322,7 @@ case "$sip_inventory_capability" in
         inventory_runtime=$work/sip-inventory-package/usr/lib/luminor/sbc/opensips
         inventory_manifest=$inventory_runtime/sip-inventory-v1.sha256
         [[ -f $inventory_manifest && ! -L $inventory_manifest ]] &&
-            (cd -- "$inventory_runtime/modules" && sha256sum -- b2b_entities.so mi_datagram.so) |
+            (cd -- "$inventory_runtime/modules" && sha256sum -- b2b_entities.so b2b_logic.so mi_datagram.so) |
             cmp -s -- "$inventory_manifest" - || die 'SIP inventory module manifest mismatch'
         ;;
     *) die 'unsupported SIP inventory capability' ;;
@@ -548,6 +548,7 @@ PY
 )
 seed=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 compile=(python3 -B "$work/alpha/opensips/compile-trunks.py" "$work/profile.json" --out "$work/config/opensips.cfg")
+if [[ $sip_inventory_capability == read-only-v1 ]]; then compile+=(--sip-inventory); fi
 if [[ $registrant_source ]]; then
     ((registrant_bundle)) || die 'REGISTER requires the optional release package and schema set'
     registrant_check=()

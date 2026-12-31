@@ -638,7 +638,7 @@ case "$sip_inventory" in
     1)
         inventory_manifest=$engine_root/sip-inventory-v1.sha256
         if [[ $patched != "$engine_root/modules" || ! -f $inventory_manifest || -L $inventory_manifest ]] ||
-           ! (cd -- "$patched" && sha256sum -- b2b_entities.so mi_datagram.so) | cmp -s -- "$inventory_manifest" -; then
+           ! (cd -- "$patched" && sha256sum -- b2b_entities.so b2b_logic.so mi_datagram.so) | cmp -s -- "$inventory_manifest" -; then
             echo 'SIP inventory requires the paired read-only signaling modules' >&2
             exit 69
         fi

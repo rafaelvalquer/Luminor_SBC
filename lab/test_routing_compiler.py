@@ -814,6 +814,21 @@ ladder_v2_context "$ladder_correlation"
         self.assertEqual(decision["profile_sha256"], sha256(EXAMPLE.read_bytes()).hexdigest())
         self.assertEqual(decision["selected"]["outbound"], "operator_a")
         self.assertEqual(decision["selected"]["uri"], "sip:7000@192.168.56.30:5060")
+        self.assertNotIn("route_id", decision["selected"])
+
+    def test_sip_inventory_route_id_matches_the_legacy_artifact(self):
+        with TemporaryDirectory() as folder:
+            artifact = Path(folder) / "opensips.cfg"
+            command = [sys.executable, COMPILER, EXAMPLE, "--sip-inventory"]
+            subprocess.run([*command, "--out", artifact], check=True)
+            config = artifact.read_text(encoding="utf-8")
+            decision = json.loads(subprocess.check_output([*command, "--simulate", "pbx", "7001"]))
+            self.assertEqual(decision["artifact_sha256"], sha256(artifact.read_bytes()).hexdigest())
+        self.assertEqual(decision["selected"]["route_id"], "legacy-2")
+        self.assertEqual(decision["selected"]["outbound"], "operator_b")
+        self.assertEqual(config.count('$b2b_logic.ctx(trace_route) = "legacy-2";'), 1)
+        self.assertNotIn('$b2b_logic.ctx(trace_ingress)', config)
+        self.assertNotIn('subscribe_event("E_LUMINOR_ROUTING_ATTEMPT"', config)
 
     def test_legacy_secure_failover_artifact_keeps_its_published_semantics(self):
         profile = legacy_secure_failover_profile()

@@ -188,6 +188,18 @@ class RoutingPlanCompilerTests(unittest.TestCase):
     def compile(self, profile, **options):
         return COMPILER["compile_profile"](profile, (ENGINE / "templates" / "p0.cfg").read_text(), **options)
 
+    def test_sip_inventory_uses_the_v2_route_id_without_duplicating_trace(self):
+        profile = self.profile(route("office_v2"))
+        assignment = '$b2b_logic.ctx(trace_route) = "office_v2";'
+        self.assertNotIn(assignment, self.compile(profile))
+        inventory = self.compile(profile, sip_inventory=True)
+        self.assertEqual(inventory.count(assignment), 1)
+        self.assertNotIn('$b2b_logic.ctx(trace_ingress)', inventory)
+        self.assertEqual(self.compile(profile, routing_trace=True, sip_inventory=True),
+                         self.compile(profile, routing_trace=True))
+        decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "7000", 100)
+        self.assertEqual(decision["selected"], "office_v2")
+
     def test_setup_timeout_uses_effective_v2_failover_policy(self):
         rule = route(target={"group": "pair"})
         profile = self.profile(rule)

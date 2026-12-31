@@ -97,7 +97,7 @@ def in_dialog(sock, sbc, headers, method, cseq, body="", branch=None):
              f"Contact: <sip:6000@{host}:{port}>"], body)
 
 
-def handle_calls(endpoint, sbc, caller, callee):
+def handle_calls(endpoint, sbc, caller, callee, with_routes):
     domain = "%s:%s" % sbc
     body = sip.wire_sdp("127.0.0.1")
     waiting = []
@@ -126,7 +126,7 @@ def handle_calls(endpoint, sbc, caller, callee):
     assert projected["from_uri"] == "sip:private-user@127.0.0.1"
     assert all(secret not in json.dumps(pages) for secret in ["lab-secret", "lab-query"])
     keys = set()
-    for out, inc, _ in waiting:
+    for index, (out, inc, _) in enumerate(waiting):
         assert out["call-id"] != inc["call-id"]
         pair = [next(row for row in rows if row["call_id"] == hdr["call-id"]) for hdr in (inc, out)]
         assert [row["direction"] for row in pair] == ["ingress", "egress"]
@@ -135,7 +135,13 @@ def handle_calls(endpoint, sbc, caller, callee):
         for row, hdr in zip(pair, (inc, out)):
             assert row["state"] == "early" and row["from_tag"] == tag(hdr["from"]), (row, hdr)
             assert row["to_tag"] == tag(hdr["to"]), (row, hdr)
-            assert type(row["age_seconds"]) is int and row["age_seconds"] >= 0 and "route" not in row
+            assert type(row["age_seconds"]) is int and row["age_seconds"] >= 0
+            if with_routes:
+                assert row["route"] == ("first-policy" if index == 0 else "second-policy")
+            else:
+                assert "route" not in row
+        if with_routes:
+            assert pair[1]["target_uri"] == "sip:7000@%s:%s" % callee.getsockname()
     assert len(keys) == len(waiting)
     # Two early To-tags on the same client entity form distinct SIP early dialogs.
     first, _, address = waiting[0]
@@ -152,7 +158,11 @@ def handle_calls(endpoint, sbc, caller, callee):
         ack, _ = receive(callee, "ACK ")
         assert ack["call-id"] == outgoing["call-id"]
         ingress.update(final)
-    until(endpoint, lambda r: len(r) == 12 and all(row["state"] == "confirmed" and row["age_seconds"] >= 1 for row in r))
+    confirmed, _ = until(endpoint, lambda r: len(r) == 12 and
+                         all(row["state"] == "confirmed" and row["age_seconds"] >= 1 for row in r))
+    if with_routes:
+        assert {(r["call_id"], r["route"], r.get("target_uri")) for r in confirmed} == {
+            (r["call_id"], r["route"], r.get("target_uri")) for r in rows}
     outgoing, ingress, _ = waiting[0]
     branch = uuid.uuid4().hex
     in_dialog(caller, sbc, ingress, "INVITE", 2, body, branch=branch)
@@ -185,9 +195,84 @@ def handle_calls(endpoint, sbc, caller, callee):
     return len(waiting)
 
 
-def configuration(source, endpoint, sbc, callee, hash_size):
+def handle_retry(endpoint, sbc, caller, callee, alternate):
+    body = sip.wire_sdp("127.0.0.1")
+    sip.request(caller, sbc, "INVITE", "%s:%s" % sbc, "inventory-retry", body)
+    primary, address = receive(callee, "INVITE ")
+    rows, _ = until(endpoint, lambda r: len(r) == 2)
+    primary_leg = next(r for r in rows if r["call_id"] == primary["call-id"])
+    assert primary_leg["target_uri"] == "sip:7000@%s:%s" % callee.getsockname()
+    assert all(r["route"] == "retry-policy" for r in rows)
+
+    primary["to"] += ";tag=retry-primary"
+    sip.answer(callee, address, primary, "503 Service Unavailable")
+    ack, _ = receive(callee, "ACK ")
+    assert ack["call-id"] == primary["call-id"]
+    start, replacement, _, address = sip.receive(alternate)
+    assert start == "INVITE sip:7000@logical.invalid SIP/2.0"
+    assert replacement["call-id"] != primary["call-id"]
+    alternate_uri = "sip:%s:%s" % alternate.getsockname()
+    rows, _ = until(endpoint, lambda r: len(r) == 2 and
+                    {row["call_id"] for row in r} ==
+                    {"inventory-retry@lab.invalid", replacement["call-id"]})
+    alternate_leg = next(r for r in rows if r["direction"] == "egress")
+    assert all(r["route"] == "retry-policy" and r["call_key"] == primary_leg["call_key"] for r in rows)
+    assert alternate_leg["target_uri"] == alternate_uri
+
+    replacement["to"] += ";tag=retry-alternate"
+    sip.answer(alternate, address, replacement, "200 OK", body)
+    final, _ = receive(caller, "SIP/2.0 200")
+    in_dialog(caller, sbc, final, "ACK", 1)
+    ack, _ = receive(alternate, "ACK ")
+    assert ack["call-id"] == replacement["call-id"]
+    rows, _ = until(endpoint, lambda r: len(r) == 2 and all(row["state"] == "confirmed" for row in r))
+    assert all(r["route"] == "retry-policy" and r["call_key"] == primary_leg["call_key"] for r in rows)
+    assert next(r for r in rows if r["direction"] == "egress")["target_uri"] == alternate_uri
+
+    in_dialog(caller, sbc, final, "BYE", 2)
+    bye, address = receive(alternate, "BYE ")
+    assert bye["call-id"] == replacement["call-id"]
+    sip.answer(alternate, address, bye, "200 OK")
+    response, _ = receive(caller, "SIP/2.0 200")
+    assert response["call-id"] == final["call-id"] and response["cseq"] == "2 BYE"
+    until(endpoint, lambda r: not r)
+
+
+def configuration(source, endpoint, sbc, callee, hash_size, alternate=None):
     modules = ["signaling", "sl", "tm", "sipmsgops", "b2b_entities", "b2b_logic", "mi_datagram"]
     loads = "\n".join(f'loadmodule "{source}/modules/{m}/{m}.so"' for m in modules)
+    route_metadata = ""
+    retry_routes = ""
+    if alternate:
+        route_metadata = """
+    if ($ci == "inventory-retry@lab.invalid") {
+        $b2b_logic.ctx(trace_route) = "retry-policy";
+        if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||
+                !b2b_init_request("inventory_retry", , "inventory_request", "inventory_reply")) {
+            send_reply(503, "Unavailable");
+        }
+        exit;
+    }
+    if ($ci == "native-inventory-0@lab.invalid") {
+        $b2b_logic.ctx(trace_route) = "first-policy";
+    } else {
+        $b2b_logic.ctx(trace_route) = "second-policy";
+    }
+"""
+        retry_routes = f"""
+route[inventory_request] {{
+    b2b_pass_request();
+}}
+route[inventory_reply] {{
+    if ($rm == "INVITE" && $rs == 503 &&
+            $b2b_logic.entity(key) == $(b2b_logic.entity(key)[1]) &&
+            b2b_client_new("alternate", "sip:7000@logical.invalid", "sip:{alternate[0]}:{alternate[1]}") &&
+            b2b_bridge_retry("alternate")) {{
+        exit;
+    }}
+    b2b_handle_reply();
+}}
+"""
     return f"""
 socket=udp:{sbc[0]}:{sbc[1]}
 udp_workers=2
@@ -208,9 +293,11 @@ route {{
     if (!is_method("INVITE") || has_totag() || $rU != "7000") {{ send_reply(405,"Denied"); exit; }}
     t_check_trans();
     $ru = "sip:7000@{callee[0]}:{callee[1]}";
+{route_metadata}
     if (!b2b_init_request("top hiding")) {{ send_reply(503,"Unavailable"); }}
     exit;
 }}
+{retry_routes}
 """
 
 
@@ -269,13 +356,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("source", type=Path, help="compiled OpenSIPS source tree")
     ap.add_argument("output", type=Path, help="new private output directory")
+    ap.add_argument("--expect-routes", action="store_true", help="verify route metadata and a 503 retry")
     args = ap.parse_args()
     args.output.mkdir(mode=0o700)
     source, tmp = args.source.resolve(), args.output.resolve()
-    with udp() as caller, udp() as callee:
+    with udp() as caller, udp() as callee, udp() as alternate:
         with udp() as temporary:
             sbc = temporary.getsockname()
-        cfg = configuration(source, tmp / "inventory.sock", sbc, callee.getsockname(), 1)
+        cfg = configuration(source, tmp / "inventory.sock", sbc, callee.getsockname(), 1,
+                            alternate.getsockname() if args.expect_routes else None)
         incompatible(source, tmp, cfg, '"db_mode",0', '"db_mode",2', "requires local in-memory")
         incompatible(source, tmp, cfg, '"inventory_only",1', '"inventory_only",2', "init")
         incompatible(source, tmp, cfg, '"unix_socket_mode",384', '"unix_socket_mode",438',
@@ -299,7 +388,9 @@ def main():
             assert rpc(endpoint, METHOD, {"limit": 1, "cursor": "stale"})["error"]["code"] == 409
             assert collect(endpoint)[0] == []
             assert (endpoint.stat().st_mode & 0o777) == 0o600
-            calls = handle_calls(endpoint, sbc, caller, callee)
+            calls = handle_calls(endpoint, sbc, caller, callee, args.expect_routes)
+            if args.expect_routes:
+                handle_retry(endpoint, sbc, caller, callee, alternate)
         sparse = configuration(source, tmp / "inventory.sock", sbc, callee.getsockname(), 8)
         with running(source, tmp, sparse) as endpoint:
             empty, pages = collect(endpoint, 1)
@@ -314,6 +405,8 @@ def main():
                       "stale_cursor": 409, "other_method": -32601, "uri_redacted": True,
                       "refused_configurations": 3, "socket_lifecycle": True, "bye_origins": ["ingress", "egress"], "monotonic_age": True, "drained": True}
     result["binary_sha256"] = hashlib.sha256((source / "opensips").read_bytes()).hexdigest()
+    if args.expect_routes:
+        result["route_metadata"] = {"different_rules_same_target": True, "retry_503": True, "next_hop": True}
     (tmp / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result))
 

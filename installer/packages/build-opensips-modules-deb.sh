@@ -125,8 +125,8 @@ install -m 0644 "$work/build/module-sha256.txt" "$modules/"
 install -m 0644 /usr/share/doc/opensips/copyright "$doc/copyright"
 if ((sip_inventory)); then
     install -m 0644 "$work/build/modules/mi_datagram.so" "$modules/"
-    (cd -- "$modules" && sha256sum -- b2b_entities.so mi_datagram.so) >"$runtime/sip-inventory-v1.sha256"
-    install -m 0644 "$root/engines/opensips/patches/3.6.10-"{inventory-only-unix-datagram,b2be-session-inventory-page}.patch "$doc/"
+    (cd -- "$modules" && sha256sum -- b2b_entities.so b2b_logic.so mi_datagram.so) >"$runtime/sip-inventory-v1.sha256"
+    install -m 0644 "$root/engines/opensips/patches/3.6.10-"{inventory-only-unix-datagram,b2be-session-inventory-page,b2be-inventory-route}.patch "$doc/"
 fi
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-anchor-b2b-retry.patch" "$doc/"

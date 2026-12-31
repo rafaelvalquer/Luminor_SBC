@@ -135,6 +135,14 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		mediaMode = "--w2-standard-affinity"
 	}
 	flags := []string{mediaMode}
+	switch os.Getenv("LUMINOR_SIP_INVENTORY") {
+	case "", "0":
+	case "1":
+		flags = append(flags, "--sip-inventory")
+	default:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "SIP inventory compiler contract unavailable"})
+		return
+	}
 	if registrant {
 		flags = append(flags, "--register-unix", "--registrant-bindings", "/etc/luminor/sbc/registrant-bindings.json")
 	}

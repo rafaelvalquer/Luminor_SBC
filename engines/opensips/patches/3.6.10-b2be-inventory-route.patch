@@ -1,0 +1,509 @@
+--- /dev/null
++++ b/modules/b2b_entities/inventory_route.h
+@@ -0,0 +1,23 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++#ifndef LUMINOR_B2BE_INVENTORY_ROUTE_H
++#define LUMINOR_B2BE_INVENTORY_ROUTE_H
++
++#include "b2be_load.h"
++
++#define INVENTORY_ROUTE_BYTES 32
++
++struct b2be_inventory_route {
++	unsigned int len;
++	char name[INVENTORY_ROUTE_BYTES];
++};
++
++/* Private export paired with the Luminor B2B Logic module. */
++struct b2be_inventory_api {
++	str *(*client_new)(client_info_t *, b2b_notify_t, b2b_add_dlginfo_t,
++		str *, str *, struct b2b_tracer *, const struct b2be_inventory_route *);
++	str *(*server_new)(struct sip_msg *, str *, b2b_notify_t,
++		str *, str *, struct b2b_tracer *, const struct b2be_inventory_route *);
++};
++
++typedef int (*load_b2be_inventory_f)(struct b2be_inventory_api *);
++#endif
+--- a/modules/b2b_entities/dlg.h
++++ b/modules/b2b_entities/dlg.h
+@@ -38,6 +38,7 @@
+ #include "../../context.h"
+ #include "b2b_common.h"
+ #include "b2be_load.h"
++#include "inventory_route.h"
+ 
+ #define CALLER_LEG   0
+ #define CALLEE_LEG   1
+@@ -107,6 +108,8 @@
+ 	/* Owned by the entity bucket lock, populated after successful publication. */
+ 	struct b2b_entry     *inventory_owner;
+ 	uint64_t             inventory_published_ns;
++	struct b2be_inventory_route inventory_route;
++	str                  inventory_target;
+ 	struct b2b_dlg       *inventory_prev, *inventory_next;
+ 	b2b_notify_t         b2b_cback;
+ 	b2b_add_dlginfo_t    add_dlginfo;
+--- a/modules/b2b_entities/client.h
++++ b/modules/b2b_entities/client.h
+@@ -37,7 +37,8 @@
+ str* _client_new(client_info_t* ci,b2b_notify_t b2b_cback,
+ 		b2b_add_dlginfo_t add_dlginfo, str *mod_name, str* logic_key,
+ 		struct ua_sess_init_params *init_params, struct b2b_tracer *tracer,
+-		void *param, b2b_param_free_cb free_param);
++		void *param, b2b_param_free_cb free_param,
++		const struct b2be_inventory_route *route);
+ str* client_new(client_info_t* ci, b2b_notify_t b2b_cback,
+ 		b2b_add_dlginfo_t add_dlginfo, str *mod_name, str* param,
+ 		struct b2b_tracer*, void *, b2b_param_free_cb);
+@@ -46,4 +47,9 @@
+ 
+ dlg_t* b2b_client_build_dlg(b2b_dlg_t* dlg, dlg_leg_t* leg, unsigned int maxfwd);
+ 
++
++str *inventory_client_new(client_info_t *ci, b2b_notify_t notify,
++		b2b_add_dlginfo_t add_info, str *module, str *key, struct b2b_tracer *tracer,
++		const struct b2be_inventory_route *route);
++
+ #endif
+--- a/modules/b2b_entities/client.c
++++ b/modules/b2b_entities/client.c
+@@ -81,7 +81,8 @@
+ str* _client_new(client_info_t* ci,b2b_notify_t b2b_cback,
+ 		b2b_add_dlginfo_t add_dlginfo, str *mod_name, str* logic_key,
+ 		struct ua_sess_init_params *init_params, struct b2b_tracer *tracer,
+-		void *param, b2b_param_free_cb free_param)
++		void *param, b2b_param_free_cb free_param,
++		const struct b2be_inventory_route *route)
+ {
+ 	int result;
+ 	b2b_dlg_t* dlg;
+@@ -93,6 +94,7 @@
+ 	dlg_t td;
+ 	str from_tag;
+ 	str random_info = {0, 0};
++	str inventory_target = {0, 0};
+ 
+ 	if(ci == NULL || (!init_params && (b2b_cback == NULL || logic_key == NULL)))
+ 	{
+@@ -107,11 +109,21 @@
+ 	else
+ 		generate_tag(&from_tag, &ci->from_uri, ci->extra_headers);
+ 
++	/* Preserve the initial next hop even if a reply rebuilds the dialog. */
++	if (inventory_page_enabled) {
++		inventory_target = ci->dst_uri.len ? ci->dst_uri : (ci->req_uri.len ? ci->req_uri : ci->to_uri);
++		if (inventory_target.len >= 2 && inventory_target.s[0] == '<' &&
++				inventory_target.s[inventory_target.len - 1] == '>') {
++			inventory_target.s++;
++			inventory_target.len -= 2;
++		}
++	}
++
+ 	/* create a dummy b2b dialog structure to be inserted in the hash table*/
+ 	size = sizeof(b2b_dlg_t) + ci->to_uri.len + ci->from_uri.len
+ 		+ ci->from_dname.len + ci->to_dname.len + ci->dst_uri.len +
+ 		from_tag.len + ci->local_contact.len + B2B_MAX_KEY_SIZE +
+-		mod_name->len;
++		mod_name->len + inventory_target.len;
+ 
+ 	/* create record in hash table */
+ 	dlg = (b2b_dlg_t*)shm_malloc(size);
+@@ -123,6 +135,10 @@
+ 	memset(dlg, 0, size);
+ 	size = sizeof(b2b_dlg_t);
+ 
++	if (route)
++		dlg->inventory_route = *route;
++	if (inventory_target.len)
++		CONT_COPY(dlg, dlg->inventory_target, inventory_target);
+ 	CONT_COPY(dlg, dlg->from_uri, ci->from_uri);
+ 	CONT_COPY(dlg, dlg->to_uri, ci->to_uri);
+ 	if(ci->to_dname.s)
+@@ -304,7 +320,14 @@
+ 		struct b2b_tracer *tracer, void *param, b2b_param_free_cb free_param)
+ {
+ 	return _client_new(ci, b2b_cback, add_dlginfo, mod_name, logic_key, 0,
+-		tracer, param, free_param);
++		tracer, param, free_param, NULL);
++}
++
++str *inventory_client_new(client_info_t *ci, b2b_notify_t notify,
++		b2b_add_dlginfo_t add_info, str *module, str *key, struct b2b_tracer *tracer,
++		const struct b2be_inventory_route *route)
++{
++	return _client_new(ci, notify, add_info, module, key, NULL, tracer, NULL, NULL, route);
+ }
+ 
+ dlg_t* b2b_client_build_dlg(b2b_dlg_t* dlg, dlg_leg_t* leg, unsigned int maxfwd)
+--- a/modules/b2b_entities/server.h
++++ b/modules/b2b_entities/server.h
+@@ -34,7 +34,8 @@
+ 
+ str* _server_new(struct sip_msg* msg, str* local_contact, b2b_notify_t b2b_cback,
+ 	str *mod_name, str* logic_key, struct ua_sess_init_params *ua_init_params,
+-	struct b2b_tracer *tracer, void *param, b2b_param_free_cb free_param);
++	struct b2b_tracer *tracer, void *param, b2b_param_free_cb free_param,
++		const struct b2be_inventory_route *route);
+ str* server_new(struct sip_msg*, str* local_contact, b2b_notify_t, str *,
+ 		str*, struct b2b_tracer*, void *, b2b_param_free_cb);
+ 
+@@ -42,4 +43,9 @@
+ 
+ void b2b_server_tm_cback( struct cell *t, int type, struct tmcb_params *ps);
+ 
++
++str *inventory_server_new(struct sip_msg *msg, str *contact, b2b_notify_t notify,
++		str *module, str *key, struct b2b_tracer *tracer,
++		const struct b2be_inventory_route *route);
++
+ #endif
+--- a/modules/b2b_entities/server.c
++++ b/modules/b2b_entities/server.c
+@@ -40,7 +40,8 @@
+ 
+ str* _server_new(struct sip_msg* msg, str* local_contact, b2b_notify_t b2b_cback,
+ 	str *mod_name, str* logic_key, struct ua_sess_init_params *ua_init_params,
+-	struct b2b_tracer *tracer, void *param, b2b_param_free_cb free_param)
++	struct b2b_tracer *tracer, void *param, b2b_param_free_cb free_param,
++		const struct b2be_inventory_route *route)
+ {
+ 	b2b_dlg_t* dlg;
+ 	unsigned int hash_index;
+@@ -53,6 +54,8 @@
+ 		LM_ERR("failed to create new dialog structure entry\n");
+ 		return NULL;
+ 	}
++	if (route)
++		dlg->inventory_route = *route;
+ 	hash_index = core_hash(&dlg->callid, &dlg->tag[CALLER_LEG], server_hsize);
+ 
+ 	/* check if record does not exist already */
+@@ -117,7 +120,14 @@
+ 		struct b2b_tracer *tracer, void *param, b2b_param_free_cb free_param)
+ {
+ 	return _server_new(msg, local_contact, b2b_cback, mod_name, logic_key, NULL,
+-		tracer, param, free_param);
++		tracer, param, free_param, NULL);
++}
++
++str *inventory_server_new(struct sip_msg *msg, str *contact, b2b_notify_t notify,
++		str *module, str *key, struct b2b_tracer *tracer,
++		const struct b2be_inventory_route *route)
++{
++	return _server_new(msg, contact, notify, module, key, NULL, tracer, NULL, NULL, route);
+ }
+ 
+ 
+--- a/modules/b2b_entities/ua_api.c
++++ b/modules/b2b_entities/ua_api.c
+@@ -796,7 +796,7 @@
+ 	contact.s = contact_builder(msg->rcv.bind_address, &contact.len);
+ 
+ 	key_ret = _server_new(msg, &contact, NULL, &b2be_mod_name, NULL,
+-		init_params, NULL, NULL, NULL);
++		init_params, NULL, NULL, NULL, NULL);
+ 	if (!key_ret) {
+ 		LM_ERR("failed to create new b2b server instance\n");
+ 		return -1;
+@@ -967,7 +967,7 @@
+ 	init_params->flags |= UA_FL_IS_UA_ENTITY;
+ 
+ 	key_ret = _client_new(&ci, NULL, NULL,
+-		&b2be_mod_name, NULL, init_params, NULL, NULL, NULL);
++		&b2be_mod_name, NULL, init_params, NULL, NULL, NULL, NULL);
+ 	if (!key_ret) {
+ 		LM_ERR("failed to create new b2b client instance\n");
+ 		goto error;
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -425,7 +425,7 @@
+ 	size = sizeof(b2b_dlg_t) + dlg->callid.len+ dlg->from_uri.len+ dlg->to_uri.len+dlg->proxy.len+
+ 		dlg->tag[0].len + dlg->tag[1].len+ dlg->route_set[0].len+ dlg->route_set[1].len+
+ 		dlg->contact[0].len+ dlg->contact[1].len+ dlg->ruri.len+
+-		dlg->from_dname.len + dlg->to_dname.len + dlg->mod_name.len;
++		dlg->from_dname.len + dlg->to_dname.len + dlg->mod_name.len + dlg->inventory_target.len;
+ 
+ 	new_dlg = (b2b_dlg_t*)shm_malloc(size);
+ 	if(new_dlg == 0)
+@@ -438,6 +438,9 @@
+ 	memset(new_dlg, 0, size);
+ 	size = sizeof(b2b_dlg_t);
+ 
++	new_dlg->inventory_route = dlg->inventory_route;
++	if (dlg->inventory_target.len)
++		CONT_COPY(new_dlg, new_dlg->inventory_target, dlg->inventory_target);
+ 	if(dlg->ruri.s)
+ 		CONT_COPY(new_dlg, new_dlg->ruri, dlg->ruri);
+ 	if(dlg->proxy.s)
+@@ -2756,9 +2759,11 @@
+ 		dlg.tls_flow_id = msg->rcv.proto_reserved1;
+ 		dlg.tls_flow_peer = msg->rcv.src_su;
+ 	}
+-	if(init_dlg) /* called on reply */
++	if(init_dlg) { /* called on reply, while the existing dialog is locked */
+ 		dlg.contact[CALLER_LEG]=*local_contact;
+-	else
++		dlg.inventory_route = init_dlg->inventory_route;
++		dlg.inventory_target = init_dlg->inventory_target;
++	} else
+ 		dlg.contact[CALLEE_LEG]=*local_contact;
+ 
+ 	if(!init_dlg) /* called from server_new on initial Invite */
+--- a/modules/b2b_entities/inventory_page.c
++++ b/modules/b2b_entities/inventory_page.c
+@@ -118,7 +118,7 @@
+ 	return -1;
+ }
+ 
+-enum field_id { KEY, CALL, FROM_TAG, TO_TAG, FROM_URI, TO_URI, TARGET, FIELDS };
++enum field_id { KEY, CALL, FROM_TAG, TO_TAG, FROM_URI, TO_URI, TARGET, ROUTE, FIELDS };
+ struct leg_row {
+ 	str field[FIELDS];
+ 	char data[FIELD_BYTES];
+@@ -144,6 +144,8 @@
+ static int copy_leg(struct leg_row *row, b2b_dlg_t *dlg, dlg_leg_t *fork, unsigned int side)
+ {
+ 	str no_tag = {NULL, 0};
++	str route = {dlg->inventory_route.name, dlg->inventory_route.len};
++	str target = side ? dlg->inventory_target : dlg->ruri;
+ 	str tag = side ? (fork ? fork->tag : no_tag) : dlg->tag[CALLEE_LEG];
+ 	row->used = 0;
+ 	row->side = side;
+@@ -152,7 +154,7 @@
+ 	if (copy_field(row, KEY, dlg->logic_key) || copy_field(row, CALL, dlg->callid) ||
+ 			copy_field(row, FROM_TAG, dlg->tag[CALLER_LEG]) || copy_field(row, TO_TAG, tag) ||
+ 			copy_field(row, FROM_URI, dlg->from_uri) || copy_field(row, TO_URI, dlg->to_uri) ||
+-			copy_field(row, TARGET, dlg->ruri))
++			copy_field(row, TARGET, target) || copy_field(row, ROUTE, route))
+ 		return -1;
+ 	return 0;
+ }
+@@ -182,7 +184,7 @@
+ static int emit_leg(mi_item_t *legs, struct leg_row *row, uint64_t observed_ns)
+ {
+ 	static char *names[] = {"call_key", "call_id", "from_tag", "to_tag",
+-		"from_uri", "to_uri", "target_uri"};
++		"from_uri", "to_uri", "target_uri", "route"};
+ 	char *state = "unknown", *direction = row->side ? "egress" : "ingress";
+ 	mi_item_t *item;
+ 	int i, j;
+@@ -194,7 +196,7 @@
+ 		for (j = 0; j < s->len; j++)
+ 			if ((unsigned char)s->s[j] < 32 || (unsigned char)s->s[j] > 126)
+ 				return -1;
+-		if (i >= FROM_URI && (i != TARGET || s->len) && address(s) < 0)
++		if (i >= FROM_URI && i <= TARGET && (i != TARGET || s->len) && address(s) < 0)
+ 			return -1;
+ 	}
+ 	switch (row->state) {
+@@ -213,7 +215,7 @@
+ 	} else if (add_mi_null(item, MI_SSTR("age_seconds")) < 0)
+ 		return -1;
+ 	for (i = 0; i < FIELDS; i++)
+-		if ((i != TARGET || row->field[i].len) &&
++		if ((i < TARGET || row->field[i].len) &&
+ 				add_mi_string(item, names[i], strlen(names[i]), row->field[i].s, row->field[i].len) < 0)
+ 			return -1;
+ 	return 0;
+--- a/modules/b2b_entities/b2b_entities.c
++++ b/modules/b2b_entities/b2b_entities.c
+@@ -106,6 +106,13 @@
+ 		return -1;
+ 	msg->msg_flags |= FL_B2B_PIN_TLS_FLOW;
+ 	return 1;
++}
++
++static int bind_inventory_route(struct b2be_inventory_api *api)
++{
++	api->client_new = inventory_client_new;
++	api->server_new = inventory_server_new;
++	return 0;
+ }
+ 
+ static const cmd_export_t cmds[] = {
+@@ -141,6 +148,7 @@
+ 		{0,0,0}},
+ 		REQUEST_ROUTE},
+ 	{"load_b2b",  (cmd_function)b2b_entities_bind, {{0,0,0}}, 0},
++	{"luminor_b2be_inventory_route_v1", (cmd_function)bind_inventory_route, {{0,0,0}}, 0},
+ 	{"b2b_enable_setup_retention_v1", (cmd_function)b2b_enable_setup_retention_v1, {{0,0,0}}, 0},
+ 	{"b2b_abandon_initial_setup_v1", (cmd_function)b2b_abandon_initial_setup_v1, {{0,0,0}}, 0},
+ 	{"b2b_verify_reinvite_cancel_v1", (cmd_function)b2b_verify_reinvite_cancel_v1, {{0,0,0}}, 0},
+--- a/modules/b2b_logic/b2b_logic.h
++++ b/modules/b2b_logic/b2b_logic.h
+@@ -32,6 +32,7 @@
+ #include "../../cachedb/cachedb.h"
+ #include "../../timer.h"
+ #include "../b2b_entities/b2be_load.h"
++#include "../b2b_entities/inventory_route.h"
+ 
+ enum b2b_tuple_state {
+ 	/* initial bridge state */
+@@ -97,6 +98,7 @@
+ #define WRITE_BACK    2
+ 
+ extern b2b_api_t b2b_api;
++extern struct b2be_inventory_api b2b_inventory_api;
+ 
+ enum {
+ 	B2B_INVITE,
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -364,6 +364,7 @@
+ 
+ /** Global variables */
+ b2b_api_t b2b_api;
++struct b2be_inventory_api b2b_inventory_api;
+ b2bl_table_t b2bl_htable;
+ unsigned int b2bl_hsize = 10;
+ static char* script_req_route;
+@@ -760,6 +761,17 @@
+ 		return -1;
+ 	}
+ 
++	int *inventory = find_param_export("b2b_entities", "inventory_page_enabled", INT_PARAM);
++	if (inventory && *inventory) {
++		load_b2be_inventory_f bind_inventory =
++			(load_b2be_inventory_f)find_export("luminor_b2be_inventory_route_v1", 0);
++		if (!bind_inventory || bind_inventory(&b2b_inventory_api) < 0 ||
++				!b2b_inventory_api.client_new || !b2b_inventory_api.server_new) {
++			LM_ERR("SIP inventory requires the paired B2B route producer\n");
++			return -1;
++		}
++	}
++
+ 	if(b2bl_hsize< 1 || b2bl_hsize> 20)
+ 	{
+ 		LM_ERR("Wrong hash size. Needs to be greater than 1"
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -514,6 +514,56 @@
+ 	return 0;
+ }
+ 
++/* The tuple owner holds the Logic lock. Copy the selected policy before
++ * Entities takes its existing constructor lock. No context pointer escapes. */
++static void inventory_route_for_tuple(struct b2be_inventory_route *route,
++		const b2bl_tuple_t *tuple)
++{
++	static const str name = str_init("trace_route");
++	const struct b2b_ctx_val *val;
++	int i;
++
++	for (val = tuple->vals; val; val = val->next) {
++		if (val->name.len != name.len || memcmp(val->name.s, name.s, name.len))
++			continue;
++		if (val->val.len <= 0 || val->val.len > INVENTORY_ROUTE_BYTES)
++			return;
++		for (i = 0; i < val->val.len; i++) {
++			char c = val->val.s[i];
++			if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
++					c == '_' || c == '-'))
++				return;
++		}
++		memcpy(route->name, val->val.s, val->val.len);
++		route->len = val->val.len;
++		return;
++	}
++}
++
++static str *new_client_entity(client_info_t *ci, b2bl_tuple_t *tuple, str *key)
++{
++	if (b2b_inventory_api.client_new) {
++		struct b2be_inventory_route route = {0};
++		inventory_route_for_tuple(&route, tuple);
++		return b2b_inventory_api.client_new(ci, b2b_client_notify, b2b_add_dlginfo,
++			&b2bl_mod_name, key, get_tracer(tuple), &route);
++	}
++	return b2b_api.client_new(ci, b2b_client_notify, b2b_add_dlginfo,
++		&b2bl_mod_name, key, get_tracer(tuple), NULL, NULL);
++}
++
++static str *new_server_entity(struct sip_msg *msg, str *contact, b2bl_tuple_t *tuple, str *key)
++{
++	if (b2b_inventory_api.server_new) {
++		struct b2be_inventory_route route = {0};
++		inventory_route_for_tuple(&route, tuple);
++		return b2b_inventory_api.server_new(msg, contact, b2b_server_notify,
++			&b2bl_mod_name, key, get_tracer(tuple), &route);
++	}
++	return b2b_api.server_new(msg, contact, b2b_server_notify,
++		&b2bl_mod_name, key, get_tracer(tuple), NULL, NULL);
++}
++
+ b2bl_entity_id_t *b2bl_new_client(client_info_t *ci, b2bl_tuple_t *tuple,
+ 	str *ssid, str *adv_ct, struct sip_msg *msg)
+ {
+@@ -540,8 +590,7 @@
+ 		}
+ 	}
+ 
+-	client_id = b2b_api.client_new(ci, b2b_client_notify, b2b_add_dlginfo,
+-			&b2bl_mod_name, tuple->key, get_tracer(tuple), NULL, NULL);
++	client_id = new_client_entity(ci, tuple, tuple->key);
+ 
+ 	if(client_id == NULL)
+ 	{
+@@ -752,8 +801,7 @@
+ 		}
+ 	}
+ 
+-	client_id = b2b_api.client_new(&ci, b2b_client_notify, b2b_add_dlginfo,
+-			&b2bl_mod_name, tuple->key, get_tracer(tuple), NULL, NULL);
++	client_id = new_client_entity(&ci, tuple, tuple->key);
+ 
+ 	if(client_id == NULL)
+ 	{
+@@ -3064,8 +3112,7 @@
+ 		tuple->lifetime = params->init_timeout + get_ticks();
+ 
+ 	/* create new server */
+-	server_id = b2b_api.server_new(msg, &tuple->local_contact, b2b_server_notify,
+-			&b2bl_mod_name, b2bl_key, get_tracer(tuple), NULL, NULL);
++	server_id = new_server_entity(msg, &tuple->local_contact, tuple, b2bl_key);
+ 	if(server_id == NULL)
+ 	{
+ 		LM_ERR("failed to create new b2b server instance\n");
+@@ -3129,8 +3176,7 @@
+ 	if ((maxfwd = b2b_msg_get_maxfwd(msg)) > 0)
+ 		ci.maxfwd = maxfwd;
+ 
+-	client_id = b2b_api.client_new(&ci, b2b_client_notify, b2b_add_dlginfo,
+-			&b2bl_mod_name, b2bl_key, get_tracer(tuple), NULL, NULL);
++	client_id = new_client_entity(&ci, tuple, b2bl_key);
+ 
+ 	if(client_id == NULL)
+ 	{
+@@ -3173,8 +3219,7 @@
+ 		ci.req_uri = branch->uri;
+ 		ci.avps = clone_avp_list( *get_avp_list() );
+ 
+-		client_id = b2b_api.client_new(&ci, b2b_client_notify, b2b_add_dlginfo,
+-				&b2bl_mod_name, b2bl_key, get_tracer(tuple), NULL, NULL);
++		client_id = new_client_entity(&ci, tuple, b2bl_key);
+ 
+ 		if(client_id == NULL)
+ 		{
+@@ -3506,10 +3551,8 @@
+ 	}
+ 
+ 	/* create new server entity */
+-	server_id = b2b_api.server_new(msg, new_entity->adv_contact.s ?
+-		&new_entity->adv_contact : &tuple->local_contact,
+-		b2b_server_notify, &b2bl_mod_name, b2bl_key,
+-		get_tracer(tuple), NULL, NULL);
++	server_id = new_server_entity(msg, new_entity->adv_contact.s ?
++		&new_entity->adv_contact : &tuple->local_contact, tuple, b2bl_key);
+ 	if(server_id == NULL)
+ 	{
+ 		LM_ERR("failed to create new b2b server instance\n");
+@@ -3580,8 +3623,7 @@
+ 		goto error;
+ 	}
+ 
+-	client_id = b2b_api.client_new(&ci, b2b_client_notify, b2b_add_dlginfo,
+-			&b2bl_mod_name, b2bl_key, get_tracer(tuple), NULL, NULL);
++	client_id = new_client_entity(&ci, tuple, b2bl_key);
+ 
+ 	pkg_free(to_uri.s);
+ 	to_uri.s = 0;

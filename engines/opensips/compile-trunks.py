@@ -1744,8 +1744,12 @@ def render_v2_retry_queue(route, domain_proxy, caller_id, listener, *, trace_pro
     return lines
 
 
+def selected_route_id(route, index):
+    return route.v2.id if route.v2 else f"legacy-{index + 1}"
+
+
 def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
-                  number_normalization, capture_hmr, *, routing_trace=False, routing_unmatched=False, routing_availability=False,
+                  number_normalization, capture_hmr, *, sip_inventory=False, routing_trace=False, routing_unmatched=False, routing_availability=False,
                   trace_provenance=False, trace_evaluation=False, advertised_ip=None, setup_timeout=None, trunk_listeners=None):
     destination_check = f'$rd != "{listener}"'
     if advertised_ip is not None:
@@ -1813,7 +1817,7 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             initial = 'NULL' if weighted or tariffed or probed else f'"{route.outbound}"'
             lines.extend([f'    $var(trace_selected_trunk) = {initial};',
                           '    $b2b_logic.ctx(trace_retry_trunks) = NULL;'])
-        route_id = route.v2.id if route.v2 else f"legacy-{index + 1}"
+        route_id = selected_route_id(route, index)
         availability_trace = None
         if routing_availability and route.group and route.group.availability == "probe":
             availability_trace = f'route(luminor_routing_unavailable, "{route_id}", "{route.group_id}");'
@@ -1916,18 +1920,21 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         for member in dynamic_media:
             lines.append(f'    if ($var({member_var}) == "{member.trunk}") {{ '
                          f'$var(media_profile) = "{member.media_profile}"; }}')
+        route_context = f'    $b2b_logic.ctx(trace_route) = "{route_id}";'
         if routing_trace:
             group_id = route.group_id if route.group else "-"
             strategy = route.group.strategy if route.group else "direct"
             lines.extend([
                 f'    $b2b_logic.ctx(trace_ingress) = "{route.inbound}";',
-                f'    $b2b_logic.ctx(trace_route) = "{route_id}";',
+                route_context,
                 f'    $b2b_logic.ctx(trace_group) = "{group_id}";',
                 f'    $b2b_logic.ctx(trace_strategy) = "{strategy}";',
                 '    $b2b_logic.ctx(trace_media_profile) = $var(media_profile);',
             ])
             if trace_provenance:
                 lines.append('    $b2b_logic.ctx(trace_egress_trunk) = $var(trace_selected_trunk);')
+        elif sip_inventory:
+            lines.append(route_context)
         lines.append("}")
     unmatched = ['send_reply(404, "Unknown Trunk Destination");']
     if routing_unmatched:
@@ -3280,7 +3287,7 @@ def enable_routing_attempts(config, node, journal, trace_journal, *, admission=F
 
 
 def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=False, negotiated_v3=False, negotiated_v5=False,
-                    w2_standard_draft=False,
+                    w2_standard_draft=False, sip_inventory=False,
                     engine_session_limits=None, routing_trace=False, routing_admission=False, routing_unmatched=False,
                     routing_availability=False, trace_provenance=False, trace_evaluation=False):
     if engine_session_limits is None:
@@ -3321,7 +3328,8 @@ def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
     destinations = render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, route_policies, direction_caps,
-                                 number_normalization, bool(header_rules or mappings), routing_trace=routing_trace,
+                                 number_normalization, bool(header_rules or mappings), sip_inventory=sip_inventory,
+                                 routing_trace=routing_trace,
                                  routing_unmatched=routing_unmatched, routing_availability=routing_availability,
                                  trace_provenance=trace_provenance, trace_evaluation=trace_evaluation, advertised_ip=advertised_ip,
                                  setup_timeout=setup_timeout, trunk_listeners=trunk_listeners)
@@ -3746,7 +3754,8 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None,
     return decision
 
 
-def simulate(profile, inbound, number, instant, call_id=None, *, rc2_affinity=False, negotiated_v3=False, negotiated_v5=False):
+def simulate(profile, inbound, number, instant, call_id=None, *, rc2_affinity=False, negotiated_v3=False, negotiated_v5=False,
+             sip_inventory=False):
     listener, trunks, _, _, _, transports, routes, *_, number_normalization, _, sip_listeners, _ = read_profile(
         profile, rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3, negotiated_v5=negotiated_v5)
     if "tls" in transports:
@@ -3765,7 +3774,9 @@ def simulate(profile, inbound, number, instant, call_id=None, *, rc2_affinity=Fa
     selected = None
     normalized = number
     discarded = []
-    for route in (route for route in routes if not route.v2):
+    for index, route in enumerate(routes):
+        if route.v2:
+            continue
         regex_selector = route.selector == "number_regex"
         candidate = {"inbound": route.inbound, "outbound": route.outbound,
                      "selector": route.selector, "value": route.pattern if regex_selector else route.number}
@@ -3790,6 +3801,8 @@ def simulate(profile, inbound, number, instant, call_id=None, *, rc2_affinity=Fa
                         "media_profile": route.media or None,
                         "number_profile": route.number_profile or None,
                         "manipulation": route.manipulation.describe(number)}
+            if sip_inventory:
+                selected["route_id"] = selected_route_id(route, index)
             if route.call_direction:
                 selected["call_direction"] = route.call_direction
             if route.request_domain:
@@ -3990,6 +4003,7 @@ def main():
                         help="also record refusals when a probed route group has no eligible members")
     parser.add_argument("--ng-context-identity", action="store_true",
                         help="use per-call NG identity with paired local B2B modules (no database or replication)")
+    parser.add_argument("--sip-inventory", action="store_true", help="include the selected route ID in the private SIP inventory")
     parser.add_argument("--media-attempt-binding", action="store_true",
                         help="bind initial CDR attempts to the native media relay in lab output")
     parser.add_argument("--media-observations", action="store_true",
@@ -4094,6 +4108,7 @@ def main():
                                  negotiated_v3=negotiated_v3, negotiated_v5=negotiated_v5,
                                  w2_standard_draft=args.w2_standard_draft,
                                  ng_context_identity=args.ng_context_identity,
+                                 sip_inventory=args.sip_inventory,
                                  engine_session_limits=engine_session_limits,
                                  routing_trace=args.routing_trace or (observability is not None and observability[0] == "standard"),
                                  routing_admission=args.routing_trace_admission or (observability is not None and observability[4]),
@@ -4135,9 +4150,11 @@ def main():
             check_v2_artifact_size(profile, config)
         if simulation:
             instant = tariff_time(args.at) if args.at is not None else int(time.time())
-            evaluate = simulate_v2 if args.simulate_v2 else simulate
-            result = evaluate(profile, *simulation, instant, args.call_id,
-                              rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3, negotiated_v5=negotiated_v5)
+            options = dict(rc2_affinity=rc2_affinity, negotiated_v3=negotiated_v3, negotiated_v5=negotiated_v5)
+            if args.simulate_v2:
+                result = simulate_v2(profile, *simulation, instant, args.call_id, **options)
+            else:
+                result = simulate(profile, *simulation, instant, args.call_id, sip_inventory=args.sip_inventory, **options)
             if rc2_draft and result["selected"] is not None:
                 media_name = result.get("media_profile") if args.simulate_v2 else result["selected"].get("media_profile")
                 result["requested_transcoding_engine"] = media.get(media_name, {}).get("transcoding_engine", "standard")
