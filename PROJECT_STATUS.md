@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A política SIP da instalação ativa passou os controles 403 e 404 na revisão 38. Nenhum INVITE de egresso apareceu nas recusas e a chamada autorizada completou mídia e histórico. As rotas e regras da Hostinger e da Lightsail voltaram ao estado anterior após a remoção do túnel. [Prova e índices](docs/installation/v0.1.0-qualification-report.md#controles-sip-na-vps-ativa)
+
 A Hostinger está com `43a924bf` ativa na implantação 71 e revisão SIP 38. A troca passou APT, instalação do Alpha, validação, publicação, Console e inventário SIP. Uma chamada PCMA da Lightsail completou áudio bilateral, CDR e Ladder. O túnel temporário foi removido. [Ativação, telefonia e índices](docs/installation/v0.1.0-qualification-report.md#ativação-da-candidata-na-hostinger)
 
 A Hostinger tem um ponto de retorno verificado para a configuração e o PostgreSQL da revisão SIP 6. A restauração em PostgreSQL temporário recuperou a implantação 70, o histórico, os hashes e as permissões verificadas. O serviço ativo permaneceu disponível durante a captura. [Ponto de retorno e índices](docs/installation/v0.1.0-qualification-report.md#ponto-de-retorno-da-configuração-e-do-postgresql-ativo)
