@@ -8,18 +8,26 @@ type CallRow = { identity: { node: string; boot: string; logical_call: string };
   overview: { state: string; final_sip_code: number | null; billable_us: number | null } };
 type CallPage = { calls: CallRow[]; next: string };
 const day = 86_400_000;
-const localTime = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" });
+const utcTime = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", dateStyle: "short", timeStyle: "medium" });
 const number = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 });
-const outcome: Record<string, string> = { answered: "Atendida", failed: "Falhou", started: "Iniciada", completed: "Concluída" };
+const outcome: Record<string, string> = { answered: "Atendida", failed: "Falhou", started: "Iniciada", completed: "Concluída",
+  ended: "Encerrada", canceled: "Cancelada", establishing: "Em estabelecimento", progressing: "Em progresso", unknown: "Desconhecido" };
 
 function Result({ access, query }: { access: Access; query: string }) {
   const [cursors, setCursors] = useState<string[]>([]);
+  const filters = new URLSearchParams(query);
   const cursor = cursors.at(-1);
   const page = useResource<CallPage>(access, `/call-intelligence/calls?${query}${cursor ? `&after=${encodeURIComponent(cursor)}` : ""}`);
-  return <Data resource={page}>{(data) => <>
+  return <>
+    <div className="v2-report-query">
+      <strong>Filtros aplicados · UTC</strong>
+      <span>{utcTime.format(new Date(filters.get("from")!))} até {utcTime.format(new Date(filters.get("to")!))} (fim exclusivo)</span>
+      <span>Nó · {filters.get("node") ?? "Todos"} · SIP final · {filters.get("final_sip_code") ?? "Todos"}</span>
+    </div>
+    <Data resource={page}>{(data) => <>
     <DataTable label="Registros de chamadas no período" rows={data.calls} rowKey={(row) =>
       `${row.identity.node}:${row.identity.boot}:${row.identity.logical_call}`} columns={[
-      { id: "time", label: "Iniciada em", cell: (row) => localTime.format(new Date(row.search_started_us / 1000)) },
+      { id: "time", label: "Início (UTC)", cell: (row) => utcTime.format(new Date(row.search_started_us / 1000)) },
       { id: "node", label: "Nó", cell: (row) => row.identity.node },
       { id: "identity", label: "Chamada", cell: (row) => <code title={row.identity.logical_call}>{row.identity.logical_call.slice(0, 12)}</code> },
       { id: "outcome", label: "Estado", cell: (row) => outcome[row.overview.state] ?? row.overview.state },
@@ -29,9 +37,11 @@ function Result({ access, query }: { access: Access; query: string }) {
     ]} />
     <Pagination previous={cursor ? () => setCursors(cursors.slice(0, -1)) : undefined}
       next={data.next ? () => setCursors([...cursors, data.next]) : undefined}>
-      {data.calls.length} {data.calls.length === 1 ? "registro" : "registros"} nesta página
+      <strong>Página {cursors.length + 1}</strong>
+      <span>{data.calls.length} {data.calls.length === 1 ? "registro" : "registros"} nesta página</span>
     </Pagination>
-  </>}</Data>;
+    </>}</Data>
+  </>;
 }
 
 export function Reports({ access }: { access: Access }) {
@@ -39,7 +49,7 @@ export function Reports({ access }: { access: Access }) {
     const today = new Date().toISOString().slice(0, 10);
     return { from: today, to: today };
   });
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState<{ filters: string; request: number }>();
   const [error, setError] = useState("");
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,7 +66,7 @@ export function Reports({ access }: { access: Access }) {
     if (node) next.set("node", node);
     if (sip) next.set("final_sip_code", sip);
     setError("");
-    setQuery(next.toString());
+    setQuery((last) => ({ filters: next.toString(), request: (last?.request ?? 0) + 1 }));
   }
 
   return <Panel title="Registros por período UTC">
@@ -67,7 +77,8 @@ export function Reports({ access }: { access: Access }) {
       <Button tone="primary" type="submit">Consultar</Button>
     </form>
     {error && <Notice tone="danger">{error}</Notice>}
-    <p className="muted">Os resultados são paginados conforme a retenção. Agregados globais e exportação CSV aguardam suporte da API.</p>
-    {query && <Result key={query} access={access} query={query} />}
+    <p className="muted">Selecione até 31 dias em UTC, incluindo o último dia. A consulta exibe apenas registros retidos, sem total global.
+      Para investigar ou exportar CSV, use <a href="#/calls">Chamadas e CDRs</a>.</p>
+    {query && <Result key={query.request} access={access} query={query.filters} />}
   </Panel>;
 }

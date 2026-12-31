@@ -99,6 +99,7 @@ export function History({ access, refresh, canEdit }: { access: Access; refresh:
   return <>
     <DeploymentStatus access={access} refresh={refresh} canEdit={canEdit} />
     <Panel title="Revisões registradas">
+      <p className="muted">Selecione o número de uma revisão para consultar as validações. A ordem de criação não indica qual revisão está aplicada.</p>
       <Data resource={revisions}>{(entries) => <DataTable label="Histórico de configuração" rows={entries} rowKey={(row) => String(row.id)} columns={[
         { id: "id", label: "Revisão", cell: (row) => <Button onClick={() => setDecision(row.id)}>#{row.id}</Button> },
         { id: "description", label: "Descrição", cell: (row) => row.description },
@@ -107,7 +108,9 @@ export function History({ access, refresh, canEdit }: { access: Access; refresh:
         { id: "hash", label: "SHA-256 do perfil", cell: (row) => <code title={row.profile_sha256}>{row.profile_sha256.slice(0, 12)}…</code> },
       ]} />}</Data>
       <Pagination previous={cursor ? () => setCursors(cursors.slice(0, -1)) : undefined}
-        next={last && rows.length === 50 ? () => setCursors([...cursors, last.id]) : undefined} />
+        next={last && rows.length === 50 ? () => setCursors([...cursors, last.id]) : undefined}>
+        Página {cursors.length + 1} · {rows.length} revisões nesta página
+      </Pagination>
     </Panel>
     {decision > 0 && <Validations access={access} revision={decision} refresh={refresh} />}
     {rows.length > 1 && <Panel title="Comparar revisões">
@@ -115,6 +118,7 @@ export function History({ access, refresh, canEdit }: { access: Access; refresh:
         <Select label="Revisão base" value={contains(base) ? base : ""} options={options} onChange={setBase} />
         <Select label="Revisão de destino" value={contains(target) ? target : ""} options={options} onChange={setTarget} />
       </div>
+      {contains(base) && base === target && <Notice tone="warning">Escolha duas revisões diferentes.</Notice>}
       {contains(base) && contains(target) && base !== target && <Comparison access={access} base={Number(base)} target={Number(target)} refresh={refresh} />}
     </Panel>}
   </>;

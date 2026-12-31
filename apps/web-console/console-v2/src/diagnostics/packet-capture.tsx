@@ -184,6 +184,7 @@ function actionError(error: unknown) {
 }
 
 export function PacketCapture({ access, refresh, username }: { access: Access; refresh: number; username: string }) {
+  const [filter, setFilter] = useState("all");
   const [revision, setRevision] = useState(0);
   const [selected, setSelected] = useState<string>();
   const [toDelete, setToDelete] = useState<Capture>();
@@ -194,6 +195,8 @@ export function PacketCapture({ access, refresh, username }: { access: Access; r
   const history = useSample(access, collectHistory, refresh + revision, true, 2000);
   const latest = history.points.at(-1);
   const rows = latest?.data.captures ?? [];
+  const visible = rows.filter((item) => filter === "all" || (filter === "active" && active.has(item.status)) ||
+    (filter === "download" && item.downloadable === true) || filter === item.status);
   const observed = latest?.observed ?? "";
 
   useEffect(() => () => controller.current?.abort(), []);
@@ -240,26 +243,31 @@ export function PacketCapture({ access, refresh, username }: { access: Access; r
     <Panel title="Histórico de capturas">
       {latest ? <>
         {history.status === "unavailable" && <Stale observedAt={observed} />}
-        <DataTable label="Capturas do usuário" rows={rows} rowKey={(item) => item.id} columns={[
-          { id: "id", label: "Identificador", cell: (item) => <code title={item.id}>{item.id.slice(0, 12)}</code> },
-          { id: "created", label: "Data e hora", cell: (item) => instant(item.created_at) },
-          { id: "owner", label: "Responsável", cell: () => username },
-          { id: "node", label: "Nó", cell: (item) => item.node },
-          { id: "interface", label: "Interface", cell: (item) => item.interface },
-          { id: "profile", label: "Tipo", cell: (item) => profiles[item.profile] ?? item.profile },
-          { id: "filters", label: "Filtros", cell: (item) => <span className="v2-capture-filter-summary">{filters(item.filters)}</span> },
+        <div className="inline">
+          <Select label="Filtrar capturas" value={filter} onChange={setFilter} options={[
+            { value: "all", label: "Todas" }, { value: "active", label: "Em andamento" },
+            { value: "download", label: "Com download" }, { value: "failed", label: "Com falha" },
+            { value: "expired", label: "Expiradas" },
+          ]} />
+          <span className="muted">{visible.length} de {rows.length} registros recebidos · {username} · {instant(observed)}</span>
+        </div>
+        <DataTable label="Capturas do usuário" rows={visible} rowKey={(item) => item.id} columns={[
+          { id: "id", label: "Captura", cell: (item) => <><code title={item.id}>{item.id.slice(0, 12)}</code>
+            <div className="muted">{instant(item.created_at)}</div></> },
+          { id: "node", label: "Nó e interface", cell: (item) => <>{item.node} · {item.interface}
+            <div className="muted">{profiles[item.profile] ?? item.profile}</div></> },
           { id: "duration", label: "Tempo decorrido", cell: (item) => duration(item, observed) },
           { id: "size", label: "Tamanho", cell: (item) => fileSize(item.size_bytes) },
           { id: "status", label: "Estado", cell: status },
           { id: "reason", label: "Encerramento", cell: reason },
-          { id: "expiry", label: "Expira em", cell: (item) => instant(item.expires_at) },
+
           { id: "actions", label: "Ações", cell: (item) => <div className="inline">
             <Button onClick={() => setSelected(item.id)}>Detalhes</Button>
             {active.has(item.status) && <Button disabled={busy || item.status === "stopping" || history.status !== "ready"}
               onClick={() => void run((signal) => request(`${captureResource(item.id)}/stop`, { token: access.token, method: "POST", signal }),
                 "Encerramento solicitado.")}>Parar</Button>}
             {item.downloadable === true && <Button disabled={busy || history.status !== "ready"}
-              onClick={() => void run((signal) => downloadCapture(item, access.token, signal), "Download do PCAP concluído.")}>Baixar PCAP</Button>}
+              onClick={() => void run((signal) => downloadCapture(item, access.token, signal), "PCAP recebido da API. Confira o arquivo no navegador.")}>Baixar PCAP</Button>}
             {terminal.has(item.status) && <Button disabled={busy || history.status !== "ready"}
               onClick={() => setToDelete(item)}>Excluir</Button>}
           </div> },
@@ -274,6 +282,10 @@ export function PacketCapture({ access, refresh, username }: { access: Access; r
       confirm={() => {
         setToDelete(undefined);
         void run((signal) => removeCapture(toDelete.id, access.token, signal), "Captura excluída.");
-      }}><p>A entrada do histórico e qualquer PCAP associado serão removidos.</p></Confirm>}
+      }} disabled={history.status !== "ready" || !rows.some((item) => item.id === toDelete.id && terminal.has(item.status))}>
+      <p><code>{toDelete.id}</code></p>
+      <p>{toDelete.node} · {toDelete.interface} · {instant(toDelete.created_at)} · {fileSize(toDelete.size_bytes)}</p>
+      <p>A entrada do histórico e qualquer PCAP associado serão removidos.</p>
+    </Confirm>}
   </>;
 }

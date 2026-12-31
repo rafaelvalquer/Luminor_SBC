@@ -64,6 +64,10 @@ async function verify() {
     const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
     page.setDefaultTimeout(12_000);
     const outbound = [];
+    await page.addInitScript(() => {
+      window.blockedDirectives = [];
+      document.addEventListener("securitypolicyviolation", (event) => window.blockedDirectives.push(event.effectiveDirective));
+    });
     page.on("request", (request) => {
       if (!request.url().startsWith(`${base}/`)) outbound.push(new URL(request.url()).origin);
     });
@@ -78,6 +82,7 @@ async function verify() {
     }
     assert.equal((await page.request.get(`${api}/network/interfaces`)).status(), 401);
     assert.equal((await page.request.get(`${base}/design.html`)).status(), 404);
+    assert.equal((await page.request.get(`${api}/sip/sessions`)).status(), 401);
     const token = await authenticate(page, "admin");
     const headers = { Authorization: `Bearer ${token}` };
 
@@ -154,10 +159,25 @@ async function verify() {
     const simulation = await result;
     assert.equal(simulation.status(), 200);
     assert.equal((await simulation.json()).decision.selected, "rota-7000");
+    await page.getByRole("tab", { name: "Catálogo da revisão" }).click();
+    await page.getByRole("table", { name: "Rotas V2 da revisão" }).getByText("Rota 7000", { exact: true }).waitFor();
     const deployments = await page.request.get(`${api}/config/deployments`, { headers });
     assert.equal(deployments.status(), 200);
     assert.deepEqual(await deployments.json(), { active: null, latest: null });
     if (process.env.LUMINOR_VERIFY_PUBLIC_TRUNKS === "1") await verifyPublicGroup(page, headers, profile);
+
+    await page.getByRole("link", { name: "Chamadas e CDRs", exact: true }).click();
+    const inventory = page.waitForResponse((reply) => reply.url() === `${api}/sip/sessions?limit=16`);
+    await page.getByRole("tab", { name: "Pernas SIP" }).click();
+    const legs = await inventory;
+    if (legs.status() === 503) {
+      await page.getByRole("alert").filter({ hasText: "indisponível" }).waitFor();
+    } else {
+      assert.equal(legs.status(), 200);
+      const result = await legs.json();
+      await page.getByText(`Página 1 · ${result.legs.length} de ${result.legs.length} pernas nesta página`, { exact: true }).waitFor();
+    }
+    console.log("Inventário de pernas SIP · HTTP", legs.status());
 
     const created = await page.request.post(`${api}/users`, { headers, data: { username: "viewer", role: "viewer", password } });
     assert.equal(created.status(), 201);
@@ -168,6 +188,8 @@ async function verify() {
     assert.equal((await page.request.get(`${api}/network/interfaces`, { headers: { Authorization: `Bearer ${viewer}` } })).status(), 403);
     assert.equal(await page.getByRole("link", { name: "Rede", exact: true }).count(), 0);
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
+    assert.equal((await page.request.get(`${api}/sip/sessions`, { headers: { Authorization: `Bearer ${viewer}` } })).status(), 403);
+    assert.deepEqual(await page.evaluate(() => window.blockedDirectives), []);
     assert.deepEqual(outbound, []);
     console.log("PASS: assets e CSP, login, inventário IPv4/IPv6, rascunho FQDN, simulações legada e A/B, ACL de viewer e revogação");
   } finally {

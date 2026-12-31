@@ -80,6 +80,12 @@ test("relatório pagina registros por UTC sem calcular um total do sistema", asy
   await page.getByRole("button", { name: "Próxima" }).click();
   await expect(page.getByRole("button", { name: "Próxima" })).toBeDisabled();
   expect(paged).toBe(true);
+  await expect(page.getByText("Página 2", { exact: true })).toBeVisible();
+  await page.getByLabel("Nó", { exact: true }).fill("outro");
+  await expect(page.getByText("Nó · Todos · SIP final · Todos")).toBeVisible();
+  await page.getByRole("button", { name: "Consultar" }).click();
+  await expect(page.getByText("Nó · outro · SIP final · Todos")).toBeVisible();
+  await expect(page.getByText("Página 1", { exact: true })).toBeVisible();
 });
 
 test("administrador confirma criação de usuário com papel vindo da API", async ({ page }) => {
