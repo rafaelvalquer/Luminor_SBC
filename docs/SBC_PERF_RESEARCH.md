@@ -946,3 +946,5 @@ O proprietário confirmou a associação do firewall e enviou as regras visívei
 O WireGuard persistente entre Hostinger e Lightsail passou handshake e ping bilateral. A primeira chamada PCMA atingiu o tronco de saída, mas expirou antes do SIP 200 no chamador. O próximo passo funcional é comparar essa passagem com a captura da chamada aprovada pelo enlace temporário. As referências históricas de CPS, latência, jitter, CPU e RAM mantêm seu escopo original.
 
 Três repetições PCMA pelo enlace persistente passaram SIP 200, RTP bilateral e drenagem. A captura na Lightsail conferiu o áudio recebido contra a Hostinger. A causa do timeout inicial continua indeterminada. A prova funcional mantém as referências históricas de CPS, latência, jitter, CPU e RAM em seu escopo original.
+
+O proprietário aceitou a rede de homologação Hostinger–Lightsail após as provas pelo enlace persistente. O próximo passo de entrega depende do aceite da P5 e da emissão do relatório integral. Os baselines de CPS, latência, jitter, CPU e RAM permanecem vinculados às bancadas históricas.

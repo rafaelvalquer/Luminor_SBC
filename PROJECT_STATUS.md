@@ -1,12 +1,14 @@
 # Estado do projeto
 
+A homologação de rede da v0.1.0 foi aceita no escopo Hostinger–Lightsail para o manifesto `43a924bf`. O WireGuard persistente passou a chamada PCMA com áudio bilateral, e a associação do firewall gerenciado foi confirmada pelo proprietário. O aceite integral ainda exige a evidência da P5 no critério 29 e sua incorporação ao relatório do critério 44. [Condições de aceite](docs/installation/v0.1.0-qualification-report.md#condições-de-aceite-da-candidata)
+
 A telefonia PCMA passou no WireGuard persistente entre Hostinger e Lightsail. Três repetições completaram com SIP 200. A captura nas duas VPSs confirmou áudio bilateral, CDR, Ladder e drenagem. O timeout da primeira tentativa permanece com causa indeterminada. [Resultados e índices](docs/installation/firewall-debian13.md#chamada-pcma-confirmada-pelo-enlace-persistente)
 
 O proprietário reservou para a próxima versão os cinco commits de mudanças e validação do Console da `feature/luminor-sbc-v0.1`. A candidata congelada `43a924bf` segue como referência de homologação. [Escopo das branches](docs/development/v0.1.0-finalization.md#cobertura-da-campanha-funcional-por-manifesto)
 
 O inventário da Hostinger ativa foi registrado no commit `7ffed98c`. Os 11 pacotes OpenSIPS e Luminor e os nove executáveis Go conferiram com o manifesto. O relatório da candidata identifica as evidências disponíveis e as condições para o aceite dos critérios 29, 42 e 44. [Inventário instalado](docs/installation/v0.1.0-qualification-report.md#identidade-dos-pacotes-na-hostinger-ativa) · [Condições de aceite](docs/installation/v0.1.0-qualification-report.md#condições-de-aceite-da-candidata)
 
-A documentação de operação foi consolidada para o manifesto `43a924bf` e conferida contra o pacote e a instalação ativa. A matriz registra 41 critérios com evidência individual, três parciais, um histórico e um dispensado. [Documentação da candidata](docs/installation/v0.1.0-qualification-report.md#documentação-de-operação-da-candidata) · [Matriz](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
+A documentação de operação foi consolidada para o manifesto `43a924bf` e conferida contra o pacote e a instalação ativa. A matriz registra 42 critérios com evidência individual, dois parciais, um histórico e um dispensado. [Documentação da candidata](docs/installation/v0.1.0-qualification-report.md#documentação-de-operação-da-candidata) · [Matriz](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
 
 A Hostinger ativa passou o reboot de `43a924bf` depois de alinhar o relay Standard à dependência de boot do bind privado. SSH, Console, observabilidade, as três engines e a política local voltaram com a implantação 71 e a revisão SIP 38. A chamada PCMA pós-reboot passou com áudio bilateral, CDR, Ladder e zero sessões residuais. [Reboot, telefonia e índices](docs/installation/v0.1.0-qualification-report.md#reboot-e-proteção-local-na-hostinger-ativa)
 
