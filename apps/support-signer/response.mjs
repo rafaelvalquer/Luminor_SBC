@@ -67,7 +67,7 @@ export function authorizedSubject(user, config, now = Date.now()) {
       (user.azp !== undefined && user.azp !== config.clientId) ||
       typeof user.sub !== 'string' || !user.sub || user.sub.length > 255 ||
       !Number.isInteger(user.auth_time) || elapsed < -10 || elapsed >= 600 ||
-      !Array.isArray(user.amr) || !user.amr.includes('mfa') ||
+      (config.requireMfa && (!Array.isArray(user.amr) || !user.amr.includes('mfa'))) ||
       !Object.hasOwn(user, groupClaim) || !Array.isArray(user[groupClaim]) || !user[groupClaim].includes(config.group) ||
       !Object.hasOwn(config.operators, user.sub)) {
     throw new Error('Operador não autorizado');

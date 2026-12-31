@@ -47,8 +47,7 @@ export function isSupportMember(claims, config, now = Date.now()) {
     Number.isSafeInteger(claims.auth_time) &&
     claims.auth_time <= seconds + 10 &&
     seconds < claims.auth_time + sessionMaxAgeSeconds &&
-    Array.isArray(claims.amr) &&
-    claims.amr.includes('mfa') &&
+    (!config.requireMfa || (Array.isArray(claims.amr) && claims.amr.includes('mfa'))) &&
     Array.isArray(group) &&
     group.includes(config.group)
   );

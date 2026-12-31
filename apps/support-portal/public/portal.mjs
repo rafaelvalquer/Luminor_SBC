@@ -130,5 +130,5 @@ try {
 } catch (error) {
   authState(false);
   const refused = new URLSearchParams(window.location.search).get('acesso') === 'recusado';
-  setStatus(refused ? 'A conta precisa ter autorização de suporte e MFA.' : error.message);
+  setStatus(refused ? 'A conta precisa ter autorização de suporte da Luminor.' : error.message);
 }

@@ -33,9 +33,12 @@ test('converte assinatura DER do KMS para P1363 e recusa outra chave', () => {
 
 
 test('rejeita audiência adicional, ausência de MFA e técnico fora da autorização', () => {
-  const config = { clientId: 'support', group: 'staff', groupClaim: 'teams', operators: { tech: {} } };
+  const config = { clientId: 'support', group: 'staff', groupClaim: 'teams', requireMfa: true, operators: { tech: {} } };
   const claim = { sub: 'tech', aud: ['support'], auth_time: now / 1000, amr: ['mfa'], teams: ['staff'] };
   assert.equal(authorizedSubject(claim, config, now), 'tech');
+  const noMfa = { ...config, requireMfa: false };
+  assert.equal(authorizedSubject({ ...claim, amr: ['pwd'] }, noMfa, now), 'tech');
+  assert.throws(() => authorizedSubject({ ...claim, amr: ['pwd'], sub: 'unregistered' }, noMfa, now), /não autorizado/);
   for (const change of [
     { aud: ['support', 'other'], azp: 'support' },
     { azp: 'other' },

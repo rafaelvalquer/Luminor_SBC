@@ -11,6 +11,7 @@ const config = {
   groupClaim: 'groups',
   group: 'luminor-support',
   scope: 'openid',
+  requireMfa: true,
 };
 const { publicKey, privateKey } = await generateKeyPair('RS256');
 const jwk = { ...await exportJWK(publicKey), kid: 'test', alg: 'RS256', use: 'sig' };
@@ -63,6 +64,9 @@ function mockProvider() {
 test('exige autorização individual, MFA e autenticação recente', () => {
   const active = { ...claims, aud: config.clientId, sub: 'operator' };
   assert.equal(isSupportMember(active, config), true);
+  const withoutMfa = { ...active, amr: ['pwd'] };
+  assert.equal(isSupportMember(withoutMfa, { ...config, requireMfa: false }), true);
+  assert.equal(isSupportMember({ ...withoutMfa, groups: [] }, { ...config, requireMfa: false }), false);
   assert.equal(isSupportMember({ ...active, groups: [] }, config), false);
   assert.equal(isSupportMember({ ...active, amr: ['pwd'] }, config), false);
   assert.equal(isSupportMember({ ...active, auth_time: epoch - 600 }, config), false);

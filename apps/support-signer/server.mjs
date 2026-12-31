@@ -20,7 +20,8 @@ function https(value) {
 
 https(config.issuer);
 const jwks = createRemoteJWKSet(https(config.jwks));
-if (!config.region || !config.clientId || !config.group || !config.operators ||
+if ((config.requireMfa !== undefined && typeof config.requireMfa !== "boolean") ||
+    !config.region || !config.clientId || !config.group || !config.operators ||
     !config.artifact?.bucket || !config.artifact.key || !config.artifact.version ||
     !/^[0-9a-f]{64}$/.test(config.artifact.sha256)) {
   throw new Error('Configuração incompleta do gateway');

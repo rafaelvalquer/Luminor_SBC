@@ -42,6 +42,8 @@ export function readConfig(env) {
 
   const issuer = requireValue(env, 'SUPPORT_OIDC_ISSUER');
   httpsURL(issuer);
+  const requireMfa = env.SUPPORT_OIDC_REQUIRE_MFA ?? "0";
+  if (!["0", "1"].includes(requireMfa)) throw new Error("Política MFA inválida");
   const scope = env.SUPPORT_OIDC_SCOPE?.trim() || 'openid';
   if (!scope.split(/\s+/).includes('openid')) throw new Error('Escopo inválido');
 
@@ -57,6 +59,7 @@ export function readConfig(env) {
     clientSecret: requireValue(env, 'SUPPORT_OIDC_CLIENT_SECRET'),
     groupClaim: env.SUPPORT_OIDC_GROUP_CLAIM?.trim() || 'groups',
     group: requireValue(env, 'SUPPORT_OIDC_GROUP'),
+    requireMfa: requireMfa === "1",
     gatewayToken,
     scope,
     authority,
@@ -188,7 +191,7 @@ export function createHandler({
     try {
       await identity.authenticate(token);
     } catch {
-      return failure('Entre com a conta Luminor e confirme o MFA.', 401);
+      return failure('Entre com uma conta autorizada da Luminor.', 401);
     }
     if (url.pathname === '/api/support/session') return json({ authorized: true });
 
