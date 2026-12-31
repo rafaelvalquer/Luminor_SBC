@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O bundle `97215e6d` passou os controles defensivos locais em Debian 13 no Ryzen. A auditoria confirmou isolamento de cinco serviços, RBAC, TOTP, revogação, binds locais e acesso ao inventário SIP. Na mesma instalação, o REGISTER autenticou e renovou em 49,27 s com PostgreSQL via socket Unix. [Resultado e índice](docs/installation/v0.1.0-qualification-report.md#controles-de-acesso-e-register-no-bundle-97215e6d)
+
 A comparação offline do bundle `97215e6d` confirmou o Alpha, os instaladores e os nove executáveis Go auditados por identidade com `3b84cdaf`. A defesa já observada entre as VPSs permanece vinculada aos manifestos que rodaram na Hostinger. [Escopo de reaproveitamento e índice](docs/development/v0.1.0-finalization.md#escopo-das-evidências-de-segurança)
 
 Na candidata `97215e6d`, o rollback canônico após 9,959 s de parada administrativa passou na primeira tentativa. A implantação 3 restaurou a revisão e o hash esperados em 10,607 s. A chamada PCMA ↔ G.729 preservou mídia, completou as reofertas e deixou o relay drenado. O HTTP 503 histórico da validação ficou ausente nessa execução. [Retomada e evidências](docs/installation/v0.1.0-qualification-report.md#retomada-administrativa-e-rollback-do-bundle-97215e6d)

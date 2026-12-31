@@ -8,6 +8,8 @@ A instalação de homologação na Hostinger confirmou saúde local por SSH apó
 
 ## Hipótese atual
 
+O bundle `97215e6d` passou o isolamento administrativo e o REGISTER instalado no Ryzen. A renovação levou 49,27 s na fixture local. A próxima verificação funcional acompanha o inventário SIP após recuperar um backup do mesmo bundle. As referências históricas de CPS, latência, jitter, CPU e RAM seguem por topologia. [Auditoria instalada](installation/v0.1.0-qualification-report.md#controles-de-acesso-e-register-no-bundle-97215e6d)
+
 A correção funcional da fila W2 passou a sonda UBSan e o ensaio instalado do bundle `97215e6d`. O PCAP após a segunda reoferta PCMU ↔ G.729 confirmou 200 pacotes nos quatro fluxos, com zero perdas, duplicatas ou inversões. Os baselines históricos de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo passo é consolidar os controles obrigatórios da candidata sob congelamento. [Regressão instalada](installation/v0.1.0-qualification-report.md#correção-de-ordenação-rtp-no-bundle-97215e6d)
 
 O bundle `3b84cdaf` confirmou o inventário SIP e áudio PCMA W2 na instalação e no reboot. O congelamento mantém a pesquisa sem novas execuções. O próximo passo funcional é delimitar a ocorrência histórica de ordenação RTP a partir dos PCAPs disponíveis e confirmar a identidade do binário W2 do bundle. As referências por topologia de CPS, latência, jitter, CPU e RAM seguem no histórico. [Instalação e reboot](installation/v0.1.0-qualification-report.md#bundle-de-bancada-d6c2bf96-com-inventário-sip)
