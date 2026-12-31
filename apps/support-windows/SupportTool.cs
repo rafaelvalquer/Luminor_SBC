@@ -187,12 +187,10 @@ internal sealed class SupportTool : Form
     {
         if (signer == null || signer.KeySize != 256)
             return false;
-        using (var key = signer.Key)
-        {
-            string provider = key.Provider.Provider;
-            return key.ExportPolicy == CngExportPolicies.None &&
-                (provider == "Microsoft Platform Crypto Provider" || provider == "Microsoft Smart Card Key Storage Provider");
-        }
+        var key = signer.Key;
+        string provider = key.Provider.Provider;
+        return key.ExportPolicy == CngExportPolicies.None &&
+            (provider == "Microsoft Platform Crypto Provider" || provider == "Microsoft Smart Card Key Storage Provider");
     }
 
     private static string Base64Url(byte[] value)
