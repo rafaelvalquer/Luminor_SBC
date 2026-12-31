@@ -24,12 +24,17 @@ export function ProfilePicker({ access, refresh, children }: {
   return <Data resource={list}>{(revisions) => {
     const options = revisions.map(({ id, description }) => ({ value: String(id), label: `#${id} · ${description}` }));
     const revision = options.some((option) => option.value === selected) ? selected : options[0]?.value;
+    const createdAt = revisions.find(({ id }) => String(id) === revision)?.created_at;
     const last = revisions.at(-1);
     return <>
       <Panel title="Configuração por revisão">
-        {revision ? <Select label="Revisão" value={revision} options={options} onChange={setSelected} /> : <ResourceState state="empty" />}
-        <Pagination previous={cursor ? () => { setSelected(""); setCursors(cursors.slice(0, -1)); } : undefined}
-          next={last && revisions.length === 50 ? () => { setSelected(""); setCursors([...cursors, last.id]); } : undefined} />
+        <p className="muted">Consulta ao histórico de configurações. A revisão selecionada pode ser diferente da revisão aplicada.</p>
+        <div className="v2-filter-row">
+          {revision ? <Select label="Revisão" value={revision} options={options} onChange={setSelected} /> : <ResourceState state="empty" />}
+          {createdAt && <p className="muted">Criada em <time dateTime={createdAt}>{new Date(createdAt).toLocaleString("pt-BR")}</time>.</p>}
+          {(cursor || revisions.length === 50) && <Pagination previous={cursor ? () => { setSelected(""); setCursors(cursors.slice(0, -1)); } : undefined}
+            next={last && revisions.length === 50 ? () => { setSelected(""); setCursors([...cursors, last.id]); } : undefined} />}
+        </div>
       </Panel>
       {revision && <ProfileRead access={access} revision={Number(revision)} refresh={refresh}>{children}</ProfileRead>}
     </>;

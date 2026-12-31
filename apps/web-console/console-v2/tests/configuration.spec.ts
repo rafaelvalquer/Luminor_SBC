@@ -51,13 +51,21 @@ test("inventário observado e configuração por revisão têm fontes distintas"
   await expect(network.getByRole("row").filter({ hasText: "prioridade" })).toContainText("VLAN 0");
   await expect(network.getByRole("row").filter({ has: page.getByRole("cell", { name: "ens5", exact: true }) }))
     .not.toContainText("VLAN");
-  await page.getByRole("link", { name: "Configuração SIP" }).click();
+  await page.getByLabel("Pesquisar interface").fill("fd00::2");
+  await expect(page.getByText("1 de 3 interfaces no inventário recebido.")).toBeVisible();
+  await expect(network).not.toContainText("telefonia");
+  await page.getByLabel("Pesquisar interface").fill("sem correspondência");
+  await expect(page.getByText("Nenhuma interface corresponde à busca.")).toBeVisible();
+  await page.getByRole("link", { name: "Abrir configuração SIP", exact: true }).click();
   const trunks = page.getByRole("table", { name: "Trunks da revisão" });
   await expect(trunks).toContainText("operadora");
   await page.getByLabel("Direção").selectOption("inbound");
   await expect(trunks).not.toContainText("operadora");
-  await page.getByRole("button", { name: "pbx", exact: true }).click();
+  await expect(page.getByText("1 de 2 trunks na revisão.")).toBeVisible();
+  await page.getByLabel("Pesquisar trunk").fill("192.168.60.10");
+  await page.getByRole("button", { name: "pbx", exact: true }).press("Enter");
   await expect(page.getByRole("dialog")).toContainText("Digest SHA-256");
+  await expect(page.getByRole("dialog").getByText("pcma", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).not.toContainText(/identidade-fixture-privada|LUMINOR_FIXTURE_ENV_REF|artefato-fixture-privado/);
   await expect(page.getByLabel("IPv4 privado ou FQDN", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Fechar" }).click();
@@ -79,6 +87,7 @@ test("inventário observado e configuração por revisão têm fontes distintas"
     const row = media.getByRole("row").filter({ has: page.getByRole("cell", { name, exact: true }) });
     await expect(row.getByRole("cell", { name: label, exact: true })).toBeVisible();
   }
+  await expect(media).toContainText("Padrão do compilador (Standard)");
 });
 
 test("edição de trunk valida IPv4, exige revisão e preserva o restante do perfil", async ({ page }) => {
@@ -193,15 +202,68 @@ test("perfil nomeado mostra os binds e preserva o FQDN usado no grupo de origens
   expect(drafts).toBe(1);
 });
 
-test("Routing Manager reutilizado e diagrama derivado da revisão", async ({ page }) => {
+test("Routing Manager reutilizado e catálogo com prioridades, fallback e rotas legadas", async ({ page }) => {
   await login(page, "operator");
+  const mainRoute = profile.routing_v2.routes[0];
+  const catalog = {
+    ...profile,
+    routes: [{ inbound: "pbx-legado", prefix: "5500", outbound: "operadora", number_profile: "legado" }],
+    route_groups: { emergencia: { strategy: "priority", currency: "BRL",
+      members: [{ trunk: "operadora", priority: 1, cost_micros_per_minute: 0 }],
+      failover: { retries: 1, responses: [503] } } },
+    routing_v2: { routes: [mainRoute, { ...mainRoute, id: "contingencia", name: "Contingência", priority: 150,
+      target: { group: "emergencia" }, a: { ...mainRoute.a, filter: { kind: "prefix", source: "normalized", value: "55" } } }] },
+  };
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: catalog } }));
   await page.getByRole("link", { name: "Gerenciador de rotas" }).click();
   await expect(page.getByRole("heading", { name: "Revisão de origem" })).toBeVisible();
-  await page.getByRole("tab", { name: "Diagrama da revisão" }).click();
+  await page.getByRole("tab", { name: "Editor e simulação V2" }).press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Catálogo da revisão" })).toBeFocused();
   const diagram = page.getByRole("list", { name: "Estrutura configurada da rota" });
   await expect(diagram).toContainText("pbx");
   await expect(diagram).toContainText("operadora");
   await expect(page.getByText("Prioridade 100")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Rotas legadas da revisão" })).toContainText("5500");
+  await page.getByRole("button", { name: "Contingência", exact: true }).press("Enter");
+  await expect(diagram).toContainText("Sobre o número normalizado · Prefixo: 55");
+  await expect(page.getByText("Herdado do grupo · 1 retentativa(s) · respostas SIP 503")).toBeVisible();
+  await page.getByLabel("Pesquisar rota").fill("pbx-legado");
+  await expect(page.getByText("1 de 3 rotas na revisão.")).toBeVisible();
+  await expect(diagram).toHaveCount(0);
+});
+
+test("simulação legada usa decisão da API e separa recusa de autorização", async ({ page }) => {
+  let allowed = true;
+  await login(page, "operator");
+  await page.route("**/api/v1/routing/simulate", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ revision_id: 12, inbound: "pbx", number: "55-11-7000" });
+    if (!allowed) return route.fulfill({ status: 403, json: {} });
+    return route.fulfill({ json: { revision_id: 12, decision: {
+      original_number: "55-11-7000", ingress_normalization: { remove_characters: "-", number: "55117000" },
+      normalized_number: "90117000", selected: {
+        outbound: "operadora", uri: "sip:90117000@192.168.60.30:5060", media_profile: "pcma", number_profile: "regional",
+        manipulation: { replace_prefix: { from: "55", to: "90" }, applied: true },
+        group: { id: "principal", alternatives: ["reserva"],
+          failover: { retries: 1, responses: [503], trunks: ["reserva"] } },
+      }, discarded: [{ outbound: "descartado", reason: "lower_precedence" }],
+    } } });
+  });
+  await page.getByRole("link", { name: "Simulação e cabeçalhos" }).click();
+  await page.getByLabel("Revisão", { exact: true }).fill("12");
+  await page.getByLabel("Trunk de ingresso").fill("pbx");
+  await page.getByLabel("Número recebido").fill("55-11-7000");
+  await page.getByRole("button", { name: "Simular" }).press("Enter");
+  const decision = page.getByRole("region", { name: "Decisão simulada · Revisão #12" });
+  await expect(decision.getByText("Destino selecionado: operadora")).toBeVisible();
+  await expect(decision.getByText("55117000", { exact: true })).toBeVisible();
+  await expect(decision.getByText("90117000", { exact: true })).toBeVisible();
+  await expect(decision.getByText("55 → 90", { exact: true })).toBeVisible();
+  await expect(decision.getByRole("heading", { name: "Retentativas previstas" })).toBeVisible();
+  await expect(decision.getByRole("table", { name: "Rotas descartadas" })).toContainText("Menor precedência");
+  allowed = false;
+  await page.getByRole("button", { name: "Simular" }).press("Enter");
+  await expect(page.getByRole("alert")).toContainText("Seu papel não tem permissão");
+  await expect(decision).toHaveCount(0);
 });
 
 test("HMR usa a API de simulação e mantém valor sensível fora da prévia", async ({ page }) => {
