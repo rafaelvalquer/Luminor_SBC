@@ -134,6 +134,8 @@ Para retornar à versão anterior, drene as sessões e repita a sequência com o
 
 O perfil W2 verificado no bundle `97215e6d` usa envio síncrono em PCMU ↔ G.729, com `io-uring` desabilitado. A instalação unificada provisiona o socket e as permissões do inventário SIP quando o pacote declara essa capacidade. O procedimento de troca do trio pressupõe o provisionamento correspondente no destino. [Perfil ensaiado e hashes](v0.1.0-qualification-report.md#correção-de-ordenação-rtp-no-bundle-97215e6d)
 
+Para preparar a migração de `676f10f1` para `43a924bf`, verifique os dois manifestos com o `luminorctl` extraído e autenticado da candidata. A CLI anterior espera o inventário de manifesto da sua geração. O APT precisa resolver em conjunto o OpenSIPS 3.6.11, seus módulos, o trio Luminor e a revisão Debian do RTPengine. Preserve a revisão SIP publicada e confira os arquivos de mídia antes de validar o perfil com o instalador. O inventário SIP exige o Node Agent do Alpha correspondente, os grupos e o diretório de socket provisionados e um artefato de sinalização recompilado com a capacidade. Os resultados verificados de preparação e os índices de ida e retorno estão no relatório. [Preparação na Hostinger](v0.1.0-qualification-report.md#revisão-ativa-e-pacotes-de-ida-e-retorno)
+
 ### Diagnóstico de chamadas e recuperação
 
 No SBC, confira as engines, a resposta NG e as sessões de mídia observadas no momento do incidente.
