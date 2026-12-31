@@ -1,6 +1,6 @@
 # Estado do projeto
 
-No Ryzen, a chamada PCMA de `43a924bf` manteve RTP nos dois sentidos e encerrou durante a parada administrativa. A retomada registrou uma sessão comercial e uma tentativa. A repetição parou antes da chamada com HTTP 503 por prazo de validação do OpenSIPS. O primeiro rollback após a retomada segue pendente na candidata. [Ensaios e índices](docs/installation/v0.1.0-qualification-report.md#continuidade-administrativa-no-bundle-43a924bf)
+No Ryzen, a candidata `43a924bf` passou a continuidade com 4 GiB de RAM alocados na VM. A chamada PCMA manteve RTP nos dois sentidos e encerrou durante a parada administrativa. A retomada reconciliou o CDR e o primeiro rollback restaurou o hash da revisão em 10,564 s, com zero sessões nos relays. O HTTP 503 anterior permanece registrado no ensaio de 1 GiB. [Ensaios e índices](docs/installation/v0.1.0-qualification-report.md#continuidade-administrativa-no-bundle-43a924bf)
 
 Na VM isolada da Hostinger, a migração completa de `676f10f1` para `43a924bf` e o retorno operacional passaram no mesmo boot. As duas composições validaram e aplicaram as revisões correspondentes, completaram chamadas PCMA e drenaram os relays. O retorno preservou a configuração e o histórico. A instalação ativa conservou o estado observado. [Ensaios e índices](docs/installation/v0.1.0-qualification-report.md#ensaio-isolado-de-migração-e-retorno)
 
