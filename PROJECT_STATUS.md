@@ -1,5 +1,7 @@
 # Estado do projeto
 
+No Ryzen, `43a924bf` passou a conversão DTMF SIP INFO ↔ RFC 4733 com a perna INFO no chamador e no tronco. A sinalização usou TLS 1.3. As provas confirmaram mídia PCMA nos dois sentidos, recusa SIP 488 na perna RFC 4733, rollback e drenagem dos relays. [Ensaio e índice](docs/installation/v0.1.0-qualification-report.md#dtmf-no-bundle-43a924bf)
+
 Na Hostinger, o gerador de `43a924bf` produziu uma proposta nftables com o bind da revisão SIP 6 e as duas faixas RTP ativas. A verificação no kernel passou e o ruleset permaneceu idêntico. As origens RTP do perfil definitivo e as regras do provedor seguem para confirmação. [Proposta e índice](docs/installation/firewall-debian13.md#proposta-baseada-na-revisão-ativa)
 
 A W2 de `43a924bf` passou Opus ↔ PCMA e G.722 ↔ PCMA nas duas orientações no Ryzen. As chamadas passaram reofertas, áudio, RTCP e rollback, com zero sessões nos dois relays ao final. [Resultados e índice](docs/installation/v0.1.0-qualification-report.md#opus-e-g722-no-bundle-43a924bf)
