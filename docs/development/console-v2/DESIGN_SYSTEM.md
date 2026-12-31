@@ -1,5 +1,7 @@
 # Design System do Console 2.0
 
+O shell operacional usa navegação grafite, ícones SVG locais, seleção azul e busca por Ctrl+K. O token `--control-line` distingue os contornos interativos das linhas de tabela. A busca e os atalhos respeitam os grupos de acesso. Veja as [capturas](CAPTURAS.md).
+
 O layout prioriza leitura de estados operacionais e mudança rápida de contexto. O tema da estação será o padrão. A escolha manual persistirá somente a preferência visual. Os estados terão rótulos e cores semânticas, com componentes nativos para formulários, navegação e foco sempre que suportarem a interação.
 
 A implementação sob `.console-v2` usa as famílias `--canvas`, `--surface`, `--line`, `--ink` e `--muted` para layout. `--accent` marca seleção e ações. `--success`, `--warning`, `--danger` e `--info` têm superfícies próprias e aparecem com rótulos textuais. As fontes locais são Segoe UI, a fonte do sistema e Cascadia Mono ou Consolas para código. As escalas de espaço, raio, sombra e foco são centralizadas em `design/tokens.css`.

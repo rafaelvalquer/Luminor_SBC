@@ -18,3 +18,49 @@ O empacotador `installer/packages/build-alpha-admin-bundle.ps1` detecta a pasta 
 ## Critérios de revisão
 
 QG1 preserva API, autenticação e limites de coleta. QG2 e QG6 exigem zero, parcial, falha, 401, 403, controles por papel e ausência de credenciais persistentes. QG8 e QG9 cobrem TypeScript, builds, Playwright, teclado, larguras, temas e ausência de dependências novas. QG10 exige revisão independente e verificação dos arquivos servidos. QG3, QG4, QG5 de telefonia e QG7 ficam fora desta alteração de interface. A homologação instalada permanece separada.
+
+
+## Operação
+
+Use **Ctrl+K** para buscar no menu por tela ou atividade, inclusive por “trunks”, “saúde”, “PCAP” ou “CDR”. Enter abre o primeiro resultado e Esc limpa a busca ou fecha o menu móvel. A escolha de tema fica no navegador. Recarregar exige novo login. O cabeçalho mostra o resultado de `/system/status` e a hora da última resposta. A classificação por componente vem do histórico de saúde e pode ter outra idade.
+
+- **Visão geral** mostra sessões RTP, fluxos em conversão e pacotes por segundo. Se faltarem as métricas, o inventário pode fornecer apenas a contagem ou um limite inferior. A memória deriva de total menos disponível. A CPU requer dois conjuntos de contadores válidos. O histórico só existe enquanto o painel permanece montado, com até 12 observações por fonte. As classes SIP são contadores de transações acumulados. O painel de saúde resume até cinco eventos e cinco incidentes. Consulte Health Intelligence para ver a cobertura e as lacunas.
+- **Chamadas e CDRs → Pernas SIP** consulta o OpenSIPS sob demanda. O filtro local pesquisa apenas a página recebida. From, To e alvo descrevem a perna. Uma mesma chamada pode gerar múltiplas pernas. Em caso de cursor expirado, reinicie a consulta. Os identificadores SIP e Luminor têm escopos diferentes.
+- **Call Intelligence** permite pesquisar por período, nó e SIP final ou abrir a identidade exata. Consulte Routing Trace para ingresso, rota, destino e fallback observado. Confira as tentativas e o resultado do CDR. Abra a linha do tempo e as fontes de mídia e incidentes quando necessário. A sobreposição temporal com um incidente não estabelece causalidade. O Ladder depende de permissão, associação e retenção. A mídia por tentativa depende do registro do relay e dos relatórios RTCP. Não há cálculo adicional de MOS.
+- **Rede e configuração SIP** separam as interfaces do Node Agent da revisão escolhida. Pesquise endereço, porta, grupo ou listener. Confira o anúncio de NAT, as políticas e o IPv4 aprovado no detalhe. Para mudanças autorizadas, revise o novo rascunho. A disponibilidade do trunk em tempo real continua sem fonte nesta tela.
+- **Gerenciador de rotas → Catálogo da revisão** pesquisa regras V2 e legadas. Escolha uma regra V2 para consultar prioridades, filtros e transformações A/B, destinos e fallback. Use Editor e simulação V2 ou Simulação e cabeçalhos para testar as decisões da revisão. A simulação não comprova capacidade ou disponibilidade em tempo real. Diferencie a política de transcodificação do perfil, o relay Standard/W2 registrado na tentativa e o diagnóstico das instâncias RC.2.
+- **Packet Capture** fica restrito ao administrador. Selecione a interface, o tráfego, os limites e os filtros. Confira o estado no histórico, abra Detalhes para consultar descartes, filtros e expiração, e baixe o PCAP apenas quando a API o disponibilizar. Encerrar o navegador não interrompe uma captura. Trate os arquivos como confidenciais.
+- **Relatórios** mostra o intervalo UTC submetido, os filtros e a página. O dia final informado é incluído até a meia-noite seguinte, exclusiva. As exportações estão em Call Intelligence. O histórico distingue a revisão aplicada da última operação e permite comparar revisões. A restauração depende do build opt-in, de autorização e de confirmação. A página de usuários mostra permissões por papel e mantém a confirmação de criação.
+
+## Visualização e empacotamento
+
+Com Node 22.12 ou superior em `apps/web-console`, use o [roteiro de build e preview](../../../apps/web-console/console-v2/README.md). No PowerShell, use `npm.cmd` para que a opção `-p` chegue ao TypeScript. A prévia em http://127.0.0.1:4280 mostra a entrada. O Vite não simula o backend nem faz proxy. Para operação autenticada, sirva `console-v2/dist` pela própria API com `--web-root`, PostgreSQL migrado e Node Agent.
+
+A partir da raiz de um checkout com os fontes, use uma pasta de saída nova e um shell sem as variáveis de publicação. O exemplo usa a distribuição WSL local com Go 1.26.12. O script também suporta Docker quando o parâmetro WSL é omitido.
+
+```powershell
+./installer/packages/build-alpha-admin-bundle.ps1 -OutputDirectory ../bundle-console -Revision 2887dc71 -WslDistribution LuminorP7Recovery
+```
+
+Use o tar administrativo com a [distribuição Debian](../../installation/unified-debian13.md). Preserve o manifesto. O [retorno ao Alpha](../unified-integration/ROLLBACK_PLAN.md) utiliza o diretório `web` por drop-in do serviço da API e preserva o banco e as engines. Remover esse drop-in restaura a seleção de `frontend.env`. Não houve instalação externa nesta etapa.
+
+## Evidência local de 31/12/2026
+
+Diagnóstico em `2273f352`, integrado após os registros documentais até `af97e891`. Alterações em `a5b9b696` (shell e dashboard), `3cb58af2` (investigação e mídia), `a67ead6f` (configuração e simulação) e `2887dc71` (administração e prova da API). Sem alterações em engines, contratos HTTP, lockfile ou dependências do produto. O merge de `c0072544` incorporou somente registros documentais paralelos. Publicação limitada à feature por decisão do responsável.
+
+| Verificação | Evidência |
+| --- | --- |
+| QG1 e QG9 | Revisão independente do diff. Incorporados inventário SIP, estado de séries ausentes, horário das operações, janela de disponibilidade, distinção entre relay e política e contraste dos controles. `git diff --check af97e891..2887dc71` passou. |
+| QG2, QG6 e QG8 | Windows, Chrome 159.0.8154.113, Node 22.17, Playwright 1.65.1, TypeScript 5.9.3, Vite 7.3.8. `npm.cmd run build`, tipagem e build V2 passaram. No V2 de entrega, 37 casos passaram e dois de deploy ficaram desativados. Com `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=1` no build e no teste, 39/39 no V2 e 45 no Alpha, cinco externos pulados. Testes com respostas simuladas, incluindo 401/403, 409, 503, entrada, expiração, teclado, temas, larguras de 360 a 2560 px, filtros, download PCAP e rollback. [Capturas de fixtures](CAPTURAS.md). |
+| QG10 | Bundle administrativo SHA-256 `2099e38acd1f5dc9c2052c89a3996469ac8d1b7bb525c87a7d9d77e717508605`. 75 entradas de [SHA256SUMS](evidence/operacao/SHA256SUMS) verificadas após extração. Todos os arquivos de frontend conferiram byte a byte com os builds locais, 18 no V2 e três no Alpha. V2 index.html SHA-256 `22d23bfb7738210f53178c959ae4a00d58d1abf8cd0cc3b77babf0fc97958fbb`. |
+| Integração real local | WSL Debian 13, apenas loopback em namespace de rede isolado. `go test -count=1 ./apps/management-api ./internal/sipsessions` passou. PostgreSQL 17.12 descartável, Goose até schema 23, binários do tar, Chromium 156.0.8078.159. [Log da integração](evidence/operacao/api-smoke.txt). Assets, CSP sem violações observadas, login, ACL, IPv4/IPv6, edição FQDN, grupo de origens, catálogo, simulações legada e V2, usuário de consulta e revogação passaram. Inventário SIP retornou 401 anônimo, 403 viewer e 503 autorizado sem OpenSIPS, com indisponibilidade visível. |
+
+Para reproduzir os casos simulados, rode `npm.cmd test -- --workers=2` e `npm.cmd exec -- playwright test --config console-v2/playwright.config.ts --workers=2` em `apps/web-console`. Para reproduzir a integração em Linux, use `LUMINOR_VERIFY_PUBLIC_TRUNKS=1 sh apps/web-console/console-v2/tools/run-api-smoke.sh "$release/bin" "$release/web-console-v2" "$release/migrations"` com as montagens do README e Chromium local. Nesta execução, como o Docker Desktop estava parado, uma cópia temporária do runner usou `unshare` com rede e mounts privados, PostgreSQL sem privilégios via `runuser`, disponibilidade por Python em vez de wget e as bibliotecas locais do Chromium. As asserções de `verify-api.cjs` foram executadas integralmente.
+
+## Pendências de telefonia
+
+Não houve homologação instalada com chamadas, áudio, disponibilidade por trunk ou captura real. O namespace de integração não contém as engines em execução, o executor de capturas ou os replays das cinco fixtures externas do Alpha. Para completar em laboratório autorizado, use os [procedimentos de Call e Health Intelligence](../call-health-intelligence.md) e o [roteiro de qualificação](../../installation/v0.1.0-qualification-report.md).
+
+1. Em Debian descartável, execute os runners de `lab/` para cada cenário e passe o nome do respectivo contêiner ao Playwright. Para timeline e exportações use `verify-call-timeline-live.sh` com `LUMINOR_CALL_TIMELINE_BROWSER_CONTAINER`. Para RTCP use `verify-call-rtcp-browser.sh` com `LUMINOR_RTCP_BROWSER_CONTAINER`. Para Ladder use `verify-sip-trace-export-live.sh` com `LUMINOR_SIP_LADDER_BROWSER_CONTAINER`. Execute os respectivos `tests/*-live.spec.ts`.
+2. Durante uma chamada de controle, confira From/To e estado por perna no OpenSIPS, mídia no relay, captura em volume dedicado e downloads autorizados. Após BYE, confira drenagem, CDR e tentativas, Ladder, codec e RTCP efetivamente disponíveis. Repita com failover e compare o tráfego autorizado com o [runner de captura](../../../lab/verify-packet-capture.sh).
+3. Valide o retorno ao Alpha e a restauração do V2 na instalação descartável, conferindo a revisão e os PIDs como previsto no plano de rollback. A contagem global de chamadas lógicas continua dependente de fonte própria.

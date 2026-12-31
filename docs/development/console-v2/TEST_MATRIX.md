@@ -2,6 +2,7 @@
 
 | Fase | Caso | Ambiente | Evidência esperada | Estado |
 | --- | --- | --- | --- | --- |
+| Operação | Navegação, coleta, investigação, configuração, administração e bundle | Chrome com fixtures e Chromium com API e PostgreSQL reais | [Resultados do commit 2887dc71 e cenários pendentes](operacao.md) | PASS local, telefonia pendente |
 | C0 | Regressões do Alpha | Chrome 158, Node 22.17, Playwright em loopback, fixtures da API | 31 passaram com `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=1`. Um caso de backend real depende do laboratório com duas chamadas | PASS fixtures |
 | C0 | Preview independente | Vite em loopback | `tsc`, build estático em `console-v2/dist` e um smoke Chromium sem requisições à API | PASS |
 | C1 | Temas e design system | Chrome 158, galeria local e preview estático | Quatro casos de tema, persistência visual, teclado e foco, contraste mínimo 4,5:1 nos pares verificados, viewport de 390 px e mensagens SIP textuais com credenciais mascaradas | PASS |

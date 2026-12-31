@@ -1,0 +1,31 @@
+75 ../checked
+2887dc711c3fe965909efcf631202e5f2aa9839d
+LUMINOR_SBC_WEB_ROOT=/opt/luminor/sbc/alpha/current/web-console-v2
+2026/12/31 00:36:35 OK   00001_identity.sql (29.38ms)
+2026/12/31 00:36:35 OK   00002_user_audit_target.sql (19.33ms)
+2026/12/31 00:36:35 OK   00003_totp.sql (22.19ms)
+2026/12/31 00:36:35 OK   00004_config_drafts.sql (19.19ms)
+2026/12/31 00:36:35 OK   00005_config_validation.sql (22.47ms)
+2026/12/31 00:36:35 OK   00006_config_deployments.sql (18.9ms)
+2026/12/31 00:36:35 OK   00007_network_inventory.sql (22.78ms)
+2026/12/31 00:36:35 OK   00008_cdr_spool.sql (18.7ms)
+2026/12/31 00:36:35 OK   00009_sip_trace.sql (48.45ms)
+2026/12/31 00:36:35 OK   00010_call_intelligence_search.sql (34.61ms)
+2026/12/31 00:36:35 OK   00011_call_intelligence_search.sql (198.53ms)
+2026/12/31 00:36:35 OK   00012_sip_trace_ack_reconciliation.sql (34.63ms)
+2026/12/31 00:36:35 OK   00013_call_routing_attempt.sql (23.68ms)
+2026/12/31 00:36:35 OK   00014_routing_admission.sql (17.7ms)
+2026/12/31 00:36:35 OK   00015_sip_trace_diagnostic_metadata.sql (23.96ms)
+2026/12/31 00:36:35 OK   00016_call_media_attempt.sql (17.56ms)
+2026/12/31 00:36:35 OK   00017_call_media_rtcp_observation.sql (24.15ms)
+2026/12/31 00:36:35 OK   00018_call_media_rtcp_history.sql (25.69ms)
+2026/12/31 00:36:35 OK   00019_call_media_rtcp_window.sql (24.41ms)
+2026/12/31 00:36:35 OK   00020_call_media_rtcp_window_conflict.sql (25.43ms)
+2026/12/31 00:36:35 OK   00021_sip_trace_capture_gap.sql (24.47ms)
+2026/12/31 00:36:35 OK   00022_sip_trace_tls_diagnostic.sql (25.29ms)
+2026/12/31 00:36:35 OK   00023_packet_capture_permissions.sql (24.53ms)
+2026/12/31 00:36:35 goose: successfully migrated database to version: 23
+Administrator created
+PASS: grupo de origens e associação FQDN persistidos e compilados pela API real
+Inventário de pernas SIP · HTTP 503
+PASS: assets e CSP, login, inventário IPv4/IPv6, rascunho FQDN, simulações legada e A/B, ACL de viewer e revogação
