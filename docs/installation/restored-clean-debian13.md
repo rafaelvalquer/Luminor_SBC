@@ -883,6 +883,8 @@ Durante a chamada no destino e após o reboot, a consulta pelo socket Unix do No
 
 ## Recuperação com inventário SIP no bundle 43a924bf
 
+O helper de restore empacotado verifica se o commit Alpha do snapshot é igual ao commit instalado no destino. O snapshot sintético de `676f10f1` contém Alpha `a1e4d470`, e o bundle `43a924bf` instala Alpha `d6c2bf96`. O procedimento abaixo documenta a recuperação com a própria candidata. Na atualização da Hostinger, a restauração de um snapshot da instalação anterior exige a revisão Alpha correspondente. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-43a-restore-alpha-lineage.WkYS9P/SHA256SUMS` tem SHA-256 `63423c6bb6630b66bf2319bb9c94deb3929bb5acb3522ae85f0da60f8ef5418a`.
+
 Duas VMs Debian 13 amd64 sem NIC no Ryzen instalaram `43a924bf`. A origem completou uma chamada PCMA W2, autenticou o REGISTER e criou o snapshot pela CLI com `--include-alpha`. O destino limpo montou a imagem verificada somente para leitura. Os controles recusaram o digest incorreto e o perfil com endpoint divergente. A CLI concluiu a recuperação da restauração interrompida e aplicou o snapshot. O PostgreSQL de destino partiu vazio, sem outras conexões e sem listener TCP.
 
 O REGISTER autenticou e renovou em 49,30 s na origem, 59,26 s no destino restaurado e 59,21 s após reboot. O PostgreSQL registrou a progressão de zero a três tentativas W2. As três chamadas PCMA passaram. No destino, cada chamada teve 20 de 20 janelas de tom verificadas por direção. Os dois RTPengine em execução conferiram com o SHA-256 `6e50c0187e836bfed33e1fc6eaa7801f67af53dd319fa3c694da17cad53e32f6` em cada boot do destino.
