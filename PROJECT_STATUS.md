@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A comparação offline do bundle `97215e6d` confirmou o Alpha, os instaladores e os nove executáveis Go auditados por identidade com `3b84cdaf`. A defesa já observada entre as VPSs permanece vinculada aos manifestos que rodaram na Hostinger. [Escopo de reaproveitamento e índice](docs/development/v0.1.0-finalization.md#escopo-das-evidências-de-segurança)
+
 Na candidata `97215e6d`, o rollback canônico após 9,959 s de parada administrativa passou na primeira tentativa. A implantação 3 restaurou a revisão e o hash esperados em 10,607 s. A chamada PCMA ↔ G.729 preservou mídia, completou as reofertas e deixou o relay drenado. O HTTP 503 histórico da validação ficou ausente nessa execução. [Retomada e evidências](docs/installation/v0.1.0-qualification-report.md#retomada-administrativa-e-rollback-do-bundle-97215e6d)
 
 O bundle `97215e6d` passou a correção da fila temporizada do W2 no Ryzen. Em Debian 13 isolado, PCMU ↔ G.729 passou duas reofertas, áudio e RTCP bilateral, rollback e drenagem. O PCAP após a segunda reoferta registrou 200 pacotes em cada um dos quatro fluxos, com zero perdas, duplicatas ou inversões. O teste usou o perfil síncrono da candidata. O aceite combinado da P5 continua bloqueado. [Pacote e evidências](docs/installation/v0.1.0-qualification-report.md#correção-de-ordenação-rtp-no-bundle-97215e6d)
