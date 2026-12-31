@@ -5,6 +5,8 @@
 - O inventário SIP instalado confirma estado, rota e próximo salto das pernas ativas. A chamada PCMA W2 e a drenagem passaram na instalação e após reboot em Debian 13. [Inventário e reboot](docs/installation/v0.1.0-qualification-report.md#bundle-de-bancada-d6c2bf96-com-inventário-sip)
 - Corrige a ultrapassagem de pacotes na fila de envio temporizado do W2 no perfil síncrono. A regressão instalada confirmou PCMU ↔ G.729, duas reofertas, ordem dos quatro fluxos, áudio, RTCP e rollback. [Correção e prova instalada](docs/installation/v0.1.0-qualification-report.md#correção-de-ordenação-rtp-no-bundle-97215e6d)
 
+- O backup e a restauração instalados no bundle `97215e6d` preservaram a configuração usada pelo REGISTER, a telefonia PCMA W2 e a consulta ao inventário após restore e reboot. [Recuperação e provas](docs/installation/restored-clean-debian13.md#recuperação-com-inventário-sip-no-bundle-97215e6d)
+
 ## v0.1.0 · candidata Standard/W2 676f10f1
 
 - Corrige a recusa de reofertas PCMU ↔ G.729 quando muda apenas o nome da sessão SDP. Na Hostinger, PCMA ↔ G.729 e PCMU ↔ G.729 passaram failover SIP 503, duas reofertas, áudio bilateral e rollback. [Reofertas e provas](docs/installation/v0.1.0-qualification-report.md#reofertas-com-nome-sdp-alterado-na-composição-676f10f1)

@@ -867,6 +867,20 @@ O REGISTER renovou em 59,22 s na origem, 49,29 s no destino restaurado e 59,23 s
 
 [Distribuição e atualização do Alpha](unified-debian13.md#prova-da-atualização-alpha-instalada)
 
+## Recuperação com inventário SIP no bundle 97215e6d
+
+Duas VMs Debian 13 amd64 sem NIC no Ryzen instalaram o manifesto `97215e6d`. A origem autenticou e renovou o REGISTER, completou uma chamada PCMA W2 e gerou o backup pela CLI. O destino limpo montou o backup somente para leitura, recusou o digest incorreto e o perfil com endpoint divergente, recuperou uma restauração interrompida com `restore --recover` e aplicou o snapshot com `restore --apply`.
+
+O REGISTER autenticou e renovou em 59,25 s na origem, 49,30 s no destino restaurado e 49,33 s após o reboot. As três chamadas PCMA W2 passaram e as contagens de registro das tentativas avançaram de 0 para 1, de 1 para 2 e de 2 para 3 no PostgreSQL.
+
+Durante a chamada no destino e após o reboot, a consulta pelo socket Unix do Node Agent enumerou duas pernas confirmadas com a mesma chave, rota `legacy-1` e próximo salto da fixture `sip:7000@192.168.56.30:5060`. O inventário ficou vazio após cada BYE. Os três boots e o executor retornaram zero.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Manifesto do snapshot | `ccf7e31113b185ef5ba679691c00ad476a649ee6e17696737d95a904924dde47` |
+| Imagem de backup em armazenamento restrito | `80b1b803dff5ddd265124dc76fb880d3d9728e1c7d091434c21afcbbe664ec91` |
+| Índice em `LuminorP7Recovery:/root/luminor-p7/v010-freeze-exact-recovery.R8cYpO/evidence.14BiRg/SHA256SUMS` | `1e33948af911e123301e5c7838d65a49f183e49312f2e021ef68cb2e960ca720` |
+
 ## Restauração e reboot em 676f10f1
 
 Duas VMs Debian 13 amd64 sem NIC no Ryzen usaram o arquivo de distribuição do manifesto `676f10f11916bda58617233d8b8fb2780c8c25028fbed2a19dab2bcd06b4c63b`. A origem completou chamadas Standard SRTP e W2 PCMU ↔ G.729 e gerou um snapshot de formato 3 com 14 arquivos. O destino montou o disco de backup em modo somente leitura. O controle com digest incorreto preservou as configurações e as tentativas observadas no banco.

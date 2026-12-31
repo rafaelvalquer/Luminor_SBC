@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O bundle `97215e6d` passou backup, recuperação interrompida, restore e reboot no Ryzen. O REGISTER renovou nos três boots e as duas pernas SIP apareceram no inventário durante as chamadas PCMA W2 no destino restaurado e após reboot. O inventário drenou após cada BYE. O manual do bundle passou a conferência dos índices e recusou um arquivo inválido antes da extração. [Recuperação e evidências](docs/installation/restored-clean-debian13.md#recuperação-com-inventário-sip-no-bundle-97215e6d) · [Manual verificado](docs/installation/unified-debian13.md#verificar-a-candidata-standardw2)
+
 O bundle `97215e6d` passou os controles defensivos locais em Debian 13 no Ryzen. A auditoria confirmou isolamento de cinco serviços, RBAC, TOTP, revogação, binds locais e acesso ao inventário SIP. Na mesma instalação, o REGISTER autenticou e renovou em 49,27 s com PostgreSQL via socket Unix. [Resultado e índice](docs/installation/v0.1.0-qualification-report.md#controles-de-acesso-e-register-no-bundle-97215e6d)
 
 A comparação offline do bundle `97215e6d` confirmou o Alpha, os instaladores e os nove executáveis Go auditados por identidade com `3b84cdaf`. A defesa já observada entre as VPSs permanece vinculada aos manifestos que rodaram na Hostinger. [Escopo de reaproveitamento e índice](docs/development/v0.1.0-finalization.md#escopo-das-evidências-de-segurança)

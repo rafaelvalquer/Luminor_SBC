@@ -8,7 +8,7 @@ A instalação de homologação na Hostinger confirmou saúde local por SSH apó
 
 ## Hipótese atual
 
-O bundle `97215e6d` passou o isolamento administrativo e o REGISTER instalado no Ryzen. A renovação levou 49,27 s na fixture local. A próxima verificação funcional acompanha o inventário SIP após recuperar um backup do mesmo bundle. As referências históricas de CPS, latência, jitter, CPU e RAM seguem por topologia. [Auditoria instalada](installation/v0.1.0-qualification-report.md#controles-de-acesso-e-register-no-bundle-97215e6d)
+O bundle `97215e6d` passou o isolamento administrativo e o REGISTER instalado no Ryzen. A renovação levou 49,27 s na fixture local. O ciclo de recuperação passou no mesmo bundle e o inventário foi conferido durante a chamada após restore e reboot. O próximo passo funcional é conferir Opus e G.722 no perfil síncrono W2 instalado. [Recuperação instalada](installation/restored-clean-debian13.md#recuperação-com-inventário-sip-no-bundle-97215e6d) As referências históricas de CPS, latência, jitter, CPU e RAM seguem por topologia. [Auditoria instalada](installation/v0.1.0-qualification-report.md#controles-de-acesso-e-register-no-bundle-97215e6d)
 
 A correção funcional da fila W2 passou a sonda UBSan e o ensaio instalado do bundle `97215e6d`. O PCAP após a segunda reoferta PCMU ↔ G.729 confirmou 200 pacotes nos quatro fluxos, com zero perdas, duplicatas ou inversões. Os baselines históricos de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo passo é consolidar os controles obrigatórios da candidata sob congelamento. [Regressão instalada](installation/v0.1.0-qualification-report.md#correção-de-ordenação-rtp-no-bundle-97215e6d)
 
