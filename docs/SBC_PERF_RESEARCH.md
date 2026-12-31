@@ -954,3 +954,5 @@ A simulação local de promoção preservou o histórico da feature e a árvore 
 O changelog vincula a candidata congelada à prova de rede, aos índices de distribuição e à pendência da P5. Nenhuma medição de desempenho foi realizada nesta etapa. As referências históricas e o próximo passo de homologação permanecem registrados acima.
 
 A cópia privada para publicação foi preparada com os arquivos imutáveis de `43a924bf`, índice SHA-256 e minuta. A promoção continua condicionada ao aceite da P5. As referências históricas de desempenho mantêm seu escopo original.
+
+A ordem comercial do proprietário foi registrada com a rejeição da aplicação à publicação. A composição ativa e os arquivos de entrega foram reconferidos. As referências históricas de desempenho mantêm seu escopo original.
