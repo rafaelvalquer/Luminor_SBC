@@ -853,6 +853,20 @@ Na primeira tentativa a instalação passou, e a fixture parou ao conferir o ide
 
 O SBOM CycloneDX reproduzido do destino tem 606 componentes e inclui as 501 identidades Debian observadas. O SHA-256 do inventário é `c0f25b0859a8efcdfa64ca5fda903ca1f362bc5379ce0e5d49c7efb921e46518`. O SHA-256 do SBOM é `fd03a6e5cc452f837b1abe86c9128f676d0350ed28cc7bf492df7284bfe07ae4`.
 
+## Recuperação do arquivo ccd5d126 com telefonia
+
+Duas VMs Debian 13 amd64 sem NIC no Ryzen instalaram o arquivo de SHA-256 `da92b521e788166f074f73c482662926fc42c290ddb743be7cd0ce1a4b93635c`, com manifesto interno `ccd5d12628662ea90fbe2b355e169de27266aa5adda96a86c00bfbcb74c668a0`. A origem renovou o REGISTER e completou uma chamada PCMA no relay W2 antes de executar `luminorctl backup`. O destino conferiu o snapshot, recusou um digest inválido e um perfil com endpoint divergente, recuperou uma restauração interrompida com `restore --recover` e aplicou o snapshot com `restore --apply`. Os três comandos devolveram código zero.
+
+O REGISTER renovou em 59,22 s na origem, 49,29 s no destino restaurado e 59,23 s após o reboot. O controle de acesso ao PostgreSQL confirmou uma inscrição e leitura sem privilégio de atualização. Passou uma chamada PCMA em cada partida, com quatro segundos de áudio bilateral, 20 de 20 janelas de tom por sentido e zero descartes nas três capturas. As tentativas W2 registradas no PostgreSQL evoluíram de zero para uma na origem, de uma para duas no destino restaurado e de duas para três após o reboot. O host e os três boots retornaram zero.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Manifesto do snapshot | `5aa21bc7579e29f66a84260adc05c36119431846bc6607daac986b2c5b54ba70` |
+| Imagem de backup conferida antes e depois, somente leitura no destino | `7a5c433c68aa109f66ca7897d9e884b02f6f2669033b07527b44ac026d9306ac` |
+| Índice em `LuminorP7Recovery:/root/luminor-p7/v010-ccd5d126-recovery.sehSwQ/evidence.VeUERC/SHA256SUMS` | `462771bbdc6d955d043241c7175848b46a98f45114d904e2565f597d777f19db` |
+
+[Distribuição e atualização do Alpha](unified-debian13.md#prova-da-atualização-alpha-instalada)
+
 ## Restauração e reboot em 676f10f1
 
 Duas VMs Debian 13 amd64 sem NIC no Ryzen usaram o arquivo de distribuição do manifesto `676f10f11916bda58617233d8b8fb2780c8c25028fbed2a19dab2bcd06b4c63b`. A origem completou chamadas Standard SRTP e W2 PCMU ↔ G.729 e gerou um snapshot de formato 3 com 14 arquivos. O destino montou o disco de backup em modo somente leitura. O controle com digest incorreto preservou as configurações e as tentativas observadas no banco.

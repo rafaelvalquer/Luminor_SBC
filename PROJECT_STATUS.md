@@ -1,5 +1,9 @@
 # Estado do projeto
 
+O arquivo `ccd5d126` passou instalação limpa, backup, recuperação de restauração interrompida, aplicação do snapshot e reboot em duas VMs Debian 13 no Ryzen. Passou uma chamada PCMA W2 em cada partida, e o histórico avançou de uma a três tentativas. O REGISTER renovou em 59,23 s após o reboot. [Prova e hashes](docs/installation/restored-clean-debian13.md#recuperação-do-arquivo-ccd5d126-com-telefonia)
+
+O `govulncheck` 1.10.0 analisou os nove executáveis Go do arquivo `ccd5d126` no catálogo oficial em 31/12/2026 às 00h07 UTC. Todos retornaram zero e os resultados têm hashes por binário. [Análise e índice](docs/installation/v0.1.0-qualification-report.md#análise-binária-go-em-ccd5d126)
+
 A verificação por SSH na Hostinger confirmou sinalização, dois relays de mídia, API, Node Agent e PostgreSQL ativos. A CLI retornou `healthy=true` e `rtpengine_ng=pong`, com cinco sondas administrativas aprovadas e duas opcionais desabilitadas. A raiz do host tinha 98 GiB livres. [Instalação e chamada de controle](docs/installation/v0.1.0-qualification-report.md#chamada-pcma-na-retomada-da-hostinger)
 
 A configuração com REGISTER ativo passou duas publicações e rollback pelo executor systemd. A revisão de referência voltou com o mesmo SHA-256 e a mesma inscrição. Após o rollback, o REGISTER renovou em 59,30 s. [Evidências](docs/installation/v0.1.0-qualification-report.md#publicação-e-rollback-com-register)
@@ -10,7 +14,7 @@ A VM de destino restaurou o snapshot com REGISTER, recusou o digest incorreto e 
 
 A CLI instalada passou `backup`, `restore --recover` e `restore --apply` em duas VMs Debian 13 isoladas no Ryzen. O destino retomou uma restauração interrompida e reaplicou o snapshot. O REGISTER renovou após a restauração e o reboot, e o hash da imagem de backup permaneceu igual. [Procedimento e evidências](docs/installation/restored-clean-debian13.md#prova-da-cli-instalada-no-ryzen)
 
-O instalador unificado do manifesto `2ce161d7` passou em Debian 13 limpo no Ryzen. O usuário `opensips` leu o PostgreSQL pelo socket Unix, a API do Node Agent recusou a alteração do endpoint e o registrante renovou a inscrição em 59,30 s. O SBOM de distribuição de `d9bc58c9` foi reproduzido e validado com 35 pacotes Debian. A recuperação em duas VMs segue em ensaio. [Provas, inventário e hashes](docs/installation/v0.1.0-qualification-report.md#instalação-unificada-com-register-no-ryzen)
+O instalador unificado do manifesto `2ce161d7` passou em Debian 13 limpo no Ryzen. O usuário `opensips` leu o PostgreSQL pelo socket Unix, a API do Node Agent recusou a alteração do endpoint e o registrante renovou a inscrição em 59,30 s. O SBOM de distribuição de `d9bc58c9` foi reproduzido e validado com 35 pacotes Debian. A recuperação em duas VMs passou para `d9bc58c9`. [Instalação e inventário](docs/installation/v0.1.0-qualification-report.md#instalação-unificada-com-register-no-ryzen) · [Recuperação](docs/installation/restored-clean-debian13.md#recuperação-do-register-gerenciado)
 
 A prova de exportação no Ryzen confirmou o ciclo de reprovisionamento do REGISTER com o arquivo em modo 0600, seguido de renovação em 59,24 s. O snapshot completo inclui credenciais e endpoints no manifesto autenticado. [Evidências](docs/installation/v0.1.0-qualification-report.md#provisionamento-gerenciado-do-register-no-ryzen)
 

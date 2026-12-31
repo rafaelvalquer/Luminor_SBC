@@ -3037,6 +3037,8 @@ O relatório de qualificação vincula as provas de distribuição, os avisos de
 
 A síntese do manifesto `676f10f1` aponta as provas de telefonia, administração, controles de política, recuperação e distribuição do pacote em uso na Hostinger. A matriz mantém os requisitos ainda parciais e as provas de outras topologias com a identificação de seus respectivos manifestos. [Síntese da candidata](docs/installation/v0.1.0-qualification-report.md#síntese-da-candidata-676f10f1)
 
+O arquivo interno `ccd5d126` confirmou os itens 38 a 40 pela CLI em Debian 13 no Ryzen, com REGISTER gerenciado, uma chamada PCMA em cada boot e preservação do histórico W2. A prova permanece vinculada à topologia offline de recuperação. [Instalação e recuperação](docs/installation/restored-clean-debian13.md#recuperação-do-arquivo-ccd5d126-com-telefonia)
+
 Na mesma execução entre a Hostinger e a Lightsail, a candidata `676f10f1` passou a publicação com manipulação numérica e HMR, o failover ordinário com transcodificação, a consulta da chamada no Console e o rollback. A matriz vincula a execução aos respectivos critérios. [Execução e índices](docs/installation/v0.1.0-qualification-report.md#publicação-failover-e-console-na-mesma-execução-em-676f10f1)
 
 O manifesto interno `fdc94b59` reúne provas de instalação por SSH, Console 2.0, publicação, continuidade de telefonia, restauração e empacotamento. Os critérios abaixo conservam na matriz a topologia e o escopo de cada ensaio. A promoção externa depende da conclusão dos controles da topologia candidata. [Prova integrada](docs/installation/v0.1.0-qualification-report.md#ssh-console-política-e-recuperação-em-fdc94b59) · [Notas da candidata](CHANGELOG.md#v010--candidata-interna-fdc94b59)

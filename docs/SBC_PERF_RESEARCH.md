@@ -8,6 +8,8 @@ A instalação de homologação na Hostinger confirmou saúde local por SSH apó
 
 ## Hipótese atual
 
+A conferência de `ccd5d126` no Ryzen passou instalação limpa, backup, retomada da restauração, restauração e reboot, com uma chamada PCMA em cada boot e imagem de backup íntegra. O próximo passo de engenharia é implementar a leitura paginada do inventário de diálogos SIP ativos na engine conforme a revisão da fonte. As referências de CPS, latência, jitter, CPU e RAM permanecem por topologia. [Recuperação com telefonia](installation/restored-clean-debian13.md#recuperação-do-arquivo-ccd5d126-com-telefonia) · [Contrato do inventário ativo](development/cli-v2/API_DEPENDENCIES.md#inventário-de-diálogos-sip-ativos)
+
 A atualização isolada do Alpha pela CLI ganhou estágio autenticado, comparação dos executáveis e configuração do trio instalado, proteção do ledger de migrações e verificação do processo PostgreSQL quando o REGISTER está ativo. Passaram os controles da CLI e dos scripts. O próximo passo é executar a atualização e o retorno em VM sem NIC e conferir o REGISTER. Os baselines de CPS, latência, jitter, CPU e RAM seguem por topologia. [Contrato de atualização](installation/unified-debian13.md#atualização-do-plano-administrativo)
 
 Em `d9bc58c9`, a publicação e o rollback restauraram a revisão, preservaram o conteúdo da base do REGISTER e mantiveram a renovação em 59,30 s. O próximo passo é verificar a recuperação pela CLI instalada e a atualização isolada do Alpha na VM. Os baselines de CPS, latência, jitter, CPU e RAM seguem por topologia. [Publicação e índices](installation/v0.1.0-qualification-report.md#publicação-e-rollback-com-register)
