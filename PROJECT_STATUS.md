@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A Hostinger está com `43a924bf` ativa na implantação 71 e revisão SIP 38. A troca passou APT, instalação do Alpha, validação, publicação, Console e inventário SIP. Uma chamada PCMA da Lightsail completou áudio bilateral, CDR e Ladder. O túnel temporário foi removido. [Ativação, telefonia e índices](docs/installation/v0.1.0-qualification-report.md#ativação-da-candidata-na-hostinger)
+
 A Hostinger tem um ponto de retorno verificado para a configuração e o PostgreSQL da revisão SIP 6. A restauração em PostgreSQL temporário recuperou a implantação 70, o histórico, os hashes e as permissões verificadas. O serviço ativo permaneceu disponível durante a captura. [Ponto de retorno e índices](docs/installation/v0.1.0-qualification-report.md#ponto-de-retorno-da-configuração-e-do-postgresql-ativo)
 
 O Console 2.0 de `43a924bf` passou no Chromium com acesso à API instalada pelo túnel SSH de bancada no Ryzen. O navegador conferiu os arquivos de entrada, autenticou o operador, consultou CDR, Routing Trace e dez mensagens do SIP Ladder, encerrou a sessão e verificou a recusa do token revogado. [Ensaio e índice](docs/installation/v0.1.0-qualification-report.md#console-20-no-bundle-43a924bf)
