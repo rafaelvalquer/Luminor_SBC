@@ -269,6 +269,22 @@ func routesWithActivation(client *http.Client, store auth.Store, shutdown contex
 	return router
 }
 
+func newConsoleHTTPServer(handler http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 2 * time.Second,
+		ReadTimeout:       4 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       15 * time.Second,
+		MaxHeaderBytes:    8 << 10,
+		TLSConfig: &tls.Config{
+			MinVersion: tls.VersionTLS12,
+			// Serve can initialize the protocol handlers before ServeTLS runs.
+			NextProtos: []string{"h2", "http/1.1"},
+		},
+	}
+}
+
 func serve(ctx context.Context, socket string, store auth.Store, webDirectory string, collectors scrapeCredentials, management managementTLS) error {
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -307,15 +323,7 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 		}
 		defer tlsListener.Close()
 	}
-	server := &http.Server{
-		Handler:           handler,
-		ReadHeaderTimeout: 2 * time.Second,
-		ReadTimeout:       4 * time.Second,
-		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       15 * time.Second,
-		MaxHeaderBytes:    8 << 10,
-		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12},
-	}
+	server := newConsoleHTTPServer(handler)
 	done := make(chan error, 2)
 	go func() { done <- server.Serve(listener) }()
 	slog.Info("management API listening", "address", listenAddress)

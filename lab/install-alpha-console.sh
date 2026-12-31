@@ -847,7 +847,7 @@ listeners=$(ss -Hltn '( sport = :8080 )' | awk '{print $4}' | LC_ALL=C sort)
 if [[ $management_address ]]; then
     expected_listeners=$(printf '%s\n' 127.0.0.1:8080 "$management_address:8080" | LC_ALL=C sort)
     [[ $listeners == "$expected_listeners" ]]
-    curl --fail --silent --output /dev/null --write-out 'HTTPS gestão 8080: %{http_code}\n' \
+    curl --fail --silent --show-error --output /dev/null --write-out 'HTTPS gestão 8080: %{http_code}\n' \
         --cacert "$config/management-cert.pem" --max-time 3 "https://$management_address:8080/"
     printf '%s\n' "Console de gestão: https://$management_address:8080" \
         "Certificado público: $config/management-cert.pem"
