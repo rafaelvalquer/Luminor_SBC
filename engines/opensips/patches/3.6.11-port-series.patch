@@ -1,0 +1,148 @@
+--- a/3.6.10-capture-media-observation.patch
++++ b/3.6.10-capture-media-observation.patch
+@@ -77,10 +77,9 @@
+  
+  
+  str *rtp_relay_flags_get_str(enum rtp_relay_var_flags flags)
+-@@ -381,7 +383,7 @@
+- 	if (rtp_relay_ctx_established(ctx)) {
++@@ -382,6 +384,6 @@
+  		/* Relay transports may already be destroyed in the attendant. */
+- 		if (!rtp_relay_shutting_down)
++ 		if (ctx->established && !rtp_relay_shutting_down)
+ -			rtp_relay_delete_ctx(ctx, ctx->established, RTP_RELAY_CALLER);
+ +			rtp_relay_delete_ctx(ctx, ctx->established, RTP_RELAY_CALLER, 1);
+  		ctx->codec_reoffer_ended = 1;
+--- a/3.6.10-confirm-b2b-setup-delete-and-own-session.patch
++++ b/3.6.10-confirm-b2b-setup-delete-and-own-session.patch
+@@ -335,13 +335,13 @@
+  #include "mi.h"
+ +#include "b2b_setup_snapshot.h"
+  #include "h_table.h"
+-@@ -607,2 +608,6 @@
+- 
+-+	LOCK_REPLIES(trans);
++@@ -620,4 +621,6 @@
++ 	/* Reserve pending branches under the reply lock before sending CANCELs. */
++ 	LOCK_REPLIES(trans);
+ +	if (trans->nr_of_outgoings && trans->uas.status < 200)
+ +		tm_setup_mark_locked(trans, TM_SETUP_CANCEL);
+-+	UNLOCK_REPLIES(trans);
+- 	cancel_uacs( trans, ~0/*all branches*/);
++ 	which_cancel( trans, &cancel_bitmap );
++ 	UNLOCK_REPLIES(trans);
+ --- a/modules/tm/tm.c
+ +++ b/modules/tm/tm.c
+ @@ -1490,31 +1490,16 @@
+--- a/3.6.10-defer-b2b-codec-reoffers.patch
++++ b/3.6.10-defer-b2b-codec-reoffers.patch
+@@ -222,7 +222,7 @@
+  static int rtp_relay_ctx_idx = -1;
+ @@ -365,6 +370,9 @@
+  		/* Relay transports may already be destroyed in the attendant. */
+- 		if (!rtp_relay_shutting_down)
++ 		if (ctx->established && !rtp_relay_shutting_down)
+  			rtp_relay_delete_ctx(ctx, ctx->established, RTP_RELAY_CALLER);
+ +		ctx->codec_reoffer_ended = 1;
+ +		ctx->codec_reoffer = (struct rtp_relay_deferred_offer){0};
+@@ -639,4 +639,4 @@
+ +		LM_ERR("could not remove RTP session after deferred reoffer\n");
+  }
+  
+- static int rtp_relay_indlg_get_type(struct sip_msg *msg,
++ /* fetch the From tag of a request; a request cloned by tm in shared memory
+--- a/3.6.10-guard-b2b-shutdown.patch
++++ b/3.6.10-guard-b2b-shutdown.patch
+@@ -35,14 +35,14 @@
+  static void rtp_relay_b2b_end(void *param)
+  {
+  	struct rtp_relay_ctx *ctx = param;
+-@@ -342,7 +349,9 @@
+- 		return;
+- 	RTP_RELAY_CTX_LOCK(ctx);
++@@ -344,8 +351,9 @@
+  	if (rtp_relay_ctx_established(ctx)) {
+--		rtp_relay_delete_ctx(ctx, ctx->established, RTP_RELAY_CALLER);
++ 		/* the established session is gone if a re-INVITE that reused it
++ 		 * (a bridge) failed: its media was deleted along with it */
++-		if (ctx->established)
+ +		/* Relay transports may already be destroyed in the attendant. */
+-+		if (!rtp_relay_shutting_down)
+-+			rtp_relay_delete_ctx(ctx, ctx->established, RTP_RELAY_CALLER);
+++		if (ctx->established && !rtp_relay_shutting_down)
++ 			rtp_relay_delete_ctx(ctx, ctx->established, RTP_RELAY_CALLER);
+  		RTP_RELAY_CTX_UNLOCK(ctx);
+  		lock_start_write(rtp_relay_contexts_lock);
+  		list_del(&ctx->list);
+--- a/3.6.10-pin-b2b-ingress-tls-flow.patch
++++ b/3.6.10-pin-b2b-ingress-tls-flow.patch
+@@ -230,31 +230,9 @@
+ +		request->dst.proto_reserved1 = dialog->tls_flow_id;
+ +	}
+ +
+- 	if(last_localT) {
+- 		*last_localT = new_cell;
+- 		REF_UNSAFE(new_cell);
+-@@ -609,6 +642,21 @@
+- 		LM_ERR("attempt to send to '%.*s' failed\n",
+- 			dialog->hooks.next_hop->len,
+- 			dialog->hooks.next_hop->s);
+-+		if (pin_tls) {
+-+			if (last_localT) {
+-+				*last_localT = NULL;
+-+				UNREF_UNSAFE(new_cell);
+-+			}
+-+			reset_bavp_list();
+-+			tcp_no_new_conn = 0;
+-+			if (req) {
+-+				free_sip_msg(req);
+-+				pkg_free(req);
+-+				if (buf_req) shm_free(buf_req);
+-+			}
+-+			set_avp_list(backup);
+-+			goto error1;
+-+		}
+- 	}
+- 	reset_bavp_list();
+- 
++ 	if (last_localT || req) {
++ 		/* The cell is already visible to concurrent hash lookups. */
++ 		LOCK_HASH(hi);
+ @@ -638,8 +686,10 @@
+  	}
+  
+--- a/3.6.10-recover-reliable-reinvite-media.patch
++++ b/3.6.10-recover-reliable-reinvite-media.patch
+@@ -971,8 +971,8 @@
+  	{"route_delete",      STR_PARAM, &rtp_relay_route_delete_name},
+ --- a/modules/rtp_relay/rtp_relay_ctx.c
+ +++ b/modules/rtp_relay/rtp_relay_ctx.c
+-@@ -31,6 +31,9 @@
+- #include "../../data_lump_rpl.h"
++@@ -32,6 +32,9 @@
++ #include "../../sdp_ops.h"
+  #include "../b2b_logic/b2b_load.h"
+  #include "../../parser/parse_to.h"
+ +#include "../b2b_entities/b2be_load.h"
+@@ -2079,21 +2079,3 @@
+  	if (has_new_local_tmcbs()) {
+  		if (parse_method(method->s, method->s + method->len, &method_id) == NULL)
+  			method_id = METHOD_UNDEF;
+-@@ -630,7 +632,7 @@
+- 		request->dst.proto_reserved1 = dialog->tls_flow_id;
+- 	}
+- 
+--	if(last_localT) {
+-+	if (last_localT && !(dialog->T_flags & T_B2B_RECOVERY_OFFER_FLAG)) {
+- 		*last_localT = new_cell;
+- 		REF_UNSAFE(new_cell);
+- 	}
+-@@ -644,7 +646,7 @@
+- 			dialog->hooks.next_hop->len,
+- 			dialog->hooks.next_hop->s);
+- 		if (pin_tls) {
+--			if (last_localT) {
+-+			if (last_localT && !(dialog->T_flags & T_B2B_RECOVERY_OFFER_FLAG)) {
+- 				*last_localT = NULL;
+- 				UNREF_UNSAFE(new_cell);
+- 			}

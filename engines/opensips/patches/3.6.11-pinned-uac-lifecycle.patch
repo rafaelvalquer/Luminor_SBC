@@ -1,0 +1,357 @@
+--- a/modules/tm/dlg.h
++++ b/modules/tm/dlg.h
+@@ -119,6 +119,14 @@
+ 	void *t_created_cb_param;
+ } dlg_t;
+ 
++/* Allocated by B2BE only for a T_PIN_TLS_FLOW_FLAG dialog. The vendor
++ * dlg_t layout is also used by unmodified modules and must stay intact. */
++struct pinned_tls_dialog {
++	dlg_t dlg;
++	int (*holder)(struct cell *, void *, int publish);
++	void *holder_param;
++};
++
+ 
+ /*
+  * Create a new dialog
+--- a/modules/tm/t_funcs.h
++++ b/modules/tm/t_funcs.h
+@@ -205,6 +205,7 @@
+ 
+ /* returns 1 if everything was OK or -1 for error */
+ int t_release_transaction( struct cell *trans );
++void t_retire_transaction(struct cell *trans);
+ 
+ 
+ 
+--- a/modules/tm/t_funcs.c
++++ b/modules/tm/t_funcs.c
+@@ -112,14 +112,19 @@
+ int t_release_transaction( struct cell *trans )
+ {
+ 	set_kr(REQ_RLSD);
+-
++	t_retire_transaction(trans);
++	return 1;
++}
++
++/* An internal UAC has no script kill reason of its own. */
++void t_retire_transaction(struct cell *trans)
++{
+ 	reset_timer( & trans->uas.response.fr_timer );
+ 	reset_timer( & trans->uas.response.retr_timer );
+ 
+ 	cleanup_uac_timers( trans );
+ 
+ 	put_on_wait( trans );
+-	return 1;
+ }
+ 
+ 
+--- a/modules/tm/uac.c
++++ b/modules/tm/uac.c
+@@ -411,6 +411,53 @@
+ }
+ 
+ 
++/* TM can deliver a response before the pinned transport write returns.
++ * The hash bucket serializes the callback claim with a synchronous failure.
++ * No callback or transport operation runs under this lock. */
++struct pinned_uac_callback {
++	transaction_cb *callback;
++	release_tmcb_param *release;
++	void *param;
++	enum { PINNED_WAITING, PINNED_CLAIMED, PINNED_RETIRED } state;
++};
++
++static void pinned_uac_reply(struct cell *t, int type, struct tmcb_params *ps)
++{
++	struct pinned_uac_callback *cb = *ps->param;
++	struct tmcb_params actual = *ps;
++
++	LOCK_HASH(t->hash_index);
++	if (cb->state == PINNED_RETIRED) {
++		UNLOCK_HASH(t->hash_index);
++		return;
++	}
++	cb->state = PINNED_CLAIMED;
++	UNLOCK_HASH(t->hash_index);
++	actual.param = &cb->param;
++	cb->callback(t, type, &actual);
++}
++
++/* A callback that entered before the failure owns the application outcome.
++ * Otherwise the caller keeps its original callback parameter. */
++static int pinned_uac_abort(struct pinned_uac_callback *guard, unsigned int hi)
++{
++	int admitted;
++	LOCK_HASH(hi);
++	admitted = guard && guard->state == PINNED_CLAIMED;
++	if (!admitted && guard)
++		guard->state = PINNED_RETIRED;
++	UNLOCK_HASH(hi);
++	return admitted;
++}
++
++static void pinned_uac_release(void *param)
++{
++	struct pinned_uac_callback *cb = param;
++	if (cb->state != PINNED_RETIRED && cb->release && cb->param)
++		cb->release(cb->param);
++	shm_free(cb);
++}
++
+ /*
+  * Send a request using data from the dialog structure
+  */
+@@ -429,7 +476,10 @@
+ 	unsigned int hi, method_id;
+ 	struct proxy_l *proxy = NULL;
+ 	struct tm_callback *it;
+-	int pin_tls = dialog->T_flags & T_PIN_TLS_FLOW_FLAG;
++	struct pinned_tls_dialog *pinned = (dialog->T_flags & T_PIN_TLS_FLOW_FLAG) ?
++		(struct pinned_tls_dialog *)dialog : NULL;
++	struct pinned_uac_callback *guard = NULL;
++	int sent = 1, admitted = 1, use_holder;
+ 
+ 	ret=-1;
+ 
+@@ -445,7 +495,7 @@
+ 	LM_DBG("next_hop=<%.*s>\n",dialog->hooks.next_hop->len,
+ 			dialog->hooks.next_hop->s);
+ 
+-	if (pin_tls) {
++	if (pinned) {
+ 		struct tcp_connection *flow;
+ 		int connected;
+ 
+@@ -534,7 +584,18 @@
+ 	/* Add also TMCB_LOCAL_RESPONSE_OUT if provisional replies are desired */
+ 	if (pass_provisional_replies || pass_provisional(new_cell))
+ 		flags |= TMCB_LOCAL_RESPONSE_OUT;
+-	if(cb && insert_tmcb(&(new_cell->tmcb_hl),flags,cb,cbp,release_func)!=1){
++	if (cb && pinned) {
++		guard = shm_malloc(sizeof(*guard));
++		if (!guard) {
++			ret = E_OUT_OF_MEM;
++			goto error2;
++		}
++		*guard = (struct pinned_uac_callback){cb, release_func, cbp, PINNED_WAITING};
++	}
++	if (cb && insert_tmcb(&new_cell->tmcb_hl, flags, guard ? pinned_uac_reply : cb,
++			guard ? (void *)guard : cbp, guard ? pinned_uac_release : release_func) != 1) {
++		if (guard)
++			shm_free(guard);
+ 		ret=E_OUT_OF_MEM;
+ 		LM_ERR("short of tmcb shmem\n");
+ 		goto error2;
+@@ -556,6 +617,8 @@
+ 	hi=dlg2hash(dialog);
+ 	LOCK_HASH(hi);
+ 	insert_into_hash_table_unsafe(new_cell, hi);
++	if (pinned)
++		REF_UNSAFE(new_cell); /* sender, independent of holder/SENT_OUT */
+ 	UNLOCK_HASH(hi);
+ 
+ 	/* copy AVPs into transaction */
+@@ -584,7 +647,6 @@
+ 			run_local_route(new_cell, &buf, &buf_len, dialog, &req, &buf_req) == -2) {
+ 		request->buffer.s = buf;
+ 		request->buffer.len = buf_len;
+-		set_avp_list(backup);
+ 		ret = -1;
+ 		goto error1;
+ 	}
+@@ -625,17 +687,22 @@
+ 
+ 	new_cell->nr_of_outgoings++;
+ 
+-	if (pin_tls) {
++	if (pinned) {
+ 		request->dst.to = dialog->forced_to_su;
+ 		request->dst.send_sock = dialog->send_sock;
+ 		request->dst.proto = PROTO_TLS;
+ 		request->dst.proto_reserved1 = dialog->tls_flow_id;
+ 	}
+ 
+-	if (last_localT || req) {
++	use_holder = !pinned && last_localT;
++#ifdef T_B2B_RECOVERY_OFFER_FLAG
++	if (dialog->T_flags & T_B2B_RECOVERY_OFFER_FLAG)
++		use_holder = 0;
++#endif
++	if (use_holder || req) {
+ 		/* The cell is already visible to concurrent hash lookups. */
+ 		LOCK_HASH(hi);
+-		if (last_localT) {
++		if (use_holder) {
+ 			REF_UNSAFE(new_cell);
+ 			*last_localT = new_cell;
+ 		}
+@@ -643,6 +710,13 @@
+ 		if (req)
+ 			REF_UNSAFE(new_cell);
+ 		UNLOCK_HASH(hi);
++	}
++
++	if (pinned && pinned->holder && !pinned->holder(new_cell, pinned->holder_param, 1)) {
++		/* Its dialog was deleted or a different in-dialog INVITE owns the slot. */
++		sent = 0;
++		admitted = pinned_uac_abort(guard, hi);
++		goto transport_done;
+ 	}
+ 
+ 	if (new_cell->uac[0].br_flags & tcp_no_new_conn_bflag)
+@@ -655,12 +729,29 @@
+ 		LM_ERR("attempt to send to '%.*s' failed\n",
+ 			dialog->hooks.next_hop->len,
+ 			dialog->hooks.next_hop->s);
++		if (pinned) {
++			sent = 0;
++			admitted = pinned_uac_abort(guard, hi);
++		}
+ 	}
+ 	reset_bavp_list();
+ 
+ 	tcp_no_new_conn = 0;
+ 
+-	if (method->len==ACK_LEN && memcmp(method->s, ACK, ACK_LEN)==0 ) {
++	transport_done:
++	if (!admitted) {
++		if (pinned->holder)
++			pinned->holder(new_cell, pinned->holder_param, 0);
++		t_retire_transaction(new_cell);
++	} else if (!sent) {
++		/* A reply won before the write failed. The reply path owns final
++		 * cleanup. For a provisional only, ensure a final-response deadline
++		 * without retransmission or restarting an existing deadline. */
++		LOCK_REPLIES(new_cell);
++		if (new_cell->uas.status < 200 && !request->fr_timer.deleted)
++			_set_fr_retr(request, 0);
++		UNLOCK_REPLIES(new_cell);
++	} else if (method->len==ACK_LEN && memcmp(method->s, ACK, ACK_LEN)==0 ) {
+ 		t_release_transaction(new_cell);
+ 	} else {
+ 		start_retr(request);
+@@ -672,7 +763,7 @@
+ 		/* run callbacks 
+ 		 * NOTE: this callback will be executed ONLY if the local route
+ 		 * was executed (so we have the msg) */
+-		if ( has_tran_tmcbs( new_cell, TMCB_MSG_SENT_OUT) ) {
++		if (sent && has_tran_tmcbs(new_cell, TMCB_MSG_SENT_OUT)) {
+ 			set_extra_tmcb_params( &request->buffer,
+ 				&request->dst);
+ 			run_trans_callbacks( TMCB_MSG_SENT_OUT, new_cell,
+@@ -693,9 +784,26 @@
+ 		pkg_free(proxy);
+ 	}
+ 
+-	return 1;
++	if (pinned) {
++		LOCK_HASH(hi);
++		UNREF_UNSAFE(new_cell);
++		UNLOCK_HASH(hi);
++	}
++	return admitted ? 1 : -1;
+ 
+ error1:
++	set_avp_list(backup);
++	if (pinned) {
++		/* No request was dispatched. Retire the published cell through the
++		 * normal WAIT/DELETE path; lookup readers retain their references. */
++		if (pinned_uac_abort(guard, hi))
++			ret = 1;
++		t_retire_transaction(new_cell);
++		LOCK_HASH(hi);
++		UNREF_UNSAFE(new_cell);
++		UNLOCK_HASH(hi);
++		goto error3;
++	}
+ 	LOCK_HASH(hi);
+ 	remove_from_hash_table_unsafe(new_cell);
+ 	UNLOCK_HASH(hi);
+--- a/modules/b2b_entities/server.c
++++ b/modules/b2b_entities/server.c
+@@ -125,12 +125,13 @@
+ {
+ 	dlg_t* td =NULL;
+ 
+-	td = (dlg_t*)pkg_malloc(sizeof(dlg_t));
++	size_t size = dlg->tls_flow_id ? sizeof(struct pinned_tls_dialog) : sizeof(dlg_t);
++	td = pkg_malloc(size);
+ 	if(td == NULL)
+ 	{
+ 		ERR_MEM(PKG_MEM_STR);
+ 	}
+-	memset(td, 0, sizeof(dlg_t));
++	memset(td, 0, size);
+ 
+ 	td->loc_seq.value = dlg->cseq[CALLEE_LEG];
+ 	td->loc_seq.is_set = 1;
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -3543,6 +3543,35 @@
+ 	ctx->prack_origin = previous;
+ }
+ 
++struct b2b_pinned_holder {
++	b2b_dlg_t *dlg;
++	b2b_table table;
++	unsigned int hash, cseq;
++};
++
++/* Called synchronously while the entity and the sending cell are pinned.
++ * The entity bucket serializes publication and retirement with replies. */
++static int b2b_pinned_holder(struct cell *t, void *param, int publish)
++{
++	struct b2b_pinned_holder *owner = param;
++	b2b_dlg_t *dlg = owner->dlg;
++	int accepted = 0;
++
++	B2BE_LOCK_GET(owner->table, owner->hash);
++	if (publish) {
++		if (!dlg->deleted && !dlg->uac_tran && dlg->last_invite_cseq == owner->cseq) {
++			tmb.ref_cell(t);
++			dlg->uac_tran = t;
++			accepted = 1;
++		}
++	} else if (dlg->uac_tran == t) {
++		dlg->uac_tran = NULL;
++		tmb.unref_cell(t);
++	}
++	B2BE_LOCK_RELEASE(owner->table, owner->hash);
++	return accepted;
++}
++
+ static int b2b_send_indlg_req(b2b_dlg_t* dlg, enum b2b_entity_type et,
+ 	str* b2b_key, str* method, str* ehdr, unsigned int maxfwd, str* body,
+ 	unsigned int no_cb, unsigned int hash_index)
+@@ -3553,1 +3579,2 @@
+-	build_dlg_f build_dlg;
++	build_dlg_f build_dlg;
++	struct b2b_pinned_holder owner;
+@@ -3643,1 +3670,9 @@
+-		tmb.setlocalTholder(&dlg->uac_tran);
++		if (td->T_flags & T_PIN_TLS_FLOW_FLAG) {
++			struct pinned_tls_dialog *pinned = (struct pinned_tls_dialog *)td;
++			dlg->uac_tran = NULL;
++			owner = (struct b2b_pinned_holder){dlg, table, hash_index, dlg->last_invite_cseq};
++			pinned->holder = b2b_pinned_holder;
++			pinned->holder_param = &owner;
++		} else {
++			tmb.setlocalTholder(&dlg->uac_tran);
++		}
+--- a/modules/tm/t_reply.c
++++ b/modules/tm/t_reply.c
+@@ -1690,8 +1690,8 @@
+ 
+ 			LM_DBG("FR_INV_TIMER = %lld\n", timer);
+ 			set_timer(&uac->request.fr_timer, FR_INV_TIMER_LIST, &timer);
+-		} else {
+-			/* non-invite: restart retransmissions (slow now) */
++		} else if (!(t->flags & T_PIN_TLS_FLOW_FLAG)) {
++			/* Resume non-INVITE retransmissions except on the pinned TLS flow. */
+ 			uac->request.retr_list = RT_T2;
+ 			set_timer(&uac->request.retr_timer, RT_T2, 0);
+ 		}

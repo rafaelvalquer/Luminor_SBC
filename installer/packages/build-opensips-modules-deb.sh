@@ -114,11 +114,23 @@ if [[ -e $work/build/INSTRUMENTED ]]; then
     printf '%s\n' 'Instrumented OpenSIPS artifacts cannot be packaged.' >&2
     exit 1
 fi
+upstream_package=$(<"$work/build/upstream-version")
+patches="$root/engines/opensips/patches"
+if [[ $upstream_package == 3.6.11-1 ]]; then
+    patches="$work/build/version-patches"
+fi
 stage=$work/package
 runtime=$stage/usr/lib/luminor/sbc/opensips
 modules=$runtime/modules
 doc=$stage/usr/share/doc/luminor-sbc-opensips-modules
 install -d -m 0755 "$stage/DEBIAN" "$modules" "$doc"
+if [[ $upstream_package == 3.6.11-1 ]]; then
+    install -m 0644 "$root/engines/opensips/patches/3.6.11-pinned-uac-lifecycle.patch" "$doc/"
+    if [[ $deferred_w2 == 1 || ${LUMINOR_OPENSIPS_RECOVERY_CANDIDATE:-0} == 1 ]]; then
+        install -m 0644 "$patches/3.6.10-recover-reliable-reinvite-media.patch" "$doc/"
+    fi
+    install -m 0644 "$patches/3.6.10-defer-b2b-codec-reoffers.patch" "$doc/"
+fi
 install -m 0644 "$work/build/modules/tm.so" "$work/build/modules/rtp_relay.so" "$work/build/modules/b2b_logic.so" "$work/build/modules/b2b_entities.so" "$work/build/modules/rtpengine.so" "$modules/"
 install -m 0644 "$work/build/module-sha256.txt" "$doc/"
 install -m 0644 "$work/build/module-sha256.txt" "$modules/"
@@ -142,7 +154,7 @@ fi
 if [[ $deferred_w2 == 1 ]]; then
     install -m 0644 "$root/engines/opensips/patches/3.6.10-retain-abandoned-b2b-setup.patch" "$doc/"
 fi
-install -m 0644 "$root/engines/opensips/patches/3.6.10-guard-b2b-shutdown.patch" "$doc/"
+install -m 0644 "$patches/3.6.10-guard-b2b-shutdown.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-capture-terminal-audio-codec.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-observe-initial-media-refusal.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-hmr-bodyless-reply.patch" "$doc/"
@@ -154,13 +166,13 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-preserve-b2b-media-on-rei
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-incompatible-reinvite-answer.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-enforce-b2b-reinvite-transport.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-select-b2b-reinvite-leg.patch" "$doc/"
-install -m 0644 "$root/engines/opensips/patches/3.6.10-pin-b2b-ingress-tls-flow.patch" "$doc/"
+install -m 0644 "$patches/3.6.10-pin-b2b-ingress-tls-flow.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-send-b2b-rtp-dtmf-info.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-bind-b2b-ng-context-identity.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-immediate-b2b-setup-failure-delete.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-serialize-b2b-setup-failure-delete.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-scope-non-b2b-mi-uac-context.patch" "$doc/"
-install -m 0644 "$root/engines/opensips/patches/3.6.10-confirm-b2b-setup-delete-and-own-session.patch" "$doc/"
+install -m 0644 "$patches/3.6.10-confirm-b2b-setup-delete-and-own-session.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-inherit-b2b-delete-policy-and-close-peer-errors.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-rearm-codec-after-confirmed-setup-delete.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-validate-rtpengine-notification-json.patch" "$doc/"
@@ -173,7 +185,8 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-skip-empty-b2b-context-co
 install -m 0644 "$root/engines/opensips/patches/3.6.10-finish-pending-reinvite-on-bye.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-finish-pending-reinvite-on-bye-recovery.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-guard-active-recovery-with-w2.patch" "$doc/"
-install -m 0644 "$root/engines/opensips/patches/3.6.10-"{bind-media-attempt,publish-media-observation,capture-media-observation,capture-rtcp-quality,publish-rtcp-windows,sequence-rtcp-windows}.patch "$doc/"
+install -m 0644 "$patches/3.6.10-capture-media-observation.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-"{bind-media-attempt,publish-media-observation,capture-rtcp-quality,publish-rtcp-windows,sequence-rtcp-windows}.patch "$doc/"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: luminor-sbc-opensips-modules
@@ -182,13 +195,13 @@ Architecture: amd64
 Section: net
 Priority: optional
 Maintainer: Luminor Software <maintainer@luminor.invalid>
-Depends: opensips (= 3.6.10-1), libc6 (>= 2.41)
+Depends: opensips (= $upstream_package), libc6 (>= 2.41)
 X-Luminor-RTCP-Windows: w2
 X-Luminor-B2B-NG-Identity: v1
 X-Luminor-Media-Observation: m3
 X-Luminor-Media-Offer-Refusal: mf1
 Description: Luminor SBC OpenSIPS modules for mandatory media anchoring
- Patched TM, RTP Relay, RTPengine, B2B Logic and B2B Entities modules for OpenSIPS 3.6.10-1 on Debian 13.
+ Patched TM, RTP Relay, RTPengine, B2B Logic and B2B Entities modules for OpenSIPS $upstream_package on Debian 13.
 CONTROL
 
 if [[ $ordered_shutdown == 1 ]]; then

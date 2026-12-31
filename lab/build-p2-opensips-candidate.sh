@@ -45,23 +45,46 @@ p5_confirmation_pause=${LUMINOR_OPENSIPS_TEST_P5_B2BE_CONFIRMATION_PAUSE:-0}
 [[ $tm_destroy_observer == 0 || ( $tm_destroy_observer == 1 && $recovery == 1 && $w2_deferred == 1 &&
     $allocation_faults == 0 && $send_failure == 0 && $termination_failure == 0 && $abandoned_ticket == 0 ) ]]
 version=$(dpkg-query -W -f='${Version}' opensips)
-[[ $version == 3.6.10-1 ]] || { echo "Expected OpenSIPS 3.6.10-1, got $version" >&2; exit 1; }
+case $version in
+    3.6.10-1)
+        expected_revision=777caadd07
+        source_sha=3c1efc45ba181eda6a4e65cb9fb74eb9d9b12872f29ef95ffa615b05dd83dbce ;;
+    3.6.11-1)
+        expected_revision=ef38d1f5b0
+        source_sha=03eef82f12fabb906306380df54772562c7c58aa7c7a8d4f2be68f9778d26ee3 ;;
+    *) echo "Unsupported OpenSIPS binary package: $version" >&2; exit 1 ;;
+esac
+upstream=${version%-1}
 revision=$(/usr/sbin/opensips -V | sed -n 's/^git revision: //p')
-[[ $revision == 777caadd07 ]] || { echo "Unexpected OpenSIPS source revision" >&2; exit 1; }
+[[ $revision == "$expected_revision" ]] || { echo "Unexpected OpenSIPS source revision" >&2; exit 1; }
 stock=/usr/lib/x86_64-linux-gnu/opensips/modules
 [[ -r $stock/b2b_logic.so ]]
 mkdir -m 0700 -- "$out"
 if [[ ${LUMINOR_OPENSIPS_SOURCE_TARBALL:-} ]]; then
     cp -- "$LUMINOR_OPENSIPS_SOURCE_TARBALL" "$out/source.tar.gz"
 else
-    curl -fsSL --max-time 120 https://codeload.github.com/OpenSIPS/opensips/tar.gz/refs/tags/3.6.10 \
+    curl -fsSL --max-time 120 "https://codeload.github.com/OpenSIPS/opensips/tar.gz/refs/tags/$upstream" \
         -o "$out/source.tar.gz"
 fi
 cd -- "$out"
-printf '%s  %s\n' 3c1efc45ba181eda6a4e65cb9fb74eb9d9b12872f29ef95ffa615b05dd83dbce source.tar.gz |
+printf '%s  %s\n' "$source_sha" source.tar.gz |
     sha256sum -c --strict
 tar -xzf source.tar.gz --no-same-owner
-cd opensips-3.6.10
+printf '%s\n' "$version" > "$out/upstream-version"
+patches="$repo/engines/opensips/patches"
+if [[ $upstream == 3.6.11 ]]; then
+    # Keep the frozen 3.6.10 recipe reproducible. Only six original source
+    # patches need different context or locking on the 3.6.11 vendor tree.
+    patches="$out/version-patches"
+    mkdir -- "$patches"
+    edition=(guard-b2b-shutdown defer-b2b-codec-reoffers capture-media-observation
+        pin-b2b-ingress-tls-flow recover-reliable-reinvite-media confirm-b2b-setup-delete-and-own-session)
+    for name in "${edition[@]}"; do
+        cp -- "$repo/engines/opensips/patches/3.6.10-$name.patch" "$patches/"
+    done
+    patch --batch -F0 -d "$patches" -p1 < "$repo/engines/opensips/patches/3.6.11-port-series.patch"
+fi
+cd "opensips-$upstream"
 printf '%s\n' "$revision" > .gitrevision
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-anchor-b2b-retry.patch"
@@ -69,7 +92,7 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-report-rtp-context-clear-
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-preserve-b2b-failure-reply.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-release-b2b-retry-media.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-b2b-initial-answer.patch"
-patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-guard-b2b-shutdown.patch"
+patch -F0 -p1 < "$patches/3.6.10-guard-b2b-shutdown.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-hmr-bodyless-reply.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-hmr-map-final-status.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-validate-b2b-sdes-offer.patch"
@@ -79,7 +102,7 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-preserve-b2b-media-on-rei
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-incompatible-reinvite-answer.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-enforce-b2b-reinvite-transport.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-select-b2b-reinvite-leg.patch"
-patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-pin-b2b-ingress-tls-flow.patch"
+patch -F0 -p1 < "$patches/3.6.10-pin-b2b-ingress-tls-flow.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-send-b2b-rtp-dtmf-info.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-validate-rtpengine-notification-json.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-require-strict-rtp-payload-confirmation.patch"
@@ -87,14 +110,14 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reserve-b2b-session.patch
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-ng-codec-transactions.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-release-unpublished-tm-buffer.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-retry-pinned-codec-cleanup.patch"
-patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-defer-b2b-codec-reoffers.patch"
+patch -F0 -p1 < "$patches/3.6.10-defer-b2b-codec-reoffers.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-preserve-invite-on-prack-reply.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-correlate-reinvite-prack.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-track-reinvite-prack-transactions.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-anchor-reliable-reinvite-answer.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-hold-reliable-reinvite-final.patch"
 if [[ $recovery == 1 ]]; then
-    patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-recover-reliable-reinvite-media.patch"
+    patch -F0 -p1 < "$patches/3.6.10-recover-reliable-reinvite-media.patch"
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-release-recovery-ack-slot-on-bye.patch"
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-correlate-established-reinvite-cancel.patch"
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-match-ack-after-final-invite.patch"
@@ -122,7 +145,7 @@ if [[ $termination_failure == 1 ]]; then
 fi
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-bind-media-attempt.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-publish-media-observation.patch"
-patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-capture-media-observation.patch"
+patch -F0 -p1 < "$patches/3.6.10-capture-media-observation.patch"
 if [[ $recovery == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-capture-recovery-final-media-observation.patch"
 fi
@@ -143,7 +166,7 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-bind-b2b-ng-context-ident
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-immediate-b2b-setup-failure-delete.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-serialize-b2b-setup-failure-delete.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-scope-non-b2b-mi-uac-context.patch"
-patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-confirm-b2b-setup-delete-and-own-session.patch"
+patch -F0 -p1 < "$patches/3.6.10-confirm-b2b-setup-delete-and-own-session.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-inherit-b2b-delete-policy-and-close-peer-errors.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-rearm-codec-after-confirmed-setup-delete.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-b2b-policy-answer.patch"
@@ -207,6 +230,9 @@ fi
 if [[ $tm_destroy_observer == 1 ]]; then
     python3 -B "$repo/lab/inject-p7-tm-destroy-observer.py" "$PWD"
     printf '%s\n' 'p7-tm-destroy-observer' > "$out/INSTRUMENTED"
+fi
+if [[ $upstream == 3.6.11 ]]; then
+    patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-pinned-uac-lifecycle.patch"
 fi
 if [[ $ordered_shutdown == 1 ]]; then
     if ! make -j2 opensips >"$out/core-build.log" 2>&1; then
