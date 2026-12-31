@@ -1,5 +1,7 @@
 # Estado do projeto
 
+Na VM isolada da Hostinger, o retorno ao checkpoint frio de `676f10f1` preservou os pacotes, a revisão publicada e o histórico. A tentativa de ida parou antes de instalar pacotes porque a imagem da VM ainda usava FFmpeg 7.1.5. A instalação ativa usa 7.1.6 e conservou o estado observado. [Ensaio e índice](docs/installation/v0.1.0-qualification-report.md#ensaio-isolado-de-migração-e-retorno)
+
 O Call Intelligence, o SIP Ladder, o Routing Trace e o Health Intelligence de `43a924bf` passaram pela API instalada no Ryzen. O histórico correlacionou uma chamada encerrada com SIP 200, uma tentativa e dez mensagens Ladder. A API recusou acessos anônimo e com sessão revogada. [Ensaio e índice](docs/installation/v0.1.0-qualification-report.md#call-intelligence-e-health-intelligence-no-bundle-43a924bf)
 
 O Diagnostics Toolkit de `43a924bf` conferiu os 22 pacotes, as permissões e o pacote de suporte em Debian 13 offline no Ryzen. A CLI confirmou saúde e o Doctor registrou a recusa da consulta SQL opcional para o usuário sem autorização no PostgreSQL. [Resultados e índices](docs/development/cli-v2/DIAGNOSTICS.md#diagnostics-toolkit-na-candidata-43a924bf)
