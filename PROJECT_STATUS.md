@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A parte independente da homologação está consolidada para `43a924bf`. A revisão alinhou o README à prova no WireGuard persistente, conferiu os vínculos dos manuais e verificou a integridade das referências Git. Os critérios 42, 45 e 46 têm evidência no escopo registrado. O relatório reúne a parte concluída do critério 44. [Encerramento independente](docs/installation/v0.1.0-qualification-report.md#encerramento-das-verificações-independentes)
+
 Em 31/12/2026, os oito arquivos preparados para publicação da candidata `43a924bf` passaram a conferência SHA-256. A integração remota em `9bbd66d9` preserva integralmente os arquivos de código da revisão `2273f352`. O aceite combinado da P5 (critério 29) e o relatório integral (44) continuam pendentes de revisão formal. [Distribuição, revisão e referências remotas](docs/development/v0.1.0-finalization.md#checkpoint-de-entrega-de-31122026)
 
 A auditoria do runtime conferiu o ELF do OpenSIPS privado, o ELF de cada relay Standard/W2 e os respectivos pacotes da candidata `43a924bf`. O Debian identifica a revisão ativa do RTPengine como corrigida para a CVE-2025-53399. [Identidade dos processos e fontes](docs/installation/v0.1.0-qualification-report.md#runtime-das-engines-na-hostinger-ativa)
