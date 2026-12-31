@@ -958,3 +958,5 @@ A cópia privada para publicação foi preparada com os arquivos imutáveis de `
 A ordem comercial do proprietário foi registrada com a rejeição da aplicação à publicação. A composição ativa e os arquivos de entrega foram reconferidos. As referências históricas de desempenho mantêm seu escopo original.
 
 A identidade do runtime de sinalização, Standard e W2 foi conferida contra a candidata congelada. As referências históricas de desempenho seguem no escopo original. A prova da P5 permanece pendente no aceite da release.
+
+Os oito arquivos preparados para a entrega de 43a924bf conferiram por SHA-256. A etapa foi documental e de verificação de integridade. A hipótese de pesquisa e os baselines históricos de CPS, latência, jitter, CPU e RAM conservam as referências acima. O próximo passo da entrega é a revisão formal do critério 29.
