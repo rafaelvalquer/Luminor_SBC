@@ -966,3 +966,5 @@ Os oito arquivos preparados para a entrega de 43a924bf conferiram por SHA-256. A
 A revisão de encerramento consolidou os resultados independentes de `43a924bf`, os manuais e os arquivos de entrega. As referências históricas de CPS, latência, jitter, CPU e RAM mantêm seus manifestos e topologias.
 
 A integração do Console 2.0 na branch de desenvolvimento não modifica as engines. Os builds e as regressões de navegador passaram. O pacote administrativo Linux amd64 de 4d586df9 também passou a conferência do manifesto e contém os dois consoles. As referências históricas de CPS, latência, jitter, CPU e RAM permanecem no escopo das bancadas originais.
+
+A composição de homologação com Console 2.0 foi instalada em Debian 13 limpo no Ryzen e ativada na Hostinger após a verificação de retorno. A chamada PCMA final passou pelo WireGuard com drenagem. Os baselines de CPS, latência, jitter, CPU e RAM mantêm seus manifestos e topologias históricos.

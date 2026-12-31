@@ -73,3 +73,21 @@ O merge `4d586df9` reuniu o Console 2.0 de `2f214018` e a composição `ba57c544
 O empacotador do repositório gerou `luminor-alpha-4d586df98ab564a465d18fb08a7577545415aaca.tar.gz` com Go 1.26.12 para Linux amd64. O SHA-256 do arquivo é `acd5a6bd8ed3a62f2d78e71ea16e45c5dd7e6e8c6a94dc6d68e8401a271fb94c`. As 75 entradas do manifesto conferiram. O arquivo contém a API, o Node Agent e os dois frontends. `frontend.env` seleciona o Console 2.0. Esta evidência cobre o empacotamento e a regressão local da branch de desenvolvimento.
 
 A atualização da branch com a integração do SBC em `d9fafd62` reuniu os checkpoints de rede, segurança e documentação. A comparação Git confirmou que as entradas de código, dependências e empacotamento da branch do Console permanecem iguais às de `7cb6e7e0`. Os builds e a checagem TypeScript passaram e produziram três arquivos Alpha e 18 arquivos V2 idênticos aos do pacote administrativo de `4d586df9`.
+
+## Distribuição integrada do merge 4803a120
+
+A composição de homologação mantém os pacotes Debian de `43a924bf` e seleciona o Console 2.0 do merge `4803a120`. O empacotador agora monta o arquivo Alpha em um filesystem Linux para atribuir o modo 0755 aos executáveis antes de arquivar. O primeiro ensaio no Debian recusou o Node Agent sem essa permissão. Com o arquivo corrigido, a instalação limpa, o failover convencional, o retorno ao Alpha anterior e a reaplicação passaram no Ryzen. O login, o inventário SIP e o logout passaram nas três etapas, com os processos de sinalização e mídia preservados durante as trocas.
+
+| Elemento | SHA-256 |
+| --- | --- |
+| Manifesto do bundle | `9493c21f96038aa01d70b42efbee425e6d497c8085d66b62a7c58d6aa0f6934e` |
+| Arquivo de instalação | `52dd6059b9bc9cac5f56fcea15784c6cd035b354ebcc16a6523e3405512a0742` |
+| Pacote de recuperação | `2b2ac3f394be1a24eb15ad273dcb6332ee01acf7169f23753858761f9895f636` |
+| SBOM da distribuição | `962a59836025b63beb6cb36c5f09b7e668f297f160bf80a2f31de2416a128eed` |
+| Índice do ensaio Ryzen | `42625ccdda7ab3b1538e10331c2d2489aaf1b4086e1663470593f1e5e6eb5340` |
+
+O diretório de montagem fica em `LuminorP7Recovery:/root/luminor-p7/v010-console-4803-linux.Ta7nCp`. O arquivo completo `luminor-sbc-console-4803a120-debian13.tar` reúne instalação, recuperação, fontes correspondentes, SBOM, instruções e cache APT para a imagem Debian 13 amd64 ensaiada. Seu SHA-256 é `f2256f9e4d9ee87aae5a757dd2caea538076a8b0328a281b266f00e50afab195`. [Instalação e retorno](../../installation/unified-debian13.md)
+
+A Hostinger passou a verificação do Alpha `4803a120` com os ativos JavaScript e CSS do bundle e login, inventário SIP e logout. Os hashes da configuração, os PIDs e os identificadores das engines, as rotas e as regras locais conferiram antes e depois da troca. O ponto de retorno privado da troca bem-sucedida está em `/root/luminor-v010-console-linux.WBsuWQ/backup.YQTGEz`, com índice SHA-256 `8991f2759e89f3549fbdab1d2cfa273738593767371794cfbd088c5b1521f22d`. A primeira tentativa retornou ao Alpha anterior após uma asserção que recusava URLs relativas dos ativos. A segunda aceitou essas URLs e conferiu o conteúdo por hash.
+
+A primeira chamada após a troca expirou antes do SIP 200 no chamador. O retorno ao Alpha anterior passou, seguido de uma chamada de controle com a mesma fixture. Após a reaplicação, a chamada final confirmou SIP 200 para INVITE e BYE, 200 pacotes RTP PCMA por direção, tons de 880 Hz e 440 Hz em 20 de 20 janelas por perna, uma sessão comercial, cinco marcos CDR, dez mensagens Ladder e zero sessões nos dois relays. O índice da Hostinger é `6fffc7efbc889c5e63d6af465f6c400ba6d6d5dc294ef162d42c8a401e5b434e` em `/root/luminor-v010-w2v5-hostinger/evidence/console-4803-final-audio/SHA256SUMS`. O índice da Lightsail é `c36d1d455b88f20f39e95b2ca9a8f4898c335995d6a0bd052487d94da0ec5add` em `/var/tmp/luminor-persistent-wg-call.muYKcJ/SHA256SUMS`. O REGISTER gerenciado não está configurado na VPS.

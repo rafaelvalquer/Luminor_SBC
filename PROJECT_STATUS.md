@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A Hostinger serve o Console 2.0 do Alpha `4803a120` sobre os pacotes Debian de `43a924bf`. A instalação limpa, a ida e o retorno passaram no Ryzen. Na VPS passaram login, inventário, logout e a chamada PCMA final pelo WireGuard. A distribuição unificada de homologação e o pacote de recuperação têm manifesto próprio. [Pacote e provas](docs/development/console-v2/operacao.md#distribuição-integrada-do-merge-4803a120)
+
 A branch `codex/console-v2-integrado` combina o Console 2.0 de `7cb6e7e0` com a integração do SBC em `d9fafd62`. Os dois builds passaram e os 21 arquivos estáticos resultantes conferiram byte a byte com o pacote administrativo já verificado. As entradas dos testes de navegador permanecem idênticas às da integração anterior. [Operação do Console](docs/development/console-v2/operacao.md)
 
 A parte independente da homologação está consolidada para `43a924bf`. A revisão alinhou o README à prova no WireGuard persistente, conferiu os vínculos dos manuais e verificou a integridade das referências Git. Os critérios 42, 45 e 46 têm evidência no escopo registrado. O relatório reúne a parte concluída do critério 44. [Encerramento independente](docs/installation/v0.1.0-qualification-report.md#encerramento-das-verificações-independentes)
