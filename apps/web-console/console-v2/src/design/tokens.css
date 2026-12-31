@@ -1,14 +1,15 @@
 .console-v2 {
-  --canvas: #edf2f5;
+  --canvas: #f2f5fa;
   --surface: #ffffff;
   --surface-raised: #f4f7f9;
-  --line: #c7d2dc;
+  --line: #d8e0ea;
+  --control-line: #79899e;
   --ink: #142330;
   --muted: #465a6b;
-  --accent: #006552;
-  --accent-fill: #096b58;
+  --accent: #1755bd;
+  --accent-fill: #1959c9;
   --on-accent: #fff;
-  --accent-surface: #dbf2ec;
+  --accent-surface: #e6efff;
   --success: #12603b;
   --success-surface: #e0f4e8;
   --warning: #754400;
@@ -33,20 +34,21 @@
   background: var(--canvas);
   color: var(--ink);
   min-block-size: 100dvh;
-  font: 400 1rem/1.5 var(--font);
+  font: 400 .9375rem/1.45 var(--font);
 }
 
 .console-v2[data-theme="dark"] {
   --canvas: #0c1420;
   --surface: #131e2d;
   --surface-raised: #192638;
-  --line: #3e5267;
+  --line: #30425a;
+  --control-line: #748aa4;
   --ink: #eef4fa;
   --muted: #afc0d1;
-  --accent: #6be2c3;
-  --accent-fill: #6be2c3;
-  --on-accent: #0c342a;
-  --accent-surface: #183c38;
+  --accent: #83bbff;
+  --accent-fill: #83bbff;
+  --on-accent: #081f41;
+  --accent-surface: #1d3655;
   --success: #8ce0aa;
   --success-surface: #19392c;
   --warning: #ffd68e;
@@ -71,7 +73,7 @@ body:has(> .console-v2) { margin: 0; }
 .console-v2 a { color: var(--accent); }
 .console-v2 code, .console-v2 pre { font-family: var(--mono); }
 .console-v2 .muted { color: var(--muted); }
-.console-v2 .stack { display: grid; gap: var(--space-4); }
+.console-v2 .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .console-v2 .inline { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .console-v2 [hidden] { display: none !important; }
 .console-v2 .sr-only {

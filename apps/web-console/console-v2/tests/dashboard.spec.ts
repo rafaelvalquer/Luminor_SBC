@@ -56,9 +56,9 @@ test("dashboard distingue chamadas de mídia, mede CPU por delta e respeita a co
       components: [{ unit: standard, process: "running", functional: "unavailable" }],
       history: [{ kind: "unit_restarted", unit: standard, observed_at: observed }],
     },
-    operations: { storage_available: true, incidents_truncated: false,
+    operations: { node: "sbc-lab", observed_at: "2026-12-14T18:59:45Z", storage_available: true, incidents_truncated: false,
       incidents: [{ id: "fixture-incident", unit: openSIPS, severity: "critical", status: "open", last_occurrence_at: observed }],
-      availability: [{ unit: openSIPS, available_ms: 120000, unavailable_ms: 15000, unknown_ms: 10000 }],
+      availability: [{ unit: openSIPS, from: "2026-12-14T18:57:20Z", through: "2026-12-14T18:59:45Z", available_ms: 120000, unavailable_ms: 15000, unknown_ms: 10000 }],
     },
   } }));
   await login(page);
@@ -74,6 +74,9 @@ test("dashboard distingue chamadas de mídia, mede CPU por delta e respeita a co
   await expect(page.getByRole("region", { name: "Eventos de disponibilidade" })).toContainText("RTPengine Standard");
   await expect(page.getByRole("region", { name: "Incidentes reportados" })).toContainText("Incidente aberto");
   await expect(page.getByRole("table", { name: "Tempo observado por serviço" })).toContainText("120 s");
+  await expect(page.getByRole("region", { name: "Incidentes reportados" }).locator("header time"))
+    .toHaveAttribute("datetime", "2026-12-14T18:59:45Z");
+  await expect(page.getByRole("table", { name: "Tempo observado por serviço" })).toContainText("até");
   secondSample = true;
   await page.clock.fastForward(16_000);
   await expect(page.getByRole("meter", { name: "CPU ocupada" })).toHaveAttribute("value", "25");
@@ -93,6 +96,7 @@ test("contagem parcial conserva o limite inferior e passa a desatualizada após 
   const sessions = page.getByRole("region", { name: "Sessões de mídia" });
   await expect(sessions).toContainText("≥ 64");
   await expect(sessions).toContainText("Contagem parcial");
+  await expect(page.getByText("Indisponível no inventário")).toHaveCount(2);
   healthy = false;
   await page.getByRole("button", { name: "Atualizar" }).click();
   await expect(sessions).toContainText("Desatualizado");
@@ -126,4 +130,24 @@ test("estado operacional do cabeçalho acompanha nova amostra e perda da fonte",
   status = "missing";
   await page.clock.fastForward(16_000);
   await expect(header.getByText("Estado desconhecido", { exact: true })).toBeVisible();
+});
+
+
+test("taxa zero é uma medição e 403 descarta valores e histórico do relay", async ({ page }) => {
+  await setup(page);
+  let denied = false;
+  await page.route("**/api/v1/media/metrics", (route) => route.fulfill(denied ? { status: 403 } : {
+    contentType: "text/plain", body: "luminor_sbc_rtpengine_sessions 42\nluminor_sbc_rtpengine_packets_per_second 0",
+  }));
+  await login(page);
+  const traffic = page.getByRole("region", { name: "Tráfego de mídia" });
+  await expect(traffic.locator(".v2-metric")).toHaveText("0");
+  await expect(page.getByRole("region", { name: "Transcodificação" })).toContainText("Indisponível");
+  await page.clock.fastForward(16_000);
+  await expect(page.getByText("2 amostras nesta aba", { exact: false })).toBeVisible();
+  denied = true;
+  await page.getByRole("button", { name: "Atualizar" }).click();
+  await expect(traffic).toContainText("Acesso restrito");
+  await expect(page.getByRole("region", { name: "Sessões de mídia" })).not.toContainText("42");
+  await expect(page.getByText("2 amostras nesta aba", { exact: false })).toHaveCount(0);
 });

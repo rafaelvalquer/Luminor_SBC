@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { request, type EngineReport, type Session } from "../../src/api";
-import { Breadcrumbs, Button, ThemeControl } from "./design/controls";
+import { Icon } from "./design/icon";
+import { Button, ThemeControl } from "./design/controls";
 import { DataTable, Panel, ResourceState, Status } from "./design/operations";
 import type { Theme } from "./design/theme";
 import { Dashboard } from "./dashboard/dashboard";
@@ -9,23 +10,23 @@ import { Brand } from "./session";
 import { PageBoundary } from "./page-boundary";
 
 const pages = {
-  overview: { title: "Visão geral", group: "Operação", icon: "overview" },
-  network: { title: "Rede", group: "Configuração", icon: "network" },
-  configuration: { title: "Configuração SIP", group: "Configuração", icon: "config" },
-  routing: { title: "Gerenciador de rotas", group: "Configuração", icon: "routing" },
-  simulation: { title: "Simulação e cabeçalhos", group: "Configuração", icon: "simulation" },
-  calls: { title: "Chamadas e CDRs", group: "Monitoramento", icon: "network" },
-  ladder: { title: "SIP Ladder", group: "Monitoramento", icon: "routing" },
-  health: { title: "Health Intelligence", group: "Monitoramento", icon: "health" },
-  media: { title: "Mídia e transcoding", group: "Monitoramento", icon: "simulation" },
-  resources: { title: "Recursos do sistema", group: "Monitoramento", icon: "config" },
-  reports: { title: "Relatórios", group: "Monitoramento", icon: "history" },
-  "packet-capture": { title: "Packet Capture", group: "Diagnóstico", icon: "network" },
-  history: { title: "Histórico de configuração", group: "Administração", icon: "history" },
-  wizard: { title: "Configuração inicial", group: "Administração", icon: "config" },
-  users: { title: "Usuários e permissões", group: "Administração", icon: "network" },
-  settings: { title: "Preferências", group: "Administração", icon: "config" },
-  help: { title: "Ajuda", group: "Suporte", icon: "help" },
+  overview: { title: "Visão geral", group: "Operação" },
+  calls: { title: "Chamadas e CDRs", group: "Operação" },
+  health: { title: "Health Intelligence", group: "Operação" },
+  network: { title: "Rede", group: "Configuração" },
+  configuration: { title: "Configuração SIP", group: "Configuração" },
+  routing: { title: "Gerenciador de rotas", group: "Configuração" },
+  simulation: { title: "Simulação e cabeçalhos", group: "Configuração" },
+  media: { title: "Mídia e transcoding", group: "Monitoramento" },
+  resources: { title: "Recursos do sistema", group: "Monitoramento" },
+  reports: { title: "Relatórios", group: "Monitoramento" },
+  ladder: { title: "SIP Ladder", group: "Diagnóstico" },
+  "packet-capture": { title: "Packet Capture", group: "Diagnóstico" },
+  history: { title: "Histórico de configuração", group: "Administração" },
+  wizard: { title: "Configuração inicial", group: "Administração" },
+  users: { title: "Usuários e permissões", group: "Administração" },
+  settings: { title: "Preferências", group: "Administração" },
+  help: { title: "Ajuda", group: "Administração" },
 } as const;
 type Page = keyof typeof pages;
 const ids = Object.keys(pages) as Page[];
@@ -54,13 +55,21 @@ function enabled(id: Page, role: string) {
   return id === "overview" || id === "help" || id === "health" || id === "settings" || role === "admin" || role === "operator";
 }
 
-function readPage(role: string): Page {
-  const id = window.location.hash.slice(2);
-  return window.location.hash.startsWith("#/") && ids.includes(id as Page) && enabled(id as Page, role) ? id as Page : "overview";
+function normalize(text: string) {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 }
 
-function collectEngineStatus(token: string, signal: AbortSignal) {
-  return request<EngineReport>("/system/status", { token, signal });
+function readPage(role: string) {
+  const id = window.location.hash.slice(2);
+  const known = window.location.hash.startsWith("#/") && ids.includes(id as Page);
+  const denied = known && !enabled(id as Page, role);
+  return { page: known && !denied ? id as Page : "overview" as const, denied };
+}
+
+async function collectEngineStatus(token: string, signal: AbortSignal) {
+  const result = await request<EngineReport>("/system/status", { token, signal });
+  if (typeof result.healthy !== "boolean" || !Array.isArray(result.units)) throw new Error("Estado inválido");
+  return result;
 }
 
 function Summary({ engines }: { engines: ReturnType<typeof useSample<EngineReport>> }) {
@@ -77,9 +86,12 @@ function Summary({ engines }: { engines: ReturnType<typeof useSample<EngineRepor
 export function Shell({ session, expire, signOut, theme, setTheme }: {
   session: Session; expire: () => void; signOut: () => void; theme: Theme; setTheme: (theme: Theme) => void;
 }) {
-  const [page, setPage] = useState(() => readPage(session.user.role));
+  const [{ page, denied }, setPage] = useState(() => readPage(session.user.role));
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const menu = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const [refresh, setRefresh] = useState(0);
   const access = useMemo(() => ({ token: session.access_token, expire }), [session.access_token, expire]);
   const engines = useSample(access, collectEngineStatus, refresh);
@@ -92,10 +104,21 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
         focusOnChange.current = true;
         setPage(readPage(session.user.role));
         setMobileOpen(false);
+        setQuery("");
       }
     }
+    function shortcut(event: KeyboardEvent) {
+      if (document.querySelector("dialog[open]")) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        if (window.matchMedia("(max-width: 760px)").matches) setMobileOpen(true);
+        setCollapsed(false);
+        requestAnimationFrame(() => search.current?.select());
+      }
+    }
+    window.addEventListener("keydown", shortcut);
     window.addEventListener("hashchange", navigate);
-    return () => window.removeEventListener("hashchange", navigate);
+    return () => { window.removeEventListener("hashchange", navigate); window.removeEventListener("keydown", shortcut); };
   }, [session.user.role]);
 
   useEffect(() => {
@@ -103,40 +126,67 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
       heading.current?.focus();
       focusOnChange.current = false;
     }
-  }, [page]);
+  }, [page, denied]);
 
   const condition = engines.status === "ready" ? engines.points.at(-1)?.data.healthy === true ? "success" : "warning" : "unknown";
-  const visiblePages = ids.filter((id) => enabled(id, session.user.role));
+  const received = engines.points.at(-1)?.observed;
+  const visiblePages = ids.filter((id) => enabled(id, session.user.role) &&
+    normalize([pages[id].title, pages[id].group, id === "configuration" ? "trunks perfis listeners" : "",
+      id === "calls" ? "call intelligence pernas sip" : "", id === "health" ? "saúde incidentes" : "", id === "packet-capture" ? "pcap captura" : ""].join(" ")).includes(normalize(query)));
 
   return <div className={collapsed ? "v2-shell v2-shell--collapsed" : "v2-shell"}>
     <a className="v2-skip" href="#console-main">Pular para o conteúdo</a>
     <header className="v2-topbar">
       <div className="inline">
-        <Button className="v2-mobile-toggle" aria-expanded={mobileOpen} aria-controls="console-nav"
-          onClick={() => setMobileOpen(!mobileOpen)}>Menu</Button>
+        <button className="v2-button v2-mobile-toggle" ref={menu} aria-expanded={mobileOpen} aria-controls="console-nav"
+          onClick={() => {
+            setMobileOpen(!mobileOpen);
+            if (!mobileOpen) requestAnimationFrame(() => search.current?.focus());
+          }}>Menu</button>
         <Button className="v2-desktop-toggle" aria-expanded={!collapsed} aria-controls="console-nav"
-          onClick={() => setCollapsed(!collapsed)}>{collapsed ? "Expandir menu" : "Recolher menu"}</Button>
-        <span className="v2-environment">Prévia</span>
-        <span className="muted">Nó local</span>
+          title={collapsed ? "Expandir menu" : "Recolher menu"} aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
+          onClick={() => { setCollapsed(!collapsed); setQuery(""); }}><Icon name="toggle" /></Button>
+        <span className="muted">Serviços do nó</span>
         <Status tone={condition}>{condition === "success" ? "Operacional" : condition === "warning" ? "Degradado" : "Estado desconhecido"}</Status>
+        {received && <time title="Última resposta de /system/status" dateTime={received}>{new Date(received).toLocaleTimeString("pt-BR")}</time>}
       </div>
       <div className="inline v2-user">
+        <span className="v2-avatar" aria-hidden="true">{session.user.username.slice(0, 2).toUpperCase()}</span>
         <div><strong>{session.user.username}</strong><small>{roleLabels[session.user.role] ?? session.user.role}</small></div>
         <ThemeControl theme={theme} onChange={setTheme} />
-        <Button onClick={signOut}>Sair</Button>
+        <Button onClick={signOut}><Icon name="exit" />Sair</Button>
       </div>
     </header>
-    <aside className={mobileOpen ? "v2-sidebar v2-sidebar--open" : "v2-sidebar"}>
-      <a className="v2-brand-link" href="#/overview" aria-label="Luminor SBC, visão geral"><Brand /></a>
+    <aside onKeyDown={(event) => {
+      if (event.key === "Escape") {
+        setQuery("");
+        if (mobileOpen) { setMobileOpen(false); menu.current?.focus(); }
+        else search.current?.focus();
+      }
+    }} className={mobileOpen ? "v2-sidebar v2-sidebar--open" : "v2-sidebar"}>
+      <a className="v2-brand-link" href="#/overview" onClick={() => { setQuery(""); setMobileOpen(false); }} aria-label="Luminor SBC, visão geral"><Brand /></a>
       <nav id="console-nav" aria-label="Console administrativo">
+        <label className="v2-nav-search"><Icon name="search" />
+          <input ref={search} type="search" aria-label="Buscar no menu" placeholder="Buscar no menu" value={query}
+            onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
+              if (event.key === "Enter" && visiblePages.length) {
+                window.location.hash = "#/" + visiblePages[0];
+                setQuery(""); setMobileOpen(false);
+                if (visiblePages[0] === page) heading.current?.focus();
+              }
+            }} />
+          {!query && <kbd>Ctrl K</kbd>}
+        </label>
+        {!visiblePages.length && <p role="status">Nenhuma tela encontrada</p>}
         {groups.filter((group) => visiblePages.some((id) => pages[id].group === group)).map((group) => <section key={group} aria-label={group}>
           <p>{group}</p>
           <ul>{visiblePages.filter((id) => pages[id].group === group).map((id) => <li key={id}>
-            <a href={`#/${id}`} aria-current={page === id ? "page" : undefined} aria-label={pages[id].title}
+            <a href={`#/${id}`} aria-current={page === id ? "page" : undefined} aria-label={pages[id].title} title={pages[id].title}
               onClick={() => {
-                if (page === id && mobileOpen) { setMobileOpen(false); heading.current?.focus(); }
+                setQuery("");
+                if (page === id) { setMobileOpen(false); heading.current?.focus(); }
               }}>
-              <span aria-hidden="true" className={`v2-nav-symbol v2-nav-symbol--${pages[id].icon}`} />
+              <Icon name={id} />
               <span>{pages[id].title}</span>
             </a>
           </li>)}</ul>
@@ -144,12 +194,13 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
       </nav>
     </aside>
     <main className="v2-workspace stack" id="console-main" tabIndex={-1}>
-      <Breadcrumbs items={[{ label: "Console", href: "#/overview" }, { label: pages[page].title }]} />
       <div className="v2-page-heading">
-        <h1 ref={heading} tabIndex={-1}>{pages[page].title}</h1>
+        <div><p className="v2-section-label">{pages[page].group}</p>
+          <h1 ref={heading} tabIndex={-1}>{pages[page].title}</h1></div>
         {!["help", "routing", "simulation", "wizard", "settings", "reports"].includes(page) &&
-          <Button onClick={() => setRefresh((value) => value + 1)}>Atualizar</Button>}
+          <Button onClick={() => setRefresh((value) => value + 1)}><Icon name="refresh" />Atualizar</Button>}
       </div>
+      {denied && <ResourceState state="unauthorized" message="Seu papel não permite abrir a página solicitada." />}
       <PageBoundary key={page}><Suspense fallback={<ResourceState state="loading" />}>
         {page === "overview" && <Dashboard access={access} refresh={refresh} role={session.user.role}
           engineStatus={<Summary engines={engines} />} />}

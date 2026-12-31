@@ -6,7 +6,10 @@ import { Notice } from "./design/operations";
 import type { Theme } from "./design/theme";
 
 export function Brand() {
-  return <span className="v2-brand"><span className="v2-brand-mark" aria-hidden="true">L</span>
+  return <span className="v2-brand"><span className="v2-brand-mark" aria-hidden="true">
+    <svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="3.6" strokeLinecap="round">
+      <path d="M6 8v17h18M12 5v14h14M18 10v3h8" />
+    </svg></span>
     <span>Luminor <strong>SBC</strong></span></span>;
 }
 
