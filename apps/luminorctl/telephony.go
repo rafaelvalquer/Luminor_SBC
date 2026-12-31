@@ -378,7 +378,7 @@ func telephonyCommand(ctx context.Context, args []string, out, errOut io.Writer,
 	case "sip trunks":
 		return trunkCommand(ctx, args[2:], out, errOut, asJSON), true
 	case "sip sessions":
-		return dependencyCommand(ctx, "sip sessions", "Inventário de diálogos SIP ativos por perna indisponível no contrato atual", args[2:], out, errOut, asJSON), true
+		return sipSessionsCommand(ctx, args[2:], out, errOut, asJSON), true
 	case "media codecs":
 		return codecCommand(ctx, args[2:], out, errOut, asJSON), true
 	case "routing test":

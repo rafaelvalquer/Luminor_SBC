@@ -128,7 +128,7 @@ func agentRequest(ctx context.Context, client *http.Client, path string, dest an
 	return agentRequestWithLimit(ctx, client, path, dest, maxAgentResponse)
 }
 
-func agentRequestWithLimit(ctx context.Context, client *http.Client, path string, dest any, limit int) (int, error) {
+func agentRequestWithLimit(ctx context.Context, client *http.Client, path string, dest any, limit int, accepted ...int) (int, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://localhost"+path, nil)
 	if err != nil {
 		return 0, err
@@ -138,7 +138,11 @@ func agentRequestWithLimit(ctx context.Context, client *http.Client, path string
 		return 0, err
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusServiceUnavailable {
+	allowed := response.StatusCode == http.StatusOK || response.StatusCode == http.StatusServiceUnavailable
+	for _, status := range accepted {
+		allowed = allowed || response.StatusCode == status
+	}
+	if !allowed {
 		return 0, fmt.Errorf("unexpected agent HTTP status: %d", response.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, int64(limit)+1))
@@ -174,6 +178,7 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	registerUsers(router.With(requirePermission(store, "users:manage")), store)
 	registerSIPTraces(router.With(requirePermission(store, "siptrace:read")), store.Pool)
 	registerCallIntelligence(router.With(requirePermission(store, "siptrace:read")), store.Pool)
+	registerSIPSessions(router, client, store)
 	router.With(requirePermission(store, "siptrace:read")).
 		Get("/api/v1/call-intelligence/routing-admissions", routingAdmissions(store.Pool))
 	router.With(requirePermission(store, "siptrace:read"), requirePermission(store, "system:read")).

@@ -1,0 +1,534 @@
+--- a/modules/b2b_entities/dlg.h
++++ b/modules/b2b_entities/dlg.h
+@@ -28,6 +28,7 @@
+ #ifndef _B2B_DLG_H_
+ #define _B2B_DLG_H_
+ 
++#include <stdint.h>
+ #include "../../str.h"
+ #include "../../lock_ops.h"
+ #include "../tm/h_table.h"
+@@ -98,6 +99,10 @@
+ 	enum request_method  last_method;
+ 	struct b2b_dlg      *next;
+ 	struct b2b_dlg      *prev;
++	/* Owned by the entity bucket lock, populated after successful publication. */
++	struct b2b_entry     *inventory_owner;
++	uint64_t             inventory_published_ns;
++	struct b2b_dlg       *inventory_prev, *inventory_next;
+ 	b2b_notify_t         b2b_cback;
+ 	b2b_add_dlginfo_t    add_dlginfo;
+ 	str                  logic_key;
+@@ -130,6 +135,8 @@
+ 	gen_lock_t lock;
+ 	int locked_by;
+ 	int checked;
++	b2b_dlg_t *inventory_first;
++	uint64_t inventory_epoch;
+ }b2b_entry_t;
+ 
+ typedef b2b_entry_t* b2b_table;
+--- a/modules/b2b_entities/b2b_entities.h
++++ b/modules/b2b_entities/b2b_entities.h
+@@ -65,6 +65,13 @@
+ extern int b2b_ctx_idx;
+ extern str cdb_key_prefix;
+ extern int passthru_prack;
++extern int inventory_page_enabled;
++
++void inventory_publish(b2b_entry_t *bucket, b2b_dlg_t *dlg);
++void inventory_replace(b2b_dlg_t *dlg, b2b_dlg_t *replacement);
++void inventory_invalidate(b2b_entry_t *bucket);
++mi_response_t *mi_inventory_page(const mi_params_t *params,
++		struct mi_handler *async_hdl);
+ 
+ void *b2b_get_context(void);
+ 
+--- a/modules/b2b_entities/b2b_entities.c
++++ b/modules/b2b_entities/b2b_entities.c
+@@ -141,6 +141,7 @@
+ 	{ "cachedb_url",           STR_PARAM, 	 &b2be_cdb_url.s     },
+ 	{ "cachedb_key_prefix",    STR_PARAM, 	 &cdb_key_prefix.s   },
+ 	{ "db_table",              STR_PARAM,    &b2be_dbtable.s     },
++	{ "inventory_page_enabled", INT_PARAM, &inventory_page_enabled },
+ 	{ "db_mode",               INT_PARAM,    &b2be_db_mode       },
+ 	{ "update_period",         INT_PARAM,    &b2b_update_period  },
+ 	{ "b2b_key_prefix",        STR_PARAM,    &b2b_key_prefix.s   },
+@@ -157,6 +158,11 @@
+ #define UA_REPLY_MI_PARAMS "key", "method", "code", "reason"
+ 
+ static const mi_export_t mi_cmds[] = {
++	{ "luminor_sip_sessions_page", 0,0,0,{
++		{mi_inventory_page, {"limit", 0}},
++		{mi_inventory_page, {"limit", "cursor", 0}},
++		{EMPTY_MI_RECIPE}}
++	},
+ 	{ "b2be_list", 0,0,0,{
+ 		{mi_b2be_list, {0}},
+ 		{EMPTY_MI_RECIPE}}
+@@ -326,6 +332,12 @@
+ /** Module initialize function */
+ static int mod_init(void)
+ {
++	if (inventory_page_enabled != 0 && (inventory_page_enabled != 1 ||
++			b2be_db_mode != NO_DB || b2be_cluster || db_url.s || b2be_cdb_url.s)) {
++		LM_ERR("inventory_page_enabled requires local in-memory B2B entities\n");
++		return -1;
++	}
++
+ 	/* inspect the parameters */
+ 	if(server_hsize< 1 || server_hsize> 20 ||
+ 			client_hsize< 1 || client_hsize> 20)
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -301,6 +301,8 @@
+ 	if(db_insert && b2be_db_mode == WRITE_THROUGH)
+ 		b2be_db_insert(dlg, src);
+ 
++	if (inventory_page_enabled && src == B2B_SERVER)
++		inventory_publish(&table[hash_index], dlg);
+ 	if(!safe)
+ 		B2BE_LOCK_RELEASE(table, hash_index);
+ 
+@@ -477,10 +479,13 @@
+ 	return new_dlg;
+ }
+ 
+-void b2b_delete_legs(dlg_leg_t** legs)
+-{
++static void b2b_delete_legs(b2b_dlg_t *dlg)
++{
++	dlg_leg_t **legs = &dlg->legs;
+ 	dlg_leg_t* leg, *aux_leg;
+ 
++	if (*legs && dlg->inventory_owner)
++		inventory_invalidate(dlg->inventory_owner);
+ 	leg = *legs;
+ 	while(leg)
+ 	{
+@@ -1586,7 +1591,7 @@
+ 			while(dlg)
+ 			{
+ 				aux = dlg->next;
+-				b2b_delete_legs(&dlg->legs);
++				b2b_delete_legs(dlg);
+ 				if(dlg->ack_sdp.s)
+ 					shm_free(dlg->ack_sdp.s);
+ 				if(dlg->prack_headers.s)
+@@ -2074,6 +2079,8 @@
+ 		return;
+ 	}
+ 
++	if (dlg->inventory_owner)
++		inventory_replace(dlg, NULL);
+ 	if(dlg->prev == NULL)
+ 	{
+ 		htable[hash_index].first = dlg->next;
+@@ -2097,7 +2104,7 @@
+ 	if(htable == server_htable && dlg->tag[CALLEE_LEG].s)
+ 		shm_free(dlg->tag[CALLEE_LEG].s);
+ 
+-	b2b_delete_legs(&dlg->legs);
++	b2b_delete_legs(dlg);
+ 
+ 	if (b2be_db_mode == WRITE_BACK && dlg->storage.s)
+ 		shm_free(dlg->storage.s);
+@@ -3472,7 +3479,7 @@
+ 		}
+ 		else
+ 		{
+-			b2b_delete_legs(&dlg->legs);
++			b2b_delete_legs(dlg);
+ 			if(msg && msg!= FAKED_REPLY)
+ 			{
+ 				if (str2int( &(get_cseq(msg)->number),
+@@ -3725,8 +3732,10 @@
+ 			if(dlg->next)
+ 				dlg->next->prev = new_dlg;
+ 
++			if (dlg->inventory_owner)
++				inventory_replace(dlg, new_dlg);
+ 			dlg->next= dlg->prev = NULL;
+-			b2b_delete_legs(&dlg->legs);
++			b2b_delete_legs(dlg);
+ 			if (dlg->logic_key.s)
+ 				shm_free(dlg->logic_key.s);
+ 			shm_free(dlg);
+@@ -3893,7 +3902,7 @@
+ 					b2b_add_dlginfo_t add_infof= dlg->add_dlginfo;
+ 
+ 					/* delete all and add the confirmed leg */
+-					b2b_delete_legs(&dlg->legs);
++					b2b_delete_legs(dlg);
+ 					leg = b2b_add_leg(dlg, msg, &to_tag);
+ 					if(leg == NULL)
+ 					{
+--- a/modules/b2b_entities/client.c
++++ b/modules/b2b_entities/client.c
+@@ -259,8 +259,12 @@
+ 	 * replaces (and frees) the dlg, so look up the current record */
+ 	B2BE_LOCK_GET(client_htable, hash_index);
+ 	dlg = b2b_search_htable(client_htable, hash_index, local_index);
+-	if (dlg)
++	if (dlg) {
+ 		dlg->send_sock = td.send_sock;
++		if (inventory_page_enabled && dlg->callid.len == callid->len &&
++				!memcmp(dlg->callid.s, callid->s, callid->len))
++			inventory_publish(&client_htable[hash_index], dlg);
++	}
+ 	B2BE_LOCK_RELEASE(client_htable, hash_index);
+ 
+ 	LM_DBG("new client entity [%p] callid=[%.*s] tag=[%.*s] param=[%.*s]"
+--- /dev/null
++++ b/modules/b2b_entities/inventory_page.c
+@@ -0,0 +1,350 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++#include <stdint.h>
++#include <stdio.h>
++#include <string.h>
++#include <sys/random.h>
++#include <time.h>
++
++#include "../../mi/mi.h"
++#include "../../parser/parse_uri.h"
++#include "b2b_entities.h"
++
++#define PAGE_LIMIT 32
++#define BUCKET_BUDGET 64
++#define RECORD_BUDGET 96
++#define FIELD_BYTES 8192
++#define PAGE_BYTES 60000
++#define CURSOR_SLOTS 128
++#define TOKEN_BYTES 16
++
++int inventory_page_enabled;
++
++static uint64_t observation_time(void)
++{
++	struct timespec ts;
++	if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
++		return 0;
++	return (uint64_t)ts.tv_sec * 1000000000ULL + ts.tv_nsec;
++}
++
++void inventory_invalidate(b2b_entry_t *bucket)
++{
++	if (bucket->inventory_epoch != UINT64_MAX)
++		bucket->inventory_epoch++;
++}
++
++/* Callers own the bucket lock. The extra links never own the SIP record. */
++void inventory_publish(b2b_entry_t *bucket, b2b_dlg_t *dlg)
++{
++	if (dlg->inventory_owner || dlg->deleted || dlg->mod_name.len != 9 ||
++			memcmp(dlg->mod_name.s, "b2b_logic", 9))
++		return;
++	dlg->inventory_published_ns = observation_time();
++	dlg->inventory_owner = bucket;
++	dlg->inventory_prev = NULL;
++	dlg->inventory_next = bucket->inventory_first;
++	if (bucket->inventory_first)
++		bucket->inventory_first->inventory_prev = dlg;
++	bucket->inventory_first = dlg;
++}
++
++void inventory_replace(b2b_dlg_t *dlg, b2b_dlg_t *replacement)
++{
++	b2b_entry_t *bucket = dlg->inventory_owner;
++	b2b_dlg_t *prev = dlg->inventory_prev, *next = dlg->inventory_next;
++
++	inventory_invalidate(bucket);
++	if (replacement) {
++		replacement->inventory_published_ns = dlg->inventory_published_ns;
++		replacement->inventory_owner = bucket;
++		replacement->inventory_prev = prev;
++		replacement->inventory_next = next;
++	}
++	if (prev)
++		prev->inventory_next = replacement ? replacement : next;
++	else
++		bucket->inventory_first = replacement ? replacement : next;
++	if (next)
++		next->inventory_prev = replacement ? replacement : prev;
++	dlg->inventory_owner = NULL;
++	dlg->inventory_prev = dlg->inventory_next = NULL;
++}
++
++/* No shared pointer leaves the process. Addresses are restored only under
++ * their owner lock, after the bucket generation matches. Head insertion
++ * preserves old positions. Unlink, replacement and fork-set teardown
++ * invalidate all saved addresses for the bucket before reclamation. */
++struct position {
++	unsigned int side, bucket;
++	uint64_t epoch;
++	uintptr_t dlg, fork;
++};
++
++struct checkpoint {
++	char token[2 * TOKEN_BYTES + 1];
++	struct position pos;
++};
++static struct checkpoint cursors[CURSOR_SLOTS];
++static unsigned int next_slot;
++
++static int save_position(struct position *pos, mi_item_t *result)
++{
++	unsigned char random[TOKEN_BYTES];
++	static const char digits[] = "0123456789abcdef";
++	struct checkpoint *slot;
++	unsigned int i;
++
++	if (getrandom(random, sizeof(random), GRND_NONBLOCK) != (ssize_t)sizeof(random))
++		return -1;
++	slot = &cursors[next_slot++ % CURSOR_SLOTS];
++	for (i = 0; i < sizeof(random); i++) {
++		slot->token[2*i] = digits[random[i] >> 4];
++		slot->token[2*i+1] = digits[random[i] & 15];
++	}
++	slot->pos = *pos;
++	return add_mi_string(result, MI_SSTR("next_cursor"), slot->token, 2 * TOKEN_BYTES);
++}
++
++static int restore_position(const char *cursor, struct position *pos)
++{
++	unsigned int i;
++	if (strlen(cursor) != 2 * TOKEN_BYTES)
++		return -1;
++	for (i = 0; i < CURSOR_SLOTS; i++)
++		if (!strcmp(cursors[i].token, cursor)) {
++			*pos = cursors[i].pos;
++			return 0;
++		}
++	return -1;
++}
++
++enum field_id { KEY, CALL, FROM_TAG, TO_TAG, FROM_URI, TO_URI, TARGET, FIELDS };
++struct leg_row {
++	str field[FIELDS];
++	char data[FIELD_BYTES];
++	unsigned int used;
++	unsigned int side;
++	b2b_state_t state;
++	uint64_t published_ns;
++};
++
++static int copy_field(struct leg_row *row, enum field_id id, str s)
++{
++	if (s.len < 0 || (unsigned int)s.len > sizeof(row->data) - row->used ||
++			(s.len && !s.s))
++		return -1;
++	row->field[id].s = row->data + row->used;
++	row->field[id].len = s.len;
++	if (s.len)
++		memcpy(row->field[id].s, s.s, s.len);
++	row->used += s.len;
++	return 0;
++}
++
++static int copy_leg(struct leg_row *row, b2b_dlg_t *dlg, dlg_leg_t *fork, unsigned int side)
++{
++	str no_tag = {NULL, 0};
++	str tag = side ? (fork ? fork->tag : no_tag) : dlg->tag[CALLEE_LEG];
++	row->used = 0;
++	row->side = side;
++	row->state = dlg->state;
++	row->published_ns = dlg->inventory_published_ns;
++	if (copy_field(row, KEY, dlg->logic_key) || copy_field(row, CALL, dlg->callid) ||
++			copy_field(row, FROM_TAG, dlg->tag[CALLER_LEG]) || copy_field(row, TO_TAG, tag) ||
++			copy_field(row, FROM_URI, dlg->from_uri) || copy_field(row, TO_URI, dlg->to_uri) ||
++			copy_field(row, TARGET, dlg->ruri))
++		return -1;
++	return 0;
++}
++
++/* Return only the address of record. The SIP parser owns no strings here.
++ * Do not emit userinfo passwords, URI parameters or embedded headers. */
++static int address(str *value)
++{
++	struct sip_uri uri;
++	char *write, *end;
++
++	if (parse_uri(value->s, value->len, &uri) < 0 ||
++			(uri.type != SIP_URI_T && uri.type != SIPS_URI_T) || !uri.host.len)
++		return -1;
++	write = value->s + (uri.type == SIPS_URI_T ? 5 : 4);
++	if (uri.user.len) {
++		memmove(write, uri.user.s, uri.user.len);
++		write += uri.user.len;
++		*write++ = '@';
++	}
++	end = uri.port.len ? uri.port.s + uri.port.len : uri.host.s + uri.host.len;
++	memmove(write, uri.host.s, end - uri.host.s);
++	value->len = write + (end - uri.host.s) - value->s;
++	return 0;
++}
++
++static int emit_leg(mi_item_t *legs, struct leg_row *row, uint64_t observed_ns)
++{
++	static char *names[] = {"call_key", "call_id", "from_tag", "to_tag",
++		"from_uri", "to_uri", "target_uri"};
++	char *state = "unknown", *direction = row->side ? "egress" : "ingress";
++	mi_item_t *item;
++	int i, j;
++
++	if (!row->field[KEY].len || !row->field[CALL].len)
++		return -1;
++	for (i = 0; i < FIELDS; i++) {
++		str *s = &row->field[i];
++		for (j = 0; j < s->len; j++)
++			if ((unsigned char)s->s[j] < 32 || (unsigned char)s->s[j] > 126)
++				return -1;
++		if (i >= FROM_URI && (i != TARGET || s->len) && address(s) < 0)
++			return -1;
++	}
++	switch (row->state) {
++	case B2B_NEW: case B2B_NEW_AUTH: case B2B_EARLY: state = "early"; break;
++	case B2B_CONFIRMED: case B2B_ESTABLISHED: case B2B_MODIFIED: state = "confirmed"; break;
++	default: break;
++	}
++	item = add_mi_object(legs, NULL, 0);
++	if (!item || add_mi_string(item, MI_SSTR("state"), state, strlen(state)) < 0 ||
++			add_mi_string(item, MI_SSTR("direction"), direction, strlen(direction)) < 0)
++		return -1;
++	if (row->published_ns && observed_ns >= row->published_ns) {
++		if (add_mi_number(item, MI_SSTR("age_seconds"),
++				(observed_ns - row->published_ns) / 1000000000ULL) < 0)
++			return -1;
++	} else if (add_mi_null(item, MI_SSTR("age_seconds")) < 0)
++		return -1;
++	for (i = 0; i < FIELDS; i++)
++		if ((i != TARGET || row->field[i].len) &&
++				add_mi_string(item, names[i], strlen(names[i]), row->field[i].s, row->field[i].len) < 0)
++			return -1;
++	return 0;
++}
++
++static void next_bucket(struct position *pos)
++{
++	pos->dlg = pos->fork = 0;
++	if (++pos->bucket == (pos->side ? client_hsize : server_hsize)) {
++		pos->bucket = 0;
++		pos->side++;
++	}
++}
++
++/* One bucket probe consumes one visit. A fork and a filtered record both
++ * consume a record visit. Position advances without rescanning a list prefix. */
++static int read_bucket(struct position *pos, struct leg_row *rows, unsigned int *count,
++		unsigned int limit, unsigned int *work, unsigned int *bytes, int *full)
++{
++	b2b_table table = pos->side ? client_htable : server_htable;
++	unsigned int index = pos->bucket;
++	b2b_entry_t *bucket = &table[index];
++	b2b_dlg_t *dlg;
++	dlg_leg_t *fork;
++	int error = 0;
++
++	B2BE_LOCK_GET(table, index);
++	if (pos->dlg && (bucket->inventory_epoch != pos->epoch || pos->epoch == UINT64_MAX)) {
++		error = 409;
++		goto out;
++	}
++	dlg = pos->dlg ? (b2b_dlg_t *)pos->dlg : bucket->inventory_first;
++	fork = (dlg && pos->side) ? (pos->fork ? (dlg_leg_t *)pos->fork : dlg->legs) : NULL;
++	while (dlg && *count < limit && *work < RECORD_BUDGET) {
++		struct leg_row *row = &rows[*count];
++		unsigned int charge;
++		(*work)++;
++		if (!dlg->deleted && dlg->state != B2B_TERMINATED) {
++			if (copy_leg(row, dlg, fork, pos->side) < 0) {
++				error = 503;
++				goto out;
++			}
++			charge = 512 + 2 * row->used;
++			if (charge > PAGE_BYTES - *bytes) {
++				*full = 1;
++				break;
++			}
++			*bytes += charge;
++			(*count)++;
++			if (fork && fork->next) {
++				fork = fork->next;
++				continue;
++			}
++		}
++		dlg = dlg->inventory_next;
++		fork = (dlg && pos->side) ? dlg->legs : NULL;
++	}
++	if (dlg) {
++		pos->dlg = (uintptr_t)dlg;
++		pos->fork = (uintptr_t)fork;
++		pos->epoch = bucket->inventory_epoch;
++	} else {
++		next_bucket(pos);
++	}
++out:
++	B2BE_LOCK_RELEASE(table, index);
++	return error;
++}
++
++mi_response_t *mi_inventory_page(const mi_params_t *params, struct mi_handler *async_hdl)
++{
++	struct position pos = {0};
++	struct leg_row *rows;
++	unsigned int limit = 0, i, count = 0, work = 0, bytes = 0, buckets = 0;
++	int error = 0, full = 0;
++	uint64_t observed_ns;
++	const char *cursor = NULL;
++	mi_item_t *p, *obj, *legs;
++	mi_response_t *response;
++
++	if (!inventory_page_enabled)
++		return init_mi_error(503, MI_SSTR("inventory unavailable"));
++	if (!params || !params->item || params->item->type != cJSON_Object)
++		return init_mi_error(400, MI_SSTR("invalid inventory parameters"));
++	for (p = params->item->child; p; p = p->next) {
++		if (!strcmp(p->string, "limit") && !limit && p->type == cJSON_Number &&
++				p->valuedouble == p->valueint && p->valueint >= 1 && p->valueint <= PAGE_LIMIT)
++			limit = p->valueint;
++		else if (!strcmp(p->string, "cursor") && !cursor && p->type == cJSON_String)
++			cursor = p->valuestring;
++		else
++			return init_mi_error(400, MI_SSTR("invalid inventory parameters"));
++	}
++	if (!limit)
++		return init_mi_error(400, MI_SSTR("invalid inventory parameters"));
++	if (cursor && *cursor && restore_position(cursor, &pos) < 0)
++		return init_mi_error(409, MI_SSTR("inventory cursor expired"));
++	rows = pkg_malloc(limit * sizeof(*rows));
++	if (!rows)
++		return init_mi_error(503, MI_SSTR("inventory unavailable"));
++	while (pos.side < 2 && buckets++ < BUCKET_BUDGET && work < RECORD_BUDGET &&
++			count < limit && !full) {
++		error = read_bucket(&pos, rows, &count, limit, &work, &bytes, &full);
++		if (error)
++			break;
++	}
++	response = NULL;
++	if (error)
++		goto out;
++	response = init_mi_result_object(&obj);
++	if (!response || add_mi_number(obj, MI_SSTR("version"), 1) < 0 ||
++			!(legs = add_mi_array(obj, MI_SSTR("legs"))))
++		goto unavailable;
++	observed_ns = observation_time();
++	for (i = 0; i < count; i++)
++		if (emit_leg(legs, &rows[i], observed_ns) < 0)
++			goto unavailable;
++	if (pos.side < 2) {
++		if (save_position(&pos, obj) < 0)
++			goto unavailable;
++	} else if (add_mi_string(obj, MI_SSTR("next_cursor"), "", 0) < 0)
++		goto unavailable;
++	goto out;
++unavailable:
++	if (response)
++		free_mi_response(response);
++	response = NULL;
++	error = 503;
++out:
++	pkg_free(rows);
++	if (error == 409)
++		return init_mi_error(409, MI_SSTR("inventory cursor expired"));
++	return error ? init_mi_error(503, MI_SSTR("inventory unavailable")) : response;
++}

@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/auth"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/sipsessions"
 )
 
 func TestTraceCursor(t *testing.T) {
@@ -217,6 +219,33 @@ func TestSIPTracePostgresAuthorizationAndPagination(t *testing.T) {
 		return token
 	}
 	viewer, operator := makeToken("viewer"), makeToken("operator")
+	t.Run("live inventory permission", func(t *testing.T) {
+		requests := 0
+		client := &http.Client{Transport: compilerTestTransport(func(r *http.Request) (*http.Response, error) {
+			requests++
+			if r.URL.Path != sipsessions.AgentPath || r.Header.Get("Authorization") != "" {
+				t.Fatal("unexpected request or credential forwarded to agent")
+			}
+			return &http.Response{StatusCode: http.StatusOK,
+				Body: io.NopCloser(strings.NewReader(`{"version":1,"legs":[],"next_cursor":""}`))}, nil
+		})}
+		handler := routes(client, auth.Store{Pool: pool}, t.Context(), scrapeCredentials{})
+		for _, tc := range []struct {
+			token string
+			want  int
+		}{{"", http.StatusUnauthorized}, {viewer, http.StatusForbidden}, {operator, http.StatusOK}} {
+			request := httptest.NewRequest(http.MethodGet, sipsessions.APIPath, nil)
+			request.Header.Set("Authorization", "Bearer "+tc.token)
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != tc.want {
+				t.Fatalf("HTTP %d, want %d", response.Code, tc.want)
+			}
+		}
+		if requests != 1 {
+			t.Fatalf("expected only the authorized agent query, got %d", requests)
+		}
+	})
 	router := chi.NewRouter()
 	registerSIPTraces(router.With(requirePermission(auth.Store{Pool: pool}, "siptrace:read")), pool)
 	check := func(path, token string, want int) *httptest.ResponseRecorder {

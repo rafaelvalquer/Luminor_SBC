@@ -632,6 +632,31 @@ fi
 
 engine_root=/usr/lib/luminor/sbc/opensips
 patched=${LUMINOR_PATCHED_MODULE_DIR:-$engine_root/modules}
+sip_inventory=${LUMINOR_SIP_INVENTORY-0}
+case "$sip_inventory" in
+    0) ;;
+    1)
+        inventory_manifest=$engine_root/sip-inventory-v1.sha256
+        if [[ $patched != "$engine_root/modules" || ! -f $inventory_manifest || -L $inventory_manifest ]] ||
+           ! (cd -- "$patched" && sha256sum -- b2b_entities.so mi_datagram.so) | cmp -s -- "$inventory_manifest" -; then
+            echo 'SIP inventory requires the paired read-only signaling modules' >&2
+            exit 69
+        fi
+        if grep -Eq '^[[:space:]]*loadmodule[[:space:]]+"([^"]*/)?mi_datagram[.]so"' "$config"; then
+            echo 'The SIP inventory launcher owns the Unix datagram module' >&2
+            exit 69
+        fi
+        if [[ $mode == --activate || $mode == --start ]]; then
+            socket_dir=/run/luminor-sip-inventory
+            if [[ ! -d $socket_dir || -L $socket_dir ||
+                  $(stat -c '%U:%G:%a' -- "$socket_dir") != opensips:luminor-sip-inventory:2710 ]]; then
+                echo 'SIP inventory requires the dedicated local socket directory' >&2
+                exit 69
+            fi
+        fi
+        ;;
+    *) echo 'LUMINOR_SIP_INVENTORY must be 0 or 1' >&2; exit 69 ;;
+esac
 opensips=/usr/sbin/opensips
 if [[ $ng_identity == 1 ]] && { [[ $patched != "$engine_root/modules" ]] ||
     ! (cd -- "$patched" && sha256sum -- tm.so b2b_entities.so b2b_logic.so rtp_relay.so rtpengine.so) |
@@ -983,6 +1008,17 @@ trap 'rm -f -- "$temporary"' EXIT
 {
     printf 'mpath="%s/"\nmpath="%s/"\n' "${patched%/}" "$stock"
     write_artifact | render_ladder_bind_context
+    if ((sip_inventory)); then
+        cat <<EOF
+
+loadmodule "$patched/mi_datagram.so"
+modparam("b2b_entities", "inventory_page_enabled", 1)
+modparam("mi_datagram", "inventory_only", 1)
+modparam("mi_datagram", "socket_name", "/run/luminor-sip-inventory/engine.sock")
+modparam("mi_datagram", "unix_socket_group", "luminor-sip-inventory")
+modparam("mi_datagram", "unix_socket_mode", 432)
+EOF
+    fi
     if [[ $metrics == 1 ]]; then
         # Add the exporter after the artifact so its modules are not available
         # to earlier artifact module-parameter directives.

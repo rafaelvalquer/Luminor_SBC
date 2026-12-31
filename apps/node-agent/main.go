@@ -18,6 +18,7 @@ import (
 	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/network"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/sipmetrics"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/sipsessions"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
 )
 
@@ -136,6 +137,7 @@ func handlerWithHealth(healthHistory http.HandlerFunc, mediaReader media.Reader)
 	if collectSIP {
 		mux.HandleFunc("GET /v1/sip/statistics", statisticsHandler(sipmetrics.NewLocalReader(), "SIP statistics unavailable", &sipCounter))
 	}
+	mux.HandleFunc("GET "+sipsessions.AgentPath, sipSessionsHandler(sipsessions.NewReader().ReadPage))
 	mux.HandleFunc("GET /v1/system/collection/statistics", func(w http.ResponseWriter, _ *http.Request) {
 		sample := system.CollectionStatistics{Media: mediaCounter.snapshot(), Linux: linuxCounter.snapshot()}
 		if collectSIP {
@@ -203,12 +205,17 @@ func run(ctx context.Context, socket string, standardNGPort uint) error {
 
 func main() {
 	socket := flag.String("socket", "/run/luminor-sbc-agent/control.sock", "local Unix socket path")
+	inventoryVersion := flag.Bool("sip-inventory-version", false, "report the SIP inventory protocol capability")
 	var standardNGDefault uint
 	if os.Getenv("LUMINOR_W2_STANDARD_AFFINITY") == "1" {
 		standardNGDefault = 2224
 	}
 	standardNGPort := flag.Uint("standard-ng-port", standardNGDefault, "loopback NG port of the additional Standard RTPengine, or zero")
 	flag.Parse()
+	if *inventoryVersion {
+		fmt.Println(sipsessions.Capability)
+		return
+	}
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()

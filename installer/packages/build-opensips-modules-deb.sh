@@ -55,6 +55,11 @@ if ((standard_affinity)) && [[ $fixed_v5 != 1 ]]; then
     exit 2
 fi
 ordered_shutdown=${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-$deferred_w2}
+sip_inventory=${LUMINOR_OPENSIPS_SIP_INVENTORY:-0}
+[[ $sip_inventory == 0 || $sip_inventory == 1 ]] || {
+    echo 'LUMINOR_OPENSIPS_SIP_INVENTORY must be 0 or 1.' >&2
+    exit 2
+}
 if [[ $ordered_shutdown != 0 && $ordered_shutdown != 1 ]]; then
     printf '%s\n' 'LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE must be 0 or 1.' >&2
     exit 2
@@ -118,6 +123,11 @@ install -m 0644 "$work/build/modules/tm.so" "$work/build/modules/rtp_relay.so" "
 install -m 0644 "$work/build/module-sha256.txt" "$doc/"
 install -m 0644 "$work/build/module-sha256.txt" "$modules/"
 install -m 0644 /usr/share/doc/opensips/copyright "$doc/copyright"
+if ((sip_inventory)); then
+    install -m 0644 "$work/build/modules/mi_datagram.so" "$modules/"
+    (cd -- "$modules" && sha256sum -- b2b_entities.so mi_datagram.so) >"$runtime/sip-inventory-v1.sha256"
+    install -m 0644 "$root/engines/opensips/patches/3.6.10-"{inventory-only-unix-datagram,b2be-session-inventory-page}.patch "$doc/"
+fi
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-anchor-b2b-retry.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-report-rtp-context-clear-success.patch" "$doc/"
@@ -193,6 +203,9 @@ if [[ $ordered_shutdown == 1 ]]; then
     install -m 0644 "$root/engines/opensips/patches/3.6.10-order-media-writer-shutdown.patch" "$doc/"
     sed -i '/^Description:/i X-Luminor-OpenSIPS-Runtime: ordered-media-shutdown-v1' "$stage/DEBIAN/control"
     printf '%s\n' ' Includes a private OpenSIPS core paired with these modules for ordered media shutdown.' >> "$stage/DEBIAN/control"
+fi
+if ((sip_inventory)); then
+    sed -i '/^Description:/i X-Luminor-SIP-Inventory: read-only-v1' "$stage/DEBIAN/control"
 fi
 if [[ $deferred_w2 == 1 ]]; then
     install -m 0644 "$root/engines/opensips/patches/3.6.10-"{capture-deferred-rtcp-windows,bind-deferred-rtcp-branch,project-fixed-codecs-deferred,accept-policy-final-after-anchored-answer,retain-abandoned-b2b-setup}.patch "$doc/"

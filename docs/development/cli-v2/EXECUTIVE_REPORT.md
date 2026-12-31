@@ -51,7 +51,7 @@ As linhas da [matriz de testes](TEST_MATRIX.md) cobrem os 35 casos da seção 24
 
 | Área | Estado e evidência necessária |
 | --- | --- |
-| `sip sessions` | Bloqueado até existir inventário autorizado de diálogos e pernas ativas com paginação. O histórico Call Intelligence e os IDs RTP cobrem fontes distintas |
+| `sip sessions` | Leitura paginada e autorizada de diálogos e pernas ativas aprovada em bancada. Rota efetiva por perna e teste instalado ainda pendentes |
 | `backup`, `restore` e `upgrade` | A execução depende de interfaces homologadas com autorização, manifesto e transições observáveis. `restore --check` valida a integridade e a igualdade da revisão informada. `upgrade --check` confere a integridade do bundle. Sem opções, os comandos informam a dependência operacional |
 | Exposição e segurança em operação | Verificar ACLs e autenticação SIP efetivas, políticas RBAC e MFA da instalação, limites CPS e quotas, firewall efetivo, certificado apresentado e NAT nos ambientes de destino |
 | Detalhes de mídia e coletores | Disponibilidade por trunk, negociação completa, workers, quotas, latência e deadlines RC.2 e ocupação instantânea SIP Ladder exigem fontes próprias |

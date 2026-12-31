@@ -1,0 +1,141 @@
+--- a/modules/mi_datagram/mi_datagram.c
++++ b/modules/mi_datagram/mi_datagram.c
+@@ -89,6 +89,9 @@
+ char* mi_trace_bwlist_s;
+ 
+ int mi_datagram_pp;
++int mi_inventory_only;
++static struct stat inventory_bound;
++static int inventory_has_bound;
+ 
+ 
+ static proc_export_t mi_procs[] = {
+@@ -100,6 +103,7 @@
+ 
+ 
+ static const param_export_t mi_params[] = {
++	{"inventory_only",      INT_PARAM,    &mi_inventory_only        },
+ 	{"children_count",      INT_PARAM,    &mi_procs[0].no           },
+ 	{"socket_name",         STR_PARAM,    &mi_socket                },
+ 	{"socket_timeout",      INT_PARAM,    &mi_socket_timeout        },
+@@ -139,6 +143,27 @@
+ };
+ 
+ 
++/* The service directory is private to the signaling owner. A second reader
++ * must never replace a live listener or remove a non-socket directory entry. */
++static int stale_inventory_socket(const char *path, struct stat *old)
++{
++	struct sockaddr_un addr = { .sun_family = AF_UNIX };
++	struct stat current;
++	int fd, rc, saved_errno;
++
++	if (!S_ISSOCK(old->st_mode) || old->st_nlink != 1)
++		return 0;
++	fd = socket(AF_UNIX, SOCK_DGRAM, 0);
++	if (fd < 0)
++		return 0;
++	memcpy(addr.sun_path, path, strlen(path) + 1);
++	rc = connect(fd, (struct sockaddr *)&addr, sizeof(addr));
++	saved_errno = errno;
++	close(fd);
++	return rc < 0 && saved_errno == ECONNREFUSED && lstat(path, &current) == 0 &&
++		current.st_dev == old->st_dev && current.st_ino == old->st_ino;
++}
++
+ static int mi_mod_init(void)
+ {
+ 	unsigned int port_no;
+@@ -153,6 +178,17 @@
+ 
+ 	if( mi_socket==NULL || *mi_socket == 0) {
+ 		LM_ERR("missing modparam: 'socket_name'\n");
++		return -1;
++	}
++
++	/* Restrict this transport before binding or inspecting an existing path. */
++	if (mi_inventory_only != 0 && mi_inventory_only != 1)
++		return -1;
++	if (mi_inventory_only && (mi_socket[0] != '/' || mi_procs[0].no != 1 ||
++			strlen(mi_socket) >= sizeof(mi_dtgram_addr.unix_addr.sun_path) ||
++			(mi_unix_socket_mode != 0600 && mi_unix_socket_mode != 0660) ||
++			mi_datagram_pp || trace_destination_name.s)) {
++		LM_ERR("inventory_only requires a private Unix socket and one reader\n");
+ 		return -1;
+ 	}
+ 
+@@ -212,8 +248,12 @@
+ 		/*in case of a Unix socket*/
+ 		LM_DBG("we have an UNIX socket\n");
+ 
+-		n=stat(mi_socket, &filestat);
++		n = mi_inventory_only ? lstat(mi_socket, &filestat) : stat(mi_socket, &filestat);
+ 		if( n==0){
++			if (mi_inventory_only && !stale_inventory_socket(mi_socket, &filestat)) {
++				LM_ERR("inventory socket path is already in use\n");
++				return -1;
++			}
+ 			LM_INFO("the socket %s already exists, trying to delete it...\n",
+ 					mi_socket);
+ 			if (unlink(mi_socket)<0){
+@@ -296,9 +336,13 @@
+ 		return -1;
+ 	}
+ 
++	if (mi_inventory_only) {
++		if (lstat(mi_socket, &inventory_bound) != 0 || !S_ISSOCK(inventory_bound.st_mode))
++			return -1;
++		inventory_has_bound = 1;
++	}
+ 	return 0;
+ }
+-
+ 
+ static void datagram_process(int rank)
+ {
+@@ -352,8 +396,14 @@
+ 
+ 	/* destroying the socket descriptors */
+ 	if(mi_socket_domain == AF_UNIX){
+-		n=stat(mi_socket, &filestat);
++		if (mi_inventory_only && !inventory_has_bound)
++			return;
++		n = mi_inventory_only ? lstat(mi_socket, &filestat) : stat(mi_socket, &filestat);
+ 		if (n==0){
++			if (mi_inventory_only && (!S_ISSOCK(filestat.st_mode) ||
++					filestat.st_dev != inventory_bound.st_dev ||
++					filestat.st_ino != inventory_bound.st_ino))
++				return;
+ 			if (unlink(mi_socket)<0){
+ 				LM_ERR("cannot delete the socket (%s): %s\n",
+ 						mi_socket, strerror(errno));
+--- a/modules/mi_datagram/datagram_fnc.c
++++ b/modules/mi_datagram/datagram_fnc.c
+@@ -86,6 +86,7 @@
+ extern int mi_trace_mod_id;
+ 
+ extern int mi_datagram_pp;
++extern int mi_inventory_only;
+ 
+ static int mi_sock_check(int fd, char* fname);
+ 
+@@ -453,7 +454,8 @@
+ 	struct mi_handler *async_hdl;
+ 	struct mi_cmd *cmd = NULL;
+ 	str print_buf;
+-	int tx_sock = (int)(long)_tx_sock;
++	/* Connected Unix datagram clients accept replies from the bound socket. */
++	int tx_sock = mi_inventory_only ? rx_sock : (int)(long)_tx_sock;
+ 
+ 
+ 	reply_addr_len = sizeof(reply_addr);
+@@ -499,7 +501,8 @@
+ 	}
+ 
+ 	req_method = mi_get_req_method(&request);
+-	if (req_method)
++	if (req_method && (!mi_inventory_only ||
++			strcmp(req_method, "luminor_sip_sessions_page") == 0))
+ 		cmd = lookup_mi_cmd(req_method, strlen(req_method));
+ 
+ 	/* if asyncron cmd, build the async handler */

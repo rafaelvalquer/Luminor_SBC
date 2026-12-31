@@ -314,6 +314,19 @@ fi
 opensips_version=$(dpkg-deb -f "${packages[opensips]}" Version)
 [[ $opensips_version == "$(dpkg-deb -f "${packages[opensips-auth-modules]}" Version)" ]] || die 'OpenSIPS modules version mismatch'
 dpkg --compare-versions "$opensips_version" ge 3.6 && dpkg --compare-versions "$opensips_version" lt '3.7~' || die 'OpenSIPS 3.6 LTS is required'
+sip_inventory_capability=$(dpkg-deb -f "${packages[luminor-sbc-opensips-modules]}" X-Luminor-SIP-Inventory)
+case "$sip_inventory_capability" in
+    '') ;;
+    read-only-v1)
+        dpkg-deb -x "${packages[luminor-sbc-opensips-modules]}" "$work/sip-inventory-package"
+        inventory_runtime=$work/sip-inventory-package/usr/lib/luminor/sbc/opensips
+        inventory_manifest=$inventory_runtime/sip-inventory-v1.sha256
+        [[ -f $inventory_manifest && ! -L $inventory_manifest ]] &&
+            (cd -- "$inventory_runtime/modules" && sha256sum -- b2b_entities.so mi_datagram.so) |
+            cmp -s -- "$inventory_manifest" - || die 'SIP inventory module manifest mismatch'
+        ;;
+    *) die 'unsupported SIP inventory capability' ;;
+esac
 if ((tls_count)); then
     for package in "${!tls_modules[@]}"; do
         tls_deb=${packages[$package]}
@@ -501,7 +514,8 @@ if ((offline)); then
     apt_options+=(-o Acquire::Retries=0)
 fi
 if ! command -v python3 >/dev/null; then
-    ((!validate_only && !w2_deferred)) || die 'input verification requires python3 before APT'
+    ((!validate_only && !w2_deferred)) && [[ -z $sip_inventory_capability ]] ||
+        die 'input verification requires python3 before APT'
     "${apt_runner[@]}" apt-get install "${apt_options[@]}" python3
 fi
 python3 - "$work/alpha.tar.gz" <<'PY'
@@ -519,6 +533,10 @@ tar -xzf "$work/alpha.tar.gz" --no-same-owner --no-same-permissions -C "$work/al
 (cd "$work/alpha" && sha256sum --strict --check --quiet SHA256SUMS) || die 'administrative artifact digest mismatch'
 release=$(cat "$work/alpha/COMMIT")
 [[ $release =~ ^[a-f0-9]{40}$ ]] || die 'invalid Alpha revision'
+if [[ $sip_inventory_capability == read-only-v1 ]]; then
+    [[ $(timeout 5 "$work/alpha/bin/luminor-node-agent" --sip-inventory-version) == "$sip_inventory_capability" ]] ||
+        die 'SIP inventory requires a compatible Node Agent'
+fi
 declared=$(python3 - "$work/profile.json" <<'PY'
 import json
 import sys
@@ -888,6 +906,10 @@ if [[ $w2_capture_id ]]; then units+=(luminor-sbc-rtcp-capture luminor-sbc-rtcp-
 installed_ready() {
     local unit
     for unit in "${units[@]}"; do systemctl is-active --quiet "$unit" || return 1; done
+    if [[ $sip_inventory_capability == read-only-v1 ]]; then
+        curl -fs --max-time 1 -o /dev/null --unix-socket /run/luminor-sbc-agent/control.sock \
+            'http://localhost/v1/sip/sessions?limit=1' || return 1
+    fi
     if ((standard_affinity)); then
         grep -Fqx "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:$observability_storage/routing/events.log\");" \
             /run/luminor-sbc-signaling/opensips.cfg &&

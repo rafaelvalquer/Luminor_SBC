@@ -15,6 +15,7 @@ negotiated_v5=${LUMINOR_OPENSIPS_NEGOTIATED_V5:-0}
 w2_standard_affinity=${LUMINOR_OPENSIPS_W2_STANDARD_AFFINITY:-0}
 pcma_bridge=${LUMINOR_OPENSIPS_W2_PCMA_BRIDGE:-0}
 pcma_remote_ports=${LUMINOR_OPENSIPS_W2_PCMA_REMOTE_PORTS:-0}
+sip_inventory=${LUMINOR_OPENSIPS_SIP_INVENTORY:-0}
 fixed_g722_lab=${LUMINOR_LAB_FIXED_G722:-0}
 abandoned_ticket=${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0}
 tm_destroy_observer=${LUMINOR_OPENSIPS_TEST_TM_DESTROY_OBSERVER:-0}
@@ -27,6 +28,7 @@ p5_confirmation_pause=${LUMINOR_OPENSIPS_TEST_P5_B2BE_CONFIRMATION_PAUSE:-0}
 [[ $ng_identity_faults == 0 || ( $ng_identity_faults == 1 && $allocation_faults == 0 &&
     $send_failure == 0 && $termination_failure == 0 && $abandoned_ticket == 0 && $tm_destroy_observer == 0 ) ]]
 [[ $ordered_shutdown == 0 || $ordered_shutdown == 1 ]]
+[[ $sip_inventory == 0 || $sip_inventory == 1 ]]
 [[ $w2_deferred == 0 || $w2_deferred == 1 ]]
 [[ $negotiated_v3 == 0 || ( $negotiated_v3 == 1 && $w2_deferred == 1 && $recovery == 1 ) ]]
 [[ $negotiated_v4 == 0 || ( $negotiated_v4 == 1 && $w2_deferred == 1 && $recovery == 1 ) ]]
@@ -214,12 +216,21 @@ if [[ $ordered_shutdown == 1 ]]; then
     install -m 0755 opensips "$out/opensips"
     (cd "$out" && sha256sum opensips) > "$out/core-sha256.txt"
 fi
-if ! make -j2 modules modules='modules/tm modules/rtp_relay modules/b2b_logic modules/b2b_entities modules/rtpengine' > "$out/build.log" 2>&1; then
+build_modules=(modules/tm modules/rtp_relay modules/b2b_logic modules/b2b_entities modules/rtpengine)
+if ((sip_inventory)); then
+    patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-inventory-only-unix-datagram.patch"
+    patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-b2be-session-inventory-page.patch"
+    build_modules+=(modules/mi_datagram)
+fi
+if ! make -j2 modules "modules=${build_modules[*]}" > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1
 fi
 mkdir -m 0700 "$out/modules"
 cp -a "$stock/." "$out/modules/"
 install -m 0644 modules/tm/tm.so modules/rtp_relay/rtp_relay.so modules/b2b_logic/b2b_logic.so modules/b2b_entities/b2b_entities.so modules/rtpengine/rtpengine.so "$out/modules/"
+if ((sip_inventory)); then
+    install -m 0644 modules/mi_datagram/mi_datagram.so "$out/modules/"
+fi
 (cd "$out/modules" && sha256sum tm.so rtp_relay.so b2b_logic.so b2b_entities.so rtpengine.so) > "$out/module-sha256.txt"
 printf '%s\n' "$out/modules"

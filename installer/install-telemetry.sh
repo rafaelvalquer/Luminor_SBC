@@ -23,6 +23,15 @@ w2_capture_id=${6-}
 w2_deferred=0
 w2_journal=''
 die() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
+sip_inventory=0
+inventory_status=0
+inventory_capability=$(dpkg-query -W -f='${db:Status-Status}:${X-Luminor-SIP-Inventory}' luminor-sbc-opensips-modules 2>/dev/null) || inventory_status=$?
+((inventory_status <= 1)) || die 'cannot query installed SIP inventory capability'
+case "$inventory_capability" in
+    installed:read-only-v1) sip_inventory=1 ;;
+    ''|*:) ;;
+    *) die 'invalid installed SIP inventory capability' ;;
+esac
 emit_standard_health() {
     printf '[Service]\nStateDirectory=luminor-sbc-health\nStateDirectoryMode=0700\n'
     printf 'Environment=LUMINOR_SBC_HEALTH_STATE_DIR=/var/lib/luminor-sbc-health\n'
@@ -281,6 +290,38 @@ if ((ladder_context)); then
     printf 'Environment=LUMINOR_SIP_LADDER_BIND_CONTEXT=1\n' \
         >>/etc/systemd/system/luminor-sbc-signaling.service.d/integrated.conf
 fi
+if ((sip_inventory)); then
+    getent group luminor-sip-inventory >/dev/null || groupadd --system luminor-sip-inventory
+    inventory_group_entry=$(getent group luminor-sip-inventory) || die 'cannot resolve SIP inventory group'
+    IFS=: read -r inventory_group_name _ inventory_gid inventory_members <<<"$inventory_group_entry"
+    [[ $inventory_group_name == luminor-sip-inventory && $inventory_gid =~ ^[1-9][0-9]*$ && ! $inventory_members ]] ||
+        die 'the SIP inventory group must be dedicated to the systemd units'
+    getent group | awk -F: -v gid="$inventory_gid" '$3 == gid && $1 != "luminor-sip-inventory" { found=1 } END { exit found }' ||
+        die 'the SIP inventory group cannot share a local GID'
+    getent passwd | awk -F: -v gid="$inventory_gid" '$4 == gid { found=1 } END { exit found }' ||
+        die 'the SIP inventory group cannot be the primary group of a local identity'
+    inventory_tmpfiles=/etc/tmpfiles.d/luminor-sip-inventory.conf
+    inventory_tmpfiles_line='d /run/luminor-sip-inventory 2710 opensips luminor-sip-inventory -'
+    if [[ -e $inventory_tmpfiles || -L $inventory_tmpfiles ]]; then
+        [[ -f $inventory_tmpfiles && ! -L $inventory_tmpfiles &&
+           $(stat -c '%u:%g:%a' -- "$inventory_tmpfiles") == 0:0:644 ]] &&
+            printf '%s\n' "$inventory_tmpfiles_line" | cmp -s -- "$inventory_tmpfiles" - ||
+            die 'existing SIP inventory socket setup differs'
+    else
+        install -m 0644 <(printf '%s\n' "$inventory_tmpfiles_line") "$inventory_tmpfiles"
+    fi
+    systemd-tmpfiles --create "$inventory_tmpfiles"
+    cat >>/etc/systemd/system/luminor-sbc-signaling.service.d/integrated.conf <<'UNIT'
+
+[Unit]
+After=systemd-tmpfiles-setup.service
+
+[Service]
+Environment=LUMINOR_SIP_INVENTORY=1
+SupplementaryGroups=luminor-sip-inventory
+ReadWritePaths=/run/luminor-sip-inventory
+UNIT
+fi
 for unit in agent deploy deploy-recover@; do
     dropin=/etc/systemd/system/luminor-sbc-$unit.service.d
     install -d -m 0755 "$dropin"
@@ -288,6 +329,18 @@ for unit in agent deploy deploy-recover@; do
         >"$dropin/ladder-context.conf"
     chmod 0644 "$dropin/ladder-context.conf"
 done
+inventory_agent=/etc/systemd/system/luminor-sbc-agent.service.d/sip-inventory.conf
+if ((sip_inventory)); then
+    inventory_agent_config=$'[Service]\nSupplementaryGroups=luminor-sip-inventory\n'
+    if [[ -e $inventory_agent || -L $inventory_agent ]]; then
+        [[ -f $inventory_agent && ! -L $inventory_agent &&
+           $(stat -c '%u:%g:%a' -- "$inventory_agent") == 0:0:644 ]] &&
+            printf '%s' "$inventory_agent_config" | cmp -s -- "$inventory_agent" - ||
+            die 'existing SIP inventory agent setup differs'
+    else
+        install -m 0644 <(printf '%s' "$inventory_agent_config") "$inventory_agent"
+    fi
+fi
 if ((durable)); then
     {
         printf 'Environment=LUMINOR_OBSERVABILITY_STORAGE=%s\n' "$storage"
@@ -476,7 +529,7 @@ for _ in {1..50}; do
     sleep .1
 done
 [[ -S /run/luminor-sbc-evi/events.sock ]]
-if ((ng_context_identity)); then
+if ((ng_context_identity || sip_inventory)); then
     alpha_active=0
     if systemctl is-active --quiet luminor-sbc-alpha.target; then alpha_active=1; fi
     systemctl restart luminor-sbc-agent.service
