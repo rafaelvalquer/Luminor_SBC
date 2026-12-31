@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A regressão instalada do bundle `97215e6d` confirmou as duas orientações PCMA ↔ Opus e PCMA ↔ G.722, com áudio bilateral, RTCP, rollback e zero sessões residuais. O aceite combinado da P5 segue bloqueado e ainda não há parecer formal de revisão autorizada. [Regressão de codecs e índice](docs/installation/v0.1.0-qualification-report.md#opus-e-g722-no-bundle-97215e6d) · [Matriz da P5](TEST_MATRIX.md#matriz-de-testes)
+
 O bundle `97215e6d` passou backup, recuperação interrompida, restore e reboot no Ryzen. O REGISTER renovou nos três boots e as duas pernas SIP apareceram no inventário durante as chamadas PCMA W2 no destino restaurado e após reboot. O inventário drenou após cada BYE. O manual do bundle passou a conferência dos índices e recusou um arquivo inválido antes da extração. [Recuperação e evidências](docs/installation/restored-clean-debian13.md#recuperação-com-inventário-sip-no-bundle-97215e6d) · [Manual verificado](docs/installation/unified-debian13.md#verificar-a-candidata-standardw2)
 
 O bundle `97215e6d` passou os controles defensivos locais em Debian 13 no Ryzen. A auditoria confirmou isolamento de cinco serviços, RBAC, TOTP, revogação, binds locais e acesso ao inventário SIP. Na mesma instalação, o REGISTER autenticou e renovou em 49,27 s com PostgreSQL via socket Unix. [Resultado e índice](docs/installation/v0.1.0-qualification-report.md#controles-de-acesso-e-register-no-bundle-97215e6d)
