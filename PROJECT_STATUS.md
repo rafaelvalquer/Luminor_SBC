@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O bundle `43a924bf` passou a regressão de HMR no OpenSIPS 3.6.11 instalado. A publicação, a recusa HTTP 422, os cabeçalhos no INVITE e no SIP 200 e o rollback foram verificados. A política nftables do perfil isolado passou `nft --check` na Hostinger. A aplicação e a persistência da política definitiva permanecem como requisitos de implantação. [HMR e rollback](docs/installation/v0.1.0-qualification-report.md#hmr-publicação-e-rollback-no-bundle-43a924bf) · [Preflight na Hostinger](docs/installation/firewall-debian13.md#preparação-da-política-na-hostinger)
+
 O bundle `43a924bf` passou backup, recuperação de restauração interrompida, restore e reboot no Ryzen. O REGISTER autenticou e renovou nos três boots. A chamada PCMA W2 e o inventário SIP passaram no destino restaurado e após reboot, com drenagem após BYE. [Resultado e índice](docs/installation/restored-clean-debian13.md#recuperação-com-inventário-sip-no-bundle-43a924bf)
 
 O bundle `43a924bf` passou a instalação e a telefonia entre a VM Debian 13 isolada da Hostinger e a Lightsail. As recusas SIP 403 e 404 tiveram zero egresso. A chamada PCMA autorizada teve áudio bilateral, CDR, SIP Ladder e drenagem. O enlace de ensaio foi removido ao final. [Provas e índices](docs/installation/v0.1.0-qualification-report.md#política-sip-e-chamada-externa-no-bundle-43a924bf)

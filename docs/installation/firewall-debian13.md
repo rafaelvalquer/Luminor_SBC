@@ -13,9 +13,11 @@ Se o pacote de configuração estiver instalado, o gerador também fica em `/usr
 
 Para validar a política da composição dual em bancada, acrescente `--standard-media-ports 20400-20599` ao comando. Use duas faixas disjuntas no mesmo IPv4 de mídia. O gerador aplica a mesma lista de peers RTP à união das faixas e protege UDP 2223 e 2224 nos endereços IPv4 do SBC. Os listeners UDP declarados precisam respeitar as reservas de portas. Os sockets NG dos daemons devem ser configurados no loopback.
 
-Revise a tabela gerada. Quando os testes na VM forem retomados, execute `sudo nft --check --file /tmp/luminor-sbc.nft` antes de aplicar com `sudo nft --file /tmp/luminor-sbc.nft`. O arquivo substitui a tabela `inet luminor_sbc` em uma transação e preserva as outras tabelas. A política aplica bloqueios por origem às portas SIP e RTP no IP indicado. O controle NG continua restrito ao loopback. A política existente também precisa permitir o tráfego dos peers autorizados.
+Revise a tabela gerada com os binds, peers e faixas RTP da instalação. Execute `sudo nft --check --file /tmp/luminor-sbc.nft` antes de aplicar com `sudo nft --file /tmp/luminor-sbc.nft`. O arquivo substitui a tabela `inet luminor_sbc` em uma transação e preserva as outras tabelas. A política aplica bloqueios por origem às portas SIP e RTP no IP indicado. O controle NG continua restrito ao loopback. A política existente também precisa permitir o tráfego dos peers autorizados.
 
 Confirme o acesso SSH, execute uma chamada de um peer autorizado e confira o contador de bloqueio em uma tentativa feita por uma origem de laboratório fora das listas. A execução do gerador não modifica regras no host e o instalador não ativa nem persiste a tabela. Para remover apenas essa política da bancada, use `sudo nft delete table inet luminor_sbc`. [Manual nftables do Debian 13](https://manpages.debian.org/trixie/nftables/nft.8.en.html)
+
+Na implantação definitiva, incorpore o arquivo aprovado à configuração persistente que o host usa para nftables. Valide a configuração completa com `nft --check --file` antes de ativá-la. Após reboot, confira `nft list table inet luminor_sbc`, os listeners, o SSH e as regras de rede do provedor. Para distinguir as camadas de proteção, use uma origem de teste bloqueada pela tabela para confirmar o contador de rede. Para confirmar SIP 403, permita o tráfego dessa origem na rede de ensaio e mantenha-a fora dos trunks. Para confirmar SIP 404, use um trunk autorizado com destino fora da política. Nas duas recusas SIP, confira zero INVITEs de egresso.
 
 ## Evidência em namespace isolado
 
@@ -32,3 +34,15 @@ Os arquivos em `LuminorP7Recovery:/var/tmp/luminor-dual-firewall.aM0SC7hK` têm 
 ### Política gerada pelo pacote 43a924bf
 
 O gerador do `luminor-sbc-config` foi extraído do bundle `43a924bf` após conferir os índices da distribuição e dos pacotes. A execução com os parâmetros do ensaio dual produziu um arquivo idêntico byte a byte ao `dual.nft` aprovado. Os hashes do arquivo e dos contadores históricos conferiram. Isso vincula a política gerada à prova das duas faixas RTP e das portas NG. A aplicação e a persistência no host de destino são etapas da implantação. O índice `LuminorP7Recovery:/root/luminor-p7/v010-43a-firewall-lineage.JQv8WF/SHA256SUMS` tem SHA-256 `11915f0ae583292a8b13f4d72c1c99cf15df423acc7697c481b6a52ece283cb6`.
+
+### Preparação da política na Hostinger
+
+A inspeção da Hostinger ativa em `676f10f1` confirmou o Console em `127.0.0.1:8080`, os cinco serviços ativos e a ausência do pacote e da unidade nftables. A consulta posterior usou o binário extraído dos pacotes Debian `nftables` e `libnftables1` `1.1.3-1`, conferidos com o índice APT. Encontrou uma tabela no kernel e confirmou que `inet luminor_sbc` estava ausente. Essa consulta não avalia as regras do provedor.
+
+O gerador extraído de `43a924bf` produziu a política para o perfil da VM isolada usada na prova externa. A tabela inclui três peers SIP e RTP, UDP 5060, as faixas 20000–20199 e 20200–20399 e a proteção das portas NG. O comando `nft --check` na Hostinger retornou zero. O conjunto de regras, consultado sem contadores dinâmicos, conferiu antes e depois. A simulação APT indicou dois novos pacotes e zero upgrades ou remoções. A instalação efetiva ainda precisa usar o perfil, os peers e as regras de rede definitivos.
+
+| Índice em `/root/luminor-v010-43a-staging.Pf9QpM/destination-firewall-preflight.0xaiYR` | SHA-256 |
+| --- | --- |
+| `SHA256SUMS` | `1b718e0ff2d77e5b83aa81285707c80099e99022c10be1d996a82a8c97c0d82f` |
+| `tooling.fdQ7xq/SHA256SUMS` | `21b64e05bbd455b56900e35b3c2047aecf2cdef6c1c0affd6b462778223d464f` |
+| `policy.wM3MM7/SHA256SUMS` | `3bb28a72fa7df1097e684eaa43fdd6889f1a94d370c4513ae2982a04f745d943` |
