@@ -8,6 +8,8 @@ A instalação de homologação na Hostinger confirmou saúde local por SSH apó
 
 ## Hipótese atual
 
+A regressão de roteamento em andamento no Ryzen usa `43a924bf` e uma chamada PCMA com failover comum por SIP 503. O ensaio confere a manipulação numérica, a ordem dos destinos, a sessão comercial e a drenagem. O ensaio de persistência nftables da candidata na Hostinger tem escopo de implantação em VM isolada. Os baselines de CPS, latência, jitter, CPU e RAM seguem vinculados às topologias históricas. [Cobertura da candidata](installation/v0.1.0-qualification-report.md#síntese-da-candidata-43a924bf)
+
 A candidata `43a924bf` passou a regressão funcional de HMR, publicação e rollback no OpenSIPS 3.6.11 instalado no Ryzen. A política para o perfil isolado da candidata também passou `nft --check` no kernel Hostinger. O próximo passo é comprovar os controles dependentes do ambiente de implantação. Os indicadores históricos de CPS, latência, jitter, CPU e RAM seguem vinculados às bancadas originais. [Regressão HMR](installation/v0.1.0-qualification-report.md#hmr-publicação-e-rollback-no-bundle-43a924bf) · [Preflight nftables](installation/firewall-debian13.md#preparação-da-política-na-hostinger)
 
 O gerador nftables de `43a924bf` reproduziu a política dual já testada. No Ryzen, o manifesto passou backup, restore, reboot, renovação do REGISTER e inventário durante a chamada PCMA W2 no destino. As referências históricas de CPS, latência, jitter, CPU e RAM permanecem por topologia. O próximo passo é conferir as pendências de promoção na matriz da candidata. [Política nftables](installation/firewall-debian13.md#política-gerada-pelo-pacote-43a924bf) · [Síntese da candidata](installation/v0.1.0-qualification-report.md#síntese-da-candidata-43a924bf)

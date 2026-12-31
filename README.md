@@ -25,3 +25,11 @@ Em uma bancada isolada, confirme a rota com o simulador. Faça a chamada a parti
 ## Limites da candidata
 
 O aceite comercial depende da homologação na topologia de destino. A prova da ordenação RTP usa o perfil síncrono da W2. O caso combinado da P5 e os controles externos pendentes estão na matriz. Os comprovantes de licença e os SBOMs são identificados por manifesto. [Matriz de aceite](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010) · [Gates e limites](docs/development/v0.1.0-finalization.md#congelamento-de-funcionalidades-da-v010)
+
+## Referências de operação
+
+- [Instalação, hardware e atualização](docs/installation/unified-debian13.md) · [Arquitetura Standard/W2](docs/architecture/standard-w2-media-composition.md)
+- [Administração e controle de acesso](docs/installation/management-api.md) · [Troncos SIP](docs/development/trunks-p1.md) · [Configuração de codecs](docs/installation/unified-debian13.md#perfis-de-transcodificação-e-dtmf)
+- [CLI](docs/development/cli-v2/CLI_REFERENCE.md) · [Diagnóstico](docs/development/cli-v2/DIAGNOSTICS.md) · [Firewall](docs/installation/firewall-debian13.md)
+- [Backup e restore](docs/installation/restored-clean-debian13.md#recuperação-com-inventário-sip-no-bundle-43a924bf) · [Publicação e rollback](docs/installation/unified-debian13.md#publicação-e-rollback)
+- [Relatório de homologação](docs/installation/v0.1.0-qualification-report.md#síntese-da-candidata-43a924bf) · [Licenciamento](docs/installation/v0.1.0-qualification-report.md#licenciamento-e-procedência-g729-do-bundle-43a924bf) · [Changelog](CHANGELOG.md) · [Status](PROJECT_STATUS.md)

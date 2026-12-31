@@ -2,12 +2,12 @@
 
 ## v0.1.0 · correções em homologação
 
-- Atualiza o OpenSIPS para 3.6.11 LTS e compatibiliza os módulos Luminor e o instalador. A compilação e a verificação de configuração passaram no bundle `43a924bf`. [Composição e rastreabilidade](docs/installation/v0.1.0-qualification-report.md#composição-43a924bf-com-opensips-3611)
+- Atualiza o OpenSIPS para 3.6.11 LTS e compatibiliza os módulos Luminor e o instalador. A candidata `43a924bf` passou instalação, HMR, publicação e rollback em Debian 13. [Composição](docs/installation/v0.1.0-qualification-report.md#composição-43a924bf-com-opensips-3611) · [HMR e rollback](docs/installation/v0.1.0-qualification-report.md#hmr-publicação-e-rollback-no-bundle-43a924bf)
 - Atualiza a base Debian do RTPengine para `12.5.1.31-1+deb13u1` e incorpora a correção oficial do CVE-2025-53399 ao executável usado pelos dois relays. [Pacote e fontes](docs/installation/v0.1.0-qualification-report.md#base-de-segurança-debian-no-bundle-66e10c64)
 - O inventário SIP instalado confirma estado, rota e próximo salto das pernas ativas. A chamada PCMA W2 e a drenagem passaram na instalação e após reboot em Debian 13. [Inventário e reboot](docs/installation/v0.1.0-qualification-report.md#bundle-de-bancada-d6c2bf96-com-inventário-sip)
 - Corrige a ultrapassagem de pacotes na fila de envio temporizado do W2 no perfil síncrono. A regressão instalada confirmou PCMU ↔ G.729, duas reofertas, ordem dos quatro fluxos, áudio, RTCP e rollback. [Correção e prova instalada](docs/installation/v0.1.0-qualification-report.md#correção-de-ordenação-rtp-no-bundle-97215e6d)
-
-- O backup e a restauração instalados no bundle `97215e6d` preservaram a configuração usada pelo REGISTER, a telefonia PCMA W2 e a consulta ao inventário após restore e reboot. [Recuperação e provas](docs/installation/restored-clean-debian13.md#recuperação-com-inventário-sip-no-bundle-97215e6d)
+- O backup e a restauração instalados no bundle `43a924bf` preservaram a configuração do REGISTER, a telefonia PCMA W2 e a consulta ao inventário após restore e reboot. [Recuperação e provas](docs/installation/restored-clean-debian13.md#recuperação-com-inventário-sip-no-bundle-43a924bf)
+- Confirma a política SIP de origem e destino em `43a924bf` entre a VM isolada da Hostinger e a Lightsail. Uma chamada autorizada passou com áudio, CDR e Ladder e as recusas 403 e 404 tiveram zero egresso. [Política e telefonia externas](docs/installation/v0.1.0-qualification-report.md#política-sip-e-chamada-externa-no-bundle-43a924bf)
 
 ## v0.1.0 · candidata Standard/W2 676f10f1
 
