@@ -948,3 +948,5 @@ O WireGuard persistente entre Hostinger e Lightsail passou handshake e ping bila
 Três repetições PCMA pelo enlace persistente passaram SIP 200, RTP bilateral e drenagem. A captura na Lightsail conferiu o áudio recebido contra a Hostinger. A causa do timeout inicial continua indeterminada. A prova funcional mantém as referências históricas de CPS, latência, jitter, CPU e RAM em seu escopo original.
 
 O proprietário aceitou a rede de homologação Hostinger–Lightsail após as provas pelo enlace persistente. O próximo passo de entrega depende do aceite da P5 e da emissão do relatório integral. Os baselines de CPS, latência, jitter, CPU e RAM permanecem vinculados às bancadas históricas.
+
+A simulação local de promoção preservou o histórico da feature e a árvore da candidata, com a main apta a avançar por ancestralidade. O aceite da P5 permanece como condição para a promoção. A simulação conserva as referências históricas de desempenho.
