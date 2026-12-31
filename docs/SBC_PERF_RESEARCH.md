@@ -8,6 +8,8 @@ A instalação de homologação na Hostinger confirmou saúde local por SSH apó
 
 ## Hipótese atual
 
+A correção funcional da fila W2 passou a sonda UBSan e o ensaio instalado do bundle `97215e6d`. O PCAP após a segunda reoferta PCMU ↔ G.729 confirmou 200 pacotes nos quatro fluxos, com zero perdas, duplicatas ou inversões. Os baselines históricos de CPS, latência, jitter, CPU e RAM seguem por topologia. O próximo passo é consolidar os controles obrigatórios da candidata sob congelamento. [Regressão instalada](installation/v0.1.0-qualification-report.md#correção-de-ordenação-rtp-no-bundle-97215e6d)
+
 O bundle `3b84cdaf` confirmou o inventário SIP e áudio PCMA W2 na instalação e no reboot. O congelamento mantém a pesquisa sem novas execuções. O próximo passo funcional é delimitar a ocorrência histórica de ordenação RTP a partir dos PCAPs disponíveis e confirmar a identidade do binário W2 do bundle. As referências por topologia de CPS, latência, jitter, CPU e RAM seguem no histórico. [Instalação e reboot](installation/v0.1.0-qualification-report.md#bundle-de-bancada-d6c2bf96-com-inventário-sip)
 
 A composição W2 v5 com inventário registrou a regra e o próximo salto em seis chamadas diretas e uma com failover SIP 503 no Ryzen. A cópia do metadado ocorre na construção da perna e preserva o limite da página. O próximo passo é validar o bundle integral em Debian 13 com systemd, chamada pela CLI e reboot. As referências de CPS, latência, jitter, CPU e RAM continuam nas topologias históricas. [Prova da rota](development/cli-v2/API_DEPENDENCIES.md#rota-e-próximo-salto-da-tentativa)

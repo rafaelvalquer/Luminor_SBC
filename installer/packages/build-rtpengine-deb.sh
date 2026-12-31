@@ -75,6 +75,9 @@ for source_patch in "$root/engines/rtpengine/patches/12.5.1.31-"*.patch; do
     if [[ $source_patch == */12.5.1.31-project-pcma-bridge.patch && $pcma_bridge == 0 ]]; then
         continue
     fi
+    if [[ $source_patch == */12.5.1.31-order-w2-timed-rtp-output.patch && $capability != negotiated-v5 ]]; then
+        continue
+    fi
     install -m 0644 "$source_patch" "$doc/"
 done
 if ((pcma_remote_ports)); then

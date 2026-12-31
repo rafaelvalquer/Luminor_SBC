@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O bundle `97215e6d` passou a correção da fila temporizada do W2 no Ryzen. Em Debian 13 isolado, PCMU ↔ G.729 passou duas reofertas, áudio e RTCP bilateral, rollback e drenagem. O PCAP após a segunda reoferta registrou 200 pacotes em cada um dos quatro fluxos, com zero perdas, duplicatas ou inversões. O teste usou o perfil síncrono da candidata. O aceite combinado da P5 continua bloqueado. [Pacote e evidências](docs/installation/v0.1.0-qualification-report.md#correção-de-ordenação-rtp-no-bundle-97215e6d)
+
 O inventário SIP de `d6c2bf96` passou na instalação offline e após reboot em Debian 13 no Ryzen. A CLI autenticada identificou duas pernas confirmadas, a regra `legacy-1` e o próximo salto nas duas chamadas PCMA W2. Cada boot confirmou áudio bilateral e inventário vazio após BYE. O failover SIP 503 com o mesmo módulo empacotado passou em bancada. O projeto está em congelamento de funcionalidades. [Instalação e hashes](docs/installation/v0.1.0-qualification-report.md#bundle-de-bancada-d6c2bf96-com-inventário-sip) · [Gates da release](docs/development/v0.1.0-finalization.md#congelamento-de-funcionalidades-da-v010)
 
 O arquivo `ccd5d126` passou instalação limpa, backup, recuperação de restauração interrompida, aplicação do snapshot e reboot em duas VMs Debian 13 no Ryzen. Passou uma chamada PCMA W2 em cada partida, e o histórico avançou de uma a três tentativas. O REGISTER renovou em 59,23 s após o reboot. [Prova e hashes](docs/installation/restored-clean-debian13.md#recuperação-do-arquivo-ccd5d126-com-telefonia)
