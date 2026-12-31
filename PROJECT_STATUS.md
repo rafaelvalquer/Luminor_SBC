@@ -1,5 +1,7 @@
 # Estado do projeto
 
+Na Hostinger, o gerador de `43a924bf` produziu uma proposta nftables com o bind da revisão SIP 6 e as duas faixas RTP ativas. A verificação no kernel passou e o ruleset permaneceu idêntico. As origens RTP do perfil definitivo e as regras do provedor seguem para confirmação. [Proposta e índice](docs/installation/firewall-debian13.md#proposta-baseada-na-revisão-ativa)
+
 A W2 de `43a924bf` passou Opus ↔ PCMA e G.722 ↔ PCMA nas duas orientações no Ryzen. As chamadas passaram reofertas, áudio, RTCP e rollback, com zero sessões nos dois relays ao final. [Resultados e índice](docs/installation/v0.1.0-qualification-report.md#opus-e-g722-no-bundle-43a924bf)
 
 No Ryzen, a candidata `43a924bf` passou a continuidade com 4 GiB de RAM alocados na VM. A chamada PCMA manteve RTP nos dois sentidos e encerrou durante a parada administrativa. A retomada reconciliou o CDR e o primeiro rollback restaurou o hash da revisão em 10,564 s, com zero sessões nos relays. O HTTP 503 anterior permanece registrado no ensaio de 1 GiB. [Ensaios e índices](docs/installation/v0.1.0-qualification-report.md#continuidade-administrativa-no-bundle-43a924bf)

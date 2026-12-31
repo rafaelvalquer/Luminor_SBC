@@ -49,6 +49,12 @@ O gerador extraído de `43a924bf` produziu a política para o perfil da VM isola
 | `tooling.fdQ7xq/SHA256SUMS` | `21b64e05bbd455b56900e35b3c2047aecf2cdef6c1c0affd6b462778223d464f` |
 | `policy.wM3MM7/SHA256SUMS` | `3bb28a72fa7df1097e684eaa43fdd6889f1a94d370c4513ae2982a04f745d943` |
 
+#### Proposta baseada na revisão ativa
+
+A revisão SIP 6 e os dois arquivos de mídia ativos conferiram com os hashes da preparação. O bind da sinalização e dos dois relays está presente no host. A proposta usa os três peers IPv4 privados da revisão para SIP e as faixas UDP 20000–20199 e 20200–20399 verificadas nos relays. Para a lista RTP, esta proposta usa os mesmos endereços dos peers SIP. As origens reais de RTP precisam ser confirmadas no perfil definitivo antes da aplicação, especialmente se o tronco separar o IP de mídia do IP de sinalização.
+
+O gerador de `43a924bf` e o `nft --check` retornaram zero no kernel da VPS. O ruleset efetivo sem os contadores dinâmicos conferiu antes e depois. O índice restrito em `/root/luminor-v010-43a-staging.Pf9QpM/destination-revision6-firewall.O7CvTo/SHA256SUMS` tem SHA-256 `3b4c997f6696ded0a35e033f32aad334c29198b75be9411d56dd90b9da978b6c`. O aceite da aplicação, da persistência e das regras do provedor permanece no ambiente de destino.
+
 ### Persistência em VM isolada da Hostinger
 
 O convidado Debian 13 com `43a924bf` instalou nftables com os pacotes conferidos no preflight. A aplicação e a reaplicação da tabela produziram a mesma política e preservaram a tabela auxiliar. Após o segundo boot, `nftables.service` constava ativo. As duas tabelas foram observadas com o mesmo conteúdo, e os identificadores de boot eram distintos.
