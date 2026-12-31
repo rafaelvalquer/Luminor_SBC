@@ -14,6 +14,7 @@ import { SignJWT } from 'jose';
 const gitOpenSSL = 'C:/Program Files/Git/mingw64/bin/openssl.exe';
 const openssl = process.env.SUPPORT_TEST_OPENSSL || (existsSync(gitOpenSSL) ? gitOpenSSL : 'openssl');
 const gateway = fileURLToPath(new URL('./server.mjs', import.meta.url));
+const lambdaModule = new URL('./lambda.mjs', import.meta.url).href;
 
 async function listen(server) {
   server.listen(0, '127.0.0.1');
@@ -29,7 +30,7 @@ async function reservePort() {
   return port;
 }
 
-test('gateway assina com KMS sem instalador e mantém o download indisponível', async t => {
+test('gateway HTTP e Lambda assinam com KMS sem liberar o instalador', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'luminor-gateway-test-'));
   t.after(() => {
     for (const file of readdirSync(directory)) unlinkSync(join(directory, file));
@@ -76,18 +77,18 @@ test('gateway assina com KMS sem instalador e mantém o download indisponível',
   }));
 
   const logs = [];
+  const localEnvironment = {
+    ...process.env,
+    SUPPORT_GATEWAY_TOKEN: secret,
+    AWS_ENDPOINT_URL_KMS: 'http://127.0.0.1:' + kmsPort,
+    AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: 'false',
+    AWS_ACCESS_KEY_ID: 'LOCALTEST',
+    AWS_SECRET_ACCESS_KEY: 'local-fixture-only',
+    AWS_SESSION_TOKEN: '',
+    AWS_PROFILE: '',
+  };
   const child = spawn(process.execPath, [gateway], {
-    env: {
-      ...process.env,
-      SUPPORT_SIGNER_CONFIG: configPath,
-      SUPPORT_GATEWAY_TOKEN: secret,
-      AWS_ENDPOINT_URL_KMS: 'http://127.0.0.1:' + kmsPort,
-      AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: 'false',
-      AWS_ACCESS_KEY_ID: 'LOCALTEST',
-      AWS_SECRET_ACCESS_KEY: 'local-fixture-only',
-      AWS_SESSION_TOKEN: '',
-      AWS_PROFILE: '',
-    },
+    env: { ...localEnvironment, SUPPORT_SIGNER_CONFIG: configPath },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   child.stderr.on('data', value => logs.push(value));
@@ -112,13 +113,16 @@ test('gateway assina com KMS sem instalador e mantém o download indisponível',
 
   const epoch = Math.floor(Date.now() / 1000);
   const challenge = 'LSC1.' + 'a'.repeat(64) + '.' + epoch + '.' + Buffer.alloc(32, 1).toString('base64url');
-  async function call(operation, challenge) {
+  async function requestBody(operation, challenge) {
     const hash = challenge && createHash('sha256').update(challenge, 'ascii').digest('base64url');
     const assertion = await new SignJWT({ op: operation, role: 'luminor-support', challenge_hash: hash })
       .setProtectedHeader({ alg: 'EdDSA', typ: 'JWT' }).setIssuer(portalOrigin)
       .setAudience('luminor-support-signer').setSubject(subject).setIssuedAt().setExpirationTime('30s')
       .setJti(randomUUID()).sign(bridge.privateKey);
-    return fetch(origin + '/v1/' + operation, { method: 'POST', headers, body: JSON.stringify({ assertion, challenge }) });
+    return JSON.stringify({ assertion, challenge });
+  }
+  async function call(operation, challenge) {
+    return fetch(origin + '/v1/' + operation, { method: 'POST', headers, body: await requestBody(operation, challenge) });
   }
   const unavailable = await call('installer-ticket');
   assert.equal(unavailable.status, 503);
@@ -126,5 +130,36 @@ test('gateway assina com KMS sem instalador e mantém o download indisponível',
   const proof = await call('response', challenge);
   assert.equal(proof.status, 200);
   assert.match((await proof.json()).response, /^LSR1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
-  assert.deepEqual(calls, [{ KeyId: keyId, SigningAlgorithm: 'ECDSA_SHA_256', MessageType: 'RAW', Message: challenge }]);
+  const lambdaConfig = {
+    portalOrigin, region: 'us-east-1', identityBridgePublicKey: readFileSync(identityBridgeKey, 'utf8'),
+    authorityPem: readFileSync(join(directory, 'ca.pem'), 'utf8'),
+    operators: { [subject]: { key: keyId, certificatePem: readFileSync(certificate, 'utf8'), fingerprint } },
+  };
+  const event = {
+    version: '2.0', rawPath: '/v1/response', rawQueryString: '', headers,
+    requestContext: { http: { method: 'POST' } }, isBase64Encoded: false,
+    body: await requestBody('response', challenge),
+  };
+  const script = 'import { handler } from ' + JSON.stringify(lambdaModule) + '; ' +
+    'const chunks = []; for await (const chunk of process.stdin) chunks.push(chunk); ' +
+    'const result = await handler(JSON.parse(Buffer.concat(chunks))); ' +
+    'process.stdout.write(JSON.stringify(result));';
+  const lambda = spawn(process.execPath, ['--input-type=module', '--eval', script], {
+    env: { ...localEnvironment, SUPPORT_SIGNER_CONFIG_JSON: JSON.stringify(lambdaConfig) },
+    stdio: ['pipe', 'pipe', 'pipe'],
+    timeout: 8000,
+  });
+  const lambdaExited = once(lambda, 'close');
+  const stdout = [];
+  const stderr = [];
+  lambda.stdout.on('data', value => stdout.push(value));
+  lambda.stderr.on('data', value => stderr.push(value));
+  lambda.stdin.end(JSON.stringify(event));
+  const [exitCode] = await lambdaExited;
+  assert.equal(exitCode, 0, Buffer.concat(stderr).toString());
+  const lambdaProof = JSON.parse(Buffer.concat(stdout).toString().split('\n').at(-1));
+  assert.equal(lambdaProof.statusCode, 200);
+  assert.match(JSON.parse(lambdaProof.body).response, /^LSR1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+  const request = { KeyId: keyId, SigningAlgorithm: 'ECDSA_SHA_256', MessageType: 'RAW', Message: challenge };
+  assert.deepEqual(calls, [request, request]);
 });

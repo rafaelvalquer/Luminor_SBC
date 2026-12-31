@@ -40,6 +40,11 @@ A emissão de contrachaves e a distribuição do instalador podem entrar em serv
 
 Use uma chave KMS individual `ECC_NIST_P256`, com finalidade `SIGN_VERIFY`. Extraia somente a chave pública via `GetPublicKey` e encaminhe o SPKI à CA de suporte. A emissão para KMS pode vincular esse SPKI diretamente no certificado, sem exportar a chave privada de produção. Confirme que a folha tem a mesma chave pública do KMS, passa em `check-credential` e é assinada pela mesma autoridade configurada no SBC e no portal. Conceda `kms:Sign` apenas à identidade do gateway nessa chave, com `ECDSA_SHA_256`. [Criação de chave assimétrica](https://docs.aws.amazon.com/kms/latest/developerguide/asymm-create-key.html) · [Exportação da chave pública](https://docs.aws.amazon.com/kms/latest/APIReference/API_GetPublicKey.html)
 
+### Gateway na AWS
+
+O adaptador Lambda usa Node.js 22 e o handler `lambda.handler`. Inclua `lambda.mjs`, `gateway.mjs`, `identity.mjs`, `response.mjs`, os manifestos npm e as dependências de produção no ZIP. Configure `SUPPORT_SIGNER_CONFIG_JSON` com `portalOrigin`, `region`, `identityBridgePublicKey`, `authorityPem` e `operators`. Cada operador contém `key`, `certificatePem` e `fingerprint`. Injete `SUPPORT_GATEWAY_TOKEN` no ambiente privado do serviço. O adaptador usa o mesmo gateway do servidor HTTP e recusa chamadas sem token válido e asserção individual.
+
+Use uma função dedicada com identidade de execução própria e `kms:Sign` apenas na chave autorizada. Para um único operador, limite a concorrência a uma execução e deixe CORS desabilitado. A memória de antirrepetição do gateway é local ao ambiente da função e é perdida quando ele reinicia. A asserção tem prazo de até 30 segundos e o SBC consome seu próprio desafio uma única vez.
 ## Critérios de liberação
 
 Valide instalação nova e atualização do painel, troca obrigatória pela API, login válido e recuperação por console. Para SSH, faça um ensaio entre notebook e SBC sem internet e confirme que resposta expirada, reutilizada em novo desafio, revogada ou pertencente a outro SBC é recusada. Confirme também o acesso de um operador autorizado pelo portal real, a recusa de usuários fora da equipe e a assinatura do instalador. Registre quais componentes passaram pelo laboratório e quais dependem de infraestrutura ou credenciais de produção.
