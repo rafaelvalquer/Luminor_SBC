@@ -68,9 +68,18 @@ if ((postgres_count || $# == 4)); then
         printf 'REGISTER distribution requires a regular installer/registrant.py\n' >&2
         exit 1
     fi
+    opensips_version=$(dpkg-deb -f "${found[opensips]}" Version)
+    case "$opensips_version" in
+        3.6.10-1) expected_source_digest=3c1efc45ba181eda6a4e65cb9fb74eb9d9b12872f29ef95ffa615b05dd83dbce ;;
+        3.6.11-1) expected_source_digest=03eef82f12fabb906306380df54772562c7c58aa7c7a8d4f2be68f9778d26ee3 ;;
+        *)
+            printf 'REGISTER schemas require OpenSIPS 3.6.10-1 or 3.6.11-1\n' >&2
+            exit 1
+            ;;
+    esac
     source_digest=$(sha256sum <"$registrant_source")
-    if [[ ${source_digest%% *} != 3c1efc45ba181eda6a4e65cb9fb74eb9d9b12872f29ef95ffa615b05dd83dbce ]]; then
-        printf 'REGISTER requires the verified OpenSIPS 3.6.10 source tarball\n' >&2
+    if [[ ${source_digest%% *} != "$expected_source_digest" ]]; then
+        printf 'REGISTER requires the verified source tarball for OpenSIPS %s\n' "$opensips_version" >&2
         exit 1
     fi
     registrant_artifacts=(installer/registrant.py installer/registrant/standard-create.sql installer/registrant/registrant-create.sql)
@@ -98,11 +107,6 @@ if ((postgres_count || $# == 4)); then
         exit 1
     }
     postgres_deb=${found[opensips-postgres-module]}
-    opensips_version=$(dpkg-deb -f "${found[opensips]}" Version)
-    if [[ ${opensips_version%-*} != 3.6.10 ]]; then
-        printf 'REGISTER schemas must match the OpenSIPS 3.6.10 packages\n' >&2
-        exit 1
-    fi
     dependencies=$(dpkg-deb -f "$postgres_deb" Depends | tr ',' '\n' |
         sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
     if [[ $(dpkg-deb -f "$postgres_deb" Version) != "$opensips_version" ||
@@ -143,7 +147,7 @@ if ((postgres_count)); then
     install -d -m 0700 "$output/installer/registrant"
     install -m 0600 -- "$repo/installer/registrant.py" "$output/installer/"
     for schema in standard-create.sql registrant-create.sql; do
-        tar -xOzf "$registrant_source" -- "opensips-3.6.10/scripts/postgres/$schema" >"$output/installer/registrant/$schema"
+        tar -xOzf "$registrant_source" -- "opensips-${opensips_version%-*}/scripts/postgres/$schema" >"$output/installer/registrant/$schema"
     done
 fi
 (cd "$output/packages" && sha256sum -- *.deb >SHA256SUMS)

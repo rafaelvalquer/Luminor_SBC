@@ -341,12 +341,14 @@ if ((tls_count)); then
     done
 fi
 if ((registrant_bundle)); then
-    [[ ${opensips_version%-*} == 3.6.10 ]] || die 'REGISTER schemas must match the OpenSIPS 3.6.10 packages'
+    [[ $opensips_version == 3.6.10-1 || $opensips_version == 3.6.11-1 ]] ||
+        die 'REGISTER schemas require OpenSIPS 3.6.10-1 or 3.6.11-1'
+    # The verified 3.6.10 and 3.6.11 sources carry identical PostgreSQL schemas.
     (cd "$work/installer/registrant" && sha256sum --strict --check --status <<'SCHEMAS'
 536a24242d037b9c98fde86ecc1a570f3a22c5f1e8689967abf12c95e330c6d8  standard-create.sql
 1295df26fdc88f06355613d71d2c1e6d39cf167d197d6ce72230e9b3a8445f4e  registrant-create.sql
 SCHEMAS
-    ) || die 'REGISTER schemas must match the verified OpenSIPS 3.6.10 source'
+    ) || die "REGISTER schemas must match the verified OpenSIPS $opensips_version source"
     nss_deb=${packages[libnss-systemd]}
     nss_version=$(dpkg-deb -f "$nss_deb" Version)
     systemd_state=$(dpkg-query -W -f='${db:Status-Status}:${Architecture}:${Version}' systemd 2>/dev/null) ||

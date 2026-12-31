@@ -17,6 +17,7 @@ if [[ ! $version =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
 fi
 
 modules_version=$version
+opensips_version=3.6.11-1
 rtpengine_version=$version
 approved_modules=
 approved_media=
@@ -80,6 +81,13 @@ if ((w2_deferred_pair)) || { (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; }
           $(dpkg-deb -f "$package_copy" Version) != "$version" ||
           $(dpkg-deb -f "$package_copy" Architecture) != amd64 ]]; then
         echo 'The approved OpenSIPS modules package does not match' >&2
+        exit 1
+    fi
+    opensips_pin_pattern='(^|,)[[:space:]]*opensips[[:space:]]*[(]=[[:space:]]*(3[.]6[.](10|11)-1)[)][[:space:]]*(,|$)'
+    if [[ $(dpkg-deb -f "$package_copy" Depends) =~ $opensips_pin_pattern ]]; then
+        opensips_version=${BASH_REMATCH[2]}
+    else
+        echo 'The approved OpenSIPS modules package must pin a supported Debian core version' >&2
         exit 1
     fi
     deferred_capability=$(dpkg-deb -f "$package_copy" X-Luminor-RTCP-W2-Deferred)
@@ -356,7 +364,7 @@ Section: net
 Priority: optional
 Maintainer: Luminor Software <maintainer@luminor.invalid>
 Depends: systemd, luminor-sbc-opensips-modules (= $modules_version), luminor-sbc-rtpengine (= $rtpengine_version), python3, sed, iproute2, util-linux
-Suggests: nftables, opensips-http-modules (= 3.6.10-1), opensips-prometheus-module (= 3.6.10-1)
+Suggests: nftables, opensips-http-modules (= $opensips_version), opensips-prometheus-module (= $opensips_version)
 X-Luminor-RTCP-W2-Runtime: w2
 X-Luminor-Routing-Journal: r2
 X-Luminor-Routing-Evaluation: r3
