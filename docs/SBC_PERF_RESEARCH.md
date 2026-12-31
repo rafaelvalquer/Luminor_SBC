@@ -938,3 +938,5 @@ A comparação pareada no mesmo perfil confirmou que alterar o campo s= do SDP a
 Durante o congelamento da v0.1.0, a ida e o retorno na VM da Hostinger, a continuidade com rollback administrativo, Opus, G.722, DTMF e Console 2.0 no Ryzen passaram nas provas funcionais de `43a924bf`. As hipóteses e baselines de CPS, latência, jitter, CPU e RAM permanecem os registrados acima. A candidata ativa passou o reboot e a chamada PCMA na Hostinger, e os manuais e o inventário de executáveis instalados conferiram com o manifesto ativo. A verificação da rede definitiva mantém escopo próprio.
 
 O relatório de `43a924bf` vincula a proteção local e o inventário da Hostinger aos critérios de aceite. As referências históricas de CPS, latência, jitter, CPU e RAM permanecem por topologia. O próximo passo de homologação é obter as regras do provedor e confirmar a rota privada definitiva.
+
+O proprietário reservou as mudanças recentes do Console para a próxima versão. O congelamento preserva as hipóteses e os baselines de desempenho acima. O próximo passo segue a coleta das regras efetivas do hPanel e a validação da topologia definitiva.

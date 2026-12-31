@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O proprietário reservou para a próxima versão os cinco commits de mudanças e validação do Console da `feature/luminor-sbc-v0.1`. A candidata congelada `43a924bf` segue como referência de homologação. [Escopo das branches](docs/development/v0.1.0-finalization.md#cobertura-da-campanha-funcional-por-manifesto)
+
 O inventário da Hostinger ativa foi registrado no commit `7ffed98c`. Os 11 pacotes OpenSIPS e Luminor e os nove executáveis Go conferiram com o manifesto. O relatório da candidata identifica as evidências disponíveis e as condições para o aceite dos critérios 29, 42 e 44. [Inventário instalado](docs/installation/v0.1.0-qualification-report.md#identidade-dos-pacotes-na-hostinger-ativa) · [Condições de aceite](docs/installation/v0.1.0-qualification-report.md#condições-de-aceite-da-candidata)
 
 A documentação de operação foi consolidada para o manifesto `43a924bf` e conferida contra o pacote e a instalação ativa. A matriz registra 41 critérios com evidência individual, três parciais, um histórico e um dispensado. [Documentação da candidata](docs/installation/v0.1.0-qualification-report.md#documentação-de-operação-da-candidata) · [Matriz](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
