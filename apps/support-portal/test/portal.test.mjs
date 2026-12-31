@@ -55,7 +55,7 @@ function makeProof(message) {
   return 'LSR1.' + certificate + '.' + signature;
 }
 
-function setup(payload, { authenticated = true, settings = env } = {}) {
+function setup(payload, { authenticated = true, settings = env, gatewayStatus = 200 } = {}) {
   const calls = [];
   const handler = createHandler({
     env: settings,
@@ -65,7 +65,7 @@ function setup(payload, { authenticated = true, settings = env } = {}) {
     },
     async fetchGateway(url, options) {
       calls.push({ url, options });
-      return Response.json(payload);
+      return Response.json(payload, { status: gatewayStatus });
     },
   });
   return { handler, calls };
@@ -180,4 +180,33 @@ test('recusa origem ou expiração inesperada do instalador', async () => {
     const result = await handler(request('/installer', { body: {} }));
     assert.equal(result.status, 502);
   }
+});
+
+test('emite contrachave sem configuração de download', async () => {
+  const { SUPPORT_INSTALLER_ORIGIN: _, ...settings } = env;
+  const proof = makeProof(challenge);
+  const { handler, calls } = setup({ response: proof }, { settings });
+  const response = await handler(request('/response', { body: { challenge } }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { response: proof });
+  assert.equal((await handler(request('/installer', { body: {} }))).status, 503);
+  assert.deepEqual(calls.map(call => call.url), [env.SUPPORT_GATEWAY_ORIGIN + '/v1/response']);
+});
+
+test('entrega instalador autorizado sem configuração de CA', async () => {
+  const { SUPPORT_CA_PEM: _, ...settings } = env;
+  const { handler, calls } = setup({ url: installerURL, sha256, expires_at: epoch + 60 }, { settings });
+  const download = await handler(request('/installer', { body: {} }));
+  assert.equal(download.status, 200);
+  assert.deepEqual(await download.json(), { url: installerURL, sha256 });
+  assert.equal((await handler(request('/response', { body: { challenge } }))).status, 503);
+  assert.deepEqual(calls.map(call => call.url), [env.SUPPORT_GATEWAY_ORIGIN + '/v1/installer-ticket']);
+});
+
+test('propaga indisponibilidade do artefato informada pelo gateway', async () => {
+  const { handler, calls } = setup({ error: 'indisponível' }, { gatewayStatus: 503 });
+  const download = await handler(request('/installer', { body: {} }));
+  assert.equal(download.status, 503);
+  assert.deepEqual(await download.json(), { error: 'O download do instalador está indisponível.' });
+  assert.equal(calls.length, 1);
 });

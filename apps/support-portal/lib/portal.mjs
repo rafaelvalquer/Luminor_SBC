@@ -34,9 +34,6 @@ function requireOrigin(env, key) {
 }
 
 function readGatewayConfig(env, origin) {
-  const authority = new X509Certificate(requireValue(env, 'SUPPORT_CA_PEM'));
-  if (!authority.ca) throw new Error('CA inválida');
-
   const gatewayToken = requireValue(env, 'SUPPORT_GATEWAY_TOKEN');
   if (gatewayToken.length < 32) throw new Error('Credencial de integração inválida');
   const bridgeKey = createPrivateKey(requireValue(env, 'SUPPORT_BRIDGE_PRIVATE_KEY'));
@@ -45,11 +42,15 @@ function readGatewayConfig(env, origin) {
   return {
     origin,
     gatewayOrigin: requireOrigin(env, 'SUPPORT_GATEWAY_ORIGIN'),
-    installerOrigin: requireOrigin(env, 'SUPPORT_INSTALLER_ORIGIN'),
     gatewayToken,
     bridgeKey,
-    authority,
   };
+}
+
+function readAuthority(env) {
+  const authority = new X509Certificate(requireValue(env, 'SUPPORT_CA_PEM'));
+  if (!authority.ca) throw new Error('CA inválida');
+  return authority;
 }
 
 function json(data, status = 200, extraHeaders) {
@@ -87,10 +88,10 @@ async function boundedJSON(message, maximum) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-function installerTicket(data, config, now) {
+function installerTicket(data, installerOrigin, now) {
   const url = httpsURL(data.url);
   if (
-    url.origin !== config.installerOrigin ||
+    url.origin !== installerOrigin ||
     !Number.isSafeInteger(data.expires_at) ||
     data.expires_at <= Math.floor(now / 1000) ||
     data.expires_at > Math.floor(now / 1000) + 120 ||
@@ -110,6 +111,8 @@ export function createHandler({
 } = {}) {
   let origin;
   let config;
+  let authority;
+  let installerOrigin;
 
   async function gateway(operation, subject, challenge) {
     const assertion = await signAssertion(config, subject, operation, challenge, now());
@@ -126,9 +129,9 @@ export function createHandler({
     });
     if (!response.ok) {
       await response.body?.cancel();
-      return null;
+      return { status: response.status };
     }
-    return boundedJSON(response, 4096);
+    return { data: await boundedJSON(response, 4096) };
   }
 
   return async request => {
@@ -157,13 +160,20 @@ export function createHandler({
     if (!subject) return failure('Entre com uma conta autorizada da Luminor.', 401);
     if (url.pathname === '/api/support/session') return json({ authorized: true });
 
+    const operation = url.pathname === '/api/support/response' ? 'response' : 'installer-ticket';
+    const unavailable = operation === 'response'
+      ? 'O serviço de contrachave está indisponível.'
+      : 'O download do instalador está indisponível.';
     try {
       config ??= readGatewayConfig(env, origin);
+      if (operation === 'response') {
+        authority ??= readAuthority(env);
+      } else {
+        installerOrigin ??= requireOrigin(env, 'SUPPORT_INSTALLER_ORIGIN');
+      }
     } catch {
-      return failure('O serviço de contrachave e download ainda não foi configurado.', 503);
+      return failure(unavailable, 503);
     }
-
-    const operation = url.pathname === '/api/support/response' ? 'response' : 'installer-ticket';
     let challenge;
     if (operation === 'response') {
       try {
@@ -175,14 +185,15 @@ export function createHandler({
     }
 
     try {
-      const data = await gateway(operation, subject, challenge);
-      if (!data) return failure('Solicitação recusada pelo serviço de suporte.', 403);
+      const { data, status } = await gateway(operation, subject, challenge);
+      if (status === 503) return failure(unavailable, 503);
+      if (status) return failure('Solicitação recusada pelo serviço de suporte.', 403);
       if (operation === 'response') {
         validateChallenge(challenge, now());
-        validateResponse(data.response, challenge, config.authority, now());
+        validateResponse(data.response, challenge, authority, now());
         return json({ response: data.response });
       }
-      return json(installerTicket(data, config, now()));
+      return json(installerTicket(data, installerOrigin, now()));
     } catch {
       return failure('O serviço de suporte não entregou um resultado válido. Tente novamente.', 502);
     }

@@ -26,10 +26,23 @@ $der = Join-Path $dist "authority.cer"
 [IO.File]::WriteAllBytes($der, $certificate.RawData)
 $certificate.Dispose()
 $signer = (Get-Command $SignTool -ErrorAction Stop).Source
+function Confirm-ReleaseSignature([string]$Path) {
+    & $signer verify /pa /tw $Path
+    if ($LASTEXITCODE -ne 0) { throw "Falha ao verificar a assinatura e o timestamp de $Path." }
+    $signature = Get-AuthenticodeSignature -LiteralPath $Path
+    if ($signature.Status -ne 'Valid' -or
+        $signature.SignerCertificate.Thumbprint -ne $SigningThumbprint -or
+        -not $signature.TimeStamperCertificate) {
+        throw "O arquivo não está assinado com o certificado e o timestamp de distribuição esperados: $Path."
+    }
+}
+
 & $signer sign /sha1 $SigningThumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 $exe
 if ($LASTEXITCODE -ne 0) { throw "Falha na assinatura do aplicativo." }
+Confirm-ReleaseSignature $exe
 $signCommand = '-sLuminorSign=$q' + $signer + '$q sign /sha1 ' + $SigningThumbprint + ' /fd SHA256 /tr ' + $TimestampUrl + ' /td SHA256 $f'
 & $InnoCompiler ("/DCertPath=" + $der) $signCommand (Join-Path $PSScriptRoot 'setup.iss')
 if ($LASTEXITCODE -ne 0) { throw "Falha ao gerar o instalador assinado." }
-& $signer verify /pa (Join-Path $dist 'Luminor-Suporte-Setup.exe')
-if ($LASTEXITCODE -ne 0) { throw "Falha ao verificar a assinatura do instalador." }
+$installer = Join-Path $dist 'Luminor-Suporte-Setup.exe'
+Confirm-ReleaseSignature $installer
+Get-FileHash -LiteralPath $installer -Algorithm SHA256

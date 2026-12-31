@@ -20,13 +20,9 @@ function https(value) {
 }
 
 if (https(config.portalOrigin).origin !== config.portalOrigin || !config.identityBridgeKey ||
-    !config.region || !config.operators ||
-    !config.artifact?.bucket || !config.artifact.key || !config.artifact.version ||
-    !/^[0-9a-f]{64}$/.test(config.artifact.sha256)) {
+    !config.region || !config.operators) {
   throw new Error('Configuração incompleta do gateway');
 }
-const artifactOrigin = https(config.artifact.origin).origin;
-const authority = readFileSync(config.authority);
 const bridge = createBridgeAuthorizer(config, await importSPKI(readFileSync(config.identityBridgeKey, 'utf8'), 'EdDSA'));
 const kms = new KMSClient({ region: config.region, maxAttempts: 1 });
 const s3 = new S3Client({ region: config.region, maxAttempts: 1 });
@@ -51,6 +47,7 @@ async function payload(req) {
 
 async function sign(subject, challenge) {
   const operator = config.operators[subject];
+  const authority = readFileSync(config.authority);
   const cert = parseCertificate(readFileSync(operator.certificate), authority);
   const expected = operator.fingerprint.toLowerCase();
   if (cert.fingerprint256.replaceAll(':', '').toLowerCase() !== expected) {
@@ -68,15 +65,21 @@ async function sign(subject, challenge) {
 }
 
 async function installer(subject) {
+  const artifact = config.artifact;
+  if (!artifact?.bucket || !artifact.key || !artifact.version ||
+      typeof artifact.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(artifact.sha256)) {
+    throw new Error('Instalador indisponível');
+  }
+  const artifactOrigin = https(artifact.origin).origin;
   const url = await getSignedUrl(s3, new GetObjectCommand({
-    Bucket: config.artifact.bucket,
-    Key: config.artifact.key,
-    VersionId: config.artifact.version,
+    Bucket: artifact.bucket,
+    Key: artifact.key,
+    VersionId: artifact.version,
     ResponseContentDisposition: 'attachment; filename="Luminor-Suporte-Setup.exe"'
   }), { expiresIn: 90 });
   if (https(url).origin !== artifactOrigin) throw new Error('Origem do artefato divergente');
   console.info(JSON.stringify({ event: 'support.installer', subject }));
-  return { url, sha256: config.artifact.sha256, expires_at: Math.floor(Date.now() / 1000) + 90 };
+  return { url, sha256: artifact.sha256, expires_at: Math.floor(Date.now() / 1000) + 90 };
 }
 
 const server = createServer({ requestTimeout: 8000, headersTimeout: 5000 }, async (req, res) => {
