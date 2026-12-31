@@ -65,6 +65,12 @@ O reboot da VPS com `43a924bf` comprovou a inicialização da proteção antes d
 
 O proprietário informou que o firewall gerenciado está ativo e associado à VPS do Luminor. A captura do editor mostra `Accept TCP 22` de qualquer origem e `Drop` para o restante. A associação fica registrada como declaração do proprietário, pois a captura mostra somente o editor de regras. Após a confirmação, uma nova sessão SSH entrou sem multiplexação. A proteção local estava ativa e habilitada, os serviços de sinalização, mídia, API, agente e PostgreSQL estavam em execução, e o Console local respondeu HTTP 200. A sessão SSH verifica a continuidade do acesso permitido. A prova de chamada ainda depende do enlace privado definitivo.
 
+#### WireGuard persistente entre as VPSs
+
+A captura posterior do editor mostra UDP 51820 com origem personalizada de um único IPv4, correspondente à Lightsail de homologação. A Hostinger também limita essa porta localmente ao mesmo peer. A unidade `wg-quick@lum-v010.service` está ativa e habilitada nos dois hosts. O handshake e os pings pelos dois endereços do túnel passaram sem perda. O Console local respondeu HTTP 200 após o ensaio.
+
+Na primeira chamada PCMA pelo novo enlace, o INVITE da Lightsail chegou ao SBC e o gerador recebeu SIP 100. A perna de egresso respondeu SIP 200 na captura, mas o chamador não recebeu o SIP 200 e o ensaio encerrou por timeout antes de validar mídia. As rotas e regras de telefonia adicionadas para o ensaio foram restauradas, e o túnel ponto a ponto permaneceu ativo. O SHA-256 do índice da Hostinger é `8daf764c4443abfa7ff71ca621ff67c77e26994a6c7ae59ae276158afb008e19` em `/root/luminor-v010-w2v5-hostinger/evidence/sec2-persistent-wg-pcma/SHA256SUMS`. O índice da Lightsail em `/var/tmp/luminor-persistent-wg-call.m8WF8I/SHA256SUMS` tem SHA-256 `0acf0b28c73f5a56a3c85046be742cb4aeba0d1991ac88ad0d09e4cba1c0242a`.
+
 ### Persistência em VM isolada da Hostinger
 
 O convidado Debian 13 com `43a924bf` instalou nftables com os pacotes conferidos no preflight. A aplicação e a reaplicação da tabela produziram a mesma política e preservaram a tabela auxiliar. Após o segundo boot, `nftables.service` constava ativo. As duas tabelas foram observadas com o mesmo conteúdo, e os identificadores de boot eram distintos.

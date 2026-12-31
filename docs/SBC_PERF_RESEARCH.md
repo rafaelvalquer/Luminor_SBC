@@ -942,3 +942,5 @@ O relatório de `43a924bf` vincula a proteção local e o inventário da Hosting
 O proprietário reservou as mudanças recentes do Console para a próxima versão. O congelamento preserva as hipóteses e os baselines de desempenho acima. O próximo passo segue a coleta das regras efetivas do hPanel e a validação da topologia definitiva.
 
 O proprietário confirmou a associação do firewall e enviou as regras visíveis no editor. Uma nova sessão SSH e o Console da VPS responderam. Falta documentar a associação na lista do hPanel e validar o enlace privado definitivo. As referências de desempenho permanecem vinculadas às bancadas históricas.
+
+O WireGuard persistente entre Hostinger e Lightsail passou handshake e ping bilateral. A primeira chamada PCMA atingiu o tronco de saída, mas expirou antes do SIP 200 no chamador. O próximo passo funcional é comparar essa passagem com a captura da chamada aprovada pelo enlace temporário. As referências históricas de CPS, latência, jitter, CPU e RAM mantêm seu escopo original.
