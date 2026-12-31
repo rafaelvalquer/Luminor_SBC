@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O Console 2.0 de `43a924bf` passou no Chromium com acesso à API instalada pelo túnel SSH de bancada no Ryzen. O navegador conferiu os arquivos de entrada, autenticou o operador, consultou CDR, Routing Trace e dez mensagens do SIP Ladder, encerrou a sessão e verificou a recusa do token revogado. [Ensaio e índice](docs/installation/v0.1.0-qualification-report.md#console-20-no-bundle-43a924bf)
+
 No Ryzen, `43a924bf` passou a conversão DTMF SIP INFO ↔ RFC 4733 com a perna INFO no chamador e no tronco. A sinalização usou TLS 1.3. As provas confirmaram mídia PCMA nos dois sentidos, recusa SIP 488 na perna RFC 4733, rollback e drenagem dos relays. [Ensaio e índice](docs/installation/v0.1.0-qualification-report.md#dtmf-no-bundle-43a924bf)
 
 Na Hostinger, o gerador de `43a924bf` produziu uma proposta nftables com o bind da revisão SIP 6 e as duas faixas RTP ativas. A verificação no kernel passou e o ruleset permaneceu idêntico. As origens RTP do perfil definitivo e as regras do provedor seguem para confirmação. [Proposta e índice](docs/installation/firewall-debian13.md#proposta-baseada-na-revisão-ativa)
