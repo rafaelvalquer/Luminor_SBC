@@ -56,3 +56,9 @@ Administração do nó é requisito. A migração concede ações básicas ao pa
 Para desativar o serviço, pare `luminor-packet-capture.service` e retire o drop-in específico da API. Recarregue o systemd e reinicie a API. O executor encerra o subprocesso, preserva os arquivos finalizados e reconcilia capturas interrompidas ao voltar. Encaminhe os logs operacionais e eventos de auditoria apenas ao armazenamento autorizado. [Management API](management-api.md#packet-capture) · [Node Agent](node-agent.md#executor-local-de-packet-capture)
 
 Na Hostinger, o manifesto `676f10f1` confirmou o provisionamento temporário, a captura Somente SIP no loopback, o download autenticado, a exclusão e a revogação. A desmontagem preservou os processos de telefonia e a revisão aplicada. [Evidência de instalação e captura](v0.1.0-qualification-report.md#packet-capture-no-console-da-composição-676f10f1)
+
+## Prova instalada no bundle 43a924bf
+
+No Ryzen, uma VM Debian 13 sem NIC instalou `43a924bf` e provisionou o executor em filesystem ext4 separado, com a API e a unidade systemd da candidata. Os hashes dos dois processos em execução conferiram com os binários empacotados. A captura SIP restrita ao loopback recebeu as seis mensagens OPTIONS da fixture.
+
+A API respondeu 401 às consultas anônimas de opções e download. O download autenticado retornou 200 e o PCAP foi validado pelo identificador SIP da fixture. A exclusão retornou 204 e uma nova tentativa autenticada de download recebeu 404. A VM e o executor retornaram zero. O índice em `LuminorP7Recovery:/root/luminor-p7/v010-sec2-packet-capture.VT1pey/evidence.hMlBni/SHA256SUMS` tem SHA-256 `5f0cc165d2bda0e8f9585cb595a1996c782bfd0d0b44db916356df5fa7a1d452`. A prova pela interface do Console permanece vinculada à instalação da Hostinger em que foi executada.

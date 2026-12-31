@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O Packet Capture instalado de `43a924bf` passou em Debian 13 offline no Ryzen. O PCAP da fixture continha seis mensagens SIP. A API confirmou recusa anônima, download autenticado, exclusão e HTTP 404 após exclusão. [Prova e índice](docs/installation/packet-capture.md#prova-instalada-no-bundle-43a924bf)
+
 Na Hostinger, o preflight de `43a924bf` confirmou o perfil da revisão SIP 6 e os arquivos de mídia ativos. A simulação offline resolveu os pacotes de ida e retorno. A CLI extraída da candidata verificou ambos os manifestos. A instalação ativa conservou a revisão SIP, os pacotes e o acesso ao Console. [Preparação e índices](docs/installation/v0.1.0-qualification-report.md#revisão-ativa-e-pacotes-de-ida-e-retorno)
 
 A política nftables de `43a924bf` passou aplicação, reaplicação e reboot em VM Debian 13 isolada na Hostinger. A tabela auxiliar permaneceu idêntica, o teste registrou um descarte SIP fora da lista e a chamada PCMA permitida passou. A simulação APT no host ativo retornou zero, sem remoções de pacotes. [Persistência nftables](docs/installation/firewall-debian13.md#persistência-em-vm-isolada-da-hostinger) · [Simulação APT](docs/installation/v0.1.0-qualification-report.md#preflight-da-composição-43a924bf-na-hostinger)
