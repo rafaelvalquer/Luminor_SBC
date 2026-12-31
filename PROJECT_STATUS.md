@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O Diagnostics Toolkit de `43a924bf` conferiu os 22 pacotes, as permissões e o pacote de suporte em Debian 13 offline no Ryzen. A CLI confirmou saúde e o Doctor registrou a recusa da consulta SQL opcional para o usuário sem autorização no PostgreSQL. [Resultados e índices](docs/development/cli-v2/DIAGNOSTICS.md#diagnostics-toolkit-na-candidata-43a924bf)
+
 A candidata `43a924bf` passou com o perfil da revisão SIP 6 e os arquivos de mídia ativos em VM Debian 13 isolada na Hostinger. O OpenSIPS validou a configuração, os cinco serviços iniciaram, o login local retornou HTTP 200 e a CLI confirmou saúde e zero pernas em 16 páginas. A instalação ativa conservou seu estado observado. [Resultado e índice](docs/installation/v0.1.0-qualification-report.md#instalação-isolada-da-revisão-sip-6)
 
 O Packet Capture instalado de `43a924bf` passou em Debian 13 offline no Ryzen. O PCAP da fixture continha seis mensagens SIP. A API confirmou recusa anônima, download autenticado, exclusão e HTTP 404 após exclusão. [Prova e índice](docs/installation/packet-capture.md#prova-instalada-no-bundle-43a924bf)

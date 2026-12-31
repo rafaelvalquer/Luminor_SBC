@@ -12,6 +12,17 @@ Use `network check` para comparar o inventário do namespace, seus contadores e 
 
 O pacote de suporte inclui, quando observados, contagens de rotas por família IP e o modo e os contadores agregados de mídia. Uma contagem zero é uma observação válida. Uma fonte ausente fica indicada no manifesto. Confira `sha256sum -c checksums.sha256` no diretório extraído e revise o manifesto antes de compartilhar.
 
+### Diagnostics Toolkit na candidata 43a924bf
+
+Uma VM Debian 13 offline no Ryzen instalou `43a924bf` e confirmou os 22 pacotes do catálogo marcados como manuais. O `dumpcap` estava sem file capabilities, o `mtr-packet` tinha `CAP_NET_RAW` e modo 0750, e as quatro unidades de coleta do sysstat estavam mascaradas. A CLI indicou saúde normal. O Doctor registrou 26 `PASS`, quatro `SKIPPED`, dois `UNKNOWN` e um `FAIL`. Os resultados indeterminados foram a sonda funcional da sinalização e o Kernel Fast Path. A consulta SQL opcional falhou com o usuário local do ensaio, sem autorização no PostgreSQL. A verificação de prontidão do socket passou.
+
+O pacote de suporte foi gravado em diretório privado, com modo 0600 no arquivo. A conferência dos arquivos capturados passou com os sete hashes internos e sem ocorrências dos marcadores pesquisados de chave privada, URL PostgreSQL, token Bearer, INVITE SIP e endereços da fixture. O verificador inicial encerrou com código 1 ao exigir sucesso na consulta SQL opcional. Os recibos foram preservados e a verificação posterior dos artefatos dispensou uma nova instalação.
+
+| Índice em `LuminorP7Recovery:/root/luminor-p7/v010-sec2-diagnostics.gIVFce` | SHA-256 |
+| --- | --- |
+| `evidence.2usVKG/SHA256SUMS`, execução instalada | `7778b2d572bcb33626582fa594fff914dda64eec70c6585668e124c3d3111a24` |
+| `verified.Fao6Oa/SHA256SUMS`, verificação dos artefatos | `785fd28d46ac9c9fa767fe5d019b8e0d328fa8fc2eb8b735451d93fd174727fd` |
+
 No Doctor, `rtpengine-media-runtime` usa o mesmo coletor de `media status`. O JSON inclui sessões, contadores cumulativos de erros do relay, modo observado e ocupação dos pools. O texto resume as sessões e o modo. Um pool sem portas livres produz WARN. Na ausência de um aviso de esgotamento, uma amostra parcial ou indisponível produz UNKNOWN. A saída preserva os campos observados. O estado do módulo de kernel aparece em uma verificação separada. Os contadores NG indicam se houve encaminhamento em kernel na amostra.
 
 ## Verificação de encaminhamento em kernel
