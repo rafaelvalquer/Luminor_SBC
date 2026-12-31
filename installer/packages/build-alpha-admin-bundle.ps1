@@ -107,5 +107,27 @@ $entries = Get-ChildItem -LiteralPath $release -File -Recurse | Sort-Object Full
     "$digest  $relative"
 }
 [IO.File]::WriteAllText("$release/SHA256SUMS", ($entries -join "`n") + "`n")
-Invoke-Checked tar.exe @('-czf', $archive, '-C', $release, '.')
+$packLinux = @'
+set -eu
+umask 077
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+cp -R "$1/." "$stage/"
+find "$stage" -type d -exec chmod 0755 {} +
+find "$stage" -type f -exec chmod 0644 {} +
+chmod 0755 "$stage"/bin/* "$stage"/opensips/*.py "$stage"/opensips/opensips-runtime.sh
+if [ -f "$stage/migrate-alpha.sh" ]; then
+    chmod 0755 "$stage/migrate-alpha.sh"
+fi
+tar -czf "$2" -C "$stage" .
+'@
+$packLinux = $packLinux -replace "`r", ''
+if ($WslDistribution) {
+    $linuxRelease = Invoke-Checked wsl.exe ($wsl + @('wslpath', '-a', $release))
+    $linuxArchive = Invoke-Checked wsl.exe ($wsl + @('wslpath', '-a', $archive))
+    Invoke-Checked wsl.exe ($wsl + @('/bin/sh', '-ec', $packLinux, 'pack-alpha-linux', $linuxRelease, $linuxArchive))
+} else {
+    $archiveName = [IO.Path]::GetFileName($archive)
+    Invoke-Checked docker.exe @('run', '--rm', '--platform', 'linux/amd64', '-v', "${outputPath}:/output", 'golang:1.26.12-alpine', 'sh', '-ec', $packLinux, 'pack-alpha-linux', '/output/build/release', "/output/$archiveName")
+}
 Get-FileHash -LiteralPath $archive -Algorithm SHA256 | Select-Object Hash, Path
