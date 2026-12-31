@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A Hostinger ativa passou o reboot de `43a924bf` depois de alinhar o relay Standard à dependência de boot do bind privado. SSH, Console, observabilidade, as três engines e a política local voltaram com a implantação 71 e a revisão SIP 38. A chamada PCMA pós-reboot passou com áudio bilateral, CDR, Ladder e zero sessões residuais. [Reboot, telefonia e índices](docs/installation/v0.1.0-qualification-report.md#reboot-e-proteção-local-na-hostinger-ativa)
+
 A política SIP da instalação ativa passou os controles 403 e 404 na revisão 38. Nenhum INVITE de egresso apareceu nas recusas e a chamada autorizada completou mídia e histórico. As rotas e regras da Hostinger e da Lightsail voltaram ao estado anterior após a remoção do túnel. [Prova e índices](docs/installation/v0.1.0-qualification-report.md#controles-sip-na-vps-ativa)
 
 A Hostinger está com `43a924bf` ativa na implantação 71 e revisão SIP 38. A troca passou APT, instalação do Alpha, validação, publicação, Console e inventário SIP. Uma chamada PCMA da Lightsail completou áudio bilateral, CDR e Ladder. O túnel temporário foi removido. [Ativação, telefonia e índices](docs/installation/v0.1.0-qualification-report.md#ativação-da-candidata-na-hostinger)

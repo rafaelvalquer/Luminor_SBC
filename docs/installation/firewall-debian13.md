@@ -55,6 +55,14 @@ A revisão SIP 6 e os dois arquivos de mídia ativos conferiram com os hashes da
 
 O gerador de `43a924bf` e o `nft --check` retornaram zero no kernel da VPS. O ruleset efetivo sem os contadores dinâmicos conferiu antes e depois. O índice restrito em `/root/luminor-v010-43a-staging.Pf9QpM/destination-revision6-firewall.O7CvTo/SHA256SUMS` tem SHA-256 `3b4c997f6696ded0a35e033f32aad334c29198b75be9411d56dd90b9da978b6c`. O aceite da aplicação, da persistência e das regras do provedor permanece no ambiente de destino.
 
+### Proteção local após reboot da Hostinger ativa
+
+A VPS de homologação carrega a tabela `inet luminor_v010_homologacao` pela unidade habilitada `luminor-homologacao-private-bind.service`. A tabela restringe o tráfego do endereço privado do SBC ao loopback e bloqueia o encaminhamento direto aos peers de laboratório por interfaces externas. A chamada de controle usa exceções temporárias restritas ao enlace privado e restaura o ruleset anterior ao final.
+
+O relay Standard passou a exigir e aguardar a mesma unidade que a sinalização e o relay W2 já usam. O ajuste foi aplicado no override da VPS, com `systemctl daemon-reload`, sem reiniciar as engines. Os identificadores de execução, as rotas e o ruleset conferiram antes e depois. O índice em `/root/luminor-v010-43a-staging.Pf9QpM/destination-standard-boot.XcGMRI/SHA256SUMS` tem SHA-256 `d07eff5d49da4ca1f5b804c6dafa302bb61f6739a53a574b9de609f7785f50c3`.
+
+O reboot da VPS com `43a924bf` comprovou a inicialização da proteção antes das três engines, a persistência das regras locais e a restauração da chamada PCMA com a Lightsail. A política proposta para operação com um enlace privado permanente e as regras efetivas do provedor ainda precisam de aceite na topologia definitiva. [Reboot e chamada](v0.1.0-qualification-report.md#reboot-e-proteção-local-na-hostinger-ativa)
+
 ### Persistência em VM isolada da Hostinger
 
 O convidado Debian 13 com `43a924bf` instalou nftables com os pacotes conferidos no preflight. A aplicação e a reaplicação da tabela produziram a mesma política e preservaram a tabela auxiliar. Após o segundo boot, `nftables.service` constava ativo. As duas tabelas foram observadas com o mesmo conteúdo, e os identificadores de boot eram distintos.
