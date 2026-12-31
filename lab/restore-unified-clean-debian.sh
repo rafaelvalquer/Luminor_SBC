@@ -153,8 +153,11 @@ BEGIN
                 FROM public.goose_db_version ORDER BY version_id, id DESC
             ) AS latest WHERE is_applied
         );
-        IF (SELECT destination_version > 23 FROM pg_temp.luminor_restore_capture_gap) THEN
+        IF (SELECT destination_version > 24 FROM pg_temp.luminor_restore_capture_gap) THEN
             RAISE EXCEPTION 'destination PostgreSQL schema is newer than this restore';
+        END IF;
+        IF (SELECT destination_version = 24 FROM pg_temp.luminor_restore_capture_gap) THEN
+            DROP FUNCTION IF EXISTS luminor.complete_initial_password(bytea, text, bytea);
         END IF;
     END IF;
     IF (SELECT enabled FROM pg_temp.luminor_restore_capture_gap) THEN
@@ -190,10 +193,11 @@ restore_migration_up() {
 }
 
 restore_capture_gap_sql() {
-    local capture_gap tls_diagnostic packet_capture
+    local capture_gap tls_diagnostic packet_capture initial_password
     capture_gap=$(restore_migration_up "${1:-/usr/share/luminor/sbc/migrations/00021_sip_trace_capture_gap.sql}") || return
     tls_diagnostic=$(restore_migration_up "${2:-/usr/share/luminor/sbc/migrations/00022_sip_trace_tls_diagnostic.sql}") || return
     packet_capture=$(restore_migration_up "${3:-/opt/luminor/sbc/alpha/current/migrations/00023_packet_capture_permissions.sql}") || return
+    initial_password=$(restore_migration_up "${4:-/opt/luminor/sbc/alpha/current/migrations/00024_initial_password.sql}") || return
     cat <<SQL
 DO \$upgrade\$
 DECLARE
@@ -206,6 +210,9 @@ $tls_diagnostic
     pcap_migration constant text := \$packet_capture\$
 $packet_capture
 \$packet_capture\$;
+    activation_migration constant text := \$activation_migration\$
+$initial_password
+\$activation_migration\$;
     restored_version bigint;
     destination_version constant bigint := (SELECT c.destination_version FROM pg_temp.luminor_restore_capture_gap c);
 BEGIN
@@ -227,9 +234,9 @@ BEGIN
           AND attname = 'capture_gap' AND NOT attisdropped
     ) THEN
         IF restored_version IS DISTINCT FROM 20 OR
-           destination_version IS NULL OR destination_version NOT IN (21, 22, 23) OR
+           destination_version IS NULL OR destination_version NOT IN (21, 22, 23, 24) OR
            migration !~ '[^[:space:]]' THEN
-            RAISE EXCEPTION 'SIP capture gap restore requires schema 20, destination 21, 22 or 23 and the installed migration 21';
+            RAISE EXCEPTION 'SIP capture gap restore requires schema 20, destination 21 to 24 and the installed migration 21';
         END IF;
         EXECUTE migration;
         IF NOT EXISTS (
@@ -245,7 +252,7 @@ BEGIN
         restored_version := 21;
     END IF;
 
-    IF destination_version IN (22, 23) THEN
+    IF destination_version BETWEEN 22 AND 24 THEN
         IF restored_version = 21 THEN
             IF tls_migration !~ '[^[:space:]]' THEN
                 RAISE EXCEPTION 'SIP TLS diagnostic restore requires the installed migration 22';
@@ -253,8 +260,7 @@ BEGIN
             EXECUTE tls_migration;
             INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (22, true);
             restored_version := 22;
-        ELSIF restored_version IS DISTINCT FROM 22 AND
-              (destination_version <> 23 OR restored_version IS DISTINCT FROM 23) THEN
+        ELSIF restored_version IS NULL OR restored_version NOT BETWEEN 22 AND destination_version THEN
             RAISE EXCEPTION 'SIP TLS diagnostic restore requires source schema 20 through the destination version';
         END IF;
         IF NOT EXISTS (
@@ -265,14 +271,15 @@ BEGIN
         END IF;
     END IF;
 
-    IF destination_version = 23 THEN
+    IF destination_version BETWEEN 23 AND 24 THEN
         IF restored_version = 22 THEN
             IF pcap_migration !~ '[^[:space:]]' THEN
                 RAISE EXCEPTION 'Packet Capture restore requires the installed migration 23';
             END IF;
             EXECUTE pcap_migration;
             INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (23, true);
-        ELSIF restored_version IS DISTINCT FROM 23 THEN
+            restored_version := 23;
+        ELSIF restored_version IS NULL OR restored_version NOT BETWEEN 23 AND destination_version THEN
             RAISE EXCEPTION 'Packet Capture restore requires a reconciled source schema';
         END IF;
         IF NOT EXISTS (
@@ -284,6 +291,34 @@ BEGIN
               AND pg_get_expr(c.conbin, c.conrelid) = '(packet_capture_id ~ ''^[a-f0-9]{32}$''::text)'
         ) THEN
             RAISE EXCEPTION 'Packet Capture audit constraint missing after PostgreSQL restore';
+        END IF;
+    END IF;
+
+    IF destination_version = 24 THEN
+        IF restored_version = 23 THEN
+            IF activation_migration !~ '[^[:space:]]' THEN
+                RAISE EXCEPTION 'initial password restore requires the installed migration 24';
+            END IF;
+            EXECUTE activation_migration;
+            INSERT INTO public.goose_db_version (version_id, is_applied) VALUES (24, true);
+        ELSIF restored_version IS DISTINCT FROM 24 THEN
+            RAISE EXCEPTION 'initial password restore requires a reconciled source schema';
+        END IF;
+        IF NOT EXISTS (
+            SELECT FROM pg_constraint c WHERE c.conrelid = to_regclass('luminor.users')
+              AND c.conname = 'initial_password_admin_only' AND c.convalidated
+        ) OR NOT EXISTS (
+            SELECT FROM pg_proc p WHERE p.oid = to_regprocedure('luminor.complete_initial_password(bytea,text,bytea)')
+              AND p.prosecdef AND p.proconfig = ARRAY['search_path=pg_catalog']
+        ) THEN
+            RAISE EXCEPTION 'initial password controls missing after PostgreSQL restore';
+        END IF;
+        IF EXISTS (SELECT FROM luminor.users WHERE password_change_required) THEN
+            RAISE EXCEPTION 'backup contains an administrator whose initial activation was not completed';
+        END IF;
+        REVOKE ALL ON FUNCTION luminor.complete_initial_password(bytea, text, bytea) FROM PUBLIC;
+        IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'luminor_alpha_api') THEN
+            GRANT EXECUTE ON FUNCTION luminor.complete_initial_password(bytea, text, bytea) TO luminor_alpha_api;
         END IF;
     END IF;
 END
@@ -325,7 +360,7 @@ SQL
             CREATE TABLE IF NOT EXISTS luminor_lab_recovery.observability_commit (token uuid PRIMARY KEY);
             INSERT INTO luminor_lab_recovery.observability_commit VALUES ('$3');")
     fi
-    capture_gap=$(restore_capture_gap_sql "${4:-}" "${5:-}" "${6:-}") || return
+    capture_gap=$(restore_capture_gap_sql "${4:-}" "${5:-}" "${6:-}" "${7:-}") || return
     pg --single-transaction "${witness[@]}" "${capture_acl[@]}" --command="$prepare_restore_capture_gap" \
         --file=- --command="$capture_gap" --command="$check" "${apply_acl[@]}" "${receipt[@]}" <"$1"
 }

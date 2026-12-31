@@ -26,6 +26,48 @@ role=luminor_alpha_api
 
 exec 8>/run/lock/luminor-sbc-alpha-install.lock
 flock -n 8 || { echo 'Outra instalacao Alpha esta em andamento.' >&2; exit 69; }
+management_env=$config/management.env
+management_address=${LUMINOR_ALPHA_MANAGEMENT_ADDRESS:-}
+activation_source=${LUMINOR_ALPHA_ACTIVATION_SOURCE:-}
+if [[ -e $management_env || -L $management_env ]]; then
+    [[ -f $management_env && ! -L $management_env &&
+       $(stat -c '%u:%g:%a:%h' "$management_env") == 0:0:600:1 ]] || exit 69
+    mapfile -t management_values <"$management_env"
+    if ((${#management_values[@]} != 2)) ||
+       [[ ${management_values[0]} != LUMINOR_ALPHA_MANAGEMENT_ADDRESS=* ||
+          ${management_values[1]} != LUMINOR_ALPHA_ACTIVATION_SOURCE=* ]]; then
+        echo 'Configuração da interface de gestão inválida.' >&2
+        exit 69
+    fi
+    retained_address=${management_values[0]#*=}
+    retained_source=${management_values[1]#*=}
+    if [[ (${management_address:-$retained_address} != "$retained_address") ||
+          (${activation_source:-$retained_source} != "$retained_source") ]]; then
+        echo 'Reconfigure os endereços de gestão e a confiança TLS em uma janela de manutenção.' >&2
+        exit 69
+    fi
+    management_address=$retained_address
+    activation_source=$retained_source
+fi
+if [[ $management_address || $activation_source ]]; then
+    python3 - "$management_address" "$activation_source" <<'PY'
+import ipaddress
+import sys
+
+try:
+    local, source = map(ipaddress.IPv4Address, sys.argv[1:])
+except ipaddress.AddressValueError:
+    raise SystemExit("Informe os IPv4 privados da interface de gestão e da estação de ativação.")
+private = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
+if local == source or not all(any(address in network for network in private) for address in (local, source)):
+    raise SystemExit("Gestão e ativação exigem IPv4 privados distintos.")
+PY
+    if ! ip -4 -o addr show | awk '{split($4,address,"/"); print address[1]}' |
+        grep -Fx "$management_address" >/dev/null; then
+        echo 'O endereço de gestão precisa estar configurado numa interface local.' >&2
+        exit 69
+    fi
+fi
 previous=$(readlink "$root/current" || :)
 if [[ ${LUMINOR_ALPHA_EXPECT_CURRENT+x} ]]; then
     if [[ ! $LUMINOR_ALPHA_EXPECT_CURRENT =~ ^releases/[0-9a-f]{40}$ ||
@@ -519,6 +561,13 @@ GRANT SELECT (node,boot,logical_call) ON luminor.commercial_session TO luminor_a
 GRANT SELECT (trace_id,id,observed_us,leg,direction,attempt,method,cseq,status,diagnostic_transport,diagnostic_sip_bytes)
     ON luminor.sip_trace_message TO luminor_alpha_api;
 SQL
+if [[ -f $destination/migrations/00024_initial_password.sql ]]; then
+    psql -q --dbname="$db" -c 'GRANT EXECUTE ON FUNCTION luminor.complete_initial_password(bytea, text, bytea)
+        TO luminor_alpha_api'
+elif [[ $management_address ]]; then
+    echo 'O pacote não suporta a ativação inicial com gestão HTTPS.' >&2
+    exit 69
+fi
 
 create_if_absent() {
     local path=$1
@@ -531,10 +580,44 @@ create_if_absent() {
 }
 create_if_absent "$config/db-url" printf '%s\n' "host=$socket port=5432 dbname=$db user=$role sslmode=disable"
 create_if_absent "$config/totp-key" openssl rand -hex 32
+if [[ $management_address ]]; then
+    create_if_absent "$config/initial-activation-code" openssl rand -hex 32
+    [[ -f $config/initial-activation-code && ! -L $config/initial-activation-code &&
+       $(stat -c '%u:%g:%a:%h' "$config/initial-activation-code") == 0:0:600:1 ]] || exit 69
+    if [[ ! -e $config/management-cert.pem && ! -e $config/management-key.pem ]]; then
+        tls_tmp=$(mktemp -d "$config/.management-tls.XXXXXXXX")
+        if ! openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 365 -subj '/CN=Luminor SBC' \
+            -addext "subjectAltName=IP:$management_address" -addext 'extendedKeyUsage=serverAuth' \
+            -addext 'basicConstraints=critical,CA:FALSE' \
+            -keyout "$tls_tmp/key.pem" -out "$tls_tmp/cert.pem" 2>"$tls_tmp/openssl.log"; then
+            rm -f "$tls_tmp/"{cert.pem,key.pem,openssl.log}
+            rmdir "$tls_tmp"
+            echo 'Falha ao gerar o certificado HTTPS de gestão.' >&2
+            exit 69
+        fi
+        install -m 0600 "$tls_tmp/key.pem" "$config/management-key.pem"
+        install -m 0644 "$tls_tmp/cert.pem" "$config/management-cert.pem"
+        rm -f "$tls_tmp/"{cert.pem,key.pem,openssl.log}
+        rmdir "$tls_tmp"
+    fi
+    for tls_file in management-key.pem management-cert.pem; do
+        tls_mode=600
+        if [[ $tls_file == management-cert.pem ]]; then tls_mode=644; fi
+        [[ -f $config/$tls_file && ! -L $config/$tls_file &&
+           $(stat -c '%u:%g:%a:%h' "$config/$tls_file") == "0:0:$tls_mode:1" ]] || exit 69
+    done
+    create_if_absent "$management_env" printf '%s\n' "LUMINOR_ALPHA_MANAGEMENT_ADDRESS=$management_address" \
+        "LUMINOR_ALPHA_ACTIVATION_SOURCE=$activation_source"
+fi
 if [[ $(psql -At --dbname="$db" -c 'SELECT count(*) FROM luminor.users') == 0 ]]; then
+    bootstrap="$destination/bin/luminor-admin-bootstrap"
     create_if_absent "$config/initial-admin-password" openssl rand -hex 32
-    pg_root env PGDATABASE="$db" PGUSER=postgres "$destination/bin/luminor-admin-bootstrap" --username admin \
-        <"$config/initial-admin-password"
+    if [[ $management_address ]]; then
+        # Retain the historical backup format; managed activation uses its own credential.
+        pg_root env PGDATABASE="$db" PGUSER=postgres "$bootstrap" --username admin --require-password-change
+    else
+        pg_root env PGDATABASE="$db" PGUSER=postgres "$bootstrap" --username admin <"$config/initial-admin-password"
+    fi
 fi
 runuser -u "$role" -- psql -XAt -h "$socket" -p 5432 -d "$db" \
     -c 'SELECT count(*) >= 1 FROM luminor.users' | grep -qx t
@@ -720,6 +803,25 @@ chmod 0644 "/etc/systemd/system/$target" "/etc/systemd/system/$api.d/alpha.conf"
     "/etc/systemd/system/$agent.d/alpha.conf" "/etc/systemd/system/$cluster.d/luminor-alpha.conf"
 fi
 
+management_dropin=/etc/systemd/system/$api.d/management.conf
+if [[ $management_address ]]; then
+    install -d -m 0755 -- "${management_dropin%/*}"
+    temporary=$(mktemp "${management_dropin%/*}/.management.XXXXXXXX")
+    cat >"$temporary" <<'UNIT'
+[Unit]
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+EnvironmentFile=/etc/luminor/sbc/alpha/management.env
+LoadCredential=initial_activation_code:/etc/luminor/sbc/alpha/initial-activation-code
+LoadCredential=management_cert:/etc/luminor/sbc/alpha/management-cert.pem
+LoadCredential=management_key:/etc/luminor/sbc/alpha/management-key.pem
+UNIT
+    chmod 0644 "$temporary"
+    mv -Tf "$temporary" "$management_dropin"
+fi
+
 select_release "releases/$release"
 systemctl daemon-reload
 systemd-analyze verify "$agent" "$api" "$target"
@@ -741,7 +843,20 @@ if ((!alpha_ready)); then
 fi
 curl --fail --silent --output /dev/null --write-out 'HTTP localhost 8080: %{http_code}\n' \
     --max-time 3 http://127.0.0.1:8080/
-[[ $(ss -Hltn '( sport = :8080 )' | awk '{print $4}') == 127.0.0.1:8080 ]]
+listeners=$(ss -Hltn '( sport = :8080 )' | awk '{print $4}' | LC_ALL=C sort)
+if [[ $management_address ]]; then
+    expected_listeners=$(printf '%s\n' 127.0.0.1:8080 "$management_address:8080" | LC_ALL=C sort)
+    [[ $listeners == "$expected_listeners" ]]
+    curl --fail --silent --output /dev/null --write-out 'HTTPS gestão 8080: %{http_code}\n' \
+        --cacert "$config/management-cert.pem" --max-time 3 "https://$management_address:8080/"
+    printf '%s\n' "Console de gestão: https://$management_address:8080" \
+        "Certificado público: $config/management-cert.pem"
+    if [[ $(psql -At --dbname="$db" -c 'SELECT count(*) FROM luminor.users WHERE password_change_required') != 0 ]]; then
+        printf '%s\n' "Ativação pendente a partir de $activation_source. Código de ativação em $config/initial-activation-code."
+    fi
+else
+    [[ $listeners == 127.0.0.1:8080 ]]
+fi
 if ((ng_identity_runtime || registrant)); then
     ng_identity_smoke
 fi

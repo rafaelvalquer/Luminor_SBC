@@ -287,9 +287,13 @@ def postgres_snapshot(stage, capture_id=None):
             anchor.stdin.write(
                 "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\n"
                 "SET LOCAL statement_timeout = '30s';\n"
+                "SELECT EXISTS (SELECT FROM luminor.users u "
+                "WHERE to_jsonb(u)->>'password_change_required' = 'true');\n"
                 "SELECT pg_export_snapshot();\n"
                 f"SELECT {counts};\n")
             anchor.stdin.flush()
+            if anchor.stdout.readline().strip() != "f":
+                raise RuntimeError("Conclua a primeira troca de senha do administrador antes do backup.")
             snapshot = anchor.stdout.readline().strip()
             result = anchor.stdout.readline().strip()
             if not re.fullmatch(r"[A-Fa-f0-9]+-[A-Fa-f0-9]+-[0-9]+", snapshot):

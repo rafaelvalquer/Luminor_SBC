@@ -4,6 +4,7 @@ export type Session = {
   access_token: string;
   expires_at: string;
   user: { username: string; role: string };
+  password_change_required?: boolean;
 };
 
 export type EngineReport = {

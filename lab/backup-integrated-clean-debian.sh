@@ -52,6 +52,11 @@ check_ng_fixture() {
 check_ng_fixture "$config/opensips.cfg"
 systemctl start postgresql@17-main.service
 pg() { runuser -u postgres -- psql -XAtq -v ON_ERROR_STOP=1 -d luminor_alpha "$@"; }
+if [[ $(pg -c "SELECT EXISTS (SELECT FROM luminor.users u
+    WHERE to_jsonb(u)->>'password_change_required' = 'true')") != f ]]; then
+    echo 'Conclua a primeira troca de senha do administrador antes do backup.' >&2
+    exit 69
+fi
 [[ $(pg -c 'SELECT count(*) FROM luminor.commercial_session') == 1 ]]
 python3 - "$app/fixtures/p1-trunks.example.json" "$destination/profile.json" <<'PY'
 import json

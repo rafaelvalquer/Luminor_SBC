@@ -55,6 +55,49 @@ test("login inválido conserva o usuário e limpa credenciais", async ({ page })
   await expect(page.getByLabel("Código TOTP")).toHaveValue("");
 });
 
+test("primeiro acesso troca a senha antes de montar o painel", async ({ page }) => {
+  const expiresAt = new Date(Date.now() + 60_000).toISOString();
+  const activationCode = "a".repeat(64);
+  const replacementToken = "console-v2-replacement-token";
+  let systemRequests = 0;
+  await page.route("**/api/v1/auth/login", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ username: "admin", password: "luminor", activation_code: activationCode });
+    return route.fulfill({ json: {
+      access_token: testToken, expires_at: expiresAt, user: { username: "admin", role: "admin" },
+      password_change_required: true,
+    } });
+  });
+  await page.route("**/api/v1/auth/initial-password", (route) => {
+    expect(route.request().headers().authorization).toBe(`Bearer ${testToken}`);
+    expect(route.request().postDataJSON()).toEqual({ password: "Frase longa de teste" });
+    return route.fulfill({ json: {
+      access_token: replacementToken, expires_at: expiresAt, user: { username: "admin", role: "admin" },
+    } });
+  });
+  await page.route("**/api/v1/system/status", (route) => {
+    systemRequests++;
+    expect(route.request().headers().authorization).toBe(`Bearer ${replacementToken}`);
+    return route.fulfill({ json: { healthy: true, units: [] } });
+  });
+  await page.goto("/#/users");
+  await page.getByLabel("Usuário").fill("admin");
+  await page.getByLabel("Senha", { exact: true }).fill("luminor");
+  await page.getByText("Primeiro acesso", { exact: true }).click();
+  await page.getByLabel("Código de ativação").fill(activationCode);
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await expect(page.getByRole("heading", { name: "Troque a senha inicial" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Console administrativo" })).toHaveCount(0);
+  expect(systemRequests).toBe(0);
+  await page.getByLabel("Nova senha", { exact: true }).fill("Frase longa de teste");
+  await page.getByLabel("Confirme a nova senha").fill("Confirmação diferente");
+  await page.getByRole("button", { name: "Alterar senha" }).click();
+  await expect(page.getByRole("alert")).toContainText("As senhas informadas precisam ser iguais");
+  await page.getByLabel("Confirme a nova senha").fill("Frase longa de teste");
+  await page.getByRole("button", { name: "Alterar senha" }).click();
+  await expect(page.getByRole("navigation", { name: "Console administrativo" })).toBeVisible();
+  expect(await page.evaluate(() => Object.entries(sessionStorage))).toEqual([]);
+});
+
 test("401 protegido encerra a sessão e 403 mantém o acesso ao shell", async ({ page }) => {
   await enter(page, { systemStatus: 401 });
   await expect(page.getByText("Sua sessão expirou. Entre novamente.")).toBeVisible();

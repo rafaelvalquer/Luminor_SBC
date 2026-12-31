@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"flag"
 	"fmt"
@@ -17,7 +18,7 @@ import (
 
 var usernamePattern = regexp.MustCompile(`^[a-z][a-z0-9_.-]{2,63}$`)
 
-func createAdministrator(ctx context.Context, username, hash string) error {
+func createAdministrator(ctx context.Context, username, hash string, requirePasswordChange bool) error {
 	connection, err := pgx.Connect(ctx, "")
 	if err != nil {
 		return errors.New("could not connect to PostgreSQL with the configured credentials")
@@ -40,8 +41,8 @@ func createAdministrator(ctx context.Context, username, hash string) error {
 	}
 	var userID int64
 	err = tx.QueryRow(ctx, `
-		INSERT INTO luminor.users (username, password_hash, role_name)
-		VALUES ($1, $2, 'admin') RETURNING id`, username, hash).Scan(&userID)
+		INSERT INTO luminor.users (username, password_hash, role_name, password_change_required)
+		VALUES ($1, $2, 'admin', $3) RETURNING id`, username, hash, requirePasswordChange).Scan(&userID)
 	if err != nil {
 		return err
 	}
@@ -53,9 +54,22 @@ func createAdministrator(ctx context.Context, username, hash string) error {
 	return tx.Commit(ctx)
 }
 
-func run(username string) error {
+func run(username string, requirePasswordChange bool) error {
 	if !usernamePattern.MatchString(username) {
 		return errors.New("username must be 3–64 characters and use lowercase ASCII letters, digits, dots, underscores or dashes")
+	}
+	if requirePasswordChange {
+		if username != "admin" {
+			return errors.New("initial activation requires the admin account")
+		}
+		// The published initial password is validated only in the activation flow.
+		// An older API running after a rollback cannot use it for a full session.
+		var placeholder [32]byte
+		defer clear(placeholder[:])
+		if _, err := rand.Read(placeholder[:]); err != nil {
+			return err
+		}
+		return createWithPassword(username, placeholder[:], true)
 	}
 	raw, err := io.ReadAll(io.LimitReader(os.Stdin, auth.MaxPasswordBytes+3))
 	if err != nil {
@@ -66,19 +80,24 @@ func run(username string) error {
 	if bytes.ContainsAny(password, "\r\n\x00") {
 		return errors.New("supply exactly one password line")
 	}
+	return createWithPassword(username, password, false)
+}
+
+func createWithPassword(username string, password []byte, requirePasswordChange bool) error {
 	hash, err := auth.HashPassword(password)
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return createAdministrator(ctx, username, hash)
+	return createAdministrator(ctx, username, hash, requirePasswordChange)
 }
 
 func main() {
 	username := flag.String("username", "", "name of the first administrator; password is read from stdin")
+	requirePasswordChange := flag.Bool("require-password-change", false, "create admin in initial activation mode without reading stdin")
 	flag.Parse()
-	if err := run(*username); err != nil {
+	if err := run(*username, *requirePasswordChange); err != nil {
 		fmt.Fprintln(os.Stderr, "bootstrap failed:", err)
 		os.Exit(1)
 	}

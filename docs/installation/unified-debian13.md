@@ -1,6 +1,6 @@
 # Instalador único da v0.1.0 para Debian 13
 
-O instalador reúne os pacotes de sinalização e mídia, PostgreSQL, migrações, API, console estático, CLI, CDR e o Diagnostics Toolkit. O SIP Ladder pode ser habilitado explicitamente para cada tronco de entrada autorizado. O comando pressupõe Debian 13 amd64 limpo, systemd como PID 1 e a interface SIP já configurada. A API e o controle NG ficam no loopback.
+O instalador reúne os pacotes de sinalização e mídia, PostgreSQL, migrações, API, console estático, CLI, CDR e o Diagnostics Toolkit. O SIP Ladder pode ser habilitado explicitamente para cada tronco de entrada autorizado. O comando pressupõe Debian 13 amd64 limpo, systemd como PID 1 e a interface SIP já configurada. O controle NG e os coletores administrativos usam os listeners locais. Para disponibilizar o Console ao cliente, configure a interface de gestão durante a instalação.
 
 ## Requisitos de hardware
 
@@ -10,7 +10,9 @@ O preflight de produção exige ao menos 2 vCPUs, 3.800 MiB de RAM utilizável e
 
 ### Acesso ao nó
 
-Após a instalação, abra um túnel SSH da estação administrativa para a API no loopback do SBC. Substitua o usuário e o host pelos valores provisionados e confira a chave do host conforme a política de acesso.
+Em um nó provisionado com rede de gestão, abra `https://IP_DO_SBC:8080`. Confira a impressão digital e a confiança no certificado entregue pela equipe instaladora. A estação de ativação usa `admin`, a senha inicial `luminor` e o código por instalação no campo **Primeiro acesso**. O Console abre somente a troca da senha. Após a troca, o acesso pela rede de gestão usa a nova senha. Mantenha a porta 8080 acessível apenas às redes de administração autorizadas.
+
+Para um nó provisionado em loopback com a senha inicial aleatória, abra um túnel SSH da estação administrativa para a API. Substitua o usuário e o host pelos valores provisionados e confira a chave do host conforme a política de acesso.
 
 ```bash
 ssh -N -o ExitOnForwardFailure=yes \
@@ -726,7 +728,21 @@ sudo bash bundle/installer/install-v0.1.sh \
 
 Acrescente `--sip-ladder-trunk pbx` se o tronco `pbx` deve emitir HEP. Repita a opção para outros troncos autorizados e mantenha o OpenSIPS e o coletor HEP em um namespace de rede confiável. Use `--offline` quando o cache APT estiver preparado. Com Python 3 já disponível no host, use `--validate-input` para conferir o inventário, as dependências fixadas, os hashes, a compilação do perfil e a coerência dos endereços SIP e NG antes da instalação. Essa verificação dispensa o IP local já atribuído e termina antes do APT e da ativação de serviços.
 
-O instalador recusa uma instalação existente para preservar a configuração e as credenciais. Em uma instalação nova, o usuário administrativo é `admin`. Recupere a senha inicial no host, no arquivo protegido `/etc/luminor/sbc/alpha/initial-admin-password`, e abra `http://127.0.0.1:8080/` por um túnel SSH quando o acesso for remoto. O login e os arquivos de mídia e sinalização ficam no host. Para atualização ou recuperação, use o [fluxo de restauração](restored-clean-debian13.md).
+Para uma instalação nova com acesso direto pela rede do cliente, use a mesma linha de instalação começando por:
+
+```bash
+sudo env LUMINOR_ALPHA_MANAGEMENT_ADDRESS=192.168.56.20 \
+  LUMINOR_ALPHA_ACTIVATION_SOURCE=192.168.56.50 \
+  bash bundle/installer/install-v0.1.sh
+```
+
+Acrescente todos os argumentos da composição escolhida. Informe em `LUMINOR_ALPHA_MANAGEMENT_ADDRESS` o IPv4 privado já atribuído à interface de gestão do SBC e em `LUMINOR_ALPHA_ACTIVATION_SOURCE` o IPv4 privado da estação que fará o primeiro acesso. Fora desse modo, o instalador mantém o acesso em loopback e fornece a senha aleatória em `/etc/luminor/sbc/alpha/initial-admin-password`.
+
+Na instalação com rede de gestão, o instalador gera um certificado HTTPS local para o IP e grava o código de ativação por instalação em `/etc/luminor/sbc/alpha/initial-activation-code`. A equipe instaladora entrega o certificado público `/etc/luminor/sbc/alpha/management-cert.pem` e confere seu SHA-256 por um canal confiável antes do acesso do cliente. Entregue o código de ativação ao responsável autorizado por um canal privado, sem incluí-lo em logs ou tickets. A chave do certificado e o código ficam com acesso exclusivo de root no SBC.
+
+Conclua a troca inicial de senha antes de criar o primeiro backup operacional. Na restauração, configure a interface de gestão e a confiança TLS para os endereços do destino. A conta restaurada usa a senha do backup.
+
+O instalador unificado recusa uma instalação existente para preservar configuração e credenciais. A atualização isolada do Alpha exige o mesmo esquema nas duas revisões. A transição para a migração 24 usa o procedimento administrativo de migração em janela de manutenção, com backup PostgreSQL verificado e o auxiliar `lab/install-alpha-console.sh` da composição autenticada. Use o checkout do pacote correspondente e teste a restauração antes da mudança no nó. O auxiliar cria uma cópia do banco antes de trocar a revisão ativa. Contas existentes mantêm as próprias senhas e o estado de ativação. Para recuperação, use o [fluxo de restauração](restored-clean-debian13.md).
 
 ### Composição Standard e W2
 

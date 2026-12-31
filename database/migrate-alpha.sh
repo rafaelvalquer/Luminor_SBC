@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reconcile the two published meanings of schema 17 before upgrading to schema 23.
+# Reconcile the two published meanings of schema 17 before applying later migrations.
 set -euo pipefail
 umask 077
 
@@ -56,7 +56,7 @@ WITH applied AS (
     FROM footprint
 )
 SELECT CASE
-    WHEN latest > 23 OR (pcap_column AND NOT pcap17)
+    WHEN latest > 24 OR (pcap_column AND NOT pcap17)
         OR ((attempt IS NOT NULL) <> applied16)
         OR EXISTS (
             SELECT FROM generate_series(1, latest) AS expected(version_id)

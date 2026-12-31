@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -75,7 +76,7 @@ func requirePermission(store auth.Store, permission string) func(http.Handler) h
 	}
 }
 
-func loginHandler(store auth.Store) http.HandlerFunc {
+func loginHandler(store auth.Store, activation activationPolicy) http.HandlerFunc {
 	var mu sync.Mutex
 	var next time.Time
 	active := make(chan struct{}, 2)
@@ -101,9 +102,10 @@ func loginHandler(store auth.Store) http.HandlerFunc {
 			return
 		}
 		var input struct {
-			Username string `json:"username"`
-			Password string `json:"password"`
-			OTP      string `json:"otp,omitempty"`
+			Username       string `json:"username"`
+			Password       string `json:"password"`
+			OTP            string `json:"otp,omitempty"`
+			ActivationCode string `json:"activation_code,omitempty"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 		decoder.DisallowUnknownFields()
@@ -115,7 +117,8 @@ func loginHandler(store auth.Store) http.HandlerFunc {
 		defer clear(password)
 		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 		defer cancel()
-		login, err := store.Login(ctx, input.Username, password, input.OTP)
+		login, err := store.LoginWithActivation(ctx, input.Username, password, input.OTP,
+			activation.permitsLogin(r, input.ActivationCode))
 		if err != nil {
 			authError(w, err)
 			return
@@ -159,6 +162,10 @@ func agentRequestWithLimit(ctx context.Context, client *http.Client, path string
 }
 
 func routes(client *http.Client, store auth.Store, shutdown context.Context, collectors scrapeCredentials) http.Handler {
+	return routesWithActivation(client, store, shutdown, collectors, activationPolicy{})
+}
+
+func routesWithActivation(client *http.Client, store auth.Store, shutdown context.Context, collectors scrapeCredentials, activation activationPolicy) http.Handler {
 	router := chi.NewRouter()
 	registerPacketCaptures(router, packetCaptureAPI{
 		client:    newPacketCaptureClient(packetCaptureSocket),
@@ -184,11 +191,13 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	router.With(requirePermission(store, "siptrace:read"), requirePermission(store, "system:read")).
 		Get("/api/v1/call-intelligence/calls/incidents", callIntelligenceIncidents(store.Pool, client))
 	registerTOTP(router.With(requirePermission(store, "")), store)
-	router.Post("/api/v1/auth/login", loginHandler(store))
-	router.With(requirePermission(store, "")).Post("/api/v1/auth/logout", func(w http.ResponseWriter, r *http.Request) {
+	router.Post("/api/v1/auth/login", loginHandler(store, activation))
+	router.Post("/api/v1/auth/initial-password", initialPasswordHandler(store, activation))
+	router.Post("/api/v1/auth/logout", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		if err := store.Revoke(ctx, bearerToken(r)); err != nil {
+		token := bearerToken(r)
+		if err := store.Revoke(ctx, token); err != nil {
 			authError(w, err)
 			return
 		}
@@ -260,7 +269,7 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	return router
 }
 
-func serve(ctx context.Context, socket string, store auth.Store, webDirectory string, collectors scrapeCredentials) error {
+func serve(ctx context.Context, socket string, store auth.Store, webDirectory string, collectors scrapeCredentials, management managementTLS) error {
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", socket)
@@ -276,7 +285,7 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 			return http.ErrUseLastResponse
 		},
 	}
-	handler := routes(client, store, ctx, collectors)
+	handler := routesWithActivation(client, store, ctx, collectors, management.policy)
 	if webDirectory != "" {
 		root, err := openWebConsole(webDirectory)
 		if err != nil {
@@ -290,6 +299,14 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 		return err
 	}
 	defer listener.Close()
+	var tlsListener net.Listener
+	if management.address != "" {
+		tlsListener, err = net.Listen("tcp4", management.address)
+		if err != nil {
+			return err
+		}
+		defer tlsListener.Close()
+	}
 	server := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 2 * time.Second,
@@ -297,12 +314,20 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       15 * time.Second,
 		MaxHeaderBytes:    8 << 10,
+		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12},
 	}
-	done := make(chan error, 1)
+	done := make(chan error, 2)
 	go func() { done <- server.Serve(listener) }()
 	slog.Info("management API listening", "address", listenAddress)
+	listeners := 1
+	if tlsListener != nil {
+		listeners++
+		go func() { done <- server.ServeTLS(tlsListener, management.cert, management.key) }()
+		slog.Info("management HTTPS enabled", "address", management.address)
+	}
 	select {
 	case err := <-done:
+		_ = server.Close()
 		return err
 	case <-ctx.Done():
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -311,8 +336,10 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 			_ = server.Close()
 			return err
 		}
-		if err := <-done; !errors.Is(err, http.ErrServerClosed) {
-			return err
+		for range listeners {
+			if err := <-done; !errors.Is(err, http.ErrServerClosed) {
+				return err
+			}
 		}
 		return nil
 	}
@@ -332,6 +359,12 @@ func main() {
 	webDirectory := flag.String("web-root", "", "directory containing the static web console")
 	flag.Parse()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	management, err := loadManagementTLS(directory, os.Getenv("LUMINOR_ALPHA_MANAGEMENT_ADDRESS"),
+		os.Getenv("LUMINOR_ALPHA_ACTIVATION_SOURCE"))
+	if err != nil {
+		slog.Error("invalid management configuration", "error", err)
+		os.Exit(1)
+	}
 	mediaCollector, err := loadMetricsCredential(directory, "metrics_token", metricsTokenPrefix)
 	if err != nil {
 		slog.Error("could not load metrics credential")
@@ -400,7 +433,7 @@ func main() {
 	}
 	defer pool.Close()
 	collectors := scrapeCredentials{media: mediaCollector, system: systemCollector, sip: sipCollector, collection: collectionCollector, cdr: cdrScraper}
-	if err := serve(ctx, *socket, auth.Store{Pool: pool, TOTP: totp}, *webDirectory, collectors); err != nil {
+	if err := serve(ctx, *socket, auth.Store{Pool: pool, TOTP: totp}, *webDirectory, collectors, management); err != nil {
 		slog.Error("management API stopped", "error", err)
 		os.Exit(1)
 	}

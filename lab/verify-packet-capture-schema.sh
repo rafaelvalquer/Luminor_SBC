@@ -23,11 +23,13 @@ trap '
 ' EXIT
 chmod 0711 "$root"
 install -d -o postgres -g postgres -m 0700 "$root/data" "$root/socket"
-install -d -m 0755 "$root/legacy" "$root/repair"
+install -d -m 0755 "$root/legacy" "$root/repair" "$root/pcap"
 install -m 0644 "$legacy" "$root/legacy/00017_packet_capture_permissions.sql"
 cp "$migrations"/000{01..15}_*.sql "$root/legacy/"
 chmod 0644 "$root/legacy/"*.sql
 install -m 0644 "$migrations/00017_call_media_rtcp_observation.sql" "$root/repair/"
+install -m 0644 "$migrations"/000{01..23}_*.sql "$root/pcap/"
+migrations=$root/pcap
 
 runuser -u postgres -- initdb -D "$root/data" --no-locale --auth-local=peer --auth-host=reject >/dev/null
 runuser -u postgres -- pg_ctl -D "$root/data" -l "$root/data/server.log" -w start \

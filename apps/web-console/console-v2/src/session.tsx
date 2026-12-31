@@ -65,6 +65,7 @@ export function Login({ open, notice, theme, setTheme }: {
     const form = event.currentTarget;
     const values = new FormData(form);
     const otp = String(values.get("otp") ?? "");
+    const activationCode = String(values.get("activation_code") ?? "").trim();
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -75,6 +76,7 @@ export function Login({ open, notice, theme, setTheme }: {
         body: {
           username: String(values.get("username") ?? ""), password: String(values.get("password") ?? ""),
           ...(otp ? { otp } : {}),
+          ...(activationCode ? { activation_code: activationCode } : {}),
         },
       });
       if (!controller.signal.aborted) open(session);
@@ -83,6 +85,7 @@ export function Login({ open, notice, theme, setTheme }: {
       setError(errorMessage(error));
       (form.elements.namedItem("password") as HTMLInputElement).value = "";
       (form.elements.namedItem("otp") as HTMLInputElement).value = "";
+      (form.elements.namedItem("activation_code") as HTMLInputElement).value = "";
     } finally {
       active.current = null;
       if (!controller.signal.aborted) setPending(false);
@@ -100,8 +103,79 @@ export function Login({ open, notice, theme, setTheme }: {
           <Field label="Senha" name="password" type="password" autoComplete="current-password" maxLength={512} required />
           <Field label="Código TOTP" hint="Se ativado na sua conta" name="otp" inputMode="numeric"
             autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} />
+          <details>
+            <summary>Primeiro acesso</summary>
+            <Field label="Código de ativação" hint="Use o código entregue na instalação."
+              name="activation_code" type="password" autoComplete="off" maxLength={64} />
+          </details>
           {error && <Notice tone="danger">{error}</Notice>}
           <Button type="submit" tone="primary" busy={pending}>{pending ? "Entrando…" : "Entrar"}</Button>
+        </fieldset>
+      </form>
+    </section>
+  </main>;
+}
+
+export function InitialPassword({ session, open, expire, signOut, theme, setTheme }: {
+  session: Session; open: (session: Session) => void; expire: () => void; signOut: () => Promise<void>;
+  theme: Theme; setTheme: (theme: Theme) => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (active.current) return;
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const password = String(values.get("password") ?? "");
+    if (password !== values.get("confirm_password")) {
+      setError("As senhas informadas precisam ser iguais.");
+      return;
+    }
+    const length = new TextEncoder().encode(password).length;
+    if (length < 15 || length > 256) {
+      setError("A nova senha deve ter de 15 a 256 bytes.");
+      return;
+    }
+    const controller = new AbortController();
+    active.current = controller;
+    setError("");
+    setPending(true);
+    try {
+      const updated = await request<Session>("/auth/initial-password", {
+        token: session.access_token, method: "POST", signal: controller.signal, body: { password },
+      });
+      if (!controller.signal.aborted) open(updated);
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      if (failure instanceof APIError && failure.status === 401) {
+        expire();
+      } else {
+        setError(errorMessage(failure));
+      }
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) setPending(false);
+    }
+  }
+
+  return <main className="v2-login">
+    <section className="v2-login-card stack" aria-labelledby="initial-password-title">
+      <header><Brand /><ThemeControl theme={theme} onChange={setTheme} /></header>
+      <h1 id="initial-password-title">Troque a senha inicial</h1>
+      <p>Defina a senha do administrador para liberar o console.</p>
+      <form onSubmit={submit} aria-busy={pending}>
+        <fieldset className="stack" disabled={pending}>
+          <Field label="Nova senha" name="password" type="password" autoComplete="new-password"
+            hint="Use uma frase-senha longa. O mínimo é 15 bytes." maxLength={256} required />
+          <Field label="Confirme a nova senha" name="confirm_password" type="password" autoComplete="new-password"
+            maxLength={256} required />
+          {error && <Notice tone="danger">{error}</Notice>}
+          <Button type="submit" tone="primary" busy={pending}>{pending ? "Salvando…" : "Alterar senha"}</Button>
+          <Button type="button" onClick={() => void signOut()}>Sair</Button>
         </fieldset>
       </form>
     </section>
