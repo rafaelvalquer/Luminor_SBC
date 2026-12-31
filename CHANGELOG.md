@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## Em desenvolvimento · acesso administrativo e suporte
+
+- Adiciona ativação de administrador no Console 2.0 com senha inicial, origem aprovada e troca obrigatória antes de acessar os recursos administrativos.
+- Adiciona autenticação SSH de suporte com desafio de sessão, verificador offline no SBC, aplicativo Windows e portal para a equipe. A distribuição assinada e o Netlify de produção seguem em homologação. [Operação e evidências](docs/installation/luminor-support-access.md)
+
 ## v0.1.0 · correções em homologação
 
 A candidata `43a924bf` reúne os pacotes de instalação e recuperação para Debian 13 amd64, os SBOMs e os avisos de licenciamento conferidos. A publicação depende do aceite do cenário combinado da P5 e do relatório final. [Manifesto e hashes](docs/installation/v0.1.0-qualification-report.md#composição-43a924bf-com-opensips-3611) · [Pacote de recuperação](docs/installation/unified-debian13.md#pacote-de-recuperação-do-bundle-43a924bf) · [Condições de aceite](docs/installation/v0.1.0-qualification-report.md#condições-de-aceite-da-candidata)

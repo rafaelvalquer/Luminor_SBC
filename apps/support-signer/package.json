@@ -1,0 +1,19 @@
+{
+  "name": "@luminor/support-signer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "@aws-sdk/client-kms": "3.1200.0",
+    "@aws-sdk/client-s3": "3.1200.0",
+    "@aws-sdk/s3-request-presigner": "3.1200.0",
+    "jose": "6.3.1"
+  }
+}

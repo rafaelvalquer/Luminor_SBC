@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A frente de acesso na integração do Console implementa o primeiro acesso HTTPS na rede de gestão, a troca obrigatória da senha inicial, o suporte SSH por contrachave e as ferramentas Windows e Netlify. PostgreSQL 17.12 e o OpenSSH Debian 13 isolado passaram os controles de ativação e de sessão. A homologação de um pacote novo em VM completa, o instalador assinado com TPM ou smart card e o portal de produção seguem pendentes de suas etapas de distribuição. [Procedimentos e evidências](docs/installation/luminor-support-access.md)
+
 A Hostinger serve o Console 2.0 do Alpha `4803a120` sobre os pacotes Debian de `43a924bf`. A instalação limpa, a ida e o retorno passaram no Ryzen. Na VPS passaram login, inventário, logout e a chamada PCMA final pelo WireGuard. A distribuição unificada de homologação e o pacote de recuperação têm manifesto próprio. [Pacote e provas](docs/development/console-v2/operacao.md#distribuição-integrada-do-merge-4803a120)
 
 A branch `codex/console-v2-integrado` combina o Console 2.0 de `7cb6e7e0` com a integração do SBC em `d9fafd62`. Os dois builds passaram e os 21 arquivos estáticos resultantes conferiram byte a byte com o pacote administrativo já verificado. As entradas dos testes de navegador permanecem idênticas às da integração anterior. [Operação do Console](docs/development/console-v2/operacao.md)

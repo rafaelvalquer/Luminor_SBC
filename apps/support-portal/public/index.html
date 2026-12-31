@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Suporte Luminor</title>
+    <link rel="stylesheet" href="/portal.css">
+    <script type="module" src="/portal.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Suporte Luminor</h1>
+        <button type="button" id="logout" class="secondary" hidden>Sair</button>
+      </header>
+
+      <section id="login" hidden>
+        <p>Entre com sua conta Luminor para gerar a contrachave ou baixar a ferramenta offline.</p>
+        <a class="button" href="/api/support/login">Entrar com a conta Luminor</a>
+      </section>
+
+      <section id="workspace" hidden>
+        <h2>Contrachave SSH</h2>
+        <form id="response-form">
+          <label for="challenge">Desafio SSH</label>
+          <textarea id="challenge" required maxlength="128" rows="3" spellcheck="false" autocomplete="off"
+            autocapitalize="off" aria-describedby="challenge-hint"></textarea>
+          <p id="challenge-hint">Cole o bloco LSC1 da sua sessão SSH com a chave de host já verificada.</p>
+          <dl id="target" hidden>
+            <dt>Impressão digital do SBC</dt>
+            <dd id="fingerprint"></dd>
+            <dt>Referência no SSH</dt>
+            <dd id="reference"></dd>
+          </dl>
+          <label class="check" for="confirm-target">
+            <input id="confirm-target" type="checkbox" required>
+            Conferi o equipamento e gerei o desafio na minha sessão SSH.
+          </label>
+          <button type="submit" id="generate">Gerar contrachave</button>
+        </form>
+
+        <div id="result" hidden>
+          <label for="response">Contrachave</label>
+          <textarea id="response" rows="5" readonly spellcheck="false" autocomplete="off"
+            aria-describedby="response-hint"></textarea>
+          <p id="response-hint">Cole a contrachave na mesma sessão SSH antes de ela expirar.</p>
+          <button type="button" id="copy" class="secondary">Copiar contrachave</button>
+        </div>
+
+        <section id="installer">
+          <h2>Ferramenta offline</h2>
+          <button type="button" id="download" class="secondary">Baixar instalador Windows</button>
+          <p id="digest" hidden></p>
+        </section>
+      </section>
+
+      <p id="status" role="status" aria-live="polite"></p>
+      <noscript>Ative o JavaScript para usar o portal.</noscript>
+    </main>
+  </body>
+</html>

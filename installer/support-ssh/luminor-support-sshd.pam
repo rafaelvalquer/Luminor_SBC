@@ -1,0 +1,6 @@
+#%PAM-1.0
+auth requisite /usr/local/libexec/pam_luminor_support.so
+account required pam_nologin.so
+@include common-account
+session required pam_loginuid.so
+@include common-session

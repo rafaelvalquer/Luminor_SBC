@@ -1,0 +1,12 @@
+# Inserir no fim da configuração efetiva e substituir a rede de exemplo.
+# UsePAM yes deve estar definido no contexto global.
+Match User root Address 192.0.2.0/24
+    PermitRootLogin yes
+    PasswordAuthentication no
+    PubkeyAuthentication no
+    KbdInteractiveAuthentication yes
+    AuthenticationMethods keyboard-interactive:pam
+    PAMServiceName luminor-support-sshd
+
+Match User root
+    PermitRootLogin no

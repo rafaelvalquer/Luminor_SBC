@@ -1,0 +1,100 @@
+:root {
+  color-scheme: light dark;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  --background: light-dark(#edf2f6, #10171d);
+  --surface: light-dark(#fff, #182128);
+  --text: light-dark(#13242c, #eef4f6);
+  --muted: light-dark(#465e67, #b2c2c9);
+  --border: light-dark(#bacad0, #4d636c);
+  --primary: light-dark(#116351, #8edbc4);
+  --on-primary: light-dark(#fff, #102720);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  padding: clamp(1rem, 5vw, 4rem);
+  background: var(--background);
+  color: var(--text);
+}
+
+main {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: clamp(1.25rem, 4vw, 2.25rem);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+h1, h2, p { margin: 0 0 0.75rem; }
+h1 { margin-bottom: 0; font-size: 1.75rem; }
+h2 { font-size: 1.2rem; }
+p { color: var(--muted); line-height: 1.5; }
+label { display: block; margin-bottom: 0.5rem; font-weight: 600; }
+textarea {
+  display: block;
+  width: 100%;
+  padding: 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--background);
+  color: var(--text);
+  resize: vertical;
+  font: 0.92rem/1.5 ui-monospace, Consolas, monospace;
+  margin-bottom: 0.5rem;
+}
+
+.check {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  margin: 1rem 0;
+  font-weight: 400;
+}
+
+button, .button {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: var(--primary);
+  color: var(--on-primary);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button:disabled { cursor: wait; opacity: 0.65; }
+.secondary { border-color: var(--border); background: transparent; color: var(--text); }
+:focus-visible { outline: 0.2rem solid var(--primary); outline-offset: 0.18rem; }
+#result, #installer { margin-top: 1.5rem; }
+#installer { border-top: 1px solid var(--border); padding-top: 1.5rem; }
+#digest { margin-top: 0.6rem; overflow-wrap: anywhere; }
+#status { margin: 1rem 0 0; }
+#status:empty { display: none; }
+
+#target {
+  padding: 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+#target dt { margin-bottom: 0.2rem; color: var(--muted); }
+#target dd {
+  margin: 0 0 0.65rem;
+  font-family: ui-monospace, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+#target dd:last-child { margin-bottom: 0; }
