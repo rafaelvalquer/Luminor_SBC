@@ -901,11 +901,32 @@ c2000. O maior pico de entrada por milissegundo não acompanha o
 aumento observado na espera. A comparação não isola a causa dessa
 espera, pois as cargas e as janelas são diferentes.
 
-O SIPp ficou sete quadros abaixo do esperado em três pernas. Nos
-relays afetados, os registros finais indicaram 10.000 pacotes por
-direção em cada sessão e zero erros. A localização dos quadros
-faltantes depende do vínculo entre o fio e o receptor. O replay
-integral já foi iniciado e os 2.400 permanecem vedados pelo gate.
+O SIPp ficou sete quadros abaixo do esperado em três pernas. A
+correlação pelo sidecar SIP/NG manifestado ligou cada registro SIPp
+ao BYE dessa perna e ao DELETE NG. O relay registrou 10.000 pacotes
+na entrada e na saída, zero erros e contadores por SSRC concordantes
+nas três direções.
+
+| Perna de recepção | Direção | BYE relativo à janela | Quadros SIPp |
+| --- | --- | ---: | ---: |
+| UAC shard 1 | Volta | +271,895 s | 9.999 |
+| UAC shard 3 | Volta | +302,003 s | 9.996 |
+| UAS shard 3 | Ida | +271,964 s | 9.998 |
+
+A correlação usou os BYEs do replay monotônico, o mapa original de
+sessões e os pares requisição/resposta de DELETE. O tempo relativo
+é o primeiro BYE no relógio civil menos o início da sustentação,
+somado ao intervalo monotônico entre o primeiro BYE e o da perna.
+O intervalo entre o primeiro BYE e o ACK do DELETE concordou nos
+dois relógios com diferença inferior a 2 ms. A diferença de quadros
+aparece entre a contabilização de egresso e a contagem do SIPp.
+O replay integral está em execução e os 2.400 permanecem vedados.
+
+Reproduza o vínculo com [audit_g729_sipp_delete_binding.py](../profiling/audit_g729_sipp_delete_binding.py),
+usando o diretório da rodada c2000 e `PYTHONPATH` apontando para
+`research/performance-lab-v3/candidate` do checkout `2fd4106b`.
+O verificador usa os manifestos, o sidecar SIP/NG e os logs SIPp.
+[Relatório agregado](ryzen-g729-c2000-sipp-delete-binding.json)
 
 Para reproduzir o pareamento com os brutos privados, use
 `PYTHONPATH` apontando para `benchmarks/capacity-cps10/generator` da

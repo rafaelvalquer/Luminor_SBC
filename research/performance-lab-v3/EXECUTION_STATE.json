@@ -1,4 +1,22 @@
 {
+    "g729_c2000_sipp_to_ng_delete_binding": {
+      "aggregate_report": "results/ryzen-g729-c2000-sipp-delete-binding.json",
+      "aggregate_report_sha256": "229abe0ed3dff65c9539e4c28f8d73ef14e83ae9e3783b9f91a65b65ce3b21fc",
+      "control_monotonic_sha256": "68364123856073fa57941451c9d9d85d25f28c376eca65c28ec6f9ec989b894e",
+      "bound_ng_operations": 15156,
+      "bound_bye_legs": 10104,
+      "affected_legs": [
+        {"role": "uac", "shard": 1, "direction": "reverse", "bye_relative_s": 271.895492, "rtp_rx": 9999,
+         "sipp_log_sha256": "651321e4b8d6c075101ea588ed4b3d64619c2a423c6ef937a83364a9d3ff7c56"},
+        {"role": "uac", "shard": 3, "direction": "reverse", "bye_relative_s": 302.002902, "rtp_rx": 9996,
+         "sipp_log_sha256": "fa2c000dd37eaab3f05007dbe7bf20a7d722a5893e1620197041b27c83fa90dc"},
+        {"role": "uas", "shard": 3, "direction": "forward", "bye_relative_s": 271.964161, "rtp_rx": 9998,
+         "sipp_log_sha256": "edb8df51efa6515884bab667e7a496f486b1646e9fedc2373a61e2ccd05159f8"}
+      ],
+      "rtp_packets_ingress_per_affected_leg": 10000,
+      "rtp_packets_egress_per_affected_leg": 10000,
+      "rtp_relay_errors": 0
+    },
     "g729_c2000_rtp_backlog_and_c1860_refinement": {
       "diagnostic": "results/ryzen-g729-c2000-rtp-backlog.json",
       "diagnostic_sha256": "7a235d2cb628c23d2aa915a437ac2a0251e5c917569841feb547c4c92668e891",

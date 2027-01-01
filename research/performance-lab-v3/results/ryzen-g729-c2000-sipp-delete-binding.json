@@ -1,0 +1,70 @@
+{
+  "scope": "g729_sipp_delete_binding",
+  "inputs_sha256": {
+    "bridge/manifest.sha256": "c09cc3d6c6d3dceda544da69cb1583cbb637195b97ffd46f27ddc835a7f95030",
+    "bridge/result.json": "a920b6bedd6f7a899e955ae204b7fcffbfac1a1d3ec79bdea42a7dd44c626499",
+    "bridge/uac_0_rtp_rx.log": "40830dc2cdafe83940e933c0e7c836b536c30d862340c40826c05e42d59d3b4e",
+    "bridge/uac_1_rtp_rx.log": "651321e4b8d6c075101ea588ed4b3d64619c2a423c6ef937a83364a9d3ff7c56",
+    "bridge/uac_2_rtp_rx.log": "e7f15bb2249383f87fe97227ce3f5793c629d1bcb66b62bfaa0997681f873c80",
+    "bridge/uac_3_rtp_rx.log": "fa2c000dd37eaab3f05007dbe7bf20a7d722a5893e1620197041b27c83fa90dc",
+    "bridge/uas_0_rtp_rx.log": "af9f549e7883db38191ced0cc2d906bbe1ff422a7ae03ccff93c1c60e30f8c66",
+    "bridge/uas_1_rtp_rx.log": "d828d697bd6a9b27324e9b799c3019fda67781f0a2c13b1a367935460cc20b74",
+    "bridge/uas_2_rtp_rx.log": "843196d28b323d1c6f9fdb236cb832582aa9e7d39e1464d8093deaf87c47766c",
+    "bridge/uas_3_rtp_rx.log": "edb8df51efa6515884bab667e7a496f486b1646e9fedc2373a61e2ccd05159f8",
+    "clock-control/protocol-report.json": "bcc31d4cdecf7e3005b55e8a8c267f7682087f823ac45ce69af84469ca2f1b06",
+    "clock-control/monotonic.bin": "68364123856073fa57941451c9d9d85d25f28c376eca65c28ec6f9ec989b894e"
+  },
+  "relative_time_basis": "first_bye_wall_minus_sustained_start_plus_monotonic_leg_offset",
+  "expected_application_packets": 10000,
+  "udp_receive_buffer_errors": 0,
+  "divergent_legs": [
+    {
+      "alias": "uac_1",
+      "shard": 1,
+      "direction": "reverse",
+      "first_bye_relative_s": 271.895492,
+      "leg_bye_after_first_monotonic_ms": 0.0,
+      "leg_bye_relative_s": 271.895492,
+      "ng_delete_request_after_first_bye_ms": 11.829,
+      "ng_delete_ack_after_first_bye_ms": 67.739,
+      "relay_ingress": 10000,
+      "relay_egress": 10000,
+      "relay_ingress_errors": 0,
+      "relay_egress_errors": 0,
+      "relay_ssrc_counters_equal": true,
+      "application_received": 9999
+    },
+    {
+      "alias": "uac_3",
+      "shard": 3,
+      "direction": "reverse",
+      "first_bye_relative_s": 302.002902,
+      "leg_bye_after_first_monotonic_ms": 0.0,
+      "leg_bye_relative_s": 302.002902,
+      "ng_delete_request_after_first_bye_ms": 0.585,
+      "ng_delete_ack_after_first_bye_ms": 36.607,
+      "relay_ingress": 10000,
+      "relay_egress": 10000,
+      "relay_ingress_errors": 0,
+      "relay_egress_errors": 0,
+      "relay_ssrc_counters_equal": true,
+      "application_received": 9996
+    },
+    {
+      "alias": "uas_3",
+      "shard": 3,
+      "direction": "forward",
+      "first_bye_relative_s": 271.958332,
+      "leg_bye_after_first_monotonic_ms": 5.829,
+      "leg_bye_relative_s": 271.964161,
+      "ng_delete_request_after_first_bye_ms": 10.99,
+      "ng_delete_ack_after_first_bye_ms": 14.816,
+      "relay_ingress": 10000,
+      "relay_egress": 10000,
+      "relay_ingress_errors": 0,
+      "relay_egress_errors": 0,
+      "relay_ssrc_counters_equal": true,
+      "application_received": 9998
+    }
+  ]
+}
