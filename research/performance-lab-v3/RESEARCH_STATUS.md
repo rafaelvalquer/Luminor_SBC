@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+A criação do arquivo ext4 de 44 GiB em E: começou depois da liberação das VMs. O formatador ficou em espera de I/O sem avançar após 4.096 bytes de escrita contabilizados. O pedido de encerramento foi enviado somente ao mkfs do arquivo novo, que ainda mantém a trava. Nenhuma rodada c1720 foi iniciada. Um destino dedicado em E: para captura gzip, sem arquivo de bloco intermediário, está preparado para o novo preflight quando a distribuição e a trava forem liberadas.
+
 A regressão funcional Debian da RC.1 confirmou instalação, ativação e remoção do pacote 0.1.0+rc1lab.2c57e292 em VM sem NIC. O QEMU e o exercício interno encerraram com código 0. O controlador passou em duas gerações com publicação e rollback via systemd. O resultado encerra a prova funcional do pacote e não mede capacidade. O WSL respondeu após um timeout ao iniciar a preparação E:. A primeira tentativa não criou o arquivo. A sessão 63744 aguarda a bancada para criar o volume de evidências.
 
 O refinamento G.729 RC.1 c1720/300 s a 10 CAPS passou em 41 testes WSL e nas guardas dos lançadores. São quatro instâncias, com 430 chamadas e reserva de 108 por instância, em pools disjuntos de 24000 a 32607. O perfil usa a captura convencional, o mesmo SIPp e as duas auditorias do c1640, sem tracefs. O preflight interrompeu antes de qualquer chamada porque a reserva de 34.048.000.000 bytes excedia o espaço em C:. A preparação de um novo volume de evidências em E: aguarda o fim das VMs na sessão 65153.
