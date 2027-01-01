@@ -53,6 +53,9 @@ done
 
 root=/opt/luminor/sbc/alpha
 previous=$(readlink -- "$root/current") || die 'a atualização requer uma revisão Alpha ativa'
+if [[ ${LUMINOR_ALPHA_UPGRADE_FROM+x} && $previous != "$LUMINOR_ALPHA_UPGRADE_FROM" ]]; then
+    die 'a revisão Alpha ativa mudou durante a preparação da atualização'
+fi
 [[ $previous =~ ^releases/[0-9a-f]{40}$ && -d $root/$previous &&
    $(realpath -e -- "$root/$previous") == "$root/$previous" ]] ||
     die 'a revisão Alpha atual não usa o caminho canônico'

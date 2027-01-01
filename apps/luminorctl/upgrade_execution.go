@@ -104,15 +104,15 @@ func executeAlphaUpgrade(ctx context.Context, out io.Writer, asJSON bool, direct
 	return nil
 }
 
-func alphaUpgradeExecutor() (string, error) {
+func alphaUpgradeExecutor() (string, string, error) {
 	const root = "/opt/luminor/sbc/alpha"
 	link, err := os.Readlink(filepath.Join(root, "current"))
 	if err != nil {
-		return "", errAlphaUpgradeUnavailable
+		return "", "", errAlphaUpgradeUnavailable
 	}
 	revision, ok := strings.CutPrefix(link, "releases/")
 	if !ok || !backupRevision.MatchString(revision) {
-		return "", errAlphaUpgradeUnavailable
+		return "", "", errAlphaUpgradeUnavailable
 	}
 	directory := filepath.Join(root, link, "installer")
 	parent, err := os.Lstat(directory)
@@ -122,29 +122,25 @@ func alphaUpgradeExecutor() (string, error) {
 		parent, err = os.Lstat(directory)
 	}
 	if err != nil || !parent.IsDir() || !ownedBundleParent(parent) {
-		return "", errAlphaUpgradeUnavailable
+		return "", "", errAlphaUpgradeUnavailable
 	}
 	// Check the path from the host root so a writable ancestor or a second
 	// symlink cannot redirect execution to a different script.
 	for path := filepath.Dir(directory); path != "/"; path = filepath.Dir(path) {
 		info, err := os.Lstat(path)
 		if err != nil || !info.IsDir() || !ownedBundleParent(info) {
-			return "", errAlphaUpgradeUnavailable
+			return "", "", errAlphaUpgradeUnavailable
 		}
 	}
 	helper := filepath.Join(directory, "upgrade-alpha.sh")
 	info, err := os.Lstat(helper)
 	if err != nil || !info.Mode().IsRegular() || !ownedBundleParent(info) {
-		return "", errAlphaUpgradeUnavailable
+		return "", "", errAlphaUpgradeUnavailable
 	}
-	return helper, nil
+	return helper, link, nil
 }
 
 func runAlphaUpgrade(ctx context.Context, directory string, digest [sha256.Size]byte) error {
-	helper, err := alphaUpgradeExecutor()
-	if err != nil {
-		return err
-	}
 	stage, err := os.MkdirTemp("/run", "luminor-upgrade-alpha-")
 	if err != nil {
 		return errors.New("não foi possível preparar o diretório privado da atualização Alpha")
@@ -156,8 +152,12 @@ func runAlphaUpgrade(ctx context.Context, directory string, digest [sha256.Size]
 	if _, err := verifyUpgradeReleaseTo(ctx, directory, digest, stage); err != nil {
 		return err
 	}
+	helper, active, err := alphaUpgradeExecutor()
+	if err != nil {
+		return err
+	}
 	command := exec.Command("/usr/bin/bash", "--", helper, stage)
 	command.Dir = "/"
-	command.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C.UTF-8"}
+	command.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C.UTF-8", "LUMINOR_ALPHA_UPGRADE_FROM=" + active}
 	return runRecoveryProcess(ctx, command)
 }
