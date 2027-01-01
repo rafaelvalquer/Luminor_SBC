@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| Bridge 1×4 c1000/120 s no Ryzen, 10 CAPS | ADJUDICAÇÃO DERIVADA PASS | 12 critérios de prova nos laudos arquivados, 2.252 chamadas e p99 RTP direcional de até 0,810 ms. Invalidação convencional preservada. [Laudo](results/ryzen-bridge-c1000-historical-control.json) |
 | G.729 4×1 c2000/300 s, API CPU 6, 10 CAPS | EM EXECUÇÃO | Gate e preflight aprovados. Sessão 87813, rodada `20270101-091123`. Recepção exata e replay integral após drenagem. |
 | G.729 4×1 c1720/300 s, API na CPU 6 versus compartilhada | PASS EXPERIMENTAL CPU 6 | CPU 6 elegível; controle FAIL por latência RTP. Ambos os braços tiveram 4.772 chamadas e recepção exata. Custo por pacote −1,24%, sob o mesmo orçamento. [Vínculo e hash do laudo](EXECUTION_STATE.json) |
 | G.729 4×1 c2400/300 ou 600 s, API CPU 6 e SIPp exato | PREPARADO OFFLINE | 130 regressões, 11 testes de admissão e laudo, duas janelas com preflight sem tráfego. Carga condicionada ao c2000 integral. [Reprodução](candidate/README.md#g729-c2400-com-recepção-exata) |

@@ -1,5 +1,24 @@
 # Engine experimental do laboratório
 
+## Adjudicação do controle Bridge c1000
+
+O [patch da adjudicação](bridge-c1000-historical-adjudication.patch)
+adiciona o verificador e seus testes ao checkout da revisão
+`daaa71333d08a1213b43edf86da5034e1adfc8d2`. Seu SHA-256 é
+`2573525e5a58ed2b62a7459c5274a8be501858d66df6bb1eb4a5884bc1b3a67d`.
+A revisão testada é `0732bf9b0b5d956a361fcfdd22428099e6c737de`.
+
+```bash
+python3 -B research/performance-lab-v3/capacity/adjudicate_bridge_c1000_control.py \
+    "$archive_bridge_1x4_c1000"
+```
+
+Informe o diretório dos laudos preservados da rodada
+`bridge-c1000-w120-i1-20261228-150931-9867f9c779`. O verificador
+confere os hashes registrados, refaz os critérios com os dados
+arquivados e preserva o veredito bruto. O arquivo agregado não inclui
+sinalização nem mídia. [Laudo](../results/ryzen-bridge-c1000-historical-control.json)
+
 ## G.729 c2400 com recepção exata
 
 O [patch c2400](g729-rc1-c2400-exact-receive.patch) aplica-se sobre

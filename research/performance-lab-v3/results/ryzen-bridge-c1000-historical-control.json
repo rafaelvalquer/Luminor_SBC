@@ -1,0 +1,112 @@
+{
+  "scope": "historical_bridge_control_adjudication",
+  "status": "PASS",
+  "capacity_eligible": false,
+  "recorded_classification": "INVALID_MEASUREMENT",
+  "recorded_order_error": "ciclo NG incompleto, repetido ou com mudança de daemon",
+  "inputs_sha256": {
+    "bridge/manifest.sha256": "74bfeb06f3647a5adf5748360f8f63ee5379780435ee1d417d3426253e7b4710",
+    "bridge/result.json": "44608c5cf683cf3cba7ea66f91d43ba6f9ba10e90388566b4b80bbd50ccbee35",
+    "clock-supplemental.json": "d6d650cf7b3d424d0f804eceaf3c71026735f1a19f829a3f9974251b2f517eeb",
+    "clock-control/protocol-report.json": "08166dd8d222a2a4b7e01443b6e0ffc0109421c1b9b999d3694ccdc6a20f14f5",
+    "launch-profile.json": "89352d3dfbe49f151688cbf3eac5758ff837cffac3bf11a16458ebf1b32c2c91",
+    "environment.txt": "0a6d61468a1d8d7e76536bd7610b4a1166294a6f44dc3677a9a543e21a3c86a7",
+    "host-observations.tsv": "7bc1dd73fa0ef768a148343f7fd6895e1a776341da0b13499ead1c7568632bc2",
+    "wire/manifest.sha256": "b8a5c44db730e95c332919d3d0874e60e4a9142fa07901721799cceeb4d392c6"
+  },
+  "pcaps_revalidated": false,
+  "criteria": {
+    "original_capture_binding": "PASS",
+    "sip_ng_order": "PASS",
+    "cdr_origins": "PASS",
+    "drain": "PASS",
+    "delete_counters": "PASS",
+    "rtp_headers": "PASS",
+    "rtp_payload_samples": "PASS",
+    "rtp_payload_flow_p95": "PASS",
+    "daemon_counters": "PASS",
+    "measurement": "PASS",
+    "rtp_directional_p99": "PASS",
+    "host_coverage": "PASS"
+  },
+  "measurement_reason": null,
+  "ng_counter_errors": [],
+  "configuration": {
+    "machine": "ryzen-docker-wsl2",
+    "revision": "0b9acc60569177a1876ccb5e27100c6293b3ed57",
+    "kernel": "6.6.87.2-microsoft-standard-WSL2",
+    "sbc_cpus": [
+      16,
+      18,
+      20,
+      22
+    ],
+    "generator_cpus": [
+      24,
+      26,
+      28,
+      30
+    ],
+    "shards": 8,
+    "instances": 1,
+    "requested_calls": 1000,
+    "duration_s": 120
+  },
+  "metrics": {
+    "completed_calls": 2252,
+    "active_avg": 1001.033,
+    "caps": 10.0,
+    "sip_p99_monotonic_ms": {
+      "inbound": 11.138937,
+      "outbound": 0.725426
+    },
+    "rtp_header_records": 45040002,
+    "recuts": [
+      {
+        "capture": "rtp_sample.pcap",
+        "sha256": "6d3a44d113cc6e31a2d9d70fb1528fe3c926d69a44d52002f4caeb5f548bb0e6",
+        "p99_ms": {
+          "forward": 0.359,
+          "reverse": 0.81
+        },
+        "p95_flow": {
+          "status": "PASS",
+          "threshold_ms": 5,
+          "evaluated_ssrcs": 2009,
+          "ssrcs_with_p95_above_5ms": 0,
+          "violations": []
+        }
+      },
+      {
+        "capture": "rtp_sample_2.pcap",
+        "sha256": "d1378a5b89a00712c8cafcea1943502fafd9c40c0f1c2e9c2ee8f0b3f7a996fe",
+        "p99_ms": {
+          "forward": 0.18,
+          "reverse": 0.351
+        },
+        "p95_flow": {
+          "status": "PASS",
+          "threshold_ms": 5,
+          "evaluated_ssrcs": 2010,
+          "ssrcs_with_p95_above_5ms": 0,
+          "violations": []
+        }
+      },
+      {
+        "capture": "rtp_sample_3.pcap",
+        "sha256": "e4e31b9e993b7f0bfa1a1066bcc39db958cd87cef34c76c81b382b703348fbce",
+        "p99_ms": {
+          "forward": 0.311,
+          "reverse": 0.646
+        },
+        "p95_flow": {
+          "status": "PASS",
+          "threshold_ms": 5,
+          "evaluated_ssrcs": 2008,
+          "ssrcs_with_p95_above_5ms": 0,
+          "violations": []
+        }
+      }
+    ]
+  }
+}

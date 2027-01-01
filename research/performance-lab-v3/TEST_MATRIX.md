@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Bridge 1×4 c1000/120 s a 10 CAPS: PASS nos 12 critérios da adjudicação histórica. p99 RTP direcional máximo de 0,810 ms e zero fluxos com p95 acima do limite. Resultado convencional inválido preservado, com comparação automática de capacidade inelegível. [Laudo](results/ryzen-bridge-c1000-historical-control.json)
+
 G.729 4×1 c1720/300 s, 10 CAPS no Ryzen: PASS experimental com API na CPU 6, p99 RTP de até 4,234 ms. Braço compartilhado FAIL nos gates de recortes e p95 por fluxo. Recepção por chamada, SIP/NG, drenagem e CDR passaram nos dois. C2000/300 s na CPU 6 passou no preflight e iniciou na sessão 87813. [Vínculo e hash do laudo](EXECUTION_STATE.json)
 
 G.729 4×1 c2400 a 10 CAPS: PASS offline em 130 regressões e no preflight dos insumos e portas por 300 e 600 s. Gate de subida confirmado em 11 testes conjuntos de laudo e admissão. Comparação em carga aguarda uma rodada c2000 aprovada durante toda a janela. [Reprodução](candidate/README.md#g729-c2400-com-recepção-exata)

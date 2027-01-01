@@ -156,7 +156,7 @@ Foram 45.040.002 registros RTP por braço. O controle conciliou os CDRs, passou 
 
 Os binários OpenSIPS e RTPengine tiveram os mesmos SHA-256 do legado Ryzen c2000 em 3dc39222. A procedência do controle está preservada. As diferenças de comparação com aquele relatório estão nos serviços, na versão e na composição do gerador e nos gates de captura e qualidade. [Referência bruta](https://github.com/rafaelvalquer/Luminor_SBC/blob/3dc39222/benchmarks/capacity-cps10/results/ryzen/bridge/c2000/w300-r1/result.json)
 
-O replay suplementar do 1×4 reconciliou 2.252 origens CDR, 45.040.002 registros RTP e 4.364 direções estáveis com zero perdas detectadas, duplicações ou reordenações. Os três recortes de payload passaram e o SIP p99 de ingresso no relógio monotônico foi de 11,139 ms. O resultado original permanece inválido pelo critério convencional SIP/NG. SHA-256 do replay `d6d650cf7b3d424d0f804eceaf3c71026735f1a19f829a3f9974251b2f517eeb`.
+O replay suplementar do 1×4 reconciliou 2.252 origens CDR, 45.040.002 registros RTP e 4.364 direções estáveis com zero perdas detectadas, duplicações ou reordenações. A adjudicação posterior conferiu os 12 critérios nos laudos vinculados aos artefatos. Os três recortes de payload passaram com p99 RTP direcional de até 0,810 ms e zero p95 por fluxo acima de 5 ms. O SIP p99 monotônico de ingresso foi de 11,139 ms. O resultado bruto permanece inválido pelo critério convencional SIP/NG. O laudo derivado mantém a rodada fora da comparação automática de capacidade. [Laudo e hashes](ryzen-bridge-c1000-historical-control.json)
 
 A auditoria independente do 4×1 aprovou os 45.040.002 registros RTP na continuidade por cabeçalho, o balanço dos DELETEs e a integridade dos payloads amostrais. A reprovação é de latência, em dois recortes com captura íntegra. SHA-256 da auditoria contínua `e91dc55b19e4f28d4eba84820769b9cb7c13c35fd23f470466688417915c26f1`. O 4×1 sai da disputa de Bridge em c1000 e acima nesta bancada. O 2×2 segue como referência de eficiência restrita a c688. [Checkpoint](../EXECUTION_STATE.json)
 
@@ -790,7 +790,8 @@ Reproduza o cruzamento com `PYTHONPATH` apontando para
 Passe o diretório da rodada e o `sched.json` arquivado ao
 [contador de cabeçalhos RTP](../profiling/bridge_ready_wait_headers.py).
 
-No PCMA c1248/150 s 2×2 com `nice 5`, o mesmo `NG ANSWER` e o mesmo
+No PCMA c1248/150 s 2×2 com `nice 5`, executado na revisão `f29122df`
+conforme o manifesto nativo, o mesmo `NG ANSWER` e o mesmo
 `SIP 200` do UAS foram vinculados por tupla e payload, com uma única
 ocorrência de cada datagrama em cada fonte. O coletor BPF registrou
 o NG 29,911 µs antes do SIP. Os dois PCAPs registraram NG 271 µs depois,
@@ -800,6 +801,11 @@ e o braço inelegível. Os maiores pontos com auditoria independente
 no Ryzen são PCMA c1000/120 s e PCMU c848/90 s, ambos 2×2 a 10 CAPS com
 SIPp 3.7.9. Os próximos pontos de refinamento úteis são PCMA c1120/120 s
 e PCMU c872/90 s, em rodadas separadas após a liberação da bancada.
+Os manifestos das cinco rodadas PCMA c1000, PCMA c1248 original e
+`nice 5`, PCMU c848 e PCMU c900 conferem com o mesmo SIPp 3.7.9.
+Os contadores finais dessas rodadas registram zero `RcvbufErrors`.
+Os laudos existentes comprovam o encaminhamento no fio e a mídia
+nos recortes. A contagem por aplicação receptora permanece pendente.
 [Vínculos e hashes](../EXECUTION_STATE.json)
 
 ### Recepção UDP do SIPp no Ryzen

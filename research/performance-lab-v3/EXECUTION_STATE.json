@@ -1,4 +1,21 @@
 {
+    "bridge_c1000_single_relay_derived_adjudication": {
+      "classification": "PASS_DERIVED_HISTORICAL_QUALITY",
+      "original_classification": "INVALID_MEASUREMENT",
+      "capacity_eligible": false,
+      "pcaps_revalidated": false,
+      "audit_revision": "0732bf9b0b5d956a361fcfdd22428099e6c737de",
+      "archive_patch_sha256": "2573525e5a58ed2b62a7459c5274a8be501858d66df6bb1eb4a5884bc1b3a67d",
+      "result": "results/ryzen-bridge-c1000-historical-control.json",
+      "result_sha256": "b281bbd6606c186a37dbfb4ab13e6aa899e2b502ead7dce3e501a837fe7de639",
+      "calls": 1000,
+      "window_s": 120,
+      "caps": 10,
+      "completed_calls": 2252,
+      "max_rtp_directional_p99_ms": 0.810,
+      "criteria_passed": 12,
+      "offline_tests": 22
+    },
     "g729_exact_rx_pair_and_c2000_launch": {
       "classification": "C1720_EXPERIMENTAL_PASS_C2000_RUNNING",
       "pair_tag": "20270101-080503",
@@ -2965,6 +2982,7 @@
   },
   "ryzen_pcma_c1248_cdr_priority_retest": {
     "classification": "INELIGIBLE_MONOTONIC_SIP_NG_ORDER_DIVERGENCE",
+    "executed_revision_from_native_inputs": "f29122df22bd3bc715884503fcc2ba0907943673",
     "conventional_replay_exit": 0,
     "monotonic_replay_exit": 1,
     "eligibility_exit": 2,

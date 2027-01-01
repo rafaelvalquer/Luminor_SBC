@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O controle Bridge c1000 1×4 foi reavaliado com os manifestos e replays arquivados. Os 12 critérios derivados passaram, com p99 RTP direcional de até 0,810 ms. O resultado original e a inelegibilidade para comparação automática de capacidade foram preservados. [Laudo](results/ryzen-bridge-c1000-historical-control.json)
+
 O laudo pareado aprovou o G.729 4×1 c1720/300 s a 10 CAPS com API na CPU 6. Foi o maior patamar experimental com recepção por aplicação comprovada. O braço com API compartilhada reprovou a latência RTP. C2000 iniciou na sessão 87813 após aprovação do gate. [Resultado e hashes](EXECUTION_STATE.json)
 
 O novo executor G.729 de c2400 está preparado com recepção exata e a topologia selada de quatro CPUs. O gate independente verifica simultaneidade c2000 e hashes do replay antes da subida. C2400 segue sem carga. [Revisão e preflight](EXECUTION_STATE.json)
