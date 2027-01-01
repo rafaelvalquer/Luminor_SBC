@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| Ryzen G.729 c1720/300 s, receptor SIPp 3.8.1 | FALHA DE QUALIFICAÇÃO | Drops UDP atribuídos aos sockets do SIPp por inode. Prova de entrega à aplicação pendente após corrigir ou trocar receptor. [Diagnóstico](results/CONSOLIDACAO-FINAL.md#recepção-udp-do-sipp-no-ryzen) |
 | Bridge 4×1 c1000/120 s, identificação passiva de TIDs | PREPARADO OFFLINE | 54 testes e preflight de insumos. Só tarefas do SBC no cgroup com identidade comprovada nos dois lados da espera. [Reprodução](candidate/README.md#atribuição-passiva-dos-tids-no-bridge) |
 | Bridge 4×1 c1000/120 s, sobreposição da espera dos pollers | DIAGNÓSTICO | Três relays com ingresso e nenhum egresso enquanto estavam prontos sem CPU. Outros relays ativos. Rodada inelegível por p99 RTP de 5,824 ms e falha da sonda. [Resultados](results/CONSOLIDACAO-FINAL.md#cruzamento-de-escalonamento-bridge-e-ordem-sipng-pcma) |
 | PCMA 2×2 c1248/150 s com nice 5, ordem SIP/NG | INCONCLUSIVO PARA CAPACIDADE | Datagrama NG registrado antes no coletor BPF e depois nos dois PCAPs. Divergência de ordem confirmada, rodada inelegível. [Resultados](results/CONSOLIDACAO-FINAL.md#cruzamento-de-escalonamento-bridge-e-ordem-sipng-pcma) |

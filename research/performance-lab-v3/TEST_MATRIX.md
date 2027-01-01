@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Qualificação do receptor G.729 do Ryzen: REPROVADA na aplicação SIPp. Dois inventários do braço CPU 6 localizaram o descarte em sockets do gerador. O replay de encaminhamento mantém seu escopo. C2000 suspenso antes da carga. [Diagnóstico](results/CONSOLIDACAO-FINAL.md#recepção-udp-do-sipp-no-ryzen)
+
 G.729 c1720/300 s, recorte corrigido e API compartilhada: PASS para cobertura do login e drenagem, INVALID_MEASUREMENT no resultado bruto com p99 RTP acima do limite. CPU 6 retomado na mesma rodada.
 
 Bridge c1000, inventário passivo de serviços: PASS em 54 testes Linux e no preflight. A atribuição a uma tarefa na bancada aguarda prova em carga. [Reprodução](candidate/README.md#atribuição-passiva-dos-tids-no-bridge)

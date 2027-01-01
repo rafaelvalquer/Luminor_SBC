@@ -801,3 +801,35 @@ no Ryzen são PCMA c1000/120 s e PCMU c848/90 s, ambos 2×2 a 10 CAPS com
 SIPp 3.7.9. Os próximos pontos de refinamento úteis são PCMA c1120/120 s
 e PCMU c872/90 s, em rodadas separadas após a liberação da bancada.
 [Vínculos e hashes](../EXECUTION_STATE.json)
+
+### Recepção UDP do SIPp no Ryzen
+
+No par G.729 c1720/300 s a 10 CAPS com recorte corrigido, o controle com API
+compartilhada teve p95 de fluxo acima de 5 ms em 3.442 de 3.448 direções
+no primeiro recorte. A cauda apareceu nas quatro instâncias. No segundo
+recorte, 310 direções excederam o limite, 309 na volta da NG 22253.
+O terceiro recorte teve zero direções acima do limite. A primeira
+janela RTP começou em +1,660 s, depois da consulta de CDR inicial, concluída
+em +0,412 s. O login medido ocorreu somente na janela central. Esses
+marcos não atribuem a primeira cauda ao canário.
+
+O braço CPU 6 foi observado em duas amostras de `/proc/PID/net/udp`,
+com cerca de dois segundos de intervalo. Os inodes de cada socket foram
+cruzados com os descritores dos oito processos SIPp e dos quatro RTPengines
+do mesmo namespace da rodada. O total de descartes na tabela soma
+somente os sockets que estavam abertos em cada amostra.
+
+| Amostra | Sockets SIPp | Sockets SIPp com descartes | Descartes SIPp | Sockets RTPengine | Descartes RTPengine |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 6.890 | 3.439 | 14.783.800 | 6.877 | 0 |
+| 2 | 6.887 | 3.437 | 14.770.703 | 6.879 | 0 |
+
+A troca de sockets ativos impede subtrair esses totais para obter uma
+taxa. O `RcvbufErrors` agregado do namespace foi de 51.409.823 no
+novo controle e de 98.199.995 na referência c1640/600 s. A atribuição
+por inode foi feita somente no c1720 CPU 6. Os replays existentes
+medem os pacotes nas fronteiras observadas e os contadores de
+encaminhamento do SBC. A entrega do áudio à aplicação SIPp ficou
+em aberto. A fila c2000 foi encerrada antes da carga, até qualificar
+o receptor com prova de consumo e comparação equivalente.
+[Vínculos da campanha](../EXECUTION_STATE.json)

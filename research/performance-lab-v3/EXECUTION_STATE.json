@@ -1,4 +1,34 @@
 {
+    "g729_sipp_udp_receive_qualification": {
+      "classification": "SIPP_RECEIVER_DROPS_ATTRIBUTED",
+      "run_tag": "20270101-072002",
+      "runtime_revision": "5e33f1c747915d581e1a2a6975cd806c1e50a034",
+      "sipp_processes": 8,
+      "rtpengine_processes": 4,
+      "maximum_observed_sipp_live_socket_drops": 14783800,
+      "snapshots": [
+        {
+          "sipp_udp_sockets": 6890,
+          "sipp_sockets_with_drops": 3439,
+          "sipp_live_socket_drops": 14783800,
+          "rtpengine_udp_sockets": 6877,
+          "rtpengine_socket_drops": 0
+        },
+        {
+          "sipp_udp_sockets": 6887,
+          "sipp_sockets_with_drops": 3437,
+          "sipp_live_socket_drops": 14770703,
+          "rtpengine_udp_sockets": 6879,
+          "rtpengine_socket_drops": 0
+        }
+      ],
+      "baseline_c1640_udp_rcvbuf_errors": 98199995,
+      "shared_c1720_udp_rcvbuf_errors": 51409823,
+      "end_to_end_receiver_qualified": false,
+      "c2000_queue_stopped": 18981,
+      "c2000_started": false,
+      "ongoing_pair_session": 6399
+    },
     "g729_corrected_pair_shared_terminal": {
       "classification": "SHARED_COMPLETE_MEDIA_GATE_FAILED_ISOLATED_RESUMED",
       "run_tag": "20270101-072002",
