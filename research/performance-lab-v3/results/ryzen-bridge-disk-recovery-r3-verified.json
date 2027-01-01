@@ -1,0 +1,58 @@
+{
+  "scope": "Ryzen Bridge 2x2 1000 chamadas, 10 CAPS, 120 s, dois recortes",
+  "method": "Compressão NTFS de resultados duplicados, referência git ls-tree idêntica e diretórios limpos antes e depois",
+  "recovery": {
+    "before_free_bytes": 413683712,
+    "after_free_bytes": 1830334464,
+    "files_removed": 0,
+    "copies": [
+      {
+        "checkout": "rc1-retain-invalid-capture",
+        "verified_sha256": 1028,
+        "observed_drive_free_delta_bytes": 176939008
+      },
+      {
+        "checkout": "rc1-g729-sipp-rx",
+        "verified_sha256": 1028,
+        "observed_drive_free_delta_bytes": 177336320
+      },
+      {
+        "checkout": "rc1-g729-sip-process-order",
+        "verified_sha256": 1028,
+        "observed_drive_free_delta_bytes": 176889856
+      },
+      {
+        "checkout": "rc1-g729-rx-exact",
+        "verified_sha256": 1028,
+        "observed_drive_free_delta_bytes": 177410048
+      },
+      {
+        "checkout": "rc1-g729-c2400-exact",
+        "verified_sha256": 1028,
+        "observed_drive_free_delta_bytes": 177475584
+      },
+      {
+        "checkout": "rc1-g729-c2000-sched-contract",
+        "verified_sha256": 1028,
+        "observed_drive_free_delta_bytes": 176828416
+      },
+      {
+        "checkout": "rc1-audit-throughput",
+        "verified_sha256": 1028,
+        "observed_drive_free_delta_bytes": 177418240
+      },
+      {
+        "checkout": "rc1-audit-markers",
+        "verified_sha256": 1028,
+        "observed_drive_free_delta_bytes": 177414144
+      }
+    ]
+  },
+  "preflight_c_free_bytes_before": 1828982784,
+  "preflight_c_free_bytes_after": 1828982784,
+  "preflight": "PASS",
+  "khomp_running": true,
+  "khomp_paused": false,
+  "new_load_started": false,
+  "previous_attempt": "d5231fc28b"
+}

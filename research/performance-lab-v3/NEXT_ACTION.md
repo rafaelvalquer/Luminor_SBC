@@ -1,5 +1,7 @@
 # Próxima ação
 
+Na próxima janela autorizada, confira novamente o espaço e a concorrência e execute o Bridge 2×2 c1000/120 s a 10 CAPS com dois recortes. O preflight pós-recuperação passou com 1.744 MiB livres em C: e Khomp ativo. Preserve a proteção de disco durante a rodada. [Evidência](results/ryzen-bridge-disk-recovery-r3-verified.json)
+
 Com janela autorizada, use o launcher do controle Bridge c1000 com as verificações antes da pausa e mantenha a proteção de disco durante os dois recortes. O preflight de 2×2 livre e fixado já foi exercitado sem pausar o Khomp. [Evidência](results/ryzen-bridge-before-khomp-pause-preflight.json)
 
 No Bridge 2×2 c1000 com dois recortes, preserve os horários de CDR e Console e correlacione o trace ao RTP. O pior recorte histórico acumulou 21.044 pares acima de 5 ms fora dessas janelas. Priorize o diagnóstico da espera e do serviço RTP na janela autorizada. [Evidência](results/ryzen-bridge-c1000-service-overlap.json)

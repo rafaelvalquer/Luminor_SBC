@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O C: voltou a 1.744 MiB livres por compressão NTFS reversível de oito cópias históricas. Conferiram 8.224 hashes. O preflight do Bridge 2×2 passou após a recuperação, com o Khomp ativo. A rodada d5231fc28b segue inválida e a repetição com dois recortes aguarda nova janela de pausa. [Evidência](../research/performance-lab-v3/results/ryzen-bridge-disk-recovery-r3-verified.json)
+
 A restauração do bundle privado do RC.1 c1640 recuperou o commit 2c57e292 e a árvore exata sobre o baseline 55daf2c. A reconstrução com Go 1.26.12, dpkg-deb 1.22.22 e os finais LF verificados em oito arquivos produziu o mesmo SHA-256 do pacote instalado na VM. Os hashes, a receita e o normalizador foram registrados. Resta medir a capacidade do pacote no SBC completo. [Evidência](../research/performance-lab-v3/results/rc1-c1640-source-bundle-reproducibility.json)
 
 O pacote RC.1 c1640 de laboratório foi conferido contra a cópia usada na VM e preservado em E: com SHA-256. Os 19 arquivos do manifesto interno e os relatórios de instalação, transição, rollback e purga passaram. O pacote contém o controlador e as unidades de laboratório. O runtime, as bibliotecas e a homologação da capacidade do pacote permanecem em seus escopos próprios. [Evidência](../research/performance-lab-v3/results/rc1-c1640-package-release-integrity.json)

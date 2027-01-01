@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Bridge 2×2 c1000/120 s com dois recortes | PASS do preflight pós-recuperação. 8.224 hashes conferidos e 1.744 MiB livres em C:. Nova carga pendente. [Evidência](results/ryzen-bridge-disk-recovery-r3-verified.json)
+
 RC.1 Debian 13 amd64 c1640 | PASS da restauração da fonte e da reconstrução byte a byte do pacote da VM. Bundle incremental com pré-requisito 55daf2c e oito arquivos normalizados para LF. Capacidade do pacote pendente. [Evidência](results/rc1-c1640-source-bundle-reproducibility.json)
 
 RC.1 Debian 13 amd64 c1640 | PASS da integridade do pacote usado na VM, 19 arquivos, prerm e três relatórios funcionais de instalação, transição, retorno 1×4 e purga. Medição da capacidade do pacote pendente. [Evidência](results/rc1-c1640-package-release-integrity.json)
