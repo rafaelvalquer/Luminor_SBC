@@ -454,9 +454,7 @@ test("editor integrado altera apenas o listener exclusivo e as opções de ingre
   await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
   await page.getByRole("button", { name: "Editar pbx", exact: true }).click();
   const edit = page.getByRole("region", { name: "Editar pbx", exact: true });
-  const jump = edit.getByRole("button", { name: "Rede, listeners e NAT", exact: true });
-  await jump.press("Enter");
-  await expect(edit.getByRole("heading", { name: "Rede, listeners e NAT", exact: true })).toBeFocused();
+  await expect(edit.getByRole("heading", { name: "Rede, listeners e NAT", exact: true })).toBeVisible();
   await expect(edit.getByRole("table", { name: "Listeners compatíveis" })).toContainText("ens5");
   await edit.getByLabel("Editar o listener deste trunk").check();
   await expect(edit.getByLabel("Interface e endereço IP de sinalização")).toHaveValue("192.168.60.20");
@@ -520,7 +518,10 @@ test("página completa funciona em celular e o cancelamento mantém a lista", as
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const editor = page.getByRole("region", { name: "Adicionar SIP Trunk", exact: true });
   await expect(editor.getByLabel("Nome", { exact: true })).toBeVisible();
-  await expect(editor.getByRole("navigation", { name: "Seções do SIP Trunk" }).getByRole("button")).toHaveCount(10);
+  await expect(editor.getByText("Configuração em edição", { exact: true })).toHaveCount(0);
+  await expect(editor.getByRole("navigation", { name: "Seções do SIP Trunk" })).toHaveCount(0);
+  await expect(editor.getByRole("heading", { name: "Geral", exact: true })).toBeVisible();
+  await expect(editor.getByRole("heading", { name: "Avançado", exact: true })).toBeVisible();
   expect(await page.locator("body").evaluate((body) => body.scrollWidth <= window.innerWidth)).toBe(true);
   if (process.env.NAP_SCREENSHOTS) {
     await page.screenshot({ path: process.env.NAP_SCREENSHOTS + "/trunk-editor-celular.png" });
@@ -584,8 +585,8 @@ for (const enabled of [false, true]) {
     await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
     await page.getByRole("button", { name: "Editar par", exact: true }).click();
     const editor = page.getByRole("region", { name: "Editar par", exact: true });
-    await editor.getByRole("button", { name: "Opções SIP", exact: true }).click();
-    const control = editor.getByLabel("Solicitar RTCP mux na saída");
+    const sipOptions = editor.getByRole("region", { name: "Opções SIP", exact: true });
+    const control = sipOptions.getByLabel("Solicitar RTCP mux na saída");
     await expect(control).toBeChecked({ checked: enabled });
     await control.setChecked(!enabled);
     await editor.getByRole("button", { name: "Revisar alterações" }).click();

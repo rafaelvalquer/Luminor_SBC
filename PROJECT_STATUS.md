@@ -1,6 +1,8 @@
 # Estado do projeto
 
-O RTCP mux por NAP passou em laboratório com Standard e W2. A correção no W2 conserva a multiplexação já negociada durante reofertas diferidas e as portas do diálogo. O ensaio confirmou a política de cada tentativa no failover e a continuidade da mídia após uma reoferta recusada. A instalação da candidata e a atualização da Hostinger seguem pendentes. [Evidências](docs/development/console-v2/sip-trunks.md#rtcp-mux-na-saída-do-sip-trunk)
+O editor de SIP Trunks abre diretamente nas seções do formulário, com revisão e cancelamento disponíveis no fluxo existente. [Manual](docs/development/console-v2/sip-trunks.md#editor-completo-do-sip-trunk)
+
+O RTCP mux por NAP passou em laboratório com Standard e W2. A correção no W2 conserva a multiplexação já negociada durante reofertas diferidas e as portas do diálogo. O ensaio confirmou a política de cada tentativa no failover e a continuidade da mídia após uma reoferta recusada. O instalador validou o bundle do Alpha `722b4b09`. A instalação da candidata e a atualização da Hostinger seguem pendentes. [Evidências](docs/development/console-v2/sip-trunks.md#rtcp-mux-na-saída-do-sip-trunk)
 
 O controle de HOLD por perna passou com o OpenSIPS 3.6.11 empacotado e os relays Standard e W2 da distribuição. O bundle instalou via systemd em Debian 13 com REGISTER inicialmente vazio. Após reboot da cópia da VM, a chamada W2 comprovou recusa no ingresso, HOLD permitido no egresso, retomada bilateral e drenagem. A atualização da Hostinger segue pendente. [Contrato e evidências](docs/development/console-v2/sip-trunks.md#encaminhamento-de-hold-por-perna)
 

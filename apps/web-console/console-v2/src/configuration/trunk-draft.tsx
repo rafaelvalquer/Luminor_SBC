@@ -31,7 +31,7 @@ type SourceMode = typeof sources[number]["value"];
 function TrunkSection({ name, children }: { name: Section; children: ReactNode }) {
   const label = sections.find(([key]) => key === name)?.[1];
   return <section className="v2-trunk-section stack" aria-labelledby={"nap-" + name}>
-    <h3 id={"nap-" + name} tabIndex={-1}>{label}</h3>{children}
+    <h3 id={"nap-" + name}>{label}</h3>{children}
   </section>;
 }
 type HoldChange = Partial<Record<Trunk["direction"], boolean>>;
@@ -395,13 +395,6 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     {error && <Notice tone="danger">{error}</Notice>}
     <form id={form} onSubmit={prepare} />
     <div className="stack" hidden={!!proposed}>
-      <p role="status">Configuração em edição</p>
-      <nav className="v2-trunk-jumps" aria-label="Seções do SIP Trunk">{sections.map(([id, label]) =>
-        <Button key={id} onClick={() => {
-          const heading = document.getElementById("nap-" + id);
-          heading?.focus();
-          heading?.scrollIntoView({ block: "start" });
-        }}>{label}</Button>)}</nav>
       <TrunkSection name="general">
       <div className="v2-trunk-grid">
       <Field label="Nome" hint={trunk ? "Identificador usado pelas rotas, grupos e políticas SIP." : "Use um identificador único em minúsculas."}
