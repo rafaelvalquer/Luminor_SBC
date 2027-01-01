@@ -1,4 +1,19 @@
 {
+    "g729_direct_worker_pair_invalidated_and_queued": {
+      "prior_session": 99431,
+      "prior_session_exit": 1,
+      "run_tag": "20270101-111044.c8f243d7",
+      "arm_worker_tasks": 50,
+      "classification": "INVALID_MEASUREMENT",
+      "reason": "O observador local perdeu a confirmação de bancada livre durante a subida com uma nova VM de host-cdr.sh.",
+      "report_sha256": "0644cadf0519f69e52edea2570980f8377ee7f16c22764ae9a029cef6732e061",
+      "plan_sha256": "0bcf9cbe39968dc03f0a8e8cf77673a3fe0e7206d2906349904390baac0f26e0",
+      "arm_25_started": false,
+      "retry_session": 47669,
+      "retry_preflight": "PASS",
+      "required_quiet_window_s": 180,
+      "cdr_regression_active_at_preflight": true
+    },
     "g729_c1720_w600_integral_verdict": {
       "status": "FAIL",
       "recorded_classification": "INVALID_MEASUREMENT",

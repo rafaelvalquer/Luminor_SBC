@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+SIPp direto c2000/300 s, braço 50 | INVALID_MEASUREMENT por QEMU concorrente no ramp-up. Braço 25 não iniciado. Repetição em fila 47669. [Estado](EXECUTION_STATE.json)
+
 G.729 4×1 c1720/600 s, Ryzen, API CPU 6 | FAIL no replay integral. A prova de recepção por aplicação passou e 49 direções concentraram hiatos de egresso na NG 22253. Drenagem sem resíduos. [Laudo](results/ryzen-g729-c1720-w600-integral-summary.json)
 
 G.729 4×1 c1720/600 s, Ryzen e API na CPU 6 | INVALID_MEASUREMENT bruto, 7.772 concluídas, zero falhas SIP e zero resíduos. SIPp exato. Gate RTP excedido no primeiro recorte. Replay integral pendente. [Métricas](results/ryzen-g729-c1720-w600-raw-summary.json)

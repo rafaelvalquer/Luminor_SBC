@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| SIPp G.729 direto c2000, 50 tarefas por worker | INVALID_MEASUREMENT AMBIENTAL | Nova VM da regressão de CDR durante a subida. Braço 25 pendente, repetição em fila 47669. [Estado](EXECUTION_STATE.json) |
 | SIPp G.729 direto c24/10 s, 50 tarefas por worker | PASS FUNCIONAL | 176 chamadas, 120 quadros por ponta e zero RcvbufErrors. Correção do fechamento da captura e do TSV validada na segunda tentativa. [Manifesto](EXECUTION_STATE.json) |
 | G.729 4×1 c1720/600 s a 10 CAPS com recepção SIPp | FAIL NO REPLAY | 7.772 concluídas, SIPp exato e zero sessões residuais. p99 RTP inicial de até 7,787 ms e 49 direções com hiato só no egresso da NG 22253. [Laudo](results/ryzen-g729-c1720-w600-integral-summary.json) |
 | G.729 c1860/300 s, API CPU 6 a 10 CAPS | INVALID_MEASUREMENT | Recepção SIPp exata em 4.912 chamadas. RTP p99 central de 5,796 ms; o replay integral parou na correlação SIP/NG. [Evidências](EXECUTION_STATE.json) |

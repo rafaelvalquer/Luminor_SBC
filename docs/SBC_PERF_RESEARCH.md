@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O primeiro braço direto do SIPp, 50 tarefas RTP por worker, foi invalidado quando outra VM da regressão host-cdr.sh ocupou a bancada. A janela de sustentação não começou e o braço de 25 tarefas não rodou. A sessão 47669 voltou à fila com preflight aprovado, exige a regressão encerrada e 180 s consecutivos de bancada livre.
+
 O replay integral G.729 c1720/600 s encerrou em FAIL, sem elegibilidade de capacidade. Entre 267.356.802 registros RTP, 49 direções tiveram hiatos acima de 250 ms somente no egresso, todas na NG 22253. O maior hiato no egresso foi 278,366 ms. O maior ingresso nesses fluxos foi 191,241 ms. O pareamento não encontrou perda, duplicação, reordenação ou diferença de identidade. SIP/NG, CDR, DELETE, drenagem e recepção SIPp passaram. A fila 99431 aceitou o laudo terminal e aguarda a VM da regressão host-cdr.sh liberar a bancada. Próxima ação é concluir o diagnóstico direto 50/25.
 
 O preflight do tracefs G.729 c2000/300 s API CPU 6 passou e o perfil c1720/600 s continua aceito no wrapper. O diagnóstico prioriza a NG 22253 e aguarda o fim da comparação do gerador. Se o replay c1720 terminar pela mesma divergência causal exata de c1860, existe um executor alternativo para liberar somente a qualificação direta do SIPp após verificar a saída terminal e o hash dos artefatos. Nove testes offline passaram. O replay, a fila original e os gates de capacidade continuam como estavam.

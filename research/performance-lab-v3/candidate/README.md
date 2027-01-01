@@ -44,6 +44,12 @@ inelegível para capacidade.
 
 ## Qualificação direta do gerador G.729
 
+No Ryzen, a retomada usa `run-direct-g729-worker-pacing-c2000.ps1
+-ReferenceTag 20270101-101000 -Execute -QuietWindowSeconds 180`.
+O preflight verifica a regressão `host-cdr.sh` mesmo durante o intervalo
+entre VMs. O observador e a trava exclusiva continuam ativos durante
+cada braço. Consulte o plano sem `-Execute`.
+
 O [patch de pacing do SIPp](sipp-worker-pacing-qualification.patch)
 aplica-se sobre `0732bf9b0b5d956a361fcfdd22428099e6c737de`. Seu
 SHA-256 é `46b54dbcb237f749cf3b5d8cce6825b45d771ee7985659db86c7123cceec04d3`

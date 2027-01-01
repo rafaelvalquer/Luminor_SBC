@@ -1,5 +1,7 @@
 # Próxima ação
 
+O primeiro braço direto do SIPp, 50 tarefas RTP por worker, foi invalidado quando outra VM da regressão host-cdr.sh ocupou a bancada. A janela de sustentação não começou e o braço de 25 tarefas não rodou. A sessão 47669 voltou à fila com preflight aprovado, exige a regressão encerrada e 180 s consecutivos de bancada livre. Recolher o laudo do braço 50 e a prova de tráfego antes de aceitar a comparação com 25. O tracefs do SBC continua aguardando a qualificação do gerador.
+
 Aguardar o fim da regressão host-cdr.sh e acompanhar a sessão 99431. O preflight vinculou o FAIL c1720/600 s ao manifesto e indicou concorrência na bancada. Qualificar os braços do gerador 50 e 25 por ordem, com observador e trava exclusiva. Em seguida, usar o tracefs c2000 CPU 6 para investigar a NG 22253 sem promover a coleta a teste de capacidade.
 
 Fechar o replay c1720/600 s na sessão 71634. Recolher e vincular o laudo ao hash bruto. Se houver interrupção causal, preservar o log e comprovar o estado terminal antes de reavaliar a fila do gerador 99431. Manter o c1720/300 s como referência experimental e o c2400 fora da campanha até aprovação com qualidade em c2000.
