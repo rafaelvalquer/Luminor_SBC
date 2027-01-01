@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Bridge Ryzen 2×2 com afinidade por poller | PASS de CANCEL, re-INVITE, RTP/RTCP, DTMF RFC4733 e drenagem em namespace WSL. Quatro máscaras conferidas. Escopo funcional. [Evidência](results/ryzen-bridge-pinned-lifecycle-functional.json)
+
 Bridge Ryzen 2×2 com um poller por vCPU, c32/30 s a 10 CAPS | PASS funcional no SBC completo, 384 chamadas e CDRs, Console e drenagem aprovados, 7 gates do replay. Capacidade pendente. [Evidência](results/ryzen-bridge-c32-poller-pin-functional.json)
 
 Bridge Docker Ryzen, canário funcional de afinidade individual 2×2 c32/30 s a 10 CAPS | INVALID_MEASUREMENT por QEMU concorrente. Captura parcial preservada, recursos descartáveis limpos, Khomp ativo. [Evidência](results/ryzen-bridge-c32-poller-pin-attempt-9b94bd368f.json)

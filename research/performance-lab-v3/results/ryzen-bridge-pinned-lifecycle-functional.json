@@ -1,0 +1,70 @@
+{
+  "status": "PASS_FUNCTIONAL_ONLY",
+  "capacity_eligible": false,
+  "topology": "Bridge 2×2, 4 vCPUs, um poller de mídia por vCPU",
+  "environment": "Ryzen, WSL2 nativo, namespaces isolados, trava da bancada compartilhada",
+  "patch": "research/performance-lab-v3/candidate/bridge-poller-pin-lifecycle.patch",
+  "patch_sha256": "8eb23309746cdc7f851297e698e06d3631f06034f499a4177da4ccf715d86dfe",
+  "reproduce": "Aplique o patch de afinidade que define pin_bridge_media_pollers no executor. Em namespace isolado, use run_bridge.py --arm 2x2 --pin-media-pollers com --lifecycle e --rfc4733 em diretórios separados.",
+  "evidence": {
+    "lifecycle": {
+      "scope": "functional_lifecycle",
+      "status": "PASS",
+      "result_sha256": "82492d5b1ea4d09978f42dfadf6906b293c10832916e9b044dcd4cf479ae940b",
+      "bound_sha256": {
+        "opensips.cfg": "f13c3b2d9f9ac33b6885b5753369cb9ebc3f623f76ba6088228a8a2864effef0",
+        "profile.json": "beb51c7cb926768fc6b401417996ff2a58979cfb608058316544c26acad897bf",
+        "media-affinity.json": "4ea376e3d10bdc6c1bf5a0510356fcce457ab456058108f79d1814e4416b35e2",
+        "ng.json": "6573f00ecda741f668c18cef2872aa1c9880675d0c0fac0be9787811bcfbfb25",
+        "bridge.pcap": "46269869387f7f59415b5e658f9539ca3b00ba2d1c6c6a093dc077e1fa428b05",
+        "opensips": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+        "rtpengine": "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8"
+      },
+      "poller_masks_preserved": true,
+      "residual_sessions": 0,
+      "capture_dropped": 0,
+      "teardown": "namespace_empty",
+      "initial_cancel_completed": 4,
+      "reinvite_completed": 4,
+      "survivor_bye_delete_completed": 4,
+      "rtp_rtcp_checkpoints": [
+        7,
+        7,
+        7,
+        7
+      ]
+    },
+    "rfc4733": {
+      "scope": "functional_rfc4733",
+      "status": "PASS",
+      "result_sha256": "92595bfeeb65c67c829170d2d99933b6ce2b9b44dae8d8470cab7e2e8cf5ba64",
+      "bound_sha256": {
+        "opensips.cfg": "7f58b4911f9195d4a27c898d5fdf23bcc2a346c03dc69186286285a660476997",
+        "profile.json": "ac0cc6f4ef5d0d3c7a2630610b1016a6dcfdb9d28b5e2cb10c554d2bcf405d6b",
+        "media-affinity.json": "62a3cd003b531251e57919cf8438ec98a5c716dffa3f97ade48330640d50365f",
+        "ng.json": "f8cf5599662639ee2d2274b27a05cc02a336bdf068463e65bfcf0cf835958c61",
+        "bridge.pcap": "29037b5bd4b93cfa1fe173cd8e6bccec3d4056f4177f6a0dd39ef850705068a7",
+        "opensips": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+        "rtpengine": "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8"
+      },
+      "poller_masks_preserved": true,
+      "residual_sessions": 0,
+      "capture_dropped": 0,
+      "teardown": "namespace_empty",
+      "directions": 4,
+      "event_packets_by_direction": [
+        7,
+        7,
+        7,
+        7
+      ],
+      "pcma_packets_by_direction": [
+        16,
+        16,
+        16,
+        16
+      ]
+    }
+  },
+  "khomp_paused": false
+}

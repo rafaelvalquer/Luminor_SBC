@@ -1,0 +1,68 @@
+--- a/research/performance-lab-v3/multi-instance/run_bridge.py
++++ b/research/performance-lab-v3/multi-instance/run_bridge.py
+@@ -344,6 +344,9 @@
+                      4, "captura monotônica")
+         daemons = []
+         affinity = {}
++        if args.pin_media_pollers:
++            from experiment import pin_bridge_media_pollers, poller_snapshot
++            from system_sampler import process_start_ticks
+         for daemon in layout:
+             flags = ["--config-file=none", "--foreground", "--log-stderr", "--table=-1",
+                      f"--interface={SBC_IP}", f"--listen-ng=127.0.0.1:{daemon.ng_port}",
+@@ -368,8 +371,14 @@
+             policy = {pid: sorted(os.sched_getaffinity(pid)) for pid in (proc.pid, *workers)}
+             if any(mask != sorted(daemon.cpus) for mask in policy.values()):
+                 raise RuntimeError(f"Afinidade efetiva divergente no set {daemon.set_id}.")
+-            affinity[daemon.set_id] = policy
+-        write_json(args.out / "media-affinity.json", affinity)
++            if args.pin_media_pollers:
++                initial = pin_bridge_media_pollers(
++                    proc.pid, process_start_ticks(proc.pid), daemon.cpus, poller_snapshot(proc.pid))
++                affinity[daemon.set_id] = {"initial": initial["pollers"]}
++            else:
++                affinity[daemon.set_id] = policy
++        if not args.pin_media_pollers:
++            write_json(args.out / "media-affinity.json", affinity)
+         before = snapshot(ports)
+         if any(before.values()):
+             raise RuntimeError("Há sessões NG antes do primeiro diálogo.")
+@@ -574,6 +583,14 @@
+             active_daemons, active_ports = daemons, ports
+         if any(proc.poll() is not None for proc in (sip, *active_daemons)):
+             raise RuntimeError("Uma engine encerrou antes da drenagem.")
++        if args.pin_media_pollers:
++            for daemon, proc in zip(layout, daemons, strict=True):
++                entry = affinity[daemon.set_id]
++                after = poller_snapshot(proc.pid)["pollers"]
++                if after != entry["initial"]:
++                    raise RuntimeError(f"Afinidade de pollers divergiu após ciclo SIP no set {daemon.set_id}.")
++                entry["drained"] = after
++            write_json(args.out / "media-affinity.json", affinity)
+         final_stats = {port: ng.statistics(port=port) for port in active_ports}
+ 
+         ng_evidence = {"before": before, "drained": drained, "controls": controls_ng,
+@@ -639,6 +656,9 @@
+                   "hashes": {str(path): hashlib.sha256(path.read_bytes()).hexdigest()
+                              for path in (config, args.out / "profile.json", args.out / "media-affinity.json",
+                                           args.out / "ng.json", capture, *binaries)}}
++        if args.pin_media_pollers:
++            result["media_poller_affinity"] = "one_per_vcpu"
++            result["capacity_eligible"] = False
+         if args.monotonic_probe:
+             auditor = Path(__file__).resolve().parents[1] / "capacity/monotonic/protocol_canary.py"
+             port_args = [value for port in ports for value in ("--ng-port", str(port))]
+@@ -694,9 +714,13 @@
+                         help="tempo adicional de mídia ativa antes de CANCEL e re-INVITE")
+     parser.add_argument("--allow-independent-rtp-ties", action="store_true",
+                         help="registra empates sem ordem entre fluxos RTP independentes")
++    parser.add_argument("--pin-media-pollers", action="store_true",
++                        help="fixa um poller por vCPU na verificação funcional Bridge 2×2")
+     parser.add_argument("--userns", action="store_true", help="cria também um namespace de usuário")
+     parser.add_argument("--parent-netns", help=argparse.SUPPRESS)
+     args = parser.parse_args()
++    if args.pin_media_pollers and (args.arm != "2x2" or not (args.lifecycle or args.rfc4733)):
++        parser.error("--pin-media-pollers exige --arm 2x2 com --lifecycle ou --rfc4733")
+     if args.inventory_cli is not None and not args.lifecycle:
+         parser.error("--inventory-cli exige --lifecycle")
+     if args.inventory_agent is not None and (args.inventory_cli is None or not args.lifecycle):
