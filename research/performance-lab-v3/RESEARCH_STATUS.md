@@ -1,6 +1,6 @@
 # Estado da pesquisa 3.0
 
-Roda offline o replay histórico do G.729 c1720/600 s com os intervalos dos maiores hiatos de ingresso e egresso. O auditor atual recusou o vínculo SIP/NG, por isso a reprodução usa 20f258e1 com um patch apenas de diagnóstico e preserva o laudo anterior. [Procedimento](profiling/G729-GAP-INTERVALS.md)
+O scanner dedicado verificou a captura G.729 c1720/600 s e fechou a localização dos 49 hiatos. Todos se concentraram no egresso da NG 22253 com hiatos de ingresso sobrepostos. O laudo aponta recuperação mais tardia do egresso e mantém a reprovação da rodada. [Evidência](results/ryzen-g729-c1720-w600-gap-intervals.json)
 
 Reconstituímos o checkout Bridge histórico em uma worktree isolada e conferimos os 17 hashes de fontes, os binários, o Console e as duas imagens locais. A candidata 2×2 c1000/120 s a 10 CAPS está preparada para a qualificação individual. O Khomp vSBC continua ativo sem CPUs isoladas e o preflight manteve a carga bloqueada até uma janela exclusiva.
 

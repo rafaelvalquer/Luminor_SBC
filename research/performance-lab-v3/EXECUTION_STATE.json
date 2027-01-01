@@ -8,17 +8,16 @@
   "next": "Implementar a troca efetiva de runtime e reconciliar o compromisso da fila após a verificação do serviço genérico."
 },
 "g729_c1720_w600_gap_intervals": {
-  "status": "RUNNING_OFFLINE_REPLAY_PINNED_OVERLAY",
-  "runtime_and_baseline_auditor": "20f258e134af41146debfe5f9f2414cec8f9d287",
-  "wsl_distro": "LuminorP7Debian13",
-  "python_pid": 23,
-  "exec_session": 28831,
-  "local_output_leaf": "gap-interval-replay.NW3x3jOh",
+  "status": "TARGETED_REPLAY_PASS_ORIGINAL_MEDIA_FAIL",
   "benchmark_started": false,
   "khomp_paused": false,
-  "first_attempt": "results/ryzen-g729-c1720-w600-gap-replay-first-attempt.json",
-  "next": "Verificar o término, confrontar o laudo instrumentado com o original e localizar os hiatos.",
-  "procedure": "profiling/G729-GAP-INTERVALS.md"
+  "private_output_leaf": "gap-targeted-replay.6IP5917N",
+  "records_hash_verified": 267356802,
+  "targeted_rtp_flows": 98,
+  "directions_with_gaps": 49,
+  "full_replay_retry": "INCONCLUSIVE_ENOMEM",
+  "evidence": "results/ryzen-g729-c1720-w600-gap-intervals.json",
+  "next": "Instrumentar um recorte tardio em nova rodada comparável e autorizada; preserve o controle Bridge como próxima carga."
 },
 "latest_bridge_poller_pin_preflight":{
   "branch": "research/luminor-sbc-performance-v3",

@@ -1,0 +1,91 @@
+{
+  "scope": "G729 c1720/600 s, maiores hiatos do egresso nas direções reprovadas",
+  "result_sha256": "4caefbb9ce984faa460d42fb180debb6221ac86acda9211c018827b1c8bf39d3",
+  "previous_replay_sha256": "adf199e154ef06a7fb88505f228edcf984433427915d6918ba792764c118524c",
+  "annotated_replay_sha256": "ced3c2178f2bfeb8e29e9d9aa99183f0f6c44ba2f1d42760238d6649485fa1b0",
+  "recorder_sha256": {
+    "recorder.json": "e41f56fda6bf5e06778b17dc879f9fb12a2db8ec87b757e84bc4adfacb8b0f35",
+    "rtp-headers.log": "8f1435b5c2489c5958db20b3830082db71533ffdfa4cf61ac5febc8b42722ee3",
+    "rtp-headers.pcap.gz": "6dc17aa411f7b1652c7383aafd0236b8eeab2597c83bc93bd43e4f8c86680fcb"
+  },
+  "records": 267356802,
+  "status": "FAIL",
+  "capacity_eligible": false,
+  "observed_services_after_sustained_ms": {
+    "cdr_at_window_start": [
+      117.635,
+      318.328
+    ],
+    "active_cdr": [
+      300184.41,
+      300387.246
+    ],
+    "console_supervisor_envelope": [
+      298106.494,
+      302494.346
+    ]
+  },
+  "by_ng_port": {
+    "22253": {
+      "directions": 49,
+      "directions_with_overlapping_maximum_ingress_gap": 49,
+      "directions_with_maximum_egress_gap_overlapping_services": {
+        "cdr_at_window_start": 0,
+        "active_cdr": 0,
+        "console_supervisor_envelope": 0
+      },
+      "egress_clusters": [
+        {
+          "interval_after_sustained_ms": [
+            589273.041,
+            589553.228
+          ],
+          "peak_overlapping_directions": 49
+        }
+      ]
+    }
+  },
+  "timing": {
+    "stats_order": [
+      "min",
+      "median",
+      "max"
+    ],
+    "ingress_common_interval_after_sustained_ms": [
+      589290.0,
+      589456.013
+    ],
+    "ingress_gap_ms": [
+      168.249,
+      190.161,
+      191.241
+    ],
+    "egress_gap_ms": [
+      254.593,
+      274.851,
+      278.366
+    ],
+    "egress_resume_after_ingress_ms": [
+      88.21,
+      91.883,
+      94.976
+    ]
+  },
+  "surrounding_udp_samples": {
+    "sampler_sha256": "87a575ac55b832135bf2dd9b041cbe7071ab428e33147c0bb7a8eb6e63e15bae",
+    "sample_after_sustained_ms": [
+      588658.441,
+      589659.091
+    ],
+    "udp_error_deltas": {
+      "InErrors": 0,
+      "RcvbufErrors": 0,
+      "SndbufErrors": 0,
+      "InCsumErrors": 0,
+      "NoPorts": 0
+    }
+  },
+  "scanner_inputs_sha256": "dca02727f5e81536c21add70cb6ca6a6f9b26b6fcf5505ae33bb44f91b3bd1ad",
+  "scanner_intervals_sha256": "7ed5d0743e61c7d1d28bbabff8e5bd2677c1401bd37dddfd9515dacd76e383fc",
+  "method": "Hash e contagem da captura completa conferidos. O scanner conciliou os 98 fluxos com o laudo histórico."
+}

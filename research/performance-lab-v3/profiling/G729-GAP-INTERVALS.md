@@ -1,5 +1,36 @@
 # Intervalos dos hiatos G.729 c1720/600 s
 
+## Resultado com leitura restrita aos fluxos afetados
+
+O replay Python com instrumentação carregada terminou por falha de alocação.
+O scanner Go releu a captura e verificou o SHA-256 e os 267.356.802 registros.
+Qualificou 98 fluxos, duas pernas de cada uma das 49 direções que reprovaram,
+com as mesmas contagens e os mesmos maiores hiatos do laudo integral.
+
+Os 49 hiatos de egresso da NG 22253 se concentraram entre 589,273 e
+589,553 s da sustentação. Todos também tiveram hiatos de ingresso
+sobrepostos. O egresso retomou entre 88,210 e 94,976 ms depois do ingresso,
+com mediana de 91,883 ms. Os intervalos ficaram fora das sondas de CDR e
+Console registradas. O amostrador UDP não registrou incremento de erros
+entre as amostras que delimitam o evento. Esses dados localizam a ampliação
+do hiato no caminho observado. Atribuir a causa ao gerador, à VM ou ao
+processamento da instância ainda exige instrumentação no mesmo intervalo.
+[Resultado](../results/ryzen-g729-c1720-w600-gap-intervals.json)
+
+Na raiz da branch de pesquisa, use `run` para o diretório privado da
+rodada 20270101-101000 e `scratch` para um diretório novo no volume de
+laboratório. A entrada com as tuplas e a saída anotada permanecem privadas.
+
+```sh
+lab=research/performance-lab-v3
+ref="$lab/results/ryzen-g729-c1720-w600-integral-summary.json"
+python3 -B "$lab/profiling/prepare_g729_gap_targets.py" "$run" "$ref" > "$scratch/targets.json"
+go build -o "$scratch/gap-scan" "$lab/profiling/gap-scan/main.go"
+"$scratch/gap-scan" "$scratch/targets.json" "$run/wire/rtp-headers.pcap.gz" > "$scratch/intervals.json" &&
+  printf '%s\n' 0 > "$scratch/exit_code"
+python3 -B "$lab/profiling/finish_g729_gap_targets.py" "$run" "$scratch" "$ref"
+```
+
 O laudo original registrou 49 direções com o maior hiato acima de 250 ms somente
 no egresso da NG 22253. O diagnóstico verifica se os maiores hiatos dessas
 direções se sobrepõem. O limite de latência e o veredito original permanecem.

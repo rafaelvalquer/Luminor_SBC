@@ -14,7 +14,7 @@ RC.1 rollback, contrato de propriedade no PostgreSQL 17.12 | PASS da regressão 
 
 RC.1 pacote c1640, propriedade da fila após rollback | Revisão e rechecagem da prova de VM. Deployment 6 voltou ao runtime 1×4 com systemd e manteve o tipo `rc1_rollback`. Handback ao executor genérico pendente de implementação e prova integrada. [Gates](results/RC1-G729-PREFLIGHT.md#retorno-da-rc1-ao-executor-genérico)
 
-G.729 Ryzen 4×1 c1720/600 s, localização temporal dos hiatos | 20 regressões offline passaram. O replay histórico reproduziu os cabeçalhos e os 49 hiatos, mas ficou sem os intervalos. A repetição exige o loader instrumentado verificado. O veredito original de mídia permanece FAIL. [Evidência](results/ryzen-g729-c1720-w600-gap-replay-first-attempt.json)
+G.729 Ryzen 4×1 c1720/600 s, localização temporal dos hiatos | PASS do diagnóstico dirigido. Os 49 fluxos de ida da NG 22253 apresentaram hiatos de ingresso sobrepostos. O egresso retomou 88,210–94,976 ms depois. A rodada de mídia permanece FAIL. [Evidência](results/ryzen-g729-c1720-w600-gap-intervals.json)
 
 Bridge 2×2 c1000/120 s com dois recortes | PASS do preflight pós-recuperação. 8.224 hashes conferidos e 1.744 MiB livres em C:. Nova carga pendente. [Evidência](results/ryzen-bridge-disk-recovery-r3-verified.json)
 
