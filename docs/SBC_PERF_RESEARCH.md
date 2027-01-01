@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+A voz RC.2 distinta por diálogo passou antes do CANCEL e após todos os re-INVITEs, em 1×4 e 2×2 com Reference e Optimized. O replay comparou 28.416 pacotes nas duas janelas, dos quais 14.208 depois da reoferta. A troca de conteúdo esperada no controle negativo foi detectada somente na fase pós-reoferta. O gate tonal continua reprovado na fixture própria, e a capacidade não foi medida neste canário. [Evidência](../research/performance-lab-v3/results/ryzen-rc2-voice-after-reoffer.json)
+
 Os controles tonais RC.2 1×4 reproduziram integralmente a falha histórica do 2×2. Reference e Optimized usaram a mesma fixture em 17 fases. Os hashes de payload coincidiram em todos os fluxos entre os quatro braços, e 10 de 232 verificações falharam nos mesmos trechos do egresso G.729 a 800 ou 1.040 Hz. A falha independe do número de daemons nesta fixture. Preserve o gate tonal e a separação da evidência de capacidade. [Evidência](../research/performance-lab-v3/results/ryzen-rc2-tonal-topology-control.json)
 
 A matriz de voz RC.2 com conteúdo distinto por chamada passou no Ryzen em 1×4 e 2×2, Reference e Optimized. O replay confirmou 32 direções e 14.208 pacotes de egresso contra a conversão offline específica de cada diálogo. Os controles negativos recusaram conteúdo duplicado e troca entre dois diálogos. A prova é funcional durante a fase SIP estabelecida. Gate tonal e capacidade permanecem pendentes. [Evidência](../research/performance-lab-v3/results/ryzen-rc2-distinct-voice-isolation.json)

@@ -1,0 +1,185 @@
+--- a/research/performance-lab-v3/candidate/prepare-rc2-distinct-voice.py
++++ b/research/performance-lab-v3/candidate/prepare-rc2-distinct-voice.py
+@@ -57,6 +57,7 @@
+     parser.add_argument("source_pcma", type=Path)
+     parser.add_argument("reference_library", type=Path)
+     parser.add_argument("out", type=Path)
++    parser.add_argument("--reoffer", action="store_true")
+     args = parser.parse_args()
+     sys.path.insert(0, str(args.checkout / "benchmarks/capacity-cps10/generator"))
+     from media import _g729_encoder, decode_alaw
+@@ -85,21 +86,30 @@
+     for lane in range(4):
+         tx_pcma = offset_voice(lane * 37)
+         reverse_pcm = offset_voice(13 + lane * 61)
++        if args.reoffer:
++            tx_pcma += offset_voice(149 + lane * 41)
++            reverse_pcm += offset_voice(173 + lane * 43)
+         tx_g729 = encode(library, [decode_alaw(value) for value in reverse_pcm])
+         expected_pcma = decode_to_alaw(library, tx_g729)
+         expected_g729 = encode(library, [decode_alaw(value) for value in tx_pcma])
+-        if len(expected_pcma) != 71040 or len(expected_g729) != 8880:
++        phases = 2 if args.reoffer else 1
++        if len(expected_pcma) != 71040 * phases or len(expected_g729) != 8880 * phases:
+             raise ValueError("Controle offline com duração diferente do áudio transmitido")
+         for suffix, payload, received in (("alaw", tx_pcma, expected_pcma), ("g729", tx_g729, expected_g729)):
+             name = f"lane-{lane}.{suffix}"
+             (args.out / name).write_bytes(payload)
+-            tracks.append({"path": name, "tx_sha256": digest(payload), "rx_sha256": digest(received)})
++            row = {"path": name, "tx_sha256": digest(payload), "rx_sha256": digest(received)}
++            if args.reoffer:
++                for key, data in (("tx_phases", payload), ("rx_phases", received)):
++                    middle = len(data) // 2
++                    row[key] = [digest(data[:middle]), digest(data[middle:])]
++            tracks.append(row)
+     for side in range(2):
+         for key in ("tx_sha256", "rx_sha256"):
+             if len({row[key] for row in tracks[side::2]}) != 4:
+                 raise ValueError("O conteúdo precisa ser distinto em todas as chamadas")
+     (args.out / "speech-matrix.json").write_text(
+-        json.dumps({"version": 1, "frames_per_phase": 444, "source_pcma_sha256": source_hash,
++        json.dumps({"version": 2 if args.reoffer else 1, "frames_per_phase": 444, "source_pcma_sha256": source_hash,
+                     "reference_library_sha256": reference_hash, "tracks": tracks}, indent=2) + "\n",
+         encoding="utf8")
+ 
+--- a/research/performance-lab-v3/multi-instance/bridge_rc2.py
++++ b/research/performance-lab-v3/multi-instance/bridge_rc2.py
+@@ -210,6 +210,81 @@
+         if self.phases or retired or len(active) != len(self.fixtures) // len(CODECS):
+             raise ValueError("a prova de voz RC.2 exige uma janela única com as quatro chamadas ativas")
+         super().sample(stage, active)
++
++class SpeechReofferMedia(MediaSampler):
++    frames_per_phase = SPEECH_FRAMES
++    stimulus_version = "rc2-speech-distinct-reoffer-v1"
++
++    def __init__(self, fixture_directory):
++        super().__init__()
++        self.reoffers = 0
++        self.expected = []
++        matrix = json.loads((fixture_directory / "speech-matrix.json").read_bytes())
++        rows = matrix["tracks"]
++        if matrix["version"] != 2 or matrix["frames_per_phase"] != SPEECH_FRAMES or len(rows) != 8:
++            raise ValueError("Matriz de voz pós-reoferta inválida")
++        for index, row in enumerate(rows):
++            lane, side = divmod(index, 2)
++            name = f"lane-{lane}.{'alaw' if side == 0 else 'g729'}"
++            content = (fixture_directory / name).read_bytes()
++            cut = SPEECH_FRAMES * FRAME_BYTES[side]
++            if (row["path"] != name or len(content) != 2 * cut
++                    or sha256(content).hexdigest() != row["tx_sha256"]
++                    or row["tx_phases"] != [sha256(data).hexdigest() for data in (content[:cut], content[cut:])]
++                    or len(row["rx_phases"]) != 2
++                    or any(len(value) != 64 or len(bytes.fromhex(value)) != 32 for value in row["rx_phases"])):
++                raise ValueError("Conteúdo ou assinatura da trilha pós-reoferta divergente")
++            self.fixtures.append(content)
++            self.fixture_artifacts.append({"path": name, "file_bytes": len(content), "file_sha256": row["tx_sha256"]})
++            self.expected.append((row["tx_phases"], row["rx_phases"]))
++        for side in range(2):
++            for direction in range(2):
++                signatures = {value for entry in self.expected[side::2] for value in entry[direction]}
++                if len(signatures) != 8:
++                    raise ValueError("As assinaturas precisam diferir por chamada e por fase")
++
++    def sample(self, stage, active, retired=()):
++        if stage.startswith("after-reoffer-"):
++            self.reoffers += 1
++        if stage == "before-cancel" or (stage.startswith("after-reoffer-") and self.reoffers == 4):
++            if retired or len(active) != 4:
++                raise ValueError("A prova pós-reoferta exige as quatro chamadas ativas")
++            super().sample(stage, active)
++
++
++def verify_speech_reoffer(packets, lifecycle, evidence, tail_at, fixture_directory):
++    reference = SpeechReofferMedia(fixture_directory)
++    phases = evidence["phases"]
++    expected_names = ["before-cancel", f'after-reoffer-{lifecycle[-1]["uac"]}']
++    if evidence["stimulus_version"] != reference.stimulus_version or [p["name"] for p in phases] != expected_names:
++        raise ValueError("Faltam as duas fases de voz previstas")
++    first_ack = max(max(lane["active"]["cycles"][0]["ack_at"]) for lane in lifecycle)
++    last_ack = max(max(lane["active"]["cycles"][-1]["ack_at"]) for lane in lifecycle)
++    if not (first_ack <= phases[0]["start_epoch"] < phases[0]["end_epoch"]
++            <= min(lane["cancelled"]["invite_at"] for lane in lifecycle)
++            and last_ack <= phases[1]["start_epoch"] < phases[1]["end_epoch"]
++            <= min(lane["active"]["bye_at"] for lane in lifecycle)):
++        raise ValueError("As fases de voz estão fora das fronteiras SIP")
++    auditor = media_auditor()
++    results = []
++    for index, (phase, observed) in enumerate(verified_transport(packets, lifecycle, phases, tail_at, SPEECH_FRAMES)):
++        rows = []
++        for flow, tx, rx in observed:
++            side = flow["side"]
++            expected_tx, expected_rx = reference.expected[2 * flow["lane"] + side]
++            hashes = [sha256(b"".join(payload for _, payload in verify_rtp_frames(
++                auditor, datagrams, CODECS[side]))).hexdigest() for datagrams in (tx, rx)]
++            rows.append({"lane": flow["lane"], "codec": CODECS[side], "tx_matches": hashes[0] == expected_tx[index],
++                         "rx_matches_continuous_reference": hashes[1] == expected_rx[index],
++                         "rx_sha256": hashes[1], "rtp_packets": len(rx)})
++        results.append({"name": phase["name"], "flows": rows})
++    if any(not row["tx_matches"] for phase in results for row in phase["flows"]):
++        raise ValueError("O áudio transmitido não corresponde à fixture pós-reoferta")
++    return {"status": "PASS" if all(row["rx_matches_continuous_reference"]
++            for phase in results for row in phase["flows"]) else "FAIL",
++            "scope": "functional_rc2_speech_before_after_reoffer", "capacity_eligible": False,
++            "tonal_gate_evaluated": False, "phases": results}
++
+ 
+ def fixture_frame(content, side, sequence):
+     offset = (sequence - INITIAL_SEQUENCE) * FRAME_BYTES[side]
+--- a/research/performance-lab-v3/multi-instance/run_bridge.py
++++ b/research/performance-lab-v3/multi-instance/run_bridge.py
+@@ -229,9 +229,9 @@
+     config = prepare(args.out, args.arm, cpus, args.runtime / "modules", dialogs=args.dialogs, transcode=bool(rc2))
+     rc2_media = None
+     if args.rc2_speech_fixture is not None:
+-        from bridge_rc2 import SpeechMedia
+-
+-        rc2_media = SpeechMedia(args.rc2_speech_fixture)
++        from bridge_rc2 import SpeechMedia, SpeechReofferMedia
++
++        rc2_media = (SpeechReofferMedia if args.rc2_speech_reoffer else SpeechMedia)(args.rc2_speech_fixture)
+     setup_network(args.parent_netns, args.out, peers)
+     if not args.lifecycle:
+         scenarios.write_scenarios(args.out, "bridge", 14, [number for _, _, number in peers])
+@@ -424,9 +424,10 @@
+                 media_evidence["phases"] = verify_media(packets, evidence, media_evidence, capture_tail_at)
+                 result["scope"] = "functional_rc2_synthetic_tones"
+             else:
+-                from bridge_rc2 import verify_speech
+-
+-                media_evidence["speech_verification"] = verify_speech(
++                from bridge_rc2 import verify_speech, verify_speech_reoffer
++
++                verifier = verify_speech_reoffer if args.rc2_speech_reoffer else verify_speech
++                media_evidence["speech_verification"] = verifier(
+                     packets, evidence, media_evidence, capture_tail_at, args.rc2_speech_fixture)
+                 result.update(scope="functional_rc2_synthetic_speech_complement", capacity_eligible=False,
+                               tonal_gate="separate_required")
+@@ -437,9 +438,13 @@
+                 result["hashes"][str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+     verify_teardown(args.out, actions)
+     result["teardown"] = "namespace_empty"
++    if args.rc2_speech_reoffer and result["rc2"]["media"]["speech_verification"]["status"] != "PASS":
++        result["status"] = "FAIL"
+     temporary = args.out / "result.json.tmp"
+     write_json(temporary, result)
+     temporary.replace(args.out / "result.json")
++    if args.rc2_speech_reoffer and result["status"] != "PASS":
++        raise ValueError("O egresso pós-reoferta divergiu do controle contínuo")
+ 
+ 
+ def main() -> None:
+@@ -458,9 +463,13 @@
+     parser.add_argument("--g729-lib", type=Path, help="biblioteca Reference local para a fixture G.729")
+     parser.add_argument("--rc2-speech-fixture", type=Path, metavar="DIRETÓRIO",
+                         help="voz sintética complementar RC.2 em 1×4 ou 2×2")
++    parser.add_argument("--rc2-speech-reoffer", action="store_true",
++                        help="probe voz distinta antes e após todos os re-INVITEs")
+     parser.add_argument("--userns", action="store_true", help="cria também um namespace de usuário")
+     parser.add_argument("--parent-netns", help=argparse.SUPPRESS)
+     args = parser.parse_args()
++    if args.rc2_speech_reoffer and not args.rc2_speech_fixture:
++        parser.error("--rc2-speech-reoffer exige uma fixture de voz RC.2 pós-reoferta")
+     if args.lifecycle:
+         if args.dialogs not in (None, 4):
+             parser.error("--lifecycle exige quatro trunks")

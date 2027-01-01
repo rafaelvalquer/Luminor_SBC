@@ -1,0 +1,86 @@
+{
+  "status": "PASS_FUNCTIONAL_SPEECH_ISOLATION_AFTER_REOFFER",
+  "capacity_eligible": false,
+  "tonal_gate_evaluated": false,
+  "fixture_sha256": "3058bb5300448ba95357bc45b57381ccb08aa09ded2bcc437717a4dcae2dfdb4",
+  "run_manifest_sha256": "0483f3d518d8fcb099083826ab7fb38854cf0491e523388099cff6d4d6eb8645",
+  "negative_control": "expected_audio_swapped_between_two_calls_only_after_reoffer_rejected",
+  "arms": {
+    "1x4-reference": {
+      "result_sha256": "9a0545e21d91b6d4f4e7551c4297926910cebab6d2fdf11000c1806741bfe438",
+      "pcap_sha256": "c1a89fd3cb0b31f1c7ae951d528b82e38e408490fc20e9d612f0d00a970d0800",
+      "phases": [
+        {
+          "name": "before-cancel",
+          "directions": 8,
+          "packets": 3552
+        },
+        {
+          "name": "after-reoffer-192.168.56.103",
+          "directions": 8,
+          "packets": 3552
+        }
+      ]
+    },
+    "1x4-optimized": {
+      "result_sha256": "298083bbec350af8ca22998cb93ef24fb6de3a7038cb19b14b1b5dc25b7eb2da",
+      "pcap_sha256": "6071e9f961f4b6477d515d97a0e70c79f62523f88c165577730998dca7f1749c",
+      "phases": [
+        {
+          "name": "before-cancel",
+          "directions": 8,
+          "packets": 3552
+        },
+        {
+          "name": "after-reoffer-192.168.56.103",
+          "directions": 8,
+          "packets": 3552
+        }
+      ]
+    },
+    "2x2-reference": {
+      "result_sha256": "be71e38c96024439e0a0b8b86b43e53f5eb2b7ea785153ce90ac69ee1ccc6d58",
+      "pcap_sha256": "3c015ea85ba4cf50d89b0ae9ec080ce43183c6d4d8b77d24bb206b5bd3e270d6",
+      "phases": [
+        {
+          "name": "before-cancel",
+          "directions": 8,
+          "packets": 3552
+        },
+        {
+          "name": "after-reoffer-192.168.56.103",
+          "directions": 8,
+          "packets": 3552
+        }
+      ]
+    },
+    "2x2-optimized": {
+      "result_sha256": "9597a738fe96e6f9575454a4002739126be4afe025253e33aac46d97a93f5d09",
+      "pcap_sha256": "c17563c53202dc1919e9b2d85f1ebd4ca40014ee904fc61a7f6a3bb5637a0ca9",
+      "phases": [
+        {
+          "name": "before-cancel",
+          "directions": 8,
+          "packets": 3552
+        },
+        {
+          "name": "after-reoffer-192.168.56.103",
+          "directions": 8,
+          "packets": 3552
+        }
+      ]
+    }
+  },
+  "reproduction_sha256": {
+    "rc2-voice-reoffer.patch": "3cd1076071e4f8ad49fb9f0da144304ea1a89da903010b3d6816daa459e34640",
+    "audit-rc2-voice-reoffer.py": "56b1c0a53ca315fb1d936794de25e270a1499f907a79124ba1b78a9bd2cf2dfa"
+  },
+  "checkout_base": "b109f4276cf74ada6fa7d31798380f2d5bd1ff08",
+  "total_verified_rtp_packets": 28416,
+  "verified_packets_after_reoffer": 14208,
+  "verified_directions_after_reoffer": 32,
+  "reinvites_completed_per_arm": 4,
+  "offline_regressions_passed": 97,
+  "reproduction": "No checkout-base, aplique rc2-distinct-voice.patch e copie prepare-rc2-distinct-voice.py para o caminho candidate. Em seguida aplique rc2-voice-reoffer.patch. Gere a fixture com --reoffer, execute o canário --rc2-speech-reoffer em cada braço e verifique os quatro PCAPs com audit-rc2-voice-reoffer.py.",
+  "limits": "A prova compara duas janelas de voz e a conversão offline contínua. Não mede mídia durante a transação, qualidade perceptual, gate tonal ou capacidade."
+}
