@@ -1,4 +1,72 @@
 {
+    "bridge_archive_ready_wait_overlap": {
+      "classification": "DIAGNOSTIC_OVERLAP_NO_CAPACITY",
+      "run_id": "bridge-c1000-w120-4x1-native-udp-20270101-032017-852",
+      "trace_results_sha256": "131b1fa0e7a1586a9e55024f701a79e6e05f1936c962454ea5b7c7a3728cf06e",
+      "first_recut_sha256": "b22917f3a8a73c710bde10922c3805a6e4dc27c9d363fd3c1e73e37e33f05574",
+      "clock_uncertainty_ns": 602024,
+      "forward_rtp_p99_ms": 5.824,
+      "windows": {
+        "22250": [
+          4849000,
+          3642950,
+          46,
+          0,
+          190
+        ],
+        "22251": [
+          5809000,
+          4602950,
+          216,
+          0,
+          481
+        ],
+        "22252": [
+          656000,
+          0,
+          null,
+          null,
+          null
+        ],
+        "22253": [
+          5262000,
+          4055950,
+          120,
+          0,
+          396
+        ]
+      },
+      "window_columns": [
+        "ready_wait_ns",
+        "evaluated_interior_ns",
+        "relay_ingress",
+        "relay_egress",
+        "other_relays_egress"
+      ],
+      "capacity_eligible": false
+    },
+    "pcma_c1248_nice5_ng_clock_conflict": {
+      "classification": "EXACT_DATAGRAM_RECORD_ORDER_CONFLICT_NO_CAPACITY",
+      "run_id": "pcma-c1248-w150-2x2-nice5-paired-20261229-202115",
+      "collector_frames_ng_then_sip": [
+        32824,
+        32825
+      ],
+      "collector_ng_minus_sip_ns": -29911,
+      "original_wall_frames_sip_then_ng": [
+        32769,
+        32770
+      ],
+      "sidecar_wall_frames_sip_then_ng": [
+        32824,
+        32825
+      ],
+      "both_wall_ng_minus_sip_ns": 271000,
+      "ng_datagram_payload_sha256": "e5e8be7210af8253984434d2d27b133296b0fe853d00ff48aba86094f2e26e36",
+      "sip_datagram_payload_sha256": "7e291843a487b4e8424369af799da40d7a1e3671f610d6147cedbda5930517a5",
+      "clock_audit_stderr_sha256": "d4fbccdc54e5aedf5e851f5de3451fac7859bd131af1b3073f70f5a958effed8",
+      "capacity_eligible": false
+    },
     "g729_c2000_after_console_recut_gate": {
       "classification": "C2000_QUEUED_AWAITING_EXACT_CORRECTED_PAIR",
     "c2000_conditional_queue_session": 18981,

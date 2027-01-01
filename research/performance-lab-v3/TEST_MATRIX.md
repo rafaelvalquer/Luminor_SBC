@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Bridge c1000/120 s e PCMA c1248/150 s: triagens offline de capturas existentes. O Bridge mostrou coincidência entre espera pronta e interrupção por relay; o PCMA manteve a divergência SIP/NG. Ambas as rodadas continuam inelegíveis. [Evidência e reprodução](results/CONSOLIDACAO-FINAL.md#cruzamento-de-escalonamento-bridge-e-ordem-sipng-pcma)
+
 Admissão do c2000 G.729 após o novo c1720: três testes offline passaram para revisão, hashes, gates e cobertura do login nos dois braços. A verificação em laudo real aguarda o par corrigido. [Reprodução](candidate/README.md#admissão-da-exploração-c2000)
 
 G.729 4×1 c1720/300 s, API CPU 6: PASS no replay estrito, inelegível no laudo do braço por cobertura incompleta do login. Recorte central deslocado em +700 ms, PASS offline em 33 testes e no preflight de duas janelas. Novo par em fila. [Reprodução](candidate/README.md#recorte-do-login-do-console)

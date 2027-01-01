@@ -762,3 +762,42 @@ monotônico ficaram separados por 567,370 µs na ordem causal. A prova por datag
 identifica a divergência responsável pelo veto convencional desse braço. Os replays
 integrais seguem pendentes. A comparação acima descreve os resultados brutos e preserva
 a classificação das duas rodadas. [Hashes e revisões](../EXECUTION_STATE.json)
+
+### Cruzamento de escalonamento Bridge e ordem SIP/NG PCMA
+
+O primeiro recorte do Bridge 4×1 c1000/120 s a 10 CAPS foi cruzado com o
+tracefs usando os hashes do resultado e da captura registrados no laudo.
+Para descontar a incerteza de relógio, cada borda foi recuada para o
+interior da espera pronta, com 602,024 µs de incerteza e 1 µs de folga.
+
+| Porta NG | Espera pronta (ms) | Interior avaliado (ms) | Ingressos no relay | Egressos no relay | Egressos nos demais |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 22250 | 4,849 | 3,643 | 46 | 0 | 190 |
+| 22251 | 5,809 | 4,603 | 216 | 0 | 481 |
+| 22252 | 0,656 | — | — | — | — |
+| 22253 | 5,262 | 4,056 | 120 | 0 | 396 |
+
+Cada intervalo com interior avaliável recebeu RTP sem encaminhar pelo
+relay afetado. Os demais relays continuaram enviando. Os TIDs que
+ocuparam as vCPUs durante as maiores esperas aparecem como `untracked`
+no trace. O diagnóstico comprova coincidência por relay. A identificação
+da tarefa concorrente exige um inventário dos TIDs do SBC durante a
+próxima captura. O primeiro recorte manteve p99 de 5,824 ms na ida e
+3,456 ms na volta. A rodada continua inelegível.
+
+Reproduza o cruzamento com `PYTHONPATH` apontando para
+`benchmarks/capacity-cps10/generator` da revisão Bridge `98ad6411`.
+Passe o diretório da rodada e o `sched.json` arquivado ao
+[contador de cabeçalhos RTP](../profiling/bridge_ready_wait_headers.py).
+
+No PCMA c1248/150 s 2×2 com `nice 5`, o mesmo `NG ANSWER` e o mesmo
+`SIP 200` do UAS foram vinculados por tupla e payload, com uma única
+ocorrência de cada datagrama em cada fonte. O coletor BPF registrou
+o NG 29,911 µs antes do SIP. Os dois PCAPs registraram NG 271 µs depois,
+com timestamps iguais entre os dois arquivos. A divergência inclui a
+ordem dos quadros. A ordem causal no OpenSIPS permanece indeterminada
+e o braço inelegível. Os maiores pontos com auditoria independente
+no Ryzen são PCMA c1000/120 s e PCMU c848/90 s, ambos 2×2 a 10 CAPS com
+SIPp 3.7.9. Os próximos pontos de refinamento úteis são PCMA c1120/120 s
+e PCMU c872/90 s, em rodadas separadas após a liberação da bancada.
+[Vínculos e hashes](../EXECUTION_STATE.json)
