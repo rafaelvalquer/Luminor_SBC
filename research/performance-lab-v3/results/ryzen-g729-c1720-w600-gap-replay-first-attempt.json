@@ -1,0 +1,13 @@
+{
+  "status": "FAIL_DIAGNOSTIC_INTERVALS_MISSING",
+  "archive_replay_sha256": "adf199e154ef06a7fb88505f228edcf984433427915d6918ba792764c118524c",
+  "new_replay_sha256": "fa4e454ba1bc137db43e972a1d01318ed5991b6c3016c2aa38b8125a2a23c389",
+  "header_report_equal": true,
+  "validated_records": 267356802,
+  "long_gap_directions": 49,
+  "annotated_directions": 0,
+  "same_overall_report": false,
+  "root_cause": "O import no processo do auditor resolveu o módulo histórico sem instrumentação.",
+  "verified_recovery": "Loader explícito testado com identidade do módulo e argumento --reconcile-wall-sip-ng.",
+  "capacity_eligible": false
+}

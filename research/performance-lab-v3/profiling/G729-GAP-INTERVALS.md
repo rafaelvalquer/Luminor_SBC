@@ -19,8 +19,17 @@ lab=research/performance-lab-v3
 PYTHONPATH="$lab/multi-instance:$lab/candidate:benchmarks/capacity-cps10/generator:lab" \
   python3 -B "$lab/candidate/audit_clock_lifecycle.py" "$run" \
   --media --allow-independent-sip-ties --bind-original --verify-cdr \
-  --validate-payload > "$scratch/replay.json"
+  --validate-payload --reconcile-wall-sip-ng > "$scratch/replay.json"
 ```
+
+Quando o checkout histórico precisar ficar intacto, copie apenas o
+`audit_p4_rtp_headers.py` instrumentado para um diretório de overlay.
+Com o mesmo `PYTHONPATH`, use
+`load_rc1_historical_gap_replay.py OVERLAY AUDITOR ARGS...`. O loader
+confere se o auditor usa a função daquele arquivo antes de ler a captura.
+O primeiro replay conferiu o resultado dos 267.356.802 cabeçalhos
+RTP e reproduziu os 49 hiatos, mas o import deixou a instrumentação fora
+do processo e o laudo não trouxe intervalos. [Verificação](../results/ryzen-g729-c1720-w600-gap-replay-first-attempt.json)
 
 O código 1 é esperado quando o replay produz JSON e o gate de mídia reprova.
 Use `audit_g729_gap_intervals.py` da branch de pesquisa para confrontar os

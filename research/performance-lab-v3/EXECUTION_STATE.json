@@ -1,13 +1,13 @@
 {"rc1_generic_return_vm_fixture": {
   "status": "QUEUED_AFTER_G729_OFFLINE_REPLAY",
   "worktree_commit": "a742df62048091b04678f2078b5975a3df05c193",
-  "fixture_leaf": "luminor-rc1-systemd-input.return-preflight.dJNZhi6j",
-  "queue_session": 12516,
+  "fixture_leaf": "luminor-rc1-systemd-input.return-preflight-dJNZhi6j",
+  "queue_session": 38186,
   "admission": "results/rc1-generic-return-vm-admission.json",
   "next": "Acompanhar o processo QEMU da fixture descartável e conferir o mesmo diálogo, as invocações, o CDR e o estado ativo da fila."
 },
 "g729_c1720_w600_gap_intervals": {
-  "status": "RUNNING_OFFLINE_REPLAY",
+  "status": "TERMINAL_REPLAY_WITHOUT_GAP_INTERVALS",
   "runtime_and_baseline_auditor": "20f258e134af41146debfe5f9f2414cec8f9d287",
   "wsl_distro": "LuminorP7Debian13",
   "python_pid": 34,
@@ -15,7 +15,7 @@
   "local_output_leaf": "gap-interval-replay.tdtDLfS0",
   "benchmark_started": false,
   "khomp_paused": false,
-  "next": "Verificar o término e comparar o replay anotado com o laudo integral arquivado.",
+  "next": "Repetir com o loader verificado quando terminar a VM e a bancada estiver livre.",
   "procedure": "profiling/G729-GAP-INTERVALS.md"
 },
 "latest_bridge_poller_pin_preflight":{
