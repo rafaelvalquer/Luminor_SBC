@@ -2725,9 +2725,12 @@ def render_media_profiles(profiles):
 
 def render_trunk_probes(config, settings, listener, trunks, trunk_listeners):
     fields = ("interval", "trunks")
-    if isinstance(settings, dict) and "intervals" in settings:
-        fields += ("intervals",)
+    if isinstance(settings, dict):
+        fields += tuple(field for field in ("intervals", "report_state") if field in settings)
     require_fields(settings, fields)
+    report_state = settings.get("report_state", False)
+    if type(report_state) is not bool:
+        raise ValueError("trunk probe report_state must be Boolean")
     interval, names = settings["interval"], settings["trunks"]
     if type(interval) is not int or not 5 <= interval <= 300:
         raise ValueError("trunk probe interval must be between 5 and 300 seconds")
@@ -2744,7 +2747,7 @@ def render_trunk_probes(config, settings, listener, trunks, trunk_listeners):
         config = config.replace('loadmodule "maxfwd.so"', 'loadmodule "maxfwd.so"\nloadmodule "cfgutils.so"', 1)
     anchor = 'modparam("b2b_entities", "db_mode", 0)'
     params = []
-    timers, captures, replies = {}, [], []
+    timers, captures, replies, exported = {}, [], [], []
     for name in sorted(names):
         _, ip, port, transport = trunks[name]
         scheme = "sips" if transport == "tls" else "sip"
@@ -2760,6 +2763,16 @@ def render_trunk_probes(config, settings, listener, trunks, trunk_listeners):
         # IDs may contain hyphens. The shared-variable name is quoted in shvset.
         state, last = f"$shv(probe_state_{name})", f"$shv(probe_last_{name})"
         call_id = f"$shv(probe_call_{name})"
+        if report_state:
+            exported.extend([
+                f"                if ({state} == 1) {{",
+                f'                    append_to_reply("X-Luminor-Trunk-Probe: {name} up\\r\\n");',
+                f"                }} else if ({state} == -1) {{",
+                f'                    append_to_reply("X-Luminor-Trunk-Probe: {name} down\\r\\n");',
+                "                } else {",
+                f'                    append_to_reply("X-Luminor-Trunk-Probe: {name} pending\\r\\n");',
+                "                }",
+            ])
         params.extend([f'modparam("cfgutils", "shvset", "probe_call_{name}=s:unset")',
                        f'modparam("cfgutils", "shvset", "probe_state_{name}=i:0")',
                        f'modparam("cfgutils", "shvset", "probe_last_{name}=i:0")'])
@@ -2790,6 +2803,13 @@ def render_trunk_probes(config, settings, listener, trunks, trunk_listeners):
             '    }',
         ])
     config = config.replace(anchor, "\n".join(params) + "\n" + anchor, 1)
+    if exported:
+        readiness = '        if ($si == "127.0.0.1" && is_method("OPTIONS") && !has_totag()) {\n'
+        if config.count(readiness) != 1:
+            raise ValueError("missing local SIP readiness route")
+        config = config.replace(readiness, readiness +
+                                '            if ($rU == "luminor-trunk-probes") {\n' +
+                                "\n".join(exported) + "\n            }\n", 1)
     local = "local_route {\n"
     capture = "\n".join(captures) + "\n"
     if local in config:

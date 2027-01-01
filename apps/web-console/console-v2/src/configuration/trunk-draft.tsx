@@ -34,7 +34,7 @@ function TrunkSection({ name, children }: { name: Section; children: ReactNode }
     <h3 id={"nap-" + name} tabIndex={-1}>{label}</h3>{children}
   </section>;
 }
-type Probe = { enabled: boolean; interval?: number };
+type Probe = { enabled: boolean; interval?: number; reportState?: boolean };
 type SourceGroup = { name: string; members: string[]; bindings: Record<string, string> };
 
 function dnsHostname(value: string): boolean {
@@ -98,6 +98,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const sharedInterval = typeof probes.interval === "number" ? probes.interval : 30;
   const legacyLongInterval = wasProbed && previousOverride === undefined && sharedInterval > 60;
   const [probeEnabled, setProbeEnabled] = useState(wasProbed);
+  const [reportProbes, setReportProbes] = useState(probes.report_state === true);
   const [channelUnlimited, setChannelUnlimited] = useState(original.max_sessions === undefined);
   const [proposed, setProposed] = useState<{
     id: string; changes: Changes; approved?: string; sourceGroup?: SourceGroup | null; probe?: Probe; listenerChange?: ListenerChange; mediaChange?: MediaChange;
@@ -255,8 +256,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       return;
     }
     const changedInterval = probeEnabled && interval !== undefined && interval !== (previousOverride ?? sharedInterval);
-    const probe = (hasEgress && (probeEnabled !== wasProbed || changedInterval)) || (!hasEgress && wasProbed)
-      ? { enabled: hasEgress && probeEnabled, interval: changedInterval ? interval : undefined } : undefined;
+    const changedReport = hasEgress && probeEnabled && reportProbes !== (probes.report_state === true);
+    const probe = (hasEgress && (probeEnabled !== wasProbed || changedInterval || changedReport)) || (!hasEgress && wasProbed)
+      ? { enabled: hasEgress && probeEnabled, interval: changedInterval ? interval : undefined,
+        reportState: changedReport ? reportProbes : undefined } : undefined;
     const previousMembers = record(admissionGroups[previousAdmission]).members;
     if (admission !== previousAdmission && previousAdmission && Array.isArray(previousMembers) && previousMembers.length === 1) {
       setError("O trunk é o único membro do grupo de admissão atual. Troque o grupo em uma revisão que preserve a política compartilhada.");
@@ -314,7 +317,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       }
       const { intervals: _previous, ...settings } = probes;
       updatedProbes = members.length ? { ...settings, trunks: members, interval: sharedInterval,
-        ...(Object.keys(intervals).length ? { intervals } : {}) } : undefined;
+        ...(Object.keys(intervals).length ? { intervals } : {}),
+        ...(probe?.reportState !== undefined ? { report_state: probe.reportState } : {}) } : undefined;
     }
     const ingress = hasIngress ? selected?.ingress ?? retained : undefined;
     const changedAdmission = admission !== previousAdmission && ingress;
@@ -461,6 +465,9 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           defaultValue={legacyLongInterval ? "" : String(previousOverride ?? Math.min(sharedInterval, 60))}
           hint={legacyLongInterval ? `Intervalo legado de ${sharedInterval} s. Deixe em branco para preservá-lo ou informe de 1 a 60 s.` :
             "Em segundos. Alterar o intervalo afeta apenas este trunk."} />}
+        {probeEnabled && <Check label="Mostrar estado das sondas no Console"
+          checked={reportProbes} onChange={(event) => setReportProbes(event.target.checked)} />}
+        {probeEnabled && <p className="muted">A exibição vale para todos os trunks com SIP OPTIONS na mesma revisão.</p>}
       </> : <p>SIP OPTIONS está disponível na perna de saída.</p>}
       </TrunkSection>
       <TrunkSection name="network">
@@ -509,6 +516,8 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <dd>{proposed.sourceGroup ? `${proposed.sourceGroup.name} · ${proposed.sourceGroup.members.join(", ")}` : "Sem grupo adicional"}</dd></div>}
         {proposed.probe && <div><dt>Keep Alive</dt><dd>{proposed.probe.enabled
           ? `SIP OPTIONS a cada ${proposed.probe.interval ?? sharedInterval} s` : "Desativado"}</dd></div>}
+        {proposed.probe?.reportState !== undefined && <div><dt>Estado das sondas no Console</dt>
+          <dd>{proposed.probe.reportState ? "Exibir em todos os trunks com SIP OPTIONS" : "Ocultar"}</dd></div>}
         {hasIngress && <>
           <div><dt>Limite de sessões</dt><dd>{proposed.changes.max_sessions ?? "Sem limite configurado"}</dd></div>
           <div><dt>Limite de CPS</dt><dd>{proposed.changes.max_caps ?? "Sem limite configurado"}</dd></div>

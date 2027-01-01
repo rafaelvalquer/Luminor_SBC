@@ -6,7 +6,7 @@ export const sampleIntervalMs = 15_000;
 export type Metric = "active_calls" | "cpu_percent" | "memory_percent" | "rx_mbps" | "tx_mbps";
 type Point = Partial<Record<Metric, number>> & { at: string };
 type HealthRow = { id: string; label: string; process: string; probe: string; health: string };
-type TrunkRow = { name: string; status: string; sessions?: number; asr?: number };
+type TrunkRow = { name: string; status: string; probe_revision?: number; sessions?: number; asr?: number };
 
 export type Overview = {
   sampled_at?: string;

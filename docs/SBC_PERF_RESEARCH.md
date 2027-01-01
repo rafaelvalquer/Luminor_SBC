@@ -4,6 +4,8 @@ Estado corrente da pesquisa de performance do SBC. Este arquivo é a memória de
 deve ser lido antes de cada iteração (inclusive após troca automática de modelo) e atualizado
 ao final dela.
 
+O ensaio de estado SIP OPTIONS por NAP foi funcional, em namespace isolado. A hipótese, os baselines de CPS/latência/jitter/CPU/RAM e o próximo passo da pesquisa seguem registrados abaixo.
+
 O Alpha `ad73f32d` passou a prova funcional da sinalização bidirecional, de SIP OPTIONS e a chamada de controle pela topologia existente da Hostinger. A hipótese, os baselines e o próximo passo da pesquisa permanecem registrados abaixo.
 
 O reparo de inicialização HTTPS em `d2327ab5` foi testado em VM isolada. Na Hostinger foi verificado pelo IP público sem reiniciar a VPS. A hipótese, os baselines e o próximo passo da pesquisa seguem registrados abaixo.

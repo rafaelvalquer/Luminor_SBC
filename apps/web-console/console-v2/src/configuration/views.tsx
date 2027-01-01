@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Revision } from "../../../src/api";
 import { Data, useResource, type Access } from "../../../src/resources";
 import { RouteRevisionReview, useRouteDeployment } from "../../../src/routing-v2-review";
@@ -12,6 +12,7 @@ import { TrunkRegistration } from "./trunk-registration";
 import { logicalTrunks, type LogicalTrunk, type TrunkDirection } from "./trunk-pairs";
 import { projectArtifact } from "./artifact";
 import { RoutingCatalog } from "./routing-catalog";
+import { sampleIntervalMs, type Overview } from "../dashboard/overview-data";
 import { ListenerContext, mediaAssignments, TrunkMediaContext, trunkListeners, TrunkSourceContext } from "./trunk-resources";
 import "./shared.css";
 import "./trunk-editor.css";
@@ -46,6 +47,17 @@ function Trunks({ revision, access, canEdit, applied, latest }: {
   const current = currentEntry?.trunk;
   const all = logicalTrunks(profile);
   const probes = record(profile.trunk_probes);
+  const observeProbes = applied && probes.report_state === true;
+  const [probeRefresh, setProbeRefresh] = useState(0);
+  useEffect(() => {
+    if (!observeProbes) return;
+    const timer = window.setInterval(() => setProbeRefresh((value) => value + 1), sampleIntervalMs);
+    return () => window.clearInterval(timer);
+  }, [observeProbes]);
+  const observation = useResource<Overview>(access, observeProbes ? "/system/overview" : null, probeRefresh);
+  const rows = observation && "data" in observation && Array.isArray(observation.data.trunks) ? observation.data.trunks : [];
+  const probeStatuses = new Map(rows.filter((row) => row.probe_revision === revision.id).map((row) => [row.name, row.status]));
+
   const endpoints = record(profile.resolved_endpoints);
   const normalized = query.trim().toLocaleLowerCase("pt-BR");
   const entries = all.filter((entry) => {
@@ -64,7 +76,6 @@ function Trunks({ revision, access, canEdit, applied, latest }: {
     <Button tone="primary" onClick={() => goToEditor()}>Adicionar SIP Trunk</Button>}>
     <p className="muted">{applied ? `Configuração aplicada · Revisão #${revision.id}` :
       `Última revisão cadastrada #${revision.id} · Nenhuma aplicação confirmada`}.</p>
-    <p className="muted">O estado operacional das sondas SIP OPTIONS não está disponível neste inventário.</p>
     <div className="v2-filter-row"><Field label="Pesquisar trunk" type="search"
       hint="Nome, endereço, porta, transporte, listener ou grupo de origens"
       value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -83,8 +94,12 @@ function Trunks({ revision, access, canEdit, applied, latest }: {
       { id: "auth", label: "Autenticação", cell: (entry) => authentication(record(entry.trunk)) },
       { id: "probe", label: "Keep Alive", cell: (entry) => {
         const egress = entry.pair?.egress ?? entry.id;
-        return Array.isArray(probes.trunks) && probes.trunks.includes(egress)
-          ? `SIP OPTIONS · ${String(record(probes.intervals)[egress] ?? probes.interval)} s` : "Desativado";
+        if (!Array.isArray(probes.trunks) || !probes.trunks.includes(egress)) return "Desativado";
+        const state = probeStatuses.get(egress);
+        const summary = `SIP OPTIONS · ${String(record(probes.intervals)[egress] ?? probes.interval)} s`;
+        const label = state === "active" ? "Respondendo" : state === "unavailable" ? "Falha na sonda" :
+          state === "pending" ? "Aguardando sonda" : "Sem observação";
+        return observeProbes ? `${summary} · ${label}` : summary;
       } },
       { id: "registration", label: "Registro SIP", cell: (entry) => registrationTarget(profile, applied, entry)
         ? <Button aria-label={`Registro SIP de ${entry.id}`} onClick={() => setEditor({ mode: "registration", entry })}>Consultar</Button> : "—" },

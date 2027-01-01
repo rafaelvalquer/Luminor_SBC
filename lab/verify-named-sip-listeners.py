@@ -209,6 +209,64 @@ def install_nat(nft, bindings):
     subprocess.run([nft, "-f", "-"], input="\n".join(statements) + "\n", text=True, check=True)
 
 
+def verify_probe_observations(stack, primary, alternate, caller):
+    target = ("127.0.0.1", 15060)
+    client = endpoint(stack, ("127.0.0.1", 0))
+    sequence = 0
+
+    def observe(sock=client, destination=target, domain="127.0.0.1:15060", number="luminor-trunk-probes"):
+        nonlocal sequence
+        sequence += 1
+        call = f"observe-{sequence}"
+        request(sock, destination, "OPTIONS", domain, call, number=number)
+        packet, sender = sock.recvfrom(4096)
+        header = packet.decode("ascii").split("\r\n\r\n", 1)[0]
+        assert sender == destination and header.startswith("SIP/2.0 200 "), (sender, header)
+        assert f"Call-ID: {call}@lab.invalid" in header
+        pairs = re.findall(r"(?im)^X-Luminor-Trunk-Probe: ([a-z0-9_-]+) (up|down|pending)\r?$", header)
+        assert len(dict(pairs)) == len(pairs)
+        return dict(pairs)
+
+    assert observe() == {"primary": "pending", "alternate": "pending"}
+    assert observe(number="health") == {}
+    assert observe(caller, FRONT, FRONT_ALIAS) == {}
+    print("PASS: estado inicial e nenhuma exposição no listener SIP externo", flush=True)
+
+    def peer_reply(peer, status):
+        first, headers, _, origin = receive(peer)
+        assert first.startswith("OPTIONS ")
+        answer(peer, origin, headers, status)
+
+    def wait_for(expected):
+        until = time.monotonic() + 12
+        while time.monotonic() < until:
+            state = observe()
+            if state == expected:
+                return state
+            time.sleep(0.15)
+        raise AssertionError((expected, state))
+
+    peer_reply(primary, "200 OK")
+    peer_reply(alternate, "503 Service Unavailable")
+    assert wait_for({"primary": "up", "alternate": "down"})
+    print("PASS: 200 e 503 separados por trunk", flush=True)
+    assert wait_for({"primary": "down", "alternate": "down"})
+    print("PASS: trunk passou a falha pelo prazo sem resposta", flush=True)
+
+    # Reply to the next probe, rather than a queued retransmission of an old one.
+    alternate.setblocking(False)
+    try:
+        while True:
+            alternate.recvfrom(4096)
+    except BlockingIOError:
+        pass
+    finally:
+        alternate.settimeout(8)
+    peer_reply(alternate, "200 OK")
+    assert wait_for({"primary": "down", "alternate": "up"})
+    print("PASS: recuperação isolada após novo SIP 200", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
@@ -216,6 +274,7 @@ def main():
     parser.add_argument("--modules", required=True)
     parser.add_argument("--rtpengine", required=True)
     parser.add_argument("--probes", action="store_true")
+    parser.add_argument("--probe-observations", action="store_true")
     parser.add_argument("--pinned-fqdn", action="store_true", help="use approved DNS names under .invalid")
     parser.add_argument("--nft", help="enable DNAT/SNAT with this nft binary in the isolated namespace")
     args = parser.parse_args()
@@ -240,11 +299,18 @@ def main():
             hostname = trunk["id"] + ".invalid"
             routing["resolved_endpoints"][hostname] = trunk["address"]
             trunk["address"] = hostname
-    if args.probes:
+    if args.probe_observations:
+        del routing["route_groups"]
+        routing["routes"] = routing["routes"][1:]
+        routing["trunk_probes"] = {
+            "interval": 30, "trunks": ["primary", "alternate"],
+            "intervals": {"primary": 3, "alternate": 3}, "report_state": True,
+        }
+    elif args.probes:
         routing["trunk_probes"] = {"interval": 30, "trunks": ["primary", "alternate"]}
         routing["route_groups"]["carrier"]["availability"] = "probe"
     source.write_text(json.dumps(routing), encoding="utf-8")
-    subprocess.run([sys.executable, compiler, source, "--out", config], check=True)
+    subprocess.run([sys.executable, "-B", compiler, source, "--out", config], check=True)
     if args.pinned_fqdn:
         assert not any(host in config.read_text() for host in routing["resolved_endpoints"])
     config.write_text(f'mpath="{args.modules}"\n' + config.read_text(), encoding="utf-8")
@@ -273,6 +339,9 @@ def main():
         else:
             raise RuntimeError("named sockets did not open")
         (args.out / "ss.txt").write_text(listeners, encoding="utf-8")
+        if args.probe_observations:
+            verify_probe_observations(stack, primary, alternate, caller)
+            return
         options(caller, front_wire, FRONT_ALIAS, "front-ok", 200)
         options(other, rear_wire, REAR_ALIAS, "rear-ok", 200)
         options(caller, rear_wire, REAR_ALIAS, "wrong-socket", 403)

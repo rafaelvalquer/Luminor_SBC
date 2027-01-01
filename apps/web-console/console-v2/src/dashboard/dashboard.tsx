@@ -22,7 +22,7 @@ const healthStates: Record<string, [string, Tone]> = {
   unavailable: ["Indisponível", "danger"], disabled: ["Desabilitado", "unknown"],
 };
 const trunkStates: Record<string, [string, Tone]> = {
-  ...healthStates, active: ["Ativo", "success"],
+  ...healthStates, active: ["Ativo", "success"], pending: ["Aguardando sonda", "warning"],
 };
 
 const indicators = {

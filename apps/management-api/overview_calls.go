@@ -5,17 +5,20 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/auth"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/sipoptions"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/sipsessions"
 )
 
 type overviewTrunk struct {
-	Name     string   `json:"name"`
-	Status   string   `json:"status"`
-	Sessions *int     `json:"sessions,omitempty"`
-	ASR      *float64 `json:"asr,omitempty"`
+	Name          string   `json:"name"`
+	ProbeRevision int64    `json:"probe_revision,omitempty"`
+	Status        string   `json:"status"`
+	Sessions      *int     `json:"sessions,omitempty"`
+	ASR           *float64 `json:"asr,omitempty"`
 }
 
 const overviewInventoryPages = 32
@@ -119,34 +122,70 @@ func readOverviewTrunks(ctx context.Context, store auth.Store, now time.Time) []
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	var digest string
+	var revisionID, operationID int64
+	var digest, operationStatus string
 	var data []byte
 	// A pending deployment has not started applying. During application or
 	// recovery the last completed revision may not describe the live engine.
 	err := store.Pool.QueryRow(ctx, `
-		SELECT revision.profile_sha256, revision.profile
+		SELECT revision.id, revision.profile_sha256, revision.profile, latest.id, latest.status
 		FROM luminor.configuration_revisions AS revision
+		CROSS JOIN (
+			SELECT id, status FROM luminor.configuration_deployments ORDER BY id DESC LIMIT 1
+		) AS latest
 		WHERE revision.id = (
 			SELECT revision_id FROM luminor.configuration_deployments
 			WHERE status = 'applied' ORDER BY id DESC LIMIT 1
 		) AND NOT EXISTS (
 			SELECT FROM luminor.configuration_deployments WHERE status IN ('applying','recovery_required')
-		)`).Scan(&digest, &data)
+		)`).Scan(&revisionID, &digest, &data, &operationID, &operationStatus)
 	// Revision profiles are stored as raw bytea. Decode only the fields
 	// needed by the overview and keep the remaining profile out of the API.
 	var profile struct {
 		Trunks []struct {
 			ID string `json:"id"`
 		} `json:"trunks"`
+		Probes struct {
+			ReportState bool     `json:"report_state"`
+			Trunks      []string `json:"trunks"`
+		} `json:"trunk_probes"`
 	}
 	if err != nil || json.Unmarshal(data, &profile) != nil || profile.Trunks == nil {
 		return nil
 	}
+	var observations map[string]string
+	if profile.Probes.ReportState && len(profile.Probes.Trunks) > 0 {
+		observations, _ = sipoptions.ReadTrunkProbes(ctx)
+		if len(observations) != 0 {
+			// Discard a sample if a publication crossed the wire exchange,
+			// including a failed attempt that restored the previous revision.
+			var unchanged bool
+			err := store.Pool.QueryRow(ctx, `
+				SELECT EXISTS (
+					SELECT FROM (SELECT id, status FROM luminor.configuration_deployments ORDER BY id DESC LIMIT 1) latest
+					WHERE latest.id = $1 AND latest.status = $2
+				) AND NOT EXISTS (
+					SELECT FROM luminor.configuration_deployments WHERE status IN ('applying','recovery_required')
+				)`, operationID, operationStatus).Scan(&unchanged)
+			if err != nil || !unchanged {
+				observations = nil
+			}
+		}
+	}
 	trunks := make([]overviewTrunk, 0, len(profile.Trunks))
 	for _, trunk := range profile.Trunks {
-		// Existing local probes and UAC registrations expose no authorized
-		// per-trunk live status on the Node Agent contract.
-		trunks = append(trunks, overviewTrunk{Name: trunk.ID, Status: "unknown"})
+		row := overviewTrunk{Name: trunk.ID, Status: "unknown"}
+		if slices.Contains(profile.Probes.Trunks, trunk.ID) {
+			switch observations[trunk.ID] {
+			case "up":
+				row.Status, row.ProbeRevision = "active", revisionID
+			case "down":
+				row.Status, row.ProbeRevision = "unavailable", revisionID
+			case "pending":
+				row.Status, row.ProbeRevision = "pending", revisionID
+			}
+		}
+		trunks = append(trunks, row)
 	}
 	loadOverviewASR(ctx, store, now, digest, trunks)
 	return trunks

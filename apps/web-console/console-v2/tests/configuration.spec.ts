@@ -339,6 +339,39 @@ test("lista configuração aplicada e cria trunk de saída preservando o perfil 
   expect(created).toBe(1);
 });
 
+test("Keep Alive mostra somente a observação da revisão aplicada", async ({ page }) => {
+  const active = { ...profile, trunk_probes: { interval: 30, trunks: ["operadora"], report_state: true } };
+  await login(page);
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: active } }));
+  await page.route("**/api/v1/system/overview", (route) => route.fulfill({ json: { trunks: [
+    { name: "operadora", status: "unavailable", probe_revision: 11 },
+    { name: "operadora", status: "active", probe_revision: 12 },
+  ] } }));
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  const row = page.getByRole("row", { name: /operadora/ });
+  await expect(row).toContainText("SIP OPTIONS · 30 s · Respondendo");
+  await expect(row).not.toContainText("Falha na sonda");
+});
+
+test("habilita a exibição das sondas sem alterar os intervalos ou os trunks", async ({ page }) => {
+  await login(page);
+  const legacy = { ...profile, trunk_probes: { interval: 90, trunks: ["operadora"] } };
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: legacy } }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    const next = route.request().postDataJSON().profile;
+    expect(next.trunk_probes).toEqual({ ...legacy.trunk_probes, report_state: true });
+    expect(next.trunks.map((trunk: {id: string}) => trunk.id)).toEqual(legacy.trunks.map((trunk) => trunk.id));
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar operadora", exact: true }).click();
+  await page.getByLabel("Mostrar estado das sondas no Console").check();
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(page.getByText("Exibir em todos os trunks com SIP OPTIONS")).toBeVisible();
+  await page.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(page.getByText(/Rascunho #13 criado/)).toBeVisible();
+});
+
 test("Direção oferece Entrada, Saída e Bidirecional e cadastra ambas as pernas", async ({ page }) => {
   await login(page);
   await page.route("**/api/v1/config/drafts", (route) => {
