@@ -1,0 +1,535 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index 345cee9c..fc454be9 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -696,6 +696,9 @@ def main() -> int:
+         parser.error("ajustes via ambiente exigem expectativas de topologia explícitas")
+ 
+     mode = scenarios.canonical_mode(args.mode)
++    if (args.p4_rc1_ports and mode == "passthrough_g729" and args.calls == 2400
++            and (api_pair != "cpu6" or not args.sipp_receive_stats)):
++        parser.error("G.729 c2400 exige o perfil nativo com Management API na CPU 6 e recepção SIPp exata")
+     if args.p4_sample_guard and not args.p4_instances:
+         parser.error("--p4-sample-guard exige a topologia P4")
+     rtp_guard_s = P4_SAMPLE_GUARD_S if args.p4_sample_guard else 0.0
+@@ -721,7 +724,7 @@ def main() -> int:
+         c1720_diagnostic or args.p4_g729_c1720_api_cpu6 or sched_profile
+         or globals().get("CLOCK_CONTROL_PROFILE") or args.p4_management_api_nice is not None
+         or args.machine != "ryzen-wsl2-native" or mode != "passthrough_g729"
+-        or args.calls not in (1720, 2000)
++        or args.calls not in (1720, 2000, 2400)
+         or args.window not in (300, 600) or (args.caps, args.p4_instances, args.shards) != (10, 4, 4)
+         or not args.p4_full_services or not args.p4_rc1_ports or args.p4_rc1_mi_module is None
+         or args.p4_cdr_nice != 5 or not args.p4_rtp_quiet or not args.p4_sample_guard
+@@ -734,7 +737,7 @@ def main() -> int:
+         or args.uac_cpus is not None or args.uas_cpus is not None or args.tcpdump_cpu != 14
+         or args.p4_port_reserve_pct != 25 or args.settle != 5 or args.repeat != 1 or not args.strict_measurement
+     ):
+-        parser.error("O par de afinidade da Management API exige G.729 RC.1 c1720 ou c2000 por 300 ou 600 s selado")
++        parser.error("O par de afinidade da Management API exige G.729 RC.1 c1720, c2000 ou c2400 por 300 ou 600 s selado")
+     if args.sipp_receive_stats != bool(globals().get("SIPP_RECEIVE_STATS", False)):
+         parser.error("--sipp-receive-stats exige o executor nativo selado")
+     if args.sipp_receive_stats and not api_pair:
+@@ -826,14 +829,14 @@ def main() -> int:
+     if args.p4_rc1_mi_module is not None:
+         canary = (args.calls, args.window) == (32, 30)
+         confirmation = ((args.calls in (1500, 1640) and args.window in (300, 1800))
+-                        or (args.calls in (1720, 2000) and args.rtp_sample_packets == 2_000_000
++                        or (args.calls in (1720, 2000, 2400) and args.rtp_sample_packets == 2_000_000
+                             and (args.window == 300 or (api_pair and args.window == 600))))
+         confirmation = confirmation and args.p4_cdr_nice == 5
+         if (not args.p4_rc1_ports or not (canary or confirmation)
+                 or args.p4_rc1_mi_module != Path("/scratch/mi_datagram.so")
+                 or not args.p4_rc1_mi_module.is_file()):
+             parser.error("--p4-rc1-mi-module exige MI privado e c32/30 s, c1500/c1640 por 300/1800 s "
+-                         "ou c1720/c2000 por 300 s (600 s no par de afinidade) com teto de dois milhões "
++                         "ou c1720/c2000/c2400 por 300 s (600 s no perfil de afinidade) com teto de dois milhões "
+                          "por recorte e CDR nice 5 nas cargas")
+     if args.p4_rc1_ports:
+         if args.calls > 1500 and args.p4_rc1_mi_module is None:
+diff --git a/research/performance-lab-v3/candidate/audit_docker_pair.py b/research/performance-lab-v3/candidate/audit_docker_pair.py
+index 653b4274..91ad1634 100644
+--- a/research/performance-lab-v3/candidate/audit_docker_pair.py
++++ b/research/performance-lab-v3/candidate/audit_docker_pair.py
+@@ -36,7 +36,7 @@ def inspect_rc1_revision(bridge, result):
+         return {}  # Older RC.1 runs precede the seal.
+     if not result["p4"].get("rc1_ports") or not (expected and effective and manifest.is_file() and marked):
+         raise ValueError("selo ou configuração efetiva RC.1 ausente ou incompatível com o perfil")
+-    if calls in (1720, 2000):
++    if calls in (1720, 2000, 2400):
+         samples = result.get("rtp_samples", [])
+         window_s = result.get("window", {}).get("duration_s")
+         expected_duration = (300, 600) if result.get("p4_capacity_pair_profile") == "api-affinity-v1" else (300,)
+@@ -44,6 +44,15 @@ def inspect_rc1_revision(bridge, result):
+                 or window_s not in expected_duration or result["parameters"].get("window_s") != window_s or len(samples) != 3
+                 or any(sample.get("packet_cap") != 2_000_000 for sample in samples)):
+             raise ValueError(f"parâmetros observados incompatíveis com o perfil RC.1 c{calls}")
++    if calls == 2400:
++        inputs = (bridge.parent / "native-inputs.txt").read_text(encoding="utf-8").splitlines()
++        if (result.get("mode") != "passthrough_g729"
++                or result.get("p4_capacity_pair_profile") != "api-affinity-v1"
++                or result.get("p4_management_api_arm") != "cpu6"
++                or not result.get("sipp_receive_stats")
++                or inputs.count("p4_management_api_arm cpu6") != 1
++                or inputs.count("sipp_receive_stats 1") != 1):
++            raise ValueError("O selo c2400 exige API na CPU 6 e prova de recepção SIPp")
+     sys.path.insert(0, str(REPO / "research/performance-lab-v3/multi-instance"))
+     from rc1_admission import CFGUTILS
+     from rc1_revision import verify_effective_config, verify_revision
+diff --git a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+index 1f069e8f..bf3a4bbb 100644
+--- a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+@@ -291,6 +291,8 @@ def arm_result(run, replay_bytes, arm):
+     inputs = dict(line.split(maxsplit=1) for line in (run / "native-inputs.txt").read_text(encoding="utf-8").splitlines())
+     recorded_arm(result, inputs, arm)
+     duration = prospective_window(result, inputs)
++    if result["parameters"]["target_calls"] == 2400 and (arm != "cpu6" or inputs.get("sipp_receive_stats") != "1"):
++        raise ValueError("O braço c2400 exige API na CPU 6 e recepção SIPp")
+     report = evaluate(run, replay_bytes)
+     recorder_hash = recorder_inputs(run, result, replay, report["result_sha256"])
+     actual_budget = budget(result)
+diff --git a/research/performance-lab-v3/candidate/docker-isolated.sh b/research/performance-lab-v3/candidate/docker-isolated.sh
+index d68eacce..fbe38150 100644
+--- a/research/performance-lab-v3/candidate/docker-isolated.sh
++++ b/research/performance-lab-v3/candidate/docker-isolated.sh
+@@ -122,16 +122,21 @@ if [[ $swap_relay_cpus != 0 || $console_delay != 0 ]]; then
+     fi
+ fi
+ 
++if [[ $rc1_ports == 1 && $profile == passthrough_g729 && $calls == 2400 &&
++    ( $api_pair != cpu6 || $sipp_receive_stats != 1 ) ]]; then
++    printf '%s\n' 'G.729 c2400 exige o perfil nativo com Management API na CPU 6 e recepção SIPp exata.' >&2
++    exit 2
++fi
+ if [[ -n $api_pair ]]; then
+     if [[ ! ( $api_pair == shared || $api_pair == cpu6 ) || $machine != ryzen-wsl2-native ||
+-        $profile != passthrough_g729 || ! ( $calls == 1720 || $calls == 2000 ) ||
++        $profile != passthrough_g729 || ! ( $calls == 1720 || $calls == 2000 || $calls == 2400 ) ||
+         ( $window != 300 && $window != 600 ) || $instances != 4 || $caps != 10 || $shard_count != 4 ||
+         $full != 1 || $rc1_ports != 1 || $rc1_mi != /scratch/mi_datagram.so || $cdr_nice != 5 ||
+         $rtp_sample_packets != 2000000 || $sample_guard != 1 || $quiet != 1 || -n $port_reserve ||
+         $swap_relay_cpus != 0 || $console_delay != 0 || $api_cpu6 != 0 || -n $management_api_nice ||
+         $sip_order != 0 || $early_ingress != 0 || $sched_diagnostic != 0 || $udp_stage_diagnostic != 0 ||
+         ${LUMINOR_DOCKER_NG_DIAGNOSTIC:-0} != 0 || ${LUMINOR_DOCKER_CLOCK_CONTROL:-0} != 1 ]]; then
+-        printf '%s\n' 'O par de afinidade da Management API exige G.729 RC.1 c1720 ou c2000 por 300 ou 600 s 4×1 a 10 CAPS, sem outros diagnósticos.' >&2
++        printf '%s\n' 'O par de afinidade da Management API exige G.729 RC.1 c1720, c2000 ou c2400 por 300 ou 600 s 4×1 a 10 CAPS, sem outros diagnósticos.' >&2
+         exit 2
+     fi
+     mode_args+=(--p4-g729-api-pair "$api_pair")
+@@ -148,7 +153,7 @@ if [[ $swap_relay_cpus == 1 || $console_delay == 1 || -n $api_pair ]]; then
+         'e69da45f00689508dcab569fc2888eebcd2a66a5e2a05a50e7a030adc42a67b2' "$rc1_mi" \
+         'ef2e158727f8b197a24c2bde93a9bfd333bddab8876a9d11538ef28f0a8ef4a5' /usr/bin/sipp |
+         sha256sum --strict --check --status -; then
+-        printf '%s\n' 'MI e SIPp devem corresponder aos binários do controle nativo G.729 c1720.' >&2
++        printf '%s\n' 'MI e SIPp devem corresponder aos binários selados do perfil nativo G.729 RC.1.' >&2
+         exit 2
+     fi
+ fi
+diff --git a/research/performance-lab-v3/candidate/docker-run.py b/research/performance-lab-v3/candidate/docker-run.py
+index a695641d..7deff4c2 100644
+--- a/research/performance-lab-v3/candidate/docker-run.py
++++ b/research/performance-lab-v3/candidate/docker-run.py
+@@ -255,25 +255,28 @@ def valid_sealed_g729_args(argv, clock_enabled, ng_enabled, early_ingress, sched
+ def validate_g729_api_pair(argv, clock_enabled, ng_enabled, early_ingress, sched_profile, arm, *,
+                            legacy_settings, receive_stats=False):
+     options = [argument.partition("=")[0] for argument in argv if argument.startswith("--p4-g")]
++    arguments = dict(zip(argv, argv[1:]))
++    calls, window = arguments.get("--calls"), arguments.get("--window")
++    if ("--p4-rc1-ports" in argv and calls == "2400" and arguments.get("--mode") == "passthrough_g729"
++            and (arm != "cpu6" or not receive_stats)):
++        raise SystemExit("G.729 c2400 exige o perfil nativo com Management API na CPU 6 e recepção SIPp exata.")
+     if not arm:
+         if any(G729_API_PAIR_OPTION.startswith(option) for option in options):
+             raise SystemExit("O par de afinidade da Management API exige opt-in nativo.")
+         return
+-    arguments = dict(zip(argv, argv[1:]))
+-    calls, window = arguments.get("--calls"), arguments.get("--window")
+     diag_flags = (SIPP_RECEIVE_STATS_OPTION,) if receive_stats else ()
+     probes = ("UDP_STAGE_DIAGNOSTIC", "SCHED_DIAGNOSTIC", "SCHED_CPU_OCCUPANCY", "SCHED_RTP_SAMPLE",
+               "ROTATE_RELAY_CPUS", "SIP_PROCESS_ORDER")
+     if (
+-        arm not in {"shared", "cpu6"} or calls not in {"1720", "2000"}
++        arm not in {"shared", "cpu6"} or calls not in {"1720", "2000", "2400"}
+         or window not in {"300", "600"} or any(legacy_settings)
+         or any(os.environ.get(f"LUMINOR_DOCKER_{probe}", "0") != "0" for probe in probes)
+         or os.environ.get("LUMINOR_DOCKER_UDP_STAGE_RECORDS")
+         or not valid_sealed_g729_args(argv, clock_enabled, ng_enabled, early_ingress, sched_profile,
+                                       calls, diag_flags=diag_flags, pair_arm=arm, window=window)
+     ):
+-        raise SystemExit("O par de afinidade da Management API exige o perfil nativo "
+-                         "G.729 RC.1 c1720 ou c2000 por 300 ou 600 s selado, sem outros diagnósticos.")
++        raise SystemExit("O par de afinidade da Management API exige o perfil nativo G.729 RC.1 "
++                         "c1720, c2000 ou c2400 por 300 ou 600 s selado, sem outros diagnósticos.")
+ 
+ 
+ def sipp_sha256():
+diff --git a/research/performance-lab-v3/candidate/qualify_g729_monotonic.py b/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
+index 4b9c80e7..0be8107e 100644
+--- a/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
++++ b/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
+@@ -65,7 +65,7 @@ def verify_bound_replay(run, result, result_hash, report):
+ def rc1_layout(result):
+     params, p4 = result["parameters"], result["p4"]
+     if (result.get("machine") != NATIVE_MACHINE or result.get("mode") != "passthrough_g729"
+-            or params["target_calls"] not in (1720, 2000) or len(p4["daemons"]) != 4
++            or params["target_calls"] not in (1720, 2000, 2400) or len(p4["daemons"]) != 4
+             or p4.get("selection") != "trunk_affinity"):
+         raise ValueError("Perfil fora do escopo G.729 RC.1 4×1")
+     return CapacityLayout(tuple(Daemon(**daemon) for daemon in p4["daemons"]), p4["ingress_trunk_sets"],
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-native.sh b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+index 7f47827e..cae20cbc 100644
+--- a/research/performance-lab-v3/candidate/run-full-sbc-native.sh
++++ b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+@@ -42,6 +42,11 @@ api_cpu6=${LUMINOR_NATIVE_G729_C1720_API_CPU6:-0}
+ api_pair=${LUMINOR_NATIVE_G729_API_PAIR:-}
+ sipp_receive_stats=${LUMINOR_NATIVE_SIPP_RECEIVE_STATS-0}
+ sched_profile=
++if [[ $rc1_ports == 1 && $1 == passthrough_g729 && $2 == 2400 &&
++    ( $api_pair != cpu6 || $sipp_receive_stats != 1 ) ]]; then
++    printf '%s\n' 'G.729 c2400 exige o perfil nativo com Management API na CPU 6 e recepção SIPp exata.' >&2
++    exit 2
++fi
+ if [[ $api_cpu6 != 0 && ! ( $api_cpu6 == 1 && $console_delay == 1 && $swap_relay_cpus == 0 ) ]]; then
+     echo 'A CPU administrativa 6 exige o diagnóstico selado de fase do Console G.729 c1720.' >&2
+     exit 2
+@@ -53,11 +58,11 @@ if [[ -n $rc1_mi ]]; then
+         ( $2 == 32 && $3 == 30 ) ||
+         ( $cdr_nice == 5 && (
+             ( ( $2 == 1500 || $2 == 1640 ) && ( $3 == 300 || $3 == 1800 ) ) ||
+-            ( ( $2 == 1720 || $2 == 2000 ) && ( $3 == 300 || ( $3 == 600 && -n $api_pair ) ) &&
++            ( ( $2 == 1720 || $2 == 2000 || $2 == 2400 ) && ( $3 == 300 || ( $3 == 600 && -n $api_pair ) ) &&
+               ${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-} == 2000000 )
+         ) )
+     ) ]]; then
+-        printf '%s\n' 'MI RC.1: c32/30 s, c1500/c1640 por 300/1800 s ou c1720/c2000 por 300 s (600 s no par de afinidade) com teto de dois milhões; cargas com CDR nice 5.' >&2
++        printf '%s\n' 'MI RC.1 exige o patamar selado e CDR nice 5 nas cargas. A partir de c1720, o teto por recorte é de dois milhões.' >&2
+         exit 2
+     fi
+     rc1_mi=$(realpath -e -- "$rc1_mi")
+@@ -97,16 +102,22 @@ if [[ $swap_relay_cpus != 0 || $console_delay != 0 ]]; then
+ fi
+ if [[ -n $api_pair ]]; then
+     if [[ ! ( $api_pair == shared || $api_pair == cpu6 ) || $1 != passthrough_g729 ||
+-        ! ( $2 == 1720 || $2 == 2000 ) || ( $3 != 300 && $3 != 600 ) || $4 != 4 || $5 != 10 ||
++        ! ( $2 == 1720 || $2 == 2000 || $2 == 2400 ) || ( $3 != 300 && $3 != 600 ) || $4 != 4 || $5 != 10 ||
+         $rc1_ports != 1 || -z $rc1_mi || -z $external || $shard_count != 4 || $cdr_nice != 5 ||
+         $swap_relay_cpus != 0 || $console_delay != 0 || $api_cpu6 != 0 ||
+         $sip_order != 0 || $early_ingress != 0 || $sched_diagnostic != 0 || $udp_diagnostic != 0 ||
+         -n $management_api_nice || -n ${LUMINOR_DOCKER_P4_PORT_RESERVE_PCT:-} ||
+         ${LUMINOR_DOCKER_RTP_SAMPLE_PACKETS:-} != 2000000 ]]; then
+-        printf '%s\n' 'O par de afinidade da Management API exige G.729 RC.1 c1720 ou c2000 por 300 ou 600 s 4×1 a 10 CAPS, sem outros diagnósticos.' >&2
++        printf '%s\n' 'O par de afinidade da Management API exige G.729 RC.1 c1720, c2000 ou c2400 por 300 ou 600 s 4×1 a 10 CAPS, sem outros diagnósticos.' >&2
+         exit 2
+     fi
+ fi
++if [[ $rc1_ports == 1 && $2 == 2400 && $1 == passthrough_g729 ]] && ! printf '%s  %s\n' \
++    'e69da45f00689508dcab569fc2888eebcd2a66a5e2a05a50e7a030adc42a67b2' "$rc1_mi" |
++    sha256sum --strict --check --status -; then
++    printf '%s\n' 'G.729 c2400 exige o módulo MI selado.' >&2
++    exit 2
++fi
+ case "$sipp_receive_stats" in
+     0) ;;
+     1)
+@@ -129,6 +140,7 @@ if [[ $rc1_ports == 1 ]] && (( $2 > 1500 )); then
+         1640) rc1_last_port=32207 ;;
+         1720) rc1_last_port=32607 ;;
+         2000) rc1_first_port=22400; rc1_last_port=32399 ;;
++        2400) rc1_first_port=19000; rc1_last_port=31253 ;;
+         *) echo 'Patamar RC.1 expandido sem plano de portas.' >&2; exit 2 ;;
+     esac
+ fi
+diff --git a/research/performance-lab-v3/candidate/test_audit_docker_pair.py b/research/performance-lab-v3/candidate/test_audit_docker_pair.py
+index b9f0f5a3..852adbf1 100644
+--- a/research/performance-lab-v3/candidate/test_audit_docker_pair.py
++++ b/research/performance-lab-v3/candidate/test_audit_docker_pair.py
+@@ -23,7 +23,7 @@ class DockerPairTest(unittest.TestCase):
+     def test_rc1_expanded_uses_no_legacy_path_without_seal(self):
+         with TemporaryDirectory() as directory:
+             bridge = Path(directory)
+-            for calls in (1640, 1720, 2000):
++            for calls in (1640, 1720, 2000, 2400):
+                 with self.subTest(calls=calls), self.assertRaisesRegex(ValueError, "selo"):
+                     inspect_rc1_revision(bridge, {"p4": {"rc1_ports": True}, "parameters": {"target_calls": calls}})
+             result = {"p4": {"rc1_ports": True}, "parameters": {"target_calls": 1500}}
+@@ -38,11 +38,30 @@ class DockerPairTest(unittest.TestCase):
+                              "rc1_effective_config_sha256": "effective"},
+                       "parameters": {"caps": 10}, "machine": "ryzen-wsl2-native",
+                       "window": {"duration_s": 300}, "rtp_samples": [{"packet_cap": 800000}] * 3}
+-            for calls in (1720, 2000):
++            for calls in (1720, 2000, 2400):
+                 result["parameters"]["target_calls"] = calls
+                 with self.subTest(calls=calls), self.assertRaisesRegex(ValueError, f"perfil RC.1 c{calls}"):
+                     inspect_rc1_revision(bridge, result)
+ 
++    def test_c2400_requires_recorded_application_reception_and_isolated_api(self):
++        with TemporaryDirectory() as directory:
++            run = Path(directory)
++            bridge = run / "bridge"
++            bridge.mkdir()
++            (bridge / "opensips.cfg").write_bytes(b"# luminor-requires: rc1-g729-lab-v1\n")
++            (bridge / "rc1-revision.json").write_text("{}")
++            (run / "native-inputs.txt").write_text("p4_management_api_arm cpu6\nsipp_receive_stats 1\n")
++            result = {"p4": {"rc1_ports": True, "rc1_revision_sha256": "digest",
++                             "rc1_effective_config_sha256": "effective"},
++                      "parameters": {"caps": 10, "target_calls": 2400, "window_s": 600},
++                      "machine": "ryzen-wsl2-native", "mode": "passthrough_g729",
++                      "window": {"duration_s": 600}, "rtp_samples": [{"packet_cap": 2_000_000}] * 3,
++                      "p4_capacity_pair_profile": "api-affinity-v1", "p4_management_api_arm": "cpu6",
++                      "sipp_receive_stats": {"status": "PASS"}}
++            for changed in ({"sipp_receive_stats": {}}, {"p4_management_api_arm": "shared"}):
++                with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, "API na CPU 6 e prova de recepção"):
++                    inspect_rc1_revision(bridge, result | changed)
++
+     def test_native_coverage_requires_order_and_rejects_contention(self):
+         with TemporaryDirectory() as directory:
+             log = Path(directory) / "native-host-observations.tsv"
+diff --git a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+index 9a0a8028..a4f2cdd7 100644
+--- a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+@@ -62,7 +62,7 @@ class ProspectiveCapacityPairTest(unittest.TestCase):
+     def test_rc1_layout_uses_trunk_affinity_and_rejects_native_selection(self):
+         from qualify_g729_monotonic import rc1_layout
+ 
+-        for calls in (1720, 2000):
++        for calls in (1720, 2000, 2400):
+             with self.subTest(calls=calls):
+                 from capacity_config import capacity_layout
+ 
+diff --git a/research/performance-lab-v3/candidate/test_docker_run.py b/research/performance-lab-v3/candidate/test_docker_run.py
+index 367b9618..cfcdcd04 100644
+--- a/research/performance-lab-v3/candidate/test_docker_run.py
++++ b/research/performance-lab-v3/candidate/test_docker_run.py
+@@ -225,6 +225,62 @@ class ClockLaunchTest(unittest.TestCase):
+                     run_name="__main__",
+                 )
+ 
++    def test_c2400_uses_the_sealed_cpu6_receive_profile_at_both_windows(self):
++        args = replace_option(C1720_ARGS, "--calls", "2400")
++        args = replace_option(args, "--run-id", "passthrough_g729-c2400")
++        args.extend([docker_run.G729_API_PAIR_OPTION, "cpu6", docker_run.SIPP_RECEIVE_STATS_OPTION])
++        env = dict(C1720_ENV, LUMINOR_DOCKER_G729_API_PAIR="cpu6", LUMINOR_DOCKER_SIPP_RECEIVE_STATS="1")
++        for window in (300, 600):
++            with self.subTest(window=window):
++                code, clock, wire, experiment = self.run_wrapper(
++                    replace_option(args, "--window", str(window)), env, sipp_digest=docker_run.SIPP_381_SHA256,
++                )
++                self.assertEqual(code, 0)
++                clock.assert_called_once_with(4, docker_run.MARKER_PORT, immediate=False, early_ingress=False)
++                wire.assert_called_once_with(2400, window, True, True, 131072)
++                experiment.assert_called_once_with(
++                    "experiment.py", init_globals={"P4_G729_API_PAIR": "cpu6", "SIPP_RECEIVE_STATS": True},
++                    run_name="__main__",
++                )
++
++    def test_c2400_outside_rc1_keeps_its_existing_open_scope(self):
++        docker_run.validate_g729_api_pair(
++            ["--mode", "passthrough_g729", "--calls", "2400", "--window", "300"],
++            False, False, "", "", "", legacy_settings=(),
++        )
++
++    def test_c2400_rejects_unsealed_profiles_before_recording(self):
++        base = replace_option(C1720_ARGS, "--calls", "2400")
++        base = replace_option(base, "--run-id", "passthrough_g729-c2400")
++        api_option, stats_option = docker_run.G729_API_PAIR_OPTION, docker_run.SIPP_RECEIVE_STATS_OPTION
++        args = [*base, api_option, "cpu6", stats_option]
++        env = dict(C1720_ENV, LUMINOR_DOCKER_G729_API_PAIR="cpu6", LUMINOR_DOCKER_SIPP_RECEIVE_STATS="1")
++        cases = [
++            (base, C1720_ENV),
++            (args[:-1], dict(env, LUMINOR_DOCKER_SIPP_RECEIVE_STATS="0")),
++            ([*base, api_option, "shared", stats_option], dict(env, LUMINOR_DOCKER_G729_API_PAIR="shared")),
++            (args, dict(env, LUMINOR_DOCKER_CLOCK_EARLY_INGRESS="passive-c2000")),
++            (args, dict(env, LUMINOR_DOCKER_CLOCK_EARLY_INGRESS="passive-c2000",
++                        LUMINOR_DOCKER_SCHED_PROFILE="g729-c2000")),
++            (args, dict(env, LUMINOR_DOCKER_SIP_PROCESS_ORDER="1")),
++            (args, dict(env, LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC="1")),
++            *[(replace_option(args, option, value), env) for option, value in (
++                ("--machine", "ryzen-docker-wsl2"), ("--window", "120"), ("--caps", "12"),
++                ("--p4-instances", "2"), ("--shards", "8"), ("--p4-cdr-nice", "0"),
++                ("--rtp-sample-packets", "800000"), ("--p4-rc1-mi-module", "/tmp/mi_datagram.so"),
++                ("--sbc-cpus", "16,18,20,24"), ("--sipp", "/tmp/sipp"),
++            )],
++        ]
++        cases_with_digest = [(argv, settings, docker_run.SIPP_381_SHA256) for argv, settings in cases]
++        cases_with_digest.append((args, env, "0" * 64))
++        for argv, settings, digest in cases_with_digest:
++            with self.subTest(argv=argv, settings=settings, digest=digest):
++                code, clock, wire, experiment = self.run_wrapper(argv, settings, sipp_digest=digest)
++                self.assertIsInstance(code, str)
++                clock.assert_not_called()
++                wire.assert_not_called()
++                experiment.assert_not_called()
++
+     def test_sipp_receive_stats_denies_unsealed_launches_before_recording(self):
+         flag = docker_run.SIPP_RECEIVE_STATS_OPTION
+         pair = [*C1720_ARGS, docker_run.G729_API_PAIR_OPTION, "shared"]
+diff --git a/research/performance-lab-v3/multi-instance/capacity_config.py b/research/performance-lab-v3/multi-instance/capacity_config.py
+index 8b472cff..84dd66ff 100644
+--- a/research/performance-lab-v3/multi-instance/capacity_config.py
++++ b/research/performance-lab-v3/multi-instance/capacity_config.py
+@@ -6,7 +6,12 @@ from bridge_config import Daemon, render_sets
+ from plan import allocate
+ 
+ 
+-RC1_EXPANDED_POOLS = {1640: (24000, 32207), 1720: (24000, 32607), 2000: (22400, 32399)}
++RC1_EXPANDED_POOLS = {
++    1640: (24000, 32207),
++    1720: (24000, 32607),
++    2000: (22400, 32399),
++    2400: (19000, 31253),
++}
+ 
+ 
+ @dataclass(frozen=True)
+@@ -43,10 +48,10 @@ def capacity_layout(cpus: list[int], instances: int, calls: int, *, native: bool
+         expanded = calls in RC1_EXPANDED_POOLS and instances == 4
+         if (len(cpus) != 4 or instances not in (1, 4) or native or shards != 4
+                 or (calls > 1500 and not expanded) or port_reserve_pct != 25):
+-            raise ValueError("RC.1 exige quatro shards, reserva de 25% e até 1.500 chamadas ou c1640/c1720/c2000 em 4×1")
++            raise ValueError("RC.1 exige quatro shards, reserva de 25% e até 1.500 chamadas ou um patamar expandido em 4×1")
+         first, last = RC1_EXPANDED_POOLS[calls] if expanded else (24000, 31503)
+         media_plan = allocate(cpus, instances, calls if expanded else 1500,
+-                              first=first, last=last, reserve_pct=port_reserve_pct)
++                              first=first, last=last, reserve_pct=port_reserve_pct, skip_ng=calls == 2400)
+     daemons = tuple(
+         Daemon(50 if native else row["set"], row["ng_port"], row["port_min"], row["port_max"], tuple(row["cpus"]))
+         for row in media_plan["instances"]
+diff --git a/research/performance-lab-v3/multi-instance/plan.py b/research/performance-lab-v3/multi-instance/plan.py
+index 6b847a9c..b2e3a6bb 100644
+--- a/research/performance-lab-v3/multi-instance/plan.py
++++ b/research/performance-lab-v3/multi-instance/plan.py
+@@ -4,7 +4,7 @@ import argparse
+ import json
+ 
+ 
+-def allocate(cpus, instances, target, first=32000, last=63999, reserve_pct=25):
++def allocate(cpus, instances, target, first=32000, last=63999, reserve_pct=25, *, skip_ng=False):
+     if len(cpus) not in (4, 8) or len(set(cpus)) != len(cpus) or min(cpus) < 0:
+         raise ValueError("informe quatro ou oito CPUs lógicas distintas")
+     if instances < 1 or instances > len(cpus) or len(cpus) % instances:
+@@ -17,16 +17,24 @@ def allocate(cpus, instances, target, first=32000, last=63999, reserve_pct=25):
+     workers = len(cpus) // instances
+     calls, remainder = divmod(target, instances)
+     output = []
++    ng_first = 22250
++    ng_last = ng_first + instances - 1
+     for index in range(instances):
+         assigned = calls + int(index < remainder)
+         reserved = (assigned * reserve_pct + 99) // 100
+         # Duas pernas podem reservar dois pares RTP/RTCP por chamada.
+-        end = first + 4 * (assigned + reserved) - 1
++        width = 4 * (assigned + reserved)
++        end = first + width - 1
++        overlaps_ng = max(first, ng_first) <= min(end, ng_last)
++        if skip_ng and overlaps_ng:
++            first = ng_last + 1
++            first += first % 2
++            end = first + width - 1
+         if end > last:
+             raise ValueError(f"pool RTP esgotado na instância {index + 1}")
+-        ng_port = 22250 + index
+-        if max(first, 22250) <= min(end, 22250 + instances - 1):
++        if overlaps_ng and not skip_ng:
+             raise ValueError("faixa RTP sobrepõe sockets NG do ensaio")
++        ng_port = ng_first + index
+         set_id = 50 + index
+         output.append({
+             "set": set_id, "cpus": cpus[index * workers:(index + 1) * workers],
+diff --git a/research/performance-lab-v3/multi-instance/rc1_revision.py b/research/performance-lab-v3/multi-instance/rc1_revision.py
+index 1ed5eb46..fd0a9a78 100644
+--- a/research/performance-lab-v3/multi-instance/rc1_revision.py
++++ b/research/performance-lab-v3/multi-instance/rc1_revision.py
+@@ -31,7 +31,7 @@ def seal_revision(profile: bytes, base: bytes, cpus: list[int], hashes: dict[str
+         raise ValueError("o controle 1×4 da RC.1 exige admissão fechada no arranque")
+     if capacity_calls != 1500 and (capacity_calls not in RC1_EXPANDED_POOLS or media_instances != 4
+                                    or cdr_nice != 5 or admission_cfgutils_sha256 is None):
+-        raise ValueError("o selo de c1640/c2000 exige 4×1, admissão fechada e spool em nice 5")
++        raise ValueError("o selo da capacidade expandida exige 4×1, admissão fechada e spool em nice 5")
+     layout = capacity_layout(cpus, media_instances, capacity_calls, shards=4, rc1_ports=True)
+     artifact = MARKER + layout.render(base.decode("utf-8")).encode("utf-8")
+     manifest = {
+diff --git a/research/performance-lab-v3/multi-instance/test_capacity_config.py b/research/performance-lab-v3/multi-instance/test_capacity_config.py
+index c2e708dc..b8a4ef34 100644
+--- a/research/performance-lab-v3/multi-instance/test_capacity_config.py
++++ b/research/performance-lab-v3/multi-instance/test_capacity_config.py
+@@ -124,6 +124,23 @@ class CapacityLayoutTest(unittest.TestCase):
+             with self.subTest(changes=changes), self.assertRaises(ValueError):
+                 capacity_layout(**{**dict(cpus=cpus, instances=4, calls=1720, rc1_ports=True), **changes})
+ 
++    def test_rc1_c2400_reserves_12000_media_ports_without_overlapping_ng(self):
++        cpus = [16, 18, 20, 22]
++        options = dict(cpus=cpus, instances=4, calls=2400, shards=4, rc1_ports=True)
++        plan = capacity_layout(**options)
++        self.assertEqual(plan.evidence()["selection"], "trunk_affinity")
++        self.assertEqual(plan.trunk_sets, {f"pbx_{index}": 50 + index for index in range(4)})
++        self.assertEqual(plan.targets, {22250 + index: 600 for index in range(4)})
++        self.assertEqual([d.cpus for d in plan.daemons], [(cpu,) for cpu in cpus])
++        self.assertEqual([(d.port_min, d.port_max) for d in plan.daemons],
++                         [(19000, 21999), (22254, 25253), (25254, 28253), (28254, 31253)])
++        self.assertEqual(sum(d.port_max - d.port_min + 1 for d in plan.daemons), 12000)
++        changes = ({"instances": 1}, {"instances": 2}, {"calls": 2396}, {"calls": 2404},
++                   {"shards": 8}, {"native": True}, {"port_reserve_pct": 20})
++        for change in changes:
++            with self.subTest(change=change), self.assertRaises(ValueError):
++                capacity_layout(**{**options, **change})
++
+     def test_eight_cpu_arms_keep_eight_shards_and_640_ports(self):
+         cpus = [4, 6, 8, 10, 16, 18, 20, 22]
+         for instances in (1, 2, 4, 8):
+diff --git a/research/performance-lab-v3/multi-instance/test_plan.py b/research/performance-lab-v3/multi-instance/test_plan.py
+index ae43bae4..3037976a 100644
+--- a/research/performance-lab-v3/multi-instance/test_plan.py
++++ b/research/performance-lab-v3/multi-instance/test_plan.py
+@@ -25,6 +25,19 @@ class LayoutTest(unittest.TestCase):
+         with self.assertRaises(ValueError):
+             allocate([0, 0, 4, 6], 2, 1000)
+ 
++    def test_opt_in_skips_ng_and_preserves_even_rtp_pairs(self):
++        cpus = [16, 18, 20, 22]
++        args = dict(first=19000, last=31253)
++        with self.assertRaisesRegex(ValueError, "sobrepõe sockets NG"):
++            allocate(cpus, 4, 2400, **args)
++        rows = allocate(cpus, 4, 2400, **args, skip_ng=True)["instances"]
++        self.assertEqual([(row["port_min"], row["port_max"]) for row in rows],
++                         [(19000, 21999), (22254, 25253), (25254, 28253), (28254, 31253)])
++        self.assertEqual([(row["calls_target"], row["calls_reserve"]) for row in rows], [(600, 150)] * 4)
++        self.assertEqual([row["ng_port"] for row in rows], list(range(22250, 22254)))
++        with self.assertRaisesRegex(ValueError, "pool RTP esgotado na instância 4"):
++            allocate(cpus, 4, 2400, first=19000, last=31251, skip_ng=True)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()
+diff --git a/research/performance-lab-v3/multi-instance/test_rc1_revision.py b/research/performance-lab-v3/multi-instance/test_rc1_revision.py
+index b420c793..066ad141 100644
+--- a/research/performance-lab-v3/multi-instance/test_rc1_revision.py
++++ b/research/performance-lab-v3/multi-instance/test_rc1_revision.py
+@@ -145,6 +145,26 @@ class RC1RevisionTest(unittest.TestCase):
+                 seal_revision(self.profile, base, self.cpus, self.hashes, capacity_calls=1720,
+                               **{**options, **changes})
+ 
++    def test_c2400_seal_rebuilds_split_pools_and_requires_admission(self):
++        base = (Path(__file__).resolve().parents[3] / "engines/opensips/templates/p0.cfg").read_text().encode()
++        options = dict(cdr_nice=5, admission_cfgutils_sha256="b" * 64, capacity_calls=2400)
++        artifact, manifest = seal_revision(self.profile, base, self.cpus, self.hashes, **options)
++        plan = json.loads(manifest)
++        self.assertEqual(plan["media"]["capacity_calls"], 2400)
++        self.assertEqual(plan["media"]["cdr_nice"], 5)
++        self.assertEqual([(row["port_min"], row["port_max"]) for row in plan["media"]["daemons"]],
++                         [(19000, 21999), (22254, 25253), (25254, 28253), (28254, 31253)])
++        self.assertEqual(plan["admission"], {"initial_state": "closed", "cfgutils_sha256": "b" * 64})
++        verify_revision(self.profile, base, artifact, manifest, digest_bytes(manifest), self.cpus, self.hashes,
++                        **options)
++        with self.assertRaisesRegex(ValueError, "topologia RC.1 diverge"):
++            verify_revision(self.profile, base, artifact, manifest, digest_bytes(manifest), self.cpus, self.hashes,
++                            **{**options, "capacity_calls": 2000})
++        for change in ({"media_instances": 1}, {"cdr_nice": 0}, {"admission_cfgutils_sha256": None},
++                       {"admission_cfgutils_sha256": "invalid"}):
++            with self.subTest(change=change), self.assertRaises(ValueError):
++                seal_revision(self.profile, base, self.cpus, self.hashes, **{**options, **change})
++
+     def test_c1640_seal_binds_the_expanded_pools_and_requires_closed_admission(self):
+         base = (Path(__file__).resolve().parents[3] / "engines/opensips/templates/p0.cfg").read_text().encode()
+         options = {"cdr_nice": 5, "admission_cfgutils_sha256": "b" * 64}

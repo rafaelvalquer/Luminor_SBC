@@ -1,5 +1,7 @@
 # Próxima ação
 
+Recolher laudo pareado c1720 da sessão 55557 e o resultado da fila c2000. Se as 2.000 chamadas passarem com recepção exata, sem perdas, dentro dos limites e em ambas as pernas durante toda a janela, aplicar o gate `--for-c2400` antes de programar o novo patamar. O c2400 tem preflight offline em 300 e 600 s.
+
 Após a etapa G.729, qualificar Bridge c2000/300 s a 10 CAPS com captura ampliada, orçamento igual e bancada exclusiva. As reprovações anteriores em c2000 incluem latência superior a 5 ms mesmo com a captura contínua íntegra no 2×2. O aumento de scratch atende ao teto dos recortes e a latência continua sujeita ao gate existente.
 
 Recolher o replay G.729 c1720 do braço compartilhado na sessão 55557 e o laudo pareado. O replay CPU 6 aprovou todos os onze critérios. A sessão 87813 inicia c2000 somente com a recepção exata nos dois braços e todos os critérios do candidato aprovados no laudo final.

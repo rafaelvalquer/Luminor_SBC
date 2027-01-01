@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O perfil G.729 4×1 c2400 a 10 CAPS reutiliza o layout RC.1 de 12.000 portas e o SIPp com recepção exata. A revisão `e6cf674d` passou em 130 regressões Linux e no preflight de 300 e 600 s. O gate exige c2000 com 2.000 chamadas em ambas as pernas nas amostras sustentadas, recepção íntegra e todos os critérios aprovados. O c2400 segue sem carga. Próxima ação: recolher o laudo pareado c1720 e a decisão da fila c2000.
+
 O preflight Bridge c2000/300 s a 10 CAPS confirmou o SIPp 3.7.9 selado e o scratch de 1.749 MiB para três recortes de até dois milhões de pacotes. A revisão `daaa7133` passou em 18 casos simulados e cinco verificações de insumos e memória offline. O 4×1 c752/300 s e o 2×2 c688/300 s continuam como aprovações no Ryzen. O c2000 histórico com o SBC completo excedeu o limite de latência nos recortes disponíveis. Próxima ação em Bridge: qualificar o perfil em bancada exclusiva após a etapa G.729.
 
 A fila c2000 reconhece agora os dois nomes publicados para o replay pareado, incluindo `prospective-pair-startup-replay.json`, e exige o SHA-256 usado no laudo. Oito testes offline passaram, incluindo um caso com os dois arquivos presentes e alteração do replay vinculado.

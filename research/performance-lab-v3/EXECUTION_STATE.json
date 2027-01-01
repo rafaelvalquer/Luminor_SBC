@@ -1,4 +1,20 @@
 {
+    "g729_c2400_exact_receiver_profile": {
+      "classification": "OFFLINE_PASS_LOAD_PENDING",
+      "source_base": "e630484ae4544aafd78cb52aad484c864fdc4ef4",
+      "validated_revision": "e6cf674d244a294c314d3a4ecb7265b27aaac851",
+      "patch_sha256": "e937e0818aa39e000bf7e76ceb1a3a16d3832b2acc143ce7ab5c661e53418a6d",
+      "calls": 2400,
+      "caps": 10,
+      "preflight_windows_s": [300, 600],
+      "relay_port_pool": [[19000, 21999], [22254, 25253], [25254, 28253], [28254, 31253]],
+      "ephemeral_port_range": [32768, 60999],
+      "rtp_frames_per_application_leg": 12000,
+      "offline_tests": 130,
+      "admission_and_assessment_tests": 11,
+      "load_started": false,
+      "c2000_conditional_queue_session": 87813
+    },
     "bridge_native_c2000_scratch_preflight": {
       "classification": "OFFLINE_PASS_LOAD_PENDING",
       "source_base": "e630484ae4544aafd78cb52aad484c864fdc4ef4",

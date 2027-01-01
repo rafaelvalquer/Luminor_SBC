@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+G.729 4×1 c2400 a 10 CAPS: PASS offline em 130 regressões e no preflight dos insumos e portas por 300 e 600 s. Gate de subida confirmado em 11 testes conjuntos de laudo e admissão. Comparação em carga aguarda uma rodada c2000 aprovada durante toda a janela. [Reprodução](candidate/README.md#g729-c2400-com-recepção-exata)
+
 Bridge c2000 nativo, 300 s a 10 CAPS: PASS no preflight offline de 1×4, 2×2 e 4×1, com SIPp 3.7.9 conferido e margem para ampliar os três recortes. O guard passou em 18 casos simulados. Janela de SBC completo pendente. [Reprodução](candidate/README.md#captura-nativa-bridge-c2000)
 
 Gate c2000: PASS em oito testes do gate e do laudo exploratório. Rejeita replay alterado mesmo na presença de outro arquivo conhecido. Aceita o nome do replay produzido pela sessão 55557 quando o SHA-256 confere.

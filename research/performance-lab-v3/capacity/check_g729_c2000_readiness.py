@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verifica se o par c1720 corrigido permite abrir a exploração c2000."""
+"""Confere a evidência prospectiva antes das subidas G.729 para c2000 e c2400."""
 
 import argparse
 from hashlib import file_digest
@@ -25,13 +25,17 @@ def digest(path):
         return file_digest(source, "sha256").hexdigest()
 
 
-def check_artifacts(run, arm, report, revision):
+def check_artifacts(run, arm, report, revision, *, exploratory_c2000=False):
+    calls = 2000 if exploratory_c2000 else 1720
+    expected_frames = 10_000 if exploratory_c2000 else EXPECTED_MEDIA_FRAMES
+    scope = "p4_rc1_prospective_c2000_exploratory" if exploratory_c2000 else "p4_rc1_prospective_capacity_arm"
+    replay_names = ("exploratory-c2000-replay.json",) if exploratory_c2000 else REPLAY_NAMES
     inputs = dict(line.split(maxsplit=1) for line in (run / "native-inputs.txt").read_text().splitlines())
     raw_hash = digest(run / "bridge/result.json")
     manifest = (run / "bridge/manifest.sha256").read_text().splitlines()
     replay_matches = any(
         path.is_file() and not path.is_symlink() and digest(path) == report["replay_sha256"]
-        for path in (run / name for name in REPLAY_NAMES)
+        for path in (run / name for name in replay_names)
     )
     criteria = report["criteria"]
     reception = report.get("sipp_application_receive", {})
@@ -44,25 +48,25 @@ def check_artifacts(run, arm, report, revision):
         and inputs.get("p4_console_delay_s") == "148"
         and inputs.get("sipp_receive_stats") == "1"
         and report["arm"] == arm
-        and report["scope"] == "p4_rc1_prospective_capacity_arm"
-        and (report["requested_calls"], report["duration_s"], report["requested_caps"]) == (1720, 300, 10)
+        and report["scope"] == scope
+        and (report["requested_calls"], report["duration_s"], report["requested_caps"]) == (calls, 300, 10)
         and report["result_sha256"] == raw_hash
         and f"{raw_hash}  result.json" in manifest
         and replay_matches
         and criteria.keys() == REQUIRED
         and all(value in ("PASS", "FAIL") for value in criteria.values())
         and report["status"] == expected_status
-        and report["capacity_eligible"] is (expected_status == "PASS")
+        and report["capacity_eligible"] is (expected_status == "PASS" and not exploratory_c2000)
         and criteria["console_login_sampled"] == "PASS"
         and criteria["sipp_application_receive"] == "PASS"
         and reception.get("status") == "PASS"
         and reception.get("udp_receive_buffer_errors") == 0
-        and reception.get("expected_packets_per_call") == EXPECTED_MEDIA_FRAMES
+        and reception.get("expected_packets_per_call") == expected_frames
         and receivers.keys() == RECEIVERS
         and all(
             row["status"] == "PASS" and row["packet_count_mismatches"] == 0
             and row["calls"] == row["expected_calls"] > 0
-            and row["packets"] == row["calls"] * EXPECTED_MEDIA_FRAMES
+            and row["packets"] == row["calls"] * expected_frames
             for row in receivers.values()
         )
         and not any((run / flag).exists() for flag in ("invalidated-host-observation.txt", "docker-control-interrupted.json"))
@@ -87,18 +91,49 @@ def check(ready, revision):
     )
 
 
+def check_c2400(reference, revision):
+    if (not re.fullmatch(r"g729-c2000-w300-4x1-rc1-prospective-cpu6-\d{8}-\d{6}", reference.name)
+            or not re.fullmatch(r"[a-f0-9]{40}", revision)):
+        raise ValueError("Diretório c2000 ou revisão prospectiva inválida")
+    report = json.loads((reference / "exploratory-c2000-adjudication.json").read_bytes())
+    if (report["status"] != "PASS" or report["profile"] != PROFILE or report["runtime_revision"] != revision
+            or not check_artifacts(reference, "cpu6", report, revision, exploratory_c2000=True)):
+        return False
+    raw = json.loads((reference / "bridge/result.json").read_bytes())
+    parameters = raw["parameters"]
+    metrics = raw["metrics_row"]
+    if (raw["mode"], raw["machine"], parameters["target_calls"], parameters["window_s"], parameters["caps"]) != (
+            "passthrough_g729", "ryzen-wsl2-native", 2000, 300, 10):
+        return False
+    return (
+        raw["window"] == report["measurement_window"]
+        and raw["window"]["duration_s"] == 300
+        and len(raw["p4"]["daemons"]) == parameters["shard_count"] == 4
+        and all(metrics[f"{leg}_active_min"] >= 2000 for leg in ("uac_sbc", "sbc_uas"))
+        and metrics["successful_calls"] == sum(raw["schedule"]["calls_per_shard"])
+        and metrics["failed_calls"] == 0
+        and metrics["ng_calls_after_bye"] == 0
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("isolated_run", type=Path)
     parser.add_argument("revision")
+    parser.add_argument("--for-c2400", action="store_true")
     args = parser.parse_args()
     try:
-        ready = check(args.isolated_run, args.revision)
+        verify = check_c2400 if args.for_c2400 else check
+        ready = verify(args.isolated_run, args.revision)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(1, f"Evidência do par recusada: {error}\n")
     if not ready:
-        parser.exit(1, "O par não atende aos critérios de abertura de c2000.\n")
-    print("PASS: par c1720 vinculado, login coberto nos dois braços, c2000 exploratório liberado.")
+        target = "c2400" if args.for_c2400 else "c2000"
+        parser.exit(1, f"A referência não atende aos critérios de abertura de {target}.\n")
+    if args.for_c2400:
+        print("PASS: c2000 com 2.000 chamadas nas duas pernas e recepção SIPp exata. c2400 elegível para exploração.")
+    else:
+        print("PASS: par c1720 vinculado, login coberto nos dois braços, c2000 exploratório liberado.")
 
 
 if __name__ == "__main__":

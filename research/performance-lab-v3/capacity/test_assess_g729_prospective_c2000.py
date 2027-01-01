@@ -43,3 +43,18 @@ class ProspectiveC2000Test(unittest.TestCase):
                 audit.return_value = ({}, {}, normal | change)
                 with self.assertRaisesRegex(ValueError, "prova exploratória"):
                     assess("run", b"replay")
+
+    @patch("assess_g729_prospective_c2000.arm_result")
+    def test_higher_patamar_requires_exact_media_and_an_explicit_window(self, audit):
+        for window in (300, 600):
+            with self.subTest(window=window):
+                report = {"requested_calls": 2400, "requested_caps": 10, "duration_s": window,
+                          "criteria": {"sipp_application_receive": "PASS"},
+                          "sipp_application_receive": {"expected_packets_per_call": 12_000}}
+                audit.return_value = ({"duration_s": window}, {"revision": "verified-runtime"}, report)
+                verified = assess("run", b"replay", calls=2400, duration_s=window)
+                self.assertEqual(verified["scope"], "p4_rc1_prospective_c2400_exploratory")
+                self.assertFalse(verified["capacity_eligible"])
+                report["sipp_application_receive"]["expected_packets_per_call"] = 10_000
+                with self.assertRaisesRegex(ValueError, "12.000 quadros"):
+                    assess("run", b"replay", calls=2400, duration_s=window)

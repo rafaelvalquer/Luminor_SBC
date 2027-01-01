@@ -1,5 +1,35 @@
 # Engine experimental do laboratório
 
+## G.729 c2400 com recepção exata
+
+O [patch c2400](g729-rc1-c2400-exact-receive.patch) aplica-se sobre
+`e630484ae4544aafd78cb52aad484c864fdc4ef4`, com SHA-256
+`e937e0818aa39e000bf7e76ceb1a3a16d3832b2acc143ce7ab5c661e53418a6d`.
+A revisão validada offline foi `e6cf674d244a294c314d3a4ecb7265b27aaac851`.
+O perfil usa G.729 PT 18, 20 ms, quatro instâncias, quatro shards,
+API na CPU 6, CDR em `nice 5`, MI selado e o SIPp 3.8.1 que registra
+recepção. Cada diálogo de 240 s deve registrar 12.000 quadros em
+cada ponta. Os quatro pools reservam 12.000 portas RTP, preservando as
+portas NG 22250–22253. A última porta RTP é 31253 e a faixa efêmera
+observada começa em 32768. Reserve 45.158.400.000 bytes para a captura
+de 300 s ou 61.286.400.000 para 600 s, conforme a guarda do recorder.
+
+Antes da subida, execute `check_g729_c2000_readiness.py --for-c2400`
+com o diretório da rodada c2000 e a revisão efetivamente utilizada.
+O gate vincula os hashes do resultado, da revisão e do replay, exige
+recepção exata nas duas direções e mínimo observado de 2.000 chamadas
+nas duas pernas SIP durante a janela. Use a mesma bancada exclusiva.
+
+Para c2400, mantenha os [insumos do perfil CPU 6](#controle-g729-1×4-com-recepção-sipp)
+e passe `passthrough_g729 2400 300 4 10` ao launcher nativo, com
+`LUMINOR_NATIVE_G729_TOPOLOGY_CONTROL` ausente. Após um resultado
+exploratório aprovado, o mesmo perfil aceita 600 s para confirmação.
+Execute o replay integral e use `assess_g729_prospective_c2000.py
+--calls 2400 --window 300`, ou `--window 600` para a rodada de
+confirmação. O laudo de braço preserva a classificação exploratória.
+O preflight e as regressões passaram. Nenhuma rodada c2400 foi lançada
+com essa revisão.
+
 ## Captura nativa Bridge c2000
 
 O [patch de scratch](bridge-c2000-native-scratch.patch) aplica-se sobre
