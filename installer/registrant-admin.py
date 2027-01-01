@@ -135,14 +135,20 @@ def psql(database, sql, step):
     try:
         result = subprocess.run(
             ["/usr/bin/setpriv", "--reuid=postgres", "--regid=postgres", "--clear-groups",
-             "--", "/usr/bin/psql", "-XAtqw",
+             "--", "/usr/lib/postgresql/17/bin/psql", "-XAtqw",
              "-h", "/var/run/postgresql", "-p", "5432", "-d", database, "-v", "ON_ERROR_STOP=1"],
-            input=sql, text=True, capture_output=True, timeout=3,
+            input=sql, text=True, capture_output=True, timeout=5,
             env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}, check=False,
         )
     except subprocess.SubprocessError as error:
+        if step == "readiness":
+            print(f"REGISTER: tempo limite excedido no acesso local a {database}.", flush=True)
         raise registrant.ProvisionError(f"PostgreSQL failed during {step}") from error
     if result.returncode:
+        if step == "readiness":
+            # Both readiness queries are fixed, read-only statements without credentials.
+            diagnostic = result.stderr.strip().splitlines()[:2]
+            print(f"REGISTER: falha no acesso local a {database}: {diagnostic!r}", flush=True)
         # PostgreSQL diagnostics on COPY may contain a credential.
         raise registrant.ProvisionError(f"PostgreSQL failed during {step}")
     return result.stdout.rstrip("\n")
@@ -574,7 +580,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(encoded)
 
     def do_GET(self):
-        self.handle_request()
+        try:
+            self.handle_request()
+        except (BrokenPipeError, ConnectionResetError):
+            return
 
     def do_PUT(self):
         self.handle_request()

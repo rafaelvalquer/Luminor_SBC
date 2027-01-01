@@ -167,13 +167,13 @@ def sip_ready():
 
 
 def broker_ready():
-    deadline = time.monotonic() + 18
+    deadline = time.monotonic() + 24
     while time.monotonic() < deadline:
         try:
             if stat.S_ISFIFO(FIFO.lstat().st_mode) and stat.S_ISSOCK(EDITOR_SOCKET.lstat().st_mode):
-                response = run("/usr/bin/curl", "-fsS", "--max-time", "6", "--max-filesize", "1024",
+                response = run("/usr/bin/curl", "-fsS", "--max-time", "14", "--max-filesize", "1024",
                                "--unix-socket", str(EDITOR_SOCKET),
-                               "http://localhost/v1/ready", timeout=7)
+                               "http://localhost/v1/ready", timeout=15)
                 if json.loads(response.stdout).get("ready") is True:
                     return
         except (OSError, ValueError, subprocess.SubprocessError, TransitionError):
