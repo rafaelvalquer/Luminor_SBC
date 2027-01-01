@@ -2,6 +2,8 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| FULL-SBC-RYZEN-RC1-G729-SEALED-C1720-W300 | INCONCLUSIVE para capacidade | RTP acima de 5 ms no primeiro recorte e gate de evidência incompleta. Pausa na NG 22252 de 8,049 ms, com 168 ingressos drenados integralmente. [Manifesto](EXECUTION_STATE.json) |
+| FULL-SBC-RYZEN-RC2-SYNTHETIC-VOICE | PASS funcional complementar | Quatro braços de 1×4 e 2×2 passaram SIP/NG e continuidade de voz. Gate tonal e fidelidade requerem evidência própria. [Manifesto](EXECUTION_STATE.json) |
 | FULL-SBC-RYZEN-RC1-G729-SEALED-C1640-W600 | PASS sustentado auditado | 7.692 concluídas a 10 CAPS, 252.297.602 registros RTP, p99 direcional de até 1,213 ms, zero perdas observadas e zero resíduos. [Manifesto](EXECUTION_STATE.json) |
 | FULL-SBC-RYZEN-RC1-G729-C2000-API-NICE5 | INCONCLUSIVE | Nice 5 comprovado. P99 RTP até 34,624 ms, descarte no segundo recorte e interferência externa no fechamento. Sem evidência de ganho. [Manifesto](EXECUTION_STATE.json) |
 | FULL-SBC-RYZEN-RC1-G729-C2000-SCHED | INCONCLUSIVE para capacidade | Diagnóstico sem perdas no trace, com espera de 11,611 ms na NG 22253. RTP p99 de até 34,322 ms. A CPU foi atribuída a threads da Management API durante a espera medida. [Evidência](results/CONSOLIDACAO-FINAL.md#escalonamento-nas-pausas-da-ng-22253-e-22251) |

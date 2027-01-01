@@ -8427,7 +8427,39 @@
     "capacity_eligible": false
   },
   "g729_rc1_c1720_refinement": {
-    "status": "LIVE_REFINEMENT_STARTED",
+    "status": "INVALID_MEASUREMENT_RTP_P99",
+    "terminal": {
+      "calls_completed": 4772,
+      "failed_calls": 0,
+      "residual_calls": 0,
+      "active_avg": 1721.729,
+      "sbc_cpu_pct_four_vcpus": 64.054,
+      "generator_cpu_pct_four_vcpus": 42.031,
+      "rss_mib": 523.47,
+      "sip_p99_ms": 33.307,
+      "rtp_p99_by_sample_forward_reverse_ms": [[12.318, 11.212], [2.725, 1.563], [1.838, 1.545]],
+      "rtp_sample_capture_drops": [0, 0, 0],
+      "wire_records": 164156802,
+      "wire_capture_drops": 0,
+      "quiet_native_observations": 358,
+      "quiet_external_observations": 234,
+      "executor_exit": 1,
+      "approval_replay": "NOT_ADMITTED",
+      "first_sample_same_dialogue_pairs": 206444,
+      "first_sample_streams_with_p95_above_5ms": {
+        "shards_0_and_1": {"above": 1718, "evaluated": 1724},
+        "shards_2_and_3": {"above": 2, "evaluated": 1724}
+      },
+      "first_sample_gap_ng": 22252,
+      "first_sample_egress_gap_ms": 8.049,
+      "gap_arrivals_drained": 168,
+      "gap_other_instances_egress": 1157,
+      "drain_from_first_egress_p95_ms": 6.254,
+      "pause_manifest_sha256": "83c5c588320abfa782b168c1f14e8917d5cf3c1c83fc1f12623c12e44aed1f33",
+      "result_sha256": "a8f026015e7b0dcdcc2ca3688077d65a6a7efaa641143de99b33f629a1841e55",
+      "bridge_manifest_sha256": "bd23c8103952881b5104a05e69b90fef535db8a51d97a8aa4d094c42fdabc87d",
+      "wire_manifest_sha256": "8883f6ded61e5b8b7cd0b23e71a17b8226518eb5d2e2db73a5e75d25c38dbf1d"
+    },
     "run_id": "g729-c1720-w300-4x1-rc1-sipp-v381-20270101-040540",
     "executor_session": 69308,
     "audit_session": 96248,
@@ -8462,5 +8494,24 @@
     "previous_capture_volume_setup_status": "WSL_SERVICE_TIMEOUT_NO_FILE_CREATED",
     "local_capture_volume_setup_session": 63744,
     "live_evidence": true
+  },
+  "rc2_voice_canary_completed_20270101": {
+    "classification": "PASS_FUNCTIONAL_SYNTHETIC_VOICE",
+    "revision": "b109f4276cf74ada6fa7d31798380f2d5bd1ff08",
+    "private_evidence": "LuminorP7Recovery:/var/tmp/luminor-rc2-speech-lifecycle.girAeACT",
+    "reports_sha256": "e6b55dbe0bc26c5f796cd6429637155c10974b755bd1f7c2ba1575630c5fa8ad",
+    "arm_exit_codes": {
+      "1x4_reference": 0,
+      "1x4_optimized": 0,
+      "2x2_reference": 0,
+      "2x2_optimized": 0
+    },
+    "call_groups_per_arm": 4,
+    "frames_per_phase": 444,
+    "namespace_empty": true,
+    "tonal_gate_evaluated": false,
+    "content_fidelity_evaluated": false,
+    "payload_isolation_evaluated": false,
+    "capacity_eligible": false
   }
 }

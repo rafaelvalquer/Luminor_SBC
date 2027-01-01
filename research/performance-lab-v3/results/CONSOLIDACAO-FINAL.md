@@ -489,6 +489,10 @@ As duas execuções sustentaram 375 chamadas nominais por vCPU. Frente ao perfil
 
 A auditoria independente confirmou 1.640 chamadas G.729 simultâneas por 300 s a 10 CAPS no Ryzen, com a RC.1 4×1 e admissão selada. Foram 4.692 concluídas, média de 1.641,012 ativas e zero resíduos. O replay monotônico aprovou SIP/NG, CDR e 153.897.602 registros RTP, com folga mínima de 140,045 ms antes de BYE e 140,505 ms antes de DELETE. O SBC usou 52,482% de quatro vCPUs e 516,85 MiB de RSS. O RTP p99 direcional nos recortes foi de até 4,176 ms. Foram **410 chamadas nominais por vCPU**, 9,33% acima do c1500 selado já auditado. O custo por pacote NG foi de 12,801 µs de CPU do SBC. Este é o resultado histórico de 300 s. A confirmação posterior de 1.800 s reprovou a folga pré-BYE e a de 600 s passou. [Resultado e hashes](../EXECUTION_STATE.json)
 
+### Refinamento G.729 c1720 no Ryzen
+
+O G.729 RC.1 4×1 c1720/300 s a 10 CAPS concluiu 4.772 chamadas, com 1.721,729 ativas em média, zero falhas SIP e zero sessões residuais. O primeiro recorte teve p99 RTP de 12,318/11,212 ms. A captura contínua em E: fechou com 164.156.802 registros e zero descartes. O executor marcou INVALID_MEASUREMENT, portanto o replay de aprovação foi recusado. Na maior pausa de egresso, 8,049 ms na NG 22252, os 168 ingressos foram encaminhados com payload íntegro e p95 de drenagem de 6,254 ms após o primeiro egresso. As demais instâncias encaminharam 1.157 pacotes nesse intervalo. O maior patamar aprovado continua c1640/600 s. No primeiro recorte, 1.718 de 1.724 fluxos avaliados nos shards 0 e 1 excederam p95 de 5 ms. Nos shards 2 e 3, 2 de 1.724 excederam. Os 206.444 pares de payload foram conciliados sem divergência. A maior pausa isolada ocorreu no shard 2, enquanto a cauda por fluxo se concentrou nos shards 0 e 1. [Manifesto](../EXECUTION_STATE.json)
+
 ## G.711 2×2 c1000 no Ryzen
 
 O PCMU 2×2 c1000/120 s concluiu 2.252 chamadas e drenou a zero. A bancada ficou livre, os três recortes foram íntegros e o p99 RTP de ida chegou a 6,311 ms no primeiro, acima dos 5 ms. CPU SBC de 34,076% das quatro vCPUs, gerador de 34,628% e RSS de 396,07 MiB. O replay localizou 15,181 ms sem egresso na NG 22251, com quatro ingressos e 222 egressos na outra instância. Preserve o veredicto inválido do executor e a reprovação de latência dos recortes. Refine PCMU abaixo de 1.000. Se o replay do PCMA c1000 passar, a próxima carga PCMA será c1500/180 s. [Manifesto](../EXECUTION_STATE.json)
@@ -504,6 +508,8 @@ O PCMA 2×2 c1248/150 s concluiu 2.800 chamadas e drenou a zero. P99 RTP de 10,4
 O PCMU 2×2 c900/120 s concluiu 2.152 chamadas e drenou a zero. O primeiro recorte íntegro registrou p99 RTP de 6,296 ms antes de o monitor local perder a confirmação no fechamento. A rodada ficou inválida. CPU SBC de 31,861% e RSS de 388,07 MiB. O maior patamar PCMU com auditoria aprovada permanece c800/90 s. A próxima etapa Ryzen executa o par Standard e Luminor RC.2 c200/60 s na revisão comum com o auditor corrigido. [Manifesto](../EXECUTION_STATE.json)
 
 ## Transcoding 1×4 no Ryzen
+
+O canário de voz sintética RC.2 passou nos quatro braços Reference e Optimized, em 1×4 e 2×2. Cada braço comprovou quatro grupos SIP/NG, reoferta, CANCEL, BYE, 444 pacotes de voz por fase e drenagem do namespace. O manifesto conferiu. O escopo é continuidade e decodificação de voz sintética. Fidelidade, isolamento de payload, gate tonal e capacidade continuam sem aprovação por esta prova. [Manifesto](../EXECUTION_STATE.json)
 
 Luminor RC.2 1×4 c600/120 s a 10 CAPS passou nos gates exploratórios de áudio, SIP/NG, CDR e drenagem. Concluiu 1.852 chamadas, média de 601,017 ativas, com zero sessões residuais. CPU de 53,494% no SBC e 25,038% no gerador, RSS de 433,98 MiB. A auditoria conciliou 22.224.002 registros RTP em 3.562 direções estáveis, com p99 direcional de até 56,876 ms. A cauda subiu em relação a c400. A próxima rodada é o controle Standard c600/120 s na mesma revisão, após liberar o Ryzen.
 
