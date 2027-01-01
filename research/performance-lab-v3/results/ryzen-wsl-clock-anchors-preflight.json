@@ -1,0 +1,43 @@
+{
+  "scope": "passive_windows_qpc_and_wsl_clock_anchors",
+  "bench": "Ryzen 9 5950X Windows and WSL2",
+  "khomp_active": true,
+  "sbc_load_started": false,
+  "capacity_eligible": false,
+  "script_sha256": "a922030c86c389e2b6fd21a3d27603fe09de7a4b49a2b6f6f65374b61bad0ec5",
+  "samples_per_block": 35,
+  "host_span_ns": 24444270500,
+  "host_guest_monotonic_offset_width_ns": [
+    277491,
+    306905,
+    231102
+  ],
+  "host_guest_raw_offset_width_ns": [
+    278489,
+    308594,
+    229550
+  ],
+  "guest_realtime_monotonic_offset_width_ns": [
+    931,
+    1063,
+    1003
+  ],
+  "round_trip_p95_ns": [
+    5037200,
+    6359700,
+    5586900
+  ],
+  "round_trip_max_ns": [
+    5225800,
+    7025600,
+    11060000
+  ],
+  "block_intersection_signed_width_ns": {
+    "guest_monotonic_minus_host_qpc": -836352,
+    "guest_raw_minus_host_qpc": 229550,
+    "guest_realtime_minus_guest_monotonic": -1114453
+  },
+  "guest_hyperv_vp_identity_verified": false,
+  "existing_msr_interface_usable": false,
+  "actual_capture_window_alignment_verified": false
+}

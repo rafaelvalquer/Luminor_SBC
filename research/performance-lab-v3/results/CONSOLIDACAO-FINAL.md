@@ -1214,3 +1214,36 @@ preflight não atribui as pausas ao host. A reprodução usa o script
 no PowerShell do host Windows com acesso aos contadores do Hyper-V.
 
 [Resultados agregados](ryzen-hyperv-vp-cadence-preflight.json) · [Sonda](../profiling/probe-hyperv-vp-cadence.ps1)
+
+### Âncoras de relógio Windows e WSL
+
+A sonda envia um identificador por entrada padrão para um processo
+Python na distro WSL já ativa. O Windows mede QPC antes de enviar e
+depois de receber. O WSL mede o relógio de parede entre limites de
+monotônico bruto e usual. Não há socket. O intervalo possível de
+offset WSL menos QPC vai de guest_after menos host_after até
+guest_before menos host_before. A interseção é um teste da hipótese
+de offset constante nos pontos observados, sem presumir simetria no
+transporte. Os cinco primeiros intercâmbios aquecem o processo.
+
+| Domínio | Largura assinada da interseção dos três blocos |
+| --- | ---: |
+| WSL MONOTONIC_RAW menos Windows QPC | +0,230 ms |
+| WSL MONOTONIC menos Windows QPC | −0,836 ms |
+| WSL REALTIME menos WSL MONOTONIC | −1,114 ms |
+
+Cada bloco tem 35 âncoras e os três cobrem 24,44 s. A largura
+negativa indica que os limites dos blocos não se intersectam. Uma
+série anterior, antes da inclusão do relógio RAW, também recusou
+o offset constante entre monotônico usual e QPC. A calibração RAW
+foi compatível nos pontos observados. A conversão de timestamps
+do PCAP e do trace requer âncoras próximas de cada recorte e
+incerteza explícita. A evidência não cobre uma janela de carga.
+
+A consulta passiva ao WSL confirmou que a interface MSR não está
+presente. O módulo da versão ativa existe em disco. A identidade
+entre os VPs do Windows e as CPUs Linux continua pendente, e o
+preflight não alterou o kernel compartilhado. O resultado de relógio
+por si só não permite atribuir as pausas de mídia ao host.
+
+[Dados agregados](ryzen-wsl-clock-anchors-preflight.json) · [Sonda](../profiling/probe-wsl-clock-anchors.ps1)

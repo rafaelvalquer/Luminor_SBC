@@ -1,5 +1,7 @@
 # Próxima ação
 
+Para preparar o diagnóstico G.729, confirmar a identidade dos VPs e os limites de alinhamento QPC–RAW junto a cada recorte. Evitar reutilizar um offset fixo entre relógio de parede, monotônico usual e QPC em toda a rodada. No Ryzen ocupado, a interface MSR está indisponível. Só reavaliar a identidade após liberação da bancada, mantendo o Bridge 2×2 como a próxima carga. [Calibração](results/ryzen-wsl-clock-anchors-preflight.json)
+
 No diagnóstico G.729, usar PDH persistente para testar o vínculo VP/vCPU e a incerteza entre os relógios do Windows e WSL. Limitar a validação a diagnóstico, com obs. do custo e descarte de intervalos sem resolução. Só planejar coleta com chamadas depois de verificar a identidade e o tempo. [Cadência](results/ryzen-hyperv-vp-cadence-preflight.json)
 
 Após a rodada Bridge, executar o verificador publicado de cobertura externa sobre o resultado, o perfil e as amostras da própria rodada. Em G.729 c2000, qualquer próximo diagnóstico precisa distinguir serviço do poller e tempo de execução efetivo no host. Os acúmulos dos primeiros recortes já excediam 5 ms nos oito pares shard/direção. Mantenha a candidata c2400 condicionada à aprovação de c2000.
