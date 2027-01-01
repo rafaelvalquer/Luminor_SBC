@@ -106,3 +106,9 @@ sudo python3 -IB /opt/luminor/sbc/alpha/current/registrant-admin/activate-existi
 ```
 
 O diário privado em `/var/lib/luminor-registrant-transition` identifica os arquivos anteriores, os arquivos da ativação e a operação reservada. O retorno valida o artefato antigo, a prontidão da sinalização e a restauração das permissões PostgreSQL antes de encerrar a operação. Uma interrupção entre a criação do banco e a gravação do comentário de propriedade exige inspeção local. O recuperador preserva um banco cuja procedência não consegue comprovar. A compensação é para ativação incompleta. Um downgrade após concluir a ativação exige uma versão com suporte ao modo REGISTER instalado e à base vazia ou preenchida.
+
+### Atualização da Hostinger em d3d79eb0
+
+O Alpha `d3d79eb0fd9df99f1750dea68b93fe44390bbcdf` passou no manifesto e foi instalado por SSH. O SHA-256 do pacote é `5c1e4c21144bd9defdc4ddf8cf3757fc742e39106250f8ef2ccf7042bab24a6e`. O ponto anterior para retorno ficou em `/root/luminor-register-console-update.hN4RRzhp`.
+
+O HTTPS público autenticado apresentou a lista, a página de adição e o editor em desktop e celular. A prova confirmou dois trunks na revisão SIP 2, seis serviços saudáveis, ausência das três abas separadas e nenhuma gravação de configuração durante a navegação. Rotas, firewall, WireGuard, arquivos SIP e de mídia e PIDs das engines conferiram no roteiro de atualização. O REGISTER foi observado como `not_provisioned` nesta etapa. A primeira chamada de controle remota recebeu SIP 100 e expirou aguardando SIP 200. A mídia PCMA e RTCP bidirecionais têm prova separada em laboratório isolado.

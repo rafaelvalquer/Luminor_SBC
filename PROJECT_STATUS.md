@@ -1,5 +1,7 @@
 # Estado do projeto
 
+A Hostinger serve a página completa de SIP Trunks no Alpha `d3d79eb0`. A verificação pelo HTTPS público conferiu desktop e celular, os dois trunks da revisão SIP 2 e seis serviços saudáveis. O REGISTER ainda está indisponível na VPS enquanto a migração passa pela prova instalada. [Atualização e ponto de retorno](docs/development/console-v2/sip-trunks.md#atualização-da-hostinger-em-d3d79eb0)
+
 A página completa de SIP Trunks foi integrada em `cb011ea7`. O Console passou 74 cenários Playwright em três recortes com dados simulados. A suspensão e a reativação de REGISTER em `148edf5c` passaram no OpenSIPS 3.6.11 com PostgreSQL 17 e registrador isolados. A ferramenta de migração `729f117c` passou testes transacionais em PostgreSQL e segue em prova de instalação Debian. A Hostinger executa o Alpha `4433cd39` de acordo com a inspeção somente leitura. [Evidências e limitações](docs/development/console-v2/sip-trunks.md#editor-completo-do-sip-trunk)
 
 O trabalho de configuração integrada de SIP Trunks na `develop` tem provas isoladas de primeiro REGISTER a partir de armazenamento vazio e dos modos de identificação por presença de usuário no INVITE. Os commits `bd64c935` e `38250a84` preservam a compilação padrão e a autorização de origem. O preflight `c3a6d4b8` prepara a comparação de uma instalação já ativa sem aplicar a migração. [Contratos e evidências](docs/development/console-v2/sip-trunks.md#contratos-da-configuração-integrada)
