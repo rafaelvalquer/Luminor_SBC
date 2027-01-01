@@ -1,0 +1,412 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index ae100c75..a4bf0226 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -311,6 +311,13 @@ def rtpengine_tuning_args(args: argparse.Namespace) -> list[str]:
+     return tuning
+ 
+ 
++def p4_relay_tuning(daemon, poller_size: int | None) -> list[str]:
++    tuning = [f"--num-threads={len(daemon.cpus)}"]
++    if poller_size is not None:
++        tuning.append(f"--poller-size={poller_size}")
++    return tuning
++
++
+ def verify_engines_during_load(result, *, opensips, rtpengine, additional=None):
+     exits = {
+         name: rc for name, process in (("opensips", opensips), ("rtpengine", rtpengine),
+@@ -734,6 +741,18 @@ def main() -> int:
+     sched_sample = int(native_sockdiag_recut) if g729_sched_api6 else 1
+     g729_sched_passive = sched_profile == "g729-c2000"
+     g729_sched = g729_sched_passive or g729_sched_api6
++    poller_request = os.getenv("LUMINOR_NATIVE_G729_POLLER_SIZE", "")
++    poller_size = globals().get("P4_G729_POLLER_SIZE")
++    if (poller_request, poller_size) not in (("", None), ("16", 16)) or (
++        poller_size is not None and (
++            api_pair != "cpu6" or not args.sipp_receive_stats or (args.calls, args.window) != (2000, 300)
++            or sched_profile or args.bridge_engine_sched or args.bridge_udp_stage_so
++            or native_sockdiag != "0" or native_epoll_histogram != "0"
++            or args.rtpengine_p6_tracefs or args.rtpengine_epoll_observer or tuning
++            or os.environ.get("LUMINOR_RTPENGINE_EXTRA_ARGS") or os.environ.get("LUMINOR_RTPENGINE_IO_URING_BUFFERS")
++        )
++    ):
++        parser.error("O poller 16 exige o braço nativo G.729 c2000/300 s API CPU 6 selado, sem sondas.")
+     if api_pair and (
+         c1720_diagnostic or args.p4_g729_c1720_api_cpu6 or (sched_profile and not g729_sched_api6)
+         or globals().get("CLOCK_CONTROL_PROFILE") or args.p4_management_api_nice is not None
+@@ -1043,6 +1062,8 @@ def main() -> int:
+     if api_pair:
+         result["p4_capacity_pair_profile"] = "api-affinity-v1"
+         result["p4_management_api_arm"] = api_pair
++    if poller_size is not None:
++        result["p4_g729_poller_size"] = poller_size
+     if sealed_g729_comparison:
+         result["capacity_eligible"] = False
+ 
+@@ -1361,7 +1382,7 @@ def main() -> int:
+                               + sizing_duration_s + 60.0 + rtp_quiet_ms / 1000)
+         rtp_cmd = [relay_binary] + rtpengine_extra_args(
+             ng_port, sizing_calls, relay_timeout_s,
+-            [f"--num-threads={len(lead.cpus)}"] if lead else tuning,
++            p4_relay_tuning(lead, poller_size) if lead else tuning,
+             media_ports=(lead.port_min, lead.port_max) if lead else None)
+         launch_cmd = rtp_cmd
+         rtp_env = {"LD_PRELOAD": str(args.rc2_lib)} if rc2 else None
+@@ -1381,12 +1402,15 @@ def main() -> int:
+         if p4_layout:
+             relay_instances[ng_port] = (rtp.pid, process_roots[rtp.pid])
+             result["p4"]["startup"] = {ng_port: poller_snapshot(rtp.pid)}
++            relay_commands = {ng_port: rtp_cmd} if poller_size is not None else {}
+             for daemon in p4_layout.daemons[1:]:
+                 port = daemon.ng_port
+                 name = f"rtpengine-{port}"
+                 command = [relay_binary] + rtpengine_extra_args(
+                     port, p4_layout.targets[port], int(total_runtime_s),
+-                    [f"--num-threads={len(daemon.cpus)}"], media_ports=(daemon.port_min, daemon.port_max))
++                    p4_relay_tuning(daemon, poller_size), media_ports=(daemon.port_min, daemon.port_max))
++                if poller_size is not None:
++                    relay_commands[port] = command
+                 if args.bridge_udp_stage_so and port == udp_target_ng:
+                     library = args.bridge_udp_stage_so.resolve(strict=True)
+                     evidence = result["bridge_udp_stage"] = {"library_sha256": digest(library)}
+@@ -1420,6 +1444,8 @@ def main() -> int:
+                         raise RuntimeError(f"Escopo da sonda UDP divergente no NG {daemon.ng_port}")
+                 relay_sockets[daemon.ng_port] = socket_inode(pid, daemon.ng_port)
+                 startup = result["p4"]["startup"][daemon.ng_port]
++                if poller_size is not None and startup["argv"] != relay_commands[daemon.ng_port]:
++                    raise RuntimeError(f"argv do poller 16 divergente na partida NG {daemon.ng_port}")
+                 affinity_threads = startup["pollers"]
+                 if sealed_g729_comparison:
+                     affinity_threads = affinity_threads + startup["auxiliary_threads"]
+diff --git a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+index 056abad1..20d64708 100644
+--- a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+@@ -21,6 +21,8 @@ GENERATOR = [24, 26, 28, 30]
+ SBC_CPUSET = "6,8,10,12,14,16,18,20,22,24,26,28,30"
+ WALL_ORDER_ERROR = "ciclo NG sem duas pernas SIP completas e correlacionadas"
+ NG_WALL_WINDOW_ERROR = "operação NG fora da janela de captura"
++POLLER_FIELD = "p4_g729_poller_size"
++POLLER_REFERENCE_ELF = "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8"
+ 
+ 
+ def recorded_arm(result, inputs, expected_arm):
+@@ -285,13 +287,50 @@ def receiver_proof(run, result, inputs):
+     return {"status": "PASS" if verified else "FAIL", "evidence": evidence}
+ 
+ 
+-def arm_result(run, replay_bytes, arm):
++def recorded_poller_size(result, inputs, arm, calls, duration):
++    if POLLER_FIELD not in result and POLLER_FIELD not in inputs:
++        p4 = result.get("p4", {})
++        if any(
++            arg.partition("=")[0] == "--poller-size"
++            for phase in ("startup", "sustained")
++            for relay in p4.get(phase, {}).values()
++            for arg in relay.get("argv", ())
++        ):
++            raise ValueError("argv declara tamanho de poller sem o marcador experimental")
++        return None
++    if (type(result.get(POLLER_FIELD)) is not int or result[POLLER_FIELD] != 16
++            or inputs.get(POLLER_FIELD) != "16"
++            or (arm, calls, duration, result["parameters"].get("caps")) != ("cpu6", 2000, 300, 10)
++            or inputs.get("sipp_receive_stats") != "1"
++            or result["hashes_inputs"].get("rtpengine") != POLLER_REFERENCE_ELF):
++        raise ValueError("Marcador ou perfil do poller 16 divergente")
++    p4 = result["p4"]
++    ports = {str(port) for port in range(22250, 22254)}
++    if any(set(p4[phase]) != ports for phase in ("startup", "sustained", "loaded_runtime")):
++        raise ValueError("Evidência do poller 16 exige os quatro relays")
++    for port in ports:
++        startup = p4["startup"][port]["argv"]
++        options = [arg for arg in startup if arg.partition("=")[0] == "--poller-size"]
++        if (options != ["--poller-size=16"] or p4["sustained"][port]["argv"] != startup
++                or p4["loaded_runtime"][port]["executable_sha256"] != POLLER_REFERENCE_ELF):
++            raise ValueError(f"argv ou ELF do poller 16 divergente no relay NG {port}")
++    return 16
++
++
++def arm_result(run, replay_bytes, arm, *, affinity_only=False):
+     result = json.loads((run / "bridge/result.json").read_bytes())
+     replay = json.loads(replay_bytes)
+-    inputs = dict(line.split(maxsplit=1) for line in (run / "native-inputs.txt").read_text(encoding="utf-8").splitlines())
++    input_rows = [line.split(maxsplit=1) for line in (run / "native-inputs.txt").read_text(
++        encoding="utf-8").splitlines()]
++    if sum(row[0] == POLLER_FIELD for row in input_rows) > 1:
++        raise ValueError("Marcador duplicado do poller 16 no preflight")
++    inputs = dict(input_rows)
+     recorded_arm(result, inputs, arm)
+     duration = prospective_window(result, inputs)
+     calls = result["parameters"]["target_calls"]
++    if affinity_only and (POLLER_FIELD in result or POLLER_FIELD in inputs):
++        raise ValueError("O comparador de afinidade da API exige o poller de referência")
++    poller_size = recorded_poller_size(result, inputs, arm, calls, duration)
+     if calls in (1860, 2400) and (arm != "cpu6" or inputs.get("sipp_receive_stats") != "1"):
+         raise ValueError(f"O braço c{calls} exige API na CPU 6 e recepção SIPp")
+     report = evaluate(run, replay_bytes)
+@@ -313,6 +352,8 @@ def arm_result(run, replay_bytes, arm):
+         and (diagnostic_error == WALL_ORDER_ERROR or bool(inversion))
+     )
+     report["ng_ack_clock_inversions"] = inversion
++    if poller_size is not None:
++        report[POLLER_FIELD] = poller_size
+     report["criteria"].update(
+         raw_order_reconciliable="PASS" if raw_scope else "FAIL",
+         p95_consistent_across_recuts="PASS",
+@@ -352,12 +393,14 @@ def arm_result(run, replay_bytes, arm):
+         "quiet_ms": result["schedule"]["rtp_quiet_ms"],
+         "limits": resource_limits,
+     }
++    if poller_size is not None:
++        identity[POLLER_FIELD] = poller_size
+     return result["window"], identity, report
+ 
+ 
+ def compare(control_run, control_replay, isolated_run, isolated_replay):
+-    control_window, control_id, control = arm_result(control_run, control_replay, "shared")
+-    isolated_window, isolated_id, isolated = arm_result(isolated_run, isolated_replay, "cpu6")
++    control_window, control_id, control = arm_result(control_run, control_replay, "shared", affinity_only=True)
++    isolated_window, isolated_id, isolated = arm_result(isolated_run, isolated_replay, "cpu6", affinity_only=True)
+     if control_id != isolated_id:
+         raise ValueError("Os braços divergem em versão, topologia, serviços ou orçamento")
+     if not (control_window["end_epoch"] <= isolated_window["start_epoch"]
+diff --git a/research/performance-lab-v3/candidate/docker-run.py b/research/performance-lab-v3/candidate/docker-run.py
+index f333d83b..23b63ad0 100644
+--- a/research/performance-lab-v3/candidate/docker-run.py
++++ b/research/performance-lab-v3/candidate/docker-run.py
+@@ -276,6 +276,13 @@ def validate_g729_api_pair(argv, clock_enabled, ng_enabled, early_ingress, sched
+         raise SystemExit("O recorte central exige SOCK_DIAG no perfil tracefs G.729 API6.")
+     if trace and (calls, window, arm, receive_stats) != ("2000", "300", "cpu6", True):
+         raise SystemExit("O tracefs API CPU 6 exige o perfil G.729 c2000/300 s com recepção SIPp.")
++    poller_size = os.getenv("LUMINOR_NATIVE_G729_POLLER_SIZE", "")
++    if poller_size and (
++        poller_size != "16" or (calls, window, arm, receive_stats) != ("2000", "300", "cpu6", True)
++        or sched_profile or sockdiag != "0" or os.getenv("LUMINOR_NATIVE_EPOLL_HISTOGRAM", "0") != "0"
++        or os.getenv("LUMINOR_RTPENGINE_EXTRA_ARGS") or os.getenv("LUMINOR_RTPENGINE_IO_URING_BUFFERS")
++    ):
++        raise SystemExit("O poller 16 exige o braço nativo G.729 c2000/300 s API CPU 6 selado, sem sondas.")
+     if not arm:
+         if any(G729_API_PAIR_OPTION.startswith(option) for option in options):
+             raise SystemExit("O par de afinidade da Management API exige opt-in nativo.")
+@@ -494,6 +501,8 @@ def main():
+         trial_metadata["P4_G729_API_PAIR"] = api_pair
+         if receive_stats == "1":
+             trial_metadata["SIPP_RECEIVE_STATS"] = True
++        if os.getenv("LUMINOR_NATIVE_G729_POLLER_SIZE") == "16":
++            trial_metadata["P4_G729_POLLER_SIZE"] = 16
+     try:
+         with clock, recorder as wire, ng_diagnostic:
+             try:
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-native.sh b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+index 9b7a6017..4ed44309 100644
+--- a/research/performance-lab-v3/candidate/run-full-sbc-native.sh
++++ b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+@@ -45,6 +45,15 @@ sched_profile=
+ sockdiag=${LUMINOR_NATIVE_SOCKDIAG:-0}
+ sockdiag_recut=${LUMINOR_NATIVE_SOCKDIAG_RECUT:-1}
+ epoll_histogram=${LUMINOR_NATIVE_EPOLL_HISTOGRAM:-0}
++poller_size=${LUMINOR_NATIVE_G729_POLLER_SIZE:-}
++if [[ -n $poller_size && ( $poller_size != 16 || $api_pair != cpu6 || $sipp_receive_stats != 1 ||
++      $1 != passthrough_g729 || $2 != 2000 || $3 != 300 || $4 != 4 || $5 != 10 ||
++      $sched_diagnostic != 0 || $udp_diagnostic != 0 || $sockdiag != 0 || $sockdiag_recut != 1 ||
++      $epoll_histogram != 0 || -n ${LUMINOR_RTPENGINE_EXTRA_ARGS:-} ||
++      -n ${LUMINOR_RTPENGINE_IO_URING_BUFFERS:-} ) ]]; then
++    printf '%s\n' 'O poller 16 exige o braço nativo G.729 c2000/300 s API CPU 6 selado, sem sondas.' >&2
++    exit 2
++fi
+ if [[ $epoll_histogram != 0 && ( $epoll_histogram != 1 || $sched_diagnostic != api6 ||
+       $sockdiag != 0 || $sockdiag_recut != 1 ) ]]; then
+     printf '%s\n' 'O histograma epoll exige o primeiro recorte G.729 API6 com tracefs sem sonda UDP.' >&2
+@@ -131,7 +140,13 @@ if [[ -n $api_pair ]]; then
+         exit 2
+     fi
+ fi
+-if [[ $rc1_ports == 1 && ( $2 == 1860 || $2 == 2400 || $sched_diagnostic == api6 ) &&
++if [[ $poller_size == 16 ]] && ! printf '%s  %s\n' \
++    '702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8' "$runtime/bin/rtpengine" |
++    sha256sum --strict --check --status -; then
++    printf '%s\n' 'O poller 16 exige o mesmo ELF RTPengine do controle G.729 c2000.' >&2
++    exit 2
++fi
++if [[ $rc1_ports == 1 && ( $2 == 1860 || $2 == 2400 || $sched_diagnostic == api6 || $poller_size == 16 ) &&
+     $1 == passthrough_g729 ]] && ! printf '%s  %s\n' \
+     'e69da45f00689508dcab569fc2888eebcd2a66a5e2a05a50e7a030adc42a67b2' "$rc1_mi" |
+     sha256sum --strict --check --status -; then
+@@ -247,6 +262,10 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
+         printf 'p4_capacity_pair_profile api-affinity-v1\np4_management_api_arm %s\n' "$api_pair"
+     fi
+     if [[ $sipp_receive_stats == 1 ]]; then printf 'sipp_receive_stats 1\n'; fi
++    if [[ $poller_size == 16 ]]; then
++        printf 'p4_g729_poller_size 16\n'
++        sha256sum -- "$runtime/bin/rtpengine" "$here/docker-run.py" "$repo/benchmarks/capacity-cps10/generator/experiment.py"
++    fi
+     if [[ -n $sched_profile ]]; then printf 'sched_diagnostic_profile %s\n' "$sched_profile"; fi
+     if [[ $epoll_histogram == 1 ]]; then
+         printf 'epoll_returns_histogram 1\n'
+@@ -447,6 +466,7 @@ enter sbc "$sbc_cpus" \
+     LUMINOR_DOCKER_SCHED_PROFILE="$sched_profile" LUMINOR_NATIVE_SOCKDIAG="$sockdiag" \
+     LUMINOR_NATIVE_SOCKDIAG_RECUT="$sockdiag_recut" \
+     LUMINOR_NATIVE_EPOLL_HISTOGRAM="$epoll_histogram" \
++    LUMINOR_NATIVE_G729_POLLER_SIZE="$poller_size" \
+     LUMINOR_DOCKER_P4_MANAGEMENT_API_NICE="$management_api_nice" \
+     LUMINOR_DOCKER_P4_FULL=1 LUMINOR_DOCKER_P4_SHARD_COUNT="$shard_count" \
+     LUMINOR_DOCKER_P4_RTP_QUIET=1 LUMINOR_DOCKER_P4_SAMPLE_GUARD=1 LUMINOR_DOCKER_WIRE_BUFFER_KIB=131072 \
+diff --git a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+index 560dff5e..4966e8ea 100644
+--- a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+@@ -1,12 +1,14 @@
+ from copy import deepcopy
++import json
+ from pathlib import Path
+ from tempfile import TemporaryDirectory
+ import unittest
+ from unittest.mock import patch
+ 
+ from compare_g729_capacity_pair import (
+-    END, MARKER_PORT, PROFILE, SBC_CPUSET, TAIL_PORT, budget, check_api_affinity,
+-    compare, console_login_is_sampled, prospective_window, prove_ng_ack_clock_inversion, recorded_arm, receiver_proof,
++    END, MARKER_PORT, POLLER_FIELD, POLLER_REFERENCE_ELF, PROFILE, SBC_CPUSET, TAIL_PORT, budget, check_api_affinity,
++    arm_result, compare, console_login_is_sampled, prospective_window, prove_ng_ack_clock_inversion, recorded_arm,
++    recorded_poller_size, receiver_proof,
+ )
+ from protocol_canary import Datagram
+ 
+@@ -25,6 +27,51 @@ class ProspectiveCapacityPairTest(unittest.TestCase):
+             with self.subTest(raw=raw, inputs=inputs), self.assertRaisesRegex(ValueError, "prospectivo"):
+                 recorded_arm(raw, inputs, "cpu6")
+ 
++    def test_poller_arm_is_bound_to_four_consistent_argv_and_the_reference_elf(self):
++        args = ["/runtime/bin/rtpengine", "--poller-size=16"]
++        ports = [str(port) for port in range(22250, 22254)]
++        result = {
++            POLLER_FIELD: 16, "parameters": {"caps": 10},
++            "hashes_inputs": {"rtpengine": POLLER_REFERENCE_ELF},
++            "p4": {
++                "startup": {port: {"argv": args.copy()} for port in ports},
++                "sustained": {port: {"argv": args.copy()} for port in ports},
++                "loaded_runtime": {port: {"executable_sha256": POLLER_REFERENCE_ELF} for port in ports},
++            },
++        }
++        inputs = {POLLER_FIELD: "16", "sipp_receive_stats": "1"}
++        self.assertEqual(recorded_poller_size(result, inputs, "cpu6", 2000, 300), 16)
++        self.assertIsNone(recorded_poller_size({}, {}, "cpu6", 2000, 300))
++        for phase, options in (("startup", ["--poller-size=16"]), ("sustained", ["--poller-size", "16"])):
++            with self.subTest(phase=phase), self.assertRaisesRegex(ValueError, "sem o marcador"):
++                recorded_poller_size({"p4": {phase: {"22253": {"argv": options}}}}, {}, "cpu6", 2000, 300)
++        for arm, calls, duration in (("shared", 2000, 300), ("cpu6", 2400, 300), ("cpu6", 2000, 600)):
++            with self.subTest(arm=arm, calls=calls, duration=duration), self.assertRaisesRegex(ValueError, "perfil"):
++                recorded_poller_size(result, inputs, arm, calls, duration)
++        with self.assertRaisesRegex(ValueError, "Marcador"):
++            recorded_poller_size(result, {}, "cpu6", 2000, 300)
++        result["p4"]["sustained"]["22252"]["argv"].append("--poller-size=16")
++        with self.assertRaisesRegex(ValueError, "22252"):
++            recorded_poller_size(result, inputs, "cpu6", 2000, 300)
++
++    def test_affinity_pair_rejects_poller_experiment_before_replay(self):
++        with TemporaryDirectory() as directory:
++            run = Path(directory)
++            (run / "bridge").mkdir()
++            (run / "bridge/result.json").write_text(json.dumps({
++                POLLER_FIELD: 16, "p4_capacity_pair_profile": PROFILE,
++                "p4_management_api_arm": "cpu6", "capacity_eligible": False, "p4_console_delay_s": 148,
++                "window": {"duration_s": 300}, "parameters": {"target_calls": 2000, "window_s": 300},
++            }))
++            (run / "native-inputs.txt").write_text(
++                "p4_g729_poller_size 16\np4_capacity_pair_profile api-affinity-v1\n"
++                "p4_management_api_arm cpu6\np4_console_delay_s 148\n"
++            )
++            with patch("compare_g729_capacity_pair.evaluate") as evaluate:
++                with self.assertRaisesRegex(ValueError, "poller de referência"):
++                    arm_result(run, b"{}", "cpu6", affinity_only=True)
++                evaluate.assert_not_called()
++
+     def test_requires_all_phases_with_correct_affinity(self):
+         result = {
+             "window": {"start_epoch": 120, "end_epoch": 420},
+diff --git a/research/performance-lab-v3/candidate/test_docker_run.py b/research/performance-lab-v3/candidate/test_docker_run.py
+index 362a2b13..dc8f9ab0 100644
+--- a/research/performance-lab-v3/candidate/test_docker_run.py
++++ b/research/performance-lab-v3/candidate/test_docker_run.py
+@@ -262,6 +262,42 @@ class ClockLaunchTest(unittest.TestCase):
+                     "experiment.py", init_globals={"P4_G729_API_PAIR": arm}, run_name="__main__",
+                 )
+ 
++    def test_poller_16_only_enters_the_sealed_non_diagnostic_cpu6_trial(self):
++        args = replace_option(C1720_ARGS, "--calls", "2000")
++        args = replace_option(args, "--run-id", "passthrough_g729-c2000")
++        args += [docker_run.G729_API_PAIR_OPTION, "cpu6", docker_run.SIPP_RECEIVE_STATS_OPTION]
++        base_env = dict(C1720_ENV, LUMINOR_DOCKER_G729_API_PAIR="cpu6", LUMINOR_DOCKER_SIPP_RECEIVE_STATS="1")
++        env = dict(base_env, LUMINOR_NATIVE_G729_POLLER_SIZE="16")
++        code, clock, wire, experiment = self.run_wrapper(args, env, sipp_digest=docker_run.SIPP_381_SHA256)
++        self.assertEqual(code, 0)
++        clock.assert_called_once_with(4, docker_run.MARKER_PORT, immediate=False, early_ingress=False)
++        wire.assert_called_once_with(2000, 300, True, True, 131072)
++        experiment.assert_called_once_with(
++            "experiment.py", init_globals={
++                "P4_G729_API_PAIR": "cpu6", "SIPP_RECEIVE_STATS": True, "P4_G729_POLLER_SIZE": 16,
++            }, run_name="__main__",
++        )
++        for altered_args, altered_env in (
++            (args, dict(env, LUMINOR_NATIVE_G729_POLLER_SIZE="50")),
++            (args, dict(env, LUMINOR_NATIVE_EPOLL_HISTOGRAM="1")),
++            (args, dict(env, LUMINOR_NATIVE_SOCKDIAG="1")),
++            (args, dict(env, LUMINOR_DOCKER_G729_API_PAIR="shared")),
++            (args, dict(env, LUMINOR_DOCKER_SIPP_RECEIVE_STATS="0")),
++            (args, dict(env, LUMINOR_RTPENGINE_EXTRA_ARGS="--poller-size=128")),
++            (replace_option(args, "--calls", "2400"), env),
++            (replace_option(args, "--window", "600"), env),
++            (replace_option(args, "--machine", "ryzen-docker-wsl2"), env),
++            (args + ["--rtpengine-poller-size", "16"], env),
++        ):
++            with self.subTest(args=altered_args, env=altered_env):
++                code, clock, wire, experiment = self.run_wrapper(
++                    altered_args, altered_env, sipp_digest=docker_run.SIPP_381_SHA256,
++                )
++                self.assertIsInstance(code, str)
++                clock.assert_not_called()
++                wire.assert_not_called()
++                experiment.assert_not_called()
++
+     def test_sipp_receive_stats_is_available_for_both_arms_and_windows(self):
+         for calls, arm, window in product(("1720", "2000"), ("shared", "cpu6"), ("300", "600")):
+             with self.subTest(calls=calls, arm=arm, window=window):
+diff --git a/research/performance-lab-v3/regression-tests/test_experiment_configuration.py b/research/performance-lab-v3/regression-tests/test_experiment_configuration.py
+index 57c632b1..82c71687 100644
+--- a/research/performance-lab-v3/regression-tests/test_experiment_configuration.py
++++ b/research/performance-lab-v3/regression-tests/test_experiment_configuration.py
+@@ -1,6 +1,7 @@
+ import argparse
+ import os
+ from pathlib import Path
++from types import SimpleNamespace
+ import signal
+ import sys
+ import unittest
+@@ -8,7 +9,7 @@ from unittest.mock import Mock, patch
+ 
+ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks/capacity-cps10/generator"))
+ from experiment import (
+-    limit_cause, measurement_classification, rtp_sample_offsets, rtpengine_extra_args,
++    limit_cause, measurement_classification, p4_relay_tuning, rtp_sample_offsets, rtpengine_extra_args,
+     rtpengine_tuning_args, verify_engines_during_load,
+ )
+ 
+@@ -23,6 +24,16 @@ class ConfigurationTest(unittest.TestCase):
+             with self.assertRaises(ValueError):
+                 rtpengine_extra_args(2223, 1000, 60, ["--num-threads=2"])
+ 
++    def test_poller_16_changes_only_the_explicit_argument_for_each_relay(self):
++        for port, cpu in zip(range(22250, 22254), (16, 18, 20, 22), strict=True):
++            with self.subTest(port=port, cpu=cpu), patch.dict(os.environ, {}, clear=True):
++                relay = SimpleNamespace(cpus=(cpu,))
++                pool = (22400 + 2500 * (port - 22250), 24899 + 2500 * (port - 22250))
++                default = rtpengine_extra_args(port, 500, 600, p4_relay_tuning(relay, None), media_ports=pool)
++                candidate = rtpengine_extra_args(port, 500, 600, p4_relay_tuning(relay, 16), media_ports=pool)
++                self.assertEqual(default[-1], "--num-threads=1")
++                self.assertEqual(candidate, [*default, "--poller-size=16"])
++
+     def test_buffers_require_explicit_uring(self):
+         settings = argparse.Namespace(rtpengine_threads=4, rtpengine_poller_size=32,
+                                       rtpengine_io_uring_buffers=512, rtpengine_io_uring=False,

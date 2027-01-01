@@ -107,6 +107,23 @@ A janela só tem valor diagnóstico com contadores completos e zero
 descartes. O histograma e o observador SOCK_DIAG são opções separadas
 para preservar a interpretação do custo da instrumentação.
 
+### Candidata G.729 com poller de 16 eventos
+
+O [patch da candidata](g729-c2000-poller16-profile.patch) aplica-se
+sobre `10ca6769ec532fa479c294d32bc58cd48bb13ab1`, SHA-256
+`8d08be0c0b48e93684bf348bc1d84f665b0863cbd1cff52014fffbc95b2e0c04`.
+Use `-Poller16 -Revision 41f38e8d0ae5bf9e56c8b0ea94489c630357f6eb
+-Arm cpu6 -Calls 2000 -Window 300` no wrapper Ryzen. A opção nativa é
+`LUMINOR_NATIVE_G729_POLLER_SIZE=16`, desativada por padrão.
+
+O preflight isolado do mesmo ELF confirmou `maxevents=128` ao omitir
+a opção e `maxevents=16` ao ativá-la, com cinco leituras por braço do
+syscall ativo na thread `poller`. A execução selada confirma o
+`argv` dos quatro RTPengines na partida e durante a sustentação.
+O perfil mantém as CPUs, API, SIPp e os gates de mídia da referência,
+e desabilita as sondas diagnósticas do escalonador e de filas. Consulte
+o perfil de referência com a opção de poller omitida.
+
 ## Qualificação direta do gerador G.729
 
 No Ryzen, a retomada usa `run-direct-g729-worker-pacing-c2000.ps1

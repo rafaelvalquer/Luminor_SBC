@@ -1,5 +1,7 @@
 # Próxima ação
 
+A candidata G.729 4×1 com `poller-size=16` iniciou a competição c2000/300 s a 10 CAPS na sessão 19720, rodada 20270101-133538. O mesmo ELF apresentou maxevents 128 no controle e 16 no preflight da candidata, com cinco leituras por braço. Passaram 44 testes offline. O ensaio mantém API na CPU 6, recepção SIPp exata e o orçamento de quatro CPUs, sem sondas do escalonador ou de filas.
+
 Validar admissão e aplicação de `--poller-size=16` nos quatro RTPengines. Usar o SBC completo G.729 c2000/300 s a 10 CAPS, API CPU 6, SIPp exato e o mesmo binário, sem histograma nem SOCK_DIAG. Se a candidata passar integralmente, verificar equivalência com o controle habitual antes de testar c2400.
 
 O diagnóstico G.729 c2000/300 s com histograma dos retornos epoll iniciou na sessão 35715, rodada 20270101-131356. Quatro pollers, API CPU 6, SOCK_DIAG desligado. O canário confirmou TIDs ftrace, retornos positivos 17, exclusão de chamadas fora da janela e zero descartes. O ensaio mede frequência de retornos acima de 16 FDs prontos para decidir se `poller-size=16` merece comparação pareada.

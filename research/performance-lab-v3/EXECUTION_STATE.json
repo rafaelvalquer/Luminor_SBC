@@ -1,4 +1,19 @@
 {
+    "g729_poller16_candidate_started": {
+      "tag": "20270101-133538",
+      "session": 19720,
+      "runtime_revision": "41f38e8d0ae5bf9e56c8b0ea94489c630357f6eb",
+      "candidate_patch_sha256": "8d08be0c0b48e93684bf348bc1d84f665b0863cbd1cff52014fffbc95b2e0c04",
+      "rtpengine_sha256": "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8",
+      "calls": 2000,
+      "window_s": 300,
+      "caps": 10,
+      "preflight_observed_maxevents_default": 128,
+      "preflight_observed_maxevents_candidate": 16,
+      "preflight": "PASS",
+      "offline_tests_passed": 44,
+      "status": "RUNNING"
+    },
     "g729_epoll_return_histogram_terminal": {
       "tag": "20270101-131356",
       "session": 35715,
