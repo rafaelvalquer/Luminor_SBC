@@ -8,10 +8,11 @@ import math
 from pathlib import Path
 
 
-def summarize(intervals, origin):
-    def relative(epoch):
-        return round((epoch - origin) * 1000, 3)
+def relative_ms(epoch, origin):
+    return round((epoch - origin) * 1000, 3)
 
+
+def summarize(intervals, origin):
     edges = defaultdict(int)
     for start, end in intervals:
         edges[start] += 1
@@ -26,10 +27,25 @@ def summarize(intervals, origin):
         peak = max(peak, active)
         if active == 0:
             groups.append({
-                "interval_after_sustained_ms": [relative(start), relative(epoch)],
+                "interval_after_sustained_ms": [relative_ms(start, origin), relative_ms(epoch, origin)],
                 "peak_overlapping_directions": peak,
             })
     return groups
+
+
+def service_intervals(result):
+    services = result.get("p4_full_services", {})
+    boundaries = {
+        name: (row.get("query_start_epoch"), row.get("query_end_epoch"))
+        for name in ("cdr_at_window_start", "active_cdr") if (row := services.get(name))
+    }
+    console = services.get("console_start_epoch"), services.get("console_seen_by_epoch")
+    if all(value is not None for value in console):
+        boundaries["console_supervisor_envelope"] = console
+    for name, (start, end) in boundaries.items():
+        if start is None or end is None or not all(map(math.isfinite, (start, end))) or end < start:
+            raise ValueError(f"Intervalo administrativo não verificável: {name}")
+    return boundaries
 
 
 def audit(previous_path, replay_path, reference_path, result_path):
@@ -74,6 +90,7 @@ def audit(previous_path, replay_path, reference_path, result_path):
     if replay != previous:
         raise ValueError("O replay modificou o laudo além dos intervalos de hiato")
 
+    services = service_intervals(result)
     return {
         "scope": "G729 c1720/600 s, maiores hiatos do egresso nas direções reprovadas",
         "result_sha256": reference["result_sha256"],
@@ -83,10 +100,18 @@ def audit(previous_path, replay_path, reference_path, result_path):
         "records": headers["records"],
         "status": media["status"],
         "capacity_eligible": replay["capacity_eligible"],
+        "observed_services_after_sustained_ms": {
+            name: [relative_ms(start, origin), relative_ms(end, origin)]
+            for name, (start, end) in services.items()
+        },
         "by_ng_port": {
             port: {
                 "directions": len(intervals),
                 "directions_with_overlapping_maximum_ingress_gap": timed_ingress_overlap[port],
+                "directions_with_maximum_egress_gap_overlapping_services": {
+                    name: sum(lo <= end and hi >= start for lo, hi in intervals)
+                    for name, (start, end) in services.items()
+                },
                 "egress_clusters": summarize(intervals, origin),
             }
             for port, intervals in sorted(intervals_by_shard.items())

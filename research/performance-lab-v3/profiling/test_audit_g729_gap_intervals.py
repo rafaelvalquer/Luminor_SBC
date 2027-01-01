@@ -25,7 +25,13 @@ class GapIntervalsTests(unittest.TestCase):
                 path.write_text(json.dumps(data), encoding="utf-8")
                 return path
 
-            result = write("result.json", {"window": {"start_epoch": 1, "end_epoch": 10}})
+            result = write("result.json", {
+                "window": {"start_epoch": 1, "end_epoch": 10},
+                "p4_full_services": {
+                    "cdr_at_window_start": {"query_start_epoch": 1.1, "query_end_epoch": 1.2},
+                    "console_start_epoch": 2.25, "console_seen_by_epoch": 2.5,
+                },
+            })
             result_sha = sha256(result.read_bytes()).hexdigest()
             original = {
                 "capacity_eligible": False,
@@ -49,6 +55,8 @@ class GapIntervalsTests(unittest.TestCase):
             self.assertFalse(report["capacity_eligible"])
             self.assertEqual(report["by_ng_port"][22253]["directions"], 1)
             self.assertEqual(report["by_ng_port"][22253]["directions_with_overlapping_maximum_ingress_gap"], 1)
+            self.assertEqual(report["by_ng_port"][22253]["directions_with_maximum_egress_gap_overlapping_services"],
+                             {"cdr_at_window_start": 0, "console_supervisor_envelope": 1})
 
             annotated["capacity_eligible"] = True
             with self.assertRaisesRegex(ValueError, "além dos intervalos"):

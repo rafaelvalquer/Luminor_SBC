@@ -36,6 +36,9 @@ python3 -B "$research/profiling/audit_g729_gap_intervals.py" \
 O comparador exige os hashes publicados e igualdade integral do laudo após
 retirar os novos campos. Agrupa intervalos conectados por porta NG e calcula
 quantas direções estavam simultaneamente no maior hiato em cada grupo. Os
-tempos saem relativos ao início da sustentação. A sobreposição no PCAP
-identifica simultaneidade na interface observada. Explicar a causa no guest
-ou no daemon requer evidência adicional de escalonamento ou de filas.
+tempos saem relativos ao início da sustentação. O relatório cruza esses
+hiatos com as consultas CDR e com o intervalo de supervisão do Console
+gravados no resultado. O intervalo do Console inclui a espera do supervisor.
+A sobreposição no PCAP identifica simultaneidade na interface observada.
+Explicar a causa no guest ou no daemon requer evidência de escalonamento
+ou de filas.
