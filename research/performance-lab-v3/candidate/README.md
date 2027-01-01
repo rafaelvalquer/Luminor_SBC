@@ -645,3 +645,17 @@ da bancada. O canário do Console inicia a +148 s, mantendo todos os serviços a
 e os três recortes RTP. Com os manifestos fechados, use o comando do comparador anterior e acrescente
 `--console-delay`, informando o diretório deste diagnóstico como segundo argumento.
 A rodada permanece inelegível para capacidade.
+
+### Eventos do canário do Console G.729 c1720
+
+Aplique [o patch de horários](g729-c1720-console-timing.patch) após o patch de deslocamento do Console. SHA-256 `588811bec3b297391a23380234f377841dbda9e4ebcaa6e7380555f7b9d210b9`.
+Execute o mesmo diagnóstico de +148 s em um diretório de saída novo. O canário registra apenas os horários
+de eventos Playwright e seus status HTTP. Os deltas monotônicos em microssegundos são ancorados em
+`Date.now()`, com o intervalo de leitura registrado. Os eventos representam a entrega dos callbacks ao
+processo do canário. A resolução do relógio civil é um milissegundo.
+
+Depois de conferir os manifestos e gerar os laudos de pausa com `audit_bridge_pause_drain.py`, use
+o mesmo `PYTHONPATH` do comparador anterior. Execute `python3 -B -m audit_g729_console_timing CONTROLE MEDIDO LAUDOS...`
+de um diretório fora dos checkouts. O controle é a rodada +148 s sem o patch de horários. O auditor exige
+mesmos runtime, serviços, afinidades e perfis, com hash distinto somente para a sonda entre os componentes
+executados. O veredito de capacidade permanece excluído.

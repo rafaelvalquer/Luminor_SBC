@@ -1,0 +1,297 @@
+diff --git a/benchmarks/capacity-cps10/generator/experiment.py b/benchmarks/capacity-cps10/generator/experiment.py
+index 4e74c0f4..0df37c13 100644
+--- a/benchmarks/capacity-cps10/generator/experiment.py
++++ b/benchmarks/capacity-cps10/generator/experiment.py
+@@ -1653,7 +1653,8 @@ def main() -> int:
+                 if not console_started and now_epoch >= console_at:
+                     console_started = True
+                     services.evidence["console_start_epoch"] = now_epoch
+-                    services.start_console(spawn, max(1, (9 * args.calls) // 10))
++                    services.start_console(spawn, max(1, (9 * args.calls) // 10),
++                                           phase_timing=args.p4_g729_c1720_console_delay)
+                 if console_started and services.console.poll() is not None and "console" not in services.evidence:
+                     services.check_console(timeout=0)
+                     services.evidence["console_seen_by_epoch"] = time.time()
+diff --git a/research/performance-lab-v3/multi-instance/capacity_services.py b/research/performance-lab-v3/multi-instance/capacity_services.py
+index d2e2cf2c..d799773e 100644
+--- a/research/performance-lab-v3/multi-instance/capacity_services.py
++++ b/research/performance-lab-v3/multi-instance/capacity_services.py
+@@ -5,6 +5,7 @@ from __future__ import annotations
+ import hashlib
+ import json
+ import os
++import re
+ import runpy
+ import secrets
+ import shutil
+@@ -43,6 +44,41 @@ def _sha256(path):
+         return hashlib.file_digest(file, "sha256").hexdigest()
+ 
+ 
++def _validate_console_phase_timing(timing):
++    invalid = "Cronometragem da sonda Console inválida."
++    keys = {"epoch_ms", "epoch_bracket_us", "monotonic_ns", "navigation_start_us", "navigation_end_us",
++            "login", "sse", "telemetry_us", "logout"}
++    if not isinstance(timing, dict) or timing.keys() != keys:
++        raise ValueError(invalid)
++    epoch = timing["epoch_ms"]
++    reference = timing["monotonic_ns"]
++    if (type(epoch) is not int or not 0 < epoch <= 2**53 - 1
++            or not isinstance(reference, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", reference)):
++        raise ValueError(invalid)
++
++    login, sse, logout = timing["login"], timing["sse"], timing["logout"]
++    http_keys = {"request_us", "response_us", "status"}
++    if (not isinstance(login, list) or len(login) not in (1, 2)
++            or any(not isinstance(attempt, dict) or attempt.keys() != http_keys for attempt in login)
++            or not isinstance(sse, dict) or sse.keys() != {"request_us", "headers_us", "status"}
++            or not isinstance(logout, dict) or logout.keys() != http_keys):
++        raise ValueError(invalid)
++    statuses = [attempt["status"] for attempt in login]
++    if (any(type(status) is not int for status in [*statuses, sse["status"], logout["status"]])
++            or statuses not in ([200], [429, 200]) or not 100 <= sse["status"] <= 599
++            or logout["status"] != 204):
++        raise ValueError(invalid)
++
++    marks = [timing["navigation_start_us"], timing["navigation_end_us"]]
++    for attempt in login:
++        marks.extend((attempt["request_us"], attempt["response_us"]))
++    marks.extend((sse["request_us"], sse["headers_us"], timing["telemetry_us"],
++                  logout["request_us"], logout["response_us"]))
++    if (any(type(mark) is not int or not 0 <= mark <= 45_000_000
++            for mark in [timing["epoch_bracket_us"], *marks]) or marks != sorted(marks)):
++        raise ValueError(invalid)
++
++
+ class CapacityServices:
+     """Mantém a fixture privada. O executor é responsável pelos processos registrados."""
+ 
+@@ -87,6 +123,7 @@ class CapacityServices:
+         self.processes = {}
+         self.console = None
+         self.console_expected = None
++        self.console_phase_timing = False
+         binaries = [*self.executables.values(), *self.modules.values(), CONSOLE_PROBE]
+         self.evidence = {"management": self.management.evidence,
+                          "component_sha256": {str(path): _sha256(path) for path in binaries},
+@@ -197,7 +234,7 @@ class CapacityServices:
+                 "epoch": time.time(), "threads": len(priorities), "nice": expected,
+             }
+ 
+-    def start_console(self, spawn, expect_sessions):
++    def start_console(self, spawn, expect_sessions, *, phase_timing=False):
+         if self.console is not None or type(expect_sessions) is not int or expect_sessions < 1:
+             raise ValueError("A sonda Console requer um limiar positivo e uma execução por rodada.")
+         if "health" not in self.evidence:
+@@ -205,11 +242,14 @@ class CapacityServices:
+         self.check_live()
+         self._check_priorities("sustained")
+         argv = ["--expect-sessions", str(expect_sessions), "--minimum-sessions"]
++        if phase_timing:
++            argv.append("--phase-timing")
+         browser_env = {"NODE_PATH": "/modules", "HOME": "/tmp", "TMPDIR": "/tmp", "XDG_CONFIG_HOME": "/tmp"}
+         with (self.credentials / "password").open("rb") as password:
+             self.console = self._spawn(spawn, "console_browser", argv, cpus=[self.browser_cpu],
+                                        extra_env=browser_env, stdin=password)
+         self.console_expected = expect_sessions
++        self.console_phase_timing = phase_timing
+ 
+     def check_console(self, timeout=50):
+         if self.console is None:
+@@ -230,6 +270,10 @@ class CapacityServices:
+             raise ValueError("O Console não confirmou autenticação, telemetria ativa e revogação da sessão.")
+         evidence = {"status": "PASS", "login": True, "logout": True, "telemetry": "live",
+                     "sessions": result["sessions"], "minimum_sessions": self.console_expected}
++        if self.console_phase_timing:
++            timing = result.get("phase_timing")
++            _validate_console_phase_timing(timing)
++            evidence["phase_timing"] = timing
+         self.evidence["console"] = evidence
+         return evidence
+ 
+diff --git a/research/performance-lab-v3/multi-instance/p4_console_probe.cjs b/research/performance-lab-v3/multi-instance/p4_console_probe.cjs
+index 5bd00db7..d48ad23b 100644
+--- a/research/performance-lab-v3/multi-instance/p4_console_probe.cjs
++++ b/research/performance-lab-v3/multi-instance/p4_console_probe.cjs
+@@ -31,12 +31,61 @@ function responseFor(page, path, method) {
+     response.request().method() === method);
+ }
+ 
++function startPhaseTiming(page) {
++  const before = process.hrtime.bigint();
++  const epochMs = Date.now();
++  const after = process.hrtime.bigint();
++  const reference = before + (after - before) / 2n;
++  const elapsed = () => Number((process.hrtime.bigint() - reference) / 1000n);
++  const timing = {
++    epoch_ms: epochMs,
++    epoch_bracket_us: Number((after - before + 999n) / 1000n),
++    monotonic_ns: reference.toString(),
++    login: [],
++    sse: {},
++    logout: {},
++  };
++  const login = origin + "/api/v1/auth/login";
++  const sse = origin + "/api/v1/media/metrics/stream";
++  const logout = origin + "/api/v1/auth/logout";
++  page.on("request", (request) => {
++    const url = request.url();
++    const method = request.method();
++    if (url === login && method === "POST" && timing.login.length < 2) {
++      timing.login.push({ request_us: elapsed() });
++    } else if (url === sse && method === "GET") {
++      timing.sse.request_us ??= elapsed();
++    } else if (url === logout && method === "POST") {
++      timing.logout.request_us ??= elapsed();
++    }
++  });
++  page.on("response", (response) => {
++    const url = response.url();
++    const method = response.request().method();
++    if (url === login && method === "POST") {
++      const attempt = timing.login.at(-1);
++      if (attempt && attempt.response_us === undefined) {
++        attempt.response_us = elapsed();
++        attempt.status = response.status();
++      }
++    } else if (url === sse && method === "GET" && timing.sse.headers_us === undefined) {
++      timing.sse.headers_us = elapsed();
++      timing.sse.status = response.status();
++    } else if (url === logout && method === "POST" && timing.logout.response_us === undefined) {
++      timing.logout.response_us = elapsed();
++      timing.logout.status = response.status();
++    }
++  });
++  return { timing, elapsed };
++}
++
+ async function verify() {
+   const { values } = parseArgs({ options: {
+     chrome: { type: "string" },
+     "expect-sessions": { type: "string", default: "4" },
+     "minimum-sessions": { type: "boolean" },
+     "wait-for-baseline": { type: "boolean" },
++    "phase-timing": { type: "boolean" },
+   } });
+   const count = Number(values["expect-sessions"]);
+   if (!values.chrome || !isAbsolute(values.chrome) || !/^(0|[1-9]\d*)$/.test(values["expect-sessions"]) ||
+@@ -55,8 +104,11 @@ async function verify() {
+       ? route.continue() : route.abort());
+     const page = await context.newPage();
+     page.setDefaultTimeout(15_000);
++    const phases = values["phase-timing"] ? startPhaseTiming(page) : null;
+     phase = "console_navigation";
++    if (phases) phases.timing.navigation_start_us = phases.elapsed();
+     const document = await page.goto(`${origin}/`, { waitUntil: "domcontentloaded" });
++    if (phases) phases.timing.navigation_end_us = phases.elapsed();
+     if (document?.status() !== 200 || page.url() !== `${origin}/`) throw new Error();
+ 
+     phase = "admin_login";
+@@ -101,6 +153,7 @@ async function verify() {
+     } else {
+       await observe(count);
+     }
++    if (phases) phases.timing.telemetry_us = phases.elapsed();
+ 
+     phase = "logout";
+     const [logout] = await Promise.all([
+@@ -110,7 +163,9 @@ async function verify() {
+     if (logout.status() !== 204) throw new Error();
+     await page.getByText("Sessão encerrada.", { exact: true }).waitFor();
+     await telemetry.waitFor({ state: "detached" });
+-    return { status: "PASS", login: true, telemetry: "live", sessions: observed, logout: true };
++    const result = { status: "PASS", login: true, telemetry: "live", sessions: observed, logout: true };
++    if (phases) result.phase_timing = phases.timing;
++    return result;
+   } finally {
+     await browser.close();
+   }
+diff --git a/research/performance-lab-v3/multi-instance/test_capacity_services_console.py b/research/performance-lab-v3/multi-instance/test_capacity_services_console.py
+new file mode 100644
+index 00000000..b6ef09c8
+--- /dev/null
++++ b/research/performance-lab-v3/multi-instance/test_capacity_services_console.py
+@@ -0,0 +1,83 @@
++"""Contrato offline da evidência de fases do Console."""
++
++import json
++import tempfile
++import unittest
++from pathlib import Path
++from unittest.mock import Mock
++
++from capacity_services import CapacityServices
++
++
++RESULT = {"status": "PASS", "login": True, "telemetry": "live", "sessions": 9, "logout": True}
++TIMING = {
++    "epoch_ms": 1_800_000_000_000,
++    "epoch_bracket_us": 4,
++    "monotonic_ns": "53561499200",
++    "navigation_start_us": 5,
++    "navigation_end_us": 48_000,
++    "login": [
++        {"request_us": 50_000, "response_us": 68_000, "status": 429},
++        {"request_us": 1_070_000, "response_us": 1_170_000, "status": 200},
++    ],
++    "sse": {"request_us": 1_190_000, "headers_us": 1_210_000, "status": 200},
++    "telemetry_us": 1_260_000,
++    "logout": {"request_us": 1_300_000, "response_us": 1_330_000, "status": 204},
++}
++
++
++class CapacityServicesConsoleTest(unittest.TestCase):
++    def setUp(self):
++        directory = tempfile.TemporaryDirectory()
++        self.addCleanup(directory.cleanup)
++        self.services = CapacityServices.__new__(CapacityServices)
++        self.services.out = self.services.credentials = Path(directory.name)
++        self.services.console = None
++        self.services.evidence = {"health": {}}
++        self.services.nice_targets = {}
++        self.services.processes = {}
++        self.services.browser_cpu = 5
++        self.services.executables = {"console_browser": Path("/probe/browser")}
++        (self.services.credentials / "password").touch()
++        self.spawn = Mock()
++        self.spawn.return_value.wait.return_value = 0
++
++    def write_result(self, result):
++        (self.services.out / "console_browser.log").write_text(json.dumps(result), encoding="utf-8")
++
++    def test_default_command_and_evidence(self):
++        self.services.start_console(self.spawn, 8)
++        self.assertEqual(self.spawn.call_args.args[1][1:], ["--expect-sessions", "8", "--minimum-sessions"])
++        self.write_result(RESULT)
++        self.assertEqual(self.services.check_console(), {**RESULT, "minimum_sessions": 8})
++
++    def test_opt_in_preserves_single_login_and_retry(self):
++        self.services.start_console(self.spawn, 8, phase_timing=True)
++        self.assertEqual(self.spawn.call_args.args[1][-1], "--phase-timing")
++        for login in (TIMING["login"], TIMING["login"][1:]):
++            with self.subTest(login=login):
++                timing = {**TIMING, "login": login}
++                self.write_result({**RESULT, "phase_timing": timing})
++                self.assertEqual(self.services.check_console(),
++                                 {**RESULT, "minimum_sessions": 8, "phase_timing": timing})
++                self.assertEqual(self.services.evidence["console"]["phase_timing"], timing)
++
++    def test_rejects_missing_or_untrusted_timing(self):
++        self.services.start_console(self.spawn, 8, phase_timing=True)
++        for changes in ({"monotonic_ns": 53561499200}, {"navigation_end_us": True}, {"epoch_bracket_us": -1},
++                        {"telemetry_us": 70_000}, {"logout": {"request_us": 1_300_000, "status": 204}},
++                        {"sse": {**TIMING["sse"], "headers": "discard"}}, {"login": TIMING["login"][:1]}):
++            with self.subTest(changes=changes):
++                self.write_result({**RESULT, "phase_timing": {**TIMING, **changes}})
++                with self.assertRaisesRegex(ValueError, "Cronometragem"):
++                    self.services.check_console()
++        self.write_result(RESULT)
++        with self.assertRaisesRegex(ValueError, "Cronometragem"):
++            self.services.check_console()
++        self.assertNotIn("console", self.services.evidence)
++
++    def test_preserves_log_size_limit(self):
++        self.services.start_console(self.spawn, 8, phase_timing=True)
++        self.write_result({**RESULT, "phase_timing": TIMING, "padding": "x" * 4096})
++        with self.assertRaisesRegex(ValueError, "excede o limite"):
++            self.services.check_console()

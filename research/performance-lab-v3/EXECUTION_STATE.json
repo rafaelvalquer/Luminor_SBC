@@ -1,4 +1,17 @@
 {
+  "g729_c1720_console_timing": {
+    "classification": "RUNNING_DIAGNOSTIC",
+    "capacity_eligible": false,
+    "parent_revision": "cd5cad94352d1a7d43b2596e6ba0e2c628813c6d",
+    "tested_revision": "706528ffd08a915957f8d9757ee8b1acb34fb78d",
+    "patch_sha256": "588811bec3b297391a23380234f377841dbda9e4ebcaa6e7380555f7b9d210b9",
+    "process_session": 11332,
+    "calls": 1720,
+    "caps": 10,
+    "window_s": 300,
+    "p4_console_delay_s": 148,
+    "control_result_sha256": "b475e0f7013b1a5bc555047ee9c03ee81a1c3abc139d7ba4664048da391d3b35"
+  },
   "g729_c1720_console_phase": {
     "classification": "INVALID_MEASUREMENT",
     "capacity_eligible": false,
