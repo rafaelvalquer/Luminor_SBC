@@ -6,7 +6,7 @@ O modo serial do executor nativo passou a verificação de sintaxe e três casos
 
 | Caso | Estado | Evidência |
 | --- | --- | --- |
-| G.729 c2000, prioridade da Management API | COLETA NICE 5 INICIADA | Nice 0/5 limitado ao diagnóstico. 87 testes WSL e 14 vetores dos lançadores. [Manifesto](EXECUTION_STATE.json) |
+| G.729 c2000, prioridade da Management API | INVALID_MEASUREMENT | Nice 5 verificado em dez threads. P99 RTP de 34,624 ms, 299.249 descartes no recorte 2 e concorrência no fechamento. [Manifesto](EXECUTION_STATE.json) |
 | Drenagem RTP Bridge PCMA e pass-through G.729 | PASS SINTÉTICO | Dois testes Windows e WSL. Pausa vinculada ao PCAP e ao resultado. Payload divergente e transcoding recusados. Replay arquivado PASS. Os 300 ingressos da NG 22250 foram drenados com payload íntegro. |
 | G.729 RC.1 4×1 c2000/300 s, tracefs do primeiro recorte RTP | INVALID_MEASUREMENT, TRACE INCOMPLETO | 427.049 eventos sobrescritos. Primeiro p99 de 12,051/9,072 ms e zero descartes RTP nos três recortes. A sonda de escalonamento sem softirq passou 98 testes offline. Contraprova sem perdas no trace. As NG 22253 e 22251 tiveram espera do poller de 11,611 e 2,617 ms, com CPU atribuída à API. P99 RTP de 34,322 ms. Medição inválida para capacidade. [Código](https://github.com/rafaelvalquer/Luminor_SBC/commit/0398a633ca3c3aabdd672a0053bdcde5791b726f) |
 | G.729 RC.1 4×1 c2000/300 s ETH_P_ALL passivo | FAIL DE LATÊNCIA, SIP/NG, CDR E RTP CONTÍNUO PASS | 202.080.002 registros e 9.962 direções estáveis sem perdas. Primeiro p99 RTP de 5,834/5,584 ms. [Manifesto](EXECUTION_STATE.json) |

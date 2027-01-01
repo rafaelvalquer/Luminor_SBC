@@ -1,5 +1,7 @@
 # SBC_PERF_RESEARCH.md
 
+O braço G.729 RC.1 4×1 c2000/300 s a 10 CAPS confirmou nice 5 nas dez threads da Management API na partida e no início da sustentação. Concluiu 5.052 chamadas, sem falhas SIP ou resíduos. O primeiro recorte RTP teve p99 de 34,288/34,624 ms, acima de 5 ms, e o segundo teve 299.249 descartes de captura. O tracefs não perdeu eventos. Um QEMU foi observado 290,024 s após a janela sustentada, durante o fechamento, e invalidou a rodada pelo protocolo. O manifesto preservado conferiu. O resultado é inelegível para capacidade e não demonstra redução da cauda com nice 5. A triagem UDP do Bridge saiu da dependência desse replay e aguarda a trava na sessão 59032.
+
 A triagem offline da divergência UDP do Bridge c1000 passou com fixtures sintéticas. O diagnóstico usa o mesmo auditor arquivado da rodada e contabiliza identidade, multiplicidade, guardas, compatibilidade temporal e ordem, sem afrouxar o gate. A sessão 8347 aguarda o manifesto terminal da auditoria G.729 nice 5 e a trava exclusiva.
 
 A repetição Bridge 4×1 c1000/120 s a 10 CAPS concluiu 2.252 chamadas sem falha ou resíduo. O primeiro p99 RTP de ida de 5,824 ms excedeu o gate. O replay tracefs passou e a sonda UDP reprovou por divergência com o PCAP dentro da janela útil. A rodada é inválida para capacidade. O diagnóstico G.729 c2000 com nice 5 na Management API iniciou no mesmo orçamento de quatro vCPUs. Sessão 10184, com auditoria 12896 aguardando os artefatos.
