@@ -1,0 +1,176 @@
+diff --git a/research/performance-lab-v3/candidate/audit_clock_lifecycle.py b/research/performance-lab-v3/candidate/audit_clock_lifecycle.py
+index a2b17393..1fd57164 100644
+--- a/research/performance-lab-v3/candidate/audit_clock_lifecycle.py
++++ b/research/performance-lab-v3/candidate/audit_clock_lifecycle.py
+@@ -363,6 +363,8 @@ def reconciliation_proof(result, output, ng_ports):
+     counters = media["counters"]
+     lifecycle = output["lifecycle"]
+     samples = media["payload_samples"]
++    count_by_ng_port = {str(port): count for port, count in counters["calls_by_ng_port"].items()}
++    proof_calls = {str(port): count for port, count in lifecycle["calls_by_port"].items()}
+     checks = {
+         "original_capture_binding": output["original_capture_binding"]["status"] == "PASS",
+         "sip_ng_order": lifecycle["complete"] is True,
+@@ -371,8 +373,9 @@ def reconciliation_proof(result, output, ng_ports):
+         "delete_counters": (
+             not counters["differences"] and counters["errors"] == 0
+             and counters["ingress"] == counters["egress"] > 0
+-            and counters["calls_by_ng_port"] == lifecycle["calls_by_port"]
+-            and set(counters["calls_by_ng_port"]) == ng_ports
++            and count_by_ng_port == proof_calls
++            and set(count_by_ng_port) == {str(port) for port in ng_ports}
++            and len(count_by_ng_port) == len(counters["calls_by_ng_port"]) == len(lifecycle["calls_by_port"])
+         ),
+         "rtp_headers": media["headers"]["status"] == "PASS" and media["markers_equal_across_recorders"] is True,
+         "rtp_payload_samples": len(samples) == 3 and all(sample["complete"] for sample in samples),
+diff --git a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+index edae759a..41028da3 100644
+--- a/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/compare_g729_capacity_pair.py
+@@ -120,11 +120,14 @@ def budget(result):
+             or first["cpu_stat"]["nr_throttled"] != last["cpu_stat"]["nr_throttled"]
+             or cgroup["memory_events_delta"]["oom_kill"] != 0):
+         raise ValueError("Limites efetivos ou contenção do cgroup divergem do perfil")
++    first_usage, last_usage = (row["cpu_stat"]["usage_usec"] for row in (first, last))
++    if type(first_usage) is not int or type(last_usage) is not int or not 0 <= first_usage < last_usage:
++        raise ValueError("Contador de CPU total do cgroup inválido")
+     return {
+         "limits": {key: first[key] for key in ("cpuset_cpus_effective", "cpu_max")},
+         "measurement_wall_s": cpu["allocated_wall_s"],
+         "relay_sbc_cpu_s_including_api": cpu["sbc_process_cpu_s"],
+-        "full_cgroup_cpu_s": (last["cpu_stat"]["usage_usec"] - first["cpu_stat"]["usage_usec"]) / 1_000_000,
++        "full_cgroup_cpu_s": (last_usage - first_usage) / 1_000_000,
+         "management_api_cpu_s": system["sbc_services"]["management-api"]["cpu_s"],
+         "browser_cpu_busy_pct": extra["avg_busy_pct"],
+         "browser_cpu_peak_pct": extra["peak_busy_pct"],
+@@ -143,7 +146,7 @@ def capture_configuration(run, inputs):
+         raise ValueError("Instrumentação diferente do perfil prospectivo")
+     return {
+         "collector": collector,
+-        "wire": {key: wire[key] for key in ("schema", "cpu", "snaplen", "filter", "format", "compression_cpu")},
++        "wire": {key: wire[key] for key in ("schema", "cpu", "snaplen", "filter", "format", "compression_cpu", "argv")},
+         "rootfs_packages_sha256": rootfs,
+     }
+ 
+@@ -184,6 +187,10 @@ def arm_result(run, replay_bytes, arm):
+         "services": result["p4_full_services"]["component_sha256"],
+         "web": result["p4_full_services"]["web_sha256"],
+         "capture": capture_configuration(run, inputs),
++        "runner_sha256": digest(run / "runner.sh"),
++        "environment": {name: result["environment"][name] for name in ("kernel", "cpu_model")},
++        "fixtures": result["fixtures"],
++        "quiet_ms": result["schedule"]["rtp_quiet_ms"],
+         "limits": resource_limits,
+     }
+     return result["window"], identity, report
+diff --git a/research/performance-lab-v3/candidate/qualify_g729_monotonic.py b/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
+index b1214f65..e942ed8c 100644
+--- a/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
++++ b/research/performance-lab-v3/candidate/qualify_g729_monotonic.py
+@@ -6,7 +6,7 @@ from hashlib import sha256
+ import json
+ from pathlib import Path
+ 
+-from audit_clock_lifecycle import CapacityLayout, Daemon
++from audit_clock_lifecycle import CapacityLayout, Daemon, reconciliation_proof
+ from audit_docker_pair import NATIVE_MACHINE, inspect_rc1_revision, reject_observed_host_contention
+ from capacity_wire import verify_port_counters
+ from experiment import measurement_classification
+@@ -19,8 +19,19 @@ RECONCILIATION_GATES = {
+ }
+ 
+ 
++def verify_reconciliation(result, report):
++    ports = {daemon["ng_port"] for daemon in result["p4"]["daemons"]}
++    try:
++        recomputed = reconciliation_proof(result, report, ports)
++    except (KeyError, TypeError) as error:
++        raise ValueError("Evidência detalhada da reconciliação incompleta") from error
++    if recomputed != report.get("reconciliation"):
++        raise ValueError("Veredito declarado diverge da evidência detalhada do replay")
++    return recomputed
++
++
+ def verify_bound_replay(run, result, result_hash, report):
+-    reconciliation = report["reconciliation"]
++    reconciliation = verify_reconciliation(result, report)
+     binding = report["original_capture_binding"]
+     startup = report["rc1_startup_refusal"]
+     if (report.get("status") != reconciliation["status"] or report.get("capacity_eligible") is not False
+diff --git a/research/performance-lab-v3/candidate/test_audit_clock_lifecycle.py b/research/performance-lab-v3/candidate/test_audit_clock_lifecycle.py
+index 250e3fad..51122185 100644
+--- a/research/performance-lab-v3/candidate/test_audit_clock_lifecycle.py
++++ b/research/performance-lab-v3/candidate/test_audit_clock_lifecycle.py
+@@ -152,6 +152,26 @@ class ClockLifecycleTest(unittest.TestCase):
+         for sample in samples:
+             sample["flow_p95"] = payload_flow_p95([row])
+         self.assertEqual(reconciliation_proof(result, output, {22250})["status"], "PASS")
++        from qualify_g729_monotonic import verify_reconciliation
++
++        result["p4"]["daemons"] = [{"ng_port": 22250}]
++        output["reconciliation"] = reconciliation_proof(result, output, {22250})
++        persisted = json.loads(json.dumps(output))
++        self.assertEqual(verify_reconciliation(result, persisted)["status"], "PASS")
++        for key in ("headers", "counters", "markers_equal_across_recorders"):
++            with self.subTest(missing=key):
++                broken = json.loads(json.dumps(persisted))
++                del broken["supplemental_media"][key]
++                with self.assertRaisesRegex(ValueError, "incompleta"):
++                    verify_reconciliation(result, broken)
++        broken = json.loads(json.dumps(persisted))
++        del broken["cdr_origins"]
++        with self.assertRaisesRegex(ValueError, "incompleta"):
++            verify_reconciliation(result, broken)
++        broken = json.loads(json.dumps(persisted))
++        broken["supplemental_media"]["payload_samples"][1]["complete"] = False
++        with self.assertRaisesRegex(ValueError, "diverge"):
++            verify_reconciliation(result, broken)
+         del port["statistics"]["currentstatistics"]["sessionsown"]
+         self.assertEqual(reconciliation_proof(result, output, {22250})["criteria"]["drain"], "FAIL")
+         output["supplemental_media"]["counters"]["egress"] = 23
+diff --git a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+index dcfe3e03..4fc9a301 100644
+--- a/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
++++ b/research/performance-lab-v3/candidate/test_compare_g729_capacity_pair.py
+@@ -2,7 +2,7 @@ from copy import deepcopy
+ import unittest
+ from unittest.mock import patch
+ 
+-from compare_g729_capacity_pair import PROFILE, check_api_affinity, compare, recorded_arm
++from compare_g729_capacity_pair import PROFILE, SBC_CPUSET, budget, check_api_affinity, compare, recorded_arm
+ 
+ 
+ class ProspectiveCapacityPairTest(unittest.TestCase):
+@@ -35,6 +35,24 @@ class ProspectiveCapacityPairTest(unittest.TestCase):
+         with self.assertRaisesRegex(ValueError, "fora das fases"):
+             check_api_affinity(result, "cpu6")
+ 
++    def test_rejects_a_regressive_cgroup_cpu_counter(self):
++        first = {"cpuset_cpus_effective": SBC_CPUSET, "cpu_max": "max 100000",
++                 "cpu_stat": {"nr_throttled": 0, "usage_usec": 10_000}}
++        last = deepcopy(first)
++        last["cpu_stat"]["usage_usec"] = 1
++        system = {
++            "cgroups": {"/": {"samples": 300, "first": first, "last": last, "memory_events_delta": {"oom_kill": 0}}},
++            "window_samples": 300, "intervals": 299,
++            "cpu": {"cpus_sbc": [16, 18, 20, 22], "cpus_generator": [24, 26, 28, 30], "allocated_wall_s": 299.0,
++                    "sbc_process_cpu_s": 751.2, "extra_cpu": {"cpu": 6, "intervals": 299, "wall_s": 299.0,
++                                                            "avg_busy_pct": 0.5, "peak_busy_pct": 78}},
++            "sbc_services": {"management-api": {"cpu_s": 0.14}},
++        }
++        with self.assertRaisesRegex(ValueError, "Contador de CPU total"):
++            budget({"system": system})
++        last["cpu_stat"]["usage_usec"] = 1_010_000
++        self.assertEqual(budget({"system": system})["full_cgroup_cpu_s"], 1.0)
++
+     def pair(self):
+         report = {"active_calls": 1720, "caps_observed": 10, "packets_per_s": 172000, "status": "PASS"}
+         control = ({"start_epoch": 1000, "end_epoch": 1300}, {"cpuset": "6-30"}, dict(report, status="FAIL"))
+@@ -52,6 +70,7 @@ class ProspectiveCapacityPairTest(unittest.TestCase):
+     def test_rejects_cpu_budget_overlap_and_different_load(self, arm_result):
+         for index, key, value, error in (
+             (1, "cpuset", "6-31", "orçamento"),
++            (1, "kernel", "6.12-different", "versão"),
+             (0, "start_epoch", 1250, "simultâneas"),
+             (2, "packets_per_s", 160000, "carga observada"),
+         ):

@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| Laudo prospectivo G.729, validação de evidência detalhada | PASS OFFLINE | 42 testes Linux. Rejeita replay incompleto, CPU regressiva e kernel divergente. [Revisão](EXECUTION_STATE.json) |
 | G.729 RC.1 prospectivo 4×1, API compartilhada versus CPU 6 | EM FILA CONDICIONAL | 75 testes e dois preflights c1720 PASS. API CPU 6 antes do controle, após o replay estrito. [Revisão e estado](EXECUTION_STATE.json) |
 | G.729 RC.1 c1720, repetição API CPU 6 | SUBSTITUÍDA ANTES DE CARGA | Fila encerrada. A próxima comparação usa o perfil prospectivo com afinidade e ocupação comprovadas em ambos os braços. [Estado](EXECUTION_STATE.json) |
 | G.729 RC.1, reconciliação SIP/NG monotônica com gate por fluxo | PASS OFFLINE PARCIAL | 56 testes do auditor, deltas reais de NG e recálculo RTP de ambos os braços. Replays integrais em execução e em fila. [Revisão e evidência](EXECUTION_STATE.json) |

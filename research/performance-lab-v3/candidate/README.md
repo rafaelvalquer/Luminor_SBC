@@ -709,3 +709,11 @@ O comparador aceita apenas braços prospectivos declarados no manifesto e no res
 coletores, binários, serviços, mapa de relays e carga observada dentro de 1%. Verifica afinidade efetiva da API,
 ocupação da CPU 6 e CPU do cgroup. O replay não muda o resultado bruto. O laudo permite avaliar capacidade
 somente para o braço que satisfizer todos os critérios, dentro da janela medida.
+
+#### Revisão do laudo prospectivo
+
+Aplique [a validação detalhada do laudo](g729-prospective-evidence-validation.patch) sobre a revisão do par prospectivo em
+um checkout de auditoria separado. SHA-256 `d85a32ffe92b32c5a4bb758c40d911c3c381d8a519d5844da3628beab2ddb6cf`. O executor do SBC continua na
+revisão `115bf0fb` nos dois braços. Use a revisão `c54977bb` para os replays e o laudo.
+O comparador recalcula os gates a partir da evidência detalhada e exige kernel, modelo de
+CPU, fixture e hash do executor iguais, além de um delta positivo do contador do cgroup.

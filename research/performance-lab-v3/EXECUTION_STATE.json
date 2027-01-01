@@ -41,6 +41,15 @@
       "failed": [
         "rtp_payload_flow_p95"
       ]
+    },
+    "adjudicator": {
+      "revision": "c54977bb2dba1ffd6f5a7adbd0c043e17c9d836d",
+      "runtime_revision_preserved": "115bf0fb79aeaa0f5588dfa52a7fbf7c455bb09d",
+      "patch_sha256": "d85a32ffe92b32c5a4bb758c40d911c3c381d8a519d5844da3628beab2ddb6cf",
+      "linux_tests_passed": 42,
+      "recomputes_reconciliation_gates": true,
+      "rejects_regressive_cgroup_usage": true,
+      "requires_same_kernel_cpu_model_fixtures_and_runner": true
     }
   },
   "g729_monotonic_adjudication": {
