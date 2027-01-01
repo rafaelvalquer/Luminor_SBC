@@ -1,0 +1,86 @@
+{
+  "scope": "full_sbc_bridge_2x2_repeat_docker_ryzen",
+  "requested_calls": 1000,
+  "sustained_s": 120.0,
+  "observed_caps": 10.0,
+  "completed_calls": 2252,
+  "failed_calls": 0,
+  "active_min": 1001,
+  "active_avg": 1001.017,
+  "active_max": 1002,
+  "cpu_sbc_pct_of_four_vcpus": 40.91,
+  "cpu_generator_pct_of_four_vcpus": 40.924,
+  "sbc_rss_mib": 403.9,
+  "sip_p99_ms": 18.035,
+  "sip_retransmissions_in": 0,
+  "sip_retransmissions_out": 0,
+  "ng_residual": 0,
+  "ng_packet_errors": 0,
+  "cdr": "PASS",
+  "console": "PASS",
+  "recorded_classification": "INVALID_MEASUREMENT",
+  "recorded_reasons": [
+    "processo do SBC ocupado (156.958% de um nucleo)",
+    "evidência incompleta de NG, drenagem ou mídia por shard"
+  ],
+  "capacity_eligible": false,
+  "rtp_p99_limit_ms": 5,
+  "rtp_recuts": [
+    {
+      "sha256": "23f25e2d18897e8d035584554f04f3a70d22547867fec804203654f993a7885c",
+      "p99_forward_ms": 9.472,
+      "p99_reverse_ms": 6.955,
+      "forward_loss_estimate": 0,
+      "reverse_loss_estimate": 0,
+      "capture_drop_report": "0 packets dropped by kernel"
+    },
+    {
+      "sha256": "5f2e4edd504d0ab3620ef85ad50a6c51120d3f23acad7531366fb6f023761ae9",
+      "p99_forward_ms": 2.746,
+      "p99_reverse_ms": 2.659,
+      "forward_loss_estimate": 0,
+      "reverse_loss_estimate": 0,
+      "capture_drop_report": "0 packets dropped by kernel"
+    },
+    {
+      "sha256": "c0fcc4df4dd60e7784b29c84faa76d7d35321c8c4f09a904a1f66265f1b91cdd",
+      "p99_forward_ms": 3.491,
+      "p99_reverse_ms": 2.458,
+      "forward_loss_estimate": 0,
+      "reverse_loss_estimate": 0,
+      "capture_drop_report": "0 packets dropped by kernel"
+    }
+  ],
+  "rtp_continuous_records_reported": 45040002,
+  "rtp_continuous_capture_drops_reported": 0,
+  "previous_wsl_pids_found_in_proc": false,
+  "previous_wsl_process_names_recovered": false,
+  "external_observer_status": "PASS",
+  "external_observer_samples": 116,
+  "external_observer_max_gap_s": 3.592,
+  "external_observer_competitors_detected": 0,
+  "khomp_resumed_utc": "2027-01-01T18:24:07.4338002Z",
+  "result_sha256": "e7f7740f393c2517d59248cd32ee16cafbd6a9881e96168dbed4247871143705",
+  "profile_sha256": "8233fb3723f078f6df448caf22f589539aadc74eedf80f8e7c07b078276f375d",
+  "observer_status_sha256": "60c8519c87ab385c1f6fdc079912f9afee9baf2c0b6028b856ff0c4afd084ea9",
+  "observer_samples_sha256": "1c6524bda0e2f764d79a60948a6f79abe8f073dbde0688e1441cde6bf69712c3",
+  "control_replay": {
+    "scope": "p4_sip_ng_lifecycle_monotonic_only",
+    "sha256": "331e54db7b9af7cfc103f6ac1ed08d993ff5409cece23e9af00e78461b7efe5f",
+    "sip_ng_status": "PASS",
+    "cdr_status": "PASS",
+    "sip_monotonic_sustained_ms": {
+      "inbound": {
+        "p50_ms": 2.982978,
+        "p95_ms": 5.204066,
+        "p99_ms": 7.445583
+      },
+      "outbound": {
+        "p50_ms": 0.191699,
+        "p95_ms": 0.287486,
+        "p99_ms": 0.469836
+      }
+    },
+    "continuous_rtp_replayed": false
+  }
+}

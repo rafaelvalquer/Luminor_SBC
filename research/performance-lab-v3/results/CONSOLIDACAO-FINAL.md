@@ -1297,3 +1297,32 @@ A auditoria dos 45.040.002 registros RTP conferiu 4.362 direções
 estáveis, sem perda, duplicação, reordenação ou discrepância nos
 DELETEs. O recorte central reprovou a qualidade de RTP. O replay
 mantém a classificação inválida para a decisão sobre a candidata.
+
+### Repetição Bridge 2×2 c1000 com cobertura do host aprovada
+
+Os nove PIDs detectados na rodada anterior já haviam encerrado
+quando foram consultados. O registro anterior conservou apenas
+os números e a distro LuminorP7Recovery. Nenhuma fonte consultada
+recuperou seus nomes. O observador passou a coletar nome e PID
+pai dos concorrentes enquanto estão disponíveis. Na repetição,
+as 116 amostras cobriram a janela, com intervalo máximo de
+3,592 s, Khomp pausado e sem concorrentes detectados no WSL.
+
+A repetição de 120 s teve 2.252 chamadas concluídas, mínimo de
+1.001 ativas e 10 CAPS. O CDR e o Console passaram e a drenagem
+terminou a zero. CPU SBC de 40,910% das quatro vCPUs, gerador de
+40,924% de quatro vCPUs próprias, RSS de 403,90 MiB e SIP p99
+de parede de 18,035 ms. A coleta contínua reportou 45.040.002
+registros sem descartes. O primeiro recorte sem descartes
+reprovou RTP p99 de ida e volta, com 9,472 e 6,955 ms.
+O executor manteve a classificação inválida para capacidade.
+A concorrência detectada na primeira rodada não foi necessária
+para reproduzir a violação de latência. O Khomp foi retomado
+ao fim, e a bancada não reteve recursos da rodada.
+
+[Resultado agregado](ryzen-bridge-c1000-i2-docker-86faf4dc8b.json)
+
+O replay separado de SIP/NG e CDR passou. A classificação RTP
+acima decorre dos recortes íntegros do executor. A captura
+contínua da repetição permanece preservada sem um novo replay
+integral da mídia.

@@ -482,3 +482,5 @@ A restauração do volume de benchmark antigo passou em tmpfs. As 20 entradas pe
 Bridge 2×2 c1000/120 s a 10 CAPS | INVALID_MEASUREMENT | 2.252 chamadas concluídas, mínimo de 1.001 ativas, CDR e drenagem aprovados. RTP p99 de retorno de 6,808 ms no recorte central íntegro. O observador externo detectou atividade no WSL antes da janela. [Evidência](results/ryzen-bridge-c1000-i2-docker-8af52ff93e.json)
 
 Replay independente do Bridge 2×2 c1000 | SIP/NG, CDR e continuidade aprovados. Gate RTP reprovado. | 45.040.002 registros RTP e 4.362 direções estáveis. O recorte central confirmou p99 de 6,808 ms. [Evidência](results/ryzen-bridge-c1000-i2-docker-8af52ff93e.json)
+
+Repetição Bridge 2×2 c1000/120 s a 10 CAPS | INVALID_MEASUREMENT e RTP reprovado | 2.252 concluídas, CDR e drenagem a zero, observador externo aprovado em 116 amostras. Primeiro recorte sem descartes com p99 RTP de 9,472/6,955 ms. [Evidência](results/ryzen-bridge-c1000-i2-docker-86faf4dc8b.json)

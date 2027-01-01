@@ -1,5 +1,7 @@
 # Próxima ação
 
+O Bridge 2×2 repetiu c1000/120 s e excedeu o p99 RTP com observação externa aprovada. Priorizar o diagnóstico offline do primeiro recorte e a distribuição do atraso entre as duas NGs. Não promover c1000 como ponto de capacidade. [Evidência](results/ryzen-bridge-c1000-i2-docker-86faf4dc8b.json)
+
 Preservar o Bridge 2×2 c1000 com p99 RTP de retorno de 6,808 ms e observação externa interrompida como medição inválida. A rodada cumpriu a oferta e drenou, sem aprovação de qualidade. Antes de outra carga, identificar ou excluir a atividade concorrente do WSL e manter o mesmo limite RTP. O Khomp foi retomado e o volume destacado foi reconciliado. [Evidência](results/ryzen-bridge-c1000-i2-docker-8af52ff93e.json)
 
 Aguardar autorização específica para retirar o volume destacado luminor-p4-db-9b26e0d947. O arquivo privado em E: conferiu em duas leituras. Depois de reconciliar o inventário, repetir apenas o lançamento Bridge 2×2 c1000/120 s a 10 CAPS e confirmar a retomada do Khomp. [Preflight](results/ryzen-bridge-c1000-i2-preflight-old-volume.json)

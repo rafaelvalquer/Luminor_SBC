@@ -7,6 +7,19 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . $NativeCommandHelper
+function Get-CompetingProcessDetails([string[]]$Origins) {
+    foreach ($group in ($Origins | Group-Object { ($_ -split '/', 2)[0] })) {
+        $distro = [uri]::UnescapeDataString($group.Name)
+        $ids = $group.Group | ForEach-Object { ($_ -split '/', 2)[1] }
+        $ps = Invoke-LabNativeCommand 'wsl.exe' @('-d',$distro,'--exec','ps','-p',($ids -join ','),'-o','pid=,ppid=,comm=') 4
+        foreach ($line in $ps.Lines) {
+            if ($line -match '^\s*(?<pid>\d+)\s+(?<parent>\d+)\s+(?<name>\S+)\s*$' -and $Matches.pid -in $ids) {
+                [ordered]@{ distro = $group.Name; pid = [int]$Matches.pid; ppid = [int]$Matches.parent; name = $Matches.name }
+            }
+        }
+    }
+}
+
 $stop = Join-Path $OutputDirectory 'stop'
 $samples = Join-Path $OutputDirectory 'external-contention-samples.jsonl'
 $started = [DateTimeOffset]::UtcNow
@@ -50,6 +63,7 @@ try {
             khomp = $khomp
             paused_khomp = $paused
             wsl = @($wsl.Origins)
+            wsl_process_details = @(if ($wsl.Status -eq 0) { Get-CompetingProcessDetails @($wsl.Origins) })
             wsl_probe_status = $wsl.Status
             docker_exit_code = $docker.ExitCode
         }
