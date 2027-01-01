@@ -6,6 +6,8 @@ Em novas instalações, o banner azul do Luminor SBC aparece após a autenticaç
 
 A instalação limpa de 96c86f9 em Debian 13 QEMU sem NIC conferiu o azul no console de teste e no OpenSSH interativo. Comandos SSH com e sem TTY e uma transferência SCP passaram. A opção ENABLED=no suprimiu o banner no próximo login. O SHA-256 do índice de evidências é 5315e79cbca80eb30ad18e441c883f0684d36d32e76a5c288348c58d9e3252a2.
 
+A regressão ampliada na mesma VM ficou pendente. O instalador registrou a inicialização do serviço de SSH de suporte, mas a checagem seguinte encontrou ssh.service inativo. A contraprova reproduziu o estado antes de iniciar o ensaio do banner. O SHA-256 do índice da contraprova é 8d66b5cb4452961651a6e363cc11fbd52da570d89322b318b83f5468a22d2dc6.
+
 ## Requisitos de hardware
 
 O preflight de produção exige ao menos 2 vCPUs, 3.800 MiB de RAM utilizável e 10 GiB livres no filesystem que contém `/opt`. Para RTCP W2, prepare também a montagem ext4 persistente em dispositivo distinto de `/` e de `/var/lib`. Dimensione a retenção de observabilidade e de capturas no volume dedicado de acordo com a instalação. As medições de capacidade permanecem vinculadas às cargas e topologias ensaiadas. [Preflight](../../installer/preflight.sh) · [Volume W2](#habilitar-rtcp-w2-em-uma-instalação-limpa) · [Referências de capacidade](../development/v0.1.0-finalization.md#evidências-de-limite-funcional-e-carga-histórica)
