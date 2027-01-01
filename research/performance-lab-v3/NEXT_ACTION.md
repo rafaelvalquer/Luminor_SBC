@@ -1,5 +1,7 @@
 # Próxima ação
 
+Revisar a sonda antes de repetir. O trace de 4.099 KiB por CPU sobrescreveu até 32.351 eventos por CPU. Dimensionar pelo menos 8 MiB por CPU como próximo ponto de qualificação, manter o gate de zero perdas e selecionar o recorte central, que concentrou a maior cauda nessa rodada. [Evidência](results/ryzen-bridge-c1000-trace-5bdae0d1da.json)
+
 Aplicar o patch de tracefs Bridge c1000 em um checkout separado e usar -SchedDiagnostic -SchedRtpSample 1 no perfil selado. O trace é de seis segundos, com cobertura da região do pico observado a +2,603 s da sustentação quando o relógio confirmar a correspondência. Aferir perdas do trace, custos e vínculo ao recorte antes de inferir causa. O Khomp exige uma janela autorizada para nova carga. [Admissão](results/ryzen-bridge-c1000-trace-admission.json)
 
 Para o diagnóstico Bridge 2×2, mire o intervalo inicial em torno de +2,603 s e acompanhe as duas NGs. A repetição já tinha 586 pares em trânsito 5 ms antes do pico e a cauda mais antiga ficou na NG 22250 naquele instante. A primeira rodada acumulou os pares antigos na NG 22251. Compare o despacho efetivo e o serviço por instância, preservando a mesma oferta. [Evidência](results/ryzen-bridge-c1000-global-peak-age.json)

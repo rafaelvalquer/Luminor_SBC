@@ -492,3 +492,5 @@ Sensibilidade do p99 RTP do Bridge c1000 ao relógio do guest | A reprovação p
 Idade dos pares RTP no pico do Bridge c1000 | Diagnóstico offline | Dos 837 pares em trânsito no pico da repetição, 251 aguardavam havia mais de 5 ms. O controle histórico teve zero acima de 5 ms em seu pico. [Evidência](results/ryzen-bridge-c1000-global-peak-age.json)
 
 Tracefs Bridge 2×2 c1000/120 s a 10 CAPS | Admissão offline PASS em 33 verificações | Patch aplicado em arquivos temporários sobre revisão histórica. Execução, perdas de trace e custo em carga pendentes. Inelegível para capacidade. [Evidência](results/ryzen-bridge-c1000-trace-admission.json)
+
+Diagnóstico tracefs Bridge 2×2 c1000/120 s | Trace inválido por perda de eventos | 78.828 sobrescritos em quatro CPUs, 116 amostras de observação externa aprovadas e 2.252 chamadas concluídas. A maior cauda RTP estava fora do recorte rastreado. Khomp retomado. [Evidência](results/ryzen-bridge-c1000-trace-5bdae0d1da.json)

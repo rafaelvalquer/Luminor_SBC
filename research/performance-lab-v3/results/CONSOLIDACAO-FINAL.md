@@ -1421,3 +1421,29 @@ processo. O alvo seguinte é o serviço das duas instâncias a
 partir dos primeiros sinais de acúmulo, com relógios alinhados.
 
 [Resultado detalhado](ryzen-bridge-c1000-global-peak-age.json) · [Auditor](../profiling/audit_g729_rtp_backlog.py)
+
+### Primeira execução do tracefs Bridge 2×2 c1000
+
+O diagnóstico concluiu 2.252 chamadas a 10 CAPS, com mínimo de
+1.001 ativas. O CDR e a drenagem passaram e o observador externo
+aprovou 116 amostras. O Khomp foi retomado ao fim desta execução.
+O auditor tracefs recusou os seis segundos rastreados porque
+78.828 dos 366.135 eventos escritos foram sobrescritos nas CPUs
+16, 18, 20 e 22. O buffer registrado foi de 4.099 KiB por CPU.
+As contagens permanecem preservadas como evidência de capacidade
+da instrumentação, sem atribuição de atraso aos pollers.
+
+O recorte inicial teve p99 RTP de 5,165 ms na ida e 3,608 ms
+na volta. A degradação mais forte apareceu no recorte central,
+com 49,472/59,188 ms, fora do trace. O replay central encontrou
+2.936 pares em trânsito a +59,752 s da sustentação. Desses,
+2.160 tinham idade acima de 5 ms, com 1.805 na NG 22251.
+Os recortes não reportaram descartes do capturador. A contagem
+do replay por pares não equivale à inspeção integral da mídia.
+
+Uma coleta posterior deve qualificar o buffer ampliado e manter
+o gate de zero perdas. O recorte central é a hipótese para
+localizar o maior acúmulo desta rodada. Esta medição é
+diagnóstica e permanece fora da atribuição de capacidade.
+
+[Resultado agregado](ryzen-bridge-c1000-trace-5bdae0d1da.json)

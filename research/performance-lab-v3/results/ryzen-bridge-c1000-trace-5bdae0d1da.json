@@ -1,0 +1,87 @@
+{
+  "scope": "diagnostic_bridge_c1000_2x2_first_rtp_trace",
+  "capacity_eligible": false,
+  "result_sha256": "860b602a49e8775c29184c4d10b2590d1d5c3461b560cf9c39bd80caba9034f2",
+  "launch_profile_sha256": "ea8e6d0e0d855b8fd876fdd91bb13b8bc47c3a2f1965723578a7477f546d42c3",
+  "trace_meta_sha256": "708aa1e76aaa610c08f2d2c90a9e3d2fea26a3d1ca0bfb1fb80c48612c988cad",
+  "trace_sha256": "f600b6be2622c0998b6462513e08eb1f027e65f2eb0d77ec13a1486d4c55b072",
+  "observer_status": "PASS",
+  "observer_samples": 116,
+  "trace_status": "INVALID_MEASUREMENT",
+  "trace_reason": "ftrace per-CPU overwrite",
+  "trace_seconds": 6.000692,
+  "buffer_kib_per_cpu": 4099,
+  "overwritten_events": 78828.0,
+  "affected_cpus": [
+    {
+      "cpu": "cpu16",
+      "overwritten": 32351
+    },
+    {
+      "cpu": "cpu18",
+      "overwritten": 31031
+    },
+    {
+      "cpu": "cpu20",
+      "overwritten": 7858
+    },
+    {
+      "cpu": "cpu22",
+      "overwritten": 7588
+    }
+  ],
+  "completed_calls": 2252,
+  "observed_caps": 10.0,
+  "active_min": 1001,
+  "residual_sessions": 0,
+  "cdr_status": "PASS",
+  "sbc_cpu_pct_of_four_vcpus": 45.714,
+  "rtp_p99_by_recut": [
+    {
+      "forward_ms": 5.165,
+      "reverse_ms": 3.608
+    },
+    {
+      "forward_ms": 49.472,
+      "reverse_ms": 59.188
+    },
+    {
+      "forward_ms": 2.285,
+      "reverse_ms": 1.981
+    }
+  ],
+  "central_recut_peak_after_sustained_s": 59.752368,
+  "central_recut_peak_pending": 2936,
+  "central_recut_peak_older_than_5ms": 2160.0,
+  "central_recut_peak_age_by_ng_direction": {
+    "22250/forward": {
+      "pending": 769,
+      "pending_older_than_5ms": 259,
+      "max_pending_age_ms": 8.273,
+      "matched_ingress_last_5ms": 605,
+      "matched_egress_last_5ms": 269
+    },
+    "22250/reverse": {
+      "pending": 96,
+      "pending_older_than_5ms": 96,
+      "max_pending_age_ms": 8.304,
+      "matched_ingress_last_5ms": 0,
+      "matched_egress_last_5ms": 118
+    },
+    "22251/forward": {
+      "pending": 973,
+      "pending_older_than_5ms": 707,
+      "max_pending_age_ms": 47.197,
+      "matched_ingress_last_5ms": 266,
+      "matched_egress_last_5ms": 212
+    },
+    "22251/reverse": {
+      "pending": 1098,
+      "pending_older_than_5ms": 1098,
+      "max_pending_age_ms": 42.783,
+      "matched_ingress_last_5ms": 0,
+      "matched_egress_last_5ms": 76
+    }
+  },
+  "khomp_resumed_utc": "2027-01-01T18:46:45.1009796Z"
+}
