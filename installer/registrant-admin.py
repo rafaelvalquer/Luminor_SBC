@@ -134,15 +134,15 @@ def mi(method, coords=None):
 def psql(database, sql, step):
     try:
         result = subprocess.run(
-            ["/usr/bin/setpriv", "--reuid=postgres", "--regid=postgres", "--clear-groups",
-             "--", "/usr/lib/postgresql/17/bin/psql", "-XAtqw",
+            ["/usr/lib/postgresql/17/bin/psql", "-XAtqw",
              "-h", "/var/run/postgresql", "-p", "5432", "-d", database, "-v", "ON_ERROR_STOP=1"],
-            input=sql, text=True, capture_output=True, timeout=5,
+            input=sql, text=True, capture_output=True, timeout=5 if step == "readiness" else 3,
+            user="postgres", group="postgres", extra_groups=(),
             env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}, check=False,
         )
-    except subprocess.SubprocessError as error:
+    except (subprocess.SubprocessError, OSError) as error:
         if step == "readiness":
-            print(f"REGISTER: tempo limite excedido no acesso local a {database}.", flush=True)
+            print(f"REGISTER: acesso local a {database} falhou ({type(error).__name__}).", flush=True)
         raise registrant.ProvisionError(f"PostgreSQL failed during {step}") from error
     if result.returncode:
         if step == "readiness":
