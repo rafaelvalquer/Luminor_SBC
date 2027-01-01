@@ -252,6 +252,9 @@ if ((sip_inventory)); then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-inventory-only-unix-datagram.patch"
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-b2be-session-inventory-page.patch"
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-b2be-inventory-route.patch"
+    if [[ $upstream == 3.6.11 && $negotiated_v5 == 1 ]]; then
+        patch --batch -F0 -p1 < "$repo/engines/opensips/patches/3.6.11-nap-user-agent.patch"
+    fi
     build_modules+=(modules/mi_datagram)
 fi
 if ! make -j2 modules "modules=${build_modules[*]}" > "$out/build.log" 2>&1; then

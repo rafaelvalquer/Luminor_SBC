@@ -35,8 +35,32 @@ function TrunkSection({ name, children }: { name: Section; children: ReactNode }
   </section>;
 }
 type HoldChange = Partial<Record<Trunk["direction"], boolean>>;
+type UserAgentPolicy = { forward: boolean; received: string; sent: string };
 type Probe = { enabled: boolean; interval?: number; reportState?: boolean };
 type SourceGroup = { name: string; members: string[]; bindings: Record<string, string> };
+
+function userAgentPolicy(trunk?: Trunk): UserAgentPolicy {
+  const policy = record(record(trunk).user_agent);
+  return {
+    forward: policy.forward === true,
+    received: typeof policy.received === "string" ? policy.received : "",
+    sent: typeof policy.sent === "string" ? policy.sent : "",
+  };
+}
+
+function UserAgentFields({ label, policy, update }: {
+  label: string; policy: UserAgentPolicy; update: (policy: UserAgentPolicy) => void;
+}) {
+  return <fieldset className="stack">
+    <legend>{label}</legend>
+    <Check label="Encaminhar User-Agent recebido" checked={policy.forward}
+      onChange={(event) => update({ ...policy, forward: event.target.checked })} />
+    <Field label="Sobrescrever User-Agent recebido" maxLength={128} value={policy.received}
+      onChange={(event) => update({ ...policy, received: event.target.value })} />
+    <Field label="Sobrescrever User-Agent enviado" maxLength={128} value={policy.sent}
+      onChange={(event) => update({ ...policy, sent: event.target.value })} />
+  </fieldset>;
+}
 
 function dnsHostname(value: string): boolean {
   const labels = value.split(".");
@@ -91,6 +115,11 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const [holdIn, setHoldIn] = useState(originalHoldIn);
   const [holdOut, setHoldOut] = useState(originalHoldOut);
   const [rtcpMux, setRtcpMux] = useState(originalRtcpMux);
+  const originalAgent = {
+    inbound: userAgentPolicy(revision.profile.trunks.find(({ id }) => id === oldIngress)),
+    outbound: userAgentPolicy(revision.profile.trunks.find(({ id }) => id === oldEgress)),
+  };
+  const [userAgent, setUserAgent] = useState(originalAgent);
   const [egressFrom, setEgressFrom] = useState(originalEgressFrom);
   const previousAdmission = Object.entries(admissionGroups).find(([, entry]) => {
     const members = record(entry).members;
@@ -117,6 +146,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
   const [proposed, setProposed] = useState<{
     id: string; changes: Changes; approved?: string; sourceGroup?: SourceGroup | null; probe?: Probe; listenerChange?: ListenerChange; mediaChange?: MediaChange;
     hold: HoldChange; rtcpMux?: boolean; egressFrom?: string; registration?: NewRegistration;
+    userAgent: Partial<Record<Trunk["direction"], UserAgentPolicy>>;
   } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -297,8 +327,22 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
       setError("Informe uma URI SIP ou SIPS de identidade, como sip:551140001234@operadora.example.");
       return;
     }
+    const agentChanges: Partial<Record<Trunk["direction"], UserAgentPolicy>> = {};
+    const currentLegs: Trunk["direction"][] = direction === "bidirectional" ? ["inbound", "outbound"] : [direction];
+    for (const leg of currentLegs) {
+      const { forward, received, sent } = userAgent[leg];
+      if ([received, sent].some((value) => value && (value.trim() !== value || !/^[ -~]{1,128}$/.test(value)))) {
+        setError("Informe um User-Agent de até 128 caracteres ASCII imprimíveis, sem espaços nas extremidades.");
+        return;
+      }
+      const previous = originalAgent[leg];
+      if (forward !== previous.forward || received !== previous.received || sent !== previous.sent) {
+        agentChanges[leg] = { forward, received, sent };
+      }
+    }
     setError("");
     setProposed({ id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold, registration,
+      userAgent: agentChanges,
       egressFrom: hasEgress && nextFrom !== originalEgressFrom ? nextFrom : undefined,
       rtcpMux: hasEgress && rtcpMux !== originalRtcpMux ? rtcpMux : undefined });
   }
@@ -310,12 +354,25 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     setBusy(true);
     setError("");
     const { id, changes, approved: approvedIP, sourceGroup, probe, listenerChange, mediaChange, hold,
-      rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration } = proposed;
+      rtcpMux: proposedRtcpMux, egressFrom: proposedEgressFrom, registration, userAgent: agentChanges } = proposed;
     const apply = (item: Trunk): Trunk => {
       const holdForwarding = hold[item.direction];
       const updated = { ...record(item), ...item, ...changes,
         ...(item.direction === "outbound" && proposedRtcpMux !== undefined ? { rtcp_mux: proposedRtcpMux } : {}),
         ...(holdForwarding !== undefined ? { hold_forwarding: holdForwarding } : {}) };
+      const agent = agentChanges[item.direction];
+      if (agent) {
+        const trunkFields = updated as Record<string, unknown>;
+        if (agent.forward || agent.received || agent.sent) {
+          trunkFields.user_agent = {
+            ...(agent.forward ? { forward: true } : {}),
+            ...(agent.received ? { received: agent.received } : {}),
+            ...(agent.sent ? { sent: agent.sent } : {}),
+          };
+        } else {
+          delete trunkFields.user_agent;
+        }
+      }
       if (pair || direction === "bidirectional") updated.transport = transport;
       if (item.direction === "outbound") {
         if (proposedEgressFrom !== undefined) {
@@ -535,7 +592,11 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         <p className="muted">A configuração exige um transporte SIP selecionado. RTP e SRTP seguem a rota com transporte UDP.</p>
       </TrunkSection>
       <TrunkSection name="advanced">
-        <p className="muted">A política HMR da rota é preservada. Os controles individuais de User-Agent ainda estão indisponíveis.</p>
+        <p className="muted">Em uma requisição encaminhada, o valor de envio do destino tem prioridade sobre o valor de recebimento da origem e sobre o cabeçalho copiado.</p>
+        {hasIngress && <UserAgentFields label="User-Agent da perna de entrada" policy={userAgent.inbound}
+          update={(policy) => setUserAgent((previous) => ({ ...previous, inbound: policy }))} />}
+        {hasEgress && <UserAgentFields label="User-Agent da perna de saída" policy={userAgent.outbound}
+          update={(policy) => setUserAgent((previous) => ({ ...previous, outbound: policy }))} />}
         {hasEgress && <Field label="Sobrescrever From no destino" value={egressFrom} maxLength={255}
           placeholder="sip:551140001234@operadora.example" onChange={(event) => setEgressFrom(event.target.value)}
           hint="Em branco, use a identidade definida pela rota ou recebida do peer. Informe a URI sem nome de exibição ou parâmetros." />}
@@ -568,6 +629,10 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
           <dd>{proposed.hold.outbound ? "Encaminhar" : "Recusar"}</dd></div>}
         {proposed.registration && <div><dt>Registro SIP</dt><dd>Enviar após aplicar a revisão.</dd></div>}
         {proposed.egressFrom !== undefined && <div><dt>From no destino</dt><dd>{proposed.egressFrom || "Usar identidade da rota ou do peer"}</dd></div>}
+        {Object.entries(proposed.userAgent).map(([leg, policy]) => <div key={leg}>
+          <dt>User-Agent · {leg === "inbound" ? "Entrada" : "Saída"}</dt>
+          <dd>Encaminhar recebido {policy.forward ? "sim" : "não"} · Recebido {policy.received || "sem sobrescrita"} · Enviado {policy.sent || "sem sobrescrita"}</dd>
+        </div>)}
         {proposed.rtcpMux !== undefined && <div><dt>RTCP mux na saída</dt>
           <dd>{proposed.rtcpMux ? "Solicitar ao destino" : "Desativado"}</dd></div>}
         {proposed.sourceGroup !== undefined && <div><dt>Grupo de origens adicional</dt>

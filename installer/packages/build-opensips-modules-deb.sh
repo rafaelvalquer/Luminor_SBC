@@ -144,6 +144,9 @@ if ((sip_inventory)); then
     install -m 0644 "$work/build/modules/mi_datagram.so" "$modules/"
     (cd -- "$modules" && sha256sum -- b2b_entities.so b2b_logic.so mi_datagram.so) >"$runtime/sip-inventory-v1.sha256"
     install -m 0644 "$root/engines/opensips/patches/3.6.10-"{inventory-only-unix-datagram,b2be-session-inventory-page,b2be-inventory-route}.patch "$doc/"
+    if [[ $upstream_package == 3.6.11-1 && $fixed_v5 == 1 ]]; then
+        install -m 0644 "$root/engines/opensips/patches/3.6.11-nap-user-agent.patch" "$doc/"
+    fi
 fi
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-anchor-b2b-retry.patch" "$doc/"
@@ -224,6 +227,9 @@ if [[ $ordered_shutdown == 1 ]]; then
 fi
 if ((sip_inventory)); then
     sed -i '/^Description:/i X-Luminor-SIP-Inventory: read-only-v1' "$stage/DEBIAN/control"
+    if [[ $upstream_package == 3.6.11-1 && $fixed_v5 == 1 ]]; then
+        sed -i '/^Description:/i X-Luminor-B2B-NAP-User-Agent: v1' "$stage/DEBIAN/control"
+    fi
 fi
 if [[ $deferred_w2 == 1 ]]; then
     install -m 0644 "$root/engines/opensips/patches/3.6.10-"{capture-deferred-rtcp-windows,bind-deferred-rtcp-branch,project-fixed-codecs-deferred,accept-policy-final-after-anchored-answer,retain-abandoned-b2b-setup}.patch "$doc/"

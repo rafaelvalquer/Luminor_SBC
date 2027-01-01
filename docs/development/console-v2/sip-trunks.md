@@ -17,7 +17,7 @@ A página usa a revisão aplicada como referência. A edição cria um rascunho 
 
 - O transporte de mídia é definido pelos perfis de mídia das rotas. RTCP mux pode ser negociado no egresso com o conjunto descrito nesta página. RTP sobre TCP permanece indisponível. Os transportes e perfis TLS/SRTP existentes continuam sujeitos às políticas configuradas.
 - Interfaces de mídia, STUN, endereços externos, seleção de proxies e balanceamento precisam de contrato e prova próprios para configuração por trunk. O roteamento por grupos, a escolha de perfis de mídia e o NAT já existente mantêm seus fluxos próprios.
-- Alterações de Contact, P-Asserted-Identity, REFER, temporizadores e sobrescrita de User-Agent precisam de semântica e ensaios específicos para controle por trunk. A opção de From no destino depende do módulo B2BUA compatível.
+- Alterações de Contact, P-Asserted-Identity, REFER e temporizadores precisam de semântica e ensaios específicos para controle por trunk. From no destino e User-Agent por perna dependem dos módulos B2BUA compatíveis.
 
 ## Validação em laboratório
 
@@ -83,7 +83,7 @@ As provas incluem 25 INVITEs de admissão no OpenSIPS 3.6.11, com 403 por falta 
 
 A ativação numa instalação existente depende de provar diferença restrita ao bloco REGISTER, backup, prontidão de OpenSIPS e PostgreSQL, revisão auditada e retorno coordenado. A inspeção atual da Hostinger encontrou o Alpha `4433cd39`, a revisão 2 com seu hash aplicado, OpenSIPS 3.6.11 e seu driver PostgreSQL da mesma versão, PostgreSQL 17.12 e sinalização com usuário estático `opensips`. O banco dedicado, a seleção do runtime e o contrato de vínculos estavam ausentes. O firewall, o HTTPS, o agente e a sinalização responderam. A inspeção não alterou o servidor. A instalação limpa pode passar um JSON privado com `{"registrations":[]}` ao provisionador. Se houver registros armazenados, a proteção continua recusando uma entrada que os omita.
 
-Proxy de ingresso, substituição do destino Contact pela origem IP, Route para proxies, pool de proxies, controles de transferência, identidade por P-Asserted-Identity, temporizadores individuais, STUN, RTP sobre TCP e sobrescrita de User-Agent exigem contratos ou validações próprios. A capacidade de SDP, failover, HMR ou re-INVITE em outros fluxos não comprova essas políticas por trunk.
+Proxy de ingresso, substituição do destino Contact pela origem IP, Route para proxies, pool de proxies, controles de transferência, identidade por P-Asserted-Identity, temporizadores individuais, STUN e RTP sobre TCP exigem contratos ou validações próprios. A capacidade de SDP, failover, HMR ou re-INVITE em outros fluxos não comprova essas políticas por trunk.
 
 ## Editor completo do SIP Trunk
 
@@ -114,6 +114,14 @@ O pacote Debian OpenSIPS `0.1.0~sipinventory2.rtporder1.sec2.nap3+w2pcma2+w2defe
 O trio Debian nap3 tem manifesto pareado em `LuminorP7Recovery:/var/tmp/luminor-w2-from-package.sgypVKqa/qualification.X53q72oa/PAIR.sha256`. A configuração tem SHA-256 `de98956d983f7cd02088574894d0f9d12236ce883a65e28290f8ee6f243ecdbc` e o pacote W2, `6a504f0f2d5746ff13e2faca88a63e92b6d933af5f1b6fe766a94603441e59db`. O executável W2 conferiu byte a byte com o nap2. Os cinco casos de From passaram com o W2 extraído. Os seis casos de RTCP mux com reofertas diferidas também passaram e reproduziram o hash anterior.
 
 O Alpha `795bd53b` tem SHA-256 `ba413f24b33074a271c770505ce292c4bca9d327440eee2b48f893cd44814edc`. O instalador conferiu o bundle offline com From, RTCP mux, Keep Alive de Entrada e base inicial de REGISTER vazia. O manifesto do bundle tem SHA-256 `1a11db47b1c8b0b963312252c8d5d55c679d674daeae2fee7a4446677e04455e`. A evidência está em `LuminorP7Recovery:/var/tmp/luminor-w2-from-package.sgypVKqa/installer-preflight.5afE5Lkx`.
+
+### User-Agent por perna
+
+Em **Avançado**, configure a cópia ou a sobrescrita do User-Agent para cada perna. Nas requisições encaminhadas entre as pernas, prevalecem, em ordem, o valor de envio do destino, o valor de recebimento da origem e o único cabeçalho válido recebido, se a cópia estiver habilitada. Os valores explícitos aceitam até 128 caracteres ASCII imprimíveis. Sem política efetiva, o OpenSIPS usa a assinatura padrão. Cabeçalhos duplicados ou inválidos no tráfego recebido não são copiados. As regras HMR `X-*` e a seleção da rota mantêm seu processamento normal.
+
+O failover usa o cabeçalho original da chamada e a política do novo destino. Os ACKs encaminhados seguem a política de cada requisição. Quando o SBC gera um ACK sem referência ao INVITE enviado, recorre à assinatura padrão. CANCEL mantém o fluxo da transação. As sondas OPTIONS e os REGISTER gerados localmente usam sua assinatura habitual.
+
+No OpenSIPS 3.6.11 de laboratório, `lab/verify-trunk-user-agent.py` passou nove casos, incluindo UPDATE e re-INVITE nas duas direções, ACK e BYE, cabeçalho duplicado, Digest, sonda OPTIONS e 503 com From, listener nomeado, proxy e RTCP mux. O replay Digest foi verificado sem âncora de mídia. A composição anterior, com a âncora e sem a nova política, já interrompia esse replay com `unknown session`. As demais chamadas do ensaio usaram o relay Standard e encerraram sem sessões residuais.
 
 ### Recuperação da ativação inicial
 

@@ -1018,3 +1018,5 @@ Os ensaios de SIP OPTIONS de Entrada usaram peers UDP e TCP em namespaces descar
 A prova de From por destino conferiu sinalização SIP e limpeza funcional em namespace isolado. Os baselines, a hipótese e o próximo passo de pesquisa permanecem nas referências anteriores.
 
 O reteste do broker REGISTER verificou o launcher instalado em Debian 13. A hipótese, os baselines e o próximo passo de desempenho permanecem nas referências anteriores.
+
+A prova de User-Agent por perna usou chamadas funcionais em namespaces isolados. A hipótese e todas as referências de capacidade permanecem acima.

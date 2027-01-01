@@ -660,3 +660,36 @@ test("From no destino é revisado e gravado somente na perna de saída", async (
   await editor.getByRole("button", { name: "Criar rascunho" }).click();
   await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
 });
+
+test("User-Agent é revisado e configurado separadamente nas duas pernas", async ({ page }) => {
+  const ingress = { id: "par", direction: "inbound", address: "192.168.60.40", port: 5060, transport: "udp" };
+  const egress = { ...ingress, id: "par-out", direction: "outbound",
+    user_agent: { sent: "Legado" } };
+  const current = {
+    ...profile,
+    trunk_pairs: { par: { ingress: ingress.id, egress: egress.id } },
+    trunks: [...profile.trunks, ingress, egress],
+  };
+  await login(page);
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  await page.route("**/api/v1/config/drafts", (route) => {
+    const { user_agent: _previous, ...cleared } = egress;
+    expect(route.request().postDataJSON().profile.trunks).toEqual([
+      ...profile.trunks, { ...ingress, user_agent: { forward: true, received: "Origem SIP/2.0" } }, cleared,
+    ]);
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  await page.getByRole("button", { name: "Editar par", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar par", exact: true });
+  const incoming = editor.getByRole("group", { name: "User-Agent da perna de entrada" });
+  const outgoing = editor.getByRole("group", { name: "User-Agent da perna de saída" });
+  await incoming.getByLabel("Encaminhar User-Agent recebido").check();
+  await incoming.getByLabel("Sobrescrever User-Agent recebido").fill("Origem SIP/2.0");
+  await expect(outgoing.getByLabel("Sobrescrever User-Agent enviado")).toHaveValue("Legado");
+  await outgoing.getByLabel("Sobrescrever User-Agent enviado").clear();
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(editor.locator("dd").getByText(/Origem SIP\/2\.0/)).toBeVisible();
+  await editor.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+});

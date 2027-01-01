@@ -208,3 +208,42 @@ class TrunkFromTests(unittest.TestCase):
                 self.assertIn('$var(nap_egress_from) = "";', artifact)
                 self.assertIn(f'$var(nap_egress_from) = "{identity}";', artifact)
                 self.assertIn('$b2b_logic.ctx(nap_egress_from) = $var(nap_egress_from);', artifact)
+
+
+class TrunkUserAgentTests(unittest.TestCase):
+    def setUp(self):
+        self.profile = deepcopy(routing.EXAMPLE)
+
+    def test_explicitly_disabled_policy_preserves_the_legacy_artifact(self):
+        original = compile_profile(self.profile)
+        self.profile["trunks"][0]["user_agent"] = {"forward": False, "received": "", "sent": ""}
+        self.assertEqual(compile_profile(self.profile), original)
+
+    def test_policy_is_validated_and_never_inserted_as_unescaped_script_text(self):
+        policy = {"forward": True, "received": 'Modelo / "UM" & Outros', "sent": "Luminor SIP"}
+        self.profile["trunks"][0]["user_agent"] = policy
+        artifact = compile_profile(self.profile)
+        self.assertNotIn(policy["received"], artifact)
+        self.assertIn(f'nap_ua_ingress) = "1:{policy["received"].encode().hex()}:{policy["sent"].encode().hex()}";', artifact)
+        self.assertIn('modparam("b2b_logic", "luminor_nap_ua_policy", 1)', artifact)
+        for invalid in ({"sent": "Marca\r\nContact: sip:invalido"}, {"sent": "á"},
+                        {"forward": 1}, {"other": "test"}, {"received": " "}, {"sent": "a" * 129}):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "user_agent"):
+                self.profile["trunks"][0]["user_agent"] = invalid
+                compile_profile(self.profile)
+
+    def test_retry_metadata_combines_from_user_agent_and_mux(self):
+        identity = "sip:1000@carrier.example"
+        self.profile["trunks"][1].update(egress_from=identity, rtcp_mux=True)
+        self.profile["trunks"][2]["user_agent"] = {"sent": "Novo"}
+        self.profile["route_groups"] = {"failover": {
+            "strategy": "priority", "currency": "BRL",
+            "members": [{"trunk": f"operator_{name}", "priority": rank, "cost_micros_per_minute": rank}
+                        for rank, name in enumerate(("a", "b"), start=1)],
+            "failover": {"retries": 1, "responses": [503]},
+        }}
+        self.profile["routes"].append({"inbound": "pbx", "route_group": "failover", "number": "9998"})
+        artifact = compile_profile(self.profile)
+        self.assertIn('"0&0::4e6f766f&" + "sip:9998"', artifact)
+        self.assertIn('$b2b_logic.ctx(nap_ua_egress) = NULL;', artifact)
+        self.assertIn('$var(retry_nap_endpoint) = $(var(retry_mux_target){s.select,2,&});', artifact)
