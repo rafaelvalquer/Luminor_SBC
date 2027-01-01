@@ -1620,3 +1620,11 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | DNS no Debian 13 | Três boots em VM descartável confirmaram resolução exclusiva pelos servidores manuais, persistência, retorno após reboot antes da confirmação, Automático com a fonte atualizada e retorno pelo prazo sem API. |
 | Rotas existentes | Namespace isolado com Ethernet e WireGuard verificou criação, edição, exclusão e retorno. |
 | Hostinger | HTTPS público em desktop e celular confirmou três servidores DNS em consulta, seis serviços saudáveis, ausência de pesquisa e o novo rótulo de destino. A atualização preservou a configuração Linux e os PIDs de SIP e RTP. O IP público e os gateways ficaram protegidos e o adaptador de `systemd-resolved` permanece sem escrita qualificada. |
+
+### Inicialização do HTTPS legado
+
+| Verificação | Evidência |
+| --- | --- |
+| Debian 13 em VM | O primeiro boot reproduziu o ciclo de dependências. O utilitário corrigiu a unidade e respondeu HTTPS imediatamente. O segundo boot respondeu novamente e a segunda execução do utilitário confirmou idempotência. |
+| Hostinger | O socket existente foi religado e passou a iniciar em `multi-user.target` após rede e firewall. O ID de boot permaneceu igual e o HTTPS externo retornou 200. A API sem autenticação retornou 401. |
+| Distribuição | `luminor-sbc-d2327ab5-debian13.tar.gz` passou a verificação dos manifestos Alpha e Debian. SHA-256 `30f2832b48f9e8944f60f5c0a89eb0ac7efea02765f3d18f6f06d38784d0e194`. |

@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O acesso público da Hostinger voltou após a correção do ciclo de boot do socket HTTPS legado. O firewall permaneceu ativo e a VPS manteve o mesmo boot. A versão `d2327ab5` do pacote inclui um utilitário de reparo para instalações com esse socket local. A VM Debian 13 confirmou o HTTPS depois de reinicializar. [Procedimento](docs/installation/unified-debian13.md#reparo-da-inicialização-do-https-legado)
+
 A Hostinger executa o Alpha `bc16261b` com o editor de interfaces em Ações, a seção DNS da máquina e as ações de edição e exclusão de rotas estáticas gerenciadas. O Chrome confirmou desktop e celular, o formulário de rota e três servidores DNS observados. O `systemd-resolved` em uso permanece disponível para consulta. Os seis serviços monitorados responderam e a topologia permaneceu igual. [Matriz de testes](TEST_MATRIX.md#edição-de-interfaces-dns-e-rotas-em-bc16261b)
 
 A Hostinger executa o Alpha `89d566fb` com criação de rotas estáticas pelas interfaces existentes `eth0` e `lum-v010`. O Chrome verificou os controles em desktop e celular pelo HTTPS público. O inventário, as rotas, o firewall, o WireGuard e os processos das engines conferiram antes e depois. A troca do IP de gestão e das rotas padrão foi comprovada no Debian isolado e permanece protegida na VPS, onde a transição por HTTPS ainda precisa de qualificação. [Evidências de rede](docs/development/console-v2/network-administration.md#validação-de-rotas-e-gateways-em-89d566fb)
