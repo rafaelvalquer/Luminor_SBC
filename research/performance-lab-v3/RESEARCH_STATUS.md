@@ -1,5 +1,7 @@
 # Estado da pesquisa 3.0
 
+O laudo monotônico integral do G.729 c1720/300 s com API na CPU 6 passou. Foram 4.772 chamadas, 82.078.400 pacotes em cada lado dos contadores DELETE, zero erros e p99 RTP direcional de até 4,234 ms. O segundo replay já começou e o laudo pareado continua pendente. [Vínculo da evidência](EXECUTION_STATE.json)
+
 O 1×4 experimental G.729 c1720 está disponível com opt-in na revisão `a6c224b4`. A prova offline inclui selo, admissão, paridade do pool de portas, comparador e preflight dos insumos. As suítes Linux passaram em 132 testes. A rodada 1×4 ainda está pendente. [Reprodução](candidate/README.md#controle-g729-1×4-com-recepção-sipp)
 
 Os resultados manifestados do par histórico c624/300 s com 1×4 e 4×1, SIPp 3.7.9, registraram zero RcvbufErrors nos dois braços. O benchmark histórico comprovou encaminhamento e não registrou contagem por aplicação. A comparação de CPU c624 foi preservada. A reprodução offline do controle 1×4 para c1720 usou a base OpenSIPS e as quatro CPUs da candidata, mesmo pool 24000–32607 e 432 reservas, com a admissão fechada renderizada. Nesse checkpoint, o launcher ainda restringia o 1×4 expandido. O replay do par atual e a fila c2000 seguem nas sessões 55557 e 87813.

@@ -1,5 +1,7 @@
 # Próxima ação
 
+Recolher o replay G.729 c1720 do braço compartilhado na sessão 55557 e o laudo pareado. O replay CPU 6 aprovou todos os onze critérios. A sessão 87813 inicia c2000 somente com a recepção exata nos dois braços e todos os critérios do candidato aprovados no laudo final.
+
 Concluir o replay integral do par G.729 c1720 na sessão 55557. A fila 87813 admite c2000 apenas com recepção integral nos dois braços e aprovação completa do CPU 6. O controle 1×4 tem launcher, insumos e comparador verificados offline. Preserve o par c624 e mantenha a fila de carga exclusiva no Ryzen.
 
 Os resultados manifestados do par histórico c624/300 s com 1×4 e 4×1, SIPp 3.7.9, registraram zero RcvbufErrors nos dois braços. O benchmark histórico comprovou encaminhamento e não registrou contagem por aplicação. A comparação de CPU c624 foi preservada. A reprodução offline do controle 1×4 para c1720 usou a base OpenSIPS e as quatro CPUs da candidata, mesmo pool 24000–32607 e 432 reservas, com a admissão fechada renderizada. Nesse checkpoint, o launcher ainda restringia o 1×4 expandido. O replay do par atual e a fila c2000 seguem nas sessões 55557 e 87813.

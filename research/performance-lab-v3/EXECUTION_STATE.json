@@ -1,4 +1,18 @@
 {
+    "g729_sipp_rx_pair_cpu6_full_replay": {
+      "classification": "PASS_INTEGRAL_REPLAY_PAIR_PENDING",
+      "auditor": "e630484ae4544aafd78cb52aad484c864fdc4ef4",
+      "artifact": "prospective-pair-startup-replay.json",
+      "sha256": "b11934d1d2c69a139bb4fb4b1becf78fe49b4c64f78fb055860c9b209b2c9cd3",
+      "completed_calls": 4772,
+      "rtp_packets_ingress": 82078400,
+      "rtp_packets_egress": 82078400,
+      "rtp_packets_per_application_leg": 8600,
+      "rtp_header_records": 164156802,
+      "rtp_p99_max_ms": 4.234,
+      "shared_replay_session": 55557,
+      "c2000_conditional_queue_session": 87813
+    },
     "g729_single_relay_sealed_control": {
       "classification": "OFFLINE_PASS_LOAD_PENDING",
       "source_base": "e630484ae4544aafd78cb52aad484c864fdc4ef4",
