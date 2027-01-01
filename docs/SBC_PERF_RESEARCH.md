@@ -1008,3 +1008,5 @@ Os ensaios de configuração integrada de SIP Trunks exercitaram sinalização e
 A verificação funcional de HOLD por perna confirmou RTP e RTCP no laboratório W2. Os baselines históricos e a hipótese de pesquisa continuam registrados nas referências anteriores.
 
 A qualificação funcional do pacote de HOLD usou os relays Standard e W2 da distribuição. A hipótese e os baselines históricos de pesquisa continuam nas referências acima.
+
+O reteste instalado de HOLD usou uma VM offline e confirmou a retomada de áudio e a drenagem no W2. A hipótese e as referências de capacidade permanecem nos registros anteriores.
