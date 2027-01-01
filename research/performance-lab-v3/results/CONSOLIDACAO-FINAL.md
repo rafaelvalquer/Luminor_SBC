@@ -1192,3 +1192,25 @@ mantém em aberto uma rajada anterior, a capacidade de serviço
 enquanto o poller está escalonado e interferência compartilhada.
 
 [Controle](ryzen-g729-c2000-rtp-backlog.json) · [Diagnóstico](ryzen-g729-c2000-trace-api6-backlog.json) · [Escalonamento](ryzen-g729-c2000-trace-rtp-peak-sched.json)
+
+### Cadência passiva dos contadores Hyper-V
+
+O Windows expôs 32 instâncias não agregadas do conjunto de
+processadores virtuais. Foram consultados os sufixos 16, 18, 20 e 22
+para a triagem de cadência. Esses sufixos ainda precisam ser vinculados
+por evidência independente às CPUs do WSL usadas pelos pollers.
+
+O CIM levou mediana de 68,469 ms por leitura e a leitura direta da
+categoria teve p95 de intervalo de 33,916 ms. A consulta persistente
+PDH obteve p95 de 1,235 a 1,382 ms e intervalo máximo de 4,403 ms em
+três repetições de 50 amostras. Quase todos os timestamps de consulta
+foram distintos e a assinatura conjunta dos contadores brutos variou.
+A variação conjunta não demonstra atualização de cada VP a cada leitura.
+
+O preflight foi passivo, com o Khomp ativo e sem carga do laboratório.
+A decisão sobre coleta durante chamadas depende da identidade dos VPs,
+da correlação entre relógios e do custo da sonda nessa janela. O
+preflight não atribui as pausas ao host. A reprodução usa o script
+no PowerShell do host Windows com acesso aos contadores do Hyper-V.
+
+[Resultados agregados](ryzen-hyperv-vp-cadence-preflight.json) · [Sonda](../profiling/probe-hyperv-vp-cadence.ps1)

@@ -1,5 +1,7 @@
 # Próxima ação
 
+No diagnóstico G.729, usar PDH persistente para testar o vínculo VP/vCPU e a incerteza entre os relógios do Windows e WSL. Limitar a validação a diagnóstico, com obs. do custo e descarte de intervalos sem resolução. Só planejar coleta com chamadas depois de verificar a identidade e o tempo. [Cadência](results/ryzen-hyperv-vp-cadence-preflight.json)
+
 Após a rodada Bridge, executar o verificador publicado de cobertura externa sobre o resultado, o perfil e as amostras da própria rodada. Em G.729 c2000, qualquer próximo diagnóstico precisa distinguir serviço do poller e tempo de execução efetivo no host. Os acúmulos dos primeiros recortes já excediam 5 ms nos oito pares shard/direção. Mantenha a candidata c2400 condicionada à aprovação de c2000.
 
 Aguardar a liberação do Khomp vSBC e abrir o Bridge 2×2 c1000/120 s pelo wrapper histórico. Verificar o observador externo ao concluir, com o resultado e o launch-profile vinculados por SHA-256. O comparador histórico mantém seus gates.

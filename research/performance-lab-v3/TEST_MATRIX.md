@@ -466,3 +466,5 @@ O modo serial do executor nativo passou a verificação de sintaxe e três casos
 | RC.1 | Pendente | Ver os critérios em ../performance-lab-v2/COMPLETION_CRITERIA.md. |
 
 Em validação offline, o verificador de cobertura externa do Bridge aceitou uma janela íntegra e recusou sete casos de evidência insuficiente ou conflitante. A cobertura durante a rodada c1000 segue pendente. A análise G.729 c2000 apurou limites inferiores de idade do acúmulo em dois recortes existentes. [Evidências](results/CONSOLIDACAO-FINAL.md#idade-mínima-do-acúmulo-rtp-em-g729-c2000)
+
+O preflight Windows de contadores Hyper-V mediu passivamente a cadência de consulta PDH para análise posterior, com intervalo máximo observado de 4,403 ms em três repetições de 50 leituras. Mapeamento VP/vCPU, alinhamento de relógios e efeito durante carga seguem pendentes. CIM e leitura direta da categoria ficaram sem resolução para a janela de 20 ms. [Evidência](results/ryzen-hyperv-vp-cadence-preflight.json)

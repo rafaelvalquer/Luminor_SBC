@@ -1,0 +1,61 @@
+{
+  "scope": "passive_hyperv_counter_cadence_preflight",
+  "bench": "Ryzen 9 5950X Windows and WSL2",
+  "khomp_active": true,
+  "sbc_load_started": false,
+  "capacity_eligible": false,
+  "hyperv_nonaggregate_vps": 32,
+  "vp_instance_suffixes": [
+    16,
+    18,
+    20,
+    22
+  ],
+  "guest_cpu_identity_verified": false,
+  "cross_clock_alignment_verified": false,
+  "cim": {
+    "samples": 30,
+    "read_median_ms": 68.469,
+    "maximum_midpoint_gap_ms": 103.835
+  },
+  "direct_category": {
+    "samples": 50,
+    "read_p95_ms": 16.342,
+    "midpoint_gap_p95_ms": 33.916,
+    "maximum_midpoint_gap_ms": 79.28
+  },
+  "pdh": {
+    "script_sha256": "c72d9c509e52249e140df09b66e59dd85205038f9dd40b3825852ed7a77bcef4",
+    "samples_per_repetition": 50,
+    "read_p95_ms": [
+      1.244,
+      1.246,
+      1.3
+    ],
+    "maximum_read_ms": [
+      1.458,
+      1.327,
+      3.792
+    ],
+    "midpoint_gap_p95_ms": [
+      1.382,
+      1.235,
+      1.299
+    ],
+    "maximum_midpoint_gap_ms": [
+      4.403,
+      1.265,
+      2.613
+    ],
+    "distinct_query_timestamps": [
+      49,
+      49,
+      50
+    ],
+    "distinct_aggregate_raw_signatures": [
+      50,
+      50,
+      50
+    ]
+  }
+}
