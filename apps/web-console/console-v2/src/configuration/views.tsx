@@ -93,10 +93,10 @@ function Trunks({ revision, access, canEdit, applied, latest }: {
       { id: "listener", label: "Listener", cell: (entry) => scalar(record(entry.trunk).listener) },
       { id: "auth", label: "Autenticação", cell: (entry) => authentication(record(entry.trunk)) },
       { id: "probe", label: "Keep Alive", cell: (entry) => {
-        const egress = entry.pair?.egress ?? entry.id;
-        if (!Array.isArray(probes.trunks) || !probes.trunks.includes(egress)) return "Desativado";
-        const state = probeStatuses.get(egress);
-        const summary = `SIP OPTIONS · ${String(record(probes.intervals)[egress] ?? probes.interval)} s`;
+        const probeID = entry.pair?.egress ?? entry.id;
+        if (!Array.isArray(probes.trunks) || !probes.trunks.includes(probeID)) return "Desativado";
+        const state = probeStatuses.get(probeID);
+        const summary = `SIP OPTIONS · ${String(record(probes.intervals)[probeID] ?? probes.interval)} s`;
         const label = state === "active" ? "Respondendo" : state === "unavailable" ? "Falha na sonda" :
           state === "pending" ? "Aguardando sonda" : "Sem observação";
         return observeProbes ? `${summary} · ${label}` : summary;

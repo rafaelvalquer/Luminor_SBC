@@ -1012,3 +1012,5 @@ A qualificação funcional do pacote de HOLD usou os relays Standard e W2 da dis
 O reteste instalado de HOLD usou uma VM offline e confirmou a retomada de áudio e a drenagem no W2. A hipótese e as referências de capacidade permanecem nos registros anteriores.
 
 O ensaio funcional de RTCP mux distinguiu o SDP das reofertas comuns e diferidas. A hipótese, os baselines de capacidade e o próximo passo da pesquisa continuam nos registros anteriores.
+
+Os ensaios de SIP OPTIONS de Entrada usaram peers UDP e TCP em namespaces descartáveis. A hipótese de pesquisa, os baselines de CPS, latência, jitter, CPU e RAM e o próximo passo permanecem nas referências acima.

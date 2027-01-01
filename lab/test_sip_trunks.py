@@ -43,6 +43,16 @@ class TrunkProbeTests(unittest.TestCase):
         self.assertIn("timer_route[luminor_probe, 300]", config)
         self.assertIn('probe_state_operator_b) != -1 && $var(probe_age) >= 600', config)
 
+    def test_ingress_probe_uses_only_the_configured_peer_and_port(self):
+        self.probes.update(trunks=["pbx"], intervals={"pbx": 5}, report_state=True)
+        self.profile["trunks"][0]["ignore_source_port"] = True
+        trunk = self.profile["trunks"][0]
+        config = compile_profile(self.profile)
+        uri = f"sip:{trunk['address']}:{trunk['port']}"
+        self.assertIn(f't_new_request("OPTIONS", "{uri}"', config)
+        self.assertIn('X-Luminor-Trunk-Probe: pbx up', config)
+        self.assertIn(f'$sp == {trunk["port"]}', config)
+
     def test_rejects_invalid_cadence_and_overrides_for_unprobed_trunks(self):
         for invalid in ({"operator_a": 0}, {"operator_a": 61}, {"operator_a": True},
                         {"operator_a": 1.5}, {"operator_a": "5"}, {"pbx": 5},
@@ -66,6 +76,14 @@ class TrunkPairTests(unittest.TestCase):
         self.assertIn('$var(ingress_trunk) = "operator_a_in";', config)
         self.assertIn('192.168.56.30:5060', config)
         self.assertIn('192.168.56.31:5060', config)
+
+    def test_pair_probes_the_shared_endpoint_once_by_egress_id(self):
+        self.profile["trunk_probes"] = {"interval": 5, "trunks": ["operator_a"]}
+        config = compile_profile(self.profile)
+        self.assertEqual(config.count('t_new_request("OPTIONS"'), 1)
+        self.profile["trunk_probes"]["trunks"].append("operator_a_in")
+        with self.assertRaisesRegex(ValueError, "paired outbound trunk"):
+            compile_profile(self.profile)
 
     def test_rejects_unpaired_overlap_or_extra_outbound_at_paired_address(self):
         pairs = self.profile.pop("trunk_pairs")

@@ -356,6 +356,38 @@ test("Keep Alive mostra somente a observação da revisão aplicada", async ({ p
   await expect(row).not.toContainText("Falha na sonda");
 });
 
+test("Keep Alive de Entrada é exibido e continua ativo ao converter para Bidirecional", async ({ page }) => {
+  const current = { ...profile, trunk_probes: { interval: 30, trunks: ["pbx"], intervals: { pbx: 7 }, report_state: true } };
+  await login(page);
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile: current } }));
+  await page.route("**/api/v1/system/overview", (route) => route.fulfill({ json: {
+    trunks: [{ name: "pbx", probe_revision: 12, status: "active" }],
+  } }));
+  let drafts = 0;
+  await page.route("**/api/v1/config/drafts", (route) => {
+    drafts++;
+    const draft = route.request().postDataJSON().profile;
+    expect(draft.trunk_pairs.pbx).toEqual({ ingress: "pbx", egress: "pbx-out" });
+    expect(draft.trunk_probes).toEqual({
+      interval: 30, trunks: ["pbx-out"], intervals: { "pbx-out": 7 }, report_state: true,
+    });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.getByRole("link", { name: "SIP Trunks", exact: true }).click();
+  const row = page.getByRole("row").filter({ has: page.getByRole("button", { name: "pbx", exact: true }) });
+  await expect(row).toContainText("SIP OPTIONS · 7 s · Respondendo");
+  await row.getByRole("button", { name: "Editar pbx", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Editar pbx", exact: true });
+  const keepAlive = editor.getByRole("region", { name: "Keep Alive", exact: true });
+  await expect(keepAlive.getByLabel("Modo de operação")).toHaveValue("options");
+  await expect(keepAlive.getByLabel("Intervalo entre verificações")).toHaveValue("7");
+  await editor.getByLabel("Direção").selectOption("bidirectional");
+  await editor.getByRole("button", { name: "Revisar alterações" }).click();
+  await editor.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(editor.getByText(/Rascunho #13 criado/)).toBeVisible();
+  expect(drafts).toBe(1);
+});
+
 test("habilita a exibição das sondas sem alterar os intervalos ou os trunks", async ({ page }) => {
   await login(page);
   const legacy = { ...profile, trunk_probes: { interval: 90, trunks: ["operadora"] } };
@@ -385,7 +417,7 @@ test("Direção oferece Entrada, Saída e Bidirecional e cadastra ambas as perna
       { id: "operadora-in", direction: "inbound", address: "192.168.60.30", port: 5060, transport: "udp" },
     ]);
     expect(next.trunk_pairs).toEqual({ operadora: { ingress: "operadora-in", egress: "operadora" } });
-    expect(next.trunk_probes).toEqual({ interval: 30, trunks: ["operadora"], intervals: { operadora: 7 } });
+    expect(next.trunk_probes).toEqual({ interval: 30, trunks: ["operadora"], intervals: { operadora: 7 }, report_state: true });
     expect(next.routing_v2).toEqual(profile.routing_v2);
     return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
   });

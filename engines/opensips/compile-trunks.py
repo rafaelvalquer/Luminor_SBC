@@ -2778,7 +2778,7 @@ def render_media_profiles(profiles):
     return "".join(f"{line}\n" for line in lines)
 
 
-def render_trunk_probes(config, settings, listener, trunks, trunk_listeners):
+def render_trunk_probes(config, settings, listener, trunks, trunk_listeners, trunk_pairs):
     fields = ("interval", "trunks")
     if isinstance(settings, dict):
         fields += tuple(field for field in ("intervals", "report_state") if field in settings)
@@ -2790,14 +2790,19 @@ def render_trunk_probes(config, settings, listener, trunks, trunk_listeners):
     if type(interval) is not int or not 5 <= interval <= 300:
         raise ValueError("trunk probe interval must be between 5 and 300 seconds")
     if (not isinstance(names, list) or not 1 <= len(names) <= 32
-            or any(not isinstance(name, str) or name not in trunks or trunks[name][0] != "outbound" for name in names)
+            or any(not isinstance(name, str) or name not in trunks for name in names)
             or len(set(names)) != len(names)):
-        raise ValueError("trunk probes require distinct configured outbound trunks")
+        raise ValueError("trunk probes require distinct configured trunks")
+    for name in names:
+        if name in trunk_pairs:
+            raise ValueError(f"{name}: configure the SIP OPTIONS probe on the paired outbound trunk")
+        if trunks[name][0] == "inbound" and trunks[name][3] == "tls":
+            raise ValueError(f"{name}: inbound SIP OPTIONS probes require UDP or TCP")
     intervals = settings.get("intervals", {})
     if (not isinstance(intervals, dict)
             or any(name not in names or type(seconds) is not int or not 1 <= seconds <= 60
                    for name, seconds in intervals.items())):
-        raise ValueError("trunk probe intervals must be 1 to 60 seconds for enabled outbound trunks")
+        raise ValueError("trunk probe intervals must be 1 to 60 seconds for enabled trunks")
     if 'loadmodule "cfgutils.so"' not in config:
         config = config.replace('loadmodule "maxfwd.so"', 'loadmodule "maxfwd.so"\nloadmodule "cfgutils.so"', 1)
     anchor = 'modparam("b2b_entities", "db_mode", 0)'
@@ -3693,7 +3698,8 @@ event_route[E_RTPENGINE_NOTIFICATION] {
     config = replace_policy(config, "ingress", ingress)
     config = replace_policy(config, "destination", destinations)
     if "trunk_probes" in profile:
-        config = render_trunk_probes(config, profile["trunk_probes"], listener, trunks, trunk_listeners)
+        trunk_pairs = read_trunk_pairs(profile.get("trunk_pairs", {}))
+        config = render_trunk_probes(config, profile["trunk_probes"], listener, trunks, trunk_listeners, trunk_pairs)
     if hold_blocked:
         anchor = 'modparam("b2b_logic", "db_mode", 0)\n'
         if config.count(anchor) != 1:

@@ -100,15 +100,17 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     return Array.isArray(existing) ? existing.join("\n") : "";
   });
   const probes = record(revision.profile.trunk_probes);
+  const canProbe = hasEgress || transport !== "tls";
+  const oldProbeTarget = oldEgress ?? oldIngress;
   const previouslyProbed = Array.isArray(probes.trunks)
     ? probes.trunks.filter((value): value is string => typeof value === "string") : [];
-  const wasProbed = previouslyProbed.includes(oldEgress ?? "");
+  const wasProbed = previouslyProbed.includes(oldProbeTarget ?? "");
   const individualIntervals = record(probes.intervals);
-  const previousOverride = individualIntervals[oldEgress ?? ""];
+  const previousOverride = individualIntervals[oldProbeTarget ?? ""];
   const sharedInterval = typeof probes.interval === "number" ? probes.interval : 30;
   const legacyLongInterval = wasProbed && previousOverride === undefined && sharedInterval > 60;
   const [probeEnabled, setProbeEnabled] = useState(wasProbed);
-  const [reportProbes, setReportProbes] = useState(probes.report_state === true);
+  const [reportProbes, setReportProbes] = useState(probes.report_state === true || !previouslyProbed.length);
   const [channelUnlimited, setChannelUnlimited] = useState(original.max_sessions === undefined);
   const [proposed, setProposed] = useState<{
     id: string; changes: Changes; approved?: string; sourceGroup?: SourceGroup | null; probe?: Probe; listenerChange?: ListenerChange; mediaChange?: MediaChange;
@@ -261,15 +263,15 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     }
     const intervalEntry = String(data.get("probe_interval") ?? "");
     const interval = intervalEntry ? Number(intervalEntry) : undefined;
-    if (hasEgress && probeEnabled && (interval === undefined ? !legacyLongInterval
+    if (canProbe && probeEnabled && (interval === undefined ? !legacyLongInterval
       : !Number.isInteger(interval) || interval < 1 || interval > 60)) {
       setError("Informe um intervalo de 1 a 60 segundos para SIP OPTIONS.");
       return;
     }
     const changedInterval = probeEnabled && interval !== undefined && interval !== (previousOverride ?? sharedInterval);
-    const changedReport = hasEgress && probeEnabled && reportProbes !== (probes.report_state === true);
-    const probe = (hasEgress && (probeEnabled !== wasProbed || changedInterval || changedReport)) || (!hasEgress && wasProbed)
-      ? { enabled: hasEgress && probeEnabled, interval: changedInterval ? interval : undefined,
+    const changedReport = canProbe && probeEnabled && reportProbes !== (probes.report_state === true);
+    const probe = canProbe && (probeEnabled !== wasProbed || changedInterval || changedReport)
+      ? { enabled: probeEnabled, interval: changedInterval ? interval : undefined,
         reportState: changedReport ? reportProbes : undefined } : undefined;
     const previousMembers = record(admissionGroups[previousAdmission]).members;
     if (admission !== previousAdmission && previousAdmission && Array.isArray(previousMembers) && previousMembers.length === 1) {
@@ -327,22 +329,23 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
     const { resolved_endpoints, network_groups, trunk_probes, trunk_pairs: _pairs, ...otherProfile } = revision.profile;
     let updatedProbes = trunk_probes;
     const egress = hasEgress ? selected?.egress ?? retained : undefined;
-    const movedProbe = wasProbed && egress !== oldEgress;
+    const ingress = hasIngress ? selected?.ingress ?? retained : undefined;
+    const probeTarget = egress ?? ingress;
+    const movedProbe = wasProbed && probeTarget !== oldProbeTarget;
     if (probe || movedProbe) {
-      const members = previouslyProbed.filter((entry) => entry !== oldEgress && entry !== egress);
+      const members = previouslyProbed.filter((entry) => entry !== oldProbeTarget && entry !== probeTarget);
       const intervals = { ...individualIntervals };
-      if (oldEgress) delete intervals[oldEgress];
-      if (egress && (probe?.enabled ?? wasProbed)) {
-        members.push(egress);
+      if (oldProbeTarget) delete intervals[oldProbeTarget];
+      if (probeTarget && (probe?.enabled ?? wasProbed)) {
+        members.push(probeTarget);
         const configured = probe?.interval ?? previousOverride;
-        if (typeof configured === "number") intervals[egress] = configured;
+        if (typeof configured === "number") intervals[probeTarget] = configured;
       }
       const { intervals: _previous, ...settings } = probes;
       updatedProbes = members.length ? { ...settings, trunks: members, interval: sharedInterval,
         ...(Object.keys(intervals).length ? { intervals } : {}),
         ...(probe?.reportState !== undefined ? { report_state: probe.reportState } : {}) } : undefined;
     }
-    const ingress = hasIngress ? selected?.ingress ?? retained : undefined;
     const changedAdmission = admission !== previousAdmission && ingress;
     const updatedAdmission = { ...admissionGroups };
     if (changedAdmission && previousAdmission) {
@@ -482,7 +485,7 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         <p className="muted">Fallback segue a política da rota. Os temporizadores de transferência, inatividade e duração não estão disponíveis por trunk.</p>
       </TrunkSection>}
       <TrunkSection name="keepalive">
-      {hasEgress ? <>
+      {canProbe ? <>
         <Select label="Modo de operação" value={probeEnabled ? "options" : "off"} onChange={(value) => setProbeEnabled(value === "options")}
           options={[{ value: "off", label: "Desativado" }, { value: "options", label: "SIP OPTIONS" }]} />
         {probeEnabled && <Field label="Intervalo entre verificações" name="probe_interval" form={form} type="number"
@@ -493,7 +496,9 @@ export function TrunkDraft({ access, revision, trunk, logicalID, pair, registrat
         {probeEnabled && <Check label="Mostrar estado das sondas no Console"
           checked={reportProbes} onChange={(event) => setReportProbes(event.target.checked)} />}
         {probeEnabled && <p className="muted">A exibição vale para todos os trunks com SIP OPTIONS na mesma revisão.</p>}
-      </> : <p>SIP OPTIONS está disponível na perna de saída.</p>}
+        {probeEnabled && <p className="muted">A sonda usa o endereço, a porta cadastrada e o listener do trunk.
+          Em trunks bidirecionais, os dois sentidos compartilham a mesma sonda do peer.</p>}
+      </> : <p>Para trunks de Entrada, SIP OPTIONS está disponível em UDP e TCP.</p>}
       </TrunkSection>
       <TrunkSection name="network">
         <ListenerDraftControl access={access} profile={revision.profile} form={form} transport={transport} listener={listener}

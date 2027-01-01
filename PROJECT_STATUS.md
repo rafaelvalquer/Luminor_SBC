@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O Keep Alive de trunks de Entrada passou em UDP e TCP no OpenSIPS 3.6.11 de laboratório. O Console mantém uma sonda por peer bidirecional e preserva o intervalo ao converter uma Entrada em Bidirecional. A atualização da Hostinger segue pendente. [Roteiro e evidências](docs/development/console-v2/sip-trunks.md#estado-operacional-do-keep-alive)
+
 O cadastro de trunks UDP de Saída e Bidirecional recebe os dados do REGISTER no mesmo formulário. O envio ocorre após a geração esperada ser aplicada e preserva contas já cadastradas. A interface mostra Registro somente quando há saída e mostra Opções SIP e Limites e timeouts quando há entrada. Passaram as regressões do Console com API simulada, da API, do broker e da guarda de geração em PostgreSQL descartável. [Fluxo e limites](docs/development/console-v2/sip-trunks.md#editor-completo-do-sip-trunk)
 
 O editor de SIP Trunks abre diretamente nas seções do formulário, com revisão e cancelamento disponíveis no fluxo existente. [Manual](docs/development/console-v2/sip-trunks.md#editor-completo-do-sip-trunk)
