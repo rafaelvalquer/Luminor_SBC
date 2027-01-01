@@ -1564,3 +1564,6 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | Busca real no PostgreSQL 17 | Filtros de origem, destino, nó, SIP e período combinados, com registros na segunda página. Catálogo de nós, RBAC, detalhes, ausências históricas e CSV conferidos. Os testes Go passaram com detector de concorrência. |
 | Coletor | Testes de EVI e replay do journal confirmam o mesmo início lógico. O PostgreSQL confirmou a preservação do evento legado e a atualização idempotente dos números recebidos. |
 | Console 2.0 e Alpha | TypeScript e builds passaram. Playwright verificou desktop, celular e teclado em fixtures. Os testes cobrem filtros preservados, cursor, edição manual, exportação e acesso negado. |
+| Telefonia real em rede isolada | OpenSIPS 3.6.11, RTPengine, SIPp e PostgreSQL 17 confirmaram duas chamadas, BYE com 200, números gravados no início lógico e origem omitida com Privacy id. |
+| Migração e retorno | PostgreSQL 17 confirmou migração repetível, replay e restaurações 24→25 e 25→25. A tentativa administrativa isolada foi recusada e retornou à revisão anterior antes da instalação com migrações. |
+| Hostinger | 9c73853c, schema 25 e coletor v1. Pelo HTTPS público passaram os ativos, a autenticação, o histórico, os filtros combinados, o catálogo de nós e o CSV. Sem inserção de dados de teste na VPS. |

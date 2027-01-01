@@ -121,3 +121,13 @@ O painel de investigação usa as fontes existentes para resumo, tentativas e ro
 A migração 25 é aditiva. Os números são projetados em colunas anuláveis do marco inicial lógico e protegidos pela permissão siptrace:read. Ambos os formatos privados de journal e o envelope EVI conservam sua forma. Os números só ocupam o campo diagnóstico reservado no marco de início lógico, que não possui socket de recepção. O evento CDR legado gravado no banco mantém os mesmos bytes e a projeção dos números ocorre na mesma transação. A guarda e o acesso seguem os controles do CDR, inclusive nas filas e nos journals privados.
 
 Para instalação limpa, use o Alpha com a migração 25 e o pacote luminor-sbc-cdr-spool identificado com X-Luminor-CDR-Numbers v1. Para uma instalação existente, preserve um backup verificável, aplique a migração, atualize o coletor e publique a configuração SIP gerada com o compilador atual. A ativação da captura requer recarregar a configuração da sinalização conforme o fluxo de publicação. Espere as chamadas existentes terminarem antes dessa etapa.
+
+### Publicação de Chamadas e CDRs na Hostinger
+
+O Alpha 9c73853c foi conferido pelo manifesto de 82 arquivos. SHA-256 do Alpha 53448b2cedf27f2a4bcf57dfc4aefd768dec6ac7dca2faa44ba0fea8f21aeb00. SHA-256 do pacote Debian do coletor 0f59f197078ff1a2d94b67a1a39bd944ccb6969c1e9055df0830a4eb81586cc4.
+
+A atualização preservou o banco existente em backup verificável. O modo isolado recusou a mudança de esquema e confirmou retorno à revisão anterior. O modo com migrações instalou o Alpha e o schema 25, seguido do coletor v1. A configuração passou no launcher com as opções Standard/W2 do serviço ativo. Antes de reiniciar a sinalização, duas travessias completas do inventário confirmaram ausência de pernas SIP. Os dois relays mantiveram seus PIDs. As configurações de mídia, as rotas, as regras locais e o certificado conferiram.
+
+De uma estação externa, o HTTPS público na porta 8080 entregou os ativos conferidos. O teste autenticado confirmou o catálogo de nós, o histórico, a busca combinada e o CSV no PostgreSQL da própria VPS. A API recusou o catálogo sem sessão e um filtro de número inválido. A verificação da VPS usou apenas consultas.
+
+Em uma rede isolada no Debian 13, OpenSIPS 3.6.11 e RTPengine estabeleceram dois diálogos SIP, com BYE e resposta 200 nas duas pernas. O coletor gravou os números esperados na primeira chamada. Com Privacy id, gravou somente o destino. O PostgreSQL 17 descartável também verificou o replay do evento legado, a migração repetível e as restaurações 24→25 e 25→25.
