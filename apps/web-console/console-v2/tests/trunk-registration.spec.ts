@@ -76,7 +76,7 @@ test("trunk bidirecional usa o ID de saída, permite cancelamento e protege a se
       expect(req.postDataJSON()).toEqual({ user: "2000", auth_user: "conta-2000", password: "fixture-!123", expiry: 60 });
       return route.fulfill({ json: { ...registration, status: "pending", password: "fixture-!123" } });
     }
-    return route.fulfill({ json: writes ? { ...registration, status: "wrong_credentials" }
+    return route.fulfill({ json: writes ? { ...registration, status: "auth_failed" }
       : { available: true, configured: false, status: "not_configured" } });
   });
   await page.getByRole("button", { name: "Registro SIP de filial", exact: true }).click();
