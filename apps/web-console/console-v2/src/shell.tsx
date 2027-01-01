@@ -33,7 +33,7 @@ type Page = keyof typeof pages;
 const ids = Object.keys(pages) as Page[];
 const groups = [...new Set(ids.map((id) => pages[id].group))];
 const roleLabels: Record<string, string> = { admin: "Administrador", operator: "Operador", viewer: "Consulta" };
-const Network = lazy(() => import("./configuration/views").then(({ Network }) => ({ default: Network })));
+const Network = lazy(() => import("./configuration/network").then(({ Network }) => ({ default: Network })));
 const Configuration = lazy(() => import("./configuration/views").then(({ Configuration }) => ({ default: Configuration })));
 const Routing = lazy(() => import("./configuration/views").then(({ Routing }) => ({ default: Routing })));
 const SimulationPage = lazy(() => import("./configuration/simulation").then(({ SimulationPage }) => ({ default: SimulationPage })));
@@ -199,7 +199,7 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
       <PageBoundary key={page}><Suspense fallback={<ResourceState state="loading" />}>
         {page === "overview" && <Dashboard sample={overview} headingRef={heading}
           canConfigure={enabled("configuration", session.user.role)} onRefresh={() => setRefresh((value) => value + 1)} />}
-        {page === "network" && <Network access={access} refresh={refresh} />}
+        {page === "network" && <Network access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
         {page === "configuration" && <Configuration access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
         {page === "routing" && <Routing access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
         {page === "simulation" && <SimulationPage access={access} />}

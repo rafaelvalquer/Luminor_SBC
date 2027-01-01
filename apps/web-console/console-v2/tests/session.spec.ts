@@ -149,7 +149,7 @@ test("menu recolhível, navegação por teclado e dimensões de operador", async
 });
 
 test("falha em um módulo lazy mantém o shell, a navegação e o logout", async ({ page }) => {
-  await page.route(/\/assets\/views-[\w-]+\.js$/, (route) => route.abort());
+  await page.route(/\/assets\/network-[\w-]+\.js$/, (route) => route.abort());
   await page.route("**/api/v1/auth/logout", (route) => route.fulfill({ status: 204 }));
   await enter(page);
   await page.getByRole("link", { name: "Rede", exact: true }).click();

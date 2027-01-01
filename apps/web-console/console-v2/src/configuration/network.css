@@ -1,0 +1,28 @@
+.console-v2 .v2-network > .v2-panel { min-inline-size: 0; }
+.console-v2 .v2-network .v2-addresses { list-style: none; margin: 0; padding: 0; white-space: nowrap; }
+.console-v2 .v2-network-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.console-v2 .v2-network-fields { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.console-v2 .v2-network-addresses { display: grid; gap: var(--space-2); min-inline-size: 0;
+  padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); }
+.console-v2 .v2-network-addresses > button { justify-self: start; }
+.console-v2 .v2-network-address { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.console-v2 .v2-network-address > .v2-field { flex: 1 1 12rem; }
+
+@media (max-width: 700px) {
+  .console-v2 .v2-network .v2-table-wrap table, .console-v2 .v2-network .v2-table-wrap tbody { display: block; }
+  .console-v2 .v2-network .v2-table-wrap thead {
+    position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .console-v2 .v2-network .v2-table-wrap tbody > tr {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-block: var(--space-2); border-block-end: 1px solid var(--line);
+  }
+  .console-v2 .v2-network .v2-table-wrap td {
+    display: block; min-inline-size: 0; padding: var(--space-1) var(--space-2);
+    border: 0; white-space: normal; overflow-wrap: anywhere;
+  }
+  .console-v2 .v2-network .v2-table-wrap td::before {
+    content: attr(data-label); display: block; color: var(--muted); font-size: .76rem; font-weight: 600;
+  }
+  .console-v2 .v2-network .v2-addresses { white-space: normal; }
+}

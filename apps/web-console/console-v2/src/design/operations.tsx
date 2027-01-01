@@ -71,7 +71,7 @@ export function DataTable<Row>({ label, rows, columns, rowKey }: {
     <table><caption className="sr-only">{label}</caption>
       <thead><tr>{columns.map((column) => <th key={column.id} scope="col">{column.label}</th>)}</tr></thead>
       <tbody>{rows.map((row) => <tr key={rowKey(row)}>{columns.map((column) =>
-        <td key={column.id}>{column.cell(row)}</td>)}</tr>)}</tbody>
+        <td key={column.id} data-label={column.label}>{column.cell(row)}</td>)}</tr>)}</tbody>
     </table>
   </div>;
 }

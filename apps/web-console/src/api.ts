@@ -112,6 +112,7 @@ type RequestOptions = {
   method?: "POST";
   signal?: AbortSignal;
   validationDetails?: boolean;
+  includeErrorReason?: boolean;
 };
 
 async function requestResponse(path: string, options: RequestOptions, accept = "application/json"): Promise<Response> {
@@ -132,13 +133,18 @@ async function requestResponse(path: string, options: RequestOptions, accept = "
   if (!response.ok) {
     const details: string[] = [];
     let diagnostics: CompilerDiagnostic[] = [];
-    if (response.status === 422 && options.validationDetails) {
+    if ((response.status === 422 && options.validationDetails) || (options.includeErrorReason &&
+        [400, 409, 422, 503].includes(response.status))) {
       const payload: unknown = await response.json().catch(() => null);
       if (payload && typeof payload === "object" && "errors" in payload && Array.isArray(payload.errors)) {
         details.push(...payload.errors.filter((entry): entry is string => typeof entry === "string"));
       }
       if (payload && typeof payload === "object" && "diagnostics" in payload && Array.isArray(payload.diagnostics)) {
         diagnostics = payload.diagnostics.filter(isCompilerDiagnostic).slice(0, 8);
+      }
+      if (options.includeErrorReason && payload && typeof payload === "object" &&
+          "error" in payload && typeof payload.error === "string") {
+        details.push(payload.error.slice(0, 512));
       }
     }
     throw new APIError(response.status, details, diagnostics);

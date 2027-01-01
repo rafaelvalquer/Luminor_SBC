@@ -1,0 +1,183 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const basePath = "**/api/v1/network/configuration";
+const installed = {
+  inventory: {
+    interfaces: [
+      { index: 2, name: "ens5", mtu: 1500, kind: "physical", vlan_parent: true,
+        administrative_up: true, operational_state: "UP", flags: ["up"],
+        addresses: [{ family: "ipv4", address: "192.0.2.20", prefix_length: 24 }] },
+      { index: 3, name: "wg-gestao", mtu: 1420, kind: "wireguard", vlan_parent: false,
+        administrative_up: true, operational_state: "UNKNOWN", flags: ["up"],
+        addresses: [{ family: "ipv4", address: "198.51.100.20", prefix_length: 30 }] },
+    ],
+    routes: [
+      { destination: "0.0.0.0/0", interface: "ens5", gateway: "192.0.2.1", metric: 100, protocol: "dhcp" },
+      { destination: "0.0.0.0/0", interface: "ens5", gateway: "192.0.2.2", metric: 110, protocol: "static" },
+      { destination: "::/0", interface: "ens5", gateway: "fe80::1", metric: 450, protocol: "ra" },
+    ],
+  },
+  writable: true, revision: "before", configuration: { interfaces: [], routes: [] },
+};
+
+async function enter(page: Page, role = "admin") {
+  await page.route("**/api/v1/**", (route) => route.fulfill({ status: 503, json: {} }));
+  await page.route("**/api/v1/auth/login", (route) => route.fulfill({ json: {
+    access_token: "network-fixture-token", expires_at: new Date(Date.now() + 120_000).toISOString(),
+    user: { username: "noc", role },
+  } }));
+}
+
+async function openNetwork(page: Page) {
+  await page.goto("/#/network");
+  await page.getByLabel("Usuário").fill("noc");
+  await page.getByLabel("Senha", { exact: true }).fill("dummy");
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await expect(page.getByRole("heading", { name: "Rede", exact: true })).toBeVisible();
+}
+
+test("revisa o conjunto, aguarda o Linux e confirma uma VLAN com endereços IPv4 e IPv6", async ({ page }) => {
+  await enter(page);
+  const proposed = {
+    interfaces: [{ name: "lum-v42", kind: "vlan", parent: "ens5", vlan_id: 42, up: true,
+      addresses: ["203.0.113.8/24", "2001:db8:42::8/64"] }],
+    routes: [{ destination: "0.0.0.0/0", interface: "lum-v42", gateway: "203.0.113.1", metric: 1000 },
+      { destination: "2001:db8:43::/64", interface: "lum-v42", metric: 2000 }],
+  };
+  const operation = { id: "test-42", status: "awaiting_confirmation", deadline: new Date(Date.now() + 90_000).toISOString() };
+  const changed = { ...installed, proposal: proposed, operation, inventory: {
+    interfaces: [...installed.inventory.interfaces, { index: 4, name: "lum-v42", mtu: 1500, kind: "vlan",
+      vlan_parent: false, administrative_up: true, operational_state: "UP", flags: ["up"], vlan: { id: 42, parent: "ens5" },
+      addresses: [{ family: "ipv4", address: "203.0.113.8", prefix_length: 24 },
+        { family: "ipv6", address: "2001:db8:42::8", prefix_length: 64 }] }],
+    routes: [...installed.inventory.routes, ...proposed.routes],
+  } };
+  const requests: string[] = [];
+  let snapshot: object = installed;
+  await page.route(basePath, (route) => route.fulfill({ json: snapshot }));
+  await page.route(basePath + "/validate", (route) => {
+    requests.push("validate");
+    expect(route.request().postDataJSON()).toEqual({ revision: "before", configuration: proposed });
+    return route.fulfill({ status: 204 });
+  });
+  await page.route(basePath + "/apply", (route) => {
+    requests.push("apply");
+    expect(route.request().postDataJSON()).toEqual({ revision: "before", configuration: proposed });
+    snapshot = { ...installed, proposal: proposed, operation: { ...operation, status: "applying" } };
+    setTimeout(() => { snapshot = changed; }, 180);
+    return route.fulfill({ status: 202, json: { revision: "before", operation: { ...operation, status: "applying" } } });
+  });
+  await page.route(basePath + "/confirm", (route) => {
+    requests.push("confirm");
+    expect(route.request().postDataJSON()).toEqual({ id: "test-42" });
+    snapshot = { ...changed, proposal: undefined, revision: "after", configuration: proposed,
+      operation: { ...operation, status: "confirmed" } };
+    return route.fulfill({ json: { revision: "after", operation: { ...operation, status: "confirmed" } } });
+  });
+  await openNetwork(page);
+  const interfaces = page.getByRole("table", { name: "Interfaces de rede" });
+  await expect(interfaces.getByRole("row").filter({ hasText: "wg-gestao" })).toContainText("Somente leitura");
+  await expect(page.getByRole("table", { name: "Rotas padrão observadas" }).getByRole("row")).toHaveCount(4);
+
+  await page.getByRole("button", { name: "Nova interface" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nome da interface").fill("lum-v42");
+  await dialog.getByLabel("Tipo de interface").selectOption("vlan");
+  await expect(dialog.getByRole("option", { name: "wg-gestao" })).toHaveCount(0);
+  await dialog.getByLabel("Interface pai").selectOption("ens5");
+  await dialog.getByLabel("VLAN ID").fill("42");
+  await dialog.getByRole("button", { name: "Adicionar endereço IP" }).click();
+  await dialog.getByLabel("Endereço CIDR 1").fill("203.0.113.8/24");
+  await dialog.getByRole("button", { name: "Adicionar endereço IP" }).click();
+  await dialog.getByLabel("Endereço CIDR 2").fill("2001:db8:42::8/64");
+  await dialog.getByRole("button", { name: "Salvar no rascunho" }).click();
+  await expect(interfaces.getByRole("row").filter({ hasText: "lum-v42" })).toContainText("Ainda não observada");
+
+  await page.getByRole("button", { name: "Nova rota padrão" }).click();
+  await dialog.getByLabel("Interface de saída").selectOption("lum-v42");
+  await dialog.getByLabel("Gateway", { exact: true }).fill("203.0.113.1");
+  await dialog.getByLabel("Métrica").fill("1000");
+  await dialog.getByRole("button", { name: "Salvar no rascunho" }).click();
+
+  await page.getByRole("button", { name: "Nova rota estática" }).click();
+  await dialog.getByLabel("Destino CIDR").fill("2001:db8:43::/64");
+  await dialog.getByLabel("Interface de saída").selectOption("lum-v42");
+  await dialog.getByLabel("Métrica").fill("2000");
+  await dialog.getByRole("button", { name: "Salvar no rascunho" }).click();
+
+  expect(requests).toEqual([]);
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(dialog.getByRole("table", { name: "Comparação antes e depois" })).toContainText("2001:db8:42::8/64");
+  expect(requests).toEqual(["validate"]);
+  await dialog.getByRole("button", { name: "Aplicar temporariamente" }).click();
+  await expect(page.getByText("Aplicada · aguarda confirmação")).toBeVisible();
+  await expect(interfaces.getByRole("row").filter({ hasText: "lum-v42" })).toContainText("203.0.113.8/24");
+  await expect(interfaces.getByRole("row").filter({ hasText: "lum-v42" })).toContainText("Temporária");
+  await expect(page.getByRole("button", { name: "Nova interface" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Confirmar e manter alteração" }).click();
+  await expect(page.getByText("Alteração confirmada")).toBeVisible();
+  expect(requests).toEqual(["validate", "apply", "confirm"]);
+});
+
+test("uma sessão reconectada distingue falha de leitura, prazo encerrado e retorno confirmado pelo SBC", async ({ page }) => {
+  await enter(page);
+  let connected = false;
+  const operation = { id: "test-recovery", status: "awaiting_confirmation", deadline: "2000-01-01T00:00:00Z" };
+  let snapshot = { ...installed, operation };
+  await page.route(basePath, (route) => connected ?
+    route.fulfill({ json: snapshot }) : route.fulfill({ status: 503, json: {} }));
+  await openNetwork(page);
+  await expect(page.getByText("O serviço solicitado está indisponível.")).toBeVisible();
+  connected = true;
+  await page.getByRole("button", { name: "Atualizar", exact: true }).click();
+  await expect(page.getByText("Prazo encerrado. Aguardando verificação do retorno pelo SBC.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirmar e manter alteração" })).toBeDisabled();
+  snapshot = { ...installed, operation: { ...operation, status: "rolled_back" } };
+  await expect(page.getByText("Retorno automático concluído")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nova interface" })).toBeVisible();
+});
+
+test("exibe a razão de somente leitura e mantém as três áreas utilizáveis em celular", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enter(page);
+  await page.route(basePath, (route) => route.fulfill({ json: {
+    ...installed, writable: false, reason: "Rede gerenciada pelo provedor. Somente leitura.",
+  } }));
+  await openNetwork(page);
+  await expect(page.getByText("Rede gerenciada pelo provedor. Somente leitura.")).toBeVisible();
+  for (const heading of ["Interfaces", "Gateways", "Rotas estáticas"]) {
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await expect(page.getByRole("button", { name: "Nova interface" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Nova rota padrão" })).toHaveCount(0);
+});
+
+test("operador consulta dados protegidos sem controles de alteração", async ({ page }) => {
+  await enter(page, "operator");
+  await page.route(basePath, (route) => route.fulfill({ json: installed }));
+  await openNetwork(page);
+  await expect(page.getByText("Somente administradores podem aplicar alterações.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Interfaces de rede" })).toContainText("192.0.2.20/24");
+  await expect(page.getByRole("button", { name: "Nova interface" })).toHaveCount(0);
+});
+
+test("rejeição da validação mostra o motivo do executor e preserva o rascunho", async ({ page }) => {
+  await enter(page);
+  await page.route(basePath, (route) => route.fulfill({ json: installed }));
+  await page.route(basePath + "/validate", (route) => route.fulfill({
+    status: 422, json: { error: "O prefixo conflita com uma rede observada no Linux." },
+  }));
+  await openNetwork(page);
+  await page.getByRole("button", { name: "Nova interface" }).click();
+  const dialog = page.getByRole("dialog", { name: "Nova interface" });
+  await dialog.getByLabel("Nome da interface").fill("lum-teste");
+  await dialog.getByRole("button", { name: "Adicionar endereço IP" }).click();
+  await dialog.getByLabel("Endereço CIDR 1").fill("192.0.2.30/24");
+  await dialog.getByRole("button", { name: "Salvar no rascunho" }).click();
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(page.getByRole("alert")).toContainText("O prefixo conflita com uma rede observada no Linux.");
+  await expect(page.getByRole("heading", { name: "Rascunho de rede" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Aplicar temporariamente" })).toHaveCount(0);
+});
+

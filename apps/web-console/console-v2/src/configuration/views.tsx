@@ -1,6 +1,5 @@
 import { useState } from "react";
-import type { NetworkInventory } from "../../../src/api";
-import { Data, useResource, type Access } from "../../../src/resources";
+import type { Access } from "../../../src/resources";
 import { RoutingManager } from "../../../src/routing-v2-manager";
 import { targetName, transcodingEngineLabels, type MediaProfile, type Profile } from "../../../src/routing-v2-model";
 import { Button, Field, Modal, Select, Tabs } from "../design/controls";
@@ -15,45 +14,6 @@ type Context = { access: Access; refresh: number };
 type Filter = "all" | "inbound" | "outbound";
 type Sort = "name" | "address";
 type RevisionTab = "trunks" | "listeners" | "groups" | "media";
-
-export function Network({ access, refresh }: Context) {
-  const inventory = useResource<NetworkInventory>(access, "/network/interfaces", refresh);
-  return <Panel title="Interfaces observadas">
-    <p className="muted">Inventário do Linux no namespace do Node Agent. Consulte a revisão para ver os binds e endereços SIP anunciados.</p>
-    <Data resource={inventory}>{(data) => <InterfaceTable inventory={data} />}</Data>
-    <p><a href="#/configuration">Abrir configuração SIP</a></p>
-  </Panel>;
-}
-
-function InterfaceTable({ inventory: { interfaces } }: { inventory: NetworkInventory }) {
-  const [query, setQuery] = useState("");
-  const normalized = query.trim().toLocaleLowerCase("pt-BR");
-  const rows = interfaces.filter((entry) => [entry.name, entry.hardware_address ?? "",
-    ...entry.addresses.map((ip) => `${ip.address}/${ip.prefix_length}`),
-    ...(entry.vlan ? [`vlan ${entry.vlan.id}`, entry.vlan.parent ?? ""] : []),
-  ].some((value) => value.toLocaleLowerCase("pt-BR").includes(normalized)));
-  return <>
-    <Field label="Pesquisar interface" hint="Nome, endereço, MAC ou VLAN" type="search"
-      value={query} onChange={(event) => setQuery(event.target.value)} />
-    <p className="muted" role="status">{rows.length} de {interfaces.length} interfaces no inventário recebido.</p>
-    {rows.length === 0 ? <ResourceState state="empty" message={normalized ?
-      "Nenhuma interface corresponde à busca." : "O Node Agent retornou um inventário vazio."} /> :
-      <DataTable label="Interfaces do Node Agent" rows={rows}
-      rowKey={(entry) => String(entry.index)} columns={[
-        { id: "name", label: "Interface", cell: (entry) => <>
-          <code>{entry.name}</code>
-          {entry.vlan && <div className="muted">VLAN {entry.vlan.id}{entry.vlan.parent && <> sobre <code>{entry.vlan.parent}</code></>}</div>}
-        </> },
-        { id: "mtu", label: "MTU", cell: (entry) => entry.mtu },
-        { id: "mac", label: "MAC", cell: (entry) => entry.hardware_address ?? "—" },
-        { id: "addresses", label: "Endereços", cell: (entry) => entry.addresses.length ? <ul className="v2-addresses">
-          {entry.addresses.map((ip) => <li key={`${ip.address}/${ip.prefix_length}`}>
-            <code>{ip.address}/{ip.prefix_length}</code> <span className="muted">{ip.family}</span></li>)}
-        </ul> : "—" },
-        { id: "state", label: "Flags", cell: (entry) => entry.flags.join(", ") || "—" },
-      ]} />}
-  </>;
-}
 
 type Trunk = Profile["trunks"][number];
 const filters = [{ value: "all", label: "Todos" }, { value: "inbound", label: "Ingresso" }, { value: "outbound", label: "Egresso" }] as const;
