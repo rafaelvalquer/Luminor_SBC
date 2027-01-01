@@ -1,0 +1,55 @@
+{
+  "status": "PASS_CONTENT_EQUIVALENCE_ON_SYNTHETIC_VOICE",
+  "capacity_eligible": false,
+  "tonal_gate_evaluated": false,
+  "payload_isolation_evaluated": false,
+  "voice_manifest_sha256": "e6b55dbe0bc26c5f796cd6429637155c10974b755bd1f7c2ba1575630c5fa8ad",
+  "arms": {
+    "1x4-reference": {
+      "result_sha256": "d613de7375afc0a319afb5ada204e3a9d7b7789136d38044b52e92eda211796a",
+      "capture_sha256": "23279ee465032ae48ec0b8d5d563efc3b623250432d07110bf7035f83ce07ff8",
+      "instances": 1,
+      "library_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d"
+    },
+    "1x4-optimized": {
+      "result_sha256": "51e666d0ac73f73fa82a1e3fc88323521d2b65f3d1bc13dd9369309973a5551a",
+      "capture_sha256": "8f4aad0926cf0db10ccfa783f32d0acafa4d07f8ae46ce4f76cd81afea18e253",
+      "instances": 1,
+      "library_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b"
+    },
+    "2x2-reference": {
+      "result_sha256": "50ce4c40842adbf20888f179d5c5c2bd744daaf0f0b3c7ad5032a7cef97e9424",
+      "capture_sha256": "2762691dcbe9a0230ff37405e2c76eb57714e21d582a289d8e2afa568345445a",
+      "instances": 2,
+      "library_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d"
+    },
+    "2x2-optimized": {
+      "result_sha256": "da83bd2e96fd032408a418c357505a4a570029b6172ce0ab0f9fd6edbb99ca32",
+      "capture_sha256": "25a8778f96ee4a90d5ebf7cff7e3876f52038b22f671fdee73354bea97484425",
+      "instances": 2,
+      "library_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b"
+    }
+  },
+  "directions_by_egress_codec": {
+    "PCMA": 16,
+    "G729": 16
+  },
+  "egress_sha256_by_codec": {
+    "PCMA": "4b3d2544a19a7595dda1a0ed7d89138fcdcf257a5f36a10b6e4832271a861863",
+    "G729": "73c2e763cafcf46c06b072b6b9cb5f6d487995de45740ff34c01bf5b27a86117"
+  },
+  "decoded_pcm_sha256_by_codec": {
+    "PCMA": "80eedd71d20347582060438934adb4bb87b618c98e138c0ac069c0318e238094",
+    "G729": "f292bdc931b3f282ca7cfd3c862cab2f1ddc78ceb8c2b184c380a96671bf7ab6"
+  },
+  "native_g729_decode_pcm_sha256": "1d4a3a9ffdc9c7be1687f3bf2b0eeec4fdbde62c73f452e04c11bdede355a08c",
+  "rtp_packets_per_direction": 444,
+  "notes": "A mesma fala foi usada nas quatro chamadas. Equivalência de saída não demonstra isolamento entre chamadas, qualidade subjetiva ou capacidade.",
+  "auditor_sha256": {
+    "audit-rc2-speech-content.py": "bb07a66e387dac5da4dcb8140b4ccf218e17d3ec7324273f6a9800f78dc3c126",
+    "audit-rc2-speech-pcma-offline.py": "e80d4be3efd8f8fd04b97ceca0f2e7b1501ecf7c2d18b14de1fc7a02321e550a"
+  },
+  "canary_checkout_revision": "b109f4276cf74ada6fa7d31798380f2d5bd1ff08",
+  "total_egress_rtp_packets": 14208,
+  "procedure": "Use audit-rc2-speech-content.py com checkout do canário, diretório arquivado da voz, relatórios offline do encoder, fixture G.729 e caminhos locais Reference e Optimized."
+}

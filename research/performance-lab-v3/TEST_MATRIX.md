@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+RC.2 Ryzen, 1×4 e 2×2, Reference e Optimized | PASS de identidade de conteúdo da voz sintética com o controle codec offline em 32 direções. Gate tonal, isolamento com estímulos distintos e capacidade seguem pendentes. [Replay](results/ryzen-rc2-speech-content-equivalence.json)
+
 Bridge Ryzen c1000/120 s 1×4 | PASS de repetição do replay monotônico, 45.040.002 registros RTP, 2.252 CDRs e três recortes vinculados. Executor histórico INVALID_MEASUREMENT. 2×2 de mesma configuração-base falhou RTP. [Evidência](results/ryzen-bridge-c1000-control-replay-revalidated.json)
 
 Bridge Ryzen c1000, correlação das sondas administrativas | PASS de integridade de cinco resultados e 15 recortes. No pior central os 21.044 pares acima de 5 ms ficaram fora das janelas CDR/Console observadas. Causa da fila RTP em aberto. [Evidência](results/ryzen-bridge-c1000-service-overlap.json)
