@@ -2,6 +2,7 @@
 
 | ID | Estado | Evidência e inferência |
 | --- | --- | --- |
+| Bridge 4×1 c1000/120 s, identificação passiva de TIDs | PREPARADO OFFLINE | 54 testes e preflight de insumos. Só tarefas do SBC no cgroup com identidade comprovada nos dois lados da espera. [Reprodução](candidate/README.md#atribuição-passiva-dos-tids-no-bridge) |
 | Bridge 4×1 c1000/120 s, sobreposição da espera dos pollers | DIAGNÓSTICO | Três relays com ingresso e nenhum egresso enquanto estavam prontos sem CPU. Outros relays ativos. Rodada inelegível por p99 RTP de 5,824 ms e falha da sonda. [Resultados](results/CONSOLIDACAO-FINAL.md#cruzamento-de-escalonamento-bridge-e-ordem-sipng-pcma) |
 | PCMA 2×2 c1248/150 s com nice 5, ordem SIP/NG | INCONCLUSIVO PARA CAPACIDADE | Datagrama NG registrado antes no coletor BPF e depois nos dois PCAPs. Divergência de ordem confirmada, rodada inelegível. [Resultados](results/CONSOLIDACAO-FINAL.md#cruzamento-de-escalonamento-bridge-e-ordem-sipng-pcma) |
 | G.729 RC.1 4×1, c1720/c2000 a 10 CAPS, 600 s | PREPARADO OFFLINE | 82 testes e preflight de insumos nos dois patamares e nos dois braços. Confirmação em carga pendente de seleção após as rodadas de 300 s. [Reprodução](candidate/README.md#janela-prospectiva-de-600-s) |

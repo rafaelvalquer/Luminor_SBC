@@ -1,0 +1,569 @@
+diff --git a/research/performance-lab-v3/candidate/run-full-sbc-native.sh b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+index 595d6222..29513cad 100644
+--- a/research/performance-lab-v3/candidate/run-full-sbc-native.sh
++++ b/research/performance-lab-v3/candidate/run-full-sbc-native.sh
+@@ -21,6 +21,7 @@ external=${LUMINOR_NATIVE_EXTERNAL_OBSERVATIONS:-}
+ [[ -z $external || ( $external == /* && -f $external && -r $external ) ]]
+ udp_diagnostic=${LUMINOR_NATIVE_UDP_STAGE_DIAGNOSTIC:-0}
+ udp_profile=
++service_roster=${LUMINOR_NATIVE_BRIDGE_SERVICE_ROSTER:-0}
+ scratch_mib=1024
+ case "$udp_diagnostic" in
+     0) ;;
+@@ -38,6 +39,10 @@ case "$udp_diagnostic" in
+         ;;
+     *) printf '%s\n' 'Selecione 0, 1 ou bridge-c1000 para a sonda UDP nativa.' >&2; exit 2 ;;
+ esac
++if [[ $service_roster != 0 && ( $service_roster != 1 || $udp_profile != bridge-c1000 ) ]]; then
++    printf '%s\n' 'O inventário passivo exige o perfil Bridge c1000 selado.' >&2
++    exit 2
++fi
+ diagnostic_env=(LUMINOR_DOCKER_UDP_STAGE_DIAGNOSTIC=0 LUMINOR_DOCKER_UDP_STAGE_RECORDS=
+     LUMINOR_DOCKER_UDP_STAGE_PROFILE= LUMINOR_DOCKER_SCHED_DIAGNOSTIC=0
+     LUMINOR_DOCKER_SCHED_RTP_SAMPLE=0 LUMINOR_DOCKER_SCHED_CPU_OCCUPANCY=0)
+@@ -84,6 +89,11 @@ cp -- "${root%/*}/packages.tsv" "$evidence/native-rootfs-packages.tsv"
+     fi
+     sha256sum "$here/run-full-sbc-native.sh" "$evidence/runner.sh" "$sipp" "$runtime/SHA256SUMS"
+     sha256sum "$services"/{admin-bootstrap,cdr-spool,management-api,node-agent}
++    if [[ $service_roster == 1 ]]; then
++        printf '%s\n' 'bridge_service_roster passive-v1'
++        printf 'bridge_service_roster_boot_id %s\n' "$(cat /proc/sys/kernel/random/boot_id)"
++        sha256sum "$repo/research/performance-lab-v3/network/bridge_service_roster.py"
++    fi
+     sha256sum "$console/dist/index.html" "$console/node_modules/playwright/package.json"
+     sha256sum "$repo/research/performance-lab-v3/multi-instance/p4_console_probe.cjs"
+     chroot "$root" dpkg-query -W
+@@ -119,6 +129,7 @@ mount -t tmpfs -o size=8m,mode=755 tmpfs "$root/clock-bin"
+ 
+ pg_pid=
+ monitor_pid=
++roster_pid=
+ trial_pid=
+ cgroup=
+ stop_namespace() {
+@@ -136,6 +147,15 @@ stop_namespace() {
+     wait "$parent" 2>/dev/null || true
+ }
+ cleanup() {
++    if [[ -n $roster_pid ]]; then
++        if kill -TERM "$roster_pid" 2>/dev/null && wait "$roster_pid" 2>/dev/null &&
++           [[ -s $evidence/bridge-service-roster.jsonl ]]; then
++            (cd -- "$evidence" && sha256sum bridge-service-roster.jsonl > bridge-service-roster.sha256)
++        else
++            wait "$roster_pid" 2>/dev/null || true
++            printf '%s\n' 'Inventário passivo incompleto.' > "$evidence/bridge-service-roster.interrupted"
++        fi
++    fi
+     if [[ -n $monitor_pid ]]; then
+         kill -TERM "$monitor_pid" 2>/dev/null || true
+         wait "$monitor_pid" 2>/dev/null || true
+@@ -219,6 +239,12 @@ enter sbc "$sbc_cpus" \
+     "${diagnostic_env[@]}" \
+     /bin/bash /evidence/runner.sh "$@" > "$evidence/executor.log" 2>&1 &
+ trial_pid=$!
++if [[ $service_roster == 1 ]]; then
++    taskset -c 2 nice -n 15 python3 -B "$repo/research/performance-lab-v3/network/bridge_service_roster.py" \
++        "$cgroup/sbc" "$services" > "$evidence/bridge-service-roster.jsonl" \
++        2> "$evidence/bridge-service-roster.stderr" &
++    roster_pid=$!
++fi
+ trial_status=0
+ finished=
+ wait -n -p finished "$trial_pid" "$monitor_pid" || trial_status=$?
+diff --git a/research/performance-lab-v3/network/audit_bridge_service_wait.py b/research/performance-lab-v3/network/audit_bridge_service_wait.py
+new file mode 100644
+index 00000000..0acd9d34
+--- /dev/null
++++ b/research/performance-lab-v3/network/audit_bridge_service_wait.py
+@@ -0,0 +1,111 @@
++#!/usr/bin/env python3
++"""Atribui espera pronta do poller somente a TIDs conhecidos nas duas bordas."""
++
++import argparse
++from collections import Counter
++from hashlib import file_digest
++import json
++from pathlib import Path
++
++
++ROLES = {"management_api", "cdr_spool", "node_agent"}
++MAX_EDGE_GAP_NS = 1_000_000_000
++
++
++def digest(path):
++    with path.open("rb") as source:
++        return file_digest(source, "sha256").hexdigest()
++
++
++def checked_samples(lines):
++    samples = []
++    last_end = 0
++    for line in lines:
++        item = json.loads(line)
++        start, end = item["start_ns"], item["end_ns"]
++        if type(start) is not int or type(end) is not int or not 0 < last_end + 1 <= start <= end:
++            raise ValueError("Amostra do inventário com relógio inválido ou fora de ordem")
++        tasks = {}
++        for task in item["tasks"]:
++            tid, ticks, role = task["tid"], task["start_ticks"], task["role"]
++            if (type(tid) is not int or type(ticks) is not int or min(tid, ticks) <= 0
++                    or tid in tasks or role not in ROLES):
++                raise ValueError("Identidade ou papel ambíguo no inventário")
++            tasks[tid] = (ticks, role)
++        samples.append((start, end, tasks))
++        last_end = end
++    return samples
++
++
++def matching_roles(samples, start, end):
++    after = next((i for i, sample in enumerate(samples) if sample[0] >= end), None)
++    if after is None or samples[after][0] - end > MAX_EDGE_GAP_NS:
++        return {}
++    before = next((i for i in range(after - 1, -1, -1) if samples[i][1] <= start), None)
++    if before is None or start - samples[before][1] > MAX_EDGE_GAP_NS:
++        return {}
++    same = dict(samples[before][2])
++    for _, _, tasks in samples[before + 1:after + 1]:
++        same = {tid: identity for tid, identity in same.items() if tasks.get(tid) == identity}
++    return {tid: role for tid, (_, role) in same.items()}
++
++
++def attribute(waits, samples):
++    output = []
++    for wait in waits:
++        start, end = wait["window_monotonic_ns"]
++        durations = wait.get("untracked_tid_scheduled_ns", {})
++        if not 0 < start < end or any(type(n) is not int or n < 0 for n in durations.values()):
++            raise ValueError("Intervalo ou duração de espera inválida")
++        roles = {} if wait["window_clipped"] else matching_roles(samples, start, end)
++        by_role = Counter()
++        for tid, duration in durations.items():
++            if (role := roles.get(int(tid))) is not None:
++                by_role[role] += duration
++        output.append({
++            "ng_port": wait["ng_port"],
++            "window_monotonic_ns": [start, end],
++            "known_sbc_occupants_scheduled_ns": dict(by_role),
++            "unresolved_scheduled_ns": sum(durations.values()) - sum(by_role.values()),
++        })
++    return output
++
++
++def audit(run, schedule_report):
++    roster = run / "bridge-service-roster.jsonl"
++    original_meta = run / "bridge/bridge-sched-meta.json"
++    hashes = {path.name: digest(path) for path in (roster, original_meta, schedule_report)}
++    if ((run / "bridge-service-roster.interrupted").exists()
++            or (run / "bridge-service-roster.sha256").read_text().splitlines()
++            != [f"{hashes[roster.name]}  {roster.name}"]):
++        raise ValueError("Inventário interrompido ou fora do manifesto")
++    schedule = json.loads(schedule_report.read_bytes())
++    meta = json.loads(original_meta.read_bytes())
++    native_inputs = (run / "native-inputs.txt").read_text().splitlines()
++    if (schedule["inputs_sha256"][original_meta.name] != hashes[original_meta.name]
++            or f"bridge_service_roster_boot_id {meta['boot_id']}" not in native_inputs
++            or "bridge_service_roster passive-v1" not in native_inputs):
++        raise ValueError("Replay e inventário fora da mesma rodada e boot")
++    window = schedule["windows"]["first_rtp_sample"]
++    if window["status"] != "PASS":
++        raise ValueError("O primeiro recorte não foi validado pelo auditor de escalonamento")
++    with roster.open(encoding="utf-8") as lines:
++        samples = checked_samples(lines)
++    return {
++        "scope": "bridge_first_recut_known_service_scheduling",
++        "capacity_eligible": False,
++        "inputs_sha256": hashes,
++        "poller_waits": attribute(window["cpu_occupancy"]["poller_longest_waits"], samples),
++    }
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("run", type=Path)
++    parser.add_argument("schedule_report", type=Path)
++    args = parser.parse_args()
++    print(json.dumps(audit(args.run, args.schedule_report), ensure_ascii=False, indent=2))
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/research/performance-lab-v3/network/bridge_service_roster.py b/research/performance-lab-v3/network/bridge_service_roster.py
+new file mode 100644
+index 00000000..09289c94
+--- /dev/null
++++ b/research/performance-lab-v3/network/bridge_service_roster.py
+@@ -0,0 +1,154 @@
++#!/usr/bin/env python3
++"""Amostra TIDs de serviços conhecidos no cgroup SBC, usando o /proc do host."""
++
++import argparse
++import json
++import os
++from pathlib import Path
++import signal
++import stat
++from threading import Event
++import time
++
++
++SERVICES = {
++    "management-api": "management_api",
++    "cdr-spool": "cdr_spool",
++    "node-agent": "node_agent",
++}
++DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
++INTERVAL_NS = 500_000_000
++
++
++def read_at(directory_fd, name):
++    with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory_fd),
++                   encoding="utf-8", errors="surrogateescape") as stream:
++        return stream.read()
++
++
++def executable_roles(services):
++    roles = {}
++    for binary, role in SERVICES.items():
++        info = (services / binary).stat()
++        key = (info.st_dev, info.st_ino)
++        if not stat.S_ISREG(info.st_mode) or key in roles:
++            raise ValueError(f"Identidade ambígua ou inválida para {role}")
++        roles[key] = role
++    return roles
++
++
++def members(cgroup_fd):
++    return {int(value) for value in read_at(cgroup_fd, "cgroup.procs").split() if int(value) > 0}
++
++
++def identity(directory_fd, pid, tgid):
++    status = {}
++    for line in read_at(directory_fd, "status").splitlines():
++        name, _, value = line.partition(":")
++        if name in ("Pid", "Tgid"):
++            status[name] = int(value)
++    if status != {"Pid": pid, "Tgid": tgid}:
++        raise ValueError("TID fora do grupo esperado")
++    head, tail = read_at(directory_fd, "stat").rsplit(")", 1)
++    ticks = int(tail.split()[19])
++    if int(head.split(" ", 1)[0]) != pid or ticks < 0:
++        raise ValueError("Identidade inconsistente em stat")
++    return ticks
++
++
++def process_tasks(proc_fd, pid, roles):
++    process_fd = os.open(str(pid), DIR_FLAGS, dir_fd=proc_fd)
++    try:
++        executable = os.stat("exe", dir_fd=process_fd)
++        key = (executable.st_dev, executable.st_ino)
++        role = roles.get(key)
++        if role is None:
++            return []
++        start_ticks = identity(process_fd, pid, pid)
++
++        tasks_fd = os.open("task", DIR_FLAGS, dir_fd=process_fd)
++        try:
++            initial = {}
++            for name in os.listdir(tasks_fd):
++                try:
++                    tid = int(name)
++                    initial[tid] = task_start_ticks(tasks_fd, tid, pid)
++                except (OSError, ValueError, IndexError):
++                    continue
++
++            confirmed = []
++            for tid, ticks in initial.items():
++                try:
++                    if task_start_ticks(tasks_fd, tid, pid) == ticks:
++                        confirmed.append({"tid": tid, "start_ticks": ticks, "role": role})
++                except (OSError, ValueError, IndexError):
++                    continue
++        finally:
++            os.close(tasks_fd)
++
++        final_executable = os.stat("exe", dir_fd=process_fd)
++        if ((final_executable.st_dev, final_executable.st_ino) != key
++                or identity(process_fd, pid, pid) != start_ticks):
++            return []
++        return confirmed
++    finally:
++        os.close(process_fd)
++
++
++def task_start_ticks(tasks_fd, tid, tgid):
++    task_fd = os.open(str(tid), DIR_FLAGS, dir_fd=tasks_fd)
++    try:
++        return identity(task_fd, tid, tgid)
++    finally:
++        os.close(task_fd)
++
++
++def snapshot(cgroup_fd, proc_fd, roles):
++    start = time.monotonic_ns()
++    observations = {}
++    for pid in members(cgroup_fd):
++        try:
++            observations[pid] = process_tasks(proc_fd, pid, roles)
++        except (OSError, ValueError, IndexError):
++            continue
++    remaining = members(cgroup_fd)
++    counts = {}
++    tasks = []
++    for pid in observations.keys() & remaining:
++        for task in observations[pid]:
++            tid = task["tid"]
++            counts[tid] = counts.get(tid, 0) + 1
++            tasks.append(task)
++    return {
++        "start_ns": start,
++        "end_ns": time.monotonic_ns(),
++        "tasks": sorted((task for task in tasks if counts[task["tid"]] == 1),
++                        key=lambda task: task["tid"]),
++    }
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("sbc_cgroup", type=Path)
++    parser.add_argument("services", type=Path)
++    args = parser.parse_args()
++    roles = executable_roles(args.services)
++    stopped = Event()
++    signal.signal(signal.SIGTERM, lambda *_: stopped.set())
++    cgroup_fd = os.open(args.sbc_cgroup, DIR_FLAGS)
++    try:
++        proc_fd = os.open("/proc", DIR_FLAGS)
++        try:
++            while not stopped.is_set():
++                row = snapshot(cgroup_fd, proc_fd, roles)
++                print(json.dumps(row, separators=(",", ":")), flush=True)
++                remaining = row["start_ns"] + INTERVAL_NS - time.monotonic_ns()
++                stopped.wait(max(0, remaining) / 1_000_000_000)
++        finally:
++            os.close(proc_fd)
++    finally:
++        os.close(cgroup_fd)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/research/performance-lab-v3/network/test_audit_bridge_service_wait.py b/research/performance-lab-v3/network/test_audit_bridge_service_wait.py
+new file mode 100644
+index 00000000..6da51158
+--- /dev/null
++++ b/research/performance-lab-v3/network/test_audit_bridge_service_wait.py
+@@ -0,0 +1,89 @@
++import json
++from pathlib import Path
++from tempfile import TemporaryDirectory
++import unittest
++
++from audit_bridge_service_wait import attribute, audit, checked_samples, digest
++
++
++class BridgeServiceWaitTest(unittest.TestCase):
++    def sample(self, start, end, *tasks):
++        return json.dumps({
++            "start_ns": start, "end_ns": end,
++            "tasks": [dict(tid=tid, start_ticks=ticks, role=role) for tid, ticks, role in tasks],
++        })
++
++    def wait(self, start=100, end=120, clipped=False):
++        return dict(ng_port=22250, window_monotonic_ns=[start, end], window_clipped=clipped,
++                    untracked_tid_scheduled_ns={"10": 6, "11": 4, "12": 3})
++
++    def test_only_stable_known_bracketed_tasks_are_attributed(self):
++        samples = checked_samples([
++            self.sample(90, 95, (10, 7, "management_api"), (11, 8, "node_agent"), (12, 9, "cdr_spool")),
++            self.sample(107, 108, (10, 7, "management_api"), (11, 8, "node_agent")),
++            self.sample(125, 126, (10, 7, "management_api"), (11, 80, "node_agent"), (12, 9, "cdr_spool")),
++        ])
++        result, = attribute([self.wait()], samples)
++        self.assertEqual(result["known_sbc_occupants_scheduled_ns"], {"management_api": 6})
++        self.assertEqual(result["unresolved_scheduled_ns"], 7)
++
++    def test_incomplete_or_clipped_windows_remain_unattributed(self):
++        samples = checked_samples([
++            self.sample(90, 95, (10, 7, "management_api")),
++            self.sample(125, 126, (10, 7, "management_api")),
++        ])
++        for wait, observations in (
++            (self.wait(), samples[:1]), (self.wait(clipped=True), samples),
++            (self.wait(end=1_000_000_120), samples),
++        ):
++            result, = attribute([wait], observations)
++            self.assertEqual(result["known_sbc_occupants_scheduled_ns"], {})
++            self.assertEqual(result["unresolved_scheduled_ns"], 13)
++
++    def test_rejects_an_unbound_roster_or_a_different_boot(self):
++        with TemporaryDirectory() as directory:
++            run = Path(directory)
++            (run / "bridge").mkdir()
++            meta = run / "bridge/bridge-sched-meta.json"
++            meta.write_text('{"boot_id": "test-boot"}', encoding="utf-8")
++            roster = run / "bridge-service-roster.jsonl"
++            roster.write_text("\n".join([
++                self.sample(90, 95, (10, 7, "management_api")),
++                self.sample(125, 126, (10, 7, "management_api")),
++            ]) + "\n", encoding="utf-8")
++            (run / "bridge-service-roster.sha256").write_text(
++                f"{digest(roster)}  {roster.name}\n", encoding="utf-8",
++            )
++            native = run / "native-inputs.txt"
++            native.write_text("bridge_service_roster passive-v1\nbridge_service_roster_boot_id test-boot\n",
++                              encoding="utf-8")
++            report = run / "sched.json"
++            report.write_text(json.dumps({
++                "inputs_sha256": {meta.name: digest(meta)},
++                "windows": {"first_rtp_sample": {
++                    "status": "PASS",
++                    "cpu_occupancy": {"poller_longest_waits": [self.wait()]},
++                }},
++            }), encoding="utf-8")
++            result, = audit(run, report)["poller_waits"]
++            self.assertEqual(result["known_sbc_occupants_scheduled_ns"], {"management_api": 6})
++            native.write_text("bridge_service_roster passive-v1\nbridge_service_roster_boot_id unrelated\n",
++                              encoding="utf-8")
++            with self.assertRaisesRegex(ValueError, "mesma rodada"):
++                audit(run, report)
++            roster.write_text("alterado\n", encoding="utf-8")
++            with self.assertRaisesRegex(ValueError, "manifesto"):
++                audit(run, report)
++
++    def test_rejects_unordered_samples_and_duplicate_or_unknown_identities(self):
++        for lines in (
++            [self.sample(10, 12), self.sample(9, 11)],
++            [self.sample(10, 12, (10, 7, "management_api"), (10, 8, "cdr_spool"))],
++            [self.sample(10, 12, (10, 7, "unmanaged"))],
++        ):
++            with self.assertRaises(ValueError):
++                checked_samples(lines)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/research/performance-lab-v3/network/test_bridge_service_roster.py b/research/performance-lab-v3/network/test_bridge_service_roster.py
+new file mode 100644
+index 00000000..eec1ea8a
+--- /dev/null
++++ b/research/performance-lab-v3/network/test_bridge_service_roster.py
+@@ -0,0 +1,119 @@
++import os
++from pathlib import Path
++from tempfile import TemporaryDirectory
++import unittest
++from unittest.mock import patch
++
++import bridge_service_roster as roster
++
++
++def identity_files(directory, pid, tgid, ticks):
++    directory.mkdir(parents=True, exist_ok=True)
++    # O nome da tarefa pode conter parênteses. O campo 22 ainda é starttime.
++    directory.joinpath("stat").write_text(
++        f"{pid} (service worker)) S " + "0 " * 18 + f"{ticks} 0\n",
++        encoding="utf-8",
++    )
++    directory.joinpath("status").write_text(f"Tgid:\t{tgid}\nPid:\t{pid}\n", encoding="utf-8")
++
++
++class RosterTest(unittest.TestCase):
++    def setUp(self):
++        directory = TemporaryDirectory()
++        self.addCleanup(directory.cleanup)
++        self.root = Path(directory.name)
++        self.proc = self.root / "proc"
++        self.cgroup = self.root / "cgroup"
++        self.services = self.root / "services"
++        for path in (self.proc, self.cgroup, self.services):
++            path.mkdir()
++        for binary in roster.SERVICES:
++            self.services.joinpath(binary).write_bytes(b"executable")
++        self.roles = roster.executable_roles(self.services)
++        self.cgroup_fd = os.open(self.cgroup, roster.DIR_FLAGS)
++        self.proc_fd = os.open(self.proc, roster.DIR_FLAGS)
++        self.addCleanup(os.close, self.proc_fd)
++        self.addCleanup(os.close, self.cgroup_fd)
++
++    def process(self, pid, executable, start, worker=None, tgid=None):
++        path = self.proc / str(pid)
++        identity_files(path, pid, pid, start)
++        path.joinpath("exe").symlink_to(executable)
++        identity_files(path / "task" / str(pid), pid, pid, start)
++        if worker is not None:
++            identity_files(path / "task" / str(worker), worker, tgid or pid, start + 1)
++        return path
++
++    def cgroup_members(self, *pids):
++        self.cgroup.joinpath("cgroup.procs").write_text(
++            "".join(f"{pid}\n" for pid in pids), encoding="utf-8",
++        )
++
++    def sample(self):
++        return roster.snapshot(self.cgroup_fd, self.proc_fd, self.roles)
++
++    def test_picks_only_matching_binaries_in_the_cgroup(self):
++        impostor = self.root / "management-api"
++        impostor.write_bytes(b"executable")
++        self.process(10, self.services / "management-api", 100, worker=11)
++        self.process(20, impostor, 200)
++        self.process(30, self.services / "cdr-spool", 300)
++        self.process(40, self.services / "node-agent", 400)
++        self.cgroup_members(10, 20, 40, 50)
++        sample = self.sample()
++        self.assertLessEqual(sample["start_ns"], sample["end_ns"])
++        self.assertEqual(sample["tasks"], [
++            {"tid": 10, "start_ticks": 100, "role": "management_api"},
++            {"tid": 11, "start_ticks": 101, "role": "management_api"},
++            {"tid": 40, "start_ticks": 400, "role": "node_agent"},
++        ])
++
++    def test_discards_a_thread_on_tgid_mismatch(self):
++        self.process(10, self.services / "cdr-spool", 100, worker=11, tgid=30)
++        self.cgroup_members(10)
++        self.assertEqual(self.sample()["tasks"], [
++            {"tid": 10, "start_ticks": 100, "role": "cdr_spool"},
++        ])
++
++    def test_discards_a_thread_that_disappears_during_recheck(self):
++        self.process(10, self.services / "management-api", 100, worker=11)
++        self.cgroup_members(10)
++        task_start_ticks = roster.task_start_ticks
++        visits = 0
++
++        def simulate_exit(directory_fd, tid, pid):
++            nonlocal visits
++            if tid == 11:
++                visits += 1
++                if visits == 2:
++                    raise FileNotFoundError
++            return task_start_ticks(directory_fd, tid, pid)
++
++        with patch.object(roster, "task_start_ticks", side_effect=simulate_exit):
++            self.assertEqual([task["tid"] for task in self.sample()["tasks"]], [10])
++
++    def test_discards_a_process_that_left_the_cgroup(self):
++        self.process(10, self.services / "management-api", 100)
++        with patch.object(roster, "members", side_effect=[{10}, set()]):
++            self.assertEqual(self.sample()["tasks"], [])
++
++    def test_discards_a_process_whose_executable_changed(self):
++        proc = self.process(10, self.services / "management-api", 100)
++        self.cgroup_members(10)
++        task_start_ticks = roster.task_start_ticks
++
++        def simulate_exec(directory_fd, tid, pid):
++            path = proc / "exe"
++            path.unlink()
++            path.symlink_to(self.services / "cdr-spool")
++            return task_start_ticks(directory_fd, tid, pid)
++
++        with patch.object(roster, "task_start_ticks", side_effect=simulate_exec):
++            self.assertEqual(self.sample()["tasks"], [])
++
++    def test_refuses_two_roles_with_the_same_executable_inode(self):
++        binary = self.services / "node-agent"
++        binary.unlink()
++        os.link(self.services / "cdr-spool", binary)
++        with self.assertRaisesRegex(ValueError, "Identidade ambígua"):
++            roster.executable_roles(self.services)

@@ -803,3 +803,31 @@ A abertura exige os hashes do resultado e do replay dos dois braços,
 captura do login inteiro nos dois e todos os critérios aprovados no
 braço CPU 6. Use a mesma revisão e o mesmo orçamento no c2000 exploratório.
 O laudo de um braço individual mantém `capacity_eligible: false`.
+
+### Atribuição passiva dos TIDs no Bridge
+
+Aplique [o patch do inventário](bridge-native-service-roster.patch) sobre `98ad64113cc8d353703668f3e9059e1529d88eb2`.
+SHA-256 `64b4382943687fd06f133758601ac30ec4b89c1a489074b935cf0233a18048e5`. A revisão verificada é `9cbfd5fec84cce097f5540fae0ae81417126f996`.
+
+No launcher nativo Bridge c1000/120 s, com 4×1 e 10 CAPS, habilite
+`LUMINOR_NATIVE_BRIDGE_SERVICE_ROSTER=1` junto de
+`LUMINOR_NATIVE_UDP_STAGE_DIAGNOSTIC=bridge-c1000`. O inventário roda na
+CPU administrativa 2 e registra apenas TIDs dos três executáveis do
+SBC vinculados por dispositivo, inode, geração e cgroup. A amostra é
+coletada a cada 500 ms. O tracefs conserva sua redação e seu próprio
+escopo. O PostgreSQL usa a CPU 4 e o navegador usa a CPU 6 neste perfil.
+
+Após gerar o `sched.json` com o auditor de escalonamento existente,
+execute na raiz do checkout experimental, com `RUN` apontando para o
+diretório privado da nova execução.
+
+```sh
+python3 -B research/performance-lab-v3/network/audit_bridge_service_wait.py \
+  "$RUN" /caminho/sched.json
+```
+
+O laudo soma apenas tempos de TIDs com identidade estável em amostras
+anteriores e posteriores à espera. O restante permanece sem atribuição.
+O manifesto preserva a identidade do boot e o SHA-256 do inventário.
+Passaram 54 testes Linux e o preflight sem carga. O diagnóstico instrumentado
+continua inelegível para comparação de capacidade.

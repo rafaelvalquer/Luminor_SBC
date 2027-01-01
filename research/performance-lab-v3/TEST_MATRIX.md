@@ -1,5 +1,7 @@
 # Matriz de verificação 3.0
 
+Bridge c1000, inventário passivo de serviços: PASS em 54 testes Linux e no preflight. A atribuição a uma tarefa na bancada aguarda prova em carga. [Reprodução](candidate/README.md#atribuição-passiva-dos-tids-no-bridge)
+
 Bridge c1000/120 s e PCMA c1248/150 s: triagens offline de capturas existentes. O Bridge mostrou coincidência entre espera pronta e interrupção por relay; o PCMA manteve a divergência SIP/NG. Ambas as rodadas continuam inelegíveis. [Evidência e reprodução](results/CONSOLIDACAO-FINAL.md#cruzamento-de-escalonamento-bridge-e-ordem-sipng-pcma)
 
 Admissão do c2000 G.729 após o novo c1720: três testes offline passaram para revisão, hashes, gates e cobertura do login nos dois braços. A verificação em laudo real aguarda o par corrigido. [Reprodução](candidate/README.md#admissão-da-exploração-c2000)
